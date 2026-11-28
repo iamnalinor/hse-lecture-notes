@@ -47,6 +47,20 @@ test("browsers without View Transitions still switch themes", async () => {
   });
 });
 
+test("a browser that cannot start the transition still switches themes", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  Object.defineProperty(document, "startViewTransition", {
+    configurable: true,
+    value: () => {
+      throw new Error("View transition unavailable");
+    },
+  });
+  render(<ThemeToggle />);
+  fireEvent.click(screen.getByRole("button", { name: "Темная тема" }));
+  expect(await screen.findByRole("button", { name: "Светлая тема" })).toBeEnabled();
+  expect(document.documentElement.dataset["themeReveal"]).toBeUndefined();
+});
+
 test("a skipped snapshot still saves the theme and unlocks its button", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
   const start = vi.fn((update: () => void) => {

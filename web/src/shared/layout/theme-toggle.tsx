@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { MoonIcon, SunIcon } from "#web/shared/ui/icons.tsx";
 
-import { setTheme, useTheme } from "./theme.ts";
+import { setTheme, type Theme, useTheme } from "./theme.ts";
 
 /** Soft edge as a share of the radius and timing, as in Telegram Android's `ThemeRevealView`. */
 const SOFT_EDGE = 0.4;
@@ -23,7 +23,12 @@ const circle = ({ x, y }: Point, radius: number): Keyframe => ({
 });
 
 /** To dark the new theme grows from the button; to light the old dark one shrinks into it. */
-const reveal = (origin: Point, isToDark: boolean): Animation => {
+const reveal = async (
+  transition: ViewTransition,
+  origin: Point,
+  isToDark: boolean,
+): Promise<void> => {
+  await transition.ready;
   const far = Math.max(
     Math.hypot(origin.x, origin.y),
     Math.hypot(innerWidth - origin.x, origin.y),
@@ -31,7 +36,7 @@ const reveal = (origin: Point, isToDark: boolean): Animation => {
     Math.hypot(innerWidth - origin.x, innerHeight - origin.y),
   );
   const frames = [circle(origin, 0), circle(origin, far / (1 - SOFT_EDGE))];
-  return document.documentElement.animate(isToDark ? frames : frames.toReversed(), {
+  document.documentElement.animate(isToDark ? frames : frames.toReversed(), {
     duration: REVEAL_MS,
     easing: EASE_IN_OUT_QUAD,
     fill: "both",
@@ -39,30 +44,28 @@ const reveal = (origin: Point, isToDark: boolean): Animation => {
   });
 };
 
-const switchTheme = async (theme: "dark" | "light", origin: Point): Promise<void> => {
+const switchTheme = async (theme: Theme, origin: Point): Promise<void> => {
   const update = () => {
     setTheme(theme);
   };
   if (
     typeof document.startViewTransition !== "function" ||
-    matchMedia("(prefers-reduced-motion: reduce)").matches
+    matchMedia("(prefers-reduced-motion: reduce), (pointer: coarse)").matches
   ) {
     update();
     return;
   }
   const root = document.documentElement;
   root.dataset["themeReveal"] = theme;
-  const transition = document.startViewTransition(update);
   try {
-    await transition.ready;
-    reveal(origin, theme === "dark");
+    const transition = document.startViewTransition(update);
+    await Promise.allSettled([
+      reveal(transition, origin, theme === "dark"),
+      transition.updateCallbackDone,
+      transition.finished,
+    ]);
   } catch {
-    // Hidden tabs and skipped snapshots still apply the selected theme.
-  }
-  try {
-    await transition.finished;
-  } catch {
-    // A skipped animation must not leave its button disabled.
+    update();
   } finally {
     delete root.dataset["themeReveal"];
   }
@@ -71,6 +74,7 @@ const switchTheme = async (theme: "dark" | "light", origin: Point): Promise<void
 export const ThemeToggle = () => {
   const theme = useTheme();
   const [isSwitching, setIsSwitching] = useState(false);
+  const switchingRef = useRef(false);
   const isDark = theme === "dark";
   const label = isDark ? "Светлая тема" : "Темная тема";
   return (
@@ -79,10 +83,15 @@ export const ThemeToggle = () => {
       className="hit-44 relative flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-rule bg-card text-ink hover:bg-wash"
       disabled={isSwitching}
       onClick={async (event) => {
+        if (switchingRef.current) {
+          return;
+        }
+        switchingRef.current = true;
         setIsSwitching(true);
         try {
           await switchTheme(isDark ? "light" : "dark", centerOf(event.currentTarget));
         } finally {
+          switchingRef.current = false;
           setIsSwitching(false);
         }
       }}

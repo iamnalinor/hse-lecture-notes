@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import type { CourseInfo } from "#web/domain/courses.ts";
 import type { DocMeta, LectureEntry } from "#web/domain/schemas.ts";
 
+import { NO_DOCUMENT_BACK } from "#web/domain/navigation.ts";
 import { paths } from "#web/domain/paths.ts";
 import { syncedLabel } from "#web/domain/synced.ts";
 import { CheckIcon, ChevronIcon, ChevronLeftIcon } from "#web/shared/ui/icons.tsx";
@@ -99,6 +100,7 @@ function Step({
     <Link
       aria-label={label}
       className={`${STEP} text-ink hover:bg-wash`}
+      state={NO_DOCUMENT_BACK}
       title={label}
       to={paths.lecture(course, lecture.weekId)}
     >

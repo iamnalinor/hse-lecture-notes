@@ -3,8 +3,8 @@ import { z } from "zod";
 import { COURSES } from "./courses.ts";
 import { isDocumentPath } from "./paths.ts";
 
-/** Router state attached to a cross-reference jump, so the target can offer a way back. */
-export const BackStateSchema = z.object({ backLabel: z.string() });
+export const BackStateSchema = z.object({ backLabel: z.string().nullable() });
+export const NO_DOCUMENT_BACK = { backLabel: null } as const;
 
 export type BackPlace = {
   readonly block: string | undefined;
