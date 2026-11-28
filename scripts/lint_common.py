@@ -12,7 +12,7 @@ from typing import Any
 import pypandoc
 from fontTools.ttLib import TTFont
 
-import build
+from notes_build.common import MARKDOWN
 
 Node = dict[str, Any]  # узел pandoc-json: {"t": тип, "c": содержимое}
 Meta = dict[str, Any]  # front matter
@@ -139,7 +139,7 @@ def iter_nodes(node: Any) -> list[Node]:
 
 
 def ast_of(path: Path) -> Node:
-    return json.loads(pypandoc.convert_file(str(path), "json", format=build.MARKDOWN, extra_args=["--quiet"]))
+    return json.loads(pypandoc.convert_file(str(path), "json", format=MARKDOWN, extra_args=["--quiet"]))
 
 
 def is_h1(block: Node) -> bool:

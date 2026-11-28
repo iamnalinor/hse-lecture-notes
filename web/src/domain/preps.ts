@@ -6,7 +6,7 @@ import { shortDate } from "./dates.ts";
 Preparation pages live next to lectures: `/<course>/kr1` for a test (`prep/<course>/krN.md`),
 `/<course>/colloq1` for a colloquium, the oral part of the exam (`prep/<course>/colloqN.md`),
 `/<course>/quiz-o-symbols` for a short quiz (`prep/<course>/quiz-<slug>.md`): the id names the topic,
-the number (front matter `quiz_number`, from the course planning table) is only in the displayed name. The build accepts the same ids (`PREP_IDS` in `scripts/build.py`).
+the number (front matter `quiz_number`, from the course planning table) is only in the displayed name. The build accepts the same ids (`PREP_IDS` in `scripts/notes_build/common.py`).
 */
 export const PREP_IDS = [
   "kr1",

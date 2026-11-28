@@ -14,6 +14,13 @@ from pathlib import Path
 import pymupdf
 
 
+class _Arguments(argparse.Namespace):
+    pdf: Path
+    pages: str | None
+    dpi: int
+    out: Path | None
+
+
 def parse_pages(spec: str | None, n: int) -> list[int]:
     if not spec:
         return list(range(n))
@@ -33,7 +40,7 @@ def main() -> None:
     ap.add_argument("--pages", help="например 1-3,5 (по умолчанию все)")
     ap.add_argument("--dpi", type=int, default=100)
     ap.add_argument("--out", type=Path, help="папка для PNG (по умолчанию рядом с PDF)")
-    args = ap.parse_args()
+    args = ap.parse_args(namespace=_Arguments())
 
     doc = pymupdf.open(args.pdf)
     out = args.out or args.pdf.parent / f"{args.pdf.stem}-pages"

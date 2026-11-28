@@ -1,0 +1,302 @@
+"""Нумерация и сборка конспектов, ссылки и поиск по материалам."""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import pymupdf
+import pypandoc
+import pytest
+
+from pipeline.support import HAS_TEX, ROOT, build
+
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from site_search import search_entries
+
+
+def test_index_single_counter(demo: Path):
+    res = build(demo, "--no-pdf", "--no-html")
+    assert res.returncode == 0, res.stderr
+    idx = json.loads((demo / "build" / "index.json").read_text(encoding="utf-8"))
+    labels = idx["labels"]["algebra"]
+    # один сквозной счетчик на все блоки, рисунки и формулы, в порядке появления
+    assert labels["def:lec01:matrix"]["number"] == "1.1"
+    assert labels["ex:lec01:matrix"]["number"] == "1.2"
+    assert labels["thm:lec01:assoc"]["number"] == "1.3"
+    assert labels["eq:lec01:assoc"]["number"] == "1.4"
+    assert labels["rem:lec01:noncomm"]["number"] == "1.5"
+    assert labels["fig:lec01:mult"]["number"] == "1.6"
+    assert labels["prob:lec01:product"]["number"] == "1.7"
+    assert labels["def:lec02:elem"]["number"] == "2.1"
+    assert "basis" not in labels["def:lec02:elem"]
+    assert "glossary" not in idx
+
+
+FIGURE_CASES = """
+::: {.theorem #thm:lec02:fig-inside}
+Формула и рисунок внутри блока получают номера после блока:
+$$a = a.$$ {#eq:lec02:inside}
+
+```{.tikz #fig:lec02:inside caption="внутри теоремы"}
+\\begin{tikzpicture}\\draw (0,0) -- (1,1);\\end{tikzpicture}
+```
+:::
+
+::: {.remark .unnumbered}
+Ненумерованный блок счетчик не двигает.
+:::
+
+```{.tikz #fig:lec02:after caption="после ненумерованного блока"}
+\\begin{tikzpicture}\\draw (0,0) -- (1,0);\\end{tikzpicture}
+```
+
+# Практика
+"""
+
+
+@pytest.mark.skipif(not HAS_TEX, reason="нужен TeX для TikZ → SVG")
+def test_single_counter_for_blocks_figures_equations(demo: Path):
+    # формула и рисунок внутри блока, рисунок после ненумерованного блока: сбор меток и рендер
+    # должны пройти документ в одном порядке, иначе номера в индексе и в тексте разъедутся
+    note = demo / "notes" / "algebra" / "02_sep09_gauss.md"
+    note.write_text(
+        note.read_text(encoding="utf-8").replace("\n# Практика\n", FIGURE_CASES, 1), encoding="utf-8"
+    )
+    res = build(demo, "--no-pdf")
+    assert res.returncode == 0, res.stderr
+    labels = json.loads((demo / "build" / "index.json").read_text(encoding="utf-8"))["labels"]["algebra"]
+    expected = {
+        "def:lec02:elem": "2.1",
+        "thm:lec02:fig-inside": "2.3",
+        "eq:lec02:inside": "2.4",
+        "fig:lec02:inside": "2.5",
+        "fig:lec02:after": "2.6",
+        "prob:lec02:swap": "2.7",
+    }
+    assert {key: labels[key]["number"] for key in expected} == expected
+    frag = (demo / "build" / "site-data" / "algebra" / "02_sep09_gauss" / "fragment.html").read_text(
+        encoding="utf-8"
+    )
+    for key, number in expected.items():
+        assert f'id="{key}"' in frag
+        tag = frag[frag.rindex("<", 0, frag.index(f'id="{key}"')) :]
+        assert f'data-number="{number}"' in tag.split(">", 1)[0], key
+
+
+@pytest.mark.skipif(not HAS_TEX, reason="нужен TeX для TikZ → SVG")
+def test_html_blocks_and_refs(demo: Path):
+    res = build(demo, "--no-pdf")
+    assert res.returncode == 0, res.stderr
+    site = demo / "build" / "site-data"
+    frag = (site / "algebra" / "01_sep03_matrices" / "fragment.html").read_text(encoding="utf-8")
+    assert 'id="thm:lec01:assoc"' in frag and 'data-number="1.3"' in frag
+    assert 'data-tag="misconception"' in frag
+    assert "Замечание 1.5" in frag
+    assert 'href="#eq:lec01:assoc"' in frag and "(1.4)" in frag
+    assert "\\tag{1.4}" in frag
+    # решение на сайте под катом «Решение»: подписи внутри нет, у доказательства — есть
+    sol = frag.split('class="nb-solution"', 1)[1][:200]
+    assert "Решение." not in sol
+    meta = json.loads((site / "algebra" / "01_sep03_matrices" / "meta.json").read_text(encoding="utf-8"))
+    assert meta["lecture"] == 1 and "basis" not in meta and "based_on" not in meta
+    assert meta["header_line"] == "ПИ ФКН ВШЭ 2026/27 · Алгебра · Лекция 1 · 3 сентября 2026"
+    fig = meta["figures"][0]
+    assert (site / "algebra" / "01_sep03_matrices" / "fig" / f"{fig['hash']}.svg").exists()
+    # alt рисунка без сырого TeX: в подписи есть формула, поэтому alt — номер рисунка
+    assert 'alt="Рис. 1.6"' in frag and "c_{ij}" not in frag.split('alt="', 1)[1].split('"', 1)[0]
+    # ссылка на другую лекцию: относительный путь + номер лекции
+    frag2 = (site / "algebra" / "02_sep09_gauss" / "fragment.html").read_text(encoding="utf-8")
+    assert 'href="../01_sep03_matrices/#thm:lec01:assoc"' in frag2
+    assert "1.3 (лекция 1)" in frag2
+    # формулы в заголовках оглавления остаются формулами ($…$), а не сырым TeX
+    meta2 = json.loads((site / "algebra" / "02_sep09_gauss" / "meta.json").read_text(encoding="utf-8"))
+    assert "Ранг матрицы $A^T$ и строки $\\varepsilon$" in [t["text"] for t in meta2["toc"]]
+    # ссылка на раздел с формулой в заголовке: формула в ссылке тоже формула
+    ref = frag2.split('href="#sec:lec02:rank"', 1)[1].split("</a>", 1)[0]
+    assert "$A^T$" not in ref and "A^T" in ref and "math" in ref
+    # теория курса берет номера из конспектов
+    reg = (site / "algebra" / "theory" / "fragment.html").read_text(encoding="utf-8")
+    assert 'data-number="1.3"' in reg and "черновик" not in reg
+    # теория — справочник: определения без плашек, у теорем нет ссылки «Лекция N» в конспект
+    assert 'id="reg-def:lec01:matrix" class="nb-def"' in reg
+    assert 'data-type="definition"' not in reg
+    assert "01_sep03_matrices/" not in reg and "Лекция" not in reg
+    assert "nb-course-glossary" not in reg and not (site / "algebra" / "glossary.json").exists()
+    assert "glossary" not in meta
+    search = json.loads((site / "search.json").read_text(encoding="utf-8"))
+    assoc = next(e for e in search if e["anchor"] == "thm:lec01:assoc")
+    assert assoc["course"] == "algebra" and assoc["doc"] == "01_sep03_matrices"
+    assert assoc["heading"].startswith("Теорема 1.3")
+    assert any(e["doc"] == "theory" for e in search)
+    # подготовка к КР: свои номера без лекции, ref-блоки и ссылки в конспекты
+    prep = (site / "algebra" / "kr1" / "fragment.html").read_text(encoding="utf-8")
+    assert 'id="prob:kr1:square"' in prep and "Задача\u00a02" in prep
+    assert 'id="reg-thm:lec01:assoc"' in prep and 'data-number="1.3"' in prep
+    assert 'id="reg-thm:lec01:assoc-2"' in prep  # повтор того же блока — другой якорь
+    assert 'href="../01_sep03_matrices/#prob:lec01:product"' in prep
+    assert 'href="#prob:kr1:square"' in prep and "«Умножение матриц»" in prep
+    assert 'class="nb-answer"' not in prep and "<em>Ответ:</em>" in prep
+    pmeta = json.loads((site / "algebra" / "kr1" / "meta.json").read_text(encoding="utf-8"))
+    assert pmeta["kind"] == "prep" and pmeta["lecture"] == 0
+    assert pmeta["header_line"] == "ПИ ФКН ВШЭ 2026/27 · Алгебра · Подготовка к КР-1 · 7 ноября 2026"
+    courses = json.loads((site / "courses.json").read_text(encoding="utf-8"))
+    assert courses["preps"] == {
+        "algebra": [
+            {
+                "id": "kr1",
+                "title": "Подготовка к КР-1: Алгебра",
+                "date": "2026-11-07",
+                "active_until": "2026-11-07",
+                "highlight_from": "2026-10-24",
+                "cheatsheets": ["1side"],
+                "bank": False,
+            }
+        ]
+    }
+    assert any(e["doc"] == "kr1" for e in search)
+    # метки подготовки не попадают в индекс курса
+    assert "prob:kr1:square" not in json.loads((site / "index.json").read_text(encoding="utf-8"))["algebra"]
+
+
+def test_search_entries():
+    frag = (
+        '<section id="s1" class="level1"><h1>Раздел</h1><p>Текст <span class="math inline">x^2</span>, '
+        'дальше.</p><span class="math display">\\[ y \\]</span>'
+        '<div id="thm:a" class="nb nb-theorem"><div class="nb-head"><span class="nb-name">Теорема 1.1'
+        '</span></div><div class="nb-body"><p>Тело.</p><div class="nb-solution"><p>Решение.</p></div></div></div>'
+        '<div id="reg-thm:a" class="nb"><p>Копия.</p></div><p>Хвост.</p></section>'
+    )
+    assert search_entries("algebra", "w", 1, frag) == [
+        {
+            "course": "algebra",
+            "doc": "w",
+            "lecture": 1,
+            "anchor": "s1",
+            "heading": "Раздел",
+            "text": "Текст $x^2$, дальше. Хвост.",
+        },
+        {
+            "course": "algebra",
+            "doc": "w",
+            "lecture": 1,
+            "anchor": "thm:a",
+            "heading": "Теорема 1.1",
+            "text": "Тело.",
+        },
+    ]
+
+
+def to_latex(demo: Path, week_id: str) -> str:
+    return pypandoc.convert_file(
+        str(demo / "notes" / "algebra" / f"{week_id}.md"),
+        "latex",
+        format="markdown",
+        extra_args=[
+            "--lua-filter",
+            str(ROOT / "filters" / "notes.lua"),
+            "-M",
+            "notes_mode=render",
+            "-M",
+            f"notes_index={demo / 'build' / 'index.json'}",
+            "-M",
+            f"week_id={week_id}",
+            "-M",
+            f"notes_config={ROOT / 'templates' / 'courses.json'}",
+        ],
+    )
+
+
+def test_latex_blocks(demo: Path):
+    res = build(demo, "--no-pdf", "--no-html")
+    assert res.returncode == 0, res.stderr
+    out = to_latex(demo, "02_sep09_gauss")
+    assert "\\begin{nbblock}{definition}{}{def:lec02:elem}" in out
+    assert "\\nbhead{Определение~2.1}" in out
+    assert "\\begin{nbblock}{remark}{corner-case}{}" in out
+    assert "(корнер-кейс)" in out
+    assert "\\begin{nbproof}{Решение}" in to_latex(demo, "01_sep03_matrices")
+    # в LaTeX тот же единый ряд: Теорема 1.3, формула (1.4), Замечание 1.5, Рис. 1.6
+    out1 = to_latex(demo, "01_sep03_matrices")
+    order = [
+        out1.index(mark)
+        for mark in ("\\nbhead{Теорема~1.3", "\\tag{1.4}", "\\nbhead{Замечание~1.5", "\\nbfigcaption{1.6}")
+    ]
+    assert order == sorted(order)
+
+
+# ----------------------------------------------------------------------------- ошибки сборки
+
+
+def test_unresolved_ref_fails(demo: Path):
+    p = demo / "notes" / "algebra" / "02_sep09_gauss.md"
+    p.write_text(
+        p.read_text(encoding="utf-8").replace("@def:lec01:matrix", "@def:lec01:nope"), encoding="utf-8"
+    )
+    res = build(demo, "--no-pdf")
+    assert res.returncode != 0
+    assert "неизвестная ссылка @def:lec01:nope" in res.stderr
+
+
+def test_duplicate_label_fails(demo: Path):
+    p = demo / "notes" / "algebra" / "02_sep09_gauss.md"
+    p.write_text(
+        p.read_text(encoding="utf-8").replace("#def:lec02:elem", "#def:lec01:matrix"), encoding="utf-8"
+    )
+    res = build(demo, "--no-pdf", "--no-html")
+    assert res.returncode != 0
+    assert "def:lec01:matrix" in res.stderr
+
+
+@pytest.mark.skipif(not HAS_TEX, reason="нужен TeX")
+def test_pdf_builds(demo: Path):
+    res = build(demo, "--no-html", "--strict")
+    assert res.returncode == 0, res.stderr + res.stdout
+    for name in ("01_sep03_matrices", "02_sep09_gauss", "theory", "program", "kr1"):
+        assert (demo / "build" / "pdf" / "algebra" / f"{name}.pdf").stat().st_size > 10_000
+    # читлист prep/algebra/cheatsheet/kr1-cheatsheet-1side.tex — рядом с PDF подготовки
+    assert (demo / "build" / "pdf" / "algebra" / "kr1-cheatsheet-1side.pdf").stat().st_size > 1_000
+
+
+@pytest.mark.skipif(not HAS_TEX, reason="нужен TeX для TikZ → SVG")
+@pytest.mark.parametrize(
+    "value,expected,suffix",
+    [
+        (None, [], ""),
+        ("[lecture]", ["lecture"], " · сверено с лекцией"),
+        ("[seminars, lecture]", ["lecture", "seminars"], " · сверено с лекцией и семинарами"),
+    ],
+)
+def test_synced_reaches_site_and_header(demo: Path, value, expected, suffix):
+    """synced: список частей → courses.json (упорядоченный список) и колонтитул PDF."""
+    if value:
+        p = demo / "notes" / "algebra" / "01_sep03_matrices.md"
+        p.write_text(
+            p.read_text(encoding="utf-8").replace(
+                "date: 2026-09-03", f"date: 2026-09-03\nsynced: {value}", 1
+            ),
+            encoding="utf-8",
+        )
+    res = build(demo, "--no-pdf")
+    assert res.returncode == 0, res.stderr
+    site = demo / "build" / "site-data"
+    courses = json.loads((site / "courses.json").read_text(encoding="utf-8"))
+    assert courses["lectures"]["algebra"][0]["synced"] == expected
+    meta = json.loads((site / "algebra" / "01_sep03_matrices" / "meta.json").read_text(encoding="utf-8"))
+    assert meta["header_line"] == "ПИ ФКН ВШЭ 2026/27 · Алгебра · Лекция 1 · 3 сентября 2026" + suffix
+
+
+def test_pdf_inline_code_preserves_quote_comma(demo: Path):
+    """babel-russian не должен съедать сочетание `",` внутри инлайн-кода в PDF."""
+    note = demo / "notes" / "algebra" / "01_sep03_matrices.md"
+    note.write_text(
+        note.read_text(encoding="utf-8") + '\n\nПроверка кода: `printf("%d", x)`.\n',
+        encoding="utf-8",
+    )
+    res = build(demo, "--no-html", "--only", "notes/algebra/01_sep03_matrices.md")
+    assert res.returncode == 0, res.stderr
+    pdf = demo / "build" / "pdf" / "algebra" / "01_sep03_matrices.pdf"
+    text = "\n".join(page.get_text() for page in pymupdf.open(pdf))
+    assert 'printf("%d", x)' in text, text

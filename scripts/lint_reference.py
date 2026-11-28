@@ -6,7 +6,6 @@ import re
 from pathlib import Path
 from typing import Any
 
-import build
 from lint_common import (
     Labels,
     Node,
@@ -25,6 +24,7 @@ from lint_common import (
     walk,
     without_math,
 )
+from notes_build.common import read_front_matter
 
 # Теория курса — справочник для повторения (context/prompts/theory.md): разделы «# N. Тема» по
 # лекциям, определения абзацем с термином в начале, без ссылок в конспекты и «доказано в лекции N»
@@ -90,7 +90,7 @@ def _check_theory_block(
 
 
 def lint_theory(path: Path, rel: str, labels: Labels, rep: Report) -> None:
-    meta = build.read_front_matter(path)
+    meta = read_front_matter(path)
     course = path.stem
     if meta.get("course") != course:
         rep.err(rel, f"course={meta.get('course')!r}, а файл theory/{course}.md")
@@ -209,7 +209,7 @@ def lint_program(path: Path, rel: str, cfg: dict[str, Any], labels: Labels, rep:
     Справочная страница из ПУД: заголовки, абзацы, списки, таблицы, формулы, замечания
     без номеров и меток. Ни определений, ни задач, ни рисунков; ссылки — только на блоки конспектов.
     """
-    meta = build.read_front_matter(path)
+    meta = read_front_matter(path)
     course = path.stem
     for k in sorted(PROGRAM_META):
         if meta.get(k) in (None, ""):

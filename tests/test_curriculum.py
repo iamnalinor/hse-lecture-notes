@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from test_pipeline import ROOT, build, demo, lint  # noqa: F401  (demo — фикстура)
+from pipeline.support import ROOT, build, lint
 
 sys.path.insert(0, str(ROOT / "scripts"))
 import curriculum
@@ -42,13 +42,13 @@ def test_real_plan_scope():
     assert shorts["intro-se"] == "ВвПИ"
 
 
-def put_plan(demo: Path, text: str | None = None) -> None:  # noqa: F811 (фикстура pytest)
+def put_plan(demo: Path, text: str | None = None) -> None:
     dst = demo / curriculum.FILE
     dst.parent.mkdir(exist_ok=True)
     dst.write_text(text if text is not None else PLAN.read_text(encoding="utf-8"), encoding="utf-8")
 
 
-def test_build_writes_curriculum_json(demo: Path):  # noqa: F811 (фикстура pytest)
+def test_build_writes_curriculum_json(demo: Path):
     put_plan(demo)
     res = build(demo, "--no-pdf")
     assert res.returncode == 0, res.stderr
@@ -74,7 +74,7 @@ def test_build_writes_curriculum_json(demo: Path):  # noqa: F811 (фикстур
     ]
 
 
-def test_build_without_plan_has_no_file(demo: Path):  # noqa: F811 (фикстура pytest)
+def test_build_without_plan_has_no_file(demo: Path):
     res = build(demo, "--no-pdf")
     assert res.returncode == 0, res.stderr
     assert not (demo / "build" / "site-data" / "curriculum.json").exists()
@@ -106,7 +106,7 @@ def test_build_without_plan_has_no_file(demo: Path):  # noqa: F811 (фиксту
         ("id: calculus", "id: algebra", "повтор id"),
     ],
 )
-def test_curriculum_errors(demo: Path, old: str, new: str, expected: str):  # noqa: F811 (фикстура pytest)
+def test_curriculum_errors(demo: Path, old: str, new: str, expected: str):
     text = PLAN.read_text(encoding="utf-8")
     assert old in text
     put_plan(demo, text.replace(old, new, 1))

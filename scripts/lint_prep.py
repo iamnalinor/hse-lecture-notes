@@ -7,7 +7,6 @@ import re
 from pathlib import Path
 from typing import Any
 
-import build
 import ticket_bank
 from lint_common import (
     EQ_LABEL_RE,
@@ -29,6 +28,7 @@ from lint_common import (
     text_of_block,
     walk,
 )
+from notes_build.common import MARKDOWN, PREP_FILES, PREP_IDS, prep_kind, read_front_matter
 
 # средняя часть — id страницы: kr1, colloq1, quiz-o-symbols (дефисы в ней однозначны: разделитель — «:»)
 PREP_LABEL_RE = re.compile(
@@ -236,12 +236,12 @@ def _check_generator_section(
         )
 
 
-def lint_prep(path: Path, rel: str, cfg: dict[str, Any], labels: Labels, rep: Report) -> None:
+def lint_prep(path: Path, rel: str, cfg: dict[str, Any], labels: Labels, rep: Report, *, src: Path) -> None:
     """Подготовка к КР, коллоквиуму, экзамену или квизу (prep/<course>/krN.md, colloqN.md, examN.md, quiz-<slug>.md).
 
     Свои метки prob:krN:… (prob:colloqN:…, prob:examN:…, prob:quiz-<slug>:…), теория — ref= на блоки конспектов.
     """
-    meta = build.read_front_matter(path)
+    meta = read_front_matter(path)
     course, exam = path.parent.name, path.stem
     # date можно не ставить: событие еще не объявлено — страница есть, но неактивна (сайт: без дня,
     # без цвета, не на главной); тогда active_until и highlight_from не к чему привязать
@@ -253,9 +253,9 @@ def lint_prep(path: Path, rel: str, cfg: dict[str, Any], labels: Labels, rep: Re
     if course not in cfg["courses"]:
         rep.err(rel, f"неизвестный курс {course}")
         return
-    if exam not in build.PREP_IDS:
-        rep.err(rel, f"имя файла подготовки — {build.PREP_FILES} (маршруты сайта)")
-    kind = build.prep_kind(exam)
+    if exam not in PREP_IDS:
+        rep.err(rel, f"имя файла подготовки — {PREP_FILES} (маршруты сайта)")
+    kind = prep_kind(exam)
     _check_quiz_fields(rep, rel, meta, kind)
     _check_dates(rep, rel, meta, EVENT_GENITIVE.get(kind, "КР"))
 
@@ -266,7 +266,7 @@ def lint_prep(path: Path, rel: str, cfg: dict[str, Any], labels: Labels, rep: Re
     check_texts(rep, rel, blocks)
     check_practice(rep, rel, blocks)
     _check_outline(rep, rel, blocks, kind)
-    lint_bank(path, course, exam, labels, own, rep)
+    lint_bank(path, course, exam, labels, own, rep, src=src)
     _check_generator_section(rep, rel, path, exam, blocks, own)
 
 
@@ -277,7 +277,8 @@ class NotesProofs:
     нумерованном блоке или заголовке.
     """
 
-    def __init__(self, course_labels: dict[str, Any]) -> None:
+    def __init__(self, src: Path, course_labels: dict[str, Any]) -> None:
+        self.src = src
         self.labels = course_labels
         self.asts: dict[str, list[Node]] = {}
 
@@ -287,7 +288,7 @@ class NotesProofs:
             return False
         file = entry["file"]
         if file not in self.asts:
-            self.asts[file] = ast_of(build.SRC / file)["blocks"]
+            self.asts[file] = ast_of(self.src / file)["blocks"]
         return bool(proof_after(self.asts[file], label))
 
 
@@ -329,12 +330,14 @@ def _check_bank_snippet(rep: Report, where: str, snippet: Node, known: dict[str,
     check_texts(rep, where, snippet["c"][1])
 
 
-def lint_bank(path: Path, course: str, exam: str, labels: Labels, own: set[str], rep: Report) -> None:
+def lint_bank(
+    path: Path, course: str, exam: str, labels: Labels, own: set[str], rep: Report, *, src: Path
+) -> None:
     """Банк билетов `<prep>-bank.yaml` рядом со страницей (context/markup.md §11): схема, метки, формулы."""
     bank_file = ticket_bank.bank_path(path)
     if not bank_file.exists():
         return
-    rel = bank_file.relative_to(build.SRC).as_posix()
+    rel = bank_file.relative_to(src).as_posix()
     try:
         bank = ticket_bank.load(bank_file)
     except ticket_bank.BankError as e:
@@ -348,11 +351,11 @@ def lint_bank(path: Path, course: str, exam: str, labels: Labels, own: set[str],
     for w in warnings:
         rep.warn(rel, w)
     known = {**course_labels, **dict.fromkeys(own_types, True)}
-    ast = ticket_bank.snippet_ast(ticket_bank.snippets_markdown(bank), build.MARKDOWN)
+    ast = ticket_bank.snippet_ast(ticket_bank.snippets_markdown(bank), MARKDOWN)
     for e in ticket_bank.check_snippets(ast):
         rep.err(rel, e)
     if not errors:
-        for e in ticket_bank.missing_proofs(bank, exam, NotesProofs(course_labels).has_proof):
+        for e in ticket_bank.missing_proofs(bank, exam, NotesProofs(src, course_labels).has_proof):
             rep.err(rel, e)
     for snippet in ast["blocks"]:
         if snippet["t"] == "Div":

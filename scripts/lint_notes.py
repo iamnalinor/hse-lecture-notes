@@ -7,7 +7,6 @@ import re
 from pathlib import Path
 from typing import Any
 
-import build
 from lint_common import (
     EQ_LABEL_RE,
     PREFIX,
@@ -26,6 +25,7 @@ from lint_common import (
     split_sections,
     walk,
 )
+from notes_build.common import SYNCED_PARTS, read_front_matter
 
 MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
 FILE_RE = re.compile(r"^(\d{2})_([a-z]{3})(\d{2})_([a-z0-9]+(?:_[a-z0-9]+){0,2})$")
@@ -112,7 +112,7 @@ def _check_synced(rep: Report, rel: str, meta: Meta) -> None:
     valid = (
         isinstance(synced, list)
         and synced
-        and all(isinstance(v, str) and v in build.SYNCED_PARTS for v in synced)
+        and all(isinstance(v, str) and v in SYNCED_PARTS for v in synced)
         and len(set(synced)) == len(synced)
         and "lecture" in synced
     )
@@ -182,7 +182,7 @@ def _check_node(rep: Report, rel: str, n: Node, course_labels: dict[str, Any], l
 
 
 def lint_notes(path: Path, rel: str, cfg: dict[str, Any], labels: Labels, rep: Report) -> None:
-    meta = build.read_front_matter(path)
+    meta = read_front_matter(path)
     course = path.parent.name
     for k in REQUIRED_META:
         if meta.get(k) in (None, ""):

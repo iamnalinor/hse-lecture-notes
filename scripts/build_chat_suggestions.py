@@ -13,7 +13,9 @@ from __future__ import annotations
 
 import json
 import sys
+from collections.abc import Mapping
 from pathlib import Path
+from typing import TypedDict, cast
 
 import yaml
 
@@ -29,10 +31,16 @@ class SuggestionsError(ValueError):
     """Файл с вопросами нарушает правила `chat-suggestions/README.md`."""
 
 
+class _SuggestionSource(TypedDict, total=False):
+    questions: object
+    course: object
+    docs: Mapping[object, object] | None
+
+
 def _check_list(where: str, value: object) -> list[str]:
     if not isinstance(value, list) or not all(isinstance(q, str) for q in value):
         raise SuggestionsError(f"{where}: ожидается список строк")
-    questions = [q.strip() for q in value]
+    questions = [q.strip() for q in cast("list[str]", value)]
     if len(questions) < MIN_QUESTIONS:
         raise SuggestionsError(f"{where}: нужно хотя бы {MIN_QUESTIONS} вопроса, найдено {len(questions)}")
     if len(set(questions)) != len(questions):
@@ -55,7 +63,7 @@ def collect(root: Path = ROOT) -> dict[str, list[str]]:
     courses = {p.name for p in (root / "notes").iterdir() if p.is_dir()}
     result: dict[str, list[str]] = {}
     for path in sorted(source.glob("*.yaml")):
-        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        data = cast("_SuggestionSource", yaml.safe_load(path.read_text(encoding="utf-8")) or {})
         if path.stem == "home":
             result[HOME_KEY] = _check_list(f"{path.name}: questions", data.get("questions"))
             continue
