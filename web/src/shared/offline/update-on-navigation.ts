@@ -5,8 +5,6 @@ import { isOtherPage } from "#web/domain/paths.ts";
 
 import { didOpenUpdated, useHasUpdate } from "./sw-registration.ts";
 
-/** With an update available, load the new version on the next online navigation.
-History traversal and same-page anchors keep the current version. */
 export const useUpdateOnNavigation = (): void => {
   const hasUpdate = useHasUpdate();
   const blocker = useBlocker(
