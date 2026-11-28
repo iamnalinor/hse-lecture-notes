@@ -73,10 +73,7 @@ const writeValue = (key: string, value: null | string): "memory" | "stored" => {
   }
 };
 
-/**
-The account's last conversation: «Чат» opens it on every page (owner's decision, 26.11.2026). Before that
-the last thread was kept per page; the home page's one (`<owner>:/`) is taken over once.
-*/
+/** Migrate the legacy home-page thread once when opening the account's last conversation. */
 export const readPageThread = (key: string): null | string =>
   safeGet(`hse_chat_thread:${key}`) ?? safeGet(`hse_chat_thread:${key}:/`);
 export const savePageThread = (key: string, id: null | string): void => {

@@ -5,8 +5,6 @@ The sync only rewrites rows whose `content_hash` changed, handles deletions in b
 journals every Vectorize mutation in D1 so an interrupted run can be rerun safely.
 """
 
-from __future__ import annotations
-
 import json
 import time
 import urllib.error

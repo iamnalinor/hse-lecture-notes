@@ -1,7 +1,3 @@
-"""Учебный план 1 курса: program/curriculum-2026-y1.yaml → site-data/curriculum.json."""
-
-from __future__ import annotations
-
 import json
 import sys
 from pathlib import Path
@@ -17,16 +13,15 @@ PLAN = ROOT / curriculum.FILE
 
 
 def test_real_plan_matches_header():
-    """Суммы по модулям сходятся со строкой «Вся образовательная программа» плана (211, 231, 336, 328)."""
     data = curriculum.load(PLAN)
     assert curriculum.validate(data) == []
     assert data["plan_totals"] == [211, 231, 336, 328]
     shown = [sum(d["hours"][m] for d in data["disciplines"]) for m in range(4)]
-    assert shown == [183, 203, 290, 282]  # без физкультуры (28, 28, 44, 44) и экзаменов без кредитов
-    # учебная практика (3 кредита, без часов) вынесена в excluded: показано 57 из 60
+    assert shown == [183, 203, 290, 282]  # Excludes physical education and exams without credits.
+    # The three-credit practicum has no contact hours and is listed separately.
     assert sum(d["credits"] for d in data["disciplines"]) == 57
     in_total = sum(x["credits"] for x in data["excluded"] if x["in_plan_total"])
-    assert in_total == 3 and sum(x["credits"] for x in data["excluded"]) == 11  # 57 + 3 = 60, с английским 68
+    assert in_total == 3 and sum(x["credits"] for x in data["excluded"]) == 11
     assert 57 + in_total == 60
 
 
@@ -64,7 +59,7 @@ def test_build_writes_curriculum_json(demo: Path):
         "to": "2026-12-30",
         "weeks": 7.1,
     }
-    # учебные дни / 7: 55, 50, 75, 81 − 7 каникулярных дней весны = 74
+    # Divide teaching days by seven, excluding the spring break.
     assert [s["weeks"] for s in out["module_spans"]] == [7.9, 7.1, 10.7, 10.6]
     assert "breaks" not in out
     assert [c["label"] for c in out["categories"]] == [
@@ -131,7 +126,7 @@ def test_weeks_count_teaching_days_minus_breaks():
 
 def test_weeks_ignore_break_days_outside_the_teaching_days():
     data = spans_data(breaks=[{"from": "2026-09-10", "to": "2026-09-30"}])
-    assert curriculum.module_weeks(data) == {1: 1.3}  # (14 − 5, перерыв 10–14 сентября) / 7 = 1.286
+    assert curriculum.module_weeks(data) == {1: 1.3}
 
 
 @pytest.mark.parametrize(
@@ -187,7 +182,6 @@ def test_real_plan_has_spring_break_in_module_4():
 
 
 def test_yaml_is_plain_data():
-    """Даты в yaml — строки: json.dump не умеет date."""
     assert all(
         isinstance(s["from"], str) for s in yaml.safe_load(PLAN.read_text(encoding="utf-8"))["module_spans"]
     )

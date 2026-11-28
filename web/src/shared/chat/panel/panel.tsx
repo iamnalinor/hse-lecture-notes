@@ -127,11 +127,8 @@ const useJumpToBlock = (chat: ReturnType<typeof useChat>) => {
   );
 };
 
-/**
-Follows a source link from an answer, remembering where the chat was scrolled. Back from the source (the header's
-«Чат» on a phone) the panel reopens at that position. `readingSource` is read while the panel is closed, as
-opening it ends the visit.
-*/
+/** Preserve the chat scroll position when opening a source link.
+Read `readingSource` while the panel is closed because reopening it ends the visit. */
 const useFollowSource = (
   chat: ReturnType<typeof useChat>,
   scrollerRef: React.RefObject<HTMLDivElement | null>,

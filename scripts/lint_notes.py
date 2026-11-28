@@ -1,7 +1,3 @@
-"""Проверки конспекта лекции (notes/<course>/NN_mmmDD_slug.md)."""
-
-from __future__ import annotations
-
 import datetime as dt
 import re
 from pathlib import Path
@@ -31,7 +27,7 @@ MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", 
 FILE_RE = re.compile(r"^(\d{2})_([a-z]{3})(\d{2})_([a-z0-9]+(?:_[a-z0-9]+){0,2})$")
 LABEL_RE = re.compile(r"^(def|ax|thm|lem|prop|cor|ex|rem|prob|fig|eq|sec):lec(\d{2}):[a-z0-9][a-z0-9-]*$")
 REQUIRED_META = ["course", "lecture", "date", "title"]
-SUMMARY_ITEMS = range(3, 9)  # «Итоги»: 3–8 пунктов
+SUMMARY_ITEMS = range(3, 9)
 
 
 def check_name_and_date(
@@ -65,7 +61,6 @@ def check_name_and_date(
 
 
 def check_sections(rep: Report, rel: str, blocks: list[Node], has_practice: bool) -> dict[str, list[Node]]:
-    """Обязательные разделы и их содержимое; возвращает разделы верхнего уровня по названию."""
     required = ["Контекст", "После прочтения ты сможешь", "Теория"]
     if has_practice:
         required.append("Практика")

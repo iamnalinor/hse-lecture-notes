@@ -1,6 +1,5 @@
-% Общие математические макросы конспектов.
-% Один макрос на строку, только \newcommand/\renewcommand без аргументов или с [n]:
-% scripts/build.py переводит этот файл в макросы KaTeX для html-версии.
+% Keep one \newcommand or \renewcommand per line for the KaTeX export in scripts/notes_build/common.py.
+% Use the optional [n] to specify the argument count.
 \newcommand{\N}{\mathbb{N}}
 \newcommand{\Z}{\mathbb{Z}}
 \newcommand{\Q}{\mathbb{Q}}
@@ -12,8 +11,8 @@
 \newcommand{\tr}{\operatorname{tr}}
 \newcommand{\Mat}{\operatorname{M}}
 \newcommand{\eps}{\varepsilon}
-% номер строки в элементарных преобразованиях: рубленая римская цифра посередине между чертами сверху и снизу
-% (черты отстоят от цифры одинаково; у \rwv высота — как у цифры, чтобы черты у i и k стояли на одном уровне)
+% Row-operation labels center a sans-serif Roman numeral between two rules.
+% Match the height in \rwv so the rules align for letters and numerals.
 \newcommand{\rw}[1]{\overline{\underline{\kern0.07em\mathsf{#1}\kern0.07em}}}
 \newcommand{\rwv}[1]{\overline{\underline{\kern0.07em #1\vphantom{\mathsf{I}}\kern0.07em}}}
 \renewcommand{\le}{\leqslant}

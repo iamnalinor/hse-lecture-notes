@@ -1,15 +1,8 @@
 #!/usr/bin/env python3
-"""Собирает стартовые вопросы чата из `chat-suggestions/*.yaml` в JSON для сайта.
+"""Build the site's starter questions from chat-suggestions/*.yaml.
 
-Сколько вопросов на странице — решает автор; сайт показывает 3 случайных, поэтому меньше трех нельзя. Ключи JSON:
-`@home` — главная, `<course>` — страница курса, `<course>/<id>` — остальные страницы.
-Страниц без записи в JSON нет: фронтенд подставляет три универсальных вопроса.
-
-    uv run scripts/build_chat_suggestions.py          # записать JSON
-    uv run scripts/build_chat_suggestions.py --check  # проверить, что JSON свежий
+Run with --check to verify the generated JSON without writing it.
 """
-
-from __future__ import annotations
 
 import json
 import sys
@@ -28,7 +21,7 @@ HOME_KEY = "@home"
 
 
 class SuggestionsError(ValueError):
-    """Файл с вопросами нарушает правила `chat-suggestions/README.md`."""
+    pass
 
 
 class _SuggestionSource(TypedDict, total=False):
@@ -58,7 +51,7 @@ def _doc_exists(root: Path, course: str, doc_id: str) -> bool:
 
 
 def collect(root: Path = ROOT) -> dict[str, list[str]]:
-    """Читает YAML и возвращает плоский словарь `ключ страницы → вопросы` (15 или 6)."""
+    """Return the configured question pools keyed by page ID."""
     source = root / SOURCE_DIR
     courses = {p.name for p in (root / "notes").iterdir() if p.is_dir()}
     result: dict[str, list[str]] = {}

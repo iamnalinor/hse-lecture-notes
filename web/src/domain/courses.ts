@@ -8,7 +8,6 @@ export type CourseInfo = {
   /** The lecturer's profile on hse.ru. */
   readonly lecturerUrl: string;
   readonly weekday: string;
-  /** «Лекции по средам» */
   readonly weekdayDative: string;
   /** TeX shown in the corner of the course card. */
   readonly symbol: string;

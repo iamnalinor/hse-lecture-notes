@@ -1,7 +1,3 @@
-"""Сводные данные сайта и список страниц для предпросмотра."""
-
-from __future__ import annotations
-
 import datetime as dt
 import html
 import json
@@ -16,16 +12,14 @@ HIGHLIGHT_DAYS = 14
 
 
 def highlight_default(date: str | None) -> str | None:
-    """День, с которого подготовка выделена цветом, если в front matter нет highlight_from: date − 14 дней."""
     try:
         day = dt.date.fromisoformat(date or "")
-    except ValueError:  # формат даты проверяет линтер
+    except ValueError:
         return None
     return (day - dt.timedelta(days=HIGHLIGHT_DAYS)).isoformat()
 
 
 def export_curriculum(paths: BuildPaths) -> None:
-    """program/curriculum-2026-y1.yaml → curriculum.json (диаграмма учебного плана внизу главной; файл необязателен)."""
     path = paths.src / curriculum.FILE
     if not path.exists():
         return
@@ -36,7 +30,6 @@ def export_curriculum(paths: BuildPaths) -> None:
 
 
 def prep_entries(src: Path, metas: list[dict]) -> dict[str, list[dict]]:
-    """Подготовки к КР, коллоквиумам, экзаменам и квизам по курсам, в порядке дат."""
     preps: dict[str, list[dict]] = {}
     for m in sorted(metas, key=lambda m: (m.get("date") or "", m["week_id"])):
         if m.get("kind") == "prep":
@@ -45,17 +38,11 @@ def prep_entries(src: Path, metas: list[dict]) -> dict[str, list[dict]]:
                     "id": m["week_id"],
                     "title": m.get("title"),
                     "date": m.get("date"),
-                    # последний день, когда КР (коллоквиум) на сайте активна (плитка на главной,
-                    # цветная кнопка); по умолчанию — день date
                     "active_until": m.get("active_until") or m.get("date"),
-                    # с какого дня кнопка и плитка выделены цветом (до active_until включительно);
-                    # по умолчанию — за две недели до date
                     "highlight_from": m.get("highlight_from") or highlight_default(m.get("date")),
                     "cheatsheets": [c.variant for c in find_cheatsheets(src, m["course"], m["week_id"])],
-                    # есть банк билетов → на странице генератор (bank.json рядом с fragment.html)
                     "bank": bool(m.get("bank")),
                 }
-                # номер и тема квиза: сайт пишет «Квиз 4», тема — в скобках рядом; у КР полей нет
                 | ({"quiz_topic": m["quiz_topic"]} if m.get("quiz_topic") else {})
                 | ({"quiz_number": int(m["quiz_number"])} if m.get("quiz_number") else {})
             )
@@ -71,7 +58,6 @@ def search_index(site: Path, metas: list[dict]) -> list[dict]:
 
 
 def review_links(site: Path, index: dict, preps: dict[str, list[dict]]) -> list[str]:
-    """Список страниц для ревью html-версии."""
     links = []
     for course, lst in sorted(index["lectures"].items()):
         links.append(f"<h2>{html.escape(course)}</h2><ul>")
@@ -101,7 +87,6 @@ def write_site_data(paths: BuildPaths, index: dict, metas: list[dict]) -> None:
             "config": json.loads(CONFIG.read_text(encoding="utf-8")),
             "lectures": index["lectures"],
             "preps": preps,
-            # курсы со страницей «План учебной дисциплины» (program/<course>.md)
             "programs": sorted(m["course"] for m in metas if m.get("kind") == "program"),
         },
     )

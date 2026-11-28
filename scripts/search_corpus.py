@@ -5,8 +5,6 @@ Covers the four doc_kind categories:
   prep/<course>/*.md   -> 'prep'         program/<course>.md -> 'program'
 """
 
-from __future__ import annotations
-
 import dataclasses
 import hashlib
 import json

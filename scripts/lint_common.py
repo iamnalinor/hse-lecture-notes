@@ -1,7 +1,3 @@
-"""Общее для проверок линтера: отчет, обход AST pandoc, правила формул и текста, метки и блоки."""
-
-from __future__ import annotations
-
 import json
 import re
 from collections.abc import Callable
@@ -14,9 +10,9 @@ from fontTools.ttLib import TTFont
 
 from notes_build.common import MARKDOWN
 
-Node = dict[str, Any]  # узел pandoc-json: {"t": тип, "c": содержимое}
+Node = dict[str, Any]
 Meta = dict[str, Any]  # front matter
-Labels = dict[str, dict[str, Any]]  # курс → метка → запись индекса
+Labels = dict[str, dict[str, Any]]
 
 PREFIX = {
     "definition": "def",
@@ -30,7 +26,6 @@ PREFIX = {
     "problem": "prob",
 }
 AUX_DIVS = {"proof", "solution", "answers"}
-# Блока «Ответ» больше нет: ответ — последней строкой решения («*Ответ:* …»).
 GONE_DIVS = {"answer": "блока ::: answer больше нет: ответ пишется в конце решения строкой «*Ответ:* …»"}
 TAGS = {"корнер-кейс", "подводный камень", "частое заблуждение", "соглашение курса", "напоминание"}
 EQ_LABEL_RE = re.compile(r"\{#eq:[^}]*\}")
@@ -59,13 +54,13 @@ FORBIDDEN_MATH = [
 TEXT_CMDS = re.compile(
     r"\\(?:text|textbf|textit|mbox|textrm|textsf|texttt|operatorname)\s*\{(?:[^{}]|\{[^{}]*\})*\}"
 )
-MATH_SNIPPET_CHARS = 60  # сколько символов формулы показать в сообщении об ошибке
+MATH_SNIPPET_CHARS = 60
 
 FONT_DIR = Path.home() / ".TinyTeX" / "texmf-dist" / "fonts" / "opentype" / "public" / "cm-unicode"
 
 
 def text_glyphs() -> set[int] | None:
-    """Символы, которые есть во всех начертаниях основного шрифта (CMU Serif); None — шрифт не найден."""
+    """Return glyphs shared by all required CMU Serif faces, or None if the font is absent."""
     if not (FONT_DIR / "cmunrm.otf").exists():
         return None
     common: set[int] | None = None
@@ -91,7 +86,7 @@ class Report:
 
 
 def stringify(inlines: Any, code: bool = True) -> str:
-    """Текст инлайнов; code=False — без `кода` (в нём законны «!», «!=» и т. п.)."""
+    """Extract inline text, optionally omitting code that prose checks should ignore."""
     out = []
 
     def go(x: Any) -> None:
@@ -120,7 +115,6 @@ def stringify(inlines: Any, code: bool = True) -> str:
 
 
 def walk(node: Any, fn: Callable[[Node], None]) -> None:
-    """Обходит AST pandoc-json, вызывая fn(node) для каждого элемента с полем t."""
     if isinstance(node, list):
         for x in node:
             walk(x, fn)
@@ -208,7 +202,7 @@ def check_stray_dollar(rep: Report, rel: str, text: str, hint: str = "") -> None
 
 
 def check_div_classes(rep: Report, rel: str, classes: list[str]) -> bool:
-    """Классы блока известны. False — найден удаленный блок (::: answer): дальше блок не проверять."""
+    """Return False for retired block types so callers can skip further checks."""
     gone = [GONE_DIVS[c] for c in classes if c in GONE_DIVS]
     if gone:
         rep.err(rel, gone[0])
@@ -225,8 +219,7 @@ def check_tag(rep: Report, rel: str, tag: str | None) -> None:
 
 
 def check_texts(rep: Report, rel: str, blocks: list[Node]) -> None:
-    """Тексты: служебные слова пайплайна, «очевидно», символы без глифа в шрифте, «!»."""
-    # заголовок уходит в оглавление и индекс как «текст $формула$»: литеральный $ там не отличить
+    # Literal dollar signs are ambiguous in headings exported with inline math delimiters.
     for h in (n for n in iter_nodes(blocks) if n["t"] == "Header"):
         literal = (n for n in iter_nodes(h["c"][2]) if n["t"] in ("Str", "Code", "RawInline"))
         if any("$" in (n["c"] if n["t"] == "Str" else n["c"][1]) for n in literal):
@@ -254,7 +247,6 @@ def check_texts(rep: Report, rel: str, blocks: list[Node]) -> None:
 
 
 def check_practice(rep: Report, rel: str, body: list[Node]) -> None:
-    """В практике за каждой задачей идет ::: solution (ответ — в его конце)."""
     flat = [n for n in iter_nodes(body) if n["t"] == "Div"]
     for i, d in enumerate(flat):
         if "problem" in d["c"][0][1]:

@@ -1,7 +1,3 @@
-"""Общие CLI-команды и данные для интеграционных тестов."""
-
-from __future__ import annotations
-
 import shutil
 import subprocess
 import sys
@@ -33,7 +29,6 @@ def lint(src: Path, *extra: str) -> subprocess.CompletedProcess[str]:
 
 
 def make_colloq(demo: Path, name: str = "colloq1") -> Path:
-    """prep/algebra/colloq1.md из демо-подготовки к КР: те же блоки, свои метки и первый раздел."""
     src = (demo / "prep" / "algebra" / "kr1.md").read_text(encoding="utf-8")
     text = (
         src.replace(":kr1:", f":{name}:")

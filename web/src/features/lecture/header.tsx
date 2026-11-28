@@ -61,7 +61,6 @@ export const LectureHeader = ({ entry, info, meta, minutes, next, prev }: Props)
   </header>
 );
 
-/** «Сверено с лекцией…» with a green tick; nothing for a note that is not synced. */
 const SyncedLine = ({ entry }: { readonly entry: LectureEntry }) => {
   const label = syncedLabel(entry.synced);
   return label === null ? null : (

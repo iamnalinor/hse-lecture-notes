@@ -1,13 +1,3 @@
-"""Учебный план 1 курса: `program/curriculum-2026-y1.yaml` → `site-data/curriculum.json`.
-
-В файле — контактные часы по модулям, кредиты и модули аттестации каждой дисциплины из «Рабочего
-учебного плана» (формат — шапка самого yaml). Здесь проверка структуры и сверка с шапкой плана:
-сумма часов показанных дисциплин и исключенных (физкультура, экзамены без кредитов) должна давать
-строку «Вся образовательная программа». Диаграмму рисует сайт (`web/src/features/home/study-plan.tsx`).
-"""
-
-from __future__ import annotations
-
 import datetime as dt
 import re
 from pathlib import Path
@@ -80,7 +70,6 @@ def _is_date(value: object) -> bool:
 
 
 def check_spans(data: dict) -> list[str]:
-    """module_spans (from ≤ study_to ≤ to) и breaks (каникулы внутри учебных дней модуля)."""
     spans = data.get("module_spans", [])
     if not isinstance(spans, list):
         return ["module_spans — список"]
@@ -113,7 +102,7 @@ def check_spans(data: dict) -> list[str]:
 
 
 def module_weeks(data: dict) -> dict[int, float]:
-    """Учебные недели модуля: дни from…study_to включительно без каникул, деленные на 7, с точностью 0,1."""
+    """Divide the inclusive teaching days, excluding breaks, by seven and round to one decimal."""
     break_days: set[dt.date] = set()
     for b in data.get("breaks", []):
         first, last = dt.date.fromisoformat(b["from"]), dt.date.fromisoformat(b["to"])
@@ -163,17 +152,17 @@ def validate(data: dict) -> list[str]:
 
 
 def export(path: Path) -> dict:
-    """Проверенное содержимое yaml для сайта (excluded — только имя, кредиты и признак входа в «60»; plan_totals нужен проверке)."""
+    """Validate the source data and export the fields consumed by the study plan."""
     data = load(path)
     errors = validate(data)
     if errors:
         raise CurriculumError(f"{path.name}: " + "; ".join(errors))
     keys = ("title", "categories", "disciplines")
     out = {k: data.get(k, []) for k in keys}
-    # недели модуля нужны сайту, чтобы сравнивать нагрузку модулей разной длины (часов в неделю)
+    # The site compares weekly workloads across modules of different lengths.
     weeks = module_weeks(data)
     out["module_spans"] = [{**s, "weeks": weeks[s["module"]]} for s in data.get("module_spans", [])]
-    # скрытые строки плана: сайт считает по ним кредиты «со скрытыми» и «с английским»
+    # The site uses excluded rows to show both credit totals.
     out["excluded"] = [
         {"name": x["name"], "credits": x.get("credits", 0), "in_plan_total": bool(x.get("in_plan_total"))}
         for x in data["excluded"]

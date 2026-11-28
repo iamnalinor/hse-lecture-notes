@@ -3,7 +3,6 @@ export type SyncedPart = "lecture" | "seminars";
 
 const hasPart = (synced: readonly SyncedPart[], part: SyncedPart) => synced.includes(part);
 
-/** «Сверено с лекцией» / «Сверено с лекцией и семинарами»; `null` when the note is not checked against the lecture. */
 export const syncedLabel = (synced: readonly SyncedPart[]): null | string => {
   if (!hasPart(synced, "lecture")) {
     return null;

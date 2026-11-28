@@ -50,7 +50,6 @@ const PrepEntrySchema = z
       quiz_topic: quizTopic,
       ...rest
     }) => {
-      // only a quiz has a number and a topic (`prepName`): «Квиз 4», «Квиз 4 (О-символика)»
       const named = {
         ...rest,
         ...(!(quizNumber === null || quizNumber === undefined) && { quizNumber }),
@@ -72,7 +71,7 @@ export type PrepEntry = z.infer<typeof PrepEntrySchema>;
 export const CatalogSchema = z.object({
   lectures: z.record(z.string(), z.array(LectureEntrySchema)),
   preps: z.record(z.string(), z.array(PrepEntrySchema)).default({}),
-  /** Courses that have the «План учебной дисциплины» page (`program/<course>.md`). */
+  /** Courses with a syllabus in `program/<course>.md`. */
   programs: z.array(z.string()).default([]),
 });
 

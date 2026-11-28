@@ -50,10 +50,6 @@ const Header = ({ id, name, number, tag }: Pick<Props, "id" | "name" | "number" 
   </div>
 );
 
-/*
-One shape for every block: the type is in the label («Теорема 8.4», in its hue), not in a frame.
-Definitions, theorems and problems sit on a soft tint; examples and remarks are text with a hairline.
-*/
 export const Block = ({ children, footer, id, isFlat = false, kind, name, number, tag }: Props) => {
   const header = <Header id={id} name={name} number={number} tag={tag} />;
   const theme = `group/block relative ${isFlat ? "my-5" : "my-7"} scroll-mt-6 ${THEME[kind]}`;

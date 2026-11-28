@@ -23,7 +23,7 @@ type TicketEntry = {
 };
 
 type Props = {
-  /** Content right under `# Билеты` before the first ticket, if any. */
+  /** Introductory content between the section heading and the first ticket. */
   readonly before?: ReactNode;
   /** Content after the ticket list (or a mounted slot). */
   readonly after?: ReactNode;
@@ -172,13 +172,8 @@ const restoreOpenTickets = (list: HTMLDivElement | null, storageKey: string): nu
   return count;
 };
 
-/**
-Compact table of contents for `# Билеты` on a prep page: each ticket is one row showing its number
-and question, and opens in place to reveal its definitions, statement and step-by-step proof.
-`<details>` elements stay uncontrolled so hash navigation (`useScrollToHash`) and browser find-in-page
-can open a ticket without fighting React state; open ticket keys are persisted per history entry so
-navigating into a lecture and hitting Back restores them before scroll restoration.
-*/
+/** Keep ticket details uncontrolled so hash navigation and browser search can open them.
+Persist open tickets per history entry so Back restores them before scroll restoration. */
 const TicketList = ({ after, before, heading, id, tickets }: Props) => {
   const { key: locationKey, pathname } = useLocation();
   const storageKey = `ticket-list:${pathname}:${locationKey}:${id ?? ""}`;
@@ -254,7 +249,6 @@ const TicketList = ({ after, before, heading, id, tickets }: Props) => {
   );
 };
 
-/** Renders a `# Билеты` section on a prep page as a compact collapsible ticket list, or `undefined` otherwise. */
 export const renderTicketSection = (
   node: Element,
   replace: Replace,

@@ -1,7 +1,3 @@
-"""Проверки справочных страниц курса: теория (theory/<course>.md) и план учебной дисциплины (program/<course>.md)."""
-
-from __future__ import annotations
-
 import re
 from pathlib import Path
 from typing import Any
@@ -26,8 +22,6 @@ from lint_common import (
 )
 from notes_build.common import read_front_matter
 
-# Теория курса — справочник для повторения (context/prompts/theory.md): разделы «# N. Тема» по
-# лекциям, определения абзацем с термином в начале, без ссылок в конспекты и «доказано в лекции N»
 THEORY_HEADING = re.compile(r"(\d+)\. \S")
 THEORY_HEADING_MAX = 60
 THEORY_FIRST = "Соглашения курса"
@@ -42,7 +36,6 @@ THEORY_STATUSES = (
 
 
 def _check_theory_heading(rep: Report, rel: str, block: Node, lecture: int | None) -> int | None:
-    """Номер лекции, под которым идут следующие блоки."""
     title = stringify(block["c"][2])
     if title == THEORY_FIRST:
         return None
@@ -95,7 +88,7 @@ def lint_theory(path: Path, rel: str, labels: Labels, rep: Report) -> None:
     if meta.get("course") != course:
         rep.err(rel, f"course={meta.get('course')!r}, а файл theory/{course}.md")
     course_labels = labels.get(course, {})
-    lecture = None  # номер из заголовка «# N. Тема», под которым идут блоки
+    lecture = None
 
     def check_inline(n: Node) -> None:
         if n["t"] == "Cite":
@@ -114,10 +107,8 @@ def lint_theory(path: Path, rel: str, labels: Labels, rep: Report) -> None:
 
 
 PROGRAM_META = {"course", "title"}
-PROGRAM_BLOCKS = {"remark"}  # без примеров расчета: страница — справочник (решение владельца)
+PROGRAM_BLOCKS = {"remark"}  # Worked examples belong in lecture notes.
 PROGRAM_FIRST, PROGRAM_LAST, PROGRAM_SOURCES = "О курсе", "Содержание курса", "Источники"
-# Страница программы — справочник, а не реферат о ПУД: без пометок источников, комментариев о самой
-# программе и советов «уточнить у лектора» (context/prompts/program.md → «Как писать»)
 PROGRAM_META_WORDS = re.compile(
     r"(уточн[а-я]* у лектора|в программе (?:прямо )?не|в программе сказано|по программе|судя по|"
     r"по wiki|на wiki|по каналу|по календарю|по таблице планирования|сумм[а-я]* весов|сноск|звездочк)",
@@ -175,7 +166,6 @@ def _check_program_outline(rep: Report, rel: str, blocks: list[Node]) -> None:
     if not h1 or h1[0] != PROGRAM_FIRST:
         rep.err(rel, f"первый раздел — «# {PROGRAM_FIRST}»")
     else:
-        # «О курсе» — сводная таблица «параметр · значение» (лектор, объем, экзамен, порог, итог)
         first = next(i for i, b in enumerate(blocks) if is_h1(b))
         nxt = next((b for b in blocks[first + 1 :] if b["t"] != "Para" or text_of_block(b).strip()), None)
         if nxt is None or nxt["t"] != "Table":
@@ -188,8 +178,6 @@ def _check_program_outline(rep: Report, rel: str, blocks: list[Node]) -> None:
 
 
 def _check_program_links(rep: Report, rel: str, blocks: list[Node]) -> None:
-    """Ссылки на первоисточники — только списком в «Источниках» (и профиль лектора в «О курсе»),
-    не в тексте (context/prompts/facts.md)."""
     section = ""
     for b in blocks:
         if is_h1(b):
@@ -204,11 +192,6 @@ def _check_program_links(rep: Report, rel: str, blocks: list[Node]) -> None:
 
 
 def lint_program(path: Path, rel: str, cfg: dict[str, Any], labels: Labels, rep: Report) -> None:
-    """План учебной дисциплины курса (program/<course>.md, context/markup.md §12).
-
-    Справочная страница из ПУД: заголовки, абзацы, списки, таблицы, формулы, замечания
-    без номеров и меток. Ни определений, ни задач, ни рисунков; ссылки — только на блоки конспектов.
-    """
     meta = read_front_matter(path)
     course = path.stem
     for k in sorted(PROGRAM_META):

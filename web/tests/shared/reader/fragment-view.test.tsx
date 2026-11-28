@@ -284,7 +284,6 @@ describe("FragmentView ticket list", () => {
     expect(screen.getByText("Разложение определителя по строке")).toBeInTheDocument();
     expect(document.querySelector("section#билеты .katex")).not.toBeNull();
 
-    // Non-ticket sections («Задачи») stay open as regular prose sections.
     expect(document.querySelector("section#задачи details")).toBeNull();
     expect(screen.getByText("Привести к ступенчатому виду.")).toBeVisible();
 

@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
-# Ставит тулчейн сборки: TinyTeX (закрепленная версия) + нужные пакеты TeX Live,
-# Python-зависимости (в т.ч. pandoc из pypandoc_binary). Идемпотентен.
-# Используется локально, агентами и в CI.
+# Install the pinned TinyTeX distribution and the Python build dependencies. Safe to rerun.
 set -euo pipefail
 
 TINYTEX_VERSION="${TINYTEX_VERSION:-v2026.10}"
@@ -9,15 +7,12 @@ TINYTEX_DIR="${TINYTEX_DIR:-$HOME/.TinyTeX}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 PACKAGES=(
-  # кириллица и шрифты
   collection-langcyrillic babel-russian hyphen-russian cm-unicode fontspec
-  # верстка
   tcolorbox tikzfill pdfcol environ etoolbox pgf pgfplots tikz-cd fancyhdr geometry hyperref xcolor
   enumitem booktabs caption float titlesec amsmath amsfonts tools mathtools
   bookmark zref needspace setspace parskip microtype
-  # читлисты (prep/<course>/cheatsheet)
+  # Cheat-sheet dependencies (prep/<course>/cheatsheet).
   ragged2e
-  # сборка
   latexmk dvisvgm standalone luatex85 xetex
 )
 
@@ -40,8 +35,7 @@ for p in "${PACKAGES[@]}"; do
 done
 if (( ${#missing[@]} )); then
   tlmgr update --self
-  # fmtutil живет в texlive-scripts, а не в texlive.infra: без этого свежий tlmgr
-  # зовет старый fmtutil с несовместимыми флагами («multiple commands found»).
+  # Upgrade texlive-scripts to keep fmtutil compatible with the new tlmgr.
   tlmgr update texlive-scripts
   echo ">> tlmgr install ${missing[*]}"
   tlmgr install "${missing[@]}"

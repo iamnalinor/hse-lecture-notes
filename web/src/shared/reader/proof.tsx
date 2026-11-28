@@ -5,7 +5,6 @@ import { ChevronIcon } from "#web/shared/ui/icons.tsx";
 type Props = {
   readonly children: ReactNode;
   readonly collapsed: boolean;
-  /** «Доказательство теоремы 5.3.» when the proof has a title; plain «Доказательство.» otherwise. */
   readonly label?: ReactNode;
 };
 

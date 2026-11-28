@@ -62,7 +62,7 @@ export const OfflineStatus = () => {
   const canRetry =
     canDownload && !isEverything && (progress === undefined || download.kind === "failed");
   return (
-    // One line on every width: on phones the word «конспектов» goes to screen readers only.
+    // Keep the status on one line by showing the item noun only to screen readers on phones.
     <span className="flex min-h-11 w-full flex-nowrap items-center justify-between gap-x-3 sm:inline-flex sm:w-auto sm:justify-start">
       <span className="min-w-0 whitespace-nowrap">
         Офлайн: {count.saved} из {count.total}

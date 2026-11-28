@@ -1,14 +1,9 @@
-"""Линтер конспектов, теории и программ курсов, подготовок к КР (разметка — context/markup.md, скелет — context/recommendations.md).
+"""Validate lecture notes, theory pages, syllabuses, and exam preparation materials.
 
-    uv run scripts/lint.py                 # все файлы
-    uv run scripts/lint.py notes/algebra/04_sep23_determinant_properties.md
-    uv run scripts/lint.py --strict        # предупреждения тоже валят проверку
-
-Ошибки (ERROR) — нарушения схемы, которые ломают сборку, сайт или правила из context/.
-Предупреждения (WARN) — то, что ревьюер должен посмотреть глазами.
+uv run scripts/lint.py
+uv run scripts/lint.py notes/algebra/04_sep23_determinant_properties.md
+uv run scripts/lint.py --strict  # Treat warnings as errors.
 """
-
-from __future__ import annotations
 
 import argparse
 import json
@@ -43,7 +38,6 @@ def main() -> int:
         print(f"ERROR: {e}")
         return 1
     labels = index["labels"]
-    # банк билетов проверяется вместе со своей страницей: colloq1-bank.yaml → colloq1.md
     wanted = {
         p.with_name(p.name.removesuffix(ticket_bank.BANK_SUFFIX) + ".md").resolve()
         if p.name.endswith(ticket_bank.BANK_SUFFIX)

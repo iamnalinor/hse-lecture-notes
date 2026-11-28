@@ -1,7 +1,6 @@
 import { type DOMNode, Text } from "html-react-parser";
 
 export type BlockName = {
-  /** «Теорема 4.3» */
   readonly label: string;
   /** The parenthesised title as DOM nodes (it may contain math). */
   readonly title: readonly DOMNode[];
@@ -13,10 +12,7 @@ const squash = (text: string): string => text.replaceAll(/\s+/g, " ");
 
 const CLOSING = /\)\s*$/;
 
-/**
-pandoc writes the block header as one span: `Теорема 4.3 (название, возможно с <math>)`.
-Splits it into the bold label and the title so they can be styled apart.
-*/
+/** Pandoc combines the block label and title in one span. Split them for separate styles. */
 export const splitBlockName = (nodes: readonly DOMNode[]): BlockName => {
   const [first, ...rest] = nodes;
   if (!(first instanceof Text)) {

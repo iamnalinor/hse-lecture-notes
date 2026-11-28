@@ -1,7 +1,3 @@
-"""Рендер страниц, рисунков TikZ и банков билетов для сайта."""
-
-from __future__ import annotations
-
 import dataclasses
 import hashlib
 import html
@@ -105,12 +101,11 @@ def build_html(paths: BuildPaths, doc: Doc) -> dict:
     write_preview(page_dir, meta)
     if doc.kind == "prep" and ticket_bank.bank_path(doc.path).exists():
         export_bank(paths, doc, meta, page_dir)
-        meta["bank"] = True  # → courses.json: генератор на странице есть, только если bank.json записан
+        meta["bank"] = True
     return meta
 
 
 def export_bank(paths: BuildPaths, doc: Doc, meta: dict, page_dir: Path) -> None:
-    """prep/<course>/<prep>-bank.yaml → bank.json рядом с фрагментом страницы (только сайт, не PDF)."""
     path = ticket_bank.bank_path(doc.path)
     try:
         data = bank_site_data(paths, doc, meta, page_dir, path)
@@ -138,8 +133,7 @@ def bank_site_data(paths: BuildPaths, doc: Doc, meta: dict, page_dir: Path, path
 
 
 def render_bank_texts(paths: BuildPaths, doc: Doc, bank: dict, page_dir: Path) -> str:
-    """Тексты банка дописываются в конец страницы и рендерятся тем же pandoc + notes.lua, что и она:
-    ссылки на свои метки страницы и на конспекты, тире и неразрывные пробелы — ровно как на странице."""
+    """Render bank snippets with the preparation page so they share its references and typography."""
     tmp = page_dir / f"{doc.week_id}.bank-render.md"
     out = page_dir / f"{doc.week_id}.bank-render.html"
     text = doc.path.read_text(encoding="utf-8").rstrip() + "\n\n" + ticket_bank.snippets_marked(bank)

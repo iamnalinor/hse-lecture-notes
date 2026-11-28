@@ -1,27 +1,20 @@
-"""Поиск по сайту: плоский текст фрагмента страницы по якорям → записи `search.json`."""
-
-from __future__ import annotations
-
 import re
 from html.parser import HTMLParser
 
 BLOCK_TAGS = {"p", "div", "li", "section", "br", "td", "th", "tr", "figcaption", "summary", "blockquote"}
-# ответы прячутся под спойлер — в сниппете поиска их быть не должно
 SEARCH_SKIP = {"nb-answers", "nb-solution"}
 
 
 class SearchChunks(HTMLParser):
-    """Плоский текст фрагмента по якорям: ближайший `<section id>` или `div.nb[id]`.
+    """Extract searchable text under the nearest section or block anchor.
 
-    Заголовок раздела или имя блока идут в `heading`, остальное — в `text`. Inline-формулы
-    остаются как `$…$`; display-формулы, ответы и копии блоков в теории (`reg-…`, оригинал
-    уже есть в лекции) выкидываются.
+    Keep inline math in dollar delimiters. Skip display math, answers, and theory copies of lecture blocks.
     """
 
     def __init__(self) -> None:
         super().__init__()
         self.chunks: dict[str, dict] = {}
-        self.stack: list[tuple[str, str | None]] = []  # (тег, что открыл: anchor | heading | math | skip)
+        self.stack: list[tuple[str, str | None]] = []
         self.anchors: list[str] = []
         self.heading = 0
         self.skip = 0

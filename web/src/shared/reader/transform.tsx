@@ -42,7 +42,6 @@ type Handler = (
 ) => ReactElement | undefined;
 
 const LONG_PROOF_CHARS = 700;
-/** Parts of a lecture (Контекст, Теория, Практика, Итоги): a rule above and the second step of the scale. */
 const PART_HEADING = "mt-12 mb-4 border-t border-rule pt-7 text-title2 leading-tight font-bold";
 /** Numbered topics inside a part of a lecture: one step below the part. */
 const TOPIC_HEADING = "mt-11 mb-3 text-title3 leading-snug font-bold text-balance";
@@ -111,7 +110,7 @@ const absorbedSolution: Handler = (node) => {
 const firstElement = (nodes: readonly DOMNode[]): Element | undefined =>
   nodes.find((child): child is Element => child instanceof Element);
 
-/** The filter opens a proof with `<em>Доказательство[ title].</em>`; the summary shows it instead. */
+/** Remove the filter's opening proof label because the disclosure summary displays it. */
 const proofLead = (proofNode: Element): Element | undefined => {
   const paragraph = firstElement(proofNode.children as DOMNode[]);
   if (paragraph?.name !== "p") {
@@ -172,7 +171,7 @@ const table: Handler = (node, options, replace) => {
   const isProgram = options.variant === "program";
   const columns = isProgram ? headerLabels(node).length : 0;
   const isCards = columns >= CARD_COLUMNS;
-  // «О курсе»: a table without a header, a label and its value in every row.
+  // Course overview tables use a label and value per row with no header.
   const isPairs = isProgram && columns === 0;
   const className = tableClass(isCards, isPairs);
   return (
@@ -202,7 +201,6 @@ const tablePart: Handler = (node, options, replace) =>
       )
     : undefined;
 
-/** A value this short shares the line with its column name in a card («ВЕС 0,1»). */
 const SHORT_CELL_CHARS = 24;
 
 /**

@@ -7,8 +7,7 @@
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-/* The header stays on screen everywhere: on a phone its «Чат» is also the way back to the chat after a link
-   from an answer (no separate «К чату» pill). The bar is a 3.5rem row (40px logo and 8px padding; 3.75rem from 640px) and a 1px border. */
+/* On phones the persistent header button returns to chat after following a source link. */
 html {
   --top-bar-height: calc(3.5rem + 1px);
   scroll-padding-top: var(--top-bar-height);
@@ -28,7 +27,6 @@ html {
   max-height: calc(100dvh - var(--top-bar-height));
 }
 
-/* Palette «Тихая бумага»: near-white neutral paper, graphite at night; the warm hue is left to theorems. */
 :root {
   color-scheme: light;
   --paper: #fafaf8;
@@ -103,9 +101,8 @@ One type scale for the whole site (the steps of Apple's text styles, adapted): e
 one of these. The notes body is 18px in `prose.css`. The default Tailwind sizes are switched off, so a
 stray `text-sm` does nothing instead of adding an eleventh size.
 */
-/* A control drawn at 40 px that still takes a 44 px tap (Д41): the pseudo-element widens the target by 2 px
-   on every side. Its inset counts from inside the 1 px border, hence -3px. The element needs `position: relative`. `isolation` + `z-index: -1` keep the pseudo-element
-   under the control's own children, so a nested button (the search field's clear) still gets its taps. */
+/* Expand a 40px control to a 44px touch target. Include the 1px border in the -3px inset.
+   Use relative positioning. Isolation and z-index keep the target below nested controls. */
 @utility hit-44 {
   isolation: isolate;
   &::after {
@@ -356,8 +353,7 @@ animates the mask). To dark the new snapshot grows on top; to light the old dark
   transition: none !important;
 }
 
-/* Foldable `<details>` (proofs, «Ответы»): the content box grows from 0 to its height (Chromium 131+;
-elsewhere the fold simply snaps, as before). */
+/* Browsers without details-content support toggle the disclosure without animation. */
 details::details-content {
   block-size: 0;
   overflow: clip;

@@ -20,7 +20,6 @@ const rendered = (tex: string, isDisplay: boolean, macros: Readonly<Record<strin
   if (hit !== undefined) {
     return hit;
   }
-  // A Greek letter shows how it is read on hover («ξ» → «кси»).
   const html = withGreekTitles(
     renderToString(tex, {
       displayMode: isDisplay,

@@ -45,10 +45,7 @@ const parse = (id: string): undefined | { readonly kind: PrepKind; readonly numb
 
 export const isPrepId = (doc: string): boolean => PREP_ID.test(doc);
 
-/**
-`kr1` → `КР-1`, `colloq1` → `Коллоквиум 1`, `exam1` → `Экзамен 1`, a quiz → `Квиз 4` by its `quizNumber`
-(front matter `quiz_number`; the topic is shown separately, see `prepTopicName`).
-*/
+/** Quiz names use the front matter's `quiz_number`. The topic is formatted separately by `prepTopicName`. */
 export const prepName = (id: string, quizNumber?: number): string => {
   const prep = parse(id);
   switch (prep?.kind) {
@@ -70,7 +67,6 @@ export const prepName = (id: string, quizNumber?: number): string => {
   }
 };
 
-/** Button, crumb and search label: `Подготовка к КР-1`, `Подготовка к коллоквиуму 1`, `Подготовка к экзамену 1`, `Подготовка к квизу 4`. */
 export const prepGoal = (id: string, quizNumber?: number): string => {
   const prep = parse(id);
   switch (prep?.kind) {
@@ -92,7 +88,6 @@ export const prepGoal = (id: string, quizNumber?: number): string => {
   }
 };
 
-/** A name with room for the topic of a quiz: `Квиз 4 (О-символика)`; the plain name for the rest. */
 export const prepTopicName = (name: string, topic?: string): string =>
   topic === undefined || topic === "" ? name : `${name} (${topic})`;
 

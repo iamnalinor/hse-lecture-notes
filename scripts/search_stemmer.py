@@ -4,8 +4,6 @@ The search index stores stems computed here; the Worker stems queries with the T
 so any change must be made in both (tests/test_export_search_index.py checks parity).
 """
 
-from __future__ import annotations
-
 import re
 
 _VOWELS = re.compile(r"[аеиоуыэюя]")

@@ -13,6 +13,8 @@ uv run ruff check . && uv run ruff format --check .   # стиль Python
 uv run ty check                 # типы Python (scripts/, tests/)
 ```
 
+Use English for identifiers, comments, and docstrings. Keep comments and docstrings where a constraint or contract needs explanation. Preserve the language of user-facing text and test data.
+
 ## Окружение в новой сессии
 
 Контейнер свежий: TeX, Python-зависимости и `node_modules` не поставлены. Перед работой:

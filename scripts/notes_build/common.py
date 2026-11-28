@@ -1,7 +1,3 @@
-"""Пути, документы и инструменты сборки, общие для PDF, HTML и линтера."""
-
-from __future__ import annotations
-
 import json
 import os
 import re
@@ -9,6 +5,7 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Self
 
 import pypandoc
 import yaml
@@ -21,13 +18,11 @@ CONFIG = TEMPLATES / "courses.json"
 
 @dataclass(frozen=True)
 class BuildPaths:
-    """Исходники и каталог вывода одного запуска сборки."""
-
     src: Path
     out: Path
 
     @classmethod
-    def from_dirs(cls, src: Path, out: Path | None = None) -> BuildPaths:
+    def from_dirs(cls, src: Path, out: Path | None = None) -> Self:
         return cls(src.resolve(), (out if out is not None else src / "build").resolve())
 
     @property
@@ -61,34 +56,29 @@ def tex_env() -> dict[str, str]:
     return env
 
 
-# Подготовка к контрольной (krN), коллоквиуму (colloqN), экзамену (examN) или квизу (quiz-<slug>):
-# имя файла = id страницы на сайте. Id квиза — по теме (quiz-o-symbols), номер («Квиз 4») — в front matter quiz_number.
-# = PREP_IDS в web/src/domain/preps.ts (маршруты сайта)
-# synced в front matter: с чем сверен конспект. Порядок в courses.json фиксированный (сначала лекция).
+# Keep the lecture before the seminars in site data.
 SYNCED_PARTS = ("lecture", "seminars")
 
 
 def synced_parts(value: object) -> list[str]:
-    """Список из front matter `synced` в каноническом порядке; нет поля — пустой список."""
     if not isinstance(value, list):
         return []
     return [p for p in SYNCED_PARTS if p in value]
 
 
 PREP_ID_RE = re.compile(r"(?P<kind>kr|colloq|exam)(?P<n>\d+)|(?P<quiz>quiz)-[a-z0-9][a-z0-9-]*")
+# Keep in sync with PREP_IDS in web/src/domain/preps.ts.
 PREP_IDS = ("kr1", "kr2", "kr3", "colloq1", "colloq2", "exam1", "exam2", "quiz-o-symbols", "quiz-limits")
 PREP_FILES = ", ".join(f"{i}.md" for i in PREP_IDS)
 
 
 def prep_kind(prep_id: str) -> str:
-    """kr1 → kr, colloq1 → colloq, exam1 → exam, quiz-o-symbols → quiz."""
     m = PREP_ID_RE.fullmatch(prep_id)
     if not m:
         return ""
     return m.group("kind") or m.group("quiz")
 
 
-# Документы курса, по одному на курс: <kind>/<course>.md → site-data/<course>/<kind>/, pdf/<course>/<kind>.pdf
 COURSE_DOCS = ("theory", "program")
 
 
@@ -103,7 +93,7 @@ class Doc:
 
     @property
     def rel(self) -> str:
-        # временный файл (страница с дописанным банком билетов) может лежать вне исходников
+        # Temporary bank render files can live outside the source tree.
         return (
             self.path.relative_to(self.src).as_posix()
             if self.path.is_relative_to(self.src)
@@ -141,12 +131,11 @@ def discover(src: Path) -> list[Doc]:
     for p in sorted((src / "theory").glob("*.md")):
         meta = read_front_matter(p)
         docs.append(Doc(p, "theory", p.stem, "theory", meta, src))
-    # план учебной дисциплины курса (context/markup.md §12): program/<course>.md → /<course>/program
     for p in sorted((src / "program").glob("*.md")):
         meta = read_front_matter(p)
         docs.append(Doc(p, "program", p.stem, "program", meta, src))
     for p in sorted((src / "prep").glob("*/*.md")):
-        if p.stem not in PREP_IDS:  # линтер скажет то же
+        if p.stem not in PREP_IDS:
             raise BuildError(f"{p}: подготовка называется {PREP_FILES}")
         meta = read_front_matter(p)
         docs.append(Doc(p, "prep", p.parent.name, p.stem, meta, src))
@@ -163,7 +152,7 @@ def run_pandoc(doc: Doc, to: str, out: Path, extra: list[str]) -> None:
         to,
         "-o",
         str(out),
-        "--eol=lf",  # pandoc на Windows иначе пишет CRLF, и `<span\r\nclass=…>` ломает разбор фрагмента на сайте
+        "--eol=lf",  # Pandoc emits CRLF on Windows, which breaks HTML fragment parsing.
         "--lua-filter",
         str(FILTER),
         "-M",
@@ -175,10 +164,10 @@ def run_pandoc(doc: Doc, to: str, out: Path, extra: list[str]) -> None:
         "-M",
         f"notes_config={CONFIG}",
         *extra,
-        "--",  # путь к исходнику всегда передается как позиционный аргумент
+        "--",  # Keep the input path out of Pandoc's option parsing.
         str(doc.path),
     ]
-    # Pandoc выбирает локальный тулчейн, а пути и метаданные передаются отдельными аргументами без оболочки.
+    # The local toolchain selects Pandoc. Paths and metadata are separate arguments.
     res = subprocess.run(  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
         cmd, capture_output=True, text=True, cwd=ROOT, check=False, shell=False
     )
@@ -188,14 +177,11 @@ def run_pandoc(doc: Doc, to: str, out: Path, extra: list[str]) -> None:
         raise BuildError(f"pandoc упал на {doc.rel} ({to})")
 
 
-# вариант печати → ровно столько страниц (context/prompts/cheatsheet.md §2)
 CHEATSHEET_PAGES = {"1side": 1, "2side": 2}
 
 
 @dataclass
 class Cheatsheet:
-    """prep/<course>/cheatsheet/<prep>-cheatsheet-<variant>.tex — готовый LaTeX, не pandoc."""
-
     path: Path
     course: str
     prep: str  # kr1, kr2…

@@ -1,7 +1,3 @@
-"""Линтер и сборка банков билетов."""
-
-from __future__ import annotations
-
 import json
 import re
 from pathlib import Path
@@ -62,7 +58,6 @@ GENERATOR = """
 
 def make_bank(demo: Path, text: str = BANK) -> Path:
     page = make_colloq(demo)
-    # раздел генератора: на сайте в нём генератор, в PDF — ссылка на сайт
     page.write_text(page.read_text(encoding="utf-8") + f"\n{CITE}\n{GENERATOR}", encoding="utf-8")
     dst = demo / "prep" / "algebra" / "colloq1-bank.yaml"
     dst.write_text(text, encoding="utf-8")
@@ -70,11 +65,10 @@ def make_bank(demo: Path, text: str = BANK) -> Path:
 
 
 def test_bank_builds(demo: Path):
-    """colloq1-bank.yaml → bank.json рядом с фрагментом: тексты в HTML, ссылки, документ каждого ответа."""
     make_bank(demo)
     res = lint(demo)
     assert res.returncode == 0, res.stdout
-    # одна тема на все вопросы — линтер предупреждает, что темы в билете будут повторяться
+    # All questions share a topic, which makes repeated topics inevitable.
     assert "темы будут повторяться" in res.stdout
     res = build(demo, "--no-pdf")
     assert res.returncode == 0, res.stderr
@@ -93,12 +87,10 @@ def test_bank_builds(demo: Path):
     assert 'href="../01_sep03_matrices/#thm:lec01:assoc"' in q["assoc"]["text"]
     assert "1.3 (лекция\u00a01)" in q["assoc"]["text"]
     assert q["assoc"]["answer"] == ""
-    # своя метка страницы — якорь на этой же странице, «Замечание N» без номера лекции
     assert 'href="#rem:colloq1:order"' in q["elem"]["answer"]
     assert "Замечание\u00a01<" in q["elem"]["answer"]
     assert bank["ticket"][0]["proofs"] is True and bank["ticket"][1]["proofs"] is False
     assert bank["about"] == "Набор для тренировки."
-    # временные файлы рендера банка не остаются в site-data
     assert sorted(p.name for p in (site / "algebra" / "colloq1").iterdir()) == [
         "bank.json",
         "fragment.html",
@@ -107,7 +99,6 @@ def test_bank_builds(demo: Path):
     ]
     courses = json.loads((site / "courses.json").read_text(encoding="utf-8"))
     assert {p["id"]: p["bank"] for p in courses["preps"]["algebra"]} == {"kr1": False, "colloq1": True}
-    # Вопросы банка не попадают в сам фрагмент страницы.
     frag = (site / "algebra" / "colloq1" / "fragment.html").read_text(encoding="utf-8")
     assert "Что такое матрица" not in frag
 
@@ -167,7 +158,6 @@ def test_lint_bank_catches(demo: Path, old: str, new: str, expected: str):
     res = lint(demo)
     assert res.returncode != 0
     assert expected in res.stdout, res.stdout
-    # сломанный банк валит и сборку: на сайт он не уедет
     if (
         "двойных кавычках" not in expected
         and "никуда не ведет" not in expected
@@ -175,17 +165,15 @@ def test_lint_bank_catches(demo: Path, old: str, new: str, expected: str):
         and "boxed" not in expected
         and "нет доказательства" not in expected
     ):
-        assert build(demo, "--no-pdf", "--no-html").returncode == 0  # PDF/индекс банк не трогает
+        assert build(demo, "--no-pdf", "--no-html").returncode == 0
         assert build(demo, "--no-pdf", "--only", "prep/algebra/colloq1.md").returncode != 0
 
 
 def squash_html(text: str) -> str:
-    """Переносы строк pandoc → пробел; неразрывные пробелы остаются."""
     return re.sub(r"[ \t\n]+", " ", text).strip()
 
 
 def test_bank_cites_like_page(demo: Path):
-    """Ссылка с префиксом и суффиксом в тексте банка рендерится ровно как та же фраза на странице."""
     make_bank(demo, BANK.replace("text: Что такое матрица?", f"text: {CITE}"))
     assert lint(demo).returncode == 0
     res = build(demo, "--no-pdf", "--only", "prep/algebra/colloq1.md")
@@ -200,7 +188,6 @@ def test_bank_cites_like_page(demo: Path):
 
 
 def test_bank_only_by_bank_path(demo: Path):
-    """--only prep/…/colloq1-bank.yaml собирает страницу вместе с банком."""
     make_bank(demo)
     res = build(demo, "--no-pdf", "--only", "prep/algebra/colloq1-bank.yaml")
     assert res.returncode == 0, res.stderr
@@ -208,7 +195,6 @@ def test_bank_only_by_bank_path(demo: Path):
 
 
 def test_lint_bank_generator_section(demo: Path):
-    """Банк и раздел {#sec:colloq1:generator} — только вместе: генератор встает в этот раздел."""
     bank = make_bank(demo)
     page = bank.with_name("colloq1.md")
     text = page.read_text(encoding="utf-8")
@@ -228,7 +214,6 @@ def test_lint_bank_generator_section(demo: Path):
 
 @pytest.mark.skipif(not HAS_TEX, reason="нужен TeX")
 def test_bank_questions_stay_out_of_pdf(demo: Path):
-    """Для PDF генератор представлен ссылкой, а вопросы доступны на сайте в bank.json."""
     make_bank(demo)
     res = build(demo, "--only", "prep/algebra/colloq1.md")
     assert res.returncode == 0, res.stderr
@@ -271,7 +256,6 @@ questions:
 
 
 def test_bank_one_of(demo: Path):
-    """Пункт с вариантами (`one_of`): линтер проверяет оба варианта, в bank.json — те же варианты."""
     make_bank(demo, ONE_OF)
     res = lint(demo)
     assert res.returncode == 0, res.stdout
@@ -317,7 +301,6 @@ def test_lint_bank_without_page(demo: Path):
 
 
 def test_lint_bank_by_path(demo: Path):
-    """lint.py prep/…/colloq1-bank.yaml проверяет банк вместе с его страницей."""
     bank = make_bank(demo, BANK.replace("refs: [def:lec01:matrix]", "refs: [def:lec01:nope]"))
     res = lint(demo, str(bank))
     assert res.returncode != 0

@@ -112,11 +112,8 @@ const SHORT_WORDS = new Set([
 
 const hasLeadingPunctuation = (text: string) => text !== "" && PUNCTUATION.includes(text.charAt(0));
 
-/**
-Splits a slogan into words for per-word animation. Punctuation that opens a part (", а не…") is glued to the
-previous word as its `trail` and takes its colour: otherwise it becomes a separate inline-block and can wrap onto
-the next line alone. Short function words and the dash get `glue` (see `toChunks`).
-*/
+/** Attach opening punctuation to the preceding word so it shares its color and stays on the same line.
+Short function words and dashes are joined in `toChunks`. */
 export const toWords = (slogan: Slogan): Word[] => {
   const words = slogan.flatMap(([raw, accent], part) => {
     const text = part > 0 && hasLeadingPunctuation(raw) ? raw.slice(1) : raw;

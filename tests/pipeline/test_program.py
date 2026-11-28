@@ -1,7 +1,3 @@
-"""Линтер и сборка программ курсов."""
-
-from __future__ import annotations
-
 import json
 import shutil
 from pathlib import Path
@@ -12,7 +8,6 @@ from pipeline.support import HAS_TEX, build, lint
 
 
 def test_program_builds(demo: Path):
-    """program/algebra.md: своя шапка, блоки без номеров, запись в courses.json и поиске, без меток в индексе."""
     res = lint(demo)
     assert res.returncode == 0, res.stdout
     res = build(demo, "--no-pdf")
@@ -28,7 +23,6 @@ def test_program_builds(demo: Path):
         "Источники",
     ]
     frag = (site / "algebra" / "program" / "fragment.html").read_text(encoding="utf-8")
-    # замечания и примеры программы — без номеров; ссылка на конспект — как в теории
     assert "Замечание (порог)" in frag
     assert "data-number" not in frag
     assert 'href="../01_sep03_matrices/#def:lec01:matrix"' in frag
@@ -44,7 +38,6 @@ def test_program_builds(demo: Path):
 
 
 def test_program_optional(demo: Path):
-    """Курс без program/<course>.md: страницы нет, в courses.json пустой список."""
     shutil.rmtree(demo / "program")
     res = build(demo, "--no-pdf")
     assert res.returncode == 0, res.stderr
@@ -131,6 +124,6 @@ def test_program_pdf(demo: Path):
     assert (demo / "build" / "pdf" / "algebra" / "program.pdf").stat().st_size > 10_000
     tex = (demo / "build" / "tex" / "algebra" / "program.tex").read_text(encoding="utf-8")
     assert "План учебной дисциплины" in tex and "\\begin{longtable}" in tex
-    assert "\\AtBeginEnvironment{longtable}{\\small}" in tex  # таблицы программы — мельче
-    # «Первый семестр» → «Формула» → формула → таблица весов не разрываются страницей
+    assert "\\AtBeginEnvironment{longtable}{\\small}" in tex
+    # Keep the formula heading, equation, and grading table on the same page.
     assert "\\Needspace*{20\\baselineskip}\n\n\\section{Первый" in tex

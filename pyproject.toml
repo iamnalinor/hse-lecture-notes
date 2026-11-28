@@ -19,7 +19,7 @@ dev = [
 [tool.ruff]
 line-length = 110
 target-version = "py313"
-# scripts/ импортируются по имени (sys.path): first-party независимо от того, есть ли папка build/
+# Treat the scripts directory as first-party, even when build/ exists.
 src = [".", "scripts"]
 
 [tool.ruff.lint]
@@ -28,18 +28,16 @@ select = [
     "SIM", "RET", "PTH", "C4", "PIE", "PERF", "RUF", "PL", "N", "ARG", "ERA", "TRY", "FURB", "ISC",
 ]
 ignore = [
-    "E501",  # длину строк держит ruff format
-    # Кириллица в строках, докстрингах и комментариях — норма проекта; правила RUF001-003 ловят «похожие» буквы
+    "E501",  # Ruff formats lines where possible.
+    # Localized strings and test data intentionally contain Cyrillic.
     "RUF001", "RUF002", "RUF003",
-    # Сообщения об ошибках — длинные русские f-строки с контекстом (файл, метка); отдельные классы исключений на каждую не нужны
+    # Localized exceptions include context such as a file path or label.
     "TRY003",
-    # Сравнения с номером уровня заголовка, границей ASCII, числом пунктов читаются без имени
     "PLR2004",
 ]
 
 [tool.ruff.lint.per-file-ignores]
-# Подставные функции в тестах (urlopen, _req, …) обязаны повторять сигнатуру подменяемой,
-# даже если не читают часть аргументов
+# Test doubles retain the signatures of the functions they replace.
 "tests/*" = ["ARG001", "ARG002"]
 
 [tool.ruff.lint.pylint]
@@ -52,7 +50,7 @@ max-returns = 8
 include = ["scripts", "tests"]
 
 [tool.ty.environment]
-# scripts/ импортируются по имени (sys.path.insert); первым, чтобы папка build/ не затеняла scripts/build.py
+# Resolve build.py in scripts/ ahead of the generated build/ directory.
 extra-paths = ["scripts"]
 
 

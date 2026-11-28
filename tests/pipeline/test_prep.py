@@ -1,7 +1,3 @@
-"""Подготовка к контрольным, квизам, коллоквиумам и экзаменам."""
-
-from __future__ import annotations
-
 import json
 import re
 import sys
@@ -103,7 +99,6 @@ def test_lint_prep_catches(demo: Path, old: str, new: str, expected: str):
 
 @pytest.mark.skipif(not HAS_TEX, reason="нужен TeX для TikZ → SVG")
 def test_prep_active_until(demo: Path):
-    """active_until из front matter доходит до courses.json строкой YYYY-MM-DD."""
     p = demo / "prep" / "algebra" / "kr1.md"
     p.write_text(
         p.read_text(encoding="utf-8").replace(
@@ -116,13 +111,11 @@ def test_prep_active_until(demo: Path):
     assert res.returncode == 0, res.stderr
     courses = json.loads((demo / "build" / "site-data" / "courses.json").read_text(encoding="utf-8"))
     assert courses["preps"]["algebra"][0]["active_until"] == "2026-11-08"
-    # без highlight_from подготовка выделена цветом за две недели до date
     assert courses["preps"]["algebra"][0]["highlight_from"] == "2026-10-24"
 
 
 @pytest.mark.skipif(not HAS_TEX, reason="нужен TeX для TikZ → SVG")
 def test_prep_without_date(demo: Path):
-    """Подготовка без date (событие не объявлено) проходит линтер; в courses.json — без дней активности."""
     p = demo / "prep" / "algebra" / "kr1.md"
     p.write_text(p.read_text(encoding="utf-8").replace("date: 2026-11-07\n", "", 1), encoding="utf-8")
     res = lint(demo)
@@ -135,7 +128,6 @@ def test_prep_without_date(demo: Path):
 
 
 def test_prep_new_scheme_tasks(demo: Path):
-    """КР по новой схеме (context/prompts/prep.md): задачи — в «# Задачи» по типам, «## Прототипы» нет."""
     p = demo / "prep" / "algebra" / "kr1.md"
     text = p.read_text(encoding="utf-8")
     new = text.replace(
@@ -144,7 +136,6 @@ def test_prep_new_scheme_tasks(demo: Path):
     p.write_text(new.replace("## Прототипы", "Примеры:"), encoding="utf-8")
     res = lint(demo)
     assert res.returncode == 0, res.stdout
-    # ни «# Задачи», ни «## Прототипы» — задач на странице КР нет
     p.write_text(text.replace("## Прототипы", "Примеры:"), encoding="utf-8")
     res = lint(demo)
     assert res.returncode != 0
@@ -152,7 +143,6 @@ def test_prep_new_scheme_tasks(demo: Path):
 
 
 def test_colloq_builds(demo: Path):
-    """colloq1.md: свои метки prob:colloq1:…, своя шапка, своя запись в courses.json и поиске."""
     make_colloq(demo)
     res = lint(demo)
     assert res.returncode == 0, res.stdout
@@ -165,7 +155,6 @@ def test_colloq_builds(demo: Path):
     assert 'id="reg-thm:lec01:assoc"' in frag
     meta = json.loads((site / "algebra" / "colloq1" / "meta.json").read_text(encoding="utf-8"))
     assert meta["kind"] == "prep" and meta["lecture"] == 0
-    # у коллоквиума окно дат: в шапке диапазон, а не один день
     assert meta["header_line"] == (
         "ПИ ФКН ВШЭ 2026/27 · Алгебра · Подготовка к коллоквиуму 1 · 9.11–20.11.2026"
     )
@@ -182,7 +171,6 @@ def test_colloq_builds(demo: Path):
 
 
 def test_colloq_without_problems(demo: Path):
-    """Коллоквиум — теория: «## Прототипы» не обязательны, «## Что нужно знать» — да."""
     p = make_colloq(demo)
     text = p.read_text(encoding="utf-8")
     p.write_text(text.replace("## Прототипы", "## Задачи"), encoding="utf-8")
@@ -194,7 +182,6 @@ def test_colloq_without_problems(demo: Path):
 
 
 def test_prep_tickets_requires_h2(demo: Path):
-    """Раздел «# Билеты» без заголовков «## » (например, только «### ») не проходит линтер."""
     p = demo / "prep" / "algebra" / "exam1.md"
     p.write_text(
         '---\ncourse: algebra\ntitle: "Подготовка к экзамену 1"\n---\n\n'
@@ -231,7 +218,6 @@ def test_lint_colloq_catches(demo: Path, old: str, new: str, expected: str):
 
 @pytest.mark.parametrize("name", ["colloq3", "kr4", "exam3"])
 def test_prep_unknown_name(demo: Path, name: str):
-    """Имя файла подготовки — только то, под что есть маршрут на сайте."""
     make_colloq(demo, name)
     assert build(demo, "--no-pdf", "--no-html").returncode != 0
 
@@ -245,7 +231,6 @@ def test_colloq_pdf(demo: Path):
 
 
 def make_quiz(demo: Path, name: str = "quiz-o-symbols") -> Path:
-    """prep/algebra/quiz-o-symbols.md из демо-подготовки к КР: id со slug, тема квиза, окно в неделю."""
     src = (demo / "prep" / "algebra" / "kr1.md").read_text(encoding="utf-8")
     text = (
         src.replace(":kr1:", f":{name}:")
@@ -261,7 +246,6 @@ def make_quiz(demo: Path, name: str = "quiz-o-symbols") -> Path:
 
 
 def test_quiz_number_required_for_quiz_only(demo: Path):
-    """quiz_number: у квиза обязателен и целый > 0; у КР и коллоквиума — ошибка."""
     path = make_quiz(demo)
     ok = path.read_text(encoding="utf-8")
     for bad in ("quiz_number: 4\n", "quiz_number: 0\n", "quiz_number: два\n"):
@@ -281,7 +265,6 @@ def test_quiz_number_required_for_quiz_only(demo: Path):
 
 
 def test_quiz_builds(demo: Path):
-    """quiz-o-symbols.md: метки prob:quiz-o-symbols:…, окно недели в шапке, тема в courses.json."""
     make_quiz(demo)
     res = lint(demo)
     assert res.returncode == 0, res.stdout
@@ -322,7 +305,6 @@ def test_lint_quiz_catches(demo: Path, old: str, new: str, expected: str):
 
 
 def test_quiz_topic_only_on_quiz(demo: Path):
-    """Тема квиза у КР не нужна: поле quiz_topic у krN — ошибка, а не тихо игнорируется."""
     p = demo / "prep" / "algebra" / "kr1.md"
     text = p.read_text(encoding="utf-8")
     p.write_text(text.replace("date:", 'quiz_topic: "x"\ndate:', 1), encoding="utf-8")
@@ -333,13 +315,11 @@ def test_quiz_topic_only_on_quiz(demo: Path):
 
 @pytest.mark.parametrize("name", ["quiz-unknown", "quiz1", "quiz"])
 def test_quiz_unknown_name(demo: Path, name: str):
-    """Квиз — тоже только с маршрутом на сайте: новое имя добавляют в PREP_IDS."""
     make_quiz(demo, name)
     assert build(demo, "--no-pdf", "--no-html").returncode != 0
 
 
 def test_prep_ids_match_site():
-    """Имена подготовок, которые принимает сборка, = маршруты сайта (PREP_IDS в web/src/domain/preps.ts)."""
     ts = (ROOT / "web" / "src" / "domain" / "preps.ts").read_text(encoding="utf-8")
     m = re.search(r"export const PREP_IDS = \[([^\]]*)\]", ts)
     assert m, "PREP_IDS не найден в preps.ts"
@@ -347,7 +327,6 @@ def test_prep_ids_match_site():
 
 
 def test_exam_prep_lint_and_build(demo: Path):
-    """Подготовка к экзамену (exam1.md): `# Об экзамене`, `# Билеты`, метки `:exam1:`, окно дат в шапке."""
     prep_dir = demo / "prep" / "algebra"
     prep_dir.mkdir(parents=True, exist_ok=True)
     exam = prep_dir / "exam1.md"

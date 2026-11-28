@@ -123,7 +123,6 @@ type State = {
 
 const FOLDED: State = { active: 0, isOpen: false, isWanted: false, limit: FIRST_HITS, query: "" };
 
-/** Search parameter that keeps the query: a link to `/?q=лагранж` opens the search with it. */
 const QUERY_PARAM = "q";
 
 const initialState = (search: string): State => {
@@ -131,11 +130,8 @@ const initialState = (search: string): State => {
   return query === "" ? FOLDED : { ...FOLDED, isOpen: true, isWanted: true, query };
 };
 
-/**
-The query goes into the address with `history.replaceState`, past the router: a router navigation
-would get a new location key, and the page would scroll back to its `#anchor` on every keystroke and
-lose the «Назад» bar state. The entry is replaced, so Back is not spammed. Empty query — no `q`.
-*/
+/** Replace the query in place to keep the router's location key stable.
+A navigation on every keystroke would reset the back bar and scroll to the URL anchor. */
 const putQuery = (query: string): void => {
   const url = new URL(globalThis.location.href);
   if (query.trim() === "") {
@@ -153,7 +149,6 @@ type Refs = {
   readonly magnifier: React.RefObject<HTMLButtonElement | null>;
 };
 
-/** Ways to fold the panel: after a pick (focus leaves), on Esc or «Отмена» (focus stays near). */
 const useFolding = (
   setState: React.Dispatch<React.SetStateAction<State>>,
   refs: Refs,
@@ -245,12 +240,6 @@ const boxHandlers = (close: () => void, dismiss: () => void) => ({
   },
 });
 
-/**
-Search lives in the top bar itself: a field of fixed width from `md` (a phone folds it behind a
-magnifier), results unfold right under the bar (full width on a phone), no modal. Enter or a tap opens a hit and folds the panel. Esc (from the field
-or any button of the panel) and «Отмена» fold it too and keep the focus: in the field on a wide screen,
-on the magnifier on a phone. Tab out of the search folds the panel.
-*/
 export const HeaderSearch = () => {
   const boxRef = useRef<HTMLDivElement>(null);
   const fieldRef = useRef<HTMLInputElement>(null);

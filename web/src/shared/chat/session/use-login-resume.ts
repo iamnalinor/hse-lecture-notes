@@ -31,7 +31,7 @@ export const useLoginResume = ({
     }
     claimedRef.current = pending.id;
     clear();
-    // The pending question waits as «Не отправлено» with an empty composer; anything typed since means
+    // Resume only if the reader has left the draft and its thread untouched.
     // the reader moved on, so it is not sent behind their back.
     if (quote !== null || draft.trim() !== "" || activeThreadId !== pending.threadId) {
       return;

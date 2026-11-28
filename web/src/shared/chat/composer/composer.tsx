@@ -229,10 +229,7 @@ const ComposerBox = ({
   );
 };
 
-/*
-The browser check after a Telegram login runs quietly: a question sent meanwhile joins the same check and
-shows «Проверяю браузер…» in its own status line, as every question does; a failed check is repeated on send.
-*/
+/* Sending during the post-login browser check joins it. Sending after a failure retries it. */
 const VerificationStatus = () => {
   const { loginError, draftError } = useChat();
   return (

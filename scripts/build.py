@@ -1,23 +1,11 @@
-"""Сборка конспектов, теории, программ курсов и подготовок: Markdown → PDF (xelatex) и HTML-фрагменты для сайта.
+"""Build lecture notes, theory pages, syllabuses, and exam preparation materials.
 
-Запуск:
-    uv run scripts/build.py                       # всё
-    uv run scripts/build.py --only notes/algebra/04_*.md
+    uv run scripts/build.py
+    uv run scripts/build.py --only 'notes/algebra/04_*.md'
     uv run scripts/build.py --no-html --strict
 
-Результат в build/:
-    build/index.json                    глобальный индекс меток и лекций
-    build/pdf/<course>/<week_id>.pdf    PDF конспектов, build/pdf/<course>/theory.pdf, program.pdf
-    build/pdf/<course>/krN-cheatsheet-<variant>.pdf
-                                        читлисты из prep/<course>/cheatsheet/krN-cheatsheet-<variant>.tex
-    build/site-data/                    данные для будущего сайта + preview-страницы
-        index.json, courses.json, katex-macros.json, search.json, curriculum.json
-        <course>/<week_id>/fragment.html, meta.json, fig/*.svg, index.html (preview)
-        <course>/theory/..., <course>/program/...
-        <course>/<prep>/bank.json       банк генератора билетов (prep/<course>/<prep>-bank.yaml)
+The output contains the global label index, per-course PDFs, and site data.
 """
-
-from __future__ import annotations
 
 import argparse
 import concurrent.futures as cf
@@ -55,11 +43,9 @@ from notes_build.common import (
 from notes_build.html import build_html
 from notes_build.site_data import write_site_data
 
-# ----------------------------------------------------------------------------- индекс
-
 
 def check_lecture_numbers(docs: list[Doc]) -> None:
-    """Номер лекции однозначен в курсе: по нему сайт находит лекцию по устаревшему адресу (смена slug)."""
+    """Lecture numbers identify old URLs when a lecture slug changes."""
     seen: dict[tuple[str, str], str] = {}
     for doc in docs:
         if doc.kind != "notes":
@@ -74,14 +60,12 @@ def check_lecture_numbers(docs: list[Doc]) -> None:
 
 def build_index(paths: BuildPaths, docs: list[Doc], jobs: int) -> dict:
     check_lecture_numbers(docs)
-    # отдельная временная папка на каждый запуск: агенты могут собирать параллельно
     paths.out.mkdir(parents=True, exist_ok=True)
     idx_dir = Path(tempfile.mkdtemp(prefix="idx-", dir=paths.out))
 
     def one(doc: Doc) -> Path:
         out = idx_dir / doc.course / f"{doc.out_name}.json"
-        # вывод pandoc не нужен; файл вместо os.devnull — pandoc на Windows не пишет в «nul».
-        # run_pandoc создает папку sink, и фильтр пишет out туда же
+        # Pandoc on Windows cannot write to os.devnull; the native output itself is unused.
         sink = out.with_suffix(".native")
         run_pandoc(doc, "native", sink, ["-M", "notes_mode=index", "-M", f"notes_out={out}"])
         return out
@@ -139,14 +123,13 @@ LATEX_ERROR_LINES = 30
 
 
 def is_fresh(pdf_out: Path, stamp: Path, digest: str) -> bool:
-    """PDF уже собран из этих же исходников (хеш лежит рядом)."""
     return pdf_out.exists() and stamp.exists() and stamp.read_text() == digest
 
 
 def run_latexmk(
     tex: Path, out_dir: Path, cwd: Path, env: dict[str, str]
 ) -> tuple[subprocess.CompletedProcess[str], Path, str]:
-    """latexmk -xelatex; возвращает результат, путь к логу и его текст."""
+    """Run latexmk with XeLaTeX and return the process, log path, and log text."""
     res = subprocess.run(
         [
             "latexmk",
@@ -223,13 +206,10 @@ def build_pdf(paths: BuildPaths, doc: Doc) -> list[str]:
     return warnings
 
 
-# ----------------------------------------------------------------------------- читлисты
-
 PAGES_RE = re.compile(r"Output written on .*?\((\d+) pages?")
 
 
 def build_cheatsheet(paths: BuildPaths, cs: Cheatsheet) -> list[str]:
-    """xelatex прямо по исходнику (общие \\input-файлы лежат рядом); проверка числа страниц."""
     src_dir = cs.path.parent
     tex_dir = paths.tex / cs.course / "cheatsheet"
     pdf_out = paths.pdf / cs.course / f"{cs.out_name}.pdf"
@@ -268,7 +248,7 @@ class Target(Protocol):
 def run_parallel[T: Target, R](
     kind: str, fn: Callable[[T], R], targets: list[T], jobs: int, failures: list[str]
 ) -> list[R]:
-    """fn(target) для всех targets в пуле; ошибки сборки копятся в failures, результаты — в порядке готовности."""
+    """Collect results in completion order and append build errors to failures."""
     results = []
     with cf.ThreadPoolExecutor(jobs) as ex:
         futs = {ex.submit(fn, d): d for d in targets}
@@ -283,7 +263,7 @@ def run_parallel[T: Target, R](
 
 
 def select_targets(docs: list[Doc], only: list[str]) -> list[Doc]:
-    """Документы, чьи пути подходят под glob-и `--only`; банк билетов собирается вместе со своей страницей."""
+    """Resolve selection patterns, including bank files that select their preparation page."""
     patterns = [
         p.removesuffix(ticket_bank.BANK_SUFFIX) + ".md" if p.endswith(ticket_bank.BANK_SUFFIX) else p
         for p in only
@@ -295,7 +275,7 @@ def select_targets(docs: list[Doc], only: list[str]) -> list[Doc]:
 
 
 def build_all(args: argparse.Namespace, failures: list[str]) -> list[str]:
-    """Собирает выбранное; возвращает предупреждения, ошибки отдельных страниц копит в failures."""
+    """Return warnings and append errors from individual targets to failures."""
     paths = BuildPaths.from_dirs(args.src, args.out)
     docs = discover(paths.src)
     index = build_index(paths, docs, args.jobs)
@@ -320,13 +300,15 @@ def build_all(args: argparse.Namespace, failures: list[str]) -> list[str]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--only", nargs="*", help="glob-и путей (относительно корня), которые собирать")
+    ap.add_argument("--only", nargs="*", help="Build paths matching these globs, relative to --src.")
     ap.add_argument("--no-pdf", action="store_true")
     ap.add_argument("--no-html", action="store_true")
-    ap.add_argument("--strict", action="store_true", help="предупреждения — ошибки")
+    ap.add_argument("--strict", action="store_true", help="Treat warnings as errors.")
     ap.add_argument("-j", "--jobs", type=int, default=os.cpu_count() or 2)
-    ap.add_argument("--src", type=Path, default=ROOT, help="папка с notes/, theory/, program/ и prep/")
-    ap.add_argument("--out", type=Path, default=None, help="папка сборки (по умолчанию <src>/build)")
+    ap.add_argument(
+        "--src", type=Path, default=ROOT, help="Directory containing notes/, theory/, program/, and prep/."
+    )
+    ap.add_argument("--out", type=Path, default=None, help="Output directory (default: <src>/build).")
     args = ap.parse_args()
 
     failures: list[str] = []

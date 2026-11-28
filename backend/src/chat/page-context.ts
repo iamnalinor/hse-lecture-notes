@@ -3,7 +3,6 @@ import type { TrackedD1 } from "../db";
 import { SYSTEM_PROMPT } from "./system-prompt";
 
 // =============================================================================
-// System prompt builder (with course outline & "← МЫ ЗДЕСЬ" marker)
 // =============================================================================
 
 export async function buildSystemPrompt(

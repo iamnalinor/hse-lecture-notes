@@ -1,7 +1,3 @@
-"""Нумерация и сборка конспектов, ссылки и поиск по материалам."""
-
-from __future__ import annotations
-
 import json
 import sys
 from pathlib import Path
@@ -22,7 +18,6 @@ def test_index_single_counter(demo: Path):
     assert res.returncode == 0, res.stderr
     idx = json.loads((demo / "build" / "index.json").read_text(encoding="utf-8"))
     labels = idx["labels"]["algebra"]
-    # один сквозной счетчик на все блоки, рисунки и формулы, в порядке появления
     assert labels["def:lec01:matrix"]["number"] == "1.1"
     assert labels["ex:lec01:matrix"]["number"] == "1.2"
     assert labels["thm:lec01:assoc"]["number"] == "1.3"
@@ -59,8 +54,7 @@ $$a = a.$$ {#eq:lec02:inside}
 
 @pytest.mark.skipif(not HAS_TEX, reason="нужен TeX для TikZ → SVG")
 def test_single_counter_for_blocks_figures_equations(demo: Path):
-    # формула и рисунок внутри блока, рисунок после ненумерованного блока: сбор меток и рендер
-    # должны пройти документ в одном порядке, иначе номера в индексе и в тексте разъедутся
+    # Indexing and rendering must visit the nested and unnumbered blocks in the same order.
     note = demo / "notes" / "algebra" / "02_sep09_gauss.md"
     note.write_text(
         note.read_text(encoding="utf-8").replace("\n# Практика\n", FIGURE_CASES, 1), encoding="utf-8"
@@ -97,7 +91,6 @@ def test_html_blocks_and_refs(demo: Path):
     assert "Замечание 1.5" in frag
     assert 'href="#eq:lec01:assoc"' in frag and "(1.4)" in frag
     assert "\\tag{1.4}" in frag
-    # решение на сайте под катом «Решение»: подписи внутри нет, у доказательства — есть
     sol = frag.split('class="nb-solution"', 1)[1][:200]
     assert "Решение." not in sol
     meta = json.loads((site / "algebra" / "01_sep03_matrices" / "meta.json").read_text(encoding="utf-8"))
@@ -105,22 +98,17 @@ def test_html_blocks_and_refs(demo: Path):
     assert meta["header_line"] == "ПИ ФКН ВШЭ 2026/27 · Алгебра · Лекция 1 · 3 сентября 2026"
     fig = meta["figures"][0]
     assert (site / "algebra" / "01_sep03_matrices" / "fig" / f"{fig['hash']}.svg").exists()
-    # alt рисунка без сырого TeX: в подписи есть формула, поэтому alt — номер рисунка
+    # The caption contains math, so the alt text falls back to the figure number.
     assert 'alt="Рис. 1.6"' in frag and "c_{ij}" not in frag.split('alt="', 1)[1].split('"', 1)[0]
-    # ссылка на другую лекцию: относительный путь + номер лекции
     frag2 = (site / "algebra" / "02_sep09_gauss" / "fragment.html").read_text(encoding="utf-8")
     assert 'href="../01_sep03_matrices/#thm:lec01:assoc"' in frag2
     assert "1.3 (лекция 1)" in frag2
-    # формулы в заголовках оглавления остаются формулами ($…$), а не сырым TeX
     meta2 = json.loads((site / "algebra" / "02_sep09_gauss" / "meta.json").read_text(encoding="utf-8"))
     assert "Ранг матрицы $A^T$ и строки $\\varepsilon$" in [t["text"] for t in meta2["toc"]]
-    # ссылка на раздел с формулой в заголовке: формула в ссылке тоже формула
     ref = frag2.split('href="#sec:lec02:rank"', 1)[1].split("</a>", 1)[0]
     assert "$A^T$" not in ref and "A^T" in ref and "math" in ref
-    # теория курса берет номера из конспектов
     reg = (site / "algebra" / "theory" / "fragment.html").read_text(encoding="utf-8")
     assert 'data-number="1.3"' in reg and "черновик" not in reg
-    # теория — справочник: определения без плашек, у теорем нет ссылки «Лекция N» в конспект
     assert 'id="reg-def:lec01:matrix" class="nb-def"' in reg
     assert 'data-type="definition"' not in reg
     assert "01_sep03_matrices/" not in reg and "Лекция" not in reg
@@ -131,11 +119,10 @@ def test_html_blocks_and_refs(demo: Path):
     assert assoc["course"] == "algebra" and assoc["doc"] == "01_sep03_matrices"
     assert assoc["heading"].startswith("Теорема 1.3")
     assert any(e["doc"] == "theory" for e in search)
-    # подготовка к КР: свои номера без лекции, ref-блоки и ссылки в конспекты
     prep = (site / "algebra" / "kr1" / "fragment.html").read_text(encoding="utf-8")
     assert 'id="prob:kr1:square"' in prep and "Задача\u00a02" in prep
     assert 'id="reg-thm:lec01:assoc"' in prep and 'data-number="1.3"' in prep
-    assert 'id="reg-thm:lec01:assoc-2"' in prep  # повтор того же блока — другой якорь
+    assert 'id="reg-thm:lec01:assoc-2"' in prep
     assert 'href="../01_sep03_matrices/#prob:lec01:product"' in prep
     assert 'href="#prob:kr1:square"' in prep and "«Умножение матриц»" in prep
     assert 'class="nb-answer"' not in prep and "<em>Ответ:</em>" in prep
@@ -157,7 +144,6 @@ def test_html_blocks_and_refs(demo: Path):
         ]
     }
     assert any(e["doc"] == "kr1" for e in search)
-    # метки подготовки не попадают в индекс курса
     assert "prob:kr1:square" not in json.loads((site / "index.json").read_text(encoding="utf-8"))["algebra"]
 
 
@@ -218,16 +204,12 @@ def test_latex_blocks(demo: Path):
     assert "\\begin{nbblock}{remark}{corner-case}{}" in out
     assert "(корнер-кейс)" in out
     assert "\\begin{nbproof}{Решение}" in to_latex(demo, "01_sep03_matrices")
-    # в LaTeX тот же единый ряд: Теорема 1.3, формула (1.4), Замечание 1.5, Рис. 1.6
     out1 = to_latex(demo, "01_sep03_matrices")
     order = [
         out1.index(mark)
         for mark in ("\\nbhead{Теорема~1.3", "\\tag{1.4}", "\\nbhead{Замечание~1.5", "\\nbfigcaption{1.6}")
     ]
     assert order == sorted(order)
-
-
-# ----------------------------------------------------------------------------- ошибки сборки
 
 
 def test_unresolved_ref_fails(demo: Path):
@@ -256,7 +238,6 @@ def test_pdf_builds(demo: Path):
     assert res.returncode == 0, res.stderr + res.stdout
     for name in ("01_sep03_matrices", "02_sep09_gauss", "theory", "program", "kr1"):
         assert (demo / "build" / "pdf" / "algebra" / f"{name}.pdf").stat().st_size > 10_000
-    # читлист prep/algebra/cheatsheet/kr1-cheatsheet-1side.tex — рядом с PDF подготовки
     assert (demo / "build" / "pdf" / "algebra" / "kr1-cheatsheet-1side.pdf").stat().st_size > 1_000
 
 
@@ -270,7 +251,6 @@ def test_pdf_builds(demo: Path):
     ],
 )
 def test_synced_reaches_site_and_header(demo: Path, value, expected, suffix):
-    """synced: список частей → courses.json (упорядоченный список) и колонтитул PDF."""
     if value:
         p = demo / "notes" / "algebra" / "01_sep03_matrices.md"
         p.write_text(
@@ -290,7 +270,6 @@ def test_synced_reaches_site_and_header(demo: Path, value, expected, suffix):
 
 @pytest.mark.skipif(not HAS_TEX, reason="нужен TeX")
 def test_pdf_inline_code_preserves_quote_comma(demo: Path):
-    """babel-russian не должен съедать сочетание `",` внутри инлайн-кода в PDF."""
     note = demo / "notes" / "algebra" / "01_sep03_matrices.md"
     note.write_text(
         note.read_text(encoding="utf-8") + '\n\nПроверка кода: `printf("%d", x)`.\n',

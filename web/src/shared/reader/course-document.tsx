@@ -20,9 +20,8 @@ type Props = {
   readonly downloads?: readonly PdfDoc[];
   /** Link next to the PDF button to a section of the page. */
   readonly jump?: undefined | { readonly hash: string; readonly label: string };
-  /** Crumb and title: «Теория», «План учебной дисциплины», «Подготовка к КР-1». */
   readonly pageName: string;
-  /** TOC caption when the page name is long and would repeat the crumb right next to it: «КР-1». */
+  /** Short title for the table of contents when it sits beside the breadcrumb. */
   readonly tocCaption?: string;
   /** Content mounted at the end of a section, by its id: the ticket generator in `sec:colloq1:generator`. */
   readonly slots?: ReadonlyMap<string, ReactNode>;

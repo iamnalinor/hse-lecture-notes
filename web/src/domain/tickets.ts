@@ -112,7 +112,7 @@ export const bankTopics = (bank: TicketBank): readonly string[] => {
   ];
 };
 
-/** A proof outline of the page itself: `rem:<prep>:proof-…` («ход доказательства»). */
+/** References to proof outlines on the prep page itself use `rem:<prep>:proof-…`. */
 const isOwnOutline = (ref: TicketRef, prepId: string): boolean =>
   ref.doc === prepId && ref.id.startsWith(`rem:${prepId}:proof-`);
 

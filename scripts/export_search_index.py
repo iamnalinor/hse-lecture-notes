@@ -12,8 +12,6 @@ Usage:
   python3 scripts/export_search_index.py --sync-remote [--skip-vectorize] [--only-course discrete]
 """
 
-from __future__ import annotations
-
 import argparse
 import dataclasses
 import json

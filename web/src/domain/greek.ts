@@ -1,4 +1,4 @@
-/** How Greek letters are read aloud in Russian lectures: a reader who meets «ξ» can find out it is «кси». */
+/** Russian pronunciations of Greek letters used in lectures. */
 const LETTERS: readonly (readonly [chars: readonly string[], name: string])[] = [
   [["α", "Α"], "альфа"],
   [["β", "Β"], "бета"],
