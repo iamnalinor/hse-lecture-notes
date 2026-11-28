@@ -288,6 +288,7 @@ def test_synced_reaches_site_and_header(demo: Path, value, expected, suffix):
     assert meta["header_line"] == "ПИ ФКН ВШЭ 2026/27 · Алгебра · Лекция 1 · 3 сентября 2026" + suffix
 
 
+@pytest.mark.skipif(not HAS_TEX, reason="нужен TeX")
 def test_pdf_inline_code_preserves_quote_comma(demo: Path):
     """babel-russian не должен съедать сочетание `",` внутри инлайн-кода в PDF."""
     note = demo / "notes" / "algebra" / "01_sep03_matrices.md"

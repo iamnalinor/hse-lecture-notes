@@ -106,7 +106,7 @@ def test_bank_builds(demo: Path):
     ]
     courses = json.loads((site / "courses.json").read_text(encoding="utf-8"))
     assert {p["id"]: p["bank"] for p in courses["preps"]["algebra"]} == {"kr1": False, "colloq1": True}
-    # в PDF и в сам фрагмент страницы банк не попадает
+    # Вопросы банка не попадают в сам фрагмент страницы.
     frag = (site / "algebra" / "colloq1" / "fragment.html").read_text(encoding="utf-8")
     assert "Что такое матрица" not in frag
 
@@ -227,15 +227,17 @@ def test_lint_bank_generator_section(demo: Path):
 
 @pytest.mark.skipif(not HAS_TEX, reason="нужен TeX")
 def test_generator_link_only_in_pdf(demo: Path):
-    """Ссылка на генератор — сырой LaTeX: в PDF она есть, на сайте раздела хватает самого генератора."""
+    """Для PDF генератор представлен ссылкой, а вопросы доступны на сайте в bank.json."""
     make_bank(demo)
     res = build(demo, "--only", "prep/algebra/colloq1.md")
     assert res.returncode == 0, res.stderr
     tex = (demo / "build" / "tex" / "algebra" / "colloq1.tex").read_text(encoding="utf-8")
     assert "\\url{https://hse.nalinor.dev/algebra/colloq1}" in tex
-    frag = (demo / "build" / "site-data" / "algebra" / "colloq1" / "fragment.html").read_text(
-        encoding="utf-8"
-    )
+    assert "Что такое матрица?" not in " ".join(tex.split())
+    page = demo / "build" / "site-data" / "algebra" / "colloq1"
+    bank = json.loads((page / "bank.json").read_text(encoding="utf-8"))
+    assert any("Что такое матрица?" in question["text"] for question in bank["questions"])
+    frag = (page / "fragment.html").read_text(encoding="utf-8")
     assert 'id="sec:colloq1:generator"' in frag and "hse.nalinor.dev" not in frag
 
 

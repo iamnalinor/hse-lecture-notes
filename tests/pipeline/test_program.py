@@ -48,8 +48,10 @@ def test_program_optional(demo: Path):
     shutil.rmtree(demo / "program")
     res = build(demo, "--no-pdf")
     assert res.returncode == 0, res.stderr
-    courses = json.loads((demo / "build" / "site-data" / "courses.json").read_text(encoding="utf-8"))
+    site = demo / "build" / "site-data"
+    courses = json.loads((site / "courses.json").read_text(encoding="utf-8"))
     assert courses["programs"] == []
+    assert not (site / "algebra" / "program").exists()
 
 
 @pytest.mark.parametrize(
