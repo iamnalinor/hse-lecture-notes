@@ -16,7 +16,7 @@ from build import build_all
 
 
 def test_build_all_uses_its_own_source_and_output(demo: Path, tmp_path: Path) -> None:
-    other = tmp_path / "other-source"
+    other = tmp_path / "other source & copy"
     shutil.copytree(demo, other)
     lecture = "notes/algebra/02_sep09_gauss.md"
     note = other / lecture
@@ -24,7 +24,7 @@ def test_build_all_uses_its_own_source_and_output(demo: Path, tmp_path: Path) ->
     note.write_text(
         note.read_text(encoding="utf-8").replace("title: Метод Гаусса", f"title: {title}"), encoding="utf-8"
     )
-    custom_out = tmp_path / "custom-output"
+    custom_out = tmp_path / "custom output & review"
 
     for src, out in ((demo, None), (other, custom_out)):
         failures: list[str] = []

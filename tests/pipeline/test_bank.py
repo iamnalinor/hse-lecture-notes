@@ -6,6 +6,7 @@ import json
 import re
 from pathlib import Path
 
+import pymupdf
 import pytest
 
 from pipeline.support import HAS_TEX, build, lint, make_colloq
@@ -226,17 +227,21 @@ def test_lint_bank_generator_section(demo: Path):
 
 
 @pytest.mark.skipif(not HAS_TEX, reason="нужен TeX")
-def test_generator_link_only_in_pdf(demo: Path):
+def test_bank_questions_stay_out_of_pdf(demo: Path):
     """Для PDF генератор представлен ссылкой, а вопросы доступны на сайте в bank.json."""
     make_bank(demo)
     res = build(demo, "--only", "prep/algebra/colloq1.md")
     assert res.returncode == 0, res.stderr
     tex = (demo / "build" / "tex" / "algebra" / "colloq1.tex").read_text(encoding="utf-8")
     assert "\\url{https://hse.nalinor.dev/algebra/colloq1}" in tex
-    assert "Что такое матрица?" not in " ".join(tex.split())
     page = demo / "build" / "site-data" / "algebra" / "colloq1"
     bank = json.loads((page / "bank.json").read_text(encoding="utf-8"))
-    assert any("Что такое матрица?" in question["text"] for question in bank["questions"])
+    bank_question = "Что такое матрица?"
+    assert any(bank_question in question["text"] for question in bank["questions"])
+    pdf_path = demo / "build" / "pdf" / "algebra" / "colloq1.pdf"
+    with pymupdf.open(pdf_path) as pdf:
+        pdf_text = " ".join(page.get_text() for page in pdf)
+    assert bank_question not in " ".join(pdf_text.split())
     frag = (page / "fragment.html").read_text(encoding="utf-8")
     assert 'id="sec:colloq1:generator"' in frag and "hse.nalinor.dev" not in frag
 

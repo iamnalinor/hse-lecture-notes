@@ -157,7 +157,6 @@ def run_pandoc(doc: Doc, to: str, out: Path, extra: list[str]) -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
     cmd = [
         PANDOC,
-        str(doc.path),
         "-f",
         MARKDOWN,
         "-t",
@@ -176,8 +175,13 @@ def run_pandoc(doc: Doc, to: str, out: Path, extra: list[str]) -> None:
         "-M",
         f"notes_config={CONFIG}",
         *extra,
+        "--",  # путь к исходнику всегда передается как позиционный аргумент
+        str(doc.path),
     ]
-    res = subprocess.run(cmd, capture_output=True, text=True, cwd=ROOT, check=False)
+    # Pandoc выбирает локальный тулчейн, а пути и метаданные передаются отдельными аргументами без оболочки.
+    res = subprocess.run(  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
+        cmd, capture_output=True, text=True, cwd=ROOT, check=False, shell=False
+    )
     if res.stderr.strip():
         sys.stderr.write(f"--- pandoc {doc.rel} ({to}) ---\n{res.stderr}")
     if res.returncode != 0:
