@@ -1,13 +1,33 @@
 import { logEvent } from "../../logger";
-import { computeRoundCostMicros, estimateUncertainRoundCostMicros } from "../../pricing";
+import {
+  computeRoundCostMicros,
+  estimateUncertainRoundCostMicros,
+  type ModelRoute,
+} from "../../pricing";
 import { checkpointRound, persistRunTopic } from "../../quotas";
 import type { LlmRoundRequest, LlmRoundResult } from "../../types";
 import { METADATA_TOOL_NAMES, parseTopicArguments } from "../metadata-tools";
 import { appendToolJson, type RoundContext } from "./state";
-import { handleAnswerRoundCalls, TOOL_NAMES, TURN_TOOLS } from "./tool-calls";
+import { handleAnswerRoundCalls, TOOL_NAMES, TOPIC_TOOLS, TURN_TOOLS } from "./tool-calls";
 
 /** `continue`: run the next round; `stop`: the turn is over (the reason is in the turn state). */
 export type RoundOutcome = "continue" | "stop";
+
+/** Tools offered in a round and how the model may choose among them. */
+function toolSelection(
+  route: ModelRoute,
+  topicStage: boolean,
+  forced: boolean,
+): Pick<LlmRoundRequest, "tools" | "toolChoice"> {
+  if (!topicStage) {
+    return { tools: TURN_TOOLS, toolChoice: forced ? "none" : "auto" };
+  }
+  // Forcing the call keeps the full tool list, so the request prefix matches the later rounds.
+  if (route.topicToolMode !== "auto") {
+    return { tools: TURN_TOOLS, toolChoice: { type: "function", name: "set_topic" } };
+  }
+  return { tools: TOPIC_TOOLS, toolChoice: "auto" };
+}
 
 /**
  * Sends one request to the model, streaming its text to the student. Returns the response and the
@@ -35,17 +55,12 @@ async function requestModelRound(
   s.estimatedPromptChars = c.instructions.length + JSON.stringify(s.input).length;
   s.pendingRequest = true;
   s.roundStartChars = s.text.length;
-  let toolChoice: LlmRoundRequest["toolChoice"] = forced ? "none" : "auto";
-  if (topicStage && route.topicToolMode !== "auto") {
-    toolChoice = { type: "function", name: "set_topic" };
-  }
   const result = await p.provider.runRound({
     model: route.model,
     effort: route.effort,
     instructions: c.instructions,
     input: s.input,
-    tools: TURN_TOOLS,
-    toolChoice,
+    ...toolSelection(route, topicStage, forced),
     parallelToolCalls: true,
     hideText: topicStage,
     maxResponseChars: Math.max(0, policy.maxResponseChars - s.text.length),

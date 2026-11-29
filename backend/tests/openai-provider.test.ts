@@ -1,7 +1,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { CodexResponsesProvider } from "../src/llm/codex-provider";
 import { TrackedD1 } from "../src/db";
-import { createLlmProvider } from "../src/llm/provider";
+import { createLlmProvider, llmProviderIdentity } from "../src/llm/provider";
 import { OpenAIResponsesProvider } from "../src/llm/openai-provider";
 import type { Env } from "../src/types";
 import { SqliteD1Shim } from "./d1-shim";
@@ -59,6 +59,19 @@ describe("provider selection", () => {
     } finally {
       fetch.mockRestore();
     }
+  });
+  test("the replay identity changes with the endpoint", async () => {
+    const identity = (env: Partial<Env>, connection?: string) =>
+      llmProviderIdentity({ LLM_PROVIDER: "openai", ...env }, connection);
+    const connections = (baseUrl: string) =>
+      JSON.stringify({ test: { baseUrl, apiKey: "test-key" } });
+    expect(await identity({ LLM_PROVIDER: "codex" })).toBe("codex");
+    expect(await identity({ OPENAI_BASE_URL: "https://a.example/v1" })).not.toBe(
+      await identity({ OPENAI_BASE_URL: "https://b.example/v1" }),
+    );
+    expect(
+      await identity({ LLM_CONNECTIONS: connections("https://a.example/v1") }, "test"),
+    ).not.toBe(await identity({ LLM_CONNECTIONS: connections("https://b.example/v1") }, "test"));
   });
 });
 

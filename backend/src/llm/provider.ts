@@ -29,19 +29,39 @@ function readConnection(env: Pick<Env, "LLM_CONNECTIONS">, name: string) {
   return { OPENAI_BASE_URL: connection.baseUrl.trim(), OPENAI_API_KEY: connection.apiKey };
 }
 
+type Endpoint =
+  | { kind: "codex" }
+  | {
+      kind: "openai";
+      connection: string | null;
+      env: Pick<Env, "OPENAI_API_KEY" | "OPENAI_BASE_URL">;
+    };
+
+function resolveEndpoint(
+  env: Pick<Env, "LLM_PROVIDER" | "LLM_CONNECTIONS" | "OPENAI_API_KEY" | "OPENAI_BASE_URL">,
+  connection?: string,
+): Endpoint {
+  if (connection) return { kind: "openai", connection, env: readConnection(env, connection) };
+  const provider = env.LLM_PROVIDER?.trim() || "codex";
+  if (provider === "codex") return { kind: "codex" };
+  if (provider === "openai") return { kind: "openai", connection: null, env };
+  throw new Error("LLM_PROVIDER must be codex or openai");
+}
+
+/** Replayed reasoning is opaque to everyone but the endpoint and key that produced it. */
 export async function llmProviderIdentity(
-  env: Pick<Env, "LLM_PROVIDER" | "LLM_CONNECTIONS">,
+  env: Pick<Env, "LLM_PROVIDER" | "LLM_CONNECTIONS" | "OPENAI_BASE_URL">,
   connection?: string,
 ): Promise<string> {
-  if (!connection) return env.LLM_PROVIDER?.trim() === "openai" ? "openai" : "codex";
-  const { OPENAI_BASE_URL } = readConnection(env, connection);
-  return "openai:" + (await sha256Hex(JSON.stringify([connection, OPENAI_BASE_URL])));
+  const endpoint = resolveEndpoint(env, connection);
+  if (endpoint.kind === "codex") return "codex";
+  const baseUrl = endpoint.env.OPENAI_BASE_URL?.trim() ?? "";
+  return "openai:" + (await sha256Hex(JSON.stringify([endpoint.connection, baseUrl])));
 }
 
 export function createLlmProvider(env: Env, db: TrackedD1, connection?: string): LlmProvider {
-  if (connection) return new OpenAIResponsesProvider(readConnection(env, connection));
-  const provider = env.LLM_PROVIDER?.trim() || "codex";
-  if (provider === "codex") return new CodexResponsesProvider(env, db);
-  if (provider === "openai") return new OpenAIResponsesProvider(env);
-  throw new Error("LLM_PROVIDER must be codex or openai");
+  const endpoint = resolveEndpoint(env, connection);
+  return endpoint.kind === "codex"
+    ? new CodexResponsesProvider(env, db)
+    : new OpenAIResponsesProvider(endpoint.env);
 }
