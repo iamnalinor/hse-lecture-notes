@@ -78,7 +78,7 @@ uv run ty check
 uv run pytest -q
 ```
 
-Проверки сайта запускаются из `web/`. Для `bun run build` с локальными данными установи Chromium командой `bunx playwright install --only-shell chromium`. Он отрисует обложки ссылок.
+Проверки сайта запускаются из `web/`. Для `bun run build` с локальными данными установи Chromium командой `bunx playwright install --only-shell chromium`. На Linux добавь `--with-deps`. Chromium отрисует обложки ссылок.
 
 ```bash
 bun run lint
