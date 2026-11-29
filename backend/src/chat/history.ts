@@ -30,6 +30,7 @@ export interface PreparedTurnContext {
 }
 type Limits = Pick<ServicePolicy, "maxHistoryMessages" | "maxHistoryChars">;
 export type ReplayRoute = Pick<ReplayProvenance, "provider" | "model" | "effort">;
+const PROMPT_VERSION = "chat-v6";
 export class ContextSizeError extends Error {
   constructor() {
     super("context_too_large");
@@ -265,7 +266,7 @@ export async function prepareTurnContext(
         p.provider === args.route.provider &&
         p.model === args.route.model &&
         p.effort === args.route.effort &&
-        p.promptVersion === "chat-v4" &&
+        p.promptVersion === PROMPT_VERSION &&
         p.toolsVersion === "tools-v4" &&
         p.inputPrefixHash === (await sha256Hex(JSON.stringify([...prefix, ...userItems])));
       const outputs = compatible ? envelope!.items : [message("assistant", assistant.content_tex)];
@@ -294,7 +295,7 @@ export async function prepareTurnContext(
   history.trimmed ||= picked.length !== pairs.length || hadOlder;
   const provenance: ReplayProvenance = {
     ...args.route,
-    promptVersion: "chat-v4",
+    promptVersion: PROMPT_VERSION,
     toolsVersion: "tools-v4",
     inputPrefixHash: await sha256Hex(JSON.stringify(history.items)),
   };

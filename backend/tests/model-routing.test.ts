@@ -1,0 +1,111 @@
+import { expect, test } from "bun:test";
+import { validatePolicy, validatePolicyPatch } from "../scripts/admin-policy";
+import defaults from "../policy.json";
+import { TrackedD1 } from "../src/db";
+import { admitRunAtomic, finalizeRunAtomic, loadPolicy } from "../src/quotas";
+import type { Tier } from "../src/types";
+import { SqliteD1Shim } from "./d1-shim";
+
+const pricing = {
+  inputMicrosPer1M: 1_000_000,
+  cachedInputMicrosPer1M: 0,
+  cacheWriteMicrosPer1M: 0,
+  outputMicrosPer1M: 0,
+  minUncertainRoundMicros: 9000,
+};
+const override = {
+  model: "custom-model",
+  effort: "medium",
+  connection: "secondary",
+  topicToolMode: "auto" as const,
+  pricingVersion: 1,
+  pricing,
+};
+const routes = { high: { extended: override } };
+const env = {
+  LLM_PROVIDER: "openai",
+  LLM_CONNECTIONS: JSON.stringify({
+    secondary: { baseUrl: "https://secondary.example/v1", apiKey: "test-key" },
+  }),
+};
+
+test("policy accepts a new model with configured rates and can remove its override", () => {
+  expect(() => {
+    validatePolicyPatch({ routes });
+  }).not.toThrow();
+  expect(() => {
+    validatePolicyPatch({ routes: { high: { extended: null } } });
+  }).not.toThrow();
+  expect(() => validatePolicy({ ...defaults, routes })).not.toThrow();
+  expect(() =>
+    validatePolicy({
+      ...defaults,
+      routes: {
+        high: { extended: { model: override.model, effort: "medium", pricingVersion: 1 } },
+      },
+    }),
+  ).toThrow("Missing pricing");
+});
+
+test("the selected tier uses its high route and settles at its original tariff after a policy change", async () => {
+  const shim = new SqliteD1Shim();
+  const db = new TrackedD1(shim.asD1());
+  const policy = await loadPolicy(db);
+  policy.routes = structuredClone(routes);
+  policy.buckets.high.limits.extended = 1;
+  const now = 1_800_000_000_000;
+  const ask = (tier: Tier, telegramId: number, requestId: string) =>
+    admitRunAtomic(db, policy, {
+      env,
+      axes: {
+        tier,
+        telegramId,
+        browserId: `browser-${telegramId}`,
+        ipAddress: "",
+        fingerprint: "",
+      },
+      clientRequestId: requestId,
+      payloadHash: requestId,
+      threadId: null,
+      questionText: "Hello",
+      quote: null,
+      course: "",
+      docId: "",
+      nowMs: now,
+    });
+  const routed = await ask("extended", 1, "custom");
+  if (routed.kind !== "admitted") throw new Error(`Unexpected ${routed.kind}`);
+  expect(routed.bucket).toBe("high");
+  expect(routed.route).toMatchObject({
+    model: "custom-model",
+    effort: "medium",
+    connection: "secondary",
+  });
+  expect(routed.preparedContext.provenance.provider).not.toBe("openai");
+  expect(routed.preparedContext.provenance.provider).not.toContain("secondary.example");
+
+  expect(await ask("student", 2, "standard")).toMatchObject({
+    kind: "admitted",
+    bucket: "high",
+    route: { model: defaults.buckets.high.model },
+  });
+
+  delete policy.routes;
+  await finalizeRunAtomic(db, {
+    runId: routed.runId,
+    nowMs: now + 1,
+    finalStatus: "incomplete",
+    messageStatus: "incomplete",
+    actualCostMicros: 0,
+    isCostUncertain: true,
+  });
+  expect(
+    shim.sqlite.query("SELECT actual_cost_micros FROM usage_runs WHERE id = ?").get(routed.runId),
+  ).toEqual({ actual_cost_micros: 9000 });
+
+  expect(await ask("extended", 1, "fallback")).toMatchObject({
+    kind: "admitted",
+    bucket: "low",
+    route: { model: defaults.buckets.low.model },
+  });
+});

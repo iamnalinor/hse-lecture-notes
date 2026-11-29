@@ -55,20 +55,30 @@ const options = {
     await gate;
     if (pauseProvider !== null) await pauseProvider;
     const topic = body.tool_choice?.name === "set_topic";
-    const item = topic
-      ? {
-          type: "function_call",
-          call_id: "call-topic",
-          name: "set_topic",
-          arguments: JSON.stringify({ title: "Арифметика" }),
-        }
-      : { type: "message", role: "assistant", content: [{ type: "output_text", text }] };
+    const output = topic
+      ? [
+          {
+            type: "function_call",
+            call_id: "call-topic",
+            name: "set_topic",
+            arguments: JSON.stringify({ title: "Арифметика" }),
+          },
+        ]
+      : [
+          { type: "message", role: "assistant", content: [{ type: "output_text", text }] },
+          {
+            type: "function_call",
+            call_id: "call-suggestion-" + providerCalls,
+            name: "suggest_reply",
+            arguments: JSON.stringify({ suggestion: "а почему так" }),
+          },
+        ];
     const event = {
       type: "response.completed",
       response: {
         id: "resp-local",
         status: "completed",
-        output: [item],
+        output,
         usage: { input_tokens: 100, output_tokens: 10 },
       },
     };
@@ -241,6 +251,7 @@ try {
   );
   assert.equal(thread.messages[1].runId, meta.runId);
   assert.equal(thread.messages[1].status, "done");
+  assert.equal(thread.messages[1].suggestion, "а почему так");
   await db
     .prepare("UPDATE course_documents SET body_tex='Исправленный пример.' WHERE id='fixture'")
     .run();
@@ -285,6 +296,7 @@ try {
   const retried = await connect(retry, "done");
   assert.equal(retried.type, "done", JSON.stringify(retried));
   assert.equal(retried.status, "done");
+  assert.equal(retried.suggestion, "а почему так");
   assert.match(modelInputs.at(-1), /Пример из исходной версии/);
   assert.doesNotMatch(modelInputs.at(-1), /Другая цитата|Другой вопрос|unknown/);
   // Explicit stopping is owner-only and differs from simply detaching a reader.

@@ -17,7 +17,7 @@ export const TURN_TOOLS = [...AGENT_TOOLS, ...buildMetadataTools()];
 const EARLY_SUGGESTION_ERROR = {
   error: "suggest_with_answer",
   instruction:
-    "Подсказка не сохранена: suggest_reply принимается только вместе с финальным текстом ответа. Закончи работу, затем в одном ответе напиши текст пользователю и вызови suggest_reply. Текст подсказки в ответ не пиши.",
+    "Заверши видимый ответ пользователю. Если есть естественная следующая реплика, приложи один вызов suggest_reply в том же финальном ответе.",
 };
 
 const TOOL_OUTPUT_LIMIT_ERROR = {
