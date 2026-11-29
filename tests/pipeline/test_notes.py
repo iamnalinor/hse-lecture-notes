@@ -1,5 +1,4 @@
 import json
-import sys
 from pathlib import Path
 
 import pymupdf
@@ -7,9 +6,6 @@ import pypandoc
 import pytest
 
 from pipeline.support import HAS_TEX, ROOT, build
-
-sys.path.insert(0, str(ROOT / "scripts"))
-
 from site_search import search_entries
 
 

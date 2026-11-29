@@ -93,10 +93,8 @@ def build_html(paths: BuildPaths, doc: Doc) -> dict:
     if figures:
         (page_dir / "fig").mkdir()
         for fig in figures:
-            svg = compile_tikz(fig["code"], fig["hash"])
+            svg = compile_tikz(fig.pop("code"), fig["hash"])
             shutil.copy2(svg, page_dir / "fig" / f"{fig['hash']}.svg")
-        for fig in figures:
-            fig.pop("code", None)
         write_json(sidecar, meta)
     write_preview(page_dir, meta)
     if doc.kind == "prep" and ticket_bank.bank_path(doc.path).exists():

@@ -1,15 +1,11 @@
 import json
 import re
-import sys
 from pathlib import Path
 
 import pytest
 
-from pipeline.support import HAS_TEX, ROOT, build, lint, make_colloq
-
-sys.path.insert(0, str(ROOT / "scripts"))
-
 from notes_build.common import PREP_IDS
+from pipeline.support import HAS_TEX, ROOT, build, lint, make_colloq
 
 
 @pytest.mark.skipif(not HAS_TEX, reason="нужен TeX")

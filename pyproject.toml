@@ -56,3 +56,5 @@ extra-paths = ["scripts", "web/scripts/og"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Test modules import pipeline scripts by name, as the scripts import each other.
+pythonpath = ["scripts", "web/scripts/og"]

@@ -1,12 +1,10 @@
 import json
-import sys
 from pathlib import Path
 
 import pytest
 import yaml
 from pipeline.support import ROOT, build, lint
 
-sys.path.insert(0, str(ROOT / "scripts"))
 import curriculum
 
 PLAN = ROOT / curriculum.FILE
