@@ -69,7 +69,7 @@ def test_bank_builds(demo: Path):
     res = lint(demo)
     assert res.returncode == 0, res.stdout
     # All questions share a topic, which makes repeated topics inevitable.
-    assert "темы будут повторяться" in res.stdout
+    assert "topics will repeat" in res.stdout
     res = build(demo, "--no-pdf")
     assert res.returncode == 0, res.stderr
     site = demo / "build" / "site-data"
@@ -106,49 +106,49 @@ def test_bank_builds(demo: Path):
 @pytest.mark.parametrize(
     "old,new,expected",
     [
-        ("refs: [def:lec01:matrix]", "refs: [def:lec01:nope]", "метки def:lec01:nope нет"),
-        ("refs: [def:lec01:matrix]", "refs: [sec:colloq1:product]", "раздел; в refs — блоки"),
-        ("refs: [def:lec01:matrix]", "refs: []", "нет ответа"),
+        ("refs: [def:lec01:matrix]", "refs: [def:lec01:nope]", "label def:lec01:nope is neither"),
+        ("refs: [def:lec01:matrix]", "refs: [sec:colloq1:product]", "is a section; refs take blocks"),
+        ("refs: [def:lec01:matrix]", "refs: []", "no answer"),
         (
             "    kind: definition\n    topic: product\n    text: Что",
             "    kind: blitz\n    topic: product\n    text: Что",
-            "вид 'blitz' не объявлен",
+            "kind 'blitz' is not declared",
         ),
         (
             "topic: product\n    text: Что",
             "topic: limits\n    text: Что",
-            "нет раздела {#sec:colloq1:limits}",
+            "no section {#sec:colloq1:limits}",
         ),
-        ("    count: 2", "    count: 3", "вопросов вида definition 2, а в билете их 3"),
-        ("  - id: elem", "  - id: matrix", "id повторяется"),
-        ("Что такое матрица?", '"Что такое $\\lambda$?"', "обратная косая черта в двойных кавычках"),
+        ("    count: 2", "    count: 3", "2 questions of kind definition, but the ticket needs 3"),
+        ("  - id: elem", "  - id: matrix", "id is repeated"),
+        ("Что такое матрица?", '"Что такое $\\lambda$?"', "backslash in double quotes"),
         (
             "Что такое матрица?",
             '"Что такое $\\varepsilon$?"',
-            "обратная косая черта в строке в двойных кавычках",
+            "backslash in a double-quoted string",
         ),
-        ("Что такое матрица?", "Что такое $ матрица?", "знак $ в тексте"),
+        ("Что такое матрица?", "Что такое $ матрица?", "$ in the text"),
         ("Что такое матрица?", "Что такое $\\boxed{A}$?", "boxed"),
         (
             "Что такое матрица?",
             "Что такое матрица, см. [-@def:lec09:x]?",
-            "ссылка @def:lec09:x никуда не ведет",
+            "reference @def:lec09:x leads nowhere",
         ),
         (
             "    text: Что такое матрица?",
             "    text: Что такое матрица?\n    level: 2",
-            "неизвестный ключ 'level'",
+            "unknown key 'level'",
         ),
         (
             "    text: Что такое матрица?",
             "    text: |-\n      Что такое матрица?\n      :::",
-            "лишняя строка :::",
+            "stray ::: line",
         ),
-        ("Что такое матрица?", "Что такое # матрица?", "« #» в строке без кавычек"),
+        ("Что такое матрица?", "Что такое # матрица?", "« #» in an unquoted string"),
         (
             "refs: [thm:lec01:assoc]\n",
             "refs: [def:lec01:matrix]\n",
-            "вопрос assoc-proof: в ответе нет доказательства",
+            "question assoc-proof: the answer has no proof",
         ),
     ],
 )
@@ -159,11 +159,11 @@ def test_lint_bank_catches(demo: Path, old: str, new: str, expected: str):
     assert res.returncode != 0
     assert expected in res.stdout, res.stdout
     if (
-        "двойных кавычках" not in expected
-        and "никуда не ведет" not in expected
+        "double quotes" not in expected
+        and "leads nowhere" not in expected
         and "$" not in expected
         and "boxed" not in expected
-        and "нет доказательства" not in expected
+        and "has no proof" not in expected
     ):
         assert build(demo, "--no-pdf", "--no-html").returncode == 0
         assert build(demo, "--no-pdf", "--only", "prep/algebra/colloq1.md").returncode != 0
@@ -201,15 +201,15 @@ def test_lint_bank_generator_section(demo: Path):
     page.write_text(text.replace(GENERATOR, ""), encoding="utf-8")
     res = lint(demo)
     assert res.returncode != 0
-    assert "нет раздела {#sec:colloq1:generator}" in res.stdout, res.stdout
+    assert "no section {#sec:colloq1:generator}" in res.stdout, res.stdout
     page.write_text(text + "\n# Источники\n\n- ПУД.\n", encoding="utf-8")
     res = lint(demo)
-    assert "— последний на странице" in res.stdout, res.stdout
+    assert "is the last on the page" in res.stdout, res.stdout
     page.write_text(text, encoding="utf-8")
     bank.unlink()
     res = lint(demo)
     assert res.returncode != 0
-    assert "раздел {#sec:colloq1:generator} без банка" in res.stdout, res.stdout
+    assert "section {#sec:colloq1:generator} without bank" in res.stdout, res.stdout
 
 
 @pytest.mark.skipif(not HAS_TEX, reason="нужен TeX")
@@ -272,16 +272,16 @@ def test_bank_one_of(demo: Path):
 @pytest.mark.parametrize(
     "old,new,expected",
     [
-        ("      - - kind: extra", "      - - kind: definition", "вид definition уже есть в билете"),
+        ("      - - kind: extra", "      - - kind: definition", "kind definition is already in the ticket"),
         (
             "      - - kind: extra\n          title: Задача\n          points: 2 балла\n          count: 1\n",
             "",
-            "one_of — список из двух и больше вариантов",
+            "one_of is a list of two or more variants",
         ),
         (
             "    kind: extra\n    topic: product",
             "    kind: proof\n    topic: product",
-            "вопросов вида extra 0, а в билете их 1",
+            "0 questions of kind extra, but the ticket needs 1",
         ),
     ],
 )
@@ -297,11 +297,11 @@ def test_lint_bank_without_page(demo: Path):
     (demo / "prep" / "algebra" / "colloq2-bank.yaml").write_text(BANK, encoding="utf-8")
     res = lint(demo)
     assert res.returncode != 0
-    assert "банк билетов без страницы colloq2.md" in res.stdout
+    assert "ticket bank without page colloq2.md" in res.stdout
 
 
 def test_lint_bank_by_path(demo: Path):
     bank = make_bank(demo, BANK.replace("refs: [def:lec01:matrix]", "refs: [def:lec01:nope]"))
     res = lint(demo, str(bank))
     assert res.returncode != 0
-    assert "метки def:lec01:nope нет" in res.stdout
+    assert "label def:lec01:nope is neither" in res.stdout

@@ -52,7 +52,7 @@ def compile_tikz(code: str, digest: str) -> Path:
     )
     if res.returncode != 0:
         errs = [ln for ln in res.stdout.splitlines() if ln.startswith("!")]
-        raise BuildError(f"TikZ → SVG: xelatex упал ({digest}): {' '.join(errs[:5])}")
+        raise BuildError(f"TikZ → SVG: xelatex failed ({digest}): {' '.join(errs[:5])}")
     res = subprocess.run(
         ["dvisvgm", "--no-fonts", "--exact-bbox", "-o", str(svg), "fig.xdv"],
         cwd=work,
@@ -62,7 +62,7 @@ def compile_tikz(code: str, digest: str) -> Path:
         check=False,
     )
     if res.returncode != 0 or not svg.exists():
-        raise BuildError(f"TikZ → SVG: dvisvgm упал ({digest}): {res.stderr[-500:]}")
+        raise BuildError(f"TikZ → SVG: dvisvgm failed ({digest}): {res.stderr[-500:]}")
     shutil.rmtree(work, ignore_errors=True)
     return svg
 
@@ -109,7 +109,7 @@ def export_bank(paths: BuildPaths, doc: Doc, meta: dict, page_dir: Path) -> None
         data = bank_site_data(paths, doc, meta, page_dir, path)
     except ticket_bank.BankError as e:
         raise BuildError(
-            f"{path.relative_to(paths.src).as_posix()}: {e} (подробнее — uv run scripts/lint.py)"
+            f"{path.relative_to(paths.src).as_posix()}: {e} (details: uv run scripts/lint.py)"
         ) from e
     write_json(page_dir / "bank.json", data)
 

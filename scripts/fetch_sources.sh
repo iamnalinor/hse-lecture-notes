@@ -10,4 +10,4 @@ clone() {  # clone <url> <dir>
 }
 clone https://github.com/vasyukov1/HSE-FCS-SE-1-year common/vasyukov1
 clone https://github.com/i80287/Calculus-HSE-SE calculus/i80287-2023
-echo "Готово: $(ls "$ROOT/sources")"
+echo "Done: $(ls "$ROOT/sources")"

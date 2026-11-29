@@ -17,7 +17,7 @@ def test_cheatsheet_page_count(demo: Path):
     )
     res = build(demo, "--no-html", "--only", "prep/algebra/kr1.md")
     assert res.returncode != 0
-    assert "2 стр., а вариант 1side — ровно 1" in res.stderr
+    assert "2 pages, but variant 1side must be exactly 1" in res.stderr
 
 
 def test_cheatsheet_unknown_variant(demo: Path):
@@ -31,56 +31,56 @@ def test_cheatsheet_unknown_variant(demo: Path):
 @pytest.mark.parametrize(
     "old,new,expected",
     [
-        ("#prob:kr1:square", "#prob:lec01:square", "не по схеме тип:kr1:slug"),
-        ("#rem:kr1:order", "#prob:kr1:order", "префикс rem:"),
-        ('ref="thm:lec01:assoc"', 'ref="thm:lec01:nope"', "не найден в конспектах"),
-        ("::: solution\nПеремножаем", "::: remark\nПеремножаем", "должно идти ::: solution"),
+        ("#prob:kr1:square", "#prob:lec01:square", "does not match type:kr1:slug"),
+        ("#rem:kr1:order", "#prob:kr1:order", "is rem:"),
+        ('ref="thm:lec01:assoc"', 'ref="thm:lec01:nope"', "not found in the course notes"),
+        ("::: solution\nПеремножаем", "::: remark\nПеремножаем", "must be followed by ::: solution"),
         (
             "::: solution\nПеремножаем",
             "::: answer\n$2$\n:::\n\n::: solution\nПеремножаем",
-            "блока ::: answer больше нет",
+            "the ::: answer block is gone",
         ),
-        ("# О контрольной", "# Про контрольную", "первый раздел"),
+        ("# О контрольной", "# Про контрольную", "the first section is"),
         (
             "## Как решать",
             "## Вопросы для самопроверки\n\nПочему?\n\n## Как решать",
-            "тренируются генератором",
+            "practiced by the ticket generator",
         ),
         (
             "# Пробный вариант",
             "# Блиц: формулировки\n\nТекст.\n\n# Пробный вариант",
-            "тренируются генератором",
+            "practiced by the ticket generator",
         ),
-        ("::: {.theorem ref=", "::: {.theorem #thm:kr1:x title=", "без ref="),
-        ("course: algebra", "course: calculus", "лежит в prep/algebra/"),
-        ("date: 2026-11-07", 'date: "7 ноября"', "не в формате YYYY-MM-DD"),
+        ("::: {.theorem ref=", "::: {.theorem #thm:kr1:x title=", "without ref="),
+        ("course: algebra", "course: calculus", "the file is in prep/algebra/"),
+        ("date: 2026-11-07", 'date: "7 ноября"', "is not in YYYY-MM-DD format"),
         (
             "date: 2026-11-07",
             "date: 2026-11-07\nactive_until: 8.11.2026",
-            "active_until='8.11.2026' не в формате",
+            "active_until='8.11.2026' is not in",
         ),
-        ("date: 2026-11-07", "date: 2026-11-07\nactive_until: 2026-11-06", "раньше даты КР"),
+        ("date: 2026-11-07", "date: 2026-11-07\nactive_until: 2026-11-06", "earlier than the midterm date"),
         (
             "date: 2026-11-07",
             "date: 2026-11-07\nactive_until: 20261108",
-            "active_until=20261108 не в формате",
+            "active_until=20261108 is not in",
         ),
         (
             "date: 2026-11-07",
             "date: 2026-11-07\nactive_until: 2026-11-08 18:00:00",
-            "не в формате YYYY-MM-DD",
+            "is not in YYYY-MM-DD format",
         ),
         (
             "date: 2026-11-07",
             "date: 2026-11-07\nhighlight_from: 1.11.2026",
-            "highlight_from='1.11.2026' не в формате",
+            "highlight_from='1.11.2026' is not in",
         ),
         (
             "date: 2026-11-07",
             "date: 2026-11-07\nhighlight_from: 2026-11-08",
-            "позже последнего дня КР 2026-11-07",
+            "later than the last day of the midterm 2026-11-07",
         ),
-        ("date: 2026-11-07", "highlight_from: 2026-11-01", "highlight_from без date"),
+        ("date: 2026-11-07", "highlight_from: 2026-11-01", "highlight_from without date"),
     ],
 )
 def test_lint_prep_catches(demo: Path, old: str, new: str, expected: str):
@@ -174,7 +174,7 @@ def test_colloq_without_problems(demo: Path):
     p.write_text(text.replace("## Что нужно знать", "## Теория"), encoding="utf-8")
     res = lint(demo)
     assert res.returncode != 0
-    assert "нет ни раздела «# Билеты», ни подраздела «## Что нужно знать»" in res.stdout, res.stdout
+    assert "neither section «# Билеты» nor subsection «## Что нужно знать»" in res.stdout, res.stdout
 
 
 def test_prep_tickets_requires_h2(demo: Path):
@@ -186,19 +186,19 @@ def test_prep_tickets_requires_h2(demo: Path):
     )
     res = lint(demo)
     assert res.returncode != 0
-    assert "в разделе «# Билеты» нет ни одного билета уровня «## »" in res.stdout, res.stdout
+    assert "section «# Билеты» has no ticket at level «## »" in res.stdout, res.stdout
 
 
 @pytest.mark.parametrize(
     "old,new,expected",
     [
-        ("#prob:colloq1:square", "#prob:kr1:square", "в файле colloq1.md метки вида тип:colloq1:slug"),
-        ("# О коллоквиуме", "# О контрольной", "первый раздел — «# О коллоквиуме»"),
-        ("active_until: 2026-11-20", "active_until: 2026-11-08", "раньше даты коллоквиума"),
+        ("#prob:colloq1:square", "#prob:kr1:square", "in colloq1.md labels look like type:colloq1:slug"),
+        ("# О коллоквиуме", "# О контрольной", "the first section is «# О коллоквиуме»"),
+        ("active_until: 2026-11-20", "active_until: 2026-11-08", "earlier than the colloquium date"),
         (
             "highlight_from: 2026-11-16",
             "highlight_from: 2026-11-21",
-            "highlight_from=2026-11-21 позже последнего дня коллоквиума 2026-11-20",
+            "highlight_from=2026-11-21 later than the last day of the colloquium 2026-11-20",
         ),
     ],
 )
@@ -285,9 +285,9 @@ def test_quiz_builds(demo: Path):
 @pytest.mark.parametrize(
     "old,new,expected",
     [
-        ("#prob:quiz-o-symbols:square", "#prob:kr1:square", "метки вида тип:quiz-o-symbols:slug"),
-        ("# О квизе", "# О контрольной", "первый раздел — «# О квизе»"),
-        ('quiz_topic: "О-символика"\n', "", "в front matter нет поля quiz_topic"),
+        ("#prob:quiz-o-symbols:square", "#prob:kr1:square", "labels look like type:quiz-o-symbols:slug"),
+        ("# О квизе", "# О контрольной", "the first section is «# О квизе»"),
+        ('quiz_topic: "О-символика"\n', "", "front matter has no quiz_topic"),
     ],
 )
 def test_lint_quiz_catches(demo: Path, old: str, new: str, expected: str):
@@ -306,7 +306,7 @@ def test_quiz_topic_only_on_quiz(demo: Path):
     p.write_text(text.replace("date:", 'quiz_topic: "x"\ndate:', 1), encoding="utf-8")
     res = lint(demo)
     assert res.returncode != 0
-    assert "quiz_topic — только у квиза" in res.stdout, res.stdout
+    assert "quiz_topic is for quizzes only" in res.stdout, res.stdout
 
 
 @pytest.mark.parametrize("name", ["quiz-unknown", "quiz1", "quiz"])

@@ -29,7 +29,7 @@ def load(path: Path) -> dict:
     except yaml.YAMLError as e:
         raise CurriculumError(f"{path.name}: {e}") from e
     if not isinstance(data, dict):
-        raise CurriculumError(f"{path.name}: ожидался словарь")
+        raise CurriculumError(f"{path.name}: expected a mapping")
     return data
 
 
@@ -39,29 +39,29 @@ def _hours(value: object, where: str) -> list[str]:
         and len(value) == MODULES
         and all(isinstance(h, int) and not isinstance(h, bool) and h >= 0 for h in value)
     )
-    return [] if ok else [f"{where}: часы — {MODULES} неотрицательных целых"]
+    return [] if ok else [f"{where}: hours are {MODULES} non-negative integers"]
 
 
 def _check_discipline(d: object, categories: set[str]) -> list[str]:
     if not isinstance(d, dict):
-        return ["дисциплина — не словарь"]
-    where = f"дисциплина {d.get('id')!r}"
-    errors = [f"{where}: лишний ключ {k!r}" for k in sorted(set(d) - DISCIPLINE_KEYS)]
+        return ["discipline is not a mapping"]
+    where = f"discipline {d.get('id')!r}"
+    errors = [f"{where}: extra key {k!r}" for k in sorted(set(d) - DISCIPLINE_KEYS)]
     errors += [
-        f"{where}: нужна непустая строка {key}"
+        f"{where}: {key} must be a non-empty string"
         for key in ("id", "name", "short")
         if not isinstance(d.get(key), str) or not d[key]
     ]
     if d.get("category") not in categories:
-        errors.append(f"{where}: неизвестная категория {d.get('category')!r}")
+        errors.append(f"{where}: unknown category {d.get('category')!r}")
     if not isinstance(d.get("credits"), int) or d["credits"] <= 0:
-        errors.append(f"{where}: credits — положительное целое")
+        errors.append(f"{where}: credits is a positive integer")
     errors += _hours(d.get("hours"), where)
     att = d.get("attestations")
     if not isinstance(att, list) or not all(a in range(1, MODULES + 1) for a in att):
-        errors.append(f"{where}: attestations — список модулей 1–{MODULES}")
+        errors.append(f"{where}: attestations is a list of modules 1–{MODULES}")
     elif isinstance(d.get("hours"), list) and any(d["hours"][a - 1] == 0 for a in att):
-        errors.append(f"{where}: аттестация в модуле без часов")
+        errors.append(f"{where}: attestation in a module with no hours")
     return errors
 
 
@@ -72,7 +72,7 @@ def _is_date(value: object) -> bool:
 def check_spans(data: dict) -> list[str]:
     spans = data.get("module_spans", [])
     if not isinstance(spans, list):
-        return ["module_spans — список"]
+        return ["module_spans is a list"]
     errors = []
     for s in spans:
         ok = (
@@ -82,22 +82,22 @@ def check_spans(data: dict) -> list[str]:
         )
         if not ok:
             errors.append(
-                f"module_spans: {s!r} — нужны module 1–{MODULES} и даты from, study_to, to (ГГГГ-ММ-ДД)"
+                f"module_spans: {s!r} — need module 1–{MODULES} and dates from, study_to, to (YYYY-MM-DD)"
             )
         elif not s["from"] <= s["study_to"] <= s["to"]:
-            errors.append(f"module_spans: модуль {s['module']} — нужно from ≤ study_to ≤ to")
+            errors.append(f"module_spans: module {s['module']}: need from ≤ study_to ≤ to")
     if errors:
         return errors
     breaks = data.get("breaks", [])
     if not isinstance(breaks, list):
-        return ["breaks — список {from, to}"]
+        return ["breaks is a list of {from, to}"]
     for b in breaks:
         if not (
             isinstance(b, dict) and _is_date(b.get("from")) and _is_date(b.get("to")) and b["from"] <= b["to"]
         ):
-            errors.append(f"breaks: {b!r} — нужны даты from ≤ to (ГГГГ-ММ-ДД)")
+            errors.append(f"breaks: {b!r} — need dates from ≤ to (YYYY-MM-DD)")
         elif not any(s["from"] <= b["from"] and b["to"] <= s["study_to"] for s in spans):
-            errors.append(f"breaks: {b!r} — вне учебных дней модулей (from…study_to одного модуля)")
+            errors.append(f"breaks: {b!r} — outside module study days (from…study_to of one module)")
     return errors
 
 
@@ -124,7 +124,7 @@ def _check_totals(data: dict) -> list[str]:
     counted = [e for e in data["excluded"] if e.get("in_plan_total")]
     total = [a + b for a, b in zip(included, _sum_hours(counted), strict=True)]
     if total != data["plan_totals"]:
-        return [f"сумма часов {total} не равна строке плана {data['plan_totals']}"]
+        return [f"hours total {total} does not match the plan row {data['plan_totals']}"]
     return []
 
 
@@ -133,16 +133,16 @@ def validate(data: dict) -> list[str]:
     if not isinstance(cats, list) or not all(
         isinstance(c, dict) and {"id", "label", "name"} <= set(c) for c in cats
     ):
-        return ["categories — список {id, label, name}"]
+        return ["categories is a list of {id, label, name}"]
     discs = data.get("disciplines")
     if not isinstance(discs, list) or not discs:
-        return ["disciplines — непустой список"]
+        return ["disciplines is a non-empty list"]
     errors = [e for d in discs for e in _check_discipline(d, {c["id"] for c in cats})]
     ids = [d.get("id") for d in discs if isinstance(d, dict)]
-    errors += [f"повтор id {i!r}" for i in sorted({i for i in ids if ids.count(i) > 1})]
+    errors += [f"repeated id {i!r}" for i in sorted({i for i in ids if ids.count(i) > 1})]
     excluded = data.get("excluded")
     if not isinstance(excluded, list):
-        errors.append("excluded — список")
+        errors.append("excluded is a list")
     else:
         errors += [
             e for x in excluded for e in _hours(x.get("hours") if isinstance(x, dict) else None, "excluded")

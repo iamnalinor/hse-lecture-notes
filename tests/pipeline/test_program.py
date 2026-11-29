@@ -50,51 +50,55 @@ def test_program_optional(demo: Path):
 @pytest.mark.parametrize(
     "old,new,expected",
     [
-        ("# О курсе", "# Кратко", "первый раздел — «# О курсе»"),
+        ("# О курсе", "# Кратко", "the first section is «# О курсе»"),
         (
             "| | |\n|-----------|",
             "Курс.\n\n| | |\n|-----------|",
-            "сводная таблица курса сразу под заголовком",
+            "the course summary table right under the heading",
         ),
-        ("# Содержание курса", "# Темы", "последний раздел — «# Содержание курса»"),
-        ("course: algebra", "course: calculus", "а файл program/algebra.md"),
-        ("title: ", "date: 2026-10-26\ntitle: ", "лишнее поле date"),
-        ('::: {.remark title="порог"}', "::: {.definition}", "можно только remark"),
-        ('::: {.remark title="порог"}', '::: {.example title="как считается"}', "можно только remark"),
+        ("# Содержание курса", "# Темы", "the last section is «# Содержание курса»"),
+        ("course: algebra", "course: calculus", "but the file is program/algebra.md"),
+        ("title: ", "date: 2026-10-26\ntitle: ", "extra field date"),
+        ('::: {.remark title="порог"}', "::: {.definition}", "only these are allowed: remark"),
+        (
+            '::: {.remark title="порог"}',
+            '::: {.example title="как считается"}',
+            "only these are allowed: remark",
+        ),
         (
             '::: {.remark title="порог"}',
             "::: {.remark #rem:program:wiki}",
-            "в программе блоки без меток",
+            "blocks in the program have no labels",
         ),
-        ("[-@def:lec01:matrix]", "[-@def:lec01:nope]", "ссылка @def:lec01:nope никуда не ведет"),
+        ("[-@def:lec01:matrix]", "[-@def:lec01:nope]", "reference @def:lec01:nope leads nowhere"),
         (
             "# Первый семестр",
             "# Первый семестр {#sec:program:first}",
-            "у заголовка: в программе своих меток нет",
+            "on a heading: the program has no labels of its own",
         ),
         (
             "- **Матрицы.** Операции над матрицами.",
             "- **Матрицы.** Операции над [матрицами](https://example.org).",
-            "ссылка в разделе «Содержание курса»",
+            "link in section «Содержание курса»",
         ),
-        ("# Источники\n", "# Источники\n\nСписок.\n", "только список ссылок"),
-        ("| письменный, вес 0,7 |", "| письменный, вес 0,7 (см. Р4) |", "служебное слово"),
+        ("# Источники\n", "# Источники\n\nСписок.\n", "is only a list of links"),
+        ("| письменный, вес 0,7 |", "| письменный, вес 0,7 (см. Р4) |", "service word"),
         (
             "| письменный, вес 0,7 |",
             "| письменный, вес 0,7, уточните у лектора |",
-            "«уточните у лектора»: на странице программы",
+            "«уточните у лектора»: the program page has only facts",
         ),
         (
             "| письменный, вес 0,7 |",
             "| письменный, вес 0,7 (по wiki курса) |",
-            "«по wiki»: на странице программы",
+            "«по wiki»: the program page has only facts",
         ),
         (
             '{.remark title="порог"}',
             '{.remark title="по каналу курса"}',
-            "«по каналу»: на странице программы",
+            "«по каналу»: the program page has only facts",
         ),
-        ("- **Матрицы.**", "```tikz\n\\draw (0,0) -- (1,1);\n```\n\n- **Матрицы.**", "блок кода или рисунок"),
+        ("- **Матрицы.**", "```tikz\n\\draw (0,0) -- (1,1);\n```\n\n- **Матрицы.**", "code block or figure"),
     ],
 )
 def test_lint_program_catches(demo: Path, old: str, new: str, expected: str):
@@ -114,7 +118,7 @@ def test_lint_program_unknown_course(demo: Path):
     )
     res = lint(demo)
     assert res.returncode != 0
-    assert "неизвестный курс physics" in res.stdout, res.stdout
+    assert "unknown course physics" in res.stdout, res.stdout
 
 
 @pytest.mark.skipif(not HAS_TEX, reason="нужен TeX")

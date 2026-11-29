@@ -40,7 +40,7 @@ def main() -> None:
     doc = pymupdf.open(args.pdf)
     out = args.out or args.pdf.parent / f"{args.pdf.stem}-pages"
     out.mkdir(parents=True, exist_ok=True)
-    print(f"{args.pdf}: {doc.page_count} стр.")
+    print(f"{args.pdf}: {doc.page_count} pages")
     for i in parse_pages(args.pages, doc.page_count):
         png = out / f"page-{i + 1:02d}.png"
         doc[i].get_pixmap(dpi=args.dpi).save(png)

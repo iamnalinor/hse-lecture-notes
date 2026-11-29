@@ -53,7 +53,7 @@ def check_lecture_numbers(docs: list[Doc]) -> None:
         key = (doc.course, doc.week_id[:2])
         if key in seen:
             raise BuildError(
-                f"две лекции с номером {key[1]} в курсе {doc.course}: {seen[key]} и {doc.week_id}"
+                f"two lectures numbered {key[1]} in course {doc.course}: {seen[key]} and {doc.week_id}"
             )
         seen[key] = doc.week_id
 
@@ -84,7 +84,7 @@ def build_index(paths: BuildPaths, docs: list[Doc], jobs: int) -> dict:
         for lid in data.get("label_order") or []:
             e = data["labels"][lid]
             if lid in course_labels:
-                errors.append(f"метка {lid} определена и в {course_labels[lid]['file']}, и в {doc.rel}")
+                errors.append(f"label {lid} is defined in both {course_labels[lid]['file']} and {doc.rel}")
                 continue
             e.update(
                 course=doc.course,
@@ -153,7 +153,7 @@ def run_latexmk(
 def latex_failure(rel: str, res: subprocess.CompletedProcess[str], log: Path, log_text: str) -> BuildError:
     errs = [ln for ln in log_text.splitlines() if ln.startswith("!") or ".tex:" in ln]
     tail = "\n".join(errs[:LATEX_ERROR_LINES]) or res.stdout[-3000:]
-    return BuildError(f"xelatex упал на {rel}:\n{tail}\n(полный лог: {log})")
+    return BuildError(f"xelatex failed on {rel}:\n{tail}\n(full log: {log})")
 
 
 def overfull_warnings(rel: str, log_text: str, tex_name: str | None = None) -> list[str]:
@@ -161,8 +161,8 @@ def overfull_warnings(rel: str, log_text: str, tex_name: str | None = None) -> l
     for m in OVERFULL_RE.finditer(log_text):
         pt = float(m.group(1))
         if pt > OVERFULL_TOLERANCE_PT:
-            where = f" в {tex_name}" if tex_name else ""
-            warnings.append(f"{rel}: overfull box {pt}pt (строка {m.group(2)}{where})")
+            where = f" in {tex_name}" if tex_name else ""
+            warnings.append(f"{rel}: overfull box {pt}pt (line {m.group(2)}{where})")
     return warnings
 
 
@@ -198,7 +198,7 @@ def build_pdf(paths: BuildPaths, doc: Doc) -> list[str]:
         raise latex_failure(doc.rel, res, log, log_text)
     warnings = []
     if "There were undefined references" in log_text or "Hyper reference" in log_text:
-        warnings.append(f"{doc.rel}: в PDF есть неразрешенные ссылки (см. {log.name})")
+        warnings.append(f"{doc.rel}: the PDF has unresolved references (see {log.name})")
     warnings += overfull_warnings(doc.rel, log_text, tex.name)
     pdf_out.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(tex.with_suffix(".pdf"), pdf_out)
@@ -229,7 +229,7 @@ def build_cheatsheet(paths: BuildPaths, cs: Cheatsheet) -> list[str]:
     want = CHEATSHEET_PAGES[cs.variant]
     if pages[-1:] != [want]:
         raise BuildError(
-            f"{cs.rel}: {pages[-1] if pages else '?'} стр., а вариант {cs.variant} — ровно {want}"
+            f"{cs.rel}: {pages[-1] if pages else '?'} pages, but variant {cs.variant} must be exactly {want}"
         )
     pdf_out.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(tex_dir / f"{cs.path.stem}.pdf", pdf_out)
@@ -270,7 +270,7 @@ def select_targets(docs: list[Doc], only: list[str]) -> list[Doc]:
     ]
     targets = [d for d in docs if any(fnmatch.fnmatch(d.rel, pat) or d.rel == pat for pat in patterns)]
     if not targets:
-        raise BuildError(f"--only {patterns}: ни одного файла")
+        raise BuildError(f"--only {patterns}: no files")
     return targets
 
 
@@ -315,13 +315,13 @@ def main() -> int:
     try:
         warnings = build_all(args, failures)
     except BuildError as e:
-        print(f"\nОШИБКА: {e}", file=sys.stderr)
+        print(f"\nERROR: {e}", file=sys.stderr)
         return 1
 
     for w in warnings:
         print(f"WARNING: {w}", file=sys.stderr)
     for e in failures:
-        print(f"\nОШИБКА: {e}", file=sys.stderr)
+        print(f"\nERROR: {e}", file=sys.stderr)
     return 1 if failures or (args.strict and warnings) else 0
 
 

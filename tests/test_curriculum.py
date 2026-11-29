@@ -79,24 +79,24 @@ def test_build_without_plan_has_no_file(demo: Path):
         (
             "hours: [28, 28, 44, 44], attestations: [2, 4] }",
             "hours: [29, 28, 44, 44], attestations: [2, 4] }",
-            "не равна строке плана",
+            "does not match the plan row",
         ),
         (
             "category: math, credits: 8, hours: [28, 28, 44",
             "category: art, credits: 8, hours: [28, 28, 44",
-            "неизвестная категория",
+            "unknown category",
         ),
         (
             "hours: [24, 0, 0, 0], attestations: [1]",
             "hours: [24, 0, 0], attestations: [1]",
-            "4 неотрицательных",
+            "4 non-negative",
         ),
         (
             "hours: [24, 0, 0, 0], attestations: [1]",
             "hours: [24, 0, 0, 0], attestations: [2]",
-            "аттестация в модуле без часов",
+            "attestation in a module with no hours",
         ),
-        ("id: calculus", "id: algebra", "повтор id"),
+        ("id: calculus", "id: algebra", "repeated id"),
     ],
 )
 def test_curriculum_errors(demo: Path, old: str, new: str, expected: str):
@@ -154,12 +154,12 @@ def test_weeks_ignore_break_days_outside_the_teaching_days():
         (
             [{"module": 1, "from": "2026-09-01", "study_to": "2026-09-14", "to": "2026-09-20"}],
             [{"from": "2026-10-01", "to": "2026-10-02"}],
-            "вне учебных дней",
+            "outside module study days",
         ),
         (
             [{"module": 1, "from": "2026-09-01", "study_to": "2026-09-14", "to": "2026-09-20"}],
             "no",
-            "breaks — список",
+            "breaks is a list",
         ),
     ],
 )
