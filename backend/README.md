@@ -16,7 +16,7 @@ Address: `https://hse-api.nalinor.dev` (custom domain in the `nalinor.dev` zone,
 
 The service policy lives in D1 under `service_config.policy`. `policy.json` contains bootstrap defaults for the `high` and `low` buckets. `init-db` seeds the policy once. Use `set-policy` with a full policy or a partial JSON object. Keep private policy files and user assignments outside the checkout.
 
-Each bucket has a default model, effort and pricing version. An optional `routes.<bucket>.<tier>` object overrides those values for one eligible tier. The override includes `model`, `effort` and `pricingVersion`; add `pricing` with all five tariff fields defined in `src/pricing.ts` to use a new model or rate without a deploy. Rates are in microdollars per million tokens, except the uncertainty floor, which is in microdollars per round. A run keeps the model, effort and tariff selected at admission, including for timeout settlement. Send `null` for the override in a policy patch to restore the bucket default. Quotas still come from the bucket’s `limits`.
+Each bucket has a default model, effort and pricing version. An optional `routes.<bucket>.<tier>` object overrides those values for one eligible tier. The override includes `model`, `effort` and `pricingVersion`; add `pricing` with all five tariff fields defined in `src/pricing.ts` to use a new model or rate without a deploy. Rates are in microdollars per million tokens, except the uncertainty floor, which is in microdollars per round. A run keeps the model, effort and tariff selected at admission, including for timeout settlement. Send `null` for the override in a policy patch to restore the bucket default. Quotas still come from the bucket’s `limits`. An optional ordered `priorityBuckets` list adds separate buckets ahead of `high` for logged-in tiers with a positive limit in the entry. Each entry has an `id`, its route fields, and `limits` for the allowed assigned tiers. Exhaustion falls through to `high` and then `low`. Use stable IDs to retain rolling quota history. Priority buckets share the high reservation and the global budget.
 
 ## LLM provider selection
 
@@ -102,7 +102,7 @@ bun run admin status --remote
 
 After Telegram login, the browser stores a signed site token. The Worker checks its signature, expiry and browser ID. Switching accounts replaces the local token after the new login succeeds.
 
-Authenticated accounts without a row in `telegram_account_tiers` use `default` (low bucket only). Assigned `student` and `extended` accounts have separate high and low limits over a rolling 24-hour window: high is used first, then low. Unauthenticated visitors remain `guest`. Limits are read from the database policy, independently for each tier. Tier changes apply to existing sessions and allowance tokens on their next request.
+Authenticated accounts without a row in `telegram_account_tiers` use `default` (low bucket only). Assigned `student` and `extended` accounts have separate high and low limits over a rolling 24-hour window: configured priority buckets are used first, then high and low. Unauthenticated visitors remain `guest`. Limits are read from the database policy, independently for each tier. Tier changes apply to existing sessions and allowance tokens on their next request.
 
 Roster sync replaces only student assignments created by roster sync. It preserves manually assigned tiers, including `extended`. Use `set-tier` to change or remove a manual assignment. Telegram IDs and private policy values must never be committed.
 

@@ -40,16 +40,18 @@ function windowCount(
   filter: string,
   cutoff: number,
   limit: number,
+  filterBindings: string[] = [],
 ): D1PreparedStatement {
+  const bindings = [value, ...filterBindings, cutoff];
   const where = `${column} = ?${filter} AND created_at >= ?`;
   return db
     .prepare(
       `SELECT COUNT(*) AS cnt, (SELECT created_at FROM usage_runs WHERE ${where} ORDER BY created_at DESC LIMIT 1 OFFSET ?) AS oldest FROM usage_runs WHERE ${where}`,
     )
-    .bind(value, cutoff, Math.max(0, limit - 1), value, cutoff);
+    .bind(...bindings, Math.max(0, limit - 1), ...bindings);
 }
 
-/** Per-minute rate window. Browser and account counts use `quota_bucket IN ('high', 'low')` for the browser index range. */
+/** Per-minute rate window across every bucket, including previously configured buckets. */
 export function rateWindow(
   db: TrackedD1,
   column: CountColumn,
@@ -57,11 +59,7 @@ export function rateWindow(
   minCutoff: number,
   limit: number,
 ): D1PreparedStatement {
-  const anyBucket =
-    column === "ip_address" || column === "fingerprint"
-      ? ""
-      : " AND quota_bucket IN ('high', 'low')";
-  return windowCount(db, column, value, anyBucket, minCutoff, limit);
+  return windowCount(db, column, value, "", minCutoff, limit);
 }
 
 /** 24h quota window; failed runs (`status = 'error'`) never consume user quota. */
@@ -69,7 +67,7 @@ export function dayWindow(
   db: TrackedD1,
   column: CountColumn,
   value: IdentityValue,
-  bucket: "high" | "low" | null,
+  bucket: QuotaBucket | null,
   dayCutoff: number,
   limit: number,
 ): D1PreparedStatement {
@@ -77,9 +75,10 @@ export function dayWindow(
     db,
     column,
     value,
-    `${bucket === null ? "" : ` AND quota_bucket = '${bucket}'`} AND status != 'error'`,
+    `${bucket === null ? "" : " AND quota_bucket = ?"} AND status != 'error'`,
     dayCutoff,
     limit,
+    bucket === null ? [] : [bucket],
   );
 }
 
@@ -460,7 +459,7 @@ export function admissionRefusalStatement(
 /**
  * Per-identity guard of the admission insert, mirroring `evaluateQuotasAndBudgets` inside the
  * write transaction: not already running, under the per-minute rate and under the daily quota.
- * Browser and account counts are per bucket; IP and fingerprint counts span both.
+ * Browser and account daily counts are per bucket; IP and fingerprint counts span every bucket.
  */
 export function identityQuotaGuard(
   identifiers: [CountColumn, IdentityValue][],
@@ -476,7 +475,7 @@ export function identityQuotaGuard(
     const bucketFilter = separateBuckets ? "AND quota_bucket = ?" : "";
     clauses.push(
       `NOT EXISTS (SELECT 1 FROM usage_runs WHERE ${column} = ? AND status = 'running' AND expires_at >= ?)`,
-      `(SELECT COUNT(*) FROM usage_runs WHERE ${column} = ? AND quota_bucket IN ('high', 'low') AND created_at >= ?) < ?`,
+      `(SELECT COUNT(*) FROM usage_runs WHERE ${column} = ? AND created_at >= ?) < ?`,
       `(SELECT COUNT(*) FROM usage_runs WHERE ${column} = ? ${bucketFilter} AND created_at >= ? AND status != 'error') < ?`,
     );
     bindings.push(

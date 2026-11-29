@@ -76,6 +76,8 @@ export interface TurnState {
   canContinue: boolean;
   finalStatus: Exclude<RunStatus, "running">;
   errorCode: string | null;
+  /** Safe detail for the public message, such as `HTTP 429`. */
+  errorDetail: string | null;
   seenCallIds: Set<string>;
 }
 
@@ -102,6 +104,7 @@ export function createTurnState(p: AgentLoopParams): TurnState {
     canContinue: true,
     finalStatus: "incomplete",
     errorCode: null,
+    errorDetail: null,
     seenCallIds: new Set(),
   };
 }

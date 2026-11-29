@@ -3,11 +3,18 @@ import { parseOutput } from "./responses/output-items";
 import { SseEventAccumulator } from "./responses/sse-events";
 import { ResponseEofError } from "./socks5-fetch";
 
+/** What the provider said about a failed request; for server logs only, never shown to users. */
+export interface UpstreamDiagnostics {
+  readonly body?: string;
+  readonly headers?: Record<string, string>;
+}
+
 export class LlmUpstreamError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
     message: string,
+    readonly diagnostics?: UpstreamDiagnostics,
   ) {
     super(message);
   }

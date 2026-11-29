@@ -443,7 +443,7 @@ export async function handleAllowance(
   const checks = { checkConcurrency: false, checkRateLimit: false };
   let evalRes = await evaluateQuotasAndBudgets(db, policy, axes, nowMs, checks);
   // A continued thread may qualify for the low route. Admission selects its final route.
-  if (evalRes.bucket === "high" && evalRes.block?.code === "global_budget_exceeded") {
+  if (evalRes.bucket !== "low" && evalRes.block?.code === "global_budget_exceeded") {
     const low = await evaluateQuotasAndBudgets(db, policy, axes, nowMs, {
       ...checks,
       forceLow: true,

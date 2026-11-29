@@ -16,7 +16,9 @@ const routeOptions = {
   },
 };
 const optionalFields = new Map<string, Record<string, unknown>>([
-  ["policy", { routes: {} }],
+  ["policy", { routes: {}, priorityBuckets: [] }],
+  ["policy.priorityBuckets[]", routeOptions],
+  ["policy.priorityBuckets[].limits", { student: 0, extended: 0 }],
   ["policy.routes", { high: {}, low: {} }],
 ]);
 for (const bucket of ["high", "low"] as const) {
@@ -38,6 +40,10 @@ function isObject(value: unknown): value is Record<string, unknown> {
 }
 
 function validateValue(value: unknown, template: unknown, context: Validation): void {
+  if (Array.isArray(template)) {
+    validatePriorityBuckets(value);
+    return;
+  }
   if (isObject(template)) {
     validateObject(value, template, context);
     return;
@@ -74,15 +80,38 @@ function validateObject(
   }
   const options = optionalFields.get(path) ?? {};
   for (const [key, item] of Object.entries(value)) {
-    const isOptional = Object.hasOwn(options, key);
-    if (isOptional && isPatch && item === null) {
+    // JSON merge patch: null deletes the field, including one the schema no longer knows.
+    // The merged policy is then validated in full, so a required field cannot go missing.
+    if (isPatch && item === null) {
       continue;
     }
+    const isOptional = Object.hasOwn(options, key);
     const childPath = `${path}.${key}`;
     if (!isOptional && !Object.hasOwn(fields, key)) {
       throw new Error(`Unknown policy field ${childPath}`);
     }
     validateValue(item, isOptional ? options[key] : fields[key], { path: childPath, isPatch });
+  }
+}
+
+function validatePriorityBuckets(value: unknown): void {
+  if (!Array.isArray(value)) throw new Error("Expected a list at policy.priorityBuckets");
+  const used = new Set(["high", "low"]);
+  for (const entry of value) {
+    validateObject(
+      entry,
+      { ...routeFields, id: "", limits: {} },
+      {
+        path: "policy.priorityBuckets[]",
+        isPatch: false,
+      },
+    );
+    const { id } = entry as { id: string };
+    if (!/^[a-z][a-z0-9-]*$/u.test(id) || used.has(id)) {
+      throw new Error("Invalid or duplicate quota bucket name");
+    }
+    used.add(id);
+    validateRoute(entry as BucketModel);
   }
 }
 

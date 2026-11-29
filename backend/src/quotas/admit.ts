@@ -79,7 +79,10 @@ interface RoutedContext {
 
 function configuredRoute(policy: ServicePolicy, tier: Tier, bucket: QuotaBucket): BucketModel {
   if (bucket === "high") return policy.routes?.high?.[tier as AssignedTier] ?? policy.buckets.high;
-  return policy.routes?.low?.[tier] ?? policy.buckets.low;
+  if (bucket === "low") return policy.routes?.low?.[tier] ?? policy.buckets.low;
+  const priority = policy.priorityBuckets?.find(({ id }) => id === bucket);
+  if (!priority) throw new Error("Configured quota bucket is unavailable");
+  return priority;
 }
 
 export async function admitRunAtomic(
@@ -143,7 +146,7 @@ async function tryAdmitRun(
   if (thread.contextLimited) {
     evalRes = await evaluateLow();
   } else if (
-    evalRes.bucket === "high" &&
+    evalRes.bucket !== "low" &&
     evalRes.block?.code === "global_budget_exceeded" &&
     evalRes.budget.globalActual7d +
       evalRes.budget.globalReserved +

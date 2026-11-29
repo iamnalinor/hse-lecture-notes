@@ -76,7 +76,8 @@ export async function finalizeExpiredRuns(
       finalStatus: "error",
       messageStatus: "incomplete",
       errorCode: "run_expired",
-      errorMessage: "Ответ не завершился вовремя. Попробуй задать вопрос еще раз.",
+      errorMessage:
+        "Ответ не завершился вовремя: запуск завис и был снят по таймауту. Код: run_expired.",
       actualCostMicros: row.actual_cost_micros,
       isCostUncertain: true,
       nowMs,

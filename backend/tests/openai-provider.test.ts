@@ -140,3 +140,76 @@ test("OpenAI forwards strict topic and parallel choice, ignores Codex proxy and 
   expect(body?.parallel_tool_calls).toBe(true);
   expect((body?.tools as Array<{ strict: boolean }>)[0]?.strict).toBe(true);
 });
+
+test("OpenAI keeps the raw error out of the message but records a redacted diagnostic", async () => {
+  const { LlmUpstreamError } = await import("../src/llm/responses-stream");
+  const provider = new OpenAIResponsesProvider({ OPENAI_API_KEY: "fake-key" } as Env, {
+    fetchImpl: async () =>
+      new Response(
+        '{"error":{"type":"rate_limit_error","message":"input tokens per minute; key fake-key"}}',
+        {
+          status: 429,
+          headers: {
+            "retry-after": "17",
+            "x-ratelimit-remaining-tokens": "0",
+            "set-cookie": "s=1",
+          },
+        },
+      ),
+  });
+  const error = await provider
+    .runRound({
+      model: "m",
+      effort: "low",
+      instructions: "i",
+      input: [],
+      tools: [],
+      parallelToolCalls: true,
+      maxResponseChars: 100,
+      signal: new AbortController().signal,
+      onDelta: () => {},
+    })
+    .catch((e: unknown) => e);
+  expect(error).toBeInstanceOf(LlmUpstreamError);
+  const upstream = error as InstanceType<typeof LlmUpstreamError>;
+  expect(upstream.message).toBe("OpenAI API HTTP 429");
+  expect(upstream.diagnostics?.headers).toEqual({
+    "retry-after": "17",
+    "x-ratelimit-remaining-tokens": "0",
+  });
+  expect(upstream.diagnostics?.body).toContain("input tokens per minute");
+  expect(upstream.diagnostics?.body).not.toContain("fake-key");
+});
+
+test("OpenAI reads only the start of an error body that never ends", async () => {
+  const { LlmUpstreamError } = await import("../src/llm/responses-stream");
+  let cancelled = false;
+  const endless = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode(`${"x".repeat(3000)} fake-key`));
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  const provider = new OpenAIResponsesProvider({ OPENAI_API_KEY: "fake-key" } as Env, {
+    fetchImpl: async () => new Response(endless, { status: 502 }),
+  });
+  const error = await provider
+    .runRound({
+      model: "m",
+      effort: "low",
+      instructions: "i",
+      input: [],
+      tools: [],
+      parallelToolCalls: true,
+      maxResponseChars: 100,
+      signal: new AbortController().signal,
+      onDelta: () => {},
+    })
+    .catch((e: unknown) => e);
+  expect(error).toBeInstanceOf(LlmUpstreamError);
+  const body = (error as InstanceType<typeof LlmUpstreamError>).diagnostics?.body ?? "";
+  expect(body).toHaveLength(1000);
+  expect(cancelled).toBe(true);
+});

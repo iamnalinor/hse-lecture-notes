@@ -109,3 +109,33 @@ test("the selected tier uses its high route and settles at its original tariff a
     route: { model: defaults.buckets.low.model },
   });
 });
+
+test("priority bucket policy requires unique non-reserved ids and assigned-tier limits", () => {
+  const priority = { ...override, id: "premium", limits: { extended: 3 } };
+  expect(() => validatePolicyPatch({ priorityBuckets: [priority] })).not.toThrow();
+  expect(() => validatePolicy({ ...defaults, priorityBuckets: [priority] })).not.toThrow();
+  expect(() => validatePolicyPatch({ priorityBuckets: null })).not.toThrow();
+  expect(() => validatePolicyPatch({ priorityBuckets: [priority, priority] })).toThrow("duplicate");
+  expect(() => validatePolicyPatch({ priorityBuckets: [{ ...priority, id: "high" }] })).toThrow(
+    "bucket name",
+  );
+  expect(() =>
+    validatePolicyPatch({ priorityBuckets: [{ ...priority, limits: { guest: 2 } }] }),
+  ).toThrow("guest");
+});
+
+test("a policy patch can delete a field the schema no longer knows", () => {
+  expect(() => {
+    validatePolicyPatch({ tiers: null });
+  }).not.toThrow();
+  expect(() => {
+    validatePolicyPatch({ tiers: {} });
+  }).toThrow("Unknown policy field policy.tiers");
+  expect(() => {
+    validatePolicyPatch({ budgets: null });
+  }).not.toThrow();
+  const { budgets: _removed, ...withoutBudgets } = defaults;
+  expect(() => validatePolicy(withoutBudgets as typeof defaults)).toThrow(
+    "Missing policy field policy.budgets",
+  );
+});

@@ -16,10 +16,13 @@ export function applyInterruption(
     s.finalStatus = "stopped";
     s.metadata = undefined;
     s.errorCode = "user_stopped";
+    s.errorDetail = null;
   } else if (interruption.timedOut || p.signal.aborted) {
     s.finalStatus = "incomplete";
     s.metadata = undefined;
     s.errorCode = interruption.timedOut ? "run_timeout" : "upstream_incomplete";
+    // An upstream status seen before the interruption does not explain it.
+    s.errorDetail = null;
   }
   if (interruption.runAborted) {
     for (const step of s.steps) if (step.state === "running") step.state = "error";
@@ -37,7 +40,7 @@ export async function settleRun(
   const errorMessage =
     finalStatus === "done" || finalStatus === "stopped"
       ? null
-      : runErrorMessage(s.errorCode, Boolean(text.trim()));
+      : runErrorMessage(s.errorCode, Boolean(text.trim()), s.errorDetail);
   const won = await finalizeRunAtomic(p.db, {
     runId: p.runId,
     finalStatus,

@@ -849,6 +849,15 @@
   line-height: 19px;
   color: var(--faint);
 }
+/* IDs to quote when reporting a failure: copyable as one piece, wrapped on narrow screens */
+.ai-error-ids {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--faint);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
 
 .ai-btn .ai-spin {
   border-color: color-mix(in srgb, var(--paper) 35%, transparent);
