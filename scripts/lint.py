@@ -60,7 +60,7 @@ def main() -> int:
         for p in sorted((paths.src / "prep").glob(f"*/*{ticket_bank.BANK_SUFFIX}")):
             page = p.with_name(p.name.removesuffix(ticket_bank.BANK_SUFFIX) + ".md")
             if not page.exists():
-                rep.err(p.relative_to(paths.src).as_posix(), f"банк билетов без страницы {page.name}")
+                rep.err(p.relative_to(paths.src).as_posix(), f"ticket bank without page {page.name}")
 
     plan = paths.src / curriculum.FILE
     if not wanted and plan.exists():
@@ -71,7 +71,7 @@ def main() -> int:
 
     for line in rep.errors + rep.warnings:
         print(line)
-    print(f"\n{len(rep.errors)} ошибок, {len(rep.warnings)} предупреждений")
+    print(f"\n{len(rep.errors)} errors, {len(rep.warnings)} warnings")
     if rep.errors or (args.strict and rep.warnings):
         return 1
     return 0

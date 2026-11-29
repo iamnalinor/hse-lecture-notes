@@ -41,12 +41,12 @@ def _check_theory_heading(rep: Report, rel: str, block: Node, lecture: int | Non
         return None
     m = THEORY_HEADING.match(title)
     if not m:
-        rep.err(rel, f"заголовок теории «{title}»: нужен вид «N. Тема», N — номер лекции")
+        rep.err(rel, f"theory heading «{title}»: expected «N. Тема» with N the lecture number")
         return lecture
     if len(title) > THEORY_HEADING_MAX:
         rep.err(
             rel,
-            f"заголовок «{title}» длиннее {THEORY_HEADING_MAX} символов: тема, а не оглавление лекции",
+            f"heading «{title}» is longer than {THEORY_HEADING_MAX} characters: a topic, not the lecture outline",
         )
     return int(m.group(1))
 
@@ -59,41 +59,42 @@ def _check_theory_block(
     if not ref or not set(classes) & THEORY_BLOCKS:
         rep.err(
             rel,
-            f"блок {classes or attrs}: в теории только определения и утверждения с ref= — примеры и замечания живут в конспектах",
+            f"block {classes or attrs}: theory has only definitions and statements with ref=; examples and remarks live in the notes",
         )
     if not ref:
         return
     if ref not in course_labels:
-        rep.err(rel, f"ref={ref} не найден в конспектах курса")
+        rep.err(rel, f"ref={ref} not found in the course notes")
     m = re.search(r":lec(\d+):", ref)
     if m and lecture is not None and int(m.group(1)) != lecture:
-        rep.err(rel, f"ref={ref} из лекции {int(m.group(1))} стоит в разделе «{lecture}. …»")
+        rep.err(rel, f"ref={ref} from lecture {int(m.group(1))} is in section «{lecture}. …»")
     status = attrs.get("status")
     if status is not None and status not in THEORY_STATUSES:
         allowed = ", ".join(f"«{x}»" for x in THEORY_STATUSES)
         rep.err(
             rel,
-            f"{ref}: status=«{status}» — доказано на лекции пишется без status=, иначе одно из: {allowed}",
+            f"{ref}: status=«{status}»: proved in the lecture means no status=, otherwise one of: {allowed}",
         )
     if "definition" in classes:
         first = block["c"][1][0] if block["c"][1] else None
         inl = first["c"] if first and first["t"] in ("Para", "Plain") else []
         if not inl or inl[0]["t"] != "Strong":
-            rep.err(rel, f"{ref}: определение начинается с термина жирным: «**Термин** — …»")
+            rep.err(rel, f"{ref}: a definition starts with the term in bold: «**Термин** — …»")
 
 
 def lint_theory(path: Path, rel: str, labels: Labels, rep: Report) -> None:
     meta = read_front_matter(path)
     course = path.stem
     if meta.get("course") != course:
-        rep.err(rel, f"course={meta.get('course')!r}, а файл theory/{course}.md")
+        rep.err(rel, f"course={meta.get('course')!r}, but the file is theory/{course}.md")
     course_labels = labels.get(course, {})
     lecture = None
 
     def check_inline(n: Node) -> None:
         if n["t"] == "Cite":
             rep.err(
-                rel, "теория — без ссылок: номер блока уже совпадает с конспектом, лекцию видно по разделу"
+                rel,
+                "no links in theory: the block number already matches the notes, the lecture is visible from the section",
             )
         elif n["t"] == "Math":
             check_math(rep, rel, n["c"][1])
@@ -123,11 +124,14 @@ def _check_program_block(rep: Report, rel: str, n: Node) -> None:
     if not kinds:
         rep.err(
             rel,
-            f"блок ::: {{.{classes[0] if classes else '?'}}} в программе курса: можно только "
+            f"block ::: {{.{classes[0] if classes else '?'}}} in the course program: only these are allowed: "
             f"{', '.join(sorted(PROGRAM_BLOCKS))}",
         )
     if ident or dict(kv).get("ref"):
-        rep.err(rel, f"у блока {ident or dict(kv).get('ref')} метка: в программе блоки без меток и ref=")
+        rep.err(
+            rel,
+            f"block {ident or dict(kv).get('ref')} has a label: blocks in the program have no labels or ref=",
+        )
     check_tag(rep, rel, dict(kv).get("tag"))
 
 
@@ -136,11 +140,11 @@ def _check_program_node(rep: Report, rel: str, n: Node, course_labels: dict[str,
     if t == "Div":
         _check_program_block(rep, rel, n)
     elif t == "CodeBlock":
-        rep.err(rel, "блок кода или рисунок в программе курса: здесь только текст, таблицы и формулы")
+        rep.err(rel, "code block or figure in the course program: only text, tables and formulas are allowed")
     elif t == "Image":
-        rep.err(rel, "картинки-файлы запрещены")
+        rep.err(rel, "image files are forbidden")
     elif t == "Header" and n["c"][1][0].startswith(PROGRAM_LABEL_PREFIXES):
-        rep.err(rel, f"метка {n['c'][1][0]} у заголовка: в программе своих меток нет")
+        rep.err(rel, f"label {n['c'][1][0]} on a heading: the program has no labels of its own")
     elif t == "Math":
         check_math(rep, rel, n["c"][1])
     elif t == "Cite":
@@ -156,25 +160,23 @@ def _check_program_meta_words(rep: Report, rel: str, blocks: list[Node]) -> None
         for mm in PROGRAM_META_WORDS.finditer(without_math(text)):
             rep.err(
                 rel,
-                f"«{mm.group(0)}»: на странице программы — только факты, без пометок источников "
-                "и комментариев о самой программе (context/prompts/program.md)",
+                f"«{mm.group(0)}»: the program page has only facts, no source remarks "
+                "or comments about the program itself (context/prompts/program.md)",
             )
 
 
 def _check_program_outline(rep: Report, rel: str, blocks: list[Node]) -> None:
     h1 = headings(blocks, 1)
     if not h1 or h1[0] != PROGRAM_FIRST:
-        rep.err(rel, f"первый раздел — «# {PROGRAM_FIRST}»")
+        rep.err(rel, f"the first section is «# {PROGRAM_FIRST}»")
     else:
         first = next(i for i, b in enumerate(blocks) if is_h1(b))
         nxt = next((b for b in blocks[first + 1 :] if b["t"] != "Para" or text_of_block(b).strip()), None)
         if nxt is None or nxt["t"] != "Table":
-            rep.err(rel, f"раздел «# {PROGRAM_FIRST}» — сводная таблица курса сразу под заголовком")
+            rep.err(rel, f"section «# {PROGRAM_FIRST}» is the course summary table right under the heading")
     tail = h1[-2:] if h1 and h1[-1] == PROGRAM_SOURCES else h1[-1:]
     if not tail or tail[0] != PROGRAM_LAST:
-        rep.err(
-            rel, f"последний раздел — «# {PROGRAM_LAST}» (за ним может идти только «# {PROGRAM_SOURCES}»)"
-        )
+        rep.err(rel, f"the last section is «# {PROGRAM_LAST}» (only «# {PROGRAM_SOURCES}» may follow it)")
 
 
 def _check_program_links(rep: Report, rel: str, blocks: list[Node]) -> None:
@@ -185,10 +187,10 @@ def _check_program_links(rep: Report, rel: str, blocks: list[Node]) -> None:
         elif section not in (PROGRAM_FIRST, PROGRAM_SOURCES) and any(n["t"] == "Link" for n in iter_nodes(b)):
             rep.err(
                 rel,
-                f"ссылка в разделе «{section}»: ссылки на источники — только в «# {PROGRAM_SOURCES}» в конце",
+                f"link in section «{section}»: source links belong only in «# {PROGRAM_SOURCES}» at the end",
             )
         elif section == PROGRAM_SOURCES and b["t"] != "BulletList":
-            rep.err(rel, f"«# {PROGRAM_SOURCES}» — только список ссылок, по строке на источник")
+            rep.err(rel, f"«# {PROGRAM_SOURCES}» is only a list of links, one line per source")
 
 
 def lint_program(path: Path, rel: str, cfg: dict[str, Any], labels: Labels, rep: Report) -> None:
@@ -196,16 +198,17 @@ def lint_program(path: Path, rel: str, cfg: dict[str, Any], labels: Labels, rep:
     course = path.stem
     for k in sorted(PROGRAM_META):
         if meta.get(k) in (None, ""):
-            rep.err(rel, f"в front matter нет поля {k}")
+            rep.err(rel, f"front matter has no {k}")
     for k in sorted(set(meta) - PROGRAM_META):
         rep.err(
-            rel, f"лишнее поле {k} в front matter: у программы курса только {', '.join(sorted(PROGRAM_META))}"
+            rel,
+            f"extra field {k} in front matter: the course program has only {', '.join(sorted(PROGRAM_META))}",
         )
     if course not in cfg["courses"]:
-        rep.err(rel, f"неизвестный курс {course}: файл называется program/<course>.md")
+        rep.err(rel, f"unknown course {course}: the file must be program/<course>.md")
         return
     if meta.get("course") != course:
-        rep.err(rel, f"course={meta.get('course')!r}, а файл program/{course}.md")
+        rep.err(rel, f"course={meta.get('course')!r}, but the file is program/{course}.md")
     blocks = ast_of(path)["blocks"]
 
     course_labels = labels.get(course, {})
@@ -215,4 +218,4 @@ def lint_program(path: Path, rel: str, cfg: dict[str, Any], labels: Labels, rep:
     _check_program_outline(rep, rel, blocks)
     _check_program_links(rep, rel, blocks)
     if not any(b["t"] == "Table" for b in blocks):
-        rep.warn(rel, "в программе нет ни одной таблицы: веса элементов контроля удобнее читать таблицей")
+        rep.warn(rel, "the program has no tables: assessment weights read better as a table")

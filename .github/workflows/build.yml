@@ -141,13 +141,16 @@ jobs:
     steps:
       - name: Skip without Cloudflare secrets
         if: env.HAS_TOKEN != 'true'
-        run: echo "::notice::CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID не заданы — превью пропущено"
+        run: echo "::notice::CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID are not set, skipping the preview"
 
       - if: env.HAS_TOKEN == 'true'
         uses: actions/checkout@v7
 
       - if: env.HAS_TOKEN == 'true'
         uses: ./.github/actions/setup-web
+
+      - if: env.HAS_TOKEN == 'true'
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
 
       - if: env.HAS_TOKEN == 'true'
         uses: actions/download-artifact@v8
@@ -203,21 +206,24 @@ jobs:
         run: |
           # Cloudflare distributes the new version asynchronously, so retry the full smoke check.
           check() {
-            curl --fail --silent "${URL}data/courses.json" >/dev/null || { echo "нет data/courses.json"; return 1; }
+            curl --fail --silent "${URL}data/courses.json" >/dev/null || { echo "no data/courses.json"; return 1; }
             local shell="$RUNNER_TEMP/preview-shell.html" module mime
             curl --fail --silent "${URL}" -o "$shell" || return 1
-            grep -q '<div id="root"' "$shell" || { echo "нет оболочки"; return 1; }
-            curl --fail --silent "${URL}algebra/theory/" | grep -q '<title>Алгебра: теория' || { echo "нет страницы теории"; return 1; }
+            grep -q '<div id="root"' "$shell" || { echo "no app shell"; return 1; }
+            curl --fail --silent "${URL}algebra/theory/" | grep -q '<title>Алгебра: теория' || { echo "no theory page"; return 1; }
+            curl --fail --silent "${URL}algebra/theory/" | grep -F "<meta property=\"og:image\" content=\"${URL}og/algebra/theory.png\"" >/dev/null || { echo "no og:image on the theory page"; return 1; }
+            mime=$(curl --fail --silent -o /dev/null -w '%{content_type}' "${URL}og/algebra/theory.png") || return 1
+            [[ "${mime%%;*}" == image/png ]] || { echo "preview image returned $mime"; return 1; }
             module=$(sed -nE "s@.*<script[^>]+src=\"(/pr-${PR}/assets/[a-zA-Z0-9_.-]+\.js)\"[^>]*>.*@\1@p" "$shell" | head -n1)
-            [[ -n "$module" ]] || { echo "нет стартового модуля в /pr-$PR/"; return 1; }
+            [[ -n "$module" ]] || { echo "no entry module in /pr-$PR/"; return 1; }
             mime=$(curl --fail --silent -o /dev/null -w '%{content_type}' "${URL}${module#"/pr-$PR/"}") || return 1
-            [[ "${mime%%;*}" == text/javascript || "${mime%%;*}" == application/javascript ]] || { echo "модуль вернул $mime"; return 1; }
+            [[ "${mime%%;*}" == text/javascript || "${mime%%;*}" == application/javascript ]] || { echo "entry module returned $mime"; return 1; }
           }
           for i in $(seq 18); do
             check && exit 0
             sleep 10
           done
-          echo "::error::превью ${URL} не прошло проверки"
+          echo "::error::preview ${URL} failed the checks"
           exit 1
 
       - name: Comment the preview link on the PR

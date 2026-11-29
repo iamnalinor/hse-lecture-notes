@@ -1,4 +1,5 @@
 import { classifyError } from "../public-error";
+import { createLlmProvider } from "../llm/provider";
 import { logEvent, maskId } from "../logger";
 import { admitRunAtomic, type AdmitRunResult } from "../quotas";
 import type { Env, ChatStreamFrame, ServicePolicy, Tier } from "../types";
@@ -112,8 +113,11 @@ async function admitSend(
         docId: r.docId,
         questionText: r.questionText,
         quote: r.quote,
+        validateConnection: (connection) => {
+          createLlmProvider(env, db, connection);
+        },
       },
-      () => validateNewSend(env, db, r),
+      () => validateNewSend(db, r),
     );
     return { admit };
   } catch (error) {

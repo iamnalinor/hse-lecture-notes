@@ -1,4 +1,5 @@
 import { prepareTurnContext, type PreparedTurnContext } from "./history";
+import { llmProviderIdentity } from "../llm/provider";
 import { recordTurnFailure } from "./agent/failure";
 import { playRound } from "./agent/round";
 import { applyInterruption, settleRun } from "./agent/settle";
@@ -36,7 +37,7 @@ export async function executeAgentRun(p: AgentLoopParams): Promise<void> {
       createdAt: p.questionCreatedAt,
       generatedTitle: p.generatedTitle ?? null,
       route: {
-        provider: p.env.LLM_PROVIDER?.trim().toLowerCase() === "openai" ? "openai" : "codex",
+        provider: await llmProviderIdentity(p.env, p.route.connection),
         model: p.route.model,
         effort: p.route.effort,
       },

@@ -210,9 +210,9 @@ export function findRunByClientRequest(
 // ---------------------------------------------------------------------------
 
 export function findRunningRun(db: TrackedD1, match: RunningRunMatch) {
-  return db.first<{ model: string; pricing_version: number }>(
+  return db.first<{ model: string; pricing_version: number; pricing_json: string | null }>(
     db
-      .prepare(`SELECT model, pricing_version FROM usage_runs
+      .prepare(`SELECT model, pricing_version, pricing_json FROM usage_runs
                 WHERE ${match.condition}`)
       .bind(...match.bindings),
   );
@@ -334,6 +334,7 @@ export interface RunInsert {
   bucket: QuotaBucket;
   model: string;
   pricingVersion: number;
+  pricingJson: string | null;
   effort: string;
   telegramId: number | null;
   browserId: string;
@@ -361,8 +362,8 @@ export function insertRunStatement(
     .prepare(`INSERT INTO usage_runs (
       id, owner_key, client_request_id, payload_hash, thread_id, user_message_id, assistant_message_id,
       created_at, updated_at, expires_at, status, tier, quota_bucket, model, pricing_version, reasoning_effort,
-      reserved_cost_micros, telegram_id, browser_id, ip_address, fingerprint, provider)
-      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'running', ?, ?, ?, ?, ?, delta, ?, ?, ?, ?, ?
+      reserved_cost_micros, telegram_id, browser_id, ip_address, fingerprint, provider, pricing_json)
+      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'running', ?, ?, ?, ?, ?, delta, ?, ?, ?, ?, ?, ?
       FROM budget_reserves, (SELECT ? AS delta, ? AS guest)
       WHERE id = 1 AND ${budgetFits} AND ${quotaGuard.sql} AND ${threadGuard.sql} AND ${contextGuard.sql}
         AND (? IS NULL OR ? = (SELECT MAX(seq) FROM chat_messages WHERE thread_id = ?))`)
@@ -387,6 +388,7 @@ export function insertRunStatement(
       run.ipAddress,
       run.fingerprint,
       run.provider,
+      run.pricingJson,
       run.reserveMicros,
       run.isGuest ? 1 : 0,
       ...run.budgetBindings,

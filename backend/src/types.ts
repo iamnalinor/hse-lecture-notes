@@ -1,4 +1,5 @@
 import type { ChatRunner } from "./chat/runner";
+import type { ModelPricing } from "./pricing";
 
 export type FetchLike = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
@@ -31,6 +32,7 @@ export interface Env {
 
   // Secrets
   OPENAI_API_KEY?: string;
+  LLM_CONNECTIONS?: string;
   ALLOWANCE_JWT_SECRET: string;
   BROWSER_TOKEN_SECRET: string;
   CODEX_CREDENTIALS_ENCRYPTION_KEY: string;
@@ -45,6 +47,9 @@ export interface BucketModel {
   model: string;
   effort: string;
   pricingVersion: number;
+  pricing?: ModelPricing;
+  connection?: string;
+  topicToolMode?: "auto" | "forced";
 }
 
 export interface ServicePolicy {
@@ -76,6 +81,10 @@ export interface ServicePolicy {
   buckets: {
     high: BucketModel & { limits: Record<AssignedTier, number> };
     low: BucketModel & { limits: Record<Tier, number> };
+  };
+  routes?: {
+    high?: Partial<Record<AssignedTier, BucketModel>>;
+    low?: Partial<Record<Tier, BucketModel>>;
   };
 }
 

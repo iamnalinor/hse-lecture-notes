@@ -11,6 +11,7 @@ import type {
   LlmRoundRequest,
   LlmRoundResult,
   ChatStreamFrame,
+  ServicePolicy,
 } from "../src/types";
 const topic = (title = "Тема") => ({
   callId: "t" + Math.random(),
@@ -60,7 +61,7 @@ async function fixture(
   hasTitle = false,
   maxOutputChars = defaults.maxToolOutputChars,
   maxRunDurationMs = defaults.maxRunDurationMs,
-  stop?: AbortController,
+  options: { stop?: AbortController; routes?: ServicePolicy["routes"] } = {},
 ) {
   const shim = new SqliteD1Shim(),
     db = new TrackedD1(shim.asD1()),
@@ -70,6 +71,7 @@ async function fixture(
       maxRunDurationMs,
       maxToolOutputChars: maxOutputChars,
       maxTotalToolOutputChars: maxOutputChars,
+      routes: options.routes,
     };
   const env = { DB: shim.asD1(), LLM_PROVIDER: "openai" } as Env;
   const admit = await admitRunAtomic(db, policy, {
@@ -115,8 +117,8 @@ async function fixture(
     questionCreatedAt: admit.questionCreatedAt,
     questionText: "q",
     quote: null,
-    signal: stop?.signal ?? new AbortController().signal,
-    isStoppedByUser: () => Boolean(stop?.signal.aborted),
+    signal: options.stop?.signal ?? new AbortController().signal,
+    isStoppedByUser: () => Boolean(options.stop?.signal.aborted),
     sendFrame: (f) => frames.push(f),
   });
   const message = shim.sqlite
@@ -135,6 +137,23 @@ test("first topic is forced, hidden and published before the visible answer", as
   );
   expect(JSON.stringify(r.frames)).not.toContain("HIDDEN");
   expect(JSON.stringify(r.frames)).not.toContain("set_topic");
+});
+test("automatic topic selection still validates and hides the topic round", async () => {
+  const options = {
+    routes: { low: { guest: { ...defaults.buckets.low, topicToolMode: "auto" as const } } },
+  };
+  const run = (first: LlmRoundResult) =>
+    fixture([first, round("Ответ")], 6, false, undefined, undefined, options);
+
+  const valid = await run(round("HIDDEN", [topic()]));
+  expect(valid.requests[0]?.toolChoice).toBe("auto");
+  expect(valid.requests[0]?.tools.map((tool) => tool.name)).toEqual(["set_topic"]);
+  expect(valid.message).toMatchObject({ status: "done", content_tex: "Ответ" });
+  expect(JSON.stringify(valid.frames)).not.toContain("HIDDEN");
+
+  const invalid = await run(round("HIDDEN"));
+  expect(invalid.requests).toHaveLength(1);
+  expect(invalid.message).toMatchObject({ status: "error", content_tex: "" });
 });
 test("answer without a suggestion is complete without a repair", async () => {
   const r = await fixture([round("Ответ")], 6, true);
@@ -328,7 +347,7 @@ test("a hung tool settles once at the deadline or on explicit stop and ignores l
         true,
         1000,
         40,
-        stop,
+        { stop },
       );
       expect(state.message).toMatchObject({
         status: manual ? "stopped" : "incomplete",

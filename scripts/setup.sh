@@ -17,7 +17,7 @@ PACKAGES=(
 )
 
 if [[ ! -x "$TINYTEX_DIR/bin/x86_64-linux/xelatex" ]]; then
-  echo ">> Скачиваю TinyTeX $TINYTEX_VERSION"
+  echo ">> Downloading TinyTeX $TINYTEX_VERSION"
   tmp="$(mktemp -d)"
   curl -fsSL -o "$tmp/tinytex.tar.xz" \
     "https://github.com/rstudio/tinytex-releases/releases/download/${TINYTEX_VERSION}/TinyTeX-1-linux-x86_64-${TINYTEX_VERSION}.tar.xz"
@@ -45,4 +45,4 @@ if command -v uv >/dev/null; then
   (cd "$ROOT" && uv sync --locked)
 fi
 
-echo ">> Готово. Добавь в PATH: $TINYTEX_DIR/bin/x86_64-linux"
+echo ">> Done. Add to PATH: $TINYTEX_DIR/bin/x86_64-linux"

@@ -39,6 +39,7 @@ jobs:
           fetch-depth: 0
           filter: blob:none
       - uses: ./.github/actions/setup-web
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
 
       - name: Find the notes build to publish
         id: notes
@@ -117,8 +118,8 @@ jobs:
           curl --fail --silent --head "${URL}pdf/discrete_kr1_cheatsheet_1side.pdf" >/dev/null
           curl --fail --silent --head "${URL}pdf/discrete_kr1_cheatsheet_2side.pdf" >/dev/null
           curl --fail --silent "${URL}algebra/theory/" | grep -q '<link rel="canonical" href="https://hse.nalinor.dev/algebra/theory/"'
-          curl --fail --silent "${URL}calculus/kr1/" | grep -q '<meta property="og:image" content="https://hse.nalinor.dev/og/calculus.png"'
-          curl --fail --silent --head "${URL}og/calculus.png" >/dev/null
+          curl --fail --silent "${URL}calculus/kr1/" | grep -F '<meta property="og:image" content="https://hse.nalinor.dev/og/calculus/kr1.png"' >/dev/null
+          curl --fail --silent --head "${URL}og/calculus/kr1.png" >/dev/null
           curl --fail --silent "${URL}aiya/" | grep -q '<meta property="og:image" content="https://hse.nalinor.dev/og/aiya.png"'
           curl --fail --silent --head "${URL}og/aiya.png" >/dev/null
           curl --fail --silent "${URL}aiya/program/" | grep -q '<title>План учебной дисциплины: алгоритмы и алгоритмические языки'

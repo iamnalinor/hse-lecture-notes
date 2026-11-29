@@ -32,7 +32,7 @@ PREP_LABEL_RE = re.compile(
 TYPE_OF_PREFIX = {v: k for k, v in PREFIX.items()} | {"fig": "figure", "eq": "equation", "sec": "section"}
 ISO_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 PREP_GONE = re.compile(r"(Вопросы для самопроверки|Самопроверка|Блиц)", re.IGNORECASE)
-EVENT_GENITIVE = {"colloq": "коллоквиума", "exam": "экзамена", "quiz": "квиза"}
+EVENT_NAME = {"colloq": "colloquium", "exam": "exam", "quiz": "quiz"}
 FIRST_SECTION = {"colloq": "О коллоквиуме", "exam": "Об экзамене", "quiz": "О квизе"}
 
 
@@ -53,9 +53,9 @@ def _parse_dates(rep: Report, rel: str, meta: Meta) -> dict[str, dt.date]:
             try:
                 dates[k] = dt.date.fromisoformat(value)
             except ValueError:
-                rep.err(rel, f"{k}={value!r}: такой даты нет")
+                rep.err(rel, f"{k}={value!r}: no such date")
         else:
-            rep.err(rel, f"{k}={value!r} не в формате YYYY-MM-DD")
+            rep.err(rel, f"{k}={value!r} is not in YYYY-MM-DD format")
     return dates
 
 
@@ -64,32 +64,32 @@ def _check_dates(rep: Report, rel: str, meta: Meta, event: str) -> None:
     if _blank(meta.get("date")):
         for k in ("active_until", "highlight_from"):
             if not _blank(meta.get(k)):
-                rep.err(rel, f"{k} без date: у неактивной подготовки (без даты) дней активности нет")
+                rep.err(rel, f"{k} without date: inactive prep (no date) has no active days")
     if "date" in dates and "active_until" in dates and dates["active_until"] < dates["date"]:
-        rep.err(rel, f"active_until={dates['active_until']} раньше даты {event} {dates['date']}")
+        rep.err(rel, f"active_until={dates['active_until']} earlier than the {event} date {dates['date']}")
     last_day = dates.get("active_until") or dates.get("date")
     if "highlight_from" in dates and last_day is not None and dates["highlight_from"] > last_day:
         rep.err(
             rel,
-            f"highlight_from={dates['highlight_from']} позже последнего дня {event} {last_day}"
-            " (active_until, по умолчанию date)",
+            f"highlight_from={dates['highlight_from']} later than the last day of the {event} {last_day}"
+            " (active_until, date by default)",
         )
 
 
 def _check_quiz_fields(rep: Report, rel: str, meta: Meta, kind: str) -> None:
     if kind == "quiz" and _blank(meta.get("quiz_topic")):
-        rep.err(rel, "в front matter нет поля quiz_topic (тема квиза: на сайте «Квиз 4 (<тема>)»)")
+        rep.err(rel, "front matter has no quiz_topic (the quiz topic: the site shows «Квиз 4 (<тема>)»)")
     elif kind != "quiz" and not _blank(meta.get("quiz_topic")):
-        rep.err(rel, "поле quiz_topic — только у квиза (prep/<course>/quiz-<slug>.md)")
+        rep.err(rel, "quiz_topic is for quizzes only (prep/<course>/quiz-<slug>.md)")
     number = meta.get("quiz_number")
     if kind == "quiz":
         if type(number) is not int or number < 1:
             rep.err(
                 rel,
-                "quiz_number — обязательное целое число > 0 (номер квиза из таблицы планирования context/courses/<курс>.md)",
+                "quiz_number is a required integer > 0 (the quiz number from the planning table in context/courses/<course>.md)",
             )
     elif not _blank(number):
-        rep.err(rel, "поле quiz_number — только у квиза (prep/<course>/quiz-<slug>.md)")
+        rep.err(rel, "quiz_number is for quizzes only (prep/<course>/quiz-<slug>.md)")
 
 
 def _own_labels(blocks: list[Node]) -> set[str]:
@@ -118,12 +118,13 @@ class _PrepNodeChecker:
         lm = PREP_LABEL_RE.match(ident)
         if not lm:
             self.rep.err(
-                self.rel, f"метка {ident} не по схеме тип:{self.exam}:slug (тип: ex, rem, prob, fig, eq, sec)"
+                self.rel,
+                f"label {ident} does not match type:{self.exam}:slug (type: ex, rem, prob, fig, eq, sec)",
             )
         elif lm.group(2) != self.exam:
-            self.rep.err(self.rel, f"метка {ident}: в файле {self.exam}.md метки вида тип:{self.exam}:slug")
+            self.rep.err(self.rel, f"label {ident}: in {self.exam}.md labels look like type:{self.exam}:slug")
         elif kind and lm.group(1) != PREFIX.get(kind):
-            self.rep.err(self.rel, f"метка {ident}: для {kind} префикс {PREFIX.get(kind)}:")
+            self.rep.err(self.rel, f"label {ident}: the prefix for {kind} is {PREFIX.get(kind)}:")
 
     def check_block(self, n: Node) -> None:
         (ident, classes, kv), _ = n["c"]
@@ -134,10 +135,11 @@ class _PrepNodeChecker:
         ref = attrs.get("ref")
         if ref:
             if ref not in self.course_labels:
-                self.rep.err(self.rel, f"ref={ref} не найден в конспектах курса")
+                self.rep.err(self.rel, f"ref={ref} not found in the course notes")
         elif kinds and kinds[0] not in ("example", "remark", "problem"):
             self.rep.err(
-                self.rel, f"блок {kinds[0]} без ref=: новые определения и теоремы — только в конспектах"
+                self.rel,
+                f"block {kinds[0]} without ref=: new definitions and theorems belong only in the notes",
             )
         elif kinds and ident:
             self.check_label(ident, kinds[0])
@@ -149,7 +151,7 @@ class _PrepNodeChecker:
             self.check_block(n)
         elif t == "CodeBlock" and "tikz" in n["c"][0][1]:
             if not dict(n["c"][0][2]).get("caption"):
-                self.rep.err(self.rel, "у рисунка нет caption=")
+                self.rep.err(self.rel, "the figure has no caption=")
             if n["c"][0][0]:
                 self.check_label(n["c"][0][0])
         elif t == "Header":
@@ -165,7 +167,7 @@ class _PrepNodeChecker:
         elif t == "Str" and EQ_LABEL_RE.fullmatch(n["c"]):
             self.check_label(n["c"][2:-1])
         elif t == "Image":
-            self.rep.err(self.rel, "картинки-файлы запрещены: рисунки — только ```tikz")
+            self.rep.err(self.rel, "image files are forbidden: figures only as ```tikz")
 
 
 def _has_ticket_subsection(blocks: list[Node]) -> bool:
@@ -184,18 +186,18 @@ def _check_outline(rep: Report, rel: str, blocks: list[Node], kind: str) -> None
     h1, h2 = headings(blocks, 1), headings(blocks, 2)
     first = FIRST_SECTION.get(kind, "О контрольной")
     if not h1 or h1[0] != first:
-        rep.err(rel, f"первый раздел — «# {first}»")
+        rep.err(rel, f"the first section is «# {first}»")
     for title in h1 + h2:
         if PREP_GONE.match(title):
-            rep.err(rel, f"раздела «{title}» на странице подготовки нет: тренируются генератором билетов")
+            rep.err(rel, f"the prep page has no section «{title}»: it is practiced by the ticket generator")
     if kind == "colloq" and "Билеты" not in h1 and "Что нужно знать" not in h2:
-        rep.err(rel, "нет ни раздела «# Билеты», ни подраздела «## Что нужно знать»")
+        rep.err(rel, "neither section «# Билеты» nor subsection «## Что нужно знать»")
     elif kind == "exam" and "Билеты" not in h1 and "Задачи" not in h1:
-        rep.err(rel, "нет ни раздела «# Билеты», ни раздела «# Задачи»")
+        rep.err(rel, "neither section «# Билеты» nor section «# Задачи»")
     elif kind not in ("colloq", "exam") and "Задачи" not in h1 and "Прототипы" not in h2:
-        rep.err(rel, "нет задач: ни раздела «# Задачи», ни одного подраздела «## Прототипы»")
+        rep.err(rel, "no problems: neither section «# Задачи» nor any subsection «## Прототипы»")
     if "Билеты" in h1 and not _has_ticket_subsection(blocks):
-        rep.err(rel, "в разделе «# Билеты» нет ни одного билета уровня «## »")
+        rep.err(rel, "section «# Билеты» has no ticket at level «## »")
 
 
 def _check_generator_section(
@@ -205,18 +207,19 @@ def _check_generator_section(
     has_bank = ticket_bank.bank_path(path).exists()
     if has_bank and generator not in own:
         rep.err(
-            rel, f"у страницы есть банк билетов, но нет раздела {{#{generator}}}: генератору негде встать"
+            rel, f"the page has a ticket bank but no section {{#{generator}}}: nowhere to put the generator"
         )
     elif has_bank:
         last_id = [b["c"][1][0] for b in blocks if is_h1(b)][-1]
         if last_id != generator:
             rep.warn(
-                rel, f"раздел {{#{generator}}} — последний на странице; «Источники» и остальное — перед ним"
+                rel,
+                f"section {{#{generator}}} is the last on the page; «Источники» and the rest go before it",
             )
     elif generator in own:
         rep.err(
             rel,
-            f"раздел {{#{generator}}} без банка {ticket_bank.bank_path(path).name}: на сайте он будет пустым",
+            f"section {{#{generator}}} without bank {ticket_bank.bank_path(path).name}: it will be empty on the site",
         )
 
 
@@ -226,17 +229,17 @@ def lint_prep(path: Path, rel: str, cfg: dict[str, Any], labels: Labels, rep: Re
     # An undated event still has a page, but stays out of date-based listings.
     for k in ("course", "title"):
         if _blank(meta.get(k)):
-            rep.err(rel, f"в front matter нет поля {k}")
+            rep.err(rel, f"front matter has no {k}")
     if meta.get("course") != course:
-        rep.err(rel, f"course={meta.get('course')!r}, а файл лежит в prep/{course}/")
+        rep.err(rel, f"course={meta.get('course')!r}, but the file is in prep/{course}/")
     if course not in cfg["courses"]:
-        rep.err(rel, f"неизвестный курс {course}")
+        rep.err(rel, f"unknown course {course}")
         return
     if exam not in PREP_IDS:
-        rep.err(rel, f"имя файла подготовки — {PREP_FILES} (маршруты сайта)")
+        rep.err(rel, f"prep file name must be {PREP_FILES} (site routes)")
     kind = prep_kind(exam)
     _check_quiz_fields(rep, rel, meta, kind)
-    _check_dates(rep, rel, meta, EVENT_GENITIVE.get(kind, "КР"))
+    _check_dates(rep, rel, meta, EVENT_NAME.get(kind, "midterm"))
 
     blocks = ast_of(path)["blocks"]
     own = _own_labels(blocks)
@@ -302,7 +305,7 @@ def _check_bank_snippet(rep: Report, where: str, snippet: Node, known: dict[str,
         elif t == "Str" and "$" in n["c"]:
             check_stray_dollar(rep, where, n["c"])
         elif t in ("Header", "Div", "CodeBlock", "Image", "Table"):
-            rep.err(where, f"{t} в тексте вопроса: здесь только абзацы, списки и формулы")
+            rep.err(where, f"{t} in the question text: only paragraphs, lists and formulas are allowed here")
 
     walk(snippet["c"][1], check_node)
     check_texts(rep, where, snippet["c"][1])

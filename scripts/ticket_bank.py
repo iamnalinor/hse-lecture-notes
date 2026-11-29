@@ -42,7 +42,7 @@ def bank_path(prep_md: Path) -> Path:
 def _double_quoted_backslashes(text: str) -> list[str]:
     """Find double-quoted YAML strings where a backslash can be interpreted as an escape."""
     return [
-        f"строка {_start_mark(node).line + 1}"
+        f"line {_start_mark(node).line + 1}"
         for node in _scalars(yaml.compose(text))
         if node.style == '"' and "\\" in text[_start_mark(node).index : _end_mark(node).index]
     ]
@@ -90,7 +90,7 @@ def _truncated_by_comment(text: str) -> list[str]:
                     end = _end_mark(v)
                     rest = text[end.index :].split("\n", 1)[0]
                     if rest.lstrip().startswith("#"):
-                        bad.append(f"строка {end.line + 1}")
+                        bad.append(f"line {end.line + 1}")
                 walk(v)
 
     walk(yaml.compose(text))
@@ -105,23 +105,25 @@ def load(path: Path) -> Bank:
         data = yaml.safe_load(text)
     except yaml.YAMLError as e:
         hint = (
-            " (обратная косая черта в двойных кавычках — пиши без кавычек или в '…')"
+            " (backslash in double quotes: write the string without quotes or in '…')"
             if "escape" in str(e)
             else ""
         )
-        raise BankError(f"не читается как YAML{hint}: {e}") from e
+        raise BankError(f"not readable as YAML{hint}: {e}") from e
     if bad:
         raise BankError(
-            "обратная косая черта в строке в двойных кавычках (" + ", ".join(bad) + "): YAML превращает "
-            "\\n, \\v, \\t в управляющие символы — пиши без кавычек, в '…' или блоком >-"
+            "backslash in a double-quoted string (" + ", ".join(bad) + "): YAML turns "
+            "\\n, \\v, \\t into control characters: write without quotes, in '…' or as a >- block"
         )
     if cut:
         raise BankError(
-            "« #» в строке без кавычек (" + ", ".join(cut) + "): YAML считает остаток строки комментарием "
-            "и обрезает текст — возьми строку в '…' или пиши блоком >-"
+            "« #» in an unquoted string ("
+            + ", ".join(cut)
+            + "): YAML treats the rest of the line as a comment "
+            "and cuts the text: put the string in '…' or write it as a >- block"
         )
     if not isinstance(data, dict):
-        raise BankError("в банке должен быть словарь с ключами ticket и questions")
+        raise BankError("the bank must be a mapping with keys ticket and questions")
     return data
 
 
@@ -140,15 +142,13 @@ def ticket_parts(ticket: list[Any]) -> tuple[list[tuple[str, Any]], list[str]]:
         if isinstance(entry, dict) and "one_of" in entry:
             options = entry["one_of"]
             if set(entry) != {"one_of"}:
-                errors.append(f"{where}: у пункта с one_of других ключей нет")
+                errors.append(f"{where}: an item with one_of must have no other keys")
             if not isinstance(options, list) or len(options) < MIN_ONE_OF_OPTIONS:
-                errors.append(
-                    f"{where}: one_of — список из двух и больше вариантов (каждый — список пунктов)"
-                )
+                errors.append(f"{where}: one_of is a list of two or more variants (each a list of items)")
                 continue
             for j, option in enumerate(options, 1):
                 if not isinstance(option, list) or not option:
-                    errors.append(f"{where}.one_of[{j}]: вариант — непустой список пунктов")
+                    errors.append(f"{where}.one_of[{j}]: a variant is a non-empty list of items")
                     continue
                 parts += [(f"{where}.one_of[{j}][{k}]", part) for k, part in enumerate(option, 1)]
         else:
@@ -158,72 +158,72 @@ def ticket_parts(ticket: list[Any]) -> tuple[list[tuple[str, Any]], list[str]]:
 
 def _check_ticket_part(where: str, entry: Any, kinds: dict[str, int], errors: list[str]) -> None:
     if not isinstance(entry, dict):
-        errors.append(f"{where}: нужен словарь kind, title, count, points")
+        errors.append(f"{where}: need a mapping with kind, title, count, points")
         return
-    errors.extend(f"{where}: неизвестный ключ {k!r}" for k in sorted(set(entry) - TICKET_KEYS))
+    errors.extend(f"{where}: unknown key {k!r}" for k in sorted(set(entry) - TICKET_KEYS))
     kind = entry.get("kind")
     if not isinstance(kind, str) or not SLUG_RE.match(kind):
-        errors.append(f"{where}: kind — латинский slug (proof, definition…), а не {kind!r}")
+        errors.append(f"{where}: kind is a latin slug (proof, definition…), not {kind!r}")
         return
     if kind in kinds:
-        errors.append(f"{where}: вид {kind} уже есть в билете — увеличь count")
+        errors.append(f"{where}: kind {kind} is already in the ticket: increase count")
     count = entry.get("count")
     if type(count) is not int or count < 1:
-        errors.append(f"{where}: count — целое число ≥ 1, а не {count!r}")
+        errors.append(f"{where}: count is an integer ≥ 1, not {count!r}")
         count = 0
     kinds[kind] = count
     if not isinstance(entry.get("title"), str) or not entry["title"].strip():
-        errors.append(f"{where}: нет title — так пункт называется в билете")
+        errors.append(f"{where}: no title: it is how the item is named in the ticket")
     if "points" in entry and not isinstance(entry["points"], str):
-        errors.append(f"{where}: points — строка («2 балла»), а не {entry['points']!r}")
+        errors.append(f"{where}: points is a string («2 балла»), not {entry['points']!r}")
     if "proofs" in entry and not isinstance(entry["proofs"], bool):
-        errors.append(f"{where}: proofs — true или false, а не {entry['proofs']!r}")
+        errors.append(f"{where}: proofs is true or false, not {entry['proofs']!r}")
 
 
 def _check_question_answer(where: str, q: Bank, labels: Labels, errors: list[str]) -> None:
     answer = q.get("answer")
     if answer is not None and (not isinstance(answer, str) or not answer.strip()):
-        errors.append(f"{where}: answer — непустая строка")
+        errors.append(f"{where}: answer is a non-empty string")
     refs = q.get("refs", [])
     if not isinstance(refs, list) or not all(isinstance(r, str) for r in refs):
-        errors.append(f"{where}: refs — список меток")
+        errors.append(f"{where}: refs is a list of labels")
         refs = []
     if not refs and answer is None:
-        errors.append(f"{where}: нет ответа — дай refs (метки блоков) или answer")
+        errors.append(f"{where}: no answer: give refs (block labels) or answer")
     if len(set(refs)) != len(refs):
-        errors.append(f"{where}: метка в refs повторяется")
+        errors.append(f"{where}: a label in refs is repeated")
     for ref in refs:
         kind_of = labels.own.get(ref) or (labels.notes.get(ref) or {}).get("type")
         if kind_of is None:
-            errors.append(f"{where}: метки {ref} нет ни в конспектах курса, ни на странице")
+            errors.append(f"{where}: label {ref} is neither in the course notes nor on the page")
         elif kind_of in NOT_AN_ANSWER:
-            errors.append(f"{where}: {ref} — раздел; в refs — блоки (определение, теорема, замечание…)")
+            errors.append(f"{where}: {ref} is a section; refs take blocks (definition, theorem, remark…)")
 
 
 def _check_question(
     i: int, q: Any, exam: str, labels: Labels, kinds: dict[str, int], seen: set[str], errors: list[str]
 ) -> Bank | None:
     if not isinstance(q, dict):
-        errors.append(f"questions[{i}]: нужен словарь")
+        errors.append(f"questions[{i}]: need a mapping")
         return None
     qid = q.get("id")
-    where = f"вопрос {qid}" if isinstance(qid, str) else f"questions[{i}]"
-    errors.extend(f"{where}: неизвестный ключ {k!r}" for k in sorted(set(q) - QUESTION_KEYS))
+    where = f"question {qid}" if isinstance(qid, str) else f"questions[{i}]"
+    errors.extend(f"{where}: unknown key {k!r}" for k in sorted(set(q) - QUESTION_KEYS))
     if not isinstance(qid, str) or not SLUG_RE.match(qid):
-        errors.append(f"{where}: id — латинский slug, а не {qid!r}")
+        errors.append(f"{where}: id is a latin slug, not {qid!r}")
     elif qid in seen:
-        errors.append(f"{where}: id повторяется")
+        errors.append(f"{where}: id is repeated")
     else:
         seen.add(qid)
     kind = q.get("kind")
     declared = kind in kinds
     if not declared:
-        errors.append(f"{where}: вид {kind!r} не объявлен в ticket ({', '.join(kinds)})")
+        errors.append(f"{where}: kind {kind!r} is not declared in ticket ({', '.join(kinds)})")
     topic = q.get("topic")
     if not isinstance(topic, str) or labels.own.get(f"sec:{exam}:{topic}") != "section":
-        errors.append(f"{where}: topic={topic!r} — нет раздела {{#sec:{exam}:{topic}}} на странице")
+        errors.append(f"{where}: topic={topic!r} — no section {{#sec:{exam}:{topic}}} on the page")
     if not isinstance(q.get("text"), str) or not q["text"].strip():
-        errors.append(f"{where}: нет text")
+        errors.append(f"{where}: no text")
     _check_question_answer(where, q, labels, errors)
     return q if declared else None
 
@@ -234,31 +234,34 @@ def _check_coverage(kinds: dict[str, int], per_kind: dict[str, list[Bank]]) -> t
     for kind, count in kinds.items():
         got = per_kind[kind]
         if len(got) < count:
-            errors.append(f"вопросов вида {kind} {len(got)}, а в билете их {count}")
+            errors.append(f"{len(got)} questions of kind {kind}, but the ticket needs {count}")
             continue
         topics = {q.get("topic") for q in got}
         if len(topics) < count:
             warnings.append(
-                f"у вопросов вида {kind} всего {len(topics)} тем при {count} в билете: темы будут повторяться"
+                f"questions of kind {kind} have only {len(topics)} topics for {count} in the ticket: topics will repeat"
             )
         if len(got) < SIMILAR_TICKETS_FACTOR * count:
-            warnings.append(f"вопросов вида {kind} {len(got)} при {count} в билете: билеты будут похожи")
+            warnings.append(
+                f"{len(got)} questions of kind {kind} for {count} in the ticket: tickets will look alike"
+            )
     return errors, warnings
 
 
 def check_schema(bank: Bank, exam: str, labels: Labels) -> tuple[list[str], list[str]]:
     """Return schema errors and warnings. Markdown snippets are validated separately."""
     errors: list[str] = []
-    errors.extend(f"неизвестный ключ {k!r} (есть ticket и questions)" for k in sorted(set(bank) - TOP_KEYS))
+    allowed = ", ".join(sorted(TOP_KEYS))
+    errors.extend(f"unknown key {k!r} (allowed: {allowed})" for k in sorted(set(bank) - TOP_KEYS))
     if "about" in bank and (not isinstance(bank["about"], str) or not bank["about"].strip()):
-        errors.append("about — непустая строка: подпись генератора на сайте")
+        errors.append("about is a non-empty string: the generator caption on the site")
     ticket = bank.get("ticket")
     questions = bank.get("questions")
     if not isinstance(ticket, list) or not ticket:
-        errors.append("ticket — непустой список пунктов билета: kind, title, count, points")
+        errors.append("ticket is a non-empty list of ticket items: kind, title, count, points")
         ticket = []
     if not isinstance(questions, list) or not questions:
-        errors.append("questions — непустой список вопросов")
+        errors.append("questions is a non-empty list of questions")
         questions = []
 
     kinds: dict[str, int] = {}
@@ -295,7 +298,7 @@ def snippet_ast(markdown: str, fmt: str) -> dict[str, Any]:
 def check_snippets(ast: dict[str, Any]) -> list[str]:
     """Require one wrapper div per snippet. An inner fence can close the wrapper early."""
     return [
-        "текст вопроса не разобрался в отдельный блок: лишняя строка ::: в text или answer?"
+        "the question text did not parse into a separate block: stray ::: line in text or answer?"
         for b in ast["blocks"]
         if "--" not in (b["c"][0][0] if b["t"] == "Div" else "")
     ]
@@ -317,7 +320,7 @@ def split_rendered(page_html: str) -> dict[str, str]:
     for m in MARK_RE.finditer(page_html):
         end = page_html.find(END_MARK, m.end())
         if end < 0:
-            raise BankError(f"текст {m.group(1)} не закрылся: лишнее ::: или незакрытая формула?")
+            raise BankError(f"text {m.group(1)} did not close: stray ::: or an unclosed formula?")
         out[m.group(1)] = page_html[m.end() : end].strip()
     return out
 
@@ -336,8 +339,8 @@ def missing_proofs(bank: Bank, exam: str, has_proof: Callable[[str], bool]) -> l
         if any(r.startswith((f"rem:{exam}:proof-", "prob:")) or has_proof(r) for r in refs):
             continue
         errors.append(
-            f"вопрос {q['id']}: в ответе нет доказательства — дай блок с ::: proof сразу после него, "
-            f"rem:{exam}:proof-… или свой answer"
+            f"question {q['id']}: the answer has no proof: put a ::: proof block right after it, "
+            f"rem:{exam}:proof-… or your own answer"
         )
     return errors
 

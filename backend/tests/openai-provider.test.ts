@@ -1,7 +1,7 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { CodexResponsesProvider } from "../src/llm/codex-provider";
 import { TrackedD1 } from "../src/db";
-import { createLlmProvider } from "../src/llm/provider";
+import { createLlmProvider, llmProviderIdentity } from "../src/llm/provider";
 import { OpenAIResponsesProvider } from "../src/llm/openai-provider";
 import type { Env } from "../src/types";
 import { SqliteD1Shim } from "./d1-shim";
@@ -28,6 +28,58 @@ describe("provider selection", () => {
   });
   test("unknown provider is rejected", () => {
     expect(() => createLlmProvider({ LLM_PROVIDER: "typo" } as Env, db)).toThrow("LLM_PROVIDER");
+  });
+  test("a named connection uses its own URL and key", async () => {
+    const env = {
+      LLM_PROVIDER: "openai",
+      OPENAI_API_KEY: "default-key",
+      LLM_CONNECTIONS: JSON.stringify({
+        test: { baseUrl: "https://test.example/v1", apiKey: "test-key" },
+      }),
+    } as Env;
+    const fetch = spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 400 }));
+    try {
+      await expect(
+        createLlmProvider(env, db, "test").runRound({
+          model: "model",
+          effort: "medium",
+          instructions: "instruction",
+          input: [],
+          tools: [],
+          maxResponseChars: 100,
+          signal: new AbortController().signal,
+          onDelta: () => {},
+        }),
+      ).rejects.toThrow("HTTP 400");
+      expect(fetch.mock.calls[0]?.[0]).toBe("https://test.example/v1/responses");
+      expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).get("Authorization")).toBe(
+        "Bearer test-key",
+      );
+      expect(() => createLlmProvider(env, db, "missing")).toThrow();
+    } finally {
+      fetch.mockRestore();
+    }
+  });
+  test("the replay identity changes with the endpoint", async () => {
+    const identity = (env: Partial<Env>, connection?: string) =>
+      llmProviderIdentity({ LLM_PROVIDER: "openai", ...env }, connection);
+    const connections = (baseUrl: string) =>
+      JSON.stringify({ test: { baseUrl, apiKey: "test-key" } });
+    expect(await identity({ LLM_PROVIDER: "codex" })).toBe("codex");
+    expect(await identity({ OPENAI_BASE_URL: "https://a.example/v1" })).not.toBe(
+      await identity({ OPENAI_BASE_URL: "https://b.example/v1" }),
+    );
+    expect(
+      await identity({ LLM_CONNECTIONS: connections("https://a.example/v1") }, "test"),
+    ).not.toBe(await identity({ LLM_CONNECTIONS: connections("https://b.example/v1") }, "test"));
+    // Two aliases on one URL hold different keys, so their reasoning is not interchangeable.
+    const aliases = JSON.stringify({
+      first: { baseUrl: "https://a.example/v1", apiKey: "first-key" },
+      second: { baseUrl: "https://a.example/v1", apiKey: "second-key" },
+    });
+    expect(await identity({ LLM_CONNECTIONS: aliases }, "first")).not.toBe(
+      await identity({ LLM_CONNECTIONS: aliases }, "second"),
+    );
   });
 });
 

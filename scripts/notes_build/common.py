@@ -119,7 +119,7 @@ def read_front_matter(path: Path) -> dict:
     text = path.read_text(encoding="utf-8")
     m = re.match(r"^---\n(.*?)\n(---|\.\.\.)\n", text, re.DOTALL)
     if not m:
-        raise BuildError(f"{path}: нет YAML front matter")
+        raise BuildError(f"{path}: no YAML front matter")
     return yaml.safe_load(m.group(1)) or {}
 
 
@@ -136,7 +136,7 @@ def discover(src: Path) -> list[Doc]:
         docs.append(Doc(p, "program", p.stem, "program", meta, src))
     for p in sorted((src / "prep").glob("*/*.md")):
         if p.stem not in PREP_IDS:
-            raise BuildError(f"{p}: подготовка называется {PREP_FILES}")
+            raise BuildError(f"{p}: prep file must be named {PREP_FILES}")
         meta = read_front_matter(p)
         docs.append(Doc(p, "prep", p.parent.name, p.stem, meta, src))
     return docs
@@ -174,7 +174,7 @@ def run_pandoc(doc: Doc, to: str, out: Path, extra: list[str]) -> None:
     if res.stderr.strip():
         sys.stderr.write(f"--- pandoc {doc.rel} ({to}) ---\n{res.stderr}")
     if res.returncode != 0:
-        raise BuildError(f"pandoc упал на {doc.rel} ({to})")
+        raise BuildError(f"pandoc failed on {doc.rel} ({to})")
 
 
 CHEATSHEET_PAGES = {"1side": 1, "2side": 2}
@@ -202,7 +202,9 @@ def find_cheatsheets(src: Path, course: str, prep: str) -> list[Cheatsheet]:
     for p in sorted((src / "prep" / course / "cheatsheet").glob(f"{prep}-cheatsheet-*.tex")):
         variant = p.stem.removeprefix(f"{prep}-cheatsheet-")
         if variant not in CHEATSHEET_PAGES:
-            raise BuildError(f"{p}: вариант читлиста — {' или '.join(CHEATSHEET_PAGES)}, а не {variant!r}")
+            raise BuildError(
+                f"{p}: cheatsheet variant must be {' or '.join(CHEATSHEET_PAGES)}, not {variant!r}"
+            )
         found.append(Cheatsheet(p, course, prep, variant, src))
     return found
 

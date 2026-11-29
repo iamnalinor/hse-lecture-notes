@@ -35,7 +35,7 @@ export class ChatRunner extends DurableObject<Env> {
     tier,
   }: AcceptedMessage): Promise<ReadableStream<Uint8Array>> {
     const db = new TrackedD1(this.env.DB);
-    const provider = createLlmProvider(this.env, db);
+    const provider = createLlmProvider(this.env, db, admit.route.connection);
     const abort = new AbortController();
     this.active = abort;
     // A replay can expose the run ID while the original request is handing it off.
