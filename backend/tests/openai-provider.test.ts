@@ -72,6 +72,14 @@ describe("provider selection", () => {
     expect(
       await identity({ LLM_CONNECTIONS: connections("https://a.example/v1") }, "test"),
     ).not.toBe(await identity({ LLM_CONNECTIONS: connections("https://b.example/v1") }, "test"));
+    // Two aliases on one URL hold different keys, so their reasoning is not interchangeable.
+    const aliases = JSON.stringify({
+      first: { baseUrl: "https://a.example/v1", apiKey: "first-key" },
+      second: { baseUrl: "https://a.example/v1", apiKey: "second-key" },
+    });
+    expect(await identity({ LLM_CONNECTIONS: aliases }, "first")).not.toBe(
+      await identity({ LLM_CONNECTIONS: aliases }, "second"),
+    );
   });
 });
 
