@@ -38,6 +38,7 @@ import {
   snippet,
 } from "../src/domain/seo.ts";
 import { HomeStart } from "../src/features/home/introduction.tsx";
+import { commonCovers } from "./og/common.ts";
 import { renderCards } from "./og/render.ts";
 
 const dist = new URL("../dist/", import.meta.url);
@@ -247,8 +248,9 @@ const sections: LlmsSection[] = await Promise.all(
   COURSES.map(async (course) => ({ pages: await coursePages(course), title: course.name })),
 );
 const pages = sections.flatMap((section) => section.pages);
-await renderCards(
-  pages
+await renderCards([
+  ...commonCovers(dist),
+  ...pages
     .map((page) =>
       page.cover === undefined
         ? undefined
@@ -263,7 +265,7 @@ await renderCards(
           },
     )
     .filter((image) => image !== undefined),
-);
+]);
 const site: SitePage = { ...home, modified: newest(pages) };
 const llms = llmsTxt(home.description, sections);
 await Promise.all([
