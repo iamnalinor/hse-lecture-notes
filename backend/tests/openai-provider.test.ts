@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { CodexResponsesProvider } from "../src/llm/codex-provider";
 import { TrackedD1 } from "../src/db";
 import { createLlmProvider } from "../src/llm/provider";
@@ -28,6 +28,37 @@ describe("provider selection", () => {
   });
   test("unknown provider is rejected", () => {
     expect(() => createLlmProvider({ LLM_PROVIDER: "typo" } as Env, db)).toThrow("LLM_PROVIDER");
+  });
+  test("a named connection uses its own URL and key", async () => {
+    const env = {
+      LLM_PROVIDER: "openai",
+      OPENAI_API_KEY: "default-key",
+      LLM_CONNECTIONS: JSON.stringify({
+        test: { baseUrl: "https://test.example/v1", apiKey: "test-key" },
+      }),
+    } as Env;
+    const fetch = spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 400 }));
+    try {
+      await expect(
+        createLlmProvider(env, db, "test").runRound({
+          model: "model",
+          effort: "medium",
+          instructions: "instruction",
+          input: [],
+          tools: [],
+          maxResponseChars: 100,
+          signal: new AbortController().signal,
+          onDelta: () => {},
+        }),
+      ).rejects.toThrow("HTTP 400");
+      expect(fetch.mock.calls[0]?.[0]).toBe("https://test.example/v1/responses");
+      expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).get("Authorization")).toBe(
+        "Bearer test-key",
+      );
+      expect(() => createLlmProvider(env, db, "missing")).toThrow();
+    } finally {
+      fetch.mockRestore();
+    }
   });
 });
 

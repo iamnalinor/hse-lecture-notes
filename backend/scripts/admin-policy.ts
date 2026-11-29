@@ -1,45 +1,150 @@
 import defaults from "../policy.json";
-import { resolveModelRoute } from "../src/pricing";
-import type { ServicePolicy } from "../src/types";
+import type { BucketModel, ServicePolicy } from "../src/types";
 
-export function validatePolicyPatch(value: unknown, template: unknown, path: string): void {
-  if (template && typeof template === "object") {
-    if (!value || typeof value !== "object" || Array.isArray(value))
-      throw new Error(`Expected an object at ${path}`);
-    for (const [key, item] of Object.entries(value)) {
-      if (!Object.hasOwn(template, key)) throw new Error(`Unknown policy field ${path}.${key}`);
-      validatePolicyPatch(item, (template as Record<string, unknown>)[key], `${path}.${key}`);
-    }
-  } else if (
-    typeof value !== typeof template ||
-    (typeof value === "string" && !value.trim()) ||
-    (typeof value === "number" &&
-      (!Number.isFinite(value) ||
-        value < 0 ||
-        (path === "policy.budgets.weeklyWarnRatio" ? value > 1 : !Number.isSafeInteger(value))))
-  ) {
-    throw new Error(`Invalid policy value at ${path}`);
+import { resolveModelRoute } from "../src/pricing";
+
+const routeFields = { model: "", effort: "", pricingVersion: 0 };
+const routeOptions = {
+  connection: "",
+  topicToolMode: "",
+  pricing: {
+    inputMicrosPer1M: 0,
+    cachedInputMicrosPer1M: 0,
+    cacheWriteMicrosPer1M: 0,
+    outputMicrosPer1M: 0,
+    minUncertainRoundMicros: 0,
+  },
+};
+const optionalFields = new Map<string, Record<string, unknown>>([
+  ["policy", { routes: {}, priorityBuckets: [] }],
+  ["policy.priorityBuckets[]", routeOptions],
+  ["policy.priorityBuckets[].limits", { student: 0, extended: 0 }],
+  ["policy.routes", { high: {}, low: {} }],
+]);
+for (const bucket of ["high", "low"] as const) {
+  const tiers = Object.keys(defaults.buckets[bucket].limits);
+  optionalFields.set(`policy.buckets.${bucket}`, routeOptions);
+  optionalFields.set(
+    `policy.routes.${bucket}`,
+    Object.fromEntries(tiers.map((tier) => [tier, routeFields])),
+  );
+  for (const tier of tiers) {
+    optionalFields.set(`policy.routes.${bucket}.${tier}`, routeOptions);
   }
 }
 
-export function validatePolicy(value: ServicePolicy): void {
-  validatePolicyPatch(value, defaults, "policy");
-  function requireFields(actual: unknown, template: unknown, path: string): void {
-    if (!template || typeof template !== "object") return;
-    for (const [key, child] of Object.entries(template)) {
-      if (!actual || typeof actual !== "object" || !Object.hasOwn(actual, key))
-        throw new Error(`Missing policy field ${path}.${key}`);
-      requireFields((actual as Record<string, unknown>)[key], child, path + "." + key);
+type Validation = { path: string; isPatch: boolean };
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function validateValue(value: unknown, template: unknown, context: Validation): void {
+  if (Array.isArray(template)) {
+    validatePriorityBuckets(value);
+    return;
+  }
+  if (isObject(template)) {
+    validateObject(value, template, context);
+    return;
+  }
+  const { path } = context;
+  if (typeof value !== typeof template || (typeof value === "string" && value.trim() === "")) {
+    throw new Error(`Invalid policy value at ${path}`);
+  }
+  if (typeof value === "number") {
+    const isValid =
+      path === "policy.budgets.weeklyWarnRatio"
+        ? value >= 0 && value <= 1
+        : Number.isSafeInteger(value) && value >= 0;
+    if (!isValid) {
+      throw new Error(`Invalid policy value at ${path}`);
     }
   }
-  requireFields(value, defaults, "policy");
-  // A fresh chat spends round 1 on the forced set_topic call, so it needs a second round for the answer.
-  if (value.maxToolRounds < 2) throw new Error("policy.maxToolRounds must be at least 2");
-  if (value.staleRunTimeoutMs <= value.maxRunDurationMs)
+}
+
+function validateObject(
+  value: unknown,
+  fields: Record<string, unknown>,
+  { path, isPatch }: Validation,
+): void {
+  if (!isObject(value)) {
+    throw new Error(`Expected an object at ${path}`);
+  }
+  if (!isPatch) {
+    for (const key of Object.keys(fields)) {
+      if (!Object.hasOwn(value, key)) {
+        throw new Error(`Missing policy field ${path}.${key}`);
+      }
+    }
+  }
+  const options = optionalFields.get(path) ?? {};
+  for (const [key, item] of Object.entries(value)) {
+    const isOptional = Object.hasOwn(options, key);
+    if (isOptional && isPatch && item === null) {
+      continue;
+    }
+    const childPath = `${path}.${key}`;
+    if (!isOptional && !Object.hasOwn(fields, key)) {
+      throw new Error(`Unknown policy field ${childPath}`);
+    }
+    validateValue(item, isOptional ? options[key] : fields[key], { path: childPath, isPatch });
+  }
+}
+
+function validatePriorityBuckets(value: unknown): void {
+  if (!Array.isArray(value)) throw new Error("Expected a list at policy.priorityBuckets");
+  const used = new Set(["high", "low"]);
+  for (const entry of value) {
+    validateObject(
+      entry,
+      { ...routeFields, id: "", limits: {} },
+      {
+        path: "policy.priorityBuckets[]",
+        isPatch: false,
+      },
+    );
+    const { id } = entry as { id: string };
+    if (!/^[a-z][a-z0-9-]*$/u.test(id) || used.has(id)) {
+      throw new Error("Invalid or duplicate quota bucket name");
+    }
+    used.add(id);
+    validateRoute(entry as BucketModel);
+  }
+}
+
+export function validatePolicyPatch(value: unknown): void {
+  validateObject(value, defaults, { path: "policy", isPatch: true });
+}
+
+function validateRoute(route: BucketModel): void {
+  if (route.connection !== undefined && !/^[A-Za-z0-9][\w-]{0,63}$/u.test(route.connection)) {
+    throw new Error("Invalid connection name");
+  }
+  if (route.topicToolMode !== undefined && !["auto", "forced"].includes(route.topicToolMode)) {
+    throw new Error("Invalid topic tool mode");
+  }
+  if (!["none", "minimal", "low", "medium", "high", "xhigh"].includes(route.effort)) {
+    throw new Error(`Invalid reasoning effort: ${route.effort}`);
+  }
+  resolveModelRoute(route);
+}
+
+export function validatePolicy(value: ServicePolicy): void {
+  validateObject(value, defaults, { path: "policy", isPatch: false });
+  // A fresh chat spends its first round setting the topic.
+  if (value.maxToolRounds < 2) {
+    throw new Error("policy.maxToolRounds must be at least 2");
+  }
+  if (value.staleRunTimeoutMs <= value.maxRunDurationMs) {
     throw new Error("staleRunTimeoutMs must leave time to finalize after maxRunDurationMs");
-  for (const route of [value.buckets.high, value.buckets.low]) {
-    resolveModelRoute(route);
-    if (!["none", "minimal", "low", "medium", "high", "xhigh"].includes(route.effort))
-      throw new Error(`Invalid reasoning effort: ${route.effort}`);
+  }
+  for (const route of [
+    value.buckets.high,
+    value.buckets.low,
+    ...Object.values(value.routes?.high ?? {}),
+    ...Object.values(value.routes?.low ?? {}),
+  ]) {
+    validateRoute(route);
   }
 }

@@ -1,11 +1,12 @@
 import type { ChatRunner } from "./chat/runner";
+import type { ModelPricing } from "./pricing";
 
 export type FetchLike = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
 export type AccountTier = "default" | "student" | "extended";
 export type AssignedTier = Exclude<AccountTier, "default">;
 export type Tier = "guest" | AccountTier;
-export type QuotaBucket = "high" | "low";
+export type QuotaBucket = string;
 export type ModelId = string;
 export type RunStatus = "running" | "done" | "stopped" | "incomplete" | "error";
 export type MessageStatus = "done" | "running" | "stopped" | "incomplete" | "error";
@@ -31,6 +32,7 @@ export interface Env {
 
   // Secrets
   OPENAI_API_KEY?: string;
+  LLM_CONNECTIONS?: string;
   ALLOWANCE_JWT_SECRET: string;
   BROWSER_TOKEN_SECRET: string;
   CODEX_CREDENTIALS_ENCRYPTION_KEY: string;
@@ -45,6 +47,14 @@ export interface BucketModel {
   model: string;
   effort: string;
   pricingVersion: number;
+  pricing?: ModelPricing;
+  connection?: string;
+  topicToolMode?: "auto" | "forced";
+}
+
+export interface PriorityBucket extends BucketModel {
+  id: QuotaBucket;
+  limits: Partial<Record<AssignedTier, number>>;
 }
 
 export interface ServicePolicy {
@@ -76,6 +86,11 @@ export interface ServicePolicy {
   buckets: {
     high: BucketModel & { limits: Record<AssignedTier, number> };
     low: BucketModel & { limits: Record<Tier, number> };
+  };
+  priorityBuckets?: PriorityBucket[];
+  routes?: {
+    high?: Partial<Record<AssignedTier, BucketModel>>;
+    low?: Partial<Record<Tier, BucketModel>>;
   };
 }
 

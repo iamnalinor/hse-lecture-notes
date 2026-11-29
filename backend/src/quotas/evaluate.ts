@@ -2,7 +2,7 @@ import type { TrackedD1 } from "../db";
 import type { BlockInfo, DegradedInfo, QuotaBucket, ServicePolicy } from "../types";
 import { budgetSnapshotStatements, parseBudgetSnapshot, readBudgetSnapshot } from "./budget-repo";
 import { finalizeExpiredRuns } from "./finalize";
-import { highQuotaLimit, isGuestAxes, lowQuotaLimit, reserveFor } from "./policy";
+import { isGuestAxes, lowQuotaLimit, priorityQuotaLimits, reserveFor } from "./policy";
 import { DAY_MS } from "./time";
 import type {
   BudgetSnapshot,
@@ -34,7 +34,7 @@ interface Axis {
   value: IdentityValue;
 }
 
-type AxisKind = "rate" | "run" | "low" | "high";
+type QuotaLimit = ReturnType<typeof priorityQuotaLimits>[number];
 
 /** Guests are counted by browser, IP and fingerprint; accounts by Telegram id and browser. */
 function identityAxes(axes: IdentityAxes): Axis[] {
@@ -54,7 +54,7 @@ function identityAxes(axes: IdentityAxes): Axis[] {
   ];
 }
 
-function axisKeys(kind: AxisKind, axes: Axis[]): string[] {
+function axisKeys(kind: string, axes: Axis[]): string[] {
   return axes.map((axis) => `${kind}_${axis.suffix}`);
 }
 
@@ -65,6 +65,7 @@ function planAxisQueries(
   identity: IdentityAxes,
   nowMs: number,
   checks: { concurrency: boolean; rateLimit: boolean },
+  priorityLimits: QuotaLimit[],
   stmts: D1PreparedStatement[],
 ): Record<string, number> {
   const idx: Record<string, number> = {};
@@ -76,7 +77,6 @@ function planAxisQueries(
   const minCutoff = nowMs - 60_000;
   const dayCutoff = nowMs - DAY_MS;
   const lowLimit = lowQuotaLimit(policy, identity);
-  const highLimit = highQuotaLimit(policy, identity.tier);
 
   if (checks.rateLimit) {
     for (const a of axes) {
@@ -94,9 +94,12 @@ function planAxisQueries(
     const bucket = a.column === "ip_address" || a.column === "fingerprint" ? null : "low";
     add(`low_${a.suffix}`, dayWindow(db, a.column, a.value, bucket, dayCutoff, lowLimit));
   }
-  if (identity.tier === "student" || identity.tier === "extended") {
+  for (const { bucket, limit } of priorityLimits) {
     for (const a of axes) {
-      add(`high_${a.suffix}`, dayWindow(db, a.column, a.value, "high", dayCutoff, highLimit));
+      add(
+        `quota_${bucket}_${a.suffix}`,
+        dayWindow(db, a.column, a.value, bucket, dayCutoff, limit),
+      );
     }
   }
   return idx;
@@ -141,14 +144,14 @@ function decideBucket(
   policy: ServicePolicy,
   identity: IdentityAxes,
   axes: Axis[],
-  options: EvaluationOptions,
+  priorityLimits: QuotaLimit[],
   maxAxis: MaxAxis,
   nowMs: number,
 ): BucketDecision {
   const lowKeys = axisKeys("low", axes);
   const lowLimit = lowQuotaLimit(policy, identity);
 
-  if (isGuestAxes(identity) || identity.tier === "default" || options.forceLow) {
+  if (!priorityLimits.length) {
     const low = maxAxis(lowKeys);
     const quotaBlock: BlockInfo | null =
       low.count >= lowLimit
@@ -160,19 +163,22 @@ function decideBucket(
     return { bucket: "low", degraded: { active: false }, quotaBlock };
   }
 
-  // Assigned account tiers have independent high and low quotas
-  const high = maxAxis(axisKeys("high", axes));
-  if (high.count < highQuotaLimit(policy, identity.tier)) {
-    return { bucket: "high", degraded: { active: false }, quotaBlock: null };
+  const releases: number[] = [];
+  for (const { bucket, limit } of priorityLimits) {
+    const quota = maxAxis(axisKeys(`quota_${bucket}`, axes));
+    if (quota.count < limit) {
+      return { bucket, degraded: { active: false }, quotaBlock: null };
+    }
+    if (quota.oldest !== null) releases.push(quota.oldest);
   }
   const low = maxAxis(lowKeys);
   const degraded: DegradedInfo = {
     active: true,
-    restoresAt: high.oldest ? high.oldest + DAY_MS : nowMs + DAY_MS,
+    restoresAt: Math.min(...(releases.length ? releases : [nowMs])) + DAY_MS,
   };
   if (low.count < lowLimit) return { bucket: "low", degraded, quotaBlock: null };
-  const candidates = [high.oldest, low.oldest].filter((v): v is number => v !== null);
-  const earliest = candidates.length > 0 ? Math.min(...candidates) : nowMs;
+  if (low.oldest !== null) releases.push(low.oldest);
+  const earliest = releases.length ? Math.min(...releases) : nowMs;
   return {
     bucket: "low",
     degraded,
@@ -269,12 +275,14 @@ export async function evaluateQuotasAndBudgets(
   // One consolidated D1.batch() for budgets + rate limits + active runs + daily buckets
   const axes = identityAxes(identity);
   const stmts = budgetSnapshotStatements(db, nowMs);
+  const priorityLimits = options.forceLow ? [] : priorityQuotaLimits(policy, identity);
   const idx = planAxisQueries(
     db,
     policy,
     identity,
     nowMs,
     { concurrency: checkConcurrency, rateLimit: checkRateLimit },
+    priorityLimits,
     stmts,
   );
   const results = await db.batch<Record<string, unknown>>(stmts);
@@ -285,7 +293,7 @@ export async function evaluateQuotasAndBudgets(
     policy,
     identity,
     axes,
-    options,
+    priorityLimits,
     maxAxis,
     nowMs,
   );

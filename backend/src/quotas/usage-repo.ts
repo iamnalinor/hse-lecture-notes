@@ -10,6 +10,9 @@ import type { ExpiredRun, FinalizeRunInput } from "./types";
 export type CountColumn = "browser_id" | "fingerprint" | "ip_address" | "telegram_id";
 export type IdentityValue = number | string;
 
+// Guest IP and fingerprint quotas count the original shared buckets, excluding private routes.
+const SHARED_BUCKETS = "quota_bucket IN ('high', 'low')";
+
 /** Bindings that locate one still-running run (and, for the sweeper, only once it has expired). */
 export interface RunningRunMatch {
   condition: string;
@@ -40,16 +43,18 @@ function windowCount(
   filter: string,
   cutoff: number,
   limit: number,
+  filterBindings: string[] = [],
 ): D1PreparedStatement {
+  const bindings = [value, ...filterBindings, cutoff];
   const where = `${column} = ?${filter} AND created_at >= ?`;
   return db
     .prepare(
       `SELECT COUNT(*) AS cnt, (SELECT created_at FROM usage_runs WHERE ${where} ORDER BY created_at DESC LIMIT 1 OFFSET ?) AS oldest FROM usage_runs WHERE ${where}`,
     )
-    .bind(value, cutoff, Math.max(0, limit - 1), value, cutoff);
+    .bind(...bindings, Math.max(0, limit - 1), ...bindings);
 }
 
-/** Per-minute rate window. Browser and account counts use `quota_bucket IN ('high', 'low')` for the browser index range. */
+/** Per-minute rate window across every bucket, including previously configured buckets. */
 export function rateWindow(
   db: TrackedD1,
   column: CountColumn,
@@ -57,11 +62,7 @@ export function rateWindow(
   minCutoff: number,
   limit: number,
 ): D1PreparedStatement {
-  const anyBucket =
-    column === "ip_address" || column === "fingerprint"
-      ? ""
-      : " AND quota_bucket IN ('high', 'low')";
-  return windowCount(db, column, value, anyBucket, minCutoff, limit);
+  return windowCount(db, column, value, "", minCutoff, limit);
 }
 
 /** 24h quota window; failed runs (`status = 'error'`) never consume user quota. */
@@ -69,7 +70,7 @@ export function dayWindow(
   db: TrackedD1,
   column: CountColumn,
   value: IdentityValue,
-  bucket: "high" | "low" | null,
+  bucket: QuotaBucket | null,
   dayCutoff: number,
   limit: number,
 ): D1PreparedStatement {
@@ -77,9 +78,12 @@ export function dayWindow(
     db,
     column,
     value,
-    `${bucket === null ? "" : ` AND quota_bucket = '${bucket}'`} AND status != 'error'`,
+    bucket === null
+      ? ` AND ${SHARED_BUCKETS} AND status != 'error'`
+      : " AND quota_bucket = ? AND status != 'error'",
     dayCutoff,
     limit,
+    bucket === null ? [] : [bucket],
   );
 }
 
@@ -127,7 +131,7 @@ export function expiredByIp(
   return db
     .prepare(
       `SELECT id,actual_cost_micros FROM usage_runs INDEXED BY idx_usage_runs_ip
-       WHERE ip_address = ? AND ${EXPIRED}`,
+       WHERE ip_address = ? AND ${SHARED_BUCKETS} AND ${EXPIRED}`,
     )
     .bind(ipAddress, nowMs, dayCutoff);
 }
@@ -141,7 +145,7 @@ export function expiredByFingerprint(
   return db
     .prepare(
       `SELECT id,actual_cost_micros FROM usage_runs INDEXED BY idx_usage_runs_fp
-       WHERE fingerprint = ? AND fingerprint != '' AND ${EXPIRED}`,
+       WHERE fingerprint = ? AND fingerprint != '' AND ${SHARED_BUCKETS} AND ${EXPIRED}`,
     )
     .bind(fingerprint, nowMs, dayCutoff);
 }
@@ -210,9 +214,9 @@ export function findRunByClientRequest(
 // ---------------------------------------------------------------------------
 
 export function findRunningRun(db: TrackedD1, match: RunningRunMatch) {
-  return db.first<{ model: string; pricing_version: number }>(
+  return db.first<{ model: string; pricing_version: number; pricing_json: string | null }>(
     db
-      .prepare(`SELECT model, pricing_version FROM usage_runs
+      .prepare(`SELECT model, pricing_version, pricing_json FROM usage_runs
                 WHERE ${match.condition}`)
       .bind(...match.bindings),
   );
@@ -334,6 +338,7 @@ export interface RunInsert {
   bucket: QuotaBucket;
   model: string;
   pricingVersion: number;
+  pricingJson: string | null;
   effort: string;
   telegramId: number | null;
   browserId: string;
@@ -361,8 +366,8 @@ export function insertRunStatement(
     .prepare(`INSERT INTO usage_runs (
       id, owner_key, client_request_id, payload_hash, thread_id, user_message_id, assistant_message_id,
       created_at, updated_at, expires_at, status, tier, quota_bucket, model, pricing_version, reasoning_effort,
-      reserved_cost_micros, telegram_id, browser_id, ip_address, fingerprint, provider)
-      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'running', ?, ?, ?, ?, ?, delta, ?, ?, ?, ?, ?
+      reserved_cost_micros, telegram_id, browser_id, ip_address, fingerprint, provider, pricing_json)
+      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'running', ?, ?, ?, ?, ?, delta, ?, ?, ?, ?, ?, ?
       FROM budget_reserves, (SELECT ? AS delta, ? AS guest)
       WHERE id = 1 AND ${budgetFits} AND ${quotaGuard.sql} AND ${threadGuard.sql} AND ${contextGuard.sql}
         AND (? IS NULL OR ? = (SELECT MAX(seq) FROM chat_messages WHERE thread_id = ?))`)
@@ -387,6 +392,7 @@ export function insertRunStatement(
       run.ipAddress,
       run.fingerprint,
       run.provider,
+      run.pricingJson,
       run.reserveMicros,
       run.isGuest ? 1 : 0,
       ...run.budgetBindings,
@@ -458,7 +464,7 @@ export function admissionRefusalStatement(
 /**
  * Per-identity guard of the admission insert, mirroring `evaluateQuotasAndBudgets` inside the
  * write transaction: not already running, under the per-minute rate and under the daily quota.
- * Browser and account counts are per bucket; IP and fingerprint counts span both.
+ * Browser and account daily counts are per bucket. Guest IP and fingerprint counts span shared buckets.
  */
 export function identityQuotaGuard(
   identifiers: [CountColumn, IdentityValue][],
@@ -471,10 +477,10 @@ export function identityQuotaGuard(
   const bindings: (number | string)[] = [];
   for (const [column, value] of identifiers) {
     const separateBuckets = column === "browser_id" || column === "telegram_id";
-    const bucketFilter = separateBuckets ? "AND quota_bucket = ?" : "";
+    const bucketFilter = separateBuckets ? "AND quota_bucket = ?" : `AND ${SHARED_BUCKETS}`;
     clauses.push(
       `NOT EXISTS (SELECT 1 FROM usage_runs WHERE ${column} = ? AND status = 'running' AND expires_at >= ?)`,
-      `(SELECT COUNT(*) FROM usage_runs WHERE ${column} = ? AND quota_bucket IN ('high', 'low') AND created_at >= ?) < ?`,
+      `(SELECT COUNT(*) FROM usage_runs WHERE ${column} = ? AND created_at >= ?) < ?`,
       `(SELECT COUNT(*) FROM usage_runs WHERE ${column} = ? ${bucketFilter} AND created_at >= ? AND status != 'error') < ?`,
     );
     bindings.push(

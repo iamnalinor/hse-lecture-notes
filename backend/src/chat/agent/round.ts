@@ -1,7 +1,7 @@
 import { logEvent } from "../../logger";
 import { computeRoundCostMicros, estimateUncertainRoundCostMicros } from "../../pricing";
 import { checkpointRound, persistRunTopic } from "../../quotas";
-import type { LlmRoundResult } from "../../types";
+import type { LlmRoundRequest, LlmRoundResult } from "../../types";
 import { METADATA_TOOL_NAMES, parseTopicArguments } from "../metadata-tools";
 import { appendToolJson, type RoundContext } from "./state";
 import { handleAnswerRoundCalls, TOOL_NAMES, TURN_TOOLS } from "./tool-calls";
@@ -35,13 +35,17 @@ async function requestModelRound(
   s.estimatedPromptChars = c.instructions.length + JSON.stringify(s.input).length;
   s.pendingRequest = true;
   s.roundStartChars = s.text.length;
+  let toolChoice: LlmRoundRequest["toolChoice"] = forced ? "none" : "auto";
+  if (topicStage && route.topicToolMode !== "auto") {
+    toolChoice = { type: "function", name: "set_topic" };
+  }
   const result = await p.provider.runRound({
     model: route.model,
     effort: route.effort,
     instructions: c.instructions,
     input: s.input,
     tools: TURN_TOOLS,
-    toolChoice: topicStage ? { type: "function", name: "set_topic" } : forced ? "none" : "auto",
+    toolChoice,
     parallelToolCalls: true,
     hideText: topicStage,
     maxResponseChars: Math.max(0, policy.maxResponseChars - s.text.length),

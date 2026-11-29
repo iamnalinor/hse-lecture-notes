@@ -146,7 +146,7 @@ ON CONFLICT(id) DO UPDATE SET
       process.exit(1);
     }
     const raw = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
-    validatePolicyPatch(raw, initialPolicy, "policy");
+    validatePolicyPatch(raw);
     const patch = sqlString(JSON.stringify(raw));
     const candidate = queryD1(
       `SELECT value_json AS previous,
