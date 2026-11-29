@@ -6,6 +6,8 @@ import { METADATA_TOOL_NAMES, parseTopicArguments } from "../metadata-tools";
 import { appendToolJson, type RoundContext } from "./state";
 import { handleAnswerRoundCalls, TOOL_NAMES, TURN_TOOLS } from "./tool-calls";
 
+const TOPIC_TOOLS = TURN_TOOLS.filter(({ name }) => name === "set_topic");
+
 /** `continue`: run the next round; `stop`: the turn is over (the reason is in the turn state). */
 export type RoundOutcome = "continue" | "stop";
 
@@ -36,7 +38,11 @@ async function requestModelRound(
   s.pendingRequest = true;
   s.roundStartChars = s.text.length;
   let toolChoice: LlmRoundRequest["toolChoice"] = forced ? "none" : "auto";
-  if (topicStage && route.topicToolMode !== "auto") {
+  let tools = TURN_TOOLS;
+  if (topicStage && route.topicToolMode === "auto") {
+    // Without a forced choice, offer only set_topic: any other call would fail the topic round.
+    tools = TOPIC_TOOLS;
+  } else if (topicStage) {
     toolChoice = { type: "function", name: "set_topic" };
   }
   const result = await p.provider.runRound({
@@ -44,7 +50,7 @@ async function requestModelRound(
     effort: route.effort,
     instructions: c.instructions,
     input: s.input,
-    tools: TURN_TOOLS,
+    tools,
     toolChoice,
     parallelToolCalls: true,
     hideText: topicStage,

@@ -236,7 +236,7 @@ test("serves a configured priority bucket only to eligible accounts and then use
     telegramId: 42,
     browserId: "br",
     ipAddress: "ip",
-    fingerprint: "",
+    fingerprint: "fp",
   };
   const request = (clientRequestId: string) =>
     admitRunAtomic(db, policy, {
@@ -282,6 +282,11 @@ test("serves a configured priority bucket only to eligible accounts and then use
   const guestAxes = { ...axes, tier: "guest" as const, telegramId: null, browserId: "guest" };
   // Guest IP and fingerprint quotas count every run from that address, as before priority buckets.
   expect(await evaluateQuotasAndBudgets(db, policy, guestAxes, now)).toMatchObject({
+    allowed: false,
+    bucket: "low",
+  });
+  const sameFingerprint = { ...guestAxes, browserId: "guest-2", ipAddress: "other-ip" };
+  expect(await evaluateQuotasAndBudgets(db, policy, sameFingerprint, now)).toMatchObject({
     allowed: false,
     bucket: "low",
   });

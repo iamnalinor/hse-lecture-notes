@@ -147,6 +147,9 @@ test("automatic topic selection still validates and hides the topic round", asyn
 
   const valid = await run(round("HIDDEN", [topic()]));
   expect(valid.requests[0]?.toolChoice).toBe("auto");
+  // The model can only pick set_topic, so a document tool cannot end the run with topic_required.
+  expect(valid.requests[0]?.tools.map(({ name }) => name)).toEqual(["set_topic"]);
+  expect(valid.requests[1]?.tools.length).toBeGreaterThan(1);
   expect(valid.message).toMatchObject({ status: "done", content_tex: "Ответ" });
   expect(JSON.stringify(valid.frames)).not.toContain("HIDDEN");
 
