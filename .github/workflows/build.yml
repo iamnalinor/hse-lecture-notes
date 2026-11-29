@@ -149,6 +149,11 @@ jobs:
       - if: env.HAS_TOKEN == 'true'
         uses: ./.github/actions/setup-web
 
+      - name: Install Chromium for link preview images
+        if: env.HAS_TOKEN == 'true'
+        working-directory: web
+        run: bunx playwright install --with-deps --only-shell chromium
+
       - if: env.HAS_TOKEN == 'true'
         uses: actions/download-artifact@v8
         with:
@@ -208,6 +213,9 @@ jobs:
             curl --fail --silent "${URL}" -o "$shell" || return 1
             grep -q '<div id="root"' "$shell" || { echo "нет оболочки"; return 1; }
             curl --fail --silent "${URL}algebra/theory/" | grep -q '<title>Алгебра: теория' || { echo "нет страницы теории"; return 1; }
+            curl --fail --silent "${URL}algebra/theory/" | grep -F "<meta property=\"og:image\" content=\"${URL}og/algebra/theory.png\"" >/dev/null || return 1
+            mime=$(curl --fail --silent -o /dev/null -w '%{content_type}' "${URL}og/algebra/theory.png") || return 1
+            [[ "${mime%%;*}" == image/png ]] || { echo "картинка превью вернула $mime"; return 1; }
             module=$(sed -nE "s@.*<script[^>]+src=\"(/pr-${PR}/assets/[a-zA-Z0-9_.-]+\.js)\"[^>]*>.*@\1@p" "$shell" | head -n1)
             [[ -n "$module" ]] || { echo "нет стартового модуля в /pr-$PR/"; return 1; }
             mime=$(curl --fail --silent -o /dev/null -w '%{content_type}' "${URL}${module#"/pr-$PR/"}") || return 1

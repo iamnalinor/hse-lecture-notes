@@ -15,10 +15,10 @@ source (a shallow clone has no history, then the pages carry no dates rather tha
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { COURSE_DOC_DESCRIPTIONS, courseDocTitle } from "../src/domain/course-docs.ts";
-import { type CourseInfo, COURSES } from "../src/domain/courses.ts";
+import { COURSE_DOC_DESCRIPTIONS, COURSE_DOCS, courseDocTitle } from "../src/domain/course-docs.ts";
+import { type CourseInfo, COURSES, findCourse } from "../src/domain/courses.ts";
 import { pdfFile } from "../src/domain/paths.ts";
-import { prepDescription } from "../src/domain/preps.ts";
+import { isPrepId, prepDescription, prepGoal } from "../src/domain/preps.ts";
 import { CatalogSchema } from "../src/domain/schemas.ts";
 import {
   escapeHtml,
@@ -28,6 +28,7 @@ import {
   type LlmsSection,
   llmsTxt,
   markdownUrl,
+  pageOgImagePath,
   pageUrl,
   robotsTxt,
   SITE_DESCRIPTION,
@@ -37,9 +38,11 @@ import {
   snippet,
 } from "../src/domain/seo.ts";
 import { HomeStart } from "../src/features/home/introduction.tsx";
+import { renderCards } from "./og/render.ts";
 
 const dist = new URL("../dist/", import.meta.url);
 const repo = new URL("../../", import.meta.url);
+const imageBase = process.env["PREVIEW_URL"];
 
 const git = (...args: string[]): string =>
   Bun.spawnSync(["git", ...args], { cwd: repo.pathname }).stdout.toString();
@@ -129,7 +132,7 @@ const render = async (page: SitePage, children: readonly SitePage[] = []): Promi
     [DESCRIPTION, (open, close) => `${open}${text}${close}`],
     [OG_DESCRIPTION, (open, close) => `${open}${text}${close}`],
     [OG_TITLE, (open, close) => `${open}${isHome ? SITE_NAME : title}${close}`],
-    ["</head>", () => `  ${headTags(page)}\n  </head>`],
+    ["</head>", () => `  ${headTags(page, imageBase)}\n  </head>`],
     [ROOT, () => `${ROOT}${isHome ? homeStart : ""}${fallbackBody(page, { article, children })}`],
   ];
   let html = shell;
@@ -190,6 +193,7 @@ const coursePages = async ({ id: course, name, summary }: CourseInfo): Promise<S
     if (await isPresent(`data/${course}/${doc}/meta.json`)) {
       docs.push({
         ...inCourse,
+        cover: { note: name, title: COURSE_DOCS[doc] },
         description: `${name}: ${COURSE_DOC_DESCRIPTIONS[doc]}`,
         name: courseDocTitle(name, doc),
         pdf: `pdf/${pdfFile(course, doc)}`,
@@ -200,6 +204,7 @@ const coursePages = async ({ id: course, name, summary }: CourseInfo): Promise<S
   }
   const preps = (catalog.preps[course] ?? []).map(({ id, title }) => ({
     ...inCourse,
+    cover: { note: name, title: isPrepId(id) && !id.startsWith("quiz-") ? prepGoal(id) : title },
     description: `${name}: ${prepDescription(id)}`,
     name: title,
     pdf: `pdf/${pdfFile(course, id)}`,
@@ -208,6 +213,7 @@ const coursePages = async ({ id: course, name, summary }: CourseInfo): Promise<S
   }));
   const lectures = (catalog.lectures[course] ?? []).map(({ lecture, title, weekId }) => ({
     ...inCourse,
+    cover: { note: `${name} · Лекция ${String(lecture)}`, title },
     description: `Конспект лекции ${String(lecture)} по курсу «${name}» (ПИ ФКН ВШЭ): ${title}`,
     name: `${name}, лекция ${String(lecture)}: ${title}`,
     pdf: `pdf/${pdfFile(course, weekId)}`,
@@ -241,6 +247,23 @@ const sections: LlmsSection[] = await Promise.all(
   COURSES.map(async (course) => ({ pages: await coursePages(course), title: course.name })),
 );
 const pages = sections.flatMap((section) => section.pages);
+await renderCards(
+  pages
+    .map((page) =>
+      page.cover === undefined
+        ? undefined
+        : {
+            card: {
+              ...page.cover,
+              isDocument: true,
+              symbol: findCourse(page.image)?.symbol,
+              titleSize: 80,
+            },
+            output: new URL(pageOgImagePath(page), dist),
+          },
+    )
+    .filter((image) => image !== undefined),
+);
 const site: SitePage = { ...home, modified: newest(pages) };
 const llms = llmsTxt(home.description, sections);
 await Promise.all([
