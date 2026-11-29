@@ -20,7 +20,7 @@ export const TOPIC_TOOLS = TURN_TOOLS.filter((tool) => tool.name === "set_topic"
 const EARLY_SUGGESTION_ERROR = {
   error: "suggest_with_answer",
   instruction:
-    "Заверши видимый ответ пользователю. Если есть естественная следующая реплика, приложи один вызов suggest_reply в том же финальном ответе.",
+    "Заверши видимый ответ пользователю и приложи один вызов suggest_reply в том же финальном ответе.",
 };
 
 const TOOL_OUTPUT_LIMIT_ERROR = {
