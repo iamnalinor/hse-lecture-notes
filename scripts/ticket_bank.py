@@ -251,9 +251,8 @@ def _check_coverage(kinds: dict[str, int], per_kind: dict[str, list[Bank]]) -> t
 def check_schema(bank: Bank, exam: str, labels: Labels) -> tuple[list[str], list[str]]:
     """Return schema errors and warnings. Markdown snippets are validated separately."""
     errors: list[str] = []
-    errors.extend(
-        f"unknown key {k!r} (only ticket and questions exist)" for k in sorted(set(bank) - TOP_KEYS)
-    )
+    allowed = ", ".join(sorted(TOP_KEYS))
+    errors.extend(f"unknown key {k!r} (allowed: {allowed})" for k in sorted(set(bank) - TOP_KEYS))
     if "about" in bank and (not isinstance(bank["about"], str) or not bank["about"].strip()):
         errors.append("about is a non-empty string: the generator caption on the site")
     ticket = bank.get("ticket")
