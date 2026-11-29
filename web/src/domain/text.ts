@@ -53,10 +53,7 @@ export const readingMinutes = (html: string): number => {
   return Math.ceil(total / WORDS_PER_MINUTE);
 };
 
-/**
-Russian plural form: `plural(3, ["конспект", "конспекта", "конспектов"])` → «конспекта». A fraction
-takes the genitive singular, the second form («1,5 часа», «0,5 балла»); the sign does not matter.
-*/
+/** Selects the Russian plural form. Fractions take the genitive singular and sign is ignored. */
 export const plural = (n: number, forms: readonly [string, string, string]): string => {
   if (!Number.isSafeInteger(n)) {
     return forms[1];
@@ -76,7 +73,6 @@ const KB = 1024;
 const MB = KB * KB;
 const ONE_DECIMAL = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 1 });
 
-/** Download size for people: «840 КБ», «3,3 МБ». */
 export const formatSize = (bytes: number): string =>
   bytes < MB
     ? `${String(Math.max(1, Math.round(bytes / KB)))} КБ`

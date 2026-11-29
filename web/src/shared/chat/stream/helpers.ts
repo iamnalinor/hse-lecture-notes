@@ -130,7 +130,7 @@ export const rollbackOptimisticTurn = (
   }
 };
 
-/** The rejected question stays as «Не отправлено» with a retry; a copy in the composer would be a duplicate. */
+/** Keep rejected questions in the transcript for retry and avoid duplicating them in the composer. */
 export const rejectOptimisticTurn = (setters: StreamStateSetters, args: SendArgs): void => {
   rollbackOptimisticTurn(setters, args, { restoreDraft: false });
   if (args.retryMessage === undefined) {

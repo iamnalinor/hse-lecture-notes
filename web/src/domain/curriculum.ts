@@ -20,7 +20,6 @@ const DisciplineSchema = z.object({
   id: z.string(),
   name: z.string(),
   short: z.string(),
-  /** A seminar to choose from `variants` options (НИС). */
   variants: z.number().optional(),
 });
 export type Discipline = z.infer<typeof DisciplineSchema>;
@@ -165,7 +164,6 @@ const listModules = (modules: readonly number[]): string => {
     : `${modules.slice(0, -1).join(", ")} и ${String(last)}`;
 };
 
-/** «аттестация в 2 и 4 модулях»; empty when the discipline has none. */
 export const attestationText = (modules: readonly number[]): string => {
   if (modules.length === 0) {
     return "";
@@ -209,7 +207,7 @@ export const creditSums = (curriculum: Curriculum): CreditSums => {
 export const creditsText = (credits: number): string =>
   `${String(credits)} ${plural(credits, ["кредит", "кредита", "кредитов"])}`;
 
-/** «28 ч · 3,5 ч/нед — 14% часов модуля · 8 кредитов за год» (the bar hint; the share does not depend on the module's length). */
+/** The share in the bar tooltip is independent of module length. */
 export const barTitle = (
   row: Discipline,
   index: number,

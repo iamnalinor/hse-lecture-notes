@@ -1,22 +1,7 @@
-"""Банк вопросов генератора билетов: `prep/<course>/<prep>-bank.yaml` рядом со страницей подготовки.
+"""Validate ticket banks and export the question data used by the site.
 
-Формат — context/markup.md §11 («Банк билетов»). Здесь общее для линтера и сборки:
-
-- `load` — чтение YAML (двойные кавычки с `\\` запрещены: YAML съедает обратную косую черту);
-- `check_schema` — структура, уникальность, виды вопросов, темы, метки ответов, хватает ли вопросов;
-- `snippets_markdown` / `check_snippets` — тексты вопросов и ответов одним Markdown-документом: линтер
-  проверяет его AST (структуру, формулы, ссылки);
-- `snippets_marked` / `split_rendered` — те же тексты между метками `<!--BANK …-->`: сборка дописывает их
-  в конец страницы и рендерит тем же pandoc + filters/notes.lua, что и саму страницу (ссылки, тире,
-  неразрывные пробелы — как на странице), и вырезает обратно;
-- `missing_proofs` — у вопросов видов с `proofs: true` должно найтись доказательство;
-- `export` — `bank.json` для сайта: тексты в HTML, у каждой метки ответа — документ, где лежит блок
-  (`week_id` лекции или id страницы подготовки).
-
-В PDF банк не попадает: на бумаге генератора нет.
+See context/markup.md for the YAML format and the rules shared by the linter and build.
 """
-
-from __future__ import annotations
 
 import json
 import re
@@ -31,20 +16,18 @@ import yaml
 BANK_SUFFIX = "-bank.yaml"
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 TOP_KEYS = {"about", "ticket", "questions"}
-# раздел страницы {#sec:<prep>:generator}: на сайте в нём генератор, в PDF — ссылка на сайт
 GENERATOR_SECTION = "generator"
 TICKET_KEYS = {"kind", "title", "count", "points", "proofs"}
-# значения, которые обрезает неэкранированный « #» (YAML считает его комментарием)
 TEXT_KEYS = {"about", "text", "answer", "title"}
 QUESTION_KEYS = {"id", "kind", "topic", "text", "refs", "answer"}
-# ответом может быть блок, формула или рисунок; раздел целиком — слишком много для карточки вопроса
+# A reference should fit on a question card, so a whole section is too broad.
 NOT_AN_ANSWER = {"section"}
 MARK_RE = re.compile(r"<!--BANK (\S+)-->")
 END_MARK = "<!--BANK-END-->"
 MIN_ONE_OF_OPTIONS = 2
-SIMILAR_TICKETS_FACTOR = 3  # вопросов вида меньше, чем 3 × count, — билеты будут похожи
+SIMILAR_TICKETS_FACTOR = 3
 
-Bank = dict[str, Any]  # содержимое <prep>-bank.yaml
+Bank = dict[str, Any]
 
 
 class BankError(Exception):
@@ -57,7 +40,7 @@ def bank_path(prep_md: Path) -> Path:
 
 
 def _double_quoted_backslashes(text: str) -> list[str]:
-    """Строки в "…" с обратной косой чертой: `"\\varepsilon"` дает вертикальную табуляцию, `"\\neq"` — перевод строки."""
+    """Find double-quoted YAML strings where a backslash can be interpreted as an escape."""
     return [
         f"строка {_start_mark(node).line + 1}"
         for node in _scalars(yaml.compose(text))
@@ -66,7 +49,7 @@ def _double_quoted_backslashes(text: str) -> list[str]:
 
 
 def _start_mark(node: yaml.Node) -> yaml.Mark:
-    # у узла, который вернул compose, позиция всегда есть; тип в PyYAML — Optional
+    # PyYAML types the mark as optional, but compose sets it on these nodes.
     assert node.start_mark is not None
     return node.start_mark
 
@@ -89,7 +72,7 @@ def _scalars(node: yaml.Node | None) -> list[yaml.ScalarNode]:
 
 
 def _truncated_by_comment(text: str) -> list[str]:
-    """`text: a # b` — YAML читает «a», а « # b» молча считает комментарием."""
+    """Detect unquoted values that YAML would silently truncate at an inline comment."""
     bad = []
 
     def walk(node: yaml.Node) -> None:
@@ -144,14 +127,12 @@ def load(path: Path) -> Bank:
 
 @dataclass
 class Labels:
-    """Что знает проверка: метки конспектов курса (`id → {type, week_id, …}`) и свои метки страницы."""
-
     notes: dict[str, dict[str, Any]]
     own: dict[str, str]  # id → type (section, remark, problem…)
 
 
 def ticket_parts(ticket: list[Any]) -> tuple[list[tuple[str, Any]], list[str]]:
-    """Все пункты билета с местом для сообщений; `one_of` — варианты пункта, из них сайт берет один."""
+    """Yield ticket parts with their diagnostic locations, including every one_of alternative."""
     parts: list[tuple[str, Any]] = []
     errors: list[str] = []
     for i, entry in enumerate(ticket, 1):
@@ -176,7 +157,6 @@ def ticket_parts(ticket: list[Any]) -> tuple[list[tuple[str, Any]], list[str]]:
 
 
 def _check_ticket_part(where: str, entry: Any, kinds: dict[str, int], errors: list[str]) -> None:
-    """Один пункт билета; объявленный вид попадает в `kinds` (вид → count)."""
     if not isinstance(entry, dict):
         errors.append(f"{where}: нужен словарь kind, title, count, points")
         return
@@ -223,7 +203,6 @@ def _check_question_answer(where: str, q: Bank, labels: Labels, errors: list[str
 def _check_question(
     i: int, q: Any, exam: str, labels: Labels, kinds: dict[str, int], seen: set[str], errors: list[str]
 ) -> Bank | None:
-    """Один вопрос; возвращает его, если вид объявлен в билете (для подсчета вопросов вида)."""
     if not isinstance(q, dict):
         errors.append(f"questions[{i}]: нужен словарь")
         return None
@@ -250,7 +229,6 @@ def _check_question(
 
 
 def _check_coverage(kinds: dict[str, int], per_kind: dict[str, list[Bank]]) -> tuple[list[str], list[str]]:
-    """Хватает ли вопросов каждого вида на билет и на разнообразие билетов."""
     errors: list[str] = []
     warnings: list[str] = []
     for kind, count in kinds.items():
@@ -269,7 +247,7 @@ def _check_coverage(kinds: dict[str, int], per_kind: dict[str, list[Bank]]) -> t
 
 
 def check_schema(bank: Bank, exam: str, labels: Labels) -> tuple[list[str], list[str]]:
-    """(ошибки, предупреждения) по структуре банка; тексты проверяются отдельно (по AST)."""
+    """Return schema errors and warnings. Markdown snippets are validated separately."""
     errors: list[str] = []
     errors.extend(f"неизвестный ключ {k!r} (есть ticket и questions)" for k in sorted(set(bank) - TOP_KEYS))
     if "about" in bank and (not isinstance(bank["about"], str) or not bank["about"].strip()):
@@ -300,7 +278,6 @@ def check_schema(bank: Bank, exam: str, labels: Labels) -> tuple[list[str], list
 
 
 def snippets_markdown(bank: Bank) -> str:
-    """Тексты вопросов и ответов: каждый — div `#<id>--text` или `#<id>--answer`."""
     parts = [
         f"::: {{#{q['id']}--{field}}}\n{q[field].strip()}\n:::\n"
         for q in bank.get("questions") or []
@@ -316,7 +293,7 @@ def snippet_ast(markdown: str, fmt: str) -> dict[str, Any]:
 
 
 def check_snippets(ast: dict[str, Any]) -> list[str]:
-    """Каждый текст — ровно один div `#<id>--<поле>`; лишнее `:::` внутри текста ломает разбор."""
+    """Require one wrapper div per snippet. An inner fence can close the wrapper early."""
     return [
         "текст вопроса не разобрался в отдельный блок: лишняя строка ::: в text или answer?"
         for b in ast["blocks"]
@@ -325,7 +302,6 @@ def check_snippets(ast: dict[str, Any]) -> list[str]:
 
 
 def snippets_marked(bank: Bank) -> str:
-    """Тексты между `<!--BANK <id>:<поле>-->` и `<!--BANK-END-->`, для рендера в конце страницы."""
     parts = [
         f"<!--BANK {q['id']}:{field}-->\n\n{q[field].strip()}\n\n{END_MARK}\n"
         for q in bank["questions"]
@@ -336,7 +312,7 @@ def snippets_marked(bank: Bank) -> str:
 
 
 def split_rendered(page_html: str) -> dict[str, str]:
-    """HTML страницы с дописанными текстами → `<id>:<поле> → HTML` (по меткам из `snippets_marked`)."""
+    """Extract rendered snippets keyed by question ID and field using the bank markers."""
     out = {}
     for m in MARK_RE.finditer(page_html):
         end = page_html.find(END_MARK, m.end())
@@ -347,10 +323,9 @@ def split_rendered(page_html: str) -> dict[str, str]:
 
 
 def missing_proofs(bank: Bank, exam: str, has_proof: Callable[[str], bool]) -> list[str]:
-    """Вопросы видов с `proofs: true` без доказательства в ответе.
+    """Report questions whose ticket category requires a proof but whose answer lacks one.
 
-    Доказательство есть, если есть свой `answer`, ход доказательства `rem:<exam>:proof-…`, задача (с
-    решением) или блок конспекта, за которым идет `::: proof` (`has_proof(метка)`; сайт покажет его).
+    An explicit answer, a proof outline, a problem solution, or a lecture proof satisfies the requirement.
     """
     kinds = {t["kind"] for _, t in ticket_parts(bank["ticket"])[0] if t.get("proofs")}
     errors = []
@@ -384,7 +359,7 @@ def export(
     own: list[dict[str, Any]],
     rendered: dict[str, str],
 ) -> Bank:
-    """bank.json: `own` — метки страницы из её meta.json, `rendered` — из `split_rendered`."""
+    """Export bank.json using the preparation page metadata and pre-rendered snippets."""
     own_ids = {e["id"] for e in own}
     topics = {
         e["id"].removeprefix(f"sec:{exam}:"): e["title"]

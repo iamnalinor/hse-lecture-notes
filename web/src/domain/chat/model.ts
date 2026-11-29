@@ -130,7 +130,6 @@ export const parseDocContext = (pathname: string): ChatDocContext => {
     : { course: course.id, docId };
 };
 
-/** Formats remaining time until `targetMs` in Russian, e.g. «12 часов 37 минут». */
 export const formatRemainingDuration = (targetMs: number, nowMs: number): string => {
   const diffMin = Math.max(1, Math.ceil((targetMs - nowMs) / 60_000));
   const hours = Math.floor(diffMin / 60);

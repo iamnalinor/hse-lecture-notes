@@ -1,20 +1,9 @@
 /// <reference lib="webworker" />
-/**
-Offline support. `scripts/build-sw.ts` bundles this into `dist/sw.js` with the build's VERSION
-inlined (the manifest itself is a separate file, so the worker that browsers re-check every
-minute stays tiny). Any change of any file changes VERSION → the page offers to reload.
-
-- install: fetch the manifest of this version; download the shell and shared data whose content
-  changed since the cached copy into a staging cache (the old worker keeps serving meanwhile);
-- activate: drop cached files whose content changed or that are gone, move the staged files in;
-- fetch: navigations to a page this version knows get the cached app shell, unless `sw.js` on the
-  network has changed (checked for up to 1.5 s); then, and for a page this version does not know (a
-  new lecture), the page comes from the network, and that tab gets everything from the network
-  until it adopts the new worker (`sw-registration.ts`); known files are served from the cache and cached
-  on first use (lecture notes are never downloaded until opened, or until the page downloads all of
-  them: «Скачать все» or the background download on Wi-Fi, whose requests carry BACKGROUND_HEADER
-  and go to the network at low priority); PDFs and the rest go to network.
-*/
+/** The build inlines only the version in the worker and keeps the manifest separate.
+Install stages changed shared files while the current worker serves requests. Activation replaces
+them and removes obsolete entries. Known document paths use the cached shell. A newer worker
+or an unknown route sends the tab to the network until it adopts the update.
+Documents are cached on demand, and background download requests use a lower priority. */
 import {
   BACKGROUND_HEADER,
   type CachedHashes,

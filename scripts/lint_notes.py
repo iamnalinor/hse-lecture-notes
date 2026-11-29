@@ -1,13 +1,8 @@
-"""Проверки конспекта лекции (notes/<course>/NN_mmmDD_slug.md)."""
-
-from __future__ import annotations
-
 import datetime as dt
 import re
 from pathlib import Path
 from typing import Any
 
-import build
 from lint_common import (
     EQ_LABEL_RE,
     PREFIX,
@@ -26,12 +21,13 @@ from lint_common import (
     split_sections,
     walk,
 )
+from notes_build.common import SYNCED_PARTS, read_front_matter
 
 MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
 FILE_RE = re.compile(r"^(\d{2})_([a-z]{3})(\d{2})_([a-z0-9]+(?:_[a-z0-9]+){0,2})$")
 LABEL_RE = re.compile(r"^(def|ax|thm|lem|prop|cor|ex|rem|prob|fig|eq|sec):lec(\d{2}):[a-z0-9][a-z0-9-]*$")
 REQUIRED_META = ["course", "lecture", "date", "title"]
-SUMMARY_ITEMS = range(3, 9)  # «Итоги»: 3–8 пунктов
+SUMMARY_ITEMS = range(3, 9)
 
 
 def check_name_and_date(
@@ -65,7 +61,6 @@ def check_name_and_date(
 
 
 def check_sections(rep: Report, rel: str, blocks: list[Node], has_practice: bool) -> dict[str, list[Node]]:
-    """Обязательные разделы и их содержимое; возвращает разделы верхнего уровня по названию."""
     required = ["Контекст", "После прочтения ты сможешь", "Теория"]
     if has_practice:
         required.append("Практика")
@@ -112,7 +107,7 @@ def _check_synced(rep: Report, rel: str, meta: Meta) -> None:
     valid = (
         isinstance(synced, list)
         and synced
-        and all(isinstance(v, str) and v in build.SYNCED_PARTS for v in synced)
+        and all(isinstance(v, str) and v in SYNCED_PARTS for v in synced)
         and len(set(synced)) == len(synced)
         and "lecture" in synced
     )
@@ -182,7 +177,7 @@ def _check_node(rep: Report, rel: str, n: Node, course_labels: dict[str, Any], l
 
 
 def lint_notes(path: Path, rel: str, cfg: dict[str, Any], labels: Labels, rep: Report) -> None:
-    meta = build.read_front_matter(path)
+    meta = read_front_matter(path)
     course = path.parent.name
     for k in REQUIRED_META:
         if meta.get(k) in (None, ""):

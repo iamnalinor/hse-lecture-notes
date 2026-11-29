@@ -23,7 +23,6 @@ type BulkProps = {
   readonly onChange: (chosen: ReadonlySet<string>) => void;
 };
 
-/** «Выбрать все» / «Сбросить все» as one segmented control: two halves of a pill, the one that would change nothing greyed. */
 const BulkButtons = ({ chosen, onChange, topics }: BulkProps) => (
   <span className="inline-flex divide-x divide-rule overflow-hidden rounded-full border border-rule bg-card">
     <button
@@ -49,11 +48,6 @@ const BulkButtons = ({ chosen, onChange, topics }: BulkProps) => (
   </span>
 );
 
-/**
-Which topics a generated set may come from: all by default; a press turns one topic off or on (a
-turned-off chip is also struck through, not only paler). Always open and compact: a line with the
-count and «Выбрать все / Сбросить все», then small chips.
-*/
 export const TopicFilter = ({ chosen, names, onChange, topics }: Props) => {
   const toggle = (topic: string): void => {
     const next = new Set(chosen);

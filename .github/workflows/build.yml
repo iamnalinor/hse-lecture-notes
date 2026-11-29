@@ -2,7 +2,7 @@ name: Build notes
 
 on:
   push:
-    branches: ['**']   # на любой ветке — PDF в artifacts; релиз latest — только из main
+    branches: ['**']   # Upload PDFs for every branch. Publish the latest release from main.
     tags-ignore: ['**']
   pull_request:
   workflow_dispatch:
@@ -117,13 +117,10 @@ jobs:
             [[ -f "dist/$asset" ]] || gh release delete-asset latest "$asset" --yes
           done
 
-  # Превью сайта для PR: тот же сайт, что собирает Pages, но из артефактов этого запуска.
-  # Загружается новой версией (не деплоем) в Cloudflare Worker со статическими ассетами
-  # (Worker создан вручную) с алиасом pr-<N>, собранной с BASE_PATH=/pr-<N>/. Открывается по адресу
-  # https://hse-preview.nalinor.dev/pr-<N>/: маршрутизатор backend/preview/ проксирует путь в алиас. Один домен на все
-  # PR — его один раз прописывают в Telegram Login, Turnstile и ALLOWED_ORIGINS API чата.
-  # Продакшен Worker'а не меняется. Ссылка — комментарием в PR, обновляется на каждый пуш.
-  # PR из форков не деплоятся: им не положены секреты.
+  # Upload PR assets as a Worker version with alias pr-<N>. backend/preview/ routes
+  # /pr-<N>/ to that alias. One preview domain can be allowlisted for Telegram Login,
+  # Turnstile, and the chat API. Separate versions leave the production deployment intact.
+  # Fork PRs lack the Cloudflare credentials needed to upload.
   preview:
     name: Site preview
     needs: build
@@ -176,10 +173,8 @@ jobs:
           find public/data -name index.html -delete
           bun run scripts/validate-chat-config.ts
           bun run build
-          # Превью не должно попадать в поиск
           printf '/*\n  X-Robots-Tag: noindex\n' > dist/_headers
           printf 'User-agent: *\nDisallow: /\n' > dist/robots.txt
-          # Worker без кода, только статические ассеты; конфиг нужен лишь превью
           cat > wrangler.jsonc <<JSON
           {
             "name": "$WORKER",
@@ -206,7 +201,7 @@ jobs:
           URL: ${{ env.PREVIEW_URL }}
           PR: ${{ github.event.pull_request.number }}
         run: |
-          # Новая версия раскатывается по Cloudflare не сразу: все проверки повторяются вместе до ~3 минут
+          # Cloudflare distributes the new version asynchronously, so retry the full smoke check.
           check() {
             curl --fail --silent "${URL}data/courses.json" >/dev/null || { echo "нет data/courses.json"; return 1; }
             local shell="$RUNNER_TEMP/preview-shell.html" module mime

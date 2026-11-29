@@ -1,6 +1,5 @@
-/* The middle dot «·» (U+00B7) in all four files is raised to the middle of the cap height:
-   the original sat ~0.05em low beside digits and capitals («Лекция 12 · 25.11»). Redo this
-   after replacing the fonts: translate glyph periodcentered by capHeight/2 − its bbox centre. */
+/* These fonts center the middle dot (U+00B7) at half the cap height.
+   After replacing the fonts, shift periodcentered by capHeight/2 minus its bounding-box center. */
 @font-face {
   font-family: "HSE Sans";
   font-weight: 400;

@@ -26,7 +26,7 @@ by default), `highlightFrom` — the first day the prep is drawn in the accent c
 A prep without `date` (an event not announced yet) has none of the three days: see `undatedPreps`.
 `bank` — the page has a ticket bank (`bank.json`, see `TicketBankSchema`) and shows the ticket generator.
 */
-/** Default accent lead before the event day; the build uses the same (`HIGHLIGHT_DAYS` in `scripts/build.py`). */
+/** Default accent lead before the event day; the build uses the same (`HIGHLIGHT_DAYS` in `scripts/notes_build/site_data.py`). */
 const HIGHLIGHT_DAYS = 14;
 
 const PrepEntrySchema = z
@@ -50,7 +50,6 @@ const PrepEntrySchema = z
       quiz_topic: quizTopic,
       ...rest
     }) => {
-      // only a quiz has a number and a topic (`prepName`): «Квиз 4», «Квиз 4 (О-символика)»
       const named = {
         ...rest,
         ...(!(quizNumber === null || quizNumber === undefined) && { quizNumber }),
@@ -72,7 +71,7 @@ export type PrepEntry = z.infer<typeof PrepEntrySchema>;
 export const CatalogSchema = z.object({
   lectures: z.record(z.string(), z.array(LectureEntrySchema)),
   preps: z.record(z.string(), z.array(PrepEntrySchema)).default({}),
-  /** Courses that have the «План учебной дисциплины» page (`program/<course>.md`). */
+  /** Courses with a syllabus in `program/<course>.md`. */
   programs: z.array(z.string()).default([]),
 });
 

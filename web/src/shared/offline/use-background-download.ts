@@ -18,7 +18,7 @@ import { whenOnOwnWorker } from "./sw-registration.ts";
 const finishedVersions = new Set<string>();
 
 type Options = {
-  /** «Скачать все» runs (or ran): it takes over. */
+  /** A manual download takes precedence over the background download. */
   readonly isManual: boolean;
   /** `undefined` until known, or when the page has no controlling worker to store the files. */
   readonly manifest: OfflineManifest | undefined;

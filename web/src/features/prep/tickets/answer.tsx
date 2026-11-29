@@ -54,12 +54,8 @@ const SourceLink = ({
   );
 };
 
-/**
-«Ответ»: one answer, written out. The own answer comes first, then the content of each
-referenced block without its card — a statement with its proof, a problem's answer and solution — so
-the parts read as one text; where the blocks live is only a row of links under it. A lecture proof is
-left out where the page gives its own outline of it (`refsWithProof`).
-*/
+/** Render referenced blocks inline after the answer and link to their sources below.
+Omit a lecture proof when the prep page provides its own outline in `refsWithProof`. */
 export const TicketAnswer = ({ answer, course, prepId, refs, withProofs }: Props) => {
   const labels = useLabelIndex()[course];
   const proved = refsWithProof(refs, prepId);

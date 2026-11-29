@@ -26,13 +26,8 @@ const PAGES = {
 
 const page = (path: string, load: Page): RouteObject => ({ lazy: async () => await load(), path });
 
-/**
-The catalog (every page) and the KaTeX macros (every formula) are in the cache before a page renders, so the page
-never suspends on them. A Suspense fallback, once shown, stays for at least 300 ms in React 19 even if the data
-comes a moment later: on the first load the «Курсы» section appeared that much after the slogan. Until this
-resolves the router shows `HydrateFallback` (first load) or the skeleton (`isSwitching` in `AppShell`); with
-the data cached it resolves at once.
-*/
+/** Prefetch the catalog and KaTeX macros before rendering to avoid React 19's minimum
+Suspense fallback duration of 300 ms. The router shows its own skeleton while prefetching. */
 const loadSharedData = async (queryClient: QueryClient): Promise<null> => {
   const macros = async (): Promise<void> => {
     try {

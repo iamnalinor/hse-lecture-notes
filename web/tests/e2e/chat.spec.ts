@@ -591,7 +591,6 @@ test("«Ничего не нашлось» offers the chat: a new thread with th
   await page.getByRole("button", { name: "Спросить в чате" }).click();
   const input = page.getByRole("textbox", { name: "Сообщение в чат" });
   await expect(input).toHaveValue("несуществующий термин");
-  // the page's last thread («Почему так?») is not the one that opened
   await expect(page.locator(".ai-user")).toHaveCount(0);
   expect(mock.sent).toHaveLength(0);
 });

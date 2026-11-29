@@ -96,7 +96,7 @@ const files: Record<string, string> = Object.fromEntries(
 );
 const docs = docsOf(paths);
 const docFiles = new Set(docs.flatMap((doc) => doc.files));
-// Pages serves gzip: the size on the wire, not on disk, is what «Скачать все» costs.
+// Pages serves gzip, so the download estimate uses the compressed size.
 const sizes: Record<string, number> = Object.fromEntries(
   paths.flatMap((file, index): [string, number][] => {
     const bytes = contents[index];

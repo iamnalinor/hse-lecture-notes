@@ -159,7 +159,7 @@ build/
 __pycache__/
 .pytest_cache/
 .ruff_cache/
-# чужие материалы не коммитим: агенты скачивают их по context/sources.md
+# Download third-party course materials as described in context/sources.md.
 sources/*
 !sources/README.md
 

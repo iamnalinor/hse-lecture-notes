@@ -209,7 +209,6 @@ const PREP_GENITIVE: Readonly<Record<string, string>> = {
   exam: "экзамена",
 };
 
-/** «КР 1 по алгебре»: what the chat shows next to the generated problems. */
 export function bankTitle(course: string, prepId: string): string {
   const match = /^([a-z]+)(\d*)$/.exec(prepId);
   const kind = match === null ? undefined : PREP_GENITIVE[match[1] ?? ""];

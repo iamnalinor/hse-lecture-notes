@@ -82,7 +82,6 @@ const attachedTo = (element: Element): readonly Element[] => {
 export type AnswerPart = {
   /** The block's content: the statement (and its proof), a problem's answer and solution. */
   readonly html: string;
-  /** What the link under the answer is called: «Теорема 6.26 (критерий обратимости)». */
   readonly name: string;
 };
 

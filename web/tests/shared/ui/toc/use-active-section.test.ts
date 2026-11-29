@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { findById } from "#web/shared/ui/dom.ts";
 import { useActiveSection } from "#web/shared/ui/toc/use-active-section.ts";
 
-/** «Теория» holds its subsections, as pandoc's `--section-divs` nests them. */
+/** Pandoc's `--section-divs` nests subsections inside their parent section. */
 const IDS = ["context", "theory", "sarrus", "skew", "practice"];
 
 /** Viewport 800px high: the reading line is at 200px. */
@@ -50,7 +50,7 @@ const render = (url = "/") => {
 /** Nothing has been read yet: every section starts below the reading line. */
 const BELOW = { context: 300, practice: 1800, sarrus: 900, skew: 1200, theory: 800 };
 
-/** Read up to «Кососимметричность»; «Практика» is short and sits on screen below it. */
+/** The short next section is visible below the active subsection. */
 const AT_SKEW = { context: -900, practice: 500, sarrus: -500, skew: -100, theory: -600 };
 
 describe("useActiveSection", () => {
@@ -74,7 +74,7 @@ describe("useActiveSection", () => {
 
   it("stays on the section while its heading is on screen", () => {
     const { result } = render();
-    // «Теория» near the top, «Саррюс» right under it and already past the line.
+    // The first subsection has already crossed the reading line.
     scroll({ ...BELOW, context: -500, sarrus: 145, theory: 80 });
     expect(result.current.active).toBe("theory");
   });
@@ -104,7 +104,7 @@ describe("useActiveSection", () => {
   });
 
   it("highlights the section jumped to even if it cannot reach the line", () => {
-    // The end of the page: the jump to «Практика» could only bring it up to 500px.
+    // A jump near the page end can scroll the target only as far as 500px.
     layout(AT_SKEW);
     const { result } = render("/#practice");
     expect(result.current.active).toBe("practice");

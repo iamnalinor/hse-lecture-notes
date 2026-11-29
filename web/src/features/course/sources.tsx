@@ -22,7 +22,6 @@ export const CourseSources = ({ course }: { readonly course: CourseId }) => (
   </section>
 );
 
-/** «Автор, Название — для чего», the title linked when the source is public. */
 function SourceLine({ source }: { readonly source: Source }) {
   const title =
     source.url === undefined ? (

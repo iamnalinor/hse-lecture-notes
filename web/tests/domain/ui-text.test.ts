@@ -9,7 +9,7 @@ const SOURCES = import.meta.glob<string>("../../src/**/*.{json,ts,tsx}", {
 
 /** Every word of the sources, lowercase, with its file. */
 const WORDS = Object.entries(SOURCES)
-  // search.ts normalises «ё» → «е» in code: the letter is the data there
+  // search.ts folds Cyrillic yo into ye, so it must include the literal characters.
   .filter(([file]) => !file.endsWith("/domain/search.ts"))
   .flatMap(([file, text]) =>
     text
@@ -21,7 +21,7 @@ const WORDS = Object.entries(SOURCES)
       .toArray(),
   );
 
-/** «ё» only where «е» changes the meaning (`context/style/writing-ru.md`, Т27), and in proper names. */
+/** The Russian style guide permits Cyrillic yo for disambiguation and in proper names. */
 const YO_WORDS = new Set([
   "всё",
   "всём",

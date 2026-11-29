@@ -1,15 +1,7 @@
-/**
-Offline model shared by the service worker (`sw/service-worker.ts`), the build step that writes
-the manifest (`scripts/build-sw.ts`) and the page. Paths are relative to the site base.
-
-- `files`: every file the worker knows → content hash. A cached copy is valid only while its
-  hash (stored in the `HASH_HEADER` of the cached response) equals the one in the manifest.
-- `precache`: the shell and the shared data, downloaded when the worker installs.
-- `docs`: lecture notes, theory, the course program, glossaries and test preparation; cached only once
-  the reader opens them.
-- `sizes`: gzip size of every document file, the traffic of «Скачать все» (absent in manifests
-  cached before it was added).
-*/
+/** Offline manifest shared by the service worker, build script, and page.
+Paths are relative to the site base. The cached response's hash must match `files`.
+The worker downloads `precache` on install and caches `docs` as needed.
+Older manifests omit the gzip `sizes` used for download progress. */
 
 export type OfflineDocKind = "notes" | "prep" | "program" | "theory";
 
@@ -90,10 +82,7 @@ export type OfflineCount = {
   readonly total: number;
 };
 
-/**
-Share of a file in the progress of «Скачать все»: its gzip size, or 1 for a manifest without sizes
-(then the progress counts files).
-*/
+/** Older manifests fall back to counting files for download progress. */
 export const fileWeight = (manifest: OfflineManifest, path: string): number =>
   manifest.sizes === undefined ? 1 : (manifest.sizes[path] ?? 0);
 

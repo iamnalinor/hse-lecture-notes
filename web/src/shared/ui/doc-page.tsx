@@ -15,11 +15,9 @@ type Props = {
   readonly courseName: string;
   /** More PDFs next to the main one (cheatsheets of a test). */
   readonly downloads?: readonly PdfDoc[] | undefined;
-  /** Last crumb and the title: «Теория». */
   readonly pageName: string;
   /** Document id of the PDF; omit when the page has none. */
   readonly pdfDoc?: string;
-  /** Link to a section of the page next to the PDF button: «К генератору билетов». */
   readonly jump?: undefined | { readonly hash: string; readonly label: string };
 };
 

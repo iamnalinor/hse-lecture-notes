@@ -47,7 +47,7 @@ describe("plural", () => {
     expect(plural(n, FORMS)).toBe(expected);
   });
 
-  // a fraction takes the genitive singular: «0,5 конспекта», «1,5 конспекта», «11,5 конспекта», «21,3 конспекта»
+  // Fractions take the genitive singular.
   it.each([0.5, 1.5, 2.5, 3.5, 5.5, 11.5, 21.3, 101.1, 111.9])("%d → конспекта", (n) => {
     expect(plural(n, FORMS)).toBe("конспекта");
   });
@@ -86,7 +86,6 @@ describe("readingMinutes", () => {
     const long = Array.from({ length: 260 }, () => "длиннейшее_слово_из_многих_букв").join(" ");
     expect(readingMinutes(`<p>${long}</p>`)).toBe(2);
     expect(readingMinutes(`<p>${words(130)}</p>\n<p>${words(130)}</p>`)).toBe(2);
-    // inline tags do not split a word: «мат<em>анализ</em>» is one word
     expect(readingMinutes(`<p>${words(129)} мат<em>анализ</em></p>`)).toBe(1);
   });
 

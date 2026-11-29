@@ -9,7 +9,6 @@ import { useReadingProgress } from "../use-reading-progress.ts";
 import { useActiveSection } from "./use-active-section.ts";
 
 type Props = {
-  /** Small caption above the list: «Лекция 4», «Теория». */
   readonly caption: string;
   /** Rough reading time of the whole document; without it there is no progress bar. */
   readonly minutes?: number;

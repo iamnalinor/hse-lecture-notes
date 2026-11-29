@@ -1,25 +1,3 @@
-/**
-Whether the site may save every document for offline use on its own, without the reader asking.
-
-Browsers do not say «metered» any more: the `metered` attribute was dropped from the Network
-Information spec in 2014 and nobody ships it. What Chromium exposes (`navigator.connection`):
-
-- `saveData` — the reader turned on data saving (Lite mode, «Экономия трафика», OS data saver).
-  Desktop and Android.
-- `type` — the link: `wifi`, `ethernet`, `cellular`, `bluetooth`, `wimax`, `mixed`, `other`,
-  `unknown`, `none`. Only on Android and ChromeOS; desktop Chrome leaves it `undefined`.
-- `effectiveType` — `slow-2g` … `4g`, an estimate of speed, not of cost. Desktop and Android.
-
-Firefox and Safari have no `navigator.connection`.
-
-On a phone or tablet the rule is conservative: download in the background only when the browser
-positively says the link is Wi-Fi or Ethernet, the reader did not ask to save data and the link is
-not crawling; anything unknown means «do not». On a desktop (fine pointer with hover) the link is
-Wi-Fi or a cable nearly always, so an unknown link (desktop Chrome, Firefox, Safari) is fine; a link
-the browser names as cellular, data saving or a crawling link still stop it (owner's decision,
-November 2026). «Скачать все» stays the way to save everything by hand.
-*/
-
 /** The part of `NetworkInformation` the rule reads; every field may be absent. */
 export type ConnectionInfo = {
   readonly effectiveType?: string | undefined;
@@ -39,6 +17,8 @@ const isSlow = (connection: ConnectionInfo): boolean =>
 
 type Device = { readonly isDesktop?: boolean };
 
+/** Mobile background downloads require a known Wi-Fi or Ethernet connection.
+Desktop browsers can omit the connection type, so allow unknown connections there. */
 export const canAutoDownload = (
   connection: ConnectionInfo | undefined,
   { isDesktop = false }: Device = {},

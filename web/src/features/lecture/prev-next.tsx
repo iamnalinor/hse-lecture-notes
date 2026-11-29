@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import type { LectureEntry } from "#web/domain/schemas.ts";
 
 import { shortDate } from "#web/domain/dates.ts";
+import { NO_DOCUMENT_BACK } from "#web/domain/navigation.ts";
 import { paths } from "#web/domain/paths.ts";
 import { ChevronIcon, ChevronLeftIcon } from "#web/shared/ui/icons.tsx";
 
@@ -24,7 +25,7 @@ export const PrevNext = ({ course, next, prev }: Props) => (
     {prev === undefined ? (
       <span className="hidden sm:block" />
     ) : (
-      <Link className={CARD} to={paths.lecture(course, prev.weekId)}>
+      <Link className={CARD} state={NO_DOCUMENT_BACK} to={paths.lecture(course, prev.weekId)}>
         <span className="shrink-0 text-muted group-hover:text-ink">
           <ChevronLeftIcon size={20} />
         </span>
@@ -32,7 +33,11 @@ export const PrevNext = ({ course, next, prev }: Props) => (
       </Link>
     )}
     {next !== undefined && (
-      <Link className={`${CARD} sm:text-right`} to={paths.lecture(course, next.weekId)}>
+      <Link
+        className={`${CARD} sm:text-right`}
+        state={NO_DOCUMENT_BACK}
+        to={paths.lecture(course, next.weekId)}
+      >
         <Card dir="Следующая" lecture={next} />
         <span className="shrink-0 text-muted group-hover:text-ink">
           <ChevronIcon size={20} />

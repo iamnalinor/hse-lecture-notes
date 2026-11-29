@@ -20,7 +20,6 @@ type Drawn = { readonly parts: readonly TicketPart[]; readonly serial: number };
 /** A test (`krN`) has variants, a colloquium has tickets. */
 const isTest = (prepId: string): boolean => prepId.startsWith("kr");
 
-/** Read out to screen readers when a new set appears: «Билет 2: 9 вопросов», «Вариант 2: 8 вопросов». */
 const announce = (drawn: Drawn, prepId: string): string => {
   const count = drawn.parts.flatMap((part) => part.questions).length;
   const noun = isTest(prepId) ? "Вариант" : "Билет";
@@ -113,12 +112,6 @@ const GenerateButton = ({
   </button>
 );
 
-/**
-The ticket generator of a colloquium page (on a test page — of variants): «Сгенерировать» draws a
-random ticket in the format of the bank's `ticket` from the bank (`prep/<course>/<prep>-bank.yaml`); each question opens its answer
-in place. Nothing goes into the URL: a ticket lives until the next one. The chosen topics are kept
-in `localStorage` (`useChosenTopics`).
-*/
 export const TicketGenerator = ({ course, prepId }: Props) => {
   const { data: bank, isError } = useQuery(ticketBankQuery(course, prepId));
   const [drawn, setDrawn] = useState<Drawn | undefined>(undefined);

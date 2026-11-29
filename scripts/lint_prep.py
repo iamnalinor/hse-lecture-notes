@@ -1,13 +1,8 @@
-"""Проверки подготовки к КР, коллоквиуму, экзамену или квизу и банка билетов рядом с ней."""
-
-from __future__ import annotations
-
 import datetime as dt
 import re
 from pathlib import Path
 from typing import Any
 
-import build
 import ticket_bank
 from lint_common import (
     EQ_LABEL_RE,
@@ -29,16 +24,16 @@ from lint_common import (
     text_of_block,
     walk,
 )
+from notes_build.common import MARKDOWN, PREP_FILES, PREP_IDS, prep_kind, read_front_matter
 
-# средняя часть — id страницы: kr1, colloq1, quiz-o-symbols (дефисы в ней однозначны: разделитель — «:»)
 PREP_LABEL_RE = re.compile(
     r"^(ex|rem|prob|fig|eq|sec):((?:kr|colloq|exam)\d+|quiz-[a-z0-9][a-z0-9-]*):[a-z0-9][a-z0-9-]*$"
 )
 TYPE_OF_PREFIX = {v: k for k, v in PREFIX.items()} | {"fig": "figure", "eq": "equation", "sec": "section"}
 ISO_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 PREP_GONE = re.compile(r"(Вопросы для самопроверки|Самопроверка|Блиц)", re.IGNORECASE)
-EVENT_GENITIVE = {"colloq": "коллоквиума", "exam": "экзамена", "quiz": "квиза"}  # по умолчанию — КР
-FIRST_SECTION = {"colloq": "О коллоквиуме", "exam": "Об экзамене", "quiz": "О квизе"}  # по умолчанию — КР
+EVENT_GENITIVE = {"colloq": "коллоквиума", "exam": "экзамена", "quiz": "квиза"}
+FIRST_SECTION = {"colloq": "О коллоквиуме", "exam": "Об экзамене", "quiz": "О квизе"}
 
 
 def _blank(value: object) -> bool:
@@ -51,7 +46,7 @@ def _parse_dates(rep: Report, rel: str, meta: Meta) -> dict[str, dt.date]:
         value = meta.get(k)
         if _blank(value):
             continue
-        # сайт сравнивает даты как строки, поэтому только YYYY-MM-DD: ни 20261023, ни время
+        # The site compares dates lexicographically.
         if type(value) is dt.date:
             dates[k] = value
         elif isinstance(value, str) and ISO_DATE_RE.fullmatch(value):
@@ -72,7 +67,6 @@ def _check_dates(rep: Report, rel: str, meta: Meta, event: str) -> None:
                 rep.err(rel, f"{k} без date: у неактивной подготовки (без даты) дней активности нет")
     if "date" in dates and "active_until" in dates and dates["active_until"] < dates["date"]:
         rep.err(rel, f"active_until={dates['active_until']} раньше даты {event} {dates['date']}")
-    # выделение цветом на сайте идет с highlight_from до последнего активного дня включительно
     last_day = dates.get("active_until") or dates.get("date")
     if "highlight_from" in dates and last_day is not None and dates["highlight_from"] > last_day:
         rep.err(
@@ -83,7 +77,6 @@ def _check_dates(rep: Report, rel: str, meta: Meta, event: str) -> None:
 
 
 def _check_quiz_fields(rep: Report, rel: str, meta: Meta, kind: str) -> None:
-    # номер квиза — из таблицы планирования курса, его имя на сайте («Квиз 4»); тема — в скобках
     if kind == "quiz" and _blank(meta.get("quiz_topic")):
         rep.err(rel, "в front matter нет поля quiz_topic (тема квиза: на сайте «Квиз 4 (<тема>)»)")
     elif kind != "quiz" and not _blank(meta.get("quiz_topic")):
@@ -100,7 +93,6 @@ def _check_quiz_fields(rep: Report, rel: str, meta: Meta, kind: str) -> None:
 
 
 def _own_labels(blocks: list[Node]) -> set[str]:
-    """Метки, объявленные на самой странице подготовки."""
     own: set[str] = set()
 
     def collect(n: Node) -> None:
@@ -116,8 +108,6 @@ def _own_labels(blocks: list[Node]) -> set[str]:
 
 
 class _PrepNodeChecker:
-    """Проверки узлов страницы подготовки: метки вида тип:<exam>:slug, ref= на конспекты, формулы."""
-
     def __init__(
         self, rep: Report, rel: str, exam: str, course_labels: dict[str, Any], own: set[str]
     ) -> None:
@@ -179,7 +169,6 @@ class _PrepNodeChecker:
 
 
 def _has_ticket_subsection(blocks: list[Node]) -> bool:
-    """В разделе «# Билеты» есть хотя бы один билет уровня «## »."""
     in_tickets = False
     for b in blocks:
         if is_h1(b):
@@ -196,12 +185,9 @@ def _check_outline(rep: Report, rel: str, blocks: list[Node], kind: str) -> None
     first = FIRST_SECTION.get(kind, "О контрольной")
     if not h1 or h1[0] != first:
         rep.err(rel, f"первый раздел — «# {first}»")
-    # себя проверяют генератором билетов (context/prompts/prep.md → «На странице нет»)
     for title in h1 + h2:
         if PREP_GONE.match(title):
             rep.err(rel, f"раздела «{title}» на странице подготовки нет: тренируются генератором билетов")
-    # коллоквиум — устная теория: «# Билеты» (новая схема) или «## Что нужно знать» (старая)
-    # экзамен — «# Билеты» и/или «# Задачи»; КР/квиз — «# Задачи» (новая схема) или «## Прототипы» (старая)
     if kind == "colloq" and "Билеты" not in h1 and "Что нужно знать" not in h2:
         rep.err(rel, "нет ни раздела «# Билеты», ни подраздела «## Что нужно знать»")
     elif kind == "exam" and "Билеты" not in h1 and "Задачи" not in h1:
@@ -215,7 +201,6 @@ def _check_outline(rep: Report, rel: str, blocks: list[Node], kind: str) -> None
 def _check_generator_section(
     rep: Report, rel: str, path: Path, exam: str, blocks: list[Node], own: set[str]
 ) -> None:
-    """На сайте генератор встает в раздел {#sec:<prep>:generator}; в PDF этот раздел — ссылка на сайт."""
     generator = f"sec:{exam}:{ticket_bank.GENERATOR_SECTION}"
     has_bank = ticket_bank.bank_path(path).exists()
     if has_bank and generator not in own:
@@ -225,7 +210,6 @@ def _check_generator_section(
     elif has_bank:
         last_id = [b["c"][1][0] for b in blocks if is_h1(b)][-1]
         if last_id != generator:
-            # «Источники» (context/prompts/facts.md, п. 7) — перед генератором: он последний и на сайте
             rep.warn(
                 rel, f"раздел {{#{generator}}} — последний на странице; «Источники» и остальное — перед ним"
             )
@@ -236,15 +220,10 @@ def _check_generator_section(
         )
 
 
-def lint_prep(path: Path, rel: str, cfg: dict[str, Any], labels: Labels, rep: Report) -> None:
-    """Подготовка к КР, коллоквиуму, экзамену или квизу (prep/<course>/krN.md, colloqN.md, examN.md, quiz-<slug>.md).
-
-    Свои метки prob:krN:… (prob:colloqN:…, prob:examN:…, prob:quiz-<slug>:…), теория — ref= на блоки конспектов.
-    """
-    meta = build.read_front_matter(path)
+def lint_prep(path: Path, rel: str, cfg: dict[str, Any], labels: Labels, rep: Report, *, src: Path) -> None:
+    meta = read_front_matter(path)
     course, exam = path.parent.name, path.stem
-    # date можно не ставить: событие еще не объявлено — страница есть, но неактивна (сайт: без дня,
-    # без цвета, не на главной); тогда active_until и highlight_from не к чему привязать
+    # An undated event still has a page, but stays out of date-based listings.
     for k in ("course", "title"):
         if _blank(meta.get(k)):
             rep.err(rel, f"в front matter нет поля {k}")
@@ -253,9 +232,9 @@ def lint_prep(path: Path, rel: str, cfg: dict[str, Any], labels: Labels, rep: Re
     if course not in cfg["courses"]:
         rep.err(rel, f"неизвестный курс {course}")
         return
-    if exam not in build.PREP_IDS:
-        rep.err(rel, f"имя файла подготовки — {build.PREP_FILES} (маршруты сайта)")
-    kind = build.prep_kind(exam)
+    if exam not in PREP_IDS:
+        rep.err(rel, f"имя файла подготовки — {PREP_FILES} (маршруты сайта)")
+    kind = prep_kind(exam)
     _check_quiz_fields(rep, rel, meta, kind)
     _check_dates(rep, rel, meta, EVENT_GENITIVE.get(kind, "КР"))
 
@@ -266,18 +245,18 @@ def lint_prep(path: Path, rel: str, cfg: dict[str, Any], labels: Labels, rep: Re
     check_texts(rep, rel, blocks)
     check_practice(rep, rel, blocks)
     _check_outline(rep, rel, blocks, kind)
-    lint_bank(path, course, exam, labels, own, rep)
+    lint_bank(path, course, exam, labels, own, rep, src=src)
     _check_generator_section(rep, rel, path, exam, blocks, own)
 
 
 class NotesProofs:
-    """Идет ли за блоком конспекта `::: proof` — сайт покажет его в ответе генератора билетов.
+    """Find lecture proofs using the same boundaries as the reader's extractBlock.
 
-    Как `extractBlock` на сайте: после блока пропускаются абзацы, поиск останавливается на следующем
-    нумерованном блоке или заголовке.
+    A heading or the next numbered block ends the search.
     """
 
-    def __init__(self, course_labels: dict[str, Any]) -> None:
+    def __init__(self, src: Path, course_labels: dict[str, Any]) -> None:
+        self.src = src
         self.labels = course_labels
         self.asts: dict[str, list[Node]] = {}
 
@@ -287,7 +266,7 @@ class NotesProofs:
             return False
         file = entry["file"]
         if file not in self.asts:
-            self.asts[file] = ast_of(build.SRC / file)["blocks"]
+            self.asts[file] = ast_of(self.src / file)["blocks"]
         return bool(proof_after(self.asts[file], label))
 
 
@@ -329,12 +308,13 @@ def _check_bank_snippet(rep: Report, where: str, snippet: Node, known: dict[str,
     check_texts(rep, where, snippet["c"][1])
 
 
-def lint_bank(path: Path, course: str, exam: str, labels: Labels, own: set[str], rep: Report) -> None:
-    """Банк билетов `<prep>-bank.yaml` рядом со страницей (context/markup.md §11): схема, метки, формулы."""
+def lint_bank(
+    path: Path, course: str, exam: str, labels: Labels, own: set[str], rep: Report, *, src: Path
+) -> None:
     bank_file = ticket_bank.bank_path(path)
     if not bank_file.exists():
         return
-    rel = bank_file.relative_to(build.SRC).as_posix()
+    rel = bank_file.relative_to(src).as_posix()
     try:
         bank = ticket_bank.load(bank_file)
     except ticket_bank.BankError as e:
@@ -348,11 +328,11 @@ def lint_bank(path: Path, course: str, exam: str, labels: Labels, own: set[str],
     for w in warnings:
         rep.warn(rel, w)
     known = {**course_labels, **dict.fromkeys(own_types, True)}
-    ast = ticket_bank.snippet_ast(ticket_bank.snippets_markdown(bank), build.MARKDOWN)
+    ast = ticket_bank.snippet_ast(ticket_bank.snippets_markdown(bank), MARKDOWN)
     for e in ticket_bank.check_snippets(ast):
         rep.err(rel, e)
     if not errors:
-        for e in ticket_bank.missing_proofs(bank, exam, NotesProofs(course_labels).has_proof):
+        for e in ticket_bank.missing_proofs(bank, exam, NotesProofs(src, course_labels).has_proof):
             rep.err(rel, e)
     for snippet in ast["blocks"]:
         if snippet["t"] == "Div":

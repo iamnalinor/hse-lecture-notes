@@ -11,7 +11,7 @@ const TOC = [
   { id: "practice", level: 1, text: "Практика" },
 ];
 
-/** Read up to «Теория»; the short «Практика» sits on screen below the reading line (200px). */
+/** The short section is visible below the reading line at 200px. */
 const TOPS: Readonly<Record<string, number>> = { context: -900, practice: 500, theory: -300 };
 
 const open = () =>

@@ -9,10 +9,7 @@ type SourceVisit = {
   readonly returned: boolean;
 };
 
-/**
-The visit that still holds. Opening the chat while reading the source (the header's «Чат») is the return to it;
-closing the chat after the return, or leaving the source page, ends the visit.
-*/
+/** The source visit ends after the reader reopens the chat or leaves the source page. */
 const currentVisit = (
   visit: null | SourceVisit,
   owner: string,

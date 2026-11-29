@@ -1,17 +1,11 @@
-"""Проверка YAML со стартовыми вопросами чата и собранного из него JSON."""
-
-from __future__ import annotations
-
 import json
-import sys
 from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "scripts"))
+import build_chat_suggestions as bcs
 
-import build_chat_suggestions as bcs  # noqa: E402
+ROOT = Path(__file__).resolve().parent.parent
 
 
 def _write(directory: Path, name: str, text: str) -> None:
@@ -64,10 +58,10 @@ def test_collect_flat_keys(repo: Path) -> None:
 @pytest.mark.parametrize(
     "body",
     [
-        "course:\n" + _qs("c", 2),  # меньше трех: сайт показывает три
-        "course:\n" + _fifteen("c").replace('"c 1"', '"c 0"'),  # повтор
-        "course:\n" + _fifteen("x" * 120),  # слишком длинный
-        "course:\n" + _fifteen("c") + "docs:\n  missing:\n" + _six("m").replace("  -", "    -"),  # нет файла
+        "course:\n" + _qs("c", 2),
+        "course:\n" + _fifteen("c").replace('"c 1"', '"c 0"'),
+        "course:\n" + _fifteen("x" * 120),
+        "course:\n" + _fifteen("c") + "docs:\n  missing:\n" + _six("m").replace("  -", "    -"),
     ],
 )
 def test_invalid_rejected(repo: Path, body: str) -> None:

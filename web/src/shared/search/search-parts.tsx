@@ -184,11 +184,7 @@ type PhoneProps = {
   readonly onOpen: () => void;
 };
 
-/**
-On a phone the bar keeps one row: a magnifier button sits next to the courses, and a tap unfolds the
-field over that row with «Отмена» to fold it back. Folded, the field is `sr-only`, not
-`hidden`: the tap focuses it right away, so iOS raises the keyboard. From `md` up the field is always in the bar.
-*/
+/** Keep the folded field focusable so tapping the magnifier raises the iOS keyboard immediately. */
 export const PhoneFold = ({ children, isOpen, magnifierRef, onCancel, onOpen }: PhoneProps) => (
   <>
     <button

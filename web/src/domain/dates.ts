@@ -8,7 +8,6 @@ export const shortDate = (iso: string): string => {
 
 const MONTHS = ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
 
-/** `2026-10-23` → `23 окт` (a lecture's day on a button) */
 export const dayMonth = (iso: string): string => {
   const match = ISO_DATE.exec(iso);
   const month = MONTHS[Number(match?.[1]) - 1];

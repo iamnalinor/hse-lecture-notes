@@ -44,10 +44,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/*
-A Suspense fallback that has been shown stays on screen for at least 300 ms in React 19 (the fallback throttle),
-even when the data arrives a moment later: on the entry page that was the «Курсы» section appearing late.
-*/
+/* React 19 keeps a displayed Suspense fallback on screen for at least 300 ms. */
 it("opens the home page without a Suspense fallback: the shared data is loaded before the first render", async () => {
   stubData();
   const client = createQueryClient();

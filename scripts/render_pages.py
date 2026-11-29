@@ -1,17 +1,19 @@
-"""Рендер страниц PDF в PNG, чтобы агент мог посмотреть верстку глазами.
+"""Render PDF pages to PNG and print the output paths.
 
-    uv run scripts/render_pages.py build/pdf/algebra/04_sep23_determinant_properties.pdf
-    uv run scripts/render_pages.py <pdf> --pages 1-3 --dpi 110 --out /tmp/pages
-
-Печатает пути к PNG; их можно открыть инструментом чтения изображений.
+uv run scripts/render_pages.py <pdf> --pages 1-3 --dpi 110 --out /tmp/pages
 """
-
-from __future__ import annotations
 
 import argparse
 from pathlib import Path
 
 import pymupdf
+
+
+class _Arguments(argparse.Namespace):
+    pdf: Path
+    pages: str | None
+    dpi: int
+    out: Path | None
 
 
 def parse_pages(spec: str | None, n: int) -> list[int]:
@@ -30,10 +32,10 @@ def parse_pages(spec: str | None, n: int) -> list[int]:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("pdf", type=Path)
-    ap.add_argument("--pages", help="например 1-3,5 (по умолчанию все)")
+    ap.add_argument("--pages", help="Page numbers and ranges, e.g. 1-3,5 (default: all pages).")
     ap.add_argument("--dpi", type=int, default=100)
-    ap.add_argument("--out", type=Path, help="папка для PNG (по умолчанию рядом с PDF)")
-    args = ap.parse_args()
+    ap.add_argument("--out", type=Path, help="PNG output directory (default: next to the PDF).")
+    args = ap.parse_args(namespace=_Arguments())
 
     doc = pymupdf.open(args.pdf)
     out = args.out or args.pdf.parent / f"{args.pdf.stem}-pages"

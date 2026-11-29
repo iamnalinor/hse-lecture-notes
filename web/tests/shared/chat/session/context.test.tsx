@@ -340,7 +340,6 @@ it("keeps a refused question as unsent and unlocks a quota block at its deadline
   });
   const chat = mount();
   await act(() => chat.current.send("draft"));
-  // The question waits as «Не отправлено», not as a second copy in the composer.
   expect(chat.current.draft).toBe("");
   expect(chat.current.messages.at(-1)).toMatchObject({ contentTex: "draft", status: "error" });
   expect(chat.current.block?.code).toBe("tier_quota_exceeded");

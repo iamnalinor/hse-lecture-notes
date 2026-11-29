@@ -204,7 +204,6 @@ export const ChatEmptyView = (): JSX.Element => {
   );
 };
 
-/** Ссылка на открытую страницу для чужого ИИ: подпись над полем и квадратная кнопка копирования, как в «Поделиться». */
 const AgentLinkCard = (): JSX.Element => {
   const { pathname } = useLocation();
   const { copyText, isCopied } = useCopyFeedback();
