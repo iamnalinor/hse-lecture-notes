@@ -34,7 +34,7 @@ OPENAI_BASE_URL=https://api.openai.com/v1
 
 To select a different Responses connection for a route, set its optional `connection` field to an alias from the `LLM_CONNECTIONS` Worker secret. The secret is a JSON object keyed by alias. Each value has a `baseUrl` and an `apiKey`. D1 can switch between configured connections. Create or update the alias in the Worker secret to use a different URL or rotate a key.
 
-The endpoint must accept the configured model, reasoning effort, streaming and tool calls. If it only supports automatic tool selection, set `topicToolMode` to `auto` on the route. The first round still requires a valid topic call before the answer can stream.
+The endpoint must accept the configured model, reasoning effort, streaming and tool calls, including `tool_choice: "none"`: when a turn runs out of rounds, tool calls or output budget, the last round disables tools and keeps the full tool list, so the request prefix stays cached. If the endpoint cannot force a specific function, set `topicToolMode` to `auto` on the route. The first round then offers only `set_topic` and still requires a valid topic call before the answer can stream.
 
 Both providers share Responses stream parsing, token accounting, tool calls, output limits and cancellation. OpenAI sends `store: false`, replays encrypted reasoning between tool rounds, and preserves optional tool arguments with `strict: false`. HTTP and stream failures are surfaced without automatic retries of possibly billable requests. To switch back, set `LLM_PROVIDER=codex` or remove it.
 
