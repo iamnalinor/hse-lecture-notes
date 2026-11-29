@@ -173,6 +173,9 @@ def draw_footer(draw: ImageDraw.ImageDraw, offer: str) -> int:
     draw.rectangle((LEFT, rule, RIGHT - 1, rule + 1), fill="#e4e4e1")
     draw_text(draw, "hse.nalinor.dev", (LEFT, y), 600, 28, "#0f2d69", hinted=False)
     x = RIGHT - measure(offer, 400, 28, hinted=False)
+    if x < LEFT + measure("hse.nalinor.dev", 600, 28, hinted=False) + 48:
+        # The offer line is built from the courses' contents; fail the build rather than overlap.
+        raise ValueError(f"offer line does not fit next to the site address: {offer!r}")
     draw_text(draw, offer, (x, y), 400, 28, SECONDARY_COLOR, hinted=False)
     return rule - 48
 
