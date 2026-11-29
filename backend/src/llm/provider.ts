@@ -4,6 +4,10 @@ import type { TrackedD1 } from "../db";
 import { OpenAIResponsesProvider } from "./openai-provider";
 import type { Env, LlmProvider } from "../types";
 
+/**
+ * A route names an alias; its URL and key both come from the secret. With the URL in D1, anyone
+ * able to write the policy could send the key to their own server.
+ */
 function readConnection(env: Pick<Env, "LLM_CONNECTIONS">, name: string) {
   let connections: Record<string, unknown> | null;
   try {
