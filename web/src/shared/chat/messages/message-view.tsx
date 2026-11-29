@@ -84,6 +84,8 @@ type Props = {
   readonly message: ChatMessage;
   readonly onJumpToBlock: (blockId: string) => void;
   readonly onRetry: (messageId: string) => void;
+  /** The open chat, shown with a failed answer so the failure can be traced in the logs. */
+  readonly threadId?: null | string | undefined;
 };
 
 const UserMessageView = ({
@@ -131,32 +133,47 @@ const UserMessageView = ({
   );
 };
 
+const traceIds = (threadId: null | string | undefined, runId: null | string): null | string => {
+  const ids = [
+    threadId === null || threadId === undefined || threadId === "" ? null : `Чат ${threadId}`,
+    runId === null ? null : `запуск ${runId}`,
+  ].filter((part) => part !== null);
+  return ids.length === 0 ? null : ids.join(" · ");
+};
+
 const MessageError = ({
   message,
   canRetry,
   isRetrying,
   onRetry,
-}: Pick<Props, "canRetry" | "isRetrying" | "message"> & { onRetry: () => void }): JSX.Element => (
-  <div className="ai-error">
-    <div className="ai-error-row">
-      <AlertIcon />
-      <div>
-        Не удалось получить ответ
-        <div className="ai-error-detail">
-          {message.errorMessage ?? "Не удалось завершить запрос. Попробуй еще раз."}
+  threadId,
+}: Pick<Props, "canRetry" | "isRetrying" | "message" | "threadId"> & {
+  onRetry: () => void;
+}): JSX.Element => {
+  const ids = traceIds(threadId, message.runId);
+  return (
+    <div className="ai-error">
+      <div className="ai-error-row">
+        <AlertIcon />
+        <div>
+          Не удалось получить ответ
+          <div className="ai-error-detail">
+            {message.errorMessage ?? "Запрос не удалось завершить."}
+          </div>
+          {ids !== null && <div className="ai-error-ids">{ids}</div>}
         </div>
       </div>
+      {isRetrying === true ? (
+        <button aria-busy="true" className="ai-btn ai-btn-2" disabled type="button">
+          <span aria-hidden="true" className="ai-spin" />
+          Повторяем…
+        </button>
+      ) : (
+        canRetry && <RetryAnswerButton onRetry={onRetry} />
+      )}
     </div>
-    {isRetrying === true ? (
-      <button aria-busy="true" className="ai-btn ai-btn-2" disabled type="button">
-        <span aria-hidden="true" className="ai-spin" />
-        Повторяем…
-      </button>
-    ) : (
-      canRetry && <RetryAnswerButton onRetry={onRetry} />
-    )}
-  </div>
-);
+  );
+};
 
 const interruptedCaption = ({ status, errorMessage }: ChatMessage): null | string => {
   if (status === "stopped") {
@@ -171,7 +188,8 @@ const AssistantContent = ({
   isRetrying,
   onRetry,
   onJumpToBlock,
-}: Pick<Props, "canRetry" | "isRetrying" | "message" | "onJumpToBlock"> & {
+  threadId,
+}: Pick<Props, "canRetry" | "isRetrying" | "message" | "onJumpToBlock" | "threadId"> & {
   onRetry: () => void;
 }): JSX.Element | null => {
   if (
@@ -184,6 +202,7 @@ const AssistantContent = ({
         isRetrying={isRetrying}
         message={message}
         onRetry={onRetry}
+        threadId={threadId}
       />
     );
   }
@@ -220,6 +239,7 @@ const AssistantMessageView = ({
   message,
   onJumpToBlock,
   onRetry,
+  threadId,
 }: Props): JSX.Element => {
   const isRunningSteps =
     message.status === "running" && (message.contentTex === "" || isBackgroundResponse === true);
@@ -246,6 +266,7 @@ const AssistantMessageView = ({
           message={message}
           onJumpToBlock={onJumpToBlock}
           onRetry={retrySelf}
+          threadId={threadId}
         />
       </div>
       {isFinished && (message.contentTex !== "" || (message.status === "stopped" && canRetry)) && (

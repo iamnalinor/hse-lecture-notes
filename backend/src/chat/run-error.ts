@@ -1,10 +1,19 @@
 import { PUBLIC_ERROR_MESSAGES } from "../public-error";
 
-/** Public explanations use fixed strings; upstream payloads and internal exceptions stay private. */
-export function runErrorMessage(code: string | null, hasText: boolean): string {
+/**
+ * Public explanations use fixed strings; upstream payloads and internal exceptions stay private.
+ * `detail` is a safe status such as `HTTP 429`. The retry button sits next to the message, so the
+ * text names what failed and does not tell the user to try again.
+ */
+export function runErrorMessage(
+  code: string | null,
+  hasText: boolean,
+  detail?: string | null,
+): string {
   const reasons: Record<string, string> = {
     run_timeout: "Истекло время ожидания ответа.",
     upstream_error: "Сервис модели вернул ошибку.",
+    upstream_rate_limited: PUBLIC_ERROR_MESSAGES.upstream_rate_limited!,
     upstream_eof: "Соединение с моделью оборвалось.",
     upstream_incomplete: "Модель не завершила ответ.",
     upstream_empty_answer: "Модель не прислала текст ответа.",
@@ -17,6 +26,10 @@ export function runErrorMessage(code: string | null, hasText: boolean): string {
     storage_unavailable: PUBLIC_ERROR_MESSAGES.storage_unavailable!,
     search_unavailable: PUBLIC_ERROR_MESSAGES.search_unavailable!,
   };
-  const reason = reasons[code ?? ""] ?? "Ответ не удалось завершить.";
-  return `${reason} ${hasText ? "Полученный текст сохранен. " : ""}Попробуй еще раз.${code && code in reasons ? ` Код: ${code}.` : ""}`;
+  const known = code !== null && code in reasons;
+  const reason = known ? reasons[code]! : "Ответ не удалось завершить.";
+  const parts = [detail ? reason.replace(/\.$/u, ` (${detail}).`) : reason];
+  if (hasText) parts.push("Полученный текст сохранен.");
+  if (known) parts.push(`Код: ${code}.`);
+  return parts.join(" ");
 }

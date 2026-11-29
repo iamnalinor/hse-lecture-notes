@@ -30,19 +30,21 @@ export function recordTurnFailure(
       s.estimatedPromptChars,
       s.text.length - s.roundStartChars,
     );
+  const upstream = error instanceof LlmUpstreamError ? error : null;
   s.errorCode =
     error instanceof CodexAuthError
       ? "oauth_unavailable"
-      : error instanceof LlmUpstreamError
-        ? "upstream_error"
-        : error instanceof ResponseEofError
-          ? "upstream_eof"
-          : classifyError(error).code;
+      : error instanceof ResponseEofError
+        ? "upstream_eof"
+        : classifyError(error).code;
+  s.errorDetail = upstream ? `HTTP ${upstream.status}` : null;
   if (!runSignal.aborted)
     logEvent("error", "agent_run_exception", {
       runId: p.runId,
+      threadId: p.threadId,
       code: s.errorCode,
-      upstreamStatus: error instanceof LlmUpstreamError ? error.status : undefined,
+      upstreamStatus: upstream?.status,
+      upstream: upstream?.diagnostics,
       detail: classifyError(error).detail,
     });
   s.finalStatus = s.text.trim() ? "incomplete" : "error";

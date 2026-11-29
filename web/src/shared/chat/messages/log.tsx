@@ -80,6 +80,7 @@ export const ChatLog = ({
           onRetry={(msgId) => {
             void chat.retryMessage(msgId);
           }}
+          threadId={chat.activeThreadId}
         />
       ))}
     </>

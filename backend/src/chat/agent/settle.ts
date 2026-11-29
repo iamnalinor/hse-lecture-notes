@@ -37,7 +37,7 @@ export async function settleRun(
   const errorMessage =
     finalStatus === "done" || finalStatus === "stopped"
       ? null
-      : runErrorMessage(s.errorCode, Boolean(text.trim()));
+      : runErrorMessage(s.errorCode, Boolean(text.trim()), s.errorDetail);
   const won = await finalizeRunAtomic(p.db, {
     runId: p.runId,
     finalStatus,

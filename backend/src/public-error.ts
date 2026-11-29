@@ -14,6 +14,7 @@ export const PUBLIC_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   storage_unavailable: "Хранилище чата временно недоступно.",
   search_unavailable: "Поиск по материалам временно недоступен.",
   upstream_error: "Сервис модели вернул ошибку.",
+  upstream_rate_limited: "Провайдер модели отклонил запрос: превышен лимит запросов.",
   internal_error: "Внутренняя ошибка сервера.",
 };
 
@@ -55,10 +56,11 @@ export function classifyError(err: unknown): PublicError {
     };
   }
   if (err instanceof LlmUpstreamError) {
+    const code = err.code.endsWith("_rate_limited") ? "upstream_rate_limited" : "upstream_error";
     return {
       status: 502,
-      code: "upstream_error",
-      message: PUBLIC_ERROR_MESSAGES.upstream_error!,
+      code,
+      message: PUBLIC_ERROR_MESSAGES[code]!,
       detail: `HTTP ${err.status} ${err.code}`.trim(),
     };
   }

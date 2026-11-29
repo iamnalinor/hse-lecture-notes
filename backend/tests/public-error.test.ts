@@ -36,6 +36,13 @@ test("other storage, search and model failures get their own codes and safe deta
   expect(JSON.stringify(unknown)).not.toContain("private-thing");
 });
 
+test("a provider rate limit has its own public code", () => {
+  expect(classifyError(new LlmUpstreamError(429, "openai_rate_limited", "x"))).toMatchObject({
+    code: "upstream_rate_limited",
+    detail: "HTTP 429 openai_rate_limited",
+  });
+});
+
 test("run errors explain the new codes", () => {
   expect(runErrorMessage("storage_quota_exceeded", false)).toContain("лимит");
   expect(runErrorMessage("search_unavailable", false)).toContain("Код: search_unavailable");

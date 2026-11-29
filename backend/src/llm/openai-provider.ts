@@ -1,7 +1,26 @@
-import { LlmUpstreamError, parseResponsesSseStream } from "./responses-stream";
+import {
+  LlmUpstreamError,
+  parseResponsesSseStream,
+  type UpstreamDiagnostics,
+} from "./responses-stream";
 import type { Env, FetchLike, LlmProvider, LlmRoundRequest, LlmRoundResult } from "../types";
 
 type OpenAIEnv = Pick<Env, "OPENAI_API_KEY" | "OPENAI_BASE_URL">;
+
+const MAX_DIAGNOSTIC_BODY_CHARS = 1000;
+// Rate-limit and request-id headers say which limit was hit and let the provider trace the request.
+const DIAGNOSTIC_HEADER =
+  /^(?:retry-after|x-ratelimit-|anthropic-ratelimit-|x-request-id$|request-id$)/u;
+
+/** Keeps the start of an error response and its limit headers, with the API key masked. */
+async function readDiagnostics(response: Response, apiKey: string): Promise<UpstreamDiagnostics> {
+  const headers = Object.fromEntries(
+    [...response.headers].filter(([name]) => DIAGNOSTIC_HEADER.test(name)),
+  );
+  const raw = await response.text().catch(() => "");
+  const body = raw.slice(0, MAX_DIAGNOSTIC_BODY_CHARS).replaceAll(apiKey, "***");
+  return { headers, ...(body ? { body } : {}) };
+}
 
 /** Standard Responses API with API-key auth; independent of Codex OAuth and proxy. */
 export class OpenAIResponsesProvider implements LlmProvider {
@@ -69,11 +88,17 @@ export class OpenAIResponsesProvider implements LlmProvider {
         signal: localAbort.signal,
       });
       if (!response.ok) {
-        await response.body?.cancel().catch(() => {});
+        const diagnostics = await readDiagnostics(response, this.apiKey);
+        const quota = response.status === 429 && /insufficient_quota/u.test(diagnostics.body ?? "");
         throw new LlmUpstreamError(
           response.status,
-          response.status === 429 ? "openai_rate_limited" : "openai_upstream_error",
+          quota
+            ? "openai_insufficient_quota"
+            : response.status === 429
+              ? "openai_rate_limited"
+              : "openai_upstream_error",
           `OpenAI API HTTP ${response.status}`,
+          diagnostics,
         );
       }
       if (!response.body)
