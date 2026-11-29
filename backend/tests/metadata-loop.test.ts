@@ -5,6 +5,7 @@ import { TrackedD1 } from "../src/db";
 import { admitRunAtomic } from "../src/quotas";
 import defaults from "../policy.json";
 import { SqliteD1Shim } from "./d1-shim";
+import { TURN_TOOLS } from "../src/chat/agent/tool-calls";
 import type {
   CodexInputItem,
   Env,
@@ -149,7 +150,9 @@ test("automatic topic selection still validates and hides the topic round", asyn
   expect(valid.requests[0]?.toolChoice).toBe("auto");
   // The model can only pick set_topic, so a document tool cannot end the run with topic_required.
   expect(valid.requests[0]?.tools.map(({ name }) => name)).toEqual(["set_topic"]);
-  expect(valid.requests[1]?.tools.length).toBeGreaterThan(1);
+  expect(valid.requests[1]?.tools.map(({ name }) => name)).toEqual(
+    TURN_TOOLS.map(({ name }) => name),
+  );
   expect(valid.message).toMatchObject({ status: "done", content_tex: "Ответ" });
   expect(JSON.stringify(valid.frames)).not.toContain("HIDDEN");
 

@@ -12,13 +12,34 @@ const MAX_DIAGNOSTIC_BODY_CHARS = 1000;
 const DIAGNOSTIC_HEADER =
   /^(?:retry-after|x-ratelimit-|anthropic-ratelimit-|x-request-id$|request-id$)/u;
 
+/** Reads at most `limit` characters of a body and cancels the rest, which may never end. */
+async function readPrefix(body: ReadableStream<Uint8Array> | null, limit: number): Promise<string> {
+  if (!body) return "";
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  try {
+    while (text.length < limit) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      text += decoder.decode(value, { stream: true });
+    }
+  } catch {
+    // A broken error body still leaves the status and headers to report.
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+  return text;
+}
+
 /** Keeps the start of an error response and its limit headers, with the API key masked. */
 async function readDiagnostics(response: Response, apiKey: string): Promise<UpstreamDiagnostics> {
   const headers = Object.fromEntries(
     [...response.headers].filter(([name]) => DIAGNOSTIC_HEADER.test(name)),
   );
-  const raw = await response.text().catch(() => "");
-  const body = raw.slice(0, MAX_DIAGNOSTIC_BODY_CHARS).replaceAll(apiKey, "***");
+  // Read past the limit by the key's length so a key cut at the boundary is still masked.
+  const raw = await readPrefix(response.body, MAX_DIAGNOSTIC_BODY_CHARS + apiKey.length);
+  const body = raw.replaceAll(apiKey, "***").slice(0, MAX_DIAGNOSTIC_BODY_CHARS);
   return { headers, ...(body ? { body } : {}) };
 }
 
