@@ -1,4 +1,9 @@
-from web.scripts.og.title import fit_title
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "web/scripts/og"))
+
+from title import fit_title, wrap_title
 
 
 def width(text: str, _size: int) -> float:
@@ -28,3 +33,9 @@ def test_title_balances_the_lines_without_adding_a_line():
 def test_title_keeps_a_long_identifier():
     text = "an ABCDEFGHIJKLMNOPQRSTUVWXYZ"
     assert "".join(fit_title(text, 10, 54, width)[1]).replace(" ", "") == text.replace(" ", "")
+
+
+def test_title_never_starts_a_line_with_a_space():
+    text = "ABCDEFGHIJKLMNOPQRST cdefghijk"
+    for lines in (fit_title(text, 10, 54, width)[1], wrap_title(text, 10, len)):
+        assert all(line == line.lstrip() for line in lines)

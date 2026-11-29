@@ -26,11 +26,19 @@ def graphemes(text: str) -> list[str]:
     return clusters
 
 
+def split_word(part: str) -> list[str]:
+    """Graphemes of an over-width word; its trailing space stays with the last one, never alone."""
+    word = part.rstrip()
+    pieces = graphemes(word)
+    pieces[-1] += part[len(word) :]
+    return pieces
+
+
 def breakable_parts(text: str, width: int, measure: Measure) -> list[str]:
     return [
         piece
         for part in BREAKS.split(text)
-        for piece in (graphemes(part) if measure(part.rstrip()) > width else [part])
+        for piece in (split_word(part) if measure(part.rstrip()) > width else [part])
     ]
 
 
