@@ -36,11 +36,17 @@ test("other storage, search and model failures get their own codes and safe deta
   expect(JSON.stringify(unknown)).not.toContain("private-thing");
 });
 
-test("a provider rate limit has its own public code", () => {
+test("a provider rate limit and an exhausted provider balance have their own public codes", () => {
   expect(classifyError(new LlmUpstreamError(429, "openai_rate_limited", "x"))).toMatchObject({
     code: "upstream_rate_limited",
     detail: "HTTP 429 openai_rate_limited",
   });
+  expect(classifyError(new LlmUpstreamError(429, "openai_insufficient_quota", "x"))).toMatchObject({
+    code: "upstream_quota_exhausted",
+  });
+  expect(runErrorMessage("upstream_quota_exhausted", false, "HTTP 429")).toBe(
+    "У провайдера модели закончился баланс или квота (HTTP 429). Код: upstream_quota_exhausted.",
+  );
 });
 
 test("run errors explain the new codes", () => {

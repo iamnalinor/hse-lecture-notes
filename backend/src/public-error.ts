@@ -15,6 +15,7 @@ export const PUBLIC_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   search_unavailable: "Поиск по материалам временно недоступен.",
   upstream_error: "Сервис модели вернул ошибку.",
   upstream_rate_limited: "Провайдер модели отклонил запрос: превышен лимит запросов.",
+  upstream_quota_exhausted: "У провайдера модели закончился баланс или квота.",
   internal_error: "Внутренняя ошибка сервера.",
 };
 
@@ -56,7 +57,11 @@ export function classifyError(err: unknown): PublicError {
     };
   }
   if (err instanceof LlmUpstreamError) {
-    const code = err.code.endsWith("_rate_limited") ? "upstream_rate_limited" : "upstream_error";
+    const code = err.code.endsWith("_insufficient_quota")
+      ? "upstream_quota_exhausted"
+      : err.code.endsWith("_rate_limited")
+        ? "upstream_rate_limited"
+        : "upstream_error";
     return {
       status: 502,
       code,

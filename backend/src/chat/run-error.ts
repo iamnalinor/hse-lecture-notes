@@ -14,6 +14,7 @@ export function runErrorMessage(
     run_timeout: "Истекло время ожидания ответа.",
     upstream_error: "Сервис модели вернул ошибку.",
     upstream_rate_limited: PUBLIC_ERROR_MESSAGES.upstream_rate_limited!,
+    upstream_quota_exhausted: PUBLIC_ERROR_MESSAGES.upstream_quota_exhausted!,
     upstream_eof: "Соединение с моделью оборвалось.",
     upstream_incomplete: "Модель не завершила ответ.",
     upstream_empty_answer: "Модель не прислала текст ответа.",
