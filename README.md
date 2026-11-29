@@ -27,12 +27,15 @@
 ```text
 notes/<course>/NN_mmmDD_slug.md   конспекты лекций (Pandoc Markdown)
 theory/<course>.md                теория курса
-prep/<course>/krN.md, colloqN.md  подготовка к КР и коллоквиуму
+prep/<course>/                    подготовка к КР, коллоквиумам и квизам
 program/<course>.md               план учебной дисциплины
 filters/notes.lua                 нумерация блоков, ссылки, вывод в LaTeX и HTML
 templates/                        стиль PDF, шаблоны, макросы, список курсов
-scripts/                          сборка (build.py) и линтер (lint.py)
-web/                              сайт: React + Vite + Bun
+scripts/build.py                  точка входа сборки, в том числе PDF
+scripts/notes_build/              общие пути, HTML, TikZ, банки билетов и каталог сайта
+scripts/lint.py                   проверка конспектов и материалов курса
+tests/pipeline/                   интеграционные тесты сборки и линтера
+web/                              сайт на React, Vite и Bun
 context/                          правила для авторов и агентов
 ```
 
@@ -42,23 +45,50 @@ context/                          правила для авторов и аге
 
 ## Сборка локально
 
+Для конспектов нужны `uv` и Python 3.13 или новее. Скрипт установки подготавливает TinyTeX и зависимости Python.
+
 ```bash
-./scripts/setup.sh                                   # TinyTeX, пакеты TeX Live, Python-зависимости
+./scripts/setup.sh
 export PATH="$HOME/.TinyTeX/bin/x86_64-linux:$PATH"
-uv run scripts/lint.py                               # проверка конспектов
-uv run scripts/build.py                              # build/pdf/… и build/site-data/…
-uv run pytest -q                                     # тесты фильтра, сборки и линтера
+uv run scripts/build.py --strict
 ```
 
-Сайт:
+PDF появятся в `build/pdf/`, данные для сайта — в `build/site-data/`. Для отдельного дерева материалов укажи `--src` и, при необходимости, `--out`. Если нужен только сайт, можно собрать данные с `--no-pdf`.
+
+Для сайта используй версию Bun из `web/.bun-version`. После сборки конспектов запусти сайт с локальными данными.
 
 ```bash
-cd web && bun install
-rm -rf public/data && cp -r ../build/site-data public/data && find public/data -name index.html -delete
-bun run dev                                          # или bun run build && bunx vite preview
+cd web
+bun install --frozen-lockfile
+rm -rf public/data
+cp -r ../build/site-data public/data
+find public/data -name index.html -delete
+bun run dev
 ```
 
-CI (`.github/workflows/build.yml`) на каждый PR проверяет линтер и тесты, собирает PDF и выкладывает превью сайта. После мержа в `main` сайт публикуется заново (`pages.yml`).
+## Проверки
+
+Из корня репозитория запусти проверки Python и конспектов.
+
+```bash
+uv run scripts/lint.py
+uv run ruff check .
+uv run ruff format --check .
+uv run ty check
+uv run pytest -q
+```
+
+Проверки сайта запускаются из `web/`.
+
+```bash
+bun run lint
+bun run test
+bun run build
+```
+
+Для браузерных тестов в `web/` установи Chromium командой `bunx playwright install chromium` и запусти `bun run test:e2e`.
+
+GitHub Actions проверяет конспекты и код, собирает PDF и публикует превью сайта для PR. После мержа в `main` сайт публикуется через GitHub Pages.
 
 ## Лицензия
 
