@@ -14,11 +14,13 @@ Address: `https://hse-api.nalinor.dev` (custom domain in the `nalinor.dev` zone,
 
 ## Model configuration
 
-The service policy lives in D1 under `service_config.policy`. `policy.json` contains illustrative bootstrap defaults for each bucket’s model, reasoning effort, pricing version and per-tier limits. Production limits belong only in D1; keep private policy files and user assignments outside the checkout. `init-db` seeds the policy once. Use `set-policy` with a full policy or a partial JSON object to update it. New runs use the current policy and keep their model, effort and pricing version through completion. Versioned tariffs live in `src/pricing.ts`. Deploy a new tariff version before selecting it in the policy.
+The service policy lives in D1 under `service_config.policy`. `policy.json` contains bootstrap defaults for the `high` and `low` buckets. `init-db` seeds the policy once. Use `set-policy` with a full policy or a partial JSON object. Keep private policy files and user assignments outside the checkout.
+
+Each bucket has a default model, effort and pricing version. An optional `routes.<bucket>.<tier>` object overrides those values for one eligible tier. The override includes `model`, `effort` and `pricingVersion`; add `pricing` with all five tariff fields defined in `src/pricing.ts` to use a new model or rate without a deploy. Rates are in microdollars per million tokens, except the uncertainty floor, which is in microdollars per round. A run keeps the model, effort and tariff selected at admission, including for timeout settlement. Send `null` for the override in a policy patch to restore the bucket default. Quotas still come from the bucket’s `limits`. An optional ordered `priorityBuckets` list adds separate buckets ahead of `high` for logged-in tiers with a positive limit in the entry. Each entry has an `id`, its route fields, and `limits` for the allowed assigned tiers. Exhaustion falls through to `high` and then `low`. Use stable IDs to retain rolling quota history. Priority buckets share the high reservation and the global budget.
 
 ## LLM provider selection
 
-`LlmProvider` has two implementations: Codex OAuth (the default) and the standard OpenAI **Responses API** with API-key authentication. `ChatRunner` selects the provider from runtime environment variables; no code changes are needed to switch. Existing installations keep using Codex when `LLM_PROVIDER` is unset or `codex`. Setting an OpenAI key alone never switches providers. Production explicitly selects `openai` in the versioned Worker configuration.
+`LlmProvider` has two implementations: Codex OAuth and the standard OpenAI **Responses API** with API-key authentication. Set `LLM_PROVIDER` to select the default provider. When it is unset, the default is Codex.
 
 For OpenAI, set these Worker environment variables/secrets (or put them in `backend/.env` for local `wrangler dev`; `.env` is ignored by Git):
 
@@ -30,7 +32,9 @@ OPENAI_BASE_URL=https://api.openai.com/v1
 
 `OPENAI_API_KEY` is a secret. `OPENAI_BASE_URL` is optional and defaults to `https://api.openai.com/v1`; the provider appends `/responses`, preserving custom path prefixes and accepting trailing slashes. A custom endpoint must support the Responses API, SSE streaming and function calling; a gateway that only implements `/chat/completions` is insufficient. Plain HTTP is accepted only for loopback hosts (local mocks). OpenAI requests use direct fetch and do not use `CODEX_PROXY_URL`, OAuth refresh tokens or Codex-specific headers.
 
-Models, reasoning effort, pricing versions, quotas and budgets remain in the existing D1 policy. The selected endpoint must accept the configured model names and reasoning effort, and the policy must select a published tariff for those models. Switching provider does not rewrite the policy or tariff table.
+To select a different Responses connection for a route, set its optional `connection` field to an alias from the `LLM_CONNECTIONS` Worker secret. The secret is a JSON object keyed by alias. Each value has a `baseUrl` and an `apiKey`. D1 can switch between configured connections. Create or update the alias in the Worker secret to use a different URL or rotate a key.
+
+The endpoint must accept the configured model, reasoning effort, streaming and tool calls. If it only supports automatic tool selection, set `topicToolMode` to `auto` on the route. The first round still requires a valid topic call before the answer can stream.
 
 Both providers share Responses stream parsing, token accounting, tool calls, output limits and cancellation. OpenAI sends `store: false`, replays encrypted reasoning between tool rounds, and preserves optional tool arguments with `strict: false`. HTTP and stream failures are surfaced without automatic retries of possibly billable requests. To switch back, set `LLM_PROVIDER=codex` or remove it.
 
@@ -98,7 +102,7 @@ bun run admin status --remote
 
 After Telegram login, the browser stores a signed site token. The Worker checks its signature, expiry and browser ID. Switching accounts replaces the local token after the new login succeeds.
 
-Authenticated accounts without a row in `telegram_account_tiers` use `default` (low bucket only). Assigned `student` and `extended` accounts have separate high and low limits over a rolling 24-hour window: high is used first, then low. Unauthenticated visitors remain `guest`. Limits are read from the database policy, independently for each tier. Tier changes apply to existing sessions and allowance tokens on their next request.
+Authenticated accounts without a row in `telegram_account_tiers` use `default` (low bucket only). Assigned `student` and `extended` accounts have separate high and low limits over a rolling 24-hour window: configured priority buckets are used first, then high and low. Unauthenticated visitors remain `guest`. Limits are read from the database policy, independently for each tier. Tier changes apply to existing sessions and allowance tokens on their next request.
 
 Roster sync replaces only student assignments created by roster sync. It preserves manually assigned tiers, including `extended`. Use `set-tier` to change or remove a manual assignment. Telegram IDs and private policy values must never be committed.
 
@@ -119,7 +123,7 @@ Live tests default to `gpt-6-luna` with low reasoning effort. Override `OPENAI_T
 
 ## Turn metadata and bounded context
 
-New chats first make a forced hidden strict `set_topic({title})` call. The harness validates and persists the title before showing the answer; later topic changes are optional and published immediately. A saved title survives a subsequent stop or incomplete answer. Service-stage text and all metadata calls, arguments, acknowledgements and validation errors remain private.
+New chats first make a hidden strict `set_topic({title})` call. The default route forces that tool. Routes configured for automatic selection rely on the prompt and the harness validates the same result. The harness persists the title before showing the answer. Later topic changes are optional and are published immediately. A saved title survives a subsequent stop or incomplete answer. Service-stage text and all metadata calls, arguments, acknowledgements and validation errors remain private.
 
 `suggest_reply({suggestion})` is required by the prompt and the tool description in every answer, together with the visible answer text (owner's decision, 26.11.2026: a prompt rule, not an extra forced round). The harness does not enforce it: a turn whose last round runs with `tool_choice: none` cannot call it. Suggestions use natural plain user wording, usually 3–7 words (target 50, hard cap 80 Unicode code points), without Markdown or TeX. Missing or invalid suggestions leave the ordinary placeholder and do not invalidate the answer. Tab inserts the placeholder without sending; touch only displays it.
 

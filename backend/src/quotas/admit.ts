@@ -18,8 +18,9 @@ import { decodeStoredQuote, prepareTurnContext, type PreparedTurnContext } from 
 import { displayThreadTitle } from "../chat/thread-title";
 import { randomToken } from "../crypto";
 import type { TrackedD1 } from "../db";
+import { llmProviderIdentity } from "../llm/provider";
 import { resolveModelRoute, type ModelRoute } from "../pricing";
-import type { QuotaBucket, ServicePolicy } from "../types";
+import type { AssignedTier, BucketModel, QuotaBucket, ServicePolicy, Tier } from "../types";
 import { reportAdmissionAlerts } from "./alerts";
 import { addReserveStatement, budgetLimits } from "./budget-repo";
 import { evaluateQuotasAndBudgets } from "./evaluate";
@@ -74,6 +75,14 @@ interface RoutedContext {
   evalRes: QuotaEvaluation;
   preparedContext: PreparedTurnContext;
   contextLimited: boolean;
+}
+
+function configuredRoute(policy: ServicePolicy, tier: Tier, bucket: QuotaBucket): BucketModel {
+  if (bucket === "high") return policy.routes?.high?.[tier as AssignedTier] ?? policy.buckets.high;
+  if (bucket === "low") return policy.routes?.low?.[tier] ?? policy.buckets.low;
+  const priority = policy.priorityBuckets?.find(({ id }) => id === bucket);
+  if (!priority) throw new Error("Configured quota bucket is unavailable");
+  return priority;
 }
 
 export async function admitRunAtomic(
@@ -137,7 +146,7 @@ async function tryAdmitRun(
   if (thread.contextLimited) {
     evalRes = await evaluateLow();
   } else if (
-    evalRes.bucket === "high" &&
+    evalRes.bucket !== "low" &&
     evalRes.block?.code === "global_budget_exceeded" &&
     evalRes.budget.globalActual7d +
       evalRes.budget.globalReserved +
@@ -158,9 +167,9 @@ async function tryAdmitRun(
   const questionPlan = questionStep.value;
 
   // 7. Build the prompt context; hitting the history limit re-routes to the low bucket
-  const provider = params.env.LLM_PROVIDER?.trim().toLowerCase() === "openai" ? "openai" : "codex";
+  const tier = owner.isGuest ? "guest" : params.axes.tier;
   const routedStep = await routeWithContext(
-    { db, policy, params, nowMs, provider },
+    { db, policy, params, nowMs, tier },
     thread,
     questionPlan,
     evalRes,
@@ -173,14 +182,14 @@ async function tryAdmitRun(
 
   // 8. One batch: the run row gates every other write
   const runId = `run_${randomToken(12)}`;
-  const route = resolveModelRoute(policy.buckets[evalRes.bucket]);
+  const route = resolveModelRoute(configuredRoute(policy, tier, evalRes.bucket));
+  params.validateConnection?.(route.connection);
   const refusal = await writeAdmission(db, policy, {
     params,
     owner,
     ownerKey,
     nowMs,
     runId,
-    provider,
     route,
     thread,
     questionPlan,
@@ -349,7 +358,7 @@ async function routeWithContext(
     policy: ServicePolicy;
     params: AdmitRunParams;
     nowMs: number;
-    provider: "codex" | "openai";
+    tier: Tier;
   },
   thread: ThreadState,
   questionPlan: QuestionPlan,
@@ -357,21 +366,23 @@ async function routeWithContext(
   possibleLow: QuotaEvaluation | undefined,
   evaluateLow: () => Promise<QuotaEvaluation>,
 ): Promise<Step<RoutedContext>> {
-  const { db, policy, params, nowMs, provider } = env;
-  const prepare = (bucket: QuotaBucket) =>
-    prepareTurnContext(db, {
+  const { db, policy, params, nowMs, tier } = env;
+  const prepare = async (bucket: QuotaBucket) => {
+    const { model, effort, connection } = configuredRoute(policy, tier, bucket);
+    return prepareTurnContext(db, {
       threadId: thread.creatingThread ? null : thread.threadId,
       retryAssistantMessageId: params.retryAssistantMessageId,
       ...questionPlan.question,
       createdAt: questionPlan.questionCreatedAt,
       generatedTitle: thread.generatedTitle,
       route: {
-        provider,
-        model: policy.buckets[bucket].model,
-        effort: policy.buckets[bucket].effort,
+        provider: await llmProviderIdentity(params.env, connection),
+        model,
+        effort,
       },
       limits: policy,
     });
+  };
 
   let evalRes = initial;
   let contextLimited = thread.contextLimited;
@@ -409,7 +420,6 @@ interface AdmissionWrite {
   ownerKey: string;
   nowMs: number;
   runId: string;
-  provider: string;
   route: ModelRoute;
   thread: ThreadState;
   questionPlan: QuestionPlan;
@@ -470,12 +480,13 @@ async function writeAdmission(
         bucket: evalRes.bucket,
         model: w.route.model,
         pricingVersion: w.route.pricing_version,
+        pricingJson: w.route.pricing ? JSON.stringify(w.route.pricing) : null,
         effort: w.route.effort,
         telegramId: owner.isGuest ? null : params.axes.telegramId,
         browserId: params.axes.browserId,
         ipAddress: params.axes.ipAddress,
         fingerprint: params.axes.fingerprint,
-        provider: w.provider,
+        provider: w.preparedContext.provenance.provider,
         reserveMicros: evalRes.reserveMicros,
         isGuest: owner.isGuest,
         budgetBindings: budgetLimits(policy, nowMs),

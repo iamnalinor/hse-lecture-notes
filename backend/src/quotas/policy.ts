@@ -23,12 +23,28 @@ export function lowQuotaLimit(policy: ServicePolicy, axes: IdentityAxes): number
   return policy.buckets.low.limits[isGuestAxes(axes) ? "guest" : axes.tier];
 }
 
+export function priorityQuotaLimits(
+  policy: ServicePolicy,
+  axes: IdentityAxes,
+): Array<{ bucket: QuotaBucket; limit: number }> {
+  const { tier } = axes;
+  if (isGuestAxes(axes) || tier === "default" || tier === "guest") return [];
+
+  return [
+    ...(policy.priorityBuckets ?? [])
+      .map(({ id, limits }) => ({ bucket: id, limit: limits[tier] ?? 0 }))
+      .filter(({ limit }) => limit > 0),
+    { bucket: "high", limit: highQuotaLimit(policy, tier) },
+  ];
+}
+
 export function dailyLimit(policy: ServicePolicy, axes: IdentityAxes, bucket: QuotaBucket): number {
-  return bucket === "high" ? highQuotaLimit(policy, axes.tier) : lowQuotaLimit(policy, axes);
+  if (bucket === "low") return lowQuotaLimit(policy, axes);
+  return priorityQuotaLimits(policy, axes).find((entry) => entry.bucket === bucket)?.limit ?? 0;
 }
 
 export function reserveFor(policy: ServicePolicy, bucket: QuotaBucket): number {
-  return bucket === "high" ? policy.budgets.reserveHighMicros : policy.budgets.reserveLowMicros;
+  return bucket === "low" ? policy.budgets.reserveLowMicros : policy.budgets.reserveHighMicros;
 }
 
 export type { Tier };

@@ -15,7 +15,9 @@ export interface ModelPricing {
   minUncertainRoundMicros: number;
 }
 
-export interface ModelRoute extends ModelPricing {
+export interface ModelRoute
+  extends ModelPricing,
+    Pick<BucketModel, "pricing" | "connection" | "topicToolMode"> {
   model: string;
   effort: string;
   pricing_version: number;
@@ -48,8 +50,17 @@ export function modelPricing(model: string, version: number): ModelPricing {
   return rates;
 }
 
-export function resolveModelRoute({ model, effort, pricingVersion }: BucketModel): ModelRoute {
-  return { ...modelPricing(model, pricingVersion), model, effort, pricing_version: pricingVersion };
+export function resolveModelRoute(route: BucketModel): ModelRoute {
+  const { model, effort, pricingVersion, pricing, connection, topicToolMode } = route;
+  return {
+    ...(pricing ?? modelPricing(model, pricingVersion)),
+    model,
+    effort,
+    pricing_version: pricingVersion,
+    pricing,
+    connection,
+    topicToolMode,
+  };
 }
 
 export function computeRoundCostMicros(rates: ModelPricing, usage: RoundTokenUsage): number {

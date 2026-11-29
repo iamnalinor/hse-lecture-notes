@@ -1,19 +1,16 @@
 import { policyQuestionLimit } from "../auth";
 import { courseContextExists } from "../course-repo";
 import type { TrackedD1 } from "../db";
-import { createLlmProvider } from "../llm/provider";
 import type { Env } from "../types";
 import { MessageValidationError, messageError } from "./message-error";
 import { validateAssistantQuote, validateQuoteAgainstCourse } from "./quote-validation";
 import type { SendRequest } from "./send-request";
 
 /**
- * Checks a request that has not been admitted yet (an existing request survives later changes to
- * the source and policy): size limits, the course context, the quote, and the route configuration.
- * Throws `MessageValidationError` carrying the response to send. A retry re-asks the stored question,
- * so only the route is checked for it.
+ * Checks size limits, course context and quotes for a new request. Existing requests survive
+ * changes to the source and policy, and a retry re-asks the stored question.
  */
-export async function validateNewSend(env: Env, db: TrackedD1, r: SendRequest): Promise<void> {
+export async function validateNewSend(db: TrackedD1, r: SendRequest): Promise<void> {
   const { policy, retryAssistantMessageId } = r;
   if (r.bodyBytes > policy.maxBodyBytes) {
     throw new MessageValidationError(
@@ -62,5 +59,4 @@ export async function validateNewSend(env: Env, db: TrackedD1, r: SendRequest): 
         ),
       );
   }
-  createLlmProvider(env, db); // Validate route configuration before reserving quota.
 }

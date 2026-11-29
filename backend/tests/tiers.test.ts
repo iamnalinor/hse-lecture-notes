@@ -208,3 +208,85 @@ test("a guest over the limit is told when the window really drops below it, not 
   const atRelease = await evaluateQuotasAndBudgets(db, policy, axes, now + 26 * hour + 1);
   expect(atRelease.block).toBeNull();
 });
+
+test("serves a configured priority bucket only to eligible accounts and then uses high", async () => {
+  const shim = new SqliteD1Shim();
+  const db = new TrackedD1(shim.asD1());
+  const policy = Object.assign(await loadPolicy(db), {
+    priorityBuckets: [
+      {
+        id: "premium",
+        model: "example-model",
+        effort: "medium",
+        pricingVersion: 3,
+        pricing: {
+          inputMicrosPer1M: 2_000_000,
+          cachedInputMicrosPer1M: 100_000,
+          cacheWriteMicrosPer1M: 2_500_000,
+          outputMicrosPer1M: 10_000_000,
+          minUncertainRoundMicros: 10_000,
+        },
+        limits: { extended: 1 },
+      },
+    ],
+  });
+  policy.rateLimitPerMinute = 2;
+  const axes = {
+    tier: "extended" as const,
+    telegramId: 42,
+    browserId: "br",
+    ipAddress: "ip",
+    fingerprint: "",
+  };
+  const request = (clientRequestId: string) =>
+    admitRunAtomic(db, policy, {
+      env: {},
+      axes,
+      clientRequestId,
+      payloadHash: clientRequestId,
+      threadId: null,
+      questionText: "Test",
+      quote: null,
+      course: "",
+      docId: "",
+      nowMs: now,
+    });
+
+  expect(
+    await evaluateQuotasAndBudgets(db, policy, { ...axes, tier: "student" }, now),
+  ).toMatchObject({ bucket: "high" });
+  expect(
+    await evaluateQuotasAndBudgets(db, policy, { ...axes, telegramId: null }, now),
+  ).toMatchObject({ bucket: "low" });
+
+  const first = await request("first");
+  expect(first).toMatchObject({
+    kind: "admitted",
+    bucket: "premium",
+    route: { model: "example-model", effort: "medium", outputMicrosPer1M: 10_000_000 },
+  });
+  if (first.kind !== "admitted") throw new Error("Expected priority admission");
+  await finalizeRunAtomic(db, {
+    runId: first.runId,
+    nowMs: now + 1,
+    finalStatus: "stopped",
+    messageStatus: "stopped",
+    actualCostMicros: 0,
+    isCostUncertain: true,
+  });
+  const priced = shim.sqlite
+    .query("SELECT actual_cost_micros FROM usage_runs WHERE id = ?")
+    .get(first.runId);
+  expect(priced).toEqual({ actual_cost_micros: 10_000 });
+  policy.buckets.low.limits.guest = 1;
+  const guestAxes = { ...axes, tier: "guest" as const, telegramId: null, browserId: "guest" };
+  expect(await evaluateQuotasAndBudgets(db, policy, guestAxes, now)).toMatchObject({
+    allowed: true,
+    bucket: "low",
+  });
+  const second = await request("second");
+  expect(second).toMatchObject({ kind: "admitted", bucket: "high" });
+  expect(
+    await evaluateQuotasAndBudgets(db, policy, axes, now, { checkConcurrency: false }),
+  ).toMatchObject({ block: { code: "rate_limited" } });
+});

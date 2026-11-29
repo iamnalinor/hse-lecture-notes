@@ -91,7 +91,7 @@ export interface CheckpointRoundParams {
 }
 
 export interface AdmitRunParams {
-  env: Pick<Env, "TELEGRAM_BOT_TOKEN" | "OWNER_TELEGRAM_ID" | "LLM_PROVIDER">;
+  env: Pick<Env, "TELEGRAM_BOT_TOKEN" | "OWNER_TELEGRAM_ID" | "LLM_PROVIDER" | "LLM_CONNECTIONS">;
   axes: IdentityAxes;
   clientRequestId: string;
   payloadHash: string;
@@ -102,6 +102,7 @@ export interface AdmitRunParams {
   questionText: string;
   quote: QuotePayload | null;
   nowMs?: number;
+  validateConnection?: (connection: string | undefined) => void;
 }
 
 export type AdmitRunResult =

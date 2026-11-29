@@ -1,6 +1,6 @@
 import { finishAssistantMessageStatement, touchThreadOnFinishStatement } from "../chat/thread-repo";
 import type { TrackedD1 } from "../db";
-import { estimateUncertainRoundCostMicros, modelPricing } from "../pricing";
+import { estimateUncertainRoundCostMicros, modelPricing, type ModelPricing } from "../pricing";
 import { settleRunStatements } from "./budget-repo";
 import type { ExpiredRun, FinalizeRunInput } from "./types";
 import {
@@ -32,7 +32,9 @@ export async function finalizeRunAtomic(db: TrackedD1, input: FinalizeRunInput):
   const uncertainFloor =
     input.isCostUncertain && !input.uncertaintyEstimated
       ? estimateUncertainRoundCostMicros(
-          modelPricing(existing.model, existing.pricing_version),
+          existing.pricing_json === null
+            ? modelPricing(existing.model, existing.pricing_version)
+            : (JSON.parse(existing.pricing_json) as ModelPricing),
           input.estimatedPromptChars ?? 6000,
           input.streamedOutputChars ?? input.contentTex?.length ?? 0,
         )
