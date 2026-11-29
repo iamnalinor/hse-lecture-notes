@@ -3,11 +3,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+from notes_build.common import TINYTEX_BIN
+
 ROOT = Path(__file__).resolve().parents[2]
-HAS_TEX = (
-    shutil.which("xelatex") is not None
-    or (Path.home() / ".TinyTeX" / "bin" / "x86_64-linux" / "xelatex").exists()
-)
+HAS_TEX = shutil.which("xelatex") is not None or (TINYTEX_BIN / "xelatex").exists()
 
 
 def run(script: str, *args: str) -> subprocess.CompletedProcess[str]:

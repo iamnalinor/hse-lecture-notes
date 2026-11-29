@@ -12,13 +12,12 @@ from typing import Any
 
 import pytest
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "scripts"))
+import export_search_index as esi
+import search_cloudflare
+import search_corpus
+import search_stemmer
 
-import export_search_index as esi  # noqa: E402
-import search_cloudflare  # noqa: E402
-import search_corpus  # noqa: E402
-import search_stemmer  # noqa: E402
+ROOT = Path(__file__).resolve().parent.parent
 
 
 def test_python_ts_stemmer_parity() -> None:

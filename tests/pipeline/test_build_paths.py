@@ -1,12 +1,7 @@
 import json
 import shutil
-import sys
 from argparse import Namespace
 from pathlib import Path
-
-from pipeline.support import ROOT
-
-sys.path.insert(0, str(ROOT / "scripts"))
 
 from build import build_all
 
@@ -22,9 +17,10 @@ def test_build_all_uses_its_own_source_and_output(demo: Path, tmp_path: Path) ->
     )
     custom_out = tmp_path / "custom output & review"
 
-    for src, out in ((demo, None), (other, custom_out)):
+    # The second build is complete, so site-wide data is written from its own source.
+    for src, out, only in ((demo, None, [lecture]), (other, custom_out, None)):
         failures: list[str] = []
-        args = Namespace(src=src, out=out, only=[lecture], jobs=2, no_pdf=True, no_html=False)
+        args = Namespace(src=src, out=out, only=only, jobs=2, no_pdf=True, no_html=False)
         assert build_all(args, failures) == []
         assert failures == []
 
@@ -34,6 +30,12 @@ def test_build_all_uses_its_own_source_and_output(demo: Path, tmp_path: Path) ->
         assert index["lectures"]["algebra"][1]["title"] == expected_title
         page = out / "site-data" / "algebra" / "02_sep09_gauss"
         assert f"<title>{expected_title}</title>" in (page / "index.html").read_text(encoding="utf-8")
-        assert not (out / "site-data" / "courses.json").exists()
-        assert not (out / "site-data" / "algebra" / "01_sep03_matrices").exists()
+    assert not (demo / "build" / "site-data" / "courses.json").exists()
+    assert not (demo / "build" / "site-data" / "algebra" / "01_sep03_matrices").exists()
+
+    site = custom_out / "site-data"
+    courses = json.loads((site / "courses.json").read_text(encoding="utf-8"))
+    assert courses["lectures"]["algebra"][1]["title"] == title
+    assert courses["preps"]["algebra"][0]["cheatsheets"]
+    assert courses["programs"] == ["algebra"]
     assert not (other / "build").exists()
