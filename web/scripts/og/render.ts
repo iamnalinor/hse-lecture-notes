@@ -1,19 +1,9 @@
 import { fileURLToPath } from "node:url";
 
-import type { CourseSymbol } from "../../src/domain/courses.ts";
+import type { Card } from "./common.ts";
 
 import { SITE_NAME } from "../../src/domain/seo.ts";
 import { SYMBOLS } from "./symbols.ts";
-
-export type Card = {
-  readonly brandNote?: string;
-  readonly isDocument?: boolean;
-  readonly note: string;
-  readonly offer?: string;
-  readonly symbol?: CourseSymbol | undefined;
-  readonly title: string;
-  readonly titleSize?: number;
-};
 
 type Image = { readonly card: Card; readonly output: URL };
 

@@ -15,8 +15,14 @@ source (a shallow clone has no history, then the pages carry no dates rather tha
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { COURSE_DOC_DESCRIPTIONS, COURSE_DOCS, courseDocTitle } from "../src/domain/course-docs.ts";
-import { type CourseInfo, COURSES, findCourse } from "../src/domain/courses.ts";
+import {
+  COURSE_DOC_DESCRIPTIONS,
+  COURSE_DOC_ORDER,
+  COURSE_DOCS,
+  type CourseDocId,
+  courseDocTitle,
+} from "../src/domain/course-docs.ts";
+import { type CourseId, type CourseInfo, COURSES, findCourse } from "../src/domain/courses.ts";
 import { pdfFile } from "../src/domain/paths.ts";
 import { isPrepId, prepDescription, prepGoal } from "../src/domain/preps.ts";
 import { CatalogSchema } from "../src/domain/schemas.ts";
@@ -38,7 +44,7 @@ import {
   snippet,
 } from "../src/domain/seo.ts";
 import { HomeStart } from "../src/features/home/introduction.tsx";
-import { commonCovers } from "./og/common.ts";
+import { commonCovers, type CourseContents } from "./og/common.ts";
 import { renderCards } from "./og/render.ts";
 
 const dist = new URL("../dist/", import.meta.url);
@@ -177,8 +183,30 @@ if (!(await catalogFile.exists())) {
 }
 const catalog = CatalogSchema.parse(await catalogFile.json());
 
-/** Pages of one course, the course page first; only documents that exist (a copy of a missing one would be a 200 for nothing). */
-const coursePages = async ({ id: course, name, summary }: CourseInfo): Promise<SitePage[]> => {
+/** Documents a course has; a copy of a missing one would be a 200 for nothing. */
+const presentDocs = async (course: CourseId): Promise<CourseDocId[]> => {
+  const docs: CourseDocId[] = [];
+  for (const doc of COURSE_DOC_ORDER) {
+    if (await isPresent(`data/${course}/${doc}/meta.json`)) {
+      docs.push(doc);
+    }
+  }
+  return docs;
+};
+
+const contents = new Map<CourseId, CourseContents>(
+  await Promise.all(
+    COURSES.map(
+      async ({ id }): Promise<[CourseId, CourseContents]> => [
+        id,
+        { docs: await presentDocs(id), preps: (catalog.preps[id] ?? []).map((prep) => prep.id) },
+      ],
+    ),
+  ),
+);
+
+/** Pages of one course, the course page first. */
+const coursePages = ({ id: course, name, summary }: CourseInfo): SitePage[] => {
   const coursePage: SitePage = {
     crumbs: [],
     description: `Конспекты лекций по курсу «${name}», ПИ ФКН ВШЭ 2026/27. ${summary}`,
@@ -189,20 +217,16 @@ const coursePages = async ({ id: course, name, summary }: CourseInfo): Promise<S
     source: undefined,
   };
   const inCourse = { crumbs: [{ name, route: course }], image: course };
-  const docs = [];
-  for (const doc of ["theory", "program"] as const) {
-    if (await isPresent(`data/${course}/${doc}/meta.json`)) {
-      docs.push({
-        ...inCourse,
-        cover: { note: name, title: COURSE_DOCS[doc] },
-        description: `${name}: ${COURSE_DOC_DESCRIPTIONS[doc]}`,
-        name: courseDocTitle(name, doc),
-        pdf: `pdf/${pdfFile(course, doc)}`,
-        route: `${course}/${doc}`,
-        source: `${doc}/${course}.md`,
-      });
-    }
-  }
+  // The document's name is the same in every course, so the course name is the cover's title.
+  const docs = (contents.get(course)?.docs ?? []).map((doc) => ({
+    ...inCourse,
+    cover: { note: COURSE_DOCS[doc], title: name },
+    description: `${name}: ${COURSE_DOC_DESCRIPTIONS[doc]}`,
+    name: courseDocTitle(name, doc),
+    pdf: `pdf/${pdfFile(course, doc)}`,
+    route: `${course}/${doc}`,
+    source: `${doc}/${course}.md`,
+  }));
   const preps = (catalog.preps[course] ?? []).map(({ id, title }) => ({
     ...inCourse,
     cover: { note: name, title: isPrepId(id) && !id.startsWith("quiz-") ? prepGoal(id) : title },
@@ -244,12 +268,13 @@ const markdownOf = async (page: SitePage, children: readonly SitePage[]): Promis
   ].join("\n");
 };
 
-const sections: LlmsSection[] = await Promise.all(
-  COURSES.map(async (course) => ({ pages: await coursePages(course), title: course.name })),
-);
+const sections: LlmsSection[] = COURSES.map((course) => ({
+  pages: coursePages(course),
+  title: course.name,
+}));
 const pages = sections.flatMap((section) => section.pages);
 await renderCards([
-  ...commonCovers(dist),
+  ...commonCovers(contents, dist),
   ...pages
     .map((page) =>
       page.cover === undefined

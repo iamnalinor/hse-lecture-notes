@@ -9,7 +9,6 @@
     "build": "vite build && bun scripts/spa-fallback.ts && bun scripts/build-sw.ts",
     "preview": "vite preview",
     "data:pull": "bun scripts/pull-data.ts",
-    "og:images": "bun scripts/og-images.ts",
     "lint": "bun run lint:format && bun run lint:eslint && bun run typecheck && bun run lint:knip && bun run lint:dup && bun run lint:arch",
     "lint:format": "biome format --write .",
     "lint:eslint": "bun run lint:eslint:app && bun run lint:eslint:tools && bun run lint:eslint:tests && bun run lint:eslint:e2e",

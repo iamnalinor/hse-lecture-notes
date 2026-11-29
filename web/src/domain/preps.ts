@@ -27,7 +27,7 @@ export const isDated = (prep: PrepEntry): prep is DatedPrep => "date" in prep;
 
 const PREP_ID = /^(?:(?<kind>kr|colloq|exam)(?<number>\d+)|quiz-[a-z0-9][a-z0-9-]*)$/u;
 
-type PrepKind = "colloq" | "exam" | "kr" | "quiz";
+export type PrepKind = "colloq" | "exam" | "kr" | "quiz";
 
 const parse = (id: string): undefined | { readonly kind: PrepKind; readonly number: string } => {
   const match = PREP_ID.exec(id);
@@ -44,6 +44,8 @@ const parse = (id: string): undefined | { readonly kind: PrepKind; readonly numb
 };
 
 export const isPrepId = (doc: string): boolean => PREP_ID.test(doc);
+
+export const prepKind = (id: string): PrepKind | undefined => parse(id)?.kind;
 
 /** Quiz names use the front matter's `quiz_number`. The topic is formatted separately by `prepTopicName`. */
 export const prepName = (id: string, quizNumber?: number): string => {
