@@ -86,7 +86,7 @@ bun run test
 bun run build
 ```
 
-Для браузерных тестов в `web/` установи Chromium командой `bunx playwright install chromium` и запусти `bun run test:e2e`.
+Для браузерных тестов из `web/` установи Chromium командой `bunx playwright install chromium`. На Linux используй `bunx playwright install --with-deps chromium`, чтобы установить и системные библиотеки. Затем запусти `bun run test:e2e`.
 
 GitHub Actions проверяет конспекты и код, собирает PDF и публикует превью сайта для PR. После мержа в `main` сайт публикуется через GitHub Pages.
 
