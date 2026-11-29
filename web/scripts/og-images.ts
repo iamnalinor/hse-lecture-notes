@@ -1,8 +1,6 @@
-import type { Card } from "./og/card.ts";
-
 import { type CourseId, type CourseInfo, COURSES } from "../src/domain/courses.ts";
 import { type OgImageId, ogImagePath } from "../src/domain/seo.ts";
-import { renderCards } from "./og/render.ts";
+import { type Card, renderCards } from "./og/render.ts";
 
 const OFFER: Readonly<Record<CourseId, string>> = {
   aiya: "Теория · ПУД",

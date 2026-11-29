@@ -149,10 +149,8 @@ jobs:
       - if: env.HAS_TOKEN == 'true'
         uses: ./.github/actions/setup-web
 
-      - name: Install Chromium for link preview images
-        if: env.HAS_TOKEN == 'true'
-        working-directory: web
-        run: bunx playwright install --with-deps --only-shell chromium
+      - if: env.HAS_TOKEN == 'true'
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
 
       - if: env.HAS_TOKEN == 'true'
         uses: actions/download-artifact@v8

@@ -39,6 +39,7 @@ jobs:
           fetch-depth: 0
           filter: blob:none
       - uses: ./.github/actions/setup-web
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
 
       - name: Find the notes build to publish
         id: notes
@@ -69,10 +70,6 @@ jobs:
 
       - uses: actions/configure-pages@v6
         id: pages
-
-      - name: Install Chromium for link preview images
-        working-directory: web
-        run: bunx playwright install --with-deps --only-shell chromium
 
       - name: Build
         working-directory: web
