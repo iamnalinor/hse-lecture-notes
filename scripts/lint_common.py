@@ -26,7 +26,9 @@ PREFIX = {
     "problem": "prob",
 }
 AUX_DIVS = {"proof", "solution", "answers"}
-GONE_DIVS = {"answer": "блока ::: answer больше нет: ответ пишется в конце решения строкой «*Ответ:* …»"}
+GONE_DIVS = {
+    "answer": "the ::: answer block is gone: write the answer at the end of the solution as «*Ответ:* …»"
+}
 TAGS = {"корнер-кейс", "подводный камень", "частое заблуждение", "соглашение курса", "напоминание"}
 EQ_LABEL_RE = re.compile(r"\{#eq:[^}]*\}")
 
@@ -39,16 +41,16 @@ SOFT_WORDS = re.compile(
     r"(очевидно|несложно|нетрудно|как известно|легко видеть|легко показать)", re.IGNORECASE
 )
 FORBIDDEN_MATH = [
-    (re.compile(r"\\boxed"), r"\boxed не рендерится в html-версии"),
-    (re.compile(r"\\xrightarrow"), r"\xrightarrow запрещен (html, мобильные)"),
+    (re.compile(r"\\boxed"), r"\boxed does not render in the html version"),
+    (re.compile(r"\\xrightarrow"), r"\xrightarrow is forbidden (html, mobile)"),
     (
         re.compile(r"\\begin\{array\}\{[^}]*\|"),
-        "array с чертой запрещен: расширенная матрица — pmatrix с | отдельным столбцом",
+        "array with a vertical bar is forbidden: an augmented matrix is pmatrix with | as a separate column",
     ),
-    (re.compile(r"\\left\s*\(\s*\\begin\{array\}"), r"\left( вокруг array запрещено: используй pmatrix"),
+    (re.compile(r"\\left\s*\(\s*\\begin\{array\}"), r"\left( around array is forbidden: use pmatrix"),
     (
         re.compile(r"\\(?:re)?newcommand|\\def\b"),
-        "макросы в тексте запрещены: общие макросы — templates/macros.tex",
+        "macros in the text are forbidden: shared macros live in templates/macros.tex",
     ),
 ]
 TEXT_CMDS = re.compile(
@@ -179,26 +181,26 @@ def check_math(rep: Report, rel: str, tex: str) -> None:
     if re.search(r"\[-?@[a-z]+:lec", tex) or re.search(r"(?<![\\\w])@[a-z]+:lec\d", tex):
         rep.err(
             rel,
-            f"ссылка @метка внутри формулы не разрешается — вынеси её за $…$: ${tex[:MATH_SNIPPET_CHARS]}$",
+            f"an @label reference inside a formula is not resolved: move it outside $…$: ${tex[:MATH_SNIPPET_CHARS]}$",
         )
     stripped = TEXT_CMDS.sub("", tex)
     bad = sorted({ch for ch in stripped if ord(ch) > 127})
     if bad:
         rep.err(
             rel,
-            f"не-ASCII символы в формуле ({''.join(bad)}): кириллица — только в \\text{{}}, "
-            f"греческие буквы и знаки — командами (\\varepsilon, \\le): ${tex[:MATH_SNIPPET_CHARS]}$",
+            f"non-ASCII characters in a formula ({''.join(bad)}): Cyrillic only in \\text{{}}, "
+            f"Greek letters and signs as commands (\\varepsilon, \\le): ${tex[:MATH_SNIPPET_CHARS]}$",
         )
 
 
 def check_cite(rep: Report, rel: str, cite: Node, course_labels: dict[str, Any]) -> None:
     for c in cite["c"][0]:
         if c["citationId"] not in course_labels:
-            rep.err(rel, f"ссылка @{c['citationId']} никуда не ведет")
+            rep.err(rel, f"reference @{c['citationId']} leads nowhere")
 
 
 def check_stray_dollar(rep: Report, rel: str, text: str, hint: str = "") -> None:
-    rep.err(rel, f"знак $ в тексте — формула не распознана{hint}: «{text}»")
+    rep.err(rel, f"$ in the text: formula not recognized{hint}: «{text}»")
 
 
 def check_div_classes(rep: Report, rel: str, classes: list[str]) -> bool:
@@ -209,13 +211,13 @@ def check_div_classes(rep: Report, rel: str, classes: list[str]) -> bool:
         return False
     unknown = [c for c in classes if c not in PREFIX and c not in AUX_DIVS and c != "unnumbered"]
     if unknown:
-        rep.err(rel, f"неизвестный тип блока ::: {{.{unknown[0]}}} (см. context/markup.md)")
+        rep.err(rel, f"unknown block type ::: {{.{unknown[0]}}} (see context/markup.md)")
     return True
 
 
 def check_tag(rep: Report, rel: str, tag: str | None) -> None:
     if tag is not None and tag not in TAGS:
-        rep.err(rel, f"неизвестная пометка замечания: {tag!r}; допустимо: {', '.join(sorted(TAGS))}")
+        rep.err(rel, f"unknown remark tag: {tag!r}; allowed: {', '.join(sorted(TAGS))}")
 
 
 def check_texts(rep: Report, rel: str, blocks: list[Node]) -> None:
@@ -223,14 +225,16 @@ def check_texts(rep: Report, rel: str, blocks: list[Node]) -> None:
     for h in (n for n in iter_nodes(blocks) if n["t"] == "Header"):
         literal = (n for n in iter_nodes(h["c"][2]) if n["t"] in ("Str", "Code", "RawInline"))
         if any("$" in (n["c"] if n["t"] == "Str" else n["c"][1]) for n in literal):
-            rep.err(rel, f"литеральный знак $ в заголовке «{stringify(h['c'][2])}»: перефразируй без него")
+            rep.err(rel, f"literal $ in heading «{stringify(h['c'][2])}»: rephrase without it")
     for b in blocks:
         text = text_of_block(b)
         no_math = without_math(text)
         for mm in PIPELINE_WORDS.finditer(no_math):
-            rep.err(rel, f"служебное слово «{mm.group(0)}» в тексте: конспект не знает о пайплайне")
+            rep.err(
+                rel, f"service word «{mm.group(0)}» in the text: the notes know nothing about the pipeline"
+            )
         for mm in SOFT_WORDS.finditer(no_math):
-            rep.warn(rel, f"«{mm.group(0)}» — нужна хотя бы фраза, почему")
+            rep.warn(rel, f"«{mm.group(0)}»: at least a phrase of why is needed")
         if GLYPHS is not None:
             missing = sorted(
                 {ch for ch in no_math if ord(ch) > 127 and ord(ch) not in GLYPHS and ch != "\u00a0"}
@@ -238,12 +242,12 @@ def check_texts(rep: Report, rel: str, blocks: list[Node]) -> None:
             if missing:
                 rep.err(
                     rel,
-                    f"символов {''.join(missing)} нет в шрифте PDF (будут квадраты): пиши их в формуле, например $\\Rightarrow$",
+                    f"characters {''.join(missing)} are missing from the PDF font (boxes will appear): write them in a formula, for example $\\Rightarrow$",
                 )
         prose = without_math(text_of_block(b, code=False))
         if "!" in prose:
             at = prose.find("!")
-            rep.warn(rel, f"восклицательный знак вне формулы: «{prose[max(0, at - 40) : at + 1]}»")
+            rep.warn(rel, f"exclamation mark outside a formula: «{prose[max(0, at - 40) : at + 1]}»")
 
 
 def check_practice(rep: Report, rel: str, body: list[Node]) -> None:
@@ -252,4 +256,4 @@ def check_practice(rep: Report, rel: str, body: list[Node]) -> None:
         if "problem" in d["c"][0][1]:
             nxt = [x["c"][0][1] for x in flat[i + 1 : i + 2]]
             if not nxt or "solution" not in nxt[0]:
-                rep.err(rel, f"после задачи {d['c'][0][0] or '(без метки)'} должно идти ::: solution")
+                rep.err(rel, f"problem {d['c'][0][0] or '(no label)'} must be followed by ::: solution")

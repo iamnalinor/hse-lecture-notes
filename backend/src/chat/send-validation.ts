@@ -1,7 +1,6 @@
 import { policyQuestionLimit } from "../auth";
 import { courseContextExists } from "../course-repo";
 import type { TrackedD1 } from "../db";
-import type { Env } from "../types";
 import { MessageValidationError, messageError } from "./message-error";
 import { validateAssistantQuote, validateQuoteAgainstCourse } from "./quote-validation";
 import type { SendRequest } from "./send-request";

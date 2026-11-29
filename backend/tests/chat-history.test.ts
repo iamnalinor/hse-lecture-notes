@@ -145,7 +145,7 @@ test("replays compatible reasoning and full tool pairs, falls back whole exchang
     createdAt: Date.now(),
     generatedTitle: null,
     route: {
-      provider: "openai",
+      provider: first.preparedContext.provenance.provider,
       model: defaults.buckets.low.model,
       effort: defaults.buckets.low.effort,
     },

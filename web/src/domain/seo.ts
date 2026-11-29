@@ -22,10 +22,6 @@ const LLMS_URL = `${SITE_URL}llms.txt`;
 /** `index.html` hides this class once its inline script has run: see `fallbackBody`. */
 export const FALLBACK_CLASS = "static-fallback";
 
-/**
-Link previews (Telegram, VK, X): one picture for the site and one per course, `public/og/<id>.png`,
-drawn by `scripts/og-images.ts`. A lecture, the theory or a prep shows its course's picture.
-*/
 export type OgImageId = "site" | CourseId;
 export const OG_IMAGE_SIZE = { height: 630, width: 1200 } as const;
 export const ogImagePath = (id: OgImageId): string => `og/${id}.png`;
@@ -42,6 +38,7 @@ export type Crumb = {
 };
 
 export type SitePage = Crumb & {
+  readonly cover?: { readonly note: string; readonly title: string };
   /** Crumbs between the home page and this one: the course of a lecture. */
   readonly crumbs: readonly Crumb[];
   readonly description: string;
@@ -55,6 +52,9 @@ export type SitePage = Crumb & {
   /** ISO date of the last commit of the source; for a course page, of its newest page. */
   readonly modified?: string | undefined;
 };
+
+export const pageOgImagePath = (page: SitePage): string =>
+  page.cover === undefined ? ogImagePath(page.image) : `og/${page.route}.png`;
 
 /** A description that fits a search snippet: cut at the last word before the limit, with an ellipsis. */
 export const snippet = (text: string): string => {
@@ -140,11 +140,11 @@ const structuredData = (page: SitePage): object[] => {
   return [crumbs, webPage];
 };
 
-const imageTags = (id: OgImageId): string[] => [
-  `<meta property="og:image" content="${SITE_URL}${ogImagePath(id)}" />`,
+const imageTags = (page: SitePage, imageBase: string): string[] => [
+  `<meta property="og:image" content="${escapeHtml(new URL(pageOgImagePath(page), imageBase).href)}" />`,
   `<meta property="og:image:width" content="${String(OG_IMAGE_SIZE.width)}" />`,
   `<meta property="og:image:height" content="${String(OG_IMAGE_SIZE.height)}" />`,
-  `<meta property="og:image:alt" content="${escapeHtml(ogImageAlt(id))}" />`,
+  `<meta property="og:image:alt" content="${escapeHtml(page.cover === undefined ? ogImageAlt(page.image) : page.name)}" />`,
   '<meta name="twitter:card" content="summary_large_image" />',
 ];
 
@@ -152,7 +152,7 @@ const imageTags = (id: OgImageId): string[] => [
 Goes right before `</head>`: the address search engines should keep, the preview picture, the source,
 the crumbs.
 */
-export const headTags = (page: SitePage): string => {
+export const headTags = (page: SitePage, imageBase = SITE_URL): string => {
   const url = escapeHtml(pageUrl(page.route));
   const source = [
     `<link rel="alternate" type="text/markdown" href="${escapeHtml(markdownUrl(page.route))}" />`,
@@ -164,7 +164,7 @@ export const headTags = (page: SitePage): string => {
   return [
     `<link rel="canonical" href="${url}" />`,
     `<meta property="og:url" content="${url}" />`,
-    ...imageTags(page.image),
+    ...imageTags(page, imageBase),
     ...source,
     `<link rel="alternate" type="text/plain" href="${LLMS_URL}" title="llms.txt" />`,
     ...modified,

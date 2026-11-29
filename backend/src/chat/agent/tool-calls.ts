@@ -14,10 +14,13 @@ export const TOOL_NAMES = new Set(AGENT_TOOLS.map((t) => t.name));
 /** Every tool offered to the model in a turn: document tools and the metadata tools. */
 export const TURN_TOOLS = [...AGENT_TOOLS, ...buildMetadataTools()];
 
+/** The topic round of a route without forced tool choice: `set_topic` is the only tool it can pick. */
+export const TOPIC_TOOLS = TURN_TOOLS.filter((tool) => tool.name === "set_topic");
+
 const EARLY_SUGGESTION_ERROR = {
   error: "suggest_with_answer",
   instruction:
-    "Подсказка не сохранена: suggest_reply принимается только вместе с финальным текстом ответа. Закончи работу, затем в одном ответе напиши текст пользователю и вызови suggest_reply. Текст подсказки в ответ не пиши.",
+    "Заверши видимый ответ пользователю и приложи один вызов suggest_reply в том же финальном ответе.",
 };
 
 const TOOL_OUTPUT_LIMIT_ERROR = {

@@ -20,6 +20,7 @@ import {
 import shell from "../../index.html?raw";
 
 const lecture: SitePage = {
+  cover: { note: "Алгебра · Лекция 1", title: "Матрицы" },
   crumbs: [{ name: "Алгебра", route: "algebra" }],
   description: "Конспект лекции 1: матрицы <и> «операции»",
   image: "algebra",
@@ -68,17 +69,41 @@ describe("seo", () => {
     expect(headTags(home)).toContain('"@type":"WebSite"');
   });
 
-  it("shows the course picture in link previews", () => {
+  it("shows a route-specific picture in lecture link previews", () => {
     const tags = headTags(lecture);
     expect(tags).toContain(
+      '<meta property="og:image" content="https://hse.nalinor.dev/og/algebra/01_sep03_matrices.png" />',
+    );
+    expect(tags).toContain('<meta property="og:image:alt" content="Алгебра, лекция 1: матрицы" />');
+    expect(tags).toContain('<meta name="twitter:card" content="summary_large_image" />');
+  });
+
+  it("shows the static images for the home and course pages", () => {
+    const course: SitePage = { ...home, image: "algebra", name: "Алгебра", route: "algebra" };
+    expect(headTags(course)).toContain(
       '<meta property="og:image" content="https://hse.nalinor.dev/og/algebra.png" />',
     );
-    expect(tags).toContain(
+    expect(headTags(course)).toContain(
       '<meta property="og:image:alt" content="Алгебра: конспекты лекций ПИ ФКН" />',
     );
-    expect(tags).toContain('<meta name="twitter:card" content="summary_large_image" />');
     expect(headTags(home)).toContain("https://hse.nalinor.dev/og/site.png");
     expect(headTags(home)).toContain('<meta name="twitter:card" content="summary_large_image" />');
+  });
+
+  it("serves document pictures from the preview while keeping production canonical URLs", () => {
+    const program: SitePage = {
+      ...lecture,
+      cover: { note: "Алгебра", title: "План учебной дисциплины" },
+      name: "План учебной дисциплины: алгебра",
+      route: "algebra/program",
+    };
+    const tags = headTags(program, "https://hse-preview.nalinor.dev/pr-1/");
+    expect(tags).toContain(
+      '<meta property="og:image" content="https://hse-preview.nalinor.dev/pr-1/og/algebra/program.png" />',
+    );
+    expect(tags).toContain(
+      '<link rel="canonical" href="https://hse.nalinor.dev/algebra/program/" />',
+    );
   });
 
   it("escapes the text it puts into HTML, also inside JSON-LD", () => {

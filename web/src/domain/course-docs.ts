@@ -10,6 +10,9 @@ export const COURSE_DOCS = {
 
 export type CourseDocId = keyof typeof COURSE_DOCS;
 
+/** Theory first: the order of the shells, the llms.txt list and the offer line on covers. */
+export const COURSE_DOC_ORDER = ["theory", "program"] as const satisfies readonly CourseDocId[];
+
 export const isCourseDoc = (doc: string): doc is CourseDocId => Object.hasOwn(COURSE_DOCS, doc);
 
 export const COURSE_DOC_BUTTONS: Readonly<Record<CourseDocId, string>> = {

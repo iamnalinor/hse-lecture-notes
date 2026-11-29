@@ -17,7 +17,7 @@ while read -r repo sha; do
   if git -C "$dir" fetch -q --depth 1 origin "$sha" && git -C "$dir" checkout -q FETCH_HEAD; then
     echo "$repo @ ${sha:0:7} → $dir"
   else
-    echo "WARN: $repo @ ${sha:0:7} не скачался, пропускаю" >&2
+    echo "WARN: $repo @ ${sha:0:7} failed to download, skipping" >&2
   fi
 done <<'EOF'
 obra/superpowers            22f0b463e7a5e579904dd6211a520321035526f7
