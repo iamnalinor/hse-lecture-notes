@@ -10,9 +10,6 @@ import type { ExpiredRun, FinalizeRunInput } from "./types";
 export type CountColumn = "browser_id" | "fingerprint" | "ip_address" | "telegram_id";
 export type IdentityValue = number | string;
 
-// Guest IP and fingerprint quotas count the original shared buckets, excluding private routes.
-const SHARED_BUCKETS = "quota_bucket IN ('high', 'low')";
-
 /** Bindings that locate one still-running run (and, for the sweeper, only once it has expired). */
 export interface RunningRunMatch {
   condition: string;
@@ -78,9 +75,7 @@ export function dayWindow(
     db,
     column,
     value,
-    bucket === null
-      ? ` AND ${SHARED_BUCKETS} AND status != 'error'`
-      : " AND quota_bucket = ? AND status != 'error'",
+    `${bucket === null ? "" : " AND quota_bucket = ?"} AND status != 'error'`,
     dayCutoff,
     limit,
     bucket === null ? [] : [bucket],
@@ -131,7 +126,7 @@ export function expiredByIp(
   return db
     .prepare(
       `SELECT id,actual_cost_micros FROM usage_runs INDEXED BY idx_usage_runs_ip
-       WHERE ip_address = ? AND ${SHARED_BUCKETS} AND ${EXPIRED}`,
+       WHERE ip_address = ? AND ${EXPIRED}`,
     )
     .bind(ipAddress, nowMs, dayCutoff);
 }
@@ -145,7 +140,7 @@ export function expiredByFingerprint(
   return db
     .prepare(
       `SELECT id,actual_cost_micros FROM usage_runs INDEXED BY idx_usage_runs_fp
-       WHERE fingerprint = ? AND fingerprint != '' AND ${SHARED_BUCKETS} AND ${EXPIRED}`,
+       WHERE fingerprint = ? AND fingerprint != '' AND ${EXPIRED}`,
     )
     .bind(fingerprint, nowMs, dayCutoff);
 }
@@ -464,7 +459,7 @@ export function admissionRefusalStatement(
 /**
  * Per-identity guard of the admission insert, mirroring `evaluateQuotasAndBudgets` inside the
  * write transaction: not already running, under the per-minute rate and under the daily quota.
- * Browser and account daily counts are per bucket. Guest IP and fingerprint counts span shared buckets.
+ * Browser and account daily counts are per bucket; IP and fingerprint counts span every bucket.
  */
 export function identityQuotaGuard(
   identifiers: [CountColumn, IdentityValue][],
@@ -477,7 +472,7 @@ export function identityQuotaGuard(
   const bindings: (number | string)[] = [];
   for (const [column, value] of identifiers) {
     const separateBuckets = column === "browser_id" || column === "telegram_id";
-    const bucketFilter = separateBuckets ? "AND quota_bucket = ?" : `AND ${SHARED_BUCKETS}`;
+    const bucketFilter = separateBuckets ? "AND quota_bucket = ?" : "";
     clauses.push(
       `NOT EXISTS (SELECT 1 FROM usage_runs WHERE ${column} = ? AND status = 'running' AND expires_at >= ?)`,
       `(SELECT COUNT(*) FROM usage_runs WHERE ${column} = ? AND created_at >= ?) < ?`,

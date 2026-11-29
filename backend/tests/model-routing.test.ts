@@ -123,3 +123,19 @@ test("priority bucket policy requires unique non-reserved ids and assigned-tier 
     validatePolicyPatch({ priorityBuckets: [{ ...priority, limits: { guest: 2 } }] }),
   ).toThrow("guest");
 });
+
+test("a policy patch can delete a field the schema no longer knows", () => {
+  expect(() => {
+    validatePolicyPatch({ tiers: null });
+  }).not.toThrow();
+  expect(() => {
+    validatePolicyPatch({ tiers: {} });
+  }).toThrow("Unknown policy field policy.tiers");
+  expect(() => {
+    validatePolicyPatch({ budgets: null });
+  }).not.toThrow();
+  const { budgets: _removed, ...withoutBudgets } = defaults;
+  expect(() => validatePolicy(withoutBudgets as typeof defaults)).toThrow(
+    "Missing policy field policy.budgets",
+  );
+});

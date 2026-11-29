@@ -280,8 +280,9 @@ test("serves a configured priority bucket only to eligible accounts and then use
   expect(priced).toEqual({ actual_cost_micros: 10_000 });
   policy.buckets.low.limits.guest = 1;
   const guestAxes = { ...axes, tier: "guest" as const, telegramId: null, browserId: "guest" };
+  // Guest IP and fingerprint quotas count every run from that address, as before priority buckets.
   expect(await evaluateQuotasAndBudgets(db, policy, guestAxes, now)).toMatchObject({
-    allowed: true,
+    allowed: false,
     bucket: "low",
   });
   const second = await request("second");

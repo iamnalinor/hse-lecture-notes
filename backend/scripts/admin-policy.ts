@@ -80,10 +80,12 @@ function validateObject(
   }
   const options = optionalFields.get(path) ?? {};
   for (const [key, item] of Object.entries(value)) {
-    const isOptional = Object.hasOwn(options, key);
-    if (isOptional && isPatch && item === null) {
+    // JSON merge patch: null deletes the field, including one the schema no longer knows.
+    // The merged policy is then validated in full, so a required field cannot go missing.
+    if (isPatch && item === null) {
       continue;
     }
+    const isOptional = Object.hasOwn(options, key);
     const childPath = `${path}.${key}`;
     if (!isOptional && !Object.hasOwn(fields, key)) {
       throw new Error(`Unknown policy field ${childPath}`);
