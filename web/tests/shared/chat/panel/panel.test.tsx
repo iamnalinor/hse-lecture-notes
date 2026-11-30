@@ -104,7 +104,7 @@ it("shows regeneration only for the latest answer while keeping both copy button
   }
 });
 
-it("shows and copies the agent link without a trailing slash", () => {
+it("shows and copies the Markdown link of the current page", () => {
   const writeText = vi.fn().mockResolvedValue(undefined);
   vi.stubGlobal("navigator", { clipboard: { writeText } });
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
@@ -116,7 +116,7 @@ it("shows and copies the agent link without a trailing slash", () => {
       </QueryClientProvider>
     </MemoryRouter>,
   );
-  const url = `${globalThis.location.origin}/calculus/quiz-o-symbols`;
+  const url = `${globalThis.location.origin}/calculus/quiz-o-symbols.md`;
   expect(screen.getByText(url)).toBeInTheDocument();
   expect(
     screen.getByRole("group", { name: "Ссылка для ChatGPT, Claude и других" }),

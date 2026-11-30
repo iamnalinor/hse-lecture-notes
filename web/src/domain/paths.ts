@@ -30,3 +30,15 @@ const trimSlashes = (pathname: string): string =>
 /** Another page, not an anchor or a trailing slash on the same one. */
 export const isOtherPage = (from: string, to: string): boolean =>
   trimSlashes(from) !== trimSlashes(to);
+
+/**
+The Markdown of the page the reader is on, which the build writes next to its shell (`<route>.md`,
+the home page as `index.md`). It points at the current origin and base, not at the production
+`SITE_URL`: a PR preview or a fork deploy serves its own copies.
+*/
+export const currentMarkdownUrl = (origin: string, base: string, pathname: string): string => {
+  const route = trimSlashes(pathname);
+  const prefix = trimSlashes(base);
+  const file = route === "" ? "index.md" : `${route}.md`;
+  return [origin, ...(prefix === "" ? [] : [prefix]), file].join("/");
+};

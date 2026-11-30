@@ -3,6 +3,7 @@ import { useLocation } from "react-router";
 
 import { threadDisplayTitle } from "#web/domain/chat/model.ts";
 import { getChatSuggestions } from "#web/domain/chat/suggestion-pools.ts";
+import { currentMarkdownUrl } from "#web/domain/paths.ts";
 
 import {
   ArrowRightIcon,
@@ -209,8 +210,7 @@ export const ChatEmptyView = (): JSX.Element => {
 const AgentLinkCard = (): JSX.Element => {
   const { pathname } = useLocation();
   const { copyText, isCopied } = useCopyFeedback();
-  const basePath = import.meta.env.BASE_URL.replace(/\/$/u, "");
-  const url = `${globalThis.location.origin}${basePath}${pathname}`.replace(/\/$/u, "");
+  const url = currentMarkdownUrl(globalThis.location.origin, import.meta.env.BASE_URL, pathname);
 
   return (
     <section className="ai-agent">
