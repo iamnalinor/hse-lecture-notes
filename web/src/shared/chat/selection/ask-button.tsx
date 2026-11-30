@@ -206,6 +206,12 @@ const useSelectionUpdates = (
     if (!isActive) {
       return;
     }
+    // The chat chunk loads after the page is painted: a selection made meanwhile fired its
+    // `selectionchange` before this listener existed, so pick it up now.
+    const existing = computeSelPill(canQuoteMaterial, canQuoteAnswer);
+    if (existing !== null) {
+      setPill(existing);
+    }
     return watchSelectionEnd(
       () => {
         if (globalThis.document.activeElement?.classList.contains("ai-sel-btn") !== true) {

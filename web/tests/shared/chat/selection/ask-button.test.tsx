@@ -42,6 +42,32 @@ it("does not mount a quote action when selecting agent steps on a lecture page",
   expect(document.querySelector(".ai-sel-btn")).toBeNull();
 });
 
+const lemmaTree = () => (
+  <>
+    <div className="prose-notes" data-block-label="Лемма 1" id="lemma">
+      <p>Выделено до загрузки чата</p>
+    </div>
+    <SelectionAskButton />
+  </>
+);
+
+it("offers the quote action for a selection made before the chat was ready", async () => {
+  const { rerender } = render(lemmaTree());
+  const range = document.createRange();
+  range.selectNodeContents(screen.getByText("Выделено до загрузки чата"));
+  Object.defineProperty(range, "getClientRects", { value: () => [new DOMRect(100, 80, 120, 20)] });
+  globalThis.getSelection()?.addRange(range);
+  // Let the selection's own `selectionchange` pass while the action is inactive.
+  await act(() => new Promise((resolve) => globalThis.setTimeout(resolve, 0)));
+  expect(document.querySelector(".ai-sel-btn")).toBeNull();
+  docContext.docId = "lecture";
+  // The document becomes known with the selection already there: no selection event follows.
+  rerender(lemmaTree());
+  expect(
+    screen.getByRole("button", { name: "Спросить в чате, процитировав выделенное" }),
+  ).toBeVisible();
+});
+
 it.each(["mousedown", "selectionchange"])(
   "removes the positioned quote action immediately on %s on a lecture page",
   async (event) => {
