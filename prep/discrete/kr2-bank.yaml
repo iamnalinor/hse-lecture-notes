@@ -279,17 +279,17 @@ questions:
     topic: systems
     text: >-
       Сколько различных решений имеет система $154x \equiv -42 \pmod{546}$, $-2x^2 \equiv 760 \pmod{389}$?
-    refs: [prob:lec11:count]
+    refs: [prob:lec12:count]
   - id: sys-noncoprime-notes
     kind: systems
     topic: systems
     text: Решите систему $x \equiv 3 \pmod{18}$, $x \equiv 7 \pmod{26}$.
-    refs: [prob:lec11:noncoprime]
+    refs: [prob:lec12:noncoprime]
   - id: sys-squares15
     kind: systems
     topic: systems
     text: Решите сравнение $x^2 \equiv 1 \pmod{15}$ с помощью китайской теоремы об остатках.
-    refs: [prob:lec11:squares15]
+    refs: [prob:lec12:squares15]
   - id: sys-linear-98
     kind: systems
     topic: systems
@@ -337,17 +337,17 @@ questions:
     text: >-
       Докажите или опровергните: a) $(A \setminus B) \setminus C = A \setminus (B \cup C)$;
       b) $A \setminus (B \setminus C) = (A \setminus B) \setminus C$.
-    refs: [prob:lec13:identities]
+    refs: [prob:lec14:identities]
   - id: set-disjoint-diff
     kind: sets
     topic: set-identities
     text: Докажите, что $A \setminus B = A$ тогда и только тогда, когда $A$ и $B$ не пересекаются.
-    refs: [prob:lec13:disjoint-diff]
+    refs: [prob:lec14:disjoint-diff]
   - id: set-product-union
     kind: sets
     topic: set-identities
     text: Докажите, что $(A \cup B) \times C = (A \times C) \cup (B \times C)$.
-    refs: [prob:lec14:product-union]
+    refs: [prob:lec15:product-union]
   - id: set-demorgan-diff
     kind: sets
     topic: set-identities
@@ -368,7 +368,7 @@ questions:
     text: Докажите, что $A \cup (B \cap C) = (A \cup B) \cap C$ тогда и только тогда, когда $A \subseteq C$.
     answer: >-
       По дистрибутивности левая часть равна $(A \cup B) \cap (A \cup C)$. Если $A \subseteq C$, то $A \cup C = C$
-      (лемма [-@lem:lec13:subset-equiv]), и части совпадают. Обратно, $A \subseteq A \cup (B \cap C) =
+      (лемма [-@lem:lec14:subset-equiv]), и части совпадают. Обратно, $A \subseteq A \cup (B \cap C) =
       (A \cup B) \cap C \subseteq C$.
   - id: set-powerset-in
     kind: sets
@@ -388,17 +388,17 @@ questions:
     text: >-
       a) Всегда ли $\mathcal{P}(A \cap B) = \mathcal{P}(A) \cap \mathcal{P}(B)$?
       b) Всегда ли $\mathcal{P}(A \cup B) = \mathcal{P}(A) \cup \mathcal{P}(B)$?
-    refs: [prob:lec13:powerset-ops]
+    refs: [prob:lec14:powerset-ops]
   - id: set-union-in-diff
     kind: sets
     topic: set-elements
     text: Может ли быть так, что $A \cup B \in A \setminus B$?
-    refs: [prob:lec13:union-in-diff]
+    refs: [prob:lec14:union-in-diff]
   - id: set-powerset-mono
     kind: sets
     topic: set-elements
     text: Докажите, что если $A \subseteq B$, то $\mathcal{P}(A) \subseteq \mathcal{P}(B)$. Верно ли обратное?
-    refs: [prob:lec12:powerset-mono]
+    refs: [prob:lec13:powerset-mono]
   - id: set-in-and-sub
     kind: sets
     topic: set-elements

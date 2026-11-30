@@ -97,7 +97,7 @@ def test_collect_corpus_respects_vectorize_free_budget() -> None:
     assert len(docs) > 20
     assert len(blocks) > 500
     assert len(refs) > 50
-    powerset = next(b for b in blocks if b.anchor_id == "lem:lec18:powerset")
+    powerset = next(b for b in blocks if b.anchor_id == "lem:lec19:powerset")
     assert r"\mathbf{2}" in powerset.title
     assert powerset.proof_tex
     assert next(b for b in blocks if b.anchor_id == "prob:kr1:branch").proof_tex
