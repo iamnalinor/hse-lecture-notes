@@ -11,7 +11,7 @@ export const selectParagraphOnTripleClick = (event: MouseEvent): void => {
     return;
   }
   const paragraph = event.target.closest(
-    ":is(.prose-notes, .ai-answer) :is(p, li, dt, dd, td, th, h1, h2, h3, h4, h5, h6), .ai-bubble, .ai-quote-txt, .ai-step-label, .ai-step-res",
+    ":is(.prose-notes, .ai-answer) :is(p, li, dt, dd, td, th, figcaption, h1, h2, h3, h4, h5, h6), .ai-bubble, .ai-quote-txt, .ai-step-label, .ai-step-res",
   );
   if (paragraph === null) {
     return;

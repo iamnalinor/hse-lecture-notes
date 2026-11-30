@@ -78,3 +78,22 @@ it.each([
   expect(globalThis.getSelection()?.toString()).toBe("x");
   expect(event.defaultPrevented).toBe(false);
 });
+
+it("selects the whole figure caption from a click on its number", () => {
+  document.body.append(
+    document
+      .createRange()
+      .createContextualFragment(
+        '<div class="prose-notes"><figure><img alt="" src="x.png"><figcaption><span class="nb-fig-num">Рис. 1</span> text <span class="katex">x</span> tail</figcaption></figure></div>',
+      ),
+  );
+  const number = document.querySelector(".nb-fig-num");
+  if (number === null) {
+    throw new Error("missing figure number");
+  }
+  document.addEventListener("mousedown", selectParagraphOnTripleClick, { once: true });
+  number.dispatchEvent(
+    new MouseEvent("mousedown", { detail: 3, button: 0, bubbles: true, cancelable: true }),
+  );
+  expect(globalThis.getSelection()?.toString()).toBe("Рис. 1 text x tail");
+});
