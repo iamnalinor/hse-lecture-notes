@@ -56,9 +56,13 @@ export interface DocumentBlockRow {
   id: string;
   anchor_id: string;
   block_kind: string;
+  section_id: string | null;
   title: string;
   statement_tex: string;
 }
+
+/** A safety cap for one document's blocks; the longest document (a course theory) has about 300. */
+const MAX_DOCUMENT_BLOCKS = 600;
 
 export interface PreparationPageRow {
   course: string;
@@ -262,24 +266,24 @@ export async function listDocumentBlocks(
     ? await db.all<DocumentBlockRow>(
         db
           .prepare(
-            `SELECT id, anchor_id, block_kind, title, statement_tex
+            `SELECT id, anchor_id, block_kind, section_id, title, statement_tex
                FROM course_blocks
                WHERE course = ? AND doc_id = ? AND (section_id IN (SELECT value FROM json_each(?)) OR id = ?)
                ORDER BY block_order
-               LIMIT 30`,
+               LIMIT ?`,
           )
-          .bind(course, docId, JSON.stringify(section.sectionIds), section.id),
+          .bind(course, docId, JSON.stringify(section.sectionIds), section.id, MAX_DOCUMENT_BLOCKS),
       )
     : await db.all<DocumentBlockRow>(
         db
           .prepare(
-            `SELECT id, anchor_id, block_kind, title, statement_tex
+            `SELECT id, anchor_id, block_kind, section_id, title, statement_tex
                FROM course_blocks
                WHERE course = ? AND doc_id = ?
                ORDER BY block_order
-               LIMIT 30`,
+               LIMIT ?`,
           )
-          .bind(course, docId),
+          .bind(course, docId, MAX_DOCUMENT_BLOCKS),
       );
   return blocks.results;
 }
