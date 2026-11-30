@@ -17,7 +17,7 @@ export interface ModelPricing {
 
 export interface ModelRoute
   extends ModelPricing,
-    Pick<BucketModel, "pricing" | "connection" | "topicToolMode"> {
+    Pick<BucketModel, "pricing" | "connection"> {
   model: string;
   effort: string;
   pricing_version: number;
@@ -51,7 +51,7 @@ export function modelPricing(model: string, version: number): ModelPricing {
 }
 
 export function resolveModelRoute(route: BucketModel): ModelRoute {
-  const { model, effort, pricingVersion, pricing, connection, topicToolMode } = route;
+  const { model, effort, pricingVersion, pricing, connection } = route;
   return {
     ...(pricing ?? modelPricing(model, pricingVersion)),
     model,
@@ -59,7 +59,6 @@ export function resolveModelRoute(route: BucketModel): ModelRoute {
     pricing_version: pricingVersion,
     pricing,
     connection,
-    topicToolMode,
   };
 }
 

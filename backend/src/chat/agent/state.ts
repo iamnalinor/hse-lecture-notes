@@ -71,8 +71,6 @@ export interface TurnState {
   uncertain: boolean;
   estimatedPromptChars: number;
   metadata: TurnSuggestion | undefined;
-  /** The first round must set the thread topic, with its text hidden. */
-  needsTopic: boolean;
   canContinue: boolean;
   finalStatus: Exclude<RunStatus, "running">;
   errorCode: string | null;
@@ -100,7 +98,6 @@ export function createTurnState(p: AgentLoopParams): TurnState {
     uncertain: false,
     estimatedPromptChars: 0,
     metadata: undefined,
-    needsTopic: !p.generatedTitle,
     canContinue: true,
     finalStatus: "incomplete",
     errorCode: null,

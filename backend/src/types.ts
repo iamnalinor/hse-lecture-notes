@@ -49,6 +49,7 @@ export interface BucketModel {
   pricingVersion: number;
   pricing?: ModelPricing;
   connection?: string;
+  /** Ignored: there is no separate topic round any more. Still accepted, so stored routes validate. */
   topicToolMode?: "auto" | "forced";
 }
 

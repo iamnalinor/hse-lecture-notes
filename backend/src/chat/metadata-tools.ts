@@ -62,3 +62,19 @@ export function parseSuggestionArguments(raw: string): string {
     throw Error("suggestion_invalid");
   return value;
 }
+
+/**
+ * The suggestion is the student's next line, so it starts the way the student starts: a student who
+ * writes «х и у это что?» gets «а как найти аргумент?», not «А как…». Only the first letter
+ * changes, and only when the student's message starts with a letter; an abbreviation («НОД») stays.
+ */
+export function matchStudentCase(suggestion: string, question: string): string {
+  const studentFirst = question.trimStart().charAt(0);
+  const [first = "", second = ""] = Array.from(suggestion);
+  const isLowercaseStudent =
+    studentFirst !== studentFirst.toUpperCase() && studentFirst === studentFirst.toLowerCase();
+  const isAbbreviation = second !== "" && second === second.toUpperCase() && second !== second.toLowerCase();
+  return isLowercaseStudent && !isAbbreviation
+    ? first.toLowerCase() + suggestion.slice(first.length)
+    : suggestion;
+}

@@ -1,6 +1,7 @@
 import type { ChatStep } from "../../types";
 import {
   buildMetadataTools,
+  matchStudentCase,
   METADATA_TOOL_NAMES,
   parseSuggestionArguments,
   parseTopicArguments,
@@ -13,15 +14,6 @@ export const TOOL_NAMES = new Set(AGENT_TOOLS.map((t) => t.name));
 
 /** Every tool offered to the model in a turn: document tools and the metadata tools. */
 export const TURN_TOOLS = [...AGENT_TOOLS, ...buildMetadataTools()];
-
-/** The topic round of a route without forced tool choice: `set_topic` is the only tool it can pick. */
-export const TOPIC_TOOLS = TURN_TOOLS.filter((tool) => tool.name === "set_topic");
-
-const EARLY_SUGGESTION_ERROR = {
-  error: "suggest_with_answer",
-  instruction:
-    "Заверши видимый ответ пользователю и приложи один вызов suggest_reply в том же финальном ответе.",
-};
 
 const TOOL_OUTPUT_LIMIT_ERROR = {
   error: "tool_output_limit",
@@ -73,10 +65,11 @@ function runningStep(call: ToolCall): ChatStep {
 }
 
 /**
- * `set_topic` or `suggest_reply` in an answer round. The suggestion belongs to the last response of
- * the turn: it is accepted only together with the answer text, never from an earlier round.
+ * `set_topic` or `suggest_reply`, in any round. The topic is published at once. The last valid
+ * suggestion of the turn wins; an invalid one leaves the previous suggestion in place, and the
+ * suggestion is kept only when the turn ends with an answer (settle.ts).
  */
-async function handleMetadataCall(c: RoundContext, call: ToolCall, answer: boolean): Promise<void> {
+async function handleMetadataCall(c: RoundContext, call: ToolCall): Promise<void> {
   const { p, s } = c;
   try {
     if (call.name === "set_topic") {
@@ -85,11 +78,9 @@ async function handleMetadataCall(c: RoundContext, call: ToolCall, answer: boole
         p.sendFrame({ type: "title", threadId: p.threadId, title });
       }
     } else {
-      if (!answer) {
-        appendToolJson(s, call.callId, EARLY_SUGGESTION_ERROR);
-        return;
-      }
-      s.metadata = { suggestion: parseSuggestionArguments(call.arguments) };
+      s.metadata = {
+        suggestion: matchStudentCase(parseSuggestionArguments(call.arguments), p.questionText),
+      };
     }
     appendToolJson(s, call.callId, { ok: true });
   } catch {
@@ -113,11 +104,7 @@ async function runExternalCall(c: RoundContext, call: ToolCall): Promise<void> {
  * Executes the calls of an answer round in order. Metadata tools are accepted once each;
  * document tools stop at the per-turn call limit.
  */
-export async function handleAnswerRoundCalls(
-  c: RoundContext,
-  calls: ToolCall[],
-  answer: boolean,
-): Promise<void> {
+export async function handleAnswerRoundCalls(c: RoundContext, calls: ToolCall[]): Promise<void> {
   const { p, s } = c;
   const usedMetadata = new Set<string>();
   for (const call of calls) {
@@ -128,7 +115,7 @@ export async function handleAnswerRoundCalls(
         continue;
       }
       usedMetadata.add(call.name);
-      await handleMetadataCall(c, call, answer);
+      await handleMetadataCall(c, call);
       continue;
     }
     if (s.toolCalls >= p.policy.maxToolCalls) {
