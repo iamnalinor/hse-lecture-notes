@@ -43,7 +43,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           # The PDF shows each lecture's last change from git history; a shallow clone has none.
+          # Commits and trees only, as in pages.yml: blobs come on demand.
           fetch-depth: 0
+          filter: blob:none
 
       - name: Install uv
         uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
