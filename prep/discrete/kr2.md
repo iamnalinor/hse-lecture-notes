@@ -157,7 +157,7 @@ $$\gcd(n + 2,\ n^2 + 3) = \gcd(n + 2,\ 7).$$
 2. Приведите показатель по модулю $\varphi(m)$ (следствие [-@cor:lec09:exp-mod]). Без $\gcd(a, m) = 1$ так делать нельзя (замечание [-@rem:lec09:exp-coprime]).
 3. В «башне» $a^{b^c}$ остаток показателя $b^c$ по модулю $\varphi(m)$ ищется отдельно. Если $b$ не взаимно просто с $\varphi(m)$, выпишите остатки степеней $b$ до повтора.
 4. Оставшуюся степень считайте последовательным возведением в квадрат с небольшими числами (пример [-@ex:lec07:fast-power]).
-5. «При всех $a$»: разложите модуль на простые, для каждого $p$ разберите случаи $p \mid a$ и $p \nmid a$ (малая теорема Ферма) и соберите результат по НОК (следствие [-@cor:lec11:mod-lcm]).
+5. «При всех $a$»: разложите модуль на простые, для каждого $p$ разберите случаи $p \mid a$ и $p \nmid a$ (малая теорема Ферма) и соберите результат по НОК (следствие [-@cor:lec12:mod-lcm]).
 
 ::: {.problem #prob:kr2:tower}
 Найдите остаток от деления $5^{3^{2026}}$ на $13$.
@@ -178,7 +178,7 @@ $$\gcd(n + 2,\ n^2 + 3) = \gcd(n + 2,\ 7).$$
 ::: solution
 Разложим: $2730 = 2 \cdot 3 \cdot 5 \cdot 7 \cdot 13$. *Ключ:* для каждого из этих простых $p$ число $p - 1 \in \{1, 2, 4, 6, 12\}$ делит $12$. Докажем, что $n^{13} \equiv n \pmod p$. Если $p \mid n$, обе части сравнимы с $0$. Если $p \nmid n$, то по малой теореме Ферма (следствие [-@cor:lec09:fermat]) $n^{p-1} \equiv 1$, и
 $$n^{13} = n \cdot \bigl(n^{p-1}\bigr)^{12/(p-1)} \equiv n \cdot 1 = n \pmod p.$$
-Итак, $n^{13} \equiv n$ по модулям $2$, $3$, $5$, $7$ и $13$, а значит, по модулю их НОК (следствие [-@cor:lec11:mod-lcm]). Простые попарно взаимно просты, и их НОК равен произведению $2730$ (лемма [-@lem:lec11:lcm-coprime]).
+Итак, $n^{13} \equiv n$ по модулям $2$, $3$, $5$, $7$ и $13$, а значит, по модулю их НОК (следствие [-@cor:lec12:mod-lcm]). Простые попарно взаимно просты, и их НОК равен произведению $2730$ (лемма [-@lem:lec12:lcm-coprime]).
 :::
 
 Еще задачи: [-@prob:lec09:n7], [-@prob:lec09:tower], [-@prob:lec09:powers], [-@prob:lec09:repunit].
@@ -186,9 +186,9 @@ $$n^{13} = n \cdot \bigl(n^{p-1}\bigr)^{12/(p-1)} \equiv n \cdot 1 = n \pmod p.$
 ## 6. Линейные сравнения и системы сравнений {#sec:kr2:systems}
 
 1. Линейное сравнение $ax \equiv c \pmod m$: $d = \gcd(a, m)$; при $d \nmid c$ решений нет. Иначе сократите на $d$, решите $a' x \equiv c' \pmod{m'}$ (обратный — расширенным алгоритмом Евклида или подбором) и выпишите $d$ решений $x_0 + k m'$ (теорема [-@thm:lec11:linear-congruence]).
-2. Нелинейное сравнение по малому модулю решайте перебором остатков (утверждение [-@prop:lec11:brute-force]). Составной модуль разложите на взаимно простые множители: сравнение по $m_1 m_2$ равносильно паре сравнений по $m_1$ и $m_2$ (следствие [-@cor:lec11:mod-lcm]).
-3. Приведите систему к виду $x \equiv a_i \pmod{m_i}$. Если у сравнения несколько решений, это совокупность (следствие [-@cor:lec11:system-disjunction]). Если у модулей есть общий множитель, разложите их до попарно взаимно простых и сравните условия по одному и тому же модулю.
-4. При попарно взаимно простых модулях по КТО (теорема [-@thm:lec11:crt]) у каждого набора остатков ровно одно решение по модулю произведения. Найдите его подстановкой $x = a_1 + m_1 t$ или по формуле с $\mu u + m v = 1$ из доказательства КТО.
+2. Нелинейное сравнение по малому модулю решайте перебором остатков (утверждение [-@prop:lec11:brute-force]). Составной модуль разложите на взаимно простые множители: сравнение по $m_1 m_2$ равносильно паре сравнений по $m_1$ и $m_2$ (следствие [-@cor:lec12:mod-lcm]).
+3. Приведите систему к виду $x \equiv a_i \pmod{m_i}$. Если у сравнения несколько решений, это совокупность (следствие [-@cor:lec12:system-disjunction]). Если у модулей есть общий множитель, разложите их до попарно взаимно простых и сравните условия по одному и тому же модулю.
+4. При попарно взаимно простых модулях по КТО (теорема [-@thm:lec12:crt]) у каждого набора остатков ровно одно решение по модулю произведения. Найдите его подстановкой $x = a_1 + m_1 t$ или по формуле с $\mu u + m v = 1$ из доказательства КТО.
 5. Число решений — произведение числа вариантов по каждому модулю. Проверьте ответ подстановкой в исходную систему.
 
 ::: {.problem #prob:kr2:crt3}
@@ -197,7 +197,7 @@ $$\begin{cases} x \equiv 2 \pmod 5,\\ x \equiv 3 \pmod 7,\\ x \equiv 4 \pmod 9.\
 :::
 
 ::: solution
-Модули $5$, $7$, $9$ попарно взаимно просты, и по КТО (теорема [-@thm:lec11:crt]) решение одно по модулю $5 \cdot 7 \cdot 9 = 315$. Подстановкой: из первого сравнения $x = 2 + 5t$. Второе: $2 + 5t \equiv 3$, $5t \equiv 1 \pmod 7$; так как $5 \cdot 3 = 15 \equiv 1$, получаем $t \equiv 3$, $t = 3 + 7s$, $x = 17 + 35s$. Третье: $17 \equiv 8$, $35 \equiv 8 \pmod 9$, поэтому $8 + 8s \equiv 4$, $8s \equiv -4$. *Ключ:* $8 \equiv -1 \pmod 9$, поэтому $-s \equiv -4$, $s \equiv 4$, и $x = 17 + 35 \cdot 4 = 157$. Проверка: $157 = 5 \cdot 31 + 2 = 7 \cdot 22 + 3 = 9 \cdot 17 + 4$.
+Модули $5$, $7$, $9$ попарно взаимно просты, и по КТО (теорема [-@thm:lec12:crt]) решение одно по модулю $5 \cdot 7 \cdot 9 = 315$. Подстановкой: из первого сравнения $x = 2 + 5t$. Второе: $2 + 5t \equiv 3$, $5t \equiv 1 \pmod 7$; так как $5 \cdot 3 = 15 \equiv 1$, получаем $t \equiv 3$, $t = 3 + 7s$, $x = 17 + 35s$. Третье: $17 \equiv 8$, $35 \equiv 8 \pmod 9$, поэтому $8 + 8s \equiv 4$, $8s \equiv -4$. *Ключ:* $8 \equiv -1 \pmod 9$, поэтому $-s \equiv -4$, $s \equiv 4$, и $x = 17 + 35 \cdot 4 = 157$. Проверка: $157 = 5 \cdot 31 + 2 = 7 \cdot 22 + 3 = 9 \cdot 17 + 4$.
 
 *Ответ:* $x \equiv 157 \pmod{315}$.
 :::
@@ -213,7 +213,7 @@ $$\begin{cases} x^2 + x \equiv 2 \pmod{12},\\ 6x \equiv 3 \pmod{15}?\end{cases}$
 
 Второе сравнение: $d = \gcd(6, 15) = 3 \mid 3$, после сокращения $2x \equiv 1 \pmod 5$, и $x \equiv 3$ ($2 \cdot 3 = 6 \equiv 1$). Решения по модулю $15$ — $3$, $8$, $13$ (теорема [-@thm:lec11:linear-congruence]). *Ключ:* это ровно числа с $x \equiv 3 \pmod 5$, по модулю $3$ второе сравнение ничего не требует.
 
-Первое сравнение: $12 = 4 \cdot 3$, и по следствию [-@cor:lec11:mod-lcm] оно равносильно паре сравнений $x^2 + x \equiv 2$ по модулям $4$ и $3$. Перебор: при $x \equiv 0, 1, 2, 3 \pmod 4$ значения $x^2 + x$ равны $0, 2, 6, 12 \equiv 0, 2, 2, 0$, то есть $x \equiv 1$ или $2 \pmod 4$; при $x \equiv 0, 1, 2 \pmod 3$ — $0, 2, 6 \equiv 0, 2, 0$, то есть $x \equiv 1 \pmod 3$.
+Первое сравнение: $12 = 4 \cdot 3$, и по следствию [-@cor:lec12:mod-lcm] оно равносильно паре сравнений $x^2 + x \equiv 2$ по модулям $4$ и $3$. Перебор: при $x \equiv 0, 1, 2, 3 \pmod 4$ значения $x^2 + x$ равны $0, 2, 6, 12 \equiv 0, 2, 2, 0$, то есть $x \equiv 1$ или $2 \pmod 4$; при $x \equiv 0, 1, 2 \pmod 3$ — $0, 2, 6 \equiv 0, 2, 0$, то есть $x \equiv 1 \pmod 3$.
 
 Система равносильна условиям $x \equiv 1 \pmod 3$, $x \equiv 3 \pmod 5$, $x \equiv 1$ или $2 \pmod 4$. Модули $3$, $5$, $4$ попарно взаимно просты, их произведение $60$, и по КТО решений столько, сколько вариантов, то есть $2$. Первые два условия: $x = 3 + 5t \equiv 1 \pmod 3$, $2t \equiv 1$, $t \equiv 2$, $x \equiv 13 \pmod{15}$. Склеим с модулем $4$ по формуле из доказательства КТО: $15 \cdot (-1) + 4 \cdot 4 = 1$, и $x = a \cdot 15 \cdot (-1) + 13 \cdot 4 \cdot 4 = 208 - 15a$ решает пару $x \equiv 13 \pmod{15}$, $x \equiv a \pmod 4$. При $a = 1$ получаем $193 \equiv 13$, при $a = 2$ — $178 \equiv 58 \pmod{60}$. Проверка для $58$: $58^2 + 58 = 3422 = 12 \cdot 285 + 2$, $6 \cdot 58 - 3 = 345 = 15 \cdot 23$.
 
@@ -224,21 +224,21 @@ $$\begin{cases} x^2 + x \equiv 2 \pmod{12},\\ 6x \equiv 3 \pmod{15}?\end{cases}$
 Число решений системы равно произведению чисел решений сравнений, только если модули взаимно просты. В задаче [-@prob:kr2:count] у первого сравнения $2$ решения, у второго $3$, но $2 \cdot 3 = 6$ — неверный ответ: модули $12$ и $15$ делятся на $3$, и по модулю $3$ условие $x \equiv 1$ одно и то же. Поэтому модули раскладывают до попарно взаимно простых.
 :::
 
-Еще задачи: [-@prob:lec11:count], [-@prob:lec11:noncoprime], [-@prob:lec11:squares15], [-@prob:lec11:eggs], [-@prob:lec09:congruence].
+Еще задачи: [-@prob:lec12:count], [-@prob:lec12:noncoprime], [-@prob:lec12:squares15], [-@prob:lec12:eggs], [-@prob:lec09:congruence].
 
 ## 7. Тождества алгебры множеств {#sec:kr2:set-identities}
 
-1. Проверьте тождество таблицей принадлежности ($2^3 = 8$ строк для трех множеств): обе части совпадают во всех строках — тождество верно (пример [-@ex:lec13:identity]).
-2. Доказательство — цепочкой тождеств через $A \setminus B = A \cap \bar B$ (теорема [-@thm:lec13:identities]) с названием каждого шага или двумя включениями через произвольный элемент (замечание [-@rem:lec12:two-inclusions]).
+1. Проверьте тождество таблицей принадлежности ($2^3 = 8$ строк для трех множеств): обе части совпадают во всех строках — тождество верно (пример [-@ex:lec14:identity]).
+2. Доказательство — цепочкой тождеств через $A \setminus B = A \cap \bar B$ (теорема [-@thm:lec14:identities]) с названием каждого шага или двумя включениями через произвольный элемент (замечание [-@rem:lec13:two-inclusions]).
 3. Опровержение — строка таблицы, где части различаются: $U = \{1\}$, и $1$ лежит в тех множествах, где в строке стоит $1$. Посчитайте обе части явно.
-4. Утверждения с включениями переведите в равенства: $A \subseteq B$ равносильно $A \cap B = A$, $A \cup B = B$, $A \setminus B = \varnothing$ (лемма [-@lem:lec13:subset-equiv], пример [-@ex:lec13:subset-forms]).
+4. Утверждения с включениями переведите в равенства: $A \subseteq B$ равносильно $A \cap B = A$, $A \cup B = B$, $A \setminus B = \varnothing$ (лемма [-@lem:lec14:subset-equiv], пример [-@ex:lec14:subset-forms]).
 
 ::: {.problem #prob:kr2:identity}
 Докажите или опровергните: a) $(A \cup B) \setminus C = (A \setminus C) \cup (B \setminus C)$; b) $A \cup (B \setminus C) = (A \cup B) \setminus C$.
 :::
 
 ::: solution
-a) По $X \setminus C = X \cap \bar C$ и дистрибутивности (теорема [-@thm:lec13:identities], универсум $U = A \cup B \cup C$):
+a) По $X \setminus C = X \cap \bar C$ и дистрибутивности (теорема [-@thm:lec14:identities], универсум $U = A \cup B \cup C$):
 $$(A \cup B) \setminus C = (A \cup B) \cap \bar C = (A \cap \bar C) \cup (B \cap \bar C) = (A \setminus C) \cup (B \setminus C).$$
 
 b) Таблица принадлежности; $\alpha$, $\beta$, $\gamma$ — принадлежность элемента множествам $A$, $B$, $C$:
@@ -267,15 +267,15 @@ b) Неверно: при $A = C = \{1\}$, $B = \varnothing$ слева $\{1\}$,
 ::: solution
 «$\Leftarrow$»: при $A = B$ обе части равны $A \setminus A = \varnothing$.
 
-«$\Rightarrow$»: пусть $X = A \setminus B = B \setminus A$. *Ключ:* $X$ одновременно содержится в $B$ и не пересекается с $B$. Действительно, $X = B \setminus A \subseteq B$ (лемма [-@lem:lec13:basic-incl]), поэтому $X \cap B = X$ (лемма [-@lem:lec13:subset-equiv]); с другой стороны, $X \cap B = (A \cap \bar B) \cap B = A \cap (\bar B \cap B) = A \cap \varnothing = \varnothing$ (теорема [-@thm:lec13:identities]). Значит, $X = \varnothing$, то есть $A \setminus B = \varnothing$ и $B \setminus A = \varnothing$. По примеру [-@ex:lec13:subset-forms] это означает $A \subseteq B$ и $B \subseteq A$, откуда $A = B$.
+«$\Rightarrow$»: пусть $X = A \setminus B = B \setminus A$. *Ключ:* $X$ одновременно содержится в $B$ и не пересекается с $B$. Действительно, $X = B \setminus A \subseteq B$ (лемма [-@lem:lec14:basic-incl]), поэтому $X \cap B = X$ (лемма [-@lem:lec14:subset-equiv]); с другой стороны, $X \cap B = (A \cap \bar B) \cap B = A \cap (\bar B \cap B) = A \cap \varnothing = \varnothing$ (теорема [-@thm:lec14:identities]). Значит, $X = \varnothing$, то есть $A \setminus B = \varnothing$ и $B \setminus A = \varnothing$. По примеру [-@ex:lec14:subset-forms] это означает $A \subseteq B$ и $B \subseteq A$, откуда $A = B$.
 :::
 
-Еще задачи: [-@prob:lec13:identities], [-@prob:lec13:disjoint-diff], [-@prob:lec13:symdiff], [-@prob:lec14:product-union], [-@prob:lec14:minus].
+Еще задачи: [-@prob:lec14:identities], [-@prob:lec14:disjoint-diff], [-@prob:lec14:symdiff], [-@prob:lec15:product-union], [-@prob:lec15:minus].
 
 ## 8. Элементы, подмножества, булеан {#sec:kr2:set-elements}
 
-1. Различайте $\in$ и $\subseteq$: $X \in \mathcal{P}(A)$ равносильно $X \subseteq A$ (аксиома [-@ax:lec12:powerset]); $\varnothing \subseteq A$ всегда, а $\varnothing \in A$ — не всегда.
-2. «Может ли $\ldots \in \ldots$»: ищите, как вывести $X \in X$ (утверждение [-@prop:lec12:not-self]) или бесконечную цепочку $x_0 \ni x_1 \ni \dots$ (аксиома [-@ax:lec12:foundation]). Если ответ «может», приведите пример из $\varnothing$, $\{\varnothing\}$, $\{1\}$.
+1. Различайте $\in$ и $\subseteq$: $X \in \mathcal{P}(A)$ равносильно $X \subseteq A$ (аксиома [-@ax:lec13:powerset]); $\varnothing \subseteq A$ всегда, а $\varnothing \in A$ — не всегда.
+2. «Может ли $\ldots \in \ldots$»: ищите, как вывести $X \in X$ (утверждение [-@prop:lec13:not-self]) или бесконечную цепочку $x_0 \ni x_1 \ni \dots$ (аксиома [-@ax:lec13:foundation]). Если ответ «может», приведите пример из $\varnothing$, $\{\varnothing\}$, $\{1\}$.
 3. Равенство множеств подмножеств доказывайте двумя включениями: возьмите произвольное $Z$ из левой части и выведите, что оно лежит в правой, затем наоборот. Отдельно проверьте $Z = \varnothing$ и $Z = A$: на них чаще всего ломаются такие равенства.
 4. Контрпример — самые маленькие множества ($\{1\}$, $\{1, 2\}$); выпишите обе части явно.
 
@@ -286,9 +286,9 @@ a) Может ли быть $\mathcal{P}(A) \subseteq A$? b) Может ли б�
 ::: solution
 *Ключ:* в $\mathcal{P}(A)$ всегда лежит само $A$, так как $A \subseteq A$.
 
-a) Если $\mathcal{P}(A) \subseteq A$, то из $A \in \mathcal{P}(A)$ следует $A \in A$, что противоречит утверждению [-@prop:lec12:not-self].
+a) Если $\mathcal{P}(A) \subseteq A$, то из $A \in \mathcal{P}(A)$ следует $A \in A$, что противоречит утверждению [-@prop:lec13:not-self].
 
-b) Если $\mathcal{P}(A) \in A$, то вместе с $A \in \mathcal{P}(A)$ получаем бесконечную цепочку $A \ni \mathcal{P}(A) \ni A \ni \mathcal{P}(A) \ni \dots$, что противоречит аксиоме [-@ax:lec12:foundation].
+b) Если $\mathcal{P}(A) \in A$, то вместе с $A \in \mathcal{P}(A)$ получаем бесконечную цепочку $A \ni \mathcal{P}(A) \ni A \ni \mathcal{P}(A) \ni \dots$, что противоречит аксиоме [-@ax:lec13:foundation].
 
 *Ответ:* a) Не может.
 b) Не может.
@@ -306,7 +306,7 @@ b) Не может.
 *Ответ:* Нет: верно только $\mathcal{P}(A \setminus B) \subseteq \bigl(\mathcal{P}(A) \setminus \mathcal{P}(B)\bigr) \cup \{\varnothing\}$; при $A = \{1, 2\}$, $B = \{1\}$ справа есть $\{1, 2\}$, а слева нет.
 :::
 
-Еще задачи: [-@prob:lec12:in-sub], [-@prob:lec12:powerset-mono], [-@prob:lec13:powerset-ops], [-@prob:lec13:union-in-diff], [-@prob:lec14:pair-trick].
+Еще задачи: [-@prob:lec13:in-sub], [-@prob:lec13:powerset-mono], [-@prob:lec14:powerset-ops], [-@prob:lec14:union-in-diff], [-@prob:lec15:pair-trick].
 
 # Определения
 
@@ -350,19 +350,19 @@ $\gcd(a, b) = \gcd(a + bq, b)$ для любых $a$, $b$, $q$.
 Значение многочлена с целыми коэффициентами по модулю $m$ зависит только от остатков аргументов, поэтому полиномиальное сравнение решается перебором остатков $0, \dots, m - 1$.
 :::
 
-::: {.corollary ref="cor:lec11:mod-lcm"}
+::: {.corollary ref="cor:lec12:mod-lcm"}
 $x \equiv y \pmod{m_i}$ для всех $i$ тогда и только тогда, когда $x \equiv y \pmod{\operatorname{lcm}(m_1, \dots, m_n)}$.
 :::
 
-::: {.theorem ref="thm:lec11:crt"}
+::: {.theorem ref="thm:lec12:crt"}
 Если $m_1, \dots, m_n > 1$ попарно взаимно просты, то система $x \equiv a_i \pmod{m_i}$, $i = 1, \dots, n$, имеет единственное решение $x$ с $0 \le x < m_1 \cdots m_n$.
 :::
 
-::: {.theorem ref="thm:lec13:identities"}
+::: {.theorem ref="thm:lec14:identities"}
 Коммутативность, ассоциативность, идемпотентность, поглощение, двойное дополнение, дистрибутивность $\cap$ и $\cup$ друг относительно друга, законы де Моргана $\overline{A \cap B} = \bar A \cup \bar B$, $\overline{A \cup B} = \bar A \cap \bar B$, свойства $\varnothing$ и $U$, $A \cap \bar A = \varnothing$, $A \cup \bar A = U$.
 :::
 
-::: {.lemma ref="lem:lec13:subset-equiv"}
+::: {.lemma ref="lem:lec14:subset-equiv"}
 $A \subseteq B$ $\iff$ $A \cap B = A$ $\iff$ $A \cup B = B$.
 :::
 
