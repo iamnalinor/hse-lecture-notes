@@ -176,6 +176,115 @@ def _check_node(rep: Report, rel: str, n: Node, course_labels: dict[str, Any], l
         rep.err(rel, "image files are forbidden in notes: figures only as ```tikz")
 
 
+STATEMENT_KINDS = {"def", "ax", "thm", "lem", "prop", "cor", "eq"}
+CITE_LABEL_RE = re.compile(r"^([a-z]+):lec(\d{2}):")
+SENTENCE_END_RE = re.compile(r"[.!?][\"')»\]]*$")
+
+
+def _inline_tokens(x: Any) -> list[tuple[str, Any]]:
+    """Flatten inlines into ("str", text) / ("cite", ids) / ("math", None) tokens in reading order."""
+    out: list[tuple[str, Any]] = []
+
+    def go(y: Any) -> None:
+        if isinstance(y, list):
+            for z in y:
+                go(z)
+        elif isinstance(y, dict):
+            t, c = y.get("t"), y.get("c")
+            if t == "Str":
+                out.append(("str", c))
+            elif t == "Cite":
+                out.append(("cite", [ci["citationId"] for ci in c[0]]))
+            elif t == "Math":
+                out.append(("math", None))
+            elif t in ("Space", "SoftBreak", "LineBreak"):
+                out.append(("str", " "))
+            elif t == "Code":
+                out.append(("math", None))
+            elif c is not None:
+                go(c)
+
+    go(x)
+    return out
+
+
+def _sentences(inlines: Any) -> list[tuple[bool, list[str]]]:
+    """Split inlines into sentences; return (has «ниже», cited labels) per sentence.
+
+    Sentences end at a Str token ending in . ! ? so dots inside math (separate Math nodes) never split.
+    """
+    result: list[tuple[bool, list[str]]] = []
+    below, cites = False, []
+    for kind, val in _inline_tokens(inlines):
+        if kind == "cite":
+            cites.extend(val)
+        elif kind == "str":
+            below = below or "ниже" in val.lower()
+            if SENTENCE_END_RE.search(val):
+                result.append((below, cites))
+                below, cites = False, []
+    result.append((below, cites))
+    return result
+
+
+def check_forward_refs(rep: Report, rel: str, blocks: list[Node], lec_nn: str | None) -> None:
+    """Forbid references to later lectures and, inside proofs, to statements defined further down."""
+    pos: dict[str, int] = {}
+    paras: list[tuple[int, bool, list[tuple[bool, list[str]]]]] = []
+    counter = 0
+
+    def visit(node: Any, in_proof: bool) -> None:
+        nonlocal counter
+        if isinstance(node, list):
+            for x in node:
+                visit(x, in_proof)
+            return
+        if not isinstance(node, dict):
+            return
+        t = node.get("t")
+        if t is not None:
+            counter += 1
+            if t == "Div":
+                ident, classes, _ = node["c"][0]
+                if ident:
+                    pos.setdefault(ident, counter)
+                in_proof = in_proof or "proof" in classes
+            elif t == "Str" and EQ_LABEL_RE.fullmatch(node["c"]):
+                pos.setdefault(node["c"][2:-1], counter)
+        for v in node.values():
+            if isinstance(v, (list, dict)):
+                visit(v, in_proof)
+        if t in ("Para", "Plain"):
+            # Recorded after the children: an equation label in the same paragraph counts as defined before.
+            paras.append((counter, in_proof, _sentences(node["c"])))
+
+    visit(blocks, False)
+    for at, in_proof, sents in paras:
+        for below, ids in sents:
+            for label in ids:
+                m = CITE_LABEL_RE.match(label)
+                if not m:
+                    continue
+                if lec_nn and m.group(2) > lec_nn:
+                    rep.err(
+                        rel,
+                        f"reference @{label} leads to a later lecture ({int(m.group(2))}): "
+                        "write it in words without a link (context/markup.md §5)",
+                    )
+                elif (
+                    in_proof
+                    and not below
+                    and m.group(1) in STATEMENT_KINDS
+                    and m.group(2) == lec_nn
+                    and pos.get(label, 0) > at
+                ):
+                    rep.err(
+                        rel,
+                        f"reference @{label} inside a proof points to a statement further down: "
+                        "name it in the same sentence with the word «ниже» or reorder",
+                    )
+
+
 def lint_notes(path: Path, rel: str, cfg: dict[str, Any], labels: Labels, rep: Report) -> None:
     meta = read_front_matter(path)
     course = path.parent.name
@@ -199,5 +308,6 @@ def lint_notes(path: Path, rel: str, cfg: dict[str, Any], labels: Labels, rep: R
     course_labels = labels.get(course, {})
     walk(blocks, lambda n: _check_node(rep, rel, n, course_labels, lec_nn))
     check_texts(rep, rel, blocks)
+    check_forward_refs(rep, rel, blocks, lec_nn)
     if "Практика" in sec:
         check_practice(rep, rel, sec["Практика"])

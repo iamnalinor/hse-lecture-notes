@@ -1,5 +1,6 @@
-import { findBlockIdByAnchor, readBlockWithRefs } from "../../course-repo";
+import { type BlockRefRow, findBlockIdByAnchor, readBlockWithRefs } from "../../course-repo";
 import type { CodexFunctionTool } from "../../types";
+import { ownTitle, readableLabel } from "./block-label";
 import { classifyChronology } from "./chronology";
 import type { ToolArgs, ToolExecutionContext, ToolResult } from "./types";
 
@@ -24,6 +25,17 @@ export const READ_BLOCK_TOOL: CodexFunctionTool = {
     additionalProperties: false,
   },
 };
+
+/** A referenced block by its address, kind and own title; the hashed id only when it is not indexed. */
+function refEntry(r: BlockRefRow) {
+  const kind = r.block_kind ?? "";
+  const ref = r.course && r.doc_id && r.anchor_id ? `/${r.course}/${r.doc_id}#${r.anchor_id}` : r.id;
+  return {
+    ref,
+    block_kind: kind,
+    ...(r.title === null ? {} : ownTitle({ block_kind: kind, doc_id: r.doc_id ?? "", title: r.title })),
+  };
+}
 
 /** An id that is not already `block:...` may be an anchor label or a `/course/doc#anchor` link. */
 async function resolveBlockId(ctx: ToolExecutionContext, id: string): Promise<string> {
@@ -53,7 +65,7 @@ export async function runReadBlock(ctx: ToolExecutionContext, args: ToolArgs): P
 
   const id = await resolveBlockId(ctx, requestedId);
   ctx.signal?.throwIfAborted();
-  const { block, outgoing, incoming } = await readBlockWithRefs(ctx.db, id);
+  const { block, outgoing, incoming, incomingTotal } = await readBlockWithRefs(ctx.db, id);
 
   if (!block) {
     return {
@@ -63,23 +75,23 @@ export async function runReadBlock(ctx: ToolExecutionContext, args: ToolArgs): P
   }
 
   const payload = {
-    id: block.id,
     anchor_id: block.anchor_id,
     course: block.course,
     doc_kind: block.doc_kind,
     doc_id: block.doc_id,
     block_kind: block.block_kind,
     section_id: block.section_id,
-    title: block.title,
+    ...ownTitle(block),
     chronology: classifyChronology(ctx, block.course, block.doc_id, block.doc_order),
     statement_tex: block.statement_tex,
     ...(includeProof && block.proof_tex ? { proof_tex: block.proof_tex } : {}),
-    outgoing_refs: outgoing,
-    incoming_refs: incoming,
+    outgoing_refs: outgoing.map(refEntry),
+    incoming_refs: incoming.map(refEntry),
+    incoming_total: incomingTotal,
   };
 
   return {
     output: JSON.stringify(payload),
-    step: { kind: "read", target: block.title || block.id, state: "done" },
+    step: { kind: "read", target: readableLabel(block), state: "done" },
   };
 }

@@ -54,25 +54,29 @@ const options = {
     modelInputs.push(JSON.stringify(body.input));
     await gate;
     if (pauseProvider !== null) await pauseProvider;
-    const topic = body.tool_choice?.name === "set_topic";
-    const output = topic
-      ? [
-          {
-            type: "function_call",
-            call_id: "call-topic",
-            name: "set_topic",
-            arguments: JSON.stringify({ title: "Арифметика" }),
-          },
-        ]
-      : [
-          { type: "message", role: "assistant", content: [{ type: "output_text", text }] },
-          {
-            type: "function_call",
-            call_id: "call-suggestion-" + providerCalls,
-            name: "suggest_reply",
-            arguments: JSON.stringify({ suggestion: "а почему так" }),
-          },
-        ];
+    // The topic comes in the same response as the answer while the thread has none (`title_required`).
+    // Only the latest state marker counts: older snapshots in the history keep their own value.
+    const states = [...JSON.stringify(body.input).matchAll(/\\"title_required\\":(true|false)/gu)];
+    const topic = states.at(-1)?.[1] === "true";
+    const output = [
+      { type: "message", role: "assistant", content: [{ type: "output_text", text }] },
+      ...(topic
+        ? [
+            {
+              type: "function_call",
+              call_id: "call-topic-" + providerCalls,
+              name: "set_topic",
+              arguments: JSON.stringify({ title: "Арифметика" }),
+            },
+          ]
+        : []),
+      {
+        type: "function_call",
+        call_id: "call-suggestion-" + providerCalls,
+        name: "suggest_reply",
+        arguments: JSON.stringify({ suggestion: "а почему так" }),
+      },
+    ];
     const event = {
       type: "response.completed",
       response: {
@@ -238,7 +242,7 @@ try {
     await delay(50);
   }
   assert.equal(status, "done");
-  assert.equal(providerCalls, 2);
+  assert.equal(providerCalls, 1);
   const history = await request("/v1/thread?threadId=" + meta.threadId, owned);
   assert.equal(history.status, 200);
   const { thread } = await history.json();
@@ -252,13 +256,15 @@ try {
   assert.equal(thread.messages[1].runId, meta.runId);
   assert.equal(thread.messages[1].status, "done");
   assert.equal(thread.messages[1].suggestion, "а почему так");
+  // The topic came beside the answer, in the same response, and was saved.
+  assert.equal(thread.generatedTitle, "Арифметика");
   await db
     .prepare("UPDATE course_documents SET body_tex='Исправленный пример.' WHERE id='fixture'")
     .run();
   const fresh = await connect({ ...frame, clientRequestId: "fresh-selection" }, "error");
   assert.equal(fresh.code, "invalid_quote");
   assert.match(fresh.message, /выдели|выбери/i);
-  assert.equal(providerCalls, 2);
+  assert.equal(providerCalls, 1);
 
   await db.prepare("DELETE FROM course_documents WHERE id='fixture'").run();
   // The original POST was accepted, but its acknowledgement could have been lost.
@@ -273,7 +279,7 @@ try {
     (await connect({ ...renewedFrame, clientRequestId: "fresh-limited" }, "error")).code,
     "question_too_long",
   );
-  assert.equal(providerCalls, 2);
+  assert.equal(providerCalls, 1);
   await setQuestionLimit(maxQuestionChars);
   assert.equal((await connect(frame, "done")).runId, meta.runId);
   const retry = {
@@ -292,7 +298,7 @@ try {
     "error",
   );
   assert.equal(denied.code, "thread_not_found");
-  assert.equal(providerCalls, 2);
+  assert.equal(providerCalls, 1);
   const retried = await connect(retry, "done");
   assert.equal(retried.type, "done", JSON.stringify(retried));
   assert.equal(retried.status, "done");

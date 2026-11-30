@@ -22,6 +22,22 @@ test("reduced motion changes and persists the theme without starting an animatio
   expect(start).not.toHaveBeenCalled();
 });
 
+test("a touch screen gets the reveal too: only reduced motion turns it off", () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("pointer: coarse") }));
+  const start = vi.fn((update: () => void) => {
+    update();
+    return {
+      finished: Promise.resolve(),
+      ready: Promise.resolve(),
+      updateCallbackDone: Promise.resolve(),
+    };
+  });
+  Object.defineProperty(document, "startViewTransition", { value: start, configurable: true });
+  render(<ThemeToggle />);
+  fireEvent.click(screen.getByRole("button", { name: "Темная тема" }));
+  expect(start).toHaveBeenCalledOnce();
+});
+
 test("animated switch updates the theme and unlocks the button when it finishes", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
   const start = vi.fn((update: () => void) => {

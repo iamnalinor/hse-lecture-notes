@@ -2,6 +2,8 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 import { afterEach, beforeEach, vi } from "vitest";
 
+import { forgetCarriedDrafts } from "#web/shared/chat/session/use-composer-drafts.ts";
+
 // jsdom has `<dialog>` but not its modal API: enough of it for the search dialog.
 HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
   this.open = true;
@@ -35,4 +37,5 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  forgetCarriedDrafts();
 });

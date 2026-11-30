@@ -345,29 +345,41 @@ $$\sum_{s=1}^{n} a_{is} \Bigl( \sum_{r=1}^{k} b_{sr} c_{rj} \Bigr) = \sum_{s=1}^
 :::
 
 ::: {.problem #prob:lec01:linear}
-Даны $A = \begin{pmatrix} 1 & -2 & 0 \\ 3 & 1 & 4 \end{pmatrix}$, $B = \begin{pmatrix} 1 & 0 & -1 \\ 2 & 1 & 2 \end{pmatrix}$. Найди $2A - 3B$ и матрицу $X$ такую, что $2X + B = A$.
+Даны $A = \begin{pmatrix} 1 & -2 & 0 \\ 3 & 1 & 4 \end{pmatrix}$, $B = \begin{pmatrix} 1 & 0 & -1 \\ 2 & 1 & 2 \end{pmatrix}$.
+
+- (а) Найди $2A - 3B$.
+- (б) Найди матрицу $X$ такую, что $2X + B = A$.
 :::
 
 ::: solution
-$2A = \begin{pmatrix} 2 & -4 & 0 \\ 6 & 2 & 8 \end{pmatrix}$, $3B = \begin{pmatrix} 3 & 0 & -3 \\ 6 & 3 & 6 \end{pmatrix}$, вычитаем поэлементно.
+(а) $2A = \begin{pmatrix} 2 & -4 & 0 \\ 6 & 2 & 8 \end{pmatrix}$, $3B = \begin{pmatrix} 3 & 0 & -3 \\ 6 & 3 & 6 \end{pmatrix}$, вычитаем поэлементно.
 
-*Ключ:* уравнение решается так же, как для чисел, потому что свойства 1–8 разрешают все нужные шаги. Прибавим к обеим частям $-B$: $2X = A - B$ (свойства 2–4). Умножим на $\frac12$: $\frac12(2X) = (\frac12 \cdot 2)X = 1 \cdot X = X$ (свойства 5 и 8), то есть $X = \frac12(A - B)$. Здесь $A - B = \begin{pmatrix} 0 & -2 & 1 \\ 1 & 0 & 2 \end{pmatrix}$. Проверка: $2X + B = \begin{pmatrix} 0 & -2 & 1 \\ 1 & 0 & 2 \end{pmatrix} + B = A$.
+(б) *Ключ:* уравнение решается так же, как для чисел, потому что свойства 1–8 разрешают все нужные шаги. Прибавим к обеим частям $-B$: $2X = A - B$ (свойства 2–4). Умножим на $\frac12$: $\frac12(2X) = (\frac12 \cdot 2)X = 1 \cdot X = X$ (свойства 5 и 8), то есть $X = \frac12(A - B)$. Здесь $A - B = \begin{pmatrix} 0 & -2 & 1 \\ 1 & 0 & 2 \end{pmatrix}$. Проверка: $2X + B = \begin{pmatrix} 0 & -2 & 1 \\ 1 & 0 & 2 \end{pmatrix} + B = A$.
 
-*Ответ:* $2A - 3B = \begin{pmatrix} -1 & -4 & 3 \\ 0 & -1 & 2 \end{pmatrix}$, $X = \begin{pmatrix} 0 & -1 & \frac12 \\ \frac12 & 0 & 1 \end{pmatrix}$.
+*Ответ:*
+
+- (а) $2A - 3B = \begin{pmatrix} -1 & -4 & 3 \\ 0 & -1 & 2 \end{pmatrix}$;
+- (б) $X = \begin{pmatrix} 0 & -1 & \frac12 \\ \frac12 & 0 & 1 \end{pmatrix}$.
 :::
 
 ::: {.problem #prob:lec01:two-products}
-Даны $A = \begin{pmatrix} 1 & 0 & 2 \\ -1 & 3 & 1 \end{pmatrix}$ и $B = \begin{pmatrix} 3 & 1 \\ 2 & 1 \\ 1 & 0 \end{pmatrix}$. Найди $AB$ и $BA$.
+Даны $A = \begin{pmatrix} 1 & 0 & 2 \\ -1 & 3 & 1 \end{pmatrix}$ и $B = \begin{pmatrix} 3 & 1 \\ 2 & 1 \\ 1 & 0 \end{pmatrix}$.
+
+- (а) Найди $AB$.
+- (б) Найди $BA$.
 :::
 
 ::: solution
 Размеры: $A_{2 \times 3} B_{3 \times 2}$ — матрица $2 \times 2$; $B_{3 \times 2} A_{2 \times 3}$ — матрица $3 \times 3$. Оба произведения определены, но даже размеры у них разные.
 
-$AB$: $1 \cdot 3 + 0 \cdot 2 + 2 \cdot 1 = 5$, $1 \cdot 1 + 0 \cdot 1 + 2 \cdot 0 = 1$, $-3 + 6 + 1 = 4$, $-1 + 3 + 0 = 2$.
+(а) $1 \cdot 3 + 0 \cdot 2 + 2 \cdot 1 = 5$, $1 \cdot 1 + 0 \cdot 1 + 2 \cdot 0 = 1$, $-3 + 6 + 1 = 4$, $-1 + 3 + 0 = 2$.
 
-*Ключ:* для $BA$ удобно считать сразу строками: $i$-я строка произведения — это $i$-я строка $B$, «свернутая» со всеми столбцами $A$, то есть $b_{i1} \cdot (\text{1-я строка } A) + b_{i2} \cdot (\text{2-я строка } A)$. Первая строка: $3 \cdot (1, 0, 2) + 1 \cdot (-1, 3, 1) = (2, 3, 7)$; вторая: $2 \cdot (1, 0, 2) + (-1, 3, 1) = (1, 3, 5)$; третья: $1 \cdot (1, 0, 2) + 0 = (1, 0, 2)$.
+(б) *Ключ:* для $BA$ удобно считать сразу строками: $i$-я строка произведения — это $i$-я строка $B$, «свернутая» со всеми столбцами $A$, то есть $b_{i1} \cdot (\text{1-я строка } A) + b_{i2} \cdot (\text{2-я строка } A)$. Первая строка: $3 \cdot (1, 0, 2) + 1 \cdot (-1, 3, 1) = (2, 3, 7)$; вторая: $2 \cdot (1, 0, 2) + (-1, 3, 1) = (1, 3, 5)$; третья: $1 \cdot (1, 0, 2) + 0 = (1, 0, 2)$.
 
-*Ответ:* $AB = \begin{pmatrix} 5 & 1 \\ 4 & 2 \end{pmatrix}$, $BA = \begin{pmatrix} 2 & 3 & 7 \\ 1 & 3 & 5 \\ 1 & 0 & 2 \end{pmatrix}$.
+*Ответ:*
+
+- (а) $AB = \begin{pmatrix} 5 & 1 \\ 4 & 2 \end{pmatrix}$;
+- (б) $BA = \begin{pmatrix} 2 & 3 & 7 \\ 1 & 3 & 5 \\ 1 & 0 & 2 \end{pmatrix}$.
 :::
 
 ::: {.problem #prob:lec01:one-element}
@@ -381,13 +393,27 @@ $AB$: $1 \cdot 3 + 0 \cdot 2 + 2 \cdot 1 = 5$, $1 \cdot 1 + 0 \cdot 1 + 2 \cdot 
 :::
 
 ::: {.problem #prob:lec01:kronecker}
-Упрости суммы $\sum_{r=1}^{n} \delta_{ir} \delta_{rj}$ и $\sum_{r=1}^{n} a_{ir} \delta_{rj}$ (здесь $1 \le i, j \le n$). Что это означает для матриц?
+Здесь $1 \le i, j \le n$.
+
+- (а) Упрости сумму $\sum_{r=1}^{n} \delta_{ir} \delta_{rj}$.
+- (б) Упрости сумму $\sum_{r=1}^{n} a_{ir} \delta_{rj}$.
+- (в) Что это означает для матриц?
 :::
 
 ::: solution
-*Ключ:* $\delta_{rj} = 0$ при всех $r \ne j$, поэтому в сумме по $r$ выживает не более одного слагаемого — с $r = j$. В первой сумме оно равно $\delta_{ij} \delta_{jj} = \delta_{ij} \cdot 1 = \delta_{ij}$, во второй — $a_{ij} \delta_{jj} = a_{ij}$. По определению [-@def:lec01:product] вторая сумма — это элемент $(i, j)$ произведения $A$ на $E$ (для $A \in M_n(\R)$), первая — элемент $(i, j)$ произведения $EE$.
+*Ключ:* $\delta_{rj} = 0$ при всех $r \ne j$, поэтому в сумме по $r$ выживает не более одного слагаемого — с $r = j$.
 
-*Ответ:* $\sum_{r=1}^{n} \delta_{ir} \delta_{rj} = \delta_{ij}$, $\sum_{r=1}^{n} a_{ir} \delta_{rj} = a_{ij}$. Для матриц порядка $n$ (при $A \in M_n(\R)$): $[EE]_{ij} = [E]_{ij}$ и $[AE]_{ij} = a_{ij}$, то есть $EE = E$ и $AE = A$.
+(а) Оставшееся слагаемое равно $\delta_{ij} \delta_{jj} = \delta_{ij} \cdot 1 = \delta_{ij}$.
+
+(б) Оставшееся слагаемое равно $a_{ij} \delta_{jj} = a_{ij}$.
+
+(в) По определению [-@def:lec01:product] вторая сумма — это элемент $(i, j)$ произведения $A$ на $E$ (для $A \in M_n(\R)$), первая — элемент $(i, j)$ произведения $EE$.
+
+*Ответ:*
+
+- (а) $\sum_{r=1}^{n} \delta_{ir} \delta_{rj} = \delta_{ij}$;
+- (б) $\sum_{r=1}^{n} a_{ir} \delta_{rj} = a_{ij}$;
+- (в) для матриц порядка $n$ (при $A \in M_n(\R)$): $[EE]_{ij} = [E]_{ij}$ и $[AE]_{ij} = a_{ij}$, то есть $EE = E$ и $AE = A$.
 :::
 
 ::: {.problem #prob:lec01:scalar-product}

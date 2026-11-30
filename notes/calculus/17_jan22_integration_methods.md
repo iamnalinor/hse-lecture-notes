@@ -67,11 +67,25 @@ $$\int \frac{\varphi'(x)}{\varphi(x)}\,dx = \ln|\varphi(x)| + C.$$
 Примеры: $\int \operatorname{tg} x\,dx = -\int \frac{(\cos x)'}{\cos x}\,dx = -\ln|\cos x| + C$ (на каждом интервале, где $\cos x \ne 0$); $\int \frac{x}{x^2 + 1}\,dx = \frac12\ln(x^2 + 1) + C$; $\int \frac{dx}{x\ln x} = \int \frac{d(\ln x)}{\ln x} = \ln|\ln x| + C$ при $x > 0$, $x \ne 1$.
 
 ::: {.example #ex:lec17:differential}
-Найдем $\int x^2\sqrt{x^3 + 1}\,dx$, $\int \sin^3 x\,dx$ и $\int \frac{e^{\sqrt x}}{\sqrt x}\,dx$.
+Найдем:
 
-*Решение.* Первый: $x^2\,dx = \frac13\,d(x^3 + 1)$, и $\frac13\int (x^3 + 1)^{1/2}\,d(x^3 + 1) = \frac13 \cdot \frac23 (x^3 + 1)^{3/2}$. Второй: *ключ:* при нечетной степени синуса отделить один множитель $\sin x$ и внести его под дифференциал, а остальное выразить через $\cos x$: $\sin^3 x\,dx = -(1 - \cos^2 x)\,d(\cos x)$, и $-\int (1 - t^2)\,dt$ при $t = \cos x$ дает $-\cos x + \frac{\cos^3 x}{3}$. Третий: $\frac{dx}{\sqrt x} = 2\,d(\sqrt x)$, $2\int e^{\sqrt x}\,d(\sqrt x) = 2e^{\sqrt x}$.
+- (а) $\int x^2\sqrt{x^3 + 1}\,dx$;
+- (б) $\int \sin^3 x\,dx$;
+- (в) $\int \frac{e^{\sqrt x}}{\sqrt x}\,dx$.
 
-*Ответ:* $\frac29(x^3 + 1)^{3/2} + C$ при $x > -1$; $-\cos x + \frac{\cos^3 x}{3} + C$; $2e^{\sqrt x} + C$ при $x > 0$.
+*Решение.*
+
+(а) $x^2\,dx = \frac13\,d(x^3 + 1)$, и $\frac13\int (x^3 + 1)^{1/2}\,d(x^3 + 1) = \frac13 \cdot \frac23 (x^3 + 1)^{3/2}$.
+
+(б) *Ключ:* при нечетной степени синуса отделить один множитель $\sin x$ и внести его под дифференциал, а остальное выразить через $\cos x$: $\sin^3 x\,dx = -(1 - \cos^2 x)\,d(\cos x)$, и $-\int (1 - t^2)\,dt$ при $t = \cos x$ дает $-\cos x + \frac{\cos^3 x}{3}$.
+
+(в) $\frac{dx}{\sqrt x} = 2\,d(\sqrt x)$, $2\int e^{\sqrt x}\,d(\sqrt x) = 2e^{\sqrt x}$.
+
+*Ответ:*
+
+- (а) $\frac29(x^3 + 1)^{3/2} + C$ при $x > -1$;
+- (б) $-\cos x + \frac{\cos^3 x}{3} + C$;
+- (в) $2e^{\sqrt x} + C$ при $x > 0$.
 :::
 
 ## Замена переменной {#sec:lec17:change}
@@ -206,11 +220,21 @@ $$\int u(x)\,v'(x)\,dx = u(x)\,v(x) - \int u'(x)\,v(x)\,dx,$$ {#eq:lec17:parts}
 Если в $P(x)e^x$ взять $u = e^x$, $dv = x\,dx$, получится $\frac{x^2}{2}e^x - \int \frac{x^2}{2}e^x\,dx$ — степень выросла, интеграл стал сложнее. При многочлене степени $n$ интегрировать по частям приходится $n$ раз.
 
 ::: {.example #ex:lec17:parts}
-Найдем $\int \ln x\,dx$ и $\int \operatorname{arctg} x\,dx$.
+Найдем:
 
-*Решение.* *Ключ:* «многочлен» здесь — $1$, и $dv = dx$, $v = x$. Для логарифма: $u = \ln x$, $du = \frac{dx}{x}$; $x\ln x - \int x \cdot \frac1x\,dx = x\ln x - x$. Для арктангенса: $u = \operatorname{arctg} x$, $du = \frac{dx}{1 + x^2}$; $x\operatorname{arctg} x - \int \frac{x\,dx}{1 + x^2}$, а последний интеграл — $\frac12\ln(1 + x^2)$ (следствие [-@cor:lec17:log]).
+- (а) $\int \ln x\,dx$;
+- (б) $\int \operatorname{arctg} x\,dx$.
 
-*Ответ:* $x\ln x - x + C$; $x\operatorname{arctg} x - \frac12\ln(1 + x^2) + C$.
+*Решение.* *Ключ:* «многочлен» здесь — $1$, и $dv = dx$, $v = x$.
+
+(а) Для логарифма: $u = \ln x$, $du = \frac{dx}{x}$; $x\ln x - \int x \cdot \frac1x\,dx = x\ln x - x$.
+
+(б) Для арктангенса: $u = \operatorname{arctg} x$, $du = \frac{dx}{1 + x^2}$; $x\operatorname{arctg} x - \int \frac{x\,dx}{1 + x^2}$, а последний интеграл — $\frac12\ln(1 + x^2)$ (следствие [-@cor:lec17:log]).
+
+*Ответ:*
+
+- (а) $x\ln x - x + C$;
+- (б) $x\operatorname{arctg} x - \frac12\ln(1 + x^2) + C$.
 :::
 
 ::: {.example #ex:lec17:cyclic}
@@ -252,84 +276,124 @@ $$I_n = \frac{x}{(x^2 + 1)^n} + 2n\int \frac{x^2\,dx}{(x^2 + 1)^{n+1}}.$$
 ## Внесение под знак дифференциала
 
 ::: {.problem #prob:lec17:differential}
-Найди интегралы: (a) $\int \dfrac{x\,dx}{\sqrt{1 - x^4}}$; (b) $\int \dfrac{\cos x\,dx}{1 + \sin^2 x}$; (c) $\int \dfrac{dx}{x\ln^2 x}$; (d) $\int \cos^3 x\,dx$; (e) $\int \dfrac{e^{2x}\,dx}{1 + e^{4x}}$; (f) $\int \operatorname{ctg} x\,dx$.
+Найди интегралы:
+
+- (а) $\int \dfrac{x\,dx}{\sqrt{1 - x^4}}$;
+- (б) $\int \dfrac{\cos x\,dx}{1 + \sin^2 x}$;
+- (в) $\int \dfrac{dx}{x\ln^2 x}$;
+- (г) $\int \cos^3 x\,dx$;
+- (д) $\int \dfrac{e^{2x}\,dx}{1 + e^{4x}}$;
+- (е) $\int \operatorname{ctg} x\,dx$.
 :::
 
 ::: solution
-\(a) *Ключ:* $x^4 = (x^2)^2$ и $x\,dx = \frac12\,d(x^2)$: $\frac12\int \frac{d(x^2)}{\sqrt{1 - (x^2)^2}} = \frac12\arcsin x^2$ (на $(-1;\ 1)$).
+(а) *Ключ:* $x^4 = (x^2)^2$ и $x\,dx = \frac12\,d(x^2)$: $\frac12\int \frac{d(x^2)}{\sqrt{1 - (x^2)^2}} = \frac12\arcsin x^2$ (на $(-1;\ 1)$).
 
-\(b) $\cos x\,dx = d(\sin x)$: $\int \frac{d(\sin x)}{1 + \sin^2 x} = \operatorname{arctg}(\sin x)$.
+(б) $\cos x\,dx = d(\sin x)$: $\int \frac{d(\sin x)}{1 + \sin^2 x} = \operatorname{arctg}(\sin x)$.
 
-\(c) $\frac{dx}{x} = d(\ln x)$: $\int (\ln x)^{-2}\,d(\ln x) = -(\ln x)^{-1}$ на $(0;\ 1)$ и на $(1;\ +\infty)$ отдельно.
+(в) $\frac{dx}{x} = d(\ln x)$: $\int (\ln x)^{-2}\,d(\ln x) = -(\ln x)^{-1}$ на $(0;\ 1)$ и на $(1;\ +\infty)$ отдельно.
 
-\(d) Нечетная степень косинуса: $\cos^3 x\,dx = (1 - \sin^2 x)\,d(\sin x)$.
+(г) Нечетная степень косинуса: $\cos^3 x\,dx = (1 - \sin^2 x)\,d(\sin x)$.
 
-\(e) $e^{2x}\,dx = \frac12\,d(e^{2x})$, а $e^{4x} = (e^{2x})^2$: $\frac12\int \frac{d(e^{2x})}{1 + (e^{2x})^2}$.
+(д) $e^{2x}\,dx = \frac12\,d(e^{2x})$, а $e^{4x} = (e^{2x})^2$: $\frac12\int \frac{d(e^{2x})}{1 + (e^{2x})^2}$.
 
-\(f) $\operatorname{ctg} x = \frac{(\sin x)'}{\sin x}$, следствие [-@cor:lec17:log]; ответ — на каждом интервале $(\pi k;\ \pi(k + 1))$, $k \in \Z$.
+(е) $\operatorname{ctg} x = \frac{(\sin x)'}{\sin x}$, следствие [-@cor:lec17:log]; ответ — на каждом интервале $(\pi k;\ \pi(k + 1))$, $k \in \Z$.
 
-*Ответ:* (a) $\frac12\arcsin x^2 + C$; (b) $\operatorname{arctg}(\sin x) + C$; (c) $-\frac{1}{\ln x} + C$; (d) $\sin x - \frac{\sin^3 x}{3} + C$; (e) $\frac12\operatorname{arctg} e^{2x} + C$; (f) $\ln|\sin x| + C$.
+*Ответ:*
+
+- (а) $\frac12\arcsin x^2 + C$;
+- (б) $\operatorname{arctg}(\sin x) + C$;
+- (в) $-\frac{1}{\ln x} + C$;
+- (г) $\sin x - \frac{\sin^3 x}{3} + C$;
+- (д) $\frac12\operatorname{arctg} e^{2x} + C$;
+- (е) $\ln|\sin x| + C$.
 :::
 
 ## Замена переменной
 
 ::: {.problem #prob:lec17:change}
-Найди интегралы: (a) $\int \sqrt{e^x - 1}\,dx$; (b) $\int x\sqrt{x - 1}\,dx$; (c) $\int \dfrac{dx}{x^2\sqrt{1 + x^2}}$.
+Найди интегралы:
+
+- (а) $\int \sqrt{e^x - 1}\,dx$;
+- (б) $\int x\sqrt{x - 1}\,dx$;
+- (в) $\int \dfrac{dx}{x^2\sqrt{1 + x^2}}$.
 :::
 
 ::: solution
-\(a) *Ключ:* заменить весь корень: $t = \sqrt{e^x - 1}$, $t > 0$ при $x > 0$. Тогда $x = \ln(1 + t^2)$ — строго возрастающая функция $t$, $dx = \frac{2t\,dt}{1 + t^2}$, и
+(а) *Ключ:* заменить весь корень: $t = \sqrt{e^x - 1}$, $t > 0$ при $x > 0$. Тогда $x = \ln(1 + t^2)$ — строго возрастающая функция $t$, $dx = \frac{2t\,dt}{1 + t^2}$, и
 $$\int t \cdot \frac{2t\,dt}{1 + t^2} = \int \left(2 - \frac{2}{1 + t^2}\right)dt = 2t - 2\operatorname{arctg} t + C.$$
 Проверка: $\left(2\sqrt{e^x - 1}\right)' = \frac{e^x}{\sqrt{e^x - 1}}$, $\left(2\operatorname{arctg}\sqrt{e^x - 1}\right)' = \frac{2}{e^x} \cdot \frac{e^x}{2\sqrt{e^x - 1}} = \frac{1}{\sqrt{e^x - 1}}$, разность $\frac{e^x - 1}{\sqrt{e^x - 1}} = \sqrt{e^x - 1}$.
 
-\(b) При $x > 1$: $t = \sqrt{x - 1}$, $t \in (0;\ +\infty)$, $x = t^2 + 1$ — строго возрастает, $\varphi'(t) = 2t \ne 0$, $dx = 2t\,dt$: $\int (t^2 + 1)\,t \cdot 2t\,dt = \int (2t^4 + 2t^2)\,dt = \frac{2t^5}{5} + \frac{2t^3}{3}$. Проверка: производная ответа $(x - 1)^{3/2} + (x - 1)^{1/2} = (x - 1)^{1/2}\big((x - 1) + 1\big) = x\sqrt{x - 1}$. (Можно и по частям, с $u = x$.)
+(б) При $x > 1$: $t = \sqrt{x - 1}$, $t \in (0;\ +\infty)$, $x = t^2 + 1$ — строго возрастает, $\varphi'(t) = 2t \ne 0$, $dx = 2t\,dt$: $\int (t^2 + 1)\,t \cdot 2t\,dt = \int (2t^4 + 2t^2)\,dt = \frac{2t^5}{5} + \frac{2t^3}{3}$. Проверка: производная ответа $(x - 1)^{3/2} + (x - 1)^{1/2} = (x - 1)^{1/2}\big((x - 1) + 1\big) = x\sqrt{x - 1}$. (Можно и по частям, с $u = x$.)
 
-\(c) *Ключ:* $\sqrt{1 + x^2}$ — замена $x = \operatorname{tg} t$. Теорема о замене требует интервала, поэтому делаем её отдельно на каждом из лучей: при $x > 0$ — $t \in \left(0;\ \frac\pi2\right)$, при $x < 0$ — $t \in \left(-\frac\pi2;\ 0\right)$; на обоих $\cos t > 0$ и $\sqrt{1 + \operatorname{tg}^2 t} = \frac{1}{\cos t}$, $dx = \frac{dt}{\cos^2 t}$:
+(в) *Ключ:* $\sqrt{1 + x^2}$ — замена $x = \operatorname{tg} t$. Теорема о замене требует интервала, поэтому делаем её отдельно на каждом из лучей: при $x > 0$ — $t \in \left(0;\ \frac\pi2\right)$, при $x < 0$ — $t \in \left(-\frac\pi2;\ 0\right)$; на обоих $\cos t > 0$ и $\sqrt{1 + \operatorname{tg}^2 t} = \frac{1}{\cos t}$, $dx = \frac{dt}{\cos^2 t}$:
 $$\int \frac{dt/\cos^2 t}{\operatorname{tg}^2 t / \cos t} = \int \frac{\cos t\,dt}{\sin^2 t} = \int \frac{d(\sin t)}{\sin^2 t} = -\frac{1}{\sin t} + C.$$
 Выкладка одинакова на обоих интервалах. Возвращаемся: $\sin t = \operatorname{tg} t\cos t = \frac{x}{\sqrt{1 + x^2}}$. Ответ верен на каждом из лучей $x < 0$ и $x > 0$ (с независимыми постоянными, замечание [-@rem:lec16:union]).
 
-*Ответ:* (a) $2\sqrt{e^x - 1} - 2\operatorname{arctg}\sqrt{e^x - 1} + C$; (b) $\frac25(x - 1)^{5/2} + \frac23(x - 1)^{3/2} + C$; (c) $-\frac{\sqrt{1 + x^2}}{x} + C$.
+*Ответ:*
+
+- (а) $2\sqrt{e^x - 1} - 2\operatorname{arctg}\sqrt{e^x - 1} + C$;
+- (б) $\frac25(x - 1)^{5/2} + \frac23(x - 1)^{3/2} + C$;
+- (в) $-\frac{\sqrt{1 + x^2}}{x} + C$.
 :::
 
 ## По частям
 
 ::: {.problem #prob:lec17:parts}
-Найди интегралы: (a) $\int x^2 e^{-x}\,dx$; (b) $\int x\operatorname{arctg} x\,dx$; (c) $\int \arcsin x\,dx$; (d) $\int e^{2x}\sin 3x\,dx$.
+Найди интегралы:
+
+- (а) $\int x^2 e^{-x}\,dx$;
+- (б) $\int x\operatorname{arctg} x\,dx$;
+- (в) $\int \arcsin x\,dx$;
+- (г) $\int e^{2x}\sin 3x\,dx$.
 :::
 
 ::: solution
-\(a) Дважды по частям с $u$ — многочлен. $u = x^2$, $v = -e^{-x}$: $-x^2 e^{-x} + 2\int x e^{-x}\,dx$; $u = x$: $\int x e^{-x}\,dx = -x e^{-x} + \int e^{-x}\,dx = -(x + 1)e^{-x}$. Итого $-x^2 e^{-x} - 2(x + 1)e^{-x}$. Проверка: $\left(-e^{-x}(x^2 + 2x + 2)\right)' = e^{-x}(x^2 + 2x + 2) - e^{-x}(2x + 2) = x^2 e^{-x}$.
+(а) Дважды по частям с $u$ — многочлен. $u = x^2$, $v = -e^{-x}$: $-x^2 e^{-x} + 2\int x e^{-x}\,dx$; $u = x$: $\int x e^{-x}\,dx = -x e^{-x} + \int e^{-x}\,dx = -(x + 1)e^{-x}$. Итого $-x^2 e^{-x} - 2(x + 1)e^{-x}$. Проверка: $\left(-e^{-x}(x^2 + 2x + 2)\right)' = e^{-x}(x^2 + 2x + 2) - e^{-x}(2x + 2) = x^2 e^{-x}$.
 
-\(b) $u = \operatorname{arctg} x$, $dv = x\,dx$. *Ключ:* в качестве $v$ взять не $\frac{x^2}{2}$, а $\frac{x^2 + 1}{2}$ — это тоже первообразная $x$, и тогда $v\,du = \frac{x^2 + 1}{2} \cdot \frac{dx}{1 + x^2} = \frac{dx}{2}$. Получаем $\frac{x^2 + 1}{2}\operatorname{arctg} x - \frac x2$.
+(б) $u = \operatorname{arctg} x$, $dv = x\,dx$. *Ключ:* в качестве $v$ взять не $\frac{x^2}{2}$, а $\frac{x^2 + 1}{2}$ — это тоже первообразная $x$, и тогда $v\,du = \frac{x^2 + 1}{2} \cdot \frac{dx}{1 + x^2} = \frac{dx}{2}$. Получаем $\frac{x^2 + 1}{2}\operatorname{arctg} x - \frac x2$.
 
-\(c) $u = \arcsin x$, $v = x$: $x\arcsin x - \int \frac{x\,dx}{\sqrt{1 - x^2}}$, а $\int \frac{x\,dx}{\sqrt{1 - x^2}} = -\frac12\int (1 - x^2)^{-1/2}\,d(1 - x^2) = -\sqrt{1 - x^2}$.
+(в) $u = \arcsin x$, $v = x$: $x\arcsin x - \int \frac{x\,dx}{\sqrt{1 - x^2}}$, а $\int \frac{x\,dx}{\sqrt{1 - x^2}} = -\frac12\int (1 - x^2)^{-1/2}\,d(1 - x^2) = -\sqrt{1 - x^2}$.
 
-\(d) Циклический интеграл. Пусть $F$ — первообразная. $u = \sin 3x$, $v = \frac12 e^{2x}$: $\frac12 e^{2x}\sin 3x - \frac32\int e^{2x}\cos 3x\,dx$; еще раз $u = \cos 3x$: $\int e^{2x}\cos 3x\,dx = \frac12 e^{2x}\cos 3x + \frac32\int e^{2x}\sin 3x\,dx$. Получаем $F = \frac12 e^{2x}\sin 3x - \frac34 e^{2x}\cos 3x - \frac94 F + C_1$, откуда $\frac{13}{4}F = \frac{e^{2x}}{4}(2\sin 3x - 3\cos 3x) + C_1$. Проверка: производная ответа $\frac{e^{2x}}{13}\big(2(2\sin 3x - 3\cos 3x) + (6\cos 3x + 9\sin 3x)\big) = e^{2x}\sin 3x$.
+(г) Циклический интеграл. Пусть $F$ — первообразная. $u = \sin 3x$, $v = \frac12 e^{2x}$: $\frac12 e^{2x}\sin 3x - \frac32\int e^{2x}\cos 3x\,dx$; еще раз $u = \cos 3x$: $\int e^{2x}\cos 3x\,dx = \frac12 e^{2x}\cos 3x + \frac32\int e^{2x}\sin 3x\,dx$. Получаем $F = \frac12 e^{2x}\sin 3x - \frac34 e^{2x}\cos 3x - \frac94 F + C_1$, откуда $\frac{13}{4}F = \frac{e^{2x}}{4}(2\sin 3x - 3\cos 3x) + C_1$. Проверка: производная ответа $\frac{e^{2x}}{13}\big(2(2\sin 3x - 3\cos 3x) + (6\cos 3x + 9\sin 3x)\big) = e^{2x}\sin 3x$.
 
-*Ответ:* (a) $-e^{-x}(x^2 + 2x + 2) + C$; (b) $\frac{x^2 + 1}{2}\operatorname{arctg} x - \frac x2 + C$; (c) $x\arcsin x + \sqrt{1 - x^2} + C$; (d) $\frac{e^{2x}}{13}(2\sin 3x - 3\cos 3x) + C$.
+*Ответ:*
+
+- (а) $-e^{-x}(x^2 + 2x + 2) + C$;
+- (б) $\frac{x^2 + 1}{2}\operatorname{arctg} x - \frac x2 + C$;
+- (в) $x\arcsin x + \sqrt{1 - x^2} + C$;
+- (г) $\frac{e^{2x}}{13}(2\sin 3x - 3\cos 3x) + C$.
 :::
 
 ## Дроби с квадратным трехчленом
 
 ::: {.problem #prob:lec17:quadratic}
-Найди интегралы: (a) $\int \dfrac{dx}{x^2 - 6x + 13}$; (b) $\int \dfrac{x - 1}{x^2 + 4x + 3}\,dx$; (c) $\int \dfrac{dx}{\sqrt{x^2 + 2x + 5}}$.
+Найди интегралы:
+
+- (а) $\int \dfrac{dx}{x^2 - 6x + 13}$;
+- (б) $\int \dfrac{x - 1}{x^2 + 4x + 3}\,dx$;
+- (в) $\int \dfrac{dx}{\sqrt{x^2 + 2x + 5}}$.
 :::
 
 ::: solution
-\(a) $x^2 - 6x + 13 = (x - 3)^2 + 4$, п. 1 утверждения [-@prop:lec17:table] с $a = 2$.
+(а) $x^2 - 6x + 13 = (x - 3)^2 + 4$, п. 1 утверждения [-@prop:lec17:table] с $a = 2$.
 
-\(b) По приему: $x - 1 = \frac12(2x + 4) - 3$, $x^2 + 4x + 3 = (x + 2)^2 - 1$:
+(б) По приему: $x - 1 = \frac12(2x + 4) - 3$, $x^2 + 4x + 3 = (x + 2)^2 - 1$:
 $$\frac12\ln|x^2 + 4x + 3| - 3 \cdot \frac12\ln\left|\frac{x + 1}{x + 3}\right| = \frac12\big(\ln|x + 1| + \ln|x + 3|\big) - \frac32\ln|x + 1| + \frac32\ln|x + 3|.$$
 *Ключ:* при положительном дискриминанте знаменатель раскладывается, $(x + 1)(x + 3)$, и быстрее сразу разложить дробь: $\frac{x - 1}{(x + 1)(x + 3)} = \frac{\alpha}{x + 1} + \frac{\beta}{x + 3}$, $x - 1 = \alpha(x + 3) + \beta(x + 1)$; при $x = -1$: $\alpha = -1$, при $x = -3$: $\beta = 2$. Ответ тот же: $-\ln|x + 1| + 2\ln|x + 3|$ на каждом из промежутков $(-\infty;\ -3)$, $(-3;\ -1)$, $(-1;\ +\infty)$.
 
-\(c) $x^2 + 2x + 5 = (x + 1)^2 + 4$, п. 4 утверждения [-@prop:lec17:table] с $A = 4$ для $t = x + 1$; выражение $x + 1 + \sqrt{(x + 1)^2 + 4}$ положительно.
+(в) $x^2 + 2x + 5 = (x + 1)^2 + 4$, п. 4 утверждения [-@prop:lec17:table] с $A = 4$ для $t = x + 1$; выражение $x + 1 + \sqrt{(x + 1)^2 + 4}$ положительно.
 
-*Ответ:* (a) $\frac12\operatorname{arctg}\frac{x - 3}{2} + C$; (b) $2\ln|x + 3| - \ln|x + 1| + C$; (c) $\ln\left(x + 1 + \sqrt{x^2 + 2x + 5}\right) + C$.
+*Ответ:*
+
+- (а) $\frac12\operatorname{arctg}\frac{x - 3}{2} + C$;
+- (б) $2\ln|x + 3| - \ln|x + 1| + C$;
+- (в) $\ln\left(x + 1 + \sqrt{x^2 + 2x + 5}\right) + C$.
 :::
 
 ## Кусочно заданные функции
 
-Прием для задач «найди все первообразные функции на $\R$» — тот же, что в задаче [-@prob:lec16:conditions] (b) для $|x|$: первообразная на каждом куске, постоянные — из непрерывности склейки, остается одна общая $C$. В точках склейки производная существует, если сама функция там непрерывна (следствие [-@cor:lec13:derivative-limit]); если у функции скачок, первообразной на $\R$ нет вовсе (утверждение [-@prop:lec16:no-jump]).
+Прием для задач «найди все первообразные функции на $\R$» — тот же, что в задаче [-@prob:lec16:conditions] (б) для $|x|$: первообразная на каждом куске, постоянные — из непрерывности склейки, остается одна общая $C$. В точках склейки производная существует, если сама функция там непрерывна (следствие [-@cor:lec13:derivative-limit]); если у функции скачок, первообразной на $\R$ нет вовсе (утверждение [-@prop:lec16:no-jump]).
 
 ::: {.problem #prob:lec17:piecewise}
 Найди все первообразные функции $f(x) = \max(1, x^2)$ на $\R$.

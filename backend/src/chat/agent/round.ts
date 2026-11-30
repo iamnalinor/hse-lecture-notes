@@ -2,47 +2,40 @@ import { logEvent } from "../../logger";
 import {
   computeRoundCostMicros,
   estimateUncertainRoundCostMicros,
-  type ModelRoute,
 } from "../../pricing";
-import { checkpointRound, persistRunTopic } from "../../quotas";
+import { checkpointRound } from "../../quotas";
 import type { LlmRoundRequest, LlmRoundResult } from "../../types";
-import { METADATA_TOOL_NAMES, parseTopicArguments } from "../metadata-tools";
-import { appendToolJson, type RoundContext } from "./state";
-import { handleAnswerRoundCalls, TOOL_NAMES, TOPIC_TOOLS, TURN_TOOLS } from "./tool-calls";
+import { METADATA_TOOL_NAMES } from "../metadata-tools";
+import type { RoundContext } from "./state";
+import { handleAnswerRoundCalls, TOOL_NAMES, TURN_TOOLS } from "./tool-calls";
 
 /** `continue`: run the next round; `stop`: the turn is over (the reason is in the turn state). */
 export type RoundOutcome = "continue" | "stop";
 
-/** Tools offered in a round and how the model may choose among them. */
-function toolSelection(
-  route: ModelRoute,
-  topicStage: boolean,
-  forced: boolean,
-): Pick<LlmRoundRequest, "tools" | "toolChoice"> {
-  if (!topicStage) {
-    return { tools: TURN_TOOLS, toolChoice: forced ? "none" : "auto" };
-  }
-  // Forcing the call keeps the full tool list, so the request prefix matches the later rounds.
-  if (route.topicToolMode !== "auto") {
-    return { tools: TURN_TOOLS, toolChoice: { type: "function", name: "set_topic" } };
-  }
-  return { tools: TOPIC_TOOLS, toolChoice: "auto" };
+/**
+ * One key for every chat request: they all start with the same instructions and tools, and the traffic is far below
+ * the rate at which one key spills over to other machines.
+ */
+const CHAT_PROMPT_CACHE_KEY = "hse-chat";
+
+/** Every round offers the whole tool list: the request prefix stays the same, so it stays cached. */
+function toolSelection(forced: boolean): Pick<LlmRoundRequest, "tools" | "toolChoice"> {
+  return { tools: TURN_TOOLS, toolChoice: forced ? "none" : "auto" };
 }
 
 /**
  * Sends one request to the model, streaming its text to the student. Returns the response and the
- * text this round added to the answer. The topic round's text is hidden.
+ * text this round added to the answer.
  */
 async function requestModelRound(
   c: RoundContext,
-  topicStage: boolean,
   forced: boolean,
 ): Promise<{ result: LlmRoundResult; roundText: string }> {
   const { p, s } = c;
   const { route, policy } = p;
   let roundText = "";
   const appendText = (delta: string) => {
-    if (topicStage || !delta) return;
+    if (!delta) return;
     if (!roundText && s.text) {
       const separator = s.text.endsWith("\n\n") ? "" : s.text.endsWith("\n") ? "\n" : "\n\n";
       s.text += separator;
@@ -60,9 +53,9 @@ async function requestModelRound(
     effort: route.effort,
     instructions: c.instructions,
     input: s.input,
-    ...toolSelection(route, topicStage, forced),
+    ...toolSelection(forced),
     parallelToolCalls: true,
-    hideText: topicStage,
+    promptCacheKey: CHAT_PROMPT_CACHE_KEY,
     maxResponseChars: Math.max(0, policy.maxResponseChars - s.text.length),
     signal: c.signal,
     onUnconfirmedRetry: () => {
@@ -72,7 +65,7 @@ async function requestModelRound(
     onDelta: appendText,
   });
   s.pendingRequest = false;
-  if (!roundText && result.text && !topicStage) appendText(result.text);
+  if (!roundText && result.text) appendText(result.text);
   s.rounds++;
   return { result, roundText };
 }
@@ -134,35 +127,6 @@ function responseError(c: RoundContext, result: LlmRoundResult, forced: boolean)
   return null;
 }
 
-/** The first round: the model must call `set_topic` and nothing else. */
-async function handleTopicRound(
-  c: RoundContext,
-  calls: LlmRoundResult["functionCalls"],
-): Promise<RoundOutcome> {
-  const { p, s } = c;
-  if (calls.length !== 1 || calls[0]!.name !== "set_topic") {
-    s.errorCode = "topic_required";
-    s.finalStatus = "error";
-    return "stop";
-  }
-  try {
-    const title = parseTopicArguments(calls[0]!.arguments);
-    if (!(await persistRunTopic(p.db, p.runId, title))) return "stop";
-    p.sendFrame({ type: "title", threadId: p.threadId, title });
-    s.needsTopic = false;
-    appendToolJson(s, calls[0]!.callId, {
-      ok: true,
-      instruction:
-        "Тема сохранена. Теперь дай ответ пользователю. Текст служебного шага не был показан.",
-    });
-  } catch {
-    s.errorCode = "topic_invalid";
-    s.finalStatus = "error";
-    return "stop";
-  }
-  return "continue";
-}
-
 /**
  * A round that answers: runs its tool calls. The round is the final answer when it has text and
  * no document tool calls; a round without any calls and without text is an empty answer.
@@ -175,7 +139,7 @@ async function handleAnswerRound(
   const { s } = c;
   const externalCalls = calls.filter((call) => TOOL_NAMES.has(call.name));
   const answer = Boolean(roundText.trim()) && externalCalls.length === 0;
-  await handleAnswerRoundCalls(c, calls, answer);
+  await handleAnswerRoundCalls(c, calls);
   if (answer && !c.signal.aborted) {
     s.finalStatus = "done";
     return "stop";
@@ -210,14 +174,12 @@ async function checkpoint(c: RoundContext): Promise<void> {
 
 export async function playRound(c: RoundContext, n: number): Promise<RoundOutcome> {
   const { p, s } = c;
-  const topicStage = s.needsTopic;
   const forced =
-    !topicStage &&
-    (n === p.policy.maxToolRounds ||
+    n === p.policy.maxToolRounds ||
       s.toolCalls >= p.policy.maxToolCalls ||
-      c.runner.isOutputBudgetExhausted);
+    c.runner.isOutputBudgetExhausted;
 
-  const { result, roundText } = await requestModelRound(c, topicStage, forced);
+  const { result, roundText } = await requestModelRound(c, forced);
   recordRoundUsage(c, n, result, roundText);
 
   const error = responseError(c, result, forced);
@@ -227,16 +189,10 @@ export async function playRound(c: RoundContext, n: number): Promise<RoundOutcom
   }
   const calls = result.functionCalls;
   for (const call of calls) s.seenCallIds.add(call.callId);
-  // Text from the topic stage is hidden from the user, so it must not enter later requests or replay.
-  const keptItems = topicStage
-    ? result.outputItems.filter((item) => (item as { type?: string }).type !== "message")
-    : result.outputItems;
-  s.input.push(...keptItems);
-  s.newItems.push(...keptItems);
+  s.input.push(...result.outputItems);
+  s.newItems.push(...result.outputItems);
 
-  const outcome = topicStage
-    ? await handleTopicRound(c, calls)
-    : await handleAnswerRound(c, calls, roundText);
+  const outcome = await handleAnswerRound(c, calls, roundText);
   if (outcome === "stop") return "stop";
   if (n === p.policy.maxToolRounds || c.signal.aborted) return "stop";
   await checkpoint(c);

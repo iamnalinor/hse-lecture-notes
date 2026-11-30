@@ -21,10 +21,3 @@ export const HomeIntroduction = ({
     {example}
   </section>
 );
-
-/** The same heading in the built HTML and while the router is waiting for the page or its data. */
-export const HomeStart = () => (
-  <div className="mx-auto max-w-[1240px] px-4 sm:px-8">
-    <HomeIntroduction />
-  </div>
-);

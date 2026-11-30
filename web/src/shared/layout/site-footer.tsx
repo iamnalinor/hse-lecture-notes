@@ -18,7 +18,7 @@ export const SiteFooter = () => (
     {/* Phones: two fixed rows (sources, then offline) so a changing progress line moves nothing else.
         Equal space above and below the rows; the home indicator gets its inset on top of that. The rows are
         44 px tap targets with air of their own, so the padding around them stays small. */}
-    <div className="mx-auto flex max-w-[1240px] flex-col items-start px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-6 sm:px-8">
+    <div className="mx-auto flex max-w-[1360px] flex-col items-start px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-6 sm:px-8">
       <span className="flex flex-wrap items-center gap-x-1">
         <a
           className="-ml-2 inline-flex min-h-11 items-center gap-1.5 rounded-md px-2 text-muted no-underline hover:bg-wash hover:text-ink"

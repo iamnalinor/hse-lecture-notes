@@ -113,15 +113,21 @@ $$\begin{aligned} \gcd(15n + 4,\ 35n + 9) &= \gcd\bigl(15n + 4,\ 35n + 9 - 2(15n
 :::
 
 ::: {.problem #prob:kr2:gcd-values}
-Какие значения принимает $\gcd(n + 2, n^2 + 3)$ при целых $n$? При каких $n$ дробь $\frac{n^2 + 3}{n + 2}$ сократима?
+- (а) Какие значения принимает $\gcd(n + 2, n^2 + 3)$ при целых $n$?
+- (б) При каких $n$ дробь $\frac{n^2 + 3}{n + 2}$ сократима?
 :::
 
 ::: solution
-*Ключ:* сдвиг на многочлен: при фиксированном $n$ число $q = -(n - 2)$ целое, и $n^2 + 3 - (n - 2)(n + 2) = n^2 + 3 - n^2 + 4 = 7$. По лемме [-@lem:lec08:gcd-shift]
+(а) *Ключ:* сдвиг на многочлен: при фиксированном $n$ число $q = -(n - 2)$ целое, и $n^2 + 3 - (n - 2)(n + 2) = n^2 + 3 - n^2 + 4 = 7$. По лемме [-@lem:lec08:gcd-shift]
 $$\gcd(n + 2,\ n^2 + 3) = \gcd(n + 2,\ 7).$$
-Число $7$ простое, поэтому НОД равен $7$, если $7 \mid n + 2$, и $1$ иначе. Условие $7 \mid n + 2$ означает $n \equiv -2 \equiv 5 \pmod 7$. Проверка: при $n = 5$ получаем $\gcd(7, 28) = 7$, при $n = 0$ — $\gcd(2, 3) = 1$.
+Число $7$ простое, поэтому НОД равен $7$, если $7 \mid n + 2$, и $1$ иначе.
 
-*Ответ:* $1$ и $7$; дробь сократима ровно при $n = 7k + 5$, $k \in \Z$.
+(б) Условие $7 \mid n + 2$ означает $n \equiv -2 \equiv 5 \pmod 7$. Проверка: при $n = 5$ получаем $\gcd(7, 28) = 7$, при $n = 0$ — $\gcd(2, 3) = 1$.
+
+*Ответ:*
+
+- (а) $1$ и $7$;
+- (б) ровно при $n = 7k + 5$, $k \in \Z$.
 :::
 
 Еще задачи: [-@prob:lec08:shift], [-@prob:lec08:fraction], [-@prob:lec08:gcd-values].
@@ -234,14 +240,17 @@ $$\begin{cases} x^2 + x \equiv 2 \pmod{12},\\ 6x \equiv 3 \pmod{15}?\end{cases}$
 4. Утверждения с включениями переведите в равенства: $A \subseteq B$ равносильно $A \cap B = A$, $A \cup B = B$, $A \setminus B = \varnothing$ (лемма [-@lem:lec14:subset-equiv], пример [-@ex:lec14:subset-forms]).
 
 ::: {.problem #prob:kr2:identity}
-Докажите или опровергните: a) $(A \cup B) \setminus C = (A \setminus C) \cup (B \setminus C)$; b) $A \cup (B \setminus C) = (A \cup B) \setminus C$.
+Докажите или опровергните:
+
+- (а) $(A \cup B) \setminus C = (A \setminus C) \cup (B \setminus C)$;
+- (б) $A \cup (B \setminus C) = (A \cup B) \setminus C$.
 :::
 
 ::: solution
-a) По $X \setminus C = X \cap \bar C$ и дистрибутивности (теорема [-@thm:lec14:identities], универсум $U = A \cup B \cup C$):
+(а) По $X \setminus C = X \cap \bar C$ и дистрибутивности (теорема [-@thm:lec14:identities], универсум $U = A \cup B \cup C$):
 $$(A \cup B) \setminus C = (A \cup B) \cap \bar C = (A \cap \bar C) \cup (B \cap \bar C) = (A \setminus C) \cup (B \setminus C).$$
 
-b) Таблица принадлежности; $\alpha$, $\beta$, $\gamma$ — принадлежность элемента множествам $A$, $B$, $C$:
+(б) Таблица принадлежности; $\alpha$, $\beta$, $\gamma$ — принадлежность элемента множествам $A$, $B$, $C$:
 
 | $\alpha\beta\gamma$ | $B \setminus C$ | $A \cup (B \setminus C)$ | $A \cup B$ | $(A \cup B) \setminus C$ |
 |:-:|:-:|:-:|:-:|:-:|
@@ -256,8 +265,10 @@ b) Таблица принадлежности; $\alpha$, $\beta$, $\gamma$ — 
 
 *Ключ:* части различаются в строках $101$ и $111$: элемент лежит в $A$ и в $C$ (в $B$ — как угодно). Контрпример при $\beta = 0$ (строка $101$): $A = C = \{1\}$, $B = \varnothing$. Тогда $A \cup (B \setminus C) = \{1\} \cup \varnothing = \{1\}$, а $(A \cup B) \setminus C = \{1\} \setminus \{1\} = \varnothing$. По таблице верно только включение $(A \cup B) \setminus C \subseteq A \cup (B \setminus C)$.
 
-*Ответ:* a) Верно.
-b) Неверно: при $A = C = \{1\}$, $B = \varnothing$ слева $\{1\}$, справа $\varnothing$.
+*Ответ:*
+
+- (а) Верно;
+- (б) Неверно: при $A = C = \{1\}$, $B = \varnothing$ слева $\{1\}$, справа $\varnothing$.
 :::
 
 ::: {.problem #prob:kr2:diff-symmetric}
@@ -280,18 +291,21 @@ b) Неверно: при $A = C = \{1\}$, $B = \varnothing$ слева $\{1\}$,
 4. Контрпример — самые маленькие множества ($\{1\}$, $\{1, 2\}$); выпишите обе части явно.
 
 ::: {.problem #prob:kr2:powerset-in}
-a) Может ли быть $\mathcal{P}(A) \subseteq A$? b) Может ли быть $\mathcal{P}(A) \in A$?
+- (а) Может ли быть $\mathcal{P}(A) \subseteq A$?
+- (б) Может ли быть $\mathcal{P}(A) \in A$?
 :::
 
 ::: solution
 *Ключ:* в $\mathcal{P}(A)$ всегда лежит само $A$, так как $A \subseteq A$.
 
-a) Если $\mathcal{P}(A) \subseteq A$, то из $A \in \mathcal{P}(A)$ следует $A \in A$, что противоречит утверждению [-@prop:lec13:not-self].
+(а) Если $\mathcal{P}(A) \subseteq A$, то из $A \in \mathcal{P}(A)$ следует $A \in A$, что противоречит утверждению [-@prop:lec13:not-self].
 
-b) Если $\mathcal{P}(A) \in A$, то вместе с $A \in \mathcal{P}(A)$ получаем бесконечную цепочку $A \ni \mathcal{P}(A) \ni A \ni \mathcal{P}(A) \ni \dots$, что противоречит аксиоме [-@ax:lec13:foundation].
+(б) Если $\mathcal{P}(A) \in A$, то вместе с $A \in \mathcal{P}(A)$ получаем бесконечную цепочку $A \ni \mathcal{P}(A) \ni A \ni \mathcal{P}(A) \ni \dots$, что противоречит аксиоме [-@ax:lec13:foundation].
 
-*Ответ:* a) Не может.
-b) Не может.
+*Ответ:*
+
+- (а) Не может;
+- (б) Не может.
 :::
 
 ::: {.problem #prob:kr2:powerset-diff}

@@ -104,7 +104,7 @@ it("shows regeneration only for the latest answer while keeping both copy button
   }
 });
 
-it("shows and copies the agent link without a trailing slash", () => {
+it("shows and copies the Markdown link of the current page", () => {
   const writeText = vi.fn().mockResolvedValue(undefined);
   vi.stubGlobal("navigator", { clipboard: { writeText } });
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
@@ -116,10 +116,10 @@ it("shows and copies the agent link without a trailing slash", () => {
       </QueryClientProvider>
     </MemoryRouter>,
   );
-  const url = `${globalThis.location.origin}/calculus/quiz-o-symbols`;
+  const url = `${globalThis.location.origin}/calculus/quiz-o-symbols.md`;
   expect(screen.getByText(url)).toBeInTheDocument();
   expect(
-    screen.getByRole("group", { name: "Ссылка для ChatGPT, Claude и других" }),
+    screen.getByRole("group", { name: "Ссылка для ChatGPT, Claude и других агентов" }),
   ).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Копировать ссылку" }));
   expect(writeText).toHaveBeenCalledWith(url);
@@ -188,7 +188,7 @@ it.each([
   );
   expect(screen.getByRole("button", { name: "Чат" })).toBeInTheDocument();
   expect(
-    screen.queryByRole("button", { name: "Спросить в чате о выделенном фрагменте" }),
+    screen.queryByRole("button", { name: "Спросить в чате, процитировав выделенное" }),
   ).toBeNull();
   const range = document.createRange();
   range.selectNodeContents(screen.getByText("Выделенный фрагмент конспекта"));
@@ -198,7 +198,7 @@ it.each([
   selection?.addRange(range);
   fireEvent.mouseUp(document);
   await waitFor(() => {
-    const ask = screen.queryByRole("button", { name: "Спросить в чате о выделенном фрагменте" });
+    const ask = screen.queryByRole("button", { name: "Спросить в чате, процитировав выделенное" });
     expect(ask !== null).toBe(material);
   });
   selection?.removeAllRanges();

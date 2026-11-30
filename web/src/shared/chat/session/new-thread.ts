@@ -3,22 +3,39 @@ import type { useThreadState } from "./use-thread-state.ts";
 /** What leaving the thread on screen needs: stop following its stream, forget its composer state. */
 export type ThreadLeaving = {
   readonly detach: () => void;
-  readonly leaveThread: (isNewChat: boolean) => void;
+  readonly leaveThread: (isNewChat: boolean, carryFrom?: string) => void;
   readonly thr: ReturnType<typeof useThreadState>;
 };
 
-export const detachThread = (a: Omit<ThreadLeaving, "thr">, isNewChat: boolean): void => {
+export const detachThread = (
+  a: Omit<ThreadLeaving, "thr">,
+  isNewChat: boolean,
+  carryFrom?: string,
+): void => {
   a.detach();
-  a.leaveThread(isNewChat);
+  a.leaveThread(isNewChat, carryFrom);
 };
 
-/** Leaves the thread on screen for an empty one: stream, run, messages and the page's saved thread are dropped. */
+/**
+Leaves the thread on screen for an empty one: stream, run, messages and the page's saved thread are dropped.
+With `isCarryingDraft` the unsent draft (text, quote) of the thread on screen moves to the new one; with no
+thread on screen the draft of the new chat stays as it is.
+*/
 export const startNewThread = (
   a: ThreadLeaving,
-  { isCancellingLoad }: { readonly isCancellingLoad: boolean },
+  {
+    isCancellingLoad,
+    isCarryingDraft = false,
+  }: { readonly isCancellingLoad: boolean; readonly isCarryingDraft?: boolean },
 ): void => {
   const { thr } = a;
-  detachThread(a, true);
+  if (!isCarryingDraft) {
+    detachThread(a, true);
+  } else if (thr.activeThreadId === null) {
+    detachThread(a, false);
+  } else {
+    detachThread(a, true, thr.activeThreadId);
+  }
   if (isCancellingLoad) {
     thr.invalidateLoad();
   }

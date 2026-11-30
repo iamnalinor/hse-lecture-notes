@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { ChatQuote, ChatUser } from "#web/domain/chat/model.ts";
 
@@ -101,9 +101,68 @@ const migrateGuestDraft = (
   return { ...changeDraft(migrated, key, current), migration: { threadId, resume } };
 };
 
+/**
+The drafts of the last mounted chat. The chat mounts twice when the entry page is slow: in the loading shell
+(`ShellFallback`), then in `AppShell`, which replaces it. What was typed meanwhile must survive that.
+*/
+const carried: { store: null | Store } = { store: null };
+
+/** For tests: each starts with no drafts. */
+export const forgetCarriedDrafts = (): void => {
+  carried.store = null;
+};
+
+/** The carried drafts, or new ones for another owner. A different page is a page change: the login migration ends. */
+const carriedOrInitial = (owner: null | number, page: string): Store => {
+  const store = carried.store;
+  if (store?.owner !== owner) {
+    return initial(owner, page);
+  }
+  return store.page === page
+    ? store
+    : { ...store, page, revision: store.revision + 1, migration: null };
+};
+
+/**
+What «Новый чат» takes from the draft of the thread on screen: its text and a quote of the notes. A quote of
+an answer is checked against its own thread, so it stays there, as do a failed question and its error.
+*/
+const splitCarried = (old: Draft): null | { readonly fresh: Draft; readonly left: Draft } => {
+  const isAnswerQuote = old.quote?.messageId !== undefined;
+  const quote = isAnswerQuote ? null : old.quote;
+  if (quote === null && old.text === "") {
+    return null;
+  }
+  return {
+    fresh: { ...empty, text: old.text, quote },
+    left: { ...old, text: "", quote: isAnswerQuote ? old.quote : null },
+  };
+};
+
+const leaveThread = (prev: Store, newChat: null | { carryFrom: string | undefined }): Store => {
+  const next = { ...prev, revision: prev.revision + 1, migration: null };
+  if (newChat === null) {
+    return next;
+  }
+  const freshKey = scope(prev.page, null);
+  const cleared = changeDraft(next, freshKey, empty);
+  if (newChat.carryFrom === undefined) {
+    return cleared;
+  }
+  const fromKey = scope(prev.page, newChat.carryFrom);
+  const old = prev.drafts.get(fromKey);
+  const carried = old === undefined ? null : splitCarried(old);
+  return carried === null
+    ? cleared
+    : changeDraft(changeDraft(cleared, fromKey, carried.left), freshKey, carried.fresh);
+};
+
 export const useComposerDrafts = (page: string, user: ChatUser | null) => {
   const owner = user?.id ?? null;
-  const [store, setStore] = useState(() => initial(owner, page));
+  const [store, setStore] = useState(() => carriedOrInitial(owner, page));
+  useEffect(() => {
+    carried.store = store;
+  }, [store]);
   if (store.owner !== owner) {
     setStore(initial(owner, page));
   } else if (store.page !== page) {
@@ -169,11 +228,9 @@ export const useComposerDrafts = (page: string, user: ChatUser | null) => {
           : { ...prev, migration: { ...prev.migration, resume: null } },
       );
     },
-    leaveThread: (isNewChat: boolean) => {
-      setStore((prev) => {
-        const next = { ...prev, revision: prev.revision + 1, migration: null };
-        return isNewChat ? changeDraft(next, scope(page, null), empty) : next;
-      });
+    /** `carryFrom`: the new chat takes the text and quote of that thread's draft, which is removed. */
+    leaveThread: (isNewChat: boolean, carryFrom?: string) => {
+      setStore((prev) => leaveThread(prev, isNewChat ? { carryFrom } : null));
     },
   };
 };

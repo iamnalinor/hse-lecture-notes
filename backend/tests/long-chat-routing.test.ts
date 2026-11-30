@@ -11,7 +11,8 @@ test("long thread latches low with low reserve while new thread keeps high", asy
   const shim = new SqliteD1Shim(),
     db = new TrackedD1(shim.asD1());
   const policy = structuredClone(policyDefaults);
-  policy.maxHistoryMessages = 3;
+  // The first answer alone overflows the history: the thread latches to the low bucket.
+  policy.maxHistoryChars = 2500;
   policy.maxQuestionChars = 321;
   policy.rateLimitPerMinute = 100;
   const alertFetch = spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ ok: true }));
@@ -42,7 +43,7 @@ test("long thread latches low with low reserve while new thread keeps high", asy
     messageStatus: "done",
     actualCostMicros: 1,
     isCostUncertain: false,
-    contentTex: "answer",
+    contentTex: "answer ".repeat(500),
     nowMs: params.nowMs,
   });
   // Only low fits: admission must not reject the preliminary high reserve.

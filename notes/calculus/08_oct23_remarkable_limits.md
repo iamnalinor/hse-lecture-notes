@@ -237,11 +237,16 @@ $$U_C(+\infty) = (C;\ +\infty), \qquad U_C(-\infty) = (-\infty;\ -C), \qquad U_C
 Если $\lim_{x \to +\infty} f(x) = A$, то график при больших $x$ прижимается к горизонтальной прямой $y = A$ (рис. [-@fig:lec08:infinity], слева). Такую прямую называют асимптотой графика; асимптотами займемся позже.
 
 ::: {.example #ex:lec08:at-infinity}
-Докажем, что (a) $\lim\limits_{x \to +\infty} \left(1 + \dfrac{\sin x}{x}\right) = 1$; (b) $\lim\limits_{x \to 1} \dfrac{1}{x - 1} = \infty$ и $\lim\limits_{x \to \infty} \dfrac{1}{x - 1} = 0$.
+Докажем, что:
 
-*Решение.* (a) $\left|\frac{\sin x}{x}\right| \le \frac1x$ при $x > 0$. Неравенство $\frac1x < \varepsilon$ выполнено при $x > \frac1\varepsilon$. На рис. [-@fig:lec08:infinity] слева $\varepsilon = 0{,}2$, $C = 5$: при $x > 5$ график лежит в полосе $(0{,}8;\ 1{,}2)$. До $x = 5$ он из полосы выходит, около $x \approx 4{,}5$ значение равно примерно $0{,}78$.
+- (а) $\lim\limits_{x \to +\infty} \left(1 + \dfrac{\sin x}{x}\right) = 1$;
+- (б) $\lim\limits_{x \to 1} \dfrac{1}{x - 1} = \infty$ и $\lim\limits_{x \to \infty} \dfrac{1}{x - 1} = 0$.
 
-\(b) $\left|\frac{1}{x - 1}\right| > M$ равносильно $0 < |x - 1| < \frac1M$, отсюда $\delta = \frac1M$. Справа от $1$ дробь положительна, слева отрицательна, так что ни к $+\infty$, ни к $-\infty$ она не стремится — только к $\infty$. На рисунке справа $M = 4$, $\delta = 0{,}25$. При $|x| > \frac1\varepsilon + 1$ имеем $|x - 1| \ge |x| - 1 > \frac1\varepsilon$, то есть $\left|\frac{1}{x - 1}\right| < \varepsilon$.
+*Решение.*
+
+(а) $\left|\frac{\sin x}{x}\right| \le \frac1x$ при $x > 0$. Неравенство $\frac1x < \varepsilon$ выполнено при $x > \frac1\varepsilon$. На рис. [-@fig:lec08:infinity] слева $\varepsilon = 0{,}2$, $C = 5$: при $x > 5$ график лежит в полосе $(0{,}8;\ 1{,}2)$. До $x = 5$ он из полосы выходит, около $x \approx 4{,}5$ значение равно примерно $0{,}78$.
+
+(б) $\left|\frac{1}{x - 1}\right| > M$ равносильно $0 < |x - 1| < \frac1M$, отсюда $\delta = \frac1M$. Справа от $1$ дробь положительна, слева отрицательна, так что ни к $+\infty$, ни к $-\infty$ она не стремится — только к $\infty$. На рисунке справа $M = 4$, $\delta = 0{,}25$. При $|x| > \frac1\varepsilon + 1$ имеем $|x - 1| \ge |x| - 1 > \frac1\varepsilon$, то есть $\left|\frac{1}{x - 1}\right| < \varepsilon$.
 :::
 
 ```{.tikz #fig:lec08:infinity caption="Слева: $1 + \\frac{\\sin x}{x} \\to 1$ при $x \\to +\\infty$; при $\\varepsilon = 0{,}2$ годится $C = 5$, правее $C$ график внутри полосы $(0{,}8;\\ 1{,}2)$. Справа: $\\frac{1}{x - 1} \\to \\infty$ при $x \\to 1$; при $M = 4$ годится $\\delta = 0{,}25$: над $\\mathring{U}_{0{,}25}(1)$ график вне полосы $|y| \\le 4$, справа от $1$ выше неё, слева ниже"}
@@ -509,15 +514,20 @@ $$\frac{\operatorname{tg} x - \sin x}{x^3} = \frac{\sin x\,(1 - \cos x)}{x^3 \co
 :::
 
 ::: {.example #ex:lec08:infinity-conjugate}
-Найдем (a) $\lim\limits_{x \to +\infty} \left(\sqrt{x^2 + x} - x\right)$; (b) $\lim\limits_{x \to -\infty} \left(\sqrt{x^2 + x} + x\right)$.
+Найдем:
 
-*Решение.* (a) Неопределенность $\infty - \infty$. Домножим на сопряженное: $\sqrt{x^2 + x} - x = \frac{x}{\sqrt{x^2 + x} + x}$. *Ключ:* вынести из корня $x^2$; при $x > 0$ имеем $\sqrt{x^2 + x} = x\sqrt{1 + \frac1x}$. Тогда выражение равно $\frac{1}{\sqrt{1 + 1/x} + 1}$. При $x \to +\infty$: $\frac1x \to 0$, $\sqrt{1 + \frac1x} \to 1$ (сложная функция, условие 1), и ответ $\frac12$.
+- (а) $\lim\limits_{x \to +\infty} \left(\sqrt{x^2 + x} - x\right)$;
+- (б) $\lim\limits_{x \to -\infty} \left(\sqrt{x^2 + x} + x\right)$.
 
-\(b) Так же $\sqrt{x^2 + x} + x = \frac{x}{\sqrt{x^2 + x} - x}$. Но при $x < 0$ выносить нужно $|x| = -x$: $\sqrt{x^2 + x} = |x| \sqrt{1 + \frac1x} = -x\sqrt{1 + \frac1x}$. Знаменатель равен $-x\left(\sqrt{1 + \frac1x} + 1\right)$, и вся дробь равна $-\frac{1}{\sqrt{1 + 1/x} + 1} \to -\frac12$. Проверка: при $x = -100$ имеем $\sqrt{9900} - 100 \approx -0{,}501$.
+*Решение.*
+
+(а) Неопределенность $\infty - \infty$. Домножим на сопряженное: $\sqrt{x^2 + x} - x = \frac{x}{\sqrt{x^2 + x} + x}$. *Ключ:* вынести из корня $x^2$; при $x > 0$ имеем $\sqrt{x^2 + x} = x\sqrt{1 + \frac1x}$. Тогда выражение равно $\frac{1}{\sqrt{1 + 1/x} + 1}$. При $x \to +\infty$: $\frac1x \to 0$, $\sqrt{1 + \frac1x} \to 1$ (сложная функция, условие 1), и ответ $\frac12$.
+
+(б) Так же $\sqrt{x^2 + x} + x = \frac{x}{\sqrt{x^2 + x} - x}$. Но при $x < 0$ выносить нужно $|x| = -x$: $\sqrt{x^2 + x} = |x| \sqrt{1 + \frac1x} = -x\sqrt{1 + \frac1x}$. Знаменатель равен $-x\left(\sqrt{1 + \frac1x} + 1\right)$, и вся дробь равна $-\frac{1}{\sqrt{1 + 1/x} + 1} \to -\frac12$. Проверка: при $x = -100$ имеем $\sqrt{9900} - 100 \approx -0{,}501$.
 :::
 
 ::: {.remark #rem:lec08:abs-root tag="подводный камень"}
-В (b) легко вынести $x$ из корня, как в (a), и получить «$-\infty$» вместо $-\frac12$. Но $\sqrt{x^2} = |x|$, при $x \to -\infty$ это $-x$. Подстановка одного числа ($x = -100$) ловит неверный знак.
+В (б) легко вынести $x$ из корня, как в (а), и получить «$-\infty$» вместо $-\frac12$. Но $\sqrt{x^2} = |x|$, при $x \to -\infty$ это $-x$. Подстановка одного числа ($x = -100$) ловит неверный знак.
 :::
 
 # Практика
@@ -526,136 +536,187 @@ $$\frac{\operatorname{tg} x - \sin x}{x^3} = \frac{\sin x\,(1 - \cos x)}{x^3 \co
 
 ::: {.problem #prob:lec08:roots}
 Найди пределы:
-$$\text{(a) } \lim_{x \to 0} \frac{\sqrt[3]{x + 8} - 2}{\sqrt{1 + 2x} - 1}; \qquad \text{(b) } \lim_{x \to 5} \frac{\sqrt{6 - x} - 1}{3 - \sqrt{4 + x}}.$$
+
+- (а) $\lim_{x \to 0} \frac{\sqrt[3]{x + 8} - 2}{\sqrt{1 + 2x} - 1}$;
+- (б) $\lim_{x \to 5} \frac{\sqrt{6 - x} - 1}{3 - \sqrt{4 + x}}$.
 :::
 
 ::: solution
-\(a) *Ключ:* домножить кубическую разность на неполный квадрат, а квадратную — на сопряженное. Пусть $a = \sqrt[3]{x + 8} \to 2$ (утверждение [-@prop:lec08:roots]). Тогда $a - 2 = \frac{(x + 8) - 8}{a^2 + 2a + 4} = \frac{x}{a^2 + 2a + 4}$ и $\sqrt{1 + 2x} - 1 = \frac{2x}{\sqrt{1 + 2x} + 1}$. Отношение равно $\frac{\sqrt{1 + 2x} + 1}{2(a^2 + 2a + 4)} \to \frac{2}{2 \cdot 12} = \frac{1}{12}$.
+(а) *Ключ:* домножить кубическую разность на неполный квадрат, а квадратную — на сопряженное. Пусть $a = \sqrt[3]{x + 8} \to 2$ (утверждение [-@prop:lec08:roots]). Тогда $a - 2 = \frac{(x + 8) - 8}{a^2 + 2a + 4} = \frac{x}{a^2 + 2a + 4}$ и $\sqrt{1 + 2x} - 1 = \frac{2x}{\sqrt{1 + 2x} + 1}$. Отношение равно $\frac{\sqrt{1 + 2x} + 1}{2(a^2 + 2a + 4)} \to \frac{2}{2 \cdot 12} = \frac{1}{12}$.
 
-\(b) Числитель: $\sqrt{6 - x} - 1 = \frac{5 - x}{\sqrt{6 - x} + 1}$. Знаменатель: $3 - \sqrt{4 + x} = \frac{5 - x}{3 + \sqrt{4 + x}}$. Множитель $5 - x$ сокращается, остается $\frac{3 + \sqrt{4 + x}}{\sqrt{6 - x} + 1} \to \frac{3 + 3}{1 + 1} = 3$.
+(б) Числитель: $\sqrt{6 - x} - 1 = \frac{5 - x}{\sqrt{6 - x} + 1}$. Знаменатель: $3 - \sqrt{4 + x} = \frac{5 - x}{3 + \sqrt{4 + x}}$. Множитель $5 - x$ сокращается, остается $\frac{3 + \sqrt{4 + x}}{\sqrt{6 - x} + 1} \to \frac{3 + 3}{1 + 1} = 3$.
 
-*Ответ:* (a) $\frac{1}{12}$; (b) $3$.
+*Ответ:*
+
+- (а) $\frac{1}{12}$;
+- (б) $3$.
 :::
 
 ## Тригонометрические пределы
 
 ::: {.problem #prob:lec08:trig}
-Найди (a) $\lim\limits_{x \to 0} \dfrac{\sin x}{\sin 6x - \sin 7x}$; (b) $\lim\limits_{x \to 0} \dfrac{\operatorname{tg} 4x}{\sin x}$; (c) $\lim\limits_{x \to 0} \dfrac{\cos 3x^3 - 1}{\sin^6 2x}$.
+Найди:
+
+- (а) $\lim\limits_{x \to 0} \dfrac{\sin x}{\sin 6x - \sin 7x}$;
+- (б) $\lim\limits_{x \to 0} \dfrac{\operatorname{tg} 4x}{\sin x}$;
+- (в) $\lim\limits_{x \to 0} \dfrac{\cos 3x^3 - 1}{\sin^6 2x}$.
 :::
 
 ::: solution
-\(a) *Ключ:* разделить числитель и знаменатель на $x$. Получится $\frac{\sin x / x}{\sin 6x / x - \sin 7x / x} \to \frac{1}{6 - 7} = -1$ по следствию [-@cor:lec08:consequences] и теореме о пределе частного (знаменатель стремится к $-1 \ne 0$).
+(а) *Ключ:* разделить числитель и знаменатель на $x$. Получится $\frac{\sin x / x}{\sin 6x / x - \sin 7x / x} \to \frac{1}{6 - 7} = -1$ по следствию [-@cor:lec08:consequences] и теореме о пределе частного (знаменатель стремится к $-1 \ne 0$).
 
-\(b) $\frac{\operatorname{tg} 4x}{\sin x} = \frac{\operatorname{tg} 4x}{4x} \cdot 4 \cdot \frac{x}{\sin x} \to 1 \cdot 4 \cdot 1 = 4$. Здесь $\frac{\operatorname{tg} 4x}{4x} \to 1$ по пункту 2 следствия с заменой $y = 4x$.
+(б) $\frac{\operatorname{tg} 4x}{\sin x} = \frac{\operatorname{tg} 4x}{4x} \cdot 4 \cdot \frac{x}{\sin x} \to 1 \cdot 4 \cdot 1 = 4$. Здесь $\frac{\operatorname{tg} 4x}{4x} \to 1$ по пункту 2 следствия с заменой $y = 4x$.
 
-\(c) *Ключ:* выделить $\frac{1 - \cos u}{u^2}$ при $u = 3x^3$ и $\frac{\sin 2x}{2x}$:
+(в) *Ключ:* выделить $\frac{1 - \cos u}{u^2}$ при $u = 3x^3$ и $\frac{\sin 2x}{2x}$:
 $$\frac{\cos 3x^3 - 1}{\sin^6 2x} = -\frac{1 - \cos 3x^3}{(3x^3)^2} \cdot \frac{9x^6}{(2x)^6} \cdot \left(\frac{2x}{\sin 2x}\right)^6.$$
 Первый множитель стремится к $-\frac12$ (замена $u = 3x^3 \ne 0$ при $x \ne 0$), второй равен $\frac{9}{64}$, третий стремится к $1$. Ответ: $-\frac12 \cdot \frac{9}{64} = -\frac{9}{128}$.
 
-*Ответ:* (a) $-1$; (b) $4$; (c) $-\frac{9}{128}$.
+*Ответ:*
+
+- (а) $-1$;
+- (б) $4$;
+- (в) $-\frac{9}{128}$.
 :::
 
 ::: {.problem #prob:lec08:trig-shift}
 Найди пределы:
 
-- \(a) $\lim\limits_{x \to a} \dfrac{\cos x - \cos a}{x - a}$;
-- \(b) $\lim\limits_{x \to \pi/3} \dfrac{\sin\left(x - \frac\pi3\right)}{1 - 2\cos x}$.
+- (а) $\lim\limits_{x \to a} \dfrac{\cos x - \cos a}{x - a}$;
+- (б) $\lim\limits_{x \to \pi/3} \dfrac{\sin\left(x - \frac\pi3\right)}{1 - 2\cos x}$.
 :::
 
 ::: solution
-\(a) *Ключ:* перевести разность косинусов в произведение, чтобы выделился множитель $\sin\frac{x - a}{2}$ с аргументом, стремящимся к нулю:
+(а) *Ключ:* перевести разность косинусов в произведение, чтобы выделился множитель $\sin\frac{x - a}{2}$ с аргументом, стремящимся к нулю:
 $$\frac{\cos x - \cos a}{x - a} = \frac{-2\sin\frac{x + a}{2}\sin\frac{x - a}{2}}{x - a} = -\sin\frac{x + a}{2} \cdot \frac{\sin\frac{x - a}{2}}{\frac{x - a}{2}}.$$
 При $x \to a$ первый множитель стремится к $-\sin a$ (утверждение [-@prop:lec08:sin-cos]), а второй — к $1$ (теорема [-@thm:lec08:first-remarkable] с заменой $u = \frac{x - a}{2} \ne 0$). Предел равен $-\sin a$.
 
-\(b) При $x = \frac\pi3$ имеем $1 - 2\cos\frac\pi3 = 0$, неопределенность $\frac00$. *Ключ:* записать $1 = 2\cos\frac\pi3$ и применить формулу разности косинусов:
+(б) При $x = \frac\pi3$ имеем $1 - 2\cos\frac\pi3 = 0$, неопределенность $\frac00$. *Ключ:* записать $1 = 2\cos\frac\pi3$ и применить формулу разности косинусов:
 $$1 - 2\cos x = 2\left(\cos\frac\pi3 - \cos x\right) = 4\sin\frac{x + \frac\pi3}{2}\sin\frac{x - \frac\pi3}{2}.$$
 Замена $t = x - \frac\pi3 \to 0$ ($t \ne 0$) дает
 $$\frac{\sin t}{4\sin\left(\frac\pi3 + \frac t2\right)\sin\frac t2} = \frac{\sin t}{t} \cdot \frac{t/2}{\sin(t/2)} \cdot \frac{1}{2\sin\left(\frac\pi3 + \frac t2\right)} \to 1 \cdot 1 \cdot \frac{1}{2 \cdot \frac{\sqrt3}{2}} = \frac{1}{\sqrt3}.$$
 
 *Ответ:*
 
-- \(a) $-\sin a$;
-- \(b) $\frac{1}{\sqrt3}$.
+- (а) $-\sin a$;
+- (б) $\frac{1}{\sqrt3}$.
 :::
 
 ## Пределы на бесконечности и бесконечные пределы
 
 ::: {.problem #prob:lec08:definition}
-Докажи по определению: (a) $\lim\limits_{x \to -\infty} \dfrac{2x + 1}{x - 3} = 2$ — укажи $C(\varepsilon)$; (b) $\lim\limits_{x \to 2} \dfrac{1}{(x - 2)^2} = +\infty$ — укажи $\delta(M)$.
+Докажи по определению:
+
+- (а) $\lim\limits_{x \to -\infty} \dfrac{2x + 1}{x - 3} = 2$ — укажи $C(\varepsilon)$;
+- (б) $\lim\limits_{x \to 2} \dfrac{1}{(x - 2)^2} = +\infty$ — укажи $\delta(M)$.
 :::
 
 ::: solution
-\(a) $\left|\frac{2x + 1}{x - 3} - 2\right| = \frac{7}{|x - 3|}$. *Ключ:* огрубить знаменатель: при $x < 0$ имеем $|x - 3| = 3 - x > -x = |x|$, поэтому $\frac{7}{|x - 3|} < \frac{7}{|x|}$. Неравенство $\frac{7}{|x|} < \varepsilon$ выполнено при $|x| > \frac7\varepsilon$, то есть при $x < -\frac7\varepsilon$. Годится $C = \frac7\varepsilon$.
+(а) $\left|\frac{2x + 1}{x - 3} - 2\right| = \frac{7}{|x - 3|}$. *Ключ:* огрубить знаменатель: при $x < 0$ имеем $|x - 3| = 3 - x > -x = |x|$, поэтому $\frac{7}{|x - 3|} < \frac{7}{|x|}$. Неравенство $\frac{7}{|x|} < \varepsilon$ выполнено при $|x| > \frac7\varepsilon$, то есть при $x < -\frac7\varepsilon$. Годится $C = \frac7\varepsilon$.
 
-\(b) $\frac{1}{(x - 2)^2} > M$ равносильно $(x - 2)^2 < \frac1M$, то есть $0 < |x - 2| < \frac{1}{\sqrt M}$ (точка $x = 2$ выколота). Годится $\delta = \frac{1}{\sqrt M}$. Дробь положительна с обеих сторон от $2$, поэтому предел именно $+\infty$, а не просто $\infty$.
+(б) $\frac{1}{(x - 2)^2} > M$ равносильно $(x - 2)^2 < \frac1M$, то есть $0 < |x - 2| < \frac{1}{\sqrt M}$ (точка $x = 2$ выколота). Годится $\delta = \frac{1}{\sqrt M}$. Дробь положительна с обеих сторон от $2$, поэтому предел именно $+\infty$, а не просто $\infty$.
 
-*Ответ:* \(a) $C = \frac7\varepsilon$; (b) $\delta = \frac{1}{\sqrt M}$.
+*Ответ:*
+
+- (а) $C = \frac7\varepsilon$;
+- (б) $\delta = \frac{1}{\sqrt M}$.
 :::
 
 ::: {.problem #prob:lec08:infinity}
-Найди (a) $\lim\limits_{x \to \infty} \dfrac{2x^2 + 1}{x^2 - 3x}$; (b) $\lim\limits_{x \to +\infty} \dfrac{x + \sin x}{x}$.
+Найди:
+
+- (а) $\lim\limits_{x \to \infty} \dfrac{2x^2 + 1}{x^2 - 3x}$;
+- (б) $\lim\limits_{x \to +\infty} \dfrac{x + \sin x}{x}$.
 :::
 
 ::: solution
-\(a) *Ключ:* разделить на старшую степень $x^2$: $\frac{2 + 1/x^2}{1 - 3/x}$. При $x \to \infty$ имеем $\frac1x \to 0$ и $\frac{1}{x^2} \to 0$ (утверждение [-@prop:lec08:small-large]), поэтому предел равен $\frac21 = 2$.
+(а) *Ключ:* разделить на старшую степень $x^2$: $\frac{2 + 1/x^2}{1 - 3/x}$. При $x \to \infty$ имеем $\frac1x \to 0$ и $\frac{1}{x^2} \to 0$ (утверждение [-@prop:lec08:small-large]), поэтому предел равен $\frac21 = 2$.
 
-\(b) $\frac{x + \sin x}{x} = 1 + \frac{\sin x}{x} \to 1$: ограниченная $\sin x$, умноженная на бесконечно малую $\frac1x$ (утверждение [-@prop:lec08:small-large], пункт 3). Арифметика «предел суммы $x + \sin x$, деленный на предел $x$» неприменима: оба стремятся к $+\infty$, это не числа.
+(б) $\frac{x + \sin x}{x} = 1 + \frac{\sin x}{x} \to 1$: ограниченная $\sin x$, умноженная на бесконечно малую $\frac1x$ (утверждение [-@prop:lec08:small-large], пункт 3). Арифметика «предел суммы $x + \sin x$, деленный на предел $x$» неприменима: оба стремятся к $+\infty$, это не числа.
 
-*Ответ:* (a) $2$; (b) $1$.
+*Ответ:*
+
+- (а) $2$;
+- (б) $1$.
 :::
 
 ## Сложная функция
 
 ::: {.problem #prob:lec08:composite}
-Найди (a) $\lim\limits_{x \to 0} \cos\left(x \sin\dfrac1x\right)$; (b) $\lim\limits_{x \to 0} \dfrac{\sin(x^2)}{x^2}$. Какое условие теоремы о пределе сложной функции работает в каждом случае?
+Найди:
+
+- (а) $\lim\limits_{x \to 0} \cos\left(x \sin\dfrac1x\right)$;
+- (б) $\lim\limits_{x \to 0} \dfrac{\sin(x^2)}{x^2}$.
+
+Какое условие теоремы о пределе сложной функции работает в каждом случае?
 :::
 
 ::: solution
-\(a) Внутренняя функция $f(x) = x \sin\frac1x \to 0$ (пример [-@ex:lec07:xsin]), но обращается в ноль в точках $\frac{1}{\pi n}$, так что условие 2 нарушено. *Ключ:* внешняя функция $\cos y$ определена в нуле, и $\lim_{y \to 0} \cos y = 1 = \cos 0$ (утверждение [-@prop:lec08:sin-cos]) — это условие 1. Предел равен $1$.
+(а) Внутренняя функция $f(x) = x \sin\frac1x \to 0$ (пример [-@ex:lec07:xsin]), но обращается в ноль в точках $\frac{1}{\pi n}$, так что условие 2 нарушено. *Ключ:* внешняя функция $\cos y$ определена в нуле, и $\lim_{y \to 0} \cos y = 1 = \cos 0$ (утверждение [-@prop:lec08:sin-cos]) — это условие 1. Предел равен $1$.
 
-\(b) Внешняя функция $\frac{\sin y}{y}$ в нуле не определена, условие 1 неприменимо. Но $x^2 \ne 0$ при $x \ne 0$ — условие 2, и предел равен $1$.
+(б) Внешняя функция $\frac{\sin y}{y}$ в нуле не определена, условие 1 неприменимо. Но $x^2 \ne 0$ при $x \ne 0$ — условие 2, и предел равен $1$.
 
-*Ответ:* (a) $1$, условие 1; (b) $1$, условие 2.
+*Ответ:*
+
+- (а) $1$, условие 1;
+- (б) $1$, условие 2.
 :::
 
 ## Второй замечательный предел и классические пределы
 
 ::: {.problem #prob:lec08:e-limits}
-Найди (a) $\lim\limits_{x \to \infty} \left(1 - \dfrac3x\right)^{x/2}$; (b) $\lim\limits_{x \to 0} (1 + 2x)^{1/\sin x}$; (c) $\lim\limits_{x \to 0} (\cos x)^{1/x^2}$.
+Найди:
+
+- (а) $\lim\limits_{x \to \infty} \left(1 - \dfrac3x\right)^{x/2}$;
+- (б) $\lim\limits_{x \to 0} (1 + 2x)^{1/\sin x}$;
+- (в) $\lim\limits_{x \to 0} (\cos x)^{1/x^2}$.
 :::
 
 ::: solution
-\(a) $\left(1 - \frac3x\right)^{x/2} = \sqrt{\left(1 + \frac{-3}{x}\right)^x}$. По следствию [-@cor:lec08:e-alpha] с $\alpha = -3$ под корнем предел $e^{-3}$, и по утверждению [-@prop:lec08:roots] с теоремой о сложной функции ответ $\sqrt{e^{-3}} = e^{-3/2}$.
+(а) $\left(1 - \frac3x\right)^{x/2} = \sqrt{\left(1 + \frac{-3}{x}\right)^x}$. По следствию [-@cor:lec08:e-alpha] с $\alpha = -3$ под корнем предел $e^{-3}$, и по утверждению [-@prop:lec08:roots] с теоремой о сложной функции ответ $\sqrt{e^{-3}} = e^{-3/2}$.
 
-\(b) Неопределенность $1^\infty$. *Ключ:* перейти к экспоненте: $(1 + 2x)^{1/\sin x} = e^{v}$, $v = \frac{\ln(1 + 2x)}{\sin x}$. Разделим и умножим на $2x$:
+(б) Неопределенность $1^\infty$. *Ключ:* перейти к экспоненте: $(1 + 2x)^{1/\sin x} = e^{v}$, $v = \frac{\ln(1 + 2x)}{\sin x}$. Разделим и умножим на $2x$:
 $$v = \frac{\ln(1 + 2x)}{2x} \cdot 2 \cdot \frac{x}{\sin x} \to 1 \cdot 2 \cdot 1 = 2$$
 (следствие [-@cor:lec08:log] с заменой $u = 2x \ne 0$ и теорема [-@thm:lec08:first-remarkable]). Значит, $e^v \to e^2$.
 
-\(c) $(\cos x)^{1/x^2} = e^{v}$, $v = \frac{\ln \cos x}{x^2}$. *Ключ:* записать $\cos x = 1 + u$, $u = \cos x - 1$. При $0 < |x| < 2\pi$ имеем $u \ne 0$, и
+(в) $(\cos x)^{1/x^2} = e^{v}$, $v = \frac{\ln \cos x}{x^2}$. *Ключ:* записать $\cos x = 1 + u$, $u = \cos x - 1$. При $0 < |x| < 2\pi$ имеем $u \ne 0$, и
 $$v = \frac{\ln(1 + u)}{u} \cdot \frac{\cos x - 1}{x^2} \to 1 \cdot \left(-\frac12\right) = -\frac12$$
 по следствиям [-@cor:lec08:log] и [-@cor:lec08:consequences]. Ответ $e^{-1/2} \approx 0{,}607$; проверка: $(\cos 0{,}1)^{100} \approx 0{,}606$.
 
-*Ответ:* (a) $e^{-3/2}$; (b) $e^2$; (c) $e^{-1/2}$.
+*Ответ:*
+
+- (а) $e^{-3/2}$;
+- (б) $e^2$;
+- (в) $e^{-1/2}$.
 :::
 
 ::: {.problem #prob:lec08:classic}
-Найди (a) $\lim\limits_{x \to 0} \dfrac{e^{3x} - 1}{\ln(1 + 5x)}$; (b) $\lim\limits_{x \to 0} \dfrac{\sqrt[4]{1 + 2x} - 1}{e^x - 1}$; (c) $\lim\limits_{x \to 0} \dfrac{a^x - 1}{x}$, где $a > 0$; (d) $\lim\limits_{x \to 0} \dfrac{e^{x^2} - \cos x}{x^2}$.
+Найди:
+
+- (а) $\lim\limits_{x \to 0} \dfrac{e^{3x} - 1}{\ln(1 + 5x)}$;
+- (б) $\lim\limits_{x \to 0} \dfrac{\sqrt[4]{1 + 2x} - 1}{e^x - 1}$;
+- (в) $\lim\limits_{x \to 0} \dfrac{a^x - 1}{x}$, где $a > 0$;
+- (г) $\lim\limits_{x \to 0} \dfrac{e^{x^2} - \cos x}{x^2}$.
 :::
 
 ::: solution
-\(a) *Ключ:* в каждом множителе подогнать знаменатель под аргумент:
+(а) *Ключ:* в каждом множителе подогнать знаменатель под аргумент:
 $$\frac{e^{3x} - 1}{\ln(1 + 5x)} = \frac{e^{3x} - 1}{3x} \cdot \frac{5x}{\ln(1 + 5x)} \cdot \frac35 \to 1 \cdot 1 \cdot \frac35.$$
 Замены $y = 3x$ и $y = 5x$ ненулевые при $x \ne 0$ (условие 2), дальше следствия [-@cor:lec08:exp] и [-@cor:lec08:log].
 
-\(b) $\frac{(1 + 2x)^{1/4} - 1}{2x} \cdot 2 \cdot \frac{x}{e^x - 1} \to \frac14 \cdot 2 \cdot 1 = \frac12$ по следствию [-@cor:lec08:power] с $\alpha = \frac14$ (замена $y = 2x$) и следствию [-@cor:lec08:exp].
+(б) $\frac{(1 + 2x)^{1/4} - 1}{2x} \cdot 2 \cdot \frac{x}{e^x - 1} \to \frac14 \cdot 2 \cdot 1 = \frac12$ по следствию [-@cor:lec08:power] с $\alpha = \frac14$ (замена $y = 2x$) и следствию [-@cor:lec08:exp].
 
-\(c) При $a = 1$ числитель равен нулю, предел $0 = \ln 1$. При $a \ne 1$ *ключ:* $a^x = e^{x \ln a}$, и
+(в) При $a = 1$ числитель равен нулю, предел $0 = \ln 1$. При $a \ne 1$ *ключ:* $a^x = e^{x \ln a}$, и
 $$\frac{a^x - 1}{x} = \frac{e^{x \ln a} - 1}{x \ln a} \cdot \ln a \to \ln a,$$
 так как $y = x \ln a \to 0$ и $y \ne 0$ при $x \ne 0$ (следствие [-@cor:lec08:exp]).
 
-\(d) *Ключ:* добавить и вычесть $1$, чтобы получить два известных предела: $\frac{e^{x^2} - 1}{x^2} + \frac{1 - \cos x}{x^2} \to 1 + \frac12 = \frac32$. Оба слагаемых имеют конечные пределы, поэтому здесь работает арифметика (в отличие от замечания [-@rem:lec08:replace-sin], ничего не заменяется приближенно).
+(г) *Ключ:* добавить и вычесть $1$, чтобы получить два известных предела: $\frac{e^{x^2} - 1}{x^2} + \frac{1 - \cos x}{x^2} \to 1 + \frac12 = \frac32$. Оба слагаемых имеют конечные пределы, поэтому здесь работает арифметика (в отличие от замечания [-@rem:lec08:replace-sin], ничего не заменяется приближенно).
 
-*Ответ:* (a) $\frac35$; (b) $\frac12$; (c) $\ln a$; (d) $\frac32$.
+*Ответ:*
+
+- (а) $\frac35$;
+- (б) $\frac12$;
+- (в) $\ln a$;
+- (г) $\frac32$.
 :::
 
 # Итоги

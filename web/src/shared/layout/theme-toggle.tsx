@@ -50,7 +50,7 @@ const switchTheme = async (theme: Theme, origin: Point): Promise<void> => {
   };
   if (
     typeof document.startViewTransition !== "function" ||
-    matchMedia("(prefers-reduced-motion: reduce), (pointer: coarse)").matches
+    matchMedia("(prefers-reduced-motion: reduce)").matches
   ) {
     update();
     return;

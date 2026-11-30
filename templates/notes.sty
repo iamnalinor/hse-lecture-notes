@@ -59,10 +59,13 @@
 \titlespacing*{\subsection}{0pt}{1.2em}{0.4em}
 \titlespacing*{\subsubsection}{0pt}{0.9em}{0.3em}
 
-\newcommand{\nbmaketitle}[1]{%
+\newcommand{\nbmaketitle}[2]{%
   \begingroup
   \vspace*{0.2em}%
   {\LARGE\bfseries #1\par}%
+  \if\relax\detokenize{#2}\relax\else
+    \vspace{0.3em}{\small\color{black!65}#2\par}%
+  \fi
   \vspace{1em}%
   \endgroup}
 

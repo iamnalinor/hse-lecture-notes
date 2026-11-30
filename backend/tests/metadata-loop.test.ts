@@ -62,7 +62,7 @@ async function fixture(
   hasTitle = false,
   maxOutputChars = defaults.maxToolOutputChars,
   maxRunDurationMs = defaults.maxRunDurationMs,
-  options: { stop?: AbortController; routes?: ServicePolicy["routes"] } = {},
+  options: { stop?: AbortController; routes?: ServicePolicy["routes"]; question?: string } = {},
 ) {
   const shim = new SqliteD1Shim(),
     db = new TrackedD1(shim.asD1()),
@@ -83,7 +83,7 @@ async function fixture(
     threadId: null,
     course: "",
     docId: "",
-    questionText: "q",
+    questionText: options.question ?? "Вопрос",
     quote: null,
   });
   if (admit.kind !== "admitted") throw Error(admit.kind);
@@ -116,7 +116,7 @@ async function fixture(
     initialReserveMicros: admit.reserveMicros,
     degraded: admit.degraded,
     questionCreatedAt: admit.questionCreatedAt,
-    questionText: "q",
+    questionText: options.question ?? "Вопрос",
     quote: null,
     signal: options.stop?.signal ?? new AbortController().signal,
     isStoppedByUser: () => Boolean(options.stop?.signal.aborted),
@@ -128,37 +128,36 @@ async function fixture(
   return { shim, frames, requests, message };
 }
 
-test("first topic is forced, hidden and published before the visible answer", async () => {
-  const r = await fixture([round("HIDDEN", [topic()]), round("Ответ")]);
-  expect(r.requests[0]?.toolChoice).toEqual({ type: "function", name: "set_topic" });
-  expect(r.requests[1]?.toolChoice).toBe("auto");
-  expect(r.message).toMatchObject({ status: "done", content_tex: "Ответ", suggestion: null });
+const read = (course = "algebra") => ({
+  callId: "read" + Math.random(),
+  name: "read_document",
+  arguments: JSON.stringify({ course }),
+});
+test("the topic comes with the first round's other calls, with no round of its own", async () => {
+  const r = await fixture([round("", [topic(), read()]), round("Ответ")]);
+  expect(r.requests).toHaveLength(2);
+  expect(r.requests[0]?.toolChoice).toBe("auto");
+  expect(r.requests[0]?.tools.map(({ name }) => name)).toEqual(TURN_TOOLS.map(({ name }) => name));
+  expect(r.requests[0]?.hideText).toBeFalsy();
+  expect(r.message).toMatchObject({ status: "done", content_tex: "Ответ" });
   expect(r.frames.findIndex((f) => f.type === "title")).toBeLessThan(
     r.frames.findIndex((f) => f.type === "delta"),
   );
-  expect(JSON.stringify(r.frames)).not.toContain("HIDDEN");
   expect(JSON.stringify(r.frames)).not.toContain("set_topic");
 });
-test("automatic topic selection still validates and hides the topic round", async () => {
-  const options = {
-    routes: { low: { guest: { ...defaults.buckets.low, topicToolMode: "auto" as const } } },
-  };
-  const run = (first: LlmRoundResult) =>
-    fixture([first, round("Ответ")], 6, false, undefined, undefined, options);
-
-  const valid = await run(round("HIDDEN", [topic()]));
-  expect(valid.requests[0]?.toolChoice).toBe("auto");
-  // The model can only pick set_topic, so a document tool cannot end the run with topic_required.
-  expect(valid.requests[0]?.tools.map(({ name }) => name)).toEqual(["set_topic"]);
-  expect(valid.requests[1]?.tools.map(({ name }) => name)).toEqual(
-    TURN_TOOLS.map(({ name }) => name),
-  );
-  expect(valid.message).toMatchObject({ status: "done", content_tex: "Ответ" });
-  expect(JSON.stringify(valid.frames)).not.toContain("HIDDEN");
-
-  const invalid = await run(round("HIDDEN"));
-  expect(invalid.requests).toHaveLength(1);
-  expect(invalid.message).toMatchObject({ status: "error", content_tex: "" });
+test("a topic beside the answer text is saved in one round", async () => {
+  const r = await fixture([round("Ответ", [topic("Ранг матрицы")])]);
+  expect(r.requests).toHaveLength(1);
+  expect(r.message).toMatchObject({ status: "done", content_tex: "Ответ" });
+  expect(r.frames.some((f) => f.type === "title" && f.title === "Ранг матрицы")).toBe(true);
+});
+test("a first answer without a topic is published; the thread keeps no generated title", async () => {
+  const r = await fixture([round("Ответ")]);
+  expect(r.message).toMatchObject({ status: "done", content_tex: "Ответ" });
+  expect(r.frames.some((f) => f.type === "title")).toBe(false);
+  expect(r.shim.sqlite.query("SELECT generated_title FROM chat_threads").get()).toEqual({
+    generated_title: null,
+  });
 });
 test("answer without a suggestion is complete without a repair", async () => {
   const r = await fixture([round("Ответ")], 6, true);
@@ -175,10 +174,6 @@ test("optional suggestion follows the answer and bad suggestion never rejects it
     });
     expect(JSON.stringify(r.frames)).not.toContain("suggest_reply");
   }
-});
-test("first missing topic cannot publish answer or complete", async () => {
-  const r = await fixture([round("HIDDEN")]);
-  expect(r.message).toMatchObject({ status: "error", content_tex: "" });
 });
 test("topic change is immediate even when a later round is incomplete", async () => {
   const r = await fixture([round("", [topic("Новая тема")]), round("Часть", [], false)], 6, true);
@@ -277,25 +272,21 @@ test("exhausted material output forces the next answer and stays out of public s
   expect(stored.steps_json).not.toContain("Лимит инструментов");
 });
 
-const EARLY_ERROR = "suggest_with_answer";
 const lastOutputs = (r: Fixture, n: number) =>
   r.requests[n]!.input.filter((i) => i.type === "function_call_output").map((i) => i.output);
 
-test("production sequence: an early suggestion is rejected, never echoed and never saved", async () => {
+test("a suggestion from a research round is kept when the answer brings none", async () => {
   const suggestion = "Помоги составить план подготовки";
-  const r = await fixture([round("", [suggest(suggestion)]), round("Ответ")], 6, true);
-  expect(r.message).toMatchObject({ status: "done", content_tex: "Ответ", suggestion: null });
-  expect(r.frames.at(-1)).toMatchObject({ type: "done", text: "Ответ", suggestion: null });
-  expect(JSON.stringify(r.frames)).not.toContain(suggestion);
-  const outputs = lastOutputs(r, 1).join();
-  expect(outputs).toContain(EARLY_ERROR);
-  expect(outputs).not.toContain('"ok":true');
+  const r = await fixture([round("", [read(), suggest(suggestion)]), round("Ответ")], 6, true);
+  expect(r.message).toMatchObject({ status: "done", content_tex: "Ответ", suggestion });
+  expect(r.frames.at(-1)).toMatchObject({ type: "done", text: "Ответ", suggestion });
+  expect(lastOutputs(r, 1).join()).toContain('"ok":true');
 });
 
-test("an early suggestion re-called together with the answer is saved", async () => {
-  const suggestion = "Помоги составить план подготовки";
+test("the last valid suggestion of the turn wins", async () => {
+  const suggestion = "А как это доказать?";
   const r = await fixture(
-    [round("", [suggest("Ранняя подсказка")]), round("Ответ", [suggest(suggestion)])],
+    [round("", [read(), suggest("Ранняя подсказка")]), round("Ответ", [suggest(suggestion)])],
     6,
     true,
   );
@@ -303,17 +294,31 @@ test("an early suggestion re-called together with the answer is saved", async ()
   expect(r.frames.at(-1)).toMatchObject({ type: "done", suggestion });
 });
 
-test("a suggestion in a research round is dropped and the answer carries none", async () => {
-  const read = { callId: "read", name: "read_document", arguments: '{"course":"algebra"}' };
-  const r = await fixture([round("", [read, suggest()]), round("Ответ")], 6, true);
-  expect(r.message).toMatchObject({ status: "done", content_tex: "Ответ", suggestion: null });
-  expect(lastOutputs(r, 1).join()).toContain(EARLY_ERROR);
+test("the last of two suggestions in one response wins", async () => {
+  const r = await fixture([round("Ответ", [suggest("Первая"), suggest("Вторая")])], 6, true);
+  expect(r.message).toMatchObject({ status: "done", suggestion: "Вторая" });
 });
 
-test("no suggestion in the final response means no suggestion and the loop ends", async () => {
-  const r = await fixture([round("", [suggest()]), round("Ответ"), round("лишний")], 6, true);
-  expect(r.message).toMatchObject({ status: "done", suggestion: null });
-  expect(r.requests).toHaveLength(2);
+test("a student who writes in lowercase gets a suggestion in lowercase", async () => {
+  const r = await fixture([round("Ответ", [suggest("А как найти аргумент?")])], 6, true, undefined, undefined, {
+    question: "х и у это что?",
+  });
+  expect(r.message).toMatchObject({ status: "done", suggestion: "а как найти аргумент?" });
+});
+
+test("an invalid later suggestion does not erase an earlier valid one", async () => {
+  const r = await fixture(
+    [round("", [read(), suggest("Объясни дальше")]), round("Ответ", [suggest("**Bad**")])],
+    6,
+    true,
+  );
+  expect(r.message).toMatchObject({ status: "done", suggestion: "Объясни дальше" });
+});
+
+test("a suggestion survives the forced last round that cannot call tools", async () => {
+  const r = await fixture([round("", [read(), suggest("Дальше")]), round("Ответ")], 2, true);
+  expect(r.requests[1]?.toolChoice).toBe("none");
+  expect(r.message).toMatchObject({ status: "done", content_tex: "Ответ", suggestion: "Дальше" });
 });
 
 test("suggestion before text within the same response is accepted", async () => {
@@ -326,15 +331,10 @@ test("suggestion before text within the same response is accepted", async () => 
 
 test("an early suggestion never leaks into an incomplete turn", async () => {
   for (const result of [round("", []), round("Часть", [], false)]) {
-    const r = await fixture([round("", [suggest()]), result], 6, true);
+    const r = await fixture([round("", [read(), suggest()]), result], 6, true);
     expect(r.message).toMatchObject({ status: "incomplete", suggestion: null });
     expect(r.frames.at(-1)).toMatchObject({ type: "done", suggestion: null });
   }
-});
-
-test("malformed early suggestion does not prevent a subsequent answer", async () => {
-  const r = await fixture([round("", [suggest("**Bad**")]), round("Ответ")], 6, true);
-  expect(r.message).toMatchObject({ status: "done", content_tex: "Ответ", suggestion: null });
 });
 
 test("a hung tool settles once at the deadline or on explicit stop and ignores late results", async () => {

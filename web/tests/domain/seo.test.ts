@@ -156,6 +156,72 @@ describe("seo", () => {
     expect(shell).toContain('<div id="root"></div>');
   });
 
+  describe("navigation links in the page copy", () => {
+    const course: SitePage = {
+      crumbs: [],
+      description: "Курс",
+      image: "algebra",
+      name: "Алгебра",
+      pdf: undefined,
+      route: "algebra",
+      source: undefined,
+    };
+    const next: SitePage = { ...lecture, name: "Алгебра, лекция 2", route: "algebra/02_sep09" };
+    const previous: SitePage = { ...lecture, name: "Алгебра, лекция 0", route: "algebra/00_sep01" };
+
+    it("links a lecture to the home page, its course and the sitemap", () => {
+      const body = fallbackBody(lecture);
+      expect(body).toContain('<a href="https://hse.nalinor.dev/">');
+      expect(body).toContain('<a href="https://hse.nalinor.dev/algebra/">Алгебра</a>');
+      expect(body).toContain('<a href="https://hse.nalinor.dev/sitemap.xml">');
+    });
+
+    it("links a course page to the home page and the sitemap", () => {
+      const body = fallbackBody(course);
+      expect(body).toContain('<a href="https://hse.nalinor.dev/">');
+      expect(body).toContain('<a href="https://hse.nalinor.dev/sitemap.xml">');
+    });
+
+    it("links the home page to the sitemap, not to itself", () => {
+      const body = fallbackBody(home);
+      expect(body).toContain('<a href="https://hse.nalinor.dev/sitemap.xml">');
+      expect(body).not.toContain('<a href="https://hse.nalinor.dev/">');
+    });
+
+    it("keeps the way home on the not-found page", () => {
+      expect(fallbackBody(home, { isNotFound: true })).toContain(
+        '<a href="https://hse.nalinor.dev/">',
+      );
+    });
+
+    it("names the previous and the next lecture", () => {
+      const body = fallbackBody(lecture, { neighbours: { next, previous } });
+      expect(body).toContain(
+        'Предыдущая лекция: <a href="https://hse.nalinor.dev/algebra/00_sep01/">Алгебра, лекция 0</a>',
+      );
+      expect(body).toContain(
+        'Следующая лекция: <a href="https://hse.nalinor.dev/algebra/02_sep09/">Алгебра, лекция 2</a>',
+      );
+    });
+
+    it("omits the missing neighbour at either end of the course", () => {
+      const first = fallbackBody(lecture, { neighbours: { next } });
+      expect(first).not.toContain("Предыдущая лекция");
+      expect(first).toContain("Следующая лекция");
+      const last = fallbackBody(lecture, { neighbours: { previous } });
+      expect(last).toContain("Предыдущая лекция");
+      expect(last).not.toContain("Следующая лекция");
+      expect(fallbackBody(lecture)).not.toContain("лекция:");
+    });
+
+    it("lists every course on the home page with its Markdown", () => {
+      const body = fallbackBody(home, { children: [course] });
+      expect(body).toContain(
+        '<a href="https://hse.nalinor.dev/algebra/">Алгебра</a> (<a href="https://hse.nalinor.dev/algebra.md">Markdown</a>)',
+      );
+    });
+  });
+
   it("lists the pages for search engines and LLMs", () => {
     expect(sitemapXml([home, lecture])).toContain(
       "<loc>https://hse.nalinor.dev/algebra/01_sep03_matrices/</loc>",

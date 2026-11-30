@@ -22,12 +22,12 @@ export function buildMetadataTools(): CodexFunctionTool[] {
     tool(
       "set_topic",
       "title",
-      "Установи короткую тему чата до ответа на первый вопрос. Далее вызывай только при существенной смене цели. Тема — 2–4 слова, обычно до 30 символов, как название раздела: «Ранг матрицы», «Признак Коши». Без разметки.",
+      "Установи короткую тему чата в первом ответе, вместе с другими вызовами или с текстом ответа. Далее вызывай только при существенной смене цели. Тема — 2–4 слова, обычно до 30 символов, как название раздела: «Ранг матрицы», «Признак Коши». Без разметки.",
     ),
     tool(
       "suggest_reply",
       "suggestion",
-      "Предскажи конкретную следующую реплику студента после этого ответа. Вызов обязателен в каждом ответе пользователю: один раз, вместе с видимым финальным текстом. Подстройся под стиль и язык студента. Одна строка до 80 символов, без разметки.",
+      "Предскажи конкретную следующую реплику студента после этого ответа. Вызов обязателен в каждом ходе, в любом раунде; сохраняется последний вызов. Пиши в манере студента: регистр, длина, разговорность и язык как в его репликах. Одна строка до 80 символов, без разметки.",
     ),
   ];
 }
@@ -61,4 +61,20 @@ export function parseSuggestionArguments(raw: string): string {
   )
     throw Error("suggestion_invalid");
   return value;
+}
+
+/**
+ * The suggestion is the student's next line, so it starts the way the student starts: a student who
+ * writes «х и у это что?» gets «а как найти аргумент?», not «А как…». Only the first letter
+ * changes, and only when the student's message starts with a letter; an abbreviation («НОД») stays.
+ */
+export function matchStudentCase(suggestion: string, question: string): string {
+  const [studentFirst = ""] = Array.from(question.trimStart());
+  const [first = "", second = ""] = Array.from(suggestion);
+  const isLowercaseStudent =
+    studentFirst !== studentFirst.toUpperCase() && studentFirst === studentFirst.toLowerCase();
+  const isAbbreviation = second !== "" && second === second.toUpperCase() && second !== second.toLowerCase();
+  return isLowercaseStudent && !isAbbreviation
+    ? first.toLowerCase() + suggestion.slice(first.length)
+    : suggestion;
 }

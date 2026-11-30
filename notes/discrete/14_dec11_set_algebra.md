@@ -32,10 +32,10 @@ $$x \in \bigcup A \iff \exists \alpha\, (x \in \alpha \wedge \alpha \in A).$$
 $\bigcup A$ — множество элементов элементов $A$: элементы множества $A$ мыслятся как «мешки», и $\bigcup A$ — это содержимое всех мешков, высыпанное в один.
 
 ::: {.example #ex:lec14:union}
-1. $\bigcup \varnothing = \varnothing$: если $x \in \bigcup \varnothing$, то $x \in \alpha \in \varnothing$ для некоторого $\alpha$, но $\alpha \in \varnothing$ невозможно. Значит, $\bigcup \varnothing$ пусто и по следствию [-@cor:lec13:empty-unique] равно $\varnothing$.
-2. $\bigcup \{A\} = A$: $x \in \bigcup\{A\} \iff \exists \alpha\, (x \in \alpha \wedge \alpha = A) \iff x \in A$ (в последнем переходе свидетель $\alpha = A$).
-3. Для $A = \{\{1, 2, 3\}, \{1\}, \{2, 4\}\}$ получаем $\bigcup A = \{1, 2, 3, 4\}$. Условие $\alpha \in A$ — дизъюнкция $\alpha = \{1, 2, 3\} \vee \alpha = \{1\} \vee \alpha = \{2, 4\}$. Внеся $x \in \alpha \wedge {}$ в каждый член по дистрибутивности $P \wedge (Q \vee R) \equiv (P \wedge Q) \vee (P \wedge R)$ (обе части ложны при $[P] = 0$ и равны $[Q \vee R]$ при $[P] = 1$) и переставив $\exists$ с $\vee$ (замечание [-@rem:lec02:distribute]), получаем
-$$x \in \bigcup A \iff x \in \{1, 2, 3\} \vee x \in \{1\} \vee x \in \{2, 4\} \iff x = 1 \vee x = 2 \vee x = 3 \vee x = 4.$$
+- (а) $\bigcup \varnothing = \varnothing$: если $x \in \bigcup \varnothing$, то $x \in \alpha \in \varnothing$ для некоторого $\alpha$, но $\alpha \in \varnothing$ невозможно. Значит, $\bigcup \varnothing$ пусто и по следствию [-@cor:lec13:empty-unique] равно $\varnothing$.
+- (б) $\bigcup \{A\} = A$: $x \in \bigcup\{A\} \iff \exists \alpha\, (x \in \alpha \wedge \alpha = A) \iff x \in A$ (в последнем переходе свидетель $\alpha = A$).
+- (в) Для $A = \{\{1, 2, 3\}, \{1\}, \{2, 4\}\}$ получаем $\bigcup A = \{1, 2, 3, 4\}$. Условие $\alpha \in A$ — дизъюнкция $\alpha = \{1, 2, 3\} \vee \alpha = \{1\} \vee \alpha = \{2, 4\}$. Внеся $x \in \alpha \wedge {}$ в каждый член по дистрибутивности $P \wedge (Q \vee R) \equiv (P \wedge Q) \vee (P \wedge R)$ (обе части ложны при $[P] = 0$ и равны $[Q \vee R]$ при $[P] = 1$) и переставив $\exists$ с $\vee$ (замечание [-@rem:lec02:distribute]), получаем
+  $$x \in \bigcup A \iff x \in \{1, 2, 3\} \vee x \in \{1\} \vee x \in \{2, 4\} \iff x = 1 \vee x = 2 \vee x = 3 \vee x = 4.$$
 :::
 
 ::: {.example #ex:lec14:segments}
@@ -65,7 +65,7 @@ $$x \in \bigcup A \iff x \in \{1, 2, 3\} \vee x \in \{1\} \vee x \in \{2, 4\} \i
 *Решение.* Возьмем произвольное $a \in \bigcup X$: $a \in \alpha$ для некоторого $\alpha \in X$. Так как $X \subseteq Y$, то $\alpha \in Y$, и $\alpha$ — свидетель того, что $a \in \bigcup Y$.
 :::
 
-Вернемся к первому вопросу раздела. Множество $\{\N, \{\N\}\}$ существует по аксиоме перечисления, и $\bigcup\{\N, \{\N\}\}$ состоит ровно из натуральных чисел и самого $\N$: $x$ лежит в нём тогда и только тогда, когда $x \in \N$ или $x \in \{\N\}$, то есть $x = \N$ (это рассуждение — пункт 3 примера [-@ex:lec14:union] в общем виде, см. формулы после определения [-@def:lec14:operations]).
+Вернемся к первому вопросу раздела. Множество $\{\N, \{\N\}\}$ существует по аксиоме перечисления, и $\bigcup\{\N, \{\N\}\}$ состоит ровно из натуральных чисел и самого $\N$: $x$ лежит в нём тогда и только тогда, когда $x \in \N$ или $x \in \{\N\}$, то есть $x = \N$ (это рассуждение — пункт (в) примера [-@ex:lec14:union] в общем виде, см. формулы после определения [-@def:lec14:operations]).
 
 ::: {.remark #rem:lec14:union-level tag="подводный камень"}
 $\bigcup$ спускается ровно на один уровень вложенности: элементы $\bigcup A$ — это элементы элементов $A$, а не элементы $A$. Поэтому $\bigcup A$, вообще говоря, не подмножество $A$ и не надмножество. Пусть $A = \{\{1\}\}$, тогда $\bigcup A = \{1\}$. Здесь $1 \in \bigcup A$, но $1 \notin A$ (иначе $1 = \{1\}$, что невозможно по замечанию [-@rem:lec13:singleton]), так что $\bigcup A \not\subseteq A$; и $\{1\} \in A$, но $\{1\} \notin \bigcup A$ (по той же причине), так что $A \not\subseteq \bigcup A$. И не путать $\{A, B\}$ с $\bigcup\{A, B\}$: в $\{\{1\}, \{2\}\}$ два элемента — множества $\{1\}$ и $\{2\}$, а $\bigcup\{\{1\}, \{2\}\} = \{1, 2\}$ — два числа. Повторное объединение спускается на два уровня: $\bigcup\bigcup\{\{\{1\}, \{2, 3\}\}, \{\{4\}\}\} = \bigcup\{\{1\}, \{2, 3\}, \{4\}\} = \{1, 2, 3, 4\}$.
@@ -101,7 +101,7 @@ $\bigcup$ спускается ровно на один уровень влож�
 
 Из определений: для каждого $x$
 $$x \in A \cup B \iff x \in A \vee x \in B, \quad x \in A \cap B \iff x \in A \wedge x \in B, \quad x \in A \setminus B \iff x \in A \wedge x \notin B.$$
-Два последних — прямо аксиома выделения, первое получается так же, как в примере [-@ex:lec14:union] (пункт 3): $x \in \bigcup\{A, B\} \iff \exists \alpha\, (x \in \alpha \wedge (\alpha = A \vee \alpha = B)) \iff x \in A \vee x \in B$.
+Два последних — прямо аксиома выделения, первое получается так же, как в примере [-@ex:lec14:union] (пункт (в)): $x \in \bigcup\{A, B\} \iff \exists \alpha\, (x \in \alpha \wedge (\alpha = A \vee \alpha = B)) \iff x \in A \vee x \in B$.
 
 Операции над множествами — это связки над утверждениями о принадлежности: $\cup$ — это $\vee$, $\cap$ — это $\wedge$, $\setminus$ — это «и не».
 
@@ -293,17 +293,19 @@ $$A \setminus (B \cup C) = (A \setminus B) \cap (A \setminus C), \qquad A \setmi
 :::
 
 ::: {.problem #prob:lec14:powerset-ops}
-a) Всегда ли $\mathcal{P}(A \cap B) = \mathcal{P}(A) \cap \mathcal{P}(B)$?
-b) Всегда ли $\mathcal{P}(A \cup B) = \mathcal{P}(A) \cup \mathcal{P}(B)$?
+- (а) Всегда ли $\mathcal{P}(A \cap B) = \mathcal{P}(A) \cap \mathcal{P}(B)$?
+- (б) Всегда ли $\mathcal{P}(A \cup B) = \mathcal{P}(A) \cup \mathcal{P}(B)$?
 :::
 
 ::: solution
-a) Для каждого $X$: $X \in \mathcal{P}(A \cap B) \iff X \subseteq A \cap B \iff X \subseteq A \wedge X \subseteq B \iff X \in \mathcal{P}(A) \cap \mathcal{P}(B)$. *Ключ:* средний переход — «$X \subseteq A \cap B$ тогда и только тогда, когда каждый элемент $X$ лежит и в $A$, и в $B$» ($\forall$ переставляется с $\wedge$, замечание [-@rem:lec02:distribute]).
+(а) Для каждого $X$: $X \in \mathcal{P}(A \cap B) \iff X \subseteq A \cap B \iff X \subseteq A \wedge X \subseteq B \iff X \in \mathcal{P}(A) \cap \mathcal{P}(B)$. *Ключ:* средний переход — «$X \subseteq A \cap B$ тогда и только тогда, когда каждый элемент $X$ лежит и в $A$, и в $B$» ($\forall$ переставляется с $\wedge$, замечание [-@rem:lec02:distribute]).
 
-b) *Ключ:* для объединения переход не работает — $\forall$ не переставляется с $\vee$: «каждый элемент $X$ лежит в $A$ или в $B$» не означает «все в $A$ или все в $B$». При $A = \{1\}$, $B = \{2\}$ множество $\{1, 2\} \in \mathcal{P}(A \cup B)$, но $\{1, 2\} \notin \mathcal{P}(A) \cup \mathcal{P}(B) = \{\varnothing, \{1\}, \{2\}\}$. Включение $\mathcal{P}(A) \cup \mathcal{P}(B) \subseteq \mathcal{P}(A \cup B)$ верно по транзитивности включения. Если $A \subseteq B$, обе части равны $\mathcal{P}(B)$ (так как $\mathcal{P}(A) \subseteq \mathcal{P}(B)$). Обратно, из равенства и $A \cup B \in \mathcal{P}(A \cup B)$ следует $A \cup B \in \mathcal{P}(A)$ или $A \cup B \in \mathcal{P}(B)$, то есть $B \subseteq A$ или $A \subseteq B$.
+(б) *Ключ:* для объединения переход не работает — $\forall$ не переставляется с $\vee$: «каждый элемент $X$ лежит в $A$ или в $B$» не означает «все в $A$ или все в $B$». При $A = \{1\}$, $B = \{2\}$ множество $\{1, 2\} \in \mathcal{P}(A \cup B)$, но $\{1, 2\} \notin \mathcal{P}(A) \cup \mathcal{P}(B) = \{\varnothing, \{1\}, \{2\}\}$. Включение $\mathcal{P}(A) \cup \mathcal{P}(B) \subseteq \mathcal{P}(A \cup B)$ верно по транзитивности включения. Если $A \subseteq B$, обе части равны $\mathcal{P}(B)$ (так как $\mathcal{P}(A) \subseteq \mathcal{P}(B)$). Обратно, из равенства и $A \cup B \in \mathcal{P}(A \cup B)$ следует $A \cup B \in \mathcal{P}(A)$ или $A \cup B \in \mathcal{P}(B)$, то есть $B \subseteq A$ или $A \subseteq B$.
 
-*Ответ:* a) Да, всегда.
-b) Нет: верно только $\mathcal{P}(A) \cup \mathcal{P}(B) \subseteq \mathcal{P}(A \cup B)$; равенство выполнено тогда и только тогда, когда $A \subseteq B$ или $B \subseteq A$. Контрпример: $A = \{1\}$, $B = \{2\}$.
+*Ответ:*
+
+- (а) Да, всегда;
+- (б) Нет: верно только $\mathcal{P}(A) \cup \mathcal{P}(B) \subseteq \mathcal{P}(A \cup B)$; равенство выполнено тогда и только тогда, когда $A \subseteq B$ или $B \subseteq A$. Контрпример: $A = \{1\}$, $B = \{2\}$.
 :::
 
 ::: {.problem #prob:lec14:symdiff}
@@ -318,39 +320,52 @@ $A \mathbin{\triangle} B$ — элементы, лежащие ровно в о�
 :::
 
 ::: {.problem #prob:lec14:identities}
-Докажи или опровергни: a) $(A \setminus B) \setminus C = A \setminus (B \cup C)$; b) $A \setminus (B \setminus C) = (A \setminus B) \setminus C$.
+Докажи или опровергни:
+
+- (а) $(A \setminus B) \setminus C = A \setminus (B \cup C)$;
+- (б) $A \setminus (B \setminus C) = (A \setminus B) \setminus C$.
 :::
 
 ::: solution
-a) Поэлементно: $x \in (A \setminus B) \setminus C \iff x \in A \wedge x \notin B \wedge x \notin C \iff x \in A \wedge \neg(x \in B \vee x \in C) \iff x \in A \setminus (B \cup C)$ (закон де Моргана). Цепочкой: $(A \cap \bar B) \cap \bar C = A \cap (\bar B \cap \bar C) = A \cap \overline{B \cup C}$.
+(а) Поэлементно: $x \in (A \setminus B) \setminus C \iff x \in A \wedge x \notin B \wedge x \notin C \iff x \in A \wedge \neg(x \in B \vee x \in C) \iff x \in A \setminus (B \cup C)$ (закон де Моргана). Цепочкой: $(A \cap \bar B) \cap \bar C = A \cap (\bar B \cap \bar C) = A \cap \overline{B \cup C}$.
 
-b) *Ключ:* по таблице принадлежности (пример [-@ex:lec14:identity]) левая часть — области $100$, $101$, $111$, а правая $(A \setminus B) \setminus C$ — только область $100$. Расходятся, например, в строке $101$: $x \in A$, $x \notin B$, $x \in C$. Отсюда контрпример $U = \{1\}$, $A = C = \{1\}$, $B = \varnothing$: $A \setminus (B \setminus C) = \{1\} \setminus \varnothing = \{1\}$, а $(A \setminus B) \setminus C = \{1\} \setminus \{1\} = \varnothing$. Поэтому в «$A \setminus B \setminus C$» скобки опускать нельзя (замечание [-@rem:lec14:parens]).
+(б) *Ключ:* по таблице принадлежности (пример [-@ex:lec14:identity]) левая часть — области $100$, $101$, $111$, а правая $(A \setminus B) \setminus C$ — только область $100$. Расходятся, например, в строке $101$: $x \in A$, $x \notin B$, $x \in C$. Отсюда контрпример $U = \{1\}$, $A = C = \{1\}$, $B = \varnothing$: $A \setminus (B \setminus C) = \{1\} \setminus \varnothing = \{1\}$, а $(A \setminus B) \setminus C = \{1\} \setminus \{1\} = \varnothing$. Поэтому в «$A \setminus B \setminus C$» скобки опускать нельзя (замечание [-@rem:lec14:parens]).
 :::
 
 ::: {.problem #prob:lec14:union-power}
-Докажи, что $\bigcup \mathcal{P}(A) = A$ и $A \subseteq \mathcal{P}(\bigcup A)$. Верно ли, что $\mathcal{P}(\bigcup A) = A$ для любого $A$?
+- (а) Докажи, что $\bigcup \mathcal{P}(A) = A$.
+- (б) Докажи, что $A \subseteq \mathcal{P}(\bigcup A)$.
+- (в) Верно ли, что $\mathcal{P}(\bigcup A) = A$ для любого $A$?
 :::
 
 ::: solution
-$\bigcup \mathcal{P}(A) = A$. «$\subseteq$»: если $x \in \bigcup \mathcal{P}(A)$, то $x \in \alpha$ для некоторого $\alpha \in \mathcal{P}(A)$, то есть $\alpha \subseteq A$, откуда $x \in A$. «$\supseteq$»: если $x \in A$, то свидетель — $\alpha = A$: $x \in A$ и $A \in \mathcal{P}(A)$. *Ключ:* в $\mathcal{P}(A)$ всегда есть само $A$ — самый большой «мешок».
+(а) «$\subseteq$»: если $x \in \bigcup \mathcal{P}(A)$, то $x \in \alpha$ для некоторого $\alpha \in \mathcal{P}(A)$, то есть $\alpha \subseteq A$, откуда $x \in A$. «$\supseteq$»: если $x \in A$, то свидетель — $\alpha = A$: $x \in A$ и $A \in \mathcal{P}(A)$. *Ключ:* в $\mathcal{P}(A)$ всегда есть само $A$ — самый большой «мешок».
 
-$A \subseteq \mathcal{P}(\bigcup A)$: пусть $\alpha \in A$. Каждый элемент $x \in \alpha$ лежит в $\bigcup A$ (свидетель — $\alpha$), значит, $\alpha \subseteq \bigcup A$, то есть $\alpha \in \mathcal{P}(\bigcup A)$.
+(б) Пусть $\alpha \in A$. Каждый элемент $x \in \alpha$ лежит в $\bigcup A$ (свидетель — $\alpha$), значит, $\alpha \subseteq \bigcup A$, то есть $\alpha \in \mathcal{P}(\bigcup A)$.
 
-Для $A = \{\{1\}\}$: $\bigcup A = \{1\}$ (пример [-@ex:lec14:union]), $\mathcal{P}(\{1\}) = \{\varnothing, \{1\}\}$, а $\varnothing \notin A$, так что здесь включение строгое. Равенство бывает ровно при $A = \mathcal{P}(Y)$: тогда по доказанному $\bigcup A = Y$ и $\mathcal{P}(\bigcup A) = A$ (например, $A = \{\varnothing\} = \mathcal{P}(\varnothing)$); обратно, если $\mathcal{P}(\bigcup A) = A$, то $A = \mathcal{P}(Y)$ при $Y = \bigcup A$.
+(в) Для $A = \{\{1\}\}$: $\bigcup A = \{1\}$ (пример [-@ex:lec14:union]), $\mathcal{P}(\{1\}) = \{\varnothing, \{1\}\}$, а $\varnothing \notin A$, так что здесь включение строгое. Равенство бывает ровно при $A = \mathcal{P}(Y)$: тогда по доказанному $\bigcup A = Y$ и $\mathcal{P}(\bigcup A) = A$ (например, $A = \{\varnothing\} = \mathcal{P}(\varnothing)$); обратно, если $\mathcal{P}(\bigcup A) = A$, то $A = \mathcal{P}(Y)$ при $Y = \bigcup A$.
 
-*Ответ:* $\mathcal{P}(\bigcup A) = A$ в общем случае неверно: при $A = \{\{1\}\}$ получаем $\mathcal{P}(\bigcup A) = \{\varnothing, \{1\}\} \ne A$. Равенство выполнено тогда и только тогда, когда $A = \mathcal{P}(Y)$ для некоторого $Y$.
+*Ответ:*
+
+- (в) в общем случае неверно: при $A = \{\{1\}\}$ получаем $\mathcal{P}(\bigcup A) = \{\varnothing, \{1\}\} \ne A$. Равенство выполнено тогда и только тогда, когда $A = \mathcal{P}(Y)$ для некоторого $Y$.
 :::
 
 ::: {.problem #prob:lec14:infinite}
-Найди $\bigcup_{n \in \N_+} [\frac1n, 2]$ и $\bigcap_{n \in \N_+} I_n$, где $I_n = \{x \in \R \mid 0 < x < \frac1n\}$.
+Пусть $I_n = \{x \in \R \mid 0 < x < \frac1n\}$ для $n \in \N_+$. Найди:
+
+- (а) $\bigcup_{n \in \N_+} [\frac1n, 2]$;
+- (б) $\bigcap_{n \in \N_+} I_n$.
 :::
 
 ::: solution
-Объединение. «$\subseteq$»: если $\frac1n \le x \le 2$, то $0 < x \le 2$. «$\supseteq$»: пусть $0 < x \le 2$. *Ключ:* подобрать номер под $x$ — возьмем $n \in \N_+$ с $n \ge \frac1x$; тогда $\frac1n \le x$, и $x \in [\frac1n, 2]$. Точка $0$ не лежит ни в одном отрезке, поэтому в объединение не входит.
+(а) «$\subseteq$»: если $\frac1n \le x \le 2$, то $0 < x \le 2$. «$\supseteq$»: пусть $0 < x \le 2$. *Ключ:* подобрать номер под $x$ — возьмем $n \in \N_+$ с $n \ge \frac1x$; тогда $\frac1n \le x$, и $x \in [\frac1n, 2]$. Точка $0$ не лежит ни в одном отрезке, поэтому в объединение не входит.
 
-Пересечение (замечание [-@rem:lec14:indexed]; семейство непусто). Пусть $x$ лежит во всех $I_n$. Из $x \in I_1$ получаем $x > 0$; но тогда для $n \in \N_+$ с $n \ge \frac1x$ имеем $x \ge \frac1n$, и $x \notin I_n$ — противоречие. Каждое $I_n$ непусто, и любые несколько из них имеют общую точку (множество с наибольшим номером лежит во всех остальных), а пересечение всех пусто.
+(б) Пересечение (замечание [-@rem:lec14:indexed]; семейство непусто). Пусть $x$ лежит во всех $I_n$. Из $x \in I_1$ получаем $x > 0$; но тогда для $n \in \N_+$ с $n \ge \frac1x$ имеем $x \ge \frac1n$, и $x \notin I_n$ — противоречие. Каждое $I_n$ непусто, и любые несколько из них имеют общую точку (множество с наибольшим номером лежит во всех остальных), а пересечение всех пусто.
 
-*Ответ:* $\bigcup_{n \in \N_+} [\frac1n, 2] = \{x \in \R \mid 0 < x \le 2\}$, $\bigcap_{n \in \N_+} I_n = \varnothing$.
+*Ответ:*
+
+- (а) $\bigcup_{n \in \N_+} [\frac1n, 2] = \{x \in \R \mid 0 < x \le 2\}$;
+- (б) $\bigcap_{n \in \N_+} I_n = \varnothing$.
 :::
 
 ::: {.problem #prob:lec14:disjoint-diff}

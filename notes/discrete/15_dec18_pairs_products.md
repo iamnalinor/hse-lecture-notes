@@ -270,17 +270,20 @@ $$x \in A_1 \times \ldots \times A_n \iff \exists a_1 \in A_1 \dots \exists a_n 
 :::
 
 ::: {.problem #prob:lec15:minus}
-Докажи, что $A \times (B \setminus C) = (A \times B) \setminus (A \times C)$. Найди $([0, 2] \times [0, 1]) \setminus ([0, 2] \times [\frac12, 3])$ и опиши его как фигуру на плоскости.
+- (а) Докажи, что $A \times (B \setminus C) = (A \times B) \setminus (A \times C)$.
+- (б) Найди $([0, 2] \times [0, 1]) \setminus ([0, 2] \times [\frac12, 3])$ и опиши его как фигуру на плоскости.
 :::
 
 ::: solution
-«$\subseteq$»: пусть $z \in A \times (B \setminus C)$, то есть $z = (a, x)$ с $a \in A$, $x \in B$, $x \notin C$. Тогда $z \in A \times B$. Если бы $z \in A \times C$, то по замечанию [-@rem:lec15:product-coord] $x \in C$; значит, $z \notin A \times C$.
+(а) «$\subseteq$»: пусть $z \in A \times (B \setminus C)$, то есть $z = (a, x)$ с $a \in A$, $x \in B$, $x \notin C$. Тогда $z \in A \times B$. Если бы $z \in A \times C$, то по замечанию [-@rem:lec15:product-coord] $x \in C$; значит, $z \notin A \times C$.
 
 «$\supseteq$»: пусть $z \in A \times B$ и $z \notin A \times C$. Тогда $z = (a, x)$ с $a \in A$, $x \in B$. *Ключ:* $x \notin C$, иначе $(a, x) \in A \times C$. Поэтому $x \in B \setminus C$ и $z \in A \times (B \setminus C)$.
 
-По тождеству с $A = [0, 2]$, $B = [0, 1]$, $C = [\frac12, 3]$ получаем $[0, 2] \times ([0, 1] \setminus [\frac12, 3]) = [0, 2] \times [0, \frac12)$: из прямоугольника $[0, 2] \times [0, 1]$ вырезана верхняя половина вместе с отрезком на высоте $\frac12$.
+(б) По тождеству с $A = [0, 2]$, $B = [0, 1]$, $C = [\frac12, 3]$ получаем $[0, 2] \times ([0, 1] \setminus [\frac12, 3]) = [0, 2] \times [0, \frac12)$: из прямоугольника $[0, 2] \times [0, 1]$ вырезана верхняя половина вместе с отрезком на высоте $\frac12$.
 
-*Ответ:* Искомое множество — $[0, 2] \times [0, \frac12)$, прямоугольник без верхней стороны.
+*Ответ:*
+
+- (б) $[0, 2] \times [0, \frac12)$, прямоугольник без верхней стороны.
 :::
 
 ::: {.problem #prob:lec15:union-union}

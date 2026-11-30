@@ -49,6 +49,7 @@ export interface BucketModel {
   pricingVersion: number;
   pricing?: ModelPricing;
   connection?: string;
+  /** Ignored: there is no separate topic round any more. Still accepted, so stored routes validate. */
   topicToolMode?: "auto" | "forced";
 }
 
@@ -62,7 +63,6 @@ export interface ServicePolicy {
   maxQuestionChars: number;
   maxQuoteChars: number;
   maxBodyBytes: number;
-  maxHistoryMessages: number;
   maxHistoryChars: number;
   maxToolRounds: number;
   maxToolCalls: number;
@@ -76,6 +76,8 @@ export interface ServicePolicy {
   archiveAfterDays: number;
   threadsPageSize: number;
   requireLoginWithoutFingerprint: boolean;
+  /** Search the course materials with the question before the first model round (`chat/auto-search.ts`). Off when absent. */
+  autoSearch?: boolean;
   budgets: {
     weeklyGlobalUsdMicros: number;
     weeklyWarnRatio: number;
@@ -212,6 +214,11 @@ export interface LlmRoundRequest {
   maxResponseChars: number;
   toolChoice?: "auto" | "none" | "required" | { type: "function"; name: string };
   parallelToolCalls?: boolean;
+  /**
+   * Routes requests that share a long prefix to the same cache (`prompt_cache_key` in Responses). Without it the
+   * static prefix (instructions and tools, ~3k tokens) was never cached across requests (production, 24–26.11.2026).
+   */
+  promptCacheKey?: string;
   hideText?: boolean;
   signal: AbortSignal;
   onDelta: (delta: string) => void;
@@ -225,6 +232,8 @@ export interface TurnContextSnapshot {
   version: 1;
   contextItems: CodexInputItem[];
   userItem: CodexInputItem;
+  /** The automatic search for this question, after it (`chat/auto-search.ts`). Absent when none ran. */
+  retrievalItems?: CodexInputItem[];
   currentDocOrder: number;
 }
 export interface ReplayProvenance {

@@ -115,7 +115,7 @@ const subscribeToFirstPaint = (onChange: () => void): (() => void) => {
   };
 };
 
-/** False in the built HTML and in the first render: they hold the default slogan only. */
+/** False in the first render (and in server rendering): it holds the default slogan only. */
 const useIsAfterFirstPaint = (): boolean =>
   useSyncExternalStore(
     subscribeToFirstPaint,
@@ -124,10 +124,10 @@ const useIsAfterFirstPaint = (): boolean =>
   );
 
 /**
-The h1 of the home page: a slogan that changes every HOLD_MS, in random order, the first one on load. The built
-HTML and the first render hold the default slogan alone (what crawlers and clients without JS read); the other
-layers mount after that. All slogans are persistent layers in one grid cell; the h1 keeps the height of the
-tallest of them from the start (`--slogan-lines` per width in app.css, measured), so nothing below it moves when
+The h1 of the home page: a slogan that changes every HOLD_MS, in random order, the first one on load. On the
+site's first load the first render holds the default slogan alone and the other layers mount after that; back on
+the home page later, the slogan it left on shows with all layers. All slogans are persistent layers in one grid
+cell; the h1 keeps the height of the tallest of them from the start (`--slogan-lines` per width in app.css, measured), so nothing below it moves when
 the rest mounts. CSS transitions on `data-state` do the animation (see `.slogan-*` in app.css). Only the current
 layer is exposed to assistive technology.
 */

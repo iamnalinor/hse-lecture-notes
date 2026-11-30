@@ -57,18 +57,34 @@ const readLabelledSource = (
   return labelled.id === "" ? { label: blockLabel } : { blockId: labelled.id, label: blockLabel };
 };
 
-const sourceOfRange = (range: Range): { readonly blockId?: string; readonly label: string } => {
-  const el = nodeToElement(range.startContainer);
-  const direct = readLabelledSource(el);
-  if (direct !== null) {
-    return direct;
+/** A numbered display formula outside any block: "Формула (11.17)" and its anchor. */
+const readEquationSource = (
+  el: Element | null,
+): null | { readonly blockId?: string; readonly label: string } => {
+  const equation = el?.closest<HTMLElement>(".nb-eq[data-number]");
+  const number = equation?.dataset["number"] ?? "";
+  if (equation === null || equation === undefined || number === "") {
+    return null;
   }
+  const label = `Формула (${number})`;
+  return equation.id === "" ? { label } : { blockId: equation.id, label };
+};
+
+/** The nearest section's heading, or "Цитата" when there is none. */
+const readSectionSource = (
+  el: Element | null,
+): { readonly blockId?: string; readonly label: string } => {
   const sec = el?.closest<HTMLElement>("section[id], [id]");
   const rawHeading = sec?.querySelector("h2, h3, h4, b.font-semibold")?.textContent.trim() ?? "";
   const heading = rawHeading.replaceAll(/\s+/g, " ").replace(/^([\d.]+)([^\s.\d])/, "$1 $2");
-  const label = heading === "" ? "Фрагмент конспекта" : heading;
+  const label = heading === "" ? "Цитата" : heading;
   const secId = sec?.id ?? "";
   return secId === "" ? { label } : { blockId: secId, label };
+};
+
+const sourceOfRange = (range: Range): { readonly blockId?: string; readonly label: string } => {
+  const el = nodeToElement(range.startContainer);
+  return readLabelledSource(el) ?? readEquationSource(el) ?? readSectionSource(el);
 };
 
 type FloatingPill = {
@@ -88,21 +104,41 @@ const getSelectionRange = (): null | Range => {
   return range.toString().trim().length >= 2 ? range : null;
 };
 
+/**
+The lines of the selection inside the window. A selection scrolled out of it gets no action, and one that
+runs past an edge is anchored to what is visible: clamped to the window, it would hang at an edge.
+*/
+const onScreen = (rects: readonly DOMRect[]): readonly DOMRect[] =>
+  rects.filter(
+    (rect) =>
+      rect.bottom > 0 &&
+      rect.top < globalThis.window.innerHeight &&
+      rect.right > 0 &&
+      rect.left < globalThis.window.innerWidth,
+  );
+
+/** The right edge the action must not cross: the window, or the open chat panel beside the notes. */
+const rightLimit = (isInChat: boolean, isMobile: boolean): number => {
+  const isChatOpen = document.documentElement.classList.contains("ai-open");
+  const viewportW = globalThis.window.innerWidth;
+  const edge =
+    !isInChat && isChatOpen && !isMobile
+      ? (document.querySelector("#ai-panel")?.getBoundingClientRect().left ?? viewportW)
+      : viewportW;
+  return edge - 8;
+};
+
 const computePillCoords = (
-  rects: readonly DOMRect[],
+  allRects: readonly DOMRect[],
   isInChat: boolean,
 ): null | Pick<FloatingPill, "left" | "top" | "translate"> => {
+  const rects = onScreen(allRects);
   const anchorRect = rects.at(-1);
   if (anchorRect === undefined) {
     return null;
   }
   const isMobile = globalThis.window.innerWidth <= 720;
-  const isChatOpen = document.documentElement.classList.contains("ai-open");
-  const viewportW = globalThis.window.innerWidth;
-  const maxRight =
-    (!isInChat && isChatOpen && !isMobile
-      ? (document.querySelector("#ai-panel")?.getBoundingClientRect().left ?? viewportW)
-      : viewportW) - 8;
+  const maxRight = rightLimit(isInChat, isMobile);
   const anchor = anchorRect.right;
   // Translation percentages are relative to the rendered button, including its icon and text.
   const translate = `clamp(${8 - anchor}px, -50%, calc(${maxRight - anchor}px - 100%))`;
@@ -186,6 +222,12 @@ const useSelectionUpdates = (
     if (!isActive) {
       return;
     }
+    // The chat chunk loads after the page is painted: a selection made meanwhile fired its
+    // `selectionchange` before this listener existed, so pick it up now.
+    const existing = computeSelPill(canQuoteMaterial, canQuoteAnswer);
+    if (existing !== null) {
+      setPill(existing);
+    }
     return watchSelectionEnd(
       () => {
         if (globalThis.document.activeElement?.classList.contains("ai-sel-btn") !== true) {
@@ -263,7 +305,9 @@ const SelectionPill = ({
   return (
     <button
       aria-label={
-        isReplying ? "Ответить на выделенный фрагмент" : "Спросить в чате о выделенном фрагменте"
+        isReplying
+          ? "Ответить, процитировав выделенное"
+          : "Спросить в чате, процитировав выделенное"
       }
       className="ai-sel-btn is-on"
       onClick={() => {

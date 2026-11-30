@@ -1,4 +1,5 @@
 import {
+  type DocumentBlockRow,
   listCourseDocumentsCompact,
   listDocumentBlocks,
   readDocumentWithIntro,
@@ -12,7 +13,7 @@ export const READ_DOCUMENT_TOOL: CodexFunctionTool = {
   type: "function",
   name: "read_document",
   description:
-    "Прочитать структуру или блоки конкретного документа (лекции/теории/подготовки). Если doc_id не передан — возвращает оглавление курса.",
+    "Прочитать документ (лекцию, теорию, подготовку). Короткий документ приходит целиком. У длинного — оглавление: разделы и метки блоков без текста; затем читай нужный раздел с section_id или блок через read_block. Без doc_id — список документов курса.",
   parameters: {
     type: "object",
     properties: {
@@ -29,6 +30,95 @@ export const READ_DOCUMENT_TOOL: CodexFunctionTool = {
     additionalProperties: false,
   },
 };
+
+type Heading = { id: string; level: number; title?: string };
+
+/** Room left for the runner's own wrapping, so a result is never cut in the middle. */
+const OUTPUT_MARGIN = 200;
+
+const compactBlock = (b: DocumentBlockRow) => ({
+  anchor_id: b.anchor_id,
+  block_kind: b.block_kind,
+  title: b.title,
+  statement_tex:
+    b.statement_tex.length > 600 ? `${b.statement_tex.slice(0, 599).trimEnd()}…` : b.statement_tex,
+});
+
+/** One line per block: what to pass to `read_block` and what the block is. */
+const blockLine = (b: DocumentBlockRow) => `${b.anchor_id} · ${b.block_kind} · ${b.title}`;
+
+const tocHint = (course: string, docId: string) =>
+  `Это оглавление, а не текст: документ целиком не помещается в один ответ. Раздел целиком: read_document с section_id. Один блок полностью, с доказательством: read_block с id «/${course}/${docId}#метка».`;
+
+/** Adds `item` to `list` when `result` still fits in `budget`; otherwise leaves both as they were. */
+function pushIfFits<T>(result: object, list: T[], item: T, budget: number): boolean {
+  list.push(item);
+  if (JSON.stringify(result).length <= budget) return true;
+  list.pop();
+  return false;
+}
+
+/**
+ * A document too long for one result: its sections with one line per block, no statements. Whole
+ * sections that do not fit are named in `omitted_sections` while the names fit; the rest are
+ * only counted in `more_omitted`.
+ */
+function tableOfContents(
+  header: { course: string; doc_id: string },
+  outline: Heading[],
+  blocks: DocumentBlockRow[],
+  budget: number,
+): string {
+  const content = blocks.filter((b) => b.block_kind !== "section");
+  const known = new Set(outline.map((h) => h.id));
+  const sections = outline.map((h) => ({
+    id: h.id,
+    title: h.title ?? "",
+    level: h.level,
+    blocks: content.filter((b) => b.section_id === h.id).map(blockLine),
+  }));
+  const loose = content.filter((b) => b.section_id === null || !known.has(b.section_id));
+  if (loose.length) sections.unshift({ id: "", title: "Вне разделов", level: 1, blocks: loose.map(blockLine) });
+  const result = {
+    ...header,
+    how_to_read: tocHint(header.course, header.doc_id),
+    sections: [] as typeof sections,
+    omitted_sections: [] as Array<{ id: string; title: string }>,
+    more_omitted: 0,
+  };
+  for (const section of sections) {
+    if (pushIfFits(result, result.sections, section, budget)) continue;
+    const omitted = { id: section.id, title: section.title };
+    if (result.more_omitted > 0 || !pushIfFits(result, result.omitted_sections, omitted, budget)) {
+      result.more_omitted += 1;
+    }
+  }
+  return JSON.stringify(result);
+}
+
+/**
+ * A section too long for one result: whole blocks while they fit, the rest named in `omitted` while
+ * the names fit, and only counted in `more_omitted` after that.
+ */
+function sectionInParts(header: object, blocks: DocumentBlockRow[], budget: number): string {
+  const result = {
+    ...header,
+    blocks: [] as ReturnType<typeof compactBlock>[],
+    omitted: [] as Array<{ anchor_id: string; block_kind: string; title: string }>,
+    more_omitted: 0,
+    how_to_read:
+      "Раздел не поместился целиком. Блоки из omitted читай через read_block; если more_omitted больше нуля, остальные блоки без названий — читай подразделы через read_document с section_id.",
+  };
+  for (const b of blocks) {
+    const isOmitting = result.omitted.length > 0 || result.more_omitted > 0;
+    if (!isOmitting && pushIfFits(result, result.blocks, compactBlock(b), budget)) continue;
+    const omitted = { anchor_id: b.anchor_id, block_kind: b.block_kind, title: b.title };
+    if (result.more_omitted > 0 || !pushIfFits(result, result.omitted, omitted, budget)) {
+      result.more_omitted += 1;
+    }
+  }
+  return JSON.stringify(result);
+}
 
 /** The section and all its nested sections, in outline order. */
 function sectionWithDescendants(
@@ -58,8 +148,11 @@ export async function runReadDocument(
   // Without doc_id: return compact course outline, never the whole course body
   if (!docId) {
     const documents = await listCourseDocumentsCompact(ctx.db, course);
+    // One line per document: the catalog is read for every course on the home page, where the
+    // context has no course plan (27 of 28 catalog reads in production, 30.11.2026).
+    const lines = documents.map((d) => [d.doc_id, d.doc_kind, d.date, d.title].filter(Boolean).join(" · "));
     return {
-      output: JSON.stringify({ course, documents }),
+      output: JSON.stringify({ course, documents: lines }),
       step: { kind: "read", target: `Оглавление ${course}`, state: "done" },
     };
   }
@@ -73,37 +166,32 @@ export async function runReadDocument(
     };
   }
 
-  const outline = JSON.parse(doc.outline_json) as Array<{ id: string; level: number }>;
+  const outline = JSON.parse(doc.outline_json) as Heading[];
   const blocks = await listDocumentBlocks(
     ctx.db,
     course,
     docId,
     sectionId ? { id: sectionId, sectionIds: sectionWithDescendants(outline, sectionId) } : null,
   );
-
-  const compactBlocks = blocks.map((b) => ({
-    id: b.id,
-    anchor_id: b.anchor_id,
-    block_kind: b.block_kind,
-    title: b.title,
-    statement_tex:
-      b.statement_tex.length > 600
-        ? `${b.statement_tex.slice(0, 599).trimEnd()}…`
-        : b.statement_tex,
-  }));
-
+  const header = {
+    course,
+    doc_kind: doc.doc_kind,
+    doc_id: doc.doc_id,
+    title: doc.title,
+    date: doc.date,
+    introduction: doc.introduction,
+    chronology: classifyChronology(ctx, course, doc.doc_id, doc.order_index),
+  };
+  const budget = ctx.maxToolOutputChars - OUTPUT_MARGIN;
+  const whole = JSON.stringify({ ...header, outline, blocks: blocks.map(compactBlock) });
+  let output = whole;
+  if (whole.length > budget) {
+    output = sectionId
+      ? sectionInParts(header, blocks, budget)
+      : tableOfContents(header, outline, blocks, budget);
+  }
   return {
-    output: JSON.stringify({
-      course,
-      doc_kind: doc.doc_kind,
-      doc_id: doc.doc_id,
-      title: doc.title,
-      date: doc.date,
-      introduction: doc.introduction,
-      chronology: classifyChronology(ctx, course, doc.doc_id, doc.order_index),
-      outline,
-      blocks: compactBlocks,
-    }),
+    output,
     step: {
       kind: "read",
       target: sectionId ? `${doc.title} (${sectionId})` : doc.title,

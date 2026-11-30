@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import defaults from "../policy.json";
-import { validatePolicy } from "../scripts/admin-policy";
+import { validatePolicy, validatePolicyPatch, withoutRetiredFields } from "../scripts/admin-policy";
 import { parseClientFrame } from "../src/chat/client-frame";
 import { readBoundedJson } from "../src/request-json";
 import { sendOwnerAlert } from "../src/telegram-alerts";
@@ -142,4 +142,16 @@ test("existing installations update only the old timeout defaults", async () => 
       staleRunTimeoutMs: nextStale,
     });
   }
+});
+
+test("a stored policy with the retired message limit validates once the field is dropped", () => {
+  const stored = { ...defaults, maxHistoryMessages: 15 };
+  expect(() => validatePolicy(stored)).toThrow("Unknown policy field policy.maxHistoryMessages");
+  expect(() => validatePolicy(withoutRetiredFields(stored))).not.toThrow();
+});
+
+test("the automatic search is switched by an optional boolean in the policy", () => {
+  expect(() => validatePolicyPatch({ autoSearch: true })).not.toThrow();
+  expect(() => validatePolicy({ ...defaults, autoSearch: false })).not.toThrow();
+  expect(() => validatePolicyPatch({ autoSearch: "yes" })).toThrow();
 });

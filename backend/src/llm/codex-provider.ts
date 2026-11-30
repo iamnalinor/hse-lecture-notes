@@ -87,6 +87,7 @@ export class CodexResponsesProvider implements LlmProvider {
           tools: req.tools,
           parallel_tool_calls: req.parallelToolCalls ?? true,
           ...(req.toolChoice ? { tool_choice: req.toolChoice } : {}),
+          ...(req.promptCacheKey ? { prompt_cache_key: req.promptCacheKey } : {}),
           include: ["reasoning.encrypted_content"],
           store: false,
           stream: true,

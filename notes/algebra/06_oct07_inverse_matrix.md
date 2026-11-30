@@ -419,15 +419,23 @@ $$\to \begin{pmatrix} 1 & 2 & 0 & | & 16 & -12 & -3 \\ 0 & 1 & 0 & | & 20 & -15 
 - $XA = B$. *Способ 1:* $X = BA^{-1}$. *Способ 2:* свести к первому типу транспонированием. По свойству $(XA)^T = A^T X^T$ уравнение равносильно $A^T X^T = B^T$ — уравнению первого типа относительно $X^T$ с невырожденной $A^T$ ($\det A^T = \det A$). Поэтому $(A^T \mid B^T) \to (E \mid X^T)$, и остается транспонировать ответ.
 
 ::: {.example #ex:lec06:two-types}
-Для $A = \begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}$, $B = \begin{pmatrix} -1 & 0 \\ 1 & 2 \end{pmatrix}$ решим уравнения $AX = B$ и $XA = B$ методом Гаусса.
+Для $A = \begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}$, $B = \begin{pmatrix} -1 & 0 \\ 1 & 2 \end{pmatrix}$ решим методом Гаусса уравнения:
 
-$AX = B$: $\begin{pmatrix} 1 & 2 & | & -1 & 0 \\ 3 & 4 & | & 1 & 2 \end{pmatrix} \to \begin{pmatrix} 1 & 2 & | & -1 & 0 \\ 0 & -2 & | & 4 & 2 \end{pmatrix} \to \begin{pmatrix} 1 & 2 & | & -1 & 0 \\ 0 & 1 & | & -2 & -1 \end{pmatrix} \to \begin{pmatrix} 1 & 0 & | & 3 & 2 \\ 0 & 1 & | & -2 & -1 \end{pmatrix}$ (преобразования $\rw{II} - 3 \cdot \rw{I}$, $\rw{II} \cdot \left(-\frac12\right)$, $\rw{I} - 2 \cdot \rw{II}$).
+- (а) $AX = B$;
+- (б) $XA = B$.
 
-$XA = B$: *ключ* — транспонировать: $A^T = \begin{pmatrix} 1 & 3 \\ 2 & 4 \end{pmatrix}$, $B^T = \begin{pmatrix} -1 & 1 \\ 0 & 2 \end{pmatrix}$, и
+(а)
+$$\begin{pmatrix} 1 & 2 & | & -1 & 0 \\ 3 & 4 & | & 1 & 2 \end{pmatrix} \to \begin{pmatrix} 1 & 2 & | & -1 & 0 \\ 0 & -2 & | & 4 & 2 \end{pmatrix} \to \begin{pmatrix} 1 & 2 & | & -1 & 0 \\ 0 & 1 & | & -2 & -1 \end{pmatrix} \to \begin{pmatrix} 1 & 0 & | & 3 & 2 \\ 0 & 1 & | & -2 & -1 \end{pmatrix}.$$
+Преобразования $\rw{II} - 3 \cdot \rw{I}$, $\rw{II} \cdot \left(-\frac12\right)$, $\rw{I} - 2 \cdot \rw{II}$.
+
+(б) *Ключ* — транспонировать: $A^T = \begin{pmatrix} 1 & 3 \\ 2 & 4 \end{pmatrix}$, $B^T = \begin{pmatrix} -1 & 1 \\ 0 & 2 \end{pmatrix}$, и
 $$\begin{pmatrix} 1 & 3 & | & -1 & 1 \\ 2 & 4 & | & 0 & 2 \end{pmatrix} \to \begin{pmatrix} 1 & 3 & | & -1 & 1 \\ 0 & -2 & | & 2 & 0 \end{pmatrix} \to \begin{pmatrix} 1 & 3 & | & -1 & 1 \\ 0 & 1 & | & -1 & 0 \end{pmatrix} \to \begin{pmatrix} 1 & 0 & | & 2 & 1 \\ 0 & 1 & | & -1 & 0 \end{pmatrix}.$$
 Справа $X^T = \begin{pmatrix} 2 & 1 \\ -1 & 0 \end{pmatrix}$, откуда $X = \begin{pmatrix} 2 & -1 \\ 1 & 0 \end{pmatrix}$. Проверка: $\begin{pmatrix} 2 & -1 \\ 1 & 0 \end{pmatrix} \begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix} = \begin{pmatrix} -1 & 0 \\ 1 & 2 \end{pmatrix} = B$.
 
-*Ответ:* $AX = B$: $X = \begin{pmatrix} 3 & 2 \\ -2 & -1 \end{pmatrix}$; $XA = B$: $X = \begin{pmatrix} 2 & -1 \\ 1 & 0 \end{pmatrix}$.
+*Ответ:*
+
+- (а) $X = \begin{pmatrix} 3 & 2 \\ -2 & -1 \end{pmatrix}$;
+- (б) $X = \begin{pmatrix} 2 & -1 \\ 1 & 0 \end{pmatrix}$.
 :::
 
 ::: {.remark #rem:lec06:equation-trap tag="подводный камень"}
@@ -548,7 +556,7 @@ $A^2 = \begin{pmatrix} a^2 + bc & ab + bd \\ ac + cd & bc + d^2 \end{pmatrix}$, 
 
 Прямой ход: $S_1$: $\rw{II} - 2 \cdot \rw{I}$ дает вторую строку $(0, 1, 3)$; $S_2$: $\rw{III} + \rw{I}$ дает третью строку $(0, 3, 3)$; $S_3$: $\rw{III} - 3 \cdot \rw{II}$ дает $(0, 0, -6)$. Получили $U$. Обратные преобразования (утверждение [-@prop:lec02:inverse]): $S_1^{-1}$ — это $\rw{II} + 2 \cdot \rw{I}$, $S_2^{-1}$ — $\rw{III} - \rw{I}$, $S_3^{-1}$ — $\rw{III} + 3 \cdot \rw{II}$. Произведение $S_1^{-1}\bigl(S_2^{-1}(S_3^{-1} E)\bigr)$ получим, применяя их к $E$ начиная с последнего: $S_3^{-1}$ дает третью строку $(0, 3, 1)$, $S_2^{-1}$ — $(-1, 3, 1)$, $S_1^{-1}$ — вторую строку $(2, 1, 0)$. Под диагональю $L$ оказались коэффициенты исключения с обратным знаком. Проверка третьей строки $LU$: $-1 \cdot (1, -2, 1) + 3 \cdot (0, 1, 3) + (0, 0, -6) = (-1, 5, 2)$.
 
-Когда такое разложение существует и почему множители всегда встают в $L$ на свои места — теорема [-@thm:lec08:lu-criterion] и утверждение [-@prop:lec08:lu-construction].
+Когда такое разложение существует и почему множители всегда встают в $L$ на свои места — в лекции 8: там критерий существования $LU$-разложения и его построение.
 
 *Ответ:* $L = \begin{pmatrix} 1 & 0 & 0 \\ 2 & 1 & 0 \\ -1 & 3 & 1 \end{pmatrix}$, $U = \begin{pmatrix} 1 & -2 & 1 \\ 0 & 1 & 3 \\ 0 & 0 & -6 \end{pmatrix}$.
 :::

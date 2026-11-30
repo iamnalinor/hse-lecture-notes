@@ -17,7 +17,7 @@ import { spawnSync } from "node:child_process";
 import { encryptJsonAesGcm } from "../src/crypto";
 import type { CodexCredentialsPayload } from "../src/llm/codex-auth";
 import { assignmentSql, parseTelegramIds, rosterSql } from "./admin-tiers";
-import { validatePolicy, validatePolicyPatch } from "./admin-policy";
+import { validatePolicy, validatePolicyPatch, withoutRetiredFields } from "./admin-policy";
 import initialPolicy from "../policy.json";
 import type { ServicePolicy } from "../src/types";
 
@@ -155,8 +155,9 @@ ON CONFLICT(id) DO UPDATE SET
       remote,
     )[0];
     if (!candidate?.merged) throw new Error("Unable to read current policy");
-    validatePolicy(JSON.parse(candidate.merged));
-    const value = sqlString(candidate.merged);
+    const merged = withoutRetiredFields(JSON.parse(candidate.merged) as ServicePolicy);
+    validatePolicy(merged);
+    const value = sqlString(JSON.stringify(merged));
     const sql =
       candidate.previous == null
         ? `INSERT INTO service_config(key, value_json, updated_at) VALUES ('policy', ${value}, ${now})

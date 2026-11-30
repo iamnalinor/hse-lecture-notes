@@ -35,9 +35,15 @@ export interface BlockDetailRow {
 
 export interface BlockRefRow {
   id: string;
+  course: string | null;
+  doc_id: string | null;
+  anchor_id: string | null;
   title: string | null;
   block_kind: string | null;
 }
+
+/** Incoming references shown for a block: the most cited of the blocks that cite it. */
+const MAX_INCOMING_REFS = 5;
 
 export interface DocumentOutlineRow {
   doc_kind: string;
@@ -56,9 +62,13 @@ export interface DocumentBlockRow {
   id: string;
   anchor_id: string;
   block_kind: string;
+  section_id: string | null;
   title: string;
   statement_tex: string;
 }
+
+/** A safety cap for one document's blocks; the longest document (a course theory) has about 300. */
+const MAX_DOCUMENT_BLOCKS = 600;
 
 export interface PreparationPageRow {
   course: string;
@@ -169,7 +179,10 @@ export async function findBlocksByIds(
   return verified.results;
 }
 
-/** Resolves an anchor label (as written in the notes) to a block id. */
+/**
+ * Resolves an anchor label (as written in the notes) to a block id. An unanchored block inherits
+ * its section's anchor, so one anchor can name both: the block with content wins over the heading.
+ */
 export async function findBlockIdByAnchor(
   db: TrackedD1,
   course: string,
@@ -181,13 +194,13 @@ export async function findBlockIdByAnchor(
     db
       .prepare(`SELECT id FROM course_blocks
           WHERE course = ? AND anchor_id = ? AND (? IS NULL OR doc_id = ?)
-          ORDER BY (doc_id = ?) DESC, id LIMIT 1`)
+          ORDER BY (doc_id = ?) DESC, block_kind = 'section', id LIMIT 1`)
       .bind(course, anchorId, docId, docId, currentDocId),
   );
   return match?.id ?? null;
 }
 
-/** 1 batch with 3 independent bounded queries (avoids double JOIN row multiplication!). */
+/** 1 batch with 4 independent bounded queries (avoids double JOIN row multiplication!). */
 export async function readBlockWithRefs(
   db: TrackedD1,
   id: string,
@@ -195,8 +208,9 @@ export async function readBlockWithRefs(
   block: BlockDetailRow | undefined;
   outgoing: BlockRefRow[];
   incoming: BlockRefRow[];
+  incomingTotal: number;
 }> {
-  const [blockRes, outRes, inRes] = await db.batch<Record<string, unknown>>([
+  const [blockRes, outRes, inRes, totalRes] = await db.batch<Record<string, unknown>>([
     db
       .prepare(
         `SELECT id, anchor_id, course, doc_kind, doc_id, doc_order, block_kind, section_id, title, statement_tex, proof_tex
@@ -205,7 +219,7 @@ export async function readBlockWithRefs(
       .bind(id),
     db
       .prepare(
-        `SELECT r.to_block_id AS id, b.title, b.block_kind
+        `SELECT r.to_block_id AS id, b.course, b.doc_id, b.anchor_id, b.title, b.block_kind
            FROM block_references r
            LEFT JOIN course_blocks b ON b.id = r.to_block_id
            WHERE r.from_block_id = ?
@@ -214,18 +228,22 @@ export async function readBlockWithRefs(
       .bind(id),
     db
       .prepare(
-        `SELECT r.from_block_id AS id, b.title, b.block_kind
+        `SELECT r.from_block_id AS id, b.course, b.doc_id, b.anchor_id, b.title, b.block_kind
            FROM block_references r
            LEFT JOIN course_blocks b ON b.id = r.from_block_id
            WHERE r.to_block_id = ?
-           LIMIT 12`,
+           ORDER BY (SELECT count(*) FROM block_references c WHERE c.to_block_id = r.from_block_id) DESC,
+             b.doc_order, b.block_order
+           LIMIT ?`,
       )
-      .bind(id),
+      .bind(id, MAX_INCOMING_REFS),
+    db.prepare("SELECT count(*) AS n FROM block_references WHERE to_block_id = ?").bind(id),
   ]);
   return {
     block: blockRes?.results[0] as BlockDetailRow | undefined,
     outgoing: (outRes?.results ?? []) as unknown as BlockRefRow[],
     incoming: (inRes?.results ?? []) as unknown as BlockRefRow[],
+    incomingTotal: Number((totalRes?.results[0] as { n?: number } | undefined)?.n ?? 0),
   };
 }
 
@@ -262,24 +280,24 @@ export async function listDocumentBlocks(
     ? await db.all<DocumentBlockRow>(
         db
           .prepare(
-            `SELECT id, anchor_id, block_kind, title, statement_tex
+            `SELECT id, anchor_id, block_kind, section_id, title, statement_tex
                FROM course_blocks
                WHERE course = ? AND doc_id = ? AND (section_id IN (SELECT value FROM json_each(?)) OR id = ?)
                ORDER BY block_order
-               LIMIT 30`,
+               LIMIT ?`,
           )
-          .bind(course, docId, JSON.stringify(section.sectionIds), section.id),
+          .bind(course, docId, JSON.stringify(section.sectionIds), section.id, MAX_DOCUMENT_BLOCKS),
       )
     : await db.all<DocumentBlockRow>(
         db
           .prepare(
-            `SELECT id, anchor_id, block_kind, title, statement_tex
+            `SELECT id, anchor_id, block_kind, section_id, title, statement_tex
                FROM course_blocks
                WHERE course = ? AND doc_id = ?
                ORDER BY block_order
-               LIMIT 30`,
+               LIMIT ?`,
           )
-          .bind(course, docId),
+          .bind(course, docId, MAX_DOCUMENT_BLOCKS),
       );
   return blocks.results;
 }

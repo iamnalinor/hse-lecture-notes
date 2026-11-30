@@ -120,3 +120,70 @@ def test_lint_duplicate_lecture_number(demo: Path):
     res = lint(demo)
     assert res.returncode != 0
     assert "two lectures numbered 02 in course algebra" in res.stdout, res.stdout
+
+
+LATER_THM = "::: {.theorem #thm:lec01:later}\nТеорема позже.\n:::\n\n"
+IDEA = "*Идея:* сравниваем элемент $(i, j)$ обеих частей."
+
+
+def _lint_note(demo: Path, old: str, new: str, name: str = "01_sep03_matrices.md"):
+    p = demo / "notes" / "algebra" / name
+    text = p.read_text(encoding="utf-8")
+    assert old in text
+    p.write_text(text.replace(old, new, 1), encoding="utf-8")
+    return lint(demo)
+
+
+@pytest.mark.parametrize("ref", ["[-@def:lec02:elem]", "@def:lec02:elem"])
+def test_lint_forward_reference_to_later_lecture(demo: Path, ref: str):
+    res = _lint_note(demo, "Первая лекция курса", f"Первая лекция курса, см. {ref}")
+    assert res.returncode != 0
+    assert "def:lec02:elem" in res.stdout and "later lecture" in res.stdout, res.stdout
+
+
+def test_lint_reference_to_earlier_lecture_is_fine(demo: Path):
+    # The demo's lecture 2 already cites lec01 labels.
+    assert lint(demo, "--strict").returncode == 0
+
+
+@pytest.mark.parametrize("ref", ["[-@thm:lec01:later]", "@thm:lec01:later", "[-@eq:lec01:later]"])
+def test_lint_forward_statement_reference_in_proof(demo: Path, ref: str):
+    res = _lint_note(demo, "::: {.remark #rem:lec01:noncomm", LATER_THM + "::: {.remark #rem:lec01:noncomm")
+    assert res.returncode == 0, res.stdout
+    p = demo / "notes" / "algebra" / "01_sep03_matrices.md"
+    text = p.read_text(encoding="utf-8")
+    if ref.startswith("[-@eq"):
+        text = text.replace("Теорема позже.", "Теорема позже. $$x = 1$$ {#eq:lec01:later}")
+    p.write_text(text.replace(IDEA, f"Здесь нужна {ref}. {IDEA}", 1), encoding="utf-8")
+    res = lint(demo)
+    assert res.returncode != 0
+    assert "inside a proof" in res.stdout, res.stdout
+
+
+def test_lint_forward_statement_reference_in_proof_with_below(demo: Path):
+    _lint_note(demo, "::: {.remark #rem:lec01:noncomm", LATER_THM + "::: {.remark #rem:lec01:noncomm")
+    res = _lint_note(demo, IDEA, f"Это сделано ниже, в теореме [-@thm:lec01:later]. {IDEA}")
+    assert res.returncode == 0, res.stdout
+
+
+def test_lint_forward_reference_in_proof_sentence_boundary(demo: Path):
+    _lint_note(demo, "::: {.remark #rem:lec01:noncomm", LATER_THM + "::: {.remark #rem:lec01:noncomm")
+    res = _lint_note(demo, IDEA, f"Ниже будет другое. Нужна [-@thm:lec01:later]. {IDEA}")
+    assert res.returncode != 0
+    assert "inside a proof" in res.stdout, res.stdout
+
+
+def test_lint_forward_remark_reference_in_proof_is_fine(demo: Path):
+    res = _lint_note(demo, IDEA, f"Смотри [-@rem:lec01:noncomm] и [-@fig:lec01:mult]. {IDEA}")
+    assert res.returncode == 0, res.stdout
+
+
+def test_lint_forward_statement_reference_outside_proof_is_fine(demo: Path):
+    _lint_note(demo, "::: {.remark #rem:lec01:noncomm", LATER_THM + "::: {.remark #rem:lec01:noncomm")
+    res = _lint_note(demo, "Нет: см. пример ниже", "Нет: см. [-@thm:lec01:later] и пример ниже")
+    assert res.returncode == 0, res.stdout
+
+
+def test_lint_backward_statement_reference_in_proof_is_fine(demo: Path):
+    res = _lint_note(demo, IDEA, f"По [-@def:lec01:matrix] так. {IDEA}")
+    assert res.returncode == 0, res.stdout

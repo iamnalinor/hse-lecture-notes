@@ -514,6 +514,50 @@ local function render_theory_block(div)
 end
 
 
+-- Punctuation that must stay on the line of the formula before it (whole UTF-8 characters, not bytes).
+local GLUED_PUNCT = { '.', ',', ';', ':', '!', '?', ')', '»', '…' }
+
+local function split_punctuation(text)
+  local n = 0
+  repeat
+    local found = false
+    for _, p in ipairs(GLUED_PUNCT) do
+      if text:sub(n + 1, n + #p) == p then
+        n = n + #p
+        found = true
+        break
+      end
+    end
+  until not found
+  if n == 0 then return nil end
+  return text:sub(1, n), text:sub(n + 1)
+end
+
+-- On the site an inline formula is an inline block, and the browser may break the line between it and the comma
+-- after it. The formula and the punctuation that follows it go into one unbreakable span (`.nobr` in prose.css).
+local function glue_punctuation(inlines)
+  local out = pandoc.Inlines {}
+  local changed = false
+  local i = 1
+  while i <= #inlines do
+    local cur, nxt = inlines[i], inlines[i + 1]
+    local punct, rest
+    if cur.t == 'Math' and cur.mathtype == 'InlineMath' and nxt and nxt.t == 'Str' then
+      punct, rest = split_punctuation(nxt.text)
+    end
+    if punct then
+      out:insert(pandoc.Span({ cur, pandoc.Str(punct) }, { class = 'nobr' }))
+      if rest ~= '' then out:insert(pandoc.Str(rest)) end
+      i = i + 2
+      changed = true
+    else
+      out:insert(cur)
+      i = i + 1
+    end
+  end
+  if changed then return out end
+end
+
 local function render(doc)
   local c = new_counters()
   local tikz_jobs = {}
@@ -676,9 +720,18 @@ local function set_template_meta(doc, config)
     if pandoc.utils.type(meta['synced']) == 'List' then
       for _, v in ipairs(meta['synced']) do synced[pandoc.utils.stringify(v)] = true end
     end
-    if synced.lecture and synced.seminars then line = line .. ' · сверено с лекцией и семинарами'
-    elseif synced.lecture then line = line .. ' · сверено с лекцией' end
     meta['header_line'] = pandoc.MetaString(line)
+    -- Under the title, not in the running header (owner, 30.11.2026): «Обновлено 30.11.2026 · сверено с лекцией».
+    local parts = {}
+    local y, m, d = (meta_str(meta, 'updated') or ''):match('^(%d+)-(%d+)-(%d+)$')
+    if y then parts[#parts + 1] = string.format('Обновлено %s.%s.%s', d, m, y) end
+    local sync
+    if synced.lecture and synced.seminars then sync = 'сверено с лекцией и семинарами'
+    elseif synced.lecture then sync = 'сверено с лекцией' end
+    if sync then
+      parts[#parts + 1] = #parts == 0 and (sync:gsub('^с', 'С', 1)) or sync
+    end
+    if #parts > 0 then meta['status_line'] = pandoc.MetaString(table.concat(parts, ' · ')) end
   end
   -- The custom template formats the date and title.
   meta['notes_title'] = meta['title']
@@ -755,6 +808,7 @@ function Pandoc(doc)
   S.lectures_index = idx.lectures or {}
 
   doc = render(doc)
+  if FORMAT_HTML then doc = doc:walk { Inlines = glue_punctuation } end
   doc = set_template_meta(doc, config)
   if FORMAT_LATEX and S.kind == 'program' then doc.blocks = keep_formula_with_table(doc.blocks) end
 

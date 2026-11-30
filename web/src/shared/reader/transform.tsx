@@ -14,7 +14,7 @@ import { splitBlockName } from "./block-name.ts";
 import { Block } from "./block.tsx";
 import { adjacentElement, childWithClass, hasClass, textOf } from "./dom-utils.ts";
 import { ProblemFooter } from "./problem-footer.tsx";
-import { Proof } from "./proof.tsx";
+import { Proof, Qed } from "./proof.tsx";
 import { RefLink } from "./references/link.tsx";
 import { columnLabel, headerLabels } from "./table-labels.ts";
 import { TexMath } from "./tex-math.tsx";
@@ -41,7 +41,8 @@ type Handler = (
   replace: Replace,
 ) => ReactElement | undefined;
 
-const LONG_PROOF_CHARS = 700;
+/** A proof of a few lines is printed as in the PDF; a longer one gets a summary line with a toggle. */
+const SHORT_PROOF_CHARS = 400;
 const PART_HEADING = "mt-12 mb-4 border-t border-rule pt-7 text-title2 leading-tight font-bold";
 /** Numbered topics inside a part of a lecture: one step below the part. */
 const TOPIC_HEADING = "mt-11 mb-3 text-title3 leading-snug font-bold text-balance";
@@ -122,26 +123,49 @@ const proofLead = (proofNode: Element): Element | undefined => {
     : undefined;
 };
 
+const isShortProof = (proofNode: Element): boolean => textOf(proofNode).length <= SHORT_PROOF_CHARS;
+
+/** The proof's blocks with the QED mark at the end: in the last paragraph, or after a list or a formula. */
+const withQed = (nodes: readonly DOMNode[], replace: Replace): ReactNode => {
+  const last = nodes.findLast((child): child is Element => child instanceof Element);
+  if (last?.name !== "p") {
+    return [domToReact([...nodes], { replace }), <Qed inline={false} key="qed" />];
+  }
+  const index = nodes.indexOf(last);
+  const paragraph = (
+    <p key="last" {...attributesToProps(last.attribs)}>
+      {domToReact(last.children as DOMNode[], { replace })}
+      <Qed inline />
+    </p>
+  );
+  return [domToReact(nodes.slice(0, index), { replace }), paragraph];
+};
+
 const proof: Handler = (node, _options, replace) => {
+  const children = node.children as DOMNode[];
+  if (isShortProof(node)) {
+    return (
+      <div className="mb-7" data-proof-body="">
+        {withQed(children, replace)}
+      </div>
+    );
+  }
   const lead = proofLead(node);
   const paragraph = lead?.parent;
   // A proof that opens with a list or display math has a paragraph of the lead alone: drop it whole.
   const isLeadOnly = paragraph instanceof Element && textOf(paragraph).trim() === textOf(lead);
-  const body = (node.children as DOMNode[]).filter((child) => !isLeadOnly || child !== paragraph);
+  const body = children.filter((child) => !isLeadOnly || child !== paragraph);
   return (
-    <Proof
-      collapsed={textOf(node).length > LONG_PROOF_CHARS}
-      // Plain text: a reference in the title would turn a tap on the summary into a link or a preview.
-      label={lead === undefined ? undefined : textOf(lead)}
-    >
-      {domToReact(body, { replace })}
-    </Proof>
+    // Plain text: a reference in the title would turn a tap on the summary into a link or a preview.
+    <Proof label={lead === undefined ? undefined : textOf(lead)}>{withQed(body, replace)}</Proof>
   );
 };
 
 const proofLabel: Handler = (node) => {
   const proofNode = node.parent?.parent;
-  const isLead = proofNode instanceof Element && hasClass(proofNode, "nb-proof");
+  // A short proof keeps its run-in label, as in the PDF; a long one shows it in the summary.
+  const isLead =
+    proofNode instanceof Element && hasClass(proofNode, "nb-proof") && !isShortProof(proofNode);
   return isLead && proofLead(proofNode) === node ? <span hidden /> : undefined;
 };
 

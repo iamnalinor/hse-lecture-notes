@@ -98,3 +98,21 @@ it("draws a Markdown table with math in its cells and column alignment", () => {
   expect(cells[0]?.querySelector(".katex")).not.toBeNull();
   expect(cells[1]).toHaveAttribute("data-align", "right");
 });
+
+it.each([false, true])(
+  "keeps punctuation after inline math on the formula's line (streaming: %s)",
+  (isStreaming) => {
+    const view = renderWithApp(
+      <ChatMarkdown
+        isStreaming={isStreaming}
+        onJumpToBlock={vi.fn()}
+        text={String.raw`Пусть $k \in \mathbb{Z}$; тогда $a$, $b$ — числа и $c$ (вот).`}
+      />,
+    );
+    const glued = [...view.container.querySelectorAll(".whitespace-nowrap")];
+    expect(glued.map((node) => node.textContent.slice(-1))).toStrictEqual([";", ","]);
+    expect(glued.every((node) => node.querySelector(".math-inline") !== null)).toBe(true);
+    expect(view.container).toHaveTextContent("тогда");
+    expect(view.container).toHaveTextContent("— числа и");
+  },
+);

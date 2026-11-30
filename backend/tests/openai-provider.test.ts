@@ -129,11 +129,13 @@ test("OpenAI forwards strict topic and parallel choice, ignores Codex proxy and 
       tools: buildMetadataTools(),
       toolChoice: { type: "function", name: "set_topic" },
       parallelToolCalls: true,
+      promptCacheKey: "hse-chat",
       maxResponseChars: 100,
       signal: new AbortController().signal,
       onDelta: () => {},
     })
     .catch((e) => e as Error);
+  expect(body?.prompt_cache_key).toBe("hse-chat");
   expect(error).toBeInstanceOf(Error);
   expect((error as Error).message).toBe("OpenAI API HTTP 400");
   expect(body?.tool_choice).toEqual({ type: "function", name: "set_topic" });

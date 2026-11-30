@@ -337,6 +337,8 @@ export default defineConfig([
             "^flash$",
             "^slogan-",
             "^table-cards$",
+            "^math-numbered$",
+            "^qed(?:-block)?$",
             "^ai-",
             "^is-(?:open|run|on|done|stop|clipped)$",
           ],

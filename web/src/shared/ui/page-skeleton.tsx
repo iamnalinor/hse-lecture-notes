@@ -45,12 +45,12 @@ export const DocSkeleton = () => (
   </div>
 );
 
-/** Home and course pages. */
-export const PageSkeleton = () => (
+/** Home and course pages, as wide as the page that replaces it: the home column is wider. */
+export const PageSkeleton = ({ isHome }: { readonly isHome: boolean }) => (
   <div
     aria-busy="true"
     aria-label="Загрузка"
-    className="mx-auto flex max-w-[1240px] flex-col gap-6 px-4 py-14 sm:px-8"
+    className={`mx-auto flex ${isHome ? "max-w-[1360px]" : "max-w-[1100px]"} flex-col gap-6 px-4 py-14 sm:px-8`}
     role="status"
   >
     <div className={`h-3.5 w-48 ${BAR}`} />

@@ -3,7 +3,8 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import { SelectionAskButton } from "#web/shared/chat/selection/ask-button.tsx";
 
-const { docContext, openWithQuote } = vi.hoisted(() => ({
+const { chatState, docContext, openWithQuote } = vi.hoisted(() => ({
+  chatState: { isOpen: true },
   docContext: { course: "", docId: "" },
   openWithQuote: vi.fn(),
 }));
@@ -12,13 +13,14 @@ vi.mock("#web/shared/chat/session/context.tsx", () => ({
     activeThreadId: "t",
     docContext,
     isConfigured: true,
-    isOpen: true,
+    isOpen: chatState.isOpen,
     openWithQuote,
     quote: null,
   }),
 }));
 
 afterEach(() => {
+  chatState.isOpen = true;
   docContext.docId = "";
   globalThis.getSelection()?.removeAllRanges();
 });
@@ -40,6 +42,34 @@ it("does not mount a quote action when selecting agent steps on a lecture page",
   fireEvent.mouseUp(document);
   await act(() => new Promise((resolve) => globalThis.setTimeout(resolve, 0)));
   expect(document.querySelector(".ai-sel-btn")).toBeNull();
+});
+
+const lemmaTree = () => (
+  <>
+    <div className="prose-notes" data-block-label="Лемма 1" id="lemma">
+      <p>Выделено до загрузки чата</p>
+    </div>
+    <SelectionAskButton />
+  </>
+);
+
+it("offers the quote action for a selection made before the chat was ready", async () => {
+  // Closed chat, unknown page: nothing can be quoted, so no selection listener exists yet.
+  chatState.isOpen = false;
+  const { rerender } = render(lemmaTree());
+  const range = document.createRange();
+  range.selectNodeContents(screen.getByText("Выделено до загрузки чата"));
+  Object.defineProperty(range, "getClientRects", { value: () => [new DOMRect(100, 80, 120, 20)] });
+  globalThis.getSelection()?.addRange(range);
+  // Let the selection's own `selectionchange` pass while the action is inactive.
+  await act(() => new Promise((resolve) => globalThis.setTimeout(resolve, 0)));
+  expect(document.querySelector(".ai-sel-btn")).toBeNull();
+  docContext.docId = "lecture";
+  // The document becomes known with the selection already there: no selection event follows.
+  rerender(lemmaTree());
+  expect(
+    screen.getByRole("button", { name: "Спросить в чате, процитировав выделенное" }),
+  ).toBeVisible();
 });
 
 it.each(["mousedown", "selectionchange"])(
@@ -64,7 +94,7 @@ it.each(["mousedown", "selectionchange"])(
     });
     globalThis.getSelection()?.addRange(range);
     fireEvent.mouseUp(document);
-    const reply = await screen.findByRole("button", { name: "Ответить на выделенный фрагмент" });
+    const reply = await screen.findByRole("button", { name: "Ответить, процитировав выделенное" });
     expect(reply).toHaveStyle({ left: "220px", top: "108px" });
     fireEvent(paragraph, new Event(event, { bubbles: true }));
     expect(document.querySelector(".ai-sel-btn")).toBeNull();
@@ -94,7 +124,7 @@ it("attaches the selected text from a saved assistant answer on the homepage", a
   selection.removeAllRanges();
   selection.addRange(range);
   fireEvent.mouseUp(document);
-  const reply = await screen.findByRole("button", { name: "Ответить на выделенный фрагмент" });
+  const reply = await screen.findByRole("button", { name: "Ответить, процитировав выделенное" });
   expect(reply).toHaveTextContent("Ответить");
   expect(reply.querySelector("svg")).toBeNull();
   fireEvent.click(reply);
@@ -174,3 +204,81 @@ it.each(["ai-answer", "prose-notes"])(
     expect(selection?.toString()).toBe("До x после.");
   },
 );
+
+/** Selects the answer text with the given rects (mutable: a scroll moves them) and waits for the action. */
+const selectAnswer = async (rects: { current: readonly DOMRect[] }): Promise<void> => {
+  render(
+    <>
+      <div data-answer-id="answer">
+        <div className="ai-answer">
+          <p>Выделенный ответ</p>
+        </div>
+      </div>
+      <SelectionAskButton />
+    </>,
+  );
+  const range = document.createRange();
+  range.selectNodeContents(screen.getByText("Выделенный ответ"));
+  Object.defineProperty(range, "getClientRects", { value: () => rects.current });
+  const selection = globalThis.getSelection();
+  selection?.removeAllRanges();
+  selection?.addRange(range);
+  fireEvent.mouseUp(document);
+  await waitForPlacement();
+};
+
+// `selectionchange` and `scroll` place the action again 180 ms after the last change.
+const waitForPlacement = async () =>
+  await act(() => new Promise((resolve) => globalThis.setTimeout(resolve, 300)));
+
+/* After a scroll the action is placed again; a selection scrolled out of the window used to pin it to the top edge. */
+it.each([
+  ["above the window", new DOMRect(100, -400, 120, 20)],
+  ["below the window", new DOMRect(100, 5000, 120, 20)],
+  ["past the right edge", new DOMRect(5000, 80, 120, 20)],
+])("hides the quote action once the selection is scrolled %s", async (_where, offScreen) => {
+  const rects = { current: [new DOMRect(100, 80, 120, 20)] as readonly DOMRect[] };
+  await selectAnswer(rects);
+  expect(document.querySelector(".ai-sel-btn")).not.toBeNull();
+
+  rects.current = [offScreen];
+  fireEvent.scroll(document);
+  await waitForPlacement();
+  expect(document.querySelector(".ai-sel-btn")).toBeNull();
+});
+
+it("anchors the action to the visible part of a selection that runs past both edges", async () => {
+  const visible = new DOMRect(100, 300, 120, 20);
+  await selectAnswer({
+    current: [new DOMRect(100, -400, 120, 20), visible, new DOMRect(100, 5000, 120, 20)],
+  });
+  const pill = document.querySelector<HTMLElement>(".ai-sel-btn");
+  expect(pill?.style.top).toBe(`${visible.bottom + 8}px`);
+});
+
+it.each([
+  [
+    '<span id="eq:trig" class="nb-eq" data-number="11.17"><span>z = r(cos φ + i sin φ)</span></span>',
+    "z = r(cos φ + i sin φ)",
+    { blockId: "eq:trig", label: "Формула (11.17)" },
+  ],
+  ["<span>Текст без заголовка</span>", "Текст без заголовка", { label: "Цитата" }],
+])("names the quote's source by its numbered formula or as a quote", async (html, text, source) => {
+  docContext.docId = "lecture";
+  // Fragment markup from the build, as the reader inserts it.
+  const page = document.createElement("div");
+  page.className = "prose-notes";
+  page.innerHTML = `<p>${html}</p>`;
+  document.body.append(page);
+  render(<SelectionAskButton />);
+  const range = document.createRange();
+  range.selectNodeContents(screen.getByText(text));
+  Object.defineProperty(range, "getClientRects", { value: () => [new DOMRect(100, 80, 120, 20)] });
+  globalThis.getSelection()?.addRange(range);
+  fireEvent.mouseUp(document);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Спросить в чате, процитировав выделенное" }),
+  );
+  expect(openWithQuote).toHaveBeenLastCalledWith(expect.objectContaining(source));
+  page.remove();
+});

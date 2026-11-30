@@ -3,6 +3,7 @@ import { useLocation } from "react-router";
 
 import { threadDisplayTitle } from "#web/domain/chat/model.ts";
 import { getChatSuggestions } from "#web/domain/chat/suggestion-pools.ts";
+import { currentMarkdownUrl } from "#web/domain/paths.ts";
 
 import {
   ArrowRightIcon,
@@ -176,7 +177,9 @@ export const ChatEmptyView = (): JSX.Element => {
   return (
     <div className="ai-empty ai-enter">
       <h2>{title}</h2>
-      {docContext.docId !== "" && <p>Выдели фрагмент материала, чтобы задать вопрос о нём.</p>}
+      {docContext.docId !== "" && (
+        <p>Выдели текст в материале, чтобы спросить о нём: он попадет в чат цитатой.</p>
+      )}
       {quote === null && (
         <div className="ai-sugg">
           {suggestions.map((prompt) => (
@@ -207,13 +210,12 @@ export const ChatEmptyView = (): JSX.Element => {
 const AgentLinkCard = (): JSX.Element => {
   const { pathname } = useLocation();
   const { copyText, isCopied } = useCopyFeedback();
-  const basePath = import.meta.env.BASE_URL.replace(/\/$/u, "");
-  const url = `${globalThis.location.origin}${basePath}${pathname}`.replace(/\/$/u, "");
+  const url = currentMarkdownUrl(globalThis.location.origin, import.meta.env.BASE_URL, pathname);
 
   return (
     <section className="ai-agent">
       <span className="ai-agent-label" id="ai-agent-label">
-        Ссылка для ChatGPT, Claude и других
+        Ссылка для ChatGPT, Claude и других агентов
       </span>
       <div aria-labelledby="ai-agent-label" className="ai-agent-field" role="group">
         {/* The feedback takes the address's place: a tip over the button would be cut by the field. */}

@@ -44,7 +44,7 @@ type BuildCtxArgs = Pick<
   "login" | "retryMessage" | "send" | "setDraft" | "stop"
 > & {
   readonly unsent: ChatMessage | null;
-  readonly leaveThread: (isNewChat: boolean) => void;
+  readonly leaveThread: (isNewChat: boolean, carryFrom?: string) => void;
   readonly detach: () => void;
   /** Quote into the new chat the closed panel opens on (the draft of the page's «no thread yet»). */
   readonly setFreshQuote: (value: ChatQuote) => void;
@@ -100,7 +100,7 @@ const buildContextValue = (a: BuildCtxArgs): ChatContextValue => ({
   isThreadLoading: a.thr.isThreadLoading,
   messages: a.unsent === null ? a.thr.messages : [...a.thr.messages, a.unsent],
   newChat: () => {
-    startNewThread(a, { isCancellingLoad: true });
+    startNewThread(a, { isCancellingLoad: true, isCarryingDraft: true });
   },
   openWithQuote: (nextQuote: ChatQuote) => {
     if (a.isOpen) {

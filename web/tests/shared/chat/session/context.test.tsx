@@ -387,6 +387,24 @@ it.each(["allowance", "stream"])(
   },
 );
 
+const chatWrapper = ({ children }: { readonly children: ReactNode }) => (
+  <MemoryRouter>
+    <ChatProvider>{children}</ChatProvider>
+  </MemoryRouter>
+);
+
+it("keeps the draft when the loading shell's chat is replaced by the page's", () => {
+  const wrapper = chatWrapper;
+  const shell = renderHook(() => useChat(), { wrapper });
+  act(() => {
+    shell.result.current.setDraft("набираю, пока грузится страница");
+  });
+  shell.unmount();
+
+  const page = renderHook(() => useChat(), { wrapper });
+  expect(page.result.current.draft).toBe("набираю, пока грузится страница");
+});
+
 it("keeps the guest draft on login and clears it when switching between accounts", async () => {
   vi.mocked(loginViaTelegram).mockResolvedValueOnce({
     ...allowance,
@@ -1364,6 +1382,31 @@ describe("opening a thread from history", () => {
     });
     expect(chat.current.isThreadFailed).toBe(false);
     expect(chat.current.activeThreadId).toBe("algebra");
+  });
+
+  it("moves the draft and quote of the thread on screen into the new chat", async () => {
+    const chat = await openAlgebra();
+    const quote = { blockId: "def-1", label: "Определение 1.1", tex: "Фрагмент" };
+    act(() => {
+      chat.current.openWithQuote(quote);
+      chat.current.setDraft("Черновик");
+    });
+    act(() => {
+      chat.current.newChat();
+    });
+    expect(chat.current.activeThreadId).toBeNull();
+    expect(chat.current.draft).toBe("Черновик");
+    expect(chat.current.quote).toEqual(quote);
+    vi.mocked(fetchChatThread).mockResolvedValueOnce(
+      withHistory("algebra", [makeUserMsg("Про группы", null, { course: "", docId: "" })]),
+    );
+    await act(async () => {
+      chat.current.selectThread("algebra");
+      await Promise.resolve();
+    });
+    expect(chat.current.activeThreadId).toBe("algebra");
+    expect(chat.current.draft).toBe("");
+    expect(chat.current.quote).toBeNull();
   });
 
   it("starts a new chat out of a failed thread, and a superseded load is not a failure", async () => {

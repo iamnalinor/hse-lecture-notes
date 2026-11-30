@@ -1,7 +1,10 @@
 import { renderToString } from "katex";
+import { useLayoutEffect, useRef } from "react";
 
 import { useMacros } from "#web/api/queries.ts";
 import { withGreekTitles } from "#web/domain/greek.ts";
+
+import { watchEquationTag } from "./equation-tag.ts";
 
 type Props = { readonly display: boolean; readonly tex: string };
 
@@ -36,14 +39,34 @@ const rendered = (tex: string, isDisplay: boolean, macros: Readonly<Record<strin
   return html;
 };
 
+const Formula = ({ display, html }: { readonly display: boolean; readonly html: string }) => (
+  <span
+    className={display ? "math-display" : "math-inline"}
+    // eslint-disable-next-line @eslint-react/dom-no-dangerously-set-innerhtml -- KaTeX output of our own formulas, cached per formula
+    dangerouslySetInnerHTML={{ __html: html }}
+  />
+);
+
+/** A display formula with a number: the wrapper shows the number below when it does not fit (equation-tag.ts). */
+const NumberedFormula = ({ html }: { readonly html: string }) => {
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    return element === null ? undefined : watchEquationTag(element);
+  }, [html]);
+  return (
+    <span className="math-numbered" ref={ref}>
+      <Formula display html={html} />
+    </span>
+  );
+};
+
 /** KaTeX output is our own markup from a trusted source (the build), set as HTML. */
 export const TexMath = ({ display, tex }: Props) => {
   const html = rendered(tex, display, useMacros());
-  return (
-    <span
-      className={display ? "math-display" : "math-inline"}
-      // eslint-disable-next-line @eslint-react/dom-no-dangerously-set-innerhtml -- KaTeX output of our own formulas, cached per formula
-      dangerouslySetInnerHTML={{ __html: html }}
-    />
+  return display && html.includes('class="katex-tag"') ? (
+    <NumberedFormula html={html} />
+  ) : (
+    <Formula display={display} html={html} />
   );
 };

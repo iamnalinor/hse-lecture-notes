@@ -58,7 +58,7 @@ test.use({ colorScheme: "light", reducedMotion: "no-preference" });
 test.describe("phone header", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { height: 740, width: 390 } });
 
-  test("changing theme keeps the scrolled header pinned with a shorter viewport", async ({
+  test("changing theme plays the reveal and keeps the scrolled header pinned with a shorter viewport", async ({
     page,
   }) => {
     await countViewTransitions(page);
@@ -71,7 +71,7 @@ test.describe("phone header", () => {
       .toBeGreaterThan(100);
     await page.getByRole("button", { name: "Темная тема" }).tap();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    await expect(page.locator("html")).not.toHaveAttribute("data-test-transitions", /.+/u);
+    await expect(page.locator("html")).toHaveAttribute("data-test-transitions", "1");
     await expect
       .poll(async () => (await page.locator("[data-site-header]").boundingBox())?.y)
       .toBe(0);

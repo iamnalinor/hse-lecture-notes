@@ -63,6 +63,11 @@ it("Tab inserts suggestion without sending; accepted suggestion stays consumed",
   view.rerender(<ChatComposer />);
   expect(input).not.toHaveAttribute("placeholder", "Объясни подробнее");
 });
+it("asks about the quote when one is attached", () => {
+  state.quote = { label: "Алгебра", tex: "x" };
+  render(<ChatComposer />);
+  expect(screen.getByRole("textbox")).toHaveAttribute("placeholder", "Что непонятно в цитате?");
+});
 it("Shift+Tab, composing Tab and Enter do not accept a placeholder", () => {
   render(<ChatComposer />);
   const input = screen.getByRole("textbox");
