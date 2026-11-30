@@ -179,7 +179,10 @@ export async function findBlocksByIds(
   return verified.results;
 }
 
-/** Resolves an anchor label (as written in the notes) to a block id. */
+/**
+ * Resolves an anchor label (as written in the notes) to a block id. An unanchored block inherits
+ * its section's anchor, so one anchor can name both: the block with content wins over the heading.
+ */
 export async function findBlockIdByAnchor(
   db: TrackedD1,
   course: string,
@@ -191,7 +194,7 @@ export async function findBlockIdByAnchor(
     db
       .prepare(`SELECT id FROM course_blocks
           WHERE course = ? AND anchor_id = ? AND (? IS NULL OR doc_id = ?)
-          ORDER BY (doc_id = ?) DESC, id LIMIT 1`)
+          ORDER BY (doc_id = ?) DESC, block_kind = 'section', id LIMIT 1`)
       .bind(course, anchorId, docId, docId, currentDocId),
   );
   return match?.id ?? null;

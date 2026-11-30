@@ -87,3 +87,13 @@ test("a section too long for one result gives whole blocks and names the rest", 
   expect([...shown, ...omitted]).toEqual(Array.from({ length: 20 }, (_, i) => `thm:lec11:t${i}`));
   for (const b of section.blocks) expect(b.statement_tex.endsWith("x")).toBe(true);
 });
+
+test("a huge section stays within the result: names while they fit, then only a count", async () => {
+  const { read } = await setup(many(1200, 590), outline);
+  const output = await read({ section_id: "sec:a" });
+  expect(output.length).toBeLessThanOrEqual(LIMIT);
+  const section = JSON.parse(output);
+  expect(section.omitted.length).toBeGreaterThan(0);
+  expect(section.more_omitted).toBeGreaterThan(0);
+  expect(section.blocks.length + section.omitted.length + section.more_omitted).toBe(600);
+});

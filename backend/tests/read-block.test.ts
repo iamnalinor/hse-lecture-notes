@@ -32,6 +32,19 @@ function seed() {
       ref(`rem:${i}-${j}`, `ex:${i}`);
     }
   }
+  // An unanchored remark inherits its section's anchor: one ref, two rows.
+  const shared = [
+    ["a-sec", "section", "О курсе"],
+    ["z-rem", "remark", "Формат"],
+  ] as const;
+  for (const [id, kind, title] of shared) {
+    shim.sqlite
+      .query(
+        `INSERT INTO course_blocks (id, course, doc_kind, doc_id, doc_order, block_order, block_kind, anchor_id, section_id, title, statement_tex, proof_tex, lemmas, content_hash, vectorized, updated_at)
+         VALUES (?, 'algebra', 'lecture', '11_lec', 11, 300, ?, 'о-курсе', 'о-курсе', ?, ?, '', '', 'h', 0, 1)`,
+      )
+      .run(`block:${id}`, kind, title, `${title}: текст.`);
+  }
   const runner = new AgentToolRunner({
     env: { DB: shim.asD1() } as Env,
     db: new TrackedD1(shim.asD1()),
@@ -67,4 +80,10 @@ test("the course catalog is one line per document", async () => {
       "11_lec · lecture · 2026-11-18 · Комплексные числа",
     ],
   });
+});
+
+test("a ref shared by a section and its unanchored block reads the block", async () => {
+  const runner = seed();
+  const { output } = await runner.execute("read_block", JSON.stringify({ id: "/algebra/11_lec#о-курсе" }));
+  expect(JSON.parse(output)).toMatchObject({ block_kind: "remark" });
 });

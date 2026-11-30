@@ -50,9 +50,18 @@ const blockLine = (b: DocumentBlockRow) => `${b.anchor_id} · ${b.block_kind} ·
 const tocHint = (course: string, docId: string) =>
   `Это оглавление, а не текст: документ целиком не помещается в один ответ. Раздел целиком: read_document с section_id. Один блок полностью, с доказательством: read_block с id «/${course}/${docId}#метка».`;
 
+/** Adds `item` to `list` when `result` still fits in `budget`; otherwise leaves both as they were. */
+function pushIfFits<T>(result: object, list: T[], item: T, budget: number): boolean {
+  list.push(item);
+  if (JSON.stringify(result).length <= budget) return true;
+  list.pop();
+  return false;
+}
+
 /**
  * A document too long for one result: its sections with one line per block, no statements. Whole
- * sections that do not fit are named in `omitted_sections`.
+ * sections that do not fit are named in `omitted_sections` while the names fit; the rest are
+ * only counted in `more_omitted`.
  */
 function tableOfContents(
   header: { course: string; doc_id: string },
@@ -75,36 +84,37 @@ function tableOfContents(
     how_to_read: tocHint(header.course, header.doc_id),
     sections: [] as typeof sections,
     omitted_sections: [] as Array<{ id: string; title: string }>,
+    more_omitted: 0,
   };
   for (const section of sections) {
-    result.sections.push(section);
-    if (JSON.stringify(result).length > budget) {
-      result.sections.pop();
-      result.omitted_sections.push({ id: section.id, title: section.title });
+    if (pushIfFits(result, result.sections, section, budget)) continue;
+    const omitted = { id: section.id, title: section.title };
+    if (result.more_omitted > 0 || !pushIfFits(result, result.omitted_sections, omitted, budget)) {
+      result.more_omitted += 1;
     }
   }
   return JSON.stringify(result);
 }
 
-/** A section too long for one result: whole blocks while they fit, the rest named in `omitted`. */
+/**
+ * A section too long for one result: whole blocks while they fit, the rest named in `omitted` while
+ * the names fit, and only counted in `more_omitted` after that.
+ */
 function sectionInParts(header: object, blocks: DocumentBlockRow[], budget: number): string {
   const result = {
     ...header,
     blocks: [] as ReturnType<typeof compactBlock>[],
     omitted: [] as Array<{ anchor_id: string; block_kind: string; title: string }>,
+    more_omitted: 0,
     how_to_read:
-      "Раздел не поместился целиком. Блоки из omitted читай через read_block или по подразделам через read_document с section_id.",
+      "Раздел не поместился целиком. Блоки из omitted читай через read_block; если more_omitted больше нуля, остальные блоки без названий — читай подразделы через read_document с section_id.",
   };
   for (const b of blocks) {
+    const isOmitting = result.omitted.length > 0 || result.more_omitted > 0;
+    if (!isOmitting && pushIfFits(result, result.blocks, compactBlock(b), budget)) continue;
     const omitted = { anchor_id: b.anchor_id, block_kind: b.block_kind, title: b.title };
-    if (result.omitted.length) {
-      result.omitted.push(omitted);
-      continue;
-    }
-    result.blocks.push(compactBlock(b));
-    if (JSON.stringify(result).length > budget) {
-      result.blocks.pop();
-      result.omitted.push(omitted);
+    if (result.more_omitted > 0 || !pushIfFits(result, result.omitted, omitted, budget)) {
+      result.more_omitted += 1;
     }
   }
   return JSON.stringify(result);
