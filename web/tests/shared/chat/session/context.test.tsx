@@ -1384,6 +1384,31 @@ describe("opening a thread from history", () => {
     expect(chat.current.activeThreadId).toBe("algebra");
   });
 
+  it("moves the draft and quote of the thread on screen into the new chat", async () => {
+    const chat = await openAlgebra();
+    const quote = { label: "Ответ", messageId: "a1", tex: "Фрагмент" };
+    act(() => {
+      chat.current.openWithQuote(quote);
+      chat.current.setDraft("Черновик");
+    });
+    act(() => {
+      chat.current.newChat();
+    });
+    expect(chat.current.activeThreadId).toBeNull();
+    expect(chat.current.draft).toBe("Черновик");
+    expect(chat.current.quote).toEqual(quote);
+    vi.mocked(fetchChatThread).mockResolvedValueOnce(
+      withHistory("algebra", [makeUserMsg("Про группы", null, { course: "", docId: "" })]),
+    );
+    await act(async () => {
+      chat.current.selectThread("algebra");
+      await Promise.resolve();
+    });
+    expect(chat.current.activeThreadId).toBe("algebra");
+    expect(chat.current.draft).toBe("");
+    expect(chat.current.quote).toBeNull();
+  });
+
   it("starts a new chat out of a failed thread, and a superseded load is not a failure", async () => {
     const chat = await openAlgebra();
     await failToOpenCalculus(chat);

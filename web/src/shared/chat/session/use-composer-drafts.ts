@@ -123,6 +123,22 @@ const carriedOrInitial = (owner: null | number, page: string): Store => {
     : { ...store, page, revision: store.revision + 1, migration: null };
 };
 
+const leaveThread = (prev: Store, newChat: null | { carryFrom: string | undefined }): Store => {
+  const next = { ...prev, revision: prev.revision + 1, migration: null };
+  if (newChat === null) {
+    return next;
+  }
+  const freshKey = scope(prev.page, null);
+  const cleared = changeDraft(next, freshKey, empty);
+  const fromKey = newChat.carryFrom === undefined ? null : scope(prev.page, newChat.carryFrom);
+  const old = fromKey === null ? undefined : prev.drafts.get(fromKey);
+  if (fromKey === null || old === undefined || isEmpty(old)) {
+    return cleared;
+  }
+  const withoutText = changeDraft(cleared, fromKey, { ...old, text: "", quote: null });
+  return changeDraft(withoutText, freshKey, { ...empty, text: old.text, quote: old.quote });
+};
+
 export const useComposerDrafts = (page: string, user: ChatUser | null) => {
   const owner = user?.id ?? null;
   const [store, setStore] = useState(() => carriedOrInitial(owner, page));
@@ -194,11 +210,9 @@ export const useComposerDrafts = (page: string, user: ChatUser | null) => {
           : { ...prev, migration: { ...prev.migration, resume: null } },
       );
     },
-    leaveThread: (isNewChat: boolean) => {
-      setStore((prev) => {
-        const next = { ...prev, revision: prev.revision + 1, migration: null };
-        return isNewChat ? changeDraft(next, scope(page, null), empty) : next;
-      });
+    /** `carryFrom`: the new chat takes the text and quote of that thread's draft, which is removed. */
+    leaveThread: (isNewChat: boolean, carryFrom?: string) => {
+      setStore((prev) => leaveThread(prev, isNewChat ? { carryFrom } : null));
     },
   };
 };
