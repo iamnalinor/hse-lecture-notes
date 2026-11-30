@@ -78,30 +78,45 @@ date: 2026-12-10
 4. Если старшие члены не сокращаются (например, $x + \sqrt{x^2 + \dots}$ при $x \to +\infty$), неопределенности нет: предел бесконечный.
 
 ::: {.problem #prob:kr2:infinity-ratio}
-Найди $\lim\limits_{x \to +\infty}$ и $\lim\limits_{x \to -\infty}$ функции $\dfrac{2x^3 - 1}{\sqrt{x^6 + x + 1}}$.
+Найди пределы функции $\dfrac{2x^3 - 1}{\sqrt{x^6 + x + 1}}$:
+
+- (а) при $x \to +\infty$;
+- (б) при $x \to -\infty$.
 :::
 
 ::: solution
 $\sqrt{x^6 + x + 1} = |x|^3 \sqrt{1 + x^{-5} + x^{-6}}$, и корень справа стремится к $1$. Делим числитель и знаменатель на $|x|^3$:
 $$\frac{2x^3 - 1}{\sqrt{x^6 + x + 1}} = \frac{2\frac{x^3}{|x|^3} - \frac{1}{|x|^3}}{\sqrt{1 + x^{-5} + x^{-6}}}.$$
-При $x > 0$ имеем $\frac{x^3}{|x|^3} = 1$, при $x < 0$ — $-1$.
 
-*Ответ:* $2$ при $x \to +\infty$ и $-2$ при $x \to -\infty$.
+(а) При $x > 0$ имеем $\frac{x^3}{|x|^3} = 1$.
+
+(б) При $x < 0$ имеем $\frac{x^3}{|x|^3} = -1$.
+
+*Ответ:*
+
+- (а) $2$;
+- (б) $-2$.
 :::
 
 ::: {.problem #prob:kr2:infinity-conjugate}
-Найди $\lim\limits_{x \to +\infty}$ и $\lim\limits_{x \to -\infty}$ функции $x + \sqrt{x^2 + 4x + 1}$.
+Найди пределы функции $x + \sqrt{x^2 + 4x + 1}$:
+
+- (а) при $x \to +\infty$;
+- (б) при $x \to -\infty$.
 :::
 
 ::: solution
-*При $x \to +\infty$* оба слагаемых стремятся к $+\infty$, предел равен $+\infty$.
+(а) При $x \to +\infty$ оба слагаемых стремятся к $+\infty$, предел равен $+\infty$.
 
-*При $x \to -\infty$* неопределенность $-\infty + \infty$. *Ключ:* домножим на сопряженное:
+(б) При $x \to -\infty$ неопределенность $-\infty + \infty$. *Ключ:* домножим на сопряженное:
 $$x + \sqrt{x^2 + 4x + 1} = \frac{x^2 - (x^2 + 4x + 1)}{x - \sqrt{x^2 + 4x + 1}} = \frac{-4x - 1}{x - \sqrt{x^2 + 4x + 1}}.$$
 При $x < 0$ имеем $\sqrt{x^2 + 4x + 1} = |x|\sqrt{1 + \frac4x + \frac1{x^2}} = -x\sqrt{1 + \frac4x + \frac1{x^2}}$. Делим числитель и знаменатель на $x$:
 $$\frac{-4 - \frac1x}{1 + \sqrt{1 + \frac4x + \frac1{x^2}}} \to \frac{-4}{1 + 1} = -2.$$
 
-*Ответ:* $+\infty$ при $x \to +\infty$ и $-2$ при $x \to -\infty$.
+*Ответ:*
+
+- (а) $+\infty$;
+- (б) $-2$.
 :::
 
 Еще задачи: [-@prob:lec09:asymptotes].
@@ -227,17 +242,23 @@ $$\frac{\ln u}{x} \to 2, \qquad u^{1/x} = e^{\frac{\ln u}{x}} \to e^2$$
 5. Упростите производную, прежде чем подставлять точку: слагаемые часто сокращаются.
 
 ::: {.problem #prob:kr2:derivative-tangent}
-Найдите производную функции $y = x \arcsin\dfrac x2 + \sqrt{4 - x^2}$ на $(-2;\ 2)$ и уравнение касательной к её графику в точке с абсциссой $1$.
+Дана функция $y = x \arcsin\dfrac x2 + \sqrt{4 - x^2}$.
+
+- (а) Найдите её производную на $(-2;\ 2)$.
+- (б) Найдите уравнение касательной к её графику в точке с абсциссой $1$.
 :::
 
 ::: solution
-По правилу произведения и производной сложной функции
+(а) По правилу произведения и производной сложной функции
 $$\left(x \arcsin\frac x2\right)' = \arcsin\frac x2 + x \cdot \frac{1}{\sqrt{1 - x^2/4}} \cdot \frac12 = \arcsin\frac x2 + \frac{x}{\sqrt{4 - x^2}},$$
 так как $2\sqrt{1 - \frac{x^2}{4}} = \sqrt{4 - x^2}$. Далее $\left(\sqrt{4 - x^2}\right)' = \frac{-2x}{2\sqrt{4 - x^2}} = -\frac{x}{\sqrt{4 - x^2}}$. Слагаемые с корнем сокращаются: $y' = \arcsin\frac x2$.
 
-В точке $1$: $y(1) = \arcsin\frac12 + \sqrt3 = \frac\pi6 + \sqrt3$, $y'(1) = \frac\pi6$. Касательная: $y = \frac\pi6 + \sqrt3 + \frac\pi6(x - 1) = \frac\pi6 x + \sqrt3$.
+(б) В точке $1$: $y(1) = \arcsin\frac12 + \sqrt3 = \frac\pi6 + \sqrt3$, $y'(1) = \frac\pi6$. Касательная: $y = \frac\pi6 + \sqrt3 + \frac\pi6(x - 1) = \frac\pi6 x + \sqrt3$.
 
-*Ответ:* $y' = \arcsin\frac x2$; касательная $y = \frac\pi6 x + \sqrt3$.
+*Ответ:*
+
+- (а) $y' = \arcsin\frac x2$;
+- (б) касательная $y = \frac\pi6 x + \sqrt3$.
 :::
 
 ::: {.problem #prob:kr2:log-diff}
@@ -282,7 +303,7 @@ $$f(-2) = -3, \qquad f(-1) = 8, \qquad f(2) = -19, \qquad f(3) = -8.$$
 :::
 
 ::: solution
-Функция определена и непрерывна на $\R$. При $x \ne 0$ имеем $\left(\sqrt[3]{x^2}\right)' = \left(\sqrt[3]{x}^{\,2}\right)' = 2\sqrt[3]{x} \cdot \frac{1}{3\sqrt[3]{x^2}} = \frac{2}{3\sqrt[3]{x}}$ (пример [-@ex:lec12:chain] (e)), и
+Функция определена и непрерывна на $\R$. При $x \ne 0$ имеем $\left(\sqrt[3]{x^2}\right)' = \left(\sqrt[3]{x}^{\,2}\right)' = 2\sqrt[3]{x} \cdot \frac{1}{3\sqrt[3]{x^2}} = \frac{2}{3\sqrt[3]{x}}$ (пример [-@ex:lec12:chain] (д)), и
 $$f'(x) = \frac{2(x - 5)}{3\sqrt[3]{x}} + \sqrt[3]{x^2} = \frac{2(x - 5) + 3x}{3\sqrt[3]{x}} = \frac{5(x - 2)}{3\sqrt[3]{x}}.$$
 *Ключ:* точка $0$ тоже критическая. Разностное отношение $\frac{f(h) - f(0)}{h} = \frac{h - 5}{\sqrt[3]{h}}$ стремится к $\mp\infty$ при $h \to \pm 0$, производной в нуле нет. Критические точки: $0$ и $2$.
 
