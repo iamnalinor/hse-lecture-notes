@@ -253,19 +253,22 @@ $$X = \{a \in A \mid a \notin \varphi(a)\}.$$
 :::
 
 ::: {.problem #prob:lec18:product-power}
-Докажи пункт 4 теоремы [-@thm:lec18:arithmetic]: $\chi(f) = (\pi_1 \circ f, \pi_2 \circ f)$ — биекция из $(A \times B)^C$ в $A^C \times B^C$. Опиши $\chi(f)$ для $C = \{0, 1\}$, $A = B = \N$, $f(0) = (3, 5)$, $f(1) = (4, 4)$.
+- (а) Докажи пункт 4 теоремы [-@thm:lec18:arithmetic]: $\chi(f) = (\pi_1 \circ f, \pi_2 \circ f)$ — биекция из $(A \times B)^C$ в $A^C \times B^C$.
+- (б) Опиши $\chi(f)$ для $C = \{0, 1\}$, $A = B = \N$, $f(0) = (3, 5)$, $f(1) = (4, 4)$.
 :::
 
 ::: solution
-$\pi_1\colon A \times B \to A$ и $\pi_2\colon A \times B \to B$ — функции, поэтому для $f\colon C \to A \times B$ имеем $\pi_1 \circ f \in A^C$, $\pi_2 \circ f \in B^C$ (утверждение [-@prop:lec17:comp-values]), и $\chi(f) \in A^C \times B^C$. По тому же утверждению $(\pi_1 \circ f)(c)$ — первая компонента пары $f(c)$, $(\pi_2 \circ f)(c)$ — вторая.
+(а) $\pi_1\colon A \times B \to A$ и $\pi_2\colon A \times B \to B$ — функции, поэтому для $f\colon C \to A \times B$ имеем $\pi_1 \circ f \in A^C$, $\pi_2 \circ f \in B^C$ (утверждение [-@prop:lec17:comp-values]), и $\chi(f) \in A^C \times B^C$. По тому же утверждению $(\pi_1 \circ f)(c)$ — первая компонента пары $f(c)$, $(\pi_2 \circ f)(c)$ — вторая.
 
 *Инъективность.* Пусть $\chi(f) = \chi(g)$, то есть $\pi_1 \circ f = \pi_1 \circ g$ и $\pi_2 \circ f = \pi_2 \circ g$ (лемма [-@lem:lec15:pair]). Тогда для каждого $c \in C$ у пар $f(c)$ и $g(c)$ совпадают обе компоненты, и $f(c) = g(c)$ по той же лемме. По лемме [-@lem:lec17:equality] $f = g$.
 
 *Сюръективность.* *Ключ:* пару функций склеиваем в одну функцию со значениями-парами. Для $(g_1, g_2) \in A^C \times B^C$ положим $f(c) = (g_1(c), g_2(c))$; это функция $C \to A \times B$, и $\pi_i(f(c)) = g_i(c)$, то есть $\chi(f) = (g_1, g_2)$.
 
-Для числового примера: $g_1 = \pi_1 \circ f$ собирает первые компоненты $3$ и $4$, $g_2 = \pi_2 \circ f$ — вторые, $5$ и $4$.
+(б) Для числового примера: $g_1 = \pi_1 \circ f$ собирает первые компоненты $3$ и $4$, $g_2 = \pi_2 \circ f$ — вторые, $5$ и $4$.
 
-*Ответ:* $\chi(f) = (g_1, g_2)$, где $g_1(0) = 3$, $g_1(1) = 4$, $g_2(0) = 5$, $g_2(1) = 4$.
+*Ответ:*
+
+- (б) $\chi(f) = (g_1, g_2)$, где $g_1(0) = 3$, $g_1(1) = 4$, $g_2(0) = 5$, $g_2(1) = 4$.
 :::
 
 ::: {.problem #prob:lec18:diagonal}
@@ -295,15 +298,18 @@ $\pi_1\colon A \times B \to A$ и $\pi_2\colon A \times B \to B$ — функц�
 :::
 
 ::: {.problem #prob:lec18:chain}
-Докажи, что $(\N^\N)^\N \sim \N^\N$ и $\N^\N \times \N^\N \sim \N^\N$, не строя биекций явно.
+Докажи, не строя биекций явно, что:
+
+- (а) $(\N^\N)^\N \sim \N^\N$;
+- (б) $\N^\N \times \N^\N \sim \N^\N$.
 :::
 
 ::: solution
 *Ключ:* переписываем выражение так, чтобы показатель или основание стало произведением, а потом заменяем $\N \times \N$ на $\N$ по примеру [-@ex:lec18:n2].
 
-Первое: по пункту 5 теоремы [-@thm:lec18:arithmetic] (при $A = B = C = \N$) $(\N^\N)^\N \sim \N^{\N \times \N}$. Так как $\N \times \N \sim \N$, по пункту 1 (часть $C^A \sim C^B$) $\N^{\N \times \N} \sim \N^\N$. По транзитивности (лемма [-@lem:lec18:equiv]) $(\N^\N)^\N \sim \N^\N$.
+(а) По пункту 5 теоремы [-@thm:lec18:arithmetic] (при $A = B = C = \N$) $(\N^\N)^\N \sim \N^{\N \times \N}$. Так как $\N \times \N \sim \N$, по пункту 1 (часть $C^A \sim C^B$) $\N^{\N \times \N} \sim \N^\N$. По транзитивности (лемма [-@lem:lec18:equiv]) $(\N^\N)^\N \sim \N^\N$.
 
-Второе: по пункту 4 (при $A = B = C = \N$) $(\N \times \N)^\N \sim \N^\N \times \N^\N$, а по пункту 1 (часть $A^C \sim B^C$) $(\N \times \N)^\N \sim \N^\N$. По симметричности и транзитивности $\N^\N \times \N^\N \sim \N^\N$.
+(б) По пункту 4 (при $A = B = C = \N$) $(\N \times \N)^\N \sim \N^\N \times \N^\N$, а по пункту 1 (часть $A^C \sim B^C$) $(\N \times \N)^\N \sim \N^\N$. По симметричности и транзитивности $\N^\N \times \N^\N \sim \N^\N$.
 
 Словами: последовательность последовательностей можно закодировать одной последовательностью, а пару последовательностей — одной, перемежая их члены.
 :::
