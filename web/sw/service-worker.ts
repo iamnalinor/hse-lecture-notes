@@ -1,40 +1,30 @@
 /// <reference lib="webworker" />
-/**
-Offline support. `scripts/build-sw.ts` bundles this into `dist/sw.js` with the build's VERSION
-inlined (the manifest itself is a separate file, so the worker that browsers re-check every
-minute stays tiny). Any change of any file changes VERSION → the page offers to reload.
-
-- install: fetch the manifest of this version; download the shell and shared data whose content
-  changed since the cached copy into a staging cache (the old worker keeps serving meanwhile);
-- activate: drop cached files whose content changed or that are gone, move the staged files in;
-- fetch: navigations to a page this version knows get the cached app shell, unless `sw.js` on the
-  network has changed (checked for up to 1.5 s); then, and for a page this version does not know (a
-  new lecture), the page comes from the network, and that tab gets everything from the network
-  until it adopts the new worker (`sw-registration.ts`); known files are served from the cache and cached
-  on first use (lecture notes are never downloaded until opened, or until the page downloads all of
-  them: «Скачать все» or the background download on Wi-Fi, whose requests carry BACKGROUND_HEADER
-  and go to the network at low priority); PDFs and the rest go to network.
-*/
+/** The build inlines only the version in the worker and keeps the manifest separate.
+Install stages changed shared files while the current worker serves requests. Activation replaces
+them and removes obsolete entries. Known document paths use the cached shell. A newer worker
+or an unknown route sends the tab to the network until it adopts the update.
+Documents are cached on demand, and background download requests use a lower priority. */
 import {
   BACKGROUND_HEADER,
-  CACHE_NAME,
   type CachedHashes,
+  cacheNames,
   contentHash,
   HASH_HEADER,
   knownPages,
   MANIFEST_PATH,
   type OfflineManifest,
   pageOf,
-  STAGE_PREFIX,
   stalePaths,
 } from "../src/domain/offline.ts";
+import { importLegacyRoot } from "./legacy-cache.ts";
 import { checkForUpdate, hasNewerDeploy } from "./update-check.ts";
 
 declare const self: ServiceWorkerGlobalScope;
 declare const VERSION: string;
 
-const STAGE = `${STAGE_PREFIX}${VERSION}`;
 const SCOPE = new URL(self.registration.scope);
+const { main: CACHE_NAME, stagePrefix: STAGE_PREFIX } = cacheNames(SCOPE.pathname);
+const STAGE = `${STAGE_PREFIX}${VERSION}`;
 const SHELL = "index.html";
 /** How long a navigation waits for the page from the network before the cached shell. */
 const NAVIGATION_TIMEOUT_MS = 4000;
@@ -119,6 +109,7 @@ const install = async (): Promise<void> => {
     throw new Error(`manifest ${manifest.version}, worker ${VERSION}`);
   }
   const [main, stage] = await Promise.all([caches.open(CACHE_NAME), caches.open(STAGE)]);
+  await importLegacyRoot(main, SCOPE, manifest);
   await stage.put(urlOf(MANIFEST_PATH), response);
   await Promise.all(
     manifest.precache.map(async (path) => {
@@ -163,11 +154,8 @@ const activate = async (): Promise<void> => {
     await moveStaged(main);
   }
   const names = await caches.keys();
-  await Promise.all(
-    names
-      .filter((name) => name.startsWith(STAGE_PREFIX))
-      .map(async (name) => await caches.delete(name)),
-  );
+  const stages = names.filter((name) => name.startsWith(STAGE_PREFIX));
+  await Promise.all(stages.map(async (name) => await caches.delete(name)));
   await self.clients.claim();
 };
 
@@ -349,7 +337,12 @@ self.addEventListener("fetch", (event) => {
   const { request } = event;
   const url = new URL(request.url);
   const isInScope = url.origin === SCOPE.origin && url.pathname.startsWith(SCOPE.pathname);
-  if (!isInScope || request.method !== "GET" || url.pathname.endsWith(".pdf")) {
+  if (
+    !isInScope ||
+    request.method !== "GET" ||
+    url.pathname.endsWith(".pdf") ||
+    url.pathname.startsWith("/v1/")
+  ) {
     return;
   }
   if (request.mode === "navigate") {

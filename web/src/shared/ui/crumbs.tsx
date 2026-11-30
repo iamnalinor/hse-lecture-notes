@@ -5,7 +5,6 @@ import { paths } from "#web/domain/paths.ts";
 type Props = {
   readonly course: string;
   readonly courseName: string;
-  /** The page itself: «Лекция 4», «Теория». */
   readonly current: string;
 };
 

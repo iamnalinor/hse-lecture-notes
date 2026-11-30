@@ -28,15 +28,22 @@ const SKIPPED = new Set([
   "robots.txt",
   "sitemap.xml",
   "sw.js",
+  // changes with every build: in the manifest it would make every deploy an update of the shell
+  "version.json",
   MANIFEST_PATH,
 ]);
 // Per-page copies of the shell (`algebra/…/index.html`) for static hosting: navigations get the one shell.
 const PAGE_SHELL = /^(?!data\/).+\/index\.html$/u;
-const SHARED_DATA = new Set(["data/courses.json", "data/index.json", "data/katex-macros.json"]);
+const SHARED_DATA = new Set([
+  "data/courses.json",
+  "data/curriculum.json",
+  "data/index.json",
+  "data/katex-macros.json",
+]);
 // Browsers that run service workers all take woff2: the woff/ttf fallbacks of KaTeX are not precached.
 const PRECACHED_ASSET = /^assets\/.+\.(?:css|js|woff2)$/u;
-// data/<course>/<doc>/… (a lecture, the theory, the program, a prep) and data/<course>/glossary.json
-const DOC_FILE = /^data\/(?<course>[^/]+)\/(?:(?<doc>[^/]+)\/.+|glossary\.json)$/u;
+// data/<course>/<doc>/… (a lecture, the theory, the program, a prep)
+const DOC_FILE = /^data\/(?<course>[^/]+)\/(?<doc>[^/]+)\/.+$/u;
 
 const encode = (text: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(text);
 
@@ -61,10 +68,10 @@ const docsOf = (paths: readonly string[]): OfflineDoc[] => {
   const byId = new Map<string, { files: string[]; kind: OfflineDocKind }>();
   for (const file of paths) {
     const groups = DOC_FILE.exec(file)?.groups;
-    if (groups?.["course"] === undefined) {
+    const doc = groups?.["doc"];
+    if (doc === undefined || groups?.["course"] === undefined) {
       continue;
     }
-    const doc = groups["doc"] ?? "glossary";
     const id = `${groups["course"]}/${doc}`;
     const entry = byId.get(id) ?? { files: [], kind: offlineDocKind(doc) };
     entry.files.push(file);
@@ -89,7 +96,7 @@ const files: Record<string, string> = Object.fromEntries(
 );
 const docs = docsOf(paths);
 const docFiles = new Set(docs.flatMap((doc) => doc.files));
-// Pages serves gzip: the size on the wire, not on disk, is what «Скачать все» costs.
+// Pages serves gzip, so the download estimate uses the compressed size.
 const sizes: Record<string, number> = Object.fromEntries(
   paths.flatMap((file, index): [string, number][] => {
     const bytes = contents[index];

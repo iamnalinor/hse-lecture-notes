@@ -5,6 +5,7 @@ import type { LectureEntry } from "#web/domain/schemas.ts";
 import { shortDate } from "#web/domain/dates.ts";
 import { paths } from "#web/domain/paths.ts";
 import { PdfLink } from "#web/shared/ui/pdf-link.tsx";
+import { SyncedTitle } from "#web/shared/ui/synced-mark.tsx";
 
 type Props = {
   readonly course: string;
@@ -13,6 +14,7 @@ type Props = {
   readonly lectures: readonly LectureEntry[];
 };
 
+/** The title link covers the whole row (`tr` is `relative`), so a click anywhere on it opens the lecture. */
 const CELL = "border-b border-rule px-2 py-3.5 align-baseline text-body sm:px-3";
 
 export const LectureTable = ({ course, current, lectures }: Props) => (
@@ -33,7 +35,7 @@ export const LectureTable = ({ course, current, lectures }: Props) => (
       </thead>
       <tbody>
         {lectures.map((lecture) => (
-          <tr className="hover:bg-wash/60" key={lecture.weekId}>
+          <tr className="group relative hover:bg-wash/60" key={lecture.weekId}>
             <td
               className={`${CELL} w-11 font-semibold tabular-nums ${lecture.weekId === current ? "text-def" : "text-muted"}`}
             >
@@ -46,17 +48,18 @@ export const LectureTable = ({ course, current, lectures }: Props) => (
             </td>
             <td className={CELL}>
               <Link
-                className="text-body/snug text-ink no-underline hover:text-def"
+                className="absolute inset-0 focus-visible:outline-2 focus-visible:outline-brand"
                 to={paths.lecture(course, lecture.weekId)}
               >
-                {lecture.title}
+                <span className="sr-only">{lecture.title}</span>
               </Link>
+              <SyncedTitle synced={lecture.synced} title={lecture.title} />
               {/* The date column does not fit on a phone: the date moves under the title. */}
               <span className="mt-1 block text-footnote text-muted tabular-nums sm:hidden">
                 {shortDate(lecture.date)}
               </span>
             </td>
-            <td className={`${CELL} w-16`}>
+            <td className={`${CELL} relative z-10 w-16`}>
               <PdfLink course={course} docId={lecture.weekId} variant="chip" />
             </td>
           </tr>

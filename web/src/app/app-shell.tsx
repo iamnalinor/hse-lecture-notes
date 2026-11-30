@@ -1,7 +1,8 @@
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 import { Outlet, ScrollRestoration, useLocation, useNavigation } from "react-router";
 
 import { isDocumentPath } from "#web/domain/paths.ts";
+import { HomeStart } from "#web/features/home/introduction.tsx";
 import { BackBar } from "#web/shared/layout/back-bar.tsx";
 import { SiteFooter } from "#web/shared/layout/site-footer.tsx";
 import { TopBar } from "#web/shared/layout/top-bar.tsx";
@@ -10,19 +11,39 @@ import { useUpdateOnNavigation } from "#web/shared/offline/update-on-navigation.
 import { useCanonicalUrl } from "#web/shared/ui/canonical-url.ts";
 import { DocSkeleton, PageSkeleton } from "#web/shared/ui/page-skeleton.tsx";
 
-const Skeleton = ({ pathname }: { readonly pathname: string }) =>
-  isDocumentPath(pathname) ? <DocSkeleton /> : <PageSkeleton />;
+import { LazyChat } from "./lazy-chat.tsx";
+
+const Skeleton = ({ pathname }: { readonly pathname: string }) => {
+  if (pathname === "/" || pathname === import.meta.env.BASE_URL) {
+    return <HomeStart />;
+  }
+  return isDocumentPath(pathname) ? <DocSkeleton /> : <PageSkeleton />;
+};
 
 /** The first paint, while the page code of the entry route is still loading. */
 export const ShellFallback = () => (
   <div className="flex min-h-screen flex-col bg-paper text-ink">
     <TopBar />
-    <main className="flex-1">
+    {/* As tall as the screen, like `AppShell`'s: the footer stays below the fold instead of where the page will be. */}
+    <main className="min-h-dvh flex-1">
       <Skeleton pathname={useLocation().pathname} />
     </main>
     <SiteFooter />
   </div>
 );
+
+/**
+True until the first route change. The entry page is already on screen when React takes over (the prerendered
+HTML, then `ShellFallback`), so fading it in from transparent would blink the whole page once after load.
+*/
+const useIsEntryPage = (pathname: string): boolean => {
+  const [entry] = useState(pathname);
+  const [hasLeft, setHasLeft] = useState(false);
+  if (!hasLeft && pathname !== entry) {
+    setHasLeft(true);
+  }
+  return !hasLeft;
+};
 
 /**
 The skeleton appears the moment a link is clicked: while the route code loads (`navigation`) and,
@@ -34,6 +55,7 @@ export const AppShell = () => {
   const navigation = useNavigation();
   const pending = navigation.location?.pathname;
   const isSwitching = pending !== undefined && pending !== location.pathname;
+  const isEntryPage = useIsEntryPage(location.pathname);
   useCanonicalUrl(location.pathname);
   useUpdateOnNavigation();
 
@@ -59,12 +81,15 @@ export const AppShell = () => {
           <Skeleton pathname={pending} />
         ) : (
           <Suspense fallback={<Skeleton pathname={location.pathname} />} key={location.pathname}>
-            <Outlet />
+            <div data-page={isEntryPage ? "entry" : ""}>
+              <Outlet />
+            </div>
           </Suspense>
         )}
       </main>
       <SiteFooter />
       <BackBar />
+      <LazyChat />
       <ScrollRestoration />
     </div>
   );

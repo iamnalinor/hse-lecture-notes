@@ -92,9 +92,8 @@ const adopt = (worker: ServiceWorker, onGiveUp: () => void): void => {
     cancel();
     worker.postMessage({ type: "skip-waiting" });
   };
-  // Not while the page still loads through the old worker: Chrome then stops that worker mid-request,
-  // the new one may never activate, and the next page load hangs. Once the page is idle (or the
-  // reader clicks «Скачать все») the switch is like a press of «Обновить».
+  // Wait for the page to finish loading. Switching mid-request can stop the old worker
+  // before it completes the request and leave the next page load hanging.
   const cancel = whenPageSettled(switchNow);
   store.hurry = switchNow;
   if (store.isHurried) {
@@ -168,10 +167,8 @@ const watchForUpdates = (registration: ServiceWorkerRegistration): void => {
   });
 };
 
-/**
-«Обновить» in another tab activates the new worker for every tab: this one has to reload too —
-unless it is the switch this page asked for, or the page already runs the new code.
-*/
+/** A worker update in another tab requires a reload unless this page already runs the new code
+or initiated the switch itself. */
 const watchControllerChange = (): void => {
   let previous = navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener("controllerchange", () => {
@@ -194,9 +191,11 @@ const watchControllerChange = (): void => {
   });
 };
 
-const unregisterAll = async (): Promise<void> => {
+const unregisterDevWorker = async (): Promise<void> => {
+  const scope = new URL(import.meta.env.BASE_URL, globalThis.location.origin).href;
   const registrations = await navigator.serviceWorker.getRegistrations();
-  await Promise.all(registrations.map(async (registration) => await registration.unregister()));
+  const own = registrations.find((registration) => registration.scope === scope);
+  await own?.unregister();
 };
 
 /** Listeners first, so that no event is missed while the worker answers about freshness. */
@@ -234,7 +233,7 @@ export const registerServiceWorker = async (): Promise<void> => {
     return;
   }
   if (!isOfflineSupported()) {
-    await unregisterAll();
+    await unregisterDevWorker();
     return;
   }
   const base = import.meta.env.BASE_URL;
@@ -272,10 +271,8 @@ const switchWorker = (load: () => void): void => {
   waiting.postMessage({ type: "skip-waiting" });
 };
 
-/**
-Resolves once downloads through the worker get saved: at once, except on a fresh page before its
-quiet switch. `hurry` (a click on «Скачать все»): the page is loaded, switch without waiting for idle.
-*/
+/** Wait for the worker that can cache this page's downloads.
+A manual download can request the switch before the page is idle. */
 export const whenOnOwnWorker = async (options: { readonly hurry: boolean }): Promise<void> => {
   if (options.hurry) {
     store.isHurried = true;
@@ -284,7 +281,6 @@ export const whenOnOwnWorker = async (options: { readonly hurry: boolean }): Pro
   await store.ownWorker;
 };
 
-/** «Обновить»: switches to the waiting worker and reloads. */
 export const applyUpdate = (): void => {
   switchWorker(() => {
     globalThis.location.reload();

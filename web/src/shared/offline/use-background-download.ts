@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { OfflineManifest } from "#web/domain/offline.ts";
 
 import { downloadAll } from "#web/api/offline-cache.ts";
+import { isDesktopDevice } from "#web/domain/connection.ts";
 
 import {
   currentConnection,
@@ -17,7 +18,7 @@ import { whenOnOwnWorker } from "./sw-registration.ts";
 const finishedVersions = new Set<string>();
 
 type Options = {
-  /** «Скачать все» runs (or ran): it takes over. */
+  /** A manual download takes precedence over the background download. */
   readonly isManual: boolean;
   /** `undefined` until known, or when the page has no controlling worker to store the files. */
   readonly manifest: OfflineManifest | undefined;
@@ -33,6 +34,7 @@ export const useIsSavingInBackground = ({ isManual, manifest }: Options): boolea
     }
     const stop = scheduleBackgroundDownload({
       connection: currentConnection(),
+      isDesktop: isDesktopDevice(),
       onPhase: (phase) => {
         setIsRunning(phase === "running");
         if (phase === "done" || phase === "failed") {

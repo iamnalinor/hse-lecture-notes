@@ -1,5 +1,14 @@
 export type CourseId = "aiya" | "algebra" | "calculus" | "discrete";
 
+export const COURSE_SYMBOLS = {
+  determinant: "\\det A",
+  divisibility: "a \\mid b",
+  limit: "\\lim a_n",
+  pointer: "\\texttt{*p++}",
+} as const;
+
+export type CourseSymbol = (typeof COURSE_SYMBOLS)[keyof typeof COURSE_SYMBOLS];
+
 export type CourseInfo = {
   readonly id: CourseId;
   readonly name: string;
@@ -8,10 +17,9 @@ export type CourseInfo = {
   /** The lecturer's profile on hse.ru. */
   readonly lecturerUrl: string;
   readonly weekday: string;
-  /** «Лекции по средам» */
   readonly weekdayDative: string;
   /** TeX shown in the corner of the course card. */
-  readonly symbol: string;
+  readonly symbol: CourseSymbol;
   readonly summary: string;
 };
 
@@ -24,7 +32,7 @@ export const COURSES: readonly CourseInfo[] = [
     short: "Алгебра",
     summary:
       "Матрицы и метод Гаусса, определители, обратная матрица, ранг и системы линейных уравнений; комплексные числа и многочлены; векторы, прямые и плоскости в пространстве; начала общей алгебры.",
-    symbol: String.raw`\det A`,
+    symbol: COURSE_SYMBOLS.determinant,
     weekday: "Среда",
     weekdayDative: "средам",
   },
@@ -36,7 +44,7 @@ export const COURSES: readonly CourseInfo[] = [
     short: "Матан",
     summary:
       "Логика и индукция, пределы последовательностей, точные грани и критерий Коши; предел и непрерывность функции; производная, теоремы о среднем, исследование функций, правило Лопиталя и формула Тейлора.",
-    symbol: String.raw`\lim a_n`,
+    symbol: COURSE_SYMBOLS.limit,
     weekday: "Пятница",
     weekdayDative: "пятницам",
   },
@@ -48,7 +56,7 @@ export const COURSES: readonly CourseInfo[] = [
     short: "Дискра",
     summary:
       "Высказывания и предикаты, индукция, делимость и сравнения по модулю; множества, отношения и функции, мощность множеств; комбинаторика, порядки и эквивалентности.",
-    symbol: String.raw`a \mid b`,
+    symbol: COURSE_SYMBOLS.divisibility,
     weekday: "Пятница",
     weekdayDative: "пятницам",
   },
@@ -60,7 +68,7 @@ export const COURSES: readonly CourseInfo[] = [
     short: "АиАЯ",
     summary:
       "Теория алгоритмов: машина Тьюринга, универсальная машина, алгоритмическая неразрешимость; язык C изнутри; базовые структуры данных и алгоритмы: списки, деревья, хеш-таблицы, сортировка и поиск.",
-    symbol: String.raw`\texttt{*p++}`,
+    symbol: COURSE_SYMBOLS.pointer,
     weekday: "Вторник",
     weekdayDative: "вторникам",
   },

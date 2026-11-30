@@ -1,7 +1,6 @@
 \NeedsTeXFormat{LaTeX2e}
 \ProvidesPackage{notes}[2026/10/14 Конспекты ПИ ФКН ВШЭ]
-% Единый стиль конспектов и теории курсов. Конспекты сами окружений не определяют:
-% всё, что нужно, генерирует filters/notes.lua из Markdown-разметки (context/markup.md).
+% filters/notes.lua generates the environments from Markdown (context/markup.md).
 
 \input{fonts.tex}
 \RequirePackage{amsmath,amssymb,amsthm,mathtools}
@@ -24,7 +23,7 @@
 \allowdisplaybreaks[2]
 \setcounter{secnumdepth}{-\maxdimen}
 
-% ---------------------------------------------------------------- цвета
+% Colors
 \definecolor{nbdef}{HTML}{2B5797}
 \definecolor{nbthm}{HTML}{9C4F12}
 \definecolor{nbex}{HTML}{2E7D4F}
@@ -35,7 +34,7 @@
 \definecolor{nbcorner}{HTML}{C76A00}
 \definecolor{nblink}{HTML}{1F4E9C}
 
-% ---------------------------------------------------------------- метаданные (шапка, markup.md §1)
+% Document metadata (context/markup.md §1)
 \newcommand{\course}[1]{\def\nbcourse{#1}}
 \newcommand{\coursename}[1]{\def\nbcoursename{#1}}
 \newcommand{\lecturenumber}[1]{\def\nblecturenumber{#1}}
@@ -44,7 +43,7 @@
 \newcommand{\nbheaderline}[1]{\def\nbheader{#1}}
 \nbheaderline{}
 
-% ---------------------------------------------------------------- колонтитул
+% Running footer
 \pagestyle{fancy}
 \fancyhf{}
 \fancyhead[L]{\small\color{black!65}\nbheader}
@@ -52,7 +51,7 @@
 \renewcommand{\headrulewidth}{0.4pt}
 \fancypagestyle{plain}{}
 
-% ---------------------------------------------------------------- заголовки
+% Headings
 \titleformat{\section}{\Large\bfseries}{}{0pt}{}
 \titleformat{\subsection}{\large\bfseries}{}{0pt}{}
 \titleformat{\subsubsection}{\normalsize\bfseries}{}{0pt}{}
@@ -67,7 +66,7 @@
   \vspace{1em}%
   \endgroup}
 
-% ---------------------------------------------------------------- блоки (markup.md §3)
+% Blocks (context/markup.md §3)
 \tcbset{
   nb/base/.style={enhanced, breakable, before skip=0.7em, after skip=0.7em,
     left=6pt, right=6pt, top=4pt, bottom=4pt, parbox=false,
@@ -88,7 +87,7 @@
   nb/tag-reminder/.style={},
 }
 \newcommand{\nbanchor}[1]{\if\relax\detokenize{#1}\relax\else\phantomsection\label{#1}\fi}
-% #1 стиль, #2 пометка (slug), #3 метка; заголовок ставит \nbhead в начале первого абзаца
+% Arguments are style, tag slug, and label. \nbhead starts the first paragraph.
 \newenvironment{nbblock}[3]{%
   \begin{tcolorbox}[nb/#1, nb/tag-#2]\nbanchor{#3}}{%
   \end{tcolorbox}}
@@ -96,15 +95,14 @@
 
 \renewcommand{\qedsymbol}{$\square$}
 \newenvironment{nbproof}[1]{\begin{proof}[#1]}{\end{proof}}
-\newenvironment{nbanswer}{\par}{\par}
 \newenvironment{nbanswers}{\par\medskip\needspace{4\baselineskip}\noindent\textbf{Ответы}\par\nopagebreak}{\par}
 
-% ---------------------------------------------------------------- рисунки (markup.md §7)
-% рисунок и подпись не разрываются страницей: всё в одном minipage
+% Figures (context/markup.md §7)
+% Use a minipage to keep each figure with its caption.
 \newenvironment{nbfigure}{\par\medskip\noindent\begin{minipage}{\linewidth}\centering}{\end{minipage}\par\medskip}
 \newcommand{\nbfigcaption}[2]{\par\smallskip{\small\textbf{Рис.~#1.} #2\par}}
 
-% ---------------------------------------------------------------- ссылки
+% Links
 \RequirePackage{hyperref}
 \hypersetup{colorlinks=true, linkcolor=nblink, urlcolor=nblink, citecolor=nblink,
   bookmarksnumbered=false, pdfencoding=auto}

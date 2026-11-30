@@ -8,7 +8,6 @@ export const shortDate = (iso: string): string => {
 
 const MONTHS = ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
 
-/** `2026-10-23` → `23 окт` (a lecture's day on a button) */
 export const dayMonth = (iso: string): string => {
   const match = ISO_DATE.exec(iso);
   const month = MONTHS[Number(match?.[1]) - 1];
@@ -21,6 +20,16 @@ const DAY_MS = 86_400_000;
 export const addDays = (iso: string, days: number): string => {
   const time = Date.parse(iso);
   return Number.isNaN(time) ? iso : new Date(time + days * DAY_MS).toISOString().slice(0, 10);
+};
+
+/** The Monday of the ISO day's week: `2026-11-20` (Fri) → `2026-11-16`. Not a date → as is. */
+export const weekStart = (iso: string): string => {
+  const time = Date.parse(iso);
+  if (Number.isNaN(time)) {
+    return iso;
+  }
+  const weekday = (new Date(time).getUTCDay() + 6) % 7;
+  return addDays(iso, -weekday);
 };
 
 const MOSCOW_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Moscow" });

@@ -8,11 +8,23 @@ deep links (`/algebra/04_sep23_determinant_properties/`) work properly:
   previews and search engines see a real page; a lecture, the theory, the program and a prep carry
   their whole text (`fragment.html`) for clients that do not run scripts.
 
-The same list of pages becomes `sitemap.xml` and `llms.txt` (with `robots.txt` beside them).
+The same list of pages becomes `sitemap.xml` and `llms.txt` (with `robots.txt` beside them), and every
+page gets its Markdown at `<path>.md`. Dates come from git: the first and the last commit of a page's
+source (a shallow clone has no history, then the pages carry no dates rather than wrong ones).
 */
-import { COURSE_DOC_DESCRIPTIONS, courseDocTitle } from "../src/domain/course-docs.ts";
-import { type CourseInfo, COURSES } from "../src/domain/courses.ts";
-import { prepDescription } from "../src/domain/preps.ts";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+
+import {
+  COURSE_DOC_DESCRIPTIONS,
+  COURSE_DOC_ORDER,
+  COURSE_DOCS,
+  type CourseDocId,
+  courseDocTitle,
+} from "../src/domain/course-docs.ts";
+import { type CourseId, type CourseInfo, COURSES, findCourse } from "../src/domain/courses.ts";
+import { pdfFile } from "../src/domain/paths.ts";
+import { isPrepId, prepDescription, prepGoal } from "../src/domain/preps.ts";
 import { CatalogSchema } from "../src/domain/schemas.ts";
 import {
   escapeHtml,
@@ -21,14 +33,66 @@ import {
   headTags,
   type LlmsSection,
   llmsTxt,
+  markdownUrl,
+  pageOgImagePath,
+  pageUrl,
   robotsTxt,
   SITE_DESCRIPTION,
   SITE_NAME,
   sitemapXml,
   type SitePage,
+  snippet,
 } from "../src/domain/seo.ts";
+import { HomeStart } from "../src/features/home/introduction.tsx";
+import { commonCovers, type CourseContents } from "./og/common.ts";
+import { renderCards } from "./og/render.ts";
 
 const dist = new URL("../dist/", import.meta.url);
+const repo = new URL("../../", import.meta.url);
+const imageBase = process.env["PREVIEW_URL"];
+
+const git = (...args: string[]): string =>
+  Bun.spawnSync(["git", ...args], { cwd: repo.pathname }).stdout.toString();
+
+type SourceDates = { readonly created: string; readonly modified: string };
+
+/** First and last commit date of every Markdown source, from one `git log` over the content folders. */
+const gitDates = (): Map<string, SourceDates> => {
+  const dates = new Map<string, SourceDates>();
+  if (git("rev-parse", "--is-shallow-repository").trim() !== "false") {
+    console.warn("git history is shallow or missing: pages get no dates");
+    return dates;
+  }
+  const log = git(
+    "log",
+    "--format=%x00%cI",
+    "--name-only",
+    "--",
+    "notes",
+    "theory",
+    "prep",
+    "program",
+  );
+  // Newest commit first: the first date seen is the last change, the last one seen is the creation.
+  for (const commit of log.split("\0").slice(1)) {
+    const [date = "", ...files] = commit.split("\n").filter((line) => line !== "");
+    for (const file of files) {
+      const known = dates.get(file);
+      dates.set(file, { created: date, modified: known?.modified ?? date });
+    }
+  }
+  return dates;
+};
+const sourceDates = gitDates();
+const withDates = (page: SitePage): SitePage => {
+  const known = page.source === undefined ? undefined : sourceDates.get(page.source);
+  return known === undefined ? page : { ...page, ...known };
+};
+const newest = (pages: readonly SitePage[]): string | undefined =>
+  pages
+    .map((page) => page.modified)
+    .filter((date) => date !== undefined)
+    .toSorted((a, b) => Date.parse(b) - Date.parse(a))[0];
 
 const shell = await Bun.file(new URL("index.html", dist)).text();
 
@@ -36,6 +100,7 @@ const TITLE = /<title>.*?<\/title>/u;
 const DESCRIPTION = /(<meta name="description" content=")[^"]*(")/u;
 const OG_DESCRIPTION = /(<meta property="og:description" content=")[^"]*(")/u;
 const OG_TITLE = /(<meta property="og:title" content=")[^"]*(")/u;
+const homeStart = `<div data-home-start><div class="h-[61px] border-b border-rule" aria-hidden="true"></div>${renderToStaticMarkup(createElement(HomeStart))}</div>`;
 const ROOT = '<div id="root">';
 
 /** Replaces the part of the shell that the pattern finds; a missing tag fails the build. */
@@ -66,7 +131,7 @@ const articleOf = async (page: SitePage): Promise<string | undefined> => {
 
 const render = async (page: SitePage, children: readonly SitePage[] = []): Promise<string> => {
   const article = await articleOf(page);
-  const [title, text] = [escapeHtml(page.name), escapeHtml(page.description)];
+  const [title, text] = [escapeHtml(page.name), escapeHtml(snippet(page.description))];
   const isHome = page.route === "";
   const fullTitle = isHome ? SITE_NAME : `${title} — ${SITE_NAME}`;
   const steps: [RegExp | string, (open: string, close: string) => string][] = [
@@ -74,8 +139,8 @@ const render = async (page: SitePage, children: readonly SitePage[] = []): Promi
     [DESCRIPTION, (open, close) => `${open}${text}${close}`],
     [OG_DESCRIPTION, (open, close) => `${open}${text}${close}`],
     [OG_TITLE, (open, close) => `${open}${isHome ? SITE_NAME : title}${close}`],
-    ["</head>", () => `  ${headTags(page)}\n  </head>`],
-    [ROOT, () => `${ROOT}${fallbackBody(page, { article, children })}`],
+    ["</head>", () => `  ${headTags(page, imageBase)}\n  </head>`],
+    [ROOT, () => `${ROOT}${isHome ? homeStart : ""}${fallbackBody(page, { article, children })}`],
   ];
   let html = shell;
   for (const [pattern, replace] of steps) {
@@ -106,19 +171,42 @@ const notFound: SitePage = {
 };
 await Bun.write(
   new URL("404.html", dist),
-  replaceIn(shell, ROOT, () => `${ROOT}${fallbackBody(notFound)}`),
+  replaceIn(shell, ROOT, () => `${ROOT}${fallbackBody(notFound, { isNotFound: true })}`),
 );
 
 const catalogFile = Bun.file(new URL("data/courses.json", dist));
 if (!(await catalogFile.exists())) {
   // CI checks of web/ build without notes data; Pages always has it (and its smoke test checks a copy).
+  await Bun.write(new URL("index.html", dist), await render(home));
   console.log("dist/404.html written; no data/courses.json, page shells skipped");
   process.exit(0);
 }
 const catalog = CatalogSchema.parse(await catalogFile.json());
 
-/** Pages of one course, the course page first; only documents that exist (a copy of a missing one would be a 200 for nothing). */
-const coursePages = async ({ id: course, name, summary }: CourseInfo): Promise<SitePage[]> => {
+/** Documents a course has; a copy of a missing one would be a 200 for nothing. */
+const presentDocs = async (course: CourseId): Promise<CourseDocId[]> => {
+  const docs: CourseDocId[] = [];
+  for (const doc of COURSE_DOC_ORDER) {
+    if (await isPresent(`data/${course}/${doc}/meta.json`)) {
+      docs.push(doc);
+    }
+  }
+  return docs;
+};
+
+const contents = new Map<CourseId, CourseContents>(
+  await Promise.all(
+    COURSES.map(
+      async ({ id }): Promise<[CourseId, CourseContents]> => [
+        id,
+        { docs: await presentDocs(id), preps: (catalog.preps[id] ?? []).map((prep) => prep.id) },
+      ],
+    ),
+  ),
+);
+
+/** Pages of one course, the course page first. */
+const coursePages = ({ id: course, name, summary }: CourseInfo): SitePage[] => {
   const coursePage: SitePage = {
     crumbs: [],
     description: `Конспекты лекций по курсу «${name}», ПИ ФКН ВШЭ 2026/27. ${summary}`,
@@ -129,68 +217,103 @@ const coursePages = async ({ id: course, name, summary }: CourseInfo): Promise<S
     source: undefined,
   };
   const inCourse = { crumbs: [{ name, route: course }], image: course };
-  const docs = [];
-  for (const doc of ["theory", "program"] as const) {
-    if (await isPresent(`data/${course}/${doc}/meta.json`)) {
-      docs.push({
-        ...inCourse,
-        description: `${name}: ${COURSE_DOC_DESCRIPTIONS[doc]}`,
-        name: courseDocTitle(name, doc),
-        pdf: `pdf/${course}-${doc}.pdf`,
-        route: `${course}/${doc}`,
-        source: `${doc}/${course}.md`,
-      });
-    }
-  }
-  if (await isPresent(`data/${course}/glossary.json`)) {
-    docs.push({
-      ...inCourse,
-      description: `${name}: термины курса по лекциям`,
-      name: `${name}: глоссарий`,
-      pdf: undefined,
-      route: `${course}/glossary`,
-      source: undefined,
-    });
-  }
+  // The document's name is the same in every course, so the course name is the cover's title.
+  const docs = (contents.get(course)?.docs ?? []).map((doc) => ({
+    ...inCourse,
+    cover: { note: COURSE_DOCS[doc], title: name },
+    description: `${name}: ${COURSE_DOC_DESCRIPTIONS[doc]}`,
+    name: courseDocTitle(name, doc),
+    pdf: `pdf/${pdfFile(course, doc)}`,
+    route: `${course}/${doc}`,
+    source: `${doc}/${course}.md`,
+  }));
   const preps = (catalog.preps[course] ?? []).map(({ id, title }) => ({
     ...inCourse,
+    cover: { note: name, title: isPrepId(id) && !id.startsWith("quiz-") ? prepGoal(id) : title },
     description: `${name}: ${prepDescription(id)}`,
     name: title,
-    pdf: `pdf/${course}-${id}.pdf`,
+    pdf: `pdf/${pdfFile(course, id)}`,
     route: `${course}/${id}`,
     source: `prep/${course}/${id}.md`,
   }));
   const lectures = (catalog.lectures[course] ?? []).map(({ lecture, title, weekId }) => ({
     ...inCourse,
+    cover: { note: `${name} · Лекция ${String(lecture)}`, title },
     description: `Конспект лекции ${String(lecture)} по курсу «${name}» (ПИ ФКН ВШЭ): ${title}`,
     name: `${name}, лекция ${String(lecture)}: ${title}`,
-    pdf: `pdf/${course}-${weekId}.pdf`,
+    pdf: `pdf/${pdfFile(course, weekId)}`,
     route: `${course}/${weekId}`,
     source: `notes/${course}/${weekId}.md`,
   }));
-  return [coursePage, ...lectures, ...docs, ...preps];
+  const children = [...lectures, ...docs, ...preps].map((page) => withDates(page));
+  return [{ ...coursePage, modified: newest(children) }, ...children];
 };
 
-const sections: LlmsSection[] = await Promise.all(
-  COURSES.map(async (course) => ({ pages: await coursePages(course), title: course.name })),
-);
+/** A page as Markdown: its source with front matter, or for a course page the list of its pages. */
+const markdownOf = async (page: SitePage, children: readonly SitePage[]): Promise<string> => {
+  if (page.source !== undefined) {
+    return await Bun.file(new URL(page.source, repo)).text();
+  }
+  return [
+    `# ${page.name}`,
+    "",
+    `> ${page.description}`,
+    "",
+    `Страница: ${pageUrl(page.route)}`,
+    "",
+    ...children.map(
+      (child) => `- [${child.name}](${markdownUrl(child.route)}): ${child.description}`,
+    ),
+    "",
+  ].join("\n");
+};
+
+const sections: LlmsSection[] = COURSES.map((course) => ({
+  pages: coursePages(course),
+  title: course.name,
+}));
 const pages = sections.flatMap((section) => section.pages);
+await renderCards([
+  ...commonCovers(contents, dist),
+  ...pages
+    .map((page) =>
+      page.cover === undefined
+        ? undefined
+        : {
+            card: {
+              ...page.cover,
+              isDocument: true,
+              symbol: findCourse(page.image)?.symbol,
+              titleSize: 80,
+            },
+            output: new URL(pageOgImagePath(page), dist),
+          },
+    )
+    .filter((image) => image !== undefined),
+]);
+const site: SitePage = { ...home, modified: newest(pages) };
+const llms = llmsTxt(home.description, sections);
 await Promise.all([
   (async () => {
-    await Bun.write(new URL("index.html", dist), await render(home));
+    await Bun.write(new URL("index.html", dist), await render(site));
   })(),
+  Bun.write(new URL("index.md", dist), llms),
   // The course page comes first in its section and lists the Markdown of the rest.
   ...sections.flatMap((section) => {
     const [coursePage, ...children] = section.pages;
     return section.pages.map(async (page) => {
       const html = await (page === coursePage ? render(page, children) : render(page));
       await Bun.write(new URL(`${page.route}/index.html`, dist), html);
+      await Bun.write(
+        new URL(`${page.route}.md`, dist),
+        await markdownOf(page, page === coursePage ? children : []),
+      );
     });
   }),
-  Bun.write(new URL("sitemap.xml", dist), sitemapXml([home, ...pages])),
+  Bun.write(new URL("sitemap.xml", dist), sitemapXml([site, ...pages])),
   Bun.write(new URL("robots.txt", dist), robotsTxt()),
-  Bun.write(new URL("llms.txt", dist), llmsTxt(home.description, sections)),
+  Bun.write(new URL("llms.txt", dist), llms),
 ]);
 console.log(
-  `dist/404.html, ${String(pages.length)} page shells, sitemap.xml, robots.txt and llms.txt written`,
+  `dist/404.html, ${String(pages.length)} page shells with .md, sitemap.xml, robots.txt and llms.txt written`,
 );

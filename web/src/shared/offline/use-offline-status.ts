@@ -137,7 +137,7 @@ export const useOfflineStatus = (): OfflineStatus => {
   });
 
   const isBackground = useIsSavingInBackground({
-    // «idle»: «Скачать все» was never pressed in this tab; once it was, it is in charge.
+    // Once a manual download starts, its state drives the indicator for this tab.
     isManual: download.status !== "idle",
     manifest: isControlled ? manifest : undefined,
   });

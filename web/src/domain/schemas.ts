@@ -8,6 +8,8 @@ const LectureEntrySchema = z
   .object({
     date: z.string(),
     lecture: z.number(),
+    /** Front matter `synced`: what the note was checked against (this year's lecture, seminars); empty if nothing. */
+    synced: z.array(z.enum(["lecture", "seminars"])).default([]),
     title: z.string(),
     week_id: z.string(),
   })
@@ -15,39 +17,65 @@ const LectureEntrySchema = z
 export type LectureEntry = z.infer<typeof LectureEntrySchema>;
 
 /**
-A page that prepares for a test or a colloquium (`prep/<course>/krN.md`, `colloqN.md`): `id` is `kr1`,
-`colloq1`…, `date` is the test day (for a colloquium — the first day of its window),
+A page that prepares for a test, a colloquium or a quiz (`prep/<course>/krN.md`, `colloqN.md`,
+`quiz-<slug>.md`): `id` is `kr1`, `colloq1`, `quiz-o-symbols`…, `quizNumber` and `topic` — the number and topic
+of a quiz (front matter `quiz_number`, `quiz_topic`, only quizzes have them), `date` is the test day (for a colloquium — the first day of its window),
 `activeUntil` — the last day the test is shown as upcoming (front matter `active_until`, the test day
 by default), `highlightFrom` — the first day the prep is drawn in the accent colour, through `activeUntil`
 (front matter `highlight_from`, two weeks before `date` by default), `cheatsheets` — print variants of its cheatsheet PDF (`1side`, `2side`), empty when there is none,
+A prep without `date` (an event not announced yet) has none of the three days: see `undatedPreps`.
 `bank` — the page has a ticket bank (`bank.json`, see `TicketBankSchema`) and shows the ticket generator.
 */
-/** Default accent lead before the event day; the build uses the same (`HIGHLIGHT_DAYS` in `scripts/build.py`). */
+/** Default accent lead before the event day; the build uses the same (`HIGHLIGHT_DAYS` in `scripts/notes_build/site_data.py`). */
 const HIGHLIGHT_DAYS = 14;
 
 const PrepEntrySchema = z
   .object({
-    active_until: z.string().optional(),
+    active_until: z.string().nullish(),
     bank: z.boolean().optional(),
     cheatsheets: z.array(z.string()).default([]),
-    date: z.string(),
+    date: z.string().nullish(),
     highlight_from: z.string().nullish(),
     id: z.string(),
+    quiz_number: z.number().nullish(),
+    quiz_topic: z.string().nullish(),
     title: z.string(),
   })
-  .transform(({ active_until: activeUntil, highlight_from: highlightFrom, ...rest }) => ({
-    ...rest,
-    activeUntil: activeUntil ?? rest.date,
-    highlightFrom: highlightFrom ?? addDays(rest.date, -HIGHLIGHT_DAYS),
-  }));
+  .transform(
+    ({
+      active_until: activeUntil,
+      date,
+      highlight_from: highlightFrom,
+      quiz_number: quizNumber,
+      quiz_topic: quizTopic,
+      ...rest
+    }) => {
+      const named = {
+        ...rest,
+        ...(!(quizNumber === null || quizNumber === undefined) && { quizNumber }),
+        ...(!(quizTopic === null || quizTopic === undefined) && { topic: quizTopic }),
+      };
+      // No `date`: the event is not announced yet, the page is there to study from in advance.
+      return date === null || date === undefined
+        ? named
+        : {
+            ...named,
+            activeUntil: activeUntil ?? date,
+            date,
+            highlightFrom: highlightFrom ?? addDays(date, -HIGHLIGHT_DAYS),
+          };
+    },
+  );
 export type PrepEntry = z.infer<typeof PrepEntrySchema>;
 
 export const CatalogSchema = z.object({
   lectures: z.record(z.string(), z.array(LectureEntrySchema)),
   preps: z.record(z.string(), z.array(PrepEntrySchema)).default({}),
-  /** Courses that have the «План учебной дисциплины» page (`program/<course>.md`). */
+  /** Courses with a syllabus in `program/<course>.md`. */
   programs: z.array(z.string()).default([]),
 });
+
+export type Catalog = z.infer<typeof CatalogSchema>;
 
 const LabelTypeSchema = z.enum([
   "axiom",
@@ -96,23 +124,6 @@ export const DocMetaSchema = z
   })
   .transform(({ date_ru: dateRu, ...rest }) => ({ ...rest, dateRu }));
 export type DocMeta = z.infer<typeof DocMetaSchema>;
-
-const GlossaryEntrySchema = z
-  .object({
-    def_html: z.string(),
-    lecture: z.number(),
-    term: z.string(),
-    term_html: z.string(),
-    week_id: z.string(),
-  })
-  .transform(({ def_html: defHtml, term_html: termHtml, week_id: weekId, ...rest }) => ({
-    ...rest,
-    defHtml,
-    termHtml,
-    weekId,
-  }));
-export type GlossaryEntry = z.infer<typeof GlossaryEntrySchema>;
-export const GlossarySchema = z.array(GlossaryEntrySchema);
 
 /** `search.json`: the plain text of every document, one entry per section or block. */
 const SearchEntrySchema = z.object({
@@ -174,7 +185,7 @@ export const MacrosSchema = z.record(z.string(), z.string());
 const OfflineDocSchema = z.object({
   files: z.array(z.string()),
   id: z.string(),
-  kind: z.enum(["glossary", "notes", "prep", "program", "theory"]),
+  kind: z.enum(["notes", "prep", "program", "theory"]),
 });
 
 export const OfflineManifestSchema = z.object({

@@ -1,9 +1,9 @@
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
 
+import { CurriculumSchema } from "#web/domain/curriculum.ts";
 import {
   CatalogSchema,
   DocMetaSchema,
-  GlossarySchema,
   LabelIndexSchema,
   MacrosSchema,
   SearchIndexSchema,
@@ -19,6 +19,14 @@ export const catalogQuery = queryOptions({
   ...STATIC,
   queryFn: async () => await fetchJson("courses.json", CatalogSchema),
   queryKey: ["catalog"],
+});
+
+/** The study plan under the home page: an optional file, so a failed load simply hides the section. */
+export const curriculumQuery = queryOptions({
+  ...STATIC,
+  queryFn: async () => await fetchJson("curriculum.json", CurriculumSchema),
+  queryKey: ["curriculum"],
+  retry: false,
 });
 
 export const labelIndexQuery = queryOptions({
@@ -39,13 +47,6 @@ export const searchIndexQuery = queryOptions({
   queryFn: async () => await fetchJson("search.json", SearchIndexSchema),
   queryKey: ["search"],
 });
-
-export const glossaryQuery = (course: string) =>
-  queryOptions({
-    ...STATIC,
-    queryFn: async () => await fetchJson(`${course}/glossary.json`, GlossarySchema),
-    queryKey: ["glossary", course],
-  });
 
 export const docMetaQuery = (course: string, docId: string) =>
   queryOptions({
@@ -72,7 +73,6 @@ export const ticketBankQuery = (course: string, prepId: string) =>
 export const useCatalog = () => useSuspenseQuery(catalogQuery).data;
 export const useLabelIndex = () => useSuspenseQuery(labelIndexQuery).data;
 export const useMacros = () => useSuspenseQuery(macrosQuery).data;
-export const useGlossary = (course: string) => useSuspenseQuery(glossaryQuery(course)).data;
 export const useDocMeta = (course: string, docId: string) =>
   useSuspenseQuery(docMetaQuery(course, docId)).data;
 export const useFragment = (course: string, docId: string) =>

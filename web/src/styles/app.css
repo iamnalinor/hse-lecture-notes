@@ -2,10 +2,31 @@
 @import "katex/dist/katex.min.css";
 @import "./fonts.css";
 @import "./prose.css";
+@import "./chat-controls.css";
+@import "./chat-frame.css";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-/* Palette «Тихая бумага»: near-white neutral paper, graphite at night; the warm hue is left to theorems. */
+/* On phones the persistent header button returns to chat after following a source link. */
+html {
+  --top-bar-height: calc(3.5rem + 1px);
+  scroll-padding-top: var(--top-bar-height);
+}
+@media (min-width: 40rem) {
+  html {
+    --top-bar-height: calc(3.75rem + 1px);
+  }
+}
+[data-site-header] {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+}
+.ai-toc {
+  top: var(--top-bar-height);
+  max-height: calc(100dvh - var(--top-bar-height));
+}
+
 :root {
   color-scheme: light;
   --paper: #fafaf8;
@@ -64,11 +85,15 @@
   --org-fill: color-mix(in srgb, var(--org) 80%, var(--ink));
   --org-fill-hover: color-mix(in srgb, var(--org) 70%, var(--ink));
   --on-org-fill: var(--paper);
+  /* Study-plan bars: the share of the category colour in the strongest bar. Dark ink stays readable on a
+  light theme's 72%, light ink on the dark theme's 50% (both ≥ 4.5:1). */
+  --plan-max: 72%;
 }
 
 :root[data-theme="dark"] {
   --org-fill: var(--org);
   --org-fill-hover: color-mix(in srgb, var(--org) 85%, var(--ink));
+  --plan-max: 50%;
 }
 
 /*
@@ -76,6 +101,18 @@ One type scale for the whole site (the steps of Apple's text styles, adapted): e
 one of these. The notes body is 18px in `prose.css`. The default Tailwind sizes are switched off, so a
 stray `text-sm` does nothing instead of adding an eleventh size.
 */
+/* Expand a 40px control to a 44px touch target. Include the 1px border in the -3px inset.
+   Use relative positioning. Isolation and z-index keep the target below nested controls. */
+@utility hit-44 {
+  isolation: isolate;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -3px;
+    z-index: -1;
+  }
+}
+
 @theme {
   --text-*: initial;
   --text-caption: 12px;
@@ -90,6 +127,8 @@ stray `text-sm` does nothing instead of adding an eleventh size.
   --text-title3--line-height: 26px;
   --text-title2: 24px;
   --text-title2--line-height: 30px;
+  --text-headline: 28px;
+  --text-headline--line-height: 34px;
   --text-title1: 32px;
   --text-title1--line-height: 38px;
   --text-large: 40px;
@@ -179,6 +218,45 @@ stray `text-sm` does nothing instead of adding an eleventh size.
     outline: 2px solid var(--def);
     outline-offset: 2px;
   }
+
+  :root {
+    --scroll-thumb: oklch(0.708 0 0 / 0.5);
+    --scroll-thumb-hover: oklch(0.708 0 0 / 0.7);
+  }
+  :root[data-theme="dark"] {
+    --scroll-thumb: oklch(0.556 0 0 / 0.5);
+    --scroll-thumb-hover: oklch(0.556 0 0 / 0.7);
+  }
+  /* Only over classic scrollbars: a custom ::-webkit-scrollbar turns macOS overlay bars into permanent
+  ones (index.html sets data-scrollbars). */
+  :root[data-scrollbars="classic"]::-webkit-scrollbar,
+  :root[data-scrollbars="classic"] ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  :root[data-scrollbars="classic"]::-webkit-scrollbar-track,
+  :root[data-scrollbars="classic"] ::-webkit-scrollbar-track,
+  :root[data-scrollbars="classic"]::-webkit-scrollbar-corner,
+  :root[data-scrollbars="classic"] ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  :root[data-scrollbars="classic"]::-webkit-scrollbar-thumb,
+  :root[data-scrollbars="classic"] ::-webkit-scrollbar-thumb {
+    background: var(--scroll-thumb);
+    border-radius: 4px;
+    transition: background-color 160ms ease;
+  }
+  :root[data-scrollbars="classic"]::-webkit-scrollbar-thumb:hover,
+  :root[data-scrollbars="classic"] ::-webkit-scrollbar-thumb:hover {
+    background: var(--scroll-thumb-hover);
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    :root[data-scrollbars="classic"],
+    :root[data-scrollbars="classic"] * {
+      scrollbar-width: thin;
+      scrollbar-color: var(--scroll-thumb) transparent;
+    }
+  }
 }
 
 @keyframes flash {
@@ -231,18 +309,249 @@ body:has(aside[aria-label="Возврат"]) [data-toc-pill] {
   display: none;
 }
 
-@keyframes sheet-in {
-  from {
-    translate: 0 100%;
+/*
+Motion: Tailwind-like, nothing heavier. Colours fade for 150ms on hover and focus, chevrons turn for 200ms,
+folds open for 250ms, popovers and the phone sheet enter and leave with a fade (and a slight scale or slide).
+Everything is switched off under `prefers-reduced-motion` at the end of this file.
+*/
+:root {
+  interpolate-size: allow-keywords;
+}
+
+@layer base {
+  a,
+  button,
+  summary,
+  tr,
+  [role="option"] {
+    transition:
+      color 150ms ease,
+      background-color 150ms ease,
+      border-color 150ms ease,
+      text-decoration-color 150ms ease;
   }
 }
 
+/* Theme switch as in Telegram Android: a soft-edged circle from the toggle (`theme-toggle.tsx`
+animates the mask). To dark the new snapshot grows on top; to light the old dark one shrinks on top. */
+:root[data-theme-reveal]::view-transition-old(root),
+:root[data-theme-reveal]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+:root[data-theme-reveal="dark"]::view-transition-new(root),
+:root[data-theme-reveal="light"]::view-transition-old(root) {
+  z-index: 1;
+  mask-image: radial-gradient(closest-side, #000 60%, transparent);
+  mask-repeat: no-repeat;
+}
+
+/* A theme switch repaints everything at once: no element may lag behind with its own fade (`theme.ts`). */
+:root[data-theme-switching] *,
+:root[data-theme-switching] *::before,
+:root[data-theme-switching] *::after {
+  transition: none !important;
+}
+
+/* Browsers without details-content support toggle the disclosure without animation. */
+details::details-content {
+  block-size: 0;
+  overflow: clip;
+  transition:
+    block-size 250ms ease,
+    content-visibility 250ms allow-discrete;
+}
+
+details[open]::details-content {
+  block-size: auto;
+}
+
+/* The table-of-contents sheet slides up and back down, the backdrop fades. */
+[data-toc-sheet] {
+  translate: 0 100%;
+  transition:
+    translate 280ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    overlay 280ms allow-discrete,
+    display 280ms allow-discrete;
+}
+
 [data-toc-sheet][open] {
-  animation: sheet-in 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  translate: 0 0;
+}
+
+[data-toc-sheet]::backdrop {
+  background-color: transparent;
+  transition:
+    background-color 280ms ease,
+    overlay 280ms allow-discrete,
+    display 280ms allow-discrete;
+}
+
+[data-toc-sheet][open]::backdrop {
+  background-color: rgb(0 0 0 / 0.3);
+}
+
+@starting-style {
+  [data-toc-sheet][open] {
+    translate: 0 100%;
+  }
+
+  [data-toc-sheet][open]::backdrop {
+    background-color: transparent;
+  }
+}
+
+/* Popovers (search results): fade in and out with a slight scale; `hidden` is held back by `allow-discrete`. */
+[data-popover] {
+  opacity: 1;
+  scale: 1;
+  transform-origin: top right;
+  transition:
+    opacity 150ms ease,
+    scale 150ms ease,
+    display 150ms allow-discrete;
+}
+
+[data-popover][data-state="closed"] {
+  display: none;
+  opacity: 0;
+  scale: 0.98;
+}
+
+@starting-style {
+  [data-popover] {
+    opacity: 0;
+    scale: 0.98;
+  }
+}
+
+/* A page appears with a short fade (the keyed wrapper in `app-shell.tsx`); not the entry page, which is
+   already on screen when React mounts (`useIsEntryPage`). */
+@keyframes page-in {
+  from {
+    opacity: 0;
+  }
+}
+
+[data-page=""] {
+  animation: page-in 180ms ease-out;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-toc-sheet][open] {
-    animation: none;
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+  }
+}
+
+/*
+Home slogan (RotatingSlogan). Every slogan is a persistent layer in one grid cell with data-state on / off / idle
+(idle layers are invisible but keep the height). "words": the old words leave one by one upwards (200ms), then the
+new ones rise in 45ms apart (400ms). "fade": the layers cross-fade in 600ms. Reduced motion: the swap is instant.
+*/
+.slogan-layer {
+  grid-area: 1 / 1;
+  visibility: hidden;
+}
+
+/*
+The h1 reserves the height of the tallest slogan before the other layers mount: lines of the tallest slogan per
+viewport width, measured in Chromium at every width from 320 to 2560 px (the type scale changes at 640 px, the
+two-column hero at 1024 px). Where the count falls as the screen widens, the step comes 16 px later than measured,
+so a classic scrollbar cannot make the reserved height too small. Same type as `.slogan-layer` (`TYPE` in rotating-slogan.tsx).
+*/
+.slogan-h1 {
+  --slogan-lines: 4;
+  font-size: var(--text-large);
+  line-height: 1.05;
+  min-height: calc(var(--slogan-lines) * 1.05em);
+}
+
+@media (min-width: 409px) {
+  .slogan-h1 {
+    --slogan-lines: 3;
+  }
+}
+
+@media (min-width: 594px) {
+  .slogan-h1 {
+    --slogan-lines: 2;
+  }
+}
+
+@media (min-width: 640px) {
+  .slogan-h1 {
+    --slogan-lines: 3;
+    font-size: var(--text-display);
+  }
+}
+
+@media (min-width: 845px) {
+  .slogan-h1 {
+    --slogan-lines: 2;
+  }
+}
+
+@media (min-width: 1024px) {
+  .slogan-h1 {
+    --slogan-lines: 4;
+  }
+}
+
+@media (min-width: 1169px) {
+  .slogan-h1 {
+    --slogan-lines: 3;
+  }
+}
+
+.slogan-layer[data-state="on"],
+.slogan-layer[data-state="off"] {
+  visibility: visible;
+}
+
+[data-effect="words"] .slogan-word {
+  opacity: 0;
+  transform: translateY(0.3em);
+}
+
+[data-effect="words"] .slogan-layer[data-state="on"] .slogan-word {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 0.4s ease-out calc(var(--i) * 45ms),
+    transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--i) * 45ms);
+}
+
+[data-effect="words"] .slogan-layer[data-state="off"] .slogan-word {
+  opacity: 0;
+  transform: translateY(-0.3em);
+  transition:
+    opacity 0.2s ease-in,
+    transform 0.2s ease-in;
+}
+
+[data-effect="fade"] .slogan-layer {
+  opacity: 0;
+}
+
+[data-effect="fade"] .slogan-layer[data-state="on"] {
+  opacity: 1;
+  transition: opacity 0.6s ease-in-out;
+}
+
+[data-effect="fade"] .slogan-layer[data-state="off"] {
+  transition: opacity 0.6s ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slogan-layer,
+  .slogan-word {
+    transition: none !important;
+    transform: none !important;
   }
 }

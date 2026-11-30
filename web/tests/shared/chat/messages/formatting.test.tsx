@@ -1,0 +1,100 @@
+import { fireEvent, screen } from "@testing-library/react";
+import { expect, it, vi } from "vitest";
+
+import { ChatMarkdown } from "#web/shared/chat/messages/markdown.tsx";
+import { ChatStepsBlock } from "#web/shared/chat/messages/steps.tsx";
+
+import { renderWithApp } from "../../../support/render.tsx";
+
+it("renders math in search result titles while preserving their navigation", () => {
+  const onJumpToBlock = vi.fn();
+  const href = "/calculus/quiz-limits#sec:quiz-limits:power-exp";
+  const view = renderWithApp(
+    <ChatStepsBlock
+      isBackgroundResponse={false}
+      isCheckingBrowser={false}
+      isRunningSteps
+      onJumpToBlock={onJumpToBlock}
+      steps={[
+        {
+          kind: "search",
+          state: "done",
+          q: "пределы",
+          res: [String.raw`Показательно-степенные пределы вида $1^\infty$`],
+          links: [href],
+        },
+      ]}
+    />,
+  );
+  const link = screen.getByRole("link");
+  expect(link.querySelector(":scope .math-inline .katex")).not.toBeNull();
+  expect(view.container.querySelector(".katex-error")).toBeNull();
+  expect(link).toHaveAttribute("href", href);
+  fireEvent.click(link);
+  expect(onJumpToBlock).toHaveBeenCalledExactlyOnceWith(href);
+});
+
+it("renders standard TeX math and leaves only the intended citation clickable", () => {
+  const view = renderWithApp(
+    <ChatMarkdown
+      isStreaming={false}
+      onJumpToBlock={vi.fn()}
+      text={String.raw`Для \(f(x)>0\): \[f(x)^{g(x)}=e^{g(x)\ln f(x)}.\] См. [памятку](/calculus/quiz-limits).`}
+    />,
+  );
+  expect(view.container.querySelectorAll(":scope .math-inline .katex")).toHaveLength(1);
+  expect(view.container.querySelectorAll(":scope .math-display .katex")).toHaveLength(1);
+  expect(view.container.querySelector(".katex-error")).toBeNull();
+  expect(screen.getAllByRole("link")).toHaveLength(1);
+  expect(screen.getByRole("link", { name: "памятку" })).toHaveAttribute(
+    "href",
+    "/calculus/quiz-limits",
+  );
+});
+
+it("hides internal notes and excludes them from the material step count", () => {
+  renderWithApp(
+    <ChatStepsBlock
+      isBackgroundResponse={false}
+      isCheckingBrowser={false}
+      isRunningSteps={false}
+      onJumpToBlock={vi.fn()}
+      steps={[
+        { kind: "read", state: "done", target: "Подготовка к экзамену" },
+        { kind: "note", state: "error", note: "Лимит инструментов" },
+      ]}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Подготовил ответ за 1 шаг" }));
+  expect(screen.queryByText("Лимит инструментов")).not.toBeInTheDocument();
+  expect(screen.getAllByRole("listitem")).toHaveLength(1);
+});
+
+it("shows a search query bare, without quotes (owner's decision)", () => {
+  renderWithApp(
+    <ChatStepsBlock
+      isBackgroundResponse={false}
+      isCheckingBrowser={false}
+      isRunningSteps
+      onJumpToBlock={vi.fn()}
+      steps={[{ kind: "search", state: "done", q: "ряд Тейлора" }]}
+    />,
+  );
+  const label = document.querySelector(".ai-step-label");
+  expect(label?.textContent).toBe("Поиск ряд Тейлора");
+});
+
+it("draws a Markdown table with math in its cells and column alignment", () => {
+  renderWithApp(
+    <ChatMarkdown
+      isStreaming={false}
+      onJumpToBlock={vi.fn()}
+      text={"| Ряд | Сумма |\n|---|--:|\n| $\\sum q^n$ | $\\frac{1}{1-q}$ |"}
+    />,
+  );
+  expect(screen.getAllByRole("columnheader").map((th) => th.textContent)).toEqual(["Ряд", "Сумма"]);
+  const cells = screen.getAllByRole("cell");
+  expect(cells).toHaveLength(2);
+  expect(cells[0]?.querySelector(".katex")).not.toBeNull();
+  expect(cells[1]).toHaveAttribute("data-align", "right");
+});

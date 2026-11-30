@@ -1,29 +1,32 @@
 --[[
-notes.lua — фильтр pandoc для конспектов, теории и программ курсов, подготовок к КР.
+Pandoc filter for course documents. A single sequence numbers blocks, figures, and equations.
+The index pass collects reference labels. The render pass resolves local and cross-lecture
+references, emits LaTeX or HTML, and records the HTML table of contents, labels, and TikZ figures.
 
-Что делает:
-  * нумерует блоки (definition, axiom, theorem, lemma, proposition, corollary,
-    example, remark, problem), рисунки (```tikz) и формулы ($$…$$ {#eq:…})
-    одним сквозным счётчиком «лекция.N»;
-  * превращает блоки в окружения notes.sty (LaTeX) или в размеченные div (HTML);
-  * разрешает ссылки @label / [-@label] внутри лекции и между лекциями курса
-    через общий индекс;
-  * в режиме index выгружает метки и глоссарий в JSON (для индекса курса);
-  * в режиме render (html) пишет sidecar JSON: оглавление, метки, глоссарий,
-    рисунки TikZ, которые надо скомпилировать в SVG.
-
-Метаданные, которые передаёт scripts/build.py через -M:
+Metadata provided by scripts/build.py:
   notes_mode   index | render
-  notes_out    путь JSON-выгрузки (index) или sidecar (render, html)
-  notes_index  путь build/index.json (render)
-  notes_config путь templates/courses.json
-  week_id      имя файла без расширения
-  kind         notes | theory | program | prep (program — «План учебной дисциплины» курса:
-               без своих меток, блоки без номеров, своя шапка)
-  site_url     (необязательно) базовый URL сайта для ссылок между лекциями в PDF
+  notes_out    path for the index or HTML sidecar
+  notes_index  path to the shared label index used in render mode
+  notes_config path to templates/courses.json
+  week_id      document filename without its extension
+  kind         notes | theory | program | prep
+  site_url     optional base URL for cross-lecture links in PDFs
 ]]
 
 local stringify = pandoc.utils.stringify
+
+-- Keep inline math delimited for KaTeX in headings, reference text, and search data.
+local function text_with_math(inlines)
+  local out = {}
+  for _, il in ipairs(inlines) do
+    if il.t == 'Math' then
+      table.insert(out, '$' .. il.text .. '$')
+    else
+      table.insert(out, stringify(il))
+    end
+  end
+  return table.concat(out)
+end
 
 local BLOCKS = {
   definition  = { name = 'Определение', prefix = 'def',  style = 'definition' },
@@ -111,7 +114,6 @@ local function inlines_to(fmt, inlines)
   return blocks_to(fmt, { pandoc.Plain(inlines) })
 end
 
--- блоки в обёртке из сырых строк формата fmt: окружение LaTeX или html-тег
 local function wrap_raw(fmt, open, blocks, close)
   local content = pandoc.Blocks { pandoc.RawBlock(fmt, open) }
   content:extend(blocks)
@@ -133,7 +135,7 @@ local function date_ru(iso)
 end
 
 -- ---------------------------------------------------------------------------
--- состояние документа
+-- Document state
 -- ---------------------------------------------------------------------------
 
 local S = {
@@ -143,22 +145,20 @@ local S = {
   lecture = nil,
   week_id = nil,
   site_url = nil,
-  labels = {},              -- id -> запись (метки этого документа)
+  labels = {},
   label_order = {},
-  index = {},               -- глобальный индекс: course -> id -> запись
-  glossary_index = {},      -- course -> список терминов (для глоссария в теории)
-  lectures_index = {},      -- course -> список лекций
+  index = {},               -- course -> label ID -> entry
+  lectures_index = {},      -- course -> lecture list
   toc = {},
   figures = {},
 }
 
--- Блоки, рисунки и формулы идут через один счётчик в порядке появления:
--- Определение 4.1, (4.2), Рис. 4.3, Теорема 4.4. Номер однозначно указывает на место в лекции.
+-- Blocks, figures, and equations share a counter in document order.
 local function new_counters()
   return { n = 0 }
 end
 
--- Номер «лекция.N» (одинаковая логика в обоих проходах); в подготовке к КР и коллоквиуму — просто «N»
+-- Both passes use lecture.N numbering. Prep documents use N alone.
 local function next_number(counters)
   counters.n = counters.n + 1
   if S.kind == 'prep' then return tostring(counters.n) end
@@ -184,7 +184,6 @@ local function eq_label_at(inlines, i)
   return nil
 end
 
--- части скобки в заголовке блока: «Теорема 4.3 (пометка; название)»
 local function header_parts(entry)
   local parts = {}
   if entry.tag and entry.tag ~= '' then table.insert(parts, entry.tag) end
@@ -193,7 +192,7 @@ local function header_parts(entry)
 end
 
 -- ---------------------------------------------------------------------------
--- проход 1: сбор меток
+-- Pass 1: collect labels
 -- ---------------------------------------------------------------------------
 
 local function record_label(id, entry)
@@ -243,47 +242,13 @@ local function collect(doc)
     Header = function(h)
       if h.identifier:match('^sec:') then
         record_label(h.identifier, {
-          type = 'section', name = 'раздел', number = '', title = stringify(h.content),
+          type = 'section', name = 'раздел', number = '', title = text_with_math(h.content),
         })
       end
     end,
   }
 end
 
-local function collect_glossary(doc, fmt)
-  fmt = fmt or 'markdown'
-  local in_glossary = false
-  local entries = {}
-  for _, blk in ipairs(doc.blocks) do
-    if blk.t == 'Header' and blk.level == 1 then
-      in_glossary = stringify(blk.content) == 'Глоссарий'
-    elseif in_glossary and blk.t == 'DefinitionList' then
-      for _, item in ipairs(blk.content) do
-        local term, defs = item[1], item[2]
-        local def_blocks = pandoc.Blocks {}
-        for _, d in ipairs(defs) do def_blocks:extend(d) end
-        if fmt == 'markdown' then
-          table.insert(entries, {
-            term = stringify(term),
-            term_md = inlines_to('markdown', term),
-            def_md = blocks_to('markdown', def_blocks),
-          })
-        else
-          table.insert(entries, {
-            term = stringify(term),
-            term_html = inlines_to(fmt, term),
-            def_html = blocks_to(fmt, def_blocks),
-          })
-        end
-      end
-    end
-  end
-  return entries
-end
-
--- ---------------------------------------------------------------------------
--- разрешение ссылок
--- ---------------------------------------------------------------------------
 
 local function lookup(id)
   local local_entry = S.labels[id]
@@ -294,6 +259,21 @@ local function lookup(id)
     return e, (S.kind == 'notes' and e.week_id == S.week_id)
   end
   return nil
+end
+
+-- Reconstruct inline math from text_with_math output.
+local function inlines_from_text(text)
+  local out = pandoc.Inlines {}
+  local pos = 1
+  while pos <= #text do
+    local s, e, tex = text:find('%$([^$]+)%$', pos)
+    local plain = s and text:sub(pos, s - 1) or text:sub(pos)
+    if #plain > 0 then out:extend(pandoc.Inlines(plain)) end
+    if not s then break end
+    out:insert(pandoc.Math('InlineMath', tex))
+    pos = e + 1
+  end
+  return out
 end
 
 local function ref_text(entry, suppress, same_lecture)
@@ -338,7 +318,7 @@ local function resolve_cite(cite)
       local inl = pandoc.Inlines {}
       if c.prefix and #c.prefix > 0 then inl:extend(c.prefix); inl:insert(pandoc.Space()) end
       local href = ref_href(entry, same)
-      local label = pandoc.Inlines { pandoc.Str(text) }
+      local label = inlines_from_text(text)
       if href then
         inl:insert(pandoc.Link(label, href, '', { class = 'ref', ['data-ref'] = id }))
       else
@@ -353,10 +333,10 @@ local function resolve_cite(cite)
 end
 
 -- ---------------------------------------------------------------------------
--- проход 2: рендер
+-- Pass 2: render
 -- ---------------------------------------------------------------------------
 
--- типографика: тире не начинает строку (неразрывный пробел перед «—»)
+-- A nonbreaking space keeps an em dash from starting a line.
 local function fix_dashes(inlines)
   local changed = false
   for k = 2, #inlines do
@@ -369,7 +349,7 @@ local function fix_dashes(inlines)
   return changed
 end
 
--- заголовки и подписи собираются из строк атрибутов: ссылки в них разрешаем сразу
+-- Resolve references while parsing headings and captions from attribute strings.
 local function md_inlines_resolved(text)
   local inl = md_inlines(text):walk { Cite = resolve_cite }
   fix_dashes(inl)
@@ -394,7 +374,6 @@ local function head_inlines(name, number, parts)
 end
 
 local function render_box(div, t, number, parts, extra)
-  -- extra: { note = Inlines, ref = метка } (для теории курса)
   local style = BLOCKS[t].style
   local tag_slug = TAGS[div.attributes['tag'] or ''] or ''
   local id = div.identifier
@@ -407,7 +386,10 @@ local function render_box(div, t, number, parts, extra)
   if FORMAT_LATEX then
     local head_raw = pandoc.RawInline('latex', '\\nbhead{' .. inlines_to('latex', head) .. '}')
     local first = body[1]
-    if first and (first.t == 'Para' or first.t == 'Plain') then
+    -- Start a new line for math so a long formula has the full width available.
+    local starts_with_math = first and (first.t == 'Para' or first.t == 'Plain')
+      and first.content[1] and first.content[1].t == 'Math'
+    if first and (first.t == 'Para' or first.t == 'Plain') and not starts_with_math then
       local inl = pandoc.Inlines { head_raw }
       inl:extend(first.content)
       body[1] = pandoc.Para(inl)
@@ -452,25 +434,20 @@ local function render_proof_like(div, name)
   local label = name
   if title and title ~= '' then label = name .. ' ' .. title end
   if FORMAT_LATEX then
-    -- в необязательном аргументе proof гиперссылка ломается (babel): оставляем только текст
+    -- Babel breaks hyperlinks in the proof environment's optional argument.
     local plain = md_inlines_resolved(label):walk { Link = function(l) return l.content end }
     return wrap_raw('latex', '\\begin{nbproof}{' .. inlines_to('latex', plain) .. '}', div.content,
       '\\end{nbproof}')
   end
   local blocks = pandoc.Blocks(div.content)
-  local prefix = pandoc.Inlines { pandoc.Emph(md_inlines_resolved(label .. '.')) }
-  prefix_first_para(blocks, prefix)
-  local cls = has_class(div, 'proof') and 'nb-proof' or 'nb-solution'
-  return pandoc.Div(blocks, { class = cls })
-end
-
-local function render_answer(div)
-  local blocks = pandoc.Blocks(div.content)
-  prefix_first_para(blocks, pandoc.Inlines { pandoc.Strong { pandoc.Str('Ответ:') } })
-  if FORMAT_LATEX then
-    return wrap_raw('latex', '\\begin{nbanswer}', blocks, '\\end{nbanswer}')
+  local is_proof = has_class(div, 'proof')
+  -- The problem card supplies its own solution heading in HTML.
+  if is_proof or (title and title ~= '') then
+    local prefix = pandoc.Inlines { pandoc.Emph(md_inlines_resolved(label .. '.')) }
+    prefix_first_para(blocks, prefix)
   end
-  return pandoc.Div(blocks, { class = 'nb-answer' })
+  local cls = is_proof and 'nb-proof' or 'nb-solution'
+  return pandoc.Div(blocks, { class = cls })
 end
 
 local function render_answers(div)
@@ -480,7 +457,6 @@ local function render_answers(div)
   return wrap_raw('html', '<details class="nb-answers"><summary>Ответы</summary>', div.content, '</details>')
 end
 
--- теория курса: блок со ссылкой ref=… берёт номер и заголовок из индекса
 local function render_theory_block(div)
   local ref = div.attributes['ref']
   local entry = lookup(ref)
@@ -493,61 +469,50 @@ local function render_theory_block(div)
   local parts = header_parts({ tag = entry.tag, title = div.attributes['title'] or entry.title })
   local note = pandoc.Inlines {}
   local status = div.attributes['status']
-  local href = ref_href(entry, false)
-  local where = pandoc.Inlines { pandoc.Str('Лекция\u{00A0}' .. int_str(entry.lecture)) }
-  if href then
-    note:insert(pandoc.Link(where, href, '', { class = 'ref', ['data-ref'] = ref }))
-  else
-    note:extend(where)
+  -- Prep blocks link to their source lecture. Theory groups blocks by lecture in its headings.
+  if S.kind ~= 'theory' then
+    local href = ref_href(entry, false)
+    local where = pandoc.Inlines { pandoc.Str('Лекция\u{00A0}' .. int_str(entry.lecture)) }
+    if href then
+      note:insert(pandoc.Link(where, href, '', { class = 'ref', ['data-ref'] = ref }))
+    else
+      note:extend(where)
+    end
   end
   if status and status ~= '' then
-    note:insert(pandoc.Str(';'))
-    note:insert(pandoc.Space())
+    if #note > 0 then
+      note:insert(pandoc.Str(';'))
+      note:insert(pandoc.Space())
+    end
     note:extend(md_inlines(status))
   end
-  local extra = { note = pandoc.Inlines { pandoc.Emph(note) }, ref = ref }
-  -- префикс reg- остался с тех пор, как теория курса звалась реестром: на эти якоря ведут
-  -- сохранённые ссылки (и редирект со старого /<course>/registry), не переименовывать
-  -- один и тот же блок может повторяться (подготовка к КР: в теме и в теоретической части) —
-  -- якорь первой копии reg-<ref>, следующих reg-<ref>-2, -3…, чтобы id в HTML не совпадали
+  local extra = { ref = ref }
+  if #note > 0 then extra.note = pandoc.Inlines { pandoc.Emph(note) } end
+  -- Keep the reg- prefix for saved links and the legacy /<course>/registry redirect.
+  -- Add an index to later copies of a block so repeated references get unique HTML IDs.
   S.reg_seen = S.reg_seen or {}
   local n = (S.reg_seen[ref] or 0) + 1
   S.reg_seen[ref] = n
   div.identifier = 'reg-' .. ref .. (n > 1 and ('-' .. n) or '')
+  if S.kind == 'theory' and t == 'definition' then
+    if FORMAT_LATEX then
+      -- Place the PDF destination at the start of the paragraph for external links to theory.pdf#reg-….
+      local blocks = pandoc.Blocks(div.content)
+      local anchor = pandoc.RawInline('latex', '\\hypertarget{' .. div.identifier .. '}{}')
+      local first = blocks[1]
+      if first and (first.t == 'Para' or first.t == 'Plain') then
+        first.content:insert(1, anchor)
+      else
+        blocks:insert(1, pandoc.Plain { anchor })
+      end
+      return blocks
+    end
+    return pandoc.Div(div.content, pandoc.Attr(div.identifier, { 'nb-def' }, { { 'data-ref', ref } }))
+  end
   div.attributes['tag'] = entry.tag
   return render_box(div, t, entry.number, parts, extra)
 end
 
-local function render_course_glossary()
-  -- сначала по лекциям, внутри лекции — по алфавиту
-  local course_gl = S.glossary_index[S.course or ''] or {}
-  table.sort(course_gl, function(a, b)
-    if a.lecture ~= b.lecture then return a.lecture < b.lecture end
-    return pandoc.text.lower(a.term) < pandoc.text.lower(b.term)
-  end)
-  local titles = {}
-  for _, l in ipairs(S.lectures_index[S.course or ''] or {}) do titles[l.lecture] = l.title end
-  local out = pandoc.Blocks {}
-  local items, current = {}, nil
-  local function flush()
-    if current == nil then return end
-    local head = 'Лекция\u{00A0}' .. int_str(current)
-    if titles[current] then head = head .. '. ' .. titles[current] end
-    out:insert(pandoc.Para { pandoc.Strong(md_inlines(head)) })
-    out:insert(pandoc.DefinitionList(items))
-    items = {}
-  end
-  for _, g in ipairs(course_gl) do
-    if g.lecture ~= current then flush(); current = g.lecture end
-    local term = pandoc.read(g.term_md, 'markdown').blocks
-    local term_inl = (term[1] and term[1].content) or pandoc.Inlines { pandoc.Str(g.term) }
-    local defs = pandoc.read(g.def_md, 'markdown').blocks
-    table.insert(items, { term_inl, { defs } })
-  end
-  flush()
-  if #out == 0 then return pandoc.Blocks { pandoc.Para { pandoc.Emph { pandoc.Str('Глоссарий пока пуст.') } } } end
-  return out
-end
 
 local function render(doc)
   local c = new_counters()
@@ -558,13 +523,9 @@ local function render(doc)
       if div.attributes['ref'] then
         return render_theory_block(div)
       end
-      if has_class(div, 'course-glossary') then
-        return pandoc.Div(render_course_glossary(), { class = 'nb-course-glossary' })
-      end
       local t = block_type(div)
       if t then
         local number = ''
-        -- программа курса — справочная страница: замечания и примеры без номеров
         if is_numbered_div(div) and S.kind ~= 'program' then number = next_number(c) end
         local tag = div.attributes['tag']
         local parts = header_parts({ tag = tag, title = div.attributes['title'] })
@@ -575,7 +536,6 @@ local function render(doc)
       end
       if has_class(div, 'proof') then return render_proof_like(div, 'Доказательство') end
       if has_class(div, 'solution') then return render_proof_like(div, 'Решение') end
-      if has_class(div, 'answer') then return render_answer(div) end
       if has_class(div, 'answers') then return render_answers(div) end
     end,
     CodeBlock = function(cb)
@@ -592,8 +552,8 @@ local function render(doc)
       local hash = pandoc.sha1(cb.text)
       table.insert(tikz_jobs, { hash = hash, code = cb.text, id = id, number = number })
       local cap_html = inlines_to('html', caption)
-      -- alt без TeX: экранный диктор прочёл бы «c_{ij}» вслух. Если в подписи есть формулы,
-      -- alt — номер рисунка, а саму подпись (с формулами KaTeX/MathML) читают из figcaption.
+      -- Use the figure number for alt text when the caption contains math. Screen readers can
+      -- read the rendered math from figcaption without spelling out the raw TeX.
       local has_math = false
       caption:walk { Math = function() has_math = true end }
       local alt = has_math and ('Рис. ' .. number) or stringify(caption)
@@ -629,7 +589,7 @@ local function render(doc)
     Cite = resolve_cite,
     DefinitionList = function(dl)
       if not FORMAT_LATEX then return nil end
-      -- термин уходит в \item[…]: «]» внутри формулы закрыл бы аргумент
+      -- A closing bracket from the term would end the optional argument to \item.
       for _, item in ipairs(dl.content) do
         local term = pandoc.Inlines { pandoc.RawInline('latex', '{') }
         term:extend(item[1])
@@ -640,7 +600,7 @@ local function render(doc)
     end,
     Table = function(tbl)
       if not FORMAT_LATEX then return nil end
-      -- pandoc округляет доли ширины вверх, и сумма > 1 даёт overfull box
+      -- Pandoc rounds column widths up. Their sum can exceed 1 and produce an overfull box.
       local total = 0
       for _, cs in ipairs(tbl.colspecs) do
         if type(cs[2]) == 'number' then total = total + cs[2] end
@@ -653,9 +613,9 @@ local function render(doc)
       end
     end,
     Header = function(h)
-      -- метки sec:… не трогаем: в LaTeX pandoc сам ставит \label/\hypertarget
+      -- Pandoc already emits LaTeX labels and destinations for section IDs.
       if FORMAT_HTML and h.level <= 3 then
-        table.insert(S.toc, { level = h.level, id = h.identifier, text = stringify(h.content) })
+        table.insert(S.toc, { level = h.level, id = h.identifier, text = text_with_math(h.content) })
       end
     end,
   }
@@ -664,13 +624,16 @@ local function render(doc)
 end
 
 -- ---------------------------------------------------------------------------
--- метаданные для шаблона
+-- Template metadata
 -- ---------------------------------------------------------------------------
 
--- kr1 → «Подготовка к КР-1», colloq1 → «Подготовка к коллоквиуму 1» (как prepGoal на сайте)
-local function prep_goal(id)
+local function prep_goal(id, quiz_number)
+  if id:match('^quiz%-') then
+    return 'Подготовка к квизу' .. ((quiz_number and quiz_number ~= '') and (' ' .. quiz_number) or '')
+  end
   local n = id:match('%d+') or ''
   if id:match('^colloq') then return 'Подготовка к коллоквиуму ' .. n end
+  if id:match('^exam') then return 'Подготовка к экзамену ' .. n end
   return 'Подготовка к КР-' .. n
 end
 
@@ -686,13 +649,15 @@ local function set_template_meta(doc, config)
     meta['header_line'] = pandoc.MetaString((config.program or '') .. ' · ' .. course_name .. ' · Теория')
   elseif S.kind == 'program' then
     meta['header_line'] = pandoc.MetaString((config.program or '') .. ' · ' .. course_name .. ' · План учебной дисциплины')
-    meta['is_program'] = true  -- notes.latex: таблицы плотнее и мельче
+    meta['is_program'] = true
   elseif S.kind == 'prep' then
-    -- коллоквиум с окном дат (active_until) — диапазон «2.11–30.12.2026», а не один день
-    -- (коротко, чтобы колонтитул остался в одну строку)
+    -- Use a compact date range so it fits on one line in the footer.
     local when = date_ru(date)
     local last_day = meta_str(meta, 'active_until')
-    if (S.week_id or ''):match('^colloq') and last_day and date and last_day ~= date then
+    local windowed = (S.week_id or ''):match('^colloq')
+      or (S.week_id or ''):match('^exam')
+      or (S.week_id or ''):match('^quiz%-')
+    if windowed and last_day and date and last_day ~= date then
       local y1, m1, d1 = date:match('^(%d+)-(%d+)-(%d+)$')
       local y2, m2, d2 = last_day:match('^(%d+)-(%d+)-(%d+)$')
       if y1 and y2 then
@@ -701,19 +666,26 @@ local function set_template_meta(doc, config)
         when = first .. '–' .. tonumber(d2) .. '.' .. m2 .. '.' .. y2
       end
     end
-    meta['header_line'] = pandoc.MetaString(string.format('%s · %s · %s · %s',
-      config.program or '', course_name, prep_goal(S.week_id or ''), when))
+    local line = string.format('%s · %s · %s', config.program or '', course_name, prep_goal(S.week_id or '', meta_str(meta, 'quiz_number')))
+    if when ~= '' then line = line .. ' · ' .. when end
+    meta['header_line'] = pandoc.MetaString(line)
   else
-    meta['header_line'] = pandoc.MetaString(string.format('%s · %s · Лекция %s · %s',
-      config.program or '', course_name, tostring(S.lecture), date_ru(date)))
+    local line = string.format('%s · %s · Лекция %s · %s',
+      config.program or '', course_name, tostring(S.lecture), date_ru(date))
+    local synced = {}
+    if pandoc.utils.type(meta['synced']) == 'List' then
+      for _, v in ipairs(meta['synced']) do synced[pandoc.utils.stringify(v)] = true end
+    end
+    if synced.lecture and synced.seminars then line = line .. ' · сверено с лекцией и семинарами'
+    elseif synced.lecture then line = line .. ' · сверено с лекцией' end
+    meta['header_line'] = pandoc.MetaString(line)
   end
-  -- pandoc не должен печатать дату/заголовок своими средствами
+  -- The custom template formats the date and title.
   meta['notes_title'] = meta['title']
   return doc
 end
 
--- Программа курса: формула оценки и таблица весов под ней — одно целое; в PDF формула
--- не остаётся внизу страницы без своей таблицы (\needspace из notes.sty).
+-- Keep the syllabus grade formula with its weights table in the PDF using \needspace.
 local function is_formula(b)
   return b ~= nil and b.t == 'Para' and #b.content == 1 and b.content[1].t == 'Math'
     and b.content[1].mathtype == 'DisplayMath'
@@ -722,12 +694,10 @@ end
 local function keep_formula_with_table(blocks)
   local out = pandoc.Blocks {}
   for i, b in ipairs(blocks) do
-    -- заголовок «Формула» тоже держится вместе с ними
     local starts = (is_formula(b) and blocks[i + 1] and blocks[i + 1].t == 'Table'
         and not (blocks[i - 1] and blocks[i - 1].t == 'Header'))
       or (b.t == 'Header' and is_formula(blocks[i + 1]) and blocks[i + 2] and blocks[i + 2].t == 'Table')
     if starts then
-      -- заголовок раздела прямо над «Формулой» («Первый семестр») — тоже с ними
       local at = #out + 1
       if out[#out] and out[#out].t == 'Header' then at = #out end
       out:insert(at, pandoc.RawBlock('latex', '\\Needspace*{20\\baselineskip}'))
@@ -749,10 +719,10 @@ function Pandoc(doc)
   local config = read_json(meta_str(meta, 'notes_config') or 'templates/courses.json') or {}
 
   if S.kind == 'theory' or S.kind == 'program' then
-    -- своих меток нет: теория ссылается на блоки конспектов, программа — справочная страница
+    -- Theory references lecture labels, and syllabi have no local labels to collect.
     S.lecture = '0'
   else
-    -- подготовка к КР/коллоквиуму: свои метки (prob:kr1:…, prob:colloq1:…), номера без лекции, в индекс курса не идут
+    -- Prep documents collect local labels without a lecture number or a course index entry.
     if S.kind == 'prep' then S.lecture = '0' end
     collect(doc)
   end
@@ -766,13 +736,12 @@ function Pandoc(doc)
         tag = e.tag ~= '' and e.tag or nil,
       }
     end
-    local glossary = collect_glossary(doc)
     if out_path then
       write_json(out_path, {
         course = S.course, lecture = tonumber(S.lecture), week_id = S.week_id,
         kind = S.kind,
         title = meta_str(meta, 'title'), date = meta_str(meta, 'date'),
-        labels = labels, label_order = S.label_order, glossary = glossary,
+        labels = labels, label_order = S.label_order,
       })
     end
     if #errors > 0 then error('notes.lua: ' .. #errors .. ' ошибок') end
@@ -783,7 +752,6 @@ function Pandoc(doc)
   local index_path = meta_str(meta, 'notes_index')
   local idx = index_path and read_json(index_path) or {}
   S.index = idx.labels or {}
-  S.glossary_index = idx.glossary or {}
   S.lectures_index = idx.lectures or {}
 
   doc = render(doc)
@@ -796,16 +764,17 @@ function Pandoc(doc)
       local e = S.labels[id]
       table.insert(labels, { id = id, type = e.type, name = e.name, number = e.number, title = e.title })
     end
-    local glossary = S.kind == 'notes' and collect_glossary(doc, 'html') or {}
     write_json(out_path, {
       course = S.course, course_name = meta_str(doc.meta, 'course_name'),
       kind = S.kind, lecture = tonumber(S.lecture), week_id = S.week_id,
       title = meta_str(meta, 'title'), date = meta_str(meta, 'date'),
       active_until = meta_str(meta, 'active_until'),
       highlight_from = meta_str(meta, 'highlight_from'),
+      quiz_topic = meta_str(meta, 'quiz_topic'),
+      quiz_number = tonumber(meta_str(meta, 'quiz_number')),
       date_ru = meta_str(doc.meta, 'date_ru'),
       header_line = meta_str(doc.meta, 'header_line'),
-      toc = S.toc, labels = labels, figures = S.figures, glossary = glossary,
+      toc = S.toc, labels = labels, figures = S.figures,
     })
   end
 

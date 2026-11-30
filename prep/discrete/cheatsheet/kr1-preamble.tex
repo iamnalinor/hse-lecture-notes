@@ -1,5 +1,4 @@
-% Общий преамбула-стиль читлистов КР-1 (дискретная математика).
-% Подключается из kr1-cheatsheet-1side.tex и kr1-cheatsheet-2side.tex.
+% Shared preamble for the single-sided and double-sided cheat sheets.
 \usepackage{fix-cm}
 \usepackage[a4paper,margin=6mm]{geometry}
 \usepackage{amsmath,amssymb}
@@ -30,7 +29,7 @@
 \setlength{\arraycolsep}{1.5pt}
 \thinmuskip=2mu \medmuskip=2.5mu plus 1mu minus 1mu \thickmuskip=3mu plus 1mu
 
-% основной кегль 8/8.8 pt (не меньше 7 pt — context/prompts/cheatsheet.md §3)
+% Use 8pt text on an 8.8pt baseline. The minimum is 7pt (context/prompts/cheatsheet.md §3).
 \newcommand{\sheetsize}{\fontsize{8}{8.8}\selectfont}
 \DeclareMathSizes{8}{8}{5.8}{4.6}
 
@@ -38,15 +37,11 @@
 \setlist[itemize]{label=\textbullet}
 \setlist[enumerate]{label=\arabic*.}
 
-% Заголовок раздела: номер темы КР по билету, светло-серая плашка на всю колонку.
 \newcommand{\sect}[1]{\par\addvspace{1.6pt}\noindent
   {\setlength{\fboxsep}{1pt}\colorbox{black!13}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\sffamily\bfseries #1}}}%
   \par\nobreak\vspace{0.5pt}\nobreak}
-% Подзаголовок внутри раздела.
 \newcommand{\sub}[1]{\par\addvspace{0.4pt}\noindent\textbf{#1}\enspace}
-% Единый маркер ловушки во всём листе.
 \newcommand{\trap}{{\setlength{\fboxsep}{0.4pt}\setlength{\fboxrule}{0.4pt}\fbox{\textbf{\,!\,}}}\ }
-% Обозначения курса
 \newcommand{\N}{\mathbb{N}}
 \newcommand{\Z}{\mathbb{Z}}
 \newcommand{\Q}{\mathbb{Q}}

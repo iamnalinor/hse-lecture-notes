@@ -5,9 +5,8 @@ import type { PdfDoc } from "#web/domain/preps.ts";
 import { useDocMeta, useFragment } from "#web/api/queries.ts";
 import { readingMinutes } from "#web/domain/text.ts";
 import { DocPage } from "#web/shared/ui/doc-page.tsx";
-import { DocToc, WIDE_QUERY } from "#web/shared/ui/doc-toc.tsx";
-import { TocSheet } from "#web/shared/ui/toc-sheet.tsx";
-import { useIsMatching } from "#web/shared/ui/use-is-matching.ts";
+import { DocToc, useIsWideToc } from "#web/shared/ui/toc/document.tsx";
+import { TocSheet } from "#web/shared/ui/toc/sheet.tsx";
 
 import { FragmentView } from "./fragment-view.tsx";
 import { useScrollToHash } from "./use-scroll-to-hash.ts";
@@ -19,9 +18,11 @@ type Props = {
   readonly docId: string;
   /** More PDFs next to the document's own (cheatsheets of a test). */
   readonly downloads?: readonly PdfDoc[];
-  readonly note: string;
-  /** Crumb, title and TOC caption: «Теория», «План учебной дисциплины», «Подготовка к КР-1». */
+  /** Link next to the PDF button to a section of the page. */
+  readonly jump?: undefined | { readonly hash: string; readonly label: string };
   readonly pageName: string;
+  /** Short title for the table of contents when it sits beside the breadcrumb. */
+  readonly tocCaption?: string;
   /** Content mounted at the end of a section, by its id: the ticket generator in `sec:colloq1:generator`. */
   readonly slots?: ReadonlyMap<string, ReactNode>;
   readonly variant: "prep" | "program" | "theory";
@@ -33,23 +34,26 @@ export const CourseDocument = ({
   courseName,
   docId,
   downloads,
-  note,
+  jump,
   pageName,
   slots,
+  tocCaption = pageName,
   variant,
 }: Props) => {
   const meta = useDocMeta(course, docId);
   const html = useFragment(course, docId);
   useScrollToHash();
-  const isWide = useIsMatching(WIDE_QUERY);
+  const isWide = useIsWideToc();
 
   return (
     <DocPage
-      aside={isWide && <DocToc caption={pageName} minutes={readingMinutes(html)} toc={meta.toc} />}
+      aside={
+        isWide && <DocToc caption={tocCaption} minutes={readingMinutes(html)} toc={meta.toc} />
+      }
       course={course}
       courseName={courseName}
       downloads={downloads}
-      note={note}
+      jump={jump}
       pageName={pageName}
       pdfDoc={docId}
     >
@@ -61,7 +65,7 @@ export const CourseDocument = ({
         slots={slots}
         variant={variant}
       />
-      <TocSheet caption={pageName} minutes={readingMinutes(html)} toc={meta.toc} />
+      <TocSheet caption={tocCaption} minutes={readingMinutes(html)} toc={meta.toc} />
     </DocPage>
   );
 };

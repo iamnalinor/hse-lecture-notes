@@ -34,10 +34,9 @@ const ENDING = 2;
 const NUMBER = /^\d+\.\d+$/u;
 const WORD_CHAR = /[\p{L}\p{N}]/u;
 
-/** Lowercase, «ё» as «е»: keeps the length, so offsets point into the original text. */
+/** Folding Cyrillic yo into ye preserves character offsets in the original text. */
 export const normalize = (text: string): string => text.toLowerCase().replaceAll("ё", "е");
 
-/** Words longer than four letters lose the ending: «миноры» also finds «минор», «минора». */
 const stem = (word: string): string =>
   NUMBER.test(word) || word.length <= MIN_STEM
     ? word
@@ -154,7 +153,6 @@ const entryHit = (entry: PreparedEntry, terms: readonly string[]): SearchHit => 
   snippet: entry.text === "" ? [] : snippetOf(entry.text, terms),
 });
 
-/** «4.3» (and «теорема 4.3»): the labels with exactly that number, in every course. */
 const numberHits = (
   labels: LabelIndex,
   terms: readonly string[],

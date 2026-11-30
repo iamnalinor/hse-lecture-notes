@@ -16,10 +16,16 @@ export const LegacyTheoryRedirect = () => {
   return <Navigate replace to={{ hash, pathname: paths.theory(course), search }} />;
 };
 
-const LECTURE_PDF = /^(?<course>[a-z]+)-(?<doc>\d{2}_[a-z0-9_]+)\.pdf$/u;
+/** The course glossary page is gone (search covers it): its old links lead to the course page. */
+export const LegacyGlossaryRedirect = () => {
+  const { course = "" } = useParams();
+  return <Navigate replace to={paths.course(course)} />;
+};
+
+const LECTURE_PDF = /^(?<course>[a-z]+)_(?<doc>\d{2}_[a-z0-9_]+)\.pdf$/u;
 
 /**
-PDFs are named by `week_id` (`/pdf/<course>-<week_id>.pdf`), and a renamed slug leaves the old file
+PDFs are named by `week_id` (`/pdf/<course>_<week_id>.pdf`), and a renamed slug leaves the old file
 missing: Pages answers with the shell, and this route sends the reader on to the PDF of the lecture
 with the same number. A file that is missing under its current name is a real 404, not a loop.
 */
