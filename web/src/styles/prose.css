@@ -258,6 +258,27 @@ phone — one card per row, every value next to (short, `data-inline`) or under 
   margin: 0;
 }
 
+/* An equation number that does not fit beside its formula: a line of its own, at the right, below the formula's
+   scroll box and its fading edges (equation-tag.ts). Same type as KaTeX's number in the notes. */
+.math-numbered {
+  display: block;
+}
+
+/* Hidden, not removed: equation-tag.ts keeps measuring its width. */
+.math-numbered[data-tag-below] .katex-display > .katex > .katex-html > .katex-tag {
+  visibility: hidden;
+}
+
+.math-numbered[data-tag-below]::after {
+  content: attr(data-tag-below);
+  display: block;
+  font-family: KaTeX_Main, "Times New Roman", serif;
+  font-size: calc(1.21em * 1.04);
+  line-height: 1.2;
+  margin-top: -0.5em;
+  text-align: right;
+}
+
 /* A long formula scrolls sideways: fade the edge that has more content behind it. */
 @property --fade-start {
   inherits: false;
@@ -302,24 +323,6 @@ phone — one card per row, every value next to (short, `data-inline`) or under 
       #000 calc(100% - var(--fade-end)),
       transparent
     );
-  }
-}
-
-/*
-KaTeX pins the number `(4.1)` to the right edge of the formula's box. The box is only as wide as the
-screen, so a formula that overflows it ends up under the number: let the box grow to the content and
-reserve room for the number (room for «(10.12)»). On wide screens formulas fit, and the room would
-only push them off the centre.
-*/
-.math-display .katex-html:has(> .katex-tag) {
-  box-sizing: border-box;
-  min-width: 100%;
-  width: max-content;
-}
-
-@media (width < 48rem) {
-  .math-display .katex-html:has(> .katex-tag) {
-    padding-inline-end: 4.8em;
   }
 }
 
