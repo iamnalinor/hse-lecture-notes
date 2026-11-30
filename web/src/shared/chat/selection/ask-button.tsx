@@ -57,18 +57,34 @@ const readLabelledSource = (
   return labelled.id === "" ? { label: blockLabel } : { blockId: labelled.id, label: blockLabel };
 };
 
-const sourceOfRange = (range: Range): { readonly blockId?: string; readonly label: string } => {
-  const el = nodeToElement(range.startContainer);
-  const direct = readLabelledSource(el);
-  if (direct !== null) {
-    return direct;
+/** A numbered display formula outside any block: "Формула (11.17)" and its anchor. */
+const readEquationSource = (
+  el: Element | null,
+): null | { readonly blockId?: string; readonly label: string } => {
+  const equation = el?.closest<HTMLElement>(".nb-eq[data-number]");
+  const number = equation?.dataset["number"] ?? "";
+  if (equation === null || equation === undefined || number === "") {
+    return null;
   }
+  const label = `Формула (${number})`;
+  return equation.id === "" ? { label } : { blockId: equation.id, label };
+};
+
+/** The nearest section's heading, or "Цитата" when there is none. */
+const readSectionSource = (
+  el: Element | null,
+): { readonly blockId?: string; readonly label: string } => {
   const sec = el?.closest<HTMLElement>("section[id], [id]");
   const rawHeading = sec?.querySelector("h2, h3, h4, b.font-semibold")?.textContent.trim() ?? "";
   const heading = rawHeading.replaceAll(/\s+/g, " ").replace(/^([\d.]+)([^\s.\d])/, "$1 $2");
-  const label = heading === "" ? "Фрагмент конспекта" : heading;
+  const label = heading === "" ? "Цитата" : heading;
   const secId = sec?.id ?? "";
   return secId === "" ? { label } : { blockId: secId, label };
+};
+
+const sourceOfRange = (range: Range): { readonly blockId?: string; readonly label: string } => {
+  const el = nodeToElement(range.startContainer);
+  return readLabelledSource(el) ?? readEquationSource(el) ?? readSectionSource(el);
 };
 
 type FloatingPill = {

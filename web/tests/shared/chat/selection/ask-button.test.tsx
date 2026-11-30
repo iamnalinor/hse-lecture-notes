@@ -251,3 +251,30 @@ it("anchors the action to the visible part of a selection that runs past both ed
   const pill = document.querySelector<HTMLElement>(".ai-sel-btn");
   expect(pill?.style.top).toBe(`${visible.bottom + 8}px`);
 });
+
+it.each([
+  [
+    '<span id="eq:trig" class="nb-eq" data-number="11.17"><span>z = r(cos φ + i sin φ)</span></span>',
+    "z = r(cos φ + i sin φ)",
+    { blockId: "eq:trig", label: "Формула (11.17)" },
+  ],
+  ["<span>Текст без заголовка</span>", "Текст без заголовка", { label: "Цитата" }],
+])("names the quote's source by its numbered formula or as a quote", async (html, text, source) => {
+  docContext.docId = "lecture";
+  // Fragment markup from the build, as the reader inserts it.
+  const page = document.createElement("div");
+  page.className = "prose-notes";
+  page.innerHTML = `<p>${html}</p>`;
+  document.body.append(page);
+  render(<SelectionAskButton />);
+  const range = document.createRange();
+  range.selectNodeContents(screen.getByText(text));
+  Object.defineProperty(range, "getClientRects", { value: () => [new DOMRect(100, 80, 120, 20)] });
+  globalThis.getSelection()?.addRange(range);
+  fireEvent.mouseUp(document);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Спросить в чате, процитировав выделенное" }),
+  );
+  expect(openWithQuote).toHaveBeenLastCalledWith(expect.objectContaining(source));
+  page.remove();
+});
