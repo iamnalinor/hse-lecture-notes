@@ -50,7 +50,7 @@ export const PageSkeleton = () => (
   <div
     aria-busy="true"
     aria-label="Загрузка"
-    className="mx-auto flex max-w-[1240px] flex-col gap-6 px-4 py-14 sm:px-8"
+    className="mx-auto flex max-w-[1360px] flex-col gap-6 px-4 py-14 sm:px-8"
     role="status"
   >
     <div className={`h-3.5 w-48 ${BAR}`} />

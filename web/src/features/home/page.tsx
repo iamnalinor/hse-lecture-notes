@@ -19,7 +19,7 @@ export const Component = () => {
   );
 
   return (
-    <div className="mx-auto max-w-[1240px] px-4 sm:px-8">
+    <div className="mx-auto max-w-[1360px] px-4 sm:px-8">
       <HomeHero courses={COURSES.length} lectures={all.length} statements={HOME_STATEMENTS} />
       <CoursesSection lectures={catalog.lectures} preps={catalog.preps} today={today} />
       <section className="border-t border-rule py-16">
