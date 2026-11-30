@@ -343,37 +343,69 @@ $$\vec r_G = \frac{1 \cdot \vec r_A + 2 \cdot \frac{\vec r_B + \vec r_C}{2}}{3} 
 Во всех задачах, кроме специально оговоренных, координаты даны в правой прямоугольной декартовой системе координат.
 
 ::: {.problem #prob:lec13:triangle-area}
-Найди площадь треугольника с вершинами $A(1, 0, 1)$, $B(2, 1, 3)$, $C(0, 2, 1)$ и длину его высоты, опущенной из вершины $C$.
+Дан треугольник с вершинами $A(1, 0, 1)$, $B(2, 1, 3)$, $C(0, 2, 1)$.
+
+- (а) Найди его площадь.
+- (б) Найди длину его высоты, опущенную из вершины $C$.
 :::
 
 ::: solution
-$\overrightarrow{AB} = (1, 1, 2)$, $\overrightarrow{AC} = (-1, 2, 0)$. По [-@eq:lec13:cross-coords]
+(а) $\overrightarrow{AB} = (1, 1, 2)$, $\overrightarrow{AC} = (-1, 2, 0)$. По [-@eq:lec13:cross-coords]
 $$[\overrightarrow{AB}, \overrightarrow{AC}] = (1 \cdot 0 - 2 \cdot 2, \; 2 \cdot (-1) - 1 \cdot 0, \; 1 \cdot 2 - 1 \cdot (-1)) = (-4, -2, 3).$$
-Проверка: $(-4, -2, 3) \cdot (1, 1, 2) = 0$, $(-4, -2, 3) \cdot (-1, 2, 0) = 0$. Площадь $S = \frac12 \sqrt{16 + 4 + 9} = \frac{\sqrt{29}}{2}$ (утверждение [-@prop:lec13:collinear]). *Ключ:* высоту находим из той же площади: $S = \frac12 |AB| \cdot h_C$, $|AB| = \sqrt{1 + 1 + 4} = \sqrt6$, $h_C = \frac{2S}{|AB|} = \frac{\sqrt{29}}{\sqrt6}$.
+Проверка: $(-4, -2, 3) \cdot (1, 1, 2) = 0$, $(-4, -2, 3) \cdot (-1, 2, 0) = 0$. Площадь $S = \frac12 \sqrt{16 + 4 + 9} = \frac{\sqrt{29}}{2}$ (утверждение [-@prop:lec13:collinear]).
 
-*Ответ:* $S = \frac{\sqrt{29}}{2}$, $h_C = \sqrt{\frac{29}{6}}$.
+(б) *Ключ:* высоту находим из той же площади: $S = \frac12 |AB| \cdot h_C$, $|AB| = \sqrt{1 + 1 + 4} = \sqrt6$, $h_C = \frac{2S}{|AB|} = \frac{\sqrt{29}}{\sqrt6}$.
+
+*Ответ:*
+
+- (а) $S = \frac{\sqrt{29}}{2}$;
+- (б) $h_C = \sqrt{\frac{29}{6}}$.
 :::
 
 ::: {.problem #prob:lec13:tetra}
-Для точек из задачи [-@prob:lec13:triangle-area] и $D(1, 1, 4)$ найди объем тетраэдра $ABCD$, высоту, опущенную из вершины $D$ на грань $ABC$, и ориентацию тройки $\overrightarrow{AB}, \overrightarrow{AC}, \overrightarrow{AD}$.
+Для точек из задачи [-@prob:lec13:triangle-area] и $D(1, 1, 4)$:
+
+- (а) Найди объем тетраэдра $ABCD$.
+- (б) Найди высоту, опущенную из вершины $D$ на грань $ABC$.
+- (в) Определи ориентацию тройки $\overrightarrow{AB}, \overrightarrow{AC}, \overrightarrow{AD}$.
 :::
 
 ::: solution
 $\overrightarrow{AD} = (0, 1, 3)$. По теореме [-@thm:lec13:mixed-coords]
 $$\langle \overrightarrow{AB}, \overrightarrow{AC}, \overrightarrow{AD} \rangle = \begin{vmatrix} 1 & 1 & 2 \\ -1 & 2 & 0 \\ 0 & 1 & 3 \end{vmatrix} = 1 \cdot 6 - 1 \cdot (-3) + 2 \cdot (-1) = 7.$$
-Проверка через задачу [-@prob:lec13:triangle-area]: $\big((-4, -2, 3), (0, 1, 3)\big) = -2 + 9 = 7$. Произведение положительно — тройка правая (следствие [-@cor:lec13:coplanar]). Объем тетраэдра $\frac16 \cdot 7 = \frac76$. *Ключ:* высоту дает формула объема пирамиды $V = \frac13 S_{ABC} \, h_D$: $h_D = \frac{3V}{S_{ABC}} = \frac{7/2}{\sqrt{29}/2} = \frac{7}{\sqrt{29}}$.
+Проверка через задачу [-@prob:lec13:triangle-area]: $\big((-4, -2, 3), (0, 1, 3)\big) = -2 + 9 = 7$.
 
-*Ответ:* $V = \frac76$, $h_D = \frac{7}{\sqrt{29}}$, тройка правая.
+(а) Объем тетраэдра $\frac16 \cdot 7 = \frac76$.
+
+(б) *Ключ:* высоту дает формула объема пирамиды $V = \frac13 S_{ABC} \, h_D$: $h_D = \frac{3V}{S_{ABC}} = \frac{7/2}{\sqrt{29}/2} = \frac{7}{\sqrt{29}}$.
+
+(в) Произведение положительно — тройка правая (следствие [-@cor:lec13:coplanar]).
+
+*Ответ:*
+
+- (а) $V = \frac76$;
+- (б) $h_D = \frac{7}{\sqrt{29}}$;
+- (в) тройка правая.
 :::
 
 ::: {.problem #prob:lec13:coplanar-param}
-При каком $\lambda$ векторы $\vec a = (1, 2, \lambda)$, $\vec b = (0, 1, 1)$, $\vec c = (2, \lambda, 1)$ компланарны? При каких $\lambda$ тройка $\vec a, \vec b, \vec c$ правая?
+Даны векторы $\vec a = (1, 2, \lambda)$, $\vec b = (0, 1, 1)$, $\vec c = (2, \lambda, 1)$.
+
+- (а) При каком $\lambda$ они компланарны?
+- (б) При каких $\lambda$ тройка $\vec a, \vec b, \vec c$ правая?
 :::
 
 ::: solution
-$\langle \vec a, \vec b, \vec c \rangle = \begin{vmatrix} 1 & 2 & \lambda \\ 0 & 1 & 1 \\ 2 & \lambda & 1 \end{vmatrix} = 1 \cdot (1 - \lambda) - 2 \cdot (0 - 2) + \lambda \cdot (0 - 2) = 5 - 3\lambda$ (разложение по первой строке). По следствию [-@cor:lec13:coplanar] векторы компланарны при $5 - 3\lambda = 0$. *Ключ:* ориентация — знак того же определителя: тройка правая при $5 - 3\lambda > 0$, левая при $\lambda > \frac53$. Проверка при $\lambda = \frac53$: $2\vec a - \frac73 \vec b = \left(2, \; 4 - \frac73, \; \frac{10}{3} - \frac73\right) = \left(2, \frac53, 1\right) = \vec c$ — векторы действительно зависимы.
+$\langle \vec a, \vec b, \vec c \rangle = \begin{vmatrix} 1 & 2 & \lambda \\ 0 & 1 & 1 \\ 2 & \lambda & 1 \end{vmatrix} = 1 \cdot (1 - \lambda) - 2 \cdot (0 - 2) + \lambda \cdot (0 - 2) = 5 - 3\lambda$ (разложение по первой строке).
 
-*Ответ:* Компланарны при $\lambda = \frac53$; тройка правая при $\lambda < \frac53$.
+(а) По следствию [-@cor:lec13:coplanar] векторы компланарны при $5 - 3\lambda = 0$. Проверка при $\lambda = \frac53$: $2\vec a - \frac73 \vec b = \left(2, \; 4 - \frac73, \; \frac{10}{3} - \frac73\right) = \left(2, \frac53, 1\right) = \vec c$ — векторы действительно зависимы.
+
+(б) *Ключ:* ориентация — знак того же определителя: тройка правая при $5 - 3\lambda > 0$, левая при $\lambda > \frac53$.
+
+*Ответ:*
+
+- (а) $\lambda = \frac53$;
+- (б) $\lambda < \frac53$.
 :::
 
 ::: {.problem #prob:lec13:cross-algebra}
@@ -433,13 +465,21 @@ $$\det(a \; b \; c) = \begin{vmatrix} 1 & 2 & 0 \\ 0 & 1 & 1 \\ 2 & 0 & 1 \end{v
 :::
 
 ::: {.problem #prob:lec13:division}
-Даны $A(1, -2, 3)$ и $B(4, 1, 0)$. Найди точку $M$, делящую отрезок $AB$ в отношении $2 : 1$ от $A$, и точку $C$, для которой $B$ — середина отрезка $AC$.
+Даны $A(1, -2, 3)$ и $B(4, 1, 0)$.
+
+- (а) Найди точку $M$, делящую отрезок $AB$ в отношении $2 : 1$ от $A$.
+- (б) Найди точку $C$, для которой $B$ — середина отрезка $AC$.
 :::
 
 ::: solution
-По [-@eq:lec13:division] с $p = 2$, $q = 1$: $\vec r_M = \frac{1 \cdot \vec r_A + 2 \vec r_B}{3} = \left(\frac{1 + 8}{3}, \frac{-2 + 2}{3}, \frac{3 + 0}{3}\right) = (3, 0, 1)$. Проверка: $\overrightarrow{AM} = (2, 2, -2)$, $\overrightarrow{MB} = (1, 1, -1)$, $\overrightarrow{AM} = 2 \overrightarrow{MB}$. *Ключ:* во второй части неизвестен конец отрезка; из $\vec r_B = \frac{\vec r_A + \vec r_C}{2}$ выражаем $\vec r_C = 2\vec r_B - \vec r_A = (8 - 1, 2 + 2, 0 - 3) = (7, 4, -3)$.
+(а) По [-@eq:lec13:division] с $p = 2$, $q = 1$: $\vec r_M = \frac{1 \cdot \vec r_A + 2 \vec r_B}{3} = \left(\frac{1 + 8}{3}, \frac{-2 + 2}{3}, \frac{3 + 0}{3}\right) = (3, 0, 1)$. Проверка: $\overrightarrow{AM} = (2, 2, -2)$, $\overrightarrow{MB} = (1, 1, -1)$, $\overrightarrow{AM} = 2 \overrightarrow{MB}$.
 
-*Ответ:* $M(3, 0, 1)$, $C(7, 4, -3)$.
+(б) *Ключ:* здесь неизвестен конец отрезка; из $\vec r_B = \frac{\vec r_A + \vec r_C}{2}$ выражаем $\vec r_C = 2\vec r_B - \vec r_A = (8 - 1, 2 + 2, 0 - 3) = (7, 4, -3)$.
+
+*Ответ:*
+
+- (а) $M(3, 0, 1)$;
+- (б) $C(7, 4, -3)$.
 :::
 
 # Итоги

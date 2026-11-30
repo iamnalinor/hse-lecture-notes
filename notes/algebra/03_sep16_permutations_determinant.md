@@ -189,11 +189,19 @@ $$(\sigma \tau)(i) = \tau(\sigma(i)), \qquad i = 1, \dots, n.$$
 :::
 
 ::: {.example #ex:lec03:product}
-Найдем $\sigma_1 \sigma_2$ и $\sigma_2 \sigma_1$ для $\sigma_1 = \begin{pmatrix} 1 & 2 & 3 \\ 2 & 1 & 3 \end{pmatrix}$, $\sigma_2 = \begin{pmatrix} 1 & 2 & 3 \\ 3 & 1 & 2 \end{pmatrix}$.
+Для $\sigma_1 = \begin{pmatrix} 1 & 2 & 3 \\ 2 & 1 & 3 \end{pmatrix}$, $\sigma_2 = \begin{pmatrix} 1 & 2 & 3 \\ 3 & 1 & 2 \end{pmatrix}$ найдем:
 
-Следим за каждым числом (рис. [-@fig:lec03:product]): $\sigma_1$ переводит $1$ в $2$, а $\sigma_2$ переводит $2$ в $1$, итого $1 \mapsto 1$; далее $2 \mapsto 1 \mapsto 3$ и $3 \mapsto 3 \mapsto 2$. В обратном порядке: $1 \mapsto 3 \mapsto 3$, $2 \mapsto 1 \mapsto 2$, $3 \mapsto 2 \mapsto 1$. Произведения разные: умножение подстановок, вообще говоря, некоммутативно.
+- (а) $\sigma_1 \sigma_2$;
+- (б) $\sigma_2 \sigma_1$.
 
-*Ответ:* $\sigma_1 \sigma_2 = \begin{pmatrix} 1 & 2 & 3 \\ 1 & 3 & 2 \end{pmatrix}$, $\sigma_2 \sigma_1 = \begin{pmatrix} 1 & 2 & 3 \\ 3 & 2 & 1 \end{pmatrix}$.
+(а) Следим за каждым числом (рис. [-@fig:lec03:product]): $\sigma_1$ переводит $1$ в $2$, а $\sigma_2$ переводит $2$ в $1$, итого $1 \mapsto 1$; далее $2 \mapsto 1 \mapsto 3$ и $3 \mapsto 3 \mapsto 2$.
+
+(б) В обратном порядке: $1 \mapsto 3 \mapsto 3$, $2 \mapsto 1 \mapsto 2$, $3 \mapsto 2 \mapsto 1$. Произведения разные: умножение подстановок, вообще говоря, некоммутативно.
+
+*Ответ:*
+
+- (а) $\sigma_1 \sigma_2 = \begin{pmatrix} 1 & 2 & 3 \\ 1 & 3 & 2 \end{pmatrix}$;
+- (б) $\sigma_2 \sigma_1 = \begin{pmatrix} 1 & 2 & 3 \\ 3 & 2 & 1 \end{pmatrix}$.
 :::
 
 ```{.tikz #fig:lec03:product caption="Произведение $\sigma_1 \sigma_2$: сначала стрелки $\sigma_1$, потом стрелки $\sigma_2$; справа — итог, $1 \mapsto 1$, $2 \mapsto 3$, $3 \mapsto 2$"}

@@ -659,13 +659,23 @@ $\Gamma b = (1, 1, 1)^T$, $a^T \Gamma b = 1 - 1 + 0 = 0$: векторы орт�
 :::
 
 ::: {.problem #prob:lec12:vieta-symmetric}
-Пусть $c_1, c_2, c_3$ — корни многочлена $x^3 - 2x^2 + 3x - 5$. Найди $c_1^2 + c_2^2 + c_3^2$ и $\dfrac{1}{c_1} + \dfrac{1}{c_2} + \dfrac{1}{c_3}$, не находя корней.
+Пусть $c_1, c_2, c_3$ — корни многочлена $x^3 - 2x^2 + 3x - 5$. Не находя корней, найди:
+
+- (а) $c_1^2 + c_2^2 + c_3^2$;
+- (б) $\dfrac{1}{c_1} + \dfrac{1}{c_2} + \dfrac{1}{c_3}$.
 :::
 
 ::: solution
-По [-@eq:lec12:vieta3] с $a = -2$, $b = 3$, $c = -5$: $\sigma_1 = 2$, $\sigma_2 = 3$, $\sigma_3 = 5$. Сумма квадратов: $\sigma_1^2 - 2\sigma_2 = 4 - 6 = -2$. *Ключ:* сумма обратных — приведение к общему знаменателю: $\frac{1}{c_1} + \frac{1}{c_2} + \frac{1}{c_3} = \frac{c_2 c_3 + c_1 c_3 + c_1 c_2}{c_1 c_2 c_3} = \frac{\sigma_2}{\sigma_3} = \frac35$ (корни ненулевые, так как $\sigma_3 \ne 0$). Отрицательная сумма квадратов — не ошибка: она показывает, что не все корни вещественны. Невещественные корни идут сопряженными парами (утверждение [-@prop:lec12:conjugate-root]), а вещественный корень есть по следствию [-@cor:lec12:odd-degree], поэтому корень $c_1$ вещественный, а $c_2, c_3$ — сопряженная пара; квадраты невещественных чисел не обязаны быть положительными.
+По [-@eq:lec12:vieta3] с $a = -2$, $b = 3$, $c = -5$: $\sigma_1 = 2$, $\sigma_2 = 3$, $\sigma_3 = 5$.
 
-*Ответ:* $-2$ и $\dfrac35$.
+(а) Сумма квадратов: $\sigma_1^2 - 2\sigma_2 = 4 - 6 = -2$. Отрицательная сумма квадратов — не ошибка: она показывает, что не все корни вещественны. Невещественные корни идут сопряженными парами (утверждение [-@prop:lec12:conjugate-root]), а вещественный корень есть по следствию [-@cor:lec12:odd-degree], поэтому корень $c_1$ вещественный, а $c_2, c_3$ — сопряженная пара; квадраты невещественных чисел не обязаны быть положительными.
+
+(б) *Ключ:* сумма обратных — приведение к общему знаменателю: $\frac{1}{c_1} + \frac{1}{c_2} + \frac{1}{c_3} = \frac{c_2 c_3 + c_1 c_3 + c_1 c_2}{c_1 c_2 c_3} = \frac{\sigma_2}{\sigma_3} = \frac35$ (корни ненулевые, так как $\sigma_3 \ne 0$).
+
+*Ответ:*
+
+- (а) $-2$;
+- (б) $\dfrac35$.
 :::
 
 ::: {.problem #prob:lec12:vieta-param}
@@ -717,23 +727,45 @@ $\Gamma b = (1, 1, 1)^T$, $a^T \Gamma b = 1 - 1 + 0 = 0$: векторы орт�
 :::
 
 ::: {.problem #prob:lec12:angle-onb}
-В ортонормированном базисе $\vec a = (1, 2, 2)$, $\vec b = (3, 0, 4)$. Найди угол между $\vec a$ и $\vec b$ и число $\lambda$, при котором $\vec a + \lambda \vec b \perp \vec b$.
+В ортонормированном базисе $\vec a = (1, 2, 2)$, $\vec b = (3, 0, 4)$.
+
+- (а) Найди угол между $\vec a$ и $\vec b$.
+- (б) Найди число $\lambda$, при котором $\vec a + \lambda \vec b \perp \vec b$.
 :::
 
 ::: solution
-По [-@eq:lec12:onb] $(\vec a, \vec b) = 3 + 0 + 8 = 11$, $|\vec a| = \sqrt{1 + 4 + 4} = 3$, $|\vec b| = \sqrt{9 + 16} = 5$, $\cos \angle(\vec a, \vec b) = \frac{11}{15}$. *Ключ:* условие перпендикулярности — уравнение на $\lambda$, линейное благодаря линейности скалярного произведения: $(\vec a + \lambda \vec b, \vec b) = (\vec a, \vec b) + \lambda (\vec b, \vec b) = 11 + 25\lambda = 0$. Проверка: $\vec a - \frac{11}{25} \vec b = \left(\frac{-8}{25}, 2, \frac{6}{25}\right)$, скалярно с $\vec b$: $-\frac{24}{25} + 0 + \frac{24}{25} = 0$.
+(а) По [-@eq:lec12:onb] $(\vec a, \vec b) = 3 + 0 + 8 = 11$, $|\vec a| = \sqrt{1 + 4 + 4} = 3$, $|\vec b| = \sqrt{9 + 16} = 5$, $\cos \angle(\vec a, \vec b) = \frac{11}{15}$.
 
-*Ответ:* $\cos \angle(\vec a, \vec b) = \frac{11}{15}$, угол $\arccos \frac{11}{15}$; $\lambda = -\frac{11}{25}$.
+(б) *Ключ:* условие перпендикулярности — уравнение на $\lambda$, линейное благодаря линейности скалярного произведения: $(\vec a + \lambda \vec b, \vec b) = (\vec a, \vec b) + \lambda (\vec b, \vec b) = 11 + 25\lambda = 0$. Проверка: $\vec a - \frac{11}{25} \vec b = \left(\frac{-8}{25}, 2, \frac{6}{25}\right)$, скалярно с $\vec b$: $-\frac{24}{25} + 0 + \frac{24}{25} = 0$.
+
+*Ответ:*
+
+- (а) $\cos \angle(\vec a, \vec b) = \frac{11}{15}$, угол $\arccos \frac{11}{15}$;
+- (б) $\lambda = -\frac{11}{25}$.
 :::
 
 ::: {.problem #prob:lec12:projection}
-В ортонормированном базисе $\vec a = (2, -1, 2)$, $\vec b = (3, 0, 3)$. Найди скалярную и векторную проекции $\vec b$ на направление $\vec a$ и скалярную проекцию $\vec a$ на направление $\vec b$.
+В ортонормированном базисе $\vec a = (2, -1, 2)$, $\vec b = (3, 0, 3)$. Найди:
+
+- (а) скалярную проекцию $\vec b$ на направление $\vec a$;
+- (б) векторную проекцию $\vec b$ на направление $\vec a$;
+- (в) скалярную проекцию $\vec a$ на направление $\vec b$.
 :::
 
 ::: solution
-По [-@eq:lec12:onb] $(\vec a, \vec b) = 6 + 0 + 6 = 12$, $|\vec a| = \sqrt{4 + 1 + 4} = 3$, $|\vec b| = \sqrt{9 + 9} = 3\sqrt2$. *Ключ:* проекции выражаются через скалярное произведение по [-@eq:lec12:dot-projection], угол искать не нужно: $\operatorname{pr}_{\vec a} \vec b = \frac{(\vec a, \vec b)}{|\vec a|} = 4$, векторная проекция $\frac{(\vec a, \vec b)}{(\vec a, \vec a)} \vec a = \frac{12}{9} (2, -1, 2) = \left(\frac83, -\frac43, \frac83\right)$. Проверка: $\vec b$ минус векторная проекция равен $\left(\frac13, \frac43, \frac13\right)$, и он ортогонален $\vec a$: $\frac23 - \frac43 + \frac23 = 0$. Проекция в обратную сторону другая: $\operatorname{pr}_{\vec b} \vec a = \frac{12}{3\sqrt2} = 2\sqrt2$, потому что делим на длину того вектора, на который проецируем.
+По [-@eq:lec12:onb] $(\vec a, \vec b) = 6 + 0 + 6 = 12$, $|\vec a| = \sqrt{4 + 1 + 4} = 3$, $|\vec b| = \sqrt{9 + 9} = 3\sqrt2$. *Ключ:* проекции выражаются через скалярное произведение по [-@eq:lec12:dot-projection], угол искать не нужно.
 
-*Ответ:* $\operatorname{pr}_{\vec a} \vec b = 4$; векторная проекция $\left(\frac83, -\frac43, \frac83\right)$; $\operatorname{pr}_{\vec b} \vec a = 2\sqrt2$.
+(а) $\operatorname{pr}_{\vec a} \vec b = \frac{(\vec a, \vec b)}{|\vec a|} = 4$.
+
+(б) Векторная проекция $\frac{(\vec a, \vec b)}{(\vec a, \vec a)} \vec a = \frac{12}{9} (2, -1, 2) = \left(\frac83, -\frac43, \frac83\right)$. Проверка: $\vec b$ минус векторная проекция равен $\left(\frac13, \frac43, \frac13\right)$, и он ортогонален $\vec a$: $\frac23 - \frac43 + \frac23 = 0$.
+
+(в) Проекция в обратную сторону другая: $\operatorname{pr}_{\vec b} \vec a = \frac{12}{3\sqrt2} = 2\sqrt2$, потому что делим на длину того вектора, на который проецируем.
+
+*Ответ:*
+
+- (а) $\operatorname{pr}_{\vec a} \vec b = 4$;
+- (б) $\left(\frac83, -\frac43, \frac83\right)$;
+- (в) $\operatorname{pr}_{\vec b} \vec a = 2\sqrt2$.
 :::
 
 ::: {.problem #prob:lec12:vector-by-dots}
@@ -751,13 +783,25 @@ $$\begin{cases} y_1 + 2y_3 = 0, \\ 2y_1 + y_2 = -4, \\ y_2 + y_3 = 1. \end{cases
 :::
 
 ::: {.problem #prob:lec12:gram-plane}
-На плоскости дан базис $\vec e_1, \vec e_2$: $|\vec e_1| = 1$, $|\vec e_2| = 2$, $\angle(\vec e_1, \vec e_2) = \frac{2\pi}{3}$. Найди длины векторов $\vec a = 2\vec e_1 + \vec e_2$, $\vec b = \vec e_1 - \vec e_2$ и косинус угла между ними.
+На плоскости дан базис $\vec e_1, \vec e_2$: $|\vec e_1| = 1$, $|\vec e_2| = 2$, $\angle(\vec e_1, \vec e_2) = \frac{2\pi}{3}$. Даны векторы $\vec a = 2\vec e_1 + \vec e_2$, $\vec b = \vec e_1 - \vec e_2$.
+
+- (а) Найди длину $\vec a$.
+- (б) Найди длину $\vec b$.
+- (в) Найди косинус угла между $\vec a$ и $\vec b$.
 :::
 
 ::: solution
-*Ключ:* базис не ортонормированный, поэтому сначала матрица Грама: $(\vec e_1, \vec e_2) = 1 \cdot 2 \cdot \cos \frac{2\pi}{3} = -1$, $\Gamma = \begin{pmatrix} 1 & -1 \\ -1 & 4 \end{pmatrix}$. Столбцы $a = (2, 1)^T$, $b = (1, -1)^T$. $\Gamma a = (1, 2)^T$, $a^T \Gamma a = 2 + 2 = 4$; $\Gamma b = (2, -5)^T$, $b^T \Gamma b = 2 + 5 = 7$, $a^T \Gamma b = 4 - 5 = -1$. Значит, $|\vec a| = 2$, $|\vec b| = \sqrt7$, $\cos \angle(\vec a, \vec b) = \frac{-1}{2\sqrt7}$. Проверка раскрытием скобок: $(\vec a, \vec b) = 2(\vec e_1, \vec e_1) - 2(\vec e_1, \vec e_2) + (\vec e_2, \vec e_1) - (\vec e_2, \vec e_2) = 2 + 2 - 1 - 4 = -1$.
+*Ключ:* базис не ортонормированный, поэтому сначала матрица Грама: $(\vec e_1, \vec e_2) = 1 \cdot 2 \cdot \cos \frac{2\pi}{3} = -1$, $\Gamma = \begin{pmatrix} 1 & -1 \\ -1 & 4 \end{pmatrix}$. Столбцы $a = (2, 1)^T$, $b = (1, -1)^T$. $\Gamma a = (1, 2)^T$, $a^T \Gamma a = 2 + 2 = 4$; $\Gamma b = (2, -5)^T$, $b^T \Gamma b = 2 + 5 = 7$, $a^T \Gamma b = 4 - 5 = -1$.
 
-*Ответ:* $|\vec a| = 2$, $|\vec b| = \sqrt7$, $\cos \angle(\vec a, \vec b) = -\frac{1}{2\sqrt7}$.
+- (а) $|\vec a| = 2$.
+- (б) $|\vec b| = \sqrt7$.
+- (в) $\cos \angle(\vec a, \vec b) = \frac{-1}{2\sqrt7}$. Проверка раскрытием скобок: $(\vec a, \vec b) = 2(\vec e_1, \vec e_1) - 2(\vec e_1, \vec e_2) + (\vec e_2, \vec e_1) - (\vec e_2, \vec e_2) = 2 + 2 - 1 - 4 = -1$.
+
+*Ответ:*
+
+- (а) $|\vec a| = 2$;
+- (б) $|\vec b| = \sqrt7$;
+- (в) $\cos \angle(\vec a, \vec b) = -\frac{1}{2\sqrt7}$.
 :::
 
 # Итоги

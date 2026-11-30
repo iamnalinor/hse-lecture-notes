@@ -103,11 +103,19 @@ $$\frac{z_1}{z_2} = \frac{z_1 \bar z_2}{z_2 \bar z_2} = \frac{z_1 \bar z_2}{|z_2
 На практике делят так: *числитель и знаменатель умножают на число, сопряженное знаменателю*; знаменатель становится вещественным, $|z_2|^2$, и остается разделить на него действительную и мнимую части числителя. Это тот же прием, что избавление от иррациональности в знаменателе: $\dfrac{1}{1 + \sqrt 2} = \dfrac{\sqrt 2 - 1}{(\sqrt 2 + 1)(\sqrt 2 - 1)} = \sqrt 2 - 1$.
 
 ::: {.example #ex:lec11:inverse}
-Найдем $(2 - 3i)^{-1}$ и $\dfrac{8 - i}{1 - 2i}$.
+Найдем:
 
-$(2 - 3i)^{-1} = \dfrac{2 + 3i}{(2 - 3i)(2 + 3i)} = \dfrac{2 + 3i}{2^2 + 3^2} = \dfrac{2}{13} + \dfrac{3}{13} i$. Проверка: $(2 - 3i)(2 + 3i) = 13$, так что произведение $(2 - 3i) \cdot \frac{2 + 3i}{13} = 1$. Второе: $\dfrac{(8 - i)(1 + 2i)}{(1 - 2i)(1 + 2i)} = \dfrac{8 + 16i - i - 2i^2}{1 + 4} = \dfrac{10 + 15i}{5} = 2 + 3i$. Это согласуется с примером [-@ex:lec10:product]: там $(2 + 3i)(1 - 2i) = 8 - i$.
+- (а) $(2 - 3i)^{-1}$;
+- (б) $\dfrac{8 - i}{1 - 2i}$.
 
-*Ответ:* $\frac{2}{13} + \frac{3}{13} i$; $2 + 3i$.
+(а) $(2 - 3i)^{-1} = \dfrac{2 + 3i}{(2 - 3i)(2 + 3i)} = \dfrac{2 + 3i}{2^2 + 3^2} = \dfrac{2}{13} + \dfrac{3}{13} i$. Проверка: $(2 - 3i)(2 + 3i) = 13$, так что произведение $(2 - 3i) \cdot \frac{2 + 3i}{13} = 1$.
+
+(б) $\dfrac{(8 - i)(1 + 2i)}{(1 - 2i)(1 + 2i)} = \dfrac{8 + 16i - i - 2i^2}{1 + 4} = \dfrac{10 + 15i}{5} = 2 + 3i$. Это согласуется с примером [-@ex:lec10:product]: там $(2 + 3i)(1 - 2i) = 8 - i$.
+
+*Ответ:*
+
+- (а) $\frac{2}{13} + \frac{3}{13} i$;
+- (б) $2 + 3i$.
 :::
 
 ::: {.remark #rem:lec11:division-zero tag="корнер-кейс"}
@@ -429,15 +437,27 @@ $$f(z) = a_n z^n + a_{n-1} z^{n-1} + \dots + a_1 z + a_0, \qquad a_0, \dots, a_n
 # Практика
 
 ::: {.problem #prob:lec11:arithmetic}
-Найди $\operatorname{Re} z$, $\operatorname{Im} z$ и $\bar z$ для $z = \dfrac{(1 + 2i)(3 - i)}{1 - i}$.
+Для $z = \dfrac{(1 + 2i)(3 - i)}{1 - i}$ найди:
+
+- (а) $\operatorname{Re} z$;
+- (б) $\operatorname{Im} z$;
+- (в) $\bar z$.
 :::
 
 ::: solution
 Числитель: $(1 + 2i)(3 - i) = 3 - i + 6i - 2i^2 = 5 + 5i$. *Ключ:* делим, умножая числитель и знаменатель на $\overline{1 - i} = 1 + i$:
 $$z = \frac{(5 + 5i)(1 + i)}{(1 - i)(1 + i)} = \frac{5 + 5i + 5i + 5i^2}{1 + 1} = \frac{10i}{2} = 5i.$$
-Проверка по определению частного: $(1 - i) \cdot 5i = 5i - 5i^2 = 5 + 5i$ — числитель. Мнимая часть — вещественное число $5$, а не $5i$ (замечание [-@rem:lec10:im-real]).
+Проверка по определению частного: $(1 - i) \cdot 5i = 5i - 5i^2 = 5 + 5i$ — числитель.
 
-*Ответ:* $z = 5i$: $\operatorname{Re} z = 0$, $\operatorname{Im} z = 5$, $\bar z = -5i$.
+- (а) $\operatorname{Re} z = 0$.
+- (б) $\operatorname{Im} z = 5$ — вещественное число, а не $5i$ (замечание [-@rem:lec10:im-real]).
+- (в) $\bar z = -5i$.
+
+*Ответ:* $z = 5i$.
+
+- (а) $0$;
+- (б) $5$;
+- (в) $-5i$.
 :::
 
 ::: {.problem #prob:lec11:conj-equation}
@@ -453,15 +473,29 @@ $$\begin{cases} 3x - y = 5, \\ x - y = 1. \end{cases}$$
 :::
 
 ::: {.problem #prob:lec11:trig-form}
-Запиши в тригонометрической и показательной форме числа $z_1 = -\sqrt3 + i$, $z_2 = -2 - 2i$, $z_3 = -4i$, $z_4 = -3\left(\cos \frac{\pi}{5} - i \sin \frac{\pi}{5}\right)$.
+Запиши в тригонометрической и показательной форме числа:
+
+- (а) $z_1 = -\sqrt3 + i$;
+- (б) $z_2 = -2 - 2i$;
+- (в) $z_3 = -4i$;
+- (г) $z_4 = -3\left(\cos \frac{\pi}{5} - i \sin \frac{\pi}{5}\right)$.
 :::
 
 ::: solution
-$z_1$: $r = \sqrt{3 + 1} = 2$, $\cos \varphi = -\frac{\sqrt3}{2}$, $\sin \varphi = \frac12$ — вторая четверть, $\varphi = \frac{5\pi}{6}$ (а не $\operatorname{arctg}(-\frac{1}{\sqrt3}) = -\frac{\pi}{6}$, замечание [-@rem:lec11:arctan-trap]). $z_2$: $r = \sqrt{8} = 2\sqrt2$, $\cos \varphi = \sin \varphi = -\frac{1}{\sqrt2}$ — третья четверть, $\varphi = -\frac{3\pi}{4}$. $z_3$ лежит на отрицательной мнимой полуоси: $r = 4$, $\varphi = -\frac{\pi}{2}$.
+(а) $r = \sqrt{3 + 1} = 2$, $\cos \varphi = -\frac{\sqrt3}{2}$, $\sin \varphi = \frac12$ — вторая четверть, $\varphi = \frac{5\pi}{6}$ (а не $\operatorname{arctg}(-\frac{1}{\sqrt3}) = -\frac{\pi}{6}$, замечание [-@rem:lec11:arctan-trap]).
 
-$z_4$: *ключ:* запись не тригонометрическая (замечание [-@rem:lec11:not-trig]) — множитель отрицателен и перед синусом минус. Раскроем: $z_4 = -3\cos \frac{\pi}{5} + 3i \sin \frac{\pi}{5}$. Нужен угол с косинусом $-\cos \frac{\pi}{5}$ и синусом $\sin \frac{\pi}{5}$; это $\pi - \frac{\pi}{5} = \frac{4\pi}{5}$ (формулы приведения). Модуль $3$.
+(б) $r = \sqrt{8} = 2\sqrt2$, $\cos \varphi = \sin \varphi = -\frac{1}{\sqrt2}$ — третья четверть, $\varphi = -\frac{3\pi}{4}$.
 
-*Ответ:* $z_1 = 2\left(\cos \frac{5\pi}{6} + i \sin \frac{5\pi}{6}\right) = 2e^{5\pi i/6}$; $z_2 = 2\sqrt2 \left(\cos\left(-\frac{3\pi}{4}\right) + i \sin\left(-\frac{3\pi}{4}\right)\right) = 2\sqrt2 \, e^{-3\pi i/4}$; $z_3 = 4\left(\cos\left(-\frac{\pi}{2}\right) + i \sin\left(-\frac{\pi}{2}\right)\right) = 4e^{-\pi i/2}$; $z_4 = 3\left(\cos \frac{4\pi}{5} + i \sin \frac{4\pi}{5}\right) = 3e^{4\pi i/5}$.
+(в) $z_3$ лежит на отрицательной мнимой полуоси: $r = 4$, $\varphi = -\frac{\pi}{2}$.
+
+(г) *Ключ:* запись не тригонометрическая (замечание [-@rem:lec11:not-trig]) — множитель отрицателен и перед синусом минус. Раскроем: $z_4 = -3\cos \frac{\pi}{5} + 3i \sin \frac{\pi}{5}$. Нужен угол с косинусом $-\cos \frac{\pi}{5}$ и синусом $\sin \frac{\pi}{5}$; это $\pi - \frac{\pi}{5} = \frac{4\pi}{5}$ (формулы приведения). Модуль $3$.
+
+*Ответ:*
+
+- (а) $z_1 = 2\left(\cos \frac{5\pi}{6} + i \sin \frac{5\pi}{6}\right) = 2e^{5\pi i/6}$;
+- (б) $z_2 = 2\sqrt2 \left(\cos\left(-\frac{3\pi}{4}\right) + i \sin\left(-\frac{3\pi}{4}\right)\right) = 2\sqrt2 \, e^{-3\pi i/4}$;
+- (в) $z_3 = 4\left(\cos\left(-\frac{\pi}{2}\right) + i \sin\left(-\frac{\pi}{2}\right)\right) = 4e^{-\pi i/2}$;
+- (г) $z_4 = 3\left(\cos \frac{4\pi}{5} + i \sin \frac{4\pi}{5}\right) = 3e^{4\pi i/5}$.
 :::
 
 ::: {.problem #prob:lec11:power}
@@ -515,13 +549,19 @@ $|w| = \sqrt{64 + 192} = 16$, $\cos \psi = -\frac{8}{16} = -\frac12$, $\sin \psi
 ```
 
 ::: {.problem #prob:lec11:roots-quotient}
-Найди то значение $u$ корня $\sqrt[3]{(1 + i\sqrt3)^2}$, для которого число $\dfrac{u}{1 - i}$ имеет аргумент $-\frac{31\pi}{36}$, и модуль числа $\dfrac{u}{1 - i}$.
+- (а) Найди то значение $u$ корня $\sqrt[3]{(1 + i\sqrt3)^2}$, для которого число $\dfrac{u}{1 - i}$ имеет аргумент $-\frac{31\pi}{36}$.
+- (б) Найди модуль числа $\dfrac{u}{1 - i}$.
 :::
 
 ::: solution
-$1 + i\sqrt3 = 2\left(\cos \frac{\pi}{3} + i \sin \frac{\pi}{3}\right)$, по формуле Муавра $(1 + i\sqrt3)^2 = 4\left(\cos \frac{2\pi}{3} + i \sin \frac{2\pi}{3}\right)$. Корни третьей степени: $u_k = \sqrt[3]{4}\,(\cos \theta_k + i \sin \theta_k)$, $\theta_k = \frac{2\pi}{9} + \frac{2\pi k}{3}$, то есть $\theta_0 = \frac{2\pi}{9}$, $\theta_1 = \frac{8\pi}{9}$, $\theta_2 = \frac{14\pi}{9}$. Так как $1 - i = \sqrt2\left(\cos\left(-\frac{\pi}{4}\right) + i \sin\left(-\frac{\pi}{4}\right)\right)$, число $\frac{u_k}{1 - i}$ имеет аргумент $\theta_k + \frac{\pi}{4}$: $\frac{17\pi}{36}$, $\frac{41\pi}{36}$, $\frac{65\pi}{36}$. *Ключ:* «имеет аргумент $-\frac{31\pi}{36}$» значит, что $-\frac{31\pi}{36}$ — один из аргументов, то есть отличается от $\theta_k + \frac{\pi}{4}$ на кратное $2\pi$. Подходит только $k = 1$: $\frac{41\pi}{36} - 2\pi = -\frac{31\pi}{36}$; у двух других разности $\frac{48\pi}{36} = \frac{4\pi}{3}$ и $\frac{96\pi}{36} = \frac{8\pi}{3}$ не кратны $2\pi$. Модуль частного $\frac{\sqrt[3]{4}}{\sqrt2} = 2^{2/3 - 1/2} = 2^{1/6}$.
+(а) $1 + i\sqrt3 = 2\left(\cos \frac{\pi}{3} + i \sin \frac{\pi}{3}\right)$, по формуле Муавра $(1 + i\sqrt3)^2 = 4\left(\cos \frac{2\pi}{3} + i \sin \frac{2\pi}{3}\right)$. Корни третьей степени: $u_k = \sqrt[3]{4}\,(\cos \theta_k + i \sin \theta_k)$, $\theta_k = \frac{2\pi}{9} + \frac{2\pi k}{3}$, то есть $\theta_0 = \frac{2\pi}{9}$, $\theta_1 = \frac{8\pi}{9}$, $\theta_2 = \frac{14\pi}{9}$. Так как $1 - i = \sqrt2\left(\cos\left(-\frac{\pi}{4}\right) + i \sin\left(-\frac{\pi}{4}\right)\right)$, число $\frac{u_k}{1 - i}$ имеет аргумент $\theta_k + \frac{\pi}{4}$: $\frac{17\pi}{36}$, $\frac{41\pi}{36}$, $\frac{65\pi}{36}$. *Ключ:* «имеет аргумент $-\frac{31\pi}{36}$» значит, что $-\frac{31\pi}{36}$ — один из аргументов, то есть отличается от $\theta_k + \frac{\pi}{4}$ на кратное $2\pi$. Подходит только $k = 1$: $\frac{41\pi}{36} - 2\pi = -\frac{31\pi}{36}$; у двух других разности $\frac{48\pi}{36} = \frac{4\pi}{3}$ и $\frac{96\pi}{36} = \frac{8\pi}{3}$ не кратны $2\pi$.
 
-*Ответ:* $u = \sqrt[3]{4}\left(\cos \frac{8\pi}{9} + i \sin \frac{8\pi}{9}\right)$, $\left|\dfrac{u}{1 - i}\right| = \sqrt[6]{2}$.
+(б) Модуль частного $\frac{\sqrt[3]{4}}{\sqrt2} = 2^{2/3 - 1/2} = 2^{1/6}$.
+
+*Ответ:*
+
+- (а) $u = \sqrt[3]{4}\left(\cos \frac{8\pi}{9} + i \sin \frac{8\pi}{9}\right)$;
+- (б) $\left|\dfrac{u}{1 - i}\right| = \sqrt[6]{2}$.
 :::
 
 ::: {.problem #prob:lec11:linear-system}
