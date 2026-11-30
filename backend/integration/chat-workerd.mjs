@@ -55,7 +55,9 @@ const options = {
     await gate;
     if (pauseProvider !== null) await pauseProvider;
     // The topic comes in the same response as the answer while the thread has none (`title_required`).
-    const topic = JSON.stringify(body.input).includes('\\"title_required\\":true');
+    // Only the latest state marker counts: older snapshots in the history keep their own value.
+    const states = [...JSON.stringify(body.input).matchAll(/\\"title_required\\":(true|false)/gu)];
+    const topic = states.at(-1)?.[1] === "true";
     const output = [
       { type: "message", role: "assistant", content: [{ type: "output_text", text }] },
       ...(topic

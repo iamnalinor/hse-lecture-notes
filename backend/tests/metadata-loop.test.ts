@@ -294,6 +294,11 @@ test("the last valid suggestion of the turn wins", async () => {
   expect(r.frames.at(-1)).toMatchObject({ type: "done", suggestion });
 });
 
+test("the last of two suggestions in one response wins", async () => {
+  const r = await fixture([round("Ответ", [suggest("Первая"), suggest("Вторая")])], 6, true);
+  expect(r.message).toMatchObject({ status: "done", suggestion: "Вторая" });
+});
+
 test("a student who writes in lowercase gets a suggestion in lowercase", async () => {
   const r = await fixture([round("Ответ", [suggest("А как найти аргумент?")])], 6, true, undefined, undefined, {
     question: "х и у это что?",

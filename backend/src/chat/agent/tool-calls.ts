@@ -101,8 +101,8 @@ async function runExternalCall(c: RoundContext, call: ToolCall): Promise<void> {
 }
 
 /**
- * Executes the calls of an answer round in order. Metadata tools are accepted once each;
- * document tools stop at the per-turn call limit.
+ * Executes the calls of an answer round in order. `set_topic` is accepted once per response;
+ * every `suggest_reply` is, so the last valid one wins. Document tools stop at the per-turn call limit.
  */
 export async function handleAnswerRoundCalls(c: RoundContext, calls: ToolCall[]): Promise<void> {
   const { p, s } = c;
@@ -110,7 +110,7 @@ export async function handleAnswerRoundCalls(c: RoundContext, calls: ToolCall[])
   for (const call of calls) {
     if (c.signal.aborted) break;
     if (METADATA_TOOL_NAMES.has(call.name)) {
-      if (usedMetadata.has(call.name)) {
+      if (call.name === "set_topic" && usedMetadata.has(call.name)) {
         appendToolJson(s, call.callId, { error: "duplicate_metadata" });
         continue;
       }

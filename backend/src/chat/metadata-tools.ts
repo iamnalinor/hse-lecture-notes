@@ -69,7 +69,7 @@ export function parseSuggestionArguments(raw: string): string {
  * changes, and only when the student's message starts with a letter; an abbreviation («НОД») stays.
  */
 export function matchStudentCase(suggestion: string, question: string): string {
-  const studentFirst = question.trimStart().charAt(0);
+  const [studentFirst = ""] = Array.from(question.trimStart());
   const [first = "", second = ""] = Array.from(suggestion);
   const isLowercaseStudent =
     studentFirst !== studentFirst.toUpperCase() && studentFirst === studentFirst.toLowerCase();
