@@ -1136,7 +1136,7 @@ describe("5. Stemmer, FTS5 BM25 weights, Tools, Quote Validation & Agent Loop", 
     });
     expect(result.step.links).toEqual(["/calculus/quiz-o-symbols"]);
     const catalog = await runner.execute("read_document", JSON.stringify({ course: "calculus" }));
-    expect(JSON.parse(catalog.output).documents[0].doc_id).toBe("quiz-o-symbols");
+    expect(JSON.parse(catalog.output).documents[0]).toStartWith("quiz-o-symbols · prep · 2026-11-23");
   });
 
   test("semantic search filters the Vectorize index before topK", async () => {

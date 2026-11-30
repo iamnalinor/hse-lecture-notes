@@ -138,8 +138,11 @@ export async function runReadDocument(
   // Without doc_id: return compact course outline, never the whole course body
   if (!docId) {
     const documents = await listCourseDocumentsCompact(ctx.db, course);
+    // One line per document: the catalog is read for every course on the home page, where the
+    // context has no course plan (27 of 28 catalog reads in production, 30.11.2026).
+    const lines = documents.map((d) => [d.doc_id, d.doc_kind, d.date, d.title].filter(Boolean).join(" · "));
     return {
-      output: JSON.stringify({ course, documents }),
+      output: JSON.stringify({ course, documents: lines }),
       step: { kind: "read", target: `Оглавление ${course}`, state: "done" },
     };
   }
