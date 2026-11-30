@@ -15,7 +15,7 @@ import { LazyChat } from "./lazy-chat.tsx";
 const Skeleton = ({ pathname }: { readonly pathname: string }) =>
   isDocumentPath(pathname) ? <DocSkeleton /> : <PageSkeleton />;
 
-/** Required by the router; not painted in practice: `main.tsx` mounts the app once the entry page is loaded. */
+/** Painted only when the entry page's data takes longer than `MAX_WAIT_MS` (`mount.ts`): the header works meanwhile. */
 export const ShellFallback = () => (
   <div className="flex min-h-screen flex-col bg-paper text-ink">
     <TopBar />
