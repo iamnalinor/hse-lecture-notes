@@ -514,6 +514,50 @@ local function render_theory_block(div)
 end
 
 
+-- Punctuation that must stay on the line of the formula before it (whole UTF-8 characters, not bytes).
+local GLUED_PUNCT = { '.', ',', ';', ':', '!', '?', ')', '»', '…' }
+
+local function split_punctuation(text)
+  local n = 0
+  repeat
+    local found = false
+    for _, p in ipairs(GLUED_PUNCT) do
+      if text:sub(n + 1, n + #p) == p then
+        n = n + #p
+        found = true
+        break
+      end
+    end
+  until not found
+  if n == 0 then return nil end
+  return text:sub(1, n), text:sub(n + 1)
+end
+
+-- On the site an inline formula is an inline block, and the browser may break the line between it and the comma
+-- after it. The formula and the punctuation that follows it go into one unbreakable span (`.nobr` in prose.css).
+local function glue_punctuation(inlines)
+  local out = pandoc.Inlines {}
+  local changed = false
+  local i = 1
+  while i <= #inlines do
+    local cur, nxt = inlines[i], inlines[i + 1]
+    local punct, rest
+    if cur.t == 'Math' and cur.mathtype == 'InlineMath' and nxt and nxt.t == 'Str' then
+      punct, rest = split_punctuation(nxt.text)
+    end
+    if punct then
+      out:insert(pandoc.Span({ cur, pandoc.Str(punct) }, { class = 'nobr' }))
+      if rest ~= '' then out:insert(pandoc.Str(rest)) end
+      i = i + 2
+      changed = true
+    else
+      out:insert(cur)
+      i = i + 1
+    end
+  end
+  if changed then return out end
+end
+
 local function render(doc)
   local c = new_counters()
   local tikz_jobs = {}
@@ -764,6 +808,7 @@ function Pandoc(doc)
   S.lectures_index = idx.lectures or {}
 
   doc = render(doc)
+  if FORMAT_HTML then doc = doc:walk { Inlines = glue_punctuation } end
   doc = set_template_meta(doc, config)
   if FORMAT_LATEX and S.kind == 'program' then doc.blocks = keep_formula_with_table(doc.blocks) end
 

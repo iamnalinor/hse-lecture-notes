@@ -303,3 +303,31 @@ def test_updated_date_comes_from_git(tmp_path: Path):
     assert updated_date(note) == "2026-11-18"
     note.write_text("b", encoding="utf-8")
     assert updated_date(note) == datetime.date.today().isoformat()
+
+
+def test_punctuation_after_inline_math_stays_on_its_line(demo: Path):
+    res = build(demo, "--no-pdf", "--no-html")
+    assert res.returncode == 0, res.stderr
+    args = [
+        "--lua-filter",
+        str(ROOT / "filters" / "notes.lua"),
+        "-M",
+        "notes_mode=render",
+        "-M",
+        f"notes_index={demo / 'build' / 'index.json'}",
+        "-M",
+        "week_id=01_sep03_matrices",
+        "-M",
+        f"notes_config={ROOT / 'templates' / 'courses.json'}",
+    ]
+    text = "Пусть $k \\in \\mathbb{Z}$; тогда $a$, $b$ — числа и $c$ (вот)."
+    html = pypandoc.convert_text(
+        text, "html", format="markdown", extra_args=[*args, "--mathjax", "--wrap=none"]
+    )
+    assert '<span class="nobr"><span class="math inline">\\(k \\in \\mathbb{Z}\\)</span>;</span>' in html
+    assert '<span class="nobr"><span class="math inline">\\(a\\)</span>,</span>' in html
+    # A dash is not glued: the line may break before it.
+    assert '<span class="math inline">\\(b\\)</span>\xa0—' in html
+    assert '<span class="nobr"><span class="math inline">\\(c\\)</span></span>' not in html
+    latex = pypandoc.convert_text(text, "latex", format="markdown", extra_args=args)
+    assert "nobr" not in latex

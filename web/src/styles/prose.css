@@ -431,3 +431,8 @@ pre.sourceCode :is(.co, .do, .an, .cv, .in) {
 pre.sourceCode :is(.al, .er) {
   color: var(--red);
 }
+
+/* An inline formula with the punctuation after it (filters/notes.lua, chat markdown): one unbreakable unit. */
+.nobr {
+  white-space: nowrap;
+}
