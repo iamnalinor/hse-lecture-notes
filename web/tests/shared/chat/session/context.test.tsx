@@ -1386,7 +1386,7 @@ describe("opening a thread from history", () => {
 
   it("moves the draft and quote of the thread on screen into the new chat", async () => {
     const chat = await openAlgebra();
-    const quote = { label: "Ответ", messageId: "a1", tex: "Фрагмент" };
+    const quote = { blockId: "def-1", label: "Определение 1.1", tex: "Фрагмент" };
     act(() => {
       chat.current.openWithQuote(quote);
       chat.current.setDraft("Черновик");

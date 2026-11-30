@@ -123,6 +123,22 @@ const carriedOrInitial = (owner: null | number, page: string): Store => {
     : { ...store, page, revision: store.revision + 1, migration: null };
 };
 
+/**
+What «Новый чат» takes from the draft of the thread on screen: its text and a quote of the notes. A quote of
+an answer is checked against its own thread, so it stays there, as do a failed question and its error.
+*/
+const splitCarried = (old: Draft): null | { readonly fresh: Draft; readonly left: Draft } => {
+  const isAnswerQuote = old.quote?.messageId !== undefined;
+  const quote = isAnswerQuote ? null : old.quote;
+  if (quote === null && old.text === "") {
+    return null;
+  }
+  return {
+    fresh: { ...empty, text: old.text, quote },
+    left: { ...old, text: "", quote: isAnswerQuote ? old.quote : null },
+  };
+};
+
 const leaveThread = (prev: Store, newChat: null | { carryFrom: string | undefined }): Store => {
   const next = { ...prev, revision: prev.revision + 1, migration: null };
   if (newChat === null) {
@@ -130,13 +146,15 @@ const leaveThread = (prev: Store, newChat: null | { carryFrom: string | undefine
   }
   const freshKey = scope(prev.page, null);
   const cleared = changeDraft(next, freshKey, empty);
-  const fromKey = newChat.carryFrom === undefined ? null : scope(prev.page, newChat.carryFrom);
-  const old = fromKey === null ? undefined : prev.drafts.get(fromKey);
-  if (fromKey === null || old === undefined || isEmpty(old)) {
+  if (newChat.carryFrom === undefined) {
     return cleared;
   }
-  const withoutText = changeDraft(cleared, fromKey, { ...old, text: "", quote: null });
-  return changeDraft(withoutText, freshKey, { ...empty, text: old.text, quote: old.quote });
+  const fromKey = scope(prev.page, newChat.carryFrom);
+  const old = prev.drafts.get(fromKey);
+  const carried = old === undefined ? null : splitCarried(old);
+  return carried === null
+    ? cleared
+    : changeDraft(changeDraft(cleared, fromKey, carried.left), freshKey, carried.fresh);
 };
 
 export const useComposerDrafts = (page: string, user: ChatUser | null) => {

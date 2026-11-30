@@ -45,7 +45,12 @@ it("keeps the pending migration when the chat remounts on the same page", () => 
   expect(second.result.current.forThread(null).text).toBe("Почему так?");
 });
 
-const quote: ChatQuote = { label: "Ответ", messageId: "a1", tex: "Фрагмент" };
+const quote: ChatQuote = { blockId: "def-1", label: "Определение 1.1", tex: "Фрагмент" };
+const answerQuote: ChatQuote = {
+  label: "Ответ ассистента",
+  messageId: "a1",
+  tex: "Фрагмент ответа",
+};
 const unsentQuestion = {
   contentTex: "Не отправилось",
   quote: null,
@@ -83,6 +88,34 @@ it("removes the draft of the old thread after carrying it", () => {
   const old = hook.result.current.forThread("t1");
   expect(old.text).toBe("");
   expect(old.quote).toBeNull();
+});
+
+it("leaves a quote of an answer with its thread and carries only the text", () => {
+  const hook = withThreadDraft();
+  act(() => {
+    hook.result.current.forThread("t1").setQuote(answerQuote);
+  });
+  act(() => {
+    hook.result.current.leaveThread(true, "t1");
+  });
+  const fresh = hook.result.current.forThread(null);
+  expect(fresh.text).toBe("Почему так?");
+  expect(fresh.quote).toBeNull();
+  const old = hook.result.current.forThread("t1");
+  expect(old.text).toBe("");
+  expect(old.quote).toEqual(answerQuote);
+});
+
+it("carries nothing when the old draft is only a quote of an answer", () => {
+  const hook = renderHook(() => useComposerDrafts("/algebra/a", account));
+  act(() => {
+    hook.result.current.forThread("t1").setQuote(answerQuote);
+  });
+  act(() => {
+    hook.result.current.leaveThread(true, "t1");
+  });
+  expect(hook.result.current.forThread(null).quote).toBeNull();
+  expect(hook.result.current.forThread("t1").quote).toEqual(answerQuote);
 });
 
 it("keeps the unsent question and the error with the old thread", () => {
