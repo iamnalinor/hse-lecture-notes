@@ -1227,8 +1227,8 @@ describe("5. Stemmer, FTS5 BM25 weights, Tools, Quote Validation & Agent Loop", 
     });
 
     const r1 = await runner.execute("search_materials", JSON.stringify({ query: "арифметики" }));
-    const parsed = JSON.parse(r1.output) as { results: Array<{ id: string; chronology: string }> };
-    expect(parsed.results[0]?.id).toBe("thm:lec07:fta");
+    const parsed = JSON.parse(r1.output) as { results: Array<{ ref: string; chronology: string }> };
+    expect(parsed.results[0]?.ref).toBe("/discrete/07_oct16_primes#thm:lec07:fta");
     expect(parsed.results[0]?.chronology).toBe("current");
     expect(parsed.results[1]?.chronology).toBe("later_in_course");
 

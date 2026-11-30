@@ -14,6 +14,12 @@ const FTS_LIMIT = 12;
 const VECTOR_TOP_K = 10;
 const RRF_K = 60;
 const MERGED_LIMIT = 8;
+/**
+ * Sections are long lead-ins, not statements: in production they took 60% of the hits and most of the
+ * top three (30.11.2026). At most this many come; the reading guides of a lecture never do.
+ */
+const MAX_SECTIONS = 2;
+const SERVICE_SECTIONS = new Set(["Контекст", "После прочтения ты сможешь"]);
 
 /** FTS5 search; a malformed query yields no rows. Retries with OR when AND matches nothing. */
 export async function searchFts(
@@ -95,7 +101,7 @@ export async function searchVectors(
   return rows;
 }
 
-/** Reciprocal Rank Fusion (RRF) of the two rankings, best first. */
+/** Reciprocal Rank Fusion (RRF) of the two rankings, best first, with sections limited. */
 export function fuseRankings(
   ftsRows: SearchBlockRow[],
   vecRows: SearchBlockRow[],
@@ -108,10 +114,17 @@ export function fuseRankings(
       scoreById.set(row.id, { score: (prev?.score ?? 0) + add, row });
     });
   }
+  let sections = 0;
   return Array.from(scoreById.values())
     .sort((a, b) => b.score - a.score)
-    .slice(0, MERGED_LIMIT)
-    .map((entry) => entry.row);
+    .map((entry) => entry.row)
+    .filter((row) => {
+      if (row.block_kind !== "section") return true;
+      if (SERVICE_SECTIONS.has(row.title) || sections >= MAX_SECTIONS) return false;
+      sections++;
+      return true;
+    })
+    .slice(0, MERGED_LIMIT);
 }
 
 function titleTerms(text: string): Set<string> {

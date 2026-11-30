@@ -1,0 +1,79 @@
+import { expect, test } from "bun:test";
+import { AgentToolRunner } from "../src/chat/tools";
+import { TrackedD1 } from "../src/db";
+import { tokenizeAndStem } from "../src/stemmer";
+import type { Env } from "../src/types";
+import { SqliteD1Shim } from "./d1-shim";
+
+type Row = { anchor: string; kind: string; title: string; text: string };
+
+/** One lecture whose every block mentions «индукция», so all of them match the query. */
+async function search(rows: Row[]) {
+  const shim = new SqliteD1Shim();
+  const db = new TrackedD1(shim.asD1());
+  rows.forEach((r, i) =>
+    shim.sqlite
+      .query(
+        `INSERT INTO course_blocks (id, course, doc_kind, doc_id, doc_order, block_order, block_kind, anchor_id, section_id, title, statement_tex, proof_tex, lemmas, content_hash, vectorized, updated_at)
+         VALUES (?, 'discrete', 'lecture', '04_induction', 4, ?, ?, ?, 'sec', ?, ?, '', ?, 'h', 0, 1)`,
+      )
+      .run(`block:${i}`, i, r.kind, r.anchor, r.title, r.text, tokenizeAndStem(`${r.title} ${r.text}`).join(" ")),
+  );
+  shim.sqlite
+    .query(
+      "INSERT INTO course_blocks_fts (id, course, doc_kind, block_kind, title, statement_tex, proof_tex, lemmas) SELECT id, course, doc_kind, block_kind, title, statement_tex, proof_tex, lemmas FROM course_blocks",
+    )
+    .run();
+  const runner = new AgentToolRunner({
+    env: { DB: shim.asD1() } as Env,
+    db,
+    currentCourse: "discrete",
+    currentDocId: "04_induction",
+    currentDocOrder: 4,
+    maxToolOutputChars: 12_000,
+    maxTotalToolOutputChars: 60_000,
+  });
+  const { output } = await runner.execute("search_materials", JSON.stringify({ query: "индукция" }));
+  return JSON.parse(output) as { results: Array<Record<string, string>> };
+}
+
+const long = (title: string) => `${title}: индукция. `.padEnd(900, "текст ");
+
+test("service sections are left out and at most two sections come, with short snippets", async () => {
+  const { results } = await search([
+    { anchor: "контекст", kind: "section", title: "Контекст", text: long("Контекст") },
+    {
+      anchor: "после-прочтения-ты-сможешь",
+      kind: "section",
+      title: "После прочтения ты сможешь",
+      text: long("После прочтения"),
+    },
+    ...[1, 2, 3, 4].map((i) => ({
+      anchor: `sec:lec04:s${i}`,
+      kind: "section",
+      title: `Раздел ${i}`,
+      text: long(`Раздел ${i}`),
+    })),
+    { anchor: "thm:lec04:pmi", kind: "theorem", title: "Принцип индукции", text: "Индукция работает." },
+  ]);
+  const titles = results.map((r) => r["title"]);
+  expect(titles).not.toContain("Контекст");
+  expect(titles).not.toContain("После прочтения ты сможешь");
+  expect(results.filter((r) => r["block_kind"] === "section")).toHaveLength(2);
+  expect(titles).toContain("Принцип индукции");
+  for (const r of results.filter((r) => r["block_kind"] === "section"))
+    expect(Array.from(r["snippet"]!).length).toBeLessThanOrEqual(201);
+});
+
+test("a hit names its place by one ref, the address for read_block and for links", async () => {
+  const { results } = await search([
+    { anchor: "thm:lec04:pmi", kind: "theorem", title: "Принцип индукции", text: "Индукция работает." },
+  ]);
+  expect(results[0]).toMatchObject({
+    ref: "/discrete/04_induction#thm:lec04:pmi",
+    block_kind: "theorem",
+    title: "Принцип индукции",
+  });
+  for (const key of ["id", "anchor_id", "course", "doc_id", "doc_kind"])
+    expect(results[0]).not.toHaveProperty(key);
+});

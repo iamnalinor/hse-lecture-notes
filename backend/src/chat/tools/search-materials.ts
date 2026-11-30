@@ -9,7 +9,7 @@ export const SEARCH_MATERIALS_TOOL: CodexFunctionTool = {
   type: "function",
   name: "search_materials",
   description:
-    "Гибридный поиск (FTS5 + семантика) по определениям, теоремам, леммам, задачам, примерам и разделам конспектов. Для квизов и других проверочных работ также ищет страницы подготовки по каталогу, возвращая дату, ссылку и doc_id для read_document. Возвращает список подходящих блоков с ID, заголовком, фрагментом и меткой chronology.",
+    "Гибридный поиск (FTS5 + семантика) по определениям, теоремам, леммам, задачам, примерам и разделам конспектов. Для квизов и других проверочных работ также ищет страницы подготовки по каталогу, возвращая дату, ссылку и doc_id для read_document. Возвращает подходящие блоки: ref (адрес /курс/документ#метка — это и ссылка для ответа, и id для read_block), тип, заголовок, фрагмент и метку chronology. Разделов в выдаче не больше двух.",
   parameters: {
     type: "object",
     properties: {
@@ -58,20 +58,23 @@ function materialLink(row: { course: string; doc_id: string; anchor_id: string }
   return `/${row.course}/${row.doc_id}#${row.anchor_id}`;
 }
 
+/** A statement's snippet; a section's is shorter, its text is a lead-in, and `read_document` reads it whole. */
+function snippetOf(row: SearchBlockRow): string {
+  const max = row.block_kind === "section" ? 200 : 420;
+  const chars = Array.from(row.statement_tex);
+  return chars.length > max ? `${chars.slice(0, max - 1).join("").trimEnd()}…` : row.statement_tex;
+}
+
+/**
+ * One hit. `ref` (`/course/doc_id#anchor`) is both the link for the answer and the id for `read_block`:
+ * it replaces the hashed id, the anchor, the course, the document and its kind.
+ */
 function formatSearchItem(ctx: ToolExecutionContext, row: SearchBlockRow) {
-  const snippet =
-    row.statement_tex.length > 420
-      ? `${row.statement_tex.slice(0, 419).trimEnd()}…`
-      : row.statement_tex;
   return {
-    id: row.id,
-    anchor_id: row.anchor_id,
-    course: row.course,
-    doc_kind: row.doc_kind,
-    doc_id: row.doc_id,
+    ref: materialLink(row),
     block_kind: row.block_kind,
     title: row.title,
-    snippet,
+    snippet: snippetOf(row),
     chronology: classifyChronology(ctx, row.course, row.doc_id, row.doc_order),
   };
 }
@@ -140,7 +143,7 @@ export async function runSearchMaterials(
       : [];
   const hits = [
     ...pages.map((page) => ({ label: page.title, url: page.url })),
-    ...merged.map((block) => ({ label: block.title || block.id, url: materialLink(block) })),
+    ...merged.map((block) => ({ label: block.title || block.ref, url: block.ref })),
   ];
   const visible = hits.slice(0, 3);
   const more = hits.length - visible.length;
