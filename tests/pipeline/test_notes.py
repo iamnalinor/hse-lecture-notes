@@ -175,23 +175,28 @@ def test_search_entries():
     ]
 
 
+def filter_args(demo: Path, week_id: str) -> list[str]:
+    """Pandoc arguments that render one demo note through the filter, as the build does."""
+    return [
+        "--lua-filter",
+        str(ROOT / "filters" / "notes.lua"),
+        "-M",
+        "notes_mode=render",
+        "-M",
+        f"notes_index={demo / 'build' / 'index.json'}",
+        "-M",
+        f"week_id={week_id}",
+        "-M",
+        f"notes_config={ROOT / 'templates' / 'courses.json'}",
+    ]
+
+
 def to_latex(demo: Path, week_id: str) -> str:
     return pypandoc.convert_file(
         str(demo / "notes" / "algebra" / f"{week_id}.md"),
         "latex",
         format="markdown",
-        extra_args=[
-            "--lua-filter",
-            str(ROOT / "filters" / "notes.lua"),
-            "-M",
-            "notes_mode=render",
-            "-M",
-            f"notes_index={demo / 'build' / 'index.json'}",
-            "-M",
-            f"week_id={week_id}",
-            "-M",
-            f"notes_config={ROOT / 'templates' / 'courses.json'}",
-        ],
+        extra_args=filter_args(demo, week_id),
     )
 
 
@@ -267,8 +272,18 @@ def test_synced_reaches_site_and_title_not_header(demo: Path, value, expected, s
     assert courses["lectures"]["algebra"][0]["synced"] == expected
     meta = json.loads((site / "algebra" / "01_sep03_matrices" / "meta.json").read_text(encoding="utf-8"))
     assert meta["header_line"] == "ПИ ФКН ВШЭ 2026/27 · Алгебра · Лекция 1 · 3 сентября 2026"
+    # The site shows `synced` itself (lecture header): the line under the PDF title stays out of meta.json.
+    assert "status_line" not in meta
     # The demo copy is not a git checkout: no update date, the status line is the sync alone.
-    assert meta["status_line"] == status
+    ast = json.loads(
+        pypandoc.convert_file(
+            str(demo / "notes" / "algebra" / "01_sep03_matrices.md"),
+            "json",
+            format="markdown",
+            extra_args=filter_args(demo, "01_sep03_matrices"),
+        )
+    )
+    assert ast["meta"].get("status_line", {}).get("c", "") == status
 
 
 @pytest.mark.skipif(not HAS_TEX, reason="нужен TeX")
@@ -308,18 +323,7 @@ def test_updated_date_comes_from_git(tmp_path: Path):
 def test_punctuation_after_inline_math_stays_on_its_line(demo: Path):
     res = build(demo, "--no-pdf", "--no-html")
     assert res.returncode == 0, res.stderr
-    args = [
-        "--lua-filter",
-        str(ROOT / "filters" / "notes.lua"),
-        "-M",
-        "notes_mode=render",
-        "-M",
-        f"notes_index={demo / 'build' / 'index.json'}",
-        "-M",
-        "week_id=01_sep03_matrices",
-        "-M",
-        f"notes_config={ROOT / 'templates' / 'courses.json'}",
-    ]
+    args = filter_args(demo, "01_sep03_matrices")
     text = "Пусть $k \\in \\mathbb{Z}$; тогда $a$, $b$ — числа и $c$ (вот)."
     html = pypandoc.convert_text(
         text, "html", format="markdown", extra_args=[*args, "--mathjax", "--wrap=none"]

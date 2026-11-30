@@ -828,7 +828,6 @@ function Pandoc(doc)
       quiz_number = tonumber(meta_str(meta, 'quiz_number')),
       date_ru = meta_str(doc.meta, 'date_ru'),
       header_line = meta_str(doc.meta, 'header_line'),
-      status_line = meta_str(doc.meta, 'status_line') or '',
       toc = S.toc, labels = labels, figures = S.figures,
     })
   end
