@@ -49,7 +49,7 @@ $endif$
 \hypersetup{pdftitle={$notes_title$}, pdfauthor={$program$}, pdflang={ru}}
 
 \begin{document}
-\nbmaketitle{$notes_title$}
+\nbmaketitle{$notes_title$}{$status_line$}
 
 $body$
 

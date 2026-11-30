@@ -676,9 +676,18 @@ local function set_template_meta(doc, config)
     if pandoc.utils.type(meta['synced']) == 'List' then
       for _, v in ipairs(meta['synced']) do synced[pandoc.utils.stringify(v)] = true end
     end
-    if synced.lecture and synced.seminars then line = line .. ' · сверено с лекцией и семинарами'
-    elseif synced.lecture then line = line .. ' · сверено с лекцией' end
     meta['header_line'] = pandoc.MetaString(line)
+    -- Under the title, not in the running header (owner, 30.11.2026): «Обновлено 30.11.2026 · сверено с лекцией».
+    local parts = {}
+    local y, m, d = (meta_str(meta, 'updated') or ''):match('^(%d+)-(%d+)-(%d+)$')
+    if y then parts[#parts + 1] = string.format('Обновлено %s.%s.%s', d, m, y) end
+    local sync
+    if synced.lecture and synced.seminars then sync = 'сверено с лекцией и семинарами'
+    elseif synced.lecture then sync = 'сверено с лекцией' end
+    if sync then
+      parts[#parts + 1] = #parts == 0 and (sync:gsub('^с', 'С', 1)) or sync
+    end
+    if #parts > 0 then meta['status_line'] = pandoc.MetaString(table.concat(parts, ' · ')) end
   end
   -- The custom template formats the date and title.
   meta['notes_title'] = meta['title']
@@ -774,6 +783,7 @@ function Pandoc(doc)
       quiz_number = tonumber(meta_str(meta, 'quiz_number')),
       date_ru = meta_str(doc.meta, 'date_ru'),
       header_line = meta_str(doc.meta, 'header_line'),
+      status_line = meta_str(doc.meta, 'status_line') or '',
       toc = S.toc, labels = labels, figures = S.figures,
     })
   end

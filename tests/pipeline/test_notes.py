@@ -1,10 +1,14 @@
+import datetime
 import json
+import os
+import subprocess
 from pathlib import Path
 
 import pymupdf
 import pypandoc
 import pytest
 
+from notes_build.common import updated_date
 from pipeline.support import HAS_TEX, ROOT, build
 from site_search import search_entries
 
@@ -239,14 +243,15 @@ def test_pdf_builds(demo: Path):
 
 @pytest.mark.skipif(not HAS_TEX, reason="нужен TeX для TikZ → SVG")
 @pytest.mark.parametrize(
-    "value,expected,suffix",
+    "value,expected,status",
     [
         (None, [], ""),
-        ("[lecture]", ["lecture"], " · сверено с лекцией"),
-        ("[seminars, lecture]", ["lecture", "seminars"], " · сверено с лекцией и семинарами"),
+        ("[lecture]", ["lecture"], "Сверено с лекцией"),
+        ("[seminars, lecture]", ["lecture", "seminars"], "Сверено с лекцией и семинарами"),
     ],
 )
-def test_synced_reaches_site_and_header(demo: Path, value, expected, suffix):
+def test_synced_reaches_site_and_title_not_header(demo: Path, value, expected, status):
+    """The running header carries no «сверено» (owner, 30.11.2026); it stands under the title, after the update date."""
     if value:
         p = demo / "notes" / "algebra" / "01_sep03_matrices.md"
         p.write_text(
@@ -261,7 +266,9 @@ def test_synced_reaches_site_and_header(demo: Path, value, expected, suffix):
     courses = json.loads((site / "courses.json").read_text(encoding="utf-8"))
     assert courses["lectures"]["algebra"][0]["synced"] == expected
     meta = json.loads((site / "algebra" / "01_sep03_matrices" / "meta.json").read_text(encoding="utf-8"))
-    assert meta["header_line"] == "ПИ ФКН ВШЭ 2026/27 · Алгебра · Лекция 1 · 3 сентября 2026" + suffix
+    assert meta["header_line"] == "ПИ ФКН ВШЭ 2026/27 · Алгебра · Лекция 1 · 3 сентября 2026"
+    # The demo copy is not a git checkout: no update date, the status line is the sync alone.
+    assert meta["status_line"] == status
 
 
 @pytest.mark.skipif(not HAS_TEX, reason="нужен TeX")
@@ -276,3 +283,23 @@ def test_pdf_inline_code_preserves_quote_comma(demo: Path):
     pdf = demo / "build" / "pdf" / "algebra" / "01_sep03_matrices.pdf"
     text = "\n".join(page.get_text() for page in pymupdf.open(pdf))
     assert 'printf("%d", x)' in text, text
+
+
+def test_updated_date_comes_from_git(tmp_path: Path):
+    def git(*args: str, date: str = "2026-11-18T12:00:00") -> None:
+        env = {**os.environ, "GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date}
+        subprocess.run(["git", *args], cwd=tmp_path, env=env, check=True, capture_output=True)
+
+    outside = tmp_path.parent / f"{tmp_path.name}-plain"
+    outside.mkdir()
+    assert updated_date(outside / "note.md") is None  # not a checkout
+    note = tmp_path / "note.md"
+    git("init", "-q")
+    git("config", "user.email", "t@example.com")
+    git("config", "user.name", "t")
+    note.write_text("a", encoding="utf-8")
+    git("add", "note.md")
+    git("commit", "-q", "-m", "first")
+    assert updated_date(note) == "2026-11-18"
+    note.write_text("b", encoding="utf-8")
+    assert updated_date(note) == datetime.date.today().isoformat()

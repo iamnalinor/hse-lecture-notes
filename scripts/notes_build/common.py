@@ -1,3 +1,5 @@
+import datetime
+import functools
 import json
 import os
 import re
@@ -142,6 +144,32 @@ def discover(src: Path) -> list[Doc]:
     return docs
 
 
+def _git(*args: str, cwd: Path) -> str | None:
+    # Fixed git arguments, no shell.
+    res = subprocess.run(  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
+        ["git", *args], capture_output=True, text=True, cwd=cwd, check=False, shell=False
+    )
+    return res.stdout.strip() if res.returncode == 0 else None
+
+
+@functools.cache
+def _has_full_history(cwd: Path) -> bool:
+    return _git("rev-parse", "--is-shallow-repository", cwd=cwd) == "false"
+
+
+def updated_date(path: Path) -> str | None:
+    """Date of the last change to the file (YYYY-MM-DD): today if it has uncommitted edits, else its last commit.
+
+    None outside a git checkout or in a shallow one, where every file would get the date of the last commit.
+    """
+    cwd = path.resolve().parent
+    if not _has_full_history(cwd):
+        return None
+    if _git("status", "--porcelain", "--", str(path.resolve()), cwd=cwd):
+        return datetime.date.today().isoformat()
+    return _git("log", "-1", "--format=%cs", "--", str(path.resolve()), cwd=cwd) or None
+
+
 def run_pandoc(doc: Doc, to: str, out: Path, extra: list[str]) -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
     cmd = [
@@ -163,6 +191,7 @@ def run_pandoc(doc: Doc, to: str, out: Path, extra: list[str]) -> None:
         f"course={doc.course}",
         "-M",
         f"notes_config={CONFIG}",
+        *(["-M", f"updated={d}"] if doc.kind == "notes" and (d := updated_date(doc.path)) else []),
         *extra,
         "--",  # Keep the input path out of Pandoc's option parsing.
         str(doc.path),
