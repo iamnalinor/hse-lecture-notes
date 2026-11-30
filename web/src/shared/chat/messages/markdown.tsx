@@ -1,6 +1,6 @@
 import { createContext, type JSX, type ReactNode, use } from "react";
 
-import { splitTex } from "#web/domain/text.ts";
+import { splitGluedPunctuation, splitTex } from "#web/domain/text.ts";
 import { TexMath } from "#web/shared/reader/tex-math.tsx";
 
 import type { TableBlock } from "./markdown-table.ts";
@@ -29,22 +29,40 @@ const pushAnimatedWords = (nodes: ReactNode[], value: string, prefix: string): v
   }
 };
 
+const mathClass = (isAnimated: boolean, hasGlued: boolean): string | undefined => {
+  const names = [isAnimated && "ai-tok", hasGlued && "whitespace-nowrap"].filter(Boolean);
+  return names.length === 0 ? undefined : names.join(" ");
+};
+
 const pushTexNodes = (
   nodes: ReactNode[],
   segment: string,
   opts: { readonly isAnimated: boolean; readonly keyPrefix: string },
 ): void => {
-  for (const [idx, part] of splitTex(segment).entries()) {
+  const parts = splitTex(segment);
+  let glued = "";
+  for (const [idx, part] of parts.entries()) {
     if (part.kind === "math") {
+      const next = parts[idx + 1];
+      // A comma or semicolon right after a formula wraps with it, never alone onto the next line.
+      [glued] = next?.kind === "text" ? splitGluedPunctuation(next.value) : [""];
       nodes.push(
-        <span className={opts.isAnimated ? "ai-tok" : undefined} key={`${opts.keyPrefix}-m-${idx}`}>
+        <span
+          className={mathClass(opts.isAnimated, glued !== "")}
+          key={`${opts.keyPrefix}-m-${idx}`}
+        >
           <TexMath display={false} tex={part.value} />
+          {glued}
         </span>,
       );
-    } else if (opts.isAnimated) {
-      pushAnimatedWords(nodes, part.value, `${opts.keyPrefix}-w-${idx}`);
+      continue;
+    }
+    const text = part.value.slice(glued.length);
+    glued = "";
+    if (opts.isAnimated) {
+      pushAnimatedWords(nodes, text, `${opts.keyPrefix}-w-${idx}`);
     } else {
-      nodes.push(part.value);
+      nodes.push(text);
     }
   }
 };

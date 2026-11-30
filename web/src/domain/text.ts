@@ -90,3 +90,12 @@ export const splitTex = (text: string): readonly TexPart[] =>
         ? { kind: "math", value: part.slice(1, -1) }
         : { kind: "text", value: part },
     );
+
+/** Punctuation that stays on the line of the formula right before it (filters/notes.lua does the same). */
+const GLUED_PUNCTUATION = /^[.,;:!?)»…]+/u;
+
+/** Splits off the punctuation that opens `text` and must not wrap away from a formula before it. */
+export const splitGluedPunctuation = (text: string): readonly [glued: string, rest: string] => {
+  const glued = GLUED_PUNCTUATION.exec(text)?.[0] ?? "";
+  return [glued, text.slice(glued.length)];
+};
