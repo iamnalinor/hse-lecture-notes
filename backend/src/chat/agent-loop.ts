@@ -10,8 +10,8 @@ import { insertAutoSearch, logAutoSearchOutcome } from "./auto-search";
 
 /**
  * Runs one chat turn: model rounds with tool calls until an answer, then settles the run once.
- * Invariant: the last model response of a turn is the answer, and `suggest_reply` counts only in
- * that response (see `agent/tool-calls.ts`).
+ * Invariant: the last model response of a turn is the answer. `suggest_reply` counts in any round,
+ * the last valid call wins, and it is dropped when the turn does not end done (see `agent/tool-calls.ts`).
  */
 export async function executeAgentRun(p: AgentLoopParams): Promise<void> {
   const s = createTurnState(p);

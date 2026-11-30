@@ -81,23 +81,28 @@ export async function insertAutoSearch(
   if (Array.from(query).length < MIN_QUERY_CHARS) return [];
   try {
     const result = await runner.execute("search_materials", JSON.stringify({ query }));
-    s.toolCalls++;
     const refs = refsOf(result.output);
     logEvent("info", "auto_search", { runId: p.runId, hits: refs.length, chars: result.output.length });
     if (refs.length === 0) return [];
     const item = retrievalItem(query, result.output);
     const stored = { ...snapshot, retrievalItems: [item] };
-    // A retry replays the stored question whole; one that outgrows the history limit could not be asked again.
-    if (JSON.stringify(snapshotItems(stored)).length > p.policy.maxHistoryChars) {
+    // The window was chosen without the item, so check the whole input again. This also bounds the stored
+    // question: a retry replays it whole, and one over the history limit could not be asked again.
+    if (JSON.stringify([...s.input, item]).length > p.policy.maxHistoryChars) {
       logEvent("info", "auto_search_skipped", { runId: p.runId, reason: "history_limit" });
       return [];
     }
     // Stored first: the model sees only what the next turn replays.
-    await savePromptContextStatement(p.db, {
+    const saved = await savePromptContextStatement(p.db, {
       userMessageId: p.userMessageId,
       snapshotJson: JSON.stringify(stored),
       runId: p.runId,
     }).run();
+    if (Number(saved.meta.changes ?? 0) !== 1) {
+      logEvent("warn", "auto_search_skipped", { runId: p.runId, reason: "not_stored" });
+      return [];
+    }
+    s.toolCalls++;
     snapshot.retrievalItems = stored.retrievalItems;
     s.input.push(item);
     prepared.provenance.inputPrefixHash = await sha256Hex(JSON.stringify(s.input));

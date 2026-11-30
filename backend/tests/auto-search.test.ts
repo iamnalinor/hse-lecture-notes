@@ -166,6 +166,9 @@ test("a search with no hits adds nothing", async () => {
   });
   const r = await run(true);
   expect(lastText(r.requests[0]!.input)).not.toContain("auto_search");
+  // Nor does it use up one of the turn's tool calls.
+  const run_ = r.shim.sqlite.query("SELECT tool_calls AS n FROM usage_runs").get() as { n: number };
+  expect(run_.n).toBe(0);
 });
 
 test("the query is the question, with the quote in front when the question is short", () => {
@@ -237,5 +240,28 @@ test("when the snapshot cannot be stored, the model does not see the search eith
     expect(r.frames.some((f) => f.type === "step")).toBe(false);
   } finally {
     failing.mockRestore();
+  }
+});
+
+test("when the snapshot write changes no row, the model does not see the search either", async () => {
+  let searched = false;
+  spyOn(AgentToolRunner.prototype, "execute").mockImplementation(async () => {
+    searched = true;
+    return searchResult;
+  });
+  const prepare = TrackedD1.prototype.prepare;
+  const noop = spyOn(TrackedD1.prototype, "prepare").mockImplementation(function (
+    this: TrackedD1,
+    sql: string,
+  ) {
+    // The run is no longer admitted by the time of the write: the UPDATE matches nothing.
+    return prepare.call(this, searched && sql.includes("SET prompt_context_json") ? `${sql} AND 0` : sql);
+  });
+  try {
+    const r = await run(true);
+    expect(lastText(r.requests[0]!.input)).not.toContain("auto_search");
+    expect(r.frames.some((f) => f.type === "step")).toBe(false);
+  } finally {
+    noop.mockRestore();
   }
 });

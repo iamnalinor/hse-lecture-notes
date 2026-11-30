@@ -240,7 +240,7 @@ export async function prepareTurnContext(
       snapshot.contextItems.pop();
   }
   const chronological = rows.filter((r) => !retryUser || r.seq < retryUser.seq).reverse();
-  const pairs: Array<{ user: Row; assistant: Row }> = [];
+  const pairs: Array<{ user: Row; assistant: Row; userItems: CodexInputItem[] }> = [];
   for (let i = 0; i < chronological.length - 1; i++) {
     const user = chronological[i]!,
       assistant = chronological[i + 1]!;
@@ -250,19 +250,32 @@ export async function prepareTurnContext(
       assistant.seq === user.seq + 1 &&
       assistant.status !== "running"
     ) {
-      pairs.push({ user, assistant });
+      pairs.push({
+        user,
+        assistant,
+        userItems: snapshotItems(decodeSnapshot(user.prompt_context_json) ?? legacySnapshot(user)),
+      });
       i++;
     }
   }
+  // Hashing and serializing every exchange costs the square of the thread length, so drop
+  // up front the exchanges that cannot fit in any window. The size is a lower bound for both
+  // representations: the replayed items and the visible fallback each carry the answer text.
+  let budget = args.limits.maxHistoryChars - JSON.stringify(snapshotItems(snapshot)).length;
+  let firstFitting = pairs.length;
+  while (firstFitting > 0) {
+    const pair = pairs[firstFitting - 1]!;
+    budget -= JSON.stringify(pair.userItems).length + pair.assistant.content_tex.length;
+    if (budget < 0) break;
+    firstFitting--;
+  }
+  const fitting = pairs.slice(firstFitting);
   // Build compatibility from the exact prefix before each exchange. A shifted suffix
   // invalidates an old hash and falls back the entire exchange, never a lone item.
   async function build(picked: typeof pairs): Promise<HistoryExchange[]> {
     const exchanges: HistoryExchange[] = [];
     let prefix: CodexInputItem[] = [];
-    for (const { user, assistant } of picked) {
-      const userItems = snapshotItems(
-        decodeSnapshot(user.prompt_context_json) ?? legacySnapshot(user),
-      );
+    for (const { assistant, userItems } of picked) {
       const envelope =
         assistant.status === "done" ? decodeEnvelope(assistant.agent_items_json) : null;
       const p = envelope?.provenance;
@@ -283,10 +296,10 @@ export async function prepareTurnContext(
   }
   // Unloaded envelopes use the same whole visible exchange fallback as incompatible
   // or incomplete replay. Apply the window only after choosing that representation.
-  let picked = pairs;
+  let picked = fitting;
   let exchanges = await build(picked);
   let history = selectHistoryWindow(exchanges, snapshot, args.limits);
-  const limitReached = history.limitReached;
+  const limitReached = history.limitReached || fitting.length !== pairs.length;
   // Dropping an earlier exchange changes opaque compatibility for the remaining ones.
   while (history.trimmed && picked.length) {
     const removed =

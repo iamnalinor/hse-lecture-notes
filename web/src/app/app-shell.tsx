@@ -24,7 +24,8 @@ export const ShellFallback = () => (
       <Skeleton pathname={useLocation().pathname} />
     </main>
     <SiteFooter />
-    {/* The header's chat button works meanwhile, so its panel must be here too. */}
+    {/* The header's chat button works meanwhile, so its panel must be here too. When the page mounts, this
+    panel unmounts: drafts survive (module store), but an open panel or a running answer does not (context/debt.md). */}
     <LazyChat />
   </div>
 );

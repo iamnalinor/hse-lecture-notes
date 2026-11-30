@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { selectHistoryWindow, prepareTurnContext } from "../src/chat/history";
 import { buildSystemPrompt } from "../src/chat/page-context";
 import { TrackedD1 } from "../src/db";
@@ -251,3 +251,47 @@ for (const status of ["done", "stopped", "incomplete"])
     expect(JSON.stringify(result.history.items)).not.toContain("encrypted_content");
     expect(result.history.serializedChars).toBeLessThan(50_000);
   });
+
+test("a long thread hashes only the exchanges that can fit in the window", async () => {
+  const crypto = await import("../src/crypto");
+  const shim = new SqliteD1Shim(),
+    db = new TrackedD1(shim.asD1());
+  shim.sqlite.exec(
+    "INSERT INTO chat_threads(id,title,browser_id,created_at,updated_at) VALUES ('t','T','b',1,1)",
+  );
+  const insert = shim.sqlite.query(
+    "INSERT INTO chat_messages(id,thread_id,seq,role,status,content_tex,course,doc_id,created_at,updated_at,agent_items_json) VALUES (?, 't', ?, ?, 'done', ?, '', '', 1, 1, ?)",
+  );
+  const route = { provider: "openai", model: "m", effort: "low" } as const;
+  const envelope = JSON.stringify({
+    version: 1,
+    complete: true,
+    provenance: { ...route, promptVersion: "chat-v8", toolsVersion: "tools-v4", inputPrefixHash: "stale" },
+    items: [],
+  });
+  for (let i = 0; i < 90; i++) {
+    insert.run(`u${i}`, 2 * i + 1, "user", `q${i} `.padEnd(2000, "."), null);
+    insert.run(`a${i}`, 2 * i + 2, "assistant", `a${i} `.padEnd(2000, "."), envelope);
+  }
+  const hash = spyOn(crypto, "sha256Hex");
+  const result = await prepareTurnContext(db, {
+    threadId: "t",
+    course: "",
+    docId: "",
+    questionText: "new",
+    quote: null,
+    createdAt: 1,
+    generatedTitle: null,
+    route,
+    limits: { maxHistoryChars: 20_000 },
+  });
+  const text = JSON.stringify(result.history.items);
+  expect(text).toContain("a89 ");
+  expect(text).not.toContain("q80 ");
+  expect(result.history.limitReached).toBe(true);
+  expect(result.history.trimmed).toBe(true);
+  expect(result.history.serializedChars).toBeLessThanOrEqual(20_000);
+  // About 4 exchanges fit; without the cut-off all 90 would be hashed, some of them twice.
+  expect(hash.mock.calls.length).toBeLessThan(15);
+  hash.mockRestore();
+});

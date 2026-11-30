@@ -7,7 +7,11 @@ import { SqliteD1Shim } from "./d1-shim";
 const LIMIT = 12_000;
 type Block = { anchor: string; section: string; text: string };
 
-async function setup(blocks: Block[], outline: Array<{ id: string; title: string; level: number }>) {
+async function setup(
+  blocks: Block[],
+  outline: Array<{ id: string; title: string; level: number }>,
+  total = 60_000,
+) {
   const shim = new SqliteD1Shim();
   const db = new TrackedD1(shim.asD1());
   shim.sqlite
@@ -31,7 +35,7 @@ async function setup(blocks: Block[], outline: Array<{ id: string; title: string
     currentDocId: "11_lec",
     currentDocOrder: 11,
     maxToolOutputChars: LIMIT,
-    maxTotalToolOutputChars: 60_000,
+    maxTotalToolOutputChars: total,
   });
   const read = async (args: Record<string, string>) => {
     const { output } = await runner.execute(
@@ -96,4 +100,16 @@ test("a huge section stays within the result: names while they fit, then only a 
   expect(section.omitted.length).toBeGreaterThan(0);
   expect(section.more_omitted).toBeGreaterThan(0);
   expect(section.blocks.length + section.omitted.length + section.more_omitted).toBe(600);
+});
+
+test("late in a turn the result fits what is left of the budget instead of being cut mid-JSON", async () => {
+  const { read } = await setup(many(55, 500), outline, 15_000);
+  const first = await read({});
+  expect(() => JSON.parse(first)).not.toThrow();
+  // Less than one full result is left now; the same call again (from the cache) must still parse.
+  const again = await read({});
+  expect(again.length).toBeLessThanOrEqual(15_000 - first.length);
+  expect(() => JSON.parse(again)).not.toThrow();
+  const section = await read({ section_id: "sec:a" });
+  if (section) expect(() => JSON.parse(section)).not.toThrow();
 });
