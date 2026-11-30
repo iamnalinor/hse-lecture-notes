@@ -215,7 +215,7 @@ const AgentLinkCard = (): JSX.Element => {
   return (
     <section className="ai-agent">
       <span className="ai-agent-label" id="ai-agent-label">
-        Ссылка для ChatGPT, Claude и других
+        Ссылка для ChatGPT, Claude и других агентов
       </span>
       <div aria-labelledby="ai-agent-label" className="ai-agent-field" role="group">
         {/* The feedback takes the address's place: a tip over the button would be cut by the field. */}

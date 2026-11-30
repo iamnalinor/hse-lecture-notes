@@ -119,7 +119,7 @@ it("shows and copies the Markdown link of the current page", () => {
   const url = `${globalThis.location.origin}/calculus/quiz-o-symbols.md`;
   expect(screen.getByText(url)).toBeInTheDocument();
   expect(
-    screen.getByRole("group", { name: "Ссылка для ChatGPT, Claude и других" }),
+    screen.getByRole("group", { name: "Ссылка для ChatGPT, Claude и других агентов" }),
   ).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Копировать ссылку" }));
   expect(writeText).toHaveBeenCalledWith(url);
