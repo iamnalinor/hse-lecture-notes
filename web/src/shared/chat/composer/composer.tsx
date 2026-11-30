@@ -34,7 +34,7 @@ const useClockTicker = (rateLimitUntil: number, isDegraded: boolean): number => 
 
 const resolvePlaceholder = (hasQuote: boolean, hasMessages: boolean): string => {
   if (hasQuote) {
-    return "Что непонятно в этом фрагменте?";
+    return "Что непонятно в цитате?";
   }
   if (hasMessages) {
     return "Уточни или спроси еще";

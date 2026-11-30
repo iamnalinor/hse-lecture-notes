@@ -409,7 +409,7 @@ test("a citation opens the other lecture on mobile and contents stay reachable o
     globalThis.getSelection()?.addRange(range);
     document.dispatchEvent(new Event("selectionchange"));
   });
-  const quote = page.getByRole("button", { name: "Спросить в чате о выделенном фрагменте" });
+  const quote = page.getByRole("button", { name: "Спросить в чате, процитировав выделенное" });
   await expect(quote).toBeVisible();
   const bounds = await quote.boundingBox();
   expect(bounds).not.toBeNull();

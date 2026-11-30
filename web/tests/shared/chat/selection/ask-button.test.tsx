@@ -64,7 +64,7 @@ it.each(["mousedown", "selectionchange"])(
     });
     globalThis.getSelection()?.addRange(range);
     fireEvent.mouseUp(document);
-    const reply = await screen.findByRole("button", { name: "Ответить на выделенный фрагмент" });
+    const reply = await screen.findByRole("button", { name: "Ответить, процитировав выделенное" });
     expect(reply).toHaveStyle({ left: "220px", top: "108px" });
     fireEvent(paragraph, new Event(event, { bubbles: true }));
     expect(document.querySelector(".ai-sel-btn")).toBeNull();
@@ -94,7 +94,7 @@ it("attaches the selected text from a saved assistant answer on the homepage", a
   selection.removeAllRanges();
   selection.addRange(range);
   fireEvent.mouseUp(document);
-  const reply = await screen.findByRole("button", { name: "Ответить на выделенный фрагмент" });
+  const reply = await screen.findByRole("button", { name: "Ответить, процитировав выделенное" });
   expect(reply).toHaveTextContent("Ответить");
   expect(reply.querySelector("svg")).toBeNull();
   fireEvent.click(reply);

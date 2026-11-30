@@ -176,7 +176,9 @@ export const ChatEmptyView = (): JSX.Element => {
   return (
     <div className="ai-empty ai-enter">
       <h2>{title}</h2>
-      {docContext.docId !== "" && <p>Выдели фрагмент материала, чтобы задать вопрос о нём.</p>}
+      {docContext.docId !== "" && (
+        <p>Выдели текст в материале, чтобы спросить о нём: он попадет в чат цитатой.</p>
+      )}
       {quote === null && (
         <div className="ai-sugg">
           {suggestions.map((prompt) => (

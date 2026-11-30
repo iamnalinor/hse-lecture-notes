@@ -188,7 +188,7 @@ it.each([
   );
   expect(screen.getByRole("button", { name: "Чат" })).toBeInTheDocument();
   expect(
-    screen.queryByRole("button", { name: "Спросить в чате о выделенном фрагменте" }),
+    screen.queryByRole("button", { name: "Спросить в чате, процитировав выделенное" }),
   ).toBeNull();
   const range = document.createRange();
   range.selectNodeContents(screen.getByText("Выделенный фрагмент конспекта"));
@@ -198,7 +198,7 @@ it.each([
   selection?.addRange(range);
   fireEvent.mouseUp(document);
   await waitFor(() => {
-    const ask = screen.queryByRole("button", { name: "Спросить в чате о выделенном фрагменте" });
+    const ask = screen.queryByRole("button", { name: "Спросить в чате, процитировав выделенное" });
     expect(ask !== null).toBe(material);
   });
   selection?.removeAllRanges();

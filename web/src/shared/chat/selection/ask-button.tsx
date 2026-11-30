@@ -273,7 +273,9 @@ const SelectionPill = ({
   return (
     <button
       aria-label={
-        isReplying ? "Ответить на выделенный фрагмент" : "Спросить в чате о выделенном фрагменте"
+        isReplying
+          ? "Ответить, процитировав выделенное"
+          : "Спросить в чате, процитировав выделенное"
       }
       className="ai-sel-btn is-on"
       onClick={() => {
