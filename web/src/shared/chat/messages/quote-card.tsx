@@ -5,6 +5,16 @@ import type { ChatQuote } from "#web/domain/chat/model.ts";
 import { CloseIcon, QuoteIcon } from "../icons.tsx";
 import { InlineTeX } from "./markdown.tsx";
 
+/**
+A display formula reaches a quote as inline `$…$` (selection/ask-button.tsx), and KaTeX allows `\tag`
+only in display mode: it showed the whole formula's source in red. The number stays beside the
+formula as `(11.41)`. Quotes already stored in old threads are mended the same way.
+*/
+const untagged = (tex: string): string =>
+  tex.replaceAll(/\\tag(\*?)\{([^{}]*)\}/gu, (_tag, star: string, label: string) =>
+    star === "" ? String.raw`\qquad(${label})` : String.raw`\qquad ${label}`,
+  );
+
 type Props = {
   readonly onClick?: (() => void) | undefined;
   readonly onRemove?: (() => void) | undefined;
@@ -20,7 +30,7 @@ export const ChatQuoteCard = ({ onClick, onRemove, quote }: Props): JSX.Element 
         <b>{quote.label}</b>
       </span>
       <span className="ai-quote-txt">
-        <InlineTeX text={quote.tex} />
+        <InlineTeX text={untagged(quote.tex)} />
       </span>
       {onRemove !== undefined && (
         <button
