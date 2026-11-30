@@ -124,7 +124,15 @@ const articleOf = async (page: SitePage): Promise<string | undefined> => {
   return fallbackArticle(await fragment.text(), page.route);
 };
 
-const render = async (page: SitePage, children: readonly SitePage[] = []): Promise<string> => {
+type RenderExtras = {
+  readonly children?: readonly SitePage[];
+  readonly neighbours?: undefined | { readonly next?: SitePage; readonly previous?: SitePage };
+};
+
+const render = async (
+  page: SitePage,
+  { children = [], neighbours }: RenderExtras = {},
+): Promise<string> => {
   const article = await articleOf(page);
   const [title, text] = [escapeHtml(page.name), escapeHtml(snippet(page.description))];
   const isHome = page.route === "";
@@ -135,7 +143,7 @@ const render = async (page: SitePage, children: readonly SitePage[] = []): Promi
     [OG_DESCRIPTION, (open, close) => `${open}${text}${close}`],
     [OG_TITLE, (open, close) => `${open}${isHome ? SITE_NAME : title}${close}`],
     ["</head>", () => `  ${headTags(page, imageBase)}\n  </head>`],
-    [ROOT, () => `${ROOT}${fallbackBody(page, { article, children })}`],
+    [ROOT, () => `${ROOT}${fallbackBody(page, { article, children, neighbours })}`],
   ];
   let html = shell;
   for (const [pattern, replace] of steps) {
@@ -244,6 +252,14 @@ const coursePages = ({ id: course, name, summary }: CourseInfo): SitePage[] => {
   return [{ ...coursePage, modified: newest(children) }, ...children];
 };
 
+const lectureNeighbours = (
+  lectures: readonly SitePage[],
+  at: number,
+): RenderExtras["neighbours"] => ({
+  ...(at > 0 && { previous: lectures[at - 1] }),
+  ...(at < lectures.length - 1 && { next: lectures[at + 1] }),
+});
+
 /** A page as Markdown: its source with front matter, or for a course page the list of its pages. */
 const markdownOf = async (page: SitePage, children: readonly SitePage[]): Promise<string> => {
   if (page.source !== undefined) {
@@ -290,14 +306,25 @@ const site: SitePage = { ...home, modified: newest(pages) };
 const llms = llmsTxt(home.description, sections);
 await Promise.all([
   (async () => {
-    await Bun.write(new URL("index.html", dist), await render(site));
+    // The home page lists the course pages, as a course page lists its lectures.
+    const courses = sections
+      .map((section) => section.pages[0])
+      .filter((page) => page !== undefined);
+    await Bun.write(new URL("index.html", dist), await render(site, { children: courses }));
   })(),
   Bun.write(new URL("index.md", dist), llms),
   // The course page comes first in its section and lists the Markdown of the rest.
   ...sections.flatMap((section) => {
     const [coursePage, ...children] = section.pages;
+    const lectures = children.filter((page) => page.source?.startsWith("notes/") === true);
     return section.pages.map(async (page) => {
-      const html = await (page === coursePage ? render(page, children) : render(page));
+      const at = lectures.indexOf(page);
+      const html = await render(
+        page,
+        page === coursePage
+          ? { children }
+          : { neighbours: at === -1 ? {} : lectureNeighbours(lectures, at) },
+      );
       await Bun.write(new URL(`${page.route}/index.html`, dist), html);
       await Bun.write(
         new URL(`${page.route}.md`, dist),

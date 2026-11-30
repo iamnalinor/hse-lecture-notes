@@ -206,8 +206,32 @@ type FallbackContent = {
   readonly article?: string | undefined;
   /** A not-found page has no Markdown of its own: skip the page-specific link. */
   readonly isNotFound?: boolean;
-  /** A course page lists the Markdown of its lectures and documents. */
+  /** A course page lists the Markdown of its lectures and documents; the home page, its courses. */
   readonly children?: readonly SitePage[];
+  /** The lectures of the same course on either side of a lecture; absent at the ends. */
+  readonly neighbours?: undefined | { readonly next?: SitePage; readonly previous?: SitePage };
+};
+
+const SITEMAP_URL = `${SITE_URL}sitemap.xml`;
+
+const anchor = (href: string, text: string): string => `<a href="${escapeHtml(href)}">${text}</a>`;
+
+/** Plain links to the home page, the crumbs, the neighbouring lectures and the sitemap. */
+const navigationLinks = (
+  page: SitePage,
+  { isNotFound = false, neighbours = {} }: Pick<FallbackContent, "isNotFound" | "neighbours">,
+): string[] => {
+  const pageLink = (target: Crumb): string =>
+    anchor(pageUrl(target.route), escapeHtml(target.name));
+  const neighbour = (label: string, target: SitePage | undefined): string[] =>
+    target === undefined ? [] : [`${label}: ${pageLink(target)}`];
+  return [
+    ...(!isNotFound && page.route === "" ? [] : [anchor(SITE_URL, escapeHtml(SITE_NAME))]),
+    ...page.crumbs.map((crumb) => pageLink(crumb)),
+    ...neighbour("Предыдущая лекция", neighbours.previous),
+    ...neighbour("Следующая лекция", neighbours.next),
+    anchor(SITEMAP_URL, "Карта сайта (sitemap.xml)"),
+  ];
 };
 
 /**
@@ -218,23 +242,23 @@ converters drop `<noscript>` together with its links. React replaces it on mount
 */
 export const fallbackBody = (
   page: SitePage,
-  { article, children = [], isNotFound = false }: FallbackContent = {},
+  { article, children = [], isNotFound = false, neighbours }: FallbackContent = {},
 ): string => {
-  const link = (href: string, text: string): string => `<a href="${escapeHtml(href)}">${text}</a>`;
   // A course page lists its lectures and documents: the page and its Markdown, one step to any of them.
   const sources = children.map(
     (child) =>
-      `<li>${link(pageUrl(child.route), escapeHtml(child.name))} (${link(markdownUrl(child.route), "Markdown")})</li>`,
+      `<li>${anchor(pageUrl(child.route), escapeHtml(child.name))} (${anchor(markdownUrl(child.route), "Markdown")})</li>`,
   );
   const links = [
     ...(isNotFound
       ? []
       : [
-          `Текст страницы в Markdown: ${link(markdownUrl(page.route), escapeHtml(markdownUrl(page.route)))}`,
+          `Текст страницы в Markdown: ${anchor(markdownUrl(page.route), escapeHtml(markdownUrl(page.route)))}`,
         ]),
-    ...(page.pdf === undefined ? [] : [link(SITE_URL + page.pdf, "PDF")]),
-    `Все страницы со ссылками на Markdown: ${link(LLMS_URL, LLMS_URL)}`,
-    link(REPO_URL, "Исходники всех конспектов на GitHub"),
+    ...(page.pdf === undefined ? [] : [anchor(SITE_URL + page.pdf, "PDF")]),
+    `Все страницы со ссылками на Markdown: ${anchor(LLMS_URL, LLMS_URL)}`,
+    anchor(REPO_URL, "Исходники всех конспектов на GitHub"),
+    ...navigationLinks(page, { isNotFound, neighbours }),
   ];
   const items = links.map((item) => `<li>${item}</li>`).join("");
   return [
