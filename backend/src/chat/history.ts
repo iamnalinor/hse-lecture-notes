@@ -30,7 +30,7 @@ export interface PreparedTurnContext {
 }
 type Limits = Pick<ServicePolicy, "maxHistoryMessages" | "maxHistoryChars">;
 export type ReplayRoute = Pick<ReplayProvenance, "provider" | "model" | "effort">;
-const PROMPT_VERSION = "chat-v6";
+const PROMPT_VERSION = "chat-v7";
 export class ContextSizeError extends Error {
   constructor() {
     super("context_too_large");
