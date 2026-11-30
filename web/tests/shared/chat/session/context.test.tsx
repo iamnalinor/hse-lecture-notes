@@ -387,6 +387,24 @@ it.each(["allowance", "stream"])(
   },
 );
 
+const chatWrapper = ({ children }: { readonly children: ReactNode }) => (
+  <MemoryRouter>
+    <ChatProvider>{children}</ChatProvider>
+  </MemoryRouter>
+);
+
+it("keeps the draft when the loading shell's chat is replaced by the page's", () => {
+  const wrapper = chatWrapper;
+  const shell = renderHook(() => useChat(), { wrapper });
+  act(() => {
+    shell.result.current.setDraft("набираю, пока грузится страница");
+  });
+  shell.unmount();
+
+  const page = renderHook(() => useChat(), { wrapper });
+  expect(page.result.current.draft).toBe("набираю, пока грузится страница");
+});
+
 it("keeps the guest draft on login and clears it when switching between accounts", async () => {
   vi.mocked(loginViaTelegram).mockResolvedValueOnce({
     ...allowance,

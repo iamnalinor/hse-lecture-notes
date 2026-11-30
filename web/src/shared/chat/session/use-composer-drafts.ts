@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { ChatQuote, ChatUser } from "#web/domain/chat/model.ts";
 
@@ -101,9 +101,25 @@ const migrateGuestDraft = (
   return { ...changeDraft(migrated, key, current), migration: { threadId, resume } };
 };
 
+/**
+The drafts of the last mounted chat. The chat mounts twice when the entry page is slow: in the loading shell
+(`ShellFallback`), then in `AppShell`, which replaces it. What was typed meanwhile must survive that.
+*/
+const carried: { store: null | Store } = { store: null };
+
+/** For tests: each starts with no drafts. */
+export const forgetCarriedDrafts = (): void => {
+  carried.store = null;
+};
+
 export const useComposerDrafts = (page: string, user: ChatUser | null) => {
   const owner = user?.id ?? null;
-  const [store, setStore] = useState(() => initial(owner, page));
+  const [store, setStore] = useState(() =>
+    carried.store?.owner === owner ? { ...carried.store, page } : initial(owner, page),
+  );
+  useEffect(() => {
+    carried.store = store;
+  }, [store]);
   if (store.owner !== owner) {
     setStore(initial(owner, page));
   } else if (store.page !== page) {
