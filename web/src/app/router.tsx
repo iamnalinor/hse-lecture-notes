@@ -1,8 +1,17 @@
 import type { QueryClient } from "@tanstack/react-query";
 
-import { createBrowserRouter, type RouteObject } from "react-router";
+import { createBrowserRouter, type LoaderFunctionArgs, type RouteObject } from "react-router";
 
-import { catalogQuery, macrosQuery } from "#web/api/queries.ts";
+import {
+  catalogQuery,
+  curriculumQuery,
+  docMetaQuery,
+  fragmentQuery,
+  labelIndexQuery,
+  macrosQuery,
+} from "#web/api/queries.ts";
+import { findCourse } from "#web/domain/courses.ts";
+import { resolveLecture } from "#web/domain/lectures.ts";
 import { PREP_IDS } from "#web/domain/preps.ts";
 
 import { AppShell, ShellFallback } from "./app-shell.tsx";
@@ -24,7 +33,13 @@ const PAGES = {
   theory: async () => await import("#web/features/theory/page.tsx"),
 } satisfies Record<string, Page>;
 
-const page = (path: string, load: Page): RouteObject => ({ lazy: async () => await load(), path });
+type PageData = (args: LoaderFunctionArgs) => Promise<null>;
+
+const page = (path: string, load: Page, data: PageData): RouteObject => ({
+  lazy: async () => await load(),
+  loader: data,
+  path,
+});
 
 /** Prefetch the catalog and KaTeX macros before rendering to avoid React 19's minimum
 Suspense fallback duration of 300 ms. The router shows its own skeleton while prefetching. */
@@ -40,25 +55,73 @@ const loadSharedData = async (queryClient: QueryClient): Promise<null> => {
   return null;
 };
 
-export const appRoutes = (queryClient: QueryClient): RouteObject[] => [
-  {
-    loader: async () => await loadSharedData(queryClient),
-    children: [
-      { index: true, lazy: async () => await PAGES.home() },
-      page(":course", PAGES.course),
-      page(":course/theory", PAGES.theory),
-      page(":course/program", PAGES.program),
-      { Component: LegacyTheoryRedirect, path: ":course/registry" },
-      { Component: LegacyPdfRedirect, path: "pdf/:file" },
-      { Component: LegacyGlossaryRedirect, path: ":course/glossary" },
-      ...PREP_IDS.map((id) => page(`:course/${id}`, PAGES.prep)),
-      page(":course/:weekId", PAGES.lecture),
-    ],
-    Component: AppShell,
-    ErrorBoundary: RouteError,
-    HydrateFallback: ShellFallback,
-  },
-];
+/** Resolves when every fetch has settled, failed or not: a failed file is fetched again by the page, which shows
+the error itself. */
+const settle = async (...fetches: readonly Promise<unknown>[]): Promise<null> => {
+  await Promise.allSettled(fetches);
+  return null;
+};
+
+const courseId = (params: LoaderFunctionArgs["params"]) => findCourse(params["course"])?.id;
+
+/**
+The page's own data, fetched before its first render, like the shared data. A page that suspends after the router
+is idle shows the skeleton: React Router restores the scroll position of a reload on that short skeleton, the
+position is clamped and lost, and the text jumps once it arrives.
+*/
+const pageData = (queryClient: QueryClient) => {
+  const doc = async (course: string, docId: string) =>
+    await settle(
+      queryClient.query(docMetaQuery(course, docId)),
+      queryClient.query(fragmentQuery(course, docId)),
+      queryClient.query(labelIndexQuery),
+    );
+
+  return {
+    course: async () => await settle(queryClient.query(labelIndexQuery)),
+    /** Course-wide documents: `theory`, `program` and the preps, named by the last path segment. */
+    courseDoc: async ({ params, request }: LoaderFunctionArgs) => {
+      const course = courseId(params);
+      const docId = new URL(request.url).pathname.split("/").findLast((part) => part !== "");
+      return course === undefined || docId === undefined ? null : await doc(course, docId);
+    },
+    home: async () => await settle(queryClient.query(curriculumQuery)),
+    lecture: async ({ params }: LoaderFunctionArgs) => {
+      const course = courseId(params);
+      if (course === undefined) {
+        return null;
+      }
+      const [catalog] = await Promise.allSettled([queryClient.query(catalogQuery)]);
+      const lectures = catalog.status === "fulfilled" ? catalog.value.lectures[course] : undefined;
+      const resolved = resolveLecture(lectures ?? [], params["weekId"] ?? "");
+      // An outdated slug redirects to the lecture first: its data is fetched on that route.
+      return resolved?.exact === true ? await doc(course, resolved.entry.weekId) : null;
+    },
+  };
+};
+
+export const appRoutes = (queryClient: QueryClient): RouteObject[] => {
+  const data = pageData(queryClient);
+  return [
+    {
+      loader: async () => await loadSharedData(queryClient),
+      children: [
+        { index: true, lazy: async () => await PAGES.home(), loader: data.home },
+        page(":course", PAGES.course, data.course),
+        page(":course/theory", PAGES.theory, data.courseDoc),
+        page(":course/program", PAGES.program, data.courseDoc),
+        { Component: LegacyTheoryRedirect, path: ":course/registry" },
+        { Component: LegacyPdfRedirect, path: "pdf/:file" },
+        { Component: LegacyGlossaryRedirect, path: ":course/glossary" },
+        ...PREP_IDS.map((id) => page(`:course/${id}`, PAGES.prep, data.courseDoc)),
+        page(":course/:weekId", PAGES.lecture, data.lecture),
+      ],
+      Component: AppShell,
+      ErrorBoundary: RouteError,
+      HydrateFallback: ShellFallback,
+    },
+  ];
+};
 
 export const createAppRouter = (queryClient: QueryClient) =>
   createBrowserRouter(appRoutes(queryClient), { basename: import.meta.env.BASE_URL });

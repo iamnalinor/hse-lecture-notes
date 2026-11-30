@@ -27,6 +27,7 @@ export const curriculumQuery = queryOptions({
   queryFn: async () => await fetchJson("curriculum.json", CurriculumSchema),
   queryKey: ["curriculum"],
   retry: false,
+  throwOnError: false,
 });
 
 export const labelIndexQuery = queryOptions({

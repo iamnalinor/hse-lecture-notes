@@ -2,7 +2,6 @@ import { Suspense, useState } from "react";
 import { Outlet, ScrollRestoration, useLocation, useNavigation } from "react-router";
 
 import { isDocumentPath } from "#web/domain/paths.ts";
-import { HomeStart } from "#web/features/home/introduction.tsx";
 import { BackBar } from "#web/shared/layout/back-bar.tsx";
 import { SiteFooter } from "#web/shared/layout/site-footer.tsx";
 import { TopBar } from "#web/shared/layout/top-bar.tsx";
@@ -13,14 +12,10 @@ import { DocSkeleton, PageSkeleton } from "#web/shared/ui/page-skeleton.tsx";
 
 import { LazyChat } from "./lazy-chat.tsx";
 
-const Skeleton = ({ pathname }: { readonly pathname: string }) => {
-  if (pathname === "/" || pathname === import.meta.env.BASE_URL) {
-    return <HomeStart />;
-  }
-  return isDocumentPath(pathname) ? <DocSkeleton /> : <PageSkeleton />;
-};
+const Skeleton = ({ pathname }: { readonly pathname: string }) =>
+  isDocumentPath(pathname) ? <DocSkeleton /> : <PageSkeleton />;
 
-/** The first paint, while the page code of the entry route is still loading. */
+/** Required by the router; not painted in practice: `main.tsx` mounts the app once the entry page is loaded. */
 export const ShellFallback = () => (
   <div className="flex min-h-screen flex-col bg-paper text-ink">
     <TopBar />
@@ -33,8 +28,8 @@ export const ShellFallback = () => (
 );
 
 /**
-True until the first route change. The entry page is already on screen when React takes over (the prerendered
-HTML, then `ShellFallback`), so fading it in from transparent would blink the whole page once after load.
+True until the first route change. The entry page is React's first paint (`mountWhenReady`), so fading it in
+from transparent would blink the whole page once after load.
 */
 const useIsEntryPage = (pathname: string): boolean => {
   const [entry] = useState(pathname);

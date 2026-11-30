@@ -12,9 +12,6 @@ The same list of pages becomes `sitemap.xml` and `llms.txt` (with `robots.txt` b
 page gets its Markdown at `<path>.md`. Dates come from git: the first and the last commit of a page's
 source (a shallow clone has no history, then the pages carry no dates rather than wrong ones).
 */
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-
 import {
   COURSE_DOC_DESCRIPTIONS,
   COURSE_DOC_ORDER,
@@ -43,7 +40,6 @@ import {
   type SitePage,
   snippet,
 } from "../src/domain/seo.ts";
-import { HomeStart } from "../src/features/home/introduction.tsx";
 import { commonCovers, type CourseContents } from "./og/common.ts";
 import { renderCards } from "./og/render.ts";
 
@@ -100,7 +96,6 @@ const TITLE = /<title>.*?<\/title>/u;
 const DESCRIPTION = /(<meta name="description" content=")[^"]*(")/u;
 const OG_DESCRIPTION = /(<meta property="og:description" content=")[^"]*(")/u;
 const OG_TITLE = /(<meta property="og:title" content=")[^"]*(")/u;
-const homeStart = `<div data-home-start><div class="h-[61px] border-b border-rule" aria-hidden="true"></div>${renderToStaticMarkup(createElement(HomeStart))}</div>`;
 const ROOT = '<div id="root">';
 
 /** Replaces the part of the shell that the pattern finds; a missing tag fails the build. */
@@ -140,7 +135,7 @@ const render = async (page: SitePage, children: readonly SitePage[] = []): Promi
     [OG_DESCRIPTION, (open, close) => `${open}${text}${close}`],
     [OG_TITLE, (open, close) => `${open}${isHome ? SITE_NAME : title}${close}`],
     ["</head>", () => `  ${headTags(page, imageBase)}\n  </head>`],
-    [ROOT, () => `${ROOT}${isHome ? homeStart : ""}${fallbackBody(page, { article, children })}`],
+    [ROOT, () => `${ROOT}${fallbackBody(page, { article, children })}`],
   ];
   let html = shell;
   for (const [pattern, replace] of steps) {

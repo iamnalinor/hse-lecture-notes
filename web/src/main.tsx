@@ -5,6 +5,7 @@ import { RouterProvider } from "react-router/dom";
 
 import { registerServiceWorker } from "#web/shared/offline/sw-registration.ts";
 
+import { mountWhenReady } from "./app/mount.ts";
 import { createQueryClient } from "./app/query-client.ts";
 import { createAppRouter } from "./app/router.tsx";
 import "./styles/app.css";
@@ -15,14 +16,19 @@ if (root === null) {
 }
 
 const queryClient = createQueryClient();
+const router = createAppRouter(queryClient);
 
-createRoot(root).render(
-  <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={createAppRouter(queryClient)} />
-    </QueryClientProvider>
-  </StrictMode>,
-);
+const mount = () => {
+  createRoot(root).render(
+    <StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>
+    </StrictMode>,
+  );
+};
+
+mountWhenReady(router, mount);
 
 const register = async (): Promise<void> => {
   try {

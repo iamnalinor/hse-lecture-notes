@@ -3,7 +3,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SLOGANS } from "#web/domain/slogans.ts";
-import { HomeStart } from "#web/features/home/introduction.tsx";
 import { forgetSloganForTests, RotatingSlogan } from "#web/features/home/rotating-slogan.tsx";
 
 const HOLD_MS = 10_000;
@@ -61,7 +60,7 @@ describe("RotatingSlogan", () => {
     expect(container.querySelectorAll("[aria-hidden=true]")).toHaveLength(layers.length - 1);
   });
 
-  it("holds the default slogan only in the prerendered HTML", () => {
+  it("holds the default slogan only in a server render", () => {
     const html = renderToStaticMarkup(<RotatingSlogan />);
     expect(html).toContain('data-state="on"');
     expect(html).toContain("которые");
@@ -70,14 +69,6 @@ describe("RotatingSlogan", () => {
     for (const [text] of otherParts) {
       expect(html).not.toContain(text.trim());
     }
-  });
-
-  it("has one h1 with one slogan in the HTML the build puts into the page (`HomeStart`)", () => {
-    const html = renderToStaticMarkup(<HomeStart />);
-    expect(html.match(/<h1/gu)).toHaveLength(1);
-    const heading = new DOMParser().parseFromString(html, "text/html").querySelector("h1");
-    const text = (heading?.textContent ?? "").replaceAll("\u{A0}", " ");
-    expect(text).toBe(SLOGANS[0]?.map(([part]) => part).join(""));
   });
 
   it("mounts the other layers only after the first paint", async () => {
