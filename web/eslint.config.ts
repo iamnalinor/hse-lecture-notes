@@ -338,6 +338,7 @@ export default defineConfig([
             "^slogan-",
             "^table-cards$",
             "^math-numbered$",
+            "^qed(?:-block)?$",
             "^ai-",
             "^is-(?:open|run|on|done|stop|clipped)$",
           ],

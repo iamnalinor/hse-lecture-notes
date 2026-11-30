@@ -2,24 +2,40 @@ import type { ReactNode } from "react";
 
 import { ChevronIcon } from "#web/shared/ui/icons.tsx";
 
+/**
+The end-of-proof mark: an outlined square, as «□» in the PDF (`.qed` in prose.css). `inline` sits in the
+proof's last paragraph and floats to the right end of its last line, as amsthm puts it; otherwise it gets a
+line of its own at the right, after a list or a display formula.
+*/
+export const Qed = ({ inline }: { readonly inline: boolean }) => (
+  <span aria-hidden="true" className={inline ? "qed" : "qed qed-block"} data-qed="" />
+);
+
 type Props = {
   readonly children: ReactNode;
-  readonly collapsed: boolean;
+  /** «Доказательство теоремы 5.3.» when the proof has a title; «Доказательство.» otherwise. */
   readonly label?: ReactNode;
 };
 
-export const Proof = ({ children, collapsed, label }: Props) => (
-  <details className="group -mt-1.5 mb-7" open={!collapsed}>
-    <summary className="flex min-h-9 cursor-pointer list-none items-center gap-1.5 [&::-webkit-details-marker]:hidden">
+/**
+A long proof: open from the start, with a toggle that reads as a button (a chevron in a circle) to fold it
+away. A short one needs neither and is printed as in the PDF (`proof` in transform.tsx).
+*/
+export const Proof = ({ children, label }: Props) => (
+  <details className="group mb-7" open>
+    <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2.5 [&::-webkit-details-marker]:hidden">
       <span className="italic">{label ?? "Доказательство."}</span>
-      <span className="text-muted transition-transform duration-200 group-open:rotate-90">
-        <ChevronIcon size={16} />
+      <span
+        className="flex size-7 shrink-0 items-center justify-center rounded-full border border-rule text-muted transition-colors group-hover:border-ink/30 group-hover:text-ink"
+        data-proof-toggle=""
+      >
+        <span className="transition-transform duration-200 group-open:rotate-90">
+          <ChevronIcon size={14} />
+        </span>
       </span>
     </summary>
-    <div className="pt-2">
+    <div className="pt-1" data-proof-body="">
       {children}
-      <div className="float-right mt-[-1.6em]">∎</div>
-      <div className="clear-both" />
     </div>
   </details>
 );

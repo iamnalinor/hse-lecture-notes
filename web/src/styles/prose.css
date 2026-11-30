@@ -73,6 +73,31 @@
   margin: 0.15em 0 0;
 }
 
+/*
+The end-of-proof mark (`Qed` in proof.tsx): an outlined square, as «□» in the PDF. In the last paragraph it
+floats to the right end of the last line, as amsthm sets it; it drops to a line of its own only when that line is
+full. After a list or a display formula it takes a line of its own at the right.
+*/
+.qed {
+  border: 1.5px solid var(--muted);
+  box-sizing: border-box;
+  display: block;
+  float: right;
+  height: 0.62em;
+  margin: 0.5em 0 0 0.6em;
+  width: 0.62em;
+}
+
+.qed-block {
+  float: none;
+  margin: 0.1em 0 0 auto;
+}
+
+/* The proof's own bottom margin ends it, not its last paragraph's. */
+[data-proof-body] > :last-child {
+  margin-bottom: 0;
+}
+
 /* The answers list of a self-check: the same disclosure as a proof — a label and a turning chevron. */
 .prose-notes details.nb-answers {
   border-top: 1px solid var(--rule);

@@ -60,18 +60,32 @@ describe("FragmentView references and math", () => {
 });
 
 describe("FragmentView proofs and problems", () => {
-  it("collapses long proofs and keeps short ones open", () => {
+  it("keeps every proof open and prints a short one inline, as in the PDF", () => {
     const long = `<div class="nb-proof"><p>${"слово ".repeat(200)}</p></div>`;
-    view(`${long}<div class="nb-proof"><p>Коротко.</p></div>`);
-    const [first, second] = [...document.querySelectorAll("details")];
-    expect(first?.open).toBe(false);
-    expect(second?.open).toBe(true);
+    view(`${long}<div class="nb-proof"><p><em>Доказательство.</em> Коротко.</p></div>`);
+    const disclosures = [...document.querySelectorAll("details")];
+    expect(disclosures).toHaveLength(1);
+    expect(disclosures[0]?.open).toBe(true);
+    expect(screen.getByText("Доказательство.", { selector: "em" }).closest("details")).toBeNull();
+    expect(screen.getByText(/Коротко/u)).toBeVisible();
+  });
+
+  it("ends every proof with one QED mark", () => {
+    const long = `<div class="nb-proof"><p>${"слово ".repeat(200)}</p></div>`;
+    view(`${long}<div class="nb-proof"><p>Коротко.</p></div>
+      <div class="nb-proof"><p>Список:</p><ol><li>раз</li></ol></div>`);
+    expect(document.querySelectorAll("[data-qed]")).toHaveLength(3);
+  });
+
+  it("makes the toggle of a long proof a labelled control", () => {
+    view(`<div class="nb-proof"><p>${"слово ".repeat(200)}</p></div>`);
+    expect(document.querySelector("summary [data-proof-toggle]")).not.toBeNull();
   });
 
   it("shows the proof title in the summary, not in the body", () => {
     const body = "слово ".repeat(200);
     view(`<div class="nb-proof"><p><em>Доказательство теоремы Лапласа.</em> ${body}</p></div>
-      <div class="nb-proof"><p><em>Доказательство.</em> Коротко.</p></div>`);
+      <div class="nb-proof"><p><em>Доказательство.</em> ${body}</p></div>`);
     const summaries = [...document.querySelectorAll("summary")].map((s) => s.textContent);
     expect(summaries[0]).toContain("Доказательство теоремы Лапласа.");
     expect(summaries[1]).toContain("Доказательство.");
@@ -81,11 +95,11 @@ describe("FragmentView proofs and problems", () => {
 
   it("keeps a reference in the proof title as text and drops a lead-only paragraph", () => {
     view(`<div class="nb-proof"><p><em>Доказательство теоремы <a href="#thm:x" class="ref" data-ref="thm:x">6.2</a>.</em></p>
-      <span class="math display">x = 1</span></div>`);
+      <span class="math display">x = 1</span><p>${"слово ".repeat(100)}</p></div>`);
     const summary = document.querySelector("summary");
     expect(summary?.textContent).toContain("Доказательство теоремы 6.2.");
     expect(summary?.querySelector("a")).toBeNull();
-    expect(document.querySelector("details > div p")).toBeNull();
+    expect(document.querySelector("details > div p")?.textContent).not.toContain("Доказательство");
   });
 
   it("keeps the solution, its answer in the last line, behind a button", async () => {
