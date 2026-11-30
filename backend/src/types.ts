@@ -63,7 +63,6 @@ export interface ServicePolicy {
   maxQuestionChars: number;
   maxQuoteChars: number;
   maxBodyBytes: number;
-  maxHistoryMessages: number;
   maxHistoryChars: number;
   maxToolRounds: number;
   maxToolCalls: number;

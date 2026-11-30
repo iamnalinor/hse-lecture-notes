@@ -3,7 +3,6 @@
   "maxQuestionChars": 2000,
   "maxQuoteChars": 4000,
   "maxBodyBytes": 32768,
-  "maxHistoryMessages": 15,
   "maxHistoryChars": 50000,
   "maxToolRounds": 8,
   "maxToolCalls": 16,

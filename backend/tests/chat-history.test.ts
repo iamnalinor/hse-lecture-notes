@@ -15,20 +15,29 @@ const current: TurnContextSnapshot = {
   userItem: message("user", "now"),
   currentDocOrder: 0,
 };
-test("window keeps whole recent exchanges and counts current question once", () => {
-  const exchanges = Array.from({ length: 8 }, (_, i) => ({
+test("a long chat of short messages is limited by size only, not by their count", () => {
+  const exchanges = Array.from({ length: 40 }, (_, i) => ({
     logicalMessages: 2,
     items: [message("user", `q${i}`), message("assistant", `a${i}`)],
   }));
-  const w = selectHistoryWindow(exchanges, current, {
-    maxHistoryMessages: 15,
-    maxHistoryChars: 50_000,
-  });
-  expect(w.logicalMessages).toBe(15);
+  const w = selectHistoryWindow(exchanges, current, { maxHistoryChars: 50_000 });
+  expect(w.logicalMessages).toBe(81);
+  expect(w.limitReached).toBe(false);
+  expect(w.trimmed).toBe(false);
+  expect(JSON.stringify(w.items)).toContain('"q0"');
+  expect(w.items.at(-1)).toEqual(current.userItem);
+});
+test("window keeps whole recent exchanges when the size runs out", () => {
+  const exchanges = Array.from({ length: 8 }, (_, i) => ({
+    logicalMessages: 2,
+    items: [message("user", `q${i}`), message("assistant", `a${i}`.padEnd(200, "."))],
+  }));
+  const w = selectHistoryWindow(exchanges, current, { maxHistoryChars: 1000 });
   expect(w.limitReached).toBe(true);
   expect(w.trimmed).toBe(true);
-  expect(JSON.stringify(w.items)).not.toContain("q0");
-  expect(w.items.at(-1)).toEqual(current.userItem);
+  expect(JSON.stringify(w.items)).not.toContain('"q0"');
+  expect(JSON.stringify(w.items)).toContain('"q7"');
+  expect(w.serializedChars).toBeLessThanOrEqual(1000);
 });
 test("serialization includes hidden items; oversized old exchange drops whole", () => {
   const w = selectHistoryWindow(
@@ -39,7 +48,7 @@ test("serialization includes hidden items; oversized old exchange drops whole", 
       },
     ],
     current,
-    { maxHistoryMessages: 15, maxHistoryChars: 500 },
+    { maxHistoryChars: 500 },
   );
   expect(w.items).toEqual([current.userItem]);
   expect(w.serializedChars).toBe(JSON.stringify(w.items).length);
@@ -48,16 +57,10 @@ test("serialization includes hidden items; oversized old exchange drops whole", 
 test("exact character threshold latches low and oversized question is rejected", () => {
   const n = JSON.stringify([current.userItem]).length;
   expect(
-    selectHistoryWindow([], current, {
-      maxHistoryMessages: 15,
-      maxHistoryChars: n,
-    }).limitReached,
+    selectHistoryWindow([], current, { maxHistoryChars: n }).limitReached,
   ).toBe(true);
   expect(() =>
-    selectHistoryWindow([], current, {
-      maxHistoryMessages: 15,
-      maxHistoryChars: n - 1,
-    }),
+    selectHistoryWindow([], current, { maxHistoryChars: n - 1 }),
   ).toThrow("context_too_large");
 });
 test("system instructions remain identical across navigation", async () => {
@@ -77,7 +80,7 @@ test("preparation freezes context and preserves original snapshot on retry", asy
     createdAt: 1700000000000,
     generatedTitle: "Private conversation title",
     route: { provider: "openai", model: "m", effort: "low" },
-    limits: { maxHistoryMessages: 15, maxHistoryChars: 50_000 },
+    limits: { maxHistoryChars: 50_000 },
   });
   expect(JSON.stringify(prepared.snapshot.contextItems)).not.toContain(
     "Private conversation title",
@@ -241,7 +244,7 @@ for (const status of ["done", "stopped", "incomplete"])
       createdAt: 1,
       generatedTitle: null,
       route: { provider: "openai", model: "m", effort: "low" },
-      limits: { maxHistoryMessages: 15, maxHistoryChars: 50_000 },
+      limits: { maxHistoryChars: 50_000 },
     });
     expect(result.history.logicalMessages).toBe(3);
     expect(JSON.stringify(result.history.items)).toContain("old answer");

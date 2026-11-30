@@ -28,7 +28,13 @@ export interface PreparedTurnContext {
   expectedContextRevision: number;
   provenance: ReplayProvenance;
 }
-type Limits = Pick<ServicePolicy, "maxHistoryMessages" | "maxHistoryChars">;
+type Limits = Pick<ServicePolicy, "maxHistoryChars">;
+/**
+ * Rows read for the history. The window is bounded by its size alone (owner, 30.11.2026: no limit on
+ * the number of messages); this only caps the query. Size runs out long before: every past question
+ * carries its page context.
+ */
+const MAX_HISTORY_ROWS = 200;
 export type ReplayRoute = Pick<ReplayProvenance, "provider" | "model" | "effort">;
 const PROMPT_VERSION = "chat-v7";
 export class ContextSizeError extends Error {
@@ -49,18 +55,13 @@ export function selectHistoryWindow(
   limits: Limits,
 ): HistoryWindow {
   const tail = snapshotItems(current);
-  if (JSON.stringify(tail).length > limits.maxHistoryChars || limits.maxHistoryMessages < 1)
-    throw new ContextSizeError();
+  if (JSON.stringify(tail).length > limits.maxHistoryChars) throw new ContextSizeError();
   const totalMessages = 1 + exchanges.reduce((n, e) => n + e.logicalMessages, 0);
   const totalChars = JSON.stringify([...exchanges.flatMap((e) => e.items), ...tail]).length;
   let chosen = [...exchanges];
   let logicalMessages = totalMessages;
   let items = [...chosen.flatMap((e) => e.items), ...tail];
-  while (
-    chosen.length &&
-    (logicalMessages > limits.maxHistoryMessages ||
-      JSON.stringify(items).length > limits.maxHistoryChars)
-  ) {
+  while (chosen.length && JSON.stringify(items).length > limits.maxHistoryChars) {
     logicalMessages -= chosen.shift()!.logicalMessages;
     items = [...chosen.flatMap((e) => e.items), ...tail];
   }
@@ -68,8 +69,7 @@ export function selectHistoryWindow(
     items,
     logicalMessages,
     serializedChars: JSON.stringify(items).length,
-    limitReached:
-      totalMessages >= limits.maxHistoryMessages || totalChars >= limits.maxHistoryChars,
+    limitReached: totalChars >= limits.maxHistoryChars,
     trimmed: chosen.length !== exchanges.length,
   };
 }
@@ -202,7 +202,7 @@ export async function prepareTurnContext(
       CASE WHEN length(agent_items_json) <= ? THEN agent_items_json ELSE NULL END AS agent_items_json,
       created_at,course,doc_id FROM chat_messages
       WHERE thread_id = ? ORDER BY seq DESC LIMIT ?`)
-      .bind(args.limits.maxHistoryChars, threadId, args.limits.maxHistoryMessages + 4),
+      .bind(args.limits.maxHistoryChars, threadId, MAX_HISTORY_ROWS),
   ]);
   const thread = threadRes?.results[0];
   const rows = (rowsRes?.results ?? []) as unknown as Row[];
