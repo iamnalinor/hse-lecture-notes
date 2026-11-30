@@ -12,6 +12,12 @@ import { handleAnswerRoundCalls, TOOL_NAMES, TURN_TOOLS } from "./tool-calls";
 /** `continue`: run the next round; `stop`: the turn is over (the reason is in the turn state). */
 export type RoundOutcome = "continue" | "stop";
 
+/**
+ * One key for every chat request: they all start with the same instructions and tools, and the traffic is far below
+ * the rate at which one key spills over to other machines.
+ */
+const CHAT_PROMPT_CACHE_KEY = "hse-chat";
+
 /** Every round offers the whole tool list: the request prefix stays the same, so it stays cached. */
 function toolSelection(forced: boolean): Pick<LlmRoundRequest, "tools" | "toolChoice"> {
   return { tools: TURN_TOOLS, toolChoice: forced ? "none" : "auto" };
@@ -49,6 +55,7 @@ async function requestModelRound(
     input: s.input,
     ...toolSelection(forced),
     parallelToolCalls: true,
+    promptCacheKey: CHAT_PROMPT_CACHE_KEY,
     maxResponseChars: Math.max(0, policy.maxResponseChars - s.text.length),
     signal: c.signal,
     onUnconfirmedRetry: () => {
