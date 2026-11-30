@@ -577,11 +577,9 @@ int main(void)
 
 Пока нет `;` после `return 0`, любая из трех команд завершается ошибкой (`expected ';'`), исполняемый файл `main` не создается. Когда `;` возвращена, программа синтаксически корректна, но `unused` нигде не используется:
 
-(а) `gcc main.c -o main` собирает файл молча.
-
-(б) `gcc -Wall -Wextra main.c -o main` печатает предупреждение `-Wunused-variable` и всё равно создает `main`.
-
-(в) `gcc -Wall -Wextra -Werror main.c -o main` превращает это предупреждение в ошибку и не создает исполняемый файл.
+- (а) `gcc main.c -o main` собирает файл молча.
+- (б) `gcc -Wall -Wextra main.c -o main` печатает предупреждение `-Wunused-variable` и всё равно создает `main`.
+- (в) `gcc -Wall -Wextra -Werror main.c -o main` превращает это предупреждение в ошибку и не создает исполняемый файл.
 :::
 
 ::: {.problem #prob:lec03:format}

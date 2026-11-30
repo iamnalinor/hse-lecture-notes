@@ -205,7 +205,7 @@ $$\psi(f) = \bigl(\varphi_m(f'),\ f(m)\bigr) \in A^m \times A = A^{m + 1}.$$
 
 ::: {.example #ex:lec19:embed}
 - (а) Если $A \subseteq B$, то $A \lesssim_{\mathrm{id}_A} B$: тождественная функция $A \to B$ инъективна.
-- (б) $\N \lesssim 2\N$ через $n \mapsto 2n$, и $2\N \lesssim \N$ по пункту 1. При этом $\N \ne 2\N$, но $\N \sim 2\N$.
+- (б) $\N \lesssim 2\N$ через $n \mapsto 2n$, и $2\N \lesssim \N$ по пункту (а). При этом $\N \ne 2\N$, но $\N \sim 2\N$.
 - (в) $A \lesssim \mathcal{P}(A)$ для любого $A$: функция $x \mapsto \{x\}$ инъективна, так как $\{x\} = \{y\}$ влечет $x = y$.
 :::
 

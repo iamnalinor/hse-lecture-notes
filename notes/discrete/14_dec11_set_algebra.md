@@ -35,7 +35,7 @@ $\bigcup A$ — множество элементов элементов $A$: э
 - (а) $\bigcup \varnothing = \varnothing$: если $x \in \bigcup \varnothing$, то $x \in \alpha \in \varnothing$ для некоторого $\alpha$, но $\alpha \in \varnothing$ невозможно. Значит, $\bigcup \varnothing$ пусто и по следствию [-@cor:lec13:empty-unique] равно $\varnothing$.
 - (б) $\bigcup \{A\} = A$: $x \in \bigcup\{A\} \iff \exists \alpha\, (x \in \alpha \wedge \alpha = A) \iff x \in A$ (в последнем переходе свидетель $\alpha = A$).
 - (в) Для $A = \{\{1, 2, 3\}, \{1\}, \{2, 4\}\}$ получаем $\bigcup A = \{1, 2, 3, 4\}$. Условие $\alpha \in A$ — дизъюнкция $\alpha = \{1, 2, 3\} \vee \alpha = \{1\} \vee \alpha = \{2, 4\}$. Внеся $x \in \alpha \wedge {}$ в каждый член по дистрибутивности $P \wedge (Q \vee R) \equiv (P \wedge Q) \vee (P \wedge R)$ (обе части ложны при $[P] = 0$ и равны $[Q \vee R]$ при $[P] = 1$) и переставив $\exists$ с $\vee$ (замечание [-@rem:lec02:distribute]), получаем
-$$x \in \bigcup A \iff x \in \{1, 2, 3\} \vee x \in \{1\} \vee x \in \{2, 4\} \iff x = 1 \vee x = 2 \vee x = 3 \vee x = 4.$$
+  $$x \in \bigcup A \iff x \in \{1, 2, 3\} \vee x \in \{1\} \vee x \in \{2, 4\} \iff x = 1 \vee x = 2 \vee x = 3 \vee x = 4.$$
 :::
 
 ::: {.example #ex:lec14:segments}
@@ -351,7 +351,7 @@ $A \mathbin{\triangle} B$ — элементы, лежащие ровно в о�
 :::
 
 ::: {.problem #prob:lec14:infinite}
-Найди, где $I_n = \{x \in \R \mid 0 < x < \frac1n\}$:
+Пусть $I_n = \{x \in \R \mid 0 < x < \frac1n\}$ для $n \in \N_+$. Найди:
 
 - (а) $\bigcup_{n \in \N_+} [\frac1n, 2]$;
 - (б) $\bigcap_{n \in \N_+} I_n$.

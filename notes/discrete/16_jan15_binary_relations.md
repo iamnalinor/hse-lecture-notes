@@ -601,7 +601,9 @@ c \in (R \circ Q)[X] &\iff \exists a\, \bigl(a \in X \wedge \exists b\, (aQb \we
 :::
 
 ::: {.problem #prob:lec16:parabola}
-Пусть $F = \{(x, y) \in \R^2 \mid y = x^2\}$. - (а) Найди $F[[-1, 2]]$.
+Пусть $F = \{(x, y) \in \R^2 \mid y = x^2\}$.
+
+- (а) Найди $F[[-1, 2]]$.
 - (б) Найди $F^{-1}[[1, 4]]$.
 - (в) Найди $F^{-1}[[-3, -1]]$.
 - (г) Покажи на $F$, что $F[X \cap Y]$ может быть строго меньше $F[X] \cap F[Y]$.
