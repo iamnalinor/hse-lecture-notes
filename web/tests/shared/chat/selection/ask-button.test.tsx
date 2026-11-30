@@ -175,12 +175,8 @@ it.each(["ai-answer", "prose-notes"])(
   },
 );
 
-/* After a scroll the action is placed again; a selection scrolled out of the window used to pin it to the top edge. */
-it.each([
-  ["above the window", new DOMRect(100, -400, 120, 20), false],
-  ["below the window", new DOMRect(100, 5000, 120, 20), false],
-  ["inside the window", new DOMRect(100, 80, 120, 20), true],
-])("shows the quote action for a selection %s: %#", async (_where, rect, isShown) => {
+/** Selects the answer text with the given rects (mutable: a scroll moves them) and waits for the action. */
+const selectAnswer = async (rects: { current: readonly DOMRect[] }): Promise<void> => {
   render(
     <>
       <div data-answer-id="answer">
@@ -193,12 +189,38 @@ it.each([
   );
   const range = document.createRange();
   range.selectNodeContents(screen.getByText("Выделенный ответ"));
-  Object.defineProperty(range, "getClientRects", { value: () => [rect] });
+  Object.defineProperty(range, "getClientRects", { value: () => rects.current });
   const selection = globalThis.getSelection();
   selection?.removeAllRanges();
   selection?.addRange(range);
   fireEvent.mouseUp(document);
-  // `selectionchange` places the action again 180 ms after the last change.
+  await waitForPlacement();
+};
+
+// `selectionchange` and `scroll` place the action again 180 ms after the last change.
+const waitForPlacement = async () =>
   await act(() => new Promise((resolve) => globalThis.setTimeout(resolve, 300)));
-  expect(document.querySelector(".ai-sel-btn") !== null).toBe(isShown);
+
+/* After a scroll the action is placed again; a selection scrolled out of the window used to pin it to the top edge. */
+it.each([
+  ["above the window", new DOMRect(100, -400, 120, 20)],
+  ["below the window", new DOMRect(100, 5000, 120, 20)],
+])("hides the quote action once the selection is scrolled %s", async (_where, offScreen) => {
+  const rects = { current: [new DOMRect(100, 80, 120, 20)] as readonly DOMRect[] };
+  await selectAnswer(rects);
+  expect(document.querySelector(".ai-sel-btn")).not.toBeNull();
+
+  rects.current = [offScreen];
+  fireEvent.scroll(document);
+  await waitForPlacement();
+  expect(document.querySelector(".ai-sel-btn")).toBeNull();
+});
+
+it("anchors the action to the visible part of a selection that runs past both edges", async () => {
+  const visible = new DOMRect(100, 300, 120, 20);
+  await selectAnswer({
+    current: [new DOMRect(100, -400, 120, 20), visible, new DOMRect(100, 5000, 120, 20)],
+  });
+  const pill = document.querySelector<HTMLElement>(".ai-sel-btn");
+  expect(pill?.style.top).toBe(`${visible.bottom + 8}px`);
 });

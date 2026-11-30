@@ -88,9 +88,12 @@ const getSelectionRange = (): null | Range => {
   return range.toString().trim().length >= 2 ? range : null;
 };
 
-/** A selection scrolled out of the window gets no action: clamped to the window, it would hang at an edge. */
-const isOnScreen = (rects: readonly DOMRect[]): boolean =>
-  rects.some((rect) => rect.bottom > 0 && rect.top < globalThis.window.innerHeight);
+/**
+The lines of the selection inside the window. A selection scrolled out of it gets no action, and one that
+runs past an edge is anchored to what is visible: clamped to the window, it would hang at an edge.
+*/
+const onScreen = (rects: readonly DOMRect[]): readonly DOMRect[] =>
+  rects.filter((rect) => rect.bottom > 0 && rect.top < globalThis.window.innerHeight);
 
 /** The right edge the action must not cross: the window, or the open chat panel beside the notes. */
 const rightLimit = (isInChat: boolean, isMobile: boolean): number => {
@@ -104,11 +107,12 @@ const rightLimit = (isInChat: boolean, isMobile: boolean): number => {
 };
 
 const computePillCoords = (
-  rects: readonly DOMRect[],
+  allRects: readonly DOMRect[],
   isInChat: boolean,
 ): null | Pick<FloatingPill, "left" | "top" | "translate"> => {
+  const rects = onScreen(allRects);
   const anchorRect = rects.at(-1);
-  if (anchorRect === undefined || !isOnScreen(rects)) {
+  if (anchorRect === undefined) {
     return null;
   }
   const isMobile = globalThis.window.innerWidth <= 720;
