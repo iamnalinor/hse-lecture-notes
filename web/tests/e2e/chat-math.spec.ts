@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { mockChat } from "./support/chat.ts";
+import { mockSiteData } from "./support/site-data.ts";
 
 const centerY = (box: null | { readonly y: number; readonly height: number }): number => {
   if (box === null) {
@@ -10,6 +11,7 @@ const centerY = (box: null | { readonly y: number; readonly height: number }): n
 };
 
 test("the slash of ≠ in an answer sits on the equals sign", async ({ page }) => {
+  await mockSiteData(page);
   const mock = await mockChat(page, true);
   await page.goto("/");
   await page.getByTitle("Чат с ИИ").click();
