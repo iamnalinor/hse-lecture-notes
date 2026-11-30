@@ -24,6 +24,8 @@ export const ShellFallback = () => (
       <Skeleton pathname={useLocation().pathname} />
     </main>
     <SiteFooter />
+    {/* The header's chat button works meanwhile, so its panel must be here too. */}
+    <LazyChat />
   </div>
 );
 

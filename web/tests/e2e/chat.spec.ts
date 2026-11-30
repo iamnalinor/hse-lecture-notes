@@ -350,6 +350,25 @@ test("one early click opens chat when the route and chat finish loading separate
   await expect(page.getByRole("textbox", { name: "Сообщение в чат" })).toBeVisible();
 });
 
+test("the chat opens while the entry page's data is still loading", async ({ page }) => {
+  const dataReady = Promise.withResolvers<boolean>();
+  await page.route("**/curriculum.json*", async (route) => {
+    await dataReady.promise;
+    await route.continue();
+  });
+  await page.goto("/", { waitUntil: "commit" });
+  try {
+    // Past `MAX_WAIT_MS` the shell with its skeleton is up and the page is not.
+    await expect(page.getByRole("status", { name: "Загрузка" })).toBeVisible();
+    await page.getByTitle("Чат с ИИ").click();
+    await expect(page.getByRole("textbox", { name: "Сообщение в чат" })).toBeVisible();
+  } finally {
+    dataReady.resolve(true);
+  }
+  await expect(page.locator("[data-page]")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Сообщение в чат" })).toBeVisible();
+});
+
 test("mobile chat keeps keyboard focus inside and returns it to the header", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await mockChat(page, true);

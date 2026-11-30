@@ -25,10 +25,28 @@ export const isPlaceholderTitle = (b: Named): boolean => b.title === `${b.block_
 export const ownTitle = (b: Named): { title?: string } =>
   isPlaceholderTitle(b) || !b.title ? {} : { title: b.title };
 
+/** Course-wide documents, by `doc_id`: the slug is not for students. */
+const COURSE_DOCS: ReadonlyArray<readonly [RegExp, (n: string) => string]> = [
+  [/^theory$/u, () => "теория курса"],
+  [/^program$/u, () => "программа курса"],
+  [/^kr(\d+)$/u, (n) => `подготовка к КР ${n}`],
+  [/^colloq(\d+)$/u, (n) => `подготовка к коллоквиуму ${n}`],
+  [/^exam(\d*)$/u, () => "подготовка к экзамену"],
+  [/^quiz-/u, () => "подготовка к квизу"],
+];
+
+const placeOf = (docId: string): string => {
+  const lecture = /^(\d+)_/u.exec(docId)?.[1];
+  if (lecture) return `лекция ${Number(lecture)}`;
+  for (const [pattern, name] of COURSE_DOCS) {
+    const match = pattern.exec(docId);
+    if (match) return name(match[1] ?? "");
+  }
+  return docId;
+};
+
 /** What the student sees for the block in a tool step: its title, else «Задача, лекция 13». */
 export function readableLabel(b: Named): string {
   if (!isPlaceholderTitle(b) && b.title) return b.title;
-  const lecture = /^(\d+)_/u.exec(b.doc_id)?.[1];
-  const place = lecture ? `лекция ${Number(lecture)}` : b.doc_id;
-  return `${KIND_NAMES[b.block_kind] ?? b.block_kind}, ${place}`;
+  return `${KIND_NAMES[b.block_kind] ?? b.block_kind}, ${placeOf(b.doc_id)}`;
 }

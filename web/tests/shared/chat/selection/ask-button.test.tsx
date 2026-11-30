@@ -205,6 +205,7 @@ const waitForPlacement = async () =>
 it.each([
   ["above the window", new DOMRect(100, -400, 120, 20)],
   ["below the window", new DOMRect(100, 5000, 120, 20)],
+  ["past the right edge", new DOMRect(5000, 80, 120, 20)],
 ])("hides the quote action once the selection is scrolled %s", async (_where, offScreen) => {
   const rects = { current: [new DOMRect(100, 80, 120, 20)] as readonly DOMRect[] };
   await selectAnswer(rects);

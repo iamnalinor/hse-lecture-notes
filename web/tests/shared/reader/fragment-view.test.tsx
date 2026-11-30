@@ -74,7 +74,11 @@ describe("FragmentView proofs and problems", () => {
     const long = `<div class="nb-proof"><p>${"слово ".repeat(200)}</p></div>`;
     view(`${long}<div class="nb-proof"><p>Коротко.</p></div>
       <div class="nb-proof"><p>Список:</p><ol><li>раз</li></ol></div>`);
-    expect(document.querySelectorAll("[data-qed]")).toHaveLength(3);
+    const proofs = [...document.querySelectorAll(".nb-proof, [data-proof-body]")];
+    expect(proofs).toHaveLength(3);
+    for (const proof of proofs) {
+      expect(proof.querySelectorAll("[data-qed]")).toHaveLength(1);
+    }
   });
 
   it("makes the toggle of a long proof a labelled control", () => {

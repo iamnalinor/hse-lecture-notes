@@ -300,7 +300,8 @@ phone — one card per row, every value next to (short, `data-inline`) or under 
   content: attr(data-tag-below) / "";
   display: block;
   font-family: KaTeX_Main, "Times New Roman", serif;
-  font-size: calc(1.21em * 1.04);
+  /* the size of `.katex-tag` beside the formula: the notes set `.katex` to 1.04em */
+  font-size: 1.04em;
   line-height: 1.2;
   margin-top: -0.5em;
   text-align: right;

@@ -256,6 +256,8 @@ try {
   assert.equal(thread.messages[1].runId, meta.runId);
   assert.equal(thread.messages[1].status, "done");
   assert.equal(thread.messages[1].suggestion, "а почему так");
+  // The topic came beside the answer, in the same response, and was saved.
+  assert.equal(thread.generatedTitle, "Арифметика");
   await db
     .prepare("UPDATE course_documents SET body_tex='Исправленный пример.' WHERE id='fixture'")
     .run();

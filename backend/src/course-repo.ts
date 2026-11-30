@@ -200,7 +200,7 @@ export async function findBlockIdByAnchor(
   return match?.id ?? null;
 }
 
-/** 1 batch with 3 independent bounded queries (avoids double JOIN row multiplication!). */
+/** 1 batch with 4 independent bounded queries (avoids double JOIN row multiplication!). */
 export async function readBlockWithRefs(
   db: TrackedD1,
   id: string,
