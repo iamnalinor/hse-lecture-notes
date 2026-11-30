@@ -170,11 +170,31 @@ $$r_1(\cos \varphi_1 + i \sin \varphi_1) = r_2(\cos \varphi_2 + i \sin \varphi_2
 Это равенство понадобится при извлечении корней.
 
 ::: {.example #ex:lec11:trig-forms}
-Запишем в тригонометрической форме $1 - i\sqrt3$, $1 + i\sqrt3$, $-1 - i$, $-5$ и $3i$.
+Запишем в тригонометрической форме числа:
 
-Для $1 - i\sqrt3$: $r = \sqrt{1 + 3} = 2$, и $1 - i\sqrt3 = 2\left(\frac12 - \frac{\sqrt3}{2} i\right)$, так что $\cos \varphi = \frac12$, $\sin \varphi = -\frac{\sqrt3}{2}$. Косинусу $\frac12$ отвечают углы $\pm\frac{\pi}{3}$, а знак синуса выбирает $\varphi = -\frac{\pi}{3}$: $1 - i\sqrt3 = 2\left(\cos\left(-\frac{\pi}{3}\right) + i \sin\left(-\frac{\pi}{3}\right)\right)$. Отрицательный угол так и оставляем; если он мешает, к нему можно прибавить $2\pi$. Для $1 + i\sqrt3$: $r = \sqrt{1 + 3} = 2$, $\cos \varphi = \frac12$, $\sin \varphi = \frac{\sqrt3}{2}$, $\varphi = \frac{\pi}{3}$. Для $-1 - i$: $r = \sqrt2$, $\cos \varphi = \sin \varphi = -\frac{1}{\sqrt2}$; оба отрицательны, точка в третьей четверти, $\varphi = -\frac{3\pi}{4}$. Числа $-5$ и $3i$ лежат на осях: $\arg(-5) = \pi$, $\arg(3i) = \frac{\pi}{2}$, модули $5$ и $3$.
+- (а) $1 - i\sqrt3$;
+- (б) $1 + i\sqrt3$;
+- (в) $-1 - i$;
+- (г) $-5$;
+- (д) $3i$.
 
-*Ответ:* $2(\cos(-\frac{\pi}{3}) + i \sin(-\frac{\pi}{3}))$, $2(\cos \frac{\pi}{3} + i \sin \frac{\pi}{3})$, $\sqrt2 (\cos(-\frac{3\pi}{4}) + i \sin(-\frac{3\pi}{4}))$, $5(\cos \pi + i \sin \pi)$, $3(\cos \frac{\pi}{2} + i \sin \frac{\pi}{2})$.
+(а) $r = \sqrt{1 + 3} = 2$, и $1 - i\sqrt3 = 2\left(\frac12 - \frac{\sqrt3}{2} i\right)$, так что $\cos \varphi = \frac12$, $\sin \varphi = -\frac{\sqrt3}{2}$. Косинусу $\frac12$ отвечают углы $\pm\frac{\pi}{3}$, а знак синуса выбирает $\varphi = -\frac{\pi}{3}$. Отрицательный угол так и оставляем; если он мешает, к нему можно прибавить $2\pi$.
+
+(б) $r = \sqrt{1 + 3} = 2$, $\cos \varphi = \frac12$, $\sin \varphi = \frac{\sqrt3}{2}$, поэтому $\varphi = \frac{\pi}{3}$.
+
+(в) $r = \sqrt2$, $\cos \varphi = \sin \varphi = -\frac{1}{\sqrt2}$; оба отрицательны, точка в третьей четверти, $\varphi = -\frac{3\pi}{4}$.
+
+(г) Число лежит на отрицательной действительной полуоси: $r = 5$, $\arg(-5) = \pi$.
+
+(д) Число лежит на положительной мнимой полуоси: $r = 3$, $\arg(3i) = \frac{\pi}{2}$.
+
+*Ответ:*
+
+- (а) $2\left(\cos\left(-\frac{\pi}{3}\right) + i \sin\left(-\frac{\pi}{3}\right)\right)$;
+- (б) $2\left(\cos \frac{\pi}{3} + i \sin \frac{\pi}{3}\right)$;
+- (в) $\sqrt2 \left(\cos\left(-\frac{3\pi}{4}\right) + i \sin\left(-\frac{3\pi}{4}\right)\right)$;
+- (г) $5(\cos \pi + i \sin \pi)$;
+- (д) $3\left(\cos \frac{\pi}{2} + i \sin \frac{\pi}{2}\right)$.
 :::
 
 ::: {.remark #rem:lec11:arctan-trap tag="подводный камень"}
@@ -182,7 +202,7 @@ $$r_1(\cos \varphi_1 + i \sin \varphi_1) = r_2(\cos \varphi_2 + i \sin \varphi_2
 :::
 
 ::: {.remark #rem:lec11:not-trig tag="подводный камень"}
-Не всякая запись с косинусом и синусом — тригонометрическая форма. Число $1 - i\sqrt3$ из примера [-@ex:lec11:trig-forms] хочется записать как $2(\cos \frac{\pi}{3} - i \sin \frac{\pi}{3})$, вынеся минус из синуса, — значение верное, но угол $\frac{\pi}{3}$ к этому числу отношения не имеет, и формулами умножения, Муавра и корней такой записью пользоваться нельзя. В $-2(\cos \frac{\pi}{3} + i \sin \frac{\pi}{3})$ множитель отрицателен, и $2$ — модуль, а $\frac{\pi}{3}$ — **не** аргумент: число равно $-1 - i\sqrt3$, его аргумент $-\frac{2\pi}{3}$. В $\cos \varphi - i \sin \varphi$ перед синусом минус: это $\cos(-\varphi) + i \sin(-\varphi)$, аргумент $-\varphi$. В $\sin \varphi + i \cos \varphi$ функции переставлены: это $\cos(\frac{\pi}{2} - \varphi) + i \sin(\frac{\pi}{2} - \varphi)$. Прежде чем читать модуль и аргумент из записи, её приводят к виду [-@eq:lec11:trig] с $r > 0$, одним и тем же углом и знаком «$+$».
+Не всякая запись с косинусом и синусом — тригонометрическая форма. Число $1 - i\sqrt3$ из примера [-@ex:lec11:trig-forms] (а) хочется записать как $2(\cos \frac{\pi}{3} - i \sin \frac{\pi}{3})$, вынеся минус из синуса, — значение верное, но угол $\frac{\pi}{3}$ к этому числу отношения не имеет, и формулами умножения, Муавра и корней такой записью пользоваться нельзя. В $-2(\cos \frac{\pi}{3} + i \sin \frac{\pi}{3})$ множитель отрицателен, и $2$ — модуль, а $\frac{\pi}{3}$ — **не** аргумент: число равно $-1 - i\sqrt3$, его аргумент $-\frac{2\pi}{3}$. В $\cos \varphi - i \sin \varphi$ перед синусом минус: это $\cos(-\varphi) + i \sin(-\varphi)$, аргумент $-\varphi$. В $\sin \varphi + i \cos \varphi$ функции переставлены: это $\cos(\frac{\pi}{2} - \varphi) + i \sin(\frac{\pi}{2} - \varphi)$. Прежде чем читать модуль и аргумент из записи, её приводят к виду [-@eq:lec11:trig] с $r > 0$, одним и тем же углом и знаком «$+$».
 :::
 
 ## Умножение и деление в тригонометрической форме {#sec:lec11:mult}
@@ -204,7 +224,7 @@ $$\begin{aligned} z_1 z_2 &= r_1 r_2 \big( (\cos \varphi_1 \cos \varphi_2 - \sin
 ::: {.example #ex:lec11:product}
 Перемножим $z_1 = 1 + i\sqrt3$ и $z_2 = 1 + i$ в обеих формах.
 
-$z_1 = 2(\cos \frac{\pi}{3} + i \sin \frac{\pi}{3})$ (пример [-@ex:lec11:trig-forms]), $z_2 = \sqrt2(\cos \frac{\pi}{4} + i \sin \frac{\pi}{4})$. По теореме [-@thm:lec11:trig-mult] модуль произведения $2\sqrt2$, аргумент $\frac{\pi}{3} + \frac{\pi}{4} = \frac{7\pi}{12}$. В алгебраической форме $(1 + i\sqrt3)(1 + i) = 1 + i + i\sqrt3 + i^2\sqrt3 = (1 - \sqrt3) + i(1 + \sqrt3)$. Проверка модуля: $(1 - \sqrt3)^2 + (1 + \sqrt3)^2 = 2 + 2 \cdot 3 = 8 = (2\sqrt2)^2$. Попутно получилось значение, которого нет в школьной таблице: $\cos \frac{7\pi}{12} = \frac{1 - \sqrt3}{2\sqrt2} = \frac{\sqrt2 - \sqrt6}{4}$.
+$z_1 = 2(\cos \frac{\pi}{3} + i \sin \frac{\pi}{3})$ (пример [-@ex:lec11:trig-forms] (б)), $z_2 = \sqrt2(\cos \frac{\pi}{4} + i \sin \frac{\pi}{4})$. По теореме [-@thm:lec11:trig-mult] модуль произведения $2\sqrt2$, аргумент $\frac{\pi}{3} + \frac{\pi}{4} = \frac{7\pi}{12}$. В алгебраической форме $(1 + i\sqrt3)(1 + i) = 1 + i + i\sqrt3 + i^2\sqrt3 = (1 - \sqrt3) + i(1 + \sqrt3)$. Проверка модуля: $(1 - \sqrt3)^2 + (1 + \sqrt3)^2 = 2 + 2 \cdot 3 = 8 = (2\sqrt2)^2$. Попутно получилось значение, которого нет в школьной таблице: $\cos \frac{7\pi}{12} = \frac{1 - \sqrt3}{2\sqrt2} = \frac{\sqrt2 - \sqrt6}{4}$.
 :::
 
 ```{.tikz #fig:lec11:product caption="Умножение $z_1 = 1 + i\\sqrt3$ на $z_2 = 1 + i$: аргументы складываются ($\\frac{\\pi}{3} + \\frac{\\pi}{4} = \\frac{7\\pi}{12}$), модули перемножаются ($2 \\cdot \\sqrt2 = 2\\sqrt2$)"}
