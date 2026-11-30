@@ -507,7 +507,6 @@
 }
 .ai-answer .katex {
   font-size: 1.05em;
-  line-height: 0;
 }
 .ai-answer .ref {
   cursor: pointer;
