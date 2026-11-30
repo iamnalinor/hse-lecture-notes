@@ -33,8 +33,11 @@ async function search(rows: Row[]) {
     maxToolOutputChars: 12_000,
     maxTotalToolOutputChars: 60_000,
   });
-  const { output } = await runner.execute("search_materials", JSON.stringify({ query: "индукция" }));
-  return JSON.parse(output) as { results: Array<Record<string, string>> };
+  const { output, step } = await runner.execute(
+    "search_materials",
+    JSON.stringify({ query: "индукция" }),
+  );
+  return { ...(JSON.parse(output) as { results: Array<Record<string, string>> }), step };
 }
 
 const long = (title: string) => `${title}: индукция. `.padEnd(900, "текст ");
@@ -76,4 +79,12 @@ test("a hit names its place by one ref, the address for read_block and for links
   });
   for (const key of ["id", "anchor_id", "course", "doc_id", "doc_kind"])
     expect(results[0]).not.toHaveProperty(key);
+});
+
+test("a placeholder title stays out of the output; the step shows the kind and the lecture", async () => {
+  const { results, step } = await search([
+    { anchor: "prob:lec04:p1", kind: "problem", title: "problem (04_induction)", text: "Докажите индукцией." },
+  ]);
+  expect(results[0]).not.toHaveProperty("title");
+  expect(step.res).toEqual(["Задача, лекция 4"]);
 });

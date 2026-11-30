@@ -1,6 +1,7 @@
 import { findBlockByExactId, type BlockScope, type SearchBlockRow } from "../../course-repo";
 import type { CodexFunctionTool } from "../../types";
 import { courseArg, optionalStringArg } from "./args";
+import { ownTitle, readableLabel } from "./block-label";
 import { classifyChronology } from "./chronology";
 import { fuseRankings, searchFts, searchPreparationPages, searchVectors } from "./search-retrieval";
 import type { ToolArgs, ToolExecutionContext, ToolResult } from "./types";
@@ -73,7 +74,7 @@ function formatSearchItem(ctx: ToolExecutionContext, row: SearchBlockRow) {
   return {
     ref: materialLink(row),
     block_kind: row.block_kind,
-    title: row.title,
+    ...ownTitle(row),
     snippet: snippetOf(row),
     chronology: classifyChronology(ctx, row.course, row.doc_id, row.doc_order),
   };
@@ -103,7 +104,7 @@ async function findExactIdMatch(
       kind: "search",
       q: query,
       state: "done",
-      res: [exact.title || exact.id],
+      res: [readableLabel(exact)],
       links: [materialLink(exact)],
     },
   };
@@ -134,7 +135,8 @@ export async function runSearchMaterials(
 
   const ftsRows = await searchFts(ctx, query, scope);
   const vecRows = await searchVectors(ctx, query, scope, ftsRows);
-  const merged = fuseRankings(ftsRows, vecRows).map((row) => formatSearchItem(ctx, row));
+  const rows = fuseRankings(ftsRows, vecRows);
+  const merged = rows.map((row) => formatSearchItem(ctx, row));
 
   ctx.signal?.throwIfAborted();
   const pages =
@@ -143,7 +145,7 @@ export async function runSearchMaterials(
       : [];
   const hits = [
     ...pages.map((page) => ({ label: page.title, url: page.url })),
-    ...merged.map((block) => ({ label: block.title || block.ref, url: block.ref })),
+    ...rows.map((row) => ({ label: readableLabel(row), url: materialLink(row) })),
   ];
   const visible = hits.slice(0, 3);
   const more = hits.length - visible.length;
