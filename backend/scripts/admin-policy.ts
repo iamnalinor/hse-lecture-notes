@@ -115,6 +115,19 @@ function validatePriorityBuckets(value: unknown): void {
   }
 }
 
+/**
+ * Fields the Worker no longer reads but a stored policy may still hold. `set-policy` drops them from
+ * the merged policy, so a later patch validates (`maxHistoryMessages`: removed 30.11.2026, the
+ * history window is bounded by size alone).
+ */
+const RETIRED_FIELDS = ["maxHistoryMessages"];
+
+export function withoutRetiredFields<T extends object>(policy: T): T {
+  return Object.fromEntries(
+    Object.entries(policy).filter(([key]) => !RETIRED_FIELDS.includes(key)),
+  ) as T;
+}
+
 export function validatePolicyPatch(value: unknown): void {
   validateObject(value, defaults, { path: "policy", isPatch: true });
 }
