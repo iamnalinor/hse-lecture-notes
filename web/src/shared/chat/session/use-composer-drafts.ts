@@ -112,11 +112,20 @@ export const forgetCarriedDrafts = (): void => {
   carried.store = null;
 };
 
+/** The carried drafts, or new ones for another owner. A different page is a page change: the login migration ends. */
+const carriedOrInitial = (owner: null | number, page: string): Store => {
+  const store = carried.store;
+  if (store?.owner !== owner) {
+    return initial(owner, page);
+  }
+  return store.page === page
+    ? store
+    : { ...store, page, revision: store.revision + 1, migration: null };
+};
+
 export const useComposerDrafts = (page: string, user: ChatUser | null) => {
   const owner = user?.id ?? null;
-  const [store, setStore] = useState(() =>
-    carried.store?.owner === owner ? { ...carried.store, page } : initial(owner, page),
-  );
+  const [store, setStore] = useState(() => carriedOrInitial(owner, page));
   useEffect(() => {
     carried.store = store;
   }, [store]);

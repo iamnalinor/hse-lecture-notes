@@ -3,7 +3,8 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import { SelectionAskButton } from "#web/shared/chat/selection/ask-button.tsx";
 
-const { docContext, openWithQuote } = vi.hoisted(() => ({
+const { chatState, docContext, openWithQuote } = vi.hoisted(() => ({
+  chatState: { isOpen: true },
   docContext: { course: "", docId: "" },
   openWithQuote: vi.fn(),
 }));
@@ -12,13 +13,14 @@ vi.mock("#web/shared/chat/session/context.tsx", () => ({
     activeThreadId: "t",
     docContext,
     isConfigured: true,
-    isOpen: true,
+    isOpen: chatState.isOpen,
     openWithQuote,
     quote: null,
   }),
 }));
 
 afterEach(() => {
+  chatState.isOpen = true;
   docContext.docId = "";
   globalThis.getSelection()?.removeAllRanges();
 });
@@ -52,6 +54,8 @@ const lemmaTree = () => (
 );
 
 it("offers the quote action for a selection made before the chat was ready", async () => {
+  // Closed chat, unknown page: nothing can be quoted, so no selection listener exists yet.
+  chatState.isOpen = false;
   const { rerender } = render(lemmaTree());
   const range = document.createRange();
   range.selectNodeContents(screen.getByText("Выделено до загрузки чата"));
