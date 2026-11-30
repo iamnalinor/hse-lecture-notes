@@ -330,7 +330,7 @@ def test_punctuation_after_inline_math_stays_on_its_line(demo: Path):
     )
     assert '<span class="nobr"><span class="math inline">\\(k \\in \\mathbb{Z}\\)</span>;</span>' in html
     assert '<span class="nobr"><span class="math inline">\\(a\\)</span>,</span>' in html
-    # A dash is not glued: the line may break before it.
+    # The filter leaves a dash alone; the no-break space before it comes from fix_dashes.
     assert '<span class="math inline">\\(b\\)</span>\xa0—' in html
     assert '<span class="nobr"><span class="math inline">\\(c\\)</span></span>' not in html
     latex = pypandoc.convert_text(text, "latex", format="markdown", extra_args=args)
