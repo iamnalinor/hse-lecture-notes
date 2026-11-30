@@ -722,7 +722,7 @@ $c$ — корень $f$ $\Leftrightarrow$ $f = (z - c) q$; при этом $\de
 **Базис** — упорядоченный набор $\vec e_1, \dots, \vec e_n$: линейно независимый, и любой вектор через него линейно выражается.
 :::
 
-::: {.theorem ref="thm:lec12:coordinates"}
+::: {.theorem ref="thm:lec12:coordinates" status="на лекции не доказывалось"}
 Любой вектор единственным образом раскладывается по базису: $\vec x = x_1 \vec e_1 + \dots + x_n \vec e_n$; $x_i$ — координаты. *Идея:* существование — по определению базиса, единственность — из линейной независимости.
 :::
 
@@ -734,11 +734,11 @@ $c$ — корень $f$ $\Leftrightarrow$ $f = (z - c) q$; при этом $\de
 **Матрица Грама** базиса: $[\Gamma]_{ij} = (\vec e_i, \vec e_j)$; она симметрична, $\Gamma^T = \Gamma$, и $\Gamma = E$ ровно для ОНБ.
 :::
 
-::: {.theorem ref="thm:lec12:dot-coordinates"}
+::: {.theorem ref="thm:lec12:dot-coordinates" status="на лекции не доказывалось"}
 $(\vec x, \vec y) = x^T \Gamma y$, где $x, y$ — столбцы координат. *Идея:* раскрыть по линейности $\sum_{i,j} x_i y_j (\vec e_i, \vec e_j)$.
 :::
 
-::: {.corollary ref="cor:lec12:onb"}
+::: {.corollary ref="cor:lec12:onb" status="на лекции не доказывалось"}
 В ОНБ $(\vec x, \vec y) = x_1 y_1 + x_2 y_2 + x_3 y_3$, $|\vec x| = \sqrt{x_1^2 + x_2^2 + x_3^2}$, $x_i = (\vec x, \vec e_i)$.
 :::
 

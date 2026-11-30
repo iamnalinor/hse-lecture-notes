@@ -13,19 +13,7 @@ ticket:
     count: 3
 
 questions:
-  # --- Доказательства (15 билетов) ---
-  - id: proof-kronecker-capelli
-    kind: proof
-    topic: kronecker-capelli
-    text: Сформулируйте и докажите теорему Кронекера–Капелли.
-    refs: [thm:lec08:kronecker-capelli, rem:exam1:proof-kronecker-capelli]
-
-  - id: proof-fsr-existence
-    kind: proof
-    topic: fsr-existence
-    text: Дайте определение ФСР и докажите теорему о существовании ФСР однородной СЛАУ.
-    refs: [def:lec09:fsr, thm:lec09:fsr-existence, rem:exam1:proof-fsr-existence]
-
+  # --- Доказательства (8 вопросов официального списка) ---
   - id: proof-nonzero-solution
     kind: proof
     topic: nonzero-solution
@@ -34,12 +22,6 @@ questions:
       (как следствие теоремы о существовании ФСР).
     refs: [cor:lec09:nonzero-solution, rem:exam1:proof-nonzero-solution]
 
-  - id: proof-homogeneous
-    kind: proof
-    topic: homogeneous
-    text: Сформулируйте и докажите теорему о структуре общего решения однородной СЛАУ.
-    refs: [thm:lec10:homogeneous, rem:exam1:proof-homogeneous]
-
   - id: proof-nonhomogeneous
     kind: proof
     topic: nonhomogeneous
@@ -47,12 +29,6 @@ questions:
       Сформулируйте и докажите теорему о структуре общего решения неоднородной СЛАУ
       (теорема для однородной системы считается известной).
     refs: [thm:lec10:nonhomogeneous, rem:exam1:proof-nonhomogeneous]
-
-  - id: proof-trig-mult
-    kind: proof
-    topic: trig-mult
-    text: Сформулируйте и докажите правила умножения и деления комплексных чисел в тригонометрической форме.
-    refs: [thm:lec11:trig-mult, rem:exam1:proof-trig-mult]
 
   - id: proof-moivre
     kind: proof
@@ -65,20 +41,6 @@ questions:
     topic: roots
     text: Выпишите формулу для комплексных корней $n$-й степени и приведите её вывод.
     refs: [thm:lec11:roots, rem:exam1:proof-roots]
-
-  - id: proof-bezout
-    kind: proof
-    topic: bezout
-    text: Докажите теорему Безу и выведите разложение многочлена на линейные множители над $\mathbb{C}$.
-    refs: [thm:lec12:bezout, cor:lec12:linear-factors, rem:exam1:proof-bezout]
-
-  - id: proof-real-poly
-    kind: proof
-    topic: real-poly
-    text: >-
-      Докажите утверждение о сопряженных корнях многочлена с вещественными коэффициентами
-      и выведите разложение вещественного многочлена на неприводимые множители над $\R$.
-    refs: [prop:lec12:conjugate-root, thm:lec12:real-factorization, rem:exam1:proof-real-poly]
 
   - id: proof-dot-coords
     kind: proof
@@ -106,16 +68,10 @@ questions:
       с ненулевым вектором коэффициентов задает плоскость.
     refs: [thm:lec14:plane-equation, rem:exam1:proof-plane-equation]
 
-  - id: proof-subgroup-criterion
-    kind: proof
-    topic: subgroup-criterion
-    text: Дайте определение подгруппы и докажите критерий подгруппы.
-    refs: [def:lec16:subgroup, thm:lec16:criterion, rem:exam1:proof-subgroup-criterion]
-
-  # --- Определения и формулировки (46 вопросов) ---
+  # --- Определения и формулировки ---
   - id: def-fsr
     kind: definition
-    topic: fsr-existence
+    topic: nonzero-solution
     text: Дайте определение фундаментальной системы решений (ФСР) однородной СЛАУ.
     refs: [def:lec09:fsr]
 
@@ -127,7 +83,7 @@ questions:
 
   - id: def-general-homogeneous
     kind: definition
-    topic: homogeneous
+    topic: nonhomogeneous
     text: Сформулируйте теорему о структуре общего решения однородной СЛАУ.
     refs: [thm:lec10:homogeneous, def:lec10:general-homogeneous]
 
@@ -139,19 +95,19 @@ questions:
 
   - id: def-complex-forms
     kind: definition
-    topic: trig-mult
+    topic: moivre
     text: Что такое алгебраическая и тригонометрическая формы записи комплексного числа?
     refs: [def:lec10:algebraic, eq:lec11:trig, def:lec11:trig-form]
 
   - id: def-mod-arg
     kind: definition
-    topic: trig-mult
+    topic: moivre
     text: Дайте определения модуля и аргумента комплексного числа. Что такое главное значение аргумента?
     refs: [def:lec11:modulus, def:lec11:argument, rem:lec11:arg-convention]
 
   - id: def-trig-mult
     kind: definition
-    topic: trig-mult
+    topic: moivre
     text: Сформулируйте правила умножения и деления комплексных чисел в тригонометрической форме.
     refs: [thm:lec11:trig-mult]
 
@@ -188,13 +144,13 @@ questions:
 
   - id: def-fta-bezout
     kind: definition
-    topic: bezout
+    topic: poly-factor
     text: Сформулируйте основную теорему алгебры и теорему Безу.
     refs: [thm:lec11:fta, thm:lec12:bezout]
 
   - id: def-linear-factors
     kind: definition
-    topic: bezout
+    topic: poly-factor
     text: Сформулируйте теорему о разложении комплексного многочлена на линейные множители над $\mathbb{C}$.
     refs: [cor:lec12:linear-factors]
 
@@ -213,13 +169,13 @@ questions:
 
   - id: def-irreducible
     kind: definition
-    topic: real-poly
+    topic: poly-factor
     text: Какие многочлены называются неприводимыми? Какие многочлены неприводимы над $\mathbb{C}$ и над $\R$?
     refs: [def:lec12:irreducible, prop:lec12:irreducible-list]
 
   - id: def-conjugate-root
     kind: definition
-    topic: real-poly
+    topic: poly-factor
     text: Каким свойством обладают комплексные корни многочлена с вещественными коэффициентами? Приведите пример.
     answer: 'Пример: у $x^2 + 1$ (вещественные коэффициенты) корни $i$ и $-i = \bar i$; у $x^4 + 4$ — пары $1 \pm i$ и $-1 \pm i$.'
     refs: [prop:lec12:conjugate-root]
@@ -228,7 +184,7 @@ questions:
     kind: definition
     topic: dot-coords
     text: Дайте определения базиса в $V_3$ и ортонормированного базиса (ОНБ). Как выражаются скалярное произведение и длина вектора в ОНБ?
-    refs: [def:lec12:basis, def:lec12:onb, cor:lec12:onb]
+    refs: [def:lec12:basis, cor:lec13:basis-v3, def:lec12:onb, cor:lec12:onb]
 
   - id: def-dot-any-basis
     kind: definition
@@ -296,23 +252,6 @@ questions:
     text: Выпишите уравнение плоскости в отрезках и объясните геометрический смысл параметров.
     refs: [def:lec14:intercepts]
 
-  - id: def-two-planes
-    kind: definition
-    topic: positions
-    text: Опишите случаи взаимного расположения двух плоскостей в пространстве и критерий для каждого из них.
-    answer: >-
-      Для плоскостей $A_1 x + B_1 y + C_1 z + D_1 = 0$ и $A_2 x + B_2 y + C_2 z + D_2 = 0$ матрица
-      $F = \begin{pmatrix} A_1 & B_1 & C_1 \\ A_2 & B_2 & C_2 \end{pmatrix}$ составлена из координат нормалей,
-      а $G = \begin{pmatrix} A_1 & B_1 & C_1 & D_1 \\ A_2 & B_2 & C_2 & D_2 \end{pmatrix}$ получена добавлением
-      столбца свободных коэффициентов.
-    refs: [thm:lec14:two-planes]
-
-  - id: def-angles-plane-line
-    kind: definition
-    topic: positions
-    text: Выпишите формулы угла между двумя плоскостями и угла между прямой и плоскостью.
-    refs: [def:lec14:angle-planes, def:lec14:angle-line-plane]
-
   - id: def-line-equations
     kind: definition
     topic: planes-lines
@@ -327,97 +266,61 @@ questions:
       $A_2 x + B_2 y + C_2 z + D_2 = 0$ с неколлинеарными нормалями.
     refs: [def:lec14:direction]
 
-  - id: def-line-plane
-    kind: definition
-    topic: positions
-    text: Сформулируйте условия взаимного расположения прямой и плоскости в пространстве.
-    refs: [thm:lec14:line-plane]
-
   - id: def-two-lines-coplanar
     kind: definition
     topic: positions
     text: Сформулируйте критерий принадлежности двух прямых в пространстве одной плоскости.
     refs: [thm:lec14:two-lines]
 
-  - id: def-direction-cosines
-    kind: definition
-    topic: planes-lines
-    text: Дайте определение направляющих косинусов ненулевого вектора в ОНБ и укажите тождество, которым они связаны.
-    refs: [def:lec14:direction-cosines]
-
-  - id: def-point-plane-dist
-    kind: definition
-    topic: symmetry
-    text: Выпишите нормальное уравнение плоскости и формулу расстояния от точки до плоскости.
-    refs: [def:lec14:normal-equation, prop:lec14:point-plane]
-
   - id: def-maps
     kind: definition
-    topic: groups
+    topic: definitions
     text: Дайте определения инъективного, сюръективного и биективного отображений; приведите примеры.
     answer: 'Примеры на $\R \to \R$: $e^x$ — инъекция, не сюръекция; $x^3 - x$ — сюръекция, не инъекция; $x + 1$ — биекция.'
     refs: [def:lec15:injection]
 
   - id: def-operation-monoid
     kind: definition
-    topic: groups
+    topic: definitions
     text: Дайте определения ассоциативной и коммутативной бинарной операции, полугруппы и моноида; приведите примеры.
     answer: 'Примеры: $(\N, +)$ (натуральные с $1$) — полугруппа без нейтрального; $(\Z, \cdot)$ — моноид с нейтральным $1$, не группа.'
     refs: [def:lec15:operation, def:lec15:groupoid, def:lec15:neutral]
 
   - id: def-group-abelian
     kind: definition
-    topic: subgroup-criterion
+    topic: definitions
     text: Дайте определения группы и абелевой группы; приведите примеры абелевой и неабелевой групп.
     answer: 'Примеры: $(\Z, +)$ — абелева группа; $S_3$ и $GL_2(\R)$ — неабелевы группы.'
     refs: [def:lec16:group, def:lec16:abelian]
 
   - id: def-symmetric-gl-sl
     kind: definition
-    topic: groups
+    topic: definitions
     text: Что такое симметрическая группа $S_n$ (сколько в ней элементов), общая линейная группа $GL_n(\R)$ и специальная линейная группа $SL_n(\R)$?
     refs: [def:lec16:symmetric, def:lec16:gl, def:lec16:sl]
 
-  - id: def-order-cayley
-    kind: definition
-    topic: groups
-    text: Что такое порядок группы и таблица Кэли конечной группы?
-    refs: [def:lec16:order, def:lec16:cayley]
-
   - id: def-homomorphism-iso
     kind: definition
-    topic: groups
+    topic: definitions
     text: Дайте определения гомоморфизма и изоморфизма групп; приведите примеры.
     answer: 'Примеры: $\det\colon GL_n(\R) \to (\R \setminus \{0\}, \cdot)$ — гомоморфизм; $\ln\colon (\R_{>0}, \cdot) \to (\R, +)$ и $D_3 \cong S_3$ — изоморфизмы.'
     refs: [def:lec16:homomorphism, def:lec16:iso]
 
-  - id: def-iso-props
-    kind: definition
-    topic: groups
-    text: Сформулируйте свойства тождественного отображения, обратного к изоморфизму и композиции гомоморфизмов (изоморфизмов).
-    refs: [prop:lec16:iso-props]
-
   - id: def-cyclic-order
     kind: definition
-    topic: groups
+    topic: definitions
     text: Дайте определения циклической группы и порядка элемента группы; приведите пример.
     answer: 'Пример: $(\Z_n, +) = \langle \bar 1 \rangle$ — циклическая группа порядка $n$; в $(\Z_6, +)$ имеем $\operatorname{ord} \bar 2 = 3$.'
     refs: [def:lec17:cyclic, def:lec17:order]
 
-  - id: def-cyclic-iso
-    kind: definition
-    topic: groups
-    text: Сформулируйте теорему о классификации циклических групп с точностью до изоморфизма.
-    refs: [thm:lec17:cyclic-iso]
-
   - id: def-subgroup
     kind: definition
-    topic: subgroup-criterion
+    topic: definitions
     text: Дайте определение подгруппы; приведите пример группы и её собственной подгруппы.
     answer: 'Пример: $SL_n(\R) \le GL_n(\R)$ или $2\Z \le (\Z, +)$.'
     refs: [def:lec16:subgroup]
 
-  # --- Задачи (21 со страницы + 8 новых = 29 вопросов) ---
+  # --- Задачи ---
   - id: prob-slau-general
     kind: problem
     topic: slau
@@ -442,32 +345,6 @@ questions:
     answer: >-
       После $\rw{II} - 2\cdot\rw{I}$: $x_2 = 2x_3$, $x_1 = 2x_2 - 3x_3 = x_3$.
       Ранг $2$, в ФСР один вектор: $\Phi_1 = (1, 2, 1)^T$.
-
-  - id: prob-lu-yes
-    kind: problem
-    topic: lu
-    text: >-
-      Найдите $LU$-разложение матрицы $A = \begin{pmatrix} 2 & -1 & 3 \\ 4 & -1 & 4 \\ -2 & 4 & -5 \end{pmatrix}$
-      ($L$ — с единицами на диагонали).
-    refs: [prob:exam1:lu-yes]
-
-  - id: prob-lu-no
-    kind: problem
-    topic: lu
-    text: >-
-      Можно ли представить матрицу $A = \begin{pmatrix} 1 & 2 & 1 \\ 2 & 4 & 3 \\ 1 & 3 & 2 \end{pmatrix}$
-      в виде $A = LU$ ($L$ — нижнетреугольная с единицами на диагонали)?
-    refs: [prob:exam1:lu-no]
-
-  - id: prob-lu-extra
-    kind: problem
-    topic: lu
-    text: >-
-      Можно ли представить матрицу $A = \begin{pmatrix} 0 & 2 \\ 3 & 5 \end{pmatrix}$ в виде $LU$
-      ($L$ — нижнетреугольная с единицами на диагонали)?
-    answer: >-
-      Нельзя: из элемента $(1, 1)$ произведения $LU$ следует $u_{11} = 0$, тогда элемент $(2, 1)$ равен
-      $l_{21} u_{11} = 0 \ne 3$.
 
   - id: prob-complex-system
     kind: problem
@@ -557,6 +434,42 @@ questions:
       $[\vec a, \vec b] = -6[\vec p, \vec q] + [\vec q, \vec p] = -7[\vec p, \vec q]$;
       площадь $S = 7 \cdot 2 \cdot 4 \cdot \sin\frac{\pi}{6} = 28$.
 
+  - id: prob-cross-eq-coords
+    kind: problem
+    topic: cross-equation
+    text: >-
+      В правом ОНБ даны $\vec a = (1, 1, 0)$ и $\vec b = (1, -1, 2)$. Найдите все векторы $\vec x$
+      с $[\vec a, \vec x] = \vec b$.
+    refs: [prob:exam1:cross-eq-coords]
+
+  - id: prob-cross-eq-param
+    kind: problem
+    topic: cross-equation
+    text: >-
+      В правом ОНБ даны $\vec a = (1, 2, -1)$ и $\vec b = (\lambda, 1, 3)$. При каком $\lambda$ уравнение
+      $[\vec a, \vec x] = \vec b$ разрешимо? Найдите общее решение.
+    refs: [prob:exam1:cross-eq-param]
+
+  - id: prob-cross-eq-extra
+    kind: problem
+    topic: cross-equation
+    text: >-
+      В правом ОНБ даны $\vec a = (0, 1, 1)$ и $\vec b = (2, 1, -1)$. Найдите все векторы $\vec x$
+      с $[\vec a, \vec x] = \vec b$.
+    answer: >-
+      $(\vec a, \vec b) = 0$; в координатах $[\vec a, \vec x] = (x_3 - x_2, \; x_1, \; -x_1)$, откуда $x_1 = 1$,
+      $x_3 = x_2 + 2$: $\vec x = (1, 0, 2) + t(0, 1, 1)$.
+
+  - id: prob-common-perpendicular
+    kind: problem
+    topic: positions
+    text: >-
+      Составьте общие уравнения общего перпендикуляра к скрещивающимся прямым $x = t$, $y = 0$, $z = 0$ и
+      $x = 0$, $y = u$, $z = 1$.
+    answer: >-
+      $\vec n = [\vec s_1, \vec s_2] = [(1, 0, 0), (0, 1, 0)] = (0, 0, 1)$; плоскость через первую прямую и $\vec n$
+      — $y = 0$, через вторую и $\vec n$ — $x = 0$. Общий перпендикуляр: $x = 0$, $y = 0$ (ось $Oz$).
+
   - id: prob-triangle
     kind: problem
     topic: planes-lines
@@ -611,34 +524,3 @@ questions:
       $\frac{x - 1}{1} = \frac{y + 1}{2} = \frac{z - 2}{-2}$.
     refs: [prob:exam1:sym-line]
 
-  - id: prob-operation-check
-    kind: problem
-    topic: groups
-    text: >-
-      На $\R$ задана операция $a * b = a + b - 2ab$. Является ли $(\R, *)$ полугруппой, моноидом, группой?
-      Тот же вопрос для $(\R \setminus \{\frac12\}, *)$.
-    refs: [prob:exam1:operation-check]
-
-  - id: prob-group-check
-    kind: problem
-    topic: groups
-    text: >-
-      Проверьте, является ли $H = \left\{\begin{pmatrix} a & b \\ 0 & a^{-1} \end{pmatrix} \mid a \ne 0,\ b \in \R\right\}$
-      подгруппой $GL_2(\R)$, абелева ли она, и является ли $f(A) = a$ гомоморфизмом в $(\R \setminus \{0\}, \cdot)$.
-    refs: [prob:exam1:group-check]
-
-  - id: prob-group-orders
-    kind: problem
-    topic: groups
-    text: >-
-      Найдите порядки $\bar 3, \bar 4, \bar 5, \bar 6$ и порождающие $(\Z_{12}, +)$.
-      Изоморфны ли $(\Z_4, +)$ и $(\Z_8^*, \cdot)$?
-    refs: [prob:exam1:group-orders]
-
-  - id: prob-groups-extra
-    kind: problem
-    topic: groups
-    text: Найдите порядок подстановки $\sigma = (1\;2\;3)(4\;5)$ в $S_5$ и порядок $\bar 4$ в $(\Z_{18}, +)$.
-    answer: >-
-      $\operatorname{ord} \sigma = \operatorname{lcm}(3, 2) = 6$;
-      $\operatorname{ord} \bar 4 = \frac{18}{\text{НОД}(4, 18)} = 9$.
