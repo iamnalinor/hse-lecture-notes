@@ -63,7 +63,7 @@ export async function executeAgentRun(p: AgentLoopParams): Promise<void> {
         maxTotalToolOutputChars: p.policy.maxTotalToolOutputChars,
       }),
     };
-    autoRefs = await insertAutoSearch(p, s, prepared, round.runner);
+    if (!abort.signal.aborted) autoRefs = await insertAutoSearch(p, s, prepared, round.runner);
     for (let n = 1; n <= p.policy.maxToolRounds && !abort.signal.aborted && s.canContinue; n++) {
       if ((await playRound(round, n)) === "stop") break;
     }

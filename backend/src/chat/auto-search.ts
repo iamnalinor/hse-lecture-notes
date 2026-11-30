@@ -1,7 +1,7 @@
 import { sha256Hex } from "../crypto";
 import { logEvent } from "../logger";
 import type { CodexInputItem, QuotePayload } from "../types";
-import type { PreparedTurnContext } from "./history";
+import { type PreparedTurnContext, snapshotItems } from "./history";
 import { savePromptContextStatement } from "./thread-repo";
 import type { AgentLoopParams, TurnState } from "./agent/state";
 import type { AgentToolRunner } from "./tools";
@@ -11,24 +11,39 @@ const MIN_QUERY_CHARS = 8;
 /** The query stays a query: the search reads its first words, a long question adds noise. */
 const MAX_QUERY_CHARS = 300;
 
-/** The question, with the quote's text in front when the question alone is short («а это почему?»). */
+const cut = (text: string, max: number): string => Array.from(text).slice(0, Math.max(0, max)).join("");
+
+/**
+ * The question, with the quote's text in front when the question alone is short («а это почему?»).
+ * A long quote is cut to leave the question whole.
+ */
 export function autoSearchQuery(question: string, quote: QuotePayload | null): string {
-  const text = question.trim().replaceAll(/\s+/g, " ");
-  const withQuote =
-    quote && text.length < 60 ? `${quote.tex.trim().replaceAll(/\s+/g, " ")} ${text}` : text;
-  const chars = Array.from(withQuote);
-  return chars.length > MAX_QUERY_CHARS ? chars.slice(0, MAX_QUERY_CHARS).join("") : withQuote;
+  const text = cut(question.trim().replaceAll(/\s+/g, " "), MAX_QUERY_CHARS);
+  if (!quote || text.length >= 60) return text;
+  const room = MAX_QUERY_CHARS - Array.from(text).length - 1;
+  const quoted = cut(quote.tex.trim().replaceAll(/\s+/g, " "), room);
+  return quoted ? `${quoted} ${text}` : text;
 }
 
-/** The refs of the hits, to tell later whether the answer cited any of them. */
+/** Where the hits lead (block refs and preparation pages), to tell later whether the answer cited any of them. */
 function refsOf(output: string): string[] {
   try {
-    const parsed = JSON.parse(output) as { results?: { ref?: unknown }[] };
-    return (parsed.results ?? []).flatMap((r) => (typeof r.ref === "string" ? [r.ref] : []));
+    const parsed = JSON.parse(output) as { results?: { ref?: unknown }[]; documents?: { url?: unknown }[] };
+    return [
+      ...(parsed.results ?? []).map((r) => r.ref),
+      ...(parsed.documents ?? []).map((d) => d.url),
+    ].filter((ref): ref is string => typeof ref === "string" && ref !== "");
   } catch {
     return [];
   }
 }
+
+/**
+ * The query is the student's text inside the tag the prompt tells the model to trust: `<` and `>` are escaped, so it
+ * cannot close the tag or open another. The JSON string stays valid and reads the same.
+ */
+const tagValue = (query: string): string =>
+  JSON.stringify(query).replaceAll("<", "\\u003c").replaceAll(">", "\\u003e");
 
 /**
  * The search as the system's own input, not the student's: `SYSTEM_PROMPT` names the tag and says how far to trust it.
@@ -41,7 +56,7 @@ function retrievalItem(query: string, output: string): CodexInputItem {
     content: [
       {
         type: "input_text",
-        text: `<auto_search query=${JSON.stringify(query)}>\n${output}\n</auto_search>`,
+        text: `<auto_search query=${tagValue(query)}>\n${output}\n</auto_search>`,
       },
     ],
   };
@@ -66,20 +81,28 @@ export async function insertAutoSearch(
   if (Array.from(query).length < MIN_QUERY_CHARS) return [];
   try {
     const result = await runner.execute("search_materials", JSON.stringify({ query }));
+    s.toolCalls++;
     const refs = refsOf(result.output);
     logEvent("info", "auto_search", { runId: p.runId, hits: refs.length, chars: result.output.length });
     if (refs.length === 0) return [];
     const item = retrievalItem(query, result.output);
-    snapshot.retrievalItems = [item];
+    const stored = { ...snapshot, retrievalItems: [item] };
+    // A retry replays the stored question whole; one that outgrows the history limit could not be asked again.
+    if (JSON.stringify(snapshotItems(stored)).length > p.policy.maxHistoryChars) {
+      logEvent("info", "auto_search_skipped", { runId: p.runId, reason: "history_limit" });
+      return [];
+    }
+    // Stored first: the model sees only what the next turn replays.
+    await savePromptContextStatement(p.db, {
+      userMessageId: p.userMessageId,
+      snapshotJson: JSON.stringify(stored),
+      runId: p.runId,
+    }).run();
+    snapshot.retrievalItems = stored.retrievalItems;
     s.input.push(item);
     prepared.provenance.inputPrefixHash = await sha256Hex(JSON.stringify(s.input));
     s.steps.push(result.step);
     p.sendFrame({ type: "step", steps: [...s.steps] });
-    await savePromptContextStatement(p.db, {
-      userMessageId: p.userMessageId,
-      snapshotJson: JSON.stringify(snapshot),
-      runId: p.runId,
-    }).run();
     return refs;
   } catch (error) {
     if (p.signal.aborted) throw error;
