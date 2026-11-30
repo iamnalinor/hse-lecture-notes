@@ -88,21 +88,31 @@ const getSelectionRange = (): null | Range => {
   return range.toString().trim().length >= 2 ? range : null;
 };
 
+/** A selection scrolled out of the window gets no action: clamped to the window, it would hang at an edge. */
+const isOnScreen = (rects: readonly DOMRect[]): boolean =>
+  rects.some((rect) => rect.bottom > 0 && rect.top < globalThis.window.innerHeight);
+
+/** The right edge the action must not cross: the window, or the open chat panel beside the notes. */
+const rightLimit = (isInChat: boolean, isMobile: boolean): number => {
+  const isChatOpen = document.documentElement.classList.contains("ai-open");
+  const viewportW = globalThis.window.innerWidth;
+  const edge =
+    !isInChat && isChatOpen && !isMobile
+      ? (document.querySelector("#ai-panel")?.getBoundingClientRect().left ?? viewportW)
+      : viewportW;
+  return edge - 8;
+};
+
 const computePillCoords = (
   rects: readonly DOMRect[],
   isInChat: boolean,
 ): null | Pick<FloatingPill, "left" | "top" | "translate"> => {
   const anchorRect = rects.at(-1);
-  if (anchorRect === undefined) {
+  if (anchorRect === undefined || !isOnScreen(rects)) {
     return null;
   }
   const isMobile = globalThis.window.innerWidth <= 720;
-  const isChatOpen = document.documentElement.classList.contains("ai-open");
-  const viewportW = globalThis.window.innerWidth;
-  const maxRight =
-    (!isInChat && isChatOpen && !isMobile
-      ? (document.querySelector("#ai-panel")?.getBoundingClientRect().left ?? viewportW)
-      : viewportW) - 8;
+  const maxRight = rightLimit(isInChat, isMobile);
   const anchor = anchorRect.right;
   // Translation percentages are relative to the rendered button, including its icon and text.
   const translate = `clamp(${8 - anchor}px, -50%, calc(${maxRight - anchor}px - 100%))`;

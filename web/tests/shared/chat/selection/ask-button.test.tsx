@@ -174,3 +174,31 @@ it.each(["ai-answer", "prose-notes"])(
     expect(selection?.toString()).toBe("До x после.");
   },
 );
+
+/* After a scroll the action is placed again; a selection scrolled out of the window used to pin it to the top edge. */
+it.each([
+  ["above the window", new DOMRect(100, -400, 120, 20), false],
+  ["below the window", new DOMRect(100, 5000, 120, 20), false],
+  ["inside the window", new DOMRect(100, 80, 120, 20), true],
+])("shows the quote action for a selection %s: %#", async (_where, rect, isShown) => {
+  render(
+    <>
+      <div data-answer-id="answer">
+        <div className="ai-answer">
+          <p>Выделенный ответ</p>
+        </div>
+      </div>
+      <SelectionAskButton />
+    </>,
+  );
+  const range = document.createRange();
+  range.selectNodeContents(screen.getByText("Выделенный ответ"));
+  Object.defineProperty(range, "getClientRects", { value: () => [rect] });
+  const selection = globalThis.getSelection();
+  selection?.removeAllRanges();
+  selection?.addRange(range);
+  fireEvent.mouseUp(document);
+  // `selectionchange` places the action again 180 ms after the last change.
+  await act(() => new Promise((resolve) => globalThis.setTimeout(resolve, 300)));
+  expect(document.querySelector(".ai-sel-btn") !== null).toBe(isShown);
+});
