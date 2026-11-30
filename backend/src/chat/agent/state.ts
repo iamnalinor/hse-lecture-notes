@@ -27,6 +27,8 @@ export interface AgentLoopParams {
   provider: LlmProvider;
   policy: ServicePolicy;
   runId: string;
+  /** The question's row: the automatic search stores its result in the question's prompt snapshot. */
+  userMessageId?: string;
   threadId: string;
   requestTitle?: boolean;
   generatedTitle?: string | null;

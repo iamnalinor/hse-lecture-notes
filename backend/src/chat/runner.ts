@@ -77,6 +77,7 @@ export class ChatRunner extends DurableObject<Env> {
       contextLimited: admit.contextLimited,
       questionCreatedAt: admit.questionCreatedAt,
       runId: admit.runId,
+      userMessageId: admit.userMessageId,
       threadId: admit.threadId,
       bucket: admit.bucket,
       route: admit.route,

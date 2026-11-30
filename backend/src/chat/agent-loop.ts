@@ -6,6 +6,7 @@ import { applyInterruption, settleRun } from "./agent/settle";
 import { createTurnState, type AgentLoopParams, type RoundContext } from "./agent/state";
 import { METADATA_PROMPT, SYSTEM_PROMPT } from "./system-prompt";
 import { AgentToolRunner } from "./tools";
+import { insertAutoSearch, logAutoSearchOutcome } from "./auto-search";
 
 /**
  * Runs one chat turn: model rounds with tool calls until an answer, then settles the run once.
@@ -27,6 +28,7 @@ export async function executeAgentRun(p: AgentLoopParams): Promise<void> {
   else p.signal.addEventListener("abort", forwardAbort, { once: true });
 
   let prepared: PreparedTurnContext | undefined = p.preparedContext;
+  let autoRefs: string[] = [];
   try {
     prepared ??= await prepareTurnContext(p.db, {
       threadId: p.threadId,
@@ -61,6 +63,7 @@ export async function executeAgentRun(p: AgentLoopParams): Promise<void> {
         maxTotalToolOutputChars: p.policy.maxTotalToolOutputChars,
       }),
     };
+    autoRefs = await insertAutoSearch(p, s, prepared, round.runner);
     for (let n = 1; n <= p.policy.maxToolRounds && !abort.signal.aborted && s.canContinue; n++) {
       if ((await playRound(round, n)) === "stop") break;
     }
@@ -71,6 +74,7 @@ export async function executeAgentRun(p: AgentLoopParams): Promise<void> {
     p.signal.removeEventListener("abort", forwardAbort);
   }
 
+  logAutoSearchOutcome(p, s, autoRefs);
   applyInterruption(p, s, { timedOut, runAborted: abort.signal.aborted });
   await settleRun(p, s, prepared);
 }

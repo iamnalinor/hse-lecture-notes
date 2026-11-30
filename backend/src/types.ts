@@ -76,6 +76,8 @@ export interface ServicePolicy {
   archiveAfterDays: number;
   threadsPageSize: number;
   requireLoginWithoutFingerprint: boolean;
+  /** Search the course materials with the question before the first model round (`chat/auto-search.ts`). Off when absent. */
+  autoSearch?: boolean;
   budgets: {
     weeklyGlobalUsdMicros: number;
     weeklyWarnRatio: number;
@@ -230,6 +232,8 @@ export interface TurnContextSnapshot {
   version: 1;
   contextItems: CodexInputItem[];
   userItem: CodexInputItem;
+  /** The automatic search for this question, after it (`chat/auto-search.ts`). Absent when none ran. */
+  retrievalItems?: CodexInputItem[];
   currentDocOrder: number;
 }
 export interface ReplayProvenance {

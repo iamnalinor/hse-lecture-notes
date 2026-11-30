@@ -36,7 +36,7 @@ type Limits = Pick<ServicePolicy, "maxHistoryChars">;
  */
 const MAX_HISTORY_ROWS = 200;
 export type ReplayRoute = Pick<ReplayProvenance, "provider" | "model" | "effort">;
-const PROMPT_VERSION = "chat-v7";
+const PROMPT_VERSION = "chat-v8";
 export class ContextSizeError extends Error {
   constructor() {
     super("context_too_large");
@@ -47,7 +47,11 @@ const message = (role: "user" | "assistant" | "developer", text: string): CodexI
   role,
   content: [{ type: role === "assistant" ? "output_text" : "input_text", text }],
 });
-export const snapshotItems = (s: TurnContextSnapshot) => [...s.contextItems, s.userItem];
+export const snapshotItems = (s: TurnContextSnapshot) => [
+  ...s.contextItems,
+  s.userItem,
+  ...(s.retrievalItems ?? []),
+];
 
 export function selectHistoryWindow(
   exchanges: HistoryExchange[],
@@ -96,6 +100,7 @@ function decodeSnapshot(raw: string | null): TurnContextSnapshot | null {
     if (
       s?.version !== 1 ||
       !Array.isArray(s.contextItems) ||
+      (s.retrievalItems !== undefined && !Array.isArray(s.retrievalItems)) ||
       s.userItem?.type !== "message" ||
       s.userItem.role !== "user"
     )

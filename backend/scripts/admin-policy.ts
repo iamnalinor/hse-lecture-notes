@@ -16,7 +16,7 @@ const routeOptions = {
   },
 };
 const optionalFields = new Map<string, Record<string, unknown>>([
-  ["policy", { routes: {}, priorityBuckets: [] }],
+  ["policy", { routes: {}, priorityBuckets: [], autoSearch: false }],
   ["policy.priorityBuckets[]", routeOptions],
   ["policy.priorityBuckets[].limits", { student: 0, extended: 0 }],
   ["policy.routes", { high: {}, low: {} }],
