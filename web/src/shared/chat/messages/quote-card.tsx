@@ -5,15 +5,46 @@ import type { ChatQuote } from "#web/domain/chat/model.ts";
 import { CloseIcon, QuoteIcon } from "../icons.tsx";
 import { InlineTeX } from "./markdown.tsx";
 
+/** The argument of the group that opens at `open` (a `{`), braces balanced, and the index after it. */
+const group = (
+  tex: string,
+  open: number,
+): null | { readonly arg: string; readonly end: number } => {
+  let depth = 0;
+  for (let i = open; i < tex.length; i++) {
+    if (tex[i] === "{") {
+      depth++;
+    } else if (tex[i] === "}" && --depth === 0) {
+      return { arg: tex.slice(open + 1, i), end: i + 1 };
+    }
+  }
+  return null;
+};
+
 /**
 A display formula reaches a quote as inline `$…$` (selection/ask-button.tsx), and KaTeX allows `\tag`
 only in display mode: it showed the whole formula's source in red. The number stays beside the
-formula as `(11.41)`. Quotes already stored in old threads are mended the same way.
+formula as `(11.41)`; a label may hold braces, as in `\tag{\mathrm{A}}`. Quotes already stored in old threads are mended the same way.
 */
-const untagged = (tex: string): string =>
-  tex.replaceAll(/\\tag(\*?)\{([^{}]*)\}/gu, (_tag, star: string, label: string) =>
-    star === "" ? String.raw`\qquad(${label})` : String.raw`\qquad ${label}`,
-  );
+const untagged = (tex: string): string => {
+  let out = "";
+  let rest = tex;
+  for (let at = rest.indexOf(String.raw`\tag`); at !== -1; at = rest.indexOf(String.raw`\tag`)) {
+    const isStarred = rest[at + 4] === "*";
+    const open = at + (isStarred ? 5 : 4);
+    const tag = rest[open] === "{" ? group(rest, open) : null;
+    if (tag === null) {
+      out += rest.slice(0, open);
+      rest = rest.slice(open);
+      continue;
+    }
+    out +=
+      rest.slice(0, at) +
+      (isStarred ? String.raw`\qquad ${tag.arg}` : String.raw`\qquad(${tag.arg})`);
+    rest = rest.slice(tag.end);
+  }
+  return out + rest;
+};
 
 type Props = {
   readonly onClick?: (() => void) | undefined;

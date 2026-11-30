@@ -295,7 +295,9 @@ phone — one card per row, every value next to (short, `data-inline`) or under 
 }
 
 .math-numbered[data-tag-below]::after {
+  /* KaTeX's MathML already reads the number out: this copy is for the eye only */
   content: attr(data-tag-below);
+  content: attr(data-tag-below) / "";
   display: block;
   font-family: KaTeX_Main, "Times New Roman", serif;
   font-size: calc(1.21em * 1.04);

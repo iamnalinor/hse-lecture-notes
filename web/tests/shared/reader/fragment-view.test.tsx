@@ -79,7 +79,10 @@ describe("FragmentView proofs and problems", () => {
 
   it("makes the toggle of a long proof a labelled control", () => {
     view(`<div class="nb-proof"><p>${"слово ".repeat(200)}</p></div>`);
-    expect(document.querySelector("summary [data-proof-toggle]")).not.toBeNull();
+    const summary = document.querySelector("summary");
+    // The summary is the control; its text is its name, and the chevron sits inside it.
+    expect(summary?.textContent).toBe("Доказательство.");
+    expect(summary?.querySelector("[data-proof-toggle]")).not.toBeNull();
   });
 
   it("shows the proof title in the summary, not in the body", () => {

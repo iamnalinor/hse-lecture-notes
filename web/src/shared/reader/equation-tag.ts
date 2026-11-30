@@ -65,11 +65,14 @@ const watched = new Set<HTMLElement>();
 const shared: { observer?: ResizeObserver } = {};
 
 const start = (): ResizeObserver => {
-  document.fonts.addEventListener("loadingdone", () => {
-    for (const wrapper of watched) {
-      place(wrapper);
-    }
-  });
+  // `document.fonts` is missing in some embedded browsers: the numbers then keep their first place.
+  if ("fonts" in document) {
+    document.fonts.addEventListener("loadingdone", () => {
+      for (const wrapper of watched) {
+        place(wrapper);
+      }
+    });
+  }
   return new ResizeObserver((entries) => {
     for (const entry of entries) {
       place(entry.target);
@@ -79,6 +82,11 @@ const start = (): ResizeObserver => {
 
 /** Places the number of `element` now and on every resize; returns the cleanup. */
 export const watchEquationTag = (element: HTMLElement): (() => void) => {
+  if (typeof ResizeObserver === "undefined") {
+    // Without it the number is placed once, as the page first lays out.
+    place(element);
+    return () => undefined;
+  }
   shared.observer ??= start();
   const { observer } = shared;
   watched.add(element);

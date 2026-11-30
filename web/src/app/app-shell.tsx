@@ -13,9 +13,9 @@ import { DocSkeleton, PageSkeleton } from "#web/shared/ui/page-skeleton.tsx";
 import { LazyChat } from "./lazy-chat.tsx";
 
 const Skeleton = ({ pathname }: { readonly pathname: string }) =>
-  isDocumentPath(pathname) ? <DocSkeleton /> : <PageSkeleton />;
+  isDocumentPath(pathname) ? <DocSkeleton /> : <PageSkeleton isHome={pathname === "/"} />;
 
-/** Painted only when the entry page's data takes longer than `MAX_WAIT_MS` (`mount.ts`): the header works meanwhile. */
+/** Painted if the entry route (its code and data) is not ready within `MAX_WAIT_MS` (`mount.ts`): the header works meanwhile. */
 export const ShellFallback = () => (
   <div className="flex min-h-screen flex-col bg-paper text-ink">
     <TopBar />

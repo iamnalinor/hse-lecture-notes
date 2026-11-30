@@ -9,6 +9,7 @@ import { renderWithApp } from "../../../support/render.tsx";
 it.each([
   String.raw`$e^{i\varphi} := \cos \varphi + i \sin \varphi. \tag{11.41}$`,
   String.raw`Пусть $z_k = \sqrt[n]{\rho}\,(\cos\psi_k), \qquad k = 0, \dots, n - 1, \tag*{(11.34)}$ где`,
+  String.raw`$a = b \tag{\mathrm{11.}2}$`,
 ])("renders a numbered formula of a quote without a KaTeX error: %s", (tex) => {
   const view = renderWithApp(<ChatQuoteCard quote={{ label: "Определение 11.40", tex }} />);
   expect(view.container.querySelector(".katex-error")).toBeNull();
