@@ -1,0 +1,13 @@
+{
+ "about": "Algebra layout 2026-11-30 (owner's rule: coherence beats matching the lecture). The geometric meaning of linear dependence, bases of V3/V2 and the determinant criterion of coplanarity, moved earlier the same day from note 12 to the start of note 13, return to note 12 (before the basis definition) as material beyond the lecture. Old label -> new label (only changed labels). week_ids unchanged.",
+ "labels": {
+  "cor:lec13:basis-v3": "cor:lec12:basis-v3",
+  "cor:lec13:coplanar-det": "cor:lec12:coplanar-det",
+  "ex:lec13:decompose": "ex:lec12:decompose",
+  "fig:lec13:basis": "fig:lec12:basis",
+  "prob:lec13:coplanar": "prob:lec12:coplanar",
+  "prop:lec13:dependence-geometry": "prop:lec12:dependence-geometry",
+  "rem:lec13:ratio-trap": "rem:lec12:ratio-trap",
+  "sec:lec13:dependence": "sec:lec12:dependence"
+ }
+}

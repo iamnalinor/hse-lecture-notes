@@ -221,7 +221,7 @@ $$\frac{\ln u}{x} \to 2, \qquad u^{1/x} = e^{\frac{\ln u}{x}} \to e^2$$
 ## 5. Вычисление производных и касательная {#sec:kr2:rules}
 
 1. Разберите функцию на звенья. Производная — по таблице [-@prop:lec11:table], утверждению [-@prop:lec12:arc-derivatives] и правилам [-@thm:lec11:arithmetic], [-@thm:lec11:chain].
-2. Функцию вида $u^v$ дифференцируйте через $u^v = e^{v \ln u}$: $(u^v)' = u^v\left(v' \ln u + \frac{v u'}{u}\right)$ (раздел [-@sec:lec13:log-diff]).
+2. Функцию вида $u^v$ дифференцируйте через $u^v = e^{v \ln u}$: $(u^v)' = u^v\left(v' \ln u + \frac{v u'}{u}\right)$ (раздел [-@sec:lec12:log-diff]).
 3. Производная обратной в точке $y_0$: найдите $x_0$ с $f(x_0) = y_0$, проверьте строгую монотонность и $f'(x_0) \ne 0$, тогда $(f^{-1})'(y_0) = \frac{1}{f'(x_0)}$ (теорема [-@thm:lec12:inverse]).
 4. Касательная: $y = f(x_0) + f'(x_0)(x - x_0)$ (определение [-@def:lec11:tangent]); у кривой, заданной параметрически, наклон $\frac{y'_t}{x'_t}$ (утверждение [-@prop:lec13:parametric]).
 5. Упростите производную, прежде чем подставлять точку: слагаемые часто сокращаются.
@@ -252,7 +252,7 @@ $$y' = (x^2 + 1)^{\operatorname{arctg} x}\left(\frac{\ln(x^2 + 1)}{1 + x^2} + \o
 *Ответ:* $y'(1) = 2^{\pi/4}\left(\dfrac{\ln 2}{2} + \dfrac\pi4\right)$.
 :::
 
-Еще задачи: [-@prob:lec12:rules], [-@prob:lec13:log-diff], [-@prob:lec12:inverse], [-@prob:lec13:tangent], [-@prob:lec11:tangent], [-@prob:lec13:parametric].
+Еще задачи: [-@prob:lec12:rules], [-@prob:lec12:log-diff], [-@prob:lec12:inverse], [-@prob:lec12:tangent], [-@prob:lec11:tangent], [-@prob:lec13:parametric].
 
 ## 6. Монотонность, экстремумы, наибольшее и наименьшее значения {#sec:kr2:extrema}
 

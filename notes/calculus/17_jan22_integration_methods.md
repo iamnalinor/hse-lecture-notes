@@ -34,7 +34,7 @@ $$\int f(\varphi(x))\,\varphi'(x)\,dx = F(\varphi(x)) + C.$$ {#eq:lec17:substitu
 По теореме [-@thm:lec11:chain] $\big(F(\varphi(x))\big)' = F'(\varphi(x))\,\varphi'(x) = f(\varphi(x))\,\varphi'(x)$ при всех $x \in I$. Значит, $F \circ \varphi$ — первообразная подынтегральной функции, и остается теорема [-@thm:lec16:general-form].
 :::
 
-Запись с дифференциалом делает это правило механическим. Так как $\varphi'(x)\,dx = d\varphi(x)$ (определение [-@def:lec13:differential]), формула [-@eq:lec17:substitution] читается как
+Запись с дифференциалом делает это правило механическим. Так как $\varphi'(x)\,dx = d\varphi(x)$ (определение [-@def:lec12:differential]), формула [-@eq:lec17:substitution] читается как
 $$\int f(\varphi(x))\,d\varphi(x) = F(\varphi(x)) + C:$$
 в любой строке таблицы вместо $x$ можно подставить дифференцируемую функцию $\varphi(x)$ — и под знаком функции, и под знаком дифференциала. Превратить множитель $\varphi'(x)$ в $d\varphi(x)$ — значит *внести его под знак дифференциала*. Линейная замена из лекции 16 — частный случай: $dx = \frac1k\,d(kx + b)$.
 

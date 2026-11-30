@@ -184,7 +184,7 @@ questions:
     kind: definition
     topic: dot-coords
     text: Дайте определения базиса в $V_3$ и ортонормированного базиса (ОНБ). Как выражаются скалярное произведение и длина вектора в ОНБ?
-    refs: [def:lec12:basis, cor:lec13:basis-v3, def:lec12:onb, cor:lec12:onb]
+    refs: [def:lec12:basis, cor:lec12:basis-v3, def:lec12:onb, cor:lec12:onb]
 
   - id: def-dot-any-basis
     kind: definition
