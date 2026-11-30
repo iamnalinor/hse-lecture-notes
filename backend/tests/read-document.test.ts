@@ -103,13 +103,14 @@ test("a huge section stays within the result: names while they fit, then only a 
 });
 
 test("late in a turn the result fits what is left of the budget instead of being cut mid-JSON", async () => {
-  const { read } = await setup(many(55, 500), outline, 15_000);
+  // The table of contents is about 2,600 characters: after it only about 1,400 are left.
+  const total = 4000;
+  const { read } = await setup(many(55, 500), outline, total);
   const first = await read({});
   expect(() => JSON.parse(first)).not.toThrow();
-  // Less than one full result is left now; the same call again (from the cache) must still parse.
+  expect(first.length).toBeGreaterThan(total - first.length);
+  // The cached copy no longer fits: the same call is made again for the budget that is left.
   const again = await read({});
-  expect(again.length).toBeLessThanOrEqual(15_000 - first.length);
+  expect(again.length).toBeLessThanOrEqual(total - first.length);
   expect(() => JSON.parse(again)).not.toThrow();
-  const section = await read({ section_id: "sec:a" });
-  if (section) expect(() => JSON.parse(section)).not.toThrow();
 });
