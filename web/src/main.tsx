@@ -8,6 +8,7 @@ import { registerServiceWorker } from "#web/shared/offline/sw-registration.ts";
 import { mountWhenReady } from "./app/mount.ts";
 import { createQueryClient } from "./app/query-client.ts";
 import { createAppRouter } from "./app/router.tsx";
+import { preferEntryAnchor } from "./app/scroll-restoration.ts";
 import "./styles/app.css";
 
 const root = document.querySelector("#root");
@@ -16,6 +17,7 @@ if (root === null) {
 }
 
 const queryClient = createQueryClient();
+preferEntryAnchor();
 const router = createAppRouter(queryClient);
 
 const mount = () => {

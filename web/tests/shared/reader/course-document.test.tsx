@@ -26,11 +26,13 @@ it.each(["kr2", "exam1", "colloq1", "quiz-limits", "program", "theory"])(
         <Route element={<TheoryPage />} path="/:course/theory" />
         <Route element={<PrepPage />} path="/:course/:prep" />
       </Routes>,
-      `/calculus/${id}`,
       {
-        lectures: { calculus: [] },
-        preps: { calculus: [{ id, title: "Подготовка", cheatsheets: [] }] },
-        programs: ["calculus"],
+        route: `/calculus/${id}`,
+        catalog: {
+          lectures: { calculus: [] },
+          preps: { calculus: [{ id, title: "Подготовка", cheatsheets: [] }] },
+          programs: ["calculus"],
+        },
       },
     );
     const title = screen.getByRole("heading");

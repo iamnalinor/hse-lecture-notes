@@ -115,6 +115,9 @@ const useRefHoverListener = (
       }
       clearTimers();
       openTimer = globalThis.setTimeout(() => {
+        if (!panelElement.contains(anchor)) {
+          return;
+        }
         const preview = extractDomBlockPreview(refId);
         if (preview !== null) {
           onCardChange({ ...preview, anchor, id: refId });
@@ -180,6 +183,25 @@ export const ChatRefPreview = ({ onJumpToBlock, panelElement }: Props): JSX.Elem
   const [card, setCard] = useState<null | RefCardState>(null);
   usePreviewFocus(card, setCard);
   const hover = useRefHoverListener(panelElement, setCard);
+  useEffect(() => {
+    if (card === null || panelElement === null) {
+      return;
+    }
+    let isActive = true;
+    const closeIfDetached = (): void => {
+      if (isActive && !panelElement.contains(card.anchor)) {
+        setCard((current) => (current === card ? null : current));
+      }
+    };
+    const observer = new MutationObserver(closeIfDetached);
+    observer.observe(panelElement, { childList: true, subtree: true });
+    // The anchor may have disappeared before the observer subscribed.
+    globalThis.queueMicrotask(closeIfDetached);
+    return () => {
+      isActive = false;
+      observer.disconnect();
+    };
+  }, [card, panelElement]);
   const [floating, setFloating] = useState<HTMLElement | null>(null);
   const { floatingStyles, placement } = useFloating({
     elements: { floating, reference: card?.anchor ?? null },

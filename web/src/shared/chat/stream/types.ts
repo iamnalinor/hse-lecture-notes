@@ -10,6 +10,8 @@ import type { AllowanceSetters } from "./allowance.ts";
 export type UnsentQuestion = ChatMessage & { readonly threadId: null | string };
 
 export type StreamStateSetters = AllowanceSetters & {
+  readonly rememberInterrupted: (args: SendArgs) => void;
+  readonly updateUnconfirmed: (requestId: string, message?: UnsentQuestion) => void;
   readonly rejectQuote: (message: UnsentQuestion) => void;
   readonly restoreRejectedDraft: (text: string, quote: ChatQuote | null) => void;
   readonly setUnsent: (message: null | UnsentQuestion) => void;
@@ -25,6 +27,7 @@ export type StreamStateSetters = AllowanceSetters & {
 };
 
 export type SendArgs = {
+  readonly clientRequestId?: string;
   readonly keepDraft?: boolean;
   readonly activeThreadId: null | string;
   readonly docContext: ChatDocContext;

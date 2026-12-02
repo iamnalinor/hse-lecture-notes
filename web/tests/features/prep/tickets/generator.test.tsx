@@ -49,7 +49,9 @@ const BANK: TicketBank = {
 it("renders formulas in topic titles", async () => {
   const bank = { ...BANK, topics: { det: "Определитель $\\det A$", matrix: "Матрицы" } };
   vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json(bank));
-  renderWithApp(<TicketGenerator course="algebra" prepId="colloq1" />, "/algebra/colloq1");
+  renderWithApp(<TicketGenerator course="algebra" prepId="colloq1" />, {
+    route: "/algebra/colloq1",
+  });
   expect(await screen.findByText("Темы: все 2")).toBeInTheDocument();
   expect(
     screen.getByRole("button", { name: /Определитель/u }).querySelector(".katex"),
@@ -93,7 +95,9 @@ afterEach(() => {
 });
 
 const view = () =>
-  renderWithApp(<TicketGenerator course="algebra" prepId="colloq1" />, "/algebra/colloq1");
+  renderWithApp(<TicketGenerator course="algebra" prepId="colloq1" />, {
+    route: "/algebra/colloq1",
+  });
 
 const newTicket = async () => {
   const button = await screen.findByRole("button", { name: "Сгенерировать" });
@@ -231,7 +235,7 @@ describe("TicketGenerator", () => {
   });
 
   it("on a test page draws variants, not tickets", async () => {
-    renderWithApp(<TicketGenerator course="algebra" prepId="kr1" />, "/algebra/kr1");
+    renderWithApp(<TicketGenerator course="algebra" prepId="kr1" />, { route: "/algebra/kr1" });
     expect(screen.getByRole("region", { name: "Генератор вариантов" })).toBeInTheDocument();
     await newTicket();
     expect(screen.getByText("Вариант 1: 2 вопроса")).toBeInTheDocument();

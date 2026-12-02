@@ -2,8 +2,9 @@ import { useEffect } from "react";
 import { useLocation } from "react-router";
 
 import { findMaterialTarget, openTargetDetails } from "#web/shared/ui/dom.ts";
+import { flashTarget } from "#web/shared/ui/flash-target.ts";
 
-const flashTarget = (target: Element): Element => {
+const visibleTarget = (target: Element): Element => {
   // A section is too big to light up: flash its heading (or summary of a folded ticket) instead.
   if (target.tagName !== "SECTION") {
     return target;
@@ -12,20 +13,6 @@ const flashTarget = (target: Element): Element => {
   return first?.matches("details[data-ticket]") === true
     ? (first.querySelector(":scope > summary") ?? first)
     : (first ?? target);
-};
-
-const flash = (target: Element): void => {
-  const element = flashTarget(target);
-  element.classList.remove("flash");
-  element.getBoundingClientRect(); // restart the animation when the same anchor is hit twice
-  element.classList.add("flash");
-  element.addEventListener(
-    "animationend",
-    () => {
-      element.classList.remove("flash");
-    },
-    { once: true },
-  );
 };
 
 /** After navigation to `#anchor`: open folded proofs and tickets around it, scroll to it, highlight it. */
@@ -41,6 +28,6 @@ export const useScrollToHash = (): void => {
     }
     openTargetDetails(target);
     target.scrollIntoView({ block: "start" });
-    flash(target);
+    return flashTarget(visibleTarget(target), "flash", 1400);
   }, [hash, key, pathname]);
 };

@@ -1,5 +1,5 @@
 import {
-  findBlocksByIds,
+  findVectorizedBlocksByIds,
   listPreparationPages,
   prepareFtsSearch,
   type BlockScope,
@@ -77,21 +77,23 @@ export async function searchVectors(
       const vecRes = await ctx.env.VECTORIZE.query(vector, {
         topK: VECTOR_TOP_K,
         ...(Object.keys(filter).length ? { filter } : {}),
-        returnMetadata: "none",
+        returnMetadata: "all",
       });
       ctx.signal?.throwIfAborted();
-      const candidateIds = vecRes.matches
-        .map((m) => m.id)
-        .filter((id) => typeof id === "string" && id.length > 0)
+      const candidates = vecRes.matches
+        .filter((match) => typeof match.id === "string" && match.id.length > 0)
         .slice(0, VECTOR_TOP_K);
 
-      if (candidateIds.length > 0) {
-        const byId = new Map(
-          (await findBlocksByIds(ctx.db, candidateIds, scope)).map((r) => [r.id, r]),
+      if (candidates.length > 0) {
+        const confirmed = await findVectorizedBlocksByIds(
+          ctx.db,
+          candidates.map((match) => match.id),
+          scope,
         );
-        for (const cid of candidateIds) {
-          const row = byId.get(cid);
-          if (row) rows.push(row);
+        const byId = new Map(confirmed.map((row) => [row.id, row]));
+        for (const { id, metadata } of candidates) {
+          const row = byId.get(id);
+          if (row?.content_hash && row.content_hash === metadata?.["content_hash"]) rows.push(row);
         }
       }
     }

@@ -29,7 +29,7 @@ describe("CourseCard", () => {
         ]}
         today="2026-11-20"
       />,
-      "/",
+      { route: "/" },
     );
     const tile = screen.getByRole("link", { name: /Подготовка к коллоквиуму 1/u });
     expect(tile).toHaveAttribute("href", "/calculus/colloq1");
@@ -51,7 +51,7 @@ describe("CourseCard", () => {
     };
     const { unmount } = renderWithApp(
       <CourseCard course={calculus} lectures={[]} preps={[colloq]} today="2026-10-26" />,
-      "/",
+      { route: "/" },
     );
     const neutral = screen.getByRole("link", { name: /Подготовка к коллоквиуму 1/u });
     expect(neutral).toHaveTextContent("Коллоквиум 1 · 02.11–30.12");
@@ -59,7 +59,7 @@ describe("CourseCard", () => {
     unmount();
     renderWithApp(
       <CourseCard course={calculus} lectures={[]} preps={[colloq]} today="2026-12-10" />,
-      "/",
+      { route: "/" },
     );
     expect(screen.getByRole("link", { name: /Подготовка к коллоквиуму 1/u })).toHaveClass(
       "bg-org-fill",

@@ -135,6 +135,57 @@ it("attaches the selected text from a saved assistant answer on the homepage", a
   });
 });
 
+it("keeps the number of a quoted equation in its label, outside the selected TeX", async () => {
+  docContext.docId = "lecture";
+  render(
+    <div className="prose-notes">
+      <div data-number="11.6" id="eq:lec11:z-zbar">
+        <span className="math-display">
+          <span>z z̄ = x² + y²</span>
+        </span>
+      </div>
+      <SelectionAskButton />
+    </div>,
+  );
+  const range = document.createRange();
+  const formula = screen.getByText("z z̄ = x² + y²");
+  formula.closest("[data-number]")?.classList.add("nb-eq");
+  const annotation = document.createElement("annotation");
+  annotation.textContent = String.raw`z \bar z = x^2 + y^2, \tag{11.6}`;
+  formula.parentElement?.append(annotation);
+  range.selectNodeContents(formula);
+  Object.defineProperty(range, "getClientRects", { value: () => [new DOMRect(100, 80, 120, 20)] });
+  globalThis.getSelection()?.addRange(range);
+  fireEvent.mouseUp(document);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Спросить в чате, процитировав выделенное" }),
+  );
+  expect(openWithQuote).toHaveBeenLastCalledWith({
+    blockId: "eq:lec11:z-zbar",
+    label: "Формула (11.6)",
+    tex: String.raw`$z \bar z = x^2 + y^2,$`,
+  });
+});
+
+it("does not offer to attach text from a preview of a different document", async () => {
+  docContext.docId = "lecture";
+  render(
+    <>
+      <div className="prose-notes" data-preview-doc-id="other">
+        <p>Текст из другой лекции</p>
+      </div>
+      <SelectionAskButton />
+    </>,
+  );
+  const range = document.createRange();
+  range.selectNodeContents(screen.getByText("Текст из другой лекции"));
+  Object.defineProperty(range, "getClientRects", { value: () => [new DOMRect(100, 80, 120, 20)] });
+  globalThis.getSelection()?.addRange(range);
+  fireEvent.mouseUp(document);
+  await waitForPlacement();
+  expect(screen.queryByRole("button")).not.toBeInTheDocument();
+});
+
 it.each([
   ["mousedown", "mouseup"],
   ["pointerdown", "pointerup"],

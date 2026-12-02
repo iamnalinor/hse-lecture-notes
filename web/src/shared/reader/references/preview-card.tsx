@@ -45,7 +45,24 @@ export const RefPreviewCard = ({ cardProps, onGo, refCallback, style, target }: 
   return createPortal(
     <div
       className="z-50 w-[min(430px,calc(100vw-24px))] cursor-pointer rounded-lg border border-rule bg-card shadow-[0_18px_40px_-12px_rgba(0,0,0,0.25)]"
-      onClick={onGo}
+      onClick={(event) => {
+        const target = event.target;
+        if (
+          event.defaultPrevented ||
+          (target instanceof Element && target.closest("a, button") !== null)
+        ) {
+          return;
+        }
+        const selection = globalThis.getSelection();
+        if (
+          selection !== null &&
+          !selection.isCollapsed &&
+          selection.containsNode(event.currentTarget, true)
+        ) {
+          return;
+        }
+        onGo();
+      }}
       onKeyDown={undefined}
       ref={refCallback}
       role="tooltip"

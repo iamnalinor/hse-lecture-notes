@@ -79,8 +79,7 @@ with no question left are dropped. Without it — the whole bank.
 */
 export const drawTicket = (
   bank: TicketBank,
-  random: Random = Math.random,
-  topics?: ReadonlySet<string>,
+  { random = Math.random, topics }: { random?: Random; topics?: ReadonlySet<string> } = {},
 ): readonly TicketPart[] => {
   const questions =
     topics === undefined

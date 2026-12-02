@@ -145,7 +145,8 @@ const startStreamTurn = (
     generationRef.current === generation &&
     userId === readStoredAuth().user?.id;
   const isCurrent = (): boolean => isSameTurn() && !cancelledBeforeSendRef.current;
-  const clientRequestId = args.retryMessage?.pendingRequestId ?? crypto.randomUUID();
+  const clientRequestId =
+    args.retryMessage?.pendingRequestId ?? args.clientRequestId ?? crypto.randomUUID();
   sendingRef.current = true;
   cancelledBeforeSendRef.current = false;
   allowanceAbortRef.current = new AbortController();
@@ -154,7 +155,12 @@ const startStreamTurn = (
     rollbackOptimisticTurn(setters, args);
   };
   return {
-    callbacks: buildStreamCallbacks({ args, clearActive, clientRequestId, setters }, isSameTurn),
+    callbacks: buildStreamCallbacks(
+      { args, clearActive, clientRequestId, setters },
+      isSameTurn,
+      () => mountedRef.current && userId === readStoredAuth().user?.id,
+    ),
+
     clientRequestId,
     isCurrent,
     isSameTurn,
@@ -192,6 +198,51 @@ const finishAccessFailure = (
   }
 };
 
+const checkSendAllowance = async (
+  turnstileHooks: TurnstileHooks,
+  setters: StreamStateSetters,
+  { args, context }: { args: SendArgs; context: ReturnType<typeof startStreamTurn>["context"] },
+) => {
+  const startingAuth = readStoredAuth();
+  let isRetained = false;
+  const onExpired = () => {
+    if (isRetained) {
+      return;
+    }
+
+    isRetained = true;
+    setters.rememberInterrupted(args);
+  };
+  const checkExpiration = () => {
+    if (startingAuth.sessionToken === null) {
+      return;
+    }
+    const current = readStoredAuth();
+    if (
+      current.sessionToken === null &&
+      current.user === null &&
+      current.browserToken === startingAuth.browserToken
+    ) {
+      onExpired();
+    }
+  };
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === "hse_chat_auth") {
+      checkExpiration();
+    }
+  };
+  globalThis.addEventListener("hse-chat-session-expired", onExpired, { signal: context.signal });
+  globalThis.addEventListener("storage", onStorage, { capture: true, signal: context.signal });
+  try {
+    return await fetchAllowanceOutcome(turnstileHooks, setters, context);
+  } finally {
+    // The new value may be visible before the browser delivers the cross-tab storage event.
+    checkExpiration();
+    globalThis.removeEventListener("hse-chat-session-expired", onExpired);
+    globalThis.removeEventListener("storage", onStorage, true);
+  }
+};
+
 const isNewQuestionTooLong = (args: SendArgs, allowance: ChatAccess): boolean =>
   typeof args.retryMessage?.runId !== "string" &&
   args.text.length > resolveQuestionLimit(allowance.maxQuestionChars);
@@ -214,7 +265,7 @@ export const useChatStream = (
         setters,
         connection,
       );
-      const outcome = await fetchAllowanceOutcome(turnstileHooks, setters, context);
+      const outcome = await checkSendAllowance(turnstileHooks, setters, { args, context });
       if (!isSameTurn()) {
         return;
       }

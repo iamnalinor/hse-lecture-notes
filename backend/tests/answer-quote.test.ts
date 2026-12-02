@@ -1,0 +1,57 @@
+import { expect, test } from "bun:test";
+
+import { validateAssistantQuote } from "../src/chat/quote-validation";
+import { TrackedD1 } from "../src/db";
+import { SqliteD1Shim } from "./d1-shim";
+
+const answered = (contentTex: string) => {
+  const shim = new SqliteD1Shim();
+  shim.sqlite
+    .query(
+      "INSERT INTO chat_threads (id, title, browser_id, created_at, updated_at) VALUES ('t', 'Test', 'owner', 1, 1)",
+    )
+    .run();
+  shim.sqlite
+    .query(
+      "INSERT INTO chat_messages (id, thread_id, seq, role, status, content_tex, course, doc_id, created_at, updated_at) VALUES ('a', 't', 1, 'assistant', 'done', ?, '', '', 1, 1)",
+    )
+    .run(contentTex);
+  return { db: new TrackedD1(shim.asD1()), shim };
+};
+
+test("accepts the visible adjacent cells of an owned, completed assistant answer", async () => {
+  const table = "| Операция | Результат |\n| --- | --- |\n| **Сумма** | $|x|$ |";
+  const { db, shim } = answered(table);
+  const quote = { messageId: "a", label: "Ответ", tex: "Сумма$|x|$" };
+
+  expect(await validateAssistantQuote(db, "t", quote, "owner")).toBe(true);
+  expect(await validateAssistantQuote(db, "t", quote, "another-browser")).toBe(false);
+  expect(await validateAssistantQuote(db, "t", { ...quote, tex: "СуммаВымысел" }, "owner")).toBe(
+    false,
+  );
+  shim.sqlite
+    .query("UPDATE chat_messages SET content_tex = ? WHERE id = 'a'")
+    .run(`\`\`\`md\n${table}\n\`\`\``);
+  expect(await validateAssistantQuote(db, "t", quote, "owner")).toBe(false);
+});
+
+const tableShape = "Сумма | Разность\n--- | ---";
+
+test.each([
+  ["heading", `# ${tableShape}`],
+  ["heading at the start of indented prose", `    # ${tableShape}`],
+  ["display math", `$$\n${tableShape}\n$$`],
+  ["TeX display math", `\\[\nx\n${tableShape}\ny\n\\]`],
+])("does not accept fabricated adjacent table cells in %s", async (_kind, contentTex) => {
+  const { db } = answered(contentTex);
+  const quote = { messageId: "a", label: "Ответ", tex: "СуммаРазность" };
+
+  expect(await validateAssistantQuote(db, "t", quote, "owner")).toBe(false);
+});
+
+test("accepts adjacent cells in a table after display math or a heading", async () => {
+  const { db } = answered(`$$|x|$$\n# Пример | Сумма\n\n${tableShape}\nСумма | \\( x+1 \\)`);
+  const quote = { messageId: "a", label: "Ответ", tex: "Сумма$x+1$" };
+
+  expect(await validateAssistantQuote(db, "t", quote, "owner")).toBe(true);
+});

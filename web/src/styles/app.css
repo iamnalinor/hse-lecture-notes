@@ -10,7 +10,6 @@
 /* On phones the persistent header button returns to chat after following a source link. */
 html {
   --top-bar-height: calc(3.5rem + 1px);
-  scroll-padding-top: var(--top-bar-height);
 }
 @media (min-width: 40rem) {
   html {
@@ -21,6 +20,10 @@ html {
   position: sticky;
   top: 0;
   z-index: 30;
+}
+/* Offset document anchors without asking the browser to scroll the sticky search field into view. */
+main :where([id]) {
+  scroll-margin-block-start: var(--top-bar-height);
 }
 .ai-toc {
   top: var(--top-bar-height);
@@ -299,8 +302,8 @@ stray `text-sm` does nothing instead of adding an eleventh size.
   }
 }
 
-/* Room under the footer for the floating table-of-contents pill, so it never covers the footer links. */
-body:has([data-toc-pill]) footer {
+/* Keep footer actions above the fixed reading controls, including when the sidebar TOC is present. */
+body:has([data-toc-pill], aside[aria-label="Возврат"]) footer {
   padding-bottom: 4.5rem;
 }
 
@@ -438,6 +441,11 @@ details[open]::details-content {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  details::details-content,
+  [data-toc-sheet]::backdrop {
+    transition: none;
+  }
+
   *,
   *::before,
   *::after {

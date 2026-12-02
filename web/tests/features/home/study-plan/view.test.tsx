@@ -8,7 +8,7 @@ import { renderWithApp } from "../../../support/render.tsx";
 
 describe("StudyPlan", () => {
   it("gives screen readers the numbers as a table, with a total row", () => {
-    renderWithApp(<StudyPlan curriculum={SAMPLE} today="2027-01-05" />, "/");
+    renderWithApp(<StudyPlan curriculum={SAMPLE} today="2027-01-05" />, { route: "/" });
     const table = screen.getByRole("table", { hidden: true });
     const algebra = within(table).getByRole("row", { name: /Алгебра/u, hidden: true });
     expect(algebra).toHaveTextContent("Математика");
@@ -21,7 +21,7 @@ describe("StudyPlan", () => {
   });
 
   it("declines «контактный час» after each module total (65, 60, 113, 93)", () => {
-    renderWithApp(<StudyPlan curriculum={SAMPLE} today="2027-01-05" />, "/");
+    renderWithApp(<StudyPlan curriculum={SAMPLE} today="2027-01-05" />, { route: "/" });
     for (const title of [
       "65 контактных часов в 1 модуле",
       "60 контактных часов в 2 модуле",
@@ -33,7 +33,7 @@ describe("StudyPlan", () => {
   });
 
   it("hints the share of the module on a bar, without attestation dots", () => {
-    renderWithApp(<StudyPlan curriculum={SAMPLE} today="2027-01-05" />, "/");
+    renderWithApp(<StudyPlan curriculum={SAMPLE} today="2027-01-05" />, { route: "/" });
     expect(
       screen.getByTitle("28 ч · 3,5 ч/нед — 43% часов модуля · 8 кредитов за год"),
     ).toBeInTheDocument();
@@ -42,7 +42,7 @@ describe("StudyPlan", () => {
   });
 
   it("states what each credit total includes", () => {
-    renderWithApp(<StudyPlan curriculum={SAMPLE} today="2027-01-05" />, "/");
+    renderWithApp(<StudyPlan curriculum={SAMPLE} today="2027-01-05" />, { route: "/" });
     expect(
       screen.getByText(
         /Кредиты за год: 21 по дисциплинам выше · 24 с учебной практикой и физкультурой · 32 с английским/u,
@@ -51,13 +51,13 @@ describe("StudyPlan", () => {
   });
 
   it("has no shading legend and centers the caption", () => {
-    renderWithApp(<StudyPlan curriculum={SAMPLE} today="2027-01-05" />, "/");
+    renderWithApp(<StudyPlan curriculum={SAMPLE} today="2027-01-05" />, { route: "/" });
     expect(screen.queryByText(/меньше часов/u)).toBeNull();
     expect(screen.getByText(/^Кредиты за год:/u)).toHaveClass("text-center");
   });
 
   it("joins neighbouring modules into one bar and keeps a gap as two", () => {
-    renderWithApp(<StudyPlan curriculum={SAMPLE} today="2027-01-05" />, "/");
+    renderWithApp(<StudyPlan curriculum={SAMPLE} today="2027-01-05" />, { route: "/" });
     // algebra: four neighbours → one bar with four segments
     const algebra = screen.getByTitle(
       "28 ч · 3,5 ч/нед — 43% часов модуля · 8 кредитов за год",
@@ -77,7 +77,7 @@ describe("StudyPlan", () => {
   });
 
   it("keeps «один из N» for the seminar in the tooltip only, and shows the full category names", () => {
-    renderWithApp(<StudyPlan curriculum={SAMPLE} today="2027-01-05" />, "/");
+    renderWithApp(<StudyPlan curriculum={SAMPLE} today="2027-01-05" />, { route: "/" });
     expect(screen.queryByText(/один из 11/u)).not.toBeInTheDocument();
     expect(screen.getAllByTitle(/один из 11 семинаров/u)).toHaveLength(3);
     expect(screen.getAllByText("Программирование")).toHaveLength(5);
@@ -86,10 +86,12 @@ describe("StudyPlan", () => {
   });
 
   it("marks the current module by its header only when its dates are known", () => {
-    const { unmount } = renderWithApp(<StudyPlan curriculum={SAMPLE} today="2026-11-22" />, "/");
+    const { unmount } = renderWithApp(<StudyPlan curriculum={SAMPLE} today="2026-11-22" />, {
+      route: "/",
+    });
     expect(screen.getByText("идет сейчас")).toBeInTheDocument();
     unmount();
-    renderWithApp(<StudyPlan curriculum={SAMPLE} today="2027-01-05" />, "/");
+    renderWithApp(<StudyPlan curriculum={SAMPLE} today="2027-01-05" />, { route: "/" });
     expect(screen.queryByText("идет сейчас")).not.toBeInTheDocument();
   });
 });

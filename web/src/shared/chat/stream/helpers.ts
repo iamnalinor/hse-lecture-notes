@@ -34,12 +34,6 @@ export const makeAssistantMsg = (page: ChatDocContext): ChatMessage => ({
   steps: [],
 });
 
-export const optimisticMessages = (
-  text: string,
-  quote: ChatQuote | null,
-  page: ChatDocContext,
-): readonly ChatMessage[] => [makeUserMsg(text, quote, page), makeAssistantMsg(page)];
-
 export const patchLastAssistant = (
   prev: readonly ChatMessage[],
   updater: (msg: ChatMessage) => ChatMessage,
@@ -58,6 +52,15 @@ export const applyMetaMessageIds = (
   const aIdx = prev.findLastIndex((m) => m.role === "assistant");
   if (aIdx === -1) {
     return prev;
+  }
+  // Older history responses omit request IDs. Replay metadata still identifies the saved pair.
+  const history = prev.slice(0, aIdx - 1);
+  if (
+    history.some(
+      (message, index) => message.id === ids.assistantId && history[index - 1]?.id === ids.userId,
+    )
+  ) {
+    return history;
   }
   return prev.map((msg, idx) => {
     if (idx === aIdx) {
@@ -96,8 +99,20 @@ export const resetRetryAssistant = (
   return [...prev.slice(0, -1), reset];
 };
 
+/** Local placeholders use sequence zero; the server numbers persisted messages starting at one. */
+export const isUnconfirmedPlaceholder = (message: ChatMessage | undefined): boolean =>
+  message?.seq === 0 &&
+  message.role === "assistant" &&
+  message.runId === null &&
+  typeof message.pendingRequestId === "string";
+
 export const startOptimisticTurn = (setters: StreamStateSetters, args: SendArgs): void => {
-  setters.setUnsent(null);
+  if (
+    args.clientRequestId === undefined &&
+    typeof args.retryMessage?.pendingRequestId !== "string"
+  ) {
+    setters.setUnsent(null);
+  }
   setters.setBlock(null);
   setters.setIsStreaming(true);
   if (args.retryMessage !== undefined) {
@@ -109,8 +124,17 @@ export const startOptimisticTurn = (setters: StreamStateSetters, args: SendArgs)
     setters.setDraft("");
     setters.setQuote(null);
   }
-  const turn = optimisticMessages(args.text, args.quote, args.docContext);
-  setters.setMessages((prev) => [...prev, ...turn]);
+  const user = makeUserMsg(args.text, args.quote, args.docContext);
+  const assistant = {
+    ...makeAssistantMsg(args.docContext),
+    pendingRequestId: args.clientRequestId ?? null,
+  };
+  setters.setMessages((prev) => {
+    const last = prev.at(-1);
+    // A disconnected question lives in its draft archive once another turn starts.
+    const messages = isUnconfirmedPlaceholder(last) ? prev.slice(0, -2) : prev;
+    return [...messages, user, assistant];
+  });
 };
 
 export const rollbackOptimisticTurn = (
@@ -133,7 +157,7 @@ export const rollbackOptimisticTurn = (
 /** Keep rejected questions in the transcript for retry and avoid duplicating them in the composer. */
 export const rejectOptimisticTurn = (setters: StreamStateSetters, args: SendArgs): void => {
   rollbackOptimisticTurn(setters, args, { restoreDraft: false });
-  if (args.retryMessage === undefined) {
+  if (args.retryMessage === undefined && args.clientRequestId === undefined) {
     setters.setUnsent({
       ...makeUserMsg(args.text, args.quote, args.docContext),
       status: "error",

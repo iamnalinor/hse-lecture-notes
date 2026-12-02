@@ -50,7 +50,9 @@ const switchTheme = async (theme: Theme, origin: Point): Promise<void> => {
   };
   if (
     typeof document.startViewTransition !== "function" ||
-    matchMedia("(prefers-reduced-motion: reduce)").matches
+    matchMedia("(prefers-reduced-motion: reduce)").matches ||
+    // The full-document snapshot intercepts pointer input until it finishes.
+    document.querySelector("main .prose-notes, #ai-panel:not([inert])") !== null
   ) {
     update();
     return;

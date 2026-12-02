@@ -1,3 +1,5 @@
+import type * as React from "react";
+
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useLocation } from "react-router";
@@ -8,6 +10,18 @@ import type { SearchEntry } from "#web/domain/schemas.ts";
 import { HeaderSearch } from "#web/shared/search/header-search.tsx";
 
 import { renderWithApp } from "../../support/render.tsx";
+
+const deferredQuery = vi.hoisted(() => ({ value: undefined as string | undefined }));
+vi.mock("react", async (importOriginal) => {
+  const react = await importOriginal<typeof React>();
+  return {
+    ...react,
+    useDeferredValue: (value: string) => {
+      const current = react.useDeferredValue(value);
+      return deferredQuery.value ?? current;
+    },
+  };
+});
 
 const INDEX: readonly SearchEntry[] = [
   {
@@ -74,7 +88,7 @@ const mount = (route = "/") => {
       <HeaderSearch />
       <Location />
     </>,
-    route,
+    { route },
   );
   return field();
 };
@@ -90,6 +104,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  deferredQuery.value = undefined;
   vi.unstubAllGlobals();
   globalThis.history.replaceState(null, "", "/");
 });
@@ -111,6 +126,18 @@ describe("HeaderSearch", () => {
     );
     expect(screen.queryByRole("listbox")).toBeNull();
     expect(field()).toHaveValue("");
+  });
+
+  it("does not open a deferred result after the search query has changed", async () => {
+    const input = mount();
+    await userEvent.type(input, "4.3");
+    const stale = await screen.findByRole("link", { name: /Лапласа/u });
+    deferredQuery.value = "4.3";
+    fireEvent.change(input, { target: { value: "несуществующий запрос" } });
+    expect(stale).not.toBeInTheDocument();
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(screen.getByTestId("location")).toHaveTextContent(/^\/$/u);
+    expect(input).toHaveValue("несуществующий запрос");
   });
 
   it("finds a word in the theory and highlights it", async () => {
@@ -185,7 +212,7 @@ describe("HeaderSearch", () => {
         <HeaderSearch />
         <button type="button">Дальше</button>
       </>,
-      "/",
+      { route: "/" },
     );
     await userEvent.type(field(), "миноры");
     await screen.findByRole("option");

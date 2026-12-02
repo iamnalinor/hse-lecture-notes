@@ -14,8 +14,10 @@ describe("program page", () => {
         <Routes>
           <Route element={<ProgramPage />} path=":course/program" />
         </Routes>,
-        "/algebra/program",
-        { lectures: { algebra: [] }, preps: {}, programs: ["discrete"] },
+        {
+          route: "/algebra/program",
+          catalog: { lectures: { algebra: [] }, preps: {}, programs: ["discrete"] },
+        },
       ),
     ).toThrow(expect.objectContaining({ status: 404 }));
     consoleError.mockRestore();

@@ -46,23 +46,62 @@ const threadUrl = (id?: null | string, before?: HistoryCursor, beforeSeq?: numbe
   return `/v1/thread?${query}`;
 };
 
+type StoredAuth = ReturnType<typeof readStoredAuth>;
+const hasSameOwner = (a: StoredAuth, b: StoredAuth): boolean =>
+  a.browserToken === b.browserToken && a.user?.id === b.user?.id;
+
+const isExpiredSession = (res: Awaited<ReturnType<typeof apiJson>>): boolean =>
+  res.status === 401 &&
+  typeof res.data === "object" &&
+  res.data !== null &&
+  "code" in res.data &&
+  res.data.code === "session_expired";
+
+const readHistoryPage = async (
+  url: string,
+  auth: StoredAuth,
+  canRetry: boolean,
+): Promise<null | ThreadResponse> => {
+  const res = await apiJson(url, { method: "GET" });
+  const current = readStoredAuth();
+  if (!hasSameOwner(auth, current)) {
+    return null;
+  }
+  if (current.sessionToken !== auth.sessionToken) {
+    return canRetry ? await readHistoryPage(url, current, false) : null;
+  }
+  if (auth.sessionToken !== null && isExpiredSession(res)) {
+    await replaceChatAuth(auth.sessionToken, {
+      browserToken: auth.browserToken,
+      sessionToken: null,
+      user: null,
+      tier: "guest",
+      allowanceToken: null,
+      allowanceExpiresAt: 0,
+    });
+  }
+  return res.ok ? (threadResponse.safeParse(res.data).data ?? null) : null;
+};
+
 export const fetchChatThread = async (
   threadId?: null | string,
   before?: HistoryCursor,
   beforeSeq?: number,
 ): Promise<null | ThreadResponse> => {
   const auth = readStoredAuth();
-  if (auth.browserToken === null && auth.sessionToken === null) {
-    return null;
-  }
-  const res = await apiJson(threadUrl(threadId, before, beforeSeq), { method: "GET" });
-  return auth.sessionToken === readStoredAuth().sessionToken && res.ok
-    ? (threadResponse.safeParse(res.data).data ?? null)
-    : null;
+  return auth.browserToken === null && auth.sessionToken === null
+    ? null
+    : await readHistoryPage(threadUrl(threadId, before, beforeSeq), auth, true);
 };
 
-export const fetchChatRunStatus = async (runId: string): Promise<null | RunStatusResponse> => {
+export const fetchChatRunStatus = async (
+  runId: string,
+): Promise<"refresh-history" | null | RunStatusResponse> => {
   const res = await apiJson(`/v1/runs/${encodeURIComponent(runId)}/status`, { method: "GET" });
+  if ([401, 403, 404].includes(res.status)) {
+    // History can reconcile expired authentication or a run that no longer exists.
+    return "refresh-history";
+  }
   const parsed = res.ok ? runStatusResponse.safeParse(res.data).data : undefined;
   return parsed?.runId === runId ? parsed : null;
 };

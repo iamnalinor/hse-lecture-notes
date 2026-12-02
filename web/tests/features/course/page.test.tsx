@@ -51,8 +51,10 @@ const calculusOn = (day: string) => {
     <Routes>
       <Route element={<CoursePage />} path=":course" />
     </Routes>,
-    "/calculus",
-    { lectures: { calculus: LECTURES }, preps: { calculus: PREPS }, programs: [] },
+    {
+      route: "/calculus",
+      catalog: { lectures: { calculus: LECTURES }, preps: { calculus: PREPS }, programs: [] },
+    },
   );
 };
 
@@ -66,8 +68,10 @@ const page = (programs: readonly string[]) => {
     <Routes>
       <Route element={<CoursePage />} path=":course" />
     </Routes>,
-    "/discrete",
-    { lectures: { discrete: [] }, preps: {}, programs: [...programs] },
+    {
+      route: "/discrete",
+      catalog: { lectures: { discrete: [] }, preps: {}, programs: [...programs] },
+    },
   );
 };
 

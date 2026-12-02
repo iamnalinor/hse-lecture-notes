@@ -49,3 +49,18 @@ test("the owner can read earlier messages by sequence and see the first question
   const stranger = await mintBrowserToken(env.BROWSER_TOKEN_SECRET);
   expect((await read("&beforeSeq=5", stranger.browserToken)).thread).toBeNull();
 });
+
+test("an invalid supplied account session cannot return a guest history", async () => {
+  const env = { DB: new SqliteD1Shim().asD1(), BROWSER_TOKEN_SECRET: "test-browser" } as Env;
+  const { browserToken } = await mintBrowserToken(env.BROWSER_TOKEN_SECRET);
+  const url = new URL("https://example.test/v1/thread?threadId=chosen");
+  const response = await handleGetThread(
+    env,
+    new TrackedD1(env.DB),
+    new Request(url, { headers: { "X-Browser-Token": browserToken } }),
+    url,
+    "expired",
+  );
+  expect(response.status).toBe(401);
+  expect(response.body.code).toBe("session_expired");
+});

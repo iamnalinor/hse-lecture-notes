@@ -429,3 +429,12 @@ it("treats malformed history and mismatched run status as unavailable", async ()
   );
   await expect(fetchChatRunStatus("r")).resolves.toBeNull();
 });
+
+it.each([401, 403, 404])(
+  "requests a history refresh after permanent run status %s",
+  async (status) => {
+    seedChatAuth({ browserToken: "existing-browser" });
+    fetchMock.mockResolvedValueOnce(Response.json({}, { status }));
+    await expect(fetchChatRunStatus("r")).resolves.toBe("refresh-history");
+  },
+);

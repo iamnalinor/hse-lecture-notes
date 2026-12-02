@@ -56,6 +56,10 @@ export async function handleGetThread(
   }
   const session = await verifyActiveSession(env, sessionToken, btCheck.browserId);
 
+  if (sessionToken !== null && session === null) {
+    return { status: 401, body: { code: "session_expired", message: "Session expired" } };
+  }
+
   const policy = await loadPolicy(db);
   const pageSize = policy.threadsPageSize;
 
@@ -106,7 +110,10 @@ export async function handleGetThread(
         .bind(targetThreadId, ownerId),
       db
         .prepare(
-          `SELECT id, seq, role, status, course, doc_id, content_tex, quote_json, steps_json, suggestion, error_message, run_id, created_at, updated_at
+          `SELECT id, seq, role, status, course, doc_id, content_tex, quote_json, steps_json, suggestion, error_message, run_id, created_at, updated_at,
+                  (SELECT client_request_id FROM usage_runs
+                   WHERE id = chat_messages.run_id AND thread_id = chat_messages.thread_id
+                     AND user_message_id = chat_messages.id) AS client_request_id
            FROM chat_messages
            WHERE thread_id = (SELECT id FROM chat_threads WHERE id = ? AND ${owner})
              ${beforeSeq === null ? "" : "AND seq < ?"}
@@ -146,6 +153,7 @@ export async function handleGetThread(
           steps: typeof m.steps_json === "string" ? safeJsonParse(m.steps_json) : [],
           errorMessage: m.error_message ?? null,
           runId: m.run_id ?? null,
+          ...(typeof m.client_request_id === "string" ? { clientRequestId: m.client_request_id } : {}),
           createdAt: m.created_at,
           updatedAt: m.updated_at,
         }));

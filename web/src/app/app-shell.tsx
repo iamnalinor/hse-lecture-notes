@@ -11,6 +11,7 @@ import { useCanonicalUrl } from "#web/shared/ui/canonical-url.ts";
 import { DocSkeleton, PageSkeleton } from "#web/shared/ui/page-skeleton.tsx";
 
 import { LazyChat } from "./lazy-chat.tsx";
+import { SCROLL_POSITIONS_KEY } from "./scroll-restoration.ts";
 
 const Skeleton = ({ pathname }: { readonly pathname: string }) =>
   isDocumentPath(pathname) ? <DocSkeleton /> : <PageSkeleton isHome={pathname === "/"} />;
@@ -88,7 +89,7 @@ export const AppShell = () => {
       <SiteFooter />
       <BackBar />
       <LazyChat />
-      <ScrollRestoration />
+      <ScrollRestoration storageKey={SCROLL_POSITIONS_KEY} />
     </div>
   );
 };

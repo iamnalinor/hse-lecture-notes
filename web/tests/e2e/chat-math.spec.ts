@@ -27,3 +27,84 @@ test("the slash of ≠ in an answer sits on the equals sign", async ({ page }) =
   const offset = centerY(await slash.boundingBox()) - centerY(await equals.boundingBox());
   expect(Math.abs(offset)).toBeLessThan(2);
 });
+
+test("long inline formulas in quotes and answers can scroll without moving the message log", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 760 });
+  await mockSiteData(page);
+  await mockChat(page);
+  const tex = String.raw`$\frac{${"x^2 + ".repeat(24)}1}{1}$`;
+  await page.route("**/v1/thread?**", (route) => {
+    const message = {
+      status: "done",
+      page: { course: "", docId: "" },
+      steps: [],
+      runId: null,
+      createdAt: 1,
+      updatedAt: 1,
+      errorMessage: null,
+    };
+    const thread = {
+      id: "t",
+      title: "Формулы",
+      generatedTitle: null,
+      messages: [
+        {
+          ...message,
+          id: "u",
+          seq: 1,
+          role: "user",
+          contentTex: "Почему?",
+          quote: { blockId: "source", label: "Цитата", tex: `Текст цитаты ${tex}` },
+        },
+        {
+          ...message,
+          id: "a",
+          seq: 2,
+          role: "assistant",
+          contentTex: `Тогда ${tex}. Короткая формула $x$.`,
+          quote: null,
+        },
+      ],
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    return route.fulfill({
+      json: { thread, threads: [thread], hasMore: false, requestedThreadMissing: false },
+      headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" },
+    });
+  });
+  await page.goto("/");
+  await page.locator("[data-page]").evaluate(({ ownerDocument }) => {
+    const source = ownerDocument.createElement("p");
+    source.id = "source";
+    source.textContent = "Блок конспекта";
+    ownerDocument.body.append(source);
+  });
+  await page.getByTitle("Чат с ИИ").click();
+  const sourceButton = page.getByTitle("Показать в конспекте");
+  const quote = page.locator(".ai-quote-txt");
+  const quoteFormula = quote.locator(".math-inline");
+  const answerFormula = page.locator(".ai-answer .math-inline").first();
+  await expect(sourceButton).toBeVisible();
+  await expect(sourceButton.locator(".math-inline")).toHaveCount(0);
+  await expect(quoteFormula).toHaveAttribute("tabindex", "0");
+  await sourceButton.press("Tab");
+  await expect(quoteFormula).toBeFocused();
+  await expect(answerFormula).toHaveAttribute("tabindex", "0");
+  for (const formula of [quoteFormula, answerFormula]) {
+    await formula.press("ArrowRight");
+    await expect(formula).toBeFocused();
+    await expect(formula).toHaveCSS("outline-style", "solid");
+    await expect.poll(() => formula.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+    expect(await formula.evaluate((el) => el.closest(".ai-scroll")?.scrollLeft)).toBe(0);
+  }
+  await expect(page.locator(".ai-answer .math-inline").last()).not.toHaveAttribute("tabindex");
+  const box = await quote.boundingBox();
+  if (box === null) {
+    throw new Error("quote preview is missing");
+  }
+  await page.mouse.click(box.x + 5, box.y + 5);
+  await expect(page.locator("#source")).toHaveClass("ai-flash-block");
+});

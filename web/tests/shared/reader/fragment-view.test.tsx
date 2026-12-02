@@ -363,7 +363,7 @@ describe("FragmentView ticket list", () => {
         />
         <Route element={<LectureStub />} path="/algebra/02_sep09_gauss_method" />
       </Routes>,
-      "/algebra/exam1",
+      { route: "/algebra/exam1" },
     );
 
     await userEvent.click(screen.getByText("Разложение определителя по строке"));

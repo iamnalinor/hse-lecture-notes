@@ -271,6 +271,17 @@ phone — one card per row, every value next to (short, `data-inline`) or under 
   font-size: 1.04em;
 }
 
+:is(.prose-notes, .ai-answer, .ai-quote-txt) .math-inline {
+  display: inline-block;
+  max-inline-size: 100%;
+  overflow: auto hidden;
+  vertical-align: middle;
+}
+
+.math-inline:focus-visible {
+  outline-offset: -2px;
+}
+
 .math-display {
   display: block;
   margin: 0.9em 0;
@@ -351,6 +362,10 @@ phone — one card per row, every value next to (short, `data-inline`) or under 
       #000 calc(100% - var(--fade-end)),
       transparent
     );
+  }
+
+  .math-display:focus-visible {
+    mask-image: none;
   }
 }
 

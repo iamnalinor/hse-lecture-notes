@@ -108,11 +108,15 @@ export const useRefPreview = () => {
 
   const cardProps = {
     "data-preview-side": placement.split("-", 1)[0],
-    onPointerEnter: () => {
-      schedule(true, 0);
+    onPointerEnter: (event: PointerEvent) => {
+      if (event.pointerType === "mouse") {
+        schedule(true, 0);
+      }
     },
-    onPointerLeave: () => {
-      schedule(false, CLOSE_DELAY_MS);
+    onPointerLeave: (event: PointerEvent) => {
+      if (event.pointerType === "mouse") {
+        schedule(false, CLOSE_DELAY_MS);
+      }
     },
   };
 

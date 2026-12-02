@@ -5,6 +5,7 @@ import { useMacros } from "#web/api/queries.ts";
 import { withGreekTitles } from "#web/domain/greek.ts";
 
 import { watchEquationTag } from "./equation-tag.ts";
+import { watchInlineMathScroll } from "./inline-math-scroll.ts";
 
 type Props = { readonly display: boolean; readonly tex: string };
 
@@ -39,13 +40,21 @@ const rendered = (tex: string, isDisplay: boolean, macros: Readonly<Record<strin
   return html;
 };
 
-const Formula = ({ display, html }: { readonly display: boolean; readonly html: string }) => (
-  <span
-    className={display ? "math-display" : "math-inline"}
-    // eslint-disable-next-line @eslint-react/dom-no-dangerously-set-innerhtml -- KaTeX output of our own formulas, cached per formula
-    dangerouslySetInnerHTML={{ __html: html }}
-  />
-);
+const Formula = ({ display, html }: { readonly display: boolean; readonly html: string }) => {
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    return display || element === null ? undefined : watchInlineMathScroll(element);
+  }, [display, html]);
+  return (
+    <span
+      className={display ? "math-display" : "math-inline"}
+      // eslint-disable-next-line @eslint-react/dom-no-dangerously-set-innerhtml -- KaTeX output of our own formulas, cached per formula
+      dangerouslySetInnerHTML={{ __html: html }}
+      ref={display ? undefined : ref}
+    />
+  );
+};
 
 /** A display formula with a number: the wrapper shows the number below when it does not fit (equation-tag.ts). */
 const NumberedFormula = ({ html }: { readonly html: string }) => {

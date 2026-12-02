@@ -9,7 +9,7 @@ type SourceVisit = {
   readonly returned: boolean;
 };
 
-/** The source visit ends after the reader reopens the chat or leaves the source page. */
+/** Keep the originating composer until the reader leaves the source or explicitly chooses another chat. */
 const currentVisit = (
   visit: null | SourceVisit,
   owner: string,
@@ -21,7 +21,7 @@ const currentVisit = (
   if (isOpen && !visit.returned) {
     return { ...visit, returned: true };
   }
-  return visit.returned === isOpen ? visit : null;
+  return visit;
 };
 
 export const useSourceReturn = (
@@ -39,6 +39,10 @@ export const useSourceReturn = (
   return {
     docContext: documentFor(pathname),
     composerDoc: documentFor(composerPath),
+    readerPage: pathname.split("/").filter(Boolean).join("/"),
+    endVisit: () => {
+      setVisit(null);
+    },
     page: composerPath.split("/").filter(Boolean).join("/"),
     readingSource: current !== null && !current.returned,
     retainForSource: () => {
