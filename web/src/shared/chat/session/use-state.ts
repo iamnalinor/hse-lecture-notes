@@ -40,7 +40,7 @@ const useQuestionLimit = (initial: ReturnType<typeof readStoredAuth>) => {
       globalThis.clearTimeout(timer);
     };
   }, [expiredAt, expiresAt]);
-  const maxQuestionChars = expiredAt === expiresAt ? Infinity : issuedLimit;
+  const maxQuestionChars = expiresAt !== 0 && expiredAt === expiresAt ? Infinity : issuedLimit;
   const setQuestionLimit = useCallback((limit: number | undefined, expiry: number) => {
     setExpiresAt(expiry);
     setIssuedLimit(resolveQuestionLimit(limit));

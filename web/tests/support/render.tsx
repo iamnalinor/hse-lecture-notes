@@ -35,8 +35,10 @@ const LABELS: LabelIndex = {
 /** App providers with the shared data already in the cache: no network in unit tests. */
 export const renderWithApp = (
   ui: ReactElement,
-  route = "/algebra/04_sep23_determinant_properties",
-  catalog?: z.infer<typeof CatalogSchema>,
+  {
+    route = "/algebra/04_sep23_determinant_properties",
+    catalog,
+  }: { route?: string; catalog?: z.infer<typeof CatalogSchema> } = {},
 ) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   client.setQueryData(macrosQuery.queryKey, {

@@ -139,7 +139,7 @@ export const TicketGenerator = ({ course, prepId }: Props) => {
               ? undefined
               : () => {
                   setDrawn((previous) => ({
-                    parts: drawTicket(bank, Math.random, chosen),
+                    parts: drawTicket(bank, { topics: chosen }),
                     serial: (previous?.serial ?? 0) + 1,
                   }));
                 }

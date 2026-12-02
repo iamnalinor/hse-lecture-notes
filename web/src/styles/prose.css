@@ -278,6 +278,10 @@ phone — one card per row, every value next to (short, `data-inline`) or under 
   vertical-align: middle;
 }
 
+.math-inline:focus-visible {
+  outline-offset: -2px;
+}
+
 .math-display {
   display: block;
   margin: 0.9em 0;

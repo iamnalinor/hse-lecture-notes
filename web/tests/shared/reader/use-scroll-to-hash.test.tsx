@@ -36,17 +36,16 @@ describe("useScrollToHash", () => {
   it("opens the encoded exam overview citation saved in older answers", () => {
     const scroll = vi.fn();
     Element.prototype.scrollIntoView = scroll;
-    const view = renderWithApp(
-      <Probe />,
-      `/algebra/exam1#sec:exam1:${encodeURIComponent("об-экзамене")}`,
-    );
+    const view = renderWithApp(<Probe />, {
+      route: `/algebra/exam1#sec:exam1:${encodeURIComponent("об-экзамене")}`,
+    });
     expect(view.getByRole("heading", { name: "Об экзамене" })).toHaveClass("flash");
     expect(scroll).toHaveBeenCalled();
   });
 
   it("opens a ticket section's own details when jumping to the section anchor", () => {
     Element.prototype.scrollIntoView = vi.fn();
-    renderWithApp(<Probe />, "/algebra/exam1#sec:exam1:laplace");
+    renderWithApp(<Probe />, { route: "/algebra/exam1#sec:exam1:laplace" });
 
     const details = document.querySelector("details[data-ticket]");
     const summary = details?.querySelector("summary");
@@ -56,7 +55,7 @@ describe("useScrollToHash", () => {
 
   it("opens an enclosing details when jumping to an anchor inside a folded ticket", () => {
     Element.prototype.scrollIntoView = vi.fn();
-    renderWithApp(<Probe />, "/algebra/exam1#rem:exam1:proof-laplace");
+    renderWithApp(<Probe />, { route: "/algebra/exam1#rem:exam1:proof-laplace" });
 
     const details = document.querySelector("details[data-ticket]");
     const target = document.querySelector('[id="rem:exam1:proof-laplace"]');
@@ -66,7 +65,7 @@ describe("useScrollToHash", () => {
 
   it("does not open a folded proof when jumping to a regular lecture section heading", () => {
     Element.prototype.scrollIntoView = vi.fn();
-    renderWithApp(<Probe />, "/algebra/02#sec:lec02:gauss");
+    renderWithApp(<Probe />, { route: "/algebra/02#sec:lec02:gauss" });
 
     const section = document.querySelector('[id="sec:lec02:gauss"]');
     const proof = section?.querySelector<HTMLDetailsElement>("details");
@@ -77,7 +76,7 @@ describe("useScrollToHash", () => {
 
   it("still opens a folded proof when jumping to an anchor inside it", () => {
     Element.prototype.scrollIntoView = vi.fn();
-    renderWithApp(<Probe />, "/algebra/02#proof:lec02:step");
+    renderWithApp(<Probe />, { route: "/algebra/02#proof:lec02:step" });
 
     const proof = document
       .querySelector('[id="sec:lec02:gauss"]')

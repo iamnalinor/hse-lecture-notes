@@ -54,12 +54,26 @@ type Props = {
 
 /** Exact `.ai-quote` card from prototype.html (used in user messages, composer, and limit plates). */
 export const ChatQuoteCard = ({ onClick, onRemove, quote }: Props): JSX.Element => {
-  const inner = (
+  const source = (
     <>
-      <span className="ai-quote-src">
-        <QuoteIcon />
-        <b>{quote.label}</b>
-      </span>
+      <QuoteIcon />
+      <b>{quote.label}</b>
+    </>
+  );
+  return (
+    <div className="ai-quote" data-jumpable={onClick !== undefined || undefined}>
+      {onClick === undefined ? (
+        <span className="ai-quote-src">{source}</span>
+      ) : (
+        <button
+          className="ai-quote-src ai-quote-jump"
+          onClick={onClick}
+          title="Показать в конспекте"
+          type="button"
+        >
+          {source}
+        </button>
+      )}
       <span className="ai-quote-txt">
         <InlineTeX text={untagged(quote.tex)} />
       </span>
@@ -73,16 +87,6 @@ export const ChatQuoteCard = ({ onClick, onRemove, quote }: Props): JSX.Element 
           <CloseIcon />
         </button>
       )}
-    </>
+    </div>
   );
-
-  if (onClick !== undefined) {
-    return (
-      <button className="ai-quote" onClick={onClick} title="Показать в конспекте" type="button">
-        {inner}
-      </button>
-    );
-  }
-
-  return <div className="ai-quote">{inner}</div>;
 };

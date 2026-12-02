@@ -22,9 +22,7 @@ export const useAnswerQuote = (
       : messages.find((message) => message.id === quote.messageId);
   useEffect(() => {
     const previous = previousAnswerRef.current;
-    if (answer?.status !== "running") {
-      previousAnswerRef.current = answer;
-    }
+    previousAnswerRef.current = answer;
     if (
       quote !== null &&
       answer?.role === "assistant" &&

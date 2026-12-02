@@ -6,7 +6,7 @@ import { readStoredAuth } from "#web/api/chat/storage.ts";
 
 import type { SendArgs, UnsentQuestion } from "../stream/types.ts";
 
-import { makeUserMsg } from "../stream/helpers.ts";
+import { interruptedQuestion, updateUnconfirmed } from "./question-recovery.ts";
 
 type Draft = {
   readonly text: string;
@@ -19,6 +19,7 @@ type Store = {
   readonly owner: null | number;
   readonly page: string;
   readonly revision: number;
+  readonly assignment: null | { readonly from: string; readonly to: string };
   readonly drafts: ReadonlyMap<string, Draft>;
   readonly unconfirmed: ReadonlyMap<string, readonly UnsentQuestion[]>;
   readonly migration: null | { threadId: null | string; resume: null | UnsentQuestion };
@@ -27,6 +28,7 @@ const initial = (owner: null | number, page: string): Store => ({
   owner,
   page,
   revision: 0,
+  assignment: null,
   drafts: new Map(),
   unconfirmed: new Map(),
   migration: null,
@@ -79,15 +81,27 @@ const editUnsent = (current: Draft): Draft => {
 
 type DraftScope = { key: string; page: string; threadId: null | string };
 const assignThread = (store: Store, target: DraftScope, id: string): Store => {
+  const to = scope(target.page, id);
   const pending = store.drafts.get(target.key);
+  const assigned = { ...store, assignment: { from: target.key, to } };
   if (pending === undefined) {
-    return store;
+    return assigned;
   }
   const unsent = pending.unsent === null ? null : { ...pending.unsent, threadId: id };
-  return changeDraft(changeDraft(store, target.key, empty), scope(target.page, id), {
+  return changeDraft(changeDraft(assigned, target.key, empty), to, {
     ...pending,
     unsent,
   });
+};
+
+/** Input queued just as meta arrives can still use the previous render's composer. */
+const assignedInputKey = (prev: Store, rendered: Store, key: string): string => {
+  const { assignment } = prev;
+  return assignment?.from === key &&
+    assignment !== rendered.assignment &&
+    prev.revision === rendered.revision
+    ? assignment.to
+    : key;
 };
 
 const migrateGuestDraft = (
@@ -98,24 +112,34 @@ const migrateGuestDraft = (
   if (prev.owner !== null) {
     return prev;
   }
-  const migrated = initial(account.id, prev.page);
+  // Explicit login claims this browser's guest runs across all of its threads.
+  const migrated = { ...initial(account.id, prev.page), unconfirmed: prev.unconfirmed };
   const current = prev.drafts.get(key);
-  if (current === undefined || prev.revision !== revision) {
+  if ((current === undefined && !prev.unconfirmed.has(key)) || prev.revision !== revision) {
     return migrated;
   }
-  const resume = current.unsent?.errorMessage === null && isEmpty(current) ? current.unsent : null;
-  return { ...changeDraft(migrated, key, current), migration: { threadId, resume } };
+  const draft = current ?? empty;
+  const resume = draft.unsent?.errorMessage === null && isEmpty(draft) ? draft.unsent : null;
+  return {
+    ...changeDraft(migrated, key, draft),
+    migration: { threadId, resume },
+  };
 };
 
 /**
 The drafts of the last mounted chat. The chat mounts twice when the entry page is slow: in the loading shell
 (`ShellFallback`), then in `AppShell`, which replaces it. What was typed meanwhile must survive that.
 */
-const carried: { store: null | Store } = { store: null };
+type Interrupted = ReturnType<typeof interruptedQuestion>;
+const carried: { store: null | Store; interrupted: Interrupted | null } = {
+  store: null,
+  interrupted: null,
+};
 
 /** For tests: each starts with no drafts. */
 export const forgetCarriedDrafts = (): void => {
   carried.store = null;
+  carried.interrupted = null;
 };
 
 /** The carried drafts, or new ones for another owner. A different page is a page change: the login migration ends. */
@@ -167,15 +191,12 @@ const leaveThread = (
 };
 
 const useDraftStore = (page: string, owner: null | number) => {
-  const [interrupted, setInterrupted] = useState<null | {
-    owner: number;
-    key: string;
-    message: UnsentQuestion;
-  }>(null);
+  const [interrupted, setInterrupted] = useState(() => carried.interrupted);
   const [store, setStore] = useState(() => carriedOrInitial(owner, page));
   useEffect(() => {
     carried.store = store;
-  }, [store]);
+    carried.interrupted = interrupted;
+  }, [store, interrupted]);
   if (store.owner !== owner) {
     setStore(initial(owner, page));
   } else if (
@@ -204,19 +225,10 @@ const updateUnconfirmedFor =
       if (prev.owner !== owner || (message === undefined && !prev.unconfirmed.has(key))) {
         return prev;
       }
-      const remaining = (prev.unconfirmed.get(key) ?? []).filter(
-        (m) => m.pendingRequestId !== requestId,
-      );
-      const unconfirmed = new Map(prev.unconfirmed);
-      if (message !== undefined) {
-        remaining.push(message);
-      }
-      if (remaining.length === 0) {
-        unconfirmed.delete(key);
-      } else {
-        unconfirmed.set(key, remaining);
-      }
-      return { ...prev, unconfirmed };
+      return {
+        ...prev,
+        unconfirmed: updateUnconfirmed(prev.unconfirmed, key, { requestId, message }),
+      };
     });
   };
 
@@ -238,16 +250,7 @@ const draftForThread = (state: ReturnType<typeof useDraftStore>, target: DraftSc
         : null),
     rememberInterrupted: (args: SendArgs) => {
       if (owner !== null) {
-        setInterrupted({
-          owner,
-          key,
-          message: {
-            ...makeUserMsg(args.text, args.quote, args.docContext),
-            threadId,
-            status: "error",
-            errorMessage: "Вход завершился.",
-          },
-        });
+        setInterrupted(interruptedQuestion(owner, key, args));
       }
     },
     unconfirmed: store.unconfirmed.get(key) ?? [],
@@ -264,7 +267,14 @@ const draftForThread = (state: ReturnType<typeof useDraftStore>, target: DraftSc
       );
     },
     setDraft: (text: string) => {
-      update((current) => ({ ...current, text, draftError: null }));
+      setStore((prev) => {
+        if (prev.owner !== owner) {
+          return prev;
+        }
+        const destination = assignedInputKey(prev, store, key);
+        const current = prev.drafts.get(destination) ?? empty;
+        return changeDraft(prev, destination, { ...current, text, draftError: null });
+      });
     },
     setQuote: (quote: ChatQuote | null) => {
       update((current) => ({ ...current, quote, draftError: null }));

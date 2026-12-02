@@ -42,11 +42,11 @@ const seeded = (seed: number) => {
 };
 
 const ids = (bank: TicketBank, random: () => number) =>
-  drawTicket(bank, random).flatMap((part) => part.questions.map((entry) => entry.id));
+  drawTicket(bank, { random }).flatMap((part) => part.questions.map((entry) => entry.id));
 
 describe("drawTicket", () => {
   it("follows the ticket format: parts in order, count questions of the part's kind", () => {
-    const parts = drawTicket(BANK, seeded(1));
+    const parts = drawTicket(BANK, { random: seeded(1) });
     expect(parts.map((part) => [part.title, part.points, part.proofs])).toStrictEqual([
       ["Теорема", "2 балла", true],
       ["Формулировка", "", false],
@@ -60,7 +60,7 @@ describe("drawTicket", () => {
 
   it("never repeats a question and takes topics that are not used yet", () => {
     for (let seed = 1; seed <= 200; seed += 1) {
-      const drawn = drawTicket(BANK, seeded(seed)).flatMap((part) => part.questions);
+      const drawn = drawTicket(BANK, { random: seeded(seed) }).flatMap((part) => part.questions);
       expect(new Set(drawn.map((entry) => entry.id)).size).toBe(4);
       // four topics, four questions: all of them different
       expect(new Set(drawn.map((entry) => entry.topic)).size).toBe(4);
@@ -115,7 +115,9 @@ describe("drawTicket", () => {
       Array.from({ length: 40 }, (_, seed) => ids(choice, seeded(seed + 1)).join(",")),
     );
     expect(variants).toStrictEqual(new Set(["c1,d1", "p1"]));
-    expect(drawTicket(choice, () => 0.99).map((part) => part.title)).toStrictEqual(["Задача"]);
+    expect(drawTicket(choice, { random: () => 0.99 }).map((part) => part.title)).toStrictEqual([
+      "Задача",
+    ]);
   });
 });
 
@@ -131,7 +133,7 @@ describe("topic filter", () => {
         { count: 1, kind: "extra", points: "", proofs: false, title: "Доп." },
       ],
     };
-    const parts = drawTicket(bank, seeded(3), new Set(["a"]));
+    const parts = drawTicket(bank, { random: seeded(3), topics: new Set(["a"]) });
     expect(parts.map((part) => part.kind)).toStrictEqual(["proof", "definition"]);
     expect(parts.flatMap((part) => part.questions).map((q) => q.topic)).toStrictEqual([
       "a",
@@ -168,7 +170,7 @@ describe("topic filter", () => {
       topics: { x: "X", y: "Y" },
     };
     for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
-      const parts = drawTicket(bank, seeded(seed), new Set(["y"]));
+      const parts = drawTicket(bank, { random: seeded(seed), topics: new Set(["y"]) });
       expect(parts.map((part) => part.kind)).toStrictEqual(["short"]);
     }
   });

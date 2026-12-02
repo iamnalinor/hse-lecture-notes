@@ -56,14 +56,14 @@ test("long inline formulas in quotes and answers can scroll without moving the m
           seq: 1,
           role: "user",
           contentTex: "Почему?",
-          quote: { label: "Цитата", tex },
+          quote: { blockId: "source", label: "Цитата", tex: `Текст цитаты ${tex}` },
         },
         {
           ...message,
           id: "a",
           seq: 2,
           role: "assistant",
-          contentTex: `Тогда ${tex}.`,
+          contentTex: `Тогда ${tex}. Короткая формула $x$.`,
           quote: null,
         },
       ],
@@ -76,13 +76,34 @@ test("long inline formulas in quotes and answers can scroll without moving the m
     });
   });
   await page.goto("/");
+  await page.locator("[data-page]").evaluate(({ ownerDocument }) => {
+    const source = ownerDocument.createElement("p");
+    source.id = "source";
+    source.textContent = "Блок конспекта";
+    ownerDocument.body.append(source);
+  });
   await page.getByTitle("Чат с ИИ").click();
-  for (const selector of [".ai-quote-txt .math-inline", ".ai-answer .math-inline"]) {
-    const scroll = await page.locator(selector).evaluate((el) => {
-      el.scrollTo({ left: el.scrollWidth, behavior: "instant" });
-      return { math: el.scrollLeft, log: el.closest(".ai-scroll")?.scrollLeft };
-    });
-    expect(scroll.math).toBeGreaterThan(100);
-    expect(scroll.log).toBe(0);
+  const sourceButton = page.getByTitle("Показать в конспекте");
+  const quote = page.locator(".ai-quote-txt");
+  const quoteFormula = quote.locator(".math-inline");
+  const answerFormula = page.locator(".ai-answer .math-inline").first();
+  await expect(sourceButton).toBeVisible();
+  await expect(sourceButton.locator(".math-inline")).toHaveCount(0);
+  await sourceButton.press("Tab");
+  await expect(quoteFormula).toBeFocused();
+  for (const formula of [quoteFormula, answerFormula]) {
+    await expect(formula).toHaveAttribute("tabindex", "0");
+    await formula.press("ArrowRight");
+    await expect(formula).toBeFocused();
+    await expect(formula).toHaveCSS("outline-style", "solid");
+    await expect.poll(() => formula.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+    expect(await formula.evaluate((el) => el.closest(".ai-scroll")?.scrollLeft)).toBe(0);
   }
+  await expect(page.locator(".ai-answer .math-inline").last()).not.toHaveAttribute("tabindex");
+  const box = await quote.boundingBox();
+  if (box === null) {
+    throw new Error("quote preview is missing");
+  }
+  await page.mouse.click(box.x + 5, box.y + 5);
+  await expect(page.locator("#source")).toHaveClass("ai-flash-block");
 });

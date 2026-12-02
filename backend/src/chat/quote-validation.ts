@@ -100,6 +100,15 @@ function containsNormalized(haystack: string, needle: string): boolean {
   return false;
 }
 
+const normalizeAssistantMath = (text: string): string =>
+  text.replaceAll(
+    /`[^`]*`|\\\(([\s\S]*?)\\\)|\\\[([\s\S]*?)\\\]/gu,
+    (raw, inline: string | undefined, display: string | undefined) => {
+      const math = inline ?? display;
+      return math === undefined ? raw : `$${math.trim()}$`;
+    },
+  );
+
 /** The text of an assistant answer as the student sees it: Markdown and math delimiters dropped. */
 function visibleAssistantText(contentTex: string): string {
   return contentTex
@@ -107,11 +116,7 @@ function visibleAssistantText(contentTex: string): string {
     .map((part, index) => {
       if (index % 2) return part.slice(part.indexOf("\n") + 1);
       const blocks = part.replace(/^ {0,3}#{1,6}[ \t]+|^\s*(?:[-*•]|\d+\.)[ \t]+/gmu, "");
-      const mathNormalized = blocks.replace(
-        /`[^`]*`|\\\(([\s\S]*?)\\\)|\\\[([\s\S]*?)\\\]/gu,
-        (raw, inline, display) =>
-          inline !== undefined || display !== undefined ? `$${(inline ?? display).trim()}$` : raw,
-      );
+      const mathNormalized = normalizeAssistantMath(blocks);
       return mathNormalized.replace(
         /\$\$([^$]+)\$\$|(\$[^$]+\$)|`([^`]+)`|\[([^\]]+)\]\((?:#|\/)[^)]*\)|\[\[[^|\]]+\|([^\]]+)\]\]|\*\*([^*]+)\*\*|\*(\S(?:[^*]*?\S)?)\*|(?<![\p{L}\p{N}_])_(?!\s)([^_\n]+)(?<!\s)_(?![\p{L}\p{N}_])/gu,
         (_match, display, math, code, link, wiki, bold, italic, underscore) =>
@@ -121,6 +126,79 @@ function visibleAssistantText(contentTex: string): string {
       );
     })
     .join(" ");
+}
+
+// Match the table renderer's row boundaries, keeping escaped, math and code pipes in their cell.
+function assistantTableCells(line: string): string[] {
+  const tokens = Array.from(
+    line.trim().matchAll(/\\\\|\\\||\$[^$]*\$|`[^`]*`|[|$`\\]|[^|$`\\]+/gu),
+    ([token]) => token,
+  );
+  const start = tokens[0] === "|" ? 1 : 0;
+  const end = tokens.at(-1) === "|" ? tokens.length - 1 : tokens.length;
+  const cells: string[] = [];
+  let cell = "";
+  for (const token of tokens.slice(start, end)) {
+    if (token === "|") {
+      cells.push(cell.trim());
+      cell = "";
+    } else {
+      cell += token === "\\|" ? "|" : token;
+    }
+  }
+  return [...cells, cell.trim()];
+}
+
+const normalizeAssistantQuote = (text: string): string => text.replaceAll(/\s+/gu, " ").trim();
+
+function readAssistantTable(
+  lines: string[],
+  index: number,
+): null | { cells: string[]; next: number } {
+  const header = lines[index];
+  const divider = lines[index + 1];
+  if (header?.includes("|") !== true || divider?.includes("-") !== true) {
+    return null;
+  }
+  const headerCells = assistantTableCells(header);
+  const separators = assistantTableCells(divider);
+  if (
+    separators.length !== headerCells.length ||
+    separators.some((cell) => !/^:?-+:?$/u.test(cell))
+  ) {
+    return null;
+  }
+  const cells = [...headerCells];
+  let next = index + 2;
+  for (let line = lines[next]; line?.includes("|") === true; line = lines[next]) {
+    const row = assistantTableCells(line);
+    cells.push(...headerCells.map((_, column) => row[column] ?? ""));
+    next++;
+  }
+  return { cells, next };
+}
+
+/** Selection serializes adjacent table cells without separators. Scope that form to rendered tables. */
+function hasAssistantTableQuote(contentTex: string, needle: string): boolean {
+  return contentTex.split("```").some((part, index) => {
+    if (index % 2 !== 0 || !part.includes("|")) {
+      return false;
+    }
+    const lines = normalizeAssistantMath(part).split("\n");
+    let i = 0;
+    while (i + 1 < lines.length) {
+      const table = readAssistantTable(lines, i);
+      i = table?.next ?? i + 1;
+      if (table === null) {
+        continue;
+      }
+      const visible = table.cells.map((cell) => visibleAssistantText(cell)).join("");
+      if (normalizeAssistantQuote(visible).includes(needle)) {
+        return true;
+      }
+    }
+    return false;
+  });
 }
 
 /** A quote of a previous assistant message must come from a finished message of the caller's own thread. */
@@ -146,11 +224,13 @@ export async function validateAssistantQuote(
     telegramId === undefined ? { browserId } : { telegramId },
   );
   if (!row) return false;
-  const normalize = (s: string) => s.replace(/\s+/gu, " ").trim();
-  const needle = normalize(quote.tex);
+  const needle = normalizeAssistantQuote(quote.tex);
   if (needle.length < 2) return false;
-  if (normalize(row.content_tex).includes(needle)) return true;
-  return normalize(visibleAssistantText(row.content_tex)).includes(needle);
+  if (normalizeAssistantQuote(row.content_tex).includes(needle)) return true;
+  return (
+    normalizeAssistantQuote(visibleAssistantText(row.content_tex)).includes(needle) ||
+    hasAssistantTableQuote(row.content_tex, needle)
+  );
 }
 
 /** A quote of course material must appear in the named block, or anywhere in the document body. */

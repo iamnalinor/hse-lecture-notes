@@ -9,8 +9,6 @@ import {
 } from "react";
 import { useLocation } from "react-router";
 
-import type { ChatMessage } from "#web/domain/chat/model.ts";
-
 import { isChatConfigured } from "#web/api/chat/client.ts";
 import { cancelActiveTurnstile, type TurnstileHooks } from "#web/api/chat/widgets.ts";
 
@@ -32,22 +30,9 @@ import { useSourceReturn } from "./use-source-return.ts";
 import { useChatAuthState, useTelegramAuthActions } from "./use-state.ts";
 import { useThreadState } from "./use-thread-state.ts";
 import { useTurnstile } from "./use-turnstile.ts";
+import { useVisibleMessages } from "./use-visible-messages.ts";
 
 const ChatContext = createContext<ChatContextValue | null>(null);
-
-const visibleMessages = (
-  thr: ReturnType<typeof useThreadState>,
-  composer: ReturnType<ReturnType<typeof useComposerDrafts>["forThread"]>,
-): readonly ChatMessage[] => {
-  const unconfirmed = composer.unconfirmed.filter(
-    (pending) =>
-      !thr.isStreaming &&
-      thr.messages.every((message) => message.pendingRequestId !== pending.pendingRequestId),
-  );
-  return unconfirmed.length === 0 && composer.unsent === null
-    ? thr.messages
-    : [...unconfirmed, ...thr.messages, ...(composer.unsent === null ? [] : [composer.unsent])];
-};
 
 type SessionProps = {
   readonly source: ReturnType<typeof useSourceReturn>;
@@ -119,7 +104,7 @@ const useChatSessionValue = ({
 
   return buildContextValue({
     source,
-    messages: visibleMessages(thr, composer),
+    messages: useVisibleMessages(composer, thr.messages),
     leaveThread,
     setFreshQuote: (value) => {
       drafts.forThread(null, source.readerPage).setQuote(value);

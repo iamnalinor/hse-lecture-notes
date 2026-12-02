@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 
+import type { ChatMessage } from "#web/domain/chat/model.ts";
+
 import { ChatEmptyView } from "../panel/parts.tsx";
 import { useChat } from "../session/context.tsx";
 import { ChatLoadError, threadLoadFailure } from "../shell/chat-load-error.tsx";
@@ -60,21 +62,18 @@ export const ChatLog = ({
     return <ChatEmptyView />;
   }
   const last = chat.messages.at(-1);
-  const canRetry =
-    !chat.isStreaming &&
-    (last?.role === "user"
-      ? last.status === "error" && chat.block === null
-      : chat.messages.at(-2)?.role === "user");
+  const canRetryQuestion = !chat.isStreaming && chat.block === null;
+  const canRetryAnswer = !chat.isStreaming && chat.messages.at(-2)?.role === "user";
+  const canRetryMessage = (message: ChatMessage): boolean =>
+    message.role === "user"
+      ? canRetryQuestion && (message === last || typeof message.pendingRequestId === "string")
+      : canRetryAnswer && message === last;
   return (
     <>
       <EarlierMessagesButton />
       {chat.messages.map((message) => (
         <ChatMessageView
-          canRetry={
-            canRetry &&
-            (message === last ||
-              (message.role === "user" && typeof message.pendingRequestId === "string"))
-          }
+          canRetry={canRetryMessage(message)}
           isBackgroundResponse={chat.isStreaming && !chat.canStop && message === last}
           isCheckingBrowser={chat.isCheckingBrowser && message === last}
           isRetrying={chat.isStreaming && message === last && message.status === "error"}

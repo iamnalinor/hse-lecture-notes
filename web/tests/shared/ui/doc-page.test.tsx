@@ -20,7 +20,7 @@ describe("DocPage downloads", () => {
       >
         <p>Текст</p>
       </DocPage>,
-      "/discrete/kr1",
+      { route: "/discrete/kr1" },
     );
     expect(screen.getByRole("link", { name: "Шпаргалка, 1 сторона" })).toHaveAttribute(
       "href",
@@ -49,7 +49,7 @@ describe("DocPage jump link", () => {
       >
         <p>Текст</p>
       </DocPage>,
-      "/calculus/colloq1",
+      { route: "/calculus/colloq1" },
     );
     expect(screen.getByRole("link", { name: "К генератору билетов" })).toHaveAttribute(
       "href",

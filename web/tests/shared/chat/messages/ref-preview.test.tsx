@@ -53,35 +53,43 @@ it("keeps the citation preview open when the pointer moves onto the card", () =>
   }
 });
 
-it("closes a preview when its source message is removed", async () => {
-  vi.useFakeTimers();
-  const panel = document.createElement("div");
-  document.body.append(panel);
-  try {
-    const link = document.createElement("a");
-    link.dataset["ref"] = "theorem";
-    panel.append(link);
-    render(
-      <>
-        <section id="theorem">
-          <p>Формулировка</p>
-          <p>Доказательство</p>
-        </section>
-        <ChatRefPreview onJumpToBlock={vi.fn()} panelElement={panel} />
-      </>,
-    );
-    fireEvent.focusIn(link);
-    act(() => {
-      vi.advanceTimersByTime(200);
-    });
-    expect(screen.getByRole("tooltip")).toBeVisible();
-    await act(async () => {
-      link.remove();
-      await Promise.resolve();
-    });
-    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
-  } finally {
-    panel.remove();
-    vi.useRealTimers();
-  }
-});
+it.each(["before observing", "after observing"])(
+  "closes a preview when its source message is removed %s",
+  async (timing) => {
+    vi.useFakeTimers();
+    const panel = document.createElement("div");
+    document.body.append(panel);
+    try {
+      const link = document.createElement("a");
+      link.dataset["ref"] = "theorem";
+      panel.append(link);
+      render(
+        <>
+          <section id="theorem">
+            <p>Формулировка</p>
+            <p>Доказательство</p>
+          </section>
+          <ChatRefPreview onJumpToBlock={vi.fn()} panelElement={panel} />
+        </>,
+      );
+      fireEvent.focusIn(link);
+      await act(async () => {
+        vi.advanceTimersByTime(200);
+        if (timing === "before observing") {
+          link.remove();
+        }
+        await Promise.resolve();
+      });
+      expect(screen.queryByRole("tooltip") !== null).toBe(timing === "after observing");
+      await act(async () => {
+        link.remove();
+        await Promise.resolve();
+      });
+      expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+      expect(link).not.toHaveAttribute("aria-describedby");
+    } finally {
+      panel.remove();
+      vi.useRealTimers();
+    }
+  },
+);

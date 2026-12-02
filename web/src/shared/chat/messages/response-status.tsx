@@ -4,7 +4,6 @@ import responseVerbs from "./response-verbs.json";
 
 const pickResponseVerb = (previous?: string): string => {
   const choices = responseVerbs.filter((verb) => verb !== previous);
-  // eslint-disable-next-line sonarjs/pseudo-random -- Cosmetic word selection, never used for security.
   return choices[Math.floor(Math.random() * choices.length)] ?? previous ?? "";
 };
 

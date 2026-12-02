@@ -12,9 +12,31 @@ const appendThreads = (
   return [...previous, ...page.filter((item) => !seen.has(item.id))];
 };
 
+const mergeThreads = (
+  previous: readonly ChatThreadSummary[],
+  current: readonly ChatThreadSummary[],
+): readonly ChatThreadSummary[] => {
+  const byId = new Map(previous.map((thread) => [thread.id, thread]));
+  for (const thread of current) {
+    const saved = byId.get(thread.id);
+    if (saved === undefined || saved.updatedAt <= thread.updatedAt) {
+      byId.set(thread.id, thread);
+    }
+  }
+  return [...byId.values()].toSorted((a, b) =>
+    a.updatedAt === b.updatedAt
+      ? Number(b.id > a.id) - Number(a.id > b.id)
+      : b.updatedAt - a.updatedAt,
+  );
+};
+
+const pageCursor = (page: ThreadResponse): ChatThreadSummary | null =>
+  page.hasMore === true ? (page.threads.at(-1) ?? null) : null;
+
 export const useThreadHistory = () => {
   const [threads, setThreads] = useState<readonly ChatThreadSummary[]>([]);
-  const [before, setBefore] = useState<ChatThreadSummary | undefined>();
+  // undefined means no server list has arrived yet, null means pagination is exhausted.
+  const [before, setBefore] = useState<ChatThreadSummary | null | undefined>();
   const [status, setStatus] = useState<"error" | "idle" | "loading">("idle");
   const generationRef = useRef(0);
   const replacePage = useCallback((page: ThreadResponse) => {
@@ -23,14 +45,15 @@ export const useThreadHistory = () => {
     const selected = page.thread;
     const hasSelected = page.threads.some((item) => item.id === selected?.id);
     setThreads(hasSelected || selected === null ? page.threads : [...page.threads, selected]);
-    setBefore(page.hasMore === true ? page.threads.at(-1) : undefined);
+    setBefore(pageCursor(page));
   }, []);
   const mergeList = useCallback((page: ThreadResponse) => {
-    setThreads((previous) => appendThreads(previous, page.threads));
-    setBefore(page.hasMore === true ? page.threads.at(-1) : undefined);
+    setThreads((previous) => mergeThreads(previous, page.threads));
+    setBefore((previous) => (previous === undefined ? pageCursor(page) : previous));
   }, []);
+  const hasMore = before !== undefined && before !== null;
   const loadMore = async (): Promise<void> => {
-    if (status === "loading" || before === undefined) {
+    if (status === "loading" || !hasMore) {
       return;
     }
     const request = ++generationRef.current;
@@ -44,7 +67,7 @@ export const useThreadHistory = () => {
         return;
       }
       setThreads((prev) => appendThreads(prev, page.threads));
-      setBefore(page.hasMore === true ? page.threads.at(-1) : undefined);
+      setBefore(pageCursor(page));
       setStatus("idle");
     } catch {
       if (request === generationRef.current) {
@@ -59,7 +82,7 @@ export const useThreadHistory = () => {
     mergeList,
     loadMore,
     moreError: status === "error",
-    hasMore: before !== undefined,
+    hasMore,
     isLoadingMore: status === "loading",
   };
 };

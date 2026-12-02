@@ -1923,6 +1923,34 @@ it("keeps an unconfirmed first request out of the confirmed thread and allows it
   });
 });
 
+it("keeps input from the old composer when the first reply assigns the thread", async () => {
+  const chat = mount();
+  await act(() => chat.current.send("первый вопрос"));
+  const calls = vi.mocked(openChatMessageStream).mock.calls;
+  const setDraftBeforeThread = chat.current.setDraft;
+  act(() => {
+    calls.at(-1)?.[2].onMeta({
+      assistantMessageId: "a1",
+      userMessageId: "u1",
+      threadId: "first",
+      runId: "r1",
+      threadTitle: "Первая беседа",
+      degraded: { active: false },
+    });
+    setDraftBeforeThread("Черновик до перехода");
+  });
+  expect(chat.current.activeThreadId).toBe("first");
+  expect(chat.current.draft).toBe("Черновик до перехода");
+  act(() => {
+    chat.current.newChat();
+  });
+  act(() => {
+    chat.current.setDraft("Следующий черновик");
+  });
+  expect(chat.current.activeThreadId).toBeNull();
+  expect(chat.current.draft).toBe("Следующий черновик");
+});
+
 it("delivers a detached quote refusal to its original draft alone", async () => {
   const chat = await openAlgebra();
   act(() => {
@@ -1965,4 +1993,145 @@ it("still lists saved threads when search supersedes the first history restore",
   expect(chat.current.activeThreadId).toBeNull();
   expect(chat.current.draft).toBe("new question");
   expect(chat.current.threads.length).toBeGreaterThan(0);
+});
+
+const disconnectRequest = async (chat: ReturnType<typeof mount>, text: string) => {
+  await act(() => chat.current.send(text));
+  const call = vi.mocked(openChatMessageStream).mock.calls.at(-1);
+  if (call === undefined) {
+    throw new Error("Missing send");
+  }
+  act(() => {
+    call[2].onCloseUnexpected();
+  });
+  return call[1].clientRequestId;
+};
+
+const restoreAlgebra = async (
+  chat: ReturnType<typeof mount>,
+  messages: readonly ChatMessage[] = [],
+) => {
+  vi.mocked(fetchChatThread).mockResolvedValueOnce(withHistory("calculus"));
+  await selectCalculus(chat);
+  vi.mocked(fetchChatThread).mockResolvedValueOnce(withHistory("algebra", messages));
+  await act(async () => {
+    chat.current.selectThread("algebra");
+    await Promise.resolve();
+  });
+};
+
+it("recovers an existing thread's unconfirmed question after switching away", async () => {
+  const chat = await openAlgebra();
+  const id = await disconnectRequest(chat, "неподтвержденный вопрос");
+  await restoreAlgebra(chat);
+  const pending = chat.current.messages.find(
+    (message) => message.contentTex === "неподтвержденный вопрос",
+  );
+  expect(pending?.pendingRequestId).toBe(id);
+  await act(() => chat.current.retryMessage(pending?.id ?? ""));
+  expect(vi.mocked(openChatMessageStream).mock.calls.at(-1)?.[1]).toMatchObject({
+    threadId: "algebra",
+    clientRequestId: id,
+  });
+  expect(
+    chat.current.messages.filter((m) => m.contentTex === "неподтвержденный вопрос"),
+  ).toHaveLength(1);
+});
+
+it("retains a pending request when history contains the same text under a different request ID", async () => {
+  const chat = await openAlgebra();
+  const id = await disconnectRequest(chat, "тот же текст");
+  const saved = {
+    ...makeUserMsg("тот же текст", null, { course: "", docId: "" }),
+    clientRequestId: "unrelated",
+  };
+  await restoreAlgebra(chat, [saved]);
+  expect(chat.current.messages.map((m) => m.pendingRequestId)).toContain(id);
+  await restoreAlgebra(chat, [{ ...saved, clientRequestId: id }]);
+  expect(chat.current.messages).toHaveLength(1);
+  await restoreAlgebra(chat);
+  expect(chat.current.messages).toHaveLength(0);
+});
+
+it("removes a definitively invalid quote from an archived retry", async () => {
+  const chat = mount();
+  act(() => {
+    chat.current.openWithQuote({ label: "Старая", tex: "цитата" });
+  });
+  await disconnectRequest(chat, "вопрос");
+  act(() => {
+    chat.current.newChat();
+  });
+  const pending = chat.current.messages[0];
+  await act(() => chat.current.retryMessage(pending?.id ?? ""));
+  act(() =>
+    vi
+      .mocked(openChatMessageStream)
+      .mock.calls.at(-1)?.[2]
+      .onError({ code: "invalid_quote", message: "Выдели цитату заново." }),
+  );
+  expect(chat.current.draft).toBe("вопрос");
+  expect(chat.current.quote).toBeNull();
+  expect(chat.current.messages).toHaveLength(0);
+});
+
+it("keeps an unrelated unconfirmed question visible during another send and preserves a blocked question during its retry", async () => {
+  const chat = mount();
+  const id = await disconnectRequest(chat, "первая");
+  act(() => {
+    chat.current.newChat();
+  });
+  await act(() => chat.current.send("вторая"));
+  expect(chat.current.messages.filter((m) => m.contentTex === "первая")).toHaveLength(1);
+  act(() =>
+    vi
+      .mocked(openChatMessageStream)
+      .mock.calls.at(-1)?.[2]
+      .onError({ code: "blocked", message: "Пауза", block: { code: "concurrent_run" } }),
+  );
+  act(() => {
+    chat.current.clearBlock();
+  });
+  const pending = chat.current.messages.find((m) => m.pendingRequestId === id);
+  await act(() => chat.current.retryMessage(pending?.id ?? ""));
+  expect(chat.current.messages.find((m) => m.contentTex === "вторая")?.status).toBe("error");
+  expect(chat.current.messages.filter((m) => m.contentTex === "первая")).toHaveLength(1);
+});
+
+it("reconciles an idempotent retry with the saved pair from legacy history at its original position", async () => {
+  const chat = await openAlgebra();
+  const id = await disconnectRequest(chat, "сохраненный вопрос");
+  const page = { course: "", docId: "" };
+  const question = { ...makeUserMsg("сохраненный вопрос", null, page), id: "saved-q", runId: "r" };
+  const answer = {
+    ...makeAssistantMsg(page),
+    id: "saved-a",
+    runId: "r",
+    status: "done" as const,
+    contentTex: "сохраненный ответ",
+  };
+  const later = { ...question, id: "later", contentTex: "следующий вопрос" };
+  await restoreAlgebra(chat, [question, answer, later]);
+  const pending = chat.current.messages.find((message) => message.pendingRequestId === id);
+  await act(() => chat.current.retryMessage(pending?.id ?? ""));
+  act(() =>
+    vi
+      .mocked(openChatMessageStream)
+      .mock.calls.at(-1)?.[2]
+      .onMeta({
+        assistantMessageId: "saved-a",
+        userMessageId: "saved-q",
+        runId: "r",
+        threadId: "algebra",
+        threadTitle: "Алгебра",
+        degraded: { active: false },
+        replayed: true,
+      }),
+  );
+  expect(chat.current.messages.map((message) => message.id)).toEqual([
+    "saved-q",
+    "saved-a",
+    "later",
+  ]);
+  expect(chat.current.messages[1]?.contentTex).toBe("сохраненный ответ");
 });

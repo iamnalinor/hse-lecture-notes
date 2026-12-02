@@ -4,6 +4,7 @@ import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 
 import {
+  type ChatBlock,
   type ChatDocContext,
   type ChatMessage,
   type ChatTier,
@@ -31,6 +32,7 @@ const state: {
   docContext: ChatDocContext;
   messages: readonly ChatMessage[];
   tier: ChatTier;
+  block?: ChatBlock | null;
   isThreadLoading?: boolean;
   isCheckingBrowser?: boolean;
   isStreaming?: boolean;
@@ -43,6 +45,7 @@ const state: {
 vi.mock("#web/shared/chat/session/context.tsx", () => ({
   TURNSTILE_HOST_ID: "turnstile",
   useChat: () => ({
+    block: null,
     ...state,
     isConfigured: true,
     threads: [],
@@ -55,6 +58,14 @@ vi.mock("#web/shared/chat/messages/ref-preview.tsx", () => ({
   ChatRefPreview: () => null,
 }));
 
+const panelWithClient = (client: QueryClient) => (
+  <MemoryRouter>
+    <QueryClientProvider client={client}>
+      <ChatPanel />
+    </QueryClientProvider>
+  </MemoryRouter>
+);
+
 it("keeps the user bubble mounted when the server assigns message IDs", () => {
   HTMLElement.prototype.scrollTo = vi.fn();
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
@@ -63,21 +74,14 @@ it("keeps the user bubble mounted when the server assigns message IDs", () => {
     makeAssistantMsg(state.docContext),
   ];
   const client = new QueryClient();
-  const panel = () => (
-    <MemoryRouter>
-      <QueryClientProvider client={client}>
-        <ChatPanel />
-      </QueryClientProvider>
-    </MemoryRouter>
-  );
-  const view = render(panel());
+  const view = render(panelWithClient(client));
   const bubble = screen.getByText("вопрос");
   state.messages = applyMetaMessageIds(state.messages, {
     assistantId: "assistant",
     runId: "run",
     userId: "user",
   });
-  view.rerender(panel());
+  view.rerender(panelWithClient(client));
   expect(screen.getByText("вопрос")).toBe(bubble);
   expect(state.messages[0]?.id).toBe("user");
   vi.unstubAllGlobals();
@@ -100,6 +104,33 @@ it("shows regeneration only for the latest answer while keeping both copy button
     expect(screen.getAllByRole("button", { name: "Скопировать ответ" })).toHaveLength(2);
     expect(screen.getByRole("button", { name: "Ответить заново" })).toBeEnabled();
   } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("hides the pending question retry while a chat block is active", () => {
+  HTMLElement.prototype.scrollTo = vi.fn();
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  state.messages = [
+    {
+      ...makeUserMsg("Не подтверждён", null, state.docContext),
+      status: "error",
+      errorMessage: null,
+      pendingRequestId: "pending",
+    },
+    makeUserMsg("Другой вопрос", null, state.docContext),
+    { ...makeAssistantMsg(state.docContext), status: "done", contentTex: "Ответ" },
+  ];
+  const client = new QueryClient();
+  try {
+    state.block = { code: "rate_limited" };
+    const view = render(panelWithClient(client));
+    expect(screen.queryByRole("button", { name: "Повторить" })).not.toBeInTheDocument();
+    state.block = null;
+    view.rerender(panelWithClient(client));
+    expect(screen.getByRole("button", { name: "Повторить" })).toBeEnabled();
+  } finally {
+    state.block = null;
     vi.unstubAllGlobals();
   }
 });

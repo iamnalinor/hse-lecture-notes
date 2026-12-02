@@ -88,7 +88,7 @@ const mount = (route = "/") => {
       <HeaderSearch />
       <Location />
     </>,
-    route,
+    { route },
   );
   return field();
 };
@@ -134,8 +134,8 @@ describe("HeaderSearch", () => {
     const stale = await screen.findByRole("link", { name: /Лапласа/u });
     deferredQuery.value = "4.3";
     fireEvent.change(input, { target: { value: "несуществующий запрос" } });
+    expect(stale).not.toBeInTheDocument();
     fireEvent.keyDown(input, { key: "Enter" });
-    fireEvent.click(stale);
     expect(screen.getByTestId("location")).toHaveTextContent(/^\/$/u);
     expect(input).toHaveValue("несуществующий запрос");
   });
@@ -212,7 +212,7 @@ describe("HeaderSearch", () => {
         <HeaderSearch />
         <button type="button">Дальше</button>
       </>,
-      "/",
+      { route: "/" },
     );
     await userEvent.type(field(), "миноры");
     await screen.findByRole("option");

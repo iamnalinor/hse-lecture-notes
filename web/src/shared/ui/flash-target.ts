@@ -12,8 +12,8 @@ export const flashTarget = (
   const timer = globalThis.setTimeout(() => {
     clear();
   }, duration);
-  const clear = (): void => {
-    if (highlight.clear !== clear) {
+  const clear = (event?: Event): void => {
+    if ((event !== undefined && event.target !== element) || highlight.clear !== clear) {
       return;
     }
     highlight.clear = undefined;
@@ -21,7 +21,7 @@ export const flashTarget = (
     element.removeEventListener("animationend", clear);
     element.classList.remove(className);
   };
-  element.addEventListener("animationend", clear, { once: true });
+  element.addEventListener("animationend", clear);
   highlight.clear = clear;
   return clear;
 };

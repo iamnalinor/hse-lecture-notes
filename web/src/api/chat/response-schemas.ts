@@ -70,6 +70,7 @@ export const parseAllowanceResponse = (data: unknown) => {
 };
 
 const message = z.object({
+  clientRequestId: z.string().exactOptional(),
   id: z.string(),
   page: z.object({ course: z.string(), docId: z.string() }),
   seq: z.number().int(),

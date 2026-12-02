@@ -329,6 +329,28 @@
 .ai-user .ai-quote:hover {
   border-color: color-mix(in srgb, var(--def) 45%, var(--rule));
 }
+.ai-quote[data-jumpable] {
+  position: relative;
+}
+/* The source button covers the quote, with scrollable math above its pointer target. */
+.ai-quote-jump::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+}
+.ai-quote-jump:focus-visible {
+  outline: none;
+}
+.ai-quote-jump:focus-visible::after {
+  outline: 2px solid var(--def);
+  outline-offset: 2px;
+}
+.ai-quote[data-jumpable] .math-inline[tabindex] {
+  position: relative;
+  z-index: 1;
+  cursor: auto;
+}
 .ai-quote-src {
   display: flex;
   align-items: center;

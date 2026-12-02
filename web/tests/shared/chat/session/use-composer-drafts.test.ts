@@ -6,6 +6,8 @@ import type { UnsentQuestion } from "#web/shared/chat/stream/types.ts";
 
 import { useComposerDrafts } from "#web/shared/chat/session/use-composer-drafts.ts";
 
+import { seedChatAuth } from "../../../support/chat-auth.ts";
+
 const account: ChatUser = { id: 1, name: "Студент" };
 
 it("drops a pending login migration when the remounted chat opens on another page", () => {
@@ -169,4 +171,81 @@ it("keeps each thread's draft with its thread when only leaving", () => {
   });
   expect(hook.result.current.forThread("t1").text).toBe("Почему так?");
   expect(hook.result.current.forThread(null).text).toBe("");
+});
+
+it("preserves each guest thread's unconfirmed requests on explicit login only", () => {
+  const hook = renderHook(({ user }) => useComposerDrafts("page", user), {
+    initialProps: { user: null as ChatUser | null },
+  });
+  const pending = { ...unsentQuestion, pendingRequestId: "q", errorMessage: null };
+  const other = { ...pending, threadId: "other", pendingRequestId: "q-other" };
+  act(() => {
+    hook.result.current.forThread("t1").updateUnconfirmed("q", pending);
+    hook.result.current.forThread("other").updateUnconfirmed("q-other", other);
+  });
+  act(() => {
+    hook.result.current.forThread("t1").onLogin(account);
+    hook.rerender({ user: account });
+  });
+  expect(hook.result.current.forThread("t1").unconfirmed).toEqual([pending]);
+  expect(hook.result.current.forThread("other").unconfirmed).toEqual([other]);
+  hook.rerender({ user: { id: 2, name: "Другой" } });
+  expect(hook.result.current.forThread("t1").unconfirmed).toEqual([]);
+});
+
+const renderDraftOwner = (initialUser: ChatUser | null) =>
+  renderHook(({ user }) => useComposerDrafts("page", user), {
+    initialProps: { user: initialUser },
+  });
+
+it("carries an interrupted account request through the guest shell remount and restores it only to its owner", () => {
+  const first = renderDraftOwner(account);
+  act(() => {
+    first.result.current.forThread("t1").rememberInterrupted({
+      activeThreadId: "t1",
+      docContext: { course: "", docId: "" },
+      text: "секрет",
+      quote: null,
+    });
+    first.rerender({ user: null });
+  });
+  first.unmount();
+  const next = renderDraftOwner(null);
+  expect(next.result.current.forThread("t1").draftError).toMatch(/вход/i);
+  next.rerender({ user: { id: 2, name: "Другой" } });
+  expect(next.result.current.forThread("t1").text).toBe("");
+  seedChatAuth({ user: account, sessionToken: "renewed" });
+  next.rerender({ user: account });
+  expect(next.result.current.forThread("t1").text).toBe("секрет");
+});
+
+it("claims guest requests across a thread switch during explicit login without resuming the prior draft", () => {
+  const view = renderDraftOwner(null);
+  const pending = { ...unsentQuestion, pendingRequestId: "q", errorMessage: null };
+  act(() => {
+    view.result.current.forThread("t1").updateUnconfirmed("q", pending);
+    view.result.current.forThread("t1").setDraft("черновик до перехода");
+  });
+  const completeLogin = view.result.current.forThread("t1").onLogin;
+  act(() => {
+    view.result.current.leaveThread(false);
+  });
+  act(() => {
+    completeLogin(account);
+    view.rerender({ user: account });
+  });
+  expect(view.result.current.migration).toBeNull();
+  expect(view.result.current.forThread("t1").text).toBe("");
+  expect(view.result.current.forThread("t1").unconfirmed).toEqual([pending]);
+});
+
+it("does not claim pending guest questions on a passive account change", () => {
+  const view = renderDraftOwner(null);
+  act(() => {
+    view.result.current
+      .forThread("t1")
+      .updateUnconfirmed("q", { ...unsentQuestion, pendingRequestId: "q" });
+  });
+  view.rerender({ user: account });
+  expect(view.result.current.forThread("t1").unconfirmed).toEqual([]);
 });

@@ -187,13 +187,18 @@ export const ChatRefPreview = ({ onJumpToBlock, panelElement }: Props): JSX.Elem
     if (card === null || panelElement === null) {
       return;
     }
-    const observer = new MutationObserver(() => {
-      if (!panelElement.contains(card.anchor)) {
-        setCard(null);
+    let isActive = true;
+    const closeIfDetached = (): void => {
+      if (isActive && !panelElement.contains(card.anchor)) {
+        setCard((current) => (current === card ? null : current));
       }
-    });
+    };
+    const observer = new MutationObserver(closeIfDetached);
     observer.observe(panelElement, { childList: true, subtree: true });
+    // The anchor may have disappeared before the observer subscribed.
+    globalThis.queueMicrotask(closeIfDetached);
     return () => {
+      isActive = false;
       observer.disconnect();
     };
   }, [card, panelElement]);

@@ -42,32 +42,51 @@ type CallbackDeps = {
   readonly setters: StreamStateSetters;
 };
 
+const restoreInvalidQuote = (
+  { setters, args, clientRequestId }: CallbackDeps,
+  message: string,
+): void => {
+  setters.updateUnconfirmed(clientRequestId);
+  setters.rejectQuote({
+    ...makeUserMsg(args.text, null, args.docContext),
+    threadId: args.activeThreadId,
+    status: "error",
+    errorMessage: message,
+  });
+};
+
+const rejectInvalidQuote = (deps: CallbackDeps, message: string): void => {
+  const { args, setters } = deps;
+  if (args.retryMessage?.runId === null) {
+    setters.setIsStreaming(false);
+    setters.setMessages((prev) => prev.slice(0, -2));
+  } else {
+    rollbackOptimisticTurn(setters, args, { restoreDraft: false });
+  }
+  restoreInvalidQuote(deps, message);
+};
+
 const failTurn = (
-  { setters, args }: CallbackDeps,
+  deps: CallbackDeps,
   runId: null | string,
   error: Parameters<ChatStreamCallbacks["onError"]>[0],
 ): void => {
+  const { setters, args } = deps;
   if (
     runId === null &&
     (error.code === "context_too_large" || error.code === "question_too_long")
   ) {
     setters.restoreRejectedDraft(args.text, args.quote);
   }
+  if (runId === null && error.code === "invalid_quote") {
+    rejectInvalidQuote(deps, error.message);
+    return;
+  }
   if (runId === null && args.retryMessage !== undefined) {
     rollbackOptimisticTurn(setters, args);
     setters.setMessages((prev) =>
       patchLastAssistant(prev, (msg) => ({ ...msg, errorMessage: error.message })),
     );
-    return;
-  }
-  if (runId === null && error.code === "invalid_quote") {
-    rollbackOptimisticTurn(setters, args, { restoreDraft: false });
-    setters.rejectQuote({
-      ...makeUserMsg(args.text, null, args.docContext),
-      threadId: args.activeThreadId,
-      status: "error",
-      errorMessage: error.message,
-    });
     return;
   }
   setters.setIsStreaming(false);
@@ -77,12 +96,12 @@ const failTurn = (
 };
 
 const markUnconfirmed = ({ setters, args, clientRequestId }: CallbackDeps): void => {
-  if (args.activeThreadId === null) {
+  if (typeof args.retryMessage?.runId !== "string") {
     setters.updateUnconfirmed(clientRequestId, {
       ...makeUserMsg(args.text, args.quote, args.docContext),
       status: "error",
       pendingRequestId: clientRequestId,
-      threadId: null,
+      threadId: args.activeThreadId,
     });
   }
   setters.setIsStreaming(false);
@@ -207,15 +226,13 @@ export const buildStreamCallbacks = (
 ): ChatStreamCallbacks => ({
   ...guardStreamCallbacks(createStreamCallbacks(deps), isCurrent),
   onDetachedRejection: (error) => {
-    if (!isOwner() || error.code !== "invalid_quote" || deps.args.retryMessage !== undefined) {
+    if (
+      !isOwner() ||
+      error.code !== "invalid_quote" ||
+      typeof deps.args.retryMessage?.runId === "string"
+    ) {
       return;
     }
-    deps.setters.rejectQuote({
-      ...makeUserMsg(deps.args.text, null, deps.args.docContext),
-      threadId: deps.args.activeThreadId,
-      status: "error",
-      errorMessage: error.message,
-    });
-    deps.setters.updateUnconfirmed(deps.clientRequestId);
+    restoreInvalidQuote(deps, error.message);
   },
 });

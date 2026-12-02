@@ -25,9 +25,6 @@ const inlineText = (text: string) =>
 
 export const hasAnswerQuote = (answer: string, quote: string): boolean => {
   const needle = normalize(quote);
-  if (normalize(answer).includes(needle)) {
-    return true;
-  }
   const visible = parseChatBlocks(answer)
     .map((block) => {
       switch (block.kind) {
@@ -41,7 +38,7 @@ export const hasAnswerQuote = (answer: string, quote: string): boolean => {
           return block.items.map((text) => inlineText(text)).join(" ");
         }
         case "table": {
-          return [...block.header, ...block.rows.flat()].map((text) => inlineText(text)).join(" ");
+          return [...block.header, ...block.rows.flat()].map((text) => inlineText(text)).join("");
         }
         case "heading":
         case "paragraph": {
