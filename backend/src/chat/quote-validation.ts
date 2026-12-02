@@ -157,7 +157,11 @@ function readAssistantTable(
 ): null | { cells: string[]; next: number } {
   const header = lines[index];
   const divider = lines[index + 1];
-  if (header?.includes("|") !== true || divider?.includes("-") !== true) {
+  if (
+    header?.includes("|") !== true ||
+    divider?.includes("-") !== true ||
+    /^ {0,3}#{1,6}(?=[ \t]|$)/u.test(header)
+  ) {
     return null;
   }
   const headerCells = assistantTableCells(header);
@@ -178,27 +182,53 @@ function readAssistantTable(
   return { cells, next };
 }
 
+const visibleTableCell = (cell: string): string =>
+  visibleAssistantText(
+    cell.replaceAll(/`[^`]*`|\$([^$]*)\$/gu, (raw, math: string | undefined) =>
+      math === undefined ? raw : `$${math.trim()}$`,
+    ),
+  );
+
+function hasAssistantTableQuoteInProse(prose: string, needle: string): boolean {
+  const lines = prose.trim().split("\n");
+  let i = 0;
+  while (i + 1 < lines.length) {
+    const table = readAssistantTable(lines, i);
+    i = table?.next ?? i + 1;
+    if (table === null) {
+      continue;
+    }
+    const visible = table.cells.map((cell) => visibleTableCell(cell)).join("");
+    if (normalizeAssistantQuote(visible).includes(needle)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Chat extracts display math from prose before looking for tables. */
+const splitAssistantProse = (part: string): string[] =>
+  part
+    .replaceAll(/`[^`]*`|(?<!\\)\\[()[\]]/gu, (token) => {
+      if (token.startsWith("`")) {
+        return token;
+      }
+      return token === "\\(" || token === "\\)" ? "$" : "$$";
+    })
+    .split(/(\$\$[^$]+\$\$)/u);
+
 /** Selection serializes adjacent table cells without separators. Scope that form to rendered tables. */
 function hasAssistantTableQuote(contentTex: string, needle: string): boolean {
-  return contentTex.split("```").some((part, index) => {
-    if (index % 2 !== 0 || !part.includes("|")) {
-      return false;
-    }
-    const lines = normalizeAssistantMath(part).split("\n");
-    let i = 0;
-    while (i + 1 < lines.length) {
-      const table = readAssistantTable(lines, i);
-      i = table?.next ?? i + 1;
-      if (table === null) {
-        continue;
-      }
-      const visible = table.cells.map((cell) => visibleAssistantText(cell)).join("");
-      if (normalizeAssistantQuote(visible).includes(needle)) {
-        return true;
-      }
-    }
-    return false;
-  });
+  return contentTex
+    .split("```")
+    .some(
+      (part, index) =>
+        index % 2 === 0 &&
+        part.includes("|") &&
+        splitAssistantProse(part).some(
+          (prose, segment) => segment % 2 === 0 && hasAssistantTableQuoteInProse(prose, needle),
+        ),
+    );
 }
 
 /** A quote of a previous assistant message must come from a finished message of the caller's own thread. */

@@ -99,6 +99,13 @@ export const resetRetryAssistant = (
   return [...prev.slice(0, -1), reset];
 };
 
+/** Local placeholders use sequence zero; the server numbers persisted messages starting at one. */
+export const isUnconfirmedPlaceholder = (message: ChatMessage | undefined): boolean =>
+  message?.seq === 0 &&
+  message.role === "assistant" &&
+  message.runId === null &&
+  typeof message.pendingRequestId === "string";
+
 export const startOptimisticTurn = (setters: StreamStateSetters, args: SendArgs): void => {
   if (
     args.clientRequestId === undefined &&
@@ -125,8 +132,7 @@ export const startOptimisticTurn = (setters: StreamStateSetters, args: SendArgs)
   setters.setMessages((prev) => {
     const last = prev.at(-1);
     // A disconnected question lives in its draft archive once another turn starts.
-    const messages =
-      last?.runId === null && typeof last.pendingRequestId === "string" ? prev.slice(0, -2) : prev;
+    const messages = isUnconfirmedPlaceholder(last) ? prev.slice(0, -2) : prev;
     return [...messages, user, assistant];
   });
 };

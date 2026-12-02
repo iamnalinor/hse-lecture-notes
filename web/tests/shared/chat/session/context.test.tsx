@@ -2135,3 +2135,72 @@ it("reconciles an idempotent retry with the saved pair from legacy history at it
   ]);
   expect(chat.current.messages[1]?.contentTex).toBe("сохраненный ответ");
 });
+
+const openSavedNullRun = async () => {
+  const page = { course: "", docId: "" };
+  const question = {
+    ...makeUserMsg("Сохраненный вопрос", { label: "Лекция", tex: "Старая цитата" }, page),
+    id: "saved-q",
+    seq: 1,
+  };
+  const answer = {
+    ...makeAssistantMsg(page),
+    id: "saved-a",
+    seq: 2,
+    runId: null,
+    status: "done" as const,
+    contentTex: "Сохраненный ответ",
+  };
+  lastThread();
+  vi.mocked(fetchChatThread).mockResolvedValueOnce(thread("last", [question, answer]));
+  const chat = mount();
+  await act(async () => {
+    chat.current.toggle();
+    await Promise.resolve();
+  });
+  return { chat, question, answer };
+};
+
+it("retains a saved pair with no run ID after a retry's quote is refused", async () => {
+  const { chat, question, answer } = await openSavedNullRun();
+  await act(() => chat.current.retryMessage(answer.id));
+  act(() =>
+    vi
+      .mocked(openChatMessageStream)
+      .mock.calls.at(-1)?.[2]
+      .onError({ code: "invalid_quote", message: "Выдели фрагмент заново." }),
+  );
+  expect(chat.current.messages).toEqual([question, answer]);
+  expect(chat.current.draft).toBe(question.contentTex);
+  expect(chat.current.quote).toBeNull();
+});
+
+it("removes the local optimistic pair when its unconfirmed retry's quote is refused", async () => {
+  const chat = mount();
+  act(() => {
+    chat.current.openWithQuote({ label: "Лекция", tex: "Старая цитата" });
+  });
+  await disconnectRequest(chat, "Неподтвержденный вопрос");
+  const optimistic = chat.current.messages.at(-1);
+  expect(optimistic?.role).toBe("assistant");
+  await act(() => chat.current.retryMessage(optimistic?.id ?? ""));
+  act(() =>
+    vi
+      .mocked(openChatMessageStream)
+      .mock.calls.at(-1)?.[2]
+      .onError({ code: "invalid_quote", message: "Выдели фрагмент заново." }),
+  );
+  expect(chat.current.messages).toHaveLength(0);
+  expect(chat.current.draft).toBe("Неподтвержденный вопрос");
+  expect(chat.current.quote).toBeNull();
+});
+
+it("retains a saved null-run pair when another send follows its disconnected retry", async () => {
+  const { chat, question, answer } = await openSavedNullRun();
+  await act(() => chat.current.retryMessage(answer.id));
+  act(() => vi.mocked(openChatMessageStream).mock.calls.at(-1)?.[2].onCloseUnexpected());
+  await act(() => chat.current.send("Следующий вопрос"));
+  expect(chat.current.messages.map((message) => message.id)).toEqual(
+    expect.arrayContaining([question.id, answer.id]),
+  );
+});

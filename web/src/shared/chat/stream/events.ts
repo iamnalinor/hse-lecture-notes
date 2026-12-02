@@ -5,6 +5,7 @@ import type { SendArgs, StreamStateSetters } from "./types.ts";
 
 import {
   applyMetaMessageIds,
+  isUnconfirmedPlaceholder,
   makeUserMsg,
   patchLastAssistant,
   rejectOptimisticTurn,
@@ -57,7 +58,7 @@ const restoreInvalidQuote = (
 
 const rejectInvalidQuote = (deps: CallbackDeps, message: string): void => {
   const { args, setters } = deps;
-  if (args.retryMessage?.runId === null) {
+  if (isUnconfirmedPlaceholder(args.retryMessage)) {
     setters.setIsStreaming(false);
     setters.setMessages((prev) => prev.slice(0, -2));
   } else {

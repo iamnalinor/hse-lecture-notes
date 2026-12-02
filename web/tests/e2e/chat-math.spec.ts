@@ -89,10 +89,11 @@ test("long inline formulas in quotes and answers can scroll without moving the m
   const answerFormula = page.locator(".ai-answer .math-inline").first();
   await expect(sourceButton).toBeVisible();
   await expect(sourceButton.locator(".math-inline")).toHaveCount(0);
+  await expect(quoteFormula).toHaveAttribute("tabindex", "0");
   await sourceButton.press("Tab");
   await expect(quoteFormula).toBeFocused();
+  await expect(answerFormula).toHaveAttribute("tabindex", "0");
   for (const formula of [quoteFormula, answerFormula]) {
-    await expect(formula).toHaveAttribute("tabindex", "0");
     await formula.press("ArrowRight");
     await expect(formula).toBeFocused();
     await expect(formula).toHaveCSS("outline-style", "solid");
