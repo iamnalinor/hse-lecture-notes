@@ -2202,7 +2202,9 @@ it("retains a saved null-run pair when another send follows its disconnected ret
   if (retry === undefined) {
     throw new Error("Missing retry stream for the saved answer");
   }
-  act(() => { retry[2].onCloseUnexpected(); });
+  act(() => {
+    retry[2].onCloseUnexpected();
+  });
   expect(chat.current.messages.at(-1)?.pendingRequestId).toBe(retry[1].clientRequestId);
   await act(() => chat.current.send("Следующий вопрос"));
   expect(chat.current.messages.map((message) => message.id)).toEqual(
