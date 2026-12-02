@@ -2198,7 +2198,12 @@ it("removes the local optimistic pair when its unconfirmed retry's quote is refu
 it("retains a saved null-run pair when another send follows its disconnected retry", async () => {
   const { chat, question, answer } = await openSavedNullRun();
   await act(() => chat.current.retryMessage(answer.id));
-  act(() => vi.mocked(openChatMessageStream).mock.calls.at(-1)?.[2].onCloseUnexpected());
+  const retry = vi.mocked(openChatMessageStream).mock.calls[0];
+  if (retry === undefined) {
+    throw new Error("Missing retry stream for the saved answer");
+  }
+  act(() => { retry[2].onCloseUnexpected(); });
+  expect(chat.current.messages.at(-1)?.pendingRequestId).toBe(retry[1].clientRequestId);
   await act(() => chat.current.send("Следующий вопрос"));
   expect(chat.current.messages.map((message) => message.id)).toEqual(
     expect.arrayContaining([question.id, answer.id]),
