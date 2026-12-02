@@ -56,6 +56,10 @@ export async function handleGetThread(
   }
   const session = await verifyActiveSession(env, sessionToken, btCheck.browserId);
 
+  if (sessionToken !== null && session === null) {
+    return { status: 401, body: { code: "session_expired", message: "Session expired" } };
+  }
+
   const policy = await loadPolicy(db);
   const pageSize = policy.threadsPageSize;
 

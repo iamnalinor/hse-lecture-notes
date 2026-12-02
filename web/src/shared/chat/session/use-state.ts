@@ -18,14 +18,39 @@ import {
   resolveQuestionLimit,
 } from "#web/domain/chat/model.ts";
 
-export const useChatAuthState = () => {
-  const initial = useMemo(() => readStoredAuth(), []);
-  const [maxQuestionChars, setMaxQuestionChars] = useState(() =>
+const useQuestionLimit = (initial: ReturnType<typeof readStoredAuth>) => {
+  const [expiresAt, setExpiresAt] = useState(initial.allowanceExpiresAt);
+  const [issuedLimit, setIssuedLimit] = useState(() =>
     resolveQuestionLimit(initial.maxQuestionChars),
   );
-  const setQuestionLimit = useCallback((limit: number | undefined) => {
-    setMaxQuestionChars(resolveQuestionLimit(limit));
+  const [expiredAt, setExpiredAt] = useState<null | number>(() =>
+    initial.allowanceExpiresAt <= Date.now() ? initial.allowanceExpiresAt : null,
+  );
+  useEffect(() => {
+    if (expiresAt === expiredAt) {
+      return;
+    }
+    const timer = globalThis.setTimeout(
+      () => {
+        setExpiredAt(expiresAt);
+      },
+      Math.max(0, expiresAt - Date.now()),
+    );
+    return () => {
+      globalThis.clearTimeout(timer);
+    };
+  }, [expiredAt, expiresAt]);
+  const maxQuestionChars = expiredAt === expiresAt ? Infinity : issuedLimit;
+  const setQuestionLimit = useCallback((limit: number | undefined, expiry: number) => {
+    setExpiresAt(expiry);
+    setIssuedLimit(resolveQuestionLimit(limit));
   }, []);
+  return { maxQuestionChars, setQuestionLimit };
+};
+
+export const useChatAuthState = () => {
+  const initial = useMemo(() => readStoredAuth(), []);
+  const { maxQuestionChars, setQuestionLimit } = useQuestionLimit(initial);
   const [tier, setTier] = useState<ChatTier>(initial.tier);
   const [user, setUser] = useState<ChatUser | null>(initial.user);
   const [degraded, setDegraded] = useState<ChatDegraded>(readStoredDegraded);
@@ -63,15 +88,18 @@ export const useChatAuthState = () => {
     () =>
       subscribeAuthStorage(() => {
         const fresh = readStoredAuth();
-        if (fresh.user?.id !== user?.id) {
+        if (
+          fresh.user?.id !== user?.id ||
+          (fresh.tier !== tier && block?.code === "tier_quota_exceeded")
+        ) {
           applyBlock(null);
         }
         setDegraded(readStoredDegraded());
-        setQuestionLimit(fresh.maxQuestionChars);
+        setQuestionLimit(fresh.maxQuestionChars, fresh.allowanceExpiresAt);
         setTier(fresh.tier);
         setUser(fresh.user);
       }),
-    [applyBlock, setQuestionLimit, user?.id],
+    [applyBlock, block?.code, setQuestionLimit, tier, user?.id],
   );
 
   return {
@@ -99,7 +127,7 @@ type LoginDeps = {
   readonly telegramSdk: "failed" | "loading" | "ready";
   readonly retryTelegram: () => Promise<void>;
   readonly setBlock: (next: ChatBlock | null) => void;
-  readonly setQuestionLimit: (limit: number | undefined) => void;
+  readonly setQuestionLimit: (limit: number | undefined, expiresAt: number) => void;
   readonly setDegraded: (next: ChatDegraded) => void;
   readonly applyLogin: (account: ChatUser, tier: ChatTier) => void;
   readonly turnstileHooks: TurnstileHooks;
@@ -116,7 +144,7 @@ const applyLoginAllowance = (deps: LoginDeps, access: ChatAccess): void => {
   if (access.degraded !== null) {
     deps.setDegraded(access.degraded);
   }
-  deps.setQuestionLimit(access.maxQuestionChars);
+  deps.setQuestionLimit(access.maxQuestionChars, access.allowanceExpiresAt);
   deps.setBlock(access.block);
 };
 

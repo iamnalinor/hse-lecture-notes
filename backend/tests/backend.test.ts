@@ -827,7 +827,10 @@ describe("3. Explicit browserToken, Telegram OIDC, Session & Guest Migration", (
       id: guestAdmit.threadId,
     });
     expect((await history(browserToken, null)).body.thread).toBeNull();
-    expect((await history(secondBrowser.browserToken, sessionToken)).body.thread).toBeNull();
+    expect(await history(secondBrowser.browserToken, sessionToken)).toMatchObject({
+      status: 401,
+      body: { code: "session_expired" },
+    });
 
     const switched = await generateRs256TestKeyAndJwt({
       iss: env.TELEGRAM_ISSUER,
@@ -1136,7 +1139,9 @@ describe("5. Stemmer, FTS5 BM25 weights, Tools, Quote Validation & Agent Loop", 
     });
     expect(result.step.links).toEqual(["/calculus/quiz-o-symbols"]);
     const catalog = await runner.execute("read_document", JSON.stringify({ course: "calculus" }));
-    expect(JSON.parse(catalog.output).documents[0]).toStartWith("quiz-o-symbols · prep · 2026-11-23");
+    expect(JSON.parse(catalog.output).documents[0]).toStartWith(
+      "quiz-o-symbols · prep · 2026-11-23",
+    );
   });
 
   test("semantic search filters the Vectorize index before topK", async () => {
@@ -1166,10 +1171,40 @@ describe("5. Stemmer, FTS5 BM25 weights, Tools, Quote Validation & Agent Loop", 
     expect(queries).toEqual([
       {
         topK: 10,
-        returnMetadata: "none",
+        returnMetadata: "all",
         filter: { course: "discrete", doc_kind: "lecture", block_kind: "theorem" },
       },
     ]);
+  });
+
+  test("validates a browser quote across a rendered reference and the next section", async () => {
+    const shim = new SqliteD1Shim();
+    const source = `# Контекст
+
+В лекции 11 сформулирована основная теорема алгебры: у многочлена положительной степени с комплексными коэффициентами есть хотя бы один комплексный корень (теорема [-@thm:lec11:fta]). Сначала выведем из неё с помощью теоремы Безу, что корней ровно $n$ с учетом кратности, и разложим многочлен на неприводимые множители — над $\\mathbb{C}$ и над $\\R$. Затем — формулы Виета, связь корней с коэффициентами. Во второй части начинается аналитическая геометрия: векторы, скалярное произведение, базис пространства (любые три некомпланарных вектора) и матрица Грама, через которую скалярное произведение считается по координатам в любом базисе.
+
+# После прочтения ты сможешь
+
+- находить остаток от деления многочлена на $z - c$ по теореме Безу и схеме Горнера, определять кратность корня;
+- раскладывать многочлен над $\\mathbb{C}$ на линейные множители, зная его корни;
+
+Дальше время заняла другая лекция.`;
+    const db = new TrackedD1(shim.asD1());
+    await db.run(
+      db
+        .prepare(`INSERT INTO course_documents
+        (id, course, doc_kind, doc_id, title, outline_json, body_tex, content_hash, updated_at)
+        VALUES ('algebra', 'algebra', 'lecture', 'polynomials', 'Многочлены', '[]', ?, 'h', 1)`)
+        .bind(source),
+    );
+    const tex = source
+      .slice(0, source.lastIndexOf(" над $"))
+      .replace("[-@thm:lec11:fta]", "11.48 (лекция 11)")
+      .replace(/^[#-]+ /gm, "")
+      .replace(/\s+/g, " ");
+    const quote = { label: "Контекст", tex };
+    expect(await validateQuoteAgainstCourse(db, "algebra", "polynomials", quote)).toBe(true);
+    expect(await validateQuoteAgainstCourse(db, "algebra", "other", quote)).toBe(false);
   });
 
   test("BM25 ranks title match above proof match, caches repeated tool calls, and validates LaTeX quotes", async () => {
@@ -1532,7 +1567,7 @@ describe("5. Stemmer, FTS5 BM25 weights, Tools, Quote Validation & Agent Loop", 
       expect(
         await validateAssistantQuote(db, adm.threadId, { ...reply, tex: "код $y$" }, "br_loop"),
       ).toBe(false);
-      const snap = await readBudgetSnapshot(db, Date.now());
+      const snap = await readBudgetSnapshot(db, now);
       expect(snap.globalReserved).toBe(0);
       expect(snap.globalActual7d).toBeGreaterThan(0);
     },

@@ -146,14 +146,14 @@ export function prepareFtsSearch(
     (await db.all<SearchBlockRow>(statement.bind(matchQuery, ...binds))).results;
 }
 
-/** Single WHERE id IN (...) verification of vector candidates against D1 (no N+1). */
-export async function findBlocksByIds(
+/** Fetch the current, confirmed versions of vector candidates in one D1 query. */
+export async function findVectorizedBlocksByIds(
   db: TrackedD1,
   ids: string[],
   scope: BlockScope,
-): Promise<SearchBlockRow[]> {
+): Promise<Array<SearchBlockRow & { content_hash: string }>> {
   const placeholders = ids.map(() => "?").join(", ");
-  const filters = [`id IN (${placeholders})`];
+  const filters = [`id IN (${placeholders})`, "vectorized = 1"];
   const binds: unknown[] = [...ids];
   if (scope.course && scope.course !== "all") {
     filters.push("course = ?");
@@ -167,10 +167,10 @@ export async function findBlocksByIds(
     filters.push("block_kind = ?");
     binds.push(scope.blockKind);
   }
-  const verified = await db.all<SearchBlockRow>(
+  const verified = await db.all<SearchBlockRow & { content_hash: string }>(
     db
       .prepare(
-        `SELECT ${SEARCH_COLUMNS}
+        `SELECT ${SEARCH_COLUMNS}, content_hash
                    FROM course_blocks
                    WHERE ${filters.join(" AND ")}`,
       )

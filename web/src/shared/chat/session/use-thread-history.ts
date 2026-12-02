@@ -25,6 +25,10 @@ export const useThreadHistory = () => {
     setThreads(hasSelected || selected === null ? page.threads : [...page.threads, selected]);
     setBefore(page.hasMore === true ? page.threads.at(-1) : undefined);
   }, []);
+  const mergeList = useCallback((page: ThreadResponse) => {
+    setThreads((previous) => appendThreads(previous, page.threads));
+    setBefore(page.hasMore === true ? page.threads.at(-1) : undefined);
+  }, []);
   const loadMore = async (): Promise<void> => {
     if (status === "loading" || before === undefined) {
       return;
@@ -52,6 +56,7 @@ export const useThreadHistory = () => {
     threads,
     setThreads,
     replacePage,
+    mergeList,
     loadMore,
     moreError: status === "error",
     hasMore: before !== undefined,

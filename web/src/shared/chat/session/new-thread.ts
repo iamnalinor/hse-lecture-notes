@@ -21,13 +21,7 @@ Leaves the thread on screen for an empty one: stream, run, messages and the page
 With `isCarryingDraft` the unsent draft (text, quote) of the thread on screen moves to the new one; with no
 thread on screen the draft of the new chat stays as it is.
 */
-export const startNewThread = (
-  a: ThreadLeaving,
-  {
-    isCancellingLoad,
-    isCarryingDraft = false,
-  }: { readonly isCancellingLoad: boolean; readonly isCarryingDraft?: boolean },
-): void => {
+export const startNewThread = (a: ThreadLeaving, isCarryingDraft = false): void => {
   const { thr } = a;
   if (!isCarryingDraft) {
     detachThread(a, true);
@@ -36,26 +30,11 @@ export const startNewThread = (
   } else {
     detachThread(a, true, thr.activeThreadId);
   }
-  if (isCancellingLoad) {
-    thr.invalidateLoad();
-  }
+  thr.invalidateLoad();
   thr.setPollRunId(null);
   thr.setIsStreaming(false);
   thr.setActiveThreadId(null);
   thr.setMessages([]);
-};
-
-/**
-Leaves the thread on screen for a new one without touching a load under way: a closed panel opens
-on a new thread (a thread without messages is kept: it is the new one already). The page forgets
-its saved thread, so opening restores «no thread» and the history list, not the last thread.
-*/
-export const startFreshThread = (a: ThreadLeaving): void => {
-  const { thr } = a;
-  if (thr.activeThreadId !== null && thr.messages.length === 0 && !thr.isThreadLoading) {
-    return;
-  }
-  startNewThread(a, { isCancellingLoad: false });
 };
 
 export const isContextLimited = (thr: ThreadLeaving["thr"]): boolean =>

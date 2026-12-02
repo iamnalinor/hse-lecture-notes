@@ -66,7 +66,9 @@ export const FragmentView = ({
 
   return (
     <ReaderContext value={context}>
-      <div className="prose-notes">{content}</div>
+      <div className="prose-notes" data-preview-doc-id={nested ? docId : undefined}>
+        {content}
+      </div>
     </ReaderContext>
   );
 };

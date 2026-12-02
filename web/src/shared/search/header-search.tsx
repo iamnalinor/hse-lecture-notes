@@ -47,9 +47,14 @@ const useHits = (
   query: string,
   isWanted: boolean,
 ): { readonly hits: readonly SearchHit[]; readonly status: string } => {
+  const deferredQuery = useDeferredValue(query);
   // A stable `select`: the index is prepared once, not on every render.
   const index = useQuery({ ...searchIndexQuery, enabled: isWanted, select: prepareIndex });
   const labels = useQuery({ ...labelIndexQuery, enabled: isWanted });
+  // The field updates before the deferred results, and stale links must not be selectable.
+  if (deferredQuery !== query) {
+    return { hits: [], status: "Ищем…" };
+  }
   if (index.isError || labels.isError) {
     return { hits: [], status: "Не удалось загрузить поиск. Проверь подключение." };
   }
@@ -246,7 +251,7 @@ export const HeaderSearch = () => {
   const magnifierRef = useRef<HTMLButtonElement>(null);
   const isPhone = useIsMatching(PHONE_QUERY);
   const [state, setState] = useSearchState();
-  const { hits, status } = useHits(useDeferredValue(state.query), state.isWanted);
+  const { hits, status } = useHits(state.query, state.isWanted);
   const shown = Math.min(hits.length, state.limit);
   const { close, dismiss, fold } = useFolding(
     setState,

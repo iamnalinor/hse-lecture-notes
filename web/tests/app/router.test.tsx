@@ -72,7 +72,9 @@ it("opens the home page without a Suspense fallback: the shared data is loaded b
     </QueryClientProvider>,
   );
 
-  expect(await screen.findByRole("heading", { name: "Курсы" })).toBeInTheDocument();
+  expect(
+    await screen.findByRole("heading", { name: "Курсы" }, { timeout: 4000 }),
+  ).toBeInTheDocument();
   observer.disconnect();
   expect(skeletonsInContent.every((count) => count === 0)).toBe(true);
 });

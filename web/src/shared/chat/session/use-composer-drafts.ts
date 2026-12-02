@@ -2,7 +2,11 @@ import { useEffect, useState } from "react";
 
 import type { ChatQuote, ChatUser } from "#web/domain/chat/model.ts";
 
-import type { UnsentQuestion } from "../stream/types.ts";
+import { readStoredAuth } from "#web/api/chat/storage.ts";
+
+import type { SendArgs, UnsentQuestion } from "../stream/types.ts";
+
+import { makeUserMsg } from "../stream/helpers.ts";
 
 type Draft = {
   readonly text: string;
@@ -16,6 +20,7 @@ type Store = {
   readonly page: string;
   readonly revision: number;
   readonly drafts: ReadonlyMap<string, Draft>;
+  readonly unconfirmed: ReadonlyMap<string, readonly UnsentQuestion[]>;
   readonly migration: null | { threadId: null | string; resume: null | UnsentQuestion };
 };
 const initial = (owner: null | number, page: string): Store => ({
@@ -23,6 +28,7 @@ const initial = (owner: null | number, page: string): Store => ({
   page,
   revision: 0,
   drafts: new Map(),
+  unconfirmed: new Map(),
   migration: null,
 });
 const scope = (page: string, threadId: null | string) => JSON.stringify([page, threadId]);
@@ -139,12 +145,15 @@ const splitCarried = (old: Draft): null | { readonly fresh: Draft; readonly left
   };
 };
 
-const leaveThread = (prev: Store, newChat: null | { carryFrom: string | undefined }): Store => {
+const leaveThread = (
+  prev: Store,
+  newChat: null | { carryFrom: string | undefined; page: string },
+): Store => {
   const next = { ...prev, revision: prev.revision + 1, migration: null };
   if (newChat === null) {
     return next;
   }
-  const freshKey = scope(prev.page, null);
+  const freshKey = scope(newChat.page, null);
   const cleared = changeDraft(next, freshKey, empty);
   if (newChat.carryFrom === undefined) {
     return cleared;
@@ -157,69 +166,146 @@ const leaveThread = (prev: Store, newChat: null | { carryFrom: string | undefine
     : changeDraft(changeDraft(cleared, fromKey, carried.left), freshKey, carried.fresh);
 };
 
-export const useComposerDrafts = (page: string, user: ChatUser | null) => {
-  const owner = user?.id ?? null;
+const useDraftStore = (page: string, owner: null | number) => {
+  const [interrupted, setInterrupted] = useState<null | {
+    owner: number;
+    key: string;
+    message: UnsentQuestion;
+  }>(null);
   const [store, setStore] = useState(() => carriedOrInitial(owner, page));
   useEffect(() => {
     carried.store = store;
   }, [store]);
   if (store.owner !== owner) {
     setStore(initial(owner, page));
+  } else if (
+    owner !== null &&
+    interrupted?.owner === owner &&
+    readStoredAuth().user?.id === owner
+  ) {
+    const current = store.drafts.get(interrupted.key) ?? empty;
+    const { message } = interrupted;
+    const recovered = isEmpty(current)
+      ? { ...current, text: message.contentTex, quote: message.quote }
+      : { ...current, unsent: message };
+    setStore(changeDraft(store, interrupted.key, recovered));
+    setInterrupted(null);
   } else if (store.page !== page) {
     setStore({ ...store, page, revision: store.revision + 1, migration: null });
   }
 
-  const forThread = (threadId: null | string) => {
-    const key = scope(page, threadId);
-    const target = { key, page, threadId };
-    const draft = store.drafts.get(key) ?? empty;
-    const update = (apply: (current: Draft) => Draft) => {
-      setStore((prev) =>
-        prev.owner === owner ? changeDraft(prev, key, apply(prev.drafts.get(key) ?? empty)) : prev,
+  return { owner, store, setStore, interrupted, setInterrupted };
+};
+
+const updateUnconfirmedFor =
+  ({ owner, setStore }: ReturnType<typeof useDraftStore>, key: string) =>
+  (requestId: string, message?: UnsentQuestion) => {
+    setStore((prev) => {
+      if (prev.owner !== owner || (message === undefined && !prev.unconfirmed.has(key))) {
+        return prev;
+      }
+      const remaining = (prev.unconfirmed.get(key) ?? []).filter(
+        (m) => m.pendingRequestId !== requestId,
       );
-    };
-    return {
-      ...draft,
-      setDraft: (text: string) => {
-        update((current) => ({ ...current, text, draftError: null }));
-      },
-      setQuote: (quote: ChatQuote | null) => {
-        update((current) => ({ ...current, quote, draftError: null }));
-      },
-      setUnsent: (unsent: null | UnsentQuestion) => {
-        update((current) =>
-          unsent === null && typeof current.unsent?.errorMessage === "string"
-            ? current
-            : { ...current, unsent },
-        );
-      },
-      rejectQuote: (message: UnsentQuestion) => {
-        update((current) => rejectQuote(current, message));
-      },
-      editUnsent: () => {
-        update(editUnsent);
-      },
-      restoreRejectedDraft: (text: string, quote: ChatQuote | null) => {
-        update((current) => (isEmpty(current) ? { ...current, text, quote } : current));
-      },
-      assignThread: (id: string) => {
-        if (threadId !== null) {
-          return;
-        }
-        setStore((prev) => (prev.owner === owner ? assignThread(prev, target, id) : prev));
-      },
-      onLogin: (account: ChatUser) => {
-        if (owner !== null) {
-          return;
-        }
-        setStore((prev) =>
-          migrateGuestDraft(prev, account, { ...target, revision: store.revision }),
-        );
-      },
-    };
+      const unconfirmed = new Map(prev.unconfirmed);
+      if (message !== undefined) {
+        remaining.push(message);
+      }
+      if (remaining.length === 0) {
+        unconfirmed.delete(key);
+      } else {
+        unconfirmed.set(key, remaining);
+      }
+      return { ...prev, unconfirmed };
+    });
+  };
+
+const draftForThread = (state: ReturnType<typeof useDraftStore>, target: DraftScope) => {
+  const { owner, store, setStore, interrupted, setInterrupted } = state;
+  const { key, threadId } = target;
+  const draft = store.drafts.get(key) ?? empty;
+  const update = (apply: (current: Draft) => Draft) => {
+    setStore((prev) =>
+      prev.owner === owner ? changeDraft(prev, key, apply(prev.drafts.get(key) ?? empty)) : prev,
+    );
   };
   return {
-    forThread,
+    ...draft,
+    draftError:
+      draft.draftError ??
+      (owner === null && interrupted !== null
+        ? "Вход завершился. Войди в прежний аккаунт, чтобы вернуться к вопросу."
+        : null),
+    rememberInterrupted: (args: SendArgs) => {
+      if (owner !== null) {
+        setInterrupted({
+          owner,
+          key,
+          message: {
+            ...makeUserMsg(args.text, args.quote, args.docContext),
+            threadId,
+            status: "error",
+            errorMessage: "Вход завершился.",
+          },
+        });
+      }
+    },
+    unconfirmed: store.unconfirmed.get(key) ?? [],
+    updateUnconfirmed: updateUnconfirmedFor(state, key),
+    invalidateAnswerQuote: (quote: ChatQuote) => {
+      update((current) =>
+        current.quote === quote
+          ? {
+              ...current,
+              quote: null,
+              draftError: "Ответ изменился. Выдели фрагмент для цитаты заново.",
+            }
+          : current,
+      );
+    },
+    setDraft: (text: string) => {
+      update((current) => ({ ...current, text, draftError: null }));
+    },
+    setQuote: (quote: ChatQuote | null) => {
+      update((current) => ({ ...current, quote, draftError: null }));
+    },
+    setUnsent: (unsent: null | UnsentQuestion) => {
+      update((current) =>
+        unsent === null && typeof current.unsent?.errorMessage === "string"
+          ? current
+          : { ...current, unsent },
+      );
+    },
+    rejectQuote: (message: UnsentQuestion) => {
+      update((current) => rejectQuote(current, message));
+    },
+    editUnsent: () => {
+      update(editUnsent);
+    },
+    restoreRejectedDraft: (text: string, quote: ChatQuote | null) => {
+      update((current) => (isEmpty(current) ? { ...current, text, quote } : current));
+    },
+    assignThread: (id: string) => {
+      if (threadId !== null) {
+        return;
+      }
+      setStore((prev) => (prev.owner === owner ? assignThread(prev, target, id) : prev));
+    },
+    onLogin: (account: ChatUser) => {
+      if (owner !== null) {
+        return;
+      }
+      setStore((prev) => migrateGuestDraft(prev, account, { ...target, revision: store.revision }));
+    },
+  };
+};
+
+export const useComposerDrafts = (page: string, user: ChatUser | null) => {
+  const state = useDraftStore(page, user?.id ?? null);
+  const { store, setStore } = state;
+  return {
+    forThread: (threadId: null | string, draftPage = page) =>
+      draftForThread(state, { key: scope(draftPage, threadId), page: draftPage, threadId }),
     migration: store.migration,
     clearResume: () => {
       setStore((prev) =>
@@ -229,8 +315,8 @@ export const useComposerDrafts = (page: string, user: ChatUser | null) => {
       );
     },
     /** `carryFrom`: the new chat takes the text and quote of that thread's draft, which is removed. */
-    leaveThread: (isNewChat: boolean, carryFrom?: string) => {
-      setStore((prev) => leaveThread(prev, isNewChat ? { carryFrom } : null));
+    leaveThread: (isNewChat: boolean, carryFrom?: string, newPage = page) => {
+      setStore((prev) => leaveThread(prev, isNewChat ? { carryFrom, page: newPage } : null));
     },
   };
 };

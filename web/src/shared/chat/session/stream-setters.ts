@@ -9,6 +9,8 @@ export const streamSetters = (
   thr: ReturnType<typeof useThreadState>,
 ): StreamStateSetters => {
   return {
+    rememberInterrupted: composer.rememberInterrupted,
+    updateUnconfirmed: composer.updateUnconfirmed,
     restoreRejectedDraft: composer.restoreRejectedDraft,
     rejectQuote: composer.rejectQuote,
     setUnsent: composer.setUnsent,

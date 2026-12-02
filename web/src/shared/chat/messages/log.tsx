@@ -70,7 +70,11 @@ export const ChatLog = ({
       <EarlierMessagesButton />
       {chat.messages.map((message) => (
         <ChatMessageView
-          canRetry={canRetry && message === last}
+          canRetry={
+            canRetry &&
+            (message === last ||
+              (message.role === "user" && typeof message.pendingRequestId === "string"))
+          }
           isBackgroundResponse={chat.isStreaming && !chat.canStop && message === last}
           isCheckingBrowser={chat.isCheckingBrowser && message === last}
           isRetrying={chat.isStreaming && message === last && message.status === "error"}

@@ -52,3 +52,36 @@ it("keeps the citation preview open when the pointer moves onto the card", () =>
     vi.useRealTimers();
   }
 });
+
+it("closes a preview when its source message is removed", async () => {
+  vi.useFakeTimers();
+  const panel = document.createElement("div");
+  document.body.append(panel);
+  try {
+    const link = document.createElement("a");
+    link.dataset["ref"] = "theorem";
+    panel.append(link);
+    render(
+      <>
+        <section id="theorem">
+          <p>Формулировка</p>
+          <p>Доказательство</p>
+        </section>
+        <ChatRefPreview onJumpToBlock={vi.fn()} panelElement={panel} />
+      </>,
+    );
+    fireEvent.focusIn(link);
+    act(() => {
+      vi.advanceTimersByTime(200);
+    });
+    expect(screen.getByRole("tooltip")).toBeVisible();
+    await act(async () => {
+      link.remove();
+      await Promise.resolve();
+    });
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  } finally {
+    panel.remove();
+    vi.useRealTimers();
+  }
+});

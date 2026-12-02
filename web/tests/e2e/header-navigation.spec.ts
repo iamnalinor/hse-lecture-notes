@@ -32,9 +32,26 @@ const openLecture = async (page: Page): Promise<void> => {
       },
     }),
   );
+  await page.route("**/data/index.json", (route) =>
+    route.fulfill({
+      json: {
+        algebra: Object.fromEntries(
+          [
+            { id: "ex:second", name: "Пример", number: "2.1", type: "example" },
+            { id: "eq:inner", name: "Формула", number: "2.2", type: "equation" },
+          ].map((label) => [label.id, { ...label, lecture: 2, title: "", week_id: "02_test" }]),
+        ),
+      },
+    }),
+  );
   await page.route("**/data/algebra/*/fragment.html", (route) =>
     route.fulfill({
-      body: '<section id="section" style="min-height: 1200px"><h2>Раздел</h2></section>',
+      body: String.raw`<section id="section"><h2>Раздел</h2><details><summary>Доказательство</summary><p>Текст доказательства.</p></details>
+        <p><a class="ref" data-ref="ex:second" href="${SECOND}#ex:second">Пример из второй лекции</a></p>
+        <div style="height: 1500px"></div><p id="later-example">Далёкий пример</p><div style="height: 800px"></div>
+        <div id="ex:second"><p><span>Текст для выделения</span> <a class="ref" data-ref="eq:inner" href="#eq:inner">Номер формулы</a></p></div>
+        <p id="eq:inner">Сама формула <span class="math inline">\frac{${"x^2 + ".repeat(24)}1}{1}</span></p>
+      </section>`,
       contentType: "text/html",
     }),
   );
@@ -58,7 +75,7 @@ test.use({ colorScheme: "light", reducedMotion: "no-preference" });
 test.describe("phone header", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { height: 740, width: 390 } });
 
-  test("changing theme plays the reveal and keeps the scrolled header pinned with a shorter viewport", async ({
+  test("changing theme keeps the scrolled lecture header pinned and its links interactive", async ({
     page,
   }) => {
     await countViewTransitions(page);
@@ -71,7 +88,7 @@ test.describe("phone header", () => {
       .toBeGreaterThan(100);
     await page.getByRole("button", { name: "Темная тема" }).tap();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    await expect(page.locator("html")).toHaveAttribute("data-test-transitions", "1");
+    await expect(page.locator("html")).not.toHaveAttribute("data-test-transitions");
     await expect
       .poll(async () => (await page.locator("[data-site-header]").boundingBox())?.y)
       .toBe(0);
@@ -84,7 +101,8 @@ test("a burst of theme activations starts only one desktop transition", async ({
     errors.push(error);
   });
   await countViewTransitions(page);
-  await openLecture(page);
+  await mockSiteData(page);
+  await page.goto("/");
   await page.getByRole("button", { name: "Темная тема" }).evaluate((button) => {
     for (let i = 0; i < 12; i++) {
       button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -108,4 +126,108 @@ test("neighbor arrows and cards open lectures without a return bar", async ({ pa
   await expect(page).toHaveURL(FIRST);
   await expect(page.locator("[data-page]")).toHaveCSS("opacity", "1");
   await expect(returnBar).toHaveCount(0);
+});
+
+test("typing in the sticky search field keeps the lecture scroll position", async ({ page }) => {
+  await openLecture(page);
+  await page.evaluate(() => {
+    globalThis.scrollTo({ top: 650, behavior: "instant" });
+  });
+  const before = await page.evaluate(() => globalThis.scrollY);
+  expect(before).toBeGreaterThan(500);
+  await page.keyboard.press("Control+k");
+  await page.keyboard.type("матрица");
+  await expect(page.getByRole("combobox", { name: "Поиск по конспектам" })).toHaveValue("матрица");
+  await page.keyboard.press("Escape");
+  expect(await page.evaluate(() => globalThis.scrollY)).toBe(before);
+});
+
+test("a direct lecture link does not reuse the previous document's saved scroll", async ({
+  page,
+}) => {
+  await openLecture(page);
+  await page.evaluate(() => {
+    globalThis.scrollTo({ top: 350, behavior: "instant" });
+  });
+  await page.goto(`${SECOND}#later-example`);
+  const target = page.locator("#later-example");
+  await expect(target).toHaveClass(/\bflash\b/u);
+  await expect(target).not.toHaveClass(/\bflash\b/u);
+  await expect(target).toBeInViewport();
+  expect((await target.boundingBox())?.y).toBeGreaterThanOrEqual(60);
+  await page.evaluate(() => {
+    globalThis.scrollTo({ top: 350, behavior: "instant" });
+  });
+  await page.reload();
+  await expect(target).toHaveClass(/\bflash\b/u);
+  await expect(target).not.toHaveClass(/\bflash\b/u);
+  await expect(target).toBeInViewport();
+});
+
+test("reduced motion makes reading disclosures open and close without animation", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openLecture(page);
+  const details = page.locator("details").filter({ hasText: "Текст доказательства." });
+  await expect(details).toHaveCount(1);
+  for (const isOpen of [false, true]) {
+    await details.evaluate((el, value) => el.toggleAttribute("open", value), isOpen);
+    expect(
+      await details.evaluate((el) => getComputedStyle(el, "::details-content").transitionDuration),
+    ).toBe("0s");
+  }
+});
+
+test("selecting text in a source card stays on the page and a nested link opens its own target", async ({
+  page,
+}) => {
+  await openLecture(page);
+  await page.getByRole("link", { name: "Пример из второй лекции" }).hover();
+  const card = page.getByRole("tooltip");
+  const text = card.getByText("Текст для выделения");
+  await expect(text).toBeVisible();
+  await text.evaluate((el) => {
+    const selection = globalThis.getSelection();
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  await expect(page).toHaveURL(FIRST);
+  await card.getByRole("link", { name: "Номер формулы" }).click();
+  await expect(page).toHaveURL(`${SECOND}#eq:inner`);
+});
+
+test("touch exit does not close an open source card", async ({ browser }) => {
+  const page = await browser.newPage({ hasTouch: true, isMobile: true });
+  try {
+    await openLecture(page);
+    await page.getByRole("link", { name: "Пример из второй лекции" }).tap();
+    const card = page.getByRole("tooltip");
+    await expect(card).toBeVisible();
+    await card.dispatchEvent("pointerout", { pointerType: "touch", relatedTarget: null });
+    await page.evaluate(
+      async () => await new Promise((resolve) => globalThis.setTimeout(resolve, 220)),
+    );
+    await expect(card).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(card).not.toBeVisible();
+  } finally {
+    await page.close();
+  }
+});
+
+test("a long inline formula on a phone scrolls independently of the lecture", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 760 });
+  await openLecture(page);
+  const formula = page.locator("#eq\\:inner .math-inline");
+  await formula.scrollIntoViewIfNeeded();
+  const scroll = await formula.evaluate((el) => {
+    el.scrollTo({ left: el.scrollWidth, behavior: "instant" });
+    return { formula: el.scrollLeft, page: document.documentElement.scrollLeft };
+  });
+  expect(scroll.formula).toBeGreaterThan(100);
+  expect(scroll.page).toBe(0);
 });

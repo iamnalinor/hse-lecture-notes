@@ -2,9 +2,13 @@ import { readStoredAuth } from "./storage.ts";
 
 const attemptStop = async (
   url: string,
-  headers: Headers,
+  readHeaders: () => Headers | null,
 ): Promise<"accepted" | "rejected" | "transient"> => {
   try {
+    const headers = readHeaders();
+    if (headers === null) {
+      return "rejected";
+    }
     const response = await fetch(url, {
       method: "POST",
       headers,
@@ -23,15 +27,15 @@ const attemptStop = async (
   }
 };
 
-const isStopAccepted = async (url: string, headers: Headers): Promise<boolean> => {
-  const first = await attemptStop(url, headers);
+const isStopAccepted = async (url: string, readHeaders: () => Headers | null): Promise<boolean> => {
+  const first = await attemptStop(url, readHeaders);
   if (first !== "transient") {
     return first === "accepted";
   }
   await new Promise<void>((resolve) => {
     setTimeout(resolve, 250);
   });
-  const second = await attemptStop(url, headers);
+  const second = await attemptStop(url, readHeaders);
   return second === "accepted";
 };
 
@@ -40,11 +44,18 @@ export const createStopController = (
   browserToken: string,
   onStopError: (message: null | string) => void,
 ) => {
-  const headers = new Headers({ "X-Browser-Token": browserToken });
-  const { sessionToken } = readStoredAuth();
-  if (sessionToken !== null) {
-    headers.set("X-Session-Token", sessionToken);
-  }
+  const owner = readStoredAuth();
+  const readHeaders = (): Headers | null => {
+    const current = readStoredAuth();
+    if (current.user?.id !== owner.user?.id || current.browserToken !== owner.browserToken) {
+      return null;
+    }
+    const headers = new Headers({ "X-Browser-Token": browserToken });
+    if (current.sessionToken !== null) {
+      headers.set("X-Session-Token", current.sessionToken);
+    }
+    return headers;
+  };
   let runId: null | string = null;
   let state: "accepted" | "failed" | "idle" | "requested" | "sending" = "idle";
   const sendIfReady = async (): Promise<void> => {
@@ -54,7 +65,7 @@ export const createStopController = (
     state = "sending";
     const isAccepted = await isStopAccepted(
       `${apiUrl}/v1/runs/${encodeURIComponent(runId)}/stop`,
-      headers,
+      readHeaders,
     );
     state = isAccepted ? "accepted" : "failed";
     onStopError(isAccepted ? null : "Не удалось остановить ответ. Нажми «Остановить» еще раз.");

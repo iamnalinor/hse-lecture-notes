@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { fetchChatRunStatus, fetchChatThread, type ThreadResponse } from "#web/api/chat/client.ts";
+import type { ChatMessage } from "#web/domain/chat/model.ts";
+
+import { fetchChatThread, type ThreadResponse } from "#web/api/chat/client.ts";
 import { readPageThread, readStoredAuth, savePageThread } from "#web/api/chat/storage.ts";
-import { type ChatMessage, nextRunPollDelayMs } from "#web/domain/chat/model.ts";
 
 import { useEarlierMessages } from "./use-earlier-messages.ts";
+import { useRunStatusPoller } from "./use-run-status.ts";
 import { useThreadHistory } from "./use-thread-history.ts";
 
 /** `superseded`: a newer load took over, so this one's outcome is not the reader's concern. */
@@ -19,7 +21,9 @@ const readThread = async (threadId?: null | string): Promise<null | ThreadRespon
 };
 
 const usePageState = (pageKey: string, isConfigured: boolean, isOpen: boolean) => {
-  const [threadId, setThreadId] = useState<null | string>(null);
+  const [threadId, setThreadId] = useState<null | string>(() =>
+    isConfigured && readStoredAuth().browserToken !== null ? readPageThread(pageKey) : null,
+  );
   const [messages, setMessages] = useState<readonly ChatMessage[]>([]);
   const [isStreaming, setIsStreaming] = useState(false);
   const [isThreadLoading, setIsThreadLoading] = useState(
@@ -190,6 +194,57 @@ const useThreadView = (
   return { showThread, retryThread, openThread };
 };
 
+const useThreadRequests = (
+  page: ReturnType<typeof usePageState>,
+  history: ReturnType<typeof useThreadHistory>,
+  earlier: ReturnType<typeof useEarlierMessages>,
+) => {
+  const { setCursor, cancelEarlier } = earlier;
+  const { setIsThreadLoading, setIsThreadFailed } = page;
+  const requestRef = useRef(0);
+  const listOnlyRequestRef = useRef<null | number>(null);
+  const { mergeList } = history;
+  const invalidateLoad = useCallback(() => {
+    requestRef.current += 1;
+    cancelEarlier();
+    setIsThreadLoading(false);
+    setIsThreadFailed(false);
+  }, [cancelEarlier, setIsThreadFailed, setIsThreadLoading]);
+  const applyPage = useApplyPage(page, history.replacePage, setCursor);
+  const loadThread = useCallback(
+    async (requestedThreadId?: null | string, isBackground = false): Promise<ThreadLoadResult> => {
+      const request = ++requestRef.current;
+      cancelEarlier();
+      setIsThreadLoading(!isBackground);
+      setIsThreadFailed(false);
+      const data = await readThread(requestedThreadId);
+      if (request !== requestRef.current) {
+        if (
+          data !== null &&
+          listOnlyRequestRef.current === request &&
+          requestRef.current === request + 1
+        ) {
+          mergeList(data);
+        }
+        return "superseded";
+      }
+      setIsThreadLoading(false);
+      if (data === null) {
+        return "unavailable";
+      }
+      applyPage(data, requestedThreadId);
+      return "loaded";
+    },
+    [applyPage, cancelEarlier, mergeList, setIsThreadFailed, setIsThreadLoading],
+  );
+  const startFresh = () => {
+    listOnlyRequestRef.current = requestRef.current;
+    invalidateLoad();
+    setCursor(null);
+  };
+  return { requestRef, loadThread, invalidateLoad, startFresh };
+};
+
 type ThreadStateOptions = {
   readonly readingSource: boolean;
   readonly isOpen: boolean;
@@ -207,36 +262,25 @@ export const useThreadState = ({
   const history = useThreadHistory();
   const page = usePageState(pageKey, isConfigured, isOpen || readingSource);
   const earlier = useEarlierMessages(page.setMessages);
-  const { setCursor, cancelEarlier } = earlier;
-  const { setIsThreadLoading, setIsThreadFailed } = page;
-  const requestRef = useRef(0);
-  const invalidateLoad = useCallback(() => {
-    requestRef.current += 1;
-    cancelEarlier();
-    setIsThreadLoading(false);
-    setIsThreadFailed(false);
-  }, [cancelEarlier, setIsThreadFailed, setIsThreadLoading]);
-  const applyPage = useApplyPage(page, history.replacePage, setCursor);
-  const loadThread = useCallback(
-    async (requestedThreadId?: null | string): Promise<ThreadLoadResult> => {
-      const request = ++requestRef.current;
-      cancelEarlier();
-      setIsThreadLoading(true);
-      setIsThreadFailed(false);
-      const data = await readThread(requestedThreadId);
-      if (request !== requestRef.current) {
-        return "superseded";
-      }
-      setIsThreadLoading(false);
-      if (data === null) {
-        return "unavailable";
-      }
-      applyPage(data, requestedThreadId);
-      return "loaded";
-    },
-    [applyPage, cancelEarlier, setIsThreadFailed, setIsThreadLoading],
+  const { requestRef, loadThread, invalidateLoad, startFresh } = useThreadRequests(
+    page,
+    history,
+    earlier,
   );
-  const { showThread, retryThread, openThread } = useThreadView(loadThread, page, setCursor);
+  const { showThread, retryThread, openThread } = useThreadView(
+    loadThread,
+    page,
+    earlier.setCursor,
+  );
+  useEffect(() => {
+    if (!isOpen || !page.isThreadFailed) {
+      return;
+    }
+    globalThis.addEventListener("online", retryThread);
+    return () => {
+      globalThis.removeEventListener("online", retryThread);
+    };
+  }, [isOpen, page.isThreadFailed, retryThread]);
   useRunStatusPoller({
     runId: page.isThreadLoading ? null : page.pollRunId,
     threadId: page.activeThreadId,
@@ -258,49 +302,9 @@ export const useThreadState = ({
     openThread,
     retryThread,
     canStop: page.isStreaming && page.pollRunId === null,
-    invalidateLoad: () => {
-      invalidateLoad();
-      setCursor(null);
-    },
+    invalidateLoad: startFresh,
     earlierStatus: earlier.status,
     hasEarlier: page.activeThreadId !== null && earlier.cursor !== null,
     loadEarlier: () => earlier.load(page.activeThreadId),
   };
-};
-
-type PollTarget = {
-  readonly runId: null | string;
-  readonly threadId: null | string;
-  readonly loadThread: (threadId: null | string) => Promise<ThreadLoadResult>;
-};
-
-const useRunStatusPoller = ({ runId, threadId, loadThread }: PollTarget): void => {
-  useEffect(() => {
-    if (runId === null) {
-      return;
-    }
-    let isActive = true;
-    let attempt = 0;
-    let timer: ReturnType<typeof globalThis.setTimeout>;
-    const tick = async (): Promise<void> => {
-      if (!document.hidden) {
-        try {
-          const status = await fetchChatRunStatus(runId);
-          if (isActive && status?.status !== "running") {
-            await loadThread(threadId);
-          }
-        } catch {
-          // A temporary connection error leaves the saved run eligible for the next poll.
-        }
-      }
-      if (isActive) {
-        timer = globalThis.setTimeout(() => void tick(), nextRunPollDelayMs(++attempt));
-      }
-    };
-    timer = globalThis.setTimeout(() => void tick(), nextRunPollDelayMs(0));
-    return () => {
-      isActive = false;
-      globalThis.clearTimeout(timer);
-    };
-  }, [loadThread, runId, threadId]);
 };

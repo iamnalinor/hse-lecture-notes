@@ -270,3 +270,51 @@ it("leaves a permanent stop refusal retryable and suppresses a late error after 
   await late.promise;
   expect(listeners.onStopError).toHaveBeenCalledTimes(1);
 });
+
+it("authenticates stop with the renewed session for the same account", async () => {
+  seedChatAuth({ browserToken: "b", sessionToken: "old", user: { id: 1, name: "One" } });
+  try {
+    const { stream, post, write } = start();
+    seedChatAuth({ sessionToken: "new" });
+    stream.stop();
+    await write(meta);
+    await vi.waitFor(() => {
+      expect(post).toHaveBeenCalledTimes(2);
+    });
+    expect(new Headers(post.mock.calls[1]?.[1]?.headers).get("X-Session-Token")).toBe("new");
+  } finally {
+    localStorage.clear();
+  }
+});
+
+it("reports an admission refusal to the detached draft after leaving the conversation", async () => {
+  const delayed = Promise.withResolvers<Response>();
+  vi.stubGlobal("fetch", () => delayed.promise);
+  const listeners = { ...callbacks(), onDetachedRejection: vi.fn() };
+  const stream = openChatMessageStream(api, params, listeners);
+  stream.disconnect();
+  const error = { type: "error", code: "invalid_quote", message: "Выдели фрагмент заново." };
+  delayed.resolve(Response.json(error, { status: 400 }));
+  await vi.waitFor(() => {
+    expect(listeners.onDetachedRejection).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ code: "invalid_quote" }),
+    );
+  });
+  expect(listeners.onError).not.toHaveBeenCalled();
+});
+
+it("does not use another account to stop the original run", async () => {
+  seedChatAuth({ browserToken: "b", sessionToken: "first", user: { id: 1, name: "One" } });
+  try {
+    const { stream, post, write, listeners } = start();
+    seedChatAuth({ sessionToken: "second", user: { id: 2, name: "Two" } });
+    stream.stop();
+    await write(meta);
+    await vi.waitFor(() => {
+      expect(listeners.onStopError).toHaveBeenCalledOnce();
+    });
+    expect(post).toHaveBeenCalledOnce();
+  } finally {
+    localStorage.clear();
+  }
+});

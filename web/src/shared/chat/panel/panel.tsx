@@ -6,6 +6,7 @@ import { useNavigate } from "react-router";
 import { labelIndexQuery } from "#web/api/queries.ts";
 import { paths } from "#web/domain/paths.ts";
 import { findMaterialTarget, openTargetDetails } from "#web/shared/ui/dom.ts";
+import { flashTarget } from "#web/shared/ui/flash-target.ts";
 
 import { ChatComposer } from "../composer/composer.tsx";
 import { ChatLog } from "../messages/log.tsx";
@@ -24,10 +25,14 @@ const isReducedMotion = (): boolean =>
 
 const highlightTargetBlock = (target: Element): void => {
   openTargetDetails(target);
-  target.scrollIntoView({ behavior: isReducedMotion() ? "auto" : "smooth", block: "center" });
-  target.classList.remove("ai-flash-block");
-  target.getBoundingClientRect();
-  target.classList.add("ai-flash-block");
+  const { top, bottom } = target.getBoundingClientRect();
+  // Distant offscreen blocks get their real heights during layout, which moves a smooth scroll's endpoint.
+  const isOffscreen = top >= globalThis.innerHeight || bottom <= 0;
+  target.scrollIntoView({
+    behavior: isOffscreen || isReducedMotion() ? "instant" : "smooth",
+    block: "center",
+  });
+  flashTarget(target, "ai-flash-block", 1600);
 };
 
 type EscHandlerDeps = {
@@ -251,7 +256,13 @@ export const ChatPanel = ({
         </aside>,
         document.body,
       )}
-      <ChatRefPreview onJumpToBlock={followSource} panelElement={panelEl} />
+      {chat.isOpen && (
+        <ChatRefPreview
+          key={JSON.stringify([chat.docContext.course, chat.docContext.docId, chat.activeThreadId])}
+          onJumpToBlock={followSource}
+          panelElement={panelEl}
+        />
+      )}
     </>
   );
 };

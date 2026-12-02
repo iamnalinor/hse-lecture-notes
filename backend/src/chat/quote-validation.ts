@@ -55,16 +55,30 @@ function stripTexMarkupForFallback(input: string): string {
 function hasOrderedWordCoverage(haystack: string, needle: string): boolean {
   const words = needle.match(/[a-zа-яё0-9]{3,}/gi) ?? [];
   if (words.length < 3) return false;
-  let pos = 0;
-  let matched = 0;
-  for (const w of words) {
-    const idx = haystack.indexOf(w, pos);
-    if (idx !== -1) {
-      matched += 1;
-      pos = idx + w.length;
+  const source = haystack.match(/[a-zа-яё0-9]{3,}/gi) ?? [];
+  const required = Math.ceil(words.length * 0.8);
+  const firstWords = words.slice(0, Math.min(4, words.length - required + 1));
+  // Rendered references and source markup can add words on either side. An unmatched word
+  // must not jump to its next occurrence several pages later and lose the rest of the selection.
+  const maxWordGap = 8;
+  for (let start = 0; start + required <= source.length; start++) {
+    const first = firstWords.indexOf(source[start]!);
+    if (first === -1) continue;
+    let position = start + 1;
+    let matched = 1;
+    for (let i = first + 1; i < words.length && matched + words.length - i >= required; i++) {
+      const end = Math.min(position + maxWordGap, source.length);
+      for (let next = position; next < end; next++) {
+        if (source[next] === words[i]) {
+          matched++;
+          position = next + 1;
+          break;
+        }
+      }
+      if (matched >= required) return true;
     }
   }
-  return matched / words.length >= 0.8;
+  return false;
 }
 
 function containsNormalized(haystack: string, needle: string): boolean {

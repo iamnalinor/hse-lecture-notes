@@ -6,45 +6,7 @@ import { SparklesIcon } from "../icons.tsx";
 import { useChat } from "../session/context.tsx";
 import { watchSelectionEnd } from "./events.ts";
 import { selectParagraphOnTripleClick } from "./paragraph.ts";
-
-const nodeToElement = (node: Node): Element | null =>
-  node instanceof Element ? node : node.parentElement;
-
-const expandToMath = (range: Range): Range => {
-  const cloned = range.cloneRange();
-  const k1 = nodeToElement(cloned.startContainer)?.closest(".math-inline, .math-display, .katex");
-  const k2 = nodeToElement(cloned.endContainer)?.closest(".math-inline, .math-display, .katex");
-  if (k1 !== null && k1 !== undefined) {
-    cloned.setStartBefore(k1);
-  }
-  if (k2 !== null && k2 !== undefined) {
-    cloned.setEndAfter(k2);
-  }
-  return cloned;
-};
-
-const rangeToTeX = (range: Range): string => {
-  const frag = range.cloneContents();
-  for (const mathNode of frag.querySelectorAll(".math-inline, .math-display, .katex")) {
-    const ann = mathNode.querySelector("annotation");
-    const src = ann?.textContent.trim() ?? mathNode.textContent.trim();
-    if (src === "") {
-      continue;
-    }
-    const isDisplay =
-      mathNode.classList.contains("math-display") || mathNode.closest(".katex-display") !== null;
-    mathNode.replaceWith(document.createTextNode(isDisplay ? ` $${src}$ ` : `$${src}$`));
-  }
-  for (const noise of frag.querySelectorAll(
-    'a[href^="#"]:not(.ref), .sr-only, summary, .ai-code-head',
-  )) {
-    noise.remove();
-  }
-  for (const block of frag.querySelectorAll("p, li, h1, h2, h3, h4, h5, h6, pre, .ai-math")) {
-    block.append(" ");
-  }
-  return frag.textContent.replaceAll(/\s+/g, " ").trim();
-};
+import { expandToMath, nodeToElement, rangeToTeX } from "./quote-range.ts";
 
 const readLabelledSource = (
   el: Element | null,
@@ -153,32 +115,37 @@ const computePillCoords = (
   };
 };
 
-const selectedSource = (range: Range, canQuoteMaterial: boolean, canQuoteAnswer: boolean) => {
+const selectedAnswer = (container: Element, answer: Element) => {
+  const messageId = answer.closest<HTMLElement>("[data-answer-id]")?.dataset["answerId"];
+  return messageId === undefined || container.closest(".ai-code-head") !== null
+    ? null
+    : { messageId, label: "Ответ ассистента" };
+};
+
+const selectedSource = (range: Range, docId: string, canQuoteAnswer: boolean) => {
   const container = nodeToElement(range.commonAncestorContainer);
   if (container === null) {
     return null;
   }
   const answer = container.closest(".ai-answer");
   if (answer !== null) {
-    const messageId = answer.closest<HTMLElement>("[data-answer-id]")?.dataset["answerId"];
-    return !canQuoteAnswer || messageId === undefined || container.closest(".ai-code-head") !== null
-      ? null
-      : { messageId, label: "Ответ ассистента" };
+    return canQuoteAnswer ? selectedAnswer(container, answer) : null;
   }
-  return canQuoteMaterial && container.closest(".prose-notes") !== null
+  const previewDocId =
+    container.closest<HTMLElement>("[data-preview-doc-id]")?.dataset["previewDocId"];
+  return docId !== "" &&
+    (previewDocId === undefined || previewDocId === docId) &&
+    container.closest(".prose-notes") !== null
     ? sourceOfRange(range)
     : null;
 };
 
-const computeSelPill = (
-  canQuoteMaterial: boolean,
-  canQuoteAnswer: boolean,
-): FloatingPill | null => {
+const computeSelPill = (docId: string, canQuoteAnswer: boolean): FloatingPill | null => {
   const range = getSelectionRange();
   if (range === null) {
     return null;
   }
-  const source = selectedSource(range, canQuoteMaterial, canQuoteAnswer);
+  const source = selectedSource(range, docId, canQuoteAnswer);
   if (source === null) {
     return null;
   }
@@ -209,11 +176,11 @@ const highlightQuoteRange = (range: null | Range): void => {
 const useSelectionUpdates = (
   {
     isActive,
-    canQuoteMaterial,
+    docId,
     canQuoteAnswer,
   }: {
     readonly isActive: boolean;
-    readonly canQuoteMaterial: boolean;
+    readonly docId: string;
     readonly canQuoteAnswer: boolean;
   },
   setPill: (pill: FloatingPill | null) => void,
@@ -224,21 +191,18 @@ const useSelectionUpdates = (
     }
     // The chat chunk loads after the page is painted: a selection made meanwhile fired its
     // `selectionchange` before this listener existed, so pick it up now.
-    const existing = computeSelPill(canQuoteMaterial, canQuoteAnswer);
-    if (existing !== null) {
-      setPill(existing);
-    }
+    setPill(computeSelPill(docId, canQuoteAnswer));
     return watchSelectionEnd(
       () => {
         if (globalThis.document.activeElement?.classList.contains("ai-sel-btn") !== true) {
-          setPill(computeSelPill(canQuoteMaterial, canQuoteAnswer));
+          setPill(computeSelPill(docId, canQuoteAnswer));
         }
       },
       () => {
         setPill(null);
       },
     );
-  }, [isActive, canQuoteMaterial, canQuoteAnswer, setPill]);
+  }, [isActive, docId, canQuoteAnswer, setPill]);
 };
 
 /** Exact `.ai-sel-btn` floating button from prototype.html when selecting text in notes. */
@@ -249,11 +213,12 @@ export const SelectionAskButton = ({
 }): JSX.Element | null => {
   const chat = useChat();
   const [pill, setPill] = useState<FloatingPill | null>(null);
-  const canQuoteMaterial = chat.docContext.docId !== "";
+  const { docId } = chat.docContext;
+  const canQuoteMaterial = docId !== "";
   const canQuoteAnswer = chat.isOpen && !chat.isThreadLoading && chat.activeThreadId !== null;
   const isActive = chat.isConfigured && (canQuoteMaterial || canQuoteAnswer);
 
-  useSelectionUpdates({ isActive, canQuoteMaterial, canQuoteAnswer }, setPill);
+  useSelectionUpdates({ isActive, docId, canQuoteAnswer }, setPill);
 
   useEffect(() => {
     document.addEventListener("mousedown", selectParagraphOnTripleClick, { capture: true });

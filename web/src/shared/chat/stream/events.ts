@@ -47,6 +47,12 @@ const failTurn = (
   runId: null | string,
   error: Parameters<ChatStreamCallbacks["onError"]>[0],
 ): void => {
+  if (
+    runId === null &&
+    (error.code === "context_too_large" || error.code === "question_too_long")
+  ) {
+    setters.restoreRejectedDraft(args.text, args.quote);
+  }
   if (runId === null && args.retryMessage !== undefined) {
     rollbackOptimisticTurn(setters, args);
     setters.setMessages((prev) =>
@@ -64,12 +70,6 @@ const failTurn = (
     });
     return;
   }
-  if (
-    runId === null &&
-    (error.code === "context_too_large" || error.code === "question_too_long")
-  ) {
-    setters.restoreRejectedDraft(args.text, args.quote);
-  }
   setters.setIsStreaming(false);
   setters.setMessages((prev) =>
     patchLastAssistant(prev, (m) => ({ ...m, status: "error", errorMessage: error.message })),
@@ -77,6 +77,14 @@ const failTurn = (
 };
 
 const markUnconfirmed = ({ setters, args, clientRequestId }: CallbackDeps): void => {
+  if (args.activeThreadId === null) {
+    setters.updateUnconfirmed(clientRequestId, {
+      ...makeUserMsg(args.text, args.quote, args.docContext),
+      status: "error",
+      pendingRequestId: clientRequestId,
+      threadId: null,
+    });
+  }
   setters.setIsStreaming(false);
   setters.setMessages((prev) =>
     patchLastAssistant(prev, (m) => ({
@@ -159,6 +167,7 @@ const createStreamCallbacks = (deps: CallbackDeps): ChatStreamCallbacks => {
     onMeta: (payload) => {
       const isFirstMeta = runId === null;
       runId = payload.runId;
+      setters.updateUnconfirmed(deps.clientRequestId);
       setters.setActiveThreadId(payload.threadId);
       if (payload.replayed !== true) {
         setters.setDegraded(payload.degraded);
@@ -168,7 +177,7 @@ const createStreamCallbacks = (deps: CallbackDeps): ChatStreamCallbacks => {
         setters.setMessages((prev) => resetRetryAssistant(prev, retryId));
       }
       setters.setMessages((prev) =>
-        applyMetaMessageIds(prev, {
+        applyMetaMessageIds(args.activeThreadId === null ? prev.slice(-2) : prev, {
           assistantId: payload.assistantMessageId,
           runId: payload.runId,
           userId: payload.userMessageId,
@@ -194,4 +203,19 @@ const createStreamCallbacks = (deps: CallbackDeps): ChatStreamCallbacks => {
 export const buildStreamCallbacks = (
   deps: CallbackDeps,
   isCurrent: () => boolean,
-): ChatStreamCallbacks => guardStreamCallbacks(createStreamCallbacks(deps), isCurrent);
+  isOwner: () => boolean,
+): ChatStreamCallbacks => ({
+  ...guardStreamCallbacks(createStreamCallbacks(deps), isCurrent),
+  onDetachedRejection: (error) => {
+    if (!isOwner() || error.code !== "invalid_quote" || deps.args.retryMessage !== undefined) {
+      return;
+    }
+    deps.setters.rejectQuote({
+      ...makeUserMsg(deps.args.text, null, deps.args.docContext),
+      threadId: deps.args.activeThreadId,
+      status: "error",
+      errorMessage: error.message,
+    });
+    deps.setters.updateUnconfirmed(deps.clientRequestId);
+  },
+});

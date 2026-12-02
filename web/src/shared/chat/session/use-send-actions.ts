@@ -6,6 +6,7 @@ import type { useTelegramAuthActions } from "./use-state.ts";
 import type { useThreadState } from "./use-thread-state.ts";
 
 type SendHookDeps = {
+  readonly unconfirmed: readonly UnsentQuestion[];
   readonly unsent: null | UnsentQuestion;
   readonly block: ChatBlock | null;
   readonly tgAuth: ReturnType<typeof useTelegramAuthActions>;
@@ -56,6 +57,7 @@ export const chatSendActions = ({
   quote,
   stream,
   thr,
+  unconfirmed,
   unsent,
   editUnsent,
   block,
@@ -74,23 +76,27 @@ export const chatSendActions = ({
 
   return {
     retryMessage: async (id: string) => {
-      if (unsent?.id !== id) {
+      const pending = unconfirmed.find((message) => message.id === id) ?? unsent;
+      if (pending?.id !== id) {
         await retryAnswer(id, thr, stream);
         return;
       }
-      if (block !== null || unsent.threadId !== thr.activeThreadId || isBusy(thr)) {
+      if (block !== null || pending.threadId !== thr.activeThreadId || isBusy(thr)) {
         return;
       }
-      if (unsent.errorMessage !== null) {
+      if (pending.errorMessage !== null) {
         editUnsent();
         return;
       }
       tgAuth.clearVerificationError();
       await stream.sendQuestion({
-        activeThreadId: unsent.threadId,
-        docContext: unsent.page,
-        quote: unsent.quote,
-        text: unsent.contentTex,
+        ...(typeof pending.pendingRequestId === "string" && {
+          clientRequestId: pending.pendingRequestId,
+        }),
+        activeThreadId: pending.threadId,
+        docContext: pending.page,
+        quote: pending.quote,
+        text: pending.contentTex,
         keepDraft: true,
       });
     },

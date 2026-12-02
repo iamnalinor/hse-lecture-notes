@@ -61,7 +61,7 @@ const thread = (id: string, messages: readonly ChatMessage[] = []): ThreadRespon
 });
 
 const allowance = {
-  allowanceExpiresAt: 10_000,
+  allowanceExpiresAt: Date.now() + 600_000,
   allowanceToken: "allowance",
   block: null,
   browserToken: "browser",
@@ -1540,4 +1540,429 @@ describe("a closed panel opens on a new thread", () => {
     expect(chat.current.activeThreadId).toBe("last");
     expect(chat.current.quote).toEqual({ label: "Лекция", tex: "Фрагмент" });
   });
+});
+
+it.each([false, true])(
+  "attaches a source quote to its own page with the panel open=%s",
+  async (isOpen) => {
+    const view = renderHook(() => ({ chat: useChat(), go: useNavigate() }), {
+      wrapper: chatWrapper,
+    }).result;
+    act(() => {
+      view.current.chat.toggle();
+      view.current.chat.setDraft("origin");
+    });
+    globalThis.history.pushState(null, "", "/algebra/source");
+    try {
+      await act(async () => {
+        view.current.chat.closeForSource();
+        await view.current.go("/algebra/source");
+      });
+      act(() => {
+        view.current.chat.toggle();
+      });
+      expect(view.current.chat.draft).toBe("origin");
+      act(() => {
+        view.current.chat.close();
+      });
+      act(() => {
+        view.current.chat.toggle();
+      });
+      expect(view.current.chat.draft).toBe("origin");
+      if (!isOpen) {
+        act(() => {
+          view.current.chat.close();
+        });
+      }
+      const quote = { label: "Лекция", tex: "Фрагмент" };
+      act(() => {
+        view.current.chat.openWithQuote(quote);
+      });
+      expect(view.current.chat.quote).toEqual(quote);
+      await act(() => view.current.chat.send("про источник"));
+      expect(vi.mocked(openChatMessageStream).mock.calls.at(-1)?.[1]).toMatchObject({
+        quote,
+        docId: "source",
+      });
+    } finally {
+      globalThis.history.replaceState(null, "", "/");
+    }
+  },
+);
+
+it("keeps text typed during restore in the selected thread", async () => {
+  lastThread();
+  const slow = Promise.withResolvers<ThreadResponse>();
+  vi.mocked(fetchChatThread).mockReturnValueOnce(slow.promise);
+  const chat = mount();
+  await act(async () => {
+    chat.current.toggle();
+    await Promise.resolve();
+  });
+  act(() => {
+    chat.current.setDraft("beginning");
+  });
+  await act(async () => {
+    slow.resolve(thread("last"));
+    await Promise.resolve();
+  });
+  expect(chat.current.activeThreadId).toBe("last");
+  expect(chat.current.draft).toBe("beginning");
+});
+
+it("retries the failed selected history when connectivity returns", async () => {
+  const chat = await openAlgebra();
+  await failToOpenCalculus(chat);
+  vi.mocked(fetchChatThread).mockResolvedValueOnce(withHistory("calculus"));
+  await act(async () => {
+    globalThis.dispatchEvent(new Event("online"));
+    await Promise.resolve();
+  });
+  expect(chat.current.isThreadFailed).toBe(false);
+  expect(fetchChatThread).toHaveBeenLastCalledWith("calculus");
+});
+
+it("ignores the old selection after search starts a fresh draft", async () => {
+  const chat = await openAlgebra();
+  const slow = Promise.withResolvers<ThreadResponse>();
+  vi.mocked(fetchChatThread).mockReturnValueOnce(slow.promise);
+  act(() => {
+    chat.current.selectThread("calculus");
+  });
+  act(() => {
+    postChatLaunch("new question");
+  });
+  await act(async () => {
+    slow.resolve(withHistory("calculus"));
+    await Promise.resolve();
+  });
+  expect(chat.current.activeThreadId).toBeNull();
+  expect(chat.current.draft).toBe("new question");
+});
+
+it("ignores an earlier message page after search opens a new chat", async () => {
+  const chat = await openAlgebra();
+  const old = thread("calculus").thread;
+  if (old === null) {
+    throw new Error("Missing test thread");
+  }
+  vi.mocked(fetchChatThread).mockResolvedValueOnce({
+    ...withHistory("calculus"),
+    thread: { ...old, beforeSeq: 5 },
+  });
+  await selectCalculus(chat);
+  const slow = Promise.withResolvers<ThreadResponse>();
+  vi.mocked(fetchChatThread).mockReturnValueOnce(slow.promise);
+  act(() => {
+    void chat.current.loadEarlier();
+  });
+  act(() => {
+    postChatLaunch("new question");
+  });
+  await act(async () => {
+    slow.resolve(thread("calculus", [makeUserMsg("old", null, { course: "", docId: "" })]));
+    await Promise.resolve();
+  });
+  expect(chat.current.messages).toHaveLength(0);
+  expect(chat.current.activeThreadId).toBeNull();
+});
+
+it("retries an unavailable run status without loading over the partial answer", async () => {
+  vi.useFakeTimers();
+  lastThread();
+  const partial = {
+    ...makeAssistantMsg({ course: "", docId: "" }),
+    contentTex: "часть",
+    runId: "r",
+  };
+  vi.mocked(fetchChatThread).mockResolvedValueOnce(thread("last", [partial]));
+  vi.mocked(fetchChatRunStatus).mockResolvedValue(null);
+  const chat = mount();
+  await act(async () => {
+    chat.current.toggle();
+    await Promise.resolve();
+  });
+  await act(() => vi.advanceTimersToNextTimerAsync());
+  expect(fetchChatThread).toHaveBeenCalledTimes(1);
+  expect(chat.current.messages[0]?.contentTex).toBe("часть");
+});
+
+it("refreshes the saved thread when the restored run is no longer available", async () => {
+  vi.useFakeTimers();
+  lastThread();
+  const partial = {
+    ...makeAssistantMsg({ course: "", docId: "" }),
+    contentTex: "часть",
+    runId: "r",
+  };
+  vi.mocked(fetchChatThread)
+    .mockResolvedValueOnce(thread("last", [partial]))
+    .mockResolvedValueOnce(thread("last", [{ ...partial, status: "done", contentTex: "готово" }]));
+  vi.mocked(fetchChatRunStatus).mockResolvedValue("refresh-history");
+  const chat = mount();
+  await act(async () => {
+    chat.current.toggle();
+    await Promise.resolve();
+  });
+  await act(() => vi.advanceTimersToNextTimerAsync());
+  expect(fetchChatThread).toHaveBeenCalledTimes(2);
+  expect(chat.current.messages[0]?.contentTex).toBe("готово");
+});
+
+it("clears a tier-specific block when the same account receives a new tier", async () => {
+  const user = { id: 1, name: "One" };
+  seedChatAuth({ user, sessionToken: "s", tier: "student" });
+  vi.mocked(ensureChatAllowance).mockResolvedValueOnce({
+    ...allowance,
+    tier: "student",
+    user,
+    block: { code: "tier_quota_exceeded" },
+  });
+  const chat = mount();
+  await act(() => chat.current.send("Question"));
+  expect(chat.current.block?.code).toBe("tier_quota_exceeded");
+  act(() => {
+    chat.current.setDraft("new draft");
+    seedChatAuth({ tier: "extended" });
+    globalThis.dispatchEvent(new StorageEvent("storage", { key: "hse_chat_auth" }));
+  });
+  expect(chat.current.block).toBeNull();
+  expect(chat.current.draft).toBe("new draft");
+});
+
+it("allows a question to refresh an expired length limit without first shortening it", async () => {
+  vi.useFakeTimers();
+  seedChatAuth({
+    allowanceToken: "old",
+    allowanceExpiresAt: Date.now() + 120_000,
+    maxQuestionChars: 5,
+  });
+  vi.mocked(ensureChatAllowance).mockResolvedValueOnce({ ...allowance, maxQuestionChars: 100 });
+  const chat = mount();
+  await act(() => chat.current.send("long question"));
+  expect(openChatMessageStream).not.toHaveBeenCalled();
+  await act(() => vi.advanceTimersByTimeAsync(120_001));
+  await act(() => chat.current.send("long question"));
+  expect(openChatMessageStream).toHaveBeenCalledOnce();
+});
+
+it.each([
+  new Event("hse-chat-session-expired"),
+  new StorageEvent("storage", { key: "hse_chat_auth" }),
+  null,
+])("returns the interrupted question to its owner after account expiry via %j", async (event) => {
+  const user = { id: 1, name: "One" };
+  seedChatAuth({ user, sessionToken: "expired", tier: "student" });
+  vi.mocked(ensureChatAllowance).mockImplementationOnce(() => {
+    seedChatAuth({ user: null, sessionToken: null, tier: "guest" });
+    if (event !== null) {
+      globalThis.dispatchEvent(event);
+    }
+    return Promise.reject(new Error("Chat session changed"));
+  });
+  const chat = mount();
+  await act(async () => {
+    chat.current.toggle();
+    await Promise.resolve();
+  });
+  await act(() => chat.current.send("private draft"));
+  if (event === null) {
+    act(() => {
+      globalThis.dispatchEvent(new StorageEvent("storage", { key: "hse_chat_auth" }));
+    });
+  }
+  expect(chat.current.user).toBeNull();
+  expect(chat.current.draft).toBe("");
+  expect(chat.current.draftError).toMatch(/вход|сеанс/i);
+  expect(openChatMessageStream).not.toHaveBeenCalled();
+  mockLogin({ user, tier: "student" });
+  vi.mocked(ensureChatAllowance).mockResolvedValueOnce({ ...allowance, user, tier: "student" });
+  await act(() => chat.current.login());
+  expect(chat.current.user).toEqual(user);
+  expect(chat.current.draft).toBe("private draft");
+  expect(openChatMessageStream).not.toHaveBeenCalled();
+});
+
+it("restores the original question for editing after a saved retry is too large", async () => {
+  const page = { course: "", docId: "" };
+  const question = makeUserMsg("original", { label: "лекция", tex: "цитата" }, page);
+  const answer = {
+    ...makeAssistantMsg(page),
+    id: "a",
+    status: "done" as const,
+    contentTex: "saved",
+    runId: "r",
+  };
+  lastThread();
+  vi.mocked(fetchChatThread).mockResolvedValueOnce(thread("last", [question, answer]));
+  const chat = mount();
+  await act(async () => {
+    chat.current.toggle();
+    await Promise.resolve();
+  });
+  await act(() => chat.current.retryMessage("a"));
+  act(() => {
+    vi.mocked(openChatMessageStream).mock.calls[0]?.[2].onError({
+      code: "context_too_large",
+      message: "Сократи вопрос",
+    });
+  });
+  expect(chat.current.draft).toBe("original");
+  expect(chat.current.quote).toEqual(question.quote);
+  expect(chat.current.messages.at(-1)?.contentTex).toBe("saved");
+});
+
+it.each([
+  ["Исчез", "Тот же фрагмент", "Тот же фрагмент"],
+  ["Тот же **фрагмент** остался", "Тот же фрагмент", "Тот же фрагмент"],
+  [
+    String.raw`**Итак** \( x+1 \) готово.`,
+    String.raw`**Итак** \( x+1 \) готово.`,
+    "Итак $x+1$ готово.",
+  ],
+  [
+    String.raw`**Итак \( x+1 \)** готово. Новая концовка.`,
+    String.raw`**Итак \( x+1 \)** готово. Первая концовка.`,
+    "Итак $x+1$ готово.",
+  ],
+])(
+  "validates the draft quote against the regenerated answer %s",
+  async (text, original, selected) => {
+    const page = { course: "", docId: "" };
+    const question = makeUserMsg("original", null, page);
+    const answer = {
+      ...makeAssistantMsg(page),
+      id: "a",
+      status: "done" as const,
+      contentTex: original,
+      runId: "r",
+    };
+    lastThread();
+    vi.mocked(fetchChatThread).mockResolvedValueOnce(thread("last", [question, answer]));
+    const chat = mount();
+    await act(async () => {
+      chat.current.toggle();
+      await Promise.resolve();
+    });
+    const quote = { label: "Ответ", messageId: "a", tex: selected };
+    act(() => {
+      chat.current.openWithQuote(quote);
+      chat.current.setDraft("уточнение");
+    });
+    expect(chat.current.quote).toEqual(quote);
+    await act(() => chat.current.retryMessage("a"));
+    const events = vi.mocked(openChatMessageStream).mock.calls[0]?.[2];
+    act(() => {
+      events?.onMeta({
+        assistantMessageId: "a",
+        userMessageId: "u",
+        threadId: "last",
+        runId: "r2",
+        threadTitle: "Last",
+        degraded: { active: false },
+      });
+      events?.onDone({
+        text,
+        runId: "r2",
+        block: null,
+        degraded: { active: false },
+        status: "done",
+        steps: [],
+      });
+    });
+    expect(chat.current.draft).toBe("уточнение");
+    expect(chat.current.quote).toEqual(text === "Исчез" ? null : quote);
+    expect(chat.current.draftError !== null).toBe(text === "Исчез");
+  },
+);
+
+it("keeps an unconfirmed first request out of the confirmed thread and allows its original retry", async () => {
+  const chat = mount();
+  await act(() => chat.current.send("первая"));
+  const first = vi.mocked(openChatMessageStream).mock.calls[0];
+  if (first === undefined) {
+    throw new Error("Missing first send");
+  }
+  act(() => {
+    first[2].onCloseUnexpected();
+  });
+  await act(() => chat.current.send("вторая"));
+  const second = vi.mocked(openChatMessageStream).mock.calls[1];
+  if (second === undefined) {
+    throw new Error("Missing second send");
+  }
+  act(() => {
+    second[2].onMeta({
+      assistantMessageId: "a",
+      userMessageId: "u",
+      threadId: "second",
+      runId: "r2",
+      threadTitle: "Другой",
+      degraded: { active: false },
+    });
+    second[2].onDone({
+      text: "ответ",
+      runId: "r2",
+      block: null,
+      degraded: { active: false },
+      status: "done",
+      steps: [],
+    });
+  });
+  expect(chat.current.messages.map((m) => m.contentTex)).toEqual(["вторая", "ответ"]);
+  act(() => {
+    chat.current.newChat();
+  });
+  const recovery = chat.current.messages.find((m) => m.contentTex === "первая");
+  expect(recovery).toBeDefined();
+  await act(() => chat.current.retryMessage(recovery?.id ?? ""));
+  expect(vi.mocked(openChatMessageStream).mock.calls[2]?.[1]).toMatchObject({
+    text: "первая",
+    threadId: null,
+    clientRequestId: first[1].clientRequestId,
+  });
+});
+
+it("delivers a detached quote refusal to its original draft alone", async () => {
+  const chat = await openAlgebra();
+  act(() => {
+    chat.current.openWithQuote({ messageId: "old", tex: "старая цитата", label: "Ответ" });
+  });
+  await act(() => chat.current.send("про алгебру"));
+  const events = vi.mocked(openChatMessageStream).mock.calls[0]?.[2];
+  vi.mocked(fetchChatThread).mockResolvedValueOnce(withHistory("calculus"));
+  await selectCalculus(chat);
+  act(() => {
+    events?.onDetachedRejection?.({ code: "invalid_quote", message: "Выдели фрагмент заново." });
+  });
+  expect(chat.current.draft).toBe("");
+  vi.mocked(fetchChatThread).mockResolvedValueOnce(withHistory("algebra"));
+  await act(async () => {
+    chat.current.selectThread("algebra");
+    await Promise.resolve();
+  });
+  expect(chat.current.draft).toBe("про алгебру");
+  expect(chat.current.quote).toBeNull();
+  expect(chat.current.draftError).toBe("Выдели фрагмент заново.");
+});
+
+it("still lists saved threads when search supersedes the first history restore", async () => {
+  lastThread();
+  const slow = Promise.withResolvers<ThreadResponse>();
+  vi.mocked(fetchChatThread).mockReturnValueOnce(slow.promise);
+  const chat = mount();
+  await act(async () => {
+    chat.current.toggle();
+    await Promise.resolve();
+  });
+  act(() => {
+    postChatLaunch("new question");
+  });
+  await act(async () => {
+    slow.resolve(withHistory("last"));
+    await slow.promise;
+  });
+  expect(chat.current.activeThreadId).toBeNull();
+  expect(chat.current.draft).toBe("new question");
+  expect(chat.current.threads.length).toBeGreaterThan(0);
 });
