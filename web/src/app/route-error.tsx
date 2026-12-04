@@ -6,7 +6,7 @@ import { TopBar } from "#web/shared/layout/top-bar.tsx";
 import { useApplyUpdate, useHasUpdate } from "#web/shared/offline/sw-registration.ts";
 import { useUpdateOnNavigation } from "#web/shared/offline/update-on-navigation.ts";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
-import { RefreshIcon } from "#web/shared/ui/icons.tsx";
+import { Spinner } from "#web/shared/ui/spinner.tsx";
 
 import { LazyChat } from "./lazy-chat.tsx";
 import { isNotFound } from "./not-found.ts";
@@ -45,13 +45,14 @@ export const RouteError = () => {
           <p className="mt-4 text-title3 text-muted">
             Сайт обновился, а эта вкладка открыта на старой версии.{" "}
             <button
+              aria-busy={isUpdating}
               className="inline-flex cursor-pointer items-center gap-1 font-semibold text-brand underline disabled:cursor-wait disabled:opacity-75"
               disabled={isUpdating}
               onClick={applyUpdate}
               type="button"
             >
-              {isUpdating && <RefreshIcon className="motion-safe:animate-spin" size={14} />}
-              {isUpdating ? "Обновляем…" : "Обновить"}
+              {isUpdating && <Spinner />}
+              Обновить
             </button>
           </p>
         ) : (

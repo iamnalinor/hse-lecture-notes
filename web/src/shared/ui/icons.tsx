@@ -1,13 +1,8 @@
-type IconProps = { readonly className?: string; readonly size?: number };
+type IconProps = { readonly size?: number };
 
-const Svg = ({
-  children,
-  className,
-  size = 18,
-}: IconProps & { readonly children: React.ReactNode }) => (
+const Svg = ({ children, size = 18 }: IconProps & { readonly children: React.ReactNode }) => (
   <svg
     aria-hidden="true"
-    className={className}
     fill="none"
     height={size}
     stroke="currentColor"
@@ -42,16 +37,6 @@ export const SearchIcon = (props: IconProps) => (
 export const DownloadIcon = (props: IconProps) => (
   <Svg {...props}>
     <path d="M12 3v12m0 0-5-5m5 5 5-5M5 21h14" />
-  </Svg>
-);
-
-export const RefreshIcon = (props: IconProps) => (
-  <Svg {...props}>
-    <path
-      d="M4.5 12a7.5 7.5 0 0 1 13-5.1L19.5 9M19.5 4.5V9H15M19.5 12a7.5 7.5 0 0 1-13 5.1L4.5 15M4.5 19.5V15H9"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
   </Svg>
 );
 

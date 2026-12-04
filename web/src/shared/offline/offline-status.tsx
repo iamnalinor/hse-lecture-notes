@@ -1,5 +1,6 @@
 import { formatSize } from "#web/domain/text.ts";
 import { DownloadIcon } from "#web/shared/ui/icons.tsx";
+import { Spinner } from "#web/shared/ui/spinner.tsx";
 
 import { useOfflineStatus } from "./use-offline-status.ts";
 
@@ -36,10 +37,7 @@ export const OfflineStatus = () => {
   if (!isEverything && download.kind === "running") {
     return (
       <span className="flex min-h-11 items-center gap-2 tabular-nums" role="status">
-        <span
-          aria-hidden="true"
-          className="size-3.5 shrink-0 rounded-full border border-current border-r-transparent motion-safe:animate-spin"
-        />
+        <Spinner />
         Сохраняем материалы · {percent(download.done, download.total)}%
       </span>
     );

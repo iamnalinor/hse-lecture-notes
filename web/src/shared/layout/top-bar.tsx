@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { Link, NavLink } from "react-router";
 
 import { LEGAL_CRUMB } from "#web/domain/legal.ts";
@@ -8,8 +10,9 @@ import { HeaderSearch } from "#web/shared/search/header-search.tsx";
 import { CoursesMenu } from "./courses-menu.tsx";
 import { ThemeToggle } from "./theme-toggle.tsx";
 
-export const TopBar = () => (
+export const TopBar = ({ children }: { readonly children?: ReactNode }) => (
   <header className="@container border-b border-rule bg-paper" data-site-header="">
+    {children}
     <div className="relative mx-auto flex min-h-13 max-w-[1360px] items-center gap-x-1.5 px-3 py-2 sm:min-h-15 sm:gap-x-4 sm:px-8 md:gap-x-6">
       <Link
         className="hit-44 relative flex shrink-0 items-center gap-2.5 text-subhead font-bold tracking-[0.01em] text-ink no-underline"

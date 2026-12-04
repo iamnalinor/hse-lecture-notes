@@ -9,11 +9,12 @@
 
 /* On phones the persistent header button returns to chat after following a source link. */
 html {
-  --top-bar-height: calc(3.5rem + 1px);
+  --navigation-height: calc(3.5rem + 1px);
+  --top-bar-height: calc(var(--navigation-height) + var(--update-banner-height, 0px));
 }
 @media (min-width: 40rem) {
   html {
-    --top-bar-height: calc(3.75rem + 1px);
+    --navigation-height: calc(3.75rem + 1px);
   }
 }
 [data-site-header] {

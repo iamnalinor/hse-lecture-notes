@@ -1,4 +1,6 @@
-import { RefreshIcon } from "#web/shared/ui/icons.tsx";
+import { useLayoutEffect, useRef } from "react";
+
+import { Spinner } from "#web/shared/ui/spinner.tsx";
 
 import { useApplyUpdate, useHasUpdate } from "./sw-registration.ts";
 
@@ -6,30 +8,53 @@ import { useApplyUpdate, useHasUpdate } from "./sw-registration.ts";
 export const UpdateBanner = () => {
   const isReady = useHasUpdate();
   const { applyUpdate, isUpdating } = useApplyUpdate();
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const banner = ref.current;
+    if (!isReady || banner === null) {
+      return;
+    }
+
+    const style = banner.ownerDocument.documentElement.style;
+    const updateHeight = () => {
+      style.setProperty("--update-banner-height", `${banner.getBoundingClientRect().height}px`);
+    };
+    const observer =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(updateHeight);
+    observer?.observe(banner);
+    updateHeight();
+    return () => {
+      observer?.disconnect();
+      style.removeProperty("--update-banner-height");
+    };
+  }, [isReady]);
+
   return (
     <div
       aria-hidden={!isReady}
       className={`grid transition-[grid-template-rows] duration-300 ease-out motion-reduce:transition-none ${isReady ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
+      ref={ref}
     >
       <div className="overflow-hidden">
-        <div className="border-b border-rule bg-wash text-footnote text-ink">
+        <div className="border-b border-rule bg-wash text-subhead text-ink">
           <div className="mx-auto flex max-w-[1360px] items-center gap-4 px-4 py-2.5 sm:px-8">
             <span className="min-w-0 flex-1 leading-snug" role="status">
-              {isUpdating
-                ? "Загружаем новую версию…"
-                : "Мы кое-что поменяли. Перезагрузи, чтобы увидеть изменения"}
+              Мы кое-что поменяли. Перезагрузи, чтобы увидеть изменения
             </span>
             <button
-              className="inline-flex min-w-28 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md bg-brand px-3.5 py-1.5 font-semibold text-white hover:opacity-90 disabled:cursor-wait disabled:opacity-75"
+              aria-busy={isUpdating}
+              className="relative shrink-0 cursor-pointer rounded-md bg-brand px-8 py-1.5 font-semibold text-white hover:opacity-90 disabled:cursor-wait disabled:opacity-75"
               disabled={isUpdating}
               onClick={applyUpdate}
               tabIndex={isReady ? 0 : -1}
               type="button"
             >
               {isUpdating && (
-                <RefreshIcon className="shrink-0 motion-safe:animate-spin" size={14} />
+                <span className="absolute inset-y-0 left-3 flex items-center">
+                  <Spinner />
+                </span>
               )}
-              {isUpdating ? "Обновляем…" : "Обновить"}
+              Обновить
             </button>
           </div>
         </div>
