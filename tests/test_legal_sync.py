@@ -519,5 +519,5 @@ def test_legal_title_is_normalized_at_sync_and_shared_by_both_indexes(tmp_path: 
     fragment.parent.mkdir()
     fragment.write_text("<p>Текст документа</p>", encoding="utf-8")
     result = search_index(tmp_path, [], catalog)[0]
-    assert result["text"] == expected
-    assert result["keywords"] == official
+    assert result["text"] == official
+    assert result["excerpt"] == expected

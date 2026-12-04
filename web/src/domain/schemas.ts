@@ -198,10 +198,10 @@ export type DocMeta = z.infer<typeof DocMetaSchema>;
 
 /** `search.json`: the plain text of every document, one entry per section or block. */
 const SearchEntrySchema = z.object({
-  keywords: z.string().exactOptional(),
   anchor: z.string(),
   course: z.string(),
   doc: z.string(),
+  excerpt: z.string().exactOptional(),
   heading: z.string(),
   lecture: z.number(),
   text: z.string(),

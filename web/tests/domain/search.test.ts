@@ -142,20 +142,22 @@ describe("snippetOf", () => {
   });
 });
 
-it("finds the legal document by its official title and displays the canonical one", () => {
+it("finds the legal document by either title and displays the canonical one", () => {
   const title = "Порядок отчисления студентов НИУ ВШЭ";
-  const keywords =
+  const officialTitle =
     "Порядок отчисления студентов Национального исследовательского университета «Высшая школа экономики»";
   const index = prepareIndex([
     {
-      ...entry("", "Порядок отчисления", title),
+      ...entry("", "Порядок отчисления", officialTitle),
       course: "legal",
       doc: "withdrawal",
-      keywords,
+      excerpt: title,
     },
   ]);
 
-  const [hit] = search(index, {}, keywords);
-  expect(hit?.doc).toBe("withdrawal");
-  expect(hit?.snippet.map((part) => part.value).join("")).toBe(title);
+  for (const query of [officialTitle, title]) {
+    const [hit] = search(index, {}, query);
+    expect(hit?.doc).toBe("withdrawal");
+    expect(hit?.snippet.map((part) => part.value).join("")).toBe(title);
+  }
 });
