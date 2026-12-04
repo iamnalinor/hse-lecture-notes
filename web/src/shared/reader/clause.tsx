@@ -21,7 +21,7 @@ const clauseKind = (number: string | undefined, term: string | undefined): strin
 
 const clauseLabel = (id: string | undefined, number: string): string => {
   const appendix = /^app_(\d+)_/u.exec(id ?? "")?.[1];
-  return appendix === undefined ? `Пункт ${number}` : `Пункт ${number}, приложение ${appendix}`;
+  return appendix === undefined ? `Пункт ${number}` : `Приложение ${appendix} · П. ${number}`;
 };
 
 export const Clause = ({ children, id, number, term }: Props) => {

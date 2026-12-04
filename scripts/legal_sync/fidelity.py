@@ -89,15 +89,21 @@ def extract_docx_source_text(data: bytes) -> str:
 def verify_word_fidelity(
     docx_payloads: list[bytes],
     rendered_html: str,
+    *,
+    omitted_texts: list[str] | tuple[str, ...] = (),
 ) -> list[tuple[str, int]]:
     """Return (token, missing count) for source words missing from the rendered fragment."""
     expected: Counter[str] = Counter()
     for payload in docx_payloads:
         expected += tokenize(extract_docx_source_text(payload))
+    for text in omitted_texts:
+        expected.subtract(tokenize(text))
 
     actual = tokenize(html_to_text(rendered_html))
     missing: list[tuple[str, int]] = []
     for tok, count in expected.items():
+        if count <= 0:
+            continue
         shortfall = count - actual.get(tok, 0)
         if shortfall > 0:
             missing.append((tok, shortfall))

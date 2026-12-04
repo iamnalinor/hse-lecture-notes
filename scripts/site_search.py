@@ -45,6 +45,18 @@ class SearchChunks(HTMLParser):
         ):
             self.heading += 1
             role = "heading"
+        elif tag == "math":
+            self.skip += 1
+            role = "skip" if a.get("display") == "block" else "mathml_inline"
+        elif (
+            tag == "annotation"
+            and a.get("encoding") == "application/x-tex"
+            and any(r == "mathml_inline" for _, r in self.stack)
+            and not any(r == "skip" for _, r in self.stack)
+        ):
+            self.skip -= 1
+            self.handle_data("$")
+            role = "mathml_tex"
         elif "math" in classes and "display" in classes:
             self.skip += 1
             role = "skip"
@@ -65,8 +77,11 @@ class SearchChunks(HTMLParser):
                 self.anchors.pop()
             elif role == "heading":
                 self.heading -= 1
-            elif role == "skip":
+            elif role in ("skip", "mathml_inline"):
                 self.skip -= 1
+            elif role == "mathml_tex":
+                self.handle_data("$")
+                self.skip += 1
             elif role == "math":
                 self.handle_data("$")
             if open_tag == tag:

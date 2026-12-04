@@ -145,9 +145,10 @@ export const cheatsheetDocs = (prep: PrepEntry): readonly PdfDoc[] =>
   }));
 
 /**
-When a prep is shown: a test — its day (`02.11`), even if a stream writes it on two days; a colloquium
-with a window — the whole window (`02.11–30.12`), so that in December the tile does not read like a past
-day; a quiz announced for a week without the day — that week (`23.11–27.11`).
+When a prep is shown: a test — its day (`02.11`), even if a stream writes it on two days, unless
+`date_is_window` marks an unfixed date range (`14.12–18.12`); a colloquium with a window — the whole
+window (`02.11–30.12`), so that in December the tile does not read like a past day; a quiz announced
+for a week without the day — that week (`23.11–27.11`).
 */
 export const prepWhen = (prep: DatedPrep): string => {
   const kind = parse(prep.id)?.kind;

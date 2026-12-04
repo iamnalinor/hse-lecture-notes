@@ -320,6 +320,30 @@ def test_office_math_keeps_display_and_inline_expressions() -> None:
     assert "$$N_{i}$$" in markdown and r"($n \geq 3$)." in markdown
     html = _render_pandoc_html(markdown)
     assert html.count("<math ") == 2 and "<msub>" in html and "<mo>≥</mo>" in html
+    entries = legal_search_entries("scholarships", "Стипендии", "Стипендии", [], html)
+    clause_entry = next(entry for entry in entries if entry["anchor"] == "p_1")
+    assert r"($n \geq 3$)." in clause_entry["text"]
+    assert "N_{i}" not in clause_entry["text"] and "n≥3" not in clause_entry["text"]
+
+
+def test_tracked_move_and_inline_appendix_prefix() -> None:
+    raw = _make_docx(
+        """
+        <w:p><w:r><w:t>УТВЕРЖДЕНО</w:t></w:r></w:p>
+        <w:p><w:r><w:t>1. Общие положения</w:t></w:r></w:p>
+        <w:moveTo><w:p><w:r><w:t>1.1. Перенесенный пункт.</w:t></w:r></w:p></w:moveTo>
+        <w:moveFrom><w:p><w:r><w:t>Старый пункт.</w:t></w:r></w:p></w:moveFrom>
+        <w:p><w:r><w:t>Приложение 1</w:t></w:r></w:p>
+        <w:p><w:r><w:t>1.1. Пункт в приложении.</w:t></w:r></w:p>
+        """
+    )
+    conv = convert_docx_bytes(raw)
+    assert conv.approval_lines == ["УТВЕРЖДЕНО"]
+    assert "Перенесенный пункт" in conv.markdown and "Старый пункт" not in conv.markdown
+    assert '::: {.clause #p_1_1 number="1.1" source-number="1.1"}' in conv.markdown
+    assert '::: {.clause #app_1_p_1_1 number="1.1" source-number="1.1"}' in conv.markdown
+    rendered = _render_pandoc_html(conv.markdown)
+    assert verify_word_fidelity([raw], rendered, omitted_texts=conv.approval_lines) == []
 
 
 def test_search_catalog_includes_legal_clause_anchors(tmp_path: Path) -> None:

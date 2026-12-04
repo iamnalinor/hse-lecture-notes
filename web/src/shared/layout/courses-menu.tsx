@@ -110,6 +110,35 @@ const CourseLinks = ({
   </ul>
 );
 
+const CoursesPopover = ({
+  activeId,
+  id,
+  isOpen,
+  onFocus,
+  onPick,
+  popoverRef,
+}: {
+  readonly activeId: string | undefined;
+  readonly id: string;
+  readonly isOpen: boolean;
+  readonly onFocus: () => void;
+  readonly onPick: () => void;
+  readonly popoverRef: RefObject<HTMLDivElement | null>;
+}) => (
+  <div
+    aria-hidden={!isOpen}
+    className="absolute top-full left-0 z-50 w-72 pt-1.5"
+    data-popover=""
+    data-state={isOpen ? "open" : "closed"}
+    id={id}
+    inert={!isOpen}
+    onFocus={onFocus}
+    ref={popoverRef}
+  >
+    <CourseLinks activeId={activeId} onPick={onPick} />
+  </div>
+);
+
 /** Compact «Курсы ▾» dropdown: opens on hover (mouse) or tap/click so the top bar stays uncrowded. */
 export const CoursesMenu = () => {
   const [open, setOpen] = useState<"click" | "hover" | null>(null);
@@ -117,12 +146,18 @@ export const CoursesMenu = () => {
   const { pathname } = useLocation();
   const boxRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
 
   const close = useCallback((): void => {
     setOpen(null);
   }, []);
-  const hover = useHoverTimer(close);
+  const closeHover = useCallback((): void => {
+    if (popoverRef.current?.contains(document.activeElement) !== true) {
+      setOpen(null);
+    }
+  }, []);
+  const hover = useHoverTimer(closeHover);
 
   const activeCourse = COURSES.find(
     (course) => pathname === paths.course(course.id) || pathname.startsWith(`/${course.id}/`),
@@ -153,8 +188,7 @@ export const CoursesMenu = () => {
         if (
           open === "hover" &&
           event.pointerType === "mouse" &&
-          (document.activeElement === buttonRef.current ||
-            !event.currentTarget.contains(document.activeElement))
+          popoverRef.current?.contains(document.activeElement) !== true
         ) {
           hover.schedule();
         }
@@ -177,16 +211,14 @@ export const CoursesMenu = () => {
         <span>{activeCourse === undefined ? "Курсы" : activeCourse.short}</span>
         <Chevron isOpen={isOpen} />
       </button>
-      <div
-        aria-hidden={!isOpen}
-        className="absolute top-full left-0 z-50 w-72 pt-1.5"
-        data-popover=""
-        data-state={isOpen ? "open" : "closed"}
+      <CoursesPopover
+        activeId={activeCourse?.id}
         id={menuId}
-        inert={!isOpen}
-      >
-        <CourseLinks activeId={activeCourse?.id} onPick={close} />
-      </div>
+        isOpen={isOpen}
+        onFocus={hover.cancel}
+        onPick={close}
+        popoverRef={popoverRef}
+      />
     </div>
   );
 };

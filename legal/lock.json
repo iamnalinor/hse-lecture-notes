@@ -7,14 +7,14 @@
       "download_url": "https://www.hse.ru/data/xf/170/569/0152/Порядок.docx",
       "effective_date": "2025-08-28",
       "external_appendices": [],
-      "generator_sha256": "93416d389c2cb9ff74e917e350ee86c1ec99584bd868ee49360d322feae6168e",
-      "hse_url": "https://www.hse.ru/docs/1083049856.html",
+      "generator_sha256": "18d9b952624772d201a3fcc602cfc54276c02663724aa02aa1c3bd6790f73bb1",
       "included_appendices_sha256": {},
       "last_amendment_date": null,
-      "markdown_sha256": "942912c8a5e677b8bd73801396f6d74ad3618a04a578cdcf8a55e988366bd5b1",
+      "markdown_sha256": "630ba0bf2878f39101b8c79f777ea9fbbfb308e90db17c9f450b91400330a7be",
       "official_title": "Порядок предоставления академического отпуска, отпуска по беременности и родам и отпуска по уходу за ребенком до достижения им возраста трех лет обучающимся по программам бакалавриата, специалитета, магистратуры Национального исследовательского университета «Высшая школа экономики»",
       "scope_note": "",
-      "status": "active"
+      "status": "active",
+      "url": "https://www.hse.ru/docs/1083049856.html"
     },
     "budget_transfer": {
       "adopted_date": "2025-04-30",
@@ -23,16 +23,16 @@
       "download_url": "https://www.hse.ru/data/xf/341/666/2008/Регламент.docx",
       "effective_date": "2025-04-30",
       "external_appendices": [],
-      "generator_sha256": "1ab1aa1f5bd2d2a3edbb72419217ab3bc1a1b88a84baa575fadb5f3aaeb9491c",
-      "hse_url": "https://www.hse.ru/docs/1043321399.html",
+      "generator_sha256": "dba23fb1d33fea14103b1a27600069df9d52a317eadaf46bbaaba2b5b76fff57",
       "included_appendices_sha256": {
         "1": "70de4a1711169866a0b50f65c8e16f27bc84683ae3644dada663b2f58b892d80"
       },
       "last_amendment_date": null,
-      "markdown_sha256": "d1324a60680a6ae59ced75e0c6f81e5149a733453a8d3c71ae912b5bc86749aa",
+      "markdown_sha256": "f7a38d93b019124c7275c325d40b3abdad55a16f803650f30dda8e03cc739138",
       "official_title": "Регламент организации перехода студентов Национального исследовательского университета «Высшая школа экономики» (Москва) с платного обучения на обучение за счет бюджетных ассигнований федерального бюджета или за счет собственных средств университета",
       "scope_note": "",
-      "status": "active"
+      "status": "active",
+      "url": "https://www.hse.ru/docs/1043321399.html"
     },
     "discounts": {
       "adopted_date": "2026-08-26",
@@ -54,14 +54,14 @@
           "url": "https://www.hse.ru/data/2026/08/26/247340433/Приложение 2.docx"
         }
       ],
-      "generator_sha256": "f1c60cbc981b22116fe363e4ba7c174ce3c9bc31b0aecbcd3826073d9e925fb0",
-      "hse_url": "https://www.hse.ru/docs/1193811775.html",
+      "generator_sha256": "b312b795453ce43fcad9dae68d76a79aa5e28f18cdb5e74781358fbf6e345e9b",
       "included_appendices_sha256": {},
       "last_amendment_date": null,
-      "markdown_sha256": "19d5ed2d4963d5a586e786d6059cbdb94414394b3b38689d4e2ee47b6e8b948e",
+      "markdown_sha256": "a5d5ae1f5a0eba4e2517604225bbad06b702ee2344095fbe84d484d783160882",
       "official_title": "Положение о скидках по оплате обучения и дополнительных мерах поддержки, предоставляемых по результатам обучения студентам в Национальном исследовательском университете «Высшая школа экономики»",
       "scope_note": "Действие Положения распространяется на студентов, поступивших в НИУ ВШЭ, включая его кампусы (филиалы), начиная с 2026 года, восстановившихся или переведенных из других образовательных организаций либо с других образовательных программ, для обучения, начиная с 2026/2027 учебного года.",
-      "status": "active"
+      "status": "active",
+      "url": "https://www.hse.ru/docs/1193811775.html"
     },
     "financial_aid": {
       "adopted_date": "2022-03-02",
@@ -70,14 +70,14 @@
       "download_url": "https://www.hse.ru/data/xf/853/912/1807/6.18.1-01_020322-3 Итоговый документ.docx",
       "effective_date": "2022-03-02",
       "external_appendices": [],
-      "generator_sha256": "fb4a7190c11a8f8f82bdd7b03d91e36eae6081a77f75c779d31939ca39d7f143",
-      "hse_url": "https://www.hse.ru/docs/575966535.html",
+      "generator_sha256": "bbdc7222f07d808ef0ff530988edacd769a65f0a17102ad7934c3ba1466360b5",
       "included_appendices_sha256": {},
       "last_amendment_date": null,
-      "markdown_sha256": "1fe926e5078426c173d0dd6fa4651fef57ae55d9e0ea6a99a1717d4e08b53b0c",
+      "markdown_sha256": "6248a62e92bdcb72975385423604ad4320fe18db9e2446ccc7269614039aedc2",
       "official_title": "Положение о предоставлении материальной поддержки и социальных пособий обучающимся в Национальном исследовательском университете «Высшая школа экономики»",
       "scope_note": "",
-      "status": "active"
+      "status": "active",
+      "url": "https://www.hse.ru/docs/575966535.html"
     },
     "plagiarism_ai": {
       "adopted_date": "2024-05-08",
@@ -93,14 +93,14 @@
       "download_url": "https://www.hse.ru/data/xf/286/845/2123/6.18-01_160426-6 Итоговый документ.docx",
       "effective_date": "2024-05-13",
       "external_appendices": [],
-      "generator_sha256": "5045c5c1c2761568757aa634e591be584ce9f5361313927c77b5df4c82aeb106",
-      "hse_url": "https://www.hse.ru/docs/922831988.html",
+      "generator_sha256": "fc0333f9390970a70ec8c4f0e34f2d6512f4a3ebd0d0e35f2265e1f2a25e1400",
       "included_appendices_sha256": {},
       "last_amendment_date": "2026-04-16",
-      "markdown_sha256": "f14e01c928091e8b2fffbd6e7b2cf628ca72794b55181c046ec030d80e7e90e6",
+      "markdown_sha256": "187b774eaf63a99a0f1bcaac1be711d2c8b3e64c72b509fa8178b6beda806e17",
       "official_title": "Регламент организации проверки письменных учебных работ на наличие плагиата, использования генеративных моделей и размещения выпускных квалификационных работ обучающихся по программам бакалавриата, специалитета и магистратуры на корпоративном сайте (портале) Национального исследовательского университета «Высшая школа экономики»",
       "scope_note": "",
-      "status": "active"
+      "status": "active",
+      "url": "https://www.hse.ru/docs/922831988.html"
     },
     "popatkus": {
       "adopted_date": "2025-02-26",
@@ -159,18 +159,18 @@
           "url": "https://www.hse.ru/data/2025/03/20/1956788452/Приложение 9..docx"
         }
       ],
-      "generator_sha256": "03f964059a1fa5be50f8afe2ea19f2e2a16bb37088335104393e4fa60be9fd79",
-      "hse_url": "https://www.hse.ru/docs/1026832917.html",
+      "generator_sha256": "2cfcd8575966883c2999da0597cffb3b62308a634ed3b706ed3761b7710e971f",
       "included_appendices_sha256": {
         "1": "7d04d36995a206ae443a35660d467796059f4659cc50bb8b12c74143bb3edf58",
         "2": "d765544e43996e43c08f418b985d02f2c4ca560fdb85713f34f163fd0a569b09",
         "5": "4f67846956a5e67b0e75e8052b0ebfc891faf4253a21b3df9b50df992cb3cffe"
       },
       "last_amendment_date": "2026-04-28",
-      "markdown_sha256": "c9db9573aa3013522ace26bd8c8163032a4d9e8aa96f41a837045ed237fea6c6",
+      "markdown_sha256": "9d5939e446e21eda5e3949fb0c126a5db56b928e828057ac1bf8a1de170c8029",
       "official_title": "Положение об организации промежуточной аттестации и текущего контроля успеваемости студентов Национального исследовательского университета «Высшая школа экономики»",
       "scope_note": "",
-      "status": "active"
+      "status": "active",
+      "url": "https://www.hse.ru/docs/1026832917.html"
     },
     "pud": {
       "adopted_date": "2019-04-26",
@@ -179,14 +179,14 @@
       "download_url": "https://www.hse.ru/data/xf/622/436/1490/2019_Положение о ПУД_на ректорат_испр.УД.docx",
       "effective_date": "2019-09-01",
       "external_appendices": [],
-      "generator_sha256": "4ef23f6260fba1a17a259644db0c88ce987cdf46e0a3dd016e5aac36fb968da7",
-      "hse_url": "https://www.hse.ru/docs/289423580.html",
+      "generator_sha256": "9505fe7ae75f348f6c6d5de9e12c85b82044770d9647ccdaf60b1e1f48f08b49",
       "included_appendices_sha256": {},
       "last_amendment_date": null,
-      "markdown_sha256": "d5426edb1685e8e631303199be3704f9620f7a904bd3d74e8de2deb8a4aebf1b",
+      "markdown_sha256": "b4dc590c7c1f8e6fc72d8292d4ce1e3999a418492a478fcbc1f11e3ada4fbf85",
       "official_title": "Положение о программе учебной дисциплины образовательных программ высшего образования – программ бакалавриата, специалитета, магистратуры НИУ ВШЭ",
       "scope_note": "",
-      "status": "active"
+      "status": "active",
+      "url": "https://www.hse.ru/docs/289423580.html"
     },
     "reinstatement": {
       "adopted_date": "2025-11-26",
@@ -195,14 +195,14 @@
       "download_url": "https://www.hse.ru/data/xf/190/998/0195/Порядок.docx",
       "effective_date": "2025-12-10",
       "external_appendices": [],
-      "generator_sha256": "d373bd97427ea05544317d3adcd4cc12375b997019420940beeca5cd97c6b883",
-      "hse_url": "https://www.hse.ru/docs/1111012156.html",
+      "generator_sha256": "3832915acd7241a9d576b7d984a230d4d5e95533d3fa70cf1043b8f9e3a1580e",
       "included_appendices_sha256": {},
       "last_amendment_date": null,
-      "markdown_sha256": "f4f6701e0348920e9f20b9a11dfeb37b92fb77fc52358e0bc69488d74228f0e9",
+      "markdown_sha256": "5b3fe3256c9726760df8cddf257859d17e2d90245322eb690e0245d3d83346ad",
       "official_title": "Порядок и условия восстановления лиц, отчисленных из Национального исследовательского университета «Высшая школа экономики», и допуска студентов к учебному процессу в связи с выходом из академического отпуска, отпуска по беременности и родам, отпуска по уходу за ребенком до достижения возраста трех лет",
       "scope_note": "",
-      "status": "active"
+      "status": "active",
+      "url": "https://www.hse.ru/docs/1111012156.html"
     },
     "scholarships": {
       "adopted_date": "2021-12-17",
@@ -211,8 +211,7 @@
       "download_url": "https://www.hse.ru/data/xf/859/909/1769/Положение о стипенд. обеспечении.docx",
       "effective_date": "2022-01-11",
       "external_appendices": [],
-      "generator_sha256": "c1fda8122d32c26297042fa797575f8c7ba2add96028b0c43276ad93fc150905",
-      "hse_url": "https://www.hse.ru/docs/552119473.html",
+      "generator_sha256": "414baab0da0aca9df382abfd46c223e3b10f8ffc86c96bfc8ea203b7ab8e30d8",
       "included_appendices_sha256": {
         "1": "ca6bb5581ba2b96bcc767caa761f1bf4c197a69e6ee07c1e24564a9b8aa57151",
         "2": "83454675e75f0ce398fc34e580b3034ee347dedd31282cda52503713cae022e9",
@@ -221,10 +220,11 @@
         "5": "dc051ee8df14b14caa8d76d8b9709cd9f838adc2ce5c031597b550b23f2c714e"
       },
       "last_amendment_date": null,
-      "markdown_sha256": "40ff47303a49732fb1621e721f55eb219f92c5b0060955674a2015ec7994e72b",
+      "markdown_sha256": "cbb1dd0d9bdc7b365eab41881d51dfd1dc3a584e0ba5b359bb9fbc3fa86b9a92",
       "official_title": "Положение о стипендиальном обеспечении обучающихся Национального исследовательского университета «Высшая школа экономики»",
       "scope_note": "",
-      "status": "active"
+      "status": "active",
+      "url": "https://www.hse.ru/docs/552119473.html"
     },
     "transfer": {
       "adopted_date": "2025-11-26",
@@ -233,14 +233,14 @@
       "download_url": "https://www.hse.ru/data/xf/369/945/0195/1Правила перевода студентов программ бака..та, специалитета, магистратуры.docx",
       "effective_date": "2026-01-01",
       "external_appendices": [],
-      "generator_sha256": "72f9873d95930a4a1f36f6fc97c550b486ef3dffe32de55c70ce0ec76c9a2ac5",
-      "hse_url": "https://www.hse.ru/docs/1111220555.html",
+      "generator_sha256": "123924dba518e2f9372d48fba9f2825b1247c13cea3cbfc834315239f92e79c1",
       "included_appendices_sha256": {},
       "last_amendment_date": null,
-      "markdown_sha256": "b7fb801ac269e3b5ad10cabbda199b9eaccca87ca3ed48da517dae2f78bed5bb",
+      "markdown_sha256": "db4f1f1d5f15f19db08e13d0e628fd7622f5c630d695746e79331654aef18238",
       "official_title": "Правила перевода студентов программ бакалавриата, специалитета, магистратуры Национального исследовательского университета «Высшая школа экономики» и студентов программ бакалавриата, специалитета, магистратуры других образовательных организаций в Национальный исследовательский университет «Высшая школа экономики»",
       "scope_note": "",
-      "status": "active"
+      "status": "active",
+      "url": "https://www.hse.ru/docs/1111220555.html"
     },
     "tuition": {
       "adopted_date": "2024-06-28",
@@ -249,14 +249,14 @@
       "download_url": "https://www.hse.ru/data/xf/899/230/1905/6.18-01_280624-4 Приложение 1.docx",
       "effective_date": "2024-06-28",
       "external_appendices": [],
-      "generator_sha256": "b32e862cef63ec64ccc12ce5b12cb1212bbfebd641293b55596272726a7df7e5",
-      "hse_url": "https://www.hse.ru/docs/941197025.html",
+      "generator_sha256": "9ee145980207fe9f1e5844c622f647ea0288fa092841b2daa3342e0d8c20bf44",
       "included_appendices_sha256": {},
       "last_amendment_date": null,
-      "markdown_sha256": "331ece211bf6577530c608ea9f088bb08a1e9e9083927b115eff97e2e783682e",
+      "markdown_sha256": "d3abaf969cefffc6bce00c083ab9ed8c9aa08e1306cb9913408379a3602c04eb",
       "official_title": "Порядок расчета стоимости обучения по договорам об образовании за счет средств физического и (или) юридического лица при реализации программ высшего образования в Национальном исследовательском университете «Высшая школа экономики»",
       "scope_note": "",
-      "status": "active"
+      "status": "active",
+      "url": "https://www.hse.ru/docs/941197025.html"
     },
     "withdrawal": {
       "adopted_date": "2024-02-13",
@@ -265,14 +265,14 @@
       "download_url": "https://www.hse.ru/data/xf/375/840/2096/6.18-01_130224-5 Приложение 1.docx",
       "effective_date": "2024-02-13",
       "external_appendices": [],
-      "generator_sha256": "fd85fc8c3bb06b2650bcff77aedfac8e632a876769e51bf52d5fecc33dc84343",
-      "hse_url": "https://www.hse.ru/docs/896351333.html",
+      "generator_sha256": "4457413ef967ea11f811c295757428aed14e499c84ec6fa57fe51515c4c9327b",
       "included_appendices_sha256": {},
       "last_amendment_date": null,
-      "markdown_sha256": "20f95e172d5316123589387172079aac87c09b626ab261e28df7896bf0fe9cb3",
+      "markdown_sha256": "512120d57b50d2e5b3f08b760fc631dde776017a4c7f5012679a03b2880240e1",
       "official_title": "Порядок и основания отчисления обучающихся из Национального исследовательского университета «Высшая школа экономики»",
       "scope_note": "",
-      "status": "active"
+      "status": "active",
+      "url": "https://www.hse.ru/docs/896351333.html"
     }
   }
 }

@@ -11,7 +11,7 @@ documents:
     group: study
     short_title: ПОПАТКУС
     summary: Текущий контроль, сессии, оценки, пересдачи, комиссии, ИУП, КУД и апелляции
-    hse_url: https://www.hse.ru/docs/1026832917.html
+    url: https://www.hse.ru/docs/1026832917.html
     include_appendices: [1, 2, 5]
     aliases:
       - ПОПАТКУС
@@ -29,7 +29,7 @@ documents:
     group: study
     short_title: Положение о ПУД
     summary: Требования к программе учебной дисциплины, формулам оценки и правам при её изменении
-    hse_url: https://www.hse.ru/docs/289423580.html
+    url: https://www.hse.ru/docs/289423580.html
     include_appendices: []
     aliases:
       - ПУД
@@ -41,7 +41,7 @@ documents:
     group: study
     short_title: Плагиат и использование ИИ
     summary: Проверка письменных работ на плагиат, правила использования генеративных моделей и публикация ВКР
-    hse_url: https://www.hse.ru/docs/922831988.html
+    url: https://www.hse.ru/docs/922831988.html
     include_appendices: []
     aliases:
       - плагиат
@@ -55,7 +55,7 @@ documents:
     group: status
     short_title: Порядок и основания отчисления
     summary: Основания и процедура отчисления, включая академические задолженности и третью неудачную попытку
-    hse_url: https://www.hse.ru/docs/896351333.html
+    url: https://www.hse.ru/docs/896351333.html
     include_appendices: []
     aliases:
       - отчисление
@@ -68,7 +68,7 @@ documents:
     group: status
     short_title: Академический отпуск
     summary: Основания, сроки и оформление академа, отпуска по беременности и родам и по уходу за ребенком
-    hse_url: https://www.hse.ru/docs/1083049856.html
+    url: https://www.hse.ru/docs/1083049856.html
     include_appendices: []
     aliases:
       - академ
@@ -80,7 +80,7 @@ documents:
     group: status
     short_title: Правила перевода студентов
     summary: Перевод между образовательными программами и кампусами ВШЭ, а также перевод из других вузов
-    hse_url: https://www.hse.ru/docs/1111220555.html
+    url: https://www.hse.ru/docs/1111220555.html
     include_appendices: []
     aliases:
       - перевод
@@ -92,7 +92,7 @@ documents:
     group: status
     short_title: Восстановление и выход из отпуска
     summary: Условия восстановления после отчисления и допуска к учебе после академического отпуска
-    hse_url: https://www.hse.ru/docs/1111012156.html
+    url: https://www.hse.ru/docs/1111012156.html
     include_appendices: []
     aliases:
       - восстановление
@@ -103,7 +103,7 @@ documents:
     group: finance
     short_title: Стипендиальное обеспечение
     summary: Государственные академические, повышенные (ПГАС), социальные и именные стипендии и критерии конкурса
-    hse_url: https://www.hse.ru/docs/552119473.html
+    url: https://www.hse.ru/docs/552119473.html
     include_appendices: [1, 2, 3, 4, 5]
     aliases:
       - стипендия
@@ -116,7 +116,7 @@ documents:
     group: finance
     short_title: Материальная поддержка и пособия
     summary: Основания, размеры и порядок получения материальной помощи и социальных пособий
-    hse_url: https://www.hse.ru/docs/575966535.html
+    url: https://www.hse.ru/docs/575966535.html
     include_appendices: []
     aliases:
       - матпомощь
@@ -127,7 +127,7 @@ documents:
     group: finance
     short_title: Скидки по результатам обучения
     summary: Условия назначения и сохранения скидок на обучение для поступивших начиная с 2026/27 учебного года
-    hse_url: https://www.hse.ru/docs/1193811775.html
+    url: https://www.hse.ru/docs/1193811775.html
     include_appendices: []
     aliases:
       - скидка
@@ -139,7 +139,7 @@ documents:
     group: finance
     short_title: Порядок расчета стоимости обучения
     summary: Расчет оплаты при ИУП, повторе дисциплин, переводах, восстановлении и индексации стоимости
-    hse_url: https://www.hse.ru/docs/941197025.html
+    url: https://www.hse.ru/docs/941197025.html
     include_appendices: []
     aliases:
       - стоимость обучения
@@ -151,7 +151,7 @@ documents:
     group: finance
     short_title: Переход на бесплатное обучение (Москва)
     summary: Конкурс и категории мест для перехода с платного обучения на бюджет или за счет средств ВШЭ
-    hse_url: https://www.hse.ru/docs/1043321399.html
+    url: https://www.hse.ru/docs/1043321399.html
     include_appendices: [1]
     aliases:
       - переход на бюджет

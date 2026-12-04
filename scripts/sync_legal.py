@@ -11,7 +11,6 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import hashlib
-import html
 import json
 import subprocess
 import sys
@@ -40,7 +39,7 @@ class SyncChange:
     slug: str
     short_title: str
     reason: str
-    hse_url: str
+    url: str
     status: str
     effective_date: str | None
     last_amendment_date: str | None
@@ -91,15 +90,6 @@ def _render_pandoc_html(markdown_text: str) -> str:
     )
 
 
-def _approval_details(lines: list[str]) -> str:
-    if not lines:
-        return ""
-    paragraphs = "\n".join(f"<p>{html.escape(line)}</p>" for line in lines)
-    return (
-        f'<details class="legal-approval">\n<summary>Реквизиты документа</summary>\n{paragraphs}\n</details>'
-    )
-
-
 def build_legal_markdown(
     entry: dict[str, Any],
     page: HsePageInfo,
@@ -113,7 +103,7 @@ def build_legal_markdown(
         "short_title": entry["short_title"],
         "slug": entry["slug"],
         "group": entry["group"],
-        "hse_url": page.url,
+        "url": page.url,
     }
     if page.effective_date:
         fm["date"] = page.last_amendment_date or page.effective_date
@@ -129,13 +119,12 @@ def build_legal_markdown(
     if page.status != "active":
         fm["status"] = page.status
     fm_yaml = yaml.safe_dump(fm, allow_unicode=True, sort_keys=False, width=1000).strip()
-    parts = [f"---\n{fm_yaml}\n---", _approval_details(main_conv.approval_lines), main_conv.markdown]
+    parts = [f"---\n{fm_yaml}\n---", main_conv.markdown]
 
     for app, conv in app_convs:
         num = app.number if app.number is not None else 0
         heading = escape_pandoc_text(app.title)
         parts.append(f"## {heading} {{#app_{num}}}")
-        parts.append(_approval_details(conv.approval_lines))
         parts.append(conv.markdown)
 
     return "\n\n".join(p.strip() for p in parts if p.strip()) + "\n"
@@ -171,7 +160,7 @@ def _lock_record(
         if a.number not in include_set
     ]
     return {
-        "hse_url": page.url,
+        "url": page.url,
         "official_title": page.official_title,
         "download_url": page.download_url,
         "docx_sha256": main_sha,
@@ -195,8 +184,8 @@ def sync_one(
     force: bool,
 ) -> tuple[dict[str, Any], SyncChange | None]:
     slug: str = entry["slug"]
-    page_html = fetch_bytes(entry["hse_url"]).decode("utf-8", "replace")
-    page = parse_hse_page(entry["hse_url"], page_html)
+    page_html = fetch_bytes(entry["url"]).decode("utf-8", "replace")
+    page = parse_hse_page(entry["url"], page_html)
 
     main_bytes = fetch_bytes(page.download_url)
     main_sha = sha256_bytes(main_bytes)
@@ -258,6 +247,10 @@ def sync_one(
         missing = verify_word_fidelity(
             [main_bytes, *(raw for _, raw in app_bytes_list)],
             rendered_html,
+            omitted_texts=[
+                *main_conv.approval_lines,
+                *(line for _, conv in app_convs for line in conv.approval_lines),
+            ],
         )
         if missing:
             sample = ", ".join(f"{tok}(-{cnt})" for tok, cnt in missing[:15])
@@ -275,7 +268,7 @@ def sync_one(
             slug=slug,
             short_title=entry["short_title"],
             reason=", ".join(changed_reasons) if changed_reasons else "forced regeneration",
-            hse_url=page.url,
+            url=page.url,
             status=page.status,
             effective_date=page.effective_date,
             last_amendment_date=page.last_amendment_date,
@@ -303,7 +296,7 @@ def format_report(changes: list[SyncChange], expired: list[str]) -> str:
         eff = f"вступил в силу {ch.effective_date}" if ch.effective_date else ""
         meta = f" ({eff}{rev})" if (eff or rev) else ""
         lines.append(
-            f"- **{ch.short_title}** (`legal/{ch.slug}.md`){meta} — {ch.reason} · [hse.ru]({ch.hse_url})"
+            f"- **{ch.short_title}** (`legal/{ch.slug}.md`){meta} — {ch.reason} · [hse.ru]({ch.url})"
         )
     return "\n".join(lines) + "\n"
 

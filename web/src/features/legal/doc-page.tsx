@@ -84,15 +84,22 @@ export const Component = () => {
   return (
     <DocPage
       actions={
-        <a className={BUTTON_SECONDARY} href={doc.hseUrl} rel="noreferrer" target="_blank">
+        <a
+          aria-label="Оригинал на hse.ru"
+          className={BUTTON_SECONDARY}
+          href={doc.url}
+          rel="noreferrer"
+          target="_blank"
+        >
           <ArrowUpRightIcon size={16} />
           Оригинал
         </a>
       }
-      aside={isWide && <DocToc hasProgress toc={meta.toc} />}
+      aside={isWide && <DocToc caption="Содержание" hasProgress toc={meta.toc} />}
       course={LEGAL_SCOPE}
       courseName={LEGAL_CRUMB}
       heading={shortenLegalHeading(doc.officialTitle)}
+      hideByline
       meta={<MetaParts adopted={adopted} effective={effective} revised={revised} />}
       pageName={doc.shortTitle}
       parentTo={paths.legal()}
@@ -119,7 +126,7 @@ export const Component = () => {
 
       <ExternalAppendices appendices={doc.externalAppendices} />
 
-      <TocSheet hasProgress toc={meta.toc} />
+      <TocSheet caption="Содержание" hasProgress toc={meta.toc} />
     </DocPage>
   );
 };

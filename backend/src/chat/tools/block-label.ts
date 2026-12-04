@@ -36,18 +36,6 @@ const COURSE_DOCS: readonly (readonly [RegExp, (n: string) => string])[] = [
   [/^colloq(\d+)$/u, (n) => `подготовка к коллоквиуму ${n}`],
   [/^exam(\d*)$/u, () => "подготовка к экзамену"],
   [/^quiz[-_]/u, () => "подготовка к квизу"],
-  [/^popatkus$/u, () => "ПОПАТКУС"],
-  [/^pud$/u, () => "Положение о ПУД"],
-  [/^plagiarism_ai$/u, () => "Регламент плагиата и ИИ"],
-  [/^withdrawal$/u, () => "Порядок отчисления"],
-  [/^academic_leave$/u, () => "Академический отпуск"],
-  [/^transfer$/u, () => "Правила перевода"],
-  [/^reinstatement$/u, () => "Восстановление"],
-  [/^scholarships$/u, () => "Стипендии"],
-  [/^financial_aid$/u, () => "Материальная поддержка"],
-  [/^discounts$/u, () => "Скидки по оплате"],
-  [/^tuition$/u, () => "Расчет стоимости"],
-  [/^budget_transfer$/u, () => "Переход на бюджет"],
 ];
 
 const placeOf = (docId: string): string => {

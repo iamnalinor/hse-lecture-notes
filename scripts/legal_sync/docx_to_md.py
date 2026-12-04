@@ -218,7 +218,7 @@ def _iter_body_blocks(body: ET.Element) -> list[ET.Element]:
             content = child.find(f"{W}sdtContent")
             if content is not None:
                 blocks.extend(_iter_body_blocks(content))
-        elif child.tag in (f"{W}customXml", f"{W}ins"):
+        elif child.tag in (f"{W}customXml", f"{W}ins", f"{W}moveTo"):
             blocks.extend(_iter_body_blocks(child))
     return blocks
 
@@ -314,6 +314,7 @@ class _DocxConverter:
         heading_base_level: int = 2,
     ) -> None:
         self._id_prefix = id_prefix
+        self._clause_prefix = id_prefix
         self._fn_prefix = fn_prefix
         self._heading_base_level = heading_base_level
         self._has_roman_headings = False
@@ -382,8 +383,8 @@ class _DocxConverter:
             assets=list(self._assets.values()),
         )
 
-    def _unique_id(self, base: str) -> str:
-        full = f"{self._id_prefix}{base}"
+    def _unique_id(self, base: str, *, prefix: str | None = None) -> str:
+        full = f"{self._id_prefix if prefix is None else prefix}{base}"
         if full not in self._used_ids:
             self._used_ids.add(full)
             return full
@@ -475,7 +476,7 @@ class _DocxConverter:
         out: list[tuple[str, str, bool, bool]],
     ) -> None:
         for child in parent:
-            if child.tag in (f"{W}pPr", f"{W}rPr", f"{W}del", f"{W}sdtPr", f"{W}sdtEndPr"):
+            if child.tag in (f"{W}pPr", f"{W}rPr", f"{W}del", f"{W}moveFrom", f"{W}sdtPr", f"{W}sdtEndPr"):
                 continue
             if child.tag == f"{W}r":
                 self._collect_run_tokens(
@@ -515,13 +516,13 @@ class _DocxConverter:
                     self._collect_inline_tokens(
                         content, rels=rels, as_html=as_html, allow_footnotes=allow_footnotes, out=out
                     )
-            elif child.tag in (f"{W}ins", f"{W}smartTag", f"{W}fldSimple", f"{W}customXml"):
+            elif child.tag in (f"{W}ins", f"{W}moveTo", f"{W}smartTag", f"{W}fldSimple", f"{W}customXml"):
                 self._collect_inline_tokens(
                     child, rels=rels, as_html=as_html, allow_footnotes=allow_footnotes, out=out
                 )
 
     def _render_math(self, expression: ET.Element, *, display: bool, as_html: bool) -> str:
-        tex = self._office_math[expression]
+        tex = re.sub(r"\{\\bullet\s+([^{}]+)\}_", r"\\bullet \1_", self._office_math[expression])
         # Word also stores literal prose before some variable definitions as OMML.
         if re.fullmatch(r"[а-яёА-ЯЁ]+\\?", tex):
             text = tex.rstrip("\\")
@@ -705,6 +706,8 @@ class _DocxConverter:
             self._in_syllabus = False
         elif self._in_syllabus:
             level = 5 if re.match(r"^[a-z]\)\s", full) else 4
+        if not self._id_prefix and (app_m := re.match(r"^Приложение\s+(\d+)\b", full, re.IGNORECASE)):
+            self._clause_prefix = f"app_{app_m.group(1)}_"
         self._in_glossary = bool(_GLOSSARY_HEADING_RE.match(title_plain))
         self._sec_counter += 1
         if self._in_glossary:
@@ -748,7 +751,7 @@ class _DocxConverter:
             return
 
         if clause_num is not None:
-            cid = self._unique_id("p_" + clause_num.replace(".", "_"))
+            cid = self._unique_id("p_" + clause_num.replace(".", "_"), prefix=self._clause_prefix)
             punctuation = "" if dotless_clause else r"\."
             space = r"\s*" if marker is None and not dotless_clause else r"\s+"
             prefix = rf"^(\*{{1,3}})?{re.escape(clause_num)}{punctuation}(\*{{1,3}})?{space}"

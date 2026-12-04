@@ -81,6 +81,12 @@ def test_cheatsheet_unknown_variant(demo: Path):
             "later than the last day of the midterm 2026-11-07",
         ),
         ("date: 2026-11-07", "highlight_from: 2026-11-01", "highlight_from without date"),
+        ("date: 2026-11-07", 'date: 2026-11-07\ndate_is_window: "yes"', "date_is_window must be a boolean"),
+        (
+            "date: 2026-11-07",
+            "date: 2026-11-07\ndate_is_window: true",
+            "date_is_window requires date and active_until",
+        ),
     ],
 )
 def test_lint_prep_catches(demo: Path, old: str, new: str, expected: str):

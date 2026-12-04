@@ -17,7 +17,12 @@ const RECOUNT_DELAY_MS = 400;
 
 export type DownloadState =
   /** On Wi-Fi the site saves everything by itself (`use-background-download.ts`). */
-  | { readonly done: number; readonly kind: "running"; readonly total: number }
+  | {
+      readonly done: number;
+      readonly kind: "running";
+      readonly source: "background" | "user";
+      readonly total: number;
+    }
   | { readonly kind: "failed"; readonly message: string }
   | { readonly kind: "idle" };
 
@@ -83,13 +88,15 @@ const downloadState = (
   background: undefined | { readonly done: number; readonly total: number },
 ): DownloadState => {
   if (mutation.status === "pending") {
-    return { ...progress, kind: "running" };
+    return { ...progress, kind: "running", source: "user" };
   }
   if (mutation.status === "error") {
     const message = mutation.error instanceof Error ? mutation.error.message : "";
     return { kind: "failed", message: message === "" ? "Не получилось скачать" : message };
   }
-  return background === undefined ? { kind: "idle" } : { ...background, kind: "running" };
+  return background === undefined
+    ? { kind: "idle" }
+    : { ...background, kind: "running", source: "background" };
 };
 
 /** Saved documents and the «download everything» action. */

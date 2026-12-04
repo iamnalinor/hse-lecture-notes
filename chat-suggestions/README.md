@@ -6,11 +6,11 @@
 
 | Файл | Что внутри |
 | --- | --- |
-| `legal.yaml` | `course` — каталог документов, `docs` — slug из `legal/<slug>.md` |
+| `legal.yaml` | `course` — вопросы для страницы `legal`, `docs` — slug из `legal/<slug>.md` |
 | `home.yaml` | `questions` — главная страница |
 | `<course>.yaml` | `course` — страница курса; `docs` — словарь `id страницы → вопросы` |
 
-Id страницы — имя файла без `.md`: лекция `01_sep03_matrices`, подготовка `kr1`, `exam1`, `colloq1`, `quiz_limits`, а также `theory` и `program`. Файл есть в `notes/<course>/`, `prep/<course>/`, `theory/<course>.md` или `program/<course>.md`.
+Id страницы — имя файла без `.md`: лекция `01_sep03_matrices`, подготовка `kr1`, `exam1`, `colloq1`, `quiz_limits`, а также `theory` и `program`; для `legal.yaml` — slug документа, например `popatkus`. Файл есть в `notes/<course>/`, `prep/<course>/`, `theory/<course>.md`, `program/<course>.md` или `legal/<slug>.md`.
 
 В `legal.yaml` ключи `docs` совпадают с именами документов в `legal/<slug>.md`.
 

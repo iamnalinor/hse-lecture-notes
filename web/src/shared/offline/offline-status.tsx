@@ -27,6 +27,35 @@ const DownloadButton = ({ missingBytes, onClick }: DownloadButtonProps) => (
   </button>
 );
 
+const IdleStatus = ({
+  canDownload,
+  download,
+  isEverything,
+  missingBytes,
+  startDownload,
+}: {
+  readonly canDownload: boolean;
+  readonly download:
+    | { readonly kind: "failed"; readonly message: string }
+    | { readonly kind: "idle" };
+  readonly isEverything: boolean;
+  readonly missingBytes: number | undefined;
+  readonly startDownload: () => void;
+}) => {
+  const hasDownloadButton = canDownload && !isEverything;
+  const hasError = download.kind === "failed";
+  if (!isEverything && !hasError && !hasDownloadButton) {
+    return null;
+  }
+  return (
+    <span className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1">
+      {isEverything && <span>Материалы доступны офлайн</span>}
+      {hasError && <span role="status">{download.message}</span>}
+      {hasDownloadButton && <DownloadButton missingBytes={missingBytes} onClick={startDownload} />}
+    </span>
+  );
+};
+
 /** Offline availability and the action or progress of downloading the remaining files. */
 export const OfflineStatus = () => {
   const { canDownload, count, download, startDownload } = useOfflineStatus();
@@ -34,21 +63,31 @@ export const OfflineStatus = () => {
     return null;
   }
   const isEverything = count.saved === count.total;
-  if (!isEverything && download.kind === "running") {
+  if (download.kind === "running") {
+    if (isEverything) {
+      return (
+        <span className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1">
+          <span>Материалы доступны офлайн</span>
+        </span>
+      );
+    }
     return (
-      <span className="flex min-h-11 items-center gap-2 tabular-nums" role="status">
+      <span
+        className="flex min-h-11 items-center gap-2 tabular-nums"
+        role={download.source === "user" ? "status" : undefined}
+      >
         <Spinner />
         Сохраняем материалы · {percent(download.done, download.total)}%
       </span>
     );
   }
   return (
-    <span className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1">
-      {isEverything && <span>Материалы доступны офлайн</span>}
-      {download.kind === "failed" && <span role="status">{download.message}</span>}
-      {canDownload && !isEverything && (
-        <DownloadButton missingBytes={count.missingBytes} onClick={startDownload} />
-      )}
-    </span>
+    <IdleStatus
+      canDownload={canDownload}
+      download={download}
+      isEverything={isEverything}
+      missingBytes={count.missingBytes}
+      startDownload={startDownload}
+    />
   );
 };

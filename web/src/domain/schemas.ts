@@ -21,7 +21,7 @@ A page that prepares for a test, a colloquium or a quiz (`prep/<course>/krN.md`,
 `quiz_<slug>.md`): `id` is `kr1`, `colloq1`, `quiz_o_symbols`…, `quizNumber` and `topic` — the number and topic
 of a quiz (front matter `quiz_number`, `quiz_topic`, only quizzes have them), `date` is the test day (for a colloquium — the first day of its window),
 `activeUntil` — the last day the test is shown as upcoming (front matter `active_until`, the test day
-by default), `highlightFrom` — the first day the prep is drawn in the accent colour, through `activeUntil`
+by default), `dateIsWindow` — show `date–activeUntil` as a range even for a test whose exact day is not set yet (front matter `date_is_window`), `highlightFrom` — the first day the prep is drawn in the accent colour, through `activeUntil`
 (front matter `highlight_from`, two weeks before `date` by default), `cheatsheets` — print variants of its cheatsheet PDF (`1side`, `2side`), empty when there is none,
 A prep without `date` (an event not announced yet) has none of the three days: see `undatedPreps`.
 `bank` — the page has a ticket bank (`bank.json`, see `TicketBankSchema`) and shows the ticket generator.
@@ -91,7 +91,6 @@ const LegalDocEntrySchema = z
     effective_date: z.string().nullish(),
     external_appendices: z.array(LegalAppendixSchema).default([]),
     group: z.string(),
-    hse_url: z.string(),
     last_amendment_date: z.string().nullish(),
     official_title: z.string(),
     scope_note: z.string().default(""),
@@ -99,13 +98,13 @@ const LegalDocEntrySchema = z
     slug: z.string(),
     status: z.enum(["active", "expired"]).default("active"),
     summary: z.string().default(""),
+    url: z.string(),
   })
   .transform(
     ({
       adopted_date: adoptedDate,
       effective_date: effectiveDate,
       external_appendices: externalAppendices,
-      hse_url: hseUrl,
       last_amendment_date: lastAmendmentDate,
       official_title: officialTitle,
       scope_note: scopeNote,
@@ -116,7 +115,6 @@ const LegalDocEntrySchema = z
       ...(adoptedDate !== null && adoptedDate !== undefined && { adoptedDate }),
       ...(effectiveDate !== null && effectiveDate !== undefined && { effectiveDate }),
       externalAppendices,
-      hseUrl,
       ...(lastAmendmentDate !== null && lastAmendmentDate !== undefined && { lastAmendmentDate }),
       officialTitle,
       scopeNote,

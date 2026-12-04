@@ -20,6 +20,8 @@ type Props = {
   readonly downloads?: readonly PdfDoc[] | undefined;
   /** Explicit page title; defaults to `{pageName}: {courseName.toLowerCase()}`. */
   readonly heading?: string | undefined;
+  /** Omit the parent · current byline above the heading (e.g. legal documents). */
+  readonly hideByline?: boolean;
   readonly jump?: undefined | { readonly hash: string; readonly label: string };
   /** Metadata line shown on the left side of the header rule (e.g. effective dates). */
   readonly meta?: ReactNode;
@@ -27,10 +29,44 @@ type Props = {
   /** Custom parent route for crumbs when the section is not a course. */
   readonly parentTo?: string | undefined;
   /** Document id of the PDF; omit when the page has none. */
-  readonly pdfDoc?: string;
+  readonly pdfDoc?: string | undefined;
 };
 
 const NO_DOWNLOADS: readonly PdfDoc[] = [];
+
+const DocPageActions = ({
+  actions,
+  course,
+  downloads,
+  jump,
+  pdfDoc,
+}: Pick<Props, "actions" | "course" | "jump" | "pdfDoc"> & {
+  readonly downloads: readonly PdfDoc[];
+}) => {
+  if (pdfDoc === undefined && actions === undefined) {
+    return null;
+  }
+  return (
+    <span className="ml-auto flex flex-wrap justify-end gap-2.5">
+      {jump !== undefined && (
+        <Link className={BUTTON_SECONDARY} to={{ hash: jump.hash }}>
+          {jump.label}
+        </Link>
+      )}
+      {downloads.map((doc) => (
+        <PdfLink
+          course={course}
+          docId={doc.docId}
+          key={doc.docId}
+          label={doc.label}
+          variant="button"
+        />
+      ))}
+      {pdfDoc !== undefined && <PdfLink course={course} docId={pdfDoc} variant="button" />}
+      {actions}
+    </span>
+  );
+};
 
 /** Frame of a document page: crumbs, title, optional sticky side column and header metadata/actions. */
 export const DocPage = ({
@@ -41,6 +77,7 @@ export const DocPage = ({
   courseName,
   downloads = NO_DOWNLOADS,
   heading,
+  hideByline = false,
   jump,
   meta,
   pageName,
@@ -54,39 +91,34 @@ export const DocPage = ({
       {aside}
     </div>
     <div className="min-w-0 pb-20">
-      <header>
-        <nav aria-label="Навигация" className="flex items-center pt-6 lg:pt-12">
-          <DocumentByline
-            current={pageName}
-            parentName={courseName}
-            parentTo={parentTo ?? paths.course(course)}
-          />
-        </nav>
-        <h1 className="my-4 text-headline font-bold tracking-tight text-balance sm:mt-5 sm:text-title1">
+      <header className={hideByline ? "pt-6 lg:pt-12" : undefined}>
+        {!hideByline && (
+          <nav aria-label="Навигация" className="flex items-center pt-6 lg:pt-12">
+            <DocumentByline
+              current={pageName}
+              parentName={courseName}
+              parentTo={parentTo ?? paths.course(course)}
+            />
+          </nav>
+        )}
+        <h1
+          className={
+            hideByline
+              ? "mb-4 text-headline font-bold tracking-tight text-balance sm:text-title1"
+              : "my-4 text-headline font-bold tracking-tight text-balance sm:mt-5 sm:text-title1"
+          }
+        >
           {heading ?? `${pageName}: ${courseName.toLowerCase()}`}
         </h1>
         <div className="flex items-center gap-4 border-b border-rule pb-6 text-footnote text-muted">
           {meta !== undefined && <div className="min-w-0 flex-1">{meta}</div>}
-          {(pdfDoc !== undefined || actions !== undefined) && (
-            <span className="ml-auto flex flex-wrap justify-end gap-2.5">
-              {jump !== undefined && (
-                <Link className={BUTTON_SECONDARY} to={{ hash: jump.hash }}>
-                  {jump.label}
-                </Link>
-              )}
-              {downloads.map((doc) => (
-                <PdfLink
-                  course={course}
-                  docId={doc.docId}
-                  key={doc.docId}
-                  label={doc.label}
-                  variant="button"
-                />
-              ))}
-              {pdfDoc !== undefined && <PdfLink course={course} docId={pdfDoc} variant="button" />}
-              {actions}
-            </span>
-          )}
+          <DocPageActions
+            actions={actions}
+            course={course}
+            downloads={downloads}
+            jump={jump}
+            pdfDoc={pdfDoc}
+          />
         </div>
       </header>
       {children}

@@ -20,7 +20,6 @@ LEGAL_SCOPE = "legal"
 _SLUG_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 _RESERVED_SLUGS = {*COURSE_DOCS, *PREP_IDS, "glossary", "registry"}
 _ANCHOR_RE = re.compile(r"\{#([a-zA-Z0-9_]+)\b|::: \{\.(?:clause|legal-table) #([a-zA-Z0-9_]+)\b")
-_APPROVAL_DETAILS = re.compile(r'<details class="legal-approval">.*?</details>\s*', re.DOTALL)
 
 # The source Markdown keeps printed addresses. In the reader, link the exact adjacent phrase.
 _CONTEXT_LINKS = {
@@ -94,9 +93,7 @@ def build_legal_html(paths: BuildPaths, doc: Doc) -> dict[str, Any]:
             f"notes_out={sidecar}",
         ],
     )
-    # Keep the approval text in the source snapshot for fidelity checks. The site
-    # shares this fragment between the reader, search and its static HTML fallback.
-    rendered = _APPROVAL_DETAILS.sub("", fragment.read_text(encoding="utf-8"))
+    rendered = fragment.read_text(encoding="utf-8")
     fragment.write_text(_contextual_links(rendered, doc.week_id), encoding="utf-8")
     meta = json.loads(sidecar.read_text(encoding="utf-8"))
     assets_src = paths.src / LEGAL_SCOPE / "assets" / doc.week_id
@@ -130,7 +127,7 @@ def legal_catalog_data(src: Path) -> dict[str, Any]:
                 "short_title": entry["short_title"],
                 "official_title": locked.get("official_title") or fm.get("title") or entry["short_title"],
                 "summary": entry.get("summary", ""),
-                "hse_url": entry["hse_url"],
+                "url": entry["url"],
                 "adopted_date": locked.get("adopted_date") or fm.get("adopted_date"),
                 "effective_date": locked.get("effective_date") or fm.get("effective_date"),
                 "last_amendment_date": locked.get("last_amendment_date") or fm.get("last_amendment_date"),
@@ -167,7 +164,7 @@ def lint_legal(src: Path, rep: Any, wanted: set[Path] | None = None) -> None:
         seen_slugs.add(slug)
         if entry.get("group") not in group_ids:
             rep.err("legal/manifest.yaml", f"{slug}: unknown group {entry.get('group')!r}")
-        for key in ("short_title", "hse_url"):
+        for key in ("short_title", "url"):
             if not isinstance(entry.get(key), str) or not entry[key].strip():
                 rep.err("legal/manifest.yaml", f"{slug}: {key} must be a non-empty string")
         if not md_path.exists():

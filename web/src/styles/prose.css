@@ -558,6 +558,10 @@ pre.sourceCode :is(.al, .er) {
     padding-inline: 5px;
   }
 
+  .prose-notes .legal-scoring tbody th[scope="row"] {
+    padding-inline: 5px;
+  }
+
   .prose-notes .legal-scoring thead th:first-child {
     white-space: normal;
   }
