@@ -49,7 +49,7 @@ export const Reveal = ({
         id={panelId}
         style={open ? undefined : { visibility: "hidden" }}
       >
-        <div className="min-h-0 overflow-clip">
+        <div className="min-h-0 min-w-0 overflow-clip">
           <div className="pt-2.5">{(open || !lazy) && children}</div>
         </div>
       </div>

@@ -698,7 +698,7 @@ $$\frac52 x + \frac54 y + \frac54 z - \frac{15}{4} = 0 \;\Leftrightarrow\; 2x + 
 *Ответ:* $2x + y + z - 3 = 0$.
 :::
 
-Еще задачи: [-@prob:lec14:triangle-lines], [-@prob:lec14:pencil], [-@prob:lec14:coplanar-lines].
+Еще задачи: [-@prob:lec14:triangle-lines], [-@prob:lec14:triangle-bisector], [-@prob:lec14:triangle-altitude], [-@prob:lec14:pencil], [-@prob:lec14:coplanar-lines].
 
 ## 8. Взаимное расположение прямых и плоскостей {#sec:exam1:positions}
 
