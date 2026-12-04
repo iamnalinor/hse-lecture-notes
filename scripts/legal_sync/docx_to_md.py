@@ -51,7 +51,7 @@ _ROMAN_HEADING_RE = re.compile(r"^[IVXLCDM]+\.$")
 _NUMERIC_HEADING_RE = re.compile(r"^\d+\.$")
 _SECTION_PREFIX_RE = re.compile(r"^(?:Раздел|Глава|Приложение)\s+[IVXLCDM\d]+", re.IGNORECASE)
 _GLOSSARY_HEADING_RE = re.compile(
-    r"^(?:Используемые понятия|Понятия и сокращения|Термины(?:,\s*определения|\s+и\s+определения)|"
+    r"^(?:Используемые\s+(?:понятия|обозначения)|Понятия и сокращения|Термины(?:,\s*определения|\s+и\s+определения)|"
     r"Список используемых понятий|Основные понятия)",
     re.IGNORECASE,
 )
@@ -800,6 +800,7 @@ class _DocxConverter:
             return
         if (
             self._is_preamble_line(plain, marker)
+            and _pstyle(p) not in self._heading_styles
             and dotless_clause is None
             and p.find(f".//{W}footnoteReference") is None
             and not re.match(r"^(?:\d+\.|[IVXLCDM]+\.)\s+\S", plain)

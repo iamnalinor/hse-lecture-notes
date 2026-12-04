@@ -54,6 +54,11 @@ export const RouteError = () => {
               {isUpdating && <Spinner />}
               Обновить
             </button>
+            {isUpdating && (
+              <span className="sr-only" role="status">
+                Загружается новая версия
+              </span>
+            )}
           </p>
         ) : (
           <p className="mt-4 text-title3 text-muted">{describe(error)}</p>

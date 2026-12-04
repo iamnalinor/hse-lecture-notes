@@ -40,6 +40,7 @@ export const UpdateBanner = () => {
           <div className="mx-auto flex max-w-[1360px] items-center gap-4 px-4 py-2.5 sm:px-8">
             <span className="min-w-0 flex-1 leading-snug" role="status">
               Мы кое-что поменяли. Перезагрузи, чтобы увидеть изменения
+              {isUpdating && <span className="sr-only"> (загружается новая версия)</span>}
             </span>
             <button
               aria-busy={isUpdating}
