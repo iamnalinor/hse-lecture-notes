@@ -111,7 +111,7 @@ adopted_date: '2019-04-26'
 *LMS (Learning Management System)* *–* электронная система поддержки учебного процесса в НИУ ВШЭ.
 :::
 
-::: {.clause #term_mook_ili_moos term="MOOК (или МООС"}
+::: {.clause #term_mook_ili_moos_massive_open_online_courses term="MOOК (или МООС - Massive Open Online Courses)"}
 *MOOК (или МООС - Massive Open Online Courses)* *–* массовый открытый онлайн курс.
 :::
 

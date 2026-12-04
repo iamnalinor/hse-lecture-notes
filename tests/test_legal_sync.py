@@ -332,6 +332,7 @@ def test_tracked_move_and_inline_appendix_prefix() -> None:
         <w:p><w:r><w:t>УТВЕРЖДЕНО</w:t></w:r></w:p>
         <w:p><w:r><w:t>Используемые обозначения и сокращения</w:t></w:r></w:p>
         <w:p><w:r><w:t>ПУД – программа учебной дисциплины.</w:t></w:r></w:p>
+        <w:p><w:r><w:t>МООК (или МООС - Massive Open Online Courses) – массовый курс.</w:t></w:r></w:p>
         <w:p><w:r><w:t>1. Общие положения</w:t></w:r></w:p>
         <w:moveTo><w:p><w:r><w:t>1.1. Перенесенный пункт.</w:t></w:r></w:p></w:moveTo>
         <w:moveFrom><w:p><w:r><w:t>Старый пункт.</w:t></w:r></w:p></w:moveFrom>
@@ -343,6 +344,7 @@ def test_tracked_move_and_inline_appendix_prefix() -> None:
     assert conv.approval_lines == ["УТВЕРЖДЕНО"]
     assert "## Используемые обозначения и сокращения {#sec_glossary}" in conv.markdown
     assert '::: {.clause #term_pud term="ПУД"}' in conv.markdown
+    assert 'term="МООК (или МООС - Massive Open Online Courses)"' in conv.markdown
     assert "Перенесенный пункт" in conv.markdown and "Старый пункт" not in conv.markdown
     assert '::: {.clause #p_1_1 number="1.1" source-number="1.1"}' in conv.markdown
     assert '::: {.clause #app_1_p_1_1 number="1.1" source-number="1.1"}' in conv.markdown

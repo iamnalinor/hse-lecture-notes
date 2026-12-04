@@ -55,7 +55,7 @@ _GLOSSARY_HEADING_RE = re.compile(
     r"Список используемых понятий|Основные понятия)",
     re.IGNORECASE,
 )
-_GLOSSARY_TERM_RE = re.compile(r"^([^–—]{2,110}?)\s+[–—-]\s+(.+)$")
+_GLOSSARY_TERM_RE = re.compile(r"^((?:[^–—(]|\([^)]*\)){2,110}?)\s+[–—-]\s+(.+)$")
 _RASTER_SIGNATURES = {"png": b"\x89PNG\r\n\x1a\n", "jpg": b"\xff\xd8\xff", "jpeg": b"\xff\xd8\xff"}
 _STAMP_LINE_RE = re.compile(
     r"^(?:Приложение(?:\s+\d+)?|к\s+(?:приказу|Положению|Порядку|Регламенту|Правилам)|"
