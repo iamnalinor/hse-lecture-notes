@@ -52,6 +52,11 @@ const openLecture = async (page: Page): Promise<void> => {
         <div id="ex:second"><p><span>Текст для выделения</span> <a class="ref" data-ref="eq:inner" href="#eq:inner">Номер формулы</a></p></div>
         <p id="eq:inner">Сама формула <span class="math inline">\frac{${"x^2 + ".repeat(24)}1}{1}</span></p>
         <p id="short-formula">Первый член <span class="math inline">a_1</span></p>
+        <div id="prob:wide-solution" class="nb nb-problem" data-type="problem" data-number="1.1">
+          <div class="nb-head"><span class="nb-name">Задача 1.1</span></div>
+          <div class="nb-body"><p>Условие задачи.</p></div>
+        </div>
+        <div class="nb-solution"><p><span class="math display">${"x^2 + ".repeat(24)}1</span></p></div>
       </section>`,
       contentType: "text/html",
     }),
@@ -234,4 +239,18 @@ test("only an overlong inline formula scrolls on a phone", async ({ page }) => {
   const short = page.locator("#short-formula .math-inline");
   await expect(short).toHaveCSS("overflow-x", "visible");
   await expect(short).not.toHaveAttribute("tabindex");
+});
+
+test("a wide formula in an opened solution can scroll on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openLecture(page);
+  await page.getByRole("button", { name: "Решение" }).click();
+  const formula = page.locator("#prob\\:wide-solution .math-display");
+  await expect(formula).toBeVisible();
+  const scroll = await formula.evaluate((el) => {
+    el.scrollTo({ left: el.scrollWidth, behavior: "instant" });
+    return { formula: el.scrollLeft, page: document.documentElement.scrollLeft };
+  });
+  expect(scroll.formula).toBeGreaterThan(100);
+  expect(scroll.page).toBe(0);
 });
