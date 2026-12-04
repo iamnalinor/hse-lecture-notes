@@ -37,7 +37,8 @@ const readSectionSource = (
   el: Element | null,
 ): { readonly blockId?: string; readonly label: string } => {
   const sec = el?.closest<HTMLElement>("section[id], [id]");
-  const rawHeading = sec?.querySelector("h2, h3, h4, b.font-semibold")?.textContent.trim() ?? "";
+  const rawHeading =
+    sec?.querySelector("h2, h3, h4, h5, h6, b.font-semibold")?.textContent.trim() ?? "";
   const heading = rawHeading.replaceAll(/\s+/g, " ").replace(/^([\d.]+)([^\s.\d])/, "$1 $2");
   const label = heading === "" ? "Цитата" : heading;
   const secId = sec?.id ?? "";
