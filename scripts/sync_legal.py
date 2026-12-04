@@ -123,7 +123,7 @@ def build_legal_markdown(
 
     for app, conv in app_convs:
         num = app.number if app.number is not None else 0
-        heading = escape_pandoc_text(app.title)
+        heading = f"Приложение {num}" if conv.appendix_title_in_body else escape_pandoc_text(app.title)
         parts.append(f"## {heading}{conv.merged_title_suffix} {{#app_{num}}}")
         parts.append(conv.markdown)
 

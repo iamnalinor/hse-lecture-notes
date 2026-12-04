@@ -411,6 +411,27 @@ def test_incomplete_sync_report_does_not_claim_there_are_no_changes() -> None:
     assert "Изменений не обнаружено." not in report
 
 
+def test_appendix_title_stays_after_source_preamble() -> None:
+    raw = _make_docx(
+        """
+        <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Приложение</w:t></w:r></w:p>
+        <w:p><w:r><w:t>к Регламенту перехода</w:t></w:r></w:p>
+        <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Категории мест</w:t></w:r></w:p>
+        """,
+        styles_xml='<w:style w:styleId="Heading1"><w:name w:val="heading 1"/></w:style>',
+    )
+    conv = convert_docx_bytes(
+        raw, id_prefix="app_1_", heading_base_level=3, skip_title="Приложение 1. Категории мест"
+    )
+    assert conv.appendix_title_in_body
+    assert not conv.merged_title_suffix
+    assert conv.markdown.split("\n\n") == [
+        "### Приложение {#app_1_sec_1}",
+        "к Регламенту перехода",
+        "### Категории мест {#app_1_sec_2}",
+    ]
+
+
 def test_parse_legal_document_strips_html_tables_from_index(tmp_path: Path) -> None:
     md_path = tmp_path / "popatkus.md"
     md_path.write_text(

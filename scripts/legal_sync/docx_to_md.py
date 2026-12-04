@@ -114,6 +114,7 @@ class ConvertedDocx:
     approval_lines: list[str]
     assets: list[ExtractedAsset]
     merged_title_suffix: str = ""
+    appendix_title_in_body: bool = False
 
 
 def escape_pandoc_text(text: str) -> str:
@@ -322,6 +323,7 @@ class _DocxConverter:
         title = re.sub(r"^Приложение\s+\d+\.\s+", "", skip_title, flags=re.IGNORECASE)
         self._skip_title = re.sub(r"\s+", " ", title).strip().casefold()
         self._merged_title_suffix = ""
+        self._appendix_title_in_body = False
         self._has_roman_headings = False
         self._used_ids: set[str] = set()
         self._assets: dict[str, ExtractedAsset] = {}
@@ -389,6 +391,7 @@ class _DocxConverter:
             approval_lines=self._approval_lines,
             assets=list(self._assets.values()),
             merged_title_suffix=self._merged_title_suffix,
+            appendix_title_in_body=self._appendix_title_in_body,
         )
 
     def _unique_id(self, base: str, *, prefix: str | None = None) -> str:
@@ -725,11 +728,13 @@ class _DocxConverter:
             matches = normalized == self._skip_title
             self._skip_title = ""
             if matches:
-                self._sec_counter += 1
-                sid = self._unique_id(f"sec_{self._sec_counter}")
-                self._merged_title_suffix = f"{fn_refs}[]{{#{sid}}}"
-                self._current_heading = full
-                return
+                if not self._out:
+                    self._sec_counter += 1
+                    sid = self._unique_id(f"sec_{self._sec_counter}")
+                    self._merged_title_suffix = f"{fn_refs}[]{{#{sid}}}"
+                    self._current_heading = full
+                    return
+                self._appendix_title_in_body = True
         if marker and _ROMAN_HEADING_RE.match(marker.text):
             self._has_roman_headings = True
         if self._has_roman_headings and marker and _NUMERIC_HEADING_RE.match(marker.text):
