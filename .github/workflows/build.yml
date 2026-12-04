@@ -231,23 +231,13 @@ jobs:
           echo "::error::preview ${URL} failed the checks"
           exit 1
 
-      - name: Comment the preview link on the PR
+      - name: Add the preview link to the PR description
         if: env.HAS_TOKEN == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           LINK: ${{ env.PREVIEW_URL }}
-          SHA: ${{ github.event.pull_request.head.sha }}
           PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          MARKER='<!-- site-preview -->'
-          BODY="$MARKER
-          **Превью сайта:** $LINK
-
-          Сборка коммита \`${SHA:0:7}\` (слитого с main), обновляется на каждый пуш. Чат и вход через Telegram работают: домен один на все PR."
-          ID=$(gh api "repos/${{ github.repository }}/issues/$PR/comments" --paginate \
-            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$MARKER\"))) | .id" | head -n1)
-          if [ -n "$ID" ]; then
-            gh api -X PATCH "repos/${{ github.repository }}/issues/comments/$ID" -f body="$BODY" >/dev/null
-          else
-            gh pr comment "$PR" --repo "${{ github.repository }}" --body "$BODY"
-          fi
+          IMAGE="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$SHA/.github/assets/site-preview.svg"
+          python3 scripts/update_pr_description.py "$PR" --preview "$LINK" "$IMAGE"
