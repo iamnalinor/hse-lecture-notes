@@ -11,7 +11,8 @@ const repo = fileURLToPath(new URL("../../", import.meta.url));
 
 /** stdout of a git command in the repository. A failed command stops the build: an empty log would silently drop dates and redirect pages. */
 const git = (...args: string[]): string => {
-  const result = Bun.spawnSync(["git", ...args], { cwd: repo });
+  // Both logs must use the same path spelling for dates and renames to match.
+  const result = Bun.spawnSync(["git", "-c", "core.quotePath=false", ...args], { cwd: repo });
   if (result.exitCode !== 0) {
     throw new Error(
       `git ${args.join(" ")} failed with code ${String(result.exitCode)}: ${result.stderr.toString().trim()}`,
@@ -66,9 +67,6 @@ export const gitRenames = (): readonly Hop[] =>
   hasHistory
     ? parseRenames(
         git(
-          // Not C-quoted paths, so a Cyrillic name of a source still matches.
-          "-c",
-          "core.quotePath=false",
           "log",
           "--first-parent",
           "HEAD",
