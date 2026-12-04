@@ -112,12 +112,12 @@ for (const width of [320, 390, 768, 1280]) {
       }).observe(document, { childList: true, subtree: true });
     });
     await page.goto("/");
-    await expect(page.locator("h1 .slogan-layer")).toHaveCount(15);
+    await expect(page.locator("h1 .slogan-layer")).toHaveCount(16);
     const snapshots = await page.evaluate(
       () => (globalThis as unknown as { sloganSnapshots: SloganSnapshot[] }).sloganSnapshots,
     );
     // the first render has the default slogan alone, then all of them
-    expect(snapshots.map((snapshot) => snapshot.layers)).toEqual([1, 15]);
+    expect(snapshots.map((snapshot) => snapshot.layers)).toEqual([1, 16]);
     expect(snapshots[1]?.heading).toBe(snapshots[0]?.heading);
     expect(snapshots[1]?.below).toBe(snapshots[0]?.below);
   });

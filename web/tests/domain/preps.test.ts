@@ -29,10 +29,11 @@ describe("test preparation pages", () => {
     ["exam1", true],
     ["exam2", true],
     ["exam", false],
-    ["quiz-o-symbols", true],
-    ["quiz-limits", true],
+    ["quiz_o_symbols", true],
+    ["quiz-o-symbols", false],
+    ["quiz_limits", true],
     ["quiz", false],
-    ["quiz-", false],
+    ["quiz_", false],
     ["quiz1", false],
     ["theory", false],
     ["01_sep04_logic", false],
@@ -46,20 +47,34 @@ describe("test preparation pages", () => {
     expect(prepDescription("kr2")).toBe("темы, методы и задачи к контрольной");
   });
 
+  it("shows a week when the day of a test is unknown", () => {
+    expect(
+      prepWhen({
+        activeUntil: "2026-12-18",
+        cheatsheets: [],
+        date: "2026-12-14",
+        dateIsWindow: true,
+        highlightFrom: "2026-11-30",
+        id: "kr2",
+        title: "",
+      }),
+    ).toBe("14.12–18.12");
+  });
+
   it("names a colloquium without «КР»", () => {
     expect(prepName("colloq1")).toBe("Коллоквиум 1");
     expect(prepGoal("colloq1")).toBe("Подготовка к коллоквиуму 1");
-    expect(prepGoal("quiz-o-symbols", 4)).toBe("Подготовка к квизу 4");
+    expect(prepGoal("quiz_o_symbols", 4)).toBe("Подготовка к квизу 4");
     expect(prepDescription("colloq1")).toContain("коллоквиум");
   });
 
   it("names a quiz by its number, the topic goes in brackets", () => {
-    expect(prepName("quiz-o-symbols", 4)).toBe("Квиз 4");
+    expect(prepName("quiz_o_symbols", 4)).toBe("Квиз 4");
     expect(prepTopicName("Квиз 4", "О-символика")).toBe("Квиз 4 (О-символика)");
     expect(prepTopicName("КР-1")).toBe("КР-1");
-    expect(prepName("quiz-o-symbols")).toBe("Квиз");
-    expect(prepGoal("quiz-o-symbols")).toBe("Подготовка к квизу");
-    expect(prepDescription("quiz-o-symbols")).toBe("типы задач и разобранные примеры к квизу");
+    expect(prepName("quiz_o_symbols")).toBe("Квиз");
+    expect(prepGoal("quiz_o_symbols")).toBe("Подготовка к квизу");
+    expect(prepDescription("quiz_o_symbols")).toBe("типы задач и разобранные примеры к квизу");
     // the quiz number names only a quiz: a test keeps its own
     expect(prepName("kr2", 4)).toBe("КР-2");
   });
@@ -81,8 +96,8 @@ describe("test preparation pages", () => {
   });
 
   it("routes every prep id the build accepts", () => {
-    expect(PREP_IDS).toContain("quiz-o-symbols");
-    expect(PREP_IDS).toContain("quiz-limits");
+    expect(PREP_IDS).toContain("quiz_o_symbols");
+    expect(PREP_IDS).toContain("quiz_limits");
     expect(PREP_IDS).toContain("exam1");
     expect(PREP_IDS).toContain("colloq1");
     expect(PREP_IDS.every((id) => isPrepId(id))).toBe(true);
@@ -147,7 +162,7 @@ describe("test preparation pages", () => {
         highlightFrom: "2026-11-20",
         cheatsheets: [],
         date: "2026-11-23",
-        id: "quiz-o-symbols",
+        id: "quiz_o_symbols",
         title: "",
       }),
     ).toBe("23.11–27.11");

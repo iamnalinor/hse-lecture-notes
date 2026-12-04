@@ -26,6 +26,8 @@ Use English for all code: identifiers, comments, docstrings, and messages only d
 
 Код пайплайна: `filters/notes.lua` (нумерация, блоки, ссылки), `templates/` (LaTeX-стиль, шаблоны, макросы), `scripts/` (сборка, линт). CI — `.github/workflows/build.yml`. `build/`, `.cache/`, `sources/` не коммитятся.
 
+Правовые документы ВШЭ лежат в `legal/`. Реестр — `legal/manifest.yaml`, редакции и контрольные суммы — `legal/lock.json`. Для проверки источников запускай `uv run python scripts/sync_legal.py --check`, для обновления — `--update`. По понедельникам `.github/workflows/sync-legal.yml` проверяет ВШЭ и открывает PR при изменениях. Для этого в репозитории должно быть разрешено создание PR из GitHub Actions. Если GitHub запросит подтверждение запуска проверок в PR бота, их может запустить участник с доступом на запись.
+
 ## Сайт (`web/`)
 
 Фронтенд — React + Vite + Bun. Читай `web/README.md`. После любой правки в `web/` запускай `bun run lint` (из `web/`): это единственная точка входа, она сама чинит формат и сортировку. Правила линтера не ослаблять — чинить код; отключать правило можно только с причиной. Тесты — `bun run test`. Деплой — `.github/workflows/pages.yml` на каждый push в `main` (после «Build notes»); статус смотреть через `gh run list --workflow Pages`.

@@ -9,11 +9,12 @@
 
 /* On phones the persistent header button returns to chat after following a source link. */
 html {
-  --top-bar-height: calc(3.5rem + 1px);
+  --navigation-height: calc(3.5rem + 1px);
+  --top-bar-height: calc(var(--navigation-height) + var(--update-banner-height, 0px));
 }
 @media (min-width: 40rem) {
   html {
-    --top-bar-height: calc(3.75rem + 1px);
+    --navigation-height: calc(3.75rem + 1px);
   }
 }
 [data-site-header] {
@@ -27,7 +28,9 @@ main :where([id]) {
 }
 .ai-toc {
   top: var(--top-bar-height);
-  max-height: calc(100dvh - var(--top-bar-height));
+  max-height: calc(100dvh - var(--top-bar-height) - 1.25rem);
+  padding-bottom: 0.5rem;
+  scrollbar-width: none;
 }
 
 :root {
@@ -253,6 +256,11 @@ stray `text-sm` does nothing instead of adding an eleventh size.
   :root[data-scrollbars="classic"] ::-webkit-scrollbar-thumb:hover {
     background: var(--scroll-thumb-hover);
   }
+  :root[data-scrollbars="classic"] .ai-toc::-webkit-scrollbar,
+  .ai-toc::-webkit-scrollbar {
+    display: none;
+  }
+
   @supports not selector(::-webkit-scrollbar) {
     :root[data-scrollbars="classic"],
     :root[data-scrollbars="classic"] * {

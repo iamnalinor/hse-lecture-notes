@@ -5,23 +5,16 @@ deep links (`/algebra/04_sep23_determinant_properties/`) work properly:
 - `404.html` is the app shell, so any path still boots the router;
 - every known page also gets its own `<path>/index.html`: the same shell, but served with 200 and
   with its own title, description, canonical URL and breadcrumbs (`src/domain/seo.ts`), so links,
-  previews and search engines see a real page; a lecture, the theory, the program and a prep carry
+  previews and search engines see a real page; lectures, theory, programs, prep and legal documents carry
   their whole text (`fragment.html`) for clients that do not run scripts.
 
 The same list of pages becomes `sitemap.xml` and `llms.txt` (with `robots.txt` beside them), and every
 page gets its Markdown at `<path>.md`. Dates come from git: the first and the last commit of a page's
 source (a shallow clone has no history, then the pages carry no dates rather than wrong ones).
 */
-import {
-  COURSE_DOC_DESCRIPTIONS,
-  COURSE_DOC_ORDER,
-  COURSE_DOCS,
-  type CourseDocId,
-  courseDocTitle,
-} from "../src/domain/course-docs.ts";
-import { type CourseId, type CourseInfo, COURSES, findCourse } from "../src/domain/courses.ts";
-import { pdfFile } from "../src/domain/paths.ts";
-import { isPrepId, prepDescription, prepGoal } from "../src/domain/preps.ts";
+import { COURSE_DOC_ORDER, type CourseDocId } from "../src/domain/course-docs.ts";
+import { type CourseId, COURSES, findCourse } from "../src/domain/courses.ts";
+import { LEGAL_TITLE } from "../src/domain/legal.ts";
 import { CatalogSchema } from "../src/domain/schemas.ts";
 import {
   escapeHtml,
@@ -33,6 +26,7 @@ import {
   markdownUrl,
   pageOgImagePath,
   pageUrl,
+  redirectPageHtml,
   robotsTxt,
   SITE_DESCRIPTION,
   SITE_NAME,
@@ -42,15 +36,15 @@ import {
 } from "../src/domain/seo.ts";
 import { commonCovers, type CourseContents } from "./og/common.ts";
 import { renderCards } from "./og/render.ts";
+import { coursePages, legalPages, newest, type SourceDates } from "./site-pages.ts";
 
 const dist = new URL("../dist/", import.meta.url);
 const repo = new URL("../../", import.meta.url);
 const imageBase = process.env["PREVIEW_URL"];
+const basePath = process.env["BASE_PATH"] ?? "/";
 
 const git = (...args: string[]): string =>
   Bun.spawnSync(["git", ...args], { cwd: repo.pathname }).stdout.toString();
-
-type SourceDates = { readonly created: string; readonly modified: string };
 
 /** First and last commit date of every Markdown source, from one `git log` over the content folders. */
 const gitDates = (): Map<string, SourceDates> => {
@@ -68,6 +62,7 @@ const gitDates = (): Map<string, SourceDates> => {
     "theory",
     "prep",
     "program",
+    "legal",
   );
   // Newest commit first: the first date seen is the last change, the last one seen is the creation.
   for (const commit of log.split("\0").slice(1)) {
@@ -80,15 +75,6 @@ const gitDates = (): Map<string, SourceDates> => {
   return dates;
 };
 const sourceDates = gitDates();
-const withDates = (page: SitePage): SitePage => {
-  const known = page.source === undefined ? undefined : sourceDates.get(page.source);
-  return known === undefined ? page : { ...page, ...known };
-};
-const newest = (pages: readonly SitePage[]): string | undefined =>
-  pages
-    .map((page) => page.modified)
-    .filter((date) => date !== undefined)
-    .toSorted((a, b) => Date.parse(b) - Date.parse(a))[0];
 
 const shell = await Bun.file(new URL("index.html", dist)).text();
 
@@ -110,7 +96,7 @@ const replaceIn = (
   return html.replace(pattern, (_all, open: string, close: string) => replace(open, close));
 };
 
-/** The text of a lecture, the theory, the program or a prep: `data/<route>/fragment.html`, if built. */
+/** The text of a lecture, theory, program, prep or legal document: `data/<route>/fragment.html`, if built. */
 const articleOf = async (page: SitePage): Promise<string | undefined> => {
   if (page.source === undefined) {
     return undefined;
@@ -165,17 +151,30 @@ const home: SitePage = {
   source: undefined,
 };
 
-/** Any unknown path (a stale link, a renamed lecture): no canonical or breadcrumbs, only where the text lies. */
+/** Any unknown path (a stale link, a renamed lecture): noindex, its own title, no canonical to home. */
 const notFound: SitePage = {
   ...home,
   description:
     "Такой страницы нет: возможно, лекцию переименовали. Список всех страниц — в llms.txt.",
   name: "Страница не найдена",
 };
-await Bun.write(
-  new URL("404.html", dist),
-  replaceIn(shell, ROOT, () => `${ROOT}${fallbackBody(notFound, { isNotFound: true })}`),
-);
+const renderNotFound = (): string => {
+  const [title, text] = [escapeHtml(notFound.name), escapeHtml(snippet(notFound.description))];
+  const steps: [RegExp | string, (open: string, close: string) => string][] = [
+    [TITLE, () => `<title>${title} — ${SITE_NAME}</title>`],
+    [DESCRIPTION, (open, close) => `${open}${text}${close}`],
+    [OG_DESCRIPTION, (open, close) => `${open}${text}${close}`],
+    [OG_TITLE, (open, close) => `${open}${title}${close}`],
+    ["</head>", () => '    <meta name="robots" content="noindex" />\n  </head>'],
+    [ROOT, () => `${ROOT}${fallbackBody(notFound, { isNotFound: true })}`],
+  ];
+  let html = shell;
+  for (const [pattern, replace] of steps) {
+    html = replaceIn(html, pattern, replace);
+  }
+  return html;
+};
+await Bun.write(new URL("404.html", dist), renderNotFound());
 
 const catalogFile = Bun.file(new URL("data/courses.json", dist));
 if (!(await catalogFile.exists())) {
@@ -208,50 +207,6 @@ const contents = new Map<CourseId, CourseContents>(
   ),
 );
 
-/** Pages of one course, the course page first. */
-const coursePages = ({ id: course, name, summary }: CourseInfo): SitePage[] => {
-  const coursePage: SitePage = {
-    crumbs: [],
-    description: `Конспекты лекций по курсу «${name}», ПИ ФКН ВШЭ 2026/27. ${summary}`,
-    image: course,
-    name,
-    pdf: undefined,
-    route: course,
-    source: undefined,
-  };
-  const inCourse = { crumbs: [{ name, route: course }], image: course };
-  // The document's name is the same in every course, so the course name is the cover's title.
-  const docs = (contents.get(course)?.docs ?? []).map((doc) => ({
-    ...inCourse,
-    cover: { note: COURSE_DOCS[doc], title: name },
-    description: `${name}: ${COURSE_DOC_DESCRIPTIONS[doc]}`,
-    name: courseDocTitle(name, doc),
-    pdf: `pdf/${pdfFile(course, doc)}`,
-    route: `${course}/${doc}`,
-    source: `${doc}/${course}.md`,
-  }));
-  const preps = (catalog.preps[course] ?? []).map(({ id, title }) => ({
-    ...inCourse,
-    cover: { note: name, title: isPrepId(id) && !id.startsWith("quiz-") ? prepGoal(id) : title },
-    description: `${name}: ${prepDescription(id)}`,
-    name: title,
-    pdf: `pdf/${pdfFile(course, id)}`,
-    route: `${course}/${id}`,
-    source: `prep/${course}/${id}.md`,
-  }));
-  const lectures = (catalog.lectures[course] ?? []).map(({ lecture, title, weekId }) => ({
-    ...inCourse,
-    cover: { note: `${name} · Лекция ${String(lecture)}`, title },
-    description: `Конспект лекции ${String(lecture)} по курсу «${name}» (ПИ ФКН ВШЭ): ${title}`,
-    name: `${name}, лекция ${String(lecture)}: ${title}`,
-    pdf: `pdf/${pdfFile(course, weekId)}`,
-    route: `${course}/${weekId}`,
-    source: `notes/${course}/${weekId}.md`,
-  }));
-  const children = [...lectures, ...docs, ...preps].map((page) => withDates(page));
-  return [{ ...coursePage, modified: newest(children) }, ...children];
-};
-
 const lectureNeighbours = (
   lectures: readonly SitePage[],
   at: number,
@@ -279,10 +234,14 @@ const markdownOf = async (page: SitePage, children: readonly SitePage[]): Promis
   ].join("\n");
 };
 
-const sections: LlmsSection[] = COURSES.map((course) => ({
-  pages: coursePages(course),
-  title: course.name,
-}));
+const legalSection = legalPages(catalog, sourceDates);
+const sections: LlmsSection[] = [
+  ...COURSES.map((course) => ({
+    pages: coursePages(course, { catalog, contents, dates: sourceDates }),
+    title: course.name,
+  })),
+  ...(legalSection.length > 0 ? [{ pages: legalSection, title: LEGAL_TITLE }] : []),
+];
 const pages = sections.flatMap((section) => section.pages);
 await renderCards([
   ...commonCovers(contents, dist),
@@ -306,7 +265,7 @@ const site: SitePage = { ...home, modified: newest(pages) };
 const llms = llmsTxt(home.description, sections);
 await Promise.all([
   (async () => {
-    // The home page lists the course pages, as a course page lists its lectures.
+    // The home page lists the course pages and legal section. Each hub lists its documents.
     const courses = sections
       .map((section) => section.pages[0])
       .filter((page) => page !== undefined);
@@ -335,6 +294,28 @@ await Promise.all([
   Bun.write(new URL("sitemap.xml", dist), sitemapXml([site, ...pages])),
   Bun.write(new URL("robots.txt", dist), robotsTxt()),
   Bun.write(new URL("llms.txt", dist), llms),
+  // Static redirects for routes that moved so old indexed links do not hit HTTP 404.
+  ...COURSES.flatMap(({ id }) => [
+    Bun.write(
+      new URL(`${id}/registry/index.html`, dist),
+      redirectPageHtml(`${id}/theory`, { basePath }),
+    ),
+    Bun.write(new URL(`${id}/glossary/index.html`, dist), redirectPageHtml(id, { basePath })),
+  ]),
+  Bun.write(
+    new URL("calculus/quiz-o-symbols/index.html", dist),
+    redirectPageHtml("calculus/quiz_o_symbols", {
+      basePath,
+      hashReplace: ["quiz-o-symbols", "quiz_o_symbols"],
+    }),
+  ),
+  Bun.write(
+    new URL("calculus/quiz-limits/index.html", dist),
+    redirectPageHtml("calculus/quiz_limits", {
+      basePath,
+      hashReplace: ["quiz-limits", "quiz_limits"],
+    }),
+  ),
 ]);
 console.log(
   `dist/404.html, ${String(pages.length)} page shells with .md, sitemap.xml, robots.txt and llms.txt written`,

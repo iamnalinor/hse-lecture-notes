@@ -27,7 +27,7 @@ from lint_common import (
 from notes_build.common import MARKDOWN, PREP_FILES, PREP_IDS, prep_kind, read_front_matter
 
 PREP_LABEL_RE = re.compile(
-    r"^(ex|rem|prob|fig|eq|sec):((?:kr|colloq|exam)\d+|quiz-[a-z0-9][a-z0-9-]*):[a-z0-9][a-z0-9-]*$"
+    r"^(ex|rem|prob|fig|eq|sec):((?:kr|colloq|exam)\d+|quiz_[a-z0-9][a-z0-9_]*):[a-z0-9][a-z0-9-]*$"
 )
 TYPE_OF_PREFIX = {v: k for k, v in PREFIX.items()} | {"fig": "figure", "eq": "equation", "sec": "section"}
 ISO_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -61,6 +61,11 @@ def _parse_dates(rep: Report, rel: str, meta: Meta) -> dict[str, dt.date]:
 
 def _check_dates(rep: Report, rel: str, meta: Meta, event: str) -> None:
     dates = _parse_dates(rep, rel, meta)
+    window = meta.get("date_is_window")
+    if window is not None and not isinstance(window, bool):
+        rep.err(rel, "date_is_window must be a boolean")
+    if window is True and not {"date", "active_until"} <= dates.keys():
+        rep.err(rel, "date_is_window requires date and active_until")
     if _blank(meta.get("date")):
         for k in ("active_until", "highlight_from"):
             if not _blank(meta.get(k)):
@@ -80,7 +85,7 @@ def _check_quiz_fields(rep: Report, rel: str, meta: Meta, kind: str) -> None:
     if kind == "quiz" and _blank(meta.get("quiz_topic")):
         rep.err(rel, "front matter has no quiz_topic (the quiz topic: the site shows «Квиз 4 (<тема>)»)")
     elif kind != "quiz" and not _blank(meta.get("quiz_topic")):
-        rep.err(rel, "quiz_topic is for quizzes only (prep/<course>/quiz-<slug>.md)")
+        rep.err(rel, "quiz_topic is for quizzes only (prep/<course>/quiz_<slug>.md)")
     number = meta.get("quiz_number")
     if kind == "quiz":
         if type(number) is not int or number < 1:
@@ -89,7 +94,7 @@ def _check_quiz_fields(rep: Report, rel: str, meta: Meta, kind: str) -> None:
                 "quiz_number is a required integer > 0 (the quiz number from the planning table in context/courses/<course>.md)",
             )
     elif not _blank(number):
-        rep.err(rel, "quiz_number is for quizzes only (prep/<course>/quiz-<slug>.md)")
+        rep.err(rel, "quiz_number is for quizzes only (prep/<course>/quiz_<slug>.md)")
 
 
 def _own_labels(blocks: list[Node]) -> set[str]:

@@ -61,23 +61,28 @@ def main() -> None:
     corpus = collect_corpus(args.root, max_vectorize=VECTORIZE_FREE_MAX_VECTORS)
     docs, blocks, refs = scope_corpus(*corpus, args.only_course)
     vec_count = sum(1 for b in blocks if b.vectorize_candidate)
+    eligible_count = sum(1 for b in blocks if b.vectorize_eligible)
 
     summary = {
         "documents": len(docs),
         "blocks": len(blocks),
         "references": len(refs),
+        "vectorize_eligible": eligible_count,
         "vectorize_selected": vec_count,
-        "vectorize_omitted": len(blocks) - vec_count,
+        "vectorize_omitted": eligible_count - vec_count,
+        "fts_only_blocks": len(blocks) - eligible_count,
         "vectorize_stored_dimensions": vec_count * EMBEDDING_DIMENSIONS,
-        "vectorize_coverage": vec_count / len(blocks) if blocks else 0,
+        "vectorize_coverage": vec_count / eligible_count if eligible_count else 0,
         "vectorize_free_limit_dimensions": VECTORIZE_FREE_LIMIT_DIMENSIONS,
     }
     print(json.dumps(summary, ensure_ascii=False, indent=2))
 
     if args.fail_on_vectorize_overflow:
-        omitted = sum(not block.vectorize_candidate for block in corpus[1])
+        omitted = sum(block.vectorize_eligible and not block.vectorize_candidate for block in corpus[1])
         if omitted:
-            sys.stderr.write(f"Semantic search does not cover {omitted} blocks in the full corpus.\n")
+            sys.stderr.write(
+                f"Semantic search does not cover {omitted} eligible blocks in the full corpus.\n"
+            )
             sys.exit(2)
 
     if args.output_json:

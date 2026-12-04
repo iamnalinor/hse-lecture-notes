@@ -68,7 +68,7 @@ describe("build data schemas", () => {
       preps: {
         calculus: [
           { date: "2026-10-22", id: "kr1", quiz_number: null, quiz_topic: null, title: "" },
-          { id: "quiz-o-symbols", quiz_number: 4, quiz_topic: "О-символика", title: "" },
+          { id: "quiz_o_symbols", quiz_number: 4, quiz_topic: "О-символика", title: "" },
         ],
       },
     });

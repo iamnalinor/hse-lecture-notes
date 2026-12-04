@@ -6,6 +6,47 @@ import { DocPage } from "#web/shared/ui/doc-page.tsx";
 import { renderWithApp } from "../../support/render.tsx";
 
 describe("DocPage downloads", () => {
+  it("shows a document's custom parent, heading, meta and action without a PDF", () => {
+    renderWithApp(
+      <DocPage
+        actions={<a href="https://www.hse.ru/docs/1.html">Оригинал</a>}
+        course="legal"
+        courseName="Документы"
+        heading="Положение"
+        meta="Редакция от 4 декабря"
+        pageName="ПОПАТКУС"
+        parentTo="/legal"
+      >
+        <p>Текст</p>
+      </DocPage>,
+      { route: "/legal/popatkus" },
+    );
+    expect(screen.getByRole("heading", { name: "Положение" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Документы" })).toHaveAttribute("href", "/legal");
+    expect(screen.getByRole("link", { name: "Оригинал" })).toBeVisible();
+    expect(screen.getByText("Редакция от 4 декабря")).toBeVisible();
+    expect(screen.queryByRole("link", { name: "PDF" })).not.toBeInTheDocument();
+  });
+  it("omits the byline when hideByline is set", () => {
+    renderWithApp(
+      <DocPage
+        actions={<a href="https://www.hse.ru/docs/1.html">Оригинал</a>}
+        course="legal"
+        courseName="Документы"
+        heading="Положение"
+        hideByline
+        meta="Редакция от 4 декабря"
+        pageName="ПОПАТКУС"
+        parentTo="/legal"
+      >
+        <p>Текст</p>
+      </DocPage>,
+      { route: "/legal/popatkus" },
+    );
+    expect(screen.getByRole("heading", { name: "Положение" })).toBeVisible();
+    expect(screen.queryByRole("navigation", { name: "Навигация" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Документы" })).not.toBeInTheDocument();
+  });
   it("offers the cheatsheet PDFs next to the document's own", () => {
     renderWithApp(
       <DocPage

@@ -1,6 +1,7 @@
 import type { LabelIndex, SearchEntry } from "./schemas.ts";
 
 import { isCourseDoc } from "./course-docs.ts";
+import { LEGAL_SCOPE } from "./legal.ts";
 import { paths } from "./paths.ts";
 import { isPrepId } from "./preps.ts";
 import { splitTex } from "./text.ts";
@@ -31,35 +32,48 @@ const SNIPPET_LENGTH = 160;
 const HEADING_WEIGHT = 3;
 const MIN_STEM = 4;
 const ENDING = 2;
-const NUMBER = /^\d+\.\d+$/u;
+const DIGITS = /^\d+$/u;
 const WORD_CHAR = /[\p{L}\p{N}]/u;
+
+const isNumber = (word: string): boolean => {
+  const parts = word.split(".");
+  return parts.length >= 2 && parts.every((part) => DIGITS.test(part));
+};
+
+// Start the trailing match only at the first dot of a run.
+const trimDots = (word: string): string => word.replaceAll(/^\.+|(?<=[^.])\.+$/gu, "");
 
 /** Folding Cyrillic yo into ye preserves character offsets in the original text. */
 export const normalize = (text: string): string => text.toLowerCase().replaceAll("ё", "е");
 
 const stem = (word: string): string =>
-  NUMBER.test(word) || word.length <= MIN_STEM
+  isNumber(word) || word.length <= MIN_STEM
     ? word
     : word.slice(0, Math.max(MIN_STEM, word.length - ENDING));
 
 export const queryTerms = (query: string): readonly string[] =>
   normalize(query)
     .split(/[^\p{L}\p{N}.]+/u)
-    .flatMap((word) => (NUMBER.test(word) ? word : word.split(".")))
+    .map((word) => trimDots(word))
+    .flatMap((word) => (isNumber(word) ? word : word.split(".")))
     .filter((word) => word !== "")
     .map((word) => stem(word));
 
 const isWordStart = (text: string, at: number): boolean =>
   at === 0 || !WORD_CHAR.test(text.charAt(at - 1));
 
-/** First occurrence of `term` at the start of a word (a number must also end there), or -1. */
+const isCutNumber = (text: string, term: string, at: number): boolean =>
+  isNumber(term) &&
+  (/^(?:\d|\.\d)/u.test(text.slice(at + term.length, at + term.length + 2)) ||
+    (at >= 2 && /^\d\.$/u.test(text.slice(at - 2, at))));
+
+/** First occurrence of `term` at the start of a word (a number must also not be part of a longer number), or -1. */
 const findTerm = (text: string, term: string, from = 0): number => {
   const at = text.indexOf(term, from);
   if (at === -1) {
     return -1;
   }
-  const isCutNumber = /\d/u.test(text.charAt(at + term.length)) && NUMBER.test(term);
-  return !isCutNumber && isWordStart(text, at) ? at : findTerm(text, term, at + 1);
+  return !isCutNumber(text, term, at) && isWordStart(text, at) ? at : findTerm(text, term, at + 1);
 };
 
 const firstMatch = (text: string, terms: readonly string[], from = 0): number => {
@@ -158,8 +172,8 @@ const numberHits = (
   terms: readonly string[],
   entries: ReadonlyMap<string, PreparedEntry>,
 ): readonly SearchHit[] => {
-  const numbers = new Set(terms.filter((term) => NUMBER.test(term)));
-  const words = terms.filter((term) => !NUMBER.test(term));
+  const numbers = new Set(terms.filter((term) => isNumber(term)));
+  const words = terms.filter((term) => !isNumber(term));
   return Object.entries(labels).flatMap(([course, byId]) =>
     Object.values(byId)
       .filter((label) => numbers.has(label.number))
@@ -204,6 +218,9 @@ export const search = (
 };
 
 export const hitPath = (hit: SearchHit): string => {
+  if (hit.course === LEGAL_SCOPE) {
+    return paths.legalDoc(hit.doc, hit.anchor === "" ? undefined : hit.anchor);
+  }
   if (isCourseDoc(hit.doc)) {
     return paths[hit.doc](hit.course, hit.anchor);
   }

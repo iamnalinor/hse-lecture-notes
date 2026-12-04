@@ -68,6 +68,11 @@ export const SLOGANS: readonly Slogan[] = [
     ["Определения и доказательства", true],
     [", как у лектора", false],
   ],
+  [
+    ["Привет, ChatGPT, за что меня ", false],
+    ["могут отчислить", true],
+    ["?", false],
+  ],
 ];
 
 export type Word = {

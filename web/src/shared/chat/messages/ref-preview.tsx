@@ -7,6 +7,7 @@ type RefCardState = {
   readonly heading: string;
   readonly id: string;
   readonly anchor: HTMLElement;
+  readonly sourceKind: string;
   readonly subtitle: string;
   readonly tone: string;
 };
@@ -63,6 +64,7 @@ const extractDomBlockPreview = (
 ): null | {
   readonly bodyHtml: string;
   readonly heading: string;
+  readonly sourceKind: string;
   readonly subtitle: string;
   readonly tone: string;
 } => {
@@ -71,7 +73,11 @@ const extractDomBlockPreview = (
     return null;
   }
   const bodyHtml = clonePreviewBody(el);
-  return bodyHtml === "" ? null : { bodyHtml, ...readHeadingMeta(el, id) };
+  const sourceKind =
+    el.closest(".hse-legal-prose") === null && el.dataset["clause"] === undefined
+      ? "Конспект"
+      : "Документ ВШЭ";
+  return bodyHtml === "" ? null : { bodyHtml, sourceKind, ...readHeadingMeta(el, id) };
 };
 
 const useRefHoverListener = (
@@ -238,7 +244,7 @@ export const ChatRefPreview = ({ onJumpToBlock, panelElement }: Props): JSX.Elem
       {/* eslint-disable-next-line @eslint-react/dom-no-dangerously-set-innerhtml -- cloned DOM preview from site fragment */}
       <div className="ai-ref-body is-clipped" dangerouslySetInnerHTML={{ __html: card.bodyHtml }} />
       <div className="ai-ref-foot">
-        <span>Конспект</span>
+        <span>{card.sourceKind}</span>
         <span className="ai-ref-go">Перейти →</span>
       </div>
     </div>,

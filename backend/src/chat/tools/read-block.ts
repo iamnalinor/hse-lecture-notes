@@ -53,6 +53,79 @@ async function resolveBlockId(ctx: ToolExecutionContext, id: string): Promise<st
   return resolved ?? id;
 }
 
+/** Room left for the runner's own wrapping, so a result is never cut in the middle. */
+const OUTPUT_MARGIN = 200;
+
+function fitText(makeJson: (value: string) => string, text: string, budget: number): string {
+  let lo = 0;
+  let hi = text.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    const candidate = `${text.slice(0, mid).trimEnd()}…`;
+    if (makeJson(candidate).length <= budget) {
+      lo = mid;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return lo > 0 ? makeJson(`${text.slice(0, lo).trimEnd()}…`) : makeJson("");
+}
+
+function fitBlockPayload(
+  base: Record<string, unknown>,
+  statement: string,
+  proof: string | undefined,
+  budget: number,
+  hint: string,
+): string {
+  const full = JSON.stringify({
+    ...base,
+    statement_tex: statement,
+    ...(proof ? { proof_tex: proof } : {}),
+  });
+  if (full.length <= budget) {
+    return full;
+  }
+
+  const serialize = (statementTex: string, proofTex: string | undefined) =>
+    JSON.stringify({
+      ...base,
+      statement_tex: statementTex,
+      ...(proofTex ? { proof_tex: proofTex } : {}),
+      truncated: true,
+      how_to_read: hint,
+    });
+
+  if (serialize("", undefined).length > budget) {
+    const identity = {
+      course: base.course,
+      doc_id: base.doc_id,
+      anchor_id: base.anchor_id,
+      truncated: true,
+    };
+    const minimal = JSON.stringify(identity);
+    if (minimal.length > budget) {
+      return budget >= 2 ? "{}" : "0";
+    }
+    return fitText(
+      (s) => {
+        const output = JSON.stringify({ ...identity, statement_tex: s });
+        return output.length <= budget || s !== "" ? output : minimal;
+      },
+      statement,
+      budget,
+    );
+  }
+
+  if (proof) {
+    const withoutProof = serialize(statement, undefined);
+    if (withoutProof.length < budget) {
+      return fitText((p) => serialize(statement, p || undefined), proof, budget);
+    }
+  }
+  return fitText((s) => serialize(s, undefined), statement, budget);
+}
+
 export async function runReadBlock(ctx: ToolExecutionContext, args: ToolArgs): Promise<ToolResult> {
   const requestedId = String(args.id ?? "").trim();
   const includeProof = args.include_proof !== false;
@@ -74,7 +147,7 @@ export async function runReadBlock(ctx: ToolExecutionContext, args: ToolArgs): P
     };
   }
 
-  const payload = {
+  const base = {
     anchor_id: block.anchor_id,
     course: block.course,
     doc_kind: block.doc_kind,
@@ -83,15 +156,22 @@ export async function runReadBlock(ctx: ToolExecutionContext, args: ToolArgs): P
     section_id: block.section_id,
     ...ownTitle(block),
     chronology: classifyChronology(ctx, block.course, block.doc_id, block.doc_order),
-    statement_tex: block.statement_tex,
-    ...(includeProof && block.proof_tex ? { proof_tex: block.proof_tex } : {}),
     outgoing_refs: outgoing.map(refEntry),
     incoming_refs: incoming.map(refEntry),
     incoming_total: incomingTotal,
   };
+  const proof = includeProof && block.proof_tex ? block.proof_tex : undefined;
+  const budget =
+    ctx.maxToolOutputChars > OUTPUT_MARGIN
+      ? ctx.maxToolOutputChars - OUTPUT_MARGIN
+      : ctx.maxToolOutputChars;
+  const hint =
+    block.block_kind === "legal_section" && block.section_id
+      ? `Раздел не поместился целиком. Читай пункты раздела через read_document с course="${block.course}", doc_id="${block.doc_id}", section_id="${block.section_id}" или конкретный пункт через read_block.`
+      : "Блок не поместился в лимит ответа и был сокращен.";
 
   return {
-    output: JSON.stringify(payload),
+    output: fitBlockPayload(base, block.statement_tex, proof, budget, hint),
     step: { kind: "read", target: readableLabel(block), state: "done" },
   };
 }

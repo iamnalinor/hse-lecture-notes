@@ -9,6 +9,7 @@ import {
   llmsTxt,
   markdownUrl,
   pageUrl,
+  redirectPageHtml,
   robotsTxt,
   routeOf,
   SITE_DESCRIPTION,
@@ -135,6 +136,28 @@ describe("seo", () => {
     expect(fallbackBody(lecture)).not.toContain("<article>");
   });
 
+  it("preserves legal clause numbers (including indented <p> and non-<p> children) and converts MathML to LaTeX", () => {
+    const fragment = [
+      '<section id="sec_1"><h2>Общие положения</h2>',
+      '<div id="p_1_1" class="clause" data-number="1.1">\n  <p>Формула <math display="inline"><semantics><mi>x</mi><annotation encoding="application/x-tex">x_1</annotation></semantics></math>.</p></div>',
+      '<div id="p_1_2" class="clause" data-number="1.2"><ul><li>Элемент списка</li></ul></div>',
+      '<p><math display="block"><semantics><mi>N</mi><annotation encoding="application/x-tex">N = \\sum_i N_i</annotation></semantics></math></p>',
+      '<div id="term_pud" class="clause" data-term="ПУД"><p>ПУД — программа.</p></div>',
+      "</section>",
+    ].join("");
+    const article = fallbackArticle(fragment, "legal/pud");
+    expect(article).toContain("<p><strong>1.1.</strong> Формула ");
+    expect(article).toContain(
+      '<div id="p_1_2" class="clause" data-number="1.2"><p><strong>1.2.</strong></p><ul><li>Элемент списка</li></ul></div>',
+    );
+    expect(article).not.toContain("1.2.</strong> <strong>1.2.");
+    expect(article).toContain(String.raw`<span class="math inline">\(x_1\)</span>`);
+    expect(article).toContain(String.raw`<span class="math display">\[N = \sum_i N_i\]</span>`);
+    expect(article).toContain(
+      '<div id="term_pud" class="clause" data-term="ПУД"><p>ПУД — программа.</p></div>',
+    );
+  });
+
   it("points clients without scripts to the Markdown of this very page, outside <noscript>", () => {
     const body = fallbackBody(lecture);
     expect(body).not.toContain("noscript");
@@ -227,6 +250,25 @@ describe("seo", () => {
       "<loc>https://hse.nalinor.dev/algebra/01_sep03_matrices/</loc>",
     );
     expect(robotsTxt()).toContain("Sitemap: https://hse.nalinor.dev/sitemap.xml");
+    expect(robotsTxt()).toContain(
+      "User-agent: Googlebot\nAllow: /\nDisallow: /*.md$\nDisallow: /llms.txt$",
+    );
+    expect(robotsTxt()).not.toContain("/index.html$");
+    expect(robotsTxt()).toContain("User-agent: *\nAllow: /");
+    const redirect = redirectPageHtml("calculus/quiz_o_symbols", {
+      basePath: "/pr-65/",
+      hashReplace: ["quiz-o-symbols", "quiz_o_symbols"],
+    });
+    expect(redirect).not.toContain("noindex");
+    expect(redirect).toContain(
+      '<link rel="canonical" href="https://hse.nalinor.dev/calculus/quiz_o_symbols/" />',
+    );
+    expect(redirect).toContain(
+      '<meta http-equiv="refresh" content="0; url=/pr-65/calculus/quiz_o_symbols/" />',
+    );
+    expect(redirect).toContain(
+      'location.replace("/pr-65/calculus/quiz_o_symbols/" + location.search + location.hash.replaceAll("quiz-o-symbols", "quiz_o_symbols"));',
+    );
     const llms = llmsTxt("Конспекты", [{ pages: [lecture], title: "Алгебра" }]);
     expect(llms).toMatch(/^# Конспекты ПИ ФКН\n\n> Конспекты\n/u);
     expect(llms).toContain(

@@ -1,0 +1,1099 @@
+"""Deterministic OOXML (.docx) to Pandoc Markdown converter for HSE legal documents.
+
+Preserves 100% verbatim text, computed Word auto-numbering (word/numbering.xml),
+tables (including merged cells), footnotes, hyperlinks, and embedded form images.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import hashlib
+import html as html_lib
+import io
+import json
+import re
+import subprocess
+import xml.etree.ElementTree as ET
+import zipfile
+from typing import Any
+
+import pypandoc
+
+from .ooxml_numbering import ListMarker, NumberingTracker, W
+from .table_layout import TableCell, normalize_research_ordinals, scoring_table
+
+R_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
+V_NS = "urn:schemas-microsoft-com:vml"
+R = f"{{{R_NS}}}"
+A = f"{{{A_NS}}}"
+V = f"{{{V_NS}}}"
+M = "{http://schemas.openxmlformats.org/officeDocument/2006/math}"
+
+_DOCX_ROOT_RELS = (
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    '<Relationship Id="rId1" Target="word/document.xml" '
+    'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"/>'
+    "</Relationships>"
+)
+
+# Characters with special meaning in Pandoc `markdown+tex_math_dollars+fenced_divs+citations`.
+_PANDOC_ESCAPE_RE = re.compile(r"([\\$@*_<>`~^|\[\]])")
+_LEADING_MD_RE = re.compile(r"^([#>\-+])(\s)")
+_LEADING_OL_RE = re.compile(r"^(\d+)([.)]\s)")
+
+_EXPLICIT_CLAUSE_RE = re.compile(r"^(\d+(?:\.\d+)*)\.(?:\s+|$|(?=[а-яёА-ЯЁa-zA-Z]))(.*)$")
+_DOTLESS_CLAUSE_RE = re.compile(r"^(\d+)\s+[А-ЯЁA-Z]")
+_EXPLICIT_SUBITEM_RE = re.compile(r"^([а-яёa-z0-9]{1,3}\))\s+(.*)$")
+_EXPLICIT_DASH_RE = re.compile(r"^[-–—•]\s+(.*)$")
+_TABLE_LABEL_RE = re.compile(r"^Таблица\s+\d+\.?$", re.IGNORECASE)
+_ROMAN_HEADING_RE = re.compile(r"^[IVXLCDM]+\.$")
+_NUMERIC_HEADING_RE = re.compile(r"^\d+\.$")
+_SECTION_PREFIX_RE = re.compile(r"^(?:Раздел|Глава|Приложение)\s+[IVXLCDM\d]+", re.IGNORECASE)
+_GLOSSARY_HEADING_RE = re.compile(
+    r"^(?:Используемые\s+(?:понятия|обозначения)|Понятия и сокращения|Термины(?:,\s*определения|\s+и\s+определения)|"
+    r"Список используемых понятий|Основные понятия)",
+    re.IGNORECASE,
+)
+_GLOSSARY_TERM_RE = re.compile(r"^((?:[^–—(]|\([^)]*\)){2,110}?)\s+[–—-]\s+(.+)$")
+_RASTER_SIGNATURES = {"png": b"\x89PNG\r\n\x1a\n", "jpg": b"\xff\xd8\xff", "jpeg": b"\xff\xd8\xff"}
+_STAMP_LINE_RE = re.compile(
+    r"^(?:Приложение(?:\s+\d+)?|к\s+(?:приказу|Положению|Порядку|Регламенту|Правилам)|"
+    r"от\s+\d|№\s*\d|УТВЕРЖДЕН[ОЫА]?|ученым\s+советом|ректор[а-я]*|\(протокол|"
+    r"протокол\s+от|Москва,?\s*\d{4}|НИУ\s+ВШЭ|Национального\s+исследовательского|"
+    r"Оглавление|Содержание)$",
+    re.IGNORECASE,
+)
+
+_TRANSLIT = {
+    "а": "a",
+    "б": "b",
+    "в": "v",
+    "г": "g",
+    "д": "d",
+    "е": "e",
+    "ё": "e",
+    "ж": "zh",
+    "з": "z",
+    "и": "i",
+    "й": "y",
+    "к": "k",
+    "л": "l",
+    "м": "m",
+    "н": "n",
+    "о": "o",
+    "п": "p",
+    "р": "r",
+    "с": "s",
+    "т": "t",
+    "у": "u",
+    "ф": "f",
+    "х": "h",
+    "ц": "ts",
+    "ч": "ch",
+    "ш": "sh",
+    "щ": "sch",
+    "ъ": "",
+    "ы": "y",
+    "ь": "",
+    "э": "e",
+    "ю": "yu",
+    "я": "ya",
+}
+
+
+@dataclasses.dataclass
+class ExtractedAsset:
+    filename: str  # <sha1>.<ext>
+    data: bytes
+
+
+@dataclasses.dataclass
+class ConvertedDocx:
+    markdown: str
+    approval_lines: list[str]
+    assets: list[ExtractedAsset]
+    merged_title_suffix: str = ""
+    appendix_title_in_body: bool = False
+
+
+def escape_pandoc_text(text: str) -> str:
+    """Escape Pandoc Markdown/TeX/citation metacharacters in plain prose text."""
+    return _PANDOC_ESCAPE_RE.sub(r"\\\1", text)
+
+
+def escape_line_start(text: str) -> str:
+    """Prevent plain text lines from being parsed as Markdown headings, lists, or blockquotes."""
+    text = _LEADING_MD_RE.sub(r"\\\1\2", text)
+    return _LEADING_OL_RE.sub(r"\1\\\2", text)
+
+
+def slugify_ru(text: str, max_len: int = 44) -> str:
+    """Transliterate Russian/ASCII text into a stable lowercase underscore identifier."""
+    out: list[str] = []
+    for ch in text.lower():
+        if ch in _TRANSLIT:
+            out.append(_TRANSLIT[ch])
+        elif ch.isascii() and ch.isalnum():
+            out.append(ch)
+        else:
+            out.append("_")
+    slug = re.sub(r"_+", "_", "".join(out)).strip("_")
+    return (slug[:max_len].rstrip("_")) or "item"
+
+
+def _clean_ws(text: str) -> str:
+    return re.sub(r"[ \t]+", " ", text.replace("\xa0", " ")).strip()
+
+
+def _is_toggle_on(rpr: ET.Element | None, tag: str) -> bool:
+    if rpr is None:
+        return False
+    el = rpr.find(f"{W}{tag}")
+    if el is None:
+        return False
+    val = el.attrib.get(f"{W}val", "true").lower()
+    return val not in ("0", "false", "none")
+
+
+def _load_rels(z: zipfile.ZipFile, rels_path: str) -> dict[str, tuple[str, str]]:
+    """Return rId -> (target, target_mode)."""
+    if rels_path not in z.namelist():
+        return {}
+    root = ET.fromstring(z.read(rels_path))
+    rels: dict[str, tuple[str, str]] = {}
+    for rel in root:
+        if rel.tag.endswith("Relationship"):
+            rid = rel.attrib.get("Id", "")
+            target = rel.attrib.get("Target", "")
+            mode = rel.attrib.get("TargetMode", "")
+            if rid:
+                rels[rid] = (target, mode)
+    return rels
+
+
+def _load_heading_styles(styles_xml: bytes | None) -> dict[str, int]:
+    """Map styleId -> outline level (0-based) for heading styles."""
+    if not styles_xml:
+        return {}
+    root = ET.fromstring(styles_xml)
+    out: dict[str, int] = {}
+    for st in root.findall(f"{W}style"):
+        sid = st.attrib.get(f"{W}styleId", "")
+        if not sid:
+            continue
+        name_el = st.find(f"{W}name")
+        name = (name_el.attrib.get(f"{W}val", "") if name_el is not None else "").lower()
+        ol = st.find(f"{W}pPr/{W}outlineLvl")
+        if ol is not None:
+            v = ol.attrib.get(f"{W}val", "")
+            if v.isdigit() and int(v) <= 3:
+                out[sid] = int(v)
+                continue
+        m = re.match(r"^(?:heading|заголовок)\s*(\d)$", name)
+        if m:
+            out[sid] = int(m.group(1)) - 1
+    return out
+
+
+def _is_toc_sdt(sdt: ET.Element) -> bool:
+    gallery = sdt.find(f".//{W}docPartGallery")
+    if gallery is not None and "table of contents" in gallery.attrib.get(f"{W}val", "").lower():
+        return True
+    alias = sdt.find(f".//{W}alias")
+    return alias is not None and alias.attrib.get(f"{W}val", "").lower() in (
+        "оглавление",
+        "содержание",
+        "toc",
+    )
+
+
+def _iter_body_blocks(body: ET.Element) -> list[ET.Element]:
+    """Flatten top-level paragraphs and tables, skipping Word auto-TOC SDT blocks."""
+    blocks: list[ET.Element] = []
+    for child in body:
+        if child.tag in (f"{W}p", f"{W}tbl"):
+            blocks.append(child)
+        elif child.tag == f"{W}sdt":
+            if _is_toc_sdt(child):
+                continue
+            content = child.find(f"{W}sdtContent")
+            if content is not None:
+                blocks.extend(_iter_body_blocks(content))
+        elif child.tag in (f"{W}customXml", f"{W}ins", f"{W}moveTo"):
+            blocks.extend(_iter_body_blocks(child))
+    return blocks
+
+
+def _is_toc_paragraph(p: ET.Element) -> bool:
+    st = p.find(f"{W}pPr/{W}pStyle")
+    if st is not None:
+        val = st.attrib.get(f"{W}val", "").lower()
+        if val.startswith("toc") or "оглавлен" in val:
+            return True
+    return False
+
+
+def _plain_text(el: ET.Element) -> str:
+    parts: list[str] = []
+    skip_custom_mark = False
+    for node in el.iter():
+        if node.tag == f"{W}footnoteReference" and node.attrib.get(f"{W}customMarkFollows") == "1":
+            skip_custom_mark = True
+            continue
+        if node.tag == f"{W}t":
+            if skip_custom_mark:
+                skip_custom_mark = False
+                continue
+            if node.text:
+                parts.append(node.text)
+        elif node.tag in (f"{W}tab", f"{W}br"):
+            parts.append(" ")
+        elif node.tag == f"{W}noBreakHyphen":
+            parts.append("-")
+    return _clean_ws("".join(parts))
+
+
+def _is_all_bold(p: ET.Element) -> bool:
+    flags: list[bool] = []
+    for r in p.findall(f".//{W}r"):
+        txt = "".join(t.text or "" for t in r.findall(f"{W}t")).strip()
+        if txt:
+            flags.append(_is_toggle_on(r.find(f"{W}rPr"), "b"))
+    return bool(flags) and all(flags)
+
+
+def _alignment(p: ET.Element) -> str:
+    jc = p.find(f"{W}pPr/{W}jc")
+    return jc.attrib.get(f"{W}val", "") if jc is not None else ""
+
+
+def _pstyle(p: ET.Element) -> str:
+    st = p.find(f"{W}pPr/{W}pStyle")
+    return st.attrib.get(f"{W}val", "") if st is not None else ""
+
+
+def _convert_office_math(expressions: list[ET.Element]) -> dict[ET.Element, str]:
+    if not expressions:
+        return {}
+    # Give Pandoc's OMML reader only the expressions, one per paragraph. This
+    # keeps the association with the source elements independent of DOCX layout.
+    ET.register_namespace("m", M[1:-1])
+    ET.register_namespace("w", W[1:-1])
+    document = ET.Element(f"{W}document")
+    body = ET.SubElement(document, f"{W}body")
+    for expression in expressions:
+        ET.SubElement(body, f"{W}p").append(expression)
+    package = io.BytesIO()
+    with zipfile.ZipFile(package, "w") as archive:
+        archive.writestr("_rels/.rels", _DOCX_ROOT_RELS)
+        archive.writestr("word/document.xml", ET.tostring(document))
+    data = json.loads(
+        subprocess.check_output(
+            [pypandoc.get_pandoc_path(), "-f", "docx", "-t", "json"], input=package.getvalue()
+        )
+    )
+    blocks = data["blocks"]
+    if len(blocks) != len(expressions) or any(
+        block["t"] != "Para" or len(block["c"]) != 1 or block["c"][0]["t"] != "Math" for block in blocks
+    ):
+        raise ValueError("Pandoc could not convert every Office Math expression")
+    return {
+        expression: block["c"][0]["c"][1].strip()
+        for expression, block in zip(expressions, blocks, strict=True)
+    }
+
+
+class _DocxConverter:
+    """Single-pass stateful converter for one DOCX payload."""
+
+    def __init__(
+        self,
+        data: bytes,
+        *,
+        id_prefix: str = "",
+        fn_prefix: str = "fn",
+        heading_base_level: int = 2,
+        skip_title: str = "",
+    ) -> None:
+        self._id_prefix = id_prefix
+        self._clause_prefix = id_prefix
+        self._fn_prefix = fn_prefix
+        self._heading_base_level = heading_base_level
+        title = re.sub(r"^Приложение\s+\d+\.\s+", "", skip_title, flags=re.IGNORECASE)
+        self._skip_title = re.sub(r"\s+", " ", title).strip().casefold()
+        self._merged_title_suffix = ""
+        self._appendix_title_in_body = False
+        self._has_roman_headings = False
+        self._used_ids: set[str] = set()
+        self._assets: dict[str, ExtractedAsset] = {}
+        self._used_footnotes: list[str] = []
+        self._table_footnotes: list[str] = []
+        self._footnotes_raw: dict[str, ET.Element] = {}
+        self._rels: dict[str, tuple[str, str]] = {}
+        self._fn_rels: dict[str, tuple[str, str]] = {}
+        self._heading_styles: dict[str, int] = {}
+        self._in_glossary = False
+        self._in_template = False
+        self._current_heading = ""
+        self._open_clause: tuple[str, str, list[str]] | None = None  # (id, attr_str, lines)
+        self._out: list[str] = []
+        self._approval_lines: list[str] = []
+        self._started_body = False
+        self._sec_counter = 0
+        self._in_syllabus = False
+
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            self._zip = z
+            names = set(z.namelist())
+            styles_xml = z.read("word/styles.xml") if "word/styles.xml" in names else None
+            numbering_xml = z.read("word/numbering.xml") if "word/numbering.xml" in names else None
+            self._heading_styles = _load_heading_styles(styles_xml)
+            self._numbering = NumberingTracker(numbering_xml, styles_xml)
+            self._rels = _load_rels(z, "word/_rels/document.xml.rels")
+            self._fn_rels = _load_rels(z, "word/_rels/footnotes.xml.rels")
+            fn_root = None
+            if "word/footnotes.xml" in names:
+                fn_root = ET.fromstring(z.read("word/footnotes.xml"))
+                for fn in fn_root.findall(f"{W}footnote"):
+                    ftype = fn.attrib.get(f"{W}type", "")
+                    fid = fn.attrib.get(f"{W}id", "")
+                    if (
+                        ftype not in ("separator", "continuationSeparator")
+                        and fid
+                        and _plain_text(fn).strip()
+                    ):
+                        self._footnotes_raw[fid] = fn
+            doc_root = ET.fromstring(z.read("word/document.xml"))
+            expressions = list(doc_root.iter(f"{M}oMath"))
+            if fn_root is not None:
+                expressions.extend(fn_root.iter(f"{M}oMath"))
+            self._office_math = _convert_office_math(expressions)
+            body = doc_root.find(f"{W}body")
+            if body is not None:
+                self._process_body(body)
+
+    def result(self) -> ConvertedDocx:
+        md = "\n\n".join(part for part in self._out if part.strip()).strip()
+        if self._used_footnotes:
+            fn_blocks: list[str] = []
+            for fid in self._used_footnotes:
+                fn_el = self._footnotes_raw.get(fid)
+                if fn_el is None:
+                    continue
+                fn_text = self._render_footnote(fn_el)
+                if fn_text:
+                    fn_blocks.append(f"[^{self._fn_prefix}_{fid}]: {fn_text}")
+            if fn_blocks:
+                md = f"{md}\n\n" + "\n\n".join(fn_blocks)
+        return ConvertedDocx(
+            markdown=md,
+            approval_lines=self._approval_lines,
+            assets=list(self._assets.values()),
+            merged_title_suffix=self._merged_title_suffix,
+            appendix_title_in_body=self._appendix_title_in_body,
+        )
+
+    def _unique_id(self, base: str, *, prefix: str | None = None) -> str:
+        full = f"{self._id_prefix if prefix is None else prefix}{base}"
+        if full not in self._used_ids:
+            self._used_ids.add(full)
+            return full
+        n = 2
+        while f"{full}_{n}" in self._used_ids:
+            n += 1
+        candidate = f"{full}_{n}"
+        self._used_ids.add(candidate)
+        return candidate
+
+    def _extract_image(self, rid: str, rels: dict[str, tuple[str, str]]) -> str | None:
+        target, mode = rels.get(rid, ("", ""))
+        if not target or mode == "External":
+            return None
+        member = target if target.startswith("word/") else f"word/{target.lstrip('./')}"
+        if member not in self._zip.namelist():
+            return None
+        raw = self._zip.read(member)
+        ext = member.rsplit(".", 1)[-1].lower() if "." in member else "png"
+        signature = _RASTER_SIGNATURES.get(ext)
+        if signature is None or not raw.startswith(signature):
+            raise ValueError(f"Unsupported raster image in DOCX: {member}")
+        sha = hashlib.sha1(raw).hexdigest()[:12]
+        filename = f"{sha}.{ext}"
+        self._assets[filename] = ExtractedAsset(filename=filename, data=raw)
+        return filename
+
+    def _render_drawing(
+        self, child: ET.Element, *, rels: dict[str, tuple[str, str]], as_html: bool
+    ) -> str | None:
+        blip = child.find(f".//{A}blip")
+        imagedata = child.find(f".//{V}imagedata")
+        rid = (
+            blip.attrib.get(f"{R}embed", "")
+            if blip is not None
+            else (imagedata.attrib.get(f"{R}id", "") if imagedata is not None else "")
+        )
+        fname = self._extract_image(rid, rels) if rid else None
+        if not fname:
+            return None
+        docpr = child.find(".//{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}docPr")
+        alt_raw = (docpr.attrib.get("descr") or docpr.attrib.get("title") or "") if docpr is not None else ""
+        alt_clean = re.sub(r"\s+", " ", alt_raw).strip()
+        lower = alt_clean.casefold()
+        if "автоматически созданное описание" in lower or "automatically generated" in lower:
+            alt_clean = ""
+        alt = alt_clean or self._current_heading or "Иллюстрация из документа"
+        if as_html:
+            return f'<img src="fig/{fname}" alt="{html_lib.escape(alt, quote=True)}" />'
+        return f"![{escape_pandoc_text(alt)}](fig/{fname})"
+
+    def _collect_run_tokens(
+        self,
+        r: ET.Element,
+        *,
+        rels: dict[str, tuple[str, str]],
+        as_html: bool,
+        allow_footnotes: bool,
+        out: list[tuple[str, str, bool, bool]],
+    ) -> None:
+        rpr = r.find(f"{W}rPr")
+        is_bold = _is_toggle_on(rpr, "b")
+        is_italic = _is_toggle_on(rpr, "i")
+
+        skip_custom_mark = False
+        for child in r:
+            if child.tag == f"{W}t":
+                if skip_custom_mark:
+                    skip_custom_mark = False
+                    continue
+                if child.text:
+                    out.append(("text", child.text, is_bold, is_italic))
+            elif child.tag == f"{W}tab":
+                out.append(("text", " ", is_bold, is_italic))
+            elif child.tag == f"{W}br":
+                out.append(("text", "\n", is_bold, is_italic))
+            elif child.tag == f"{W}noBreakHyphen":
+                out.append(("text", "-", is_bold, is_italic))
+            elif child.tag == f"{W}footnoteReference" and allow_footnotes:
+                if child.attrib.get(f"{W}customMarkFollows") == "1":
+                    skip_custom_mark = True
+                fid = child.attrib.get(f"{W}id", "")
+                if fid and fid in self._footnotes_raw:
+                    if as_html:
+                        if fid not in self._table_footnotes:
+                            self._table_footnotes.append(fid)
+                        out.append(("raw", f"<sup>[{html_lib.escape(fid)}]</sup>", False, False))
+                    else:
+                        if fid not in self._used_footnotes:
+                            self._used_footnotes.append(fid)
+                        out.append(("raw", f"[^{self._fn_prefix}_{fid}]", False, False))
+            elif child.tag in (f"{W}drawing", f"{W}pict"):
+                img = self._render_drawing(child, rels=rels, as_html=as_html)
+                if img:
+                    out.append(("raw", img, False, False))
+
+    def _collect_inline_tokens(
+        self,
+        parent: ET.Element,
+        *,
+        rels: dict[str, tuple[str, str]],
+        as_html: bool,
+        allow_footnotes: bool,
+        out: list[tuple[str, str, bool, bool]],
+    ) -> None:
+        for child in parent:
+            if child.tag in (f"{W}pPr", f"{W}rPr", f"{W}del", f"{W}moveFrom", f"{W}sdtPr", f"{W}sdtEndPr"):
+                continue
+            if child.tag == f"{W}r":
+                self._collect_run_tokens(
+                    child, rels=rels, as_html=as_html, allow_footnotes=allow_footnotes, out=out
+                )
+            elif child.tag == f"{M}oMath":
+                out.append(("raw", self._render_math(child, display=False, as_html=as_html), False, False))
+            elif child.tag == f"{M}oMathPara":
+                out.extend(
+                    ("raw", self._render_math(expression, display=True, as_html=as_html), False, False)
+                    for expression in child.findall(f"{M}oMath")
+                )
+            elif child.tag == f"{W}hyperlink":
+                rid = child.attrib.get(f"{R}id", "")
+                target, mode = rels.get(rid, ("", ""))
+                inner_tokens: list[tuple[str, str, bool, bool]] = []
+                self._collect_inline_tokens(
+                    child, rels=rels, as_html=as_html, allow_footnotes=allow_footnotes, out=inner_tokens
+                )
+                inner = self._format_tokens(inner_tokens, as_html=as_html)
+                if (
+                    mode == "External"
+                    and target.startswith(("http://", "https://", "mailto:"))
+                    and inner.strip()
+                ):
+                    link = (
+                        f'<a href="{html_lib.escape(target)}">{inner}</a>'
+                        if as_html
+                        else f"[{inner.strip()}]({target})"
+                    )
+                    out.append(("raw", link, False, False))
+                else:
+                    out.extend(inner_tokens)
+            elif child.tag == f"{W}sdt":
+                content = child.find(f"{W}sdtContent")
+                if content is not None:
+                    self._collect_inline_tokens(
+                        content, rels=rels, as_html=as_html, allow_footnotes=allow_footnotes, out=out
+                    )
+            elif child.tag in (f"{W}ins", f"{W}moveTo", f"{W}smartTag", f"{W}fldSimple", f"{W}customXml"):
+                self._collect_inline_tokens(
+                    child, rels=rels, as_html=as_html, allow_footnotes=allow_footnotes, out=out
+                )
+
+    def _render_math(self, expression: ET.Element, *, display: bool, as_html: bool) -> str:
+        tex = re.sub(r"\{\\bullet\s+([^{}]+)\}_", r"\\bullet \1_", self._office_math[expression])
+        # Word also stores literal prose before some variable definitions as OMML.
+        if re.fullmatch(r"[а-яёА-ЯЁ]+\\?", tex):
+            text = tex.rstrip("\\")
+            return text + (("<br />" if as_html else "\\\n") if display else "")
+        delimiter = "$$" if display else "$"
+        markdown = f"{delimiter}{tex}{delimiter}"
+        if as_html:
+            return (
+                pypandoc.convert_text(markdown, "html5", format="markdown", extra_args=["--mathml"])
+                .strip()
+                .removeprefix("<p>")
+                .removesuffix("</p>")
+            )
+        return markdown
+
+    def _format_tokens(self, tokens: list[tuple[str, str, bool, bool]], *, as_html: bool) -> str:
+        # Merge adjacent text runs with identical (bold, italic) so Word run splits never break words.
+        merged: list[tuple[str, str, bool, bool]] = []
+        for kind, text, bold, italic in tokens:
+            if (
+                kind == "text"
+                and merged
+                and merged[-1][0] == "text"
+                and (merged[-1][2], merged[-1][3]) == (bold, italic)
+            ):
+                prev_k, prev_t, prev_b, prev_i = merged[-1]
+                merged[-1] = (prev_k, prev_t + text, prev_b, prev_i)
+            else:
+                merged.append((kind, text, bold, italic))
+        parts: list[str] = []
+        for idx, (kind, text, bold, italic) in enumerate(merged):
+            if kind == "raw":
+                parts.append(text)
+                continue
+            prev_ch = merged[idx - 1][1][-1:] if idx > 0 and merged[idx - 1][0] == "text" else ""
+            next_ch = merged[idx + 1][1][:1] if idx + 1 < len(merged) and merged[idx + 1][0] == "text" else ""
+            intraword = (bold or italic) and (
+                (bool(prev_ch) and prev_ch.isalnum() and bool(text) and text[0].isalnum())
+                or (bool(next_ch) and next_ch.isalnum() and bool(text) and text[-1].isalnum())
+            )
+            parts.append(self._format_text_chunks([text], bold, italic, as_html or intraword))
+        return "".join(parts)
+
+    def _format_text_chunks(self, chunks: list[str], bold: bool, italic: bool, as_html: bool) -> str:
+        raw = "".join(chunks).replace("\xa0", " ")
+        if not raw:
+            return ""
+        if as_html:
+            escaped = html_lib.escape(raw).replace("\n", "<br />")
+            if not raw.strip():
+                return escaped
+            if bold and italic:
+                return f"<strong><em>{escaped}</em></strong>"
+            if bold:
+                return f"<strong>{escaped}</strong>"
+            return f"<em>{escaped}</em>" if italic else escaped
+
+        lead = raw[: len(raw) - len(raw.lstrip(" \t"))]
+        trail = raw[len(raw.rstrip(" \t")) :]
+        core = raw.strip(" \t")
+        if not core:
+            return raw.replace("\n", " ")
+        escaped = escape_pandoc_text(core).replace("\n", "  \n")
+        if bold and italic:
+            wrapped = f"***{escaped}***"
+        elif bold:
+            wrapped = f"**{escaped}**"
+        elif italic:
+            wrapped = f"*{escaped}*"
+        else:
+            wrapped = escaped
+        return f"{lead}{wrapped}{trail}"
+
+    def _render_inlines(
+        self,
+        p: ET.Element,
+        *,
+        rels: dict[str, tuple[str, str]] | None = None,
+        as_html: bool = False,
+        allow_footnotes: bool = True,
+    ) -> str:
+        active_rels = self._rels if rels is None else rels
+        tokens: list[tuple[str, str, bool, bool]] = []
+        self._collect_inline_tokens(
+            p, rels=active_rels, as_html=as_html, allow_footnotes=allow_footnotes, out=tokens
+        )
+        rendered = self._format_tokens(tokens, as_html=as_html)
+        return re.sub(r"[ \t]{2,}(?![ \t\n])", " ", rendered).strip()
+
+    def _render_footnote(self, fn_el: ET.Element) -> str:
+        paras = [
+            self._render_inlines(p, rels=self._fn_rels, as_html=False, allow_footnotes=False)
+            for p in fn_el.findall(f".//{W}p")
+        ]
+        return " ".join(p for p in paras if p).strip()
+
+    def _flush_clause(self) -> None:
+        if self._open_clause is None:
+            return
+        cid, attrs, lines = self._open_clause
+        body = "\n\n".join(line for line in lines if line.strip()).strip()
+        if body:
+            self._out.append(f"::: {{.clause #{cid} {attrs}}}\n{body}\n:::")
+        self._open_clause = None
+
+    def _open_new_clause(self, cid: str, attrs: str, first_para: str) -> None:
+        self._flush_clause()
+        self._open_clause = (cid, attrs, [first_para] if first_para else [])
+
+    def _append_to_clause_or_body(self, text: str) -> None:
+        if not text:
+            return
+        if self._open_clause is not None:
+            self._open_clause[2].append(text)
+        else:
+            self._out.append(text)
+
+    def _is_section_heading(self, p: ET.Element, plain: str, marker: ListMarker | None) -> bool:
+        if not plain or len(plain) > 240 or (plain.startswith("(") and plain.endswith(")")):
+            return False
+        if self._in_template:
+            is_roman = (
+                marker is not None and not marker.is_bullet and bool(_ROMAN_HEADING_RE.match(marker.text))
+            )
+            return bool((_SECTION_PREFIX_RE.match(plain) and not plain.endswith((";", ","))) or is_roman)
+        style = _pstyle(p)
+        jc = _alignment(p)
+        bold = _is_all_bold(p)
+        if (
+            (style in self._heading_styles and not plain.endswith(";"))
+            or _GLOSSARY_HEADING_RE.match(plain)
+            or (_SECTION_PREFIX_RE.match(plain) and not plain.endswith((";", ",")))
+        ):
+            return True
+        if marker is not None and not marker.is_bullet:
+            is_roman = bool(_ROMAN_HEADING_RE.match(marker.text)) and not plain.endswith(";")
+            is_num_head = (
+                bool(_NUMERIC_HEADING_RE.match(marker.text))
+                and (jc == "center" or bold)
+                and not plain.endswith((";", "."))
+            )
+            if is_roman or is_num_head:
+                return True
+        return (
+            (jc == "center" or (bold and _EXPLICIT_CLAUSE_RE.match(plain) is None))
+            and not plain.endswith((";", ".", ","))
+            and (self._started_body or not _STAMP_LINE_RE.match(plain))
+            and len(plain) <= 180
+        )
+
+    def _is_preamble_line(self, plain: str, marker: ListMarker | None) -> bool:
+        if self._started_body or marker is not None:
+            return False
+        if _GLOSSARY_HEADING_RE.match(plain):
+            return False
+        if _SECTION_PREFIX_RE.match(plain) and not re.match(r"^Приложение(?:\s+\d+)?$", plain, re.IGNORECASE):
+            return False
+        if _EXPLICIT_CLAUSE_RE.match(plain):
+            return False
+        if _STAMP_LINE_RE.match(plain):
+            return True
+        return len(plain) < 350 and not plain.endswith(".")
+
+    def _emit_heading(
+        self, title_plain: str, title_rendered: str, marker: ListMarker | None, *, level: int = 2
+    ) -> None:
+        self._flush_clause()
+        self._started_body = True
+        full = (
+            f"{marker.text} {title_plain}".strip()
+            if marker and not title_plain.startswith(marker.text)
+            else title_plain
+        )
+        fn_refs = "".join(re.findall(r"\[\^[^\]]+\]", title_rendered))
+        normalized = re.sub(r"\s+", " ", full).strip().casefold()
+        if self._skip_title and normalized != "приложение":
+            matches = normalized == self._skip_title
+            self._skip_title = ""
+            if matches:
+                if not self._out:
+                    self._sec_counter += 1
+                    sid = self._unique_id(f"sec_{self._sec_counter}")
+                    self._merged_title_suffix = f"{fn_refs}[]{{#{sid}}}"
+                    self._current_heading = full
+                    return
+                self._appendix_title_in_body = True
+        if marker and _ROMAN_HEADING_RE.match(marker.text):
+            self._has_roman_headings = True
+        if self._has_roman_headings and marker and _NUMERIC_HEADING_RE.match(marker.text):
+            level = max(level, self._heading_base_level + 1)
+        level = max(self._heading_base_level, min(level, 4))
+        if re.match(r"^\d+(?:\.\d+)+\.\s", full):
+            level = max(level, self._heading_base_level + 1)
+        if title_plain == "Syllabus":
+            self._in_syllabus = True
+            level = 3
+        elif _SECTION_PREFIX_RE.match(full):
+            self._in_syllabus = False
+            self._in_template = False
+        elif self._in_syllabus:
+            level = 5 if re.match(r"^[a-z]\)\s", full) else 4
+        if re.match(r"^Образец\b", full, re.IGNORECASE):
+            self._in_template = True
+        if not self._id_prefix and (app_m := re.match(r"^Приложение\s+(\d+)\b", full, re.IGNORECASE)):
+            self._clause_prefix = f"app_{app_m.group(1)}_"
+        self._in_glossary = bool(_GLOSSARY_HEADING_RE.match(title_plain))
+        self._current_heading = full
+        self._sec_counter += 1
+        if self._in_glossary:
+            sid = self._unique_id("sec_glossary")
+        else:
+            sid = self._unique_id(f"sec_{self._sec_counter}")
+        hashes = "#" * level
+        self._out.append(f"{hashes} {escape_pandoc_text(full)}{fn_refs} {{#{sid}}}")
+
+    def _emit_body_paragraph(
+        self, plain: str, rendered: str, marker: ListMarker | None, dotless_clause: str | None
+    ) -> None:
+        if self._in_glossary and marker is None and (gm := _GLOSSARY_TERM_RE.match(plain)):
+            term = gm.group(1).split(" (далее", 1)[0].strip()
+            tid = self._unique_id(f"term_{slugify_ru(term)}")
+            self._open_new_clause(
+                tid, f'term="{term.replace(chr(34), chr(39))}"', escape_line_start(rendered)
+            )
+            return
+
+        clause_num = dotless_clause
+        if marker is not None:
+            if marker.is_bullet:
+                self._append_to_clause_or_body(f"- {rendered}")
+                return
+            num_clean = marker.text.rstrip(".")
+            if re.fullmatch(r"\d+(?:\.\d+)*", num_clean):
+                clause_num = num_clean
+            else:
+                self._append_to_clause_or_body(
+                    f"- []{{.legal-list-label}} {escape_pandoc_text(marker.text)} {rendered}"
+                )
+                return
+        elif (em := _EXPLICIT_CLAUSE_RE.match(plain)) and em.group(2).strip():
+            clause_num = em.group(1)
+        elif _EXPLICIT_SUBITEM_RE.match(plain):
+            self._append_to_clause_or_body(f"- []{{.legal-list-label}} {escape_line_start(rendered)}")
+            return
+        elif _EXPLICIT_DASH_RE.match(plain) and _EXPLICIT_DASH_RE.match(rendered):
+            self._append_to_clause_or_body(f"- {re.sub(r'^[-–—•]\s+', '', rendered, count=1)}")
+            return
+
+        if clause_num is not None:
+            cid = self._unique_id("p_" + clause_num.replace(".", "_"), prefix=self._clause_prefix)
+            punctuation = "" if dotless_clause else r"\."
+            space = r"\s*" if marker is None and not dotless_clause else r"\s+"
+            prefix = rf"^(\*{{1,3}})?{re.escape(clause_num)}{punctuation}(\*{{1,3}})?{space}"
+            body_md, count = re.subn(
+                prefix, lambda m: (m[1] or "") if m[2] is None else "", rendered, count=1
+            )
+            attrs = f'number="{clause_num}"'
+            if count:
+                # The checker must credit only markers that were part of the source paragraph.
+                attrs += f' source-number="{clause_num}"'
+            self._open_new_clause(cid, attrs, escape_line_start(body_md))
+        else:
+            self._append_to_clause_or_body(escape_line_start(rendered))
+
+    def _handle_paragraph(
+        self, p: ET.Element, previous: ET.Element | None, following: ET.Element | None
+    ) -> None:
+        if _is_toc_paragraph(p):
+            return
+        plain = _plain_text(p)
+        rendered = self._render_inlines(p)
+        if not plain and "![" not in rendered and p.find(f".//{M}oMath") is None:
+            return
+        marker = self._numbering.next_marker(p)
+        dotless_clause = None
+        if marker is None and following is not None and (match := _DOTLESS_CLAUSE_RE.match(plain)):
+            number = match.group(1)
+            # A printed child number disambiguates a missing full stop from prose that starts with a number.
+            if _plain_text(following).startswith(f"{number}.1. "):
+                dotless_clause = number
+        if (
+            marker is None
+            and self._open_clause is not None
+            and self._open_clause[2]
+            and re.fullmatch(r"[а-яё]+:", plain)
+            and previous is not None
+            and _pstyle(p) == _pstyle(previous)
+            and _plain_text(previous).endswith(",")
+        ):
+            # A source paragraph break before the final verb is a wrap within the same sentence.
+            self._open_clause[2][-1] += f" {rendered}"
+            return
+        if not plain:
+            self._started_body = True
+            self._append_to_clause_or_body(rendered)
+            return
+        if (
+            self._is_preamble_line(plain, marker)
+            and _pstyle(p) not in self._heading_styles
+            and dotless_clause is None
+            and p.find(f".//{W}footnoteReference") is None
+            and not re.match(r"^(?:\d+\.|[IVXLCDM]+\.)\s+\S", plain)
+        ):
+            self._approval_lines.append(plain)
+            return
+        if dotless_clause is None and self._is_section_heading(p, plain, marker):
+            lvl = (
+                self._heading_base_level + 1
+                if (self._heading_styles.get(_pstyle(p), 0) >= 1)
+                else self._heading_base_level
+            )
+            self._emit_heading(plain, rendered, marker, level=lvl)
+            return
+        self._started_body = True
+        self._emit_body_paragraph(plain, rendered, marker, dotless_clause)
+
+    def _render_table(self, tbl: ET.Element) -> str:
+        rows_el = tbl.findall(f"{W}tr")
+        if not rows_el:
+            return ""
+        grid: list[list[dict[str, Any]]] = []
+        has_merge = False
+        has_multiline = False
+        has_fn = False
+        for tr in rows_el:
+            row_cells: list[dict[str, Any]] = []
+            for tc in tr.findall(f"{W}tc"):
+                tcpr = tc.find(f"{W}tcPr")
+                span_el = tcpr.find(f"{W}gridSpan") if tcpr is not None else None
+                colspan = int(span_el.attrib.get(f"{W}val", "1")) if span_el is not None else 1
+                vmerge_el = tcpr.find(f"{W}vMerge") if tcpr is not None else None
+                vmerge: str | None = None
+                if vmerge_el is not None:
+                    vmerge = vmerge_el.attrib.get(f"{W}val", "continue")
+                if colspan > 1 or vmerge is not None:
+                    has_merge = True
+                ps = tc.findall(f"{W}p")
+                if len(ps) > 1 or tc.find(f".//{W}br") is not None:
+                    has_multiline = True
+                if tc.find(f".//{W}footnoteReference") is not None:
+                    has_fn = True
+                row_cells.append(
+                    {"tc": tc, "colspan": colspan, "vmerge": vmerge, "rowspan": 1, "skip": False}
+                )
+            grid.append(row_cells)
+
+        # Resolve vertical merges into HTML rowspans (column-index aware via gridSpan).
+        if has_merge:
+            col_owners: dict[int, dict[str, Any]] = {}
+            for row in grid:
+                col_idx = 0
+                for cell in row:
+                    span = cell["colspan"]
+                    if cell["vmerge"] == "continue" and col_idx in col_owners:
+                        col_owners[col_idx]["rowspan"] += 1
+                        cell["skip"] = True
+                    else:
+                        for c in range(col_idx, col_idx + span):
+                            col_owners[c] = cell
+                    col_idx += span
+
+        # Use clean Markdown pipe table when structure is rectangular and simple; HTML otherwise.
+        col_counts = {len(r) for r in grid}
+        if not has_merge and not has_multiline and len(col_counts) == 1 and next(iter(col_counts)) >= 1:
+            return self._render_pipe_table(grid)
+        return self._render_html_table(grid, allow_fn_notes=has_fn)
+
+    def _render_pipe_table(self, grid: list[list[dict[str, Any]]]) -> str:
+        md_rows: list[list[str]] = []
+        for row in grid:
+            cells: list[str] = []
+            for cell in row:
+                ps = cell["tc"].findall(f"{W}p")
+                parts = []
+                for p in ps:
+                    m = self._numbering.next_marker(p)
+                    txt = self._render_inlines(p)
+                    if m and txt:
+                        txt = f"{escape_pandoc_text(m.text)} {txt}" if not m.is_bullet else f"• {txt}"
+                    if txt:
+                        parts.append(txt)
+                cells.append(" ".join(parts))
+            md_rows.append(cells)
+        if not md_rows:
+            return ""
+        header = md_rows[0]
+        sep = ["---"] * len(header)
+        lines = [
+            "| " + " | ".join(header) + " |",
+            "| " + " | ".join(sep) + " |",
+            *("| " + " | ".join(r) + " |" for r in md_rows[1:]),
+        ]
+        return "\n".join(lines)
+
+    def _render_html_table(self, grid: list[list[dict[str, Any]]], *, allow_fn_notes: bool) -> str:
+        before_fn = len(self._table_footnotes)
+        rows: list[list[TableCell]] = []
+        for row in grid:
+            cells: list[TableCell] = []
+            for cell in row:
+                if cell["skip"]:
+                    continue
+                ps = cell["tc"].findall(f"{W}p")
+                cell_parts: list[str] = []
+                for p in ps:
+                    m = self._numbering.next_marker(p)
+                    txt = self._render_inlines(p, as_html=True, allow_footnotes=allow_fn_notes)
+                    if m and txt:
+                        prefix = "• " if m.is_bullet else f"{html_lib.escape(m.text)} "
+                        txt = prefix + txt
+                    if txt:
+                        cell_parts.append(txt)
+                cells.append(TableCell(cell_parts, cell["colspan"], cell["rowspan"]))
+            rows.append(cells)
+        normalize_research_ordinals(rows)
+        lines = [scoring_table(rows) or self._render_standard_table(rows)]
+        new_fns = self._table_footnotes[before_fn:]
+        for fid in new_fns:
+            fn_el = self._footnotes_raw.get(fid)
+            if fn_el is not None:
+                fn_text = self._render_footnote(fn_el)
+                if fn_text:
+                    lines.append("")
+                    lines.append(f"\\[{fid}\\] {fn_text}")
+        return "\n".join(lines)
+
+    @staticmethod
+    def _render_standard_table(rows: list[list[TableCell]]) -> str:
+        has_header = len(rows) > 1 and all(cell.rowspan == 1 for cell in rows[0])
+        lines = ["<table>"]
+        if has_header:
+            lines.extend(
+                ("<thead>", "<tr>" + "".join(cell.html("th") for cell in rows[0]) + "</tr>", "</thead>")
+            )
+        lines.append("<tbody>")
+        for index, cells in enumerate(rows[int(has_header) :], int(has_header)):
+            tag = "th" if index == 0 else "td"
+            lines.append("<tr>" + "".join(cell.html(tag) for cell in cells) + "</tr>")
+        return "\n".join([*lines, "</tbody>", "</table>"])
+
+    def _is_approval_table(self, tbl: ET.Element) -> bool:
+        txt = " ".join(t for p in tbl.iter(f"{W}p") if (t := _plain_text(p)))
+        if not self._started_body:
+            return (
+                bool(
+                    re.search(
+                        r"УТВЕРЖДЕН|к\s+(?:приказу|Положению|Порядку|Регламенту|Правилам)", txt, re.IGNORECASE
+                    )
+                )
+                and len(txt) < 1200
+            )
+        return (
+            bool(
+                re.match(
+                    r"^Приложение(?:\s+\d+)?\s+к\s+(?:Положению|Порядку|Регламенту|Правилам)\b",
+                    txt,
+                    re.IGNORECASE,
+                )
+            )
+            and len(txt) < 400
+        )
+
+    def _table_caption_end(self, blocks: list[ET.Element], start: int) -> int:
+        if not _TABLE_LABEL_RE.fullmatch(_plain_text(blocks[start])):
+            return start
+        for i in range(start + 1, len(blocks)):
+            block = blocks[i]
+            if block.tag == f"{W}tbl":
+                return i
+            if block.tag != f"{W}p":
+                break
+            plain = _plain_text(block)
+            if plain and (_alignment(block) != "center" or _EXPLICIT_CLAUSE_RE.match(plain)):
+                break
+            if not plain and any(node.tag in (f"{W}drawing", f"{W}pict") for node in block.iter()):
+                break
+        return start
+
+    def _emit_captioned_table(self, paragraphs: list[ET.Element], table: ET.Element) -> None:
+        self._flush_clause()
+        self._started_body = True
+        lines: list[tuple[str, str]] = []
+        for p in paragraphs:
+            plain = _plain_text(p)
+            rendered = " ".join(line.strip() for line in self._render_inlines(p).splitlines())
+            if not rendered:
+                continue
+            sid = ""
+            if self._is_section_heading(p, plain, None):
+                # Preserve published fragment links and the numbering of later headings.
+                self._sec_counter += 1
+                sid = self._unique_id(f"sec_{self._sec_counter}")
+            lines.append((rendered, sid))
+        # The last caption heading used to own the table's search block.
+        anchor = next((sid for _, sid in reversed(lines) if sid), "")
+        label = _plain_text(paragraphs[0])
+        anchor = anchor or self._unique_id(f"table_{label.split()[1].rstrip('.')}")
+        rendered_lines = [f"[{text}]{{#{sid}}}" if sid and sid != anchor else text for text, sid in lines]
+        caption = "\n\n".join(filter(None, (rendered_lines[0], " ".join(rendered_lines[1:]))))
+        self._out.append(
+            f'::: {{.legal-table #{anchor} table-label="{label}"}}\n{caption}\n\n{self._render_table(table)}\n:::'
+        )
+
+    def _process_body(self, body: ET.Element) -> None:
+        blocks = _iter_body_blocks(body)
+        i = 0
+        while i < len(blocks):
+            block = blocks[i]
+            i += 1
+            if block.tag == f"{W}p":
+                caption_end = self._table_caption_end(blocks, i - 1)
+                if caption_end >= i:
+                    self._emit_captioned_table(blocks[i - 1 : caption_end], blocks[caption_end])
+                    i = caption_end + 1
+                    continue
+                previous = blocks[i - 2] if i >= 2 and blocks[i - 2].tag == f"{W}p" else None
+                following = blocks[i] if i < len(blocks) and blocks[i].tag == f"{W}p" else None
+                self._handle_paragraph(block, previous, following)
+            elif block.tag == f"{W}tbl":
+                if self._is_approval_table(block):
+                    for p in block.iter(f"{W}p"):
+                        t = _plain_text(p)
+                        if t:
+                            self._approval_lines.append(t)
+                    continue
+                self._started_body = True
+                tbl_md = self._render_table(block)
+                if tbl_md:
+                    self._append_to_clause_or_body(tbl_md)
+        self._flush_clause()
+
+
+def convert_docx_bytes(
+    data: bytes,
+    *,
+    id_prefix: str = "",
+    fn_prefix: str = "fn",
+    heading_base_level: int = 2,
+    skip_title: str = "",
+) -> ConvertedDocx:
+    """Convert raw .docx bytes deterministically into Pandoc Markdown + extracted assets."""
+    return _DocxConverter(
+        data,
+        id_prefix=id_prefix,
+        fn_prefix=fn_prefix,
+        heading_base_level=heading_base_level,
+        skip_title=skip_title,
+    ).result()

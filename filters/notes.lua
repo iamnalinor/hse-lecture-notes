@@ -659,7 +659,8 @@ local function render(doc)
     Header = function(h)
       -- Pandoc already emits LaTeX labels and destinations for section IDs.
       if FORMAT_HTML and h.level <= 3 then
-        table.insert(S.toc, { level = h.level, id = h.identifier, text = text_with_math(h.content) })
+        local level = S.kind == 'legal' and math.max(1, h.level - 1) or h.level
+        table.insert(S.toc, { level = level, id = h.identifier, text = text_with_math(h.content) })
       end
     end,
   }
@@ -672,7 +673,7 @@ end
 -- ---------------------------------------------------------------------------
 
 local function prep_goal(id, quiz_number)
-  if id:match('^quiz%-') then
+  if id:match('^quiz_') then
     return 'Подготовка к квизу' .. ((quiz_number and quiz_number ~= '') and (' ' .. quiz_number) or '')
   end
   local n = id:match('%d+') or ''
@@ -694,13 +695,18 @@ local function set_template_meta(doc, config)
   elseif S.kind == 'program' then
     meta['header_line'] = pandoc.MetaString((config.program or '') .. ' · ' .. course_name .. ' · План учебной дисциплины')
     meta['is_program'] = true
+  elseif S.kind == 'legal' then
+    meta['course_name'] = pandoc.MetaString('Документы ВШЭ')
+    local label = meta_str(meta, 'short_title') or meta_str(meta, 'title') or ''
+    meta['header_line'] = pandoc.MetaString('Документы ВШЭ · ' .. label)
   elseif S.kind == 'prep' then
     -- Use a compact date range so it fits on one line in the footer.
     local when = date_ru(date)
     local last_day = meta_str(meta, 'active_until')
-    local windowed = (S.week_id or ''):match('^colloq')
+    local windowed = meta_str(meta, 'date_is_window') == 'true'
+      or (S.week_id or ''):match('^colloq')
       or (S.week_id or ''):match('^exam')
-      or (S.week_id or ''):match('^quiz%-')
+      or (S.week_id or ''):match('^quiz_')
     if windowed and last_day and date and last_day ~= date then
       local y1, m1, d1 = date:match('^(%d+)-(%d+)-(%d+)$')
       local y2, m2, d2 = last_day:match('^(%d+)-(%d+)-(%d+)$')
@@ -771,8 +777,8 @@ function Pandoc(doc)
   local out_path = meta_str(meta, 'notes_out')
   local config = read_json(meta_str(meta, 'notes_config') or 'templates/courses.json') or {}
 
-  if S.kind == 'theory' or S.kind == 'program' then
-    -- Theory references lecture labels, and syllabi have no local labels to collect.
+  if S.kind == 'theory' or S.kind == 'program' or S.kind == 'legal' then
+    -- Theory references lecture labels; syllabi and legal docs have no local labels to collect.
     S.lecture = '0'
   else
     -- Prep documents collect local labels without a lecture number or a course index entry.
@@ -823,6 +829,7 @@ function Pandoc(doc)
       kind = S.kind, lecture = tonumber(S.lecture), week_id = S.week_id,
       title = meta_str(meta, 'title'), date = meta_str(meta, 'date'),
       active_until = meta_str(meta, 'active_until'),
+      date_is_window = meta_str(meta, 'date_is_window') == 'true' or nil,
       highlight_from = meta_str(meta, 'highlight_from'),
       quiz_topic = meta_str(meta, 'quiz_topic'),
       quiz_number = tonumber(meta_str(meta, 'quiz_number')),

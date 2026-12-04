@@ -4,9 +4,10 @@ import json
 from pathlib import Path
 
 import curriculum
-from site_search import search_entries
+from site_search import legal_search_entries, search_entries
 
 from .common import CONFIG, BuildError, BuildPaths, find_cheatsheets, katex_macros, write_json
+from .legal import LEGAL_SCOPE, legal_catalog_data
 
 HIGHLIGHT_DAYS = 14
 
@@ -43,17 +44,28 @@ def prep_entries(src: Path, metas: list[dict]) -> dict[str, list[dict]]:
                     "cheatsheets": [c.variant for c in find_cheatsheets(src, m["course"], m["week_id"])],
                     "bank": bool(m.get("bank")),
                 }
+                | ({"date_is_window": True} if m.get("date_is_window") else {})
                 | ({"quiz_topic": m["quiz_topic"]} if m.get("quiz_topic") else {})
                 | ({"quiz_number": int(m["quiz_number"])} if m.get("quiz_number") else {})
             )
     return preps
 
 
-def search_index(site: Path, metas: list[dict]) -> list[dict]:
+def search_index(site: Path, metas: list[dict], legal_catalog: dict | None = None) -> list[dict]:
     entries = []
     for m in sorted(metas, key=lambda m: (m["course"], m["kind"], m["lecture"], m["week_id"])):
         fragment = (site / m["course"] / m["week_id"] / "fragment.html").read_text(encoding="utf-8")
         entries += search_entries(m["course"], m["week_id"], m["lecture"], fragment)
+    for doc in (legal_catalog or {}).get("documents", []):
+        frag_path = site / LEGAL_SCOPE / doc["slug"] / "fragment.html"
+        if frag_path.exists():
+            entries += legal_search_entries(
+                doc["slug"],
+                doc["short_title"],
+                doc["official_title"],
+                doc.get("aliases") or [],
+                frag_path.read_text(encoding="utf-8"),
+            )
     return entries
 
 
@@ -77,10 +89,13 @@ def review_links(site: Path, index: dict, preps: dict[str, list[dict]]) -> list[
     return links
 
 
-def write_site_data(paths: BuildPaths, index: dict, metas: list[dict]) -> None:
+def write_site_data(
+    paths: BuildPaths, index: dict, metas: list[dict], legal_metas: list[dict] | None = None
+) -> None:
     paths.site.mkdir(parents=True, exist_ok=True)
     write_json(paths.site / "index.json", index["labels"])
     preps = prep_entries(paths.src, metas)
+    legal_catalog = legal_catalog_data(paths.src)
     write_json(
         paths.site / "courses.json",
         {
@@ -88,12 +103,17 @@ def write_site_data(paths: BuildPaths, index: dict, metas: list[dict]) -> None:
             "lectures": index["lectures"],
             "preps": preps,
             "programs": sorted(m["course"] for m in metas if m.get("kind") == "program"),
+            "legal": legal_catalog,
         },
     )
     write_json(paths.site / "katex-macros.json", katex_macros())
     export_curriculum(paths)
     (paths.site / "search.json").write_text(
-        json.dumps(search_index(paths.site, metas), ensure_ascii=False), encoding="utf-8"
+        json.dumps(
+            search_index(paths.site, metas, legal_catalog if legal_metas is not None else None),
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
     )
     (paths.site / "index.html").write_text(
         "<!doctype html><meta charset='utf-8'><title>Конспекты — превью</title>"

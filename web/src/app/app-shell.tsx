@@ -73,8 +73,9 @@ export const AppShell = () => {
       >
         К содержимому
       </a>
-      <UpdateBanner />
-      <TopBar />
+      <TopBar>
+        <UpdateBanner />
+      </TopBar>
       <main className="min-h-dvh flex-1 outline-none" id="content" tabIndex={-1}>
         {isSwitching ? (
           <Skeleton pathname={pending} />

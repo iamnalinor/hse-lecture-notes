@@ -6,6 +6,7 @@ import type { Catalog } from "#web/domain/schemas.ts";
 import { catalogQuery } from "#web/api/queries.ts";
 import { COURSE_DOCS, isCourseDoc } from "#web/domain/course-docs.ts";
 import { findCourse } from "#web/domain/courses.ts";
+import { findLegalDoc, LEGAL_CRUMB, LEGAL_SCOPE } from "#web/domain/legal.ts";
 import { isPrepId, prepGoal, prepTopicName } from "#web/domain/preps.ts";
 import { hitPath, type SearchHit, type SnippetPart } from "#web/domain/search.ts";
 import { TexMath } from "#web/shared/reader/tex-math.tsx";
@@ -37,16 +38,24 @@ const Snippet = ({ parts }: { readonly parts: readonly SnippetPart[] }) =>
     <Part key={index} part={part} />
   ));
 
-const placeOf = (hit: SearchHit, catalog: Catalog | undefined): string => {
-  const course = findCourse(hit.course)?.short ?? hit.course;
+const docLabel = (hit: SearchHit, catalog: Catalog | undefined): string => {
   if (isCourseDoc(hit.doc)) {
-    return `${course} ·\u{A0}${COURSE_DOCS[hit.doc]}`;
+    return COURSE_DOCS[hit.doc];
   }
   if (isPrepId(hit.doc)) {
     const prep = catalog?.preps[hit.course]?.find((entry) => entry.id === hit.doc);
-    return `${course} ·\u{A0}${prepTopicName(prepGoal(hit.doc, prep?.quizNumber), prep?.topic)}`;
+    return prepTopicName(prepGoal(hit.doc, prep?.quizNumber), prep?.topic);
   }
-  return `${course} ·\u{A0}Лекция ${String(hit.lecture)}`;
+  return `Лекция ${String(hit.lecture)}`;
+};
+
+const placeOf = (hit: SearchHit, catalog: Catalog | undefined): string => {
+  if (hit.course === LEGAL_SCOPE) {
+    const title = findLegalDoc(catalog?.legal, hit.doc)?.shortTitle ?? hit.doc;
+    return `${LEGAL_CRUMB} ·\u{A0}${title}`;
+  }
+  const course = findCourse(hit.course)?.short ?? hit.course;
+  return `${course} ·\u{A0}${docLabel(hit, catalog)}`;
 };
 
 export const SearchResults = ({ active, hits, onHover, onPick }: Props) => {

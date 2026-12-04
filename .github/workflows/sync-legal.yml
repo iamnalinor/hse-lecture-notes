@@ -1,0 +1,70 @@
+name: Sync HSE legal documents
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: sync-legal
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+
+      - name: Sync and verify documents
+        run: |
+          uv sync --locked
+          uv run python scripts/sync_legal.py --update --report "$RUNNER_TEMP/legal-report.md"
+          uv run scripts/lint.py --strict
+          uv run pytest -q tests/test_legal_sync.py
+
+      - name: Publish sync report
+        if: always()
+        run: |
+          report="$RUNNER_TEMP/legal-report.md"
+          if [[ -f "$report" ]]; then
+            cat "$report" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Open or update the review PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: bot/sync_legal
+        run: |
+          pr=$(gh pr list --base main --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          git add -- legal
+          if git diff --cached --quiet; then
+            if [[ -n "$pr" ]]; then
+              gh pr close "$pr" --comment "The latest sync found no changes relative to main."
+            fi
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          ref="refs/heads/$BRANCH"
+          previous=$(git ls-remote origin "$ref" | cut -f1)
+          git commit -m "Update HSE legal documents"
+          git push --force-with-lease="$ref:$previous" origin "HEAD:$ref"
+
+          report="$RUNNER_TEMP/legal-report.md"
+          if [[ -n "$pr" ]]; then
+            gh pr edit "$pr" --body-file "$report"
+          else
+            gh pr create --base main --head "$BRANCH" --title "Update HSE legal documents" --body-file "$report"
+          fi

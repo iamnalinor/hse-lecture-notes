@@ -48,6 +48,7 @@ PANDOC = pypandoc.get_pandoc_path()
 TINYTEX_BIN = Path.home() / ".TinyTeX" / "bin" / "x86_64-linux"
 
 MARKDOWN = "markdown+tex_math_dollars+fenced_divs+citations-implicit_figures"
+LEGAL_MARKDOWN = MARKDOWN + "+autolink_bare_uris"
 
 
 def tex_env() -> dict[str, str]:
@@ -68,9 +69,9 @@ def synced_parts(value: object) -> list[str]:
     return [p for p in SYNCED_PARTS if p in value]
 
 
-PREP_ID_RE = re.compile(r"(?P<kind>kr|colloq|exam)(?P<n>\d+)|(?P<quiz>quiz)-[a-z0-9][a-z0-9-]*")
+PREP_ID_RE = re.compile(r"(?P<kind>kr|colloq|exam)(?P<n>\d+)|(?P<quiz>quiz)_[a-z0-9][a-z0-9_]*")
 # Keep in sync with PREP_IDS in web/src/domain/preps.ts.
-PREP_IDS = ("kr1", "kr2", "kr3", "colloq1", "colloq2", "exam1", "exam2", "quiz-o-symbols", "quiz-limits")
+PREP_IDS = ("kr1", "kr2", "kr3", "colloq1", "colloq2", "exam1", "exam2", "quiz_o_symbols", "quiz_limits")
 PREP_FILES = ", ".join(f"{i}.md" for i in PREP_IDS)
 
 
@@ -175,7 +176,7 @@ def run_pandoc(doc: Doc, to: str, out: Path, extra: list[str]) -> None:
     cmd = [
         PANDOC,
         "-f",
-        MARKDOWN,
+        LEGAL_MARKDOWN if doc.kind == "legal" else MARKDOWN,
         "-t",
         to,
         "-o",

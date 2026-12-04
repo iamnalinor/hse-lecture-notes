@@ -22,6 +22,24 @@ export const LegacyGlossaryRedirect = () => {
   return <Navigate replace to={paths.course(course)} />;
 };
 
+/** Quiz URLs used hyphens (`quiz-limits`, `quiz-o-symbols`) before standardizing on underscores. */
+export const LegacyQuizRedirect = () => {
+  const { course = "" } = useParams();
+  const { hash, pathname, search } = useLocation();
+  const slug = pathname.split("/").findLast((part) => part !== "") ?? "";
+  const target = slug.replaceAll("-", "_");
+  return (
+    <Navigate
+      replace
+      to={{
+        hash: hash.replaceAll(slug, () => target),
+        pathname: paths.prep(course, target),
+        search,
+      }}
+    />
+  );
+};
+
 const LECTURE_PDF = /^(?<course>[a-z]+)_(?<doc>\d{2}_[a-z0-9_]+)\.pdf$/u;
 
 /**

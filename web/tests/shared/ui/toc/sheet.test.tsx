@@ -57,6 +57,18 @@ describe("TocSheet", () => {
     expect(pill()).toHaveTextContent("Теория");
   });
 
+  it("shows legal reading progress without an estimate or a duplicate title", () => {
+    render(
+      <MemoryRouter>
+        <TocSheet hasProgress toc={TOC} />
+      </MemoryRouter>,
+    );
+    fireEvent.click(pill());
+    const sheet = screen.getByRole("dialog", { hidden: true });
+    expect(sheet).toHaveTextContent(/Прочитано \d+%/u);
+    expect(sheet).not.toHaveTextContent("мин осталось");
+  });
+
   it("opens the sheet on the section being read and closes it after a pick", () => {
     open();
     act(() => {

@@ -1,4 +1,5 @@
 import { findCourse } from "../courses.ts";
+import { LEGAL_SCOPE } from "../legal.ts";
 import { plural } from "../text.ts";
 
 declare const CHAT_DEFAULT_QUESTION_LIMIT: number;
@@ -122,13 +123,17 @@ export type ChatPlateCopy = {
   readonly title: string;
 };
 
-/** Extracts `{ course, docId }` on document routes (`/<course>/<docId>`), else `null`. */
+/** Extracts `{ course, docId }` on course and `/legal` routes, else empty context. */
 export const parseDocContext = (pathname: string): ChatDocContext => {
   const [slug, docId = "", ...rest] = pathname.split("/").filter(Boolean);
+  if (rest.length > 0) {
+    return { course: "", docId: "" };
+  }
+  if (slug === LEGAL_SCOPE) {
+    return { course: LEGAL_SCOPE, docId };
+  }
   const course = findCourse(slug);
-  return course === undefined || rest.length > 0
-    ? { course: "", docId: "" }
-    : { course: course.id, docId };
+  return course === undefined ? { course: "", docId: "" } : { course: course.id, docId };
 };
 
 export const formatRemainingDuration = (targetMs: number, nowMs: number): string => {

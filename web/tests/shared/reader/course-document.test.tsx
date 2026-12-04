@@ -17,7 +17,7 @@ vi.mock("#web/shared/reader/course-document.tsx", () => ({
   ),
 }));
 
-it.each(["kr2", "exam1", "colloq1", "quiz-limits", "program", "theory"])(
+it.each(["kr2", "exam1", "colloq1", "quiz_limits", "program", "theory"])(
   "omits the small caption from %s",
   (id) => {
     renderWithApp(
@@ -30,6 +30,7 @@ it.each(["kr2", "exam1", "colloq1", "quiz-limits", "program", "theory"])(
         route: `/calculus/${id}`,
         catalog: {
           lectures: { calculus: [] },
+          legal: { documents: [], groups: [] },
           preps: { calculus: [{ id, title: "Подготовка", cheatsheets: [] }] },
           programs: ["calculus"],
         },

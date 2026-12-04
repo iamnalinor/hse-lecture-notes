@@ -12,6 +12,7 @@ import { isRemarkTag, REMARK_TAGS, type RemarkTag } from "#web/domain/remarks.ts
 
 import { splitBlockName } from "./block-name.ts";
 import { Block } from "./block.tsx";
+import { Clause } from "./clause.tsx";
 import { adjacentElement, childWithClass, hasClass, textOf } from "./dom-utils.ts";
 import { ProblemFooter } from "./problem-footer.tsx";
 import { Proof, Qed } from "./proof.tsx";
@@ -31,7 +32,7 @@ export type TransformOptions = {
   page wide tables turn into cards on a phone, a label-and-value table stacks its rows (`table-cards`,
   `table-pairs` in `prose.css`).
   */
-  readonly variant: "notes" | "prep" | "program" | "theory";
+  readonly variant: "legal" | "notes" | "prep" | "program" | "theory";
 };
 
 type Replace = NonNullable<HTMLReactParserOptions["replace"]>;
@@ -72,6 +73,16 @@ const blockHeading = (nameNode: Element, tag: RemarkTag | undefined, replace: Re
       isTagOnly || parsed.title.length === 0 ? null : domToReact([...parsed.title], { replace }),
   };
 };
+
+const clause: Handler = (node, _options, replace) => (
+  <Clause
+    id={node.attribs["id"]}
+    number={node.attribs["data-number"]}
+    term={node.attribs["data-term"]}
+  >
+    {children(node, replace)}
+  </Clause>
+);
 
 const block: Handler = (node, options, replace) => {
   const kind = blockStyle(node.attribs["data-type"]);
@@ -200,7 +211,9 @@ const table: Handler = (node, options, replace) => {
   const className = tableClass(isCards, isPairs);
   return (
     <div className={className}>
-      <table role={isProgram ? "table" : undefined}>{children(node, replace)}</table>
+      <table {...attributesToProps(node.attribs)} role={isProgram ? "table" : undefined}>
+        {children(node, replace)}
+      </table>
     </div>
   );
 };
@@ -263,7 +276,17 @@ const section: Handler = (node, options, replace) => {
   );
 };
 
+const legalHeading: Handler = (node, _options, replace) =>
+  node.name === "h2" ? (
+    <h2 className={PART_HEADING}>{children(node, replace)}</h2>
+  ) : (
+    <h3 className={TOPIC_HEADING}>{children(node, replace)}</h3>
+  );
+
 const heading: Handler = (node, options, replace) => {
+  if (options.variant === "legal") {
+    return legalHeading(node, options, replace);
+  }
   const parentId = node.parent instanceof Element ? node.parent.attribs["id"] : undefined;
   const number = parentId === undefined ? undefined : options.sectionNumbers.get(parentId);
   if (node.name === "h1") {
@@ -305,6 +328,7 @@ const byTag: Readonly<Record<string, Handler>> = {
 };
 
 const byClass: readonly (readonly [string, Handler])[] = [
+  ["clause", clause],
   ["math", math],
   ["nb", block],
   ["nb-proof", proof],

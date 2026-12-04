@@ -20,7 +20,7 @@ describe("course documents", () => {
   });
 
   it("has a route and a name for each document", () => {
-    expect(paths.program("discrete", "автомат")).toBe("/discrete/program#автомат");
+    expect(paths.program("discrete", "автомат")).toBe("/discrete/program/#автомат");
     expect(COURSE_DOCS.program).toBe("План учебной дисциплины");
     expect(COURSE_DOC_BUTTONS.program).toBe("ПУД");
   });

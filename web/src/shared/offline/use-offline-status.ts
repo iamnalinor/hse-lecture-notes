@@ -7,18 +7,22 @@ import {
   isOfflineSupported,
   readCachedHashes,
 } from "#web/api/offline-cache.ts";
-import { countSavedNotes, type OfflineCount } from "#web/domain/offline.ts";
+import { countSavedDocs, type OfflineCount } from "#web/domain/offline.ts";
 
 import { whenOnOwnWorker } from "./sw-registration.ts";
-import { useIsSavingInBackground } from "./use-background-download.ts";
+import { useBackgroundProgress } from "./use-background-download.ts";
 
 const COUNT_KEY = ["offline-count"] as const;
 const RECOUNT_DELAY_MS = 400;
 
 export type DownloadState =
   /** On Wi-Fi the site saves everything by itself (`use-background-download.ts`). */
-  | { readonly done: number; readonly kind: "running"; readonly total: number }
-  | { readonly kind: "background" }
+  | {
+      readonly done: number;
+      readonly kind: "running";
+      readonly source: "background" | "user";
+      readonly total: number;
+    }
   | { readonly kind: "failed"; readonly message: string }
   | { readonly kind: "idle" };
 
@@ -81,19 +85,21 @@ const useRecountOnCache = (): void => {
 const downloadState = (
   mutation: { readonly error: unknown; readonly status: string },
   progress: { readonly done: number; readonly total: number },
-  isBackground: boolean,
+  background: undefined | { readonly done: number; readonly total: number },
 ): DownloadState => {
   if (mutation.status === "pending") {
-    return { ...progress, kind: "running" };
+    return { ...progress, kind: "running", source: "user" };
   }
   if (mutation.status === "error") {
     const message = mutation.error instanceof Error ? mutation.error.message : "";
     return { kind: "failed", message: message === "" ? "Не получилось скачать" : message };
   }
-  return { kind: isBackground ? "background" : "idle" };
+  return background === undefined
+    ? { kind: "idle" }
+    : { ...background, kind: "running", source: "background" };
 };
 
-/** Saved lecture notes (only up-to-date copies count) and the «download everything» action. */
+/** Saved documents and the «download everything» action. */
 export const useOfflineStatus = (): OfflineStatus => {
   const client = useQueryClient();
   const isControlled = useIsControlled();
@@ -114,7 +120,7 @@ export const useOfflineStatus = (): OfflineStatus => {
     queryFn: async () =>
       manifest === undefined
         ? undefined
-        : countSavedNotes(manifest, await readCachedHashes(manifest)),
+        : countSavedDocs(manifest, await readCachedHashes(manifest)),
     queryKey: [...COUNT_KEY, manifest?.version],
     throwOnError: false,
   }).data;
@@ -136,7 +142,7 @@ export const useOfflineStatus = (): OfflineStatus => {
     throwOnError: false,
   });
 
-  const isBackground = useIsSavingInBackground({
+  const background = useBackgroundProgress({
     // Once a manual download starts, its state drives the indicator for this tab.
     isManual: download.status !== "idle",
     manifest: isControlled ? manifest : undefined,
@@ -145,7 +151,7 @@ export const useOfflineStatus = (): OfflineStatus => {
   return {
     canDownload: isControlled && manifest !== undefined,
     count,
-    download: downloadState(download, progress, isBackground),
+    download: downloadState(download, progress, background),
     startDownload: () => {
       download.mutate();
     },

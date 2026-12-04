@@ -18,10 +18,10 @@ export type LectureEntry = z.infer<typeof LectureEntrySchema>;
 
 /**
 A page that prepares for a test, a colloquium or a quiz (`prep/<course>/krN.md`, `colloqN.md`,
-`quiz-<slug>.md`): `id` is `kr1`, `colloq1`, `quiz-o-symbols`…, `quizNumber` and `topic` — the number and topic
+`quiz_<slug>.md`): `id` is `kr1`, `colloq1`, `quiz_o_symbols`…, `quizNumber` and `topic` — the number and topic
 of a quiz (front matter `quiz_number`, `quiz_topic`, only quizzes have them), `date` is the test day (for a colloquium — the first day of its window),
 `activeUntil` — the last day the test is shown as upcoming (front matter `active_until`, the test day
-by default), `highlightFrom` — the first day the prep is drawn in the accent colour, through `activeUntil`
+by default), `dateIsWindow` — show `date–activeUntil` as a range even for a test whose exact day is not set yet (front matter `date_is_window`), `highlightFrom` — the first day the prep is drawn in the accent colour, through `activeUntil`
 (front matter `highlight_from`, two weeks before `date` by default), `cheatsheets` — print variants of its cheatsheet PDF (`1side`, `2side`), empty when there is none,
 A prep without `date` (an event not announced yet) has none of the three days: see `undatedPreps`.
 `bank` — the page has a ticket bank (`bank.json`, see `TicketBankSchema`) and shows the ticket generator.
@@ -35,6 +35,7 @@ const PrepEntrySchema = z
     bank: z.boolean().optional(),
     cheatsheets: z.array(z.string()).default([]),
     date: z.string().nullish(),
+    date_is_window: z.boolean().optional(),
     highlight_from: z.string().nullish(),
     id: z.string(),
     quiz_number: z.number().nullish(),
@@ -45,6 +46,7 @@ const PrepEntrySchema = z
     ({
       active_until: activeUntil,
       date,
+      date_is_window: dateIsWindow,
       highlight_from: highlightFrom,
       quiz_number: quizNumber,
       quiz_topic: quizTopic,
@@ -52,6 +54,7 @@ const PrepEntrySchema = z
     }) => {
       const named = {
         ...rest,
+        ...(dateIsWindow === true && { dateIsWindow }),
         ...(!(quizNumber === null || quizNumber === undefined) && { quizNumber }),
         ...(!(quizTopic === null || quizTopic === undefined) && { topic: quizTopic }),
       };
@@ -68,8 +71,67 @@ const PrepEntrySchema = z
   );
 export type PrepEntry = z.infer<typeof PrepEntrySchema>;
 
+const LegalAppendixSchema = z.object({
+  number: z.number().nullish(),
+  size: z.string().default(""),
+  title: z.string(),
+  url: z.string(),
+});
+export type LegalAppendix = z.infer<typeof LegalAppendixSchema>;
+
+const LegalGroupSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+});
+
+const LegalDocEntrySchema = z
+  .object({
+    adopted_date: z.string().nullish(),
+    aliases: z.array(z.string()).default([]),
+    effective_date: z.string().nullish(),
+    external_appendices: z.array(LegalAppendixSchema).default([]),
+    group: z.string(),
+    last_amendment_date: z.string().nullish(),
+    official_title: z.string(),
+    scope_note: z.string().default(""),
+    short_title: z.string(),
+    slug: z.string(),
+    status: z.enum(["active", "expired"]).default("active"),
+    summary: z.string().default(""),
+    url: z.string(),
+  })
+  .transform(
+    ({
+      adopted_date: adoptedDate,
+      effective_date: effectiveDate,
+      external_appendices: externalAppendices,
+      last_amendment_date: lastAmendmentDate,
+      official_title: officialTitle,
+      scope_note: scopeNote,
+      short_title: shortTitle,
+      ...rest
+    }) => ({
+      ...rest,
+      ...(adoptedDate !== null && adoptedDate !== undefined && { adoptedDate }),
+      ...(effectiveDate !== null && effectiveDate !== undefined && { effectiveDate }),
+      externalAppendices,
+      ...(lastAmendmentDate !== null && lastAmendmentDate !== undefined && { lastAmendmentDate }),
+      officialTitle,
+      scopeNote,
+      shortTitle,
+    }),
+  );
+export type LegalDocEntry = z.infer<typeof LegalDocEntrySchema>;
+
+const LegalCatalogSchema = z.object({
+  documents: z.array(LegalDocEntrySchema).default([]),
+  groups: z.array(LegalGroupSchema).default([]),
+});
+export type LegalCatalog = z.infer<typeof LegalCatalogSchema>;
+
 export const CatalogSchema = z.object({
   lectures: z.record(z.string(), z.array(LectureEntrySchema)),
+  legal: LegalCatalogSchema.default({ documents: [], groups: [] }),
   preps: z.record(z.string(), z.array(PrepEntrySchema)).default({}),
   /** Courses with a syllabus in `program/<course>.md`. */
   programs: z.array(z.string()).default([]),
@@ -117,7 +179,7 @@ export const DocMetaSchema = z
   .object({
     date: z.string().optional(),
     date_ru: z.string(),
-    kind: z.enum(["notes", "prep", "program", "theory"]),
+    kind: z.enum(["legal", "notes", "prep", "program", "theory"]),
     lecture: z.number(),
     title: z.string(),
     toc: z.array(TocItemSchema),
@@ -185,7 +247,7 @@ export const MacrosSchema = z.record(z.string(), z.string());
 const OfflineDocSchema = z.object({
   files: z.array(z.string()),
   id: z.string(),
-  kind: z.enum(["notes", "prep", "program", "theory"]),
+  kind: z.enum(["legal", "notes", "prep", "program", "theory"]),
 });
 
 export const OfflineManifestSchema = z.object({

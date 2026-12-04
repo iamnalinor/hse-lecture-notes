@@ -4,7 +4,7 @@ import { TrackedD1 } from "../src/db";
 import type { Env } from "../src/types";
 import { SqliteD1Shim } from "./d1-shim";
 
-function seed() {
+function seed(maxToolOutputChars = 12_000) {
   const shim = new SqliteD1Shim();
   const block = (id: string, kind: string, title: string, order: number) =>
     shim.sqlite
@@ -51,11 +51,26 @@ function seed() {
     currentCourse: "algebra",
     currentDocId: "11_lec",
     currentDocOrder: 11,
-    maxToolOutputChars: 12_000,
+    maxToolOutputChars,
     maxTotalToolOutputChars: 60_000,
   });
   return runner;
 }
+
+test("read_block keeps valid JSON and its citation when metadata exceeds the budget", async () => {
+  const runner = seed(150);
+  const { output } = await runner.execute(
+    "read_block",
+    JSON.stringify({ id: "/algebra/11_lec#thm:moivre" }),
+  );
+  expect(output.length).toBeLessThanOrEqual(150);
+  expect(JSON.parse(output)).toMatchObject({
+    anchor_id: "thm:moivre",
+    course: "algebra",
+    doc_id: "11_lec",
+    truncated: true,
+  });
+});
 
 test("read_block lists the five most cited incoming blocks, by ref, and how many there are", async () => {
   const runner = seed();

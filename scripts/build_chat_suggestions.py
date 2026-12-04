@@ -47,6 +47,8 @@ def _check_list(where: str, value: object) -> list[str]:
 
 
 def _doc_exists(root: Path, course: str, doc_id: str) -> bool:
+    if course == "legal":
+        return (root / "legal" / f"{doc_id}.md").is_file()
     if doc_id in ("theory", "program"):
         return (root / doc_id / f"{course}.md").is_file()
     return any((root / folder / course / f"{doc_id}.md").is_file() for folder in ("notes", "prep"))
@@ -63,7 +65,7 @@ def collect(root: Path = ROOT) -> dict[str, list[str]]:
             result[HOME_KEY] = _check_list(f"{path.name}: questions", data.get("questions"))
             continue
         course = path.stem
-        if course not in courses:
+        if course != "legal" and course not in courses:
             raise SuggestionsError(f"{path.name}: no course notes/{course}/")
         result[course] = _check_list(f"{path.name}: course", data.get("course"))
         for doc_id, questions in (data.get("docs") or {}).items():

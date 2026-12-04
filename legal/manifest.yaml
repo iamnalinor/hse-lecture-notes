@@ -1,0 +1,160 @@
+groups:
+  - id: study
+    title: Учеба и оценивание
+  - id: status
+    title: Статус студента
+  - id: finance
+    title: Финансы и бюджет
+
+documents:
+  - slug: popatkus
+    group: study
+    short_title: ПОПАТКУС
+    summary: Текущий контроль, сессии, оценки, пересдачи, комиссии, ИУП, КУД и апелляции
+    url: https://www.hse.ru/docs/1026832917.html
+    include_appendices: [1, 2, 5]
+    aliases:
+      - ПОПАТКУС
+      - промежуточная аттестация
+      - текущий контроль
+      - пересдачи
+      - комиссия
+      - апелляция
+      - КУД
+      - ИУП
+      - независимый экзамен
+      - прокторинг
+
+  - slug: pud
+    group: study
+    short_title: Положение о ПУД
+    summary: Требования к программе учебной дисциплины, формулам оценки и правам при её изменении
+    url: https://www.hse.ru/docs/289423580.html
+    include_appendices: []
+    aliases:
+      - ПУД
+      - программа учебной дисциплины
+      - силлабус
+      - формула оценки
+
+  - slug: plagiarism_ai
+    group: study
+    short_title: Плагиат и использование ИИ
+    summary: Проверка письменных работ на плагиат, правила использования генеративных моделей и публикация ВКР
+    url: https://www.hse.ru/docs/922831988.html
+    include_appendices: []
+    aliases:
+      - плагиат
+      - генеративные модели
+      - декларация ИИ
+      - искусственный интеллект
+      - антиплагиат
+      - ВКР
+
+  - slug: withdrawal
+    group: status
+    short_title: Порядок и основания отчисления
+    summary: Основания и процедура отчисления, включая академические задолженности и третью неудачную попытку
+    url: https://www.hse.ru/docs/896351333.html
+    include_appendices: []
+    aliases:
+      - отчисление
+      - основания отчисления
+      - академическая задолженность
+      - третья попытка
+      - ПСЖ
+
+  - slug: academic_leave
+    group: status
+    short_title: Академический отпуск
+    summary: Основания, сроки и оформление академа, отпуска по беременности и родам и по уходу за ребенком
+    url: https://www.hse.ru/docs/1083049856.html
+    include_appendices: []
+    aliases:
+      - академ
+      - академический отпуск
+      - отпуск по уходу за ребенком
+      - отпуск по беременности
+
+  - slug: transfer
+    group: status
+    short_title: Правила перевода студентов
+    summary: Перевод между образовательными программами и кампусами ВШЭ, а также перевод из других вузов
+    url: https://www.hse.ru/docs/1111220555.html
+    include_appendices: []
+    aliases:
+      - перевод
+      - смена программы
+      - перевод между ОП
+      - перевод в другой кампус
+
+  - slug: reinstatement
+    group: status
+    short_title: Восстановление и выход из отпуска
+    summary: Условия восстановления после отчисления и допуска к учебе после академического отпуска
+    url: https://www.hse.ru/docs/1111012156.html
+    include_appendices: []
+    aliases:
+      - восстановление
+      - выход из академа
+      - допуск к учебному процессу
+
+  - slug: scholarships
+    group: finance
+    short_title: Стипендиальное обеспечение
+    summary: Государственные академические, повышенные (ПГАС), социальные и именные стипендии и критерии конкурса
+    url: https://www.hse.ru/docs/552119473.html
+    include_appendices: [1, 2, 3, 4, 5]
+    aliases:
+      - стипендия
+      - ГАС
+      - ПГАС
+      - повышенная стипендия
+      - социальная стипендия
+
+  - slug: financial_aid
+    group: finance
+    short_title: Материальная поддержка и пособия
+    summary: Основания, размеры и порядок получения материальной помощи и социальных пособий
+    url: https://www.hse.ru/docs/575966535.html
+    include_appendices: []
+    aliases:
+      - матпомощь
+      - материальная поддержка
+      - социальные пособия
+
+  - slug: discounts
+    group: finance
+    short_title: Скидки по результатам обучения
+    summary: Условия назначения и сохранения скидок на обучение для поступивших начиная с 2026/27 учебного года
+    url: https://www.hse.ru/docs/1193811775.html
+    include_appendices: []
+    aliases:
+      - скидка
+      - скидки по оплате обучения
+      - грант
+      - платное обучение
+
+  - slug: tuition
+    group: finance
+    short_title: Порядок расчета стоимости обучения
+    summary: Расчет оплаты при ИУП, повторе дисциплин, переводах, восстановлении и индексации стоимости
+    url: https://www.hse.ru/docs/941197025.html
+    include_appendices: []
+    aliases:
+      - стоимость обучения
+      - оплата обучения
+      - перерасчет стоимости
+      - оплата ИУП
+
+  - slug: budget_transfer
+    group: finance
+    short_title: Переход на бесплатное обучение (Москва)
+    summary: Конкурс и категории мест для перехода с платного обучения на бюджет или за счет средств ВШЭ
+    url: https://www.hse.ru/docs/1043321399.html
+    include_appendices: [1]
+    aliases:
+      - переход на бюджет
+      - бесплатное обучение
+      - перевод на бюджет
+      - бюджетное место

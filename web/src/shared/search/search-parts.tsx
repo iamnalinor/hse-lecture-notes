@@ -44,7 +44,9 @@ export const SearchField = ({
 }: FieldProps) => (
   <label className="hit-44 relative flex h-10 w-full items-center rounded-lg border border-rule bg-card text-faint transition-colors duration-150 focus-within:border-ink/40 focus-within:text-ink md:w-64 lg:w-96">
     {/* The icon is padding, not a flex item: the input takes all the rest of the field, so a query is not clipped at the start. */}
-    <span className="pointer-events-none absolute left-2.5 flex">
+    <span
+      className={`pointer-events-none absolute left-2.5 flex ${query === "" ? "" : "max-[26rem]:hidden"}`}
+    >
       <SearchIcon size={16} />
     </span>
     <input
@@ -53,7 +55,7 @@ export const SearchField = ({
       aria-controls={hasPanel ? "search-results" : undefined}
       aria-expanded={hasPanel}
       aria-label="Поиск по конспектам"
-      className={`size-full min-w-0 flex-1 ${query === "" ? "pr-2" : "pr-8"} bg-transparent pl-8 text-body text-ink outline-none placeholder:text-faint lg:text-subhead [&::-webkit-search-cancel-button]:hidden`}
+      className={`size-full min-w-0 flex-1 ${query === "" ? "pr-2 pl-8" : "pr-8 pl-2.5 min-[26rem]:pl-8"} bg-transparent text-body text-ink outline-none placeholder:text-faint lg:text-subhead [&::-webkit-search-cancel-button]:hidden`}
       enterKeyHint="search"
       onChange={(event) => {
         onQuery(event.target.value);

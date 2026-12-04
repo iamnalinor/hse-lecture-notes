@@ -150,7 +150,7 @@ def test_html_blocks_and_refs(demo: Path):
 def test_search_entries():
     frag = (
         '<section id="s1" class="level1"><h1>Раздел</h1><p>Текст <span class="math inline">x^2</span>, '
-        'дальше.</p><span class="math display">\\[ y \\]</span>'
+        'дальше.<br />После переноса.</p><span class="math display">\\[ y \\]</span>'
         '<div id="thm:a" class="nb nb-theorem"><div class="nb-head"><span class="nb-name">Теорема 1.1'
         '</span></div><div class="nb-body"><p>Тело.</p><div class="nb-solution"><p>Решение.</p></div></div></div>'
         '<div id="reg-thm:a" class="nb"><p>Копия.</p></div><p>Хвост.</p></section>'
@@ -162,7 +162,7 @@ def test_search_entries():
             "lecture": 1,
             "anchor": "s1",
             "heading": "Раздел",
-            "text": "Текст $x^2$, дальше. Хвост.",
+            "text": "Текст $x^2$, дальше. После переноса. Хвост.",
         },
         {
             "course": "algebra",

@@ -309,17 +309,22 @@ it("anchors the action to the visible part of a selection that runs past both ed
 
 it.each([
   [
-    '<span id="eq:trig" class="nb-eq" data-number="11.17"><span>z = r(cos φ + i sin φ)</span></span>',
+    '<p><span id="eq:trig" class="nb-eq" data-number="11.17"><span>z = r(cos φ + i sin φ)</span></span></p>',
     "z = r(cos φ + i sin φ)",
     { blockId: "eq:trig", label: "Формула (11.17)" },
   ],
-  ["<span>Текст без заголовка</span>", "Текст без заголовка", { label: "Цитата" }],
-])("names the quote's source by its numbered formula or as a quote", async (html, text, source) => {
+  [
+    '<section id="sec_27"><h5>a) Pre-requisites</h5></section>',
+    "a) Pre-requisites",
+    { blockId: "sec_27", label: "a) Pre-requisites" },
+  ],
+  ["<p>Текст без заголовка</p>", "Текст без заголовка", { label: "Цитата" }],
+])("names the quote's source from the document markup", async (html, text, source) => {
   docContext.docId = "lecture";
   // Fragment markup from the build, as the reader inserts it.
   const page = document.createElement("div");
   page.className = "prose-notes";
-  page.innerHTML = `<p>${html}</p>`;
+  page.innerHTML = html;
   document.body.append(page);
   render(<SelectionAskButton />);
   const range = document.createRange();

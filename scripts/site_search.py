@@ -3,6 +3,7 @@ from html.parser import HTMLParser
 
 BLOCK_TAGS = {"p", "div", "li", "section", "br", "td", "th", "tr", "figcaption", "summary", "blockquote"}
 SEARCH_SKIP = {"nb-answers", "nb-solution"}
+VOID_TAGS = {"br", "img", "hr", "input"}
 
 
 class SearchChunks(HTMLParser):
@@ -28,23 +29,48 @@ class SearchChunks(HTMLParser):
         if SEARCH_SKIP & set(classes) or (a.get("id") or "").startswith("reg-"):
             self.skip += 1
             role = "skip"
-        elif a.get("id") and (tag == "section" or "nb" in classes):
+        elif a.get("id") and (tag == "section" or {"nb", "clause", "legal-table"} & set(classes)):
             self.anchors.append(a["id"])
-            self.chunks.setdefault(a["id"], {"heading": [], "text": []})
+            entry = self.chunks.setdefault(a["id"], {"heading": [], "text": []})
+            if "clause" in classes:
+                if num := a.get("data-number"):
+                    entry["heading"].append(f"П. {num}")
+                elif term := a.get("data-term"):
+                    entry["heading"].append(term)
+            elif "legal-table" in classes and (label := a.get("data-table-label")):
+                entry["heading"].append(label)
+            elif "footnotes" in classes:
+                entry["heading"].append("Сноски")
             role = "anchor"
-        elif re.fullmatch(r"h[1-6]", tag) or "nb-name" in classes:
+        elif re.fullmatch(r"h[1-6]", tag) or (
+            "nb-name" in classes and self.anchors and not self.chunks[self.anchors[-1]]["heading"]
+        ):
             self.heading += 1
             role = "heading"
+        elif tag == "math":
+            self.skip += 1
+            role = "skip" if a.get("display") == "block" else "mathml_inline"
+        elif (
+            tag == "annotation"
+            and a.get("encoding") == "application/x-tex"
+            and any(r == "mathml_inline" for _, r in self.stack)
+            and not any(r == "skip" for _, r in self.stack)
+        ):
+            self.skip -= 1
+            self.handle_data("$")
+            role = "mathml_tex"
         elif "math" in classes and "display" in classes:
             self.skip += 1
             role = "skip"
         elif "math" in classes:
             self.handle_data("$")
             role = "math"
-        if tag not in ("br", "img", "hr", "input"):
+        if tag not in VOID_TAGS:
             self.stack.append((tag, role))
 
     def handle_endtag(self, tag):
+        if tag in VOID_TAGS:
+            return
         if tag in BLOCK_TAGS:
             self.handle_data(" ")
         while self.stack:
@@ -53,8 +79,11 @@ class SearchChunks(HTMLParser):
                 self.anchors.pop()
             elif role == "heading":
                 self.heading -= 1
-            elif role == "skip":
+            elif role in ("skip", "mathml_inline"):
                 self.skip -= 1
+            elif role == "mathml_tex":
+                self.handle_data("$")
+                self.skip += 1
             elif role == "math":
                 self.handle_data("$")
             if open_tag == tag:
@@ -90,4 +119,26 @@ def search_entries(course: str, doc: str, lecture: int, fragment: str) -> list[d
                     "text": text,
                 }
             )
+    return entries
+
+
+def legal_search_entries(
+    slug: str,
+    short_title: str,
+    official_title: str,
+    aliases: list[str],
+    fragment: str,
+) -> list[dict]:
+    """Extract top-level document entry plus section/clause entries for a legal document."""
+    entries: list[dict] = [
+        {
+            "course": "legal",
+            "doc": slug,
+            "lecture": 0,
+            "anchor": "",
+            "heading": short_title,
+            "text": squash([official_title, " ", " ".join(aliases)]),
+        }
+    ]
+    entries.extend(search_entries("legal", slug, 0, fragment))
     return entries

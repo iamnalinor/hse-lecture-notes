@@ -13,6 +13,6 @@ test("an untitled block is named by its kind and a readable document, never a sl
   expect(readableLabel(placeholder("remark", "program"))).toBe("Замечание, программа курса");
   expect(readableLabel(placeholder("ticket", "colloq1"))).toBe("Билет, подготовка к коллоквиуму 1");
   expect(readableLabel(placeholder("problem", "kr2"))).toBe("Задача, подготовка к КР 2");
-  expect(readableLabel(placeholder("problem", "quiz-limits"))).toBe("Задача, подготовка к квизу");
+  expect(readableLabel(placeholder("problem", "quiz_limits"))).toBe("Задача, подготовка к квизу");
   expect(readableLabel({ block_kind: "theorem", doc_id: "theory", title: "Теорема Безу" })).toBe("Теорема Безу");
 });

@@ -5,7 +5,7 @@ import { shortDate } from "./dates.ts";
 /**
 Preparation pages live next to lectures: `/<course>/kr1` for a test (`prep/<course>/krN.md`),
 `/<course>/colloq1` for a colloquium, the oral part of the exam (`prep/<course>/colloqN.md`),
-`/<course>/quiz-o-symbols` for a short quiz (`prep/<course>/quiz-<slug>.md`): the id names the topic,
+`/<course>/quiz_o_symbols` for a short quiz (`prep/<course>/quiz_<slug>.md`): the id names the topic,
 the number (front matter `quiz_number`, from the course planning table) is only in the displayed name. The build accepts the same ids (`PREP_IDS` in `scripts/notes_build/common.py`).
 */
 export const PREP_IDS = [
@@ -16,8 +16,8 @@ export const PREP_IDS = [
   "colloq2",
   "exam1",
   "exam2",
-  "quiz-o-symbols",
-  "quiz-limits",
+  "quiz_o_symbols",
+  "quiz_limits",
 ] as const;
 
 type DatedPrep = Extract<PrepEntry, { readonly date: string }>;
@@ -25,7 +25,7 @@ type DatedPrep = Extract<PrepEntry, { readonly date: string }>;
 /** A prep with a day; one without (`undatedPreps`) never names a day anywhere on the site. */
 export const isDated = (prep: PrepEntry): prep is DatedPrep => "date" in prep;
 
-const PREP_ID = /^(?:(?<kind>kr|colloq|exam)(?<number>\d+)|quiz-[a-z0-9][a-z0-9-]*)$/u;
+const PREP_ID = /^(?:(?<kind>kr|colloq|exam)(?<number>\d+)|quiz_[a-z0-9][a-z0-9_]*)$/u;
 
 export type PrepKind = "colloq" | "exam" | "kr" | "quiz";
 
@@ -145,13 +145,16 @@ export const cheatsheetDocs = (prep: PrepEntry): readonly PdfDoc[] =>
   }));
 
 /**
-When a prep is shown: a test — its day (`02.11`), even if a stream writes it on two days; a colloquium
-with a window — the whole window (`02.11–30.12`), so that in December the tile does not read like a past
-day; a quiz announced for a week without the day — that week (`23.11–27.11`).
+When a prep is shown: a test — its day (`02.11`), even if a stream writes it on two days, unless
+`date_is_window` marks an unfixed date range (`14.12–18.12`); a colloquium with a window — the whole
+window (`02.11–30.12`), so that in December the tile does not read like a past day; a quiz announced
+for a week without the day — that week (`23.11–27.11`).
 */
 export const prepWhen = (prep: DatedPrep): string => {
   const kind = parse(prep.id)?.kind;
-  return (kind === "colloq" || kind === "exam" || kind === "quiz") && prep.activeUntil !== prep.date
+  const isWindow =
+    prep.dateIsWindow === true || kind === "colloq" || kind === "exam" || kind === "quiz";
+  return isWindow && prep.activeUntil !== prep.date
     ? `${shortDate(prep.date)}–${shortDate(prep.activeUntil)}`
     : shortDate(prep.date);
 };

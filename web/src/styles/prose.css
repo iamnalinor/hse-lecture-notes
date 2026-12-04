@@ -274,8 +274,12 @@ phone — one card per row, every value next to (short, `data-inline`) or under 
 :is(.prose-notes, .ai-answer, .ai-quote-txt) .math-inline {
   display: inline-block;
   max-inline-size: 100%;
-  overflow: auto hidden;
   vertical-align: middle;
+  white-space: nowrap;
+}
+
+.math-inline[tabindex="0"] {
+  overflow: auto hidden;
 }
 
 .math-inline:focus-visible {
@@ -450,4 +454,154 @@ pre.sourceCode :is(.al, .er) {
 /* An inline formula with the punctuation after it (filters/notes.lua; chat markdown uses whitespace-nowrap): one unbreakable unit. */
 .nobr {
   white-space: nowrap;
+}
+
+/* HSE legal documents (`/legal/<slug>`): matches the full 860px reader column with marginal clause numbers. */
+.hse-legal-prose .prose-notes > section:first-of-type > h2 {
+  border-top: 0;
+  margin-top: 1.5rem;
+  padding-top: 0;
+}
+
+.hse-clause {
+  margin: 0.9em 0;
+}
+
+.hse-clause[data-subclause] {
+  margin-block: 0.55em;
+  margin-inline-start: 1.25rem;
+}
+
+.hse-clause-body > :first-child {
+  margin-top: 0;
+}
+
+.hse-clause-body > :last-child {
+  margin-bottom: 0;
+}
+
+.hse-clause-numbered {
+  display: grid;
+  gap: 0.15rem 0.85rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.hse-clause-num {
+  line-height: 1.75;
+}
+
+@media (min-width: 40rem) {
+  .hse-clause-numbered {
+    grid-template-columns: 3.75rem minmax(0, 1fr);
+  }
+
+  .hse-clause-num {
+    justify-self: start;
+    padding-top: 0.12em;
+  }
+}
+
+.hse-clause-term {
+  margin: 0.85em 0;
+}
+
+.prose-notes li:has(> .legal-list-label, > p > .legal-list-label)::marker {
+  content: "";
+}
+
+.prose-notes .legal-table {
+  margin: 1.25em 0;
+  scroll-margin-top: 5rem;
+}
+
+.prose-notes .legal-table > p {
+  font-weight: 600;
+  line-height: 1.45;
+  margin: 0.2em 0;
+}
+
+.prose-notes td > ul {
+  margin: 0.4em 0 0;
+}
+
+.prose-notes .legal-scoring thead th:first-child {
+  white-space: nowrap;
+}
+
+.prose-notes .legal-scoring tbody th[scope="row"] {
+  border-bottom: 1px solid var(--rule);
+  color: inherit;
+  font: inherit;
+  padding: 7px 12px;
+}
+
+.prose-notes .legal-scoring tbody :is(th, td):nth-child(n + 3) {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (width < 40rem) {
+  .prose-notes .legal-scoring {
+    overflow-wrap: anywhere;
+    table-layout: fixed;
+    width: 100%;
+  }
+
+  .prose-notes .legal-scoring col:first-child {
+    width: 2rem;
+  }
+
+  .prose-notes .legal-scoring col:last-child {
+    width: 18%;
+  }
+
+  .prose-notes .legal-scoring :is(th, td) {
+    padding-inline: 5px;
+  }
+
+  .prose-notes .legal-scoring tbody th[scope="row"] {
+    padding-inline: 5px;
+  }
+
+  .prose-notes .legal-scoring thead th:first-child {
+    white-space: normal;
+  }
+
+  .prose-notes .legal-scoring tbody th[scope="col"] {
+    hyphens: auto;
+  }
+}
+
+.hse-legal-prose :is(h4, h5) {
+  font-size: inherit;
+  font-weight: 600;
+  margin-block: 0.7em 0.25em;
+}
+
+.hse-legal-prose h5 {
+  margin-inline-start: 1.25em;
+}
+
+/* Pandoc footnotes at the end of a legal document. */
+.prose-notes section.footnotes {
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: var(--text-subhead);
+  line-height: 1.55;
+  margin-top: 2.5rem;
+  padding-top: 1.25rem;
+}
+
+.prose-notes section.footnotes > hr {
+  display: none;
+}
+
+.prose-notes a.footnote-ref {
+  font-size: 0.75em;
+  padding: 0 0.12em;
+  text-decoration: none;
+}
+
+.prose-notes a.footnote-back {
+  margin-left: 0.35em;
+  text-decoration: none;
 }

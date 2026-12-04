@@ -8,7 +8,7 @@ import { renderWithApp } from "../../../support/render.tsx";
 
 it("renders math in search result titles while preserving their navigation", () => {
   const onJumpToBlock = vi.fn();
-  const href = "/calculus/quiz-limits#sec:quiz-limits:power-exp";
+  const href = "/calculus/quiz_limits#sec:quiz_limits:power-exp";
   const view = renderWithApp(
     <ChatStepsBlock
       isBackgroundResponse={false}
@@ -39,7 +39,7 @@ it("renders standard TeX math and leaves only the intended citation clickable", 
     <ChatMarkdown
       isStreaming={false}
       onJumpToBlock={vi.fn()}
-      text={String.raw`Для \(f(x)>0\): \[f(x)^{g(x)}=e^{g(x)\ln f(x)}.\] См. [памятку](/calculus/quiz-limits).`}
+      text={String.raw`Для \(f(x)>0\): \[f(x)^{g(x)}=e^{g(x)\ln f(x)}.\] См. [памятку](/calculus/quiz_limits).`}
     />,
   );
   expect(view.container.querySelectorAll(":scope .math-inline .katex")).toHaveLength(1);
@@ -48,7 +48,7 @@ it("renders standard TeX math and leaves only the intended citation clickable", 
   expect(screen.getAllByRole("link")).toHaveLength(1);
   expect(screen.getByRole("link", { name: "памятку" })).toHaveAttribute(
     "href",
-    "/calculus/quiz-limits",
+    "/calculus/quiz_limits",
   );
 });
 

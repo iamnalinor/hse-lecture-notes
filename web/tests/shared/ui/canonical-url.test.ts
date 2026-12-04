@@ -28,6 +28,18 @@ describe("useCanonicalUrl", () => {
     );
   });
 
+  it("clears noindex from 404.html and creates canonical and og:url after navigating to a real page", () => {
+    document.head.innerHTML = '<meta name="robots" content="noindex" />';
+    renderHook(() => {
+      useCanonicalUrl("/");
+    });
+    expect(document.querySelector('meta[name="robots"]')).toBeNull();
+    expect(canonical()).toBe("https://hse.nalinor.dev/");
+    expect(document.querySelector('meta[property="og:url"]')?.getAttribute("content")).toBe(
+      "https://hse.nalinor.dev/",
+    );
+  });
+
   it("does nothing without the tags (dev server)", () => {
     renderHook(() => {
       useCanonicalUrl("/algebra");

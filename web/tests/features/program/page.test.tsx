@@ -16,7 +16,12 @@ describe("program page", () => {
         </Routes>,
         {
           route: "/algebra/program",
-          catalog: { lectures: { algebra: [] }, preps: {}, programs: ["discrete"] },
+          catalog: {
+            lectures: { algebra: [] },
+            legal: { documents: [], groups: [] },
+            preps: {},
+            programs: ["discrete"],
+          },
         },
       ),
     ).toThrow(expect.objectContaining({ status: 404 }));
