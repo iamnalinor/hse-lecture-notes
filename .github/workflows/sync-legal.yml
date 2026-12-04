@@ -64,7 +64,7 @@ jobs:
 
           report="$RUNNER_TEMP/legal-report.md"
           if [[ -n "$pr" ]]; then
-            gh pr edit "$pr" --body-file "$report"
+            python3 scripts/update_pr_description.py "$pr" --report "$report"
           else
             gh pr create --base main --head "$BRANCH" --title "Update HSE legal documents" --body-file "$report"
           fi

@@ -239,20 +239,5 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          ENDPOINT="repos/$GITHUB_REPOSITORY/pulls/$PR"
           IMAGE="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$SHA/.github/assets/site-preview.svg"
-          BLOCK="<!-- site-preview:start -->
-          <a href=\"$LINK\" data-no-image-dialog=\"true\"><img src=\"$IMAGE\" alt=\"Открыть превью\" width=\"160\" height=\"32\"></a>
-          <!-- site-preview:end -->"
-          CURRENT=$(gh api "$ENDPOINT")
-          UPDATE=$(jq -c --arg block "$BLOCK" '
-            (.body // "") as $body
-            | "(?s)<!-- site-preview:start -->.*?<!-- site-preview:end -->" as $pattern
-            | (if $body | test($pattern) then $body | sub($pattern; $block)
-               elif $body == "" then $block
-               else $body + "\n\n" + $block end) as $next
-            | if $next == $body then empty else {body: $next} end
-          ' <<< "$CURRENT")
-          if [ -n "$UPDATE" ]; then
-            gh api -X PATCH "$ENDPOINT" --input - <<< "$UPDATE" >/dev/null
-          fi
+          python3 scripts/update_pr_description.py "$PR" --preview "$LINK" "$IMAGE"
