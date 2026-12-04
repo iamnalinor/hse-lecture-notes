@@ -92,7 +92,7 @@ export const prepareIndex = (raw: readonly SearchEntry[]): PreparedIndex => {
   const entries = raw.map((entry) => ({
     ...entry,
     headingKey: keyText(entry.heading),
-    textKey: keyText(entry.text),
+    textKey: keyText(`${entry.text} ${entry.excerpt ?? ""}`),
   }));
   return { byKey: new Map(entries.map((entry) => [keyOf(entry), entry])), entries };
 };
@@ -158,14 +158,17 @@ export const snippetOf = (text: string, terms: readonly string[]): readonly Snip
   ];
 };
 
-const entryHit = (entry: PreparedEntry, terms: readonly string[]): SearchHit => ({
-  anchor: entry.anchor,
-  course: entry.course,
-  doc: entry.doc,
-  heading: entry.heading,
-  lecture: entry.lecture,
-  snippet: entry.text === "" ? [] : snippetOf(entry.text, terms),
-});
+const entryHit = (entry: PreparedEntry, terms: readonly string[]): SearchHit => {
+  const excerpt = entry.excerpt ?? entry.text;
+  return {
+    anchor: entry.anchor,
+    course: entry.course,
+    doc: entry.doc,
+    heading: entry.heading,
+    lecture: entry.lecture,
+    snippet: excerpt === "" ? [] : snippetOf(excerpt, terms),
+  };
+};
 
 const numberHits = (
   labels: LabelIndex,

@@ -428,7 +428,7 @@ def parse_legal_document(
     meta, body = _split_front_matter(path.read_text(encoding="utf-8"))
     slug = str(entry["slug"])
     short_title = str(entry.get("short_title") or meta.get("short_title") or slug).strip()
-    official_title = str(meta.get("title") or short_title).strip()
+    title = str(meta.get("title") or short_title).strip()
     date = str(meta["date"]) if meta.get("date") is not None else None
     aliases_text = " ".join(str(a) for a in (entry.get("aliases") or []))
 
@@ -544,11 +544,11 @@ def parse_legal_document(
         doc_kind="legal",
         doc_id=slug,
         order_index=order_index,
-        title=official_title,
+        title=title,
         date=date,
         outline=outline,
         body_tex=body.strip(),
-        content_hash=sha256_hex(json.dumps([official_title, date, order_index, outline, body.strip()])),
+        content_hash=sha256_hex(json.dumps([title, date, order_index, outline, body.strip()])),
     )
     return doc, blocks
 

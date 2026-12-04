@@ -3,6 +3,24 @@ import { describe, expect, it } from "vitest";
 import { CatalogSchema, DocMetaSchema, TicketBankSchema } from "#web/domain/schemas.ts";
 
 describe("build data schemas", () => {
+  it("reads legal titles from current and older build artifacts", () => {
+    const legal = {
+      group: "study",
+      official_title: "Официальное название",
+      short_title: "ПОПАТКУС",
+      slug: "popatkus",
+      url: "https://www.hse.ru/docs/1",
+    };
+    const catalog = CatalogSchema.parse({
+      lectures: {},
+      legal: { documents: [legal, { ...legal, title: "Краткое название НИУ ВШЭ" }] },
+    });
+    expect(catalog.legal.documents.map((doc) => doc.title)).toStrictEqual([
+      "Официальное название",
+      "Краткое название НИУ ВШЭ",
+    ]);
+  });
+
   it("turns snake_case lecture entries into camelCase", () => {
     const catalog = CatalogSchema.parse({
       lectures: {

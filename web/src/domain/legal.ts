@@ -42,16 +42,3 @@ export const findLegalDoc = (
   slug: string | undefined,
 ): LegalDocEntry | undefined =>
   slug === undefined ? undefined : catalog?.documents.find((entry) => entry.slug === slug);
-
-/** Shortens the full legal name of HSE to «НИУ ВШЭ» in page headings so titles stay readable. */
-export const shortenLegalHeading = (title: string): string =>
-  title
-    .replaceAll(
-      "Федерального государственного автономного образовательного учреждения высшего образования «Национальный исследовательский университет «Высшая школа экономики»»",
-      "НИУ ВШЭ",
-    )
-    .replaceAll("Национального исследовательского университета «Высшая школа экономики»", "НИУ ВШЭ")
-    .replaceAll('Национального исследовательского университета "Высшая школа экономики"', "НИУ ВШЭ")
-    .replaceAll("Национальном исследовательском университете «Высшая школа экономики»", "НИУ ВШЭ")
-    .replaceAll('Национальном исследовательском университете "Высшая школа экономики"', "НИУ ВШЭ")
-    .replaceAll("Национальный исследовательский университет «Высшая школа экономики»", "НИУ ВШЭ");

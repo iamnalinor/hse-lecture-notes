@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import titleFormat from "../../../legal/title-format.json" with { type: "json" };
 import { addDays } from "./dates.ts";
 
 /** The build (`scripts/build.py`) writes snake_case JSON; the schemas expose camelCase. */
@@ -84,6 +85,16 @@ const LegalGroupSchema = z.object({
   title: z.string(),
 });
 
+// Only older build artifacts need title formatting when read.
+// eslint-disable-next-line security/detect-non-literal-regexp -- the pattern is checked into legal/title-format.json
+const legalTitlePattern = new RegExp(titleFormat.pattern, "giu");
+const LegalTitleSchema = z.union([
+  z.object({ title: z.string() }),
+  z.object({ official_title: z.string() }).transform(({ official_title: title }) => ({
+    title: title.replaceAll(legalTitlePattern, () => titleFormat.replacement),
+  })),
+]);
+
 const LegalDocEntrySchema = z
   .object({
     adopted_date: z.string().nullish(),
@@ -92,7 +103,6 @@ const LegalDocEntrySchema = z
     external_appendices: z.array(LegalAppendixSchema).default([]),
     group: z.string(),
     last_amendment_date: z.string().nullish(),
-    official_title: z.string(),
     scope_note: z.string().default(""),
     short_title: z.string(),
     slug: z.string(),
@@ -100,13 +110,13 @@ const LegalDocEntrySchema = z
     summary: z.string().default(""),
     url: z.string(),
   })
+  .and(LegalTitleSchema)
   .transform(
     ({
       adopted_date: adoptedDate,
       effective_date: effectiveDate,
       external_appendices: externalAppendices,
       last_amendment_date: lastAmendmentDate,
-      official_title: officialTitle,
       scope_note: scopeNote,
       short_title: shortTitle,
       ...rest
@@ -116,7 +126,6 @@ const LegalDocEntrySchema = z
       ...(effectiveDate !== null && effectiveDate !== undefined && { effectiveDate }),
       externalAppendices,
       ...(lastAmendmentDate !== null && lastAmendmentDate !== undefined && { lastAmendmentDate }),
-      officialTitle,
       scopeNote,
       shortTitle,
     }),
@@ -192,6 +201,7 @@ const SearchEntrySchema = z.object({
   anchor: z.string(),
   course: z.string(),
   doc: z.string(),
+  excerpt: z.string().exactOptional(),
   heading: z.string(),
   lecture: z.number(),
   text: z.string(),

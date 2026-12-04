@@ -125,6 +125,7 @@ def legal_catalog_data(src: Path) -> dict[str, Any]:
                 "slug": slug,
                 "group": entry["group"],
                 "short_title": entry["short_title"],
+                "title": fm.get("title") or entry["short_title"],
                 "official_title": locked.get("official_title") or fm.get("title") or entry["short_title"],
                 "summary": entry.get("summary", ""),
                 "url": entry["url"],

@@ -10,7 +10,6 @@ import {
   LEGAL_CRUMB,
   LEGAL_SCOPE,
   LEGAL_TITLE,
-  shortenLegalHeading,
 } from "#web/domain/legal.ts";
 import { paths } from "#web/domain/paths.ts";
 import { FragmentView } from "#web/shared/reader/fragment-view.tsx";
@@ -98,7 +97,7 @@ export const Component = () => {
       aside={isWide && <DocToc caption="Содержание" hasProgress toc={meta.toc} />}
       course={LEGAL_SCOPE}
       courseName={LEGAL_CRUMB}
-      heading={shortenLegalHeading(doc.officialTitle)}
+      heading={doc.title}
       hideByline
       meta={<MetaParts adopted={adopted} effective={effective} revised={revised} />}
       pageName={doc.shortTitle}

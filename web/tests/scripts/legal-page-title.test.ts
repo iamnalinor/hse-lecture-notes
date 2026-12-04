@@ -1,39 +1,35 @@
 import { expect, it } from "vitest";
 
 import { legalPages } from "../../scripts/site-pages.ts";
+import { CatalogSchema } from "../../src/domain/schemas.ts";
 
-it("uses the reader heading in legal page metadata", () => {
-  const title =
-    "Положение студентов Национального исследовательского университета «Высшая школа экономики»";
-  const [, page] = legalPages(
-    {
+const title = "Положение студентов НИУ ВШЭ";
+const officialTitle =
+  "Положение студентов Национального исследовательского университета «Высшая школа экономики»";
+
+it.each([{ title, official_title: officialTitle }, { official_title: officialTitle }])(
+  "uses the shortened legal title in page metadata for %j",
+  (titles) => {
+    const catalog = CatalogSchema.parse({
       lectures: {},
       legal: {
         documents: [
           {
-            aliases: [],
-            externalAppendices: [],
+            ...titles,
             group: "study",
-            officialTitle: title,
-            scopeNote: "",
-            shortTitle: "ПОПАТКУС",
+            short_title: "ПОПАТКУС",
             slug: "popatkus",
-            status: "active",
-            summary: "",
             url: "https://www.hse.ru/docs/1",
           },
         ],
-        groups: [],
       },
-      preps: {},
-      programs: [],
-    },
-    new Map(),
-  );
+    });
+    const [, page] = legalPages(catalog, new Map());
 
-  expect(page).toMatchObject({
-    cover: { title: "ПОПАТКУС" },
-    description: "ПОПАТКУС: Положение студентов НИУ ВШЭ",
-    name: "Положение студентов НИУ ВШЭ",
-  });
-});
+    expect(page).toMatchObject({
+      cover: { title: "ПОПАТКУС" },
+      description: `ПОПАТКУС: ${title}`,
+      name: title,
+    });
+  },
+);

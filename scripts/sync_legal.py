@@ -12,6 +12,7 @@ import argparse
 import dataclasses
 import hashlib
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -31,7 +32,14 @@ LEGAL_DIR = ROOT / "legal"
 MANIFEST_PATH = LEGAL_DIR / "manifest.yaml"
 LOCK_PATH = LEGAL_DIR / "lock.json"
 ASSETS_DIR = LEGAL_DIR / "assets"
-CONVERTER_INPUTS = [Path(__file__), *sorted(Path(__file__).with_name("legal_sync").glob("*.py"))]
+TITLE_FORMAT_PATH = LEGAL_DIR / "title-format.json"
+TITLE_FORMAT = json.loads(TITLE_FORMAT_PATH.read_text(encoding="utf-8"))
+TITLE_PATTERN = re.compile(TITLE_FORMAT["pattern"], flags=re.IGNORECASE)
+CONVERTER_INPUTS = [
+    Path(__file__),
+    *sorted(Path(__file__).with_name("legal_sync").glob("*.py")),
+    TITLE_FORMAT_PATH,
+]
 
 
 @dataclasses.dataclass
@@ -90,6 +98,10 @@ def _render_pandoc_html(markdown_text: str) -> str:
     )
 
 
+def _legal_title(title: str) -> str:
+    return TITLE_PATTERN.sub(TITLE_FORMAT["replacement"], title)
+
+
 def build_legal_markdown(
     entry: dict[str, Any],
     page: HsePageInfo,
@@ -97,9 +109,8 @@ def build_legal_markdown(
     app_convs: list[tuple[AppendixLink, ConvertedDocx]],
 ) -> str:
     """Assemble final deterministic Markdown file with YAML front matter."""
-    title = page.official_title or entry["short_title"]
     fm: dict[str, Any] = {
-        "title": title,
+        "title": _legal_title(page.official_title or entry["short_title"]),
         "short_title": entry["short_title"],
         "slug": entry["slug"],
         "group": entry["group"],
