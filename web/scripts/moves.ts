@@ -1,7 +1,7 @@
 import type { SitePage } from "../src/domain/seo.ts";
 
 import { COURSES } from "../src/domain/courses.ts";
-import { movedRoutes } from "./site-pages.ts";
+import { type Hop, movedRoutes } from "./site-pages.ts";
 
 export type Move = {
   readonly from: string;
@@ -29,16 +29,18 @@ export const legacyMoves: readonly Move[] = [
 ];
 
 /**
-Old path → new path of every rename in the output of `git log --diff-filter=R --name-status`:
-one hop per line `R<similarity>\t<old>\t<new>`. The log lists the newest commit first; when one
-old path was renamed twice (the name was reused), its newest rename wins.
+Every rename in the output of `git log --diff-filter=R --name-status`, newest first, one per line
+`R<similarity>\t<old>\t<new>`. When one old path was renamed twice (its name was taken up by
+another file), both renames stay: their order tells which file each belongs to.
 */
-export const parseRenames = (log: string): Map<string, string> => {
-  const hops = new Map<string, string>();
+export const parseRenames = (log: string): readonly Hop[] => {
+  const hops: Hop[] = [];
   for (const line of log.split("\n")) {
     const match = /^R\d+\t([^\t]+)\t([^\t]+)$/u.exec(line);
-    if (match?.[1] !== undefined && match[2] !== undefined && !hops.has(match[1])) {
-      hops.set(match[1], match[2]);
+    const older = match?.[1];
+    const path = match?.[2];
+    if (older !== undefined && path !== undefined) {
+      hops.push([older, path]);
     }
   }
   return hops;
@@ -62,7 +64,7 @@ A route that is live now keeps its page; one already covered by a hand-written m
 from git.
 */
 export const redirectMoves = (
-  hops: ReadonlyMap<string, string>,
+  hops: readonly Hop[],
   pages: readonly SitePage[],
 ): readonly Move[] => {
   const current = new Map(
@@ -73,7 +75,7 @@ export const redirectMoves = (
   const legacy = new Set(legacyMoves.map(({ from }) => from));
   const live = new Set(pages.map((page) => page.route));
   const fromGit: readonly Move[] = movedRoutes(hops, current)
-    .filter(([from]) => !legacy.has(from) && !live.has(from))
+    .filter(([from]) => !legacy.has(from))
     .map(([from, to]) => ({ from, to }));
   // A live page keeps its route, whichever move claims it.
   return [...legacyMoves, ...fromGit]

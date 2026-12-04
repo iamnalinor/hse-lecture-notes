@@ -47,8 +47,11 @@ export const pageKeywords = (...phrases: readonly (string | undefined)[]): strin
   const seen = new Set<string>();
   const keywords: string[] = [];
   for (const phrase of phrases) {
-    const key = phrase?.toLowerCase();
-    if (phrase === undefined || phrase === "" || key === undefined || seen.has(key)) {
+    if (phrase === undefined || phrase === "") {
+      continue;
+    }
+    const key = phrase.toLowerCase();
+    if (seen.has(key)) {
       continue;
     }
     seen.add(key);
@@ -215,19 +218,21 @@ export const legalPages = (
     : [{ ...hub, created: oldest(children), modified: newest(children) }, ...children];
 };
 
-/** The earliest name of a source: `renamedInto` maps a path to the older path of its newest rename. */
-const earliestName = (renamedInto: ReadonlyMap<string, string>, source: string): string => {
-  let origin = source;
-  const seen = new Set([source]);
-  for (
-    let older = renamedInto.get(origin);
-    older !== undefined && !seen.has(older);
-    older = renamedInto.get(origin)
-  ) {
-    origin = older;
-    seen.add(older);
+/** One rename from the git log, newest first: the old path of a source and its new one. */
+export type Hop = readonly [older: string, path: string];
+
+/**
+Walk backward in time to the file's first name. A rename into a path precedes the rename that
+moved this file out of that path.
+*/
+const firstName = (hops: readonly Hop[], source: string): string => {
+  let name = source;
+  for (const [older, path] of hops) {
+    if (path === name) {
+      name = older;
+    }
   }
-  return origin;
+  return name;
 };
 
 /**
@@ -237,19 +242,12 @@ publication date in the snippet and in the structured data.
 */
 export const withOrigins = (
   dates: ReadonlyMap<string, SourceDates>,
-  hops: ReadonlyMap<string, string>,
+  hops: readonly Hop[],
 ): Map<string, SourceDates> => {
-  const renamedInto = new Map<string, string>();
-  // `git log` lists the newest commit first, so the first rename into a path is the newest one.
-  for (const [older, path] of hops) {
-    if (!renamedInto.has(path)) {
-      renamedInto.set(path, older);
-    }
-  }
   const dated = new Map(dates);
   for (const [source, known] of dates) {
-    const first = dates.get(earliestName(renamedInto, source))?.created;
-    if (first !== undefined && Date.parse(first) < Date.parse(known.created)) {
+    const first = dates.get(firstName(hops, source))?.created;
+    if (first !== undefined && first !== known.created) {
       dated.set(source, { ...known, created: first });
     }
   }
@@ -270,37 +268,38 @@ export const routeOfSource = (source: string): string => {
   return folder === LEGAL_SCOPE ? `${LEGAL_SCOPE}/${stem}` : `${stem}/${folder ?? ""}`;
 };
 
-/** The end of a chain of renames: the last path that is renamed no further (a cycle stops it too). */
-const lastHop = (hops: ReadonlyMap<string, string>, source: string): string => {
-  let target = source;
-  const seen = new Set([source]);
-  for (
-    let next = hops.get(target);
-    next !== undefined && !seen.has(next);
-    next = hops.get(target)
-  ) {
-    target = next;
-    seen.add(next);
+/**
+Walk forward in time from the rename at `at` to find where the file moved after `path`.
+*/
+const lastHop = (hops: readonly Hop[], at: number, path: string): string => {
+  let name = path;
+  for (let newer = at - 1; newer >= 0; newer--) {
+    const hop = hops[newer];
+    if (hop?.[0] === name) {
+      name = hop[1];
+    }
   }
-  return target;
+  return name;
 };
 
 /**
 Pairs «old route, current route» for the sources that were renamed, so old links get a redirect
-page. `hops` maps every old path of one rename to its new path; a chain of renames is followed to
-the page that exists now (`current` maps a source to its route). An old name that is in use again
-and a rename whose target is gone are left alone.
+page. Every old path is followed from its newest rename to the page that exists now (`current`
+maps a source to its route). An old name that is in use again and a rename whose target is gone
+are left alone.
 */
 export const movedRoutes = (
-  hops: ReadonlyMap<string, string>,
+  hops: readonly Hop[],
   current: ReadonlyMap<string, string>,
 ): (readonly [oldRoute: string, route: string])[] => {
   const moved: (readonly [string, string])[] = [];
-  for (const source of hops.keys()) {
-    if (current.has(source)) {
+  const started = new Set<string>();
+  for (const [at, [source, path]] of hops.entries()) {
+    if (started.has(source) || current.has(source)) {
       continue;
     }
-    const route = current.get(lastHop(hops, source));
+    started.add(source);
+    const route = current.get(lastHop(hops, at, path));
     if (route !== undefined) {
       moved.push([routeOfSource(source), route]);
     }

@@ -175,7 +175,7 @@ export const headTags = (page: SitePage, imageBase = SITE_URL): string => {
   const source = [
     `<link rel="alternate" type="text/markdown" href="${escapeHtml(markdownUrl(page.route))}" />`,
   ];
-  const modified = [
+  const dateTags = [
     ...(page.created === undefined
       ? []
       : [
@@ -198,7 +198,7 @@ export const headTags = (page: SitePage, imageBase = SITE_URL): string => {
     ...imageTags(page, imageBase),
     ...source,
     `<link rel="alternate" type="text/plain" href="${LLMS_URL}" title="llms.txt" />`,
-    ...modified,
+    ...dateTags,
     ...keywords,
     ...structuredData(page).map((data) => jsonLd(data)),
   ].join("\n    ");

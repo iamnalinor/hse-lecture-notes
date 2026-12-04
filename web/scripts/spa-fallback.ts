@@ -9,8 +9,9 @@ deep links (`/algebra/04_sep23_determinant_properties/`) work properly:
   their whole text (`fragment.html`) for clients that do not run scripts.
 
 The same list of pages becomes `sitemap.xml` and `llms.txt` (with `robots.txt` beside them), and every
-page gets its Markdown at `<path>.md`. Dates come from git: the first and the last commit of a page's
-source (a shallow clone has no history, then the pages carry no dates rather than wrong ones).
+page gets its Markdown at `<path>.md`. Dates come from git: the last commit of a page's source and the
+first commit of its earliest name, renames followed (a shallow clone has no history, then the pages
+carry no dates rather than wrong ones).
 
 A route that moved gets a redirect page at its old address, so an old link does not hit HTTP 404.
 The early moves are listed by hand (`registry`, `glossary`, the quiz ids); the rest come from git:

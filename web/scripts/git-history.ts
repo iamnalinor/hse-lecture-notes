@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 
-import type { SourceDates } from "./site-pages.ts";
+import type { Hop, SourceDates } from "./site-pages.ts";
 
 import { parseRenames } from "./moves.ts";
 
@@ -20,13 +20,20 @@ const git = (...args: string[]): string => {
   return result.stdout.toString();
 };
 
-export const hasHistory = git("rev-parse", "--is-shallow-repository").trim() === "false";
+const repository = Bun.spawnSync(["git", "rev-parse", "--is-shallow-repository"], { cwd: repo });
+/** False for a shallow clone and for a tree without `.git` at all (an archive). */
+export const hasHistory =
+  repository.exitCode === 0 && repository.stdout.toString().trim() === "false";
+if (!hasHistory) {
+  console.warn(
+    "git history is shallow or missing: pages get no dates and only the hand-written redirect pages",
+  );
+}
 
-/** First and last commit date of every Markdown source, from one `git log` over the content folders. */
+/** First and last commit date of every Markdown source that ever had one, from one `git log` over the content folders. */
 export const gitDates = (): Map<string, SourceDates> => {
   const dates = new Map<string, SourceDates>();
   if (!hasHistory) {
-    console.warn("git history is shallow or missing: pages get no dates");
     return dates;
   }
   const log = git(
@@ -55,10 +62,13 @@ export const gitDates = (): Map<string, SourceDates> => {
 Every rename of a Markdown source in the first-parent history, for the redirect pages
 (`parseRenames`); none without history.
 */
-export const gitRenames = (): ReadonlyMap<string, string> =>
+export const gitRenames = (): readonly Hop[] =>
   hasHistory
     ? parseRenames(
         git(
+          // Not C-quoted paths, so a Cyrillic name of a source still matches.
+          "-c",
+          "core.quotePath=false",
           "log",
           "--first-parent",
           "HEAD",
@@ -73,4 +83,4 @@ export const gitRenames = (): ReadonlyMap<string, string> =>
           "legal",
         ),
       )
-    : new Map<string, string>();
+    : [];
