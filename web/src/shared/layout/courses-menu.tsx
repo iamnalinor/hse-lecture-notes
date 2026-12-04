@@ -160,7 +160,7 @@ export const CoursesMenu = () => {
   const hover = useHoverTimer(closeHover);
 
   const activeCourse = COURSES.find(
-    (course) => pathname === paths.course(course.id) || pathname.startsWith(`/${course.id}/`),
+    (course) => pathname === `/${course.id}` || pathname.startsWith(`/${course.id}/`),
   );
 
   useMenuDismiss(isOpen, { box: boxRef, button: buttonRef }, close);

@@ -12,17 +12,34 @@ const clauseNumber = (attrs: string): string | undefined =>
     ? /\bdata-number="([^"]+)"/u.exec(attrs)?.[1]
     : undefined;
 
-const prependClauseNumbers = (html: string): string =>
-  html.replaceAll(/<div\b([^>]*)>(?!\s*<p>)/gu, (tag, attrs: string) => {
-    const number = clauseNumber(attrs);
-    return number === undefined ? tag : `${tag}<p><strong>${number}.</strong></p>`;
-  });
+const OPEN_P = /^[ \t\r\n]*<p>/u;
 
-const injectClauseNumbersIntoParagraphs = (html: string): string =>
-  html.replaceAll(/<div\b([^>]*)>(\n?)<p>/gu, (tag, attrs: string, nl: string) => {
-    const number = clauseNumber(attrs);
-    return number === undefined ? tag : `<div${attrs}>${nl}<p><strong>${number}.</strong> `;
+/** Single-pass clause number injection: prepends `<strong>N.</strong> ` into a leading `<p>`, or inserts a `<p>` before non-paragraph content. */
+const prependClauseNumbers = (html: string): string => {
+  const edits = html
+    .matchAll(/<div\b([^>]*)>/gu)
+    .toArray()
+    .map((match) => {
+      const number = clauseNumber(match[1] ?? "");
+      if (number === undefined) {
+        return;
+      }
+      const afterTag = match.index + match[0].length;
+      const leadingP = OPEN_P.exec(html.slice(afterTag));
+      return leadingP === null
+        ? { at: afterTag, insert: `<p><strong>${number}.</strong></p>` }
+        : { at: afterTag + leadingP[0].length, insert: `<strong>${number}.</strong> ` };
+    })
+    .filter((edit) => edit !== undefined);
+  if (edits.length === 0) {
+    return html;
+  }
+  const chunks = edits.map((edit, index) => {
+    const start = index === 0 ? 0 : (edits[index - 1]?.at ?? 0);
+    return `${html.slice(start, edit.at)}${edit.insert}`;
   });
+  return `${chunks.join("")}${html.slice(edits.at(-1)?.at ?? 0)}`;
+};
 
 const mathmlToLatex = (html: string): string =>
   html.replaceAll(/<math\b([^>]*)>([\s\S]*?)<\/math>/gu, (tag, attrs: string, inner: string) => {
@@ -49,7 +66,7 @@ for them. Headings go one level down under the page's `<h1>`.
 export const fallbackArticle = (fragment: string, route: string): string => {
   const up = "../".repeat(route.split("/").length);
   return mathmlToLatex(
-    injectClauseNumbersIntoParagraphs(prependClauseNumbers(fragment))
+    prependClauseNumbers(fragment)
       .replaceAll(
         /<img\b([^>]*?\ssrc=")fig\//gu,
         (_src, attributes: string) => `<img loading="lazy"${attributes}${up}data/${route}/fig/`,
@@ -70,13 +87,26 @@ export const fallbackArticle = (fragment: string, route: string): string => {
   );
 };
 
-/** Static redirect page for moved routes so GitHub Pages stops serving HTTP 404 on old indexed links. */
-export const buildRedirectHtml = (
-  targetUrl: string,
-  siteName: string,
-  hashReplace?: readonly [string, string],
-): string => {
-  const href = escapeAttr(targetUrl);
+type RedirectHtmlOptions = {
+  readonly canonicalUrl: string;
+  readonly hashReplace?: readonly [string, string] | undefined;
+  readonly siteName: string;
+  readonly targetHref: string;
+};
+
+/**
+Static redirect page for moved routes so GitHub Pages stops serving HTTP 404 on old indexed links.
+`canonicalUrl` always points at production; `targetHref` stays within the current deployment base
+(so PR previews redirect inside `/pr-N/` instead of jumping to production).
+*/
+export const buildRedirectHtml = ({
+  canonicalUrl,
+  hashReplace,
+  siteName,
+  targetHref,
+}: RedirectHtmlOptions): string => {
+  const canonical = escapeAttr(canonicalUrl);
+  const href = escapeAttr(targetHref);
   const hashExpr =
     hashReplace === undefined
       ? "location.hash"
@@ -86,11 +116,10 @@ export const buildRedirectHtml = (
     '<html lang="ru">',
     "  <head>",
     '    <meta charset="utf-8" />',
-    '    <meta name="robots" content="noindex" />',
-    `    <link rel="canonical" href="${href}" />`,
+    `    <link rel="canonical" href="${canonical}" />`,
     `    <meta http-equiv="refresh" content="0; url=${href}" />`,
     `    <title>Перенаправление — ${siteName}</title>`,
-    `    <script>location.replace(${JSON.stringify(targetUrl)} + location.search + ${hashExpr});</script>`,
+    `    <script>location.replace(${JSON.stringify(targetHref)} + location.search + ${hashExpr});</script>`,
     "  </head>",
     `  <body><p>Страница переехала: <a href="${href}">${href}</a>.</p></body>`,
     "</html>",

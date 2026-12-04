@@ -69,7 +69,7 @@ highlight_from: 2026-11-20    # выделять цветом с пятницы 
 - (в) $k \ge 3$.
 :::
 
-Еще задачи: [-@prob:lec09:o-implications]; раздел «О-символика: верно ли» [подготовки к КР-2](https://hse.nalinor.dev/calculus/kr2/#sec:kr2:o-symbols).
+Еще задачи: [-@prob:lec09:o-implications].
 
 ## 2. Соотношения для произвольных функций: докажи или опровергни {#sec:quiz_o_symbols:rules}
 
@@ -125,7 +125,7 @@ $$|h_1 + h_2| \le |h_1| + |h_2| \le C_1 |f| + C_2 |g| \le C\,(|f| + |g|).$$
 - (в) нет.
 :::
 
-Еще задачи: [-@prob:lec09:o-rules], [-@prob:lec09:o-traps]; раздел «О-символика: верно ли» [подготовки к КР-2](https://hse.nalinor.dev/calculus/kr2/#sec:kr2:o-symbols).
+Еще задачи: [-@prob:lec09:o-rules], [-@prob:lec09:o-traps].
 
 ## 3. Действия с разложениями и подстановка {#sec:quiz_o_symbols:expansions}
 

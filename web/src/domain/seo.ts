@@ -261,7 +261,7 @@ const SEARCH_BOTS = ["Googlebot", "Yandex", "bingbot"] as const;
 
 /**
 Search engines index the HTML pages (`/<route>/`) and still need `/data/*` to render the SPA,
-so only the raw Markdown mirrors, `llms.txt` and `/index.html` are withheld from them.
+so only the raw Markdown mirrors and `llms.txt` are withheld from them.
 LLM fetchers fall under `User-agent: *` and keep full access to `*.md` and `llms.txt`.
 */
 export const robotsTxt = (): string =>
@@ -271,7 +271,6 @@ export const robotsTxt = (): string =>
       "Allow: /",
       "Disallow: /*.md$",
       "Disallow: /llms.txt$",
-      "Disallow: /index.html$",
       "",
     ]),
     "User-agent: *",
@@ -283,8 +282,21 @@ export const robotsTxt = (): string =>
 
 export const redirectPageHtml = (
   targetRoute: string,
-  hashReplace?: readonly [string, string],
-): string => buildRedirectHtml(pageUrl(targetRoute), SITE_NAME, hashReplace);
+  options: {
+    readonly basePath?: string | undefined;
+    readonly hashReplace?: readonly [string, string] | undefined;
+  } = {},
+): string => {
+  const rawBase = options.basePath ?? "/";
+  const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
+  const targetHref = targetRoute === "" ? base : `${base}${targetRoute}/`;
+  return buildRedirectHtml({
+    canonicalUrl: pageUrl(targetRoute),
+    hashReplace: options.hashReplace,
+    siteName: SITE_NAME,
+    targetHref,
+  });
+};
 
 export type LlmsSection = {
   readonly pages: readonly SitePage[];

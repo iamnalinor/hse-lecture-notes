@@ -41,6 +41,7 @@ import { coursePages, legalPages, newest, type SourceDates } from "./site-pages.
 const dist = new URL("../dist/", import.meta.url);
 const repo = new URL("../../", import.meta.url);
 const imageBase = process.env["PREVIEW_URL"];
+const basePath = process.env["BASE_PATH"] ?? "/";
 
 const git = (...args: string[]): string =>
   Bun.spawnSync(["git", ...args], { cwd: repo.pathname }).stdout.toString();
@@ -295,16 +296,25 @@ await Promise.all([
   Bun.write(new URL("llms.txt", dist), llms),
   // Static redirects for routes that moved so old indexed links do not hit HTTP 404.
   ...COURSES.flatMap(({ id }) => [
-    Bun.write(new URL(`${id}/registry/index.html`, dist), redirectPageHtml(`${id}/theory`)),
-    Bun.write(new URL(`${id}/glossary/index.html`, dist), redirectPageHtml(id)),
+    Bun.write(
+      new URL(`${id}/registry/index.html`, dist),
+      redirectPageHtml(`${id}/theory`, { basePath }),
+    ),
+    Bun.write(new URL(`${id}/glossary/index.html`, dist), redirectPageHtml(id, { basePath })),
   ]),
   Bun.write(
     new URL("calculus/quiz-o-symbols/index.html", dist),
-    redirectPageHtml("calculus/quiz_o_symbols", ["quiz-o-symbols", "quiz_o_symbols"]),
+    redirectPageHtml("calculus/quiz_o_symbols", {
+      basePath,
+      hashReplace: ["quiz-o-symbols", "quiz_o_symbols"],
+    }),
   ),
   Bun.write(
     new URL("calculus/quiz-limits/index.html", dist),
-    redirectPageHtml("calculus/quiz_limits", ["quiz-limits", "quiz_limits"]),
+    redirectPageHtml("calculus/quiz_limits", {
+      basePath,
+      hashReplace: ["quiz-limits", "quiz_limits"],
+    }),
   ),
 ]);
 console.log(
