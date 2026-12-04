@@ -1,6 +1,5 @@
 import { formatSize } from "#web/domain/text.ts";
 import { DownloadIcon } from "#web/shared/ui/icons.tsx";
-import { Spinner } from "#web/shared/ui/spinner.tsx";
 
 import { useOfflineStatus } from "./use-offline-status.ts";
 
@@ -76,7 +75,6 @@ export const OfflineStatus = () => {
         className="flex min-h-11 items-center gap-2 tabular-nums"
         role={download.source === "user" ? "status" : undefined}
       >
-        <Spinner />
         Сохраняем материалы · {percent(download.done, download.total)}%
       </span>
     );
