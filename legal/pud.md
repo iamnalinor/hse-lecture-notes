@@ -534,9 +534,9 @@ onl – лекции или иные виды работы студента с �
 
 ## Приложение 2 {#sec_23}
 
-## Syllabus {#sec_24}
+### Syllabus {#sec_24}
 
-## Title of a Course {#sec_25}
+#### Title of a Course {#sec_25}
 
 (N ECTS)
 
@@ -546,31 +546,31 @@ Department of\_\_\_\_\_\_\_\_\_
 
 Meeting Minute # \_\_\_dated \_\_\_\_\_\_\_\_\_\_\_\_\_ 20\_
 
-## 1. Course Description {#sec_26}
+#### 1. Course Description {#sec_26}
 
-## a) Pre-requisites {#sec_27}
+##### a) Pre-requisites {#sec_27}
 
-## b) Abstract {#sec_28}
+##### b) Abstract {#sec_28}
 
-## 2. Learning Objectives {#sec_29}
+#### 2. Learning Objectives {#sec_29}
 
-## 3. Learning Outcomes {#sec_30}
+#### 3. Learning Outcomes {#sec_30}
 
-## 4. Course Plan {#sec_31}
+#### 4. Course Plan {#sec_31}
 
-## 5. Reading List {#sec_32}
+#### 5. Reading List {#sec_32}
 
-## c) Required {#sec_33}
+##### c) Required {#sec_33}
 
-## d) Optional {#sec_34}
+##### d) Optional {#sec_34}
 
-## 6. Grading System {#sec_35}
+#### 6. Grading System {#sec_35}
 
-## 7. Examination Type {#sec_36}
+#### 7. Examination Type {#sec_36}
 
-## 8. Methods of Instruction {#sec_37}
+#### 8. Methods of Instruction {#sec_37}
 
-## 9. Special Equipment and Software Support (if required) {#sec_38}
+#### 9. Special Equipment and Software Support (if required) {#sec_38}
 
 [^fn_1]: Информация, выделенная курсивом в рамках пункта 2.2.1 пункта 2.2, может отсутствовать, если учебная дисциплина пока не включена ни в один из УП ОП. Если дисциплина планируется к изучению в УП ОП, то информация уточняется разработчиком ПУД в части формы и/или технологий; остальные позиции должны быть синхронизированы с данными из УП ОП и протоколами академического совета или Департамента. За синхронизацию сведений несет ответственность учебный офис ОП или технический специалист Департамента.
 

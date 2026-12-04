@@ -20,6 +20,7 @@ from typing import Any
 import pypandoc
 
 from .ooxml_numbering import ListMarker, NumberingTracker, W
+from .table_layout import TableCell, normalize_research_ordinals, scoring_table
 
 R_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
@@ -330,6 +331,7 @@ class _DocxConverter:
         self._approval_lines: list[str] = []
         self._started_body = False
         self._sec_counter = 0
+        self._in_syllabus = False
 
         with zipfile.ZipFile(io.BytesIO(data)) as z:
             self._zip = z
@@ -696,6 +698,13 @@ class _DocxConverter:
         )
         if re.match(r"^\d+(?:\.\d+)+\.\s", full):
             level = max(level, self._heading_base_level + 1)
+        if title_plain == "Syllabus":
+            self._in_syllabus = True
+            level = 3
+        elif _SECTION_PREFIX_RE.match(full):
+            self._in_syllabus = False
+        elif self._in_syllabus:
+            level = 5 if re.match(r"^[a-z]\)\s", full) else 4
         self._in_glossary = bool(_GLOSSARY_HEADING_RE.match(title_plain))
         self._sec_counter += 1
         if self._in_glossary:
@@ -885,23 +894,12 @@ class _DocxConverter:
 
     def _render_html_table(self, grid: list[list[dict[str, Any]]], *, allow_fn_notes: bool) -> str:
         before_fn = len(self._table_footnotes)
-        lines = ["<table>"]
-        has_header = len(grid) > 1 and all(cell["rowspan"] == 1 for cell in grid[0])
-        for r_idx, row in enumerate(grid):
-            tag = "th" if r_idx == 0 else "td"
-            if r_idx == 0 and has_header:
-                lines.append("<thead>")
-            elif r_idx == int(has_header):
-                lines.append("<tbody>")
-            row_html = ["<tr>"]
+        rows: list[list[TableCell]] = []
+        for row in grid:
+            cells: list[TableCell] = []
             for cell in row:
                 if cell["skip"]:
                     continue
-                attrs = ""
-                if cell["colspan"] > 1:
-                    attrs += f' colspan="{cell["colspan"]}"'
-                if cell["rowspan"] > 1:
-                    attrs += f' rowspan="{cell["rowspan"]}"'
                 ps = cell["tc"].findall(f"{W}p")
                 cell_parts: list[str] = []
                 for p in ps:
@@ -912,14 +910,10 @@ class _DocxConverter:
                         txt = prefix + txt
                     if txt:
                         cell_parts.append(txt)
-                inner = "<br />".join(cell_parts)
-                row_html.append(f"<{tag}{attrs}>{inner}</{tag}>")
-            row_html.append("</tr>")
-            lines.append("".join(row_html))
-            if r_idx == 0 and has_header:
-                lines.append("</thead>")
-        lines.append("</tbody>")
-        lines.append("</table>")
+                cells.append(TableCell(cell_parts, cell["colspan"], cell["rowspan"]))
+            rows.append(cells)
+        normalize_research_ordinals(rows)
+        lines = [scoring_table(rows) or self._render_standard_table(rows)]
         new_fns = self._table_footnotes[before_fn:]
         for fid in new_fns:
             fn_el = self._footnotes_raw.get(fid)
@@ -929,6 +923,20 @@ class _DocxConverter:
                     lines.append("")
                     lines.append(f"\\[{fid}\\] {fn_text}")
         return "\n".join(lines)
+
+    @staticmethod
+    def _render_standard_table(rows: list[list[TableCell]]) -> str:
+        has_header = len(rows) > 1 and all(cell.rowspan == 1 for cell in rows[0])
+        lines = ["<table>"]
+        if has_header:
+            lines.extend(
+                ("<thead>", "<tr>" + "".join(cell.html("th") for cell in rows[0]) + "</tr>", "</thead>")
+            )
+        lines.append("<tbody>")
+        for index, cells in enumerate(rows[int(has_header) :], int(has_header)):
+            tag = "th" if index == 0 else "td"
+            lines.append("<tr>" + "".join(cell.html(tag) for cell in cells) + "</tr>")
+        return "\n".join([*lines, "</tbody>", "</table>"])
 
     def _is_approval_table(self, tbl: ET.Element) -> bool:
         if self._started_body:

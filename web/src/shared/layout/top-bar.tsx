@@ -4,7 +4,6 @@ import { LEGAL_CRUMB } from "#web/domain/legal.ts";
 import { paths } from "#web/domain/paths.ts";
 import { ChatToggleButton } from "#web/shared/chat/panel/toggle-button.tsx";
 import { HeaderSearch } from "#web/shared/search/header-search.tsx";
-import { DocumentIcon } from "#web/shared/ui/icons.tsx";
 
 import { CoursesMenu } from "./courses-menu.tsx";
 import { ThemeToggle } from "./theme-toggle.tsx";
@@ -34,17 +33,18 @@ export const TopBar = () => (
           Конспекты ПИ ФКН <span className="font-normal text-faint">2026/27</span>
         </span>
       </Link>
-      <nav aria-label="Разделы" className="flex shrink-0 items-center gap-1" data-course-nav="">
+      <nav
+        aria-label="Разделы"
+        className="hidden shrink-0 items-center gap-1 @3xl:flex"
+        data-course-nav=""
+      >
         <CoursesMenu />
         <NavLink
           className="hit-44 relative flex min-h-10 min-w-10 items-center justify-center rounded-md text-subhead whitespace-nowrap text-muted no-underline transition-colors hover:text-ink focus-visible:-outline-offset-2 aria-[current=page]:bg-wash aria-[current=page]:font-semibold aria-[current=page]:text-ink @3xl:px-3"
           title={LEGAL_CRUMB}
           to={paths.legal()}
         >
-          <span className="@3xl:hidden">
-            <DocumentIcon />
-          </span>
-          <span className="sr-only @3xl:not-sr-only">{LEGAL_CRUMB}</span>
+          {LEGAL_CRUMB}
         </NavLink>
       </nav>
       <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-2 max-[21rem]:flex-none md:flex-none">

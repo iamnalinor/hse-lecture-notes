@@ -126,9 +126,9 @@ def _parse_div_attrs(attr_str: str) -> tuple[str | None, str | None, str]:
     )
 
 
-def _heading_ids(lines: list[str]) -> list[str]:
+def _heading_ids(lines: list[str], pattern: re.Pattern[str] = _HEADING_RE) -> list[str]:
     # Use the site's Pandoc reader for math, Unicode, punctuation and duplicate headings.
-    headings = [line for line in lines if _HEADING_RE.match(line)]
+    headings = [line for line in lines if pattern.match(line)]
     if not headings:
         return []
     data = subprocess.check_output(
@@ -361,6 +361,7 @@ _ATTR_NUMBER_RE = re.compile(r'number="([^"]*)"')
 _ATTR_TERM_RE = re.compile(r'term="([^"]*)"')
 _ATTR_TABLE_RE = re.compile(r'table-label="([^"]*)"')
 _APPENDIX_HEADING_RE = re.compile(r"^Приложение\s+(\d+)\b", re.IGNORECASE)
+_LEGAL_HEADING_RE = re.compile(_HEADING_RE.pattern.replace("#{1,3}", "#{1,6}"))
 
 
 def _legal_clause_label(attrs: str, anchor: str, appendix_number: str | None) -> str:
@@ -403,7 +404,7 @@ def parse_legal_document(
     aliases_text = " ".join(str(a) for a in (entry.get("aliases") or []))
 
     lines = body.splitlines()
-    heading_ids = iter(_heading_ids(lines))
+    heading_ids = iter(_heading_ids(lines, _LEGAL_HEADING_RE))
     outline: list[dict[str, Any]] = []
     blocks: list[IndexedBlock] = []
 
@@ -488,14 +489,14 @@ def parse_legal_document(
     for line in lines:
         if open_m := _LEGAL_BLOCK_OPEN_RE.match(line):
             flush_clause()
-            kind, open_clause_id, attrs = open_m.groups()
-            open_clause_kind = "legal_section" if kind == "legal-table" else "clause"
-            open_clause_label = _legal_clause_label(attrs, open_clause_id, appendix_number)
+            open_clause_id = open_m[2]
+            open_clause_kind = "legal_section" if open_m[1] == "legal-table" else "clause"
+            open_clause_label = _legal_clause_label(open_m[3], open_m[2], appendix_number)
         elif _DIV_CLOSE_RE.match(line) and open_clause_id is not None:
             flush_clause()
         elif open_clause_id is not None:
             open_clause_lines.append(line)
-        elif heading_m := _HEADING_RE.match(line):
+        elif heading_m := _LEGAL_HEADING_RE.match(line):
             hid = next(heading_ids)
             flush_section()
             sec_id = hid

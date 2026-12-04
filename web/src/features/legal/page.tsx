@@ -1,7 +1,5 @@
 import { useCatalog } from "#web/api/queries.ts";
-import { LEGAL_CRUMB, LEGAL_TITLE } from "#web/domain/legal.ts";
-import { paths } from "#web/domain/paths.ts";
-import { Crumbs } from "#web/shared/ui/crumbs.tsx";
+import { LEGAL_TITLE } from "#web/domain/legal.ts";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
 import { LegalDocList } from "#web/shared/ui/legal-list.tsx";
 
@@ -10,11 +8,9 @@ export const Component = () => {
   useDocumentTitle(LEGAL_TITLE);
 
   return (
-    <div className="mx-auto max-w-[1100px] px-4 pb-6 sm:px-8 sm:pb-10">
-      <Crumbs current={LEGAL_CRUMB} parentName="Главная" parentTo={paths.home()} />
-
+    <div className="mx-auto max-w-[1100px] px-4 py-6 sm:px-8 sm:pb-10 lg:pt-12">
       <header className="border-b border-rule pb-7">
-        <h1 className="mt-5.5 text-large leading-[1.12] font-bold tracking-tight sm:text-display">
+        <h1 className="text-large leading-[1.12] font-bold tracking-tight sm:text-display">
           {LEGAL_TITLE}
         </h1>
       </header>

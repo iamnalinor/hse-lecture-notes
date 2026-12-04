@@ -86,7 +86,7 @@ export const Component = () => {
       actions={
         <a className={BUTTON_SECONDARY} href={doc.hseUrl} rel="noreferrer" target="_blank">
           <ArrowUpRightIcon size={16} />
-          Оригинал на hse.ru
+          Оригинал
         </a>
       }
       aside={isWide && <DocToc hasProgress toc={meta.toc} />}

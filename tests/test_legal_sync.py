@@ -15,6 +15,7 @@ from legal_sync.docx_to_md import convert_docx_bytes, escape_pandoc_text
 from legal_sync.fidelity import verify_word_fidelity
 from legal_sync.hse_page import encode_url, fetch_bytes, parse_hse_page
 from legal_sync.ooxml_numbering import format_counter
+from legal_sync.table_layout import TableCell, cell_content, scoring_table
 from notes_build.site_data import search_index
 from search_corpus import parse_legal_document
 from site_search import legal_search_entries
@@ -229,6 +230,33 @@ def test_word_fidelity_keeps_explicit_numbering_hard_breaks_and_unicode() -> Non
     assert "<br />" in rendered
     assert verify_word_fidelity([raw], rendered) == []
     assert verify_word_fidelity([raw], rendered.replace("γ", "")) == [("γ", 1)]
+
+
+def test_scoring_rows_align_scores_without_printing_an_ordinal_twice() -> None:
+    rows = [
+        [TableCell(["№№ п.п."], 1, 1), TableCell(["Критерии"], 1, 1), TableCell(["Баллы"], 3, 1)],
+        [
+            TableCell(["1", "1"], 1, 2),
+            TableCell(["Результаты:", "– международного уровня;", "– регионального уровня."], 1, 2),
+            TableCell(["Победитель"], 1, 1),
+            TableCell(["Призер (2-3 место)"], 1, 1),
+            TableCell(["Участник"], 1, 1),
+        ],
+        [TableCell(["60", "20"], 1, 1), TableCell(["50", "10"], 1, 1), TableCell(["30", "-"], 1, 1)],
+        [TableCell(["2", "2<sup>[4]</sup>"], 1, 1), TableCell(["Звания"], 1, 1), TableCell(["5"], 3, 1)],
+    ]
+    html = scoring_table(rows)
+    assert html is not None
+    assert '<td data-source-number="2">2<sup>[4]</sup></td>' in html
+    assert '<th scope="row">международного уровня;</th><td>60</td><td>50</td><td>30</td>' in html
+    assert '<th scope="row">регионального уровня.</th><td>20</td><td>10</td><td>-</td>' in html
+    compiled = _render_pandoc_html(f"::: {{.clause #scores}}\n{html}\n:::\n\nТекст после таблицы")
+    assert "</table>\n</div>\n<p>Текст после таблицы</p>" in compiled
+    rows[2][2] = TableCell(["30"], 1, 1)
+    assert scoring_table(rows) is None
+    assert cell_content(["Документы:", "– справка", "– заявление"]) == (
+        "Документы:<ul><li>справка</li><li>заявление</li></ul>"
+    )
 
 
 def test_scholarship_appendix_keeps_clause_boundaries_and_table_captions(tmp_path: Path) -> None:

@@ -516,6 +516,63 @@ pre.sourceCode :is(.al, .er) {
   margin: 0.2em 0;
 }
 
+.prose-notes td > ul {
+  margin: 0.4em 0 0;
+}
+
+.prose-notes .legal-scoring thead th:first-child {
+  white-space: nowrap;
+}
+
+.prose-notes .legal-scoring tbody th[scope="row"] {
+  border-bottom: 1px solid var(--rule);
+  color: inherit;
+  font: inherit;
+  padding: 7px 12px;
+}
+
+.prose-notes .legal-scoring tbody :is(th, td):nth-child(n + 3) {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (width < 40rem) {
+  .prose-notes .legal-scoring {
+    overflow-wrap: anywhere;
+    table-layout: fixed;
+    width: 100%;
+  }
+
+  .prose-notes .legal-scoring col:first-child {
+    width: 2rem;
+  }
+
+  .prose-notes .legal-scoring col:last-child {
+    width: 18%;
+  }
+
+  .prose-notes .legal-scoring :is(th, td) {
+    padding-inline: 5px;
+  }
+
+  .prose-notes .legal-scoring thead th:first-child {
+    white-space: normal;
+  }
+
+  .prose-notes .legal-scoring tbody th[scope="col"] {
+    hyphens: auto;
+  }
+}
+
+.hse-legal-prose :is(h4, h5) {
+  font-size: inherit;
+  font-weight: 600;
+  margin-block: 0.7em 0.25em;
+}
+
+.hse-legal-prose h5 {
+  margin-inline-start: 1.25em;
+}
+
 /* Pandoc footnotes at the end of a legal document. */
 .prose-notes section.footnotes {
   border-top: 1px solid var(--rule);

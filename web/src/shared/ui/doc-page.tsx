@@ -7,7 +7,7 @@ import type { PdfDoc } from "#web/domain/preps.ts";
 import { paths } from "#web/domain/paths.ts";
 
 import { BUTTON_SECONDARY } from "./button.ts";
-import { Crumbs } from "./crumbs.tsx";
+import { DocumentByline } from "./document-byline.tsx";
 import { PdfLink } from "./pdf-link.tsx";
 
 type Props = {
@@ -55,20 +55,20 @@ export const DocPage = ({
     </div>
     <div className="min-w-0 pb-20">
       <header>
-        <Crumbs
-          current={pageName}
-          parentName={courseName}
-          parentTo={parentTo ?? paths.course(course)}
-        />
-        <h1 className="mt-5.5 mb-4.5 text-title1 leading-[1.12] font-bold tracking-tight sm:text-large">
+        <nav aria-label="Навигация" className="flex items-center pt-6 lg:pt-12">
+          <DocumentByline
+            current={pageName}
+            parentName={courseName}
+            parentTo={parentTo ?? paths.course(course)}
+          />
+        </nav>
+        <h1 className="my-4 text-headline font-bold tracking-tight text-balance sm:mt-5 sm:text-title1">
           {heading ?? `${pageName}: ${courseName.toLowerCase()}`}
         </h1>
-        <div className="flex flex-wrap items-center gap-x-5.5 gap-y-2.5 border-b border-rule pb-6 text-footnote text-muted">
-          {meta}
+        <div className="flex items-center gap-4 border-b border-rule pb-6 text-footnote text-muted">
+          {meta !== undefined && <div className="min-w-0 flex-1">{meta}</div>}
           {(pdfDoc !== undefined || actions !== undefined) && (
-            <span
-              className={`flex flex-wrap gap-2.5 ${meta === undefined ? "ml-auto" : "sm:ml-auto"}`}
-            >
+            <span className="ml-auto flex flex-wrap justify-end gap-2.5">
               {jump !== undefined && (
                 <Link className={BUTTON_SECONDARY} to={{ hash: jump.hash }}>
                   {jump.label}

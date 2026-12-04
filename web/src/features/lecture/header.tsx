@@ -6,6 +6,7 @@ import type { DocMeta, LectureEntry } from "#web/domain/schemas.ts";
 import { NO_DOCUMENT_BACK } from "#web/domain/navigation.ts";
 import { paths } from "#web/domain/paths.ts";
 import { syncedLabel } from "#web/domain/synced.ts";
+import { DocumentByline } from "#web/shared/ui/document-byline.tsx";
 import { CheckIcon, ChevronIcon, ChevronLeftIcon } from "#web/shared/ui/icons.tsx";
 import { PdfLink } from "#web/shared/ui/pdf-link.tsx";
 
@@ -29,18 +30,12 @@ export const LectureHeader = ({ entry, info, meta, minutes, next, prev }: Props)
       aria-label="Лекции курса"
       className="flex items-center gap-3 pt-6 text-subhead text-muted lg:pt-12"
     >
-      <p className="min-w-0 flex-1 text-pretty">
-        <Link
-          className="-my-3 inline-block py-3 text-muted no-underline hover:text-ink"
-          to={paths.course(info.id)}
-        >
-          {info.short}
-        </Link>
-        <span aria-hidden="true"> ·&nbsp;</span>
-        <span className="font-semibold text-ink">Лекция {meta.lecture}</span>
-        <span aria-hidden="true"> ·&nbsp;</span>
-        <span className="whitespace-nowrap">{meta.dateRu}</span>
-      </p>
+      <DocumentByline
+        current={`Лекция ${meta.lecture}`}
+        date={meta.dateRu}
+        parentName={info.short}
+        parentTo={paths.course(info.id)}
+      />
       <span className="flex shrink-0 overflow-hidden rounded-lg border border-rule bg-card">
         <Step course={info.id} dir="prev" lecture={prev} />
         <span aria-hidden="true" className="w-px bg-rule" />

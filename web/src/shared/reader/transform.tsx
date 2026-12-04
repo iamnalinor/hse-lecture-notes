@@ -211,7 +211,9 @@ const table: Handler = (node, options, replace) => {
   const className = tableClass(isCards, isPairs);
   return (
     <div className={className}>
-      <table role={isProgram ? "table" : undefined}>{children(node, replace)}</table>
+      <table {...attributesToProps(node.attribs)} role={isProgram ? "table" : undefined}>
+        {children(node, replace)}
+      </table>
     </div>
   );
 };
