@@ -289,6 +289,10 @@ describe("seo", () => {
     const tags = headTags(dated);
     expect(tags).toContain('"datePublished":"2026-09-03T10:00:00+03:00"');
     expect(tags).toContain('"dateModified":"2026-11-24T17:03:39+00:00"');
+    // Yandex documents the tag with `name`, Open Graph reads `property`: both are emitted.
+    expect(tags).toContain(
+      '<meta property="article:published_time" content="2026-09-03T10:00:00+03:00" />',
+    );
     expect(tags).toContain(
       '<meta name="article:published_time" content="2026-09-03T10:00:00+03:00" />',
     );

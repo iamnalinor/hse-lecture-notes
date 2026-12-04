@@ -178,12 +178,16 @@ export const headTags = (page: SitePage, imageBase = SITE_URL): string => {
   const modified = [
     ...(page.created === undefined
       ? []
-      : [`<meta name="article:published_time" content="${escapeHtml(page.created)}" />`]),
+      : [
+          // Open Graph reads `property`; Yandex documents the same tag with `name` for its snippet date.
+          `<meta property="article:published_time" content="${escapeHtml(page.created)}" />`,
+          `<meta name="article:published_time" content="${escapeHtml(page.created)}" />`,
+        ]),
     ...(page.modified === undefined
       ? []
       : [`<meta property="article:modified_time" content="${escapeHtml(page.modified)}" />`]),
   ];
-  // Yandex names `article:published_time` as the source of a date in the snippet; `keywords` is read by Yandex alone.
+  // Yandex alone may match a page by its `keywords`.
   const keywords =
     page.keywords === undefined || page.keywords.length === 0
       ? []

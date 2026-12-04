@@ -40,74 +40,19 @@ import {
   type SitePage,
   snippet,
 } from "../src/domain/seo.ts";
-import { parseRenames, redirectMoves } from "./moves.ts";
+import { gitDates, gitRenames } from "./git-history.ts";
+import { redirectMoves } from "./moves.ts";
 import { commonCovers, type CourseContents } from "./og/common.ts";
 import { renderCards } from "./og/render.ts";
-import { coursePages, legalPages, newest, type SourceDates } from "./site-pages.ts";
+import { coursePages, legalPages, newest, oldest, withOrigins } from "./site-pages.ts";
 
 const dist = new URL("../dist/", import.meta.url);
 const repo = new URL("../../", import.meta.url);
 const imageBase = process.env["PREVIEW_URL"];
 const basePath = process.env["BASE_PATH"] ?? "/";
 
-const git = (...args: string[]): string =>
-  Bun.spawnSync(["git", ...args], { cwd: repo.pathname }).stdout.toString();
-
-const hasHistory = git("rev-parse", "--is-shallow-repository").trim() === "false";
-
-/** First and last commit date of every Markdown source, from one `git log` over the content folders. */
-const gitDates = (): Map<string, SourceDates> => {
-  const dates = new Map<string, SourceDates>();
-  if (!hasHistory) {
-    console.warn("git history is shallow or missing: pages get no dates");
-    return dates;
-  }
-  const log = git(
-    "log",
-    "--format=%x00%cI",
-    "--name-only",
-    "--",
-    "notes",
-    "theory",
-    "prep",
-    "program",
-    "legal",
-  );
-  // Newest commit first: the first date seen is the last change, the last one seen is the creation.
-  for (const commit of log.split("\0").slice(1)) {
-    const [date = "", ...files] = commit.split("\n").filter((line) => line !== "");
-    for (const file of files) {
-      const known = dates.get(file);
-      dates.set(file, { created: date, modified: known?.modified ?? date });
-    }
-  }
-  return dates;
-};
-const sourceDates = gitDates();
-
-/**
-Every rename of a Markdown source in the first-parent history, for the redirect pages
-(`parseRenames`); none without history.
-*/
-const gitRenames = (): ReadonlyMap<string, string> =>
-  hasHistory
-    ? parseRenames(
-        git(
-          "log",
-          "--first-parent",
-          "HEAD",
-          "--diff-filter=R",
-          "--name-status",
-          "--format=",
-          "--",
-          "notes",
-          "prep",
-          "theory",
-          "program",
-          "legal",
-        ),
-      )
-    : new Map<string, string>();
+const hops = gitRenames();
+const sourceDates = withOrigins(gitDates(), hops);
 
 const shell = await Bun.file(new URL("index.html", dist)).text();
 
@@ -298,9 +243,9 @@ await renderCards([
     )
     .filter((image) => image !== undefined),
 ]);
-const site: SitePage = { ...home, modified: newest(pages) };
+const site: SitePage = { ...home, created: oldest(pages), modified: newest(pages) };
 const llms = llmsTxt(home.description, sections);
-const moves = redirectMoves(gitRenames(), pages);
+const moves = redirectMoves(hops, pages);
 await Promise.all([
   (async () => {
     // The home page lists the course pages and legal section. Each hub lists its documents.

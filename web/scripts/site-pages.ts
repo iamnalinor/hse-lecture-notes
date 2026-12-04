@@ -1,20 +1,38 @@
 import type { CourseId, CourseInfo } from "../src/domain/courses.ts";
-import type { Catalog } from "../src/domain/schemas.ts";
+import type { Catalog, LectureEntry, PrepEntry } from "../src/domain/schemas.ts";
 import type { SitePage } from "../src/domain/seo.ts";
 import type { CourseContents } from "./og/common.ts";
 
-import { COURSE_DOC_DESCRIPTIONS, COURSE_DOCS, courseDocTitle } from "../src/domain/course-docs.ts";
+import {
+  COURSE_DOC_DESCRIPTIONS,
+  COURSE_DOCS,
+  type CourseDocId,
+  courseDocTitle,
+} from "../src/domain/course-docs.ts";
 import { LEGAL_CRUMB, LEGAL_DESCRIPTION, LEGAL_SCOPE, LEGAL_TITLE } from "../src/domain/legal.ts";
 import { pdfFile } from "../src/domain/paths.ts";
 import { isPrepId, prepDescription, prepGoal } from "../src/domain/preps.ts";
 
 export type SourceDates = { readonly created: string; readonly modified: string };
 
-export const newest = (pages: readonly SitePage[]): string | undefined =>
+/** The extreme known date of a kind among the pages: the latest `modified`, the earliest `created`. */
+const dateEdge = (
+  pages: readonly SitePage[],
+  kind: "created" | "modified",
+  sign: -1 | 1,
+): string | undefined =>
   pages
-    .map((page) => page.modified)
+    .map((page) => page[kind])
     .filter((date) => date !== undefined)
-    .toSorted((a, b) => Date.parse(b) - Date.parse(a))[0];
+    .toSorted((a, b) => sign * (Date.parse(a) - Date.parse(b)))[0];
+
+/** The latest `modified` of the pages, for the page that collects them. */
+export const newest = (pages: readonly SitePage[]): string | undefined =>
+  dateEdge(pages, "modified", -1);
+
+/** The earliest `created` of the pages. */
+export const oldest = (pages: readonly SitePage[]): string | undefined =>
+  dateEdge(pages, "created", 1);
 
 const withDates = (dates: ReadonlyMap<string, SourceDates>, page: SitePage): SitePage => {
   const known = page.source === undefined ? undefined : dates.get(page.source);
@@ -66,7 +84,72 @@ type CoursePagesContext = {
   readonly dates: ReadonlyMap<string, SourceDates>;
 };
 
-/** Pages of one course, the course page first. */
+/** What every page of a course shares: the course in its crumbs and on its picture. */
+type InCourse = { readonly course: CourseId; readonly name: string; readonly short: string };
+
+/** The course-wide documents of a course, undated. */
+const courseDocPages = (
+  { course, name, short }: InCourse,
+  docs: readonly CourseDocId[],
+): SitePage[] =>
+  docs.map((doc) => ({
+    // The document's name is the same in every course, so the course name is the cover's title.
+    cover: { note: COURSE_DOCS[doc], title: name },
+    crumbs: [{ name, route: course }],
+    description: `${name}: ${COURSE_DOC_DESCRIPTIONS[doc]}`,
+    image: course,
+    keywords: pageKeywords(
+      name,
+      short,
+      ...(doc === "program"
+        ? ["план учебной дисциплины", "ПУД", "формула оценки"]
+        : ["теория", "определения и теоремы"]),
+    ),
+    name: courseDocTitle(name, doc),
+    pdf: `pdf/${pdfFile(course, doc)}`,
+    route: `${course}/${doc}`,
+    source: `${doc}/${course}.md`,
+  }));
+
+/** The preparation pages of a course, undated. */
+const prepPages = ({ course, name, short }: InCourse, preps: readonly PrepEntry[]): SitePage[] =>
+  preps.map(({ id, quizNumber, title, topic }) => ({
+    cover: { note: name, title: isPrepId(id) && !id.startsWith("quiz_") ? prepGoal(id) : title },
+    crumbs: [{ name, route: course }],
+    description: `${name}: ${prepDescription(id)}`,
+    image: course,
+    keywords: pageKeywords(
+      name,
+      short,
+      lowerFirst(prepGoal(id, quizNumber)),
+      topic === undefined ? undefined : lowerFirst(topic),
+      "задачи",
+    ),
+    name: title,
+    pdf: `pdf/${pdfFile(course, id)}`,
+    route: `${course}/${id}`,
+    source: `prep/${course}/${id}.md`,
+  }));
+
+/** The lecture pages of a course, undated. */
+const lecturePages = (
+  { course, name, short }: InCourse,
+  lectures: readonly LectureEntry[],
+): SitePage[] =>
+  lectures.map(({ lecture, title, weekId }) => ({
+    cover: { note: `${name} · Лекция ${String(lecture)}`, title },
+    crumbs: [{ name, route: course }],
+    description: `Конспект лекции ${String(lecture)} по курсу «${name}» (ПИ ФКН ВШЭ): ${title}`,
+    image: course,
+    keywords: pageKeywords(short, `лекция ${String(lecture)}`, keyPhrase(title), name),
+    name: `${name}, лекция ${String(lecture)}: ${title}`,
+    pdf: `pdf/${pdfFile(course, weekId)}`,
+    route: `${course}/${weekId}`,
+    searchTitle: title,
+    source: `notes/${course}/${weekId}.md`,
+  }));
+
+/** Pages of one course, the course page first: dated from git, the course page from its pages. */
 export const coursePages = (
   courseInfo: CourseInfo,
   { catalog, contents, dates }: CoursePagesContext,
@@ -82,47 +165,13 @@ export const coursePages = (
     route: course,
     source: undefined,
   };
-  const inCourse = { crumbs: [{ name, route: course }], image: course };
-  // The document's name is the same in every course, so the course name is the cover's title.
-  const docs = (contents.get(course)?.docs ?? []).map((doc) => ({
-    ...inCourse,
-    cover: { note: COURSE_DOCS[doc], title: name },
-    description: `${name}: ${COURSE_DOC_DESCRIPTIONS[doc]}`,
-    keywords: pageKeywords(
-      name,
-      short,
-      ...(doc === "program"
-        ? ["план учебной дисциплины", "ПУД", "формула оценки"]
-        : ["теория", "определения и теоремы"]),
-    ),
-    name: courseDocTitle(name, doc),
-    pdf: `pdf/${pdfFile(course, doc)}`,
-    route: `${course}/${doc}`,
-    source: `${doc}/${course}.md`,
-  }));
-  const preps = (catalog.preps[course] ?? []).map(({ id, quizNumber, title }) => ({
-    ...inCourse,
-    cover: { note: name, title: isPrepId(id) && !id.startsWith("quiz_") ? prepGoal(id) : title },
-    description: `${name}: ${prepDescription(id)}`,
-    keywords: pageKeywords(name, short, lowerFirst(prepGoal(id, quizNumber)), "задачи"),
-    name: title,
-    pdf: `pdf/${pdfFile(course, id)}`,
-    route: `${course}/${id}`,
-    source: `prep/${course}/${id}.md`,
-  }));
-  const lectures = (catalog.lectures[course] ?? []).map(({ lecture, title, weekId }) => ({
-    ...inCourse,
-    cover: { note: `${name} · Лекция ${String(lecture)}`, title },
-    description: `Конспект лекции ${String(lecture)} по курсу «${name}» (ПИ ФКН ВШЭ): ${title}`,
-    keywords: pageKeywords(short, `лекция ${String(lecture)}`, keyPhrase(title), name),
-    name: `${name}, лекция ${String(lecture)}: ${title}`,
-    pdf: `pdf/${pdfFile(course, weekId)}`,
-    route: `${course}/${weekId}`,
-    searchTitle: title,
-    source: `notes/${course}/${weekId}.md`,
-  }));
-  const children = [...lectures, ...docs, ...preps].map((page) => withDates(dates, page));
-  return [{ ...coursePage, modified: newest(children) }, ...children];
+  const inCourse: InCourse = { course, name, short };
+  const children = [
+    ...lecturePages(inCourse, catalog.lectures[course] ?? []),
+    ...courseDocPages(inCourse, contents.get(course)?.docs ?? []),
+    ...prepPages(inCourse, catalog.preps[course] ?? []),
+  ].map((page) => withDates(dates, page));
+  return [{ ...coursePage, created: oldest(children), modified: newest(children) }, ...children];
 };
 
 /** Pages of the HSE legal documents section, the hub first. */
@@ -161,7 +210,50 @@ export const legalPages = (
       source: `${LEGAL_SCOPE}/${doc.slug}.md`,
     }),
   );
-  return children.length === 0 ? [] : [{ ...hub, modified: newest(children) }, ...children];
+  return children.length === 0
+    ? []
+    : [{ ...hub, created: oldest(children), modified: newest(children) }, ...children];
+};
+
+/** The earliest name of a source: `renamedInto` maps a path to the older path of its newest rename. */
+const earliestName = (renamedInto: ReadonlyMap<string, string>, source: string): string => {
+  let origin = source;
+  const seen = new Set([source]);
+  for (
+    let older = renamedInto.get(origin);
+    older !== undefined && !seen.has(older);
+    older = renamedInto.get(origin)
+  ) {
+    origin = older;
+    seen.add(older);
+  }
+  return origin;
+};
+
+/**
+The dates of the sources with the `created` of a renamed one moved back to the first commit of
+its earliest name (`hops` is the rename history): without this the rename commit becomes the
+publication date in the snippet and in the structured data.
+*/
+export const withOrigins = (
+  dates: ReadonlyMap<string, SourceDates>,
+  hops: ReadonlyMap<string, string>,
+): Map<string, SourceDates> => {
+  const renamedInto = new Map<string, string>();
+  // `git log` lists the newest commit first, so the first rename into a path is the newest one.
+  for (const [older, path] of hops) {
+    if (!renamedInto.has(path)) {
+      renamedInto.set(path, older);
+    }
+  }
+  const dated = new Map(dates);
+  for (const [source, known] of dates) {
+    const first = dates.get(earliestName(renamedInto, source))?.created;
+    if (first !== undefined && Date.parse(first) < Date.parse(known.created)) {
+      dated.set(source, { ...known, created: first });
+    }
+  }
+  return dated;
 };
 
 /**
