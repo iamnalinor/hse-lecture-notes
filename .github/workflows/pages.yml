@@ -132,6 +132,11 @@ jobs:
           curl --fail --silent "${URL}index.md" | grep -q '^# Конспекты ПИ ФКН'
           # Dates from git history: a shallow checkout would leave the sitemap without lastmod
           curl --fail --silent "${URL}sitemap.xml" | grep -q '<loc>https://hse.nalinor.dev/calculus/kr1/</loc><lastmod>'
+          # Redirect pages from git history too: a renamed source keeps its old address (a shallow checkout gets none)
+          curl --fail --silent "${URL}algebra/03_sep16_permutations/" | grep -q '<link rel="canonical" href="https://hse.nalinor.dev/algebra/03_sep16_permutations_determinant/"'
+          curl --fail --silent "${URL}algebra/01_sep03_matrices/" | grep -q '<title>Матрицы и операции над ними — Конспекты ПИ ФКН'
+          curl --fail --silent "${URL}algebra/theory/" | grep -q '<meta name="article:published_time"'
+          curl --fail --silent "${URL}algebra/theory/" | grep -q '<meta name="keywords"'
           curl --fail --silent --head "${URL}favicon.ico" >/dev/null
           curl --fail --silent --head "${URL}favicon-120.png" >/dev/null
           # Clients without JS get the Markdown link inside #root (converters drop <noscript>)

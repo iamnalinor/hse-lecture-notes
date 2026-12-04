@@ -13,6 +13,7 @@ import {
   robotsTxt,
   routeOf,
   SITE_DESCRIPTION,
+  SITE_KEYWORDS,
   sitemapXml,
   type SitePage,
   snippet,
@@ -288,7 +289,24 @@ describe("seo", () => {
     const tags = headTags(dated);
     expect(tags).toContain('"datePublished":"2026-09-03T10:00:00+03:00"');
     expect(tags).toContain('"dateModified":"2026-11-24T17:03:39+00:00"');
+    expect(tags).toContain(
+      '<meta name="article:published_time" content="2026-09-03T10:00:00+03:00" />',
+    );
     expect(headTags(lecture)).not.toContain("dateModified");
+    expect(headTags(lecture)).not.toContain("article:published_time");
+  });
+
+  it("names the page's keyword phrases for Yandex when there are any", () => {
+    const keywords: SitePage = {
+      ...lecture,
+      keywords: ["Алгебра", "лекция 1", "матрицы <и> операции"],
+    };
+    expect(headTags(keywords)).toContain(
+      '<meta name="keywords" content="Алгебра, лекция 1, матрицы &lt;и&gt; операции" />',
+    );
+    expect(headTags({ ...lecture, keywords: [] })).not.toContain("keywords");
+    expect(headTags(lecture)).not.toContain("keywords");
+    expect(SITE_KEYWORDS).toContain("конспекты лекций");
   });
 
   it("gives every page and the home page a Markdown address", () => {
