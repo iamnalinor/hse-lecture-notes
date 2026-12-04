@@ -9,13 +9,13 @@ export const Component = () => {
 
   return (
     <div className="mx-auto max-w-[1100px] px-4 py-6 sm:px-8 sm:pb-10 lg:pt-12">
-      <header className="border-b border-rule pb-7">
+      <header>
         <h1 className="text-large leading-[1.12] font-bold tracking-tight sm:text-display">
           {LEGAL_TITLE}
         </h1>
       </header>
 
-      <div className="mt-10 space-y-12">
+      <div className="mt-8 space-y-12">
         {legal.groups.map((group) => {
           const docs = legal.documents.filter((doc) => doc.group === group.id);
           if (docs.length === 0) {

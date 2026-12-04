@@ -44,17 +44,13 @@ export const UpdateBanner = () => {
             </span>
             <button
               aria-busy={isUpdating}
-              className="relative shrink-0 cursor-pointer rounded-md bg-brand px-8 py-1.5 font-semibold text-white hover:opacity-90 disabled:cursor-wait disabled:opacity-75"
+              className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-md bg-brand px-4 py-1.5 font-semibold text-white hover:opacity-90 disabled:cursor-wait disabled:opacity-75"
               disabled={isUpdating}
               onClick={applyUpdate}
               tabIndex={isReady ? 0 : -1}
               type="button"
             >
-              {isUpdating && (
-                <span className="absolute inset-y-0 left-3 flex items-center">
-                  <Spinner />
-                </span>
-              )}
+              {isUpdating && <Spinner />}
               Обновить
             </button>
           </div>
