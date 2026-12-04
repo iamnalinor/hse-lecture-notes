@@ -222,6 +222,24 @@ export const legalPages = (
 export type Hop = readonly [older: string, path: string];
 
 /**
+Every rename in the output of `git log --diff-filter=R --name-status`, newest first, one per line
+`R<similarity>\t<old>\t<new>`. When one old path was renamed twice (its name was taken up by
+another file), both renames stay: their order tells which file each belongs to.
+*/
+export const parseRenames = (log: string): readonly Hop[] => {
+  const hops: Hop[] = [];
+  for (const line of log.split("\n")) {
+    const match = /^R\d+\t([^\t]+)\t([^\t]+)$/u.exec(line);
+    const older = match?.[1];
+    const path = match?.[2];
+    if (older !== undefined && path !== undefined) {
+      hops.push([older, path]);
+    }
+  }
+  return hops;
+};
+
+/**
 Walk backward in time to the file's first name. A rename into a path precedes the rename that
 moved this file out of that path.
 */
@@ -252,57 +270,4 @@ export const withOrigins = (
     }
   }
   return dated;
-};
-
-/**
-The route of the page built from a Markdown source: `notes/algebra/01_x.md` and `prep/algebra/kr1.md`
-are `algebra/01_x` and `algebra/kr1`, `theory/algebra.md` and `program/algebra.md` are
-`algebra/theory` and `algebra/program`, `legal/popatkus.md` is `legal/popatkus`.
-*/
-export const routeOfSource = (source: string): string => {
-  const [folder, second, file] = source.split("/", 3);
-  const stem = (file ?? second ?? "").replace(/\.md$/u, "");
-  if (file !== undefined) {
-    return `${second ?? ""}/${stem}`;
-  }
-  return folder === LEGAL_SCOPE ? `${LEGAL_SCOPE}/${stem}` : `${stem}/${folder ?? ""}`;
-};
-
-/**
-Walk forward in time from the rename at `at` to find where the file moved after `path`.
-*/
-const lastHop = (hops: readonly Hop[], at: number, path: string): string => {
-  let name = path;
-  for (let newer = at - 1; newer >= 0; newer--) {
-    const hop = hops[newer];
-    if (hop?.[0] === name) {
-      name = hop[1];
-    }
-  }
-  return name;
-};
-
-/**
-Pairs «old route, current route» for the sources that were renamed, so old links get a redirect
-page. Every old path is followed from its newest rename to the page that exists now (`current`
-maps a source to its route). An old name that is in use again and a rename whose target is gone
-are left alone.
-*/
-export const movedRoutes = (
-  hops: readonly Hop[],
-  current: ReadonlyMap<string, string>,
-): (readonly [oldRoute: string, route: string])[] => {
-  const moved: (readonly [string, string])[] = [];
-  const started = new Set<string>();
-  for (const [at, [source, path]] of hops.entries()) {
-    if (started.has(source) || current.has(source)) {
-      continue;
-    }
-    started.add(source);
-    const route = current.get(lastHop(hops, at, path));
-    if (route !== undefined) {
-      moved.push([routeOfSource(source), route]);
-    }
-  }
-  return moved.toSorted(([a], [b]) => a.localeCompare(b));
 };

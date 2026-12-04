@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseRenames } from "../../scripts/moves.ts";
-import { coursePages, withOrigins } from "../../scripts/site-pages.ts";
+import { coursePages, parseRenames, withOrigins } from "../../scripts/site-pages.ts";
 import { findCourse } from "../../src/domain/courses.ts";
 import { CatalogSchema } from "../../src/domain/schemas.ts";
 

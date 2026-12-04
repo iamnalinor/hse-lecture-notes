@@ -1,15 +1,13 @@
 import { fileURLToPath } from "node:url";
 
-import type { Hop, SourceDates } from "./site-pages.ts";
-
-import { parseRenames } from "./moves.ts";
+import { type Hop, parseRenames, type SourceDates } from "./site-pages.ts";
 
 /** What `spa-fallback.ts` reads from the repository's git history; a shallow clone has none of it. */
 
 /** The directory of the repository: a path, not the percent-encoded `pathname` of its URL. */
 const repo = fileURLToPath(new URL("../../", import.meta.url));
 
-/** stdout of a git command in the repository. A failed command stops the build: an empty log would silently drop dates and redirect pages. */
+/** stdout of a git command in the repository. A failed command stops the build: an empty log would silently drop dates. */
 const git = (...args: string[]): string => {
   // Both logs must use the same path spelling for dates and renames to match.
   const result = Bun.spawnSync(["git", "-c", "core.quotePath=false", ...args], { cwd: repo });
@@ -26,9 +24,7 @@ const repository = Bun.spawnSync(["git", "rev-parse", "--is-shallow-repository"]
 export const hasHistory =
   repository.exitCode === 0 && repository.stdout.toString().trim() === "false";
 if (!hasHistory) {
-  console.warn(
-    "git history is shallow or missing: pages get no dates and only the hand-written redirect pages",
-  );
+  console.warn("git history is shallow or missing: pages get no dates");
 }
 
 /** First and last commit date of every Markdown source that ever had one, from one `git log` over the content folders. */
@@ -59,10 +55,7 @@ export const gitDates = (): Map<string, SourceDates> => {
   return dates;
 };
 
-/**
-Every rename of a Markdown source in the first-parent history, for the redirect pages
-(`parseRenames`); none without history.
-*/
+/** First-parent renames used to recover publication dates. */
 export const gitRenames = (): readonly Hop[] =>
   hasHistory
     ? parseRenames(

@@ -12,11 +12,6 @@ The same list of pages becomes `sitemap.xml` and `llms.txt` (with `robots.txt` b
 page gets its Markdown at `<path>.md`. Dates come from git: the last commit of a page's source and the
 first commit of its earliest name, renames followed (a shallow clone has no history, then the pages
 carry no dates rather than wrong ones).
-
-A route that moved gets a redirect page at its old address, so an old link does not hit HTTP 404.
-The early moves are listed by hand (`registry`, `glossary`, the quiz ids); the rest come from git:
-every rename of a Markdown source in the first-parent history leads to the page that exists now,
-also through a chain of renames. A shallow clone gets the hand-written ones only.
 */
 import { COURSE_DOC_ORDER, type CourseDocId } from "../src/domain/course-docs.ts";
 import { type CourseId, COURSES, findCourse } from "../src/domain/courses.ts";
@@ -42,7 +37,6 @@ import {
   snippet,
 } from "../src/domain/seo.ts";
 import { gitDates, gitRenames } from "./git-history.ts";
-import { redirectMoves } from "./moves.ts";
 import { commonCovers, type CourseContents } from "./og/common.ts";
 import { renderCards } from "./og/render.ts";
 import { coursePages, legalPages, newest, oldest, withOrigins } from "./site-pages.ts";
@@ -52,8 +46,7 @@ const repo = new URL("../../", import.meta.url);
 const imageBase = process.env["PREVIEW_URL"];
 const basePath = process.env["BASE_PATH"] ?? "/";
 
-const hops = gitRenames();
-const sourceDates = withOrigins(gitDates(), hops);
+const sourceDates = withOrigins(gitDates(), gitRenames());
 
 const shell = await Bun.file(new URL("index.html", dist)).text();
 
@@ -246,7 +239,6 @@ await renderCards([
 ]);
 const site: SitePage = { ...home, created: oldest(pages), modified: newest(pages) };
 const llms = llmsTxt(home.description, sections);
-const moves = redirectMoves(hops, pages);
 await Promise.all([
   (async () => {
     // The home page lists the course pages and legal section. Each hub lists its documents.
@@ -278,15 +270,29 @@ await Promise.all([
   Bun.write(new URL("sitemap.xml", dist), sitemapXml([site, ...pages])),
   Bun.write(new URL("robots.txt", dist), robotsTxt()),
   Bun.write(new URL("llms.txt", dist), llms),
-  // Redirect pages at the old addresses, so an old link does not hit HTTP 404.
-  ...moves.map(
-    async (move) =>
-      await Bun.write(
-        new URL(`${move.from}/index.html`, dist),
-        redirectPageHtml(move.to, { basePath, hashReplace: move.hashReplace }),
-      ),
+  // Static redirects for routes that moved so old indexed links do not hit HTTP 404.
+  ...COURSES.flatMap(({ id }) => [
+    Bun.write(
+      new URL(`${id}/registry/index.html`, dist),
+      redirectPageHtml(`${id}/theory`, { basePath }),
+    ),
+    Bun.write(new URL(`${id}/glossary/index.html`, dist), redirectPageHtml(id, { basePath })),
+  ]),
+  Bun.write(
+    new URL("calculus/quiz-o-symbols/index.html", dist),
+    redirectPageHtml("calculus/quiz_o_symbols", {
+      basePath,
+      hashReplace: ["quiz-o-symbols", "quiz_o_symbols"],
+    }),
+  ),
+  Bun.write(
+    new URL("calculus/quiz-limits/index.html", dist),
+    redirectPageHtml("calculus/quiz_limits", {
+      basePath,
+      hashReplace: ["quiz-limits", "quiz_limits"],
+    }),
   ),
 ]);
 console.log(
-  `dist/404.html, ${String(pages.length)} page shells with .md, ${String(moves.length)} redirect pages, sitemap.xml, robots.txt and llms.txt written`,
+  `dist/404.html, ${String(pages.length)} page shells with .md, sitemap.xml, robots.txt and llms.txt written`,
 );
