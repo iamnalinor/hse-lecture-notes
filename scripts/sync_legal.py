@@ -32,7 +32,14 @@ LEGAL_DIR = ROOT / "legal"
 MANIFEST_PATH = LEGAL_DIR / "manifest.yaml"
 LOCK_PATH = LEGAL_DIR / "lock.json"
 ASSETS_DIR = LEGAL_DIR / "assets"
-CONVERTER_INPUTS = [Path(__file__), *sorted(Path(__file__).with_name("legal_sync").glob("*.py"))]
+TITLE_FORMAT_PATH = LEGAL_DIR / "title-format.json"
+TITLE_FORMAT = json.loads(TITLE_FORMAT_PATH.read_text(encoding="utf-8"))
+TITLE_PATTERN = re.compile(TITLE_FORMAT["pattern"], flags=re.IGNORECASE)
+CONVERTER_INPUTS = [
+    Path(__file__),
+    *sorted(Path(__file__).with_name("legal_sync").glob("*.py")),
+    TITLE_FORMAT_PATH,
+]
 
 
 @dataclasses.dataclass
@@ -92,18 +99,7 @@ def _render_pandoc_html(markdown_text: str) -> str:
 
 
 def _legal_title(title: str) -> str:
-    title = title.replace(
-        "Федерального государственного автономного образовательного учреждения высшего образования "
-        "«Национальный исследовательский университет «Высшая школа экономики»»",
-        "НИУ ВШЭ",
-    )
-    return re.sub(
-        r"национальн(?:ый|ого|ому|ым|ом)\s+исследовательск(?:ий|ого|ому|им|ом)\s+"
-        r'университет(?:а|у|ом|е)?\s+[«"]высшая\s+школа\s+экономики[»"]',
-        "НИУ ВШЭ",
-        title,
-        flags=re.IGNORECASE,
-    )
+    return TITLE_PATTERN.sub(TITLE_FORMAT["replacement"], title)
 
 
 def build_legal_markdown(

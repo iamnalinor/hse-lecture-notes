@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import titleFormat from "../../../legal/title-format.json" with { type: "json" };
 import { addDays } from "./dates.ts";
 
 /** The build (`scripts/build.py`) writes snake_case JSON; the schemas expose camelCase. */
@@ -84,10 +85,14 @@ const LegalGroupSchema = z.object({
   title: z.string(),
 });
 
-// Older build artifacts pulled by data:pull use official_title.
+// Only older build artifacts need title formatting when read.
+// eslint-disable-next-line security/detect-non-literal-regexp -- the pattern is checked into legal/title-format.json
+const legalTitlePattern = new RegExp(titleFormat.pattern, "giu");
 const LegalTitleSchema = z.union([
   z.object({ title: z.string() }),
-  z.object({ official_title: z.string() }).transform(({ official_title: title }) => ({ title })),
+  z.object({ official_title: z.string() }).transform(({ official_title: title }) => ({
+    title: title.replaceAll(legalTitlePattern, () => titleFormat.replacement),
+  })),
 ]);
 
 const LegalDocEntrySchema = z
