@@ -1,13 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="160" height="32" viewBox="0 0 160 32">
   <style>
-    .surface { fill: #faf6f0; stroke: #e2d6ca; }
-    .label { fill: #322a25; }
-    .icon { stroke: #a14e17; }
-    @media (prefers-color-scheme: dark) {
-      .surface { fill: #231e1b; stroke: #594037; }
-      .label { fill: #f4e9e2; }
-      .icon { stroke: #e5a370; }
-    }
+    .surface { fill: #fff; stroke: #d7dbe0; }
+    .label { fill: #1f2328; }
+    .icon { stroke: #59636e; }
   </style>
   <rect class="surface" x=".5" y=".5" width="159" height="31" rx="7"/>
   <text class="label" x="13" y="21" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="13" font-weight="600">Открыть превью</text>
