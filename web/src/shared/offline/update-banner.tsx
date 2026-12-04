@@ -1,8 +1,9 @@
-import { applyUpdate, useHasUpdate } from "./sw-registration.ts";
+import { useApplyUpdate, useHasUpdate } from "./sw-registration.ts";
 
 /** Slides in above the top bar when a new version of the site is ready. */
 export const UpdateBanner = () => {
   const isReady = useHasUpdate();
+  const { applyUpdate, isUpdating } = useApplyUpdate();
   return (
     <div
       aria-hidden={!isReady}
@@ -15,12 +16,13 @@ export const UpdateBanner = () => {
               Мы кое-что поменяли. Перезагрузи, чтобы увидеть изменения
             </span>
             <button
-              className="shrink-0 cursor-pointer rounded-md bg-brand px-3.5 py-1.5 font-semibold text-white hover:opacity-90"
+              className="shrink-0 cursor-pointer rounded-md bg-brand px-3.5 py-1.5 font-semibold text-white hover:opacity-90 disabled:cursor-wait disabled:opacity-75"
+              disabled={isUpdating}
               onClick={applyUpdate}
               tabIndex={isReady ? 0 : -1}
               type="button"
             >
-              Обновить
+              {isUpdating ? "Обновляем…" : "Обновить"}
             </button>
           </div>
         </div>

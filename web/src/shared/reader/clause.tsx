@@ -19,8 +19,13 @@ const clauseKind = (number: string | undefined, term: string | undefined): strin
   return term === undefined ? undefined : "term";
 };
 
+const clauseLabel = (id: string | undefined, number: string): string => {
+  const appendix = /^app_(\d+)_/u.exec(id ?? "")?.[1];
+  return appendix === undefined ? `Пункт ${number}` : `Пункт ${number}, приложение ${appendix}`;
+};
+
 export const Clause = ({ children, id, number, term }: Props) => {
-  const label = number === undefined ? (term ?? "") : `Пункт ${number}`;
+  const label = number === undefined ? (term ?? "") : clauseLabel(id, number);
   const isNumbered = number !== undefined && number !== "";
 
   return (
@@ -37,7 +42,7 @@ export const Clause = ({ children, id, number, term }: Props) => {
     >
       {isNumbered && id !== undefined && (
         <a
-          aria-label={`Пункт ${number}`}
+          aria-label={label}
           className="hse-clause-num text-subhead font-semibold text-muted tabular-nums no-underline hover:text-def focus-visible:text-def"
           href={`#${id}`}
         >

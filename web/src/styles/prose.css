@@ -459,6 +459,10 @@ pre.sourceCode :is(.al, .er) {
   padding-top: 0;
 }
 
+.hse-legal-prose .legal-approval {
+  display: none;
+}
+
 .hse-clause {
   margin: 0.9em 0;
 }

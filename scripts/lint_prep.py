@@ -61,6 +61,11 @@ def _parse_dates(rep: Report, rel: str, meta: Meta) -> dict[str, dt.date]:
 
 def _check_dates(rep: Report, rel: str, meta: Meta, event: str) -> None:
     dates = _parse_dates(rep, rel, meta)
+    window = meta.get("date_is_window")
+    if window is not None and not isinstance(window, bool):
+        rep.err(rel, "date_is_window must be a boolean")
+    if window is True and not {"date", "active_until"} <= dates.keys():
+        rep.err(rel, "date_is_window requires date and active_until")
     if _blank(meta.get("date")):
         for k in ("active_until", "highlight_from"):
             if not _blank(meta.get(k)):

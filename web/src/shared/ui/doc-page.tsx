@@ -66,7 +66,9 @@ export const DocPage = ({
         <div className="flex flex-wrap items-center gap-x-5.5 gap-y-2.5 border-b border-rule pb-6 text-footnote text-muted">
           {meta}
           {(pdfDoc !== undefined || actions !== undefined) && (
-            <span className="ml-auto flex flex-wrap gap-2.5">
+            <span
+              className={`flex flex-wrap gap-2.5 ${meta === undefined ? "ml-auto" : "sm:ml-auto"}`}
+            >
               {jump !== undefined && (
                 <Link className={BUTTON_SECONDARY} to={{ hash: jump.hash }}>
                   {jump.label}

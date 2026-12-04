@@ -41,6 +41,7 @@ _GLOSSARY_HEADING_RE = re.compile(
     re.IGNORECASE,
 )
 _GLOSSARY_TERM_RE = re.compile(r"^([^–—]{2,110}?)\s+[–—-]\s+(.+)$")
+_RASTER_SIGNATURES = {"png": b"\x89PNG\r\n\x1a\n", "jpg": b"\xff\xd8\xff", "jpeg": b"\xff\xd8\xff"}
 _STAMP_LINE_RE = re.compile(
     r"^(?:Приложение(?:\s+\d+)?|к\s+(?:приказу|Положению|Порядку|Регламенту|Правилам)|"
     r"от\s+\d|№\s*\d|УТВЕРЖДЕН[ОЫА]?|ученым\s+советом|ректор[а-я]*|\(протокол|"
@@ -202,6 +203,8 @@ def _iter_body_blocks(body: ET.Element) -> list[ET.Element]:
             content = child.find(f"{W}sdtContent")
             if content is not None:
                 blocks.extend(_iter_body_blocks(content))
+        elif child.tag in (f"{W}customXml", f"{W}ins"):
+            blocks.extend(_iter_body_blocks(child))
     return blocks
 
 
@@ -348,6 +351,9 @@ class _DocxConverter:
             return None
         raw = self._zip.read(member)
         ext = member.rsplit(".", 1)[-1].lower() if "." in member else "png"
+        signature = _RASTER_SIGNATURES.get(ext)
+        if signature is None or not raw.startswith(signature):
+            raise ValueError(f"Unsupported raster image in DOCX: {member}")
         sha = hashlib.sha1(raw).hexdigest()[:12]
         filename = f"{sha}.{ext}"
         self._assets[filename] = ExtractedAsset(filename=filename, data=raw)
@@ -527,7 +533,7 @@ class _DocxConverter:
             p, rels=active_rels, as_html=as_html, allow_footnotes=allow_footnotes, out=tokens
         )
         rendered = self._format_tokens(tokens, as_html=as_html)
-        return re.sub(r"[ \t]{2,}", " ", rendered).strip()
+        return re.sub(r"[ \t]{2,}(?![ \t\n])", " ", rendered).strip()
 
     def _render_footnote(self, fn_el: ET.Element) -> str:
         paras = [
@@ -614,6 +620,8 @@ class _DocxConverter:
             if marker and not title_plain.startswith(marker.text)
             else title_plain
         )
+        if re.match(r"^\d+(?:\.\d+)+\.\s", full):
+            level = max(level, self._heading_base_level + 1)
         self._in_glossary = bool(_GLOSSARY_HEADING_RE.match(title_plain))
         self._sec_counter += 1
         if self._in_glossary:
@@ -625,7 +633,7 @@ class _DocxConverter:
 
     def _emit_body_paragraph(self, plain: str, rendered: str, marker: ListMarker | None) -> None:
         if self._in_glossary and marker is None and (gm := _GLOSSARY_TERM_RE.match(plain)):
-            term = gm.group(1).strip()
+            term = gm.group(1).split(" (далее", 1)[0].strip()
             tid = self._unique_id(f"term_{slugify_ru(term)}")
             self._open_new_clause(
                 tid, f'term="{term.replace(chr(34), chr(39))}"', escape_line_start(rendered)
@@ -633,22 +641,18 @@ class _DocxConverter:
             return
 
         clause_num: str | None = None
-        body_md = rendered
         if marker is not None:
             if marker.is_bullet:
                 self._append_to_clause_or_body(f"- {rendered}")
                 return
             num_clean = marker.text.rstrip(".")
             if re.fullmatch(r"\d+(?:\.\d+)*", num_clean):
-                if plain.startswith(f"{num_clean}. "):
-                    body_md = re.sub(rf"^{re.escape(num_clean)}\.\s*", "", rendered, count=1)
                 clause_num = num_clean
             else:
                 self._append_to_clause_or_body(f"- {escape_pandoc_text(marker.text)} {rendered}")
                 return
         elif (em := _EXPLICIT_CLAUSE_RE.match(plain)) and em.group(2).strip():
             clause_num = em.group(1)
-            body_md = re.sub(rf"^{re.escape(clause_num)}\.\s*", "", rendered, count=1)
         elif _EXPLICIT_SUBITEM_RE.match(plain):
             self._append_to_clause_or_body(f"- {escape_line_start(rendered)}")
             return
@@ -658,7 +662,15 @@ class _DocxConverter:
 
         if clause_num is not None:
             cid = self._unique_id("p_" + clause_num.replace(".", "_"))
-            self._open_new_clause(cid, f'number="{clause_num}"', escape_line_start(body_md))
+            prefix = rf"^(\*{{1,3}})?{re.escape(clause_num)}\.(\*{{1,3}})?\s+"
+            body_md, count = re.subn(
+                prefix, lambda m: (m[1] or "") if m[2] is None else "", rendered, count=1
+            )
+            attrs = f'number="{clause_num}"'
+            if count:
+                # The checker must credit only markers that were part of the source paragraph.
+                attrs += f' source-number="{clause_num}"'
+            self._open_new_clause(cid, attrs, escape_line_start(body_md))
         else:
             self._append_to_clause_or_body(escape_line_start(rendered))
 
@@ -713,7 +725,7 @@ class _DocxConverter:
                 if colspan > 1 or vmerge is not None:
                     has_merge = True
                 ps = tc.findall(f"{W}p")
-                if len(ps) > 1:
+                if len(ps) > 1 or tc.find(f".//{W}br") is not None:
                     has_multiline = True
                 if tc.find(f".//{W}footnoteReference") is not None:
                     has_fn = True
@@ -757,7 +769,7 @@ class _DocxConverter:
                         txt = f"{escape_pandoc_text(m.text)} {txt}" if not m.is_bullet else f"• {txt}"
                     if txt:
                         parts.append(txt)
-                cells.append(" ".join(parts).replace("|", "\\|"))
+                cells.append(" ".join(parts))
             md_rows.append(cells)
         if not md_rows:
             return ""
@@ -773,11 +785,12 @@ class _DocxConverter:
     def _render_html_table(self, grid: list[list[dict[str, Any]]], *, allow_fn_notes: bool) -> str:
         before_fn = len(self._table_footnotes)
         lines = ["<table>"]
+        has_header = len(grid) > 1 and all(cell["rowspan"] == 1 for cell in grid[0])
         for r_idx, row in enumerate(grid):
             tag = "th" if r_idx == 0 else "td"
-            if r_idx == 0:
+            if r_idx == 0 and has_header:
                 lines.append("<thead>")
-            elif r_idx == 1:
+            elif r_idx == int(has_header):
                 lines.append("<tbody>")
             row_html = ["<tr>"]
             for cell in row:
@@ -802,10 +815,9 @@ class _DocxConverter:
                 row_html.append(f"<{tag}{attrs}>{inner}</{tag}>")
             row_html.append("</tr>")
             lines.append("".join(row_html))
-            if r_idx == 0:
+            if r_idx == 0 and has_header:
                 lines.append("</thead>")
-        if len(grid) > 1:
-            lines.append("</tbody>")
+        lines.append("</tbody>")
         lines.append("</table>")
         new_fns = self._table_footnotes[before_fn:]
         for fid in new_fns:

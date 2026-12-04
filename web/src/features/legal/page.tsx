@@ -10,7 +10,7 @@ export const Component = () => {
   useDocumentTitle(LEGAL_TITLE);
 
   return (
-    <div className="mx-auto max-w-[1100px] px-4 pb-20 sm:px-8">
+    <div className="mx-auto max-w-[1100px] px-4 pb-6 sm:px-8 sm:pb-10">
       <Crumbs current={LEGAL_CRUMB} parentName="Главная" parentTo={paths.home()} />
 
       <header className="border-b border-rule pb-7">

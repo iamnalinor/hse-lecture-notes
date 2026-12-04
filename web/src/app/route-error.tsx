@@ -3,7 +3,7 @@ import { isRouteErrorResponse, Link, useRouteError } from "react-router";
 import { paths } from "#web/domain/paths.ts";
 import { SiteFooter } from "#web/shared/layout/site-footer.tsx";
 import { TopBar } from "#web/shared/layout/top-bar.tsx";
-import { applyUpdate, useHasUpdate } from "#web/shared/offline/sw-registration.ts";
+import { useApplyUpdate, useHasUpdate } from "#web/shared/offline/sw-registration.ts";
 import { useUpdateOnNavigation } from "#web/shared/offline/update-on-navigation.ts";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
 
@@ -28,6 +28,7 @@ export const RouteError = () => {
   const isMissing = isNotFound(error);
   // A tab still on the previous version may ask for files the new one renamed (a lecture slug).
   const hasUpdate = useHasUpdate();
+  const { applyUpdate, isUpdating } = useApplyUpdate();
   // Rendered instead of `AppShell`: links from here open the new version too.
   useUpdateOnNavigation();
   useDocumentTitle(isMissing ? "Страница не найдена" : "Ошибка");
@@ -43,11 +44,12 @@ export const RouteError = () => {
           <p className="mt-4 text-title3 text-muted">
             Сайт обновился, а эта вкладка открыта на старой версии.{" "}
             <button
-              className="cursor-pointer font-semibold text-brand underline"
+              className="cursor-pointer font-semibold text-brand underline disabled:cursor-wait disabled:opacity-75"
+              disabled={isUpdating}
               onClick={applyUpdate}
               type="button"
             >
-              Обновить
+              {isUpdating ? "Обновляем…" : "Обновить"}
             </button>
           </p>
         ) : (

@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 
 import { isOfflineSupported } from "#web/api/offline-cache.ts";
 
@@ -281,10 +281,17 @@ export const whenOnOwnWorker = async (options: { readonly hurry: boolean }): Pro
   await store.ownWorker;
 };
 
-export const applyUpdate = (): void => {
-  switchWorker(() => {
-    globalThis.location.reload();
-  });
+export const useApplyUpdate = () => {
+  const [isUpdating, setIsUpdating] = useState(false);
+  return {
+    applyUpdate: (): void => {
+      setIsUpdating(true);
+      switchWorker(() => {
+        globalThis.location.reload();
+      });
+    },
+    isUpdating,
+  };
 };
 
 /** The page answers from the network: the new version can load it (HEAD bypasses the worker). */

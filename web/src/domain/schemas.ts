@@ -18,7 +18,7 @@ export type LectureEntry = z.infer<typeof LectureEntrySchema>;
 
 /**
 A page that prepares for a test, a colloquium or a quiz (`prep/<course>/krN.md`, `colloqN.md`,
-`quiz-<slug>.md`): `id` is `kr1`, `colloq1`, `quiz-o-symbols`…, `quizNumber` and `topic` — the number and topic
+`quiz_<slug>.md`): `id` is `kr1`, `colloq1`, `quiz_o_symbols`…, `quizNumber` and `topic` — the number and topic
 of a quiz (front matter `quiz_number`, `quiz_topic`, only quizzes have them), `date` is the test day (for a colloquium — the first day of its window),
 `activeUntil` — the last day the test is shown as upcoming (front matter `active_until`, the test day
 by default), `highlightFrom` — the first day the prep is drawn in the accent colour, through `activeUntil`
@@ -35,6 +35,7 @@ const PrepEntrySchema = z
     bank: z.boolean().optional(),
     cheatsheets: z.array(z.string()).default([]),
     date: z.string().nullish(),
+    date_is_window: z.boolean().optional(),
     highlight_from: z.string().nullish(),
     id: z.string(),
     quiz_number: z.number().nullish(),
@@ -45,6 +46,7 @@ const PrepEntrySchema = z
     ({
       active_until: activeUntil,
       date,
+      date_is_window: dateIsWindow,
       highlight_from: highlightFrom,
       quiz_number: quizNumber,
       quiz_topic: quizTopic,
@@ -52,6 +54,7 @@ const PrepEntrySchema = z
     }) => {
       const named = {
         ...rest,
+        ...(dateIsWindow === true && { dateIsWindow }),
         ...(!(quizNumber === null || quizNumber === undefined) && { quizNumber }),
         ...(!(quizTopic === null || quizTopic === undefined) && { topic: quizTopic }),
       };
@@ -94,7 +97,7 @@ const LegalDocEntrySchema = z
     scope_note: z.string().default(""),
     short_title: z.string(),
     slug: z.string(),
-    status: z.string().default("active"),
+    status: z.enum(["active", "expired"]).default("active"),
     summary: z.string().default(""),
   })
   .transform(

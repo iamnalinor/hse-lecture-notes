@@ -10,7 +10,7 @@ import {
 import { countSavedDocs, type OfflineCount } from "#web/domain/offline.ts";
 
 import { whenOnOwnWorker } from "./sw-registration.ts";
-import { useIsSavingInBackground } from "./use-background-download.ts";
+import { useBackgroundProgress } from "./use-background-download.ts";
 
 const COUNT_KEY = ["offline-count"] as const;
 const RECOUNT_DELAY_MS = 400;
@@ -18,7 +18,6 @@ const RECOUNT_DELAY_MS = 400;
 export type DownloadState =
   /** On Wi-Fi the site saves everything by itself (`use-background-download.ts`). */
   | { readonly done: number; readonly kind: "running"; readonly total: number }
-  | { readonly kind: "background" }
   | { readonly kind: "failed"; readonly message: string }
   | { readonly kind: "idle" };
 
@@ -81,7 +80,7 @@ const useRecountOnCache = (): void => {
 const downloadState = (
   mutation: { readonly error: unknown; readonly status: string },
   progress: { readonly done: number; readonly total: number },
-  isBackground: boolean,
+  background: undefined | { readonly done: number; readonly total: number },
 ): DownloadState => {
   if (mutation.status === "pending") {
     return { ...progress, kind: "running" };
@@ -90,7 +89,7 @@ const downloadState = (
     const message = mutation.error instanceof Error ? mutation.error.message : "";
     return { kind: "failed", message: message === "" ? "Не получилось скачать" : message };
   }
-  return { kind: isBackground ? "background" : "idle" };
+  return background === undefined ? { kind: "idle" } : { ...background, kind: "running" };
 };
 
 /** Saved documents and the «download everything» action. */
@@ -136,7 +135,7 @@ export const useOfflineStatus = (): OfflineStatus => {
     throwOnError: false,
   });
 
-  const isBackground = useIsSavingInBackground({
+  const background = useBackgroundProgress({
     // Once a manual download starts, its state drives the indicator for this tab.
     isManual: download.status !== "idle",
     manifest: isControlled ? manifest : undefined,
@@ -145,7 +144,7 @@ export const useOfflineStatus = (): OfflineStatus => {
   return {
     canDownload: isControlled && manifest !== undefined,
     count,
-    download: downloadState(download, progress, isBackground),
+    download: downloadState(download, progress, background),
     startDownload: () => {
       download.mutate();
     },

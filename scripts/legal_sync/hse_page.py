@@ -8,6 +8,7 @@ scope note, and active/expired status — used for display and PR summaries with
 from __future__ import annotations
 
 import dataclasses
+import datetime as dt
 import re
 import time
 import urllib.parse
@@ -17,6 +18,7 @@ from html.parser import HTMLParser
 USER_AGENT = "hse-lecture-notes-sync/1.0 (+https://hse.nalinor.dev)"
 _TIMEOUT_SEC = 30
 _RETRIES = 3
+_HSE_HOSTS = {"www.hse.ru", "hse.ru"}
 
 _DATE_RE = re.compile(r"\b(\d{1,2})\.(\d{2})\.(\d{4})\b")
 _APP_NUM_RE = re.compile(r"^Приложение\s+(\d+)\b", re.IGNORECASE)
@@ -61,14 +63,27 @@ def encode_url(url: str) -> str:
     return urllib.parse.urlunsplit((parts.scheme, parts.netloc, path, parts.query, parts.fragment))
 
 
+def _official_url(url: str) -> str:
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme != "https" or parts.netloc.lower() not in _HSE_HOSTS:
+        raise ValueError(f"Expected an official HTTPS HSE URL: {url}")
+    return url
+
+
+class _HseRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return super().redirect_request(req, fp, code, msg, headers, _official_url(newurl))
+
+
 def fetch_bytes(url: str) -> bytes:
     """Download URL with retry for transient network errors."""
-    target = encode_url(url)
+    target = encode_url(_official_url(url))
+    opener = urllib.request.build_opener(_HseRedirects())
     last_err: Exception | None = None
     for attempt in range(_RETRIES):
         try:
             req = urllib.request.Request(target, headers={"User-Agent": USER_AGENT})
-            with urllib.request.urlopen(req, timeout=_TIMEOUT_SEC) as resp:
+            with opener.open(req, timeout=_TIMEOUT_SEC) as resp:
                 return resp.read()
         except Exception as exc:
             last_err = exc
@@ -82,7 +97,10 @@ def _iso_date(text: str) -> str | None:
     if not m:
         return None
     day, month, year = int(m.group(1)), int(m.group(2)), int(m.group(3))
-    return f"{year:04d}-{month:02d}-{day:02d}"
+    try:
+        return dt.date(year, month, day).isoformat()
+    except ValueError:
+        return None
 
 
 def _clean(text: str) -> str:
@@ -155,7 +173,7 @@ class _PageScanner(HTMLParser):
 
 
 def _abs_url(base: str, href: str) -> str:
-    return urllib.parse.urljoin(base, href)
+    return _official_url(urllib.parse.urljoin(base, href))
 
 
 def _extract_label_date(lines: list[str], label_prefix: str) -> str | None:
@@ -185,16 +203,21 @@ def _extract_appendices(base_url: str, scanner: _PageScanner) -> list[AppendixLi
         return []
     end_idx = len(scanner.lines)
     for i in range(start_idx + 1, len(scanner.lines)):
-        if scanner.lines[i] in (
-            "Изменения",
-            "Копия документа, заверенная электронной подписью",
-            "Связанные документы",
+        if scanner.lines[i].startswith(
+            (
+                "Изменения",
+                "Копия документа, заверенная электронной подписью",
+                "Связанные документы",
+            )
         ):
             end_idx = i
             break
     seen: set[str] = set()
     result: list[AppendixLink] = []
-    for text, href, line_idx in scanner.links:
+    links = [
+        (text, href, i) for text, href, i in scanner.links if start_idx <= i < end_idx and "/data/" in href
+    ]
+    for (text, href, line_idx), (_, _, next_idx) in zip(links, [*links[1:], ("", "", end_idx)], strict=False):
         if not (start_idx <= line_idx < end_idx):
             continue
         if "/data/" not in href or href.lower().endswith(".sig"):
@@ -206,10 +229,10 @@ def _extract_appendices(base_url: str, scanner: _PageScanner) -> list[AppendixLi
         num_m = _APP_NUM_RE.match(text)
         num = int(num_m.group(1)) if num_m else None
         size = ""
-        if line_idx + 1 < len(scanner.lines):
-            sm = _SIZE_RE.search(scanner.lines[line_idx + 1])
-            if sm:
+        for line in scanner.lines[line_idx : min(line_idx + 2, next_idx)]:
+            if sm := _SIZE_RE.search(line):
                 size = sm.group(0).strip("()")
+                break
         result.append(AppendixLink(number=num, title=text, url=full_url, size=size))
     return result
 
@@ -226,17 +249,15 @@ def _extract_amendments(base_url: str, scanner: _PageScanner) -> list[AmendmentI
             end_idx = i
             break
     amendments: list[AmendmentInfo] = []
-    for text, href, line_idx in scanner.links:
-        if not (start_idx <= line_idx < end_idx):
+    links = [
+        (text, href, i)
+        for text, href, i in scanner.links
+        if start_idx <= i < end_idx and "/data/" in href and not href.lower().endswith(".sig")
+    ]
+    for (text, href, line_idx), (_, _, next_idx) in zip(links, [*links[1:], ("", "", end_idx)], strict=False):
+        if "Выписка" in text or "протокол" in text.lower():
             continue
-        if (
-            "/data/" not in href
-            or href.lower().endswith(".sig")
-            or "Выписка" in text
-            or "протокол" in text.lower()
-        ):
-            continue
-        window = " ".join(scanner.lines[line_idx : min(end_idx, line_idx + 4)])
+        window = " ".join(scanner.lines[line_idx : min(next_idx, line_idx + 4)])
         date = _iso_date(window)
         num_m = _ORDER_NUM_RE.search(window)
         amendments.append(

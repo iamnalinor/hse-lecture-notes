@@ -165,6 +165,9 @@ def lint_legal(src: Path, rep: Any, wanted: set[Path] | None = None) -> None:
         seen_slugs.add(slug)
         if entry.get("group") not in group_ids:
             rep.err("legal/manifest.yaml", f"{slug}: unknown group {entry.get('group')!r}")
+        for key in ("short_title", "hse_url"):
+            if not isinstance(entry.get(key), str) or not entry[key].strip():
+                rep.err("legal/manifest.yaml", f"{slug}: {key} must be a non-empty string")
         if not md_path.exists():
             rep.err(rel, "missing synced Markdown file (run scripts/sync_legal.py --update)")
             continue
@@ -177,7 +180,10 @@ def lint_legal(src: Path, rep: Any, wanted: set[Path] | None = None) -> None:
             if aid in seen_ids:
                 rep.err(rel, f"duplicate anchor #{aid}")
             seen_ids.add(aid)
-        defined_fns = set(re.findall(r"^\[\^([^\]]+)\]:", text, flags=re.MULTILINE))
-        for fn_id in re.findall(r"\[\^([^\]]+)\](?!:)", text):
-            if fn_id not in defined_fns:
-                rep.err(rel, f"undefined footnote reference [^{fn_id}]")
+        definition = re.compile(r"^\[\^([^\]]+)\]:", flags=re.MULTILINE)
+        defined_fns = set(definition.findall(text))
+        referenced_fns = set(re.findall(r"\[\^([^\]]+)\]", definition.sub("", text)))
+        for fn_id in sorted(referenced_fns - defined_fns):
+            rep.err(rel, f"undefined footnote reference [^{fn_id}]")
+        for fn_id in sorted(defined_fns - referenced_fns):
+            rep.err(rel, f"unreferenced footnote definition [^{fn_id}]")

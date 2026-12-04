@@ -24,10 +24,12 @@ type Options = {
   readonly manifest: OfflineManifest | undefined;
 };
 
-/** Saves every document in the background on Wi-Fi or Ethernet; `true` while it downloads. */
-export const useIsSavingInBackground = ({ isManual, manifest }: Options): boolean => {
+type Progress = { readonly done: number; readonly total: number };
+
+/** Saves every document on Wi-Fi or Ethernet and reports progress while downloading. */
+export const useBackgroundProgress = ({ isManual, manifest }: Options): Progress | undefined => {
   const client = useQueryClient();
-  const [isRunning, setIsRunning] = useState(false);
+  const [progress, setProgress] = useState<Progress>();
   useEffect(() => {
     if (manifest === undefined || isManual || finishedVersions.has(manifest.version)) {
       return;
@@ -36,7 +38,7 @@ export const useIsSavingInBackground = ({ isManual, manifest }: Options): boolea
       connection: currentConnection(),
       isDesktop: isDesktopDevice(),
       onPhase: (phase) => {
-        setIsRunning(phase === "running");
+        setProgress(phase === "running" ? { done: 0, total: 0 } : undefined);
         if (phase === "done" || phase === "failed") {
           finishedVersions.add(manifest.version);
         }
@@ -44,19 +46,25 @@ export const useIsSavingInBackground = ({ isManual, manifest }: Options): boolea
       run: async (signal) => {
         await whenOnOwnWorker({ hurry: false });
         signal.throwIfAborted();
-        await downloadAll(manifest, () => undefined, {
-          signal,
-          waitTurn: async () => {
-            await waitTurn(() => client.isFetching() > 0);
+        await downloadAll(
+          manifest,
+          (done, total) => {
+            setProgress({ done, total });
           },
-        });
+          {
+            signal,
+            waitTurn: async () => {
+              await waitTurn(() => client.isFetching() > 0);
+            },
+          },
+        );
       },
       whenSettled: whenPageSettled,
     });
     return () => {
       stop();
-      setIsRunning(false);
+      setProgress(undefined);
     };
   }, [client, isManual, manifest]);
-  return isRunning;
+  return progress;
 };

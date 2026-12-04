@@ -13,8 +13,10 @@ import yaml
 
 from legal_sync.docx_to_md import convert_docx_bytes, escape_pandoc_text
 from legal_sync.fidelity import verify_word_fidelity
-from legal_sync.hse_page import encode_url, parse_hse_page
-from sync_legal import _render_pandoc_html
+from legal_sync.hse_page import encode_url, fetch_bytes, parse_hse_page
+from legal_sync.ooxml_numbering import format_counter
+from notes_build.site_data import search_index
+from sync_legal import _render_pandoc_html, sha256_bytes
 
 ROOT = Path(__file__).resolve().parent.parent
 W_DECL = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
@@ -161,7 +163,7 @@ def test_parse_hse_page_active_and_expired() -> None:
         parse_hse_page("https://www.hse.ru/docs/2.html", "<html><body><h1>No link</h1></body></html>")
 
 
-def test_committed_legal_docs_are_consistent() -> None:
+def test_committed_legal_docs_match_lock_and_have_unique_anchors() -> None:
     manifest = yaml.safe_load((ROOT / "legal" / "manifest.yaml").read_text(encoding="utf-8"))
     lock = json.loads((ROOT / "legal" / "lock.json").read_text(encoding="utf-8"))
     docs = manifest["documents"]
@@ -169,8 +171,71 @@ def test_committed_legal_docs_are_consistent() -> None:
     for entry in docs:
         slug = entry["slug"]
         assert slug in lock["documents"]
-        md = (ROOT / "legal" / f"{slug}.md").read_text(encoding="utf-8")
+        raw = (ROOT / "legal" / f"{slug}.md").read_bytes()
+        assert sha256_bytes(raw) == lock["documents"][slug]["markdown_sha256"]
+        md = raw.decode("utf-8")
         assert "about:blank" not in md
         ids = re.findall(r"\{#([a-zA-Z0-9_]+)\b|::: \{\.clause #([a-zA-Z0-9_]+)\b", md)
         flat_ids = [a or b for a, b in ids]
         assert len(flat_ids) == len(set(flat_ids)), f"Duplicate anchor IDs in legal/{slug}.md"
+
+
+def test_source_dates_and_appendix_sizes_stay_with_their_own_entry() -> None:
+    page = parse_hse_page(
+        "https://www.hse.ru/docs/1.html",
+        """
+        <p>Дата принятия: 31.02.2025</p><p><a href="/data/main.docx">Скачать</a></p>
+        <p>Приложения к документу</p>
+        <p><a href="/data/one.docx">Приложение 1</a> (DOCX, 10 Кб)</p>
+        <p><a href="/data/two.docx">Приложение 2</a></p><p>(DOCX, 12 Кб)</p>
+        <p>Изменения</p><p><a href="/data/change1.docx">Приказ</a></p>
+        <p><a href="/data/change2.docx">Приказ от 01.03.2025 № 12</a></p>
+        <p>Связанные документы (1)</p><p><a href="/data/unrelated.docx">Другое</a></p>
+        """,
+    )
+    assert page.adopted_date is None
+    assert [app.size for app in page.appendices] == ["DOCX, 10 Кб", "DOCX, 12 Кб"]
+    assert [order.date for order in page.amendments] == [None, "2025-03-01"]
+
+
+def test_source_load_is_limited_to_official_https_urls() -> None:
+    with pytest.raises(ValueError, match="official HTTPS HSE URL"):
+        fetch_bytes("https://example.net/data/file.docx")
+    with pytest.raises(ValueError, match="official HTTPS HSE URL"):
+        parse_hse_page(
+            "https://www.hse.ru/docs/1.html",
+            '<a href="https://example.net/data/file.docx">Скачать</a>',
+        )
+
+
+def test_word_letter_and_decimal_padding_formats() -> None:
+    assert [format_counter(i, "lowerLetter") for i in (26, 27, 28, 53)] == ["z", "aa", "bb", "aaa"]
+    assert format_counter(1, "decimalZero") == "01"
+    with pytest.raises(ValueError, match="Unsupported OOXML numbering format"):
+        format_counter(1, "unknown")
+
+
+def test_word_fidelity_keeps_explicit_numbering_hard_breaks_and_unicode() -> None:
+    raw = _make_docx(
+        """
+        <w:customXml><w:p><w:r><w:rPr><w:b/></w:rPr><w:t>3.1.</w:t></w:r>
+        <w:r><w:t> Текст γ и м².</w:t><w:br/><w:t>Вторая строка.</w:t></w:r></w:p></w:customXml>
+        """
+    )
+    rendered = _render_pandoc_html(convert_docx_bytes(raw).markdown)
+    assert 'data-source-number="3.1"' in rendered
+    assert "<br />" in rendered
+    assert verify_word_fidelity([raw], rendered) == []
+    assert verify_word_fidelity([raw], rendered.replace("γ", "")) == [("γ", 1)]
+
+
+def test_search_catalog_includes_legal_clause_anchors(tmp_path: Path) -> None:
+    folder = tmp_path / "legal" / "popatkus"
+    folder.mkdir(parents=True)
+    (folder / "fragment.html").write_text(
+        '<div class="clause" id="p_4_12" data-number="4.12"><p>Пересдача</p></div>', encoding="utf-8"
+    )
+    catalog = {"documents": [{"slug": "popatkus", "short_title": "ПОПАТКУС", "official_title": "Положение"}]}
+    hub, clause = search_index(tmp_path, [], catalog)
+    assert hub["course"] == clause["course"] == "legal"
+    assert (clause["anchor"], clause["text"]) == ("p_4_12", "Пересдача")

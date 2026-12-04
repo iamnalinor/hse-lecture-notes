@@ -39,8 +39,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BRANCH: bot/sync_legal
         run: |
+          pr=$(gh pr list --base main --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
           git add -- legal
           if git diff --cached --quiet; then
+            if [[ -n "$pr" ]]; then
+              gh pr close "$pr" --comment "The latest sync found no changes relative to main."
+            fi
             exit 0
           fi
 
@@ -52,7 +56,6 @@ jobs:
           git push --force-with-lease="$ref:$previous" origin "HEAD:$ref"
 
           report="$RUNNER_TEMP/legal-report.md"
-          pr=$(gh pr list --base main --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
           if [[ -n "$pr" ]]; then
             gh pr edit "$pr" --body-file "$report"
           else

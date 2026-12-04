@@ -62,11 +62,13 @@ const Sheet = ({ caption, hasProgress = false, minutes, toc }: Props) => {
           }}
           type="button"
         >
-          <MenuIcon size={16} />
-          <span className="truncate font-semibold">
+          <span className="flex size-4 shrink-0">
+            <MenuIcon size={16} />
+          </span>
+          <span className="min-w-0 truncate font-semibold">
             <TexText text={current?.text ?? caption ?? "Оглавление"} />
           </span>
-          <span className="text-muted tabular-nums">{Math.round(progress * 100)}%</span>
+          <span className="shrink-0 text-muted tabular-nums">{Math.round(progress * 100)}%</span>
         </button>
       </div>
       {/* The padding is on the inner box: a click on the dialog element itself is the backdrop. */}

@@ -32,6 +32,7 @@ LEGAL_DIR = ROOT / "legal"
 MANIFEST_PATH = LEGAL_DIR / "manifest.yaml"
 LOCK_PATH = LEGAL_DIR / "lock.json"
 ASSETS_DIR = LEGAL_DIR / "assets"
+CONVERTER_INPUTS = [Path(__file__), *sorted(Path(__file__).with_name("legal_sync").glob("*.py"))]
 
 
 @dataclasses.dataclass
@@ -48,6 +49,11 @@ class SyncChange:
 
 def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def _generator_hash(entry: dict[str, Any]) -> str:
+    inputs = [sha256_bytes(path.read_bytes()) for path in CONVERTER_INPUTS]
+    return sha256_bytes(json.dumps([entry, inputs], sort_keys=True).encode())
 
 
 def load_manifest(path: Path = MANIFEST_PATH) -> dict[str, Any]:
@@ -169,6 +175,7 @@ def _lock_record(
         "official_title": page.official_title,
         "download_url": page.download_url,
         "docx_sha256": main_sha,
+        "generator_sha256": _generator_hash(entry),
         "included_appendices_sha256": included_shas,
         "adopted_date": page.adopted_date,
         "effective_date": page.effective_date,
@@ -215,11 +222,18 @@ def sync_one(
             changed_reasons.append("included appendices updated")
         if prev_lock.get("status") != page.status:
             changed_reasons.append(f"status changed to {page.status}")
-        status_and_hashes = {"status", "docx_sha256", "included_appendices_sha256"}
+        if prev_lock.get("generator_sha256") != new_record["generator_sha256"]:
+            changed_reasons.append("manifest or converter updated")
+        status_and_hashes = {"status", "docx_sha256", "included_appendices_sha256", "generator_sha256"}
         if any(
             prev_lock.get(key) != value for key, value in new_record.items() if key not in status_and_hashes
         ):
             changed_reasons.append("source metadata updated")
+        if prev_lock.get("markdown_sha256") != sha256_bytes(md_path.read_bytes()):
+            changed_reasons.append("generated Markdown changed")
+
+    if prev_lock is not None and "markdown_sha256" in prev_lock:
+        new_record["markdown_sha256"] = prev_lock["markdown_sha256"]
 
     needs_write = force or bool(changed_reasons)
     if update and needs_write:
@@ -244,7 +258,6 @@ def sync_one(
         missing = verify_word_fidelity(
             [main_bytes, *(raw for _, raw in app_bytes_list)],
             rendered_html,
-            extra_preserved_text=page.official_title,
         )
         if missing:
             sample = ", ".join(f"{tok}(-{cnt})" for tok, cnt in missing[:15])
@@ -252,7 +265,9 @@ def sync_one(
                 f"{slug}: word-fidelity check failed ({len(missing)} missing tokens): {sample}"
             )
 
-        md_path.write_text(md_text, encoding="utf-8")
+        md_bytes = md_text.encode("utf-8")
+        md_path.write_bytes(md_bytes)
+        new_record["markdown_sha256"] = sha256_bytes(md_bytes)
         _write_assets(slug, [main_conv, *(c for _, c in app_convs)])
 
     change = (
@@ -313,11 +328,14 @@ def main() -> int:
     lock = load_lock()
     lock_docs: dict[str, Any] = lock.setdefault("documents", {})
     only = set(args.only or [])
+    entries = manifest.get("documents", [])
+    if unknown := only - {entry["slug"] for entry in entries}:
+        ap.error(f"unknown document slugs: {', '.join(sorted(unknown))}")
 
     changes: list[SyncChange] = []
     expired: list[str] = []
 
-    for entry in manifest.get("documents", []):
+    for entry in entries:
         slug = entry["slug"]
         if only and slug not in only:
             continue

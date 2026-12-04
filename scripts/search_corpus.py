@@ -418,8 +418,6 @@ def parse_legal_document(
         vectorize: bool,
     ) -> None:
         trimmed = text.strip()
-        if vectorize:
-            trimmed = trimmed[:_MAX_FIELD_CHARS]
         blocks.append(
             IndexedBlock(
                 id=block_id,
@@ -434,7 +432,9 @@ def parse_legal_document(
                 title=title,
                 statement_tex=trimmed,
                 proof_tex="",
-                lemmas=_lemmas(title, sec_title, trimmed, aliases_text),
+                lemmas=" ".join(
+                    dict.fromkeys(tokenize_and_stem(" ".join((title, sec_title, trimmed, aliases_text))))
+                ),
                 content_hash=_content_hash(block_id, title, trimmed),
                 vectorize_candidate=vectorize,
                 vectorize_eligible=vectorize,
@@ -482,6 +482,8 @@ def parse_legal_document(
             anchor = open_m[1]
             open_clause_id = anchor
             open_clause_label = _legal_clause_label(open_m[2], anchor)
+            if appendix := re.match(r"app_(\d+)_", anchor):
+                open_clause_label = f"Приложение {appendix[1]} · {open_clause_label}"
         elif _DIV_CLOSE_RE.match(line) and open_clause_id is not None:
             flush_clause()
         elif open_clause_id is not None:

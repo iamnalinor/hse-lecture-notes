@@ -44,6 +44,7 @@ def prep_entries(src: Path, metas: list[dict]) -> dict[str, list[dict]]:
                     "cheatsheets": [c.variant for c in find_cheatsheets(src, m["course"], m["week_id"])],
                     "bank": bool(m.get("bank")),
                 }
+                | ({"date_is_window": True} if m.get("date_is_window") else {})
                 | ({"quiz_topic": m["quiz_topic"]} if m.get("quiz_topic") else {})
                 | ({"quiz_number": int(m["quiz_number"])} if m.get("quiz_number") else {})
             )

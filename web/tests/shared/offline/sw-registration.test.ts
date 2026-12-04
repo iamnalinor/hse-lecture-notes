@@ -1,4 +1,4 @@
-import { renderHook } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const isOfflineSupported = vi.hoisted(() => vi.fn(() => true));
@@ -108,6 +108,18 @@ describe("registerServiceWorker", () => {
     const { hasBanner } = await setup({ isFresh: false, waiting: new FakeWorker("installed") });
     await settle();
     expect(hasBanner()).toBe(true);
+  });
+
+  it("reports an update in progress as soon as the user requests it", async () => {
+    const waiting = new FakeWorker("installed");
+    const { module } = await setup({ isFresh: false, waiting });
+    const { result } = renderHook(() => module.useApplyUpdate());
+    expect(result.current.isUpdating).toBe(false);
+    act(() => {
+      result.current.applyUpdate();
+    });
+    expect(result.current.isUpdating).toBe(true);
+    expect(waiting.posted).toStrictEqual(["skip-waiting"]);
   });
 
   it("switches a fresh page to the new worker quietly once the page settles", async () => {

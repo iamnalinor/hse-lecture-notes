@@ -30,6 +30,7 @@ describe("test preparation pages", () => {
     ["exam2", true],
     ["exam", false],
     ["quiz_o_symbols", true],
+    ["quiz-o-symbols", false],
     ["quiz_limits", true],
     ["quiz", false],
     ["quiz_", false],
@@ -44,6 +45,20 @@ describe("test preparation pages", () => {
     expect(prepName("kr2")).toBe("КР-2");
     expect(prepGoal("kr2")).toBe("Подготовка к КР-2");
     expect(prepDescription("kr2")).toBe("темы, методы и задачи к контрольной");
+  });
+
+  it("shows a week when the day of a test is unknown", () => {
+    expect(
+      prepWhen({
+        activeUntil: "2026-12-18",
+        cheatsheets: [],
+        date: "2026-12-14",
+        dateIsWindow: true,
+        highlightFrom: "2026-11-30",
+        id: "kr2",
+        title: "",
+      }),
+    ).toBe("14.12–18.12");
   });
 
   it("names a colloquium without «КР»", () => {

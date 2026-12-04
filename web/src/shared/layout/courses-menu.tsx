@@ -46,8 +46,12 @@ const useMenuDismiss = (
         return;
       }
 
-      event.preventDefault();
       onClose();
+      if (refs.box.current?.contains(document.activeElement) !== true) {
+        return;
+      }
+
+      event.preventDefault();
       refs.button.current?.focus();
     };
     document.addEventListener("pointerdown", onPointerDown);
@@ -149,7 +153,8 @@ export const CoursesMenu = () => {
         if (
           open === "hover" &&
           event.pointerType === "mouse" &&
-          !event.currentTarget.contains(document.activeElement)
+          (document.activeElement === buttonRef.current ||
+            !event.currentTarget.contains(document.activeElement))
         ) {
           hover.schedule();
         }
@@ -159,7 +164,7 @@ export const CoursesMenu = () => {
       <button
         aria-controls={menuId}
         aria-expanded={isOpen}
-        className={`${NAV_ITEM} cursor-pointer gap-1.5 ${
+        className={`${NAV_ITEM} hit-44 relative cursor-pointer gap-1.5 ${
           activeCourse !== undefined || isOpen ? "bg-wash font-semibold text-ink" : ""
         }`}
         onClick={() => {

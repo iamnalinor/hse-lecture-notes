@@ -5,7 +5,7 @@ deep links (`/algebra/04_sep23_determinant_properties/`) work properly:
 - `404.html` is the app shell, so any path still boots the router;
 - every known page also gets its own `<path>/index.html`: the same shell, but served with 200 and
   with its own title, description, canonical URL and breadcrumbs (`src/domain/seo.ts`), so links,
-  previews and search engines see a real page; a lecture, the theory, the program and a prep carry
+  previews and search engines see a real page; lectures, theory, programs, prep and legal documents carry
   their whole text (`fragment.html`) for clients that do not run scripts.
 
 The same list of pages becomes `sitemap.xml` and `llms.txt` (with `robots.txt` beside them), and every
@@ -94,7 +94,7 @@ const replaceIn = (
   return html.replace(pattern, (_all, open: string, close: string) => replace(open, close));
 };
 
-/** The text of a lecture, the theory, the program or a prep: `data/<route>/fragment.html`, if built. */
+/** The text of a lecture, theory, program, prep or legal document: `data/<route>/fragment.html`, if built. */
 const articleOf = async (page: SitePage): Promise<string | undefined> => {
   if (page.source === undefined) {
     return undefined;
@@ -250,7 +250,7 @@ const site: SitePage = { ...home, modified: newest(pages) };
 const llms = llmsTxt(home.description, sections);
 await Promise.all([
   (async () => {
-    // The home page lists the course pages, as a course page lists its lectures.
+    // The home page lists the course pages and legal section. Each hub lists its documents.
     const courses = sections
       .map((section) => section.pages[0])
       .filter((page) => page !== undefined);

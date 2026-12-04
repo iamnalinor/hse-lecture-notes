@@ -64,20 +64,15 @@ def _to_roman(n: int) -> str:
 def _to_alpha(n: int, alphabet: str) -> str:
     if n <= 0:
         return str(n)
-    base = len(alphabet)
-    chars: list[str] = []
-    rem = n
-    while rem > 0:
-        rem -= 1
-        chars.append(alphabet[rem % base])
-        rem //= base
-    return "".join(reversed(chars))
+    repeat, index = divmod(n - 1, len(alphabet))
+    return alphabet[index] * (repeat + 1)
 
 
 def format_counter(n: int, num_fmt: str) -> str:
     """Format a single integer level counter according to OOXML w:numFmt."""
     formatters = {
         "decimal": str,
+        "decimalZero": lambda v: f"{v:02d}",
         "upperRoman": _to_roman,
         "lowerRoman": lambda v: _to_roman(v).lower(),
         "lowerLetter": lambda v: _to_alpha(v, "abcdefghijklmnopqrstuvwxyz"),
@@ -87,7 +82,9 @@ def format_counter(n: int, num_fmt: str) -> str:
         "bullet": lambda _v: "",
         "none": lambda _v: "",
     }
-    return formatters.get(num_fmt, str)(n)
+    if num_fmt not in formatters:
+        raise ValueError(f"Unsupported OOXML numbering format: {num_fmt}")
+    return formatters[num_fmt](n)
 
 
 def _attr(el: ET.Element | None, name: str, default: str = "") -> str:
@@ -229,9 +226,6 @@ class NumberingTracker:
         spec = levels.get(ilvl)
         if spec is None:
             return None
-        if spec.num_fmt == "none":
-            return None
-
         if nid not in self._counters:
             state: list[int | None] = [None] * 9
             if self._last_numbered is not None:
@@ -266,6 +260,8 @@ class NumberingTracker:
             if ilvl <= trigger:
                 state[deeper] = None
 
+        if spec.num_fmt == "none":
+            return None
         if spec.num_fmt == "bullet":
             return ListMarker(text="•", is_bullet=True, ilvl=ilvl, num_fmt="bullet")
 

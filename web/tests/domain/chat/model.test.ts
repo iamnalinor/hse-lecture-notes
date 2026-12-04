@@ -13,6 +13,9 @@ import {
 describe("chat domain helpers", () => {
   it("distinguishes home, course and material contexts", () => {
     expect(parseDocContext("/")).toEqual({ course: "", docId: "" });
+    expect(parseDocContext("/legal")).toEqual({ course: "legal", docId: "" });
+    expect(parseDocContext("/legal/popatkus")).toEqual({ course: "legal", docId: "popatkus" });
+    expect(parseDocContext("/legal/popatkus/extra")).toEqual({ course: "", docId: "" });
     expect(parseDocContext("/discrete")).toEqual({ course: "discrete", docId: "" });
     expect(parseDocContext("/discrete/07_oct16_primes_fta")).toEqual({
       course: "discrete",

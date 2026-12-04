@@ -151,7 +151,9 @@ day; a quiz announced for a week without the day — that week (`23.11–27.11`)
 */
 export const prepWhen = (prep: DatedPrep): string => {
   const kind = parse(prep.id)?.kind;
-  return (kind === "colloq" || kind === "exam" || kind === "quiz") && prep.activeUntil !== prep.date
+  const isWindow =
+    prep.dateIsWindow === true || kind === "colloq" || kind === "exam" || kind === "quiz";
+  return isWindow && prep.activeUntil !== prep.date
     ? `${shortDate(prep.date)}–${shortDate(prep.activeUntil)}`
     : shortDate(prep.date);
 };

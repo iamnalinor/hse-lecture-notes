@@ -73,7 +73,10 @@ const extractDomBlockPreview = (
     return null;
   }
   const bodyHtml = clonePreviewBody(el);
-  const sourceKind = el.dataset["clause"] === undefined ? "Конспект" : "Документ ВШЭ";
+  const sourceKind =
+    el.closest(".hse-legal-prose") === null && el.dataset["clause"] === undefined
+      ? "Конспект"
+      : "Документ ВШЭ";
   return bodyHtml === "" ? null : { bodyHtml, sourceKind, ...readHeadingMeta(el, id) };
 };
 

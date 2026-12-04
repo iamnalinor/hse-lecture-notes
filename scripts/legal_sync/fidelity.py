@@ -13,10 +13,10 @@ import zipfile
 from collections import Counter
 from html.parser import HTMLParser
 
-from .docx_to_md import _is_toc_paragraph, _is_toc_sdt, _iter_body_blocks, _plain_text
+from .docx_to_md import _is_toc_paragraph, _is_toc_sdt, _plain_text
 from .ooxml_numbering import W
 
-_TOKEN_RE = re.compile(r"[0-9A-Za-zА-Яа-яЁё]+")
+_TOKEN_RE = re.compile(r"[^\W_]+")
 
 
 def tokenize(text: str) -> Counter[str]:
@@ -33,7 +33,7 @@ class _HtmlTextExtractor(HTMLParser):
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag in ("p", "div", "li", "td", "th", "tr", "br", "h1", "h2", "h3", "h4", "section", "sup"):
             self.parts.append(" ")
-        num = dict(attrs).get("data-number")
+        num = dict(attrs).get("data-source-number")
         if num:
             self.parts.append(f" {num} ")
 
@@ -51,6 +51,17 @@ def html_to_text(html_fragment: str) -> str:
     return "".join(parser.parts)
 
 
+def _source_paragraphs(node: ET.Element):
+    if node.tag in (f"{W}del", f"{W}moveFrom") or (node.tag == f"{W}sdt" and _is_toc_sdt(node)):
+        return
+    if node.tag == f"{W}p":
+        if not _is_toc_paragraph(node):
+            yield node
+        return
+    for child in node:
+        yield from _source_paragraphs(child)
+
+
 def extract_docx_source_text(data: bytes) -> str:
     """Extract all non-TOC text from a .docx file: body paragraphs, tables, and referenced footnotes."""
     parts: list[str] = []
@@ -60,14 +71,9 @@ def extract_docx_source_text(data: bytes) -> str:
         body = doc.find(f"{W}body")
         referenced_fn_ids: set[str] = set()
         if body is not None:
-            for block in _iter_body_blocks(body):
-                if block.tag == f"{W}p":
-                    if _is_toc_paragraph(block):
-                        continue
-                    parts.append(_plain_text(block))
-                elif block.tag == f"{W}tbl":
-                    parts.extend(_plain_text(p) for p in block.iter(f"{W}p"))
-                for ref in block.iter(f"{W}footnoteReference"):
+            for paragraph in _source_paragraphs(body):
+                parts.append(_plain_text(paragraph))
+                for ref in paragraph.iter(f"{W}footnoteReference"):
                     fid = ref.attrib.get(f"{W}id", "")
                     if fid:
                         referenced_fn_ids.add(fid)
@@ -83,19 +89,13 @@ def extract_docx_source_text(data: bytes) -> str:
 def verify_word_fidelity(
     docx_payloads: list[bytes],
     rendered_html: str,
-    *,
-    extra_preserved_text: str = "",
 ) -> list[tuple[str, int]]:
-    """Return list of (token, missing_count) present in .docx sources but absent in rendered HTML.
-
-    `extra_preserved_text` covers preamble/approval lines stored in front matter (title, approval stamp)
-    so every single non-TOC token in the .docx is accounted for.
-    """
+    """Return (token, missing count) for source words missing from the rendered fragment."""
     expected: Counter[str] = Counter()
     for payload in docx_payloads:
         expected += tokenize(extract_docx_source_text(payload))
 
-    actual = tokenize(html_to_text(rendered_html)) + tokenize(extra_preserved_text)
+    actual = tokenize(html_to_text(rendered_html))
     missing: list[tuple[str, int]] = []
     for tok, count in expected.items():
         shortfall = count - actual.get(tok, 0)
