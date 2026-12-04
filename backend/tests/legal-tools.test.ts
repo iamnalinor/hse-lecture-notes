@@ -112,7 +112,7 @@ test("buildSystemPrompt and quote validation work cleanly on /legal pages", asyn
   expect(isValid).toBe(true);
 });
 
-test("read_block fits huge legal_section into valid JSON and read_document deduplicates section aggregates", async () => {
+test("legal reads fit large blocks and preserve prose outside individual clauses", async () => {
   const shim = new SqliteD1Shim();
   const outline = [
     { id: "sec_1", title: "Раздел 1", level: 2 },
@@ -126,13 +126,22 @@ test("read_block fits huge legal_section into valid JSON and read_document dedup
     .run(JSON.stringify(outline));
 
   const longClause = `Пункт с длинным описанием и исключениями. ${"Текст ".repeat(140)}`;
-  const hugeSection = "Содержимое большого раздела ПОПАТКУС. ".repeat(550);
+  const intro = "Введение к разделу, которого нет в пункте.";
+  const hugeSection = intro + " Содержимое большого раздела ПОПАТКУС. ".repeat(550);
   const insert = shim.sqlite.query(
     `INSERT INTO course_blocks (id, course, doc_kind, doc_id, doc_order, block_order, block_kind, anchor_id, section_id, title, statement_tex, proof_tex, lemmas, content_hash, vectorized, updated_at)
      VALUES (?, 'legal', 'legal', 'popatkus', 1, ?, ?, ?, ?, ?, ?, '', '', 'hc', 0, 1)`,
   );
   insert.run("block:p1", 1, "clause", "p_1", "sec_1", "П. 1 · ПОПАТКУС", longClause);
-  insert.run("block:sec1", 2, "legal_section", "sec_1", "sec_1", "ПОПАТКУС — Раздел 1", hugeSection);
+  insert.run(
+    "block:sec1",
+    2,
+    "legal_section",
+    "sec_1",
+    "sec_1",
+    "ПОПАТКУС — Раздел 1",
+    hugeSection,
+  );
   insert.run(
     "block:sec2",
     3,
@@ -169,16 +178,16 @@ test("read_block fits huge legal_section into valid JSON and read_document dedup
   expect(blockOut.how_to_read).toContain('section_id="sec_1"');
   expect(blockOut.statement_tex.endsWith("…")).toBe(true);
 
-  // read_document on sec_1 drops duplicate legal_section and marks clipped >600-char clause as truncated
   const sec1Res = await runner.execute(
     "read_document",
     JSON.stringify({ course: "legal", doc_id: "popatkus", section_id: "sec_1" }),
   );
   const sec1Out = JSON.parse(sec1Res.output) as {
-    blocks: { anchor_id: string; block_kind: string; truncated?: boolean }[];
+    blocks: { anchor_id: string; statement_tex: string; truncated?: boolean }[];
   };
-  expect(sec1Out.blocks.map((b) => b.anchor_id)).toEqual(["p_1"]);
+  expect(sec1Out.blocks.map((b) => b.anchor_id)).toEqual(["p_1", "sec_1"]);
   expect(sec1Out.blocks[0]?.truncated).toBe(true);
+  expect(sec1Out.blocks[1]?.statement_tex).toContain(intro);
 
   // read_document on sec_2 keeps prose-only legal_section since it has no child clauses
   const sec2Res = await runner.execute(

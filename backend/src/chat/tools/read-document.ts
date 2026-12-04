@@ -42,13 +42,18 @@ const COMPACT_STATEMENT_LIMIT = 600;
 const isSectionAggregate = (b: DocumentBlockRow): boolean =>
   b.block_kind === "section" || (b.block_kind === "legal_section" && b.anchor_id === b.section_id);
 
-/** Drops section aggregates for sections that already expose individual child blocks. */
+/** Legal aggregates can contain prose outside the indexed clauses. */
 function dropDuplicateSectionAggregates(blocks: DocumentBlockRow[]): DocumentBlockRow[] {
   const sectionsWithChildren = new Set(
     blocks.filter((b) => !isSectionAggregate(b) && b.section_id !== null).map((b) => b.section_id),
   );
   return blocks.filter(
-    (b) => !(isSectionAggregate(b) && b.section_id !== null && sectionsWithChildren.has(b.section_id)),
+    (b) =>
+      !(
+        b.block_kind === "section" &&
+        b.section_id !== null &&
+        sectionsWithChildren.has(b.section_id)
+      ),
   );
 }
 

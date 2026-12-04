@@ -47,7 +47,7 @@ test("home → course → notes, search → a real result, quiz solutions and PD
   });
   await page.goto("/");
   await expect(page.locator("[data-page]")).toBeVisible();
-  const course = page.locator('main a[href="/calculus"]').first();
+  const course = page.locator('main a[href="/calculus/"]').first();
   await course.click();
   await expect(page).toHaveURL(/\/calculus\/?$/u);
   const note = page.locator('main a[href*="/calculus/"]').filter({ hasText: /лекци/iu }).first();

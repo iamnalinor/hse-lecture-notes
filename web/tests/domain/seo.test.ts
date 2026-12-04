@@ -266,7 +266,9 @@ describe("seo", () => {
     expect(redirect).toContain(
       '<meta http-equiv="refresh" content="0; url=/pr-65/calculus/quiz_o_symbols/" />',
     );
-    expect(redirect).toContain('location.replace("/pr-65/calculus/quiz_o_symbols/"');
+    expect(redirect).toContain(
+      'location.replace("/pr-65/calculus/quiz_o_symbols/" + location.search + location.hash.replaceAll("quiz-o-symbols", "quiz_o_symbols"));',
+    );
     const llms = llmsTxt("Конспекты", [{ pages: [lecture], title: "Алгебра" }]);
     expect(llms).toMatch(/^# Конспекты ПИ ФКН\n\n> Конспекты\n/u);
     expect(llms).toContain(

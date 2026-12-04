@@ -127,6 +127,16 @@ it("keeps the material-link restriction when trimming whitespace", () => {
   ).toBe(false);
 });
 
+it("recognizes canonical legal citations and rejects deeper paths", () => {
+  const target = "/legal/pud/#p_1";
+  expect(scanInlinePieces(`[п. 1](${target})`)).toMatchObject([
+    { kind: "span", span: { kind: "ref", label: "п. 1", target } },
+  ]);
+  expect(
+    scanInlinePieces("[п. 1](/legal/pud/extra/#p_1)").some((piece) => piece.kind === "span"),
+  ).toBe(false);
+});
+
 it("keeps ordinary interval brackets in prose before a citation", () => {
   expect(scanInlinePieces("На [a,b] см. [лекцию](#sec)")).toMatchObject([
     { kind: "plain", text: "На [a,b] см. " },

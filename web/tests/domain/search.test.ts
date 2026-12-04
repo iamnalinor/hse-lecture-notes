@@ -47,6 +47,12 @@ describe("queryTerms", () => {
     expect(queryTerms(`п. ${deep}.`)).toStrictEqual(["п", deep]);
     expect(queryTerms("2.1.")).toStrictEqual(["2.1"]);
   });
+
+  it("trims long runs of dots around query terms", () => {
+    const dots = ".".repeat(30_000);
+    expect(queryTerms(`${dots}2.1${dots}`)).toStrictEqual(["2.1"]);
+    expect(queryTerms(dots)).toStrictEqual([]);
+  });
 });
 
 describe("search", () => {
@@ -78,6 +84,14 @@ describe("search", () => {
         heading: `П. ${deep}`,
         lecture: 0,
         text: "Пересдача проводится комиссией.",
+      },
+      {
+        anchor: "p_4",
+        course: "legal",
+        doc: "popatkus",
+        heading: "П. 4",
+        lecture: 0,
+        text: "См. п. 1.2.1.",
       },
     ]);
     expect(search(legal, {}, deep).map((hit) => hit.anchor)).toStrictEqual(["p_2_1_2_3", "p_2_1"]);

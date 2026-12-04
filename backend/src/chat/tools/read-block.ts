@@ -96,6 +96,27 @@ function fitBlockPayload(
       how_to_read: hint,
     });
 
+  if (serialize("", undefined).length > budget) {
+    const identity = {
+      course: base.course,
+      doc_id: base.doc_id,
+      anchor_id: base.anchor_id,
+      truncated: true,
+    };
+    const minimal = JSON.stringify(identity);
+    if (minimal.length > budget) {
+      return budget >= 2 ? "{}" : "0";
+    }
+    return fitText(
+      (s) => {
+        const output = JSON.stringify({ ...identity, statement_tex: s });
+        return output.length <= budget || s !== "" ? output : minimal;
+      },
+      statement,
+      budget,
+    );
+  }
+
   if (proof) {
     const withoutProof = serialize(statement, undefined);
     if (withoutProof.length < budget) {

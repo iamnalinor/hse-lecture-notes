@@ -30,9 +30,16 @@ jobs:
         run: |
           uv sync --locked
           uv run python scripts/sync_legal.py --update --report "$RUNNER_TEMP/legal-report.md"
-          cat "$RUNNER_TEMP/legal-report.md" >> "$GITHUB_STEP_SUMMARY"
           uv run scripts/lint.py --strict
           uv run pytest -q tests/test_legal_sync.py
+
+      - name: Publish sync report
+        if: always()
+        run: |
+          report="$RUNNER_TEMP/legal-report.md"
+          if [[ -f "$report" ]]; then
+            cat "$report" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Open or update the review PR
         env:

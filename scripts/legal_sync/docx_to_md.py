@@ -113,6 +113,7 @@ class ConvertedDocx:
     markdown: str
     approval_lines: list[str]
     assets: list[ExtractedAsset]
+    merged_title_suffix: str = ""
 
 
 def escape_pandoc_text(text: str) -> str:
@@ -318,7 +319,9 @@ class _DocxConverter:
         self._clause_prefix = id_prefix
         self._fn_prefix = fn_prefix
         self._heading_base_level = heading_base_level
-        self._skip_title = re.sub(r"\s+", " ", skip_title).strip().casefold()
+        title = re.sub(r"^Приложение\s+\d+\.\s+", "", skip_title, flags=re.IGNORECASE)
+        self._skip_title = re.sub(r"\s+", " ", title).strip().casefold()
+        self._merged_title_suffix = ""
         self._has_roman_headings = False
         self._used_ids: set[str] = set()
         self._assets: dict[str, ExtractedAsset] = {}
@@ -385,6 +388,7 @@ class _DocxConverter:
             markdown=md,
             approval_lines=self._approval_lines,
             assets=list(self._assets.values()),
+            merged_title_suffix=self._merged_title_suffix,
         )
 
     def _unique_id(self, base: str, *, prefix: str | None = None) -> str:
@@ -715,19 +719,22 @@ class _DocxConverter:
             if marker and not title_plain.startswith(marker.text)
             else title_plain
         )
-        if (
-            self._sec_counter == 0
-            and self._skip_title
-            and re.sub(r"\s+", " ", full).strip().casefold() == self._skip_title
-        ):
-            self._current_heading = full
-            return
+        fn_refs = "".join(re.findall(r"\[\^[^\]]+\]", title_rendered))
+        normalized = re.sub(r"\s+", " ", full).strip().casefold()
+        if self._skip_title and normalized != "приложение":
+            matches = normalized == self._skip_title
+            self._skip_title = ""
+            if matches:
+                self._sec_counter += 1
+                sid = self._unique_id(f"sec_{self._sec_counter}")
+                self._merged_title_suffix = f"{fn_refs}[]{{#{sid}}}"
+                self._current_heading = full
+                return
         if marker and _ROMAN_HEADING_RE.match(marker.text):
             self._has_roman_headings = True
         if self._has_roman_headings and marker and _NUMERIC_HEADING_RE.match(marker.text):
             level = max(level, self._heading_base_level + 1)
         level = max(self._heading_base_level, min(level, 4))
-        fn_refs = "".join(re.findall(r"\[\^[^\]]+\]", title_rendered))
         if re.match(r"^\d+(?:\.\d+)+\.\s", full):
             level = max(level, self._heading_base_level + 1)
         if title_plain == "Syllabus":

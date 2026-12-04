@@ -471,7 +471,7 @@ def parse_legal_document(
                 title=title,
                 statement_tex=trimmed,
                 proof_tex="",
-                lemmas=_lemmas(title, sec_title, trimmed, aliases_text),
+                lemmas=_lemmas(title, sec_title, aliases_text, trimmed),
                 content_hash=_content_hash(block_id, title, trimmed),
                 vectorize_candidate=vectorize,
                 vectorize_eligible=vectorize,
@@ -527,7 +527,7 @@ def parse_legal_document(
             hid = next(heading_ids)
             flush_section()
             sec_id = hid
-            sec_title = heading_m.group(2).strip()
+            sec_title = re.sub(r"(?:\[\^[^\]]+\])*\[\]\{#[\w:-]+\}$", "", heading_m.group(2)).strip()
             if appendix := _APPENDIX_HEADING_RE.match(sec_title):
                 appendix_number = appendix[1]
             outline.append({"id": hid, "title": sec_title, "level": len(heading_m.group(1))})

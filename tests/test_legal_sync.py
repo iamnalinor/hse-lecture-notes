@@ -375,7 +375,7 @@ def test_appendix_stamp_tables_duplicate_title_and_template_form() -> None:
           <w:p><w:r><w:t>Приложение 1</w:t></w:r></w:p>
           <w:p><w:r><w:t>к Положению о контроле</w:t></w:r></w:p>
         </w:tc></w:tr></w:tbl>
-        <w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t>Порядок действий</w:t></w:r></w:p>
+        <w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t>Порядок действий</w:t></w:r><w:r><w:footnoteReference w:id="1"/></w:r></w:p>
         <w:p><w:r><w:t>1. Первый пункт.</w:t></w:r></w:p>
         <w:tbl><w:tr><w:tc>
           <w:p><w:r><w:t>Приложение</w:t></w:r></w:p>
@@ -384,16 +384,31 @@ def test_appendix_stamp_tables_duplicate_title_and_template_form() -> None:
         <w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t>Образец заявления</w:t></w:r></w:p>
         <w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t>Заявление</w:t></w:r></w:p>
         <w:p><w:r><w:t>Я, студент.</w:t></w:r></w:p>
-        """
+        """,
+        footnotes_xml='<w:footnote w:id="1"><w:p><w:r><w:t>Уточнение.</w:t></w:r></w:p></w:footnote>',
     )
-    conv = convert_docx_bytes(raw, id_prefix="app_1_", heading_base_level=3, skip_title="Порядок действий")
+    conv = convert_docx_bytes(
+        raw,
+        id_prefix="app_1_",
+        fn_prefix="app1_fn",
+        heading_base_level=3,
+        skip_title="Приложение 1. Порядок действий",
+    )
     assert "<table>" not in conv.markdown
     assert "### Порядок действий" not in conv.markdown
-    assert "### Образец заявления {#app_1_sec_1}" in conv.markdown
+    assert conv.merged_title_suffix == "[^app1_fn_1][]{#app_1_sec_1}"
+    assert "[^app1_fn_1]: Уточнение." in conv.markdown
+    assert "### Образец заявления {#app_1_sec_2}" in conv.markdown
     assert "### Заявление" not in conv.markdown
     assert "**Заявление**" in conv.markdown
     assert any("к Положению" in line for line in conv.approval_lines)
     assert any("к Порядку" in line for line in conv.approval_lines)
+
+
+def test_incomplete_sync_report_does_not_claim_there_are_no_changes() -> None:
+    report = sync_legal.format_report([], [], [("pud", "download failed")])
+    assert "Проверка завершена не полностью." in report
+    assert "Изменений не обнаружено." not in report
 
 
 def test_parse_legal_document_strips_html_tables_from_index(tmp_path: Path) -> None:

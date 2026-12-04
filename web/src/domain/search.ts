@@ -40,12 +40,8 @@ const isNumber = (word: string): boolean => {
   return parts.length >= 2 && parts.every((part) => DIGITS.test(part));
 };
 
-const trimDots = (word: string): string => {
-  if (word.startsWith(".")) {
-    return trimDots(word.slice(1));
-  }
-  return word.endsWith(".") ? trimDots(word.slice(0, -1)) : word;
-};
+// Start the trailing match only at the first dot of a run.
+const trimDots = (word: string): string => word.replaceAll(/^\.+|(?<=[^.])\.+$/gu, "");
 
 /** Folding Cyrillic yo into ye preserves character offsets in the original text. */
 export const normalize = (text: string): string => text.toLowerCase().replaceAll("ё", "е");
