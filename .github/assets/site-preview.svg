@@ -1,19 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="172" height="34" viewBox="0 0 172 34">
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="32" viewBox="0 0 160 32">
   <style>
-    .surface { fill: #f7f5ff; stroke: #d7cefa; }
-    .label { fill: #302456; }
-    .icon { stroke: #6447bd; }
+    .surface { fill: #faf6f0; stroke: #e2d6ca; }
+    .label { fill: #322a25; }
+    .icon { stroke: #a14e17; }
     @media (prefers-color-scheme: dark) {
-      .surface { fill: #231d36; stroke: #534577; }
-      .label { fill: #f1eaff; }
-      .icon { stroke: #c4afff; }
+      .surface { fill: #231e1b; stroke: #594037; }
+      .label { fill: #f4e9e2; }
+      .icon { stroke: #e5a370; }
     }
   </style>
-  <rect class="surface" x=".5" y=".5" width="171" height="33" rx="8"/>
-  <g class="icon" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-    <rect x="12" y="11" width="14" height="12" rx="2"/>
-    <path d="M12 15h14"/>
-    <path d="M152 21l8-8m-6 0h6v6"/>
-  </g>
-  <text class="label" x="35" y="22" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="13" font-weight="600">Открыть превью</text>
+  <rect class="surface" x=".5" y=".5" width="159" height="31" rx="7"/>
+  <text class="label" x="13" y="21" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="13" font-weight="600">Открыть превью</text>
+  <path class="icon" d="M139 20l8-8m-6 0h6v6" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

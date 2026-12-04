@@ -242,7 +242,7 @@ jobs:
           ENDPOINT="repos/$GITHUB_REPOSITORY/pulls/$PR"
           IMAGE="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$SHA/.github/assets/site-preview.svg"
           BLOCK="<!-- site-preview:start -->
-          <a href=\"$LINK\" data-no-image-dialog=\"true\"><img src=\"$IMAGE\" alt=\"Открыть превью\" width=\"172\" height=\"34\"></a>
+          <a href=\"$LINK\" data-no-image-dialog=\"true\"><img src=\"$IMAGE\" alt=\"Открыть превью\" width=\"160\" height=\"32\"></a>
           <!-- site-preview:end -->"
           CURRENT=$(gh api "$ENDPOINT")
           UPDATE=$(jq -c --arg block "$BLOCK" '
