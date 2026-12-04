@@ -84,7 +84,7 @@ test("with the chat open on desktop the header keeps the courses and history is 
   await page.setViewportSize({ width: 1280, height: 800 });
   await mockChat(page);
   await openChat(page);
-  await expect(page.getByRole("navigation", { name: "Курсы" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Разделы" })).toBeVisible();
   const row = page.locator("header > div").first();
   expect(await row.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   const trigger = page.getByRole("button", { name: "История чатов" });

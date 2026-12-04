@@ -1,10 +1,18 @@
 import type { ToolArgs, ToolExecutionContext } from "./types";
 
-/** Normalizes the course names a model uses (matan, linalg, ...) to the site's course codes. */
+/** Normalizes the course/scope names a model uses (matan, linalg, docs, ...) to the site's codes. */
 function courseCode(value: string): string {
   const name = value.toLowerCase().trim();
-  if (/^(?:матан(?:ализ)?[а-я]*|математическ[а-я]* анализ[а-я]*)$/u.test(name)) return "calculus";
-  return name === "linalg" ? "algebra" : name;
+  if (/^(?:матан[а-я]*|математическ[а-я]* анализ[а-я]*)$/u.test(name)) {
+    return "calculus";
+  }
+  if (name === "linalg") {
+    return "algebra";
+  }
+  if (/^(?:legal|docs|hse|документ[а-я]*|доки|попаткус|вшэ|норматив[а-я]*)$/u.test(name)) {
+    return "legal";
+  }
+  return name;
 }
 
 /** The `course` argument when given and non-blank, else the page's course. */
@@ -18,7 +26,7 @@ export function courseArg(
 }
 
 /** A trimmed non-empty string argument, else null. */
-export function optionalStringArg(args: ToolArgs, name: string): string | null {
+export function optionalStringArg(args: ToolArgs, name: string): null | string {
   const value = args[name];
   return typeof value === "string" && value.trim() ? value.trim() : null;
 }

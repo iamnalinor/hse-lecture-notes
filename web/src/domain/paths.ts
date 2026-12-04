@@ -6,6 +6,8 @@ export const paths = {
   home: (): string => "/",
   lecture: (course: string, weekId: string, hash?: string): string =>
     withHash(`/${course}/${weekId}`, hash),
+  legal: (): string => "/legal",
+  legalDoc: (slug: string, hash?: string): string => withHash(`/legal/${slug}`, hash),
   prep: (course: string, id: string, hash?: string): string => withHash(`/${course}/${id}`, hash),
   program: (course: string, hash?: string): string => withHash(`/${course}/program`, hash),
   theory: (course: string, hash?: string): string => withHash(`/${course}/theory`, hash),

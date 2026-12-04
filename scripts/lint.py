@@ -19,6 +19,7 @@ from lint_notes import lint_notes
 from lint_prep import lint_prep
 from lint_reference import lint_program, lint_theory
 from notes_build.common import CONFIG, ROOT, BuildError, BuildPaths, discover
+from notes_build.legal import lint_legal
 
 
 def main() -> int:
@@ -68,6 +69,8 @@ def main() -> int:
             curriculum.export(plan)
         except curriculum.CurriculumError as e:
             rep.err(curriculum.FILE.as_posix(), str(e))
+
+    lint_legal(paths.src, rep, wanted or None)
 
     for line in rep.errors + rep.warnings:
         print(line)

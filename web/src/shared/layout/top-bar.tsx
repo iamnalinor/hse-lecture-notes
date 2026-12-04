@@ -1,17 +1,19 @@
 import { Link, NavLink } from "react-router";
 
-import { COURSES } from "#web/domain/courses.ts";
+import { LEGAL_CRUMB } from "#web/domain/legal.ts";
 import { paths } from "#web/domain/paths.ts";
 import { ChatToggleButton } from "#web/shared/chat/panel/toggle-button.tsx";
 import { HeaderSearch } from "#web/shared/search/header-search.tsx";
+import { DocumentIcon } from "#web/shared/ui/icons.tsx";
 
+import { CoursesMenu } from "./courses-menu.tsx";
 import { ThemeToggle } from "./theme-toggle.tsx";
 
 export const TopBar = () => (
   <header className="@container border-b border-rule bg-paper" data-site-header="">
-    <div className="relative mx-auto flex min-h-13 max-w-[1360px] items-center gap-x-3 px-4 py-2 sm:min-h-15 sm:gap-x-4 sm:px-8 md:gap-x-7">
+    <div className="relative mx-auto flex min-h-13 max-w-[1360px] items-center gap-x-1.5 px-3 py-2 sm:min-h-15 sm:gap-x-4 sm:px-8 md:gap-x-6">
       <Link
-        className="hit-44 relative flex items-center gap-2.5 text-subhead font-bold tracking-[0.01em] text-ink no-underline"
+        className="hit-44 relative flex shrink-0 items-center gap-2.5 text-subhead font-bold tracking-[0.01em] text-ink no-underline"
         to={paths.home()}
       >
         {/* As tall as the search field and buttons beside it, 40 px (tests/e2e/layout.spec.ts); the tap area is 44 px (`hit-44`). */}
@@ -28,20 +30,22 @@ export const TopBar = () => (
             />
           </svg>
         </span>
-        <span className="sr-only whitespace-nowrap @min-[76rem]:not-sr-only">
+        <span className="sr-only @min-[68rem]:not-sr-only @min-[68rem]:whitespace-nowrap">
           Конспекты ПИ ФКН <span className="font-normal text-faint">2026/27</span>
         </span>
       </Link>
-      <nav aria-label="Курсы" className="hidden shrink-0 gap-1 @4xl:flex" data-course-nav="">
-        {COURSES.map((course) => (
-          <NavLink
-            className="flex min-h-8 items-center rounded-md px-1.5 py-1 text-footnote whitespace-nowrap text-muted no-underline focus-visible:-outline-offset-2 aria-[current=page]:bg-wash aria-[current=page]:font-semibold aria-[current=page]:text-ink min-[380px]:px-2 min-[380px]:text-subhead sm:min-h-10 sm:px-3"
-            key={course.id}
-            to={paths.course(course.id)}
-          >
-            {course.short}
-          </NavLink>
-        ))}
+      <nav aria-label="Разделы" className="flex shrink-0 items-center gap-1" data-course-nav="">
+        <CoursesMenu />
+        <NavLink
+          className="hit-44 relative flex min-h-10 min-w-10 items-center justify-center rounded-md text-subhead whitespace-nowrap text-muted no-underline transition-colors hover:text-ink focus-visible:-outline-offset-2 aria-[current=page]:bg-wash aria-[current=page]:font-semibold aria-[current=page]:text-ink @3xl:px-3"
+          title={LEGAL_CRUMB}
+          to={paths.legal()}
+        >
+          <span className="@3xl:hidden">
+            <DocumentIcon />
+          </span>
+          <span className="sr-only @3xl:not-sr-only">{LEGAL_CRUMB}</span>
+        </NavLink>
       </nav>
       <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-2 max-[21rem]:flex-none md:flex-none">
         <HeaderSearch />

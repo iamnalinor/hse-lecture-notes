@@ -41,6 +41,7 @@ from notes_build.common import (
     write_json,
 )
 from notes_build.html import build_html
+from notes_build.legal import build_legal_html, discover_legal
 from notes_build.site_data import write_site_data
 
 
@@ -278,8 +279,15 @@ def build_all(args: argparse.Namespace, failures: list[str]) -> list[str]:
     """Return warnings and append errors from individual targets to failures."""
     paths = BuildPaths.from_dirs(args.src, args.out)
     docs = discover(paths.src)
+    legal_docs = discover_legal(paths.src)
     index = build_index(paths, docs, args.jobs)
-    targets = select_targets(docs, args.only) if args.only else docs
+    if args.only:
+        all_targets = select_targets([*docs, *legal_docs], args.only)
+        targets = [d for d in all_targets if d.kind != "legal"]
+        legal_targets = [d for d in all_targets if d.kind == "legal"]
+    else:
+        targets = docs
+        legal_targets = legal_docs
     warnings: list[str] = []
     if not args.no_pdf:
         sheets = [
@@ -293,8 +301,11 @@ def build_all(args: argparse.Namespace, failures: list[str]) -> list[str]:
             warnings += doc_warnings
     if not args.no_html:
         metas = run_parallel("HTML", partial(build_html, paths), targets, args.jobs, failures)
+        legal_metas = run_parallel(
+            "HTML", partial(build_legal_html, paths), legal_targets, args.jobs, failures
+        )
         if not args.only:
-            write_site_data(paths, index, metas)
+            write_site_data(paths, index, metas, legal_metas)
     return warnings
 
 

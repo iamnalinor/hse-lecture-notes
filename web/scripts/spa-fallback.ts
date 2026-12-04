@@ -12,16 +12,9 @@ The same list of pages becomes `sitemap.xml` and `llms.txt` (with `robots.txt` b
 page gets its Markdown at `<path>.md`. Dates come from git: the first and the last commit of a page's
 source (a shallow clone has no history, then the pages carry no dates rather than wrong ones).
 */
-import {
-  COURSE_DOC_DESCRIPTIONS,
-  COURSE_DOC_ORDER,
-  COURSE_DOCS,
-  type CourseDocId,
-  courseDocTitle,
-} from "../src/domain/course-docs.ts";
-import { type CourseId, type CourseInfo, COURSES, findCourse } from "../src/domain/courses.ts";
-import { pdfFile } from "../src/domain/paths.ts";
-import { isPrepId, prepDescription, prepGoal } from "../src/domain/preps.ts";
+import { COURSE_DOC_ORDER, type CourseDocId } from "../src/domain/course-docs.ts";
+import { type CourseId, COURSES, findCourse } from "../src/domain/courses.ts";
+import { LEGAL_TITLE } from "../src/domain/legal.ts";
 import { CatalogSchema } from "../src/domain/schemas.ts";
 import {
   escapeHtml,
@@ -42,6 +35,7 @@ import {
 } from "../src/domain/seo.ts";
 import { commonCovers, type CourseContents } from "./og/common.ts";
 import { renderCards } from "./og/render.ts";
+import { coursePages, legalPages, newest, type SourceDates } from "./site-pages.ts";
 
 const dist = new URL("../dist/", import.meta.url);
 const repo = new URL("../../", import.meta.url);
@@ -49,8 +43,6 @@ const imageBase = process.env["PREVIEW_URL"];
 
 const git = (...args: string[]): string =>
   Bun.spawnSync(["git", ...args], { cwd: repo.pathname }).stdout.toString();
-
-type SourceDates = { readonly created: string; readonly modified: string };
 
 /** First and last commit date of every Markdown source, from one `git log` over the content folders. */
 const gitDates = (): Map<string, SourceDates> => {
@@ -68,6 +60,7 @@ const gitDates = (): Map<string, SourceDates> => {
     "theory",
     "prep",
     "program",
+    "legal",
   );
   // Newest commit first: the first date seen is the last change, the last one seen is the creation.
   for (const commit of log.split("\0").slice(1)) {
@@ -80,15 +73,6 @@ const gitDates = (): Map<string, SourceDates> => {
   return dates;
 };
 const sourceDates = gitDates();
-const withDates = (page: SitePage): SitePage => {
-  const known = page.source === undefined ? undefined : sourceDates.get(page.source);
-  return known === undefined ? page : { ...page, ...known };
-};
-const newest = (pages: readonly SitePage[]): string | undefined =>
-  pages
-    .map((page) => page.modified)
-    .filter((date) => date !== undefined)
-    .toSorted((a, b) => Date.parse(b) - Date.parse(a))[0];
 
 const shell = await Bun.file(new URL("index.html", dist)).text();
 
@@ -208,50 +192,6 @@ const contents = new Map<CourseId, CourseContents>(
   ),
 );
 
-/** Pages of one course, the course page first. */
-const coursePages = ({ id: course, name, summary }: CourseInfo): SitePage[] => {
-  const coursePage: SitePage = {
-    crumbs: [],
-    description: `Конспекты лекций по курсу «${name}», ПИ ФКН ВШЭ 2026/27. ${summary}`,
-    image: course,
-    name,
-    pdf: undefined,
-    route: course,
-    source: undefined,
-  };
-  const inCourse = { crumbs: [{ name, route: course }], image: course };
-  // The document's name is the same in every course, so the course name is the cover's title.
-  const docs = (contents.get(course)?.docs ?? []).map((doc) => ({
-    ...inCourse,
-    cover: { note: COURSE_DOCS[doc], title: name },
-    description: `${name}: ${COURSE_DOC_DESCRIPTIONS[doc]}`,
-    name: courseDocTitle(name, doc),
-    pdf: `pdf/${pdfFile(course, doc)}`,
-    route: `${course}/${doc}`,
-    source: `${doc}/${course}.md`,
-  }));
-  const preps = (catalog.preps[course] ?? []).map(({ id, title }) => ({
-    ...inCourse,
-    cover: { note: name, title: isPrepId(id) && !id.startsWith("quiz-") ? prepGoal(id) : title },
-    description: `${name}: ${prepDescription(id)}`,
-    name: title,
-    pdf: `pdf/${pdfFile(course, id)}`,
-    route: `${course}/${id}`,
-    source: `prep/${course}/${id}.md`,
-  }));
-  const lectures = (catalog.lectures[course] ?? []).map(({ lecture, title, weekId }) => ({
-    ...inCourse,
-    cover: { note: `${name} · Лекция ${String(lecture)}`, title },
-    description: `Конспект лекции ${String(lecture)} по курсу «${name}» (ПИ ФКН ВШЭ): ${title}`,
-    name: `${name}, лекция ${String(lecture)}: ${title}`,
-    pdf: `pdf/${pdfFile(course, weekId)}`,
-    route: `${course}/${weekId}`,
-    source: `notes/${course}/${weekId}.md`,
-  }));
-  const children = [...lectures, ...docs, ...preps].map((page) => withDates(page));
-  return [{ ...coursePage, modified: newest(children) }, ...children];
-};
-
 const lectureNeighbours = (
   lectures: readonly SitePage[],
   at: number,
@@ -279,10 +219,14 @@ const markdownOf = async (page: SitePage, children: readonly SitePage[]): Promis
   ].join("\n");
 };
 
-const sections: LlmsSection[] = COURSES.map((course) => ({
-  pages: coursePages(course),
-  title: course.name,
-}));
+const legalSection = legalPages(catalog, sourceDates);
+const sections: LlmsSection[] = [
+  ...COURSES.map((course) => ({
+    pages: coursePages(course, { catalog, contents, dates: sourceDates }),
+    title: course.name,
+  })),
+  ...(legalSection.length > 0 ? [{ pages: legalSection, title: LEGAL_TITLE }] : []),
+];
 const pages = sections.flatMap((section) => section.pages);
 await renderCards([
   ...commonCovers(contents, dist),

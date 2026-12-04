@@ -18,7 +18,7 @@ describe("cover offer line", () => {
       algebra: { docs: ["theory", "program"], preps: ["kr1", "exam1"] },
       calculus: {
         docs: ["theory", "program"],
-        preps: ["kr1", "kr2", "colloq1", "quiz-limits", "quiz-o-symbols"],
+        preps: ["kr1", "kr2", "colloq1", "quiz_limits", "quiz_o_symbols"],
       },
     });
     expect(covers.get("/dist/og/algebra.png")).toBe("Теория · ПУД · подготовка к КР и экзамену");

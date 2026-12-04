@@ -12,12 +12,14 @@ import {
 } from "#web/api/queries.ts";
 import { findCourse } from "#web/domain/courses.ts";
 import { resolveLecture } from "#web/domain/lectures.ts";
+import { LEGAL_SCOPE } from "#web/domain/legal.ts";
 import { PREP_IDS } from "#web/domain/preps.ts";
 
 import { AppShell, ShellFallback } from "./app-shell.tsx";
 import {
   LegacyGlossaryRedirect,
   LegacyPdfRedirect,
+  LegacyQuizRedirect,
   LegacyTheoryRedirect,
 } from "./legacy-redirect.tsx";
 import { RouteError } from "./route-error.tsx";
@@ -28,6 +30,8 @@ const PAGES = {
   course: async () => await import("#web/features/course/page.tsx"),
   home: async () => await import("#web/features/home/page.tsx"),
   lecture: async () => await import("#web/features/lecture/page.tsx"),
+  legal: async () => await import("#web/features/legal/page.tsx"),
+  legalDoc: async () => await import("#web/features/legal/doc-page.tsx"),
   prep: async () => await import("#web/features/prep/page.tsx"),
   program: async () => await import("#web/features/program/page.tsx"),
   theory: async () => await import("#web/features/theory/page.tsx"),
@@ -35,9 +39,9 @@ const PAGES = {
 
 type PageData = (args: LoaderFunctionArgs) => Promise<null>;
 
-const page = (path: string, load: Page, data: PageData): RouteObject => ({
+const page = (path: string, load: Page, data?: PageData): RouteObject => ({
   lazy: async () => await load(),
-  loader: data,
+  ...(data !== undefined && { loader: data }),
   path,
 });
 
@@ -86,6 +90,15 @@ const pageData = (queryClient: QueryClient) => {
       return course === undefined || docId === undefined ? null : await doc(course, docId);
     },
     home: async () => await settle(queryClient.query(curriculumQuery)),
+    legalDoc: async ({ params }: LoaderFunctionArgs) => {
+      const slug = params["docId"];
+      return slug === undefined
+        ? null
+        : await settle(
+            queryClient.query(docMetaQuery(LEGAL_SCOPE, slug)),
+            queryClient.query(fragmentQuery(LEGAL_SCOPE, slug)),
+          );
+    },
     lecture: async ({ params }: LoaderFunctionArgs) => {
       const course = courseId(params);
       if (course === undefined) {
@@ -107,12 +120,16 @@ export const appRoutes = (queryClient: QueryClient): RouteObject[] => {
       loader: async () => await loadSharedData(queryClient),
       children: [
         { index: true, lazy: async () => await PAGES.home(), loader: data.home },
+        page("legal", PAGES.legal),
+        page("legal/:docId", PAGES.legalDoc, data.legalDoc),
         page(":course", PAGES.course, data.course),
         page(":course/theory", PAGES.theory, data.courseDoc),
         page(":course/program", PAGES.program, data.courseDoc),
         { Component: LegacyTheoryRedirect, path: ":course/registry" },
         { Component: LegacyPdfRedirect, path: "pdf/:file" },
         { Component: LegacyGlossaryRedirect, path: ":course/glossary" },
+        { Component: LegacyQuizRedirect, path: ":course/quiz-limits" },
+        { Component: LegacyQuizRedirect, path: ":course/quiz-o-symbols" },
         ...PREP_IDS.map((id) => page(`:course/${id}`, PAGES.prep, data.courseDoc)),
         page(":course/:weekId", PAGES.lecture, data.lecture),
       ],

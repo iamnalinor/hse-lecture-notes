@@ -27,7 +27,9 @@ main :where([id]) {
 }
 .ai-toc {
   top: var(--top-bar-height);
-  max-height: calc(100dvh - var(--top-bar-height));
+  max-height: calc(100dvh - var(--top-bar-height) - 1.25rem);
+  padding-bottom: 0.5rem;
+  scrollbar-width: none;
 }
 
 :root {
@@ -253,6 +255,11 @@ stray `text-sm` does nothing instead of adding an eleventh size.
   :root[data-scrollbars="classic"] ::-webkit-scrollbar-thumb:hover {
     background: var(--scroll-thumb-hover);
   }
+  :root[data-scrollbars="classic"] .ai-toc::-webkit-scrollbar,
+  .ai-toc::-webkit-scrollbar {
+    display: none;
+  }
+
   @supports not selector(::-webkit-scrollbar) {
     :root[data-scrollbars="classic"],
     :root[data-scrollbars="classic"] * {

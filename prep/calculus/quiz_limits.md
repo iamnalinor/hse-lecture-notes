@@ -14,14 +14,14 @@ highlight_from: 2026-11-27     # выделять цветом с пятницы
 
 # Задачи
 
-## 1. Замена множителей на эквивалентные и сдвиг точки {#sec:quiz-limits:equiv}
+## 1. Замена множителей на эквивалентные и сдвиг точки {#sec:quiz_limits:equiv}
 
 1. Сначала проверь тип неопределенности: заменять на эквивалентные имеет смысл, когда множители стремятся к $0$ (таблица [-@prop:lec09:table] и следствие [-@cor:lec11:arc-limits]: при $u \to 0$ имеем $\sin u \sim \operatorname{tg} u \sim \arcsin u \sim \operatorname{arctg} u \sim \ln(1 + u) \sim e^u - 1 \sim u$, $1 - \cos u \sim \frac{u^2}{2}$, $(1 + u)^\alpha - 1 \sim \alpha u$ при $\alpha \ne 0$, $a^u - 1 \sim u\ln a$ при $a > 0$, $a \ne 1$).
 2. Если $x \to x_0 \ne 0$, сделай замену $t = x - x_0 \to 0$ (теорема о пределе сложной функции [-@thm:lec07:composite]). Так $\ln x = \ln(1 + t) \sim t$ при $x \to 1$, $a^x - a = a(a^t - 1) \sim a t \ln a$, $\cos x = \sin(\frac{\pi}{2} - x) \sim \frac{\pi}{2} - x$ при $x \to \frac{\pi}{2}$.
 3. Заменяй на эквивалентные *только* множители в произведении и частном (теорема [-@thm:lec09:replacement]). Внутри композиции (например, $\operatorname{arctg}(\sin x)$ или $e^{\sin 3x} - 1$) применяй подстановку [-@prop:lec09:substitution], предварительно убедившись, что аргумент стремится к $0$ и отличен от нуля около точки.
 4. Разность или сумму в числителе или знаменателе сначала сверни в произведение (вынесение общего множителя, формула разности синусов/косинусов, $\sin 4x - 2\sin 2x = 2\sin 2x(\cos 2x - 1)$), и только потом заменяй множители.
 
-::: {.problem #prob:quiz-limits:equiv-zero}
+::: {.problem #prob:quiz_limits:equiv-zero}
 Вычисли предел
 $$\lim_{x \to 0} \frac{\ln(1 + \operatorname{tg}^2 3x)\,(e^{2x^2} - 1)}{\bigl(\sqrt{1 + 4x^2} - 1\bigr)\,(1 - \cos 2x)}.$$
 :::
@@ -33,7 +33,7 @@ $$\lim_{x \to 0} \frac{\ln(1 + \operatorname{tg}^2 3x)\,(e^{2x^2} - 1)}{\bigl(\s
 *Ответ:* $\dfrac92$.
 :::
 
-::: {.problem #prob:quiz-limits:equiv-shift}
+::: {.problem #prob:quiz_limits:equiv-shift}
 Вычисли предел
 $$\lim_{x \to 1} \frac{\bigl(1 - \cos(2x - 2)\bigr)\,\operatorname{arctg}(x^3 - 1)}{\ln x \cdot (3^x - 3)\,(x^2 - 1)}.$$
 :::
@@ -47,7 +47,7 @@ $$\lim_{x \to 1} \frac{\bigl(1 - \cos(2x - 2)\bigr)\,\operatorname{arctg}(x^3 - 
 
 Еще задачи: [-@prob:lec09:limits], [-@prob:lec09:equiv-shift-and-log], [-@prob:lec08:trig-shift], [-@prob:lec11:limits].
 
-## 2. Суммы и разности через $o$-разложения {#sec:quiz-limits:o-diff}
+## 2. Суммы и разности через $o$-разложения {#sec:quiz_limits:o-diff}
 
 1. В суммах и разностях нельзя молча заменять слагаемые на эквивалентные (замечание [-@rem:lec09:sums]): перепиши каждое слагаемое через $o$ по теореме [-@thm:lec09:equiv-o] ($f \sim g \Leftrightarrow f = g + o(g)$): при $u \to 0$ имеем $\sin u = u + o(u)$, $\operatorname{tg} u = u + o(u)$, $\arcsin u = u + o(u)$, $\operatorname{arctg} u = u + o(u)$, $\ln(1 + u) = u + o(u)$, $e^u = 1 + u + o(u)$, $(1 + u)^\alpha = 1 + \alpha u + o(u)$, $\cos u = 1 - \frac{u^2}{2} + o(u^2)$.
 2. Слагаемые более высокого порядка ($x^2, \operatorname{tg}^2 x$ рядом с $x$) сразу уходят в $o(x)$; внутри $\ln(\dots)$ выдели единицу (например, $\ln(x^2 + e^x) = \ln(1 + x + o(x))$). Если после приведения подобных старший член обнулился ($0 \cdot x + o(x)$), такого разложения мало — нужно алгебраическое преобразование (вынесение множителя, логарифм произведения, сопряженное).
@@ -55,7 +55,7 @@ $$\lim_{x \to 1} \frac{\bigl(1 - \cos(2x - 2)\bigr)\,\operatorname{arctg}(x^3 - 
 4. При $x \to \infty$ сделай замену $t = \frac1x \to 0$: выражения вида $\cos\frac{c}{x}$ или $a^{1/x}$ переходят в стандартные разложения около нуля.
 5. В конце раздели числитель и знаменатель на ведущую степень и примени $\frac{o(x^n)}{x^n} \to 0$ (замечание [-@rem:lec09:o-limit]).
 
-::: {.problem #prob:quiz-limits:o-roots}
+::: {.problem #prob:quiz_limits:o-roots}
 Вычисли предел
 $$\lim_{x \to 0} \frac{\sqrt[3]{1 + 6x} - \sqrt{1 + 2\sin x}}{\ln(1 + 5x) - \operatorname{tg} 2x}.$$
 :::
@@ -69,7 +69,7 @@ $$\lim_{x \to 0} \frac{(1 + 2x + o(x)) - (1 + x + o(x))}{(5x + o(x)) - (2x + o(x
 *Ответ:* $\dfrac13$.
 :::
 
-::: {.problem #prob:quiz-limits:o-infinity}
+::: {.problem #prob:quiz_limits:o-infinity}
 Вычисли предел
 $$\lim_{x \to \infty} x^2 \left(e^{3/x^2} - \cos \frac{2}{x}\right).$$
 :::
@@ -85,14 +85,14 @@ $$\lim_{t \to 0} \frac{(1 + 3t^2 + o(t^2)) - (1 - 2t^2 + o(t^2))}{t^2} = \lim_{t
 
 Еще задачи: [-@prob:lec09:o-sums-limits], [-@prob:lec09:main-part], [-@prob:lec08:classic], [-@prob:lec09:equiv-shift-and-log].
 
-## 3. Показательно-степенные пределы вида $1^\infty$ {#sec:quiz-limits:power-exp}
+## 3. Показательно-степенные пределы вида $1^\infty$ {#sec:quiz_limits:power-exp}
 
 1. Если в $f(x)^{g(x)}$ основание $f(x) \to 1$, а показатель $g(x) \to \infty$, это неопределенность $1^\infty$ (если $f \to A > 0$ и $g \to B \in \R$, неопределенности нет: предел равен $A^B$ по следствию [-@cor:lec11:power-limit]).
 2. Перепиши выражение через экспоненту: $f(x)^{g(x)} = e^{g(x)\ln f(x)}$ (при $f(x) > 0$ около точки).
 3. Выдели в основании единицу: $f(x) = 1 + \alpha(x)$, где $\alpha(x) = f(x) - 1 \to 0$. Если $\alpha(x) \ne 0$ около точки, замени $\ln(1 + \alpha(x)) \sim \alpha(x)$ (таблица [-@prop:lec09:table] и утверждение [-@prop:lec09:substitution]): предел показателя сводится к $\lim g(x)\bigl(f(x) - 1\bigr) = L$. (В точках, где $f(x) = 1$, оба выражения $g\ln f$ и $g(f - 1)$ равны нулю.)
 4. Вычисли $L$ (эквивалентности, деление на старшую степень, сдвиг точки) и верни экспоненту (теорема [-@thm:lec11:exp]): при $L \in \R$ предел равен $e^L$, при $L = +\infty$ — $+\infty$, при $L = -\infty$ — $0$; если $g(f - 1) \to \infty$ без знака (например, $e^{1/x}$ при $x \to 0$), проверь односторонние пределы отдельно.
 
-::: {.problem #prob:quiz-limits:power-rational}
+::: {.problem #prob:quiz_limits:power-rational}
 Вычисли предел
 $$\lim_{x \to \infty} \left(\frac{2x^2 + 3}{2x^2 - 5}\right)^{x^2}.$$
 :::
@@ -107,7 +107,7 @@ $$\lim_{x \to \infty} x^2 \ln\!\left(1 + \frac{8}{2x^2 - 5}\right) = \lim_{x \to
 *Ответ:* $e^4$.
 :::
 
-::: {.problem #prob:quiz-limits:power-trig}
+::: {.problem #prob:quiz_limits:power-trig}
 Вычисли предел
 $$\lim_{x \to 0} \bigl(1 + \sin^2 3x\bigr)^{\frac{1}{\ln\cos 2x}}.$$
 :::

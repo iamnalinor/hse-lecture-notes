@@ -30,6 +30,7 @@ const open = (entry: string, synced: SyncedPart[] = []) => {
         },
       ],
     },
+    legal: { documents: [], groups: [] },
     preps: {},
     programs: [],
   });

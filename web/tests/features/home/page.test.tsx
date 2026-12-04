@@ -9,7 +9,12 @@ import { Component } from "#web/features/home/page.tsx";
 
 it("opens the home page from the small catalog without requesting the label index", () => {
   const client = new QueryClient();
-  client.setQueryData(catalogQuery.queryKey, { lectures: {}, preps: {}, programs: [] });
+  client.setQueryData(catalogQuery.queryKey, {
+    lectures: {},
+    legal: { documents: [], groups: [] },
+    preps: {},
+    programs: [],
+  });
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter>

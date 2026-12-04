@@ -9,7 +9,7 @@
 | `home.yaml` | `questions` — главная страница |
 | `<course>.yaml` | `course` — страница курса; `docs` — словарь `id страницы → вопросы` |
 
-Id страницы — имя файла без `.md`: лекция `01_sep03_matrices`, подготовка `kr1`, `exam1`, `colloq1`, `quiz-limits`, а также `theory` и `program`. Файл есть в `notes/<course>/`, `prep/<course>/`, `theory/<course>.md` или `program/<course>.md`.
+Id страницы — имя файла без `.md`: лекция `01_sep03_matrices`, подготовка `kr1`, `exam1`, `colloq1`, `quiz_limits`, а также `theory` и `program`. Файл есть в `notes/<course>/`, `prep/<course>/`, `theory/<course>.md` или `program/<course>.md`.
 
 ## Как писать вопросы
 

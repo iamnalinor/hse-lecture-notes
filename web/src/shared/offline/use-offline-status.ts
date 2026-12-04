@@ -7,7 +7,7 @@ import {
   isOfflineSupported,
   readCachedHashes,
 } from "#web/api/offline-cache.ts";
-import { countSavedNotes, type OfflineCount } from "#web/domain/offline.ts";
+import { countSavedDocs, type OfflineCount } from "#web/domain/offline.ts";
 
 import { whenOnOwnWorker } from "./sw-registration.ts";
 import { useIsSavingInBackground } from "./use-background-download.ts";
@@ -93,7 +93,7 @@ const downloadState = (
   return { kind: isBackground ? "background" : "idle" };
 };
 
-/** Saved lecture notes (only up-to-date copies count) and the «download everything» action. */
+/** Saved documents and the «download everything» action. */
 export const useOfflineStatus = (): OfflineStatus => {
   const client = useQueryClient();
   const isControlled = useIsControlled();
@@ -114,7 +114,7 @@ export const useOfflineStatus = (): OfflineStatus => {
     queryFn: async () =>
       manifest === undefined
         ? undefined
-        : countSavedNotes(manifest, await readCachedHashes(manifest)),
+        : countSavedDocs(manifest, await readCachedHashes(manifest)),
     queryKey: [...COUNT_KEY, manifest?.version],
     throwOnError: false,
   }).data;

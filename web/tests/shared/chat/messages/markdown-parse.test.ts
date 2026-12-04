@@ -34,12 +34,12 @@ it("keeps multiline items and blank-separated list items together", () => {
 it("accepts standard TeX delimiters without treating display math as a material link", () => {
   expect(
     parseChatBlocks(
-      String.raw`Для \(f(x)>0\): \[f(x)^{g(x)}=e^{g(x)\ln f(x)}.\] См. [памятку](/calculus/quiz-limits).`,
+      String.raw`Для \(f(x)>0\): \[f(x)^{g(x)}=e^{g(x)\ln f(x)}.\] См. [памятку](/calculus/quiz_limits).`,
     ),
   ).toEqual([
     { kind: "paragraph", value: "Для $f(x)>0$:" },
     { kind: "display-math", value: String.raw`f(x)^{g(x)}=e^{g(x)\ln f(x)}.` },
-    { kind: "paragraph", value: "См. [памятку](/calculus/quiz-limits)." },
+    { kind: "paragraph", value: "См. [памятку](/calculus/quiz_limits)." },
   ]);
 });
 

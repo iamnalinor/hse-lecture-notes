@@ -53,7 +53,12 @@ const calculusOn = (day: string) => {
     </Routes>,
     {
       route: "/calculus",
-      catalog: { lectures: { calculus: LECTURES }, preps: { calculus: PREPS }, programs: [] },
+      catalog: {
+        lectures: { calculus: LECTURES },
+        legal: { documents: [], groups: [] },
+        preps: { calculus: PREPS },
+        programs: [],
+      },
     },
   );
 };
@@ -70,7 +75,12 @@ const page = (programs: readonly string[]) => {
     </Routes>,
     {
       route: "/discrete",
-      catalog: { lectures: { discrete: [] }, preps: {}, programs: [...programs] },
+      catalog: {
+        lectures: { discrete: [] },
+        legal: { documents: [], groups: [] },
+        preps: {},
+        programs: [...programs],
+      },
     },
   );
 };

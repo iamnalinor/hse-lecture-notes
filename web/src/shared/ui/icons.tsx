@@ -1,5 +1,21 @@
 type IconProps = { readonly size?: number };
 
+export const DocumentIcon = ({ size = 20 }: IconProps) => (
+  <svg
+    aria-hidden="true"
+    fill="none"
+    height={size}
+    stroke="currentColor"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    strokeWidth="1.5"
+    viewBox="0 0 24 24"
+    width={size}
+  >
+    <path d="M7 3h7l4 4v14H7zM14 3v5h4M10 12h5m-5 4h5" />
+  </svg>
+);
+
 const Svg = ({ children, size = 18 }: IconProps & { readonly children: React.ReactNode }) => (
   <svg
     aria-hidden="true"

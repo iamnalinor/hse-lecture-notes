@@ -332,6 +332,7 @@ export default defineConfig([
             "^ref$",
             "^ref-preview$",
             "^prose-notes$",
+            "^hse-(?:legal-prose|clause(?:-(?:numbered|term|num|body))?)$",
             "^math-display$",
             "^math-inline$",
             "^flash$",

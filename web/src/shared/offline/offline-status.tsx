@@ -1,4 +1,4 @@
-import { formatSize, plural } from "#web/domain/text.ts";
+import { formatSize } from "#web/domain/text.ts";
 import { DownloadIcon } from "#web/shared/ui/icons.tsx";
 
 import { type DownloadState, useOfflineStatus } from "./use-offline-status.ts";
@@ -13,7 +13,7 @@ const progressText = (download: DownloadState): string | undefined => {
       return `Скачиваем… ${String(percent(download.done, download.total))}%`;
     }
     case "background": {
-      return "Сохраняем остальные в фоне…";
+      return "Сохраняем в фоне…";
     }
     case "failed": {
       return download.message;
@@ -43,33 +43,22 @@ const DownloadButton = ({ missingBytes, onClick }: DownloadButtonProps) => (
   </button>
 );
 
-/**
-Footer line: how many lecture notes open without internet, and a button to save the rest (with
-the traffic it costs). On
-Wi-Fi the rest is saved in the background (the counter grows as files arrive). While anything is
-being saved, its progress stands in the button's place: the footer does not reflow.
-*/
+/** Offline availability and the action or progress of downloading the remaining files. */
 export const OfflineStatus = () => {
   const { canDownload, count, download, startDownload } = useOfflineStatus();
   if (count === undefined) {
     return null;
   }
   const isEverything = count.saved === count.total;
-  // With every note saved, the background run only tops up theory and glossaries: no need to say.
   const progress =
     isEverything && download.kind === "background" ? undefined : progressText(download);
   // While saving, the progress takes the button's place; after a failure, both: the reason and a retry.
   const canRetry =
     canDownload && !isEverything && (progress === undefined || download.kind === "failed");
   return (
-    // Keep the status on one line by showing the item noun only to screen readers on phones.
     <span className="flex min-h-11 w-full flex-nowrap items-center justify-between gap-x-3 sm:inline-flex sm:w-auto sm:justify-start">
       <span className="min-w-0 whitespace-nowrap">
-        Офлайн: {count.saved} из {count.total}
-        <span className="max-sm:sr-only">
-          {" "}
-          {plural(count.total, ["конспекта", "конспектов", "конспектов"])}
-        </span>
+        {isEverything ? "Доступно офлайн" : "Офлайн"}
       </span>
       {progress !== undefined && (
         // In the button's place while saving, so the footer keeps its lines.

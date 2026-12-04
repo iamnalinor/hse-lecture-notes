@@ -21,7 +21,8 @@ from search_stemmer import tokenize_and_stem
 
 VECTORIZE_FREE_MAX_VECTORS = 4800  # hard Free cap is 4882 @ 1024 dim (5M stored dimensions)
 
-# Priority order for vectorization if the corpus approaches the Vectorize Free ceiling
+# Priority order for vectorization if the corpus approaches the Vectorize Free ceiling.
+# Legal document sections sit below course notes so future lectures are never evicted.
 VECTORIZE_PRIORITY = {
     "theorem": 1,
     "definition": 1,
@@ -34,6 +35,7 @@ VECTORIZE_PRIORITY = {
     "example": 3,
     "section": 4,
     "remark": 5,
+    "legal_section": 6,
 }
 
 Reference = tuple[str, str]  # (from_block_id, to_block_id)
@@ -70,6 +72,7 @@ class IndexedBlock:
     lemmas: str
     content_hash: str
     vectorize_candidate: bool = True
+    vectorize_eligible: bool = True
 
 
 Corpus = tuple[list[IndexedDocument], list[IndexedBlock], list[Reference]]
@@ -353,6 +356,164 @@ def parse_markdown_document(
     return doc, parser.blocks, _cross_references(parser.blocks, parser.source_refs)
 
 
+_CLAUSE_OPEN_RE = re.compile(r"^:::\s*\{\.clause\s+#([a-zA-Z0-9_:-]+)(.*?)\}\s*$")
+_ATTR_NUMBER_RE = re.compile(r'number="([^"]*)"')
+_ATTR_TERM_RE = re.compile(r'term="([^"]*)"')
+
+
+def _legal_clause_label(attrs: str, anchor: str) -> str:
+    if (number := _ATTR_NUMBER_RE.search(attrs)) and number.group(1):
+        return f"П. {number.group(1)}"
+    if (term := _ATTR_TERM_RE.search(attrs)) and term.group(1):
+        return term.group(1)
+    return anchor
+
+
+def _discover_legal_files(root: Path) -> list[tuple[Path, dict[str, Any], int]]:
+    manifest_path = root / "legal" / "manifest.yaml"
+    if not manifest_path.exists():
+        return []
+    manifest = yaml.safe_load(manifest_path.read_text(encoding="utf-8")) or {}
+    found: list[tuple[Path, dict[str, Any], int]] = []
+    for order_idx, entry in enumerate(manifest.get("documents", []), start=1):
+        slug = str(entry["slug"])
+        path = root / "legal" / f"{slug}.md"
+        if path.is_file():
+            found.append((path, entry, order_idx))
+    return found
+
+
+def parse_legal_document(
+    path: Path, entry: dict[str, Any], order_index: int
+) -> tuple[IndexedDocument, list[IndexedBlock]]:
+    """Parse one `legal/<slug>.md`: per-clause FTS5 blocks + section-level vector blocks."""
+    meta, body = _split_front_matter(path.read_text(encoding="utf-8"))
+    slug = str(entry["slug"])
+    short_title = str(entry.get("short_title") or meta.get("short_title") or slug).strip()
+    official_title = str(meta.get("title") or short_title).strip()
+    date = str(meta["date"]) if meta.get("date") is not None else None
+    aliases_text = " ".join(str(a) for a in (entry.get("aliases") or []))
+
+    lines = body.splitlines()
+    heading_ids = iter(_heading_ids(lines))
+    outline: list[dict[str, Any]] = []
+    blocks: list[IndexedBlock] = []
+
+    sec_id: str | None = None
+    sec_title = short_title
+    sec_chunks: list[str] = []
+
+    open_clause_id: str | None = None
+    open_clause_label = ""
+    open_clause_lines: list[str] = []
+
+    def add_block(
+        *,
+        block_id: str,
+        block_kind: str,
+        anchor_id: str,
+        section_id: str | None,
+        title: str,
+        text: str,
+        vectorize: bool,
+    ) -> None:
+        trimmed = text.strip()
+        if vectorize:
+            trimmed = trimmed[:_MAX_FIELD_CHARS]
+        blocks.append(
+            IndexedBlock(
+                id=block_id,
+                course="legal",
+                doc_kind="legal",
+                doc_id=slug,
+                doc_order=order_index,
+                block_order=len(blocks) + 1,
+                block_kind=block_kind,
+                anchor_id=anchor_id,
+                section_id=section_id,
+                title=title,
+                statement_tex=trimmed,
+                proof_tex="",
+                lemmas=_lemmas(title, sec_title, trimmed, aliases_text),
+                content_hash=_content_hash(block_id, title, trimmed),
+                vectorize_candidate=vectorize,
+                vectorize_eligible=vectorize,
+            )
+        )
+
+    def flush_clause() -> None:
+        nonlocal open_clause_id, open_clause_label, open_clause_lines
+        if open_clause_id is None:
+            return
+        text = "\n".join(open_clause_lines).strip()
+        if text:
+            label = f"{open_clause_label} · {short_title}" if open_clause_label else short_title
+            add_block(
+                block_id=f"legal:{slug}#{open_clause_id}",
+                block_kind="clause",
+                anchor_id=open_clause_id,
+                section_id=sec_id,
+                title=label,
+                text=text,
+                vectorize=False,
+            )
+            prefix = f"[{open_clause_label}] " if open_clause_label else ""
+            sec_chunks.append(f"{prefix}{text}")
+        open_clause_id, open_clause_label, open_clause_lines = None, "", []
+
+    def flush_section() -> None:
+        nonlocal sec_chunks
+        combined = "\n\n".join(c for c in sec_chunks if c.strip()).strip()
+        if sec_id and len(combined) >= _MIN_SECTION_CHARS:
+            add_block(
+                block_id=f"legal:{slug}#{sec_id}",
+                block_kind="legal_section",
+                anchor_id=sec_id,
+                section_id=sec_id,
+                title=f"{short_title} — {sec_title}",
+                text=combined,
+                vectorize=True,
+            )
+        sec_chunks = []
+
+    for line in lines:
+        if open_m := _CLAUSE_OPEN_RE.match(line):
+            flush_clause()
+            anchor = open_m[1]
+            open_clause_id = anchor
+            open_clause_label = _legal_clause_label(open_m[2], anchor)
+        elif _DIV_CLOSE_RE.match(line) and open_clause_id is not None:
+            flush_clause()
+        elif open_clause_id is not None:
+            open_clause_lines.append(line)
+        elif heading_m := _HEADING_RE.match(line):
+            hid = next(heading_ids)
+            flush_section()
+            sec_id = hid
+            sec_title = heading_m.group(2).strip()
+            outline.append({"id": hid, "title": sec_title, "level": len(heading_m.group(1))})
+        elif line.strip() and not line.startswith("[^"):
+            sec_chunks.append(line)
+
+    flush_clause()
+    flush_section()
+    _dedupe_block_ids(blocks)
+
+    doc = IndexedDocument(
+        id=f"legal:legal:{slug}",
+        course="legal",
+        doc_kind="legal",
+        doc_id=slug,
+        order_index=order_index,
+        title=official_title,
+        date=date,
+        outline=outline,
+        body_tex=body.strip(),
+        content_hash=sha256_hex(json.dumps([official_title, date, order_index, outline, body.strip()])),
+    )
+    return doc, blocks
+
+
 def collect_corpus(
     root: Path,
     only_course: str | None = None,
@@ -375,6 +536,14 @@ def collect_corpus(
             all_blocks.append(block)
         pending_refs.extend((course, doc_id, source_ids[src], dst) for src, dst in refs)
 
+    for path, entry, order_index in _discover_legal_files(root):
+        doc, blocks = parse_legal_document(path, entry, order_index)
+        docs.append(doc)
+        for block in blocks:
+            canonical = "block:" + sha256_hex(json.dumps(["legal", doc.doc_id, block.id]))
+            block.id = canonical
+            all_blocks.append(block)
+
     all_refs: list[Reference] = []
     outgoing: dict[str, list[str]] = {}
     for course, doc_id, src, anchor in pending_refs:
@@ -388,8 +557,9 @@ def collect_corpus(
             json.dumps([dataclasses.asdict(block), sorted(outgoing.get(block.id, []))])
         )
 
-    if len(all_blocks) > max_vectorize:
-        by_priority = sorted(all_blocks, key=lambda b: (VECTORIZE_PRIORITY.get(b.block_kind, 9), b.id))
+    eligible = [b for b in all_blocks if b.vectorize_eligible]
+    if len(eligible) > max_vectorize:
+        by_priority = sorted(eligible, key=lambda b: (VECTORIZE_PRIORITY.get(b.block_kind, 9), b.id))
         for block in by_priority[max_vectorize:]:
             block.vectorize_candidate = False
 

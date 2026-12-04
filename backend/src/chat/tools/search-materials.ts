@@ -1,16 +1,17 @@
-import { findBlockByExactId, type BlockScope, type SearchBlockRow } from "../../course-repo";
 import type { CodexFunctionTool } from "../../types";
+import type { ToolArgs, ToolExecutionContext, ToolResult } from "./types";
+
+import { type BlockScope, findBlockByExactId, type SearchBlockRow } from "../../course-repo";
 import { courseArg, optionalStringArg } from "./args";
 import { ownTitle, readableLabel } from "./block-label";
 import { classifyChronology } from "./chronology";
 import { fuseRankings, searchFts, searchPreparationPages, searchVectors } from "./search-retrieval";
-import type { ToolArgs, ToolExecutionContext, ToolResult } from "./types";
 
 export const SEARCH_MATERIALS_TOOL: CodexFunctionTool = {
   type: "function",
   name: "search_materials",
   description:
-    "Гибридный поиск (FTS5 + семантика) по определениям, теоремам, леммам, задачам, примерам и разделам конспектов. Для квизов и других проверочных работ также ищет страницы подготовки по каталогу, возвращая дату, ссылку и doc_id для read_document. Возвращает подходящие блоки: ref (адрес /курс/документ#метка — это и ссылка для ответа, и id для read_block), тип, заголовок, фрагмент и метку chronology. Разделов в выдаче не больше двух.",
+    "Гибридный поиск (FTS5 + семантика) по определениям, теоремам, леммам, задачам, примерам, разделам конспектов и официальным документам ВШЭ (course='legal': ПОПАТКУС, отчисление, академ, переводы, ПУД, плагиат и ИИ, стипендии, скидки, стоимость, переход на бюджет). Для квизов и других проверочных работ также ищет страницы подготовки по каталогу. Возвращает подходящие блоки: ref (адрес /курс/документ#метка — это и ссылка для ответа, и id для read_block), тип, заголовок, фрагмент и метку chronology. Разделов конспектов в выдаче не больше двух.",
   parameters: {
     type: "object",
     properties: {
@@ -21,11 +22,11 @@ export const SEARCH_MATERIALS_TOOL: CodexFunctionTool = {
       course: {
         type: "string",
         description:
-          "Алгебра — algebra, матанализ (матан) — calculus, дискретная математика — discrete, алгоритмы — aiya. all — все курсы.",
+          "Алгебра — algebra, матанализ (матан) — calculus, дискретная математика — discrete, алгоритмы — aiya, официальные документы ВШЭ — legal, all — все материалы.",
       },
       doc_kind: {
         type: "string",
-        enum: ["lecture", "theory", "prep", "program"],
+        enum: ["lecture", "theory", "prep", "program", "legal"],
         description: "Опциональный фильтр по типу документа.",
       },
       block_kind: {
@@ -42,6 +43,8 @@ export const SEARCH_MATERIALS_TOOL: CodexFunctionTool = {
           "remark",
           "ticket",
           "section",
+          "clause",
+          "legal_section",
         ],
         description: "Опциональный фильтр по типу блока.",
       },
@@ -52,7 +55,7 @@ export const SEARCH_MATERIALS_TOOL: CodexFunctionTool = {
 };
 
 function isExactBlockIdQuery(q: string): boolean {
-  return /^[a-z]+:[a-z0-9_:-]+$/i.test(q.trim());
+  return /^[a-z]+:[\w:-]+$/i.test(q.trim());
 }
 
 function materialLink(row: { course: string; doc_id: string; anchor_id: string }): string {
@@ -63,13 +66,18 @@ function materialLink(row: { course: string; doc_id: string; anchor_id: string }
 function snippetOf(row: SearchBlockRow): string {
   const max = row.block_kind === "section" ? 200 : 420;
   const chars = Array.from(row.statement_tex);
-  return chars.length > max ? `${chars.slice(0, max - 1).join("").trimEnd()}…` : row.statement_tex;
+  return chars.length > max
+    ? `${chars
+        .slice(0, max - 1)
+        .join("")
+        .trimEnd()}…`
+    : row.statement_tex;
 }
 
 /**
- * One hit. `ref` (`/course/doc_id#anchor`) is both the link for the answer and the id for `read_block`:
- * it replaces the hashed id, the anchor, the course, the document and its kind.
- */
+One hit. `ref` (`/course/doc_id#anchor`) is both the link for the answer and the id for `read_block`:
+it replaces the hashed id, the anchor, the course, the document and its kind.
+*/
 function formatSearchItem(ctx: ToolExecutionContext, row: SearchBlockRow) {
   return {
     ref: materialLink(row),
@@ -86,7 +94,7 @@ async function findExactIdMatch(
   query: string,
   args: ToolArgs,
   scope: BlockScope,
-): Promise<ToolResult | null> {
+): Promise<null | ToolResult> {
   const exact = await findBlockByExactId(ctx.db, query, scope.course, ctx.currentDocId);
   const explicitCourse = optionalStringArg(args, "course") ? scope.course : null;
   const inScope =
@@ -94,7 +102,9 @@ async function findExactIdMatch(
     (!explicitCourse || explicitCourse === "all" || exact.course === explicitCourse) &&
     (!scope.docKind || exact.doc_kind === scope.docKind) &&
     (!scope.blockKind || exact.block_kind === scope.blockKind);
-  if (!exact || !inScope) return null;
+  if (!exact || !inScope) {
+    return null;
+  }
   return {
     output: JSON.stringify({
       results: [formatSearchItem(ctx, exact)],
@@ -130,7 +140,9 @@ export async function runSearchMaterials(
 
   if (isExactBlockIdQuery(query)) {
     const exact = await findExactIdMatch(ctx, query, args, scope);
-    if (exact) return exact;
+    if (exact) {
+      return exact;
+    }
   }
 
   const ftsRows = await searchFts(ctx, query, scope);
@@ -162,7 +174,7 @@ export async function runSearchMaterials(
       state: "done",
       res: visible.map((hit) => hit.label),
       links: visible.map((hit) => hit.url),
-      ...(more > 0 ? { more } : {}),
+      ...(more > 0 && { more }),
     },
   };
 }

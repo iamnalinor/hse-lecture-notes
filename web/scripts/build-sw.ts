@@ -73,7 +73,7 @@ const docsOf = (paths: readonly string[]): OfflineDoc[] => {
       continue;
     }
     const id = `${groups["course"]}/${doc}`;
-    const entry = byId.get(id) ?? { files: [], kind: offlineDocKind(doc) };
+    const entry = byId.get(id) ?? { files: [], kind: offlineDocKind(doc, groups["course"]) };
     entry.files.push(file);
     byId.set(id, entry);
   }

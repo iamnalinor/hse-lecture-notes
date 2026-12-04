@@ -10,8 +10,9 @@ import { tocItems, TocList, useIsWideToc } from "./document.tsx";
 import { useActiveSection } from "./use-active-section.ts";
 
 type Props = {
-  readonly caption: string;
-  readonly minutes: number;
+  readonly caption?: string | undefined;
+  readonly hasProgress?: boolean;
+  readonly minutes?: number | undefined;
   readonly toc: readonly TocItem[];
 };
 
@@ -21,12 +22,14 @@ read and how far along the reader is, and opens the table of contents as a sheet
 back bar after a reference jump is shown (`app.css`): both live at the bottom edge. The page mounts
 the side-column `DocToc` only on wide screens, so this is the page's one `useActiveSection`.
 */
-export const TocSheet = ({ caption, minutes, toc }: Props) => {
+export const TocSheet = ({ caption, hasProgress = false, minutes, toc }: Props) => {
   const isWide = useIsWideToc();
-  return isWide ? null : <Sheet caption={caption} minutes={minutes} toc={toc} />;
+  return isWide ? null : (
+    <Sheet caption={caption} hasProgress={hasProgress} minutes={minutes} toc={toc} />
+  );
 };
 
-const Sheet = ({ caption, minutes, toc }: Props) => {
+const Sheet = ({ caption, hasProgress = false, minutes, toc }: Props) => {
   const ref = useRef<HTMLDialogElement>(null);
   const [isOpen, setIsOpen] = useState(false);
   const sheetId = useId();
@@ -61,7 +64,7 @@ const Sheet = ({ caption, minutes, toc }: Props) => {
         >
           <MenuIcon size={16} />
           <span className="truncate font-semibold">
-            <TexText text={current?.text ?? caption} />
+            <TexText text={current?.text ?? caption ?? "Оглавление"} />
           </span>
           <span className="text-muted tabular-nums">{Math.round(progress * 100)}%</span>
         </button>
@@ -86,6 +89,7 @@ const Sheet = ({ caption, minutes, toc }: Props) => {
           <TocList
             active={active}
             caption={caption}
+            hasProgress={hasProgress}
             minutes={minutes}
             onNavigate={() => {
               ref.current?.close();

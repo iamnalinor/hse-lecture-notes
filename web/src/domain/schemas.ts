@@ -68,8 +68,69 @@ const PrepEntrySchema = z
   );
 export type PrepEntry = z.infer<typeof PrepEntrySchema>;
 
+const LegalAppendixSchema = z.object({
+  number: z.number().nullish(),
+  size: z.string().default(""),
+  title: z.string(),
+  url: z.string(),
+});
+export type LegalAppendix = z.infer<typeof LegalAppendixSchema>;
+
+const LegalGroupSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+});
+
+const LegalDocEntrySchema = z
+  .object({
+    adopted_date: z.string().nullish(),
+    aliases: z.array(z.string()).default([]),
+    effective_date: z.string().nullish(),
+    external_appendices: z.array(LegalAppendixSchema).default([]),
+    group: z.string(),
+    hse_url: z.string(),
+    last_amendment_date: z.string().nullish(),
+    official_title: z.string(),
+    scope_note: z.string().default(""),
+    short_title: z.string(),
+    slug: z.string(),
+    status: z.string().default("active"),
+    summary: z.string().default(""),
+  })
+  .transform(
+    ({
+      adopted_date: adoptedDate,
+      effective_date: effectiveDate,
+      external_appendices: externalAppendices,
+      hse_url: hseUrl,
+      last_amendment_date: lastAmendmentDate,
+      official_title: officialTitle,
+      scope_note: scopeNote,
+      short_title: shortTitle,
+      ...rest
+    }) => ({
+      ...rest,
+      ...(adoptedDate !== null && adoptedDate !== undefined && { adoptedDate }),
+      ...(effectiveDate !== null && effectiveDate !== undefined && { effectiveDate }),
+      externalAppendices,
+      hseUrl,
+      ...(lastAmendmentDate !== null && lastAmendmentDate !== undefined && { lastAmendmentDate }),
+      officialTitle,
+      scopeNote,
+      shortTitle,
+    }),
+  );
+export type LegalDocEntry = z.infer<typeof LegalDocEntrySchema>;
+
+const LegalCatalogSchema = z.object({
+  documents: z.array(LegalDocEntrySchema).default([]),
+  groups: z.array(LegalGroupSchema).default([]),
+});
+export type LegalCatalog = z.infer<typeof LegalCatalogSchema>;
+
 export const CatalogSchema = z.object({
   lectures: z.record(z.string(), z.array(LectureEntrySchema)),
+  legal: LegalCatalogSchema.default({ documents: [], groups: [] }),
   preps: z.record(z.string(), z.array(PrepEntrySchema)).default({}),
   /** Courses with a syllabus in `program/<course>.md`. */
   programs: z.array(z.string()).default([]),
@@ -117,7 +178,7 @@ export const DocMetaSchema = z
   .object({
     date: z.string().optional(),
     date_ru: z.string(),
-    kind: z.enum(["notes", "prep", "program", "theory"]),
+    kind: z.enum(["legal", "notes", "prep", "program", "theory"]),
     lecture: z.number(),
     title: z.string(),
     toc: z.array(TocItemSchema),
@@ -185,7 +246,7 @@ export const MacrosSchema = z.record(z.string(), z.string());
 const OfflineDocSchema = z.object({
   files: z.array(z.string()),
   id: z.string(),
-  kind: z.enum(["notes", "prep", "program", "theory"]),
+  kind: z.enum(["legal", "notes", "prep", "program", "theory"]),
 });
 
 export const OfflineManifestSchema = z.object({

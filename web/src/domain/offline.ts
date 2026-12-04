@@ -3,7 +3,7 @@ Paths are relative to the site base. The cached response's hash must match `file
 The worker downloads `precache` on install and caches `docs` as needed.
 Older manifests omit the gzip `sizes` used for download progress. */
 
-export type OfflineDocKind = "notes" | "prep" | "program" | "theory";
+export type OfflineDocKind = "legal" | "notes" | "prep" | "program" | "theory";
 
 export type OfflineDoc = {
   readonly files: readonly string[];
@@ -93,15 +93,12 @@ const missingBytes = (manifest: OfflineManifest, cached: CachedHashes): number |
     : missingDocFiles(manifest, cached).reduce((sum, path) => sum + (sizes[path] ?? 0), 0);
 };
 
-/** Lecture notes that are saved with their current content (outdated copies do not count). */
-export const countSavedNotes = (manifest: OfflineManifest, cached: CachedHashes): OfflineCount => {
-  const notes = manifest.docs.filter((doc) => doc.kind === "notes");
-  return {
-    missingBytes: missingBytes(manifest, cached),
-    saved: notes.filter((doc) => isDocFresh(manifest, cached, doc)).length,
-    total: notes.length,
-  };
-};
+/** Documents that are saved with their current content. */
+export const countSavedDocs = (manifest: OfflineManifest, cached: CachedHashes): OfflineCount => ({
+  missingBytes: missingBytes(manifest, cached),
+  saved: manifest.docs.filter((doc) => isDocFresh(manifest, cached, doc)).length,
+  total: manifest.docs.length,
+});
 
 /**
 Pages the app of this manifest can show, as paths under the site base without slashes at the ends:

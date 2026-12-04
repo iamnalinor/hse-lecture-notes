@@ -48,6 +48,7 @@ const openPdf = (entry: string) => {
         },
       ],
     },
+    legal: { documents: [], groups: [] },
     preps: {},
     programs: [],
   });

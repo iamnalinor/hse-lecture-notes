@@ -141,13 +141,13 @@ it("shows and copies the Markdown link of the current page", () => {
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
   state.messages = [];
   render(
-    <MemoryRouter initialEntries={["/calculus/quiz-o-symbols/"]}>
+    <MemoryRouter initialEntries={["/calculus/quiz_o_symbols/"]}>
       <QueryClientProvider client={new QueryClient()}>
         <ChatPanel />
       </QueryClientProvider>
     </MemoryRouter>,
   );
-  const url = `${globalThis.location.origin}/calculus/quiz-o-symbols.md`;
+  const url = `${globalThis.location.origin}/calculus/quiz_o_symbols.md`;
   expect(screen.getByText(url)).toBeInTheDocument();
   expect(
     screen.getByRole("group", { name: "Ссылка для ChatGPT, Claude и других агентов" }),

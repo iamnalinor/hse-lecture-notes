@@ -1,23 +1,21 @@
 import { Link } from "react-router";
 
-import { paths } from "#web/domain/paths.ts";
-
 type Props = {
-  readonly course: string;
-  readonly courseName: string;
   readonly current: string;
+  readonly parentName: string;
+  readonly parentTo: string;
 };
 
-/** Course → page crumbs above the title of a document page. */
-export const Crumbs = ({ course, courseName, current }: Props) => (
+/** Parent → page crumbs above the title of a document page. */
+export const Crumbs = ({ current, parentName, parentTo }: Props) => (
   <nav
     aria-label="Навигация"
     className="flex items-center gap-2 pt-8 text-footnote text-muted lg:pt-12"
   >
-    <Link className="text-muted no-underline" to={paths.course(course)}>
-      {courseName}
+    <Link className="text-muted no-underline hover:text-ink" to={parentTo}>
+      {parentName}
     </Link>
-    <span>/</span>
+    <span aria-hidden="true">/</span>
     <span className="text-ink">{current}</span>
   </nav>
 );

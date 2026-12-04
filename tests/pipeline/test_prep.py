@@ -226,7 +226,7 @@ def test_colloq_pdf(demo: Path):
     assert (demo / "build" / "pdf" / "algebra" / "colloq1.pdf").stat().st_size > 1_000
 
 
-def make_quiz(demo: Path, name: str = "quiz-o-symbols") -> Path:
+def make_quiz(demo: Path, name: str = "quiz_o_symbols") -> Path:
     src = (demo / "prep" / "algebra" / "kr1.md").read_text(encoding="utf-8")
     text = (
         src.replace(":kr1:", f":{name}:")
@@ -267,25 +267,25 @@ def test_quiz_builds(demo: Path):
     res = build(demo, "--no-pdf")
     assert res.returncode == 0, res.stderr
     site = demo / "build" / "site-data"
-    frag = (site / "algebra" / "quiz-o-symbols" / "fragment.html").read_text(encoding="utf-8")
-    assert 'id="prob:quiz-o-symbols:square"' in frag and 'href="#prob:quiz-o-symbols:square"' in frag
-    meta = json.loads((site / "algebra" / "quiz-o-symbols" / "meta.json").read_text(encoding="utf-8"))
+    frag = (site / "algebra" / "quiz_o_symbols" / "fragment.html").read_text(encoding="utf-8")
+    assert 'id="prob:quiz_o_symbols:square"' in frag and 'href="#prob:quiz_o_symbols:square"' in frag
+    meta = json.loads((site / "algebra" / "quiz_o_symbols" / "meta.json").read_text(encoding="utf-8"))
     assert meta["header_line"] == "ПИ ФКН ВШЭ 2026/27 · Алгебра · Подготовка к квизу 4 · 23.11–27.11.2026"
     courses = json.loads((site / "courses.json").read_text(encoding="utf-8"))
-    assert [p["id"] for p in courses["preps"]["algebra"]] == ["kr1", "quiz-o-symbols"]
+    assert [p["id"] for p in courses["preps"]["algebra"]] == ["kr1", "quiz_o_symbols"]
     quiz = courses["preps"]["algebra"][1]
     assert quiz["quiz_topic"] == "О-символика" and quiz["quiz_number"] == 4
     assert quiz["date"] == "2026-11-23" and quiz["active_until"] == "2026-11-27"
     assert "quiz_topic" not in courses["preps"]["algebra"][0]
     assert "quiz_number" not in courses["preps"]["algebra"][0]
     index = json.loads((site / "index.json").read_text(encoding="utf-8"))["algebra"]
-    assert not any(":quiz-o-symbols:" in k for k in index)
+    assert not any(":quiz_o_symbols:" in k for k in index)
 
 
 @pytest.mark.parametrize(
     "old,new,expected",
     [
-        ("#prob:quiz-o-symbols:square", "#prob:kr1:square", "labels look like type:quiz-o-symbols:slug"),
+        ("#prob:quiz_o_symbols:square", "#prob:kr1:square", "labels look like type:quiz_o_symbols:slug"),
         ("# О квизе", "# О контрольной", "the first section is «# О квизе»"),
         ('quiz_topic: "О-символика"\n', "", "front matter has no quiz_topic"),
     ],
@@ -309,7 +309,7 @@ def test_quiz_topic_only_on_quiz(demo: Path):
     assert "quiz_topic is for quizzes only" in res.stdout, res.stdout
 
 
-@pytest.mark.parametrize("name", ["quiz-unknown", "quiz1", "quiz"])
+@pytest.mark.parametrize("name", ["quiz_unknown", "quiz1", "quiz"])
 def test_quiz_unknown_name(demo: Path, name: str):
     make_quiz(demo, name)
     assert build(demo, "--no-pdf", "--no-html").returncode != 0

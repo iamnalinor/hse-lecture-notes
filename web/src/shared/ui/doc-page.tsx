@@ -4,34 +4,47 @@ import { Link } from "react-router";
 
 import type { PdfDoc } from "#web/domain/preps.ts";
 
+import { paths } from "#web/domain/paths.ts";
+
 import { BUTTON_SECONDARY } from "./button.ts";
 import { Crumbs } from "./crumbs.tsx";
 import { PdfLink } from "./pdf-link.tsx";
 
 type Props = {
+  readonly actions?: ReactNode;
   readonly aside?: ReactNode;
   readonly children: ReactNode;
   readonly course: string;
   readonly courseName: string;
   /** More PDFs next to the main one (cheatsheets of a test). */
   readonly downloads?: readonly PdfDoc[] | undefined;
+  /** Explicit page title; defaults to `{pageName}: {courseName.toLowerCase()}`. */
+  readonly heading?: string | undefined;
+  readonly jump?: undefined | { readonly hash: string; readonly label: string };
+  /** Metadata line shown on the left side of the header rule (e.g. effective dates). */
+  readonly meta?: ReactNode;
   readonly pageName: string;
+  /** Custom parent route for crumbs when the section is not a course. */
+  readonly parentTo?: string | undefined;
   /** Document id of the PDF; omit when the page has none. */
   readonly pdfDoc?: string;
-  readonly jump?: undefined | { readonly hash: string; readonly label: string };
 };
 
 const NO_DOWNLOADS: readonly PdfDoc[] = [];
 
-/** Frame of a course-wide document page: crumbs, title, optional sticky side column and PDF button. */
+/** Frame of a document page: crumbs, title, optional sticky side column and header metadata/actions. */
 export const DocPage = ({
+  actions,
   aside,
   children,
   course,
   courseName,
   downloads = NO_DOWNLOADS,
-  pageName,
+  heading,
   jump,
+  meta,
+  pageName,
+  parentTo,
   pdfDoc,
 }: Props) => (
   <div
@@ -42,12 +55,17 @@ export const DocPage = ({
     </div>
     <div className="min-w-0 pb-20">
       <header>
-        <Crumbs course={course} courseName={courseName} current={pageName} />
+        <Crumbs
+          current={pageName}
+          parentName={courseName}
+          parentTo={parentTo ?? paths.course(course)}
+        />
         <h1 className="mt-5.5 mb-4.5 text-title1 leading-[1.12] font-bold tracking-tight sm:text-large">
-          {pageName}: {courseName.toLowerCase()}
+          {heading ?? `${pageName}: ${courseName.toLowerCase()}`}
         </h1>
         <div className="flex flex-wrap items-center gap-x-5.5 gap-y-2.5 border-b border-rule pb-6 text-footnote text-muted">
-          {pdfDoc !== undefined && (
+          {meta}
+          {(pdfDoc !== undefined || actions !== undefined) && (
             <span className="ml-auto flex flex-wrap gap-2.5">
               {jump !== undefined && (
                 <Link className={BUTTON_SECONDARY} to={{ hash: jump.hash }}>
@@ -63,7 +81,8 @@ export const DocPage = ({
                   variant="button"
                 />
               ))}
-              <PdfLink course={course} docId={pdfDoc} variant="button" />
+              {pdfDoc !== undefined && <PdfLink course={course} docId={pdfDoc} variant="button" />}
+              {actions}
             </span>
           )}
         </div>

@@ -61,8 +61,8 @@ test("home → course → notes, search → a real result, quiz solutions and PD
   await result.click();
   await expect(page.getByRole("listbox")).toBeHidden();
   await expect(page.locator(".prose-notes")).toBeVisible();
-  await page.goto("/calculus/quiz-o-symbols");
-  const problem = page.locator('[id="prob:quiz-o-symbols:powers-points"]');
+  await page.goto("/calculus/quiz_o_symbols");
+  const problem = page.locator('[id="prob:quiz_o_symbols:powers-points"]');
   await expect(problem).toBeVisible();
   const parts = problem.locator("ul").first().locator(":scope > li");
   await expect(parts).toHaveCount(4);

@@ -9,9 +9,11 @@ import { useReadingProgress } from "../use-reading-progress.ts";
 import { useActiveSection } from "./use-active-section.ts";
 
 type Props = {
-  readonly caption: string;
-  /** Rough reading time of the whole document; without it there is no progress bar. */
-  readonly minutes?: number;
+  readonly caption?: string | undefined;
+  /** Show the «Прочитано N%» progress bar even without a reading-time estimate. */
+  readonly hasProgress?: boolean;
+  /** Rough reading time of the whole document; shows «~N мин осталось» beside the percentage. */
+  readonly minutes?: number | undefined;
   /** Called after a tap on an item: the folded phone version closes itself. */
   readonly onNavigate?: () => void;
   readonly toc: readonly TocItem[];
@@ -71,19 +73,40 @@ export const DocToc = (props: Props) => {
   return <TocList {...props} active={active} progress={progress} />;
 };
 
-export const TocList = ({ active, caption, minutes, onNavigate, progress, toc }: Props & State) => {
+export const TocList = ({
+  active,
+  caption,
+  hasProgress = false,
+  minutes,
+  onNavigate,
+  progress,
+  toc,
+}: Props & State) => {
   const items = tocItems(toc);
   const percent = Math.round(progress * 100);
   const ref = useRef<HTMLElement>(null);
 
   // A long list (a test prep) scrolls in its column or sheet: keep the active item in view.
   useEffect(() => {
-    ref.current?.querySelector('[aria-current="location"]')?.scrollIntoView({ block: "nearest" });
+    const item = ref.current?.querySelector('[aria-current="location"]');
+    const scroller = ref.current?.closest(".ai-toc, dialog");
+    if (item === undefined || item === null || scroller === undefined || scroller === null) {
+      return;
+    }
+    const row = item.getBoundingClientRect();
+    const view = scroller.getBoundingClientRect();
+    if (row.top < view.top) {
+      scroller.scrollTop += row.top - view.top;
+    } else if (row.bottom > view.bottom) {
+      scroller.scrollTop += row.bottom - view.bottom;
+    }
   }, [active]);
 
   return (
     <nav aria-label="Оглавление" ref={ref}>
-      <div className="mb-3 text-footnote font-semibold text-ink">{caption}</div>
+      {caption !== undefined && (
+        <div className="mb-3 text-footnote font-semibold text-ink">{caption}</div>
+      )}
       <ol className="m-0 list-none p-0 text-footnote/snug">
         {items.map((item) => (
           <li key={item.id}>
@@ -98,12 +121,13 @@ export const TocList = ({ active, caption, minutes, onNavigate, progress, toc }:
           </li>
         ))}
       </ol>
-      {minutes !== undefined && (
+      {(hasProgress || minutes !== undefined) && (
         <>
           <div className="my-4.5 h-px bg-rule" />
           <div className="text-footnote text-muted">
             Прочитано {percent}%
-            {percent < 100 &&
+            {minutes !== undefined &&
+              percent < 100 &&
               ` ·\u{A0}~${String(Math.max(1, Math.ceil(minutes * (1 - progress))))} мин осталось`}
             <div className="mt-2 h-0.75 overflow-hidden rounded-xs bg-rule">
               <div className="h-full bg-def" style={{ width: `${String(percent)}%` }} />

@@ -4,7 +4,7 @@ import {
   type CachedHashes,
   cacheNames,
   contentHash,
-  countSavedNotes,
+  countSavedDocs,
   fileWeight,
   isDocFresh,
   knownPages,
@@ -39,14 +39,21 @@ const MANIFEST: OfflineManifest = {
 const cached = (entries: Record<string, string>): CachedHashes => new Map(Object.entries(entries));
 
 describe("offline documents", () => {
-  it("counts only notes whose every file has the current hash", () => {
+  it("includes legal documents and counts only current copies", () => {
     const state = cached({
       "data/a/01/fragment.html": "h1",
       "data/a/01/meta.json": "m1",
       "data/a/02/fragment.html": "old",
       "data/a/02/meta.json": "m2",
     });
-    expect(countSavedNotes(MANIFEST, state)).toEqual({ missingBytes: 200, saved: 1, total: 2 });
+    const docs = MANIFEST.docs.map((doc) =>
+      doc.id === "a/02" ? { ...doc, kind: "legal" as const } : doc,
+    );
+    expect(countSavedDocs({ ...MANIFEST, docs }, state)).toEqual({
+      missingBytes: 200,
+      saved: 1,
+      total: 2,
+    });
   });
 
   it("weighs files by size, or equally without sizes", () => {
@@ -57,7 +64,7 @@ describe("offline documents", () => {
 
   it("leaves the size unknown for a manifest without sizes", () => {
     const { sizes: _sizes, ...withoutSizes } = MANIFEST;
-    expect(countSavedNotes(withoutSizes, cached({})).missingBytes).toBeUndefined();
+    expect(countSavedDocs(withoutSizes, cached({})).missingBytes).toBeUndefined();
   });
 
   it("treats a half-saved document as not saved", () => {

@@ -1,27 +1,28 @@
+import type { CodexFunctionTool } from "../../types";
+import type { ToolArgs, ToolExecutionContext, ToolResult } from "./types";
+
 import {
   type DocumentBlockRow,
   listCourseDocumentsCompact,
   listDocumentBlocks,
   readDocumentWithIntro,
 } from "../../course-repo";
-import type { CodexFunctionTool } from "../../types";
 import { courseArg, optionalStringArg } from "./args";
 import { classifyChronology } from "./chronology";
-import type { ToolArgs, ToolExecutionContext, ToolResult } from "./types";
 
 export const READ_DOCUMENT_TOOL: CodexFunctionTool = {
   type: "function",
   name: "read_document",
   description:
-    "Прочитать документ (лекцию, теорию, подготовку). Короткий документ приходит целиком. У длинного — оглавление: разделы и метки блоков без текста; затем читай нужный раздел с section_id или блок через read_block. Без doc_id — список документов курса.",
+    "Прочитать документ (лекцию, теорию, подготовку, официальный документ ВШЭ). Короткий документ приходит целиком. У длинного — оглавление: разделы и метки блоков без текста; затем читай нужный раздел с section_id или блок/пункт через read_block. Без doc_id — список документов курса или раздела legal.",
   parameters: {
     type: "object",
     properties: {
       course: {
         type: "string",
-        enum: ["algebra", "calculus", "discrete", "aiya"],
+        enum: ["algebra", "calculus", "discrete", "aiya", "legal"],
         description:
-          "Код курса: calculus — математический анализ (матан), algebra — алгебра, discrete — дискретная математика, aiya — алгоритмы.",
+          "Код курса или раздела: calculus — математический анализ (матан), algebra — алгебра, discrete — дискретная математика, aiya — алгоритмы, legal — официальные документы ВШЭ.",
       },
       doc_id: { type: "string", description: "ID документа (например, 07_oct16_primes_fta)." },
       section_id: { type: "string", description: "Опциональный ID раздела внутри документа." },
@@ -53,16 +54,18 @@ const tocHint = (course: string, docId: string) =>
 /** Adds `item` to `list` when `result` still fits in `budget`; otherwise leaves both as they were. */
 function pushIfFits<T>(result: object, list: T[], item: T, budget: number): boolean {
   list.push(item);
-  if (JSON.stringify(result).length <= budget) return true;
+  if (JSON.stringify(result).length <= budget) {
+    return true;
+  }
   list.pop();
   return false;
 }
 
 /**
- * A document too long for one result: its sections with one line per block, no statements. Whole
- * sections that do not fit are named in `omitted_sections` while the names fit; the rest are
- * only counted in `more_omitted`.
- */
+A document too long for one result: its sections with one line per block, no statements. Whole
+sections that do not fit are named in `omitted_sections` while the names fit; the rest are
+only counted in `more_omitted`.
+*/
 function tableOfContents(
   header: { course: string; doc_id: string },
   outline: Heading[],
@@ -78,16 +81,20 @@ function tableOfContents(
     blocks: content.filter((b) => b.section_id === h.id).map(blockLine),
   }));
   const loose = content.filter((b) => b.section_id === null || !known.has(b.section_id));
-  if (loose.length) sections.unshift({ id: "", title: "Вне разделов", level: 1, blocks: loose.map(blockLine) });
+  if (loose.length > 0) {
+    sections.unshift({ id: "", title: "Вне разделов", level: 1, blocks: loose.map(blockLine) });
+  }
   const result = {
     ...header,
     how_to_read: tocHint(header.course, header.doc_id),
     sections: [] as typeof sections,
-    omitted_sections: [] as Array<{ id: string; title: string }>,
+    omitted_sections: [] as { id: string; title: string }[],
     more_omitted: 0,
   };
   for (const section of sections) {
-    if (pushIfFits(result, result.sections, section, budget)) continue;
+    if (pushIfFits(result, result.sections, section, budget)) {
+      continue;
+    }
     const omitted = { id: section.id, title: section.title };
     if (result.more_omitted > 0 || !pushIfFits(result, result.omitted_sections, omitted, budget)) {
       result.more_omitted += 1;
@@ -97,21 +104,23 @@ function tableOfContents(
 }
 
 /**
- * A section too long for one result: whole blocks while they fit, the rest named in `omitted` while
- * the names fit, and only counted in `more_omitted` after that.
- */
+A section too long for one result: whole blocks while they fit, the rest named in `omitted` while
+the names fit, and only counted in `more_omitted` after that.
+*/
 function sectionInParts(header: object, blocks: DocumentBlockRow[], budget: number): string {
   const result = {
     ...header,
     blocks: [] as ReturnType<typeof compactBlock>[],
-    omitted: [] as Array<{ anchor_id: string; block_kind: string; title: string }>,
+    omitted: [] as { anchor_id: string; block_kind: string; title: string }[],
     more_omitted: 0,
     how_to_read:
       "Раздел не поместился целиком. Блоки из omitted читай через read_block; если more_omitted больше нуля, остальные блоки без названий — читай подразделы через read_document с section_id.",
   };
   for (const b of blocks) {
     const isOmitting = result.omitted.length > 0 || result.more_omitted > 0;
-    if (!isOmitting && pushIfFits(result, result.blocks, compactBlock(b), budget)) continue;
+    if (!isOmitting && pushIfFits(result, result.blocks, compactBlock(b), budget)) {
+      continue;
+    }
     const omitted = { anchor_id: b.anchor_id, block_kind: b.block_kind, title: b.title };
     if (result.more_omitted > 0 || !pushIfFits(result, result.omitted, omitted, budget)) {
       result.more_omitted += 1;
@@ -122,15 +131,17 @@ function sectionInParts(header: object, blocks: DocumentBlockRow[], budget: numb
 
 /** The section and all its nested sections, in outline order. */
 function sectionWithDescendants(
-  outline: Array<{ id: string; level: number }>,
+  outline: { id: string; level: number }[],
   sectionId: string,
 ): string[] {
   const sectionIds = [sectionId];
   const index = outline.findIndex((heading) => heading.id === sectionId);
-  if (index >= 0) {
+  if (index !== -1) {
     const level = outline[index]!.level;
     for (const heading of outline.slice(index + 1)) {
-      if (heading.level <= level) break;
+      if (heading.level <= level) {
+        break;
+      }
       sectionIds.push(heading.id);
     }
   }
@@ -150,7 +161,9 @@ export async function runReadDocument(
     const documents = await listCourseDocumentsCompact(ctx.db, course);
     // One line per document: the catalog is read for every course on the home page, where the
     // context has no course plan (27 of 28 catalog reads in production, 30.11.2026).
-    const lines = documents.map((d) => [d.doc_id, d.doc_kind, d.date, d.title].filter(Boolean).join(" · "));
+    const lines = documents.map((d) =>
+      [d.doc_id, d.doc_kind, d.date, d.title].filter(Boolean).join(" · "),
+    );
     return {
       output: JSON.stringify({ course, documents: lines }),
       step: { kind: "read", target: `Оглавление ${course}`, state: "done" },

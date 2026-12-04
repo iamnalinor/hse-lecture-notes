@@ -24,7 +24,7 @@ const DOC_KINDS: readonly (readonly [RegExp, (n: string) => string])[] = [
   [/^exam(\d+)$/u, (n) => `экзамен ${n}`],
   [/^theory$/u, () => "теория"],
   [/^program$/u, () => "программа"],
-  [/^quiz-/u, () => "квиз"],
+  [/^quiz_/u, () => "квиз"],
 ];
 
 /** The cross-document back bar applies only when both routes are course documents. */
