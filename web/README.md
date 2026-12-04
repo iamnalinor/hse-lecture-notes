@@ -64,7 +64,7 @@ Google Analytics (GA4) вставляет плагин в `vite.config.ts` то�
 
 ## Офлайн
 
-`scripts/build-sw.ts` после `vite build` считает хэш каждого файла в `dist/` и пишет `offline-manifest.json`: оболочка (`index.html`, JS, CSS, woff2) и общие данные (`courses.json`, `index.json`, `katex-macros.json`) — `precache`, каждая лекция, теория, программа курса, подготовка курса — документ из нескольких файлов (вид — `kind`: `notes`, `theory`, `program`, `prep`; id курсовых документов — `COURSE_DOCS` в `src/domain/course-docs.ts`). В `sw.js` вшита только версия манифеста, поэтому проверка обновлений раз в минуту стоит ~3 КБ.
+`scripts/build-sw.ts` после `vite build` считает хэш каждого файла в `dist/` и пишет `offline-manifest.json`: оболочка (`index.html`, JS, CSS, woff2) и общие данные (`courses.json`, `index.json`, `katex-macros.json`) — `precache`, каждая лекция, теория, программа курса, подготовка курса и правовой документ — документ из нескольких файлов (вид — `kind`: `notes`, `theory`, `program`, `prep`, `legal`; id курсовых документов — `COURSE_DOCS` в `src/domain/course-docs.ts`). В `sw.js` вшита только версия манифеста, поэтому проверка обновлений раз в минуту стоит ~3 КБ.
 
 - install: скачивает изменившиеся файлы оболочки в промежуточный кэш, старая версия пока продолжает работать;
 - activate: удаляет из кэша файлы, чей хэш не совпал с новым манифестом (конспект перезагрузится, только если правда поменялся), переносит новые;
