@@ -39,7 +39,7 @@ it("links to the legal documents section when legal documents are in the catalog
           aliases: ["ПОПАТКУС"],
           externalAppendices: [],
           group: "study",
-          officialTitle: "Положение",
+          title: "Положение",
           scopeNote: "",
           shortTitle: "ПОПАТКУС",
           slug: "popatkus",

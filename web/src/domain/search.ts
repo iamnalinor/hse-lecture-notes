@@ -92,7 +92,7 @@ export const prepareIndex = (raw: readonly SearchEntry[]): PreparedIndex => {
   const entries = raw.map((entry) => ({
     ...entry,
     headingKey: keyText(entry.heading),
-    textKey: keyText(entry.text),
+    textKey: keyText(`${entry.text} ${entry.keywords ?? ""}`),
   }));
   return { byKey: new Map(entries.map((entry) => [keyOf(entry), entry])), entries };
 };

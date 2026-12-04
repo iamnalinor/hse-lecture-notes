@@ -125,9 +125,11 @@ def search_entries(course: str, doc: str, lecture: int, fragment: str) -> list[d
 def legal_search_entries(
     slug: str,
     short_title: str,
-    official_title: str,
+    title: str,
     aliases: list[str],
     fragment: str,
+    *,
+    official_title: str | None = None,
 ) -> list[dict]:
     """Extract top-level document entry plus section/clause entries for a legal document."""
     entries: list[dict] = [
@@ -137,7 +139,8 @@ def legal_search_entries(
             "lecture": 0,
             "anchor": "",
             "heading": short_title,
-            "text": squash([official_title, " ", " ".join(aliases)]),
+            "text": squash([title, " ", " ".join(aliases)]),
+            **({"keywords": official_title} if official_title and official_title != title else {}),
         }
     ]
     entries.extend(search_entries("legal", slug, 0, fragment))

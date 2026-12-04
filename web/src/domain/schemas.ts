@@ -84,6 +84,12 @@ const LegalGroupSchema = z.object({
   title: z.string(),
 });
 
+// Older build artifacts pulled by data:pull use official_title.
+const LegalTitleSchema = z.union([
+  z.object({ title: z.string() }),
+  z.object({ official_title: z.string() }).transform(({ official_title: title }) => ({ title })),
+]);
+
 const LegalDocEntrySchema = z
   .object({
     adopted_date: z.string().nullish(),
@@ -92,7 +98,6 @@ const LegalDocEntrySchema = z
     external_appendices: z.array(LegalAppendixSchema).default([]),
     group: z.string(),
     last_amendment_date: z.string().nullish(),
-    official_title: z.string(),
     scope_note: z.string().default(""),
     short_title: z.string(),
     slug: z.string(),
@@ -100,13 +105,13 @@ const LegalDocEntrySchema = z
     summary: z.string().default(""),
     url: z.string(),
   })
+  .and(LegalTitleSchema)
   .transform(
     ({
       adopted_date: adoptedDate,
       effective_date: effectiveDate,
       external_appendices: externalAppendices,
       last_amendment_date: lastAmendmentDate,
-      official_title: officialTitle,
       scope_note: scopeNote,
       short_title: shortTitle,
       ...rest
@@ -116,7 +121,6 @@ const LegalDocEntrySchema = z
       ...(effectiveDate !== null && effectiveDate !== undefined && { effectiveDate }),
       externalAppendices,
       ...(lastAmendmentDate !== null && lastAmendmentDate !== undefined && { lastAmendmentDate }),
-      officialTitle,
       scopeNote,
       shortTitle,
     }),
@@ -189,6 +193,7 @@ export type DocMeta = z.infer<typeof DocMetaSchema>;
 
 /** `search.json`: the plain text of every document, one entry per section or block. */
 const SearchEntrySchema = z.object({
+  keywords: z.string().exactOptional(),
   anchor: z.string(),
   course: z.string(),
   doc: z.string(),

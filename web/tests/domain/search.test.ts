@@ -141,3 +141,21 @@ describe("snippetOf", () => {
     expect(parts.at(-1)).toStrictEqual({ kind: "mark", value: "цель" });
   });
 });
+
+it("finds the legal document by its official title and displays the canonical one", () => {
+  const title = "Порядок отчисления студентов НИУ ВШЭ";
+  const keywords =
+    "Порядок отчисления студентов Национального исследовательского университета «Высшая школа экономики»";
+  const index = prepareIndex([
+    {
+      ...entry("", "Порядок отчисления", title),
+      course: "legal",
+      doc: "withdrawal",
+      keywords,
+    },
+  ]);
+
+  const [hit] = search(index, {}, keywords);
+  expect(hit?.doc).toBe("withdrawal");
+  expect(hit?.snippet.map((part) => part.value).join("")).toBe(title);
+});

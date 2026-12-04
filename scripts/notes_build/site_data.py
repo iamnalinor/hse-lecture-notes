@@ -62,9 +62,10 @@ def search_index(site: Path, metas: list[dict], legal_catalog: dict | None = Non
             entries += legal_search_entries(
                 doc["slug"],
                 doc["short_title"],
-                doc["official_title"],
+                doc["title"],
                 doc.get("aliases") or [],
                 frag_path.read_text(encoding="utf-8"),
+                official_title=doc.get("official_title"),
             )
     return entries
 

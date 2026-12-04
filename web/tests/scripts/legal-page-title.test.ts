@@ -3,8 +3,7 @@ import { expect, it } from "vitest";
 import { legalPages } from "../../scripts/site-pages.ts";
 
 it("uses the reader heading in legal page metadata", () => {
-  const title =
-    "Положение студентов Национального исследовательского университета «Высшая школа экономики»";
+  const title = "Положение студентов НИУ ВШЭ";
   const [, page] = legalPages(
     {
       lectures: {},
@@ -14,7 +13,7 @@ it("uses the reader heading in legal page metadata", () => {
             aliases: [],
             externalAppendices: [],
             group: "study",
-            officialTitle: title,
+            title,
             scopeNote: "",
             shortTitle: "ПОПАТКУС",
             slug: "popatkus",

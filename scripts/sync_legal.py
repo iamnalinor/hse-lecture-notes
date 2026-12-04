@@ -12,6 +12,7 @@ import argparse
 import dataclasses
 import hashlib
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -90,6 +91,21 @@ def _render_pandoc_html(markdown_text: str) -> str:
     )
 
 
+def _legal_title(title: str) -> str:
+    title = title.replace(
+        "Федерального государственного автономного образовательного учреждения высшего образования "
+        "«Национальный исследовательский университет «Высшая школа экономики»»",
+        "НИУ ВШЭ",
+    )
+    return re.sub(
+        r"национальн(?:ый|ого|ому|ым|ом)\s+исследовательск(?:ий|ого|ому|им|ом)\s+"
+        r'университет(?:а|у|ом|е)?\s+[«"]высшая\s+школа\s+экономики[»"]',
+        "НИУ ВШЭ",
+        title,
+        flags=re.IGNORECASE,
+    )
+
+
 def build_legal_markdown(
     entry: dict[str, Any],
     page: HsePageInfo,
@@ -97,9 +113,8 @@ def build_legal_markdown(
     app_convs: list[tuple[AppendixLink, ConvertedDocx]],
 ) -> str:
     """Assemble final deterministic Markdown file with YAML front matter."""
-    title = page.official_title or entry["short_title"]
     fm: dict[str, Any] = {
-        "title": title,
+        "title": _legal_title(page.official_title or entry["short_title"]),
         "short_title": entry["short_title"],
         "slug": entry["slug"],
         "group": entry["group"],

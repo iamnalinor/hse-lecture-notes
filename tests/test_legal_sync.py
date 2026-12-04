@@ -17,6 +17,7 @@ from legal_sync.fidelity import verify_word_fidelity
 from legal_sync.hse_page import encode_url, fetch_bytes, parse_hse_page
 from legal_sync.ooxml_numbering import format_counter
 from legal_sync.table_layout import TableCell, cell_content, scoring_table
+from notes_build.legal import legal_catalog_data
 from notes_build.site_data import search_index
 from search_corpus import parse_legal_document
 from site_search import legal_search_entries
@@ -178,6 +179,10 @@ def test_committed_legal_docs_match_lock_and_have_unique_anchors() -> None:
         raw = (ROOT / "legal" / f"{slug}.md").read_bytes()
         assert sha256_bytes(raw) == lock["documents"][slug]["markdown_sha256"]
         md = raw.decode("utf-8")
+        title = yaml.safe_load(md.split("---", 2)[1])["title"]
+        assert title == sync_legal._legal_title(
+            lock["documents"][slug]["official_title"] or entry["short_title"]
+        )
         assert "about:blank" not in md
         ids = re.findall(r"\{#([a-zA-Z0-9_]+)\b|::: \{\.clause #([a-zA-Z0-9_]+)\b", md)
         flat_ids = [a or b for a, b in ids]
@@ -361,7 +366,7 @@ def test_search_catalog_includes_legal_clause_anchors(tmp_path: Path) -> None:
         '<section id="footnotes" class="footnotes"><ol><li id="fn1"><p>Сноска</p></li></ol></section>',
         encoding="utf-8",
     )
-    catalog = {"documents": [{"slug": "popatkus", "short_title": "ПОПАТКУС", "official_title": "Положение"}]}
+    catalog = {"documents": [{"slug": "popatkus", "short_title": "ПОПАТКУС", "title": "Положение"}]}
     hub, clause, footnotes = search_index(tmp_path, [], catalog)
     assert hub["course"] == clause["course"] == "legal"
     assert (clause["anchor"], clause["text"]) == ("p_4_12", "Пересдача")
@@ -478,3 +483,41 @@ def test_sync_legal_isolates_per_document_errors(tmp_path: Path, monkeypatch) ->
     assert saved and "good" in saved[0]["documents"] and "broken" not in saved[0]["documents"]
     report = report_path.read_text(encoding="utf-8")
     assert "`broken`: HTTP 500" in report
+
+
+def test_legal_title_is_normalized_at_sync_and_shared_by_both_indexes(tmp_path: Path) -> None:
+    official = (
+        "Правила перевода студентов Национального исследовательского университета «Высшая школа экономики» "
+        'в Национальный исследовательский университет "Высшая школа экономики"'
+    )
+    expected = "Правила перевода студентов НИУ ВШЭ в НИУ ВШЭ"
+    entry = {
+        "slug": "transfer",
+        "short_title": "Переводы",
+        "group": "study",
+        "url": "https://www.hse.ru/docs/1.html",
+    }
+    page = sync_legal.HsePageInfo(entry["url"], official, "https://www.hse.ru/file.docx")
+    body = f"## 1. Общие положения {{#sec_1}}\n\n{official}\n"
+    converted = sync_legal.ConvertedDocx(body, [], [])
+    legal = tmp_path / "legal"
+    legal.mkdir()
+    path = legal / "transfer.md"
+    path.write_text(sync_legal.build_legal_markdown(entry, page, converted, []), encoding="utf-8")
+    (legal / "manifest.yaml").write_text(yaml.safe_dump({"documents": [entry]}), encoding="utf-8")
+    lock = sync_legal._lock_record(entry, page, "hash", {})
+    sync_legal.save_lock({"documents": {"transfer": lock}}, legal / "lock.json")
+
+    doc, _ = parse_legal_document(path, entry, 1)
+    assert doc.title == expected
+    assert doc.body_tex == body.strip()
+    assert lock["official_title"] == official
+
+    catalog = legal_catalog_data(tmp_path)
+    assert catalog["documents"][0]["title"] == expected
+    fragment = legal / "transfer" / "fragment.html"
+    fragment.parent.mkdir()
+    fragment.write_text("<p>Текст документа</p>", encoding="utf-8")
+    result = search_index(tmp_path, [], catalog)[0]
+    assert result["text"] == expected
+    assert result["keywords"] == official
