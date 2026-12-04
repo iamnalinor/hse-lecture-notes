@@ -121,7 +121,7 @@ describe("course page", () => {
     expect(row).toHaveClass("relative");
     // The row-sized link and the tooltip button have separate hit areas.
     expect(title).toHaveClass("absolute", "inset-0");
-    expect(title).toHaveAttribute("href", "/calculus/08_oct23_continuity");
+    expect(title).toHaveAttribute("href", "/calculus/08_oct23_continuity/");
     const pdf = within(row).getByRole("link", { name: "PDF" });
     expect(pdf).toHaveAttribute("download");
     expect(pdf.closest("td")).toHaveClass("relative", "z-10");
@@ -136,7 +136,7 @@ describe("course page", () => {
 
   it("links the program page of the course next to the theory", () => {
     page(["discrete"]);
-    expect(screen.getByRole("link", { name: "ПУД" })).toHaveAttribute("href", "/discrete/program");
+    expect(screen.getByRole("link", { name: "ПУД" })).toHaveAttribute("href", "/discrete/program/");
     expect(screen.getByRole("link", { name: "Теория" })).toBeInTheDocument();
   });
 
@@ -149,7 +149,7 @@ describe("course page", () => {
     calculusOn("2026-10-26");
     expect(screen.getByRole("link", { name: /Читать лекцию 8/u })).toHaveAttribute(
       "href",
-      "/calculus/08_oct23_continuity",
+      "/calculus/08_oct23_continuity/",
     );
     expect(navLinks("Материалы курса")).toStrictEqual(["Читать лекцию 8 ·\u{A0}23 окт", "Теория"]);
   });
@@ -163,7 +163,7 @@ describe("course page", () => {
       "КР-3",
     ]);
     expect(screen.getByRole("link", { name: "КР-1" })).toHaveClass("text-muted");
-    expect(screen.getByRole("link", { name: "КР-1" })).toHaveAttribute("href", "/calculus/kr1");
+    expect(screen.getByRole("link", { name: "КР-1" })).toHaveAttribute("href", "/calculus/kr1/");
     expect(screen.getByRole("link", { name: /Коллоквиум 1/u })).not.toHaveClass("bg-org-fill");
     // a prep without a day: neutral, not muted like a past one
     expect(screen.getByRole("link", { name: "КР-3" })).not.toHaveClass("bg-org-fill");

@@ -26,6 +26,7 @@ import {
   markdownUrl,
   pageOgImagePath,
   pageUrl,
+  redirectPageHtml,
   robotsTxt,
   SITE_DESCRIPTION,
   SITE_NAME,
@@ -149,17 +150,30 @@ const home: SitePage = {
   source: undefined,
 };
 
-/** Any unknown path (a stale link, a renamed lecture): no canonical or breadcrumbs, only where the text lies. */
+/** Any unknown path (a stale link, a renamed lecture): noindex, its own title, no canonical to home. */
 const notFound: SitePage = {
   ...home,
   description:
     "Такой страницы нет: возможно, лекцию переименовали. Список всех страниц — в llms.txt.",
   name: "Страница не найдена",
 };
-await Bun.write(
-  new URL("404.html", dist),
-  replaceIn(shell, ROOT, () => `${ROOT}${fallbackBody(notFound, { isNotFound: true })}`),
-);
+const renderNotFound = (): string => {
+  const [title, text] = [escapeHtml(notFound.name), escapeHtml(snippet(notFound.description))];
+  const steps: [RegExp | string, (open: string, close: string) => string][] = [
+    [TITLE, () => `<title>${title} — ${SITE_NAME}</title>`],
+    [DESCRIPTION, (open, close) => `${open}${text}${close}`],
+    [OG_DESCRIPTION, (open, close) => `${open}${text}${close}`],
+    [OG_TITLE, (open, close) => `${open}${title}${close}`],
+    ["</head>", () => '    <meta name="robots" content="noindex" />\n  </head>'],
+    [ROOT, () => `${ROOT}${fallbackBody(notFound, { isNotFound: true })}`],
+  ];
+  let html = shell;
+  for (const [pattern, replace] of steps) {
+    html = replaceIn(html, pattern, replace);
+  }
+  return html;
+};
+await Bun.write(new URL("404.html", dist), renderNotFound());
 
 const catalogFile = Bun.file(new URL("data/courses.json", dist));
 if (!(await catalogFile.exists())) {
@@ -279,6 +293,19 @@ await Promise.all([
   Bun.write(new URL("sitemap.xml", dist), sitemapXml([site, ...pages])),
   Bun.write(new URL("robots.txt", dist), robotsTxt()),
   Bun.write(new URL("llms.txt", dist), llms),
+  // Static redirects for routes that moved so old indexed links do not hit HTTP 404.
+  ...COURSES.flatMap(({ id }) => [
+    Bun.write(new URL(`${id}/registry/index.html`, dist), redirectPageHtml(`${id}/theory`)),
+    Bun.write(new URL(`${id}/glossary/index.html`, dist), redirectPageHtml(id)),
+  ]),
+  Bun.write(
+    new URL("calculus/quiz-o-symbols/index.html", dist),
+    redirectPageHtml("calculus/quiz_o_symbols", ["quiz-o-symbols", "quiz_o_symbols"]),
+  ),
+  Bun.write(
+    new URL("calculus/quiz-limits/index.html", dist),
+    redirectPageHtml("calculus/quiz_limits", ["quiz-limits", "quiz_limits"]),
+  ),
 ]);
 console.log(
   `dist/404.html, ${String(pages.length)} page shells with .md, sitemap.xml, robots.txt and llms.txt written`,

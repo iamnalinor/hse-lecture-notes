@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+import sync_legal
 from legal_sync.docx_to_md import convert_docx_bytes, escape_pandoc_text
 from legal_sync.fidelity import verify_word_fidelity
 from legal_sync.hse_page import encode_url, fetch_bytes, parse_hse_page
@@ -356,9 +357,88 @@ def test_search_catalog_includes_legal_clause_anchors(tmp_path: Path) -> None:
     folder = tmp_path / "legal" / "popatkus"
     folder.mkdir(parents=True)
     (folder / "fragment.html").write_text(
-        '<div class="clause" id="p_4_12" data-number="4.12"><p>Пересдача</p></div>', encoding="utf-8"
+        '<div class="clause" id="p_4_12" data-number="4.12"><p>Пересдача</p></div>'
+        '<section id="footnotes" class="footnotes"><ol><li id="fn1"><p>Сноска</p></li></ol></section>',
+        encoding="utf-8",
     )
     catalog = {"documents": [{"slug": "popatkus", "short_title": "ПОПАТКУС", "official_title": "Положение"}]}
-    hub, clause = search_index(tmp_path, [], catalog)
+    hub, clause, footnotes = search_index(tmp_path, [], catalog)
     assert hub["course"] == clause["course"] == "legal"
     assert (clause["anchor"], clause["text"]) == ("p_4_12", "Пересдача")
+    assert (footnotes["anchor"], footnotes["heading"]) == ("footnotes", "Сноски")
+
+
+def test_appendix_stamp_tables_duplicate_title_and_template_form() -> None:
+    raw = _make_docx(
+        """
+        <w:tbl><w:tr><w:tc>
+          <w:p><w:r><w:t>Приложение 1</w:t></w:r></w:p>
+          <w:p><w:r><w:t>к Положению о контроле</w:t></w:r></w:p>
+        </w:tc></w:tr></w:tbl>
+        <w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t>Порядок действий</w:t></w:r></w:p>
+        <w:p><w:r><w:t>1. Первый пункт.</w:t></w:r></w:p>
+        <w:tbl><w:tr><w:tc>
+          <w:p><w:r><w:t>Приложение</w:t></w:r></w:p>
+          <w:p><w:r><w:t>к Порядку действий</w:t></w:r></w:p>
+        </w:tc></w:tr></w:tbl>
+        <w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t>Образец заявления</w:t></w:r></w:p>
+        <w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t>Заявление</w:t></w:r></w:p>
+        <w:p><w:r><w:t>Я, студент.</w:t></w:r></w:p>
+        """
+    )
+    conv = convert_docx_bytes(raw, id_prefix="app_1_", heading_base_level=3, skip_title="Порядок действий")
+    assert "<table>" not in conv.markdown
+    assert "### Порядок действий" not in conv.markdown
+    assert "### Образец заявления {#app_1_sec_1}" in conv.markdown
+    assert "### Заявление" not in conv.markdown
+    assert "**Заявление**" in conv.markdown
+    assert any("к Положению" in line for line in conv.approval_lines)
+    assert any("к Порядку" in line for line in conv.approval_lines)
+
+
+def test_parse_legal_document_strips_html_tables_from_index(tmp_path: Path) -> None:
+    md_path = tmp_path / "popatkus.md"
+    md_path.write_text(
+        "---\ntitle: Положение\n---\n\n"
+        "## Таблица {#sec_1}\n\n"
+        '::: {.clause #p_1 number="1"}\n'
+        "<table><thead><tr><th>Критерий</th><th>Балл</th></tr></thead>"
+        "<tbody><tr><td>Ответ</td><td>10</td></tr></tbody></table>\n"
+        ":::\n",
+        encoding="utf-8",
+    )
+    _, blocks = parse_legal_document(md_path, {"slug": "popatkus", "short_title": "ПОПАТКУС"}, 1)
+    clause = next(b for b in blocks if b.anchor_id == "p_1")
+    assert "<table" not in clause.statement_tex and "<td" not in clause.statement_tex
+    assert "Критерий | Балл" in clause.statement_tex
+    assert "table" not in clause.lemmas and "tbody" not in clause.lemmas
+
+
+def test_sync_legal_isolates_per_document_errors(tmp_path: Path, monkeypatch) -> None:
+    saved: list[dict] = []
+    report_path = tmp_path / "report.md"
+    monkeypatch.setattr(
+        sync_legal,
+        "load_manifest",
+        lambda: {
+            "documents": [
+                {"slug": "broken", "short_title": "Broken"},
+                {"slug": "good", "short_title": "Good"},
+            ]
+        },
+    )
+    monkeypatch.setattr(sync_legal, "load_lock", lambda: {"documents": {}})
+    monkeypatch.setattr(sync_legal, "save_lock", saved.append)
+
+    def fake_sync_one(entry, prev_lock, *, update, force):
+        if entry["slug"] == "broken":
+            raise RuntimeError("HTTP 500")
+        return {"status": "active"}, None
+
+    monkeypatch.setattr(sync_legal, "sync_one", fake_sync_one)
+    monkeypatch.setattr(sync_legal.sys, "argv", ["sync_legal.py", "--update", "--report", str(report_path)])
+
+    assert sync_legal.main() == 1
+    assert saved and "good" in saved[0]["documents"] and "broken" not in saved[0]["documents"]
+    report = report_path.read_text(encoding="utf-8")
+    assert "`broken`: HTTP 500" in report

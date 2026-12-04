@@ -39,6 +39,8 @@ class SearchChunks(HTMLParser):
                     entry["heading"].append(term)
             elif "legal-table" in classes and (label := a.get("data-table-label")):
                 entry["heading"].append(label)
+            elif "footnotes" in classes:
+                entry["heading"].append("Сноски")
             role = "anchor"
         elif re.fullmatch(r"h[1-6]", tag) or (
             "nb-name" in classes and self.anchors and not self.chunks[self.anchors[-1]]["heading"]

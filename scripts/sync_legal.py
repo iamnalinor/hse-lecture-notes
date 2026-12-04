@@ -238,6 +238,7 @@ def sync_one(
                         id_prefix=f"app_{n}_",
                         fn_prefix=f"app{n}_fn",
                         heading_base_level=3,
+                        skip_title=app.title,
                     ),
                 )
             )
@@ -280,8 +281,18 @@ def sync_one(
     return new_record, change
 
 
-def format_report(changes: list[SyncChange], expired: list[str]) -> str:
+def format_report(
+    changes: list[SyncChange],
+    expired: list[str],
+    errors: list[tuple[str, str]] | None = None,
+) -> str:
     lines = ["## Обновление документов ВШЭ", ""]
+    if errors:
+        lines.append("> [!CAUTION]")
+        lines.append("> Ошибки синхронизации:")
+        for slug, message in errors:
+            lines.append(f"> - `{slug}`: {message}")
+        lines.append("")
     if expired:
         lines.append("> [!WARNING]")
         lines.append(
@@ -327,12 +338,18 @@ def main() -> int:
 
     changes: list[SyncChange] = []
     expired: list[str] = []
+    errors: list[tuple[str, str]] = []
 
     for entry in entries:
         slug = entry["slug"]
         if only and slug not in only:
             continue
-        new_rec, change = sync_one(entry, lock_docs.get(slug), update=args.update, force=args.force)
+        try:
+            new_rec, change = sync_one(entry, lock_docs.get(slug), update=args.update, force=args.force)
+        except Exception as exc:
+            errors.append((slug, str(exc)))
+            print(f"ERROR   {slug}: {exc}", file=sys.stderr)
+            continue
         if new_rec["status"] != "active":
             expired.append(slug)
         if change is not None:
@@ -346,10 +363,12 @@ def main() -> int:
     if args.update:
         save_lock(lock)
 
-    report = format_report(changes, expired)
+    report = format_report(changes, expired, errors)
     if args.report:
         args.report.write_text(report, encoding="utf-8")
 
+    if errors:
+        return 1
     if args.check and changes:
         return 2
     return 1 if expired and args.check else 0

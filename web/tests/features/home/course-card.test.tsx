@@ -32,7 +32,7 @@ describe("CourseCard", () => {
       { route: "/" },
     );
     const tile = screen.getByRole("link", { name: /Подготовка к коллоквиуму 1/u });
-    expect(tile).toHaveAttribute("href", "/calculus/colloq1");
+    expect(tile).toHaveAttribute("href", "/calculus/colloq1/");
     expect(tile).toHaveTextContent("Коллоквиум 1 · 02.11–30.12");
     expect(tile).not.toHaveTextContent("КР");
   });

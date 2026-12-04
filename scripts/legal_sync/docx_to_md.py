@@ -312,11 +312,13 @@ class _DocxConverter:
         id_prefix: str = "",
         fn_prefix: str = "fn",
         heading_base_level: int = 2,
+        skip_title: str = "",
     ) -> None:
         self._id_prefix = id_prefix
         self._clause_prefix = id_prefix
         self._fn_prefix = fn_prefix
         self._heading_base_level = heading_base_level
+        self._skip_title = re.sub(r"\s+", " ", skip_title).strip().casefold()
         self._has_roman_headings = False
         self._used_ids: set[str] = set()
         self._assets: dict[str, ExtractedAsset] = {}
@@ -327,6 +329,8 @@ class _DocxConverter:
         self._fn_rels: dict[str, tuple[str, str]] = {}
         self._heading_styles: dict[str, int] = {}
         self._in_glossary = False
+        self._in_template = False
+        self._current_heading = ""
         self._open_clause: tuple[str, str, list[str]] | None = None  # (id, attr_str, lines)
         self._out: list[str] = []
         self._approval_lines: list[str] = []
@@ -412,6 +416,30 @@ class _DocxConverter:
         self._assets[filename] = ExtractedAsset(filename=filename, data=raw)
         return filename
 
+    def _render_drawing(
+        self, child: ET.Element, *, rels: dict[str, tuple[str, str]], as_html: bool
+    ) -> str | None:
+        blip = child.find(f".//{A}blip")
+        imagedata = child.find(f".//{V}imagedata")
+        rid = (
+            blip.attrib.get(f"{R}embed", "")
+            if blip is not None
+            else (imagedata.attrib.get(f"{R}id", "") if imagedata is not None else "")
+        )
+        fname = self._extract_image(rid, rels) if rid else None
+        if not fname:
+            return None
+        docpr = child.find(".//{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}docPr")
+        alt_raw = (docpr.attrib.get("descr") or docpr.attrib.get("title") or "") if docpr is not None else ""
+        alt_clean = re.sub(r"\s+", " ", alt_raw).strip()
+        lower = alt_clean.casefold()
+        if "автоматически созданное описание" in lower or "automatically generated" in lower:
+            alt_clean = ""
+        alt = alt_clean or self._current_heading or "Иллюстрация из документа"
+        if as_html:
+            return f'<img src="fig/{fname}" alt="{html_lib.escape(alt, quote=True)}" />'
+        return f"![{escape_pandoc_text(alt)}](fig/{fname})"
+
     def _collect_run_tokens(
         self,
         r: ET.Element,
@@ -453,18 +481,9 @@ class _DocxConverter:
                             self._used_footnotes.append(fid)
                         out.append(("raw", f"[^{self._fn_prefix}_{fid}]", False, False))
             elif child.tag in (f"{W}drawing", f"{W}pict"):
-                blip = child.find(f".//{A}blip")
-                imagedata = child.find(f".//{V}imagedata")
-                rid = (
-                    blip.attrib.get(f"{R}embed", "")
-                    if blip is not None
-                    else (imagedata.attrib.get(f"{R}id", "") if imagedata is not None else "")
-                )
-                if rid:
-                    fname = self._extract_image(rid, rels)
-                    if fname:
-                        img = f'<img src="fig/{fname}" alt="" />' if as_html else f"![](fig/{fname})"
-                        out.append(("raw", img, False, False))
+                img = self._render_drawing(child, rels=rels, as_html=as_html)
+                if img:
+                    out.append(("raw", img, False, False))
 
     def _collect_inline_tokens(
         self,
@@ -643,6 +662,11 @@ class _DocxConverter:
     def _is_section_heading(self, p: ET.Element, plain: str, marker: ListMarker | None) -> bool:
         if not plain or len(plain) > 240 or (plain.startswith("(") and plain.endswith(")")):
             return False
+        if self._in_template:
+            is_roman = (
+                marker is not None and not marker.is_bullet and bool(_ROMAN_HEADING_RE.match(marker.text))
+            )
+            return bool((_SECTION_PREFIX_RE.match(plain) and not plain.endswith((";", ","))) or is_roman)
         style = _pstyle(p)
         jc = _alignment(p)
         bold = _is_all_bold(p)
@@ -686,17 +710,24 @@ class _DocxConverter:
     ) -> None:
         self._flush_clause()
         self._started_body = True
+        full = (
+            f"{marker.text} {title_plain}".strip()
+            if marker and not title_plain.startswith(marker.text)
+            else title_plain
+        )
+        if (
+            self._sec_counter == 0
+            and self._skip_title
+            and re.sub(r"\s+", " ", full).strip().casefold() == self._skip_title
+        ):
+            self._current_heading = full
+            return
         if marker and _ROMAN_HEADING_RE.match(marker.text):
             self._has_roman_headings = True
         if self._has_roman_headings and marker and _NUMERIC_HEADING_RE.match(marker.text):
             level = max(level, self._heading_base_level + 1)
         level = max(self._heading_base_level, min(level, 4))
         fn_refs = "".join(re.findall(r"\[\^[^\]]+\]", title_rendered))
-        full = (
-            f"{marker.text} {title_plain}".strip()
-            if marker and not title_plain.startswith(marker.text)
-            else title_plain
-        )
         if re.match(r"^\d+(?:\.\d+)+\.\s", full):
             level = max(level, self._heading_base_level + 1)
         if title_plain == "Syllabus":
@@ -704,11 +735,15 @@ class _DocxConverter:
             level = 3
         elif _SECTION_PREFIX_RE.match(full):
             self._in_syllabus = False
+            self._in_template = False
         elif self._in_syllabus:
             level = 5 if re.match(r"^[a-z]\)\s", full) else 4
+        if re.match(r"^Образец\b", full, re.IGNORECASE):
+            self._in_template = True
         if not self._id_prefix and (app_m := re.match(r"^Приложение\s+(\d+)\b", full, re.IGNORECASE)):
             self._clause_prefix = f"app_{app_m.group(1)}_"
         self._in_glossary = bool(_GLOSSARY_HEADING_RE.match(title_plain))
+        self._current_heading = full
         self._sec_counter += 1
         if self._in_glossary:
             sid = self._unique_id("sec_glossary")
@@ -773,7 +808,7 @@ class _DocxConverter:
             return
         plain = _plain_text(p)
         rendered = self._render_inlines(p)
-        if not plain and "![]" not in rendered and p.find(f".//{M}oMath") is None:
+        if not plain and "![" not in rendered and p.find(f".//{M}oMath") is None:
             return
         marker = self._numbering.next_marker(p)
         dotless_clause = None
@@ -943,10 +978,26 @@ class _DocxConverter:
         return "\n".join([*lines, "</tbody>", "</table>"])
 
     def _is_approval_table(self, tbl: ET.Element) -> bool:
-        if self._started_body:
-            return False
-        txt = _plain_text(tbl)
-        return bool(re.search(r"УТВЕРЖДЕН|к\s+приказу", txt, re.IGNORECASE)) and len(txt) < 1200
+        txt = " ".join(t for p in tbl.iter(f"{W}p") if (t := _plain_text(p)))
+        if not self._started_body:
+            return (
+                bool(
+                    re.search(
+                        r"УТВЕРЖДЕН|к\s+(?:приказу|Положению|Порядку|Регламенту|Правилам)", txt, re.IGNORECASE
+                    )
+                )
+                and len(txt) < 1200
+            )
+        return (
+            bool(
+                re.match(
+                    r"^Приложение(?:\s+\d+)?\s+к\s+(?:Положению|Порядку|Регламенту|Правилам)\b",
+                    txt,
+                    re.IGNORECASE,
+                )
+            )
+            and len(txt) < 400
+        )
 
     def _table_caption_end(self, blocks: list[ET.Element], start: int) -> int:
         if not _TABLE_LABEL_RE.fullmatch(_plain_text(blocks[start])):
@@ -1024,6 +1075,7 @@ def convert_docx_bytes(
     id_prefix: str = "",
     fn_prefix: str = "fn",
     heading_base_level: int = 2,
+    skip_title: str = "",
 ) -> ConvertedDocx:
     """Convert raw .docx bytes deterministically into Pandoc Markdown + extracted assets."""
     return _DocxConverter(
@@ -1031,4 +1083,5 @@ def convert_docx_bytes(
         id_prefix=id_prefix,
         fn_prefix=fn_prefix,
         heading_base_level=heading_base_level,
+        skip_title=skip_title,
     ).result()

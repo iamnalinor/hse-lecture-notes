@@ -41,7 +41,7 @@ describe("FragmentView references and math", () => {
     );
     expect(screen.getByRole("link", { name: "2.9 (лекция 2)" })).toHaveAttribute(
       "href",
-      "/algebra/02_sep09_gauss_method#def:lec02:transpose",
+      "/algebra/02_sep09_gauss_method/#def:lec02:transpose",
     );
   });
 

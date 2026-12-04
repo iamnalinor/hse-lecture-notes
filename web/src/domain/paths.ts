@@ -2,15 +2,15 @@ const withHash = (path: string, hash: string | undefined): string =>
   hash === undefined ? path : `${path}#${hash}`;
 
 export const paths = {
-  course: (course: string): string => `/${course}`,
+  course: (course: string): string => `/${course}/`,
   home: (): string => "/",
   lecture: (course: string, weekId: string, hash?: string): string =>
-    withHash(`/${course}/${weekId}`, hash),
-  legal: (): string => "/legal",
-  legalDoc: (slug: string, hash?: string): string => withHash(`/legal/${slug}`, hash),
-  prep: (course: string, id: string, hash?: string): string => withHash(`/${course}/${id}`, hash),
-  program: (course: string, hash?: string): string => withHash(`/${course}/program`, hash),
-  theory: (course: string, hash?: string): string => withHash(`/${course}/theory`, hash),
+    withHash(`/${course}/${weekId}/`, hash),
+  legal: (): string => "/legal/",
+  legalDoc: (slug: string, hash?: string): string => withHash(`/legal/${slug}/`, hash),
+  prep: (course: string, id: string, hash?: string): string => withHash(`/${course}/${id}/`, hash),
+  program: (course: string, hash?: string): string => withHash(`/${course}/program/`, hash),
+  theory: (course: string, hash?: string): string => withHash(`/${course}/theory/`, hash),
 } as const;
 
 /** File name of a document's PDF: `_` everywhere (`discrete_kr1_cheatsheet_1side.pdf`). */

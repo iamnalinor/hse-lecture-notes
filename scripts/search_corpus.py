@@ -7,6 +7,7 @@ Covers the four doc_kind categories:
 
 import dataclasses
 import hashlib
+import html
 import json
 import re
 import subprocess
@@ -378,6 +379,34 @@ def _legal_clause_label(attrs: str, anchor: str, appendix_number: str | None) ->
     return f"Приложение {appendix_number} · {label}" if appendix_number else label
 
 
+_LEGAL_HTML_TABLE_RE = re.compile(r"<table\b.*?</table>", re.DOTALL | re.IGNORECASE)
+_LEGAL_HTML_INLINE_TAG_RE = re.compile(r"</?(?:strong|em|sup|sub|br)\b[^>]*>", re.IGNORECASE)
+
+
+def _html_table_to_text(match: re.Match[str]) -> str:
+    raw = match.group(0)
+    rows: list[str] = []
+    for row_html in re.findall(r"<tr\b[^>]*>(.*?)</tr>", raw, flags=re.DOTALL | re.IGNORECASE):
+        cells = [
+            re.sub(
+                r"\s+",
+                " ",
+                html.unescape(re.sub(r"<[^>]+>", " ", re.sub(r"<br\s*/?>", "; ", cell, flags=re.IGNORECASE))),
+            ).strip()
+            for cell in re.findall(r"<t[hd]\b[^>]*>(.*?)</t[hd]>", row_html, flags=re.DOTALL | re.IGNORECASE)
+        ]
+        line = " | ".join(c for c in cells if c)
+        if line:
+            rows.append(line)
+    return "\n".join(rows)
+
+
+def _clean_legal_text(text: str) -> str:
+    cleaned = _LEGAL_HTML_TABLE_RE.sub(_html_table_to_text, text)
+    cleaned = _LEGAL_HTML_INLINE_TAG_RE.sub("", cleaned)
+    return cleaned.strip()
+
+
 def _discover_legal_files(root: Path) -> list[tuple[Path, dict[str, Any], int]]:
     manifest_path = root / "legal" / "manifest.yaml"
     if not manifest_path.exists():
@@ -427,7 +456,7 @@ def parse_legal_document(
         text: str,
         vectorize: bool,
     ) -> None:
-        trimmed = text.strip()
+        trimmed = _clean_legal_text(text)
         blocks.append(
             IndexedBlock(
                 id=block_id,
@@ -442,9 +471,7 @@ def parse_legal_document(
                 title=title,
                 statement_tex=trimmed,
                 proof_tex="",
-                lemmas=" ".join(
-                    dict.fromkeys(tokenize_and_stem(" ".join((title, sec_title, trimmed, aliases_text))))
-                ),
+                lemmas=_lemmas(title, sec_title, trimmed, aliases_text),
                 content_hash=_content_hash(block_id, title, trimmed),
                 vectorize_candidate=vectorize,
                 vectorize_eligible=vectorize,

@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
 
 import { labelIndexQuery } from "#web/api/queries.ts";
-import { paths } from "#web/domain/paths.ts";
+import { isOtherPage, paths } from "#web/domain/paths.ts";
 import { findMaterialTarget, openTargetDetails } from "#web/shared/ui/dom.ts";
 import { flashTarget } from "#web/shared/ui/flash-target.ts";
 
@@ -92,7 +92,7 @@ const useMaterialNavigation = (course: string) => {
 const useJumpToBlock = (chat: ReturnType<typeof useChat>) => {
   const { isOpen, closeForSource } = chat;
   const { course, docId } = chat.docContext;
-  const documentPrefix = `${paths.lecture(course, docId)}#`;
+  const documentPath = paths.lecture(course, docId);
   const hasNavigated = useMaterialNavigation(course);
   const pendingRef = useRef<Element | null>(null);
   useEffect(() => {
@@ -111,9 +111,11 @@ const useJumpToBlock = (chat: ReturnType<typeof useChat>) => {
 
   return useCallback(
     async (blockId: string): Promise<void> => {
-      const anchor = blockId.startsWith(documentPrefix)
-        ? blockId.slice(documentPrefix.length)
-        : blockId;
+      const hashAt = blockId.indexOf("#");
+      const anchor =
+        hashAt > 0 && !isOtherPage(documentPath, blockId.slice(0, hashAt))
+          ? blockId.slice(hashAt + 1)
+          : blockId;
       const target = isMaterialLink(anchor) ? null : findMaterialTarget(anchor, docId);
       if (target === null) {
         if ((await hasNavigated(anchor)) && isMobileViewport()) {
@@ -128,7 +130,7 @@ const useJumpToBlock = (chat: ReturnType<typeof useChat>) => {
       }
       highlightTargetBlock(target);
     },
-    [docId, documentPrefix, closeForSource, hasNavigated],
+    [docId, documentPath, closeForSource, hasNavigated],
   );
 };
 

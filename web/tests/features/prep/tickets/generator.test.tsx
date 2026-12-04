@@ -199,7 +199,7 @@ describe("TicketGenerator", () => {
     expect(proof.querySelector(".nb")).toBeNull();
     expect(
       within(proof).getByRole("link", { name: "Теорема 4.3 (разложение Лапласа), лекция 4 →" }),
-    ).toHaveAttribute("href", `/algebra/${LECTURE}#thm:lec04:laplace`);
+    ).toHaveAttribute("href", `/algebra/${LECTURE}/#thm:lec04:laplace`);
     expect(
       within(proof).getByRole("link", { name: "Замечание 7 (ход доказательства) ↑" }),
     ).toHaveAttribute("href", "/algebra/colloq1#rem:colloq1:proof-laplace");

@@ -41,6 +41,12 @@ describe("queryTerms", () => {
   it("reads «ё» as «е»", () => {
     expect(queryTerms("ёлка")).toStrictEqual(["елка"]);
   });
+
+  it("keeps multi-level legal clause numbers whole and trims trailing dots", () => {
+    const deep = ["2", "1", "2", "3"].join(".");
+    expect(queryTerms(`п. ${deep}.`)).toStrictEqual(["п", deep]);
+    expect(queryTerms("2.1.")).toStrictEqual(["2.1"]);
+  });
 });
 
 describe("search", () => {
@@ -52,6 +58,32 @@ describe("search", () => {
 
   it("does not take 5.1 for 5.11", () => {
     expect(search(ENTRIES, LABELS, "5.1")).toStrictEqual([]);
+  });
+
+  it("matches multi-level legal clause numbers without matching sub-clauses or prefixes", () => {
+    const deep = ["2", "1", "2", "3"].join(".");
+    const legal = prepareIndex([
+      {
+        anchor: "p_2_1",
+        course: "legal",
+        doc: "popatkus",
+        heading: "П. 2.1",
+        lecture: 0,
+        text: `См. п. ${deep} и п. 1.2.1.`,
+      },
+      {
+        anchor: "p_2_1_2_3",
+        course: "legal",
+        doc: "popatkus",
+        heading: `П. ${deep}`,
+        lecture: 0,
+        text: "Пересдача проводится комиссией.",
+      },
+    ]);
+    expect(search(legal, {}, deep).map((hit) => hit.anchor)).toStrictEqual(["p_2_1_2_3", "p_2_1"]);
+    expect(search(legal, {}, "2.1").map((hit) => hit.anchor)).toStrictEqual(["p_2_1"]);
+    expect(search(legal, {}, "2.1.").map((hit) => hit.anchor)).toStrictEqual(["p_2_1"]);
+    expect(search(legal, {}, "2.1.2")).toStrictEqual([]);
   });
 
   it("ranks a heading match above a text match", () => {

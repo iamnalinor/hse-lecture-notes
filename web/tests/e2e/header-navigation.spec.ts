@@ -2,8 +2,8 @@ import { expect, type Page, test } from "@playwright/test";
 
 import { mockSiteData } from "./support/site-data.ts";
 
-const FIRST = "/algebra/01_test";
-const SECOND = "/algebra/02_test";
+const FIRST = "/algebra/01_test/";
+const SECOND = "/algebra/02_test/";
 
 const openLecture = async (page: Page): Promise<void> => {
   await mockSiteData(page);

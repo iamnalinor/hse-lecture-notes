@@ -122,7 +122,7 @@ describe("HeaderSearch", () => {
     expect(await screen.findByRole("option")).toHaveTextContent("Алгебра · Лекция 4");
     await userEvent.keyboard("{Enter}");
     expect(screen.getByTestId("location")).toHaveTextContent(
-      "/algebra/04_sep23_determinant_properties#thm:lec04:laplace",
+      "/algebra/04_sep23_determinant_properties/#thm:lec04:laplace",
     );
     expect(screen.queryByRole("listbox")).toBeNull();
     expect(field()).toHaveValue("");
@@ -154,11 +154,11 @@ describe("HeaderSearch", () => {
     await userEvent.type(input, "автомат");
     expect(await screen.findByRole("option")).toHaveTextContent("Дискра · План учебной дисциплины");
     await userEvent.keyboard("{Enter}");
-    expect(screen.getByTestId("location")).toHaveTextContent("/discrete/program#автомат");
+    expect(screen.getByTestId("location")).toHaveTextContent("/discrete/program/#автомат");
     await userEvent.type(input, "крамеру");
     expect(await screen.findByRole("option")).toHaveTextContent("Алгебра · Подготовка к КР-1");
     await userEvent.keyboard("{Enter}");
-    expect(screen.getByTestId("location")).toHaveTextContent("/algebra/kr1#sec:kr1:cramer");
+    expect(screen.getByTestId("location")).toHaveTextContent("/algebra/kr1/#sec:kr1:cramer");
     await userEvent.type(input, "гейне");
     expect(await screen.findByRole("option")).toHaveTextContent(
       "Матан · Подготовка к коллоквиуму 1",

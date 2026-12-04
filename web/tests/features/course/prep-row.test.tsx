@@ -34,7 +34,7 @@ it("keeps an upcoming quiz", () => {
   show([dated("quiz_limits", "2026-12-05")]);
   expect(screen.getByRole("link", { name: /Квиз/u })).toHaveAttribute(
     "href",
-    "/calculus/quiz_limits",
+    "/calculus/quiz_limits/",
   );
 });
 

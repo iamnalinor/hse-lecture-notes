@@ -268,7 +268,7 @@ it("opens the owning lecture for a historical local-only citation", async () => 
       </MemoryRouter>,
     );
     fireEvent.click(screen.getByText("теорема"));
-    expect(await screen.findByText(`/discrete/05_equivalence#${anchor}`)).toBeInTheDocument();
+    expect(await screen.findByText(`/discrete/05_equivalence/#${anchor}`)).toBeInTheDocument();
   } finally {
     vi.unstubAllGlobals();
   }

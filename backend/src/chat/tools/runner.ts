@@ -23,7 +23,7 @@ function parseToolArgs(rawArgs: string): ToolArgs | null {
 }
 
 /** Tools that fit their output to `maxToolOutputChars` instead of relying on the runner's cut. */
-const BUDGET_SIZED_TOOLS = new Set(["read_document"]);
+const BUDGET_SIZED_TOOLS = new Set(["read_document", "read_block"]);
 
 /**
  * Runs the model's tool calls for one turn: parses arguments, caches repeated calls and

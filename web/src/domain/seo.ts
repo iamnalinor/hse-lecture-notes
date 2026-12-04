@@ -5,6 +5,7 @@ The page copies carry the text of the page; the Markdown sources in the public r
 the most exact form of it.
 */
 import { type CourseId, findCourse } from "./courses.ts";
+import { buildRedirectHtml } from "./seo-html.ts";
 
 export const SITE_NAME = "Конспекты ПИ ФКН";
 /** The same text is in `index.html`: the shell of the home page. */
@@ -172,35 +173,6 @@ export const headTags = (page: SitePage, imageBase = SITE_URL): string => {
   ].join("\n    ");
 };
 
-/**
-The text of a page for its fallback (`data/<route>/fragment.html`, `context/site.md`): formulas stay
-LaTeX in `span.math`, wrapped in `\\( \\)` and `\\[ \\]` so an HTML-to-Markdown converter that drops the
-class keeps them apart from the prose; links between lectures are relative to `/<route>/` already.
-Pictures are relative to the fragment (`fig/<sha1>.svg`), so they get the path to `data/<route>/`
-and `loading="lazy"`: a hidden lazy image is never fetched, so browsers that run scripts do not pay
-for them. Headings go one level down under the page's `<h1>`.
-*/
-export const fallbackArticle = (fragment: string, route: string): string => {
-  const up = "../".repeat(route.split("/").length);
-  return fragment
-    .replaceAll(
-      /<img\b([^>]*?\ssrc=")fig\//gu,
-      (_src, attributes: string) => `<img loading="lazy"${attributes}${up}data/${route}/fig/`,
-    )
-    .replaceAll(
-      /<span\s+class="math (inline|display)">([^<]*)<\/span>/gu,
-      // Pandoc wraps lines inside tags too: `<span\nclass="math inline">`.
-      (_math, kind: string, tex: string) => {
-        const [open, close] = kind === "inline" ? [String.raw`\(`, String.raw`\)`] : ["\\[", "\\]"];
-        return `<span class="math ${kind}">${open}${tex}${close}</span>`;
-      },
-    )
-    .replaceAll(
-      /<(\/?)h([1-5])\b/gu,
-      (_tag, close: string, level: string) => `<${close}h${String(Number(level) + 1)}`,
-    );
-};
-
 type FallbackContent = {
   /** The page text from `fallbackArticle`: search engines, previews and LLMs read it in one request. */
   readonly article?: string | undefined;
@@ -285,8 +257,34 @@ export const sitemapXml = (pages: readonly SitePage[]): string =>
     "",
   ].join("\n");
 
+const SEARCH_BOTS = ["Googlebot", "Yandex", "bingbot"] as const;
+
+/**
+Search engines index the HTML pages (`/<route>/`) and still need `/data/*` to render the SPA,
+so only the raw Markdown mirrors, `llms.txt` and `/index.html` are withheld from them.
+LLM fetchers fall under `User-agent: *` and keep full access to `*.md` and `llms.txt`.
+*/
 export const robotsTxt = (): string =>
-  ["User-agent: *", "Allow: /", "", `Sitemap: ${SITE_URL}sitemap.xml`, ""].join("\n");
+  [
+    ...SEARCH_BOTS.flatMap((bot) => [
+      `User-agent: ${bot}`,
+      "Allow: /",
+      "Disallow: /*.md$",
+      "Disallow: /llms.txt$",
+      "Disallow: /index.html$",
+      "",
+    ]),
+    "User-agent: *",
+    "Allow: /",
+    "",
+    `Sitemap: ${SITE_URL}sitemap.xml`,
+    "",
+  ].join("\n");
+
+export const redirectPageHtml = (
+  targetRoute: string,
+  hashReplace?: readonly [string, string],
+): string => buildRedirectHtml(pageUrl(targetRoute), SITE_NAME, hashReplace);
 
 export type LlmsSection = {
   readonly pages: readonly SitePage[];
@@ -317,3 +315,5 @@ export const llmsTxt = (summary: string, sections: readonly LlmsSection[]): stri
     ]),
     "",
   ].join("\n");
+
+export { fallbackArticle } from "./seo-html.ts";

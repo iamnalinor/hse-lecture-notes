@@ -36,14 +36,34 @@ type Heading = { id: string; level: number; title?: string };
 
 /** Room left for the runner's own wrapping, so a result is never cut in the middle. */
 const OUTPUT_MARGIN = 200;
+const COMPACT_STATEMENT_LIMIT = 600;
 
-const compactBlock = (b: DocumentBlockRow) => ({
-  anchor_id: b.anchor_id,
-  block_kind: b.block_kind,
-  title: b.title,
-  statement_tex:
-    b.statement_tex.length > 600 ? `${b.statement_tex.slice(0, 599).trimEnd()}…` : b.statement_tex,
-});
+/** Section-level summary block that duplicates its heading (or child clauses when present). */
+const isSectionAggregate = (b: DocumentBlockRow): boolean =>
+  b.block_kind === "section" || (b.block_kind === "legal_section" && b.anchor_id === b.section_id);
+
+/** Drops section aggregates for sections that already expose individual child blocks. */
+function dropDuplicateSectionAggregates(blocks: DocumentBlockRow[]): DocumentBlockRow[] {
+  const sectionsWithChildren = new Set(
+    blocks.filter((b) => !isSectionAggregate(b) && b.section_id !== null).map((b) => b.section_id),
+  );
+  return blocks.filter(
+    (b) => !(isSectionAggregate(b) && b.section_id !== null && sectionsWithChildren.has(b.section_id)),
+  );
+}
+
+const compactBlock = (b: DocumentBlockRow) => {
+  const truncated = b.statement_tex.length > COMPACT_STATEMENT_LIMIT;
+  return {
+    anchor_id: b.anchor_id,
+    block_kind: b.block_kind,
+    title: b.title,
+    statement_tex: truncated
+      ? `${b.statement_tex.slice(0, COMPACT_STATEMENT_LIMIT - 1).trimEnd()}…`
+      : b.statement_tex,
+    ...(truncated ? { truncated: true } : {}),
+  };
+};
 
 /** One line per block: what to pass to `read_block` and what the block is. */
 const blockLine = (b: DocumentBlockRow) => `${b.anchor_id} · ${b.block_kind} · ${b.title}`;
@@ -72,7 +92,7 @@ function tableOfContents(
   blocks: DocumentBlockRow[],
   budget: number,
 ): string {
-  const content = blocks.filter((b) => b.block_kind !== "section");
+  const content = blocks.filter((b) => !isSectionAggregate(b));
   const known = new Set(outline.map((h) => h.id));
   const sections = outline.map((h) => ({
     id: h.id,
@@ -180,12 +200,13 @@ export async function runReadDocument(
   }
 
   const outline = JSON.parse(doc.outline_json) as Heading[];
-  const blocks = await listDocumentBlocks(
+  const rawBlocks = await listDocumentBlocks(
     ctx.db,
     course,
     docId,
     sectionId ? { id: sectionId, sectionIds: sectionWithDescendants(outline, sectionId) } : null,
   );
+  const blocks = dropDuplicateSectionAggregates(rawBlocks);
   const header = {
     course,
     doc_kind: doc.doc_kind,

@@ -111,3 +111,82 @@ test("buildSystemPrompt and quote validation work cleanly on /legal pages", asyn
   });
   expect(isValid).toBe(true);
 });
+
+test("read_block fits huge legal_section into valid JSON and read_document deduplicates section aggregates", async () => {
+  const shim = new SqliteD1Shim();
+  const outline = [
+    { id: "sec_1", title: "Раздел 1", level: 2 },
+    { id: "sec_2", title: "Раздел 2 (только текст)", level: 2 },
+  ];
+  shim.sqlite
+    .query(
+      `INSERT INTO course_documents (id, course, doc_kind, doc_id, order_index, title, date, outline_json, body_tex, content_hash, updated_at)
+       VALUES ('legal:legal:popatkus', 'legal', 'legal', 'popatkus', 1, 'ПОПАТКУС', '2026-04-28', ?, '', 'h1', 1)`,
+    )
+    .run(JSON.stringify(outline));
+
+  const longClause = `Пункт с длинным описанием и исключениями. ${"Текст ".repeat(140)}`;
+  const hugeSection = "Содержимое большого раздела ПОПАТКУС. ".repeat(550);
+  const insert = shim.sqlite.query(
+    `INSERT INTO course_blocks (id, course, doc_kind, doc_id, doc_order, block_order, block_kind, anchor_id, section_id, title, statement_tex, proof_tex, lemmas, content_hash, vectorized, updated_at)
+     VALUES (?, 'legal', 'legal', 'popatkus', 1, ?, ?, ?, ?, ?, ?, '', '', 'hc', 0, 1)`,
+  );
+  insert.run("block:p1", 1, "clause", "p_1", "sec_1", "П. 1 · ПОПАТКУС", longClause);
+  insert.run("block:sec1", 2, "legal_section", "sec_1", "sec_1", "ПОПАТКУС — Раздел 1", hugeSection);
+  insert.run(
+    "block:sec2",
+    3,
+    "legal_section",
+    "sec_2",
+    "sec_2",
+    "ПОПАТКУС — Раздел 2",
+    "Текстовый раздел без нумерованных пунктов.",
+  );
+
+  const db = new TrackedD1(shim as unknown as D1Database);
+  const runner = new AgentToolRunner({
+    db,
+    env: {},
+    currentCourse: "legal",
+    currentDocId: "popatkus",
+    currentDocOrder: 1,
+    maxToolOutputChars: 12_000,
+    maxTotalToolOutputChars: 60_000,
+  });
+
+  // read_block on huge legal_section must return valid JSON within budget with truncated + hint
+  const blockRes = await runner.execute(
+    "read_block",
+    JSON.stringify({ id: "/legal/popatkus#sec_1" }),
+  );
+  expect(blockRes.output.length).toBeLessThanOrEqual(12_000);
+  const blockOut = JSON.parse(blockRes.output) as {
+    truncated?: boolean;
+    how_to_read?: string;
+    statement_tex: string;
+  };
+  expect(blockOut.truncated).toBe(true);
+  expect(blockOut.how_to_read).toContain('section_id="sec_1"');
+  expect(blockOut.statement_tex.endsWith("…")).toBe(true);
+
+  // read_document on sec_1 drops duplicate legal_section and marks clipped >600-char clause as truncated
+  const sec1Res = await runner.execute(
+    "read_document",
+    JSON.stringify({ course: "legal", doc_id: "popatkus", section_id: "sec_1" }),
+  );
+  const sec1Out = JSON.parse(sec1Res.output) as {
+    blocks: { anchor_id: string; block_kind: string; truncated?: boolean }[];
+  };
+  expect(sec1Out.blocks.map((b) => b.anchor_id)).toEqual(["p_1"]);
+  expect(sec1Out.blocks[0]?.truncated).toBe(true);
+
+  // read_document on sec_2 keeps prose-only legal_section since it has no child clauses
+  const sec2Res = await runner.execute(
+    "read_document",
+    JSON.stringify({ course: "legal", doc_id: "popatkus", section_id: "sec_2" }),
+  );
+  const sec2Out = JSON.parse(sec2Res.output) as {
+    blocks: { anchor_id: string; block_kind: string }[];
+  };
+  expect(sec2Out.blocks.map((b) => b.anchor_id)).toEqual(["sec_2"]);
+});
