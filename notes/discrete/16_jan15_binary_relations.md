@@ -534,6 +534,16 @@ c \in (R \circ Q)[X] &\iff \exists a\, \bigl(a \in X \wedge \exists b\, (aQb \we
 - (б) $\operatorname{dom} R = \{0, 1, 3, 5\}$, $\operatorname{rng} R = \{0, 3, 4, 5\}$, поле $\{0, 1, 3, 4, 5\}$.
 :::
 
+::: {.problem #prob:lec16:finite-converse}
+Для отношения $R$ из задачи [-@prob:lec16:finite] найди $R^{-1}$.
+:::
+
+::: solution
+Меняем компоненты местами в каждой паре. Например, стрелка $1 \to 4$ превращается в $4 \to 1$, а петля $5 \to 5$ сохраняется.
+
+*Ответ:* $\{(3, 0), (3, 1), (4, 1), (0, 3), (5, 5)\}$.
+:::
+
 ::: {.problem #prob:lec16:finite-composition}
 Для отношения $R$ из задачи [-@prob:lec16:finite] найди $R \circ R$.
 :::

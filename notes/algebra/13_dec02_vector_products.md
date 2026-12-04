@@ -306,6 +306,10 @@ $$\vec r_M = \frac{q \, \vec r_1 + p \, \vec r_2}{p + q},$$ {#eq:lec13:division}
 
 ::: proof
 Внутренняя точка $M$ отрезка $M_1 M_2$ задается условием $\overrightarrow{M_1 M} = t \, \overrightarrow{M_1 M_2}$ при $t \in (0, 1)$; тогда $\overrightarrow{M M_2} = (1 - t)\overrightarrow{M_1 M_2}$ и $|M_1 M| : |M M_2| = t : (1 - t)$. Равенство $t : (1 - t) = p : q$ равносильно $t = \frac{p}{p + q}$ (при $p, q > 0$ действительно $0 < t < 1$), то есть $q \, \overrightarrow{M_1 M} = p \, \overrightarrow{M M_2}$. Подставим $\overrightarrow{M_1 M} = \vec r_M - \vec r_1$ и $\overrightarrow{M M_2} = \vec r_2 - \vec r_M$: $q \vec r_M - q \vec r_1 = p \vec r_2 - p \vec r_M$, откуда $(p + q) \vec r_M = q \vec r_1 + p \vec r_2$ и, так как $p + q > 0$, получаем [-@eq:lec13:division].
+
+Обратно, из [-@eq:lec13:division] следует
+$$\vec r_M - \vec r_1 = \frac{p}{p + q}(\vec r_2 - \vec r_1).$$
+Значит, $M$ лежит внутри отрезка при $t = \frac{p}{p + q} \in (0, 1)$ и делит его в отношении $t : (1 - t) = p : q$.
 :::
 
 ```{.tikz #fig:lec13:division caption="Точка $M$ делит отрезок $M_1 M_2$ в отношении $p : q = 2 : 1$; её радиус-вектор $\\vec r_M = \\frac{1 \\cdot \\vec r_1 + 2 \\vec r_2}{3}$ — ближе к $\\vec r_2$, потому что $M$ ближе к $M_2$"}
