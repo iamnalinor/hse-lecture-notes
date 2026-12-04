@@ -1,14 +1,17 @@
+import { fileURLToPath } from "node:url";
+
 import type { SourceDates } from "./site-pages.ts";
 
 import { parseRenames } from "./moves.ts";
 
 /** What `spa-fallback.ts` reads from the repository's git history; a shallow clone has none of it. */
 
-const repo = new URL("../../", import.meta.url);
+/** The directory of the repository: a path, not the percent-encoded `pathname` of its URL. */
+const repo = fileURLToPath(new URL("../../", import.meta.url));
 
 /** stdout of a git command in the repository. A failed command stops the build: an empty log would silently drop dates and redirect pages. */
 const git = (...args: string[]): string => {
-  const result = Bun.spawnSync(["git", ...args], { cwd: repo.pathname });
+  const result = Bun.spawnSync(["git", ...args], { cwd: repo });
   if (result.exitCode !== 0) {
     throw new Error(
       `git ${args.join(" ")} failed with code ${String(result.exitCode)}: ${result.stderr.toString().trim()}`,
