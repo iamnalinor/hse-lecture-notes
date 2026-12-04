@@ -122,6 +122,32 @@ describe("registerServiceWorker", () => {
     expect(waiting.posted).toStrictEqual(["skip-waiting"]);
   });
 
+  it("shows feedback before reloading when another tab already switched workers", async () => {
+    const waiting = new FakeWorker("installed");
+    const { container, module } = await setup({ isFresh: false, waiting });
+    await settle();
+    container.registration.waiting = null;
+    container.switchTo(waiting);
+    const reload = vi.fn();
+    vi.stubGlobal("location", { reload });
+    const { result } = renderHook(
+      () => [module.useApplyUpdate(), module.useApplyUpdate()] as const,
+    );
+    vi.useFakeTimers();
+    try {
+      act(() => {
+        result.current[0].applyUpdate();
+        result.current[1].applyUpdate();
+      });
+      expect(result.current.map(({ isUpdating }) => isUpdating)).toEqual([true, true]);
+      expect(reload).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(500);
+      expect(reload).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("switches a fresh page to the new worker quietly once the page settles", async () => {
     const { container, hasBanner } = await setup({ isFresh: true });
     const next = new FakeWorker("installing");

@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 
 import { isOfflineSupported } from "#web/api/offline-cache.ts";
 
@@ -7,6 +7,7 @@ import { whenPageSettled } from "./background-download.ts";
 const UPDATE_CHECK_MS = 60_000;
 const FRESH_REPLY_MS = 1000;
 const SWITCH_TIMEOUT_MS = 3000;
+const RELOAD_FEEDBACK_MS = 180;
 const REACHABLE_TIMEOUT_MS = 1500;
 /** A fresh page whose new worker never comes (its install failed) stops waiting for it. */
 const OWN_WORKER_TIMEOUT_MS = 30_000;
@@ -52,11 +53,15 @@ const listeners = new Set<() => void>();
 /** Workers already handled: `updatefound` and the startup check may report the same one. */
 const handled = new WeakSet<ServiceWorker>();
 
-const markUpdate = (): void => {
-  store.hasUpdate = true;
+const notify = (): void => {
   for (const listener of listeners) {
     listener();
   }
+};
+
+const markUpdate = (): void => {
+  store.hasUpdate = true;
+  notify();
 };
 
 const subscribe = (listener: () => void): (() => void) => {
@@ -251,7 +256,12 @@ Switches to the waiting worker, then loads the page with `load` once the new wor
 (or after `SWITCH_TIMEOUT_MS`, if the switch does not happen: never leave a click hanging).
 */
 const switchWorker = (load: () => void): void => {
+  if (store.switching) {
+    return;
+  }
+
   store.switching = true;
+  notify();
   // Read at the click: another tab may have activated the worker this banner was shown for.
   const waiting = store.registration?.waiting ?? null;
   if (waiting === null) {
@@ -282,12 +292,19 @@ export const whenOnOwnWorker = async (options: { readonly hurry: boolean }): Pro
 };
 
 export const useApplyUpdate = () => {
-  const [isUpdating, setIsUpdating] = useState(false);
+  const isUpdating = useSyncExternalStore(
+    subscribe,
+    () => store.switching,
+    () => false,
+  );
   return {
     applyUpdate: (): void => {
-      setIsUpdating(true);
+      const started = performance.now();
       switchWorker(() => {
-        globalThis.location.reload();
+        const remaining = Math.max(0, RELOAD_FEEDBACK_MS - (performance.now() - started));
+        setTimeout(() => {
+          globalThis.location.reload();
+        }, remaining);
       });
     },
     isUpdating,

@@ -51,6 +51,7 @@ const openLecture = async (page: Page): Promise<void> => {
         <div style="height: 1500px"></div><p id="later-example">Далёкий пример</p><div style="height: 800px"></div>
         <div id="ex:second"><p><span>Текст для выделения</span> <a class="ref" data-ref="eq:inner" href="#eq:inner">Номер формулы</a></p></div>
         <p id="eq:inner">Сама формула <span class="math inline">\frac{${"x^2 + ".repeat(24)}1}{1}</span></p>
+        <p id="short-formula">Первый член <span class="math inline">a_1</span></p>
       </section>`,
       contentType: "text/html",
     }),
@@ -219,7 +220,7 @@ test("touch exit does not close an open source card", async ({ browser }) => {
   }
 });
 
-test("a long inline formula on a phone scrolls independently of the lecture", async ({ page }) => {
+test("only an overlong inline formula scrolls on a phone", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 760 });
   await openLecture(page);
   const formula = page.locator("#eq\\:inner .math-inline");
@@ -230,4 +231,7 @@ test("a long inline formula on a phone scrolls independently of the lecture", as
   });
   expect(scroll.formula).toBeGreaterThan(100);
   expect(scroll.page).toBe(0);
+  const short = page.locator("#short-formula .math-inline");
+  await expect(short).toHaveCSS("overflow-x", "visible");
+  await expect(short).not.toHaveAttribute("tabindex");
 });

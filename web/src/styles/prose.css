@@ -274,8 +274,12 @@ phone — one card per row, every value next to (short, `data-inline`) or under 
 :is(.prose-notes, .ai-answer, .ai-quote-txt) .math-inline {
   display: inline-block;
   max-inline-size: 100%;
-  overflow: auto hidden;
   vertical-align: middle;
+  white-space: nowrap;
+}
+
+.math-inline[tabindex="0"] {
+  overflow: auto hidden;
 }
 
 .math-inline:focus-visible {

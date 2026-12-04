@@ -2,7 +2,11 @@ const watched = new Set<HTMLElement>();
 const shared: { observer?: ResizeObserver } = {};
 
 const updateTabStop = (element: HTMLElement): void => {
-  if (element.clientWidth === 0 || element.scrollWidth <= element.clientWidth) {
+  const width = element.getBoundingClientRect().width;
+  const typeset = element.querySelector(".katex-html") ?? element.firstElementChild;
+  // scrollWidth includes ink that protrudes past the formula's layout box, even for a single glyph.
+  const typesetWidth = typeset?.getBoundingClientRect().width ?? 0;
+  if (width === 0 || typesetWidth <= width + 0.5) {
     element.removeAttribute("tabindex");
     return;
   }
@@ -27,7 +31,7 @@ const start = (): ResizeObserver => {
   });
 };
 
-/** Makes an inline formula reachable by Tab only while it can scroll horizontally. */
+/** Enables horizontal scrolling and keyboard focus when a formula is wider than its container. */
 export const watchInlineMathScroll = (element: HTMLElement): (() => void) => {
   if (typeof ResizeObserver === "undefined") {
     updateTabStop(element);

@@ -6,6 +6,7 @@ import { TopBar } from "#web/shared/layout/top-bar.tsx";
 import { useApplyUpdate, useHasUpdate } from "#web/shared/offline/sw-registration.ts";
 import { useUpdateOnNavigation } from "#web/shared/offline/update-on-navigation.ts";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
+import { RefreshIcon } from "#web/shared/ui/icons.tsx";
 
 import { LazyChat } from "./lazy-chat.tsx";
 import { isNotFound } from "./not-found.ts";
@@ -18,7 +19,7 @@ const describe = (error: unknown): string => {
     return error.statusText;
   }
   if (!navigator.onLine) {
-    return "Нет интернета, а эта страница еще не сохранена офлайн. Открытые раньше конспекты доступны и так, а чтобы сохранить все, нажми «Скачать все» внизу страницы, когда интернет появится.";
+    return "Нет интернета, а эта страница еще не сохранена офлайн. Открытые раньше конспекты доступны и так, а чтобы сохранить все, нажми «Сохранить офлайн» внизу страницы, когда интернет появится.";
   }
   return error instanceof Error ? error.message : "Что-то пошло не так.";
 };
@@ -44,11 +45,12 @@ export const RouteError = () => {
           <p className="mt-4 text-title3 text-muted">
             Сайт обновился, а эта вкладка открыта на старой версии.{" "}
             <button
-              className="cursor-pointer font-semibold text-brand underline disabled:cursor-wait disabled:opacity-75"
+              className="inline-flex cursor-pointer items-center gap-1 font-semibold text-brand underline disabled:cursor-wait disabled:opacity-75"
               disabled={isUpdating}
               onClick={applyUpdate}
               type="button"
             >
+              {isUpdating && <RefreshIcon className="motion-safe:animate-spin" size={14} />}
               {isUpdating ? "Обновляем…" : "Обновить"}
             </button>
           </p>

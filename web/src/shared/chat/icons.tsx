@@ -1,5 +1,7 @@
 import type { JSX } from "react";
 
+export { RefreshIcon as RetryIcon } from "#web/shared/ui/icons.tsx";
+
 type IconProps = { readonly className?: string };
 
 const STROKE = {
@@ -101,12 +103,6 @@ export const CopyIcon = ({ className }: IconProps): JSX.Element => (
   <svg {...STROKE} className={className}>
     <rect height="11" rx="2" width="11" x="8.5" y="8.5" />
     <path d="M15.5 8.5V6A1.5 1.5 0 0 0 14 4.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5" />
-  </svg>
-);
-
-export const RetryIcon = ({ className }: IconProps): JSX.Element => (
-  <svg {...STROKE} className={className}>
-    <path d="M4.5 12a7.5 7.5 0 0 1 13-5.1L19.5 9M19.5 4.5V9H15M19.5 12a7.5 7.5 0 0 1-13 5.1L4.5 15M4.5 19.5V15H9" />
   </svg>
 );
 
