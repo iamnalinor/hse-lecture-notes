@@ -19,7 +19,8 @@ from .html import write_preview
 LEGAL_SCOPE = "legal"
 _SLUG_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 _RESERVED_SLUGS = {*COURSE_DOCS, *PREP_IDS, "glossary", "registry"}
-_ANCHOR_RE = re.compile(r"\{#([a-zA-Z0-9_]+)\b|::: \{\.clause #([a-zA-Z0-9_]+)\b")
+_ANCHOR_RE = re.compile(r"\{#([a-zA-Z0-9_]+)\b|::: \{\.(?:clause|legal-table) #([a-zA-Z0-9_]+)\b")
+_APPROVAL_DETAILS = re.compile(r'<details class="legal-approval">.*?</details>\s*', re.DOTALL)
 
 # The source Markdown keeps printed addresses. In the reader, link the exact adjacent phrase.
 _CONTEXT_LINKS = {
@@ -86,16 +87,17 @@ def build_legal_html(paths: BuildPaths, doc: Doc) -> dict[str, Any]:
         fragment,
         [
             "--section-divs",
+            "--mathml",
             "-M",
             "notes_mode=render",
             "-M",
             f"notes_out={sidecar}",
         ],
     )
-    if doc.week_id in _CONTEXT_LINKS:
-        fragment.write_text(
-            _contextual_links(fragment.read_text(encoding="utf-8"), doc.week_id), encoding="utf-8"
-        )
+    # Keep the approval text in the source snapshot for fidelity checks. The site
+    # shares this fragment between the reader, search and its static HTML fallback.
+    rendered = _APPROVAL_DETAILS.sub("", fragment.read_text(encoding="utf-8"))
+    fragment.write_text(_contextual_links(rendered, doc.week_id), encoding="utf-8")
     meta = json.loads(sidecar.read_text(encoding="utf-8"))
     assets_src = paths.src / LEGAL_SCOPE / "assets" / doc.week_id
     if assets_src.is_dir():

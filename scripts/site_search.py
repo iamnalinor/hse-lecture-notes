@@ -29,7 +29,7 @@ class SearchChunks(HTMLParser):
         if SEARCH_SKIP & set(classes) or (a.get("id") or "").startswith("reg-"):
             self.skip += 1
             role = "skip"
-        elif a.get("id") and (tag == "section" or "nb" in classes or "clause" in classes):
+        elif a.get("id") and (tag == "section" or {"nb", "clause", "legal-table"} & set(classes)):
             self.anchors.append(a["id"])
             entry = self.chunks.setdefault(a["id"], {"heading": [], "text": []})
             if "clause" in classes:
@@ -37,6 +37,8 @@ class SearchChunks(HTMLParser):
                     entry["heading"].append(f"П. {num}")
                 elif term := a.get("data-term"):
                     entry["heading"].append(term)
+            elif "legal-table" in classes and (label := a.get("data-table-label")):
+                entry["heading"].append(label)
             role = "anchor"
         elif re.fullmatch(r"h[1-6]", tag) or (
             "nb-name" in classes and self.anchors and not self.chunks[self.anchors[-1]]["heading"]

@@ -16,6 +16,8 @@ from legal_sync.fidelity import verify_word_fidelity
 from legal_sync.hse_page import encode_url, fetch_bytes, parse_hse_page
 from legal_sync.ooxml_numbering import format_counter
 from notes_build.site_data import search_index
+from search_corpus import parse_legal_document
+from site_search import legal_search_entries
 from sync_legal import _render_pandoc_html, sha256_bytes
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -76,7 +78,7 @@ def test_ooxml_multilevel_numbering_and_style_inheritance() -> None:
 
     assert "## I. Общие положения {#sec_1}" in first.markdown
     assert '::: {.clause #p_1 number="1"}' in first.markdown
-    assert "- а) подпункт альфа" in first.markdown
+    assert "- []{.legal-list-label} а) подпункт альфа" in first.markdown
     assert '::: {.clause #p_2 number="2"}' in first.markdown
     assert '::: {.clause #p_1_2 number="1"}\nНовый список.' in first.markdown
 
@@ -227,6 +229,69 @@ def test_word_fidelity_keeps_explicit_numbering_hard_breaks_and_unicode() -> Non
     assert "<br />" in rendered
     assert verify_word_fidelity([raw], rendered) == []
     assert verify_word_fidelity([raw], rendered.replace("γ", "")) == [("γ", 1)]
+
+
+def test_scholarship_appendix_keeps_clause_boundaries_and_table_captions(tmp_path: Path) -> None:
+    raw = _make_docx(
+        """
+        <w:p><w:r><w:t>3. Подтверждающими документами,</w:t></w:r></w:p>
+        <w:p><w:r><w:t>являются:</w:t></w:r></w:p>
+        <w:p><w:r><w:t>3.1.Диплом.</w:t></w:r></w:p>
+        <w:p><w:r><w:t>4 Претенденты выбирают конкурс:</w:t></w:r></w:p>
+        <w:p><w:r><w:t>4.1. Первый конкурс.</w:t></w:r></w:p>
+        <w:p><w:r><w:t>а) письменная заявка;</w:t></w:r></w:p>
+        <w:p><w:r><w:t>б) электронная заявка.</w:t></w:r></w:p>
+        <w:p><w:pPr><w:jc w:val="right"/></w:pPr><w:r><w:t>Таблица 1</w:t></w:r></w:p>
+        <w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:t>Количество баллов</w:t></w:r></w:p>
+        <w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:t>за участие</w:t></w:r></w:p>
+        <w:p/>
+        <w:tbl><w:tr><w:tc><w:p><w:r><w:t>Участие</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
+        """
+    )
+    md = convert_docx_bytes(raw).markdown
+    rendered = _render_pandoc_html(md)
+    unwrapped = " ".join(rendered.split())
+    assert "Подтверждающими документами, являются:" in rendered
+    assert 'id="p_3_1" class="clause" data-number="3.1" data-source-number="3.1"' in unwrapped
+    assert 'id="p_4" class="clause" data-number="4" data-source-number="4"' in rendered
+    assert '<span class="legal-list-label"></span> а) письменная заявка;' in unwrapped
+    assert 'id="sec_2" class="legal-table"' in rendered
+    assert 'id="sec_1">Количество баллов</span> за участие' in unwrapped
+    assert "<table>" in rendered
+    assert verify_word_fidelity([raw], rendered) == []
+    path = tmp_path / "scholarships.md"
+    path.write_text(md, encoding="utf-8")
+    doc, blocks = parse_legal_document(path, {"slug": "scholarships"}, 1)
+    assert not doc.outline
+    table = next(block for block in blocks if block.anchor_id == "sec_2")
+    assert table.block_kind == "legal_section" and "Таблица 1" in table.title
+    assert "| Участие |" in table.statement_tex
+    result = next(
+        entry
+        for entry in legal_search_entries("scholarships", "Стипендии", "Стипендии", [], rendered)
+        if entry["anchor"] == "sec_2"
+    )
+    assert result["heading"] == "Таблица 1" and "за участие" in result["text"]
+
+
+def test_office_math_keeps_display_and_inline_expressions() -> None:
+    raw = _make_docx(
+        """
+        <w:p><w:r><w:t>1. Формула:</w:t></w:r></w:p>
+        <w:p xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">
+          <m:oMathPara><m:oMath><m:sSub><m:e><m:r><m:t>N</m:t></m:r></m:e>
+            <m:sub><m:r><m:t>i</m:t></m:r></m:sub></m:sSub></m:oMath></m:oMathPara>
+        </w:p>
+        <w:p xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">
+          <w:r><w:t>Условие (</w:t></w:r><m:oMath><m:r><m:t>n≥3</m:t></m:r></m:oMath>
+          <w:r><w:t>).</w:t></w:r>
+        </w:p>
+        """
+    )
+    markdown = convert_docx_bytes(raw).markdown
+    assert "$$N_{i}$$" in markdown and r"($n \geq 3$)." in markdown
+    html = _render_pandoc_html(markdown)
+    assert html.count("<math ") == 2 and "<msub>" in html and "<mo>≥</mo>" in html
 
 
 def test_search_catalog_includes_legal_clause_anchors(tmp_path: Path) -> None:

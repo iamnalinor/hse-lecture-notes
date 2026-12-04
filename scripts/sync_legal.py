@@ -84,7 +84,7 @@ def _select_included_appendices(page: HsePageInfo, include_nums: list[int]) -> l
 
 def _render_pandoc_html(markdown_text: str) -> str:
     return subprocess.check_output(
-        [pypandoc.get_pandoc_path(), "-f", LEGAL_MARKDOWN, "-t", "html5", "--section-divs"],
+        [pypandoc.get_pandoc_path(), "-f", LEGAL_MARKDOWN, "-t", "html5", "--section-divs", "--mathml"],
         input=markdown_text,
         text=True,
         encoding="utf-8",

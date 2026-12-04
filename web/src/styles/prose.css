@@ -459,10 +459,6 @@ pre.sourceCode :is(.al, .er) {
   padding-top: 0;
 }
 
-.hse-legal-prose .legal-approval {
-  display: none;
-}
-
 .hse-clause {
   margin: 0.9em 0;
 }
@@ -503,6 +499,21 @@ pre.sourceCode :is(.al, .er) {
 
 .hse-clause-term {
   margin: 0.85em 0;
+}
+
+.prose-notes li:has(> .legal-list-label, > p > .legal-list-label)::marker {
+  content: "";
+}
+
+.prose-notes .legal-table {
+  margin: 1.25em 0;
+  scroll-margin-top: 5rem;
+}
+
+.prose-notes .legal-table > p {
+  font-weight: 600;
+  line-height: 1.45;
+  margin: 0.2em 0;
 }
 
 /* Pandoc footnotes at the end of a legal document. */

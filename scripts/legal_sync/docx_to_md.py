@@ -10,10 +10,14 @@ import dataclasses
 import hashlib
 import html as html_lib
 import io
+import json
 import re
+import subprocess
 import xml.etree.ElementTree as ET
 import zipfile
 from typing import Any
+
+import pypandoc
 
 from .ooxml_numbering import ListMarker, NumberingTracker, W
 
@@ -23,15 +27,25 @@ V_NS = "urn:schemas-microsoft-com:vml"
 R = f"{{{R_NS}}}"
 A = f"{{{A_NS}}}"
 V = f"{{{V_NS}}}"
+M = "{http://schemas.openxmlformats.org/officeDocument/2006/math}"
+
+_DOCX_ROOT_RELS = (
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    '<Relationship Id="rId1" Target="word/document.xml" '
+    'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"/>'
+    "</Relationships>"
+)
 
 # Characters with special meaning in Pandoc `markdown+tex_math_dollars+fenced_divs+citations`.
 _PANDOC_ESCAPE_RE = re.compile(r"([\\$@*_<>`~^|\[\]])")
 _LEADING_MD_RE = re.compile(r"^([#>\-+])(\s)")
 _LEADING_OL_RE = re.compile(r"^(\d+)([.)]\s)")
 
-_EXPLICIT_CLAUSE_RE = re.compile(r"^(\d+(?:\.\d+)*)\.(?:\s+|$)(.*)$")
+_EXPLICIT_CLAUSE_RE = re.compile(r"^(\d+(?:\.\d+)*)\.(?:\s+|$|(?=[а-яёА-ЯЁa-zA-Z]))(.*)$")
+_DOTLESS_CLAUSE_RE = re.compile(r"^(\d+)\s+[А-ЯЁA-Z]")
 _EXPLICIT_SUBITEM_RE = re.compile(r"^([а-яёa-z0-9]{1,3}\))\s+(.*)$")
 _EXPLICIT_DASH_RE = re.compile(r"^[-–—•]\s+(.*)$")
+_TABLE_LABEL_RE = re.compile(r"^Таблица\s+\d+\.?$", re.IGNORECASE)
 _ROMAN_HEADING_RE = re.compile(r"^[IVXLCDM]+\.$")
 _NUMERIC_HEADING_RE = re.compile(r"^\d+\.$")
 _SECTION_PREFIX_RE = re.compile(r"^(?:Раздел|Глава|Приложение)\s+[IVXLCDM\d]+", re.IGNORECASE)
@@ -256,6 +270,37 @@ def _pstyle(p: ET.Element) -> str:
     return st.attrib.get(f"{W}val", "") if st is not None else ""
 
 
+def _convert_office_math(expressions: list[ET.Element]) -> dict[ET.Element, str]:
+    if not expressions:
+        return {}
+    # Give Pandoc's OMML reader only the expressions, one per paragraph. This
+    # keeps the association with the source elements independent of DOCX layout.
+    ET.register_namespace("m", M[1:-1])
+    ET.register_namespace("w", W[1:-1])
+    document = ET.Element(f"{W}document")
+    body = ET.SubElement(document, f"{W}body")
+    for expression in expressions:
+        ET.SubElement(body, f"{W}p").append(expression)
+    package = io.BytesIO()
+    with zipfile.ZipFile(package, "w") as archive:
+        archive.writestr("_rels/.rels", _DOCX_ROOT_RELS)
+        archive.writestr("word/document.xml", ET.tostring(document))
+    data = json.loads(
+        subprocess.check_output(
+            [pypandoc.get_pandoc_path(), "-f", "docx", "-t", "json"], input=package.getvalue()
+        )
+    )
+    blocks = data["blocks"]
+    if len(blocks) != len(expressions) or any(
+        block["t"] != "Para" or len(block["c"]) != 1 or block["c"][0]["t"] != "Math" for block in blocks
+    ):
+        raise ValueError("Pandoc could not convert every Office Math expression")
+    return {
+        expression: block["c"][0]["c"][1].strip()
+        for expression, block in zip(expressions, blocks, strict=True)
+    }
+
+
 class _DocxConverter:
     """Single-pass stateful converter for one DOCX payload."""
 
@@ -295,6 +340,7 @@ class _DocxConverter:
             self._numbering = NumberingTracker(numbering_xml, styles_xml)
             self._rels = _load_rels(z, "word/_rels/document.xml.rels")
             self._fn_rels = _load_rels(z, "word/_rels/footnotes.xml.rels")
+            fn_root = None
             if "word/footnotes.xml" in names:
                 fn_root = ET.fromstring(z.read("word/footnotes.xml"))
                 for fn in fn_root.findall(f"{W}footnote"):
@@ -307,6 +353,10 @@ class _DocxConverter:
                     ):
                         self._footnotes_raw[fid] = fn
             doc_root = ET.fromstring(z.read("word/document.xml"))
+            expressions = list(doc_root.iter(f"{M}oMath"))
+            if fn_root is not None:
+                expressions.extend(fn_root.iter(f"{M}oMath"))
+            self._office_math = _convert_office_math(expressions)
             body = doc_root.find(f"{W}body")
             if body is not None:
                 self._process_body(body)
@@ -429,6 +479,13 @@ class _DocxConverter:
                 self._collect_run_tokens(
                     child, rels=rels, as_html=as_html, allow_footnotes=allow_footnotes, out=out
                 )
+            elif child.tag == f"{M}oMath":
+                out.append(("raw", self._render_math(child, display=False, as_html=as_html), False, False))
+            elif child.tag == f"{M}oMathPara":
+                out.extend(
+                    ("raw", self._render_math(expression, display=True, as_html=as_html), False, False)
+                    for expression in child.findall(f"{M}oMath")
+                )
             elif child.tag == f"{W}hyperlink":
                 rid = child.attrib.get(f"{R}id", "")
                 target, mode = rels.get(rid, ("", ""))
@@ -460,6 +517,23 @@ class _DocxConverter:
                 self._collect_inline_tokens(
                     child, rels=rels, as_html=as_html, allow_footnotes=allow_footnotes, out=out
                 )
+
+    def _render_math(self, expression: ET.Element, *, display: bool, as_html: bool) -> str:
+        tex = self._office_math[expression]
+        # Word also stores literal prose before some variable definitions as OMML.
+        if re.fullmatch(r"[а-яёА-ЯЁ]+\\?", tex):
+            text = tex.rstrip("\\")
+            return text + (("<br />" if as_html else "\\\n") if display else "")
+        delimiter = "$$" if display else "$"
+        markdown = f"{delimiter}{tex}{delimiter}"
+        if as_html:
+            return (
+                pypandoc.convert_text(markdown, "html5", format="markdown", extra_args=["--mathml"])
+                .strip()
+                .removeprefix("<p>")
+                .removesuffix("</p>")
+            )
+        return markdown
 
     def _format_tokens(self, tokens: list[tuple[str, str, bool, bool]], *, as_html: bool) -> str:
         # Merge adjacent text runs with identical (bold, italic) so Word run splits never break words.
@@ -631,7 +705,9 @@ class _DocxConverter:
         hashes = "#" * level
         self._out.append(f"{hashes} {escape_pandoc_text(full)}{fn_refs} {{#{sid}}}")
 
-    def _emit_body_paragraph(self, plain: str, rendered: str, marker: ListMarker | None) -> None:
+    def _emit_body_paragraph(
+        self, plain: str, rendered: str, marker: ListMarker | None, dotless_clause: str | None
+    ) -> None:
         if self._in_glossary and marker is None and (gm := _GLOSSARY_TERM_RE.match(plain)):
             term = gm.group(1).split(" (далее", 1)[0].strip()
             tid = self._unique_id(f"term_{slugify_ru(term)}")
@@ -640,7 +716,7 @@ class _DocxConverter:
             )
             return
 
-        clause_num: str | None = None
+        clause_num = dotless_clause
         if marker is not None:
             if marker.is_bullet:
                 self._append_to_clause_or_body(f"- {rendered}")
@@ -649,20 +725,24 @@ class _DocxConverter:
             if re.fullmatch(r"\d+(?:\.\d+)*", num_clean):
                 clause_num = num_clean
             else:
-                self._append_to_clause_or_body(f"- {escape_pandoc_text(marker.text)} {rendered}")
+                self._append_to_clause_or_body(
+                    f"- []{{.legal-list-label}} {escape_pandoc_text(marker.text)} {rendered}"
+                )
                 return
         elif (em := _EXPLICIT_CLAUSE_RE.match(plain)) and em.group(2).strip():
             clause_num = em.group(1)
         elif _EXPLICIT_SUBITEM_RE.match(plain):
-            self._append_to_clause_or_body(f"- {escape_line_start(rendered)}")
+            self._append_to_clause_or_body(f"- []{{.legal-list-label}} {escape_line_start(rendered)}")
             return
-        elif _EXPLICIT_DASH_RE.match(plain):
+        elif _EXPLICIT_DASH_RE.match(plain) and _EXPLICIT_DASH_RE.match(rendered):
             self._append_to_clause_or_body(f"- {re.sub(r'^[-–—•]\s+', '', rendered, count=1)}")
             return
 
         if clause_num is not None:
             cid = self._unique_id("p_" + clause_num.replace(".", "_"))
-            prefix = rf"^(\*{{1,3}})?{re.escape(clause_num)}\.(\*{{1,3}})?\s+"
+            punctuation = "" if dotless_clause else r"\."
+            space = r"\s*" if marker is None and not dotless_clause else r"\s+"
+            prefix = rf"^(\*{{1,3}})?{re.escape(clause_num)}{punctuation}(\*{{1,3}})?{space}"
             body_md, count = re.subn(
                 prefix, lambda m: (m[1] or "") if m[2] is None else "", rendered, count=1
             )
@@ -674,26 +754,47 @@ class _DocxConverter:
         else:
             self._append_to_clause_or_body(escape_line_start(rendered))
 
-    def _handle_paragraph(self, p: ET.Element) -> None:
+    def _handle_paragraph(
+        self, p: ET.Element, previous: ET.Element | None, following: ET.Element | None
+    ) -> None:
         if _is_toc_paragraph(p):
             return
         plain = _plain_text(p)
         rendered = self._render_inlines(p)
-        if not plain and "![]" not in rendered:
+        if not plain and "![]" not in rendered and p.find(f".//{M}oMath") is None:
             return
         marker = self._numbering.next_marker(p)
-        if not plain and "![]" in rendered:
+        dotless_clause = None
+        if marker is None and following is not None and (match := _DOTLESS_CLAUSE_RE.match(plain)):
+            number = match.group(1)
+            # A printed child number disambiguates a missing full stop from prose that starts with a number.
+            if _plain_text(following).startswith(f"{number}.1. "):
+                dotless_clause = number
+        if (
+            marker is None
+            and self._open_clause is not None
+            and self._open_clause[2]
+            and re.fullmatch(r"[а-яё]+:", plain)
+            and previous is not None
+            and _pstyle(p) == _pstyle(previous)
+            and _plain_text(previous).endswith(",")
+        ):
+            # A source paragraph break before the final verb is a wrap within the same sentence.
+            self._open_clause[2][-1] += f" {rendered}"
+            return
+        if not plain:
             self._started_body = True
             self._append_to_clause_or_body(rendered)
             return
         if (
             self._is_preamble_line(plain, marker)
+            and dotless_clause is None
             and p.find(f".//{W}footnoteReference") is None
             and not re.match(r"^(?:\d+\.|[IVXLCDM]+\.)\s+\S", plain)
         ):
             self._approval_lines.append(plain)
             return
-        if self._is_section_heading(p, plain, marker):
+        if dotless_clause is None and self._is_section_heading(p, plain, marker):
             lvl = (
                 self._heading_base_level + 1
                 if (self._heading_styles.get(_pstyle(p), 0) >= 1)
@@ -702,7 +803,7 @@ class _DocxConverter:
             self._emit_heading(plain, rendered, marker, level=lvl)
             return
         self._started_body = True
-        self._emit_body_paragraph(plain, rendered, marker)
+        self._emit_body_paragraph(plain, rendered, marker, dotless_clause)
 
     def _render_table(self, tbl: ET.Element) -> str:
         rows_el = tbl.findall(f"{W}tr")
@@ -835,10 +936,62 @@ class _DocxConverter:
         txt = _plain_text(tbl)
         return bool(re.search(r"УТВЕРЖДЕН|к\s+приказу", txt, re.IGNORECASE)) and len(txt) < 1200
 
+    def _table_caption_end(self, blocks: list[ET.Element], start: int) -> int:
+        if not _TABLE_LABEL_RE.fullmatch(_plain_text(blocks[start])):
+            return start
+        for i in range(start + 1, len(blocks)):
+            block = blocks[i]
+            if block.tag == f"{W}tbl":
+                return i
+            if block.tag != f"{W}p":
+                break
+            plain = _plain_text(block)
+            if plain and (_alignment(block) != "center" or _EXPLICIT_CLAUSE_RE.match(plain)):
+                break
+            if not plain and any(node.tag in (f"{W}drawing", f"{W}pict") for node in block.iter()):
+                break
+        return start
+
+    def _emit_captioned_table(self, paragraphs: list[ET.Element], table: ET.Element) -> None:
+        self._flush_clause()
+        self._started_body = True
+        lines: list[tuple[str, str]] = []
+        for p in paragraphs:
+            plain = _plain_text(p)
+            rendered = " ".join(line.strip() for line in self._render_inlines(p).splitlines())
+            if not rendered:
+                continue
+            sid = ""
+            if self._is_section_heading(p, plain, None):
+                # Preserve published fragment links and the numbering of later headings.
+                self._sec_counter += 1
+                sid = self._unique_id(f"sec_{self._sec_counter}")
+            lines.append((rendered, sid))
+        # The last caption heading used to own the table's search block.
+        anchor = next((sid for _, sid in reversed(lines) if sid), "")
+        label = _plain_text(paragraphs[0])
+        anchor = anchor or self._unique_id(f"table_{label.split()[1].rstrip('.')}")
+        rendered_lines = [f"[{text}]{{#{sid}}}" if sid and sid != anchor else text for text, sid in lines]
+        caption = "\n\n".join(filter(None, (rendered_lines[0], " ".join(rendered_lines[1:]))))
+        self._out.append(
+            f'::: {{.legal-table #{anchor} table-label="{label}"}}\n{caption}\n\n{self._render_table(table)}\n:::'
+        )
+
     def _process_body(self, body: ET.Element) -> None:
-        for block in _iter_body_blocks(body):
+        blocks = _iter_body_blocks(body)
+        i = 0
+        while i < len(blocks):
+            block = blocks[i]
+            i += 1
             if block.tag == f"{W}p":
-                self._handle_paragraph(block)
+                caption_end = self._table_caption_end(blocks, i - 1)
+                if caption_end >= i:
+                    self._emit_captioned_table(blocks[i - 1 : caption_end], blocks[caption_end])
+                    i = caption_end + 1
+                    continue
+                previous = blocks[i - 2] if i >= 2 and blocks[i - 2].tag == f"{W}p" else None
+                following = blocks[i] if i < len(blocks) and blocks[i].tag == f"{W}p" else None
+                self._handle_paragraph(block, previous, following)
             elif block.tag == f"{W}tbl":
                 if self._is_approval_table(block):
                     for p in block.iter(f"{W}p"):

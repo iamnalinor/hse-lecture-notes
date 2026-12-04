@@ -356,17 +356,25 @@ def parse_markdown_document(
     return doc, parser.blocks, _cross_references(parser.blocks, parser.source_refs)
 
 
-_CLAUSE_OPEN_RE = re.compile(r"^:::\s*\{\.clause\s+#([a-zA-Z0-9_:-]+)(.*?)\}\s*$")
+_LEGAL_BLOCK_OPEN_RE = re.compile(r"^:::\s*\{\.(clause|legal-table)\s+#([a-zA-Z0-9_:-]+)(.*?)\}\s*$")
 _ATTR_NUMBER_RE = re.compile(r'number="([^"]*)"')
 _ATTR_TERM_RE = re.compile(r'term="([^"]*)"')
+_ATTR_TABLE_RE = re.compile(r'table-label="([^"]*)"')
+_APPENDIX_HEADING_RE = re.compile(r"^Приложение\s+(\d+)\b", re.IGNORECASE)
 
 
-def _legal_clause_label(attrs: str, anchor: str) -> str:
-    if (number := _ATTR_NUMBER_RE.search(attrs)) and number.group(1):
-        return f"П. {number.group(1)}"
-    if (term := _ATTR_TERM_RE.search(attrs)) and term.group(1):
-        return term.group(1)
-    return anchor
+def _legal_clause_label(attrs: str, anchor: str, appendix_number: str | None) -> str:
+    if table := _ATTR_TABLE_RE.search(attrs):
+        label = table.group(1)
+    elif (number := _ATTR_NUMBER_RE.search(attrs)) and number.group(1):
+        label = f"П. {number.group(1)}"
+    elif (term := _ATTR_TERM_RE.search(attrs)) and term.group(1):
+        label = term.group(1)
+    else:
+        label = anchor
+    if appendix := re.match(r"app_(\d+)_", anchor):
+        appendix_number = appendix[1]
+    return f"Приложение {appendix_number} · {label}" if appendix_number else label
 
 
 def _discover_legal_files(root: Path) -> list[tuple[Path, dict[str, Any], int]]:
@@ -399,11 +407,12 @@ def parse_legal_document(
     outline: list[dict[str, Any]] = []
     blocks: list[IndexedBlock] = []
 
-    sec_id: str | None = None
+    sec_id, appendix_number = None, None
     sec_title = short_title
     sec_chunks: list[str] = []
 
     open_clause_id: str | None = None
+    open_clause_kind = "clause"
     open_clause_label = ""
     open_clause_lines: list[str] = []
 
@@ -450,7 +459,7 @@ def parse_legal_document(
             label = f"{open_clause_label} · {short_title}" if open_clause_label else short_title
             add_block(
                 block_id=f"legal:{slug}#{open_clause_id}",
-                block_kind="clause",
+                block_kind=open_clause_kind,
                 anchor_id=open_clause_id,
                 section_id=sec_id,
                 title=label,
@@ -477,13 +486,11 @@ def parse_legal_document(
         sec_chunks = []
 
     for line in lines:
-        if open_m := _CLAUSE_OPEN_RE.match(line):
+        if open_m := _LEGAL_BLOCK_OPEN_RE.match(line):
             flush_clause()
-            anchor = open_m[1]
-            open_clause_id = anchor
-            open_clause_label = _legal_clause_label(open_m[2], anchor)
-            if appendix := re.match(r"app_(\d+)_", anchor):
-                open_clause_label = f"Приложение {appendix[1]} · {open_clause_label}"
+            kind, open_clause_id, attrs = open_m.groups()
+            open_clause_kind = "legal_section" if kind == "legal-table" else "clause"
+            open_clause_label = _legal_clause_label(attrs, open_clause_id, appendix_number)
         elif _DIV_CLOSE_RE.match(line) and open_clause_id is not None:
             flush_clause()
         elif open_clause_id is not None:
@@ -493,6 +500,8 @@ def parse_legal_document(
             flush_section()
             sec_id = hid
             sec_title = heading_m.group(2).strip()
+            if appendix := _APPENDIX_HEADING_RE.match(sec_title):
+                appendix_number = appendix[1]
             outline.append({"id": hid, "title": sec_title, "level": len(heading_m.group(1))})
         elif line.strip() and not line.startswith("[^"):
             sec_chunks.append(line)
