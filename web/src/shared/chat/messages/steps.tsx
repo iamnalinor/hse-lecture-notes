@@ -58,9 +58,7 @@ const formatReadLabel = (step: ChatStep): string => {
 
 const StepLabel = ({ step }: { readonly step: ChatStep }): JSX.Element => {
   if (step.kind === "search") {
-    const prefix = { running: "Ищу в конспектах ", done: "Поиск ", error: "Поиск не завершен · " }[
-      step.state
-    ];
+    const prefix = { running: "Ищу ", done: "Поиск ", error: "Поиск не завершен · " }[step.state];
     return (
       <span className="ai-step-label">
         {prefix}

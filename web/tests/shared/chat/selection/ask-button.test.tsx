@@ -30,13 +30,13 @@ it("does not mount a quote action when selecting agent steps on a lecture page",
   render(
     <>
       <div className="ai-steps">
-        <span>Ищу в конспектах</span>
+        <span>Ищу</span>
       </div>
       <SelectionAskButton />
     </>,
   );
   const range = document.createRange();
-  range.selectNodeContents(screen.getByText("Ищу в конспектах"));
+  range.selectNodeContents(screen.getByText("Ищу"));
   Object.defineProperty(range, "getClientRects", { value: () => [new DOMRect(100, 80, 120, 20)] });
   globalThis.getSelection()?.addRange(range);
   fireEvent.mouseUp(document);

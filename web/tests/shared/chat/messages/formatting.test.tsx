@@ -70,18 +70,21 @@ it("hides internal notes and excludes them from the material step count", () => 
   expect(screen.getAllByRole("listitem")).toHaveLength(1);
 });
 
-it("shows a search query bare, without quotes (owner's decision)", () => {
+it.each([
+  ["running", "Ищу"],
+  ["done", "Поиск"],
+] as const)("shows a bare search query in the %s state", (state, prefix) => {
   renderWithApp(
     <ChatStepsBlock
       isBackgroundResponse={false}
       isCheckingBrowser={false}
       isRunningSteps
       onJumpToBlock={vi.fn()}
-      steps={[{ kind: "search", state: "done", q: "ряд Тейлора" }]}
+      steps={[{ kind: "search", state, q: "ряд Тейлора" }]}
     />,
   );
   const label = document.querySelector(".ai-step-label");
-  expect(label?.textContent).toBe("Поиск ряд Тейлора");
+  expect(label?.textContent).toBe(`${prefix} ряд Тейлора`);
 });
 
 it("draws a Markdown table with math in its cells and column alignment", () => {
