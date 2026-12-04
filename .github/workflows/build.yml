@@ -237,10 +237,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           LINK: ${{ env.PREVIEW_URL }}
           PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           ENDPOINT="repos/$GITHUB_REPOSITORY/pulls/$PR"
+          IMAGE="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$SHA/.github/assets/site-preview.svg"
           BLOCK="<!-- site-preview:start -->
-          [![Открыть превью](https://img.shields.io/badge/Open_preview-2563eb?style=for-the-badge)]($LINK)
+          <a href=\"$LINK\" data-no-image-dialog=\"true\"><img src=\"$IMAGE\" alt=\"Открыть превью\" width=\"172\" height=\"34\"></a>
           <!-- site-preview:end -->"
           CURRENT=$(gh api "$ENDPOINT")
           UPDATE=$(jq -c --arg block "$BLOCK" '
