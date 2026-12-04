@@ -258,7 +258,7 @@ $z_1 = 2(\cos \frac{\pi}{3} + i \sin \frac{\pi}{3})$ (пример [-@ex:lec11:t
 Аргументы складываются как множества: $\operatorname{Arg}(z_1 z_2) = \{ \alpha + \beta : \alpha \in \operatorname{Arg} z_1, \; \beta \in \operatorname{Arg} z_2 \}$. Для главных значений равенство $\arg(z_1 z_2) = \arg z_1 + \arg z_2$ может не выполняться: сумма может выйти за $(-\pi, \pi]$. Например, $z_1 = z_2 = -1 + i$, $\arg z_1 = \frac{3\pi}{4}$, сумма аргументов $\frac{3\pi}{2}$, а $(-1 + i)^2 = 1 - 2i + i^2 = -2i$ и $\arg(-2i) = -\frac{\pi}{2} = \frac{3\pi}{2} - 2\pi$. После сложения аргументов главное значение находят, вычитая или прибавляя $2\pi$.
 :::
 
-Частные случаи: $z^{-1} = \frac{1}{r}\big(\cos(-\varphi) + i \sin(-\varphi)\big)$ (так как $1 = 1 \cdot (\cos 0 + i \sin 0)$), $\bar z = r\big(\cos(-\varphi) + i \sin(-\varphi)\big)$. Если $\varphi$ — аргумент $z$, то $-\varphi$ — один из аргументов $z^{-1}$ и $\bar z$. Главное значение при необходимости приведи к $(-\pi, \pi]$. Кроме того, $z^{-1} = \frac{\bar z}{|z|^2}$ — та же формула, что в утверждении [-@prop:lec11:complex-division].
+Частные случаи: $z^{-1} = \frac{1}{r}\big(\cos(-\varphi) + i \sin(-\varphi)\big)$ (так как $1 = 1 \cdot (\cos 0 + i \sin 0)$), $\bar z = r\big(\cos(-\varphi) + i \sin(-\varphi)\big)$. Если $\varphi$ — аргумент $z$, то $-\varphi$ — один из аргументов $z^{-1}$ и $\bar z$. Главное значение при необходимости приводят к $(-\pi, \pi]$. Кроме того, $z^{-1} = \frac{\bar z}{|z|^2}$ — та же формула, что в утверждении [-@prop:lec11:complex-division].
 
 ## Формула Муавра {#sec:lec11:moivre}
 
