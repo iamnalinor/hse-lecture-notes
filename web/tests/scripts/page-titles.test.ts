@@ -239,7 +239,8 @@ describe("moved routes", () => {
     ]);
     expect(from).toContain("algebra/03_sep16_permutations");
     expect(from).toContain("algebra/glossary");
-    expect(from).toHaveLength(11);
+    // A route leads to one page only: the hand-written quiz move, not its double from git.
+    expect(new Set(from).size).toBe(from.length);
   });
 
   it("keep the newest target when one old name was renamed twice", () => {
