@@ -1,7 +1,3 @@
-import { Link } from "react-router";
-
-import { LEGAL_CRUMB } from "#web/domain/legal.ts";
-import { paths } from "#web/domain/paths.ts";
 import { OfflineStatus } from "#web/shared/offline/offline-status.tsx";
 import { GithubIcon } from "#web/shared/ui/icons.tsx";
 
@@ -31,12 +27,6 @@ export const SiteFooter = () => (
           <GithubIcon size={16} />
           GitHub
         </a>
-        <Link
-          className="inline-flex min-h-11 items-center rounded-md px-2 text-muted no-underline hover:bg-wash hover:text-ink"
-          to={paths.legal()}
-        >
-          {LEGAL_CRUMB}
-        </Link>
         <span className="px-2">
           Сборка от <time dateTime={BUILT_AT.toISOString()}>{BUILT}</time>
         </span>

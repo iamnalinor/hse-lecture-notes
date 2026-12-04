@@ -231,23 +231,26 @@ jobs:
           echo "::error::preview ${URL} failed the checks"
           exit 1
 
-      - name: Comment the preview link on the PR
+      - name: Add the preview link to the PR description
         if: env.HAS_TOKEN == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           LINK: ${{ env.PREVIEW_URL }}
-          SHA: ${{ github.event.pull_request.head.sha }}
           PR: ${{ github.event.pull_request.number }}
         run: |
-          MARKER='<!-- site-preview -->'
-          BODY="$MARKER
-          **Превью сайта:** $LINK
-
-          Сборка коммита \`${SHA:0:7}\` (слитого с main), обновляется на каждый пуш. Чат и вход через Telegram работают: домен один на все PR."
-          ID=$(gh api "repos/${{ github.repository }}/issues/$PR/comments" --paginate \
-            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$MARKER\"))) | .id" | head -n1)
-          if [ -n "$ID" ]; then
-            gh api -X PATCH "repos/${{ github.repository }}/issues/comments/$ID" -f body="$BODY" >/dev/null
-          else
-            gh pr comment "$PR" --repo "${{ github.repository }}" --body "$BODY"
+          ENDPOINT="repos/$GITHUB_REPOSITORY/pulls/$PR"
+          BLOCK="<!-- site-preview:start -->
+          [![Открыть превью](https://img.shields.io/badge/Open_preview-2563eb?style=for-the-badge)]($LINK)
+          <!-- site-preview:end -->"
+          CURRENT=$(gh api "$ENDPOINT")
+          UPDATE=$(jq -c --arg block "$BLOCK" '
+            (.body // "") as $body
+            | "(?s)<!-- site-preview:start -->.*?<!-- site-preview:end -->" as $pattern
+            | (if $body | test($pattern) then $body | sub($pattern; $block)
+               elif $body == "" then $block
+               else $body + "\n\n" + $block end) as $next
+            | if $next == $body then empty else {body: $next} end
+          ' <<< "$CURRENT")
+          if [ -n "$UPDATE" ]; then
+            gh api -X PATCH "$ENDPOINT" --input - <<< "$UPDATE" >/dev/null
           fi

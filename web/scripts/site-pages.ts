@@ -4,7 +4,13 @@ import type { SitePage } from "../src/domain/seo.ts";
 import type { CourseContents } from "./og/common.ts";
 
 import { COURSE_DOC_DESCRIPTIONS, COURSE_DOCS, courseDocTitle } from "../src/domain/course-docs.ts";
-import { LEGAL_CRUMB, LEGAL_DESCRIPTION, LEGAL_SCOPE, LEGAL_TITLE } from "../src/domain/legal.ts";
+import {
+  LEGAL_CRUMB,
+  LEGAL_DESCRIPTION,
+  LEGAL_SCOPE,
+  LEGAL_TITLE,
+  shortenLegalHeading,
+} from "../src/domain/legal.ts";
 import { pdfFile } from "../src/domain/paths.ts";
 import { isPrepId, prepDescription, prepGoal } from "../src/domain/preps.ts";
 
@@ -90,17 +96,18 @@ export const legalPages = (
     route: LEGAL_SCOPE,
     source: undefined,
   };
-  const children = catalog.legal.documents.map((doc) =>
-    withDates(dates, {
+  const children = catalog.legal.documents.map((doc) => {
+    const name = shortenLegalHeading(doc.officialTitle);
+    return withDates(dates, {
       cover: { note: LEGAL_TITLE, title: doc.shortTitle },
       crumbs: [{ name: LEGAL_CRUMB, route: LEGAL_SCOPE }],
-      description: `${doc.shortTitle}: ${doc.summary === "" ? doc.officialTitle : doc.summary}`,
+      description: `${doc.shortTitle}: ${doc.summary === "" ? name : doc.summary}`,
       image: "site",
-      name: doc.officialTitle,
+      name,
       pdf: undefined,
       route: `${LEGAL_SCOPE}/${doc.slug}`,
       source: `${LEGAL_SCOPE}/${doc.slug}.md`,
-    }),
-  );
+    });
+  });
   return children.length === 0 ? [] : [{ ...hub, modified: newest(children) }, ...children];
 };
