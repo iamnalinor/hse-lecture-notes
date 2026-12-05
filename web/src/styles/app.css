@@ -579,3 +579,65 @@ so a classic scrollbar cannot make the reserved height too small. Same type as `
     transform: none !important;
   }
 }
+
+/* Reveal progress only if the operation outlasts a quick response. */
+[data-search-wait] {
+  padding: 20px;
+  display: grid;
+  gap: 10px;
+}
+[data-search-wait] i {
+  display: block;
+  height: 9px;
+  width: 85%;
+  border-radius: 4px;
+  background: var(--wash);
+}
+[data-search-wait] i:first-child {
+  width: 52%;
+}
+[data-search-wait] i:last-child {
+  width: 70%;
+}
+[data-search-wait],
+.ai-panel-shell .ai-sk {
+  animation: progress-visible 1ms step-end 250ms backwards;
+}
+@keyframes progress-visible {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.entry-search-panel {
+  position: absolute;
+  inset: 100% 0 auto;
+  z-index: 50;
+  background: var(--card);
+  border-bottom: 1px solid var(--rule);
+  box-shadow: 0 12px 24px -16px #0005;
+}
+@media (min-width: 64rem) {
+  .entry-search-panel {
+    margin-top: 4px;
+    border: 1px solid var(--rule);
+    border-radius: 12px;
+  }
+}
+@media (max-width: 21rem) {
+  .entry-search button[aria-label="Поиск"] + div {
+    position: absolute;
+    inset: 0;
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: 8px;
+    overflow: visible;
+    clip-path: none;
+    opacity: 1;
+    z-index: 50;
+    background: var(--paper);
+  }
+}

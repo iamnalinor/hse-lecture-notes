@@ -100,6 +100,7 @@ type PanelProps = {
   readonly onMore: () => void;
   readonly onPick: () => void;
   readonly query: string;
+  readonly stale: boolean;
   readonly status: string;
 };
 
@@ -141,13 +142,22 @@ export const SearchPanel = ({
   onPick,
   query,
   status,
+  stale,
 }: PanelProps) => (
-  <div className="max-h-[calc(100dvh-4rem)] overflow-y-auto rounded-[inherit]">
-    <p className="px-5 text-subhead text-muted not-empty:py-5" role="status">
-      {status}
-    </p>
+  <div className="max-h-[calc(100dvh-4rem)] overflow-y-auto rounded-[inherit]" inert={stale}>
+    {status === "Загружаем конспекты…" ? (
+      <div aria-label={status} data-search-wait="" role="status">
+        <i />
+        <i />
+        <i />
+      </div>
+    ) : (
+      <p className="px-5 text-center text-subhead text-muted not-empty:py-5" role="status">
+        {status}
+      </p>
+    )}
     {status === NOT_FOUND && isChatConfigured() && (
-      <div className="px-5 pb-5">
+      <div className="flex justify-center px-5 pb-5">
         <button
           className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-rule bg-card px-3.5 text-subhead font-semibold whitespace-nowrap text-ink hover:bg-wash [&_svg]:size-4.5 [&_svg]:shrink-0 [&_svg]:text-(--ai-accent)"
           onClick={() => {

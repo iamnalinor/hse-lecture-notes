@@ -16,6 +16,18 @@ if (root === null) {
   throw new Error("#root is missing in index.html");
 }
 
+const showRetry = (container: HTMLElement): void => {
+  const notice = document.createElement("p");
+  notice.setAttribute("role", "status");
+  notice.append("Конспект доступен для чтения. Чтобы включить поиск и другие функции, ");
+  const retry = document.createElement("a");
+  retry.href = location.href;
+  retry.textContent = "обновите страницу";
+  notice.append(retry, ".");
+  globalThis.dispatchEvent(new Event("reader-failed"));
+  container.prepend(notice);
+};
+
 const queryClient = createQueryClient();
 preferEntryAnchor();
 const router = createAppRouter(queryClient);
@@ -41,14 +53,7 @@ mountWhenReady(
             root.querySelector(".math-display, .math-inline") !== null),
       });
       if (router.state.errors !== null || failed.length > 0) {
-        const notice = document.createElement("p");
-        notice.setAttribute("role", "status");
-        notice.append("Конспект доступен для чтения. Чтобы включить поиск и другие функции, ");
-        const retry = document.createElement("a");
-        retry.href = location.href;
-        retry.textContent = "обновите страницу";
-        notice.append(retry, ".");
-        root.prepend(notice);
+        showRetry(root);
         return;
       }
       rememberEntryScroll(router);

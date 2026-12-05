@@ -224,6 +224,25 @@ test("hydrates the paragraph received in the first HTML response", async ({ page
   expect(await first.evaluate((node, original) => node === original, paragraph)).toBe(true);
 });
 
+test("keeps a search typed while the lecture is waiting for hydration", async ({ page }) => {
+  const entry = Promise.withResolvers<undefined>();
+  await page.route("**/assets/*.js", async (route) => {
+    await entry.promise;
+    await route.continue();
+  });
+  await page.goto("/algebra/01_sep03_matrices/?q=старый", { waitUntil: "commit" });
+  const field = page.getByRole("combobox");
+  try {
+    await field.fill("минор");
+    await expect(page.getByRole("status", { name: "Загружаем поиск" })).toBeVisible();
+  } finally {
+    entry.resolve(undefined);
+  }
+  await expect(page.getByRole("option").first()).toBeVisible();
+  await expect(field).toHaveValue("минор");
+  await expect(field).toBeFocused();
+});
+
 test("keeps the lecture, heading and contents in place through hydration", async ({ page }) => {
   const entry = Promise.withResolvers<undefined>();
   await page.route("**/assets/*.js", async (route) => {
