@@ -156,7 +156,7 @@ const home: SitePage = {
 
 const writePageSeo = async (pages: readonly SitePage[]): Promise<number> => {
   const entries = pages.map(
-    ({ created, keywords, route }) => [route, { created, keywords }] as const,
+    ({ created, keywords, modified, route }) => [route, { created, keywords, modified }] as const,
   );
   const index = Object.fromEntries(entries);
   return await Bun.write(new URL("data/page-seo.json", dist), JSON.stringify(index));

@@ -2,7 +2,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 
 import { pageSeoQuery } from "#web/api/queries.ts";
-import { pageUrl, routeOf } from "#web/domain/seo.ts";
+import { pageUrl, routeOf, type SitePage } from "#web/domain/seo.ts";
+
+type PageMetadata = Pick<SitePage, "created" | "keywords" | "modified">;
 
 const ensureTag = <K extends "link" | "meta">(
   selector: string,
@@ -30,9 +32,10 @@ const setMeta = (attribute: "name" | "property", key: string, value: string | un
   }
 };
 
-const setSearchMetadata = (created?: string, keywords?: readonly string[]): void => {
+const setSearchMetadata = ({ created, keywords, modified }: PageMetadata = {}): void => {
   setMeta("name", "article:published_time", created);
   setMeta("property", "article:published_time", created);
+  setMeta("property", "article:modified_time", modified);
   setMeta(
     "name",
     "keywords",
@@ -40,12 +43,15 @@ const setSearchMetadata = (created?: string, keywords?: readonly string[]): void
   );
 };
 
-export const clearSearchMetadata = (): void => {
+export const setErrorPageHead = (): void => {
   setSearchMetadata();
+  document.querySelector('link[rel="canonical"]')?.remove();
+  setMeta("property", "og:url", undefined);
+  setMeta("name", "robots", "noindex");
 };
 
 /**
-Keeps the address, publication date and keywords of the open page in the head. Page shells carry
+Keeps the address, dates and keywords of the open page in the head. Page shells carry
 these tags (`spa-fallback.ts`), but the service worker can return the home shell, and in-app links
 reuse the current shell.
 Also clears `noindex` left over from `404.html` and creates the canonical tags after navigating out
@@ -59,7 +65,7 @@ export const usePageHead = (pathname: string): void => {
     const canonical = document.querySelector('link[rel="canonical"]');
     const seo = index?.[route];
     if (index !== undefined || canonical?.getAttribute("href") !== url) {
-      setSearchMetadata(seo?.created, seo?.keywords);
+      setSearchMetadata(seo);
     }
 
     const noindex = document.querySelector('meta[name="robots"][content="noindex"]');

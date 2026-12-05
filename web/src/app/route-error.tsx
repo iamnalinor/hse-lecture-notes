@@ -6,7 +6,7 @@ import { SiteFooter } from "#web/shared/layout/site-footer.tsx";
 import { TopBar } from "#web/shared/layout/top-bar.tsx";
 import { useApplyUpdate, useHasUpdate } from "#web/shared/offline/sw-registration.ts";
 import { useUpdateOnNavigation } from "#web/shared/offline/update-on-navigation.ts";
-import { clearSearchMetadata } from "#web/shared/ui/canonical-url.ts";
+import { setErrorPageHead } from "#web/shared/ui/canonical-url.ts";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
 import { Spinner } from "#web/shared/ui/spinner.tsx";
 
@@ -27,7 +27,7 @@ const describe = (error: unknown): string => {
 };
 
 export const RouteError = () => {
-  useEffect(clearSearchMetadata, []);
+  useEffect(setErrorPageHead, []);
   const error = useRouteError();
   const isMissing = isNotFound(error);
   // A tab still on the previous version may ask for files the new one renamed (a lecture slug).

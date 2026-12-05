@@ -1,8 +1,9 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 
+import { pageSeoQuery } from "#web/api/queries.ts";
 import { createQueryClient } from "#web/app/query-client.ts";
 import { appRoutes } from "#web/app/router.tsx";
 
@@ -65,7 +66,65 @@ const stubData = (failing?: string) => {
 };
 
 afterEach(() => {
+  document.head.replaceChildren();
   vi.unstubAllGlobals();
+});
+
+it("keeps the page and its static metadata when the SEO index fails to load", async () => {
+  stubData("page-seo.json");
+  document.head.innerHTML =
+    '<link rel="canonical" href="https://hse.nalinor.dev/" /><meta name="keywords" content="конспекты" />';
+  const client = createQueryClient();
+  const router = createMemoryRouter(appRoutes(client), { initialEntries: ["/"] });
+  render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  await waitFor(() => {
+    expect(client.getQueryState(pageSeoQuery.queryKey)?.status).toBe("error");
+  });
+  expect(await screen.findByRole("heading", { name: "Курсы" })).toBeInTheDocument();
+  expect(document.head.querySelector('meta[name="keywords"]')).toHaveAttribute(
+    "content",
+    "конспекты",
+  );
+});
+
+it("clears the previous page head on a missing route and restores it when returning", async () => {
+  stubData();
+  document.head.innerHTML =
+    '<link rel="canonical" href="https://hse.nalinor.dev/" /><meta property="og:url" content="https://hse.nalinor.dev/" />';
+  const client = createQueryClient();
+  client.setQueryData(pageSeoQuery.queryKey, { "": { keywords: ["конспекты"] } });
+  const router = createMemoryRouter(appRoutes(client), { initialEntries: ["/"] });
+  render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  await screen.findByRole("heading", { name: "Курсы" });
+  await act(() => router.navigate("/algebra/quiz-unknown/"));
+  expect(await screen.findByText("Такой страницы нет")).toBeInTheDocument();
+  expect(document.head.querySelector('link[rel="canonical"]')).toBeNull();
+  expect(document.head.querySelector('meta[property="og:url"]')).toBeNull();
+  expect(document.head.querySelector('meta[name="keywords"]')).toBeNull();
+  expect(document.head.querySelector('meta[name="robots"]')).toHaveAttribute("content", "noindex");
+  await act(() => router.navigate(-1));
+  expect(await screen.findByRole("heading", { name: "Курсы" })).toBeInTheDocument();
+  expect(document.head.querySelector('meta[name="robots"]')).toBeNull();
+  expect(document.head.querySelector('link[rel="canonical"]')).toHaveAttribute(
+    "href",
+    "https://hse.nalinor.dev/",
+  );
+  expect(document.head.querySelector('meta[property="og:url"]')).toHaveAttribute(
+    "content",
+    "https://hse.nalinor.dev/",
+  );
+  expect(document.head.querySelector('meta[name="keywords"]')).toHaveAttribute(
+    "content",
+    "конспекты",
+  );
 });
 
 it.each([

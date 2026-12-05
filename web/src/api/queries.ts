@@ -48,6 +48,7 @@ export const pageSeoQuery = queryOptions({
   queryFn: async () => await fetchJson("page-seo.json", PageSeoIndexSchema),
   queryKey: ["page-seo"],
   retry: false,
+  throwOnError: false,
 });
 
 /** Two megabytes of text: fetched only when the search is opened. */
