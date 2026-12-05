@@ -32,8 +32,6 @@ const SKIPPED = new Set([
   "version.json",
   MANIFEST_PATH,
 ]);
-// Per-page copies of the shell (`algebra/…/index.html`) for static hosting: navigations get the one shell.
-const PAGE_SHELL = /^(?!data\/).+\/index\.html$/u;
 const SHARED_DATA = new Set([
   "data/courses.json",
   "data/curriculum.json",
@@ -55,13 +53,7 @@ const allFiles = async (): Promise<string[]> => {
     .map((entry) =>
       path.relative(DIST, path.join(entry.parentPath, entry.name)).split(path.sep).join("/"),
     )
-    .filter(
-      (file) =>
-        !SKIPPED.has(file) &&
-        !PAGE_SHELL.test(file) &&
-        !file.startsWith("pdf/") &&
-        !file.startsWith("og/"),
-    )
+    .filter((file) => !SKIPPED.has(file) && !file.startsWith("pdf/") && !file.startsWith("og/"))
     .toSorted((a, b) => a.localeCompare(b));
 };
 
@@ -83,6 +75,7 @@ const docsOf = (paths: readonly string[]): OfflineDoc[] => {
 
 const isPrecached = (file: string): boolean =>
   file === "index.html" ||
+  file === "shell.html" ||
   file === "favicon.svg" ||
   SHARED_DATA.has(file) ||
   PRECACHED_ASSET.test(file);

@@ -1,14 +1,14 @@
-import { useQuery } from "@tanstack/react-query";
-import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 
-import { labelIndexQuery, searchIndexQuery } from "#web/api/queries.ts";
 import { canAutoDownload, type ConnectionInfo, isDesktopDevice } from "#web/domain/connection.ts";
-import { hitPath, prepareIndex, search, type SearchHit } from "#web/domain/search.ts";
+import { hitPath, type SearchHit } from "#web/domain/search.ts";
+import { useBrowserValue } from "#web/shared/ui/use-browser-value.ts";
 import { useIsMatching } from "#web/shared/ui/use-is-matching.ts";
 
 import { resultId } from "./result-id.ts";
-import { NOT_FOUND, PhoneFold, Popover, SearchField, SearchPanel } from "./search-parts.tsx";
+import { PhoneFold, Popover, SearchField, SearchPanel } from "./search-parts.tsx";
+import { useHits } from "./use-hits.ts";
 
 /** Hits drawn at once: each one may hold formulas, and KaTeX is the slow part of a keystroke. */
 const FIRST_HITS = 12;
@@ -41,29 +41,6 @@ const isTypeToSearch = (event: KeyboardEvent): boolean =>
 
 /** Fold only when the logo, full chat and theme buttons leave too little room for a field. */
 const PHONE_QUERY = "(width < 21rem)";
-
-/** The index (a few megabytes) is fetched only once the field is touched. */
-const useHits = (
-  query: string,
-  isWanted: boolean,
-): { readonly hits: readonly SearchHit[]; readonly status: string } => {
-  const deferredQuery = useDeferredValue(query);
-  // A stable `select`: the index is prepared once, not on every render.
-  const index = useQuery({ ...searchIndexQuery, enabled: isWanted, select: prepareIndex });
-  const labels = useQuery({ ...labelIndexQuery, enabled: isWanted });
-  // The field updates before the deferred results, and stale links must not be selectable.
-  if (deferredQuery !== query) {
-    return { hits: [], status: "Ищем…" };
-  }
-  if (index.isError || labels.isError) {
-    return { hits: [], status: "Не удалось загрузить поиск. Проверь подключение." };
-  }
-  if (index.data === undefined || labels.data === undefined) {
-    return { hits: [], status: "Загружаем конспекты…" };
-  }
-  const hits = search(index.data, labels.data, query);
-  return { hits, status: hits.length === 0 ? NOT_FOUND : "" };
-};
 
 const step = (active: number, delta: number, count: number): number =>
   count === 0 ? 0 : (active + delta + count) % count;
@@ -220,12 +197,6 @@ const useFieldKeys = (
   };
 };
 
-/** State of the search, opened with the query from the address if it has one. */
-const useSearchState = () => {
-  const { search } = useLocation();
-  return useState(() => initialState(search));
-};
-
 /** Tab out of the search folds the panel; Esc from any of its controls dismisses it. */
 const boxHandlers = (close: () => void, dismiss: () => void) => ({
   onBlur: (event: React.FocusEvent): void => {
@@ -245,30 +216,52 @@ const boxHandlers = (close: () => void, dismiss: () => void) => ({
   },
 });
 
-export const HeaderSearch = () => {
+const useEntryIntent = (
+  setState: React.Dispatch<React.SetStateAction<State>>,
+  isReady: boolean,
+): void => {
+  useLayoutEffect(() => {
+    if (!isReady) {
+      return;
+    }
+    const restore = (query: string | undefined): void => {
+      setState((old) => ({ ...old, query: query ?? old.query, isOpen: true, isWanted: true }));
+    };
+    globalThis.dispatchEvent(new CustomEvent("reader-ready", { detail: restore }));
+  }, [setState, isReady]);
+};
+
+const useSearchAddress = (state: State): void => {
+  useEffect(() => {
+    if (state.isOpen) {
+      putQuery(state.query);
+    }
+  }, [state.isOpen, state.query]);
+};
+
+type BoxProps = { readonly initialSearch: string; readonly isReady: boolean };
+
+const SearchBox = ({ initialSearch, isReady }: BoxProps) => {
   const boxRef = useRef<HTMLDivElement>(null);
   const fieldRef = useRef<HTMLInputElement>(null);
   const magnifierRef = useRef<HTMLButtonElement>(null);
   const isPhone = useIsMatching(PHONE_QUERY);
-  const [state, setState] = useSearchState();
-  const { hits, status } = useHits(state.query, state.isWanted);
+  const [state, setState] = useState(() => initialState(initialSearch));
+  const { hits, status, stale } = useHits(state.query, state.isWanted);
   const shown = Math.min(hits.length, state.limit);
   const { close, dismiss, fold } = useFolding(
     setState,
     { field: fieldRef, magnifier: magnifierRef },
     state.isOpen,
   );
+  useEntryIntent(setState, isReady);
   useGlobalKeys(boxRef, fieldRef, close);
   usePrefetchWhenFree(setState);
 
-  useEffect(() => {
-    if (state.isOpen) {
-      putQuery(state.query);
-    }
-  }, [state.isOpen, state.query]);
-  const onKeyDown = useFieldKeys({ active: state.active, hits, shown }, setState, fold);
+  useSearchAddress(state);
+  const selectable = stale ? [] : hits;
+  const onKeyDown = useFieldKeys({ active: state.active, hits: selectable, shown }, setState, fold);
 
-  const hasPanel = state.isOpen && state.query.trim() !== "";
   return (
     <div
       className="min-w-0 flex-1 md:flex-none lg:relative"
@@ -289,7 +282,7 @@ export const HeaderSearch = () => {
           <SearchField
             active={state.active}
             fieldRef={fieldRef}
-            hasPanel={hasPanel && shown > 0}
+            hasPanel={state.isOpen && state.query.trim() !== "" && !stale && shown > 0}
             isTabbable={!isPhone || state.isOpen}
             onClear={() => {
               setState((old) => ({ ...old, active: 0, limit: FIRST_HITS, query: "" }));
@@ -305,7 +298,7 @@ export const HeaderSearch = () => {
             query={state.query}
           />
         </div>
-        <Popover isOpen={hasPanel}>
+        <Popover isOpen={state.isOpen && state.query.trim() !== ""}>
           <SearchPanel
             active={state.active}
             hits={hits}
@@ -318,10 +311,25 @@ export const HeaderSearch = () => {
             }}
             onPick={fold}
             query={state.query}
+            stale={stale}
             status={status}
           />
         </Popover>
       </PhoneFold>
     </div>
+  );
+};
+
+/** A shared search URL opens after the static header has hydrated. */
+export const HeaderSearch = () => {
+  const { search } = useLocation();
+  const [entry] = useState(() => (new URLSearchParams(search).has(QUERY_PARAM) ? search : ""));
+  const initialSearch = useBrowserValue(() => entry, "");
+  return (
+    <SearchBox
+      initialSearch={initialSearch}
+      isReady={initialSearch === entry}
+      key={initialSearch}
+    />
   );
 };

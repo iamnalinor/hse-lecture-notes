@@ -60,25 +60,35 @@ const isOnScreen = (id: string): boolean => {
   return element !== null && topOf(element) >= 0 && topOf(element) < globalThis.innerHeight;
 };
 
+const takePinnedTarget = (
+  location: ReturnType<typeof useLocation>,
+  order: readonly string[],
+): string | undefined => {
+  if (pinnedNavigations.has(location)) {
+    return undefined;
+  }
+  pinnedNavigations.add(location);
+  const target = hashTarget(location.hash);
+  return order.includes(target) ? target : undefined;
+};
+
 /**
 The id of the section being read (see `readSection`). After a jump to one of `ids` (a tap in the
 table of contents, a link) that section stays active until the user scrolls by themselves or it
 leaves the screen: a short section at the end of the page never reaches the reading line.
 */
-export const useActiveSection = (ids: readonly string[]): string | undefined => {
+export const useActiveSection = (ids: readonly string[], isEnabled = true): string | undefined => {
   const location = useLocation();
   const [active, setActive] = useState<string | undefined>(undefined);
   // A new array every render must not re-subscribe the listeners.
   const key = ids.join("\n");
 
   useEffect(() => {
-    const order = key.split("\n");
-    let pinned: string | undefined;
-    if (!pinnedNavigations.has(location)) {
-      pinnedNavigations.add(location);
-      const target = hashTarget(location.hash);
-      pinned = order.includes(target) ? target : undefined;
+    if (!isEnabled) {
+      return;
     }
+    const order = key.split("\n");
+    let pinned = takePinnedTarget(location, order);
     let frame = 0;
 
     const schedule = () => {
@@ -110,7 +120,7 @@ export const useActiveSection = (ids: readonly string[]): string | undefined => 
         globalThis.removeEventListener(type, unpin);
       }
     };
-  }, [key, location]);
+  }, [isEnabled, key, location]);
 
   return active;
 };

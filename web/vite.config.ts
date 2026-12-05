@@ -5,6 +5,7 @@ import react from "@vitejs/plugin-react";
 import { renderToString } from "katex";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 import { z } from "zod";
 
@@ -82,19 +83,36 @@ const countStatements = (): null | number => {
   return definitions + theorems;
 };
 
-export default defineConfig({
+const clientBuildTime = (): string => {
+  if (!existsSync("dist/version.json")) {
+    return BUILD_TIME;
+  }
+  const version: unknown = JSON.parse(readFileSync("dist/version.json", "utf8"));
+  return z.object({ id: z.string() }).parse(version).id;
+};
+
+export default defineConfig(({ isSsrBuild = false }) => ({
   server: { watch: { ignored: ["**/playwright-report/**", "**/test-results/**"] } },
   // GitHub Pages serves the project site from /<repo>/ (the deploy workflow sets BASE_PATH).
   base: process.env["BASE_PATH"] ?? "/",
-  build: { chunkSizeWarningLimit: 700, sourcemap: false },
+  build: { copyPublicDir: !isSsrBuild, chunkSizeWarningLimit: 700, sourcemap: false },
   define: {
-    "import.meta.env.BUILD_TIME": JSON.stringify(BUILD_TIME),
+    "import.meta.env.BUILD_TIME": JSON.stringify(isSsrBuild ? clientBuildTime() : BUILD_TIME),
     CHAT_DEFAULT_QUESTION_LIMIT: JSON.stringify(chatPolicy.maxQuestionChars),
     HOME_STATEMENTS: JSON.stringify(countStatements()),
     HOME_MATH_HTML: JSON.stringify(homeMathHtml),
   },
-  plugins: [react(), tailwindcss(), analytics(), buildVersion()],
-  resolve: { alias: { "#web": new URL("src", import.meta.url).pathname } },
+  plugins: [react(), tailwindcss(), !isSsrBuild && analytics(), !isSsrBuild && buildVersion()],
+  resolve: {
+    alias: {
+      ...(isSsrBuild && {
+        "#web/api/read-data.ts": fileURLToPath(
+          new URL("scripts/read-static-data.ts", import.meta.url),
+        ),
+      }),
+      "#web": fileURLToPath(new URL("src", import.meta.url)),
+    },
+  },
   test: {
     css: false,
     environment: "jsdom",
@@ -102,4 +120,4 @@ export default defineConfig({
     include: ["tests/**/*.test.{ts,tsx}"],
     setupFiles: ["tests/support/setup.ts"],
   },
-});
+}));

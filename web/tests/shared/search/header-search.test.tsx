@@ -134,7 +134,8 @@ describe("HeaderSearch", () => {
     const stale = await screen.findByRole("link", { name: /Лапласа/u });
     deferredQuery.value = "4.3";
     fireEvent.change(input, { target: { value: "несуществующий запрос" } });
-    expect(stale).not.toBeInTheDocument();
+    expect(stale).toBeInTheDocument();
+    expect(stale.closest("[inert]")).not.toBeNull();
     fireEvent.keyDown(input, { key: "Enter" });
     expect(screen.getByTestId("location")).toHaveTextContent(/^\/$/u);
     expect(input).toHaveValue("несуществующий запрос");

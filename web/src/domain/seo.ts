@@ -204,8 +204,7 @@ export const headTags = (page: SitePage, imageBase = SITE_URL): string => {
 };
 
 type FallbackContent = {
-  /** The page text from `fallbackArticle`: search engines, previews and LLMs read it in one request. */
-  readonly article?: string | undefined;
+  readonly linksOnly?: boolean;
   /** A not-found page has no Markdown of its own: skip the page-specific link. */
   readonly isNotFound?: boolean;
   /** A course page lists the Markdown of its lectures and documents; the home page, its courses. */
@@ -237,14 +236,12 @@ const navigationLinks = (
 };
 
 /**
-For clients that do not run scripts (LLM fetchers, HTML-to-Markdown converters, simple crawlers): what
-the page is, its text and where its source lies. It goes inside `#root`, not into `<noscript>`:
-converters drop `<noscript>` together with its links. React replaces it on mount; until then
-`index.html` hides it from browsers that run scripts, so it never flashes on a slow load.
+Navigation and source links for readers without JavaScript and HTML-to-Markdown converters.
+Rendered pages already have their own heading; the 404 and data-less shells need one here.
 */
 export const fallbackBody = (
   page: SitePage,
-  { article, children = [], isNotFound = false, neighbours }: FallbackContent = {},
+  { children = [], isNotFound = false, linksOnly = false, neighbours }: FallbackContent = {},
 ): string => {
   // A course page lists its lectures and documents: the page and its Markdown, one step to any of them.
   const sources = children.map(
@@ -265,11 +262,11 @@ export const fallbackBody = (
   const items = links.map((item) => `<li>${item}</li>`).join("");
   return [
     `<div class="${FALLBACK_CLASS}">`,
-    `<h1>${escapeHtml(page.name)}</h1>`,
-    `<p>${escapeHtml(page.description)}</p>`,
+    ...(linksOnly
+      ? []
+      : [`<h1>${escapeHtml(page.name)}</h1>`, `<p>${escapeHtml(page.description)}</p>`]),
     `<ul>${items}</ul>`,
     ...(sources.length === 0 ? [] : ["<p>Страницы раздела:</p>", `<ul>${sources.join("")}</ul>`]),
-    ...(article === undefined ? [] : [`<article>\n${article}\n</article>`]),
     "</div>",
   ].join("");
 };
@@ -339,5 +336,3 @@ export const llmsTxt = (summary: string, sections: readonly LlmsSection[]): stri
     ]),
     "",
   ].join("\n");
-
-export { fallbackArticle } from "./seo-html.ts";

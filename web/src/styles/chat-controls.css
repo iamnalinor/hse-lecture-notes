@@ -38,12 +38,22 @@
     right: var(--ai-w);
   }
 }
-@supports selector(:has(*)) {
-  .ai-grid:has(.ai-toc:empty) .ai-toc {
-    display: none !important;
+/* Both TOC layouts are in the first HTML. Choose by available reading width
+   before scripts run, including when a docked chat narrows the reader. */
+#content {
+  container: reader / inline-size;
+}
+@container reader (width < 1100px) {
+  .ai-grid {
+    grid-template-columns: minmax(0, 860px);
   }
-  .ai-grid:has(.ai-toc:empty) {
-    grid-template-columns: minmax(0, 860px) !important;
+  .ai-toc {
+    display: none;
+  }
+}
+@container reader (width >= 1100px) {
+  [data-toc-pill] {
+    display: none;
   }
 }
 @media (max-width: 720px) {

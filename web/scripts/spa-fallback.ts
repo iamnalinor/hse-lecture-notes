@@ -3,22 +3,23 @@ GitHub Pages has no SPA fallback: an unknown path serves `404.html` with status 
 deep links (`/algebra/04_sep23_determinant_properties/`) work properly:
 
 - `404.html` is the app shell, so any path still boots the router;
-- every known page also gets its own `<path>/index.html`: the same shell, but served with 200 and
+- every known page also gets its own `<path>/index.html`: the prerendered reader served with 200 and
   with its own title, description, canonical URL and breadcrumbs (`src/domain/seo.ts`), so links,
   previews and search engines see a real page; lectures, theory, programs, prep and legal documents carry
-  their whole text (`fragment.html`) for clients that do not run scripts.
+  their rendered text and formulas for clients that do not run scripts.
 
 The same list of pages becomes `sitemap.xml` and `llms.txt` (with `robots.txt` beside them), and every
 page gets its Markdown at `<path>.md`. Dates come from git: the first and the last commit of a page's
 source (a shallow clone has no history, then the pages carry no dates rather than wrong ones).
 */
+import { fileURLToPath } from "node:url";
+
 import { COURSE_DOC_ORDER, type CourseDocId } from "../src/domain/course-docs.ts";
 import { type CourseId, COURSES, findCourse } from "../src/domain/courses.ts";
 import { LEGAL_TITLE } from "../src/domain/legal.ts";
 import { CatalogSchema } from "../src/domain/schemas.ts";
 import {
   escapeHtml,
-  fallbackArticle,
   fallbackBody,
   headTags,
   type LlmsSection,
@@ -34,6 +35,7 @@ import {
   type SitePage,
   snippet,
 } from "../src/domain/seo.ts";
+import { checkFragment } from "./check-fragment.ts";
 import { commonCovers, type CourseContents } from "./og/common.ts";
 import { renderCards } from "./og/render.ts";
 import { coursePages, legalPages, newest, oldest, type SourceDates } from "./site-pages.ts";
@@ -43,7 +45,7 @@ const repo = new URL("../../", import.meta.url);
 const imageBase = process.env["PREVIEW_URL"];
 
 const git = (...args: string[]): string =>
-  Bun.spawnSync(["git", ...args], { cwd: repo.pathname }).stdout.toString();
+  Bun.spawnSync(["git", ...args], { cwd: fileURLToPath(repo) }).stdout.toString();
 
 /** First and last commit date of every Markdown source, from one `git log` over the content folders. */
 const gitDates = (): Map<string, SourceDates> => {
@@ -81,6 +83,7 @@ const TITLE = /<title>.*?<\/title>/u;
 const DESCRIPTION = /(<meta name="description" content=")[^"]*(")/u;
 const OG_DESCRIPTION = /(<meta property="og:description" content=")[^"]*(")/u;
 const OG_TITLE = /(<meta property="og:title" content=")[^"]*(")/u;
+const EMPTY_ROOT = '<div id="root"></div>';
 const ROOT = '<div id="root">';
 
 /** Replaces the part of the shell that the pattern finds; a missing tag fails the build. */
@@ -95,30 +98,37 @@ const replaceIn = (
   return html.replace(pattern, (_all, open: string, close: string) => replace(open, close));
 };
 
-/** The text of a lecture, theory, program, prep or legal document: `data/<route>/fragment.html`, if built. */
-const articleOf = async (page: SitePage): Promise<string | undefined> => {
-  if (page.source === undefined) {
-    return undefined;
-  }
-  const fragment = Bun.file(new URL(`data/${page.route}/fragment.html`, dist));
-  if (!(await fragment.exists())) {
-    // A page with a source but no text: the data pull is broken, the copy still has its links.
-    console.warn(`dist/data/${page.route}/fragment.html is missing: its page copy has no text`);
-    return undefined;
-  }
-  return fallbackArticle(await fragment.text(), page.route);
-};
-
 type RenderExtras = {
   readonly children?: readonly SitePage[];
   readonly neighbours?: undefined | { readonly next?: SitePage; readonly previous?: SitePage };
 };
 
+const rendererFile = new URL("../.cache/ssr/render-page.js", import.meta.url);
+const { entryTemplates, renderPage } = (await import(rendererFile.href)) as {
+  readonly entryTemplates: string;
+  readonly renderPage: (route: string) => Promise<string>;
+};
+
+const buildEntryMarkup = async (): Promise<string> => {
+  const bundle = await Bun.build({
+    entrypoints: [fileURLToPath(new URL("entry-anchor.ts", import.meta.url))],
+    format: "iife",
+    minify: true,
+    target: "browser",
+  });
+  const [script] = bundle.outputs;
+  if (script === undefined || !bundle.success) {
+    throw new AggregateError(bundle.logs, "Could not bundle entry anchors");
+  }
+  return `<script>${await script.text()}</script>${entryTemplates}`;
+};
+const entryMarkup = await buildEntryMarkup();
+
 const render = async (
   page: SitePage,
   { children = [], neighbours }: RenderExtras = {},
 ): Promise<string> => {
-  const article = await articleOf(page);
+  const markup = hasCatalog ? await renderPage(page.route) : undefined;
   const [title, text] = [escapeHtml(page.name), escapeHtml(snippet(page.description))];
   const isHome = page.route === "";
   // A lecture's tab and search result carry the topic alone (`searchTitle`); its name keeps the course.
@@ -126,12 +136,19 @@ const render = async (
     ? SITE_NAME
     : `${escapeHtml(page.searchTitle ?? page.name)} — ${SITE_NAME}`;
   const steps: [RegExp | string, (open: string, close: string) => string][] = [
+    ['<template id="entry-panels"></template>', () => (markup === undefined ? "" : entryMarkup)],
     [TITLE, () => `<title>${fullTitle}</title>`],
     [DESCRIPTION, (open, close) => `${open}${text}${close}`],
     [OG_DESCRIPTION, (open, close) => `${open}${text}${close}`],
     [OG_TITLE, (open, close) => `${open}${isHome ? SITE_NAME : title}${close}`],
     ["</head>", () => `  ${headTags(page, imageBase)}\n  </head>`],
-    [ROOT, () => `${ROOT}${fallbackBody(page, { article, children, neighbours })}`],
+    [
+      EMPTY_ROOT,
+      () =>
+        markup === undefined
+          ? `${ROOT}${fallbackBody(page, { children, neighbours })}</div>`
+          : `<div id="root" data-route="${escapeHtml(page.route)}">${markup}</div>${fallbackBody(page, { children, neighbours, linksOnly: true })}`,
+    ],
   ];
   let html = shell;
   for (const [pattern, replace] of steps) {
@@ -185,15 +202,23 @@ const renderNotFound = (): string => {
   }
   return html;
 };
-await Bun.write(new URL("404.html", dist), renderNotFound());
+await Promise.all([
+  Bun.write(new URL("404.html", dist), renderNotFound()),
+  Bun.write(new URL("shell.html", dist), shell),
+]);
 
 const catalogFile = Bun.file(new URL("data/courses.json", dist));
-if (!(await catalogFile.exists())) {
+const hasCatalog = await catalogFile.exists();
+if (!hasCatalog) {
   // CI checks of web/ build without notes data; Pages always has it (and its smoke test checks a copy).
   const html = await render(home);
   await Promise.all([Bun.write(new URL("index.html", dist), html), writePageSeo([home])]);
   console.log("dist/404.html written; no data/courses.json, page shells skipped");
   process.exit(0);
+}
+const fragments = new Bun.Glob("data/**/fragment.html").scan({ cwd: fileURLToPath(dist) });
+for await (const path of fragments) {
+  checkFragment(await Bun.file(new URL(path, dist)).text(), path);
 }
 const catalog = CatalogSchema.parse(await catalogFile.json());
 
@@ -285,10 +310,10 @@ await Promise.all([
   })(),
   Bun.write(new URL("index.md", dist), llms),
   // The course page comes first in its section and lists the Markdown of the rest.
-  ...sections.flatMap((section) => {
+  ...sections.map(async (section) => {
     const [coursePage, ...children] = section.pages;
     const lectures = children.filter((page) => page.source?.startsWith("notes/") === true);
-    return section.pages.map(async (page) => {
+    for (const page of section.pages) {
       const at = lectures.indexOf(page);
       const html = await render(
         page,
@@ -301,7 +326,7 @@ await Promise.all([
         new URL(`${page.route}.md`, dist),
         await markdownOf(page, page === coursePage ? children : []),
       );
-    });
+    }
   }),
   Bun.write(new URL("sitemap.xml", dist), sitemapXml([site, ...pages])),
   Bun.write(new URL("robots.txt", dist), robotsTxt()),

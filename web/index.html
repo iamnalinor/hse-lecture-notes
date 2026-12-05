@@ -54,9 +54,17 @@
         probe.remove();
       })();
     </script>
-    <!-- The page copies put a text fallback for clients without scripts into #root (src/domain/seo.ts):
-         the script above has set data-theme, so this browser runs scripts and React will draw the page. -->
+    <!-- Supplemental source links and the plain 404 fallback are for script-free readers. -->
     <style>
+      @media (scripting: none) {
+        [data-reveal-panel] {
+          visibility: visible !important;
+          grid-template-rows: 1fr;
+        }
+        button:has(+ [data-reveal-panel]) {
+          display: none;
+        }
+      }
       html[data-theme] .static-fallback {
         display: none;
       }
@@ -64,6 +72,89 @@
   </head>
   <body>
     <div id="root"></div>
+    <template id="entry-panels"></template>
+    <script>
+      // Keep the prerendered reader usable while the entry module or route data is in flight.
+      (() => {
+        const root = document.querySelector("#root[data-route]");
+        const field = root?.querySelector('input[role="combobox"]');
+        if (!field) return;
+        const foldBox = field.closest("[data-phone-search]");
+        const toggle = root.querySelector('.ai-head-btn');
+        const fold = root.querySelector('button[aria-label="Поиск"]');
+        const stop = new AbortController();
+        const opts = { signal: stop.signal };
+        // Undefined means the reader focused the field without editing the shared query.
+        let panel, mode, openedAt, query;
+        function close() {
+          panel?.remove();
+          if (mode === "search") foldBox.dataset.phoneSearch = "closed";
+          panel = mode = undefined;
+          document.documentElement.classList.remove("ai-open");
+        }
+        function search() {
+          if (mode === "search") return;
+          close();
+          openedAt = performance.now();
+          mode = "search";
+          foldBox.dataset.phoneSearch = "open";
+          field.focus();
+          panel = document.getElementById("entry-search").content.firstElementChild.cloneNode(true);
+          field.closest("label").after(panel);
+        }
+        function chat() {
+          if (mode === "chat") { close(); toggle.focus(); return; }
+          close();
+          openedAt = performance.now();
+          mode = "chat";
+          panel = document.getElementById("entry-chat").content.firstElementChild.cloneNode(true);
+          panel.querySelector("button").onclick = () => { close(); toggle.focus(); };
+          document.body.append(panel);
+          document.documentElement.classList.add("ai-open");
+          panel.focus();
+        }
+        fold?.addEventListener("click", search, opts);
+        toggle?.addEventListener("click", chat, opts);
+        field.addEventListener("focus", search, opts);
+        field.addEventListener("click", search, opts);
+        field.addEventListener("input", () => { query = field.value; search(); }, opts);
+        document.addEventListener("keydown", event => {
+          if (event.key === "Escape" && mode) {
+            const target = mode === "chat" ? toggle : field;
+            target?.focus();
+            close();
+          }
+        }, opts);
+        document.addEventListener("pointerdown", event => {
+          if (!panel?.contains(event.target) && !toggle?.contains(event.target) &&
+              !fold?.contains(event.target) && !field.closest("label").contains(event.target)) close();
+        }, opts);
+        function finish(event) {
+          const intent = mode;
+          stop.abort();
+          close();
+          if (event.type === "reader-ready") {
+            // The replacement panel continues the same wait across hydration.
+            if (intent) {
+              const style = document.documentElement.style;
+              style.setProperty("--entry-progress-elapsed", (performance.now() - openedAt) + "ms");
+              setTimeout(() => style.removeProperty("--entry-progress-elapsed"), 300);
+            }
+            if (intent === "chat") toggle?.click();
+            if (intent === "search") {
+              root.querySelector('input[role="combobox"]')?.focus();
+              event.detail(query);
+            }
+          }
+        }
+        addEventListener("reader-mount", () => {
+          panel?.remove();
+          if (mode === "search") foldBox.dataset.phoneSearch = "closed";
+        }, { ...opts, once: true });
+        addEventListener("reader-ready", finish, opts);
+        addEventListener("reader-failed", finish, opts);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

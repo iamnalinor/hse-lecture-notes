@@ -3,6 +3,7 @@ import { NavigationType, useLocation, useNavigate, useNavigationType } from "rea
 
 import { BackStateSchema, documentBackLabel } from "#web/domain/navigation.ts";
 import { isOtherPage } from "#web/domain/paths.ts";
+import { useBrowserValue } from "#web/shared/ui/use-browser-value.ts";
 
 const useDocumentBack = (shouldInferLabel: boolean): string | undefined => {
   const location = useLocation();
@@ -33,7 +34,8 @@ export const BackBar = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const [dismissedKey, setDismissedKey] = useState<string | undefined>(undefined);
-  const state = BackStateSchema.safeParse(location.state);
+  const entryState = useBrowserValue<unknown>(() => location.state as unknown, null);
+  const state = BackStateSchema.safeParse(entryState);
   const documentLabel = useDocumentBack(!state.success);
   const label = state.success ? (state.data.backLabel ?? undefined) : documentLabel;
 

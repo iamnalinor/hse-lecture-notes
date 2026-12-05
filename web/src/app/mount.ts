@@ -6,13 +6,14 @@ type AppRouter = Pick<ReturnType<typeof createBrowserRouter>, "state" | "subscri
 export const MAX_WAIT_MS = 300;
 
 /**
-Calls `mount` once the router has run the loaders of the entry page, so React's first paint is the whole page.
-Until then the browser keeps the previous page on screen (paint holding on a reload or a link from the site), and
-nothing appears in pieces: the heading first and the rest a moment later, or a skeleton that the restored scroll
-position falls on. Slow data waits no longer than `MAX_WAIT_MS`: then the shell with its skeleton comes first
-(`ShellFallback`), so the header and its chat button work while the page loads.
+Prerendered pages keep their readable HTML until both the initial route and its data are ready.
+An empty shell can show the skeleton after MAX_WAIT_MS while its loaders finish.
 */
-export const mountWhenReady = (router: AppRouter, mount: () => void): void => {
+export const mountWhenReady = (
+  router: AppRouter,
+  mount: () => void,
+  hasServerContent = false,
+): void => {
   if (router.state.initialized) {
     mount();
     return;
@@ -26,7 +27,7 @@ export const mountWhenReady = (router: AppRouter, mount: () => void): void => {
     isMounted = true;
     mount();
   };
-  const timer = setTimeout(once, MAX_WAIT_MS);
+  const timer = hasServerContent ? undefined : setTimeout(once, MAX_WAIT_MS);
   const unsubscribe = router.subscribe((state) => {
     if (!state.initialized) {
       return;

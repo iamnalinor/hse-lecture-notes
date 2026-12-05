@@ -204,3 +204,120 @@ test("real chat returns a usable suggestion, Tab fills it and history survives r
     contentType: "application/json",
   });
 });
+
+const holdEntryScripts = async (page: Page) => {
+  const entry = Promise.withResolvers<undefined>();
+  await page.route("**/assets/*.js", async (route) => {
+    await entry.promise;
+    await route.continue();
+  });
+  return entry;
+};
+
+test("hydrates the paragraph received in the first HTML response", async ({ page }) => {
+  const entry = await holdEntryScripts(page);
+  await page.goto("/algebra/01_sep03_matrices/?q=матрица", { waitUntil: "commit" });
+  const first = page.locator(".prose-notes p").first();
+  await expect(first).toHaveText(/\S/u);
+  const paragraph = await first.elementHandle();
+  entry.resolve(undefined);
+  await expect(page.getByRole("combobox")).toHaveValue("матрица");
+  const theme = page.getByRole("button", { name: /^(Темная|Светлая) тема$/u });
+  const label = await theme.getAttribute("aria-label");
+  await theme.click();
+  await expect(theme).not.toHaveAttribute("aria-label", label ?? "");
+  expect(await first.evaluate((node, original) => node === original, paragraph)).toBe(true);
+});
+
+for (const action of ["focus", "type", "clear"] as const) {
+  test(`keeps the search after ${action} before hydration`, async ({ page }) => {
+    const entry = await holdEntryScripts(page);
+    await page.goto("/algebra/01_sep03_matrices/?q=матрица", { waitUntil: "commit" });
+    const field = page.getByRole("combobox");
+    try {
+      await page.waitForFunction(() => document.readyState !== "loading");
+      await field.focus();
+      if (action !== "focus") {
+        await field.fill("минор");
+      }
+      if (action === "clear") {
+        await field.fill("");
+      }
+      await expect(page.getByRole("status", { name: "Загружаем поиск" })).toBeVisible();
+    } finally {
+      entry.resolve(undefined);
+    }
+    await expect(page.getByRole("button", { name: /^(Светлая|Темная) тема$/u })).toBeVisible();
+    const expected = { focus: "матрица", type: "минор", clear: "" }[action];
+    await expect(field).toHaveValue(expected);
+    if (action !== "clear") {
+      await expect(page.getByRole("option").first()).toBeVisible();
+    }
+    await expect(field).toBeFocused();
+    await expect
+      .poll(() => new URL(page.url()).searchParams.get("q"))
+      .toBe(action === "clear" ? null : expected);
+  });
+}
+
+test("keeps the lecture, heading and contents in place through hydration", async ({ page }) => {
+  const entry = await holdEntryScripts(page);
+  const bounds = async () =>
+    await Promise.all(
+      ["main h1", ".prose-notes p", ".ai-toc nav", "[data-toc-pill]"].map(async (selector) => {
+        const element = page.locator(selector).first();
+        return (await element.isVisible()) ? await element.boundingBox() : null;
+      }),
+    );
+  await page.goto("algebra/01_sep03_matrices/", { waitUntil: "commit" });
+  await expect(page.locator("main h1")).toBeVisible();
+  await page.evaluate(async () => {
+    await globalThis.document.fonts.ready;
+  });
+  const before = await bounds();
+  entry.resolve(undefined);
+  await page.waitForLoadState("load");
+  const theme = page.getByRole("button", { name: /^(Темная|Светлая) тема$/u });
+  const label = await theme.getAttribute("aria-label");
+  await expect(async () => {
+    await theme.click();
+    await expect(theme).not.toHaveAttribute("aria-label", label ?? "", { timeout: 500 });
+  }).toPass();
+  expect(await bounds()).toEqual(before);
+});
+
+test("keeps a reader's scroll after opening a section before hydration", async ({ page }) => {
+  const entry = await holdEntryScripts(page);
+  await page.goto("algebra/01_sep03_matrices/#теория", { waitUntil: "commit" });
+  await expect(page.locator("#теория")).toBeInViewport();
+  await page.evaluate(async () => {
+    await globalThis.document.fonts.ready;
+  });
+  const position = async () => await page.evaluate(() => globalThis.scrollY);
+  const initial = await position();
+  await page.mouse.wheel(0, 1000);
+  await expect.poll(position).toBeGreaterThan(initial + 900);
+  const reading = await position();
+  // Some browsers repeat the fragment jump while the entry module is still downloading.
+  await page.locator("#теория").evaluate(async (target) => {
+    const scrolled = new Promise<void>((resolve) => {
+      globalThis.addEventListener(
+        "scroll",
+        () => {
+          resolve();
+        },
+        { once: true },
+      );
+    });
+    target.scrollIntoView();
+    await scrolled;
+  });
+  entry.resolve(undefined);
+  const theme = page.getByRole("button", { name: /^(Светлая|Темная) тема$/u });
+  const label = await theme.getAttribute("aria-label");
+  await theme.evaluate((button: HTMLButtonElement) => {
+    button.click();
+  });
+  await expect(theme).not.toHaveAttribute("aria-label", label ?? "");
+  expect(await position()).toBe(reading);
+});

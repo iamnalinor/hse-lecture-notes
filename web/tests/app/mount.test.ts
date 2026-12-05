@@ -25,24 +25,27 @@ it("mounts at once when the router is already initialized", () => {
   expect(mount).toHaveBeenCalledTimes(1);
 });
 
-it("mounts after the longest wait when the data is slow, and only once", async () => {
-  vi.useFakeTimers();
-  try {
-    const { promise: data, resolve } = Promise.withResolvers<null>();
-    const router = createMemoryRouter([{ loader: async () => await data, path: "/" }]);
-    const mount = vi.fn();
+it.each([false, true])(
+  "waits for slow data when the page is prerendered: %s",
+  async (hasServerContent) => {
+    vi.useFakeTimers();
+    try {
+      const { promise: data, resolve } = Promise.withResolvers<null>();
+      const router = createMemoryRouter([{ loader: async () => await data, path: "/" }]);
+      const mount = vi.fn();
 
-    mountWhenReady(router, mount);
-    await vi.advanceTimersByTimeAsync(MAX_WAIT_MS - 1);
-    expect(mount).not.toHaveBeenCalled();
-    // The header and its chat button come with the skeleton: a click works while the page loads.
-    await vi.advanceTimersByTimeAsync(1);
-    expect(mount).toHaveBeenCalledTimes(1);
+      mountWhenReady(router, mount, hasServerContent);
+      await vi.advanceTimersByTimeAsync(MAX_WAIT_MS - 1);
+      expect(mount).not.toHaveBeenCalled();
+      // The header and its chat button come with the skeleton: a click works while the page loads.
+      await vi.advanceTimersByTimeAsync(1);
+      expect(mount).toHaveBeenCalledTimes(hasServerContent ? 0 : 1);
 
-    resolve(null);
-    await vi.runAllTimersAsync();
-    expect(mount).toHaveBeenCalledTimes(1);
-  } finally {
-    vi.useRealTimers();
-  }
-});
+      resolve(null);
+      await vi.runAllTimersAsync();
+      expect(mount).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);

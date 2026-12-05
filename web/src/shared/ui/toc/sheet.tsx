@@ -19,24 +19,34 @@ type Props = {
 /**
 On a phone a long document has no side column: a floating pill at the bottom names the section being
 read and how far along the reader is, and opens the table of contents as a sheet. Hidden while the
-back bar after a reference jump is shown (`app.css`): both live at the bottom edge. The page mounts
-the side-column `DocToc` only on wide screens, so this is the page's one `useActiveSection`.
+back bar after a reference jump is shown (`app.css`): both live at the bottom edge. Both layouts are mounted during hydration. Only the narrow layout tracks the active section here.
 */
 export const TocSheet = ({ caption, hasProgress = false, minutes, toc }: Props) => {
   const isWide = useIsWideToc();
-  return isWide ? null : (
-    <Sheet caption={caption} hasProgress={hasProgress} minutes={minutes} toc={toc} />
+  return isWide === true ? null : (
+    <Sheet
+      caption={caption}
+      hasProgress={hasProgress}
+      minutes={minutes}
+      toc={toc}
+      trackSection={isWide === false}
+    />
   );
 };
 
-const Sheet = ({ caption, hasProgress = false, minutes, toc }: Props) => {
+type SheetProps = Props & { readonly trackSection: boolean };
+
+const Sheet = (props: SheetProps) => {
+  const { caption, hasProgress = false, minutes, toc, trackSection } = props;
   const ref = useRef<HTMLDialogElement>(null);
   const [isOpen, setIsOpen] = useState(false);
   const sheetId = useId();
   const items = tocItems(toc);
-  const active = useActiveSection(items.map((item) => item.id));
+  const active = useActiveSection(
+    items.map((item) => item.id),
+    trackSection,
+  );
   const progress = useReadingProgress();
-  const current = items.find((item) => item.id === active);
 
   // Opening the sheet puts focus on the section being read, not on the sheet itself.
   useEffect(() => {
@@ -66,7 +76,9 @@ const Sheet = ({ caption, hasProgress = false, minutes, toc }: Props) => {
             <MenuIcon size={16} />
           </span>
           <span className="min-w-0 truncate font-semibold">
-            <TexText text={current?.text ?? caption ?? "Оглавление"} />
+            <TexText
+              text={items.find((item) => item.id === active)?.text ?? caption ?? "Оглавление"}
+            />
           </span>
           <span className="shrink-0 text-muted tabular-nums">{Math.round(progress * 100)}%</span>
         </button>
@@ -88,17 +100,17 @@ const Sheet = ({ caption, hasProgress = false, minutes, toc }: Props) => {
         ref={ref}
       >
         <div className="p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-          <TocList
-            active={active}
-            caption={caption}
-            hasProgress={hasProgress}
-            minutes={minutes}
-            onNavigate={() => {
-              ref.current?.close();
-            }}
-            progress={progress}
-            toc={toc}
-          />
+          {isOpen && (
+            <TocList
+              active={active}
+              caption={caption}
+              hasProgress={hasProgress}
+              minutes={minutes}
+              onNavigate={() => ref.current?.close()}
+              progress={progress}
+              toc={toc}
+            />
+          )}
         </div>
       </dialog>
     </>

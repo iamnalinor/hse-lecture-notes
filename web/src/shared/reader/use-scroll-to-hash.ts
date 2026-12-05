@@ -19,6 +19,10 @@ const visibleTarget = (target: Element): Element => {
 export const useScrollToHash = (): void => {
   const { hash, key, pathname } = useLocation();
   useEffect(() => {
+    const entryScroll = document.querySelector<HTMLElement>("#root")?.dataset["entryScroll"];
+    if (Object.is(entryScroll, hash)) {
+      return;
+    }
     const target =
       hash === ""
         ? null

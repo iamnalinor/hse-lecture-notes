@@ -34,3 +34,9 @@ export const openTargetDetails = (target: Element): void => {
     node.open = true;
   }
 };
+
+/** Describes how this document was loaded. Its value stays fixed during in-app navigation. */
+export const isHistoryTraversal = (): boolean => {
+  const navigation = globalThis.performance.getEntriesByType("navigation")[0];
+  return navigation !== undefined && "type" in navigation && navigation.type === "back_forward";
+};

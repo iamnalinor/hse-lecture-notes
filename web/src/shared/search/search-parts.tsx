@@ -6,10 +6,12 @@ import { isChatConfigured } from "#web/api/chat/http.ts";
 import { SparklesIcon } from "#web/shared/chat/icons.tsx";
 import { askInNewChat } from "#web/shared/chat/launch.ts";
 import { CloseIcon, SearchIcon } from "#web/shared/ui/icons.tsx";
+import { useBrowserValue } from "#web/shared/ui/use-browser-value.ts";
 
 import { resultId } from "./result-id.ts";
+import { SearchSkeleton } from "./search-skeleton.tsx";
 
-/** The status of a query with no hits. */
+export const LOADING = "Загружаем конспекты…";
 export const NOT_FOUND = "Ничего не нашлось";
 
 const SearchResults = lazy(async () => {
@@ -18,6 +20,12 @@ const SearchResults = lazy(async () => {
 });
 
 const isMac = (): boolean => /Mac|iPhone|iPad/u.test(navigator.userAgent);
+
+const SearchShortcut = () => (
+  <kbd className="mr-3 hidden rounded-sm border border-rule px-1.5 py-px text-caption whitespace-nowrap lg:inline">
+    {useBrowserValue(isMac, false) ? "⌘K" : "Ctrl K"}
+  </kbd>
+);
 
 type FieldProps = {
   readonly active: number;
@@ -71,9 +79,7 @@ export const SearchField = ({
       value={query}
     />
     {query === "" ? (
-      <kbd className="mr-3 hidden rounded-sm border border-rule px-1.5 py-px text-caption whitespace-nowrap lg:inline">
-        {isMac() ? "⌘K" : "Ctrl K"}
-      </kbd>
+      <SearchShortcut />
     ) : (
       <button
         aria-label="Очистить"
@@ -95,6 +101,7 @@ type PanelProps = {
   readonly onMore: () => void;
   readonly onPick: () => void;
   readonly query: string;
+  readonly stale: boolean;
   readonly status: string;
 };
 
@@ -136,13 +143,18 @@ export const SearchPanel = ({
   onPick,
   query,
   status,
+  stale,
 }: PanelProps) => (
-  <div className="max-h-[calc(100dvh-4rem)] overflow-y-auto rounded-[inherit]">
-    <p className="px-5 text-subhead text-muted not-empty:py-5" role="status">
-      {status}
-    </p>
+  <div className="max-h-[calc(100dvh-4rem)] overflow-y-auto rounded-[inherit]" inert={stale}>
+    {status === LOADING ? (
+      <SearchSkeleton />
+    ) : (
+      <p className="px-5 text-center text-subhead text-muted not-empty:py-5" role="status">
+        {status}
+      </p>
+    )}
     {status === NOT_FOUND && isChatConfigured() && (
-      <div className="px-5 pb-5">
+      <div className="flex justify-center px-5 pb-5">
         <button
           className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-rule bg-card px-3.5 text-subhead font-semibold whitespace-nowrap text-ink hover:bg-wash [&_svg]:size-4.5 [&_svg]:shrink-0 [&_svg]:text-(--ai-accent)"
           onClick={() => {
@@ -198,13 +210,7 @@ export const PhoneFold = ({ children, isOpen, magnifierRef, onCancel, onOpen }: 
     >
       <SearchIcon size={18} />
     </button>
-    <div
-      className={
-        isOpen
-          ? "max-[21rem]:absolute max-[21rem]:inset-0 max-[21rem]:z-50 max-[21rem]:flex max-[21rem]:items-center max-[21rem]:gap-1 max-[21rem]:bg-paper max-[21rem]:pr-2 max-[21rem]:pl-4 max-[21rem]:opacity-100 max-[21rem]:transition-opacity max-[21rem]:duration-150"
-          : "max-[21rem]:sr-only max-[21rem]:opacity-0"
-      }
-    >
+    <div data-phone-search={isOpen ? "open" : "closed"}>
       {children}
       {isOpen && (
         <button

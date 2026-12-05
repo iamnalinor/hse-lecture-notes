@@ -1,21 +1,19 @@
 /// <reference lib="webworker" />
 /** The build inlines only the version in the worker and keeps the manifest separate.
 Install stages changed shared files while the current worker serves requests. Activation replaces
-them and removes obsolete entries. Known document paths use the cached shell. A newer worker
+them and removes obsolete entries. Known pages use their own prerendered HTML. A newer worker
 or an unknown route sends the tab to the network until it adopts the update.
 Documents are cached on demand, and background download requests use a lower priority. */
 import {
   BACKGROUND_HEADER,
-  type CachedHashes,
   cacheNames,
-  contentHash,
-  HASH_HEADER,
   knownPages,
   MANIFEST_PATH,
   type OfflineManifest,
   pageOf,
   stalePaths,
 } from "../src/domain/offline.ts";
+import { cachedHashes, fetchLabelled, fetchNavigation, labelOf } from "./labelled-response.ts";
 import { importLegacyRoot } from "./legacy-cache.ts";
 import { checkForUpdate, hasNewerDeploy } from "./update-check.ts";
 
@@ -25,9 +23,7 @@ declare const VERSION: string;
 const SCOPE = new URL(self.registration.scope);
 const { main: CACHE_NAME, stagePrefix: STAGE_PREFIX } = cacheNames(SCOPE.pathname);
 const STAGE = `${STAGE_PREFIX}${VERSION}`;
-const SHELL = "index.html";
-/** How long a navigation waits for the page from the network before the cached shell. */
-const NAVIGATION_TIMEOUT_MS = 4000;
+const SHELL = "shell.html";
 /**
 Tabs that loaded a page of a newer deploy from the network: their code expects the new data, so
 their requests skip this version's cache. Lost when the browser stops the idle worker, by which
@@ -52,25 +48,7 @@ const index = (manifest: OfflineManifest): Known => ({
   pathByUrl: new Map(Object.keys(manifest.files).map((path) => [urlOf(path), path])),
 });
 
-/** Fetches past the HTTP cache and labels the copy with the hash of what actually arrived. */
-const fetchLabelled = async (
-  url: string,
-  priority: RequestPriority = "auto",
-): Promise<Response> => {
-  const response = await fetch(url, { cache: "no-cache", priority });
-  if (!response.ok) {
-    throw new Error(`${url}: ${String(response.status)}`);
-  }
-  const body = await response.arrayBuffer();
-  const headers = new Headers(response.headers);
-  headers.set(HASH_HEADER, await contentHash(body));
-  return new Response(body, { headers, status: response.status, statusText: response.statusText });
-};
-
 const isBackground = (request: Request): boolean => request.headers.has(BACKGROUND_HEADER);
-
-const labelOf = (response: Response | undefined): string | undefined =>
-  response?.headers.get(HASH_HEADER) ?? undefined;
 
 const readManifest = async (cacheName: string): Promise<OfflineManifest | undefined> => {
   const cache = await caches.open(cacheName);
@@ -121,18 +99,6 @@ const install = async (): Promise<void> => {
   );
 };
 
-const cachedHashes = async (cache: Cache, pathByUrl: ReadonlyMap<string, string>) => {
-  const requests = await cache.keys();
-  const labels = await Promise.all(
-    requests.map(async (request) => labelOf(await cache.match(request))),
-  );
-  const entries = requests.map((request, at): [string, string | undefined] => [
-    pathByUrl.get(request.url) ?? request.url,
-    labels[at],
-  ]);
-  return new Map(entries) satisfies CachedHashes;
-};
-
 const moveStaged = async (main: Cache): Promise<void> => {
   const stage = await caches.open(STAGE);
   const staged = await stage.keys();
@@ -167,24 +133,40 @@ const announce = async (): Promise<void> => {
   }
 };
 
+const wasResponseSaved = async (
+  cache: Cache,
+  key: string,
+  response: Response,
+): Promise<boolean> => {
+  try {
+    await cache.put(key, response.clone());
+    return true;
+  } catch {
+    // A full cache must not prevent reading a successful response.
+    return false;
+  }
+};
+
 /** Cache first; a miss is fetched and kept if it is the content the manifest expects. */
 const serveKnown = async (
   state: Known,
   path: string,
-  priority: RequestPriority,
+  options: { priority?: RequestPriority; navigation?: boolean },
 ): Promise<Response> => {
   const key = urlOf(path);
   const expected = state.manifest.files[path];
   const cache = await caches.open(CACHE_NAME);
-  const cached = await cache.match(key);
+  // An old in-flight page can only write the entry for its own content hash.
+  const cacheKey = options.navigation === true ? `${key}?content=${expected}` : key;
+  const cached = await cache.match(cacheKey);
   if (cached !== undefined && labelOf(cached) === expected) {
     return cached;
   }
   try {
-    const response = await fetchLabelled(key, priority);
+    const response = await fetchLabelled(key, options);
     if (labelOf(response) === expected) {
-      await cache.put(key, response.clone());
-      if (state.docOf.has(path)) {
+      const isSaved = await wasResponseSaved(cache, cacheKey, response);
+      if (isSaved && state.docOf.has(path)) {
         await announce();
       }
     }
@@ -205,7 +187,7 @@ const serveFile = async (request: Request, key: string): Promise<Response> => {
     return await fetch(request);
   }
   // The page's background download must not compete with what the reader opens.
-  return await serveKnown(state, path, isBackground(request) ? "low" : "auto");
+  return await serveKnown(state, path, { priority: isBackground(request) ? "low" : "auto" });
 };
 
 /**
@@ -255,18 +237,8 @@ newer worker is fetched at once. Anything else (offline, slow, `404.html`) → t
 whose router handles old addresses and shows «not found».
 */
 const serveFromNetwork = async (event: FetchEvent): Promise<Response> => {
-  // The timeout covers the wait for the headers only: a long page may keep streaming after it.
-  const abort = new AbortController();
-  const timer = setTimeout(() => {
-    abort.abort();
-  }, NAVIGATION_TIMEOUT_MS);
   try {
-    const response = await fetch(event.request.url, {
-      cache: "no-cache",
-      redirect: "manual",
-      signal: abort.signal,
-    });
-    clearTimeout(timer);
+    const response = await fetchNavigation(event.request.url);
     if (response.ok || response.type === "opaqueredirect") {
       if (response.ok && event.resultingClientId !== "") {
         freshClients.add(event.resultingClientId);
@@ -277,13 +249,12 @@ const serveFromNetwork = async (event: FetchEvent): Promise<Response> => {
   } catch {
     // Offline or too slow.
   }
-  clearTimeout(timer);
   return await serveShell(event.request);
 };
 
 /**
-A page this version knows → the cached shell, unless a newer deploy is out: then the new version
-from the network. A page it does not know (a new lecture) → the network first.
+Known pages use versioned HTML on demand. The neutral shell can still open a saved document
+without its page HTML. Unknown routes and newer deploys try the network first.
 */
 const serveNavigation = async (event: FetchEvent): Promise<Response> => {
   const state = await getKnown();
@@ -292,7 +263,19 @@ const serveNavigation = async (event: FetchEvent): Promise<Response> => {
   }
   const page = pageOf(SCOPE.pathname, new URL(event.request.url).pathname);
   const isCurrent = state.pages.has(page) && !(await hasNewerDeploy());
-  return isCurrent ? await serveShell(event.request) : await serveFromNetwork(event);
+  if (!isCurrent) {
+    return await serveFromNetwork(event);
+  }
+  const file = page === "" || page === "index.html" ? "index.html" : `${page}/index.html`;
+  if (state.manifest.files[file] !== undefined) {
+    const response = await serveKnown(state, file, {
+      navigation: true,
+    });
+    if (response.ok && labelOf(response) === state.manifest.files[file]) {
+      return response;
+    }
+  }
+  return await serveShell(event.request);
 };
 
 /** Network first for a tab on a newer deploy; this version's cache only when offline. */

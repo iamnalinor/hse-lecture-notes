@@ -5,7 +5,7 @@ import type { PdfDoc } from "#web/domain/preps.ts";
 import { useDocMeta, useFragment } from "#web/api/queries.ts";
 import { readingMinutes } from "#web/domain/text.ts";
 import { DocPage } from "#web/shared/ui/doc-page.tsx";
-import { DocToc, useIsWideToc } from "#web/shared/ui/toc/document.tsx";
+import { DocToc } from "#web/shared/ui/toc/document.tsx";
 import { TocSheet } from "#web/shared/ui/toc/sheet.tsx";
 
 import { FragmentView } from "./fragment-view.tsx";
@@ -43,13 +43,10 @@ export const CourseDocument = ({
   const meta = useDocMeta(course, docId);
   const html = useFragment(course, docId);
   useScrollToHash();
-  const isWide = useIsWideToc();
 
   return (
     <DocPage
-      aside={
-        isWide && <DocToc caption={tocCaption} minutes={readingMinutes(html)} toc={meta.toc} />
-      }
+      aside={<DocToc caption={tocCaption} minutes={readingMinutes(html)} toc={meta.toc} />}
       course={course}
       courseName={courseName}
       downloads={downloads}

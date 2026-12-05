@@ -311,7 +311,15 @@ stray `text-sm` does nothing instead of adding an eleventh size.
 }
 
 /* Keep footer actions above the fixed reading controls, including when the sidebar TOC is present. */
-body:has([data-toc-pill], aside[aria-label="Возврат"]) footer {
+footer {
+  container: footer / inline-size;
+}
+@container footer (width < 1100px) {
+  body:has([data-toc-pill]):not(:has(aside[aria-label="Возврат"])) footer > div {
+    margin-bottom: 4.5rem;
+  }
+}
+body:has(aside[aria-label="Возврат"]) footer {
   padding-bottom: 4.5rem;
 }
 
@@ -569,5 +577,46 @@ so a classic scrollbar cannot make the reserved height too small. Same type as `
   .slogan-word {
     transition: none !important;
     transform: none !important;
+  }
+}
+
+/* Reveal progress only if the operation outlasts a quick response. */
+[data-search-wait] {
+  padding: 20px;
+  display: grid;
+  gap: 10px;
+}
+[data-search-wait] i {
+  display: block;
+  height: 9px;
+  width: 85%;
+  border-radius: 4px;
+  background: var(--wash);
+}
+[data-search-wait] i:first-child {
+  width: 52%;
+}
+[data-search-wait] i:last-child {
+  width: 70%;
+}
+[data-search-wait],
+.ai-panel-shell .ai-sk {
+  animation: progress-visible 1ms step-end backwards;
+  animation-delay: max(0ms, calc(250ms - var(--entry-progress-elapsed, 0ms)));
+}
+@keyframes progress-visible {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (width < 21rem) {
+  [data-phone-search="closed"] {
+    @apply sr-only opacity-0;
+  }
+  [data-phone-search="open"] {
+    @apply absolute inset-0 z-50 flex items-center gap-1 bg-paper pr-2 pl-4 opacity-100 transition-opacity duration-150;
   }
 }

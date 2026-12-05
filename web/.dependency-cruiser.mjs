@@ -33,10 +33,13 @@ const config = {
     },
     {
       name: "worker-only-needs-domain",
-      comment: "The service worker runs without the page: it may share only pure domain code.",
+      comment: "The worker shares domain code and the standalone fetch transport with the page.",
       severity: "error",
       from: { path: "^sw/" },
-      to: { path: "^src/(api|shared|features|app)/" },
+      to: {
+        path: "^src/(api|shared|features|app)/",
+        pathNot: "^src/api/fetch-with-timeouts[.]ts$",
+      },
     },
     {
       name: "features-do-not-know-app",
@@ -69,6 +72,7 @@ const config = {
           "[.]d[.]ts$",
           "[.]config[.](ts|js)$",
           "^scripts/",
+          "^src/app/render-page[.]tsx$", // the static renderer is a separate Vite entry
           "^sw/", // the service worker is its own bundle (scripts/build-sw.ts)
           "^tests/support/setup[.]ts$", // loaded by vitest.config.ts
         ],

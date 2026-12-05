@@ -18,4 +18,5 @@ const snapshot = (): number => {
 };
 
 /** Scroll position of the page as a 0…1 fraction. */
-export const useReadingProgress = (): number => useSyncExternalStore(subscribe, snapshot) / 100;
+export const useReadingProgress = (): number =>
+  useSyncExternalStore(subscribe, snapshot, () => 0) / 100;

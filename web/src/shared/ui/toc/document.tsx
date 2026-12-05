@@ -52,7 +52,7 @@ export const useIsWideToc = () =>
   useSyncExternalStore(
     observeWidth,
     () => readerWidth() >= 1100,
-    () => false,
+    (): boolean | null => null,
   );
 
 type State = {
@@ -63,12 +63,20 @@ type State = {
 };
 
 /**
-The side column: tracks the section being read itself. Only one table of contents per page may call
+The side column: tracks the section being read itself. Only the layout matching the reader width enables
 `useActiveSection` — the first one to see a jump pins its target, the others would miss it — so the
 phone sheet renders `TocList` with its own state instead of mounting a second `DocToc`.
 */
 export const DocToc = (props: Props) => {
-  const active = useActiveSection(tocItems(props.toc).map((item) => item.id));
+  const isWide = useIsWideToc();
+  return isWide === false ? null : <SideContents {...props} trackSection={isWide === true} />;
+};
+
+const SideContents = ({ trackSection, ...props }: Props & { readonly trackSection: boolean }) => {
+  const active = useActiveSection(
+    tocItems(props.toc).map((item) => item.id),
+    trackSection,
+  );
   const progress = useReadingProgress();
   return <TocList {...props} active={active} progress={progress} />;
 };
