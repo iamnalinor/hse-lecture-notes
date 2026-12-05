@@ -148,6 +148,12 @@ export const CatalogSchema = z.object({
 
 export type Catalog = z.infer<typeof CatalogSchema>;
 
+const PageSeoSchema = z.object({
+  created: z.string().optional(),
+  keywords: z.array(z.string()).optional(),
+});
+export const PageSeoIndexSchema = z.record(z.string(), PageSeoSchema);
+
 const LabelTypeSchema = z.enum([
   "axiom",
   "corollary",

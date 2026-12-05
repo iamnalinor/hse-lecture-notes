@@ -3,6 +3,7 @@ import { act, render } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { expect, it, vi } from "vitest";
 
+import { pageSeoQuery } from "#web/api/queries.ts";
 import { AppShell } from "#web/app/app-shell.tsx";
 
 vi.mock("#web/shared/layout/top-bar.tsx", () => ({ TopBar: () => null }));
@@ -34,4 +35,50 @@ it("does not fade in the entry page, which is already on screen, but fades in th
   expect(view.container.querySelector("[data-page]")).toHaveAttribute("data-page", "");
   await act(() => router.navigate("/"));
   expect(view.container.querySelector("[data-page]")).toHaveAttribute("data-page", "");
+});
+
+const readSearchMetadata = () => [
+  document.head.querySelector('meta[name="article:published_time"]')?.getAttribute("content"),
+  document.head.querySelector('meta[property="article:published_time"]')?.getAttribute("content"),
+  document.head.querySelector('meta[name="keywords"]')?.getAttribute("content"),
+];
+
+it("updates the publication tags and keywords on navigation and removes absent values", async () => {
+  const client = new QueryClient();
+  client.setQueryData(pageSeoQuery.queryKey, {
+    "": { created: "2026-09-01", keywords: ["конспекты", "ВШЭ"] },
+    "algebra/theory": { created: "2026-09-03", keywords: ["теория алгебры"] },
+    "legal/academic_leave": { keywords: ["академический отпуск"] },
+  });
+  const router = createMemoryRouter(
+    [
+      {
+        element: <AppShell />,
+        children: [{ path: "*", element: <p>page</p> }],
+      },
+    ],
+    { initialEntries: ["/"] },
+  );
+  try {
+    render(
+      <QueryClientProvider client={client}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    expect(readSearchMetadata()).toEqual(["2026-09-01", "2026-09-01", "конспекты, ВШЭ"]);
+    await act(() => router.navigate("/algebra/theory/"));
+    expect(readSearchMetadata()).toEqual(["2026-09-03", "2026-09-03", "теория алгебры"]);
+    await act(() => router.navigate("/legal/academic_leave/"));
+    expect(readSearchMetadata()).toEqual([undefined, undefined, "академический отпуск"]);
+    await act(() => router.navigate("/without-metadata/"));
+    expect(readSearchMetadata()).toEqual([undefined, undefined, undefined]);
+  } finally {
+    document.head
+      .querySelectorAll(
+        'meta[name="keywords"], meta[name="article:published_time"], meta[property="article:published_time"]',
+      )
+      .forEach((tag) => {
+        tag.remove();
+      });
+  }
 });

@@ -39,6 +39,7 @@ const SHARED_DATA = new Set([
   "data/curriculum.json",
   "data/index.json",
   "data/katex-macros.json",
+  "data/page-seo.json",
 ]);
 // Browsers that run service workers all take woff2: the woff/ttf fallbacks of KaTeX are not precached.
 const PRECACHED_ASSET = /^assets\/.+\.(?:css|js|woff2)$/u;

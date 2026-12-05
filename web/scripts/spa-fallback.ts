@@ -154,6 +154,14 @@ const home: SitePage = {
   source: undefined,
 };
 
+const writePageSeo = async (pages: readonly SitePage[]): Promise<number> => {
+  const entries = pages.map(
+    ({ created, keywords, route }) => [route, { created, keywords }] as const,
+  );
+  const index = Object.fromEntries(entries);
+  return await Bun.write(new URL("data/page-seo.json", dist), JSON.stringify(index));
+};
+
 /** Any unknown path (a stale link, a renamed lecture): noindex, its own title, no canonical to home. */
 const notFound: SitePage = {
   ...home,
@@ -182,7 +190,8 @@ await Bun.write(new URL("404.html", dist), renderNotFound());
 const catalogFile = Bun.file(new URL("data/courses.json", dist));
 if (!(await catalogFile.exists())) {
   // CI checks of web/ build without notes data; Pages always has it (and its smoke test checks a copy).
-  await Bun.write(new URL("index.html", dist), await render(home));
+  const html = await render(home);
+  await Promise.all([Bun.write(new URL("index.html", dist), html), writePageSeo([home])]);
   console.log("dist/404.html written; no data/courses.json, page shells skipped");
   process.exit(0);
 }
@@ -297,6 +306,7 @@ await Promise.all([
   Bun.write(new URL("sitemap.xml", dist), sitemapXml([site, ...pages])),
   Bun.write(new URL("robots.txt", dist), robotsTxt()),
   Bun.write(new URL("llms.txt", dist), llms),
+  writePageSeo([site, ...pages]),
 ]);
 console.log(
   `dist/404.html, ${String(pages.length)} page shells with .md, sitemap.xml, robots.txt and llms.txt written`,
