@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 
-import { fetchWithTimeouts } from "#web/api/fetch-with-timeouts.ts";
+import { fetchHeaders, fetchWithTimeouts } from "#web/api/fetch-with-timeouts.ts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -61,4 +61,38 @@ it("forwards caller cancellation both before fetching and after receiving header
   caller.abort(reason);
   await expect(fetchWithTimeouts("/data", { signal: caller.signal }, 4000)).rejects.toBe(reason);
   await expect(completed).rejects.toBe(reason);
+});
+
+it("aborts pending response headers only when the deadline expires", async () => {
+  vi.useFakeTimers();
+  const controller = new AbortController();
+  const failure = new Error("request aborted");
+  vi.spyOn(globalThis, "fetch").mockImplementation(
+    (_url, init) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener(
+          "abort",
+          () => {
+            reject(failure);
+          },
+          { once: true },
+        );
+      }),
+  );
+  const pending = fetchHeaders("/data", {}, { controller, headerTimeoutMs: 4000 });
+  const completed = Promise.allSettled([pending]);
+  await vi.advanceTimersByTimeAsync(3999);
+  expect(controller.signal.aborted).toBe(false);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(await completed).toEqual([{ status: "rejected", reason: failure }]);
+});
+
+it("clears the deadline once headers arrive", async () => {
+  vi.useFakeTimers();
+  const controller = new AbortController();
+  const response = new Response("body");
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(response);
+  expect(await fetchHeaders("/data", {}, { controller, headerTimeoutMs: 4000 })).toBe(response);
+  await vi.advanceTimersByTimeAsync(4001);
+  expect(controller.signal.aborted).toBe(false);
 });

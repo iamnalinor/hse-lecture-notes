@@ -298,6 +298,20 @@ test("keeps a reader's scroll after opening a section before hydration", async (
   await page.mouse.wheel(0, 1000);
   await expect.poll(position).toBeGreaterThan(initial + 900);
   const reading = await position();
+  // Some browsers repeat the fragment jump while the entry module is still downloading.
+  await page.locator("#теория").evaluate(async (target) => {
+    const scrolled = new Promise<void>((resolve) => {
+      globalThis.addEventListener(
+        "scroll",
+        () => {
+          resolve();
+        },
+        { once: true },
+      );
+    });
+    target.scrollIntoView();
+    await scrolled;
+  });
   entry.resolve(undefined);
   const theme = page.getByRole("button", { name: /^(Светлая|Темная) тема$/u });
   const label = await theme.getAttribute("aria-label");
