@@ -84,7 +84,8 @@
         const fold = root.querySelector('button[aria-label="Поиск"]');
         const stop = new AbortController();
         const opts = { signal: stop.signal };
-        let panel, mode, openedAt, query = "";
+        // Undefined means the reader focused the field without editing the shared query.
+        let panel, mode, openedAt, query;
         function close() {
           panel?.remove();
           if (mode === "search") foldBox.dataset.phoneSearch = "closed";

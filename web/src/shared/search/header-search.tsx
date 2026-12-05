@@ -224,8 +224,8 @@ const useEntryIntent = (
     if (!isReady) {
       return;
     }
-    const restore = (query: string): void => {
-      setState((old) => ({ ...old, query, isOpen: true, isWanted: true }));
+    const restore = (query: string | undefined): void => {
+      setState((old) => ({ ...old, query: query ?? old.query, isOpen: true, isWanted: true }));
     };
     globalThis.dispatchEvent(new CustomEvent("reader-ready", { detail: restore }));
   }, [setState, isReady]);

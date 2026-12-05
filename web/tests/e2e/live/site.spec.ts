@@ -229,20 +229,36 @@ test("hydrates the paragraph received in the first HTML response", async ({ page
   expect(await first.evaluate((node, original) => node === original, paragraph)).toBe(true);
 });
 
-test("keeps a search typed while the lecture is waiting for hydration", async ({ page }) => {
-  const entry = await holdEntryScripts(page);
-  await page.goto("/algebra/01_sep03_matrices/?q=старый", { waitUntil: "commit" });
-  const field = page.getByRole("combobox");
-  try {
-    await field.fill("минор");
-    await expect(page.getByRole("status", { name: "Загружаем поиск" })).toBeVisible();
-  } finally {
-    entry.resolve(undefined);
-  }
-  await expect(page.getByRole("option").first()).toBeVisible();
-  await expect(field).toHaveValue("минор");
-  await expect(field).toBeFocused();
-});
+for (const action of ["focus", "type", "clear"] as const) {
+  test(`keeps the search after ${action} before hydration`, async ({ page }) => {
+    const entry = await holdEntryScripts(page);
+    await page.goto("/algebra/01_sep03_matrices/?q=матрица", { waitUntil: "commit" });
+    const field = page.getByRole("combobox");
+    try {
+      await page.waitForFunction(() => document.readyState !== "loading");
+      await field.focus();
+      if (action !== "focus") {
+        await field.fill("минор");
+      }
+      if (action === "clear") {
+        await field.fill("");
+      }
+      await expect(page.getByRole("status", { name: "Загружаем поиск" })).toBeVisible();
+    } finally {
+      entry.resolve(undefined);
+    }
+    await expect(page.getByRole("button", { name: /^(Светлая|Темная) тема$/u })).toBeVisible();
+    const expected = { focus: "матрица", type: "минор", clear: "" }[action];
+    await expect(field).toHaveValue(expected);
+    if (action !== "clear") {
+      await expect(page.getByRole("option").first()).toBeVisible();
+    }
+    await expect(field).toBeFocused();
+    await expect
+      .poll(() => new URL(page.url()).searchParams.get("q"))
+      .toBe(action === "clear" ? null : expected);
+  });
+}
 
 test("keeps the lecture, heading and contents in place through hydration", async ({ page }) => {
   const entry = await holdEntryScripts(page);
