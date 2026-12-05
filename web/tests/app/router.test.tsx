@@ -41,13 +41,16 @@ const DATA = new Map<string, unknown>([
   ["index.json", {}],
   ["meta.json", { date_ru: "3 сентября", kind: "notes", lecture: 1, title: "Матрицы", toc: [] }],
   ["fragment.html", "<p>Текст лекции про матрицы.</p>"],
+  ["algebra/quiz_o_symbols/fragment.html", "<p>Задачи квиза по О-символике.</p>"],
+  ["legal/academic_leave/fragment.html", "<p>Как оформить академический отпуск.</p>"],
 ]);
 
 /** Serves the data files from `DATA` (404 for the rest); `failing` answers 500. */
 const stubData = (failing?: string) => {
   const respond = (url: string): Response => {
-    const name = url.split("/").at(-1) ?? "";
-    const data = DATA.get(name);
+    const parts = url.split("/");
+    const name = parts.at(-1) ?? "";
+    const data = DATA.get(parts.slice(-3).join("/")) ?? DATA.get(name);
     if (name === failing) {
       return new Response("", { status: 500 });
     }
@@ -69,13 +72,15 @@ it.each([
   [
     "/algebra/quiz-o-symbols/?x=1#sec:quiz-o-symbols:tasks",
     "/algebra/quiz_o_symbols/?x=1#sec:quiz_o_symbols:tasks",
+    "Задачи квиза по О-символике.",
   ],
   [
     "/algebra/01-sep03-matrices/?x=1#sec:lec01:matrix-product",
     "/algebra/01_sep03_matrices/?x=1#sec:lec01:matrix-product",
+    "Текст лекции про матрицы.",
   ],
-  ["/algebra/quiz-unknown/", "/algebra/quiz-unknown/"],
-])("resolves %s to %s only when the document exists", async (entry, expected) => {
+  ["/algebra/quiz-unknown/", "/algebra/quiz-unknown/", "Такой страницы нет"],
+])("resolves %s to %s only when the document exists", async (entry, expected, content) => {
   stubData();
   const client = createQueryClient();
   const router = createMemoryRouter(appRoutes(client), { initialEntries: [entry] });
@@ -84,7 +89,7 @@ it.each([
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
-  await screen.findByText(entry === expected ? "Такой страницы нет" : "Текст лекции про матрицы.");
+  await screen.findByText(content);
   const { pathname, search, hash } = router.state.location;
   expect(`${pathname}${search}${hash}`).toBe(expected);
   expect(router.state.historyAction).toBe(entry === expected ? "POP" : "REPLACE");
@@ -101,7 +106,7 @@ it("redirects a legal document alias without fetching data under the alias", asy
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
-  await screen.findByText("Текст лекции про матрицы.");
+  await screen.findByText("Как оформить академический отпуск.");
   expect(router.state.location.pathname).toBe("/legal/academic_leave/");
   const requests = fetch.mock.calls.map(([url]) => url);
   expect(requests).toContainEqual(expect.stringContaining("/legal/academic_leave/meta.json"));
