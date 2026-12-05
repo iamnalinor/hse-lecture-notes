@@ -1,3 +1,5 @@
+import type { createBrowserRouter } from "react-router";
+
 export const SCROLL_POSITIONS_KEY = "react-router-scroll-positions";
 
 const browserEntryKey = (): string => {
@@ -34,4 +36,18 @@ export const preferEntryAnchor = (): void => {
   } catch {
     // The router already works without stored positions in a private or restricted window.
   }
+};
+
+/** Seed the router's initial state before its first layout effect can scroll a reader to the top. */
+export const rememberEntryScroll = (router: ReturnType<typeof createBrowserRouter>): void => {
+  const offset = globalThis.scrollY;
+  if (offset <= 0 || globalThis.location.hash !== "") {
+    return;
+  }
+
+  const release = router.enableScrollRestoration(
+    { [router.state.location.key]: offset },
+    () => offset,
+  );
+  release(); // ScrollRestoration takes over with the normal history map when it mounts.
 };

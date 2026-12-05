@@ -52,7 +52,7 @@ export const useIsWideToc = () =>
   useSyncExternalStore(
     observeWidth,
     () => readerWidth() >= 1100,
-    () => false,
+    (): boolean | null => null,
   );
 
 type State = {
@@ -68,9 +68,13 @@ The side column: tracks the section being read itself. Only one table of content
 phone sheet renders `TocList` with its own state instead of mounting a second `DocToc`.
 */
 export const DocToc = (props: Props) => {
-  const active = useActiveSection(tocItems(props.toc).map((item) => item.id));
+  const isWide = useIsWideToc();
+  const active = useActiveSection(
+    tocItems(props.toc).map((item) => item.id),
+    isWide === true,
+  );
   const progress = useReadingProgress();
-  return <TocList {...props} active={active} progress={progress} />;
+  return isWide === false ? null : <TocList {...props} active={active} progress={progress} />;
 };
 
 export const TocList = ({

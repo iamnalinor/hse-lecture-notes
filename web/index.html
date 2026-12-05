@@ -54,9 +54,17 @@
         probe.remove();
       })();
     </script>
-    <!-- The page copies put a text fallback for clients without scripts into #root (src/domain/seo.ts):
-         the script above has set data-theme, so this browser runs scripts and React will draw the page. -->
+    <!-- Supplemental source links and the plain 404 fallback are for script-free readers. -->
     <style>
+      @media (scripting: none) {
+        [data-reveal-panel] {
+          visibility: visible !important;
+          grid-template-rows: 1fr;
+        }
+        button:has(+ [data-reveal-panel]) {
+          display: none;
+        }
+      }
       html[data-theme] .static-fallback {
         display: none;
       }
@@ -64,6 +72,31 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      // A deferred entry module can hold the native fragment jump until load.
+      // The target already exists in prerendered pages, so readers can start there.
+      if (location.hash && document.querySelector("#root[data-route]")) {
+        let id = location.hash.slice(1);
+        try { id = decodeURIComponent(id); } catch { /* A literal percent is valid in a heading. */ }
+        const target = document.getElementById(id);
+        if (target && performance.getEntriesByType("navigation")[0]?.type !== "back_forward") {
+          for (let fold = target.closest("details"); fold; fold = fold.parentElement?.closest("details")) {
+            fold.open = true;
+          }
+          target.scrollIntoView();
+          // Offscreen paragraphs acquire their measured heights after the first scroll.
+          const entryHash = location.hash;
+          const stop = new AbortController();
+          for (const type of ["wheel", "pointerdown", "keydown", "touchstart"]) {
+            addEventListener(type, () => stop.abort(), { passive: true, signal: stop.signal });
+          }
+          requestAnimationFrame(() => document.fonts.ready.then(() => requestAnimationFrame(() => {
+            if (!stop.signal.aborted && location.hash === entryHash) target.scrollIntoView();
+            stop.abort();
+          })));
+        }
+      }
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

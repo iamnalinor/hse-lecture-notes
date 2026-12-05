@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
-import { createRoot } from "react-dom/client";
+import { createRoot, hydrateRoot } from "react-dom/client";
 import { RouterProvider } from "react-router/dom";
 
 import { registerServiceWorker } from "#web/shared/offline/sw-registration.ts";
@@ -8,10 +8,10 @@ import { registerServiceWorker } from "#web/shared/offline/sw-registration.ts";
 import { mountWhenReady } from "./app/mount.ts";
 import { createQueryClient } from "./app/query-client.ts";
 import { createAppRouter } from "./app/router.tsx";
-import { preferEntryAnchor } from "./app/scroll-restoration.ts";
+import { preferEntryAnchor, rememberEntryScroll } from "./app/scroll-restoration.ts";
 import "./styles/app.css";
 
-const root = document.querySelector("#root");
+const root = document.querySelector<HTMLElement>("#root");
 if (root === null) {
   throw new Error("#root is missing in index.html");
 }
@@ -20,17 +20,41 @@ const queryClient = createQueryClient();
 preferEntryAnchor();
 const router = createAppRouter(queryClient);
 
-const mount = () => {
-  createRoot(root).render(
-    <StrictMode>
-      <QueryClientProvider client={queryClient}>
-        <RouterProvider router={router} />
-      </QueryClientProvider>
-    </StrictMode>,
-  );
-};
-
-mountWhenReady(router, mount);
+const app = (
+  <StrictMode>
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>
+  </StrictMode>
+);
+const route = location.pathname.replace(import.meta.env.BASE_URL, "").replace(/\/$/u, "");
+const canHydrate = root.dataset["route"] === route;
+mountWhenReady(
+  router,
+  () => {
+    if (canHydrate) {
+      const failed = queryClient.getQueryCache().findAll({
+        predicate: (query) => query.state.status === "error" && query.queryKey[0] !== "curriculum",
+      });
+      if (router.state.errors !== null || failed.length > 0) {
+        const notice = document.createElement("p");
+        notice.setAttribute("role", "status");
+        notice.append("Конспект доступен для чтения. Чтобы включить поиск и другие функции, ");
+        const retry = document.createElement("a");
+        retry.href = location.href;
+        retry.textContent = "обновите страницу";
+        notice.append(retry, ".");
+        root.prepend(notice);
+        return;
+      }
+      rememberEntryScroll(router);
+      hydrateRoot(root, app);
+    } else {
+      createRoot(root).render(app);
+    }
+  },
+  canHydrate,
+);
 
 const register = async (): Promise<void> => {
   try {

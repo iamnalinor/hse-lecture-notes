@@ -69,6 +69,7 @@ const config = {
           "[.]d[.]ts$",
           "[.]config[.](ts|js)$",
           "^scripts/",
+          "^src/app/render-page[.]tsx$", // the static renderer is a separate Vite entry
           "^sw/", // the service worker is its own bundle (scripts/build-sw.ts)
           "^tests/support/setup[.]ts$", // loaded by vitest.config.ts
         ],

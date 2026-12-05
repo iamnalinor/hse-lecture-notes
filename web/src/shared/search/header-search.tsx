@@ -5,6 +5,7 @@ import { useLocation, useNavigate } from "react-router";
 import { labelIndexQuery, searchIndexQuery } from "#web/api/queries.ts";
 import { canAutoDownload, type ConnectionInfo, isDesktopDevice } from "#web/domain/connection.ts";
 import { hitPath, prepareIndex, search, type SearchHit } from "#web/domain/search.ts";
+import { useBrowserValue } from "#web/shared/ui/use-browser-value.ts";
 import { useIsMatching } from "#web/shared/ui/use-is-matching.ts";
 
 import { resultId } from "./result-id.ts";
@@ -220,12 +221,6 @@ const useFieldKeys = (
   };
 };
 
-/** State of the search, opened with the query from the address if it has one. */
-const useSearchState = () => {
-  const { search } = useLocation();
-  return useState(() => initialState(search));
-};
-
 /** Tab out of the search folds the panel; Esc from any of its controls dismisses it. */
 const boxHandlers = (close: () => void, dismiss: () => void) => ({
   onBlur: (event: React.FocusEvent): void => {
@@ -245,12 +240,12 @@ const boxHandlers = (close: () => void, dismiss: () => void) => ({
   },
 });
 
-export const HeaderSearch = () => {
+const SearchBox = ({ initialSearch }: { readonly initialSearch: string }) => {
   const boxRef = useRef<HTMLDivElement>(null);
   const fieldRef = useRef<HTMLInputElement>(null);
   const magnifierRef = useRef<HTMLButtonElement>(null);
   const isPhone = useIsMatching(PHONE_QUERY);
-  const [state, setState] = useSearchState();
+  const [state, setState] = useState(() => initialState(initialSearch));
   const { hits, status } = useHits(state.query, state.isWanted);
   const shown = Math.min(hits.length, state.limit);
   const { close, dismiss, fold } = useFolding(
@@ -324,4 +319,12 @@ export const HeaderSearch = () => {
       </PhoneFold>
     </div>
   );
+};
+
+/** A shared search URL opens after the static header has hydrated. */
+export const HeaderSearch = () => {
+  const { search } = useLocation();
+  const [entry] = useState(() => (new URLSearchParams(search).has(QUERY_PARAM) ? search : ""));
+  const initialSearch = useBrowserValue(() => entry, "");
+  return <SearchBox initialSearch={initialSearch} key={initialSearch} />;
 };

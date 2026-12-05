@@ -6,6 +6,7 @@ import { isChatConfigured } from "#web/api/chat/http.ts";
 import { SparklesIcon } from "#web/shared/chat/icons.tsx";
 import { askInNewChat } from "#web/shared/chat/launch.ts";
 import { CloseIcon, SearchIcon } from "#web/shared/ui/icons.tsx";
+import { useBrowserValue } from "#web/shared/ui/use-browser-value.ts";
 
 import { resultId } from "./result-id.ts";
 
@@ -18,6 +19,12 @@ const SearchResults = lazy(async () => {
 });
 
 const isMac = (): boolean => /Mac|iPhone|iPad/u.test(navigator.userAgent);
+
+const SearchShortcut = () => (
+  <kbd className="mr-3 hidden rounded-sm border border-rule px-1.5 py-px text-caption whitespace-nowrap lg:inline">
+    {useBrowserValue(isMac, false) ? "⌘K" : "Ctrl K"}
+  </kbd>
+);
 
 type FieldProps = {
   readonly active: number;
@@ -71,9 +78,7 @@ export const SearchField = ({
       value={query}
     />
     {query === "" ? (
-      <kbd className="mr-3 hidden rounded-sm border border-rule px-1.5 py-px text-caption whitespace-nowrap lg:inline">
-        {isMac() ? "⌘K" : "Ctrl K"}
-      </kbd>
+      <SearchShortcut />
     ) : (
       <button
         aria-label="Очистить"

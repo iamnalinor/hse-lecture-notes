@@ -24,19 +24,33 @@ the side-column `DocToc` only on wide screens, so this is the page's one `useAct
 */
 export const TocSheet = ({ caption, hasProgress = false, minutes, toc }: Props) => {
   const isWide = useIsWideToc();
-  return isWide ? null : (
-    <Sheet caption={caption} hasProgress={hasProgress} minutes={minutes} toc={toc} />
+  return isWide === true ? null : (
+    <Sheet
+      caption={caption}
+      hasProgress={hasProgress}
+      minutes={minutes}
+      toc={toc}
+      trackSection={isWide === false}
+    />
   );
 };
 
-const Sheet = ({ caption, hasProgress = false, minutes, toc }: Props) => {
+const Sheet = ({
+  caption,
+  hasProgress = false,
+  minutes,
+  toc,
+  trackSection,
+}: Props & { readonly trackSection: boolean }) => {
   const ref = useRef<HTMLDialogElement>(null);
   const [isOpen, setIsOpen] = useState(false);
   const sheetId = useId();
   const items = tocItems(toc);
-  const active = useActiveSection(items.map((item) => item.id));
+  const active = useActiveSection(
+    items.map((item) => item.id),
+    trackSection,
+  );
   const progress = useReadingProgress();
-  const current = items.find((item) => item.id === active);
 
   // Opening the sheet puts focus on the section being read, not on the sheet itself.
   useEffect(() => {
@@ -66,7 +80,9 @@ const Sheet = ({ caption, hasProgress = false, minutes, toc }: Props) => {
             <MenuIcon size={16} />
           </span>
           <span className="min-w-0 truncate font-semibold">
-            <TexText text={current?.text ?? caption ?? "Оглавление"} />
+            <TexText
+              text={items.find((item) => item.id === active)?.text ?? caption ?? "Оглавление"}
+            />
           </span>
           <span className="shrink-0 text-muted tabular-nums">{Math.round(progress * 100)}%</span>
         </button>
@@ -93,9 +109,7 @@ const Sheet = ({ caption, hasProgress = false, minutes, toc }: Props) => {
             caption={caption}
             hasProgress={hasProgress}
             minutes={minutes}
-            onNavigate={() => {
-              ref.current?.close();
-            }}
+            onNavigate={() => ref.current?.close()}
             progress={progress}
             toc={toc}
           />

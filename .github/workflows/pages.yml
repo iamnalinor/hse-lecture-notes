@@ -104,7 +104,7 @@ jobs:
             curl --fail --silent "${URL}data/courses.json" >/dev/null && break
             sleep 10
           done
-          curl --fail --silent "${URL}" | grep -q '<div id="root">'
+          curl --fail --silent "${URL}" | grep -q '<div id="root" data-route="">'
           # A page copy of the shell (served with 200 and its own title), not the 404.html fallback
           curl --fail --silent "${URL}algebra/theory/" | grep -q '<title>Алгебра: теория'
           curl --fail --silent --head "${URL}pdf/algebra_theory.pdf" >/dev/null
@@ -134,7 +134,7 @@ jobs:
           curl --fail --silent "${URL}sitemap.xml" | grep -q '<loc>https://hse.nalinor.dev/calculus/kr1/</loc><lastmod>'
           curl --fail --silent --head "${URL}favicon.ico" >/dev/null
           curl --fail --silent --head "${URL}favicon-120.png" >/dev/null
-          # Clients without JS get the Markdown link inside #root (converters drop <noscript>)
-          curl --fail --silent "${URL}algebra/theory/" | grep -q '<div id="root"><div class="static-fallback">.*https://hse.nalinor.dev/algebra/theory.md'
+          # Clients without JS get the reader and its Markdown link in HTML.
+          curl --fail --silent "${URL}algebra/theory/" | grep -F 'href="https://hse.nalinor.dev/algebra/theory.md"' >/dev/null
           curl --fail --silent "${URL}sw.js" >/dev/null
           curl --fail --silent "${URL}offline-manifest.json" | grep -q '"precache"'

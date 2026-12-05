@@ -204,3 +204,63 @@ test("real chat returns a usable suggestion, Tab fills it and history survives r
     contentType: "application/json",
   });
 });
+
+test("hydrates the paragraph received in the first HTML response", async ({ page }) => {
+  type HydrationDocument = Document & { initialParagraph?: Element };
+  const selector = ".prose-notes p";
+  await page.addInitScript((target: string) => {
+    const observer = new MutationObserver(() => {
+      const first = document.querySelector(target);
+      if (first === null) {
+        return;
+      }
+
+      (document as HydrationDocument).initialParagraph = first;
+      observer.disconnect();
+    });
+    observer.observe(document, { childList: true, subtree: true });
+  }, selector);
+  const response = await page.goto("/algebra/01_sep03_matrices/?q=матрица");
+  expect(await response?.text()).toContain('class="prose-notes"');
+  await expect(page.getByRole("combobox")).toHaveValue("матрица");
+  const theme = page.getByRole("button", { name: /^(Темная|Светлая) тема$/u });
+  const label = await theme.getAttribute("aria-label");
+  await theme.click();
+  await expect(theme).not.toHaveAttribute("aria-label", label ?? "");
+  expect(
+    await page
+      .locator(selector)
+      .first()
+      .evaluate((paragraph) => paragraph === (document as HydrationDocument).initialParagraph),
+  ).toBe(true);
+});
+
+test("keeps the lecture, heading and contents in place through hydration", async ({ page }) => {
+  const entry = Promise.withResolvers<undefined>();
+  await page.route("**/assets/*.js", async (route) => {
+    await entry.promise;
+    await route.continue();
+  });
+  const bounds = async () =>
+    await Promise.all(
+      ["main h1", ".prose-notes p", ".ai-toc nav", "[data-toc-pill]"].map(async (selector) => {
+        const element = page.locator(selector).first();
+        return (await element.isVisible()) ? await element.boundingBox() : null;
+      }),
+    );
+  await page.goto("algebra/01_sep03_matrices/", { waitUntil: "commit" });
+  await expect(page.locator("main h1")).toBeVisible();
+  await page.evaluate(async () => {
+    await globalThis.document.fonts.ready;
+  });
+  const before = await bounds();
+  entry.resolve(undefined);
+  await page.waitForLoadState("load");
+  const theme = page.getByRole("button", { name: /^(Темная|Светлая) тема$/u });
+  const label = await theme.getAttribute("aria-label");
+  await expect(async () => {
+    await theme.click();
+    await expect(theme).not.toHaveAttribute("aria-label", label ?? "", { timeout: 500 });
+  }).toPass();
+  expect(await bounds()).toEqual(before);
+});

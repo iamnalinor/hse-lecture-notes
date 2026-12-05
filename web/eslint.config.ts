@@ -50,6 +50,7 @@ export default defineConfig([
     "playwright-report/",
     "test-results/",
     "dist/",
+    ".cache/",
     "coverage/",
     "public/data/",
     "public/pdf/",

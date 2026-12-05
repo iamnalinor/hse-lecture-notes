@@ -6,7 +6,7 @@
   "packageManager": "bun@1.4.3",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && bun scripts/spa-fallback.ts && bun scripts/build-sw.ts",
+    "build": "vite build && vite build --ssr src/app/render-page.tsx --outDir .cache/ssr && bun scripts/spa-fallback.ts && bun scripts/build-sw.ts",
     "preview": "vite preview",
     "data:pull": "bun scripts/pull-data.ts",
     "lint": "bun run lint:format && bun run lint:eslint && bun run typecheck && bun run lint:knip && bun run lint:dup && bun run lint:arch",

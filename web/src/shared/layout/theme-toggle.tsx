@@ -99,7 +99,12 @@ export const ThemeToggle = () => {
       }}
       type="button"
     >
-      {isDark ? <SunIcon size={17} /> : <MoonIcon size={17} />}
+      <span className="hidden dark:block">
+        <SunIcon size={17} />
+      </span>
+      <span className="dark:hidden">
+        <MoonIcon size={17} />
+      </span>
     </button>
   );
 };

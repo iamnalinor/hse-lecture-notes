@@ -18,7 +18,7 @@ import { BUTTON_SECONDARY } from "#web/shared/ui/button.ts";
 import { DocPage } from "#web/shared/ui/doc-page.tsx";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
 import { ArrowUpRightIcon } from "#web/shared/ui/icons.tsx";
-import { DocToc, useIsWideToc } from "#web/shared/ui/toc/document.tsx";
+import { DocToc } from "#web/shared/ui/toc/document.tsx";
 import { TocSheet } from "#web/shared/ui/toc/sheet.tsx";
 
 const MetaParts = ({
@@ -74,7 +74,6 @@ export const Component = () => {
   const meta = useDocMeta(LEGAL_SCOPE, doc.slug);
   const html = useFragment(LEGAL_SCOPE, doc.slug);
   useScrollToHash();
-  const isWide = useIsWideToc();
 
   const adopted = formatLegalDate(doc.adoptedDate);
   const effective = formatLegalDate(doc.effectiveDate);
@@ -94,7 +93,7 @@ export const Component = () => {
           Оригинал
         </a>
       }
-      aside={isWide && <DocToc caption="Содержание" hasProgress toc={meta.toc} />}
+      aside={<DocToc caption="Содержание" hasProgress toc={meta.toc} />}
       course={LEGAL_SCOPE}
       courseName={LEGAL_CRUMB}
       heading={doc.title}

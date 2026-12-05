@@ -311,7 +311,15 @@ stray `text-sm` does nothing instead of adding an eleventh size.
 }
 
 /* Keep footer actions above the fixed reading controls, including when the sidebar TOC is present. */
-body:has([data-toc-pill], aside[aria-label="Возврат"]) footer {
+footer {
+  container: footer / inline-size;
+}
+@container footer (width < 1100px) {
+  body:has([data-toc-pill]):not(:has(aside[aria-label="Возврат"])) footer > div {
+    margin-bottom: 4.5rem;
+  }
+}
+body:has(aside[aria-label="Возврат"]) footer {
   padding-bottom: 4.5rem;
 }
 

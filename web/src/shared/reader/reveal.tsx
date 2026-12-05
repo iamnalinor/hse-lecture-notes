@@ -46,6 +46,7 @@ export const Reveal = ({
       <div
         className="order-last grid min-w-0 basis-full grid-rows-[0fr] transition-[grid-template-rows,visibility] duration-250 ease-out data-open:grid-rows-[1fr]"
         data-open={open ? "" : undefined}
+        data-reveal-panel=""
         id={panelId}
         style={open ? undefined : { visibility: "hidden" }}
       >

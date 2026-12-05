@@ -12,7 +12,7 @@ import { readingMinutes } from "#web/domain/text.ts";
 import { FragmentView } from "#web/shared/reader/fragment-view.tsx";
 import { useScrollToHash } from "#web/shared/reader/use-scroll-to-hash.ts";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
-import { DocToc, useIsWideToc } from "#web/shared/ui/toc/document.tsx";
+import { DocToc } from "#web/shared/ui/toc/document.tsx";
 import { TocSheet } from "#web/shared/ui/toc/sheet.tsx";
 
 import { LectureHeader } from "./header.tsx";
@@ -49,14 +49,13 @@ const LecturePage = ({ entry, info, lectures }: LectureProps) => {
   useDocumentTitle(meta.title);
   useScrollToHash();
 
-  const isWide = useIsWideToc();
   const minutes = readingMinutes(html);
   const caption = "Содержание";
 
   return (
     <div className="ai-grid mx-auto grid max-w-[1240px] justify-center gap-14 px-4 min-[1100px]:grid-cols-[230px_minmax(0,860px)] sm:px-8">
       <div className="ai-toc sticky top-6 hidden max-h-[calc(100vh-3rem)] self-start overflow-y-auto pt-14 min-[1100px]:block">
-        {isWide && <DocToc caption={caption} minutes={minutes} toc={meta.toc} />}
+        <DocToc caption={caption} minutes={minutes} toc={meta.toc} />
       </div>
       <div className="min-w-0">
         <LectureHeader
