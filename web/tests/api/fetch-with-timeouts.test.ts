@@ -1,0 +1,37 @@
+import { afterEach, expect, it, vi } from "vitest";
+
+import { fetchWithTimeouts } from "#web/api/fetch-with-timeouts.ts";
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+it("resets the body timeout on progress and aborts a stalled read", async () => {
+  vi.useFakeTimers();
+  let send: (() => void) | undefined;
+  vi.spyOn(globalThis, "fetch").mockImplementation((_url, init) =>
+    Promise.resolve(
+      new Response(
+        new ReadableStream({
+          start(stream) {
+            send = () => {
+              stream.enqueue(new Uint8Array([1]));
+            };
+            init?.signal?.addEventListener("abort", () => {
+              stream.error(new Error("stalled"));
+            });
+          },
+        }),
+      ),
+    ),
+  );
+  const response = await fetchWithTimeouts("/data", {}, 4000);
+  const completed = Promise.allSettled([response.arrayBuffer()]);
+  for (let at = 0; at < 3; at += 1) {
+    await vi.advanceTimersByTimeAsync(15_000);
+    send?.();
+  }
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(await completed).toEqual([{ status: "rejected", reason: new Error("stalled") }]);
+});

@@ -5,6 +5,7 @@ import react from "@vitejs/plugin-react";
 import { renderToString } from "katex";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 import { z } from "zod";
 
@@ -105,9 +106,11 @@ export default defineConfig(({ isSsrBuild = false }) => ({
   resolve: {
     alias: {
       ...(isSsrBuild && {
-        "#web/api/read-data.ts": new URL("scripts/read-static-data.ts", import.meta.url).pathname,
+        "#web/api/read-data.ts": fileURLToPath(
+          new URL("scripts/read-static-data.ts", import.meta.url),
+        ),
       }),
-      "#web": new URL("src", import.meta.url).pathname,
+      "#web": fileURLToPath(new URL("src", import.meta.url)),
     },
   },
   test: {

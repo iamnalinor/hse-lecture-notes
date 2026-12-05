@@ -89,8 +89,14 @@ describe("cache invalidation", () => {
       "data/a/01/fragment.html": "h1",
       "data/a/02/meta.json": "changed",
       "index.html": "i",
+      "index.html?content=i": "i",
+      "index.html?content=old": "old",
     });
-    expect(stalePaths(MANIFEST, state)).toEqual(["assets/old.js", "data/a/02/meta.json"]);
+    expect(stalePaths(MANIFEST, state)).toEqual([
+      "assets/old.js",
+      "data/a/02/meta.json",
+      "index.html?content=old",
+    ]);
   });
 });
 

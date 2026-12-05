@@ -1,4 +1,5 @@
-import { contentHash, HASH_HEADER } from "../src/domain/offline.ts";
+import { fetchWithTimeouts } from "../src/api/fetch-with-timeouts.ts";
+import { type CachedHashes, contentHash, HASH_HEADER } from "../src/domain/offline.ts";
 
 const NAVIGATION_TIMEOUT_MS = 4000;
 
@@ -20,8 +21,11 @@ export const fetchLabelled = async (
   url: string,
   options: { priority?: RequestPriority; navigation?: boolean } = {},
 ): Promise<Response> => {
-  const request = options.navigation === true ? fetchNavigation : fetch;
-  const response = await request(url, { cache: "no-cache", priority: options.priority ?? "auto" });
+  const init = { cache: "no-cache", priority: options.priority ?? "auto" } as const;
+  const response =
+    options.navigation === true
+      ? await fetchWithTimeouts(url, init, NAVIGATION_TIMEOUT_MS)
+      : await fetch(url, init);
   if (!response.ok) {
     throw new Error(`${url}: ${String(response.status)}`);
   }
@@ -33,3 +37,21 @@ export const fetchLabelled = async (
 
 export const labelOf = (response: Response | undefined): string | undefined =>
   response?.headers.get(HASH_HEADER) ?? undefined;
+
+export const cachedHashes = async (
+  cache: Cache,
+  pathByUrl: ReadonlyMap<string, string>,
+): Promise<CachedHashes> => {
+  const requests = await cache.keys();
+  const labels = await Promise.all(
+    requests.map(async (request) => labelOf(await cache.match(request))),
+  );
+  const entries = requests.map((request, at): [string, string | undefined] => {
+    const url = new URL(request.url);
+    const query = url.search;
+    url.search = "";
+    const path = pathByUrl.get(url.href);
+    return [path === undefined ? request.url : path + query, labels[at]];
+  });
+  return new Map(entries);
+};

@@ -12,6 +12,8 @@ The same list of pages becomes `sitemap.xml` and `llms.txt` (with `robots.txt` b
 page gets its Markdown at `<path>.md`. Dates come from git: the first and the last commit of a page's
 source (a shallow clone has no history, then the pages carry no dates rather than wrong ones).
 */
+import { fileURLToPath } from "node:url";
+
 import { COURSE_DOC_ORDER, type CourseDocId } from "../src/domain/course-docs.ts";
 import { type CourseId, COURSES, findCourse } from "../src/domain/courses.ts";
 import { LEGAL_TITLE } from "../src/domain/legal.ts";
@@ -43,7 +45,7 @@ const repo = new URL("../../", import.meta.url);
 const imageBase = process.env["PREVIEW_URL"];
 
 const git = (...args: string[]): string =>
-  Bun.spawnSync(["git", ...args], { cwd: repo.pathname }).stdout.toString();
+  Bun.spawnSync(["git", ...args], { cwd: fileURLToPath(repo) }).stdout.toString();
 
 /** First and last commit date of every Markdown source, from one `git log` over the content folders. */
 const gitDates = (): Map<string, SourceDates> => {
@@ -197,7 +199,7 @@ if (!hasCatalog) {
   console.log("dist/404.html written; no data/courses.json, page shells skipped");
   process.exit(0);
 }
-const fragments = new Bun.Glob("data/**/fragment.html").scan({ cwd: dist.pathname });
+const fragments = new Bun.Glob("data/**/fragment.html").scan({ cwd: fileURLToPath(dist) });
 for await (const path of fragments) {
   checkFragment(await Bun.file(new URL(path, dist)).text(), path);
 }

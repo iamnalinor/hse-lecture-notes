@@ -44,6 +44,9 @@ export const rememberEntryScroll = (router: ReturnType<typeof createBrowserRoute
   globalThis.dispatchEvent(new Event("reader-mount"));
   const root = document.querySelector<HTMLElement>("#root");
   const isKeepHashPosition = root?.dataset["entryScroll"] === globalThis.location.hash;
+  if (root !== null && !isKeepHashPosition) {
+    delete root.dataset["entryScroll"];
+  }
   if (root !== null && isKeepHashPosition) {
     const entry = router.state.location;
     const unsubscribe = router.subscribe(({ location }) => {

@@ -65,7 +65,15 @@ export const isDocFresh = (
 export const stalePaths = (manifest: OfflineManifest, cached: CachedHashes): readonly string[] =>
   cached
     .keys()
-    .filter((path) => !isFresh(manifest, cached, path))
+    .filter((key) => {
+      const [path] = key.split("?content=", 1);
+      const expected = manifest.files[path ?? ""];
+      return (
+        expected === undefined ||
+        cached.get(key) !== expected ||
+        (key !== path && key !== `${path}?content=${expected}`)
+      );
+    })
     .toArray();
 
 /** Files still to download so that every document works offline. */

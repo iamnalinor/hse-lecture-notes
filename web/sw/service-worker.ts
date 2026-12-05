@@ -6,7 +6,6 @@ or an unknown route sends the tab to the network until it adopts the update.
 Documents are cached on demand, and background download requests use a lower priority. */
 import {
   BACKGROUND_HEADER,
-  type CachedHashes,
   cacheNames,
   knownPages,
   MANIFEST_PATH,
@@ -14,7 +13,7 @@ import {
   pageOf,
   stalePaths,
 } from "../src/domain/offline.ts";
-import { fetchLabelled, fetchNavigation, labelOf } from "./labelled-response.ts";
+import { cachedHashes, fetchLabelled, fetchNavigation, labelOf } from "./labelled-response.ts";
 import { importLegacyRoot } from "./legacy-cache.ts";
 import { checkForUpdate, hasNewerDeploy } from "./update-check.ts";
 
@@ -98,18 +97,6 @@ const install = async (): Promise<void> => {
       }
     }),
   );
-};
-
-const cachedHashes = async (cache: Cache, pathByUrl: ReadonlyMap<string, string>) => {
-  const requests = await cache.keys();
-  const labels = await Promise.all(
-    requests.map(async (request) => labelOf(await cache.match(request))),
-  );
-  const entries = requests.map((request, at): [string, string | undefined] => [
-    pathByUrl.get(request.url) ?? request.url,
-    labels[at],
-  ]);
-  return new Map(entries) satisfies CachedHashes;
 };
 
 const moveStaged = async (main: Cache): Promise<void> => {

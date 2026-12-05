@@ -271,6 +271,11 @@ test("keeps a reader's scroll after opening a section before hydration", async (
   await expect.poll(position).toBeGreaterThan(initial + 900);
   const reading = await position();
   entry.resolve(undefined);
-  await expect(page.getByRole("button", { name: /^(Светлая|Темная) тема$/u })).toBeVisible();
+  const theme = page.getByRole("button", { name: /^(Светлая|Темная) тема$/u });
+  const label = await theme.getAttribute("aria-label");
+  await theme.evaluate((button: HTMLButtonElement) => {
+    button.click();
+  });
+  await expect(theme).not.toHaveAttribute("aria-label", label ?? "");
   expect(await position()).toBe(reading);
 });

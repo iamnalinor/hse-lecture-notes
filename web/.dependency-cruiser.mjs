@@ -33,10 +33,13 @@ const config = {
     },
     {
       name: "worker-only-needs-domain",
-      comment: "The service worker runs without the page: it may share only pure domain code.",
+      comment: "The worker shares domain code and the standalone fetch transport with the page.",
       severity: "error",
       from: { path: "^sw/" },
-      to: { path: "^src/(api|shared|features|app)/" },
+      to: {
+        path: "^src/(api|shared|features|app)/",
+        pathNot: "^src/api/fetch-with-timeouts[.]ts$",
+      },
     },
     {
       name: "features-do-not-know-app",
