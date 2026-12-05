@@ -3,14 +3,13 @@ import { createPortal } from "react-dom";
 
 import type { ChatLoadFailure } from "./load-failure.ts";
 
-import { CloseIcon, SparklesIcon } from "../icons.tsx";
 import { setChatOpen } from "../open-state.ts";
 import { focusHeaderChatButton, useMobileFocus } from "../panel/use-mobile-focus.ts";
 import { loadChatRuntime } from "../runtime-loader.ts";
 import { restoreStoredChatWidth } from "../stored-width.ts";
 import { useRootOpenClassSync } from "../use-root-open-class.ts";
 import { ChatLoadError } from "./chat-load-error.tsx";
-import { ChatMessagesSkeleton } from "./chat-skeleton.tsx";
+import { ChatShellFrame } from "./chat-shell-frame.tsx";
 
 const isPhone = (): boolean => globalThis.matchMedia("(max-width: 720px)").matches;
 
@@ -47,46 +46,17 @@ export const ChatShell = ({
     };
   }, []);
   return createPortal(
-    <aside
-      aria-busy={failure === null}
-      aria-label="Чат с ИИ"
-      className="ai-panel ai-panel-shell"
-      id="ai-panel"
-      ref={setPanel}
-      tabIndex={-1}
-    >
-      <div className="ai-top">
-        <div className="ai-title">
-          <SparklesIcon />
-          <span>Чат</span>
-        </div>
-        <button
-          aria-label="Закрыть чат"
-          className="ai-icon-btn"
-          onClick={close}
-          title="Закрыть (Esc)"
-          type="button"
-        >
-          <CloseIcon />
-        </button>
-      </div>
-      <div className="ai-scroll">
-        {failure === null ? (
-          <ChatMessagesSkeleton />
-        ) : (
-          <ChatLoadError
-            failure={failure}
-            onRetry={() => {
-              loadChatRuntime();
-              panel?.focus();
-            }}
-          />
-        )}
-      </div>
-      <div className="ai-bottom">
-        <div aria-hidden="true" className="ai-composer ai-sk-composer" />
-      </div>
-    </aside>,
+    <ChatShellFrame onClose={close} panelRef={setPanel}>
+      {failure === null ? undefined : (
+        <ChatLoadError
+          failure={failure}
+          onRetry={() => {
+            loadChatRuntime();
+            panel?.focus();
+          }}
+        />
+      )}
+    </ChatShellFrame>,
     document.body,
   );
 };

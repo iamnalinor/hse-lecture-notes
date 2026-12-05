@@ -104,7 +104,8 @@ type RenderExtras = {
 };
 
 const rendererFile = new URL("../.cache/ssr/render-page.js", import.meta.url);
-const { renderPage } = (await import(rendererFile.href)) as {
+const { entryTemplates, renderPage } = (await import(rendererFile.href)) as {
+  readonly entryTemplates: string;
   readonly renderPage: (route: string) => Promise<string>;
 };
 
@@ -120,6 +121,7 @@ const render = async (
     ? SITE_NAME
     : `${escapeHtml(page.searchTitle ?? page.name)} — ${SITE_NAME}`;
   const steps: [RegExp | string, (open: string, close: string) => string][] = [
+    ['<template id="entry-panels"></template>', () => (markup === undefined ? "" : entryTemplates)],
     [TITLE, () => `<title>${fullTitle}</title>`],
     [DESCRIPTION, (open, close) => `${open}${text}${close}`],
     [OG_DESCRIPTION, (open, close) => `${open}${text}${close}`],

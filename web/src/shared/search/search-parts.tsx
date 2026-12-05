@@ -9,6 +9,7 @@ import { CloseIcon, SearchIcon } from "#web/shared/ui/icons.tsx";
 import { useBrowserValue } from "#web/shared/ui/use-browser-value.ts";
 
 import { resultId } from "./result-id.ts";
+import { SearchSkeleton } from "./search-skeleton.tsx";
 
 /** The status of a query with no hits. */
 export const NOT_FOUND = "Ничего не нашлось";
@@ -146,11 +147,7 @@ export const SearchPanel = ({
 }: PanelProps) => (
   <div className="max-h-[calc(100dvh-4rem)] overflow-y-auto rounded-[inherit]" inert={stale}>
     {status === "Загружаем конспекты…" ? (
-      <div aria-label={status} data-search-wait="" role="status">
-        <i />
-        <i />
-        <i />
-      </div>
+      <SearchSkeleton />
     ) : (
       <p className="px-5 text-center text-subhead text-muted not-empty:py-5" role="status">
         {status}

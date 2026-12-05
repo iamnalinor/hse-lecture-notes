@@ -114,16 +114,7 @@
         }
       }
     </script>
-    <template id="entry-chat">
-      <aside class="ai-panel ai-panel-shell" aria-label="Чат с ИИ" tabindex="-1">
-        <div class="ai-top"><div class="ai-title">Чат</div><button class="ai-icon-btn" type="button" aria-label="Закрыть чат">✕</button></div>
-        <div class="ai-scroll"><div class="ai-sk" role="status" aria-label="Загружаю чат">
-          <div class="ai-sk-user"><span class="ai-sk-block ai-sk-bubble"></span></div>
-          <div class="ai-sk-text"><span class="ai-sk-block ai-sk-line"></span><span class="ai-sk-block ai-sk-line"></span><span class="ai-sk-block ai-sk-line"></span></div>
-        </div></div>
-        <div class="ai-bottom"><div class="ai-composer ai-sk-composer"></div></div>
-      </aside>
-    </template>
+    <template id="entry-panels"></template>
     <script>
       // Keep the prerendered reader usable while the entry module or route data is in flight.
       (() => {
@@ -134,7 +125,7 @@
         const fold = root.querySelector('button[aria-label="Поиск"]');
         const stop = new AbortController();
         const opts = { signal: stop.signal };
-        let panel, mode, query = "";
+        let panel, mode, openedAt, query = "";
         function close() {
           panel?.remove();
           panel = mode = undefined;
@@ -143,21 +134,21 @@
         function search() {
           if (mode === "search") return;
           close();
+          openedAt = performance.now();
           mode = "search";
           document.documentElement.classList.add("entry-search");
           field.focus();
           panel = document.createElement("div");
           panel.className = "entry-search-panel";
-          panel.innerHTML = '<div data-search-wait role="status" aria-label="Загружаем поиск"><i></i><i></i><i></i></div>';
+          panel.append(document.getElementById("entry-search").content.cloneNode(true));
           field.closest("label").after(panel);
         }
         function chat() {
           if (mode === "chat") { close(); toggle.focus(); return; }
           close();
+          openedAt = performance.now();
           mode = "chat";
           panel = document.getElementById("entry-chat").content.firstElementChild.cloneNode(true);
-          const icon = toggle.querySelector("svg");
-          if (icon) panel.querySelector(".ai-title").prepend(icon.cloneNode(true));
           panel.querySelector("button").onclick = () => { close(); toggle.focus(); };
           document.body.append(panel);
           document.documentElement.classList.add("ai-open");
@@ -184,6 +175,12 @@
           stop.abort();
           close();
           if (event.type === "reader-ready") {
+            // The replacement panel continues the same wait across hydration.
+            if (intent) {
+              const style = document.documentElement.style;
+              style.setProperty("--entry-progress-elapsed", (performance.now() - openedAt) + "ms");
+              setTimeout(() => style.removeProperty("--entry-progress-elapsed"), 300);
+            }
             if (intent === "chat") toggle?.click();
             if (intent === "search") {
               root.querySelector('input[role="combobox"]')?.focus();
