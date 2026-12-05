@@ -8,6 +8,7 @@ import { mountWhenReady } from "#web/app/mount.ts";
 import { createQueryClient } from "#web/app/query-client.ts";
 import { appRoutes } from "#web/app/router.tsx";
 import { ChatShellFrame } from "#web/shared/chat/shell/chat-shell-frame.tsx";
+import { Popover } from "#web/shared/search/search-parts.tsx";
 import { SearchSkeleton } from "#web/shared/search/search-skeleton.tsx";
 
 export const entryTemplates = renderToStaticMarkup(
@@ -18,7 +19,9 @@ export const entryTemplates = renderToStaticMarkup(
       </template>
     )}
     <template id="entry-search">
-      <SearchSkeleton />
+      <Popover isOpen>
+        <SearchSkeleton />
+      </Popover>
     </template>
   </>,
 );

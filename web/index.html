@@ -72,48 +72,6 @@
   </head>
   <body>
     <div id="root"></div>
-    <script>
-      // A deferred entry module can hold the native fragment jump until load.
-      // The target already exists in prerendered pages, so readers can start there.
-      if (location.hash && document.querySelector("#root[data-route]")) {
-        // Handle exact static IDs before the bundle loads. The router also resolves legacy citations.
-        const root = document.getElementById("root");
-        const entryHash = location.hash;
-        const stop = new AbortController();
-        const onInput = () => {
-          root.dataset.entryScroll = entryHash;
-          stop.abort();
-          // The browser may repeat the native fragment jump immediately before load.
-          if (document.readyState !== "complete") {
-            let offset = scrollY;
-            const record = () => { if (document.readyState !== "complete") offset = scrollY; };
-            addEventListener("scroll", record, { passive: true });
-            addEventListener("load", () => {
-              removeEventListener("scroll", record);
-              if (location.hash === entryHash) scrollTo(0, offset);
-            }, { once: true });
-          }
-        };
-        for (const type of ["wheel", "pointerdown", "keydown", "touchstart"]) {
-          addEventListener(type, onInput, { passive: true, signal: stop.signal });
-        }
-        addEventListener("reader-mount", () => stop.abort(), { once: true, signal: stop.signal });
-        let id = entryHash.slice(1);
-        try { id = decodeURIComponent(id); } catch { /* A literal percent is valid in a heading. */ }
-        const target = document.getElementById(id);
-        if (target && performance.getEntriesByType("navigation")[0]?.type !== "back_forward") {
-          const ticket = target.querySelector(":scope > details[data-ticket]");
-          if (ticket) ticket.open = true;
-          for (let fold = target.closest("details"); fold; fold = fold.parentElement?.closest("details")) {
-            fold.open = true;
-          }
-          target.scrollIntoView();
-          requestAnimationFrame(() => document.fonts.ready.then(() => requestAnimationFrame(() => {
-            if (!stop.signal.aborted && location.hash === entryHash) target.scrollIntoView();
-          })));
-        }
-      }
-    </script>
     <template id="entry-panels"></template>
     <script>
       // Keep the prerendered reader usable while the entry module or route data is in flight.
@@ -121,6 +79,7 @@
         const root = document.querySelector("#root[data-route]");
         const field = root?.querySelector('input[role="combobox"]');
         if (!field) return;
+        const foldBox = field.closest("[data-phone-search]");
         const toggle = root.querySelector('.ai-head-btn');
         const fold = root.querySelector('button[aria-label="Поиск"]');
         const stop = new AbortController();
@@ -128,19 +87,18 @@
         let panel, mode, openedAt, query = "";
         function close() {
           panel?.remove();
+          if (mode === "search") foldBox.dataset.phoneSearch = "closed";
           panel = mode = undefined;
-          document.documentElement.classList.remove("entry-search", "ai-open");
+          document.documentElement.classList.remove("ai-open");
         }
         function search() {
           if (mode === "search") return;
           close();
           openedAt = performance.now();
           mode = "search";
-          document.documentElement.classList.add("entry-search");
+          foldBox.dataset.phoneSearch = "open";
           field.focus();
-          panel = document.createElement("div");
-          panel.className = "entry-search-panel";
-          panel.append(document.getElementById("entry-search").content.cloneNode(true));
+          panel = document.getElementById("entry-search").content.firstElementChild.cloneNode(true);
           field.closest("label").after(panel);
         }
         function chat() {
@@ -188,7 +146,10 @@
             }
           }
         }
-        addEventListener("reader-mount", () => panel?.remove(), { ...opts, once: true });
+        addEventListener("reader-mount", () => {
+          panel?.remove();
+          if (mode === "search") foldBox.dataset.phoneSearch = "closed";
+        }, { ...opts, once: true });
         addEventListener("reader-ready", finish, opts);
         addEventListener("reader-failed", finish, opts);
       })();

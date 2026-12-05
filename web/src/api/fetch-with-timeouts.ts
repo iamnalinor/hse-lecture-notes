@@ -45,6 +45,25 @@ const followCaller = (controller: AbortController, caller: RequestInit["signal"]
   return () => caller?.removeEventListener("abort", cancel);
 };
 
+/** Stop waiting for headers without imposing a deadline on a progressing response body. */
+export const fetchHeaders = async (
+  url: string,
+  init: Omit<RequestInit, "signal">,
+  {
+    headerTimeoutMs,
+    controller = new AbortController(),
+  }: { readonly headerTimeoutMs: number; readonly controller?: AbortController },
+): Promise<Response> => {
+  const timer = setTimeout(() => {
+    controller.abort();
+  }, headerTimeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
 export const fetchWithTimeouts = async (
   url: string,
   init: RequestInit,
@@ -55,9 +74,8 @@ export const fetchWithTimeouts = async (
     controller.abort();
   };
   const detach = followCaller(controller, init.signal);
-  const timer = setTimeout(abort, headerTimeoutMs);
   try {
-    const response = await fetch(url, { ...init, signal: controller.signal });
+    const response = await fetchHeaders(url, init, { headerTimeoutMs, controller });
     if (response.body === null || (!response.ok && (init.signal ?? null) === null)) {
       detach();
       return response;
@@ -66,7 +84,5 @@ export const fetchWithTimeouts = async (
   } catch (error) {
     detach();
     throw error;
-  } finally {
-    clearTimeout(timer);
   }
 };

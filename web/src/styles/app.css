@@ -612,33 +612,11 @@ so a classic scrollbar cannot make the reserved height too small. Same type as `
     opacity: 1;
   }
 }
-.entry-search-panel {
-  position: absolute;
-  inset: 100% 0 auto;
-  z-index: 50;
-  background: var(--card);
-  border-bottom: 1px solid var(--rule);
-  box-shadow: 0 12px 24px -16px #0005;
-}
-@media (min-width: 64rem) {
-  .entry-search-panel {
-    margin-top: 4px;
-    border: 1px solid var(--rule);
-    border-radius: 12px;
+@media (width < 21rem) {
+  [data-phone-search="closed"] {
+    @apply sr-only opacity-0;
   }
-}
-@media (max-width: 21rem) {
-  .entry-search button[aria-label="Поиск"] + div {
-    position: absolute;
-    inset: 0;
-    width: auto;
-    height: auto;
-    margin: 0;
-    padding: 8px;
-    overflow: visible;
-    clip-path: none;
-    opacity: 1;
-    z-index: 50;
-    background: var(--paper);
+  [data-phone-search="open"] {
+    @apply absolute inset-0 z-50 flex items-center gap-1 bg-paper pr-2 pl-4 opacity-100 transition-opacity duration-150;
   }
 }

@@ -34,13 +34,10 @@ export const TocSheet = ({ caption, hasProgress = false, minutes, toc }: Props) 
   );
 };
 
-const Sheet = ({
-  caption,
-  hasProgress = false,
-  minutes,
-  toc,
-  trackSection,
-}: Props & { readonly trackSection: boolean }) => {
+type SheetProps = Props & { readonly trackSection: boolean };
+
+const Sheet = (props: SheetProps) => {
+  const { caption, hasProgress = false, minutes, toc, trackSection } = props;
   const ref = useRef<HTMLDialogElement>(null);
   const [isOpen, setIsOpen] = useState(false);
   const sheetId = useId();
@@ -103,15 +100,17 @@ const Sheet = ({
         ref={ref}
       >
         <div className="p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-          <TocList
-            active={active}
-            caption={caption}
-            hasProgress={hasProgress}
-            minutes={minutes}
-            onNavigate={() => ref.current?.close()}
-            progress={progress}
-            toc={toc}
-          />
+          {isOpen && (
+            <TocList
+              active={active}
+              caption={caption}
+              hasProgress={hasProgress}
+              minutes={minutes}
+              onNavigate={() => ref.current?.close()}
+              progress={progress}
+              toc={toc}
+            />
+          )}
         </div>
       </dialog>
     </>

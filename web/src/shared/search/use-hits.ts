@@ -4,7 +4,7 @@ import { useDeferredValue, useMemo } from "react";
 import { labelIndexQuery, searchIndexQuery } from "#web/api/queries.ts";
 import { prepareIndex, search, type SearchHit } from "#web/domain/search.ts";
 
-import { NOT_FOUND } from "./search-parts.tsx";
+import { LOADING, NOT_FOUND } from "./search-parts.tsx";
 
 /** The index (a few megabytes) is fetched only once the field is touched. */
 export const useHits = (
@@ -31,6 +31,6 @@ export const useHits = (
   return {
     hits,
     stale: deferredQuery !== query,
-    status: isLoading ? "Загружаем конспекты…" : readyStatus,
+    status: isLoading ? LOADING : readyStatus,
   };
 };

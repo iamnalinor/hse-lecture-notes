@@ -34,3 +34,8 @@ export const openTargetDetails = (target: Element): void => {
     node.open = true;
   }
 };
+
+export const isHistoryTraversal = (): boolean => {
+  const navigation = globalThis.performance.getEntriesByType("navigation")[0];
+  return navigation !== undefined && "type" in navigation && navigation.type === "back_forward";
+};

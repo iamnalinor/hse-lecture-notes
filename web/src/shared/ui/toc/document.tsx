@@ -69,12 +69,16 @@ phone sheet renders `TocList` with its own state instead of mounting a second `D
 */
 export const DocToc = (props: Props) => {
   const isWide = useIsWideToc();
+  return isWide === false ? null : <SideContents {...props} trackSection={isWide === true} />;
+};
+
+const SideContents = ({ trackSection, ...props }: Props & { readonly trackSection: boolean }) => {
   const active = useActiveSection(
     tocItems(props.toc).map((item) => item.id),
-    isWide === true,
+    trackSection,
   );
   const progress = useReadingProgress();
-  return isWide === false ? null : <TocList {...props} active={active} progress={progress} />;
+  return <TocList {...props} active={active} progress={progress} />;
 };
 
 export const TocList = ({

@@ -11,7 +11,7 @@ import { useBrowserValue } from "#web/shared/ui/use-browser-value.ts";
 import { resultId } from "./result-id.ts";
 import { SearchSkeleton } from "./search-skeleton.tsx";
 
-/** The status of a query with no hits. */
+export const LOADING = "Загружаем конспекты…";
 export const NOT_FOUND = "Ничего не нашлось";
 
 const SearchResults = lazy(async () => {
@@ -146,7 +146,7 @@ export const SearchPanel = ({
   stale,
 }: PanelProps) => (
   <div className="max-h-[calc(100dvh-4rem)] overflow-y-auto rounded-[inherit]" inert={stale}>
-    {status === "Загружаем конспекты…" ? (
+    {status === LOADING ? (
       <SearchSkeleton />
     ) : (
       <p className="px-5 text-center text-subhead text-muted not-empty:py-5" role="status">
@@ -210,13 +210,7 @@ export const PhoneFold = ({ children, isOpen, magnifierRef, onCancel, onOpen }: 
     >
       <SearchIcon size={18} />
     </button>
-    <div
-      className={
-        isOpen
-          ? "max-[21rem]:absolute max-[21rem]:inset-0 max-[21rem]:z-50 max-[21rem]:flex max-[21rem]:items-center max-[21rem]:gap-1 max-[21rem]:bg-paper max-[21rem]:pr-2 max-[21rem]:pl-4 max-[21rem]:opacity-100 max-[21rem]:transition-opacity max-[21rem]:duration-150"
-          : "max-[21rem]:sr-only max-[21rem]:opacity-0"
-      }
-    >
+    <div data-phone-search={isOpen ? "open" : "closed"}>
       {children}
       {isOpen && (
         <button

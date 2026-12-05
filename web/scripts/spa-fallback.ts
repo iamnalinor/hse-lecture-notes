@@ -109,6 +109,21 @@ const { entryTemplates, renderPage } = (await import(rendererFile.href)) as {
   readonly renderPage: (route: string) => Promise<string>;
 };
 
+const buildEntryMarkup = async (): Promise<string> => {
+  const bundle = await Bun.build({
+    entrypoints: [fileURLToPath(new URL("entry-anchor.ts", import.meta.url))],
+    format: "iife",
+    minify: true,
+    target: "browser",
+  });
+  const [script] = bundle.outputs;
+  if (script === undefined || !bundle.success) {
+    throw new AggregateError(bundle.logs, "Could not bundle entry anchors");
+  }
+  return `<script>${await script.text()}</script>${entryTemplates}`;
+};
+const entryMarkup = await buildEntryMarkup();
+
 const render = async (
   page: SitePage,
   { children = [], neighbours }: RenderExtras = {},
@@ -121,7 +136,7 @@ const render = async (
     ? SITE_NAME
     : `${escapeHtml(page.searchTitle ?? page.name)} — ${SITE_NAME}`;
   const steps: [RegExp | string, (open: string, close: string) => string][] = [
-    ['<template id="entry-panels"></template>', () => (markup === undefined ? "" : entryTemplates)],
+    ['<template id="entry-panels"></template>', () => (markup === undefined ? "" : entryMarkup)],
     [TITLE, () => `<title>${fullTitle}</title>`],
     [DESCRIPTION, (open, close) => `${open}${text}${close}`],
     [OG_DESCRIPTION, (open, close) => `${open}${text}${close}`],

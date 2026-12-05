@@ -1,5 +1,7 @@
 import type { createBrowserRouter } from "react-router";
 
+import { isHistoryTraversal } from "#web/shared/ui/dom.ts";
+
 export const SCROLL_POSITIONS_KEY = "react-router-scroll-positions";
 
 const browserEntryKey = (): string => {
@@ -10,11 +12,6 @@ const browserEntryKey = (): string => {
     typeof state.key === "string"
     ? state.key
     : "default";
-};
-
-const isHistoryTraversal = (): boolean => {
-  const navigation = globalThis.performance.getEntriesByType("navigation")[0];
-  return navigation !== undefined && "type" in navigation && navigation.type === "back_forward";
 };
 
 /** An explicit document link wins over a saved offset. Browser history traversal still restores its offset. */

@@ -205,12 +205,17 @@ test("real chat returns a usable suggestion, Tab fills it and history survives r
   });
 });
 
-test("hydrates the paragraph received in the first HTML response", async ({ page }) => {
+const holdEntryScripts = async (page: Page) => {
   const entry = Promise.withResolvers<undefined>();
   await page.route("**/assets/*.js", async (route) => {
     await entry.promise;
     await route.continue();
   });
+  return entry;
+};
+
+test("hydrates the paragraph received in the first HTML response", async ({ page }) => {
+  const entry = await holdEntryScripts(page);
   await page.goto("/algebra/01_sep03_matrices/?q=матрица", { waitUntil: "commit" });
   const first = page.locator(".prose-notes p").first();
   await expect(first).toHaveText(/\S/u);
@@ -225,11 +230,7 @@ test("hydrates the paragraph received in the first HTML response", async ({ page
 });
 
 test("keeps a search typed while the lecture is waiting for hydration", async ({ page }) => {
-  const entry = Promise.withResolvers<undefined>();
-  await page.route("**/assets/*.js", async (route) => {
-    await entry.promise;
-    await route.continue();
-  });
+  const entry = await holdEntryScripts(page);
   await page.goto("/algebra/01_sep03_matrices/?q=старый", { waitUntil: "commit" });
   const field = page.getByRole("combobox");
   try {
@@ -244,11 +245,7 @@ test("keeps a search typed while the lecture is waiting for hydration", async ({
 });
 
 test("keeps the lecture, heading and contents in place through hydration", async ({ page }) => {
-  const entry = Promise.withResolvers<undefined>();
-  await page.route("**/assets/*.js", async (route) => {
-    await entry.promise;
-    await route.continue();
-  });
+  const entry = await holdEntryScripts(page);
   const bounds = async () =>
     await Promise.all(
       ["main h1", ".prose-notes p", ".ai-toc nav", "[data-toc-pill]"].map(async (selector) => {
@@ -274,11 +271,7 @@ test("keeps the lecture, heading and contents in place through hydration", async
 });
 
 test("keeps a reader's scroll after opening a section before hydration", async ({ page }) => {
-  const entry = Promise.withResolvers<undefined>();
-  await page.route("**/assets/*.js", async (route) => {
-    await entry.promise;
-    await route.continue();
-  });
+  const entry = await holdEntryScripts(page);
   await page.goto("algebra/01_sep03_matrices/#теория", { waitUntil: "commit" });
   await expect(page.locator("#теория")).toBeInViewport();
   await page.evaluate(async () => {
