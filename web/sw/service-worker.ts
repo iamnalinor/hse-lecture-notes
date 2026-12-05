@@ -14,7 +14,7 @@ import {
   pageOf,
   stalePaths,
 } from "../src/domain/offline.ts";
-import { fetchLabelled, labelOf } from "./labelled-response.ts";
+import { fetchLabelled, fetchNavigation, labelOf } from "./labelled-response.ts";
 import { importLegacyRoot } from "./legacy-cache.ts";
 import { checkForUpdate, hasNewerDeploy } from "./update-check.ts";
 
@@ -25,8 +25,6 @@ const SCOPE = new URL(self.registration.scope);
 const { main: CACHE_NAME, stagePrefix: STAGE_PREFIX } = cacheNames(SCOPE.pathname);
 const STAGE = `${STAGE_PREFIX}${VERSION}`;
 const SHELL = "shell.html";
-/** How long a navigation waits for the page from the network before the cached shell. */
-const NAVIGATION_TIMEOUT_MS = 4000;
 /**
 Tabs that loaded a page of a newer deploy from the network: their code expects the new data, so
 their requests skip this version's cache. Lost when the browser stops the idle worker, by which
@@ -148,24 +146,40 @@ const announce = async (): Promise<void> => {
   }
 };
 
+const wasResponseSaved = async (
+  cache: Cache,
+  key: string,
+  response: Response,
+): Promise<boolean> => {
+  try {
+    await cache.put(key, response.clone());
+    return true;
+  } catch {
+    // A full cache must not prevent reading a successful response.
+    return false;
+  }
+};
+
 /** Cache first; a miss is fetched and kept if it is the content the manifest expects. */
 const serveKnown = async (
   state: Known,
   path: string,
-  options: Pick<RequestInit, "priority" | "signal">,
+  options: { priority?: RequestPriority; navigation?: boolean },
 ): Promise<Response> => {
   const key = urlOf(path);
   const expected = state.manifest.files[path];
   const cache = await caches.open(CACHE_NAME);
-  const cached = await cache.match(key);
+  // An old in-flight page can only write the entry for its own content hash.
+  const cacheKey = options.navigation === true ? `${key}?content=${expected}` : key;
+  const cached = await cache.match(cacheKey);
   if (cached !== undefined && labelOf(cached) === expected) {
     return cached;
   }
   try {
     const response = await fetchLabelled(key, options);
     if (labelOf(response) === expected) {
-      await cache.put(key, response.clone());
-      if (state.docOf.has(path)) {
+      const isSaved = await wasResponseSaved(cache, cacheKey, response);
+      if (isSaved && state.docOf.has(path)) {
         await announce();
       }
     }
@@ -236,18 +250,11 @@ newer worker is fetched at once. Anything else (offline, slow, `404.html`) → t
 whose router handles old addresses and shows «not found».
 */
 const serveFromNetwork = async (event: FetchEvent): Promise<Response> => {
-  // The timeout covers the wait for the headers only: a long page may keep streaming after it.
-  const abort = new AbortController();
-  const timer = setTimeout(() => {
-    abort.abort();
-  }, NAVIGATION_TIMEOUT_MS);
   try {
-    const response = await fetch(event.request.url, {
+    const response = await fetchNavigation(event.request.url, {
       cache: "no-cache",
       redirect: "manual",
-      signal: abort.signal,
     });
-    clearTimeout(timer);
     if (response.ok || response.type === "opaqueredirect") {
       if (response.ok && event.resultingClientId !== "") {
         freshClients.add(event.resultingClientId);
@@ -258,7 +265,6 @@ const serveFromNetwork = async (event: FetchEvent): Promise<Response> => {
   } catch {
     // Offline or too slow.
   }
-  clearTimeout(timer);
   return await serveShell(event.request);
 };
 
@@ -279,7 +285,7 @@ const serveNavigation = async (event: FetchEvent): Promise<Response> => {
   const file = page === "" || page === "index.html" ? "index.html" : `${page}/index.html`;
   if (state.manifest.files[file] !== undefined) {
     const response = await serveKnown(state, file, {
-      signal: AbortSignal.timeout(NAVIGATION_TIMEOUT_MS),
+      navigation: true,
     });
     if (response.ok && labelOf(response) === state.manifest.files[file]) {
       return response;

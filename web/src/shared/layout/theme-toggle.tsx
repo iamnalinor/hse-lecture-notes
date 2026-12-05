@@ -78,7 +78,8 @@ export const ThemeToggle = () => {
   const [isSwitching, setIsSwitching] = useState(false);
   const switchingRef = useRef(false);
   const isDark = theme === "dark";
-  const label = isDark ? "Светлая тема" : "Темная тема";
+  const nextLabel = isDark ? "Светлая тема" : "Темная тема";
+  const label = theme === undefined ? "Сменить тему" : nextLabel;
   return (
     <button
       aria-label={label}

@@ -46,5 +46,6 @@ export const setTheme = (theme: Theme): void => {
   }
 };
 
-/** The initial value is set before first paint by the inline script in `index.html`. */
-export const useTheme = (): Theme => useSyncExternalStore(subscribe, read, (): Theme => "light");
+/** The build has no theme preference. After hydration, read the theme applied before paint. */
+export const useTheme = (): Theme | undefined =>
+  useSyncExternalStore<Theme | undefined>(subscribe, read, () => undefined);

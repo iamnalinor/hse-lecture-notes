@@ -41,7 +41,21 @@ export const preferEntryAnchor = (): void => {
 /** Seed the router's initial state before its first layout effect can scroll a reader to the top. */
 export const rememberEntryScroll = (router: ReturnType<typeof createBrowserRouter>): void => {
   const offset = globalThis.scrollY;
-  if (offset <= 0 || globalThis.location.hash !== "") {
+  globalThis.dispatchEvent(new Event("reader-mount"));
+  const root = document.querySelector<HTMLElement>("#root");
+  const isKeepHashPosition = root?.dataset["entryScroll"] === globalThis.location.hash;
+  if (root !== null && isKeepHashPosition) {
+    const entry = router.state.location;
+    const unsubscribe = router.subscribe(({ location }) => {
+      if (location === entry) {
+        return;
+      }
+
+      delete root.dataset["entryScroll"];
+      unsubscribe();
+    });
+  }
+  if (!isKeepHashPosition && (offset <= 0 || globalThis.location.hash !== "")) {
     return;
   }
 

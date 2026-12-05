@@ -114,6 +114,13 @@ describe("seo", () => {
     expect(tags).toContain(String.raw`\u003c/script>\u003cb>`);
   });
 
+  it("adds only source links beside the prerendered reader", () => {
+    const html = fallbackBody(lecture, { linksOnly: true });
+    expect(html).not.toContain("<h1>");
+    expect(html).not.toContain("<p>");
+    expect(html).toContain(markdownUrl(lecture.route));
+  });
+
   it("points clients without scripts to the Markdown of this very page, outside <noscript>", () => {
     const body = fallbackBody(lecture);
     expect(body).not.toContain("noscript");

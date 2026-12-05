@@ -34,7 +34,11 @@ mountWhenReady(
   () => {
     if (canHydrate) {
       const failed = queryClient.getQueryCache().findAll({
-        predicate: (query) => query.state.status === "error" && query.queryKey[0] !== "curriculum",
+        predicate: (query) =>
+          query.state.status === "error" &&
+          query.queryKey[0] !== "curriculum" &&
+          (query.queryKey[0] !== "macros" ||
+            root.querySelector(".math-display, .math-inline") !== null),
       });
       if (router.state.errors !== null || failed.length > 0) {
         const notice = document.createElement("p");

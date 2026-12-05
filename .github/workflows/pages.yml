@@ -135,6 +135,9 @@ jobs:
           curl --fail --silent --head "${URL}favicon.ico" >/dev/null
           curl --fail --silent --head "${URL}favicon-120.png" >/dev/null
           # Clients without JS get the reader and its Markdown link in HTML.
-          curl --fail --silent "${URL}algebra/theory/" | grep -F 'href="https://hse.nalinor.dev/algebra/theory.md"' >/dev/null
+          curl --fail --silent "${URL}algebra/theory/" > "$RUNNER_TEMP/theory.html"
+          grep -F '<div id="root" data-route="algebra/theory">' "$RUNNER_TEMP/theory.html" >/dev/null
+          grep -F 'class="prose-notes"' "$RUNNER_TEMP/theory.html" >/dev/null
+          cat "$RUNNER_TEMP/theory.html" | grep -F 'href="https://hse.nalinor.dev/algebra/theory.md"' >/dev/null
           curl --fail --silent "${URL}sw.js" >/dev/null
           curl --fail --silent "${URL}offline-manifest.json" | grep -q '"precache"'

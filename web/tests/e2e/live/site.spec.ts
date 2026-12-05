@@ -206,33 +206,22 @@ test("real chat returns a usable suggestion, Tab fills it and history survives r
 });
 
 test("hydrates the paragraph received in the first HTML response", async ({ page }) => {
-  type HydrationDocument = Document & { initialParagraph?: Element };
-  const selector = ".prose-notes p";
-  await page.addInitScript((target: string) => {
-    const observer = new MutationObserver(() => {
-      const first = document.querySelector(target);
-      if (first === null) {
-        return;
-      }
-
-      (document as HydrationDocument).initialParagraph = first;
-      observer.disconnect();
-    });
-    observer.observe(document, { childList: true, subtree: true });
-  }, selector);
-  const response = await page.goto("/algebra/01_sep03_matrices/?q=матрица");
-  expect(await response?.text()).toContain('class="prose-notes"');
+  const entry = Promise.withResolvers<undefined>();
+  await page.route("**/assets/*.js", async (route) => {
+    await entry.promise;
+    await route.continue();
+  });
+  await page.goto("/algebra/01_sep03_matrices/?q=матрица", { waitUntil: "commit" });
+  const first = page.locator(".prose-notes p").first();
+  await expect(first).toHaveText(/\S/u);
+  const paragraph = await first.elementHandle();
+  entry.resolve(undefined);
   await expect(page.getByRole("combobox")).toHaveValue("матрица");
   const theme = page.getByRole("button", { name: /^(Темная|Светлая) тема$/u });
   const label = await theme.getAttribute("aria-label");
   await theme.click();
   await expect(theme).not.toHaveAttribute("aria-label", label ?? "");
-  expect(
-    await page
-      .locator(selector)
-      .first()
-      .evaluate((paragraph) => paragraph === (document as HydrationDocument).initialParagraph),
-  ).toBe(true);
+  expect(await first.evaluate((node, original) => node === original, paragraph)).toBe(true);
 });
 
 test("keeps the lecture, heading and contents in place through hydration", async ({ page }) => {
@@ -263,4 +252,25 @@ test("keeps the lecture, heading and contents in place through hydration", async
     await expect(theme).not.toHaveAttribute("aria-label", label ?? "", { timeout: 500 });
   }).toPass();
   expect(await bounds()).toEqual(before);
+});
+
+test("keeps a reader's scroll after opening a section before hydration", async ({ page }) => {
+  const entry = Promise.withResolvers<undefined>();
+  await page.route("**/assets/*.js", async (route) => {
+    await entry.promise;
+    await route.continue();
+  });
+  await page.goto("algebra/01_sep03_matrices/#теория", { waitUntil: "commit" });
+  await expect(page.locator("#теория")).toBeInViewport();
+  await page.evaluate(async () => {
+    await globalThis.document.fonts.ready;
+  });
+  const position = async () => await page.evaluate(() => globalThis.scrollY);
+  const initial = await position();
+  await page.mouse.wheel(0, 1000);
+  await expect.poll(position).toBeGreaterThan(initial + 900);
+  const reading = await position();
+  entry.resolve(undefined);
+  await expect(page.getByRole("button", { name: /^(Светлая|Темная) тема$/u })).toBeVisible();
+  expect(await position()).toBe(reading);
 });

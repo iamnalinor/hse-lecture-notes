@@ -63,7 +63,7 @@ type State = {
 };
 
 /**
-The side column: tracks the section being read itself. Only one table of contents per page may call
+The side column: tracks the section being read itself. Only the layout matching the reader width enables
 `useActiveSection` — the first one to see a jump pins its target, the others would miss it — so the
 phone sheet renders `TocList` with its own state instead of mounting a second `DocToc`.
 */

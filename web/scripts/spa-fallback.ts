@@ -33,6 +33,7 @@ import {
   type SitePage,
   snippet,
 } from "../src/domain/seo.ts";
+import { checkFragment } from "./check-fragment.ts";
 import { commonCovers, type CourseContents } from "./og/common.ts";
 import { renderCards } from "./og/render.ts";
 import { coursePages, legalPages, newest, oldest, type SourceDates } from "./site-pages.ts";
@@ -195,6 +196,10 @@ if (!hasCatalog) {
   await Promise.all([Bun.write(new URL("index.html", dist), html), writePageSeo([home])]);
   console.log("dist/404.html written; no data/courses.json, page shells skipped");
   process.exit(0);
+}
+const fragments = new Bun.Glob("data/**/fragment.html").scan({ cwd: dist.pathname });
+for await (const path of fragments) {
+  checkFragment(await Bun.file(new URL(path, dist)).text(), path);
 }
 const catalog = CatalogSchema.parse(await catalogFile.json());
 

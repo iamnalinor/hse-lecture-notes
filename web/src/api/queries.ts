@@ -76,6 +76,7 @@ export const fragmentQuery = (course: string, docId: string) =>
 export const ticketBankQuery = (course: string, prepId: string) =>
   queryOptions({
     ...STATIC,
+    throwOnError: false,
     queryFn: async () => await fetchJson(`${course}/${prepId}/bank.json`, TicketBankSchema),
     queryKey: ["bank", course, prepId],
   });

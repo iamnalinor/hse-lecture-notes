@@ -19,8 +19,7 @@ type Props = {
 /**
 On a phone a long document has no side column: a floating pill at the bottom names the section being
 read and how far along the reader is, and opens the table of contents as a sheet. Hidden while the
-back bar after a reference jump is shown (`app.css`): both live at the bottom edge. The page mounts
-the side-column `DocToc` only on wide screens, so this is the page's one `useActiveSection`.
+back bar after a reference jump is shown (`app.css`): both live at the bottom edge. Both layouts are mounted during hydration. Only the narrow layout tracks the active section here.
 */
 export const TocSheet = ({ caption, hasProgress = false, minutes, toc }: Props) => {
   const isWide = useIsWideToc();
