@@ -601,7 +601,8 @@ so a classic scrollbar cannot make the reserved height too small. Same type as `
 }
 [data-search-wait],
 .ai-panel-shell .ai-sk {
-  animation: progress-visible 1ms step-end 250ms backwards;
+  animation: progress-visible 1ms step-end backwards;
+  animation-delay: max(0ms, calc(250ms - var(--entry-progress-elapsed, 0ms)));
 }
 @keyframes progress-visible {
   from {
