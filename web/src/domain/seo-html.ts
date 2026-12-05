@@ -1,11 +1,4 @@
-/** Static HTML helpers for SEO fallback pages (`fallbackArticle`) and legacy redirect stubs. */
-
-const escapeAttr = (text: string): string =>
-  text
-    .replaceAll("&", "&amp;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;");
+/** Static HTML helpers for SEO fallback pages. */
 
 const clauseNumber = (attrs: string): string | undefined =>
   /\bclass="[^"]*\bclause\b[^"]*"/u.test(attrs)
@@ -85,44 +78,4 @@ export const fallbackArticle = (fragment: string, route: string): string => {
         (_tag, close: string, level: string) => `<${close}h${String(Number(level) + 1)}`,
       ),
   );
-};
-
-type RedirectHtmlOptions = {
-  readonly canonicalUrl: string;
-  readonly hashReplace?: readonly [string, string] | undefined;
-  readonly siteName: string;
-  readonly targetHref: string;
-};
-
-/**
-Static redirect page for moved routes so GitHub Pages stops serving HTTP 404 on old indexed links.
-`canonicalUrl` always points at production; `targetHref` stays within the current deployment base
-(so PR previews redirect inside `/pr-N/` instead of jumping to production).
-*/
-export const buildRedirectHtml = ({
-  canonicalUrl,
-  hashReplace,
-  siteName,
-  targetHref,
-}: RedirectHtmlOptions): string => {
-  const canonical = escapeAttr(canonicalUrl);
-  const href = escapeAttr(targetHref);
-  const hashExpr =
-    hashReplace === undefined
-      ? "location.hash"
-      : `location.hash.replaceAll(${JSON.stringify(hashReplace[0])}, ${JSON.stringify(hashReplace[1])})`;
-  return [
-    "<!doctype html>",
-    '<html lang="ru">',
-    "  <head>",
-    '    <meta charset="utf-8" />',
-    `    <link rel="canonical" href="${canonical}" />`,
-    `    <meta http-equiv="refresh" content="0; url=${href}" />`,
-    `    <title>Перенаправление — ${siteName}</title>`,
-    `    <script>location.replace(${JSON.stringify(targetHref)} + location.search + ${hashExpr});</script>`,
-    "  </head>",
-    `  <body><p>Страница переехала: <a href="${href}">${href}</a>.</p></body>`,
-    "</html>",
-    "",
-  ].join("\n");
 };

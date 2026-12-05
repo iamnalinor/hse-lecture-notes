@@ -9,7 +9,6 @@ import {
   llmsTxt,
   markdownUrl,
   pageUrl,
-  redirectPageHtml,
   robotsTxt,
   routeOf,
   SITE_DESCRIPTION,
@@ -256,20 +255,6 @@ describe("seo", () => {
     );
     expect(robotsTxt()).not.toContain("/index.html$");
     expect(robotsTxt()).toContain("User-agent: *\nAllow: /");
-    const redirect = redirectPageHtml("calculus/quiz_o_symbols", {
-      basePath: "/pr-65/",
-      hashReplace: ["quiz-o-symbols", "quiz_o_symbols"],
-    });
-    expect(redirect).not.toContain("noindex");
-    expect(redirect).toContain(
-      '<link rel="canonical" href="https://hse.nalinor.dev/calculus/quiz_o_symbols/" />',
-    );
-    expect(redirect).toContain(
-      '<meta http-equiv="refresh" content="0; url=/pr-65/calculus/quiz_o_symbols/" />',
-    );
-    expect(redirect).toContain(
-      'location.replace("/pr-65/calculus/quiz_o_symbols/" + location.search + location.hash.replaceAll("quiz-o-symbols", "quiz_o_symbols"));',
-    );
     const llms = llmsTxt("Конспекты", [{ pages: [lecture], title: "Алгебра" }]);
     expect(llms).toMatch(/^# Конспекты ПИ ФКН\n\n> Конспекты\n/u);
     expect(llms).toContain(

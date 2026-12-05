@@ -9,9 +9,8 @@ deep links (`/algebra/04_sep23_determinant_properties/`) work properly:
   their whole text (`fragment.html`) for clients that do not run scripts.
 
 The same list of pages becomes `sitemap.xml` and `llms.txt` (with `robots.txt` beside them), and every
-page gets its Markdown at `<path>.md`. Dates come from git: the last commit of a page's source and the
-first commit of its earliest name, renames followed (a shallow clone has no history, then the pages
-carry no dates rather than wrong ones).
+page gets its Markdown at `<path>.md`. Dates come from git: the first and the last commit of a page's
+source (a shallow clone has no history, then the pages carry no dates rather than wrong ones).
 */
 import { COURSE_DOC_ORDER, type CourseDocId } from "../src/domain/course-docs.ts";
 import { type CourseId, COURSES, findCourse } from "../src/domain/courses.ts";
@@ -27,7 +26,6 @@ import {
   markdownUrl,
   pageOgImagePath,
   pageUrl,
-  redirectPageHtml,
   robotsTxt,
   SITE_DESCRIPTION,
   SITE_KEYWORDS,
@@ -36,17 +34,46 @@ import {
   type SitePage,
   snippet,
 } from "../src/domain/seo.ts";
-import { gitDates, gitRenames } from "./git-history.ts";
 import { commonCovers, type CourseContents } from "./og/common.ts";
 import { renderCards } from "./og/render.ts";
-import { coursePages, legalPages, newest, oldest, withOrigins } from "./site-pages.ts";
+import { coursePages, legalPages, newest, oldest, type SourceDates } from "./site-pages.ts";
 
 const dist = new URL("../dist/", import.meta.url);
 const repo = new URL("../../", import.meta.url);
 const imageBase = process.env["PREVIEW_URL"];
-const basePath = process.env["BASE_PATH"] ?? "/";
 
-const sourceDates = withOrigins(gitDates(), gitRenames());
+const git = (...args: string[]): string =>
+  Bun.spawnSync(["git", ...args], { cwd: repo.pathname }).stdout.toString();
+
+/** First and last commit date of every Markdown source, from one `git log` over the content folders. */
+const gitDates = (): Map<string, SourceDates> => {
+  const dates = new Map<string, SourceDates>();
+  if (git("rev-parse", "--is-shallow-repository").trim() !== "false") {
+    console.warn("git history is shallow or missing: pages get no dates");
+    return dates;
+  }
+  const log = git(
+    "log",
+    "--format=%x00%cI",
+    "--name-only",
+    "--",
+    "notes",
+    "theory",
+    "prep",
+    "program",
+    "legal",
+  );
+  // Newest commit first: the first date seen is the last change, the last one seen is the creation.
+  for (const commit of log.split("\0").slice(1)) {
+    const [date = "", ...files] = commit.split("\n").filter((line) => line !== "");
+    for (const file of files) {
+      const known = dates.get(file);
+      dates.set(file, { created: date, modified: known?.modified ?? date });
+    }
+  }
+  return dates;
+};
+const sourceDates = gitDates();
 
 const shell = await Bun.file(new URL("index.html", dist)).text();
 
@@ -270,28 +297,6 @@ await Promise.all([
   Bun.write(new URL("sitemap.xml", dist), sitemapXml([site, ...pages])),
   Bun.write(new URL("robots.txt", dist), robotsTxt()),
   Bun.write(new URL("llms.txt", dist), llms),
-  // Static redirects for routes that moved so old indexed links do not hit HTTP 404.
-  ...COURSES.flatMap(({ id }) => [
-    Bun.write(
-      new URL(`${id}/registry/index.html`, dist),
-      redirectPageHtml(`${id}/theory`, { basePath }),
-    ),
-    Bun.write(new URL(`${id}/glossary/index.html`, dist), redirectPageHtml(id, { basePath })),
-  ]),
-  Bun.write(
-    new URL("calculus/quiz-o-symbols/index.html", dist),
-    redirectPageHtml("calculus/quiz_o_symbols", {
-      basePath,
-      hashReplace: ["quiz-o-symbols", "quiz_o_symbols"],
-    }),
-  ),
-  Bun.write(
-    new URL("calculus/quiz-limits/index.html", dist),
-    redirectPageHtml("calculus/quiz_limits", {
-      basePath,
-      hashReplace: ["quiz-limits", "quiz_limits"],
-    }),
-  ),
 ]);
 console.log(
   `dist/404.html, ${String(pages.length)} page shells with .md, sitemap.xml, robots.txt and llms.txt written`,

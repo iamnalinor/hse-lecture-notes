@@ -5,7 +5,6 @@ The page copies carry the text of the page; the Markdown sources in the public r
 the most exact form of it.
 */
 import { type CourseId, findCourse } from "./courses.ts";
-import { buildRedirectHtml } from "./seo-html.ts";
 
 export const SITE_NAME = "Конспекты ПИ ФКН";
 /** The same text is in `index.html`: the shell of the home page. */
@@ -310,24 +309,6 @@ export const robotsTxt = (): string =>
     `Sitemap: ${SITE_URL}sitemap.xml`,
     "",
   ].join("\n");
-
-export const redirectPageHtml = (
-  targetRoute: string,
-  options: {
-    readonly basePath?: string | undefined;
-    readonly hashReplace?: readonly [string, string] | undefined;
-  } = {},
-): string => {
-  const rawBase = options.basePath ?? "/";
-  const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
-  const targetHref = targetRoute === "" ? base : `${base}${targetRoute}/`;
-  return buildRedirectHtml({
-    canonicalUrl: pageUrl(targetRoute),
-    hashReplace: options.hashReplace,
-    siteName: SITE_NAME,
-    targetHref,
-  });
-};
 
 export type LlmsSection = {
   readonly pages: readonly SitePage[];

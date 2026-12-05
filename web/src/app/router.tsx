@@ -16,12 +16,7 @@ import { LEGAL_SCOPE } from "#web/domain/legal.ts";
 import { PREP_IDS } from "#web/domain/preps.ts";
 
 import { AppShell, ShellFallback } from "./app-shell.tsx";
-import {
-  LegacyGlossaryRedirect,
-  LegacyPdfRedirect,
-  LegacyQuizRedirect,
-  LegacyTheoryRedirect,
-} from "./legacy-redirect.tsx";
+import { LegacyPdfRedirect } from "./legacy-redirect.tsx";
 import { RouteError } from "./route-error.tsx";
 
 type Page = () => Promise<{ readonly Component: React.ComponentType }>;
@@ -125,11 +120,7 @@ export const appRoutes = (queryClient: QueryClient): RouteObject[] => {
         page(":course", PAGES.course, data.course),
         page(":course/theory", PAGES.theory, data.courseDoc),
         page(":course/program", PAGES.program, data.courseDoc),
-        { Component: LegacyTheoryRedirect, path: ":course/registry" },
         { Component: LegacyPdfRedirect, path: "pdf/:file" },
-        { Component: LegacyGlossaryRedirect, path: ":course/glossary" },
-        { Component: LegacyQuizRedirect, path: ":course/quiz-limits" },
-        { Component: LegacyQuizRedirect, path: ":course/quiz-o-symbols" },
         ...PREP_IDS.map((id) => page(`:course/${id}`, PAGES.prep, data.courseDoc)),
         page(":course/:weekId", PAGES.lecture, data.lecture),
       ],
