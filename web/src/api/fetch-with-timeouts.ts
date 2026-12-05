@@ -4,10 +4,12 @@ const BODY_IDLE_MS = 30_000;
 const timedBody = (
   body: ReadableStream<Uint8Array>,
   abort: () => void,
+  detach: () => void,
 ): ReadableStream<Uint8Array> => {
   const reader = body.getReader();
   return new ReadableStream({
     cancel: async (reason: unknown) => {
+      detach();
       await reader.cancel(reason);
     },
     pull: async (stream) => {
@@ -15,15 +17,32 @@ const timedBody = (
       try {
         const chunk = await reader.read();
         if (chunk.done) {
+          detach();
           stream.close();
         } else {
           stream.enqueue(chunk.value);
         }
+      } catch (error) {
+        detach();
+        stream.error(error);
       } finally {
         clearTimeout(timer);
       }
     },
   });
+};
+
+/** Older Safari versions support AbortController but do not have AbortSignal.any. */
+const followCaller = (controller: AbortController, caller: RequestInit["signal"]) => {
+  const cancel = (): void => {
+    controller.abort(caller?.reason);
+  };
+  if (caller?.aborted === true) {
+    cancel();
+  } else {
+    caller?.addEventListener("abort", cancel, { once: true });
+  }
+  return () => caller?.removeEventListener("abort", cancel);
 };
 
 export const fetchWithTimeouts = async (
@@ -35,12 +54,18 @@ export const fetchWithTimeouts = async (
   const abort = (): void => {
     controller.abort();
   };
+  const detach = followCaller(controller, init.signal);
   const timer = setTimeout(abort, headerTimeoutMs);
   try {
     const response = await fetch(url, { ...init, signal: controller.signal });
-    return !response.ok || response.body === null
-      ? response
-      : new Response(timedBody(response.body, abort), response);
+    if (response.body === null || (!response.ok && (init.signal ?? null) === null)) {
+      detach();
+      return response;
+    }
+    return new Response(timedBody(response.body, abort, detach), response);
+  } catch (error) {
+    detach();
+    throw error;
   } finally {
     clearTimeout(timer);
   }

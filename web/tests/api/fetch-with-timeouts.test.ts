@@ -35,3 +35,30 @@ it("resets the body timeout on progress and aborts a stalled read", async () => 
   await vi.advanceTimersByTimeAsync(30_000);
   expect(await completed).toEqual([{ status: "rejected", reason: new Error("stalled") }]);
 });
+
+it("forwards caller cancellation both before fetching and after receiving headers", async () => {
+  const caller = new AbortController();
+  const reason = new Error("cancelled by reader");
+  vi.spyOn(globalThis, "fetch").mockImplementation((_url, init) => {
+    const signal = init?.signal;
+    if (signal?.aborted === true) {
+      return Promise.reject(signal.reason instanceof Error ? signal.reason : new Error("aborted"));
+    }
+    return Promise.resolve(
+      new Response(
+        new ReadableStream({
+          start(stream) {
+            signal?.addEventListener("abort", () => {
+              stream.error(signal.reason);
+            });
+          },
+        }),
+      ),
+    );
+  });
+  const response = await fetchWithTimeouts("/data", { signal: caller.signal }, 4000);
+  const completed = response.text();
+  caller.abort(reason);
+  await expect(fetchWithTimeouts("/data", { signal: caller.signal }, 4000)).rejects.toBe(reason);
+  await expect(completed).rejects.toBe(reason);
+});

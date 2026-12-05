@@ -238,10 +238,7 @@ whose router handles old addresses and shows «not found».
 */
 const serveFromNetwork = async (event: FetchEvent): Promise<Response> => {
   try {
-    const response = await fetchNavigation(event.request.url, {
-      cache: "no-cache",
-      redirect: "manual",
-    });
+    const response = await fetchNavigation(event.request.url);
     if (response.ok || response.type === "opaqueredirect") {
       if (response.ok && event.resultingClientId !== "") {
         freshClients.add(event.resultingClientId);

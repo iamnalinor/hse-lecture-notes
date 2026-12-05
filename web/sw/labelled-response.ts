@@ -4,13 +4,13 @@ import { type CachedHashes, contentHash, HASH_HEADER } from "../src/domain/offli
 const NAVIGATION_TIMEOUT_MS = 4000;
 
 /** Cancel a stalled navigation while waiting for headers. The body can stream at its own pace. */
-export const fetchNavigation = async (url: string, init: RequestInit): Promise<Response> => {
+export const fetchNavigation = async (url: string): Promise<Response> => {
   const abort = new AbortController();
   const timer = setTimeout(() => {
     abort.abort();
   }, NAVIGATION_TIMEOUT_MS);
   try {
-    return await fetch(url, { ...init, signal: abort.signal });
+    return await fetch(url, { cache: "no-cache", redirect: "manual", signal: abort.signal });
   } finally {
     clearTimeout(timer);
   }
