@@ -133,7 +133,8 @@ const pageData = (queryClient: QueryClient) => {
     home: async () => await settle(queryClient.query(curriculumQuery)),
     legalDoc: async ({ params }: LoaderFunctionArgs) => {
       const slug = params["docId"];
-      return slug === undefined
+      // Dashed aliases render the redirect first; only the canonical route loads the document.
+      return slug === undefined || slug.includes("-")
         ? null
         : await settle(
             queryClient.query(docMetaQuery(LEGAL_SCOPE, slug)),

@@ -17,6 +17,17 @@ const DATA = new Map<string, unknown>([
   [
     "courses.json",
     {
+      legal: {
+        documents: [
+          {
+            group: "study",
+            short_title: "Академический отпуск",
+            slug: "academic_leave",
+            title: "Академический отпуск",
+            url: "https://www.hse.ru/docs/1",
+          },
+        ],
+      },
       lectures: {
         algebra: [
           { date: "2026-09-03", lecture: 1, title: "Матрицы", week_id: "01_sep03_matrices" },
@@ -45,10 +56,9 @@ const stubData = (failing?: string) => {
     }
     return typeof data === "string" ? new Response(data) : Response.json(data);
   };
-  vi.stubGlobal(
-    "fetch",
-    vi.fn((url: string) => Promise.resolve(respond(url))),
-  );
+  const fetch = vi.fn((url: string) => Promise.resolve(respond(url)));
+  vi.stubGlobal("fetch", fetch);
+  return fetch;
 };
 
 afterEach(() => {
@@ -78,6 +88,24 @@ it.each([
   const { pathname, search, hash } = router.state.location;
   expect(`${pathname}${search}${hash}`).toBe(expected);
   expect(router.state.historyAction).toBe(entry === expected ? "POP" : "REPLACE");
+});
+
+it("redirects a legal document alias without fetching data under the alias", async () => {
+  const fetch = stubData();
+  const client = createQueryClient();
+  const router = createMemoryRouter(appRoutes(client), {
+    initialEntries: ["/legal/academic-leave/"],
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  await screen.findByText("Текст лекции про матрицы.");
+  expect(router.state.location.pathname).toBe("/legal/academic_leave/");
+  const requests = fetch.mock.calls.map(([url]) => url);
+  expect(requests).toContainEqual(expect.stringContaining("/legal/academic_leave/meta.json"));
+  expect(requests.some((url) => url.includes("/legal/academic-leave/"))).toBe(false);
 });
 
 /* React 19 keeps a displayed Suspense fallback on screen for at least 300 ms. */
