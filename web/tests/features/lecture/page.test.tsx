@@ -79,6 +79,8 @@ describe("lecture page addresses", () => {
   it("moves a link with an outdated slug to the lecture with the same number", async () => {
     const router = open("/algebra/03_sep16_permutations?x=1#thm:lec03:sign");
     expect(await screen.findByText("Текст лекции")).toBeInTheDocument();
+    // The same title as the static copy of the page: the topic alone.
+    expect(document.title).toBe("Перестановки — Конспекты ПИ ФКН");
     expect(router.state.location.pathname).toBe(`/algebra/${WEEK_ID}/`);
     expect(router.state.location.hash).toBe("#thm:lec03:sign");
     expect(router.state.location.search).toBe("?x=1");

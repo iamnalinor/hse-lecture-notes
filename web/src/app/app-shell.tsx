@@ -7,7 +7,7 @@ import { SiteFooter } from "#web/shared/layout/site-footer.tsx";
 import { TopBar } from "#web/shared/layout/top-bar.tsx";
 import { UpdateBanner } from "#web/shared/offline/update-banner.tsx";
 import { useUpdateOnNavigation } from "#web/shared/offline/update-on-navigation.ts";
-import { useCanonicalUrl } from "#web/shared/ui/canonical-url.ts";
+import { usePageHead } from "#web/shared/ui/canonical-url.ts";
 import { DocSkeleton, PageSkeleton } from "#web/shared/ui/page-skeleton.tsx";
 
 import { LazyChat } from "./lazy-chat.tsx";
@@ -55,7 +55,7 @@ export const AppShell = () => {
   const pending = navigation.location?.pathname;
   const isSwitching = pending !== undefined && pending !== location.pathname;
   const isEntryPage = useIsEntryPage(location.pathname);
-  useCanonicalUrl(location.pathname);
+  usePageHead(location.pathname);
   useUpdateOnNavigation();
 
   return (

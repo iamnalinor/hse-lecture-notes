@@ -68,7 +68,7 @@ it("keeps a historical stopped search idle and does not offer an unavailable ret
   showStopped("", [{ kind: "search", q: "предел", state: "running" }], false);
   expect(screen.getByRole("button", { name: "1 шаг" })).toBeVisible();
   expect(screen.getByText(/Поиск не завершен/u)).toHaveTextContent("предел");
-  expect(screen.queryByText(/Ищу в конспектах/u)).not.toBeInTheDocument();
+  expect(screen.queryByText(/^Ищу/u)).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Повторить" })).not.toBeInTheDocument();
 });
 

@@ -5,7 +5,6 @@ The page copies carry the text of the page; the Markdown sources in the public r
 the most exact form of it.
 */
 import { type CourseId, findCourse } from "./courses.ts";
-import { buildRedirectHtml } from "./seo-html.ts";
 
 export const SITE_NAME = "Конспекты ПИ ФКН";
 /** The same text is in `index.html`: the shell of the home page. */
@@ -13,6 +12,15 @@ export const SITE_DESCRIPTION =
   "Конспекты лекций ПИ ФКН ВШЭ 2026/27 по алгебре, матанализу, дискретной математике и АиАЯ: теория, подготовка к КР и коллоквиумам, PDF.";
 /** Bing and Yandex cut a snippet past this length; longer descriptions are trimmed at a word. */
 export const DESCRIPTION_MAX = 160;
+/** Phrases of the home page for the `keywords` meta tag (Yandex may match a page by them): the courses of the description. */
+export const SITE_KEYWORDS = [
+  "конспекты лекций",
+  "ПИ ФКН ВШЭ",
+  "алгебра",
+  "матанализ",
+  "дискретная математика",
+  "АиАЯ",
+] as const;
 /**
 The address search engines keep: always the production domain, also in PR previews (they must not
 compete with the site) and on a `<owner>.github.io/<repo>` deploy.
@@ -48,6 +56,14 @@ export type SitePage = Crumb & {
   readonly pdf: string | undefined;
   /** Path of the Markdown source in the repository: `notes/algebra/01_sep03_matrices.md`. */
   readonly source: string | undefined;
+  /**
+  What goes into `<title>`: by default `name`. A lecture's `name` carries the course and the
+  number («Алгебра, лекция 1: …») for headings, crumbs and links; the tab and the search result
+  show the topic alone.
+  */
+  readonly searchTitle?: string | undefined;
+  /** Three to six phrases for the `keywords` meta tag; none, when the page has none. */
+  readonly keywords?: readonly string[] | undefined;
   /** ISO date of the first commit of the source (git), if known. */
   readonly created?: string | undefined;
   /** ISO date of the last commit of the source; for a course page, of its newest page. */
@@ -158,17 +174,31 @@ export const headTags = (page: SitePage, imageBase = SITE_URL): string => {
   const source = [
     `<link rel="alternate" type="text/markdown" href="${escapeHtml(markdownUrl(page.route))}" />`,
   ];
-  const modified =
-    page.modified === undefined
+  const dateTags = [
+    ...(page.created === undefined
       ? []
-      : [`<meta property="article:modified_time" content="${escapeHtml(page.modified)}" />`];
+      : [
+          // Open Graph reads `property`; Yandex documents the same tag with `name` for its snippet date.
+          `<meta property="article:published_time" content="${escapeHtml(page.created)}" />`,
+          `<meta name="article:published_time" content="${escapeHtml(page.created)}" />`,
+        ]),
+    ...(page.modified === undefined
+      ? []
+      : [`<meta property="article:modified_time" content="${escapeHtml(page.modified)}" />`]),
+  ];
+  // Yandex alone may match a page by its `keywords`.
+  const keywords =
+    page.keywords === undefined || page.keywords.length === 0
+      ? []
+      : [`<meta name="keywords" content="${escapeHtml(page.keywords.join(", "))}" />`];
   return [
     `<link rel="canonical" href="${url}" />`,
     `<meta property="og:url" content="${url}" />`,
     ...imageTags(page, imageBase),
     ...source,
     `<link rel="alternate" type="text/plain" href="${LLMS_URL}" title="llms.txt" />`,
-    ...modified,
+    ...dateTags,
+    ...keywords,
     ...structuredData(page).map((data) => jsonLd(data)),
   ].join("\n    ");
 };
@@ -279,24 +309,6 @@ export const robotsTxt = (): string =>
     `Sitemap: ${SITE_URL}sitemap.xml`,
     "",
   ].join("\n");
-
-export const redirectPageHtml = (
-  targetRoute: string,
-  options: {
-    readonly basePath?: string | undefined;
-    readonly hashReplace?: readonly [string, string] | undefined;
-  } = {},
-): string => {
-  const rawBase = options.basePath ?? "/";
-  const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
-  const targetHref = targetRoute === "" ? base : `${base}${targetRoute}/`;
-  return buildRedirectHtml({
-    canonicalUrl: pageUrl(targetRoute),
-    hashReplace: options.hashReplace,
-    siteName: SITE_NAME,
-    targetHref,
-  });
-};
 
 export type LlmsSection = {
   readonly pages: readonly SitePage[];

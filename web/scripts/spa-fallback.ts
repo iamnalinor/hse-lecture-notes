@@ -26,9 +26,9 @@ import {
   markdownUrl,
   pageOgImagePath,
   pageUrl,
-  redirectPageHtml,
   robotsTxt,
   SITE_DESCRIPTION,
+  SITE_KEYWORDS,
   SITE_NAME,
   sitemapXml,
   type SitePage,
@@ -36,12 +36,11 @@ import {
 } from "../src/domain/seo.ts";
 import { commonCovers, type CourseContents } from "./og/common.ts";
 import { renderCards } from "./og/render.ts";
-import { coursePages, legalPages, newest, type SourceDates } from "./site-pages.ts";
+import { coursePages, legalPages, newest, oldest, type SourceDates } from "./site-pages.ts";
 
 const dist = new URL("../dist/", import.meta.url);
 const repo = new URL("../../", import.meta.url);
 const imageBase = process.env["PREVIEW_URL"];
-const basePath = process.env["BASE_PATH"] ?? "/";
 
 const git = (...args: string[]): string =>
   Bun.spawnSync(["git", ...args], { cwd: repo.pathname }).stdout.toString();
@@ -122,7 +121,10 @@ const render = async (
   const article = await articleOf(page);
   const [title, text] = [escapeHtml(page.name), escapeHtml(snippet(page.description))];
   const isHome = page.route === "";
-  const fullTitle = isHome ? SITE_NAME : `${title} — ${SITE_NAME}`;
+  // A lecture's tab and search result carry the topic alone (`searchTitle`); its name keeps the course.
+  const fullTitle = isHome
+    ? SITE_NAME
+    : `${escapeHtml(page.searchTitle ?? page.name)} — ${SITE_NAME}`;
   const steps: [RegExp | string, (open: string, close: string) => string][] = [
     [TITLE, () => `<title>${fullTitle}</title>`],
     [DESCRIPTION, (open, close) => `${open}${text}${close}`],
@@ -145,10 +147,19 @@ const home: SitePage = {
   crumbs: [],
   description: SITE_DESCRIPTION,
   image: "site",
+  keywords: SITE_KEYWORDS,
   name: SITE_NAME,
   pdf: undefined,
   route: "",
   source: undefined,
+};
+
+const writePageSeo = async (pages: readonly SitePage[]): Promise<number> => {
+  const entries = pages.map(
+    ({ created, keywords, modified, route }) => [route, { created, keywords, modified }] as const,
+  );
+  const index = Object.fromEntries(entries);
+  return await Bun.write(new URL("data/page-seo.json", dist), JSON.stringify(index));
 };
 
 /** Any unknown path (a stale link, a renamed lecture): noindex, its own title, no canonical to home. */
@@ -179,7 +190,8 @@ await Bun.write(new URL("404.html", dist), renderNotFound());
 const catalogFile = Bun.file(new URL("data/courses.json", dist));
 if (!(await catalogFile.exists())) {
   // CI checks of web/ build without notes data; Pages always has it (and its smoke test checks a copy).
-  await Bun.write(new URL("index.html", dist), await render(home));
+  const html = await render(home);
+  await Promise.all([Bun.write(new URL("index.html", dist), html), writePageSeo([home])]);
   console.log("dist/404.html written; no data/courses.json, page shells skipped");
   process.exit(0);
 }
@@ -261,7 +273,7 @@ await renderCards([
     )
     .filter((image) => image !== undefined),
 ]);
-const site: SitePage = { ...home, modified: newest(pages) };
+const site: SitePage = { ...home, created: oldest(pages), modified: newest(pages) };
 const llms = llmsTxt(home.description, sections);
 await Promise.all([
   (async () => {
@@ -294,28 +306,7 @@ await Promise.all([
   Bun.write(new URL("sitemap.xml", dist), sitemapXml([site, ...pages])),
   Bun.write(new URL("robots.txt", dist), robotsTxt()),
   Bun.write(new URL("llms.txt", dist), llms),
-  // Static redirects for routes that moved so old indexed links do not hit HTTP 404.
-  ...COURSES.flatMap(({ id }) => [
-    Bun.write(
-      new URL(`${id}/registry/index.html`, dist),
-      redirectPageHtml(`${id}/theory`, { basePath }),
-    ),
-    Bun.write(new URL(`${id}/glossary/index.html`, dist), redirectPageHtml(id, { basePath })),
-  ]),
-  Bun.write(
-    new URL("calculus/quiz-o-symbols/index.html", dist),
-    redirectPageHtml("calculus/quiz_o_symbols", {
-      basePath,
-      hashReplace: ["quiz-o-symbols", "quiz_o_symbols"],
-    }),
-  ),
-  Bun.write(
-    new URL("calculus/quiz-limits/index.html", dist),
-    redirectPageHtml("calculus/quiz_limits", {
-      basePath,
-      hashReplace: ["quiz-limits", "quiz_limits"],
-    }),
-  ),
+  writePageSeo([site, ...pages]),
 ]);
 console.log(
   `dist/404.html, ${String(pages.length)} page shells with .md, sitemap.xml, robots.txt and llms.txt written`,

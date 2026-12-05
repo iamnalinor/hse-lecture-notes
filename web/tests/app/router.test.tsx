@@ -1,8 +1,9 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 
+import { pageSeoQuery } from "#web/api/queries.ts";
 import { createQueryClient } from "#web/app/query-client.ts";
 import { appRoutes } from "#web/app/router.tsx";
 
@@ -17,12 +18,23 @@ const DATA = new Map<string, unknown>([
   [
     "courses.json",
     {
+      legal: {
+        documents: [
+          {
+            group: "study",
+            short_title: "Академический отпуск",
+            slug: "academic_leave",
+            title: "Академический отпуск",
+            url: "https://www.hse.ru/docs/1",
+          },
+        ],
+      },
       lectures: {
         algebra: [
           { date: "2026-09-03", lecture: 1, title: "Матрицы", week_id: "01_sep03_matrices" },
         ],
       },
-      preps: {},
+      preps: { algebra: [{ id: "quiz_o_symbols", title: "О-символика" }] },
       programs: [],
     },
   ],
@@ -30,13 +42,16 @@ const DATA = new Map<string, unknown>([
   ["index.json", {}],
   ["meta.json", { date_ru: "3 сентября", kind: "notes", lecture: 1, title: "Матрицы", toc: [] }],
   ["fragment.html", "<p>Текст лекции про матрицы.</p>"],
+  ["algebra/quiz_o_symbols/fragment.html", "<p>Задачи квиза по О-символике.</p>"],
+  ["legal/academic_leave/fragment.html", "<p>Как оформить академический отпуск.</p>"],
 ]);
 
 /** Serves the data files from `DATA` (404 for the rest); `failing` answers 500. */
 const stubData = (failing?: string) => {
   const respond = (url: string): Response => {
-    const name = url.split("/").at(-1) ?? "";
-    const data = DATA.get(name);
+    const parts = url.split("/");
+    const name = parts.at(-1) ?? "";
+    const data = DATA.get(parts.slice(-3).join("/")) ?? DATA.get(name);
     if (name === failing) {
       return new Response("", { status: 500 });
     }
@@ -45,14 +60,116 @@ const stubData = (failing?: string) => {
     }
     return typeof data === "string" ? new Response(data) : Response.json(data);
   };
-  vi.stubGlobal(
-    "fetch",
-    vi.fn((url: string) => Promise.resolve(respond(url))),
-  );
+  const fetch = vi.fn((url: string) => Promise.resolve(respond(url)));
+  vi.stubGlobal("fetch", fetch);
+  return fetch;
 };
 
 afterEach(() => {
+  document.head.replaceChildren();
   vi.unstubAllGlobals();
+});
+
+it("keeps the page and its static metadata when the SEO index fails to load", async () => {
+  stubData("page-seo.json");
+  document.head.innerHTML =
+    '<link rel="canonical" href="https://hse.nalinor.dev/" /><meta name="keywords" content="конспекты" />';
+  const client = createQueryClient();
+  const router = createMemoryRouter(appRoutes(client), { initialEntries: ["/"] });
+  render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  await waitFor(() => {
+    expect(client.getQueryState(pageSeoQuery.queryKey)?.status).toBe("error");
+  });
+  expect(await screen.findByRole("heading", { name: "Курсы" })).toBeInTheDocument();
+  expect(document.head.querySelector('meta[name="keywords"]')).toHaveAttribute(
+    "content",
+    "конспекты",
+  );
+});
+
+it("clears the previous page head on a missing route and restores it when returning", async () => {
+  stubData();
+  document.head.innerHTML =
+    '<link rel="canonical" href="https://hse.nalinor.dev/" /><meta property="og:url" content="https://hse.nalinor.dev/" />';
+  const client = createQueryClient();
+  client.setQueryData(pageSeoQuery.queryKey, { "": { keywords: ["конспекты"] } });
+  const router = createMemoryRouter(appRoutes(client), { initialEntries: ["/"] });
+  render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  await screen.findByRole("heading", { name: "Курсы" });
+  await act(() => router.navigate("/algebra/quiz-unknown/"));
+  expect(await screen.findByText("Такой страницы нет")).toBeInTheDocument();
+  expect(document.head.querySelector('link[rel="canonical"]')).toBeNull();
+  expect(document.head.querySelector('meta[property="og:url"]')).toBeNull();
+  expect(document.head.querySelector('meta[name="keywords"]')).toBeNull();
+  expect(document.head.querySelector('meta[name="robots"]')).toHaveAttribute("content", "noindex");
+  await act(() => router.navigate(-1));
+  expect(await screen.findByRole("heading", { name: "Курсы" })).toBeInTheDocument();
+  expect(document.head.querySelector('meta[name="robots"]')).toBeNull();
+  expect(document.head.querySelector('link[rel="canonical"]')).toHaveAttribute(
+    "href",
+    "https://hse.nalinor.dev/",
+  );
+  expect(document.head.querySelector('meta[property="og:url"]')).toHaveAttribute(
+    "content",
+    "https://hse.nalinor.dev/",
+  );
+  expect(document.head.querySelector('meta[name="keywords"]')).toHaveAttribute(
+    "content",
+    "конспекты",
+  );
+});
+
+it.each([
+  [
+    "/algebra/quiz-o-symbols/?x=1#sec:quiz-o-symbols:tasks",
+    "/algebra/quiz_o_symbols/?x=1#sec:quiz_o_symbols:tasks",
+    "Задачи квиза по О-символике.",
+  ],
+  [
+    "/algebra/01-sep03-matrices/?x=1#sec:lec01:matrix-product",
+    "/algebra/01_sep03_matrices/?x=1#sec:lec01:matrix-product",
+    "Текст лекции про матрицы.",
+  ],
+  ["/algebra/quiz-unknown/", "/algebra/quiz-unknown/", "Такой страницы нет"],
+])("resolves %s to %s only when the document exists", async (entry, expected, content) => {
+  stubData();
+  const client = createQueryClient();
+  const router = createMemoryRouter(appRoutes(client), { initialEntries: [entry] });
+  render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  await screen.findByText(content);
+  const { pathname, search, hash } = router.state.location;
+  expect(`${pathname}${search}${hash}`).toBe(expected);
+  expect(router.state.historyAction).toBe(entry === expected ? "POP" : "REPLACE");
+});
+
+it("redirects a legal document alias without fetching data under the alias", async () => {
+  const fetch = stubData();
+  const client = createQueryClient();
+  const router = createMemoryRouter(appRoutes(client), {
+    initialEntries: ["/legal/academic-leave/"],
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  await screen.findByText("Как оформить академический отпуск.");
+  expect(router.state.location.pathname).toBe("/legal/academic_leave/");
+  const requests = fetch.mock.calls.map(([url]) => url);
+  expect(requests).toContainEqual(expect.stringContaining("/legal/academic_leave/meta.json"));
+  expect(requests.some((url) => url.includes("/legal/academic-leave/"))).toBe(false);
 });
 
 /* React 19 keeps a displayed Suspense fallback on screen for at least 300 ms. */

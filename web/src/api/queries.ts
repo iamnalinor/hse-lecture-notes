@@ -6,6 +6,7 @@ import {
   DocMetaSchema,
   LabelIndexSchema,
   MacrosSchema,
+  PageSeoIndexSchema,
   SearchIndexSchema,
   TicketBankSchema,
 } from "#web/domain/schemas.ts";
@@ -40,6 +41,14 @@ export const macrosQuery = queryOptions({
   ...STATIC,
   queryFn: async () => await fetchJson("katex-macros.json", MacrosSchema),
   queryKey: ["macros"],
+});
+
+export const pageSeoQuery = queryOptions({
+  ...STATIC,
+  queryFn: async () => await fetchJson("page-seo.json", PageSeoIndexSchema),
+  queryKey: ["page-seo"],
+  retry: false,
+  throwOnError: false,
 });
 
 /** Two megabytes of text: fetched only when the search is opened. */

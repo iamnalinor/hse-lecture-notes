@@ -45,7 +45,8 @@ const LecturePage = ({ entry, info, lectures }: LectureProps) => {
   const html = useFragment(info.id, entry.weekId);
   const { next, prev } = neighbours(lectures, entry.weekId);
 
-  useDocumentTitle(`${info.name}, лекция ${String(meta.lecture)}: ${meta.title}`);
+  // Same title as the page shell (`spa-fallback.ts`): the topic alone, the course stays in the header line.
+  useDocumentTitle(meta.title);
   useScrollToHash();
 
   const isWide = useIsWideToc();

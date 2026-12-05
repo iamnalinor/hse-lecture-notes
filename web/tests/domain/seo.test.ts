@@ -9,10 +9,10 @@ import {
   llmsTxt,
   markdownUrl,
   pageUrl,
-  redirectPageHtml,
   robotsTxt,
   routeOf,
   SITE_DESCRIPTION,
+  SITE_KEYWORDS,
   sitemapXml,
   type SitePage,
   snippet,
@@ -255,20 +255,6 @@ describe("seo", () => {
     );
     expect(robotsTxt()).not.toContain("/index.html$");
     expect(robotsTxt()).toContain("User-agent: *\nAllow: /");
-    const redirect = redirectPageHtml("calculus/quiz_o_symbols", {
-      basePath: "/pr-65/",
-      hashReplace: ["quiz-o-symbols", "quiz_o_symbols"],
-    });
-    expect(redirect).not.toContain("noindex");
-    expect(redirect).toContain(
-      '<link rel="canonical" href="https://hse.nalinor.dev/calculus/quiz_o_symbols/" />',
-    );
-    expect(redirect).toContain(
-      '<meta http-equiv="refresh" content="0; url=/pr-65/calculus/quiz_o_symbols/" />',
-    );
-    expect(redirect).toContain(
-      'location.replace("/pr-65/calculus/quiz_o_symbols/" + location.search + location.hash.replaceAll("quiz-o-symbols", "quiz_o_symbols"));',
-    );
     const llms = llmsTxt("Конспекты", [{ pages: [lecture], title: "Алгебра" }]);
     expect(llms).toMatch(/^# Конспекты ПИ ФКН\n\n> Конспекты\n/u);
     expect(llms).toContain(
@@ -288,7 +274,28 @@ describe("seo", () => {
     const tags = headTags(dated);
     expect(tags).toContain('"datePublished":"2026-09-03T10:00:00+03:00"');
     expect(tags).toContain('"dateModified":"2026-11-24T17:03:39+00:00"');
+    // Yandex documents the tag with `name`, Open Graph reads `property`: both are emitted.
+    expect(tags).toContain(
+      '<meta property="article:published_time" content="2026-09-03T10:00:00+03:00" />',
+    );
+    expect(tags).toContain(
+      '<meta name="article:published_time" content="2026-09-03T10:00:00+03:00" />',
+    );
     expect(headTags(lecture)).not.toContain("dateModified");
+    expect(headTags(lecture)).not.toContain("article:published_time");
+  });
+
+  it("names the page's keyword phrases for Yandex when there are any", () => {
+    const keywords: SitePage = {
+      ...lecture,
+      keywords: ["Алгебра", "лекция 1", "матрицы <и> операции"],
+    };
+    expect(headTags(keywords)).toContain(
+      '<meta name="keywords" content="Алгебра, лекция 1, матрицы &lt;и&gt; операции" />',
+    );
+    expect(headTags({ ...lecture, keywords: [] })).not.toContain("keywords");
+    expect(headTags(lecture)).not.toContain("keywords");
+    expect(SITE_KEYWORDS).toContain("конспекты лекций");
   });
 
   it("gives every page and the home page a Markdown address", () => {
