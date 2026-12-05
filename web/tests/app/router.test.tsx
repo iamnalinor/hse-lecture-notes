@@ -22,7 +22,7 @@ const DATA = new Map<string, unknown>([
           { date: "2026-09-03", lecture: 1, title: "Матрицы", week_id: "01_sep03_matrices" },
         ],
       },
-      preps: {},
+      preps: { algebra: [{ id: "quiz_o_symbols", title: "О-символика" }] },
       programs: [],
     },
   ],
@@ -53,6 +53,31 @@ const stubData = (failing?: string) => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+it.each([
+  [
+    "/algebra/quiz-o-symbols/?x=1#sec:quiz-o-symbols:tasks",
+    "/algebra/quiz_o_symbols/?x=1#sec:quiz_o_symbols:tasks",
+  ],
+  [
+    "/algebra/01-sep03-matrices/?x=1#sec:lec01:matrix-product",
+    "/algebra/01_sep03_matrices/?x=1#sec:lec01:matrix-product",
+  ],
+  ["/algebra/quiz-unknown/", "/algebra/quiz-unknown/"],
+])("resolves %s to %s only when the document exists", async (entry, expected) => {
+  stubData();
+  const client = createQueryClient();
+  const router = createMemoryRouter(appRoutes(client), { initialEntries: [entry] });
+  render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  await screen.findByText(entry === expected ? "Такой страницы нет" : "Текст лекции про матрицы.");
+  const { pathname, search, hash } = router.state.location;
+  expect(`${pathname}${search}${hash}`).toBe(expected);
+  expect(router.state.historyAction).toBe(entry === expected ? "POP" : "REPLACE");
 });
 
 /* React 19 keeps a displayed Suspense fallback on screen for at least 300 ms. */

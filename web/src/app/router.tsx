@@ -1,6 +1,14 @@
 import type { QueryClient } from "@tanstack/react-query";
 
-import { createBrowserRouter, type LoaderFunctionArgs, type RouteObject } from "react-router";
+import {
+  createBrowserRouter,
+  type LoaderFunctionArgs,
+  Navigate,
+  type RouteObject,
+  useLocation,
+} from "react-router";
+
+import type { Catalog } from "#web/domain/schemas.ts";
 
 import {
   catalogQuery,
@@ -9,10 +17,12 @@ import {
   fragmentQuery,
   labelIndexQuery,
   macrosQuery,
+  useCatalog,
 } from "#web/api/queries.ts";
 import { findCourse } from "#web/domain/courses.ts";
 import { resolveLecture } from "#web/domain/lectures.ts";
-import { LEGAL_SCOPE } from "#web/domain/legal.ts";
+import { findLegalDoc, LEGAL_SCOPE } from "#web/domain/legal.ts";
+import { paths } from "#web/domain/paths.ts";
 import { PREP_IDS } from "#web/domain/preps.ts";
 
 import { AppShell, ShellFallback } from "./app-shell.tsx";
@@ -62,6 +72,42 @@ const settle = async (...fetches: readonly Promise<unknown>[]): Promise<null> =>
 };
 
 const courseId = (params: LoaderFunctionArgs["params"]) => findCourse(params["course"])?.id;
+
+const documentPath = (catalog: Catalog, scope: string, id: string): string | undefined => {
+  if (scope === LEGAL_SCOPE) {
+    return findLegalDoc(catalog.legal, id) === undefined ? undefined : paths.legalDoc(id);
+  }
+  const course = findCourse(scope)?.id;
+  if (course === undefined) {
+    return undefined;
+  }
+  if (catalog.preps[course]?.some((prep) => prep.id === id) === true) {
+    return paths.prep(course, id);
+  }
+  return catalog.lectures[course]?.some((lecture) => lecture.weekId === id) === true
+    ? paths.lecture(course, id)
+    : undefined;
+};
+
+/** Normalize the document slug after React Router has stripped the deployment basename. */
+const DocumentRoutes = () => {
+  const { hash, pathname, search } = useLocation();
+  const catalog = useCatalog();
+  const match = /^\/([a-z]+)\/([a-z0-9_]*-[a-z0-9_-]+)\/?$/u.exec(pathname);
+  const scope = match?.[1];
+  const slug = match?.[2];
+  if (scope === undefined || slug === undefined) {
+    return <AppShell />;
+  }
+
+  const id = slug.replaceAll("-", "_");
+  const target = documentPath(catalog, scope, id);
+  return target === undefined ? (
+    <AppShell />
+  ) : (
+    <Navigate replace to={{ hash: hash.replaceAll(slug, () => id), pathname: target, search }} />
+  );
+};
 
 /**
 The page's own data, fetched before its first render, like the shared data. A page that suspends after the router
@@ -124,7 +170,7 @@ export const appRoutes = (queryClient: QueryClient): RouteObject[] => {
         ...PREP_IDS.map((id) => page(`:course/${id}`, PAGES.prep, data.courseDoc)),
         page(":course/:weekId", PAGES.lecture, data.lecture),
       ],
-      Component: AppShell,
+      Component: DocumentRoutes,
       ErrorBoundary: RouteError,
       HydrateFallback: ShellFallback,
     },
