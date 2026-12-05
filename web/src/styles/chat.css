@@ -1354,23 +1354,53 @@
 }
 @media (min-width: 721px) {
   .ai-resize {
-    display: block;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     position: absolute;
-    inset: 0 auto 0 -5px;
+    inset: 0 auto 0 -6px;
     z-index: 1;
-    width: 10px;
+    width: 12px;
+    padding: 0;
+    border: 0;
+    background: transparent;
     cursor: col-resize;
     touch-action: none;
+    transition: background-color 150ms ease;
   }
-  .ai-resize::after {
-    content: "";
-    position: absolute;
-    inset: 0 4px;
-    border-radius: 2px;
+  .ai-resize:hover,
+  .ai-resize:focus-visible,
+  html.ai-resizing .ai-resize {
+    background: color-mix(in srgb, var(--ink) 6%, transparent);
   }
-  .ai-resize:hover::after,
-  .ai-resize:focus-visible::after,
-  .ai-resizing .ai-resize::after {
+  .ai-resize-dots {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 6px 3px;
+    border-radius: 9999px;
+    background: var(--card);
+    box-shadow: 0 0 0 1px var(--rule);
+    transition:
+      background-color 150ms ease,
+      box-shadow 150ms ease;
+  }
+  .ai-resize-dots > i {
+    display: block;
+    width: 3px;
+    height: 3px;
+    border-radius: 9999px;
+    background: color-mix(in srgb, var(--muted) 55%, var(--rule));
+    transition: background-color 150ms ease;
+  }
+  .ai-resize:hover .ai-resize-dots > i,
+  .ai-resize:focus-visible .ai-resize-dots > i {
+    background: var(--muted);
+  }
+  html.ai-resizing .ai-resize .ai-resize-dots {
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--def) 55%, var(--rule));
+  }
+  html.ai-resizing .ai-resize .ai-resize-dots > i {
     background: var(--def);
   }
   html.ai-resizing #root,

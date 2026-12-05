@@ -2,10 +2,17 @@ import { type JSX, useEffect, useRef } from "react";
 
 import { CHAT_WIDTH_STORAGE_KEY, restoreStoredChatWidth } from "../stored-width.ts";
 
+const DEFAULT_WIDTH = 440;
+
 const root = (): HTMLElement => document.documentElement;
 const applyWidth = (width: number): void => {
   const bounded = Math.round(Math.max(320, Math.min(720, window.innerWidth * 0.55, width)));
   root().style.setProperty("--chat-preferred-width", `${bounded}px`);
+};
+
+const resetWidth = (): void => {
+  applyWidth(DEFAULT_WIDTH);
+  saveWidth();
 };
 
 const saveWidth = (): void => {
@@ -32,7 +39,13 @@ export const ChatResizeHandle = (): JSX.Element => {
     <button
       aria-label="Изменить ширину чата"
       className="ai-resize"
+      onDoubleClick={resetWidth}
       onKeyDown={(event) => {
+        if (event.key === "Home") {
+          event.preventDefault();
+          resetWidth();
+          return;
+        }
         if (!(event.key === "ArrowLeft" || event.key === "ArrowRight")) {
           return;
         }
@@ -65,8 +78,14 @@ export const ChatResizeHandle = (): JSX.Element => {
           applyWidth(root().clientWidth - event.clientX + offsetRef.current);
         }
       }}
-      title="Потяни границу или используй стрелки ← →"
+      title="Потяните границу, чтобы изменить ширину (двойной клик — сбросить)"
       type="button"
-    />
+    >
+      <span aria-hidden="true" className="ai-resize-dots">
+        <i />
+        <i />
+        <i />
+      </span>
+    </button>
   );
 };
