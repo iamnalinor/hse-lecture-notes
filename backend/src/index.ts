@@ -11,6 +11,7 @@ import { randomToken } from "./crypto";
 import { TrackedD1 } from "./db";
 import { openRelay } from "./ejudge-relay/pump";
 import { handleRelay } from "./ejudge-relay/route";
+import { RELAY_PATH_PREFIX } from "./ejudge-relay/target";
 import { logEvent } from "./logger";
 import { classifyError } from "./public-error";
 import { readRunAfterExpiry } from "./quotas";
@@ -172,7 +173,7 @@ export default {
         { allowedOrigin: corsOrigin(request, env) },
       );
     }
-    if (url.pathname.startsWith(ALLOWANCE_COOKIE_PATH)) {
+    if (url.pathname.startsWith(RELAY_PATH_PREFIX)) {
       // Even malformed relay URLs stay outside the general HTTP path and exception logs.
       return await handleRelay(request, env, openRelay);
     }
@@ -223,11 +224,13 @@ export default {
     const db = new TrackedD1(env.DB);
     const reqId = `req_${randomToken(8)}`;
     const reqStart = Date.now();
+    // Keep malformed relay-like paths out of HTTP logs as well.
+    const logPath = url.pathname.startsWith(ALLOWANCE_COOKIE_PATH) ? undefined : url.pathname;
     const finish = (status: number, body: Record<string, unknown>, extra?: Headers): Response => {
       logEvent(status >= 500 ? "error" : status >= 400 ? "warn" : "info", "http_request", {
         reqId,
         method: request.method,
-        path: url.pathname,
+        path: logPath,
         status,
         code: typeof body.code === "string" ? body.code : undefined,
         reason: typeof body.reason === "string" ? body.reason : undefined,
@@ -324,7 +327,7 @@ export default {
       logEvent("error", "http_unhandled_error", {
         reqId,
         method: request.method,
-        path: url.pathname,
+        path: logPath,
         durationMs: Date.now() - reqStart,
         message: err instanceof Error ? err.message : String(err),
         stack: err instanceof Error ? err.stack?.slice(0, 600) : undefined,

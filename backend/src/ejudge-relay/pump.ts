@@ -61,7 +61,7 @@ class Relay {
     ws.addEventListener("error", this.failed);
   }
 
-  private close(code: number, reason: string): void {
+  private close(code: number, reason: string, logReason = reason): void {
     if (this.closed) {
       return;
     }
@@ -75,7 +75,7 @@ class Relay {
     this.writer.releaseLock();
     this.ws.close(code, reason);
     logEvent("info", "ejudge_relay_closed", {
-      reason,
+      reason: logReason,
       networkHash: this.networkHash,
       bytes: this.budget.bytes,
       durationMs: Date.now() - this.started,
@@ -129,7 +129,7 @@ class Relay {
       while (!this.closed) {
         const { done, value } = await reader.read();
         if (done) {
-          this.peerClosed();
+          this.close(1000, "peer_closed", "upstream_eof");
           return;
         }
         this.send(value);

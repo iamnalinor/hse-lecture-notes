@@ -1,5 +1,7 @@
 import { ALLOWANCE_COOKIE_PATH } from "../allowance-cookie";
 
+export const RELAY_PATH_PREFIX = `${ALLOWANCE_COOKIE_PATH}/`;
+
 function isValidLabel(part: string): boolean {
   return /^[a-z\d-]{1,63}$/u.test(part) && !part.startsWith("-") && !part.endsWith("-");
 }
@@ -22,11 +24,10 @@ function endpoint(entry: string): null | SocketAddress {
 }
 
 export function relayTarget(url: URL, configured = ""): null | SocketAddress {
-  const prefix = `${ALLOWANCE_COOKIE_PATH}/`;
-  if (!url.pathname.startsWith(prefix) || /[?#]/u.test(url.href)) {
+  if (!url.pathname.startsWith(RELAY_PATH_PREFIX) || /[?#]/u.test(url.href)) {
     return null;
   }
-  const requested = url.pathname.slice(prefix.length).toLowerCase();
+  const requested = url.pathname.slice(RELAY_PATH_PREFIX.length).toLowerCase();
   const candidates = configured.split(",");
   for (const candidate of candidates) {
     const entry = candidate.trim().toLowerCase();

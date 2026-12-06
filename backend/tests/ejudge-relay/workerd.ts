@@ -59,6 +59,24 @@ async function upgrade(runtime: TestHarness, port: number): Promise<TestSocket> 
   return response.webSocket;
 }
 
+async function relayPathBoundary(runtime: TestHarness): Promise<void> {
+  const headers = { origin, upgrade: "websocket", cookie: cookie() };
+  runtime.clearLogs();
+  for (const suffix of ["", "X/relay-path-marker"]) {
+    const response = await runtime.fetch(`https://worker.test/v1/ejudge/ws${suffix}`, { headers });
+    assert.equal(response.status, 404);
+  }
+  const response = await runtime.fetch("https://worker.test/v1/ejudge/ws/", { headers });
+  assert.equal(response.status, 403);
+  assert.doesNotMatch(
+    runtime
+      .getLogs()
+      .map(({ message }) => message)
+      .join("\n"),
+    /\/v1\/ejudge\/ws/u,
+  );
+}
+
 async function closed(ws: TestSocket) {
   return await new Promise<{ code: number; reason: string }>((resolve) => {
     ws.addEventListener(
@@ -86,10 +104,17 @@ async function contest(runtime: TestHarness): Promise<void> {
       `GET ${action} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n`,
     ),
   );
-  assert.equal((await result).code, 1000);
+  assert.deepEqual(await result, { code: 1000, reason: "peer_closed" });
   http += decoder.decode();
   assert.match(http, /^HTTP\/1\.1 200 /u);
   assert.match(http, /"ok"\s*:\s*true/u);
+  assert.match(
+    runtime
+      .getLogs()
+      .map(({ message }) => message)
+      .join("\n"),
+    /"reason":"upstream_eof".*"event":"ejudge_relay_closed"/u,
+  );
 }
 
 async function transferLimit(runtime: TestHarness, port: number): Promise<void> {
@@ -167,6 +192,7 @@ await test("workerd relays Docker eJudge and closes both peers at the production
   const runtime = worker([port, sinkPort, ejudgePort]);
   try {
     await runtime.listen();
+    await relayPathBoundary(runtime);
     await contest(runtime);
     await transferLimit(runtime, port);
     await stalledWriter(runtime, sink, sinkPort);
