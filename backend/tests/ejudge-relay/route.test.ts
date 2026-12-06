@@ -1,0 +1,70 @@
+import { expect, spyOn, test } from "bun:test";
+
+import { signHs256Jwt } from "../../src/crypto";
+import { handleRelay } from "../../src/ejudge-relay/route";
+import { fakeRateLimit } from "../rate-limit-shim";
+
+const browserId = "relay-browser";
+const origin = "https://site.test";
+const host = "contest.solutions:443";
+const ip = "192.0.2.1";
+const secret = "local-allowance";
+const path = "https://worker.test/v1/ejudge/ws/";
+
+async function allowance(): Promise<string> {
+  const iat = Math.floor(Date.now() / 1000);
+  return await signHs256Jwt(secret, { typ: "captcha_allowance", browserId, iat, exp: iat + 90 });
+}
+
+function environment() {
+  return {
+    ALLOWANCE_JWT_SECRET: secret,
+    ALLOWED_ORIGINS: origin,
+    EJUDGE_RELAY_TARGETS: host,
+    RL_WS_BROWSER: fakeRateLimit(3),
+    RL_WS_NET: fakeRateLimit(2),
+  };
+}
+
+test("upgrade, origin, cookie, both counters and target must pass before opening a socket", async () => {
+  const env = environment();
+  const token = await allowance();
+  const headers = {
+    origin,
+    upgrade: "websocket",
+    cookie: `hse_allowance=${token}`,
+    "CF-Connecting-IP": ip,
+  };
+  const opened: SocketAddress[] = [];
+  const send = async (target: string, values: Record<string, string>) =>
+    await handleRelay(new Request(path + target, { headers: values }), env, (address) => {
+      opened.push(address);
+      return new Response();
+    });
+  const warnings = spyOn(console, "warn").mockImplementation(() => undefined);
+  try {
+    expect((await send(host, {})).status).toBe(400);
+    expect((await send(host, { upgrade: "websocket" })).status).toBe(403);
+    expect((await send(host, { ...headers, origin: "https://other.test" })).status).toBe(403);
+    expect((await send(`${token}/${host}`, { origin, upgrade: "websocket" })).status).toBe(401);
+    expect((await send(host, { ...headers, cookie: "hse_allowance=bad" })).status).toBe(401);
+    expect(env.RL_WS_BROWSER.taken(browserId)).toBe(0);
+    expect(env.RL_WS_NET.taken(`v4:${ip}`)).toBe(0);
+    expect((await send(`${token}/${host}`, headers)).status).toBe(403);
+    expect(env.RL_WS_NET.taken(`v4:${ip}`)).toBe(1);
+    expect(opened).toHaveLength(0);
+    expect((await send(host, headers)).status).toBe(200);
+    const network = await send(host, headers);
+    expect(network.status).toBe(429);
+    expect(network.headers.get("Retry-After")).toBe("60");
+    const browser = await send(host, headers);
+    expect(browser.status).toBe(429);
+    expect(await browser.text()).toBe("");
+    expect(env.RL_WS_NET.taken(`v4:${ip}`)).toBe(3);
+    expect(opened).toEqual([{ hostname: "contest.solutions", port: 443 }]);
+    expect(JSON.stringify(warnings.mock.calls)).not.toContain(token);
+    expect(JSON.stringify(warnings.mock.calls)).not.toContain(ip);
+  } finally {
+    warnings.mockRestore();
+  }
+});

@@ -7,6 +7,7 @@
     "deploy": "wrangler deploy",
     "typecheck": "tsc --noEmit",
     "test": "bun test",
+    "test:relay": "wrangler deploy --dry-run --outdir .wrangler/relay-test && node tests/ejudge-relay/workerd.ts",
     "admin": "bun run scripts/admin.ts",
     "lint": "bun run lint:format && bun run lint:eslint && bun run typecheck && bun run lint:knip",
     "lint:format": "biome format --write .",

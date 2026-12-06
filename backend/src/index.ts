@@ -1,5 +1,6 @@
 import type { Env } from "./types";
 
+import { ALLOWANCE_COOKIE_PATH } from "./allowance-cookie";
 import { handleAllowance } from "./allowance-route";
 import { handleTelegramLogin, resolveBrowserToken, verifyActiveSession } from "./auth";
 import { ChatRunner } from "./chat/runner";
@@ -8,6 +9,8 @@ import { handleGetThread } from "./chat/thread-route";
 import { corsOrigin, withCorsHeaders } from "./cors";
 import { randomToken } from "./crypto";
 import { TrackedD1 } from "./db";
+import { openRelay } from "./ejudge-relay/pump";
+import { handleRelay } from "./ejudge-relay/route";
 import { logEvent } from "./logger";
 import { classifyError } from "./public-error";
 import { readRunAfterExpiry } from "./quotas";
@@ -168,6 +171,10 @@ export default {
         { ...chatError, code: "configuration_error", message: error },
         { allowedOrigin: corsOrigin(request, env) },
       );
+    }
+    if (url.pathname.startsWith(ALLOWANCE_COOKIE_PATH)) {
+      // Even malformed relay URLs stay outside the general HTTP path and exception logs.
+      return await handleRelay(request, env, openRelay);
     }
     const allowedOrigin = corsOrigin(request, env);
 
