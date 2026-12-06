@@ -43,7 +43,7 @@ export function withCorsHeaders(headers: Headers, origin: null | string): Header
 }
 
 type ResponseCors = {
-  allowedOrigin: string | null;
+  allowedOrigin: null | string;
   /** Route headers such as `Set-Cookie` and `Retry-After`. */
   extra?: Headers;
 };
@@ -61,7 +61,7 @@ export function jsonResponse(
   extra?.forEach((value, name) => {
     headers.append(name, value);
   });
-  return new Response(JSON.stringify(body), {
+  return Response.json(body, {
     status,
     headers: withCorsHeaders(headers, origin),
   });
