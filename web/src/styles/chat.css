@@ -1081,46 +1081,75 @@
   color: var(--muted);
 }
 
-/* Browser verification dialog */
+/* Browser verification dialog: fade the scrim and animate the card separately. */
 .ai-modal {
+  --ai-modal-ease: cubic-bezier(0.22, 1, 0.36, 1);
   width: 100%;
-  height: 100%;
+  height: 100dvh;
   max-width: none;
   max-height: none;
+  margin: 0;
   border: 0;
   position: fixed;
   inset: 0;
   z-index: 80;
   display: grid;
+  grid-template-rows: minmax(0, 1fr);
   place-items: center;
   padding: 16px;
-  background: rgb(0 0 0 / 0);
-  opacity: 0;
+  background: transparent;
+  overflow: hidden;
   pointer-events: none;
-  transition: background-color 220ms ease-out;
 }
-.ai-modal.is-on {
-  background: rgb(0 0 0 / 0.32);
-  opacity: 1;
+.ai-modal::backdrop {
+  background: transparent;
+}
+.ai-modal[data-state="open"] {
   pointer-events: auto;
+}
+.ai-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgb(0 0 0 / 0.32);
+  opacity: 0;
+  transition: opacity 150ms var(--ai-modal-ease);
+}
+.ai-modal[data-state="open"] .ai-modal-backdrop {
+  opacity: 1;
 }
 .ai-modal-card {
   position: relative;
+  z-index: 1;
   width: min(372px, 100%);
+  max-height: 100%;
+  overflow: auto;
   padding: 22px 24px 24px;
+  border: 1px solid var(--rule);
   border-radius: 16px;
   background: var(--card);
   color: var(--ink);
   box-shadow: var(--ai-shadow-lg);
+  transform-origin: top center;
   opacity: 0;
-  transform: translateY(10px) scale(0.97);
+  transform: scale(0.96);
+  filter: blur(4px);
   transition:
-    opacity 200ms ease-out,
-    transform 260ms var(--ai-ease);
+    opacity 150ms var(--ai-modal-ease),
+    transform 150ms var(--ai-modal-ease),
+    filter 150ms var(--ai-modal-ease);
 }
-.ai-modal.is-on .ai-modal-card {
+.ai-modal[data-state="open"] .ai-modal-card {
   opacity: 1;
-  transform: none;
+  transform: scale(1);
+  filter: blur(0px);
+}
+.ai-modal[data-state="closing"] .ai-modal-card {
+  opacity: 0;
+  transform: scale(1);
+  filter: blur(2px);
+  transition:
+    opacity 150ms var(--ai-modal-ease),
+    filter 150ms var(--ai-modal-ease);
 }
 .ai-modal-card h2 {
   margin: 0 32px 16px 0;
@@ -1132,6 +1161,20 @@
   position: absolute;
   top: 12px;
   right: 12px;
+  z-index: 2;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ai-modal-backdrop,
+  .ai-modal-card,
+  .ai-modal[data-state="closing"] .ai-modal-card {
+    transition: none;
+  }
+
+  .ai-modal-card,
+  .ai-modal[data-state="closing"] .ai-modal-card {
+    transform: none !important;
+    filter: none !important;
+  }
 }
 
 .ai-flash-block {
@@ -1354,23 +1397,53 @@
 }
 @media (min-width: 721px) {
   .ai-resize {
-    display: block;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     position: absolute;
-    inset: 0 auto 0 -5px;
+    inset: 0 auto 0 -6px;
     z-index: 1;
-    width: 10px;
+    width: 12px;
+    padding: 0;
+    border: 0;
+    background: transparent;
     cursor: col-resize;
     touch-action: none;
+    transition: background-color 150ms ease;
   }
-  .ai-resize::after {
-    content: "";
-    position: absolute;
-    inset: 0 4px;
-    border-radius: 2px;
+  .ai-resize:hover,
+  .ai-resize:focus-visible,
+  html.ai-resizing .ai-resize {
+    background: color-mix(in srgb, var(--ink) 6%, transparent);
   }
-  .ai-resize:hover::after,
-  .ai-resize:focus-visible::after,
-  .ai-resizing .ai-resize::after {
+  .ai-resize-dots {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 6px 3px;
+    border-radius: 9999px;
+    background: var(--card);
+    box-shadow: 0 0 0 1px var(--rule);
+    transition:
+      background-color 150ms ease,
+      box-shadow 150ms ease;
+  }
+  .ai-resize-dots > i {
+    display: block;
+    width: 3px;
+    height: 3px;
+    border-radius: 9999px;
+    background: color-mix(in srgb, var(--muted) 55%, var(--rule));
+    transition: background-color 150ms ease;
+  }
+  .ai-resize:hover .ai-resize-dots > i,
+  .ai-resize:focus-visible .ai-resize-dots > i {
+    background: var(--muted);
+  }
+  html.ai-resizing .ai-resize .ai-resize-dots {
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--def) 55%, var(--rule));
+  }
+  html.ai-resizing .ai-resize .ai-resize-dots > i {
     background: var(--def);
   }
   html.ai-resizing #root,

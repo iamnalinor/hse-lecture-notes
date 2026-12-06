@@ -5,6 +5,36 @@ import { CloseIcon } from "../icons.tsx";
 
 export const TURNSTILE_HOST_ID = "hse-turnstile-host";
 
+const CLOSE_MS = 150;
+
+const showDialog = (
+  dialog: HTMLDialogElement,
+  isReducedMotion: boolean,
+): (() => void) | undefined => {
+  const { dataset } = dialog;
+  if (dialog.open) {
+    dataset["state"] = "open";
+    return undefined;
+  }
+
+  dialog.showModal();
+  if (isReducedMotion) {
+    dataset["state"] = "open";
+    return undefined;
+  }
+
+  let openFrame = 0;
+  const firstFrame = requestAnimationFrame(() => {
+    openFrame = requestAnimationFrame(() => {
+      dataset["state"] = "open";
+    });
+  });
+  return () => {
+    cancelAnimationFrame(firstFrame);
+    cancelAnimationFrame(openFrame);
+  };
+};
+
 export const TurnstileModal = ({
   cancelTurnstile,
   turnstileOpen,
@@ -15,33 +45,46 @@ export const TurnstileModal = ({
   const ref = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
     const dialog = ref.current;
-    if (turnstileOpen && dialog !== null && !dialog.open) {
-      dialog.showModal();
+    if (dialog === null) {
+      return;
     }
+    const isReducedMotion = globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (turnstileOpen) {
+      return showDialog(dialog, isReducedMotion);
+    }
+    if (!dialog.open) {
+      return;
+    }
+
+    const close = (): void => {
+      dialog.close();
+      delete dialog.dataset["state"];
+    };
+    if (isReducedMotion) {
+      close();
+      return;
+    }
+
+    dialog.dataset["state"] = "closing";
+    const timer = globalThis.setTimeout(close, CLOSE_MS);
     return () => {
-      if (dialog?.open === true) {
-        dialog.close();
-      }
+      clearTimeout(timer);
     };
   }, [turnstileOpen]);
   return createPortal(
     <dialog
       aria-hidden={!turnstileOpen}
       aria-labelledby="ai-ts-title"
-      className={turnstileOpen ? "ai-modal is-on" : "ai-modal"}
+      className="ai-modal"
       inert={!turnstileOpen}
       onCancel={(event) => {
         event.preventDefault();
         cancelTurnstile();
       }}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) {
-          cancelTurnstile();
-        }
-      }}
       onKeyDown={undefined}
       ref={ref}
     >
+      <div aria-hidden="true" className="ai-modal-backdrop" onClick={cancelTurnstile} />
       <div className="ai-modal-card">
         <button
           aria-label="Закрыть"

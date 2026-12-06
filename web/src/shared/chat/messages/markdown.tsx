@@ -111,16 +111,18 @@ const renderInlineSpan = (
   }
   if (span.kind === "bold" || span.kind === "italic") {
     const Tag = span.kind === "bold" ? "strong" : "em";
-    const inner: ReactNode[] = [];
-    pushTexNodes(inner, span.text, { isAnimated: false, keyPrefix: `${key}-b` });
-    return <Tag key={key}>{inner}</Tag>;
+    return (
+      <Tag key={key}>
+        <InlineTeX onJumpToBlock={onJumpToBlock} text={span.text} />
+      </Tag>
+    );
   }
   return <code key={key}>{span.text}</code>;
 };
 
 type InlineProps = {
   readonly isAnimated?: boolean;
-  readonly onJumpToBlock?: (blockId: string) => void;
+  readonly onJumpToBlock?: RefAnchorArgs["onJumpToBlock"];
   readonly text: string;
 };
 
