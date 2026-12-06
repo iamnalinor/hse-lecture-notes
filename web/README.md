@@ -17,7 +17,9 @@ bun run build        # dist/ (+ 404.html и копии оболочки по с�
 
 ## Better Judge локально
 
-Для проверки изменений Better Judge собери архив в его репозитории. Команда `verify-pack` сначала проверит установку этого архива в чистых проектах.
+Собери архив в репозитории Better Judge. Пока [PR #10](https://github.com/iamnalinor/better-judge/pull/10) открыт, используй его ветку `bj/S2-11a-publish`. После слияния команда `verify-pack` будет доступна на `main`.
+
+Для сборки и проверки архива используй Node.js 24 и Bun версии из `.bun-version` Better Judge. Команда `verify-pack` проверяет установку архива в чистых проектах.
 
 ```bash
 bun install --frozen-lockfile
