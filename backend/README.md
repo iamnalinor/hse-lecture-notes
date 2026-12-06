@@ -31,7 +31,7 @@ A change to this contract is deployed backend first and then the site. A page op
 
 ### Rate limits
 
-Workers rate limit bindings (`ratelimits` in `wrangler.jsonc`) track requests per location. The counters are approximate, so a burst can overshoot. The bindings do not report when the window ends, so both routes send HTTP `429` with `Retry-After: 60` on refusal. A missing binding throws instead of letting the request through.
+Workers rate limit bindings (`ratelimits` in `wrangler.jsonc`) track requests per location. The counters are approximate, so a burst can overshoot. The bindings do not report when the window ends, so both routes send HTTP `429` with `Retry-After: 60` on refusal.
 
 - `POST /v1/allowance` returns JSON with `code: "rate_limited"`, `message`, and `retryAfterSec: 60`. It exposes `Retry-After` via `Access-Control-Expose-Headers`. The site also reads `retryAfterSec` from the body.
 - The eJudge WebSocket upgrade (`GET /v1/ejudge/ws/<host>:<port>`) returns an empty body when either the browser or network limit refuses it. This response omits `Access-Control-Expose-Headers`.
@@ -43,6 +43,14 @@ Workers rate limit bindings (`ratelimits` in `wrangler.jsonc`) track requests pe
 | `RL_WS_NET`        | Relay connections, by network                      | 600 / minute | Ten browsers' full allowance behind one NAT (a dorm or a lecture hall).                                          |
 
 `networkKey` (`src/rate-limit/network-key.ts`) groups requests by network: one IPv4 address (`v4:a.b.c.d`), one IPv6 `/48`, and an IPv4-mapped IPv6 address as the IPv4 address it carries. An address that cannot be parsed shares the key `unknown` and is limited together. The address is always the request's own `CF-Connecting-IP` (`clientIp` in `src/ip-address.ts`); `X-Forwarded-For` decides nothing. `checkWsLimits` (`src/rate-limit/ws-limits.ts`) applies the browser counter first, so one browser's refusal leaves the budget of everyone behind the same NAT untouched. To change a number, change `wrangler.jsonc`: its `namespace_id` is a positive integer unique in the account, and bindings that share one share counters.
+
+### eJudge WebSocket relay
+
+The browser opens `/v1/ejudge/ws/<host>:<port>` with the allowance cookie and negotiates TLS with eJudge through the relay. The Worker accepts an allowed origin and a destination listed in the comma-separated `EJUDGE_RELAY_TARGETS` setting. A missing rate-limit binding prevents the connection and produces an empty HTTP `503`. Refusals before upgrade log a fixed reason under `ejudge_relay_refused`.
+
+Each connection lasts up to 90 seconds and carries up to 16 MiB across both directions. The outbound TCP queue holds up to 1 MiB or 256 frames, including a write in progress. A normal close uses `1000`, a text frame `1003`, an empty binary message `1008`, a socket error `1011`, and a time, traffic or queue limit `4008`. The `ejudge_relay_closed` event records the reason, hashed network identifier, byte count and duration.
+
+From `backend/`, run `bun run test:relay <port>` against a local Docker eJudge instance with contest 1. The default port is 8080.
 
 ## Model configuration
 

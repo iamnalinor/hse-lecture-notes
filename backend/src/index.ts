@@ -6,7 +6,7 @@ import { handleTelegramLogin, resolveBrowserToken, verifyActiveSession } from ".
 import { ChatRunner } from "./chat/runner";
 import { postMessage } from "./chat/send-route";
 import { handleGetThread } from "./chat/thread-route";
-import { corsOrigin, withCorsHeaders } from "./cors";
+import { corsOrigin, jsonResponse, withCorsHeaders } from "./cors";
 import { randomToken } from "./crypto";
 import { TrackedD1 } from "./db";
 import { openRelay } from "./ejudge-relay/pump";
@@ -18,31 +18,6 @@ import { readRunAfterExpiry } from "./quotas";
 import { readBoundedJson } from "./request-json";
 
 export { ChatRunner };
-
-type ResponseCors = {
-  allowedOrigin: string | null;
-  /** Route headers such as `Set-Cookie` and `Retry-After`. */
-  extra?: Headers;
-};
-
-function jsonResponse(
-  status: number,
-  body: Record<string, unknown>,
-  { allowedOrigin: origin, extra }: ResponseCors,
-): Response {
-  const headers = new Headers({
-    "Content-Type": "application/json; charset=utf-8",
-    "Cache-Control": "no-store",
-  });
-  // `append`: several `Set-Cookie` values must not replace each other.
-  extra?.forEach((value, name) => {
-    headers.append(name, value);
-  });
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: withCorsHeaders(headers, origin),
-  });
-}
 
 function extractSessionToken(request: Request): string | null {
   const headerTok = request.headers.get("X-Session-Token");

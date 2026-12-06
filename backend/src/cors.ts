@@ -41,3 +41,28 @@ export function withCorsHeaders(headers: Headers, origin: null | string): Header
   headers.set("Access-Control-Expose-Headers", [...named, EXPOSED_RESPONSE_HEADER].join(", "));
   return headers;
 }
+
+type ResponseCors = {
+  allowedOrigin: string | null;
+  /** Route headers such as `Set-Cookie` and `Retry-After`. */
+  extra?: Headers;
+};
+
+export function jsonResponse(
+  status: number,
+  body: Record<string, unknown>,
+  { allowedOrigin: origin, extra }: ResponseCors,
+): Response {
+  const headers = new Headers({
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+  });
+  // `append`: several `Set-Cookie` values must not replace each other.
+  extra?.forEach((value, name) => {
+    headers.append(name, value);
+  });
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: withCorsHeaders(headers, origin),
+  });
+}
