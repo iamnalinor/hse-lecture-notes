@@ -8,6 +8,7 @@ import {
   readStoredAuth,
   readStoredDegraded,
   saveDegraded,
+  storeQuestionLimit,
   subscribeAuthStorage,
 } from "#web/api/chat/storage.ts";
 import {
@@ -18,9 +19,14 @@ import {
   resolveQuestionLimit,
 } from "#web/domain/chat/model.ts";
 
+/**
+The question limit the page works with is a hint: the counter and the warning of the composer. The
+server enforces the policy in force and names it when it refuses, so the number is never a reason
+not to send.
+*/
 const useQuestionLimit = (initial: ReturnType<typeof readStoredAuth>) => {
   const [expiresAt, setExpiresAt] = useState(initial.allowanceExpiresAt);
-  const [issuedLimit, setIssuedLimit] = useState(() =>
+  const [knownLimit, setKnownLimit] = useState(() =>
     resolveQuestionLimit(initial.maxQuestionChars),
   );
   const [expiredAt, setExpiredAt] = useState<null | number>(() =>
@@ -40,17 +46,22 @@ const useQuestionLimit = (initial: ReturnType<typeof readStoredAuth>) => {
       globalThis.clearTimeout(timer);
     };
   }, [expiredAt, expiresAt]);
-  const maxQuestionChars = expiresAt !== 0 && expiredAt === expiresAt ? Infinity : issuedLimit;
+  const maxQuestionChars = expiresAt !== 0 && expiredAt === expiresAt ? Infinity : knownLimit;
   const setQuestionLimit = useCallback((limit: number | undefined, expiry: number) => {
     setExpiresAt(expiry);
-    setIssuedLimit(resolveQuestionLimit(limit));
+    setKnownLimit(resolveQuestionLimit(limit));
   }, []);
-  return { maxQuestionChars, setQuestionLimit };
+  /** The limit the server named in a refusal is the one in force; the allowance stands, so its expiry stays. */
+  const correctQuestionLimit = useCallback((limit: number): void => {
+    setKnownLimit(limit);
+    void storeQuestionLimit(limit);
+  }, []);
+  return { correctQuestionLimit, maxQuestionChars, setQuestionLimit };
 };
 
 export const useChatAuthState = () => {
   const initial = useMemo(() => readStoredAuth(), []);
-  const { maxQuestionChars, setQuestionLimit } = useQuestionLimit(initial);
+  const { correctQuestionLimit, maxQuestionChars, setQuestionLimit } = useQuestionLimit(initial);
   const [tier, setTier] = useState<ChatTier>(initial.tier);
   const [user, setUser] = useState<ChatUser | null>(initial.user);
   const [degraded, setDegraded] = useState<ChatDegraded>(readStoredDegraded);
@@ -104,6 +115,7 @@ export const useChatAuthState = () => {
 
   return {
     block,
+    correctQuestionLimit,
     degraded,
     rateLimitUntil,
     maxQuestionChars,

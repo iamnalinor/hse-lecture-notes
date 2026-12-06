@@ -479,6 +479,154 @@ ${"Остальная часть ответа.\n\n".repeat(40)}`,
     });
 });
 
+test("a question without a cached allowance passes browser verification and states the session", async ({
+  page,
+}) => {
+  const mock = await mockChat(page);
+  // A Turnstile that passes by itself, so that the question has to ask for an allowance.
+  await page.route("https://challenges.cloudflare.com/**", (route) =>
+    route.fulfill({
+      contentType: "application/javascript",
+      body: "window.turnstile={ready:f=>f(),render:(host,opts)=>{setTimeout(()=>opts.callback('e2e-token'),0);return 'e2e';},reset:(id)=>{},remove:()=>{}};",
+    }),
+  );
+  const input = await openChat(page);
+  const allowanceCalls: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && new URL(request.url()).pathname === "/v1/allowance") {
+      allowanceCalls.push(request.url());
+    }
+  });
+  await input.evaluate((element) => {
+    const storage = element.ownerDocument.defaultView?.localStorage;
+    const auth = JSON.parse(storage?.getItem("hse_chat_auth") ?? "{}") as Record<string, unknown>;
+    storage?.setItem("hse_chat_auth", JSON.stringify({ ...auth, allowanceToken: null }));
+  });
+  await input.fill("Объясни правило");
+  await input.press("Enter");
+  // The allowance request goes out with credentials, for the relay's cookie: its CORS answer has to
+  // name the origin, or the question never leaves. The question then states the stored session.
+  await mock.received;
+  expect(allowanceCalls).toHaveLength(1);
+  expect(mock.sent[0]).toMatchObject({ sessionToken: "session-e2e", text: "Объясни правило" });
+  // The browser kept the relay's cookie from the credentialed answer: with `credentials: "omit"`
+  // it would have dropped it. It is first-party, opaque to scripts and scoped to the relay path.
+  expect(await mock.relayCookies()).toMatchObject([
+    {
+      domain: "127.0.0.1",
+      httpOnly: true,
+      name: "hse_allowance",
+      path: "/v1/ejudge/ws",
+      sameSite: "Lax",
+      secure: true,
+      value: "allowance-e2e",
+    },
+  ]);
+  expect(await page.context().cookies("http://127.0.0.1:8787/v1/messages")).toEqual([]);
+  // `HttpOnly`: no page script ever sees it.
+  expect(await page.evaluate(() => globalThis.document.cookie)).not.toContain("hse_allowance");
+  mock.complete();
+  await expect(page.getByText("Готовый ответ на вопрос.")).toBeVisible();
+});
+
+/** A Turnstile that passes by itself and counts its renders, so a repeated check can be told apart. */
+const passingTurnstile = async (page: Page): Promise<void> => {
+  await page.route("https://challenges.cloudflare.com/**", (route) =>
+    route.fulfill({
+      contentType: "application/javascript",
+      body: "window.turnstile={ready:f=>f(),render:(host,opts)=>{window.__renders=(window.__renders||0)+1;setTimeout(()=>opts.callback('e2e-token'),0);return 'e2e';},reset:()=>{},remove:()=>{}};",
+    }),
+  );
+};
+const turnstileRenders = (page: Page): Promise<number> =>
+  page.evaluate(() => {
+    const counters = globalThis as unknown as { __renders?: number };
+    return counters.__renders ?? 0;
+  });
+
+/** What the chat shows for a rate-limited browser check: the server's reason, the status, the wait. */
+const RATE_LIMIT_TEXT =
+  /Слишком много запросов с этого адреса за минуту\. \(rate_limited, HTTP 429, повтори через \d+ с\)/u;
+
+/**
+The Worker's 429 for a rate-limited browser check, counted. `Retry-After` is not CORS-safelisted:
+the page reads it only when the answer exposes it.
+*/
+const refuseBrowserCheck = async (page: Page, isExposed: boolean): Promise<{ checks: number }> => {
+  const counter = { checks: 0 };
+  await page.route("http://127.0.0.1:8787/v1/allowance", async (route) => {
+    const request = route.request();
+    if (request.method() === "OPTIONS") {
+      await route.fallback();
+      return;
+    }
+    counter.checks++;
+    await route.fulfill({
+      status: 429,
+      headers: {
+        "access-control-allow-credentials": "true",
+        "access-control-allow-origin": String(request.headers()["origin"]),
+        "retry-after": "60",
+        ...(isExposed && { "access-control-expose-headers": "retry-after" }),
+      },
+      json: {
+        code: "rate_limited",
+        message: "Слишком много запросов с этого адреса за минуту.",
+        retryAfterSec: 60,
+      },
+    });
+  });
+  return counter;
+};
+
+/** What a script of the page reads off the refusal: the browser applies CORS to `Retry-After`. */
+const retryAfterAsReadByPage = (page: Page): Promise<null | string> =>
+  page.evaluate(async () => {
+    const response = await globalThis.fetch("http://127.0.0.1:8787/v1/allowance", {
+      credentials: "include",
+      method: "POST",
+    });
+    return response.headers.get("Retry-After");
+  });
+
+/** Leaves the page without an allowance, so that the next question has to ask for one. */
+const dropAllowance = (input: Locator): Promise<void> =>
+  input.evaluate((element) => {
+    const storage = element.ownerDocument.defaultView?.localStorage;
+    const auth = JSON.parse(storage?.getItem("hse_chat_auth") ?? "{}") as Record<string, unknown>;
+    storage?.setItem("hse_chat_auth", JSON.stringify({ ...auth, allowanceToken: null }));
+  });
+
+for (const [isExposed, readable] of [
+  [true, "60"],
+  [false, null],
+] as const) {
+  test(`a rate-limited browser check names the wait with Retry-After ${isExposed ? "exposed" : "not exposed"}, and Turnstile does not run again before it ends`, async ({
+    page,
+  }) => {
+    const mock = await mockChat(page);
+    await passingTurnstile(page);
+    const counter = await refuseBrowserCheck(page, isExposed);
+    const input = await openChat(page);
+    await dropAllowance(input);
+    // The browser fact behind the body fallback: an unexposed `Retry-After` is invisible to the page.
+    expect(await retryAfterAsReadByPage(page)).toBe(readable);
+    const probes = counter.checks;
+    await input.fill("Объясни правило");
+    await input.press("Enter");
+    await expect(page.getByText(RATE_LIMIT_TEXT)).toBeVisible();
+    expect(counter.checks).toBe(probes + 1);
+    const renders = await turnstileRenders(page);
+    // Until the wait is over, another attempt would only run Turnstile to be refused again.
+    await input.fill("Еще вопрос");
+    await input.press("Enter");
+    await expect(page.getByText(RATE_LIMIT_TEXT)).toHaveCount(2);
+    expect(counter.checks).toBe(probes + 1);
+    expect(await turnstileRenders(page)).toBe(renders);
+    expect(mock.sent).toHaveLength(0);
+  });
+}
+
 test("interactive browser verification takes keyboard focus and restores it on Escape", async ({
   page,
 }) => {

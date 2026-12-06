@@ -11,7 +11,6 @@ type SendHookDeps = {
   readonly block: ChatBlock | null;
   readonly tgAuth: ReturnType<typeof useTelegramAuthActions>;
   readonly docContext: ChatDocContext;
-  readonly maxQuestionChars: number;
   readonly draft: string;
   readonly editUnsent: () => void;
   readonly quote: ChatQuote | null;
@@ -52,7 +51,6 @@ const retryAnswer = async (
 
 export const chatSendActions = ({
   docContext,
-  maxQuestionChars,
   draft,
   quote,
   stream,
@@ -68,7 +66,8 @@ export const chatSendActions = ({
       return;
     }
     const text = (overrideText ?? draft).trim();
-    if (text.length > maxQuestionChars || (text === "" && quote === null)) {
+    // The length limit is the server's to enforce: the number cached with the allowance may be stale.
+    if (text === "" && quote === null) {
       return;
     }
     await stream.sendQuestion({ activeThreadId: thr.activeThreadId, docContext, quote, text });

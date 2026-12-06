@@ -5,6 +5,7 @@ import {
   readStoredAuth,
   replaceChatAuth,
   savePageThread,
+  storeQuestionLimit,
   subscribeAuthStorage,
 } from "#web/api/chat/storage.ts";
 
@@ -53,6 +54,20 @@ it.each(["session", "session_v2"])(
     );
   },
 );
+
+it("stores the limit a refusal named next to the standing allowance only", async () => {
+  // A limit belongs to the allowance it was issued with: without one there is nothing to correct.
+  await storeQuestionLimit(500);
+  expect(readStoredAuth().maxQuestionChars).toBeUndefined();
+  seedChatAuth({
+    allowanceExpiresAt: Date.now() + 300_000,
+    allowanceToken: "allowance",
+    browserToken: "browser",
+    maxQuestionChars: 2000,
+  });
+  await storeQuestionLimit(10);
+  expect(readStoredAuth()).toMatchObject({ allowanceToken: "allowance", maxQuestionChars: 10 });
+});
 
 it("opens as a guest when an auth record is damaged", () => {
   localStorage.setItem("hse_chat_auth", "broken");

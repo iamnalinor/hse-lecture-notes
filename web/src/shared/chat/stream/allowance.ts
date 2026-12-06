@@ -5,6 +5,8 @@ import { type ChatAccess, ensureChatAllowance } from "#web/api/chat/client.ts";
 import { TurnstileError } from "#web/api/chat/turnstile.ts";
 
 export type AllowanceSetters = {
+  /** Takes the limit the server named in a refusal; the allowance itself stands. */
+  readonly correctQuestionLimit: (limit: number) => void;
   readonly setQuestionLimit: (limit: number | undefined, expiresAt: number) => void;
   readonly setBlock: (block: ChatBlock | null) => void;
   readonly setDegraded: (degraded: ChatDegraded) => void;

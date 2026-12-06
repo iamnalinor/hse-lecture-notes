@@ -248,8 +248,12 @@ const VerificationStatus = () => {
   );
 };
 
-const hasSendableDraft = (draft: string, quote: ChatQuote | null, maxChars: number): boolean =>
-  draft.trim().length <= maxChars && (draft.trim() !== "" || quote !== null);
+/**
+The question limit is a hint here: the server enforces the policy in force and names it when it
+refuses, so a draft over the cached limit is sent, not blocked.
+*/
+const hasSendableDraft = (draft: string, quote: ChatQuote | null): boolean =>
+  draft.trim() !== "" || quote !== null;
 
 /** Exact `.ai-bottom` (composer / limit plate / status caption) from prototype.html. */
 export const ChatComposer = (): JSX.Element => {
@@ -260,7 +264,6 @@ export const ChatComposer = (): JSX.Element => {
     isStreaming,
     isThreadFailed,
     isThreadLoading,
-    maxQuestionChars,
     quote,
     rateLimitUntil,
   } = useChat();
@@ -275,7 +278,7 @@ export const ChatComposer = (): JSX.Element => {
     !isStreaming &&
     mode === "composer" &&
     rateRemainSec === 0 &&
-    hasSendableDraft(draft, quote, maxQuestionChars);
+    hasSendableDraft(draft, quote);
 
   return (
     <div className="ai-bottom">

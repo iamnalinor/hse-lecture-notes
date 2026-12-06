@@ -18,6 +18,10 @@ export interface Env {
   VECTORIZE?: VectorizeIndex;
   AI?: Ai;
   ARCHIVE_BUCKET?: R2Bucket;
+  /** Rate limit bindings; limits and their reasons are in `wrangler.jsonc` (`rate-limit/limiter.ts`). */
+  RL_ALLOWANCE_NET: RateLimit;
+  RL_WS_BROWSER: RateLimit;
+  RL_WS_NET: RateLimit;
 
   // Vars
   LLM_PROVIDER?: string;
@@ -145,18 +149,19 @@ export interface SessionJwtPayload {
   exp: number;
 }
 
-export interface AllowanceJwtPayload {
-  typ: "allowance" | "account_allowance_v2";
+/**
+Proof that this browser passed Turnstile (`policy.allowanceTtlMs`). It names no account: the chat
+reads the account from the session token on every request, and the eJudge relay reads nothing but
+`browserId`.
+*/
+export type CaptchaAllowanceJwtPayload = {
+  typ: "captcha_allowance";
   browserId: string;
-  tgId?: number;
-  tgName?: string;
-  tier: Tier;
-  ip: string;
-  fp: string;
-  maxQuestionChars?: number; // Absent on allowances issued before the limit was signed.
   iat: number;
   exp: number;
-}
+  /** The browser fingerprint sent when the allowance was issued. Only chat guest quotas read it. */
+  fp?: string;
+};
 
 // =============================================================================
 // Codex Responses API types
@@ -283,7 +288,11 @@ export type ClientChatCommand =
       type: "send";
       allowanceToken: string;
       browserToken: string;
-      sessionToken?: string;
+      /**
+      The account this request speaks for, `null` for a guest. The field itself is required: a
+      frame without it comes from a page older than the captcha allowance.
+      */
+      sessionToken?: null | string;
       clientRequestId: string;
       threadId?: string | null;
       retryAssistantMessageId?: string | null;
@@ -339,4 +348,6 @@ export type ChatStreamFrame =
       message: string;
       block?: BlockInfo | null;
       retryAfterSec?: number;
+      /** With `question_too_long`: the limit of the policy in force, never the one a page cached. */
+      maxQuestionChars?: number;
     };
