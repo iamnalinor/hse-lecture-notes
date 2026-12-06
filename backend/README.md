@@ -6,7 +6,7 @@ Address: `https://hse-api.nalinor.dev` (custom domain in the `nalinor.dev` zone,
 
 ## Architecture
 
-- **HTTP Worker (`src/index.ts`)**: `/v1/health`, `/v1/auth/telegram`, `/v1/allowance`, `/v1/thread`, `/v1/runs/:runId/status`.
+- **HTTP Worker (`src/index.ts`)**: `/v1/health`, `/v1/auth/telegram`, `/v1/allowance`, `/v1/thread`, `/v1/runs/:runId/status` and the [eJudge WebSocket relay](#ejudge-websocket-relay) `GET /v1/ejudge/ws/<host>:<port>`.
 - **Streaming chat**: `POST /v1/messages` accepts one JSON send command. The HTTP Worker verifies the browser, the allowance and the session, validates the question against the policy in force and atomically checks quota and idempotency before creating a `ChatRunner`. Rejections return a non-2xx JSON error. An admitted response streams newline-delimited JSON (`application/x-ndjson`). Existing pages using WebSocket receive an update notice.
 - **SQLite-backed Durable Object (`ChatRunner`)**: Each admitted run has a named object that owns generation for up to 90 seconds. Detaching the HTTP stream leaves generation running. `POST /v1/runs/:runId/stop` checks the same browser/session ownership as the status endpoint and explicitly stops the provider. A duplicate client request returns the existing run for recovery.
 - **D1 (`hse-lecture-notes`)**: schema in `migrations/` (hourly O(1) budget buckets, quotas, threads, messages, FTS5 course materials).
@@ -31,7 +31,7 @@ A change to this contract is deployed backend first and then the site. A page op
 
 ### Rate limits
 
-Workers rate limit bindings (`ratelimits` in `wrangler.jsonc`) track requests per location. The counters are approximate, so a burst can overshoot. The bindings do not report when the window ends, so both routes send HTTP `429` with `Retry-After: 60` on refusal.
+Workers rate limit bindings (`ratelimits` in `wrangler.jsonc`) track requests per location. The counters are approximate, so a burst can overshoot. The bindings do not report when the window ends, so both routes send HTTP `429` with `Retry-After: 60` on refusal. A missing binding throws instead of letting the request through: `POST /v1/allowance` ends with a `500` `internal_error`, the relay with an empty `503`.
 
 - `POST /v1/allowance` returns JSON with `code: "rate_limited"`, `message`, and `retryAfterSec: 60`. It exposes `Retry-After` via `Access-Control-Expose-Headers`. The site also reads `retryAfterSec` from the body.
 - The eJudge WebSocket upgrade (`GET /v1/ejudge/ws/<host>:<port>`) returns an empty body when either the browser or network limit refuses it. This response omits `Access-Control-Expose-Headers`.
