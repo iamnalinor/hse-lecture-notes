@@ -479,6 +479,40 @@ ${"Остальная часть ответа.\n\n".repeat(40)}`,
     });
 });
 
+test("a question without a cached allowance passes browser verification and states the session", async ({
+  page,
+}) => {
+  const mock = await mockChat(page);
+  // A Turnstile that passes by itself, so that the question has to ask for an allowance.
+  await page.route("https://challenges.cloudflare.com/**", (route) =>
+    route.fulfill({
+      contentType: "application/javascript",
+      body: "window.turnstile={ready:f=>f(),render:(host,opts)=>{setTimeout(()=>opts.callback('e2e-token'),0);return 'e2e';},reset:(id)=>{},remove:()=>{}};",
+    }),
+  );
+  const input = await openChat(page);
+  const allowanceCalls: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && new URL(request.url()).pathname === "/v1/allowance") {
+      allowanceCalls.push(request.url());
+    }
+  });
+  await input.evaluate((element) => {
+    const storage = element.ownerDocument.defaultView?.localStorage;
+    const auth = JSON.parse(storage?.getItem("hse_chat_auth") ?? "{}") as Record<string, unknown>;
+    storage?.setItem("hse_chat_auth", JSON.stringify({ ...auth, allowanceToken: null }));
+  });
+  await input.fill("Объясни правило");
+  await input.press("Enter");
+  // The allowance request goes out with credentials, for the relay's cookie: its CORS answer has to
+  // name the origin, or the question never leaves. The question then states the stored session.
+  await mock.received;
+  expect(allowanceCalls).toHaveLength(1);
+  expect(mock.sent[0]).toMatchObject({ sessionToken: "session-e2e", text: "Объясни правило" });
+  mock.complete();
+  await expect(page.getByText("Готовый ответ на вопрос.")).toBeVisible();
+});
+
 test("interactive browser verification takes keyboard focus and restores it on Escape", async ({
   page,
 }) => {

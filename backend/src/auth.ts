@@ -1,19 +1,17 @@
 import {
-  mintBrowserToken,
   bytesToBase64Url,
   decodeJwtUnverified,
-  normalizeIpAddress,
   signHs256Jwt,
   verifyBrowserToken,
   verifyHs256Jwt,
   verifyRs256JwtWithJwks,
   type JwksDocument,
 } from "./crypto";
-import type { TrackedD1 } from "./db";
-import { MAX_CHAT_BODY_BYTES } from "./request-json";
 import { loadAccountTier } from "./account-tiers";
-import { evaluateQuotasAndBudgets, loadPolicy } from "./quotas";
-import type { AllowanceJwtPayload, Env, SessionJwtPayload, Tier } from "./types";
+import type { TrackedD1 } from "./db";
+import { loadPolicy } from "./quotas";
+import { MAX_CHAT_BODY_BYTES } from "./request-json";
+import type { Env, SessionJwtPayload } from "./types";
 
 const MIGRATION_IDEMPOTENCY_WINDOW_MS = 10 * 60_000;
 
@@ -73,48 +71,6 @@ export function policyQuestionLimit(configured: number): number {
   if (!Number.isSafeInteger(configured) || configured < 1)
     throw new Error("Invalid policy.maxQuestionChars");
   return Math.min(configured, MAX_CHAT_BODY_BYTES);
-}
-
-export async function verifyAllowanceToken(
-  env: Pick<Env, "ALLOWANCE_JWT_SECRET">,
-  db: TrackedD1,
-  allowanceToken: string | null | undefined,
-  expectedBrowserId: string,
-  nowMs = Date.now(),
-): Promise<AllowanceJwtPayload | null> {
-  const payload = await verifyHs256Jwt<AllowanceJwtPayload>(
-    env.ALLOWANCE_JWT_SECRET,
-    allowanceToken,
-    nowMs,
-  );
-  if (!payload || payload.browserId !== expectedBrowserId || !Number.isSafeInteger(payload.exp)) {
-    return null;
-  }
-  const limit = payload.maxQuestionChars;
-  if (
-    limit !== undefined &&
-    (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_CHAT_BODY_BYTES)
-  ) {
-    return null;
-  }
-  if (payload.typ === "allowance") {
-    // Pre-migration authenticated allowances had a revocable sid. Only guest tokens carry over.
-    return payload.tier === "guest" &&
-      !("sid" in payload) &&
-      !("tgId" in payload) &&
-      !("tgName" in payload)
-      ? payload
-      : null;
-  }
-  if (
-    payload.typ !== "account_allowance_v2" ||
-    typeof payload.tgId !== "number" ||
-    !Number.isSafeInteger(payload.tgId) ||
-    payload.tgId <= 0
-  ) {
-    return null;
-  }
-  return { ...payload, tier: await loadAccountTier(db, payload.tgId) };
 }
 
 export interface TurnstileVerifyResult {
@@ -365,103 +321,6 @@ export async function handleTelegramLogin(
       tier,
       user: { id: verified.telegramId, name: verified.telegramName },
       expiresAt: exp * 1000,
-    },
-  };
-}
-
-export async function handleAllowance(
-  env: Env,
-  db: TrackedD1,
-  request: Request,
-  body: {
-    turnstileToken?: string;
-    sessionToken?: string;
-    browserToken?: string;
-    fingerprint?: string;
-  },
-  options: {
-    nowMs?: number;
-    turnstileVerifier?: (token: string, ip: string) => Promise<TurnstileVerifyResult>;
-  } = {},
-): Promise<{ status: number; body: Record<string, unknown> }> {
-  const nowMs = options.nowMs ?? Date.now();
-  const visitorIp = (
-    request.headers.get("CF-Connecting-IP") ??
-    request.headers.get("X-Forwarded-For") ??
-    ""
-  )
-    .split(",")[0]!
-    .trim();
-  const ipAddress = normalizeIpAddress(visitorIp);
-  const fingerprint =
-    typeof body.fingerprint === "string" ? body.fingerprint.trim().slice(0, 128) : "";
-
-  const storageToken = body.browserToken ?? request.headers.get("X-Browser-Token");
-  const btCheck = await resolveBrowserToken(env.BROWSER_TOKEN_SECRET, storageToken);
-
-  // Turnstile verification is always required to issue a fresh 30-min allowanceToken (and to mint a new browserToken)
-  const verifier =
-    options.turnstileVerifier ?? ((tok: string, ip: string) => verifyTurnstileToken(env, tok, ip));
-
-  const tsResult = await verifier(body.turnstileToken ?? "", visitorIp);
-  if (!tsResult.ok) {
-    return {
-      status: 403,
-      body: {
-        code: "turnstile_failed",
-        message: "Turnstile verification failed",
-        reason: tsResult.reason,
-      },
-    };
-  }
-
-  const { browserId, browserToken } =
-    btCheck.status === "missing" ? await mintBrowserToken(env.BROWSER_TOKEN_SECRET) : btCheck;
-
-  // Resolve optional authenticated session
-  const session = await verifyActiveSession(env, body.sessionToken, browserId, nowMs);
-  const tier: Tier = session ? await loadAccountTier(db, session.telegramId) : "guest";
-
-  const policy = await loadPolicy(db);
-  const maxQuestionChars = policyQuestionLimit(policy.maxQuestionChars);
-  const allowanceExpMs = Math.min(nowMs + policy.allowanceTtlMs, session?.expiresAt ?? Infinity);
-
-  const allowanceToken = await signHs256Jwt<AllowanceJwtPayload>(env.ALLOWANCE_JWT_SECRET, {
-    typ: session ? "account_allowance_v2" : "allowance",
-    browserId,
-    ...(session ? { tgId: session.telegramId, tgName: session.telegramName } : {}),
-    tier,
-    ip: ipAddress,
-    fp: fingerprint,
-    maxQuestionChars,
-    iat: Math.floor(nowMs / 1000),
-    exp: Math.floor(allowanceExpMs / 1000),
-  });
-
-  // Informational quota/budget check (does not check 1-minute burst or reserve budget)
-  const axes = { tier, telegramId: session?.telegramId ?? null, browserId, ipAddress, fingerprint };
-  const checks = { checkConcurrency: false, checkRateLimit: false };
-  let evalRes = await evaluateQuotasAndBudgets(db, policy, axes, nowMs, checks);
-  // A continued thread may qualify for the low route. Admission selects its final route.
-  if (evalRes.bucket !== "low" && evalRes.block?.code === "global_budget_exceeded") {
-    const low = await evaluateQuotasAndBudgets(db, policy, axes, nowMs, {
-      ...checks,
-      forceLow: true,
-    });
-    if (low.allowed) evalRes = { ...evalRes, allowed: true, block: null };
-  }
-
-  return {
-    status: 200,
-    body: {
-      browserToken,
-      allowanceToken,
-      allowanceExpiresAt: allowanceExpMs,
-      maxQuestionChars,
-      tier,
-      user: session ? { id: session.telegramId, name: session.telegramName } : null,
-      degraded: evalRes.degraded,
-      block: evalRes.block,
     },
   };
 }

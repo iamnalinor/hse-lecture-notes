@@ -32,32 +32,57 @@ const buildHeaders = (shouldSendSession: boolean, extra?: Record<string, string>
   return headers;
 };
 
+export type ApiResult = {
+  readonly data: unknown;
+  readonly ok: boolean;
+  /** `Retry-After` of a refusal in seconds, when the server sent a number. */
+  readonly retryAfterSec: null | number;
+  readonly status: number;
+};
+
+type ApiOptions = {
+  /**
+  `include` for a call whose response sets or needs a first-party cookie (`/v1/allowance` plants the
+  one the eJudge relay reads). Every other call keeps `omit`: it must not depend on cookie state.
+  */
+  readonly credentials?: RequestCredentials;
+  readonly shouldSendSession?: boolean;
+};
+
+const retryAfterSeconds = (response: Response): null | number => {
+  const header = response.headers.get("Retry-After");
+  return header !== null && /^\d+$/u.test(header) ? Number(header) : null;
+};
+
 export const apiJson = async (
   path: string,
   init: RequestInit,
-  { shouldSendSession = true } = {},
-): Promise<{ readonly data: unknown; readonly ok: boolean; readonly status: number }> => {
+  { credentials = "omit", shouldSendSession = true }: ApiOptions = {},
+): Promise<ApiResult> => {
   const { apiUrl } = getChatEnvConfig();
   const response = await fetch(`${apiUrl}${path}`, {
     ...init,
-    credentials: "omit",
+    credentials,
     signal: init.signal ?? AbortSignal.timeout(30_000),
     headers: buildHeaders(shouldSendSession, init.headers as Record<string, string> | undefined),
   });
+  const retryAfterSec = retryAfterSeconds(response);
   try {
     const data: unknown = await response.json();
-    return { data, ok: response.ok, status: response.status };
+    return { data, ok: response.ok, retryAfterSec, status: response.status };
   } catch {
-    return { data: {}, ok: response.ok, status: response.status };
+    return { data: {}, ok: response.ok, retryAfterSec, status: response.status };
   }
 };
 
 /**
 The server's own explanation of a failed call: message, then code, HTTP status and detail. A body
 without a message (a proxy page, an old Worker) still names the status, so nothing is a bare "500".
+A rate limit adds the time the server asks to wait.
 */
 export const describeApiFailure = (res: {
   readonly data: unknown;
+  readonly retryAfterSec: null | number;
   readonly status: number;
 }): string => {
   const body = (typeof res.data === "object" && res.data !== null ? res.data : {}) as Record<
@@ -69,7 +94,11 @@ export const describeApiFailure = (res: {
   const code = text("code");
   const detail = text("detail");
   const status = `HTTP ${String(res.status)}`;
-  const meta = [code, detail === undefined ? status : `${status}: ${detail}`]
+  const wait =
+    res.status === 429 && res.retryAfterSec !== null && res.retryAfterSec > 0
+      ? `повтори через ${String(res.retryAfterSec)} с`
+      : undefined;
+  const meta = [code, detail === undefined ? status : `${status}: ${detail}`, wait]
     .filter((part) => part !== undefined)
     .join(", ");
   const message = text("message");

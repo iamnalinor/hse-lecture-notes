@@ -7,7 +7,7 @@ import {
 } from "#web/domain/chat/model.ts";
 
 import { awaitWithSignal } from "./abort.ts";
-import { apiJson, describeApiFailure, getChatEnvConfig } from "./http.ts";
+import { apiJson, type ApiResult, describeApiFailure, getChatEnvConfig } from "./http.ts";
 import { parseAllowanceResponse } from "./response-schemas.ts";
 import {
   assertSameSession,
@@ -36,6 +36,34 @@ export type AllowanceResponse = {
 
 export type ChatAccess = Omit<AllowanceResponse, "degraded"> & {
   readonly degraded: ChatDegraded | null;
+};
+
+/**
+The server's last refusal to check this browser and the moment asking again can succeed. Until then
+another attempt would only run Turnstile to be refused again.
+*/
+const rateLimit: { data: unknown; until: number } = { data: {}, until: 0 };
+
+/** The server's own explanation of the refusal, with the time still to wait. */
+const describeRateLimit = (retryAfterSec: number): string =>
+  describeApiFailure({ data: rateLimit.data, retryAfterSec, status: 429 });
+
+/** Throws while the server's last refusal still stands, naming the time left to wait. */
+const assertRateLimitOver = (): void => {
+  const seconds = Math.ceil((rateLimit.until - Date.now()) / 1000);
+  if (seconds > 0) {
+    throw new Error(describeRateLimit(seconds));
+  }
+};
+
+/** A failed check is reported in the server's words; a rate limit is remembered until it is over. */
+const failAllowance = (res: ApiResult): never => {
+  if (res.status === 429 && res.retryAfterSec !== null) {
+    rateLimit.data = res.data;
+    rateLimit.until = Date.now() + res.retryAfterSec * 1000;
+    throw new Error(describeRateLimit(res.retryAfterSec));
+  }
+  throw new Error(describeApiFailure(res));
 };
 
 const readCachedAccess = (): ChatAccess | null => {
@@ -74,17 +102,22 @@ const postAllowance = async (context: AccessContext) => {
   context.signal.throwIfAborted();
   assertSameSession(context.sessionToken);
   const auth = readStoredAuth();
-  const res = await apiJson("/v1/allowance", {
-    body: JSON.stringify({
-      browserToken: auth.browserToken ?? undefined,
-      fingerprint,
-      sessionToken: auth.sessionToken ?? undefined,
-      turnstileToken: token,
-    }),
-    headers: { "Content-Type": "application/json" },
-    method: "POST",
-    signal: context.signal,
-  });
+  // The response plants the first-party cookie of the eJudge relay: the browser has to keep it.
+  const res = await apiJson(
+    "/v1/allowance",
+    {
+      body: JSON.stringify({
+        browserToken: auth.browserToken ?? undefined,
+        fingerprint,
+        sessionToken: auth.sessionToken ?? undefined,
+        turnstileToken: token,
+      }),
+      headers: { "Content-Type": "application/json" },
+      method: "POST",
+      signal: context.signal,
+    },
+    { credentials: "include" },
+  );
   context.signal.throwIfAborted();
   assertSameSession(context.sessionToken);
   return res;
@@ -100,9 +133,10 @@ const refreshAllowance = async (context: AccessContext): Promise<ChatAccess> =>
       if (cached !== null) {
         return cached;
       }
+      assertRateLimitOver();
       const res = await postAllowance(context);
       if (!res.ok) {
-        throw new Error(describeApiFailure(res));
+        failAllowance(res);
       }
       const data = parseAllowanceResponse(res.data);
       const maxQuestionChars = resolveQuestionLimit(

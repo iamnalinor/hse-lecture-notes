@@ -99,11 +99,12 @@ async function admitSend(
       {
         env,
         axes: {
-          tier: r.allowance.tier,
-          telegramId: r.allowance.tgId ?? null,
+          tier: r.identity.tier,
+          telegramId: r.identity.telegramId,
           browserId: r.browserId,
-          ipAddress: r.clientIp || r.allowance.ip,
-          fingerprint: r.allowance.fp,
+          // The address of this request. The allowance stores none: a phone changes networks.
+          ipAddress: r.clientIp,
+          fingerprint: r.identity.fingerprint,
         },
         clientRequestId: r.clientRequestId,
         payloadHash: r.payloadHash,
@@ -139,7 +140,7 @@ export async function postMessage(env: Env, db: TrackedD1, request: Request): Pr
   const parsed = await readSendRequest(env, db, request);
   if ("response" in parsed) return parsed.response;
   const r = parsed.value;
-  const tier = r.allowance.tier;
+  const tier = r.identity.tier;
 
   const admission = await admitSend(env, db, r);
   if ("response" in admission) return admission.response;

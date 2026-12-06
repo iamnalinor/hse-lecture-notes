@@ -1,17 +1,18 @@
 import { afterEach, expect, it, vi } from "vitest";
 
-import { openChatMessageStream } from "#web/api/chat/stream.ts";
+import { openChatMessageStream, type SendChatParams } from "#web/api/chat/stream.ts";
 
 import { seedChatAuth } from "../../support/chat-auth.ts";
 
 afterEach(() => vi.unstubAllGlobals());
 
-const params = {
+const params: SendChatParams = {
   allowanceToken: "a",
   browserToken: "b",
   clientRequestId: "q",
   course: "",
   docId: "",
+  sessionToken: null,
   text: "q",
   threadId: "t",
   quote: null,
@@ -49,7 +50,7 @@ const encoder = new TextEncoder();
 const lines = (...frames: readonly unknown[]) =>
   `${frames.map((frame) => JSON.stringify(frame)).join("\n")}\n`;
 
-const start = () => {
+const start = (changes: Partial<SendChatParams> = {}) => {
   const transport = new TransformStream<Uint8Array, Uint8Array>();
   const writer = transport.writable.getWriter();
   const post = vi
@@ -58,7 +59,7 @@ const start = () => {
     .mockResolvedValue(new Response(null, { status: 204 }));
   vi.stubGlobal("fetch", post);
   const listeners = callbacks();
-  const stream = openChatMessageStream(api, params, listeners);
+  const stream = openChatMessageStream(api, { ...params, ...changes }, listeners);
   const write = async (...frames: readonly unknown[]) => {
     await writer.write(encoder.encode(lines(...frames)));
   };
@@ -95,6 +96,25 @@ it("posts one send and reads NDJSON across split UTF-8 and frame boundaries", as
     );
   });
   expect(listeners.onDelta).toHaveBeenCalledExactlyOnceWith("Я");
+});
+
+it("states the session with every question: the stored token for an account, null for a guest", () => {
+  seedChatAuth({ browserToken: "b", sessionToken: "stored-session" });
+  try {
+    const { post } = start({ sessionToken: "stored-session" });
+    expect(JSON.parse(post.mock.calls[0]?.[1]?.body as string)).toMatchObject({
+      sessionToken: "stored-session",
+      type: "send",
+    });
+  } finally {
+    localStorage.removeItem("hse_chat_auth");
+  }
+  // A guest's frame says so explicitly: without the field the server takes it for an old page.
+  const { post } = start();
+  expect(JSON.parse(post.mock.calls[0]?.[1]?.body as string)).toMatchObject({
+    sessionToken: null,
+    type: "send",
+  });
 });
 
 it("queues stop before meta, authenticates it once, and keeps reading until stopped done", async () => {

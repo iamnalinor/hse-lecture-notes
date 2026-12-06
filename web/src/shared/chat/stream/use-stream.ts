@@ -43,13 +43,17 @@ const connectStream = (
           args.retryMessage === undefined || args.retryMessage.runId === null
             ? null
             : args.retryMessage.id,
+        // Read now: the account may have changed while the allowance was being checked.
+        sessionToken: readStoredAuth().sessionToken,
         text: args.text,
         threadId: args.activeThreadId,
       },
       {
         ...callbacks,
         onError: (error) => {
-          if (error.code === "allowance_expired") {
+          // The next question renews what the server rejected. For an ended session that renewal
+          // is also what makes the server retire it, as it does for the history loader.
+          if (error.code === "allowance_expired" || error.code === "session_expired") {
             void invalidateAllowance(allowance.allowanceToken);
           }
           callbacks.onError(error);

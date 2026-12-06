@@ -29,6 +29,33 @@
   "ai": {
     "binding": "AI"
   },
+  // Counters kept by Cloudflare in each location: approximate (a burst can overshoot), no table.
+  // `namespace_id` is a positive integer unique in the account; bindings that share one share
+  // counters, even across Workers. Each number lives only here, next to its reason (`src/rate-limit/`).
+  "ratelimits": [
+    {
+      // POST /v1/allowance by network key (IPv4 /32, IPv6 /48). Turnstile is the real gate; this
+      // only stops a scripted flood of siteverify calls. A browser asks once per 30 minutes, so a
+      // lecture audience behind one NAT stays well below 30 a minute.
+      "name": "RL_ALLOWANCE_NET",
+      "namespace_id": "2070001",
+      "simple": { "limit": 30, "period": 60 }
+    },
+    {
+      // eJudge relay by the browserId of the captcha allowance. libcurl.js keeps several parallel
+      // TLS sockets and F5 reconnects them all: 60 a minute never stops one browser.
+      "name": "RL_WS_BROWSER",
+      "namespace_id": "2070002",
+      "simple": { "limit": 60, "period": 60 }
+    },
+    {
+      // eJudge relay by network key: ten browsers' full allowance for one NAT (a dorm or a lecture
+      // hall on a test day), without letting a single network flood the relay.
+      "name": "RL_WS_NET",
+      "namespace_id": "2070003",
+      "simple": { "limit": 600, "period": 60 }
+    }
+  ],
   "durable_objects": {
     "bindings": [
       {

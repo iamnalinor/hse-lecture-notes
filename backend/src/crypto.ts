@@ -84,6 +84,11 @@ export async function mintBrowserToken(
   };
 }
 
+/** The shape of every id `mintBrowserToken` issues; a claim must have it to be used as a key. */
+export function isBrowserId(value: unknown): value is string {
+  return typeof value === "string" && value.length >= 8 && value.length <= 128;
+}
+
 export async function verifyBrowserToken(
   secret: string,
   token: string | null | undefined,
@@ -93,7 +98,7 @@ export async function verifyBrowserToken(
   if (dot <= 0 || dot !== token.lastIndexOf(".")) return null;
   const browserId = token.slice(0, dot);
   const sig = token.slice(dot + 1);
-  if (browserId.length < 8 || browserId.length > 128 || sig.length < 16) return null;
+  if (!isBrowserId(browserId) || sig.length < 16) return null;
   const ok = await hmacVerifyBase64Url(secret, browserId, sig);
   if (!ok) return null;
   return { browserId, browserToken: token };
@@ -243,29 +248,4 @@ export async function verifyRs256JwtWithJwks<T extends Record<string, unknown>>(
     }
   }
   return null;
-}
-
-// =============================================================================
-// IP normalization (IPv4 as-is, IPv6 normalized to /64 prefix)
-// =============================================================================
-
-export function normalizeIpAddress(rawIp: string | null | undefined): string {
-  if (!rawIp) return "0.0.0.0";
-  const ip = rawIp.trim().split(",")[0]!.trim();
-  if (!ip) return "0.0.0.0";
-  if (!ip.includes(":")) return ip; // IPv4
-
-  // Expand IPv6 and keep /64 prefix (first 4 hextets)
-  const parts = ip.toLowerCase().split("::");
-  let hextets: string[];
-  if (parts.length === 2) {
-    const left = parts[0] ? parts[0].split(":") : [];
-    const right = parts[1] ? parts[1].split(":") : [];
-    const missing = Math.max(0, 8 - (left.length + right.length));
-    hextets = [...left, ...Array<string>(missing).fill("0"), ...right];
-  } else {
-    hextets = ip.toLowerCase().split(":");
-  }
-  const prefix = hextets.slice(0, 4).map((h) => h.padStart(4, "0"));
-  return `${prefix.join(":")}::/64`;
 }

@@ -887,6 +887,83 @@ it("shows the signed-in account while browser verification is pending and after 
   expect(chat.current.isLoginBusy).toBe(false);
 });
 
+it("states the stored session with every question and renews the allowance when the server rejects it", async () => {
+  const account = { id: 4, name: "Читатель" };
+  seedChatAuth({
+    allowanceExpiresAt: Date.now() + 120_000,
+    allowanceToken: allowance.allowanceToken,
+    browserToken: "browser",
+    sessionToken: "expired",
+    tier: "student",
+    user: account,
+  });
+  vi.mocked(ensureChatAllowance).mockResolvedValue({
+    ...allowance,
+    tier: "student",
+    user: account,
+  });
+  const chat = mount();
+  act(() => {
+    chat.current.toggle();
+  });
+  await waitFor(() => {
+    expect(chat.current.isThreadLoading).toBe(false);
+  });
+  await act(() => chat.current.send("Вопрос"));
+  expect(openChatMessageStream).toHaveBeenCalledExactlyOnceWith(
+    "https://example.test",
+    expect.objectContaining({ sessionToken: "expired", text: "Вопрос" }),
+    expect.anything(),
+  );
+  expect(chat.current.user).toEqual(account);
+  const message = "Сессия истекла. Отправь вопрос еще раз как гость или войди заново.";
+  act(() => {
+    vi.mocked(openChatMessageStream).mock.calls[0]?.[2].onError({
+      code: "session_expired",
+      message,
+    });
+  });
+  // The failed question stays on screen with the server's reason; the allowance alone is dropped,
+  // so the next question makes the server settle the session as it does for the history loader.
+  await waitFor(() => {
+    expect(readStoredAuth()).toMatchObject({
+      allowanceExpiresAt: 0,
+      allowanceToken: null,
+      browserToken: "browser",
+      sessionToken: "expired",
+      tier: "student",
+      user: account,
+    });
+  });
+  expect(chat.current.isStreaming).toBe(false);
+  expect(chat.current.messages.at(-1)).toMatchObject({
+    role: "assistant",
+    status: "error",
+    errorMessage: message,
+  });
+  await act(() => chat.current.send("Вопрос"));
+  expect(ensureChatAllowance).toHaveBeenCalledTimes(2);
+  expect(vi.mocked(openChatMessageStream).mock.calls.at(-1)?.[1]).toMatchObject({
+    sessionToken: "expired",
+  });
+});
+
+it("sends a guest's question with an explicit null session", async () => {
+  seedChatAuth({ browserToken: "browser" });
+  const chat = mount();
+  act(() => {
+    chat.current.toggle();
+  });
+  await waitFor(() => {
+    expect(chat.current.isThreadLoading).toBe(false);
+  });
+  await act(() => chat.current.send("Вопрос"));
+  expect(vi.mocked(openChatMessageStream).mock.calls[0]?.[1]).toMatchObject({
+    sessionToken: null,
+    text: "Вопрос",
+  });
+});
+
 it("retries the unsent question after a rate limit with only retryAfterSec", async () => {
   vi.useFakeTimers();
   try {

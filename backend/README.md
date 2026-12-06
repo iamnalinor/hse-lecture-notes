@@ -7,10 +7,39 @@ Address: `https://hse-api.nalinor.dev` (custom domain in the `nalinor.dev` zone,
 ## Architecture
 
 - **HTTP Worker (`src/index.ts`)**: `/v1/health`, `/v1/auth/telegram`, `/v1/allowance`, `/v1/thread`, `/v1/runs/:runId/status`.
-- **Streaming chat**: `POST /v1/messages` accepts one JSON send command. The HTTP Worker verifies the browser and allowance, validates the question and atomically checks quota and idempotency before creating a `ChatRunner`. Question length is fixed when the allowance is issued. Changes to that limit take effect on its next renewal. Rejections return a non-2xx JSON error. An admitted response streams newline-delimited JSON (`application/x-ndjson`). Existing pages using WebSocket receive an update notice.
+- **Streaming chat**: `POST /v1/messages` accepts one JSON send command. The HTTP Worker verifies the browser, the allowance and the session, validates the question against the policy in force and atomically checks quota and idempotency before creating a `ChatRunner`. Rejections return a non-2xx JSON error. An admitted response streams newline-delimited JSON (`application/x-ndjson`). Existing pages using WebSocket receive an update notice.
 - **SQLite-backed Durable Object (`ChatRunner`)**: Each admitted run has a named object that owns generation for up to 90 seconds. Detaching the HTTP stream leaves generation running. `POST /v1/runs/:runId/stop` checks the same browser/session ownership as the status endpoint and explicitly stops the provider. A duplicate client request returns the existing run for recovery.
 - **D1 (`hse-lecture-notes`)**: schema in `migrations/` (hourly O(1) budget buckets, quotas, threads, messages, FTS5 course materials).
 - **Vectorize (`hse-course-blocks`, 1024 dim cosine) + Workers AI (`@cf/baai/bge-m3`)**: semantic search with automatic fallback to FTS5.
+- **Rate limit bindings** (`ratelimits` in `wrangler.jsonc`): counters kept by Cloudflare, see [Access](#access-turnstile-allowance-session-and-rate-limits).
+
+## Access: Turnstile allowance, session and rate limits
+
+`POST /v1/allowance` is gated by Cloudflare Turnstile and answers with:
+
+- **`browserToken`**: the signed id of this browser, kept by the site in `localStorage`. It owns guest threads and runs.
+- **`allowanceToken`** (`typ: "captcha_allowance"`): proof that this browser passed Turnstile, valid for `policy.allowanceTtlMs` (30 minutes). It carries `browserId`, `iat`, `exp` and the browser fingerprint `fp` that the chat's guest quotas count on. It names no account and stores no address.
+- **The account of this response** (`tier`, `user`): read from the `sessionToken` at that moment. Only the response describes the account, never the allowance.
+
+Every response also sets the first-party cookie `hse_allowance=<allowanceToken>; HttpOnly; Secure; SameSite=Lax; Path=/v1/ejudge/ws; Max-Age=<TTL>`. The site and the API share `nalinor.dev`, so the browser attaches it to the eJudge relay's WebSocket upgrade by itself: no token in a URL (request URLs are traced) and no extra round trip. The cookie is scoped to the relay path and never travels with chat requests. `Secure` is omitted only for plain HTTP on loopback (`wrangler dev`, E2E). CORS answers name the one origin that asked and allow credentials, never `*`, so the site calls `/v1/allowance` with `credentials: "include"`.
+
+`/v1/messages` takes the account from the request, never from the allowance. A `send` frame states its `sessionToken`, a string or `null` for a guest, and the Worker reads the tier from the database then. A frame without the field comes from a page older than the allowance and is refused with `client_update_required`; a session that no longer verifies answers `session_expired` and is never silently turned into a guest.
+
+Consumers outside the chat verify an allowance with `verifyCaptchaAllowance` (`src/captcha-allowance.ts`), which accepts `typ: "captcha_allowance"` only, and read it from the upgrade request with `readAllowanceCookie` (`src/allowance-cookie.ts`). `verifyAllowanceToken` is the chat's check; until 2027-01-15 it also accepts the two types issued earlier (`allowance`, `account_allowance_v2`), which expire on their own within 30 minutes.
+
+A change to this contract is deployed backend first and then the site. A page loaded before the deploy keeps working while its old allowance lasts (30 minutes at most); the one it gets next carries no session field in its frames, and the page is then told to reload.
+
+### Rate limits
+
+Counters are Workers rate limit bindings (`ratelimits` in `wrangler.jsonc`); no table is involved. Cloudflare keeps them per location and approximately, so a burst can overshoot. The binding cannot say when its window ends, so a refusal is `429` with `Retry-After: 60` and `{ code: "rate_limited", retryAfterSec: 60 }`. A missing binding throws instead of letting the request through.
+
+| Binding            | Counts                                             | Limit        | Why                                                                                                              |
+| ------------------ | -------------------------------------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `RL_ALLOWANCE_NET` | `POST /v1/allowance`, by network                   | 30 / minute  | Turnstile is the real gate; this stops a scripted flood of siteverify calls. A browser asks once per 30 minutes. |
+| `RL_WS_BROWSER`    | Relay connections, by `browserId` of the allowance | 60 / minute  | One browser reconnects several parallel TLS sockets after `F5`.                                                  |
+| `RL_WS_NET`        | Relay connections, by network                      | 600 / minute | Ten browsers' full allowance behind one NAT (a dorm or a lecture hall).                                          |
+
+`networkKey` (`src/rate-limit/network-key.ts`) groups requests by network: one IPv4 address (`v4:a.b.c.d`), one IPv6 `/48`, and an IPv4-mapped IPv6 address as the IPv4 address it carries. An address that cannot be parsed shares the key `unknown` and is limited together. The address is always the request's own `CF-Connecting-IP` (`clientIp` in `src/ip-address.ts`); `X-Forwarded-For` decides nothing. `checkWsLimits` (`src/rate-limit/ws-limits.ts`) applies the browser counter first, so one browser's refusal leaves the budget of everyone behind the same NAT untouched. To change a number, change `wrangler.jsonc`: its `namespace_id` is a positive integer unique in the account, and bindings that share one share counters.
 
 ## Model configuration
 
@@ -102,7 +131,7 @@ bun run admin status --remote
 
 After Telegram login, the browser stores a signed site token. The Worker checks its signature, expiry and browser ID. Switching accounts replaces the local token after the new login succeeds.
 
-Authenticated accounts without a row in `telegram_account_tiers` use `default` (low bucket only). Assigned `student` and `extended` accounts have separate high and low limits over a rolling 24-hour window: configured priority buckets are used first, then high and low. Unauthenticated visitors remain `guest`. Limits are read from the database policy, independently for each tier. Tier changes apply to existing sessions and allowance tokens on their next request.
+Authenticated accounts without a row in `telegram_account_tiers` use `default` (low bucket only). Assigned `student` and `extended` accounts have separate high and low limits over a rolling 24-hour window: configured priority buckets are used first, then high and low. Unauthenticated visitors remain `guest`. Limits are read from the database policy, independently for each tier. Tier changes apply to existing sessions on their next request: the chat reads the tier when the question arrives, never from the allowance.
 
 Roster sync replaces only student assignments created by roster sync. It preserves manually assigned tiers, including `extended`. Use `set-tier` to change or remove a manual assignment. Telegram IDs and private policy values must never be committed.
 

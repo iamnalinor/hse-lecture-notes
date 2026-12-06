@@ -16,6 +16,20 @@ execFileSync("bunx", ["wrangler", "deploy", "--dry-run", "--outdir", directory],
   env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
 });
 
+/** The rate limit bindings of `wrangler.jsonc`; local Miniflare keeps their counters in memory. */
+const rateLimits = async () => {
+  const config = await readFile("wrangler.jsonc", "utf8");
+  const block = config.slice(config.indexOf('"ratelimits"'));
+  const json = block
+    .slice(block.indexOf("["), block.indexOf("]") + 1)
+    .split("\n")
+    .filter((line) => !/^\s*\/\//u.test(line))
+    .join("\n");
+  return Object.fromEntries(
+    JSON.parse(json).map(({ name, namespace_id, simple }) => [name, { namespace_id, simple }]),
+  );
+};
+
 let providerCalls = 0;
 let pauseProvider = null;
 const modelInputs = [];
@@ -31,6 +45,7 @@ const options = {
   d1Databases: ["DB"],
   r2Buckets: ["ARCHIVE_BUCKET"],
   durableObjects: { CHAT_RUNNER: { className: "ChatRunner", useSQLite: true } },
+  ratelimits: await rateLimits(),
   bindings: {
     ALLOWED_ORIGINS: origin,
     TURNSTILE_EXPECTED_HOSTNAMES: "site.test",
@@ -151,16 +166,31 @@ try {
     .prepare("INSERT INTO service_config (key, value_json, updated_at) VALUES ('policy', ?, ?)")
     .bind(await readFile("policy.json", "utf8"), Date.now())
     .run();
-  const allowance = (token, browserToken) =>
-    request("/v1/allowance", {
+  let allowanceCalls = 0;
+  const allowance = (token, browserToken) => {
+    allowanceCalls++;
+    return request("/v1/allowance", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ turnstileToken: token, browserToken }),
     });
+  };
   assert.equal((await allowance("rejected")).status, 403);
   const issued = await allowance("local-challenge");
   assert.equal(issued.status, 200);
   const { browserToken, allowanceToken, maxQuestionChars } = await issued.json();
+  // The relay's copy of the allowance travels as a first-party cookie scoped to the relay path.
+  assert.equal(
+    issued.headers.get("Set-Cookie"),
+    `hse_allowance=${allowanceToken}; HttpOnly; Secure; SameSite=Lax; Path=/v1/ejudge/ws; Max-Age=1800`,
+  );
+  // A credentialed call is only exposed to the one origin that asked, never to `*`.
+  assert.equal(issued.headers.get("Access-Control-Allow-Credentials"), "true");
+  assert.equal(issued.headers.get("Access-Control-Allow-Origin"), origin);
+  const preflight = await request("/v1/allowance", { method: "OPTIONS" });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get("Access-Control-Allow-Credentials"), "true");
+  assert.equal(preflight.headers.get("Access-Control-Allow-Origin"), origin);
   const frame = {
     type: "send",
     course: "",
@@ -169,6 +199,8 @@ try {
     clientRequestId: "workerd-1",
     browserToken,
     allowanceToken,
+    // A current page states its session; `null` is a guest's.
+    sessionToken: null,
   };
   const legacy = await request("/v1/messages", { headers: { upgrade: "websocket" } });
   assert.equal(legacy.status, 101);
@@ -213,12 +245,21 @@ try {
   assert.equal(limited.code, "question_too_long");
   assert.match(limited.message, /17/);
   assert.equal("maxQuestionChars" in limited, false);
+  assert.equal(providerCalls, 0);
+  // The allowance fixes no limit: a question is checked against the policy in force when it arrives.
   await setQuestionLimit(maxQuestionChars);
-  assert.equal((await connect(limitedFrame, "error")).code, "question_too_long");
   const raised = await (await allowance("local-challenge", browserToken)).json();
   assert.equal(raised.maxQuestionChars, maxQuestionChars);
-  await setQuestionLimit(17);
-  assert.equal(providerCalls, 0);
+  // A frame without the session field comes from a page older than the allowance.
+  const { sessionToken, ...oldPage } = frame;
+  const outdated = await connect({ ...oldPage, clientRequestId: "old-page" }, "error");
+  assert.equal(outdated.code, "client_update_required");
+  assert.match(outdated.message, /Обнови страницу/);
+  const namedSession = await connect(
+    { ...frame, clientRequestId: "unknown-session", sessionToken: "not-a-session" },
+    "error",
+  );
+  assert.equal(namedSession.code, "session_expired");
 
   const quote = { label: "Конспект", tex: "Пример из исходной версии." };
   await db
@@ -299,6 +340,16 @@ try {
   );
   assert.equal(denied.code, "thread_not_found");
   assert.equal(providerCalls, 1);
+  // Every request here shares one (unknown) network key: the 31st browser check in a minute is
+  // refused with the wait, before Turnstile, and sets no cookie.
+  while (allowanceCalls < 30) {
+    assert.equal((await allowance("local-challenge")).status, 200);
+  }
+  const limitedBrowser = await allowance("local-challenge");
+  assert.equal(limitedBrowser.status, 429);
+  assert.equal(limitedBrowser.headers.get("Retry-After"), "60");
+  assert.equal(limitedBrowser.headers.get("Set-Cookie"), null);
+  assert.equal((await limitedBrowser.json()).code, "rate_limited");
   const retried = await connect(retry, "done");
   assert.equal(retried.type, "done", JSON.stringify(retried));
   assert.equal(retried.status, "done");

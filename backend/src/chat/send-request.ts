@@ -1,16 +1,15 @@
-import { resolveBrowserToken, verifyAllowanceToken } from "../auth";
-import { normalizeIpAddress, sha256Hex } from "../crypto";
 import type { TrackedD1 } from "../db";
+import type { ClientChatCommand, Env, QuotePayload, ServicePolicy } from "../types";
+
+import { resolveBrowserToken } from "../auth";
+import { verifyAllowanceToken } from "../captcha-allowance";
+import { sha256Hex } from "../crypto";
+import { clientIp, normalizeIpAddress } from "../ip-address";
 import { loadPolicy } from "../quotas";
 import { MAX_CHAT_BODY_BYTES, readBoundedText } from "../request-json";
-import type {
-  AllowanceJwtPayload,
-  ClientChatCommand,
-  Env,
-  QuotePayload,
-  ServicePolicy,
-} from "../types";
+
 import { parseClientFrame } from "./client-frame";
+import { type ChatIdentity, type ChatIdentityRefusal, resolveChatIdentity } from "./chat-identity";
 import { messageError } from "./message-error";
 
 /** A `send` command that has been read, authenticated and normalized, ready to be admitted. */
@@ -18,7 +17,8 @@ export interface SendRequest {
   frame: Extract<ClientChatCommand, { type: "send" }>;
   bodyBytes: number;
   browserId: string;
-  allowance: AllowanceJwtPayload;
+  /** The account of this request: the session for a current allowance, the token for a legacy one. */
+  identity: ChatIdentity;
   policy: ServicePolicy;
   clientIp: string;
   questionText: string;
@@ -98,15 +98,27 @@ function hashPayload(
   );
 }
 
-export async function readSendRequest(
+/** A verified allowance that still cannot name its account: the page must reload, or the session is gone. */
+function identityRefusal(refusal: ChatIdentityRefusal): Response {
+  return refusal === "session_expired"
+    ? messageError(
+        401,
+        "session_expired",
+        "Сессия истекла. Отправь вопрос еще раз как гость или войди заново.",
+      )
+    : messageError(
+        400,
+        "client_update_required",
+        "Обнови страницу, чтобы отправить вопрос в чат. Перед обновлением скопируй текст вопроса.",
+      );
+}
+
+/** Browser token, allowance and session of a `send` command, each checked before the next. */
+async function authenticateSend(
   env: Env,
   db: TrackedD1,
-  request: Request,
-): Promise<Parsed<SendRequest>> {
-  const command = await readSendCommand(request);
-  if ("response" in command) return command;
-  const { frame, bodyBytes } = command.value;
-
+  frame: SendRequest["frame"],
+): Promise<Parsed<{ browserId: string; identity: ChatIdentity }>> {
   const btCheck = await resolveBrowserToken(env.BROWSER_TOKEN_SECRET, frame.browserToken);
   if (btCheck.status === "missing")
     return { response: messageError(401, "browser_token_required", "Подтверди доступ к чату.") };
@@ -115,10 +127,31 @@ export async function readSendRequest(
     return {
       response: messageError(401, "allowance_expired", "Пропуск в чат истек. Попробуй еще раз."),
     };
+  const identity = await resolveChatIdentity({
+    allowance,
+    db,
+    env,
+    sessionToken: frame.sessionToken,
+  });
+  return typeof identity === "string"
+    ? { response: identityRefusal(identity) }
+    : { value: { browserId: btCheck.browserId, identity } };
+}
+
+export async function readSendRequest(
+  env: Env,
+  db: TrackedD1,
+  request: Request,
+): Promise<Parsed<SendRequest>> {
+  const command = await readSendCommand(request);
+  if ("response" in command) return command;
+  const { frame, bodyBytes } = command.value;
+  const auth = await authenticateSend(env, db, frame);
+  if ("response" in auth) {
+    return auth;
+  }
   const policy = await loadPolicy(db);
-  const clientIp = normalizeIpAddress(
-    request.headers.get("CF-Connecting-IP") ?? request.headers.get("X-Forwarded-For"),
-  );
+  const requestIp = normalizeIpAddress(clientIp(request));
   const questionText = frame.text.trim();
   const course = frame.course.trim();
   const docId = frame.docId.trim();
@@ -145,10 +178,10 @@ export async function readSendRequest(
     value: {
       frame,
       bodyBytes,
-      browserId: btCheck.browserId,
-      allowance,
+      browserId: auth.value.browserId,
+      identity: auth.value.identity,
       policy,
-      clientIp,
+      clientIp: requestIp,
       questionText,
       course,
       docId,

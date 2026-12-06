@@ -1,13 +1,14 @@
 import { describe, expect, test } from "bun:test";
+import { handleAllowance } from "../src/allowance-route";
 import { runArchiveBatch, type ArchiveStoragePort } from "../src/archiver";
 import {
-  handleAllowance,
   handleTelegramLogin,
   resolveBrowserToken,
-  verifyAllowanceToken,
   verifyTelegramIdToken,
   verifyTurnstileToken,
 } from "../src/auth";
+import { verifyAllowanceToken } from "../src/captcha-allowance";
+import { resolveChatIdentity } from "../src/chat/chat-identity";
 import { handleGetThread } from "../src/chat/thread-route";
 import { executeAgentRun } from "../src/chat/agent-loop";
 import { CodexAuthError, getValidCodexCredentials } from "../src/llm/codex-auth";
@@ -15,13 +16,14 @@ import { OpenAIResponsesProvider } from "../src/llm/openai-provider";
 import { CodexResponsesProvider, parseCodexSseStream } from "../src/llm/codex-provider";
 import {
   bytesToBase64Url,
+  decodeJwtUnverified,
   decryptJsonAesGcm,
   encryptJsonAesGcm,
   mintBrowserToken,
-  normalizeIpAddress,
   signHs256Jwt,
   type JwksDocument,
 } from "../src/crypto";
+import { normalizeIpAddress } from "../src/ip-address";
 import { ProxyConnectError, ResponseEofError } from "../src/llm/socks5-fetch";
 import { TrackedD1 } from "../src/db";
 import { postMessage } from "../src/chat/send-route";
@@ -49,6 +51,7 @@ import {
 } from "../src/chat/quote-validation";
 import { type Env, type LlmProvider, type ChatStreamFrame } from "../src/types";
 import { SqliteD1Shim } from "./d1-shim";
+import { fakeRateLimits } from "./rate-limit-shim";
 
 function makeTestEnv(db: D1Database): Env {
   return {
@@ -68,6 +71,7 @@ function makeTestEnv(db: D1Database): Env {
     TELEGRAM_BOT_TOKEN: "123456:test_bot_token",
     TELEGRAM_CLIENT_ID: "123456",
     OWNER_TELEGRAM_ID: "999001",
+    ...fakeRateLimits(),
   };
 }
 
@@ -102,6 +106,7 @@ test("only a newly admitted HTTP question allocates a ChatRunner", async () => {
     clientRequestId: "once",
     allowanceToken: issue.body.allowanceToken,
     browserToken: issue.body.browserToken,
+    sessionToken: null,
   };
   const send = (changes: Record<string, unknown>) =>
     postMessage(
@@ -632,10 +637,18 @@ describe("3. Explicit browserToken, Telegram OIDC, Session & Guest Migration", (
     );
     expect(allowance.status).toBe(200);
     expect(allowance.body.browserToken).toBe(browser.browserToken);
-    expect(allowance).not.toHaveProperty("setCookie");
+    // The only cookie is the relay's copy of the allowance; a browser token never becomes one.
+    const cookieHeader = allowance.headers?.get("Set-Cookie") ?? "";
+    expect([...(allowance.headers?.keys() ?? [])]).toEqual(["set-cookie"]);
+    expect(cookieHeader).toContain(
+      `hse_allowance=${String(allowance.body.allowanceToken)}; HttpOnly;`,
+    );
+    for (const secret of [browser.browserToken, legacy.browserToken]) {
+      expect(cookieHeader).not.toContain(secret);
+    }
   });
 
-  test("Telegram login migrates guest threads and running requests, and binds account allowances to the login browser", async () => {
+  test("Telegram login migrates guest threads and running requests, and binds the account to the login browser", async () => {
     const shim = new SqliteD1Shim();
     const db = new TrackedD1(shim.asD1());
     const env = makeTestEnv(shim.asD1());
@@ -802,13 +815,29 @@ describe("3. Explicit browserToken, Telegram OIDC, Session & Guest Migration", (
       );
     const loggedInAllowance = await issueAllowance(browserToken);
     const token = String(loggedInAllowance.body.allowanceToken);
-    expect(await verifyAllowanceToken(env, db, token, browserId, now + 7000)).toMatchObject({
-      tgId: 777123,
-      tier: "student",
-    });
+    // The allowance names the browser only. The account follows the session, which is bound to
+    // the browser that logged in: another browser's allowance cannot use it.
+    const allowance = await verifyAllowanceToken(env, db, token, browserId, now + 7000);
+    expect(allowance).toMatchObject({ browserId, fingerprint: "fp_1", legacy: null });
+    expect(decodeJwtUnverified(token)?.payload).not.toHaveProperty("tgId");
     expect(
       await verifyAllowanceToken(env, db, token, secondBrowser.browserId, now + 7000),
     ).toBeNull();
+    if (allowance === null) {
+      throw new Error("Missing allowance");
+    }
+    expect(await resolveChatIdentity({ env, db, allowance, sessionToken })).toMatchObject({
+      telegramId: 777123,
+      tier: "student",
+    });
+    expect(
+      await resolveChatIdentity({
+        env,
+        db,
+        allowance: { ...allowance, browserId: secondBrowser.browserId },
+        sessionToken,
+      }),
+    ).toBe("session_expired");
     expect((await issueAllowance(secondBrowser.browserToken)).body).toMatchObject({
       tier: "guest",
       user: null,
@@ -825,7 +854,9 @@ describe("3. Explicit browserToken, Telegram OIDC, Session & Guest Migration", (
       );
     expect((await history(browserToken, sessionToken)).body.thread).toMatchObject({
       id: guestAdmit.threadId,
-      messages: expect.arrayContaining([expect.objectContaining({role: "user", clientRequestId: "req-1"})]),
+      messages: expect.arrayContaining([
+        expect.objectContaining({ role: "user", clientRequestId: "req-1" }),
+      ]),
     });
     expect((await history(browserToken, null)).body.thread).toBeNull();
     expect(await history(secondBrowser.browserToken, sessionToken)).toMatchObject({
@@ -1685,34 +1716,44 @@ test.each([
   expect(result.ok).toBe(accepted);
 });
 
-test("Turnstile gets the visitor IPv6 address while allowance retains the quota prefix", async () => {
+test("Turnstile gets the visitor address, X-Forwarded-For decides nothing and the allowance stores no address", async () => {
   const shim = new SqliteD1Shim();
   const db = new TrackedD1(shim.asD1());
   const env = makeTestEnv(shim.asD1());
   const ip = "2001:db8:abcd:12::42";
-  const response = await handleAllowance(
-    env,
-    db,
-    new Request("https://example.org", {
-      headers: { "CF-Connecting-IP": ip },
-    }),
-    { turnstileToken: "t" },
-    {
-      turnstileVerifier: async (_, remoteIp) => {
-        expect(remoteIp).toBe(ip);
-        return { ok: true };
+  const seen: string[] = [];
+  const issue = async (headers: Record<string, string>) =>
+    await handleAllowance(
+      env,
+      db,
+      new Request("https://example.org", { headers }),
+      { turnstileToken: "t" },
+      {
+        turnstileVerifier: async (_, remoteIp) => {
+          seen.push(remoteIp);
+          return { ok: true };
+        },
       },
-    },
-  );
+    );
+  const response = await issue({ "CF-Connecting-IP": ip });
+  expect(seen).toEqual([ip]);
+  // Without the edge's header there is no address to pass on, whatever the client claims.
+  await issue({ "X-Forwarded-For": "203.0.113.9" });
+  expect(seen).toEqual([ip, ""]);
   const browser = await resolveBrowserToken(
     env.BROWSER_TOKEN_SECRET,
     String(response.body.browserToken),
   );
   if (browser.status !== "ok") throw Error("Missing browser");
-  expect(
-    (await verifyAllowanceToken(env, db, String(response.body.allowanceToken), browser.browserId))
-      ?.ip,
-  ).toBe("2001:0db8:abcd:0012::/64");
+  const allowance = await verifyAllowanceToken(
+    env,
+    db,
+    String(response.body.allowanceToken),
+    browser.browserId,
+  );
+  expect(allowance).not.toHaveProperty("ip");
+  // The chat quota identity of that visitor is derived from each request's own address.
+  expect(normalizeIpAddress(ip)).toBe("2001:0db8:abcd:0012::/64");
 });
 
 test("optional archive keeps history when R2 is disabled", async () => {

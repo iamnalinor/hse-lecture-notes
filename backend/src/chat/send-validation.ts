@@ -17,7 +17,7 @@ export async function validateNewSend(db: TrackedD1, r: SendRequest): Promise<vo
     );
   }
   const maxQuestionChars =
-    r.allowance.maxQuestionChars ?? policyQuestionLimit(policy.maxQuestionChars);
+    r.identity.maxQuestionChars ?? policyQuestionLimit(policy.maxQuestionChars);
   if (!retryAssistantMessageId && r.questionText.length > maxQuestionChars) {
     throw new MessageValidationError(
       messageError(400, "question_too_long", `Сократи вопрос до ${maxQuestionChars} символов.`),
@@ -44,7 +44,7 @@ export async function validateNewSend(db: TrackedD1, r: SendRequest): Promise<vo
           r.frame.threadId ?? null,
           r.rawQuote,
           r.browserId,
-          r.allowance.tgId,
+          r.identity.telegramId ?? undefined,
         )
       : Boolean(r.docId) && (await validateQuoteAgainstCourse(db, r.course, r.docId, r.rawQuote));
     if (!valid)

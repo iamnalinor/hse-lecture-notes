@@ -1,19 +1,16 @@
-import { readBoundedJson } from "./request-json";
-import { classifyError } from "./public-error";
-import {
-  handleAllowance,
-  handleTelegramLogin,
-  resolveBrowserToken,
-  verifyActiveSession,
-} from "./auth";
+import type { Env } from "./types";
+
+import { handleAllowance } from "./allowance-route";
+import { handleTelegramLogin, resolveBrowserToken, verifyActiveSession } from "./auth";
 import { ChatRunner } from "./chat/runner";
 import { postMessage } from "./chat/send-route";
+import { handleGetThread } from "./chat/thread-route";
 import { randomToken } from "./crypto";
 import { TrackedD1 } from "./db";
 import { logEvent } from "./logger";
-import { handleGetThread } from "./chat/thread-route";
+import { classifyError } from "./public-error";
 import { readRunAfterExpiry } from "./quotas";
-import type { Env } from "./types";
+import { readBoundedJson } from "./request-json";
 
 export { ChatRunner };
 
@@ -28,8 +25,9 @@ function getAllowedOrigin(request: Request, env: Env): string | null {
 
 function withCorsHeaders(headers: Headers, allowedOrigin: string | null): Headers {
   if (allowedOrigin) {
+    // Always the one origin that asked, never `*`: a browser exposes a credentialed response to an
+    // exact match only, and `/v1/allowance` sets a cookie (the relay's copy of the allowance).
     headers.set("Access-Control-Allow-Origin", allowedOrigin);
-    // Older clients still use credentials: "include"; browser cookies remain ignored.
     headers.set("Access-Control-Allow-Credentials", "true");
     headers.set("Vary", "Origin");
   }
@@ -42,19 +40,29 @@ function withCorsHeaders(headers: Headers, allowedOrigin: string | null): Header
   return headers;
 }
 
+type ResponseCors = {
+  allowedOrigin: string | null;
+  /** Route headers such as `Set-Cookie` and `Retry-After`. */
+  extra?: Headers;
+};
+
 function jsonResponse(
   status: number,
   body: Record<string, unknown>,
-  allowedOrigin: string | null,
+  { allowedOrigin, extra }: ResponseCors,
 ): Response {
-  const headers = withCorsHeaders(
-    new Headers({
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store",
-    }),
-    allowedOrigin,
-  );
-  return new Response(JSON.stringify(body), { status, headers });
+  const headers = new Headers({
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+  });
+  // `append`: several `Set-Cookie` values must not replace each other.
+  extra?.forEach((value, name) => {
+    headers.append(name, value);
+  });
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: withCorsHeaders(headers, allowedOrigin),
+  });
 }
 
 function extractSessionToken(request: Request): string | null {
@@ -183,7 +191,7 @@ export default {
       return jsonResponse(
         503,
         { ...chatError, code: "configuration_error", message: error },
-        getAllowedOrigin(request, env),
+        { allowedOrigin: getAllowedOrigin(request, env) },
       );
     }
     const allowedOrigin = getAllowedOrigin(request, env);
@@ -198,7 +206,7 @@ export default {
 
     // Health check
     if (url.pathname === "/v1/health" && request.method === "GET") {
-      return jsonResponse(200, { ok: true, service: "hse-lecture-notes-api" }, allowedOrigin);
+      return jsonResponse(200, { ok: true, service: "hse-lecture-notes-api" }, { allowedOrigin });
     }
 
     // Enforce Origin on mutating endpoints when browser sends Origin header
@@ -207,7 +215,7 @@ export default {
       return jsonResponse(
         403,
         { ...chatError, code: "forbidden_origin", message: "Origin not allowed" },
-        null,
+        { allowedOrigin: null },
       );
     }
 
@@ -233,7 +241,7 @@ export default {
     const db = new TrackedD1(env.DB);
     const reqId = `req_${randomToken(8)}`;
     const reqStart = Date.now();
-    const finish = (status: number, body: Record<string, unknown>): Response => {
+    const finish = (status: number, body: Record<string, unknown>, extra?: Headers): Response => {
       logEvent(status >= 500 ? "error" : status >= 400 ? "warn" : "info", "http_request", {
         reqId,
         method: request.method,
@@ -244,7 +252,7 @@ export default {
         durationMs: Date.now() - reqStart,
         ...db.telemetry.snapshot(),
       });
-      return jsonResponse(status, body, allowedOrigin);
+      return jsonResponse(status, body, { allowedOrigin, extra });
     };
 
     try {
@@ -302,7 +310,8 @@ export default {
           browserToken: typeof body.browserToken === "string" ? body.browserToken : undefined,
           fingerprint: typeof body.fingerprint === "string" ? body.fingerprint : undefined,
         });
-        return finish(res.status, res.body);
+        // `Set-Cookie` with the allowance for the relay, or `Retry-After` on a rate limit.
+        return finish(res.status, res.body, res.headers);
       }
 
       if (url.pathname === "/v1/thread" && request.method === "GET") {
@@ -339,7 +348,7 @@ export default {
       return jsonResponse(
         failure.status,
         { ...chatError, code: failure.code, message: failure.message, detail: failure.detail },
-        allowedOrigin,
+        { allowedOrigin },
       );
     }
   },

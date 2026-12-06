@@ -64,6 +64,11 @@ export type SendChatParams = {
   readonly docId: string;
   readonly quote: ChatQuote | null;
   readonly retryAssistantMessageId?: null | string;
+  /**
+  The account this question is asked for, `null` for a guest. The field is always sent: the server
+  reads the account from it on every request, and a frame without it is refused as an old page.
+  */
+  readonly sessionToken: null | string;
   readonly text: string;
   readonly threadId: null | string;
 };

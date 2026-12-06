@@ -1,4 +1,4 @@
-import { handleAllowance } from "../src/auth";
+import { handleAllowance } from "../src/allowance-route";
 import { mintBrowserToken } from "../src/crypto";
 import type { Env } from "../src/types";
 import { expect, spyOn, test } from "bun:test";
@@ -13,6 +13,7 @@ import {
 } from "../src/quotas";
 import initialPolicy from "../policy.json";
 import { SqliteD1Shim } from "./d1-shim";
+import { fakeRateLimits } from "./rate-limit-shim";
 
 const now = 1_700_000_000_000;
 
@@ -282,7 +283,11 @@ for (const axis of ["browser", "ip", "fingerprint"] as const) {
     await checkpoint(fourth.runId);
     const issue = (time: number) =>
       handleAllowance(
-        { BROWSER_TOKEN_SECRET: secret, ALLOWANCE_JWT_SECRET: secret } as Env,
+        {
+          BROWSER_TOKEN_SECRET: secret,
+          ALLOWANCE_JWT_SECRET: secret,
+          ...fakeRateLimits(),
+        } as Env,
         db,
         new Request("https://example.test", { headers: { "CF-Connecting-IP": ip } }),
         {
@@ -331,7 +336,11 @@ for (const budget of ["dailyGuestUsdMicros", "weeklyGlobalUsdMicros"] as const) 
     };
     const issue = (time: number) =>
       handleAllowance(
-        { BROWSER_TOKEN_SECRET: secret, ALLOWANCE_JWT_SECRET: secret } as Env,
+        {
+          BROWSER_TOKEN_SECRET: secret,
+          ALLOWANCE_JWT_SECRET: secret,
+          ...fakeRateLimits(),
+        } as Env,
         db,
         new Request("https://example.test", { headers: { "CF-Connecting-IP": axes.ipAddress } }),
         { browserToken: browser.browserToken, turnstileToken: "test" },

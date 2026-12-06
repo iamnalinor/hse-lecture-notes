@@ -58,7 +58,21 @@ export const mockChat = async (page: Page, isEmptyThread = false, shouldHoldMeta
     localStorage.setItem("hse_chat_thread:1", "t");
   });
   await page.route("http://127.0.0.1:8787/**", async (route) => {
-    const isThread = route.request().url().includes("/v1/thread");
+    const request = route.request();
+    // `/v1/allowance` is sent with credentials (the eJudge relay's cookie): CORS then needs the
+    // exact origin that asked and the headers named, a wildcard is not accepted.
+    const headers = {
+      "access-control-allow-credentials": "true",
+      "access-control-allow-headers":
+        request.headers()["access-control-request-headers"] ?? "content-type",
+      "access-control-allow-methods": "GET,POST,OPTIONS",
+      "access-control-allow-origin": request.headers()["origin"] ?? "*",
+    };
+    if (request.method() === "OPTIONS") {
+      await route.fulfill({ status: 204, headers });
+      return;
+    }
+    const isThread = request.url().includes("/v1/thread");
     const json = isThread
       ? {
           thread: isEmptyThread ? null : thread,
@@ -77,11 +91,7 @@ export const mockChat = async (page: Page, isEmptyThread = false, shouldHoldMeta
         };
     await route.fulfill({
       status: 200,
-      headers: {
-        "access-control-allow-origin": "*",
-        "access-control-allow-headers": "*",
-        "access-control-allow-methods": "GET,POST,OPTIONS",
-      },
+      headers,
       json,
     });
   });
