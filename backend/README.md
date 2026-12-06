@@ -31,7 +31,10 @@ A change to this contract is deployed backend first and then the site. A page op
 
 ### Rate limits
 
-Counters are Workers rate limit bindings (`ratelimits` in `wrangler.jsonc`); no table is involved. Cloudflare keeps them per location and approximately, so a burst can overshoot. The binding cannot say when its window ends, so a refusal is `429` with `Retry-After: 60` and `{ code: "rate_limited", retryAfterSec: 60 }`. `Retry-After` is not CORS-safelisted: every answer exposes it to the page with `Access-Control-Expose-Headers`, and the site also reads `retryAfterSec` from the body. A missing binding throws instead of letting the request through.
+Workers rate limit bindings (`ratelimits` in `wrangler.jsonc`) track requests per location. The counters are approximate, so a burst can overshoot. The bindings do not report when the window ends, so both routes send HTTP `429` with `Retry-After: 60` on refusal. A missing binding throws instead of letting the request through.
+
+- `POST /v1/allowance` returns JSON with `code: "rate_limited"`, `message`, and `retryAfterSec: 60`. It exposes `Retry-After` via `Access-Control-Expose-Headers`. The site also reads `retryAfterSec` from the body.
+- The eJudge WebSocket upgrade (`GET /v1/ejudge/ws/<host>:<port>`) returns an empty body when either the browser or network limit refuses it. This response omits `Access-Control-Expose-Headers`.
 
 | Binding            | Counts                                             | Limit        | Why                                                                                                              |
 | ------------------ | -------------------------------------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------- |

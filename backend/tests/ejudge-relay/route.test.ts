@@ -26,6 +26,13 @@ function environment() {
   };
 }
 
+async function expectRateLimitRefusal(response: Response): Promise<void> {
+  expect(response.status).toBe(429);
+  expect(response.headers.get("Retry-After")).toBe("60");
+  expect(response.headers.has("Access-Control-Expose-Headers")).toBe(false);
+  expect(await response.text()).toBe("");
+}
+
 test("upgrade, origin, cookie, both counters and target must pass before opening a socket", async () => {
   const env = environment();
   const token = await allowance();
@@ -55,11 +62,12 @@ test("upgrade, origin, cookie, both counters and target must pass before opening
     expect(opened).toHaveLength(0);
     expect((await send(host, headers)).status).toBe(200);
     const network = await send(host, headers);
-    expect(network.status).toBe(429);
-    expect(network.headers.get("Retry-After")).toBe("60");
+    await expectRateLimitRefusal(network);
+    expect(env.RL_WS_NET.taken(`v4:${ip}`)).toBe(3);
+
     const browser = await send(host, headers);
-    expect(browser.status).toBe(429);
-    expect(await browser.text()).toBe("");
+    await expectRateLimitRefusal(browser);
+    expect(env.RL_WS_BROWSER.taken(browserId)).toBe(4);
     expect(env.RL_WS_NET.taken(`v4:${ip}`)).toBe(3);
     expect(opened).toEqual([{ hostname: "contest.solutions", port: 443 }]);
     expect(JSON.stringify(warnings.mock.calls)).not.toContain(token);
