@@ -98,6 +98,8 @@ describe("networkKey", () => {
     ["2001:db8:ABCD:12::42", "v6:2001:db8:abcd"],
     // eslint-disable-next-line sonarjs/no-hardcoded-ip -- a link-local address with a zone index
     ["fe80::1%eth0", "v6:fe80:0:0"],
+    // Every character a zone id may hold (RFC 6874 `unreserved`).
+    ["fe80::1%eth0.100_Virtual~lan-1", "v6:fe80:0:0"],
     ["::1", "v6:0:0:0"],
     ["::", "v6:0:0:0"],
   ])("groups %s as %s", (ip, key) => {

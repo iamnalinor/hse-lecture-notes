@@ -357,6 +357,28 @@ it.each([0, -5, 1.5, "60", null])(
   },
 );
 
+const UNUSABLE_WAITS = [
+  ["zero", "0"],
+  ["overlong", "9".repeat(400)],
+] as const;
+
+it.each(UNUSABLE_WAITS)(
+  "treats a Retry-After of %s as no wait and asks again right away",
+  async (_name, header) => {
+    fetchMock.mockResolvedValueOnce(
+      new Response("{}", { status: 429, headers: { "Retry-After": header } }),
+    );
+    // A number a page cannot count down to must not become a cooldown that never ends.
+    await expect(ensureChatAllowance(hooks)).rejects.toThrow(
+      /^Сервер ответил ошибкой \(HTTP 429\)$/u,
+    );
+    await expect(ensureChatAllowance(hooks)).resolves.toMatchObject({
+      allowanceToken: "allowance",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  },
+);
+
 it("names a rate limit without Retry-After by its status and asks again right away", async () => {
   fetchMock.mockResolvedValueOnce(rateLimited(null));
   await expect(ensureChatAllowance(hooks)).rejects.toThrow("Сервер ответил ошибкой (HTTP 429)");

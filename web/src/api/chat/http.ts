@@ -49,6 +49,10 @@ type ApiOptions = {
   readonly shouldSendSession?: boolean;
 };
 
+/** A wait the server may name: a positive whole number of seconds a page can count down to. */
+const usableWait = (value: unknown): null | number =>
+  typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : null;
+
 /**
 `Retry-After` is not CORS-safelisted: a page reads it from a cross-origin answer only when the server
 exposes it. The `retryAfterSec` of the body says the same without depending on that.
@@ -56,15 +60,13 @@ exposes it. The `retryAfterSec` of the body says the same without depending on t
 const retryAfterSeconds = (response: Response, data: unknown): null | number => {
   const header = response.headers.get("Retry-After");
   if (header !== null && /^\d+$/u.test(header)) {
-    return Number(header);
+    const fromHeader = usableWait(Number(header));
+    if (fromHeader !== null) {
+      return fromHeader;
+    }
   }
   const isNamed = typeof data === "object" && data !== null && "retryAfterSec" in data;
-  const retryAfterSec = isNamed ? data.retryAfterSec : undefined;
-  return typeof retryAfterSec === "number" &&
-    Number.isSafeInteger(retryAfterSec) &&
-    retryAfterSec > 0
-    ? retryAfterSec
-    : null;
+  return usableWait(isNamed ? data.retryAfterSec : undefined);
 };
 
 export const apiJson = async (
