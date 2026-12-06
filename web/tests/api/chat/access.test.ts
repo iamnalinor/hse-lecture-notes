@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { ensureChatAllowance } from "#web/api/chat/access.ts";
 import { fetchChatRunStatus, fetchChatThread, loginViaTelegram } from "#web/api/chat/client.ts";
+import { apiJson } from "#web/api/chat/http.ts";
 import { readStoredAuth } from "#web/api/chat/storage.ts";
 import {
   getBrowserFingerprint,
@@ -325,6 +326,20 @@ it("reads the wait from the body when Retry-After is not readable", async () => 
   } finally {
     vi.useRealTimers();
   }
+});
+
+it.each([
+  ["beyond the Date range", "9007199254740991", Date.UTC(2020, 0, 1)],
+  ["longer than a browser timer can represent", "2147484", Date.UTC(2020, 0, 1)],
+  ["ending outside the Date range", "120", 8_639_999_999_900_000],
+])("reads the wait from the body when Retry-After is %s", async (_reason, header, now) => {
+  vi.useFakeTimers({ now });
+  const refusal = rateLimitedBodyOnly(60);
+  refusal.headers.set("Retry-After", header);
+  fetchMock.mockResolvedValueOnce(refusal);
+  await expect(apiJson("/v1/allowance", { method: "POST" })).resolves.toMatchObject({
+    retryAfterSec: 60,
+  });
 });
 
 it("prefers the Retry-After header over the body when both are readable", async () => {

@@ -1263,6 +1263,45 @@ it("sends a question over the cached limit, and the refusal corrects the limit w
   expect(chat.current.maxQuestionChars).toBe(10);
 });
 
+it("restores the draft and quote after the server returns HTTP 413", async () => {
+  const { openChatMessageStream: openRealStream } = await vi.importActual<{
+    readonly openChatMessageStream: typeof openChatMessageStream;
+  }>("#web/api/chat/stream.ts");
+  vi.mocked(openChatMessageStream).mockImplementationOnce(openRealStream);
+  const response = Promise.withResolvers<Response>();
+  const post = vi.fn<typeof fetch>().mockReturnValueOnce(response.promise);
+  vi.stubGlobal("fetch", post);
+  const question = "ы".repeat(21_500);
+  const quote = { label: "Определение", tex: "Фрагмент" };
+  const chat = mount();
+  act(() => {
+    chat.current.openWithQuote(quote);
+    chat.current.setDraft(question);
+  });
+  await act(() => chat.current.send());
+  expect(post).toHaveBeenCalledOnce();
+  expect(chat.current.draft).toBe("");
+  expect(chat.current.quote).toBeNull();
+
+  await act(async () => {
+    response.resolve(
+      Response.json(
+        {
+          type: "error",
+          code: "payload_too_large",
+          message: "Сообщение превышает допустимый размер.",
+        },
+        { status: 413 },
+      ),
+    );
+    await response.promise;
+  });
+  expect(chat.current.isStreaming).toBe(false);
+  expect(chat.current.draft).toHaveLength(question.length);
+  expect(chat.current.draft).toBe(question);
+  expect(chat.current.quote).toEqual(quote);
+});
+
 it("sends a question over a stale low limit: a raised limit is the server's to apply", async () => {
   // The page opened under a limit of 10; the policy was raised while its allowance stands.
   seedChatAuth({

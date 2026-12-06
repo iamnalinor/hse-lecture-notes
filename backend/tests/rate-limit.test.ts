@@ -98,6 +98,7 @@ describe("networkKey", () => {
     ["2001:db8:ABCD:12::42", "v6:2001:db8:abcd"],
     // eslint-disable-next-line sonarjs/no-hardcoded-ip -- a link-local address with a zone index
     ["fe80::1%eth0", "v6:fe80:0:0"],
+    ["fe80::1%eth~0", "v6:fe80:0:0"],
     // Every character a zone id may hold (RFC 6874 `unreserved`).
     ["fe80::1%eth0.100_Virtual~lan-1", "v6:fe80:0:0"],
     ["::1", "v6:0:0:0"],
@@ -130,6 +131,8 @@ describe("networkKey", () => {
     "fe80::1%%",
     "fe80::1%eth0%",
     "fe80::1%eth 0",
+    "fe80::1%K",
+    "fe80::1%ſ",
   ])("gives %p no key of its own", (ip) => {
     expect(networkKey(ip)).toBe(UNKNOWN_NETWORK_KEY);
   });

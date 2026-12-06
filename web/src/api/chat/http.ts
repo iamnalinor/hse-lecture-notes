@@ -49,24 +49,35 @@ type ApiOptions = {
   readonly shouldSendSession?: boolean;
 };
 
-/** A wait the server may name: a positive whole number of seconds a page can count down to. */
-const usableWait = (value: unknown): null | number =>
-  typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : null;
+// Browser timers represent delays as signed 32-bit milliseconds.
+const MAX_RETRY_WAIT_MS = 2_147_483_647;
+
+/** A positive whole number of seconds with a reachable deadline. */
+const usableWait = (value: unknown, now: number): null | number => {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value <= 0) {
+    return null;
+  }
+  const waitMs = value * 1000;
+  return waitMs <= MAX_RETRY_WAIT_MS && Number.isFinite(new Date(now + waitMs).getTime())
+    ? value
+    : null;
+};
 
 /**
 `Retry-After` is not CORS-safelisted: a page reads it from a cross-origin answer only when the server
 exposes it. The `retryAfterSec` of the body says the same without depending on that.
 */
 const retryAfterSeconds = (response: Response, data: unknown): null | number => {
+  const now = Date.now();
   const header = response.headers.get("Retry-After");
   if (header !== null && /^\d+$/u.test(header)) {
-    const fromHeader = usableWait(Number(header));
+    const fromHeader = usableWait(Number(header), now);
     if (fromHeader !== null) {
       return fromHeader;
     }
   }
   const isNamed = typeof data === "object" && data !== null && "retryAfterSec" in data;
-  return usableWait(isNamed ? data.retryAfterSec : undefined);
+  return usableWait(isNamed ? data.retryAfterSec : undefined, now);
 };
 
 export const apiJson = async (

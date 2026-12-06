@@ -75,7 +75,7 @@ const failTurn = (
   const { setters, args } = deps;
   if (
     runId === null &&
-    (error.code === "context_too_large" || error.code === "question_too_long")
+    ["context_too_large", "question_too_long", "payload_too_large"].includes(error.code)
   ) {
     setters.restoreRejectedDraft(args.text, args.quote);
   }

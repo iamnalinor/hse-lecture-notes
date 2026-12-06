@@ -55,7 +55,8 @@ function withIpv4Tail(value: string): null | string {
 
 // A zone index after `%` names an interface and is not part of the address. What follows must be a
 // zone id (RFC 6874 `ZoneID`, such as `eth0`): a bare `%` makes a broken address, not a zoned one.
-const IPV6_ZONE_ID = /^[\w.~-]+$/iu;
+// eslint-disable-next-line regexp/prefer-w -- spell out the ASCII unreserved characters of a raw zone
+const IPV6_ZONE_ID = /^[A-Za-z0-9._~-]+$/u;
 
 /** The address without its zone index, or null when what follows `%` is not a zone id. */
 function withoutZone(text: string): null | string {
