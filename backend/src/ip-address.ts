@@ -53,12 +53,26 @@ function withIpv4Tail(value: string): null | string {
   return `${value.slice(0, lastColon + 1)}${groups}`;
 }
 
+// A zone index after `%` names an interface and is not part of the address. What follows must be a
+// zone id (RFC 6874 `ZoneID`, such as `eth0`): a bare `%` makes a broken address, not a zoned one.
+const IPV6_ZONE_ID = /^[\w.-]+$/iu;
+
+/** The address without its zone index, or null when what follows `%` is not a zone id. */
+function withoutZone(text: string): null | string {
+  const [address = "", zone, ...extraZones] = text.split("%");
+  const isZone = zone === undefined || (extraZones.length === 0 && IPV6_ZONE_ID.test(zone));
+  return isZone ? address : null;
+}
+
+/** The address without its zone index and with a dotted tail replaced by its two groups. */
+function normalizedAddress(text: string): null | string {
+  const unzoned = withoutZone(text);
+  return unzoned === null ? null : withIpv4Tail(unzoned);
+}
+
 /** The eight 16-bit groups of an IPv6 address in any accepted spelling, or null for anything else. */
 function parseIpv6(text: string): null | readonly number[] {
-  // A zone index (`%eth0`) names an interface; it is not part of the address.
-  const zone = text.indexOf("%");
-  const unzoned = zone === -1 ? text : text.slice(0, zone);
-  const value = withIpv4Tail(unzoned);
+  const value = normalizedAddress(text);
   if (value === null) {
     return null;
   }

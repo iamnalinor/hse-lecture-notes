@@ -4,7 +4,12 @@ export function messageError(
   status: number,
   code: string,
   message: string,
-  extra: Partial<Pick<Extract<ChatStreamFrame, { type: "error" }>, "block" | "retryAfterSec">> = {},
+  extra: Partial<
+    Pick<
+      Extract<ChatStreamFrame, { type: "error" }>,
+      "block" | "maxQuestionChars" | "retryAfterSec"
+    >
+  > = {},
 ) {
   return Response.json(
     { type: "error", code, message, ...extra },

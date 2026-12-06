@@ -4,10 +4,11 @@ import { runArchiveBatch, type ArchiveStoragePort } from "../src/archiver";
 import {
   handleTelegramLogin,
   resolveBrowserToken,
+  type TurnstileVerifyResult,
   verifyTelegramIdToken,
   verifyTurnstileToken,
 } from "../src/auth";
-import { verifyAllowanceToken } from "../src/captcha-allowance";
+import { verifyCaptchaAllowance } from "../src/captcha-allowance";
 import { resolveChatIdentity } from "../src/chat/chat-identity";
 import { handleGetThread } from "../src/chat/thread-route";
 import { executeAgentRun } from "../src/chat/agent-loop";
@@ -20,7 +21,6 @@ import {
   decryptJsonAesGcm,
   encryptJsonAesGcm,
   mintBrowserToken,
-  signHs256Jwt,
   type JwksDocument,
 } from "../src/crypto";
 import { normalizeIpAddress } from "../src/ip-address";
@@ -92,10 +92,7 @@ test("only a newly admitted HTTP question allocates a ChatRunner", async () => {
     },
   } as unknown as Env["CHAT_RUNNER"];
   const issue = await handleAllowance(
-    env,
-    db,
-    new Request("https://site.test"),
-    { turnstileToken: "fixture" },
+    { body: { turnstileToken: "fixture" }, db, env, request: new Request("https://site.test") },
     { turnstileVerifier: async () => ({ ok: true }) },
   );
   const frame = {
@@ -140,49 +137,6 @@ test("only a newly admitted HTTP question allocates a ChatRunner", async () => {
   expect((await send({ text: "Новый текст со старым идентификатором" })).status).toBe(409);
   expect((await send({ clientRequestId: "second" })).status).toBe(429);
   expect(allocations).toHaveLength(1);
-});
-
-test("a pre-limit allowance uses the current question limit for new sends", async () => {
-  const shim = new SqliteD1Shim();
-  const db = new TrackedD1(shim.asD1());
-  const env = makeTestEnv(shim.asD1());
-  const { browserId, browserToken } = await mintBrowserToken(env.BROWSER_TOKEN_SECRET);
-  const allowanceToken = await signHs256Jwt(env.ALLOWANCE_JWT_SECRET, {
-    typ: "allowance",
-    tier: "guest",
-    browserId,
-    ip: "",
-    fp: "",
-    exp: Math.floor(Date.now() / 1000) + 60,
-  });
-  const send = () =>
-    postMessage(
-      env,
-      db,
-      new Request("https://site.test/v1/messages", {
-        method: "POST",
-        body: JSON.stringify({
-          type: "send",
-          browserToken,
-          allowanceToken,
-          course: "",
-          docId: "",
-          text: "Вопрос",
-          clientRequestId: "legacy-limit",
-        }),
-      }),
-    );
-  const setLimit = shim.sqlite.query(
-    "UPDATE service_config SET value_json = json_set(value_json, '$.maxQuestionChars', ?) WHERE key = 'policy'",
-  );
-  setLimit.run(5);
-  expect(await (await send()).json()).toEqual({
-    type: "error",
-    code: "question_too_long",
-    message: "Сократи вопрос до 5 символов.",
-  });
-  setLimit.run(6);
-  expect((await send()).status).toBe(200);
 });
 
 function makeSseStream(chunks: string[]): ReadableStream<Uint8Array> {
@@ -627,13 +581,8 @@ describe("3. Explicit browserToken, Telegram OIDC, Session & Guest Migration", (
       headers: { Cookie: cookie, "X-Browser-Token": browser.browserToken },
     });
     const allowance = await handleAllowance(
-      env,
-      db,
-      request,
-      { turnstileToken: "ok" },
-      {
-        turnstileVerifier: async () => ({ ok: true }),
-      },
+      { body: { turnstileToken: "ok" }, db, env, request },
+      { turnstileVerifier: async () => ({ ok: true }) },
     );
     expect(allowance.status).toBe(200);
     expect(allowance.body.browserToken).toBe(browser.browserToken);
@@ -669,10 +618,12 @@ describe("3. Explicit browserToken, Telegram OIDC, Session & Guest Migration", (
       headers: { "CF-Connecting-IP": "10.0.0.1" },
     });
     const allowRes = await handleAllowance(
-      env,
-      db,
-      allowReq,
-      { turnstileToken: "ok_ts", fingerprint: "fp_1" },
+      {
+        body: { turnstileToken: "ok_ts", fingerprint: "fp_1" },
+        db,
+        env,
+        request: allowReq,
+      },
       { nowMs: now, turnstileVerifier: async () => ({ ok: true }) },
     );
     expect(allowRes.status).toBe(200);
@@ -802,27 +753,26 @@ describe("3. Explicit browserToken, Telegram OIDC, Session & Guest Migration", (
 
     const issueAllowance = (token: string) =>
       handleAllowance(
-        env,
-        db,
-        allowReq,
         {
-          turnstileToken: "ok_ts",
-          sessionToken,
-          browserToken: token,
-          fingerprint: "fp_1",
+          body: {
+            turnstileToken: "ok_ts",
+            sessionToken,
+            browserToken: token,
+            fingerprint: "fp_1",
+          },
+          db,
+          env,
+          request: allowReq,
         },
         { nowMs: now + 6000, turnstileVerifier: async () => ({ ok: true }) },
       );
     const loggedInAllowance = await issueAllowance(browserToken);
     const token = String(loggedInAllowance.body.allowanceToken);
     // The allowance names the browser only. The account follows the session, which is bound to
-    // the browser that logged in: another browser's allowance cannot use it.
-    const allowance = await verifyAllowanceToken(env, db, token, browserId, now + 7000);
-    expect(allowance).toMatchObject({ browserId, fingerprint: "fp_1", legacy: null });
+    // the browser that logged in: another browser cannot use that session with it.
+    const allowance = await verifyCaptchaAllowance(env, token, now + 7000);
+    expect(allowance).toEqual({ browserId, fingerprint: "fp_1" });
     expect(decodeJwtUnverified(token)?.payload).not.toHaveProperty("tgId");
-    expect(
-      await verifyAllowanceToken(env, db, token, secondBrowser.browserId, now + 7000),
-    ).toBeNull();
     if (allowance === null) {
       throw new Error("Missing allowance");
     }
@@ -1722,18 +1672,20 @@ test("Turnstile gets the visitor address, X-Forwarded-For decides nothing and th
   const env = makeTestEnv(shim.asD1());
   const ip = "2001:db8:abcd:12::42";
   const seen: string[] = [];
+  // eslint-disable-next-line @typescript-eslint/promise-function-async -- a synchronous fake: it returns an already settled promise
+  const recordAddress = (_token: string, remoteIp: string): Promise<TurnstileVerifyResult> => {
+    seen.push(remoteIp);
+    return Promise.resolve({ ok: true });
+  };
   const issue = async (headers: Record<string, string>) =>
     await handleAllowance(
-      env,
-      db,
-      new Request("https://example.org", { headers }),
-      { turnstileToken: "t" },
       {
-        turnstileVerifier: async (_, remoteIp) => {
-          seen.push(remoteIp);
-          return { ok: true };
-        },
+        body: { turnstileToken: "t" },
+        db,
+        env,
+        request: new Request("https://example.org", { headers }),
       },
+      { turnstileVerifier: recordAddress },
     );
   const response = await issue({ "CF-Connecting-IP": ip });
   expect(seen).toEqual([ip]);
@@ -1745,14 +1697,12 @@ test("Turnstile gets the visitor address, X-Forwarded-For decides nothing and th
     String(response.body.browserToken),
   );
   if (browser.status !== "ok") throw Error("Missing browser");
-  const allowance = await verifyAllowanceToken(
-    env,
-    db,
-    String(response.body.allowanceToken),
-    browser.browserId,
-  );
-  expect(allowance).not.toHaveProperty("ip");
-  // The chat quota identity of that visitor is derived from each request's own address.
+  // The allowance names that browser only and stores no address (its claims: captcha-allowance.test.ts);
+  // the chat quota identity of the visitor comes from each request's own address.
+  expect(await verifyCaptchaAllowance(env, String(response.body.allowanceToken))).toEqual({
+    browserId: browser.browserId,
+    fingerprint: "",
+  });
   expect(normalizeIpAddress(ip)).toBe("2001:0db8:abcd:0012::/64");
 });
 

@@ -12,10 +12,11 @@ export const fakeRateLimit = (limitPerPeriod: number): FakeRateLimit => {
   const used = new Map<string, number>();
   return {
     limitPerPeriod,
-    limit: async ({ key }) => {
+    // eslint-disable-next-line @typescript-eslint/promise-function-async -- a synchronous fake: it returns an already settled promise
+    limit: ({ key }) => {
       const count = (used.get(key) ?? 0) + 1;
       used.set(key, count);
-      return { success: count <= limitPerPeriod };
+      return Promise.resolve({ success: count <= limitPerPeriod });
     },
     taken: (key) => used.get(key) ?? 0,
   };

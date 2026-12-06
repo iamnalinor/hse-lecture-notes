@@ -30,6 +30,14 @@ export type AllowanceOptions = {
   turnstileVerifier?: (token: string, ip: string) => Promise<TurnstileVerifyResult>;
 };
 
+/** One call of the route: what the request carried, and what the handler needs to answer it. */
+export type AllowanceCall = {
+  readonly body: AllowanceRequestBody;
+  readonly db: TrackedD1;
+  readonly env: Env;
+  readonly request: Request;
+};
+
 export type AllowanceResult = {
   readonly status: number;
   readonly body: Record<string, unknown>;
@@ -198,16 +206,14 @@ function issuedResponse(
 
 /**
 Issues a fresh allowance after Turnstile. The token proves only that this browser is human; the
-account, tier and limit in the response describe this request, not the token. Every response also
-plants the relay's cookie, so one call serves the chat and the eJudge relay.
+account, tier and limit in the response describe this request, not the token. A successful response
+also plants the relay's cookie, so one call serves the chat and the eJudge relay.
 */
 export async function handleAllowance(
-  env: Env,
-  db: TrackedD1,
-  request: Request,
-  body: AllowanceRequestBody,
+  call: AllowanceCall,
   options: AllowanceOptions = {},
 ): Promise<AllowanceResult> {
+  const { body, db, env, request } = call;
   const nowMs = options.nowMs ?? Date.now();
   const visitorIp = clientIp(request);
   // The limit is one counter lookup, Turnstile an outbound request: refuse the flood first.

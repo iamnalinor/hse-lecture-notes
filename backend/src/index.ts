@@ -5,6 +5,7 @@ import { handleTelegramLogin, resolveBrowserToken, verifyActiveSession } from ".
 import { ChatRunner } from "./chat/runner";
 import { postMessage } from "./chat/send-route";
 import { handleGetThread } from "./chat/thread-route";
+import { corsOrigin, withCorsHeaders } from "./cors";
 import { randomToken } from "./crypto";
 import { TrackedD1 } from "./db";
 import { logEvent } from "./logger";
@@ -13,32 +14,6 @@ import { readRunAfterExpiry } from "./quotas";
 import { readBoundedJson } from "./request-json";
 
 export { ChatRunner };
-
-function getAllowedOrigin(request: Request, env: Env): string | null {
-  const origin = request.headers.get("Origin");
-  if (!origin) return null;
-  const allowed = env.ALLOWED_ORIGINS.split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  return allowed.includes(origin) ? origin : null;
-}
-
-function withCorsHeaders(headers: Headers, allowedOrigin: string | null): Headers {
-  if (allowedOrigin) {
-    // Always the one origin that asked, never `*`: a browser exposes a credentialed response to an
-    // exact match only, and `/v1/allowance` sets a cookie (the relay's copy of the allowance).
-    headers.set("Access-Control-Allow-Origin", allowedOrigin);
-    headers.set("Access-Control-Allow-Credentials", "true");
-    headers.set("Vary", "Origin");
-  }
-  headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  headers.set(
-    "Access-Control-Allow-Headers",
-    "Content-Type, Authorization, X-Browser-Token, X-Session-Token",
-  );
-  headers.set("Access-Control-Max-Age", "86400");
-  return headers;
-}
 
 type ResponseCors = {
   allowedOrigin: string | null;
@@ -49,7 +24,7 @@ type ResponseCors = {
 function jsonResponse(
   status: number,
   body: Record<string, unknown>,
-  { allowedOrigin, extra }: ResponseCors,
+  { allowedOrigin: origin, extra }: ResponseCors,
 ): Response {
   const headers = new Headers({
     "Content-Type": "application/json; charset=utf-8",
@@ -61,7 +36,7 @@ function jsonResponse(
   });
   return new Response(JSON.stringify(body), {
     status,
-    headers: withCorsHeaders(headers, allowedOrigin),
+    headers: withCorsHeaders(headers, origin),
   });
 }
 
@@ -191,10 +166,10 @@ export default {
       return jsonResponse(
         503,
         { ...chatError, code: "configuration_error", message: error },
-        { allowedOrigin: getAllowedOrigin(request, env) },
+        { allowedOrigin: corsOrigin(request, env) },
       );
     }
-    const allowedOrigin = getAllowedOrigin(request, env);
+    const allowedOrigin = corsOrigin(request, env);
 
     // CORS preflight
     if (request.method === "OPTIONS") {
@@ -301,14 +276,18 @@ export default {
         if (!body) {
           return finish(400, { code: "invalid_json", message: "Invalid JSON body" });
         }
-        const res = await handleAllowance(env, db, request, {
-          turnstileToken: typeof body.turnstileToken === "string" ? body.turnstileToken : undefined,
-          sessionToken:
-            typeof body.sessionToken === "string"
-              ? body.sessionToken
-              : (extractSessionToken(request) ?? undefined),
-          browserToken: typeof body.browserToken === "string" ? body.browserToken : undefined,
-          fingerprint: typeof body.fingerprint === "string" ? body.fingerprint : undefined,
+        const text = (field: unknown): string | undefined =>
+          typeof field === "string" ? field : undefined;
+        const res = await handleAllowance({
+          body: {
+            turnstileToken: text(body.turnstileToken),
+            sessionToken: text(body.sessionToken) ?? extractSessionToken(request) ?? undefined,
+            browserToken: text(body.browserToken),
+            fingerprint: text(body.fingerprint),
+          },
+          db,
+          env,
+          request,
         });
         // `Set-Cookie` with the allowance for the relay, or `Retry-After` on a rate limit.
         return finish(res.status, res.body, res.headers);

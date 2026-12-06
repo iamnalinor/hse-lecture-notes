@@ -160,7 +160,7 @@ it("detaches without sending stop or delivering later callbacks", async () => {
 });
 
 it.each([
-  { code: "question_too_long", message: "Сократи вопрос." },
+  { code: "question_too_long", message: "Сократи вопрос до 10 символов.", maxQuestionChars: 10 },
   {
     code: "rate_limited",
     message: "Подожди.",

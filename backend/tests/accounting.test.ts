@@ -284,16 +284,18 @@ for (const axis of ["browser", "ip", "fingerprint"] as const) {
     const issue = (time: number) =>
       handleAllowance(
         {
-          BROWSER_TOKEN_SECRET: secret,
-          ALLOWANCE_JWT_SECRET: secret,
-          ...fakeRateLimits(),
-        } as Env,
-        db,
-        new Request("https://example.test", { headers: { "CF-Connecting-IP": ip } }),
-        {
-          browserToken: browser.browserToken,
-          fingerprint: axis === "fingerprint" ? fp : "",
-          turnstileToken: "test",
+          body: {
+            browserToken: browser.browserToken,
+            fingerprint: axis === "fingerprint" ? fp : "",
+            turnstileToken: "test",
+          },
+          db,
+          env: {
+            BROWSER_TOKEN_SECRET: secret,
+            ALLOWANCE_JWT_SECRET: secret,
+            ...fakeRateLimits(),
+          } as Env,
+          request: new Request("https://example.test", { headers: { "CF-Connecting-IP": ip } }),
         },
         { nowMs: time, turnstileVerifier: async () => ({ ok: true }) },
       );
@@ -337,13 +339,17 @@ for (const budget of ["dailyGuestUsdMicros", "weeklyGlobalUsdMicros"] as const) 
     const issue = (time: number) =>
       handleAllowance(
         {
-          BROWSER_TOKEN_SECRET: secret,
-          ALLOWANCE_JWT_SECRET: secret,
-          ...fakeRateLimits(),
-        } as Env,
-        db,
-        new Request("https://example.test", { headers: { "CF-Connecting-IP": axes.ipAddress } }),
-        { browserToken: browser.browserToken, turnstileToken: "test" },
+          body: { browserToken: browser.browserToken, turnstileToken: "test" },
+          db,
+          env: {
+            BROWSER_TOKEN_SECRET: secret,
+            ALLOWANCE_JWT_SECRET: secret,
+            ...fakeRateLimits(),
+          } as Env,
+          request: new Request("https://example.test", {
+            headers: { "CF-Connecting-IP": axes.ipAddress },
+          }),
+        },
         { nowMs: time, turnstileVerifier: async () => ({ ok: true }) },
       );
     for (let i = 0; i < 4; i++) {

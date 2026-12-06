@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
-import { unstable_splitSqlQuery } from "wrangler";
+import { experimental_readRawConfig, unstable_splitSqlQuery } from "wrangler";
 
 const origin = "https://site.test";
 const api = "https://api.test";
@@ -16,18 +16,30 @@ execFileSync("bunx", ["wrangler", "deploy", "--dry-run", "--outdir", directory],
   env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
 });
 
-/** The rate limit bindings of `wrangler.jsonc`; local Miniflare keeps their counters in memory. */
-const rateLimits = async () => {
-  const config = await readFile("wrangler.jsonc", "utf8");
-  const block = config.slice(config.indexOf('"ratelimits"'));
-  const json = block
-    .slice(block.indexOf("["), block.indexOf("]") + 1)
-    .split("\n")
-    .filter((line) => !/^\s*\/\//u.test(line))
-    .join("\n");
-  return Object.fromEntries(
-    JSON.parse(json).map(({ name, namespace_id, simple }) => [name, { namespace_id, simple }]),
-  );
+/**
+The rate limit bindings of `wrangler.jsonc`, read by Wrangler's own config parser; local Miniflare
+keeps their counters in memory.
+*/
+const rateLimits = Object.fromEntries(
+  experimental_readRawConfig({ config: "wrangler.jsonc" }).rawConfig.ratelimits.map(
+    ({ name, namespace_id, simple }) => [name, { namespace_id, simple }],
+  ),
+);
+
+/** Miniflare aligns the window of every rate limit binding to the wall-clock minute. */
+const WINDOW_MS = 60_000;
+const windowIndex = (nowMs) => Math.floor(nowMs / WINDOW_MS);
+
+/**
+Runs `series` until one run has stayed inside a single window: a run that crossed a minute boundary
+saw the counter reset under it and says nothing about the limit. Each run gets its own number.
+*/
+const withinOneWindow = async (series, nowMs = Date.now) => {
+  for (let run = 0; ; run++) {
+    const window = windowIndex(nowMs());
+    const result = await series(run);
+    if (windowIndex(nowMs()) === window) return result;
+  }
 };
 
 let providerCalls = 0;
@@ -45,7 +57,7 @@ const options = {
   d1Databases: ["DB"],
   r2Buckets: ["ARCHIVE_BUCKET"],
   durableObjects: { CHAT_RUNNER: { className: "ChatRunner", useSQLite: true } },
-  ratelimits: await rateLimits(),
+  ratelimits: rateLimits,
   bindings: {
     ALLOWED_ORIGINS: origin,
     TURNSTILE_EXPECTED_HOSTNAMES: "site.test",
@@ -166,15 +178,12 @@ try {
     .prepare("INSERT INTO service_config (key, value_json, updated_at) VALUES ('policy', ?, ?)")
     .bind(await readFile("policy.json", "utf8"), Date.now())
     .run();
-  let allowanceCalls = 0;
-  const allowance = (token, browserToken) => {
-    allowanceCalls++;
-    return request("/v1/allowance", {
+  const allowance = (token, browserToken) =>
+    request("/v1/allowance", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ turnstileToken: token, browserToken }),
     });
-  };
   assert.equal((await allowance("rejected")).status, 403);
   const issued = await allowance("local-challenge");
   assert.equal(issued.status, 200);
@@ -243,18 +252,23 @@ try {
   const limitedFrame = { ...frame, allowanceToken: reduced.allowanceToken };
   const limited = await connect(limitedFrame, "error");
   assert.equal(limited.code, "question_too_long");
-  assert.match(limited.message, /17/);
-  assert.equal("maxQuestionChars" in limited, false);
+  assert.equal(limited.message, "Сократи вопрос до 17 символов.");
+  // The refusal names the limit in force, so a page can correct the number it cached.
+  assert.equal(limited.maxQuestionChars, 17);
   assert.equal(providerCalls, 0);
   // The allowance fixes no limit: a question is checked against the policy in force when it arrives.
   await setQuestionLimit(maxQuestionChars);
   const raised = await (await allowance("local-challenge", browserToken)).json();
   assert.equal(raised.maxQuestionChars, maxQuestionChars);
   // A frame without the session field comes from a page older than the allowance.
-  const { sessionToken, ...oldPage } = frame;
+  const { sessionToken: _sessionToken, ...oldPage } = frame;
   const outdated = await connect({ ...oldPage, clientRequestId: "old-page" }, "error");
   assert.equal(outdated.code, "client_update_required");
-  assert.match(outdated.message, /Обнови страницу/);
+  // The page shows this message alone: it names the cause and the status itself.
+  assert.equal(
+    outdated.message,
+    "Эта версия страницы использует старый протокол чата (HTTP 400). Скопируй вопрос и обнови страницу.",
+  );
   const namedSession = await connect(
     { ...frame, clientRequestId: "unknown-session", sessionToken: "not-a-session" },
     "error",
@@ -340,14 +354,42 @@ try {
   );
   assert.equal(denied.code, "thread_not_found");
   assert.equal(providerCalls, 1);
-  // Every request here shares one (unknown) network key: the 31st browser check in a minute is
-  // refused with the wait, before Turnstile, and sets no cookie.
-  while (allowanceCalls < 30) {
-    assert.equal((await allowance("local-challenge")).status, 200);
-  }
-  const limitedBrowser = await allowance("local-challenge");
-  assert.equal(limitedBrowser.status, 429);
+  // The guard itself: a run that crossed a window is repeated, not trusted.
+  let clock = 1_000;
+  const runs = [];
+  const guarded = await withinOneWindow(
+    (run) => {
+      runs.push(run);
+      clock += run === 0 ? WINDOW_MS : 1;
+      return run;
+    },
+    () => clock,
+  );
+  assert.deepEqual([guarded, runs], [1, [0, 1]]);
+  // The limit is taken on a network key of its own, so the browser checks above do not count:
+  // the (limit + 1)st check in one window is refused with the wait, before Turnstile, and sets no
+  // cookie. The numbers come from the loaded config.
+  const { limit: allowanceLimit } = rateLimits.RL_ALLOWANCE_NET.simple;
+  const fromNetwork = (run) =>
+    request("/v1/allowance", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "CF-Connecting-IP": `198.51.100.${run}` },
+      body: JSON.stringify({ turnstileToken: "local-challenge" }),
+    });
+  const checks = await withinOneWindow(async (run) => {
+    const responses = [];
+    for (let check = 0; check <= allowanceLimit; check++) responses.push(await fromNetwork(run));
+    return responses;
+  });
+  assert.deepEqual(
+    checks.map((response) => response.status),
+    [...Array(allowanceLimit).fill(200), 429],
+  );
+  const limitedBrowser = checks.at(-1);
   assert.equal(limitedBrowser.headers.get("Retry-After"), "60");
+  // `Retry-After` is not CORS-safelisted: the Worker exposes it, or a page cannot read the wait.
+  assert.equal(limitedBrowser.headers.get("Access-Control-Expose-Headers"), "Retry-After");
+  assert.equal(limitedBrowser.headers.get("Access-Control-Allow-Origin"), origin);
   assert.equal(limitedBrowser.headers.get("Set-Cookie"), null);
   assert.equal((await limitedBrowser.json()).code, "rate_limited");
   const retried = await connect(retry, "done");

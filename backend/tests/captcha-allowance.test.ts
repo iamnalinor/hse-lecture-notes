@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, setSystemTime, test } from "bun:test";
 
 import type { CaptchaAllowanceJwtPayload, Env, SessionJwtPayload } from "../src/types";
 
@@ -9,12 +9,13 @@ import {
   readAllowanceCookie,
 } from "../src/allowance-cookie";
 import {
+  type AllowanceOptions,
   type AllowanceRequestBody,
   type AllowanceResult,
   handleAllowance,
 } from "../src/allowance-route";
-import { resolveBrowserToken } from "../src/auth";
-import { verifyAllowanceToken, verifyCaptchaAllowance } from "../src/captcha-allowance";
+import { resolveBrowserToken, type TurnstileVerifyResult } from "../src/auth";
+import { verifyCaptchaAllowance } from "../src/captcha-allowance";
 import { postMessage } from "../src/chat/send-route";
 import {
   base64UrlToBytes,
@@ -28,14 +29,42 @@ import { finalizeRunAtomic } from "../src/quotas";
 import { SqliteD1Shim } from "./d1-shim";
 import { fakeRateLimits } from "./rate-limit-shim";
 
+/**
+Every token is issued, sent and verified on one frozen clock. The handlers read `Date.now()` unless
+they are given a time, so a fixed date on one side and the machine's clock on the other would turn
+the suite into a time bomb: the tokens expire once the wall clock passes them.
+*/
+const now = 1_700_000_000_000;
+beforeAll(() => {
+  setSystemTime(now);
+});
+afterAll(() => {
+  setSystemTime();
+});
+
 const secret = "test-captcha-allowance-secret-32-bytes";
-const now = 1_800_000_000_000;
 const issuedAt = now / 1000;
 const expiresAt = issuedAt + 1800;
 const student = { id: 777_123, name: "Иван Студент" };
 const API = "https://hse-api.nalinor.dev";
 
 type Fixture = { db: TrackedD1; env: Env; shim: SqliteD1Shim };
+type TurnstileVerifier = NonNullable<AllowanceOptions["turnstileVerifier"]>;
+
+/*
+The fakes below are synchronous and return an already settled promise: `require-await` refuses an
+`async` function without an `await`, and `promise-function-async` refuses a synchronous function that
+returns a promise. Each is defined once, with the latter rule set aside on its line.
+*/
+// eslint-disable-next-line @typescript-eslint/promise-function-async -- a synchronous fake: it returns an already settled promise
+const emptyStream = (): Promise<ReadableStream<Uint8Array>> =>
+  Promise.resolve(new ReadableStream<Uint8Array>());
+
+/** A Turnstile verifier with a fixed answer. */
+function turnstileAnswer(result: TurnstileVerifyResult): TurnstileVerifier {
+  // eslint-disable-next-line @typescript-eslint/promise-function-async -- a synchronous fake: it returns an already settled promise
+  return () => Promise.resolve(result);
+}
 
 /** A Worker whose chat runner accepts a run and returns an empty stream. */
 function fixture(): Fixture {
@@ -44,9 +73,7 @@ function fixture(): Fixture {
     DB: shim.asD1(),
     CHAT_RUNNER: {
       idFromName: (runId: string) => runId,
-      get: () => ({
-        startMessage: async () => new ReadableStream<Uint8Array>(),
-      }),
+      get: () => ({ startMessage: emptyStream }),
     },
     ALLOWED_ORIGINS: "https://hse.nalinor.dev",
     TURNSTILE_EXPECTED_HOSTNAMES: "hse.nalinor.dev",
@@ -80,11 +107,8 @@ const issue = async (
   request: Request = allowanceRequest(),
 ) =>
   await handleAllowance(
-    fx.env,
-    fx.db,
-    request,
-    { turnstileToken: "turnstile", ...body },
-    { nowMs: now, turnstileVerifier: async () => ({ ok: true }) },
+    { body: { turnstileToken: "turnstile", ...body }, db: fx.db, env: fx.env, request },
+    { nowMs: now, turnstileVerifier: turnstileAnswer({ ok: true }) },
   );
 
 const sessionFor = async (browserId: string) =>
@@ -239,7 +263,10 @@ describe("captcha allowance", () => {
     for (const claim of ["tgId", "tgName", "tier", "ip", "maxQuestionChars", "sid"]) {
       expect(claimsOf(token)).not.toHaveProperty(claim);
     }
-    expect(await verifyCaptchaAllowance(fx.env, token, now)).toEqual({ browserId });
+    expect(await verifyCaptchaAllowance(fx.env, token, now)).toEqual({
+      browserId,
+      fingerprint: "fp-visitor-id",
+    });
     const anonymous = await issue(fx);
     expect(claimsOf(String(anonymous.body.allowanceToken))).not.toHaveProperty("fp");
   });
@@ -268,7 +295,7 @@ describe("captcha allowance", () => {
     expect(unverifiable.body).toMatchObject({ tier: "guest", user: null });
   });
 
-  test("every response plants the relay cookie: first-party, HttpOnly, scoped to the relay path", async () => {
+  test("an issued allowance plants the relay cookie: first-party, HttpOnly, scoped to the relay path", async () => {
     const fx = fixture();
     const issued = await issue(fx);
     const browserId = await browserIdOf(fx, issued);
@@ -286,7 +313,10 @@ describe("captcha allowance", () => {
     });
     const attached = readAllowanceCookie(withCookie);
     expect(attached).toBe(token);
-    expect(await verifyCaptchaAllowance(fx.env, attached)).toEqual({ browserId });
+    expect(await verifyCaptchaAllowance(fx.env, attached)).toEqual({
+      browserId,
+      fingerprint: "",
+    });
     const empty = new Request(`${API}/v1/messages`, {
       headers: { Cookie: `other=1; ${ALLOWANCE_COOKIE_NAME}=` },
     });
@@ -318,36 +348,28 @@ describe("captcha allowance", () => {
     expect(cookieHeader("hse_allowance=a.b.c=def")).toBe("a.b.c=def");
   });
 
-  test("the relay's check accepts only a genuine captcha_allowance", async () => {
+  test("an allowance is verified by its signature, its lifetime and its current typ, nothing else", async () => {
     const { env } = fixture();
     const browser = await mintBrowserToken(secret);
     const base = { browserId: browser.browserId, iat: issuedAt, exp: expiresAt };
     const genuine = await signHs256Jwt(secret, { ...base, typ: "captcha_allowance" });
     expect(await verifyCaptchaAllowance(env, genuine, now)).toEqual({
       browserId: browser.browserId,
+      fingerprint: "",
     });
     expect(await verifyCaptchaAllowance(env, genuine, now + 1_799_999)).toEqual({
       browserId: browser.browserId,
+      fingerprint: "",
     });
     const rejected = [
-      // The two types issued before the captcha allowance, and a session token.
-      await signHs256Jwt(secret, { ...base, typ: "allowance", tier: "guest", ip: "", fp: "" }),
-      await signHs256Jwt(secret, {
-        ...base,
-        typ: "account_allowance_v2",
-        tgId: student.id,
-        tgName: student.name,
-        tier: "student",
-        ip: "",
-        fp: "",
-      }),
+      // Another token of the same secret: the session of this very browser.
       await signHs256Jwt(secret, {
         ...base,
         typ: "session_v2",
         tgId: student.id,
         tgName: student.name,
       }),
-      // Forged, re-spelled or future `typ` values.
+      // Re-spelled, extended or missing `typ` values.
       await signHs256Jwt(secret, { ...base, typ: "Captcha_Allowance" }),
       await signHs256Jwt(secret, { ...base, typ: "captcha_allowance_v9" }),
       await signHs256Jwt(secret, { ...base, typ: undefined }),
@@ -373,83 +395,8 @@ describe("captcha allowance", () => {
     for (const token of malformed) {
       expect(await verifyCaptchaAllowance(env, token, now)).toBeNull();
     }
-  });
-
-  test("the chat still accepts legacy allowances with the meaning they were issued with", async () => {
-    const fx = fixture();
-    studentTier(fx.shim, "student");
-    const browser = await mintBrowserToken(secret);
-    const common = { browserId: browser.browserId, ip: "", iat: issuedAt, exp: expiresAt };
-    const legacyGuest = {
-      ...common,
-      typ: "allowance",
-      tier: "guest",
-      fp: "fp-guest",
-      maxQuestionChars: 1500,
-    };
-    const legacyAccount = {
-      ...common,
-      typ: "account_allowance_v2",
-      tgId: student.id,
-      tgName: student.name,
-      tier: "student",
-      fp: "",
-    };
-    const guestToken = await signHs256Jwt(secret, legacyGuest);
-    const guestView = await verifyAllowanceToken(fx.env, fx.db, guestToken, browser.browserId, now);
-    expect(guestView).toEqual({
-      browserId: browser.browserId,
-      fingerprint: "fp-guest",
-      legacy: { maxQuestionChars: 1500, telegramId: null, tier: "guest" },
-    });
-    const accountToken = await signHs256Jwt(secret, legacyAccount);
-    expect(await verifyAllowanceToken(fx.env, fx.db, accountToken, browser.browserId, now)).toEqual(
-      {
-        browserId: browser.browserId,
-        fingerprint: "",
-        legacy: { maxQuestionChars: null, telegramId: student.id, tier: "student" },
-      },
-    );
-    studentTier(fx.shim, null);
-    const demoted = await verifyAllowanceToken(fx.env, fx.db, accountToken, browser.browserId, now);
-    expect(demoted?.legacy?.tier).toBe("default");
-    const current = await issue(fx, { browserToken: browser.browserToken });
-    const currentToken = String(current.body.allowanceToken);
-    expect(await verifyAllowanceToken(fx.env, fx.db, currentToken, browser.browserId, now)).toEqual(
-      {
-        browserId: browser.browserId,
-        fingerprint: "",
-        legacy: null,
-      },
-    );
-    const invalidGuestChanges = [
-      { sid: "revocable" },
-      { tgId: student.id },
-      { tgName: student.name },
-      { tier: "student" },
-      { maxQuestionChars: 0 },
-      { maxQuestionChars: 1.5 },
-      { maxQuestionChars: "100" },
-      { maxQuestionChars: 50_000 },
-      { exp: undefined },
-      { exp: issuedAt },
-    ];
-    for (const change of invalidGuestChanges) {
-      const token = await signHs256Jwt(secret, { ...legacyGuest, ...change });
-      expect(await verifyAllowanceToken(fx.env, fx.db, token, browser.browserId, now)).toBeNull();
-    }
-    for (const change of [{ tgId: 0 }, { tgId: "777123" }, { typ: "account_allowance_v3" }]) {
-      const token = await signHs256Jwt(secret, { ...legacyAccount, ...change });
-      expect(await verifyAllowanceToken(fx.env, fx.db, token, browser.browserId, now)).toBeNull();
-    }
-    expect(
-      await verifyAllowanceToken(fx.env, fx.db, accountToken, "another-browser", now),
-    ).toBeNull();
-    // A legacy token expires on its own; after that only the current type is accepted.
-    const later = now + 1_800_000;
-    expect(
-      await verifyAllowanceToken(fx.env, fx.db, accountToken, browser.browserId, later),
-    ).toBeNull();
+    // A lifetime over is over, whatever the token otherwise says.
+    expect(await verifyCaptchaAllowance(env, genuine, expiresAt * 1000)).toBeNull();
   });
 });
 
@@ -463,6 +410,7 @@ describe("chat with the captcha allowance", () => {
       tier: "guest",
       telegram_id: null,
       owner_key: `br:${browserId}`,
+      // eslint-disable-next-line sonarjs/no-hardcoded-ip -- the quota identity of a documentation-range address (RFC 3849), zero-padded as the Worker prints it
       ip_address: "2001:0db8:abcd:0012::/64",
       fingerprint: "fp-guest-1",
       browser_id: browserId,
@@ -524,7 +472,20 @@ describe("chat with the captcha allowance", () => {
     expect(fx.shim.sqlite.query("SELECT COUNT(*) AS n FROM usage_runs").get()).toEqual({ n: 1 });
   });
 
-  test("a frame without a session field is an old page and is told to reload, not chatted as a guest", async () => {
+  test("another browser's allowance is refused like a missing one", async () => {
+    const fx = fixture();
+    const mine = await issue(fx);
+    const other = await issue(fx);
+    const borrowed = await send(fx, frameOf(mine, { allowanceToken: other.body.allowanceToken }));
+    expect(borrowed.status).toBe(401);
+    expect(await errorOf(borrowed)).toMatchObject({
+      type: "error",
+      code: "allowance_expired",
+    });
+    expect(fx.shim.sqlite.query("SELECT COUNT(*) AS n FROM usage_runs").get()).toEqual({ n: 0 });
+  });
+
+  test("a frame without a session field is an old page and is told why to reload, not chatted as a guest", async () => {
     const fx = fixture();
     studentTier(fx.shim, "student");
     const browser = await mintBrowserToken(secret);
@@ -536,32 +497,15 @@ describe("chat with the captcha allowance", () => {
     expect(oldPage).not.toHaveProperty("sessionToken");
     const response = await send(fx, oldPage);
     expect(response.status).toBe(400);
-    const error = await errorOf(response);
-    expect(error).toMatchObject({ type: "error", code: "client_update_required" });
-    expect(JSON.stringify(error)).toContain("Обнови страницу");
+    // The page shows the message alone, so it names the cause and the status itself.
+    expect(await errorOf(response)).toEqual({
+      type: "error",
+      code: "client_update_required",
+      message:
+        "Эта версия страницы использует старый протокол чата (HTTP 400). Скопируй вопрос и обнови страницу.",
+    });
     expect(fx.shim.sqlite.query("SELECT COUNT(*) AS n FROM usage_runs").get()).toEqual({ n: 0 });
     expect(fx.shim.sqlite.query("SELECT COUNT(*) AS n FROM chat_threads").get()).toEqual({ n: 0 });
-  });
-
-  test("a legacy account allowance still opens the account's chat for a page that has not reloaded", async () => {
-    const fx = fixture();
-    studentTier(fx.shim, "student");
-    const browser = await mintBrowserToken(secret);
-    const legacy = await signHs256Jwt(secret, {
-      typ: "account_allowance_v2",
-      tgId: student.id,
-      tgName: student.name,
-      tier: "student",
-      browserId: browser.browserId,
-      ip: "",
-      fp: "",
-      maxQuestionChars: 2000,
-      iat: issuedAt,
-      exp: expiresAt,
-    });
-    const frame = { allowanceToken: legacy, browserToken: browser.browserToken };
-    expect((await send(fx, frame)).status).toBe(200);
-    expect(runs(fx)).toMatchObject({ tier: "student", telegram_id: student.id });
   });
 
   test("without an allowance or a browser token the chat refuses as before", async () => {
@@ -593,13 +537,15 @@ describe("chat with the captcha allowance", () => {
     expect(fx.shim.sqlite.query("SELECT COUNT(*) AS n FROM usage_runs").get()).toEqual({ n: 0 });
     // No Turnstile, no allowance and no cookie.
     const noTurnstile = await handleAllowance(
-      fx.env,
-      fx.db,
-      allowanceRequest(),
-      { turnstileToken: "bad" },
+      {
+        body: { turnstileToken: "bad" },
+        db: fx.db,
+        env: fx.env,
+        request: allowanceRequest(),
+      },
       {
         nowMs: now,
-        turnstileVerifier: async () => ({ ok: false, reason: "invalid-input-response" }),
+        turnstileVerifier: turnstileAnswer({ ok: false, reason: "invalid-input-response" }),
       },
     );
     expect(noTurnstile.status).toBe(403);
@@ -611,34 +557,34 @@ describe("chat with the captcha allowance", () => {
     expect(noTurnstile.headers).toBeUndefined();
   });
 
-  test("the question limit is the policy's when the question arrives; a legacy allowance keeps its own", async () => {
+  test("the question limit is the policy's when the question arrives, and a refusal names it", async () => {
     const fx = fixture();
+    const twenty = "ы".repeat(20);
     questionLimit(fx.shim, 17);
     const issued = await issue(fx);
     expect(issued.body.maxQuestionChars).toBe(17);
-    const twenty = "ы".repeat(20);
-    const tooLong = await send(fx, frameOf(issued, { text: twenty }));
-    expect(await errorOf(tooLong)).toMatchObject({
+    const narrow = await send(fx, frameOf(issued, { text: twenty }));
+    expect(await errorOf(narrow)).toEqual({
+      type: "error",
       code: "question_too_long",
       message: "Сократи вопрос до 17 символов.",
+      maxQuestionChars: 17,
     });
+    // Raised while the same allowance stands: the limit in force now lets the question through.
     questionLimit(fx.shim, 100);
-    // The same allowance: the limit in force now applies.
     expect((await send(fx, frameOf(issued, { text: twenty }))).status).toBe(200);
     await finishRuns(fx);
-    const browser = await mintBrowserToken(secret);
-    const legacy = await signHs256Jwt(secret, {
-      typ: "allowance",
-      tier: "guest",
-      browserId: browser.browserId,
-      ip: "",
-      fp: "",
-      maxQuestionChars: 2000,
-      iat: issuedAt,
-      exp: expiresAt,
-    });
+    // Lowered while an allowance that was issued under the wider limit stands: the refusal carries
+    // the number in force, so the page can correct what it cached.
+    const wide = await issue(fx);
+    expect(wide.body.maxQuestionChars).toBe(100);
     questionLimit(fx.shim, 17);
-    const frame = { allowanceToken: legacy, browserToken: browser.browserToken, text: twenty };
-    expect((await send(fx, frame)).status).toBe(200);
+    const lowered = await send(fx, frameOf(wide, { text: twenty }));
+    expect(await errorOf(lowered)).toEqual({
+      type: "error",
+      code: "question_too_long",
+      message: "Сократи вопрос до 17 символов.",
+      maxQuestionChars: 17,
+    });
   });
 });

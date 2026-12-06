@@ -74,7 +74,6 @@ const useChatSessionValue = ({
   const actions = chatSendActions({
     docContext: source.composerDoc,
     draft,
-    maxQuestionChars: auth.maxQuestionChars,
     editUnsent: composer.editUnsent,
     quote,
     stream,

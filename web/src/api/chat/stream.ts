@@ -33,6 +33,8 @@ export type ChatStreamCallbacks = {
   readonly onError: (payload: {
     readonly block?: ChatBlock | null;
     readonly retryAfterSec?: number;
+    /** With `question_too_long`: the limit the server enforces. */
+    readonly maxQuestionChars?: number;
     readonly code: string;
     readonly message: string;
   }) => void;

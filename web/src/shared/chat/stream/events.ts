@@ -175,6 +175,10 @@ const createStreamCallbacks = (deps: CallbackDeps): ChatStreamCallbacks => {
     },
     onError: (payload) => {
       clearActive();
+      // The server checks the policy in force, which may have changed since the allowance cached its limit.
+      if (payload.code === "question_too_long" && payload.maxQuestionChars !== undefined) {
+        setters.correctQuestionLimit(payload.maxQuestionChars);
+      }
       if (payload.block !== undefined && payload.block !== null) {
         setters.setBlock(payload.block);
         if (runId === null) {

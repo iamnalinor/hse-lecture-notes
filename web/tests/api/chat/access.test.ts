@@ -242,17 +242,21 @@ it("gets separate single-use tokens before and after Telegram login and sends th
   expect(new Headers(posts[1]?.[1]?.headers).get("X-Session-Token")).toBe("session");
 });
 
+const rateLimitBody = {
+  code: "rate_limited",
+  message: "Слишком много запросов с этого адреса за минуту.",
+};
 const rateLimited = (retryAfter: null | number) =>
   retryAfter === null
     ? new Response("{}", { status: 429 })
     : Response.json(
-        {
-          code: "rate_limited",
-          message: "Слишком много запросов с этого адреса за минуту.",
-          retryAfterSec: retryAfter,
-        },
+        { ...rateLimitBody, retryAfterSec: retryAfter },
         { status: 429, headers: { "Retry-After": String(retryAfter) } },
       );
+
+/** The same refusal without a readable `Retry-After`: a browser hides it unless the server exposes it. */
+const rateLimitedBodyOnly = (retryAfterSec: unknown): Response =>
+  Response.json({ ...rateLimitBody, retryAfterSec }, { status: 429 });
 
 /**
 A fake clock set far in the past, one day later for each test: a wait a test leaves behind is over
@@ -303,6 +307,56 @@ it("does not ask or run Turnstile again before Retry-After has passed, then reco
   }
 });
 
+// The browser itself cannot read an unexposed `Retry-After` (e2e/chat.spec.ts); here the header is simply absent.
+it("reads the wait from the body when Retry-After is not readable", async () => {
+  pastClock();
+  try {
+    fetchMock.mockResolvedValueOnce(rateLimitedBodyOnly(60));
+    await expect(ensureChatAllowance(hooks)).rejects.toThrow("повтори через 60 с");
+    await vi.advanceTimersByTimeAsync(20_000);
+    await expect(ensureChatAllowance(hooks)).rejects.toThrow("повтори через 40 с");
+    expect(requestTurnstileToken).toHaveBeenCalledOnce();
+    expect(fetchMock).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(40_000);
+    await expect(ensureChatAllowance(hooks)).resolves.toMatchObject({
+      allowanceToken: "allowance",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("prefers the Retry-After header over the body when both are readable", async () => {
+  pastClock();
+  try {
+    fetchMock.mockResolvedValueOnce(
+      Response.json(
+        { ...rateLimitBody, retryAfterSec: 60 },
+        { status: 429, headers: { "Retry-After": "30" } },
+      ),
+    );
+    await expect(ensureChatAllowance(hooks)).rejects.toThrow("повтори через 30 с");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it.each([0, -5, 1.5, "60", null])(
+  "names a rate limit without a usable wait when the body's retryAfterSec is %j, and asks again right away",
+  async (retryAfterSec) => {
+    fetchMock.mockResolvedValueOnce(rateLimitedBodyOnly(retryAfterSec));
+    // The server's reason and the status, and no wait to remember.
+    await expect(ensureChatAllowance(hooks)).rejects.toThrow(
+      /^Слишком много запросов с этого адреса за минуту\. \(rate_limited, HTTP 429\)$/u,
+    );
+    await expect(ensureChatAllowance(hooks)).resolves.toMatchObject({
+      allowanceToken: "allowance",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  },
+);
+
 it("names a rate limit without Retry-After by its status and asks again right away", async () => {
   fetchMock.mockResolvedValueOnce(rateLimited(null));
   await expect(ensureChatAllowance(hooks)).rejects.toThrow("Сервер ответил ошибкой (HTTP 429)");
@@ -339,7 +393,7 @@ it("tells how long to wait when the login exchange is rate limited", async () =>
   );
 });
 
-it("keeps every call but the allowance free of cookies", async () => {
+it("keeps history requests free of cookies", async () => {
   seedChatAuth({ browserToken: "existing-browser", sessionToken: "existing-session" });
   fetchMock.mockResolvedValueOnce(
     Response.json({ thread: null, threads: [], requestedThreadMissing: false }),

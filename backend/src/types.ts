@@ -149,41 +149,19 @@ export interface SessionJwtPayload {
   exp: number;
 }
 
-type AllowanceClaims = {
-  browserId: string;
-  iat: number;
-  exp: number;
-};
-
 /**
 Proof that this browser passed Turnstile (`policy.allowanceTtlMs`). It names no account: the chat
 reads the account from the session token on every request, and the eJudge relay reads nothing but
 `browserId`.
 */
-export type CaptchaAllowanceJwtPayload = AllowanceClaims & {
+export type CaptchaAllowanceJwtPayload = {
   typ: "captcha_allowance";
+  browserId: string;
+  iat: number;
+  exp: number;
   /** The browser fingerprint sent when the allowance was issued. Only chat guest quotas read it. */
   fp?: string;
 };
-
-type LegacyAllowanceClaims = AllowanceClaims & {
-  ip: string;
-  fp: string;
-  tier: Tier;
-  // Absent on allowances issued before the limit was signed.
-  maxQuestionChars?: number;
-};
-
-/**
-Allowances issued before `captcha_allowance`. The chat accepts them only until they expire.
-*/
-export type LegacyAllowanceJwtPayload =
-  | (LegacyAllowanceClaims & { typ: "allowance" })
-  | (LegacyAllowanceClaims & {
-      typ: "account_allowance_v2";
-      tgId?: number;
-      tgName?: string;
-    });
 
 // =============================================================================
 // Codex Responses API types
@@ -370,4 +348,6 @@ export type ChatStreamFrame =
       message: string;
       block?: BlockInfo | null;
       retryAfterSec?: number;
+      /** With `question_too_long`: the limit of the policy in force, never the one a page cached. */
+      maxQuestionChars?: number;
     };

@@ -199,6 +199,19 @@ export const invalidateAllowance = async (rejectedToken: string): Promise<void> 
   });
 };
 
+/**
+The limit the server named in a refusal replaces the one stored with the allowance: that one was
+issued up to 30 minutes ago and may belong to a policy that has changed since.
+*/
+export const storeQuestionLimit = async (limit: number): Promise<void> => {
+  await withChatLock("auth-update", () => {
+    const auth = readStoredAuth();
+    if (auth.allowanceToken !== null && auth.maxQuestionChars !== limit) {
+      writeStoredAuth({ ...auth, maxQuestionChars: limit });
+    }
+  });
+};
+
 /** Keeps already known quota information available before the next message is sent. */
 export const readStoredDegraded = (): ChatDegraded => {
   try {

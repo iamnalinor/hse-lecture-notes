@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
 import path from "node:path";
+import { experimental_readRawConfig, type Unstable_RawConfig } from "wrangler";
 
 import type { TurnstileVerifyResult } from "../src/auth";
 import type { Env } from "../src/types";
@@ -52,19 +52,17 @@ const verifications = () => {
     get value(): number {
       return count;
     },
-    record: async (): Promise<TurnstileVerifyResult> => {
+    // eslint-disable-next-line @typescript-eslint/promise-function-async -- a synchronous fake: it returns an already settled promise
+    record: (): Promise<TurnstileVerifyResult> => {
       count += 1;
-      return { ok: true };
+      return Promise.resolve({ ok: true });
     },
   };
 };
 
 const issue = async (fixture: Fixture, request: Request, seen: ReturnType<typeof verifications>) =>
   await handleAllowance(
-    fixture.env,
-    fixture.db,
-    request,
-    { turnstileToken: "turnstile" },
+    { body: { turnstileToken: "turnstile" }, db: fixture.db, env: fixture.env, request },
     { turnstileVerifier: seen.record },
   );
 
@@ -73,35 +71,32 @@ const relayLimits = () => ({
   RL_WS_NET: fakeRateLimit(FAKE_LIMITS.RL_WS_NET),
 });
 
-/** The `ratelimits` block of `wrangler.jsonc`, without its comments. */
-function declaredLimits(): {
-  name: string;
-  namespace_id: string;
-  simple: { limit: number; period: number };
-}[] {
+/** The `ratelimits` of `wrangler.jsonc`, parsed by Wrangler's own config reader. */
+function declaredLimits(): NonNullable<Unstable_RawConfig["ratelimits"]> {
   const configPath = path.resolve(import.meta.dir, "../wrangler.jsonc");
-  // eslint-disable-next-line security/detect-non-literal-fs-filename -- the Worker config that lives next to this test
-  const config = readFileSync(configPath, "utf8");
-  const block = config.slice(config.indexOf('"ratelimits"'));
-  const json = block
-    .slice(block.indexOf("["), block.indexOf("]") + 1)
-    .split("\n")
-    .filter((line) => !/^\s*\/\//u.test(line))
-    .join("\n");
-  return JSON.parse(json) as ReturnType<typeof declaredLimits>;
+  const { rawConfig } = experimental_readRawConfig({ config: configPath });
+  if (rawConfig.ratelimits === undefined) {
+    throw new Error("wrangler.jsonc declares no rate limit binding");
+  }
+  return rawConfig.ratelimits;
 }
 
 describe("networkKey", () => {
   test.each([
-    ["1.2.3.4", "v4:1.2.3.4"],
+    ["203.0.113.7", "v4:203.0.113.7"],
     [" 203.0.113.7 ", "v4:203.0.113.7"],
+    // eslint-disable-next-line sonarjs/no-hardcoded-ip -- an IPv4-mapped address of a documentation range (RFC 5737): this spelling is the case under test
     ["::ffff:198.51.100.9", "v4:198.51.100.9"],
+    // eslint-disable-next-line sonarjs/no-hardcoded-ip -- the same mapped address with its two hex groups
     ["::ffff:c633:6409", "v4:198.51.100.9"],
+    // eslint-disable-next-line sonarjs/no-hardcoded-ip -- the same mapped address written out in full
     ["0:0:0:0:0:ffff:198.51.100.9", "v4:198.51.100.9"],
+    // eslint-disable-next-line sonarjs/no-hardcoded-ip -- the hex groups of a mapped address in upper case
     ["::FFFF:C633:6409", "v4:198.51.100.9"],
     ["2001:db8:abcd:12::42", "v6:2001:db8:abcd"],
-    ["2001:0db8:abcd:0012:0000:0000:0000:0042", "v6:2001:db8:abcd"],
-    ["2001:DB8:ABCD:12::42", "v6:2001:db8:abcd"],
+    ["2001:db8:00ab:cd12:0000:0000:0000:0042", "v6:2001:db8:ab"],
+    ["2001:db8:ABCD:12::42", "v6:2001:db8:abcd"],
+    // eslint-disable-next-line sonarjs/no-hardcoded-ip -- a link-local address with a zone index
     ["fe80::1%eth0", "v6:fe80:0:0"],
     ["::1", "v6:0:0:0"],
     ["::", "v6:0:0:0"],
@@ -128,6 +123,11 @@ describe("networkKey", () => {
     "garbage",
     "",
     " ".repeat(3),
+    // A zone index has to be an interface name: a bare `%`, a second one or a blank is a broken address.
+    "fe80::1%",
+    "fe80::1%%",
+    "fe80::1%eth0%",
+    "fe80::1%eth 0",
   ])("gives %p no key of its own", (ip) => {
     expect(networkKey(ip)).toBe(UNKNOWN_NETWORK_KEY);
   });
@@ -139,20 +139,24 @@ describe("networkKey", () => {
 });
 
 test("quota identity and limit keys agree on IPv4-mapped addresses", () => {
-  for (const form of ["1.2.3.4", "::ffff:1.2.3.4", "::ffff:102:304", "::FFFF:0102:0304"]) {
-    expect(normalizeIpAddress(form)).toBe("1.2.3.4");
-    expect(networkKey(form)).toBe("v4:1.2.3.4");
+  // eslint-disable-next-line sonarjs/no-hardcoded-ip -- one documentation-range address (RFC 5737) in its four spellings
+  for (const form of ["192.0.2.9", "::ffff:192.0.2.9", "::ffff:c000:209", "::FFFF:C000:0209"]) {
+    expect(normalizeIpAddress(form)).toBe("192.0.2.9");
+    expect(networkKey(form)).toBe("v4:192.0.2.9");
   }
+  // eslint-disable-next-line sonarjs/no-hardcoded-ip -- the /64 of a documentation-range address (RFC 3849), zero-padded as the Worker prints it
   expect(normalizeIpAddress("2001:db8:abcd:12::42")).toBe("2001:0db8:abcd:0012::/64");
+  // eslint-disable-next-line sonarjs/no-hardcoded-ip -- a link-local address with a zone index
   expect(normalizeIpAddress("FE80::1%eth0")).toBe("fe80:0000:0000:0000::/64");
+  expect(normalizeIpAddress("fe80::1%")).toBe("0.0.0.0");
   expect(normalizeIpAddress(null)).toBe("0.0.0.0");
   expect(normalizeIpAddress("garbage")).toBe("0.0.0.0");
 });
 
 test("only the edge's CF-Connecting-IP is a client address", () => {
-  const spoofed = { "CF-Connecting-IP": "203.0.113.7", "X-Forwarded-For": "1.1.1.1" };
+  const spoofed = { "CF-Connecting-IP": "203.0.113.7", "X-Forwarded-For": "192.0.2.1" };
   expect(clientIp(requestWith(spoofed))).toBe("203.0.113.7");
-  expect(clientIp(requestWith({ "X-Forwarded-For": "1.1.1.1" }))).toBeNull();
+  expect(clientIp(requestWith({ "X-Forwarded-For": "192.0.2.1" }))).toBeNull();
   expect(clientIp(requestWith({ "CF-Connecting-IP": "  " }))).toBeNull();
 });
 
@@ -271,18 +275,18 @@ describe("POST /v1/allowance limit", () => {
     const fixture = allowanceFixture();
     const seen = verifications();
     for (let i = 0; i < 30; i++) {
-      const issued = await issue(fixture, fromAddress("2001:db8:abcd::1", `10.0.0.${i}`), seen);
+      const issued = await issue(fixture, fromAddress("2001:db8:abcd::1", `192.0.2.${i}`), seen);
       expect(issued.status).toBe(200);
     }
     // Another host of the same /48 and any X-Forwarded-For: the same counter, still over the limit.
-    const refused = await issue(fixture, fromAddress("2001:db8:abcd:ffff::9", "10.0.0.99"), seen);
+    const refused = await issue(fixture, fromAddress("2001:db8:abcd:ffff::9", "192.0.2.99"), seen);
     expect(refused.status).toBe(429);
     expect(refused.body).toMatchObject({ code: "rate_limited", retryAfterSec: 60 });
     expect(String(refused.body.message)).toContain("минуту");
     expect(refused.headers?.get("Retry-After")).toBe("60");
     expect(refused.headers?.has("Set-Cookie")).toBe(false);
     expect(seen.value).toBe(30);
-    const elsewhere = await issue(fixture, fromAddress("203.0.113.7", "10.0.0.1"), seen);
+    const elsewhere = await issue(fixture, fromAddress("203.0.113.7", "192.0.2.1"), seen);
     expect(elsewhere.status).toBe(200);
   });
 
@@ -296,11 +300,9 @@ describe("POST /v1/allowance limit", () => {
     const spoofed = await issue(fixture, fromAddress("203.0.113.7", "198.51.100.255"), seen);
     expect(spoofed.status).toBe(429);
     // The IPv4-mapped spelling of the same address shares the counter.
-    const mapped = await issue(
-      fixture,
-      allowanceRequest({ "CF-Connecting-IP": "::ffff:203.0.113.7" }),
-      seen,
-    );
+    // eslint-disable-next-line sonarjs/no-hardcoded-ip -- the IPv4-mapped spelling of a documentation-range address (RFC 5737)
+    const mappedRequest = allowanceRequest({ "CF-Connecting-IP": "::ffff:203.0.113.7" });
+    const mapped = await issue(fixture, mappedRequest, seen);
     expect(mapped.status).toBe(429);
     expect(fixture.allowanceNet.taken("v4:203.0.113.7")).toBe(32);
   });
@@ -331,13 +333,8 @@ describe("POST /v1/allowance limit", () => {
     let failure: unknown = null;
     try {
       await handleAllowance(
-        env,
-        db,
-        allowanceRequest({}),
-        { turnstileToken: "t" },
-        {
-          turnstileVerifier: seen.record,
-        },
+        { body: { turnstileToken: "t" }, db, env, request: allowanceRequest({}) },
+        { turnstileVerifier: seen.record },
       );
     } catch (error) {
       failure = error;

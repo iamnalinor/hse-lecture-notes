@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Cookie, Page } from "@playwright/test";
 
 import { mockMessageStream } from "./chat-stream.ts";
 
@@ -34,6 +34,13 @@ const thread = {
   createdAt: now,
   updatedAt: now,
 };
+
+/** The relay's copy of the allowance, as the Worker sets it; the browser keeps it only from a credentialed answer. */
+export const relayCookie = {
+  name: "hse_allowance",
+  value: "allowance-e2e",
+};
+const RELAY_API = "http://127.0.0.1:8787";
 
 /** Real browser/UI and HTTP streaming; external authentication/model services are deterministic fixtures. */
 export const mockChat = async (page: Page, isEmptyThread = false, shouldHoldMeta = false) => {
@@ -89,15 +96,19 @@ export const mockChat = async (page: Page, isEmptyThread = false, shouldHoldMeta
           block: null,
           degraded: { active: false },
         };
+    // The relay's copy of the allowance travels as a first-party cookie scoped to the relay path.
+    const relaySetCookie = `${relayCookie.name}=${relayCookie.value}; HttpOnly; Secure; SameSite=Lax; Path=/v1/ejudge/ws; Max-Age=1800`;
     await route.fulfill({
       status: 200,
-      headers,
+      headers: isThread ? headers : { ...headers, "set-cookie": relaySetCookie },
       json,
     });
   });
   const stream = await mockMessageStream(page, shouldHoldMeta);
   return {
     ...stream,
+    /** The relay's cookie the browser kept, read for the relay path itself. */
+    relayCookies: (): Promise<Cookie[]> => page.context().cookies(`${RELAY_API}/v1/ejudge/ws`),
     complete: (errorMessage?: string, answerText = "Готовый ответ на вопрос.") => {
       const isError = errorMessage !== undefined;
       const text = isError ? "" : answerText;

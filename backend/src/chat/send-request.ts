@@ -2,7 +2,7 @@ import type { TrackedD1 } from "../db";
 import type { ClientChatCommand, Env, QuotePayload, ServicePolicy } from "../types";
 
 import { resolveBrowserToken } from "../auth";
-import { verifyAllowanceToken } from "../captcha-allowance";
+import { verifyCaptchaAllowance } from "../captcha-allowance";
 import { sha256Hex } from "../crypto";
 import { clientIp, normalizeIpAddress } from "../ip-address";
 import { loadPolicy } from "../quotas";
@@ -17,7 +17,7 @@ export interface SendRequest {
   frame: Extract<ClientChatCommand, { type: "send" }>;
   bodyBytes: number;
   browserId: string;
-  /** The account of this request: the session for a current allowance, the token for a legacy one. */
+  /** The account of this request, read from the session of its frame. */
   identity: ChatIdentity;
   policy: ServicePolicy;
   clientIp: string;
@@ -109,7 +109,7 @@ function identityRefusal(refusal: ChatIdentityRefusal): Response {
     : messageError(
         400,
         "client_update_required",
-        "Обнови страницу, чтобы отправить вопрос в чат. Перед обновлением скопируй текст вопроса.",
+        "Эта версия страницы использует старый протокол чата (HTTP 400). Скопируй вопрос и обнови страницу.",
       );
 }
 
@@ -122,8 +122,9 @@ async function authenticateSend(
   const btCheck = await resolveBrowserToken(env.BROWSER_TOKEN_SECRET, frame.browserToken);
   if (btCheck.status === "missing")
     return { response: messageError(401, "browser_token_required", "Подтверди доступ к чату.") };
-  const allowance = await verifyAllowanceToken(env, db, frame.allowanceToken, btCheck.browserId);
-  if (!allowance)
+  const allowance = await verifyCaptchaAllowance(env, frame.allowanceToken);
+  // Only this browser's own allowance opens the chat: another browser's is refused like a missing one.
+  if (allowance?.browserId !== btCheck.browserId)
     return {
       response: messageError(401, "allowance_expired", "Пропуск в чат истек. Попробуй еще раз."),
     };

@@ -8,6 +8,7 @@ import type { ChatMessage } from "#web/domain/chat/model.ts";
 
 import { TelegramLoginCancelled } from "#web/api/chat/abort.ts";
 import {
+  type ChatAccess,
   ensureChatAllowance,
   fetchChatRunStatus,
   fetchChatThread,
@@ -897,11 +898,14 @@ it("states the stored session with every question and renews the allowance when 
     tier: "student",
     user: account,
   });
-  vi.mocked(ensureChatAllowance).mockResolvedValue({
-    ...allowance,
-    tier: "student",
-    user: account,
-  });
+  vi.mocked(ensureChatAllowance)
+    .mockResolvedValueOnce({ ...allowance, tier: "student", user: account })
+    .mockResolvedValueOnce({
+      ...allowance,
+      allowanceToken: "renewed",
+      tier: "student",
+      user: account,
+    });
   const chat = mount();
   act(() => {
     chat.current.toggle();
@@ -912,7 +916,11 @@ it("states the stored session with every question and renews the allowance when 
   await act(() => chat.current.send("Вопрос"));
   expect(openChatMessageStream).toHaveBeenCalledExactlyOnceWith(
     "https://example.test",
-    expect.objectContaining({ sessionToken: "expired", text: "Вопрос" }),
+    expect.objectContaining({
+      allowanceToken: "allowance",
+      sessionToken: "expired",
+      text: "Вопрос",
+    }),
     expect.anything(),
   );
   expect(chat.current.user).toEqual(account);
@@ -943,7 +951,9 @@ it("states the stored session with every question and renews the allowance when 
   });
   await act(() => chat.current.send("Вопрос"));
   expect(ensureChatAllowance).toHaveBeenCalledTimes(2);
+  // The renewed allowance, not the rejected one, and the same session.
   expect(vi.mocked(openChatMessageStream).mock.calls.at(-1)?.[1]).toMatchObject({
+    allowanceToken: "renewed",
     sessionToken: "expired",
   });
 });
@@ -1193,13 +1203,91 @@ it("shows a retryable Telegram error after a failed exchange and clears it on ca
   expect(chat.current.user).toEqual(user);
 });
 
-it("restores the draft if a fresh allowance reduces the question limit", async () => {
-  vi.mocked(ensureChatAllowance).mockResolvedValueOnce({ ...allowance, maxQuestionChars: 10 });
+/** The allowance the page already holds, as the real `ensureChatAllowance` answers from storage. */
+const cachedAccess = (): ChatAccess => {
+  const auth = readStoredAuth();
+  return {
+    allowanceExpiresAt: auth.allowanceExpiresAt,
+    allowanceToken: auth.allowanceToken ?? "",
+    block: null,
+    browserToken: auth.browserToken ?? "",
+    degraded: null,
+    maxQuestionChars: auth.maxQuestionChars,
+    tier: auth.tier,
+    user: auth.user,
+  };
+};
+
+it("sends a question over the cached limit, and the refusal corrects the limit while the same allowance stands", async () => {
+  // The page opened under a limit of 100; the policy was lowered while its allowance stands.
+  seedChatAuth({
+    allowanceExpiresAt: Date.now() + 300_000,
+    allowanceToken: "allowance",
+    browserToken: "browser",
+    maxQuestionChars: 100,
+  });
+  vi.mocked(ensureChatAllowance).mockImplementation(() => Promise.resolve(cachedAccess()));
+  const question = "ы".repeat(20);
   const chat = mount();
-  await act(() => chat.current.send("Вопрос длиннее"));
-  expect(openChatMessageStream).not.toHaveBeenCalled();
+  act(() => {
+    chat.current.toggle();
+  });
+  await waitFor(() => {
+    expect(chat.current.isThreadLoading).toBe(false);
+  });
+  expect(chat.current.maxQuestionChars).toBe(100);
+  await act(() => chat.current.send(question));
+  // Not held back by the page: the server checks the policy in force.
+  expect(vi.mocked(openChatMessageStream).mock.calls[0]?.[1]).toMatchObject({
+    allowanceToken: "allowance",
+    text: question,
+  });
+  const message = "Сократи вопрос до 10 символов.";
+  act(() => {
+    vi.mocked(openChatMessageStream).mock.calls[0]?.[2].onError({
+      code: "question_too_long",
+      message,
+      maxQuestionChars: 10,
+    });
+  });
   expect(chat.current.maxQuestionChars).toBe(10);
-  expect(chat.current.draft).toBe("Вопрос длиннее");
+  expect(chat.current.draft).toBe(question);
+  // The corrected number outlives the page, and the allowance stands: it is not renewed for it.
+  expect(readStoredAuth()).toMatchObject({ allowanceToken: "allowance", maxQuestionChars: 10 });
+  const shorter = "ы".repeat(12);
+  await act(() => chat.current.send(shorter));
+  expect(vi.mocked(openChatMessageStream).mock.calls.at(-1)?.[1]).toMatchObject({
+    allowanceToken: "allowance",
+    text: shorter,
+  });
+  expect(chat.current.maxQuestionChars).toBe(10);
+});
+
+it("sends a question over a stale low limit: a raised limit is the server's to apply", async () => {
+  // The page opened under a limit of 10; the policy was raised while its allowance stands.
+  seedChatAuth({
+    allowanceExpiresAt: Date.now() + 300_000,
+    allowanceToken: "allowance",
+    browserToken: "browser",
+    maxQuestionChars: 10,
+  });
+  vi.mocked(ensureChatAllowance).mockImplementation(() => Promise.resolve(cachedAccess()));
+  const question = "ы".repeat(20);
+  const chat = mount();
+  act(() => {
+    chat.current.toggle();
+  });
+  await waitFor(() => {
+    expect(chat.current.isThreadLoading).toBe(false);
+  });
+  await act(() => chat.current.send(question));
+  expect(openChatMessageStream).toHaveBeenCalledOnce();
+  expect(vi.mocked(openChatMessageStream).mock.calls[0]?.[1]).toMatchObject({
+    allowanceToken: "allowance",
+    text: question,
+  });
+  // The page learns the new number only with its next allowance; until then the hint is stale.
+  expect(chat.current.maxQuestionChars).toBe(10);
 });
 
 it.each(["close", "toggle"] as const)(
@@ -1316,7 +1404,11 @@ it("keeps the issued limit until the next allowance and preserves a rejected dra
   vi.mocked(ensureChatAllowance).mockResolvedValueOnce({ ...allowance, maxQuestionChars: 9 });
   await act(() => chat.current.send());
   expect(chat.current.maxQuestionChars).toBe(9);
-  expect(openChatMessageStream).toHaveBeenCalledTimes(1);
+  // Over the new limit as the page knows it, the question still goes out: the server decides.
+  expect(openChatMessageStream).toHaveBeenCalledTimes(2);
+  expect(vi.mocked(openChatMessageStream).mock.calls.at(-1)?.[1]).toMatchObject({
+    text: "Длинный вопрос",
+  });
 });
 
 it("regenerates a saved answer even when the original question exceeds today's input limit", async () => {
@@ -1805,22 +1897,6 @@ it("clears a tier-specific block when the same account receives a new tier", asy
   });
   expect(chat.current.block).toBeNull();
   expect(chat.current.draft).toBe("new draft");
-});
-
-it("allows a question to refresh an expired length limit without first shortening it", async () => {
-  vi.useFakeTimers();
-  seedChatAuth({
-    allowanceToken: "old",
-    allowanceExpiresAt: Date.now() + 120_000,
-    maxQuestionChars: 5,
-  });
-  vi.mocked(ensureChatAllowance).mockResolvedValueOnce({ ...allowance, maxQuestionChars: 100 });
-  const chat = mount();
-  await act(() => chat.current.send("long question"));
-  expect(openChatMessageStream).not.toHaveBeenCalled();
-  await act(() => vi.advanceTimersByTimeAsync(120_001));
-  await act(() => chat.current.send("long question"));
-  expect(openChatMessageStream).toHaveBeenCalledOnce();
 });
 
 it.each([

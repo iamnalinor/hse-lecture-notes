@@ -35,8 +35,9 @@
   "ratelimits": [
     {
       // POST /v1/allowance by network key (IPv4 /32, IPv6 /48). Turnstile is the real gate; this
-      // only stops a scripted flood of siteverify calls. A browser asks once per 30 minutes, so a
-      // lecture audience behind one NAT stays well below 30 a minute.
+      // only stops a scripted flood of siteverify calls. A browser asks once per 30 minutes. The
+      // number does not cover a room opening the page behind one NAT in the same minute: that is
+      // not expected here, and a refused browser asks again a minute later.
       "name": "RL_ALLOWANCE_NET",
       "namespace_id": "2070001",
       "simple": { "limit": 30, "period": 60 }

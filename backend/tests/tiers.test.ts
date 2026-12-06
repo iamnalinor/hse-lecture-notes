@@ -1,7 +1,7 @@
-import { expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, setSystemTime, test } from "bun:test";
 import { handleAllowance } from "../src/allowance-route";
 import { verifyActiveSession } from "../src/auth";
-import { verifyAllowanceToken } from "../src/captcha-allowance";
+import { verifyCaptchaAllowance } from "../src/captcha-allowance";
 import { resolveChatIdentity } from "../src/chat/chat-identity";
 import { mintBrowserToken, signHs256Jwt } from "../src/crypto";
 import type { Env } from "../src/types";
@@ -14,7 +14,18 @@ import {
 } from "../src/quotas";
 import { SqliteD1Shim } from "./d1-shim";
 import { fakeRateLimits } from "./rate-limit-shim";
-const now = 1_800_000_000_000;
+
+/**
+The tokens here are issued at one fixed instant, and the chat checks them on the system clock. It is
+frozen for this file, so the two cannot drift apart as the wall clock of the machine moves on.
+*/
+const now = 1_700_000_000_000;
+beforeAll(() => {
+  setSystemTime(now);
+});
+afterAll(() => {
+  setSystemTime();
+});
 const secret = "test-tier-signing-secret";
 
 const env = {
@@ -50,39 +61,6 @@ test("sessions require a valid signature, matching browser, account claims, and 
   ]) {
     const invalid = await signHs256Jwt(secret, { ...sessionClaims, ...change });
     expect(await verifyActiveSession(env, invalid, "br", now)).toBeNull();
-  }
-});
-
-test("the chat accepts a legacy guest allowance until it expires and nothing that carries an account", async () => {
-  const shim = new SqliteD1Shim();
-  const db = new TrackedD1(shim.asD1());
-  const guest = {
-    typ: "allowance",
-    tier: "guest",
-    browserId: "br",
-    ip: "",
-    fp: "",
-    exp: now / 1000 + 60,
-  };
-  const guestToken = await signHs256Jwt(secret, guest);
-  expect(await verifyAllowanceToken(env, db, guestToken, "br", now)).toMatchObject({
-    browserId: "br",
-    fingerprint: "",
-    legacy: { tier: "guest", telegramId: null, maxQuestionChars: null },
-  });
-  expect(await verifyAllowanceToken(env, db, guestToken, "br", now + 60_000)).toBeNull();
-  expect(await verifyAllowanceToken(env, db, guestToken, "other", now)).toBeNull();
-  for (const change of [
-    { sid: "s", tgId: 42, tier: "student" },
-    { tgId: 42 },
-    { exp: undefined },
-    { maxQuestionChars: 0 },
-    { maxQuestionChars: 1.5 },
-    { maxQuestionChars: "100" },
-    { maxQuestionChars: 50_000 },
-  ]) {
-    const token = await signHs256Jwt(secret, { ...guest, ...change });
-    expect(await verifyAllowanceToken(env, db, token, "br", now)).toBeNull();
   }
 });
 
@@ -144,13 +122,11 @@ test("manual tier changes apply to an existing session and allowance on their ne
   });
   const issueAllowance = () =>
     handleAllowance(
-      env,
-      db,
-      new Request("https://test.invalid"),
       {
-        sessionToken,
-        browserToken: browser.browserToken,
-        turnstileToken: "ok",
+        body: { sessionToken, browserToken: browser.browserToken, turnstileToken: "ok" },
+        db,
+        env,
+        request: new Request("https://test.invalid"),
       },
       { nowMs: now, turnstileVerifier: async () => ({ ok: true }) },
     );
@@ -159,12 +135,11 @@ test("manual tier changes apply to an existing session and allowance on their ne
   // The allowance is not capped by the session: it names a browser, not an account.
   expect(firstAllowance.body.allowanceExpiresAt).toBe(now + 1_800_000);
   const token = String(firstAllowance.body.allowanceToken);
-  const allowance = await verifyAllowanceToken(env, db, token, browser.browserId, now);
+  const allowance = await verifyCaptchaAllowance(env, token, now);
   if (allowance === null) {
     throw new Error("Missing allowance");
   }
-  expect(allowance).toMatchObject({ legacy: null });
-  expect(await verifyAllowanceToken(env, db, token, "other", now)).toBeNull();
+  expect(allowance).toEqual({ browserId: browser.browserId, fingerprint: "" });
   for (const tier of ["student", "extended", "default"] as const) {
     shim.sqlite.exec("DELETE FROM telegram_account_tiers");
     if (tier !== "default")
@@ -175,7 +150,6 @@ test("manual tier changes apply to an existing session and allowance on their ne
     // The same allowance and session: the tier is read from the database when the chat asks.
     expect(await resolveChatIdentity({ env, db, allowance, sessionToken })).toEqual({
       fingerprint: "",
-      maxQuestionChars: null,
       telegramId: 42,
       tier,
     });
@@ -183,7 +157,6 @@ test("manual tier changes apply to an existing session and allowance on their ne
   // The same allowance is a guest's when the page states no session.
   expect(await resolveChatIdentity({ env, db, allowance, sessionToken: null })).toEqual({
     fingerprint: "",
-    maxQuestionChars: null,
     telegramId: null,
     tier: "guest",
   });

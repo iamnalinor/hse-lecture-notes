@@ -67,13 +67,15 @@ test("long thread latches low with low reserve while new thread keeps high", asy
   });
   const preliminary = await handleAllowance(
     {
-      ALLOWANCE_JWT_SECRET: secret,
-      BROWSER_TOKEN_SECRET: secret,
-      ...fakeRateLimits(),
-    } as Env,
-    db,
-    new Request("https://test.invalid"),
-    { sessionToken, browserToken: browser.browserToken, turnstileToken: "test" },
+      body: { sessionToken, browserToken: browser.browserToken, turnstileToken: "test" },
+      db,
+      env: {
+        ALLOWANCE_JWT_SECRET: secret,
+        BROWSER_TOKEN_SECRET: secret,
+        ...fakeRateLimits(),
+      } as Env,
+      request: new Request("https://test.invalid"),
+    },
     { nowMs: params.nowMs, turnstileVerifier: async () => ({ ok: true }) },
   );
   expect(preliminary.body.maxQuestionChars).toBe(321);

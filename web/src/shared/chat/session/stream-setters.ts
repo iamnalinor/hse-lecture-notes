@@ -21,6 +21,7 @@ export const streamSetters = (
       }
       thr.setActiveThreadId(id);
     },
+    correctQuestionLimit: auth.correctQuestionLimit,
     setBlock: auth.setBlock,
     setDegraded: auth.setDegraded,
     setQuestionLimit: auth.setQuestionLimit,

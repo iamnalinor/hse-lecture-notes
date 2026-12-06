@@ -38,6 +38,8 @@ const frames = z.discriminatedUnion("type", [
     message: z.string().trim().min(1),
     retryAfterSec: z.number().exactOptional(),
     block: block.nullable().exactOptional(),
+    /** With `question_too_long`: the limit of the policy in force. */
+    maxQuestionChars: z.number().int().positive().exactOptional(),
   }),
 ]);
 

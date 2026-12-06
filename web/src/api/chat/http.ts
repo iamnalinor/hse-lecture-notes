@@ -35,7 +35,7 @@ const buildHeaders = (shouldSendSession: boolean, extra?: Record<string, string>
 export type ApiResult = {
   readonly data: unknown;
   readonly ok: boolean;
-  /** `Retry-After` of a refusal in seconds, when the server sent a number. */
+  /** The wait a refusal names, in seconds: `Retry-After`, or `retryAfterSec` of the body. */
   readonly retryAfterSec: null | number;
   readonly status: number;
 };
@@ -49,9 +49,22 @@ type ApiOptions = {
   readonly shouldSendSession?: boolean;
 };
 
-const retryAfterSeconds = (response: Response): null | number => {
+/**
+`Retry-After` is not CORS-safelisted: a page reads it from a cross-origin answer only when the server
+exposes it. The `retryAfterSec` of the body says the same without depending on that.
+*/
+const retryAfterSeconds = (response: Response, data: unknown): null | number => {
   const header = response.headers.get("Retry-After");
-  return header !== null && /^\d+$/u.test(header) ? Number(header) : null;
+  if (header !== null && /^\d+$/u.test(header)) {
+    return Number(header);
+  }
+  const isNamed = typeof data === "object" && data !== null && "retryAfterSec" in data;
+  const retryAfterSec = isNamed ? data.retryAfterSec : undefined;
+  return typeof retryAfterSec === "number" &&
+    Number.isSafeInteger(retryAfterSec) &&
+    retryAfterSec > 0
+    ? retryAfterSec
+    : null;
 };
 
 export const apiJson = async (
@@ -66,12 +79,21 @@ export const apiJson = async (
     signal: init.signal ?? AbortSignal.timeout(30_000),
     headers: buildHeaders(shouldSendSession, init.headers as Record<string, string> | undefined),
   });
-  const retryAfterSec = retryAfterSeconds(response);
   try {
     const data: unknown = await response.json();
-    return { data, ok: response.ok, retryAfterSec, status: response.status };
+    return {
+      data,
+      ok: response.ok,
+      retryAfterSec: retryAfterSeconds(response, data),
+      status: response.status,
+    };
   } catch {
-    return { data: {}, ok: response.ok, retryAfterSec, status: response.status };
+    return {
+      data: {},
+      ok: response.ok,
+      retryAfterSec: retryAfterSeconds(response, {}),
+      status: response.status,
+    };
   }
 };
 
