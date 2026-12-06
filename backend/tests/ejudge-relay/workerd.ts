@@ -182,6 +182,21 @@ async function nextDisconnect(server: Server): Promise<void> {
   });
 }
 
+await test("workerd rejects an empty binary relay message", { timeout: 10_000 }, async (t) => {
+  const upstream = createServer();
+  const port = await listen(upstream);
+  const runtime = worker([port]);
+  t.after(async () => {
+    await runtime.close();
+    upstream.close();
+  });
+  await runtime.listen();
+  assert.deepEqual(await rejectedFrame(runtime, port, new Uint8Array(0)), {
+    code: 1008,
+    reason: "empty_message",
+  });
+});
+
 await test("workerd relays Docker eJudge and closes both peers at the production limits", {
   timeout: 115_000,
 }, async (t) => {

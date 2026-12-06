@@ -31,20 +31,14 @@ class Relay {
       return;
     }
     if (data.byteLength === 0) {
+      this.close(1008, "empty_message");
       return;
     }
     if (!this.budget.charge(data.byteLength)) {
       this.close(4008, "traffic");
       return;
     }
-    if (!this.budget.enqueue(data.byteLength)) {
-      this.close(4008, "queue");
-      return;
-    }
-    this.queued.push(data);
-    if (!this.writing) {
-      void this.drain();
-    }
+    this.enqueue(data);
   };
 
   constructor(
@@ -80,6 +74,17 @@ class Relay {
       bytes: this.budget.bytes,
       durationMs: Date.now() - this.started,
     });
+  }
+
+  private enqueue(data: ArrayBuffer): void {
+    if (!this.budget.enqueue(data.byteLength)) {
+      this.close(4008, "queue");
+      return;
+    }
+    this.queued.push(data);
+    if (!this.writing) {
+      void this.drain();
+    }
   }
 
   private async drain(): Promise<void> {
