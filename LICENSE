@@ -1,23 +1,20 @@
-Лицензии проекта «Конспекты ПИ ФКН ВШЭ»
+Лицензия проекта «Конспекты ПИ ФКН ВШЭ»
 
-Собственный программный код текущей версии, включая web/, backend/, scripts/,
-filters/, templates/, tests/, .github/ и конфигурацию проекта, распространяется
+Всё собственное содержимое текущей версии — программный код (включая web/,
+backend/, scripts/, filters/, templates/, tests/, .github/ и конфигурацию
+проекта), учебные материалы (notes/, theory/, prep/, program/), документация
+и данные (context/, chat-suggestions/, корневые документы) — распространяется
 по PolyForm Noncommercial License 1.0.0 (SPDX: PolyForm-Noncommercial-1.0.0).
-Её полный текст приведён ниже.
-
-Собственные учебные материалы в notes/, theory/, prep/ и program/, как и прочее
-собственное содержимое репозитория, не являющееся программным кодом (context/,
-chat-suggestions/, корневые документы), распространяются на прежних условиях MIT.
-Текст MIT и уведомление об авторских правах © 2026 Albert Zuev приведены в конце
-файла.
+В тексте лицензии слово «software» означает всё перечисленное. Полный текст
+приведён ниже.
 
 Сторонние материалы, цитаты, слайды, зависимости и шрифты сохраняют
 лицензии и уведомления своих правообладателей. Это относится и к сторонним
 фрагментам в репозитории.
 
 Права на ранее полученные копии сохраняются по условиям, на которых они
-были получены. Копии коммитов 916ec0c и 0177653 (PR #74) распространялись
-по GPL-3.0-only и содержат полный текст этой лицензии в своём файле LICENSE.
+были получены. Условия каждой более ранней версии и полный текст её лицензии
+(MIT или GPL-3.0) приведены в файле LICENSE этой версии.
 
 --------------------------------------------------------------------------------
 
@@ -152,27 +149,3 @@ software under these terms.
 
 **Use** means anything you do with the software requiring one
 of your licenses.
-
---------------------------------------------------------------------------------
-
-MIT License
-
-Copyright (c) 2026 Albert Zuev
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
