@@ -1161,6 +1161,12 @@
   z-index: 2;
 }
 @media (prefers-reduced-motion: reduce) {
+  .ai-modal-backdrop,
+  .ai-modal-card,
+  .ai-modal[data-state="closing"] .ai-modal-card {
+    transition: none;
+  }
+
   .ai-modal-card,
   .ai-modal[data-state="closing"] .ai-modal-card {
     transform: none !important;

@@ -7,7 +7,10 @@ export const TURNSTILE_HOST_ID = "hse-turnstile-host";
 
 const CLOSE_MS = 150;
 
-const showDialog = (dialog: HTMLDialogElement): (() => void) | undefined => {
+const showDialog = (
+  dialog: HTMLDialogElement,
+  isReducedMotion: boolean,
+): (() => void) | undefined => {
   const { dataset } = dialog;
   if (dialog.open) {
     dataset["state"] = "open";
@@ -15,6 +18,11 @@ const showDialog = (dialog: HTMLDialogElement): (() => void) | undefined => {
   }
 
   dialog.showModal();
+  if (isReducedMotion) {
+    dataset["state"] = "open";
+    return undefined;
+  }
+
   let openFrame = 0;
   const firstFrame = requestAnimationFrame(() => {
     openFrame = requestAnimationFrame(() => {
@@ -40,18 +48,25 @@ export const TurnstileModal = ({
     if (dialog === null) {
       return;
     }
+    const isReducedMotion = globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (turnstileOpen) {
-      return showDialog(dialog);
+      return showDialog(dialog, isReducedMotion);
     }
     if (!dialog.open) {
       return;
     }
 
-    dialog.dataset["state"] = "closing";
-    const timer = globalThis.setTimeout(() => {
+    const close = (): void => {
       dialog.close();
       delete dialog.dataset["state"];
-    }, CLOSE_MS);
+    };
+    if (isReducedMotion) {
+      close();
+      return;
+    }
+
+    dialog.dataset["state"] = "closing";
+    const timer = globalThis.setTimeout(close, CLOSE_MS);
     return () => {
       clearTimeout(timer);
     };

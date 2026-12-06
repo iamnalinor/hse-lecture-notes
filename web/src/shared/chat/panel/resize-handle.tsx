@@ -32,7 +32,7 @@ const saveWidth = (): void => {
 
 export const ChatResizeHandle = (): JSX.Element => {
   const dragRef = useRef({ offset: 0, startX: 0, moved: false });
-  const previousClickDraggedRef = useRef(false);
+  const previousClickCanResetRef = useRef(false);
   useEffect(() => {
     restoreStoredChatWidth();
     return () => {
@@ -46,11 +46,12 @@ export const ChatResizeHandle = (): JSX.Element => {
       className="ai-resize"
       onClick={(event) => {
         const { moved } = dragRef.current;
-        // A captured pointer can emit a click even after it resized the panel.
-        if (!moved && event.detail === 2 && !previousClickDraggedRef.current) {
+        const canReset = !moved && event.detail > 0;
+        // The browser can count a drag as a click. Reset only after two clicks without dragging.
+        if (canReset && event.detail > 1 && previousClickCanResetRef.current) {
           resetWidth();
         }
-        previousClickDraggedRef.current = moved;
+        previousClickCanResetRef.current = canReset;
       }}
       onKeyDown={(event) => {
         if (event.key === "Home") {

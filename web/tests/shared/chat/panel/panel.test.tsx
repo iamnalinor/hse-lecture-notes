@@ -172,7 +172,7 @@ it("highlights streamed C code and copies its original text", async () => {
   vi.unstubAllGlobals();
 });
 
-it("keeps the dragged width even when a preceding click triggers a double click", () => {
+it("preserves a drag within a click sequence and still resets after two genuine clicks", () => {
   const view = render(
     <aside>
       <ChatResizeHandle />
@@ -195,10 +195,19 @@ it("keeps the dragged width even when a preceding click triggers a double click"
   fireEvent.click(handle, { detail: 2 });
   fireEvent.doubleClick(handle, { detail: 2 });
   expect(localStorage.getItem("hse_chat_width")).toBe("500px");
+
+  fireEvent.pointerDown(handle, { button: 0, clientX: 524, isPrimary: true, pointerId: 1 });
+  fireEvent.lostPointerCapture(handle, { pointerId: 1 });
+  fireEvent.click(handle, { detail: 3 });
+  expect(localStorage.getItem("hse_chat_width")).toBe("500px");
+  fireEvent.pointerDown(handle, { button: 0, clientX: 524, isPrimary: true, pointerId: 1 });
+  fireEvent.lostPointerCapture(handle, { pointerId: 1 });
+  fireEvent.click(handle, { detail: 4 });
+  expect(localStorage.getItem("hse_chat_width")).toBeNull();
+
   view.unmount();
-  document.documentElement.style.removeProperty("--chat-preferred-width");
   render(<ChatResizeHandle />);
-  expect(document.documentElement.style.getPropertyValue("--chat-preferred-width")).toBe("500px");
+  expect(document.documentElement.style.getPropertyValue("--chat-preferred-width")).toBe("");
   localStorage.removeItem("hse_chat_width");
   document.documentElement.style.removeProperty("--chat-preferred-width");
   vi.restoreAllMocks();
@@ -539,6 +548,18 @@ it("lets the verification dialog reopen during its delayed close", () => {
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("opens and closes browser verification immediately with reduced motion", () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === "(prefers-reduced-motion: reduce)",
+  }));
+  const cancel = vi.fn();
+  const view = render(<TurnstileModal cancelTurnstile={cancel} turnstileOpen />);
+  const dialog = screen.getByRole("dialog");
+  expect(dialog).toHaveAttribute("data-state", "open");
+  view.rerender(<TurnstileModal cancelTurnstile={cancel} turnstileOpen={false} />);
+  expect(dialog).not.toHaveAttribute("open");
 });
 
 it("keeps a restored account signed in even if its cached tier is unknown", () => {
