@@ -1,6 +1,6 @@
 # Правила письма: как не писать «нейрослоп»
 
-Адаптировано из [codemistake/human-writing](https://github.com/codemistake/human-writing) (коммит `3d06941`, MIT; он, в свою очередь, опирается на [blader/humanizer](https://github.com/blader/humanizer), `a32f244`, MIT) с отдельными приемами из [nickture/skills](https://github.com/nickture/skills) (`nickture-text-ru`, коммит `f219c28`, CC BY 4.0). Правила сокращены и переработаны под учебные конспекты по математике; оригинальные тексты скиллов в репозиторий не копировались, детекторы и оценки «похожести на ИИ» не используются.
+Адаптировано из [codemistake/human-writing](https://github.com/codemistake/human-writing) (коммит `3d06941`, MIT; он, в свою очередь, опирается на [blader/humanizer](https://github.com/blader/humanizer), `a32f244`, MIT) с отдельными приемами из [nickture/skills](https://github.com/nickture/skills) (`nickture-text-ru`, коммит `f219c28`, CC BY 4.0). Правила сокращены и переработаны под учебные конспекты по математике; оригинальные тексты скиллов в репозиторий не копировались, детекторы и оценки «похожести на ИИ» не используются. Уведомления MIT обоих источников приведены в конце файла.
 
 ## Как пользоваться
 
@@ -110,3 +110,47 @@
 - **Не ломай формат жанра.** Определение, формулировка теоремы и условие задачи пишутся по `markup.md`, в стандартной краткой форме; «Итак» в конце доказательства и «Пусть… Тогда…» — норма. Списки и таблицы там, где они нужны для сравнения или шагов.
 - **Одиночное вхождение еще не нарушение.** Один «таким образом» на раздел, одна тройка из трех реальных пунктов, один риторический вопрос с ответом — нормально. Замечание ставят на повторяющийся прием или на пустую фразу.
 - **Хороший текст не трогай.** Если по правилам править нечего, верни как есть, а не полируй до стерильности.
+
+## Уведомления MIT источников
+
+Правила этого файла адаптированы из двух репозиториев под лицензией MIT. Уведомления об авторских правах и текст разрешения каждого из них:
+
+[codemistake/human-writing](https://github.com/codemistake/human-writing), коммит `3d06941`:
+
+```text
+MIT License
+
+Copyright (c) 2026 Ilya (codemistake)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+[blader/humanizer](https://github.com/blader/humanizer), коммит `a32f244`:
+
+```text
+MIT License
+
+Copyright (c) 2025 Siqi Chen
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
