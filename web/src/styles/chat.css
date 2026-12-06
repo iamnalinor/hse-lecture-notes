@@ -1081,7 +1081,7 @@
   color: var(--muted);
 }
 
-/* Browser verification dialog: smooth GPU-composited overlay + Emil Kowalski open/close motion */
+/* Browser verification dialog: fade the scrim and animate the card separately. */
 .ai-modal {
   --ai-modal-ease: cubic-bezier(0.22, 1, 0.36, 1);
   width: 100vw;
@@ -1110,10 +1110,7 @@
   position: fixed;
   inset: 0;
   background: rgb(0 0 0 / 0.32);
-  backdrop-filter: blur(3px);
-  -webkit-backdrop-filter: blur(3px);
   opacity: 0;
-  will-change: opacity;
   transition: opacity 150ms var(--ai-modal-ease);
 }
 .ai-modal[data-state="open"] .ai-modal-backdrop {
@@ -1133,7 +1130,6 @@
   opacity: 0;
   transform: scale(0.96);
   filter: blur(4px);
-  will-change: opacity, transform, filter;
   transition:
     opacity 150ms var(--ai-modal-ease),
     transform 150ms var(--ai-modal-ease),

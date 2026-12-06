@@ -2,7 +2,7 @@ import { type JSX, useEffect, useRef } from "react";
 
 import { CHAT_WIDTH_STORAGE_KEY, restoreStoredChatWidth } from "../stored-width.ts";
 
-const DEFAULT_WIDTH = 440;
+const DRAG_THRESHOLD_PX = 3;
 
 const root = (): HTMLElement => document.documentElement;
 const applyWidth = (width: number): void => {
@@ -11,8 +11,12 @@ const applyWidth = (width: number): void => {
 };
 
 const resetWidth = (): void => {
-  applyWidth(DEFAULT_WIDTH);
-  saveWidth();
+  root().style.removeProperty("--chat-preferred-width");
+  try {
+    localStorage.removeItem(CHAT_WIDTH_STORAGE_KEY);
+  } catch {
+    // The CSS default still applies on the current page.
+  }
 };
 
 const saveWidth = (): void => {
@@ -27,7 +31,8 @@ const saveWidth = (): void => {
 };
 
 export const ChatResizeHandle = (): JSX.Element => {
-  const offsetRef = useRef(0);
+  const dragRef = useRef({ offset: 0, startX: 0, moved: false });
+  const previousClickDraggedRef = useRef(false);
   useEffect(() => {
     restoreStoredChatWidth();
     return () => {
@@ -39,7 +44,14 @@ export const ChatResizeHandle = (): JSX.Element => {
     <button
       aria-label="Изменить ширину чата"
       className="ai-resize"
-      onDoubleClick={resetWidth}
+      onClick={(event) => {
+        const { moved } = dragRef.current;
+        // A captured pointer can emit a click even after it resized the panel.
+        if (!moved && event.detail === 2 && !previousClickDraggedRef.current) {
+          resetWidth();
+        }
+        previousClickDraggedRef.current = moved;
+      }}
       onKeyDown={(event) => {
         if (event.key === "Home") {
           event.preventDefault();
@@ -61,7 +73,9 @@ export const ChatResizeHandle = (): JSX.Element => {
       }}
       onLostPointerCapture={() => {
         root().classList.remove("ai-resizing");
-        saveWidth();
+        if (dragRef.current.moved) {
+          saveWidth();
+        }
       }}
       onPointerDown={(event) => {
         if (event.button !== 0 || !event.isPrimary) {
@@ -69,16 +83,22 @@ export const ChatResizeHandle = (): JSX.Element => {
         }
         const left =
           event.currentTarget.parentElement?.getBoundingClientRect().left ?? event.clientX;
-        offsetRef.current = event.clientX - left;
+        dragRef.current = { offset: event.clientX - left, startX: event.clientX, moved: false };
         event.currentTarget.setPointerCapture(event.pointerId);
         root().classList.add("ai-resizing");
       }}
       onPointerMove={(event) => {
-        if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-          applyWidth(root().clientWidth - event.clientX + offsetRef.current);
+        const drag = dragRef.current;
+        if (
+          !event.currentTarget.hasPointerCapture(event.pointerId) ||
+          (!drag.moved && Math.abs(event.clientX - drag.startX) < DRAG_THRESHOLD_PX)
+        ) {
+          return;
         }
+        drag.moved = true;
+        applyWidth(root().clientWidth - event.clientX + drag.offset);
       }}
-      title="Потяните границу, чтобы изменить ширину (двойной клик — сбросить)"
+      title="Потяни границу или используй стрелки ← →. Двойной клик или Home — сбросить ширину"
       type="button"
     >
       <span aria-hidden="true" className="ai-resize-dots">

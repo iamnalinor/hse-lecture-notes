@@ -602,7 +602,7 @@ $$f(x_2) - f(x_1) = (x_2 - x_1)\left(x_1^2 + x_1 x_2 + x_2^2 - 3\right).$$
 ::: {.problem #prob:lec11:arc-domain}
 Найди область определения и множество значений каждой функции:
 
-- (а) $f(x) = \arcsin(2x - 1)$.
+- (а) $f(x) = \arcsin(2x - 1)$;
 - (б) $g(x) = \operatorname{arcctg}(x^2)$.
 :::
 
@@ -613,7 +613,7 @@ $$f(x_2) - f(x_1) = (x_2 - x_1)\left(x_1^2 + x_1 x_2 + x_2^2 - 3\right).$$
 
 *Ответ:*
 
-- (а) $D_f = [0;\ 1]$, $E_f = \left[-\frac\pi2;\ \frac\pi2\right]$.
+- (а) $D_f = [0;\ 1]$, $E_f = \left[-\frac\pi2;\ \frac\pi2\right]$;
 - (б) $D_g = \R$, $E_g = \left(0;\ \frac\pi2\right]$.
 :::
 

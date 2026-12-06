@@ -172,7 +172,7 @@ it("highlights streamed C code and copies its original text", async () => {
   vi.unstubAllGlobals();
 });
 
-it("resizes the panel from its left edge and remembers the width", () => {
+it("keeps the dragged width even when a preceding click triggers a double click", () => {
   const view = render(
     <aside>
       <ChatResizeHandle />
@@ -187,8 +187,13 @@ it("resizes the panel from its left edge and remembers the width", () => {
   });
   vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(1024);
   fireEvent.pointerDown(handle, { button: 0, clientX: 624, isPrimary: true, pointerId: 1 });
+  fireEvent.lostPointerCapture(handle, { pointerId: 1 });
+  fireEvent.click(handle, { detail: 1 });
+  fireEvent.pointerDown(handle, { button: 0, clientX: 624, isPrimary: true, pointerId: 1 });
   fireEvent.pointerMove(handle, { clientX: 524, pointerId: 1 });
   fireEvent.lostPointerCapture(handle, { pointerId: 1 });
+  fireEvent.click(handle, { detail: 2 });
+  fireEvent.doubleClick(handle, { detail: 2 });
   expect(localStorage.getItem("hse_chat_width")).toBe("500px");
   view.unmount();
   document.documentElement.style.removeProperty("--chat-preferred-width");
@@ -197,6 +202,32 @@ it("resizes the panel from its left edge and remembers the width", () => {
   localStorage.removeItem("hse_chat_width");
   document.documentElement.style.removeProperty("--chat-preferred-width");
   vi.restoreAllMocks();
+});
+
+it.each(["Home", "double click"])("restores the CSS default width with %s", (trigger) => {
+  const { style } = document.documentElement;
+  localStorage.setItem("hse_chat_width", "500px");
+  vi.spyOn(globalThis, "innerWidth", "get").mockReturnValue(760);
+  try {
+    render(<ChatResizeHandle />);
+    const handle = screen.getByRole("button", { name: "Изменить ширину чата" });
+    expect(style.getPropertyValue("--chat-preferred-width")).toBe("500px");
+
+    if (trigger === "Home") {
+      fireEvent.keyDown(handle, { key: "Home" });
+    } else {
+      fireEvent.click(handle, { detail: 1 });
+      fireEvent.click(handle, { detail: 2 });
+      fireEvent.doubleClick(handle, { detail: 2 });
+    }
+
+    expect(style.getPropertyValue("--chat-preferred-width")).toBe("");
+    expect(localStorage.getItem("hse_chat_width")).toBeNull();
+  } finally {
+    localStorage.removeItem("hse_chat_width");
+    style.removeProperty("--chat-preferred-width");
+    vi.restoreAllMocks();
+  }
 });
 
 it.each([
@@ -486,6 +517,28 @@ it("keeps the Turnstile host and iframe mounted while toggling modal visibility"
   view.rerender(<TurnstileModal cancelTurnstile={cancel} turnstileOpen={false} />);
   expect(host?.firstChild).toBe(iframe);
   expect(host?.closest(".ai-modal")).toHaveAttribute("aria-hidden", "true");
+});
+
+it("lets the verification dialog reopen during its delayed close", () => {
+  vi.useFakeTimers();
+  try {
+    const cancel = vi.fn();
+    const view = render(<TurnstileModal cancelTurnstile={cancel} turnstileOpen />);
+    const dialog = screen.getByRole("dialog");
+    view.rerender(<TurnstileModal cancelTurnstile={cancel} turnstileOpen={false} />);
+    vi.advanceTimersByTime(149);
+    expect(dialog).toHaveAttribute("open");
+
+    view.rerender(<TurnstileModal cancelTurnstile={cancel} turnstileOpen />);
+    vi.advanceTimersByTime(150);
+    expect(dialog).toHaveAttribute("open");
+
+    view.rerender(<TurnstileModal cancelTurnstile={cancel} turnstileOpen={false} />);
+    vi.advanceTimersByTime(150);
+    expect(dialog).not.toHaveAttribute("open");
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("keeps a restored account signed in even if its cached tier is unknown", () => {
