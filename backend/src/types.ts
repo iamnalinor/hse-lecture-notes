@@ -27,6 +27,7 @@ export interface Env {
   LLM_PROVIDER?: string;
   OPENAI_BASE_URL?: string;
   ALLOWED_ORIGINS: string;
+  EJUDGE_RELAY_TARGETS?: string;
   TURNSTILE_EXPECTED_HOSTNAMES: string;
   CODEX_OAUTH_CLIENT_ID: string;
   CODEX_RESPONSES_URL: string;

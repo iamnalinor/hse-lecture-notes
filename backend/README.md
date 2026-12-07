@@ -46,11 +46,11 @@ Workers rate limit bindings (`ratelimits` in `wrangler.jsonc`) track requests pe
 
 ### eJudge WebSocket relay
 
-The browser opens `/v1/ejudge/ws/<host>:<port>` with the allowance cookie and negotiates TLS with eJudge through the relay. The Worker accepts an allowed origin and a destination listed in the comma-separated `EJUDGE_RELAY_TARGETS` setting. A missing rate-limit binding prevents the connection and produces an empty HTTP `503`. Refusals before upgrade log a fixed reason under `ejudge_relay_refused`.
+The browser opens `/v1/ejudge/ws/<host>:<port>` with the allowance cookie and negotiates TLS with eJudge through the relay. The Worker accepts an allowed origin and a destination listed in the comma-separated `EJUDGE_RELAY_TARGETS` setting. A missing rate-limit binding prevents the connection and produces an empty HTTP `503`. A missing or unusable target list produces an empty HTTP `503` with reason `relay_unconfigured`. Refusals before upgrade log a fixed reason under `ejudge_relay_refused`.
 
 Each connection lasts up to 90 seconds and carries up to 16 MiB across both directions. The outbound TCP queue holds up to 1 MiB or 256 frames, including a write in progress. A normal close uses `1000`, a text frame `1003`, an empty binary message `1008`, a socket error `1011`, and a time, traffic or queue limit `4008`. The `ejudge_relay_closed` event records the reason, hashed network identifier, byte count and duration.
 
-From `backend/`, run `bun run test:relay <port>` against a local Docker eJudge instance with contest 1. The default port is 8080.
+From `backend/`, run `bun run test:relay` to exercise the relay in workerd with loopback fixtures, including HTTPS with a locally generated certificate. This requires Node and OpenSSL and takes about 90 seconds to check the connection lifetime. Run `bun run test:relay 8080` for the separate compatibility check against a local Docker eJudge instance with contest 1. Replace `8080` with the published port if it differs.
 
 ## Model configuration
 

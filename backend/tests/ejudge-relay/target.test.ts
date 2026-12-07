@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { relayTarget } from "../../src/ejudge-relay/target";
 
 const base = "https://api.test/v1/ejudge/ws/";
-const targets = "contest.solutions:443, LOCALHOST:8080";
+const targets = "contest.solutions:443, invalid host:443, LOCALHOST:8080";
 
 test("the configured endpoint supplies both the socket hostname and the port", () => {
   expect(relayTarget(new URL(`${base}CONTEST.SOLUTIONS:443`), targets)).toEqual({
@@ -54,7 +54,7 @@ test("invalid addresses are refused even when copied into configuration", () => 
     "-x.test:80",
     "foo:80/bar:443",
   ]) {
-    expect(relayTarget(new URL(base + entry), entry)).toBeNull();
+    expect(relayTarget(new URL(base + entry), entry)).toBeUndefined();
   }
-  expect(relayTarget(new URL(`${base}localhost:8080`))).toBeNull();
+  expect(relayTarget(new URL(`${base}localhost:8080`))).toBeUndefined();
 });

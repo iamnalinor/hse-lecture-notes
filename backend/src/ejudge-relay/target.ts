@@ -23,17 +23,23 @@ function endpoint(entry: string): null | SocketAddress {
     : { hostname, port };
 }
 
-export function relayTarget(url: URL, configured = ""): null | SocketAddress {
-  if (!url.pathname.startsWith(RELAY_PATH_PREFIX) || /[?#]/u.test(url.href)) {
-    return null;
-  }
-  const requested = url.pathname.slice(RELAY_PATH_PREFIX.length).toLowerCase();
-  const candidates = configured.split(",");
-  for (const candidate of candidates) {
+/** An absent usable configuration returns undefined. An unmatched request returns null. */
+export function relayTarget(url: URL, configured = ""): null | SocketAddress | undefined {
+  const requested =
+    url.pathname.startsWith(RELAY_PATH_PREFIX) && !/[?#]/u.test(url.href)
+      ? url.pathname.slice(RELAY_PATH_PREFIX.length).toLowerCase()
+      : null;
+  let unmatched: null | undefined;
+  for (const candidate of configured.split(",")) {
     const entry = candidate.trim().toLowerCase();
-    if (entry === requested) {
-      return endpoint(entry);
+    const target = endpoint(entry);
+    if (target === null) {
+      continue;
     }
+    if (entry === requested) {
+      return target;
+    }
+    unmatched = null;
   }
-  return null;
+  return unmatched;
 }

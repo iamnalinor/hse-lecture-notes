@@ -13,12 +13,20 @@ import { relayTarget } from "./target";
 
 type RelayEnv = Pick<
   Env,
-  "ALLOWANCE_JWT_SECRET" | "ALLOWED_ORIGINS" | "RL_WS_BROWSER" | "RL_WS_NET"
-> & { EJUDGE_RELAY_TARGETS?: string };
+  | "ALLOWANCE_JWT_SECRET"
+  | "ALLOWED_ORIGINS"
+  | "EJUDGE_RELAY_TARGETS"
+  | "RL_WS_BROWSER"
+  | "RL_WS_NET"
+>;
 
 function refuse(status: number, reason: string, headers?: Headers): Response {
   logEvent("warn", "ejudge_relay_refused", { reason });
   return new Response(null, { status, headers });
+}
+
+function refuseTarget(target: null | undefined): Response {
+  return target === undefined ? refuse(503, "relay_unconfigured") : refuse(403, "target");
 }
 
 function upgradeError(request: Request, env: RelayEnv): null | Response {
@@ -51,8 +59,8 @@ export async function handleRelay(
       return refuse(429, limit.scope ?? "rate_limit", rateLimitHeaders(limit.retryAfterSec));
     }
     const target = relayTarget(new URL(request.url), env.EJUDGE_RELAY_TARGETS);
-    return target === null
-      ? refuse(403, "target")
+    return target === null || target === undefined
+      ? refuseTarget(target)
       : open(
           target,
           await hmacSignBase64Url(env.ALLOWANCE_JWT_SECRET, `relay-network/${networkKey(ip)}`),
