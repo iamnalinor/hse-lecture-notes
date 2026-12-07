@@ -1,9 +1,12 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 
+import { hasAnswerQuote } from "#web/shared/chat/messages/answer-quote.ts";
 import { ChatMarkdown } from "#web/shared/chat/messages/markdown.tsx";
 import { ChatStepsBlock } from "#web/shared/chat/messages/steps.tsx";
+import { rangeToTeX } from "#web/shared/chat/selection/quote-range.ts";
 
+import markdownLinks from "../../../support/chat-markdown-links.json";
 import { renderWithApp } from "../../../support/render.tsx";
 
 it("renders math in search result titles while preserving their navigation", () => {
@@ -150,5 +153,21 @@ it.each([false, true])(
     expect(glued.every((node) => node.querySelector(".math-inline") !== null)).toBe(true);
     expect(view.container).toHaveTextContent("тогда");
     expect(view.container).toHaveTextContent("— числа и");
+  },
+);
+
+it.each(markdownLinks)(
+  "$name renders the link and its selection text",
+  ({ answer, href, quote }) => {
+    const { container } = renderWithApp(
+      <ChatMarkdown isStreaming={false} onJumpToBlock={vi.fn()} text={answer} />,
+    );
+    const destinations = screen.queryAllByRole("link").map((link) => link.getAttribute("href"));
+    const range = document.createRange();
+    range.selectNodeContents(container);
+
+    expect(destinations).toEqual(href === null ? [] : [href]);
+    expect(rangeToTeX(range).includes(quote)).toBe(href !== null);
+    expect(hasAnswerQuote(answer, quote)).toBe(href !== null);
   },
 );

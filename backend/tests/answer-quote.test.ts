@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 
+import markdownLinks from "../../web/tests/support/chat-markdown-links.json";
 import { validateAssistantQuote } from "../src/chat/quote-validation";
 import { TrackedD1 } from "../src/db";
 import { SqliteD1Shim } from "./d1-shim";
@@ -71,3 +72,18 @@ test("accepts adjacent cells in a table after display math or a heading", async 
 
   expect(await validateAssistantQuote(db, "t", quote, "owner")).toBe(true);
 });
+
+test.each(markdownLinks)(
+  "$name has the same selection text on the server",
+  async ({ answer, quote, href }) => {
+    const { db } = answered(answer);
+    expect(
+      await validateAssistantQuote(
+        db,
+        "t",
+        { messageId: "a", label: "Ответ", tex: quote },
+        "owner",
+      ),
+    ).toBe(href !== null);
+  },
+);

@@ -34,14 +34,14 @@ test("suggestion fits on mobile and Tab accepts it without sending", async ({ pa
 test("opens WolframAlpha from the answer in a new tab", async ({ page }) => {
   const mock = await mockChat(page, true);
   const input = await openChat(page);
-  const href = "https://www.wolframalpha.com/input?i=plot+x%5E2%2C+2x-1";
+  const href = "https://www.wolframalpha.com/input?i=plot%20sin(cos(x))";
   await page.context().route(href, (route) => route.fulfill({ body: "WolframAlpha" }));
-  await input.fill("Покажи график параболы и касательной");
+  await input.fill("Покажи график sin(cos(x))");
   await input.press("Enter");
   await mock.received;
-  mock.complete(undefined, `Вот [график параболы и касательной](${href}).`);
+  mock.complete(undefined, `Вот [график\nвложенной функции](${href}).`);
 
-  const link = page.getByRole("link", { name: "график параболы и касательной" });
+  const link = page.getByRole("link", { name: "график вложенной функции" });
   const [popup] = await Promise.all([page.waitForEvent("popup"), link.click()]);
   await expect(popup).toHaveURL(href);
   await expect(input).toBeVisible();
