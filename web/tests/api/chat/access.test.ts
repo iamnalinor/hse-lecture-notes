@@ -190,12 +190,10 @@ it("exposes an HTTP failure and releases the shared request for retry", async ()
   await expect(ensureChatAllowance(hooks)).resolves.toMatchObject({ allowanceToken: "allowance" });
 });
 
-it("gets separate single-use tokens before and after Telegram login and sends the new session explicitly", async () => {
+it("keeps the first browser allowance when Telegram confirms the same browser", async () => {
   vi.mocked(openTelegramLoginPopup).mockResolvedValue("telegram-id-token");
   const verification = Promise.withResolvers<string>();
-  vi.mocked(requestTurnstileToken)
-    .mockReturnValueOnce(verification.promise)
-    .mockResolvedValueOnce("prepared-next");
+  vi.mocked(requestTurnstileToken).mockReturnValueOnce(verification.promise);
   fetchMock.mockImplementation((input) => {
     const path = input instanceof Request ? input.url : input.toString();
     if (path.endsWith("/v1/auth/telegram")) {
@@ -228,19 +226,41 @@ it("gets separate single-use tokens before and after Telegram login and sends th
     tier: "student",
     user: { id: 1 },
   });
-  await ensureChatAllowance(hooks);
-  const posts = fetchMock.mock.calls.filter(
-    ([url]) => typeof url === "string" && url.endsWith("/v1/allowance"),
+  await expect(ensureChatAllowance(hooks)).resolves.toMatchObject({
+    allowanceToken: "allowance",
+    tier: "student",
+    user: { id: 1 },
+  });
+  expect(readStoredAuth().sessionToken).toBe("session");
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+    "https://api.test/v1/allowance",
+    "https://api.test/v1/auth/telegram",
+  ]);
+  expect(requestTurnstileToken).toHaveBeenCalledOnce();
+});
+
+it("discards the previous allowance if Telegram returns a different browser", async () => {
+  seedChatAuth({
+    browserToken: "old-browser",
+    allowanceToken: "old-allowance",
+    allowanceExpiresAt: Date.now() + 120_000,
+  });
+  vi.mocked(openTelegramLoginPopup).mockResolvedValue("telegram-id-token");
+  fetchMock.mockResolvedValueOnce(
+    Response.json({
+      browserToken: "browser",
+      sessionToken: "session",
+      tier: "default",
+      user: { id: 1, name: "User" },
+    }),
   );
-  expect(posts).toHaveLength(2);
-  expect(JSON.parse(posts[0]?.[1]?.body as string) as unknown).toMatchObject({
-    turnstileToken: "first",
+
+  await loginViaTelegram(hooks);
+  expect(readStoredAuth()).toMatchObject({
+    browserToken: "browser",
+    allowanceToken: null,
+    allowanceExpiresAt: 0,
   });
-  expect(JSON.parse(posts[1]?.[1]?.body as string) as unknown).toMatchObject({
-    turnstileToken: "prepared-next",
-    sessionToken: "session",
-  });
-  expect(new Headers(posts[1]?.[1]?.headers).get("X-Session-Token")).toBe("session");
 });
 
 const rateLimitBody = {

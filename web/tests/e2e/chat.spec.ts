@@ -65,7 +65,7 @@ test.describe("touch composer", () => {
   });
 
   test("Enter on the on-screen keyboard starts a new line; the button sends", async ({ page }) => {
-    const mock = await mockChat(page, true);
+    const mock = await mockChat(page, { isEmptyThread: true });
     const input = await openChat(page);
     await input.fill("первая строка");
     await input.press("Enter");
@@ -115,7 +115,7 @@ test("history closes outside and with Escape while chat stays open", async ({ pa
 test("topic arrives before the answer and one submitted question stays in history", async ({
   page,
 }) => {
-  const mock = await mockChat(page, true);
+  const mock = await mockChat(page, { isEmptyThread: true });
   const input = await openChat(page);
   await input.fill("Объясни правило");
   await input.press("Enter");
@@ -132,7 +132,7 @@ test("topic arrives before the answer and one submitted question stays in histor
 test("the header says «Чат» until the topic arrives and never shows the question", async ({
   page,
 }) => {
-  const mock = await mockChat(page, true);
+  const mock = await mockChat(page, { isEmptyThread: true });
   mock.holdTitle();
   const input = await openChat(page);
   await input.fill("Объясни правило");
@@ -150,7 +150,7 @@ test("the header says «Чат» until the topic arrives and never shows the que
 });
 
 test("an early stop waits for meta while the answer stream remains readable", async ({ page }) => {
-  const mock = await mockChat(page, true, true);
+  const mock = await mockChat(page, { isEmptyThread: true, shouldHoldMeta: true });
   const stopped = Promise.withResolvers<Record<string, string>>();
   await page.route("**/v1/runs/r/stop", async (route) => {
     stopped.resolve(await route.request().allHeaders());
@@ -187,7 +187,7 @@ test("an early stop waits for meta while the answer stream remains readable", as
 test("a refused stop leaves the answer streaming and allows a second click", async ({
   page,
 }, info) => {
-  const mock = await mockChat(page, true);
+  const mock = await mockChat(page, { isEmptyThread: true });
   let stopCount = 0;
   await page.route("**/v1/runs/r/stop", async (route) => {
     stopCount += 1;
@@ -230,7 +230,7 @@ test("a refused stop leaves the answer streaming and allows a second click", asy
 });
 
 test("retry after a gateway error before meta reuses the original request ID", async ({ page }) => {
-  const mock = await mockChat(page, true);
+  const mock = await mockChat(page, { isEmptyThread: true });
   let unconfirmedId: unknown;
   await page.route(
     "**/v1/messages",
@@ -262,7 +262,7 @@ test("retry after a gateway error before meta reuses the original request ID", a
 });
 
 test("server errors show their reason instead of an invented timeout", async ({ page }) => {
-  const mock = await mockChat(page, true);
+  const mock = await mockChat(page, { isEmptyThread: true });
   const input = await openChat(page);
   await input.fill("Вопрос");
   await input.press("Enter");
@@ -277,7 +277,7 @@ test("server errors show their reason instead of an invented timeout", async ({ 
 test("an incompatible first frame shows a readable error and keeps the chat usable", async ({
   page,
 }) => {
-  await mockChat(page, true);
+  await mockChat(page, { isEmptyThread: true });
   await page.route("**/v1/messages", (route) =>
     route.fulfill({
       contentType: "application/x-ndjson",
@@ -371,7 +371,7 @@ test("the chat opens while the entry page's data is still loading", async ({ pag
 
 test("mobile chat keeps keyboard focus inside and returns it to the header", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await mockChat(page, true);
+  await mockChat(page, { isEmptyThread: true });
   const input = await openChat(page);
   await input.focus();
   for (let i = 0; i < 15; i++) {
@@ -383,7 +383,7 @@ test("mobile chat keeps keyboard focus inside and returns it to the header", asy
 });
 
 const mockTwoLectures = async (page: Page) => {
-  const mock = await mockChat(page, true);
+  const mock = await mockChat(page, { isEmptyThread: true });
   const lectures = [1, 2].map((n) => ({
     date: "2026-09-03",
     lecture: n,
@@ -518,7 +518,7 @@ test("a question without a cached allowance passes browser verification and stat
       name: "hse_allowance",
       path: "/v1/ejudge/ws",
       sameSite: "Lax",
-      secure: true,
+      secure: false,
       value: "allowance-e2e",
     },
   ]);
@@ -627,10 +627,105 @@ for (const [isExposed, readable] of [
   });
 }
 
+test("a second tab honors the browser check wait after the first tab closes", async ({ page }) => {
+  await mockChat(page);
+  await passingTurnstile(page);
+  const first = await refuseBrowserCheck(page, true);
+  const input = await openChat(page);
+  await dropAllowance(input);
+  await input.fill("Первый вопрос");
+  await input.press("Enter");
+  await expect(page.getByText(RATE_LIMIT_TEXT)).toBeVisible();
+  expect(first.checks).toBe(1);
+
+  const second = await page.context().newPage();
+  await mockSiteData(second);
+  await mockChat(second);
+  await passingTurnstile(second);
+  const retry = await refuseBrowserCheck(second, true);
+  await page.close();
+  const secondInput = await openChat(second);
+  await dropAllowance(secondInput);
+  await secondInput.fill("Второй вопрос");
+  await secondInput.press("Enter");
+  await expect(second.getByText(RATE_LIMIT_TEXT)).toBeVisible();
+  expect(retry.checks).toBe(0);
+  expect(await turnstileRenders(second)).toBe(0);
+});
+
+const mockTelegramExchange = async (page: Page) => {
+  const browserTokens: (string | undefined)[] = [];
+  await page.route("https://oauth.telegram.org/**", (route) =>
+    route.fulfill({
+      contentType: "application/javascript",
+      body: "window.Telegram={Login:{auth:(_options,callback)=>callback({id_token:'telegram-e2e'})}};",
+    }),
+  );
+  await page.route("http://127.0.0.1:8787/v1/auth/telegram", async (route) => {
+    const request = route.request();
+    if (request.method() === "OPTIONS") {
+      await route.fallback();
+      return;
+    }
+    browserTokens.push(request.headers()["x-browser-token"]);
+    await route.fulfill({
+      headers: { "access-control-allow-origin": String(request.headers()["origin"]) },
+      json: {
+        browserToken: "browser-e2e",
+        sessionToken: "session-new",
+        tier: "default",
+        user: { id: 1, name: "Albert" },
+      },
+    });
+  });
+  return browserTokens;
+};
+
+test("a first Telegram login keeps one browser check and sends the first question as the account", async ({
+  page,
+}) => {
+  const mock = await mockChat(page, { isEmptyThread: true, visitor: "guest" });
+  const browserTokens = await mockTelegramExchange(page);
+  await passingTurnstile(page);
+  const input = await openChat(page);
+  await page.getByRole("button", { name: "Войти", exact: true }).click();
+  await expect(page.getByText(/Ты вошел как Albert/u)).toBeVisible();
+  await input.fill("Объясни правило");
+  await input.press("Enter");
+  await mock.received;
+  expect(mock.sent[0]).toMatchObject({ sessionToken: "session-new", text: "Объясни правило" });
+  expect(browserTokens).toEqual(["browser-e2e"]);
+  expect(await turnstileRenders(page)).toBe(1);
+  mock.complete();
+  await expect(page.getByText("Готовый ответ на вопрос.")).toBeVisible();
+});
+
+for (const hasBrowser of [false, true]) {
+  test(`Telegram login shows the browser check refusal ${hasBrowser ? "after" : "before"} authentication`, async ({
+    page,
+  }) => {
+    await mockChat(page, { isEmptyThread: true, visitor: "guest" });
+    const browserTokens = await mockTelegramExchange(page);
+    await passingTurnstile(page);
+    const counter = await refuseBrowserCheck(page, true);
+    const input = await openChat(page);
+    if (hasBrowser) {
+      await input.evaluate(() => {
+        localStorage.setItem("hse_chat_browser_token", "browser-e2e");
+      });
+    }
+    await page.getByRole("button", { name: "Войти", exact: true }).click();
+    await expect(page.getByText(RATE_LIMIT_TEXT)).toBeVisible();
+    expect(counter.checks).toBe(1);
+    expect(browserTokens).toEqual(hasBrowser ? ["browser-e2e"] : []);
+    await expect(page.getByText(/Не удалось войти через Telegram/u)).toHaveCount(0);
+  });
+}
+
 test("interactive browser verification takes keyboard focus and restores it on Escape", async ({
   page,
 }) => {
-  await mockChat(page, true);
+  await mockChat(page, { isEmptyThread: true });
   await page.route("https://challenges.cloudflare.com/**", (route) =>
     route.fulfill({
       contentType: "application/javascript",

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TurnstileHooks } from "#web/api/chat/widgets.ts";
 
 import { TelegramLoginCancelled } from "#web/api/chat/abort.ts";
+import { BrowserVerificationError, describeAllowanceError } from "#web/api/chat/access.ts";
 import { type ChatAccess, ensureChatAllowance, loginViaTelegram } from "#web/api/chat/client.ts";
 import {
   readStoredAuth,
@@ -161,7 +162,10 @@ const applyLoginAllowance = (deps: LoginDeps, access: ChatAccess): void => {
 };
 
 const useLoginCheck = (deps: LoginDeps) => {
-  type Check = { sessionToken: null | string; status: "checking" | "error" };
+  type Check = { sessionToken: null | string } & (
+    | { status: "checking" }
+    | { status: "error"; message: string }
+  );
   const [check, setCheck] = useState<Check | null>(null);
   const checkLogin = useCallback(async () => {
     const { sessionToken } = readStoredAuth();
@@ -175,18 +179,19 @@ const useLoginCheck = (deps: LoginDeps) => {
         applyLoginAllowance(deps, access);
       }
       setCheck((prev) => (prev === active ? null : prev));
-    } catch {
-      const result: Check | null =
-        sessionToken === readStoredAuth().sessionToken ? { sessionToken, status: "error" } : null;
+    } catch (error) {
+      const result: Check | null = controller.signal.aborted
+        ? null
+        : { sessionToken, status: "error", message: describeAllowanceError(error) };
       setCheck((prev) => (prev === active ? result : prev));
     } finally {
       unsubscribe();
     }
   }, [deps]);
-  const status = check?.sessionToken === readStoredAuth().sessionToken ? check.status : undefined;
+  const current = check?.sessionToken === readStoredAuth().sessionToken ? check : null;
   return {
-    checkingLogin: status === "checking",
-    verificationError: status === "error",
+    checkingLogin: current?.status === "checking",
+    verificationError: current?.status === "error" ? current.message : null,
     // Only a finished, failed check is cleared: a check still running keeps the login controls busy.
     clearVerificationError: () => {
       setCheck((prev) => (prev?.status === "error" ? null : prev));
@@ -195,11 +200,19 @@ const useLoginCheck = (deps: LoginDeps) => {
   };
 };
 
+const describeLoginError = (error: unknown): string => {
+  if (error instanceof BrowserVerificationError) {
+    return error.message;
+  }
+  const detail = error instanceof Error ? error.message : String(error);
+  return `Не удалось войти через Telegram: ${detail}`;
+};
+
 export const useTelegramAuthActions = (deps: LoginDeps) => {
-  const [attempt, setAttempt] = useState<null | {
+  type Attempt = ({ status: "busy" } | { status: "failed"; message: string }) & {
     token: null | string;
-    status: "busy" | "failed";
-  }>(null);
+  };
+  const [attempt, setAttempt] = useState<Attempt | null>(null);
   const isLoginBusy = attempt?.status === "busy";
   const { checkLogin, ...verification } = useLoginCheck(deps);
   const { checkingLogin } = verification;
@@ -222,7 +235,7 @@ export const useTelegramAuthActions = (deps: LoginDeps) => {
         setAttempt(
           error instanceof TelegramLoginCancelled
             ? null
-            : { token: sessionToken, status: "failed" },
+            : { token: sessionToken, status: "failed", message: describeLoginError(error) },
         );
         return;
       }
@@ -235,7 +248,10 @@ export const useTelegramAuthActions = (deps: LoginDeps) => {
   return {
     ...verification,
     isLoginBusy: isLoginBusy || checkingLogin || deps.telegramSdk === "loading",
-    loginError: attempt?.status === "failed" && attempt.token === readStoredAuth().sessionToken,
+    loginError:
+      attempt?.status === "failed" && attempt.token === readStoredAuth().sessionToken
+        ? attempt.message
+        : null,
     telegramLoadFailed: deps.telegramSdk === "failed",
     login,
   };

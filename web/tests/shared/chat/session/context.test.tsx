@@ -884,7 +884,7 @@ it("shows the signed-in account while browser verification is pending and after 
   });
   expect(chat.current.user).toEqual(account);
   expect(chat.current.checkingLogin).toBe(false);
-  expect(chat.current.verificationError).toBe(true);
+  expect(chat.current.verificationError).toContain("cancelled");
   expect(chat.current.isLoginBusy).toBe(false);
 });
 
@@ -1077,7 +1077,7 @@ it("discards a former account's verification after another tab switches accounts
     verification.reject(new Error("Chat session changed"));
     await login;
   });
-  expect(chat.current.verificationError).toBe(false);
+  expect(chat.current.verificationError).toBeNull();
   expect(chat.current.isLoginBusy).toBe(false);
 });
 
@@ -1195,11 +1195,11 @@ it("shows a retryable Telegram error after a failed exchange and clears it on ca
   });
   vi.mocked(loginViaTelegram).mockRejectedValueOnce(new Error("exchange unavailable"));
   await act(() => chat.current.switchAccount());
-  expect(chat.current.loginError).toBe(true);
+  expect(chat.current.loginError).toContain("exchange unavailable");
   expect(chat.current.user).toEqual(user);
   vi.mocked(loginViaTelegram).mockRejectedValueOnce(new TelegramLoginCancelled());
   await act(() => chat.current.switchAccount());
-  expect(chat.current.loginError).toBe(false);
+  expect(chat.current.loginError).toBeNull();
   expect(chat.current.user).toEqual(user);
 });
 

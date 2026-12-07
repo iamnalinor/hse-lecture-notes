@@ -11,11 +11,14 @@ import { apiJson, type ApiResult, describeApiFailure, getChatEnvConfig } from ".
 import { parseAllowanceResponse } from "./response-schemas.ts";
 import {
   assertSameSession,
+  readAllowanceRetry,
   readStoredAuth,
   replaceChatAuth,
+  saveAllowanceRetry,
   saveDegraded,
   withChatLock,
 } from "./storage.ts";
+import { TurnstileError } from "./turnstile.ts";
 import {
   getBrowserFingerprint,
   requestTurnstileToken,
@@ -38,33 +41,40 @@ export type ChatAccess = Omit<AllowanceResponse, "degraded"> & {
   readonly degraded: ChatDegraded | null;
 };
 
-/**
-The server's last refusal to check this browser and the moment asking again can succeed. Until then
-another attempt would only run Turnstile to be refused again.
-*/
-const rateLimit: { data: unknown; until: number } = { data: {}, until: 0 };
-
-/** The server's own explanation of the refusal, with the time still to wait. */
-const describeRateLimit = (retryAfterSec: number): string =>
-  describeApiFailure({ data: rateLimit.data, retryAfterSec, status: 429 });
-
-/** Throws while the server's last refusal still stands, naming the time left to wait. */
+/** Throws while the last refusal for this origin still stands, naming the time left to wait. */
 const assertRateLimitOver = (): void => {
-  const seconds = Math.ceil((rateLimit.until - Date.now()) / 1000);
-  if (seconds > 0) {
-    throw new Error(describeRateLimit(seconds));
+  const now = Date.now();
+  const retry = readAllowanceRetry(now);
+  if (retry === undefined) {
+    return;
   }
+  const retryAfterSec = Math.ceil((retry.until - now) / 1000);
+  throw new Error(describeApiFailure({ data: retry.data, retryAfterSec, status: 429 }));
 };
 
-/** A failed check is reported in the server's words; a rate limit is remembered until it is over. */
 const failAllowance = (res: ApiResult): never => {
   if (res.status === 429 && res.retryAfterSec !== null) {
-    rateLimit.data = res.data;
-    rateLimit.until = Date.now() + res.retryAfterSec * 1000;
-    throw new Error(describeRateLimit(res.retryAfterSec));
+    saveAllowanceRetry(Date.now() + res.retryAfterSec * 1000, res.data);
   }
   throw new Error(describeApiFailure(res));
 };
+
+export const describeAllowanceError = (error: unknown): string => {
+  if (error instanceof TurnstileError) {
+    const code = error.code === null ? "" : ` (код Cloudflare ${error.code})`;
+    return `Не удалось проверить браузер${code}. Повтори через минуту; если не поможет, отключи блокировщик рекламы или смени сеть (VPN, мобильный интернет).`;
+  }
+  const detail = error instanceof Error ? error.message : String(error);
+  return `Ошибка доступа к чату: ${detail}`;
+};
+
+export class BrowserVerificationError extends Error {
+  override readonly name = "BrowserVerificationError";
+
+  constructor(cause: unknown) {
+    super(describeAllowanceError(cause), { cause });
+  }
+}
 
 const readCachedAccess = (): ChatAccess | null => {
   const cached = readStoredAuth();
