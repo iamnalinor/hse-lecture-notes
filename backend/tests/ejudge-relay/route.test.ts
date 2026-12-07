@@ -76,3 +76,32 @@ test("upgrade, origin, cookie, both counters and target must pass before opening
     warnings.mockRestore();
   }
 });
+
+test("missing and unusable relay targets return service unavailable", async () => {
+  const request = new Request(path + host, {
+    headers: { origin, upgrade: "websocket", cookie: `hse_allowance=${await allowance()}` },
+  });
+  const warnings = spyOn(console, "warn").mockImplementation(() => undefined);
+  const opened: SocketAddress[] = [];
+  try {
+    for (const targets of [undefined, " , ", "localhost:0, invalid hostname:443"]) {
+      const env = { ...environment(), EJUDGE_RELAY_TARGETS: targets };
+      const response = await handleRelay(request, env, (address) => {
+        opened.push(address);
+        return new Response();
+      });
+      expect(response.status).toBe(503);
+      expect(await response.text()).toBe("");
+    }
+    expect(opened).toHaveLength(0);
+    expect(warnings.mock.calls).toHaveLength(3);
+    for (const [event] of warnings.mock.calls) {
+      expect(JSON.parse(String(event))).toMatchObject({
+        event: "ejudge_relay_refused",
+        reason: "relay_unconfigured",
+      });
+    }
+  } finally {
+    warnings.mockRestore();
+  }
+});

@@ -1,15 +1,21 @@
-// From backend/: bun run test:relay [local Docker eJudge port, default 8080].
+// From backend/: bun run test:relay [local Docker eJudge port].
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createHmac, randomBytes } from "node:crypto";
+import { once } from "node:events";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer as createHttpsServer } from "node:https";
 import { createServer, type Server, type Socket } from "node:net";
 import path from "node:path";
+import { Duplex } from "node:stream";
 import { test } from "node:test";
+import { connect as connectTls } from "node:tls";
 import { promisify, TextEncoder } from "node:util";
 import { createTestHarness, experimental_readRawConfig, type TestHarness } from "wrangler";
 
 const origin = "https://site.test";
 const authority = (port: number) => `localhost:${port}`;
-const ejudgePort = Number(process.argv[2] ?? "8080");
+const ejudgePort = process.argv[2];
 const action = "/cgi-bin/new-client?action=contest-info-json&json=1&contest_id=1";
 const secret = randomBytes(32).toString("base64url");
 const encoded = (data: object) =>
@@ -89,8 +95,8 @@ async function closed(ws: TestSocket) {
   });
 }
 
-async function contest(runtime: TestHarness): Promise<void> {
-  const ws = await upgrade(runtime, ejudgePort);
+async function contest(runtime: TestHarness, port: number): Promise<void> {
+  const ws = await upgrade(runtime, port);
   let http = "";
   const decoder = new TextDecoder();
   ws.addEventListener("message", ({ data }) => {
@@ -182,7 +188,10 @@ async function nextDisconnect(server: Server): Promise<void> {
   });
 }
 
-await test("workerd rejects an empty binary relay message", { timeout: 10_000 }, async (t) => {
+await test("workerd rejects an empty binary relay message", {
+  skip: ejudgePort !== undefined,
+  timeout: 10_000,
+}, async (t) => {
   const upstream = createServer();
   const port = await listen(upstream);
   const runtime = worker([port]);
@@ -197,18 +206,18 @@ await test("workerd rejects an empty binary relay message", { timeout: 10_000 },
   });
 });
 
-await test("workerd relays Docker eJudge and closes both peers at the production limits", {
+await test("workerd relays bytes and closes both peers at the production limits", {
+  skip: ejudgePort !== undefined,
   timeout: 115_000,
 }, async (t) => {
   const echo = createServer((socket) => socket.pipe(socket));
   const sink = createServer({ pauseOnConnect: true });
   const port = await listen(echo);
   const sinkPort = await listen(sink);
-  const runtime = worker([port, sinkPort, ejudgePort]);
+  const runtime = worker([port, sinkPort]);
   try {
     await runtime.listen();
     await relayPathBoundary(runtime);
-    await contest(runtime);
     await transferLimit(runtime, port);
     await stalledWriter(runtime, sink, sinkPort);
     assert.deepEqual(await rejectedFrame(runtime, port, "text"), {
@@ -247,3 +256,133 @@ await test("workerd relays Docker eJudge and closes both peers at the production
     }
   }
 });
+
+await test("workerd relays verified TLS 1.3 to a local HTTPS origin", {
+  skip: ejudgePort !== undefined,
+  timeout: 15_000,
+}, async (t) => {
+  const temp = mkdtempSync(".wrangler/relay-test/tls-");
+  t.after(() => {
+    rmSync(temp, { recursive: true, force: true });
+  });
+  const cert = execFileSync(
+    // eslint-disable-next-line sonarjs/no-os-command-from-path -- OpenSSL is a local test prerequisite.
+    "openssl",
+    [
+      "req",
+      "-x509",
+      "-newkey",
+      "rsa:2048",
+      "-nodes",
+      "-days",
+      "1",
+      "-subj",
+      "/CN=localhost",
+      "-addext",
+      "subjectAltName=DNS:localhost",
+      "-keyout",
+      "key.pem",
+    ],
+    { cwd: temp, stdio: "pipe" },
+  );
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- The test owns the temporary directory and file.
+  const key = readFileSync(path.join(temp, "key.pem"));
+  const body = JSON.stringify({ ok: true, transport: "tls" });
+  const server = createHttpsServer(
+    {
+      cert,
+      key,
+      minVersion: "TLSv1.3",
+    },
+    (request, response) => {
+      if (request.method !== "GET" || request.url !== action) {
+        response.writeHead(404).end();
+        return;
+      }
+      response
+        .writeHead(200, {
+          "Content-Type": "application/json",
+          "Content-Length": new TextEncoder().encode(body).byteLength,
+        })
+        .end(body);
+    },
+  );
+  const port = await listen(server);
+  const runtime = worker([port]);
+  t.after(async () => {
+    await runtime.close();
+    await promisify(server.close.bind(server))();
+  });
+  await runtime.listen();
+
+  const ws = await upgrade(runtime, port);
+  const transport = new Duplex({
+    read() {
+      // The WebSocket delivers bytes through its message listener.
+    },
+    write(chunk: Buffer, _encoding, done) {
+      try {
+        ws.send(Uint8Array.from(chunk));
+        done();
+      } catch (error) {
+        done(new Error("Relay WebSocket write failed", { cause: error }));
+      }
+    },
+  });
+  ws.addEventListener("message", ({ data }) => {
+    assert.ok(typeof data !== "string");
+    transport.push(new Uint8Array(data));
+  });
+  ws.addEventListener(
+    "close",
+    ({ code, reason }) => {
+      if (code === 1000) {
+        transport.push(null);
+      } else {
+        transport.destroy(new Error(`Relay closed with ${code} (${reason})`));
+      }
+    },
+    { once: true },
+  );
+  ws.accept();
+
+  const socket = connectTls({
+    socket: transport,
+    ca: cert,
+    servername: "localhost",
+    rejectUnauthorized: true,
+  });
+  try {
+    await once(socket, "secureConnect");
+    assert.equal(socket.authorized, true);
+    assert.equal(socket.getProtocol(), "TLSv1.3");
+    socket.write(`GET ${action} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n`);
+    socket.setEncoding("utf8");
+    let http = "";
+    for await (const chunk of socket) {
+      const data: unknown = chunk;
+      assert.ok(typeof data === "string");
+      http += data;
+    }
+    const [headers = "", receivedBody] = http.split("\r\n\r\n", 2);
+    assert.match(headers, /^HTTP\/1\.1 200 /u);
+    assert.equal(receivedBody, body);
+  } finally {
+    socket.destroy();
+    ws.close(1000, "test_done");
+  }
+});
+
+if (ejudgePort !== undefined) {
+  await test("workerd relays the public contest request to Docker eJudge", {
+    timeout: 15_000,
+  }, async (t) => {
+    const port = Number(ejudgePort);
+    const runtime = worker([port]);
+    t.after(async () => {
+      await runtime.close();
+    });
+    await runtime.listen();
+    await contest(runtime, port);
+  });
+}
