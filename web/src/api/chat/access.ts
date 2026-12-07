@@ -173,31 +173,10 @@ const postAllowance = async (context: AccessContext) => {
   return res;
 };
 
-const rememberAllowance = async (
-  context: AccessContext,
-  data: AllowanceResponse,
-): Promise<ChatAccess> => {
-  const { apiOrigin, state } = context.scope;
-  if (apiOrigin !== undefined) {
-    state.cachedAccess = data;
-    return data;
-  }
-  const maxQuestionChars = resolveQuestionLimit(
-    data.maxQuestionChars,
-    readStoredAuth().maxQuestionChars,
-  );
-  await replaceChatAuth(context.sessionToken, {
-    sessionToken: data.user === null ? null : context.sessionToken,
-    browserToken: data.browserToken,
-    tier: data.tier,
-    user: data.user,
-    allowanceToken: data.allowanceToken,
-    maxQuestionChars,
-    allowanceExpiresAt: data.allowanceExpiresAt,
-  });
-  assertSameSession(context.sessionToken);
-  saveDegraded(data.degraded);
-  return { ...data, maxQuestionChars };
+const requestScopedAllowance = async (context: AccessContext) => {
+  context.scope.rateLimit.assertOver();
+  const res = await postAllowance(context);
+  return res.ok ? parseAllowanceResponse(res.data) : context.scope.rateLimit.fail(res);
 };
 
 const refreshAllowance = async (context: AccessContext): Promise<ChatAccess> =>
@@ -212,12 +191,28 @@ const refreshAllowance = async (context: AccessContext): Promise<ChatAccess> =>
       if (cached !== null) {
         return cached;
       }
-      context.scope.rateLimit.assertOver();
-      const res = await postAllowance(context);
-      if (!res.ok) {
-        context.scope.rateLimit.fail(res);
+      const data = await requestScopedAllowance(context);
+      const { apiOrigin, state } = context.scope;
+      if (apiOrigin !== undefined) {
+        state.cachedAccess = data;
+        return data;
       }
-      return await rememberAllowance(context, parseAllowanceResponse(res.data));
+      const maxQuestionChars = resolveQuestionLimit(
+        data.maxQuestionChars,
+        readStoredAuth().maxQuestionChars,
+      );
+      await replaceChatAuth(context.sessionToken, {
+        sessionToken: data.user === null ? null : context.sessionToken,
+        browserToken: data.browserToken,
+        tier: data.tier,
+        user: data.user,
+        allowanceToken: data.allowanceToken,
+        maxQuestionChars,
+        allowanceExpiresAt: data.allowanceExpiresAt,
+      });
+      assertSameSession(context.sessionToken);
+      saveDegraded(data.degraded);
+      return { ...data, maxQuestionChars };
     },
     context.signal,
   );
