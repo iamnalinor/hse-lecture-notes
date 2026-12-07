@@ -1,0 +1,365 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type {
+  MainToWorkerMessage,
+  SendWorkerMessage,
+  WorkerToMainMessage,
+} from "#web/features/contests/wsproxy/protocol.ts";
+
+import {
+  createHseRelayUrlResolver,
+  relayBaseUrlFromApi,
+} from "#web/features/contests/wsproxy/allowance.ts";
+import { isProviderError } from "#web/features/contests/wsproxy/contract.ts";
+import {
+  createHseWsproxyTransport,
+  createWsproxyTransport,
+} from "#web/features/contests/wsproxy/transport.ts";
+
+class FakeWorker extends EventTarget {
+  readonly sent: MainToWorkerMessage[] = [];
+  terminated = false;
+
+  postMessage(message: MainToWorkerMessage): void {
+    this.sent.push(message);
+  }
+
+  terminate(): void {
+    this.terminated = true;
+  }
+
+  emitMessage(data: WorkerToMainMessage): void {
+    this.dispatchEvent(new MessageEvent("message", { data }));
+  }
+
+  emitError(): void {
+    this.dispatchEvent(new Event("error"));
+  }
+}
+
+const textBuffer = (text: string): ArrayBuffer => {
+  const bytes = new TextEncoder().encode(text);
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return copy.buffer;
+};
+
+const createReadyWorkerFactory = (workers: FakeWorker[]) => (): Worker => {
+  const worker = new FakeWorker();
+  workers.push(worker);
+  queueMicrotask(() => {
+    worker.emitMessage({ type: "ready" });
+  });
+  return worker as unknown as Worker;
+};
+
+const sentRequests = (worker: FakeWorker | undefined): SendWorkerMessage[] =>
+  (worker?.sent ?? []).filter((msg): msg is SendWorkerMessage => msg.type === "send");
+
+const captureRejection = async (promise: Promise<unknown>): Promise<unknown> => {
+  try {
+    await promise;
+    return undefined;
+  } catch (error) {
+    return error;
+  }
+};
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+  globalThis.localStorage.clear();
+});
+
+describe("createWsproxyTransport", () => {
+  it("lazily spawns a worker, serializes form POST, sanitizes response URL, and preserves exact headers", async () => {
+    const workers: FakeWorker[] = [];
+    const transport = createWsproxyTransport({
+      wsUrl: "wss://hse-api.nalinor.dev/v1/ejudge/ws",
+      assetsBaseUrl: "/bj/curl/",
+      createWorker: createReadyWorkerFactory(workers),
+    });
+
+    expect(transport.kind).toBe("wsproxy");
+    expect(workers).toHaveLength(0);
+
+    const form = new URLSearchParams({ action: "contest-status-json", json: "1", SID: "s1" });
+    const pending = transport.send({
+      method: "POST",
+      url: "https://contest.solutions/cgi-bin/new-client",
+      headers: { Cookie: "EJSID=e1" },
+      body: form,
+    });
+
+    await vi.waitFor(() => {
+      expect(sentRequests(workers[0])).toHaveLength(1);
+    });
+    const sendMsg = sentRequests(workers[0])[0];
+    expect(sendMsg?.wsUrl).toBe("wss://hse-api.nalinor.dev/v1/ejudge/ws/");
+    expect(sendMsg?.headers).toContainEqual(["Cookie", "EJSID=e1"]);
+    expect(sendMsg?.headers).toContainEqual([
+      "Content-Type",
+      "application/x-www-form-urlencoded;charset=UTF-8",
+    ]);
+    expect(new TextDecoder().decode(sendMsg?.body ?? new ArrayBuffer(0))).toBe(form.toString());
+
+    workers[0]?.emitMessage({
+      type: "response",
+      id: sendMsg?.id ?? 1,
+      status: 200,
+      url: "https://contest.solutions/cgi-bin/new-client?SID=s1&EJSID=e1",
+      headers: [["Content-Type", "text/html"]],
+      body: textBuffer("<p>raw</p>"),
+    });
+
+    const response = await pending;
+    expect(response.status).toBe(200);
+    expect(response.url).toBe("https://contest.solutions/cgi-bin/new-client");
+    expect(response.headers.get("content-type")).toBe("text/html");
+    expect(await response.text()).toBe("<p>raw</p>");
+    expect(new TextDecoder().decode(await response.bytes())).toBe("<p>raw</p>");
+    transport.dispose();
+  });
+
+  it("serializes FormData multipart uploads with filenames and boundaries", async () => {
+    const workers: FakeWorker[] = [];
+    const transport = createWsproxyTransport({
+      wsUrl: "wss://hse-api.nalinor.dev/v1/ejudge/ws/",
+      assetsBaseUrl: "/bj/curl/",
+      createWorker: createReadyWorkerFactory(workers),
+    });
+
+    const multipart = new FormData();
+    multipart.set("action", "submit-run");
+    multipart.set("file", new Blob(["int main() {}\n"], { type: "text/plain" }), "main.c");
+    const pendingMultipart = transport.send({
+      method: "POST",
+      url: "https://contest.solutions/cgi-bin/new-client",
+      body: multipart,
+    });
+    await vi.waitFor(() => {
+      expect(sentRequests(workers[0])).toHaveLength(1);
+    });
+    const multiMsg = sentRequests(workers[0])[0];
+    const contentType = multiMsg?.headers.find(([k]) => k.toLowerCase() === "content-type")?.[1];
+    expect(contentType).toMatch(/^multipart\/form-data; boundary=/u);
+    expect(new TextDecoder().decode(multiMsg?.body ?? new ArrayBuffer(0))).toContain(
+      "int main() {}",
+    );
+    workers[0]?.emitMessage({
+      type: "response",
+      id: multiMsg?.id ?? 1,
+      status: 200,
+      url: "https://contest.solutions/cgi-bin/new-client",
+      headers: [["Content-Type", "application/json"]],
+      body: textBuffer('{"ok":true}'),
+    });
+
+    expect(await (await pendingMultipart).text()).toBe('{"ok":true}');
+    transport.dispose();
+  });
+
+  it("cancels in-flight requests on AbortSignal and enforces timeoutMs including body reads", async () => {
+    const workers: FakeWorker[] = [];
+    const transport = createWsproxyTransport({
+      wsUrl: "wss://hse-api.nalinor.dev/v1/ejudge/ws/",
+      assetsBaseUrl: "/bj/curl/",
+      createWorker: createReadyWorkerFactory(workers),
+    });
+
+    const preAborted = new AbortController();
+    preAborted.abort();
+    await expect(
+      transport.send({ method: "GET", url: "https://contest.solutions/" }, preAborted.signal),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(workers).toHaveLength(0);
+
+    const abortController = new AbortController();
+    const abortedCall = transport.send(
+      { method: "GET", url: "https://contest.solutions/" },
+      abortController.signal,
+    );
+    await vi.waitFor(() => {
+      expect(sentRequests(workers[0])).toHaveLength(1);
+    });
+    abortController.abort();
+    await expect(abortedCall).rejects.toMatchObject({ name: "AbortError" });
+    expect(workers[0]?.sent.some((msg) => msg.type === "cancel" && msg.reason === "abort")).toBe(
+      true,
+    );
+
+    vi.useFakeTimers();
+    const settled = captureRejection(
+      transport.send({
+        method: "POST",
+        url: "https://contest.solutions/cgi-bin/new-client",
+        body: new URLSearchParams({ action: "submit-run" }),
+        timeoutMs: 120,
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(150);
+    const timeoutError = await settled;
+    expect(isProviderError(timeoutError)).toBe(true);
+    expect(timeoutError).toMatchObject({ kind: "timeout" });
+    expect(sentRequests(workers[0])).toHaveLength(2);
+    expect(workers[0]?.sent.some((msg) => msg.type === "cancel" && msg.reason === "timeout")).toBe(
+      true,
+    );
+
+    vi.useRealTimers();
+    const readAbort = new AbortController();
+    const readCall = transport.send(
+      { method: "GET", url: "https://contest.solutions/" },
+      readAbort.signal,
+    );
+    await vi.waitFor(() => {
+      expect(sentRequests(workers[0])).toHaveLength(3);
+    });
+    const thirdSend = sentRequests(workers[0])[2];
+    workers[0]?.emitMessage({
+      type: "response",
+      id: thirdSend?.id ?? 3,
+      status: 200,
+      url: "https://contest.solutions/",
+      headers: [],
+      body: textBuffer("ok"),
+    });
+    const res = await readCall;
+    readAbort.abort();
+    await expect(res.text()).rejects.toMatchObject({ name: "AbortError" });
+    await expect(res.bytes()).rejects.toMatchObject({ name: "AbortError" });
+    transport.dispose();
+  });
+
+  it("recovers from worker crash, forwards explicit recycle, and rejects sends after dispose", async () => {
+    const workers: FakeWorker[] = [];
+    const transport = createWsproxyTransport({
+      wsUrl: "wss://hse-api.nalinor.dev/v1/ejudge/ws/",
+      assetsBaseUrl: "/bj/curl/",
+      createWorker: createReadyWorkerFactory(workers),
+    });
+
+    const crashedCall = transport.send({
+      method: "POST",
+      url: "https://contest.solutions/cgi-bin/new-client",
+      body: new URLSearchParams({ action: "submit-run" }),
+    });
+    await vi.waitFor(() => {
+      expect(sentRequests(workers[0])).toHaveLength(1);
+    });
+    workers[0]?.emitError();
+    await expect(crashedCall).rejects.toMatchObject({ kind: "offline", retryable: true });
+    expect(workers[0]?.terminated).toBe(true);
+
+    const nextCall = transport.send({ method: "GET", url: "https://contest.solutions/" });
+    await vi.waitFor(() => {
+      expect(sentRequests(workers[1])).toHaveLength(1);
+    });
+    const nextSend = sentRequests(workers[1])[0];
+    workers[1]?.emitMessage({
+      type: "response",
+      id: nextSend?.id ?? 2,
+      status: 200,
+      url: "https://contest.solutions/",
+      headers: [],
+      body: textBuffer("recovered"),
+    });
+    expect(await (await nextCall).text()).toBe("recovered");
+    transport.dispose();
+  });
+
+  it("forwards explicit recycle and rejects sends after dispose", async () => {
+    const workers: FakeWorker[] = [];
+    const transport = createWsproxyTransport({
+      wsUrl: "wss://hse-api.nalinor.dev/v1/ejudge/ws/",
+      assetsBaseUrl: "/bj/curl/",
+      createWorker: createReadyWorkerFactory(workers),
+    });
+
+    const firstCall = transport.send({ method: "GET", url: "https://contest.solutions/" });
+    await vi.waitFor(() => {
+      expect(sentRequests(workers[0])).toHaveLength(1);
+    });
+    workers[0]?.emitMessage({
+      type: "response",
+      id: sentRequests(workers[0])[0]?.id ?? 1,
+      status: 200,
+      url: "https://contest.solutions/",
+      headers: [],
+      body: textBuffer("ok"),
+    });
+    await firstCall;
+
+    const recyclePromise = transport.recycle({
+      origin: "https://contest.solutions",
+      clearCookies: true,
+    });
+    await vi.waitFor(() => {
+      expect(workers[0]?.sent.some((msg) => msg.type === "recycle")).toBe(true);
+    });
+    const recycleMsg = workers[0]?.sent.find((msg) => msg.type === "recycle");
+    expect(recycleMsg).toMatchObject({
+      type: "recycle",
+      origin: "https://contest.solutions",
+      clearCookies: true,
+    });
+    workers[0]?.emitMessage({
+      type: "recycled",
+      id: recycleMsg?.type === "recycle" ? recycleMsg.id : 2,
+    });
+    await recyclePromise;
+
+    transport.dispose();
+    expect(workers[0]?.terminated).toBe(true);
+    await expect(
+      transport.send({ method: "GET", url: "https://contest.solutions/" }),
+    ).rejects.toMatchObject({ kind: "offline", retryable: false });
+  });
+});
+
+describe("HSE allowance relay integration", () => {
+  it("builds clean relay URLs without embedding tokens", () => {
+    expect(relayBaseUrlFromApi("https://hse-api.nalinor.dev")).toBe(
+      "wss://hse-api.nalinor.dev/v1/ejudge/ws/",
+    );
+    expect(relayBaseUrlFromApi("http://127.0.0.1:8787/")).toBe("ws://127.0.0.1:8787/v1/ejudge/ws/");
+    expect(() => relayBaseUrlFromApi("")).toThrow();
+  });
+
+  it("reuses cached allowance from existing chat storage with zero extra network calls", async () => {
+    globalThis.localStorage.setItem(
+      "hse_chat_auth",
+      JSON.stringify({
+        browserToken: "bt-1",
+        sessionToken: null,
+        tier: "guest",
+        user: null,
+        allowanceToken: "allow-jwt-secret",
+        allowanceExpiresAt: Date.now() + 10 * 60_000,
+      }),
+    );
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const hooks = {
+      getContainer: () => null,
+      onInteractiveClose: vi.fn(),
+      onInteractiveOpen: vi.fn(),
+    };
+    const resolveUrl = createHseRelayUrlResolver({
+      apiUrl: "https://hse-api.nalinor.dev",
+      hooks,
+    });
+
+    const url = await resolveUrl();
+    expect(url).toBe("wss://hse-api.nalinor.dev/v1/ejudge/ws/");
+    expect(url).not.toContain("allow-jwt-secret");
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    const transport = createHseWsproxyTransport({
+      apiUrl: "https://hse-api.nalinor.dev",
+      assetsBaseUrl: "/bj/curl/",
+      hooks,
+    });
+    expect(transport.kind).toBe("wsproxy");
+    transport.dispose();
+  });
+});
