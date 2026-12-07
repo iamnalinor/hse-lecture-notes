@@ -52,6 +52,7 @@ export default defineConfig([
     "dist/",
     ".cache/",
     "coverage/",
+    "public/bj/",
     "public/data/",
     "public/pdf/",
     "src/styles/fonts/",

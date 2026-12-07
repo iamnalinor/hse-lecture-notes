@@ -53,7 +53,13 @@ const allFiles = async (): Promise<string[]> => {
     .map((entry) =>
       path.relative(DIST, path.join(entry.parentPath, entry.name)).split(path.sep).join("/"),
     )
-    .filter((file) => !SKIPPED.has(file) && !file.startsWith("pdf/") && !file.startsWith("og/"))
+    .filter(
+      (file) =>
+        !SKIPPED.has(file) &&
+        !file.startsWith("bj/") &&
+        !file.startsWith("pdf/") &&
+        !file.startsWith("og/"),
+    )
     .toSorted((a, b) => a.localeCompare(b));
 };
 
