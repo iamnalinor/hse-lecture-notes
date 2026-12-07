@@ -1,11 +1,9 @@
-import { handleAllowance } from "../src/allowance-route";
-import { mintBrowserToken } from "../src/crypto";
-import type { Env } from "../src/types";
 import { expect, spyOn, test } from "bun:test";
 import { TrackedD1 } from "../src/db";
 import {
   admitRunAtomic,
   checkpointRound,
+  evaluateQuotasAndBudgets,
   finalizeRunAtomic,
   readBudgetSnapshot,
   readRunAfterExpiry,
@@ -13,7 +11,6 @@ import {
 } from "../src/quotas";
 import initialPolicy from "../policy.json";
 import { SqliteD1Shim } from "./d1-shim";
-import { fakeRateLimits } from "./rate-limit-shim";
 
 const now = 1_700_000_000_000;
 
@@ -70,7 +67,13 @@ function fixture(globalLimit = 20_000, guestLimit = 20_000) {
       nowMs: now,
     });
   }
-  return { shim, db, admit, finish, checkpoint, policy };
+  function checkQuota(axes: AdmitRunParams["axes"], nowMs: number) {
+    return evaluateQuotasAndBudgets(db, policy, axes, nowMs, {
+      checkConcurrency: false,
+      checkRateLimit: false,
+    });
+  }
+  return { shim, db, admit, finish, checkpoint, policy, checkQuota };
 }
 
 for (const limit of ["global", "guest"] as const) {
@@ -258,17 +261,15 @@ test("continues one owned thread across home, course and document with per-turn 
 });
 
 for (const axis of ["browser", "ip", "fingerprint"] as const) {
-  test(`guest allowance reclaims only an expired fourth run sharing the ${axis} daily limit`, async () => {
-    const { db, shim, admit, finish, checkpoint } = fixture(1_000_000, 1_000_000);
-    const secret = "test-allowance-secret";
-    const browser = await mintBrowserToken(secret);
+  test(`guest quota evaluation reclaims only an expired fourth run sharing the ${axis} daily limit`, async () => {
+    const { db, shim, admit, finish, checkpoint, checkQuota } = fixture(1_000_000, 1_000_000);
+    const browserId = "guest-browser";
     const ip = "192.0.2.8";
     const fp = "same-fingerprint";
     const trial = (state: "current" | "other", i: number) => ({
       tier: "guest" as const,
       telegramId: null,
-      browserId:
-        state === "current" && axis === "browser" ? browser.browserId : "other-browser-" + i,
+      browserId: state === "current" && axis === "browser" ? browserId : "other-browser-" + i,
       ipAddress: state === "current" && axis === "ip" ? ip : "other-ip-" + i,
       fingerprint: state === "current" && axis === "fingerprint" ? fp : "",
     });
@@ -281,25 +282,14 @@ for (const axis of ["browser", "ip", "fingerprint"] as const) {
     const fourth = await admit("fourth", { axes: trial("current", 3) });
     if (fourth.kind !== "admitted" || unrelated.kind !== "admitted") throw new Error("fixture");
     await checkpoint(fourth.runId);
-    const issue = (time: number) =>
-      handleAllowance(
-        {
-          body: {
-            browserToken: browser.browserToken,
-            fingerprint: axis === "fingerprint" ? fp : "",
-            turnstileToken: "test",
-          },
-          db,
-          env: {
-            BROWSER_TOKEN_SECRET: secret,
-            ALLOWANCE_JWT_SECRET: secret,
-            ...fakeRateLimits(),
-          } as Env,
-          request: new Request("https://example.test", { headers: { "CF-Connecting-IP": ip } }),
-        },
-        { nowMs: time, turnstileVerifier: async () => ({ ok: true }) },
-      );
-    expect((await issue(now)).body.block).toMatchObject({ code: "auth_required" });
+    const axes = {
+      tier: "guest" as const,
+      telegramId: null,
+      browserId,
+      ipAddress: ip,
+      fingerprint: axis === "fingerprint" ? fp : "",
+    };
+    expect((await checkQuota(axes, now)).block).toMatchObject({ code: "auth_required" });
     const terminal = (id: string) =>
       shim.sqlite
         .query<{ status: string; actual_cost_micros: number }, [string]>(
@@ -308,8 +298,8 @@ for (const axis of ["browser", "ip", "fingerprint"] as const) {
         .get(id)!;
     expect(terminal(fourth.runId).status).toBe("running");
     const later = now + initialPolicy.staleRunTimeoutMs + 1;
-    const [a, b] = await Promise.all([issue(later), issue(later)]);
-    expect([a.body.block, b.body.block]).toEqual([null, null]);
+    const [a, b] = await Promise.all([checkQuota(axes, later), checkQuota(axes, later)]);
+    expect([a.block, b.block]).toEqual([null, null]);
     const stale = terminal(fourth.runId);
     expect(stale.status).toBe("error");
     expect(stale.actual_cost_micros).toBeGreaterThanOrEqual(4000);
@@ -320,58 +310,36 @@ for (const axis of ["browser", "ip", "fingerprint"] as const) {
     const spent = await admit("spent", { nowMs: later, axes: trial("current", 3) });
     if (spent.kind !== "admitted") throw new Error(spent.kind);
     await finish(spent.runId);
-    expect((await issue(later + 1)).body.block).toMatchObject({ code: "auth_required" });
+    expect((await checkQuota(axes, later + 1)).block).toMatchObject({ code: "auth_required" });
   });
 }
 
 for (const budget of ["dailyGuestUsdMicros", "weeklyGlobalUsdMicros"] as const) {
   test(`a guest recovers an expired fourth attempt before the ${budget} reserve rejects it`, async () => {
-    const { db, shim, admit, finish } = fixture(1_000_000, 1_000_000);
-    const secret = "test-budget";
-    const browser = await mintBrowserToken(secret);
+    const { db, admit, finish, policy, checkQuota } = fixture(1_000_000, 1_000_000);
     const axes = {
       tier: "guest" as const,
       telegramId: null,
-      browserId: browser.browserId,
+      browserId: "guest-browser",
       ipAddress: "192.0.2.7",
       fingerprint: "",
     };
-    const issue = (time: number) =>
-      handleAllowance(
-        {
-          body: { browserToken: browser.browserToken, turnstileToken: "test" },
-          db,
-          env: {
-            BROWSER_TOKEN_SECRET: secret,
-            ALLOWANCE_JWT_SECRET: secret,
-            ...fakeRateLimits(),
-          } as Env,
-          request: new Request("https://example.test", {
-            headers: { "CF-Connecting-IP": axes.ipAddress },
-          }),
-        },
-        { nowMs: time, turnstileVerifier: async () => ({ ok: true }) },
-      );
     for (let i = 0; i < 4; i++) {
       const run = await admit("budget-" + i, { axes });
       if (run.kind !== "admitted") throw new Error(run.kind);
       if (i < 3) await finish(run.runId);
     }
-    const limit = shim.sqlite.query(
-      "UPDATE service_config SET value_json=json_set(value_json, ?, ?) WHERE key='policy'",
-    );
-    const field = "$.budgets." + budget;
-    limit.run(field, 8_000);
+    policy.budgets[budget] = 8_000;
     const expectedBlock =
       budget === "dailyGuestUsdMicros" ? "guest_budget_exceeded" : "global_budget_exceeded";
-    expect((await issue(now)).body.block).toMatchObject({ code: expectedBlock });
+    expect((await checkQuota(axes, now)).block).toMatchObject({ code: expectedBlock });
     const later = now + initialPolicy.staleRunTimeoutMs + 1;
-    expect((await issue(later)).body.block).toBeNull();
+    expect((await checkQuota(axes, later)).block).toBeNull();
     const snapshot = await readBudgetSnapshot(db, later);
     expect(snapshot.guestReserved).toBe(0);
     expect(snapshot.guestActual24h).toBeGreaterThan(750);
-    limit.run(field, snapshot.guestActual24h + initialPolicy.budgets.reserveLowMicros - 1);
-    expect((await issue(later)).body.block).toMatchObject({ code: expectedBlock });
+    policy.budgets[budget] = snapshot.guestActual24h + policy.budgets.reserveLowMicros - 1;
+    expect((await checkQuota(axes, later)).block).toMatchObject({ code: expectedBlock });
   });
 }
 

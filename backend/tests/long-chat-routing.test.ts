@@ -78,9 +78,10 @@ test("long thread latches low with low reserve while new thread keeps high", asy
     },
     { nowMs: params.nowMs, turnstileVerifier: async () => ({ ok: true }) },
   );
+  expect(preliminary.status).toBe(200);
   expect(preliminary.body.maxQuestionChars).toBe(321);
   expect(preliminary.body.tier).toBe("student");
-  expect(preliminary.body.block).toBeNull();
+  expect(preliminary.body).not.toHaveProperty("block");
   const b = await admitRunAtomic(db, policy, {
     ...params,
     threadId: a.threadId,
