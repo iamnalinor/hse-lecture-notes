@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ensureChatAllowance } from "#web/api/chat/access.ts";
 import { fetchChatRunStatus, fetchChatThread, loginViaTelegram } from "#web/api/chat/client.ts";
 import { apiJson } from "#web/api/chat/http.ts";
-import { readStoredAuth } from "#web/api/chat/storage.ts";
+import { readStoredAuth, readStoredDegraded, saveDegraded } from "#web/api/chat/storage.ts";
 import {
   getBrowserFingerprint,
   openTelegramLoginPopup,
@@ -30,8 +30,6 @@ const response = () => ({
   allowanceExpiresAt: Date.now() + 1_800_000,
   allowanceToken: "allowance",
   browserToken: "browser",
-  block: null,
-  degraded: { active: false },
   tier: "guest",
   user: null,
 });
@@ -70,6 +68,25 @@ it("coalesces parallel callers and posts the prepared token with credentials for
     }),
   );
   expect(readStoredAuth().browserToken).toBe("browser");
+});
+
+it("keeps the last chat state when an older worker includes quota fields in a fresh allowance", async () => {
+  const degraded = { active: true, restoresAt: Date.now() + 120_000 };
+  saveDegraded(degraded);
+  const issued = response();
+  fetchMock.mockResolvedValueOnce(
+    Response.json({
+      ...issued,
+      block: { code: "tier_quota_exceeded" },
+      degraded: { active: false },
+    }),
+  );
+
+  await expect(ensureChatAllowance(hooks)).resolves.toEqual({
+    ...issued,
+    maxQuestionChars: 2000,
+  });
+  expect(readStoredDegraded()).toEqual(degraded);
 });
 
 it("skips browser verification and its UI state while allowance is valid", async () => {

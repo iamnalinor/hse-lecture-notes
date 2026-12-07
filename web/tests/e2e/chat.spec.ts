@@ -544,6 +544,42 @@ const turnstileRenders = (page: Page): Promise<number> =>
     return counters.__renders ?? 0;
   });
 
+test("a fresh allowance still shows the chat admission refusal and its countdown", async ({
+  page,
+}) => {
+  await mockChat(page, { isEmptyThread: true, visitor: "guest" });
+  await passingTurnstile(page);
+  await page.route("http://127.0.0.1:8787/v1/messages", async (route) => {
+    const request = route.request();
+    if (request.method() === "OPTIONS") {
+      await route.fallback();
+      return;
+    }
+    await route.fulfill({
+      status: 429,
+      headers: {
+        "access-control-allow-origin": String(request.headers()["origin"]),
+        "access-control-expose-headers": "Retry-After",
+        "retry-after": "45",
+      },
+      json: {
+        type: "error",
+        code: "rate_limited",
+        message: "Запрос отклонен по ограничениям чата.",
+        block: { code: "rate_limited", retryAfterSec: 45 },
+        retryAfterSec: 45,
+      },
+    });
+  });
+  const input = await openChat(page);
+  await input.fill("Объясни правило");
+  await input.press("Enter");
+  await expect(page.getByText(/Слишком много вопросов подряд/u)).toContainText(/0:4[0-5]/u);
+  await input.fill("Снова");
+  await expect(page.getByRole("button", { name: "Отправить" })).toBeDisabled();
+  expect(await turnstileRenders(page)).toBe(1);
+});
+
 /** What the chat shows for a rate-limited browser check: the server's reason, the status, the wait. */
 const RATE_LIMIT_TEXT =
   /Слишком много запросов с этого адреса за минуту\. \(rate_limited, HTTP 429, повтори через \d+ с\)/u;

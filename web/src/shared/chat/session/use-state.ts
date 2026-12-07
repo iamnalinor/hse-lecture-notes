@@ -4,7 +4,7 @@ import type { TurnstileHooks } from "#web/api/chat/widgets.ts";
 
 import { TelegramLoginCancelled } from "#web/api/chat/abort.ts";
 import { BrowserVerificationError, describeAllowanceError } from "#web/api/chat/access.ts";
-import { type ChatAccess, ensureChatAllowance, loginViaTelegram } from "#web/api/chat/client.ts";
+import { ensureChatAllowance, loginViaTelegram } from "#web/api/chat/client.ts";
 import {
   readStoredAuth,
   readStoredDegraded,
@@ -126,7 +126,9 @@ export const useChatAuthState = () => {
       setDegraded(readStoredDegraded());
       setTier(nextTier);
       setUser(account);
-      applyBlock(null);
+      if (user?.id !== account.id || (tier !== nextTier && block?.code === "tier_quota_exceeded")) {
+        applyBlock(null);
+      }
     },
     setDegraded: applyDegraded,
     setTier,
@@ -139,9 +141,7 @@ export const useChatAuthState = () => {
 type LoginDeps = {
   readonly telegramSdk: "failed" | "loading" | "ready";
   readonly retryTelegram: () => Promise<void>;
-  readonly setBlock: (next: ChatBlock | null) => void;
   readonly setQuestionLimit: (limit: number | undefined, expiresAt: number) => void;
-  readonly setDegraded: (next: ChatDegraded) => void;
   readonly applyLogin: (account: ChatUser, tier: ChatTier) => void;
   readonly turnstileHooks: TurnstileHooks;
 };
@@ -152,14 +152,6 @@ const abortOnSessionChange = (sessionToken: null | string, controller: AbortCont
       controller.abort();
     }
   });
-
-const applyLoginAllowance = (deps: LoginDeps, access: ChatAccess): void => {
-  if (access.degraded !== null) {
-    deps.setDegraded(access.degraded);
-  }
-  deps.setQuestionLimit(access.maxQuestionChars, access.allowanceExpiresAt);
-  deps.setBlock(access.block);
-};
 
 const useLoginCheck = (deps: LoginDeps) => {
   type Check = { sessionToken: null | string } & (
@@ -176,7 +168,7 @@ const useLoginCheck = (deps: LoginDeps) => {
     try {
       const access = await ensureChatAllowance(deps.turnstileHooks, { signal: controller.signal });
       if (sessionToken === readStoredAuth().sessionToken) {
-        applyLoginAllowance(deps, access);
+        deps.setQuestionLimit(access.maxQuestionChars, access.allowanceExpiresAt);
       }
       setCheck((prev) => (prev === active ? null : prev));
     } catch (error) {

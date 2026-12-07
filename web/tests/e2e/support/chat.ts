@@ -110,8 +110,6 @@ export const mockChat = async (
           allowanceToken: "allowance-e2e",
           browserToken: "browser-e2e",
           ...visitor,
-          block: null,
-          degraded: { active: false },
         };
     // The relay's copy of the allowance travels as a first-party cookie scoped to the relay path.
     const relaySetCookie = `${relayCookie.name}=${relayCookie.value}; HttpOnly; SameSite=Lax; Path=/v1/ejudge/ws; Max-Age=1800`;

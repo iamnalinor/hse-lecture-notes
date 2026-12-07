@@ -1,5 +1,4 @@
 import type { TrackedD1 } from "./db";
-import type { IdentityAxes, QuotaEvaluation } from "./quotas/types";
 import type { CaptchaAllowanceJwtPayload, Env, ServicePolicy, Tier } from "./types";
 
 import { loadAccountTier } from "./account-tiers";
@@ -12,9 +11,9 @@ import {
   verifyTurnstileToken,
 } from "./auth";
 import { mintBrowserToken, signHs256Jwt } from "./crypto";
-import { clientIp, normalizeIpAddress } from "./ip-address";
+import { clientIp } from "./ip-address";
 import { RATE_LIMITED_MESSAGE } from "./public-error";
-import { evaluateQuotasAndBudgets, loadPolicy } from "./quotas";
+import { loadPolicy } from "./quotas";
 import { consumeRateLimit, rateLimitHeaders } from "./rate-limit/limiter";
 import { networkKey } from "./rate-limit/network-key";
 
@@ -94,7 +93,6 @@ async function verifyHumanBrowser(context: {
 }
 
 type Account = {
-  readonly telegramId: null | number;
   readonly tier: Tier;
   readonly user: null | { readonly id: number; readonly name: string };
 };
@@ -113,37 +111,12 @@ async function sessionAccount(request: {
   const { body, browserId, db, env, nowMs } = request;
   const session = await verifyActiveSession(env, body.sessionToken, browserId, nowMs);
   if (session === null) {
-    return { telegramId: null, tier: "guest", user: null };
+    return { tier: "guest", user: null };
   }
   return {
-    telegramId: session.telegramId,
     tier: await loadAccountTier(db, session.telegramId),
     user: { id: session.telegramId, name: session.telegramName },
   };
-}
-
-/** The chat's quota and budget state for the UI. It informs; it never gates the allowance itself. */
-async function chatAccessPreview(request: {
-  readonly db: TrackedD1;
-  readonly policy: ServicePolicy;
-  readonly axes: IdentityAxes;
-  readonly nowMs: number;
-}): Promise<Pick<QuotaEvaluation, "block" | "degraded">> {
-  const { axes, db, nowMs, policy } = request;
-  // No 1-minute burst and no reserve here: admission selects the final route.
-  const checks = { checkConcurrency: false, checkRateLimit: false };
-  let evaluation = await evaluateQuotasAndBudgets(db, policy, axes, nowMs, checks);
-  // A continued thread may qualify for the low route.
-  if (evaluation.bucket !== "low" && evaluation.block?.code === "global_budget_exceeded") {
-    const low = await evaluateQuotasAndBudgets(db, policy, axes, nowMs, {
-      ...checks,
-      forceLow: true,
-    });
-    if (low.allowed) {
-      evaluation = { ...evaluation, allowed: true, block: null };
-    }
-  }
-  return { block: evaluation.block, degraded: evaluation.degraded };
 }
 
 /** Signs the allowance and reports when it expires, which is also when the cookie expires. */
@@ -175,12 +148,7 @@ type IssuedAllowance = {
   readonly policy: ServicePolicy;
 };
 
-/** The response contract of `/v1/allowance`, unchanged for the site, plus the relay's cookie. */
-function issuedResponse(
-  issued: IssuedAllowance,
-  preview: Pick<QuotaEvaluation, "block" | "degraded">,
-  request: Request,
-): AllowanceResult {
+function issuedResponse(issued: IssuedAllowance, request: Request): AllowanceResult {
   const { account, allowanceToken, browserToken, policy } = issued;
   return {
     status: 200,
@@ -191,8 +159,6 @@ function issuedResponse(
       maxQuestionChars: policyQuestionLimit(policy.maxQuestionChars),
       tier: account.tier,
       user: account.user,
-      degraded: preview.degraded,
-      block: preview.block,
     },
     headers: new Headers({
       "Set-Cookie": allowanceCookie(
@@ -234,22 +200,8 @@ export async function handleAllowance(
     nowMs,
     ttlMs: policy.allowanceTtlMs,
   });
-  const preview = await chatAccessPreview({
-    db,
-    policy,
-    axes: {
-      tier: account.tier,
-      telegramId: account.telegramId,
-      browserId: human.browserId,
-      // The address of this request. The allowance stores none: a phone changes networks.
-      ipAddress: normalizeIpAddress(visitorIp),
-      fingerprint,
-    },
-    nowMs,
-  });
   return issuedResponse(
     { ...allowance, account, browserToken: human.browserToken, policy },
-    preview,
     request,
   );
 }

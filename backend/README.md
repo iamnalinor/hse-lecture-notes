@@ -7,7 +7,7 @@ Address: `https://hse-api.nalinor.dev` (custom domain in the `nalinor.dev` zone,
 ## Architecture
 
 - **HTTP Worker (`src/index.ts`)**: `/v1/health`, `/v1/auth/telegram`, `/v1/allowance`, `/v1/thread`, `/v1/runs/:runId/status`.
-- **Streaming chat**: `POST /v1/messages` accepts one JSON send command. The HTTP Worker verifies the browser, the allowance and the session, validates the question against the policy in force and atomically checks quota and idempotency before creating a `ChatRunner`. Rejections return a non-2xx JSON error. An admitted response streams newline-delimited JSON (`application/x-ndjson`). Existing pages using WebSocket receive an update notice.
+- **Streaming chat**: `POST /v1/messages` accepts one JSON send command. The HTTP Worker verifies the browser, the allowance and the session, validates the question against the policy in force and atomically checks quota and idempotency before creating a `ChatRunner`. Rejections return a non-2xx JSON error. A rate-limited message gets the same wait in `Retry-After` and `retryAfterSec`. An admitted response streams newline-delimited JSON (`application/x-ndjson`). Existing pages using WebSocket receive an update notice.
 - **SQLite-backed Durable Object (`ChatRunner`)**: Each admitted run has a named object that owns generation for up to 90 seconds. Detaching the HTTP stream leaves generation running. `POST /v1/runs/:runId/stop` checks the same browser/session ownership as the status endpoint and explicitly stops the provider. A duplicate client request returns the existing run for recovery.
 - **D1 (`hse-lecture-notes`)**: schema in `migrations/` (hourly O(1) budget buckets, quotas, threads, messages, FTS5 course materials).
 - **Vectorize (`hse-course-blocks`, 1024 dim cosine) + Workers AI (`@cf/baai/bge-m3`)**: semantic search with automatic fallback to FTS5.
@@ -20,6 +20,7 @@ Address: `https://hse-api.nalinor.dev` (custom domain in the `nalinor.dev` zone,
 - **`browserToken`**: the signed id of this browser, kept by the site in `localStorage`. It owns guest threads and runs.
 - **`allowanceToken`** (`typ: "captcha_allowance"`): proof that this browser passed Turnstile, valid for `policy.allowanceTtlMs` (30 minutes). It carries `browserId`, `iat`, `exp` and the browser fingerprint `fp` that the chat's guest quotas count on. It names no account and stores no address.
 - **The account of this response** (`tier`, `user`): read from the `sessionToken` at that moment. Only the response describes the account, never the allowance.
+- **The question length hint** (`maxQuestionChars`): read from the policy. Chat quota and degraded state come from `/v1/messages`.
 
 A successful response also sets the first-party cookie `hse_allowance=<allowanceToken>; HttpOnly; Secure; SameSite=Lax; Path=/v1/ejudge/ws; Max-Age=<TTL>`; a refused check (`403`, `429`) sets none. The site and the API share `nalinor.dev`, so the browser attaches it to the eJudge relay's WebSocket upgrade by itself: no token in a URL (request URLs are traced) and no extra round trip. The cookie is scoped to the relay path and never travels with chat requests. `Secure` is omitted only for plain HTTP on loopback (`wrangler dev`, E2E). CORS answers name the one origin that asked and allow credentials, never `*`, so the site calls `/v1/allowance` with `credentials: "include"`.
 

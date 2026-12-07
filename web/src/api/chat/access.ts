@@ -1,10 +1,4 @@
-import {
-  type ChatBlock,
-  type ChatDegraded,
-  type ChatTier,
-  type ChatUser,
-  resolveQuestionLimit,
-} from "#web/domain/chat/model.ts";
+import { type ChatTier, type ChatUser, resolveQuestionLimit } from "#web/domain/chat/model.ts";
 
 import { awaitWithSignal } from "./abort.ts";
 import { apiJson, type ApiResult, describeApiFailure, getChatEnvConfig } from "./http.ts";
@@ -15,7 +9,6 @@ import {
   readStoredAuth,
   replaceChatAuth,
   saveAllowanceRetry,
-  saveDegraded,
   withChatLock,
 } from "./storage.ts";
 import { TurnstileError } from "./turnstile.ts";
@@ -26,19 +19,13 @@ import {
   type TurnstileHooks,
 } from "./widgets.ts";
 
-export type AllowanceResponse = {
+export type ChatAccess = {
   readonly allowanceExpiresAt: number;
   readonly allowanceToken: string;
   readonly maxQuestionChars?: number | undefined;
-  readonly block: ChatBlock | null;
   readonly browserToken: string;
-  readonly degraded: ChatDegraded;
   readonly tier: ChatTier;
   readonly user: ChatUser | null;
-};
-
-export type ChatAccess = Omit<AllowanceResponse, "degraded"> & {
-  readonly degraded: ChatDegraded | null;
 };
 
 /** Throws while the last refusal for this origin still stands, naming the time left to wait. */
@@ -89,9 +76,7 @@ const readCachedAccess = (): ChatAccess | null => {
     allowanceExpiresAt: cached.allowanceExpiresAt,
     allowanceToken: cached.allowanceToken,
     maxQuestionChars: cached.maxQuestionChars,
-    block: null,
     browserToken: cached.browserToken,
-    degraded: null,
     tier: cached.tier,
     user: cached.user,
   };
@@ -163,7 +148,6 @@ const refreshAllowance = async (context: AccessContext): Promise<ChatAccess> =>
         allowanceExpiresAt: data.allowanceExpiresAt,
       });
       assertSameSession(context.sessionToken);
-      saveDegraded(data.degraded);
       return { ...data, maxQuestionChars };
     },
     context.signal,
