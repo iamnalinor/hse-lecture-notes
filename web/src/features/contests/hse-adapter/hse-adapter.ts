@@ -1,25 +1,25 @@
 import type {
   AdapterContext,
+  AdapterLogger,
+  AdapterSession,
   CatalogContext,
   ContestCatalogFeature,
-  ContestSession,
   ContestSummary,
-  Logger,
-  ProblemId,
+  DecoratedSession,
+  InstanceRef,
   ProblemSummary,
-  SiteAdapter,
-} from "@iamnalinor/better-judge/contract";
+} from "./adapter-contract.ts";
 
 import { groupCandidatesFromLogin } from "./group-from-login.ts";
 import { loadSessionGroup, readPage } from "./load-session-group.ts";
 import { type HseContest, parseStreamPage } from "./parse-stream-page.ts";
 
 type AdapterOptions = {
-  readonly logger?: Pick<Logger, "warn">;
+  readonly logger?: AdapterLogger;
   readonly testOrigin?: string;
 };
 
-const defaultLogger: Pick<Logger, "warn"> = {
+const defaultLogger: AdapterLogger = {
   warn: (message) => {
     // eslint-disable-next-line no-console -- Report a static fallback message when the host supplies no logger.
     console.warn(message);
@@ -35,10 +35,7 @@ function summaries(
   return contests.map(({ contestId, title }) => ({ ref: { instance, contestId }, title }));
 }
 
-function streamCatalog(
-  context: CatalogContext,
-  logger: Pick<Logger, "warn">,
-): ContestCatalogFeature {
+function streamCatalog(context: CatalogContext, logger: AdapterLogger): ContestCatalogFeature {
   return {
     load: async (signal) => {
       try {
@@ -58,10 +55,10 @@ function streamCatalog(
   };
 }
 
-function variantIds(
+function variantIds<Id extends string>(
   numbers: readonly string[],
-  problems: readonly ProblemSummary[],
-): null | readonly ProblemId[] {
+  problems: readonly ProblemSummary<Id>[],
+): null | readonly Id[] {
   // The group page lists "7"; the judge can name that task "02-7" in this contest.
   const taskNumbers = problems.map(({ id, shortName }) => ({
     id,
@@ -77,11 +74,11 @@ function variantIds(
   return new Set(ids).size === numbers.length ? ids : null;
 }
 
-async function availableProblems(
-  session: ContestSession,
-  logger: Pick<Logger, "warn">,
+async function availableProblems<Id extends string>(
+  session: AdapterSession<Id>,
+  logger: AdapterLogger,
   signal?: AbortSignal,
-): Promise<readonly ProblemSummary[]> {
+): Promise<readonly ProblemSummary<Id>[]> {
   try {
     const status = await session.status(signal);
     return status.problems;
@@ -94,15 +91,15 @@ async function availableProblems(
 
 type SessionGroup = ReturnType<typeof loadSessionGroup>;
 
-function decorateHomework({
+function decorateHomework<Id extends string, Session extends AdapterSession<Id>>({
   session,
   loadGroup,
   logger,
 }: {
-  readonly session: ContestSession;
+  readonly session: AdapterSession<Id> & Session;
   readonly loadGroup: SessionGroup;
-  readonly logger: Pick<Logger, "warn">;
-}): ContestSession {
+  readonly logger: AdapterLogger;
+}): DecoratedSession<Id, Session> {
   const homework = async (signal?: AbortSignal) => {
     const group = await loadGroup(signal);
     const entry = group?.homeworks.find(({ contestId }) => contestId === session.ref.contestId);
@@ -150,12 +147,15 @@ function decorateHomework({
 }
 
 export function createHseAdapter({ logger = defaultLogger, testOrigin }: AdapterOptions = {}) {
-  const catalogs = new WeakMap<ContestSession, ContestCatalogFeature>();
+  const catalogs = new WeakMap<AdapterSession<string>, ContestCatalogFeature>();
   return {
     id: "hse",
-    matches: ({ origin }) => origin === hseOrigin || origin === testOrigin,
-    catalog: (context) => streamCatalog(context, logger),
-    decorate: (session, context: AdapterContext) => {
+    matches: ({ origin }: InstanceRef) => origin === hseOrigin || origin === testOrigin,
+    catalog: (context: CatalogContext) => streamCatalog(context, logger),
+    decorate: <Id extends string, Session extends AdapterSession<Id>>(
+      session: AdapterSession<Id> & Session,
+      context: AdapterContext,
+    ): DecoratedSession<Id, Session> => {
       const fallback = streamCatalog(context, logger);
       const candidates = groupCandidatesFromLogin(context.user.login);
       if (candidates === null) {
@@ -175,8 +175,6 @@ export function createHseAdapter({ logger = defaultLogger, testOrigin }: Adapter
       });
       return decorated;
     },
-    groupCatalog: (session: ContestSession) => catalogs.get(session),
-  } satisfies SiteAdapter & {
-    readonly groupCatalog: (session: ContestSession) => ContestCatalogFeature | undefined;
+    groupCatalog: (session: AdapterSession<string>) => catalogs.get(session),
   };
 }

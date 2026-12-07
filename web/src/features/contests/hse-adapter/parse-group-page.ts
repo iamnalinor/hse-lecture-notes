@@ -1,9 +1,9 @@
-import type { UserIdentity } from "@iamnalinor/better-judge/contract";
+import type { AdapterContext } from "./adapter-contract.ts";
 
 import { parseMoscowDeadline } from "./moscow-deadline.ts";
 import { type HseContest, participantContestId, textOf } from "./parse-stream-page.ts";
 
-type Student = Pick<UserIdentity, "displayName" | "login">;
+type Student = AdapterContext["user"];
 // Public schedules use surname and initials; keep both formats for exact comparison.
 const studentLabels = ({ displayName, login }: Student): ReadonlySet<string> => {
   const name = displayName.trim().replaceAll(/\s+/gu, " ").toLowerCase();

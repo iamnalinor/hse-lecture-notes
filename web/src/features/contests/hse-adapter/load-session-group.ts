@@ -1,6 +1,6 @@
-import type { AdapterContext, CatalogContext, Logger } from "@iamnalinor/better-judge/contract";
-
 import { awaitWithSignal } from "#web/api/chat/abort.ts";
+
+import type { AdapterContext, AdapterLogger, CatalogContext } from "./adapter-contract.ts";
 
 import { type GroupPage, parseGroupPage } from "./parse-group-page.ts";
 
@@ -51,7 +51,7 @@ async function resolveGroup(
 type GroupLookup = {
   readonly context: AdapterContext;
   readonly candidates: readonly string[];
-  readonly logger: Pick<Logger, "warn">;
+  readonly logger: AdapterLogger;
 };
 
 export function loadSessionGroup(
