@@ -62,8 +62,13 @@ function variantIds(
   numbers: readonly string[],
   problems: readonly ProblemSummary[],
 ): null | readonly ProblemId[] {
+  // The group page lists "7"; the judge can name that task "02-7" in this contest.
+  const taskNumbers = problems.map(({ id, shortName }) => ({
+    id,
+    number: /^\d+-([1-9]\d*)$/u.exec(shortName)?.[1] ?? shortName,
+  }));
   const matches = numbers.map((number) =>
-    problems.filter((problem) => problem.shortName === number),
+    taskNumbers.filter((problem) => problem.number === number),
   );
   if (matches.some((entries) => entries.length !== 1)) {
     return null;

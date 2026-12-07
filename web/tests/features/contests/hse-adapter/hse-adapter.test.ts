@@ -48,7 +48,7 @@ const publicPages: Readonly<Record<string, string>> = {
 
 type PageResponse = Error | string | { readonly bodyError: Error } | { readonly status: number };
 
-function setup(pages: Readonly<Record<string, PageResponse>> = {}) {
+function setup(pages: Readonly<Record<string, PageResponse>> = {}, contestProblems = problems) {
   const logger = { warn: vi.fn() };
   const send = vi.fn<Transport["send"]>(async (request) => {
     await Promise.resolve();
@@ -77,9 +77,12 @@ function setup(pages: Readonly<Record<string, PageResponse>> = {}) {
     ref,
     user,
     protocolDepth: "verdict",
-    status: vi
-      .fn<ContestSession["status"]>()
-      .mockResolvedValue({ ref, title: "Тестовый контест", problems, languages: [] }),
+    status: vi.fn<ContestSession["status"]>().mockResolvedValue({
+      ref,
+      title: "Тестовый контест",
+      problems: contestProblems,
+      languages: [],
+    }),
     problem: vi.fn(),
     statement: vi.fn(),
     attachment: vi.fn(),
@@ -140,6 +143,26 @@ describe("HSE adapter", () => {
     expect(decorated.status).toBe(session.status);
     await expect(decorated.variant?.load()).resolves.toEqual(["1", "3"]);
     expect(requestPaths()).toEqual(["/hse/", "/hse/261/", "/hse/2610/"]);
+  });
+
+  test("matches variant numbers to contest-prefixed eJudge task names", async () => {
+    const contestProblems = problems.map((problem) => ({
+      ...problem,
+      shortName: `02-${problem.shortName}`,
+    }));
+    const { adapter, context, session } = setup({}, contestProblems);
+
+    await expect(adapter.decorate(session, context).variant?.load()).resolves.toEqual(["1", "3"]);
+  });
+
+  test("keeps all problems when two short names match the same assignment number", async () => {
+    const { adapter, context, session } = setup({}, [
+      { id: problemId("1"), shortName: "02-7" },
+      { id: problemId("2"), shortName: "03-7" },
+      { id: problemId("3"), shortName: "02-11" },
+    ]);
+
+    await expect(adapter.decorate(session, context).variant?.load()).resolves.toEqual(allIds);
   });
 
   test.each([
