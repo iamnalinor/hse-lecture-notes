@@ -42,7 +42,7 @@ class WsproxyTransportClient implements WsproxyTransport {
   private readonly createWorker: () => Worker;
   private bridge: null | WorkerBridgeClient = null;
   private nextId = 1;
-  private isDisposed = false;
+  private readonly lifecycle = new AbortController();
   readonly kind = "wsproxy" as const;
 
   constructor(options: WsproxyTransportOptions) {
@@ -56,7 +56,7 @@ class WsproxyTransportClient implements WsproxyTransport {
   }
 
   private assertOpen(signal?: AbortSignal): void {
-    if (this.isDisposed) {
+    if (this.lifecycle.signal.aborted) {
       throw providerError({ kind: "offline", retryable: false }, "transport disposed", {
         reason: "transport_disposed",
       });
@@ -103,22 +103,30 @@ class WsproxyTransportClient implements WsproxyTransport {
     }
   }
 
-  async send(request: HttpRequest, signal?: AbortSignal): Promise<HttpResponse> {
-    this.assertOpen(signal);
+  private async sendOpen(
+    request: HttpRequest,
+    signal: AbortSignal,
+    callerSignal?: AbortSignal,
+  ): Promise<HttpResponse> {
     const timeoutMs = request.timeoutMs ?? this.defaultTimeoutMs;
     const deadlineAt = Date.now() + timeoutMs;
     const spec: DeadlineSpec = {
       deadlineAt,
       timeoutMs,
-      ...(signal !== undefined && { signal }),
+      signal,
     };
     const [wsUrl, serialized] = await awaitWithDeadline(
       Promise.all([this.resolveWsUrl(signal), serializeRequest(request)]),
       spec,
     );
+    this.assertOpen(signal);
     const current = this.ensureBridge();
     await awaitWithDeadline(current.ready, spec);
-    const remainingMs = Math.max(1, deadlineAt - Date.now());
+    this.assertOpen(signal);
+    const remainingMs = deadlineAt - Date.now();
+    if (remainingMs <= 0) {
+      throw providerError({ kind: "timeout", retryable: true }, "request timed out", { timeoutMs });
+    }
     const id = this.allocateId();
     const response = await current.sendRequest(
       {
@@ -133,21 +141,33 @@ class WsproxyTransportClient implements WsproxyTransport {
       },
       spec,
     );
-    return createHttpResponse(response, createDeadlineGuard(deadlineAt, timeoutMs, signal));
+    return createHttpResponse(response, createDeadlineGuard(deadlineAt, timeoutMs, callerSignal));
+  }
+
+  async send(request: HttpRequest, signal?: AbortSignal): Promise<HttpResponse> {
+    this.assertOpen(signal);
+    const lifetime = this.lifecycle.signal;
+    const callSignal = signal === undefined ? lifetime : AbortSignal.any([lifetime, signal]);
+    try {
+      return await this.sendOpen(request, callSignal, signal);
+    } catch (error) {
+      this.assertOpen();
+      throw error;
+    }
   }
 
   async recycle(options?: RecycleOptions): Promise<void> {
-    if (this.isDisposed || this.bridge === null || this.bridge.isFailed) {
+    if (this.lifecycle.signal.aborted || this.bridge === null || this.bridge.isFailed) {
       return;
     }
     await this.bridge.recycle(this.allocateId(), options);
   }
 
   dispose(): void {
-    if (this.isDisposed) {
+    if (this.lifecycle.signal.aborted) {
       return;
     }
-    this.isDisposed = true;
+    this.lifecycle.abort();
     const current = this.bridge;
     this.bridge = null;
     current?.dispose();

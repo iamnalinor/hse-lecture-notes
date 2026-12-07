@@ -24,7 +24,7 @@ type CreateRequestFn = (
     onEnd: (error: number) => void,
     onHeaders: (chunk: Uint8Array) => void,
   ]
-) => unknown;
+) => number;
 
 type StreamResponseFn = (
   ...args: readonly [
@@ -41,6 +41,12 @@ export type LibcurlHttpSession = {
   close: () => void;
   create_request?: CreateRequestFn;
   stream_response?: StreamResponseFn;
+  // Internal lifecycle hooks in the pinned libcurl.js 0.7.5 runtime.
+  last_request_id?: number;
+  end_callback?: (requestId: number, error: number) => void;
+  remove_request?: (handle: number) => void;
+  remove_request_now?: (handle: number) => void;
+  event_loop?: null | ReturnType<typeof setInterval>;
 };
 
 export type LibcurlRuntime = {
@@ -50,10 +56,16 @@ export type LibcurlRuntime = {
   logger: (type: string, text: string) => void;
   load_wasm: (wasmUrl: string) => Promise<void> | undefined;
   set_websocket: (url: string) => void;
-  readonly HTTPSession: new (options?: {
-    readonly enable_cookies?: boolean;
-    readonly cookie_jar?: string;
-  }) => LibcurlHttpSession;
+  readonly HTTPSession: {
+    new (options?: {
+      readonly enable_cookies?: boolean;
+      readonly cookie_jar?: string;
+    }): LibcurlHttpSession;
+    create_response?: (
+      body: null | ReadableStream<Uint8Array>,
+      info: { status: number },
+    ) => LibcurlResponse;
+  };
 };
 
 const finishStream = (
@@ -78,6 +90,7 @@ const finishStream = (
 
 type StreamWiring = {
   readonly createRequest: CreateRequestFn;
+  readonly cancelRequest: (onEnd: (error: number) => void) => void;
   readonly url: string;
   readonly headersCallback: (stream: ReadableStream<Uint8Array>) => void;
   readonly endCallback: (error: number) => void;
@@ -98,9 +111,7 @@ const createTrackedStream = (wiring: StreamWiring): unknown => {
     if (isSettled) {
       return;
     }
-    isSettled = true;
-    finishStream(controller, -1);
-    wiring.endCallback(-1);
+    wiring.cancelRequest(onEnd);
   };
 
   const onEnd = (error: number): void => {
@@ -128,7 +139,7 @@ const createTrackedStream = (wiring: StreamWiring): unknown => {
     try {
       controller?.enqueue(chunk);
     } catch {
-      onEnd(-1);
+      queueMicrotask(onAbort);
     }
   };
 
@@ -152,10 +163,38 @@ export const attachSafeStreamResponse = (session: LibcurlHttpSession): void => {
     return;
   }
   const boundCreate = createRequest.bind(session);
+  const removeNow = session.remove_request_now?.bind(session);
+  if (removeNow !== undefined) {
+    const close = session.close.bind(session);
+    Object.assign(session, {
+      // Cleanup must run after the WASM callback returns and before a later transfer or close.
+      remove_request: (handle: number) => {
+        queueMicrotask(() => {
+          removeNow(handle);
+        });
+      },
+      close: () => {
+        const { event_loop: eventLoop } = session;
+        if (eventLoop !== undefined && eventLoop !== null) {
+          clearInterval(eventLoop);
+          Object.assign(session, { event_loop: null });
+        }
+        close();
+      },
+    });
+  }
   const safeStream: StreamResponseFn = (...args) => {
     const [url, headersCallback, endCallback, abortSignal] = args;
+    const requestId = session.last_request_id;
     return createTrackedStream({
       createRequest: boundCreate,
+      cancelRequest: (onEnd) => {
+        if (requestId === undefined || session.end_callback === undefined) {
+          onEnd(-1);
+        } else {
+          session.end_callback(requestId, -1);
+        }
+      },
       url,
       headersCallback,
       endCallback,
@@ -167,6 +206,16 @@ export const attachSafeStreamResponse = (session: LibcurlHttpSession): void => {
     writable: true,
     value: safeStream,
   });
+};
+
+// Fetch disallows a body for 304. Preserve the stock conversion of metadata and raw headers.
+export const supportBodylessResponses = (runtime: LibcurlRuntime): void => {
+  const sessionClass = runtime.HTTPSession;
+  const createResponse = sessionClass.create_response;
+  if (createResponse !== undefined) {
+    sessionClass.create_response = (body, info) =>
+      createResponse.call(sessionClass, info.status === 304 ? null : body, info);
+  }
 };
 
 export class ManagedSession {
@@ -204,17 +253,6 @@ export class ManagedSession {
     }
     this.closeNow();
     return true;
-  }
-
-  exportCookies(): string {
-    if (this.isClosed) {
-      return "";
-    }
-    try {
-      return this.session.export_cookies();
-    } catch {
-      return "";
-    }
   }
 
   retire(): boolean {

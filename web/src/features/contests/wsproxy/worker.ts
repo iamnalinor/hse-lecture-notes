@@ -1,5 +1,3 @@
-import type { LibcurlHttpSession, LibcurlResponse, LibcurlRuntime } from "./stream-guard.ts";
-
 import { classifyWorkerError } from "./errors.ts";
 import {
   type MainToWorkerMessage,
@@ -8,6 +6,12 @@ import {
   type WorkerToMainMessage,
 } from "./protocol.ts";
 import { createSessionJar, type SessionJar } from "./session-jar.ts";
+import {
+  type LibcurlHttpSession,
+  type LibcurlResponse,
+  type LibcurlRuntime,
+  supportBodylessResponses,
+} from "./stream-guard.ts";
 import { parseRequestOrigin, sanitizeHttpUrl } from "./url-safety.ts";
 
 type WorkerScope = {
@@ -62,17 +66,6 @@ const extractHeaders = (response: LibcurlResponse): [string, string][] =>
 const hasSetCookieHeader = (headers: readonly [string, string][]): boolean =>
   headers.some(([name]) => name.toLowerCase() === "set-cookie");
 
-/**
-libcurl.js schedules `remove_request_now` (`curl_easy_cleanup`, which flushes `CURLOPT_COOKIEJAR`
-to MEMFS) via `setTimeout(..., 1)`. Waiting one macrotask when `Set-Cookie` arrived ensures the
-cookie jar file is written before the next request or session export reads it.
-*/
-const flushCookieJar = async (): Promise<void> => {
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, 5);
-  });
-};
-
 const fetchCompletedResponse = async (
   session: LibcurlHttpSession,
   message: SendWorkerMessage,
@@ -84,6 +77,7 @@ const fetchCompletedResponse = async (
   readonly body: ArrayBuffer;
   readonly exportedCookies?: string;
 }> => {
+  signal.throwIfAborted();
   const response = await session.fetch(message.url, {
     method: message.method,
     headers: Object.fromEntries(message.headers),
@@ -98,7 +92,6 @@ const fetchCompletedResponse = async (
   const headers = extractHeaders(response);
   let exportedCookies: string | undefined;
   if (hasSetCookieHeader(headers)) {
-    await flushCookieJar();
     exportedCookies = session.export_cookies();
   }
   return {
@@ -121,6 +114,7 @@ const loadRuntime = async (assetsBaseUrl: string): Promise<LibcurlRuntime> => {
   libcurl.logger = () => undefined;
   libcurl.transport = "wsproxy";
   await libcurl.load_wasm(wasmUrl);
+  supportBodylessResponses(libcurl);
   return libcurl;
 };
 

@@ -68,6 +68,7 @@ const captureRejection = async (promise: Promise<unknown>): Promise<unknown> => 
 afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
+  vi.unstubAllEnvs();
   globalThis.localStorage.clear();
 });
 
@@ -207,6 +208,7 @@ describe("createWsproxyTransport", () => {
     );
 
     vi.useRealTimers();
+    vi.unstubAllEnvs();
     const readAbort = new AbortController();
     const readCall = transport.send(
       { method: "GET", url: "https://contest.solutions/" },
@@ -268,6 +270,47 @@ describe("createWsproxyTransport", () => {
     transport.dispose();
   });
 
+  it("cancels a POST waiting for the relay URL when disposed", async () => {
+    const workers: FakeWorker[] = [];
+    const relay = Promise.withResolvers<string>();
+    const resolver = vi.fn((_signal?: AbortSignal) => relay.promise);
+    const transport = createWsproxyTransport({
+      wsUrl: resolver,
+      assetsBaseUrl: "/bj/curl/",
+      createWorker: createReadyWorkerFactory(workers),
+    });
+    const result = captureRejection(
+      transport.send({
+        method: "POST",
+        url: "https://ejudge.test/submit",
+        body: new URLSearchParams({ answer: "example" }),
+      }),
+    );
+    transport.dispose();
+    relay.resolve("wss://relay.test/ws/");
+    expect(resolver.mock.calls[0]?.[0]?.aborted).toBe(true);
+    await expect(result).resolves.toMatchObject({ kind: "offline", retryable: false });
+    expect(workers).toHaveLength(0);
+  });
+
+  it("settles a recycle disposed before it can post to the ready worker", async () => {
+    const workers: FakeWorker[] = [];
+    const transport = createWsproxyTransport({
+      wsUrl: "wss://relay.test/ws/",
+      assetsBaseUrl: "/bj/curl/",
+      createWorker: createReadyWorkerFactory(workers),
+    });
+    const first = captureRejection(transport.send({ method: "GET", url: "https://ejudge.test/" }));
+    await vi.waitFor(() => {
+      expect(sentRequests(workers[0])).toHaveLength(1);
+    });
+    const recycling = captureRejection(transport.recycle());
+    transport.dispose();
+    await first;
+    expect(workers[0]?.sent.some((message) => message.type === "recycle")).toBe(false);
+    await expect(recycling).resolves.toMatchObject({ kind: "offline", retryable: false });
+  });
+
   it("forwards explicit recycle and rejects sends after dispose", async () => {
     const workers: FakeWorker[] = [];
     const transport = createWsproxyTransport({
@@ -327,6 +370,7 @@ describe("HSE allowance relay integration", () => {
   });
 
   it("reuses cached allowance from existing chat storage with zero extra network calls", async () => {
+    vi.stubEnv("VITE_CHAT_API_URL", "https://hse-api.nalinor.dev");
     globalThis.localStorage.setItem(
       "hse_chat_auth",
       JSON.stringify({
