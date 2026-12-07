@@ -7,6 +7,7 @@ import {
 } from "#web/domain/chat/model.ts";
 
 import { awaitWithSignal } from "./abort.ts";
+import { type AllowanceRateLimit, createOriginRateLimit } from "./allowance-rate-limit.ts";
 import { apiJson, type ApiResult, describeApiFailure, getChatEnvConfig } from "./http.ts";
 import { parseAllowanceResponse } from "./response-schemas.ts";
 import {
@@ -42,66 +43,31 @@ export type ChatAccess = Omit<AllowanceResponse, "degraded"> & {
 The server's last refusal to check this browser and the moment asking again can succeed. Until then
 another attempt would only run Turnstile to be refused again.
 */
-type RateLimit = { data: unknown; until: number };
-
-type AllowanceScope = {
-  readonly apiOrigin?: string;
-  readonly rateLimit: RateLimit;
-  readonly state: {
-    cachedAccess: ChatAccess | null;
-    pending: null | PendingAllowance;
-  };
-};
-
-const defaultScope: AllowanceScope = {
-  rateLimit: { data: {}, until: 0 },
-  state: { cachedAccess: null, pending: null },
-};
-const alternateScopes = new Map<string, AllowanceScope>();
-
-const allowanceScope = (apiOrigin?: string): AllowanceScope => {
-  if (apiOrigin === undefined) {
-    return defaultScope;
-  }
-  const existing = alternateScopes.get(apiOrigin);
-  if (existing !== undefined) {
-    return existing;
-  }
-  const scope: AllowanceScope = {
-    apiOrigin,
-    rateLimit: { data: {}, until: 0 },
-    state: { cachedAccess: null, pending: null },
-  };
-  alternateScopes.set(apiOrigin, scope);
-  return scope;
-};
+const rateLimit: { data: unknown; until: number } = { data: {}, until: 0 };
 
 /** The server's own explanation of the refusal, with the time still to wait. */
-const describeRateLimit = (rateLimit: RateLimit, retryAfterSec: number): string =>
+const describeRateLimit = (retryAfterSec: number): string =>
   describeApiFailure({ data: rateLimit.data, retryAfterSec, status: 429 });
 
 /** Throws while the server's last refusal still stands, naming the time left to wait. */
-const assertRateLimitOver = (rateLimit: RateLimit): void => {
+const assertRateLimitOver = (): void => {
   const seconds = Math.ceil((rateLimit.until - Date.now()) / 1000);
   if (seconds > 0) {
-    throw new Error(describeRateLimit(rateLimit, seconds));
+    throw new Error(describeRateLimit(seconds));
   }
 };
 
 /** A failed check is reported in the server's words; a rate limit is remembered until it is over. */
-const failAllowance = (rateLimit: RateLimit, res: ApiResult): never => {
+const failAllowance = (res: ApiResult): never => {
   if (res.status === 429 && res.retryAfterSec !== null) {
-    Object.assign(rateLimit, { data: res.data, until: Date.now() + res.retryAfterSec * 1000 });
-    throw new Error(describeRateLimit(rateLimit, res.retryAfterSec));
+    rateLimit.data = res.data;
+    rateLimit.until = Date.now() + res.retryAfterSec * 1000;
+    throw new Error(describeRateLimit(res.retryAfterSec));
   }
   throw new Error(describeApiFailure(res));
 };
 
-const readCachedAccess = (scope: AllowanceScope): ChatAccess | null => {
-  if (scope.apiOrigin !== undefined) {
-    const cached = scope.state.cachedAccess;
-    return cached !== null && cached.allowanceExpiresAt > Date.now() + 60_000 ? cached : null;
-  }
+const readCachedAccess = (): ChatAccess | null => {
   const cached = readStoredAuth();
   if (
     cached.allowanceToken === null ||
@@ -120,6 +86,46 @@ const readCachedAccess = (scope: AllowanceScope): ChatAccess | null => {
     tier: cached.tier,
     user: cached.user,
   };
+};
+
+type AllowanceScope = {
+  readonly apiOrigin?: string;
+  readonly rateLimit: AllowanceRateLimit;
+  readonly state: {
+    cachedAccess: ChatAccess | null;
+    pending: null | PendingAllowance;
+  };
+};
+
+const defaultScope: AllowanceScope = {
+  rateLimit: { assertOver: assertRateLimitOver, fail: failAllowance },
+  state: { cachedAccess: null, pending: null },
+};
+const alternateScopes = new Map<string, AllowanceScope>();
+
+const allowanceScope = (apiOrigin?: string): AllowanceScope => {
+  if (apiOrigin === undefined) {
+    return defaultScope;
+  }
+  const existing = alternateScopes.get(apiOrigin);
+  if (existing !== undefined) {
+    return existing;
+  }
+  const scope: AllowanceScope = {
+    apiOrigin,
+    rateLimit: createOriginRateLimit(),
+    state: { cachedAccess: null, pending: null },
+  };
+  alternateScopes.set(apiOrigin, scope);
+  return scope;
+};
+
+const readScopedCachedAccess = (scope: AllowanceScope): ChatAccess | null => {
+  if (scope.apiOrigin === undefined) {
+    return readCachedAccess();
+  }
+  const cached = scope.state.cachedAccess;
+  return cached !== null && cached.allowanceExpiresAt > Date.now() + 60_000 ? cached : null;
 };
 
 type AccessContext = {
@@ -202,14 +208,14 @@ const refreshAllowance = async (context: AccessContext): Promise<ChatAccess> =>
     async () => {
       context.signal.throwIfAborted();
       assertAccessSession(context);
-      const cached = readCachedAccess(context.scope);
+      const cached = readScopedCachedAccess(context.scope);
       if (cached !== null) {
         return cached;
       }
-      assertRateLimitOver(context.scope.rateLimit);
+      context.scope.rateLimit.assertOver();
       const res = await postAllowance(context);
       if (!res.ok) {
-        failAllowance(context.scope.rateLimit, res);
+        context.scope.rateLimit.fail(res);
       }
       return await rememberAllowance(context, parseAllowanceResponse(res.data));
     },
@@ -288,7 +294,7 @@ export const ensureChatAllowance = async (
 ): Promise<ChatAccess> => {
   options.signal?.throwIfAborted();
   const scope = allowanceScope(options.apiOrigin);
-  const cached = readCachedAccess(scope);
+  const cached = readScopedCachedAccess(scope);
   if (cached !== null) {
     return cached;
   }
