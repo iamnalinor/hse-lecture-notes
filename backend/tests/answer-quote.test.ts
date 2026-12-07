@@ -35,6 +35,22 @@ test("accepts the visible adjacent cells of an owned, completed assistant answer
   expect(await validateAssistantQuote(db, "t", quote, "owner")).toBe(false);
 });
 
+test.each(["", "**"])("accepts a quote around an external link (emphasis: %s)", async (mark) => {
+  const { db } = answered(
+    `Вот ${mark}[график $ x $](https://example.test/graph_(parabola))${mark}. Дальше пояснение.`,
+  );
+  const quote = { messageId: "a", label: "Ответ", tex: "Вот график $x$. Дальше" };
+
+  expect(await validateAssistantQuote(db, "t", quote, "owner")).toBe(true);
+});
+
+test("does not strip the destination of an invalid external link", async () => {
+  const { db } = answered("Вот [график](https://?). Дальше пояснение.");
+  const quote = { messageId: "a", label: "Ответ", tex: "Вот график. Дальше" };
+
+  expect(await validateAssistantQuote(db, "t", quote, "owner")).toBe(false);
+});
+
 const tableShape = "Сумма | Разность\n--- | ---";
 
 test.each([

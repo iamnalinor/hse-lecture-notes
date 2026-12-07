@@ -9,7 +9,7 @@ const normalizeInlineMath = (text: string): string =>
     .map(({ kind, value }) => (kind === "math" ? `$${value.trim()}$` : value))
     .join("");
 
-const inlineText = (text: string) =>
+const inlineText = (text: string): string =>
   scanInlinePieces(text)
     .map((piece) => {
       if (piece.kind === "plain") {
@@ -19,7 +19,7 @@ const inlineText = (text: string) =>
       if (span.kind === "code") {
         return span.text;
       }
-      return normalizeInlineMath(span.kind === "ref" ? span.label : span.text);
+      return "label" in span ? normalizeInlineMath(span.label) : inlineText(span.text);
     })
     .join("");
 

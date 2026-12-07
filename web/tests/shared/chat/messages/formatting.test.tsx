@@ -52,6 +52,39 @@ it("renders standard TeX math and leaves only the intended citation clickable", 
   );
 });
 
+it.each([false, true])("renders the saved WolframAlpha link (streaming: %s)", (isStreaming) => {
+  const href = "https://www.wolframalpha.com/input?i=plot+x%5E2%2C+2x-1";
+  const label = "обычный график параболы и касательной";
+  const onJumpToBlock = vi.fn();
+  renderWithApp(
+    <ChatMarkdown
+      isStreaming={isStreaming}
+      onJumpToBlock={onJumpToBlock}
+      text={`Вот [${label}](${href}). Там изображены $y=x^2$ и $y=2x-1$; они касаются в точке $(1;1)$.`}
+    />,
+  );
+  const link = screen.getByRole("link", { name: label });
+  expect(link).toHaveAttribute("href", href);
+  expect(link).toHaveAttribute("target", "_blank");
+  expect(link).toHaveAttribute("rel", "noreferrer");
+  fireEvent.click(link);
+  expect(onJumpToBlock).not.toHaveBeenCalled();
+});
+
+it("keeps parentheses in web URLs and only links HTTP and HTTPS destinations", () => {
+  const href = "http://example.test/graph_(parabola)";
+  const { container } = renderWithApp(
+    <ChatMarkdown
+      isStreaming={false}
+      onJumpToBlock={vi.fn()}
+      text={`[График](${href}). [Другой протокол](file:///graph) [Без протокола](//example.test/graph)`}
+    />,
+  );
+  expect(screen.getAllByRole("link")).toHaveLength(1);
+  expect(screen.getByRole("link", { name: "График" })).toHaveAttribute("href", href);
+  expect(container).toHaveTextContent("График. [Другой протокол]");
+});
+
 it("hides internal notes and excludes them from the material step count", () => {
   renderWithApp(
     <ChatStepsBlock

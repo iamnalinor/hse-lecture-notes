@@ -109,21 +109,27 @@ const normalizeAssistantMath = (text: string): string =>
     },
   );
 
-/** The text of an assistant answer as the student sees it: Markdown and math delimiters dropped. */
+const visibleAssistantInline = (text: string): string =>
+  text.replaceAll(
+    /\$\$([^$]+)\$\$|(\$[^$]+\$)|`([^`]+)`|\[([^\]\n[]+)\]\((?:(?:#|\/)[^)]*|\s*([Hh][Tt][Tt][Pp][Ss]?:\/\/(?:[^()\s]|\([^()\s]*\))+)\s*)\)|\[\[[^|\]]+\|([^\]]+)\]\]|\*\*([^*]+)\*\*|\*(\S(?:[^*]*?\S)?)\*|(?<![\p{L}\p{N}_])_(?!\s)([^_\n]+)(?<!\s)_(?![\p{L}\p{N}_])/gu,
+    (raw, display, math, code, link, url, wiki, bold, italic, underscore) => {
+      if (display !== undefined) return `$${display.trim()}$`;
+      if (url !== undefined && !URL.canParse(url)) return raw;
+      if (link !== undefined) {
+        return link.replaceAll(/\$([^$]+)\$/gu, (_match: string, tex: string) => `$${tex.trim()}$`);
+      }
+      return math ?? code ?? wiki ?? visibleAssistantInline(bold ?? italic ?? underscore);
+    },
+  );
+
+/** The text of an assistant answer as the student sees it, with Markdown stripped. */
 function visibleAssistantText(contentTex: string): string {
   return contentTex
     .split("```")
     .map((part, index) => {
       if (index % 2) return part.slice(part.indexOf("\n") + 1);
       const blocks = part.replace(/^ {0,3}#{1,6}[ \t]+|^\s*(?:[-*•]|\d+\.)[ \t]+/gmu, "");
-      const mathNormalized = normalizeAssistantMath(blocks);
-      return mathNormalized.replace(
-        /\$\$([^$]+)\$\$|(\$[^$]+\$)|`([^`]+)`|\[([^\]]+)\]\((?:#|\/)[^)]*\)|\[\[[^|\]]+\|([^\]]+)\]\]|\*\*([^*]+)\*\*|\*(\S(?:[^*]*?\S)?)\*|(?<![\p{L}\p{N}_])_(?!\s)([^_\n]+)(?<!\s)_(?![\p{L}\p{N}_])/gu,
-        (_match, display, math, code, link, wiki, bold, italic, underscore) =>
-          display !== undefined
-            ? `$${display.trim()}$`
-            : (math ?? code ?? link ?? wiki ?? bold ?? italic ?? underscore),
-      );
+      return visibleAssistantInline(normalizeAssistantMath(blocks));
     })
     .join(" ");
 }

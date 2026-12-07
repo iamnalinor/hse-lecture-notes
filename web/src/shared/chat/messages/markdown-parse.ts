@@ -6,7 +6,12 @@ import { normalizeChatMath } from "./math.ts";
 export type InlineSpan =
   | { readonly end: number; readonly kind: "bold" | "italic"; readonly text: string }
   | { readonly end: number; readonly kind: "code"; readonly text: string }
-  | { readonly end: number; readonly kind: "ref"; readonly label: string; readonly target: string };
+  | {
+      readonly end: number;
+      readonly kind: "external-link" | "ref";
+      readonly label: string;
+      readonly target: string;
+    };
 
 export type ParsedPiece =
   | { readonly kind: "plain"; readonly pos: number; readonly text: string }
@@ -31,24 +36,40 @@ export const isMaterialLink = (target: string): boolean => {
   );
 };
 
+const matchExternalLink = (text: string, start: number, label: string): InlineSpan | null => {
+  // eslint-disable-next-line security/detect-unsafe-regex -- the repeated alternatives start with disjoint characters
+  const destination = /^\s*(https?:\/\/(?:[^()\s]|\([^()\s]*\))+)\s*\)/iu;
+  const match = destination.exec(text.slice(start));
+  const url = match?.[1];
+  return match === null || url === undefined || !URL.canParse(url)
+    ? null
+    : { end: start + match[0].length, kind: "external-link", label, target: url };
+};
+
+const matchMaterialRef = (text: string, start: number, label: string): InlineSpan | null => {
+  const closeParen = text.indexOf(")", start);
+  if (closeParen === -1) {
+    return null;
+  }
+  const href = text.slice(start, closeParen).trim();
+  const target = href.startsWith("#") ? href.slice(1) : href;
+  if (!href.startsWith("#") && !isMaterialLink(href)) {
+    return null;
+  }
+  return target === "" ? null : { end: closeParen + 1, kind: "ref", label, target };
+};
+
 const matchMdRef = (text: string, pos: number): InlineSpan | null => {
   const closeBracket = text.indexOf("]", pos + 1);
   if (closeBracket === -1 || text[closeBracket + 1] !== "(") {
     return null;
   }
-  const closeParen = text.indexOf(")", closeBracket + 2);
-  if (closeParen === -1) {
-    return null;
-  }
   const label = text.slice(pos + 1, closeBracket);
-  const href = text.slice(closeBracket + 2, closeParen).trim();
-  const target = href.startsWith("#") ? href.slice(1) : href;
-  if (!href.startsWith("#") && !isMaterialLink(href)) {
+  if (label === "" || /[\n[]/u.test(label)) {
     return null;
   }
-  return label === "" || target === "" || /[\n[]/u.test(label)
-    ? null
-    : { end: closeParen + 1, kind: "ref", label, target };
+  const start = closeBracket + 2;
+  return matchExternalLink(text, start, label) ?? matchMaterialRef(text, start, label);
 };
 
 const matchWikiRef = (text: string, pos: number): InlineSpan | null => {
