@@ -1,0 +1,177 @@
+import type {
+  AdapterContext,
+  CatalogContext,
+  ContestCatalogFeature,
+  ContestSession,
+  ContestSummary,
+  Logger,
+  ProblemId,
+  ProblemSummary,
+  SiteAdapter,
+} from "@iamnalinor/better-judge/contract";
+
+import { groupCandidatesFromLogin } from "./group-from-login.ts";
+import { loadSessionGroup, readPage } from "./load-session-group.ts";
+import { type HseContest, parseStreamPage } from "./parse-stream-page.ts";
+
+type AdapterOptions = {
+  readonly logger?: Pick<Logger, "warn">;
+  readonly testOrigin?: string;
+};
+
+const defaultLogger: Pick<Logger, "warn"> = {
+  warn: (message) => {
+    // eslint-disable-next-line no-console -- Report a static fallback message when the host supplies no logger.
+    console.warn(message);
+  },
+};
+
+const hseOrigin = "https://contest.solutions";
+
+function summaries(
+  contests: readonly HseContest[],
+  instance: CatalogContext["instance"],
+): readonly ContestSummary[] {
+  return contests.map(({ contestId, title }) => ({ ref: { instance, contestId }, title }));
+}
+
+function streamCatalog(
+  context: CatalogContext,
+  logger: Pick<Logger, "warn">,
+): ContestCatalogFeature {
+  return {
+    load: async (signal) => {
+      try {
+        const page = await readPage(context, "/hse/", signal);
+        if (page !== null) {
+          const contests = parseStreamPage(page.document, page.url);
+          if (contests.length > 0) {
+            return summaries(contests, context.instance);
+          }
+        }
+      } catch {
+        signal?.throwIfAborted();
+      }
+      logger.warn("Unable to load the HSE stream catalog.");
+      return [];
+    },
+  };
+}
+
+function variantIds(
+  numbers: readonly string[],
+  problems: readonly ProblemSummary[],
+): null | readonly ProblemId[] {
+  const matches = numbers.map((number) =>
+    problems.filter((problem) => problem.shortName === number),
+  );
+  if (matches.some((entries) => entries.length !== 1)) {
+    return null;
+  }
+  const ids = matches.flatMap((entries) => entries.map(({ id }) => id));
+  return new Set(ids).size === numbers.length ? ids : null;
+}
+
+async function availableProblems(
+  session: ContestSession,
+  logger: Pick<Logger, "warn">,
+  signal?: AbortSignal,
+): Promise<readonly ProblemSummary[]> {
+  try {
+    const status = await session.status(signal);
+    return status.problems;
+  } catch {
+    signal?.throwIfAborted();
+    logger.warn("Unable to verify HSE problems against eJudge.");
+    return [];
+  }
+}
+
+type SessionGroup = ReturnType<typeof loadSessionGroup>;
+
+function decorateHomework({
+  session,
+  loadGroup,
+  logger,
+}: {
+  readonly session: ContestSession;
+  readonly loadGroup: SessionGroup;
+  readonly logger: Pick<Logger, "warn">;
+}): ContestSession {
+  const homework = async (signal?: AbortSignal) => {
+    const group = await loadGroup(signal);
+    const entry = group?.homeworks.find(({ contestId }) => contestId === session.ref.contestId);
+    if (entry === undefined || entry.deadlineAt === null || entry.problemNumbers === null) {
+      if (group !== null) {
+        logger.warn("Unable to read the HSE homework for this contest.");
+      }
+      return null;
+    }
+    return { at: entry.deadlineAt, numbers: entry.problemNumbers };
+  };
+
+  return {
+    ...session,
+    variant: {
+      load: async (signal) => {
+        const [entry, problems] = await Promise.all([
+          homework(signal),
+          availableProblems(session, logger, signal),
+        ]);
+        if (entry !== null && problems.length > 0) {
+          const ids = variantIds(entry.numbers, problems);
+          if (ids !== null) {
+            return ids;
+          }
+          logger.warn("Unable to match the HSE variant to eJudge problems.");
+        }
+        return problems.map(({ id }) => id);
+      },
+    },
+    deadlines: {
+      load: async (signal) => {
+        const [entry, native] = await Promise.all([
+          homework(signal),
+          session.deadlines?.load(signal) ?? [],
+        ]);
+        // A public schedule does not show whether eJudge allows submissions after the deadline.
+        return entry === null ||
+          native.some((note) => note.at === entry.at && note.problemId === undefined)
+          ? native
+          : [...native, { at: entry.at, title: "Дедлайн" }];
+      },
+    },
+  };
+}
+
+export function createHseAdapter({ logger = defaultLogger, testOrigin }: AdapterOptions = {}) {
+  const catalogs = new WeakMap<ContestSession, ContestCatalogFeature>();
+  return {
+    id: "hse",
+    matches: ({ origin }) => origin === hseOrigin || origin === testOrigin,
+    catalog: (context) => streamCatalog(context, logger),
+    decorate: (session, context: AdapterContext) => {
+      const fallback = streamCatalog(context, logger);
+      const candidates = groupCandidatesFromLogin(context.user.login);
+      if (candidates === null) {
+        catalogs.set(session, fallback);
+        return session;
+      }
+
+      const loadGroup = loadSessionGroup({ context, candidates, logger });
+      const decorated = decorateHomework({ session, loadGroup, logger });
+      catalogs.set(decorated, {
+        load: async (signal) => {
+          const group = await loadGroup(signal);
+          return group === null
+            ? await fallback.load(signal)
+            : summaries(group.homeworks, context.instance);
+        },
+      });
+      return decorated;
+    },
+    groupCatalog: (session: ContestSession) => catalogs.get(session),
+  } satisfies SiteAdapter & {
+    readonly groupCatalog: (session: ContestSession) => ContestCatalogFeature | undefined;
+  };
+}

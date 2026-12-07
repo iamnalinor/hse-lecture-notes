@@ -8,7 +8,6 @@ const authState = (project: "DESKTOP" | "MOBILE") => {
 
 export default defineConfig({
   testDir: ".",
-  testMatch: "site.spec.ts",
   outputDir: env["E2E_OUTPUT_DIR"] ?? "../../../test-results/live",
   timeout: 60_000,
   expect: { timeout: 15_000 },
@@ -26,6 +25,7 @@ export default defineConfig({
   projects: [
     {
       name: "desktop",
+      testMatch: "site.spec.ts",
       use: {
         ...devices["Desktop Chrome"],
         ...authState("DESKTOP"),
@@ -34,7 +34,13 @@ export default defineConfig({
     },
     {
       name: "mobile",
+      testMatch: "site.spec.ts",
       use: { ...devices["iPhone 13"], ...authState("MOBILE"), defaultBrowserType: "chromium" },
+    },
+    {
+      name: "hse-public-pages",
+      testMatch: "hse-pages.spec.ts",
+      use: { screenshot: "off" },
     },
   ],
 });
