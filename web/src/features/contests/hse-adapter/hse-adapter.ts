@@ -140,10 +140,11 @@ function decorateHomework<Id extends string, Session extends AdapterSession<Id>>
   };
 }
 
-// Register HSE last in withAdapters. groupCatalog uses the active session as its key,
-// and a later decorator could return a different session object.
+// The enumerable symbol survives the session copies made by composing decorators.
+const groupCatalogKey = Symbol("HSE group catalog");
+
 export function createHseAdapter({ logger = defaultLogger, testOrigin }: AdapterOptions = {}) {
-  const catalogs = new WeakMap<AdapterSession<string>, ContestCatalogFeature>();
+  type SessionGroupCatalog = { readonly [groupCatalogKey]?: ContestCatalogFeature };
   return {
     id: "hse",
     matches: ({ origin }: InstanceRef) => origin === hseOrigin || origin === testOrigin,
@@ -151,26 +152,28 @@ export function createHseAdapter({ logger = defaultLogger, testOrigin }: Adapter
     decorate: <Id extends string, Session extends AdapterSession<Id>>(
       session: AdapterSession<Id> & Session,
       context: AdapterContext,
-    ): DecoratedSession<Id, Session> => {
+    ): DecoratedSession<Id, Session> & SessionGroupCatalog => {
       const fallback = streamCatalog(context, logger);
       const candidates = groupCandidatesFromLogin(context.user.login);
       if (candidates === null) {
-        catalogs.set(session, fallback);
-        return session;
+        return { ...session, [groupCatalogKey]: fallback };
       }
 
       const loadGroup = loadSessionGroup({ context, candidates, logger });
       const decorated = decorateHomework({ session, loadGroup, logger });
-      catalogs.set(decorated, {
-        load: async (signal) => {
-          const group = await loadGroup(signal);
-          return group === null
-            ? await fallback.load(signal)
-            : summaries(group.homeworks, context.instance);
+      return {
+        ...decorated,
+        [groupCatalogKey]: {
+          load: async (signal) => {
+            const group = await loadGroup(signal);
+            return group === null
+              ? await fallback.load(signal)
+              : summaries(group.homeworks, context.instance);
+          },
         },
-      });
-      return decorated;
+      };
     },
-    groupCatalog: (session: AdapterSession<string>) => catalogs.get(session),
+    groupCatalog: (session: AdapterSession<string> & SessionGroupCatalog) =>
+      session[groupCatalogKey],
   };
 }

@@ -23,6 +23,7 @@ type Homework = HseContest & {
 export type GroupPage = {
   readonly homeworks: readonly Homework[];
   readonly membership: "absent" | "ambiguous" | "unique";
+  readonly partial?: true;
 };
 
 function problemNumbers(studentCell: Element): null | readonly string[] {
@@ -77,26 +78,48 @@ function homeworkTab(panel: Element | null, pageUrl: URL, labels: ReadonlySet<st
   return homework === null ? null : { homework, matchCount: matches.length };
 }
 
-export function parseGroupPage(document: Document, pageUrl: URL, user?: Student): GroupPage | null {
+function readGroupTabs(document: Document, pageUrl: URL, labels: ReadonlySet<string>) {
   const tabs = new Set(
     [...document.querySelectorAll('a[href^="#hw"]')]
       .map((anchor) => anchor.getAttribute("href") ?? "")
       .filter((anchor) => /^#hw\d+$/u.test(anchor)),
   );
-  const labels = user === undefined ? new Set<string>() : studentLabels(user);
-  const parsed = [...tabs].map((tab) =>
+  return [...tabs].map((tab) =>
     homeworkTab(document.querySelector(`#block_${tab.slice(1)}`), pageUrl, labels),
   );
+}
+
+export function parseGroupPage(
+  document: Document,
+  pageUrl: URL,
+  {
+    user,
+    canShowPartial = false,
+  }: { readonly user?: Student; readonly canShowPartial?: boolean } = {},
+): GroupPage | null {
+  const labels = user === undefined ? new Set<string>() : studentLabels(user);
+  const parsed = readGroupTabs(document, pageUrl, labels);
   const validTabs = parsed.filter((tab) => tab !== null);
-  if (parsed.length === 0 || validTabs.length !== parsed.length) {
+  const isPartial = validTabs.length !== parsed.length;
+  if (validTabs.length === 0 || (isPartial && !canShowPartial)) {
     return null;
   }
   const homeworks = validTabs.map(({ homework }) => homework);
   if (new Set(homeworks.map(({ contestId }) => contestId)).size !== homeworks.length) {
     return null;
   }
-  const isMatched = validTabs.some(({ matchCount }) => matchCount > 0);
-  const isAmbiguous = validTabs.some(({ matchCount }) => matchCount > 1);
-  const membership = isAmbiguous ? "ambiguous" : "unique";
-  return { homeworks, membership: isMatched ? membership : "absent" };
+  const membership = groupMembership(validTabs);
+  if (isPartial) {
+    return membership === "unique" ? { homeworks, membership, partial: true } : null;
+  }
+  return { homeworks, membership };
+}
+
+function groupMembership(
+  tabs: readonly { readonly matchCount: number }[],
+): GroupPage["membership"] {
+  if (tabs.some(({ matchCount }) => matchCount > 1)) {
+    return "ambiguous";
+  }
+  return tabs.some(({ matchCount }) => matchCount === 1) ? "unique" : "absent";
 }

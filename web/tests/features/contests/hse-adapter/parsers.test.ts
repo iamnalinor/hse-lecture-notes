@@ -60,7 +60,9 @@ const variantRow = `<tr><td class="student">Тестов&nbsp;А.&nbsp;Б.</td>
 const user = { login: "hse26101991", displayName: "Тестов Альфа Бета" };
 
 test("reads Moscow time, the homework title and the named variant from the homework tab", () => {
-  expect(parseGroupPage(homework("12 декабря 2026 10:00 MSK", variantRow), pageUrl, user)).toEqual({
+  expect(
+    parseGroupPage(homework("12 декабря 2026 10:00 MSK", variantRow), pageUrl, { user }),
+  ).toEqual({
     homeworks: [
       {
         contestId: "840",
@@ -76,7 +78,7 @@ test("reads Moscow time, the homework title and the named variant from the homew
 test.each(["31 февраля 2026 10:00 MSK", "12 декабря 2026 25:00 MSK", "12 декабря 2026 10:00 UTC"])(
   "does not infer an invalid or foreign deadline %s",
   (deadline) => {
-    const group = parseGroupPage(homework(deadline, variantRow), pageUrl, user);
+    const group = parseGroupPage(homework(deadline, variantRow), pageUrl, { user });
 
     expect(group?.homeworks[0]?.deadlineAt).toBeNull();
   },
@@ -86,7 +88,7 @@ test("detects duplicate surname and initials within the same schedule", () => {
   const group = parseGroupPage(
     homework("12 декабря 2026 10:00 MSK", variantRow.repeat(2)),
     pageUrl,
-    user,
+    { user },
   );
 
   expect(group?.membership).toBe("ambiguous");
@@ -97,7 +99,7 @@ test("does not keep a partial variant if one problem cell changes format", () =>
   const group = parseGroupPage(
     homework("12 декабря 2026 10:00 MSK", variantRow.replace("<td>11</td>", "<td>11–12</td>")),
     pageUrl,
-    user,
+    { user },
   );
 
   expect(group?.homeworks[0]?.problemNumbers).toBeNull();

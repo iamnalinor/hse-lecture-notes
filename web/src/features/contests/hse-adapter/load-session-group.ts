@@ -41,7 +41,10 @@ async function resolveGroup(
     pages = await Promise.all(
       candidates.map(async (group) => {
         const page = await readPage(context, `/hse/${group}/`, signal);
-        return parseGroupPage(page.document, page.url, context.user);
+        return parseGroupPage(page.document, page.url, {
+          user: context.user,
+          canShowPartial: candidates.length === 1,
+        });
       }),
     );
   } catch {
@@ -85,7 +88,8 @@ export function loadSessionGroup(
   const settle = async (signal: AbortSignal) => {
     const group = await resolveGroup(lookup, signal);
     signal.throwIfAborted();
-    settled = group;
+    // Show completed homework now and allow a later load to pick up newly completed tabs.
+    settled = group?.partial === true ? undefined : group;
     return group ?? null;
   };
 

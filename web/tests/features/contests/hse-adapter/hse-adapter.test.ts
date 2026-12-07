@@ -136,6 +136,30 @@ describe("HSE adapter", () => {
     await expect(adapter.decorate(session, context).variant?.load()).resolves.toEqual(["1", "3"]);
   });
 
+  test("keeps the group catalog when a later decorator copies the session", async () => {
+    const { adapter, context, session } = setup();
+    const decorated = adapter.decorate(session, context);
+    const copied = { ...decorated, logout: vi.fn() };
+
+    await expect(adapter.groupCatalog(copied)?.load()).resolves.toEqual([{ ref, title: "Группа" }]);
+  });
+
+  test("shows ready homework for a confirmed student even if another tab is incomplete", async () => {
+    const incompleteGroup = `${match}<a href="#hw2">Новое ДЗ</a>
+      <div id="block_hw2"><div class="main"><h1>Новое ДЗ</h1></div></div>`;
+    const { adapter, context, session } = setup({ "/hse/261/": incompleteGroup });
+    const decorated = adapter.decorate(session, {
+      ...context,
+      user: { ...user, login: "hse26111" },
+    });
+
+    await expect(adapter.groupCatalog(decorated)?.load()).resolves.toEqual([
+      { ref, title: "Группа" },
+    ]);
+    await expect(decorated.variant?.load()).resolves.toEqual(["1", "3"]);
+    await expect(adapter.decorate(session, context).variant?.load()).resolves.toEqual(allIds);
+  });
+
   test("keeps all problems when two short names match the same assignment number", async () => {
     const { adapter, context, session } = setup({}, [
       { id: "1", shortName: "02-7" },
