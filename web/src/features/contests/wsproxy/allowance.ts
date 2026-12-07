@@ -58,11 +58,16 @@ which plants the first-party `HttpOnly` `hse_allowance` cookie on `/v1/ejudge/ws
 export const createHseRelayUrlResolver = (
   options: HseRelayAuthorizerOptions,
 ): ((signal?: AbortSignal) => Promise<string>) => {
-  const resolvedApiUrl = options.apiUrl ?? getChatEnvConfig().apiUrl;
+  const configuredApiUrl = getChatEnvConfig().apiUrl;
+  const resolvedApiUrl = options.apiUrl ?? configuredApiUrl;
   const relayUrl = relayBaseUrlFromApi(resolvedApiUrl);
+  const apiOrigin = new URL(resolvedApiUrl).origin;
+  const configuredOrigin = URL.canParse(configuredApiUrl) ? new URL(configuredApiUrl).origin : null;
+  const isUseAlternateApi = apiOrigin !== configuredOrigin;
   return async (signal?: AbortSignal): Promise<string> => {
     try {
       await ensureChatAllowance(options.hooks, {
+        ...(isUseAlternateApi && { apiOrigin }),
         ...(signal !== undefined && { signal }),
         ...(options.onChecking !== undefined && { onChecking: options.onChecking }),
       });
