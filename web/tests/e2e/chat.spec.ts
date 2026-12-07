@@ -32,7 +32,7 @@ test("suggestion fits on mobile and Tab accepts it without sending", async ({ pa
 });
 
 test("opens WolframAlpha from the answer in a new tab", async ({ page }) => {
-  const mock = await mockChat(page, true);
+  const mock = await mockChat(page);
   const input = await openChat(page);
   const href = "https://www.wolframalpha.com/input?i=plot%20sin(cos(x))";
   await page.context().route(href, (route) => route.fulfill({ body: "WolframAlpha" }));
