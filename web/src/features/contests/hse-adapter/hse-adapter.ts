@@ -11,7 +11,7 @@ import type {
 } from "./adapter-contract.ts";
 
 import { groupCandidatesFromLogin } from "./group-from-login.ts";
-import { loadSessionGroup, readPage } from "./load-session-group.ts";
+import { HsePageHttpError, loadSessionGroup, readPage } from "./load-session-group.ts";
 import { type HseContest, parseStreamPage } from "./parse-stream-page.ts";
 
 type AdapterOptions = {
@@ -40,17 +40,13 @@ function streamCatalog(context: CatalogContext, logger: AdapterLogger): ContestC
     load: async (signal) => {
       try {
         const page = await readPage(context, "/hse/", signal);
-        if (page !== null) {
-          const contests = parseStreamPage(page.document, page.url);
-          if (contests.length > 0) {
-            return summaries(contests, context.instance);
-          }
-        }
-      } catch {
+        return summaries(parseStreamPage(page.document, page.url), context.instance);
+      } catch (error) {
         signal?.throwIfAborted();
+        const message = "Unable to load the HSE stream catalog.";
+        logger.warn(message);
+        throw error instanceof HsePageHttpError ? error : new Error(message);
       }
-      logger.warn("Unable to load the HSE stream catalog.");
-      return [];
     },
   };
 }
@@ -103,13 +99,10 @@ function decorateHomework<Id extends string, Session extends AdapterSession<Id>>
   const homework = async (signal?: AbortSignal) => {
     const group = await loadGroup(signal);
     const entry = group?.homeworks.find(({ contestId }) => contestId === session.ref.contestId);
-    if (entry === undefined || entry.deadlineAt === null || entry.problemNumbers === null) {
-      if (group !== null) {
-        logger.warn("Unable to read the HSE homework for this contest.");
-      }
-      return null;
+    if (entry === undefined && group !== null) {
+      logger.warn("Unable to read the HSE homework for this contest.");
     }
-    return { at: entry.deadlineAt, numbers: entry.problemNumbers };
+    return entry;
   };
 
   return {
@@ -120,8 +113,9 @@ function decorateHomework<Id extends string, Session extends AdapterSession<Id>>
           homework(signal),
           availableProblems(session, logger, signal),
         ]);
-        if (entry !== null && problems.length > 0) {
-          const ids = variantIds(entry.numbers, problems);
+        const numbers = entry?.problemNumbers ?? null;
+        if (numbers !== null && problems.length > 0) {
+          const ids = variantIds(numbers, problems);
           if (ids !== null) {
             return ids;
           }
@@ -137,15 +131,17 @@ function decorateHomework<Id extends string, Session extends AdapterSession<Id>>
           session.deadlines?.load(signal) ?? [],
         ]);
         // A public schedule does not show whether eJudge allows submissions after the deadline.
-        return entry === null ||
-          native.some((note) => note.at === entry.at && note.problemId === undefined)
+        const at = entry?.deadlineAt ?? null;
+        return at === null || native.some((note) => note.at === at && note.problemId === undefined)
           ? native
-          : [...native, { at: entry.at, title: "Дедлайн" }];
+          : [...native, { at, title: "Дедлайн" }];
       },
     },
   };
 }
 
+// Register HSE last in withAdapters. groupCatalog uses the active session as its key,
+// and a later decorator could return a different session object.
 export function createHseAdapter({ logger = defaultLogger, testOrigin }: AdapterOptions = {}) {
   const catalogs = new WeakMap<AdapterSession<string>, ContestCatalogFeature>();
   return {

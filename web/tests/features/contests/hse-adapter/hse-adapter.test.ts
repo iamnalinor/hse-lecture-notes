@@ -151,33 +151,40 @@ describe("HSE adapter", () => {
     { name: "a match in both groups", pages: { "/hse/2610/": match } },
     {
       name: "a failed request to the other candidate",
+      retries: true,
       pages: { "/hse/2610/": new Error(user.login) },
     },
-    { name: "a non-success status", pages: { "/hse/2610/": { status: 404 } } },
+    { name: "a non-success status", retries: true, pages: { "/hse/2610/": { status: 404 } } },
     {
       name: "a failed response body",
+      retries: true,
       pages: { "/hse/2610/": { bodyError: new Error(user.login) } },
     },
     {
       name: "an invalid response from the other candidate",
+      retries: true,
       pages: { "/hse/2610/": "<h1>Unavailable</h1>" },
     },
-  ])("falls back to the stream and all judge problems for $name", async ({ pages }) => {
-    const { adapter, context, session, logger } = setup(pages);
-    const decorated = adapter.decorate(session, context);
+  ])(
+    "falls back to the stream and all judge problems for $name",
+    async ({ pages, retries = false }) => {
+      const { adapter, context, session, logger } = setup(pages);
+      const decorated = adapter.decorate(session, context);
 
-    await expect(decorated.variant?.load()).resolves.toEqual(allIds);
-    await expect(decorated.deadlines?.load()).resolves.toEqual([nativeDeadline]);
-    await expect(adapter.groupCatalog(decorated)?.load()).resolves.toEqual([
-      { ref: { instance, contestId: "831" }, title: "Поток" },
-    ]);
-    expect(logger.warn.mock.calls).toEqual([["Unable to resolve the HSE group."]]);
-  });
+      await expect(decorated.variant?.load()).resolves.toEqual(allIds);
+      await expect(decorated.deadlines?.load()).resolves.toEqual([nativeDeadline]);
+      await expect(adapter.groupCatalog(decorated)?.load()).resolves.toEqual([
+        { ref: { instance, contestId: "831" }, title: "Поток" },
+      ]);
+      expect(logger.warn.mock.calls).toEqual(
+        Array.from({ length: retries ? 3 : 1 }, () => ["Unable to resolve the HSE group."]),
+      );
+    },
+  );
 
   test.each([
     { name: "a different contest", html: group("Тестов А. Б.", ["7", "11"], "899") },
     { name: "an invalid variant cell", html: group("Тестов А. Б.", ["7", "–"]) },
-    { name: "a missing upload deadline", html: match.replace(" MSK", " UTC") },
     { name: "an assignment unavailable in eJudge", html: group("Тестов А. Б.", ["7", "99"]) },
   ])("keeps all judge problems for $name", async ({ html }) => {
     const { adapter, context, session } = setup({ "/hse/261/": html });
@@ -248,10 +255,65 @@ describe("HSE adapter", () => {
     expect(logger.warn.mock.calls).toEqual([["Unable to verify HSE problems against eJudge."]]);
   });
 
-  test("returns an empty public catalog when the stream page is unavailable", async () => {
+  test.each([{ status: 503 }, new Error(user.login)])(
+    "retries a shared group lookup after a temporary failure (%j)",
+    async (failure) => {
+      const pages: Record<string, PageResponse> = { "/hse/2610/": failure };
+      const { adapter, context, session, requestPaths } = setup(pages);
+      const decorated = adapter.decorate(session, context);
+
+      await expect(
+        Promise.all([decorated.variant?.load(), decorated.deadlines?.load()]),
+      ).resolves.toEqual([allIds, [nativeDeadline]]);
+      expect(requestPaths()).toEqual(["/hse/261/", "/hse/2610/"]);
+
+      delete pages["/hse/2610/"];
+      await expect(decorated.variant?.load()).resolves.toEqual(["1", "3"]);
+      await expect(adapter.groupCatalog(decorated)?.load()).resolves.toEqual([
+        { ref, title: "Группа" },
+      ]);
+      expect(requestPaths()).toEqual(["/hse/261/", "/hse/261/", "/hse/2610/", "/hse/2610/"]);
+    },
+  );
+
+  test("loads the variant when the public deadline is unavailable", async () => {
+    const { adapter, context, session } = setup({ "/hse/261/": match.replace(" MSK", " UTC") });
+    const decorated = adapter.decorate(session, context);
+
+    await expect(decorated.variant?.load()).resolves.toEqual(["1", "3"]);
+    await expect(decorated.deadlines?.load()).resolves.toEqual([nativeDeadline]);
+  });
+
+  test("loads the public deadline when a variant cell is incomplete", async () => {
+    const { adapter, context, session } = setup({ "/hse/261/": group("Тестов А. Б.", ["7", "–"]) });
+    const decorated = adapter.decorate(session, context);
+
+    await expect(decorated.variant?.load()).resolves.toEqual(allIds);
+    await expect(decorated.deadlines?.load()).resolves.toEqual([
+      nativeDeadline,
+      { at: 1_797_058_800_000, title: "Дедлайн" },
+    ]);
+  });
+
+  test("rejects a failed public catalog request with its HTTP status", async () => {
     const { adapter, context, logger } = setup({ "/hse/": { status: 503 } });
 
-    await expect(adapter.catalog(context).load()).resolves.toEqual([]);
+    await expect(adapter.catalog(context).load()).rejects.toMatchObject({ status: 503 });
     expect(logger.warn.mock.calls).toEqual([["Unable to load the HSE stream catalog."]]);
+  });
+
+  test("rejects a transport failure without exposing the original error", async () => {
+    const { adapter, context } = setup({ "/hse/": new Error(user.login) });
+
+    await expect(adapter.catalog(context).load()).rejects.toThrow(
+      "Unable to load the HSE stream catalog.",
+    );
+  });
+
+  test("returns an empty public catalog after a successful response without contests", async () => {
+    const { adapter, context, logger } = setup({ "/hse/": "<h1>Поток</h1>" });
+
+    await expect(adapter.catalog(context).load()).resolves.toEqual([]);
+    expect(logger.warn).not.toHaveBeenCalled();
   });
 });
