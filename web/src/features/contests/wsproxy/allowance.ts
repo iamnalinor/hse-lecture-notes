@@ -51,27 +51,85 @@ export type HseRelayAuthorizerOptions = {
   readonly onChecking?: () => void;
 };
 
-/**
-Authorizes relay upgrades through the existing `/v1/allowance` endpoint (`credentials: "include"`),
-which plants the first-party `HttpOnly` `hse_allowance` cookie on `/v1/ejudge/ws`.
-*/
+export type RelayAccess = {
+  readonly url: string;
+  readonly recover?: (signal: AbortSignal) => Promise<boolean>;
+};
+
+// Upgrade failures are opaque to JS. Only an explicit refusal on the cookie path is actionable.
+const isRelayCookieMissing = async (apiOrigin: string, signal: AbortSignal): Promise<boolean> => {
+  try {
+    const response = await fetch(`${apiOrigin}${EJUDGE_RELAY_PATH}`, {
+      cache: "no-store",
+      credentials: "include",
+      redirect: "error",
+      signal,
+    });
+    if (response.status !== 401) {
+      return false;
+    }
+    const body: unknown = await response.json();
+    return (
+      typeof body === "object" &&
+      body !== null &&
+      "code" in body &&
+      body.code === "relay_allowance_required"
+    );
+  } catch {
+    return false;
+  }
+};
+
+/** Keep the token on the page, scoped to this request. Only the URL reaches libcurl. */
+export const createHseRelayAccessResolver = (
+  options: HseRelayAuthorizerOptions,
+): ((signal?: AbortSignal) => Promise<RelayAccess>) => {
+  const configuredApiUrl = getChatEnvConfig().apiUrl;
+  const resolvedApiUrl = options.apiUrl ?? configuredApiUrl;
+  const url = relayBaseUrlFromApi(resolvedApiUrl);
+  const apiOrigin = new URL(resolvedApiUrl).origin;
+  const configuredOrigin = URL.canParse(configuredApiUrl) ? new URL(configuredApiUrl).origin : null;
+  const scope = apiOrigin === configuredOrigin ? {} : { apiOrigin };
+  return async (signal) => {
+    const state = { checked: false };
+    const access = await ensureChatAllowance(options.hooks, {
+      ...scope,
+      ...(signal !== undefined && { signal }),
+      onChecking: () => {
+        state.checked = true;
+        options.onChecking?.();
+      },
+    });
+    if (state.checked) {
+      return { url };
+    }
+    return {
+      url,
+      recover: async (recoverySignal) => {
+        if (!(await isRelayCookieMissing(apiOrigin, recoverySignal))) {
+          return false;
+        }
+        await ensureChatAllowance(options.hooks, {
+          ...scope,
+          signal: recoverySignal,
+          refreshFor: access.allowanceToken,
+          ...(options.onChecking !== undefined && { onChecking: options.onChecking }),
+        });
+        return true;
+      },
+    };
+  };
+};
+
+/** URL-only hook for callers managing their own request lifecycle. */
 export const createHseRelayUrlResolver = (
   options: HseRelayAuthorizerOptions,
 ): ((signal?: AbortSignal) => Promise<string>) => {
-  const configuredApiUrl = getChatEnvConfig().apiUrl;
-  const resolvedApiUrl = options.apiUrl ?? configuredApiUrl;
-  const relayUrl = relayBaseUrlFromApi(resolvedApiUrl);
-  const apiOrigin = new URL(resolvedApiUrl).origin;
-  const configuredOrigin = URL.canParse(configuredApiUrl) ? new URL(configuredApiUrl).origin : null;
-  const isUseAlternateApi = apiOrigin !== configuredOrigin;
-  return async (signal?: AbortSignal): Promise<string> => {
+  const resolve = createHseRelayAccessResolver(options);
+  return async (signal) => {
     try {
-      await ensureChatAllowance(options.hooks, {
-        ...(isUseAlternateApi && { apiOrigin }),
-        ...(signal !== undefined && { signal }),
-        ...(options.onChecking !== undefined && { onChecking: options.onChecking }),
-      });
-      return relayUrl;
+      const access = await resolve(signal);
+      return access.url;
     } catch (error) {
       throw mapHookError(error, signal);
     }

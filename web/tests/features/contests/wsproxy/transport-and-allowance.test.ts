@@ -407,3 +407,146 @@ describe("HSE allowance relay integration", () => {
     transport.dispose();
   });
 });
+
+const failingWorker = (code = 7) => {
+  const worker = new FakeWorker();
+  const post = worker.postMessage.bind(worker);
+  worker.postMessage = (message) => {
+    post(message);
+    if (message.type === "send") {
+      queueMicrotask(() => {
+        worker.emitMessage({
+          type: "error",
+          id: message.id,
+          errorKind: "offline",
+          retryable: true,
+          reason: `curl_${String(code)}`,
+          curlCode: code,
+        });
+      });
+    }
+  };
+  const createWorker = () => {
+    queueMicrotask(() => {
+      worker.emitMessage({ type: "ready" });
+    });
+    return worker as unknown as Worker;
+  };
+  return { worker, createWorker };
+};
+
+describe("relay recovery", () => {
+  const url = "https://contest.solutions/";
+  const relay = "wss://api.test/v1/ejudge/ws/";
+
+  it.each([
+    ["POST", 7, 0],
+    ["GET", 18, 0],
+    ["GET", 7, 1],
+  ] as const)("limits %s after curl_%i to %i replay(s)", async (method, code, repeats) => {
+    const { worker, createWorker } = failingWorker(code);
+    const recover = vi.fn().mockResolvedValue(true);
+    const transport = createWsproxyTransport({
+      wsUrl: () => Promise.resolve({ url: relay, recover }),
+      assetsBaseUrl: "/bj/curl/",
+      createWorker,
+    });
+    await expect(transport.send({ method, url })).rejects.toMatchObject({ kind: "offline" });
+    expect(recover).toHaveBeenCalledTimes(repeats);
+    expect(sentRequests(worker)).toHaveLength(1 + repeats);
+    transport.dispose();
+  });
+
+  it("uses only the remaining request time for the second attempt", async () => {
+    vi.useFakeTimers();
+    const { worker, createWorker } = failingWorker();
+    const recovery = Promise.withResolvers<boolean>();
+    const transport = createWsproxyTransport({
+      wsUrl: () => Promise.resolve({ url: relay, recover: () => recovery.promise }),
+      assetsBaseUrl: "/bj/curl/",
+      createWorker,
+    });
+    const outcome = captureRejection(transport.send({ method: "GET", url, timeoutMs: 200 }));
+    await vi.advanceTimersByTimeAsync(150);
+    recovery.resolve(true);
+    await expect(outcome).resolves.toMatchObject({ kind: "offline" });
+    expect(sentRequests(worker).map((request) => request.timeoutMs)).toEqual([200, 50]);
+    transport.dispose();
+  });
+
+  it.each([
+    ["timeout", { kind: "timeout" }],
+    ["abort", { name: "AbortError" }],
+    ["dispose", { kind: "offline", retryable: false }],
+  ] as const)("stops a pending recovery on %s", async (stop, expected) => {
+    vi.useFakeTimers();
+    const { worker, createWorker } = failingWorker();
+    const recovery = Promise.withResolvers<boolean>();
+    const canRecover = vi.fn((_signal: AbortSignal) => recovery.promise);
+    const transport = createWsproxyTransport({
+      wsUrl: () => Promise.resolve({ url: relay, recover: canRecover }),
+      assetsBaseUrl: "/bj/curl/",
+      createWorker,
+    });
+    const caller = new AbortController();
+    const outcome = captureRejection(
+      transport.send({ method: "GET", url, timeoutMs: 200 }, caller.signal),
+    );
+    await vi.advanceTimersByTimeAsync(150);
+    expect(canRecover).toHaveBeenCalledOnce();
+    if (stop === "dispose") {
+      transport.dispose();
+    } else if (stop === "abort") {
+      caller.abort();
+    } else {
+      await vi.advanceTimersByTimeAsync(50);
+    }
+    await expect(outcome).resolves.toMatchObject(expected);
+    expect(canRecover.mock.calls[0]?.[0].aborted).toBe(true);
+    recovery.resolve(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(sentRequests(worker)).toHaveLength(1);
+    transport.dispose();
+  });
+
+  it.each([200, 401, 429, 503])(
+    "keeps curl_7 without an explicit relay refusal (HTTP %i)",
+    async (status) => {
+      vi.stubEnv("VITE_CHAT_API_URL", "https://api.test");
+      globalThis.localStorage.setItem(
+        "hse_chat_auth",
+        JSON.stringify({
+          browserToken: "browser",
+          sessionToken: null,
+          tier: "guest",
+          user: null,
+          allowanceToken: "cached",
+          allowanceExpiresAt: Date.now() + 180_000,
+        }),
+      );
+      const probe = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValue(Response.json({ code: "other" }, { status }));
+      const onChecking = vi.fn();
+      const { worker, createWorker } = failingWorker();
+      const transport = createHseWsproxyTransport({
+        hooks: {
+          getContainer: () => null,
+          onInteractiveClose: vi.fn(),
+          onInteractiveOpen: vi.fn(),
+        },
+        assetsBaseUrl: "/bj/curl/",
+        createWorker,
+        onChecking,
+      });
+      await expect(transport.send({ method: "GET", url })).rejects.toThrow("offline (curl_7)");
+      expect(probe).toHaveBeenCalledExactlyOnceWith(
+        "https://api.test/v1/ejudge/ws/",
+        expect.objectContaining({ credentials: "include", redirect: "error" }),
+      );
+      expect(onChecking).not.toHaveBeenCalled();
+      expect(sentRequests(worker)).toHaveLength(1);
+      transport.dispose();
+    },
+  );
+});

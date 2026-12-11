@@ -541,10 +541,21 @@ test.describe("wsproxy browser transport (real libcurl.js WASM in Web Worker)", 
     });
     const okPort = await listenServer(okServer);
 
+    let probes = 0;
     let allowanceChecks = 0;
     const allowanceRelay = await startLocalRelay({
       requiredCookie: "hse_allowance=cookie-proof-token",
       onHttpRequest: (req, res) => {
+        if (req.url === "/v1/ejudge/ws/" && req.method === "GET") {
+          probes += 1;
+          res.writeHead(401, {
+            "Access-Control-Allow-Origin": req.headers.origin ?? "",
+            "Access-Control-Allow-Credentials": "true",
+            "Content-Type": "application/json",
+          });
+          res.end(JSON.stringify({ code: "relay_allowance_required" }));
+          return true;
+        }
         if (req.url === "/v1/allowance" && req.method === "POST") {
           allowanceChecks += 1;
           const origin = req.headers.origin ?? "http://127.0.0.1:4173";
@@ -588,7 +599,17 @@ test.describe("wsproxy browser transport (real libcurl.js WASM in Web Worker)", 
       await page.route("https://challenges.cloudflare.com/**", async (route) => {
         await route.fulfill({
           contentType: "application/javascript",
-          body: "window.turnstile = { render: (_, options) => { queueMicrotask(() => options.callback('test-token')); return 'test-widget'; }, reset: () => {}, remove: () => {} };",
+          body: `let issue;
+            window.turnstile = {
+              render: (_, options) => {
+                let serial = 0;
+                issue = () => queueMicrotask(() => options.callback('test-token-' + ++serial));
+                issue();
+                return 'test-widget';
+              },
+              reset: () => issue(),
+              remove: () => {}
+            };`,
         });
       });
       await page.goto("/");
@@ -682,6 +703,42 @@ test.describe("wsproxy browser transport (real libcurl.js WASM in Web Worker)", 
         expect(upgrade.path).not.toContain("cookie-proof-token");
         expect(upgrade.cookie).toContain("hse_allowance=cookie-proof-token");
       }
+
+      expect(probes).toBe(0);
+      await page.context().clearCookies({ name: "hse_allowance" });
+      const recovered = await page.evaluate(
+        async ({ modulePath, apiUrl, port }) => {
+          const mod = (await import(modulePath)) as typeof WsproxyModule;
+          const transport = mod.createHseWsproxyTransport({
+            apiUrl,
+            assetsBaseUrl: "/bj/curl/",
+            hooks: {
+              getContainer: () => globalThis.document.body,
+              onInteractiveOpen: () => undefined,
+              onInteractiveClose: () => undefined,
+            },
+          });
+          try {
+            const response = await transport.send({
+              method: "GET",
+              url: `http://127.0.0.1:${String(port)}/`,
+            });
+            return await response.text();
+          } finally {
+            transport.dispose();
+          }
+        },
+        {
+          modulePath: "/src/features/contests/wsproxy/transport.ts",
+          apiUrl: allowanceRelay.httpBaseUrl,
+          port: okPort,
+        },
+      );
+      expect(recovered).toBe("authed-ok");
+      expect(allowanceRelay.upgrades.at(-2)?.cookie).toBeUndefined();
+      expect(allowanceRelay.upgrades.at(-1)?.cookie).toContain("hse_allowance=cookie-proof-token");
+      expect(allowanceChecks).toBe(2);
+      expect(probes).toBe(1);
     } finally {
       await allowanceRelay.close();
       await closeServer(tlsServer);

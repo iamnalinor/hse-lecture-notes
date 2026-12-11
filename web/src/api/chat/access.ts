@@ -93,6 +93,7 @@ type AllowanceScope = {
   readonly rateLimit: AllowanceRateLimit;
   readonly state: {
     cachedAccess: ChatAccess | null;
+    relayRetryAt?: number;
     pending: null | PendingAllowance;
   };
 };
@@ -130,6 +131,7 @@ const readScopedCachedAccess = (scope: AllowanceScope): ChatAccess | null => {
 
 type AccessContext = {
   readonly scope: AllowanceScope;
+  readonly refreshFor: string | undefined;
   readonly hooks: TurnstileHooks;
   readonly sessionToken: null | string;
   readonly signal: AbortSignal;
@@ -175,8 +177,20 @@ const postAllowance = async (context: AccessContext) => {
 
 const requestScopedAllowance = async (context: AccessContext) => {
   context.scope.rateLimit.assertOver();
+  // A browser blocking cookies must not run a new challenge on every failed read.
+  const { state } = context.scope;
+  if (context.refreshFor !== undefined && Date.now() < (state.relayRetryAt ?? 0)) {
+    throw new Error("Relay cookie unavailable");
+  }
   const res = await postAllowance(context);
-  return res.ok ? parseAllowanceResponse(res.data) : context.scope.rateLimit.fail(res);
+  if (!res.ok) {
+    return context.scope.rateLimit.fail(res);
+  }
+  const access = parseAllowanceResponse(res.data);
+  if (context.refreshFor !== undefined) {
+    state.relayRetryAt = Date.now() + 60_000;
+  }
+  return access;
 };
 
 const refreshAllowance = async (context: AccessContext): Promise<ChatAccess> =>
@@ -188,7 +202,7 @@ const refreshAllowance = async (context: AccessContext): Promise<ChatAccess> =>
       context.signal.throwIfAborted();
       assertAccessSession(context);
       const cached = readScopedCachedAccess(context.scope);
-      if (cached !== null) {
+      if (cached !== null && cached.allowanceToken !== context.refreshFor) {
         return cached;
       }
       const data = await requestScopedAllowance(context);
@@ -224,11 +238,7 @@ type PendingAllowance = {
   readonly consumers: Set<symbol>;
 };
 
-const startAllowance = (
-  scope: AllowanceScope,
-  hooks: TurnstileHooks,
-  sessionToken: null | string,
-): PendingAllowance => {
+const startAllowance = (context: Omit<AccessContext, "signal">): PendingAllowance => {
   const controller = new AbortController();
   const timer = globalThis.setTimeout(() => {
     controller.abort(new Error("Browser verification timed out"));
@@ -236,11 +246,11 @@ const startAllowance = (
   const unsubscribe = subscribeTurnstileCancellation(() => {
     controller.abort(new Error("Turnstile cancelled"));
   });
-  const promise = finishAllowance({ scope, hooks, sessionToken, signal: controller.signal }, () => {
+  const promise = finishAllowance({ ...context, signal: controller.signal }, () => {
     globalThis.clearTimeout(timer);
     unsubscribe();
   });
-  return { controller, promise, sessionToken, consumers: new Set() };
+  return { controller, promise, sessionToken: context.sessionToken, consumers: new Set() };
 };
 
 const finishAllowance = async (
@@ -254,14 +264,18 @@ const finishAllowance = async (
   }
 };
 
-const acquireAllowance = (scope: AllowanceScope, hooks: TurnstileHooks): PendingAllowance => {
+const acquireAllowance = (
+  scope: AllowanceScope,
+  hooks: TurnstileHooks,
+  refreshFor?: string,
+): PendingAllowance => {
   const sessionToken = scope.apiOrigin === undefined ? readStoredAuth().sessionToken : null;
   const { state } = scope;
   const pending = state.pending;
   const shared =
     pending !== null && pending.sessionToken === sessionToken && !pending.controller.signal.aborted
       ? pending
-      : startAllowance(scope, hooks, sessionToken);
+      : startAllowance({ scope, hooks, sessionToken, refreshFor });
   state.pending = shared;
   return shared;
 };
@@ -285,16 +299,18 @@ export const ensureChatAllowance = async (
     readonly apiOrigin?: string;
     readonly signal?: AbortSignal;
     readonly onChecking?: () => void;
+    /** Bypass just the cached token associated with a confirmed relay cookie refusal. */
+    readonly refreshFor?: string;
   } = {},
 ): Promise<ChatAccess> => {
   options.signal?.throwIfAborted();
   const scope = allowanceScope(options.apiOrigin);
   const cached = readScopedCachedAccess(scope);
-  if (cached !== null) {
+  if (cached !== null && cached.allowanceToken !== options.refreshFor) {
     return cached;
   }
   options.onChecking?.();
-  const shared = acquireAllowance(scope, hooks);
+  const shared = acquireAllowance(scope, hooks, options.refreshFor);
   const consumer = Symbol();
   shared.consumers.add(consumer);
   try {
