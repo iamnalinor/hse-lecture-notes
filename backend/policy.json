@@ -13,7 +13,10 @@
   "staleRunTimeoutMs": 105000,
   "allowanceTtlMs": 1800000,
   "sessionTtlMs": 2592000000,
-  "archiveAfterDays": 30,
+  "archiveAfterDays": 90,
+  "agentReplayAfterDays": 7,
+  "archiveEnabled": false,
+  "archiveMaxBatches": 5,
   "threadsPageSize": 20,
   "requireLoginWithoutFingerprint": false,
   "budgets": {

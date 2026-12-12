@@ -1,10 +1,14 @@
 export interface ArchiveStoragePort {
+  checkAccess(): Promise<void>;
   putIfAbsent(key: string, body: Uint8Array): Promise<boolean>;
   getBytes(key: string): Promise<Uint8Array | null>;
 }
 
 export function r2ToArchiveStorage(bucket: R2Bucket): ArchiveStoragePort {
-  return {
+  const storage: ArchiveStoragePort = {
+    async checkAccess() {
+      await writeVerified(storage, "archive-check", [{ version: 1 }]);
+    },
     async putIfAbsent(key, body) {
       return (
         (await bucket.put(key, body, {
@@ -19,6 +23,7 @@ export function r2ToArchiveStorage(bucket: R2Bucket): ArchiveStoragePort {
       return new Uint8Array(await obj.arrayBuffer());
     },
   };
+  return storage;
 }
 
 async function gzipBytes(raw: Uint8Array): Promise<Uint8Array> {
@@ -61,4 +66,22 @@ export async function writeVerified(
     throw new Error(`Archive checksum verification failed for ${key}`);
   }
   return key;
+}
+
+/** The digest covers the previousPart pointer as well as both payloads. */
+export async function readVerifiedLink(
+  storage: ArchiveStoragePort,
+  key: string,
+): Promise<null | string | undefined> {
+  const bytes = await storage.getBytes(key);
+  if (bytes === null || !key.endsWith(`/${await sha256HexBytes(bytes)}.jsonl.gz`)) {
+    return undefined;
+  }
+  const stream = new Response(bytes).body;
+  if (stream === null) {
+    return undefined;
+  }
+  const raw = await new Response(stream.pipeThrough(new DecompressionStream("gzip"))).text();
+  const part = JSON.parse(raw) as { previousPart: string | null };
+  return part.previousPart;
 }
