@@ -8,6 +8,7 @@ import { ChatToggleButton } from "#web/shared/chat/panel/toggle-button.tsx";
 import { HeaderSearch } from "#web/shared/search/header-search.tsx";
 
 import { BjGlyph, BjMark, BjWordmark, SiteMark } from "./bj-brand.tsx";
+import { ContestEntryLink } from "./contest-entry-link.tsx";
 import { CoursesMenu } from "./courses-menu.tsx";
 import { headerSlotRef, useIsHeaderContestOpen } from "./header-slots.ts";
 import { ThemeToggle } from "./theme-toggle.tsx";
@@ -55,11 +56,10 @@ const NotesNav = () => (
 );
 
 const ContestsLink = () => (
-  <Link
+  <ContestEntryLink
     aria-label="ejudge"
     className="ai-head-btn hit-44 relative no-underline"
     data-contests-link=""
-    to={paths.contests()}
   >
     <span
       className="flex size-5 items-center justify-center rounded-[22%] bg-brand-mark text-white"
@@ -68,7 +68,7 @@ const ContestsLink = () => (
       <BjGlyph />
     </span>
     <span>ejudge</span>
-  </Link>
+  </ContestEntryLink>
 );
 
 /** The brand of the contests section: a mark and a word, one link to the list, `/` after the ∞ as in a path. */
