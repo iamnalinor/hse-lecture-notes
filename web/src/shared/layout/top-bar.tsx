@@ -87,8 +87,11 @@ const SiteControls = () => (
       data-hm-in=""
       data-hm-out=""
     >
-      <ContestLink className="hit-44 relative flex min-h-10 shrink-0 items-center rounded-lg border border-rule bg-card px-2.5 text-footnote font-semibold text-ink no-underline hover:bg-wash @3xl:hidden">
-        ejudge
+      <ContestLink className="hit-44 relative flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-lg border border-rule bg-card text-footnote font-semibold text-ink no-underline hover:bg-wash min-[26rem]:px-2.5 @3xl:hidden">
+        <span aria-hidden="true" className="font-mono min-[26rem]:hidden">
+          {"</>"}
+        </span>
+        <span className="sr-only min-[26rem]:not-sr-only">ejudge</span>
       </ContestLink>
       <HeaderSearch />
       <ChatToggleButton />
