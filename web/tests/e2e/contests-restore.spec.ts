@@ -1,0 +1,122 @@
+import { expect, type Page, test } from "@playwright/test";
+
+import { mockChat } from "./support/chat.ts";
+import { mockSiteData } from "./support/site-data.ts";
+
+const privateData = "fixture-secret@example.test password=fixture-pass int main() {}";
+const session = { SID: "0123456789abcdef", EJSID: "abcdef0123456789" };
+
+const mockRestore = async (page: Page, failure: "http" | "timeout" | "transport") => {
+  await mockSiteData(page);
+  await mockChat(page);
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(
+    ({ pair }) => {
+      localStorage.setItem(
+        'hse:bj:account:["https://contest.solutions","/cgi-bin/new-client"]',
+        JSON.stringify({
+          pair,
+          user: { id: "1", login: "test-account", displayName: "Test Account" },
+        }),
+      );
+    },
+    { pair: session },
+  );
+  // Keep the real restore, provider, and transport on the page. The worker supplies test replies
+  // in place of remote libcurl transfers and never opens a network connection.
+  await page.route(
+    /(?:\/wsproxy\/worker\.ts|\/assets\/worker-[^/]+\.js)(?:\?|$)/u,
+    async (route) => {
+      await route.fulfill({
+        contentType: "application/javascript",
+        body: `
+        const failure = ${JSON.stringify(failure)};
+        const privateData = ${JSON.stringify(privateData)};
+        let failed = false;
+        self.onmessage = ({ data }) => {
+          if (data.type === "init") {
+            self.postMessage({ type: "ready" });
+          }
+          if (data.type !== "send") return;
+          const { id, url } = data;
+          if (failure === "timeout") return;
+          if (failure === "transport") {
+            self.postMessage({
+              type: "error", id, errorKind: "offline", retryable: false, curlCode: 60, reason: "curl_60"
+            });
+            return;
+          }
+          const headers = [["content-type", "application/json"]];
+          const isCatalog = new URL(url).pathname === "/cgi-bin/new-register";
+          const shouldFail = isCatalog && !failed;
+          if (shouldFail) failed = true;
+          const status = shouldFail ? 503 : 200;
+          const text = shouldFail
+            ? privateData
+            : isCatalog
+              ? JSON.stringify({ ok: true, result: { contests: [{ id: 1, name: "Fixture contest" }] } })
+              : '<html lang="ru"><body></body></html>';
+          const body = new TextEncoder().encode(text).buffer;
+          self.postMessage({ type: "response", id, status, url: url + "?SID=fixture-url-secret", headers, body });
+        };
+      `,
+      });
+    },
+  );
+  await page.goto("/ejudge/");
+};
+
+const expectDiagnostic = async (page: Page, summary: string) => {
+  const panel = page.getByRole("alert").filter({ hasText: "Не удалось восстановить вход" });
+  await expect(panel.getByText(summary, { exact: true })).toBeVisible({ timeout: 20_000 });
+  await panel.getByRole("button", { name: "Скопировать ошибку" }).click();
+  const clipboard = await page.evaluate(
+    async () => await globalThis.navigator.clipboard.readText(),
+  );
+  expect(clipboard).toBe(summary);
+  const visible = await panel.innerText();
+  for (const secret of [
+    privateData,
+    "fixture-secret",
+    session.SID,
+    session.EJSID,
+    "fixture-url-secret",
+  ]) {
+    expect(visible).not.toContain(secret);
+    expect(clipboard).not.toContain(secret);
+  }
+  return panel;
+};
+
+test("restore shows and copies the HTTP failure, then a retry restores the account", async ({
+  page,
+}, testInfo) => {
+  await mockRestore(page, "http");
+  const panel = await expectDiagnostic(page, "eJudge /cgi-bin/new-register · HTTP 503 · protocol");
+  const bounds = await panel.boundingBox();
+  const content = await page.locator("#content").boundingBox();
+  if (bounds === null || content === null) {
+    throw new Error("Missing the restore panel or available content area");
+  }
+  expect(bounds.x + bounds.width / 2).toBeCloseTo(content.x + content.width / 2, 0);
+  expect(bounds.y + bounds.height / 2).toBeCloseTo(content.y + content.height / 2, 0);
+  await page.screenshot({ path: testInfo.outputPath("restore-http.png") });
+  await panel.getByRole("button", { name: "Повторить" }).click();
+  await expect(panel).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Контесты" })).toBeVisible();
+  await expect(page.locator("input[autocomplete=current-password]")).toHaveCount(0);
+});
+
+test("restore shows and copies the transport code", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockRestore(page, "transport");
+  await expectDiagnostic(page, "eJudge /cgi-bin/new-register · offline (curl_60)");
+  await page.screenshot({ path: testInfo.outputPath("restore-transport-mobile.png") });
+});
+
+test("restore shows and copies the 15 second deadline", async ({ page }, testInfo) => {
+  await mockRestore(page, "timeout");
+  await expectDiagnostic(page, "Таймаут восстановления входа (15 с)");
+  await page.screenshot({ path: testInfo.outputPath("restore-timeout.png") });
+});

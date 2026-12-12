@@ -43,7 +43,9 @@ const Frame = ({ refreshGroup }: Pick<ReturnType<typeof getContestRuntime>, "ref
 /** The section's frame: the one app for the header's controls and the screens, and the toasts. */
 export const Component = () => {
   const runtime = getContestRuntime(useQueryClient());
-  const [phase, setPhase] = useState<"failed" | "loading" | "ready">("loading");
+  const [restore, setRestore] = useState<
+    Awaited<ReturnType<typeof runtime.restore>> | { readonly phase: "loading" }
+  >({ phase: "loading" });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     // The browser check is ready before the first request needs an allowance; none is asked for here.
@@ -51,9 +53,9 @@ export const Component = () => {
     warmupChatWidgets(getChatEnvConfig().turnstileSiteKey, captchaHooks);
     let isActive = true;
     const start = async (): Promise<void> => {
-      const isSuccess = await runtime.restore();
+      const result = await runtime.restore();
       if (isActive) {
-        setPhase(isSuccess ? "ready" : "failed");
+        setRestore(result);
       }
     };
     void start();
@@ -61,14 +63,14 @@ export const Component = () => {
       isActive = false;
     };
   }, [runtime, attempt]);
-  if (phase === "failed") {
+  if (restore.phase === "failed") {
     return (
-      <main className={LAYOUT_PAGE}>
+      <main className={`${LAYOUT_PAGE} grid flex-1 items-center`}>
         <ErrorPanel
           actions={
             <Button
               onClick={() => {
-                setPhase("loading");
+                setRestore({ phase: "loading" });
                 setAttempt((value) => value + 1);
               }}
               variant="primary"
@@ -76,13 +78,13 @@ export const Component = () => {
               Повторить
             </Button>
           }
-          description="Проверь соединение и попробуй еще раз."
+          summary={restore.summary}
           title="Не удалось восстановить вход"
         />
       </main>
     );
   }
-  if (phase === "loading") {
+  if (restore.phase === "loading") {
     return <ScreenSkeleton />;
   }
   return (
