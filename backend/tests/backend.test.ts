@@ -56,6 +56,7 @@ import { fakeRateLimits } from "./rate-limit-shim";
 function makeTestEnv(db: D1Database): Env {
   return {
     DB: db,
+    HOMEWORK_SYNC: {} as Env["HOMEWORK_SYNC"],
     CHAT_RUNNER: {} as Env["CHAT_RUNNER"],
     ALLOWED_ORIGINS: "https://hse.nalinor.dev,http://localhost:5173",
     TURNSTILE_EXPECTED_HOSTNAMES: "hse.nalinor.dev,localhost",

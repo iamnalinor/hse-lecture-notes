@@ -1,7 +1,7 @@
 export const MAX_CHAT_BODY_BYTES = 40_960;
 
 export async function readBoundedText(
-  request: Request,
+  request: Request | Response,
   maxBytes: number,
 ): Promise<{ text: string; bytes: number } | null> {
   const cl = Number(request.headers.get("Content-Length") ?? "0");

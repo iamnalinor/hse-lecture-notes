@@ -49,6 +49,20 @@ let release;
 const gate = new Promise((resolve) => {
   release = resolve;
 });
+let homeworkCalls = 0;
+let published = false;
+function homework(request) {
+  homeworkCalls++;
+  const group = new URL(request.url).pathname.split("/")[2];
+  const changed = published && group === "261";
+  const etag = changed ? '"2"' : '"1"';
+  if (request.headers.get("if-none-match") === etag) return new Response(null, { status: 304 });
+  const icon = changed ? '<img src="/img/ac_0.svg">' : "";
+  return new Response(`<html><head><title>Домашнее задание для группы ${group}</title></head><body>
+    <div id="tablink_hw1"></div><div id="block_hw1"><a href="?contest_id=2401">ДЗ</a>
+    <table><tr><td class="student">Примеров А.</td><td>1</td><td class="dot">${icon}</td></tr></table>
+    </div><footer>Обновлено 12 декабря 2026 в 02:${changed ? "25" : "20"}.</footer></body></html>`, { headers: { etag } });
+}
 const options = {
   modules: true,
   script: await readFile(join(directory, "index.js"), "utf8"),
@@ -56,7 +70,10 @@ const options = {
   cf: {},
   d1Databases: ["DB"],
   r2Buckets: ["ARCHIVE_BUCKET"],
-  durableObjects: { CHAT_RUNNER: { className: "ChatRunner", useSQLite: true } },
+  durableObjects: {
+    CHAT_RUNNER: { className: "ChatRunner", useSQLite: true },
+    HOMEWORK_SYNC: { className: "HomeworkSync", useSQLite: true },
+  },
   ratelimits: rateLimits,
   bindings: {
     ALLOWED_ORIGINS: origin,
@@ -69,6 +86,7 @@ const options = {
     OPENAI_API_KEY: "local-fixture",
   },
   outboundService: async (request) => {
+    if (request.url.startsWith("https://contest.solutions/hse/")) return homework(request);
     if (request.url === "https://challenges.cloudflare.com/turnstile/v0/siteverify") {
       const success =
         new URLSearchParams(await request.text()).get("response") === "local-challenge";
@@ -174,6 +192,24 @@ try {
     const statements = unstable_splitSqlQuery(await readFile("migrations/" + name, "utf8"));
     await db.batch(statements.map((sql) => db.prepare(sql)));
   }
+  // Homework must work before chat policy is initialized.
+  const cron = experimental_readRawConfig({ config: "wrangler.jsonc" }).rawConfig.triggers.crons[1];
+  const poll = async (scheduledTime) => (await mf.getWorker()).scheduled({ cron, scheduledTime });
+  const revision = () => db.prepare("SELECT revision FROM aiya_homework_snapshot").first("revision");
+  await poll(300000);
+  assert.equal(await revision(), 1);
+  await poll(600000);
+  assert.equal(await revision(), 1);
+  published = true;
+  await poll(900000);
+  await poll(600000);
+  assert.equal(homeworkCalls, 30);
+  assert.equal(await revision(), 2);
+  assert.deepEqual((await db.prepare(
+    "SELECT group_id,old_status,new_status,retrieved_at FROM aiya_homework_status_events",
+  ).all()).results, [
+    { group_id: 261, old_status: null, new_status: "AC", retrieved_at: Date.parse("2026-12-11T23:25Z") },
+  ]);
   await db
     .prepare("INSERT INTO service_config (key, value_json, updated_at) VALUES ('policy', ?, ?)")
     .bind(await readFile("policy.json", "utf8"), Date.now())
@@ -448,7 +484,7 @@ try {
   pauseProvider = null;
   await db.prepare("UPDATE chat_threads SET updated_at=1 WHERE id=?").bind(meta.threadId).run();
   const worker = await mf.getWorker();
-  await worker.scheduled({ cron: "0 3 * * *" });
+  await worker.scheduled({ cron: "17 3 * * *" });
   const bucket = await mf.getR2Bucket("ARCHIVE_BUCKET");
   const { objects } = await bucket.list();
   assert.equal(objects.length, 1);
@@ -488,7 +524,7 @@ try {
     INSERT INTO chat_messages(id,thread_id,seq,role,status,content_tex,course,doc_id,created_at,updated_at)
     SELECT 'long-' || n,'test-long',n,'user','done','Message ' || n,'','',1,1 FROM seq`)
     .run();
-  await worker.scheduled({ cron: "0 3 * * *" });
+  await worker.scheduled({ cron: "17 3 * * *" });
   const backlog = () =>
     db.prepare("SELECT count(*) AS n FROM chat_threads WHERE id LIKE 'test-%'").first("n");
   for (let attempt = 0; attempt < 100 && (await backlog()); attempt++) await delay(100);
