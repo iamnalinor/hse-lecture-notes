@@ -6,7 +6,6 @@ import { isContestsPath } from "#web/domain/paths.ts";
 import { markMorphStart, markSectionSince } from "./header-morph.ts";
 import { playHeader } from "./header-play.ts";
 import { captureHeader } from "./header-shot.ts";
-import { readMorphVariant } from "./morph-variant.ts";
 
 export type HeaderMode = "contests" | "notes";
 
@@ -67,10 +66,14 @@ export const useHeaderMode = (): { headerRef: RefObject<HTMLElement | null>; mod
     const header = headerRef.current;
     if (header !== null) {
       const direction = target === "contests" ? "enter" : "leave";
+      const isHadFocus = header.contains(document.activeElement);
       const shot = captureHeader(header, direction);
-      const variant = readMorphVariant();
+
       pendingRef.current = () => {
-        playHeader(shot, direction, variant);
+        playHeader(shot, direction);
+        if (isHadFocus && document.activeElement === document.body) {
+          document.querySelector<HTMLElement>("#content")?.focus({ preventScroll: true });
+        }
       };
       markMorphStart(performance.now());
     }

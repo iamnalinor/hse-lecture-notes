@@ -197,6 +197,12 @@ const startSite = async (): Promise<number> => {
 };
 
 const up = async (): Promise<void> => {
+  for (const script of ["assets:curl", "assets:runner"]) {
+    const prepared = sh("bun", ["run", script], WEB);
+    if (!prepared.isOk) {
+      throw new Error(prepared.out);
+    }
+  }
   down();
   console.log("eJudge…");
   await startEjudge();
@@ -206,8 +212,7 @@ const up = async (): Promise<void> => {
   await startSite();
   console.log(`
 Stand is up (logs: ${STATE}/*.log, stop: bun run dev:contests down)
-  variant A  ${SITE}/aiya/?morph=a
-  variant B  ${SITE}/aiya/?morph=b
+  course     ${SITE}/aiya/
   contests   ${SITE}/ejudge/
   account    bj-alice / test-only-alice (seed of the better-judge repo, docker/ejudge/seed/manifest.json)
   eJudge     http://${EJUDGE_TARGET}  (container ${CONTAINER})`);

@@ -51,12 +51,12 @@ export const Component = () => {
           <Link className={BUTTON_SECONDARY} to={paths.theory(info.id)}>
             Теория
           </Link>
-          {info.id === "aiya" && <ContestsLink />}
           {hasProgram && (
             <Link className={BUTTON_SECONDARY} to={paths.program(info.id)}>
               {COURSE_DOC_BUTTONS.program}
             </Link>
           )}
+          {info.id === "aiya" && <ContestsLink />}
         </nav>
         <PrepRow course={info.id} preps={preps} today={today} />
       </section>
@@ -73,7 +73,7 @@ export const Component = () => {
 function ContestsLink() {
   return (
     <Link
-      className={`${BUTTON_SECONDARY} gap-2`}
+      className={`${BUTTON_SECONDARY} ml-auto gap-2`}
       onFocus={showContestsIntent}
       onPointerEnter={showContestsIntent}
       onTouchStart={showContestsIntent}

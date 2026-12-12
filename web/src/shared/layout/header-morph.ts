@@ -5,12 +5,10 @@ from where it was, what comes is faded in, what goes is a copy that fades where 
 `opacity`, `filter` and `clip-path` are animated. Times are from the click, not from the page's arrival.
 */
 
-export type MorphVariant = "a" | "b";
 /** `enter` goes from the notes into the contests section, `leave` goes back. */
 export type MorphDirection = "enter" | "leave";
 
 export const EASE_OUT = "cubic-bezier(0.23, 1, 0.32, 1)";
-export const EASE_SOFT = "cubic-bezier(0.22, 1, 0.36, 1)";
 export const EASE_IN = "cubic-bezier(0.4, 0, 1, 1)";
 
 export const CONTROL_NAMES = ["crumb", "tabs", "deadline", "account"] as const;

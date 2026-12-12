@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { isRouteErrorResponse, Link, useRouteError } from "react-router";
 
 import { paths } from "#web/domain/paths.ts";
+import { CaptchaHost } from "#web/shared/captcha/captcha-host.tsx";
 import { SiteFooter } from "#web/shared/layout/site-footer.tsx";
 import { TopBar } from "#web/shared/layout/top-bar.tsx";
 import { useApplyUpdate, useHasUpdate } from "#web/shared/offline/sw-registration.ts";
@@ -71,6 +72,7 @@ export const RouteError = () => {
         </Link>
       </main>
       <SiteFooter />
+      <CaptchaHost />
       <LazyChat general />
     </div>
   );

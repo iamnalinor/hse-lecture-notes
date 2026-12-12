@@ -43,7 +43,7 @@ bun add --exact /tmp/better-judge.tgz
 
 `bun run dev:contests` поднимает всё сразу: Docker-образ `better-judge-ejudge:3.14.0` (порт 18081), реле (`wrangler dev --local` из `backend/`, порт 8787) и dev-сервер сайта (порт 5173). Остановка: `bun run dev:contests down`. Логи и PID лежат в `web/.cache/contests-stand/`. Вход: `bj-alice` / `test-only-alice`. Turnstile использует тестовые ключи Cloudflare. Адрес eJudge берётся из `VITE_CONTESTS_EJUDGE_ORIGIN`, доступной только в dev; в production-сборке есть лишь `https://contest.solutions` (проверяет `tests/e2e/contests-build.spec.ts`).
 
-Два варианта перехода шапки переключаются в dev и на превью параметром `?morph=a|b` или плавающей панелью. По умолчанию B. В production переключателя нет.
+Кнопка `ejudge` между чатом и переключателем темы открывает контесты. Нажми ∞, чтобы вернуться к конспектам.
 
 Тест гидратации запускается на собранном сайте: `bun run build && bunx vite preview --port 4174`, затем `PLAYWRIGHT_BASE_URL=http://127.0.0.1:4174/<BASE_PATH>/ bun run test:e2e -- hydration`.
 

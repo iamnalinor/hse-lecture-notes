@@ -1,5 +1,5 @@
 /** The `>_` glyph of Better Judge: one path, the same as the package's `BrandMark`. */
-export const BjGlyph = ({ strokeWidth = 3 }: { readonly strokeWidth?: number }) => (
+export const BjGlyph = () => (
   <svg aria-hidden="true" className="size-full" viewBox="0 0 32 32">
     <path
       d="M8.5 11.2L14.2 16L8.5 20.8M16.5 21H23.5"
@@ -7,18 +7,18 @@ export const BjGlyph = ({ strokeWidth = 3 }: { readonly strokeWidth?: number }) 
       stroke="currentColor"
       strokeLinecap="round"
       strokeLinejoin="round"
-      strokeWidth={strokeWidth}
+      strokeWidth={3}
     />
   </svg>
 );
 
 /**
-The mark of Better Judge in the header of the contests section (28 px, as in its own header). The host draws it,
+The mark of Better Judge in the header of the contests section. The host draws it,
 so the header changes at once and a page of notes loads no module of the package.
 */
 export const BjMark = () => (
   <span
-    className="relative z-0 flex size-7 shrink-0 items-center justify-center rounded-[22%] bg-brand-mark text-white"
+    className="relative z-0 flex size-10 shrink-0 items-center justify-center rounded-[22%] bg-brand-mark text-white"
     data-morph="bj-mark"
   >
     <BjGlyph />
@@ -33,9 +33,9 @@ export const BjWordmark = ({ className }: { readonly className: string }) => (
   </span>
 );
 
-export const SiteMark = ({ isCompact }: { readonly isCompact: boolean }) => (
+export const SiteMark = () => (
   <span
-    className={`relative z-2 flex shrink-0 items-center justify-center rounded-[22%] bg-brand text-white ${isCompact ? "size-7" : "size-10"}`}
+    className="relative z-2 flex size-10 shrink-0 items-center justify-center rounded-[22%] bg-brand text-white"
     data-logo-mark=""
     data-morph="logo"
   >

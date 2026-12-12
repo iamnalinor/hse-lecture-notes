@@ -59,7 +59,7 @@ const ContentFrame = ({
   readonly children: ReactNode;
 }) => (
   <Tag
-    className={`flex-1 outline-none ${Tag === "main" ? "min-h-dvh" : ""}`}
+    className={`flex-1 outline-none ${Tag === "main" ? "min-h-dvh" : "flex flex-col"}`}
     id="content"
     tabIndex={-1}
   >
@@ -72,16 +72,18 @@ The skeleton appears the moment a link is clicked: while the route code loads (`
 via a Suspense boundary keyed by the path, while the page's data loads — the old page never
 lingers on screen.
 */
+const shouldShowSkeleton = (pending: string | undefined, current: string): pending is string =>
+  pending !== undefined &&
+  pending !== current &&
+  !(isContestsPath(current) && isContestsPath(pending));
+
 export const AppShell = () => {
   const location = useLocation();
   const navigation = useNavigation();
   const pending = navigation.location?.pathname;
   const isContests = isContestsPath(location.pathname);
   // Inside the section the old screen stays until the next one is ready: no empty page between two screens.
-  const isSwitching =
-    pending !== undefined &&
-    pending !== location.pathname &&
-    !(isContests && isContestsPath(pending));
+  const isSwitching = shouldShowSkeleton(pending, location.pathname);
   const isEntryPage = useIsEntryPage(location.pathname);
   usePageHead(location.pathname);
   useUpdateOnNavigation();
@@ -109,8 +111,14 @@ export const AppShell = () => {
         {isSwitching ? (
           <Skeleton pathname={pending} />
         ) : (
-          <Suspense fallback={<Skeleton pathname={location.pathname} />} key={location.pathname}>
-            <div data-page={isEntryPage ? "entry" : ""}>
+          <Suspense
+            fallback={<Skeleton pathname={location.pathname} />}
+            key={isContests ? "ejudge" : location.pathname}
+          >
+            <div
+              className={isContests ? "flex flex-1 flex-col" : undefined}
+              data-page={isEntryPage ? "entry" : ""}
+            >
               <Outlet />
             </div>
           </Suspense>

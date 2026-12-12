@@ -20,7 +20,13 @@ const Frame = () => {
   return (
     <>
       <HeaderControls contestId={contestIdOf(pathname)} hasAccount={!isLogin} />
-      <Outlet />
+      {isLogin ? (
+        <div className="flex flex-1 flex-col [&>main]:py-8!">
+          <Outlet />
+        </div>
+      ) : (
+        <Outlet />
+      )}
       <Toaster />
     </>
   );
@@ -29,17 +35,52 @@ const Frame = () => {
 /** The section's frame: the one app for the header's controls and the screens, and the toasts. */
 export const Component = () => {
   const runtime = getContestRuntime(useQueryClient());
-  const [ready, setReady] = useState(false);
+  const [phase, setPhase] = useState<"failed" | "loading" | "ready">("loading");
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     // The browser check is ready before the first request needs an allowance; none is asked for here.
     warmupChatWidgets(getChatEnvConfig().turnstileSiteKey, captchaHooks);
+    let isActive = true;
     const start = async (): Promise<void> => {
-      await runtime.restore();
-      setReady(true);
+      const isSuccess = await runtime.restore();
+      if (isActive) {
+        setPhase(isSuccess ? "ready" : "failed");
+      }
     };
     void start();
-  }, [runtime]);
-  if (!ready) {
+    return () => {
+      isActive = false;
+    };
+  }, [runtime, attempt]);
+  if (phase === "failed") {
+    return (
+      <div className="m-auto flex flex-col items-center gap-4 p-6">
+        <p role="alert">
+          Не удалось проверить сохраненный вход в eJudge. Проверь соединение и попробуй еще раз.
+        </p>
+        <button
+          className="rounded-md border border-rule px-4 py-2"
+          onClick={() => {
+            setPhase("loading");
+            setAttempt((value) => value + 1);
+          }}
+          type="button"
+        >
+          Повторить
+        </button>
+        <button
+          className="underline"
+          onClick={() => {
+            setPhase("ready");
+          }}
+          type="button"
+        >
+          Продолжить без восстановления
+        </button>
+      </div>
+    );
+  }
+  if (phase === "loading") {
     return (
       <p className="p-6 text-muted" role="status">
         Восстанавливаем сессию…

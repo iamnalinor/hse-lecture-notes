@@ -11,7 +11,6 @@ import { BjGlyph, BjMark, BjWordmark, SiteMark } from "./bj-brand.tsx";
 import { showContestsIntent } from "./contests-intent.ts";
 import { CoursesMenu } from "./courses-menu.tsx";
 import { headerSlotRef, useIsHeaderContestOpen } from "./header-slots.ts";
-import { MorphSwitch } from "./morph-switch.tsx";
 import { ThemeToggle } from "./theme-toggle.tsx";
 import { useHeaderMode, useIsHeld } from "./use-header-mode.ts";
 
@@ -30,9 +29,7 @@ const SiteLink = ({ isCompact }: { readonly isCompact: boolean }) => (
     title={isCompact ? "Конспекты ПИ ФКН" : undefined}
     to={paths.home()}
   >
-    {/* As tall as the search field and buttons beside it, 40 px (tests/e2e/layout.spec.ts); the tap area is 44 px (`hit-44`).
-        In the contests section it is 28 px, the size of the mark that stands next to it. */}
-    <SiteMark isCompact={isCompact} />
+    <SiteMark />
     {!isCompact && (
       <span
         className="sr-only @min-[68rem]:not-sr-only @min-[68rem]:whitespace-nowrap"
@@ -55,29 +52,26 @@ const NotesNav = () => (
     <NavLink className={NAV_LINK} title={LEGAL_CRUMB} to={paths.legal()}>
       {LEGAL_CRUMB}
     </NavLink>
-    <NavLink
-      className={NAV_LINK}
-      onFocus={showContestsIntent}
-      onPointerEnter={showContestsIntent}
-      to={paths.contests()}
-    >
-      ejudge
-    </NavLink>
   </nav>
 );
 
-/** On a phone the nav is not in the header: a square button, like the theme's, opens the contests. */
-const PhoneContestsLink = () => (
+const ContestsLink = () => (
   <Link
     aria-label="ejudge"
-    className="hit-44 relative flex size-10 shrink-0 items-center justify-center rounded-lg border border-rule bg-card text-ink no-underline hover:bg-wash @3xl:hidden"
+    className="ai-head-btn hit-44 relative no-underline"
+    data-contests-link=""
     onFocus={showContestsIntent}
+    onPointerEnter={showContestsIntent}
     onTouchStart={showContestsIntent}
     to={paths.contests()}
   >
-    <span className="size-[17px]">
-      <BjGlyph strokeWidth={3.3} />
+    <span
+      className="flex size-5 items-center justify-center rounded-[22%] bg-brand-mark text-white"
+      data-morph="launch"
+    >
+      <BjGlyph />
     </span>
+    <span className="hidden sm:inline">ejudge</span>
   </Link>
 );
 
@@ -89,6 +83,7 @@ const BjLink = ({ isContestOpen }: { readonly isContestOpen: boolean }) => (
     </span>
     <Link
       className="hit-44 relative flex min-h-11 flex-none items-center gap-2 text-[18px] leading-none font-bold tracking-[-0.01em] text-ink no-underline"
+      data-morph="brand"
       title="Все контесты"
       to={paths.contests()}
     >
@@ -110,31 +105,29 @@ const ThemeSlot = () => (
   </span>
 );
 
-const NotesRight = () => (
+const HeaderRight = ({ isContests }: { readonly isContests: boolean }) => (
   <div
-    className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-2 max-[21rem]:flex-none md:flex-none"
+    className={
+      isContests
+        ? "flex items-center gap-x-3 justify-self-end @3xl:col-start-3 @3xl:row-start-1 @5xl:gap-x-5"
+        : "ml-auto flex min-w-0 flex-1 items-center justify-end gap-2 max-[21rem]:flex-none md:flex-none"
+    }
     data-header-right=""
   >
-    <div
-      className="flex min-w-0 flex-1 items-center justify-end gap-2 max-[21rem]:flex-none md:flex-none"
-      data-morph="tools"
-    >
-      <HeaderSearch />
-      <PhoneContestsLink />
-      <ChatToggleButton />
-    </div>
-    <ThemeSlot />
-  </div>
-);
-
-const ContestsRight = () => (
-  <div
-    className="flex items-center gap-x-3 justify-self-end @3xl:col-start-3 @3xl:row-start-1 @5xl:gap-x-5"
-    data-header-right=""
-  >
-    <div className="contents" ref={headerSlotRef("deadline")} />
-    <div className="flex items-center gap-2">
-      <div className="contents" ref={headerSlotRef("account")} />
+    {isContests && <div className="contents" ref={headerSlotRef("deadline")} />}
+    <div className={isContests ? "flex items-center gap-2" : "contents"}>
+      {isContests ? (
+        <div className="contents" ref={headerSlotRef("account")} />
+      ) : (
+        <div
+          className="flex min-w-0 flex-1 items-center justify-end gap-2 max-[21rem]:flex-none md:flex-none"
+          data-morph="tools"
+        >
+          <HeaderSearch />
+          <ChatToggleButton />
+          <ContestsLink />
+        </div>
+      )}
       <ThemeSlot />
     </div>
   </div>
@@ -170,7 +163,7 @@ export const TopBar = ({ children }: { readonly children?: ReactNode }) => {
           )}
         </div>
         {isContests ? <div className="contents" ref={headerSlotRef("tabs")} /> : <NotesNav />}
-        {isContests ? <ContestsRight /> : <NotesRight />}
+        <HeaderRight isContests={isContests} />
       </div>
       {isRow2Mounted && (
         <div
@@ -186,7 +179,6 @@ export const TopBar = ({ children }: { readonly children?: ReactNode }) => {
           </div>
         </div>
       )}
-      {import.meta.env.DEV && <MorphSwitch />}
     </header>
   );
 };
