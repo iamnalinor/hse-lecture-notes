@@ -1,8 +1,10 @@
+import type { AdapterContext, CatalogContext, Logger } from "@iamnalinor/better-judge/contract";
+
 import { awaitWithSignal } from "#web/api/chat/abort.ts";
 
-import type { AdapterContext, AdapterLogger, CatalogContext } from "./adapter-contract.ts";
-
 import { type GroupPage, parseGroupPage } from "./parse-group-page.ts";
+
+export type AdapterLogger = Pick<Logger, "warn">;
 
 type Page = { readonly document: Document; readonly url: URL };
 

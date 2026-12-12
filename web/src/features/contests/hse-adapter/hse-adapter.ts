@@ -1,17 +1,22 @@
 import type {
   AdapterContext,
-  AdapterLogger,
-  AdapterSession,
   CatalogContext,
   ContestCatalogFeature,
+  ContestSession,
   ContestSummary,
-  DecoratedSession,
   InstanceRef,
+  ProblemId,
   ProblemSummary,
-} from "./adapter-contract.ts";
+  SiteAdapter,
+} from "@iamnalinor/better-judge/contract";
 
 import { groupCandidatesFromLogin } from "./group-from-login.ts";
-import { HsePageHttpError, loadSessionGroup, readPage } from "./load-session-group.ts";
+import {
+  type AdapterLogger,
+  HsePageHttpError,
+  loadSessionGroup,
+  readPage,
+} from "./load-session-group.ts";
 import { type HseContest, parseStreamPage } from "./parse-stream-page.ts";
 
 type AdapterOptions = {
@@ -51,10 +56,10 @@ function streamCatalog(context: CatalogContext, logger: AdapterLogger): ContestC
   };
 }
 
-function variantIds<Id extends string>(
+function variantIds(
   numbers: readonly string[],
-  problems: readonly ProblemSummary<Id>[],
-): null | readonly Id[] {
+  problems: readonly ProblemSummary[],
+): null | readonly ProblemId[] {
   // The group page lists "7"; the judge can name that task "02-7" in this contest.
   const taskNumbers = problems.map(({ id, shortName }) => ({
     id,
@@ -70,11 +75,11 @@ function variantIds<Id extends string>(
   return new Set(ids).size === numbers.length ? ids : null;
 }
 
-async function availableProblems<Id extends string>(
-  session: AdapterSession<Id>,
+async function availableProblems(
+  session: ContestSession,
   logger: AdapterLogger,
   signal?: AbortSignal,
-): Promise<readonly ProblemSummary<Id>[]> {
+): Promise<readonly ProblemSummary[]> {
   try {
     const status = await session.status(signal);
     return status.problems;
@@ -87,15 +92,15 @@ async function availableProblems<Id extends string>(
 
 type SessionGroup = ReturnType<typeof loadSessionGroup>;
 
-function decorateHomework<Id extends string, Session extends AdapterSession<Id>>({
+function decorateHomework({
   session,
   loadGroup,
   logger,
 }: {
-  readonly session: AdapterSession<Id> & Session;
+  readonly session: ContestSession;
   readonly loadGroup: SessionGroup;
   readonly logger: AdapterLogger;
-}): DecoratedSession<Id, Session> {
+}): ContestSession {
   const homework = async (signal?: AbortSignal) => {
     const group = await loadGroup(signal);
     const entry = group?.homeworks.find(({ contestId }) => contestId === session.ref.contestId);
@@ -149,10 +154,10 @@ export function createHseAdapter({ logger = defaultLogger, testOrigin }: Adapter
     id: "hse",
     matches: ({ origin }: InstanceRef) => origin === hseOrigin || origin === testOrigin,
     catalog: (context: CatalogContext) => streamCatalog(context, logger),
-    decorate: <Id extends string, Session extends AdapterSession<Id>>(
-      session: AdapterSession<Id> & Session,
+    decorate: (
+      session: ContestSession,
       context: AdapterContext,
-    ): DecoratedSession<Id, Session> & SessionGroupCatalog => {
+    ): ContestSession & SessionGroupCatalog => {
       const fallback = streamCatalog(context, logger);
       const candidates = groupCandidatesFromLogin(context.user.login);
       if (candidates === null) {
@@ -173,7 +178,10 @@ export function createHseAdapter({ logger = defaultLogger, testOrigin }: Adapter
         },
       };
     },
-    groupCatalog: (session: AdapterSession<string> & SessionGroupCatalog) =>
-      session[groupCatalogKey],
+    groupCatalog: (session: ContestSession & SessionGroupCatalog) => session[groupCatalogKey],
+  } satisfies SiteAdapter & {
+    readonly groupCatalog: (
+      session: ContestSession & SessionGroupCatalog,
+    ) => ContestCatalogFeature | undefined;
   };
 }

@@ -1,12 +1,17 @@
-import type { AdapterContext } from "./adapter-contract.ts";
+import type { UserIdentity } from "@iamnalinor/better-judge/contract";
+
+import {
+  normalizeHomeworkStudentName,
+  readHomeworkProblems,
+} from "#web/domain/contest-solutions/homework-row.ts";
 
 import { parseMoscowDeadline } from "./moscow-deadline.ts";
 import { type HseContest, participantContestId, textOf } from "./parse-stream-page.ts";
 
-type Student = AdapterContext["user"];
+type Student = Pick<UserIdentity, "displayName" | "login">;
 // Public schedules use surname and initials; keep both formats for exact comparison.
 const studentLabels = ({ displayName, login }: Student): ReadonlySet<string> => {
-  const name = displayName.trim().replaceAll(/\s+/gu, " ").toLowerCase();
+  const name = normalizeHomeworkStudentName(displayName);
   const [surname, given, patronymic = "-", ...rest] = name.split(" ");
   const labels = new Set([login.toLowerCase(), name]);
   if (surname !== undefined && given !== undefined && rest.length === 0) {
@@ -27,18 +32,17 @@ export type GroupPage = {
 };
 
 function problemNumbers(studentCell: Element): null | readonly string[] {
-  const numbers: string[] = [];
-  let cell = studentCell.nextElementSibling;
-  while (cell !== null) {
-    const number = textOf(cell);
-    const marker = cell.nextElementSibling;
-    if (!/^[1-9]\d*$/u.test(number) || marker?.classList.contains("dot") !== true) {
-      return null;
-    }
-    numbers.push(number);
-    cell = marker.nextElementSibling;
-  }
-  return numbers.length > 0 && new Set(numbers).size === numbers.length ? numbers : null;
+  const cells = [...(studentCell.parentElement?.children ?? [])];
+  const start = cells.indexOf(studentCell);
+  const problems =
+    start === -1
+      ? null
+      : readHomeworkProblems(
+          cells.slice(start + 1),
+          (cell) => textOf(cell),
+          (cell) => cell.classList.contains("dot"),
+        );
+  return problems?.map(({ number }) => number) ?? null;
 }
 
 function readHomework(main: Element, pageUrl: URL, match: Element | undefined): Homework | null {
@@ -71,7 +75,7 @@ function homeworkTab(panel: Element | null, pageUrl: URL, labels: ReadonlySet<st
     return null;
   }
   const matches = cells.filter((cell) => {
-    const label = textOf(cell).toLowerCase();
+    const label = normalizeHomeworkStudentName(textOf(cell));
     return label !== "" && labels.has(label);
   });
   const homework = readHomework(main, pageUrl, matches.length === 1 ? matches[0] : undefined);

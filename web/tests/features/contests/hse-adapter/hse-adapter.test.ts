@@ -1,9 +1,9 @@
+import {
+  type AdapterContext,
+  type ContestSession,
+  problemId,
+} from "@iamnalinor/better-judge/contract";
 import { describe, expect, test, vi } from "vitest";
-
-import type {
-  AdapterContext,
-  AdapterSession,
-} from "#web/features/contests/hse-adapter/adapter-contract.ts";
 
 import { createHseAdapter } from "#web/features/contests/hse-adapter/hse-adapter.ts";
 
@@ -12,9 +12,9 @@ const user = { id: "synthetic", login: "hse26101991", displayName: "Тестов
 const ref = { instance, contestId: "840" };
 const nativeDeadline = { at: 1_798_000_000_000, title: "Тестовый срок", blocksSubmission: true };
 const problems = [
-  { id: "1", shortName: "7" },
-  { id: "2", shortName: "8" },
-  { id: "3", shortName: "11" },
+  { id: problemId("1"), shortName: "7" },
+  { id: problemId("2"), shortName: "8" },
+  { id: problemId("3"), shortName: "11" },
 ];
 const stream = '<a href="/cgi-bin/new-client?contest_id=831">Поток</a>';
 
@@ -73,16 +73,27 @@ function setup(pages: Readonly<Record<string, PageResponse>> = {}, contestProble
   const adapter = createHseAdapter({ logger, testOrigin: instance.origin });
   const session = {
     ref,
-    status: vi.fn<AdapterSession<string>["status"]>().mockResolvedValue({
+    user,
+    protocolDepth: "verdict",
+    status: vi.fn<ContestSession["status"]>().mockResolvedValue({
+      ref,
+      title: "Тестовый контест",
+      languages: [],
       problems: contestProblems,
     }),
+    problem: vi.fn(),
+    statement: vi.fn(),
+    attachment: vi.fn(),
+    submit: vi.fn(),
+    runs: vi.fn(),
+    run: vi.fn(),
     logout: vi.fn(),
     deadlines: {
       load: vi
-        .fn<NonNullable<AdapterSession<string>["deadlines"]>["load"]>()
+        .fn<NonNullable<ContestSession["deadlines"]>["load"]>()
         .mockResolvedValue([nativeDeadline]),
     },
-  };
+  } satisfies ContestSession;
   const requestPaths = () =>
     send.mock.calls
       .map(([request]) => new URL(request.url).pathname)
@@ -162,9 +173,9 @@ describe("HSE adapter", () => {
 
   test("keeps all problems when two short names match the same assignment number", async () => {
     const { adapter, context, session } = setup({}, [
-      { id: "1", shortName: "02-7" },
-      { id: "2", shortName: "03-7" },
-      { id: "3", shortName: "02-11" },
+      { id: problemId("1"), shortName: "02-7" },
+      { id: problemId("2"), shortName: "03-7" },
+      { id: problemId("3"), shortName: "02-11" },
     ]);
 
     await expect(adapter.decorate(session, context).variant?.load()).resolves.toEqual(allIds);
@@ -269,9 +280,7 @@ describe("HSE adapter", () => {
 
   test("leaves a failed judge status to the provider and omits the variant", async () => {
     const { adapter, context, session, logger } = setup();
-    const status = vi
-      .fn<AdapterSession<string>["status"]>()
-      .mockRejectedValue(new Error(user.login));
+    const status = vi.fn<ContestSession["status"]>().mockRejectedValue(new Error(user.login));
     const decorated = adapter.decorate({ ...session, status }, context);
 
     await expect(decorated.variant?.load()).resolves.toEqual([]);
