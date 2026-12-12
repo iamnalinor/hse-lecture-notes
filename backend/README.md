@@ -94,20 +94,52 @@ bunx wrangler secret put OWNER_TELEGRAM_ID
 bun run deploy
 ```
 
-With R2 disabled the daily cron logs
-`archive_skipped_no_bucket` and keeps conversation history and usage records in D1.
-To enable archiving later, create a private R2 bucket and add it to Wrangler's
-`r2_buckets` with the binding `ARCHIVE_BUCKET`. The cron then copies inactive
-records after `archiveAfterDays` (default 30 days) and verifies the R2 copy before
-deleting D1 rows. Each gzip JSONL object in `archives/<day>/` contains a complete
-`thread`, a `thread_manifest` or `usage_run` records. For a manifest, follow
-`previousPart` through the immutable `thread_part` objects in `archive-parts/<day>/`
-until it is null. Read those message pages oldest first and append the messages
-in the manifest. The object filename is the SHA-256 of its compressed contents.
-Retain every referenced part for the lifetime of its manifest. The daily cron
-starts one bounded batch. When it reaches a batch limit and advances a D1
-checkpoint or deletes verified records, a Durable Object alarm processes the
-next batch. A long thread resumes from its last verified page in D1.
+### Chat retention
+
+Migration 0006 preserves unrelated policy settings and leaves `archiveEnabled`
+false. Without `ARCHIVE_BUCKET` the daily cron logs `archive_skipped_no_bucket`
+and keeps all data. To preview retention, bind a private R2 bucket in
+`r2_buckets` and keep the flag false. The cron logs `archive_dry_run` with
+counts of eligible answers, affected threads, archive-ready threads and their
+messages and runs, and orphan runs. Threads with replay still present are excluded
+from the ready count. The preview writes nothing.
+
+Before enabling deletion, check the report against the available D1 write budget.
+Each cleared answer updates a row and removes a partial index entry. Each affected
+thread gets one revision update per batch. Also allow for checkpoint writes,
+thread, message and run deletes and their index entries. Verify `rows_written`
+on representative isolated data. Set `archiveMaxBatches` (default 5) conservatively,
+then set `archiveEnabled` true. This caps attempts per UTC day, including retries,
+not individual rows. A single final page can delete an entire large conversation.
+The cron and each continuation alarm reload policy and verify a content-addressed
+probe under `archive-check/` before any cleanup. Invalid retention settings or
+failed access stop the batch. Turning the flag off stops subsequent writes.
+
+- After `agentReplayAfterDays` (7 days since answer completion), up to 50 finished
+  assistant answers per batch lose only `agent_items_json`. This is irreversible.
+  Visible text, steps and question context remain available. Future turns can
+  fall back to text when replay is absent or incompatible.
+- After `archiveAfterDays` (90 days since last thread activity), all messages
+  and all usage attempts move together. Both cutoffs are strict and both paths
+  skip active runs. Orphan runs stay in D1. A batch writes up to six archive
+  pages. More work after progress schedules an alarm within the daily cap.
+
+Each gzip JSONL object under `archives/<day>/` contains a complete `thread`
+or a `thread_manifest`. Follow `previousPart` through immutable `thread_part`
+objects under `archive-parts/<day>/` to null. Read pages oldest first, ending
+with the manifest, concatenating `messages` and `runs` separately. No new object
+contains `agent_items_json`. Each object is read back and checked against the
+SHA-256 of its compressed bytes before advancing the D1 checkpoint. Keep all
+parts for the lifetime of the manifest. Disable expiry and prevent modification
+or deletion of archived data, including unfinished parts. Before finalizing a
+resumed chain, the worker rechecks saved parts backwards, up to eight reads per
+invocation, and checks the newest part again on each verification resume.
+A missing or corrupt part resets the checkpoint and leaves D1 intact. Keep the
+same bucket throughout verification. If switching buckets, pause retention,
+copy all objects and verify them first. D1 and R2 cannot lock each other, so
+already checked objects must remain immutable. A changed snapshot invalidates the
+checkpoint. Only a verified final page of an unchanged snapshot triggers the
+atomic D1 deletion. Failed or racing attempts may leave unused objects in R2.
 
 ## Managing D1 State (No Admin HTTP Endpoints)
 

@@ -31,6 +31,23 @@ test("suggestion fits on mobile and Tab accepts it without sending", async ({ pa
   await expect(input).not.toHaveAttribute("placeholder", suggestion);
 });
 
+test("opens WolframAlpha from the answer in a new tab", async ({ page }) => {
+  const mock = await mockChat(page);
+  const input = await openChat(page);
+  const href = "https://www.wolframalpha.com/input?i=plot%20sin(cos(x))";
+  await page.context().route(href, (route) => route.fulfill({ body: "WolframAlpha" }));
+  await input.fill("Покажи график sin(cos(x))");
+  await input.press("Enter");
+  await mock.received;
+  mock.complete(undefined, `Вот [график\nвложенной функции](${href}).`);
+
+  const link = page.getByRole("link", { name: "график вложенной функции" });
+  const [popup] = await Promise.all([page.waitForEvent("popup"), link.click()]);
+  await expect(popup).toHaveURL(href);
+  await expect(input).toBeVisible();
+  await popup.close();
+});
+
 test.describe("touch composer", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
   test("the composer rises with the on-screen keyboard and returns when it closes", async ({
@@ -434,13 +451,20 @@ test("a citation opens the other lecture on mobile and contents stay reachable o
   expect(bounds).not.toBeNull();
   expect((bounds?.x ?? 0) + (bounds?.width ?? 0)).toBeLessThanOrEqual(312);
   await quote.click();
-  await expect(page.getByRole("textbox", { name: "Сообщение в чат" })).toBeFocused();
+  const composer = page.getByRole("textbox", { name: "Сообщение в чат" });
+  await expect(composer).toBeFocused();
+  await composer.fill("Черновик вопроса");
+  const hasQuoteHighlight = () => page.evaluate<boolean>('CSS.highlights.has("ai-quote")');
+  await expect.poll(hasQuoteHighlight).toBe(true);
   await page.keyboard.press("Escape");
   await expect(edge).toBeFocused();
+  await expect.poll(hasQuoteHighlight).toBe(false);
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Следующая ссылка" })).toBeFocused();
 
   await page.getByTitle("Чат с ИИ").click();
+  await expect(composer).toHaveValue("Черновик вопроса");
+  await expect(page.locator(".ai-draft-quote")).toContainText("Правый край");
   for (const width of [1280, 1440]) {
     await page.setViewportSize({ width, height: 844 });
     await expect(page.locator("[data-toc-pill] button")).toBeVisible();

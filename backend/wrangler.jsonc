@@ -57,6 +57,10 @@
       {
         "name": "CHAT_RUNNER",
         "class_name": "ChatRunner"
+      },
+      {
+        "name": "HOMEWORK_SYNC",
+        "class_name": "HomeworkSync"
       }
     ]
   },
@@ -64,10 +68,14 @@
     {
       "tag": "v1",
       "new_sqlite_classes": ["ChatRunner"]
+    },
+    {
+      "tag": "v2",
+      "new_sqlite_classes": ["HomeworkSync"]
     }
   ],
   "triggers": {
-    "crons": ["17 3 * * *"]
+    "crons": ["17 3 * * *", "1,6,11,16,21,26,31,36,41,46,51,56 * * * *"]
   },
   "secrets": {
     "required": [

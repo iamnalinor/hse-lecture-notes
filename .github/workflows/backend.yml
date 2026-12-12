@@ -7,10 +7,16 @@ on:
     branches: [main]
     paths:
       - "backend/**"
+      - "web/src/domain/hash.ts"
+      - "web/src/shared/chat/messages/**"
+      - "web/tests/support/chat-markdown-links.json"
       - ".github/workflows/backend.yml"
   pull_request:
     paths:
       - "backend/**"
+      - "web/src/domain/hash.ts"
+      - "web/src/shared/chat/messages/**"
+      - "web/tests/support/chat-markdown-links.json"
       - ".github/workflows/backend.yml"
   workflow_dispatch:
 

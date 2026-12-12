@@ -1,3 +1,4 @@
+import type { HomeworkSync } from "./aiya/runner";
 import type { ChatRunner } from "./chat/runner";
 import type { ModelPricing } from "./pricing";
 
@@ -14,6 +15,7 @@ export type DocKind = "lecture" | "theory" | "prep" | "program";
 
 export interface Env {
   DB: D1Database;
+  HOMEWORK_SYNC: DurableObjectNamespace<HomeworkSync>;
   CHAT_RUNNER: DurableObjectNamespace<ChatRunner>;
   VECTORIZE?: VectorizeIndex;
   AI?: Ai;
@@ -78,6 +80,9 @@ export interface ServicePolicy {
   allowanceTtlMs: number;
   sessionTtlMs: number;
   archiveAfterDays: number;
+  archiveEnabled: boolean;
+  archiveMaxBatches: number;
+  agentReplayAfterDays: number;
   threadsPageSize: number;
   requireLoginWithoutFingerprint: boolean;
   /** Search the course materials with the question before the first model round (`chat/auto-search.ts`). Off when absent. */

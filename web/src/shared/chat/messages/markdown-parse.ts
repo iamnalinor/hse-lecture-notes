@@ -1,12 +1,11 @@
-import { hashTarget } from "#web/shared/ui/dom.ts";
-
+import { type LinkSpan, matchMdRef, mathEnd } from "./markdown-link.ts";
 import { readTable, type TableBlock } from "./markdown-table.ts";
 import { normalizeChatMath } from "./math.ts";
 
 export type InlineSpan =
+  | LinkSpan
   | { readonly end: number; readonly kind: "bold" | "italic"; readonly text: string }
-  | { readonly end: number; readonly kind: "code"; readonly text: string }
-  | { readonly end: number; readonly kind: "ref"; readonly label: string; readonly target: string };
+  | { readonly end: number; readonly kind: "code"; readonly text: string };
 
 export type ParsedPiece =
   | { readonly kind: "plain"; readonly pos: number; readonly text: string }
@@ -21,35 +20,6 @@ export type BlockSegment =
   | { readonly kind: "heading"; readonly tag: (typeof headingTags)[number]; readonly value: string }
   | { readonly kind: "list"; readonly items: readonly string[]; readonly ordered: boolean }
   | { readonly kind: "paragraph"; readonly value: string };
-
-export const isMaterialLink = (target: string): boolean => {
-  const [path = "", hash, extra] = target.split("#", 3);
-  return (
-    extra === undefined &&
-    /^\/[a-z]+\/[\w-]+\/?$/u.test(path) &&
-    (hash === undefined || /^[\p{L}\p{N}_.:-]+$/u.test(hashTarget(hash)))
-  );
-};
-
-const matchMdRef = (text: string, pos: number): InlineSpan | null => {
-  const closeBracket = text.indexOf("]", pos + 1);
-  if (closeBracket === -1 || text[closeBracket + 1] !== "(") {
-    return null;
-  }
-  const closeParen = text.indexOf(")", closeBracket + 2);
-  if (closeParen === -1) {
-    return null;
-  }
-  const label = text.slice(pos + 1, closeBracket);
-  const href = text.slice(closeBracket + 2, closeParen).trim();
-  const target = href.startsWith("#") ? href.slice(1) : href;
-  if (!href.startsWith("#") && !isMaterialLink(href)) {
-    return null;
-  }
-  return label === "" || target === "" || /[\n[]/u.test(label)
-    ? null
-    : { end: closeParen + 1, kind: "ref", label, target };
-};
 
 const matchWikiRef = (text: string, pos: number): InlineSpan | null => {
   const close = text.indexOf("]]", pos + 2);
@@ -138,9 +108,6 @@ const pushPlainSlice = (
     pieces.push({ kind: "plain", pos: start, text: text.slice(start, end) });
   }
 };
-
-const mathEnd = (text: string, pos: number): number =>
-  text[pos] === "$" ? text.indexOf("$", pos + 1) : -1;
 
 export const scanInlinePieces = (text: string): readonly ParsedPiece[] => {
   const pieces: ParsedPiece[] = [];
@@ -284,3 +251,5 @@ export const parseChatBlocks = (source: string): readonly BlockSegment[] => {
   }
   return blocks;
 };
+
+export { isMaterialLink } from "./markdown-link.ts";
