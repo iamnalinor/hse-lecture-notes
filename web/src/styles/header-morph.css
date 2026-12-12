@@ -1,0 +1,137 @@
+/*
+Candidate animations of the header between the notes and the contests section (`?morph=slide|fade|dock`,
+see shared/layout/morph/variants.ts). `data-phase` is `leaving` while the controls of the mode being left fade,
+`entering` while the new ones mount; the controls themselves are marked `data-hm-out` / `data-hm-in`, and the
+section's own controls are the children of `data-hm-slot`. Durations match MORPH_TIMING.
+*/
+
+@keyframes hm-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes hm-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes hm-slide-out {
+  to {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+}
+
+@keyframes hm-slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+}
+
+@keyframes hm-dock-out {
+  to {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
+@keyframes hm-dock-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+  }
+}
+
+@keyframes hm-dock-wipe {
+  from {
+    clip-path: inset(0 100% 0 0);
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+  40% {
+    opacity: 1;
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes hm-logo-dock {
+  40% {
+    transform: scale(0.9);
+  }
+}
+
+[data-site-header][data-phase="leaving"] :is([data-hm-out], [data-hm-slot] > *) {
+  animation-fill-mode: forwards;
+  animation-timing-function: ease-in;
+}
+
+[data-site-header][data-phase="entering"] :is([data-hm-in], [data-hm-slot] > *) {
+  animation-fill-mode: backwards;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-morph="fade"][data-phase="leaving"] :is([data-hm-out], [data-hm-slot] > *) {
+  animation-duration: 120ms;
+  animation-name: hm-fade-out;
+}
+
+[data-morph="fade"][data-phase="entering"] :is([data-hm-in], [data-hm-slot] > *) {
+  animation-duration: 200ms;
+  animation-name: hm-fade-in;
+}
+
+[data-morph="slide"][data-phase="leaving"] :is([data-hm-out], [data-hm-slot] > *) {
+  animation-duration: 140ms;
+  animation-name: hm-slide-out;
+}
+
+[data-morph="slide"][data-phase="entering"] :is([data-hm-in], [data-hm-slot] > *) {
+  animation-duration: 260ms;
+  animation-name: hm-slide-in;
+}
+
+[data-morph="slide"][data-phase="entering"] [data-hm-slot] > :nth-child(2) {
+  animation-delay: 50ms;
+}
+
+[data-morph="slide"][data-phase="entering"] [data-hm-slot] > :nth-child(3) {
+  animation-delay: 100ms;
+}
+
+[data-morph="dock"][data-phase="leaving"] :is([data-hm-out], [data-hm-slot] > *) {
+  animation-duration: 160ms;
+  animation-name: hm-dock-out;
+}
+
+[data-morph="dock"][data-phase="entering"] :is([data-hm-in], [data-hm-slot] > *) {
+  animation-duration: 300ms;
+  animation-name: hm-dock-in;
+}
+
+[data-morph="dock"][data-phase="entering"] [data-hm-slot] > :first-child {
+  animation-duration: 520ms;
+  animation-name: hm-dock-wipe;
+}
+
+[data-morph="dock"][data-phase="entering"] [data-hm-slot] > :nth-child(2) {
+  animation-delay: 140ms;
+}
+
+[data-morph="dock"][data-phase="entering"] [data-hm-slot] > :nth-child(3) {
+  animation-delay: 200ms;
+}
+
+[data-morph="dock"][data-phase="entering"] [data-logo-mark] {
+  animation: hm-logo-dock 420ms ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-site-header] :is([data-hm-out], [data-hm-in], [data-hm-slot] > *, [data-logo-mark]) {
+    animation: none !important;
+  }
+}

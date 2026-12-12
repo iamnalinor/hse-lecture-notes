@@ -9,6 +9,7 @@ import {
 } from "react-router";
 
 import type { Catalog } from "#web/domain/schemas.ts";
+import type { TopBarSlotHandle } from "#web/shared/layout/top-bar-slot.ts";
 
 import {
   catalogQuery,
@@ -22,11 +23,14 @@ import {
 import { findCourse } from "#web/domain/courses.ts";
 import { resolveLecture } from "#web/domain/lectures.ts";
 import { findLegalDoc, LEGAL_SCOPE } from "#web/domain/legal.ts";
-import { paths } from "#web/domain/paths.ts";
+import { CONTESTS_SEGMENT, paths } from "#web/domain/paths.ts";
 import { PREP_IDS } from "#web/domain/preps.ts";
+import { contestScreens } from "#web/features/contests/routes.ts";
+import { setContestIntent } from "#web/shared/layout/contest-intent.ts";
 
 import { AppShell, ShellFallback } from "./app-shell.tsx";
 import { LegacyPdfRedirect } from "./legacy-redirect.tsx";
+import { prefetchContestsOnIntent } from "./prefetch-contests.ts";
 import { RouteError } from "./route-error.tsx";
 
 type Page = () => Promise<{ readonly Component: React.ComponentType }>;
@@ -155,6 +159,23 @@ const pageData = (queryClient: QueryClient) => {
   };
 };
 
+/**
+Better Judge is a section of the site, not a page: its screens are declared here, and only their code (with the
+header controls, which come through the route's `handle`) is loaded on entering it. A page of notes loads none of it.
+*/
+const contestsRoute = (): RouteObject => ({
+  children: contestScreens(),
+  lazy: async () => {
+    const [layout, slot] = await Promise.all([
+      import("#web/features/contests/layout.tsx"),
+      import("#web/features/contests/header-slot.tsx"),
+    ]);
+    const handle: TopBarSlotHandle = { topBarSlot: slot.ContestTopBarSlot };
+    return { Component: layout.Component, handle };
+  },
+  path: CONTESTS_SEGMENT,
+});
+
 export const appRoutes = (queryClient: QueryClient): RouteObject[] => {
   const data = pageData(queryClient);
   return [
@@ -162,6 +183,7 @@ export const appRoutes = (queryClient: QueryClient): RouteObject[] => {
       loader: async () => await loadSharedData(queryClient),
       children: [
         { index: true, lazy: async () => await PAGES.home(), loader: data.home },
+        contestsRoute(),
         page("legal", PAGES.legal),
         page("legal/:docId", PAGES.legalDoc, data.legalDoc),
         page(":course", PAGES.course, data.course),
@@ -178,5 +200,7 @@ export const appRoutes = (queryClient: QueryClient): RouteObject[] => {
   ];
 };
 
-export const createAppRouter = (queryClient: QueryClient) =>
-  createBrowserRouter(appRoutes(queryClient), { basename: import.meta.env.BASE_URL });
+export const createAppRouter = (queryClient: QueryClient) => {
+  setContestIntent(prefetchContestsOnIntent);
+  return createBrowserRouter(appRoutes(queryClient), { basename: import.meta.env.BASE_URL });
+};

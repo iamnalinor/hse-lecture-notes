@@ -1,7 +1,8 @@
 import { Suspense, useState } from "react";
 import { Outlet, ScrollRestoration, useLocation, useNavigation } from "react-router";
 
-import { isDocumentPath } from "#web/domain/paths.ts";
+import { isContestPath, isDocumentPath } from "#web/domain/paths.ts";
+import { CaptchaHost } from "#web/shared/captcha/captcha-host.tsx";
 import { BackBar } from "#web/shared/layout/back-bar.tsx";
 import { SiteFooter } from "#web/shared/layout/site-footer.tsx";
 import { TopBar } from "#web/shared/layout/top-bar.tsx";
@@ -25,6 +26,7 @@ export const ShellFallback = () => (
       <Skeleton pathname={useLocation().pathname} />
     </main>
     <SiteFooter />
+    <CaptchaHost />
     {/* The header's chat button works meanwhile, so its panel must be here too. When the page mounts, this
     panel unmounts: drafts survive (module store), but an open panel or a running answer does not (context/debt.md). */}
     <LazyChat />
@@ -53,7 +55,11 @@ export const AppShell = () => {
   const location = useLocation();
   const navigation = useNavigation();
   const pending = navigation.location?.pathname;
-  const isSwitching = pending !== undefined && pending !== location.pathname;
+  // Inside the contests section the screens show their own loading states: the page stays until the next one is ready.
+  const isSwitching =
+    pending !== undefined &&
+    pending !== location.pathname &&
+    !(isContestPath(pending) && isContestPath(location.pathname));
   const isEntryPage = useIsEntryPage(location.pathname);
   usePageHead(location.pathname);
   useUpdateOnNavigation();
@@ -80,7 +86,10 @@ export const AppShell = () => {
         {isSwitching ? (
           <Skeleton pathname={pending} />
         ) : (
-          <Suspense fallback={<Skeleton pathname={location.pathname} />} key={location.pathname}>
+          <Suspense
+            fallback={<Skeleton pathname={location.pathname} />}
+            key={isContestPath(location.pathname) ? "contests" : location.pathname}
+          >
             <div data-page={isEntryPage ? "entry" : ""}>
               <Outlet />
             </div>
@@ -89,6 +98,7 @@ export const AppShell = () => {
       </main>
       <SiteFooter />
       <BackBar />
+      <CaptchaHost />
       <LazyChat />
       <ScrollRestoration storageKey={SCROLL_POSITIONS_KEY} />
     </div>

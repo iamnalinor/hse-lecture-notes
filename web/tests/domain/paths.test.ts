@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { currentMarkdownUrl, isDocumentPath, isOtherPage } from "#web/domain/paths.ts";
+import {
+  contestIdOf,
+  currentMarkdownUrl,
+  isContestPath,
+  isDocumentPath,
+  isOtherPage,
+} from "#web/domain/paths.ts";
 
 describe("isDocumentPath", () => {
   it.each([
@@ -11,8 +17,33 @@ describe("isDocumentPath", () => {
     ["/algebra/kr1", true],
     ["/calculus/colloq1", true],
     ["/algebra/04_sep23_determinant_properties", true],
+    ["/ejudge/login", false],
+    ["/ejudge/2401", false],
   ])("%s → %s", (pathname, expected) => {
     expect(isDocumentPath(pathname)).toBe(expected);
+  });
+});
+
+describe("contests section paths", () => {
+  it.each([
+    ["/ejudge", true],
+    ["/ejudge/", true],
+    ["/ejudge/2401/runs", true],
+    ["/", false],
+    ["/algebra/theory", false],
+    ["/ejudges", false],
+  ])("isContestPath(%s) → %s", (pathname, expected) => {
+    expect(isContestPath(pathname)).toBe(expected);
+  });
+
+  it.each([
+    ["/ejudge", undefined],
+    ["/ejudge/login", undefined],
+    ["/ejudge/2401", "2401"],
+    ["/ejudge/2401/runs/5", "2401"],
+    ["/algebra/theory", undefined],
+  ])("contestIdOf(%s) → %s", (pathname, expected) => {
+    expect(contestIdOf(pathname)).toBe(expected);
   });
 });
 

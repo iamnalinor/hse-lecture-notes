@@ -2,7 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 
 import { pageSeoQuery } from "#web/api/queries.ts";
-import { pageUrl, routeOf, type SitePage } from "#web/domain/seo.ts";
+import { isContestPath } from "#web/domain/paths.ts";
+import { pageUrl, routeOf, SITE_NAME, type SitePage } from "#web/domain/seo.ts";
 
 type PageMetadata = Pick<SitePage, "created" | "keywords" | "modified">;
 
@@ -50,6 +51,46 @@ export const setErrorPageHead = (): void => {
   setMeta("name", "robots", "noindex");
 };
 
+const syncHead = (
+  pathname: string,
+  index: Readonly<Record<string, PageMetadata>> | undefined,
+): void => {
+  const route = routeOf(pathname);
+  const url = pageUrl(route);
+  const canonical = document.querySelector('link[rel="canonical"]');
+  const seo = index?.[route];
+  if (index !== undefined || canonical?.getAttribute("href") !== url) {
+    setSearchMetadata(seo);
+  }
+
+  const noindex = document.querySelector('meta[name="robots"][content="noindex"]');
+  if (noindex !== null) {
+    noindex.remove();
+    ensureTag('link[rel="canonical"]', "link", { rel: "canonical" }).setAttribute("href", url);
+    ensureTag('meta[property="og:url"]', "meta", { property: "og:url" }).setAttribute(
+      "content",
+      url,
+    );
+    return;
+  }
+  canonical?.setAttribute("href", url);
+  document.querySelector('meta[property="og:url"]')?.setAttribute("content", url);
+};
+
+/** Sessions and solutions are private: the contests section is neither indexed nor given a canonical address. */
+const useContestHead = (isContests: boolean): void => {
+  useEffect(() => {
+    if (!isContests) {
+      return;
+    }
+    setErrorPageHead();
+    document.title = `Контесты — ${SITE_NAME}`;
+    return () => {
+      document.title = SITE_NAME;
+    };
+  }, [isContests]);
+};
+
 /**
 Keeps the address, dates and keywords of the open page in the head. Page shells carry
 these tags (`spa-fallback.ts`), but the service worker can return the home shell, and in-app links
@@ -59,26 +100,11 @@ of a not-found page.
 */
 export const usePageHead = (pathname: string): void => {
   const { data: index } = useQuery(pageSeoQuery);
+  const isContests = isContestPath(pathname);
+  useContestHead(isContests);
   useEffect(() => {
-    const route = routeOf(pathname);
-    const url = pageUrl(route);
-    const canonical = document.querySelector('link[rel="canonical"]');
-    const seo = index?.[route];
-    if (index !== undefined || canonical?.getAttribute("href") !== url) {
-      setSearchMetadata(seo);
+    if (!isContests) {
+      syncHead(pathname, index);
     }
-
-    const noindex = document.querySelector('meta[name="robots"][content="noindex"]');
-    if (noindex !== null) {
-      noindex.remove();
-      ensureTag('link[rel="canonical"]', "link", { rel: "canonical" }).setAttribute("href", url);
-      ensureTag('meta[property="og:url"]', "meta", { property: "og:url" }).setAttribute(
-        "content",
-        url,
-      );
-      return;
-    }
-    canonical?.setAttribute("href", url);
-    document.querySelector('meta[property="og:url"]')?.setAttribute("content", url);
-  }, [index, pathname]);
+  }, [index, isContests, pathname]);
 };

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, render, renderHook, waitFor } from "@testing-library/react";
 import { MemoryRouter, useNavigate } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -18,6 +18,7 @@ import {
 import { readStoredAuth, saveDegraded } from "#web/api/chat/storage.ts";
 import { type ActiveChatStream, openChatMessageStream } from "#web/api/chat/stream.ts";
 import { cancelActiveTurnstile } from "#web/api/chat/widgets.ts";
+import { CaptchaHost } from "#web/shared/captcha/captcha-host.tsx";
 import { postChatLaunch } from "#web/shared/chat/launch-store.ts";
 import { ChatProvider, useChat } from "#web/shared/chat/session/context.tsx";
 import { makeAssistantMsg, makeUserMsg } from "#web/shared/chat/stream/helpers.ts";
@@ -196,6 +197,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 it("discards another account's late history after a storage event", async () => {
@@ -398,6 +400,8 @@ it("keeps the guest draft on login and clears it when switching between accounts
     tier: "student",
     user: { id: 1, name: "one" },
   });
+  vi.stubEnv("VITE_CHAT_API_URL", "https://example.test");
+  render(<CaptchaHost />);
   const chat = mount();
   act(() => {
     chat.current.toggle();

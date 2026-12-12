@@ -7,6 +7,7 @@ import { COURSE_DOC_BUTTONS } from "#web/domain/course-docs.ts";
 import { dayMonth } from "#web/domain/dates.ts";
 import { latestLecture } from "#web/domain/lectures.ts";
 import { paths } from "#web/domain/paths.ts";
+import { ContestLink } from "#web/shared/layout/contest-link.tsx";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY } from "#web/shared/ui/button.ts";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
 import { useToday } from "#web/shared/ui/today.ts";
@@ -53,6 +54,9 @@ export const Component = () => {
             <Link className={BUTTON_SECONDARY} to={paths.program(info.id)}>
               {COURSE_DOC_BUTTONS.program}
             </Link>
+          )}
+          {info.id === "aiya" && (
+            <ContestLink className={BUTTON_SECONDARY}>Контесты · ejudge</ContestLink>
           )}
         </nav>
         <PrepRow course={info.id} preps={preps} today={today} />

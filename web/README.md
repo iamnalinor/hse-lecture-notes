@@ -16,28 +16,16 @@ bun run test         # vitest + testing-library (не `bun test`: это вст�
 bun run build        # dist/ (+ 404.html и копии оболочки по страницам для GitHub Pages, sw.js и offline-manifest.json)
 ```
 
-## Better Judge локально
+## Better Judge (раздел `/ejudge`)
 
-Собери архив в репозитории Better Judge. Пока [PR #10](https://github.com/iamnalinor/better-judge/pull/10) открыт, используй его ветку `bj/S2-11a-publish`. После слияния команда `verify-pack` будет доступна на `main`.
+Раздел контестов — часть сайта: тот же хедер и тема, переходы без перезагрузки, сессия живёт до закрытия вкладки. Пакет `@iamnalinor/better-judge` ставится из GitHub Packages (`.npmrc` направляет `@iamnalinor` в реестр; для установки нужен `NODE_AUTH_TOKEN` с доступом на чтение пакета), версия закреплена точно в `package.json` и `bun.lock`.
 
-Для сборки и проверки архива используй Node.js 24 и Bun версии из `.bun-version` Better Judge. Команда `verify-pack` проверяет установку архива в чистых проектах.
-
-```bash
-bun install --frozen-lockfile
-bunx playwright install chromium
-bun run build
-bun run verify-pack /tmp/better-judge.tgz
-```
-
-В отдельном рабочем дереве HSE установи полученный архив из каталога `web/`.
-
-```bash
-bun add --exact /tmp/better-judge.tgz
-```
-
-Импортируй нужный подпуть, например `@iamnalinor/better-judge/contract`. Для UI добавь в стили хоста `@import "@iamnalinor/better-judge/ui/source.css";` в блок импортов Tailwind. Перед повторной установкой пересобранного архива удали локальную зависимость командой `bun remove @iamnalinor/better-judge`. Изменения `package.json` и `bun.lock` от установки архива оставь в рабочем дереве.
-
-После появления опубликованной alpha и раздела контестов зафиксируй точную версию в `package.json` и `bun.lock`. `.npmrc` направляет запросы для `@iamnalinor` в GitHub Packages. Для установки из реестра передай через `NODE_AUTH_TOKEN` токен с доступом на чтение пакета. Локальному архиву токен не нужен.
+- **Ни байта на страницах конспектов.** Статически импортирует пакет только `src/features/contests/` и только внутри ленивых чанков; в роутере объявлены лишь пути экранов (`features/contests/routes.ts`, тест сверяет их с `createContestRoutes` пакета). Чанки Better Judge и Monaco лежат в `assets/bj/`, их стили (`contests.css`) тоже; service worker не кладёт `assets/bj/**` в `precache`, а `bj/**` (раннер, libcurl) вообще не в манифесте. Манифесты раннера (`bj/runner/*.json`, `sandbox.html`) воркер всегда перепроверяет, иначе устаревший манифест указал бы на части, которых нет в новом деплое.
+- **Слот хедера.** Маршрут `ejudge` кладёт в `handle.topBarSlot` компонент с контролами раздела; `TopBar` (`shared/layout`) читает его через `useMatches()` и ничего не знает о `features/`. Приложение `ContestApp` — один на страницу (`features/contests/app.ts`), общий для слота и экранов; `QueryClient` — сайта. Диалог повторного входа рисует только провайдер экранов.
+- **Входы.** Ссылка `ejudge` в хедере (на телефоне — отдельная кнопка рядом с поиском) и кнопка на странице курса АиАЯ. Наведение, фокус и касание качают чанки раздела и Monaco, но не раннер.
+- **Ассеты.** `bun run build` копирует libcurl (`assets:curl`) и раннер (`assets:runner`, `better-judge-runner copy-assets`; SDK кэшируется в `web/.cache/wasi-sdk`) в `public/bj/` (в `.gitignore`), пути строятся от `BASE_URL`. Части раннера — сжатые `.gz`, их нужно отдавать как двоичные файлы без `Content-Encoding`: dev-сервер и `vite preview` делают это плагином `runnerStatic`, на боевом хостинге заголовки проверяют отдельно.
+- **Капча.** Один виджет Turnstile и одно окно (`shared/captcha`) на чат и контесты; allowance приходит cookie, в адресе relay его нет.
+- **Хедер.** Варианты анимации перехода «сайт ↔ раздел» (`?morph=slide|fade|dock`, запоминается на вкладку) лежат в `shared/layout/morph/` и `styles/header-morph.css`; после выбора лишние удаляются.
 
 ## Тесты и конфигурация
 

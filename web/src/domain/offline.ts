@@ -128,3 +128,38 @@ export const pageOf = (scopePath: string, pathname: string): string =>
     .split("/")
     .filter((part) => part !== "")
     .join("/");
+
+/**
+Files of the contests section that keep their name across deploys and name versioned parts (the runner's
+manifests and sandbox page). A stale copy would point at parts a newer deploy no longer serves, so they are
+always revalidated; everything else of Better Judge is named by its hash.
+*/
+export const isRunnerEntry = (scopePath: string, pathname: string): boolean =>
+  /^bj\/runner\/(?:native\.json|python\.json|sandbox\.html)$/u.test(
+    pathname.slice(scopePath.length),
+  );
+
+/** Chunks of Better Judge and its editor (`chunkFileNames` in `vite.config.ts`). */
+export const BETTER_JUDGE_CHUNKS = "assets/bj/";
+
+const SHARED_DATA = new Set([
+  "data/courses.json",
+  "data/curriculum.json",
+  "data/index.json",
+  "data/katex-macros.json",
+  "data/page-seo.json",
+]);
+// Browsers that run service workers all take woff2: the woff/ttf fallbacks of KaTeX are not precached.
+const PRECACHED_ASSET = /^assets\/.+\.(?:css|js|woff2)$/u;
+
+/**
+Files the worker downloads at install: the shell and the shared data. Better Judge's chunks are not among them: a
+reader of the notes may never open the contests. They stay in the manifest, so the worker keeps a chunk after its
+first use only if it is the one this version expects.
+*/
+export const isPrecached = (file: string): boolean =>
+  file === "index.html" ||
+  file === "shell.html" ||
+  file === "favicon.svg" ||
+  SHARED_DATA.has(file) ||
+  (PRECACHED_ASSET.test(file) && !file.startsWith(BETTER_JUDGE_CHUNKS));

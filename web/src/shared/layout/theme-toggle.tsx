@@ -84,6 +84,7 @@ export const ThemeToggle = () => {
     <button
       aria-label={label}
       className="hit-44 relative flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-rule bg-card text-ink hover:bg-wash"
+      data-flip="theme"
       disabled={isSwitching}
       onClick={async (event) => {
         if (switchingRef.current) {

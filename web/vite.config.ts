@@ -1,9 +1,10 @@
-import type { Plugin } from "vite";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import type { Plugin, PreviewServer, ViteDevServer } from "vite";
 
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { renderToString } from "katex";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
@@ -18,6 +19,19 @@ const policyText = readFileSync("../backend/policy.json", "utf8");
 const chatPolicy = z
   .object({ maxQuestionChars: z.number().int().positive() })
   .parse(JSON.parse(policyText));
+
+/** Where Better Judge's code and what it brings (the editor, the runner's engines) comes from, and the section's own. */
+const BETTER_JUDGE_SOURCE =
+  /node_modules\/(?:@iamnalinor\/better-judge|monaco-editor|pyodide|browsercc|@bjorn3)\/|src\/features\/contests\//u;
+
+const isBetterJudge = (paths: readonly string[] | undefined): boolean =>
+  paths?.some((file) => BETTER_JUDGE_SOURCE.test(file.replaceAll("\\", "/"))) ?? false;
+
+/**
+A chunk's stylesheet is named after the chunk and has no source file of its own to tell it by; Monaco's main
+one (`editor.api`) is named after the folder.
+*/
+const betterJudgeChunks = new Set<string>(["editor"]);
 
 const GA_ID = "G-0FYSMRT6KK";
 
@@ -35,6 +49,65 @@ const buildVersion = (): Plugin => ({
       JSON.stringify({ id: BUILD_TIME }),
     );
   },
+});
+
+/**
+Vite takes `.gz` for HTTP compression and sends it with `Content-Encoding: gzip`, so the browser would unpack
+the runner's parts, whose hashes cover the stored bytes. The parts are served as binary files, byte for byte
+(dev server and preview; the production host is checked separately).
+*/
+const RUNNER_PART = /^\/bj\/runner\/(?:native|python)\.[\w.+-]+\.[a-f0-9]{16}\.gz$/u;
+
+const runnerPart = (url: string | undefined, base: string): null | string => {
+  const raw = (url ?? "").split("?", 1)[0] ?? "";
+  const pathname = raw.startsWith(base) ? `/${raw.slice(base.length)}` : raw;
+  return RUNNER_PART.test(pathname) ? pathname : null;
+};
+
+const isPartSent = (request: IncomingMessage, response: ServerResponse, file: string): boolean => {
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- the path matched RUNNER_PART
+  const info = statSync(file, { throwIfNoEntry: false });
+  if (info?.isFile() !== true) {
+    return false;
+  }
+  response.writeHead(200, {
+    "Cache-Control": "no-transform",
+    "Content-Length": info.size,
+    "Content-Type": "application/octet-stream",
+  });
+  if (request.method === "HEAD") {
+    response.end();
+    return true;
+  }
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- the same checked path
+  createReadStream(file)
+    .on("error", (error) => response.destroy(error))
+    .pipe(response);
+  return true;
+};
+
+const serveRunner = (server: PreviewServer | ViteDevServer, directory: string): void => {
+  server.middlewares.use((request, response, next) => {
+    const pathname = runnerPart(request.url, server.config.base);
+    const isRead = request.method === "GET" || request.method === "HEAD";
+    if (
+      pathname === null ||
+      !isRead ||
+      !isPartSent(request, response, path.join(directory, pathname))
+    ) {
+      next();
+    }
+  });
+};
+
+const runnerStatic = (): Plugin => ({
+  configurePreviewServer: (server) => {
+    serveRunner(server, path.resolve(server.config.root, server.config.build.outDir));
+  },
+  configureServer: (server) => {
+    serveRunner(server, server.config.publicDir);
+  },
+  name: "better-judge-runner-static",
 });
 
 /** Google Analytics only in the production build: `bun dev` and tests do not count as visits. */
@@ -95,14 +168,49 @@ export default defineConfig(({ isSsrBuild = false }) => ({
   server: { watch: { ignored: ["**/playwright-report/**", "**/test-results/**"] } },
   // GitHub Pages serves the project site from /<repo>/ (the deploy workflow sets BASE_PATH).
   base: process.env["BASE_PATH"] ?? "/",
-  build: { copyPublicDir: !isSsrBuild, chunkSizeWarningLimit: 700, sourcemap: false },
+  build: {
+    copyPublicDir: !isSsrBuild,
+    chunkSizeWarningLimit: 700,
+    sourcemap: false,
+    rolldownOptions: {
+      output: {
+        // Better Judge, its editor and runner glue live apart from the notes' chunks, so the service worker
+        // can leave them out of the precache (scripts/build-sw.ts).
+        assetFileNames: (asset) =>
+          isBetterJudge(asset.originalFileNames) ||
+          asset.names.some((name) => betterJudgeChunks.has(name.replace(/\.css$/u, "")))
+            ? "assets/bj/[name]-[hash][extname]"
+            : "assets/[name]-[hash][extname]",
+        chunkFileNames: (chunk) => {
+          if (!isBetterJudge(chunk.moduleIds)) {
+            return "assets/[name]-[hash].js";
+          }
+          betterJudgeChunks.add(chunk.name);
+          return "assets/bj/[name]-[hash].js";
+        },
+      },
+    },
+  },
+  // The runner's sandbox and Monaco start module workers.
+  worker: {
+    format: "es" as const,
+    // Every worker of the site (the relay's, the editor's) belongs to the contests section.
+    rolldownOptions: { output: { entryFileNames: "assets/bj/[name]-[hash].js" } },
+  },
+  optimizeDeps: { exclude: ["@iamnalinor/better-judge"] },
   define: {
     "import.meta.env.BUILD_TIME": JSON.stringify(isSsrBuild ? clientBuildTime() : BUILD_TIME),
     CHAT_DEFAULT_QUESTION_LIMIT: JSON.stringify(chatPolicy.maxQuestionChars),
     HOME_STATEMENTS: JSON.stringify(countStatements()),
     HOME_MATH_HTML: JSON.stringify(homeMathHtml),
   },
-  plugins: [react(), tailwindcss(), !isSsrBuild && analytics(), !isSsrBuild && buildVersion()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    !isSsrBuild && analytics(),
+    !isSsrBuild && buildVersion(),
+    runnerStatic(),
+  ],
   resolve: {
     alias: {
       ...(isSsrBuild && {

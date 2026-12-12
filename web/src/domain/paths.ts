@@ -1,7 +1,11 @@
 const withHash = (path: string, hash: string | undefined): string =>
   hash === undefined ? path : `${path}#${hash}`;
 
+/** The contests section lives under one fixed first segment; no course takes this id. */
+export const CONTESTS_SEGMENT = "ejudge";
+
 export const paths = {
+  contests: (): string => `/${CONTESTS_SEGMENT}/`,
   course: (course: string): string => `/${course}/`,
   home: (): string => "/",
   lecture: (course: string, weekId: string, hash?: string): string =>
@@ -17,11 +21,22 @@ export const paths = {
 export const pdfFile = (course: string, docId: string): string =>
   `${course}_${docId.replaceAll("-", "_")}.pdf`;
 
-/** Lecture, theory, program and prep pages read a document (TOC + text); the rest are lists. */
-export const isDocumentPath = (pathname: string): boolean => {
-  const parts = pathname.split("/").filter((part) => part !== "");
-  return parts.length === 2;
+const segmentsOf = (pathname: string): string[] =>
+  pathname.split("/").filter((part) => part !== "");
+
+/** The Better Judge section: `/ejudge` and everything below it. */
+export const isContestPath = (pathname: string): boolean =>
+  segmentsOf(pathname)[0] === CONTESTS_SEGMENT;
+
+/** The contest a section screen is about: `/ejudge/<contest>/…`; the catalog and the login have none. */
+export const contestIdOf = (pathname: string): string | undefined => {
+  const [, id] = segmentsOf(pathname);
+  return id !== "login" && isContestPath(pathname) ? id : undefined;
 };
+
+/** Lecture, theory, program and prep pages read a document (TOC + text); the rest are lists. */
+export const isDocumentPath = (pathname: string): boolean =>
+  segmentsOf(pathname).length === 2 && !isContestPath(pathname);
 
 const trimSlashes = (pathname: string): string =>
   pathname

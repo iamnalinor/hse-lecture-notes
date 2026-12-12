@@ -7,6 +7,7 @@ Documents are cached on demand, and background download requests use a lower pri
 import {
   BACKGROUND_HEADER,
   cacheNames,
+  isRunnerEntry,
   knownPages,
   MANIFEST_PATH,
   type OfflineManifest,
@@ -316,20 +317,25 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(activate());
 });
 
+const isServed = (request: Request, url: URL): boolean =>
+  url.origin === SCOPE.origin &&
+  url.pathname.startsWith(SCOPE.pathname) &&
+  request.method === "GET" &&
+  !url.pathname.endsWith(".pdf") &&
+  !url.pathname.startsWith("/v1/");
+
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   const url = new URL(request.url);
-  const isInScope = url.origin === SCOPE.origin && url.pathname.startsWith(SCOPE.pathname);
-  if (
-    !isInScope ||
-    request.method !== "GET" ||
-    url.pathname.endsWith(".pdf") ||
-    url.pathname.startsWith("/v1/")
-  ) {
+  if (!isServed(request, url)) {
     return;
   }
   if (request.mode === "navigate") {
     event.respondWith(serveNavigation(event));
+    return;
+  }
+  if (isRunnerEntry(SCOPE.pathname, url.pathname)) {
+    event.respondWith(fetch(request, { cache: "no-cache" }));
     return;
   }
   const key = `${url.origin}${url.pathname}`;

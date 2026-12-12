@@ -1,0 +1,4 @@
+/* The section's own stylesheet: the notes never load it. Tokens and the theme come from the site's. */
+@reference "../../styles/app.css";
+@import "@iamnalinor/better-judge/ui/source.css";
+@tailwind utilities;

@@ -7,6 +7,8 @@ import {
   countSavedDocs,
   fileWeight,
   isDocFresh,
+  isPrecached,
+  isRunnerEntry,
   knownPages,
   missingDocFiles,
   type OfflineManifest,
@@ -140,4 +142,34 @@ it("keeps persistent caches and staging cleanup separate for overlapping registr
       `${own.stagePrefix}same-version`,
     ]);
   }
+});
+
+describe("isPrecached", () => {
+  it.each([
+    ["index.html", true],
+    ["assets/index-AbC123.js", true],
+    ["assets/runtime-AbC123.css", true],
+    ["data/courses.json", true],
+    ["assets/bj/layout-AbC123.js", false],
+    ["assets/bj/editor-AbC123.css", false],
+    ["assets/bj/worker-AbC123.js", false],
+    ["bj/runner/native.json", false],
+    ["bj/curl/libcurl.wasm", false],
+    ["data/algebra/01/fragment.html", false],
+  ])("%s → %s", (file, expected) => {
+    expect(isPrecached(file)).toBe(expected);
+  });
+});
+
+describe("isRunnerEntry", () => {
+  it.each([
+    ["/base/", "/base/bj/runner/native.json", true],
+    ["/base/", "/base/bj/runner/python.json", true],
+    ["/", "/bj/runner/sandbox.html", true],
+    ["/", "/bj/runner/native.clang.wasm.44ff9b2d2cf99595.gz", false],
+    ["/", "/bj/curl/libcurl.mjs", false],
+    ["/", "/data/courses.json", false],
+  ])("%s %s → %s", (scope, pathname, expected) => {
+    expect(isRunnerEntry(scope, pathname)).toBe(expected);
+  });
 });
