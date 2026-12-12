@@ -11,7 +11,9 @@ import { CONTESTS_SEGMENT } from "#web/domain/paths.ts";
 
 import type { WsproxyTransport } from "./wsproxy/contract.ts";
 
+import { acceptedSessions } from "./accepted-sessions.ts";
 import { contestInstance, devDefaultContestId } from "./instance.ts";
+import { createSavedSessions } from "./saved-sessions.ts";
 import { createContestTransport } from "./transport.ts";
 
 /** The screens and the header controls link inside the section relative to this base. */
@@ -19,6 +21,7 @@ export const contestRouter = reactRouterAdapter(`/${CONTESTS_SEGMENT}`);
 
 type Runtime = {
   readonly app: ContestApp;
+  readonly restore: () => Promise<void>;
   readonly runner: LocalRunner;
   readonly transport: WsproxyTransport;
 };
@@ -42,22 +45,65 @@ const create = (queryClient: QueryClient): Runtime => {
   const transport = createContestTransport();
   const runner = createRunner({ assetsBaseUrl: `${import.meta.env.BASE_URL}bj/runner/` });
   const defaultContestId = devDefaultContestId();
-  const app = createContestApp({
+  const instance = contestInstance();
+  const saved = createSavedSessions(instance);
+  const snapshots = acceptedSessions(saved.remember);
+  const provider = createEjudgeProvider({
+    transport,
+    rememberSession: (snapshot) => {
+      snapshots.stage(snapshot);
+    },
+  });
+  const base = createContestApp({
     ...(defaultContestId !== undefined && { defaultContestId }),
     credentials: passwordCredentialStore(),
-    instance: contestInstance(),
-    provider: createEjudgeProvider({ transport }),
+    instance,
+    provider,
     queryClient,
     runner,
   });
-  return { app, runner, transport };
+  const unsubscribe = snapshots.observe(base);
+  const app: ContestApp = {
+    ...base,
+    dispose: () => {
+      unsubscribe();
+      base.dispose();
+    },
+    logout: async (ref, signal) => {
+      saved.clear(ref);
+      await base.logout(ref, signal);
+    },
+    logoutAll: async (signal) => {
+      saved.clear();
+      await base.logoutAll(signal);
+    },
+  };
+  const restore = async (): Promise<void> => {
+    const signal = AbortSignal.timeout(15_000);
+    await Promise.all(
+      saved.load().map(async (snapshot) => {
+        try {
+          const session = await provider.restoreSession(snapshot, signal);
+          if (state.runtime?.app === app && !signal.aborted) {
+            app.setSession(session);
+          }
+        } catch (error) {
+          if (isProviderError(error) && error.kind === "sessionExpired") {
+            saved.forgetExpired(snapshot);
+          }
+        }
+      }),
+    );
+  };
+  let pending: Promise<void> | undefined;
+  return { app, restore: () => (pending ??= restore()), runner, transport };
 };
 
 /**
 One app for the page's whole life: the header's controls and the screens are under one provider, so a session
 survives leaving the section and coming back. `queryClient` is the site's; the first one passed is kept.
 */
-export const getContestApp = (queryClient: QueryClient): ContestApp => {
+export const getContestRuntime = (queryClient: QueryClient): Runtime => {
   if (state.runtime === undefined) {
     state.runtime = create(queryClient);
     globalThis.addEventListener("pagehide", (event) => {
@@ -67,7 +113,7 @@ export const getContestApp = (queryClient: QueryClient): ContestApp => {
       }
     });
   }
-  return state.runtime.app;
+  return state.runtime;
 };
 
 if (import.meta.hot !== undefined) {

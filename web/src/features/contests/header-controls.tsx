@@ -32,7 +32,7 @@ const Into = ({
   return element === null ? null : createPortal(children, element);
 };
 
-const TABS_PHONE = "-ml-2 scrollbar-none overflow-x-auto overflow-y-hidden sm:-ml-3";
+const TABS_PHONE = "-ml-2 shrink-0 sm:-ml-3 max-sm:[&_a]:px-1.5 max-[360px]:[&_a]:px-1";
 const TABS_WIDE = "@3xl:col-start-2 @3xl:row-start-1";
 
 /** The contest's id, the way every screen of the section has it in the path: `/ejudge/<id>/…`. */
@@ -112,7 +112,11 @@ export const HeaderControls = ({
           </Into>
           <Into slot="row2">
             <ContestNavTabs className={TABS_PHONE} {...idProps} />
-            <DeadlineBadge className="flex" compact {...idProps} />
+            <DeadlineBadge
+              className="flex min-w-0 shrink! text-right text-balance whitespace-normal! max-[400px]:[&_svg]:hidden"
+              compact
+              {...idProps}
+            />
           </Into>
           <Into slot="deadline">
             <HeaderItem className="hidden items-center @3xl:flex" name="deadline">

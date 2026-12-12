@@ -14,13 +14,13 @@ for (const route of PAGES) {
       }
     });
     page.on("pageerror", (error) => {
-      if (HYDRATION.test(error.message)) {
-        problems.push(error.message);
-      }
+      problems.push(error.message);
     });
+    await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
     await page.goto(route);
-    await page.locator("[data-site-header]").waitFor();
-    await page.waitForLoadState("networkidle");
+    const header = page.locator("[data-site-header]");
+    await header.getByRole("button", { name: "Темная тема" }).click();
+    await expect(header.getByRole("button", { name: "Светлая тема" })).toBeVisible();
     expect(problems).toEqual([]);
   });
 }

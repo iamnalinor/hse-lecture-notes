@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 
+import { lazy, Suspense } from "react";
 import {
   createBrowserRouter,
   type LoaderFunctionArgs,
@@ -158,13 +159,25 @@ const pageData = (queryClient: QueryClient) => {
   };
 };
 
-/**
-Better Judge is a section of the site, not a page: its screens are declared here and only their code is loaded,
-with the section's frame, on entering it. A page of notes loads none of it.
-*/
+// Commit the URL immediately so Back can interrupt even a cold first visit.
+const ContestLayout = lazy(async () => {
+  const { Component } = await import("#web/features/contests/layout.tsx");
+  return { default: Component };
+});
+
 const contestsRoute = (): RouteObject => ({
   children: contestScreens(),
-  lazy: async () => await import("#web/features/contests/layout.tsx"),
+  element: (
+    <Suspense
+      fallback={
+        <p className="p-6 text-muted" role="status">
+          Загружаем контесты…
+        </p>
+      }
+    >
+      <ContestLayout />
+    </Suspense>
+  ),
   path: CONTESTS_SEGMENT,
 });
 

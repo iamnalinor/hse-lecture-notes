@@ -12,7 +12,6 @@ export type TurnstileApi = {
   render: (
     container: HTMLElement,
     options: {
-      readonly action: string;
       readonly appearance: "interaction-only";
       readonly "before-interactive-callback": () => void;
       readonly "after-interactive-callback": () => void;
@@ -72,7 +71,6 @@ export class ManagedTurnstile {
     this.hooks = config.hooks;
     this.container = container;
     this.widgetId = api.render(container, {
-      action: "chat_allowance",
       appearance: "interaction-only",
       execution: "render",
       "refresh-expired": "auto",
