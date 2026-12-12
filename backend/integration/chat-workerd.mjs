@@ -192,7 +192,7 @@ try {
   assert.equal((await request("/v1/health")).status, 200);
   const db = await mf.getD1Database("DB");
   for (const name of (await readdir("migrations")).filter((n) => n.endsWith(".sql")).sort()) {
-    if (name === "0007_chat_retention.sql") {
+    if (name === "0006_chat_retention_and_lookup.sql") {
       await db
         .prepare(`INSERT INTO service_config(key,value_json,updated_at)
         VALUES ('policy','{"archiveAfterDays":30,"custom":42}',0)`)

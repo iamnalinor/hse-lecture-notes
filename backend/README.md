@@ -95,7 +95,7 @@ bun run deploy
 
 ### Chat retention
 
-Migration 0007 preserves unrelated policy settings and leaves `archiveEnabled`
+Migration 0006 preserves unrelated policy settings and leaves `archiveEnabled`
 false. Without `ARCHIVE_BUCKET` the daily cron logs `archive_skipped_no_bucket`
 and keeps all data. To preview retention, bind a private R2 bucket in
 `r2_buckets` and keep the flag false. The cron logs `archive_dry_run` with
