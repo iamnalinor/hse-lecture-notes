@@ -8,7 +8,6 @@ import { ChatToggleButton } from "#web/shared/chat/panel/toggle-button.tsx";
 import { HeaderSearch } from "#web/shared/search/header-search.tsx";
 
 import { BjGlyph, BjMark, BjWordmark, SiteMark } from "./bj-brand.tsx";
-import { showContestsIntent } from "./contests-intent.ts";
 import { CoursesMenu } from "./courses-menu.tsx";
 import { headerSlotRef, useIsHeaderContestOpen } from "./header-slots.ts";
 import { ThemeToggle } from "./theme-toggle.tsx";
@@ -60,9 +59,6 @@ const ContestsLink = () => (
     aria-label="ejudge"
     className="ai-head-btn hit-44 relative no-underline"
     data-contests-link=""
-    onFocus={showContestsIntent}
-    onPointerEnter={showContestsIntent}
-    onTouchStart={showContestsIntent}
     to={paths.contests()}
   >
     <span

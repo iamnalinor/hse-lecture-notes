@@ -26,11 +26,9 @@ import { findLegalDoc, LEGAL_SCOPE } from "#web/domain/legal.ts";
 import { CONTESTS_SEGMENT, paths } from "#web/domain/paths.ts";
 import { PREP_IDS } from "#web/domain/preps.ts";
 import { contestScreens } from "#web/features/contests/routes.ts";
-import { setContestsIntent } from "#web/shared/layout/contests-intent.ts";
 
 import { AppShell, ShellFallback } from "./app-shell.tsx";
 import { LegacyPdfRedirect } from "./legacy-redirect.tsx";
-import { prefetchContests } from "./prefetch-contests.ts";
 import { RouteError } from "./route-error.tsx";
 
 type Page = () => Promise<{ readonly Component: React.ComponentType }>;
@@ -195,7 +193,5 @@ export const appRoutes = (queryClient: QueryClient): RouteObject[] => {
   ];
 };
 
-export const createAppRouter = (queryClient: QueryClient) => {
-  setContestsIntent(prefetchContests);
-  return createBrowserRouter(appRoutes(queryClient), { basename: import.meta.env.BASE_URL });
-};
+export const createAppRouter = (queryClient: QueryClient) =>
+  createBrowserRouter(appRoutes(queryClient), { basename: import.meta.env.BASE_URL });

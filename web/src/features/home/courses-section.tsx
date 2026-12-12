@@ -6,7 +6,6 @@ import { COURSES } from "#web/domain/courses.ts";
 import { LEGAL_TITLE } from "#web/domain/legal.ts";
 import { paths } from "#web/domain/paths.ts";
 import { plural } from "#web/domain/text.ts";
-import { showContestsIntent } from "#web/shared/layout/contests-intent.ts";
 import { ArrowUpRightIcon } from "#web/shared/ui/icons.tsx";
 
 import { CourseCard } from "./course-card.tsx";
@@ -40,7 +39,7 @@ export const CoursesSection = ({ lectures, legalCount = 0, preps, today }: Props
           {plural(legalCount, ["документ", "документа", "документов"])}
         </ResourceLink>
       )}
-      <ResourceLink onIntent={showContestsIntent} title="ejudge" to={paths.contests()}>
+      <ResourceLink title="ejudge" to={paths.contests()}>
         Контесты по АиАЯ, задачи, посылки и результаты
       </ResourceLink>
     </div>
@@ -49,21 +48,16 @@ export const CoursesSection = ({ lectures, legalCount = 0, preps, today }: Props
 
 function ResourceLink({
   children,
-  onIntent,
   title,
   to,
 }: {
   readonly children: React.ReactNode;
-  readonly onIntent?: () => void;
   readonly title: string;
   readonly to: string;
 }) {
   return (
     <Link
       className="group flex items-center justify-between gap-4 rounded-xl border border-rule bg-card px-4.5 py-4 text-ink no-underline transition-colors hover:bg-wash/50 sm:px-5.5 sm:py-4.5"
-      onFocus={onIntent}
-      onPointerEnter={onIntent}
-      onTouchStart={onIntent}
       to={to}
     >
       <span className="min-w-0">

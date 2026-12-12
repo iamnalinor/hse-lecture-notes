@@ -3,6 +3,7 @@ import {
   ContestAppProvider,
   ErrorPanel,
   LAYOUT_PAGE,
+  preloadMonaco,
   Toaster,
 } from "@iamnalinor/better-judge/ui";
 import { useQueryClient } from "@tanstack/react-query";
@@ -46,6 +47,7 @@ export const Component = () => {
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     // The browser check is ready before the first request needs an allowance; none is asked for here.
+    preloadMonaco();
     warmupChatWidgets(getChatEnvConfig().turnstileSiteKey, captchaHooks);
     let isActive = true;
     const start = async (): Promise<void> => {

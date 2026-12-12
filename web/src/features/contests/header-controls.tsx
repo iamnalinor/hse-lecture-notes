@@ -4,7 +4,6 @@ import {
   contestHref,
   ContestNavTabs,
   ContestProgressBadge,
-  preloadMonaco,
   useContestApp,
   useContestStatusQuery,
 } from "@iamnalinor/better-judge/ui";
@@ -53,8 +52,6 @@ const Crumb = ({ contestId, status }: { readonly contestId: string; readonly sta
       <span className="flex min-w-0 items-baseline gap-2 text-subhead">
         <Link
           className="flex min-w-0 items-baseline gap-2 rounded-md transition-opacity hover:opacity-75"
-          onFocus={preloadMonaco}
-          onMouseEnter={preloadMonaco}
           title={status.scoreSystem === undefined ? status.title : `${status.title} · ${scoring}`}
           to={contestHref.problem(contestRouter.basePath, contestId)}
         >

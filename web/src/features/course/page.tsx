@@ -8,7 +8,6 @@ import { dayMonth } from "#web/domain/dates.ts";
 import { latestLecture } from "#web/domain/lectures.ts";
 import { paths } from "#web/domain/paths.ts";
 import { BjGlyph } from "#web/shared/layout/bj-brand.tsx";
-import { showContestsIntent } from "#web/shared/layout/contests-intent.ts";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY } from "#web/shared/ui/button.ts";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
 import { useToday } from "#web/shared/ui/today.ts";
@@ -72,13 +71,7 @@ export const Component = () => {
 /** Way into the contests section from the course the contests belong to. */
 function ContestsLink() {
   return (
-    <Link
-      className={`${BUTTON_SECONDARY} ml-auto gap-2`}
-      onFocus={showContestsIntent}
-      onPointerEnter={showContestsIntent}
-      onTouchStart={showContestsIntent}
-      to={paths.contests()}
-    >
+    <Link className={`${BUTTON_SECONDARY} ml-auto gap-2`} to={paths.contests()}>
       <span className="size-4">
         <BjGlyph />
       </span>
