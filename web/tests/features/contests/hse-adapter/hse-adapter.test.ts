@@ -456,6 +456,73 @@ test("shares the resolved group across variants and standings and uses only publ
   await expect(decorated.runs({})).resolves.toMatchObject([{ verdict: { kind: "WA" } }]);
 });
 
+test("reloads an expired group on the next visit and shares the new variant and results", async () => {
+  const hour = 60 * 60 * 1000;
+  const now = vi.spyOn(Date, "now").mockReturnValue(0);
+  try {
+    const pages = { "/hse/261/": groupPage(scheduleRow("Тестов А. Б.", [["7", "ok_0"]])) };
+    const { adapter, context, session, requestPaths } = setup(pages);
+    const open = () => adapter.decorate(session, context);
+    const first = open();
+    await expect(first.variant?.load(undefined, problems)).resolves.toEqual(["1"]);
+    await expect(first.standings?.load(undefined, problems)).resolves.toMatchObject({
+      rows: [{ solved: 1 }],
+    });
+
+    pages["/hse/261/"] = groupPage(scheduleRow("Тестов А. Б.", [["8", "rj_0"]]));
+    now.mockReturnValue(hour - 1);
+    expect(adapter.isGroupExpired(instance, user)).toBe(false);
+    await expect(open().variant?.load(undefined, problems)).resolves.toEqual(["1"]);
+    now.mockReturnValue(hour);
+    expect(adapter.isGroupExpired(instance, user)).toBe(true);
+    expect(requestPaths()).toEqual(["/hse/261/", "/hse/2610/"]);
+
+    const reopened = open();
+    await expect(
+      Promise.all([
+        reopened.variant?.load(undefined, problems),
+        reopened.standings?.load(undefined, problems),
+      ]),
+    ).resolves.toEqual([
+      ["2"],
+      expect.objectContaining({ rows: [expect.objectContaining({ solved: 0 })] }),
+    ]);
+    expect(requestPaths()).toEqual(["/hse/261/", "/hse/261/", "/hse/2610/", "/hse/2610/"]);
+    expect(adapter.isGroupExpired(instance, user)).toBe(false);
+  } finally {
+    now.mockRestore();
+  }
+});
+
+test("rechecks missing membership after an hour and drops expired results if membership disappears", async () => {
+  const hour = 60 * 60 * 1000;
+  const now = vi.spyOn(Date, "now").mockReturnValue(0);
+  try {
+    const pages = { "/hse/261/": other };
+    const { adapter, context, session, requestPaths } = setup(pages);
+    const nativeStandings = { load: vi.fn() };
+    const open = () => adapter.decorate({ ...session, standings: nativeStandings }, context);
+    await expect(open().standings?.isAvailable?.()).resolves.toBe(false);
+
+    pages["/hse/261/"] = groupPage(scheduleRow("Тестов А. Б.", [["7", "ok_0"]]));
+    now.mockReturnValue(hour - 1);
+    await expect(open().standings?.isAvailable?.()).resolves.toBe(false);
+    now.mockReturnValue(hour);
+    await expect(open().standings?.isAvailable?.()).resolves.toBe(true);
+
+    pages["/hse/261/"] = other;
+    now.mockReturnValue(2 * hour);
+    await expect(open().standings?.load()).resolves.toMatchObject({ rows: [] });
+    await expect(open().standings?.isAvailable?.()).resolves.toBe(false);
+    expect(requestPaths()).toHaveLength(6);
+    expect(nativeStandings.load).not.toHaveBeenCalled();
+    expect(session.status).not.toHaveBeenCalled();
+    expect(session.runs).not.toHaveBeenCalled();
+  } finally {
+    now.mockRestore();
+  }
+});
+
 test("does not offer an absent group table or fall back on a failed group request", async () => {
   const missing = setup({ "/hse/261/": group("Тестов А. Б.", ["7"], "999") });
   const load = vi.fn();

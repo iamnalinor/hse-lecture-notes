@@ -7,7 +7,7 @@ import {
   Toaster,
 } from "@iamnalinor/better-judge/ui";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { Outlet, useLocation } from "react-router";
 
 import { getChatEnvConfig } from "#web/api/chat/http.ts";
@@ -22,12 +22,18 @@ import { ScreenSkeleton } from "./loading.tsx";
 
 const LOGIN = `${paths.contests()}login`;
 
-const Frame = () => {
-  const { pathname } = useLocation();
-  const isLogin = pathname.replace(/\/$/u, "") === LOGIN.replace(/\/$/u, "");
+const Frame = ({ refreshGroup }: Pick<ReturnType<typeof getContestRuntime>, "refreshGroup">) => {
+  const location = useLocation();
+  const isLogin = location.pathname.replace(/\/$/u, "") === LOGIN.replace(/\/$/u, "");
+  const contestId = contestIdOf(location.pathname);
+  useLayoutEffect(() => {
+    if (!isLogin && location.pathname.split("/", 4)[3] !== "runs") {
+      refreshGroup(contestId);
+    }
+  }, [contestId, isLogin, location, refreshGroup]);
   return (
     <>
-      <HeaderControls contestId={contestIdOf(pathname)} hasAccount={!isLogin} />
+      <HeaderControls contestId={contestId} hasAccount={!isLogin} />
       <Outlet />
       <Toaster />
     </>
@@ -81,7 +87,7 @@ export const Component = () => {
   }
   return (
     <ContestAppProvider app={runtime.app} router={contestRouter}>
-      <Frame />
+      <Frame refreshGroup={runtime.refreshGroup} />
     </ContestAppProvider>
   );
 };

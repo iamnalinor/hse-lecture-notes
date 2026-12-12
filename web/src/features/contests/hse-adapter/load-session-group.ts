@@ -34,6 +34,8 @@ export async function readPage(
   return { document: new DOMParser().parseFromString(html, "text/html"), url };
 }
 
+const GROUP_PAGE_TTL_MS = 60 * 60 * 1000;
+
 type GroupResult = GroupPage | null | undefined | { readonly error: unknown };
 
 async function resolveGroup(
@@ -84,7 +86,7 @@ export function loadSessionGroup(lookup: GroupLookup) {
     readonly result: Promise<GroupResult>;
     readers: number;
   };
-  let settled: GroupPage | null | undefined;
+  let settled: undefined | { readonly group: GroupPage | null; readonly expiresAt: number };
   let pending: PendingGroup | undefined;
 
   const settle = async (signal: AbortSignal) => {
@@ -92,15 +94,15 @@ export function loadSessionGroup(lookup: GroupLookup) {
     signal.throwIfAborted();
     // Show completed homework now and allow a later load to pick up newly completed tabs.
     if (group === null || (group !== undefined && !("error" in group) && group.partial !== true)) {
-      settled = group;
+      settled = { group, expiresAt: Date.now() + GROUP_PAGE_TTL_MS };
     }
     return group;
   };
 
   const read = async (signal?: AbortSignal): Promise<GroupResult> => {
     signal?.throwIfAborted();
-    if (settled !== undefined) {
-      return settled;
+    if (settled !== undefined && Date.now() < settled.expiresAt) {
+      return settled.group;
     }
 
     if (pending === undefined) {
@@ -124,6 +126,7 @@ export function loadSessionGroup(lookup: GroupLookup) {
     }
   };
   return {
+    isExpired: () => settled !== undefined && Date.now() >= settled.expiresAt,
     load: async (signal?: AbortSignal): Promise<GroupPage | null> => {
       const result = await read(signal);
       return result !== undefined && result !== null && "error" in result ? null : (result ?? null);

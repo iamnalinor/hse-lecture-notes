@@ -19,6 +19,7 @@ import { CONTESTS_SEGMENT } from "#web/domain/paths.ts";
 
 import type { WsproxyTransport } from "./wsproxy/contract.ts";
 
+import { groupQueryScope, isGroupQuery, refreshGroupQueries } from "./hse-adapter/group-queries.ts";
 import { createHseAdapter } from "./hse-adapter/hse-adapter.ts";
 import { contestInstance } from "./instance.ts";
 import { createSavedAccount } from "./saved-sessions.ts";
@@ -29,6 +30,7 @@ export const contestRouter = reactRouterAdapter(`/${CONTESTS_SEGMENT}`);
 
 type Runtime = {
   readonly app: ContestApp;
+  readonly refreshGroup: (contestId: string | undefined) => void;
   readonly restore: () => Promise<boolean>;
   readonly runner: LocalRunner;
   readonly transport: WsproxyTransport;
@@ -62,17 +64,22 @@ const shareRestore = (app: ContestApp): Runtime["restore"] => {
 };
 
 const create = (queryClient: QueryClient): Runtime => {
+  const instance = contestInstance();
+  const hse = createHseAdapter();
+  const groupScope = groupQueryScope(instance);
   // The site's client throws a query's error to the route's error page; the contest screens draw their own.
   queryClient.setQueryDefaults([BJ_QUERY_PREFIX], {
+    ...(hse.matches(instance) && {
+      refetchOnReconnect: ({ queryKey, options }) =>
+        options.networkMode !== "always" && !isGroupQuery(queryKey, groupScope),
+    }),
     retry: (failureCount, error) => failureCount < 1 && isProviderError(error) && error.retryable,
     throwOnError: false,
   });
   const transport = createContestTransport();
   const runner = createRunner({ assetsBaseUrl: `${import.meta.env.BASE_URL}bj/runner/` });
-  const instance = contestInstance();
   const saved = createSavedAccount(instance);
   const staged = new WeakMap<EjudgeAccountSnapshot["user"], EjudgeAccountSnapshot>();
-  const hse = createHseAdapter();
   const provider = createEjudgeProvider({
     transport,
     shouldDeferAccountDiscovery: true,
@@ -124,7 +131,13 @@ const create = (queryClient: QueryClient): Runtime => {
       base.dispose();
     },
   };
-  return { app, restore: shareRestore(app), runner, transport };
+  const refreshGroup: Runtime["refreshGroup"] = (contestId) => {
+    const user = app.account?.getUser();
+    if (user !== undefined && hse.isGroupExpired(instance, user)) {
+      void refreshGroupQueries(queryClient, groupScope, { userId: user.id, contestId });
+    }
+  };
+  return { app, refreshGroup, restore: shareRestore(app), runner, transport };
 };
 
 /**

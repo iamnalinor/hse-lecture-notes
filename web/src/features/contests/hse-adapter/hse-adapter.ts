@@ -8,6 +8,7 @@ import type {
   ProblemId,
   ProblemSummary,
   SiteAdapter,
+  UserIdentity,
 } from "@iamnalinor/better-judge/contract";
 
 import { awaitWithSignal } from "#web/api/chat/abort.ts";
@@ -135,11 +136,12 @@ function decorateHomework({
         const rows = await publishedRows(signal);
         return rows.length > 0;
       },
-      load: async (signal, knownProblems) =>
-        groupStandings(
-          await publishedRows(signal),
-          knownProblems ?? (await statusProblems(session, signal)),
-        ),
+      load: async (signal, knownProblems) => {
+        const rows = await publishedRows(signal);
+        const problems =
+          knownProblems ?? (rows.length === 0 ? [] : await statusProblems(session, signal));
+        return groupStandings(rows, problems);
+      },
     },
     variant: {
       load: async (signal, knownProblems) => {
@@ -174,6 +176,9 @@ function decorateHomework({
   } satisfies Pick<ContestSession, "deadlines" | "standings" | "variant">;
 }
 
+const groupKey = (origin: string, user: UserIdentity) =>
+  JSON.stringify([origin, user.id, user.login, user.displayName]);
+
 export function createHseAdapter({ logger = defaultLogger, testOrigin }: AdapterOptions = {}) {
   // Share public course names across contest sessions, including deep links after F5.
   const streams = new Map<string, Promise<readonly ContestSummary[]>>();
@@ -195,7 +200,7 @@ export function createHseAdapter({ logger = defaultLogger, testOrigin }: Adapter
     }
   };
   const groups = new Map<string, SessionGroup>();
-  return {
+  const adapter = {
     id: "hse",
     matches: ({ origin }: InstanceRef) => origin === hseOrigin || origin === testOrigin,
     catalog: (context: CatalogContext) => ({
@@ -216,12 +221,7 @@ export function createHseAdapter({ logger = defaultLogger, testOrigin }: Adapter
         if (user.displayName.trim() === "" || user.displayName === user.login) {
           return;
         }
-        const key = JSON.stringify([
-          context.instance.origin,
-          user.id,
-          user.login,
-          user.displayName,
-        ]);
+        const key = groupKey(context.instance.origin, user);
         const existing = groups.get(key);
         if (existing !== undefined) {
           return existing;
@@ -233,4 +233,8 @@ export function createHseAdapter({ logger = defaultLogger, testOrigin }: Adapter
       return Object.assign(displayed, decorateHomework({ session, loadGroup, logger }));
     },
   } satisfies SiteAdapter;
+  return Object.assign(adapter, {
+    isGroupExpired: (instance: InstanceRef, user: UserIdentity) =>
+      groups.get(groupKey(instance.origin, user))?.isExpired() ?? false,
+  });
 }
