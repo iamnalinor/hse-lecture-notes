@@ -11,6 +11,7 @@ Address: `https://hse-api.nalinor.dev` (custom domain in the `nalinor.dev` zone,
 - **SQLite-backed Durable Object (`ChatRunner`)**: Each admitted run has a named object that owns generation for up to 90 seconds. Detaching the HTTP stream leaves generation running. `POST /v1/runs/:runId/stop` checks the same browser/session ownership as the status endpoint and explicitly stops the provider. A duplicate client request returns the existing run for recovery.
 - **D1 (`hse-lecture-notes`)**: schema in `migrations/` (hourly O(1) budget buckets, quotas, threads, messages, FTS5 course materials).
 - **Vectorize (`hse-course-blocks`, 1024 dim cosine) + Workers AI (`@cf/baai/bge-m3`)**: semantic search with automatic fallback to FTS5.
+- **[eJudge WebSocket relay](#ejudge-websocket-relay)**: `GET /v1/ejudge/ws/<host>:<port>`.
 - **Rate limit bindings** (`ratelimits` in `wrangler.jsonc`): counters kept by Cloudflare, see [Access](#access-turnstile-allowance-session-and-rate-limits).
 
 ## Access: Turnstile allowance, session and rate limits
@@ -32,7 +33,10 @@ A change to this contract is deployed backend first and then the site. A page op
 
 ### Rate limits
 
-Counters are Workers rate limit bindings (`ratelimits` in `wrangler.jsonc`); no table is involved. Cloudflare keeps them per location and approximately, so a burst can overshoot. The binding cannot say when its window ends, so a refusal is `429` with `Retry-After: 60` and `{ code: "rate_limited", retryAfterSec: 60 }`. `Retry-After` is not CORS-safelisted: every answer exposes it to the page with `Access-Control-Expose-Headers`, and the site also reads `retryAfterSec` from the body. A missing binding throws instead of letting the request through.
+Workers rate limit bindings (`ratelimits` in `wrangler.jsonc`) track requests per location. The counters are approximate, so a burst can overshoot. The bindings do not report when the window ends, so both routes send HTTP `429` with `Retry-After: 60` on refusal. A missing binding throws instead of letting the request through: `POST /v1/allowance` ends with a `500` `internal_error`, the relay with an empty `503`.
+
+- `POST /v1/allowance` returns JSON with `code: "rate_limited"`, `message`, and `retryAfterSec: 60`. It exposes `Retry-After` via `Access-Control-Expose-Headers`. The site also reads `retryAfterSec` from the body.
+- The eJudge WebSocket upgrade (`GET /v1/ejudge/ws/<host>:<port>`) returns an empty body when either the browser or network limit refuses it. This response omits `Access-Control-Expose-Headers`.
 
 | Binding            | Counts                                             | Limit        | Why                                                                                                              |
 | ------------------ | -------------------------------------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------- |
@@ -41,6 +45,14 @@ Counters are Workers rate limit bindings (`ratelimits` in `wrangler.jsonc`); no 
 | `RELAY_RATE_LIMIT_PER_NETWORK` | Relay connections, by network | 60 / minute | Bounds connections across browsers on one network. |
 
 `networkKey` (`src/rate-limit/network-key.ts`) groups requests by network: one IPv4 address (`v4:a.b.c.d`), one IPv6 `/48`, and an IPv4-mapped IPv6 address as the IPv4 address it carries. An address that cannot be parsed shares the key `unknown` and is limited together. The address is always the request's own `CF-Connecting-IP` (`clientIp` in `src/ip-address.ts`); `X-Forwarded-For` decides nothing. `checkWsLimits` (`src/rate-limit/ws-limits.ts`) applies the browser counter first, so one browser's refusal leaves the budget of everyone behind the same NAT untouched. To change a number, change `wrangler.jsonc`: its `namespace_id` is a positive integer unique in the account, and bindings that share one share counters.
+
+### eJudge WebSocket relay
+
+The browser opens `/v1/ejudge/ws/<host>:<port>` with the allowance cookie and negotiates TLS with eJudge through the relay. The Worker accepts an allowed origin and a destination listed in the comma-separated `EJUDGE_RELAY_TARGETS` setting. A missing rate-limit binding prevents the connection and produces an empty HTTP `503`. A missing or unusable target list produces an empty HTTP `503` with reason `relay_unconfigured`. Refusals before upgrade log a fixed reason under `ejudge_relay_refused`.
+
+Each connection lasts up to 90 seconds and carries up to 16 MiB across both directions. The outbound TCP queue holds up to 1 MiB or 256 frames, including a write in progress. A normal close uses `1000`, a text frame `1003`, an empty binary message `1008`, a socket error `1011`, and a time, traffic or queue limit `4008`. The `ejudge_relay_closed` event records the reason, hashed network identifier, byte count and duration.
+
+From `backend/`, run `bun run test:relay` to exercise the relay in workerd with loopback fixtures, including HTTPS with a locally generated certificate. This requires Node and OpenSSL and takes about 90 seconds to check the connection lifetime. Run `bun run test:relay 8080` for the separate compatibility check against a local Docker eJudge instance with contest 1. Replace `8080` with the published port if it differs.
 
 ## Model configuration
 

@@ -44,6 +44,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+      - name: Verify eJudge WebSocket relay and TLS in workerd
+        working-directory: backend
+        run: bun run test:relay
       - name: Verify HTTP streaming, Durable Objects and D1 together
         working-directory: backend
         run: node integration/chat-workerd.mjs
