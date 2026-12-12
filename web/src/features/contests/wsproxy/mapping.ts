@@ -124,18 +124,24 @@ export type ResponseReadGuard = {
   readonly checkActive: () => void;
 };
 
-export const createDeadlineGuard = (
-  deadlineAt: null | number,
-  timeoutMs: number | undefined,
-  signal?: AbortSignal,
-): ResponseReadGuard => ({
+export const createDeadlineGuard = ({
+  deadlineAt,
+  timeoutMs,
+  signal,
+  canRetry = true,
+}: {
+  readonly deadlineAt: number;
+  readonly timeoutMs: number;
+  readonly signal?: AbortSignal | undefined;
+  readonly canRetry?: boolean;
+}): ResponseReadGuard => ({
   checkActive: () => {
     if (signal?.aborted === true) {
       throw createAbortError();
     }
-    if (deadlineAt !== null && Date.now() >= deadlineAt) {
-      throw providerError({ kind: "timeout", retryable: true }, "response read timed out", {
-        timeoutMs: timeoutMs ?? 0,
+    if (Date.now() >= deadlineAt) {
+      throw providerError({ kind: "timeout", retryable: canRetry }, "response read timed out", {
+        timeoutMs,
       });
     }
   },

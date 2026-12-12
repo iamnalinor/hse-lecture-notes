@@ -7,6 +7,7 @@ import {
   type LibcurlHttpSession,
   type LibcurlRuntime,
 } from "#web/features/contests/wsproxy/stream-guard.ts";
+import { fetchCompletedResponse } from "#web/features/contests/wsproxy/worker.ts";
 
 const createFakeRuntime = () => {
   type FakeSessionRecord = {
@@ -250,6 +251,66 @@ describe("session-jar lifecycle", () => {
       jar.dispose();
     }
   });
+
+  it.each(["GET", "POST"] as const)(
+    "keeps cookie deletion from a %s whose body fails before cleanup",
+    async (method) => {
+      const fake = createFakeRuntime();
+      const jar = createSessionJar({ runtime: fake.runtime });
+      const origin = "https://ejudge.test";
+      const route = "wss://relay.test/ws/";
+      try {
+        const seeded = await jar.acquire(origin, route);
+        const oldCookies = "synthetic-cookie";
+        seeded.release(oldCookies);
+
+        const lease = await jar.acquire(origin, route, { method });
+        const exportCookies = vi.spyOn(lease.session, "export_cookies").mockReturnValue(oldCookies);
+        const reading = Promise.withResolvers<undefined>();
+        const body = Promise.withResolvers<ArrayBuffer>();
+        vi.spyOn(lease.session, "fetch").mockResolvedValue({
+          status: 200,
+          headers: new Headers({ "Set-Cookie": "example=; Max-Age=0" }),
+          arrayBuffer: () => {
+            reading.resolve(undefined);
+            return body.promise;
+          },
+        });
+        const result = fetchCompletedResponse(
+          lease,
+          {
+            type: "send",
+            id: 1,
+            method,
+            url: origin,
+            wsUrl: route,
+            headers: [],
+            body: null,
+            timeoutMs: null,
+          },
+          new AbortController().signal,
+        );
+        await reading.promise;
+        const queuedPost = jar.acquire(origin, route, { method: "POST" });
+        const failure = new CurlTransferError(18);
+        body.reject(failure);
+        queueMicrotask(() => {
+          exportCookies.mockReturnValue("");
+        });
+        await expect(result).rejects.toBe(failure);
+        const post = await queuedPost;
+        expect(post.session.export_cookies()).toBe("");
+        post.release();
+
+        jar.recycle(origin, false);
+        const afterRecycle = await jar.acquire(origin, route);
+        expect(afterRecycle.session.export_cookies()).toBe("");
+        afterRecycle.release();
+      } finally {
+        jar.dispose();
+      }
+    },
+  );
 
   it("supports explicit recycle with or without clearing cookies and idempotent dispose", async () => {
     const fake = createFakeRuntime();

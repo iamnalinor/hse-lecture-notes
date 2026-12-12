@@ -451,7 +451,11 @@ describe("relay recovery", () => {
       assetsBaseUrl: "/bj/curl/",
       createWorker,
     });
-    await expect(transport.send({ method, url })).rejects.toMatchObject({ kind: "offline" });
+    await expect(transport.send({ method, url })).rejects.toMatchObject({
+      kind: "offline",
+      retryable: repeats === 0,
+      cause: `curl_${String(code)}`,
+    });
     expect(recover).toHaveBeenCalledTimes(repeats);
     expect(sentRequests(worker)).toHaveLength(1 + repeats);
     transport.dispose();
@@ -469,10 +473,63 @@ describe("relay recovery", () => {
     const outcome = captureRejection(transport.send({ method: "GET", url, timeoutMs: 200 }));
     await vi.advanceTimersByTimeAsync(150);
     recovery.resolve(true);
-    await expect(outcome).resolves.toMatchObject({ kind: "offline" });
+    await expect(outcome).resolves.toMatchObject({ kind: "offline", retryable: false });
     expect(sentRequests(worker).map((request) => request.timeoutMs)).toEqual([200, 50]);
     transport.dispose();
   });
+
+  it.each(["pending", "response"] as const)(
+    "reports a non-retryable timeout after replay with a %s",
+    async (secondAttempt) => {
+      vi.useFakeTimers();
+      const workers: FakeWorker[] = [];
+      const transport = createWsproxyTransport({
+        wsUrl: () => Promise.resolve({ url: relay, recover: () => Promise.resolve(true) }),
+        assetsBaseUrl: "/bj/curl/",
+        createWorker: createReadyWorkerFactory(workers),
+      });
+      try {
+        const send = transport.send({ method: "GET", url, timeoutMs: 200 });
+        const outcome = captureRejection(send);
+        await vi.advanceTimersByTimeAsync(150);
+        const [first] = sentRequests(workers[0]);
+        workers[0]?.emitMessage({
+          type: "error",
+          id: first?.id ?? 1,
+          errorKind: "offline",
+          retryable: true,
+          reason: "curl_7",
+          curlCode: 7,
+        });
+        await vi.advanceTimersByTimeAsync(0);
+        const requests = sentRequests(workers[0]);
+        expect(requests.map((request) => request.timeoutMs)).toEqual([200, 50]);
+
+        if (secondAttempt === "response") {
+          workers[0]?.emitMessage({
+            type: "response",
+            id: requests[1]?.id ?? 2,
+            status: 200,
+            url,
+            headers: [],
+            body: textBuffer("synthetic response"),
+          });
+        }
+        const response = secondAttempt === "response" ? await send : undefined;
+        await vi.advanceTimersByTimeAsync(50);
+        const error =
+          response === undefined ? await outcome : await captureRejection(response.text());
+        expect(error).toMatchObject({
+          kind: "timeout",
+          retryable: false,
+          message: "timeout (200 ms)",
+        });
+        expect(sentRequests(workers[0])).toHaveLength(2);
+      } finally {
+        transport.dispose();
+      }
+    },
+  );
 
   it.each([
     ["timeout", { kind: "timeout" }],

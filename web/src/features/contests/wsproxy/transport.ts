@@ -139,6 +139,31 @@ class WsproxyTransportClient implements WsproxyTransport {
     );
   }
 
+  private async recoverRelay(
+    recover: NonNullable<RelayAccess["recover"]>,
+    spec: DeadlineSpec & { signal: AbortSignal },
+  ): Promise<boolean> {
+    createDeadlineGuard(spec).checkActive();
+    try {
+      return await awaitWithDeadline(recover(spec.signal), spec);
+    } catch (error) {
+      throw mapHookError(error, spec.signal);
+    }
+  }
+
+  private async replay(request: SerializedRequest, wsUrl: string, spec: DeadlineSpec) {
+    try {
+      return await this.attempt(request, wsUrl, spec);
+    } catch (error) {
+      if (isProviderError(error) && error.retryable) {
+        // A worker failure can be shared with other requests whose retry budget is intact.
+        const cause: unknown = error.cause;
+        throw Object.assign(new Error(error.message, { cause }), error, { retryable: false });
+      }
+      throw error;
+    }
+  }
+
   private async sendOpen(request: HttpRequest, spec: DeadlineSpec & { signal: AbortSignal }) {
     const { signal } = spec;
     const [relay, serialized] = await awaitWithDeadline(
@@ -146,7 +171,8 @@ class WsproxyTransportClient implements WsproxyTransport {
       spec,
     );
     try {
-      return await this.attempt(serialized, relay.url, spec);
+      const response = await this.attempt(serialized, relay.url, spec);
+      return { response, canRetry: true };
     } catch (error) {
       // CURLE_COULDNT_CONNECT also covers refused WS upgrades. Never replay a body or a POST.
       if (
@@ -159,19 +185,14 @@ class WsproxyTransportClient implements WsproxyTransport {
       ) {
         throw error;
       }
-      createDeadlineGuard(spec.deadlineAt, spec.timeoutMs, signal).checkActive();
-      let isRecovered: boolean;
-      try {
-        isRecovered = await awaitWithDeadline(relay.recover(signal), spec);
-      } catch (error_) {
-        throw mapHookError(error_, signal);
-      }
+      const isRecovered = await this.recoverRelay(relay.recover.bind(relay), spec);
       this.assertOpen(signal);
       if (!isRecovered) {
         throw error;
       }
-      return await this.attempt(serialized, relay.url, spec);
     }
+    const response = await this.replay(serialized, relay.url, spec);
+    return { response, canRetry: false };
   }
 
   async send(request: HttpRequest, signal?: AbortSignal): Promise<HttpResponse> {
@@ -184,12 +205,15 @@ class WsproxyTransportClient implements WsproxyTransport {
       signals.push(signal);
     }
     try {
-      const response = await this.sendOpen(request, {
+      const { response, canRetry } = await this.sendOpen(request, {
         deadlineAt,
         timeoutMs,
         signal: AbortSignal.any(signals),
       });
-      return createHttpResponse(response, createDeadlineGuard(deadlineAt, timeoutMs, signal));
+      return createHttpResponse(
+        response,
+        createDeadlineGuard({ deadlineAt, timeoutMs, signal, canRetry }),
+      );
     } catch (error) {
       this.assertOpen();
       throw error;

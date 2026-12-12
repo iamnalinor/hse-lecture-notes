@@ -62,7 +62,11 @@ class SessionJarManager implements SessionJar {
       this.inFlightByOrigin.get(origin)?.canSaveCookies === true
     ) {
       const previous = this.cookiesByOrigin.get(origin) ?? "";
-      this.cookiesByOrigin.set(origin, exportedCookies);
+      if (exportedCookies === "") {
+        this.cookiesByOrigin.delete(origin);
+      } else {
+        this.cookiesByOrigin.set(origin, exportedCookies);
+      }
       const active = this.activeByOrigin.get(origin);
       if (active !== undefined && active !== entry && exportedCookies !== previous) {
         this.recycleOrigin(origin, false);
