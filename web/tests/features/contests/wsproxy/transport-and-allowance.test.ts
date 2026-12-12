@@ -6,6 +6,8 @@ import type {
   WorkerToMainMessage,
 } from "#web/features/contests/wsproxy/protocol.ts";
 
+import { readStoredAuth } from "#web/api/chat/storage.ts";
+import { requestTurnstileToken } from "#web/api/chat/widgets.ts";
 import {
   createHseRelayUrlResolver,
   relayBaseUrlFromApi,
@@ -15,6 +17,14 @@ import {
   createHseWsproxyTransport,
   createWsproxyTransport,
 } from "#web/features/contests/wsproxy/transport.ts";
+
+import { seedChatAuth } from "../../../support/chat-auth.ts";
+
+vi.mock("#web/api/chat/widgets.ts", () => ({
+  getBrowserFingerprint: vi.fn().mockResolvedValue("fingerprint"),
+  requestTurnstileToken: vi.fn().mockResolvedValue("turnstile"),
+  subscribeTurnstileCancellation: vi.fn(() => vi.fn()),
+}));
 
 class FakeWorker extends EventTarget {
   readonly sent: MainToWorkerMessage[] = [];
@@ -408,6 +418,17 @@ describe("HSE allowance relay integration", () => {
   });
 });
 
+const emitConnectionError = (worker: FakeWorker, id: number, code = 7): void => {
+  worker.emitMessage({
+    type: "error",
+    id,
+    errorKind: "offline",
+    retryable: true,
+    reason: `curl_${String(code)}`,
+    curlCode: code,
+  });
+};
+
 const failingWorker = (code = 7) => {
   const worker = new FakeWorker();
   const post = worker.postMessage.bind(worker);
@@ -415,14 +436,7 @@ const failingWorker = (code = 7) => {
     post(message);
     if (message.type === "send") {
       queueMicrotask(() => {
-        worker.emitMessage({
-          type: "error",
-          id: message.id,
-          errorKind: "offline",
-          retryable: true,
-          reason: `curl_${String(code)}`,
-          curlCode: code,
-        });
+        emitConnectionError(worker, message.id, code);
       });
     }
   };
@@ -440,7 +454,7 @@ describe("relay recovery", () => {
   const relay = "wss://api.test/v1/ejudge/ws/";
 
   it.each([
-    ["POST", 7, 0],
+    ["POST", 18, 0],
     ["GET", 18, 0],
     ["GET", 7, 1],
   ] as const)("limits %s after curl_%i to %i replay(s)", async (method, code, repeats) => {
@@ -451,10 +465,98 @@ describe("relay recovery", () => {
       assetsBaseUrl: "/bj/curl/",
       createWorker,
     });
-    await expect(transport.send({ method, url })).rejects.toMatchObject({ kind: "offline" });
+    await expect(transport.send({ method, url })).rejects.toMatchObject({
+      kind: "offline",
+      retryable: repeats === 0,
+      cause: `curl_${String(code)}`,
+    });
     expect(recover).toHaveBeenCalledTimes(repeats);
     expect(sentRequests(worker)).toHaveLength(1 + repeats);
     transport.dispose();
+  });
+
+  it("refreshes after a confirmed POST refusal for the next explicit POST", async () => {
+    vi.stubEnv("VITE_CHAT_API_URL", "https://api.test");
+    seedChatAuth({
+      browserToken: "browser",
+      allowanceToken: "cached",
+      allowanceExpiresAt: Date.now() + 180_000,
+    });
+    const refusal = () => Response.json({ code: "relay_allowance_required" }, { status: 401 });
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(refusal())
+      .mockResolvedValueOnce(
+        Response.json({
+          allowanceToken: "renewed",
+          allowanceExpiresAt: Date.now() + 180_000,
+          browserToken: "browser",
+          tier: "guest",
+          user: null,
+        }),
+      )
+      .mockResolvedValueOnce(refusal());
+    const workers: FakeWorker[] = [];
+    const transport = createHseWsproxyTransport({
+      hooks: { getContainer: () => null, onInteractiveClose: vi.fn(), onInteractiveOpen: vi.fn() },
+      assetsBaseUrl: "/bj/curl/",
+      createWorker: createReadyWorkerFactory(workers),
+    });
+    const request = {
+      method: "POST",
+      url,
+      body: new URLSearchParams({ answer: "example" }),
+    } as const;
+    try {
+      const first = captureRejection(transport.send(request));
+      await vi.waitFor(() => {
+        expect(sentRequests(workers[0])).toHaveLength(1);
+      });
+      const [worker] = workers;
+      if (worker === undefined) {
+        throw new Error("Missing test worker");
+      }
+      emitConnectionError(worker, sentRequests(worker)[0]?.id ?? 1);
+      await expect(first).resolves.toMatchObject({
+        kind: "offline",
+        cause: "curl_7",
+        retryable: false,
+      });
+      expect(fetchSpy).toHaveBeenNthCalledWith(
+        2,
+        "https://api.test/v1/allowance",
+        expect.objectContaining({ credentials: "include", method: "POST" }),
+      );
+      expect(readStoredAuth().allowanceToken).toBe("renewed");
+      expect(sentRequests(worker)).toHaveLength(1);
+
+      const next = transport.send(request);
+      await vi.waitFor(() => {
+        expect(sentRequests(worker)).toHaveLength(2);
+      });
+      worker.emitMessage({
+        type: "response",
+        id: sentRequests(worker)[1]?.id ?? 2,
+        status: 200,
+        url,
+        headers: [],
+        body: textBuffer("accepted"),
+      });
+      expect(await (await next).text()).toBe("accepted");
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+
+      const duringCooldown = captureRejection(transport.send(request));
+      await vi.waitFor(() => {
+        expect(sentRequests(worker)).toHaveLength(3);
+      });
+      emitConnectionError(worker, sentRequests(worker)[2]?.id ?? 3);
+      await expect(duringCooldown).resolves.toMatchObject({ kind: "offline", retryable: false });
+      expect(requestTurnstileToken).toHaveBeenCalledOnce();
+      expect(fetchSpy).toHaveBeenCalledTimes(3);
+      expect(sentRequests(worker)).toHaveLength(3);
+    } finally {
+      transport.dispose();
+    }
   });
 
   it("uses only the remaining request time for the second attempt", async () => {
@@ -469,16 +571,72 @@ describe("relay recovery", () => {
     const outcome = captureRejection(transport.send({ method: "GET", url, timeoutMs: 200 }));
     await vi.advanceTimersByTimeAsync(150);
     recovery.resolve(true);
-    await expect(outcome).resolves.toMatchObject({ kind: "offline" });
+    await expect(outcome).resolves.toMatchObject({ kind: "offline", retryable: false });
     expect(sentRequests(worker).map((request) => request.timeoutMs)).toEqual([200, 50]);
     transport.dispose();
   });
 
+  it.each(["pending", "response"] as const)(
+    "reports a non-retryable timeout after replay with a %s",
+    async (secondAttempt) => {
+      vi.useFakeTimers();
+      const workers: FakeWorker[] = [];
+      const transport = createWsproxyTransport({
+        wsUrl: () => Promise.resolve({ url: relay, recover: () => Promise.resolve(true) }),
+        assetsBaseUrl: "/bj/curl/",
+        createWorker: createReadyWorkerFactory(workers),
+      });
+      try {
+        const send = transport.send({ method: "GET", url, timeoutMs: 200 });
+        const outcome = captureRejection(send);
+        await vi.advanceTimersByTimeAsync(150);
+        const [first] = sentRequests(workers[0]);
+        workers[0]?.emitMessage({
+          type: "error",
+          id: first?.id ?? 1,
+          errorKind: "offline",
+          retryable: true,
+          reason: "curl_7",
+          curlCode: 7,
+        });
+        await vi.advanceTimersByTimeAsync(0);
+        const requests = sentRequests(workers[0]);
+        expect(requests.map((request) => request.timeoutMs)).toEqual([200, 50]);
+
+        if (secondAttempt === "response") {
+          workers[0]?.emitMessage({
+            type: "response",
+            id: requests[1]?.id ?? 2,
+            status: 200,
+            url,
+            headers: [],
+            body: textBuffer("synthetic response"),
+          });
+        }
+        const response = secondAttempt === "response" ? await send : undefined;
+        await vi.advanceTimersByTimeAsync(50);
+        const error =
+          response === undefined ? await outcome : await captureRejection(response.text());
+        expect(error).toMatchObject({
+          kind: "timeout",
+          retryable: false,
+          message: "timeout (200 ms)",
+        });
+        expect(sentRequests(workers[0])).toHaveLength(2);
+      } finally {
+        transport.dispose();
+      }
+    },
+  );
+
   it.each([
-    ["timeout", { kind: "timeout" }],
-    ["abort", { name: "AbortError" }],
-    ["dispose", { kind: "offline", retryable: false }],
-  ] as const)("stops a pending recovery on %s", async (stop, expected) => {
+    ["GET", "timeout", { kind: "timeout" }],
+    ["GET", "abort", { name: "AbortError" }],
+    ["GET", "dispose", { kind: "offline", retryable: false }],
+    ["POST", "timeout", { kind: "timeout", retryable: false }],
+    ["POST", "abort", { name: "AbortError" }],
+    ["POST", "dispose", { kind: "offline", retryable: false }],
+  ] as const)("stops %s recovery on %s", async (method, stop, expected) => {
     vi.useFakeTimers();
     const { worker, createWorker } = failingWorker();
     const recovery = Promise.withResolvers<boolean>();
@@ -490,7 +648,7 @@ describe("relay recovery", () => {
     });
     const caller = new AbortController();
     const outcome = captureRejection(
-      transport.send({ method: "GET", url, timeoutMs: 200 }, caller.signal),
+      transport.send({ method, url, timeoutMs: 200 }, caller.signal),
     );
     await vi.advanceTimersByTimeAsync(150);
     expect(canRecover).toHaveBeenCalledOnce();
@@ -509,9 +667,17 @@ describe("relay recovery", () => {
     transport.dispose();
   });
 
-  it.each([200, 401, 429, 503])(
-    "keeps curl_7 without an explicit relay refusal (HTTP %i)",
-    async (status) => {
+  it.each([
+    ["GET", 200],
+    ["GET", 401],
+    ["GET", 429],
+    ["GET", 503],
+    ["POST", 401],
+    ["POST", 503],
+    ["POST", null],
+  ] as const)(
+    "keeps %s curl_7 without an explicit relay refusal (HTTP %s)",
+    async (method, status) => {
       vi.stubEnv("VITE_CHAT_API_URL", "https://api.test");
       globalThis.localStorage.setItem(
         "hse_chat_auth",
@@ -524,9 +690,12 @@ describe("relay recovery", () => {
           allowanceExpiresAt: Date.now() + 180_000,
         }),
       );
-      const probe = vi
-        .spyOn(globalThis, "fetch")
-        .mockResolvedValue(Response.json({ code: "other" }, { status }));
+      const probe = vi.spyOn(globalThis, "fetch");
+      if (status === null) {
+        probe.mockRejectedValue(new TypeError("fetch failed"));
+      } else {
+        probe.mockResolvedValue(Response.json({ code: "other" }, { status }));
+      }
       const onChecking = vi.fn();
       const { worker, createWorker } = failingWorker();
       const transport = createHseWsproxyTransport({
@@ -539,7 +708,11 @@ describe("relay recovery", () => {
         createWorker,
         onChecking,
       });
-      await expect(transport.send({ method: "GET", url })).rejects.toThrow("offline (curl_7)");
+      await expect(transport.send({ method, url })).rejects.toMatchObject({
+        kind: "offline",
+        cause: "curl_7",
+        retryable: true,
+      });
       expect(probe).toHaveBeenCalledExactlyOnceWith(
         "https://api.test/v1/ejudge/ws/",
         expect.objectContaining({ credentials: "include", redirect: "error" }),

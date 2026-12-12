@@ -1,9 +1,12 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 
+import { hasAnswerQuote } from "#web/shared/chat/messages/answer-quote.ts";
 import { ChatMarkdown } from "#web/shared/chat/messages/markdown.tsx";
 import { ChatStepsBlock } from "#web/shared/chat/messages/steps.tsx";
+import { rangeToTeX } from "#web/shared/chat/selection/quote-range.ts";
 
+import markdownLinks from "../../../support/chat-markdown-links.json";
 import { renderWithApp } from "../../../support/render.tsx";
 
 it("renders math in search result titles while preserving their navigation", () => {
@@ -50,6 +53,39 @@ it("renders standard TeX math and leaves only the intended citation clickable", 
     "href",
     "/calculus/quiz_limits",
   );
+});
+
+it.each([false, true])("renders the saved WolframAlpha link (streaming: %s)", (isStreaming) => {
+  const href = "https://www.wolframalpha.com/input?i=plot+x%5E2%2C+2x-1";
+  const label = "обычный график параболы и касательной";
+  const onJumpToBlock = vi.fn();
+  renderWithApp(
+    <ChatMarkdown
+      isStreaming={isStreaming}
+      onJumpToBlock={onJumpToBlock}
+      text={`Вот [${label}](${href}). Там изображены $y=x^2$ и $y=2x-1$; они касаются в точке $(1;1)$.`}
+    />,
+  );
+  const link = screen.getByRole("link", { name: label });
+  expect(link).toHaveAttribute("href", href);
+  expect(link).toHaveAttribute("target", "_blank");
+  expect(link).toHaveAttribute("rel", "noreferrer");
+  fireEvent.click(link);
+  expect(onJumpToBlock).not.toHaveBeenCalled();
+});
+
+it("keeps parentheses in web URLs and only links HTTP and HTTPS destinations", () => {
+  const href = "http://example.test/graph_(parabola)";
+  const { container } = renderWithApp(
+    <ChatMarkdown
+      isStreaming={false}
+      onJumpToBlock={vi.fn()}
+      text={`[График](${href}). [Другой протокол](file:///graph) [Без протокола](//example.test/graph)`}
+    />,
+  );
+  expect(screen.getAllByRole("link")).toHaveLength(1);
+  expect(screen.getByRole("link", { name: "График" })).toHaveAttribute("href", href);
+  expect(container).toHaveTextContent("График. [Другой протокол]");
 });
 
 it("hides internal notes and excludes them from the material step count", () => {
@@ -117,5 +153,21 @@ it.each([false, true])(
     expect(glued.every((node) => node.querySelector(".math-inline") !== null)).toBe(true);
     expect(view.container).toHaveTextContent("тогда");
     expect(view.container).toHaveTextContent("— числа и");
+  },
+);
+
+it.each(markdownLinks)(
+  "$name renders the link and its selection text",
+  ({ answer, href, quote }) => {
+    const { container } = renderWithApp(
+      <ChatMarkdown isStreaming={false} onJumpToBlock={vi.fn()} text={answer} />,
+    );
+    const destinations = screen.queryAllByRole("link").map((link) => link.getAttribute("href"));
+    const range = document.createRange();
+    range.selectNodeContents(container);
+
+    expect(destinations).toEqual(href === null ? [] : [href]);
+    expect(rangeToTeX(range).includes(quote)).toBe(href !== null);
+    expect(hasAnswerQuote(answer, quote)).toBe(href !== null);
   },
 );

@@ -1,15 +1,11 @@
-import { splitTex } from "#web/domain/text.ts";
-
 import { parseChatBlocks, scanInlinePieces } from "./markdown-parse.ts";
 
-const normalize = (text: string) => text.replaceAll(/\s+/gu, " ").trim();
+export const normalizeAnswerQuote = (text: string): string => text.replaceAll(/\s+/gu, " ").trim();
 
 const normalizeInlineMath = (text: string): string =>
-  splitTex(text)
-    .map(({ kind, value }) => (kind === "math" ? `$${value.trim()}$` : value))
-    .join("");
+  text.replaceAll(/\$([^$]+)\$/gu, (_match, value: string) => `$${value.trim()}$`);
 
-const inlineText = (text: string) =>
+const inlineText = (text: string): string =>
   scanInlinePieces(text)
     .map((piece) => {
       if (piece.kind === "plain") {
@@ -19,13 +15,12 @@ const inlineText = (text: string) =>
       if (span.kind === "code") {
         return span.text;
       }
-      return normalizeInlineMath(span.kind === "ref" ? span.label : span.text);
+      return "label" in span ? normalizeInlineMath(span.label) : inlineText(span.text);
     })
     .join("");
 
-export const hasAnswerQuote = (answer: string, quote: string): boolean => {
-  const needle = normalize(quote);
-  const visible = parseChatBlocks(answer)
+export const visibleAnswerText = (answer: string): string =>
+  parseChatBlocks(answer)
     .map((block) => {
       switch (block.kind) {
         case "code": {
@@ -47,5 +42,6 @@ export const hasAnswerQuote = (answer: string, quote: string): boolean => {
       }
     })
     .join(" ");
-  return normalize(visible).includes(needle);
-};
+
+export const hasAnswerQuote = (answer: string, quote: string): boolean =>
+  normalizeAnswerQuote(visibleAnswerText(answer)).includes(normalizeAnswerQuote(quote));

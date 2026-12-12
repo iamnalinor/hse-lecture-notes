@@ -5,9 +5,8 @@ import {
   type SendWorkerMessage,
   type WorkerToMainMessage,
 } from "./protocol.ts";
-import { createSessionJar, type SessionJar } from "./session-jar.ts";
+import { createSessionJar, type SessionJar, type SessionLease } from "./session-jar.ts";
 import {
-  type LibcurlHttpSession,
   type LibcurlResponse,
   type LibcurlRuntime,
   supportBodylessResponses,
@@ -66,8 +65,8 @@ const extractHeaders = (response: LibcurlResponse): [string, string][] =>
 const hasSetCookieHeader = (headers: readonly [string, string][]): boolean =>
   headers.some(([name]) => name.toLowerCase() === "set-cookie");
 
-const fetchCompletedResponse = async (
-  session: LibcurlHttpSession,
+export const fetchCompletedResponse = async (
+  lease: SessionLease,
   message: SendWorkerMessage,
   signal: AbortSignal,
 ): Promise<{
@@ -75,32 +74,39 @@ const fetchCompletedResponse = async (
   readonly url: string;
   readonly headers: [string, string][];
   readonly body: ArrayBuffer;
-  readonly exportedCookies?: string;
 }> => {
-  signal.throwIfAborted();
-  const response = await session.fetch(message.url, {
-    method: message.method,
-    headers: Object.fromEntries(message.headers),
-    ...(message.body !== null && { body: new Uint8Array(message.body) }),
-    redirect: "manual",
-    signal,
-  });
-  const body = await response.arrayBuffer();
-  if (signal.aborted) {
-    throw new Error("The operation was aborted.");
+  let shouldSaveCookies = false;
+  try {
+    signal.throwIfAborted();
+    const response = await lease.session.fetch(message.url, {
+      method: message.method,
+      headers: Object.fromEntries(message.headers),
+      ...(message.body !== null && { body: new Uint8Array(message.body) }),
+      redirect: "manual",
+      signal,
+    });
+    const headers = extractHeaders(response);
+    shouldSaveCookies = hasSetCookieHeader(headers);
+    const body = await response.arrayBuffer();
+    signal.throwIfAborted();
+    return {
+      status: response.status,
+      url: sanitizeHttpUrl(response.url ?? "", message.url),
+      headers,
+      body,
+    };
+  } finally {
+    let exportedCookies: string | undefined;
+    try {
+      if (shouldSaveCookies) {
+        // libcurl can update cookies before a body failure. The queued request cleanup flushes the jar.
+        await Promise.resolve();
+        exportedCookies = lease.session.export_cookies();
+      }
+    } finally {
+      lease.release(exportedCookies);
+    }
   }
-  const headers = extractHeaders(response);
-  let exportedCookies: string | undefined;
-  if (hasSetCookieHeader(headers)) {
-    exportedCookies = session.export_cookies();
-  }
-  return {
-    status: response.status,
-    url: sanitizeHttpUrl(response.url ?? "", message.url),
-    headers,
-    body,
-    ...(exportedCookies !== undefined && { exportedCookies }),
-  };
 };
 
 const loadRuntime = async (assetsBaseUrl: string): Promise<LibcurlRuntime> => {
@@ -188,28 +194,8 @@ class WsproxyWorkerRuntime {
       method: message.method,
       signal: call.controller.signal,
     });
-    let exportedCookies: string | undefined;
-    try {
-      const completed = await fetchCompletedResponse(
-        lease.session,
-        message,
-        call.controller.signal,
-      );
-      exportedCookies = completed.exportedCookies;
-      this.post(
-        {
-          type: "response",
-          id: message.id,
-          status: completed.status,
-          url: completed.url,
-          headers: completed.headers,
-          body: completed.body,
-        },
-        [completed.body],
-      );
-    } finally {
-      lease.release(exportedCookies);
-    }
+    const completed = await fetchCompletedResponse(lease, message, call.controller.signal);
+    this.post({ type: "response", id: message.id, ...completed }, [completed.body]);
   }
 
   private startRequestTimer(

@@ -10,6 +10,7 @@ import {
   isProviderError,
   type Logger,
   noopLogger,
+  type ProviderError,
   providerError,
   type RecycleOptions,
   type WsproxyTransport,
@@ -42,6 +43,15 @@ export type WsproxyTransportOptions = {
 
 const defaultCreateWorker = (): Worker =>
   new Worker(new URL("worker.ts", import.meta.url), { type: "module" });
+
+const withoutRetry = (error: ProviderError): ProviderError => {
+  if (!error.retryable) {
+    return error;
+  }
+  // Other requests may share this error and still have a retry available.
+  const cause: unknown = error.cause;
+  return Object.assign(new Error(error.message, { cause }), error, { retryable: false });
+};
 
 class WsproxyTransportClient implements WsproxyTransport {
   private readonly wsUrl: WsproxyTransportOptions["wsUrl"];
@@ -139,6 +149,28 @@ class WsproxyTransportClient implements WsproxyTransport {
     );
   }
 
+  private async recoverRelay(
+    recover: NonNullable<RelayAccess["recover"]>,
+    spec: DeadlineSpec & { signal: AbortSignal },
+    canReplay: boolean,
+  ): Promise<boolean> {
+    createDeadlineGuard({ ...spec, canRetry: canReplay }).checkActive();
+    try {
+      return await awaitWithDeadline(recover(spec.signal), spec);
+    } catch (error) {
+      const failure = mapHookError(error, spec.signal);
+      throw !canReplay && isProviderError(failure) ? withoutRetry(failure) : failure;
+    }
+  }
+
+  private async replay(request: SerializedRequest, wsUrl: string, spec: DeadlineSpec) {
+    try {
+      return await this.attempt(request, wsUrl, spec);
+    } catch (error) {
+      throw isProviderError(error) ? withoutRetry(error) : error;
+    }
+  }
+
   private async sendOpen(request: HttpRequest, spec: DeadlineSpec & { signal: AbortSignal }) {
     const { signal } = spec;
     const [relay, serialized] = await awaitWithDeadline(
@@ -146,12 +178,13 @@ class WsproxyTransportClient implements WsproxyTransport {
       spec,
     );
     try {
-      return await this.attempt(serialized, relay.url, spec);
+      const response = await this.attempt(serialized, relay.url, spec);
+      return { response, canRetry: true };
     } catch (error) {
-      // CURLE_COULDNT_CONNECT also covers refused WS upgrades. Never replay a body or a POST.
+      // CURLE_COULDNT_CONNECT also covers refused WS upgrades.
+      const canReplay = serialized.method === "GET";
       if (
-        serialized.method !== "GET" ||
-        serialized.body !== null ||
+        (canReplay && serialized.body !== null) ||
         relay.recover === undefined ||
         !isProviderError(error) ||
         error.kind !== "offline" ||
@@ -159,19 +192,17 @@ class WsproxyTransportClient implements WsproxyTransport {
       ) {
         throw error;
       }
-      createDeadlineGuard(spec.deadlineAt, spec.timeoutMs, signal).checkActive();
-      let isRecovered: boolean;
-      try {
-        isRecovered = await awaitWithDeadline(relay.recover(signal), spec);
-      } catch (error_) {
-        throw mapHookError(error_, signal);
-      }
+      const isRecovered = await this.recoverRelay(relay.recover.bind(relay), spec, canReplay);
       this.assertOpen(signal);
       if (!isRecovered) {
         throw error;
       }
-      return await this.attempt(serialized, relay.url, spec);
+      if (!canReplay) {
+        // The refreshed allowance is for a future, explicitly initiated POST.
+        throw withoutRetry(error);
+      }
     }
+    return { response: await this.replay(serialized, relay.url, spec), canRetry: false };
   }
 
   async send(request: HttpRequest, signal?: AbortSignal): Promise<HttpResponse> {
@@ -184,12 +215,15 @@ class WsproxyTransportClient implements WsproxyTransport {
       signals.push(signal);
     }
     try {
-      const response = await this.sendOpen(request, {
+      const { response, canRetry } = await this.sendOpen(request, {
         deadlineAt,
         timeoutMs,
         signal: AbortSignal.any(signals),
       });
-      return createHttpResponse(response, createDeadlineGuard(deadlineAt, timeoutMs, signal));
+      return createHttpResponse(
+        response,
+        createDeadlineGuard({ deadlineAt, timeoutMs, signal, canRetry }),
+      );
     } catch (error) {
       this.assertOpen();
       throw error;

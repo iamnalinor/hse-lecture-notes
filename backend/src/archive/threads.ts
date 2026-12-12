@@ -1,99 +1,174 @@
 import type { TrackedD1 } from "../db";
+
 import {
-  deleteThreadIfUnchanged,
+  beginArchive,
+  checkpointVerification,
   listThreadCandidates,
   readMessagePage,
   saveThreadProgress,
   type ThreadCandidate,
-  type ThreadFingerprint,
 } from "./archive-repo";
-import { writeVerified, type ArchiveStoragePort } from "./storage";
-import { MAX_THREAD_PAGES, type ArchiveBatchStats } from "./types";
+import { readRunPage } from "./runs";
+import { type ArchiveStoragePort, readVerifiedLink, writeVerified } from "./storage";
+import { type ArchiveBatchStats, MAX_THREAD_PAGES, PAGE_ROWS } from "./types";
 
-/** What one batch has left to spend on threads, and whether it made progress worth continuing. */
-interface ThreadBudget {
-  pagesLeft: number;
-  checkpointAdvanced: boolean;
+type Batch = { db: TrackedD1; storage: ArchiveStoragePort; stats: ArchiveBatchStats };
+type Cursor = {
+  token: string;
+  lastSeq: null | number;
+  lastRunId: null | string;
+  previousPart: null | string;
+  runCount: number;
+};
+
+// Finish messages first. A short thread and its runs fit in a single object.
+async function readPage(db: TrackedD1, candidate: ThreadCandidate, cursor: Cursor) {
+  const { max_seq: maxSeq, id } = candidate;
+  const messages =
+    maxSeq === null || cursor.lastSeq === maxSeq
+      ? []
+      : await readMessagePage(db, id, { afterSeq: cursor.lastSeq, maxSeq });
+  if (cursor.lastSeq !== maxSeq && messages.length === 0) {
+    return null;
+  }
+  const lastSeq = messages.at(-1)?.seq ?? cursor.lastSeq;
+  const result = lastSeq === maxSeq ? await readRunPage(db, id, cursor.lastRunId) : null;
+  const runs = result?.results.slice(0, PAGE_ROWS) ?? [];
+  return {
+    messages,
+    runs,
+    lastSeq,
+    lastRunId: runs.at(-1)?.id ?? cursor.lastRunId,
+    complete: result !== null && result.results.length <= PAGE_ROWS,
+  };
 }
 
-function dayOf(ms: number): string {
-  return new Date(ms).toISOString().slice(0, 10);
-}
+const MAX_RECHECKS = 8;
 
-/**
- * Archives one thread page by page, spending the batch's page budget. A thread that fits is
- * written whole and deleted; a longer one is written in parts with a saved checkpoint, so the next
- * batch resumes where this one stopped. Any change to the thread in between makes it skipped.
- */
-async function archiveThread(
-  db: TrackedD1,
-  storage: ArchiveStoragePort,
+// Walk the saved chain only when the final page is ready. Longer chains resume
+// at verify_key. Recheck the head on every resume to catch a changed bucket.
+async function verifyChain(
+  { db, storage, stats }: Batch,
   candidate: ThreadCandidate,
-  budget: ThreadBudget,
-  stats: ArchiveBatchStats,
-): Promise<void> {
-  const { max_seq, last_seq, last_part_key, ...thread } = candidate;
-  const day = dayOf(thread.updated_at);
-  const fingerprint: ThreadFingerprint = [
-    thread.id,
-    thread.updated_at,
-    thread.context_revision,
-    max_seq,
-  ];
-  let cursor = last_seq;
-  let previousPart = last_part_key;
-  while (budget.pagesLeft > 0) {
-    budget.pagesLeft--;
-    const messages = max_seq === null ? [] : await readMessagePage(db, thread.id, cursor, max_seq);
-    const last = messages.at(-1)?.seq;
-    if (max_seq === null || last === max_seq) {
-      const record = previousPart
-        ? { kind: "thread_manifest", thread, previousPart, messages }
-        : { kind: "thread", thread, messages };
-      await writeVerified(storage, `archives/${day}`, [record]);
-      stats.archivesWritten++;
-      const deleted = await deleteThreadIfUnchanged(db, fingerprint);
-      if (deleted.meta.changes) stats.threadsDeleted++;
-      else stats.threadsSkippedRace++;
-      return;
+  cursor: Cursor,
+) {
+  const { previousPart, token } = cursor;
+  if (previousPart === null) return "verified";
+  const { id, verify_key: verifyKey } = candidate;
+  const snapshot = { id, token, previousPart, verifyKey };
+  let key: string | null = previousPart;
+  while (key !== null && stats.partsRechecked < MAX_RECHECKS) {
+    const link = await readVerifiedLink(storage, key);
+    stats.partsRechecked++;
+    if (link === undefined) {
+      stats.chainsReset += await checkpointVerification(db, snapshot, null);
+      return "invalid";
     }
-    if (last === undefined) {
+    key = key === previousPart && verifyKey !== null ? verifyKey : link;
+  }
+  if (key === null) return "verified";
+  const advanced = await checkpointVerification(db, snapshot, key);
+  stats.verificationPending = advanced > 0;
+  return "pending";
+}
+
+async function commitPage(batch: Batch, candidate: ThreadCandidate, cursor: Cursor) {
+  const { db, storage, stats } = batch;
+  const page = await readPage(db, candidate, cursor);
+  if (page === null) {
+    return null;
+  }
+  if (page.complete && candidate.last_part_key !== null) {
+    const state = await verifyChain(batch, candidate, cursor);
+    if (state !== "verified") return state;
+  }
+  const {
+    verify_key: _verify,
+    max_seq: _max,
+    last_seq: _seq,
+    last_run_id: _run,
+    run_count: _count,
+    last_part_key: _part,
+    token: _token,
+    ...thread
+  } = candidate;
+  const { messages, runs, complete, lastSeq, lastRunId } = page;
+  const { previousPart, token } = cursor;
+  const day = new Date(thread.updated_at).toISOString().slice(0, 10);
+  const record = complete
+    ? {
+        kind: previousPart === null ? "thread" : "thread_manifest",
+        thread,
+        previousPart,
+        messages,
+        runs,
+      }
+    : { kind: "thread_part", threadId: thread.id, previousPart, messages, runs };
+  const partKey = await writeVerified(
+    storage,
+    `${complete ? "archives" : "archive-parts"}/${day}`,
+    [record],
+  );
+  stats.archivesWritten++;
+  stats.runsFound += runs.length;
+  const runCount = cursor.runCount + runs.length;
+  const isSaved = await saveThreadProgress(db, candidate, {
+    token,
+    lastSeq,
+    lastRunId,
+    runCount,
+    previousPart,
+    partKey,
+    complete,
+  });
+  return isSaved ? { token, lastSeq, lastRunId, runCount, previousPart: partKey, complete } : null;
+}
+
+async function archiveThread(batch: Batch, candidate: ThreadCandidate): Promise<void> {
+  const { db, stats } = batch;
+  const token = candidate.token ?? crypto.randomUUID();
+  if (candidate.token === null && !(await beginArchive(db, candidate, token))) {
+    stats.threadsSkippedRace++;
+    return;
+  }
+  let cursor: Cursor = {
+    token,
+    lastSeq: candidate.last_seq,
+    lastRunId: candidate.last_run_id,
+    previousPart: candidate.last_part_key,
+    runCount: candidate.run_count,
+  };
+  while (stats.archivesWritten < MAX_THREAD_PAGES) {
+    const next = await commitPage(batch, candidate, cursor);
+    if (typeof next === "string") return;
+    if (next === null) {
       stats.threadsSkippedRace++;
       return;
     }
-    const key = await writeVerified(storage, `archive-parts/${day}`, [
-      { kind: "thread_part", threadId: thread.id, previousPart, messages },
-    ]);
-    stats.archivesWritten++;
-    const saved = await saveThreadProgress(
-      db,
-      { maxSeq: max_seq, lastSeq: last, partKey: key },
-      fingerprint,
-    );
-    if (!saved.meta.changes) {
-      stats.threadsSkippedRace++;
+    stats.pagesCommitted++;
+    if (next.complete) {
+      stats.threadsDeleted++;
+      stats.runsDeleted += next.runCount;
       return;
     }
-    budget.checkpointAdvanced = true;
-    cursor = last;
-    previousPart = key;
+    cursor = next;
   }
 }
 
-/** Archives the threads idle since `cutoff`; returns the budget state for the continuation decision. */
-export async function archiveThreads(
-  db: TrackedD1,
-  storage: ArchiveStoragePort,
-  cutoff: number,
-  batchLimit: number,
-  stats: ArchiveBatchStats,
-): Promise<ThreadBudget> {
-  const threads = await listThreadCandidates(db, cutoff, Math.min(batchLimit, MAX_THREAD_PAGES));
+export async function archiveThreads(batch: Batch, cutoff: number): Promise<{ more: boolean }> {
+  const { db, stats } = batch;
+  const threads = await listThreadCandidates(db, cutoff, MAX_THREAD_PAGES);
   stats.threadsFound = threads.results.length;
-  const budget: ThreadBudget = { pagesLeft: MAX_THREAD_PAGES, checkpointAdvanced: false };
   for (const candidate of threads.results) {
-    await archiveThread(db, storage, candidate, budget, stats);
-    if (!budget.pagesLeft) break;
+    await archiveThread(batch, candidate);
+    if (stats.archivesWritten >= MAX_THREAD_PAGES || stats.partsRechecked >= MAX_RECHECKS) {
+      break;
+    }
   }
-  return budget;
+  return {
+    more:
+      stats.verificationPending ||
+      (stats.pagesCommitted > 0 &&
+        (stats.archivesWritten === MAX_THREAD_PAGES || stats.partsRechecked >= MAX_RECHECKS)),
+  };
 }

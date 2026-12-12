@@ -1,0 +1,38 @@
+[
+  {
+    "name": "soft line break in a material reference",
+    "answer": "См. [теорему\nВиета](#vieta) выше.",
+    "quote": "См. теорему Виета выше.",
+    "href": "/algebra/04_sep23_determinant_properties#vieta"
+  },
+  {
+    "name": "soft line break in a graph link",
+    "answer": "Вот [график\nфункции](https://www.wolframalpha.com/input?i=x). Дальше пояснение.",
+    "quote": "Вот график функции. Дальше",
+    "href": "https://www.wolframalpha.com/input?i=x"
+  },
+  {
+    "name": "nested parentheses in a graph URL",
+    "answer": "Вот [график](https://www.wolframalpha.com/input?i=plot%20sin(cos(x))). Дальше пояснение.",
+    "quote": "Вот график. Дальше",
+    "href": "https://www.wolframalpha.com/input?i=plot%20sin(cos(x))"
+  },
+  {
+    "name": "math interval in a graph label",
+    "answer": "Вот [график на $[0,1]$](https://www.wolframalpha.com/input?i=x). Дальше пояснение.",
+    "quote": "Вот график на $[0,1]$. Дальше",
+    "href": "https://www.wolframalpha.com/input?i=x"
+  },
+  {
+    "name": "blank line inside a would-be link label",
+    "answer": "См. [теорему\n\nВиета](#vieta) выше.",
+    "quote": "См. теорему Виета выше.",
+    "href": null
+  },
+  {
+    "name": "separate list items inside a would-be link label",
+    "answer": "- См. [теорему\n- Виета](#vieta) выше.",
+    "quote": "См. теорему Виета выше.",
+    "href": null
+  }
+]
