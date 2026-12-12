@@ -17,6 +17,16 @@ if (root === null) {
   throw new Error("#root is missing in index.html");
 }
 
+const base = import.meta.env.BASE_URL;
+const path = location.pathname.startsWith(base)
+  ? location.pathname.slice(base.length)
+  : location.pathname;
+const canHydrate = root.dataset["route"] === path.replace(/\/$/u, "");
+if (!canHydrate && Object.hasOwn(root.dataset, "route")) {
+  root.replaceChildren();
+  delete root.dataset["route"];
+}
+
 const showRetry = (container: HTMLElement): void => {
   const notice = document.createElement("p");
   notice.setAttribute("role", "status");
@@ -44,8 +54,6 @@ const app = (
     </QueryClientProvider>
   </StrictMode>
 );
-const route = location.pathname.replace(import.meta.env.BASE_URL, "").replace(/\/$/u, "");
-const canHydrate = root.dataset["route"] === route;
 mountWhenReady(
   router,
   () => {
@@ -64,10 +72,6 @@ mountWhenReady(
       rememberEntryScroll(router);
       hydrateRoot(root, app);
     } else {
-      if (Object.hasOwn(document.documentElement.dataset, "judgeEntry")) {
-        root.replaceChildren();
-        delete root.dataset["route"];
-      }
       createRoot(root).render(app);
     }
   },

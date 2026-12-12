@@ -1,0 +1,161 @@
+import { expect, type Page, test } from "@playwright/test";
+
+const LECTURE = "algebra/01_sep03_matrices/";
+const MISSING = "unknown-preview-entry-test/";
+const CONTEST = "ejudge/2/tasks/A/";
+const NOT_FOUND = "Такой страницы нет";
+
+const holdEntry = async (page: Page) => {
+  const gate = Promise.withResolvers<undefined>();
+  await page.route(/\/assets\/.*\.js$/u, async (route) => {
+    await gate.promise;
+    await route.continue();
+  });
+  await page.addInitScript(() => {
+    const sample = () => {
+      const root = document.querySelector("#root");
+      if (root !== null) {
+        document.documentElement.dataset["testSampled"] = "";
+        const content = root.querySelector(":scope[data-route] > :first-child");
+        if (content !== null && content.getClientRects().length > 0) {
+          document.documentElement.dataset["testPrerenderPainted"] = "";
+        }
+      }
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
+  return () => {
+    gate.resolve(undefined);
+  };
+};
+
+const waitForEntryFrame = async (page: Page): Promise<void> => {
+  await page.waitForFunction(
+    () =>
+      document.readyState !== "loading" &&
+      Object.hasOwn(document.documentElement.dataset, "testSampled"),
+  );
+};
+
+test.describe("first frames with the app modules held", () => {
+  test.use({ serviceWorkers: "block", colorScheme: "dark", reducedMotion: "reduce" });
+
+  for (const [path, name] of [
+    ["?entry=test#courses", /Конспекты лекций/u],
+    [`${LECTURE}index.html?entry=test#matritsy`, /Матрицы и операции над ними/u],
+  ] as const) {
+    test(`paints and hydrates ${path}`, async ({ page }) => {
+      const release = await holdEntry(page);
+      const heading = page.getByRole("heading", { level: 1, name });
+      try {
+        expect((await page.goto(path, { waitUntil: "commit" }))?.status()).toBe(200);
+        await expect(heading).toBeVisible();
+        await expect(page.locator("html")).toHaveAttribute("data-test-prerender-painted", "");
+        const original = await heading.elementHandle();
+        release();
+        await page.getByRole("button", { name: "Светлая тема" }).click();
+        await expect(page.getByRole("button", { name: "Темная тема" })).toBeVisible();
+        expect(await heading.evaluate((node, before) => node === before, original)).toBe(true);
+      } finally {
+        release();
+      }
+    });
+  }
+
+  for (const [path, status, skeleton] of [
+    [MISSING, 404, false],
+    [CONTEST, 200, true],
+  ] as const) {
+    for (const isBadFallback of [false, true]) {
+      test(`${path} first frame and reload (${isBadFallback ? "wrong HTML" : "preview response"})`, async ({
+        page,
+        request,
+      }) => {
+        if (isBadFallback) {
+          const home = await request.get("./");
+          expect(home.ok()).toBe(true);
+          await page.route(`**/${path}`, async (route) => {
+            await route.fulfill({ response: home });
+          });
+        }
+        const release = await holdEntry(page);
+        const firstFrame = async () => {
+          await waitForEntryFrame(page);
+          await expect(page.locator("html")).not.toHaveAttribute("data-test-prerender-painted", "");
+          if (isBadFallback) {
+            await expect(page.locator("#root[data-route] > :first-child")).toBeHidden();
+          } else {
+            await expect(page.locator("#root[data-route]")).toHaveCount(0);
+          }
+          expect(
+            await page
+              .locator("#root")
+              .evaluate((root) => getComputedStyle(root, "::before").content),
+          ).toBe(skeleton ? '""' : "none");
+        };
+        try {
+          expect((await page.goto(path, { waitUntil: "commit" }))?.status()).toBe(
+            isBadFallback ? 200 : status,
+          );
+          await firstFrame();
+          expect((await page.reload({ waitUntil: "commit" }))?.status()).toBe(
+            isBadFallback ? 200 : status,
+          );
+          await firstFrame();
+        } finally {
+          release();
+        }
+        if (skeleton) {
+          await expect(page.getByRole("link", { name: "К контестам" })).toBeVisible();
+        } else {
+          await expect(page.getByRole("heading", { name: NOT_FOUND })).toBeVisible();
+        }
+      });
+    }
+  }
+
+  test("normalizes index.html before showing a lecture without a server redirect", async ({
+    page,
+    request,
+  }) => {
+    const lecture = await request.get(LECTURE);
+    await page.route(`**/${LECTURE}index.html?test=1`, async (route) => {
+      await route.fulfill({ response: lecture });
+    });
+    const release = await holdEntry(page);
+    try {
+      await page.goto(`${LECTURE}index.html?test=1#matritsy`, { waitUntil: "commit" });
+      await expect(page).toHaveURL(new RegExp(`${LECTURE}\\?test=1#matritsy$`, "u"));
+      await expect(
+        page.getByRole("heading", { level: 1, name: /Матрицы и операции над ними/u }),
+      ).toBeVisible();
+    } finally {
+      release();
+    }
+  });
+});
+
+test("uses a real 404 online and reopens the lecture by index.html offline", async ({
+  context,
+  page,
+}) => {
+  await page.goto(LECTURE);
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  const lecture = page.getByRole("heading", { level: 1, name: /Матрицы и операции над ними/u });
+  await expect(lecture).toBeVisible();
+  expect((await page.reload())?.fromServiceWorker()).toBe(true);
+  await expect(lecture).toBeVisible();
+
+  const missing = await page.goto(MISSING);
+  expect(missing?.fromServiceWorker()).toBe(true);
+  expect(missing?.status()).toBe(404);
+  await expect(page.getByRole("heading", { name: NOT_FOUND })).toBeVisible();
+
+  await context.setOffline(true);
+  const offline = await page.goto(`${LECTURE}index.html?entry=offline#matritsy`);
+  expect(offline?.fromServiceWorker()).toBe(true);
+  await expect(lecture).toBeVisible();
+  await expect(page.locator("#root")).toHaveAttribute("data-route", LECTURE.slice(0, -1));
+  await expect(page.getByRole("button", { name: /^(Светлая|Темная) тема$/u })).toBeVisible();
+});

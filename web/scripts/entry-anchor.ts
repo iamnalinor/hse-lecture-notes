@@ -66,7 +66,9 @@ const listenForScrollIntent = (
 };
 
 const scrollOnEntry = (): void => {
-  const root = document.querySelector<HTMLElement>("#root[data-route]");
+  const root = document.querySelector<HTMLElement>(
+    "html:not([data-prerender-mismatch]) #root[data-route]",
+  );
   const hash = location.hash;
   if (root === null || hash === "") {
     return;

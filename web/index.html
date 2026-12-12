@@ -32,7 +32,13 @@
             location.pathname.replace(/index\.html$/i, "") + location.search + location.hash,
           );
         }
-        var route = location.pathname.slice("%BASE_URL%".length);
+        var route = location.pathname.startsWith("%BASE_URL%")
+          ? location.pathname.slice("%BASE_URL%".length)
+          : location.pathname;
+        var prerenderRoute = document.documentElement.getAttribute("data-prerender-route");
+        if (prerenderRoute !== null && prerenderRoute !== route.replace(/\/$/, "")) {
+          document.documentElement.dataset.prerenderMismatch = "";
+        }
         if (route === "ejudge" || route.startsWith("ejudge/")) {
           document.documentElement.dataset.judgeEntry = "";
         }
@@ -60,6 +66,7 @@
     </script>
     <!-- Supplemental source links and the plain 404 fallback are for script-free readers. -->
     <style>
+      html[data-prerender-mismatch] #root[data-route] > *,
       html[data-judge-entry] #root[data-route] > * {
         display: none;
       }
@@ -96,7 +103,7 @@
     <script>
       // Keep the prerendered reader usable while the entry module or route data is in flight.
       (() => {
-        const root = document.querySelector("#root[data-route]");
+        const root = document.querySelector("html:not([data-prerender-mismatch]) #root[data-route]");
         const field = root?.querySelector('input[role="combobox"]');
         if (!field) return;
         const foldBox = field.closest("[data-phone-search]");

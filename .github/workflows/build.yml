@@ -195,8 +195,8 @@ jobs:
             "assets": {
               "binding": "ASSETS",
               "directory": "./dist",
-              "not_found_handling": "single-page-application",
-              "run_worker_first": ["/bj/runner/sandbox.html"]
+              "not_found_handling": "404-page",
+              "run_worker_first": ["/bj/runner/sandbox.html", "/ejudge", "/ejudge/*"]
             }
           }
           JSON
@@ -221,9 +221,13 @@ jobs:
           check() {
             curl --fail --silent "${URL}data/courses.json" >/dev/null || { echo "no data/courses.json"; return 1; }
             local shell="$RUNNER_TEMP/preview-shell.html" module mime
-            local sandbox="$RUNNER_TEMP/runner-sandbox.html" status
+            local sandbox="$RUNNER_TEMP/runner-sandbox.html" response="$RUNNER_TEMP/preview-response.html" status
             status=$(curl --fail --silent -o "$sandbox" -w '%{http_code}' "${URL}bj/runner/sandbox.html") || return 1
             [[ "$status" == 200 ]] && cmp -s "$sandbox" web/dist/bj/runner/sandbox.html || { echo "runner sandbox is missing, redirected, or differs from the build"; return 1; }
+            status=$(curl --silent -H 'Sec-Fetch-Mode: navigate' -o "$response" -w '%{http_code}' "${URL}ejudge/2/A/?test=1") || return 1
+            [[ "$status" == 200 ]] && cmp -s "$response" web/dist/shell.html || { echo "dynamic judge link did not return the neutral shell"; return 1; }
+            status=$(curl --silent -H 'Sec-Fetch-Mode: navigate' -o "$response" -w '%{http_code}' "${URL}unknown-preview-smoke/") || return 1
+            [[ "$status" == 404 ]] && cmp -s "$response" web/dist/404.html || { echo "unknown lecture URL did not return the 404 page"; return 1; }
             curl --fail --silent "${URL}" -o "$shell" || return 1
             grep -q '<div id="root"' "$shell" || { echo "no app shell"; return 1; }
             curl --fail --silent "${URL}algebra/theory/" | grep -q '<title>Алгебра: теория' || { echo "no theory page"; return 1; }
@@ -252,3 +256,12 @@ jobs:
         run: |
           IMAGE="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$SHA/.github/assets/site-preview.svg"
           python3 scripts/update_pr_description.py "$PR" --preview "$LINK" "$IMAGE"
+
+      - name: Test preview entry frames
+        if: env.HAS_TOKEN == 'true'
+        working-directory: web
+        env:
+          PLAYWRIGHT_BASE_URL: ${{ env.PREVIEW_URL }}
+        run: |
+          bunx playwright install --with-deps chromium
+          bun run test:e2e -- preview-entry

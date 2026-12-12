@@ -129,6 +129,8 @@ const render = async (
   { children = [], neighbours }: RenderExtras = {},
 ): Promise<string> => {
   const markup = hasCatalog ? await renderPage(page.route) : undefined;
+  const prerenderRoute =
+    markup === undefined ? "" : ` data-prerender-route="${escapeHtml(page.route)}"`;
   const [title, text] = [escapeHtml(page.name), escapeHtml(snippet(page.description))];
   const isHome = page.route === "";
   // A lecture's tab and search result carry the topic alone (`searchTitle`); its name keeps the course.
@@ -136,6 +138,7 @@ const render = async (
     ? SITE_NAME
     : `${escapeHtml(page.searchTitle ?? page.name)} — ${SITE_NAME}`;
   const steps: [RegExp | string, (open: string, close: string) => string][] = [
+    ['<html lang="ru">', () => `<html lang="ru"${prerenderRoute}>`],
     ['<template id="entry-panels"></template>', () => (markup === undefined ? "" : entryMarkup)],
     [TITLE, () => `<title>${fullTitle}</title>`],
     [DESCRIPTION, (open, close) => `${open}${text}${close}`],
