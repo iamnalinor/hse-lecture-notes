@@ -35,7 +35,7 @@ import {
   type SitePage,
   snippet,
 } from "../src/domain/seo.ts";
-import { checkFragment } from "./check-fragment.ts";
+import { protectFragments, readProtectedShell } from "./content-security-policy.ts";
 import { commonCovers, type CourseContents } from "./og/common.ts";
 import { renderCards } from "./og/render.ts";
 import { coursePages, legalPages, newest, oldest, type SourceDates } from "./site-pages.ts";
@@ -76,8 +76,6 @@ const gitDates = (): Map<string, SourceDates> => {
   return dates;
 };
 const sourceDates = gitDates();
-
-const shell = await Bun.file(new URL("index.html", dist)).text();
 
 const TITLE = /<title>.*?<\/title>/u;
 const DESCRIPTION = /(<meta name="description" content=")[^"]*(")/u;
@@ -123,6 +121,7 @@ const buildEntryMarkup = async (): Promise<string> => {
   return `<script>${await script.text()}</script>${entryTemplates}`;
 };
 const entryMarkup = await buildEntryMarkup();
+const shell = await readProtectedShell(dist, entryMarkup);
 
 const render = async (
   page: SitePage,
@@ -209,6 +208,7 @@ await Promise.all([
   Bun.write(new URL("ejudge/login/index.html", dist), shell),
 ]);
 
+await protectFragments(dist);
 const catalogFile = Bun.file(new URL("data/courses.json", dist));
 const hasCatalog = await catalogFile.exists();
 if (!hasCatalog) {
@@ -217,10 +217,6 @@ if (!hasCatalog) {
   await Promise.all([Bun.write(new URL("index.html", dist), html), writePageSeo([home])]);
   console.log("dist/404.html written; no data/courses.json, page shells skipped");
   process.exit(0);
-}
-const fragments = new Bun.Glob("data/**/fragment.html").scan({ cwd: fileURLToPath(dist) });
-for await (const path of fragments) {
-  checkFragment(await Bun.file(new URL(path, dist)).text(), path);
 }
 const catalog = CatalogSchema.parse(await catalogFile.json());
 
