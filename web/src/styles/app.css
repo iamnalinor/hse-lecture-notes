@@ -553,6 +553,13 @@ so a classic scrollbar cannot make the reserved height too small. Same type as `
   min-height: calc(var(--slogan-lines) * 1.05em);
 }
 
+/* The system fallback needs five lines at the narrowest widths with a classic scrollbar. */
+@media (width < 328px) {
+  :root[data-scrollbars="classic"] .slogan-h1 {
+    --slogan-lines: 5;
+  }
+}
+
 @media (min-width: 409px) {
   .slogan-h1 {
     --slogan-lines: 3;
@@ -579,6 +586,12 @@ so a classic scrollbar cannot make the reserved height too small. Same type as `
 }
 
 @media (min-width: 1024px) {
+  .slogan-h1 {
+    --slogan-lines: 5;
+  }
+}
+
+@media (min-width: 1080px) {
   .slogan-h1 {
     --slogan-lines: 4;
   }

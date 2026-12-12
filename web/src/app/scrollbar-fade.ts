@@ -10,11 +10,7 @@ export const installClassicScrollbarFade = (): (() => void) | undefined => {
   const forcedColors = matchMedia("(forced-colors: active)");
   const animations = new WeakMap<Element, Animation>();
 
-  const showThumb = (event: Event): void => {
-    const target = event.target === document ? document.scrollingElement : event.target;
-    if (!(target instanceof Element) || forcedColors.matches) {
-      return;
-    }
+  const showThumb = (target: Element): void => {
     const previous = animations.get(target);
     const start =
       previous === undefined ? "0%" : getComputedStyle(target).getPropertyValue("--scroll-opacity");
@@ -36,9 +32,27 @@ export const installClassicScrollbarFade = (): (() => void) | undefined => {
     animations.set(target, animation);
   };
 
-  document.addEventListener("scroll", showThumb, { capture: true, passive: true });
+  const onScroll = ({ target }: Event): void => {
+    if (forcedColors.matches) {
+      return;
+    }
+    if (target === document) {
+      // Chromium can paint the viewport scrollbar from body even when html owns the scroll position.
+      const root = document.scrollingElement;
+      if (root !== null) {
+        showThumb(root);
+      }
+      if (document.body !== root) {
+        showThumb(document.body);
+      }
+    } else if (target instanceof Element) {
+      showThumb(target);
+    }
+  };
+
+  document.addEventListener("scroll", onScroll, { capture: true, passive: true });
   return () => {
     delete document.documentElement.dataset["scrollFade"];
-    document.removeEventListener("scroll", showThumb, true);
+    document.removeEventListener("scroll", onScroll, true);
   };
 };
