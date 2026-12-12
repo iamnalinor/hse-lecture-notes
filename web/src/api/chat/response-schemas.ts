@@ -56,8 +56,6 @@ const allowance = z
     allowanceToken: z.string().min(1),
     allowanceExpiresAt: z.number(),
     maxQuestionChars: z.number().int().positive().exactOptional(),
-    degraded,
-    block: block.nullable(),
   })
   .and(visitor);
 

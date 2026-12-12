@@ -43,14 +43,32 @@ export const relayCookie = {
 const RELAY_API = "http://127.0.0.1:8787";
 
 /** Real browser/UI and HTTP streaming; external authentication/model services are deterministic fixtures. */
-export const mockChat = async (page: Page, isEmptyThread = false, shouldHoldMeta = false) => {
+export const mockChat = async (
+  page: Page,
+  {
+    isEmptyThread = false,
+    shouldHoldMeta = false,
+    visitor: initialVisitor,
+  }: {
+    readonly isEmptyThread?: boolean;
+    readonly shouldHoldMeta?: boolean;
+    readonly visitor?: "guest";
+  } = {},
+) => {
+  const hasAccount = initialVisitor !== "guest";
+  const visitor = hasAccount
+    ? { tier: "default", user: { id: 1, name: "Albert" } }
+    : { tier: "guest", user: null };
   await page.route("https://challenges.cloudflare.com/**", async (route) => {
     await route.fulfill({
       contentType: "application/javascript",
       body: "window.turnstile={ready:f=>f(),render:()=> 'e2e',execute:()=>{},reset:()=>{},remove:()=>{}};",
     });
   });
-  await page.addInitScript(() => {
+  await page.addInitScript((seedAccount) => {
+    if (!seedAccount) {
+      return;
+    }
     localStorage.setItem(
       "hse_chat_auth",
       JSON.stringify({
@@ -63,7 +81,7 @@ export const mockChat = async (page: Page, isEmptyThread = false, shouldHoldMeta
       }),
     );
     localStorage.setItem("hse_chat_thread:1", "t");
-  });
+  }, hasAccount);
   await page.route("http://127.0.0.1:8787/**", async (route) => {
     const request = route.request();
     // `/v1/allowance` is sent with credentials (the eJudge relay's cookie): CORS then needs the
@@ -91,13 +109,10 @@ export const mockChat = async (page: Page, isEmptyThread = false, shouldHoldMeta
           allowanceExpiresAt: Date.now() + 3_600_000,
           allowanceToken: "allowance-e2e",
           browserToken: "browser-e2e",
-          tier: "default",
-          user: { id: 1, name: "Albert" },
-          block: null,
-          degraded: { active: false },
+          ...visitor,
         };
     // The relay's copy of the allowance travels as a first-party cookie scoped to the relay path.
-    const relaySetCookie = `${relayCookie.name}=${relayCookie.value}; HttpOnly; Secure; SameSite=Lax; Path=/v1/ejudge/ws; Max-Age=1800`;
+    const relaySetCookie = `${relayCookie.name}=${relayCookie.value}; HttpOnly; SameSite=Lax; Path=/v1/ejudge/ws; Max-Age=1800`;
     await route.fulfill({
       status: 200,
       headers: isThread ? headers : { ...headers, "set-cookie": relaySetCookie },

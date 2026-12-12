@@ -271,20 +271,33 @@ describe("captcha allowance", () => {
     expect(claimsOf(String(anonymous.body.allowanceToken))).not.toHaveProperty("fp");
   });
 
-  test("the response for the site is unchanged: account, limit and quota state come from the database", async () => {
+  test("reads only the policy when issuing a guest allowance", async () => {
+    const fx = fixture();
+    fx.shim.sqlite.run(
+      "UPDATE service_config SET value_json = json_set(value_json, '$.allowanceTtlMs', 120000) WHERE key = 'policy'",
+    );
+    const issued = await issue(fx);
+    expect(issued.status).toBe(200);
+    expect(fx.db.telemetry.snapshot()).toMatchObject({ sql_statements: 1, rows_written: 0 });
+    expect(issued.body.allowanceExpiresAt).toBe(now + 120_000);
+    expect(issued.headers?.get("Set-Cookie")).toEndWith("Max-Age=120");
+    expect(issued.body).not.toHaveProperty("block");
+    expect(issued.body).not.toHaveProperty("degraded");
+  });
+
+  test("the response uses the current account tier and question limit", async () => {
     const fx = fixture();
     studentTier(fx.shim, "student");
     const browser = await mintBrowserToken(secret);
     const sessionToken = await sessionFor(browser.browserId);
     const signedIn = await issue(fx, { browserToken: browser.browserToken, sessionToken });
+    expect(fx.db.telemetry.snapshot()).toMatchObject({ sql_statements: 2, rows_written: 0 });
     expect(signedIn.body).toMatchObject({
       browserToken: browser.browserToken,
       allowanceExpiresAt: now + 1_800_000,
       maxQuestionChars: 2000,
       tier: "student",
       user: student,
-      block: null,
-      degraded: { active: false },
     });
     studentTier(fx.shim, null);
     const demoted = await issue(fx, { browserToken: browser.browserToken, sessionToken });
@@ -401,6 +414,29 @@ describe("captcha allowance", () => {
 });
 
 describe("chat with the captcha allowance", () => {
+  test("rate-limits the next question at admission even after a fresh allowance", async () => {
+    const fx = fixture();
+    fx.shim.sqlite.run(
+      "UPDATE service_config SET value_json = json_set(value_json, '$.rateLimitPerMinute', 1) WHERE key = 'policy'",
+    );
+    const first = await issue(fx);
+    expect((await send(fx, frameOf(first))).status).toBe(200);
+    await finishRuns(fx);
+
+    const refreshed = await issue(fx, { browserToken: String(first.body.browserToken) });
+    expect(refreshed.status).toBe(200);
+    const refused = await send(fx, frameOf(refreshed));
+    expect(refused.status).toBe(429);
+    expect(await errorOf(refused)).toMatchObject({
+      type: "error",
+      code: "rate_limited",
+      block: { code: "rate_limited", retryAfterSec: 60 },
+      retryAfterSec: 60,
+    });
+    expect(refused.headers.get("Retry-After")).toBe("60");
+    expect(fx.shim.sqlite.query("SELECT COUNT(*) AS n FROM usage_runs").get()).toEqual({ n: 1 });
+  });
+
   test("a guest chats with the allowance alone and is counted by the fingerprint it carries", async () => {
     const fx = fixture();
     const issued = await issue(fx, { fingerprint: "fp-guest-1" });
