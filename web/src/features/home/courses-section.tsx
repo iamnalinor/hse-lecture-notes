@@ -39,9 +39,6 @@ export const CoursesSection = ({ lectures, legalCount = 0, preps, today }: Props
           {plural(legalCount, ["документ", "документа", "документов"])}
         </ResourceLink>
       )}
-      <ResourceLink title="ejudge" to={paths.contests()}>
-        Контесты по АиАЯ, задачи, посылки и результаты
-      </ResourceLink>
     </div>
   </section>
 );

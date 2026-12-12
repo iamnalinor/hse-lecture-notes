@@ -2,13 +2,7 @@ import type { ReactNode } from "react";
 
 import { RotatingSlogan } from "./rotating-slogan.tsx";
 
-export const HomeIntroduction = ({
-  counters,
-  example,
-}: {
-  readonly counters?: ReactNode;
-  readonly example?: ReactNode;
-}) => (
+export const HomeIntroduction = ({ example }: { readonly example?: ReactNode }) => (
   <section className="grid items-center gap-6 pt-8 pb-10 sm:pt-12 sm:pb-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,520px)] lg:gap-16 lg:pt-19">
     <div>
       <RotatingSlogan />
@@ -16,7 +10,6 @@ export const HomeIntroduction = ({
         Алгебра, матан, дискра и АиАЯ первого курса ПИ. На каждую лекцию есть конспект: определения
         и теоремы с номерами, доказательства, примеры и задачи с решениями.
       </p>
-      {counters}
     </div>
     {example}
   </section>
