@@ -40,34 +40,10 @@ for (const width of WIDTHS) {
       expect(Math.abs(logo.y + logo.height / 2 - (theme.y + theme.height / 2))).toBeLessThan(1);
     });
 
-    test("the rule under the hero sits midway between the text above and the heading below", async ({
-      page,
-    }) => {
-      // Measure the subtitle, independently of the illustration next to it.
-      const gaps = await page.locator("#courses").evaluate((courses) => {
-        const document = courses.ownerDocument;
-        const inkBox = (element: Element) => {
-          const range = document.createRange();
-          range.selectNodeContents(element);
-          const rects = [...range.getClientRects()];
-          return {
-            bottom: Math.max(...rects.map((rect) => rect.bottom)),
-            top: Math.min(...rects.map((rect) => rect.top)),
-          };
-        };
-        const above =
-          courses.previousElementSibling?.querySelector("h1")?.parentElement?.nextElementSibling;
-        const heading = courses.querySelector("h2");
-        if (heading === null || above === undefined || above === null) {
-          throw new Error("hero text or heading missing");
-        }
-        const rule = courses.getBoundingClientRect().top;
-        return {
-          above: rule - inkBox(above).bottom,
-          below: inkBox(heading).top - rule,
-        };
-      });
-      expect(Math.abs(gaps.above - gaps.below)).toBeLessThanOrEqual(8);
+    test("Courses keeps its top spacing without a visible rule", async ({ page }) => {
+      const courses = page.locator("#courses");
+      await expect(courses).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
+      await expect(courses).toHaveCSS("padding-top", width < 640 ? "40px" : "64px");
     });
   });
 }
