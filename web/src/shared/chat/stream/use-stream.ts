@@ -9,7 +9,6 @@ import {
   type ChatStreamCallbacks,
   openChatMessageStream,
 } from "#web/api/chat/stream.ts";
-import { resolveQuestionLimit } from "#web/domain/chat/model.ts";
 
 import type { SendArgs, StreamStateSetters } from "./types.ts";
 
@@ -43,13 +42,18 @@ const connectStream = (
           args.retryMessage === undefined || args.retryMessage.runId === null
             ? null
             : args.retryMessage.id,
+        // Read now: the account may have changed while the allowance was being checked.
+        sessionToken: readStoredAuth().sessionToken,
         text: args.text,
         threadId: args.activeThreadId,
       },
       {
         ...callbacks,
         onError: (error) => {
-          if (error.code === "allowance_expired") {
+          // The next question renews what the server rejected. After a refusal the client
+          // invalidates the allowance, and the next check clears a session that no longer
+          // verifies from local storage.
+          if (error.code === "allowance_expired" || error.code === "session_expired") {
             void invalidateAllowance(allowance.allowanceToken);
           }
           callbacks.onError(error);
@@ -243,10 +247,6 @@ const checkSendAllowance = async (
   }
 };
 
-const isNewQuestionTooLong = (args: SendArgs, allowance: ChatAccess): boolean =>
-  typeof args.retryMessage?.runId !== "string" &&
-  args.text.length > resolveQuestionLimit(allowance.maxQuestionChars);
-
 export const useChatStream = (
   setters: StreamStateSetters,
   turnstileHooks: TurnstileHooks,
@@ -273,13 +273,7 @@ export const useChatStream = (
         finishAccessFailure(outcome, { args, setters, connection, callbacks });
         return;
       }
-      if (isNewQuestionTooLong(args, outcome.allowance)) {
-        callbacks.onError({
-          code: "question_too_long",
-          message: "Вопрос слишком длинный. Сократи его и отправь еще раз.",
-        });
-        return;
-      }
+      // The length limit is the server's to enforce: it checks the policy in force and names it.
       streamRef.current = connectStream({ ...args, clientRequestId }, outcome.allowance, callbacks);
       if (streamRef.current !== null) {
         detachRef.current = callbacks.onCloseUnexpected;

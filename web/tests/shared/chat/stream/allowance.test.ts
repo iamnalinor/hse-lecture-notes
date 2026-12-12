@@ -8,8 +8,6 @@ vi.mock("#web/api/chat/client.ts", () => ({
 }));
 
 const setters = {
-  setBlock: vi.fn(),
-  setDegraded: vi.fn(),
   setQuestionLimit: vi.fn(),
   setTier: vi.fn(),
   setUser: vi.fn(),

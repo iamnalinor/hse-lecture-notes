@@ -1,60 +1,43 @@
-import { readBoundedJson } from "./request-json";
-import { classifyError } from "./public-error";
-import {
-  handleAllowance,
-  handleTelegramLogin,
-  resolveBrowserToken,
-  verifyActiveSession,
-} from "./auth";
+import type { Env } from "./types";
+
+import { handleAllowance } from "./allowance-route";
+import { handleTelegramLogin, resolveBrowserToken, verifyActiveSession } from "./auth";
 import { ChatRunner } from "./chat/runner";
 import { postMessage } from "./chat/send-route";
+import { handleGetThread } from "./chat/thread-route";
+import { corsOrigin, withCorsHeaders } from "./cors";
 import { randomToken } from "./crypto";
 import { TrackedD1 } from "./db";
 import { logEvent } from "./logger";
-import { handleGetThread } from "./chat/thread-route";
+import { classifyError } from "./public-error";
 import { readRunAfterExpiry } from "./quotas";
-import type { Env } from "./types";
+import { readBoundedJson } from "./request-json";
 
 export { ChatRunner };
 
-function getAllowedOrigin(request: Request, env: Env): string | null {
-  const origin = request.headers.get("Origin");
-  if (!origin) return null;
-  const allowed = env.ALLOWED_ORIGINS.split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  return allowed.includes(origin) ? origin : null;
-}
-
-function withCorsHeaders(headers: Headers, allowedOrigin: string | null): Headers {
-  if (allowedOrigin) {
-    headers.set("Access-Control-Allow-Origin", allowedOrigin);
-    // Older clients still use credentials: "include"; browser cookies remain ignored.
-    headers.set("Access-Control-Allow-Credentials", "true");
-    headers.set("Vary", "Origin");
-  }
-  headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  headers.set(
-    "Access-Control-Allow-Headers",
-    "Content-Type, Authorization, X-Browser-Token, X-Session-Token",
-  );
-  headers.set("Access-Control-Max-Age", "86400");
-  return headers;
-}
+type ResponseCors = {
+  allowedOrigin: string | null;
+  /** Route headers such as `Set-Cookie` and `Retry-After`. */
+  extra?: Headers;
+};
 
 function jsonResponse(
   status: number,
   body: Record<string, unknown>,
-  allowedOrigin: string | null,
+  { allowedOrigin: origin, extra }: ResponseCors,
 ): Response {
-  const headers = withCorsHeaders(
-    new Headers({
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store",
-    }),
-    allowedOrigin,
-  );
-  return new Response(JSON.stringify(body), { status, headers });
+  const headers = new Headers({
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+  });
+  // `append`: several `Set-Cookie` values must not replace each other.
+  extra?.forEach((value, name) => {
+    headers.append(name, value);
+  });
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: withCorsHeaders(headers, origin),
+  });
 }
 
 function extractSessionToken(request: Request): string | null {
@@ -183,10 +166,10 @@ export default {
       return jsonResponse(
         503,
         { ...chatError, code: "configuration_error", message: error },
-        getAllowedOrigin(request, env),
+        { allowedOrigin: corsOrigin(request, env) },
       );
     }
-    const allowedOrigin = getAllowedOrigin(request, env);
+    const allowedOrigin = corsOrigin(request, env);
 
     // CORS preflight
     if (request.method === "OPTIONS") {
@@ -198,7 +181,7 @@ export default {
 
     // Health check
     if (url.pathname === "/v1/health" && request.method === "GET") {
-      return jsonResponse(200, { ok: true, service: "hse-lecture-notes-api" }, allowedOrigin);
+      return jsonResponse(200, { ok: true, service: "hse-lecture-notes-api" }, { allowedOrigin });
     }
 
     // Enforce Origin on mutating endpoints when browser sends Origin header
@@ -207,7 +190,7 @@ export default {
       return jsonResponse(
         403,
         { ...chatError, code: "forbidden_origin", message: "Origin not allowed" },
-        null,
+        { allowedOrigin: null },
       );
     }
 
@@ -233,7 +216,7 @@ export default {
     const db = new TrackedD1(env.DB);
     const reqId = `req_${randomToken(8)}`;
     const reqStart = Date.now();
-    const finish = (status: number, body: Record<string, unknown>): Response => {
+    const finish = (status: number, body: Record<string, unknown>, extra?: Headers): Response => {
       logEvent(status >= 500 ? "error" : status >= 400 ? "warn" : "info", "http_request", {
         reqId,
         method: request.method,
@@ -244,7 +227,7 @@ export default {
         durationMs: Date.now() - reqStart,
         ...db.telemetry.snapshot(),
       });
-      return jsonResponse(status, body, allowedOrigin);
+      return jsonResponse(status, body, { allowedOrigin, extra });
     };
 
     try {
@@ -293,16 +276,21 @@ export default {
         if (!body) {
           return finish(400, { code: "invalid_json", message: "Invalid JSON body" });
         }
-        const res = await handleAllowance(env, db, request, {
-          turnstileToken: typeof body.turnstileToken === "string" ? body.turnstileToken : undefined,
-          sessionToken:
-            typeof body.sessionToken === "string"
-              ? body.sessionToken
-              : (extractSessionToken(request) ?? undefined),
-          browserToken: typeof body.browserToken === "string" ? body.browserToken : undefined,
-          fingerprint: typeof body.fingerprint === "string" ? body.fingerprint : undefined,
+        const text = (field: unknown): string | undefined =>
+          typeof field === "string" ? field : undefined;
+        const res = await handleAllowance({
+          body: {
+            turnstileToken: text(body.turnstileToken),
+            sessionToken: text(body.sessionToken) ?? extractSessionToken(request) ?? undefined,
+            browserToken: text(body.browserToken),
+            fingerprint: text(body.fingerprint),
+          },
+          db,
+          env,
+          request,
         });
-        return finish(res.status, res.body);
+        // `Set-Cookie` with the allowance for the relay, or `Retry-After` on a rate limit.
+        return finish(res.status, res.body, res.headers);
       }
 
       if (url.pathname === "/v1/thread" && request.method === "GET") {
@@ -339,7 +327,7 @@ export default {
       return jsonResponse(
         failure.status,
         { ...chatError, code: failure.code, message: failure.message, detail: failure.detail },
-        allowedOrigin,
+        { allowedOrigin },
       );
     }
   },

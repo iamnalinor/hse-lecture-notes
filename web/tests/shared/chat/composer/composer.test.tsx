@@ -114,7 +114,7 @@ it("resizes when a long suggestion arrives without a draft change", () => {
   height.mockRestore();
 });
 
-it("counts the trimmed question near the active limit and blocks excess text on Enter", () => {
+it("counts the trimmed question near the cached limit and warns about excess text without blocking it", () => {
   Object.assign(state, { maxQuestionChars: 10, draft: "пять" });
   const view = render(<ChatComposer />);
   const input = screen.getByRole("textbox");
@@ -123,24 +123,28 @@ it("counts the trimmed question near the active limit and blocks excess text on 
   view.rerender(<ChatComposer />);
   expect(input).toHaveAccessibleDescription("10 / 10");
   expect(screen.getByRole("button", { name: "Отправить" })).toBeEnabled();
+  // The limit is a hint: the server enforces the policy in force, which may have been raised.
   state.draft = " 12345678901 ";
   view.rerender(<ChatComposer />);
   expect(input).toHaveAccessibleDescription("11 / 10");
   expect(input).toHaveAttribute("aria-invalid", "true");
-  expect(screen.getByRole("button", { name: "Отправить" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Отправить" })).toBeEnabled();
   fireEvent.keyDown(input, { key: "Enter" });
-  expect(state.send).not.toHaveBeenCalled();
+  expect(state.send).toHaveBeenCalledOnce();
 });
-it("lets a question go while the browser is checked after login, without captions under the box", () => {
+it("lets a question go while the browser is checked after login and shows a verification failure", () => {
   Object.assign(state, { checkingLogin: true, draft: "Вопрос" });
   const view = render(<ChatComposer />);
   expect(screen.queryByText(/Проверяю браузер/u)).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Отправить" }));
   expect(state.send).toHaveBeenCalledOnce();
-  Object.assign(state, { checkingLogin: false, verificationError: true });
+  Object.assign(state, {
+    checkingLogin: false,
+    verificationError: "Ошибка доступа к чату: HTTP 429",
+  });
   view.rerender(<ChatComposer />);
-  expect(screen.queryByText(/повторим проверку/u)).toBeNull();
-  Object.assign(state, { verificationError: false });
+  expect(screen.getByText("Ошибка доступа к чату: HTTP 429")).toBeVisible();
+  Object.assign(state, { verificationError: null });
 });
 
 /** A device whose main input is a finger (phone, tablet): `(hover: none) and (pointer: coarse)` matches. */

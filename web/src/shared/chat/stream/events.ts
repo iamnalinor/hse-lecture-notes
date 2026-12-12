@@ -75,7 +75,7 @@ const failTurn = (
   const { setters, args } = deps;
   if (
     runId === null &&
-    (error.code === "context_too_large" || error.code === "question_too_long")
+    ["context_too_large", "question_too_long", "payload_too_large"].includes(error.code)
   ) {
     setters.restoreRejectedDraft(args.text, args.quote);
   }
@@ -175,6 +175,10 @@ const createStreamCallbacks = (deps: CallbackDeps): ChatStreamCallbacks => {
     },
     onError: (payload) => {
       clearActive();
+      // The server checks the policy in force, which may have changed since the allowance cached its limit.
+      if (payload.code === "question_too_long" && payload.maxQuestionChars !== undefined) {
+        setters.correctQuestionLimit(payload.maxQuestionChars);
+      }
       if (payload.block !== undefined && payload.block !== null) {
         setters.setBlock(payload.block);
         if (runId === null) {

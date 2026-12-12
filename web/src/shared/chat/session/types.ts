@@ -27,9 +27,9 @@ export type ChatContextValue = {
   readonly isCheckingBrowser: boolean;
   readonly isConfigured: boolean;
   readonly checkingLogin?: boolean;
-  readonly verificationError?: boolean;
+  readonly verificationError?: null | string;
   readonly isLoginBusy: boolean;
-  readonly loginError: boolean;
+  readonly loginError: null | string;
   readonly maxQuestionChars: number;
   readonly telegramLoadFailed: boolean;
   readonly isOpen: boolean;

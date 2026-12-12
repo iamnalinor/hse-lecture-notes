@@ -1,21 +1,17 @@
-import {
-  type ChatBlock,
-  type ChatDegraded,
-  type ChatTier,
-  type ChatUser,
-  resolveQuestionLimit,
-} from "#web/domain/chat/model.ts";
+import { type ChatTier, type ChatUser, resolveQuestionLimit } from "#web/domain/chat/model.ts";
 
 import { awaitWithSignal } from "./abort.ts";
-import { apiJson, describeApiFailure, getChatEnvConfig } from "./http.ts";
+import { apiJson, type ApiResult, describeApiFailure, getChatEnvConfig } from "./http.ts";
 import { parseAllowanceResponse } from "./response-schemas.ts";
 import {
   assertSameSession,
+  readAllowanceRetry,
   readStoredAuth,
   replaceChatAuth,
-  saveDegraded,
+  saveAllowanceRetry,
   withChatLock,
 } from "./storage.ts";
+import { TurnstileError } from "./turnstile.ts";
 import {
   getBrowserFingerprint,
   requestTurnstileToken,
@@ -23,20 +19,49 @@ import {
   type TurnstileHooks,
 } from "./widgets.ts";
 
-export type AllowanceResponse = {
+export type ChatAccess = {
   readonly allowanceExpiresAt: number;
   readonly allowanceToken: string;
   readonly maxQuestionChars?: number | undefined;
-  readonly block: ChatBlock | null;
   readonly browserToken: string;
-  readonly degraded: ChatDegraded;
   readonly tier: ChatTier;
   readonly user: ChatUser | null;
 };
 
-export type ChatAccess = Omit<AllowanceResponse, "degraded"> & {
-  readonly degraded: ChatDegraded | null;
+/** Throws while the last refusal for this origin still stands, naming the time left to wait. */
+const assertRateLimitOver = (): void => {
+  const now = Date.now();
+  const retry = readAllowanceRetry(now);
+  if (retry === undefined) {
+    return;
+  }
+  const retryAfterSec = Math.ceil((retry.until - now) / 1000);
+  throw new Error(describeApiFailure({ data: retry.data, retryAfterSec, status: 429 }));
 };
+
+const failAllowance = (res: ApiResult): never => {
+  if (res.status === 429 && res.retryAfterSec !== null) {
+    saveAllowanceRetry(Date.now() + res.retryAfterSec * 1000, res.data);
+  }
+  throw new Error(describeApiFailure(res));
+};
+
+export const describeAllowanceError = (error: unknown): string => {
+  if (error instanceof TurnstileError) {
+    const code = error.code === null ? "" : ` (код Cloudflare ${error.code})`;
+    return `Не удалось проверить браузер${code}. Повтори через минуту; если не поможет, отключи блокировщик рекламы или смени сеть (VPN, мобильный интернет).`;
+  }
+  const detail = error instanceof Error ? error.message : String(error);
+  return `Ошибка доступа к чату: ${detail}`;
+};
+
+export class BrowserVerificationError extends Error {
+  override readonly name = "BrowserVerificationError";
+
+  constructor(cause: unknown) {
+    super(describeAllowanceError(cause), { cause });
+  }
+}
 
 const readCachedAccess = (): ChatAccess | null => {
   const cached = readStoredAuth();
@@ -51,9 +76,7 @@ const readCachedAccess = (): ChatAccess | null => {
     allowanceExpiresAt: cached.allowanceExpiresAt,
     allowanceToken: cached.allowanceToken,
     maxQuestionChars: cached.maxQuestionChars,
-    block: null,
     browserToken: cached.browserToken,
-    degraded: null,
     tier: cached.tier,
     user: cached.user,
   };
@@ -74,17 +97,22 @@ const postAllowance = async (context: AccessContext) => {
   context.signal.throwIfAborted();
   assertSameSession(context.sessionToken);
   const auth = readStoredAuth();
-  const res = await apiJson("/v1/allowance", {
-    body: JSON.stringify({
-      browserToken: auth.browserToken ?? undefined,
-      fingerprint,
-      sessionToken: auth.sessionToken ?? undefined,
-      turnstileToken: token,
-    }),
-    headers: { "Content-Type": "application/json" },
-    method: "POST",
-    signal: context.signal,
-  });
+  // The response plants the first-party cookie of the eJudge relay: the browser has to keep it.
+  const res = await apiJson(
+    "/v1/allowance",
+    {
+      body: JSON.stringify({
+        browserToken: auth.browserToken ?? undefined,
+        fingerprint,
+        sessionToken: auth.sessionToken ?? undefined,
+        turnstileToken: token,
+      }),
+      headers: { "Content-Type": "application/json" },
+      method: "POST",
+      signal: context.signal,
+    },
+    { credentials: "include" },
+  );
   context.signal.throwIfAborted();
   assertSameSession(context.sessionToken);
   return res;
@@ -100,9 +128,10 @@ const refreshAllowance = async (context: AccessContext): Promise<ChatAccess> =>
       if (cached !== null) {
         return cached;
       }
+      assertRateLimitOver();
       const res = await postAllowance(context);
       if (!res.ok) {
-        throw new Error(describeApiFailure(res));
+        failAllowance(res);
       }
       const data = parseAllowanceResponse(res.data);
       const maxQuestionChars = resolveQuestionLimit(
@@ -119,7 +148,6 @@ const refreshAllowance = async (context: AccessContext): Promise<ChatAccess> =>
         allowanceExpiresAt: data.allowanceExpiresAt,
       });
       assertSameSession(context.sessionToken);
-      saveDegraded(data.degraded);
       return { ...data, maxQuestionChars };
     },
     context.signal,

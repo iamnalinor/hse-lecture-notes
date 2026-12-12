@@ -65,7 +65,7 @@ test.describe("touch composer", () => {
   });
 
   test("Enter on the on-screen keyboard starts a new line; the button sends", async ({ page }) => {
-    const mock = await mockChat(page, true);
+    const mock = await mockChat(page, { isEmptyThread: true });
     const input = await openChat(page);
     await input.fill("первая строка");
     await input.press("Enter");
@@ -115,7 +115,7 @@ test("history closes outside and with Escape while chat stays open", async ({ pa
 test("topic arrives before the answer and one submitted question stays in history", async ({
   page,
 }) => {
-  const mock = await mockChat(page, true);
+  const mock = await mockChat(page, { isEmptyThread: true });
   const input = await openChat(page);
   await input.fill("Объясни правило");
   await input.press("Enter");
@@ -132,7 +132,7 @@ test("topic arrives before the answer and one submitted question stays in histor
 test("the header says «Чат» until the topic arrives and never shows the question", async ({
   page,
 }) => {
-  const mock = await mockChat(page, true);
+  const mock = await mockChat(page, { isEmptyThread: true });
   mock.holdTitle();
   const input = await openChat(page);
   await input.fill("Объясни правило");
@@ -150,7 +150,7 @@ test("the header says «Чат» until the topic arrives and never shows the que
 });
 
 test("an early stop waits for meta while the answer stream remains readable", async ({ page }) => {
-  const mock = await mockChat(page, true, true);
+  const mock = await mockChat(page, { isEmptyThread: true, shouldHoldMeta: true });
   const stopped = Promise.withResolvers<Record<string, string>>();
   await page.route("**/v1/runs/r/stop", async (route) => {
     stopped.resolve(await route.request().allHeaders());
@@ -187,7 +187,7 @@ test("an early stop waits for meta while the answer stream remains readable", as
 test("a refused stop leaves the answer streaming and allows a second click", async ({
   page,
 }, info) => {
-  const mock = await mockChat(page, true);
+  const mock = await mockChat(page, { isEmptyThread: true });
   let stopCount = 0;
   await page.route("**/v1/runs/r/stop", async (route) => {
     stopCount += 1;
@@ -230,7 +230,7 @@ test("a refused stop leaves the answer streaming and allows a second click", asy
 });
 
 test("retry after a gateway error before meta reuses the original request ID", async ({ page }) => {
-  const mock = await mockChat(page, true);
+  const mock = await mockChat(page, { isEmptyThread: true });
   let unconfirmedId: unknown;
   await page.route(
     "**/v1/messages",
@@ -262,7 +262,7 @@ test("retry after a gateway error before meta reuses the original request ID", a
 });
 
 test("server errors show their reason instead of an invented timeout", async ({ page }) => {
-  const mock = await mockChat(page, true);
+  const mock = await mockChat(page, { isEmptyThread: true });
   const input = await openChat(page);
   await input.fill("Вопрос");
   await input.press("Enter");
@@ -277,7 +277,7 @@ test("server errors show their reason instead of an invented timeout", async ({ 
 test("an incompatible first frame shows a readable error and keeps the chat usable", async ({
   page,
 }) => {
-  await mockChat(page, true);
+  await mockChat(page, { isEmptyThread: true });
   await page.route("**/v1/messages", (route) =>
     route.fulfill({
       contentType: "application/x-ndjson",
@@ -371,7 +371,7 @@ test("the chat opens while the entry page's data is still loading", async ({ pag
 
 test("mobile chat keeps keyboard focus inside and returns it to the header", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await mockChat(page, true);
+  await mockChat(page, { isEmptyThread: true });
   const input = await openChat(page);
   await input.focus();
   for (let i = 0; i < 15; i++) {
@@ -383,7 +383,7 @@ test("mobile chat keeps keyboard focus inside and returns it to the header", asy
 });
 
 const mockTwoLectures = async (page: Page) => {
-  const mock = await mockChat(page, true);
+  const mock = await mockChat(page, { isEmptyThread: true });
   const lectures = [1, 2].map((n) => ({
     date: "2026-09-03",
     lecture: n,
@@ -479,10 +479,289 @@ ${"Остальная часть ответа.\n\n".repeat(40)}`,
     });
 });
 
+test("a question without a cached allowance passes browser verification and states the session", async ({
+  page,
+}) => {
+  const mock = await mockChat(page);
+  // A Turnstile that passes by itself, so that the question has to ask for an allowance.
+  await page.route("https://challenges.cloudflare.com/**", (route) =>
+    route.fulfill({
+      contentType: "application/javascript",
+      body: "window.turnstile={ready:f=>f(),render:(host,opts)=>{setTimeout(()=>opts.callback('e2e-token'),0);return 'e2e';},reset:(id)=>{},remove:()=>{}};",
+    }),
+  );
+  const input = await openChat(page);
+  const allowanceCalls: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && new URL(request.url()).pathname === "/v1/allowance") {
+      allowanceCalls.push(request.url());
+    }
+  });
+  await input.evaluate((element) => {
+    const storage = element.ownerDocument.defaultView?.localStorage;
+    const auth = JSON.parse(storage?.getItem("hse_chat_auth") ?? "{}") as Record<string, unknown>;
+    storage?.setItem("hse_chat_auth", JSON.stringify({ ...auth, allowanceToken: null }));
+  });
+  await input.fill("Объясни правило");
+  await input.press("Enter");
+  // The allowance request goes out with credentials, for the relay's cookie: its CORS answer has to
+  // name the origin, or the question never leaves. The question then states the stored session.
+  await mock.received;
+  expect(allowanceCalls).toHaveLength(1);
+  expect(mock.sent[0]).toMatchObject({ sessionToken: "session-e2e", text: "Объясни правило" });
+  // The browser kept the relay's cookie from the credentialed answer: with `credentials: "omit"`
+  // it would have dropped it. It is first-party, opaque to scripts and scoped to the relay path.
+  expect(await mock.relayCookies()).toMatchObject([
+    {
+      domain: "127.0.0.1",
+      httpOnly: true,
+      name: "hse_allowance",
+      path: "/v1/ejudge/ws",
+      sameSite: "Lax",
+      secure: false,
+      value: "allowance-e2e",
+    },
+  ]);
+  expect(await page.context().cookies("http://127.0.0.1:8787/v1/messages")).toEqual([]);
+  // `HttpOnly`: no page script ever sees it.
+  expect(await page.evaluate(() => globalThis.document.cookie)).not.toContain("hse_allowance");
+  mock.complete();
+  await expect(page.getByText("Готовый ответ на вопрос.")).toBeVisible();
+});
+
+/** A Turnstile that passes by itself and counts its renders, so a repeated check can be told apart. */
+const passingTurnstile = async (page: Page): Promise<void> => {
+  await page.route("https://challenges.cloudflare.com/**", (route) =>
+    route.fulfill({
+      contentType: "application/javascript",
+      body: "window.turnstile={ready:f=>f(),render:(host,opts)=>{window.__renders=(window.__renders||0)+1;setTimeout(()=>opts.callback('e2e-token'),0);return 'e2e';},reset:()=>{},remove:()=>{}};",
+    }),
+  );
+};
+const turnstileRenders = (page: Page): Promise<number> =>
+  page.evaluate(() => {
+    const counters = globalThis as unknown as { __renders?: number };
+    return counters.__renders ?? 0;
+  });
+
+test("a fresh allowance still shows the chat admission refusal and its countdown", async ({
+  page,
+}) => {
+  await mockChat(page, { isEmptyThread: true, visitor: "guest" });
+  await passingTurnstile(page);
+  await page.route("http://127.0.0.1:8787/v1/messages", async (route) => {
+    const request = route.request();
+    if (request.method() === "OPTIONS") {
+      await route.fallback();
+      return;
+    }
+    await route.fulfill({
+      status: 429,
+      headers: {
+        "access-control-allow-origin": String(request.headers()["origin"]),
+        "access-control-expose-headers": "Retry-After",
+        "retry-after": "45",
+      },
+      json: {
+        type: "error",
+        code: "rate_limited",
+        message: "Запрос отклонен по ограничениям чата.",
+        block: { code: "rate_limited", retryAfterSec: 45 },
+        retryAfterSec: 45,
+      },
+    });
+  });
+  const input = await openChat(page);
+  await input.fill("Объясни правило");
+  await input.press("Enter");
+  await expect(page.getByText(/Слишком много вопросов подряд/u)).toContainText(/0:4[0-5]/u);
+  await input.fill("Снова");
+  await expect(page.getByRole("button", { name: "Отправить" })).toBeDisabled();
+  expect(await turnstileRenders(page)).toBe(1);
+});
+
+/** What the chat shows for a rate-limited browser check: the server's reason, the status, the wait. */
+const RATE_LIMIT_TEXT =
+  /Слишком много запросов с этого адреса за минуту\. \(rate_limited, HTTP 429, повтори через \d+ с\)/u;
+
+/**
+The Worker's 429 for a rate-limited browser check, counted. `Retry-After` is not CORS-safelisted:
+the page reads it only when the answer exposes it.
+*/
+const refuseBrowserCheck = async (page: Page, isExposed: boolean): Promise<{ checks: number }> => {
+  const counter = { checks: 0 };
+  await page.route("http://127.0.0.1:8787/v1/allowance", async (route) => {
+    const request = route.request();
+    if (request.method() === "OPTIONS") {
+      await route.fallback();
+      return;
+    }
+    counter.checks++;
+    await route.fulfill({
+      status: 429,
+      headers: {
+        "access-control-allow-credentials": "true",
+        "access-control-allow-origin": String(request.headers()["origin"]),
+        "retry-after": "60",
+        ...(isExposed && { "access-control-expose-headers": "retry-after" }),
+      },
+      json: {
+        code: "rate_limited",
+        message: "Слишком много запросов с этого адреса за минуту.",
+        retryAfterSec: 60,
+      },
+    });
+  });
+  return counter;
+};
+
+/** What a script of the page reads off the refusal: the browser applies CORS to `Retry-After`. */
+const retryAfterAsReadByPage = (page: Page): Promise<null | string> =>
+  page.evaluate(async () => {
+    const response = await globalThis.fetch("http://127.0.0.1:8787/v1/allowance", {
+      credentials: "include",
+      method: "POST",
+    });
+    return response.headers.get("Retry-After");
+  });
+
+/** Leaves the page without an allowance, so that the next question has to ask for one. */
+const dropAllowance = (input: Locator): Promise<void> =>
+  input.evaluate((element) => {
+    const storage = element.ownerDocument.defaultView?.localStorage;
+    const auth = JSON.parse(storage?.getItem("hse_chat_auth") ?? "{}") as Record<string, unknown>;
+    storage?.setItem("hse_chat_auth", JSON.stringify({ ...auth, allowanceToken: null }));
+  });
+
+for (const [isExposed, readable] of [
+  [true, "60"],
+  [false, null],
+] as const) {
+  test(`a rate-limited browser check names the wait with Retry-After ${isExposed ? "exposed" : "not exposed"}, and Turnstile does not run again before it ends`, async ({
+    page,
+  }) => {
+    const mock = await mockChat(page);
+    await passingTurnstile(page);
+    const counter = await refuseBrowserCheck(page, isExposed);
+    const input = await openChat(page);
+    await dropAllowance(input);
+    // The browser fact behind the body fallback: an unexposed `Retry-After` is invisible to the page.
+    expect(await retryAfterAsReadByPage(page)).toBe(readable);
+    const probes = counter.checks;
+    await input.fill("Объясни правило");
+    await input.press("Enter");
+    await expect(page.getByText(RATE_LIMIT_TEXT)).toBeVisible();
+    expect(counter.checks).toBe(probes + 1);
+    const renders = await turnstileRenders(page);
+    // Until the wait is over, another attempt would only run Turnstile to be refused again.
+    await input.fill("Еще вопрос");
+    await input.press("Enter");
+    await expect(page.getByText(RATE_LIMIT_TEXT)).toHaveCount(2);
+    expect(counter.checks).toBe(probes + 1);
+    expect(await turnstileRenders(page)).toBe(renders);
+    expect(mock.sent).toHaveLength(0);
+  });
+}
+
+test("a second tab honors the browser check wait after the first tab closes", async ({ page }) => {
+  await mockChat(page);
+  await passingTurnstile(page);
+  const first = await refuseBrowserCheck(page, true);
+  const input = await openChat(page);
+  await dropAllowance(input);
+  await input.fill("Первый вопрос");
+  await input.press("Enter");
+  await expect(page.getByText(RATE_LIMIT_TEXT)).toBeVisible();
+  expect(first.checks).toBe(1);
+
+  const second = await page.context().newPage();
+  await mockSiteData(second);
+  await mockChat(second);
+  await passingTurnstile(second);
+  const retry = await refuseBrowserCheck(second, true);
+  await page.close();
+  const secondInput = await openChat(second);
+  await dropAllowance(secondInput);
+  await secondInput.fill("Второй вопрос");
+  await secondInput.press("Enter");
+  await expect(second.getByText(RATE_LIMIT_TEXT)).toBeVisible();
+  expect(retry.checks).toBe(0);
+  expect(await turnstileRenders(second)).toBe(0);
+});
+
+const mockTelegramExchange = async (page: Page) => {
+  const browserTokens: (string | undefined)[] = [];
+  await page.route("https://oauth.telegram.org/**", (route) =>
+    route.fulfill({
+      contentType: "application/javascript",
+      body: "window.Telegram={Login:{auth:(_options,callback)=>callback({id_token:'telegram-e2e'})}};",
+    }),
+  );
+  await page.route("http://127.0.0.1:8787/v1/auth/telegram", async (route) => {
+    const request = route.request();
+    if (request.method() === "OPTIONS") {
+      await route.fallback();
+      return;
+    }
+    browserTokens.push(request.headers()["x-browser-token"]);
+    await route.fulfill({
+      headers: { "access-control-allow-origin": String(request.headers()["origin"]) },
+      json: {
+        browserToken: "browser-e2e",
+        sessionToken: "session-new",
+        tier: "default",
+        user: { id: 1, name: "Albert" },
+      },
+    });
+  });
+  return browserTokens;
+};
+
+test("a first Telegram login keeps one browser check and sends the first question as the account", async ({
+  page,
+}) => {
+  const mock = await mockChat(page, { isEmptyThread: true, visitor: "guest" });
+  const browserTokens = await mockTelegramExchange(page);
+  await passingTurnstile(page);
+  const input = await openChat(page);
+  await page.getByRole("button", { name: "Войти", exact: true }).click();
+  await expect(page.getByText(/Ты вошел как Albert/u)).toBeVisible();
+  await input.fill("Объясни правило");
+  await input.press("Enter");
+  await mock.received;
+  expect(mock.sent[0]).toMatchObject({ sessionToken: "session-new", text: "Объясни правило" });
+  expect(browserTokens).toEqual(["browser-e2e"]);
+  expect(await turnstileRenders(page)).toBe(1);
+  mock.complete();
+  await expect(page.getByText("Готовый ответ на вопрос.")).toBeVisible();
+});
+
+for (const hasBrowser of [false, true]) {
+  test(`Telegram login shows the browser check refusal ${hasBrowser ? "after" : "before"} authentication`, async ({
+    page,
+  }) => {
+    await mockChat(page, { isEmptyThread: true, visitor: "guest" });
+    const browserTokens = await mockTelegramExchange(page);
+    await passingTurnstile(page);
+    const counter = await refuseBrowserCheck(page, true);
+    const input = await openChat(page);
+    if (hasBrowser) {
+      await input.evaluate(() => {
+        localStorage.setItem("hse_chat_browser_token", "browser-e2e");
+      });
+    }
+    await page.getByRole("button", { name: "Войти", exact: true }).click();
+    await expect(page.getByText(RATE_LIMIT_TEXT)).toBeVisible();
+    expect(counter.checks).toBe(1);
+    expect(browserTokens).toEqual(hasBrowser ? ["browser-e2e"] : []);
+    await expect(page.getByText(/Не удалось войти через Telegram/u)).toHaveCount(0);
+  });
+}
+
 test("interactive browser verification takes keyboard focus and restores it on Escape", async ({
   page,
 }) => {
-  await mockChat(page, true);
+  await mockChat(page, { isEmptyThread: true });
   await page.route("https://challenges.cloudflare.com/**", (route) =>
     route.fulfill({
       contentType: "application/javascript",

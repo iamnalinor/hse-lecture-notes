@@ -3,11 +3,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TurnstileHooks } from "#web/api/chat/widgets.ts";
 
 import { TelegramLoginCancelled } from "#web/api/chat/abort.ts";
-import { type ChatAccess, ensureChatAllowance, loginViaTelegram } from "#web/api/chat/client.ts";
+import { BrowserVerificationError, describeAllowanceError } from "#web/api/chat/access.ts";
+import { ensureChatAllowance, loginViaTelegram } from "#web/api/chat/client.ts";
 import {
   readStoredAuth,
   readStoredDegraded,
   saveDegraded,
+  storeQuestionLimit,
   subscribeAuthStorage,
 } from "#web/api/chat/storage.ts";
 import {
@@ -18,9 +20,14 @@ import {
   resolveQuestionLimit,
 } from "#web/domain/chat/model.ts";
 
+/**
+The question limit the page works with is a hint: the counter and the warning of the composer. The
+server enforces the policy in force and names it when it refuses, so the number is never a reason
+not to send.
+*/
 const useQuestionLimit = (initial: ReturnType<typeof readStoredAuth>) => {
   const [expiresAt, setExpiresAt] = useState(initial.allowanceExpiresAt);
-  const [issuedLimit, setIssuedLimit] = useState(() =>
+  const [knownLimit, setKnownLimit] = useState(() =>
     resolveQuestionLimit(initial.maxQuestionChars),
   );
   const [expiredAt, setExpiredAt] = useState<null | number>(() =>
@@ -40,17 +47,22 @@ const useQuestionLimit = (initial: ReturnType<typeof readStoredAuth>) => {
       globalThis.clearTimeout(timer);
     };
   }, [expiredAt, expiresAt]);
-  const maxQuestionChars = expiresAt !== 0 && expiredAt === expiresAt ? Infinity : issuedLimit;
+  const maxQuestionChars = expiresAt !== 0 && expiredAt === expiresAt ? Infinity : knownLimit;
   const setQuestionLimit = useCallback((limit: number | undefined, expiry: number) => {
     setExpiresAt(expiry);
-    setIssuedLimit(resolveQuestionLimit(limit));
+    setKnownLimit(resolveQuestionLimit(limit));
   }, []);
-  return { maxQuestionChars, setQuestionLimit };
+  /** The limit the server named in a refusal is the one in force; the allowance stands, so its expiry stays. */
+  const correctQuestionLimit = useCallback((limit: number): void => {
+    setKnownLimit(limit);
+    void storeQuestionLimit(limit);
+  }, []);
+  return { correctQuestionLimit, maxQuestionChars, setQuestionLimit };
 };
 
 export const useChatAuthState = () => {
   const initial = useMemo(() => readStoredAuth(), []);
-  const { maxQuestionChars, setQuestionLimit } = useQuestionLimit(initial);
+  const { correctQuestionLimit, maxQuestionChars, setQuestionLimit } = useQuestionLimit(initial);
   const [tier, setTier] = useState<ChatTier>(initial.tier);
   const [user, setUser] = useState<ChatUser | null>(initial.user);
   const [degraded, setDegraded] = useState<ChatDegraded>(readStoredDegraded);
@@ -104,6 +116,7 @@ export const useChatAuthState = () => {
 
   return {
     block,
+    correctQuestionLimit,
     degraded,
     rateLimitUntil,
     maxQuestionChars,
@@ -113,7 +126,9 @@ export const useChatAuthState = () => {
       setDegraded(readStoredDegraded());
       setTier(nextTier);
       setUser(account);
-      applyBlock(null);
+      if (user?.id !== account.id || (tier !== nextTier && block?.code === "tier_quota_exceeded")) {
+        applyBlock(null);
+      }
     },
     setDegraded: applyDegraded,
     setTier,
@@ -126,9 +141,7 @@ export const useChatAuthState = () => {
 type LoginDeps = {
   readonly telegramSdk: "failed" | "loading" | "ready";
   readonly retryTelegram: () => Promise<void>;
-  readonly setBlock: (next: ChatBlock | null) => void;
   readonly setQuestionLimit: (limit: number | undefined, expiresAt: number) => void;
-  readonly setDegraded: (next: ChatDegraded) => void;
   readonly applyLogin: (account: ChatUser, tier: ChatTier) => void;
   readonly turnstileHooks: TurnstileHooks;
 };
@@ -140,16 +153,11 @@ const abortOnSessionChange = (sessionToken: null | string, controller: AbortCont
     }
   });
 
-const applyLoginAllowance = (deps: LoginDeps, access: ChatAccess): void => {
-  if (access.degraded !== null) {
-    deps.setDegraded(access.degraded);
-  }
-  deps.setQuestionLimit(access.maxQuestionChars, access.allowanceExpiresAt);
-  deps.setBlock(access.block);
-};
-
 const useLoginCheck = (deps: LoginDeps) => {
-  type Check = { sessionToken: null | string; status: "checking" | "error" };
+  type Check = { sessionToken: null | string } & (
+    | { status: "checking" }
+    | { status: "error"; message: string }
+  );
   const [check, setCheck] = useState<Check | null>(null);
   const checkLogin = useCallback(async () => {
     const { sessionToken } = readStoredAuth();
@@ -160,21 +168,22 @@ const useLoginCheck = (deps: LoginDeps) => {
     try {
       const access = await ensureChatAllowance(deps.turnstileHooks, { signal: controller.signal });
       if (sessionToken === readStoredAuth().sessionToken) {
-        applyLoginAllowance(deps, access);
+        deps.setQuestionLimit(access.maxQuestionChars, access.allowanceExpiresAt);
       }
       setCheck((prev) => (prev === active ? null : prev));
-    } catch {
-      const result: Check | null =
-        sessionToken === readStoredAuth().sessionToken ? { sessionToken, status: "error" } : null;
+    } catch (error) {
+      const result: Check | null = controller.signal.aborted
+        ? null
+        : { sessionToken, status: "error", message: describeAllowanceError(error) };
       setCheck((prev) => (prev === active ? result : prev));
     } finally {
       unsubscribe();
     }
   }, [deps]);
-  const status = check?.sessionToken === readStoredAuth().sessionToken ? check.status : undefined;
+  const current = check?.sessionToken === readStoredAuth().sessionToken ? check : null;
   return {
-    checkingLogin: status === "checking",
-    verificationError: status === "error",
+    checkingLogin: current?.status === "checking",
+    verificationError: current?.status === "error" ? current.message : null,
     // Only a finished, failed check is cleared: a check still running keeps the login controls busy.
     clearVerificationError: () => {
       setCheck((prev) => (prev?.status === "error" ? null : prev));
@@ -183,11 +192,19 @@ const useLoginCheck = (deps: LoginDeps) => {
   };
 };
 
+const describeLoginError = (error: unknown): string => {
+  if (error instanceof BrowserVerificationError) {
+    return error.message;
+  }
+  const detail = error instanceof Error ? error.message : String(error);
+  return `Не удалось войти через Telegram: ${detail}`;
+};
+
 export const useTelegramAuthActions = (deps: LoginDeps) => {
-  const [attempt, setAttempt] = useState<null | {
+  type Attempt = ({ status: "busy" } | { status: "failed"; message: string }) & {
     token: null | string;
-    status: "busy" | "failed";
-  }>(null);
+  };
+  const [attempt, setAttempt] = useState<Attempt | null>(null);
   const isLoginBusy = attempt?.status === "busy";
   const { checkLogin, ...verification } = useLoginCheck(deps);
   const { checkingLogin } = verification;
@@ -210,7 +227,7 @@ export const useTelegramAuthActions = (deps: LoginDeps) => {
         setAttempt(
           error instanceof TelegramLoginCancelled
             ? null
-            : { token: sessionToken, status: "failed" },
+            : { token: sessionToken, status: "failed", message: describeLoginError(error) },
         );
         return;
       }
@@ -223,7 +240,10 @@ export const useTelegramAuthActions = (deps: LoginDeps) => {
   return {
     ...verification,
     isLoginBusy: isLoginBusy || checkingLogin || deps.telegramSdk === "loading",
-    loginError: attempt?.status === "failed" && attempt.token === readStoredAuth().sessionToken,
+    loginError:
+      attempt?.status === "failed" && attempt.token === readStoredAuth().sessionToken
+        ? attempt.message
+        : null,
     telegramLoadFailed: deps.telegramSdk === "failed",
     login,
   };

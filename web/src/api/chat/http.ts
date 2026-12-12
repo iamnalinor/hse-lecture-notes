@@ -32,32 +32,92 @@ const buildHeaders = (shouldSendSession: boolean, extra?: Record<string, string>
   return headers;
 };
 
+export type ApiResult = {
+  readonly data: unknown;
+  readonly ok: boolean;
+  /** The wait a refusal names, in seconds: `Retry-After`, or `retryAfterSec` of the body. */
+  readonly retryAfterSec: null | number;
+  readonly status: number;
+};
+
+type ApiOptions = {
+  /**
+  `include` for a call whose response sets or needs a first-party cookie (`/v1/allowance` plants the
+  one the eJudge relay reads). Every other call keeps `omit`: it must not depend on cookie state.
+  */
+  readonly credentials?: RequestCredentials;
+  readonly shouldSendSession?: boolean;
+};
+
+// Browser timers represent delays as signed 32-bit milliseconds.
+const MAX_RETRY_WAIT_MS = 2_147_483_647;
+
+/** A positive whole number of seconds with a reachable deadline. */
+const usableWait = (value: unknown, now: number): null | number => {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value <= 0) {
+    return null;
+  }
+  const waitMs = value * 1000;
+  return waitMs <= MAX_RETRY_WAIT_MS && Number.isFinite(new Date(now + waitMs).getTime())
+    ? value
+    : null;
+};
+
+/**
+`Retry-After` is not CORS-safelisted: a page reads it from a cross-origin answer only when the server
+exposes it. The `retryAfterSec` of the body says the same without depending on that.
+*/
+const retryAfterSeconds = (response: Response, data: unknown): null | number => {
+  const now = Date.now();
+  const header = response.headers.get("Retry-After");
+  if (header !== null && /^\d+$/u.test(header)) {
+    const fromHeader = usableWait(Number(header), now);
+    if (fromHeader !== null) {
+      return fromHeader;
+    }
+  }
+  const isNamed = typeof data === "object" && data !== null && "retryAfterSec" in data;
+  return usableWait(isNamed ? data.retryAfterSec : undefined, now);
+};
+
 export const apiJson = async (
   path: string,
   init: RequestInit,
-  { shouldSendSession = true } = {},
-): Promise<{ readonly data: unknown; readonly ok: boolean; readonly status: number }> => {
+  { credentials = "omit", shouldSendSession = true }: ApiOptions = {},
+): Promise<ApiResult> => {
   const { apiUrl } = getChatEnvConfig();
   const response = await fetch(`${apiUrl}${path}`, {
     ...init,
-    credentials: "omit",
+    credentials,
     signal: init.signal ?? AbortSignal.timeout(30_000),
     headers: buildHeaders(shouldSendSession, init.headers as Record<string, string> | undefined),
   });
   try {
     const data: unknown = await response.json();
-    return { data, ok: response.ok, status: response.status };
+    return {
+      data,
+      ok: response.ok,
+      retryAfterSec: retryAfterSeconds(response, data),
+      status: response.status,
+    };
   } catch {
-    return { data: {}, ok: response.ok, status: response.status };
+    return {
+      data: {},
+      ok: response.ok,
+      retryAfterSec: retryAfterSeconds(response, {}),
+      status: response.status,
+    };
   }
 };
 
 /**
 The server's own explanation of a failed call: message, then code, HTTP status and detail. A body
 without a message (a proxy page, an old Worker) still names the status, so nothing is a bare "500".
+A rate limit adds the time the server asks to wait.
 */
 export const describeApiFailure = (res: {
   readonly data: unknown;
+  readonly retryAfterSec: null | number;
   readonly status: number;
 }): string => {
   const body = (typeof res.data === "object" && res.data !== null ? res.data : {}) as Record<
@@ -69,7 +129,11 @@ export const describeApiFailure = (res: {
   const code = text("code");
   const detail = text("detail");
   const status = `HTTP ${String(res.status)}`;
-  const meta = [code, detail === undefined ? status : `${status}: ${detail}`]
+  const wait =
+    res.status === 429 && res.retryAfterSec !== null && res.retryAfterSec > 0
+      ? `повтори через ${String(res.retryAfterSec)} с`
+      : undefined;
+  const meta = [code, detail === undefined ? status : `${status}: ${detail}`, wait]
     .filter((part) => part !== undefined)
     .join(", ");
   const message = text("message");

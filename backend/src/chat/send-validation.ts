@@ -7,7 +7,8 @@ import type { SendRequest } from "./send-request";
 
 /**
  * Checks size limits, course context and quotes for a new request. Existing requests survive
- * changes to the source and policy, and a retry re-asks the stored question.
+ * changes to the source and policy, and a retry re-asks the stored question. The question limit is
+ * the policy in force; the refusal names it, so a page can correct the limit it cached with its allowance.
  */
 export async function validateNewSend(db: TrackedD1, r: SendRequest): Promise<void> {
   const { policy, retryAssistantMessageId } = r;
@@ -16,11 +17,12 @@ export async function validateNewSend(db: TrackedD1, r: SendRequest): Promise<vo
       messageError(413, "payload_too_large", "Сообщение превышает допустимый размер."),
     );
   }
-  const maxQuestionChars =
-    r.allowance.maxQuestionChars ?? policyQuestionLimit(policy.maxQuestionChars);
+  const maxQuestionChars = policyQuestionLimit(policy.maxQuestionChars);
   if (!retryAssistantMessageId && r.questionText.length > maxQuestionChars) {
     throw new MessageValidationError(
-      messageError(400, "question_too_long", `Сократи вопрос до ${maxQuestionChars} символов.`),
+      messageError(400, "question_too_long", `Сократи вопрос до ${maxQuestionChars} символов.`, {
+        maxQuestionChars,
+      }),
     );
   }
   if (!retryAssistantMessageId && r.rawQuote && r.rawQuote.tex.length > policy.maxQuoteChars) {
@@ -44,7 +46,7 @@ export async function validateNewSend(db: TrackedD1, r: SendRequest): Promise<vo
           r.frame.threadId ?? null,
           r.rawQuote,
           r.browserId,
-          r.allowance.tgId,
+          r.identity.telegramId ?? undefined,
         )
       : Boolean(r.docId) && (await validateQuoteAgainstCourse(db, r.course, r.docId, r.rawQuote));
     if (!valid)
