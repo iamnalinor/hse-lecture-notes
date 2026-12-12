@@ -123,3 +123,34 @@ for (const width of [320, 390, 768, 1280]) {
     expect(snapshots[1]?.below).toBe(snapshots[0]?.below);
   });
 }
+
+test("classic scrollbar thumb disappears without shifting the page", async ({ page }) => {
+  await mockSiteData(page);
+  await page.addInitScript(() => {
+    document.addEventListener("readystatechange", () => {
+      document.documentElement.dataset["scrollbars"] = "classic";
+    });
+  });
+  await page.goto("/");
+  await expect(page.locator("[data-page]")).toBeVisible();
+  const geometry = await page.locator("body").evaluate((body) => {
+    const doc = body.ownerDocument;
+    const node = doc.createElement("div");
+    node.id = "scroll-probe";
+    node.style.cssText = "height:50px;width:200px;overflow:auto";
+    node.append(doc.createElement("div"));
+    node.firstElementChild?.setAttribute("style", "height:500px");
+    body.append(node);
+    node.scrollTop = 100;
+    return node.clientWidth;
+  });
+  const probe = page.locator("#scroll-probe");
+  await expect
+    .poll(async () => await probe.evaluate((node) => node.getAnimations().length))
+    .toBeGreaterThan(0);
+  await expect
+    .poll(async () => await probe.evaluate((node) => node.getAnimations().length))
+    .toBe(0);
+  await expect(probe).toHaveCSS("scrollbar-color", "rgba(0, 0, 0, 0) rgba(0, 0, 0, 0)");
+  expect(await probe.evaluate((node) => node.clientWidth)).toBe(geometry);
+});

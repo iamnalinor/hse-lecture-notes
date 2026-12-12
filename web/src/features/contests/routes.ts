@@ -13,7 +13,7 @@ type Screen =
 
 const screen = (pick: Screen) =>
   lazy(async () => {
-    const screens = await import("./screens.ts");
+    const screens = await import("./screens.tsx");
     return { default: screens[pick] };
   });
 

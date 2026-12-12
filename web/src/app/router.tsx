@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 
-import { lazy, Suspense } from "react";
+import { lazy } from "react";
 import {
   createBrowserRouter,
   type LoaderFunctionArgs,
@@ -27,7 +27,6 @@ import { CONTESTS_SEGMENT, paths } from "#web/domain/paths.ts";
 import { PREP_IDS } from "#web/domain/preps.ts";
 import { contestScreens } from "#web/features/contests/routes.ts";
 import { setContestsIntent } from "#web/shared/layout/contests-intent.ts";
-import { ContestLoading } from "#web/shared/ui/contest-loading.tsx";
 
 import { AppShell, ShellFallback } from "./app-shell.tsx";
 import { LegacyPdfRedirect } from "./legacy-redirect.tsx";
@@ -168,11 +167,7 @@ const ContestLayout = lazy(async () => {
 
 const contestsRoute = (): RouteObject => ({
   children: contestScreens(),
-  element: (
-    <Suspense fallback={<ContestLoading />}>
-      <ContestLayout />
-    </Suspense>
-  ),
+  Component: ContestLayout,
   path: CONTESTS_SEGMENT,
 });
 

@@ -9,15 +9,15 @@ import { TopBar } from "#web/shared/layout/top-bar.tsx";
 import { UpdateBanner } from "#web/shared/offline/update-banner.tsx";
 import { useUpdateOnNavigation } from "#web/shared/offline/update-on-navigation.ts";
 import { usePageHead } from "#web/shared/ui/canonical-url.ts";
-import { ContestLoading } from "#web/shared/ui/contest-loading.tsx";
 import { DocSkeleton, PageSkeleton } from "#web/shared/ui/page-skeleton.tsx";
 
+import { ContestLoading } from "./contest-loading.tsx";
 import { LazyChat } from "./lazy-chat.tsx";
 import { SCROLL_POSITIONS_KEY } from "./scroll-restoration.ts";
 
 const Skeleton = ({ pathname }: { readonly pathname: string }) => {
   if (isContestsPath(pathname)) {
-    return <ContestLoading />;
+    return <ContestLoading pathname={pathname} />;
   }
   return isDocumentPath(pathname) ? <DocSkeleton /> : <PageSkeleton isHome={pathname === "/"} />;
 };

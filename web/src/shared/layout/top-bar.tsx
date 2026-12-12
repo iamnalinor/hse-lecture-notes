@@ -71,7 +71,7 @@ const ContestsLink = () => (
     >
       <BjGlyph />
     </span>
-    <span className="hidden sm:inline">ejudge</span>
+    <span>ejudge</span>
   </Link>
 );
 

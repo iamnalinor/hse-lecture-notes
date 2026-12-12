@@ -111,11 +111,9 @@
   height: 100%;
   color: inherit;
 }
-@media (width < 640px) {
+@media (width < 768px) {
   .ai-head-btn[data-contests-link] {
-    width: 40px;
-    justify-content: center;
-    padding: 0;
+    display: none;
   }
 }
 

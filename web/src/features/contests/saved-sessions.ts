@@ -1,23 +1,5 @@
-import type { ContestRef, InstanceRef, UserIdentity } from "@iamnalinor/better-judge/contract";
-import type { EjudgeSessionSnapshot } from "@iamnalinor/better-judge/provider-ejudge";
-
-const prefix = (instance: InstanceRef): string =>
-  `hse:bj:session:${encodeURIComponent(instance.origin)}:${encodeURIComponent(instance.entryPath)}:`;
-
-const contestPrefix = (ref: ContestRef): string => `${prefix(ref.instance)}${ref.contestId}:`;
-
-const keyFor = ({ ref, user }: EjudgeSessionSnapshot): string => `${contestPrefix(ref)}${user.id}`;
-
-const readKeys = (storage: Storage, startsWith: string): string[] => {
-  const keys: string[] = [];
-  for (let index = 0; index < storage.length; index += 1) {
-    const key = storage.key(index);
-    if (key?.startsWith(startsWith) === true) {
-      keys.push(key);
-    }
-  }
-  return keys;
-};
+import type { InstanceRef, UserIdentity } from "@iamnalinor/better-judge/contract";
+import type { EjudgeAccountSnapshot } from "@iamnalinor/better-judge/provider-ejudge";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
@@ -38,71 +20,46 @@ const decodeUser = (value: unknown): null | UserIdentity => {
     : null;
 };
 
-const decodeSnapshot = (raw: string, instance: InstanceRef): EjudgeSessionSnapshot | null => {
-  const value: unknown = JSON.parse(raw);
-  if (!isRecord(value) || !isRecord(value["pair"])) {
-    return null;
-  }
-  const { contestId, pair } = value;
-  const user = decodeUser(value["user"]);
-  const { SID, EJSID } = pair;
-  return user !== null && isPositiveId(contestId) && isSessionToken(SID) && isSessionToken(EJSID)
-    ? { ref: { instance, contestId }, user, pair: { SID, EJSID } }
-    : null;
-};
-
-const withStorage = <T>(fallback: T, perform: (storage: Storage) => T): T => {
+const withStorage = <T>(perform: (storage: Storage) => T): T | undefined => {
   try {
-    return perform(globalThis.localStorage);
+    return perform(globalThis.sessionStorage);
   } catch {
     // A blocked or full browser store must not prevent a normal sign-in.
-    return fallback;
+    return undefined;
   }
 };
 
-export const createSavedSessions = (instance: InstanceRef) => ({
-  remember: (snapshot: EjudgeSessionSnapshot): void => {
-    withStorage(undefined, (storage) => {
-      const { ref, user, pair } = snapshot;
-      const key = keyFor(snapshot);
-      storage.setItem(key, JSON.stringify({ contestId: ref.contestId, user, pair }));
-      // The site exposes one active account per contest, as does its in-memory adapter registry.
-      const contestKeys = readKeys(storage, contestPrefix(ref));
-      for (const other of contestKeys) {
-        if (other !== key) {
-          storage.removeItem(other);
+export const createSavedAccount = (instance: InstanceRef) => {
+  const key = `hse:bj:account:${JSON.stringify([instance.origin, instance.entryPath])}`;
+  const parse = (storage: Storage): EjudgeAccountSnapshot | undefined => {
+    const raw = storage.getItem(key);
+    if (raw === null) {
+      return undefined;
+    }
+    const value: unknown = JSON.parse(raw);
+    if (!isRecord(value) || !isRecord(value["pair"])) {
+      return undefined;
+    }
+    const user = decodeUser(value["user"]);
+    const { SID, EJSID } = value["pair"];
+    return user === null || !isSessionToken(SID) || !isSessionToken(EJSID)
+      ? undefined
+      : { instance, user, pair: { SID, EJSID } };
+  };
+  return {
+    load: () => withStorage(parse),
+    remember: ({ user, pair }: EjudgeAccountSnapshot) => {
+      withStorage((storage) => {
+        storage.setItem(key, JSON.stringify({ user, pair }));
+      });
+    },
+    forget: ({ pair }: EjudgeAccountSnapshot) => {
+      withStorage((storage) => {
+        const saved = parse(storage);
+        if (saved?.pair.SID === pair.SID && saved.pair.EJSID === pair.EJSID) {
+          storage.removeItem(key);
         }
-      }
-    });
-  },
-  load: (): readonly EjudgeSessionSnapshot[] =>
-    withStorage<readonly EjudgeSessionSnapshot[]>([], (storage) =>
-      readKeys(storage, prefix(instance)).flatMap((key) => {
-        try {
-          const raw = storage.getItem(key);
-          const snapshot = raw === null ? null : decodeSnapshot(raw, instance);
-          return snapshot !== null && key === keyFor(snapshot) ? [snapshot] : [];
-        } catch {
-          return [];
-        }
-      }),
-    ),
-  forgetExpired: (snapshot: EjudgeSessionSnapshot): void => {
-    withStorage(undefined, (storage) => {
-      const key = keyFor(snapshot);
-      const raw = storage.getItem(key);
-      const saved = raw === null ? null : decodeSnapshot(raw, instance);
-      if (saved?.pair.SID === snapshot.pair.SID && saved.pair.EJSID === snapshot.pair.EJSID) {
-        storage.removeItem(key);
-      }
-    });
-  },
-  clear: (ref?: ContestRef): void => {
-    withStorage(undefined, (storage) => {
-      const startsWith = ref === undefined ? prefix(instance) : contestPrefix(ref);
-      for (const key of readKeys(storage, startsWith)) {
-        storage.removeItem(key);
-      }
-    });
-  },
-});
+      });
+    },
+  };
+};

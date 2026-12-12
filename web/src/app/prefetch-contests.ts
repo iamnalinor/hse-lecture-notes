@@ -14,7 +14,7 @@ export const prefetchContests = (): void => {
       const [{ preloadMonaco }] = await Promise.all([
         import("@iamnalinor/better-judge/ui/monaco-preload"),
         import("#web/features/contests/layout.tsx"),
-        import("#web/features/contests/screens.ts"),
+        import("#web/features/contests/screens.tsx"),
       ]);
       preloadMonaco();
     } catch {

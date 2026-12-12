@@ -1,4 +1,10 @@
-import { ContestAppProvider, Toaster } from "@iamnalinor/better-judge/ui";
+import {
+  Button,
+  ContestAppProvider,
+  ErrorPanel,
+  LAYOUT_PAGE,
+  Toaster,
+} from "@iamnalinor/better-judge/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Outlet, useLocation } from "react-router";
@@ -7,11 +13,11 @@ import { getChatEnvConfig } from "#web/api/chat/http.ts";
 import { warmupChatWidgets } from "#web/api/chat/widgets.ts";
 import { paths } from "#web/domain/paths.ts";
 import { captchaHooks } from "#web/shared/captcha/captcha-hooks.ts";
-import { ContestLoading } from "#web/shared/ui/contest-loading.tsx";
 
 import { contestRouter, getContestRuntime } from "./app.ts";
-import "./contests.css";
 import { contestIdOf, HeaderControls } from "./header-controls.tsx";
+import "./contests.css";
+import { ScreenSkeleton } from "./loading.tsx";
 
 const LOGIN = `${paths.contests()}login`;
 
@@ -55,34 +61,27 @@ export const Component = () => {
   }, [runtime, attempt]);
   if (phase === "failed") {
     return (
-      <div className="m-auto flex flex-col items-center gap-4 p-6">
-        <p role="alert">
-          Не удалось проверить сохраненный вход в eJudge. Проверь соединение и попробуй еще раз.
-        </p>
-        <button
-          className="rounded-md border border-rule px-4 py-2"
-          onClick={() => {
-            setPhase("loading");
-            setAttempt((value) => value + 1);
-          }}
-          type="button"
-        >
-          Повторить
-        </button>
-        <button
-          className="underline"
-          onClick={() => {
-            setPhase("ready");
-          }}
-          type="button"
-        >
-          Продолжить без восстановления
-        </button>
-      </div>
+      <main className={LAYOUT_PAGE}>
+        <ErrorPanel
+          actions={
+            <Button
+              onClick={() => {
+                setPhase("loading");
+                setAttempt((value) => value + 1);
+              }}
+              variant="primary"
+            >
+              Повторить
+            </Button>
+          }
+          description="Проверь соединение и попробуй еще раз."
+          title="Не удалось восстановить вход"
+        />
+      </main>
     );
   }
   if (phase === "loading") {
-    return <ContestLoading />;
+    return <ScreenSkeleton />;
   }
   return (
     <ContestAppProvider app={runtime.app} router={contestRouter}>

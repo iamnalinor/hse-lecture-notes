@@ -20,18 +20,34 @@ test("the contest header closes chat and restores the notes header on Back", asy
   await expect(launch).toBeVisible();
 });
 
-if (env["PLAYWRIGHT_BASE_URL"]?.startsWith("http://localhost:") === true) {
-  test("the local eJudge opens the catalog before a contest is selected", async ({ page }) => {
+if (env["PLAYWRIGHT_BASE_URL"] === "http://localhost:4181" && env["BJ_DOCKER_LOGIN"] === "1") {
+  test("one local account login opens the catalog and survives reload", async ({ page }) => {
     await page.goto("/aiya/");
     await page.locator("[data-contests-link]").click();
-    for (const title of ["BJ Full", "BJ Minimal", "BJ Closed"]) {
-      await expect(page.getByText(title, { exact: true })).toBeVisible({ timeout: 15_000 });
-    }
-    await expect(page).toHaveURL(/\/ejudge\/$/u);
-    await expect(page.locator('input[type="password"]')).toHaveCount(0);
+    await expect(page.locator('input[name="username"]')).toBeVisible();
+    await expect(page.getByText("BJ Full", { exact: true })).toHaveCount(0);
+    await page.locator('input[name="username"]').fill("bj-alice");
+    await page.locator('input[name="password"]').fill("test-only-alice");
+    await page.getByRole("button", { name: "Войти", exact: true }).click();
+    await expect(page.getByText("BJ Full", { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(page).toHaveURL(/\/ejudge\/?$/u);
     await page.reload();
     await expect(page.getByText("BJ Minimal", { exact: true })).toBeVisible({ timeout: 15_000 });
     await page.getByText("BJ Minimal", { exact: true }).click();
-    await expect(page).toHaveURL(/contestId=2/u);
+    await expect(page).toHaveURL(/\/ejudge\/2(?:\/|$)/u);
+    await expect(page.locator('input[type="password"]')).toHaveCount(0);
   });
 }
+
+test("phones keep the course entry without an eJudge button in the header", async ({ page }) => {
+  await mockSiteData(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const button = page.locator("header [data-contests-link]");
+  await expect(button).toBeHidden();
+  await page.goto("/aiya/");
+  await expect(button).toBeHidden();
+  await expect(page.getByRole("link", { name: "Контесты", exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 850 });
+  await expect(button).toBeVisible();
+});

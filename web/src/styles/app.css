@@ -233,46 +233,25 @@ stray `text-sm` does nothing instead of adding an eleventh size.
 
   :root {
     --scroll-thumb: oklch(0.708 0 0 / 0.5);
-    --scroll-thumb-hover: oklch(0.708 0 0 / 0.7);
   }
   :root[data-theme="dark"] {
     --scroll-thumb: oklch(0.556 0 0 / 0.5);
-    --scroll-thumb-hover: oklch(0.556 0 0 / 0.7);
   }
-  /* Only over classic scrollbars: a custom ::-webkit-scrollbar turns macOS overlay bars into permanent
-  ones (index.html sets data-scrollbars). */
-  :root[data-scrollbars="classic"]::-webkit-scrollbar,
-  :root[data-scrollbars="classic"] ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-  }
-  :root[data-scrollbars="classic"]::-webkit-scrollbar-track,
-  :root[data-scrollbars="classic"] ::-webkit-scrollbar-track,
-  :root[data-scrollbars="classic"]::-webkit-scrollbar-corner,
-  :root[data-scrollbars="classic"] ::-webkit-scrollbar-corner {
-    background: transparent;
-  }
-  :root[data-scrollbars="classic"]::-webkit-scrollbar-thumb,
-  :root[data-scrollbars="classic"] ::-webkit-scrollbar-thumb {
-    background: var(--scroll-thumb);
-    border-radius: 4px;
-    transition: background-color 160ms ease;
-  }
-  :root[data-scrollbars="classic"]::-webkit-scrollbar-thumb:hover,
-  :root[data-scrollbars="classic"] ::-webkit-scrollbar-thumb:hover {
-    background: var(--scroll-thumb-hover);
-  }
-  :root[data-scrollbars="classic"] .ai-toc::-webkit-scrollbar,
-  .ai-toc::-webkit-scrollbar {
-    display: none;
+  :root[data-scrollbars="classic"],
+  :root[data-scrollbars="classic"] * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scroll-thumb) transparent;
   }
 
-  @supports not selector(::-webkit-scrollbar) {
-    :root[data-scrollbars="classic"],
-    :root[data-scrollbars="classic"] * {
-      scrollbar-width: thin;
-      scrollbar-color: var(--scroll-thumb) transparent;
+  @media (forced-colors: none) {
+    :root[data-scroll-fade],
+    :root[data-scroll-fade] * {
+      scrollbar-color: transparent transparent;
     }
+  }
+
+  :root[data-scrollbars="classic"] .ai-toc {
+    scrollbar-width: none;
   }
 }
 
@@ -469,11 +448,7 @@ details[open]::details-content {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  [data-contest-loading] {
-    animation: page-in 160ms ease-out 240ms backwards;
-  }
-
-  [data-page="contest"] main {
+  [data-page="contest"] main:not([aria-busy]) {
     animation: page-in 200ms ease-out;
   }
 }
