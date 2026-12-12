@@ -1,9 +1,9 @@
-import { Component, type ReactNode, useEffect, useState } from "react";
+import { Component, type ReactNode, useEffect, useLayoutEffect, useState } from "react";
 import { useLocation } from "react-router";
 
 import { isChatConfigured } from "#web/api/chat/http.ts";
-import { isDocumentPath } from "#web/domain/paths.ts";
-import { useIsChatOpen } from "#web/shared/chat/open-state.ts";
+import { isContestsPath, isDocumentPath } from "#web/domain/paths.ts";
+import { setChatOpen, useIsChatOpen } from "#web/shared/chat/open-state.ts";
 import { loadChatRuntime, useChatRuntimeLoad } from "#web/shared/chat/runtime-loader.ts";
 import { ChatShell } from "#web/shared/chat/shell/chat-shell.tsx";
 
@@ -53,6 +53,12 @@ real panel replaces it in the same frame.
 */
 export const LazyChat = ({ general = false }: { readonly general?: boolean }) => {
   const isOpen = useIsChatOpen();
+  const isContests = isContestsPath(useLocation().pathname);
+  useLayoutEffect(() => {
+    if (isContests && isOpen) {
+      setChatOpen(false);
+    }
+  }, [isContests, isOpen]);
   const isMounted = useIsChatMounted(isOpen, general);
   const load = useChatRuntimeLoad();
   useRuntimeDownload(isMounted, load.status === "failed");

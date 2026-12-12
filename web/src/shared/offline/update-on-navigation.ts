@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { createPath, NavigationType, useBlocker } from "react-router";
 
-import { isOtherPage } from "#web/domain/paths.ts";
+import { isContestsPath, isOtherPage } from "#web/domain/paths.ts";
 
 import { didOpenUpdated, useHasUpdate } from "./sw-registration.ts";
 
@@ -12,6 +12,7 @@ export const useUpdateOnNavigation = (): void => {
       hasUpdate &&
       navigator.onLine &&
       historyAction !== NavigationType.Pop &&
+      !isContestsPath(currentLocation.pathname) &&
       isOtherPage(currentLocation.pathname, nextLocation.pathname),
   );
   useEffect(() => {

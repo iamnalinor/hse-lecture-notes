@@ -107,7 +107,6 @@ export async function verifyTurnstileToken(
   const data = (await resp.json()) as {
     success?: boolean;
     hostname?: string;
-    action?: string;
     "error-codes"?: string[];
   };
 
@@ -124,13 +123,6 @@ export async function verifyTurnstileToken(
   // Cloudflare dummy test keys return hostname "example.com" — only check when non-empty
   if (data.hostname && allowedHosts.size > 0 && !allowedHosts.has(data.hostname.toLowerCase())) {
     return { ok: false, reason: `unexpected_hostname:${data.hostname}` };
-  }
-
-  if (data.action !== "chat_allowance") {
-    return {
-      ok: false,
-      reason: data.action ? `unexpected_action:${data.action}` : "missing_action",
-    };
   }
 
   return { ok: true };

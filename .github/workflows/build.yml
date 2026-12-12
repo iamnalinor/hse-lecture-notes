@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: write
+  packages: read
 
 concurrency:
   group: build-${{ github.ref }}
@@ -134,6 +135,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+      packages: read
       pull-requests: write
     concurrency:
       group: preview-${{ github.event.pull_request.number }}

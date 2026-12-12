@@ -10,6 +10,7 @@ import {
   type ChatTier,
   parseDocContext,
 } from "#web/domain/chat/model.ts";
+import { TurnstileModal } from "#web/shared/captcha/turnstile-modal.tsx";
 import { BottomCaption } from "#web/shared/chat/composer/composer-plates.tsx";
 import { ChatCodeBlock } from "#web/shared/chat/messages/code-block.tsx";
 import { ChatMessageView } from "#web/shared/chat/messages/message-view.tsx";
@@ -18,7 +19,6 @@ import { ChatPanel } from "#web/shared/chat/panel/panel.tsx";
 import { ChatPanelHeader } from "#web/shared/chat/panel/parts.tsx";
 import { ChatResizeHandle } from "#web/shared/chat/panel/resize-handle.tsx";
 import { ChatToggleButton } from "#web/shared/chat/panel/toggle-button.tsx";
-import { TurnstileModal } from "#web/shared/chat/panel/turnstile-modal.tsx";
 import { SelectionAskButton } from "#web/shared/chat/selection/ask-button.tsx";
 import {
   applyMetaMessageIds,

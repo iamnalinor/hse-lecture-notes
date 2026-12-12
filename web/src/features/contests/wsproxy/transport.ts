@@ -140,6 +140,7 @@ class WsproxyTransportClient implements WsproxyTransport {
         id: this.allocateId(),
         wsUrl,
         method: request.method,
+        ...(request.isReadOnly === true && { isReadOnly: true }),
         url: request.url,
         headers: request.headers,
         body: request.body,

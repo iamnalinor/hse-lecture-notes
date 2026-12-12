@@ -18,7 +18,10 @@ export default defineConfig({
     ["list"],
     ["html", { open: "never", outputFolder: path.join(projectRoot, "playwright-report") }],
   ],
-  use: { baseURL: "http://127.0.0.1:4173", trace: "retain-on-failure" },
+  use: {
+    baseURL: env["PLAYWRIGHT_BASE_URL"] ?? "http://127.0.0.1:4173",
+    trace: "retain-on-failure",
+  },
   projects: [
     {
       name: "chromium",
@@ -29,15 +32,18 @@ export default defineConfig({
       },
     },
   ],
-  webServer: {
-    cwd: projectRoot,
-    command: "bun run assets:curl && bun run dev --host 127.0.0.1 --port 4173",
-    url: "http://127.0.0.1:4173",
-    reuseExistingServer: !isCI,
-    env: {
-      VITE_CHAT_API_URL: "http://127.0.0.1:8787",
-      VITE_TURNSTILE_SITE_KEY: "e2e",
-      VITE_TELEGRAM_CLIENT_ID: "e2e",
-    },
-  },
+  webServer:
+    (env["PLAYWRIGHT_BASE_URL"] ?? "") === ""
+      ? {
+          cwd: projectRoot,
+          command: "bun run assets:curl && bun run dev --host 127.0.0.1 --port 4173",
+          url: "http://127.0.0.1:4173",
+          reuseExistingServer: !isCI,
+          env: {
+            VITE_CHAT_API_URL: "http://127.0.0.1:8787",
+            VITE_TURNSTILE_SITE_KEY: "e2e",
+            VITE_TELEGRAM_CLIENT_ID: "e2e",
+          },
+        }
+      : [],
 });

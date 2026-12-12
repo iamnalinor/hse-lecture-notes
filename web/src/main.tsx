@@ -9,6 +9,7 @@ import { mountWhenReady } from "./app/mount.ts";
 import { createQueryClient } from "./app/query-client.ts";
 import { createAppRouter } from "./app/router.tsx";
 import { preferEntryAnchor, rememberEntryScroll } from "./app/scroll-restoration.ts";
+import { installClassicScrollbarFade } from "./app/scrollbar-fade.ts";
 import "./styles/app.css";
 
 const root = document.querySelector<HTMLElement>("#root");
@@ -29,6 +30,10 @@ const showRetry = (container: HTMLElement): void => {
 };
 
 const queryClient = createQueryClient();
+const removeScrollFade = installClassicScrollbarFade();
+if (removeScrollFade !== undefined) {
+  import.meta.hot?.dispose(removeScrollFade);
+}
 preferEntryAnchor();
 const router = createAppRouter(queryClient);
 
@@ -59,6 +64,10 @@ mountWhenReady(
       rememberEntryScroll(router);
       hydrateRoot(root, app);
     } else {
+      if (Object.hasOwn(document.documentElement.dataset, "judgeEntry")) {
+        root.replaceChildren();
+        delete root.dataset["route"];
+      }
       createRoot(root).render(app);
     }
   },

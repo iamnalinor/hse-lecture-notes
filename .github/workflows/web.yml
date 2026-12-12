@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 concurrency:
   group: web-${{ github.ref }}
@@ -55,6 +56,12 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-web
       - run: bunx playwright install --with-deps chromium
+      - run: bun run build
+        env:
+          VITE_CONTESTS_EJUDGE_ORIGIN: http://lvh.me:18081
+          VITE_CHAT_API_URL: https://chat.example.test
+          VITE_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
+          VITE_TELEGRAM_CLIENT_ID: "1"
       - run: bun run test:e2e
       - uses: actions/upload-artifact@v7
         if: failure()

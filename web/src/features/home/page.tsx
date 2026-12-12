@@ -8,8 +8,6 @@ import { type RecentItem, recentItems, RecentLectures } from "./recent-lectures.
 import { SectionTitle } from "./section-title.tsx";
 import { StudyPlanSection } from "./study-plan/view.tsx";
 
-declare const HOME_STATEMENTS: null | number;
-
 export const Component = () => {
   const catalog = useCatalog();
   const today = useToday();
@@ -20,7 +18,7 @@ export const Component = () => {
 
   return (
     <div className="mx-auto max-w-[1360px] px-4 sm:px-8">
-      <HomeHero courses={COURSES.length} lectures={all.length} statements={HOME_STATEMENTS} />
+      <HomeHero />
       <CoursesSection
         lectures={catalog.lectures}
         legalCount={catalog.legal.documents.length}

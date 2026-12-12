@@ -37,8 +37,9 @@ Implements the Better Judge `Transport` contract (`kind: "wsproxy"`) in the brow
   and `dispose()` hooks.
 - **Contract semantics:** `redirect: "manual"`, response URLs stripped of query/fragment, full
   request + body read covered by `timeoutMs` and `AbortSignal`, mid-body disconnects mapped to
-  `ProviderError("offline")`, caller cancellations mapped to `AbortError`, and no transport-level
-  retries of `POST`.
+  `ProviderError("offline")`, caller cancellations mapped to `AbortError`, and no explicit transport-level
+  retries of `POST`. Only POSTs marked as read-only by the provider share the origin’s libcurl session.
+  libcurl can reconnect on a stale socket. All other POSTs use a fresh session with the current cookies.
 
 ## Build & Assets (LGPL-3.0-or-later)
 

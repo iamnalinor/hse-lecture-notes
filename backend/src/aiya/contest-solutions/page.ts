@@ -1,6 +1,12 @@
 import { parse, type DefaultTreeAdapterTypes as Tree } from "parse5";
 
 import {
+  normalizeHomeworkStudentName,
+  readHomeworkProblems,
+  readHomeworkStatus,
+} from "../../../../web/src/domain/contest-solutions/homework-row";
+
+import {
   type Group,
   isHomeworkId,
   type Problems,
@@ -81,9 +87,8 @@ function status(cell: Tree.Element): Status {
     return null;
   }
   const src = attr(only(find(cell, "img")), "src");
-  const icon = src.replace(/_\d+(?=\.svg$)/u, "");
-  const code = /^\/img\/(ac|ok|rj|dq)\.svg$/u.exec(icon)?.[1]?.toUpperCase();
-  if (code !== "AC" && code !== "OK" && code !== "RJ" && code !== "DQ") {
+  const code = readHomeworkStatus(src);
+  if (code === null) {
     throw new UnknownStatus();
   }
   return code;
@@ -91,26 +96,16 @@ function status(cell: Tree.Element): Status {
 
 function rowData(row: Tree.Element): [string, Problems] {
   const [student, ...cells] = children(row);
-  check(
-    student !== undefined &&
-      attr(student, "class") === "student" &&
-      cells.length > 0 &&
-      cells.length % 2 === 0,
-  );
-  const name = content(student).toLowerCase();
+  check(student !== undefined && attr(student, "class") === "student");
+  const name = normalizeHomeworkStudentName(content(student));
   check(name.length > 0 && !name.includes("�"));
-  const problems: Problems = {};
-  for (let i = 0; i < cells.length; i += 2) {
-    const label = cells[i];
-    const dot = cells[i + 1];
-    check(
-      label !== undefined && dot !== undefined && label.tagName === "td" && dot.tagName === "td",
-    );
-    const number = content(label);
-    check(isHomeworkId(number) && !Object.hasOwn(problems, number));
-    problems[number] = status(dot);
-  }
-  return [name, problems];
+  const problems = readHomeworkProblems(
+    cells,
+    (cell) => (cell.tagName === "td" ? content(cell) : null),
+    (cell) => cell.tagName === "td" && attr(cell, "class") === "dot",
+  );
+  check(problems !== null && problems.every(({ number }) => isHomeworkId(number)));
+  return [name, Object.fromEntries(problems.map(({ number, marker }) => [number, status(marker)]))];
 }
 
 function readContest(block: Tree.Element): [string, Students] {

@@ -14,6 +14,7 @@ export const MainToWorkerMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("send"),
     id: z.number().int().positive(),
     wsUrl: z.string().min(1),
+    isReadOnly: z.boolean().optional(),
     method: z.enum(["GET", "POST"]),
     url: z.string().min(1),
     headers: z.array(HeaderEntrySchema),

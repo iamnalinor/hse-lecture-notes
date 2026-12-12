@@ -2,6 +2,13 @@ import { expect, type Page, test } from "@playwright/test";
 
 import { mockSiteData } from "./support/site-data.ts";
 
+test.use({
+  launchOptions: {
+    ignoreDefaultArgs: ["--hide-scrollbars"],
+    args: ["--disable-gpu", "--disable-features=OverlayScrollbar"],
+  },
+});
+
 const WIDTHS = [320, 360, 390, 640, 768, 1024, 1280] as const;
 
 const box = async (page: Page, selector: string) => {
@@ -21,13 +28,14 @@ for (const width of WIDTHS) {
       await expect(page.locator("[data-page]")).toBeVisible();
     });
 
-    test("the logo is as tall as the header buttons beside it", async ({ page }) => {
+    test("the responsive logo stays centered beside 40px header controls", async ({ page }) => {
       const logo = await box(page, "[data-site-header] [data-logo-mark]");
       const theme = await page.locator("[data-site-header] button").last().boundingBox();
       if (theme === null) {
         throw new Error("theme toggle is not visible");
       }
-      expect(Math.round(logo.height)).toBe(Math.round(theme.height));
+      expect(Math.round(logo.height)).toBe(width < 640 ? 40 : 28);
+      expect(Math.round(theme.height)).toBe(40);
       expect(Math.round(logo.width)).toBe(Math.round(logo.height));
       expect(Math.abs(logo.y + logo.height / 2 - (theme.y + theme.height / 2))).toBeLessThan(1);
     });
@@ -35,7 +43,7 @@ for (const width of WIDTHS) {
     test("the rule under the hero sits midway between the text above and the heading below", async ({
       page,
     }) => {
-      // The rule is the top border of the courses section; the text above it is the visible hero paragraph or counters.
+      // Measure the subtitle, independently of the illustration next to it.
       const gaps = await page.locator("#courses").evaluate((courses) => {
         const document = courses.ownerDocument;
         const inkBox = (element: Element) => {
@@ -47,16 +55,15 @@ for (const width of WIDTHS) {
             top: Math.min(...rects.map((rect) => rect.top)),
           };
         };
-        const above = [...(courses.previousElementSibling?.querySelectorAll("p, dl") ?? [])].filter(
-          (element) => element.getClientRects().length > 0,
-        );
+        const above =
+          courses.previousElementSibling?.querySelector("h1")?.parentElement?.nextElementSibling;
         const heading = courses.querySelector("h2");
-        if (heading === null || above.length === 0) {
+        if (heading === null || above === undefined || above === null) {
           throw new Error("hero text or heading missing");
         }
         const rule = courses.getBoundingClientRect().top;
         return {
-          above: rule - Math.max(...above.map((element) => inkBox(element).bottom)),
+          above: rule - inkBox(above).bottom,
           below: inkBox(heading).top - rule,
         };
       });
@@ -64,6 +71,14 @@ for (const width of WIDTHS) {
     });
   });
 }
+
+test("the home page omits the counters and the separate eJudge card", async ({ page }) => {
+  await mockSiteData(page);
+  await page.goto("/");
+  await expect(page.locator("#courses")).toBeVisible();
+  await expect(page.locator("main section").first().locator("dl")).toHaveCount(0);
+  await expect(page.locator('#courses a[href*="/ejudge"]')).toHaveCount(0);
+});
 
 test("the header search at 390 px shows the start of a long query", async ({ page }) => {
   await page.setViewportSize({ height: 844, width: 390 });
@@ -80,7 +95,7 @@ test("the header search at 390 px shows the start of a long query", async ({ pag
   expect(state.scrollWidth).toBeLessThanOrEqual(state.clientWidth);
 });
 
-for (const width of [320, 390, 768, 1280]) {
+for (const width of [320, 390, 768, 1024, 1280]) {
   test(`${String(width)} px: the home slogan reserves its height, nothing moves when the other layers mount`, async ({
     page,
   }) => {
@@ -122,3 +137,118 @@ for (const width of [320, 390, 768, 1280]) {
     expect(snapshots[1]?.below).toBe(snapshots[0]?.below);
   });
 }
+
+async function gutterPixels(
+  page: Page,
+  { x, y, height }: { readonly x: number; readonly y: number; readonly height: number },
+) {
+  const shot = await page.screenshot();
+  return await page.locator("body").evaluate(
+    async (body, { png, x, y, height }) => {
+      const image = body.ownerDocument.createElement("img");
+      image.src = `data:image/png;base64,${png}`;
+      await image.decode();
+      const canvas = body.ownerDocument.createElement("canvas");
+      canvas.width = 1;
+      canvas.height = height;
+      const context = canvas.getContext("2d");
+      if (context === null) {
+        throw new Error("Cannot sample the scrollbar pixels");
+      }
+      context.drawImage(image, x, y, 1, height, 0, 0, 1, height);
+      return [...context.getImageData(0, 0, 1, height).data];
+    },
+    { png: shot.toString("base64"), x, y, height },
+  );
+}
+
+const addScrollPanel = async (page: Page) => {
+  await page.locator("body").evaluate((body) => {
+    const panel = body.ownerDocument.createElement("div");
+    panel.id = "scroll-probe";
+    panel.style.cssText =
+      "position:fixed;top:100px;left:100px;z-index:100;height:180px;width:200px;overflow:auto;background:var(--paper)";
+    const content = body.ownerDocument.createElement("div");
+    content.style.height = "500px";
+    panel.append(content);
+    body.append(panel);
+  });
+  return page.locator("#scroll-probe");
+};
+
+test.describe("overlay scrollbars", () => {
+  test.use({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  test("the page and nested panels keep the browser's overlay scrollbar", async ({ page }) => {
+    await mockSiteData(page);
+    await page.goto("/");
+    await expect(page.locator("#courses")).toBeVisible();
+    const root = page.locator("html");
+    await expect(root).not.toHaveAttribute("data-scrollbars");
+    await expect(root).not.toHaveAttribute("data-scroll-fade");
+    expect(await root.evaluate((node) => innerWidth - node.clientWidth)).toBe(0);
+    const panel = await addScrollPanel(page);
+    expect(await panel.evaluate((node) => node.clientWidth)).toBe(200);
+    expect(
+      await panel.evaluate((node) => getComputedStyle(node, "::-webkit-scrollbar").width),
+    ).toBe("auto");
+    await panel.evaluate((node) => {
+      node.scrollTo(0, 100);
+    });
+    await expect(panel).toHaveJSProperty("scrollTop", 100);
+    expect(await panel.evaluate((node) => node.getAnimations())).toHaveLength(0);
+  });
+});
+
+test.describe("classic scrollbars", () => {
+  for (const theme of ["light", "dark"] as const) {
+    test(`the ${theme} scrollbar appears on wheel and fades without shifting the page or a nested panel`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme: theme });
+      await mockSiteData(page);
+      await page.goto("/");
+      const root = page.locator("html");
+      await expect(root).toHaveAttribute("data-scrollbars", "classic");
+      await expect(root).toHaveAttribute("data-theme", theme);
+      const courses = page.locator("#courses");
+      await expect(courses).toBeVisible();
+      const pageGeometry = async () =>
+        await courses.evaluate((node) => {
+          const { x, width } = node.getBoundingClientRect();
+          return { x, width, gutter: innerWidth - document.documentElement.clientWidth };
+        });
+      const initial = await pageGeometry();
+      expect(initial.gutter).toBe(8);
+      const viewport = page.viewportSize();
+      if (viewport === null) {
+        throw new Error("Missing viewport");
+      }
+      const rootSample = { x: viewport.width - 4, y: 80, height: viewport.height - 160 };
+      const idlePage = await gutterPixels(page, rootSample);
+      await page.mouse.move(400, 400);
+      await page.mouse.wheel(0, 230);
+      await expect
+        .poll(async () => await page.evaluate(() => globalThis.scrollY))
+        .toBeGreaterThan(0);
+      await expect.poll(async () => await gutterPixels(page, rootSample)).not.toEqual(idlePage);
+      expect(await pageGeometry()).toEqual(initial);
+      await expect.poll(async () => await gutterPixels(page, rootSample)).toEqual(idlePage);
+      expect(await pageGeometry()).toEqual(initial);
+
+      const panel = await addScrollPanel(page);
+      const panelSample = { x: 296, y: 100, height: 180 };
+      const idlePanel = await gutterPixels(page, panelSample);
+      await page.mouse.move(150, 150);
+      await page.mouse.wheel(0, 85);
+      await expect
+        .poll(async () => await panel.evaluate((node) => node.scrollTop))
+        .toBeGreaterThan(0);
+      await expect.poll(async () => await gutterPixels(page, panelSample)).not.toEqual(idlePanel);
+      expect(await panel.evaluate((node) => node.clientWidth)).toBe(192);
+      expect(await gutterPixels(page, rootSample)).toEqual(idlePage);
+      await expect.poll(async () => await gutterPixels(page, panelSample)).toEqual(idlePanel);
+      expect(await panel.evaluate((node) => node.clientWidth)).toBe(192);
+    });
+  }
+});

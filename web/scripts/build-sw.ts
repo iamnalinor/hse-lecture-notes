@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { offlineDocKind } from "../src/domain/offline-kind.ts";
 import {
   contentHash,
+  isPrecached,
   MANIFEST_PATH,
   type OfflineDoc,
   type OfflineDocKind,
@@ -32,15 +33,6 @@ const SKIPPED = new Set([
   "version.json",
   MANIFEST_PATH,
 ]);
-const SHARED_DATA = new Set([
-  "data/courses.json",
-  "data/curriculum.json",
-  "data/index.json",
-  "data/katex-macros.json",
-  "data/page-seo.json",
-]);
-// Browsers that run service workers all take woff2: the woff/ttf fallbacks of KaTeX are not precached.
-const PRECACHED_ASSET = /^assets\/.+\.(?:css|js|woff2)$/u;
 // data/<course>/<doc>/… (a lecture, the theory, the program, a prep)
 const DOC_FILE = /^data\/(?<course>[^/]+)\/(?<doc>[^/]+)\/.+$/u;
 
@@ -78,13 +70,6 @@ const docsOf = (paths: readonly string[]): OfflineDoc[] => {
   }
   return [...byId].map(([id, { files, kind }]) => ({ files, id, kind }));
 };
-
-const isPrecached = (file: string): boolean =>
-  file === "index.html" ||
-  file === "shell.html" ||
-  file === "favicon.svg" ||
-  SHARED_DATA.has(file) ||
-  PRECACHED_ASSET.test(file);
 
 const paths = await allFiles();
 const contents = await Promise.all(

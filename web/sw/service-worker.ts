@@ -262,6 +262,9 @@ const serveNavigation = async (event: FetchEvent): Promise<Response> => {
     return await serveShell(event.request);
   }
   const page = pageOf(SCOPE.pathname, new URL(event.request.url).pathname);
+  if (/^ejudge(?:\/|$)/u.test(page)) {
+    return await serveShell(event.request);
+  }
   const isCurrent = state.pages.has(page) && !(await hasNewerDeploy());
   if (!isCurrent) {
     return await serveFromNetwork(event);

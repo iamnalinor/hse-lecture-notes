@@ -192,6 +192,7 @@ class WsproxyWorkerRuntime {
     const origin = parseRequestOrigin(message.url);
     const lease = await this.jar.acquire(origin, message.wsUrl, {
       method: message.method,
+      isReadOnly: message.isReadOnly === true,
       signal: call.controller.signal,
     });
     const completed = await fetchCompletedResponse(lease, message, call.controller.signal);

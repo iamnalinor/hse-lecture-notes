@@ -7,8 +7,10 @@
   "packageManager": "bun@1.4.3",
   "scripts": {
     "dev": "vite",
+    "dev:contests": "bun scripts/dev-contests.ts",
     "assets:curl": "bun scripts/copy-curl-assets.ts",
-    "build": "bun run assets:curl && vite build && vite build --ssr src/app/render-page.tsx --outDir .cache/ssr && bun scripts/spa-fallback.ts && bun scripts/build-sw.ts",
+    "assets:runner": "better-judge-runner copy-assets public/bj/runner",
+    "build": "bun run assets:curl && bun run assets:runner && vite build && vite build --ssr src/app/render-page.tsx --outDir .cache/ssr && bun scripts/spa-fallback.ts && bun scripts/build-sw.ts",
     "preview": "vite preview",
     "data:pull": "bun scripts/pull-data.ts",
     "lint": "bun run lint:format && bun run lint:eslint && bun run typecheck && bun run lint:knip && bun run lint:dup && bun run lint:arch",
@@ -32,6 +34,7 @@
   "dependencies": {
     "@fingerprintjs/fingerprintjs": "5.3.0",
     "@floating-ui/react-dom": "2.1.9",
+    "@iamnalinor/better-judge": "0.0.4",
     "@speed-highlight/core": "1.2.24",
     "@tanstack/react-query": "5.108.4",
     "html-react-parser": "6.1.10",
