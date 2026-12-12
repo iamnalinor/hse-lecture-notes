@@ -27,6 +27,13 @@ export function runningRunMatch(runId: string, expiring: boolean, nowMs: number)
 // Quota windows
 // ---------------------------------------------------------------------------
 
+// SQLite cannot infer the partial index predicate from a bound fingerprint.
+function windowIdentity(column: CountColumn, value: IdentityValue): string {
+  return column === "fingerprint" && value !== ""
+    ? "fingerprint = ? AND fingerprint != ''"
+    : `${column} = ?`;
+}
+
 /**
 A day-window count and the moment it drops below `limit`: the `limit`-th newest run leaves the window.
 The oldest run is not enough: after the limit is lowered, or when another axis (IP, fingerprint) counts
@@ -43,7 +50,7 @@ function windowCount(
   filterBindings: string[] = [],
 ): D1PreparedStatement {
   const bindings = [value, ...filterBindings, cutoff];
-  const where = `${column} = ?${filter} AND created_at >= ?`;
+  const where = `${windowIdentity(column, value)}${filter} AND created_at >= ?`;
   return db
     .prepare(
       `SELECT COUNT(*) AS cnt, (SELECT created_at FROM usage_runs WHERE ${where} ORDER BY created_at DESC LIMIT 1 OFFSET ?) AS oldest FROM usage_runs WHERE ${where}`,
@@ -471,12 +478,13 @@ export function identityQuotaGuard(
   const clauses: string[] = [];
   const bindings: (number | string)[] = [];
   for (const [column, value] of identifiers) {
+    const identity = windowIdentity(column, value);
     const separateBuckets = column === "browser_id" || column === "telegram_id";
     const bucketFilter = separateBuckets ? "AND quota_bucket = ?" : "";
     clauses.push(
       `NOT EXISTS (SELECT 1 FROM usage_runs WHERE ${column} = ? AND status = 'running' AND expires_at >= ?)`,
-      `(SELECT COUNT(*) FROM usage_runs WHERE ${column} = ? AND created_at >= ?) < ?`,
-      `(SELECT COUNT(*) FROM usage_runs WHERE ${column} = ? ${bucketFilter} AND created_at >= ? AND status != 'error') < ?`,
+      `(SELECT COUNT(*) FROM usage_runs WHERE ${identity} AND created_at >= ?) < ?`,
+      `(SELECT COUNT(*) FROM usage_runs WHERE ${identity} ${bucketFilter} AND created_at >= ? AND status != 'error') < ?`,
     );
     bindings.push(
       value,

@@ -1,5 +1,6 @@
 import type { Env } from "./types";
 
+import { HomeworkSync, HOMEWORK_CRON } from "./aiya/runner";
 import { ALLOWANCE_COOKIE_PATH } from "./allowance-cookie";
 import { handleAllowance } from "./allowance-route";
 import { handleTelegramLogin, resolveBrowserToken, verifyActiveSession } from "./auth";
@@ -17,7 +18,7 @@ import { classifyError } from "./public-error";
 import { readRunAfterExpiry } from "./quotas";
 import { readBoundedJson } from "./request-json";
 
-export { ChatRunner };
+export { ChatRunner, HomeworkSync };
 
 function extractSessionToken(request: Request): string | null {
   const headerTok = request.headers.get("X-Session-Token");
@@ -123,10 +124,16 @@ function configurationError(env: Env): string | null {
 
 export default {
   async scheduled(
-    _controller: ScheduledController,
+    controller: ScheduledController,
     env: Env,
     ctx: ExecutionContext,
   ): Promise<void> {
+    if (controller.cron === HOMEWORK_CRON) {
+      const ns = env.HOMEWORK_SYNC;
+      ctx.waitUntil(ns.get(ns.idFromName("aiya")).poll(controller.scheduledTime));
+      return;
+    }
+    if (controller.cron !== "17 3 * * *") return;
     const error = configurationError(env);
     if (error) throw new Error(error);
     // Delegate immediately to SQLite-backed DO (30s CPU budget instead of 10ms Free Cron limit)

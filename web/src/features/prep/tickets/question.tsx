@@ -43,10 +43,13 @@ export const TicketQuestion = ({ course, number, prepId, proofs, question, topic
         </Reveal>
         {topicTitle !== undefined && (
           <Link
-            className="py-1.5 text-footnote text-muted underline decoration-rule underline-offset-4 hover:text-ink"
+            className="py-1.5 text-footnote text-muted hover:text-ink"
             to={{ hash: `#sec:${prepId}:${question.topic}` }}
           >
-            К разделу «<TexText text={topicTitle} />»
+            {/* Text underlines skip KaTeX's inline-block boxes. */}
+            <span className="border-b border-muted/50 box-decoration-clone pb-0.5">
+              К разделу «<TexText text={topicTitle} />»
+            </span>
           </Link>
         )}
       </div>

@@ -22,6 +22,14 @@ it("requires a quoted link label to stay visible", () => {
   expect(hasAnswerQuote("См. [пример](#формула).", "формула")).toBe(false);
 });
 
+it.each(["", "**"])(
+  "finds a selection across an external link and the surrounding text (emphasis: %s)",
+  (mark) => {
+    const answer = `Вот ${mark}[график](https://example.test/graph_(parabola))${mark}. Дальше пояснение.`;
+    expect(hasAnswerQuote(answer, "Вот график. Дальше")).toBe(true);
+  },
+);
+
 it("keeps rendered math inside emphasis and code as displayed", () => {
   const answer = "**Итак \\( x+1 \\)** готово. Код `\\(y\\)`";
   expect(hasAnswerQuote(answer, "Итак $x+1$ готово.")).toBe(true);

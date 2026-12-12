@@ -9,23 +9,16 @@ import type { BudgetSnapshot } from "./types";
  * (the single row `id = 1` of money held by running runs).
  */
 
-/** Statements 0..2 of every snapshot read, in the order `parseBudgetSnapshot` expects. */
+/** Statements 0..1 of every snapshot read, in the order `parseBudgetSnapshot` expects. */
 export function budgetSnapshotStatements(db: TrackedD1, nowMs: number): D1PreparedStatement[] {
   const cutoff7d = hourBucketTs(nowMs - WEEK_MS);
   const cutoff24h = hourBucketTs(nowMs - DAY_MS);
   return [
-    // global 7d actual (<= 168 rows)
     db
-      .prepare(
-        "SELECT COALESCE(SUM(global_actual_micros), 0) AS total FROM budget_hourly WHERE hour_ts >= ?",
-      )
-      .bind(cutoff7d),
-    // guest 24h actual (<= 24 rows)
-    db
-      .prepare(
-        "SELECT COALESCE(SUM(guest_actual_micros), 0) AS total FROM budget_hourly WHERE hour_ts >= ?",
-      )
-      .bind(cutoff24h),
+      .prepare(`SELECT COALESCE(SUM(global_actual_micros), 0) AS global_total,
+        COALESCE(SUM(guest_actual_micros) FILTER (WHERE hour_ts >= ?), 0) AS guest_total
+        FROM budget_hourly WHERE hour_ts >= ?`)
+      .bind(cutoff24h, cutoff7d),
     // reserves (1 row)
     db.prepare(
       "SELECT global_reserved_micros, guest_reserved_micros FROM budget_reserves WHERE id = 1",
@@ -34,11 +27,13 @@ export function budgetSnapshotStatements(db: TrackedD1, nowMs: number): D1Prepar
 }
 
 export function parseBudgetSnapshot(results: D1Result<Record<string, unknown>>[]): BudgetSnapshot {
+  const hourly = results[0]?.results[0] ?? {};
+  const reserves = results[1]?.results[0] ?? {};
   return {
-    globalActual7d: Number(results[0]?.results[0]?.total ?? 0),
-    guestActual24h: Number(results[1]?.results[0]?.total ?? 0),
-    globalReserved: Number(results[2]?.results[0]?.global_reserved_micros ?? 0),
-    guestReserved: Number(results[2]?.results[0]?.guest_reserved_micros ?? 0),
+    globalActual7d: Number(hourly.global_total ?? 0),
+    guestActual24h: Number(hourly.guest_total ?? 0),
+    globalReserved: Number(reserves.global_reserved_micros ?? 0),
+    guestReserved: Number(reserves.guest_reserved_micros ?? 0),
   };
 }
 

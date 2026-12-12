@@ -21,7 +21,7 @@ type Props = {
 };
 
 /**
-The lecture number is said once, in the switcher row: course · lecture · date on the left,
+The lecture number is said once, in the switcher row: course / lecture · date on the left,
 steps to the neighbours on the right. The title follows, then reading time and the PDF.
 */
 export const LectureHeader = ({ entry, info, meta, minutes, next, prev }: Props) => (
