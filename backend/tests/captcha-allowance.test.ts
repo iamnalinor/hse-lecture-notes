@@ -255,11 +255,18 @@ describe("captcha allowance", () => {
     expect(claimsOf(token)).toEqual({
       typ: "captcha_allowance",
       browserId,
-      fp: "fp-visitor-id",
+      fingerprint: "fp-visitor-id",
       iat: issuedAt,
       exp: expiresAt,
     });
-    expect(issued.body.allowanceExpiresAt).toBe(now + 1_800_000);
+    expect(issued.body).toEqual({
+      allowanceExpiresAt: now + 1_800_000,
+      allowanceToken: token,
+      browserToken: expect.any(String),
+      maxQuestionChars: expect.any(Number),
+      tier: "guest",
+      user: null,
+    });
     for (const claim of ["tgId", "tgName", "tier", "ip", "maxQuestionChars", "sid"]) {
       expect(claimsOf(token)).not.toHaveProperty(claim);
     }
@@ -268,7 +275,24 @@ describe("captcha allowance", () => {
       fingerprint: "fp-visitor-id",
     });
     const anonymous = await issue(fx);
-    expect(claimsOf(String(anonymous.body.allowanceToken))).not.toHaveProperty("fp");
+    expect(claimsOf(String(anonymous.body.allowanceToken))).not.toHaveProperty("fingerprint");
+  });
+
+  test("keeps the guest fingerprint on an unexpired allowance issued before the claim rename", async () => {
+    const { env } = fixture();
+    const browserId = (await mintBrowserToken(env.BROWSER_TOKEN_SECRET)).browserId;
+    const token = await signHs256Jwt(secret, {
+      typ: "captcha_allowance",
+      browserId,
+      fp: "existing-fingerprint",
+      iat: issuedAt,
+      exp: expiresAt,
+    });
+
+    expect(await verifyCaptchaAllowance(env, token, now)).toEqual({
+      browserId,
+      fingerprint: "existing-fingerprint",
+    });
   });
 
   test("reads only the policy when issuing a guest allowance", async () => {

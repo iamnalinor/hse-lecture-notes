@@ -24,13 +24,13 @@ The network is the address of this request, never one stored in the allowance: a
 addresses while its allowance is still valid.
 */
 export async function checkWsLimits(
-  env: Pick<Env, "RL_WS_BROWSER" | "RL_WS_NET">,
+  env: Pick<Env, "RELAY_RATE_LIMIT_PER_BROWSER" | "RELAY_RATE_LIMIT_PER_NETWORK">,
   subject: WsLimitSubject,
 ): Promise<WsLimitVerdict> {
-  const browser = await consumeRateLimit(env.RL_WS_BROWSER, subject.browserId);
+  const browser = await consumeRateLimit(env.RELAY_RATE_LIMIT_PER_BROWSER, subject.browserId);
   if (!browser.allowed) {
     return { ...browser, scope: "browser" };
   }
-  const network = await consumeRateLimit(env.RL_WS_NET, networkKey(subject.ip));
+  const network = await consumeRateLimit(env.RELAY_RATE_LIMIT_PER_NETWORK, networkKey(subject.ip));
   return network.allowed ? network : { ...network, scope: "network" };
 }
