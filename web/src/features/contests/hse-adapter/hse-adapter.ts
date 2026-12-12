@@ -115,10 +115,10 @@ function decorateHomework({
 
   return {
     variant: {
-      load: async (signal) => {
+      load: async (signal, knownProblems) => {
         const [entry, problems] = await Promise.all([
           homework(signal),
-          availableProblems(session, logger, signal),
+          knownProblems ?? availableProblems(session, logger, signal),
         ]);
         const numbers = entry?.problemNumbers ?? null;
         if (numbers !== null && problems.length > 0) {
@@ -192,7 +192,7 @@ export function createHseAdapter({ logger = defaultLogger, testOrigin }: Adapter
       ]);
       const loadGroup = groups.get(key) ?? loadSessionGroup({ context, candidates, logger });
       groups.set(key, loadGroup);
-      return { ...displayed, ...decorateHomework({ session, loadGroup, logger }) };
+      return Object.assign(displayed, decorateHomework({ session, loadGroup, logger }));
     },
   } satisfies SiteAdapter;
 }

@@ -28,13 +28,7 @@ const Frame = () => {
   return (
     <>
       <HeaderControls contestId={contestIdOf(pathname)} hasAccount={!isLogin} />
-      {isLogin ? (
-        <div className="flex flex-1 flex-col [&>main]:py-8!">
-          <Outlet />
-        </div>
-      ) : (
-        <Outlet />
-      )}
+      <Outlet />
       <Toaster />
     </>
   );

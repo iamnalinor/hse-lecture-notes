@@ -35,9 +35,15 @@ export function displaySession(
   catalog: (signal?: AbortSignal) => Promise<readonly ContestSummary[]>,
 ): ContestSession {
   const originals = new Map<string, ProblemSummary>();
-  const standings = session.standings;
-  return {
+  const { catalogStatus } = session;
+  const displayed: ContestSession = {
     ...session,
+    ...(catalogStatus !== undefined && {
+      catalogStatus: async (signal) => {
+        const status = await catalogStatus(signal);
+        return { ...status, problems: status.problems.map((problem) => label(problem)) };
+      },
+    }),
     status: async (signal) => {
       const [status, titles] = await Promise.all([session.status(signal), catalog(signal)]);
       const entry = titles.find(({ ref }) => ref.contestId === status.ref.contestId);
@@ -57,13 +63,24 @@ export function displaySession(
     },
     statement: async (id, signal) =>
       withoutDuplicate(await session.statement(id, signal), originals.get(id)),
-    ...(standings !== undefined && {
-      standings: {
-        load: async (signal) => {
-          const table = await standings.load(signal);
-          return { ...table, problems: table.problems.map((problem) => label(problem)) };
-        },
-      },
-    }),
   };
+  // Standings and clarifications can become available only after the first full status read.
+  return Object.defineProperties(displayed, {
+    clars: { enumerable: true, get: () => session.clars },
+    standings: {
+      enumerable: true,
+      get: () => {
+        const standings = session.standings;
+        if (standings === undefined) {
+          return;
+        }
+        return {
+          load: async (signal?: AbortSignal) => {
+            const table = await standings.load(signal);
+            return { ...table, problems: table.problems.map((problem) => label(problem)) };
+          },
+        };
+      },
+    },
+  });
 }

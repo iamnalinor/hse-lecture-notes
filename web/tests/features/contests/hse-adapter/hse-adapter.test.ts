@@ -366,3 +366,19 @@ describe("HSE adapter", () => {
     expect(logger.warn).not.toHaveBeenCalled();
   });
 });
+
+test("uses the supplied catalog problems for the personal variant and retains the full standings", async () => {
+  const full = ["4", "5", "6", "7"].map((id) => ({ id: problemId(id), shortName: `02-${id}` }));
+  const { adapter, context, session } = setup(
+    { "/hse/261/": group("Тестов А. Б.", ["4", "5", "7"]) },
+    full,
+  );
+  const load = vi.fn().mockResolvedValue({ problems: full, rows: [] });
+  const decorated = adapter.decorate(session, context);
+  await expect(decorated.variant?.load(undefined, full)).resolves.toEqual(["4", "5", "7"]);
+  expect(session.status).not.toHaveBeenCalled();
+  expect(decorated.standings).toBeUndefined();
+  Object.assign(session, { standings: { load } });
+  const table = await decorated.standings?.load();
+  expect(table?.problems.map(({ shortName }) => shortName)).toEqual(["4", "5", "6", "7"]);
+});

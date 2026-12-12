@@ -22,3 +22,12 @@
 [data-page="contest"] .bj-press[aria-haspopup="listbox"]:disabled {
   display: none;
 }
+
+/* Match the prototype's input borders and link underline on the login form. */
+[data-page="contest"] form:has(input[autocomplete="current-password"]) {
+  --rule2: #b9b9b5;
+}
+
+:root[data-theme="dark"] [data-page="contest"] form:has(input[autocomplete="current-password"]) {
+  --rule2: #48484b;
+}

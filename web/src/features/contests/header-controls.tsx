@@ -43,7 +43,6 @@ type Status = NonNullable<ReturnType<typeof useContestStatusQuery>["data"]>;
 
 const Crumb = ({ contestId, status }: { readonly contestId: string; readonly status: Status }) => {
   const Link = contestRouter.Link;
-  const scoring = status.scoreSystem === "kirov" ? "Kirov" : "ACM";
   return (
     <HeaderItem className="flex min-w-0 items-center gap-2.5" name="crumb">
       <span aria-hidden="true" className="hidden text-subhead text-faint @5xl:inline">
@@ -52,7 +51,6 @@ const Crumb = ({ contestId, status }: { readonly contestId: string; readonly sta
       <span className="flex min-w-0 items-baseline gap-2 text-subhead">
         <Link
           className="flex min-w-0 items-baseline gap-2 rounded-md transition-opacity hover:opacity-75"
-          title={status.scoreSystem === undefined ? status.title : `${status.title} · ${scoring}`}
           to={contestHref.problem(contestRouter.basePath, contestId)}
         >
           <span className="hidden font-semibold text-muted @5xl:inline">{contestId}</span>

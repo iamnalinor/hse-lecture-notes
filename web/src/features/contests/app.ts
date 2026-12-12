@@ -1,7 +1,11 @@
 import type { QueryClient } from "@tanstack/react-query";
 
 import { passwordCredentialStore } from "@iamnalinor/better-judge/auth";
-import { isProviderError, withAdapters } from "@iamnalinor/better-judge/contract";
+import {
+  type ContestSession,
+  isProviderError,
+  withAdapters,
+} from "@iamnalinor/better-judge/contract";
 import {
   createEjudgeProvider,
   type EjudgeAccountSnapshot,
@@ -70,6 +74,7 @@ const create = (queryClient: QueryClient): Runtime => {
   const staged = new WeakMap<EjudgeAccountSnapshot["user"], EjudgeAccountSnapshot>();
   const provider = createEjudgeProvider({
     transport,
+    shouldDeferAccountDiscovery: true,
     accountSnapshots: {
       load: saved.load,
       forget: saved.forget,
@@ -88,7 +93,11 @@ const create = (queryClient: QueryClient): Runtime => {
       {
         id: "hse-hide-deadlines",
         matches: () => true,
-        decorate: ({ deadlines: _deadlines, ...session }) => session,
+        decorate: (session) => {
+          const { deadlines: _deadlines, ...properties } =
+            Object.getOwnPropertyDescriptors(session);
+          return Object.defineProperties({}, properties) as ContestSession;
+        },
       },
     ]),
     queryClient,
