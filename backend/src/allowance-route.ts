@@ -1,5 +1,5 @@
 import type { TrackedD1 } from "./db";
-import type { CaptchaAllowanceJwtPayload, Env, ServicePolicy, Tier } from "./types";
+import type { CaptchaAllowanceJwtPayload, Env, Tier } from "./types";
 
 import { loadAccountTier } from "./account-tiers";
 import { allowanceCookie } from "./allowance-cookie";
@@ -133,7 +133,7 @@ async function signCaptchaAllowance(
   const allowanceToken = await signHs256Jwt<CaptchaAllowanceJwtPayload>(env.ALLOWANCE_JWT_SECRET, {
     typ: "captcha_allowance",
     browserId: issue.browserId,
-    ...(issue.fingerprint !== "" && { fp: issue.fingerprint }),
+    ...(issue.fingerprint !== "" && { fingerprint: issue.fingerprint }),
     iat: Math.floor(issue.nowMs / 1000),
     exp: Math.floor(allowanceExpMs / 1000),
   });
@@ -145,27 +145,24 @@ type IssuedAllowance = {
   readonly allowanceExpMs: number;
   readonly allowanceToken: string;
   readonly browserToken: string;
-  readonly policy: ServicePolicy;
+  readonly maxQuestionChars: number;
+  readonly ttlMs: number;
 };
 
 function issuedResponse(issued: IssuedAllowance, request: Request): AllowanceResult {
-  const { account, allowanceToken, browserToken, policy } = issued;
+  const { account, allowanceToken, browserToken, maxQuestionChars, ttlMs } = issued;
   return {
     status: 200,
     body: {
       browserToken,
       allowanceToken,
       allowanceExpiresAt: issued.allowanceExpMs,
-      maxQuestionChars: policyQuestionLimit(policy.maxQuestionChars),
+      maxQuestionChars,
       tier: account.tier,
       user: account.user,
     },
     headers: new Headers({
-      "Set-Cookie": allowanceCookie(
-        allowanceToken,
-        Math.floor(policy.allowanceTtlMs / 1000),
-        request,
-      ),
+      "Set-Cookie": allowanceCookie(allowanceToken, Math.floor(ttlMs / 1000), request),
     }),
   };
 }
@@ -183,7 +180,10 @@ export async function handleAllowance(
   const nowMs = options.nowMs ?? Date.now();
   const visitorIp = clientIp(request);
   // The limit is one counter lookup, Turnstile an outbound request: refuse the flood first.
-  const network = await consumeRateLimit(env.RL_ALLOWANCE_NET, networkKey(visitorIp));
+  const network = await consumeRateLimit(
+    env.ALLOWANCE_RATE_LIMIT_PER_NETWORK,
+    networkKey(visitorIp),
+  );
   if (!network.allowed) {
     return rateLimited(network.retryAfterSec);
   }
@@ -201,7 +201,13 @@ export async function handleAllowance(
     ttlMs: policy.allowanceTtlMs,
   });
   return issuedResponse(
-    { ...allowance, account, browserToken: human.browserToken, policy },
+    {
+      ...allowance,
+      account,
+      browserToken: human.browserToken,
+      maxQuestionChars: policyQuestionLimit(policy.maxQuestionChars),
+      ttlMs: policy.allowanceTtlMs,
+    },
     request,
   );
 }

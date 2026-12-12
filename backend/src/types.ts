@@ -21,9 +21,9 @@ export interface Env {
   AI?: Ai;
   ARCHIVE_BUCKET?: R2Bucket;
   /** Rate limit bindings; limits and their reasons are in `wrangler.jsonc` (`rate-limit/limiter.ts`). */
-  RL_ALLOWANCE_NET: RateLimit;
-  RL_WS_BROWSER: RateLimit;
-  RL_WS_NET: RateLimit;
+  ALLOWANCE_RATE_LIMIT_PER_NETWORK: RateLimit;
+  RELAY_RATE_LIMIT_PER_BROWSER: RateLimit;
+  RELAY_RATE_LIMIT_PER_NETWORK: RateLimit;
 
   // Vars
   LLM_PROVIDER?: string;
@@ -165,7 +165,7 @@ export type CaptchaAllowanceJwtPayload = {
   iat: number;
   exp: number;
   /** The browser fingerprint sent when the allowance was issued. Only chat guest quotas read it. */
-  fp?: string;
+  fingerprint?: string;
 };
 
 // =============================================================================
