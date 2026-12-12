@@ -13,6 +13,7 @@ export type CaptchaAllowance = {
 type SignedAllowance = {
   browserId?: unknown;
   exp?: number;
+  fingerprint?: unknown;
   fp?: unknown;
   iat?: unknown;
   typ?: unknown;
@@ -49,5 +50,5 @@ export async function verifyCaptchaAllowance(
   const payload = await verifyHs256Jwt<SignedAllowance>(env.ALLOWANCE_JWT_SECRET, token, nowMs);
   return payload === null || !isCurrentAllowance(payload)
     ? null
-    : { browserId: payload.browserId, fingerprint: text(payload.fp) };
+    : { browserId: payload.browserId, fingerprint: text(payload.fingerprint ?? payload.fp) };
 }

@@ -16,8 +16,8 @@ type RelayEnv = Pick<
   | "ALLOWANCE_JWT_SECRET"
   | "ALLOWED_ORIGINS"
   | "EJUDGE_RELAY_TARGETS"
-  | "RL_WS_BROWSER"
-  | "RL_WS_NET"
+  | "RELAY_RATE_LIMIT_PER_BROWSER"
+  | "RELAY_RATE_LIMIT_PER_NETWORK"
 >;
 
 function refuse(status: number, reason: string, headers?: Headers): Response {

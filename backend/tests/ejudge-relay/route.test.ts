@@ -21,8 +21,8 @@ function environment() {
     ALLOWANCE_JWT_SECRET: secret,
     ALLOWED_ORIGINS: origin,
     EJUDGE_RELAY_TARGETS: host,
-    RL_WS_BROWSER: fakeRateLimit(3),
-    RL_WS_NET: fakeRateLimit(2),
+    RELAY_RATE_LIMIT_PER_BROWSER: fakeRateLimit(3),
+    RELAY_RATE_LIMIT_PER_NETWORK: fakeRateLimit(2),
   };
 }
 
@@ -55,20 +55,20 @@ test("upgrade, origin, cookie, both counters and target must pass before opening
     expect((await send(host, { ...headers, origin: "https://other.test" })).status).toBe(403);
     expect((await send(`${token}/${host}`, { origin, upgrade: "websocket" })).status).toBe(401);
     expect((await send(host, { ...headers, cookie: "hse_allowance=bad" })).status).toBe(401);
-    expect(env.RL_WS_BROWSER.taken(browserId)).toBe(0);
-    expect(env.RL_WS_NET.taken(`v4:${ip}`)).toBe(0);
+    expect(env.RELAY_RATE_LIMIT_PER_BROWSER.taken(browserId)).toBe(0);
+    expect(env.RELAY_RATE_LIMIT_PER_NETWORK.taken(`v4:${ip}`)).toBe(0);
     expect((await send(`${token}/${host}`, headers)).status).toBe(403);
-    expect(env.RL_WS_NET.taken(`v4:${ip}`)).toBe(1);
+    expect(env.RELAY_RATE_LIMIT_PER_NETWORK.taken(`v4:${ip}`)).toBe(1);
     expect(opened).toHaveLength(0);
     expect((await send(host, headers)).status).toBe(200);
     const network = await send(host, headers);
     await expectRateLimitRefusal(network);
-    expect(env.RL_WS_NET.taken(`v4:${ip}`)).toBe(3);
+    expect(env.RELAY_RATE_LIMIT_PER_NETWORK.taken(`v4:${ip}`)).toBe(3);
 
     const browser = await send(host, headers);
     await expectRateLimitRefusal(browser);
-    expect(env.RL_WS_BROWSER.taken(browserId)).toBe(4);
-    expect(env.RL_WS_NET.taken(`v4:${ip}`)).toBe(3);
+    expect(env.RELAY_RATE_LIMIT_PER_BROWSER.taken(browserId)).toBe(4);
+    expect(env.RELAY_RATE_LIMIT_PER_NETWORK.taken(`v4:${ip}`)).toBe(3);
     expect(opened).toEqual([{ hostname: "contest.solutions", port: 443 }]);
     expect(JSON.stringify(warnings.mock.calls)).not.toContain(token);
     expect(JSON.stringify(warnings.mock.calls)).not.toContain(ip);
