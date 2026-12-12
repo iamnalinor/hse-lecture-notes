@@ -178,10 +178,10 @@ try {
     .prepare("INSERT INTO service_config (key, value_json, updated_at) VALUES ('policy', ?, ?)")
     .bind(await readFile("policy.json", "utf8"), Date.now())
     .run();
-  const allowance = (token, browserToken) =>
+  const allowance = (token, browserToken, ip = "192.0.2.1") =>
     request("/v1/allowance", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "CF-Connecting-IP": ip },
       body: JSON.stringify({ turnstileToken: token, browserToken }),
     });
   assert.equal((await allowance("rejected")).status, 403);
@@ -347,7 +347,9 @@ try {
     text: "Другой вопрос",
     quote: { label: "Другое", tex: "Другая цитата" },
   };
-  const foreign = await (await allowance("local-challenge")).json();
+  const foreignAllowance = await allowance("local-challenge", undefined, "192.0.2.2");
+  assert.equal(foreignAllowance.status, 200);
+  const foreign = await foreignAllowance.json();
   const denied = await connect(
     { ...retry, browserToken: foreign.browserToken, allowanceToken: foreign.allowanceToken },
     "error",
@@ -369,7 +371,7 @@ try {
   // The limit is taken on a network key of its own, so the browser checks above do not count:
   // the (limit + 1)st check in one window is refused with the wait, before Turnstile, and sets no
   // cookie. The numbers come from the loaded config.
-  const { limit: allowanceLimit } = rateLimits.RL_ALLOWANCE_NET.simple;
+  const { limit: allowanceLimit } = rateLimits.ALLOWANCE_RATE_LIMIT_PER_NETWORK.simple;
   const fromNetwork = (run) =>
     request("/v1/allowance", {
       method: "POST",
