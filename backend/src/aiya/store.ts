@@ -1,7 +1,7 @@
 import type { TrackedD1 } from "../db";
 
 import { logEvent } from "../logger";
-import { type Group, GROUPS, type Status } from "./source";
+import { type Group, GROUPS, isHomeworkId, safeEtag, type Status } from "./source";
 
 type Groups = Record<string, Group>;
 type Snapshot = { revision: number; groups: Groups; size?: number };
@@ -16,20 +16,39 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   );
 }
 
-function isValidGroup(g: unknown): boolean {
+function isValidTasks(tasks: unknown): boolean {
+  return (
+    isRecord(tasks) &&
+    Object.entries(tasks).every(
+      ([problem, status]) =>
+        isHomeworkId(problem) && [null, "AC", "OK", "RJ", "DQ"].includes(status as Status),
+    )
+  );
+}
+
+function isValidStudents(students: unknown): boolean {
+  return (
+    isRecord(students) &&
+    Object.entries(students).every(
+      ([name, tasks]) =>
+        name.length > 0 &&
+        !name.includes("�") &&
+        name === name.trim().toLowerCase().replaceAll(/\s+/gu, " ") &&
+        isValidTasks(tasks),
+    )
+  );
+}
+
+export function isValidGroup(g: unknown): boolean {
   return (
     isRecord(g) &&
+    typeof g.retrieved_at === "number" &&
     Number.isSafeInteger(g.retrieved_at) &&
-    (g.etag === null || typeof g.etag === "string") &&
+    g.retrieved_at > 0 &&
+    g.retrieved_at <= 8_640_000_000_000_000 &&
     isRecord(g.contests) &&
-    Object.values(g.contests).every(
-      (students) =>
-        isRecord(students) &&
-        Object.values(students).every(
-          (tasks) =>
-            isRecord(tasks) &&
-            Object.values(tasks).every((s) => [null, "AC", "OK", "RJ", "DQ"].includes(s as Status)),
-        ),
+    Object.entries(g.contests).every(
+      ([id, students]) => isHomeworkId(id) && isValidStudents(students),
     )
   );
 }
@@ -48,6 +67,9 @@ export async function readSnapshot(db: TrackedD1): Promise<Snapshot> {
     Object.entries(groups).some(([key, g]) => !(GROUPS.includes(key) && isValidGroup(g)))
   ) {
     throw new Error("Invalid AIYA snapshot");
+  }
+  for (const group of Object.values(groups)) {
+    group.etag = safeEtag(group.etag);
   }
   return { revision: row.revision, groups, size: result.meta.size_after };
 }
