@@ -1,5 +1,7 @@
 import type { ChatStreamFrame } from "../types";
 
+import { rateLimitHeaders } from "../rate-limit/limiter";
+
 export function messageError(
   status: number,
   code: string,
@@ -10,11 +12,13 @@ export function messageError(
       "block" | "maxQuestionChars" | "retryAfterSec"
     >
   > = {},
-) {
-  return Response.json(
-    { type: "error", code, message, ...extra },
-    { status, headers: { "Cache-Control": "no-store" } },
-  );
+): Response {
+  const headers =
+    status === 429 && extra.retryAfterSec !== undefined
+      ? rateLimitHeaders(extra.retryAfterSec)
+      : new Headers();
+  headers.set("Cache-Control", "no-store");
+  return Response.json({ type: "error", code, message, ...extra }, { status, headers });
 }
 
 /** Thrown while validating a new request, to answer with `response` instead of admitting the run. */

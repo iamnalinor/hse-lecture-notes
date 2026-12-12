@@ -160,8 +160,6 @@ export const ChatProvider = ({
   const drafts = useComposerDrafts(source.page, auth.user);
   const tgAuth = useTelegramAuthActions({
     ...widgets,
-    setBlock: auth.setBlock,
-    setDegraded: auth.setDegraded,
     setQuestionLimit: auth.setQuestionLimit,
     applyLogin: auth.applyLogin,
   });

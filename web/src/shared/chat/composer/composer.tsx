@@ -231,7 +231,8 @@ const ComposerBox = ({
 
 /* Sending during the post-login browser check joins it. Sending after a failure retries it. */
 const VerificationStatus = () => {
-  const { loginError, draftError } = useChat();
+  const { loginError, draftError, verificationError } = useChat();
+  const accessError = loginError ?? verificationError;
   return (
     <>
       {typeof draftError === "string" && (
@@ -239,9 +240,9 @@ const VerificationStatus = () => {
           {draftError}
         </p>
       )}
-      {loginError && (
+      {typeof accessError === "string" && (
         <p className="ai-caption" role="status">
-          Не удалось войти через Telegram. Попробуй еще раз.
+          {accessError}
         </p>
       )}
     </>

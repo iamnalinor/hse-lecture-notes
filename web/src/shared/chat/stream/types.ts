@@ -1,4 +1,6 @@
 import type {
+  ChatBlock,
+  ChatDegraded,
   ChatDocContext,
   ChatMessage,
   ChatQuote,
@@ -10,6 +12,10 @@ import type { AllowanceSetters } from "./allowance.ts";
 export type UnsentQuestion = ChatMessage & { readonly threadId: null | string };
 
 export type StreamStateSetters = AllowanceSetters & {
+  /** Takes the limit the server named in a refusal; the allowance itself stands. */
+  readonly correctQuestionLimit: (limit: number) => void;
+  readonly setBlock: (block: ChatBlock | null) => void;
+  readonly setDegraded: (degraded: ChatDegraded) => void;
   readonly rememberInterrupted: (args: SendArgs) => void;
   readonly updateUnconfirmed: (requestId: string, message?: UnsentQuestion) => void;
   readonly rejectQuote: (message: UnsentQuestion) => void;
