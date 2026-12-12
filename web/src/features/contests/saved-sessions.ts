@@ -22,7 +22,7 @@ const decodeUser = (value: unknown): null | UserIdentity => {
 
 const withStorage = <T>(perform: (storage: Storage) => T): T | undefined => {
   try {
-    return perform(globalThis.sessionStorage);
+    return perform(globalThis.localStorage);
   } catch {
     // A blocked or full browser store must not prevent a normal sign-in.
     return undefined;

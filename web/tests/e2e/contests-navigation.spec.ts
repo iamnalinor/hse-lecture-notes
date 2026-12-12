@@ -31,6 +31,14 @@ if (env["PLAYWRIGHT_BASE_URL"] === "http://localhost:4181" && env["BJ_DOCKER_LOG
     await page.getByRole("button", { name: "Войти", exact: true }).click();
     await expect(page.getByText("BJ Full", { exact: true })).toBeVisible({ timeout: 30_000 });
     await expect(page).toHaveURL(/\/ejudge\/?$/u);
+    const other = await page.context().newPage();
+    try {
+      await other.goto("/ejudge/");
+      await expect(other.getByText("BJ Full", { exact: true })).toBeVisible({ timeout: 15_000 });
+      await expect(other.locator('input[type="password"]')).toHaveCount(0);
+    } finally {
+      await other.close();
+    }
     await page.reload();
     await expect(page.getByText("BJ Minimal", { exact: true })).toBeVisible({ timeout: 15_000 });
     await page.getByText("BJ Minimal", { exact: true }).click();
