@@ -89,18 +89,26 @@ const startEjudge = async (): Promise<void> => {
     sh("docker", ["rm", "-f", CONTAINER]);
     const limits = ["--memory=1g", "--memory-swap=1g", "--cpus=2", "--stop-timeout=30"];
     const publish = ["-p", `127.0.0.1:${String(EJUDGE_PORT)}:80`];
-    const run = sh("docker", ["run", "-d", "--name", CONTAINER, ...limits, ...publish, IMAGE]);
+    const run = sh("docker", [
+      "run",
+      "-d",
+      "--name",
+      CONTAINER,
+      "-e",
+      "EJ_CONTEST_SELECT=yes",
+      ...limits,
+      ...publish,
+      IMAGE,
+    ]);
     if (!run.isOk) {
       throw new Error(`docker run failed: ${run.out}`);
     }
   }
   await waitFor("eJudge", () => containerHealth() === "healthy");
-  const info = await fetch(
-    `http://127.0.0.1:${String(EJUDGE_PORT)}/cgi-bin/new-client?action=contest-info-json&json=1&contest_id=1`,
-  );
-  const body = (await info.json()) as { ok?: boolean };
-  if (body.ok !== true) {
-    throw new Error("the seeded contest 1 is not served by the container");
+  const catalog = await fetch(`http://127.0.0.1:${String(EJUDGE_PORT)}/cgi-bin/new-client`);
+  const html = await catalog.text();
+  if (!catalog.ok || !html.includes("BJ Minimal")) {
+    throw new Error("local eJudge did not publish its contest list");
   }
 };
 
@@ -182,7 +190,6 @@ const startSite = async (): Promise<number> => {
     log: "site",
     vars: {
       VITE_CHAT_API_URL: API,
-      VITE_CONTESTS_DEFAULT_CONTEST_ID: "1",
       VITE_CONTESTS_EJUDGE_ORIGIN: `http://${EJUDGE_TARGET}`,
       VITE_TELEGRAM_CLIENT_ID: "1",
       VITE_TURNSTILE_SITE_KEY: TURNSTILE_SITE_KEY,

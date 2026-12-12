@@ -13,7 +13,7 @@ import type { WsproxyTransport } from "./wsproxy/contract.ts";
 
 import { acceptedSessions } from "./accepted-sessions.ts";
 import { createHseAdapter } from "./hse-adapter/hse-adapter.ts";
-import { contestInstance, devDefaultContestId } from "./instance.ts";
+import { contestInstance } from "./instance.ts";
 import { createSavedSessions } from "./saved-sessions.ts";
 import { createContestTransport } from "./transport.ts";
 
@@ -57,7 +57,6 @@ const create = (queryClient: QueryClient): Runtime => {
   });
   const transport = createContestTransport();
   const runner = createRunner({ assetsBaseUrl: `${import.meta.env.BASE_URL}bj/runner/` });
-  const defaultContestId = devDefaultContestId();
   const instance = contestInstance();
   const saved = createSavedSessions(instance);
   const snapshots = acceptedSessions(saved.remember);
@@ -69,7 +68,6 @@ const create = (queryClient: QueryClient): Runtime => {
   });
   const hse = createHseAdapter();
   const base = createContestApp({
-    ...(defaultContestId !== undefined && { defaultContestId }),
     credentials: passwordCredentialStore(),
     instance,
     provider: withAdapters(provider, [hse]),

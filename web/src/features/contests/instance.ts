@@ -14,12 +14,3 @@ export const contestInstance = (): InstanceRef => {
     : undefined;
   return { entryPath: "/cgi-bin/new-client", origin: local ?? PRODUCTION_ORIGIN };
 };
-
-/**
-The dev stand has no catalog (that comes with the HSE adapter): the contest it opens is named here, so the list
-leads to its sign-in instead of asking for a link. Dev only, like the origin; production has none.
-*/
-export const devDefaultContestId = (): string | undefined =>
-  import.meta.env.DEV
-    ? (import.meta.env as Record<string, string | undefined>)["VITE_CONTESTS_DEFAULT_CONTEST_ID"]
-    : undefined;
