@@ -1,13 +1,6 @@
 import { parse, type DefaultTreeAdapterTypes as Tree } from "parse5";
 
-export type Status = "AC" | "DQ" | "OK" | "RJ" | null;
-type Problems = Record<string, Status>;
-type Students = Record<string, Problems>;
-export type Group = {
-  etag: null | string;
-  retrieved_at: number;
-  contests: Record<string, Students>;
-};
+import type { Group, Problems, Status, Students } from "../source";
 
 function check(isValid: boolean): asserts isValid {
   if (!isValid) {

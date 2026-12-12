@@ -3,6 +3,7 @@ import { DurableObject } from "cloudflare:workers";
 import type { Env } from "../types";
 
 import { logEvent } from "../logger";
+import { contestSolutions } from "./contest-solutions/client";
 import { synchronize } from "./sync";
 
 export const HOMEWORK_CRON = "1,6,11,16,21,26,31,36,41,46,51,56 * * * *";
@@ -34,7 +35,8 @@ export class HomeworkSync extends DurableObject<Env> {
       if (lastRun !== undefined && scheduledTime <= lastRun) {
         return;
       }
-      const size = await synchronize(this.env.DB, async (input, init) => await fetch(input, init));
+      const source = contestSolutions(async (input, init) => await fetch(input, init));
+      const size = await synchronize(this.env.DB, source);
       if (size !== undefined) {
         await this.recordSize(scheduledTime, size);
       }

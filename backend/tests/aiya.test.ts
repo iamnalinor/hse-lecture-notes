@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
-import { parsePage, type Group, type Status } from "../src/aiya/page";
+import { contestSolutions } from "../src/aiya/contest-solutions/client";
+import { parsePage } from "../src/aiya/contest-solutions/page";
+import type { Group, Status } from "../src/aiya/source";
 import { persist, readSnapshot } from "../src/aiya/store";
 import { synchronize } from "../src/aiya/sync";
 import { TrackedD1 } from "../src/db";
@@ -126,23 +128,59 @@ test("lost commit response never duplicates a multi-page batch", async () => {
 test("one retry, partial failure, conditional fetch, removing validators and no-op cycle", async () => {
   const { shim, db } = fixture();
   let attempts = 0;
-  await synchronize(shim.asD1(), async (url) => {
-    const id = String(url).split("/")[4];
-    if (id === "261" && attempts++ === 0) return new Response(null, { status: 503 });
-    return new Response(html(id), { headers: { etag: '"v1"' } });
-  });
+  await synchronize(
+    shim.asD1(),
+    contestSolutions(async (url) => {
+      const id = String(url).split("/")[4];
+      if (id === "261" && attempts++ === 0) return new Response(null, { status: 503 });
+      return new Response(html(id), { headers: { etag: '"v1"' } });
+    }),
+  );
   expect(attempts).toBe(2);
-  await synchronize(shim.asD1(), async (url, init) => {
-    expect(new Headers(init?.headers).get("If-None-Match")).toBe('"v1"');
-    if (String(url).endsWith("/261/"))
-      return new Response(null, { status: 429, headers: { "retry-after": "3600" } });
-    if (String(url).endsWith("/262/")) return new Response(html("262"));
-    return new Response(null, { status: 304 });
-  });
+  const validators: (string | null)[] = [];
+  await synchronize(
+    shim.asD1(),
+    contestSolutions(async (url, init) => {
+      validators.push(new Headers(init?.headers).get("If-None-Match"));
+      if (String(url).endsWith("/261/"))
+        return new Response(null, { status: 429, headers: { "retry-after": "3600" } });
+      if (String(url).endsWith("/262/")) return new Response(html("262"));
+      return new Response(null, { status: 304 });
+    }),
+  );
+  expect(validators).toEqual(Array.from({ length: 10 }, () => '"v1"'));
   const state = await readSnapshot(db);
   expect(state.groups["261"]?.etag).toBe('"v1"');
   expect(state.groups["262"]?.etag).toBeNull();
   expect(Object.keys(state.groups)).toHaveLength(10);
   expect(await persist(db, state, { pages: {}, deadline: Infinity })).toBe(0);
   expect(db.telemetry.dbCalls).toBe(1);
+});
+
+test("the contest.solutions adapter can read one group without D1", async () => {
+  const urls: string[] = [];
+  const read = contestSolutions(async (url) => {
+    urls.push(String(url));
+    return new Response(html("2610"), { headers: { etag: '"v1"' } });
+  });
+  const result = await read({ group: "2610", etag: null, deadline: Date.now() + 8000 });
+  expect(urls).toEqual(["https://contest.solutions/hse/2610/"]);
+  expect(result).toEqual({ ...parse(html()), etag: '"v1"' });
+});
+
+test("sync accepts a non-HTTP source and isolates a failing group", async () => {
+  const { shim, db, events } = fixture();
+  await synchronize(shim.asD1(), async () => group(0, null));
+  const seen = new Map<string, string | null>();
+  await synchronize(shim.asD1(), async ({ group: id, etag }) => {
+    seen.set(id, etag);
+    if (id === "261") throw new Error("source unavailable");
+    return id === "2610" ? group(1, "AC") : null;
+  });
+  expect(seen.size).toBe(10);
+  expect(seen.get("2610")).toBe("0");
+  const { groups } = await readSnapshot(db);
+  expect(groups["261"]).toEqual(group(0, null));
+  expect(groups["2610"]).toEqual(group(1, "AC"));
+  expect(events()).toEqual([[null, "AC"]]);
 });
