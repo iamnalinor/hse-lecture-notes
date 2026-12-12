@@ -44,6 +44,7 @@ class Card(TypedDict):
     note: str
     siteName: str
     brandNote: NotRequired[str]
+    hideFooter: NotRequired[bool]
     isDocument: NotRequired[bool]
     offer: NotRequired[str]
     symbol: NotRequired[list[MathRun]]
@@ -166,10 +167,14 @@ def draw_symbol(draw: ImageDraw.ImageDraw, symbol: list[MathRun], *, hinted: boo
         draw_text(draw, value, (x, y), weight, size, MATH_COLOR, hinted=hinted)
 
 
-def draw_footer(draw: ImageDraw.ImageDraw, offer: str) -> int:
+def footer_position() -> tuple[int, int]:
     ascent, descent = font_metrics(400, 28)
     y = BOTTOM - descent
-    rule = y - ascent - 28
+    return y, y - ascent - 28
+
+
+def draw_footer(draw: ImageDraw.ImageDraw, offer: str) -> None:
+    y, rule = footer_position()
     draw.rectangle((LEFT, rule, RIGHT - 1, rule + 1), fill="#e4e4e1")
     draw_text(draw, "hse.nalinor.dev", (LEFT, y), 600, 28, "#0f2d69", hinted=False)
     x = RIGHT - measure(offer, 400, 28, hinted=False)
@@ -177,7 +182,6 @@ def draw_footer(draw: ImageDraw.ImageDraw, offer: str) -> int:
         # The offer line is built from the courses' contents; fail the build rather than overlap.
         raise ValueError(f"offer line does not fit next to the site address: {offer!r}")
     draw_text(draw, offer, (x, y), 400, 28, SECONDARY_COLOR, hinted=False)
-    return rule - 48
 
 
 def draw_content(draw: ImageDraw.ImageDraw, card: Card, *, hinted: bool) -> None:
@@ -198,11 +202,13 @@ def draw_content(draw: ImageDraw.ImageDraw, card: Card, *, hinted: bool) -> None
     note_height = note_ascent + note_descent
     note_offset = len(lines) * size + NOTE_GAP
     height = note_offset + len(notes) * note_height
-    top = (
-        (TOP + LOGO_SIZE + BOTTOM - height) / 2
-        if hinted
-        else draw_footer(draw, card.get("offer", "")) - height
-    )
+    if hinted:
+        top = (TOP + LOGO_SIZE + BOTTOM - height) / 2
+    else:
+        if not card.get("hideFooter", False):
+            draw_footer(draw, card.get("offer", ""))
+        _, rule = footer_position()
+        top = rule - 48 - height
     ascent, descent = font_metrics(900, size)
     title_baseline = floor(top + (size + ascent - descent) / 2)
     for i, line in enumerate(lines):
