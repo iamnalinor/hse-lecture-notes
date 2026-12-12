@@ -63,7 +63,7 @@ function fixture() {
 }
 function group(step: number, status: Status, name = "а"): Group {
   return {
-    etag: String(step),
+    etag: `"${step}"`,
     retrieved_at: generated + step * 300000,
     contests: { 2401: { [name]: { 11: status } } },
   };
@@ -175,12 +175,54 @@ test("sync accepts a non-HTTP source and isolates a failing group", async () => 
   await synchronize(shim.asD1(), async ({ group: id, etag }) => {
     seen.set(id, etag);
     if (id === "261") throw new Error("source unavailable");
+    if (id === "262") return group(1, "OK", " ");
     return id === "2610" ? group(1, "AC") : null;
   });
   expect(seen.size).toBe(10);
-  expect(seen.get("2610")).toBe("0");
+  expect(seen.get("2610")).toBe('"0"');
   const { groups } = await readSnapshot(db);
   expect(groups["261"]).toEqual(group(0, null));
+  expect(groups["262"]).toEqual(group(0, null));
   expect(groups["2610"]).toEqual(group(1, "AC"));
   expect(events()).toEqual([[null, "AC"]]);
+});
+
+test("corrupt snapshot keys and clocks cannot seed fabricated transitions", async () => {
+  const { shim, db, events } = fixture();
+  for (const invalid of [
+    { ...group(0, null), retrieved_at: -1 },
+    group(0, null, "  "),
+    { ...group(0, null), contests: { bad: { a: { 1: null } } } },
+    { ...group(0, null), contests: { 2401: { a: { x: null } } } },
+  ]) {
+    shim.sqlite
+      .query("UPDATE aiya_homework_snapshot SET revision=1, groups_json=?")
+      .run(JSON.stringify({ 261: invalid }));
+    await expect(readSnapshot(db)).rejects.toThrow("Invalid AIYA snapshot");
+  }
+  expect(events()).toHaveLength(0);
+});
+
+test("a broken validator triggers a full fetch without losing the previous status", async () => {
+  const { shim, db, events } = fixture();
+  const prior = parse(html());
+  shim.sqlite
+    .query("UPDATE aiya_homework_snapshot SET revision=1, groups_json=?")
+    .run(JSON.stringify({ 261: { ...prior, etag: '"bad\r\nvalue"' } }));
+  const snapshot = await readSnapshot(db);
+  expect(snapshot.groups["261"]?.etag).toBeNull();
+  const sent: (string | null)[] = [];
+  await synchronize(
+    shim.asD1(),
+    contestSolutions(async (url, init) => {
+      const id = String(url).split("/")[4];
+      if (id === "261") sent.push(new Headers(init?.headers).get("If-None-Match"));
+      return new Response(html(id).replace("02:20", "02:25").replace("ac_0", "ok"), {
+        headers: { etag: 'W/"v2"' },
+      });
+    }),
+  );
+  expect(sent).toEqual([null]);
+  expect(events()).toEqual([["AC", "OK"]]);
+  expect((await readSnapshot(db)).groups["261"]?.etag).toBe('W/"v2"');
 });

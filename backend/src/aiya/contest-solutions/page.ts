@@ -1,6 +1,13 @@
 import { parse, type DefaultTreeAdapterTypes as Tree } from "parse5";
 
-import type { Group, Problems, Status, Students } from "../source";
+import {
+  type Group,
+  isHomeworkId,
+  type Problems,
+  safeEtag,
+  type Status,
+  type Students,
+} from "../source";
 
 function check(isValid: boolean): asserts isValid {
   if (!isValid) {
@@ -100,7 +107,7 @@ function rowData(row: Tree.Element): [string, Problems] {
       label !== undefined && dot !== undefined && label.tagName === "td" && dot.tagName === "td",
     );
     const number = content(label);
-    check(/^[1-9]\d{0,8}$/u.test(number) && !Object.hasOwn(problems, number));
+    check(isHomeworkId(number) && !Object.hasOwn(problems, number));
     problems[number] = status(dot);
   }
   return [name, problems];
@@ -113,7 +120,7 @@ function readContest(block: Tree.Element): [string, Students] {
     )
     .filter((id) => id !== null);
   const id = ids[0];
-  check(ids.length === 1 && id !== undefined && /^[1-9]\d{0,8}$/u.test(id));
+  check(ids.length === 1 && id !== undefined && isHomeworkId(id));
   const table = only(find(block, "table"));
   const rows = find(table, "tr");
   check(rows.length > 0 && table.sourceCodeLocation?.endTag !== undefined);
@@ -148,7 +155,7 @@ export function parsePage(group: string, html: string, headers: Headers): Group 
   check(footer.sourceCodeLocation?.endTag !== undefined);
   const contests = parseContests(doc);
   return {
-    etag: headers.get("etag"),
+    etag: safeEtag(headers.get("etag")),
     retrieved_at: generatedAt(content(footer), headers.get("last-modified")),
     contests,
   };
