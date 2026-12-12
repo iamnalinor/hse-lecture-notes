@@ -19,8 +19,29 @@ export class ChatRunner extends DurableObject<Env> {
     const db = new TrackedD1(this.env.DB);
     const storage = this.env.ARCHIVE_BUCKET ? r2ToArchiveStorage(this.env.ARCHIVE_BUCKET) : null;
     if (!storage) return runArchiveBatch(db, null);
-    const policy = await loadPolicy(db);
-    const stats = await runArchiveBatch(db, storage, { archiveAfterDays: policy.archiveAfterDays });
+    let policy;
+    try {
+      policy = await loadPolicy(db);
+    } catch {
+      return runArchiveBatch(db, storage);
+    }
+    const now = Date.now();
+    const stats = await runArchiveBatch(db, storage, policy, now, () => {
+      // Synchronous reservation in the archive DO survives retries and restarts.
+      const day = Math.floor(now / 86_400_000);
+      const sql = this.ctx.storage.sql;
+      sql.exec(
+        "CREATE TABLE IF NOT EXISTS archive_budget(id INTEGER PRIMARY KEY,day INTEGER,batches INTEGER)",
+      );
+      return sql
+        .exec<{ batches: number }>(
+          `INSERT INTO archive_budget VALUES(1,?,1)
+        ON CONFLICT(id) DO UPDATE SET day=excluded.day,
+          batches=CASE WHEN day=excluded.day THEN batches+1 ELSE 1 END RETURNING batches`,
+          day,
+        )
+        .one().batches;
+    });
     if (stats.needsContinuation) await this.ctx.storage.setAlarm(Date.now() + 1_000);
     return stats;
   }

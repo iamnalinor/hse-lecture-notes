@@ -58,10 +58,13 @@ function homework(request) {
   const etag = changed ? '"2"' : '"1"';
   if (request.headers.get("if-none-match") === etag) return new Response(null, { status: 304 });
   const icon = changed ? '<img src="/img/ac_0.svg">' : "";
-  return new Response(`<html><head><title>Домашнее задание для группы ${group}</title></head><body>
+  return new Response(
+    `<html><head><title>Домашнее задание для группы ${group}</title></head><body>
     <div id="tablink_hw1"></div><div id="block_hw1"><a href="?contest_id=2401">ДЗ</a>
     <table><tr><td class="student">Примеров А.</td><td>1</td><td class="dot">${icon}</td></tr></table>
-    </div><footer>Обновлено 12 декабря 2026 в 02:${changed ? "25" : "20"}.</footer></body></html>`, { headers: { etag } });
+    </div><footer>Обновлено 12 декабря 2026 в 02:${changed ? "25" : "20"}.</footer></body></html>`,
+    { headers: { etag } },
+  );
 }
 const options = {
   modules: true,
@@ -189,13 +192,31 @@ try {
   assert.equal((await request("/v1/health")).status, 200);
   const db = await mf.getD1Database("DB");
   for (const name of (await readdir("migrations")).filter((n) => n.endsWith(".sql")).sort()) {
+    if (name === "0006_chat_retention_and_lookup.sql") {
+      await db
+        .prepare(`INSERT INTO service_config(key,value_json,updated_at)
+        VALUES ('policy','{"archiveAfterDays":30,"custom":42}',0)`)
+        .run();
+    }
     const statements = unstable_splitSqlQuery(await readFile("migrations/" + name, "utf8"));
     await db.batch(statements.map((sql) => db.prepare(sql)));
   }
+  const migrated = await db
+    .prepare("SELECT value_json FROM service_config WHERE key='policy'")
+    .first("value_json");
+  assert.deepEqual(JSON.parse(migrated), {
+    archiveAfterDays: 90,
+    agentReplayAfterDays: 7,
+    archiveEnabled: false,
+    archiveMaxBatches: 5,
+    custom: 42,
+  });
+  await db.prepare("DELETE FROM service_config WHERE key='policy'").run();
   // Homework must work before chat policy is initialized.
   const cron = experimental_readRawConfig({ config: "wrangler.jsonc" }).rawConfig.triggers.crons[1];
   const poll = async (scheduledTime) => (await mf.getWorker()).scheduled({ cron, scheduledTime });
-  const revision = () => db.prepare("SELECT revision FROM aiya_homework_snapshot").first("revision");
+  const revision = () =>
+    db.prepare("SELECT revision FROM aiya_homework_snapshot").first("revision");
   await poll(300000);
   assert.equal(await revision(), 1);
   await poll(600000);
@@ -205,14 +226,33 @@ try {
   await poll(600000);
   assert.equal(homeworkCalls, 30);
   assert.equal(await revision(), 2);
-  assert.deepEqual((await db.prepare(
-    "SELECT group_id,old_status,new_status,retrieved_at FROM aiya_homework_status_events",
-  ).all()).results, [
-    { group_id: 261, old_status: null, new_status: "AC", retrieved_at: Date.parse("2026-12-11T23:25Z") },
-  ]);
+  assert.deepEqual(
+    (
+      await db
+        .prepare(
+          "SELECT group_id,old_status,new_status,retrieved_at FROM aiya_homework_status_events",
+        )
+        .all()
+    ).results,
+    [
+      {
+        group_id: 261,
+        old_status: null,
+        new_status: "AC",
+        retrieved_at: Date.parse("2026-12-11T23:25Z"),
+      },
+    ],
+  );
   await db
     .prepare("INSERT INTO service_config (key, value_json, updated_at) VALUES ('policy', ?, ?)")
-    .bind(await readFile("policy.json", "utf8"), Date.now())
+    .bind(
+      JSON.stringify({
+        ...JSON.parse(await readFile("policy.json", "utf8")),
+        archiveEnabled: true,
+        archiveMaxBatches: 10,
+      }),
+      Date.now(),
+    )
     .run();
   const allowance = (token, browserToken) =>
     request("/v1/allowance", {
@@ -434,6 +474,43 @@ try {
   assert.equal(retried.suggestion, "а почему так");
   assert.match(modelInputs.at(-1), /Пример из исходной версии/);
   assert.doesNotMatch(modelInputs.at(-1), /Другая цитата|Другой вопрос|unknown/);
+  // An old answer in an active thread loses replay only. The API and the next
+  // model invocation must both retain the visible conversation.
+  const worker = await mf.getWorker();
+  const readThread = async () =>
+    (await (await request("/v1/thread?threadId=" + meta.threadId, owned)).json()).thread;
+  await db
+    .prepare("UPDATE chat_messages SET updated_at=1 WHERE thread_id=?")
+    .bind(meta.threadId)
+    .run();
+  const beforeCleanup = await readThread();
+  const replayCount = () =>
+    db
+      .prepare(
+        "SELECT count(*) AS n FROM chat_messages WHERE thread_id=? AND agent_items_json IS NOT NULL",
+      )
+      .bind(meta.threadId)
+      .first("n");
+  assert.equal(await replayCount(), 1);
+  await worker.scheduled({ cron: "17 3 * * *" });
+  assert.equal(await replayCount(), 0);
+  assert.deepEqual(await readThread(), beforeCleanup);
+  const followup = await connect(
+    {
+      ...renewedFrame,
+      threadId: meta.threadId,
+      clientRequestId: "after-cleanup",
+      text: "Объясни подробнее",
+      course: "",
+      docId: "",
+      quote: null,
+    },
+    "done",
+  );
+  assert.equal(followup.status, "done", JSON.stringify(followup));
+  assert.ok(modelInputs.at(-1).includes(text));
+  assert.ok(modelInputs.at(-1).includes(frame.text));
+  assert.equal(await replayCount(), 1);
   // Explicit stopping is owner-only and differs from simply detaching a reader.
   const stopGate = Promise.withResolvers();
   pauseProvider = stopGate.promise;
@@ -482,11 +559,36 @@ try {
     "stopped",
   );
   pauseProvider = null;
+  // A status request for the twelfth expired run only settles that owned run.
+  await db
+    .prepare(`WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<12)
+    INSERT INTO usage_runs(id,owner_key,client_request_id,payload_hash,thread_id,user_message_id,assistant_message_id,
+      created_at,updated_at,expires_at,status,tier,quota_bucket,model,reasoning_effort,pricing_version,browser_id,ip_address,fingerprint)
+    SELECT 'old-'||n,owner_key,'stale-'||n,payload_hash,'stale-thr-'||n,'stale-user-'||n,'stale-asst-'||n,
+      1,1,n,'running',tier,quota_bucket,model,reasoning_effort,pricing_version,browser_id,ip_address,fingerprint
+    FROM seq JOIN usage_runs ON id=?`)
+    .bind(meta.runId)
+    .run();
+  const expired = await (await request("/v1/runs/old-12/status", owned)).json();
+  assert.equal(expired.status, "error");
+  assert.equal(
+    await db.prepare("SELECT status FROM usage_runs WHERE id='old-12'").first("status"),
+    "error",
+  );
+  assert.equal(
+    await db
+      .prepare("SELECT count(*) AS n FROM usage_runs WHERE id LIKE 'old-%' AND status='running'")
+      .first("n"),
+    11,
+  );
   await db.prepare("UPDATE chat_threads SET updated_at=1 WHERE id=?").bind(meta.threadId).run();
-  const worker = await mf.getWorker();
+  await db
+    .prepare("UPDATE chat_messages SET updated_at=1 WHERE thread_id=?")
+    .bind(meta.threadId)
+    .run();
   await worker.scheduled({ cron: "17 3 * * *" });
   const bucket = await mf.getR2Bucket("ARCHIVE_BUCKET");
-  const { objects } = await bucket.list();
+  const { objects } = await bucket.list({ prefix: "archives/" });
   assert.equal(objects.length, 1);
   const archived = await bucket.get(objects[0].key);
   const record = JSON.parse(
@@ -494,9 +596,16 @@ try {
   );
   assert.equal(record.kind, "thread");
   assert.equal(record.thread.id, meta.threadId);
+  assert.equal(record.thread.generated_title, "Арифметика");
+  assert.equal(
+    await db.prepare("SELECT id FROM usage_runs WHERE thread_id=?").bind(meta.threadId).first(),
+    null,
+  );
+  assert.ok(record.runs.some((run) => run.id === meta.runId));
+  assert.ok(record.messages.every((message) => !("agent_items_json" in message)));
   assert.deepEqual(
     record.messages.map((message) => message.content_tex),
-    [frame.text, text],
+    [frame.text, text, "Объясни подробнее", text],
   );
   assert.equal(
     await db.prepare("SELECT id FROM chat_threads WHERE id=?").bind(meta.threadId).first(),
@@ -543,27 +652,34 @@ try {
     archivedIds.push(row.thread.id);
   }
   assert.deepEqual(archivedIds.sort(), [meta.threadId, "test-long", ...shortIds].sort());
-  // A status request for the twelfth expired run only settles that owned run.
+  // No old threads to archive. Replay alone must keep scheduling alarms.
   await db
-    .prepare(`WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<12)
-    INSERT INTO usage_runs(id,owner_key,client_request_id,payload_hash,thread_id,user_message_id,assistant_message_id,
-      created_at,updated_at,expires_at,status,tier,quota_bucket,model,reasoning_effort,pricing_version,browser_id,ip_address,fingerprint)
-    SELECT 'old-'||n,owner_key,'stale-'||n,payload_hash,'stale-thr-'||n,'stale-user-'||n,'stale-asst-'||n,
-      1,1,n,'running',tier,quota_bucket,model,reasoning_effort,pricing_version,browser_id,ip_address,fingerprint
-    FROM seq JOIN usage_runs ON id=?`)
-    .bind(meta.runId)
+    .prepare(
+      "INSERT INTO chat_threads(id,title,browser_id,created_at,updated_at) VALUES ('active','New','b',1,?)",
+    )
+    .bind(Date.now())
     .run();
-  const expired = await (await request("/v1/runs/old-12/status", owned)).json();
-  assert.equal(expired.status, "error");
-  assert.equal(
-    await db.prepare("SELECT status FROM usage_runs WHERE id='old-12'").first("status"),
-    "error",
-  );
+  await db
+    .prepare(`WITH RECURSIVE seq(n) AS (VALUES (1) UNION ALL SELECT n+1 FROM seq WHERE n<208)
+    INSERT INTO chat_messages(id,thread_id,seq,role,status,content_tex,course,doc_id,created_at,updated_at,agent_items_json)
+    SELECT 'reply-' || n,'active',n,'assistant','done','Visible','','',1,1,'[]' FROM seq`)
+    .run();
+  const pending = () =>
+    db
+      .prepare(
+        "SELECT count(*) AS n FROM chat_messages WHERE thread_id='active' AND agent_items_json IS NOT NULL",
+      )
+      .first("n");
+  await worker.scheduled({ cron: "17 3 * * *" });
+  for (let attempt = 0; attempt < 120 && (await pending()); attempt++) await delay(100);
+  assert.equal(await pending(), 0);
   assert.equal(
     await db
-      .prepare("SELECT count(*) AS n FROM usage_runs WHERE id LIKE 'old-%' AND status='running'")
+      .prepare(
+        "SELECT count(*) AS n FROM chat_messages WHERE thread_id='active' AND content_tex='Visible'",
+      )
       .first("n"),
-    11,
+    208,
   );
   console.log("workerd chat integration passed");
 } finally {

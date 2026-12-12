@@ -80,6 +80,9 @@ export interface ServicePolicy {
   allowanceTtlMs: number;
   sessionTtlMs: number;
   archiveAfterDays: number;
+  archiveEnabled: boolean;
+  archiveMaxBatches: number;
+  agentReplayAfterDays: number;
   threadsPageSize: number;
   requireLoginWithoutFingerprint: boolean;
   /** Search the course materials with the question before the first model round (`chat/auto-search.ts`). Off when absent. */

@@ -1560,7 +1560,7 @@ describe("5. Stemmer, FTS5 BM25 weights, Tools, Quote Validation & Agent Loop", 
     const shim = new SqliteD1Shim();
     const db = new TrackedD1(shim.asD1());
     const now = 1_800_000_000_000;
-    const oldTs = now - 40 * 86_400_000;
+    const oldTs = now - 100 * 86_400_000;
 
     await db.batch([
       db
@@ -1587,6 +1587,7 @@ describe("5. Stemmer, FTS5 BM25 weights, Tools, Quote Validation & Agent Loop", 
 
     const objects = new Map<string, Uint8Array>();
     const storage: ArchiveStoragePort = {
+      checkAccess: () => Promise.resolve(),
       async putIfAbsent(key, body) {
         // Simulate a user sending a new message into thr_race right while archive is being uploaded!
         if (objects.size === 0)
@@ -1604,7 +1605,12 @@ describe("5. Stemmer, FTS5 BM25 weights, Tools, Quote Validation & Agent Loop", 
       },
     };
 
-    const stats = await runArchiveBatch(db, storage, { archiveAfterDays: 30, nowMs: now });
+    const stats = await runArchiveBatch(
+      db,
+      storage,
+      { ...(await loadPolicy(db)), archiveEnabled: true },
+      now,
+    );
     expect(stats.threadsFound).toBe(2);
     expect(stats.threadsDeleted).toBe(1);
     expect(stats.threadsSkippedRace).toBe(1);
