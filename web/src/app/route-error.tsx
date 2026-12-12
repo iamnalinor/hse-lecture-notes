@@ -38,43 +38,46 @@ export const RouteError = () => {
   useDocumentTitle(isMissing ? "Страница не найдена" : "Ошибка");
 
   return (
-    <div className="flex min-h-screen flex-col bg-paper text-ink">
-      <TopBar>{isMissing && <UpdateBanner />}</TopBar>
-      {isMissing ? (
-        <NotesNotFound />
-      ) : (
-        <main className="mx-auto w-full max-w-[720px] flex-1 px-4 py-16 sm:px-8 sm:py-24">
-          <h1 className="text-large font-bold">Не получилось открыть страницу</h1>
-          {hasUpdate ? (
-            <p className="mt-4 text-title3 text-muted">
-              Сайт обновился, а эта вкладка открыта на старой версии.{" "}
-              <button
-                aria-busy={isUpdating}
-                className="inline-flex cursor-pointer items-center gap-1 font-semibold text-brand underline disabled:cursor-wait disabled:opacity-75"
-                disabled={isUpdating}
-                onClick={applyUpdate}
-                type="button"
-              >
-                {isUpdating && <Spinner />}
-                Обновить
-              </button>
-              {isUpdating && (
-                <span className="sr-only" role="status">
-                  Загружается новая версия
-                </span>
-              )}
-            </p>
-          ) : (
-            <p className="mt-4 text-title3 text-muted">{describe(error)}</p>
-          )}
-          <Link className="mt-8 inline-block font-semibold" to={paths.home()}>
-            На главную →
-          </Link>
-        </main>
-      )}
-      <SiteFooter />
-      <CaptchaHost />
-      <LazyChat general />
-    </div>
+    <>
+      <div className="flex min-h-screen flex-col bg-paper text-ink">
+        <TopBar>{isMissing && <UpdateBanner />}</TopBar>
+        {isMissing ? (
+          <NotesNotFound />
+        ) : (
+          <main className="mx-auto w-full max-w-[720px] flex-1 px-4 py-16 sm:px-8 sm:py-24">
+            <h1 className="text-large font-bold">Не получилось открыть страницу</h1>
+            {hasUpdate ? (
+              <p className="mt-4 text-title3 text-muted">
+                Сайт обновился, а эта вкладка открыта на старой версии.{" "}
+                <button
+                  aria-busy={isUpdating}
+                  className="inline-flex cursor-pointer items-center gap-1 font-semibold text-brand underline disabled:cursor-wait disabled:opacity-75"
+                  disabled={isUpdating}
+                  onClick={applyUpdate}
+                  type="button"
+                >
+                  {isUpdating && <Spinner />}
+                  Обновить
+                </button>
+                {isUpdating && (
+                  <span className="sr-only" role="status">
+                    Загружается новая версия
+                  </span>
+                )}
+              </p>
+            ) : (
+              <p className="mt-4 text-title3 text-muted">{describe(error)}</p>
+            )}
+            <Link className="mt-8 inline-block font-semibold" to={paths.home()}>
+              На главную →
+            </Link>
+          </main>
+        )}
+        {!isMissing && <SiteFooter />}
+        <CaptchaHost />
+        <LazyChat general />
+      </div>
+      {isMissing && <SiteFooter />}
+    </>
   );
 };
