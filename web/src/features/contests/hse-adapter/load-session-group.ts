@@ -1,0 +1,124 @@
+import type { AdapterContext, CatalogContext, Logger } from "@iamnalinor/better-judge/contract";
+
+import { awaitWithSignal } from "#web/api/chat/abort.ts";
+
+import { type GroupPage, parseGroupPage } from "./parse-group-page.ts";
+
+export type AdapterLogger = Pick<Logger, "warn">;
+
+type Page = { readonly document: Document; readonly url: URL };
+
+export class HsePageHttpError extends Error {
+  readonly status: number;
+
+  constructor(status: number) {
+    super(`HSE page request failed with HTTP ${status}.`);
+    this.status = status;
+  }
+}
+
+export async function readPage(
+  { instance, transport }: CatalogContext,
+  path: string,
+  signal?: AbortSignal,
+): Promise<Page> {
+  signal?.throwIfAborted();
+  const url = new URL(path, instance.origin);
+  const response = await transport.send({ method: "GET", url: url.href, timeoutMs: 8000 }, signal);
+  signal?.throwIfAborted();
+  if (response.status < 200 || response.status >= 300) {
+    throw new HsePageHttpError(response.status);
+  }
+  const html = await response.text();
+  signal?.throwIfAborted();
+  return { document: new DOMParser().parseFromString(html, "text/html"), url };
+}
+
+async function resolveGroup(
+  { context, candidates, logger }: GroupLookup,
+  signal: AbortSignal,
+): Promise<GroupPage | null | undefined> {
+  let pages: readonly (GroupPage | null)[];
+  try {
+    pages = await Promise.all(
+      candidates.map(async (group) => {
+        const page = await readPage(context, `/hse/${group}/`, signal);
+        return parseGroupPage(page.document, page.url, {
+          user: context.user,
+          canShowPartial: candidates.length === 1,
+        });
+      }),
+    );
+  } catch {
+    signal.throwIfAborted();
+    logger.warn("Unable to resolve the HSE group.");
+    return undefined;
+  }
+
+  if (pages.includes(null)) {
+    // An unreadable candidate leaves membership unresolved. Try again on the next load.
+    logger.warn("Unable to resolve the HSE group.");
+    return undefined;
+  }
+
+  const confirmed = pages.filter((page) => page?.membership === "unique");
+  if (confirmed.length === 1 && pages.every((page) => page?.membership !== "ambiguous")) {
+    return confirmed[0] ?? null;
+  }
+
+  logger.warn("Unable to resolve the HSE group.");
+  return null;
+}
+
+type GroupLookup = {
+  readonly context: AdapterContext;
+  readonly candidates: readonly string[];
+  readonly logger: AdapterLogger;
+};
+
+export function loadSessionGroup(
+  lookup: GroupLookup,
+): (signal?: AbortSignal) => Promise<GroupPage | null> {
+  type PendingGroup = {
+    readonly controller: AbortController;
+    readonly result: Promise<GroupPage | null>;
+    readers: number;
+  };
+  let settled: GroupPage | null | undefined;
+  let pending: PendingGroup | undefined;
+
+  const settle = async (signal: AbortSignal) => {
+    const group = await resolveGroup(lookup, signal);
+    signal.throwIfAborted();
+    // Show completed homework now and allow a later load to pick up newly completed tabs.
+    settled = group?.partial === true ? undefined : group;
+    return group ?? null;
+  };
+
+  return async (signal?: AbortSignal): Promise<GroupPage | null> => {
+    signal?.throwIfAborted();
+    if (settled !== undefined) {
+      return settled;
+    }
+
+    if (pending === undefined) {
+      const controller = new AbortController();
+      pending = { controller, result: settle(controller.signal), readers: 0 };
+    }
+
+    const request = pending;
+    request.readers += 1;
+    try {
+      return await (signal === undefined
+        ? request.result
+        : awaitWithSignal(request.result, signal));
+    } finally {
+      request.readers -= 1;
+      // Concurrent feature queries share the load and can cancel independently.
+      if (request.readers === 0) {
+        pending = undefined;
+        request.controller.abort();
+      }
+    }
+  };
+}
