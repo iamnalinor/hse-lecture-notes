@@ -105,3 +105,26 @@ test("missing and unusable relay targets return service unavailable", async () =
     warnings.mockRestore();
   }
 });
+
+test("cookie status is origin restricted, credentialed, uncached and reveals no token", async () => {
+  const env = environment();
+  const status = async (headers: Record<string, string>) =>
+    await handleRelay(new Request(path, { headers }), env, () => {
+      throw new Error("unexpected socket");
+    });
+  const cookie = `hse_allowance=${await allowance()}`;
+  expect((await status({ cookie, origin: "https://other.test" })).status).toBe(403);
+  expect((await status({ cookie })).status).toBe(403);
+  for (const value of ["", "hse_allowance=invalid"]) {
+    const missing = await status({ origin, cookie: value });
+    expect(missing.status).toBe(401);
+    expect(await missing.json()).toEqual({ code: "relay_allowance_required" });
+    expect(missing.headers.get("Access-Control-Allow-Origin")).toBe(origin);
+    expect(missing.headers.get("Access-Control-Allow-Credentials")).toBe("true");
+    expect(missing.headers.get("Cache-Control")).toBe("no-store");
+  }
+  const valid = await status({ cookie, origin });
+  expect(valid.status).toBe(200);
+  expect(await valid.json()).toEqual({ ok: true });
+  expect(env.RELAY_RATE_LIMIT_PER_BROWSER.taken(browserId)).toBe(0);
+});

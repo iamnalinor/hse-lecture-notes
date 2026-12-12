@@ -182,7 +182,7 @@ export const assertSameSession = (sessionToken: null | string): void => {
 };
 
 export const withChatLock = async <T>(
-  scope: "auth-update" | "browser-token-init" | "telegram-login",
+  scope: "auth-update" | "browser-token-init" | "telegram-login" | `browser-token-init:${string}`,
   work: () => Promise<T> | T,
   signal?: AbortSignal,
 ): Promise<T> => {

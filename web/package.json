@@ -7,7 +7,8 @@
   "packageManager": "bun@1.4.3",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && vite build --ssr src/app/render-page.tsx --outDir .cache/ssr && bun scripts/spa-fallback.ts && bun scripts/build-sw.ts",
+    "assets:curl": "bun scripts/copy-curl-assets.ts",
+    "build": "bun run assets:curl && vite build && vite build --ssr src/app/render-page.tsx --outDir .cache/ssr && bun scripts/spa-fallback.ts && bun scripts/build-sw.ts",
     "preview": "vite preview",
     "data:pull": "bun scripts/pull-data.ts",
     "lint": "bun run lint:format && bun run lint:eslint && bun run typecheck && bun run lint:knip && bun run lint:dup && bun run lint:arch",
@@ -35,6 +36,7 @@
     "@tanstack/react-query": "5.108.4",
     "html-react-parser": "6.1.10",
     "katex": "0.19.1",
+    "libcurl.js": "0.7.5",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-router": "8.5.3",

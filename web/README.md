@@ -7,6 +7,7 @@ React 19 + Vite + TypeScript, Tailwind v4, React Router, TanStack Query, KaTeX. 
 cd web
 bun install
 bun data:pull        # site-data и PDF из последнего успешного «Build notes» на main → public/ (нужен gh)
+bun run assets:curl  # копирует штатные libcurl.mjs, libcurl.wasm и LICENSE (LGPLv3, см. ../NOTICE) в public/bj/curl/
 bun dev              # http://localhost:5173
 bun run lint:low-memory # полный lint с ограниченным heap Node для тесного dev-окружения
 bun run lint         # format → eslint → tsc → knip → jscpd → dependency-cruiser; единственная точка входа, чинит сам
