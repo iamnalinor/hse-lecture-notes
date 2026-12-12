@@ -188,10 +188,16 @@ jobs:
           cat > wrangler.jsonc <<JSON
           {
             "name": "$WORKER",
+            "main": "./scripts/preview-assets.ts",
             "compatibility_date": "2026-10-01",
             "workers_dev": false,
             "preview_urls": true,
-            "assets": { "directory": "./dist", "not_found_handling": "single-page-application" }
+            "assets": {
+              "binding": "ASSETS",
+              "directory": "./dist",
+              "not_found_handling": "single-page-application",
+              "run_worker_first": ["/bj/runner/sandbox.html"]
+            }
           }
           JSON
 
@@ -215,6 +221,9 @@ jobs:
           check() {
             curl --fail --silent "${URL}data/courses.json" >/dev/null || { echo "no data/courses.json"; return 1; }
             local shell="$RUNNER_TEMP/preview-shell.html" module mime
+            local sandbox="$RUNNER_TEMP/runner-sandbox.html" status
+            status=$(curl --fail --silent -o "$sandbox" -w '%{http_code}' "${URL}bj/runner/sandbox.html") || return 1
+            [[ "$status" == 200 ]] && cmp -s "$sandbox" web/dist/bj/runner/sandbox.html || { echo "runner sandbox is missing, redirected, or differs from the build"; return 1; }
             curl --fail --silent "${URL}" -o "$shell" || return 1
             grep -q '<div id="root"' "$shell" || { echo "no app shell"; return 1; }
             curl --fail --silent "${URL}algebra/theory/" | grep -q '<title>Алгебра: теория' || { echo "no theory page"; return 1; }
