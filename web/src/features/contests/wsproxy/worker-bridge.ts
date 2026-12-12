@@ -39,13 +39,14 @@ const postToWorker = (
 
 export const awaitWithDeadline = async <T>(work: Promise<T>, spec: DeadlineSpec): Promise<T> => {
   if (spec.signal?.aborted === true) {
-    throw createAbortError();
+    return await Promise.race([Promise.reject(createAbortError()), work]);
   }
   const remainingMs = spec.deadlineAt - Date.now();
   if (remainingMs <= 0) {
-    throw providerError({ kind: "timeout", retryable: true }, "request timed out", {
+    const timeout = providerError({ kind: "timeout", retryable: true }, "request timed out", {
       timeoutMs: spec.timeoutMs,
     });
+    return await Promise.race([Promise.reject(timeout), work]);
   }
   const { promise: guard, reject } = Promise.withResolvers<never>();
   const onAbort = (): void => {
@@ -85,8 +86,8 @@ export class WorkerBridgeClient {
   private readonly pendingRecycles = new Map<number, PendingRecycle>();
   private readonly resolveReady: (value: undefined) => void;
   private readonly rejectReady: (error: Error) => void;
+  private failure: Error | null = null;
   readonly ready: Promise<undefined>;
-  isFailed = false;
 
   constructor(config: WorkerBridgeConfig) {
     this.worker = config.createWorker();
@@ -185,8 +186,8 @@ export class WorkerBridgeClient {
     if (this.isFailed) {
       return;
     }
-    this.isFailed = true;
     const error = providerError({ kind: "offline", retryable: isRetryable }, reason, { reason });
+    this.failure = error;
     this.rejectReady(error);
     this.onFailed(this);
     for (const pending of this.pendingRequests.values()) {
@@ -204,6 +205,10 @@ export class WorkerBridgeClient {
     }
   }
 
+  get isFailed(): boolean {
+    return this.failure !== null;
+  }
+
   start(): void {
     void this.swallowIdleReadyRejection();
     this.bindEvents();
@@ -218,6 +223,9 @@ export class WorkerBridgeClient {
     message: SendWorkerMessage,
     spec: DeadlineSpec,
   ): Promise<WorkerResponseMessage> {
+    if (this.failure !== null) {
+      throw this.failure;
+    }
     const { promise, resolve, reject } = Promise.withResolvers<WorkerResponseMessage>();
     this.pendingRequests.set(message.id, { resolve, reject, timeoutMs: spec.timeoutMs });
     const transfer = message.body === null ? undefined : [message.body];
@@ -235,6 +243,9 @@ export class WorkerBridgeClient {
 
   async recycle(id: number, options?: RecycleOptions): Promise<void> {
     await this.ready;
+    if (this.failure !== null) {
+      throw this.failure;
+    }
     const { promise, resolve, reject } = Promise.withResolvers<undefined>();
     this.pendingRecycles.set(id, { resolve, reject });
     postToWorker(this.worker, {

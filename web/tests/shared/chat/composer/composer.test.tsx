@@ -132,16 +132,19 @@ it("counts the trimmed question near the cached limit and warns about excess tex
   fireEvent.keyDown(input, { key: "Enter" });
   expect(state.send).toHaveBeenCalledOnce();
 });
-it("lets a question go while the browser is checked after login, without captions under the box", () => {
+it("lets a question go while the browser is checked after login and shows a verification failure", () => {
   Object.assign(state, { checkingLogin: true, draft: "Вопрос" });
   const view = render(<ChatComposer />);
   expect(screen.queryByText(/Проверяю браузер/u)).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Отправить" }));
   expect(state.send).toHaveBeenCalledOnce();
-  Object.assign(state, { checkingLogin: false, verificationError: true });
+  Object.assign(state, {
+    checkingLogin: false,
+    verificationError: "Ошибка доступа к чату: HTTP 429",
+  });
   view.rerender(<ChatComposer />);
-  expect(screen.queryByText(/повторим проверку/u)).toBeNull();
-  Object.assign(state, { verificationError: false });
+  expect(screen.getByText("Ошибка доступа к чату: HTTP 429")).toBeVisible();
+  Object.assign(state, { verificationError: null });
 });
 
 /** A device whose main input is a finger (phone, tablet): `(hover: none) and (pointer: coarse)` matches. */

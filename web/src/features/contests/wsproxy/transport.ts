@@ -1,8 +1,13 @@
-import { createHseRelayUrlResolver, type HseRelayAuthorizerOptions } from "./allowance.ts";
+import {
+  createHseRelayAccessResolver,
+  type HseRelayAuthorizerOptions,
+  type RelayAccess,
+} from "./allowance.ts";
 import {
   createAbortError,
   type HttpRequest,
   type HttpResponse,
+  isProviderError,
   type Logger,
   noopLogger,
   providerError,
@@ -10,7 +15,12 @@ import {
   type WsproxyTransport,
 } from "./contract.ts";
 import { mapHookError } from "./errors.ts";
-import { createDeadlineGuard, createHttpResponse, serializeRequest } from "./mapping.ts";
+import {
+  createDeadlineGuard,
+  createHttpResponse,
+  type SerializedRequest,
+  serializeRequest,
+} from "./mapping.ts";
 import { DEFAULT_SESSION_MAX_AGE_MS } from "./session-jar.ts";
 import { normalizeAssetsBaseUrl, normalizeRelayUrl } from "./url-safety.ts";
 import { awaitWithDeadline, type DeadlineSpec, WorkerBridgeClient } from "./worker-bridge.ts";
@@ -19,7 +29,7 @@ const DEFAULT_TIMEOUT_MS = 30_000;
 
 export type WsproxyTransportOptions = {
   /** Clean wsproxy base URL (`wss://.../v1/ejudge/ws/`) or async resolver ensuring allowance first. */
-  readonly wsUrl: ((signal?: AbortSignal) => Promise<string> | string) | string;
+  readonly wsUrl: ((signal?: AbortSignal) => Promise<RelayAccess | string> | string) | string;
   /** Public base URL serving unmodified `libcurl.mjs` and `libcurl.wasm`. */
   readonly assetsBaseUrl: string;
   readonly logger?: Logger;
@@ -42,7 +52,7 @@ class WsproxyTransportClient implements WsproxyTransport {
   private readonly createWorker: () => Worker;
   private bridge: null | WorkerBridgeClient = null;
   private nextId = 1;
-  private isDisposed = false;
+  private readonly lifecycle = new AbortController();
   readonly kind = "wsproxy" as const;
 
   constructor(options: WsproxyTransportOptions) {
@@ -56,7 +66,7 @@ class WsproxyTransportClient implements WsproxyTransport {
   }
 
   private assertOpen(signal?: AbortSignal): void {
-    if (this.isDisposed) {
+    if (this.lifecycle.signal.aborted) {
       throw providerError({ kind: "offline", retryable: false }, "transport disposed", {
         reason: "transport_disposed",
       });
@@ -92,14 +102,75 @@ class WsproxyTransportClient implements WsproxyTransport {
     return created;
   }
 
-  private async resolveWsUrl(signal?: AbortSignal): Promise<string> {
-    if (typeof this.wsUrl === "string") {
-      return normalizeRelayUrl(this.wsUrl);
-    }
+  private async resolveRelay(signal: AbortSignal): Promise<RelayAccess> {
     try {
-      return normalizeRelayUrl(await this.wsUrl(signal));
+      const relay = typeof this.wsUrl === "string" ? this.wsUrl : await this.wsUrl(signal);
+      return typeof relay === "string"
+        ? { url: normalizeRelayUrl(relay) }
+        : { ...relay, url: normalizeRelayUrl(relay.url) };
     } catch (error) {
       throw mapHookError(error, signal);
+    }
+  }
+
+  private async attempt(request: SerializedRequest, wsUrl: string, spec: DeadlineSpec) {
+    this.assertOpen(spec.signal);
+    const current = this.ensureBridge();
+    await awaitWithDeadline(current.ready, spec);
+    this.assertOpen(spec.signal);
+    const remainingMs = spec.deadlineAt - Date.now();
+    if (remainingMs <= 0) {
+      throw providerError({ kind: "timeout", retryable: true }, "request timed out", {
+        timeoutMs: spec.timeoutMs,
+      });
+    }
+    return await current.sendRequest(
+      {
+        type: "send",
+        id: this.allocateId(),
+        wsUrl,
+        method: request.method,
+        url: request.url,
+        headers: request.headers,
+        body: request.body,
+        timeoutMs: remainingMs,
+      },
+      spec,
+    );
+  }
+
+  private async sendOpen(request: HttpRequest, spec: DeadlineSpec & { signal: AbortSignal }) {
+    const { signal } = spec;
+    const [relay, serialized] = await awaitWithDeadline(
+      Promise.all([this.resolveRelay(signal), serializeRequest(request)]),
+      spec,
+    );
+    try {
+      return await this.attempt(serialized, relay.url, spec);
+    } catch (error) {
+      // CURLE_COULDNT_CONNECT also covers refused WS upgrades. Never replay a body or a POST.
+      if (
+        serialized.method !== "GET" ||
+        serialized.body !== null ||
+        relay.recover === undefined ||
+        !isProviderError(error) ||
+        error.kind !== "offline" ||
+        error.cause !== "curl_7"
+      ) {
+        throw error;
+      }
+      createDeadlineGuard(spec.deadlineAt, spec.timeoutMs, signal).checkActive();
+      let isRecovered: boolean;
+      try {
+        isRecovered = await awaitWithDeadline(relay.recover(signal), spec);
+      } catch (error_) {
+        throw mapHookError(error_, signal);
+      }
+      this.assertOpen(signal);
+      if (!isRecovered) {
+        throw error;
+      }
+      return await this.attempt(serialized, relay.url, spec);
     }
   }
 
@@ -107,47 +178,39 @@ class WsproxyTransportClient implements WsproxyTransport {
     this.assertOpen(signal);
     const timeoutMs = request.timeoutMs ?? this.defaultTimeoutMs;
     const deadlineAt = Date.now() + timeoutMs;
-    const spec: DeadlineSpec = {
-      deadlineAt,
-      timeoutMs,
-      ...(signal !== undefined && { signal }),
-    };
-    const [wsUrl, serialized] = await awaitWithDeadline(
-      Promise.all([this.resolveWsUrl(signal), serializeRequest(request)]),
-      spec,
-    );
-    const current = this.ensureBridge();
-    await awaitWithDeadline(current.ready, spec);
-    const remainingMs = Math.max(1, deadlineAt - Date.now());
-    const id = this.allocateId();
-    const response = await current.sendRequest(
-      {
-        type: "send",
-        id,
-        wsUrl,
-        method: serialized.method,
-        url: serialized.url,
-        headers: serialized.headers,
-        body: serialized.body,
-        timeoutMs: remainingMs,
-      },
-      spec,
-    );
-    return createHttpResponse(response, createDeadlineGuard(deadlineAt, timeoutMs, signal));
+    const operation = new AbortController();
+    const signals = [this.lifecycle.signal, operation.signal];
+    if (signal !== undefined) {
+      signals.push(signal);
+    }
+    try {
+      const response = await this.sendOpen(request, {
+        deadlineAt,
+        timeoutMs,
+        signal: AbortSignal.any(signals),
+      });
+      return createHttpResponse(response, createDeadlineGuard(deadlineAt, timeoutMs, signal));
+    } catch (error) {
+      this.assertOpen();
+      throw error;
+    } finally {
+      // A deadline must also detach this consumer from any in-flight allowance check.
+      operation.abort();
+    }
   }
 
   async recycle(options?: RecycleOptions): Promise<void> {
-    if (this.isDisposed || this.bridge === null || this.bridge.isFailed) {
+    if (this.lifecycle.signal.aborted || this.bridge === null || this.bridge.isFailed) {
       return;
     }
     await this.bridge.recycle(this.allocateId(), options);
   }
 
   dispose(): void {
-    if (this.isDisposed) {
+    if (this.lifecycle.signal.aborted) {
       return;
     }
-    this.isDisposed = true;
+    this.lifecycle.abort();
     const current = this.bridge;
     this.bridge = null;
     current?.dispose();
@@ -162,15 +225,4 @@ export type HseWsproxyTransportOptions = HseRelayAuthorizerOptions &
 
 /** Creates a wsproxy Transport wired to HSE's Turnstile allowance cookie flow and relay route. */
 export const createHseWsproxyTransport = (options: HseWsproxyTransportOptions): WsproxyTransport =>
-  createWsproxyTransport({
-    wsUrl: createHseRelayUrlResolver({
-      hooks: options.hooks,
-      ...(options.apiUrl !== undefined && { apiUrl: options.apiUrl }),
-      ...(options.onChecking !== undefined && { onChecking: options.onChecking }),
-    }),
-    assetsBaseUrl: options.assetsBaseUrl,
-    ...(options.logger !== undefined && { logger: options.logger }),
-    ...(options.sessionMaxAgeMs !== undefined && { sessionMaxAgeMs: options.sessionMaxAgeMs }),
-    ...(options.defaultTimeoutMs !== undefined && { defaultTimeoutMs: options.defaultTimeoutMs }),
-    ...(options.createWorker !== undefined && { createWorker: options.createWorker }),
-  });
+  createWsproxyTransport({ ...options, wsUrl: createHseRelayAccessResolver(options) });

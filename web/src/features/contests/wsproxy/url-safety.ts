@@ -46,10 +46,15 @@ export const normalizeAssetsBaseUrl = (rawUrl: string, baseHref?: string): strin
   }
 };
 
-/** Validates an outbound HTTP(S) target URL and returns its origin for per-origin session isolation. */
+// lvh.me resolves to loopback without libcurl rewriting the Docker relay target to an IP.
+const DEV_TARGETS = new Set(["127.0.0.1", "[::1]", "localhost", "lvh.me"]);
+
+/** Require end-to-end TLS even when the relay itself is secure. */
 export const parseRequestOrigin = (rawUrl: string): string => {
   const parsed = parseUrlOrThrow(rawUrl, "invalid_request_url");
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+  const isLocalHttp =
+    import.meta.env.DEV && parsed.protocol === "http:" && DEV_TARGETS.has(parsed.hostname);
+  if (!isLocalHttp && parsed.protocol !== "https:") {
     throw providerError({ kind: "protocol", retryable: false }, "unsupported request scheme", {
       reason: "invalid_request_url",
     });

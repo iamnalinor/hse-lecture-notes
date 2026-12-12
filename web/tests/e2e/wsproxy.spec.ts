@@ -8,6 +8,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createServer as createTlsServer, type Server as TlsServer } from "node:tls";
 
+import type * as WsproxyModule from "../../src/features/contests/wsproxy/transport.ts";
+
 import { startLocalRelay } from "./support/local-relay.ts";
 import { mockSiteData } from "./support/site-data.ts";
 
@@ -36,7 +38,8 @@ const createSelfSignedCert = (): { readonly key: Buffer; readonly cert: Buffer }
   const certPath = path.join(dir, "cert.pem");
   try {
     execFileSync(
-      "/usr/bin/openssl",
+      // eslint-disable-next-line sonarjs/no-os-command-from-path -- local TLS fixture uses the developer-provided OpenSSL.
+      "openssl",
       [
         "req",
         "-x509",
@@ -65,6 +68,11 @@ const createSelfSignedCert = (): { readonly key: Buffer; readonly cert: Buffer }
   }
 };
 
+const emptyStatuses = new Map([
+  ["/no-content", 204],
+  ["/reset-content", 205],
+]);
+
 const createEchoServer = (): HttpServer =>
   createHttpServer((req, res) => {
     const chunks: Buffer[] = [];
@@ -79,6 +87,17 @@ const createEchoServer = (): HttpServer =>
           "Set-Cookie": "EJSID=jar-secret-cookie; Path=/",
         });
         res.end(JSON.stringify({ ok: true }));
+        return;
+      }
+      const emptyStatus = emptyStatuses.get(rawUrl);
+      if (emptyStatus !== undefined) {
+        res.writeHead(emptyStatus);
+        res.end();
+        return;
+      }
+      if (rawUrl === "/conditional") {
+        res.writeHead(req.headers["if-none-match"] === '"v1"' ? 304 : 200, { ETag: '"v1"' });
+        res.end();
         return;
       }
       if (rawUrl.startsWith("/redirect")) {
@@ -213,6 +232,25 @@ test.describe("wsproxy browser transport (real libcurl.js WASM in Web Worker)", 
               url: `http://127.0.0.1:${String(pA)}/set-cookie?SID=query-secret-1`,
             });
 
+            const bodyless = await Promise.all(
+              ["/no-content", "/reset-content"].map(async (targetPath) => {
+                const response = await transport.send({
+                  method: "GET",
+                  url: `http://127.0.0.1:${String(pA)}${targetPath}`,
+                });
+                return [response.status, await response.text()];
+              }),
+            );
+            const conditional = await transport.send({
+              method: "GET",
+              url: `http://127.0.0.1:${String(pA)}/conditional`,
+              headers: { "If-None-Match": '"v1"' },
+            });
+            const conditionalResult = {
+              status: conditional.status,
+              body: await conditional.text(),
+              etag: conditional.headers.get("etag"),
+            };
             const form = new globals.URLSearchParams({
               action: "contest-status-json",
               json: "1",
@@ -260,6 +298,8 @@ test.describe("wsproxy browser transport (real libcurl.js WASM in Web Worker)", 
 
             return {
               setUrl: cookieResponse.url,
+              conditionalResult,
+              bodyless,
               echoA: JSON.parse(await echoA.text()) as Record<string, string>,
               echoB: JSON.parse(await echoB.text()) as Record<string, string>,
               multi: JSON.parse(await multiRes.text()) as Record<string, string>,
@@ -282,6 +322,11 @@ test.describe("wsproxy browser transport (real libcurl.js WASM in Web Worker)", 
         },
       );
 
+      expect(results.bodyless).toEqual([
+        [204, ""],
+        [205, ""],
+      ]);
+      expect(results.conditionalResult).toEqual({ status: 304, body: "", etag: '"v1"' });
       expect(results.setUrl).toBe(`http://127.0.0.1:${String(portA)}/set-cookie`);
       expect(results.echoA["cookie"]).toContain("EJSID=jar-secret-cookie");
       expect(results.echoA["body"]).toBe("action=contest-status-json&json=1");
@@ -365,6 +410,7 @@ test.describe("wsproxy browser transport (real libcurl.js WASM in Web Worker)", 
                 },
                 signal?: AbortSignal,
               ) => Promise<{ status: number; text: () => Promise<string> }>;
+              recycle: () => Promise<void>;
               dispose: () => void;
             };
           };
@@ -433,7 +479,23 @@ test.describe("wsproxy browser transport (real libcurl.js WASM in Web Worker)", 
                 ),
             );
             globals.clearTimeout(abortTimer);
-            return { warm, postDrop, dropContentLength, dropChunked, slowTimeout, slowAbort };
+            const afterAbort = await runCase(
+              async () => await transport.send({ method: "GET", url: `${base}/warm` }),
+            );
+            await transport.recycle();
+            const afterRecycle = await runCase(
+              async () => await transport.send({ method: "GET", url: `${base}/warm` }),
+            );
+            return {
+              warm,
+              postDrop,
+              dropContentLength,
+              dropChunked,
+              slowTimeout,
+              slowAbort,
+              afterAbort,
+              afterRecycle,
+            };
           } finally {
             transport.dispose();
           }
@@ -453,6 +515,8 @@ test.describe("wsproxy browser transport (real libcurl.js WASM in Web Worker)", 
       expect(outcomes.slowTimeout).toMatchObject({ ok: false, errorKind: "timeout" });
       expect(outcomes.slowAbort).toMatchObject({ ok: false, errorName: "AbortError" });
       expect(outcomes.slowAbort.errorKind).toBeUndefined();
+      expect(outcomes.afterAbort).toMatchObject({ ok: true, status: 200, text: "ok" });
+      expect(outcomes.afterRecycle).toMatchObject({ ok: true, status: 200, text: "ok" });
     } finally {
       await relay.close();
       await closeServer(faultServer);
@@ -477,10 +541,23 @@ test.describe("wsproxy browser transport (real libcurl.js WASM in Web Worker)", 
     });
     const okPort = await listenServer(okServer);
 
+    let probes = 0;
+    let allowanceChecks = 0;
     const allowanceRelay = await startLocalRelay({
       requiredCookie: "hse_allowance=cookie-proof-token",
       onHttpRequest: (req, res) => {
+        if (req.url === "/v1/ejudge/ws/" && req.method === "GET") {
+          probes += 1;
+          res.writeHead(401, {
+            "Access-Control-Allow-Origin": req.headers.origin ?? "",
+            "Access-Control-Allow-Credentials": "true",
+            "Content-Type": "application/json",
+          });
+          res.end(JSON.stringify({ code: "relay_allowance_required" }));
+          return true;
+        }
         if (req.url === "/v1/allowance" && req.method === "POST") {
+          allowanceChecks += 1;
           const origin = req.headers.origin ?? "http://127.0.0.1:4173";
           res.writeHead(200, {
             "Access-Control-Allow-Origin": origin,
@@ -489,7 +566,17 @@ test.describe("wsproxy browser transport (real libcurl.js WASM in Web Worker)", 
             "Set-Cookie":
               "hse_allowance=cookie-proof-token; HttpOnly; SameSite=Lax; Path=/v1/ejudge/ws; Max-Age=1800",
           });
-          res.end(JSON.stringify({ ok: true }));
+          res.end(
+            JSON.stringify({
+              browserToken: "preview-browser",
+              allowanceToken: "preview-allowance",
+              allowanceExpiresAt: Date.now() + 1_800_000,
+              tier: "guest",
+              user: null,
+              block: null,
+              degraded: { active: false },
+            }),
+          );
           return true;
         }
         if (req.method === "OPTIONS") {
@@ -509,31 +596,47 @@ test.describe("wsproxy browser transport (real libcurl.js WASM in Web Worker)", 
 
     try {
       await mockSiteData(page);
+      await page.route("https://challenges.cloudflare.com/**", async (route) => {
+        await route.fulfill({
+          contentType: "application/javascript",
+          body: `let issue;
+            window.turnstile = {
+              render: (_, options) => {
+                let serial = 0;
+                issue = () => queueMicrotask(() => options.callback('test-token-' + ++serial));
+                issue();
+                return 'test-widget';
+              },
+              reset: () => issue(),
+              remove: () => {}
+            };`,
+        });
+      });
       await page.goto("/");
 
       const result = await page.evaluate(
-        async ({ modulePath, httpBaseUrl, wsUrl, tPort, hPort }) => {
-          const allowRes = await globalThis.fetch(`${httpBaseUrl}/v1/allowance`, {
-            method: "POST",
-            credentials: "include",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({}),
+        async ({ modulePath, httpBaseUrl, tPort, hPort }) => {
+          globalThis.localStorage.setItem(
+            "hse_chat_auth",
+            JSON.stringify({
+              browserToken: "chat-browser",
+              allowanceToken: "chat-allowance",
+              allowanceExpiresAt: Date.now() + 1_800_000,
+              sessionToken: null,
+              tier: "guest",
+              user: null,
+            }),
+          );
+          const mod = (await import(modulePath)) as typeof WsproxyModule;
+          const transport = mod.createHseWsproxyTransport({
+            apiUrl: httpBaseUrl,
+            assetsBaseUrl: "/bj/curl/",
+            hooks: {
+              getContainer: () => globalThis.document.body,
+              onInteractiveOpen: () => undefined,
+              onInteractiveClose: () => undefined,
+            },
           });
-          if (!allowRes.ok) {
-            throw new Error(`Allowance failed: ${String(allowRes.status)}`);
-          }
-          const visibleCookies = globalThis.document.cookie;
-
-          const mod = (await import(modulePath)) as {
-            createWsproxyTransport: (opts: { wsUrl: string; assetsBaseUrl: string }) => {
-              send: (req: { method: "GET"; url: string }) => Promise<{
-                status: number;
-                text: () => Promise<string>;
-              }>;
-              dispose: () => void;
-            };
-          };
-          const transport = mod.createWsproxyTransport({ wsUrl, assetsBaseUrl: "/bj/curl/" });
           try {
             const okRes = await transport.send({
               method: "GET",
@@ -565,7 +668,13 @@ test.describe("wsproxy browser transport (real libcurl.js WASM in Web Worker)", 
                 errorMessage: record.message,
               };
             }
-            return { visibleCookies, okStatus: okRes.status, okBody, tlsError };
+            return {
+              visibleCookies: globalThis.document.cookie,
+              cachedChat: globalThis.localStorage.getItem("hse_chat_auth"),
+              okStatus: okRes.status,
+              okBody,
+              tlsError,
+            };
           } finally {
             transport.dispose();
           }
@@ -573,12 +682,13 @@ test.describe("wsproxy browser transport (real libcurl.js WASM in Web Worker)", 
         {
           modulePath: "/src/features/contests/wsproxy/transport.ts",
           httpBaseUrl: allowanceRelay.httpBaseUrl,
-          wsUrl: allowanceRelay.wsUrl,
           tPort: tlsPort,
           hPort: okPort,
         },
       );
 
+      expect(allowanceChecks).toBe(1);
+      expect(result.cachedChat).toContain('"browserToken":"chat-browser"');
       expect(result.visibleCookies).not.toContain("hse_allowance");
       expect(result.okStatus).toBe(200);
       expect(result.okBody).toBe("authed-ok");
@@ -593,6 +703,42 @@ test.describe("wsproxy browser transport (real libcurl.js WASM in Web Worker)", 
         expect(upgrade.path).not.toContain("cookie-proof-token");
         expect(upgrade.cookie).toContain("hse_allowance=cookie-proof-token");
       }
+
+      expect(probes).toBe(0);
+      await page.context().clearCookies({ name: "hse_allowance" });
+      const recovered = await page.evaluate(
+        async ({ modulePath, apiUrl, port }) => {
+          const mod = (await import(modulePath)) as typeof WsproxyModule;
+          const transport = mod.createHseWsproxyTransport({
+            apiUrl,
+            assetsBaseUrl: "/bj/curl/",
+            hooks: {
+              getContainer: () => globalThis.document.body,
+              onInteractiveOpen: () => undefined,
+              onInteractiveClose: () => undefined,
+            },
+          });
+          try {
+            const response = await transport.send({
+              method: "GET",
+              url: `http://127.0.0.1:${String(port)}/`,
+            });
+            return await response.text();
+          } finally {
+            transport.dispose();
+          }
+        },
+        {
+          modulePath: "/src/features/contests/wsproxy/transport.ts",
+          apiUrl: allowanceRelay.httpBaseUrl,
+          port: okPort,
+        },
+      );
+      expect(recovered).toBe("authed-ok");
+      expect(allowanceRelay.upgrades.at(-2)?.cookie).toBeUndefined();
+      expect(allowanceRelay.upgrades.at(-1)?.cookie).toContain("hse_allowance=cookie-proof-token");
+      expect(allowanceChecks).toBe(2);
+      expect(probes).toBe(1);
     } finally {
       await allowanceRelay.close();
       await closeServer(tlsServer);
@@ -619,15 +765,7 @@ test.describe("wsproxy browser transport (real libcurl.js WASM in Web Worker)", 
 
       const outcome = await page.evaluate(
         async ({ modulePath, firstWsUrl, secondWsUrl, targetPort }) => {
-          const mod = (await import(modulePath)) as {
-            createWsproxyTransport: (opts: { wsUrl: () => string; assetsBaseUrl: string }) => {
-              send: (req: { method: "GET"; url: string }) => Promise<{
-                status: number;
-                text: () => Promise<string>;
-              }>;
-              dispose: () => void;
-            };
-          };
+          const mod = (await import(modulePath)) as typeof WsproxyModule;
           let current = firstWsUrl;
           const transport = mod.createWsproxyTransport({
             wsUrl: () => current,
@@ -647,7 +785,26 @@ test.describe("wsproxy browser transport (real libcurl.js WASM in Web Worker)", 
           } catch (error) {
             disposedKind = (error as { kind?: string }).kind;
           }
-          return { first, second, disposedKind };
+          const resolvedRelay = Promise.withResolvers<string>();
+          const pendingTransport = mod.createWsproxyTransport({
+            wsUrl: () => resolvedRelay.promise,
+            assetsBaseUrl: "/bj/curl/",
+          });
+          const globals = globalThis;
+          const pending = pendingTransport.send({
+            method: "POST",
+            url: `http://127.0.0.1:${String(targetPort)}/submit`,
+            body: new globals.URLSearchParams({ answer: "example" }),
+          });
+          pendingTransport.dispose();
+          resolvedRelay.resolve(firstWsUrl);
+          let pendingResult = "sent";
+          try {
+            await pending;
+          } catch (error) {
+            pendingResult = (error as { kind?: string }).kind ?? "unexpected error";
+          }
+          return { first, second, disposedKind, pendingResult };
         },
         {
           modulePath: "/src/features/contests/wsproxy/transport.ts",
@@ -657,7 +814,13 @@ test.describe("wsproxy browser transport (real libcurl.js WASM in Web Worker)", 
         },
       );
 
-      expect(outcome).toEqual({ first: "hit-1", second: "hit-2", disposedKind: "offline" });
+      expect(outcome).toEqual({
+        first: "hit-1",
+        second: "hit-2",
+        disposedKind: "offline",
+        pendingResult: "offline",
+      });
+      expect(counter).toBe(2);
       expect(relayOne.upgrades.length).toBeGreaterThanOrEqual(1);
       expect(relayTwo.upgrades.length).toBeGreaterThanOrEqual(1);
     } finally {

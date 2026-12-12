@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ensureChatAllowance } from "#web/api/chat/access.ts";
 import { fetchChatRunStatus, fetchChatThread, loginViaTelegram } from "#web/api/chat/client.ts";
 import { apiJson } from "#web/api/chat/http.ts";
-import { readStoredAuth } from "#web/api/chat/storage.ts";
+import { readStoredAuth, readStoredDegraded, saveDegraded } from "#web/api/chat/storage.ts";
 import {
   getBrowserFingerprint,
   openTelegramLoginPopup,
@@ -30,8 +30,6 @@ const response = () => ({
   allowanceExpiresAt: Date.now() + 1_800_000,
   allowanceToken: "allowance",
   browserToken: "browser",
-  block: null,
-  degraded: { active: false },
   tier: "guest",
   user: null,
 });
@@ -70,6 +68,25 @@ it("coalesces parallel callers and posts the prepared token with credentials for
     }),
   );
   expect(readStoredAuth().browserToken).toBe("browser");
+});
+
+it("keeps the last chat state when an older worker includes quota fields in a fresh allowance", async () => {
+  const degraded = { active: true, restoresAt: Date.now() + 120_000 };
+  saveDegraded(degraded);
+  const issued = response();
+  fetchMock.mockResolvedValueOnce(
+    Response.json({
+      ...issued,
+      block: { code: "tier_quota_exceeded" },
+      degraded: { active: false },
+    }),
+  );
+
+  await expect(ensureChatAllowance(hooks)).resolves.toEqual({
+    ...issued,
+    maxQuestionChars: 2000,
+  });
+  expect(readStoredDegraded()).toEqual(degraded);
 });
 
 it("skips browser verification and its UI state while allowance is valid", async () => {
@@ -190,12 +207,10 @@ it("exposes an HTTP failure and releases the shared request for retry", async ()
   await expect(ensureChatAllowance(hooks)).resolves.toMatchObject({ allowanceToken: "allowance" });
 });
 
-it("gets separate single-use tokens before and after Telegram login and sends the new session explicitly", async () => {
+it("keeps the first browser allowance when Telegram confirms the same browser", async () => {
   vi.mocked(openTelegramLoginPopup).mockResolvedValue("telegram-id-token");
   const verification = Promise.withResolvers<string>();
-  vi.mocked(requestTurnstileToken)
-    .mockReturnValueOnce(verification.promise)
-    .mockResolvedValueOnce("prepared-next");
+  vi.mocked(requestTurnstileToken).mockReturnValueOnce(verification.promise);
   fetchMock.mockImplementation((input) => {
     const path = input instanceof Request ? input.url : input.toString();
     if (path.endsWith("/v1/auth/telegram")) {
@@ -228,19 +243,41 @@ it("gets separate single-use tokens before and after Telegram login and sends th
     tier: "student",
     user: { id: 1 },
   });
-  await ensureChatAllowance(hooks);
-  const posts = fetchMock.mock.calls.filter(
-    ([url]) => typeof url === "string" && url.endsWith("/v1/allowance"),
+  await expect(ensureChatAllowance(hooks)).resolves.toMatchObject({
+    allowanceToken: "allowance",
+    tier: "student",
+    user: { id: 1 },
+  });
+  expect(readStoredAuth().sessionToken).toBe("session");
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+    "https://api.test/v1/allowance",
+    "https://api.test/v1/auth/telegram",
+  ]);
+  expect(requestTurnstileToken).toHaveBeenCalledOnce();
+});
+
+it("discards the previous allowance if Telegram returns a different browser", async () => {
+  seedChatAuth({
+    browserToken: "old-browser",
+    allowanceToken: "old-allowance",
+    allowanceExpiresAt: Date.now() + 120_000,
+  });
+  vi.mocked(openTelegramLoginPopup).mockResolvedValue("telegram-id-token");
+  fetchMock.mockResolvedValueOnce(
+    Response.json({
+      browserToken: "browser",
+      sessionToken: "session",
+      tier: "default",
+      user: { id: 1, name: "User" },
+    }),
   );
-  expect(posts).toHaveLength(2);
-  expect(JSON.parse(posts[0]?.[1]?.body as string) as unknown).toMatchObject({
-    turnstileToken: "first",
+
+  await loginViaTelegram(hooks);
+  expect(readStoredAuth()).toMatchObject({
+    browserToken: "browser",
+    allowanceToken: null,
+    allowanceExpiresAt: 0,
   });
-  expect(JSON.parse(posts[1]?.[1]?.body as string) as unknown).toMatchObject({
-    turnstileToken: "prepared-next",
-    sessionToken: "session",
-  });
-  expect(new Headers(posts[1]?.[1]?.headers).get("X-Session-Token")).toBe("session");
 });
 
 const rateLimitBody = {
@@ -414,10 +451,37 @@ it("keeps using a cached allowance during the wait after a rate limit", async ()
     await expect(ensureChatAllowance(hooks)).resolves.toMatchObject({
       allowanceToken: "cached",
     });
+    await expect(ensureChatAllowance(hooks, { refreshFor: "cached" })).rejects.toThrow(
+      "повтори через 60 с",
+    );
+    expect(requestTurnstileToken).toHaveBeenCalledOnce();
     expect(fetchMock).toHaveBeenCalledOnce();
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("shares a conditional refresh, preserves newer tokens and limits challenges for blocked cookies", async () => {
+  seedChatAuth({
+    browserToken: "browser",
+    allowanceToken: "cached",
+    allowanceExpiresAt: Date.now() + 120_000,
+  });
+  const options = { refreshFor: "cached" };
+  const [first, second] = await Promise.all([
+    ensureChatAllowance(hooks, options),
+    ensureChatAllowance(hooks, options),
+  ]);
+  expect(first).toEqual(second);
+  expect(first.allowanceToken).toBe("allowance");
+  await expect(ensureChatAllowance(hooks, options)).resolves.toMatchObject({
+    allowanceToken: "allowance",
+  });
+  await expect(ensureChatAllowance(hooks, { refreshFor: "allowance" })).rejects.toThrow(
+    "Relay cookie unavailable",
+  );
+  expect(requestTurnstileToken).toHaveBeenCalledOnce();
+  expect(fetchMock).toHaveBeenCalledOnce();
 });
 
 it("tells how long to wait when the login exchange is rate limited", async () => {

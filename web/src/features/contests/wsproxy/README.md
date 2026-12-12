@@ -7,7 +7,8 @@ Implements the Better Judge `Transport` contract (`kind: "wsproxy"`) in the brow
 
 - **End-to-end TLS in the browser:** `libcurl.js` negotiates and verifies TLS against the target
   server using its stock Mbed TLS stack and embedded Mozilla CA bundle. Certificate verification is
-  never disabled.
+  never disabled. Production requires HTTPS for every upstream. Vite development and tests allow
+  HTTP only for `localhost`, `127.0.0.1`, `[::1]` and `lvh.me`.
 - **Worker isolation:** `worker.ts` dynamically loads unmodified `libcurl.mjs` and `libcurl.wasm`
   from `assetsBaseUrl`, silences `libcurl.stdout`, `libcurl.stderr`, and `libcurl.logger`, and sets
   `libcurl.transport = "wsproxy"`.
@@ -19,12 +20,16 @@ Implements the Better Judge `Transport` contract (`kind: "wsproxy"`) in the brow
   Note for local Docker stands: `libcurl` internally resolves `localhost` and `*.localhost` to
   `127.0.0.1` before calling Emscripten DNS, whereas the production relay allowlist rejects IPv4
   literals (`backend/src/ejudge-relay/target.ts`). Local integration tests against the Worker relay
-  therefore target a non-`localhost` loopback hostname (such as `lvh.me:<port>` or an `/etc/hosts`
-  alias) configured in `EJUDGE_RELAY_TARGETS`.
+  therefore target `lvh.me:<port>` configured in `EJUDGE_RELAY_TARGETS`.
 - **Allowance authorization:** `createHseWsproxyTransport` calls the existing `/v1/allowance` flow
   (`credentials: "include"`), which plants the first-party `HttpOnly; Secure; SameSite=Lax` cookie
   `hse_allowance` scoped to `Path=/v1/ejudge/ws`. The browser attaches that cookie automatically to
-  the WebSocket upgrade with zero token-in-URL exposure.
+  the WebSocket upgrade without exposing a token in the URL.
+  If a bodyless GET using cached access fails to connect (`curl_7`), the page checks the cookie with
+  a credentialed `GET /v1/ejudge/ws/`. Only a `401` with `relay_allowance_required` triggers
+  a coordinated refresh and at most one replay within the original deadline. A successful refresh
+  suppresses further forced challenges for that API in this tab for one minute, even if the browser
+  keeps blocking cookies. Ordinary requests and POSTs skip the probe.
 - **Session lifecycle:** `session-jar.ts` keeps one `libcurl.HTTPSession` per target origin,
   proactively recycles sessions before the relay's 90-second lifetime ceiling (`75_000 ms` default),
   drains in-flight requests before switching the global `wsUrl`, and exposes explicit `recycle()`
@@ -44,7 +49,6 @@ unmodified stock `libcurl.mjs`, `libcurl.wasm`, and `LICENSE` into `web/public/b
 ```bash
 cd web
 bun install --frozen-lockfile --ignore-scripts
-bun run assets:curl   # copies stock libcurl.mjs, libcurl.wasm, LICENSE into public/bj/curl/
 bun run lint
 bun run test
 bun run build

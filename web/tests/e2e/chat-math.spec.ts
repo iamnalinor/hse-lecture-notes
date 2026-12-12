@@ -12,7 +12,7 @@ const centerY = (box: null | { readonly y: number; readonly height: number }): n
 
 test("the slash of ≠ in an answer sits on the equals sign", async ({ page }) => {
   await mockSiteData(page);
-  const mock = await mockChat(page, true);
+  const mock = await mockChat(page, { isEmptyThread: true });
   await page.goto("/");
   await page.getByTitle("Чат с ИИ").click();
   const input = page.getByRole("textbox", { name: "Сообщение в чат" });

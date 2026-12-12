@@ -6,7 +6,7 @@ import type {
   ChatUser,
 } from "#web/domain/chat/model.ts";
 
-import { ensureChatAllowance } from "./access.ts";
+import { BrowserVerificationError, ensureChatAllowance } from "./access.ts";
 import { apiJson, describeApiFailure, getChatEnvConfig } from "./http.ts";
 import { runStatusResponse, TelegramSessionSchema, threadResponse } from "./response-schemas.ts";
 import { assertSameSession, readStoredAuth, replaceChatAuth, withChatLock } from "./storage.ts";
@@ -106,12 +106,20 @@ export const fetchChatRunStatus = async (
   return parsed?.runId === runId ? parsed : null;
 };
 
+const verifyBrowserForLogin = async (hooks: TurnstileHooks, signal: AbortSignal): Promise<void> => {
+  try {
+    await ensureChatAllowance(hooks, { signal });
+  } catch (error) {
+    throw new BrowserVerificationError(error);
+  }
+};
+
 const getLoginToken = async (hooks: TurnstileHooks, requiresBrowser: boolean): Promise<string> => {
   const controller = new AbortController();
   try {
     const [idToken] = await Promise.all([
       openTelegramLoginPopup(getChatEnvConfig().telegramClientId),
-      requiresBrowser && ensureChatAllowance(hooks, { signal: controller.signal }),
+      requiresBrowser && verifyBrowserForLogin(hooks, controller.signal),
     ]);
     return idToken;
   } finally {
@@ -139,11 +147,14 @@ export const loginViaTelegram = async (
       throw new Error(describeApiFailure(res));
     }
     const session = TelegramSessionSchema.parse(res.data);
-    await replaceChatAuth(sessionToken, {
-      ...session,
-      allowanceToken: null,
-      allowanceExpiresAt: 0,
-    });
+    // The verified browser owns the allowance. The session supplies the new account and tier.
+    await replaceChatAuth(sessionToken, (current) =>
+      current.browserToken === session.browserToken &&
+      current.allowanceToken !== null &&
+      current.allowanceExpiresAt > Date.now()
+        ? { ...current, ...session }
+        : { ...session, allowanceToken: null, allowanceExpiresAt: 0 },
+    );
     return session;
   });
 };

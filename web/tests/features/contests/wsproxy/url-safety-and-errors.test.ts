@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { isProviderError, providerError } from "#web/features/contests/wsproxy/contract.ts";
 import {
@@ -25,7 +25,20 @@ const captureThrow = (fn: () => unknown): unknown => {
   }
 };
 
+const plainHttp = (target: string) => `http://${target}`;
+
 describe("url-safety", () => {
+  it("requires HTTPS even for loopback in production", () => {
+    vi.stubEnv("DEV", false);
+    try {
+      expect(() => parseRequestOrigin("http://127.0.0.1/")).toThrow();
+      expect(() => parseRequestOrigin(plainHttp("lvh.me/"))).toThrow();
+      expect(parseRequestOrigin("https://contest.solutions/")).toBe("https://contest.solutions");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("normalizes ws and wss relay URLs with a trailing slash", () => {
     expect(normalizeRelayUrl("wss://hse-api.nalinor.dev/v1/ejudge/ws")).toBe(
       "wss://hse-api.nalinor.dev/v1/ejudge/ws/",
@@ -79,6 +92,9 @@ describe("url-safety", () => {
     expect(parseRequestOrigin("http://127.0.0.1:8080/cgi-bin/new-client")).toBe(
       "http://127.0.0.1:8080",
     );
+    expect(parseRequestOrigin(plainHttp("lvh.me:8080/cgi-bin"))).toBe(plainHttp("lvh.me:8080"));
+    expect(() => parseRequestOrigin(plainHttp("contest.solutions:443/"))).toThrow();
+    expect(() => parseRequestOrigin("http://lvh.me.example/")).toThrow();
     expect(() => parseRequestOrigin("wss://contest.solutions/file")).toThrow();
   });
 });

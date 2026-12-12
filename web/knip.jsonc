@@ -4,6 +4,8 @@
   "playwright": { "config": ["tests/e2e/playwright.config.ts"] },
   "entry": ["scripts/*.ts", "src/app/render-page.tsx", "*.config.ts", "sw/service-worker.ts"],
   "project": ["src/**/*.{ts,tsx}", "tests/**/*.{ts,tsx}", "scripts/**/*.ts", "sw/*.ts"],
+  // The Chromium TLS tests use the system OpenSSL executable.
+  "ignoreBinaries": ["openssl"],
   // Types picked up by TypeScript implicitly (katex ships no types of its own).
   "ignoreDependencies": ["@types/katex"]
 }

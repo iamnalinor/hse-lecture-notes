@@ -41,6 +41,8 @@ export type ApiResult = {
 };
 
 type ApiOptions = {
+  /** An isolated API origin uses its own credentials instead of the configured chat's auth headers. */
+  readonly apiOrigin?: string;
   /**
   `include` for a call whose response sets or needs a first-party cookie (`/v1/allowance` plants the
   one the eJudge relay reads). Every other call keeps `omit`: it must not depend on cookie state.
@@ -83,14 +85,17 @@ const retryAfterSeconds = (response: Response, data: unknown): null | number => 
 export const apiJson = async (
   path: string,
   init: RequestInit,
-  { credentials = "omit", shouldSendSession = true }: ApiOptions = {},
+  { apiOrigin, credentials = "omit", shouldSendSession = true }: ApiOptions = {},
 ): Promise<ApiResult> => {
-  const { apiUrl } = getChatEnvConfig();
+  const apiUrl = apiOrigin ?? getChatEnvConfig().apiUrl;
   const response = await fetch(`${apiUrl}${path}`, {
     ...init,
     credentials,
     signal: init.signal ?? AbortSignal.timeout(30_000),
-    headers: buildHeaders(shouldSendSession, init.headers as Record<string, string> | undefined),
+    headers:
+      apiOrigin === undefined
+        ? buildHeaders(shouldSendSession, init.headers as Record<string, string> | undefined)
+        : new Headers(init.headers),
   });
   try {
     const data: unknown = await response.json();

@@ -12,6 +12,16 @@ const KEY_ALLOWANCE_EXP = "hse_chat_allowance_exp";
 const KEY_USER = "hse_chat_user";
 const KEY_TIER = "hse_chat_tier";
 const KEY_DEGRADED = "hse_chat_degraded:";
+const KEY_ALLOWANCE_RETRY = "hse_chat_allowance_retry";
+
+const AllowanceRetrySchema = z.object({
+  until: z.number(),
+  data: z.object({
+    code: z.string().optional().catch(undefined),
+    message: z.string().optional().catch(undefined),
+    detail: z.string().optional().catch(undefined),
+  }),
+});
 
 const AuthSchema = z.object({
   browserToken: z.string().nullable(),
@@ -106,6 +116,16 @@ const isCurrentLegacySession = (token: string): boolean => {
   }
 };
 
+export const readAllowanceRetry = (now: number) => {
+  const retry = AllowanceRetrySchema.safeParse(parseJson(safeGet(KEY_ALLOWANCE_RETRY))).data;
+  return retry !== undefined && retry.until > now ? retry : undefined;
+};
+
+export const saveAllowanceRetry = (until: number, data: unknown): void => {
+  const reason = AllowanceRetrySchema.shape.data.safeParse(data).data ?? {};
+  writeValue(KEY_ALLOWANCE_RETRY, JSON.stringify({ until, data: reason }));
+};
+
 const guestAuth = (browserToken: null | string): StoredChatAuth => ({
   browserToken,
   sessionToken: null,
@@ -162,7 +182,7 @@ export const assertSameSession = (sessionToken: null | string): void => {
 };
 
 export const withChatLock = async <T>(
-  scope: "auth-update" | "browser-token-init" | "telegram-login",
+  scope: "auth-update" | "browser-token-init" | "telegram-login" | `browser-token-init:${string}`,
   work: () => Promise<T> | T,
   signal?: AbortSignal,
 ): Promise<T> => {
@@ -175,10 +195,11 @@ export const withChatLock = async <T>(
 
 export const replaceChatAuth = async (
   sessionToken: null | string,
-  auth: StoredChatAuth,
+  next: ((current: StoredChatAuth) => StoredChatAuth) | StoredChatAuth,
 ): Promise<void> => {
   await withChatLock("auth-update", () => {
     assertSameSession(sessionToken);
+    const auth = typeof next === "function" ? next(readStoredAuth()) : next;
     writeStoredAuth(auth);
     if (sessionToken !== null && auth.sessionToken === null) {
       globalThis.window.dispatchEvent(new Event("hse-chat-session-expired"));

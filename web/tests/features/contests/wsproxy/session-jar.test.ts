@@ -81,12 +81,12 @@ describe("session-jar lifecycle", () => {
       expect(fake.sessions).toHaveLength(2);
       expect(fake.websocketCalls).toEqual(["wss://relay.test/v1/ejudge/ws/"]);
 
+      firstA.release();
       clock += 30_000;
       const secondA = await jar.acquire("https://a.example", "wss://relay.test/v1/ejudge/ws/");
       expect(secondA.session).toBe(firstA.session);
       expect(fake.sessions).toHaveLength(2);
 
-      firstA.release();
       secondA.release();
       firstB.release();
     } finally {
@@ -107,26 +107,17 @@ describe("session-jar lifecycle", () => {
         "https://contest.solutions",
         "wss://relay.test/v1/ejudge/ws/",
       );
-      const firstRecord = fake.sessions[0];
-      expect(firstRecord).toBeDefined();
-      if (firstRecord !== undefined) {
-        firstRecord.cookies =
-          "# Netscape HTTP Cookie File\ncontest.solutions\tFALSE\t/\tTRUE\t0\tEJSID\tabc";
-      }
-
-      // Session ages past 75s while lease1 is still in flight.
       clock += 76_000;
-      const lease2 = await jar.acquire(
-        "https://contest.solutions",
-        "wss://relay.test/v1/ejudge/ws/",
+      const waiting = jar.acquire("https://contest.solutions", "wss://relay.test/v1/ejudge/ws/");
+      expect(fake.sessions[0]?.closedCount).toBe(0);
+      expect(fake.sessions).toHaveLength(1);
+      lease1.release(
+        "# Netscape HTTP Cookie File\ncontest.solutions\tFALSE\t/\tTRUE\t0\tEJSID\tabc",
       );
+      const lease2 = await waiting;
       expect(lease2.session).not.toBe(lease1.session);
       expect(fake.sessions).toHaveLength(2);
       expect(fake.sessions[1]?.options?.cookie_jar).toContain("EJSID\tabc");
-      // Old session must NOT close while lease1 is still active.
-      expect(fake.sessions[0]?.closedCount).toBe(0);
-
-      lease1.release();
       expect(fake.sessions[0]?.closedCount).toBe(1);
       expect(fake.sessions[1]?.closedCount).toBe(0);
 
@@ -189,14 +180,82 @@ describe("session-jar lifecycle", () => {
     }
   });
 
+  it("reserves each route before waking the next waiter and aborts waiters independently", async () => {
+    const fake = createFakeRuntime();
+    const jar = createSessionJar({ runtime: fake.runtime });
+    const origin = "https://ejudge.test";
+    const routeA = "wss://a.test/ws/";
+    const routeB = "wss://b.test/ws/";
+    const routeC = "wss://c.test/ws/";
+    try {
+      const first = await jar.acquire(origin, routeA);
+      const controller = new AbortController();
+      const aborted = jar.acquire(origin, routeB, { signal: controller.signal });
+      const second = jar.acquire(origin, routeB);
+      await Promise.resolve();
+      const third = jar.acquire(origin, routeC);
+      controller.abort();
+      await expect(aborted).rejects.toMatchObject({ name: "AbortError" });
+      first.release();
+      const secondLease = await second;
+      expect(fake.websocketCalls).toEqual([routeA, routeB]);
+      secondLease.release();
+      const thirdLease = await third;
+      expect(fake.websocketCalls).toEqual([routeA, routeB, routeC]);
+      thirdLease.release();
+    } finally {
+      jar.dispose();
+    }
+  });
+
+  it.each([null, "https://ejudge.test"])(
+    "ignores a cookie snapshot completing after clear for %s",
+    async (target) => {
+      const fake = createFakeRuntime();
+      const jar = createSessionJar({ runtime: fake.runtime });
+      try {
+        const origin = "https://ejudge.test";
+        const route = "wss://relay.test/ws/";
+        const old = await jar.acquire(origin, route, { method: "POST" });
+        jar.recycle(target, true);
+        old.release("stale-cookie");
+        const next = await jar.acquire(origin, route);
+        expect(fake.sessions[1]?.options?.cookie_jar).toBeUndefined();
+        next.release();
+      } finally {
+        jar.dispose();
+      }
+    },
+  );
+
+  it("starts the next same-origin request with the previous request's cookie snapshot", async () => {
+    const fake = createFakeRuntime();
+    const jar = createSessionJar({ runtime: fake.runtime });
+    try {
+      const origin = "https://ejudge.test";
+      const route = "wss://relay.test/ws/";
+      const first = await jar.acquire(origin, route, { method: "POST" });
+      const next = jar.acquire(origin, route, { method: "POST" });
+      const independent = await jar.acquire("https://other.test", route);
+      independent.release();
+      expect(fake.sessions).toHaveLength(2);
+      first.release("first-cookie");
+      const nextLease = await next;
+      expect(fake.sessions[2]?.options?.cookie_jar).toBe("first-cookie");
+      nextLease.release("first-and-second-cookies");
+      const last = await jar.acquire(origin, route);
+      expect(fake.sessions[3]?.options?.cookie_jar).toBe("first-and-second-cookies");
+      last.release();
+    } finally {
+      jar.dispose();
+    }
+  });
+
   it("supports explicit recycle with or without clearing cookies and idempotent dispose", async () => {
     const fake = createFakeRuntime();
     const jar = createSessionJar({ runtime: fake.runtime, sessionMaxAgeMs: 75_000 });
     const lease = await jar.acquire("https://contest.solutions", "wss://relay.test/ws/");
-    if (fake.sessions[0] !== undefined) {
-      fake.sessions[0].cookies = "cookie-data";
-    }
-    lease.release();
+    lease.release("cookie-data");
 
     jar.recycle("https://contest.solutions", false);
     expect(fake.sessions[0]?.closedCount).toBe(1);

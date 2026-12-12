@@ -1,6 +1,7 @@
 import { load as loadFingerprint } from "@fingerprintjs/fingerprintjs";
 
 import { awaitWithSignal, TelegramLoginCancelled } from "./abort.ts";
+import { readAllowanceRetry } from "./storage.ts";
 import { ManagedTurnstile, type TurnstileApi, type TurnstileHooks } from "./turnstile.ts";
 
 export type { TurnstileHooks } from "./turnstile.ts";
@@ -145,7 +146,9 @@ const ensureTurnstile = async (
 /** Starts background verification on first open; never requests an allowance. */
 export const warmupChatWidgets = (siteKey: string, hooks: TurnstileHooks): void => {
   void getBrowserFingerprint();
-  void warmupTurnstile(siteKey, hooks);
+  if (readAllowanceRetry(Date.now()) === undefined) {
+    void warmupTurnstile(siteKey, hooks);
+  }
 };
 
 /** Prepare the SDK before enabling the login button, so even Safari keeps the click activation. */
