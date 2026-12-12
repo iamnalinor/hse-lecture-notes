@@ -21,13 +21,14 @@ for (const width of WIDTHS) {
       await expect(page.locator("[data-page]")).toBeVisible();
     });
 
-    test("the logo is as tall as the header buttons beside it", async ({ page }) => {
+    test("the 28px logo stays centered beside 40px header controls", async ({ page }) => {
       const logo = await box(page, "[data-site-header] [data-logo-mark]");
       const theme = await page.locator("[data-site-header] button").last().boundingBox();
       if (theme === null) {
         throw new Error("theme toggle is not visible");
       }
-      expect(Math.round(logo.height)).toBe(Math.round(theme.height));
+      expect(Math.round(logo.height)).toBe(28);
+      expect(Math.round(theme.height)).toBe(40);
       expect(Math.round(logo.width)).toBe(Math.round(logo.height));
       expect(Math.abs(logo.y + logo.height / 2 - (theme.y + theme.height / 2))).toBeLessThan(1);
     });

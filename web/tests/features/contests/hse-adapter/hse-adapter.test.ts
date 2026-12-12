@@ -1,7 +1,9 @@
 import {
   type AdapterContext,
+  assumeSanitizedHtml,
   type ContestSession,
   problemId,
+  type ProblemSummary,
 } from "@iamnalinor/better-judge/contract";
 import { describe, expect, test, vi } from "vitest";
 
@@ -46,7 +48,10 @@ const publicPages: Readonly<Record<string, string>> = {
 
 type PageResponse = Error | string | { readonly bodyError: Error } | { readonly status: number };
 
-function setup(pages: Readonly<Record<string, PageResponse>> = {}, contestProblems = problems) {
+function setup(
+  pages: Readonly<Record<string, PageResponse>> = {},
+  contestProblems: readonly ProblemSummary[] = problems,
+) {
   const logger = { warn: vi.fn() };
   const send = vi.fn<AdapterContext["transport"]["send"]>(async (request) => {
     await Promise.resolve();
@@ -122,16 +127,14 @@ describe("HSE adapter", () => {
     expect(requestPaths()).toEqual(["/hse/"]);
 
     const decorated = adapter.decorate(session, context);
-    const [catalog, variant, deadlines] = await Promise.all([
-      adapter.groupCatalog(decorated)?.load(new AbortController().signal),
+    const [variant, deadlines] = await Promise.all([
       decorated.variant?.load(new AbortController().signal),
       decorated.deadlines?.load(new AbortController().signal),
     ]);
 
-    expect(catalog).toEqual([{ ref, title: "Группа" }]);
     expect(variant).toEqual(["1", "3"]);
     expect(deadlines).toEqual([nativeDeadline, { at: 1_797_058_800_000, title: "Дедлайн" }]);
-    expect(decorated.status).toBe(session.status);
+    expect((await decorated.status()).problems).toEqual(problems);
     expect(decorated.logout).toBe(session.logout);
     await expect(decorated.variant?.load()).resolves.toEqual(["1", "3"]);
     expect(requestPaths()).toEqual(["/hse/", "/hse/261/", "/hse/2610/"]);
@@ -147,12 +150,39 @@ describe("HSE adapter", () => {
     await expect(adapter.decorate(session, context).variant?.load()).resolves.toEqual(["1", "3"]);
   });
 
-  test("keeps the group catalog when a later decorator copies the session", async () => {
-    const { adapter, context, session } = setup();
-    const decorated = adapter.decorate(session, context);
-    const copied = { ...decorated, logout: vi.fn() };
+  test("uses HSE titles and numeric labels without changing judge IDs or sample output", async () => {
+    const { adapter, context, session, requestPaths } = setup(
+      {
+        "/hse/": '<a href="/cgi-bin/new-client?contest_id=840">Массивы</a>',
+      },
+      [{ id: problemId("33"), shortName: "02-10", title: "Задача" }],
+    );
+    const output = "<h4>Output</h4><pre>2\n</pre>";
+    session.statement.mockResolvedValue({
+      format: "html",
+      body: assumeSanitizedHtml(`<h3>Problem 02-10: Задача</h3>${output}`),
+    });
+    const view = adapter.decorate(session, context);
+    expect(await view.status()).toMatchObject({
+      title: "Массивы",
+      problems: [{ id: "33", shortName: "10" }],
+    });
+    expect((await view.statement(problemId("33"))).body).toBe(output);
+    session.statement.mockResolvedValue({
+      format: "html",
+      body: assumeSanitizedHtml("<h3>Важное условие</h3>"),
+    });
+    expect((await view.statement(problemId("33"))).body).toBe("<h3>Важное условие</h3>");
+    await view.status();
+    expect(requestPaths()).toEqual(["/hse/"]);
+  });
 
-    await expect(adapter.groupCatalog(copied)?.load()).resolves.toEqual([{ ref, title: "Группа" }]);
+  test("shares one group lookup between contest sessions of the same student", async () => {
+    const { adapter, session, context, requestPaths } = setup();
+    const first = adapter.decorate(session, context);
+    const second = adapter.decorate({ ...session, ref: { instance, contestId: "841" } }, context);
+    await Promise.all([first.variant?.load(), second.deadlines?.load()]);
+    expect(requestPaths()).toEqual(["/hse/261/", "/hse/2610/"]);
   });
 
   test("shows ready homework for a confirmed student even if another tab is incomplete", async () => {
@@ -164,9 +194,6 @@ describe("HSE adapter", () => {
       user: { ...user, login: "hse26111" },
     });
 
-    await expect(adapter.groupCatalog(decorated)?.load()).resolves.toEqual([
-      { ref, title: "Группа" },
-    ]);
     await expect(decorated.variant?.load()).resolves.toEqual(["1", "3"]);
     await expect(adapter.decorate(session, context).variant?.load()).resolves.toEqual(allIds);
   });
@@ -200,22 +227,16 @@ describe("HSE adapter", () => {
       retries: true,
       pages: { "/hse/2610/": "<h1>Unavailable</h1>" },
     },
-  ])(
-    "falls back to the stream and all judge problems for $name",
-    async ({ pages, retries = false }) => {
-      const { adapter, context, session, logger } = setup(pages);
-      const decorated = adapter.decorate(session, context);
+  ])("shows all judge problems for $name", async ({ pages, retries = false }) => {
+    const { adapter, context, session, logger } = setup(pages);
+    const decorated = adapter.decorate(session, context);
 
-      await expect(decorated.variant?.load()).resolves.toEqual(allIds);
-      await expect(decorated.deadlines?.load()).resolves.toEqual([nativeDeadline]);
-      await expect(adapter.groupCatalog(decorated)?.load()).resolves.toEqual([
-        { ref: { instance, contestId: "831" }, title: "Поток" },
-      ]);
-      expect(logger.warn.mock.calls).toEqual(
-        Array.from({ length: retries ? 3 : 1 }, () => ["Unable to resolve the HSE group."]),
-      );
-    },
-  );
+    await expect(decorated.variant?.load()).resolves.toEqual(allIds);
+    await expect(decorated.deadlines?.load()).resolves.toEqual([nativeDeadline]);
+    expect(logger.warn.mock.calls).toEqual(
+      Array.from({ length: retries ? 2 : 1 }, () => ["Unable to resolve the HSE group."]),
+    );
+  });
 
   test.each([
     { name: "a different contest", html: group("Тестов А. Б.", ["7", "11"], "899") },
@@ -236,9 +257,7 @@ describe("HSE adapter", () => {
     });
 
     expect(decorated.variant).toBeUndefined();
-    await expect(adapter.groupCatalog(decorated)?.load()).resolves.toEqual([
-      { ref: { instance, contestId: "831" }, title: "Поток" },
-    ]);
+    await decorated.status();
     expect(requestPaths()).toEqual(["/hse/"]);
   });
 
@@ -284,7 +303,7 @@ describe("HSE adapter", () => {
     const decorated = adapter.decorate({ ...session, status }, context);
 
     await expect(decorated.variant?.load()).resolves.toEqual([]);
-    expect(decorated.status).toBe(status);
+    await expect(decorated.status()).rejects.toThrow(user.login);
     expect(logger.warn.mock.calls).toEqual([["Unable to verify HSE problems against eJudge."]]);
   });
 
@@ -302,9 +321,6 @@ describe("HSE adapter", () => {
 
       delete pages["/hse/2610/"];
       await expect(decorated.variant?.load()).resolves.toEqual(["1", "3"]);
-      await expect(adapter.groupCatalog(decorated)?.load()).resolves.toEqual([
-        { ref, title: "Группа" },
-      ]);
       expect(requestPaths()).toEqual(["/hse/261/", "/hse/261/", "/hse/2610/", "/hse/2610/"]);
     },
   );

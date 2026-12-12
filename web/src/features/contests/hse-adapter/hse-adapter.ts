@@ -10,6 +10,9 @@ import type {
   SiteAdapter,
 } from "@iamnalinor/better-judge/contract";
 
+import { awaitWithSignal } from "#web/api/chat/abort.ts";
+
+import { assignmentNumber, displaySession } from "./display.ts";
 import { groupCandidatesFromLogin } from "./group-from-login.ts";
 import {
   type AdapterLogger,
@@ -63,7 +66,7 @@ function variantIds(
   // The group page lists "7"; the judge can name that task "02-7" in this contest.
   const taskNumbers = problems.map(({ id, shortName }) => ({
     id,
-    number: /^\d+-([1-9]\d*)$/u.exec(shortName)?.[1] ?? shortName,
+    number: assignmentNumber(shortName),
   }));
   const matches = numbers.map((number) =>
     taskNumbers.filter((problem) => problem.number === number),
@@ -100,7 +103,7 @@ function decorateHomework({
   readonly session: ContestSession;
   readonly loadGroup: SessionGroup;
   readonly logger: AdapterLogger;
-}): ContestSession {
+}) {
   const homework = async (signal?: AbortSignal) => {
     const group = await loadGroup(signal);
     const entry = group?.homeworks.find(({ contestId }) => contestId === session.ref.contestId);
@@ -111,7 +114,6 @@ function decorateHomework({
   };
 
   return {
-    ...session,
     variant: {
       load: async (signal) => {
         const [entry, problems] = await Promise.all([
@@ -142,46 +144,55 @@ function decorateHomework({
           : [...native, { at, title: "Дедлайн" }];
       },
     },
-  };
+  } satisfies Pick<ContestSession, "deadlines" | "variant">;
 }
 
-// The enumerable symbol survives the session copies made by composing decorators.
-const groupCatalogKey = Symbol("HSE group catalog");
-
 export function createHseAdapter({ logger = defaultLogger, testOrigin }: AdapterOptions = {}) {
-  type SessionGroupCatalog = { readonly [groupCatalogKey]?: ContestCatalogFeature };
+  // Share public course names across contest sessions, including deep links after F5.
+  const streams = new Map<string, Promise<readonly ContestSummary[]>>();
+  const titles = async (context: CatalogContext, signal?: AbortSignal) => {
+    const key = context.instance.origin;
+    let pending = streams.get(key);
+    if (pending === undefined) {
+      pending = streamCatalog(context, logger).load();
+      streams.set(key, pending);
+    }
+    try {
+      return await (signal === undefined ? pending : awaitWithSignal(pending, signal));
+    } catch {
+      signal?.throwIfAborted();
+      if (streams.get(key) === pending) {
+        streams.delete(key);
+      }
+      return [];
+    }
+  };
+  const groups = new Map<string, SessionGroup>();
   return {
     id: "hse",
     matches: ({ origin }: InstanceRef) => origin === hseOrigin || origin === testOrigin,
-    catalog: (context: CatalogContext) => streamCatalog(context, logger),
-    decorate: (
-      session: ContestSession,
-      context: AdapterContext,
-    ): ContestSession & SessionGroupCatalog => {
-      const fallback = streamCatalog(context, logger);
+    catalog: (context: CatalogContext) => ({
+      load: async (signal?: AbortSignal) => {
+        const contests = await streamCatalog(context, logger).load(signal);
+        streams.set(context.instance.origin, Promise.resolve(contests));
+        return contests;
+      },
+    }),
+    decorate: (session: ContestSession, context: AdapterContext): ContestSession => {
+      const displayed = displaySession(session, (signal) => titles(context, signal));
       const candidates = groupCandidatesFromLogin(context.user.login);
       if (candidates === null) {
-        return { ...session, [groupCatalogKey]: fallback };
+        return displayed;
       }
-
-      const loadGroup = loadSessionGroup({ context, candidates, logger });
-      const decorated = decorateHomework({ session, loadGroup, logger });
-      return {
-        ...decorated,
-        [groupCatalogKey]: {
-          load: async (signal) => {
-            const group = await loadGroup(signal);
-            return group === null
-              ? await fallback.load(signal)
-              : summaries(group.homeworks, context.instance);
-          },
-        },
-      };
+      const key = JSON.stringify([
+        context.instance.origin,
+        context.user.id,
+        context.user.login,
+        context.user.displayName,
+      ]);
+      const loadGroup = groups.get(key) ?? loadSessionGroup({ context, candidates, logger });
+      groups.set(key, loadGroup);
+      return { ...displayed, ...decorateHomework({ session, loadGroup, logger }) };
     },
-    groupCatalog: (session: ContestSession & SessionGroupCatalog) => session[groupCatalogKey],
-  } satisfies SiteAdapter & {
-    readonly groupCatalog: (
-      session: ContestSession & SessionGroupCatalog,
-    ) => ContestCatalogFeature | undefined;
-  };
+  } satisfies SiteAdapter;
 }
