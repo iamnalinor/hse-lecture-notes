@@ -4,28 +4,28 @@ import { PAGE_BYTES, PAGE_ROWS } from "./types";
 
 /** SQL of the archiver over `chat_threads`, `chat_messages`, `usage_runs` and `archive_thread_progress`. */
 
-export type ThreadSnapshot = {
+export interface ThreadSnapshot {
   id: string;
   title: string;
-  generated_title: null | string;
+  generated_title: string | null;
   context_limited: number;
   context_revision: number;
-  browser_id: null | string;
-  telegram_id: null | number;
+  browser_id: string | null;
+  telegram_id: number | null;
   created_at: number;
   updated_at: number;
-};
+}
 
 /** A thread old enough to archive, with where a previous partial archive of the same snapshot stopped. */
-export type ThreadCandidate = ThreadSnapshot & {
-  max_seq: null | number;
-  token: null | string;
-  last_seq: null | number;
-  last_run_id: null | string;
+export interface ThreadCandidate extends ThreadSnapshot {
+  max_seq: number | null;
+  token: string | null;
+  last_seq: number | null;
+  last_run_id: string | null;
   run_count: number;
-  last_part_key: null | string;
-  verify_key: null | string;
-};
+  last_part_key: string | null;
+  verify_key: string | null;
+}
 
 const idle = `NOT EXISTS (SELECT 1 FROM usage_runs WHERE thread_id = chat_threads.id AND status = 'running')
   AND NOT EXISTS (SELECT 1 FROM chat_messages WHERE thread_id = chat_threads.id AND (agent_items_json IS NOT NULL OR status='running'))`;
@@ -86,7 +86,7 @@ export async function listThreadCandidates(
 export async function readMessagePage(
   db: TrackedD1,
   threadId: string,
-  { afterSeq, maxSeq }: { afterSeq: null | number; maxSeq: number },
+  { afterSeq, maxSeq }: { afterSeq: number | null; maxSeq: number },
 ): Promise<(Record<string, unknown> & { seq: number })[]> {
   // Inspect sizes before copying payloads into the Worker. A single large row
   // is a page of its own, bounded by D1's row limit.
@@ -154,10 +154,10 @@ export async function saveThreadProgress(
   c: ThreadCandidate,
   progress: {
     token: string;
-    lastSeq: null | number;
-    lastRunId: null | string;
+    lastSeq: number | null;
+    lastRunId: string | null;
     runCount: number;
-    previousPart: null | string;
+    previousPart: string | null;
     partKey: string;
     complete: boolean;
   },
@@ -190,9 +190,9 @@ export async function checkpointVerification(
     id: string;
     token: string;
     previousPart: string;
-    verifyKey: null | string;
+    verifyKey: string | null;
   },
-  next: null | string,
+  next: string | null,
 ): Promise<number> {
   const predicate = "thread_id=? AND token=? AND last_part_key=? AND verify_key IS ?";
   const stmt =
