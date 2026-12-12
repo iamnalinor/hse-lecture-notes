@@ -6,6 +6,8 @@ import {
   type Statement,
 } from "@iamnalinor/better-judge/contract";
 
+import { withoutInlineExamples } from "./examples.ts";
+
 export const assignmentNumber = (name: string) => name.replace(/^\d+-([1-9]\d*)$/u, "$1");
 
 function label<T extends ProblemSummary>(problem: T): T {
@@ -62,7 +64,9 @@ export function displaySession(
       return label(problem);
     },
     statement: async (id, signal) =>
-      withoutDuplicate(await session.statement(id, signal), originals.get(id)),
+      withoutInlineExamples(
+        withoutDuplicate(await session.statement(id, signal), originals.get(id)),
+      ),
   };
   // Standings and clarifications can become available only after the first full status read.
   return Object.defineProperties(displayed, {

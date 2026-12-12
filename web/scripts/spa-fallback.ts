@@ -205,6 +205,8 @@ const renderNotFound = (): string => {
 await Promise.all([
   Bun.write(new URL("404.html", dist), renderNotFound()),
   Bun.write(new URL("shell.html", dist), shell),
+  Bun.write(new URL("ejudge/index.html", dist), shell),
+  Bun.write(new URL("ejudge/login/index.html", dist), shell),
 ]);
 
 const catalogFile = Bun.file(new URL("data/courses.json", dist));

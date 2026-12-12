@@ -64,6 +64,10 @@ mountWhenReady(
       rememberEntryScroll(router);
       hydrateRoot(root, app);
     } else {
+      if (Object.hasOwn(document.documentElement.dataset, "judgeEntry")) {
+        root.replaceChildren();
+        delete root.dataset["route"];
+      }
       createRoot(root).render(app);
     }
   },

@@ -32,6 +32,10 @@
             location.pathname.replace(/index\.html$/i, "") + location.search + location.hash,
           );
         }
+        var route = location.pathname.slice("%BASE_URL%".length);
+        if (route === "ejudge" || route.startsWith("ejudge/")) {
+          document.documentElement.dataset.judgeEntry = "";
+        }
         var saved;
         try {
           saved = localStorage.getItem("theme");
@@ -56,6 +60,22 @@
     </script>
     <!-- Supplemental source links and the plain 404 fallback are for script-free readers. -->
     <style>
+      html[data-judge-entry] #root[data-route] > * {
+        display: none;
+      }
+      html[data-judge-entry] #root:empty::before,
+      html[data-judge-entry] #root[data-route]::before {
+        content: "";
+        display: block;
+        position: fixed;
+        inset: 0;
+        margin: auto;
+        width: min(380px, 85vw);
+        height: 44px;
+        border-radius: 6px;
+        background: var(--wash, #8882);
+        box-shadow: 0 -64px var(--wash, #8882), 0 64px var(--wash, #8882);
+      }
       @media (scripting: none) {
         [data-reveal-panel] {
           visibility: visible !important;

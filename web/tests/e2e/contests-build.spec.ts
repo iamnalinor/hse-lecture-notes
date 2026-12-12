@@ -19,6 +19,13 @@ test.describe("the production build (needs `bun run build` first)", () => {
     }
   });
 
+  test("ships neutral shells for eJudge entry and login", () => {
+    const shell = readFileSync(path.join(DIST, "shell.html"), "utf8");
+    for (const file of ["ejudge/index.html", "ejudge/login/index.html"]) {
+      expect(readFileSync(path.join(DIST, file), "utf8")).toBe(shell);
+    }
+  });
+
   test("keeps Better Judge out of the first download", () => {
     const manifest = JSON.parse(readFileSync(path.join(DIST, "offline-manifest.json"), "utf8")) as {
       precache: string[];

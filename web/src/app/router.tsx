@@ -23,7 +23,7 @@ import {
 import { findCourse } from "#web/domain/courses.ts";
 import { resolveLecture } from "#web/domain/lectures.ts";
 import { findLegalDoc, LEGAL_SCOPE } from "#web/domain/legal.ts";
-import { CONTESTS_SEGMENT, paths } from "#web/domain/paths.ts";
+import { CONTESTS_SEGMENT, isContestsPath, paths } from "#web/domain/paths.ts";
 import { PREP_IDS } from "#web/domain/preps.ts";
 import { contestScreens } from "#web/features/contests/routes.ts";
 
@@ -132,7 +132,14 @@ const pageData = (queryClient: QueryClient) => {
       const docId = new URL(request.url).pathname.split("/").findLast((part) => part !== "");
       return course === undefined || docId === undefined ? null : await doc(course, docId);
     },
-    home: async () => await settle(queryClient.query(curriculumQuery)),
+    home: async () => {
+      // The study plan is optional and its section already owns the query. A delayed
+      // response must not hold the user on a contest URL after they click the site mark.
+      const current = import.meta.env.SSR
+        ? ""
+        : location.pathname.slice(import.meta.env.BASE_URL.length - 1);
+      return isContestsPath(current) ? null : await settle(queryClient.query(curriculumQuery));
+    },
     legalDoc: async ({ params }: LoaderFunctionArgs) => {
       const slug = params["docId"];
       // Dashed aliases render the redirect first; only the canonical route loads the document.

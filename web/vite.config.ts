@@ -78,6 +78,19 @@ const serveRunnerParts = (server: PreviewServer | ViteDevServer, directory: stri
 
 const runnerParts = (): Plugin => ({
   configurePreviewServer: (server) => {
+    server.middlewares.use((request, _response, next) => {
+      const base = server.config.base;
+      const pathName = request.url?.split("?", 1)[0] ?? "";
+      if (
+        (request.method === "GET" || request.method === "HEAD") &&
+        (pathName === `${base}ejudge` || pathName.startsWith(`${base}ejudge/`)) &&
+        request.headers.accept?.includes("text/html") === true
+      ) {
+        // eslint-disable-next-line no-param-reassign -- Rewrite only the internal Vite request, preserving the address bar.
+        request.url = `${base}shell.html`;
+      }
+      next();
+    });
     serveRunnerParts(server, path.resolve(server.config.root, server.config.build.outDir));
   },
   configureServer: (server) => {

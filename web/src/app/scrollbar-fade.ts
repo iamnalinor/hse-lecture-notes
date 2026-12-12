@@ -15,17 +15,21 @@ export const installClassicScrollbarFade = (): (() => void) | undefined => {
     if (!(target instanceof Element) || forcedColors.matches) {
       return;
     }
-    animations.get(target)?.cancel();
-    const visible = "var(--scroll-thumb) transparent";
+    const previous = animations.get(target);
+    const start =
+      previous === undefined ? "0%" : getComputedStyle(target).getPropertyValue("--scroll-opacity");
+    previous?.cancel();
+    const visible = { "--scroll-opacity": "100%" };
     const fadeMs = reducedMotion.matches ? 0 : FADE_MS;
     const duration = HOLD_MS + fadeMs;
     const animation = target.animate(
       fadeMs === 0
-        ? [{ scrollbarColor: visible }, { scrollbarColor: visible }]
+        ? [visible, visible]
         : [
-            { scrollbarColor: visible },
-            { offset: HOLD_MS / duration, scrollbarColor: visible },
-            { scrollbarColor: "transparent transparent" },
+            { "--scroll-opacity": start },
+            { offset: 100 / duration, ...visible },
+            { offset: HOLD_MS / duration, ...visible },
+            { "--scroll-opacity": "0%" },
           ],
       { duration },
     );

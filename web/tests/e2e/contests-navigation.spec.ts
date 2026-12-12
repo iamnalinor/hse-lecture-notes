@@ -68,3 +68,23 @@ test("the login footnote opens the eJudge section of the current HSE README", as
     "https://github.com/iamnalinor/hse-lecture-notes#ejudge",
   );
 });
+
+test("the site mark leaves eJudge before the optional study plan arrives", async ({ page }) => {
+  await mockSiteData(page);
+  const plan = Promise.withResolvers<boolean>();
+  await page.route("**/data/curriculum.json", async (route) => {
+    await plan.promise;
+    await route.fulfill({ status: 404 });
+  });
+  await page.goto("/ejudge/login");
+  await expect(page.getByRole("button", { name: "Войти", exact: true })).toBeVisible();
+  try {
+    await page.getByRole("link", { name: "Конспекты ПИ ФКН", exact: true }).click();
+    await expect(page).toHaveURL("/");
+    await expect(page.getByRole("heading", { name: "Курсы", exact: true })).toBeVisible();
+  } finally {
+    plan.resolve(true);
+  }
+  await page.goBack();
+  await expect(page.getByRole("button", { name: "Войти", exact: true })).toBeVisible();
+});

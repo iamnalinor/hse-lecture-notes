@@ -1,4 +1,21 @@
-import { LoginView as JudgeLogin } from "@iamnalinor/better-judge/ui";
+import {
+  LoginView as JudgeLogin,
+  useContestApp,
+  useContestStatusQuery,
+  ProblemWorkspace as Workspace,
+} from "@iamnalinor/better-judge/ui";
+import { useParams } from "react-router";
+
+import { ScreenSkeleton } from "./loading.tsx";
+
+export const ProblemWorkspace = () => {
+  const { contestId } = useParams();
+  const { instance } = useContestApp();
+  const status = useContestStatusQuery(
+    contestId === undefined ? undefined : { instance, contestId },
+  );
+  return status.isLoading ? <ScreenSkeleton /> : <Workspace />;
+};
 
 export const LoginView = () => (
   <JudgeLogin
@@ -21,7 +38,6 @@ export const LoginView = () => (
 export {
   ContestsView,
   NotFoundView,
-  ProblemWorkspace,
   RunDetailView,
   RunsView,
   StandingsView,

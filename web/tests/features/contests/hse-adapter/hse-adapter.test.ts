@@ -382,3 +382,26 @@ test("uses the supplied catalog problems for the personal variant and retains th
   const table = await decorated.standings?.load();
   expect(table?.problems.map(({ shortName }) => shortName)).toEqual(["4", "5", "6", "7"]);
 });
+
+test("uses provider samples once, preserving spaces, empty output and unmatched HTML", async () => {
+  const { adapter, session, context } = setup();
+  const samples = [
+    { input: "  2 3\n", expected: "5\n" },
+    { input: "<&", expected: "" },
+  ];
+  const before = "<p>Example <b>text</b></p>";
+  const after = "<p>Notes</p><pre>extra</pre><h3>Examples</h3><h4>Input</h4><pre>incomplete</pre>";
+  session.statement.mockResolvedValue({
+    format: "html",
+    samples,
+    body: assumeSanitizedHtml(
+      `${
+        before
+      }<h3>Examples</h3><h4>Input</h4><pre>  2 3\n</pre><h4>Output</h4><pre>5\n</pre><h4>Input</h4><pre>&lt;&amp;</pre><h4>Output</h4><pre></pre>${
+        after
+      }`,
+    ),
+  });
+  const result = await adapter.decorate(session, context).statement(problemId("1"));
+  expect(result).toEqual({ format: "html", samples, body: before + after });
+});

@@ -151,6 +151,7 @@ test("classic scrollbar thumb disappears without shifting the page", async ({ pa
   await expect
     .poll(async () => await probe.evaluate((node) => node.getAnimations().length))
     .toBe(0);
-  await expect(probe).toHaveCSS("scrollbar-color", "rgba(0, 0, 0, 0) rgba(0, 0, 0, 0)");
+  await expect(probe).toHaveCSS("--scroll-opacity", "0%");
+  expect(geometry).toBe(192);
   expect(await probe.evaluate((node) => node.clientWidth)).toBe(geometry);
 });
