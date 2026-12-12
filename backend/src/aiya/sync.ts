@@ -1,7 +1,7 @@
 import { TrackedD1 } from "../db";
 import { logEvent } from "../logger";
 import { type Group, GROUPS, type HomeworkSource } from "./source";
-import { persist, readSnapshot } from "./store";
+import { isValidGroup, persist, readSnapshot } from "./store";
 
 export async function synchronize(
   raw: D1Database,
@@ -33,8 +33,10 @@ export async function synchronize(
       }
       if ("reason" in page) {
         failed.push({ group: key, reason: page.reason });
-      } else {
+      } else if (isValidGroup(page)) {
         pages[key] = page;
+      } else {
+        failed.push({ group: key, reason: "invalid_group" });
       }
     }
   }
