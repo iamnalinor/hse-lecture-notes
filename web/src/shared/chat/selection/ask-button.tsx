@@ -225,14 +225,15 @@ export const SelectionAskButton = ({
     document.addEventListener("mousedown", selectParagraphOnTripleClick, { capture: true });
     return () => {
       document.removeEventListener("mousedown", selectParagraphOnTripleClick, true);
+      highlightQuoteRange(null);
     };
   }, []);
 
   useEffect(() => {
-    if (chat.quote === null) {
+    if (!chat.isOpen || chat.quote === null) {
       highlightQuoteRange(null);
     }
-  }, [chat.quote]);
+  }, [chat.isOpen, chat.quote]);
 
   const isAllowed = pill?.quote.messageId === undefined ? canQuoteMaterial : canQuoteAnswer;
   if (!isActive || !isAllowed || pill === null) {

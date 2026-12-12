@@ -93,6 +93,20 @@ full. After a list or a display formula it takes a line of its own at the right.
   margin: 0.1em 0 0 auto;
 }
 
+/*
+The proof's body is a formatting context of its own, so the floating mark stays inside it. A long proof folds
+by the height of `::details-content` (app.css); the content stays in layout, only clipped, so a float that
+left the body met the blocks after the proof as they slid over it. Each of them is a formatting context too
+(`content-visibility: auto`, top of this file), and a formatting context is placed beside a float, narrower
+by the mark's 1.22em: in the last frames of the fold the paragraph after «Корни n-й степени» (calculus,
+lecture 11) re-wrapped its lines and wrapped them back once the proof was hidden. The mark belongs to the
+height of the body now: on a line of its own, after a display formula, it used to hang below the body, and
+a long proof clipped it there.
+*/
+[data-proof-body] {
+  display: flow-root;
+}
+
 /* The proof's own bottom margin ends it, not its last paragraph's. */
 [data-proof-body] > :last-child {
   margin-bottom: 0;

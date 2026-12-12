@@ -20,7 +20,7 @@ type Props = {
   readonly downloads?: readonly PdfDoc[] | undefined;
   /** Explicit page title; defaults to `{pageName}: {courseName.toLowerCase()}`. */
   readonly heading?: string | undefined;
-  /** Omit the parent · current byline above the heading (e.g. legal documents). */
+  /** Omit the parent / current byline above the heading (e.g. legal documents). */
   readonly hideByline?: boolean;
   readonly jump?: undefined | { readonly hash: string; readonly label: string };
   /** Metadata line shown on the left side of the header rule (e.g. effective dates). */
