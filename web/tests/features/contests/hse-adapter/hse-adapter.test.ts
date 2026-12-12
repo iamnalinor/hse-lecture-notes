@@ -4,6 +4,7 @@ import {
   type ContestSession,
   problemId,
   type ProblemSummary,
+  runId,
 } from "@iamnalinor/better-judge/contract";
 import { describe, expect, test, vi } from "vitest";
 
@@ -367,20 +368,57 @@ describe("HSE adapter", () => {
   });
 });
 
-test("uses the supplied catalog problems for the personal variant and retains the full standings", async () => {
-  const full = ["4", "5", "6", "7"].map((id) => ({ id: problemId(id), shortName: `02-${id}` }));
-  const { adapter, context, session } = setup(
-    { "/hse/261/": group("Тестов А. Б.", ["4", "5", "7"]) },
-    full,
-  );
-  const load = vi.fn().mockResolvedValue({ problems: full, rows: [] });
-  const decorated = adapter.decorate(session, context);
-  await expect(decorated.variant?.load(undefined, full)).resolves.toEqual(["4", "5", "7"]);
+test("shares the resolved group across variants and standings and uses only published verdicts", async () => {
+  const full = ["4", "5", "6", "7", "8", "9", "10"].map((id) => ({ id: problemId(id), shortName: `02-${id}` }));
+  const own = group("Тестов А. Б.", ["4", "5", "7", "8", "9", "10", "6"])
+    .replace('<td>4</td><td class="dot"></td>', '<td>4</td><td class="dot ok_0"></td>')
+    .replace('<td>5</td><td class="dot"></td>', '<td>5</td><td class="dot"><abbr class="ac_1">•</abbr></td>')
+    .replace('<td>7</td><td class="dot"></td>', '<td>7</td><td class="dot rj_0"></td>')
+    .replace('<td>8</td><td class="dot"></td>', '<td>8</td><td class="dot dq"></td>')
+    .replace('<td>9</td><td class="dot"></td>', '<td>9</td><td class="dot unknown"></td>')
+    .replace('</tr></table>', '<tr><td class="student">Другой А. Б.</td><td>9</td><td class="dot ok_1"></td><td>8</td><td class="dot ac_0"></td></tr></table>');
+  const { adapter, context, session, requestPaths } = setup({ "/hse/261/": own }, full);
+  const load = vi.fn();
+  const rawRun = { id: runId("5"), problemId: problemId("4"), verdict: { kind: "WA" }, submittedAt: 0 } as const;
+  session.runs.mockResolvedValue([rawRun]);
+  const decorated = adapter.decorate({ ...session, standings: { load } }, context);
+  const [variant, isAvailable] = await Promise.all([
+    decorated.variant?.load(undefined, full),
+    decorated.standings?.isAvailable?.(),
+  ]);
+  expect(variant).toEqual(["4", "5", "7", "8", "9", "10", "6"]);
+  expect(isAvailable).toBe(true);
+  const table = await decorated.standings?.load(undefined, full);
+  expect(table?.problems.map(({ shortName }) => shortName)).toEqual(["4", "5", "6", "7", "8", "9", "10"]);
+  expect(table?.rows.map(({ place, solved, isCurrentUser }) => [place, solved, isCurrentUser])).toEqual([
+    ["1–2", 2, true], ["1–2", 2, false],
+  ]);
+  expect(table?.rows[0]?.cells).toEqual([
+    { problemId: "4", verdict: { kind: "OK" } },
+    { problemId: "5", verdict: { kind: "AC" } },
+    { problemId: "7", verdict: { kind: "RJ" } },
+    { problemId: "8", verdict: { kind: "DQ" } },
+  ]);
+  expect(table?.rows[1]?.cells.map(({ problemId }) => problemId)).toEqual(["9", "8"]);
+  expect(requestPaths()).toEqual(["/hse/261/", "/hse/2610/"]);
+  expect(load).not.toHaveBeenCalled();
+  expect(session.runs).not.toHaveBeenCalled();
   expect(session.status).not.toHaveBeenCalled();
-  expect(decorated.standings).toBeUndefined();
-  Object.assign(session, { standings: { load } });
-  const table = await decorated.standings?.load();
-  expect(table?.problems.map(({ shortName }) => shortName)).toEqual(["4", "5", "6", "7"]);
+  await expect(decorated.runs({})).resolves.toMatchObject([{ verdict: { kind: "WA" } }]);
+});
+
+test("does not offer an absent group table or fall back on a failed group request", async () => {
+  const missing = setup({ "/hse/261/": group("Тестов А. Б.", ["7"], "999") });
+  const load = vi.fn();
+  const absent = missing.adapter.decorate({ ...missing.session, standings: { load } }, missing.context);
+  await expect(absent.standings?.isAvailable?.()).resolves.toBe(false);
+  const error = new Error("Synthetic network failure");
+  const failed = setup({ "/hse/261/": error });
+  const broken = failed.adapter.decorate({ ...failed.session, standings: { load } }, failed.context);
+  await expect(broken.standings?.isAvailable?.()).rejects.toBe(error);
+  await expect(broken.standings?.load()).rejects.toBe(error);
+  await expect(broken.variant?.load(undefined, problems)).resolves.toEqual(allIds);
+  expect(load).not.toHaveBeenCalled();
 });
 
 test("uses provider samples once, preserving spaces, empty output and unmatched HTML", async () => {
@@ -404,4 +442,30 @@ test("uses provider samples once, preserving spaces, empty output and unmatched 
   });
   const result = await adapter.decorate(session, context).statement(problemId("1"));
   expect(result).toEqual({ format: "html", samples, body: before + after });
+});
+
+test("opts HSE into verdict labels while leaving judge scores on the original data", async () => {
+  const { adapter, context, session } = setup();
+  const run = {
+    id: runId("5"),
+    problemId: problemId("1"),
+    submittedAt: 0,
+    verdict: { kind: "PT" },
+    score: 1,
+    protocolDepth: "verdict",
+  } as const;
+  session.runs.mockResolvedValue([run]);
+  session.run.mockResolvedValue(run);
+  const displayed = adapter.decorate(session, context);
+
+  await expect(displayed.status()).resolves.toMatchObject({
+    showScores: false,
+  });
+  await expect(displayed.runs({})).resolves.toEqual([{ ...run, showScores: false }]);
+  await expect(displayed.run(run.id)).resolves.toEqual({
+    ...run,
+    showScores: false,
+  });
+  await expect(session.runs()).resolves.toEqual([run]);
+  await expect(session.run()).resolves.toEqual(run);
 });

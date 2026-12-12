@@ -34,10 +34,12 @@ export async function readPage(
   return { document: new DOMParser().parseFromString(html, "text/html"), url };
 }
 
+type GroupResult = GroupPage | null | undefined | { readonly error: unknown };
+
 async function resolveGroup(
   { context, candidates, logger }: GroupLookup,
   signal: AbortSignal,
-): Promise<GroupPage | null | undefined> {
+): Promise<GroupResult> {
   let pages: readonly (GroupPage | null)[];
   try {
     pages = await Promise.all(
@@ -49,10 +51,10 @@ async function resolveGroup(
         });
       }),
     );
-  } catch {
+  } catch (error) {
     signal.throwIfAborted();
     logger.warn("Unable to resolve the HSE group.");
-    return undefined;
+    return { error };
   }
 
   if (pages.includes(null)) {
@@ -76,12 +78,10 @@ type GroupLookup = {
   readonly logger: AdapterLogger;
 };
 
-export function loadSessionGroup(
-  lookup: GroupLookup,
-): (signal?: AbortSignal) => Promise<GroupPage | null> {
+export function loadSessionGroup(lookup: GroupLookup) {
   type PendingGroup = {
     readonly controller: AbortController;
-    readonly result: Promise<GroupPage | null>;
+    readonly result: Promise<GroupResult>;
     readers: number;
   };
   let settled: GroupPage | null | undefined;
@@ -91,11 +91,13 @@ export function loadSessionGroup(
     const group = await resolveGroup(lookup, signal);
     signal.throwIfAborted();
     // Show completed homework now and allow a later load to pick up newly completed tabs.
-    settled = group?.partial === true ? undefined : group;
-    return group ?? null;
+    if (group === null || (group !== undefined && !("error" in group) && group.partial !== true)) {
+      settled = group;
+    }
+    return group;
   };
 
-  return async (signal?: AbortSignal): Promise<GroupPage | null> => {
+  const read = async (signal?: AbortSignal): Promise<GroupResult> => {
     signal?.throwIfAborted();
     if (settled !== undefined) {
       return settled;
@@ -120,5 +122,18 @@ export function loadSessionGroup(
         request.controller.abort();
       }
     }
+  };
+  return {
+    load: async (signal?: AbortSignal): Promise<GroupPage | null> => {
+      const result = await read(signal);
+      return result !== undefined && result !== null && "error" in result ? null : (result ?? null);
+    },
+    loadPublished: async (signal?: AbortSignal): Promise<GroupPage | null> => {
+      const result = await read(signal);
+      if (result !== undefined && result !== null && "error" in result) {
+        throw result.error;
+      }
+      return result ?? null;
+    },
   };
 }

@@ -18,7 +18,7 @@ so the header changes at once and a page of notes loads no module of the package
 */
 export const BjMark = () => (
   <span
-    className="relative z-0 flex size-7 shrink-0 items-center justify-center rounded-[22%] bg-brand-mark text-white"
+    className="relative z-0 flex size-10 shrink-0 sm:size-7 items-center justify-center rounded-[22%] bg-brand-mark text-white"
     data-morph="bj-mark"
   >
     <BjGlyph />
@@ -35,7 +35,7 @@ export const BjWordmark = ({ className }: { readonly className: string }) => (
 
 export const SiteMark = () => (
   <span
-    className="relative z-2 flex size-7 shrink-0 items-center justify-center rounded-[22%] bg-brand text-white"
+    className="relative z-2 flex size-10 shrink-0 sm:size-7 items-center justify-center rounded-[22%] bg-brand text-white"
     data-logo-mark=""
     data-morph="logo"
   >

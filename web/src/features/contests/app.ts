@@ -72,9 +72,11 @@ const create = (queryClient: QueryClient): Runtime => {
   const instance = contestInstance();
   const saved = createSavedAccount(instance);
   const staged = new WeakMap<EjudgeAccountSnapshot["user"], EjudgeAccountSnapshot>();
+  const hse = createHseAdapter();
   const provider = createEjudgeProvider({
     transport,
     shouldDeferAccountDiscovery: true,
+    shouldSkipStandings: hse.matches,
     accountSnapshots: {
       load: saved.load,
       forget: saved.forget,
@@ -83,7 +85,6 @@ const create = (queryClient: QueryClient): Runtime => {
       },
     },
   });
-  const hse = createHseAdapter();
   const base = createContestApp({
     credentials: passwordCredentialStore(),
     instance,

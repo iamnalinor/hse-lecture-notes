@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 
 import { isContestsPath } from "#web/domain/paths.ts";
 import { SITE_NAME } from "#web/domain/seo.ts";
@@ -38,11 +38,16 @@ export const contestsTitle = (pathname: string): string => `${screenName(pathnam
 /** The tab title in the contests section; the screens that write their own title are kept to the same form. */
 export const useContestsTitle = (pathname: string): void => {
   const isContests = isContestsPath(pathname);
+  const title = isContests ? contestsTitle(pathname) : undefined;
+  useLayoutEffect(() => {
+    if (title !== undefined) {
+      document.title = title;
+    }
+  }, [title]);
   useEffect(() => {
     if (!isContests) {
       return;
     }
-    document.title = contestsTitle(pathname);
     const element = document.head.querySelector("title");
     if (element === null) {
       return;
@@ -58,5 +63,5 @@ export const useContestsTitle = (pathname: string): void => {
       observer.disconnect();
       document.title = SITE_NAME;
     };
-  }, [isContests, pathname]);
+  }, [isContests]);
 };

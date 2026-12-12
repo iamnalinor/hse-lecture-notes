@@ -7,7 +7,7 @@ import {
   useContestApp,
   useContestStatusQuery,
 } from "@iamnalinor/better-judge/ui";
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
 
 import { HeaderItem } from "#web/shared/layout/header-item.tsx";
@@ -78,7 +78,7 @@ export const HeaderControls = ({
     contestId === undefined ? undefined : { contestId, instance: app.instance },
   ).data;
   const isContestOpen = contestId !== undefined && status !== undefined;
-  useEffect(() => {
+  useLayoutEffect(() => {
     setHeaderContestOpen(isContestOpen);
     return () => {
       setHeaderContestOpen(false);

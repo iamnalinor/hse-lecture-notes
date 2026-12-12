@@ -1,6 +1,8 @@
 import type { RouteObject } from "react-router";
 
-import { lazy } from "react";
+import { createElement, lazy } from "react";
+
+import type * as ContestScreens from "./screens.tsx";
 
 type Screen =
   | "ContestsView"
@@ -11,11 +13,18 @@ type Screen =
   | "RunsView"
   | "StandingsView";
 
+const screens: { current?: typeof ContestScreens } = {};
+
 const screen = (pick: Screen) =>
   lazy(async () => {
-    const screens = await import("./screens.tsx");
-    return { default: screens[pick] };
+    screens.current ??= await import("./screens.tsx");
+    return { default: screens.current[pick] };
   });
+
+const LazyStandings = screen("StandingsView");
+// Within eJudge the shared screen chunk is already loaded. Mount the table route directly
+// so the router's transition cannot keep the old workspace behind a new lazy wrapper.
+const StandingsRoute = () => createElement(screens.current?.StandingsView ?? LazyStandings);
 
 export const contestScreens = (): RouteObject[] => [
   { index: true, Component: screen("ContestsView") },
@@ -23,6 +32,6 @@ export const contestScreens = (): RouteObject[] => [
   { Component: screen("ProblemWorkspace"), path: ":contestId/:problemId?" },
   { Component: screen("RunsView"), path: ":contestId/runs" },
   { Component: screen("RunDetailView"), path: ":contestId/runs/:runId" },
-  { Component: screen("StandingsView"), path: ":contestId/standings" },
+  { Component: StandingsRoute, path: ":contestId/standings" },
   { Component: screen("NotFoundView"), path: "*" },
 ];

@@ -40,10 +40,17 @@ export function displaySession(
   const { catalogStatus } = session;
   const displayed: ContestSession = {
     ...session,
+    get user() {
+      return session.user;
+    },
     ...(catalogStatus !== undefined && {
       catalogStatus: async (signal) => {
         const status = await catalogStatus(signal);
-        return { ...status, problems: status.problems.map((problem) => label(problem)) };
+        return {
+          ...status,
+          showScores: false,
+          problems: status.problems.map((problem) => label(problem)),
+        };
       },
     }),
     status: async (signal) => {
@@ -54,6 +61,7 @@ export function displaySession(
       }
       return {
         ...status,
+        showScores: false,
         title: entry?.title ?? status.title,
         problems: status.problems.map((problem) => label(problem)),
       };
@@ -63,28 +71,22 @@ export function displaySession(
       originals.set(id, problem);
       return label(problem);
     },
+    runs: async (filter, signal) => {
+      const runs = await session.runs(filter, signal);
+      return runs.map((run) => ({ ...run, showScores: false }));
+    },
+    run: async (id, signal) => ({
+      ...(await session.run(id, signal)),
+      showScores: false,
+    }),
     statement: async (id, signal) =>
       withoutInlineExamples(
         withoutDuplicate(await session.statement(id, signal), originals.get(id)),
       ),
   };
-  // Standings and clarifications can become available only after the first full status read.
+  // Clarifications may become available after the first full status read.
   return Object.defineProperties(displayed, {
     clars: { enumerable: true, get: () => session.clars },
-    standings: {
-      enumerable: true,
-      get: () => {
-        const standings = session.standings;
-        if (standings === undefined) {
-          return;
-        }
-        return {
-          load: async (signal?: AbortSignal) => {
-            const table = await standings.load(signal);
-            return { ...table, problems: table.problems.map((problem) => label(problem)) };
-          },
-        };
-      },
-    },
+    standings: { enumerable: true, value: undefined, configurable: true, writable: true },
   });
 }

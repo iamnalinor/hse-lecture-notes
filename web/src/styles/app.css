@@ -206,6 +206,15 @@ stray `text-sm` does nothing instead of adding an eleventh size.
     color: var(--def);
   }
 
+  :where(a[href], button, summary, [role="button"], [role="tab"], [role="option"]):not(
+    :where(.monaco-editor *, .monaco-menu-container *, [contenteditable="true"] *)
+  ) {
+    cursor: pointer;
+    &:is(:disabled, [aria-disabled="true"]) {
+      cursor: default;
+    }
+  }
+
   h1,
   h2,
   h3 {

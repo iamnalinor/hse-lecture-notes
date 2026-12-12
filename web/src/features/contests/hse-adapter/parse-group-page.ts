@@ -20,9 +20,30 @@ const studentLabels = ({ displayName, login }: Student): ReadonlySet<string> => 
   return labels;
 };
 
+const publishedMarkers = [
+  ["ok_0", "OK"],
+  ["ok_1", "OK"],
+  ["ac_0", "AC"],
+  ["ac_1", "AC"],
+  ["rj_0", "RJ"],
+  ["dq", "DQ"],
+] as const;
+
+type PublishedProblem = {
+  readonly number: string;
+  readonly verdict?: (typeof publishedMarkers)[number][1];
+};
+
+export type PublishedRow = {
+  readonly displayName: string;
+  readonly isCurrentUser: boolean;
+  readonly problems: readonly PublishedProblem[];
+};
+
 type Homework = HseContest & {
   readonly deadlineAt: null | number;
   readonly problemNumbers: null | readonly string[];
+  readonly publishedRows: readonly PublishedRow[];
 };
 
 export type GroupPage = {
@@ -31,7 +52,7 @@ export type GroupPage = {
   readonly partial?: true;
 };
 
-function problemNumbers(studentCell: Element): null | readonly string[] {
+function scheduleProblems(studentCell: Element): null | readonly PublishedProblem[] {
   const cells = [...(studentCell.parentElement?.children ?? [])];
   const start = cells.indexOf(studentCell);
   const problems =
@@ -42,10 +63,24 @@ function problemNumbers(studentCell: Element): null | readonly string[] {
           (cell) => textOf(cell),
           (cell) => cell.classList.contains("dot"),
         );
-  return problems?.map(({ number }) => number) ?? null;
+  return (
+    problems?.map(({ number, marker }) => {
+      const verdict = publishedMarkers.find(
+        ([name]) => marker.classList.contains(name) || marker.querySelector(`.${name}`) !== null,
+      )?.[1];
+      return verdict === undefined ? { number } : { number, verdict };
+    }) ?? null
+  );
 }
 
-function readHomework(main: Element, pageUrl: URL, match: Element | undefined): Homework | null {
+function readHomework(
+  main: Element,
+  pageUrl: URL,
+  {
+    students,
+    match,
+  }: { readonly students: readonly Element[]; readonly match: Element | undefined },
+): Homework | null {
   const contestIds = new Set(
     [...main.querySelectorAll("a[href]")].flatMap(
       (link) => participantContestId(link, pageUrl) ?? [],
@@ -60,11 +95,20 @@ function readHomework(main: Element, pageUrl: URL, match: Element | undefined): 
     (element) => textOf(element) === "Крайний срок загрузки в систему",
   );
   const deadlineAt = parseMoscowDeadline(textOf(heading?.nextElementSibling));
+  const entries = students.map((student) => ({ student, problems: scheduleProblems(student) }));
+  const publishedRows = entries.flatMap(({ student, problems }) => {
+    const displayName = textOf(student);
+    return displayName === "" || problems === null
+      ? []
+      : { displayName, isCurrentUser: student === match, problems };
+  });
+  const ownProblems = entries.find(({ student }) => student === match)?.problems;
   return {
     contestId,
     title,
     deadlineAt,
-    problemNumbers: match === undefined ? null : problemNumbers(match),
+    problemNumbers: ownProblems?.map(({ number }) => number) ?? null,
+    publishedRows,
   };
 }
 
@@ -78,7 +122,10 @@ function homeworkTab(panel: Element | null, pageUrl: URL, labels: ReadonlySet<st
     const label = normalizeHomeworkStudentName(textOf(cell));
     return label !== "" && labels.has(label);
   });
-  const homework = readHomework(main, pageUrl, matches.length === 1 ? matches[0] : undefined);
+  const homework = readHomework(main, pageUrl, {
+    students: cells,
+    match: matches.length === 1 ? matches[0] : undefined,
+  });
   return homework === null ? null : { homework, matchCount: matches.length };
 }
 

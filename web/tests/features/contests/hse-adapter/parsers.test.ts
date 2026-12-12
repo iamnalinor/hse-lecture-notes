@@ -69,6 +69,13 @@ test("reads Moscow time, the homework title and the named variant from the homew
         title: "Тестовое ДЗ",
         deadlineAt: 1_797_058_800_000,
         problemNumbers: ["7", "11"],
+        publishedRows: [
+          {
+            displayName: "Тестов А. Б.",
+            isCurrentUser: true,
+            problems: [{ number: "7" }, { number: "11" }],
+          },
+        ],
       },
     ],
     membership: "unique",

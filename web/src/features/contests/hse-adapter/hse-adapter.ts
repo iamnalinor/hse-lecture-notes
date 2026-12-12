@@ -21,6 +21,7 @@ import {
   readPage,
 } from "./load-session-group.ts";
 import { type HseContest, parseStreamPage } from "./parse-stream-page.ts";
+import { groupStandings } from "./standings.ts";
 
 type AdapterOptions = {
   readonly logger?: AdapterLogger;
@@ -78,14 +79,21 @@ function variantIds(
   return new Set(ids).size === numbers.length ? ids : null;
 }
 
+async function statusProblems(
+  session: ContestSession,
+  signal?: AbortSignal,
+): Promise<readonly ProblemSummary[]> {
+  const { problems } = await session.status(signal);
+  return problems;
+}
+
 async function availableProblems(
   session: ContestSession,
   logger: AdapterLogger,
   signal?: AbortSignal,
 ): Promise<readonly ProblemSummary[]> {
   try {
-    const status = await session.status(signal);
-    return status.problems;
+    return await statusProblems(session, signal);
   } catch {
     signal?.throwIfAborted();
     logger.warn("Unable to verify HSE problems against eJudge.");
@@ -101,11 +109,11 @@ function decorateHomework({
   logger,
 }: {
   readonly session: ContestSession;
-  readonly loadGroup: SessionGroup;
+  readonly loadGroup: () => SessionGroup | undefined;
   readonly logger: AdapterLogger;
 }) {
   const homework = async (signal?: AbortSignal) => {
-    const group = await loadGroup(signal);
+    const group = (await loadGroup()?.load(signal)) ?? null;
     const entry = group?.homeworks.find(({ contestId }) => contestId === session.ref.contestId);
     if (entry === undefined && group !== null) {
       logger.warn("Unable to read the HSE homework for this contest.");
@@ -113,7 +121,26 @@ function decorateHomework({
     return entry;
   };
 
+  const publishedRows = async (signal?: AbortSignal) => {
+    const group = (await loadGroup()?.loadPublished(signal)) ?? null;
+    return (
+      group?.homeworks.find(({ contestId }) => contestId === session.ref.contestId)
+        ?.publishedRows ?? []
+    );
+  };
+
   return {
+    standings: {
+      isAvailable: async (signal) => {
+        const rows = await publishedRows(signal);
+        return rows.length > 0;
+      },
+      load: async (signal, knownProblems) =>
+        groupStandings(
+          await publishedRows(signal),
+          knownProblems ?? (await statusProblems(session, signal)),
+        ),
+    },
     variant: {
       load: async (signal, knownProblems) => {
         const [entry, problems] = await Promise.all([
@@ -144,7 +171,7 @@ function decorateHomework({
           : [...native, { at, title: "Дедлайн" }];
       },
     },
-  } satisfies Pick<ContestSession, "deadlines" | "variant">;
+  } satisfies Pick<ContestSession, "deadlines" | "standings" | "variant">;
 }
 
 export function createHseAdapter({ logger = defaultLogger, testOrigin }: AdapterOptions = {}) {
@@ -184,14 +211,25 @@ export function createHseAdapter({ logger = defaultLogger, testOrigin }: Adapter
       if (candidates === null) {
         return displayed;
       }
-      const key = JSON.stringify([
-        context.instance.origin,
-        context.user.id,
-        context.user.login,
-        context.user.displayName,
-      ]);
-      const loadGroup = groups.get(key) ?? loadSessionGroup({ context, candidates, logger });
-      groups.set(key, loadGroup);
+      const loadGroup = () => {
+        const user = context.user;
+        if (user.displayName.trim() === "" || user.displayName === user.login) {
+          return;
+        }
+        const key = JSON.stringify([
+          context.instance.origin,
+          user.id,
+          user.login,
+          user.displayName,
+        ]);
+        const existing = groups.get(key);
+        if (existing !== undefined) {
+          return existing;
+        }
+        const group = loadSessionGroup({ context: { ...context, user }, candidates, logger });
+        groups.set(key, group);
+        return group;
+      };
       return Object.assign(displayed, decorateHomework({ session, loadGroup, logger }));
     },
   } satisfies SiteAdapter;

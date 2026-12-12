@@ -14,7 +14,7 @@ export const ProblemWorkspace = () => {
   const status = useContestStatusQuery(
     contestId === undefined ? undefined : { instance, contestId },
   );
-  return status.isLoading ? <ScreenSkeleton /> : <Workspace />;
+  return status.isLoading ? <ScreenSkeleton /> : <Workspace sessionFallback={<ScreenSkeleton />} />;
 };
 
 export const LoginView = () => (
