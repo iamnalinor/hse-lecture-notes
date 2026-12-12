@@ -40,10 +40,15 @@ for (const width of WIDTHS) {
       expect(Math.abs(logo.y + logo.height / 2 - (theme.y + theme.height / 2))).toBeLessThan(1);
     });
 
-    test("Courses keeps its top spacing without a visible rule", async ({ page }) => {
+    test("Courses removes its top padding on desktop and keeps the rule invisible", async ({
+      page,
+    }) => {
       const courses = page.locator("#courses");
+      const intro = page.locator("section:has(> [data-home-introduction-copy])");
+      const sectionPadding = width < 640 ? "40px" : "64px";
       await expect(courses).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
-      await expect(courses).toHaveCSS("padding-top", width < 640 ? "40px" : "64px");
+      await expect(courses).toHaveCSS("padding-top", width >= 1024 ? "0px" : sectionPadding);
+      await expect(intro).toHaveCSS("padding-bottom", sectionPadding);
     });
   });
 }
