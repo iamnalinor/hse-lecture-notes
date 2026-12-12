@@ -19,6 +19,8 @@ runs:
     - name: Install dependencies
       shell: bash
       working-directory: web
+      env:
+        NODE_AUTH_TOKEN: ${{ github.token }}
       run: bun install --frozen-lockfile
 
     - if: github.ref == 'refs/heads/main' && steps.bun-cache.outputs.cache-hit != 'true'
