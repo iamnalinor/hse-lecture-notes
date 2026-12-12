@@ -3,6 +3,7 @@ import { parse, type DefaultTreeAdapterTypes as Tree } from "parse5";
 import {
   normalizeHomeworkStudentName,
   readHomeworkProblems,
+  readHomeworkStatus,
 } from "../../../../web/src/domain/contest-solutions/homework-row";
 
 import {
@@ -86,9 +87,8 @@ function status(cell: Tree.Element): Status {
     return null;
   }
   const src = attr(only(find(cell, "img")), "src");
-  const icon = src.replace(/_\d+(?=\.svg$)/u, "");
-  const code = /^\/img\/(ac|ok|rj|dq)\.svg$/u.exec(icon)?.[1]?.toUpperCase();
-  if (code !== "AC" && code !== "OK" && code !== "RJ" && code !== "DQ") {
+  const code = readHomeworkStatus(src);
+  if (code === null) {
     throw new UnknownStatus();
   }
   return code;

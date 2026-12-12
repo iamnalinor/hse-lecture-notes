@@ -1,8 +1,10 @@
 import type { UserIdentity } from "@iamnalinor/better-judge/contract";
 
 import {
+  type HomeworkStatus,
   normalizeHomeworkStudentName,
   readHomeworkProblems,
+  readHomeworkStatus,
 } from "#web/domain/contest-solutions/homework-row.ts";
 
 import { parseMoscowDeadline } from "./moscow-deadline.ts";
@@ -20,18 +22,9 @@ const studentLabels = ({ displayName, login }: Student): ReadonlySet<string> => 
   return labels;
 };
 
-const publishedMarkers = [
-  ["ok_0", "OK"],
-  ["ok_1", "OK"],
-  ["ac_0", "AC"],
-  ["ac_1", "AC"],
-  ["rj_0", "RJ"],
-  ["dq", "DQ"],
-] as const;
-
 type PublishedProblem = {
   readonly number: string;
-  readonly verdict?: (typeof publishedMarkers)[number][1];
+  readonly verdict?: HomeworkStatus;
 };
 
 export type PublishedRow = {
@@ -65,10 +58,10 @@ function scheduleProblems(studentCell: Element): null | readonly PublishedProble
         );
   return (
     problems?.map(({ number, marker }) => {
-      const verdict = publishedMarkers.find(
-        ([name]) => marker.classList.contains(name) || marker.querySelector(`.${name}`) !== null,
-      )?.[1];
-      return verdict === undefined ? { number } : { number, verdict };
+      const icons = marker.querySelectorAll("img");
+      const src = icons.length === 1 ? icons[0]?.getAttribute("src") : null;
+      const verdict = readHomeworkStatus(src ?? "");
+      return verdict === null ? { number } : { number, verdict };
     }) ?? null
   );
 }

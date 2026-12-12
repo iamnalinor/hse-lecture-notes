@@ -21,7 +21,15 @@ const problems = [
 ];
 const stream = '<a href="/cgi-bin/new-client?contest_id=831">Поток</a>';
 
-function group(label: string, codes = ["7", "11"], contestId = "840") {
+function scheduleRow(label: string, problems: readonly (readonly [string, string?])[]) {
+  const cells = problems.map(([number, icon]) => {
+    const marker = icon === undefined ? "" : `<abbr><img src="/img/${icon}.svg"></abbr>`;
+    return `<td>${number}</td><td class="dot">${marker}</td>`;
+  });
+  return `<tr><td class="student">${label}</td>${cells.join("")}</tr>`;
+}
+
+function groupPage(rows: string, contestId = "840") {
   return `
     <a href="#hw1">ДЗ</a>
     <div class="tabcontent" id="block_hw1">
@@ -30,11 +38,18 @@ function group(label: string, codes = ["7", "11"], contestId = "840") {
         <a href="/cgi-bin/new-client?contest_id=${contestId}">Открыть</a>
         <h2>Крайний срок загрузки в систему</h2><p>12 декабря 2026 10:00 MSK</p>
       </div>
-      <div class="schedule"><table><tr>
-        <td class="student">${label}</td>
-        ${codes.map((code) => `<td>${code}</td><td class="dot"></td>`).join("")}
-      </tr></table></div>
+      <div class="schedule"><table>${rows}</table></div>
     </div>`;
+}
+
+function group(label: string, codes = ["7", "11"], contestId?: string) {
+  return groupPage(
+    scheduleRow(
+      label,
+      codes.map((code) => [code]),
+    ),
+    contestId,
+  );
 }
 
 const match = group("Тестов А. Б.");
@@ -369,17 +384,34 @@ describe("HSE adapter", () => {
 });
 
 test("shares the resolved group across variants and standings and uses only published verdicts", async () => {
-  const full = ["4", "5", "6", "7", "8", "9", "10"].map((id) => ({ id: problemId(id), shortName: `02-${id}` }));
-  const own = group("Тестов А. Б.", ["4", "5", "7", "8", "9", "10", "6"])
-    .replace('<td>4</td><td class="dot"></td>', '<td>4</td><td class="dot ok_0"></td>')
-    .replace('<td>5</td><td class="dot"></td>', '<td>5</td><td class="dot"><abbr class="ac_1">•</abbr></td>')
-    .replace('<td>7</td><td class="dot"></td>', '<td>7</td><td class="dot rj_0"></td>')
-    .replace('<td>8</td><td class="dot"></td>', '<td>8</td><td class="dot dq"></td>')
-    .replace('<td>9</td><td class="dot"></td>', '<td>9</td><td class="dot unknown"></td>')
-    .replace('</tr></table>', '<tr><td class="student">Другой А. Б.</td><td>9</td><td class="dot ok_1"></td><td>8</td><td class="dot ac_0"></td></tr></table>');
-  const { adapter, context, session, requestPaths } = setup({ "/hse/261/": own }, full);
+  const full = ["4", "5", "6", "7", "8", "9", "10"].map((id) => ({
+    id: problemId(id),
+    shortName: `02-${id}`,
+  }));
+  const own = scheduleRow("Тестов А. Б.", [
+    ["4", "ok_0"],
+    ["5", "ac_1"],
+    ["7", "rj_0"],
+    ["8", "dq"],
+    ["9", "unknown"],
+    ["10"],
+    ["6"],
+  ]);
+  const other = scheduleRow("Другой А. Б.", [
+    ["9", "ok_1"],
+    ["8", "ac_0"],
+  ]);
+  const { adapter, context, session, requestPaths } = setup(
+    { "/hse/261/": groupPage(own + other) },
+    full,
+  );
   const load = vi.fn();
-  const rawRun = { id: runId("5"), problemId: problemId("4"), verdict: { kind: "WA" }, submittedAt: 0 } as const;
+  const rawRun = {
+    id: runId("5"),
+    problemId: problemId("4"),
+    verdict: { kind: "WA" },
+    submittedAt: 0,
+  } as const;
   session.runs.mockResolvedValue([rawRun]);
   const decorated = adapter.decorate({ ...session, standings: { load } }, context);
   const [variant, isAvailable] = await Promise.all([
@@ -389,17 +421,34 @@ test("shares the resolved group across variants and standings and uses only publ
   expect(variant).toEqual(["4", "5", "7", "8", "9", "10", "6"]);
   expect(isAvailable).toBe(true);
   const table = await decorated.standings?.load(undefined, full);
-  expect(table?.problems.map(({ shortName }) => shortName)).toEqual(["4", "5", "6", "7", "8", "9", "10"]);
-  expect(table?.rows.map(({ place, solved, isCurrentUser }) => [place, solved, isCurrentUser])).toEqual([
-    ["1–2", 2, true], ["1–2", 2, false],
+  if (table === undefined) {
+    throw new Error("Expected the published standings");
+  }
+  expect(table.problems.map(({ shortName }) => shortName)).toEqual([
+    "4",
+    "5",
+    "6",
+    "7",
+    "8",
+    "9",
+    "10",
   ]);
-  expect(table?.rows[0]?.cells).toEqual([
+  expect(
+    table.rows.map(({ place, solved, isCurrentUser }) => [place, solved, isCurrentUser]),
+  ).toEqual([
+    ["1–2", 2, true],
+    ["1–2", 2, false],
+  ]);
+  expect(table.rows[0]?.cells).toEqual([
     { problemId: "4", verdict: { kind: "OK" } },
     { problemId: "5", verdict: { kind: "AC" } },
     { problemId: "7", verdict: { kind: "RJ" } },
     { problemId: "8", verdict: { kind: "DQ" } },
   ]);
-  expect(table?.rows[1]?.cells.map(({ problemId }) => problemId)).toEqual(["9", "8"]);
+  expect(table.rows[1]?.cells).toEqual([
+    { problemId: "9", verdict: { kind: "OK" } },
+    { problemId: "8", verdict: { kind: "AC" } },
+  ]);
   expect(requestPaths()).toEqual(["/hse/261/", "/hse/2610/"]);
   expect(load).not.toHaveBeenCalled();
   expect(session.runs).not.toHaveBeenCalled();
@@ -410,11 +459,17 @@ test("shares the resolved group across variants and standings and uses only publ
 test("does not offer an absent group table or fall back on a failed group request", async () => {
   const missing = setup({ "/hse/261/": group("Тестов А. Б.", ["7"], "999") });
   const load = vi.fn();
-  const absent = missing.adapter.decorate({ ...missing.session, standings: { load } }, missing.context);
+  const absent = missing.adapter.decorate(
+    { ...missing.session, standings: { load } },
+    missing.context,
+  );
   await expect(absent.standings?.isAvailable?.()).resolves.toBe(false);
   const error = new Error("Synthetic network failure");
   const failed = setup({ "/hse/261/": error });
-  const broken = failed.adapter.decorate({ ...failed.session, standings: { load } }, failed.context);
+  const broken = failed.adapter.decorate(
+    { ...failed.session, standings: { load } },
+    failed.context,
+  );
   await expect(broken.standings?.isAvailable?.()).rejects.toBe(error);
   await expect(broken.standings?.load()).rejects.toBe(error);
   await expect(broken.variant?.load(undefined, problems)).resolves.toEqual(allIds);
