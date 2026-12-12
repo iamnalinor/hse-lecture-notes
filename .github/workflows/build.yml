@@ -257,11 +257,11 @@ jobs:
           IMAGE="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$SHA/.github/assets/site-preview.svg"
           python3 scripts/update_pr_description.py "$PR" --preview "$LINK" "$IMAGE"
 
-      - name: Test preview entry frames
+      - name: Test preview entry frames and update banner
         if: env.HAS_TOKEN == 'true'
         working-directory: web
         env:
           PLAYWRIGHT_BASE_URL: ${{ env.PREVIEW_URL }}
         run: |
           bunx playwright install --with-deps chromium
-          bun run test:e2e -- preview-entry
+          bun run test:e2e -- preview-entry preview-update
