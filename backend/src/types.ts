@@ -1,3 +1,4 @@
+import type { HomeworkSync } from "./aiya/runner";
 import type { ChatRunner } from "./chat/runner";
 import type { ModelPricing } from "./pricing";
 
@@ -14,6 +15,7 @@ export type DocKind = "lecture" | "theory" | "prep" | "program";
 
 export interface Env {
   DB: D1Database;
+  HOMEWORK_SYNC: DurableObjectNamespace<HomeworkSync>;
   CHAT_RUNNER: DurableObjectNamespace<ChatRunner>;
   VECTORIZE?: VectorizeIndex;
   AI?: Ai;
