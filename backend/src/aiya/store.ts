@@ -1,9 +1,8 @@
 import type { TrackedD1 } from "../db";
-import type { Group, Status } from "./page";
 
 import { logEvent } from "../logger";
+import { type Group, GROUPS, type Status } from "./source";
 
-export const GROUPS = Array.from({ length: 10 }, (_, i) => `26${i + 1}`);
 type Groups = Record<string, Group>;
 type Snapshot = { revision: number; groups: Groups; size?: number };
 type Change = [string, string, string, string, Status, Status, number];
