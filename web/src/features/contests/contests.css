@@ -2,3 +2,23 @@
 @reference "../../styles/app.css";
 @import "@iamnalinor/better-judge/ui/source.css";
 @tailwind utilities;
+
+/* Better Judge reserves the last column even without a deadline provider. */
+[data-page="contest"] section:has(> .bj-row):not([aria-label="Предстоящие"]) > div {
+  > span:last-child {
+    display: none;
+  }
+
+  @media (width >= 48rem) {
+    grid-template-columns: 56px minmax(0, 1fr) 300px 88px;
+  }
+
+  @media (width >= 64rem) {
+    grid-template-columns: 72px minmax(0, 1fr) 336px 108px;
+  }
+}
+
+/* The editor has no selectable languages until its problem details arrive. */
+[data-page="contest"] .bj-press[aria-haspopup="listbox"]:disabled {
+  display: none;
+}

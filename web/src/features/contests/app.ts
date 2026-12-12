@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 
+import { passwordCredentialStore } from "@iamnalinor/better-judge/auth";
 import { isProviderError, withAdapters } from "@iamnalinor/better-judge/contract";
 import {
   createEjudgeProvider,
@@ -79,8 +80,17 @@ const create = (queryClient: QueryClient): Runtime => {
   });
   const hse = createHseAdapter();
   const base = createContestApp({
+    credentials: passwordCredentialStore(),
     instance,
-    provider: withAdapters(provider, [hse]),
+    provider: withAdapters(provider, [
+      hse,
+      // HSE does not display deadlines. Keep eJudge's own per-problem submission permissions.
+      {
+        id: "hse-hide-deadlines",
+        matches: () => true,
+        decorate: ({ deadlines: _deadlines, ...session }) => session,
+      },
+    ]),
     queryClient,
     runner,
   });

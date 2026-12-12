@@ -4,7 +4,6 @@ import {
   contestHref,
   ContestNavTabs,
   ContestProgressBadge,
-  DeadlineBadge,
   preloadMonaco,
   useContestApp,
   useContestStatusQuery,
@@ -108,17 +107,6 @@ export const HeaderControls = ({
           </Into>
           <Into slot="row2">
             <ContestNavTabs className={TABS_PHONE} {...idProps} />
-            <DeadlineBadge
-              className="flex min-w-0 shrink! text-right text-balance whitespace-normal! max-[400px]:[&_svg]:hidden"
-              compact
-              {...idProps}
-            />
-          </Into>
-          <Into slot="deadline">
-            <HeaderItem className="hidden items-center @3xl:flex" name="deadline">
-              <DeadlineBadge className="hidden @3xl:flex @7xl:hidden" compact {...idProps} />
-              <DeadlineBadge className="hidden @7xl:flex" {...idProps} />
-            </HeaderItem>
           </Into>
         </>
       )}

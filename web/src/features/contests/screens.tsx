@@ -8,11 +8,11 @@ export const LoginView = () => (
         доступа.{" "}
         <a
           className="underline"
-          href="https://github.com/iamnalinor/hse-lecture-notes/blob/cd43c615dab006503f2f6aef2c2fcfdd74f9f9f3/README.md#ejudge"
+          href="https://github.com/iamnalinor/hse-lecture-notes#ejudge"
           rel="noreferrer"
           target="_blank"
         >
-          Как проверить
+          Подробнее
         </a>
       </p>
     }

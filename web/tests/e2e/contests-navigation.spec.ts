@@ -51,3 +51,12 @@ test("phones keep the course entry without an eJudge button in the header", asyn
   await page.setViewportSize({ width: 1280, height: 850 });
   await expect(button).toBeVisible();
 });
+
+test("the login footnote opens the eJudge section of the current HSE README", async ({ page }) => {
+  await mockSiteData(page);
+  await page.goto("/ejudge/login");
+  await expect(page.getByRole("link", { name: "Подробнее", exact: true })).toHaveAttribute(
+    "href",
+    "https://github.com/iamnalinor/hse-lecture-notes#ejudge",
+  );
+});
