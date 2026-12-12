@@ -183,6 +183,12 @@ export const RotatingSlogan = ({ effect = "words" }: { readonly effect?: Effect 
       }}
     >
       <h1 className="slogan-h1 grid items-start">
+        {/* Give the first frame the same grid width as the full stack of slogans. */}
+        <span
+          aria-hidden="true"
+          className={`invisible col-start-1 row-start-1 h-0 whitespace-nowrap before:content-[attr(data-slogan-width)] ${TYPE}`}
+          data-slogan-width="и&nbsp;доказательства,"
+        />
         {SLOGANS.map((slogan, index) =>
           !isAfterFirstPaint && index > 0 ? null : (
             <span

@@ -71,7 +71,7 @@ test("the header search at 390 px shows the start of a long query", async ({ pag
   expect(state.scrollWidth).toBeLessThanOrEqual(state.clientWidth);
 });
 
-for (const width of [320, 390, 768, 1024, 1280]) {
+for (const width of [320, 327, 390, 768, 1024, 1280]) {
   test(`${String(width)} px: the home slogan reserves its height, nothing moves when the other layers mount`, async ({
     page,
   }) => {
@@ -113,6 +113,50 @@ for (const width of [320, 390, 768, 1024, 1280]) {
     expect(snapshots[1]?.below).toBe(snapshots[0]?.below);
   });
 }
+
+test("the desktop introduction starts at the top and keeps its layout while the slogan font loads", async ({
+  page,
+}) => {
+  const font = Promise.withResolvers<undefined>();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route(/hse-sans-700[^/]*\.woff2$/u, async (route) => {
+    await font.promise;
+    await route.continue();
+  });
+  await mockSiteData(page);
+  const metrics = async () =>
+    await page
+      .locator("main section")
+      .first()
+      .evaluate((hero) => {
+        const heading = hero.querySelector("h1");
+        const paragraph = heading?.parentElement?.nextElementSibling;
+        const sheet = hero.querySelector('[role="img"]');
+        const courses = document.querySelector("#courses");
+        const positions = [heading, paragraph, sheet, courses].map(
+          (node) => node?.getBoundingClientRect().top,
+        );
+        return {
+          positions,
+          top:
+            hero.getBoundingClientRect().top +
+            Number(getComputedStyle(hero).paddingTop.replace(/px$/u, "")),
+        };
+      });
+
+  try {
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await expect(page.locator("h1 .slogan-layer")).toHaveCount(16);
+    const before = await metrics();
+    expect(before.positions[0]).toBe(before.top);
+    expect(before.positions[0]).toBe(before.positions[2]);
+    font.resolve(undefined);
+    await page.evaluate(() => globalThis.document.fonts.ready);
+    expect(await metrics()).toEqual(before);
+  } finally {
+    font.resolve(undefined);
+  }
+});
 
 async function gutterPixels(
   page: Page,
