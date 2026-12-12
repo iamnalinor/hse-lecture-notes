@@ -5,6 +5,7 @@
     "": {
       "name": "hse-lecture-notes-api",
       "dependencies": {
+        "parse5": "8.1.1",
         "subtls": "^0.5.0",
       },
       "devDependencies": {

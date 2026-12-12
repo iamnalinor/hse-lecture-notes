@@ -1,4 +1,10 @@
 export interface ArchiveBatchStats {
+  replayCleared: number;
+  pagesCommitted: number;
+  partsRechecked: number;
+  chainsReset: number;
+  verificationPending: boolean;
+  orphanRuns: number;
   threadsFound: number;
   threadsDeleted: number;
   threadsSkippedRace: number;
@@ -12,4 +18,3 @@ export interface ArchiveBatchStats {
 export const PAGE_ROWS = 16;
 export const PAGE_BYTES = 256 * 1024;
 export const MAX_THREAD_PAGES = 6;
-export const MAX_RUN_DAYS = 6;

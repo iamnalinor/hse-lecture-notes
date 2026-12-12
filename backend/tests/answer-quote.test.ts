@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 
+import markdownLinks from "../../web/tests/support/chat-markdown-links.json";
 import { validateAssistantQuote } from "../src/chat/quote-validation";
 import { TrackedD1 } from "../src/db";
 import { SqliteD1Shim } from "./d1-shim";
@@ -35,6 +36,22 @@ test("accepts the visible adjacent cells of an owned, completed assistant answer
   expect(await validateAssistantQuote(db, "t", quote, "owner")).toBe(false);
 });
 
+test.each(["", "**"])("accepts a quote around an external link (emphasis: %s)", async (mark) => {
+  const { db } = answered(
+    `Вот ${mark}[график $ x $](https://example.test/graph_(parabola))${mark}. Дальше пояснение.`,
+  );
+  const quote = { messageId: "a", label: "Ответ", tex: "Вот график $x$. Дальше" };
+
+  expect(await validateAssistantQuote(db, "t", quote, "owner")).toBe(true);
+});
+
+test("does not strip the destination of an invalid external link", async () => {
+  const { db } = answered("Вот [график](https://?). Дальше пояснение.");
+  const quote = { messageId: "a", label: "Ответ", tex: "Вот график. Дальше" };
+
+  expect(await validateAssistantQuote(db, "t", quote, "owner")).toBe(false);
+});
+
 const tableShape = "Сумма | Разность\n--- | ---";
 
 test.each([
@@ -55,3 +72,18 @@ test("accepts adjacent cells in a table after display math or a heading", async 
 
   expect(await validateAssistantQuote(db, "t", quote, "owner")).toBe(true);
 });
+
+test.each(markdownLinks)(
+  "$name has the same selection text on the server",
+  async ({ answer, quote, href }) => {
+    const { db } = answered(answer);
+    expect(
+      await validateAssistantQuote(
+        db,
+        "t",
+        { messageId: "a", label: "Ответ", tex: quote },
+        "owner",
+      ),
+    ).toBe(href !== null);
+  },
+);

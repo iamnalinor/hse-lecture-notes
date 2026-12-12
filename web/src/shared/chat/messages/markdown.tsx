@@ -74,12 +74,20 @@ type RefAnchorArgs = {
   readonly target: string;
 };
 
-const renderRefAnchor = (
+const renderLink = (
   { key, label, onJumpToBlock, target }: RefAnchorArgs,
   path: string,
+  isExternal: boolean,
 ): JSX.Element => {
   const inner: ReactNode[] = [];
   pushTexNodes(inner, label, { isAnimated: false, keyPrefix: `${key}-l` });
+  if (isExternal) {
+    return (
+      <a className="ref" href={target} key={key} rel="noreferrer" target="_blank">
+        {inner}
+      </a>
+    );
+  }
   return (
     <SourceLink
       className="ref"
@@ -106,8 +114,12 @@ const renderInlineSpan = (
     onJumpToBlock,
   }: { readonly path: string; readonly onJumpToBlock: RefAnchorArgs["onJumpToBlock"] },
 ): JSX.Element => {
-  if (span.kind === "ref") {
-    return renderRefAnchor({ key, label: span.label, onJumpToBlock, target: span.target }, path);
+  if ("label" in span) {
+    return renderLink(
+      { key, label: span.label, onJumpToBlock, target: span.target },
+      path,
+      span.kind === "external-link",
+    );
   }
   if (span.kind === "bold" || span.kind === "italic") {
     const Tag = span.kind === "bold" ? "strong" : "em";

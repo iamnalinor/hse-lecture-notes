@@ -336,11 +336,12 @@ export async function listCourseDocumentsCompact(
   return res.results;
 }
 
+// Resolve ids shared by multiple document kinds in the same order as the course outline.
 export function readDocumentWithIntro(db: TrackedD1, course: string, docId: string) {
   return db.first<DocumentRow>(
     db
       .prepare(
-        "SELECT doc_kind, doc_id, order_index, title, date, substr(body_tex, 1, 800) AS introduction, outline_json FROM course_documents WHERE course = ? AND doc_id = ? LIMIT 1",
+        "SELECT doc_kind, doc_id, order_index, title, date, substr(body_tex, 1, 800) AS introduction, outline_json FROM course_documents WHERE course = ? AND doc_id = ? ORDER BY doc_kind LIMIT 1",
       )
       .bind(course, docId),
   );
@@ -349,7 +350,9 @@ export function readDocumentWithIntro(db: TrackedD1, course: string, docId: stri
 export function readDocumentBody(db: TrackedD1, course: string, docId: string) {
   return db.first<{ body_tex: string }>(
     db
-      .prepare("SELECT body_tex FROM course_documents WHERE course = ? AND doc_id = ? LIMIT 1")
+      .prepare(
+        "SELECT body_tex FROM course_documents WHERE course = ? AND doc_id = ? ORDER BY doc_kind LIMIT 1",
+      )
       .bind(course, docId),
   );
 }
