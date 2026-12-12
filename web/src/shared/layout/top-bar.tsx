@@ -153,7 +153,7 @@ export const TopBar = ({ children }: { readonly children?: ReactNode }) => {
       {children}
       {isContests && <div className="contents" ref={headerSlotRef("banner")} />}
       <div className={isContests ? CONTESTS_ROW : NOTES_ROW} data-top-bar-row="">
-        <div className="flex min-w-0 items-center gap-2.5" data-header-left="">
+        <div className="flex min-w-0 items-center gap-2" data-header-left="">
           <SiteLink isCompact={isContests} />
           {isContests && (
             <>

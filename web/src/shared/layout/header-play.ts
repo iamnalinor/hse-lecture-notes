@@ -61,12 +61,15 @@ const travel = (
   launch: DOMRect,
   { layer, isEntering }: { layer: HTMLElement; isEntering: boolean },
 ): void => {
-  const size = 40;
+  const size = 28;
   const dx = launch.x + (launch.width - size) / 2 - brand.rect.x;
   const dy = launch.y + (launch.height - brand.rect.height) / 2 - brand.rect.y;
-  Object.assign(brand.clone.style, { transformOrigin: "20px center" });
+  Object.assign(brand.clone.style, { transformOrigin: `${String(size / 2)}px center` });
   const frames = [
-    { clipPath: "inset(0 calc(100% - 40px) 0 0)", transform: offset(dx, dy, launch.width / size) },
+    {
+      clipPath: `inset(0 calc(100% - ${String(size)}px) 0 0)`,
+      transform: offset(dx, dy, launch.width / size),
+    },
     { clipPath: "inset(0 0 0 0)", transform: offset(dx * 0.48, dy - 7, 0.93) },
     { clipPath: "inset(0 0 0 0)", transform: offset(0, 0, 1) },
   ];

@@ -9,34 +9,38 @@ import { TopBar } from "#web/shared/layout/top-bar.tsx";
 import { UpdateBanner } from "#web/shared/offline/update-banner.tsx";
 import { useUpdateOnNavigation } from "#web/shared/offline/update-on-navigation.ts";
 import { usePageHead } from "#web/shared/ui/canonical-url.ts";
+import { ContestLoading } from "#web/shared/ui/contest-loading.tsx";
 import { DocSkeleton, PageSkeleton } from "#web/shared/ui/page-skeleton.tsx";
 
 import { LazyChat } from "./lazy-chat.tsx";
 import { SCROLL_POSITIONS_KEY } from "./scroll-restoration.ts";
 
-/** The contests section has no skeleton of the notes: its page stays empty until the screen's own comes. */
 const Skeleton = ({ pathname }: { readonly pathname: string }) => {
   if (isContestsPath(pathname)) {
-    return null;
+    return <ContestLoading />;
   }
   return isDocumentPath(pathname) ? <DocSkeleton /> : <PageSkeleton isHome={pathname === "/"} />;
 };
 
 /** Painted if the entry route (its code and data) is not ready within `MAX_WAIT_MS` (`mount.ts`): the header works meanwhile. */
-export const ShellFallback = () => (
-  <div className="flex min-h-screen flex-col bg-paper text-ink">
-    <TopBar />
-    {/* As tall as the screen, like `AppShell`'s: the footer stays below the fold instead of where the page will be. */}
-    <main className="min-h-dvh flex-1">
-      <Skeleton pathname={useLocation().pathname} />
-    </main>
-    <SiteFooter />
-    <CaptchaHost />
-    {/* The header's chat button works meanwhile, so its panel must be here too. When the page mounts, this
+export const ShellFallback = () => {
+  const { pathname } = useLocation();
+  const isContests = isContestsPath(pathname);
+  return (
+    <div className="flex min-h-screen flex-col bg-paper text-ink">
+      <TopBar />
+      {/* As tall as the screen, like `AppShell`'s: the footer stays below the fold instead of where the page will be. */}
+      <main className={isContests ? "flex flex-1" : "min-h-dvh flex-1"}>
+        <Skeleton pathname={pathname} />
+      </main>
+      {!isContests && <SiteFooter />}
+      <CaptchaHost />
+      {/* The header's chat button works meanwhile, so its panel must be here too. When the page mounts, this
     panel unmounts: drafts survive (module store), but an open panel or a running answer does not (context/debt.md). */}
-    <LazyChat />
-  </div>
-);
+      <LazyChat />
+    </div>
+  );
+};
 
 /**
 True until the first route change. The entry page is React's first paint (`mountWhenReady`), so fading it in
@@ -85,6 +89,7 @@ export const AppShell = () => {
   // Inside the section the old screen stays until the next one is ready: no empty page between two screens.
   const isSwitching = shouldShowSkeleton(pending, location.pathname);
   const isEntryPage = useIsEntryPage(location.pathname);
+  const page = isEntryPage ? "entry" : "";
   usePageHead(location.pathname);
   useUpdateOnNavigation();
 
@@ -117,7 +122,7 @@ export const AppShell = () => {
           >
             <div
               className={isContests ? "flex flex-1 flex-col" : undefined}
-              data-page={isEntryPage ? "entry" : ""}
+              data-page={isContests ? "contest" : page}
             >
               <Outlet />
             </div>

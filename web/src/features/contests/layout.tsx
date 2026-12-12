@@ -7,6 +7,7 @@ import { getChatEnvConfig } from "#web/api/chat/http.ts";
 import { warmupChatWidgets } from "#web/api/chat/widgets.ts";
 import { paths } from "#web/domain/paths.ts";
 import { captchaHooks } from "#web/shared/captcha/captcha-hooks.ts";
+import { ContestLoading } from "#web/shared/ui/contest-loading.tsx";
 
 import { contestRouter, getContestRuntime } from "./app.ts";
 import "./contests.css";
@@ -81,11 +82,7 @@ export const Component = () => {
     );
   }
   if (phase === "loading") {
-    return (
-      <p className="p-6 text-muted" role="status">
-        Восстанавливаем сессию…
-      </p>
-    );
+    return <ContestLoading />;
   }
   return (
     <ContestAppProvider app={runtime.app} router={contestRouter}>

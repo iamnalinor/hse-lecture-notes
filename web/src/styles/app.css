@@ -468,6 +468,16 @@ details[open]::details-content {
   }
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  [data-contest-loading] {
+    animation: page-in 160ms ease-out 240ms backwards;
+  }
+
+  [data-page="contest"] main {
+    animation: page-in 200ms ease-out;
+  }
+}
+
 [data-page=""] {
   animation: page-in 180ms ease-out;
 }
