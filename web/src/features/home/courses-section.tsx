@@ -33,13 +33,13 @@ export const CoursesSection = ({ lectures, legalCount = 0, preps, today }: Props
           today={today}
         />
       ))}
-      {legalCount > 0 && (
-        <ResourceLink title={LEGAL_TITLE} to={paths.legal()}>
-          ПОПАТКУС, переводы, академ, стипендии и правила ВШЭ ·&nbsp;{legalCount}{" "}
-          {plural(legalCount, ["документ", "документа", "документов"])}
-        </ResourceLink>
-      )}
     </div>
+    {legalCount > 0 && (
+      <ResourceLink title={LEGAL_TITLE} to={paths.legal()}>
+        ПОПАТКУС, переводы, академ, стипендии и правила ВШЭ ·&nbsp;{legalCount}{" "}
+        {plural(legalCount, ["документ", "документа", "документов"])}
+      </ResourceLink>
+    )}
   </section>
 );
 
@@ -54,7 +54,7 @@ function ResourceLink({
 }) {
   return (
     <Link
-      className="group flex items-center justify-between gap-4 rounded-xl border border-rule bg-card px-4.5 py-4 text-ink no-underline transition-colors hover:bg-wash/50 sm:px-5.5 sm:py-4.5"
+      className="group mt-5 flex items-center justify-between gap-4 rounded-xl border border-rule bg-card px-4.5 py-4 text-ink no-underline transition-colors hover:bg-wash/50 sm:px-5.5 sm:py-4.5"
       to={to}
     >
       <span className="min-w-0">
