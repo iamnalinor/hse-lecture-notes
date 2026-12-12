@@ -10,6 +10,7 @@ import {
   isProviderError,
   type Logger,
   noopLogger,
+  type ProviderError,
   providerError,
   type RecycleOptions,
   type WsproxyTransport,
@@ -42,6 +43,15 @@ export type WsproxyTransportOptions = {
 
 const defaultCreateWorker = (): Worker =>
   new Worker(new URL("worker.ts", import.meta.url), { type: "module" });
+
+const withoutRetry = (error: ProviderError): ProviderError => {
+  if (!error.retryable) {
+    return error;
+  }
+  // Other requests may share this error and still have a retry available.
+  const cause: unknown = error.cause;
+  return Object.assign(new Error(error.message, { cause }), error, { retryable: false });
+};
 
 class WsproxyTransportClient implements WsproxyTransport {
   private readonly wsUrl: WsproxyTransportOptions["wsUrl"];
@@ -142,12 +152,14 @@ class WsproxyTransportClient implements WsproxyTransport {
   private async recoverRelay(
     recover: NonNullable<RelayAccess["recover"]>,
     spec: DeadlineSpec & { signal: AbortSignal },
+    canReplay: boolean,
   ): Promise<boolean> {
-    createDeadlineGuard(spec).checkActive();
+    createDeadlineGuard({ ...spec, canRetry: canReplay }).checkActive();
     try {
       return await awaitWithDeadline(recover(spec.signal), spec);
     } catch (error) {
-      throw mapHookError(error, spec.signal);
+      const failure = mapHookError(error, spec.signal);
+      throw !canReplay && isProviderError(failure) ? withoutRetry(failure) : failure;
     }
   }
 
@@ -155,12 +167,7 @@ class WsproxyTransportClient implements WsproxyTransport {
     try {
       return await this.attempt(request, wsUrl, spec);
     } catch (error) {
-      if (isProviderError(error) && error.retryable) {
-        // A worker failure can be shared with other requests whose retry budget is intact.
-        const cause: unknown = error.cause;
-        throw Object.assign(new Error(error.message, { cause }), error, { retryable: false });
-      }
-      throw error;
+      throw isProviderError(error) ? withoutRetry(error) : error;
     }
   }
 
@@ -174,10 +181,10 @@ class WsproxyTransportClient implements WsproxyTransport {
       const response = await this.attempt(serialized, relay.url, spec);
       return { response, canRetry: true };
     } catch (error) {
-      // CURLE_COULDNT_CONNECT also covers refused WS upgrades. Never replay a body or a POST.
+      // CURLE_COULDNT_CONNECT also covers refused WS upgrades.
+      const canReplay = serialized.method === "GET";
       if (
-        serialized.method !== "GET" ||
-        serialized.body !== null ||
+        (canReplay && serialized.body !== null) ||
         relay.recover === undefined ||
         !isProviderError(error) ||
         error.kind !== "offline" ||
@@ -185,14 +192,17 @@ class WsproxyTransportClient implements WsproxyTransport {
       ) {
         throw error;
       }
-      const isRecovered = await this.recoverRelay(relay.recover.bind(relay), spec);
+      const isRecovered = await this.recoverRelay(relay.recover.bind(relay), spec, canReplay);
       this.assertOpen(signal);
       if (!isRecovered) {
         throw error;
       }
+      if (!canReplay) {
+        // The refreshed allowance is for a future, explicitly initiated POST.
+        throw withoutRetry(error);
+      }
     }
-    const response = await this.replay(serialized, relay.url, spec);
-    return { response, canRetry: false };
+    return { response: await this.replay(serialized, relay.url, spec), canRetry: false };
   }
 
   async send(request: HttpRequest, signal?: AbortSignal): Promise<HttpResponse> {

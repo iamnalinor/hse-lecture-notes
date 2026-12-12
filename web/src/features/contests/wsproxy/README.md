@@ -25,11 +25,12 @@ Implements the Better Judge `Transport` contract (`kind: "wsproxy"`) in the brow
   (`credentials: "include"`), which plants the first-party `HttpOnly; Secure; SameSite=Lax` cookie
   `hse_allowance` scoped to `Path=/v1/ejudge/ws`. The browser attaches that cookie automatically to
   the WebSocket upgrade without exposing a token in the URL.
-  If a bodyless GET using cached access fails to connect (`curl_7`), the page checks the cookie with
-  a credentialed `GET /v1/ejudge/ws/`. Only a `401` with `relay_allowance_required` triggers
-  a coordinated refresh and at most one replay within the original deadline. A successful refresh
-  suppresses further forced challenges for that API in this tab for one minute, even if the browser
-  keeps blocking cookies. Ordinary requests and POSTs skip the probe.
+  If a bodyless GET or a POST using cached access fails to connect (`curl_7`), the page checks the
+  cookie with a credentialed `GET /v1/ejudge/ws/`. A `401` with `relay_allowance_required`
+  triggers a coordinated refresh within the original deadline. A bodyless GET can be replayed once
+  within that deadline. A POST still fails and the refreshed allowance is available to the next
+  explicitly initiated request. A successful refresh suppresses further forced challenges for that
+  API in this tab for one minute, even if the browser keeps blocking cookies.
 - **Session lifecycle:** `session-jar.ts` keeps one `libcurl.HTTPSession` per target origin,
   proactively recycles sessions before the relay's 90-second lifetime ceiling (`75_000 ms` default),
   drains in-flight requests before switching the global `wsUrl`, and exposes explicit `recycle()`
