@@ -39,6 +39,14 @@ bun add --exact /tmp/better-judge.tgz
 
 После появления опубликованной alpha и раздела контестов зафиксируй точную версию в `package.json` и `bun.lock`. `.npmrc` направляет запросы для `@iamnalinor` в GitHub Packages. Для установки из реестра передай через `NODE_AUTH_TOKEN` токен с доступом на чтение пакета. Локальному архиву токен не нужен.
 
+### Раздел контестов с локальным eJudge
+
+`bun run dev:contests` поднимает всё сразу: Docker-образ `better-judge-ejudge:3.14.0` (порт 18081), реле (`wrangler dev --local` из `backend/`, порт 8787) и dev-сервер сайта (порт 5173). Остановка: `bun run dev:contests down`. Логи и PID лежат в `web/.cache/contests-stand/`. Вход: `bj-alice` / `test-only-alice`. Turnstile использует тестовые ключи Cloudflare. Адрес eJudge берётся из `VITE_CONTESTS_EJUDGE_ORIGIN`, доступной только в dev; в production-сборке есть лишь `https://contest.solutions` (проверяет `tests/e2e/contests-build.spec.ts`).
+
+Два варианта перехода шапки переключаются в dev и на превью параметром `?morph=a|b` или плавающей панелью. По умолчанию B. В production переключателя нет.
+
+Тест гидратации запускается на собранном сайте: `bun run build && bunx vite preview --port 4174`, затем `PLAYWRIGHT_BASE_URL=http://127.0.0.1:4174/<BASE_PATH>/ bun run test:e2e -- hydration`.
+
 ## Тесты и конфигурация
 
 `tests/` повторяет дерево `src/`: unit- и интеграционные тесты лежат отдельно от исходников, общие фикстуры — в `tests/support/`. `tests/e2e/` запускается отдельной командой `bun run test:e2e`; перед первым запуском — `bunx playwright install chromium`. В CI браузерный набор выполняется отдельной задачей. Сбой сохраняет HTML-отчет и trace в GitHub Actions artifacts; локальные `playwright-report/` и `test-results/` не коммитятся.

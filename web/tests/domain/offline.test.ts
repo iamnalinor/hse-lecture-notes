@@ -7,6 +7,7 @@ import {
   countSavedDocs,
   fileWeight,
   isDocFresh,
+  isPrecached,
   knownPages,
   missingDocFiles,
   type OfflineManifest,
@@ -140,4 +141,16 @@ it("keeps persistent caches and staging cleanup separate for overlapping registr
       `${own.stagePrefix}same-version`,
     ]);
   }
+});
+
+describe("isPrecached", () => {
+  it("keeps Better Judge's code out of the first download", () => {
+    expect(isPrecached("assets/bj/layout-abc.js")).toBe(false);
+    expect(isPrecached("assets/bj/monaco-abc.css")).toBe(false);
+  });
+
+  it("still takes the shell and the notes' own code", () => {
+    expect(isPrecached("index.html")).toBe(true);
+    expect(isPrecached("assets/index-abc.js")).toBe(true);
+  });
 });

@@ -51,6 +51,9 @@ main :where([id]) {
   --red: #b03a2e;
   --org: #c76a00;
   --flash: #d6aa28;
+  /* The mark of Better Judge; the contests section (`@iamnalinor/better-judge/ui/source.css`) falls back to `--thm`. */
+  --brand-mark: oklch(51.93% 0.1272 49.02);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 :root[data-theme="dark"] {
@@ -71,6 +74,7 @@ main :where([id]) {
   --red: #ec8a7d;
   --org: #e8a24e;
   --flash: #e8c65e;
+  --brand-mark: oklch(57.64% 0.1384 49.69);
 }
 
 /* Derived tints: a hue mixed into the paper (backgrounds) or into the ink (small text). */
@@ -160,6 +164,7 @@ stray `text-sm` does nothing instead of adding an eleventh size.
   --color-rule: var(--rule);
   --color-wash: var(--wash);
   --color-brand: var(--brand);
+  --color-brand-mark: var(--brand-mark);
   --color-def: var(--def);
   --color-thm: var(--thm);
   --color-ex: var(--ex);
@@ -349,6 +354,16 @@ Everything is switched off under `prefers-reduced-motion` at the end of this fil
       border-color 150ms ease,
       text-decoration-color 150ms ease;
   }
+}
+
+/* The second row of the phone header in the contests section (the contest's tabs and deadline) opens in height. */
+[data-header-row2] {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 280ms var(--ease-out);
+}
+[data-header-row2][data-open="true"] {
+  grid-template-rows: 1fr;
 }
 
 /* Theme switch as in Telegram Android: a soft-edged circle from the toggle (`theme-toggle.tsx`

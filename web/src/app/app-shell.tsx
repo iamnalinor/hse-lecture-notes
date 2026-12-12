@@ -1,7 +1,8 @@
-import { Suspense, useState } from "react";
+import { type ReactNode, Suspense, useState } from "react";
 import { Outlet, ScrollRestoration, useLocation, useNavigation } from "react-router";
 
-import { isDocumentPath } from "#web/domain/paths.ts";
+import { isContestsPath, isDocumentPath } from "#web/domain/paths.ts";
+import { CaptchaHost } from "#web/shared/captcha/captcha-host.tsx";
 import { BackBar } from "#web/shared/layout/back-bar.tsx";
 import { SiteFooter } from "#web/shared/layout/site-footer.tsx";
 import { TopBar } from "#web/shared/layout/top-bar.tsx";
@@ -13,8 +14,13 @@ import { DocSkeleton, PageSkeleton } from "#web/shared/ui/page-skeleton.tsx";
 import { LazyChat } from "./lazy-chat.tsx";
 import { SCROLL_POSITIONS_KEY } from "./scroll-restoration.ts";
 
-const Skeleton = ({ pathname }: { readonly pathname: string }) =>
-  isDocumentPath(pathname) ? <DocSkeleton /> : <PageSkeleton isHome={pathname === "/"} />;
+/** The contests section has no skeleton of the notes: its page stays empty until the screen's own comes. */
+const Skeleton = ({ pathname }: { readonly pathname: string }) => {
+  if (isContestsPath(pathname)) {
+    return null;
+  }
+  return isDocumentPath(pathname) ? <DocSkeleton /> : <PageSkeleton isHome={pathname === "/"} />;
+};
 
 /** Painted if the entry route (its code and data) is not ready within `MAX_WAIT_MS` (`mount.ts`): the header works meanwhile. */
 export const ShellFallback = () => (
@@ -25,6 +31,7 @@ export const ShellFallback = () => (
       <Skeleton pathname={useLocation().pathname} />
     </main>
     <SiteFooter />
+    <CaptchaHost />
     {/* The header's chat button works meanwhile, so its panel must be here too. When the page mounts, this
     panel unmounts: drafts survive (module store), but an open panel or a running answer does not (context/debt.md). */}
     <LazyChat />
@@ -44,6 +51,22 @@ const useIsEntryPage = (pathname: string): boolean => {
   return !hasLeft;
 };
 
+const ContentFrame = ({
+  as: Tag,
+  children,
+}: {
+  readonly as: "div" | "main";
+  readonly children: ReactNode;
+}) => (
+  <Tag
+    className={`flex-1 outline-none ${Tag === "main" ? "min-h-dvh" : ""}`}
+    id="content"
+    tabIndex={-1}
+  >
+    {children}
+  </Tag>
+);
+
 /**
 The skeleton appears the moment a link is clicked: while the route code loads (`navigation`) and,
 via a Suspense boundary keyed by the path, while the page's data loads — the old page never
@@ -53,7 +76,12 @@ export const AppShell = () => {
   const location = useLocation();
   const navigation = useNavigation();
   const pending = navigation.location?.pathname;
-  const isSwitching = pending !== undefined && pending !== location.pathname;
+  const isContests = isContestsPath(location.pathname);
+  // Inside the section the old screen stays until the next one is ready: no empty page between two screens.
+  const isSwitching =
+    pending !== undefined &&
+    pending !== location.pathname &&
+    !(isContests && isContestsPath(pending));
   const isEntryPage = useIsEntryPage(location.pathname);
   usePageHead(location.pathname);
   useUpdateOnNavigation();
@@ -76,7 +104,8 @@ export const AppShell = () => {
       <TopBar>
         <UpdateBanner />
       </TopBar>
-      <main className="min-h-dvh flex-1 outline-none" id="content" tabIndex={-1}>
+      {/* The section's screens bring their own `<main>`; the workspace is as tall as the screen under the header. */}
+      <ContentFrame as={isContests ? "div" : "main"}>
         {isSwitching ? (
           <Skeleton pathname={pending} />
         ) : (
@@ -86,9 +115,10 @@ export const AppShell = () => {
             </div>
           </Suspense>
         )}
-      </main>
-      <SiteFooter />
-      <BackBar />
+      </ContentFrame>
+      {!isContests && <SiteFooter />}
+      {!isContests && <BackBar />}
+      <CaptchaHost />
       <LazyChat />
       <ScrollRestoration storageKey={SCROLL_POSITIONS_KEY} />
     </div>

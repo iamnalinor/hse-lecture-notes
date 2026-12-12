@@ -4,6 +4,8 @@ import { useEffect } from "react";
 import { pageSeoQuery } from "#web/api/queries.ts";
 import { pageUrl, routeOf, type SitePage } from "#web/domain/seo.ts";
 
+import { useContestsTitle } from "./contests-title.ts";
+
 type PageMetadata = Pick<SitePage, "created" | "keywords" | "modified">;
 
 const ensureTag = <K extends "link" | "meta">(
@@ -59,6 +61,7 @@ of a not-found page.
 */
 export const usePageHead = (pathname: string): void => {
   const { data: index } = useQuery(pageSeoQuery);
+  useContestsTitle(pathname);
   useEffect(() => {
     const route = routeOf(pathname);
     const url = pageUrl(route);

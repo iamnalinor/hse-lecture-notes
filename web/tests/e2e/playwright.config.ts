@@ -18,7 +18,10 @@ export default defineConfig({
     ["list"],
     ["html", { open: "never", outputFolder: path.join(projectRoot, "playwright-report") }],
   ],
-  use: { baseURL: "http://127.0.0.1:4173", trace: "retain-on-failure" },
+  use: {
+    baseURL: env["PLAYWRIGHT_BASE_URL"] ?? "http://127.0.0.1:4173",
+    trace: "retain-on-failure",
+  },
   projects: [
     {
       name: "chromium",

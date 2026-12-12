@@ -22,11 +22,14 @@ import {
 import { findCourse } from "#web/domain/courses.ts";
 import { resolveLecture } from "#web/domain/lectures.ts";
 import { findLegalDoc, LEGAL_SCOPE } from "#web/domain/legal.ts";
-import { paths } from "#web/domain/paths.ts";
+import { CONTESTS_SEGMENT, paths } from "#web/domain/paths.ts";
 import { PREP_IDS } from "#web/domain/preps.ts";
+import { contestScreens } from "#web/features/contests/routes.ts";
+import { setContestsIntent } from "#web/shared/layout/contests-intent.ts";
 
 import { AppShell, ShellFallback } from "./app-shell.tsx";
 import { LegacyPdfRedirect } from "./legacy-redirect.tsx";
+import { prefetchContests } from "./prefetch-contests.ts";
 import { RouteError } from "./route-error.tsx";
 
 type Page = () => Promise<{ readonly Component: React.ComponentType }>;
@@ -155,6 +158,16 @@ const pageData = (queryClient: QueryClient) => {
   };
 };
 
+/**
+Better Judge is a section of the site, not a page: its screens are declared here and only their code is loaded,
+with the section's frame, on entering it. A page of notes loads none of it.
+*/
+const contestsRoute = (): RouteObject => ({
+  children: contestScreens(),
+  lazy: async () => await import("#web/features/contests/layout.tsx"),
+  path: CONTESTS_SEGMENT,
+});
+
 export const appRoutes = (queryClient: QueryClient): RouteObject[] => {
   const data = pageData(queryClient);
   return [
@@ -162,6 +175,7 @@ export const appRoutes = (queryClient: QueryClient): RouteObject[] => {
       loader: async () => await loadSharedData(queryClient),
       children: [
         { index: true, lazy: async () => await PAGES.home(), loader: data.home },
+        contestsRoute(),
         page("legal", PAGES.legal),
         page("legal/:docId", PAGES.legalDoc, data.legalDoc),
         page(":course", PAGES.course, data.course),
@@ -178,5 +192,7 @@ export const appRoutes = (queryClient: QueryClient): RouteObject[] => {
   ];
 };
 
-export const createAppRouter = (queryClient: QueryClient) =>
-  createBrowserRouter(appRoutes(queryClient), { basename: import.meta.env.BASE_URL });
+export const createAppRouter = (queryClient: QueryClient) => {
+  setContestsIntent(prefetchContests);
+  return createBrowserRouter(appRoutes(queryClient), { basename: import.meta.env.BASE_URL });
+};

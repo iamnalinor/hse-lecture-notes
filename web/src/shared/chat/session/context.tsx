@@ -9,14 +9,14 @@ import {
 } from "react";
 import { useLocation } from "react-router";
 
+import type { TurnstileHooks } from "#web/api/chat/widgets.ts";
+
 import { isChatConfigured } from "#web/api/chat/client.ts";
-import { cancelActiveTurnstile, type TurnstileHooks } from "#web/api/chat/widgets.ts";
 
 import type { ChatContextValue } from "./types.ts";
 
 import { useChatLaunch } from "../launch-store.ts";
 import { setChatOpen, useIsChatOpen } from "../open-state.ts";
-import { TurnstileModal } from "../panel/turnstile-modal.tsx";
 import { useChatStream } from "../stream/use-stream.ts";
 import { useRootOpenClassSync } from "../use-root-open-class.ts";
 import { buildContextValue } from "./context-value.ts";
@@ -164,28 +164,20 @@ export const ChatProvider = ({
     applyLogin: auth.applyLogin,
   });
   return (
-    <>
-      <ChatDocSessionProvider
-        auth={auth}
-        drafts={drafts}
-        isOpen={isOpen}
-        key={owner}
-        pageKey={owner}
-        setIsOpen={setIsOpen}
-        source={source}
-        tgAuth={tgAuth}
-        turnstileHooks={widgets.turnstileHooks}
-        turnstileOpen={widgets.turnstileOpen}
-      >
-        {children}
-      </ChatDocSessionProvider>
-      {isChatConfigured() && (
-        <TurnstileModal
-          cancelTurnstile={cancelActiveTurnstile}
-          turnstileOpen={isOpen && widgets.turnstileOpen}
-        />
-      )}
-    </>
+    <ChatDocSessionProvider
+      auth={auth}
+      drafts={drafts}
+      isOpen={isOpen}
+      key={owner}
+      pageKey={owner}
+      setIsOpen={setIsOpen}
+      source={source}
+      tgAuth={tgAuth}
+      turnstileHooks={widgets.turnstileHooks}
+      turnstileOpen={widgets.turnstileOpen}
+    >
+      {children}
+    </ChatDocSessionProvider>
   );
 };
 

@@ -7,6 +7,8 @@ import { COURSE_DOC_BUTTONS } from "#web/domain/course-docs.ts";
 import { dayMonth } from "#web/domain/dates.ts";
 import { latestLecture } from "#web/domain/lectures.ts";
 import { paths } from "#web/domain/paths.ts";
+import { BjGlyph } from "#web/shared/layout/bj-brand.tsx";
+import { showContestsIntent } from "#web/shared/layout/contests-intent.ts";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY } from "#web/shared/ui/button.ts";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
 import { useToday } from "#web/shared/ui/today.ts";
@@ -49,6 +51,7 @@ export const Component = () => {
           <Link className={BUTTON_SECONDARY} to={paths.theory(info.id)}>
             Теория
           </Link>
+          {info.id === "aiya" && <ContestsLink />}
           {hasProgram && (
             <Link className={BUTTON_SECONDARY} to={paths.program(info.id)}>
               {COURSE_DOC_BUTTONS.program}
@@ -65,6 +68,24 @@ export const Component = () => {
     </div>
   );
 };
+
+/** Way into the contests section from the course the contests belong to. */
+function ContestsLink() {
+  return (
+    <Link
+      className={`${BUTTON_SECONDARY} gap-2`}
+      onFocus={showContestsIntent}
+      onPointerEnter={showContestsIntent}
+      onTouchStart={showContestsIntent}
+      to={paths.contests()}
+    >
+      <span className="size-4">
+        <BjGlyph />
+      </span>
+      Контесты
+    </Link>
+  );
+}
 
 /** The lecturer's name, linked to their profile on hse.ru. */
 function LecturerLink({ info }: { readonly info: CourseInfo }) {
