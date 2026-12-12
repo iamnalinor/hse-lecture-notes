@@ -37,23 +37,22 @@ export const UpdateBanner = () => {
     >
       <div className="overflow-hidden">
         <div className="border-b border-rule bg-wash text-subhead text-ink">
-          <div className="mx-auto flex max-w-[1360px] items-center justify-center gap-5 px-4 py-2.5 sm:px-8">
+          <div className="mx-auto flex max-w-[1360px] items-center justify-center gap-4 px-4 py-2.5 sm:px-8">
             <span className="min-w-0 leading-snug" role="status">
               Мы кое-что поменяли. Перезагрузи, чтобы увидеть изменения
               {isUpdating && <span className="sr-only"> (загружается новая версия)</span>}
             </span>
+            {/* The idle margin holds the spinner's 14px and its 8px gap outside the button. */}
             <button
               aria-busy={isUpdating}
-              className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-md bg-brand px-4 py-1.5 font-semibold text-white hover:opacity-90 disabled:cursor-wait disabled:opacity-75"
+              className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-md bg-brand px-4 py-1.5 font-semibold text-white hover:opacity-90 disabled:cursor-wait disabled:opacity-75 aria-[busy=false]:ms-5.5"
               disabled={isUpdating}
               onClick={applyUpdate}
               tabIndex={isReady ? 0 : -1}
               type="button"
             >
-              <span aria-hidden="true" className="inline-flex size-3.5 shrink-0">
-                {isUpdating && <Spinner />}
-              </span>
-              <span>Обновить</span>
+              {isUpdating && <Spinner />}
+              Обновить
             </button>
           </div>
         </div>

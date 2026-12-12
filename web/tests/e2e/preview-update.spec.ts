@@ -1,4 +1,35 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Locator, test } from "@playwright/test";
+
+const bannerGeometry = async (button: Locator) =>
+  await button.evaluate((control) => {
+    const row = control.parentElement;
+    const message = row?.querySelector('[role="status"]')?.firstChild;
+    const label = control.lastChild;
+    if (row === null || message === null || message === undefined || label === null) {
+      throw new Error("Missing update banner content");
+    }
+
+    const readLines = (node: ChildNode) => {
+      const range = control.ownerDocument.createRange();
+      range.selectNodeContents(node);
+      return Array.from(range.getClientRects(), ({ x, y, width, height }) => ({
+        x,
+        y,
+        width,
+        height,
+      }));
+    };
+    const { bottom, left, right, top, width } = control.getBoundingClientRect();
+    const header = control.ownerDocument.querySelector("[data-top-bar-row]");
+    const rowBounds = row.getBoundingClientRect();
+    return {
+      button: { bottom, left, right, top, width },
+      headerTop: header?.getBoundingClientRect().top,
+      label: readLines(label),
+      message: readLines(message),
+      rowCenter: rowBounds.x + rowBounds.width / 2,
+    };
+  });
 
 for (const width of [320, 390, 1440]) {
   test(`${String(width)} px: the update control stays in place while waiting for the worker`, async ({
@@ -24,6 +55,9 @@ for (const width of [320, 390, 1440]) {
       });
       Object.defineProperty(navigator, "serviceWorker", { value: workers });
     });
+    await page.route("https://www.googletagmanager.com/**", async (route) => {
+      await route.abort();
+    });
     await page.goto("./");
     const button = page.getByRole("button", { name: "Обновить", exact: true });
     const text = page.getByRole("status").filter({ hasText: "Мы кое-что поменяли" });
@@ -31,30 +65,7 @@ for (const width of [320, 390, 1440]) {
     await expect(text).toBeVisible();
     await page.evaluate(() => globalThis.document.fonts.ready);
 
-    const geometry = async () =>
-      await button.evaluate((control) => {
-        const row = control.parentElement;
-        const message = row?.querySelector('[role="status"]')?.firstChild;
-        const label = control.lastChild;
-        if (row === null || message === null || message === undefined || label === null) {
-          throw new Error("Missing update banner content");
-        }
-        const range = new Range();
-        const [labelRects, messageRects] = [label, message].map((node) => {
-          range.selectNodeContents(node);
-          return [...range.getClientRects()].map((rect) => rect.toJSON() as unknown);
-        });
-        const header = control.ownerDocument.querySelector("[data-top-bar-row]");
-        return {
-          button: control.getBoundingClientRect().toJSON() as unknown,
-          header: header?.getBoundingClientRect().toJSON() as unknown,
-          label: labelRects,
-          message: messageRects,
-          row: row.getBoundingClientRect().toJSON() as unknown,
-        };
-      });
-
-    const before = await geometry();
+    const before = await bannerGeometry(button);
     await page.screenshot({
       clip: { x: 0, y: 0, width, height: 180 },
       path: info.outputPath("before.png"),
@@ -62,12 +73,30 @@ for (const width of [320, 390, 1440]) {
     await button.click();
     await expect(button).toBeDisabled();
     await expect(button).toHaveAttribute("aria-busy", "true");
-    await expect(button.locator('span[aria-hidden="true"] > span')).toBeVisible();
+    await expect(button.locator(':scope > span[aria-hidden="true"]')).toBeVisible();
     await expect(text).toContainText("загружается новая версия");
-    expect(await geometry()).toEqual(before);
+    const during = await bannerGeometry(button);
     await page.screenshot({
       clip: { x: 0, y: 0, width, height: 180 },
       path: info.outputPath("updating.png"),
     });
+
+    const [label] = before.label;
+    const [firstLine] = before.message;
+    if (label === undefined || firstLine === undefined) {
+      throw new Error("Missing update banner text geometry");
+    }
+    expect.soft(before.label).toHaveLength(1);
+    expect
+      .soft(label.x + label.width / 2)
+      .toBeCloseTo(before.button.left + before.button.width / 2, 0);
+    expect.soft((firstLine.x + before.button.right) / 2).toBeCloseTo(before.rowCenter, 0);
+    expect.soft(during.message).toEqual(before.message);
+    expect.soft(during.label).toEqual(before.label);
+    expect.soft(during.button.right).toBe(before.button.right);
+    expect.soft(during.button.top).toBe(before.button.top);
+    expect.soft(during.button.bottom).toBe(before.button.bottom);
+    expect.soft(during.headerTop).toBe(before.headerTop);
+    expect(before.button.left - during.button.left).toBe(22);
   });
 }
