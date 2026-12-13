@@ -1,5 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
+import { SLOGANS } from "#web/domain/slogans.ts";
+
 import { mockChat } from "./support/chat.ts";
 import { mockSiteData } from "./support/site-data.ts";
 
@@ -112,12 +114,12 @@ for (const width of [320, 327, 390, 768, 1024, 1280]) {
       }).observe(document, { childList: true, subtree: true });
     });
     await page.goto("/");
-    await expect(page.locator("h1 .slogan-layer")).toHaveCount(17);
+    await expect(page.locator("h1 .slogan-layer")).toHaveCount(SLOGANS.length);
     const snapshots = await page.evaluate(
       () => (globalThis as unknown as { sloganSnapshots: SloganSnapshot[] }).sloganSnapshots,
     );
     // the first render has the default slogan alone, then all of them
-    expect(snapshots.map((snapshot) => snapshot.layers)).toEqual([1, 16]);
+    expect(snapshots.map((snapshot) => snapshot.layers)).toEqual([1, SLOGANS.length]);
     expect(snapshots[1]?.heading).toBe(snapshots[0]?.heading);
     expect(snapshots[1]?.below).toBe(snapshots[0]?.below);
   });
@@ -127,7 +129,7 @@ test("the phone hero fits the slogans and leaves 40px above Courses", async ({ p
   await page.setViewportSize({ width: 320, height: 900 });
   await mockSiteData(page);
   await page.goto("/");
-  await expect(page.locator(".slogan-layer")).toHaveCount(17);
+  await expect(page.locator(".slogan-layer")).toHaveCount(SLOGANS.length);
   await page.evaluate(() => globalThis.document.fonts.ready);
 
   for (const width of [320, 327, 360, 390, 408]) {
@@ -223,7 +225,7 @@ test("the desktop introduction starts at the top and keeps its layout while the 
 
   try {
     await page.goto("/", { waitUntil: "domcontentloaded" });
-    await expect(page.locator("h1 .slogan-layer")).toHaveCount(17);
+    await expect(page.locator("h1 .slogan-layer")).toHaveCount(SLOGANS.length);
     const before = await metrics();
     expect(before.positions[0]).toBe(before.top);
     expect(before.positions[0]).toBe(before.positions[2]);
