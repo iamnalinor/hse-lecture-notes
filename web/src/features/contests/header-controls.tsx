@@ -31,7 +31,8 @@ const Into = ({
   return element === null ? null : createPortal(children, element);
 };
 
-const TABS_PHONE = "shrink-0 sm:-ml-3 max-sm:w-full max-sm:[&>a]:min-h-11 max-sm:[&>a]:flex-1 max-sm:[&>a]:px-0 max-sm:[&>.bj-nav-pill]:inset-y-1";
+const TABS_PHONE =
+  "shrink-0 sm:-ml-3 max-sm:w-full max-sm:[&>a]:min-h-11 max-sm:[&>a]:flex-1 max-sm:[&>a]:px-0 max-sm:[&>.bj-nav-pill]:inset-y-1";
 const TABS_WIDE = "@3xl:col-start-2 @3xl:row-start-1";
 
 /** The contest's id, the way every screen of the section has it in the path: `/ejudge/<id>/…`. */
