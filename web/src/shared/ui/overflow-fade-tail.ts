@@ -1,3 +1,5 @@
+const FADE_WORD = "fadeWord";
+
 type HiddenWord = { readonly value: string; readonly highlighted: boolean };
 
 const wordBelow = (range: Range, content: Text, bottom: number): string | undefined => {
@@ -46,10 +48,10 @@ export const fillFadeTail = (
   const { bottom, end, width } = edge;
   const word = width - end >= 8 ? firstHiddenWord(text, bottom) : undefined;
   if (word === undefined) {
-    delete dataset.fadeWord;
+    Reflect.deleteProperty(dataset, FADE_WORD);
     return end;
   }
-  dataset.fadeWord = word.value;
+  dataset[FADE_WORD] = word.value;
   tail.toggleAttribute("data-fade-highlighted", word.highlighted);
   tail.style.setProperty("inset-inline-start", `calc(${String(end)}px + 0.25em)`);
   return width;
