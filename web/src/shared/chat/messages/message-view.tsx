@@ -3,7 +3,7 @@ import { type JSX, useMemo } from "react";
 import { type ChatMessage, toPlainCopyText } from "#web/domain/chat/model.ts";
 import { paths } from "#web/domain/paths.ts";
 
-import { CopyFailure, useCopyFeedback } from "../copy-feedback.tsx";
+import { useCopyFeedback } from "../copy-feedback.tsx";
 import { AlertIcon, CheckIcon, CopyIcon, RetryIcon } from "../icons.tsx";
 import { isMaterialLink } from "./markdown-parse.ts";
 import { ChatMarkdown, InlineTeX, MessageMaterialPathContext } from "./markdown.tsx";
@@ -24,61 +24,57 @@ type FootActionsProps = {
   readonly onRetry: () => void;
 };
 
-const CopyAnswerButton = ({
-  copyText,
-  isCopied,
-}: Pick<ReturnType<typeof useCopyFeedback>, "copyText" | "isCopied">): JSX.Element => (
-  <span className={isCopied ? "ai-copy is-done" : "ai-copy"}>
-    <button
-      aria-label="Скопировать ответ"
-      className="ai-icon-btn"
-      onClick={() => {
-        void copyText();
-      }}
-      title="Скопировать"
-      type="button"
-    >
-      <span className="ai-ico-swap">
-        <CopyIcon />
-        <CheckIcon />
+const CopyAnswerButton = ({ contentTex }: Pick<FootActionsProps, "contentTex">): JSX.Element => {
+  const text = useMemo(() => toPlainCopyText(contentTex), [contentTex]);
+  const { copyText, isCopied } = useCopyFeedback(text, "Ответ чата");
+
+  return (
+    <span className={isCopied ? "ai-copy is-done" : "ai-copy"}>
+      <button
+        aria-label="Скопировать ответ"
+        className="ai-icon-btn"
+        onClick={() => {
+          void copyText();
+        }}
+        title="Скопировать"
+        type="button"
+      >
+        <span className="ai-ico-swap">
+          <CopyIcon />
+          <CheckIcon />
+        </span>
+      </button>
+      <span aria-hidden="true" className="ai-tip">
+        Скопировано
       </span>
-    </button>
-    <span aria-hidden="true" className="ai-tip">
-      Скопировано
     </span>
-  </span>
-);
+  );
+};
 
 const AssistantFootActions = ({
   contentTex,
   canRetry,
   isStopped,
   onRetry,
-}: FootActionsProps): JSX.Element => {
-  const text = useMemo(() => toPlainCopyText(contentTex), [contentTex]);
-  const { copyText, failure, isCopied } = useCopyFeedback(text);
-
-  return (
-    <div className="ai-foot ai-flow">
-      <div className={isStopped ? "ai-actions ai-actions-stopped" : "ai-actions"}>
-        {canRetry && isStopped && <RetryAnswerButton onRetry={onRetry} />}
-        {contentTex !== "" && <CopyAnswerButton copyText={copyText} isCopied={isCopied} />}
-        {canRetry && !isStopped && (
-          <button
-            aria-label="Ответить заново"
-            className="ai-icon-btn"
-            onClick={onRetry}
-            title="Ответить заново"
-            type="button"
-          >
-            <RetryIcon />
-          </button>
-        )}
-      </div>
-      <CopyFailure reason={failure} resource="Ответ чата" text={text} />
+}: FootActionsProps): JSX.Element => (
+  <div className="ai-foot ai-flow">
+    <div className={isStopped ? "ai-actions ai-actions-stopped" : "ai-actions"}>
+      {canRetry && isStopped && <RetryAnswerButton onRetry={onRetry} />}
+      {contentTex !== "" && <CopyAnswerButton contentTex={contentTex} />}
+      {canRetry && !isStopped && (
+        <button
+          aria-label="Ответить заново"
+          className="ai-icon-btn"
+          onClick={onRetry}
+          title="Ответить заново"
+          type="button"
+        >
+          <RetryIcon />
+        </button>
+      )}
     </div>
-  );
-};
+  </div>
+);
 
 type Props = {
   readonly canRetry: boolean;
