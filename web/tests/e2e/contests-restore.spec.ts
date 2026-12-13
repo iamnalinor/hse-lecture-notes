@@ -521,19 +521,21 @@ for (const { failure, path, operation } of [
       await mockRestore(page, failure, { path, workerErrorKind: kind });
       const detail = `Канал чтения для ${fixtureContact} закрыт · пароль=[скрыто]&SID=[скрыто] · EJSID=[скрыто] · JWT sessionToken=[скрыто] · Cookie: [скрыто] · Authorization: [скрыто]`;
       const panel = await expectDiagnostic(page, `${operation} · ${kind} (${detail})`);
-      if (kind === "protocol") {
-        await expect(
-          panel.getByRole("heading", { name: "Неожиданный ответ сервера" }),
-        ).toBeVisible();
-        await expect(panel.locator(":scope > p")).toHaveCount(0);
-      }
+      const title = kind === "protocol" ? "Неожиданный ответ сервера" : "Нет связи с сервером";
+      await expect(panel.getByRole("heading", { name: title })).toBeVisible();
+      await expect(panel.locator(":scope > p")).toHaveCount(0);
+      const retry = panel.getByRole("button", { name: "Повторить", exact: true });
+      const icon = retry.locator("svg");
+      await expect(icon).toHaveAttribute("aria-hidden", "true");
+      await expect(icon).toHaveAttribute("width", "16");
+      await expect(icon).toHaveAttribute("height", "16");
       await page.evaluate(() => {
         // eslint-disable-next-line unicorn/no-unnecessary-global-this -- Playwright serializes this callback into the browser.
         const channel = new globalThis.BroadcastChannel("fixture-hse-page");
         channel.postMessage("recover");
         channel.close();
       });
-      await panel.getByRole("button", { name: "Повторить" }).click();
+      await retry.click();
       await expect(panel).toBeHidden();
     });
   }
