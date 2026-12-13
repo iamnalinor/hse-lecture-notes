@@ -4,16 +4,16 @@ import { tmpdir } from "node:os";
 
 import {
   bj,
+  bjPackage,
   bjWorkflow,
   cliFailure,
   confirmReleaseSource,
+  exactPackageVersion,
+  sha512,
   validatePackageProof,
   verifyAttestation,
   type BetterJudge,
 } from "./provenance.ts";
-
-const name = "@iamnalinor/better-judge";
-const version = "0.1.0";
 
 export function lockedPackage(
   pkg: { dependencies?: Record<string, string> },
@@ -22,23 +22,27 @@ export function lockedPackage(
     packages?: Record<string, unknown[]>;
   },
 ) {
-  const entry = lock.packages?.[name];
-  if (
-    pkg.dependencies?.[name] !== version ||
-    lock.workspaces?.[""]?.dependencies?.[name] !== version ||
-    entry?.[0] !== `${name}@${version}` ||
-    typeof entry[1] !== "string" ||
-    !/^https:\/\/npm\.pkg\.github\.com\/download\/@iamnalinor\/better-judge\/0\.1\.0\/[a-f0-9]+$/u.test(
-      entry[1],
-    ) ||
-    typeof entry[3] !== "string" ||
-    !/^sha512-[A-Za-z0-9+/]{86}==$/.test(entry[3])
-  ) {
+  const version = pkg?.dependencies?.[bjPackage];
+  if (!exactPackageVersion(version)) {
+    throw new Error(`Проверка web/package.json — для ${bjPackage} требуется точная версия`);
+  }
+  const entry = lock?.packages?.[bjPackage];
+  if (lock?.workspaces?.[""]?.dependencies?.[bjPackage] !== version ||
+      !Array.isArray(entry) || entry[0] !== `${bjPackage}@${version}`) {
     throw new Error(
-      "Проверка web/bun.lock — production требует @iamnalinor/better-judge@0.1.0, точный URL архива GitHub Packages и SHA-512",
+      `Проверка web/bun.lock — версия ${bjPackage} не совпадает с web/package.json (${version})`,
     );
   }
-  return { url: entry[1], integrity: entry[3] };
+  const [, url, , integrity] = entry;
+  const prefix = `https://npm.pkg.github.com/download/${bjPackage}/${version}/`;
+  if (typeof url !== "string" || !url.startsWith(prefix) ||
+      !/^[a-f0-9]+$/u.test(url.slice(prefix.length))) {
+    throw new Error(`Проверка web/bun.lock — неверный URL архива GitHub Packages для ${bjPackage}@${version}`);
+  }
+  if (typeof integrity !== "string" || !sha512.test(integrity)) {
+    throw new Error(`Проверка web/bun.lock — некорректный SHA-512 архива ${bjPackage}@${version}`);
+  }
+  return { version, url, integrity };
 }
 
 async function command(operation: string, args: string[], cwd: string, env = process.env) {
@@ -104,7 +108,7 @@ async function install(temp: string, output: string, bundlePath: string) {
   const proof: BetterJudge = {
     digest: Bun.SHA256.hash(bytes, "hex"),
     integrity,
-    version,
+    version: locked.version,
     release: plan.release,
     source: plan.source,
   };
@@ -124,7 +128,7 @@ async function install(temp: string, output: string, bundlePath: string) {
     web,
   );
   const packed = await Bun.file(join(temp, "package", "package.json")).json();
-  if (packed.name !== name || packed.version !== version) {
+  if (packed.name !== bjPackage || packed.version !== locked.version) {
     throw new Error(
       "Проверка архива Better Judge — имя или версия пакета не совпали с frozen lockfile",
     );
@@ -149,7 +153,7 @@ async function install(temp: string, output: string, bundlePath: string) {
       "--no-dereference",
       "--exclude=node_modules",
       join(temp, "package"),
-      join(web, "node_modules", name),
+      join(web, "node_modules", bjPackage),
     ],
     web,
   );

@@ -1,12 +1,20 @@
+import { Buffer } from "node:buffer";
 import { join } from "node:path";
 import { boundedRead, networkReason } from "./site-fetch.ts";
 
 export const hln = "iamnalinor/hse-lecture-notes";
 export const bj = "iamnalinor/better-judge";
+export const bjPackage = "@iamnalinor/better-judge";
 export const bjWorkflow = ".github/workflows/publish-verified.yml";
 export const pagesWorkflow = ".github/workflows/pages.yml";
 export const sha = /^[a-f0-9]{40}$/u;
 export const sha256 = /^[a-f0-9]{64}$/u;
+export const sha512 = /^sha512-[A-Za-z0-9+/]{85}[AQgw]==$/u;
+const exactVersion = /^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?$/u;
+
+export function exactPackageVersion(value: unknown): value is string {
+	return typeof value === "string" && exactVersion.test(value);
+}
 
 type Verification = {
 	attestation?: { bundle?: unknown };
@@ -107,11 +115,12 @@ export async function verifyAttestation(
 	const operation = `Проверка аттестации ${repo}/${file.split("/").at(-1)}`;
 	if (!sha.test(commit))
 		throw new Error(`${operation} — некорректный SHA выпуска`);
-	if (!Bun.which("gh"))
+	const ghPath = Bun.which("gh", { PATH: process.env["PATH"] });
+	if (!ghPath)
 		throw new Error(`${operation} — GitHub CLI (gh) не установлен`);
 	const gh = Bun.spawn(
 		[
-			"gh",
+			ghPath,
 			"attestation",
 			"verify",
 			file,
@@ -161,17 +170,20 @@ export type BetterJudge = {
 	source: string;
 };
 export function validatePackageProof(proof: BetterJudge) {
-	if (
-		proof?.version !== "0.1.0" ||
-		!sha256.test(proof.digest) ||
-		!/^sha512-[A-Za-z0-9+/]{86}==$/.test(proof.integrity) ||
-		!sha.test(proof.release) ||
-		!sha.test(proof.source) ||
-		proof.release === proof.source
-	) {
-		throw new Error(
-			"Проверка Better Judge — неверная версия или неполные метаданные выпуска 0.1.0",
-		);
+	if (!exactPackageVersion(proof?.version)) {
+		throw new Error("Проверка Better Judge — в метаданных нет точной версии пакета");
+	}
+	if (typeof proof.digest !== "string" || !sha256.test(proof.digest)) {
+		throw new Error("Проверка Better Judge — некорректный SHA-256 архива в метаданных");
+	}
+	if (typeof proof.integrity !== "string" || !sha512.test(proof.integrity)) {
+		throw new Error("Проверка Better Judge — некорректный SHA-512 архива в метаданных");
+	}
+	if (typeof proof.release !== "string" || !sha.test(proof.release)) {
+		throw new Error("Проверка Better Judge — некорректный SHA релиза в метаданных");
+	}
+	if (typeof proof.source !== "string" || !sha.test(proof.source) || proof.release === proof.source) {
+		throw new Error("Проверка Better Judge — требуется отдельный SHA исходников в метаданных");
 	}
 }
 
@@ -184,11 +196,37 @@ export async function confirmReleaseSource(proof: BetterJudge) {
 		`/repos/${bj}/commits/${proof.release}`,
 	);
 	if (
-		release.sha !== proof.release ||
-		release.parents[0]?.sha !== proof.source
+		release?.sha !== proof.release ||
+		release.parents?.[0]?.sha !== proof.source
 	) {
 		throw new Error(
 			"Проверка Better Judge — первый родитель релизного коммита не совпадает с SHA исходников",
+		);
+	}
+}
+
+async function confirmReleaseVersion(proof: BetterJudge) {
+	const resource = "packages/better-judge/package.json";
+	// The package attestation has already bound the archive to this commit.
+	const file = await github<{ type: string; encoding: string; content: string }>(
+		`/repos/${bj}/contents/${resource}?ref=${proof.release}`,
+	);
+	const operation = `Проверка Better Judge — ${resource} в релизном коммите ${proof.release}`;
+	if (file?.type !== "file" || file.encoding !== "base64" || typeof file.content !== "string") {
+		throw new Error(`${operation}: GitHub не вернул содержимое файла в base64`);
+	}
+	let manifest: { name?: unknown; version?: unknown } | null;
+	try {
+		manifest = JSON.parse(Buffer.from(file.content, "base64").toString("utf8"));
+	} catch {
+		throw new Error(`${operation}: некорректный JSON`);
+	}
+	if (manifest?.name !== bjPackage || !exactPackageVersion(manifest.version)) {
+		throw new Error(`${operation}: неверное имя пакета или отсутствует точная версия`);
+	}
+	if (manifest.version !== proof.version) {
+		throw new Error(
+			`${operation}: версия ${manifest.version} не совпадает с версией сборки ${proof.version}`,
 		);
 	}
 }
@@ -223,5 +261,6 @@ export async function verifyPublicPackage(
 		);
 	}
 	await confirmReleaseSource(proof);
+	await confirmReleaseVersion(proof);
 	return `https://api.github.com${url}`;
 }
