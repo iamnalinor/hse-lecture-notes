@@ -24,6 +24,18 @@ export class HsePageHttpError extends Error {
   }
 }
 
+export const hsePageErrorKind = (error: unknown) => {
+  if (error instanceof HsePageHttpError) {
+    if (error.status === 403) {
+      return "forbidden";
+    }
+    if (error.status === 429) {
+      return "rateLimited";
+    }
+  }
+  return isProviderError(error) ? error.kind : "protocol";
+};
+
 export async function readPage(
   { instance, transport }: CatalogContext,
   path: string,
@@ -52,11 +64,15 @@ const readGroupPage = async (context: AdapterContext, path: string, signal: Abor
     signal.throwIfAborted();
     const detail =
       error instanceof HsePageHttpError ? `HTTP ${error.status}` : transportCode(error);
-    const failure =
-      isProviderError(error) && error.kind !== "submitOutcomeUnknown"
-        ? { kind: error.kind, retryable: error.retryable }
-        : ({ kind: "protocol", retryable: false } as const);
-    throw providerError(failure, error, { reason: `HSE ${path} · ${detail}` });
+    const kind = hsePageErrorKind(error);
+    throw providerError(
+      {
+        kind: kind === "submitOutcomeUnknown" ? "protocol" : kind,
+        retryable: isProviderError(error) && error.retryable,
+      },
+      "HSE group page request failed",
+      { reason: `Загрузка результатов · HSE ${path} · ${detail}` },
+    );
   }
 };
 

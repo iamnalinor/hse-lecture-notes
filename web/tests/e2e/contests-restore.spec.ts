@@ -31,6 +31,7 @@ const mockRestore = async (
     | "catalog-timeout"
     | "child"
     | "expired"
+    | "group-http"
     | "http"
     | "timeout"
     | "transport"
@@ -92,7 +93,7 @@ const mockRestore = async (
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript(
-    ({ draft, draftKey, otherAccountKey, pair, snapshotKey }) => {
+    ({ draft, draftKey, login, otherAccountKey, pair, snapshotKey }) => {
       if (
         globalThis.window.top !== globalThis.window ||
         globalThis.sessionStorage.getItem("fixture-account-seeded") !== null
@@ -102,7 +103,7 @@ const mockRestore = async (
       globalThis.sessionStorage.setItem("fixture-account-seeded", "1");
       const snapshot = JSON.stringify({
         pair,
-        user: { id: "1", login: "test-account", displayName: "Test Account" },
+        user: { id: "1", login, displayName: "Test Account" },
       });
       localStorage.setItem(snapshotKey, snapshot);
       localStorage.setItem(otherAccountKey, snapshot);
@@ -111,6 +112,7 @@ const mockRestore = async (
     {
       draft,
       draftKey,
+      login: failure === "group-http" ? "hse2611" : "test-account",
       otherAccountKey,
       pair: session,
       snapshotKey,
@@ -127,6 +129,7 @@ const mockRestore = async (
         const failure = ${JSON.stringify(failure)};
         const privateData = ${JSON.stringify(privateData)};
         const workerReason = ${JSON.stringify(workerReason)};
+        const login = failure === "group-http" ? "hse2611" : "test-account";
         let failed = false;
         self.onmessage = ({ data }) => {
           if (data.type === "init") {
@@ -137,6 +140,7 @@ const mockRestore = async (
           if (failure === "timeout") return;
           const pathname = new URL(url).pathname;
           const isCatalog = pathname === "/hse/";
+          const isGroupFailure = failure === "group-http" && pathname === "/hse/261/";
           if (failure === "catalog-timeout" && isCatalog) {
             self.postMessage({
               type: "error", id, errorKind: "timeout", retryable: true, reason: "timeout"
@@ -163,7 +167,7 @@ const mockRestore = async (
             : failure === "catalog-http" ? isCatalog
             : failure === "http" && action === "user-contests-json" && !failed;
           if (shouldFail) failed = true;
-          const status = shouldFail ? 503 : 200;
+          const status = isGroupFailure ? 403 : shouldFail ? 503 : 200;
           const name = "Fixture contest";
           const expired = failure === "expired" && action === "user-contests-json"
             && new URLSearchParams(requestBody).get("SID") === ${JSON.stringify(session.SID)};
@@ -178,7 +182,8 @@ const mockRestore = async (
               SID: "aaaaaaaaaaaaaaaa",
               EJSID: "bbbbbbbbbbbbbbbb",
               user_id: 1,
-              user_login: "test-account",
+              user_login: login,
+              user_name: "Test Account",
             },
             "contest-status-json": { contest: { id: 1, name, is_started: true }, problems: [] },
             "list-runs-json": { runs: [] },
@@ -188,7 +193,7 @@ const mockRestore = async (
             "/hse/": '<a href="/cgi-bin/new-client?contest_id=1">Fixture contest</a>',
             "main-page": '<div class="main_phrase">Test Account [Fixture contest]: Contest status</div>',
           };
-          const text = shouldFail ? privateData : expired
+          const text = shouldFail || isGroupFailure ? privateData : expired
             ? JSON.stringify({ ok: false, error: { num: 148, symbol: "ERR_INV_SESSION" } })
             : result === undefined
             ? (html[action ?? new URL(url).pathname] ?? '<html lang="ru"><body></body></html>')
@@ -283,10 +288,10 @@ test("restore identifies and copies the child contest status failure", async ({
 });
 
 for (const { failure, summary } of [
-  { failure: "catalog-http", summary: "protocol: HSE /hse/ · HTTP 503" },
+  { failure: "catalog-http", summary: "protocol: Загрузка каталога · HSE /hse/ · HTTP 503" },
   {
     failure: "catalog-timeout",
-    summary: "timeout: HSE /hse/ · timeout (8000 ms)",
+    summary: "timeout: Загрузка каталога · HSE /hse/ · timeout (8000 ms)",
   },
 ] as const) {
   test(`shows and copies catalog ${failure} diagnostics`, async ({ page }, testInfo) => {
@@ -386,4 +391,26 @@ test("a confirmed expired session goes straight to the login form with the direc
     await page.evaluate((key) => globalThis.localStorage.getItem(key), snapshotKey),
   ).toBeNull();
   await expectLoginDestination(page);
+});
+
+test("the HSE group results screen shows and copies HTTP 403 under the header", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockRestore(page, "group-http", { path: "/ejudge/1/standings" });
+  const panel = await expectDiagnostic(
+    page,
+    "forbidden: Загрузка результатов · HSE /hse/261/ · HTTP 403",
+  );
+  await expect(panel.getByRole("heading", { name: "Доступ запрещён" })).toBeVisible();
+  const panelBounds = await panel.boundingBox();
+  const header = await page.locator("[data-site-header]").boundingBox();
+  if (panelBounds === null || header === null) {
+    throw new Error("Missing the results error panel or header");
+  }
+  expect(panelBounds.y + panelBounds.height / 2).toBeCloseTo(
+    (header.y + header.height + 844) / 2,
+    0,
+  );
+  expect(await page.evaluate(() => globalThis.document.documentElement.scrollWidth)).toBe(390);
 });
