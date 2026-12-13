@@ -180,7 +180,7 @@ describe("HSE adapter", () => {
     });
     const view = adapter.decorate(session, context);
     expect(await view.status()).toMatchObject({
-      title: "Массивы",
+      title: "Тестовый контест",
       problems: [{ id: "33", shortName: "10" }],
     });
     expect((await view.statement(problemId("33"))).body).toBe(output);
@@ -190,6 +190,8 @@ describe("HSE adapter", () => {
     });
     expect((await view.statement(problemId("33"))).body).toBe("<h3>Важное условие</h3>");
     await view.status();
+    expect(requestPaths()).toEqual([]);
+    await expect(adapter.loadTitle(ref, context.transport)).resolves.toBe("Массивы");
     expect(requestPaths()).toEqual(["/hse/"]);
   });
 
@@ -274,7 +276,7 @@ describe("HSE adapter", () => {
 
     expect(decorated.variant).toBeUndefined();
     await decorated.status();
-    expect(requestPaths()).toEqual(["/hse/"]);
+    expect(requestPaths()).toEqual([]);
   });
 
   test("propagates cancellation and can try again", async () => {

@@ -2,6 +2,7 @@ import type {
   AdapterContext,
   CatalogContext,
   ContestCatalogFeature,
+  ContestRef,
   ContestSession,
   ContestSummary,
   InstanceRef,
@@ -211,7 +212,7 @@ export function createHseAdapter({ logger = defaultLogger, testOrigin }: Adapter
       },
     }),
     decorate: (session: ContestSession, context: AdapterContext): ContestSession => {
-      const displayed = displaySession(session, (signal) => titles(context, signal));
+      const displayed = displaySession(session);
       const candidates = groupCandidatesFromLogin(context.user.login);
       if (candidates === null) {
         return displayed;
@@ -234,6 +235,13 @@ export function createHseAdapter({ logger = defaultLogger, testOrigin }: Adapter
     },
   } satisfies SiteAdapter;
   return Object.assign(adapter, {
+    loadTitle: async (
+      { instance, contestId }: ContestRef,
+      transport: CatalogContext["transport"],
+      signal?: AbortSignal,
+    ) =>
+      (await titles({ instance, transport }, signal)).find(({ ref }) => ref.contestId === contestId)
+        ?.title ?? null,
     isGroupExpired: (instance: InstanceRef, user: UserIdentity) =>
       groups.get(groupKey(instance.origin, user))?.isExpired() ?? false,
   });

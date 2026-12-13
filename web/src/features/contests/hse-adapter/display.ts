@@ -1,7 +1,6 @@
 import {
   assumeSanitizedHtml,
   type ContestSession,
-  type ContestSummary,
   type ProblemSummary,
   type Statement,
 } from "@iamnalinor/better-judge/contract";
@@ -32,10 +31,7 @@ function withoutDuplicate(statement: Statement, problem?: ProblemSummary): State
   return { ...statement, body: assumeSanitizedHtml(body) };
 }
 
-export function displaySession(
-  session: ContestSession,
-  catalog: (signal?: AbortSignal) => Promise<readonly ContestSummary[]>,
-): ContestSession {
+export function displaySession(session: ContestSession): ContestSession {
   const originals = new Map<string, ProblemSummary>();
   const { catalogStatus } = session;
   const displayed: ContestSession = {
@@ -54,15 +50,13 @@ export function displaySession(
       },
     }),
     status: async (signal) => {
-      const [status, titles] = await Promise.all([session.status(signal), catalog(signal)]);
-      const entry = titles.find(({ ref }) => ref.contestId === status.ref.contestId);
+      const status = await session.status(signal);
       for (const problem of status.problems) {
         originals.set(problem.id, problem);
       }
       return {
         ...status,
         showScores: false,
-        title: entry?.title ?? status.title,
         problems: status.problems.map((problem) => label(problem)),
       };
     },

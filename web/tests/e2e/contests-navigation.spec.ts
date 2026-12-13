@@ -47,7 +47,12 @@ if (env["PLAYWRIGHT_BASE_URL"] === "http://localhost:4181" && env["BJ_DOCKER_LOG
   });
 }
 
-async function mockContestHeader(page: Page, shouldHoldEntry = false, hasVariant = false) {
+async function mockContestHeader(
+  page: Page,
+  shouldHoldEntry = false,
+  hasVariant = false,
+  shouldHoldCatalog = false,
+) {
   await mockSiteData(page);
   await mockChat(page);
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -76,7 +81,6 @@ async function mockContestHeader(page: Page, shouldHoldEntry = false, hasVariant
           "contest-status-json": { contest: { id, name, is_started: true }, problems: ${hasVariant} ? [problem] : [] },
           ...(${hasVariant} && {
             "problem-status-json": { problem, problem_status: { is_viewable: true } },
-            "problem-statement-json": { problem, statement: "<p>Fixture statement</p>" },
             "list-runs-json": { runs: [] },
           }),
         };
@@ -89,11 +93,14 @@ async function mockContestHeader(page: Page, shouldHoldEntry = false, hasVariant
           if (${hasVariant} && url.pathname.startsWith("/hse/") && url.pathname !== "/hse/") {
             await fetch("/__fixture/contest-variant");
           }
+          if (${shouldHoldCatalog} && url.pathname === "/hse/") await fetch("/__fixture/public-catalog");
           const result = replies[action];
-          const text = result
+          const text = action === "problem-statement-json"
+            ? "<p>Fixture statement</p>"
+            : result
             ? JSON.stringify({ ok: true, result })
             : url.pathname === "/hse/"
-              ? '<a href="/cgi-bin/new-client?contest_id=2">BJ Minimal</a>'
+              ? '<a href="/cgi-bin/new-client?contest_id=2">${shouldHoldCatalog ? "Published contest" : "BJ Minimal"}</a>'
               : '<div class="main_phrase">Test Account [BJ Minimal]: Contest status</div>';
           const headers = [["content-type", result ? "application/json" : "text/html"]];
           self.postMessage({ type: "response", id: data.id, status: 200, url: data.url, headers, body: new TextEncoder().encode(text).buffer });
@@ -331,4 +338,31 @@ test("the site mark leaves eJudge before the optional study plan arrives", async
   }
   await page.goBack();
   await expect(page.getByRole("button", { name: "Войти", exact: true })).toBeVisible();
+});
+
+test("opens a known statement before the public catalog updates its breadcrumb", async ({
+  page,
+}, testInfo) => {
+  await mockContestHeader(page, false, true, true);
+  await page.route("**/__fixture/contest-variant", async (route) => {
+    await route.fulfill({ status: 204 });
+  });
+  const catalog = Promise.withResolvers<void>();
+  await page.route("**/__fixture/public-catalog", async (route) => {
+    await catalog.promise;
+    await route.fulfill({ status: 204 });
+  });
+  try {
+    await page.goto("/ejudge/2/1");
+    const statement = page.getByText("Fixture statement", { exact: true });
+    await expect(statement).toBeVisible();
+    await expect(page.getByRole("link", { name: "2 · BJ Minimal" })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath("statement-before-catalog.png") });
+    catalog.resolve();
+    await expect(page.getByRole("link", { name: "2 · Published contest" })).toBeVisible();
+    await expect(statement).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath("statement-after-catalog.png") });
+  } finally {
+    catalog.resolve();
+  }
 });
