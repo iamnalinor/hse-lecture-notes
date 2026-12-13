@@ -42,10 +42,10 @@ export const UpdateBanner = () => {
               Мы кое-что поменяли. Перезагрузи, чтобы увидеть изменения
               {isUpdating && <span className="sr-only"> (загружается новая версия)</span>}
             </span>
-            {/* The idle margin holds the spinner's 14px and its 8px gap outside the button. */}
+            {/* Reserve half of the spinner and gap (14px + 8px) on each side while idle. */}
             <button
               aria-busy={isUpdating}
-              className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-md bg-brand px-4 py-1.5 font-semibold text-white hover:opacity-90 disabled:cursor-wait disabled:opacity-75 aria-[busy=false]:ms-5.5"
+              className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-md bg-brand px-4 py-1.5 font-semibold text-white hover:opacity-90 disabled:cursor-wait disabled:opacity-75 aria-[busy=false]:mx-2.75"
               disabled={isUpdating}
               onClick={applyUpdate}
               tabIndex={isReady ? 0 : -1}

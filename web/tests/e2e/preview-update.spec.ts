@@ -22,17 +22,19 @@ const bannerGeometry = async (button: Locator) =>
     const { bottom, left, right, top, width } = control.getBoundingClientRect();
     const header = control.ownerDocument.querySelector("[data-top-bar-row]");
     const rowBounds = row.getBoundingClientRect();
+    const spinner = control.querySelector(':scope > span[aria-hidden="true"]');
     return {
       button: { bottom, left, right, top, width },
       headerTop: header?.getBoundingClientRect().top,
       label: readLines(label),
       message: readLines(message),
-      rowCenter: rowBounds.x + rowBounds.width / 2,
+      rowRight: rowBounds.right,
+      spinnerLeft: spinner?.getBoundingClientRect().left,
     };
   });
 
 for (const width of [320, 390, 1440]) {
-  test(`${String(width)} px: the update control stays in place while waiting for the worker`, async ({
+  test(`${String(width)} px: the update control keeps its center while waiting for the worker`, async ({
     page,
   }, info) => {
     await page.setViewportSize({ width, height: 900 });
@@ -81,22 +83,27 @@ for (const width of [320, 390, 1440]) {
       path: info.outputPath("updating.png"),
     });
 
-    const [label] = before.label;
-    const [firstLine] = before.message;
-    if (label === undefined || firstLine === undefined) {
+    const [idleLabel] = before.label;
+    const [loadingLabel] = during.label;
+    const { spinnerLeft } = during;
+    if (idleLabel === undefined || loadingLabel === undefined || spinnerLeft === undefined) {
       throw new Error("Missing update banner text geometry");
     }
+    const buttonCenter = (before.button.left + before.button.right) / 2;
+    const loadingContentCenter = (spinnerLeft + loadingLabel.x + loadingLabel.width) / 2;
     expect.soft(before.label).toHaveLength(1);
-    expect
-      .soft(label.x + label.width / 2)
-      .toBeCloseTo(before.button.left + before.button.width / 2, 0);
-    expect.soft((firstLine.x + before.button.right) / 2).toBeCloseTo(before.rowCenter, 0);
+    expect.soft(during.label).toHaveLength(1);
+    expect.soft(idleLabel.x + idleLabel.width / 2).toBeCloseTo(buttonCenter, 0);
+    expect.soft(before.button.width - idleLabel.width).toBeCloseTo(32, 0);
+    expect.soft(loadingContentCenter).toBeCloseTo(buttonCenter, 0);
     expect.soft(during.message).toEqual(before.message);
-    expect.soft(during.label).toEqual(before.label);
-    expect.soft(during.button.right).toBe(before.button.right);
+    expect.soft(before.button.left - during.button.left).toBe(11);
+    expect.soft(during.button.right - before.button.right).toBe(11);
+    const messageRight = Math.max(...during.message.map((line) => line.x + line.width));
+    expect.soft(during.button.left - messageRight).toBeGreaterThanOrEqual(16);
+    expect.soft(during.rowRight - during.button.right).toBeGreaterThanOrEqual(16);
     expect.soft(during.button.top).toBe(before.button.top);
     expect.soft(during.button.bottom).toBe(before.button.bottom);
     expect.soft(during.headerTop).toBe(before.headerTop);
-    expect(before.button.left - during.button.left).toBe(22);
   });
 }
