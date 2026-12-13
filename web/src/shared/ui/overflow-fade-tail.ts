@@ -1,23 +1,39 @@
+const FADE_WORD = "fadeWord";
+
 type HiddenWord = { readonly value: string; readonly highlighted: boolean };
+
+const wordBelow = (range: Range, content: Text, bottom: number): string | undefined => {
+  for (const word of content.data.matchAll(/\S+/gu)) {
+    range.setStart(content, word.index);
+    range.setEnd(content, word.index + word[0].length);
+    const first = range.getClientRects()[0];
+    if (first !== undefined && (first.top + first.bottom) / 2 >= bottom) {
+      return word[0];
+    }
+  }
+  return undefined;
+};
+
+const inlineWord = (child: ChildNode, range: Range, bottom: number): HiddenWord | undefined => {
+  const isHighlighted = child instanceof HTMLElement && child.tagName === "MARK";
+  const content = isHighlighted ? child.firstChild : child;
+  const value = content instanceof Text ? wordBelow(range, content, bottom) : undefined;
+  return value === undefined ? undefined : { highlighted: isHighlighted, value };
+};
 
 const firstHiddenWord = (text: HTMLElement, bottom: number): HiddenWord | undefined => {
   const range = document.createRange();
   for (const child of text.childNodes) {
-    const highlighted = child instanceof HTMLElement && child.tagName === "MARK";
-    const content = highlighted ? child.firstChild : child;
-    if (!(content instanceof Text)) {
-      if (child instanceof HTMLElement && child.getBoundingClientRect().top >= bottom) {
-        return undefined;
-      }
-      continue;
+    const word = inlineWord(child, range, bottom);
+    if (word !== undefined) {
+      return word;
     }
-    for (const word of content.data.matchAll(/\S+/gu)) {
-      range.setStart(content, word.index);
-      range.setEnd(content, word.index + word[0].length);
-      const first = range.getClientRects()[0];
-      if (first !== undefined && (first.top + first.bottom) / 2 >= bottom) {
-        return { value: word[0], highlighted };
-      }
+    if (
+      child instanceof HTMLElement &&
+      child.tagName !== "MARK" &&
+      child.getBoundingClientRect().top >= bottom
+    ) {
+      return undefined;
     }
   }
   return undefined;
@@ -28,15 +44,15 @@ export const fillFadeTail = (
   text: HTMLElement,
   edge: { readonly bottom: number; readonly end: number; readonly width: number },
 ): number => {
+  const { dataset } = tail;
   const { bottom, end, width } = edge;
   const word = width - end >= 8 ? firstHiddenWord(text, bottom) : undefined;
   if (word === undefined) {
-    tail.removeAttribute("data-fade-word");
+    Reflect.deleteProperty(dataset, FADE_WORD);
     return end;
   }
-  const { dataset, style } = tail;
-  dataset["fadeWord"] = word.value;
+  dataset[FADE_WORD] = word.value;
   tail.toggleAttribute("data-fade-highlighted", word.highlighted);
-  style.insetInlineStart = `calc(${String(end)}px + 0.25em)`;
+  tail.style.setProperty("inset-inline-start", `calc(${String(end)}px + 0.25em)`);
   return width;
 };
