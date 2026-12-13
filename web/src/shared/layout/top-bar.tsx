@@ -78,7 +78,7 @@ const BjLink = ({ isContestOpen }: { readonly isContestOpen: boolean }) => (
       /
     </span>
     <Link
-      className="hit-44 relative flex min-h-11 flex-none items-center gap-2 text-[18px] leading-none font-bold tracking-[-0.01em] text-ink no-underline transition-opacity hover:opacity-75"
+      className="hit-44 relative flex min-h-11 flex-none items-center gap-2.5 text-[18px] leading-none font-bold tracking-[-0.01em] text-ink no-underline transition-opacity hover:opacity-75"
       data-morph="brand"
       title="Все контесты"
       to={paths.contests()}

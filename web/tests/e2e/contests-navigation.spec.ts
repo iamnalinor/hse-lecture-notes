@@ -4,6 +4,8 @@ import { env } from "node:process";
 import { mockChat } from "./support/chat.ts";
 import { mockSiteData } from "./support/site-data.ts";
 
+test.use({ serviceWorkers: "block" });
+
 test("the contest header closes chat and restores the notes header on Back", async ({ page }) => {
   await mockSiteData(page);
   await mockChat(page);
@@ -49,7 +51,12 @@ if (env["PLAYWRIGHT_BASE_URL"] === "http://localhost:4181" && env["BJ_DOCKER_LOG
 
 async function mockContestHeader(
   page: Page,
-  { hasVariant = false, shouldHoldCatalog = false, shouldHoldEntry = false } = {},
+  {
+    hasVariant = false,
+    shouldHoldCatalog = false,
+    shouldHoldEntry = false,
+    title = "BJ Minimal",
+  } = {},
 ) {
   await mockSiteData(page);
   await mockChat(page);
@@ -64,12 +71,12 @@ async function mockContestHeader(
     );
   }, hasVariant);
   await page.route(
-    /(?:\/wsproxy\/worker\.ts|\/assets\/worker-[^/]+\.js)(?:\?|$)/u,
+    /(?:\/wsproxy\/worker\.ts|\/assets\/(?:bj\/)?worker-[^/]+\.js)(?:\?|$)/u,
     async (route) => {
       await route.fulfill({
         contentType: "application/javascript",
         body: `
-        const name = "BJ Minimal";
+        const name = ${JSON.stringify(title)};
         const id = 2;
         const login = ${hasVariant} ? "hse2611" : "test-account";
         const problem = { id: 1, short_name: "01-7", long_name: "Fixture task" };
@@ -98,7 +105,7 @@ async function mockContestHeader(
             : result
             ? JSON.stringify({ ok: true, result })
             : url.pathname === "/hse/"
-              ? '<a href="/cgi-bin/new-client?contest_id=2">${shouldHoldCatalog ? "Published contest" : "BJ Minimal"}</a>'
+              ? '<a href="/cgi-bin/new-client?contest_id=2">' + (${shouldHoldCatalog} ? 'Published contest' : name) + '</a>'
               : '<div class="main_phrase">Test Account [BJ Minimal]: Contest status</div>';
           const headers = [["content-type", result ? "application/json" : "text/html"]];
           self.postMessage({ type: "response", id: data.id, status: 200, url: data.url, headers, body: new TextEncoder().encode(text).buffer });
@@ -227,21 +234,29 @@ test("the mobile task placeholders stay visible until the variant tasks arrive",
   try {
     await page.goto("/ejudge/2/1");
     const strip = page.getByRole("navigation", { name: "Задачи" });
-    const bars = page.locator("[data-contest-task-strip-placeholder] > div:visible");
-    await expect(bars).toHaveCount(3);
-    const bounds = await Promise.all([0, 1, 2].map((index) => bars.nth(index).boundingBox()));
-    const stripBounds = await page.locator("[data-contest-task-strip-placeholder]").boundingBox();
+    const shell = page.locator("[data-contest-task-strip-placeholder]");
+    const row = shell.locator(":scope > div");
+    const geometry = async () =>
+      await row.evaluate((element) => {
+        const { top, right } = element.getBoundingClientRect();
+        const bars = [...element.children]
+          .map((child) => child.getBoundingClientRect())
+          .filter((bar) => bar.top === top);
+        return { bars: bars.length, remaining: right - (bars.at(-1)?.right ?? 0) };
+      });
+    await expect(shell).toBeVisible();
+    const before = await geometry();
+    expect(before.bars).toBeGreaterThan(3);
+    expect(before.remaining).toBeCloseTo(0, 0);
+    const stripBounds = await shell.boundingBox();
     entry.resolve(true);
     await expect(strip).toBeVisible();
     await expect(strip.getByRole("button")).toHaveCount(0);
-    await expect(bars).toHaveCount(3);
-    expect(await Promise.all([0, 1, 2].map((index) => bars.nth(index).boundingBox()))).toEqual(
-      bounds,
-    );
+    expect(await geometry()).toEqual(before);
     expect(await strip.boundingBox()).toEqual(stripBounds);
     variant.resolve(true);
     await expect(strip.getByRole("button")).toHaveCount(1);
-    await expect(bars).toHaveCount(0);
+    await expect(shell).toHaveCount(0);
     expect(await strip.boundingBox()).toEqual(stripBounds);
   } finally {
     entry.resolve(true);
@@ -261,7 +276,7 @@ test("the contest breadcrumb and both logos keep their own styles and links", as
   const slash = header.locator('[data-morph="slash"]');
   await expect(crumb).toHaveAttribute("href", "/ejudge/2");
   await expect(crumb).toHaveCSS("font-weight", "600");
-  await expect(crumb).toHaveCSS("text-overflow", "ellipsis");
+  await expect(crumb.locator(":scope > span")).toHaveCSS("mask-image", "none");
   await expect(site).toHaveAttribute("href", "/");
   await expect(judge).toHaveAttribute("href", /\/ejudge\/?$/u);
 
@@ -292,8 +307,22 @@ test("the contest breadcrumb and both logos keep their own styles and links", as
 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(crumb).toBeVisible();
-  await expect(crumb).toHaveCSS("text-overflow", "ellipsis");
+  await expect(crumb.getByText("2 ·", { exact: true })).toBeHidden();
+  await expect(crumb.locator(":scope > span")).toHaveCSS("mask-image", "none");
   await expect(crumb).toHaveAttribute("href", "/ejudge/2");
+});
+
+test("the contest breadcrumb fades only a clipped name", async ({ page }) => {
+  const title = "Длинное название контеста по алгоритмам и алгоритмическим языкам";
+  await mockContestHeader(page, { title });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/ejudge/2");
+  const crumb = page.getByRole("link", { name: `2 · ${title}`, exact: true });
+  const box = crumb.locator(":scope > span");
+  await expect(crumb).toHaveAttribute("title", `2 · ${title}`);
+  await expect(box).toHaveCSS("mask-image", /linear-gradient/u);
+  await page.setViewportSize({ width: 1920, height: 900 });
+  await expect(box).toHaveCSS("mask-image", "none");
 });
 
 test("phones keep the course entry without an eJudge button in the header", async ({ page }) => {

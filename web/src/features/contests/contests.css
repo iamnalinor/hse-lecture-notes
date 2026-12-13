@@ -18,7 +18,7 @@
     min-height: 58px;
   }
 
-  /* The workspace owns the strip. Draw the three bars over its empty loading state. */
+  /* The workspace owns the strip. Draw the bars over its empty loading state. */
   [data-contest-workspace]:has(> [data-contest-task-strip-placeholder]):has(
     > main > nav:first-child:empty + article[data-bj-statement]
   ) {

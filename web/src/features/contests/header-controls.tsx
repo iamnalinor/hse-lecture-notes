@@ -8,7 +8,7 @@ import {
   useContestStatusQuery,
 } from "@iamnalinor/better-judge/ui";
 import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, useLayoutEffect } from "react";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 
 import { HeaderItem } from "#web/shared/layout/header-item.tsx";
@@ -42,17 +42,47 @@ export const contestIdOf = (pathname: string): string | undefined => {
 
 const Crumb = ({ contestId, title }: { readonly contestId: string; readonly title: string }) => {
   const Link = contestRouter.Link;
+  const textBoxRef = useRef<HTMLSpanElement>(null);
+  const titleTextRef = useRef<HTMLSpanElement>(null);
+  const fullName = `${contestId} · ${title}`;
+  useLayoutEffect(() => {
+    const box = textBoxRef.current;
+    const text = titleTextRef.current;
+    if (box === null || text === null) {
+      return;
+    }
+    const measure = () => {
+      box.toggleAttribute("data-overflowing", text.scrollWidth > box.clientWidth);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(box);
+    observer.observe(text);
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
   return (
-    <HeaderItem className="flex min-w-0 items-center gap-2.5" name="crumb">
+    <HeaderItem className="flex min-w-0 items-center gap-3 pl-0.5" name="crumb">
       <span aria-hidden="true" className="hidden text-subhead text-faint @5xl:inline">
         /
       </span>
       <span className="flex min-w-0 items-baseline gap-2 text-subhead">
         <Link
-          className="min-w-0 truncate rounded-md font-semibold text-ink transition-opacity hover:opacity-75"
+          aria-label={fullName}
+          className="min-w-0 rounded-md font-semibold text-ink transition-opacity hover:opacity-75"
+          title={fullName}
           to={contestHref.problem(contestRouter.basePath, contestId)}
         >
-          {contestId} · {title}
+          <span
+            className="block overflow-hidden data-overflowing:mask-[linear-gradient(to_right,black,black_calc(100%-1.25rem),transparent)]"
+            ref={textBoxRef}
+          >
+            <span className="inline-block whitespace-nowrap" ref={titleTextRef}>
+              <span className="max-md:hidden">{contestId} · </span>
+              {title}
+            </span>
+          </span>
         </Link>
         <ContestProgressBadge contestId={contestId} />
       </span>

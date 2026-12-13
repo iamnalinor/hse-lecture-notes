@@ -19,9 +19,11 @@ export const TaskStripSkeleton = () => (
     className="flex items-center gap-1 rounded-lg border border-rule bg-card px-3 min-[1024px]:hidden"
     data-contest-task-strip-placeholder=""
   >
-    {[44, 52, 48].map((width) => (
-      <div className={`h-8 ${bar}`} key={width} style={{ width }} />
-    ))}
+    <div className="grid h-8 w-full grid-cols-[repeat(auto-fill,minmax(40px,1fr))] gap-x-1 overflow-hidden">
+      {Array.from({ length: 24 }, (_, index) => (
+        <div className={`h-8 ${bar}`} key={index} />
+      ))}
+    </div>
   </div>
 );
 
