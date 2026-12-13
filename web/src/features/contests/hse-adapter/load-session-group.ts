@@ -9,6 +9,7 @@ import {
 import { awaitWithSignal } from "#web/api/chat/abort.ts";
 
 import { transportCode } from "../diagnostic-details.ts";
+import { retryAfterHint } from "../retry-after.ts";
 import { type GroupPage, parseGroupPage } from "./parse-group-page.ts";
 
 export type AdapterLogger = Pick<Logger, "warn">;
@@ -17,10 +18,12 @@ type Page = { readonly document: Document; readonly url: URL };
 
 export class HsePageHttpError extends Error {
   readonly status: number;
+  readonly retryAfter: string | undefined;
 
-  constructor(status: number) {
+  constructor(status: number, retryAfter?: string) {
     super(`HSE page request failed with HTTP ${status}.`);
     this.status = status;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -46,7 +49,7 @@ export async function readPage(
   const response = await transport.send({ method: "GET", url: url.href, timeoutMs: 8000 }, signal);
   signal?.throwIfAborted();
   if (response.status < 200 || response.status >= 300) {
-    throw new HsePageHttpError(response.status);
+    throw new HsePageHttpError(response.status, retryAfterHint(response));
   }
   const html = await response.text();
   signal?.throwIfAborted();
@@ -63,7 +66,11 @@ const readGroupPage = async (context: AdapterContext, path: string, signal: Abor
   } catch (error) {
     signal.throwIfAborted();
     const detail =
-      error instanceof HsePageHttpError ? `HTTP ${error.status}` : transportCode(error);
+      error instanceof HsePageHttpError
+        ? [`HTTP ${String(error.status)}`, error.retryAfter]
+            .filter((part) => part !== undefined)
+            .join(" · ")
+        : transportCode(error);
     const kind = hsePageErrorKind(error);
     throw providerError(
       {

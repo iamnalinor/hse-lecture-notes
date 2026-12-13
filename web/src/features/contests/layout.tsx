@@ -16,6 +16,7 @@ import { warmupChatWidgets } from "#web/api/chat/widgets.ts";
 import { isCredentialField } from "#web/domain/credential-redaction.ts";
 import { paths } from "#web/domain/paths.ts";
 import { captchaHooks } from "#web/shared/captcha/captcha-hooks.ts";
+import { RotateCwIcon } from "#web/shared/ui/icons.tsx";
 
 import { contestRouter, getContestRuntime } from "./app.ts";
 import { ContestEntrySkeleton } from "./entry-loading.tsx";
@@ -103,6 +104,16 @@ export const Component = () => {
           actions={
             <>
               <Button
+                onClick={() => {
+                  setRestore({ phase: "loading" });
+                  setAttempt((value) => value + 1);
+                }}
+                variant="secondary"
+              >
+                <RotateCwIcon />
+                Повторить
+              </Button>
+              <Button
                 onClick={async () => {
                   await navigate(restoreLoginUrl(location), { replace: true });
                   runtime.continueToLogin();
@@ -111,15 +122,6 @@ export const Component = () => {
                 variant="primary"
               >
                 Войти заново
-              </Button>
-              <Button
-                onClick={() => {
-                  setRestore({ phase: "loading" });
-                  setAttempt((value) => value + 1);
-                }}
-                variant="secondary"
-              >
-                Повторить
               </Button>
             </>
           }

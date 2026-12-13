@@ -45,7 +45,9 @@ test("a chat chunk that is blocked shows a centered failure, and the retry opens
   await expect(failure).toContainText(FAILURE);
   await expect(failure).toContainText("Проверь подключение и попробуй еще раз");
   await page.unroute(CHAT_CHUNK);
-  await failure.getByRole("button", { name: "Повторить" }).click();
+  const retry = failure.getByRole("button", { name: "Повторить", exact: true });
+  await expect(retry.locator("svg")).toHaveAttribute("aria-hidden", "true");
+  await retry.click();
   await expect(page.getByRole("textbox", { name: "Сообщение в чат" })).toBeVisible();
   await expect(page.getByText(FAILURE)).toBeHidden();
 });

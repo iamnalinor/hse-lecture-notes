@@ -1,7 +1,7 @@
 import { redactCredentialFields } from "../domain/credential-redaction.ts";
 
 export const alertCopyFailure = (resource: string, reason: string): void => {
-  globalThis.alert(`Не удалось скопировать\nКопирование · ${resource} · ${reason}`);
+  globalThis.alert(`Не удалось скопировать\n${resource} · ${reason}`);
 };
 
 export const selectCopyText = (node: HTMLElement): void => {

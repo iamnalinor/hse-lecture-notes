@@ -2,20 +2,15 @@ import { type JSX, useMemo } from "react";
 
 import { type ChatMessage, toPlainCopyText } from "#web/domain/chat/model.ts";
 import { paths } from "#web/domain/paths.ts";
+import { RotateCwIcon } from "#web/shared/ui/icons.tsx";
 
 import { useCopyFeedback } from "../copy-feedback.tsx";
 import { AlertIcon, CheckIcon, CopyIcon, RetryIcon } from "../icons.tsx";
 import { isMaterialLink } from "./markdown-parse.ts";
 import { ChatMarkdown, InlineTeX, MessageMaterialPathContext } from "./markdown.tsx";
 import { ChatQuoteCard } from "./quote-card.tsx";
+import { RetryAnswerButton } from "./retry-answer-button.tsx";
 import { ChatStepsBlock } from "./steps.tsx";
-
-const RetryAnswerButton = ({ onRetry }: { readonly onRetry: () => void }) => (
-  <button className="ai-btn ai-btn-2" onClick={onRetry} type="button">
-    <RetryIcon />
-    Повторить
-  </button>
-);
 
 type FootActionsProps = {
   readonly isStopped: boolean;
@@ -130,7 +125,14 @@ const UserMessageView = ({
               }}
               type="button"
             >
-              {message.errorMessage === null ? "Повторить" : "Редактировать"}
+              {message.errorMessage === null ? (
+                <span className="inline-flex items-center gap-1">
+                  <RotateCwIcon />
+                  Повторить
+                </span>
+              ) : (
+                "Редактировать"
+              )}
             </button>
           )}
         </div>
@@ -175,7 +177,7 @@ const MessageError = ({
           Повторяем…
         </button>
       ) : (
-        canRetry && <RetryAnswerButton onRetry={onRetry} />
+        canRetry && <RetryAnswerButton isFailure onRetry={onRetry} />
       )}
     </div>
   );
