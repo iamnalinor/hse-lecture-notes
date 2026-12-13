@@ -13,15 +13,15 @@ import { useLocation, useNavigate } from "react-router";
 
 import { getChatEnvConfig } from "#web/api/chat/http.ts";
 import { warmupChatWidgets } from "#web/api/chat/widgets.ts";
+import { isCredentialField } from "#web/domain/credential-redaction.ts";
 import { paths } from "#web/domain/paths.ts";
 import { captchaHooks } from "#web/shared/captcha/captcha-hooks.ts";
 
 import { contestRouter, getContestRuntime } from "./app.ts";
 import { ContestEntrySkeleton } from "./entry-loading.tsx";
-import { contestIdOf, HeaderControls } from "./header-controls.tsx";
 import "./contests.css";
+import { contestIdOf, HeaderControls } from "./header-controls.tsx";
 import { ScreenSkeleton } from "./loading.tsx";
-import { isCredentialField } from "./local-diagnostic.ts";
 import { StandingsOutlet } from "./standings-outlet.tsx";
 
 const LOGIN = `${paths.contests()}login`;
