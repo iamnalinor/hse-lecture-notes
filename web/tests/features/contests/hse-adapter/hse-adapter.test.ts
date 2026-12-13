@@ -3,6 +3,7 @@ import {
   assumeSanitizedHtml,
   type ContestSession,
   problemId,
+  providerError,
   type ProblemSummary,
   runId,
 } from "@iamnalinor/better-judge/contract";
@@ -365,7 +366,9 @@ describe("HSE adapter", () => {
   test("rejects a failed public catalog request with its HTTP status", async () => {
     const { adapter, context, logger } = setup({ "/hse/": { status: 503 } });
 
-    await expect(adapter.catalog(context).load()).rejects.toMatchObject({ status: 503 });
+    await expect(adapter.catalog(context).load()).rejects.toThrow(
+      "protocol (HSE /hse/ · HTTP 503)",
+    );
     expect(logger.warn.mock.calls).toEqual([["Unable to load the HSE stream catalog."]]);
   });
 
@@ -373,7 +376,7 @@ describe("HSE adapter", () => {
     const { adapter, context } = setup({ "/hse/": new Error(user.login) });
 
     await expect(adapter.catalog(context).load()).rejects.toThrow(
-      "Unable to load the HSE stream catalog.",
+      "protocol (HSE /hse/ · Безопасная диагностика ошибки недоступна)",
     );
   });
 
@@ -593,3 +596,19 @@ test("opts HSE into verdict labels while leaving judge scores on the original da
   await expect(session.runs()).resolves.toEqual([run]);
   await expect(session.run()).resolves.toEqual(run);
 });
+
+test.each([
+  { kind: "timeout", detail: { timeoutMs: 8000 }, diagnostic: "timeout (8000 ms)" },
+  { kind: "forbidden", detail: { httpStatus: 403 }, diagnostic: "forbidden (HTTP 403)" },
+] as const)(
+  "preserves the safe $kind detail of a catalog failure",
+  async ({ kind, detail, diagnostic }) => {
+    const failure = providerError({ kind, retryable: true }, "fixture-secret", detail);
+    const { adapter, context } = setup({ "/hse/": failure });
+    await expect(adapter.catalog(context).load()).rejects.toMatchObject({
+      kind,
+      retryable: false,
+      message: `${kind} (HSE /hse/ · ${diagnostic})`,
+    });
+  },
+);

@@ -6,7 +6,10 @@ import { mockSiteData } from "./support/site-data.ts";
 const privateData = "fixture-secret@example.test password=fixture-pass int main() {}";
 const session = { SID: "0123456789abcdef", EJSID: "abcdef0123456789" };
 
-const mockRestore = async (page: Page, failure: "child" | "http" | "timeout" | "transport") => {
+const mockRestore = async (
+  page: Page,
+  failure: "catalog-http" | "catalog-timeout" | "child" | "http" | "timeout" | "transport",
+) => {
   await mockSiteData(page);
   await mockChat(page);
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -41,6 +44,13 @@ const mockRestore = async (page: Page, failure: "child" | "http" | "timeout" | "
           if (data.type !== "send") return;
           const { id, url } = data;
           if (failure === "timeout") return;
+          const isCatalog = new URL(url).pathname === "/hse/";
+          if (failure === "catalog-timeout" && isCatalog) {
+            self.postMessage({
+              type: "error", id, errorKind: "timeout", retryable: true, reason: "timeout"
+            });
+            return;
+          }
           if (failure === "transport") {
             self.postMessage({
               type: "error", id, errorKind: "offline", retryable: false, curlCode: 60, reason: "curl_60"
@@ -51,7 +61,8 @@ const mockRestore = async (page: Page, failure: "child" | "http" | "timeout" | "
           const action = new URLSearchParams(requestBody).get("action");
           const shouldFail = failure === "child"
             ? action === "contest-status-json"
-            : action === "user-contests-json" && !failed;
+            : failure === "catalog-http" ? isCatalog
+            : failure === "http" && action === "user-contests-json" && !failed;
           if (shouldFail) failed = true;
           const status = shouldFail ? 503 : 200;
           const name = "Fixture contest";
@@ -87,7 +98,7 @@ const mockRestore = async (page: Page, failure: "child" | "http" | "timeout" | "
 };
 
 const expectDiagnostic = async (page: Page, summary: string) => {
-  const panel = page.getByRole("alert").filter({ hasText: "Не удалось восстановить вход" });
+  const panel = page.getByRole("alert").filter({ hasText: summary });
   await expect(panel.getByText(summary, { exact: true })).toBeVisible({ timeout: 20_000 });
   await panel.getByRole("button", { name: "Скопировать ошибку" }).click();
   const clipboard = await page.evaluate(
@@ -157,3 +168,14 @@ test("restore identifies and copies the child contest status failure", async ({
   );
   await page.screenshot({ path: testInfo.outputPath("restore-child-http.png") });
 });
+
+for (const { failure, summary } of [
+  { failure: "catalog-http", summary: "protocol: HSE /hse/ · HTTP 503" },
+  { failure: "catalog-timeout", summary: "timeout: HSE /hse/ · timeout (8000 ms)" },
+] as const) {
+  test("shows and copies catalog " + failure + " diagnostics", async ({ page }, testInfo) => {
+    await mockRestore(page, failure);
+    await expectDiagnostic(page, summary);
+    await page.screenshot({ path: testInfo.outputPath("catalog-" + failure + ".png") });
+  });
+}
