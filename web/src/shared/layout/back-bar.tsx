@@ -3,6 +3,7 @@ import { NavigationType, useLocation, useNavigate, useNavigationType } from "rea
 
 import { BackStateSchema, documentBackLabel } from "#web/domain/navigation.ts";
 import { isOtherPage } from "#web/domain/paths.ts";
+import { ArrowLeftIcon } from "#web/shared/ui/icons.tsx";
 import { OverflowFade } from "#web/shared/ui/overflow-fade.tsx";
 import { useBrowserValue } from "#web/shared/ui/use-browser-value.ts";
 
@@ -58,7 +59,7 @@ export const BackBar = () => {
           }}
           type="button"
         >
-          <span aria-hidden="true">←</span>
+          <ArrowLeftIcon size={13} />
           <OverflowFade>
             Назад: <b className="font-semibold">{label}</b>
           </OverflowFade>
