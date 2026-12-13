@@ -42,7 +42,7 @@ test("older messages load in place without moving the reader away from the previ
     });
   });
   await page.goto("/");
-  await openSavedChat(page);
+  await openSavedChat(page, "История");
   const more = page.getByRole("button", { name: "Показать предыдущие сообщения" });
   await expect(more).toBeAttached();
   await page.keyboard.press("Escape");

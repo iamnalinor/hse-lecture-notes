@@ -82,7 +82,7 @@ test("long inline formulas in quotes and answers can scroll without moving the m
     source.textContent = "Блок конспекта";
     ownerDocument.body.append(source);
   });
-  await openSavedChat(page);
+  await openSavedChat(page, "Формулы");
   const sourceButton = page.getByTitle("Показать в конспекте");
   const quote = page.locator(".ai-quote-txt");
   const quoteFormula = quote.locator(".math-inline");

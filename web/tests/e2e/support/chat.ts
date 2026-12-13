@@ -44,14 +44,17 @@ export const relayCookie = {
 const RELAY_API = "http://127.0.0.1:8787";
 
 /** A visit opens a new chat; the saved conversation is one click away, in history. */
-export const openSavedChat = async (page: Page): Promise<Locator> => {
+export const openSavedChat = async (
+  page: Page,
+  title: string = thread.generatedTitle,
+): Promise<Locator> => {
   await page.getByTitle("Чат с ИИ").click();
   const input = page.getByRole("textbox", { name: "Сообщение в чат" });
   await expect(input).toBeVisible();
   await page.getByRole("button", { name: "История чатов" }).click();
   await page
     .getByRole("group", { name: "История чатов" })
-    .getByRole("button", { name: thread.generatedTitle })
+    .getByRole("button", { name: title })
     .click();
   return input;
 };

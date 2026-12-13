@@ -42,9 +42,82 @@ test("a visit opens a new chat, and the saved conversation stays in history", as
   ).toBeVisible();
 });
 
+test("a visit opens the latest chat when its answer is still running", async ({ page }) => {
+  await mockChat(page);
+  const now = Date.now();
+  const runningThread = {
+    id: "t",
+    title: "Производная",
+    generatedTitle: "Производная",
+    createdAt: now,
+    updatedAt: now,
+    messages: [
+      {
+        id: "u",
+        seq: 1,
+        role: "user",
+        status: "done",
+        page: { course: "", docId: "" },
+        contentTex: userQuestion,
+        quote: null,
+        steps: [],
+        runId: "r",
+        createdAt: now,
+        updatedAt: now,
+        errorMessage: null,
+      },
+      {
+        id: "a",
+        seq: 2,
+        role: "assistant",
+        status: "running",
+        page: { course: "", docId: "" },
+        contentTex: "",
+        quote: null,
+        steps: [],
+        runId: "r",
+        createdAt: now,
+        updatedAt: now,
+        errorMessage: null,
+        suggestion: null,
+      },
+    ],
+  };
+  await page.route("**/v1/thread?**", (route) =>
+    route.fulfill({
+      status: 200,
+      headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" },
+      json: {
+        thread: runningThread,
+        threads: [runningThread],
+        hasMore: false,
+        requestedThreadMissing: false,
+      },
+    }),
+  );
+  await page.route("**/v1/runs/**", (route) =>
+    route.fulfill({
+      status: 200,
+      headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" },
+      json: {
+        runId: "r",
+        threadId: "t",
+        assistantMessageId: "a",
+        expiresAt: now + 3_600_000,
+        status: "running",
+      },
+    }),
+  );
+  await openChat(page);
+  await expect(page.locator(".ai-user")).toHaveCount(1);
+  await expect(page.getByText(userQuestion)).toBeVisible();
+});
+
 test("suggestion fits on mobile and Tab accepts it without sending", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const mock = await mockChat(page);
+  await page.goto("/");
+  await expect(page.locator("[data-page]")).toBeVisible();
   const input = await openSavedChat(page);
   expect(await input.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
   await input.focus();
@@ -93,6 +166,8 @@ test.describe("touch composer", () => {
     page,
   }) => {
     await mockChat(page);
+    await page.goto("/");
+    await expect(page.locator("[data-page]")).toBeVisible();
     const input = await openSavedChat(page);
     await input.evaluate((el) => {
       el.setAttribute("placeholder", "а как его быстро считать");
