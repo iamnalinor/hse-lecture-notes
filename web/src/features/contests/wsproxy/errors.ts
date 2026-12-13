@@ -1,5 +1,6 @@
 import { AllowanceHttpError } from "#web/api/chat/allowance-rate-limit.ts";
 
+import { exceptionText, withLocalDetail } from "../local-diagnostic.ts";
 import {
   createAbortError,
   isAbortError,
@@ -91,6 +92,7 @@ export type WorkerErrorFrame = {
   readonly errorKind: "abort" | "offline" | "protocol" | "timeout";
   readonly retryable: boolean;
   readonly reason: string;
+  readonly diagnostic?: string | undefined;
   readonly timeoutMs?: number;
 };
 
@@ -105,9 +107,12 @@ export const errorFromWorkerFrame = (frame: WorkerErrorFrame): DOMException | Pr
       frame.timeoutMs === undefined ? { reason: frame.reason } : { timeoutMs: frame.timeoutMs },
     );
   }
-  return providerError({ kind: frame.errorKind, retryable: frame.retryable }, frame.reason, {
-    reason: frame.reason,
-  });
+  return withLocalDetail(
+    providerError({ kind: frame.errorKind, retryable: frame.retryable }, frame.reason, {
+      reason: frame.reason,
+    }),
+    frame.diagnostic,
+  );
 };
 
 const classifyHookMessage = (message: string) => {
@@ -164,5 +169,8 @@ export const mapHookError = (
       { httpStatus: error.status },
     );
   }
-  return providerError({ kind, retryable }, cause, { reason });
+  return withLocalDetail(
+    providerError({ kind, retryable }, cause, { reason }),
+    exceptionText(error),
+  );
 };

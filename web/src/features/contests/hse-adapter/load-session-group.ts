@@ -8,7 +8,7 @@ import {
 
 import { awaitWithSignal } from "#web/api/chat/abort.ts";
 
-import { transportMessage } from "../diagnostic-details.ts";
+import { transportCode } from "../diagnostic-details.ts";
 import { type GroupPage, parseGroupPage } from "./parse-group-page.ts";
 
 export type AdapterLogger = Pick<Logger, "warn">;
@@ -51,7 +51,7 @@ const readGroupPage = async (context: AdapterContext, path: string, signal: Abor
   } catch (error) {
     signal.throwIfAborted();
     const detail =
-      error instanceof HsePageHttpError ? `HTTP ${error.status}` : transportMessage(error);
+      error instanceof HsePageHttpError ? `HTTP ${error.status}` : transportCode(error);
     const failure =
       isProviderError(error) && error.kind !== "submitOutcomeUnknown"
         ? { kind: error.kind, retryable: error.retryable }

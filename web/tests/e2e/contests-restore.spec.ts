@@ -5,15 +5,34 @@ import { mockSiteData } from "./support/site-data.ts";
 
 const privateData = "fixture-secret@example.test password=fixture-pass int main() {}";
 const session = { SID: "0123456789abcdef", EJSID: "abcdef0123456789" };
+const fixtureContact = "Примеров, notice@example.test";
+const fixtureSecrets = [
+  "fixture-form-pass",
+  "fixture-sid",
+  "fixture-token",
+  "fixture-cookie",
+  "fixture-auth",
+];
+const browserReason = `Браузер прервал проверку профиля ${fixtureContact} · password=${fixtureSecrets[0]} · Сверка TLS`;
+const workerReason = `Канал чтения для ${fixtureContact} закрыт · пароль="${fixtureSecrets[0]}"&SID=${fixtureSecrets[1]} · EJSID=${session.EJSID} · JWT sessionToken=${fixtureSecrets[2]} · Cookie: sid=${fixtureSecrets[3]}; other=cookie-payload · Authorization: Bearer ${fixtureSecrets[4]} · Повтор после сбоя ${session.SID}`;
 
 const mockRestore = async (
   page: Page,
-  failure: "catalog-http" | "catalog-timeout" | "child" | "http" | "timeout" | "transport",
+  failure:
+    | "browser"
+    | "catalog-http"
+    | "catalog-timeout"
+    | "child"
+    | "http"
+    | "timeout"
+    | "transport"
+    | "worker-details",
   allowanceStatus?: number,
 ) => {
   await mockSiteData(page);
-  await mockChat(page, allowanceStatus === undefined ? {} : { visitor: "guest" });
-  if (allowanceStatus !== undefined) {
+  const shouldCheckAllowance = allowanceStatus !== undefined || failure === "browser";
+  await mockChat(page, shouldCheckAllowance ? { visitor: "guest" } : {});
+  if (shouldCheckAllowance) {
     await page.route("https://challenges.cloudflare.com/**", async (route) => {
       await route.fulfill({
         contentType: "application/javascript",
@@ -31,6 +50,20 @@ const mockRestore = async (
           };`,
       });
     });
+  }
+  if (failure === "browser") {
+    await page.addInitScript((reason) => {
+      const fetch = globalThis.fetch.bind(globalThis);
+      const intercept: typeof globalThis.fetch = async (input, init) => {
+        if (typeof input === "string" && input.endsWith("/v1/allowance")) {
+          throw new TypeError(reason);
+        }
+        return await fetch(input, init);
+      };
+      Object.defineProperty(globalThis, "fetch", { configurable: true, value: intercept });
+    }, browserReason);
+  }
+  if (allowanceStatus !== undefined) {
     await page.route("http://127.0.0.1:8787/v1/allowance", async (route) => {
       const headers = {
         "access-control-allow-credentials": "true",
@@ -69,6 +102,7 @@ const mockRestore = async (
         body: `
         const failure = ${JSON.stringify(failure)};
         const privateData = ${JSON.stringify(privateData)};
+        const workerReason = ${JSON.stringify(workerReason)};
         let failed = false;
         self.onmessage = ({ data }) => {
           if (data.type === "init") {
@@ -81,6 +115,13 @@ const mockRestore = async (
           if (failure === "catalog-timeout" && isCatalog) {
             self.postMessage({
               type: "error", id, errorKind: "timeout", retryable: true, reason: "timeout"
+            });
+            return;
+          }
+          if (failure === "worker-details") {
+            self.postMessage({
+              type: "error", id, errorKind: "offline", retryable: false,
+              reason: "transport_error", curlCode: null, diagnostic: workerReason
             });
             return;
           }
@@ -145,6 +186,8 @@ const expectDiagnostic = async (page: Page, summary: string) => {
     session.SID,
     session.EJSID,
     "fixture-url-secret",
+    "cookie-payload",
+    ...fixtureSecrets,
   ]) {
     expect(visible).not.toContain(secret);
     expect(clipboard).not.toContain(secret);
@@ -226,5 +269,28 @@ for (const [status, kind] of [
       `eJudge /cgi-bin/new-register · user-contests-json · ${kind} (POST /v1/allowance · HTTP ${String(status)})`,
     );
     await page.screenshot({ path: testInfo.outputPath(`allowance-${String(status)}.png`) });
+  });
+}
+
+const localCases = [
+  {
+    failure: "browser",
+    reason: `Браузер прервал проверку профиля ${fixtureContact} · password=[скрыто] · Сверка TLS`,
+  },
+  {
+    failure: "worker-details",
+    reason: `Канал чтения для ${fixtureContact} закрыт · пароль=[скрыто]&SID=[скрыто] · EJSID=[скрыто] · JWT sessionToken=[скрыто] · Cookie: [скрыто] · Authorization: [скрыто] · Повтор после сбоя [скрыто]`,
+  },
+] as const;
+for (const { failure, reason } of localCases) {
+  test(`restore copies the ${failure} reason with credential fields removed`, async ({
+    page,
+  }, testInfo) => {
+    await mockRestore(page, failure);
+    await expectDiagnostic(
+      page,
+      `eJudge /cgi-bin/new-register · user-contests-json · offline (${reason})`,
+    );
+    await page.screenshot({ path: testInfo.outputPath(`restore-${failure}.png`) });
   });
 }

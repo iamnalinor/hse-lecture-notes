@@ -1,3 +1,4 @@
+import { withLocalDetail } from "../local-diagnostic.ts";
 import { createAbortError, type Logger, providerError, type RecycleOptions } from "./contract.ts";
 import { errorFromWorkerFrame } from "./errors.ts";
 import {
@@ -137,7 +138,7 @@ export class WorkerBridgeClient {
         return;
       }
       case "initError": {
-        this.fail(message.reason, false);
+        this.fail(message.reason, false, message.diagnostic);
         return;
       }
       case "response": {
@@ -177,16 +178,20 @@ export class WorkerBridgeClient {
         errorKind: message.errorKind,
         retryable: message.retryable,
         reason: message.reason,
+        diagnostic: message.diagnostic,
         ...(message.errorKind === "timeout" && { timeoutMs: pending.timeoutMs }),
       }),
     );
   }
 
-  private fail(reason: string, isRetryable: boolean): void {
+  private fail(reason: string, isRetryable: boolean, diagnostic?: string): void {
     if (this.isFailed) {
       return;
     }
-    const error = providerError({ kind: "offline", retryable: isRetryable }, reason, { reason });
+    const error = withLocalDetail(
+      providerError({ kind: "offline", retryable: isRetryable }, reason, { reason }),
+      diagnostic,
+    );
     this.failure = error;
     this.rejectReady(error);
     this.onFailed(this);

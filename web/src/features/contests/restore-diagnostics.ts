@@ -7,20 +7,20 @@ import { createEjudgeProvider } from "@iamnalinor/better-judge/provider-ejudge";
 
 import { browserMessage, transportMessage } from "./diagnostic-details.ts";
 
-const TRUSTED_JUDGE_CAUSES = new Set<unknown>([
-  "judge rejected request",
-  "invalid registration reply",
-  "password change required",
-]);
-const judgeMessage = (error: unknown): string => {
+const judgeMessage = (error: unknown, status?: number): string => {
   if (!isProviderError(error)) {
     return browserMessage(error);
   }
-  // These messages are fixed by the provider after decoding eJudge's response.
-  if (TRUSTED_JUDGE_CAUSES.has(error.cause)) {
-    return error.userMessage ?? error.kind;
+  if (error.userMessage !== undefined) {
+    return browserMessage(error.userMessage);
   }
-  return error.kind;
+  if (error.cause === "invalid reply") {
+    return "Некорректный ответ eJudge";
+  }
+  // HTTP already has its own field in the restore summary.
+  return status !== undefined && error.message === `${error.kind} (HTTP ${String(status)})`
+    ? error.kind
+    : transportMessage(error);
 };
 
 const RESTORE_ENDPOINTS = new Set(["/cgi-bin/new-client", "/cgi-bin/new-register"]);
@@ -40,9 +40,8 @@ const requestLabel = ({ body, url }: Parameters<Transport["send"]>[0]): string =
 type RequestDiagnostic = { readonly label: string; failure?: string; status?: number };
 
 const restoreSummary = (error: unknown, request: RequestDiagnostic | undefined): string => {
-  const isTransportFailure = isProviderError(error) && error.cause === "transport failure";
-  const message = (isTransportFailure ? request?.failure : undefined) ?? judgeMessage(error);
   const status = request?.status;
+  const message = request?.failure ?? judgeMessage(error, status);
   const http = status === undefined ? "" : ` · HTTP ${String(status)}`;
   return `${request?.label ?? "eJudge"}${http} · ${message}`;
 };
@@ -72,13 +71,13 @@ export const createProviderWithRestoreDiagnostics = (
           try {
             return await response.text();
           } catch (error) {
-            diagnostic.failure = transportMessage(error);
+            diagnostic.failure = transportMessage(error, request);
             throw error;
           }
         },
       };
     } catch (error) {
-      diagnostic.failure = transportMessage(error);
+      diagnostic.failure = transportMessage(error, request);
       throw error;
     }
   };

@@ -16,7 +16,7 @@ import {
 
 import { awaitWithSignal } from "#web/api/chat/abort.ts";
 
-import { transportMessage } from "../diagnostic-details.ts";
+import { transportCode } from "../diagnostic-details.ts";
 import { assignmentNumber, displaySession } from "./display.ts";
 import { groupCandidatesFromLogin } from "./group-from-login.ts";
 import {
@@ -61,9 +61,7 @@ function streamCatalog(context: CatalogContext, logger: AdapterLogger): ContestC
         logger.warn(message);
         const kind = isProviderError(error) ? error.kind : "protocol";
         const detail =
-          error instanceof HsePageHttpError
-            ? `HTTP ${String(error.status)}`
-            : transportMessage(error);
+          error instanceof HsePageHttpError ? `HTTP ${String(error.status)}` : transportCode(error);
         throw providerError({ kind, retryable: false }, "HSE catalog request failed", {
           reason: `HSE /hse/ · ${detail}`,
         });
