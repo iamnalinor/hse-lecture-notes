@@ -6,7 +6,7 @@
 [data-overflow-fade]:not([data-fade-lines]) {
   white-space: nowrap;
 }
-[data-overflow-fade] > span {
+[data-overflow-fade] > [data-fade-text] {
   display: inline-block;
 }
 [data-overflow-fade][data-overflowing] {
@@ -28,7 +28,7 @@
   max-block-size: var(--overflow-fade-height, calc(var(--overflow-fade-lines) * 1lh));
   overflow-wrap: anywhere;
 }
-[data-overflow-fade][data-fade-lines] > span {
+[data-overflow-fade][data-fade-lines] > [data-fade-text] {
   display: block;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: var(--overflow-fade-lines);
@@ -37,4 +37,33 @@
   mask:
     linear-gradient(black, black) top / 100% calc(100% - 1lh) no-repeat,
     var(--overflow-fade-gradient) bottom / 100% 1lh no-repeat;
+}
+
+[data-overflow-fade]:has(> [data-fade-tail]) {
+  position: relative;
+}
+
+[data-fade-tail] {
+  display: none;
+}
+
+[data-fade-tail][data-fade-word] {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-end: 0;
+  display: block;
+  overflow: hidden;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+[data-fade-tail][data-fade-word]::before {
+  content: attr(data-fade-word);
+}
+
+[data-fade-tail][data-fade-highlighted]::before {
+  padding-inline: 1px;
+  border-radius: 0.125rem;
+  background: var(--color-def-soft);
+  color: var(--color-ink);
 }
