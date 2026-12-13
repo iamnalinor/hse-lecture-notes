@@ -19,6 +19,7 @@ const WorkspaceShell = ({ children }: { readonly children?: React.ReactNode }) =
       ))}
     </div>
     <div className="min-w-0 rounded-xl border border-rule bg-card">
+      <div aria-hidden="true" className="h-11 border-b border-rule" />
       {children ?? <div className={`m-5 h-5 w-2/3 ${bar}`} />}
     </div>
     <div className="hidden grid-rows-[60%_1fr] gap-2 lg:grid">

@@ -47,7 +47,7 @@ if (env["PLAYWRIGHT_BASE_URL"] === "http://localhost:4181" && env["BJ_DOCKER_LOG
   });
 }
 
-async function mockContestHeader(page: Page) {
+async function mockContestHeader(page: Page, shouldHoldEntry = false) {
   await mockSiteData(page);
   await mockChat(page);
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -73,11 +73,12 @@ async function mockContestHeader(page: Page) {
           "enter-contest-json": { contest_id: id, SID: "cccccccccccccccc", EJSID: "dddddddddddddddd", user_id: 1, user_login: "test-account" },
           "contest-status-json": { contest: { id, name, is_started: true }, problems: [] },
         };
-        self.onmessage = ({ data }) => {
+        self.onmessage = async ({ data }) => {
           if (data.type === "init") self.postMessage({ type: "ready" });
           if (data.type !== "send") return;
           const url = new URL(data.url);
           const action = new URLSearchParams(data.body === null ? "" : new TextDecoder().decode(data.body)).get("action");
+          if (${shouldHoldEntry} && action === "enter-contest-json") await fetch("/__fixture/contest-entry");
           const result = replies[action];
           const text = result
             ? JSON.stringify({ ok: true, result })
@@ -92,6 +93,30 @@ async function mockContestHeader(page: Page) {
     },
   );
 }
+
+test("the desktop statement placeholder leaves room for its workspace tabs", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockContestHeader(page, true);
+  const release = Promise.withResolvers<boolean>();
+  await page.route("**/__fixture/contest-entry", async (route) => {
+    await release.promise;
+    await route.fulfill({ status: 204 });
+  });
+  try {
+    await page.goto("/ejudge/2");
+    const loading = page.getByRole("status", { name: "Загрузка условия" });
+    await expect(loading).toBeVisible();
+    const initialY = (await loading.boundingBox())?.y;
+    expect(initialY).toBeDefined();
+    release.resolve(true);
+    const workspace = page.locator("article[data-bj-statement]");
+    await expect(workspace.getByRole("tab", { name: "Описание" })).toBeVisible();
+    await expect(workspace.getByRole("status", { name: "Загрузка условия" })).toBeVisible();
+    expect((await loading.boundingBox())?.y).toBe(initialY);
+  } finally {
+    release.resolve(true);
+  }
+});
 
 test("the contest breadcrumb and both logos keep their own styles and links", async ({
   page,
