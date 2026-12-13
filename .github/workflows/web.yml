@@ -73,3 +73,55 @@ jobs:
             web/playwright-report/
             web/test-results/
           retention-days: 7
+
+  contests-e2e:
+    name: Contests E2E (eJudge ${{ matrix.version }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ["3.14.0", "3.10.3"]
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-web
+      - run: bunx playwright install --with-deps chromium
+
+      # The image is private: the login is skipped while the secrets are empty, so a public image still works.
+      - name: Log in to GHCR
+        if: ${{ secrets.GHCR_PULL_TOKEN != '' }}
+        env:
+          GHCR_USER: ${{ secrets.GHCR_USER }}
+          GHCR_PULL_TOKEN: ${{ secrets.GHCR_PULL_TOKEN }}
+        run: |
+          docker login ghcr.io --username "$GHCR_USER" --password-stdin <<< "$GHCR_PULL_TOKEN"
+      - run: |
+          docker pull "ghcr.io/${GITHUB_REPOSITORY_OWNER}/better-judge-ejudge:${{ matrix.version }}"
+          docker tag "ghcr.io/${GITHUB_REPOSITORY_OWNER}/better-judge-ejudge:${{ matrix.version }}" \
+            "better-judge-ejudge:${{ matrix.version }}"
+
+      - run: bun run build
+        env:
+          VITE_CONTESTS_EJUDGE_ORIGIN: http://lvh.me:18081
+          VITE_CHAT_API_URL: https://chat.example.test
+          VITE_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
+          VITE_TELEGRAM_CLIENT_ID: "1"
+      - run: bun run test:e2e:contests
+        env:
+          STAND_EJUDGE_IMAGE: better-judge-ejudge:${{ matrix.version }}
+          STAND_EJUDGE_PORT: 18081
+          STAND_API_PORT: 8787
+          STAND_SITE_PORT: 5173
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: contests-e2e-report-${{ matrix.version }}
+          path: |
+            web/playwright-report/contests-live/
+            web/test-results/contests-live/
+            web/.cache/contests-e2e/
+            web/.cache/contests-stand/
+          retention-days: 7

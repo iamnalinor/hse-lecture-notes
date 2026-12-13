@@ -1,0 +1,36 @@
+import { expect, test } from "@playwright/test";
+
+import { mockSiteData } from "../support/site-data.ts";
+
+/**
+Better Judge and Monaco ship only in the `assets/bj/` directory (`vite.config.ts` keeps the directory name
+stable while file hashes change), the runner and libcurl in `bj/runner/` and `bj/curl/`.
+*/
+const BETTER_JUDGE_CHUNK = /\/assets\/bj\/|\/bj\/(?:runner|curl)\/|libcurl|monaco/u;
+
+test.describe(() => {
+  test.use({ serviceWorkers: "block" });
+
+  test("hovering the contests entry starts loading Better Judge code before any click", async ({
+    page,
+  }) => {
+    const requested: string[] = [];
+    page.on("request", (request) => {
+      requested.push(request.url());
+    });
+    await mockSiteData(page);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    const entry = page.locator("[data-contests-link]");
+    await expect(entry).toBeVisible();
+    const beforeHover = requested.filter((url) => BETTER_JUDGE_CHUNK.test(url));
+    expect(beforeHover, "Better Judge loaded before any hover").toEqual([]);
+
+    // The waiter goes first: the preload request can complete within the hover call itself.
+    const chunk = page.waitForRequest((request) => BETTER_JUDGE_CHUNK.test(request.url()), {
+      timeout: 20_000,
+    });
+    await entry.hover();
+    await chunk;
+  });
+});

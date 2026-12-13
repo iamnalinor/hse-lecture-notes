@@ -1,0 +1,16 @@
+# Values for a local stand: `cp .dev.vars.example .dev.vars`, then `bunx wrangler dev --local` (or `bun run dev:contests`
+# from web/, which passes the same values as `--var` flags). None of these is a production secret; the site works
+# against a local Docker eJudge through the relay (`web/README.md`, section "Раздел контестов с локальным eJudge").
+# Cloudflare's documented Turnstile test pair: the widget passes by itself, siteverify answers hostname example.com.
+
+ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+EJUDGE_RELAY_TARGETS=lvh.me:18081
+TURNSTILE_EXPECTED_HOSTNAMES=localhost,127.0.0.1,example.com
+TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
+
+ALLOWANCE_JWT_SECRET=stand-allowance-secret-not-for-production
+BROWSER_TOKEN_SECRET=stand-browser-secret-not-for-production
+
+# Not used by the relay or the allowance route; required by the Worker's secret checks.
+OPENAI_API_KEY=stand-unused
+TELEGRAM_CLIENT_ID=1

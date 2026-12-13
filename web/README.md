@@ -47,6 +47,10 @@ bun add --exact /tmp/better-judge.tgz
 
 Тест гидратации запускается на собранном сайте: `bun run build && bunx vite preview --port 4174`, затем `PLAYWRIGHT_BASE_URL=http://127.0.0.1:4174/<BASE_PATH>/ bun run test:e2e -- hydration`.
 
+### Живые E2E контестов через релей (`test:e2e:contests`)
+
+`bun run test:e2e:contests` гоняет сквозные браузерные тесты раздела контестов по настоящей цепочке: браузер → сайт → релей (`wrangler dev --local` из `backend/`) → Docker eJudge. Стенд поднимает `global-setup` каталога `tests/e2e/contests-live/`: сам `bun run dev:contests` (образ задаёт `STAND_EJUDGE_IMAGE`, по умолчанию `better-judge-ejudge:3.14.0`; вторая версия — `:3.10.3`), плюс статический preview собранного сайта (`STAND_PREVIEW_PORT`, по умолчанию 4175) для проверок лекций и lazy-границ. `global-teardown` гасит только то, что сам поднял; уже работающий стенд переиспользуется, если его контейнер собран из того же образа. Порты — те же `STAND_*`, что у `dev:contests`; сценарию лимитов нужны ещё свободные `STAND_LIMITS_API_PORT` и `STAND_LIMITS_SITE_PORT` (по умолчанию 8787→8788 и 5173→5174 заняты стендом): он поднимает отдельные релей с прод-лимитами и сайт. Спеки — `tests/e2e/contests-live/*.spec.ts`, данные пользователей и контестов — копия seed-манифеста Better Judge в `tests/e2e/contests-live/ejudge-seed.json`. Обычный `bun run test:e2e` этот каталог пропускает и Docker не требует. В CI — job `contests-e2e` в `.github/workflows/web.yml`, матрица по двум версиям eJudge; значения переменных стенда для `backend` — в `backend/.dev.vars.example`.
+
 ## Тесты и конфигурация
 
 `tests/` повторяет дерево `src/`: unit- и интеграционные тесты лежат отдельно от исходников, общие фикстуры — в `tests/support/`. `tests/e2e/` запускается отдельной командой `bun run test:e2e`; перед первым запуском — `bunx playwright install chromium`. В CI браузерный набор выполняется отдельной задачей. Сбой сохраняет HTML-отчет и trace в GitHub Actions artifacts; локальные `playwright-report/` и `test-results/` не коммитятся.

@@ -1,0 +1,65 @@
+import { expect, test } from "@playwright/test";
+
+import { loginContestAccount } from "./support/login.ts";
+import { seedContest } from "./support/seed.ts";
+
+// The seeded solution for problem A ("A+B"): the same source the Better Judge stand tests submit.
+const SOLUTION_C =
+  '#include <stdio.h>\nint main(void) { int a, b; scanf("%d%d", &a, &b); printf("%d\\n", a + b); }';
+
+test("bj-alice signs in, opens a seeded task and gets the OK verdict without a reload", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await loginContestAccount(page);
+  // `performance.timeOrigin` is unique per document load and survives in-page navigation only.
+  const documentOrigin = async (): Promise<number> =>
+    await page.evaluate(() => globalThis.performance.timeOrigin);
+  const originAtLogin = await documentOrigin();
+
+  const full = seedContest("BJ Full");
+  const header = page.locator("header[data-header-mode=contests]");
+  await page.getByRole("link", { name: full.name, exact: true }).click();
+  const contestPath = (): string => new URL(page.url()).pathname;
+  await expect
+    .poll(
+      () =>
+        contestPath() === `/ejudge/${full.id}` || contestPath().startsWith(`/ejudge/${full.id}/`),
+    )
+    .toBe(true);
+
+  // Inside the contest the section's header slot shows the contest tabs and the account menu.
+  await expect(header.getByRole("navigation").first()).toBeVisible({ timeout: 30_000 });
+  await expect(header.getByText("bj-alice").first()).toBeVisible();
+
+  // Every seeded problem of the contest is reachable from the workspace's task list.
+  const taskList = page.getByRole("complementary", { name: "Задачи" });
+  for (const problem of full.problems) {
+    // The accessible name grows a verdict chip after submissions; the problem name stays a unique part.
+    await expect(taskList.getByRole("button", { name: problem.name })).toBeVisible({
+      timeout: 30_000,
+    });
+  }
+  const task = full.problems[0];
+  if (task === undefined) {
+    throw new Error("the seeded contest has no problems");
+  }
+  await taskList.getByRole("button", { name: task.name }).click();
+
+  const editor = page.locator(".monaco-editor .view-lines");
+  await expect(editor).toBeVisible({ timeout: 60_000 });
+  await editor.click();
+  // The editor may hold a template or a draft: replace its whole content with the seeded solution.
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.insertText(SOLUTION_C);
+
+  await page.getByRole("button", { name: "Отправить", exact: true }).click();
+
+  // eJudge judges through the relay; the verdict arrives in the open page, no reload in between.
+  await page.getByRole("tab", { name: /Посылки/u }).click();
+  const runsPanel = page.getByRole("tabpanel", { name: /Посылки/u });
+  await expect(runsPanel.getByText("OK", { exact: true }).first()).toBeVisible({
+    timeout: 120_000,
+  });
+  expect(await documentOrigin(), "the page survived until the verdict").toBe(originAtLogin);
+});
