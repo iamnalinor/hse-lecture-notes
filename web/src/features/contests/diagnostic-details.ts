@@ -16,7 +16,8 @@ const TRANSPORT_CODES = new Set([
   "worker_message_error",
   "worker_not_ready",
 ]);
-const NUMERIC_TRANSPORT_DETAIL = /^(?:curl_[1-9]\d{0,2}|\d{1,6} ms|HTTP [1-5]\d{2})$/u;
+const NUMERIC_TRANSPORT_DETAIL =
+  /^(?:curl_[1-9]\d{0,2}|\d{1,6} ms|(?:POST \/v1\/allowance · )?HTTP [1-5]\d{2})$/u;
 const BROWSER_MESSAGE = new Set([
   "Failed to fetch",
   "Load failed",

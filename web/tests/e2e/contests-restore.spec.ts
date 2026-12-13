@@ -9,9 +9,42 @@ const session = { SID: "0123456789abcdef", EJSID: "abcdef0123456789" };
 const mockRestore = async (
   page: Page,
   failure: "catalog-http" | "catalog-timeout" | "child" | "http" | "timeout" | "transport",
+  allowanceStatus?: number,
 ) => {
   await mockSiteData(page);
-  await mockChat(page);
+  await mockChat(page, allowanceStatus === undefined ? {} : { visitor: "guest" });
+  if (allowanceStatus !== undefined) {
+    await page.route("https://challenges.cloudflare.com/**", async (route) => {
+      await route.fulfill({
+        contentType: "application/javascript",
+        body: `
+          let onToken;
+          const deliver = () => queueMicrotask(() => onToken("fixture-turnstile-token"));
+          window.turnstile = {
+            ready: callback => callback(),
+            render: (_element, options) => {
+              onToken = options.callback;
+              deliver();
+              return "fixture";
+            },
+            execute: () => {}, reset: deliver, remove: () => {}
+          };`,
+      });
+    });
+    await page.route("http://127.0.0.1:8787/v1/allowance", async (route) => {
+      const headers = {
+        "access-control-allow-credentials": "true",
+        "access-control-allow-headers": "content-type",
+        "access-control-allow-methods": "POST,OPTIONS",
+        "access-control-allow-origin": route.request().headers()["origin"] ?? "*",
+      };
+      await route.fulfill(
+        route.request().method() === "OPTIONS"
+          ? { status: 204, headers }
+          : { status: allowanceStatus, headers, json: { message: privateData } },
+      );
+    });
+  }
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript(
@@ -173,9 +206,25 @@ for (const { failure, summary } of [
   { failure: "catalog-http", summary: "protocol: HSE /hse/ · HTTP 503" },
   { failure: "catalog-timeout", summary: "timeout: HSE /hse/ · timeout (8000 ms)" },
 ] as const) {
-  test("shows and copies catalog " + failure + " diagnostics", async ({ page }, testInfo) => {
+  test(`shows and copies catalog ${failure} diagnostics`, async ({ page }, testInfo) => {
     await mockRestore(page, failure);
     await expectDiagnostic(page, summary);
-    await page.screenshot({ path: testInfo.outputPath("catalog-" + failure + ".png") });
+    await page.screenshot({ path: testInfo.outputPath(`catalog-${failure}.png`) });
+  });
+}
+
+for (const [status, kind] of [
+  [401, "offline"],
+  [403, "forbidden"],
+  [429, "rateLimited"],
+  [503, "offline"],
+] as const) {
+  test(`shows and copies the allowance HTTP ${String(status)}`, async ({ page }, testInfo) => {
+    await mockRestore(page, "http", status);
+    await expectDiagnostic(
+      page,
+      `eJudge /cgi-bin/new-register · user-contests-json · ${kind} (POST /v1/allowance · HTTP ${String(status)})`,
+    );
+    await page.screenshot({ path: testInfo.outputPath(`allowance-${String(status)}.png`) });
   });
 }
