@@ -2,6 +2,7 @@ import {
   type AdapterContext,
   assumeSanitizedHtml,
   type ContestSession,
+  type ContestStatus,
   problemId,
   type ProblemSummary,
   providerError,
@@ -23,6 +24,7 @@ const problems = [
   { id: problemId("3"), shortName: "11" },
 ];
 const stream = '<a href="/cgi-bin/new-client?contest_id=831">Поток</a>';
+const labels = (status: ContestStatus) => status.problems.map(({ shortName }) => shortName);
 
 async function rejectionOf(operation: Promise<unknown> | undefined): Promise<unknown> {
   try {
@@ -205,6 +207,31 @@ describe("HSE adapter", () => {
     expect(requestPaths()).toEqual([]);
     await expect(adapter.loadTitle(ref, context.transport)).resolves.toBe("Массивы");
     expect(requestPaths()).toEqual(["/hse/"]);
+  });
+
+  test("labels every read of a lazily opened contest, not only its opening status", async () => {
+    const { adapter, context, session } = setup({}, [
+      { id: problemId("1"), shortName: "02-7" },
+      { id: problemId("2"), shortName: "03-8" },
+    ]);
+    const summary = await session.status();
+    // The catalog reads a contest opened for an account through two more methods than an opened one.
+    const lazy: ContestSession = {
+      ...session,
+      catalogStatus: vi
+        .fn<NonNullable<ContestSession["catalogStatus"]>>()
+        .mockResolvedValue(summary),
+      readCatalogStatus: vi
+        .fn<NonNullable<ContestSession["readCatalogStatus"]>>()
+        .mockImplementation((retry) => retry(() => Promise.resolve(summary))),
+    };
+    const view = adapter.decorate(lazy, context);
+
+    expect(labels(await view.status())).toEqual(["7", "8"]);
+    expect(labels((await view.catalogStatus?.()) ?? summary)).toEqual(["7", "8"]);
+    expect(
+      labels((await view.readCatalogStatus?.(async (read) => await read())) ?? summary),
+    ).toEqual(["7", "8"]);
   });
 
   test("shares one group lookup between contest sessions of the same student", async () => {
