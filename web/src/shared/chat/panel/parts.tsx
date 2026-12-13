@@ -6,6 +6,7 @@ import { getChatSuggestions } from "#web/domain/chat/suggestion-pools.ts";
 import { currentMarkdownUrl } from "#web/domain/paths.ts";
 import { OverflowFade } from "#web/shared/ui/overflow-fade.tsx";
 
+import { CopyFailure, useCopyFeedback } from "../copy-feedback.tsx";
 import {
   ArrowRightIcon,
   CheckIcon,
@@ -18,7 +19,6 @@ import {
   TriangleExclamationPointIcon,
 } from "../icons.tsx";
 import { useChat } from "../session/context.tsx";
-import { useCopyFeedback } from "../session/use-state.ts";
 import { useHistoryDismiss } from "./use-history-dismiss.ts";
 
 type PanelHeaderProps = {
@@ -210,8 +210,8 @@ export const ChatEmptyView = (): JSX.Element => {
 
 const AgentLinkCard = (): JSX.Element => {
   const { pathname } = useLocation();
-  const { copyText, isCopied } = useCopyFeedback();
   const url = currentMarkdownUrl(globalThis.location.origin, import.meta.env.BASE_URL, pathname);
+  const { copyText, failure, isCopied } = useCopyFeedback(url);
 
   return (
     <section className="ai-agent">
@@ -227,7 +227,7 @@ const AgentLinkCard = (): JSX.Element => {
           aria-label={isCopied ? "Ссылка скопирована" : "Копировать ссылку"}
           className="ai-agent-copy"
           onClick={() => {
-            void copyText(url);
+            void copyText();
           }}
           title="Копировать ссылку"
           type="button"
@@ -240,6 +240,7 @@ const AgentLinkCard = (): JSX.Element => {
           </span>
         </button>
       </div>
+      <CopyFailure reason={failure} resource="Ссылка для агента" text={url} />
     </section>
   );
 };

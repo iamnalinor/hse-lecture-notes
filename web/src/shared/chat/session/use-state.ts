@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { TurnstileHooks } from "#web/api/chat/widgets.ts";
 
@@ -247,31 +247,4 @@ export const useTelegramAuthActions = (deps: LoginDeps) => {
     telegramLoadFailed: deps.telegramSdk === "failed",
     login,
   };
-};
-
-export const useCopyFeedback = () => {
-  const [isCopied, setIsCopied] = useState(false);
-  const timerRef = useRef<null | ReturnType<typeof globalThis.setTimeout>>(null);
-
-  useEffect(
-    () => () => {
-      if (timerRef.current !== null) {
-        globalThis.clearTimeout(timerRef.current);
-      }
-    },
-    [],
-  );
-
-  const copyText = useCallback(async (text: string): Promise<void> => {
-    await navigator.clipboard.writeText(text);
-    setIsCopied(true);
-    if (timerRef.current !== null) {
-      globalThis.clearTimeout(timerRef.current);
-    }
-    timerRef.current = globalThis.setTimeout(() => {
-      setIsCopied(false);
-    }, 1800);
-  }, []);
-
-  return { copyText, isCopied };
 };
