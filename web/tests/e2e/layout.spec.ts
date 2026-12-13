@@ -1,5 +1,8 @@
 import { expect, type Page, test } from "@playwright/test";
 
+import { SLOGANS } from "#web/domain/slogans.ts";
+
+import { mockChat } from "./support/chat.ts";
 import { mockSiteData } from "./support/site-data.ts";
 
 test.use({
@@ -47,8 +50,11 @@ for (const width of WIDTHS) {
       const intro = page.locator("section:has(> [data-home-introduction-copy])");
       const sectionPadding = width < 640 ? "40px" : "64px";
       await expect(courses).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
-      await expect(courses).toHaveCSS("padding-top", width >= 1024 ? "0px" : sectionPadding);
-      await expect(intro).toHaveCSS("padding-bottom", sectionPadding);
+      await expect(courses).toHaveCSS(
+        "padding-top",
+        width < 640 || width >= 1024 ? "0px" : sectionPadding,
+      );
+      await expect(intro).toHaveCSS("padding-bottom", width >= 1024 ? "0px" : sectionPadding);
     });
   });
 }
@@ -108,16 +114,84 @@ for (const width of [320, 327, 390, 768, 1024, 1280]) {
       }).observe(document, { childList: true, subtree: true });
     });
     await page.goto("/");
-    await expect(page.locator("h1 .slogan-layer")).toHaveCount(16);
+    await expect(page.locator("h1 .slogan-layer")).toHaveCount(SLOGANS.length);
     const snapshots = await page.evaluate(
       () => (globalThis as unknown as { sloganSnapshots: SloganSnapshot[] }).sloganSnapshots,
     );
     // the first render has the default slogan alone, then all of them
-    expect(snapshots.map((snapshot) => snapshot.layers)).toEqual([1, 16]);
+    expect(snapshots.map((snapshot) => snapshot.layers)).toEqual([1, SLOGANS.length]);
     expect(snapshots[1]?.heading).toBe(snapshots[0]?.heading);
     expect(snapshots[1]?.below).toBe(snapshots[0]?.below);
   });
 }
+
+test("the phone hero fits the slogans and leaves 40px above Courses", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await mockSiteData(page);
+  await page.goto("/");
+  await expect(page.locator(".slogan-layer")).toHaveCount(SLOGANS.length);
+  await page.evaluate(() => globalThis.document.fonts.ready);
+
+  for (const width of [320, 327, 360, 390, 408]) {
+    await page.setViewportSize({ width, height: 900 });
+    const dimensions = await page.locator("[data-home-introduction-copy]").evaluate((copy) => {
+      const heading = copy.querySelector("h1");
+      const lines =
+        heading === null ? 0 : Number(getComputedStyle(heading).lineHeight.replace(/px$/u, ""));
+      const paragraphBottom = copy.querySelector("p")?.getBoundingClientRect().bottom ?? 0;
+      const coursesTop =
+        copy.ownerDocument.querySelector("#courses h2")?.getBoundingClientRect().top ?? 0;
+      return {
+        gap: coursesTop - paragraphBottom,
+        overflow: [...copy.querySelectorAll(".slogan-layer")].some(
+          (layer) => layer.scrollWidth > layer.clientWidth,
+        ),
+        rows: (heading?.getBoundingClientRect().height ?? 0) / lines,
+      };
+    });
+    expect(dimensions.gap).toBe(40);
+    expect(dimensions.overflow).toBe(false);
+    expect(Math.round(dimensions.rows)).toBe(3);
+  }
+});
+
+test("the desktop course cards clear the illustration across the two-column breakpoint", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await mockSiteData(page);
+  await page.goto("/");
+  const copy = page.locator("[data-home-introduction-copy]");
+  for (const width of [1024, 1060, 1070, 1080, 1528]) {
+    await page.setViewportSize({ width, height: 900 });
+    const illustration = await box(page, '[aria-label="Пример страницы конспекта"] > :last-child');
+    const card = await box(page, "#courses article");
+    expect(card.y).toBeGreaterThan(illustration.y + illustration.height);
+    await expect(copy).toHaveCSS("padding-bottom", width < 1080 ? "58.8px" : "0px");
+  }
+});
+
+test("docking chat switches the hero to one column and closing it restores the illustration", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await mockChat(page);
+  await mockSiteData(page);
+  await page.goto("/");
+  const sheet = page.getByRole("img", { name: "Пример страницы конспекта" });
+  const description = page.locator("[data-home-introduction-copy] p");
+  await expect(sheet).toBeVisible();
+  await page.getByTitle("Чат с ИИ").click();
+  await expect(sheet).toBeHidden();
+  await expect(description).toHaveCSS("width", "560px");
+  await page.evaluate(() => {
+    globalThis.document.documentElement.style.setProperty("--chat-preferred-width", "640px");
+  });
+  await expect(description).toHaveCSS("width", "560px");
+  await page.getByTitle("Чат с ИИ").click();
+  await expect(sheet).toBeVisible();
+});
 
 test("the desktop introduction starts at the top and keeps its layout while the slogan font loads", async ({
   page,
@@ -151,7 +225,7 @@ test("the desktop introduction starts at the top and keeps its layout while the 
 
   try {
     await page.goto("/", { waitUntil: "domcontentloaded" });
-    await expect(page.locator("h1 .slogan-layer")).toHaveCount(16);
+    await expect(page.locator("h1 .slogan-layer")).toHaveCount(SLOGANS.length);
     const before = await metrics();
     expect(before.positions[0]).toBe(before.top);
     expect(before.positions[0]).toBe(before.positions[2]);

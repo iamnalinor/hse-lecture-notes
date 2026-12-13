@@ -28,11 +28,12 @@ import { createContestTransport } from "./transport.ts";
 export const contestRouter = reactRouterAdapter(`/${CONTESTS_SEGMENT}`);
 
 type RestoreResult =
-  | { readonly phase: "failed"; readonly summary: string }
+  | { readonly phase: "failed"; readonly summary: string; readonly timedOut: boolean }
   | { readonly phase: "ready" };
 
 type Runtime = {
   readonly app: ContestApp;
+  readonly continueToLogin: () => void;
   readonly isRestored: () => boolean;
   readonly loadTitle: (ref: ContestRef, signal: AbortSignal) => Promise<null | string>;
   readonly refreshGroup: (contestId: string | undefined) => void;
@@ -53,10 +54,11 @@ export const disposeContestApp = (): void => {
 
 const shareRestore = (
   app: ContestApp,
-  errorMessage: (error: unknown) => string,
-): Pick<Runtime, "isRestored" | "restore"> => {
+  errorMessage: (error: unknown, deadline?: string) => string,
+): Pick<Runtime, "continueToLogin" | "isRestored" | "restore"> => {
   let pending: Promise<RestoreResult> | undefined;
   let isRestored = false;
+  const ready: RestoreResult = { phase: "ready" };
   const restore = async (): Promise<RestoreResult> => {
     const signal = AbortSignal.timeout(15_000);
     try {
@@ -64,17 +66,22 @@ const shareRestore = (
         await awaitWithSignal(app.account.restore(signal), signal);
       }
       isRestored = true;
-      return { phase: "ready" };
+      return ready;
     } catch (error) {
       pending = undefined;
+      const isDeadlineReached = error === signal.reason;
       return {
         phase: "failed",
-        summary:
-          error === signal.reason ? "Таймаут восстановления входа (15 с)" : errorMessage(error),
+        summary: `Восстановление входа · ${errorMessage(error, isDeadlineReached ? "лимит 15 с" : undefined)}`,
+        timedOut: isDeadlineReached || (isProviderError(error) && error.kind === "timeout"),
       };
     }
   };
   return {
+    continueToLogin: () => {
+      isRestored = true;
+      pending = Promise.resolve(ready);
+    },
     isRestored: () => isRestored,
     restore: () => (pending ??= restore()),
   };

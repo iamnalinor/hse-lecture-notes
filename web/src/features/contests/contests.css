@@ -3,6 +3,16 @@
 @import "@iamnalinor/better-judge/ui/source.css";
 @tailwind utilities;
 
+/* The shared ErrorPanel is the only direct child on a full-screen error.
+   Center within the shell's remaining height, which already excludes the header and its banners. */
+[data-page="contest"] main:has(> [role="alert"]:only-child > h1) {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  padding-block: 0;
+}
+
 [data-contest-workspace] > [data-contest-task-strip-placeholder] {
   display: none;
 }
@@ -18,7 +28,7 @@
     min-height: 58px;
   }
 
-  /* The workspace owns the strip. Draw the three bars over its empty loading state. */
+  /* The workspace owns the strip. Draw the bars over its empty loading state. */
   [data-contest-workspace]:has(> [data-contest-task-strip-placeholder]):has(
     > main > nav:first-child:empty + article[data-bj-statement]
   ) {
@@ -85,12 +95,10 @@
   }
 }
 
-/* Better Judge reserves the last column even without a deadline provider. */
-[data-page="contest"]
-  main:not([data-contest-entry-skeleton])
-  section:has(> .bj-row):not([aria-label="Предстоящие"])
-  > div {
-  > span:last-child {
+/* Keep the four host columns. The package also renders its deadline column on mobile. */
+[data-page="contest"] main:not([data-contest-entry-skeleton]) section:has(> .bj-row) > div {
+  > span.md\:col-start-5,
+  &:not(.bj-row) > span:nth-child(5) {
     display: none;
   }
 
@@ -100,6 +108,24 @@
 
   @media (width >= 64rem) {
     grid-template-columns: 72px minmax(0, 1fr) 336px 108px;
+  }
+}
+
+/* Better Judge 0.0.7 still supplies group headings and repeated column headers. */
+[data-page="contest"] main:has(section > .bj-row) {
+  > div:has(> section > .bj-row) {
+    gap: 0;
+  }
+
+  section:has(> .bj-row) {
+    > h2,
+    > div[aria-hidden]:first-child {
+      display: none;
+    }
+
+    & + section > div:not(.bj-row) {
+      display: none;
+    }
   }
 }
 

@@ -1,14 +1,15 @@
 import {
   contestQueryKeys,
   LoginView as JudgeLogin,
+  StandingsView as JudgeStandings,
   useContestApp,
   useContestStatusQuery,
   useSession,
   ProblemWorkspace as Workspace,
 } from "@iamnalinor/better-judge/ui";
 import { notifyManager } from "@tanstack/react-query";
-import { useCallback, useSyncExternalStore } from "react";
-import { useParams } from "react-router";
+import { type ComponentProps, type ReactNode, useCallback, useSyncExternalStore } from "react";
+import { useOutletContext, useParams } from "react-router";
 
 import { ScreenSkeleton, TaskStripSkeleton } from "./loading.tsx";
 
@@ -70,5 +71,13 @@ export {
   NotFoundView,
   RunDetailView,
   RunsView,
-  StandingsView,
 } from "@iamnalinor/better-judge/ui";
+
+export const StandingsView = () => {
+  const hasPreviousScreen = useOutletContext<boolean>();
+  // The host keeps the old outlet only while Better Judge renders this fallback.
+  const navigation: ComponentProps<typeof JudgeStandings> & {
+    readonly previousScreen?: ReactNode;
+  } = hasPreviousScreen ? { previousScreen: <span data-standings-grace="" hidden /> } : {};
+  return <JudgeStandings {...navigation} />;
+};

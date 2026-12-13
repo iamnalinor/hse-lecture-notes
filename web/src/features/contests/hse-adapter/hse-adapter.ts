@@ -6,7 +6,6 @@ import {
   type ContestSession,
   type ContestSummary,
   type InstanceRef,
-  isProviderError,
   type ProblemId,
   type ProblemSummary,
   providerError,
@@ -16,11 +15,12 @@ import {
 
 import { awaitWithSignal } from "#web/api/chat/abort.ts";
 
-import { transportMessage } from "../diagnostic-details.ts";
+import { transportCode } from "../diagnostic-details.ts";
 import { assignmentNumber, displaySession } from "./display.ts";
 import { groupCandidatesFromLogin } from "./group-from-login.ts";
 import {
   type AdapterLogger,
+  hsePageErrorKind,
   HsePageHttpError,
   loadSessionGroup,
   readPage,
@@ -59,13 +59,11 @@ function streamCatalog(context: CatalogContext, logger: AdapterLogger): ContestC
         signal?.throwIfAborted();
         const message = "Unable to load the HSE stream catalog.";
         logger.warn(message);
-        const kind = isProviderError(error) ? error.kind : "protocol";
+        const kind = hsePageErrorKind(error);
         const detail =
-          error instanceof HsePageHttpError
-            ? `HTTP ${String(error.status)}`
-            : transportMessage(error);
+          error instanceof HsePageHttpError ? `HTTP ${String(error.status)}` : transportCode(error);
         throw providerError({ kind, retryable: false }, "HSE catalog request failed", {
-          reason: `HSE /hse/ · ${detail}`,
+          reason: `Загрузка каталога · HSE /hse/ · ${detail}`,
         });
       }
     },

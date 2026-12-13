@@ -1,7 +1,14 @@
-import type { AdapterContext, CatalogContext, Logger } from "@iamnalinor/better-judge/contract";
+import {
+  type AdapterContext,
+  type CatalogContext,
+  isProviderError,
+  type Logger,
+  providerError,
+} from "@iamnalinor/better-judge/contract";
 
 import { awaitWithSignal } from "#web/api/chat/abort.ts";
 
+import { transportCode } from "../diagnostic-details.ts";
 import { type GroupPage, parseGroupPage } from "./parse-group-page.ts";
 
 export type AdapterLogger = Pick<Logger, "warn">;
@@ -16,6 +23,18 @@ export class HsePageHttpError extends Error {
     this.status = status;
   }
 }
+
+export const hsePageErrorKind = (error: unknown) => {
+  if (error instanceof HsePageHttpError) {
+    if (error.status === 403) {
+      return "forbidden";
+    }
+    if (error.status === 429) {
+      return "rateLimited";
+    }
+  }
+  return isProviderError(error) ? error.kind : "protocol";
+};
 
 export async function readPage(
   { instance, transport }: CatalogContext,
@@ -38,6 +57,25 @@ const GROUP_PAGE_TTL_MS = 60 * 60 * 1000;
 
 type GroupResult = GroupPage | null | undefined | { readonly error: unknown };
 
+const readGroupPage = async (context: AdapterContext, path: string, signal: AbortSignal) => {
+  try {
+    return await readPage(context, path, signal);
+  } catch (error) {
+    signal.throwIfAborted();
+    const detail =
+      error instanceof HsePageHttpError ? `HTTP ${error.status}` : transportCode(error);
+    const kind = hsePageErrorKind(error);
+    throw providerError(
+      {
+        kind: kind === "submitOutcomeUnknown" ? "protocol" : kind,
+        retryable: isProviderError(error) && error.retryable,
+      },
+      "HSE group page request failed",
+      { reason: `Загрузка результатов · HSE ${path} · ${detail}` },
+    );
+  }
+};
+
 async function resolveGroup(
   { context, candidates, logger }: GroupLookup,
   signal: AbortSignal,
@@ -46,7 +84,7 @@ async function resolveGroup(
   try {
     pages = await Promise.all(
       candidates.map(async (group) => {
-        const page = await readPage(context, `/hse/${group}/`, signal);
+        const page = await readGroupPage(context, `/hse/${group}/`, signal);
         return parseGroupPage(page.document, page.url, {
           user: context.user,
           canShowPartial: candidates.length === 1,
