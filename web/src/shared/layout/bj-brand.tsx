@@ -12,6 +12,15 @@ export const BjGlyph = () => (
   </svg>
 );
 
+export const BjEntryMark = ({ isMorphTarget = false }: { readonly isMorphTarget?: boolean }) => (
+  <span
+    className="flex size-5 shrink-0 items-center justify-center rounded-[22%] bg-brand-mark text-white"
+    data-morph={isMorphTarget ? "launch" : undefined}
+  >
+    <BjGlyph />
+  </span>
+);
+
 /**
 The mark of Better Judge in the header of the contests section. The host draws it,
 so the header changes at once and a page of notes loads no module of the package.

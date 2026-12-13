@@ -352,17 +352,51 @@ test("the contest breadcrumb fades only a clipped name", async ({ page }) => {
   await expect(box).toHaveCSS("mask-image", "none");
 });
 
-test("phones keep the course entry without an eJudge button in the header", async ({ page }) => {
+test("the course contest link follows the materials without right alignment or overflow", async ({
+  page,
+}) => {
   await mockSiteData(page);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
-  const button = page.locator("header [data-contests-link]");
-  await expect(button).toBeHidden();
+  await page.route("**/data/courses.json", async (route) => {
+    await route.fulfill({
+      json: {
+        lectures: {
+          aiya: [{ date: "2026-09-03", lecture: 1, title: "Тестовая лекция", week_id: "01_test" }],
+        },
+        programs: ["aiya"],
+      },
+    });
+  });
+  await page.clock.setFixedTime(new Date("2026-12-13T12:00:00Z"));
   await page.goto("/aiya/");
-  await expect(button).toBeHidden();
-  await expect(page.getByRole("link", { name: "Контесты", exact: true })).toBeVisible();
-  await page.setViewportSize({ width: 1280, height: 850 });
-  await expect(button).toBeVisible();
+  const header = page.locator("header [data-contests-link]");
+  const nav = page.getByRole("navigation", { name: "Материалы курса" });
+  const button = nav.getByRole("link", { name: "Перейти к контестам", exact: true });
+  const programme = nav.getByRole("link", { name: "ПУД", exact: true });
+  await expect(button).toHaveAttribute("href", "/ejudge/");
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    const [bounds, programmeBounds, navBounds] = await Promise.all([
+      button.boundingBox(),
+      programme.boundingBox(),
+      nav.boundingBox(),
+    ]);
+    if (bounds === null || programmeBounds === null || navBounds === null) {
+      throw new Error("Missing course materials");
+    }
+    expect(bounds.width).toBeLessThan(navBounds.width);
+    expect(await page.evaluate(() => globalThis.document.documentElement.scrollWidth)).toBe(width);
+    if (width < 640) {
+      await expect(header).toBeHidden();
+      expect(bounds.x).toBe(navBounds.x);
+      expect(bounds.y).toBeGreaterThan(programmeBounds.y);
+    } else {
+      await expect(header).toBeVisible();
+      expect(bounds.y).toBe(programmeBounds.y);
+      expect(bounds.x - (programmeBounds.x + programmeBounds.width)).toBeCloseTo(8, 0);
+      const markPath = await header.locator("svg path").getAttribute("d");
+      await expect(button.locator("svg path")).toHaveAttribute("d", markPath ?? "");
+    }
+  }
 });
 
 test("the login footnote opens the eJudge section of the current HSE README", async ({ page }) => {

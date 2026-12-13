@@ -1,5 +1,7 @@
 import type { JSX } from "react";
 
+import { RotateCwIcon } from "#web/shared/ui/icons.tsx";
+
 import type { ChatLoadFailure } from "./load-failure.ts";
 
 import { TriangleExclamationPointIcon } from "../icons.tsx";
@@ -37,7 +39,14 @@ export const ChatLoadError = ({ failure, onRetry }: Props): JSX.Element => (
       }
       type="button"
     >
-      {failure === "stale" ? "Обновить страницу" : "Повторить"}
+      {failure === "stale" ? (
+        "Обновить страницу"
+      ) : (
+        <>
+          <RotateCwIcon />
+          Повторить
+        </>
+      )}
     </button>
   </div>
 );

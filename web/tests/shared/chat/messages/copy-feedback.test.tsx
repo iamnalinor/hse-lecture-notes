@@ -26,7 +26,7 @@ it("alerts once for a failure and ignores an earlier pending write after text ch
     await Promise.resolve();
   });
   expect(alert).toHaveBeenCalledExactlyOnceWith(
-    "Не удалось скопировать\nКопирование · Код · Error · Буфер занят",
+    "Не удалось скопировать\nКод · Error · Буфер занят",
   );
 
   view.rerender(<ChatCodeBlock code="новый код" lang="" />);

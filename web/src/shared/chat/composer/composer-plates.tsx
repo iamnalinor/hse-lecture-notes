@@ -7,6 +7,7 @@ import {
   type ChatTier,
   formatDegradedCaption,
 } from "#web/domain/chat/model.ts";
+import { RotateCwIcon } from "#web/shared/ui/icons.tsx";
 
 import { AlertIcon, InfoIcon, TelegramIcon } from "../icons.tsx";
 import { ChatQuoteCard } from "../messages/quote-card.tsx";
@@ -93,6 +94,29 @@ const GuestLimit = ({ block }: { readonly block: ChatBlock | null }) => (
   </>
 );
 
+const TelegramLoginLabel = ({
+  failed,
+  loading,
+}: {
+  readonly failed: boolean;
+  readonly loading: boolean;
+}) => {
+  if (loading) {
+    return (
+      <>
+        <span className="ai-spin" />
+        Ждем Telegram…
+      </>
+    );
+  }
+  return (
+    <>
+      {failed ? <RotateCwIcon /> : <TelegramIcon />}
+      {failed ? "Повторить загрузку Telegram" : "Войти через Telegram"}
+    </>
+  );
+};
+
 export const BottomPlate = ({
   mode,
 }: {
@@ -140,17 +164,7 @@ export const BottomPlate = ({
             }}
             type="button"
           >
-            {isLoginBusy ? (
-              <>
-                <span className="ai-spin" />
-                Ждем Telegram…
-              </>
-            ) : (
-              <>
-                <TelegramIcon />
-                {telegramLoadFailed ? "Повторить загрузку Telegram" : "Войти через Telegram"}
-              </>
-            )}
+            <TelegramLoginLabel failed={telegramLoadFailed} loading={isLoginBusy} />
           </button>
         </div>
       </div>
@@ -205,7 +219,14 @@ const AccountCaption = ({ compact }: { readonly compact: boolean }): JSX.Element
           }}
           type="button"
         >
-          {telegramLoadFailed ? "Повторить загрузку Telegram" : "Сменить аккаунт"}
+          {telegramLoadFailed ? (
+            <span className="inline-flex items-center gap-1">
+              <RotateCwIcon />
+              Повторить загрузку Telegram
+            </span>
+          ) : (
+            "Сменить аккаунт"
+          )}
         </button>
       </span>
     </p>

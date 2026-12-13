@@ -28,6 +28,16 @@ const visibleLineEnd = (box: HTMLElement, text: HTMLElement): number => {
   return end > left ? (end - left) * (box.clientWidth / width) : box.clientWidth;
 };
 
+const measureClampedText = (text: HTMLElement) => {
+  // Let the browser count wrapped lines so tall inline formulas keep their natural height.
+  const fullHeight = text.getBoundingClientRect().height;
+  text.style.setProperty("display", "-webkit-box");
+  const height = getComputedStyle(text).height;
+  const isOverflowing = text.getBoundingClientRect().height < fullHeight;
+  text.style.removeProperty("display");
+  return { height, isOverflowing };
+};
+
 export const OverflowFade = ({
   children,
   className,
@@ -51,13 +61,8 @@ export const OverflowFade = ({
         return;
       }
 
-      // Let the browser count wrapped lines so tall inline formulas keep their natural height.
-      const fullHeight = text.getBoundingClientRect().height;
-      text.style.display = "-webkit-box";
-      const lineLimitedHeight = getComputedStyle(text).height;
-      const isOverflowing = text.getBoundingClientRect().height < fullHeight;
-      text.style.removeProperty("display");
-      box.style.setProperty("--overflow-fade-height", lineLimitedHeight);
+      const { height, isOverflowing } = measureClampedText(text);
+      box.style.setProperty("--overflow-fade-height", height);
       const tail = tailRef.current;
       if (isOverflowing) {
         const end = visibleLineEnd(box, text);
