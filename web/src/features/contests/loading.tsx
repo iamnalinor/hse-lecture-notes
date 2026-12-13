@@ -36,7 +36,7 @@ type WorkspaceSplitStyle = CSSProperties & {
 const splitLength = (value: unknown) =>
   typeof value === "number" && Number.isFinite(value) ? `${value}px` : undefined;
 
-// Match the workspace's persisted split sizes in Better Judge 0.0.7, before it mounts.
+// Match the workspace's persisted split sizes in Better Judge, before it mounts.
 const readWorkspaceSplit = (): WorkspaceSplitStyle => {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem("bj:workspace-split") ?? "null");
