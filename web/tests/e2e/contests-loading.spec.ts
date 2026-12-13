@@ -121,7 +121,7 @@ for (const viewport of [
       await expect(page.getByRole("heading", { name: /Предстоящие|Идут|Закрыты/u })).toHaveCount(0);
       await expect(
         page.getByText("Дедлайн", { exact: true }).filter({ visible: true }),
-      ).toHaveCount(0);
+      ).toHaveCount(viewport.width >= 768 ? 1 : 0);
       await expect(page.locator("[data-contest-fade]")).toHaveCount(0);
       await expect(page.locator("input[autocomplete=current-password]")).toHaveCount(0);
       await page.screenshot({ path: testInfo.outputPath("loaded.png") });
