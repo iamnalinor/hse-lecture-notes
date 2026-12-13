@@ -85,12 +85,10 @@
   }
 }
 
-/* Better Judge reserves the last column even without a deadline provider. */
-[data-page="contest"]
-  main:not([data-contest-entry-skeleton])
-  section:has(> .bj-row):not([aria-label="Предстоящие"])
-  > div {
-  > span:last-child {
+/* Keep the four host columns. The package also renders its deadline column on mobile. */
+[data-page="contest"] main:not([data-contest-entry-skeleton]) section:has(> .bj-row) > div {
+  > span.md\:col-start-5,
+  &:not(.bj-row) > span:nth-child(5) {
     display: none;
   }
 
@@ -100,6 +98,24 @@
 
   @media (width >= 64rem) {
     grid-template-columns: 72px minmax(0, 1fr) 336px 108px;
+  }
+}
+
+/* Better Judge 0.0.7 still supplies group headings and repeated column headers. */
+[data-page="contest"] main:has(section > .bj-row) {
+  > div:has(> section > .bj-row) {
+    gap: 0;
+  }
+
+  section:has(> .bj-row) {
+    > h2,
+    > div[aria-hidden]:first-child {
+      display: none;
+    }
+
+    & + section > div:not(.bj-row) {
+      display: none;
+    }
   }
 }
 

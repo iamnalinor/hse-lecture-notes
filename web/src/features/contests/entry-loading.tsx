@@ -30,7 +30,6 @@ const CatalogSkeleton = () => (
   >
     <div aria-hidden="true" className={`mb-8 h-8 w-32 ${bar}`} />
     <section aria-hidden="true">
-      <div className={`mb-2 h-6 w-12 ${bar}`} />
       <div
         className={`${columns} hidden items-center border-b border-[color-mix(in_srgb,var(--ink)_40%,transparent)] md:grid`}
       >
