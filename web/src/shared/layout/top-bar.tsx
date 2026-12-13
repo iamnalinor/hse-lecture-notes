@@ -7,7 +7,7 @@ import { paths } from "#web/domain/paths.ts";
 import { ChatToggleButton } from "#web/shared/chat/panel/toggle-button.tsx";
 import { HeaderSearch } from "#web/shared/search/header-search.tsx";
 
-import { BjGlyph, BjMark, BjWordmark, SiteMark } from "./bj-brand.tsx";
+import { BjEntryMark, BjMark, BjWordmark, SiteMark } from "./bj-brand.tsx";
 import { ContestEntryLink } from "./contest-entry-link.tsx";
 import { CoursesMenu } from "./courses-menu.tsx";
 import { headerSlotRef, useIsHeaderContestOpen } from "./header-slots.ts";
@@ -61,12 +61,7 @@ const ContestsLink = () => (
     className="ai-head-btn hit-44 relative no-underline"
     data-contests-link=""
   >
-    <span
-      className="flex size-5 items-center justify-center rounded-[22%] bg-brand-mark text-white"
-      data-morph="launch"
-    >
-      <BjGlyph />
-    </span>
+    <BjEntryMark isMorphTarget />
     <span>ejudge</span>
   </ContestEntryLink>
 );

@@ -7,7 +7,7 @@ import { COURSE_DOC_BUTTONS } from "#web/domain/course-docs.ts";
 import { dayMonth } from "#web/domain/dates.ts";
 import { latestLecture } from "#web/domain/lectures.ts";
 import { paths } from "#web/domain/paths.ts";
-import { BjGlyph } from "#web/shared/layout/bj-brand.tsx";
+import { BjEntryMark } from "#web/shared/layout/bj-brand.tsx";
 import { ContestEntryLink } from "#web/shared/layout/contest-entry-link.tsx";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY } from "#web/shared/ui/button.ts";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
@@ -42,20 +42,22 @@ export const Component = () => {
           </span>
         </div>
         <nav aria-label="Материалы курса" className="mt-6 flex flex-wrap gap-2">
-          {current !== undefined && (
-            <Link className={BUTTON_PRIMARY} to={paths.lecture(info.id, current.weekId)}>
-              Читать лекцию {current.lecture}{" "}
-              <span className="font-normal opacity-75">·&nbsp;{dayMonth(current.date)}</span>
+          <div className="flex min-w-0 max-w-full flex-wrap gap-2">
+            {current !== undefined && (
+              <Link className={BUTTON_PRIMARY} to={paths.lecture(info.id, current.weekId)}>
+                Читать лекцию {current.lecture}{" "}
+                <span className="font-normal opacity-75">·&nbsp;{dayMonth(current.date)}</span>
+              </Link>
+            )}
+            <Link className={BUTTON_SECONDARY} to={paths.theory(info.id)}>
+              Теория
             </Link>
-          )}
-          <Link className={BUTTON_SECONDARY} to={paths.theory(info.id)}>
-            Теория
-          </Link>
-          {hasProgram && (
-            <Link className={BUTTON_SECONDARY} to={paths.program(info.id)}>
-              {COURSE_DOC_BUTTONS.program}
-            </Link>
-          )}
+            {hasProgram && (
+              <Link className={BUTTON_SECONDARY} to={paths.program(info.id)}>
+                {COURSE_DOC_BUTTONS.program}
+              </Link>
+            )}
+          </div>
           {info.id === "aiya" && <ContestsLink />}
         </nav>
         <PrepRow course={info.id} preps={preps} today={today} />
@@ -72,11 +74,9 @@ export const Component = () => {
 /** Way into the contests section from the course the contests belong to. */
 function ContestsLink() {
   return (
-    <ContestEntryLink className={`${BUTTON_SECONDARY} ml-auto gap-2`}>
-      <span className="size-4">
-        <BjGlyph />
-      </span>
-      Контесты
+    <ContestEntryLink className={BUTTON_SECONDARY}>
+      <BjEntryMark />
+      Перейти к контестам
     </ContestEntryLink>
   );
 }
