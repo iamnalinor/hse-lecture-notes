@@ -87,3 +87,10 @@ test.each(markdownLinks)(
     ).toBe(href !== null);
   },
 );
+
+test("accepts a selection across paragraphs of an assistant Markdown blockquote", async () => {
+  const { db } = answered("Ответ:\n> **Да**, $a>b$.\n>\n> См. [лекцию](#лекция).\nИтог.");
+  const quote = { messageId: "a", label: "Ответ", tex: "Да, $a>b$. См. лекцию." };
+
+  expect(await validateAssistantQuote(db, "t", quote, "owner")).toBe(true);
+});

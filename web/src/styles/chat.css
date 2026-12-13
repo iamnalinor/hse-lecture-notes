@@ -396,8 +396,16 @@
 .ai-answer p {
   margin: 0 0 12px;
 }
-.ai-answer p:last-child {
+.ai-answer :is(p, blockquote):last-child {
   margin-bottom: 0;
+}
+.ai-answer blockquote {
+  margin: 0 0 12px;
+  padding-left: 12px;
+  border-left: 3px solid #c6c6c9;
+}
+:root[data-theme="dark"] .ai-answer blockquote {
+  border-left-color: #606066;
 }
 .ai-answer ol {
   margin: 0 0 12px;

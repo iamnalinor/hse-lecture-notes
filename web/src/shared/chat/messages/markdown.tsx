@@ -203,6 +203,13 @@ const renderBlock = (
   index: number,
   opts: { readonly isStreaming: boolean; readonly onJumpToBlock: (blockId: string) => void },
 ): JSX.Element => {
+  if (block.kind === "blockquote") {
+    return (
+      <blockquote key={index}>
+        {block.children.map((child, childIndex) => renderBlock(child, childIndex, opts))}
+      </blockquote>
+    );
+  }
   if (block.kind === "code") {
     return <ChatCodeBlock code={block.value} key={index} lang={block.lang} />;
   }
