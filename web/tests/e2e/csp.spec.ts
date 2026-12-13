@@ -194,6 +194,61 @@ test("SRI blocks a substituted entry script and leaves a copyable diagnostic", a
   );
 });
 
+for (const mode of ["unavailable", "denied"] as const) {
+  test(`SRI diagnostic stays manually copyable when the clipboard is ${mode}`, async ({ page }) => {
+    await page.addInitScript((scenario) => {
+      Object.defineProperty(globalThis.navigator, "clipboard", {
+        value:
+          scenario === "unavailable"
+            ? undefined
+            : {
+                writeText: () =>
+                  Promise.reject(
+                    new DOMException(
+                      "Запись отклонена политикой браузера. Token=clipboard-fixture",
+                      "NotAllowedError",
+                    ),
+                  ),
+              },
+      });
+    }, mode);
+    await page.route(/\/assets\/index-[\w-]+\.js$/u, async (route) => {
+      await route.fulfill({
+        contentType: "application/javascript",
+        body: 'document.documentElement.dataset.entrySubstituted = "yes"',
+      });
+    });
+    await page.goto(site);
+
+    const diagnostic = page.locator("[data-resource-diagnostic]");
+    const original = diagnostic.locator("p");
+    await expect(original).toContainText(/Не удалось загрузить «.*\/assets\/index-/u);
+    const originalText = await original.textContent();
+    await expect(page.locator("html")).not.toHaveAttribute("data-entry-substituted", "yes");
+    const before = await diagnostic.boundingBox();
+    const opening = page.waitForEvent("dialog");
+    const clicking = diagnostic.getByRole("button", { name: "Скопировать диагностику" }).click();
+    const dialog = await opening;
+    const message = dialog.message();
+    await dialog.accept();
+    await clicking;
+    expect(dialog.type()).toBe("alert");
+    expect(message).toContain("Не удалось скопировать");
+    expect(message).toContain(
+      mode === "unavailable"
+        ? "API буфера обмена недоступен"
+        : "NotAllowedError · Запись отклонена политикой браузера.",
+    );
+    expect(message).not.toContain("clipboard-fixture");
+    expect(await page.evaluate(() => globalThis.getSelection()?.toString())).toBe(originalText);
+    await expect(diagnostic.getByRole("button", { name: "Диагностика скопирована" })).toHaveCount(
+      0,
+    );
+    expect((await diagnostic.boundingBox())?.height).toBe(before?.height);
+    expect(await original.textContent()).toBe(originalText);
+  });
+}
+
 test("SRI blocks a substituted entry stylesheet", async ({ page }) => {
   await page.route(/\/assets\/index-[\w-]+\.css$/u, async (route) => {
     await route.fulfill({

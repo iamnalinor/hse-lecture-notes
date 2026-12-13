@@ -1,3 +1,5 @@
+import { alertCopyFailure, selectCopyText, writeClipboard } from "../src/api/write-clipboard.ts";
+
 const resourceEvent = "hln:resource-diagnostic";
 const updateEvent = "hln:update-control";
 const state: { message?: string | undefined; hasUpdate: boolean; notice?: HTMLElement } = {
@@ -10,19 +12,26 @@ const paragraph = (text: string): HTMLParagraphElement => {
   return element;
 };
 
-const copyButton = (diagnostic: string): HTMLButtonElement => {
+const copyButton = (diagnostic: string, original: HTMLParagraphElement): HTMLButtonElement => {
   const button = document.createElement("button");
+  const label = "Скопировать диагностику";
   button.type = "button";
-  button.textContent = "Скопировать диагностику";
+  button.textContent = label;
   button.className = "underline";
+  let attempt = 0;
   const copy = async (): Promise<void> => {
-    try {
-      await navigator.clipboard.writeText(diagnostic);
-      button.textContent = "Диагностика скопирована";
-    } catch {
-      button.textContent =
-        "Не удалось записать в буфер обмена. Выдели текст ошибки и скопируй его.";
+    const current = ++attempt;
+    button.textContent = label;
+    const failure = await writeClipboard(diagnostic);
+    if (current !== attempt || !button.isConnected) {
+      return;
     }
+    if (failure === null) {
+      button.textContent = "Диагностика скопирована";
+      return;
+    }
+    alertCopyFailure("Диагностика загрузки", failure);
+    selectCopyText(original);
   };
   button.addEventListener("click", () => void copy());
   return button;
@@ -38,11 +47,12 @@ const render = (): void => {
   panel.dataset["resourceDiagnostic"] = "";
   panel.setAttribute("role", "alert");
   panel.className = "border-b border-rule bg-wash px-4 py-2 text-subhead text-ink";
-  panel.append(paragraph(diagnostic));
+  const original = paragraph(diagnostic);
+  panel.append(original);
   if (state.hasUpdate) {
     panel.append(paragraph("Нажми «Обновить» вверху страницы и попробуй ещё раз."));
   }
-  panel.append(copyButton(diagnostic));
+  panel.append(copyButton(diagnostic, original));
   document.body.prepend(panel);
   state.notice = panel;
 };

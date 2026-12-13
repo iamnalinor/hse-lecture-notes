@@ -86,7 +86,7 @@ export const SearchResults = ({ active, hits, onHover, onPick }: Props) => {
               <TexText text={hit.heading} />
             </span>
             {hit.snippet.length > 0 && (
-              <OverflowFade className="mt-0.5 text-footnote/snug text-muted" lines={2}>
+              <OverflowFade className="mt-0.5 text-footnote/snug text-muted" fillLastLine lines={2}>
                 <Snippet parts={hit.snippet} />
               </OverflowFade>
             )}
