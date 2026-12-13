@@ -413,7 +413,16 @@ test("the HSE group results screen shows and copies HTTP 403 under the header", 
     page,
     "forbidden: Загрузка результатов · HSE /hse/261/ · HTTP 403",
   );
-  await expect(panel.getByRole("heading", { name: "Доступ запрещён" })).toBeVisible();
+  // The PR #19 source build is used on the integration stand. Ordinary CI installs pinned 0.0.7.
+  const sourcePreview = env["PLAYWRIGHT_BETTER_JUDGE_SOURCE"] === "pr-19";
+  const title = sourcePreview ? "Нет доступа к ресурсу" : "Доступ запрещён";
+  await expect(panel.getByRole("heading", { exact: true, name: title })).toBeVisible();
+  const description = panel.locator(":scope > p");
+  if (sourcePreview) {
+    await expect(description).toHaveCount(0);
+  } else {
+    await expect(description).toHaveText("У этого аккаунта нет прав для просмотра запрошенного ресурса.");
+  }
   const panelBounds = await panel.boundingBox();
   const header = await page.locator("[data-site-header]").boundingBox();
   if (panelBounds === null || header === null) {
