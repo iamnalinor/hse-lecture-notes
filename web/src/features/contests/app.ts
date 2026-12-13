@@ -2,12 +2,7 @@ import type { EjudgeAccountSnapshot } from "@iamnalinor/better-judge/provider-ej
 import type { QueryClient } from "@tanstack/react-query";
 
 import { passwordCredentialStore } from "@iamnalinor/better-judge/auth";
-import {
-  type ContestRef,
-  type ContestSession,
-  isProviderError,
-  withAdapters,
-} from "@iamnalinor/better-judge/contract";
+import { type ContestRef, isProviderError, withAdapters } from "@iamnalinor/better-judge/contract";
 import { createRunner, type LocalRunner } from "@iamnalinor/better-judge/runner";
 import { BJ_QUERY_PREFIX, type ContestApp, createContestApp } from "@iamnalinor/better-judge/ui";
 import { reactRouterAdapter } from "@iamnalinor/better-judge/ui/react-router";
@@ -28,7 +23,12 @@ import { createContestTransport } from "./transport.ts";
 export const contestRouter = reactRouterAdapter(`/${CONTESTS_SEGMENT}`);
 
 type RestoreResult =
-  | { readonly phase: "failed"; readonly summary: string; readonly timedOut: boolean }
+  | {
+      readonly phase: "failed";
+      readonly retryAt: number | undefined;
+      readonly summary: string;
+      readonly timedOut: boolean;
+    }
   | { readonly phase: "ready" };
 
 type Runtime = {
@@ -55,6 +55,7 @@ export const disposeContestApp = (): void => {
 const shareRestore = (
   app: ContestApp,
   errorMessage: (error: unknown, deadline?: string) => string,
+  errorRetryAt: (error: unknown) => number | undefined,
 ): Pick<Runtime, "continueToLogin" | "isRestored" | "restore"> => {
   let pending: Promise<RestoreResult> | undefined;
   let isRestored = false;
@@ -72,6 +73,7 @@ const shareRestore = (
       const isDeadlineReached = error === signal.reason;
       return {
         phase: "failed",
+        retryAt: isDeadlineReached ? undefined : errorRetryAt(error),
         summary: errorMessage(error, isDeadlineReached ? "лимит 15 с" : undefined),
         timedOut: isDeadlineReached || (isProviderError(error) && error.kind === "timeout"),
       };
@@ -104,7 +106,7 @@ const create = (queryClient: QueryClient): Runtime => {
   const runner = createRunner({ assetsBaseUrl: `${import.meta.env.BASE_URL}bj/runner/` });
   const saved = createSavedAccount(instance);
   const staged = new WeakMap<EjudgeAccountSnapshot["user"], EjudgeAccountSnapshot>();
-  const { message, provider } = createProviderWithRestoreDiagnostics({
+  const { message, provider, retryAt } = createProviderWithRestoreDiagnostics({
     transport,
     shouldDeferAccountDiscovery: true,
     shouldSkipStandings: hse.matches,
@@ -119,19 +121,7 @@ const create = (queryClient: QueryClient): Runtime => {
   const base = createContestApp({
     credentials: passwordCredentialStore(),
     instance,
-    provider: withAdapters(provider, [
-      hse,
-      // HSE does not display deadlines. Keep eJudge's own per-problem submission permissions.
-      {
-        id: "hse-hide-deadlines",
-        matches: () => true,
-        decorate: (session) => {
-          const { deadlines: _deadlines, ...properties } =
-            Object.getOwnPropertyDescriptors(session);
-          return Object.defineProperties({}, properties) as ContestSession;
-        },
-      },
-    ]),
+    provider: withAdapters(provider, [hse]),
     queryClient,
     runner,
   });
@@ -165,7 +155,7 @@ const create = (queryClient: QueryClient): Runtime => {
     app,
     loadTitle: (ref, signal) => hse.loadTitle(ref, transport, signal),
     refreshGroup,
-    ...shareRestore(app, message),
+    ...shareRestore(app, message, retryAt),
     runner,
     transport,
   };

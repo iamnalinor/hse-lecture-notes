@@ -41,25 +41,23 @@ function withoutDuplicate(statement: Statement, problem?: ProblemSummary): State
   return { ...statement, body: assumeSanitizedHtml(body) };
 }
 
-export function displaySession(session: ContestSession): ContestSession {
+export function displaySession(
+  session: ContestSession,
+  homework?: Pick<ContestSession, "deadlines" | "standings" | "variant">,
+): ContestSession {
   const originals = new Map<string, ProblemSummary>();
-  const { catalogStatus, readCatalogStatus } = session;
-  const displayed: ContestSession = {
-    ...session,
+  const { standings: _standings, ...baseSession } = session;
+  const decorated: ContestSession = {
+    ...baseSession,
     get user() {
       return session.user;
     },
-    ...(catalogStatus !== undefined && {
-      catalogStatus: async (signal) => assignment(await catalogStatus(signal)),
-    }),
-    ...(readCatalogStatus !== undefined && {
-      readCatalogStatus: async (retry, signal) =>
-        assignment(await readCatalogStatus(retry, signal)),
-    }),
-    status: async (signal) => {
-      const status = await session.status(signal);
-      for (const problem of status.problems) {
-        originals.set(problem.id, problem);
+    status: async (request) => {
+      const status = await session.status(request);
+      if (request?.summary === undefined) {
+        for (const problem of status.problems) {
+          originals.set(problem.id, problem);
+        }
       }
       return assignment(status);
     },
@@ -80,10 +78,16 @@ export function displaySession(session: ContestSession): ContestSession {
       withoutInlineExamples(
         withoutDuplicate(await session.statement(id, signal), originals.get(id)),
       ),
+    ...(homework !== undefined && {
+      deadlines: homework.deadlines,
+      standings: homework.standings,
+      variant: homework.variant,
+    }),
   };
   // Clarifications may become available after the first full status read.
-  return Object.defineProperties(displayed, {
-    clars: { enumerable: true, get: () => session.clars },
-    standings: { enumerable: true, value: undefined, configurable: true, writable: true },
+  return Object.defineProperty(decorated, "clars", {
+    configurable: true,
+    enumerable: true,
+    get: () => session.clars,
   });
 }
