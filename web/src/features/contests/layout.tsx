@@ -9,7 +9,7 @@ import {
 } from "@iamnalinor/better-judge/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useState } from "react";
-import { Outlet, useLocation } from "react-router";
+import { useLocation } from "react-router";
 
 import { getChatEnvConfig } from "#web/api/chat/http.ts";
 import { warmupChatWidgets } from "#web/api/chat/widgets.ts";
@@ -21,6 +21,7 @@ import { ContestEntrySkeleton } from "./entry-loading.tsx";
 import { contestIdOf, HeaderControls } from "./header-controls.tsx";
 import "./contests.css";
 import { ScreenSkeleton } from "./loading.tsx";
+import { StandingsOutlet } from "./standings-outlet.tsx";
 
 const LOGIN = `${paths.contests()}login`;
 
@@ -46,7 +47,7 @@ const Frame = ({
   return (
     <>
       <HeaderControls contestId={contestId} hasAccount={!isLogin} loadTitle={loadTitle} />
-      <Outlet />
+      <StandingsOutlet />
       {isRedirectingGuest && <ContestEntrySkeleton hasAccount={false} />}
       <Toaster />
     </>

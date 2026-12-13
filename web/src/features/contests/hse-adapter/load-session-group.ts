@@ -1,7 +1,14 @@
-import type { AdapterContext, CatalogContext, Logger } from "@iamnalinor/better-judge/contract";
+import {
+  type AdapterContext,
+  type CatalogContext,
+  isProviderError,
+  type Logger,
+  providerError,
+} from "@iamnalinor/better-judge/contract";
 
 import { awaitWithSignal } from "#web/api/chat/abort.ts";
 
+import { transportMessage } from "../diagnostic-details.ts";
 import { type GroupPage, parseGroupPage } from "./parse-group-page.ts";
 
 export type AdapterLogger = Pick<Logger, "warn">;
@@ -38,6 +45,21 @@ const GROUP_PAGE_TTL_MS = 60 * 60 * 1000;
 
 type GroupResult = GroupPage | null | undefined | { readonly error: unknown };
 
+const readGroupPage = async (context: AdapterContext, path: string, signal: AbortSignal) => {
+  try {
+    return await readPage(context, path, signal);
+  } catch (error) {
+    signal.throwIfAborted();
+    const detail =
+      error instanceof HsePageHttpError ? `HTTP ${error.status}` : transportMessage(error);
+    const failure =
+      isProviderError(error) && error.kind !== "submitOutcomeUnknown"
+        ? { kind: error.kind, retryable: error.retryable }
+        : ({ kind: "protocol", retryable: false } as const);
+    throw providerError(failure, error, { reason: `HSE ${path} · ${detail}` });
+  }
+};
+
 async function resolveGroup(
   { context, candidates, logger }: GroupLookup,
   signal: AbortSignal,
@@ -46,7 +68,7 @@ async function resolveGroup(
   try {
     pages = await Promise.all(
       candidates.map(async (group) => {
-        const page = await readPage(context, `/hse/${group}/`, signal);
+        const page = await readGroupPage(context, `/hse/${group}/`, signal);
         return parseGroupPage(page.document, page.url, {
           user: context.user,
           canShowPartial: candidates.length === 1,

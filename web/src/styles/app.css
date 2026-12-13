@@ -517,7 +517,7 @@ details[open]::details-content {
 @media (prefers-reduced-motion: no-preference) {
   html:not([data-judge-catalog])
     [data-page="contest"]
-    main:not([aria-busy], :has(.bj-row, [data-bj-statement])) {
+    main:not([aria-busy], :has(.bj-row, [data-bj-statement]), [data-standings-navigation] main) {
     animation: page-in 200ms ease-out;
   }
 }
