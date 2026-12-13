@@ -27,7 +27,8 @@ const fixtureSecrets = [
   "fixture-auth",
 ];
 const browserReason = `Браузер прервал проверку профиля ${fixtureContact} · password=${fixtureSecrets[0]} · Сверка TLS`;
-const workerReason = `Канал чтения для ${fixtureContact} закрыт · пароль="${fixtureSecrets[0]}"&SID=${fixtureSecrets[1]} · EJSID=${session.EJSID} · JWT sessionToken=${fixtureSecrets[2]} · Cookie: sid=${fixtureSecrets[3]}; other=cookie-payload · Authorization: Bearer ${fixtureSecrets[4]} · Повтор после сбоя ${session.SID}`;
+const pageWorkerReason = `Канал чтения для ${fixtureContact} закрыт · пароль="${fixtureSecrets[0]}"&SID=${fixtureSecrets[1]} · EJSID=${session.EJSID} · JWT sessionToken=${fixtureSecrets[2]} · Cookie: sid=${fixtureSecrets[3]}; other=cookie-payload · Authorization: Bearer ${fixtureSecrets[4]}`;
+const workerReason = `${pageWorkerReason} · Повтор после сбоя ${session.SID}`;
 
 const mockRestore = async (
   page: Page,
@@ -35,10 +36,12 @@ const mockRestore = async (
     | "browser"
     | "catalog-http"
     | "catalog-timeout"
+    | "catalog-worker"
     | "child"
     | "expired"
     | "group-429"
     | "group-http"
+    | "group-worker"
     | "http"
     | "http-429"
     | "timeout"
@@ -48,10 +51,12 @@ const mockRestore = async (
     allowanceStatus,
     path = "/ejudge/",
     retryAfter,
+    workerErrorKind = "offline",
   }: {
     readonly allowanceStatus?: number;
     readonly path?: string;
     readonly retryAfter?: string;
+    readonly workerErrorKind?: "offline" | "protocol";
   } = {},
 ) => {
   await mockSiteData(page, basePath);
@@ -142,9 +147,16 @@ const mockRestore = async (
         const failure = ${JSON.stringify(failure)};
         const privateData = ${JSON.stringify(privateData)};
         const workerReason = ${JSON.stringify(workerReason)};
+        const workerErrorKind = ${JSON.stringify(workerErrorKind)};
+        const pageWorkerReason = ${JSON.stringify(pageWorkerReason)};
         const retryAfter = ${JSON.stringify(retryAfter)};
         const login = failure.startsWith("group-") ? "hse2611" : "test-account";
         let failed = false;
+        let recoverPageWorker = false;
+        if (failure.endsWith("-worker")) {
+          const channel = new BroadcastChannel("fixture-hse-page");
+          channel.onmessage = () => { recoverPageWorker = true; };
+        }
         self.onmessage = ({ data }) => {
           if (data.type === "init") {
             self.postMessage({ type: "ready" });
@@ -161,10 +173,16 @@ const mockRestore = async (
             });
             return;
           }
-          if (failure === "worker-details") {
+          if (
+            failure === "worker-details" ||
+            (failure === "catalog-worker" && isCatalog && !recoverPageWorker) ||
+            (failure === "group-worker" && isGroupFailure && !recoverPageWorker)
+          ) {
+            failed = true;
             self.postMessage({
-              type: "error", id, errorKind: "offline", retryable: false,
-              reason: "transport_error", curlCode: null, diagnostic: workerReason
+              type: "error", id, errorKind: workerErrorKind, retryable: false,
+              reason: "transport_error", curlCode: null,
+              diagnostic: failure === "worker-details" ? workerReason : pageWorkerReason
             });
             return;
           }
@@ -182,7 +200,8 @@ const mockRestore = async (
             : ["http", "http-429"].includes(failure) && action === "user-contests-json" && !failed;
           if (shouldFail) failed = true;
           const failureStatus = failure.endsWith("-429") ? 429 : isGroupFailure ? 403 : 503;
-          const status = isGroupFailure || shouldFail ? failureStatus : 200;
+          const failGroupHttp = isGroupFailure && failure !== "group-worker";
+          const status = failGroupHttp || shouldFail ? failureStatus : 200;
           const name = "Fixture contest";
           const expired = failure === "expired" && action === "user-contests-json"
             && new URLSearchParams(requestBody).get("SID") === ${JSON.stringify(session.SID)};
@@ -208,7 +227,7 @@ const mockRestore = async (
             "/hse/": '<a href="/cgi-bin/new-client?contest_id=1">Fixture contest</a>',
             "main-page": '<div class="main_phrase">Test Account [Fixture contest]: Contest status</div>',
           };
-          const text = shouldFail || isGroupFailure ? privateData : expired
+          const text = shouldFail || failGroupHttp ? privateData : expired
             ? JSON.stringify({ ok: false, error: { num: 148, symbol: "ERR_INV_SESSION" } })
             : result === undefined
             ? (html[action ?? new URL(url).pathname] ?? '<html lang="ru"><body></body></html>')
@@ -486,3 +505,36 @@ test("the HSE group results screen shows and copies HTTP 403 under the header", 
   );
   expect(await page.evaluate(() => globalThis.document.documentElement.scrollWidth)).toBe(390);
 });
+
+for (const { failure, path, operation } of [
+  { failure: "catalog-worker", path: "/ejudge/", operation: "Загрузка каталога · HSE /hse/" },
+  {
+    failure: "group-worker",
+    path: "/ejudge/1/standings",
+    operation: "Загрузка результатов · HSE /hse/261/",
+  },
+] as const) {
+  for (const kind of ["offline", "protocol"] as const) {
+    test(`copies the local worker reason for ${failure} (${kind}) and recovers on retry`, async ({
+      page,
+    }) => {
+      await mockRestore(page, failure, { path, workerErrorKind: kind });
+      const detail = `Канал чтения для ${fixtureContact} закрыт · пароль=[скрыто]&SID=[скрыто] · EJSID=[скрыто] · JWT sessionToken=[скрыто] · Cookie: [скрыто] · Authorization: [скрыто]`;
+      const panel = await expectDiagnostic(page, `${operation} · ${kind} (${detail})`);
+      if (kind === "protocol") {
+        await expect(
+          panel.getByRole("heading", { name: "Неожиданный ответ сервера" }),
+        ).toBeVisible();
+        await expect(panel.locator(":scope > p")).toHaveCount(0);
+      }
+      await page.evaluate(() => {
+        // eslint-disable-next-line unicorn/no-unnecessary-global-this -- Playwright serializes this callback into the browser.
+        const channel = new globalThis.BroadcastChannel("fixture-hse-page");
+        channel.postMessage("recover");
+        channel.close();
+      });
+      await panel.getByRole("button", { name: "Повторить" }).click();
+      await expect(panel).toBeHidden();
+    });
+  }
+}

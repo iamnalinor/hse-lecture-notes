@@ -8,8 +8,8 @@ import {
 
 import { awaitWithSignal } from "#web/api/chat/abort.ts";
 
-import { transportCode } from "../diagnostic-details.ts";
 import { retryAfterHint } from "../retry-after.ts";
+import { hseTransportError } from "./page-diagnostic.ts";
 import { type GroupPage, parseGroupPage } from "./parse-group-page.ts";
 
 export type AdapterLogger = Pick<Logger, "warn">;
@@ -65,21 +65,20 @@ const readGroupPage = async (context: AdapterContext, path: string, signal: Abor
     return await readPage(context, path, signal);
   } catch (error) {
     signal.throwIfAborted();
-    const detail =
-      error instanceof HsePageHttpError
-        ? [`HTTP ${String(error.status)}`, error.retryAfter]
-            .filter((part) => part !== undefined)
-            .join(" · ")
-        : transportCode(error);
     const kind = hsePageErrorKind(error);
-    throw providerError(
-      {
-        kind: kind === "submitOutcomeUnknown" ? "protocol" : kind,
-        retryable: isProviderError(error) && error.retryable,
-      },
-      "HSE group page request failed",
-      { reason: `Загрузка результатов · HSE ${path} · ${detail}` },
-    );
+    const failure = {
+      kind: kind === "submitOutcomeUnknown" ? ("protocol" as const) : kind,
+      retryable: isProviderError(error) && error.retryable,
+    };
+    const cause = "HSE group page request failed";
+    const operation = `Загрузка результатов · HSE ${path}`;
+    if (!(error instanceof HsePageHttpError)) {
+      throw hseTransportError(failure, { cause, operation }, error);
+    }
+    const reason = [operation, `HTTP ${String(error.status)}`, error.retryAfter]
+      .filter((part) => part !== undefined)
+      .join(" · ");
+    throw providerError(failure, cause, { reason });
   }
 };
 

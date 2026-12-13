@@ -10,6 +10,8 @@ import {
 import { describe, expect, test, vi } from "vitest";
 
 import { createHseAdapter } from "#web/features/contests/hse-adapter/hse-adapter.ts";
+import { hsePageDiagnostic } from "#web/features/contests/hse-adapter/page-diagnostic.ts";
+import { withLocalDetail } from "#web/features/contests/local-diagnostic.ts";
 
 const instance = { origin: "http://localhost:8080", entryPath: "/cgi-bin/new-client" };
 const user = { id: "synthetic", login: "hse26101991", displayName: "Тестов Альфа Бета" };
@@ -21,6 +23,15 @@ const problems = [
   { id: problemId("3"), shortName: "11" },
 ];
 const stream = '<a href="/cgi-bin/new-client?contest_id=831">Поток</a>';
+
+async function rejectionOf(operation: Promise<unknown> | undefined): Promise<unknown> {
+  try {
+    await operation;
+  } catch (error) {
+    return error;
+  }
+  throw new Error("Expected the HSE request to fail");
+}
 
 function scheduleRow(label: string, problems: readonly (readonly [string, string?])[]) {
   const cells = problems.map(([number, icon]) => {
@@ -372,12 +383,20 @@ describe("HSE adapter", () => {
     expect(logger.warn.mock.calls).toEqual([["Unable to load the HSE stream catalog."]]);
   });
 
-  test("rejects a transport failure without exposing the original error", async () => {
-    const { adapter, context } = setup({ "/hse/": new Error(user.login) });
+  test("retains the ordinary catalog transport reason only in the local diagnostic", async () => {
+    const { adapter, context, logger } = setup({
+      "/hse/": new Error("Connection reset by peer · SID=fixture-secret"),
+    });
+    const error = await rejectionOf(adapter.catalog(context).load());
 
-    await expect(adapter.catalog(context).load()).rejects.toThrow(
-      "protocol (Загрузка каталога · HSE /hse/ · Безопасная диагностика ошибки недоступна)",
+    expect(error).toMatchObject({
+      message:
+        "protocol (Загрузка каталога · HSE /hse/ · Безопасная диагностика ошибки недоступна)",
+    });
+    expect(hsePageDiagnostic(error)).toBe(
+      "Загрузка каталога · HSE /hse/ · Connection reset by peer · SID=[скрыто]",
     );
+    expect(logger.warn.mock.calls).toEqual([["Unable to load the HSE stream catalog."]]);
   });
 
   test("returns an empty public catalog after a successful response without contests", async () => {
@@ -557,6 +576,24 @@ test.each([
     await expect(decorated.variant?.load(undefined, problems)).resolves.toEqual(allIds);
   },
 );
+
+test("retains the worker's local detail for published results without adding it to logs", async () => {
+  const failure = withLocalDetail(
+    providerError({ kind: "offline", retryable: false }, null, { reason: "transport_error" }),
+    "Connection closed early · Authorization: Bearer fixture-secret",
+  );
+  const { adapter, context, logger, session } = setup({ "/hse/261/": failure });
+  const result = adapter.decorate(session, context);
+  const error = await rejectionOf(result.standings?.load());
+
+  expect(error).toMatchObject({
+    message: "offline (Загрузка результатов · HSE /hse/261/ · offline (transport_error))",
+  });
+  expect(hsePageDiagnostic(error)).toBe(
+    "Загрузка результатов · HSE /hse/261/ · offline (Connection closed early · Authorization: [скрыто])",
+  );
+  expect(logger.warn.mock.calls).toEqual([["Unable to resolve the HSE group."]]);
+});
 
 test("uses provider samples once, preserving spaces, empty output and unmatched HTML", async () => {
   const { adapter, session, context } = setup();
