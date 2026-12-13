@@ -8,6 +8,7 @@ import { createEjudgeProvider } from "@iamnalinor/better-judge/provider-ejudge";
 import { browserMessage, transportMessage } from "./diagnostic-details.ts";
 
 type RequestDiagnostic = {
+  readonly action?: string;
   readonly label: string;
   readonly request: Parameters<Transport["send"]>[0];
   failure?: string;
@@ -38,11 +39,16 @@ const RESTORE_ACTIONS = new Set([
   "contest-status-json",
 ]);
 
-const requestLabel = ({ body, url }: Parameters<Transport["send"]>[0]): string => {
+const requestLocation = ({
+  body,
+  url,
+}: Parameters<Transport["send"]>[0]): Pick<RequestDiagnostic, "action" | "label"> => {
   const path = URL.canParse(url) ? new URL(url).pathname : "";
   const endpoint = RESTORE_ENDPOINTS.has(path) ? `eJudge ${path}` : "eJudge";
   const action = body instanceof URLSearchParams ? body.get("action") : null;
-  return action !== null && RESTORE_ACTIONS.has(action) ? `${endpoint} · ${action}` : endpoint;
+  return action !== null && RESTORE_ACTIONS.has(action)
+    ? { action, label: endpoint }
+    : { label: endpoint };
 };
 
 const restoreSummary = (
@@ -53,7 +59,12 @@ const restoreSummary = (
   const status = request?.status;
   const message = deadline ?? request?.failure ?? judgeMessage(error, request);
   const http = status === undefined ? "" : ` · HTTP ${String(status)}`;
-  return `${request?.label ?? "eJudge"}${http} · ${message}`;
+  const endpoint = request?.label ?? "eJudge";
+  const operation =
+    request?.action === undefined
+      ? `Восстановление входа · ${endpoint}`
+      : `${endpoint} · ${request.action}`;
+  return `${operation}${http} · ${message}`;
 };
 
 /** Preserve transport diagnostics across the provider's error normalization, scoped to account restore. */
@@ -71,7 +82,7 @@ export const createProviderWithRestoreDiagnostics = (
       return await transport.send(request, signal);
     }
     // The provider may retry this read. Only report data from its last request.
-    const diagnostic: RequestDiagnostic = { label: requestLabel(request), request };
+    const diagnostic: RequestDiagnostic = { ...requestLocation(request), request };
     attempt.request = diagnostic;
     try {
       const response = await transport.send(request, signal);

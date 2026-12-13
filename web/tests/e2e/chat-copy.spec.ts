@@ -30,9 +30,7 @@ test("alerts when the Clipboard API is unavailable and selects the existing agen
   const message = await dismissCopyAlert(
     agentLink.getByRole("button", { name: "Копировать ссылку" }),
   );
-  expect(message).toBe(
-    "Не удалось скопировать\nКопирование · Ссылка для агента · API буфера обмена недоступен",
-  );
+  expect(message).toBe("Не удалось скопировать\nСсылка для агента · API буфера обмена недоступен");
   expect(await page.evaluate(() => globalThis.getSelection()?.toString())).toBe(url);
   await expect(agentLink.getByRole("button", { name: "Ссылка скопирована" })).toHaveCount(0);
 });

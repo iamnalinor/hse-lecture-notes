@@ -240,7 +240,7 @@ test("restore shows and copies the HTTP failure, then a retry restores the accou
   await mockRestore(page, "http");
   const panel = await expectDiagnostic(
     page,
-    "Восстановление входа · eJudge /cgi-bin/new-register · user-contests-json · HTTP 503 · protocol",
+    "eJudge /cgi-bin/new-register · user-contests-json · HTTP 503 · protocol",
   );
   const bounds = await panel.boundingBox();
   const content = await page.locator("#content").boundingBox();
@@ -272,17 +272,14 @@ test("restore shows and copies the transport code", async ({ page }, testInfo) =
   await mockRestore(page, "transport");
   await expectDiagnostic(
     page,
-    "Восстановление входа · eJudge /cgi-bin/new-register · user-contests-json · offline (curl_60)",
+    "eJudge /cgi-bin/new-register · user-contests-json · offline (curl_60)",
   );
   await page.screenshot({ path: testInfo.outputPath("restore-transport-mobile.png") });
 });
 
 test("restore shows and copies the 15 second deadline", async ({ page }, testInfo) => {
   await mockRestore(page, "timeout");
-  await expectDiagnostic(
-    page,
-    "Восстановление входа · eJudge /cgi-bin/new-register · user-contests-json · лимит 15 с",
-  );
+  await expectDiagnostic(page, "eJudge /cgi-bin/new-register · user-contests-json · лимит 15 с");
   await expect(page.getByRole("heading", { name: "Таймаут запроса к серверу" })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("restore-timeout.png") });
 });
@@ -293,7 +290,7 @@ test("restore identifies and copies the child contest status failure", async ({
   await mockRestore(page, "child");
   await expectDiagnostic(
     page,
-    "Восстановление входа · eJudge /cgi-bin/new-client · contest-status-json · HTTP 503 · protocol",
+    "eJudge /cgi-bin/new-client · contest-status-json · HTTP 503 · protocol",
   );
   await page.screenshot({ path: testInfo.outputPath("restore-child-http.png") });
 });
@@ -322,7 +319,7 @@ for (const [status, kind] of [
     await mockRestore(page, "http", { allowanceStatus: status });
     await expectDiagnostic(
       page,
-      `Восстановление входа · eJudge /cgi-bin/new-register · user-contests-json · ${kind} (POST /v1/allowance · HTTP ${String(status)})`,
+      `eJudge /cgi-bin/new-register · user-contests-json · ${kind} (POST /v1/allowance · HTTP ${String(status)})`,
     );
     await page.screenshot({ path: testInfo.outputPath(`allowance-${String(status)}.png`) });
   });
@@ -345,7 +342,7 @@ for (const { failure, reason } of localCases) {
     await mockRestore(page, failure);
     await expectDiagnostic(
       page,
-      `Восстановление входа · eJudge /cgi-bin/new-register · user-contests-json · offline (${reason})`,
+      `eJudge /cgi-bin/new-register · user-contests-json · offline (${reason})`,
     );
     await page.screenshot({ path: testInfo.outputPath(`restore-${failure}.png`) });
   });
@@ -384,7 +381,7 @@ test("a temporary restore failure offers manual login and returns to the origina
   await mockRestore(page, "http", { path: directPath });
   const panel = await expectDiagnostic(
     page,
-    "Восстановление входа · eJudge /cgi-bin/new-register · user-contests-json · HTTP 503 · protocol",
+    "eJudge /cgi-bin/new-register · user-contests-json · HTTP 503 · protocol",
   );
   expect(
     await page.evaluate((key) => globalThis.localStorage.getItem(key) !== null, snapshotKey),

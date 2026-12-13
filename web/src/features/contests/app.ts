@@ -72,7 +72,7 @@ const shareRestore = (
       const isDeadlineReached = error === signal.reason;
       return {
         phase: "failed",
-        summary: `Восстановление входа · ${errorMessage(error, isDeadlineReached ? "лимит 15 с" : undefined)}`,
+        summary: errorMessage(error, isDeadlineReached ? "лимит 15 с" : undefined),
         timedOut: isDeadlineReached || (isProviderError(error) && error.kind === "timeout"),
       };
     }
