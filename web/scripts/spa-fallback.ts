@@ -109,12 +109,17 @@ const { contestEntry, entryTemplates, renderPage } = (await import(rendererFile.
   readonly renderPage: (route: string) => Promise<string>;
 };
 
-const [anchorScript, contestEntryScript] = await Promise.all([
+const [anchorScript, contestEntryScript, resourceDiagnostic] = await Promise.all([
   inlineEntryScript("entry-anchor"),
   inlineEntryScript("contest-entry"),
+  inlineEntryScript("entry-resource-diagnostic"),
 ]);
 const entryMarkup = anchorScript + entryTemplates;
-const { shell, contestShell } = await readProtectedShells(dist, anchorScript, contestEntryScript);
+const { shell, contestShell } = await readProtectedShells(dist, {
+  anchorScript,
+  contestEntryScript,
+  resourceDiagnostic,
+});
 
 const render = async (
   page: SitePage,

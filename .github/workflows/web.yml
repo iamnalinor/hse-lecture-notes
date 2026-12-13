@@ -3,10 +3,10 @@ name: Web
 # Checks of the frontend (web/). Deploying is pages.yml, after "Build notes" has produced the data.
 on:
   pull_request:
-    paths: ["web/**", ".github/workflows/web.yml", ".github/actions/setup-web/**"]
+    paths: ["web/**", "scripts/frontend-integrity/**", "scripts/verify.ts", "verify.ts", ".github/workflows/web.yml", ".github/actions/setup-web/**"]
   push:
     branches: [main]
-    paths: ["web/**", ".github/workflows/web.yml", ".github/actions/setup-web/**"]
+    paths: ["web/**", "scripts/frontend-integrity/**", "scripts/verify.ts", "verify.ts", ".github/workflows/web.yml", ".github/actions/setup-web/**"]
   workflow_dispatch:
 
 permissions:
@@ -43,6 +43,8 @@ jobs:
           fi
 
       - run: bun run test
+      - run: bun test scripts/frontend-integrity/
+        working-directory: .
       - run: bun run build
 
   e2e:

@@ -21,6 +21,7 @@ import { groupQueryScope, isGroupQuery, refreshGroupQueries } from "./hse-adapte
 import { createHseAdapter } from "./hse-adapter/hse-adapter.ts";
 import { contestInstance } from "./instance.ts";
 import { createProviderWithRestoreDiagnostics } from "./restore-diagnostics.ts";
+import { runnerWithDiagnostics } from "./runner-diagnostic.ts";
 import { createSavedAccount } from "./saved-sessions.ts";
 import { createContestTransport } from "./transport.ts";
 
@@ -87,6 +88,9 @@ const shareRestore = (
   };
 };
 
+const makeRunner = (): LocalRunner =>
+  runnerWithDiagnostics(createRunner({ assetsBaseUrl: `${import.meta.env.BASE_URL}bj/runner/` }));
+
 const create = (queryClient: QueryClient): Runtime => {
   const instance = contestInstance();
   const hse = createHseAdapter();
@@ -101,7 +105,7 @@ const create = (queryClient: QueryClient): Runtime => {
     throwOnError: false,
   });
   const transport = createContestTransport();
-  const runner = createRunner({ assetsBaseUrl: `${import.meta.env.BASE_URL}bj/runner/` });
+  const runner = makeRunner();
   const saved = createSavedAccount(instance);
   const staged = new WeakMap<EjudgeAccountSnapshot["user"], EjudgeAccountSnapshot>();
   const { message, provider } = createProviderWithRestoreDiagnostics({
