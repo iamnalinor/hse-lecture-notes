@@ -3,24 +3,15 @@ import { Button, ErrorPanel, LAYOUT_PAGE, useContestApp } from "@iamnalinor/bett
 import { notifyManager, type QueryKey } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useSyncExternalStore } from "react";
 
+import { RotateCwIcon } from "#web/shared/ui/icons.tsx";
+
 import { hsePageDiagnostic } from "./hse-adapter/page-diagnostic.ts";
 
 const errorCopy = {
-  offline: {
-    title: "Нет связи с сервером",
-    description: "Не удалось установить соединение. Проверь подключение и попробуй снова.",
-  },
-  timeout: {
-    title: "Сервер не ответил вовремя",
-    description: "Превышено время ожидания ответа от сервера.",
-  },
-  rateLimited: {
-    title: "Слишком много запросов",
-    description: "Сервер временно ограничил частоту обращений. Подожди немного и повтори.",
-  },
-  protocol: {
-    title: "Неожиданный ответ сервера",
-  },
+  offline: { title: "Нет связи с сервером" },
+  timeout: { title: "Таймаут запроса к серверу" },
+  rateLimited: { title: "Слишком много запросов", description: "Подожди немного и повтори" },
+  protocol: { title: "Неожиданный ответ сервера" },
 };
 
 const noError = () => null;
@@ -67,6 +58,7 @@ export const HsePageError = ({
             }}
             variant="primary"
           >
+            <RotateCwIcon />
             Повторить
           </Button>
         }
