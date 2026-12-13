@@ -47,16 +47,33 @@ const mockRestore = async (page: Page, failure: "http" | "timeout" | "transport"
             });
             return;
           }
-          const headers = [["content-type", "application/json"]];
-          const isCatalog = new URL(url).pathname === "/cgi-bin/new-register";
-          const shouldFail = isCatalog && !failed;
+          const requestBody = data.body === null ? "" : new TextDecoder().decode(data.body);
+          const action = new URLSearchParams(requestBody).get("action");
+          const shouldFail = action === "user-contests-json" && !failed;
           if (shouldFail) failed = true;
           const status = shouldFail ? 503 : 200;
-          const text = shouldFail
-            ? privateData
-            : isCatalog
-              ? JSON.stringify({ ok: true, result: { contests: [{ id: 1, name: "Fixture contest" }] } })
-              : '<html lang="ru"><body></body></html>';
+          const name = "Fixture contest";
+          const replies = {
+            "user-contests-json": { contests: [{ id: 1, name }] },
+            "enter-contest-json": {
+              contest_id: 1,
+              SID: "aaaaaaaaaaaaaaaa",
+              EJSID: "bbbbbbbbbbbbbbbb",
+              user_id: 1,
+              user_login: "test-account",
+            },
+            "contest-status-json": { contest: { id: 1, name, is_started: true }, problems: [] },
+            "list-runs-json": { runs: [] },
+          };
+          const result = replies[action];
+          const html = {
+            "/hse/": '<a href="/cgi-bin/new-client?contest_id=1">Fixture contest</a>',
+            "main-page": '<div class="main_phrase">Test Account [Fixture contest]: Contest status</div>',
+          };
+          const text = shouldFail ? privateData : result === undefined
+            ? (html[action ?? new URL(url).pathname] ?? '<html lang="ru"><body></body></html>')
+            : JSON.stringify({ ok: true, result });
+          const headers = [["content-type", result === undefined ? "text/html" : "application/json"]];
           const body = new TextEncoder().encode(text).buffer;
           self.postMessage({ type: "response", id, status, url: url + "?SID=fixture-url-secret", headers, body });
         };
@@ -105,6 +122,7 @@ test("restore shows and copies the HTTP failure, then a retry restores the accou
   await panel.getByRole("button", { name: "Повторить" }).click();
   await expect(panel).toBeHidden();
   await expect(page.getByRole("heading", { name: "Контесты" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Fixture contest", exact: true })).toBeVisible();
   await expect(page.locator("input[autocomplete=current-password]")).toHaveCount(0);
 });
 
