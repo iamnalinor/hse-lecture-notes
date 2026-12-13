@@ -118,7 +118,7 @@ const computePillCoords = (
 
 const selectedAnswer = (container: Element, answer: Element) => {
   const messageId = answer.closest<HTMLElement>("[data-answer-id]")?.dataset["answerId"];
-  return messageId === undefined || container.closest(".ai-code-head, .ai-copy-failure") !== null
+  return messageId === undefined || container.closest(".ai-code-head") !== null
     ? null
     : { messageId, label: "Ответ ассистента" };
 };

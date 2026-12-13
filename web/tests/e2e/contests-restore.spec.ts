@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { env } from "node:process";
 
 import { mockChat } from "./support/chat.ts";
 import { mockSiteData } from "./support/site-data.ts";
@@ -248,8 +249,18 @@ test("restore shows and copies the HTTP failure, then a retry restores the accou
   }
   expect(bounds.x + bounds.width / 2).toBeCloseTo(content.x + content.width / 2, 0);
   expect(bounds.y + bounds.height / 2).toBeCloseTo(content.y + content.height / 2, 0);
+  const login = panel.getByRole("button", { name: "Войти заново", exact: true });
+  const retry = panel.getByRole("button", { name: "Повторить", exact: true });
+  await expect(login).toHaveClass(/bg-ink/u);
+  await expect(retry).toHaveClass(/bg-card/u);
+  const loginBox = await login.boundingBox();
+  const retryBox = await retry.boundingBox();
+  expect(loginBox).not.toBeNull();
+  expect(retryBox).not.toBeNull();
+  expect(loginBox?.height).toBe(retryBox?.height);
+  expect(loginBox?.x).toBeLessThan(retryBox?.x ?? 0);
   await page.screenshot({ path: testInfo.outputPath("restore-http.png") });
-  await panel.getByRole("button", { name: "Повторить" }).click();
+  await retry.click();
   await expect(panel).toBeHidden();
   await expect(page.getByRole("heading", { name: "Контесты" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Fixture contest", exact: true })).toBeVisible();
@@ -402,7 +413,18 @@ test("the HSE group results screen shows and copies HTTP 403 under the header", 
     page,
     "forbidden: Загрузка результатов · HSE /hse/261/ · HTTP 403",
   );
-  await expect(panel.getByRole("heading", { name: "Доступ запрещён" })).toBeVisible();
+  // The PR #19 source build is used on the integration stand. Ordinary CI installs pinned 0.0.7.
+  const sourcePreview = env["PLAYWRIGHT_BETTER_JUDGE_SOURCE"] === "pr-19";
+  const title = sourcePreview ? "Нет доступа к ресурсу" : "Доступ запрещён";
+  await expect(panel.getByRole("heading", { exact: true, name: title })).toBeVisible();
+  const description = panel.locator(":scope > p");
+  if (sourcePreview) {
+    await expect(description).toHaveCount(0);
+  } else {
+    await expect(description).toHaveText(
+      "У этого аккаунта нет прав для просмотра запрошенного ресурса.",
+    );
+  }
   const panelBounds = await panel.boundingBox();
   const header = await page.locator("[data-site-header]").boundingBox();
   if (panelBounds === null || header === null) {
