@@ -1,9 +1,12 @@
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 
+import { fillFadeTail } from "./overflow-fade-tail.ts";
+
 type Props = {
   readonly children: ReactNode;
   readonly className?: string;
   readonly lines?: 2 | 3;
+  readonly fillLastLine?: boolean;
   readonly title?: string;
 };
 
@@ -25,9 +28,16 @@ const visibleLineEnd = (box: HTMLElement, text: HTMLElement): number => {
   return end > left ? (end - left) * (box.clientWidth / width) : box.clientWidth;
 };
 
-export const OverflowFade = ({ children, className, lines, title }: Props) => {
+export const OverflowFade = ({
+  children,
+  className,
+  fillLastLine = false,
+  lines,
+  title,
+}: Props) => {
   const boxRef = useRef<HTMLSpanElement>(null);
   const textRef = useRef<HTMLSpanElement>(null);
+  const tailRef = useRef<HTMLSpanElement>(null);
 
   useLayoutEffect(() => {
     const box = boxRef.current;
@@ -48,8 +58,20 @@ export const OverflowFade = ({ children, className, lines, title }: Props) => {
       const isOverflowing = text.getBoundingClientRect().height < fullHeight;
       text.style.removeProperty("display");
       box.style.setProperty("--overflow-fade-height", lineLimitedHeight);
+      const tail = tailRef.current;
       if (isOverflowing) {
-        box.style.setProperty("--overflow-fade-end", `${String(visibleLineEnd(box, text))}px`);
+        const end = visibleLineEnd(box, text);
+        const fadeEnd =
+          tail === null
+            ? end
+            : fillFadeTail(tail, text, {
+                bottom: box.getBoundingClientRect().bottom,
+                end,
+                width: box.clientWidth,
+              });
+        box.style.setProperty("--overflow-fade-end", `${String(fadeEnd)}px`);
+      } else {
+        tail?.removeAttribute("data-fade-word");
       }
       box.toggleAttribute("data-overflowing", isOverflowing);
     };
@@ -60,7 +82,7 @@ export const OverflowFade = ({ children, className, lines, title }: Props) => {
     return () => {
       observer.disconnect();
     };
-  }, [children, lines]);
+  }, [children, fillLastLine, lines]);
 
   return (
     <span
@@ -70,7 +92,10 @@ export const OverflowFade = ({ children, className, lines, title }: Props) => {
       ref={boxRef}
       title={title}
     >
-      <span ref={textRef}>{children}</span>
+      <span data-fade-text="" ref={textRef}>
+        {children}
+      </span>
+      {fillLastLine && <span aria-hidden="true" data-fade-tail="" ref={tailRef} />}
     </span>
   );
 };

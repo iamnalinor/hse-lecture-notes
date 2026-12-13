@@ -103,23 +103,23 @@ export const Component = () => {
           actions={
             <>
               <Button
-                onClick={() => {
-                  setRestore({ phase: "loading" });
-                  setAttempt((value) => value + 1);
-                }}
-                variant="primary"
-              >
-                Повторить
-              </Button>
-              <Button
                 onClick={async () => {
                   await navigate(restoreLoginUrl(location), { replace: true });
                   runtime.continueToLogin();
                   setRestore({ phase: "ready" });
                 }}
-                variant="secondary"
+                variant="primary"
               >
                 Войти заново
+              </Button>
+              <Button
+                onClick={() => {
+                  setRestore({ phase: "loading" });
+                  setAttempt((value) => value + 1);
+                }}
+                variant="secondary"
+              >
+                Повторить
               </Button>
             </>
           }

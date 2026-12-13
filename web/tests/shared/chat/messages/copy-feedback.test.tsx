@@ -8,7 +8,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("clears a failure on text change and ignores an earlier pending write", async () => {
+it("alerts once for a failure and ignores an earlier pending write after text changes", async () => {
   const pendingWrite = Promise.withResolvers<undefined>();
   const writeText = vi
     .fn()
@@ -16,15 +16,22 @@ it("clears a failure on text change and ignores an earlier pending write", async
     .mockReturnValueOnce(pendingWrite.promise)
     .mockResolvedValueOnce(undefined);
   vi.stubGlobal("navigator", { clipboard: { writeText } });
+  const alert = vi.fn();
+  vi.stubGlobal("alert", alert);
 
   const view = render(<ChatCodeBlock code="старый код" lang="" />);
   const button = screen.getByRole("button", { name: "Скопировать код" });
-  fireEvent.click(button);
-  expect(await screen.findByRole("status")).toHaveTextContent("Буфер занят");
+  await act(async () => {
+    fireEvent.click(button);
+    await Promise.resolve();
+  });
+  expect(alert).toHaveBeenCalledExactlyOnceWith(
+    "Не удалось скопировать\nКопирование · Код · Error · Буфер занят",
+  );
 
   view.rerender(<ChatCodeBlock code="новый код" lang="" />);
   view.rerender(<ChatCodeBlock code="старый код" lang="" />);
-  expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  expect(alert).toHaveBeenCalledTimes(1);
 
   fireEvent.click(button);
   expect(screen.queryByText("Скопировано")).not.toBeInTheDocument();

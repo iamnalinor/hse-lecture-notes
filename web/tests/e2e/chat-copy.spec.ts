@@ -1,9 +1,22 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Locator, test } from "@playwright/test";
 
 import { mockChat } from "./support/chat.ts";
 import { mockSiteData } from "./support/site-data.ts";
 
-test("offers the exact agent URL when the Clipboard API is unavailable", async ({ page }) => {
+const dismissCopyAlert = async (button: Locator): Promise<string> => {
+  const opening = button.page().waitForEvent("dialog");
+  const clicking = button.click();
+  const dialog = await opening;
+  const message = dialog.message();
+  await dialog.accept();
+  await clicking;
+  expect(dialog.type()).toBe("alert");
+  return message;
+};
+
+test("alerts when the Clipboard API is unavailable and selects the existing agent URL", async ({
+  page,
+}) => {
   await mockSiteData(page);
   await mockChat(page, { isEmptyThread: true });
   await page.addInitScript(() => {
@@ -14,17 +27,17 @@ test("offers the exact agent URL when the Clipboard API is unavailable", async (
   await page.getByTitle("Чат с ИИ").click();
   const agentLink = page.locator(".ai-agent");
   const url = await agentLink.locator(".ai-agent-url").innerText();
-  await agentLink.getByRole("button", { name: "Копировать ссылку" }).click();
-
-  const status = agentLink.getByRole("status");
-  await expect(status).toContainText("Не удалось скопировать");
-  await expect(status).toContainText("API буфера обмена недоступен");
-  const field = agentLink.getByRole("textbox", { name: "Текст для ручного копирования" });
-  expect(await field.textContent()).toBe(url);
+  const message = await dismissCopyAlert(
+    agentLink.getByRole("button", { name: "Копировать ссылку" }),
+  );
+  expect(message).toBe(
+    "Не удалось скопировать\nКопирование · Ссылка для агента · API буфера обмена недоступен",
+  );
+  expect(await page.evaluate(() => globalThis.getSelection()?.toString())).toBe(url);
   await expect(agentLink.getByRole("button", { name: "Ссылка скопирована" })).toHaveCount(0);
 });
 
-test("uses the same text for automatic and manual copy of code and answers", async ({ page }) => {
+test("alerts without changing the existing code or answer copy payload", async ({ page }) => {
   await mockSiteData(page);
   const mock = await mockChat(page, { isEmptyThread: true });
   const errors: string[] = [];
@@ -58,19 +71,20 @@ test("uses the same text for automatic and manual copy of code and answers", asy
     ["Скопировать код", ".ai-code", code],
     ["Скопировать ответ", ".ai-foot", `Пример\n\n\`\`\`js\n${code.replaceAll("\r", "")}\n\`\`\``],
   ] as const) {
-    await page.getByRole("button", { name: label }).click();
     const region = page.locator(selector);
-    const status = region.getByRole("status");
-    await expect(status).toContainText("Запись отклонена политикой браузера.");
-    await expect(status).not.toContainText("fixture-sid");
-    await expect(status).not.toContainText(code);
-    const field = region.getByRole("textbox", { name: "Текст для ручного копирования" });
-    await expect(field).toHaveAttribute("aria-readonly", "true");
-    expect(await field.textContent()).toBe(text);
+    const before = await region.evaluate((element: HTMLElement) => element.offsetHeight);
+    const message = await dismissCopyAlert(page.getByRole("button", { name: label }));
+    expect(message).toContain("Не удалось скопировать");
+    expect(message).toContain("NotAllowedError · Запись отклонена политикой браузера.");
+    expect(message).not.toContain("fixture-sid");
+    expect(message).not.toContain(code);
     await expect(page.locator("html")).toHaveAttribute("data-copy-fixture", text);
-    await field.focus();
-    const selected = await page.evaluate(() => globalThis.getSelection()?.toString());
-    expect(selected).toBe(text);
+    if (selector === ".ai-code") {
+      expect(await page.evaluate(() => globalThis.getSelection()?.toString())).toBe(code);
+    }
+    const after = await region.evaluate((element: HTMLElement) => element.offsetHeight);
+    expect(after).toBe(before);
+    await expect(region.locator(".is-done")).toHaveCount(0);
   }
   expect(errors).toEqual([]);
 });

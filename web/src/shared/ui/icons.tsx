@@ -52,6 +52,12 @@ export const MenuIcon = (props: IconProps) => (
   </Svg>
 );
 
+export const ArrowLeftIcon = (props: IconProps) => (
+  <Svg {...props}>
+    <path d="M19 12H5m6-6-6 6 6 6" strokeLinecap="round" strokeLinejoin="round" />
+  </Svg>
+);
+
 /** «Opens a page»: an arrow out of a box. */
 export const ArrowUpRightIcon = (props: IconProps) => (
   <Svg {...props}>
