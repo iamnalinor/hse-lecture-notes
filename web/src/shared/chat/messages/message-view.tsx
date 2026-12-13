@@ -33,8 +33,11 @@ const CopyAnswerButton = ({ contentTex }: Pick<FootActionsProps, "contentTex">):
       <button
         aria-label="Скопировать ответ"
         className="ai-icon-btn"
-        onClick={() => {
-          void copyText();
+        onClick={(event) => {
+          const answer = event.currentTarget
+            .closest(".ai-msg")
+            ?.querySelector<HTMLElement>(".ai-answer");
+          void copyText(answer);
         }}
         title="Скопировать"
         type="button"

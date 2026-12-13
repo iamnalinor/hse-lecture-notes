@@ -72,7 +72,7 @@ test("alerts without changing the existing code or answer copy payload", async (
     ["Скопировать ответ", ".ai-foot", `Пример\n\n\`\`\`js\n${code.replaceAll("\r", "")}\n\`\`\``],
   ] as const) {
     const region = page.locator(selector);
-    const before = await region.boundingBox();
+    const before = await region.evaluate((element: HTMLElement) => element.offsetHeight);
     const message = await dismissCopyAlert(page.getByRole("button", { name: label }));
     expect(message).toContain("Не удалось скопировать");
     expect(message).toContain("NotAllowedError · Запись отклонена политикой браузера.");
@@ -82,8 +82,8 @@ test("alerts without changing the existing code or answer copy payload", async (
     if (selector === ".ai-code") {
       expect(await page.evaluate(() => globalThis.getSelection()?.toString())).toBe(code);
     }
-    const after = await region.boundingBox();
-    expect(after?.height).toBe(before?.height);
+    const after = await region.evaluate((element: HTMLElement) => element.offsetHeight);
+    expect(after).toBe(before);
     await expect(region.locator(".is-done")).toHaveCount(0);
   }
   expect(errors).toEqual([]);
