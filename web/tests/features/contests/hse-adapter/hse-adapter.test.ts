@@ -413,9 +413,15 @@ describe("HSE adapter", () => {
   test("rejects a failed public catalog request with its HTTP status", async () => {
     const { adapter, context, logger } = setup({ "/hse/": { status: 503 } });
 
-    await expect(adapter.catalog(context).load()).rejects.toThrow(
-      "protocol (HTTP 503 on http://localhost:8080/hse/ by hse-catalog)",
-    );
+    await expect(adapter.catalog(context).load()).rejects.toMatchObject({
+      kind: "protocol",
+      message: "protocol (HTTP 503)",
+      requestDiagnostic: {
+        operation: "hse-catalog",
+        resource: "http://localhost:8080/hse/",
+        status: 503,
+      },
+    });
     expect(logger.warn.mock.calls).toEqual([["Unable to load the HSE stream catalog."]]);
   });
 
@@ -605,10 +611,21 @@ test.each([
   async ({ failure, detail, kind = "protocol" }) => {
     const { adapter, session, context } = setup({ "/hse/261/": failure });
     const decorated = adapter.decorate(session, context);
-    const message = `${kind} (${detail} on http://localhost:8080/hse/261/ by hse-group)`;
+    const expected =
+      "status" in failure
+        ? {
+            kind,
+            message: `${kind} (${detail})`,
+            requestDiagnostic: {
+              operation: "hse-group",
+              resource: "http://localhost:8080/hse/261/",
+              status: failure.status,
+            },
+          }
+        : { message: `${kind} (${detail} on http://localhost:8080/hse/261/ by hse-group)` };
 
-    await expect(decorated.standings?.isAvailable?.()).rejects.toMatchObject({ message });
-    await expect(decorated.standings?.load()).rejects.toMatchObject({ message });
+    await expect(decorated.standings?.isAvailable?.()).rejects.toMatchObject(expected);
+    await expect(decorated.standings?.load()).rejects.toMatchObject(expected);
     await expect(decorated.variant?.load(undefined, problems)).resolves.toEqual(allIds);
   },
 );

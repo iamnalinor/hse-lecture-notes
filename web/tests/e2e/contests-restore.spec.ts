@@ -275,7 +275,7 @@ test("restore shows and copies the HTTP failure, then a retry restores the accou
   await mockRestore(page, "http");
   const panel = await expectDiagnostic(
     page,
-    "eJudge /cgi-bin/new-register · user-contests-json · HTTP 503 · protocol",
+    "HTTP 503 on https://contest.solutions/cgi-bin/new-register by user-contests-json",
   );
   const bounds = await panel.boundingBox();
   const content = await page.locator("#content").boundingBox();
@@ -312,14 +312,17 @@ test("restore shows and copies the transport code", async ({ page }, testInfo) =
   await mockRestore(page, "transport");
   await expectDiagnostic(
     page,
-    "eJudge /cgi-bin/new-register · user-contests-json · offline (curl_60)",
+    "offline (curl_60) on https://contest.solutions/cgi-bin/new-register by user-contests-json",
   );
   await page.screenshot({ path: testInfo.outputPath("restore-transport-mobile.png") });
 });
 
 test("restore shows and copies the 15 second deadline", async ({ page }, testInfo) => {
   await mockRestore(page, "timeout");
-  await expectDiagnostic(page, "eJudge /cgi-bin/new-register · user-contests-json · лимит 15 с");
+  await expectDiagnostic(
+    page,
+    "лимит 15 с on https://contest.solutions/cgi-bin/new-register by user-contests-json",
+  );
   await expect(page.getByRole("heading", { name: "Таймаут запроса к серверу" })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("restore-timeout.png") });
 });
@@ -330,16 +333,16 @@ test("restore identifies and copies the child contest status failure", async ({
   await mockRestore(page, "child");
   await expectDiagnostic(
     page,
-    "eJudge /cgi-bin/new-client · contest-status-json · HTTP 503 · protocol",
+    "HTTP 503 on https://contest.solutions/cgi-bin/new-client by contest-status-json",
   );
   await page.screenshot({ path: testInfo.outputPath("restore-child-http.png") });
 });
 
 for (const { failure, summary } of [
-  { failure: "catalog-http", summary: "protocol: Загрузка каталога · HSE /hse/ · HTTP 503" },
+  { failure: "catalog-http", summary: "HTTP 503 on https://contest.solutions/hse/ by hse-catalog" },
   {
     failure: "catalog-timeout",
-    summary: "timeout: Загрузка каталога · HSE /hse/ · timeout (8000 ms)",
+    summary: "timeout (8000 ms) on https://contest.solutions/hse/ by hse-catalog",
   },
 ] as const) {
   test(`shows and copies catalog ${failure} diagnostics`, async ({ page }, testInfo) => {
@@ -359,7 +362,7 @@ for (const [status, kind] of [
     await mockRestore(page, "http", { allowanceStatus: status });
     await expectDiagnostic(
       page,
-      `eJudge /cgi-bin/new-register · user-contests-json · ${kind} (POST /v1/allowance · HTTP ${String(status)})`,
+      `${kind} (POST /v1/allowance · HTTP ${String(status)}) on https://contest.solutions/cgi-bin/new-register by user-contests-json`,
     );
     await page.screenshot({ path: testInfo.outputPath(`allowance-${String(status)}.png`) });
   });
@@ -382,7 +385,7 @@ for (const { failure, reason } of localCases) {
     await mockRestore(page, failure);
     await expectDiagnostic(
       page,
-      `eJudge /cgi-bin/new-register · user-contests-json · offline (${reason})`,
+      `offline (${reason}) on https://contest.solutions/cgi-bin/new-register by user-contests-json`,
     );
     await page.screenshot({ path: testInfo.outputPath(`restore-${failure}.png`) });
   });
@@ -421,7 +424,7 @@ test("a temporary restore failure offers manual login and returns to the origina
   await mockRestore(page, "http", { path: directPath });
   const panel = await expectDiagnostic(
     page,
-    "eJudge /cgi-bin/new-register · user-contests-json · HTTP 503 · protocol",
+    "HTTP 503 on https://contest.solutions/cgi-bin/new-register by user-contests-json",
   );
   expect(
     await page.evaluate((key) => globalThis.localStorage.getItem(key) !== null, snapshotKey),
@@ -443,10 +446,13 @@ test("a confirmed expired session goes straight to the login form with the direc
 
 test("the restore diagnostic retains a reported HTTP 429 wait", async ({ page }) => {
   await mockRestore(page, "http-429", { retryAfter: "30" });
-  await expectDiagnostic(
+  const panel = await expectDiagnostic(
     page,
-    "eJudge /cgi-bin/new-register · user-contests-json · HTTP 429 · rateLimited · Повторить через 30 с",
+    "HTTP 429 on https://contest.solutions/cgi-bin/new-register by user-contests-json",
   );
+  await expect(
+    panel.getByRole("button", { name: /^Повторить через (?:2\d|30) с$/u }),
+  ).toBeDisabled();
 });
 
 for (const retryAfter of [undefined, "30"] as const) {
@@ -457,11 +463,17 @@ for (const retryAfter of [undefined, "30"] as const) {
       path: "/ejudge/1/standings",
       ...(retryAfter !== undefined && { retryAfter }),
     });
-    const suffix = retryAfter === undefined ? "" : ` · Повторить через ${retryAfter} с`;
-    await expectDiagnostic(
+    const panel = await expectDiagnostic(
       page,
-      `rateLimited: Загрузка результатов · HSE /hse/261/ · HTTP 429${suffix}`,
+      "HTTP 429 on https://contest.solutions/hse/261/ by hse-group",
     );
+    if (retryAfter === undefined) {
+      await expect(panel.getByRole("button", { name: "Повторить", exact: true })).toBeEnabled();
+    } else {
+      await expect(
+        panel.getByRole("button", { name: /^Повторить через (?:2\d|30) с$/u }),
+      ).toBeDisabled();
+    }
   });
 }
 
@@ -478,11 +490,9 @@ test("the HSE group results screen shows and copies HTTP 403 under the header", 
   await mockRestore(page, "group-http", { path: "/ejudge/1/standings" });
   const panel = await expectDiagnostic(
     page,
-    "forbidden: Загрузка результатов · HSE /hse/261/ · HTTP 403",
+    "HTTP 403 on https://contest.solutions/hse/261/ by hse-group",
   );
-  await expect(
-    panel.getByRole("heading", { exact: true, name: "Нет доступа к ресурсу" }),
-  ).toBeVisible();
+  await expect(panel.getByRole("heading", { exact: true, name: "Доступ запрещён" })).toBeVisible();
   await expect(panel.locator(":scope > p")).toHaveCount(0);
   const panelBounds = await panel.boundingBox();
   const header = await page.locator("[data-site-header]").boundingBox();
@@ -496,12 +506,18 @@ test("the HSE group results screen shows and copies HTTP 403 under the header", 
   expect(await page.evaluate(() => globalThis.document.documentElement.scrollWidth)).toBe(390);
 });
 
-for (const { failure, path, operation } of [
-  { failure: "catalog-worker", path: "/ejudge/", operation: "Загрузка каталога · HSE /hse/" },
+for (const { failure, path, url, operation } of [
+  {
+    failure: "catalog-worker",
+    path: "/ejudge/",
+    url: "https://contest.solutions/hse/",
+    operation: "hse-catalog",
+  },
   {
     failure: "group-worker",
     path: "/ejudge/1/standings",
-    operation: "Загрузка результатов · HSE /hse/261/",
+    url: "https://contest.solutions/hse/261/",
+    operation: "hse-group",
   },
 ] as const) {
   for (const kind of ["offline", "protocol"] as const) {
@@ -510,7 +526,7 @@ for (const { failure, path, operation } of [
     }) => {
       await mockRestore(page, failure, { path, workerErrorKind: kind });
       const detail = `Канал чтения для ${fixtureContact} закрыт · пароль=[скрыто]&SID=[скрыто] · EJSID=[скрыто] · JWT sessionToken=[скрыто] · Cookie: [скрыто] · Authorization: [скрыто]`;
-      const panel = await expectDiagnostic(page, `${operation} · ${kind} (${detail})`);
+      const panel = await expectDiagnostic(page, `${kind} (${detail}) on ${url} by ${operation}`);
       const title = kind === "protocol" ? "Неожиданный ответ сервера" : "Нет связи с сервером";
       await expect(panel.getByRole("heading", { name: title })).toBeVisible();
       await expect(panel.locator(":scope > p")).toHaveCount(0);

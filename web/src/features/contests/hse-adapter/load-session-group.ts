@@ -71,7 +71,8 @@ export const hsePageFailure = (
     return hseTransportError(failure, meta, error);
   }
   return providerError(failure, meta.cause, {
-    reason: `HTTP ${String(error.status)} on ${error.url} by ${meta.operation}`,
+    httpStatus: error.status,
+    requestDiagnostic: { resource: error.url, operation: meta.operation, status: error.status },
     ...(error.retryAt !== undefined && { retryAt: error.retryAt }),
   });
 };
