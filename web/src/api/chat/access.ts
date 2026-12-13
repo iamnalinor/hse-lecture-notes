@@ -1,8 +1,12 @@
 import { type ChatTier, type ChatUser, resolveQuestionLimit } from "#web/domain/chat/model.ts";
 
 import { awaitWithSignal } from "./abort.ts";
-import { type AllowanceRateLimit, createOriginRateLimit } from "./allowance-rate-limit.ts";
-import { apiJson, type ApiResult, describeApiFailure, getChatEnvConfig } from "./http.ts";
+import {
+  AllowanceHttpError,
+  type AllowanceRateLimit,
+  createOriginRateLimit,
+} from "./allowance-rate-limit.ts";
+import { apiJson, type ApiResult, getChatEnvConfig } from "./http.ts";
 import { parseAllowanceResponse } from "./response-schemas.ts";
 import {
   assertSameSession,
@@ -37,14 +41,14 @@ const assertRateLimitOver = (): void => {
     return;
   }
   const retryAfterSec = Math.ceil((retry.until - now) / 1000);
-  throw new Error(describeApiFailure({ data: retry.data, retryAfterSec, status: 429 }));
+  throw new AllowanceHttpError({ data: retry.data, retryAfterSec, status: 429 });
 };
 
 const failAllowance = (res: ApiResult): never => {
   if (res.status === 429 && res.retryAfterSec !== null) {
     saveAllowanceRetry(Date.now() + res.retryAfterSec * 1000, res.data);
   }
-  throw new Error(describeApiFailure(res));
+  throw new AllowanceHttpError(res);
 };
 
 export const describeAllowanceError = (error: unknown): string => {
