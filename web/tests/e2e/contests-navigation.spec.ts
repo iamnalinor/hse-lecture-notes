@@ -47,19 +47,19 @@ if (env["PLAYWRIGHT_BASE_URL"] === "http://localhost:4181" && env["BJ_DOCKER_LOG
   });
 }
 
-async function mockContestHeader(page: Page, shouldHoldEntry = false) {
+async function mockContestHeader(page: Page, shouldHoldEntry = false, hasVariant = false) {
   await mockSiteData(page);
   await mockChat(page);
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.addInitScript(() => {
+  await page.addInitScript((variant) => {
     localStorage.setItem(
       'hse:bj:account:["https://contest.solutions","/cgi-bin/new-client"]',
       JSON.stringify({
-        user: { id: "1", login: "test-account", displayName: "Test Account" },
+        user: { id: "1", login: variant ? "hse2611" : "test-account", displayName: "Test Account" },
         pair: { SID: "aaaaaaaaaaaaaaaa", EJSID: "bbbbbbbbbbbbbbbb" },
       }),
     );
-  });
+  }, hasVariant);
   await page.route(
     /(?:\/wsproxy\/worker\.ts|\/assets\/worker-[^/]+\.js)(?:\?|$)/u,
     async (route) => {
@@ -68,10 +68,17 @@ async function mockContestHeader(page: Page, shouldHoldEntry = false) {
         body: `
         const name = "BJ Minimal";
         const id = 2;
+        const login = ${hasVariant} ? "hse2611" : "test-account";
+        const problem = { id: 1, short_name: "01-7", long_name: "Fixture task" };
         const replies = {
           "user-contests-json": { contests: [{ id, name }] },
-          "enter-contest-json": { contest_id: id, SID: "cccccccccccccccc", EJSID: "dddddddddddddddd", user_id: 1, user_login: "test-account" },
-          "contest-status-json": { contest: { id, name, is_started: true }, problems: [] },
+          "enter-contest-json": { contest_id: id, SID: "cccccccccccccccc", EJSID: "dddddddddddddddd", user_id: 1, user_login: login, ...(${hasVariant} && { user_name: "Test Account" }) },
+          "contest-status-json": { contest: { id, name, is_started: true }, problems: ${hasVariant} ? [problem] : [] },
+          ...(${hasVariant} && {
+            "problem-status-json": { problem, problem_status: { is_viewable: true } },
+            "problem-statement-json": { problem, statement: "<p>Fixture statement</p>" },
+            "list-runs-json": { runs: [] },
+          }),
         };
         self.onmessage = async ({ data }) => {
           if (data.type === "init") self.postMessage({ type: "ready" });
@@ -79,6 +86,9 @@ async function mockContestHeader(page: Page, shouldHoldEntry = false) {
           const url = new URL(data.url);
           const action = new URLSearchParams(data.body === null ? "" : new TextDecoder().decode(data.body)).get("action");
           if (${shouldHoldEntry} && action === "enter-contest-json") await fetch("/__fixture/contest-entry");
+          if (${hasVariant} && url.pathname.startsWith("/hse/") && url.pathname !== "/hse/") {
+            await fetch("/__fixture/contest-variant");
+          }
           const result = replies[action];
           const text = result
             ? JSON.stringify({ ok: true, result })
@@ -185,8 +195,52 @@ test("the mobile statement placeholder stays in place while the contest tabs ope
     expect(positions.some(({ tabs }) => tabs > 0 && tabs < 48)).toBe(true);
     expect(new Set(positions.map(({ statement }) => statement))).toEqual(new Set([initialY]));
     expect((await loading.boundingBox())?.y).toBe(initialY);
+    await expect(page.getByRole("navigation", { name: "Задачи" }).getByRole("button")).toHaveCount(
+      0,
+    );
+    await expect(page.locator("[data-contest-task-strip-placeholder]:visible")).toHaveCount(0);
   } finally {
     release.resolve(true);
+  }
+});
+
+test("the mobile task placeholders stay visible until the variant tasks arrive", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockContestHeader(page, true, true);
+  const entry = Promise.withResolvers<boolean>();
+  const variant = Promise.withResolvers<boolean>();
+  await page.route("**/__fixture/contest-entry", async (route) => {
+    await entry.promise;
+    await route.fulfill({ status: 204 });
+  });
+  await page.route("**/__fixture/contest-variant", async (route) => {
+    await variant.promise;
+    await route.fulfill({ status: 204 });
+  });
+  try {
+    await page.goto("/ejudge/2/1");
+    const strip = page.getByRole("navigation", { name: "Задачи" });
+    const bars = page.locator("[data-contest-task-strip-placeholder] > div:visible");
+    await expect(bars).toHaveCount(3);
+    const bounds = await Promise.all([0, 1, 2].map((index) => bars.nth(index).boundingBox()));
+    const stripBounds = await page.locator("[data-contest-task-strip-placeholder]").boundingBox();
+    entry.resolve(true);
+    await expect(strip).toBeVisible();
+    await expect(strip.getByRole("button")).toHaveCount(0);
+    await expect(bars).toHaveCount(3);
+    expect(await Promise.all([0, 1, 2].map((index) => bars.nth(index).boundingBox()))).toEqual(
+      bounds,
+    );
+    expect(await strip.boundingBox()).toEqual(stripBounds);
+    variant.resolve(true);
+    await expect(strip.getByRole("button")).toHaveCount(1);
+    await expect(bars).toHaveCount(0);
+    expect(await strip.boundingBox()).toEqual(stripBounds);
+  } finally {
+    entry.resolve(true);
+    variant.resolve(true);
   }
 });
 

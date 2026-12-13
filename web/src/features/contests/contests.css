@@ -3,6 +3,10 @@
 @import "@iamnalinor/better-judge/ui/source.css";
 @tailwind utilities;
 
+[data-contest-workspace] > [data-contest-task-strip-placeholder] {
+  display: none;
+}
+
 @media (width < 1024px) {
   [data-contest-workspace-skeleton] {
     grid-template-rows: auto minmax(0, 1fr);
@@ -12,6 +16,23 @@
   [data-contest-task-strip-placeholder],
   main:has(> article[data-bj-statement]) > nav:first-child {
     min-height: 58px;
+  }
+
+  /* The workspace owns the strip. Draw the three bars over its empty loading state. */
+  [data-contest-workspace]:has(> [data-contest-task-strip-placeholder]):has(
+    > main > nav:first-child:empty + article[data-bj-statement]
+  ) {
+    position: relative;
+    display: block;
+
+    > [data-contest-task-strip-placeholder] {
+      position: absolute;
+      inset: 8px 8px auto;
+      display: flex;
+      border-color: transparent;
+      background: transparent;
+      pointer-events: none;
+    }
   }
 }
 
