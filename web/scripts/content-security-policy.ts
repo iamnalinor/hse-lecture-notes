@@ -3,12 +3,13 @@ import { fileURLToPath } from "node:url";
 
 import { FRAGMENT_HEAD } from "../src/domain/fragment-policy.ts";
 import { checkFragment } from "./check-fragment.ts";
+import { addSubresourceIntegrity } from "./subresource-integrity.ts";
 
 // Only trusted build inputs, never rendered notes or SEO metadata. Hash after Vite substitutes
 // BASE_URL and inserts Analytics. The sandbox's srcdoc inherits this policy as well as its own.
 const scriptHashes = (html: string): string[] =>
   Array.from(
-    html.matchAll(/<script>([\s\S]*?)<\/script>/gu),
+    html.matchAll(/<script(?: type="importmap")?>([\s\S]*?)<\/script>/gu),
     ([, code = ""]) =>
       `'sha256-${createHash("sha256").update(code.replaceAll(/\r\n?/gu, "\n")).digest("base64")}'`,
   );
@@ -64,16 +65,29 @@ const protectShell = (shell: string, inlineEntry: string, sandbox: string): stri
 
 export const readProtectedShells = async (
   dist: URL,
-  anchorScript: string,
-  contestEntryScript: string,
+  {
+    anchorScript,
+    contestEntryScript,
+    resourceDiagnostic,
+  }: {
+    readonly anchorScript: string;
+    readonly contestEntryScript: string;
+    readonly resourceDiagnostic: string;
+  },
 ): Promise<{ shell: string; contestShell: string }> => {
   const file = Bun.file(new URL("bj/runner/sandbox.html", dist));
   const sandbox = protectSandbox(await file.text());
   await Bun.write(file, sandbox);
-  const shell = await Bun.file(new URL("index.html", dist)).text();
+  const input = await Bun.file(new URL("index.html", dist)).text();
+  const shell = await addSubresourceIntegrity(input, dist, process.env["BASE_PATH"] ?? "/");
+  const withDiagnostic = shell.replace(
+    '<meta charset="utf-8" />',
+    (charset) => `${charset}
+    ${resourceDiagnostic}`,
+  );
   return {
-    shell: protectShell(shell, anchorScript, sandbox),
-    contestShell: protectShell(shell, contestEntryScript, sandbox),
+    shell: protectShell(withDiagnostic, anchorScript, sandbox),
+    contestShell: protectShell(withDiagnostic, contestEntryScript, sandbox),
   };
 };
 

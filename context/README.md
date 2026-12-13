@@ -23,6 +23,7 @@
 | Страница «План учебной дисциплины» | `prompts/program.md` → `markup.md` §12 |
 | Отревьюить любую другую страницу | `prompts/facts.md` → промпт этой страницы → `style/writing-ru.md` |
 | Работать над сайтом и ревьюить его | `web/README.md` → `site.md` → `style/design.md` |
+| Сопровождать выпуск сайта и проверку фронтенда | [frontend-integrity.md](frontend-integrity.md) |
 
 ## Файлы
 
@@ -59,6 +60,7 @@
 | --- | --- |
 | `prompts/theory.md`, `prompts/prep.md`, `prompts/prep-review.md`, `prompts/cheatsheet.md`, `prompts/program.md` | теория курса, подготовка к КР и коллоквиуму, её ревью, читлист, ПУД |
 | `site.md` | требования к сайту и формат данных сборки |
+| [frontend-integrity.md](frontend-integrity.md) | аттестация выпуска, проверка GitHub Pages, расписание и локальные тесты |
 | `../chat-suggestions/README.md` | стартовые вопросы чата в YAML и их сборка в JSON |
 
 ## Инструменты (из корня репозитория)

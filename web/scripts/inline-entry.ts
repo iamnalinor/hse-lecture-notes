@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 
 export const inlineEntryScript = async (
-  name: "contest-entry" | "entry-anchor",
+  name: "contest-entry" | "entry-anchor" | "entry-resource-diagnostic",
 ): Promise<string> => {
   const bundle = await Bun.build({
     define: { "import.meta.env.DEV": "false" },
