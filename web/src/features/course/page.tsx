@@ -42,7 +42,7 @@ export const Component = () => {
           </span>
         </div>
         <nav aria-label="Материалы курса" className="mt-6 flex flex-wrap gap-2">
-          <div className="flex min-w-0 max-w-full flex-wrap gap-2">
+          <div className="flex max-w-full min-w-0 flex-wrap gap-2">
             {current !== undefined && (
               <Link className={BUTTON_PRIMARY} to={paths.lecture(info.id, current.weekId)}>
                 Читать лекцию {current.lecture}{" "}

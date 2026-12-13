@@ -378,7 +378,7 @@ test("the course contest link follows the materials without right alignment or o
       throw new Error("Missing course materials");
     }
     expect(bounds.width).toBeLessThan(navBounds.width);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    expect(await page.evaluate(() => globalThis.document.documentElement.scrollWidth)).toBe(width);
     if (width < 640) {
       await expect(header).toBeHidden();
       expect(bounds.x).toBe(navBounds.x);

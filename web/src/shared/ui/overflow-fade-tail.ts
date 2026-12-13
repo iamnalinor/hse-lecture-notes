@@ -12,17 +12,25 @@ const wordBelow = (range: Range, content: Text, bottom: number): string | undefi
   return undefined;
 };
 
+const inlineWord = (child: ChildNode, range: Range, bottom: number): HiddenWord | undefined => {
+  const isHighlighted = child instanceof HTMLElement && child.tagName === "MARK";
+  const content = isHighlighted ? child.firstChild : child;
+  const value = content instanceof Text ? wordBelow(range, content, bottom) : undefined;
+  return value === undefined ? undefined : { highlighted: isHighlighted, value };
+};
+
 const firstHiddenWord = (text: HTMLElement, bottom: number): HiddenWord | undefined => {
   const range = document.createRange();
   for (const child of text.childNodes) {
-    const highlighted = child instanceof HTMLElement && child.tagName === "MARK";
-    const content = highlighted ? child.firstChild : child;
-    if (content instanceof Text) {
-      const value = wordBelow(range, content, bottom);
-      if (value !== undefined) {
-        return { value, highlighted };
-      }
-    } else if (child instanceof HTMLElement && child.getBoundingClientRect().top >= bottom) {
+    const word = inlineWord(child, range, bottom);
+    if (word !== undefined) {
+      return word;
+    }
+    if (
+      child instanceof HTMLElement &&
+      child.tagName !== "MARK" &&
+      child.getBoundingClientRect().top >= bottom
+    ) {
       return undefined;
     }
   }
@@ -34,13 +42,14 @@ export const fillFadeTail = (
   text: HTMLElement,
   edge: { readonly bottom: number; readonly end: number; readonly width: number },
 ): number => {
+  const { dataset } = tail;
   const { bottom, end, width } = edge;
   const word = width - end >= 8 ? firstHiddenWord(text, bottom) : undefined;
   if (word === undefined) {
-    tail.removeAttribute("data-fade-word");
+    delete dataset.fadeWord;
     return end;
   }
-  tail.setAttribute("data-fade-word", word.value);
+  dataset.fadeWord = word.value;
   tail.toggleAttribute("data-fade-highlighted", word.highlighted);
   tail.style.setProperty("inset-inline-start", `calc(${String(end)}px + 0.25em)`);
   return width;

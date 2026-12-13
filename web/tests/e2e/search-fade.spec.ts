@@ -49,7 +49,7 @@ test("fills the second search line with the next word before fading at the edge"
     mask: getComputedStyle(box).maskImage,
     width: box.clientWidth,
     height: box.clientHeight,
-    lineHeight: Number.parseFloat(getComputedStyle(box).lineHeight),
+    lineHeight: Number(getComputedStyle(box).lineHeight.replace("px", "")),
   }));
   expect(measured.fadeEnd).toBe(`${String(measured.width)}px`);
   expect(measured.height).toBeCloseTo(measured.lineHeight * 2, 0);
