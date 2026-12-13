@@ -1,6 +1,7 @@
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
 
 import { CurriculumSchema } from "#web/domain/curriculum.ts";
+import { FRAGMENT_HEAD } from "#web/domain/fragment-policy.ts";
 import {
   CatalogSchema,
   DocMetaSchema,
@@ -68,7 +69,10 @@ export const docMetaQuery = (course: string, docId: string) =>
 export const fragmentQuery = (course: string, docId: string) =>
   queryOptions({
     ...STATIC,
-    queryFn: async () => await fetchText(`${course}/${docId}/fragment.html`),
+    queryFn: async () => {
+      const html = await fetchText(`${course}/${docId}/fragment.html`);
+      return html.startsWith(FRAGMENT_HEAD) ? html.slice(FRAGMENT_HEAD.length) : html;
+    },
     queryKey: ["fragment", course, docId],
   });
 
