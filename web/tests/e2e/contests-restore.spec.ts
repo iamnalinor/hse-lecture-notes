@@ -247,6 +247,7 @@ const expectDiagnostic = async (page: Page, summary: string) => {
 test("restore shows and copies the HTTP failure, then a retry restores the account", async ({
   page,
 }, testInfo) => {
+  await page.setViewportSize({ width: 320, height: 844 });
   await mockRestore(page, "http");
   const panel = await expectDiagnostic(
     page,
@@ -268,7 +269,12 @@ test("restore shows and copies the HTTP failure, then a retry restores the accou
   expect(loginBox).not.toBeNull();
   expect(retryBox).not.toBeNull();
   expect(loginBox?.height).toBe(retryBox?.height);
-  expect(loginBox?.x).toBeLessThan(retryBox?.x ?? 0);
+  expect(retryBox?.x).toBeLessThan(loginBox?.x ?? 0);
+  await expect(retry.locator("svg")).toHaveAttribute("aria-hidden", "true");
+  await retry.focus();
+  await page.keyboard.press("Tab");
+  await expect(login).toBeFocused();
+  expect(await page.evaluate(() => globalThis.document.documentElement.scrollWidth)).toBe(320);
   await page.screenshot({ path: testInfo.outputPath("restore-http.png") });
   await retry.click();
   await expect(panel).toBeHidden();

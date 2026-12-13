@@ -2,6 +2,8 @@ import { useLayoutEffect, useRef } from "react";
 
 import type { ChatMessage } from "#web/domain/chat/model.ts";
 
+import { RotateCwIcon } from "#web/shared/ui/icons.tsx";
+
 import { ChatEmptyView } from "../panel/parts.tsx";
 import { useChat } from "../session/context.tsx";
 import { ChatLoadError, threadLoadFailure } from "../shell/chat-load-error.tsx";
@@ -39,9 +41,14 @@ const EarlierMessagesButton = () => {
       }}
       type="button"
     >
-      {chat.earlierStatus === "error"
-        ? "Повторить загрузку предыдущих сообщений"
-        : "Показать предыдущие сообщения"}
+      {chat.earlierStatus === "error" ? (
+        <span className="inline-flex max-w-full items-center gap-1">
+          <RotateCwIcon />
+          Повторить загрузку предыдущих сообщений
+        </span>
+      ) : (
+        "Показать предыдущие сообщения"
+      )}
     </button>
   );
 };

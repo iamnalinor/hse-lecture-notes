@@ -4,6 +4,7 @@ import { useLocation } from "react-router";
 import { threadDisplayTitle } from "#web/domain/chat/model.ts";
 import { getChatSuggestions } from "#web/domain/chat/suggestion-pools.ts";
 import { currentMarkdownUrl } from "#web/domain/paths.ts";
+import { RotateCwIcon } from "#web/shared/ui/icons.tsx";
 import { OverflowFade } from "#web/shared/ui/overflow-fade.tsx";
 
 import { useCopyFeedback } from "../copy-feedback.tsx";
@@ -16,7 +17,6 @@ import {
   NewChatIcon,
   SparklesIcon,
   TelegramIcon,
-  TriangleExclamationPointIcon,
 } from "../icons.tsx";
 import { useChat } from "../session/context.tsx";
 import { useHistoryDismiss } from "./use-history-dismiss.ts";
@@ -76,7 +76,7 @@ const HistoryMenu = ({
           }}
           type="button"
         >
-          <TriangleExclamationPointIcon />
+          <RotateCwIcon />
           Повторить загрузку
         </button>
       )}
@@ -86,6 +86,7 @@ const HistoryMenu = ({
 
 const LoginButton = () => {
   const chat = useChat();
+  const icon = chat.telegramLoadFailed ? <RotateCwIcon /> : <TelegramIcon />;
   return (
     <button
       className="ai-text-btn"
@@ -95,7 +96,7 @@ const LoginButton = () => {
       }}
       type="button"
     >
-      {chat.isLoginBusy ? <span className="ai-spin" /> : <TelegramIcon />}
+      {chat.isLoginBusy ? <span className="ai-spin" /> : icon}
       {chat.telegramLoadFailed ? "Повторить загрузку Telegram" : "Войти"}
     </button>
   );
