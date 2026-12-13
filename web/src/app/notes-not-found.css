@@ -1,0 +1,20 @@
+[data-notes-grid-line] {
+  stroke: color-mix(in oklch, var(--ink) 5%, transparent);
+  stroke-width: 1;
+}
+[data-notes-stroke-four] {
+  fill: none;
+  stroke: color-mix(in oklch, var(--ink) 14%, transparent);
+  stroke-width: 1.35;
+  stroke-linecap: square;
+}
+[data-notes-stroke-zero] {
+  fill: none;
+  stroke: color-mix(in oklch, var(--thm) 36%, transparent);
+  stroke-width: 1.5;
+  stroke-linecap: square;
+}
+
+[data-notes-not-found-action]:hover {
+  background-color: color-mix(in oklch, var(--ink) 85%, var(--paper));
+}

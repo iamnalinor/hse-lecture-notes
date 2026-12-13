@@ -6,6 +6,7 @@ import { shortDate } from "#web/domain/dates.ts";
 import { NO_DOCUMENT_BACK } from "#web/domain/navigation.ts";
 import { paths } from "#web/domain/paths.ts";
 import { ChevronIcon, ChevronLeftIcon } from "#web/shared/ui/icons.tsx";
+import { OverflowFade } from "#web/shared/ui/overflow-fade.tsx";
 
 type Props = {
   readonly course: string;
@@ -53,7 +54,9 @@ function Card({ dir, lecture }: { readonly dir: string; readonly lecture: Lectur
       <span className="mb-1 block text-footnote text-muted">
         {dir} ·&nbsp;лекция {lecture.lecture} ·&nbsp;{shortDate(lecture.date)}
       </span>
-      <span className="line-clamp-2 text-subhead/snug font-semibold">{lecture.title}</span>
+      <OverflowFade className="text-subhead/snug font-semibold" lines={2}>
+        {lecture.title}
+      </OverflowFade>
     </span>
   );
 }

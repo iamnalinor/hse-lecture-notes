@@ -233,12 +233,15 @@ const serveShell = async (request: Request): Promise<Response> => {
 /**
 The page from the network, for a page of a newer deploy (GitHub Pages serves its own copy of the
 shell with 200, or a redirect to the address with a slash). Then the tab runs the new code, and the
-newer worker is fetched at once. Anything else (offline, slow, `404.html`) → the cached shell,
-whose router handles old addresses and shows «not found».
+newer worker is fetched at once. A network 404 already carries the app's not-found document.
+Offline or slow requests use the cached shell, whose router handles old addresses.
 */
 const serveFromNetwork = async (event: FetchEvent): Promise<Response> => {
   try {
     const response = await fetchNavigation(event.request.url);
+    if (response.status === 404) {
+      return response;
+    }
     if (response.ok || response.type === "opaqueredirect") {
       if (response.ok && event.resultingClientId !== "") {
         freshClients.add(event.resultingClientId);
@@ -262,11 +265,14 @@ const serveNavigation = async (event: FetchEvent): Promise<Response> => {
     return await serveShell(event.request);
   }
   const page = pageOf(SCOPE.pathname, new URL(event.request.url).pathname);
+  if (/^ejudge(?:\/|$)/u.test(page)) {
+    return await serveShell(event.request);
+  }
   const isCurrent = state.pages.has(page) && !(await hasNewerDeploy());
   if (!isCurrent) {
     return await serveFromNetwork(event);
   }
-  const file = page === "" || page === "index.html" ? "index.html" : `${page}/index.html`;
+  const file = page === "" ? "index.html" : `${page}/index.html`;
   if (state.manifest.files[file] !== undefined) {
     const response = await serveKnown(state, file, {
       navigation: true,

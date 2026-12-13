@@ -1,3 +1,4 @@
+import { splitBlockquotes } from "../../../domain/chat/blockquote.ts";
 import { type LinkSpan, matchMdRef, mathEnd } from "./markdown-link.ts";
 import { readTable, type TableBlock } from "./markdown-table.ts";
 import { normalizeChatMath } from "./math.ts";
@@ -15,6 +16,7 @@ const headingTags = ["h1", "h2", "h3", "h4", "h5", "h6"] as const;
 
 export type BlockSegment =
   | TableBlock
+  | { readonly kind: "blockquote"; readonly children: readonly BlockSegment[] }
   | { readonly kind: "code"; readonly lang: string; readonly value: string }
   | { readonly kind: "display-math"; readonly value: string }
   | { readonly kind: "heading"; readonly tag: (typeof headingTags)[number]; readonly value: string }
@@ -237,9 +239,8 @@ const appendProseSegment = (source: string, blocks: BlockSegment[]): void => {
   }
 };
 
-export const parseChatBlocks = (source: string): readonly BlockSegment[] => {
-  const blocks: BlockSegment[] = [];
-  for (const [idx, raw] of normalizeChatMath(source).split("```").entries()) {
+const appendUnquotedBlocks = (source: string, blocks: BlockSegment[]): void => {
+  for (const [idx, raw] of source.split("```").entries()) {
     if (idx % 2 === 0) {
       appendProseSegment(raw, blocks);
       continue;
@@ -249,7 +250,24 @@ export const parseChatBlocks = (source: string): readonly BlockSegment[] => {
     const code = (nl === -1 ? raw : raw.slice(nl + 1)).replace(/\n$/, "");
     blocks.push({ kind: "code", lang, value: code });
   }
+};
+
+const parseBlocks = (source: string): readonly BlockSegment[] => {
+  const blocks: BlockSegment[] = [];
+  for (const section of splitBlockquotes(source)) {
+    if (section.kind === "prose") {
+      appendUnquotedBlocks(section.text, blocks);
+    } else {
+      const children = parseBlocks(section.text);
+      if (children.length > 0) {
+        blocks.push({ kind: "blockquote", children });
+      }
+    }
+  }
   return blocks;
 };
+
+export const parseChatBlocks = (source: string): readonly BlockSegment[] =>
+  parseBlocks(normalizeChatMath(source));
 
 export { isMaterialLink } from "./markdown-link.ts";

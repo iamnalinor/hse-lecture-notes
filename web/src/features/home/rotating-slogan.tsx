@@ -33,7 +33,7 @@ type State = {
 
 type LayerState = "idle" | "off" | "on";
 
-const TYPE = "text-large leading-[1.05] font-bold tracking-tight text-balance sm:text-display";
+const TYPE = "text-balance leading-[1.05] font-bold tracking-tight";
 const NBSP = "\u{A0}";
 
 const layerState = (index: number, { current, gap, leaving }: State): LayerState => {
@@ -183,6 +183,12 @@ export const RotatingSlogan = ({ effect = "words" }: { readonly effect?: Effect 
       }}
     >
       <h1 className="slogan-h1 grid items-start">
+        {/* Give the first frame the same grid width as the full stack of slogans. */}
+        <span
+          aria-hidden="true"
+          className={`invisible col-start-1 row-start-1 h-0 whitespace-nowrap before:content-[attr(data-slogan-width)] ${TYPE}`}
+          data-slogan-width="и&nbsp;доказательства,"
+        />
         {SLOGANS.map((slogan, index) =>
           !isAfterFirstPaint && index > 0 ? null : (
             <span

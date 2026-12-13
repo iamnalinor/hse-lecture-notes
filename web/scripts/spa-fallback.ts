@@ -35,7 +35,8 @@ import {
   type SitePage,
   snippet,
 } from "../src/domain/seo.ts";
-import { checkFragment } from "./check-fragment.ts";
+import { protectFragments, readProtectedShells } from "./content-security-policy.ts";
+import { inlineEntryScript } from "./inline-entry.ts";
 import { commonCovers, type CourseContents } from "./og/common.ts";
 import { renderCards } from "./og/render.ts";
 import { coursePages, legalPages, newest, oldest, type SourceDates } from "./site-pages.ts";
@@ -77,8 +78,6 @@ const gitDates = (): Map<string, SourceDates> => {
 };
 const sourceDates = gitDates();
 
-const shell = await Bun.file(new URL("index.html", dist)).text();
-
 const TITLE = /<title>.*?<\/title>/u;
 const DESCRIPTION = /(<meta name="description" content=")[^"]*(")/u;
 const OG_DESCRIPTION = /(<meta property="og:description" content=")[^"]*(")/u;
@@ -104,31 +103,31 @@ type RenderExtras = {
 };
 
 const rendererFile = new URL("../.cache/ssr/render-page.js", import.meta.url);
-const { entryTemplates, renderPage } = (await import(rendererFile.href)) as {
+const { contestEntry, entryTemplates, renderPage } = (await import(rendererFile.href)) as {
+  readonly contestEntry: string;
   readonly entryTemplates: string;
   readonly renderPage: (route: string) => Promise<string>;
 };
 
-const buildEntryMarkup = async (): Promise<string> => {
-  const bundle = await Bun.build({
-    entrypoints: [fileURLToPath(new URL("entry-anchor.ts", import.meta.url))],
-    format: "iife",
-    minify: true,
-    target: "browser",
-  });
-  const [script] = bundle.outputs;
-  if (script === undefined || !bundle.success) {
-    throw new AggregateError(bundle.logs, "Could not bundle entry anchors");
-  }
-  return `<script>${await script.text()}</script>${entryTemplates}`;
-};
-const entryMarkup = await buildEntryMarkup();
+const [anchorScript, contestEntryScript, resourceDiagnostic] = await Promise.all([
+  inlineEntryScript("entry-anchor"),
+  inlineEntryScript("contest-entry"),
+  inlineEntryScript("entry-resource-diagnostic"),
+]);
+const entryMarkup = anchorScript + entryTemplates;
+const { shell, contestShell } = await readProtectedShells(dist, {
+  anchorScript,
+  contestEntryScript,
+  resourceDiagnostic,
+});
 
 const render = async (
   page: SitePage,
   { children = [], neighbours }: RenderExtras = {},
 ): Promise<string> => {
   const markup = hasCatalog ? await renderPage(page.route) : undefined;
+  const prerenderRoute =
+    markup === undefined ? "" : ` data-prerender-route="${escapeHtml(page.route)}"`;
   const [title, text] = [escapeHtml(page.name), escapeHtml(snippet(page.description))];
   const isHome = page.route === "";
   // A lecture's tab and search result carry the topic alone (`searchTitle`); its name keeps the course.
@@ -136,6 +135,7 @@ const render = async (
     ? SITE_NAME
     : `${escapeHtml(page.searchTitle ?? page.name)} — ${SITE_NAME}`;
   const steps: [RegExp | string, (open: string, close: string) => string][] = [
+    ['<html lang="ru">', () => `<html lang="ru"${prerenderRoute}>`],
     ['<template id="entry-panels"></template>', () => (markup === undefined ? "" : entryMarkup)],
     [TITLE, () => `<title>${fullTitle}</title>`],
     [DESCRIPTION, (open, close) => `${open}${text}${close}`],
@@ -202,11 +202,21 @@ const renderNotFound = (): string => {
   }
   return html;
 };
+// The service worker serves shell.html for eJudge navigations, including reloads.
+// The same shell selects the catalog markup only on /ejudge/.
+const judgeShell = replaceIn(
+  replaceIn(contestShell, "</head>", () => `${contestEntryScript}\n  </head>`),
+  EMPTY_ROOT,
+  () => `${ROOT}${contestEntry}</div>`,
+);
 await Promise.all([
   Bun.write(new URL("404.html", dist), renderNotFound()),
-  Bun.write(new URL("shell.html", dist), shell),
+  Bun.write(new URL("shell.html", dist), judgeShell),
+  Bun.write(new URL("ejudge/index.html", dist), judgeShell),
+  Bun.write(new URL("ejudge/login/index.html", dist), shell),
 ]);
 
+await protectFragments(dist);
 const catalogFile = Bun.file(new URL("data/courses.json", dist));
 const hasCatalog = await catalogFile.exists();
 if (!hasCatalog) {
@@ -215,10 +225,6 @@ if (!hasCatalog) {
   await Promise.all([Bun.write(new URL("index.html", dist), html), writePageSeo([home])]);
   console.log("dist/404.html written; no data/courses.json, page shells skipped");
   process.exit(0);
-}
-const fragments = new Bun.Glob("data/**/fragment.html").scan({ cwd: fileURLToPath(dist) });
-for await (const path of fragments) {
-  checkFragment(await Bun.file(new URL(path, dist)).text(), path);
 }
 const catalog = CatalogSchema.parse(await catalogFile.json());
 

@@ -7,6 +7,7 @@ React 19 + Vite + TypeScript, Tailwind v4, React Router, TanStack Query, KaTeX. 
 cd web
 bun install
 bun data:pull        # site-data и PDF из последнего успешного «Build notes» на main → public/ (нужен gh)
+bun run assets:curl  # копирует штатные libcurl.mjs, libcurl.wasm и LICENSE (LGPLv3, см. ../NOTICE) в public/bj/curl/
 bun dev              # http://localhost:5173
 bun run lint:low-memory # полный lint с ограниченным heap Node для тесного dev-окружения
 bun run lint         # format → eslint → tsc → knip → jscpd → dependency-cruiser; единственная точка входа, чинит сам
@@ -14,6 +15,37 @@ bun run test:e2e     # Playwright: реальный Chromium, управляем
 bun run test         # vitest + testing-library (не `bun test`: это встроенный раннер Bun)
 bun run build        # dist/ (+ 404.html и копии оболочки по страницам для GitHub Pages, sw.js и offline-manifest.json)
 ```
+
+## Better Judge локально
+
+Собери архив в репозитории Better Judge. Пока [PR #10](https://github.com/iamnalinor/better-judge/pull/10) открыт, используй его ветку `bj/S2-11a-publish`. После слияния команда `verify-pack` будет доступна на `main`.
+
+Для сборки и проверки архива используй Node.js 24 и Bun версии из `.bun-version` Better Judge. Команда `verify-pack` проверяет установку архива в чистых проектах.
+
+```bash
+bun install --frozen-lockfile
+bunx playwright install chromium
+bun run build
+bun run verify-pack /tmp/better-judge.tgz
+```
+
+В отдельном рабочем дереве HSE установи полученный архив из каталога `web/`.
+
+```bash
+bun add --exact /tmp/better-judge.tgz
+```
+
+Импортируй нужный подпуть, например `@iamnalinor/better-judge/contract`. Для UI добавь в стили хоста `@import "@iamnalinor/better-judge/ui/source.css";` в блок импортов Tailwind. Перед повторной установкой пересобранного архива удали локальную зависимость командой `bun remove @iamnalinor/better-judge`. Изменения `package.json` и `bun.lock` от установки архива оставь в рабочем дереве.
+
+После появления опубликованной alpha и раздела контестов зафиксируй точную версию в `package.json` и `bun.lock`. `.npmrc` направляет запросы для `@iamnalinor` в GitHub Packages. Для установки из реестра передай через `NODE_AUTH_TOKEN` токен с доступом на чтение пакета. Локальному архиву токен не нужен.
+
+### Раздел контестов с локальным eJudge
+
+`bun run dev:contests` поднимает всё сразу: Docker-образ `better-judge-ejudge:3.14.0` (порт 18081), реле (`wrangler dev --local` из `backend/`, порт 8787) и dev-сервер сайта (порт 5173). Остановка: `bun run dev:contests down`. Логи и PID лежат в `web/.cache/contests-stand/`. Вход: `bj-alice` / `test-only-alice`. Turnstile использует тестовые ключи Cloudflare. Адрес eJudge берётся из `VITE_CONTESTS_EJUDGE_ORIGIN`, доступной только в dev; в production-сборке есть лишь `https://contest.solutions` (проверяет `tests/e2e/contests-build.spec.ts`).
+
+Кнопка `ejudge` между чатом и переключателем темы открывает список контестов. Выбери BJ Full, BJ Minimal или BJ Closed. Нажми ∞, чтобы вернуться к конспектам.
+
+Тест гидратации запускается на собранном сайте: `bun run build && bunx vite preview --port 4174`, затем `PLAYWRIGHT_BASE_URL=http://127.0.0.1:4174/<BASE_PATH>/ bun run test:e2e -- hydration`.
 
 ## Тесты и конфигурация
 

@@ -11,6 +11,7 @@ import { isPrepId, prepGoal, prepTopicName } from "#web/domain/preps.ts";
 import { hitPath, type SearchHit, type SnippetPart } from "#web/domain/search.ts";
 import { TexMath } from "#web/shared/reader/tex-math.tsx";
 import { TexText } from "#web/shared/reader/tex-text.tsx";
+import { OverflowFade } from "#web/shared/ui/overflow-fade.tsx";
 
 import { resultId } from "./result-id.ts";
 
@@ -85,9 +86,9 @@ export const SearchResults = ({ active, hits, onHover, onPick }: Props) => {
               <TexText text={hit.heading} />
             </span>
             {hit.snippet.length > 0 && (
-              <span className="mt-0.5 line-clamp-2 block text-footnote/snug text-muted">
+              <OverflowFade className="mt-0.5 text-footnote/snug text-muted" lines={2}>
                 <Snippet parts={hit.snippet} />
-              </span>
+              </OverflowFade>
             )}
           </Link>
         </li>

@@ -2,6 +2,23 @@ import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 
 import type { ChatMessage } from "#web/domain/chat/model.ts";
 
+const scrollFocusedFormula = (event: KeyboardEvent): void => {
+  const { target } = event;
+  if (
+    event.defaultPrevented ||
+    ["Alt", "Control", "Meta", "Shift"].some((key) => event.getModifierState(key)) ||
+    (event.key !== "ArrowLeft" && event.key !== "ArrowRight") ||
+    !(target instanceof HTMLElement) ||
+    !target.matches('.math-inline[tabindex="0"]') ||
+    target.scrollWidth <= target.clientWidth
+  ) {
+    return;
+  }
+  // Native arrow scrolling can miss a newly focused formula and leave it at the same offset.
+  event.preventDefault();
+  target.scrollBy({ behavior: "instant", left: event.key === "ArrowRight" ? 40 : -40 });
+};
+
 export const useChatAutoScroll = (
   scrollerRef: RefObject<HTMLDivElement | null>,
   content: { readonly messages: readonly ChatMessage[]; readonly isLoading: boolean },
@@ -35,11 +52,13 @@ export const useChatAutoScroll = (
     // eslint-disable-next-line unicorn/prefer-observer-apis -- Follow the reader's scroll position as streamed content changes height.
     el.addEventListener("scroll", onScroll, { passive: true });
     el.addEventListener("wheel", onWheel, { passive: true });
+    el.addEventListener("keydown", scrollFocusedFormula);
     el.addEventListener("touchstart", onTouchStart, { passive: true });
     el.addEventListener("touchmove", onTouchMove, { passive: true });
     return () => {
       el.removeEventListener("scroll", onScroll);
       el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("keydown", scrollFocusedFormula);
       el.removeEventListener("touchstart", onTouchStart);
       el.removeEventListener("touchmove", onTouchMove);
     };

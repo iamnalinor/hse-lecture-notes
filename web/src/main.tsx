@@ -9,11 +9,22 @@ import { mountWhenReady } from "./app/mount.ts";
 import { createQueryClient } from "./app/query-client.ts";
 import { createAppRouter } from "./app/router.tsx";
 import { preferEntryAnchor, rememberEntryScroll } from "./app/scroll-restoration.ts";
+import { installClassicScrollbarFade } from "./app/scrollbar-fade.ts";
 import "./styles/app.css";
 
 const root = document.querySelector<HTMLElement>("#root");
 if (root === null) {
   throw new Error("#root is missing in index.html");
+}
+
+const base = import.meta.env.BASE_URL;
+const path = location.pathname.startsWith(base)
+  ? location.pathname.slice(base.length)
+  : location.pathname;
+const canHydrate = root.dataset["route"] === path.replace(/\/$/u, "");
+if (!canHydrate && Object.hasOwn(root.dataset, "route")) {
+  root.replaceChildren();
+  delete root.dataset["route"];
 }
 
 const showRetry = (container: HTMLElement): void => {
@@ -29,6 +40,10 @@ const showRetry = (container: HTMLElement): void => {
 };
 
 const queryClient = createQueryClient();
+const removeScrollFade = installClassicScrollbarFade();
+if (removeScrollFade !== undefined) {
+  import.meta.hot?.dispose(removeScrollFade);
+}
 preferEntryAnchor();
 const router = createAppRouter(queryClient);
 
@@ -39,8 +54,6 @@ const app = (
     </QueryClientProvider>
   </StrictMode>
 );
-const route = location.pathname.replace(import.meta.env.BASE_URL, "").replace(/\/$/u, "");
-const canHydrate = root.dataset["route"] === route;
 mountWhenReady(
   router,
   () => {

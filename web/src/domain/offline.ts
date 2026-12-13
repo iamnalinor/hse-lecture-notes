@@ -20,6 +20,27 @@ export type OfflineManifest = {
   readonly version: string;
 };
 
+const SHARED_DATA = new Set([
+  "data/courses.json",
+  "data/curriculum.json",
+  "data/index.json",
+  "data/katex-macros.json",
+  "data/page-seo.json",
+]);
+// Browsers that run service workers all take woff2: the woff/ttf fallbacks of KaTeX are not precached.
+const PRECACHED_ASSET = /^assets\/.+\.(?:css|js|woff2)$/u;
+/**
+What a first visit downloads at once: the shell, the shared data and the notes' own code. A reader of
+lectures never pays for the contests section; its files are cached when it is first opened.
+*/
+export const isPrecached = (file: string): boolean =>
+  file === "index.html" ||
+  file === "shell.html" ||
+  file === "favicon.svg" ||
+  SHARED_DATA.has(file) ||
+  // Better Judge's code (the contests section, its editor and runner glue) is kept apart: see `vite.config.ts`.
+  (PRECACHED_ASSET.test(file) && !file.startsWith("assets/bj/"));
+
 /** CacheStorage is shared across all workers on an origin, including the Pages previews. */
 export const cacheNames = (scopePath: string) => {
   const main = `hse-notes:${encodeURIComponent(scopePath)}`;
@@ -116,7 +137,6 @@ deploy (or a 404): the worker asks the network first instead of serving its cach
 export const knownPages = (manifest: OfflineManifest): ReadonlySet<string> =>
   new Set([
     "",
-    "index.html",
     ...manifest.docs.map((doc) => doc.id.split("/", 1)[0] ?? ""),
     ...manifest.docs.map((doc) => doc.id),
   ]);
@@ -125,6 +145,7 @@ export const knownPages = (manifest: OfflineManifest): ReadonlySet<string> =>
 export const pageOf = (scopePath: string, pathname: string): string =>
   pathname
     .slice(scopePath.length)
+    .replace(/(?:^|\/)index\.html$/iu, "")
     .split("/")
     .filter((part) => part !== "")
     .join("/");

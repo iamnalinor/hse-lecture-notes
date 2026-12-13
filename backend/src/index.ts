@@ -1,45 +1,24 @@
 import type { Env } from "./types";
 
 import { HomeworkSync, HOMEWORK_CRON } from "./aiya/runner";
+import { ALLOWANCE_COOKIE_PATH } from "./allowance-cookie";
 import { handleAllowance } from "./allowance-route";
 import { handleTelegramLogin, resolveBrowserToken, verifyActiveSession } from "./auth";
 import { ChatRunner } from "./chat/runner";
 import { postMessage } from "./chat/send-route";
 import { handleGetThread } from "./chat/thread-route";
-import { corsOrigin, withCorsHeaders } from "./cors";
+import { corsOrigin, jsonResponse, withCorsHeaders } from "./cors";
 import { randomToken } from "./crypto";
 import { TrackedD1 } from "./db";
+import { openRelay } from "./ejudge-relay/pump";
+import { handleRelay } from "./ejudge-relay/route";
+import { RELAY_PATH_PREFIX } from "./ejudge-relay/target";
 import { logEvent } from "./logger";
 import { classifyError } from "./public-error";
 import { readRunAfterExpiry } from "./quotas";
 import { readBoundedJson } from "./request-json";
 
 export { ChatRunner, HomeworkSync };
-
-type ResponseCors = {
-  allowedOrigin: string | null;
-  /** Route headers such as `Set-Cookie` and `Retry-After`. */
-  extra?: Headers;
-};
-
-function jsonResponse(
-  status: number,
-  body: Record<string, unknown>,
-  { allowedOrigin: origin, extra }: ResponseCors,
-): Response {
-  const headers = new Headers({
-    "Content-Type": "application/json; charset=utf-8",
-    "Cache-Control": "no-store",
-  });
-  // `append`: several `Set-Cookie` values must not replace each other.
-  extra?.forEach((value, name) => {
-    headers.append(name, value);
-  });
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: withCorsHeaders(headers, origin),
-  });
-}
 
 function extractSessionToken(request: Request): string | null {
   const headerTok = request.headers.get("X-Session-Token");
@@ -176,6 +155,10 @@ export default {
         { allowedOrigin: corsOrigin(request, env) },
       );
     }
+    if (url.pathname.startsWith(RELAY_PATH_PREFIX)) {
+      // Even malformed relay URLs stay outside the general HTTP path and exception logs.
+      return await handleRelay(request, env, openRelay);
+    }
     const allowedOrigin = corsOrigin(request, env);
 
     // CORS preflight
@@ -223,11 +206,13 @@ export default {
     const db = new TrackedD1(env.DB);
     const reqId = `req_${randomToken(8)}`;
     const reqStart = Date.now();
+    // Keep malformed relay-like paths out of HTTP logs as well.
+    const logPath = url.pathname.startsWith(ALLOWANCE_COOKIE_PATH) ? undefined : url.pathname;
     const finish = (status: number, body: Record<string, unknown>, extra?: Headers): Response => {
       logEvent(status >= 500 ? "error" : status >= 400 ? "warn" : "info", "http_request", {
         reqId,
         method: request.method,
-        path: url.pathname,
+        path: logPath,
         status,
         code: typeof body.code === "string" ? body.code : undefined,
         reason: typeof body.reason === "string" ? body.reason : undefined,
@@ -324,7 +309,7 @@ export default {
       logEvent("error", "http_unhandled_error", {
         reqId,
         method: request.method,
-        path: url.pathname,
+        path: logPath,
         durationMs: Date.now() - reqStart,
         message: err instanceof Error ? err.message : String(err),
         stack: err instanceof Error ? err.stack?.slice(0, 600) : undefined,

@@ -1,0 +1,14 @@
+import type { InstanceRef } from "@iamnalinor/better-judge/contract";
+
+/** The only eJudge the site talks to in production. */
+const PRODUCTION_ORIGIN = "https://contest.solutions";
+
+/**
+Production is always `contest.solutions`. The dev server (and so the local preview, `bun run dev:contests`) may point
+at a local Docker eJudge through `VITE_CONTESTS_EJUDGE_ORIGIN`; a build never reads it (`import.meta.env.DEV` is
+a constant there and the branch is dropped; `tests/e2e/contests-build.spec.ts` checks the bundle).
+*/
+export const contestInstance = (): InstanceRef => {
+  const local = import.meta.env.DEV ? import.meta.env.VITE_CONTESTS_EJUDGE_ORIGIN : undefined;
+  return { entryPath: "/cgi-bin/new-client", origin: local ?? PRODUCTION_ORIGIN };
+};

@@ -1,7 +1,7 @@
-import { type JSX, useLayoutEffect, useRef } from "react";
+import { type JSX, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 
-import { CloseIcon } from "../icons.tsx";
+import { CloseIcon } from "#web/shared/chat/icons.tsx";
 
 export const TURNSTILE_HOST_ID = "hse-turnstile-host";
 
@@ -35,14 +35,26 @@ const showDialog = (
   };
 };
 
+const noop = (): void => undefined;
+const subscribeNever = (): (() => void) => noop;
+
+/** False while rendering on the server and for the hydrating render; true on the client after that. */
+const useIsClient = (): boolean =>
+  useSyncExternalStore(
+    subscribeNever,
+    () => true,
+    () => false,
+  );
+
 export const TurnstileModal = ({
   cancelTurnstile,
   turnstileOpen,
 }: {
   readonly cancelTurnstile: () => void;
   readonly turnstileOpen: boolean;
-}): JSX.Element => {
+}): JSX.Element | null => {
   const ref = useRef<HTMLDialogElement>(null);
+  const isClient = useIsClient();
   useLayoutEffect(() => {
     const dialog = ref.current;
     if (dialog === null) {
@@ -70,7 +82,10 @@ export const TurnstileModal = ({
     return () => {
       clearTimeout(timer);
     };
-  }, [turnstileOpen]);
+  }, [isClient, turnstileOpen]);
+  if (!isClient) {
+    return null;
+  }
   return createPortal(
     <dialog
       aria-hidden={!turnstileOpen}

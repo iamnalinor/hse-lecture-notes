@@ -28,11 +28,11 @@ describe("cover offer line", () => {
     expect(covers.get("/dist/og/aiya.png")).toBeUndefined();
   });
 
-  it("speaks of all courses on the site cover, always in the plural", () => {
-    const covers = offers({
-      algebra: { docs: ["program"], preps: ["exam1"] },
-      discrete: { docs: ["theory"], preps: ["kr1"] },
-    });
-    expect(covers.get("/dist/og/site.png")).toBe("Теория · ПУД · подготовка к КР и экзаменам");
+  it("hides the full footer on the site cover only", () => {
+    const covers = commonCovers(new Map(), new URL("file:///dist/"));
+    const site = covers.find(({ output }) => output.pathname === "/dist/og/site.png");
+    expect(site?.card).toMatchObject({ hideFooter: true });
+    expect(site?.card.offer).toBeUndefined();
+    expect(covers.filter(({ card }) => card.hideFooter === true)).toEqual([site]);
   });
 });

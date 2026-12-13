@@ -3,7 +3,9 @@
 @import "./fonts.css";
 @import "./prose.css";
 @import "./chat-controls.css";
+@import "./captcha.css";
 @import "./chat-frame.css";
+@import "./overflow-fade.css";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
@@ -51,6 +53,9 @@ main :where([id]) {
   --red: #b03a2e;
   --org: #c76a00;
   --flash: #d6aa28;
+  /* The mark of Better Judge; the contests section (`@iamnalinor/better-judge/ui/source.css`) falls back to `--thm`. */
+  --brand-mark: oklch(51.93% 0.1272 49.02);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 :root[data-theme="dark"] {
@@ -71,6 +76,7 @@ main :where([id]) {
   --red: #ec8a7d;
   --org: #e8a24e;
   --flash: #e8c65e;
+  --brand-mark: oklch(57.64% 0.1384 49.69);
 }
 
 /* Derived tints: a hue mixed into the paper (backgrounds) or into the ink (small text). */
@@ -160,6 +166,7 @@ stray `text-sm` does nothing instead of adding an eleventh size.
   --color-rule: var(--rule);
   --color-wash: var(--wash);
   --color-brand: var(--brand);
+  --color-brand-mark: var(--brand-mark);
   --color-def: var(--def);
   --color-thm: var(--thm);
   --color-ex: var(--ex);
@@ -200,6 +207,15 @@ stray `text-sm` does nothing instead of adding an eleventh size.
     color: var(--def);
   }
 
+  :where(a[href], button, summary, [role="button"], [role="tab"], [role="option"]):not(
+    :where(.monaco-editor *, .monaco-menu-container *, [contenteditable="true"] *)
+  ) {
+    cursor: pointer;
+    &:is(:disabled, [aria-disabled="true"]) {
+      cursor: default;
+    }
+  }
+
   h1,
   h2,
   h3 {
@@ -225,6 +241,11 @@ stray `text-sm` does nothing instead of adding an eleventh size.
     outline-offset: 2px;
   }
 
+  @property --scroll-opacity {
+    syntax: "<percentage>";
+    inherits: true;
+    initial-value: 100%;
+  }
   :root {
     --scroll-thumb: oklch(0.708 0 0 / 0.5);
     --scroll-thumb-hover: oklch(0.708 0 0 / 0.7);
@@ -233,40 +254,61 @@ stray `text-sm` does nothing instead of adding an eleventh size.
     --scroll-thumb: oklch(0.556 0 0 / 0.5);
     --scroll-thumb-hover: oklch(0.556 0 0 / 0.7);
   }
-  /* Only over classic scrollbars: a custom ::-webkit-scrollbar turns macOS overlay bars into permanent
-  ones (index.html sets data-scrollbars). */
-  :root[data-scrollbars="classic"]::-webkit-scrollbar,
-  :root[data-scrollbars="classic"] ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-  }
-  :root[data-scrollbars="classic"]::-webkit-scrollbar-track,
-  :root[data-scrollbars="classic"] ::-webkit-scrollbar-track,
-  :root[data-scrollbars="classic"]::-webkit-scrollbar-corner,
-  :root[data-scrollbars="classic"] ::-webkit-scrollbar-corner {
-    background: transparent;
-  }
-  :root[data-scrollbars="classic"]::-webkit-scrollbar-thumb,
-  :root[data-scrollbars="classic"] ::-webkit-scrollbar-thumb {
-    background: var(--scroll-thumb);
-    border-radius: 4px;
-    transition: background-color 160ms ease;
-  }
-  :root[data-scrollbars="classic"]::-webkit-scrollbar-thumb:hover,
-  :root[data-scrollbars="classic"] ::-webkit-scrollbar-thumb:hover {
-    background: var(--scroll-thumb-hover);
-  }
-  :root[data-scrollbars="classic"] .ai-toc::-webkit-scrollbar,
-  .ai-toc::-webkit-scrollbar {
-    display: none;
-  }
-
-  @supports not selector(::-webkit-scrollbar) {
-    :root[data-scrollbars="classic"],
-    :root[data-scrollbars="classic"] * {
-      scrollbar-width: thin;
-      scrollbar-color: var(--scroll-thumb) transparent;
+  @media (forced-colors: none) {
+    :root[data-scroll-fade],
+    :root[data-scroll-fade] * {
+      --scroll-opacity: 0%;
     }
+    /* Only over classic scrollbars: a custom ::-webkit-scrollbar turns macOS overlay bars into permanent
+  ones (index.html sets data-scrollbars). */
+    :root[data-scrollbars="classic"]::-webkit-scrollbar,
+    :root[data-scrollbars="classic"] ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    :root[data-scrollbars="classic"]::-webkit-scrollbar-track,
+    :root[data-scrollbars="classic"] ::-webkit-scrollbar-track,
+    :root[data-scrollbars="classic"]::-webkit-scrollbar-corner,
+    :root[data-scrollbars="classic"] ::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+    :root[data-scrollbars="classic"]::-webkit-scrollbar-thumb,
+    :root[data-scrollbars="classic"] ::-webkit-scrollbar-thumb {
+      background: color-mix(in srgb, var(--scroll-thumb) var(--scroll-opacity, 100%), transparent);
+      border-radius: 4px;
+      transition: background-color 160ms ease;
+      @media (prefers-reduced-motion: reduce) {
+        transition: none;
+      }
+    }
+    /* Chromium only updates nested thumb hover reliably when the pseudo-element
+       is attached directly to the matched scroller. */
+    :is(
+        :root[data-scrollbars="classic"],
+        :root[data-scrollbars="classic"] *
+      )::-webkit-scrollbar-thumb:hover {
+      background: var(--scroll-thumb-hover);
+    }
+    :root[data-scrollbars="classic"] .ai-toc::-webkit-scrollbar,
+    .ai-toc::-webkit-scrollbar {
+      display: none;
+    }
+
+    @supports not selector(::-webkit-scrollbar) {
+      :root[data-scrollbars="classic"],
+      :root[data-scrollbars="classic"] * {
+        scrollbar-width: thin;
+        scrollbar-color: color-mix(
+            in srgb,
+            var(--scroll-thumb) var(--scroll-opacity, 100%),
+            transparent
+          )
+          transparent;
+      }
+    }
+  }
+  :root[data-scrollbars="classic"] .ai-toc {
+    scrollbar-width: none;
   }
 }
 
@@ -348,6 +390,27 @@ Everything is switched off under `prefers-reduced-motion` at the end of this fil
       background-color 150ms ease,
       border-color 150ms ease,
       text-decoration-color 150ms ease;
+  }
+}
+
+/* The second row of the phone header in the contests section (the contest's tabs and deadline) opens in height. */
+[data-header-row2] {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 280ms var(--ease-out);
+}
+[data-header-row2][data-open="true"] {
+  grid-template-rows: 1fr;
+}
+
+/* Reserve the height of the workspace header's tabs (40px) and padding (8px) during their reveal. */
+[data-site-header]:has(
+    + #content :is([data-contest-workspace-skeleton], article[data-bj-statement])
+  )
+  [data-header-row2-slot] {
+  min-block-size: 3rem;
+  [data-header-row2-placeholder] {
+    display: flex;
   }
 }
 
@@ -452,6 +515,14 @@ details[open]::details-content {
   }
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-judge-catalog])
+    [data-page="contest"]
+    main:not([aria-busy], :has(.bj-row, [data-bj-statement]), [data-standings-navigation] main) {
+    animation: page-in 200ms ease-out;
+  }
+}
+
 [data-page=""] {
   animation: page-in 180ms ease-out;
 }
@@ -484,52 +555,58 @@ new ones rise in 45ms apart (400ms). "fade": the layers cross-fade in 600ms. Red
 }
 
 /*
-The h1 reserves the height of the tallest slogan before the other layers mount: lines of the tallest slogan per
-viewport width, measured in Chromium at every width from 320 to 2560 px (the type scale changes at 640 px, the
-two-column hero at 1024 px). Where the count falls as the screen widens, the step comes 16 px later than measured,
-so a classic scrollbar cannot make the reserved height too small. Same type as `.slogan-layer` (`TYPE` in rotating-slogan.tsx).
+Reserve the tallest slogan before the other layers mount. The desktop reserve follows the
+available reader width so docking the chat also updates the line budget.
 */
 .slogan-h1 {
-  --slogan-lines: 4;
+  --slogan-lines: 3;
   font-size: var(--text-large);
   line-height: 1.05;
   min-height: calc(var(--slogan-lines) * 1.05em);
 }
 
-@media (min-width: 409px) {
+@media (width < 409px) {
   .slogan-h1 {
-    --slogan-lines: 3;
+    font-size: min(var(--text-large), calc((100cqw - 2rem) * 0.1085));
   }
 }
 
-@media (min-width: 594px) {
+@media (594px <= width < 640px) {
   .slogan-h1 {
     --slogan-lines: 2;
   }
 }
 
-@media (min-width: 640px) {
+@media (width >= 640px) {
   .slogan-h1 {
-    --slogan-lines: 3;
     font-size: var(--text-display);
   }
-}
 
-@media (min-width: 845px) {
-  .slogan-h1 {
-    --slogan-lines: 2;
+  @container reader (width < 624px) {
+    .slogan-h1 {
+      font-size: clamp(32px, 9.5cqw, var(--text-display));
+      --slogan-lines: 4;
+    }
+  }
+
+  @container reader (829px <= width < 1008px) {
+    .slogan-h1 {
+      --slogan-lines: 2;
+    }
+  }
+
+  @container reader (1008px <= width < 1153px) {
+    .slogan-h1 {
+      --slogan-lines: 4;
+    }
   }
 }
 
-@media (min-width: 1024px) {
-  .slogan-h1 {
-    --slogan-lines: 4;
-  }
-}
-
-@media (min-width: 1169px) {
-  .slogan-h1 {
-    --slogan-lines: 3;
+@media (1024px <= width < 1080px) {
+  @container reader (width >= 1008px) {
+    [data-home-introduction-copy] {
+      padding-bottom: calc(var(--text-display) * 1.05);
+    }
   }
 }
 

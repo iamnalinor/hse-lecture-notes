@@ -1,7 +1,11 @@
 const withHash = (path: string, hash: string | undefined): string =>
   hash === undefined ? path : `${path}#${hash}`;
 
+/** The Better Judge section: contests live under this segment (`/ejudge/…`), and the header changes with it. */
+export const CONTESTS_SEGMENT = "ejudge";
+
 export const paths = {
+  contests: (): string => `/${CONTESTS_SEGMENT}/`,
   course: (course: string): string => `/${course}/`,
   home: (): string => "/",
   lecture: (course: string, weekId: string, hash?: string): string =>
@@ -16,6 +20,10 @@ export const paths = {
 /** File name of a document's PDF: `_` everywhere (`discrete_kr1_cheatsheet_1side.pdf`). */
 export const pdfFile = (course: string, docId: string): string =>
   `${course}_${docId.replaceAll("-", "_")}.pdf`;
+
+/** The path (as the router sees it, without the base) is the contests section or inside it. */
+export const isContestsPath = (pathname: string): boolean =>
+  pathname === `/${CONTESTS_SEGMENT}` || pathname.startsWith(`/${CONTESTS_SEGMENT}/`);
 
 /** Lecture, theory, program and prep pages read a document (TOC + text); the rest are lists. */
 export const isDocumentPath = (pathname: string): boolean => {
