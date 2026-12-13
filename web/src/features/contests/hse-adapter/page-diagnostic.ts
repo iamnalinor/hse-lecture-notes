@@ -17,10 +17,8 @@ export const hseTransportError = (
   const code = transportCode(error);
   const wrapped = providerError(failure, cause, { reason: `${code} on ${url} by ${operation}` });
   const detail = transportMessage(error);
-  if (detail !== code) {
-    // The pinned package projects Error.message into its logger. Keep the local text separate.
-    localDetails.set(wrapped, `${detail} on ${url} by ${operation}`);
-  }
+  // Keep the local diagnostic text attached so HsePageError renders the exact R4-04 line.
+  localDetails.set(wrapped, `${detail} on ${url} by ${operation}`);
   return wrapped;
 };
 

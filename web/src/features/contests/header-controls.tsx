@@ -165,8 +165,12 @@ export const HeaderControls = ({
             <Crumb contestId={contestId} title={title ?? status.title} />
           </Into>
           <Into slot="tabs">
-            <HeaderItem className="hidden items-center gap-3 @3xl:flex" name="tabs">
+            <HeaderItem className="hidden @3xl:flex" name="tabs">
               <ContestNavTabs className={TABS_WIDE} {...idProps} />
+            </HeaderItem>
+          </Into>
+          <Into slot="deadline">
+            <HeaderItem className="hidden md:flex" name="deadline">
               <HseDeadlineBadge contestId={contestId} />
             </HeaderItem>
           </Into>
