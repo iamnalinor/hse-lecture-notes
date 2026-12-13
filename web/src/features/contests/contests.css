@@ -3,6 +3,55 @@
 @import "@iamnalinor/better-judge/ui/source.css";
 @tailwind utilities;
 
+/* Mirror the desktop workspace's splitter sizes and editor width floor. */
+@media (width >= 1024px) {
+  /* The workspace fills the viewport below the header, even when the cards' contents are taller. */
+  :has(> [data-site-header] + div#content [data-contest-workspace-skeleton]) {
+    height: 100dvh;
+    min-height: 0;
+  }
+
+  div#content:has([data-contest-workspace-skeleton]),
+  [data-page="contest"]:has([data-contest-workspace-skeleton]) {
+    min-height: 0;
+  }
+
+  [data-contest-workspace-skeleton] {
+    --rail-width: 56px;
+    --rail-divider: 8px;
+    --available-width: calc(100% - var(--rail-width) - 16px);
+    --editor-floor: max(356px, round(nearest, var(--available-width) / 3, 1px));
+    --statement-limit: max(280px, calc(var(--available-width) - var(--editor-floor)));
+    --statement-width: min(
+      clamp(280px, var(--split-statement, 420px), 1800px),
+      var(--statement-limit)
+    );
+    grid-template-columns: var(--rail-width) var(--rail-divider) var(--statement-width) 10px minmax(
+        0,
+        1fr
+      );
+    grid-template-rows: minmax(0, 1fr);
+    gap: 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  [data-contest-workspace-skeleton-editor] {
+    --tests-limit: clamp(160px, 100% - 160px, 580px);
+    grid-template-rows: minmax(0, 1fr) 10px min(
+        clamp(140px, var(--split-bottom, 330px), 580px),
+        var(--tests-limit)
+      );
+  }
+}
+
+@media (width >= 1280px) {
+  [data-contest-workspace-skeleton] {
+    --rail-width: clamp(220px, var(--split-list, 340px), 480px);
+    --rail-divider: 10px;
+  }
+}
+
 /* Better Judge reserves the last column even without a deadline provider. */
 [data-page="contest"]
   main:not([data-contest-entry-skeleton])

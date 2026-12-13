@@ -94,29 +94,50 @@ async function mockContestHeader(page: Page, shouldHoldEntry = false) {
   );
 }
 
-test("the desktop statement placeholder leaves room for its workspace tabs", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await mockContestHeader(page, true);
-  const release = Promise.withResolvers<boolean>();
-  await page.route("**/__fixture/contest-entry", async (route) => {
-    await release.promise;
-    await route.fulfill({ status: 204 });
+for (const { width, height, split } of [
+  { width: 1440, height: 900, split: null },
+  { width: 1440, height: 900, split: { listW: 288, stmtW: 502, bottomH: 240 } },
+  { width: 1280, height: 500, split: { listW: 480, stmtW: 900, bottomH: 580 } },
+  { width: 1100, height: 900, split: { listW: 480, stmtW: 900, bottomH: 580 } },
+]) {
+  test(`the statement placeholder matches the workspace at ${width}px (${split?.stmtW ?? "default"})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await mockContestHeader(page, true);
+    if (split !== null) {
+      await page.addInitScript((size) => {
+        localStorage.setItem("bj:workspace-split", JSON.stringify(size));
+      }, split);
+    }
+    const release = Promise.withResolvers<boolean>();
+    await page.route("**/__fixture/contest-entry", async (route) => {
+      await release.promise;
+      await route.fulfill({ status: 204 });
+    });
+    try {
+      await page.goto("/ejudge/2");
+      const loading = page.getByRole("status", { name: "Загрузка условия" });
+      await expect(loading).toBeVisible();
+      const initialBox = await loading.boundingBox();
+      expect(initialBox).not.toBeNull();
+      const testsBox = await page
+        .locator("[data-contest-workspace-skeleton-editor] > :last-child")
+        .boundingBox();
+      expect(testsBox).not.toBeNull();
+      release.resolve(true);
+      const workspace = page.locator("article[data-bj-statement]");
+      await expect(workspace.getByRole("tab", { name: "Описание" })).toBeVisible();
+      await expect(workspace.getByRole("status", { name: "Загрузка условия" })).toBeVisible();
+      expect(await loading.boundingBox()).toEqual(initialBox);
+      expect(
+        await page.locator('[aria-label="Изменить высоту панели тестов"] + div').boundingBox(),
+      ).toEqual(testsBox);
+    } finally {
+      release.resolve(true);
+    }
   });
-  try {
-    await page.goto("/ejudge/2");
-    const loading = page.getByRole("status", { name: "Загрузка условия" });
-    await expect(loading).toBeVisible();
-    const initialY = (await loading.boundingBox())?.y;
-    expect(initialY).toBeDefined();
-    release.resolve(true);
-    const workspace = page.locator("article[data-bj-statement]");
-    await expect(workspace.getByRole("tab", { name: "Описание" })).toBeVisible();
-    await expect(workspace.getByRole("status", { name: "Загрузка условия" })).toBeVisible();
-    expect((await loading.boundingBox())?.y).toBe(initialY);
-  } finally {
-    release.resolve(true);
-  }
-});
+}
 
 test("the contest breadcrumb and both logos keep their own styles and links", async ({
   page,

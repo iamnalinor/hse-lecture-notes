@@ -4,6 +4,7 @@ import {
   StandingsSkeleton,
   StatementSkeleton,
 } from "@iamnalinor/better-judge/ui";
+import { type CSSProperties, type ReactNode, useState } from "react";
 import { useLocation } from "react-router";
 
 import { ContestEntrySkeleton, hasSavedAccount } from "./entry-loading.tsx";
@@ -11,25 +12,62 @@ import "./contests.css";
 
 const bar = "rounded-md bg-wash motion-safe:animate-pulse";
 
-const WorkspaceShell = ({ children }: { readonly children?: React.ReactNode }) => (
-  <div className="grid flex-1 gap-2 bg-wash p-2 lg:grid-cols-[24%_32%_1fr]">
-    <div className="hidden rounded-xl border border-rule bg-card p-5 lg:block">
-      {[65, 87, 72, 81, 69, 92, 75, 66].map((width) => (
-        <div className={`mb-6 h-4 ${bar}`} key={width} style={{ width: `${width}%` }} />
-      ))}
-    </div>
-    <div className="min-w-0 rounded-xl border border-rule bg-card">
-      <div aria-hidden="true" className="h-11 border-b border-rule" />
-      {children ?? <div className={`m-5 h-5 w-2/3 ${bar}`} />}
-    </div>
-    <div className="hidden grid-rows-[60%_1fr] gap-2 lg:grid">
-      <div className="rounded-xl border border-rule bg-card p-5">
-        <div className={`h-5 w-24 ${bar}`} />
+type WorkspaceSplitStyle = CSSProperties & {
+  readonly "--split-bottom"?: string | undefined;
+  readonly "--split-list"?: string | undefined;
+  readonly "--split-statement"?: string | undefined;
+};
+
+const splitLength = (value: unknown) =>
+  typeof value === "number" && Number.isFinite(value) ? `${value}px` : undefined;
+
+// Match the workspace's persisted split sizes in Better Judge 0.0.7, before it mounts.
+const readWorkspaceSplit = (): WorkspaceSplitStyle => {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem("bj:workspace-split") ?? "null");
+    if (typeof saved === "object" && saved !== null) {
+      const { bottomH, listW, stmtW } = saved as Record<string, unknown>;
+      return {
+        "--split-bottom": splitLength(bottomH),
+        "--split-list": splitLength(listW),
+        "--split-statement": splitLength(stmtW),
+      };
+    }
+  } catch {
+    // The workspace also falls back to default sizes when storage is unavailable or malformed.
+  }
+  return {};
+};
+
+const WorkspaceShell = ({ children }: { readonly children: ReactNode }) => {
+  const [split] = useState(readWorkspaceSplit);
+  return (
+    <div className="grid flex-1 gap-2 bg-wash p-2" data-contest-workspace-skeleton="" style={split}>
+      <div className="hidden rounded-xl border border-rule bg-card min-[1024px]:block min-[1280px]:p-5">
+        {[65, 87, 72, 81, 69, 92, 75, 66].map((width) => (
+          <div
+            className={`mb-6 hidden h-4 min-[1280px]:block ${bar}`}
+            key={width}
+            style={{ width: `${width}%` }}
+          />
+        ))}
       </div>
-      <div className="rounded-xl border border-rule bg-card" />
+      <div className="min-w-0 overflow-hidden rounded-xl border border-rule bg-card min-[1024px]:col-start-3">
+        <div aria-hidden="true" className="h-11 border-b border-rule" />
+        {children}
+      </div>
+      <div
+        className="col-start-5 hidden min-[1024px]:grid"
+        data-contest-workspace-skeleton-editor=""
+      >
+        <div className="rounded-xl border border-rule bg-card p-5">
+          <div className={`h-5 w-24 ${bar}`} />
+        </div>
+        <div className="row-start-3 rounded-xl border border-rule bg-card" />
+      </div>
     </div>
-  </div>
-);
+  );
+};
 
 export const ScreenSkeleton = ({ pathname }: { readonly pathname?: string }) => {
   const location = useLocation();
