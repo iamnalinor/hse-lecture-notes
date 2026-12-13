@@ -27,7 +27,7 @@ export const ProblemWorkspace = () => {
       queryClient.getQueryCache().subscribe(notifyManager.batchCalls(listener)),
     [queryClient],
   );
-  // Observe the variant query owned by Better Judge 0.0.7 without starting a fetch.
+  // Observe the variant query owned by Better Judge without starting a fetch.
   const isVariantPending = useSyncExternalStore(
     subscribe,
     () => {

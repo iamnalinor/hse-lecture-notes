@@ -468,32 +468,22 @@ for (const retryAfter of [undefined, "30"] as const) {
 test("the HSE group results screen shows and copies HTTP 403 under the header", async ({
   page,
 }) => {
-  // The PR #19 source build is used on the integration stand. Ordinary CI installs pinned 0.0.7.
-  const isSourcePreview = env["PLAYWRIGHT_BETTER_JUDGE_SOURCE"] === "pr-19";
-  if (isSourcePreview) {
-    await page.route(
-      /^https:\/\/www\.(?:googletagmanager|google-analytics)\.com\//u,
-      async (route) => {
-        await route.abort();
-      },
-    );
-  }
+  await page.route(
+    /^https:\/\/www\.(?:googletagmanager|google-analytics)\.com\//u,
+    async (route) => {
+      await route.abort();
+    },
+  );
   await page.setViewportSize({ width: 390, height: 844 });
   await mockRestore(page, "group-http", { path: "/ejudge/1/standings" });
   const panel = await expectDiagnostic(
     page,
     "forbidden: Загрузка результатов · HSE /hse/261/ · HTTP 403",
   );
-  const title = isSourcePreview ? "Нет доступа к ресурсу" : "Доступ запрещён";
-  await expect(panel.getByRole("heading", { exact: true, name: title })).toBeVisible();
-  const description = panel.locator(":scope > p");
-  if (isSourcePreview) {
-    await expect(description).toHaveCount(0);
-  } else {
-    await expect(description).toHaveText(
-      "У этого аккаунта нет прав для просмотра запрошенного ресурса.",
-    );
-  }
+  await expect(
+    panel.getByRole("heading", { exact: true, name: "Нет доступа к ресурсу" }),
+  ).toBeVisible();
+  await expect(panel.locator(":scope > p")).toHaveCount(0);
   const panelBounds = await panel.boundingBox();
   const header = await page.locator("[data-site-header]").boundingBox();
   if (panelBounds === null || header === null) {
