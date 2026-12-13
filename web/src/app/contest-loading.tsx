@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 
-import { ContestEntrySkeleton, hasSavedAccount } from "#web/features/contests/entry-loading.tsx";
+import { ContestEntrySkeleton } from "#web/features/contests/entry-loading.tsx";
+import { hasSavedAccount } from "#web/features/contests/saved-sessions.ts";
 
 const Loading = lazy(async () => {
   const { ScreenSkeleton } = await import("#web/features/contests/loading.tsx");

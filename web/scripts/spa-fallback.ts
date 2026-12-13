@@ -36,6 +36,7 @@ import {
   snippet,
 } from "../src/domain/seo.ts";
 import { checkFragment } from "./check-fragment.ts";
+import { inlineEntryScript } from "./inline-entry.ts";
 import { commonCovers, type CourseContents } from "./og/common.ts";
 import { renderCards } from "./og/render.ts";
 import { coursePages, legalPages, newest, oldest, type SourceDates } from "./site-pages.ts";
@@ -104,25 +105,17 @@ type RenderExtras = {
 };
 
 const rendererFile = new URL("../.cache/ssr/render-page.js", import.meta.url);
-const { entryTemplates, renderPage } = (await import(rendererFile.href)) as {
+const { contestEntry, entryTemplates, renderPage } = (await import(rendererFile.href)) as {
+  readonly contestEntry: string;
   readonly entryTemplates: string;
   readonly renderPage: (route: string) => Promise<string>;
 };
 
-const buildEntryMarkup = async (): Promise<string> => {
-  const bundle = await Bun.build({
-    entrypoints: [fileURLToPath(new URL("entry-anchor.ts", import.meta.url))],
-    format: "iife",
-    minify: true,
-    target: "browser",
-  });
-  const [script] = bundle.outputs;
-  if (script === undefined || !bundle.success) {
-    throw new AggregateError(bundle.logs, "Could not bundle entry anchors");
-  }
-  return `<script>${await script.text()}</script>${entryTemplates}`;
-};
-const entryMarkup = await buildEntryMarkup();
+const [anchorScript, contestEntryScript] = await Promise.all([
+  inlineEntryScript("entry-anchor"),
+  inlineEntryScript("contest-entry"),
+]);
+const entryMarkup = anchorScript + entryTemplates;
 
 const render = async (
   page: SitePage,
@@ -205,10 +198,17 @@ const renderNotFound = (): string => {
   }
   return html;
 };
+// The service worker serves shell.html for eJudge navigations, including reloads.
+// The same shell selects the catalog markup only on /ejudge/.
+const judgeShell = replaceIn(
+  replaceIn(shell, "</head>", () => `${contestEntryScript}\n  </head>`),
+  EMPTY_ROOT,
+  () => `${ROOT}${contestEntry}</div>`,
+);
 await Promise.all([
   Bun.write(new URL("404.html", dist), renderNotFound()),
-  Bun.write(new URL("shell.html", dist), shell),
-  Bun.write(new URL("ejudge/index.html", dist), shell),
+  Bun.write(new URL("shell.html", dist), judgeShell),
+  Bun.write(new URL("ejudge/index.html", dist), judgeShell),
   Bun.write(new URL("ejudge/login/index.html", dist), shell),
 ]);
 

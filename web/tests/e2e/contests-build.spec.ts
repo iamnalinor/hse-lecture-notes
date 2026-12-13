@@ -19,11 +19,15 @@ test.describe("the production build (needs `bun run build` first)", () => {
     }
   });
 
-  test("ships neutral shells for eJudge entry and login", () => {
+  test("ships the catalog shell in both the direct response and the worker fallback", () => {
     const shell = readFileSync(path.join(DIST, "shell.html"), "utf8");
-    for (const file of ["ejudge/index.html", "ejudge/login/index.html"]) {
-      expect(readFileSync(path.join(DIST, file), "utf8")).toBe(shell);
-    }
+    expect(readFileSync(path.join(DIST, "ejudge/index.html"), "utf8")).toBe(shell);
+    expect(shell).toContain('data-header-mode="contests"');
+    expect(shell).toContain("data-contest-entry-row");
+    expect(shell).toContain("data-contest-entry-login");
+    expect(readFileSync(path.join(DIST, "ejudge/login/index.html"), "utf8")).not.toContain(
+      'data-judge-catalog-shell=""',
+    );
   });
 
   test("keeps Better Judge out of the first download", () => {

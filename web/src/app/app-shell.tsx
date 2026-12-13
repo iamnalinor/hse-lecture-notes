@@ -1,7 +1,7 @@
-import { type ReactNode, Suspense, useState } from "react";
+import { type ReactNode, Suspense, useLayoutEffect, useState } from "react";
 import { Outlet, ScrollRestoration, useLocation, useNavigation } from "react-router";
 
-import { isContestsPath, isDocumentPath } from "#web/domain/paths.ts";
+import { isContestsPath, isDocumentPath, paths } from "#web/domain/paths.ts";
 import { CaptchaHost } from "#web/shared/captcha/captcha-host.tsx";
 import { BackBar } from "#web/shared/layout/back-bar.tsx";
 import { SiteFooter } from "#web/shared/layout/site-footer.tsx";
@@ -61,7 +61,7 @@ const useIsEntryPage = (pathname: string): boolean => {
   return !hasLeft;
 };
 
-const ContentFrame = ({
+export const ContentFrame = ({
   as: Tag,
   children,
 }: {
@@ -96,6 +96,12 @@ export const AppShell = () => {
   const isSwitching = shouldShowSkeleton(pending, location.pathname);
   const isEntryPage = useIsEntryPage(location.pathname);
   const page = isEntryPage ? "entry" : "";
+  useLayoutEffect(() => {
+    const path = location.pathname.replace(/\/$/u, "");
+    if (path !== paths.contests().slice(0, -1) && path !== `${paths.contests()}login`) {
+      delete document.documentElement.dataset["judgeCatalog"];
+    }
+  }, [location.pathname]);
   usePageHead(location.pathname);
   useUpdateOnNavigation();
 

@@ -7,7 +7,8 @@ import {
 import { type CSSProperties, type ReactNode, useState } from "react";
 import { useLocation } from "react-router";
 
-import { ContestEntrySkeleton, hasSavedAccount } from "./entry-loading.tsx";
+import { ContestEntrySkeleton } from "./entry-loading.tsx";
+import { hasSavedAccount } from "./saved-sessions.ts";
 import "./contests.css";
 
 const bar = "rounded-md bg-wash motion-safe:animate-pulse";

@@ -1,6 +1,8 @@
 import type { InstanceRef, UserIdentity } from "@iamnalinor/better-judge/contract";
 import type { EjudgeAccountSnapshot } from "@iamnalinor/better-judge/provider-ejudge";
 
+import { contestInstance } from "./instance.ts";
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
 
@@ -63,3 +65,6 @@ export const createSavedAccount = (instance: InstanceRef) => {
     },
   };
 };
+
+export const hasSavedAccount = (): boolean =>
+  createSavedAccount(contestInstance()).load() !== undefined;

@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 
 const LECTURE = "algebra/01_sep03_matrices/";
 const MISSING = "unknown-preview-entry-test/";
+const CATALOG = "ejudge/";
 const CONTEST = "ejudge/2/tasks/A/";
 const NOT_FOUND = "Такой страницы нет";
 
@@ -57,6 +58,95 @@ test.describe("first frames with the app modules held", () => {
         await page.getByRole("button", { name: "Светлая тема" }).click();
         await expect(page.getByRole("button", { name: "Темная тема" })).toBeVisible();
         expect(await heading.evaluate((node, before) => node === before, original)).toBe(true);
+      } finally {
+        release();
+      }
+    });
+  }
+
+  for (const [width, hasAccount] of [
+    [390, true],
+    [390, false],
+    [1440, true],
+    [1440, false],
+  ] as const) {
+    test(`paints the eJudge catalog entry at ${String(width)}px (saved account: ${String(hasAccount)})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ height: 900, width });
+      if (hasAccount) {
+        await page.addInitScript(() => {
+          localStorage.setItem(
+            'hse:bj:account:["https://contest.solutions","/cgi-bin/new-client"]',
+            JSON.stringify({
+              pair: { EJSID: "bbbbbbbbbbbbbbbb", SID: "aaaaaaaaaaaaaaaa" },
+              user: { displayName: "Private fixture name", id: "1", login: "private-fixture" },
+            }),
+          );
+        });
+      }
+      const release = await holdEntry(page);
+      const root = page.locator("#root");
+      const checkFrame = async (): Promise<void> => {
+        await waitForEntryFrame(page);
+        await expect(root.locator('header[data-header-mode="contests"]')).toBeVisible();
+        await expect(
+          page.getByRole("status", {
+            name: hasAccount ? "Загрузка контестов" : "Загрузка формы входа",
+          }),
+        ).toBeVisible();
+        await expect(root.locator("[data-contest-entry-row]:visible")).toHaveCount(
+          hasAccount ? 4 : 0,
+        );
+        await expect(root).not.toContainText(
+          /private-fixture|Private fixture name|aaaaaaaaaaaaaaaa|bbbbbbbbbbbbbbbb/u,
+        );
+        expect(await root.evaluate((node) => getComputedStyle(node, "::before").content)).toBe(
+          "none",
+        );
+      };
+      try {
+        await page.goto("aiya/", { waitUntil: "commit" });
+        const entry =
+          width === 390
+            ? page.getByRole("link", { name: "Контесты", exact: true })
+            : page.locator("[data-contests-link]");
+        await Promise.all([
+          page.waitForEvent(
+            "response",
+            (response) =>
+              response.request().isNavigationRequest() &&
+              new URL(response.url()).pathname.endsWith(CATALOG),
+          ),
+          entry.click(),
+        ]);
+        await checkFrame();
+        expect((await page.reload({ waitUntil: "commit" }))?.status()).toBe(200);
+        await checkFrame();
+        if (!hasAccount) {
+          await page.evaluate(() => {
+            const root = globalThis.document.documentElement;
+            const sample = (): void => {
+              const status = globalThis.document.querySelector<HTMLElement>(
+                "#content [data-contest-entry-login]",
+              );
+              if (
+                globalThis.document.querySelector('form input[autocomplete="current-password"]') !==
+                null
+              ) {
+                return;
+              }
+              if (status === null || status.getClientRects().length === 0) {
+                root.dataset["testLoginBlank"] = "";
+              }
+              globalThis.requestAnimationFrame(sample);
+            };
+            globalThis.requestAnimationFrame(sample);
+          });
+          release();
+          await expect(page.locator('form input[autocomplete="current-password"]')).toBeVisible();
+          await expect(page.locator("html")).not.toHaveAttribute("data-test-login-blank", "");
+        }
       } finally {
         release();
       }
@@ -134,6 +224,15 @@ test.describe("first frames with the app modules held", () => {
       release();
     }
   });
+});
+
+test("the service worker serves the catalog entry HTML on reload", async ({ page }) => {
+  await page.goto(CATALOG);
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  await page.goto(CATALOG, { waitUntil: "commit" });
+  const response = await page.reload({ waitUntil: "commit" });
+  expect(response?.fromServiceWorker()).toBe(true);
+  expect(await response?.text()).toContain('data-judge-catalog-shell=""');
 });
 
 test("uses a real 404 online and reopens the lecture by index.html offline", async ({

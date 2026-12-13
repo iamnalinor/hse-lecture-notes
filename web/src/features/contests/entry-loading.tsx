@@ -1,5 +1,3 @@
-import { contestInstance } from "./instance.ts";
-import { createSavedAccount } from "./saved-sessions.ts";
 import "./entry-loading.css";
 
 const bar = "rounded-md bg-wash motion-safe:animate-pulse";
@@ -11,6 +9,7 @@ const LoginSkeleton = () => (
     aria-busy="true"
     aria-label="Загрузка формы входа"
     className="m-auto w-full max-w-[412px] space-y-5 px-4"
+    data-contest-entry-login=""
     role="status"
   >
     <div className={`h-8 w-40 ${bar}`} />
@@ -68,9 +67,6 @@ const CatalogSkeleton = () => (
     </section>
   </main>
 );
-
-export const hasSavedAccount = (): boolean =>
-  createSavedAccount(contestInstance()).load() !== undefined;
 
 export const ContestEntrySkeleton = ({ hasAccount }: { readonly hasAccount: boolean }) =>
   hasAccount ? <CatalogSkeleton /> : <LoginSkeleton />;
