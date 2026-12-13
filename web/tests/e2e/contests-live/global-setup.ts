@@ -15,11 +15,13 @@ const stateFile = path.join(stateDir, "started.json");
 type StartedEntry = { readonly kind: string; readonly pid: number };
 
 /** Same dummy values as the CI e2e job and the stand; nothing real is baked into this test build. */
-const buildVars: Record<string, string> = {
+const buildVars = (): Record<string, string> => ({
   VITE_CHAT_API_URL: "https://chat.example.test",
+  // The contests CI job builds with the stand origin: the built adapter gets the same test origin.
+  VITE_CONTESTS_EJUDGE_ORIGIN: `http://lvh.me:${String(ejudgePort)}`,
   VITE_TURNSTILE_SITE_KEY: "1x00000000000000000000AA",
   VITE_TELEGRAM_CLIENT_ID: "1",
-};
+});
 
 const standImage = (): string => env["STAND_EJUDGE_IMAGE"] ?? "better-judge-ejudge:3.14.0";
 
@@ -39,7 +41,7 @@ const ensureBuild = (): void => {
     return;
   }
   process.stdout.write("contests E2E: building the site (bun run build)…\n");
-  const built = runSync({ args: ["run", "build"], command: "bun", cwd: webDir, vars: buildVars });
+  const built = runSync({ args: ["run", "build"], command: "bun", cwd: webDir, vars: buildVars() });
   if (!built.isOk) {
     throw new Error(`bun run build failed:\n${built.out.slice(-4000)}`);
   }
