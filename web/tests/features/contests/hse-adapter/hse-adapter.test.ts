@@ -367,7 +367,7 @@ describe("HSE adapter", () => {
     const { adapter, context, logger } = setup({ "/hse/": { status: 503 } });
 
     await expect(adapter.catalog(context).load()).rejects.toThrow(
-      "protocol (HSE /hse/ · HTTP 503)",
+      "protocol (Загрузка каталога · HSE /hse/ · HTTP 503)",
     );
     expect(logger.warn.mock.calls).toEqual([["Unable to load the HSE stream catalog."]]);
   });
@@ -376,7 +376,7 @@ describe("HSE adapter", () => {
     const { adapter, context } = setup({ "/hse/": new Error(user.login) });
 
     await expect(adapter.catalog(context).load()).rejects.toThrow(
-      "protocol (HSE /hse/ · Безопасная диагностика ошибки недоступна)",
+      "protocol (Загрузка каталога · HSE /hse/ · Безопасная диагностика ошибки недоступна)",
     );
   });
 
@@ -528,7 +528,7 @@ test("rechecks missing membership after an hour and drops expired results if mem
   }
 });
 
-test("does not offer an absent group table or fall back on a failed group request", async () => {
+test("does not offer an absent group table or fall back to the judge table", async () => {
   const missing = setup({ "/hse/261/": group("Тестов А. Б.", ["7"], "999") });
   const load = vi.fn();
   const absent = missing.adapter.decorate(
@@ -536,17 +536,27 @@ test("does not offer an absent group table or fall back on a failed group reques
     missing.context,
   );
   await expect(absent.standings?.isAvailable?.()).resolves.toBe(false);
-  const error = new Error("Synthetic network failure");
-  const failed = setup({ "/hse/261/": error });
-  const broken = failed.adapter.decorate(
-    { ...failed.session, standings: { load } },
-    failed.context,
-  );
-  await expect(broken.standings?.isAvailable?.()).rejects.toBe(error);
-  await expect(broken.standings?.load()).rejects.toBe(error);
-  await expect(broken.variant?.load(undefined, problems)).resolves.toEqual(allIds);
   expect(load).not.toHaveBeenCalled();
 });
+
+test.each([
+  { failure: { status: 403 }, detail: "HTTP 403", kind: "forbidden" },
+  { failure: { status: 429 }, detail: "HTTP 429", kind: "rateLimited" },
+  { failure: { status: 502 }, detail: "HTTP 502" },
+  { failure: new TypeError("Failed to fetch"), detail: "Failed to fetch" },
+  { failure: new Error(user.login), detail: "Безопасная диагностика ошибки недоступна" },
+])(
+  "reports a safe reason when published results fail ($detail)",
+  async ({ failure, detail, kind = "protocol" }) => {
+    const { adapter, session, context } = setup({ "/hse/261/": failure });
+    const decorated = adapter.decorate(session, context);
+    const message = `${kind} (Загрузка результатов · HSE /hse/261/ · ${detail})`;
+
+    await expect(decorated.standings?.isAvailable?.()).rejects.toMatchObject({ message });
+    await expect(decorated.standings?.load()).rejects.toMatchObject({ message });
+    await expect(decorated.variant?.load(undefined, problems)).resolves.toEqual(allIds);
+  },
+);
 
 test("uses provider samples once, preserving spaces, empty output and unmatched HTML", async () => {
   const { adapter, session, context } = setup();
@@ -608,7 +618,7 @@ test.each([
     await expect(adapter.catalog(context).load()).rejects.toMatchObject({
       kind,
       retryable: false,
-      message: `${kind} (HSE /hse/ · ${diagnostic})`,
+      message: `${kind} (Загрузка каталога · HSE /hse/ · ${diagnostic})`,
     });
   },
 );

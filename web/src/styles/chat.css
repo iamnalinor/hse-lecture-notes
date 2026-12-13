@@ -145,11 +145,6 @@
   color: var(--ink);
   font-weight: 600;
 }
-.ai-hist-item span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
 @media (min-width: 721px) {
   .ai-hist-menu {
@@ -235,10 +230,7 @@
   align-self: center;
   min-width: 0;
   padding: 0 12px;
-  overflow: hidden;
   color: var(--muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .ai-agent-url.is-done {
   color: var(--ex);
@@ -373,10 +365,6 @@
   font-size: 13px;
   line-height: 19px;
   color: var(--muted);
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  overflow: hidden;
 }
 .ai-quote-txt .katex {
   font-size: 1.08em;
@@ -921,10 +909,6 @@
 }
 .ai-plate-quote .ai-quote {
   background: var(--card);
-}
-.ai-draft-quote .ai-quote-txt,
-.ai-plate-quote .ai-quote-txt {
-  -webkit-line-clamp: 2;
 }
 .ai-quote .ai-x {
   position: absolute;

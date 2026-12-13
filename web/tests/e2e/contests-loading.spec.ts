@@ -118,6 +118,10 @@ for (const viewport of [
       runs.resolve(true);
       await expect(page.getByRole("link", { name: /Задача A/u }).first()).toBeVisible();
       expect(await row.boundingBox()).toEqual(entryBounds);
+      await expect(page.getByRole("heading", { name: /Предстоящие|Идут|Закрыты/u })).toHaveCount(0);
+      await expect(
+        page.getByText("Дедлайн", { exact: true }).filter({ visible: true }),
+      ).toHaveCount(0);
       await expect(page.locator("[data-contest-fade]")).toHaveCount(0);
       await expect(page.locator("input[autocomplete=current-password]")).toHaveCount(0);
       await page.screenshot({ path: testInfo.outputPath("loaded.png") });

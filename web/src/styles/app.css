@@ -5,6 +5,7 @@
 @import "./chat-controls.css";
 @import "./captcha.css";
 @import "./chat-frame.css";
+@import "./overflow-fade.css";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
@@ -517,7 +518,7 @@ details[open]::details-content {
 @media (prefers-reduced-motion: no-preference) {
   html:not([data-judge-catalog])
     [data-page="contest"]
-    main:not([aria-busy], :has(.bj-row, [data-bj-statement])) {
+    main:not([aria-busy], :has(.bj-row, [data-bj-statement]), [data-standings-navigation] main) {
     animation: page-in 200ms ease-out;
   }
 }
@@ -554,65 +555,58 @@ new ones rise in 45ms apart (400ms). "fade": the layers cross-fade in 600ms. Red
 }
 
 /*
-The h1 reserves the height of the tallest slogan before the other layers mount: lines of the tallest slogan per
-viewport width, measured in Chromium at every width from 320 to 2560 px (the type scale changes at 640 px, the
-two-column hero at 1024 px). Where the count falls as the screen widens, the step comes 16 px later than measured,
-so a classic scrollbar cannot make the reserved height too small. Same type as `.slogan-layer` (`TYPE` in rotating-slogan.tsx).
+Reserve the tallest slogan before the other layers mount. The desktop reserve follows the
+available reader width so docking the chat also updates the line budget.
 */
 .slogan-h1 {
-  --slogan-lines: 4;
+  --slogan-lines: 3;
   font-size: var(--text-large);
   line-height: 1.05;
   min-height: calc(var(--slogan-lines) * 1.05em);
 }
 
-/* Where the slogan had an extra reserved line, keep the section height with that space below the copy. */
-@media (width < 328px) {
-  :root[data-scrollbars="classic"] [data-home-introduction-copy] {
-    padding-bottom: calc(var(--text-large) * 1.05);
+@media (width < 409px) {
+  .slogan-h1 {
+    font-size: min(var(--text-large), calc((100cqw - 2rem) * 0.1085));
+  }
+}
+
+@media (594px <= width < 640px) {
+  .slogan-h1 {
+    --slogan-lines: 2;
+  }
+}
+
+@media (width >= 640px) {
+  .slogan-h1 {
+    font-size: var(--text-display);
+  }
+
+  @container reader (width < 624px) {
+    .slogan-h1 {
+      font-size: clamp(32px, 9.5cqw, var(--text-display));
+      --slogan-lines: 4;
+    }
+  }
+
+  @container reader (829px <= width < 1008px) {
+    .slogan-h1 {
+      --slogan-lines: 2;
+    }
+  }
+
+  @container reader (1008px <= width < 1153px) {
+    .slogan-h1 {
+      --slogan-lines: 4;
+    }
   }
 }
 
 @media (1024px <= width < 1080px) {
-  [data-home-introduction-copy] {
-    padding-bottom: calc(var(--text-display) * 1.05);
-  }
-}
-
-@media (min-width: 409px) {
-  .slogan-h1 {
-    --slogan-lines: 3;
-  }
-}
-
-@media (min-width: 594px) {
-  .slogan-h1 {
-    --slogan-lines: 2;
-  }
-}
-
-@media (min-width: 640px) {
-  .slogan-h1 {
-    --slogan-lines: 3;
-    font-size: var(--text-display);
-  }
-}
-
-@media (min-width: 845px) {
-  .slogan-h1 {
-    --slogan-lines: 2;
-  }
-}
-
-@media (min-width: 1024px) {
-  .slogan-h1 {
-    --slogan-lines: 4;
-  }
-}
-
-@media (min-width: 1169px) {
-  .slogan-h1 {
-    --slogan-lines: 3;
+  @container reader (width >= 1008px) {
+    [data-home-introduction-copy] {
+      padding-bottom: calc(var(--text-display) * 1.05);
+    }
   }
 }
 

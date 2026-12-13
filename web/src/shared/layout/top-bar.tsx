@@ -78,7 +78,7 @@ const BjLink = ({ isContestOpen }: { readonly isContestOpen: boolean }) => (
       /
     </span>
     <Link
-      className="hit-44 relative flex min-h-11 flex-none items-center gap-2 text-[18px] leading-none font-bold tracking-[-0.01em] text-ink no-underline transition-opacity hover:opacity-75"
+      className="hit-44 relative flex min-h-11 flex-none items-center gap-2.5 text-[18px] leading-none font-bold tracking-[-0.01em] text-ink no-underline transition-opacity hover:opacity-75"
       data-morph="brand"
       title="Все контесты"
       to={paths.contests()}
@@ -174,7 +174,7 @@ export const TopBar = ({ children }: { readonly children?: ReactNode }) => {
           <div data-header-row2="" data-open={isContests && isContestOpen ? "true" : "false"}>
             <div className="relative min-h-0 overflow-hidden bg-paper">
               <div
-                className="flex items-center justify-between gap-2 px-4 pb-2 sm:px-6"
+                className="flex items-center justify-between gap-2 px-4 max-sm:py-0.5 sm:px-6 sm:pb-2"
                 ref={headerSlotRef("row2")}
               />
             </div>

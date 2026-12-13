@@ -2,6 +2,8 @@ import type { JSX } from "react";
 
 import type { ChatQuote } from "#web/domain/chat/model.ts";
 
+import { OverflowFade } from "#web/shared/ui/overflow-fade.tsx";
+
 import { CloseIcon, QuoteIcon } from "../icons.tsx";
 import { InlineTeX } from "./markdown.tsx";
 
@@ -74,9 +76,9 @@ export const ChatQuoteCard = ({ onClick, onRemove, quote }: Props): JSX.Element 
           {source}
         </button>
       )}
-      <span className="ai-quote-txt">
+      <OverflowFade className="ai-quote-txt" lines={onRemove === undefined ? 3 : 2}>
         <InlineTeX text={untagged(quote.tex)} />
-      </span>
+      </OverflowFade>
       {onRemove !== undefined && (
         <button
           aria-label="Убрать цитату"

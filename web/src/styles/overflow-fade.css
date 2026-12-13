@@ -1,0 +1,40 @@
+[data-overflow-fade] {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+}
+[data-overflow-fade]:not([data-fade-lines]) {
+  white-space: nowrap;
+}
+[data-overflow-fade] > span {
+  display: inline-block;
+}
+[data-overflow-fade][data-overflowing] {
+  --overflow-fade-gradient: linear-gradient(
+    to right,
+    black max(0px, calc(var(--overflow-fade-end, 100%) - 1.25rem)),
+    transparent var(--overflow-fade-end, 100%)
+  );
+  mask-image: var(--overflow-fade-gradient);
+}
+
+[data-overflow-fade][data-fade-lines="2"] {
+  --overflow-fade-lines: 2;
+}
+[data-overflow-fade][data-fade-lines="3"] {
+  --overflow-fade-lines: 3;
+}
+[data-overflow-fade][data-fade-lines] {
+  max-block-size: var(--overflow-fade-height, calc(var(--overflow-fade-lines) * 1lh));
+  overflow-wrap: anywhere;
+}
+[data-overflow-fade][data-fade-lines] > span {
+  display: block;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--overflow-fade-lines);
+}
+[data-overflow-fade][data-fade-lines][data-overflowing] {
+  mask:
+    linear-gradient(black, black) top / 100% calc(100% - 1lh) no-repeat,
+    var(--overflow-fade-gradient) bottom / 100% 1lh no-repeat;
+}

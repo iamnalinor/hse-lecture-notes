@@ -1,0 +1,76 @@
+import { type ReactNode, useLayoutEffect, useRef } from "react";
+
+type Props = {
+  readonly children: ReactNode;
+  readonly className?: string;
+  readonly lines?: 2 | 3;
+  readonly title?: string;
+};
+
+const visibleLineEnd = (box: HTMLElement, text: HTMLElement): number => {
+  const { bottom, height, left, right, width } = box.getBoundingClientRect();
+  const lineHeight = Number(getComputedStyle(box).lineHeight.replace("px", ""));
+  const lastLineTop = bottom - lineHeight * (height / box.clientHeight);
+  const range = document.createRange();
+  range.selectNodeContents(text);
+
+  // The final visible line can end before the edge of the box, especially after wrapping.
+  let end = left;
+  for (const rect of range.getClientRects()) {
+    const middle = (rect.top + rect.bottom) / 2;
+    if (middle > lastLineTop && middle < bottom) {
+      end = Math.max(end, Math.min(rect.right, right));
+    }
+  }
+  return end > left ? (end - left) * (box.clientWidth / width) : box.clientWidth;
+};
+
+export const OverflowFade = ({ children, className, lines, title }: Props) => {
+  const boxRef = useRef<HTMLSpanElement>(null);
+  const textRef = useRef<HTMLSpanElement>(null);
+
+  useLayoutEffect(() => {
+    const box = boxRef.current;
+    const text = textRef.current;
+    if (box === null || text === null || typeof ResizeObserver === "undefined") {
+      return;
+    }
+    const measure = () => {
+      if (lines === undefined) {
+        box.toggleAttribute("data-overflowing", text.scrollWidth > box.clientWidth);
+        return;
+      }
+
+      // Let the browser count wrapped lines so tall inline formulas keep their natural height.
+      const fullHeight = text.getBoundingClientRect().height;
+      text.style.display = "-webkit-box";
+      const lineLimitedHeight = getComputedStyle(text).height;
+      const isOverflowing = text.getBoundingClientRect().height < fullHeight;
+      text.style.removeProperty("display");
+      box.style.setProperty("--overflow-fade-height", lineLimitedHeight);
+      if (isOverflowing) {
+        box.style.setProperty("--overflow-fade-end", `${String(visibleLineEnd(box, text))}px`);
+      }
+      box.toggleAttribute("data-overflowing", isOverflowing);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(box);
+    observer.observe(text);
+    return () => {
+      observer.disconnect();
+    };
+  }, [children, lines]);
+
+  return (
+    <span
+      className={className}
+      data-fade-lines={lines}
+      data-overflow-fade=""
+      ref={boxRef}
+      title={title}
+    >
+      <span ref={textRef}>{children}</span>
+    </span>
+  );
+};

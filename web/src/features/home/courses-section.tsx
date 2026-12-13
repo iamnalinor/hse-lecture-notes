@@ -19,7 +19,10 @@ type Props = {
 };
 
 export const CoursesSection = ({ lectures, legalCount = 0, preps, today }: Props) => (
-  <section className="@container border-t border-transparent py-10 sm:py-16 lg:pt-0" id="courses">
+  <section
+    className="@container border-transparent pb-10 sm:border-t sm:py-16 lg:@min-[1008px]/reader:pt-0"
+    id="courses"
+  >
     <div className="mb-7">
       <SectionTitle>Курсы</SectionTitle>
     </div>
