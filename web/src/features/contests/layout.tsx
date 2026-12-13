@@ -24,7 +24,10 @@ import { ScreenSkeleton } from "./loading.tsx";
 
 const LOGIN = `${paths.contests()}login`;
 
-const Frame = ({ refreshGroup }: Pick<ReturnType<typeof getContestRuntime>, "refreshGroup">) => {
+const Frame = ({
+  loadTitle,
+  refreshGroup,
+}: Pick<ReturnType<typeof getContestRuntime>, "loadTitle" | "refreshGroup">) => {
   const location = useLocation();
   const path = location.pathname.replace(/\/$/u, "");
   const isLogin = path === LOGIN;
@@ -42,7 +45,7 @@ const Frame = ({ refreshGroup }: Pick<ReturnType<typeof getContestRuntime>, "ref
   }, [contestId, isLogin, location, refreshGroup]);
   return (
     <>
-      <HeaderControls contestId={contestId} hasAccount={!isLogin} />
+      <HeaderControls contestId={contestId} hasAccount={!isLogin} loadTitle={loadTitle} />
       <Outlet />
       {isRedirectingGuest && <ContestEntrySkeleton hasAccount={false} />}
       <Toaster />
@@ -99,7 +102,7 @@ export const Component = () => {
   }
   return (
     <ContestAppProvider app={runtime.app} router={contestRouter}>
-      <Frame refreshGroup={runtime.refreshGroup} />
+      <Frame loadTitle={runtime.loadTitle} refreshGroup={runtime.refreshGroup} />
     </ContestAppProvider>
   );
 };

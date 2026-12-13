@@ -4,6 +4,7 @@ import {
   type ContestSession,
   problemId,
   type ProblemSummary,
+  providerError,
   runId,
 } from "@iamnalinor/better-judge/contract";
 import { describe, expect, test, vi } from "vitest";
@@ -180,7 +181,7 @@ describe("HSE adapter", () => {
     });
     const view = adapter.decorate(session, context);
     expect(await view.status()).toMatchObject({
-      title: "Массивы",
+      title: "Тестовый контест",
       problems: [{ id: "33", shortName: "10" }],
     });
     expect((await view.statement(problemId("33"))).body).toBe(output);
@@ -190,6 +191,8 @@ describe("HSE adapter", () => {
     });
     expect((await view.statement(problemId("33"))).body).toBe("<h3>Важное условие</h3>");
     await view.status();
+    expect(requestPaths()).toEqual([]);
+    await expect(adapter.loadTitle(ref, context.transport)).resolves.toBe("Массивы");
     expect(requestPaths()).toEqual(["/hse/"]);
   });
 
@@ -274,7 +277,7 @@ describe("HSE adapter", () => {
 
     expect(decorated.variant).toBeUndefined();
     await decorated.status();
-    expect(requestPaths()).toEqual(["/hse/"]);
+    expect(requestPaths()).toEqual([]);
   });
 
   test("propagates cancellation and can try again", async () => {
@@ -363,7 +366,9 @@ describe("HSE adapter", () => {
   test("rejects a failed public catalog request with its HTTP status", async () => {
     const { adapter, context, logger } = setup({ "/hse/": { status: 503 } });
 
-    await expect(adapter.catalog(context).load()).rejects.toMatchObject({ status: 503 });
+    await expect(adapter.catalog(context).load()).rejects.toThrow(
+      "protocol (HSE /hse/ · HTTP 503)",
+    );
     expect(logger.warn.mock.calls).toEqual([["Unable to load the HSE stream catalog."]]);
   });
 
@@ -371,7 +376,7 @@ describe("HSE adapter", () => {
     const { adapter, context } = setup({ "/hse/": new Error(user.login) });
 
     await expect(adapter.catalog(context).load()).rejects.toThrow(
-      "Unable to load the HSE stream catalog.",
+      "protocol (HSE /hse/ · Безопасная диагностика ошибки недоступна)",
     );
   });
 
@@ -591,3 +596,19 @@ test("opts HSE into verdict labels while leaving judge scores on the original da
   await expect(session.runs()).resolves.toEqual([run]);
   await expect(session.run()).resolves.toEqual(run);
 });
+
+test.each([
+  { kind: "timeout", detail: { timeoutMs: 8000 }, diagnostic: "timeout (8000 ms)" },
+  { kind: "forbidden", detail: { httpStatus: 403 }, diagnostic: "forbidden (HTTP 403)" },
+] as const)(
+  "preserves the safe $kind detail of a catalog failure",
+  async ({ kind, detail, diagnostic }) => {
+    const failure = providerError({ kind, retryable: true }, "fixture-secret", detail);
+    const { adapter, context } = setup({ "/hse/": failure });
+    await expect(adapter.catalog(context).load()).rejects.toMatchObject({
+      kind,
+      retryable: false,
+      message: `${kind} (HSE /hse/ · ${diagnostic})`,
+    });
+  },
+);

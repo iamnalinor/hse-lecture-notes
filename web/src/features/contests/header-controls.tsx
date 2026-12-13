@@ -7,6 +7,7 @@ import {
   useContestApp,
   useContestStatusQuery,
 } from "@iamnalinor/better-judge/ui";
+import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
 
@@ -17,7 +18,7 @@ import {
   useHeaderSlot,
 } from "#web/shared/layout/header-slots.ts";
 
-import { contestRouter } from "./app.ts";
+import { contestRouter, type getContestRuntime } from "./app.ts";
 
 const Into = ({
   children,
@@ -39,9 +40,7 @@ export const contestIdOf = (pathname: string): string | undefined => {
   return first === undefined || first === "login" ? undefined : first;
 };
 
-type Status = NonNullable<ReturnType<typeof useContestStatusQuery>["data"]>;
-
-const Crumb = ({ contestId, status }: { readonly contestId: string; readonly status: Status }) => {
+const Crumb = ({ contestId, title }: { readonly contestId: string; readonly title: string }) => {
   const Link = contestRouter.Link;
   return (
     <HeaderItem className="flex min-w-0 items-center gap-2.5" name="crumb">
@@ -53,7 +52,7 @@ const Crumb = ({ contestId, status }: { readonly contestId: string; readonly sta
           className="min-w-0 truncate rounded-md font-semibold text-ink transition-opacity hover:opacity-75"
           to={contestHref.problem(contestRouter.basePath, contestId)}
         >
-          {contestId} · {status.title}
+          {contestId} · {title}
         </Link>
         <ContestProgressBadge contestId={contestId} />
       </span>
@@ -68,15 +67,24 @@ section's one provider. The connection notice opens under the header's bar, as i
 export const HeaderControls = ({
   contestId,
   hasAccount,
+  loadTitle,
 }: {
   readonly contestId: string | undefined;
   readonly hasAccount: boolean;
+  readonly loadTitle: ReturnType<typeof getContestRuntime>["loadTitle"];
 }) => {
   const app = useContestApp();
   const status = useContestStatusQuery(
     contestId === undefined ? undefined : { contestId, instance: app.instance },
   ).data;
   const isContestOpen = contestId !== undefined && status !== undefined;
+  const title = useQuery({
+    enabled: isContestOpen,
+    queryKey: ["hse-contest-title", app.instance.origin, contestId],
+    queryFn: ({ signal }) =>
+      loadTitle({ instance: app.instance, contestId: contestId ?? "" }, signal),
+    refetchOnWindowFocus: false,
+  }).data;
   useLayoutEffect(() => {
     setHeaderContestOpen(isContestOpen);
     return () => {
@@ -92,7 +100,7 @@ export const HeaderControls = ({
       {isContestOpen && (
         <>
           <Into slot="crumb">
-            <Crumb contestId={contestId} status={status} />
+            <Crumb contestId={contestId} title={title ?? status.title} />
           </Into>
           <Into slot="tabs">
             <HeaderItem className="hidden @3xl:flex" name="tabs">
