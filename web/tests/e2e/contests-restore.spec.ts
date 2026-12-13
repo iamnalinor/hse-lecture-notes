@@ -6,7 +6,7 @@ import { mockSiteData } from "./support/site-data.ts";
 const privateData = "fixture-secret@example.test password=fixture-pass int main() {}";
 const session = { SID: "0123456789abcdef", EJSID: "abcdef0123456789" };
 
-const mockRestore = async (page: Page, failure: "http" | "timeout" | "transport") => {
+const mockRestore = async (page: Page, failure: "child" | "http" | "timeout" | "transport") => {
   await mockSiteData(page);
   await mockChat(page);
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -49,7 +49,9 @@ const mockRestore = async (page: Page, failure: "http" | "timeout" | "transport"
           }
           const requestBody = data.body === null ? "" : new TextDecoder().decode(data.body);
           const action = new URLSearchParams(requestBody).get("action");
-          const shouldFail = action === "user-contests-json" && !failed;
+          const shouldFail = failure === "child"
+            ? action === "contest-status-json"
+            : action === "user-contests-json" && !failed;
           if (shouldFail) failed = true;
           const status = shouldFail ? 503 : 200;
           const name = "Fixture contest";
@@ -110,7 +112,10 @@ test("restore shows and copies the HTTP failure, then a retry restores the accou
   page,
 }, testInfo) => {
   await mockRestore(page, "http");
-  const panel = await expectDiagnostic(page, "eJudge /cgi-bin/new-register · HTTP 503 · protocol");
+  const panel = await expectDiagnostic(
+    page,
+    "eJudge /cgi-bin/new-register · user-contests-json · HTTP 503 · protocol",
+  );
   const bounds = await panel.boundingBox();
   const content = await page.locator("#content").boundingBox();
   if (bounds === null || content === null) {
@@ -129,7 +134,10 @@ test("restore shows and copies the HTTP failure, then a retry restores the accou
 test("restore shows and copies the transport code", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await mockRestore(page, "transport");
-  await expectDiagnostic(page, "eJudge /cgi-bin/new-register · offline (curl_60)");
+  await expectDiagnostic(
+    page,
+    "eJudge /cgi-bin/new-register · user-contests-json · offline (curl_60)",
+  );
   await page.screenshot({ path: testInfo.outputPath("restore-transport-mobile.png") });
 });
 
@@ -137,4 +145,15 @@ test("restore shows and copies the 15 second deadline", async ({ page }, testInf
   await mockRestore(page, "timeout");
   await expectDiagnostic(page, "Таймаут восстановления входа (15 с)");
   await page.screenshot({ path: testInfo.outputPath("restore-timeout.png") });
+});
+
+test("restore identifies and copies the child contest status failure", async ({
+  page,
+}, testInfo) => {
+  await mockRestore(page, "child");
+  await expectDiagnostic(
+    page,
+    "eJudge /cgi-bin/new-client · contest-status-json · HTTP 503 · protocol",
+  );
+  await page.screenshot({ path: testInfo.outputPath("restore-child-http.png") });
 });

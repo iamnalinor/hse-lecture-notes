@@ -68,11 +68,26 @@ const judgeMessage = (error: unknown): string => {
   return error.kind;
 };
 
+const RESTORE_ENDPOINTS = new Set(["/cgi-bin/new-client", "/cgi-bin/new-register"]);
+const RESTORE_ACTIONS = new Set([
+  "user-contests-json",
+  "enter-contest-json",
+  "contest-status-json",
+]);
+
+const requestLabel = ({ body, url }: Parameters<Transport["send"]>[0]): string => {
+  const path = URL.canParse(url) ? new URL(url).pathname : "";
+  const endpoint = RESTORE_ENDPOINTS.has(path) ? `eJudge ${path}` : "eJudge";
+  const action = body instanceof URLSearchParams ? body.get("action") : null;
+  return action !== null && RESTORE_ACTIONS.has(action) ? `${endpoint} · ${action}` : endpoint;
+};
+
 /** Preserve transport diagnostics across the provider's error normalization, scoped to account restore. */
 export const createProviderWithRestoreDiagnostics = (
   options: Parameters<typeof createEjudgeProvider>[0],
 ) => {
-  type Attempt = { failure?: string; status?: number };
+  type RequestDiagnostic = { readonly label: string; failure?: string; status?: number };
+  type Attempt = { request?: RequestDiagnostic };
   const { transport } = options;
   const attempts = new WeakMap<AbortSignal, Attempt>();
   const summaries = new WeakMap<Error, string>();
@@ -82,24 +97,24 @@ export const createProviderWithRestoreDiagnostics = (
       return await transport.send(request, signal);
     }
     // The provider may retry this read. Only report data from its last request.
-    delete attempt.failure;
-    delete attempt.status;
+    const diagnostic: RequestDiagnostic = { label: requestLabel(request) };
+    attempt.request = diagnostic;
     try {
       const response = await transport.send(request, signal);
-      attempt.status = response.status;
+      diagnostic.status = response.status;
       return {
         ...response,
         text: async () => {
           try {
             return await response.text();
           } catch (error) {
-            attempt.failure = transportMessage(error);
+            diagnostic.failure = transportMessage(error);
             throw error;
           }
         },
       };
     } catch (error) {
-      attempt.failure = transportMessage(error);
+      diagnostic.failure = transportMessage(error);
       throw error;
     }
   };
@@ -116,11 +131,12 @@ export const createProviderWithRestoreDiagnostics = (
         return await restore(instance, signal);
       } catch (error) {
         const isTransportFailure = isProviderError(error) && error.cause === "transport failure";
-        const message = (isTransportFailure ? attempt.failure : undefined) ?? judgeMessage(error);
-        const { status } = attempt;
+        const message =
+          (isTransportFailure ? attempt.request?.failure : undefined) ?? judgeMessage(error);
+        const status = attempt.request?.status;
         const http = status === undefined ? "" : ` · HTTP ${String(status)}`;
         if (error instanceof Error) {
-          summaries.set(error, `eJudge /cgi-bin/new-register${http} · ${message}`);
+          summaries.set(error, `${attempt.request?.label ?? "eJudge"}${http} · ${message}`);
         }
         throw error;
       } finally {
