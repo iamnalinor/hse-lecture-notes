@@ -32,6 +32,7 @@ type RestoreResult =
 
 type Runtime = {
   readonly app: ContestApp;
+  readonly isRestored: () => boolean;
   readonly refreshGroup: (contestId: string | undefined) => void;
   readonly restore: () => Promise<RestoreResult>;
   readonly runner: LocalRunner;
@@ -51,14 +52,16 @@ export const disposeContestApp = (): void => {
 const shareRestore = (
   app: ContestApp,
   errorMessage: (error: unknown) => string,
-): Runtime["restore"] => {
+): Pick<Runtime, "isRestored" | "restore"> => {
   let pending: Promise<RestoreResult> | undefined;
+  let isRestored = false;
   const restore = async (): Promise<RestoreResult> => {
     const signal = AbortSignal.timeout(15_000);
     try {
       if (app.account !== undefined) {
         await awaitWithSignal(app.account.restore(signal), signal);
       }
+      isRestored = true;
       return { phase: "ready" };
     } catch (error) {
       pending = undefined;
@@ -69,7 +72,10 @@ const shareRestore = (
       };
     }
   };
-  return () => (pending ??= restore());
+  return {
+    isRestored: () => isRestored,
+    restore: () => (pending ??= restore()),
+  };
 };
 
 const create = (queryClient: QueryClient): Runtime => {
@@ -149,7 +155,7 @@ const create = (queryClient: QueryClient): Runtime => {
   return {
     app,
     refreshGroup,
-    restore: shareRestore(app, message),
+    ...shareRestore(app, message),
     runner,
     transport,
   };

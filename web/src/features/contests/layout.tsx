@@ -45,7 +45,7 @@ export const Component = () => {
   const runtime = getContestRuntime(useQueryClient());
   const [restore, setRestore] = useState<
     Awaited<ReturnType<typeof runtime.restore>> | { readonly phase: "loading" }
-  >({ phase: "loading" });
+  >(() => ({ phase: runtime.isRestored() ? "ready" : "loading" }));
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     // The browser check is ready before the first request needs an allowance; none is asked for here.

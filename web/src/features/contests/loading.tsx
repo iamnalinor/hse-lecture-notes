@@ -1,5 +1,4 @@
 import {
-  ContestsSkeleton,
   RunPageSkeleton,
   RunsSkeleton,
   StandingsSkeleton,
@@ -7,8 +6,7 @@ import {
 } from "@iamnalinor/better-judge/ui";
 import { useLocation } from "react-router";
 
-import { contestInstance } from "./instance.ts";
-import { createSavedAccount } from "./saved-sessions.ts";
+import { ContestEntrySkeleton, hasSavedAccount } from "./entry-loading.tsx";
 import "./contests.css";
 
 const bar = "rounded-md bg-wash motion-safe:animate-pulse";
@@ -32,27 +30,12 @@ const WorkspaceShell = ({ children }: { readonly children?: React.ReactNode }) =
   </div>
 );
 
-const LoginSkeleton = () => (
-  <div
-    aria-busy="true"
-    aria-label="Загрузка формы входа"
-    className="m-auto w-full max-w-[412px] space-y-5 px-4"
-    role="status"
-  >
-    <div className={`h-8 w-40 ${bar}`} />
-    <div className={`h-11 ${bar}`} />
-    <div className={`h-11 ${bar}`} />
-    <div className={`h-11 ${bar}`} />
-  </div>
-);
 export const ScreenSkeleton = ({ pathname }: { readonly pathname?: string }) => {
   const location = useLocation();
   const [, id, screen, detail] = (pathname ?? location.pathname).split("/").filter(Boolean);
-  if (createSavedAccount(contestInstance()).load() === undefined) {
-    return <LoginSkeleton />;
-  }
-  if (id === undefined || id === "login") {
-    return <ContestsSkeleton />;
+  const hasAccount = hasSavedAccount();
+  if (!hasAccount || id === undefined || id === "login") {
+    return <ContestEntrySkeleton hasAccount={hasAccount} />;
   }
   if (screen === "standings") {
     return <StandingsSkeleton />;

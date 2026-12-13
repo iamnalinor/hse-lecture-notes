@@ -4,7 +4,10 @@
 @tailwind utilities;
 
 /* Better Judge reserves the last column even without a deadline provider. */
-[data-page="contest"] section:has(> .bj-row):not([aria-label="Предстоящие"]) > div {
+[data-page="contest"]
+  main:not([data-contest-entry-skeleton])
+  section:has(> .bj-row):not([aria-label="Предстоящие"])
+  > div {
   > span:last-child {
     display: none;
   }

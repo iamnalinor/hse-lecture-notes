@@ -30,9 +30,15 @@ export const ShellFallback = () => {
     <div className="flex min-h-screen flex-col bg-paper text-ink">
       <TopBar />
       {/* As tall as the screen, like `AppShell`'s: the footer stays below the fold instead of where the page will be. */}
-      <main className={isContests ? "flex flex-1" : "min-h-dvh flex-1"}>
-        <Skeleton pathname={pathname} />
-      </main>
+      {isContests ? (
+        <ContentFrame as="div">
+          <Skeleton pathname={pathname} />
+        </ContentFrame>
+      ) : (
+        <main className="min-h-dvh flex-1">
+          <Skeleton pathname={pathname} />
+        </main>
+      )}
       {!isContests && <SiteFooter />}
       <CaptchaHost />
       {/* The header's chat button works meanwhile, so its panel must be here too. When the page mounts, this

@@ -1,0 +1,41 @@
+/* Match the live table's line boxes around the bars, including the package's catalog fallback. */
+main:is(
+  [data-contest-entry-skeleton],
+  [aria-busy="true"]:has(> section[aria-hidden] > .bj-row):not(:has(> div:first-child > span))
+) {
+  > div:first-child {
+    margin-bottom: calc(2rem + var(--text-headline--line-height) - 32px);
+  }
+
+  > section > div:first-child {
+    margin-bottom: calc(0.5rem + var(--text-title3--line-height) - 24px);
+  }
+
+  :is(.bj-row, [data-contest-entry-row]) {
+    grid-template-rows: var(--text-subhead--line-height) auto;
+  }
+
+  @media (width >= 48rem) {
+    > section > div:nth-child(2) {
+      min-height: calc(1.25rem + var(--text-footnote--line-height) + 1px);
+    }
+
+    :is(.bj-row, [data-contest-entry-row]) {
+      grid-template-rows: var(--text-body--line-height);
+    }
+  }
+}
+
+/* Preserve the group heading's space when the catalog is known and the statuses are pending. */
+[data-page="contest"]
+  section:has(> .bj-row [data-bj-task-skeleton][role="status"]):not(
+    :has(> div[aria-hidden])
+  )::before {
+  display: block;
+  width: 3rem;
+  height: 1.5rem;
+  margin-bottom: calc(0.5rem + var(--text-title3--line-height) - 24px);
+  border-radius: 0.375rem;
+  background: var(--wash);
+  content: "";
+}

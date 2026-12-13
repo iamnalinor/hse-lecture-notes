@@ -25,7 +25,7 @@ import { resolveLecture } from "#web/domain/lectures.ts";
 import { findLegalDoc, LEGAL_SCOPE } from "#web/domain/legal.ts";
 import { CONTESTS_SEGMENT, isContestsPath, paths } from "#web/domain/paths.ts";
 import { PREP_IDS } from "#web/domain/preps.ts";
-import { contestScreens } from "#web/features/contests/routes.ts";
+import { contestScreens, preloadContestScreens } from "#web/features/contests/routes.ts";
 
 import { AppShell, ShellFallback } from "./app-shell.tsx";
 import { LegacyPdfRedirect } from "./legacy-redirect.tsx";
@@ -166,7 +166,10 @@ const pageData = (queryClient: QueryClient) => {
 
 // Commit the URL immediately so Back can interrupt even a cold first visit.
 const ContestLayout = lazy(async () => {
-  const { Component } = await import("#web/features/contests/layout.tsx");
+  const [{ Component }] = await Promise.all([
+    import("#web/features/contests/layout.tsx"),
+    preloadContestScreens(),
+  ]);
   return { default: Component };
 });
 
