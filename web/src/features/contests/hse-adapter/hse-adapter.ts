@@ -1,3 +1,4 @@
+import { isProviderError, providerError } from "@iamnalinor/better-judge/contract";
 import type {
   AdapterContext,
   CatalogContext,
@@ -9,6 +10,8 @@ import type {
   ProblemSummary,
   SiteAdapter,
 } from "@iamnalinor/better-judge/contract";
+
+import { transportMessage } from "../diagnostic-details.ts";
 
 import { groupCandidatesFromLogin } from "./group-from-login.ts";
 import {
@@ -50,7 +53,14 @@ function streamCatalog(context: CatalogContext, logger: AdapterLogger): ContestC
         signal?.throwIfAborted();
         const message = "Unable to load the HSE stream catalog.";
         logger.warn(message);
-        throw error instanceof HsePageHttpError ? error : new Error(message);
+        const kind = isProviderError(error) ? error.kind : "protocol";
+        const detail =
+          error instanceof HsePageHttpError
+            ? `HTTP ${String(error.status)}`
+            : transportMessage(error);
+        throw providerError({ kind, retryable: false }, "HSE catalog request failed", {
+          reason: `HSE /hse/ · ${detail}`,
+        });
       }
     },
   };
