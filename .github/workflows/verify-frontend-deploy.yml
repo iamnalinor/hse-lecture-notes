@@ -1,0 +1,54 @@
+name: Verify frontend deployment
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "42 * * * *"
+
+permissions:
+  contents: read
+  actions: read
+  attestations: read
+  deployments: read
+  pages: read
+
+concurrency:
+  group: pages
+  queue: max
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.repository == 'iamnalinor/hse-lecture-notes' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: web/.bun-version
+      - uses: actions/cache/restore@v6
+        if: github.event_name == 'schedule'
+        with:
+          path: ${{ runner.temp }}/frontend-runner-validators.json
+          key: frontend-verify-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: frontend-verify-v1-
+      - name: Compare live resources and record the result
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FRONTEND_VERIFY_CACHE: ${{ runner.temp }}/frontend-runner-validators.json
+          FRONTEND_VERIFY_REPORT: ${{ runner.temp }}/frontend-verification.json
+        run: bun run verify https://hse.nalinor.dev
+      - uses: actions/cache/save@v6
+        if: github.event_name == 'schedule'
+        with:
+          path: ${{ runner.temp }}/frontend-runner-validators.json
+          key: frontend-verify-v1-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: frontend-verification-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/frontend-verification.json
+          retention-days: 90
