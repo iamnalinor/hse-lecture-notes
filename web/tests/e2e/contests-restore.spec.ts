@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { env } from "node:process";
 
 import { mockChat } from "./support/chat.ts";
 import { mockSiteData } from "./support/site-data.ts";
@@ -248,8 +249,18 @@ test("restore shows and copies the HTTP failure, then a retry restores the accou
   }
   expect(bounds.x + bounds.width / 2).toBeCloseTo(content.x + content.width / 2, 0);
   expect(bounds.y + bounds.height / 2).toBeCloseTo(content.y + content.height / 2, 0);
+  const login = panel.getByRole("button", { name: "Войти заново", exact: true });
+  const retry = panel.getByRole("button", { name: "Повторить", exact: true });
+  await expect(login).toHaveClass(/bg-ink/u);
+  await expect(retry).toHaveClass(/bg-card/u);
+  const loginBox = await login.boundingBox();
+  const retryBox = await retry.boundingBox();
+  expect(loginBox).not.toBeNull();
+  expect(retryBox).not.toBeNull();
+  expect(loginBox?.height).toBe(retryBox?.height);
+  expect(loginBox?.x).toBeLessThan(retryBox?.x ?? 0);
   await page.screenshot({ path: testInfo.outputPath("restore-http.png") });
-  await panel.getByRole("button", { name: "Повторить" }).click();
+  await retry.click();
   await expect(panel).toBeHidden();
   await expect(page.getByRole("heading", { name: "Контесты" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Fixture contest", exact: true })).toBeVisible();
