@@ -1,27 +1,3 @@
-/* Match the live table's line boxes around the bars, including the package's catalog fallback. */
-main:is(
-  [data-contest-entry-skeleton],
-  [aria-busy="true"]:has(> section[aria-hidden] > .bj-row):not(:has(> div:first-child > span))
-) {
-  > div:first-child {
-    margin-bottom: calc(2rem + var(--text-headline--line-height) - 32px);
-  }
-
-  :is(.bj-row, [data-contest-entry-row]) {
-    grid-template-rows: var(--text-subhead--line-height) auto;
-  }
-
-  @media (width >= 48rem) {
-    > section > div:first-child:not(.bj-row, [data-contest-entry-row]) {
-      min-height: calc(1.25rem + var(--text-footnote--line-height) + 1px);
-    }
-
-    :is(.bj-row, [data-contest-entry-row]) {
-      grid-template-rows: var(--text-body--line-height);
-    }
-  }
-}
-
 /* Keep the pulse in phase when React replaces the HTML or its own loading boundary. */
 @property --judge-catalog-pulse {
   syntax: "<number>";

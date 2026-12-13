@@ -2,7 +2,7 @@ import "./entry-loading.css";
 
 const bar = "rounded-md bg-wash motion-safe:animate-pulse";
 const columns =
-  "grid grid-cols-[48px_minmax(0,1fr)_auto] md:grid-cols-[56px_minmax(0,1fr)_300px_88px] lg:grid-cols-[72px_minmax(0,1fr)_336px_108px]";
+  "grid grid-cols-[48px_minmax(0,1fr)_auto] md:grid-cols-[56px_minmax(0,1fr)_300px_88px_148px] lg:grid-cols-[72px_minmax(0,1fr)_336px_108px_148px]";
 
 const LoginSkeleton = () => (
   <div
@@ -28,25 +28,27 @@ const CatalogSkeleton = () => (
     data-contest-entry-skeleton=""
     role="status"
   >
-    <div aria-hidden="true" className={`mb-8 h-8 w-32 ${bar}`} />
+    <div aria-hidden="true" className="mb-8 flex h-lh items-center text-headline">
+      <span className={`h-8 w-32 ${bar}`} />
+    </div>
     <section aria-hidden="true">
       <div
-        className={`${columns} hidden items-center border-b border-[color-mix(in_srgb,var(--ink)_40%,transparent)] md:grid`}
+        className={`${columns} hidden items-center border-b border-[color-mix(in_srgb,var(--ink)_40%,transparent)] text-footnote md:grid`}
       >
-        {["w-3.5", "w-12", "w-10", "ml-auto w-14"].map((width) => (
-          <span className="px-3 py-2.5" key={width}>
+        {["w-3.5", "w-12", "w-10", "ml-auto w-14", "ml-auto w-12"].map((width) => (
+          <span className="flex h-[calc(1lh+1.25rem)] items-center px-3" key={width}>
             <span className={`block h-3 ${width} ${bar}`} />
           </span>
         ))}
       </div>
       {["w-40", "w-56", "w-24", "w-20"].map((width) => (
         <div
-          className={`pointer-events-none ${columns} items-center border-b border-rule py-3 md:py-3.5`}
+          className={`pointer-events-none ${columns} items-center border-b border-rule py-3 text-subhead md:py-3.5 md:text-body`}
           data-contest-entry-row=""
           key={width}
         >
           <span className={`ml-3 h-4 w-6 ${bar}`} />
-          <span className="min-w-0 px-3">
+          <span className="flex h-lh min-w-0 items-center px-3">
             <span className={`block h-5 max-w-full ${width} ${bar}`} />
           </span>
           <span
@@ -60,6 +62,9 @@ const CatalogSkeleton = () => (
             data-bj-result-skeleton=""
           >
             <span className={`block h-3 w-9 ${bar}`} />
+          </span>
+          <span className="col-span-2 col-start-2 row-start-3 mt-1.5 flex h-lh items-center px-3 text-footnote md:col-span-1 md:col-start-5 md:row-start-1 md:mt-0 md:justify-self-end md:text-body">
+            <span className={`hidden h-3 w-16 md:block ${bar}`} />
           </span>
         </div>
       ))}
