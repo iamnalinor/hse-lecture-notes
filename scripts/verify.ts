@@ -34,11 +34,13 @@ const args = process.argv.slice(2);
 const json = args.includes("--json");
 const verbose = args.includes("--verbose");
 const out = process.env["FRONTEND_VERIFY_REPORT"];
-const cachePath = process.env["FRONTEND_VERIFY_CACHE"];
+const event = process.env["GITHUB_EVENT_NAME"];
 const ci =
-  process.env["GITHUB_EVENT_NAME"] === "schedule" &&
+  (event === "schedule" || event === "workflow_dispatch") &&
   process.env["GITHUB_REPOSITORY"] === hln &&
   process.env["GITHUB_REF"] === "refs/heads/main";
+const cachePath =
+  ci && event === "schedule" ? process.env["FRONTEND_VERIFY_CACHE"] : undefined;
 const color = process.stdout.isTTY && process.env["NO_COLOR"] === undefined;
 const status = (mark: string) => (color ? `\u001b[32m${mark}\u001b[0m` : mark);
 const line = (value: string) => {
@@ -77,7 +79,7 @@ const report = {
 type Cache = { deployment: number; digest: string; entries: Record<string, Validator> };
 
 async function loadCache(release: Release, digest: string): Promise<Record<string, Validator>> {
-  if (!ci || !cachePath) return {};
+  if (!cachePath) return {};
   try {
     const file = Bun.file(cachePath);
     if (file.size > 128 * 1024) return {};
@@ -301,7 +303,7 @@ async function run(temp: string) {
       `SHA-256 ${origin}/${manifest} — актуальность не подтверждена: ожидался ${list.digest}, получен ${finalManifest.digest}`,
     );
   }
-  if (ci && cachePath)
+  if (cachePath)
     await Bun.write(
       cachePath,
       JSON.stringify({ deployment: release.id, digest: list.digest, entries: next }),

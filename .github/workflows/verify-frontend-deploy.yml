@@ -1,6 +1,7 @@
 name: Verify frontend deployment
 
 on:
+  workflow_dispatch:
   schedule:
     - cron: "42 * * * *"
 
@@ -29,6 +30,7 @@ jobs:
         with:
           bun-version-file: web/.bun-version
       - uses: actions/cache/restore@v6
+        if: github.event_name == 'schedule'
         with:
           path: ${{ runner.temp }}/frontend-runner-validators.json
           key: frontend-verify-v1-${{ github.run_id }}-${{ github.run_attempt }}
@@ -40,6 +42,7 @@ jobs:
           FRONTEND_VERIFY_REPORT: ${{ runner.temp }}/frontend-verification.json
         run: bun run verify https://hse.nalinor.dev
       - uses: actions/cache/save@v6
+        if: github.event_name == 'schedule'
         with:
           path: ${{ runner.temp }}/frontend-runner-validators.json
           key: frontend-verify-v1-${{ github.run_id }}-${{ github.run_attempt }}
