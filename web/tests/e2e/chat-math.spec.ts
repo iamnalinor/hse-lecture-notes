@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { mockChat } from "./support/chat.ts";
+import { mockChat, openSavedChat } from "./support/chat.ts";
 import { mockSiteData } from "./support/site-data.ts";
 
 const centerY = (box: null | { readonly y: number; readonly height: number }): number => {
@@ -82,7 +82,7 @@ test("long inline formulas in quotes and answers can scroll without moving the m
     source.textContent = "Блок конспекта";
     ownerDocument.body.append(source);
   });
-  await page.getByTitle("Чат с ИИ").click();
+  await openSavedChat(page);
   const sourceButton = page.getByTitle("Показать в конспекте");
   const quote = page.locator(".ai-quote-txt");
   const quoteFormula = quote.locator(".math-inline");

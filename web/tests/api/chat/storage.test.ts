@@ -1,10 +1,8 @@
 import { afterEach, expect, it, vi } from "vitest";
 
 import {
-  readPageThread,
   readStoredAuth,
   replaceChatAuth,
-  savePageThread,
   storeQuestionLimit,
   subscribeAuthStorage,
 } from "#web/api/chat/storage.ts";
@@ -97,43 +95,39 @@ const unavailable = () => {
   throw new DOMException("Storage unavailable", "SecurityError");
 };
 
-it("retains auth and thread changes in this tab when storage throws", async () => {
+it("retains auth changes in this tab when storage throws", async () => {
   const auth = { ...readStoredAuth(), browserToken: "private-browser" };
   vi.spyOn(Storage.prototype, "setItem").mockImplementation(unavailable);
   vi.spyOn(Storage.prototype, "removeItem").mockImplementation(unavailable);
   try {
     await replaceChatAuth(null, auth);
     expect(readStoredAuth()).toEqual(auth);
-    savePageThread("private", "new");
-    expect(readPageThread("private")).toBe("new");
     vi.spyOn(Storage.prototype, "getItem").mockImplementation(unavailable);
     expect(readStoredAuth()).toEqual(auth);
-    savePageThread("private", null);
-    expect(readPageThread("private")).toBeNull();
   } finally {
     vi.restoreAllMocks();
     globalThis.dispatchEvent(new StorageEvent("storage", { key: null }));
   }
 });
 
-it("honors storage changes from another tab after a failed local write", () => {
-  localStorage.setItem("hse_chat_thread:shared", "old");
-  const write = vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
-    throw new DOMException("Storage unavailable", "SecurityError");
-  });
+it("honors storage changes from another tab after a failed local write", async () => {
+  const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(unavailable);
   const stop = subscribeAuthStorage(vi.fn());
   try {
-    savePageThread("shared", null);
-    expect(readPageThread("shared")).toBeNull();
+    await replaceChatAuth(null, { ...readStoredAuth(), browserToken: "this-tab" });
+    // The write failed, so this tab keeps answering from what it remembers.
+    expect(readStoredAuth().browserToken).toBe("this-tab");
     write.mockRestore();
-    localStorage.setItem("hse_chat_thread:shared", "other-tab");
+    const other = JSON.stringify({ ...readStoredAuth(), browserToken: "other-tab" });
+    localStorage.setItem("hse_chat_auth", other);
     globalThis.dispatchEvent(
-      new StorageEvent("storage", { key: "hse_chat_thread:shared", newValue: "other-tab" }),
+      new StorageEvent("storage", { key: "hse_chat_auth", newValue: other }),
     );
-    expect(readPageThread("shared")).toBe("other-tab");
+    expect(readStoredAuth().browserToken).toBe("other-tab");
   } finally {
     write.mockRestore();
     stop();
+    globalThis.dispatchEvent(new StorageEvent("storage", { key: null }));
   }
 });
 
@@ -151,18 +145,4 @@ it("keeps persisted legacy credentials when migrating them in memory after a fai
     write.mockRestore();
     globalThis.dispatchEvent(new StorageEvent("storage", { key: null }));
   }
-});
-
-it("reads the account's last conversation, taking over the old per-page key of the home page", () => {
-  localStorage.setItem("hse_chat_thread:7:/", "old-home");
-  expect(readPageThread("7")).toBe("old-home");
-  savePageThread("7", "new");
-  expect(readPageThread("7")).toBe("new");
-});
-
-it("forgets the old home-page key once the account's thread is written, even as «no thread»", () => {
-  localStorage.setItem("hse_chat_thread:8:/", "old-home");
-  savePageThread("8", null);
-  expect(readPageThread("8")).toBeNull();
-  expect(localStorage.getItem("hse_chat_thread:8:/")).toBeNull();
 });

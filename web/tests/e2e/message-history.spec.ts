@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { mockChat } from "./support/chat.ts";
+import { mockChat, openSavedChat } from "./support/chat.ts";
 import { mockSiteData } from "./support/site-data.ts";
 
 test("older messages load in place without moving the reader away from the previous page", async ({
@@ -42,7 +42,7 @@ test("older messages load in place without moving the reader away from the previ
     });
   });
   await page.goto("/");
-  await page.getByTitle("Чат с ИИ").click();
+  await openSavedChat(page);
   const more = page.getByRole("button", { name: "Показать предыдущие сообщения" });
   await expect(more).toBeAttached();
   await page.keyboard.press("Escape");

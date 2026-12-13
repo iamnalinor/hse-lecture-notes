@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
-import { mockChat, suggestion } from "./support/chat.ts";
+import { mockChat, openSavedChat, suggestion, userQuestion } from "./support/chat.ts";
 import { mockSiteData } from "./support/site-data.ts";
 import { installFakeVisualViewport, setKeyboardHeight } from "./support/visual-viewport.ts";
 
@@ -17,11 +17,35 @@ const openChat = async (page: Parameters<typeof mockChat>[0]) => {
   return input;
 };
 
+test("a visit opens a new chat, and the saved conversation stays in history", async ({ page }) => {
+  await mockChat(page);
+  const input = await openChat(page);
+  await expect(input).toHaveAttribute("placeholder", "Задай вопрос");
+  await expect(page.locator(".ai-user")).toHaveCount(0);
+  await page.getByRole("button", { name: "История чатов" }).click();
+  await page
+    .getByRole("group", { name: "История чатов" })
+    .getByRole("button", { name: "Производная" })
+    .click();
+  await expect(page.locator(".ai-user")).toHaveCount(1);
+  await expect(page.getByText(userQuestion)).toBeVisible();
+  await expect(input).toHaveAttribute("placeholder", suggestion);
+  // The next visit does not continue the conversation shown before it.
+  await page.reload();
+  await expect(page.locator("[data-page]")).toBeVisible();
+  await page.getByTitle("Чат с ИИ").click();
+  await expect(input).toHaveAttribute("placeholder", "Задай вопрос");
+  await expect(page.locator(".ai-user")).toHaveCount(0);
+  await page.getByRole("button", { name: "История чатов" }).click();
+  await expect(
+    page.getByRole("group", { name: "История чатов" }).getByRole("button", { name: "Производная" }),
+  ).toBeVisible();
+});
+
 test("suggestion fits on mobile and Tab accepts it without sending", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const mock = await mockChat(page);
-  const input = await openChat(page);
-  await expect(input).toHaveAttribute("placeholder", suggestion);
+  const input = await openSavedChat(page);
   expect(await input.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
   await input.focus();
   await input.press("Tab");
@@ -69,8 +93,7 @@ test.describe("touch composer", () => {
     page,
   }) => {
     await mockChat(page);
-    const input = await openChat(page);
-    await expect(input).toHaveAttribute("placeholder", suggestion);
+    const input = await openSavedChat(page);
     await input.evaluate((el) => {
       el.setAttribute("placeholder", "а как его быстро считать");
     });

@@ -3,10 +3,13 @@ import { useEffect } from "react";
 import { fetchChatRunStatus } from "#web/api/chat/client.ts";
 import { nextRunPollDelayMs } from "#web/domain/chat/model.ts";
 
+import type { ThreadRequest } from "./use-thread-state.ts";
+
 type PollTarget = {
   readonly runId: null | string;
   readonly threadId: null | string;
-  readonly loadThread: (threadId: null | string, isBackground: boolean) => Promise<unknown>;
+  /** Reloads the thread in the background once the run is over or cannot be found. */
+  readonly loadThread: (request: ThreadRequest, isBackground: boolean) => Promise<unknown>;
 };
 
 export const useRunStatusPoller = ({ runId, threadId, loadThread }: PollTarget): void => {
@@ -26,7 +29,7 @@ export const useRunStatusPoller = ({ runId, threadId, loadThread }: PollTarget):
             status !== null &&
             (status === "refresh-history" || status.status !== "running")
           ) {
-            await loadThread(threadId, true);
+            await loadThread({ id: threadId, isVisitStart: false }, true);
           }
         } catch {
           // A temporary connection error leaves the saved run eligible for the next poll.
