@@ -8,7 +8,7 @@ import {
 
 import { awaitWithSignal } from "#web/api/chat/abort.ts";
 
-import { retryAfterHint } from "../retry-after.ts";
+import { retryAfterAt } from "../retry-after.ts";
 import { hseTransportError } from "./page-diagnostic.ts";
 import { type GroupPage, parseGroupPage } from "./parse-group-page.ts";
 
@@ -18,12 +18,14 @@ type Page = { readonly document: Document; readonly url: URL };
 
 export class HsePageHttpError extends Error {
   readonly status: number;
-  readonly retryAfter: string | undefined;
+  readonly url: string;
+  readonly retryAt: number | undefined;
 
-  constructor(status: number, retryAfter?: string) {
+  constructor(status: number, url: string, retryAt?: number) {
     super(`HSE page request failed with HTTP ${status}.`);
     this.status = status;
-    this.retryAfter = retryAfter;
+    this.url = url;
+    this.retryAt = retryAt;
   }
 }
 
@@ -49,7 +51,7 @@ export async function readPage(
   const response = await transport.send({ method: "GET", url: url.href, timeoutMs: 8000 }, signal);
   signal?.throwIfAborted();
   if (response.status < 200 || response.status >= 300) {
-    throw new HsePageHttpError(response.status, retryAfterHint(response));
+    throw new HsePageHttpError(response.status, url.href, retryAfterAt(response));
   }
   const html = await response.text();
   signal?.throwIfAborted();
@@ -59,6 +61,20 @@ export async function readPage(
 const GROUP_PAGE_TTL_MS = 60 * 60 * 1000;
 
 type GroupResult = GroupPage | null | undefined | { readonly error: unknown };
+
+export const hsePageFailure = (
+  failure: Parameters<typeof providerError>[0],
+  meta: { readonly cause: string; readonly operation: string; readonly url: string },
+  error: unknown,
+) => {
+  if (!(error instanceof HsePageHttpError)) {
+    return hseTransportError(failure, meta, error);
+  }
+  return providerError(failure, meta.cause, {
+    reason: `HTTP ${String(error.status)} on ${error.url} by ${meta.operation}`,
+    ...(error.retryAt !== undefined && { retryAt: error.retryAt }),
+  });
+};
 
 const readGroupPage = async (context: AdapterContext, path: string, signal: AbortSignal) => {
   try {
@@ -70,15 +86,15 @@ const readGroupPage = async (context: AdapterContext, path: string, signal: Abor
       kind: kind === "submitOutcomeUnknown" ? ("protocol" as const) : kind,
       retryable: isProviderError(error) && error.retryable,
     };
-    const cause = "HSE group page request failed";
-    const operation = `Загрузка результатов · HSE ${path}`;
-    if (!(error instanceof HsePageHttpError)) {
-      throw hseTransportError(failure, { cause, operation }, error);
-    }
-    const reason = [operation, `HTTP ${String(error.status)}`, error.retryAfter]
-      .filter((part) => part !== undefined)
-      .join(" · ");
-    throw providerError(failure, cause, { reason });
+    throw hsePageFailure(
+      failure,
+      {
+        cause: "HSE group page request failed",
+        operation: "hse-group",
+        url: new URL(path, context.instance.origin).href,
+      },
+      error,
+    );
   }
 };
 

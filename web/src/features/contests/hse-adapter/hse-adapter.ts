@@ -1,16 +1,15 @@
-import {
-  type AdapterContext,
-  type CatalogContext,
-  type ContestCatalogFeature,
-  type ContestRef,
-  type ContestSession,
-  type ContestSummary,
-  type InstanceRef,
-  type ProblemId,
-  type ProblemSummary,
-  providerError,
-  type SiteAdapter,
-  type UserIdentity,
+import type {
+  AdapterContext,
+  CatalogContext,
+  ContestCatalogFeature,
+  ContestRef,
+  ContestSession,
+  ContestSummary,
+  InstanceRef,
+  ProblemId,
+  ProblemSummary,
+  SiteAdapter,
+  UserIdentity,
 } from "@iamnalinor/better-judge/contract";
 
 import { awaitWithSignal } from "#web/api/chat/abort.ts";
@@ -20,11 +19,10 @@ import { groupCandidatesFromLogin } from "./group-from-login.ts";
 import {
   type AdapterLogger,
   hsePageErrorKind,
-  HsePageHttpError,
+  hsePageFailure,
   loadSessionGroup,
   readPage,
 } from "./load-session-group.ts";
-import { hseTransportError } from "./page-diagnostic.ts";
 import { type HseContest, parseStreamPage } from "./parse-stream-page.ts";
 import { groupStandings } from "./standings.ts";
 
@@ -41,6 +39,53 @@ const defaultLogger: AdapterLogger = {
 };
 
 const hseOrigin = "https://contest.solutions";
+const PENALTY_WINDOW_MS = 7 * 24 * 3600 * 1000;
+const PENALTY_FIRST = "0.75x";
+const PENALTY_SECOND = "0.5x";
+
+const MONTHS = [
+  "января",
+  "февраля",
+  "марта",
+  "апреля",
+  "мая",
+  "июня",
+  "июля",
+  "августа",
+  "сентября",
+  "октября",
+  "ноября",
+  "декабря",
+] as const;
+
+const formatHeaderDate = (ms: number): string => {
+  const date = new Date(ms);
+  const day = date.getDate();
+  const month = MONTHS[date.getMonth()] ?? "";
+  const hours = String(date.getHours()).padStart(2, "0");
+  const minutes = String(date.getMinutes()).padStart(2, "0");
+  return `${String(day)} ${month}, ${hours}:${minutes}`;
+};
+
+/** Header label for HSE penalty windows; returns undefined before the deadline so BJ formats it normally. */
+export const hseDeadlineHeaderLabel = (at: number, now = Date.now()): string | undefined => {
+  if (now < at) {
+    return undefined;
+  }
+  const lateLimit = at + PENALTY_WINDOW_MS;
+  return now < lateLimit
+    ? `До ${formatHeaderDate(lateLimit)} со штрафом ${PENALTY_FIRST}`
+    : `Загрузка со штрафом ${PENALTY_SECOND}`;
+};
+
+/** Milliseconds until the next HSE penalty boundary, or undefined once the 0.5x tier is reached. */
+export const nextHseDeadlineTransitionMs = (at: number, now = Date.now()): number | undefined => {
+  if (now < at) {
+    return at - now;
+  }
+  const lateLimit = at + PENALTY_WINDOW_MS;
+  return now < lateLimit ? lateLimit - now : undefined;
+};
 
 function summaries(
   contests: readonly HseContest[],
@@ -60,15 +105,15 @@ function streamCatalog(context: CatalogContext, logger: AdapterLogger): ContestC
         const message = "Unable to load the HSE stream catalog.";
         logger.warn(message);
         const kind = hsePageErrorKind(error);
-        const failure = { kind, retryable: false } as const;
-        const cause = "HSE catalog request failed";
-        const operation = "Загрузка каталога · HSE /hse/";
-        if (!(error instanceof HsePageHttpError)) {
-          throw hseTransportError(failure, { cause, operation }, error);
-        }
-        throw providerError(failure, cause, {
-          reason: `${operation} · HTTP ${String(error.status)}`,
-        });
+        throw hsePageFailure(
+          { kind, retryable: false },
+          {
+            cause: "HSE catalog request failed",
+            operation: "hse-catalog",
+            url: new URL("/hse/", context.instance.origin).href,
+          },
+          error,
+        );
       }
     },
   };
@@ -97,7 +142,7 @@ async function statusProblems(
   session: ContestSession,
   signal?: AbortSignal,
 ): Promise<readonly ProblemSummary[]> {
-  const { problems } = await session.status(signal);
+  const { problems } = await session.status({ signal });
   return problems;
 }
 
@@ -179,11 +224,9 @@ function decorateHomework({
           homework(signal),
           session.deadlines?.load(signal) ?? [],
         ]);
-        // A public schedule does not show whether eJudge allows submissions after the deadline.
-        const at = entry?.deadlineAt ?? null;
-        return at === null || native.some((note) => note.at === at && note.problemId === undefined)
-          ? native
-          : [...native, { at, title: "Дедлайн" }];
+        // One contest-wide deadline from eJudge, falling back to the public schedule. Submissions stay open.
+        const at = native[0]?.at ?? entry?.deadlineAt ?? null;
+        return at === null ? [] : [{ at, title: "Дедлайн" }];
       },
     },
   } satisfies Pick<ContestSession, "deadlines" | "standings" | "variant">;
@@ -224,10 +267,9 @@ export function createHseAdapter({ logger = defaultLogger, testOrigin }: Adapter
       },
     }),
     decorate: (session: ContestSession, context: AdapterContext): ContestSession => {
-      const displayed = displaySession(session);
       const candidates = groupCandidatesFromLogin(context.user.login);
       if (candidates === null) {
-        return displayed;
+        return displaySession(session);
       }
       const loadGroup = () => {
         const user = context.user;
@@ -243,7 +285,7 @@ export function createHseAdapter({ logger = defaultLogger, testOrigin }: Adapter
         groups.set(key, group);
         return group;
       };
-      return Object.assign(displayed, decorateHomework({ session, loadGroup, logger }));
+      return displaySession(session, decorateHomework({ session, loadGroup, logger }));
     },
   } satisfies SiteAdapter;
   return Object.assign(adapter, {

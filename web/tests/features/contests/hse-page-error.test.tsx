@@ -23,7 +23,11 @@ test.each([
   const queryKey = ["fixture"] as const;
   const shape = { kind, retryable: false };
   const reason = withLocalDetail(providerError(shape, null), "Synthetic transport reason");
-  const error = hseTransportError(shape, { cause: "fixture", operation: "Загрузка" }, reason);
+  const error = hseTransportError(
+    shape,
+    { cause: "fixture", operation: "hse-catalog", url: "https://fixture.invalid/hse/" },
+    reason,
+  );
   await expect(
     queryClient.query({
       queryKey,
@@ -39,7 +43,11 @@ test.each([
       </ContestAppProvider>,
     );
     expect(screen.getByRole("heading", { name: title })).toBeVisible();
-    expect(screen.getByText(`Загрузка · ${kind} (Synthetic transport reason)`)).toBeVisible();
+    expect(
+      screen.getByText(
+        `${kind} (Synthetic transport reason) on https://fixture.invalid/hse/ by hse-catalog`,
+      ),
+    ).toBeVisible();
     expect(Boolean(screen.queryByText("Подожди немного и повтори", { exact: true }))).toBe(
       hasRetryHint,
     );

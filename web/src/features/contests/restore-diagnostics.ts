@@ -6,14 +6,13 @@ import {
 import { createEjudgeProvider } from "@iamnalinor/better-judge/provider-ejudge";
 
 import { browserMessage, transportMessage } from "./diagnostic-details.ts";
-import { retryAfterHint } from "./retry-after.ts";
+import { retryAfterAt } from "./retry-after.ts";
 
 type RequestDiagnostic = {
   readonly action?: string;
-  readonly label: string;
   readonly request: Parameters<Transport["send"]>[0];
   failure?: string;
-  retryAfter?: string | undefined;
+  retryAt?: number | undefined;
   status?: number;
 };
 
@@ -34,23 +33,17 @@ const judgeMessage = (error: unknown, diagnostic?: RequestDiagnostic): string =>
     : transportMessage(error, request);
 };
 
-const RESTORE_ENDPOINTS = new Set(["/cgi-bin/new-client", "/cgi-bin/new-register"]);
 const RESTORE_ACTIONS = new Set([
   "user-contests-json",
   "enter-contest-json",
   "contest-status-json",
 ]);
 
-const requestLocation = ({
+const requestAction = ({
   body,
-  url,
-}: Parameters<Transport["send"]>[0]): Pick<RequestDiagnostic, "action" | "label"> => {
-  const path = URL.canParse(url) ? new URL(url).pathname : "";
-  const endpoint = RESTORE_ENDPOINTS.has(path) ? `eJudge ${path}` : "eJudge";
+}: Parameters<Transport["send"]>[0]): Pick<RequestDiagnostic, "action"> => {
   const action = body instanceof URLSearchParams ? body.get("action") : null;
-  return action !== null && RESTORE_ACTIONS.has(action)
-    ? { action, label: endpoint }
-    : { label: endpoint };
+  return action !== null && RESTORE_ACTIONS.has(action) ? { action } : {};
 };
 
 const restoreSummary = (
@@ -58,15 +51,19 @@ const restoreSummary = (
   request: RequestDiagnostic | undefined,
   deadline?: string,
 ): string => {
-  const { action, failure, label = "eJudge", retryAfter, status } = request ?? {};
-  const message = deadline ?? failure ?? judgeMessage(error, request);
-  const http = status === undefined ? "" : ` · HTTP ${String(status)}`;
-  const operation =
-    action === undefined ? `Восстановление входа · ${label}` : `${label} · ${action}`;
-  return [`${operation}${http}`, message, retryAfter]
-    .filter((part) => part !== undefined)
-    .join(" · ");
+  const { action, failure, status } = request ?? {};
+  const url = request?.request.url;
+  const reason =
+    deadline ??
+    failure ??
+    (status === undefined ? judgeMessage(error, request) : `HTTP ${String(status)}`);
+  const at = url === undefined ? "" : ` on ${url}`;
+  const by = action === undefined ? "" : ` by ${action}`;
+  return `${reason}${at}${by}`;
 };
+
+const providerRetryAt = (error: unknown): number | undefined =>
+  isProviderError(error) ? error.retryAt : undefined;
 
 /** Preserve transport diagnostics across the provider's error normalization, scoped to account restore. */
 export const createProviderWithRestoreDiagnostics = (
@@ -76,6 +73,7 @@ export const createProviderWithRestoreDiagnostics = (
   const { transport } = options;
   const attempts = new WeakMap<AbortSignal, Attempt>();
   const summaries = new WeakMap<Error, string>();
+  const retries = new WeakMap<Error, number>();
   let currentAttempt: Attempt | undefined;
   const send: Transport["send"] = async (request, signal) => {
     const attempt = signal === undefined ? undefined : attempts.get(signal);
@@ -83,11 +81,11 @@ export const createProviderWithRestoreDiagnostics = (
       return await transport.send(request, signal);
     }
     // The provider may retry this read. Only report data from its last request.
-    const diagnostic: RequestDiagnostic = { ...requestLocation(request), request };
+    const diagnostic: RequestDiagnostic = { ...requestAction(request), request };
     attempt.request = diagnostic;
     try {
       const response = await transport.send(request, signal);
-      Object.assign(diagnostic, { status: response.status, retryAfter: retryAfterHint(response) });
+      Object.assign(diagnostic, { status: response.status, retryAt: retryAfterAt(response) });
       return {
         ...response,
         text: async () => {
@@ -105,6 +103,18 @@ export const createProviderWithRestoreDiagnostics = (
     }
   };
 
+  const recordFailure = (error: unknown, request: RequestDiagnostic | undefined): void => {
+    if (!(error instanceof Error)) {
+      return;
+    }
+
+    summaries.set(error, restoreSummary(error, request));
+    const retry = request?.retryAt ?? (isProviderError(error) ? error.retryAt : undefined);
+    if (retry !== undefined) {
+      retries.set(error, retry);
+    }
+  };
+
   const wrap =
     (restore: NonNullable<AccountAccess["restore"]>): typeof restore =>
     async (instance, signal) => {
@@ -117,9 +127,7 @@ export const createProviderWithRestoreDiagnostics = (
       try {
         return await restore(instance, signal);
       } catch (error) {
-        if (error instanceof Error) {
-          summaries.set(error, restoreSummary(error, attempt.request));
-        }
+        recordFailure(error, attempt.request);
         throw error;
       } finally {
         attempts.delete(signal);
@@ -131,9 +139,11 @@ export const createProviderWithRestoreDiagnostics = (
   const message = (error: unknown, deadline?: string): string =>
     (deadline === undefined && error instanceof Error ? summaries.get(error) : undefined) ??
     restoreSummary(error, currentAttempt?.request, deadline);
+  const retryAt = (error: unknown): number | undefined =>
+    error instanceof Error ? (retries.get(error) ?? providerRetryAt(error)) : undefined;
   const provider = createEjudgeProvider({ ...options, transport: { kind: transport.kind, send } });
   const { restore } = provider.account;
   const account =
     restore === undefined ? provider.account : { ...provider.account, restore: wrap(restore) };
-  return { message, provider: { ...provider, account } };
+  return { message, provider: { ...provider, account }, retryAt };
 };

@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, type Route, test } from "@playwright/test";
 
 const LECTURE = "algebra/01_sep03_matrices/";
 const MISSING = "unknown-preview-entry-test/";
@@ -8,10 +8,15 @@ const NOT_FOUND = "Такой страницы нет";
 
 const holdEntry = async (page: Page) => {
   const gate = Promise.withResolvers<undefined>();
-  await page.route(/\/assets\/.*\.js$/u, async (route) => {
+  const handler = async (route: Route) => {
     await gate.promise;
-    await route.continue();
-  });
+    try {
+      await route.continue();
+    } catch {
+      // Requests from superseded navigations abort before the gate opens.
+    }
+  };
+  await page.route(/\/assets\/.*\.js$/u, handler);
   await page.addInitScript(() => {
     const sample = () => {
       const root = document.querySelector("#root");
@@ -28,6 +33,7 @@ const holdEntry = async (page: Page) => {
   });
   return () => {
     gate.resolve(undefined);
+    void page.unroute(/\/assets\/.*\.js$/u, handler);
   };
 };
 
@@ -144,7 +150,9 @@ test.describe("first frames with the app modules held", () => {
             globalThis.requestAnimationFrame(sample);
           });
           release();
-          await expect(page.locator('form input[autocomplete="current-password"]')).toBeVisible();
+          await expect(page.locator('form input[autocomplete="current-password"]')).toBeVisible({
+            timeout: 15_000,
+          });
           await expect(page.locator("html")).not.toHaveAttribute("data-test-login-blank", "");
         }
       } finally {

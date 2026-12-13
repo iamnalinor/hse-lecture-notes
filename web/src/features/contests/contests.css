@@ -95,27 +95,6 @@
   }
 }
 
-/* Keep the four host columns. The package also renders its deadline column on mobile. */
-[data-page="contest"] main:not([data-contest-entry-skeleton]) section:has(> .bj-row) > div {
-  > span.md\:col-start-5,
-  &:not(.bj-row) > span:nth-child(5) {
-    display: none;
-  }
-
-  @media (width >= 48rem) {
-    grid-template-columns: 56px minmax(0, 1fr) 300px 88px;
-  }
-
-  @media (width >= 64rem) {
-    grid-template-columns: 72px minmax(0, 1fr) 336px 108px;
-  }
-}
-
-/* The editor has no selectable languages until its problem details arrive. */
-[data-page="contest"] .bj-press[aria-haspopup="listbox"]:disabled {
-  display: none;
-}
-
 /* Match the prototype's input borders and link underline on the login form. */
 [data-page="contest"] form:has(input[autocomplete="current-password"]) {
   --rule2: #b9b9b5;

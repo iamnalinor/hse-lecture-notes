@@ -1,18 +1,15 @@
 import { isProviderError } from "@iamnalinor/better-judge/contract";
-import { Button, ErrorPanel, LAYOUT_PAGE, useContestApp } from "@iamnalinor/better-judge/ui";
+import {
+  describePageError,
+  ERROR_PAGE_LAYOUT,
+  ErrorPanel,
+  RetryButton,
+  useContestApp,
+} from "@iamnalinor/better-judge/ui";
 import { notifyManager, type QueryKey } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useSyncExternalStore } from "react";
 
-import { RotateCwIcon } from "#web/shared/ui/icons.tsx";
-
 import { hsePageDiagnostic } from "./hse-adapter/page-diagnostic.ts";
-
-const errorCopy = {
-  offline: { title: "Нет связи с сервером" },
-  timeout: { title: "Таймаут запроса к серверу" },
-  rateLimited: { title: "Слишком много запросов", description: "Подожди немного и повтори" },
-  protocol: { title: "Неожиданный ответ сервера" },
-};
 
 const noError = () => null;
 
@@ -37,19 +34,17 @@ export const HsePageError = ({
       .find((query) => query?.state.status === "error");
   const error = useSyncExternalStore(subscribe, () => failedQuery()?.state.error ?? null, noError);
   const summary = hsePageDiagnostic(error);
-  const kind = isProviderError(error) ? error.kind : undefined;
-  const copy =
-    kind === "offline" || kind === "timeout" || kind === "rateLimited"
-      ? errorCopy[kind]
-      : errorCopy.protocol;
+  const copy = describePageError(error);
+  const retryAt = isProviderError(error) ? error.retryAt : undefined;
   return summary === undefined ? (
     children
   ) : (
-    <main className={`${LAYOUT_PAGE} pt-8 pb-24`}>
+    <main className={ERROR_PAGE_LAYOUT}>
       <ErrorPanel
         {...copy}
         actions={
-          <Button
+          <RetryButton
+            {...(retryAt !== undefined && { retryAt })}
             onClick={() => {
               const query = failedQuery();
               if (query !== undefined) {
@@ -57,10 +52,7 @@ export const HsePageError = ({
               }
             }}
             variant="primary"
-          >
-            <RotateCwIcon />
-            Повторить
-          </Button>
+          />
         }
         summary={summary}
       />

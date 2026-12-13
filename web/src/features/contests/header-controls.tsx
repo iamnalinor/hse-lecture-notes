@@ -1,14 +1,18 @@
 import {
   AccountMenu,
+  Clock,
   ConnectionBanner,
   contestHref,
   ContestNavTabs,
   ContestProgressBadge,
+  contestQueryKeys,
+  DeadlineBadge,
   useContestApp,
   useContestStatusQuery,
+  useSession,
 } from "@iamnalinor/better-judge/ui";
 import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, useLayoutEffect } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { HeaderItem } from "#web/shared/layout/header-item.tsx";
@@ -20,6 +24,7 @@ import {
 import { OverflowFade } from "#web/shared/ui/overflow-fade.tsx";
 
 import { contestRouter, type getContestRuntime } from "./app.ts";
+import { hseDeadlineHeaderLabel, nextHseDeadlineTransitionMs } from "./hse-adapter/hse-adapter.ts";
 
 const Into = ({
   children,
@@ -32,14 +37,63 @@ const Into = ({
   return element === null ? null : createPortal(children, element);
 };
 
-const TABS_PHONE =
-  "shrink-0 sm:-ml-3 max-sm:w-full max-sm:[&>a]:min-h-11 max-sm:[&>a]:flex-1 max-sm:[&>a]:px-0 max-sm:[&>.bj-nav-pill]:inset-y-1";
+const TABS_PHONE = "shrink-0 sm:-ml-3";
 const TABS_WIDE = "@3xl:col-start-2 @3xl:row-start-1";
 
 /** The contest's id, the way every screen of the section has it in the path: `/ejudge/<id>/…`. */
 export const contestIdOf = (pathname: string): string | undefined => {
   const first = pathname.split("/").filter((part) => part !== "")[1];
   return first === undefined || first === "login" ? undefined : first;
+};
+
+const MAX_TIMEOUT_MS = 2_147_483_647;
+
+const useHsePenaltyLabel = (deadlineAt: number | undefined, clockOffsetMs: number) => {
+  const [clockMs, setClockMs] = useState(() => Date.now());
+  const nowMs = clockMs + clockOffsetMs;
+  const waitMs =
+    deadlineAt === undefined ? undefined : nextHseDeadlineTransitionMs(deadlineAt, nowMs);
+
+  useEffect(() => {
+    if (waitMs === undefined) {
+      return;
+    }
+    const timer = globalThis.setTimeout(
+      () => {
+        setClockMs(Date.now());
+      },
+      Math.min(waitMs + 50, MAX_TIMEOUT_MS),
+    );
+    return () => {
+      globalThis.clearTimeout(timer);
+    };
+  }, [waitMs, clockMs]);
+
+  return deadlineAt === undefined ? undefined : hseDeadlineHeaderLabel(deadlineAt, nowMs);
+};
+
+/** Live HSE header deadline: standard BJ badge before the deadline, then 0.75x and 0.5x without reload. */
+export const HseDeadlineBadge = ({ contestId }: { readonly contestId: string }) => {
+  const app = useContestApp();
+  const ref = { contestId, instance: app.instance };
+  const session = useSession(ref);
+  const status = useContestStatusQuery(ref).data;
+  const deadlines = useQuery({
+    enabled: session?.deadlines !== undefined,
+    queryKey: contestQueryKeys.deadlines(ref, session?.user.id ?? ""),
+    queryFn: async ({ signal }) => (await session?.deadlines?.load(signal)) ?? [],
+    refetchOnWindowFocus: false,
+  }).data;
+  const penaltyLabel = useHsePenaltyLabel(deadlines?.[0]?.at, status?.clockOffsetMs ?? 0);
+  if (penaltyLabel === undefined) {
+    return <DeadlineBadge contestId={contestId} />;
+  }
+  return (
+    <span className="inline-flex flex-none items-center gap-1.5 text-footnote font-normal whitespace-nowrap text-muted">
+      <Clock size={14} />
+      {penaltyLabel}
+    </span>
+  );
 };
 
 const Crumb = ({ contestId, title }: { readonly contestId: string; readonly title: string }) => {
@@ -111,8 +165,9 @@ export const HeaderControls = ({
             <Crumb contestId={contestId} title={title ?? status.title} />
           </Into>
           <Into slot="tabs">
-            <HeaderItem className="hidden @3xl:flex" name="tabs">
+            <HeaderItem className="hidden items-center gap-3 @3xl:flex" name="tabs">
               <ContestNavTabs className={TABS_WIDE} {...idProps} />
+              <HseDeadlineBadge contestId={contestId} />
             </HeaderItem>
           </Into>
           <Into slot="row2">
