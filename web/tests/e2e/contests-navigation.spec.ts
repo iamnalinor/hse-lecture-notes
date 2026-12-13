@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { env } from "node:process";
 
 import { mockChat } from "./support/chat.ts";
@@ -46,6 +46,99 @@ if (env["PLAYWRIGHT_BASE_URL"] === "http://localhost:4181" && env["BJ_DOCKER_LOG
     await expect(page.locator('input[type="password"]')).toHaveCount(0);
   });
 }
+
+async function mockContestHeader(page: Page) {
+  await mockSiteData(page);
+  await mockChat(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'hse:bj:account:["https://contest.solutions","/cgi-bin/new-client"]',
+      JSON.stringify({
+        user: { id: "1", login: "test-account", displayName: "Test Account" },
+        pair: { SID: "aaaaaaaaaaaaaaaa", EJSID: "bbbbbbbbbbbbbbbb" },
+      }),
+    );
+  });
+  await page.route(
+    /(?:\/wsproxy\/worker\.ts|\/assets\/worker-[^/]+\.js)(?:\?|$)/u,
+    async (route) => {
+      await route.fulfill({
+        contentType: "application/javascript",
+        body: `
+        const name = "BJ Minimal";
+        const id = 2;
+        const replies = {
+          "user-contests-json": { contests: [{ id, name }] },
+          "enter-contest-json": { contest_id: id, SID: "cccccccccccccccc", EJSID: "dddddddddddddddd", user_id: 1, user_login: "test-account" },
+          "contest-status-json": { contest: { id, name, is_started: true }, problems: [] },
+        };
+        self.onmessage = ({ data }) => {
+          if (data.type === "init") self.postMessage({ type: "ready" });
+          if (data.type !== "send") return;
+          const url = new URL(data.url);
+          const action = new URLSearchParams(data.body === null ? "" : new TextDecoder().decode(data.body)).get("action");
+          const result = replies[action];
+          const text = result
+            ? JSON.stringify({ ok: true, result })
+            : url.pathname === "/hse/"
+              ? '<a href="/cgi-bin/new-client?contest_id=2">BJ Minimal</a>'
+              : '<div class="main_phrase">Test Account [BJ Minimal]: Contest status</div>';
+          const headers = [["content-type", result ? "application/json" : "text/html"]];
+          self.postMessage({ type: "response", id: data.id, status: 200, url: data.url, headers, body: new TextEncoder().encode(text).buffer });
+        };
+      `,
+      });
+    },
+  );
+}
+
+test("the contest breadcrumb and both logos keep their own styles and links", async ({
+  page,
+}, testInfo) => {
+  await mockContestHeader(page);
+  await page.goto("/ejudge/2");
+  const header = page.locator("header[data-header-mode=contests]");
+  const crumb = header.getByRole("link", { name: "2 · BJ Minimal", exact: true });
+  const site = header.getByRole("link", { name: "Конспекты ПИ ФКН", exact: true });
+  const judge = header.locator('a[title="Все контесты"]');
+  const slash = header.locator('[data-morph="slash"]');
+  await expect(crumb).toHaveAttribute("href", "/ejudge/2");
+  await expect(crumb).toHaveCSS("font-weight", "600");
+  await expect(crumb).toHaveCSS("text-overflow", "ellipsis");
+  await expect(site).toHaveAttribute("href", "/");
+  await expect(judge).toHaveAttribute("href", /\/ejudge\/?$/u);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.mouse.move(700, 500);
+  const lightColor = await site.evaluate((link) => getComputedStyle(link).color);
+  await expect(crumb).toHaveCSS("color", lightColor);
+  await header.screenshot({ path: testInfo.outputPath("header-light.png") });
+  for (const [name, hovered, other] of [
+    ["hln", site, judge],
+    ["better-judge", judge, site],
+  ] as const) {
+    await hovered.hover();
+    await expect(hovered).toHaveCSS("opacity", "0.75");
+    for (const item of [other, slash, crumb]) {
+      await expect(item).toHaveCSS("opacity", "1");
+    }
+    await header.screenshot({ path: testInfo.outputPath(`header-hover-${name}.png`) });
+    await page.mouse.move(700, 500);
+    await expect(hovered).toHaveCSS("opacity", "1");
+  }
+  await page.getByRole("button", { name: "Темная тема", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  const darkColor = await site.evaluate((link) => getComputedStyle(link).color);
+  expect(darkColor).not.toBe(lightColor);
+  await expect(crumb).toHaveCSS("color", darkColor);
+  await header.screenshot({ path: testInfo.outputPath("header-dark.png") });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(crumb).toBeVisible();
+  await expect(crumb).toHaveCSS("text-overflow", "ellipsis");
+  await expect(crumb).toHaveAttribute("href", "/ejudge/2");
+});
 
 test("phones keep the course entry without an eJudge button in the header", async ({ page }) => {
   await mockSiteData(page);

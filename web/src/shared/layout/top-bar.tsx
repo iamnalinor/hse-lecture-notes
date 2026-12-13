@@ -25,7 +25,7 @@ const NAV_LINK =
 const SiteLink = ({ isCompact }: { readonly isCompact: boolean }) => (
   <Link
     aria-label={isCompact ? "Конспекты ПИ ФКН" : undefined}
-    className="hit-44 relative flex shrink-0 items-center gap-2.5 text-subhead font-bold tracking-[0.01em] text-ink no-underline"
+    className={`hit-44 relative flex shrink-0 items-center gap-2.5 text-subhead font-bold tracking-[0.01em] text-ink no-underline${isCompact ? " transition-opacity hover:opacity-75" : ""}`}
     title={isCompact ? "Конспекты ПИ ФКН" : undefined}
     to={paths.home()}
   >
@@ -78,7 +78,7 @@ const BjLink = ({ isContestOpen }: { readonly isContestOpen: boolean }) => (
       /
     </span>
     <Link
-      className="hit-44 relative flex min-h-11 flex-none items-center gap-2 text-[18px] leading-none font-bold tracking-[-0.01em] text-ink no-underline"
+      className="hit-44 relative flex min-h-11 flex-none items-center gap-2 text-[18px] leading-none font-bold tracking-[-0.01em] text-ink no-underline transition-opacity hover:opacity-75"
       data-morph="brand"
       title="Все контесты"
       to={paths.contests()}
