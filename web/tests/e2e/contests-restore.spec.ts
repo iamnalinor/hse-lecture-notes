@@ -4,6 +4,11 @@ import { env } from "node:process";
 import { mockChat } from "./support/chat.ts";
 import { mockSiteData } from "./support/site-data.ts";
 
+test.use({ serviceWorkers: "block" });
+
+const site = new URL(env["PLAYWRIGHT_BASE_URL"] ?? "http://127.0.0.1:4173/");
+const basePath = site.pathname.replace(/\/$/u, "");
+
 const privateData = "fixture-secret@example.test password=fixture-pass int main() {}";
 const snapshotKey = 'hse:bj:account:["https://contest.solutions","/cgi-bin/new-client"]';
 const otherAccountKey = 'hse:bj:account:["https://judge.example.test","/cgi-bin/new-client"]';
@@ -49,7 +54,7 @@ const mockRestore = async (
     readonly retryAfter?: string;
   } = {},
 ) => {
-  await mockSiteData(page);
+  await mockSiteData(page, basePath);
   const shouldCheckAllowance = allowanceStatus !== undefined || failure === "browser";
   await mockChat(page, shouldCheckAllowance ? { visitor: "guest" } : {});
   if (shouldCheckAllowance) {
@@ -129,7 +134,7 @@ const mockRestore = async (
   // Keep the real restore, provider, and transport on the page. The worker supplies test replies
   // in place of remote libcurl transfers and never opens a network connection.
   await page.route(
-    /(?:\/wsproxy\/worker\.ts|\/assets\/worker-[^/]+\.js)(?:\?|$)/u,
+    /(?:\/wsproxy\/worker\.ts|\/assets\/(?:bj\/)?worker-[^/]+\.js)(?:\?|$)/u,
     async (route) => {
       await route.fulfill({
         contentType: "application/javascript",
@@ -217,7 +222,7 @@ const mockRestore = async (
       });
     },
   );
-  await page.goto(path);
+  await page.goto(new URL(path.replace(/^\//u, ""), site).href);
 };
 
 const expectDiagnostic = async (page: Page, summary: string) => {
@@ -444,14 +449,22 @@ for (const retryAfter of [undefined, "30"] as const) {
 test("the HSE group results screen shows and copies HTTP 403 under the header", async ({
   page,
 }) => {
+  // The PR #19 source build is used on the integration stand. Ordinary CI installs pinned 0.0.7.
+  const isSourcePreview = env["PLAYWRIGHT_BETTER_JUDGE_SOURCE"] === "pr-19";
+  if (isSourcePreview) {
+    await page.route(
+      /^https:\/\/www\.(?:googletagmanager|google-analytics)\.com\//u,
+      async (route) => {
+        await route.abort();
+      },
+    );
+  }
   await page.setViewportSize({ width: 390, height: 844 });
   await mockRestore(page, "group-http", { path: "/ejudge/1/standings" });
   const panel = await expectDiagnostic(
     page,
     "forbidden: Загрузка результатов · HSE /hse/261/ · HTTP 403",
   );
-  // The PR #19 source build is used on the integration stand. Ordinary CI installs pinned 0.0.7.
-  const isSourcePreview = env["PLAYWRIGHT_BETTER_JUDGE_SOURCE"] === "pr-19";
   const title = isSourcePreview ? "Нет доступа к ресурсу" : "Доступ запрещён";
   await expect(panel.getByRole("heading", { exact: true, name: title })).toBeVisible();
   const description = panel.locator(":scope > p");
