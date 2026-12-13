@@ -73,7 +73,7 @@
       html[data-judge-catalog="guest"] [data-judge-catalog-account] {
         display: none;
       }
-      html[data-judge-entry]:not([data-judge-catalog]) #root:is(:empty, [data-route], :has(> [data-judge-catalog-shell]))::before {
+      html[data-judge-entry]:not([data-judge-catalog]):not([data-judge-account="saved"]) #root:is(:empty, [data-route], :has(> [data-judge-catalog-shell]))::before {
         content: "";
         display: block;
         position: fixed;

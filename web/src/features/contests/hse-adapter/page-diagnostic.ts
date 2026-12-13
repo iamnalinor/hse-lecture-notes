@@ -7,15 +7,19 @@ const localDetails = new WeakMap<Error, string>();
 
 export const hseTransportError = (
   failure: Failure,
-  { cause, operation }: { readonly cause: string; readonly operation: string },
+  {
+    cause,
+    operation,
+    url,
+  }: { readonly cause: string; readonly operation: string; readonly url: string },
   error: unknown,
 ) => {
   const code = transportCode(error);
-  const wrapped = providerError(failure, cause, { reason: `${operation} · ${code}` });
+  const wrapped = providerError(failure, cause, { reason: `${code} on ${url} by ${operation}` });
   const detail = transportMessage(error);
   if (detail !== code) {
     // The pinned package projects Error.message into its logger. Keep the local text separate.
-    localDetails.set(wrapped, `${operation} · ${detail}`);
+    localDetails.set(wrapped, `${detail} on ${url} by ${operation}`);
   }
   return wrapped;
 };

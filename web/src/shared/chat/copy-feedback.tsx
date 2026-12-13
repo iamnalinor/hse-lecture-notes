@@ -38,7 +38,7 @@ export const useCopyFeedback = (text: string, resource: string) => {
     setState({ text, isCopied: true });
     timerRef.current = globalThis.setTimeout(() => {
       setState({ text, isCopied: false });
-    }, 1800);
+    }, 1600);
   };
 
   return { copyText, isCopied: state.text === text && state.isCopied };
