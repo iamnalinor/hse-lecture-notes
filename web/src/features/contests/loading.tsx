@@ -43,6 +43,15 @@ const WorkspaceShell = ({ children }: { readonly children: ReactNode }) => {
   const [split] = useState(readWorkspaceSplit);
   return (
     <div className="grid flex-1 gap-2 bg-wash p-2" data-contest-workspace-skeleton="" style={split}>
+      <div
+        aria-hidden="true"
+        className="flex items-center gap-1 rounded-lg border border-rule bg-card px-3 min-[1024px]:hidden"
+        data-contest-task-strip-placeholder=""
+      >
+        {[44, 52, 48].map((width) => (
+          <div className={`h-8 ${bar}`} key={width} style={{ width }} />
+        ))}
+      </div>
       <div className="hidden rounded-xl border border-rule bg-card min-[1024px]:block min-[1280px]:p-5">
         {[65, 87, 72, 81, 69, 92, 75, 66].map((width) => (
           <div

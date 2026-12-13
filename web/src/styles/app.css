@@ -402,6 +402,17 @@ Everything is switched off under `prefers-reduced-motion` at the end of this fil
   grid-template-rows: 1fr;
 }
 
+/* Reserve the height of the workspace header's tabs (40px) and padding (8px) during their reveal. */
+[data-site-header]:has(
+    + #content :is([data-contest-workspace-skeleton], article[data-bj-statement])
+  )
+  [data-header-row2-slot] {
+  min-block-size: 3rem;
+  [data-header-row2-placeholder] {
+    display: flex;
+  }
+}
+
 /* Theme switch as in Telegram Android: a soft-edged circle from the toggle (`theme-toggle.tsx`
 animates the mask). To dark the new snapshot grows on top; to light the old dark one shrinks on top. */
 :root[data-theme-reveal]::view-transition-old(root),

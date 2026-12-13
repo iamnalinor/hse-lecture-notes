@@ -3,6 +3,18 @@
 @import "@iamnalinor/better-judge/ui/source.css";
 @tailwind utilities;
 
+@media (width < 1024px) {
+  [data-contest-workspace-skeleton] {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  /* Better Judge 0.0.7 predates the minimum height for an empty problem strip. */
+  [data-contest-task-strip-placeholder],
+  main:has(> article[data-bj-statement]) > nav:first-child {
+    min-height: 58px;
+  }
+}
+
 /* Mirror the desktop workspace's splitter sizes and editor width floor. */
 @media (width >= 1024px) {
   /* The workspace fills the viewport below the header, even when the cards' contents are taller. */

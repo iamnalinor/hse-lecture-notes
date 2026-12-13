@@ -162,16 +162,22 @@ export const TopBar = ({ children }: { readonly children?: ReactNode }) => {
         <HeaderRight isContests={isContests} />
       </div>
       {isRow2Mounted && (
-        <div
-          className="@3xl:hidden"
-          data-header-row2=""
-          data-open={isContests && isContestOpen ? "true" : "false"}
-        >
-          <div className="min-h-0 overflow-hidden">
-            <div
-              className="flex items-center justify-between gap-2 px-4 pb-2 sm:px-6"
-              ref={headerSlotRef("row2")}
-            />
+        <div className="relative @3xl:hidden" data-header-row2-slot="">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-4 top-0 hidden h-10 items-center gap-2 sm:inset-x-6"
+            data-header-row2-placeholder=""
+          >
+            <div className="h-4 w-12 rounded-md bg-wash motion-safe:animate-pulse" />
+            <div className="h-4 w-16 rounded-md bg-wash motion-safe:animate-pulse" />
+          </div>
+          <div data-header-row2="" data-open={isContests && isContestOpen ? "true" : "false"}>
+            <div className="relative min-h-0 overflow-hidden bg-paper">
+              <div
+                className="flex items-center justify-between gap-2 px-4 pb-2 sm:px-6"
+                ref={headerSlotRef("row2")}
+              />
+            </div>
           </div>
         </div>
       )}

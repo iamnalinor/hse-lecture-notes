@@ -139,6 +139,57 @@ for (const { width, height, split } of [
   });
 }
 
+test("the mobile statement placeholder stays in place while the contest tabs open", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockContestHeader(page, true);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const release = Promise.withResolvers<boolean>();
+  await page.route("**/__fixture/contest-entry", async (route) => {
+    await release.promise;
+    await route.fulfill({ status: 204 });
+  });
+  try {
+    await page.goto("/ejudge/2");
+    const loading = page.getByRole("status", { name: "Загрузка условия" });
+    await expect(loading).toBeVisible();
+    const initialY = (await loading.boundingBox())?.y;
+    expect(initialY).toBeDefined();
+    const samples = await page.evaluateHandle(() => {
+      const positions: { readonly tabs: number; readonly statement: number }[] = [];
+      let frame = 0;
+      const measure = (): void => {
+        const row = document.querySelector("[data-header-row2]");
+        const skeleton = document.querySelector('[aria-label="Загрузка условия"]');
+        if (row !== null && skeleton !== null) {
+          positions.push({
+            tabs: row.getBoundingClientRect().height,
+            statement: skeleton.getBoundingClientRect().top,
+          });
+        }
+        frame = requestAnimationFrame(measure);
+      };
+      measure();
+      return {
+        collect: () => {
+          cancelAnimationFrame(frame);
+          return positions;
+        },
+      };
+    });
+    release.resolve(true);
+    await expect(page.locator("article[data-bj-statement]").getByRole("status")).toBeVisible();
+    await expect(page.locator("[data-header-row2]")).toHaveCSS("height", "48px");
+    const positions = await samples.evaluate(({ collect }) => collect());
+    expect(positions.some(({ tabs }) => tabs > 0 && tabs < 48)).toBe(true);
+    expect(new Set(positions.map(({ statement }) => statement))).toEqual(new Set([initialY]));
+    expect((await loading.boundingBox())?.y).toBe(initialY);
+  } finally {
+    release.resolve(true);
+  }
+});
+
 test("the contest breadcrumb and both logos keep their own styles and links", async ({
   page,
 }, testInfo) => {
