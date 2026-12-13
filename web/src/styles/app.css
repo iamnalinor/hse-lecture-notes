@@ -5,6 +5,7 @@
 @import "./chat-controls.css";
 @import "./captcha.css";
 @import "./chat-frame.css";
+@import "./overflow-fade.css";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 

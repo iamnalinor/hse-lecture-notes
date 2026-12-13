@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { TocItem } from "#web/domain/schemas.ts";
 
 import { TexText } from "#web/shared/reader/tex-text.tsx";
+import { OverflowFade } from "#web/shared/ui/overflow-fade.tsx";
 
 import { MenuIcon } from "../icons.tsx";
 import { useReadingProgress } from "../use-reading-progress.ts";
@@ -75,11 +76,11 @@ const Sheet = (props: SheetProps) => {
           <span className="flex size-4 shrink-0">
             <MenuIcon size={16} />
           </span>
-          <span className="min-w-0 truncate font-semibold">
+          <OverflowFade className="font-semibold">
             <TexText
               text={items.find((item) => item.id === active)?.text ?? caption ?? "Оглавление"}
             />
-          </span>
+          </OverflowFade>
           <span className="shrink-0 text-muted tabular-nums">{Math.round(progress * 100)}%</span>
         </button>
       </div>
