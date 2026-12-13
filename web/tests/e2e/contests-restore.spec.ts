@@ -421,7 +421,9 @@ test("the HSE group results screen shows and copies HTTP 403 under the header", 
   if (sourcePreview) {
     await expect(description).toHaveCount(0);
   } else {
-    await expect(description).toHaveText("У этого аккаунта нет прав для просмотра запрошенного ресурса.");
+    await expect(description).toHaveText(
+      "У этого аккаунта нет прав для просмотра запрошенного ресурса.",
+    );
   }
   const panelBounds = await panel.boundingBox();
   const header = await page.locator("[data-site-header]").boundingBox();
