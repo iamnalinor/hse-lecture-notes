@@ -40,34 +40,15 @@ for (const width of WIDTHS) {
       expect(Math.abs(logo.y + logo.height / 2 - (theme.y + theme.height / 2))).toBeLessThan(1);
     });
 
-    test("the rule under the hero sits midway between the text above and the heading below", async ({
+    test("Courses removes its top padding on desktop and keeps the rule invisible", async ({
       page,
     }) => {
-      // Measure the subtitle, independently of the illustration next to it.
-      const gaps = await page.locator("#courses").evaluate((courses) => {
-        const document = courses.ownerDocument;
-        const inkBox = (element: Element) => {
-          const range = document.createRange();
-          range.selectNodeContents(element);
-          const rects = [...range.getClientRects()];
-          return {
-            bottom: Math.max(...rects.map((rect) => rect.bottom)),
-            top: Math.min(...rects.map((rect) => rect.top)),
-          };
-        };
-        const above =
-          courses.previousElementSibling?.querySelector("h1")?.parentElement?.nextElementSibling;
-        const heading = courses.querySelector("h2");
-        if (heading === null || above === undefined || above === null) {
-          throw new Error("hero text or heading missing");
-        }
-        const rule = courses.getBoundingClientRect().top;
-        return {
-          above: rule - inkBox(above).bottom,
-          below: inkBox(heading).top - rule,
-        };
-      });
-      expect(Math.abs(gaps.above - gaps.below)).toBeLessThanOrEqual(8);
+      const courses = page.locator("#courses");
+      const intro = page.locator("section:has(> [data-home-introduction-copy])");
+      const sectionPadding = width < 640 ? "40px" : "64px";
+      await expect(courses).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
+      await expect(courses).toHaveCSS("padding-top", width >= 1024 ? "0px" : sectionPadding);
+      await expect(intro).toHaveCSS("padding-bottom", sectionPadding);
     });
   });
 }
@@ -95,7 +76,7 @@ test("the header search at 390 px shows the start of a long query", async ({ pag
   expect(state.scrollWidth).toBeLessThanOrEqual(state.clientWidth);
 });
 
-for (const width of [320, 390, 768, 1024, 1280]) {
+for (const width of [320, 327, 390, 768, 1024, 1280]) {
   test(`${String(width)} px: the home slogan reserves its height, nothing moves when the other layers mount`, async ({
     page,
   }) => {
@@ -137,6 +118,50 @@ for (const width of [320, 390, 768, 1024, 1280]) {
     expect(snapshots[1]?.below).toBe(snapshots[0]?.below);
   });
 }
+
+test("the desktop introduction starts at the top and keeps its layout while the slogan font loads", async ({
+  page,
+}) => {
+  const font = Promise.withResolvers<undefined>();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route(/hse-sans-700[^/]*\.woff2$/u, async (route) => {
+    await font.promise;
+    await route.continue();
+  });
+  await mockSiteData(page);
+  const metrics = async () =>
+    await page
+      .locator("main section")
+      .first()
+      .evaluate((hero) => {
+        const heading = hero.querySelector("h1");
+        const paragraph = heading?.parentElement?.nextElementSibling;
+        const sheet = hero.querySelector('[role="img"]');
+        const courses = document.querySelector("#courses");
+        const positions = [heading, paragraph, sheet, courses].map(
+          (node) => node?.getBoundingClientRect().top,
+        );
+        return {
+          positions,
+          top:
+            hero.getBoundingClientRect().top +
+            Number(getComputedStyle(hero).paddingTop.replace(/px$/u, "")),
+        };
+      });
+
+  try {
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await expect(page.locator("h1 .slogan-layer")).toHaveCount(16);
+    const before = await metrics();
+    expect(before.positions[0]).toBe(before.top);
+    expect(before.positions[0]).toBe(before.positions[2]);
+    font.resolve(undefined);
+    await page.evaluate(() => globalThis.document.fonts.ready);
+    expect(await metrics()).toEqual(before);
+  } finally {
+    font.resolve(undefined);
+  }
+});
 
 async function gutterPixels(
   page: Page,

@@ -5,12 +5,14 @@ import { fileURLToPath } from "node:url";
 
 const projectRoot = fileURLToPath(new URL("../../", import.meta.url));
 const isCI = (env["CI"] ?? "") !== "";
+const previewUrl = env["PLAYWRIGHT_BASE_URL"];
+const isUseDevServer = (previewUrl ?? "") === "";
 
 export default defineConfig({
   testDir: ".",
   outputDir: path.join(projectRoot, "test-results"),
   testMatch: "**/*.spec.ts",
-  testIgnore: "**/live/**",
+  testIgnore: isUseDevServer ? ["**/live/**", "**/preview-*.spec.ts"] : "**/live/**",
   fullyParallel: false,
   workers: 1,
   retries: isCI ? 1 : 0,
@@ -19,7 +21,7 @@ export default defineConfig({
     ["html", { open: "never", outputFolder: path.join(projectRoot, "playwright-report") }],
   ],
   use: {
-    baseURL: env["PLAYWRIGHT_BASE_URL"] ?? "http://127.0.0.1:4173",
+    baseURL: previewUrl ?? "http://127.0.0.1:4173",
     trace: "retain-on-failure",
   },
   projects: [
@@ -32,18 +34,17 @@ export default defineConfig({
       },
     },
   ],
-  webServer:
-    (env["PLAYWRIGHT_BASE_URL"] ?? "") === ""
-      ? {
-          cwd: projectRoot,
-          command: "bun run assets:curl && bun run dev --host 127.0.0.1 --port 4173",
-          url: "http://127.0.0.1:4173",
-          reuseExistingServer: !isCI,
-          env: {
-            VITE_CHAT_API_URL: "http://127.0.0.1:8787",
-            VITE_TURNSTILE_SITE_KEY: "e2e",
-            VITE_TELEGRAM_CLIENT_ID: "e2e",
-          },
-        }
-      : [],
+  webServer: isUseDevServer
+    ? {
+        cwd: projectRoot,
+        command: "bun run assets:curl && bun run dev --host 127.0.0.1 --port 4173",
+        url: "http://127.0.0.1:4173",
+        reuseExistingServer: !isCI,
+        env: {
+          VITE_CHAT_API_URL: "http://127.0.0.1:8787",
+          VITE_TURNSTILE_SITE_KEY: "e2e",
+          VITE_TELEGRAM_CLIENT_ID: "e2e",
+        },
+      }
+    : [],
 });

@@ -137,7 +137,6 @@ deploy (or a 404): the worker asks the network first instead of serving its cach
 export const knownPages = (manifest: OfflineManifest): ReadonlySet<string> =>
   new Set([
     "",
-    "index.html",
     ...manifest.docs.map((doc) => doc.id.split("/", 1)[0] ?? ""),
     ...manifest.docs.map((doc) => doc.id),
   ]);
@@ -146,6 +145,7 @@ export const knownPages = (manifest: OfflineManifest): ReadonlySet<string> =>
 export const pageOf = (scopePath: string, pathname: string): string =>
   pathname
     .slice(scopePath.length)
+    .replace(/(?:^|\/)index\.html$/iu, "")
     .split("/")
     .filter((part) => part !== "")
     .join("/");

@@ -1,6 +1,7 @@
 import { findCourse } from "../courses.ts";
 import { LEGAL_SCOPE } from "../legal.ts";
 import { plural } from "../text.ts";
+import { unwrapBlockquotes } from "./blockquote.ts";
 
 declare const CHAT_DEFAULT_QUESTION_LIMIT: number;
 
@@ -220,7 +221,7 @@ const BLACKBOARD_LETTERS: Readonly<Record<string, string>> = {
 
 /** Converts LaTeX/Markdown assistant text into clean readable plain text for clipboard copy. */
 export const toPlainCopyText = (source: string): string =>
-  source
+  unwrapBlockquotes(source)
     .replaceAll(/\[([^\]]{1,200})\]\(#[^)]{1,120}\)/g, "$1")
     .replaceAll(/\*\*([^*]{1,400})\*\*/g, "$1")
     .replaceAll(/\\(?:text|mathrm|mathbf|operatorname)\{([^{}]{1,200})\}/g, "$1")

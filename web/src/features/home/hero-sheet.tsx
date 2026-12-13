@@ -11,10 +11,7 @@ const NAME = {
   ),
 };
 
-/**
-A fake page with a hover card, shown on desktop. Reserve the sheet height across the KaTeX font
-swap so the copy and the separator below it stay in place.
-*/
+/** Reserve the desktop sheet height across the KaTeX font swap. */
 export const HeroSheet = () => (
   <div
     aria-label="Пример страницы конспекта"

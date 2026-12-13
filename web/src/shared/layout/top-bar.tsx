@@ -8,6 +8,7 @@ import { ChatToggleButton } from "#web/shared/chat/panel/toggle-button.tsx";
 import { HeaderSearch } from "#web/shared/search/header-search.tsx";
 
 import { BjGlyph, BjMark, BjWordmark, SiteMark } from "./bj-brand.tsx";
+import { ContestEntryLink } from "./contest-entry-link.tsx";
 import { CoursesMenu } from "./courses-menu.tsx";
 import { headerSlotRef, useIsHeaderContestOpen } from "./header-slots.ts";
 import { ThemeToggle } from "./theme-toggle.tsx";
@@ -24,7 +25,7 @@ const NAV_LINK =
 const SiteLink = ({ isCompact }: { readonly isCompact: boolean }) => (
   <Link
     aria-label={isCompact ? "Конспекты ПИ ФКН" : undefined}
-    className="hit-44 relative flex shrink-0 items-center gap-2.5 text-subhead font-bold tracking-[0.01em] text-ink no-underline"
+    className={`hit-44 relative flex shrink-0 items-center gap-2.5 text-subhead font-bold tracking-[0.01em] text-ink no-underline${isCompact ? " transition-opacity hover:opacity-75" : ""}`}
     title={isCompact ? "Конспекты ПИ ФКН" : undefined}
     to={paths.home()}
   >
@@ -55,11 +56,10 @@ const NotesNav = () => (
 );
 
 const ContestsLink = () => (
-  <Link
+  <ContestEntryLink
     aria-label="ejudge"
     className="ai-head-btn hit-44 relative no-underline"
     data-contests-link=""
-    to={paths.contests()}
   >
     <span
       className="flex size-5 items-center justify-center rounded-[22%] bg-brand-mark text-white"
@@ -68,7 +68,7 @@ const ContestsLink = () => (
       <BjGlyph />
     </span>
     <span>ejudge</span>
-  </Link>
+  </ContestEntryLink>
 );
 
 /** The brand of the contests section: a mark and a word, one link to the list, `/` after the ∞ as in a path. */
@@ -78,7 +78,7 @@ const BjLink = ({ isContestOpen }: { readonly isContestOpen: boolean }) => (
       /
     </span>
     <Link
-      className="hit-44 relative flex min-h-11 flex-none items-center gap-2 text-[18px] leading-none font-bold tracking-[-0.01em] text-ink no-underline"
+      className="hit-44 relative flex min-h-11 flex-none items-center gap-2 text-[18px] leading-none font-bold tracking-[-0.01em] text-ink no-underline transition-opacity hover:opacity-75"
       data-morph="brand"
       title="Все контесты"
       to={paths.contests()}
@@ -162,16 +162,22 @@ export const TopBar = ({ children }: { readonly children?: ReactNode }) => {
         <HeaderRight isContests={isContests} />
       </div>
       {isRow2Mounted && (
-        <div
-          className="@3xl:hidden"
-          data-header-row2=""
-          data-open={isContests && isContestOpen ? "true" : "false"}
-        >
-          <div className="min-h-0 overflow-hidden">
-            <div
-              className="flex items-center justify-between gap-2 px-4 pb-2 sm:px-6"
-              ref={headerSlotRef("row2")}
-            />
+        <div className="relative @3xl:hidden" data-header-row2-slot="">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-4 top-0 hidden h-10 items-center gap-2 sm:inset-x-6"
+            data-header-row2-placeholder=""
+          >
+            <div className="h-4 w-12 rounded-md bg-wash motion-safe:animate-pulse" />
+            <div className="h-4 w-16 rounded-md bg-wash motion-safe:animate-pulse" />
+          </div>
+          <div data-header-row2="" data-open={isContests && isContestOpen ? "true" : "false"}>
+            <div className="relative min-h-0 overflow-hidden bg-paper">
+              <div
+                className="flex items-center justify-between gap-2 px-4 pb-2 sm:px-6"
+                ref={headerSlotRef("row2")}
+              />
+            </div>
           </div>
         </div>
       )}

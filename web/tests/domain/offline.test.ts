@@ -115,7 +115,6 @@ describe("knownPages", () => {
       "a",
       "a/01",
       "a/02",
-      "index.html",
     ]);
   });
 });
@@ -126,6 +125,8 @@ describe("pageOf", () => {
     ["/base/", "/base/", ""],
     ["/base/", "/base/a/01", "a/01"],
     ["/base/", "/base/a/theory/", "a/theory"],
+    ["/base/", "/base/index.html", ""],
+    ["/base/", "/base/a/theory/index.html", "a/theory"],
     ["/", "/a/", "a"],
   ])("scope %s, path %s → %s", (scope, pathname, page) => {
     expect(pageOf(scope, pathname)).toBe(page);

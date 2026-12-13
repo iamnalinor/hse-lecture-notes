@@ -50,11 +50,10 @@ const Crumb = ({ contestId, status }: { readonly contestId: string; readonly sta
       </span>
       <span className="flex min-w-0 items-baseline gap-2 text-subhead">
         <Link
-          className="flex min-w-0 items-baseline gap-2 rounded-md transition-opacity hover:opacity-75"
+          className="min-w-0 truncate rounded-md font-semibold text-ink transition-opacity hover:opacity-75"
           to={contestHref.problem(contestRouter.basePath, contestId)}
         >
-          <span className="hidden font-semibold text-muted @5xl:inline">{contestId}</span>
-          <span className="truncate text-ink">{status.title}</span>
+          {contestId} · {status.title}
         </Link>
         <ContestProgressBadge contestId={contestId} />
       </span>

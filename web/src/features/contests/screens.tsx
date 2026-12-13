@@ -1,20 +1,50 @@
 import {
+  contestQueryKeys,
   LoginView as JudgeLogin,
   useContestApp,
   useContestStatusQuery,
+  useSession,
   ProblemWorkspace as Workspace,
 } from "@iamnalinor/better-judge/ui";
+import { notifyManager } from "@tanstack/react-query";
+import { useCallback, useSyncExternalStore } from "react";
 import { useParams } from "react-router";
 
-import { ScreenSkeleton } from "./loading.tsx";
+import { ScreenSkeleton, TaskStripSkeleton } from "./loading.tsx";
 
 export const ProblemWorkspace = () => {
   const { contestId } = useParams();
-  const { instance } = useContestApp();
-  const status = useContestStatusQuery(
-    contestId === undefined ? undefined : { instance, contestId },
+  const { instance, queryClient } = useContestApp();
+  const ref = { instance, contestId: contestId ?? "" };
+  const status = useContestStatusQuery(contestId === undefined ? undefined : ref);
+  const session = useSession(ref);
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      queryClient.getQueryCache().subscribe(notifyManager.batchCalls(listener)),
+    [queryClient],
   );
-  return status.isLoading ? <ScreenSkeleton /> : <Workspace sessionFallback={<ScreenSkeleton />} />;
+  // Observe the variant query owned by Better Judge 0.0.7 without starting a fetch.
+  const isVariantPending = useSyncExternalStore(
+    subscribe,
+    () => {
+      if (session?.variant === undefined || (status.data?.problems.length ?? 0) === 0) {
+        return false;
+      }
+      const { id, displayName } = session.user;
+      const state = queryClient.getQueryState([...contestQueryKeys.variant(ref, id), displayName]);
+      return state === undefined || state.status === "pending";
+    },
+    () => false,
+  );
+
+  return status.isLoading ? (
+    <ScreenSkeleton />
+  ) : (
+    <div className="contents" data-contest-workspace="">
+      <Workspace sessionFallback={<ScreenSkeleton />} />
+      {isVariantPending && <TaskStripSkeleton />}
+    </div>
+  );
 };
 
 export const LoginView = () => (

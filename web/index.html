@@ -32,9 +32,15 @@
             location.pathname.replace(/index\.html$/i, "") + location.search + location.hash,
           );
         }
-        var route = location.pathname.slice("%BASE_URL%".length);
+        var route = location.pathname.startsWith("%BASE_URL%")
+          ? location.pathname.slice("%BASE_URL%".length)
+          : location.pathname;
+        var prerenderRoute = document.documentElement.getAttribute("data-prerender-route");
+        if (prerenderRoute !== null && prerenderRoute !== route.replace(/\/$/, "")) {
+          document.documentElement.dataset.prerenderMismatch = "";
+        }
         if (route === "ejudge" || route.startsWith("ejudge/")) {
-          document.documentElement.dataset.judgeEntry = "";
+          document.documentElement.dataset.judgeEntry = route.replace(/\/$/, "") === "ejudge" ? "catalog" : "";
         }
         var saved;
         try {
@@ -60,11 +66,14 @@
     </script>
     <!-- Supplemental source links and the plain 404 fallback are for script-free readers. -->
     <style>
-      html[data-judge-entry] #root[data-route] > * {
+      html[data-prerender-mismatch] #root[data-route] > *,
+      html[data-judge-entry] #root[data-route] > *,
+      html:not([data-judge-catalog]) [data-judge-catalog-shell],
+      html[data-judge-catalog="account"] [data-judge-catalog-guest],
+      html[data-judge-catalog="guest"] [data-judge-catalog-account] {
         display: none;
       }
-      html[data-judge-entry] #root:empty::before,
-      html[data-judge-entry] #root[data-route]::before {
+      html[data-judge-entry]:not([data-judge-catalog]) #root:is(:empty, [data-route], :has(> [data-judge-catalog-shell]))::before {
         content: "";
         display: block;
         position: fixed;
@@ -96,7 +105,7 @@
     <script>
       // Keep the prerendered reader usable while the entry module or route data is in flight.
       (() => {
-        const root = document.querySelector("#root[data-route]");
+        const root = document.querySelector("html:not([data-prerender-mismatch]) #root[data-route]");
         const field = root?.querySelector('input[role="combobox"]');
         if (!field) return;
         const foldBox = field.closest("[data-phone-search]");

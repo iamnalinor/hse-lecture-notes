@@ -64,3 +64,19 @@ describe("chat domain helpers", () => {
     expect(threadDisplayTitle(undefined, true)).toBe("Чат");
   });
 });
+
+it("copies blockquote paragraphs without stripping comparisons or code characters", () => {
+  const source = [
+    "До цитаты.",
+    "> **Утверждение**: $a > b$.",
+    ">",
+    "> См. [лекцию](#лекция).",
+    ">= 2",
+    "```sh",
+    ">output",
+    "```",
+  ].join("\n");
+  expect(toPlainCopyText(source)).toBe(
+    "До цитаты.\nУтверждение: a > b.\n\nСм. лекцию.\n>= 2\n```sh\n>output\n```",
+  );
+});

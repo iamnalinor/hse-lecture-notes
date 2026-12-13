@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { env } from "node:process";
 
 import { mockChat } from "./support/chat.ts";
@@ -46,6 +46,250 @@ if (env["PLAYWRIGHT_BASE_URL"] === "http://localhost:4181" && env["BJ_DOCKER_LOG
     await expect(page.locator('input[type="password"]')).toHaveCount(0);
   });
 }
+
+async function mockContestHeader(page: Page, shouldHoldEntry = false, hasVariant = false) {
+  await mockSiteData(page);
+  await mockChat(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript((variant) => {
+    localStorage.setItem(
+      'hse:bj:account:["https://contest.solutions","/cgi-bin/new-client"]',
+      JSON.stringify({
+        user: { id: "1", login: variant ? "hse2611" : "test-account", displayName: "Test Account" },
+        pair: { SID: "aaaaaaaaaaaaaaaa", EJSID: "bbbbbbbbbbbbbbbb" },
+      }),
+    );
+  }, hasVariant);
+  await page.route(
+    /(?:\/wsproxy\/worker\.ts|\/assets\/worker-[^/]+\.js)(?:\?|$)/u,
+    async (route) => {
+      await route.fulfill({
+        contentType: "application/javascript",
+        body: `
+        const name = "BJ Minimal";
+        const id = 2;
+        const login = ${hasVariant} ? "hse2611" : "test-account";
+        const problem = { id: 1, short_name: "01-7", long_name: "Fixture task" };
+        const replies = {
+          "user-contests-json": { contests: [{ id, name }] },
+          "enter-contest-json": { contest_id: id, SID: "cccccccccccccccc", EJSID: "dddddddddddddddd", user_id: 1, user_login: login, ...(${hasVariant} && { user_name: "Test Account" }) },
+          "contest-status-json": { contest: { id, name, is_started: true }, problems: ${hasVariant} ? [problem] : [] },
+          ...(${hasVariant} && {
+            "problem-status-json": { problem, problem_status: { is_viewable: true } },
+            "problem-statement-json": { problem, statement: "<p>Fixture statement</p>" },
+            "list-runs-json": { runs: [] },
+          }),
+        };
+        self.onmessage = async ({ data }) => {
+          if (data.type === "init") self.postMessage({ type: "ready" });
+          if (data.type !== "send") return;
+          const url = new URL(data.url);
+          const action = new URLSearchParams(data.body === null ? "" : new TextDecoder().decode(data.body)).get("action");
+          if (${shouldHoldEntry} && action === "enter-contest-json") await fetch("/__fixture/contest-entry");
+          if (${hasVariant} && url.pathname.startsWith("/hse/") && url.pathname !== "/hse/") {
+            await fetch("/__fixture/contest-variant");
+          }
+          const result = replies[action];
+          const text = result
+            ? JSON.stringify({ ok: true, result })
+            : url.pathname === "/hse/"
+              ? '<a href="/cgi-bin/new-client?contest_id=2">BJ Minimal</a>'
+              : '<div class="main_phrase">Test Account [BJ Minimal]: Contest status</div>';
+          const headers = [["content-type", result ? "application/json" : "text/html"]];
+          self.postMessage({ type: "response", id: data.id, status: 200, url: data.url, headers, body: new TextEncoder().encode(text).buffer });
+        };
+      `,
+      });
+    },
+  );
+}
+
+for (const { width, height, split } of [
+  { width: 1440, height: 900, split: null },
+  { width: 1440, height: 900, split: { listW: 288, stmtW: 502, bottomH: 240 } },
+  { width: 1280, height: 500, split: { listW: 480, stmtW: 900, bottomH: 580 } },
+  { width: 1100, height: 900, split: { listW: 480, stmtW: 900, bottomH: 580 } },
+]) {
+  test(`the statement placeholder matches the workspace at ${width}px (${split?.stmtW ?? "default"})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await mockContestHeader(page, true);
+    if (split !== null) {
+      await page.addInitScript((size) => {
+        localStorage.setItem("bj:workspace-split", JSON.stringify(size));
+      }, split);
+    }
+    const release = Promise.withResolvers<boolean>();
+    await page.route("**/__fixture/contest-entry", async (route) => {
+      await release.promise;
+      await route.fulfill({ status: 204 });
+    });
+    try {
+      await page.goto("/ejudge/2");
+      const loading = page.getByRole("status", { name: "Загрузка условия" });
+      await expect(loading).toBeVisible();
+      const initialBox = await loading.boundingBox();
+      expect(initialBox).not.toBeNull();
+      const testsBox = await page
+        .locator("[data-contest-workspace-skeleton-editor] > :last-child")
+        .boundingBox();
+      expect(testsBox).not.toBeNull();
+      release.resolve(true);
+      const workspace = page.locator("article[data-bj-statement]");
+      await expect(workspace.getByRole("tab", { name: "Описание" })).toBeVisible();
+      await expect(workspace.getByRole("status", { name: "Загрузка условия" })).toBeVisible();
+      expect(await loading.boundingBox()).toEqual(initialBox);
+      expect(
+        await page.locator('[aria-label="Изменить высоту панели тестов"] + div').boundingBox(),
+      ).toEqual(testsBox);
+    } finally {
+      release.resolve(true);
+    }
+  });
+}
+
+test("the mobile statement placeholder stays in place while the contest tabs open", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockContestHeader(page, true);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const release = Promise.withResolvers<boolean>();
+  await page.route("**/__fixture/contest-entry", async (route) => {
+    await release.promise;
+    await route.fulfill({ status: 204 });
+  });
+  try {
+    await page.goto("/ejudge/2");
+    const loading = page.getByRole("status", { name: "Загрузка условия" });
+    await expect(loading).toBeVisible();
+    const initialY = (await loading.boundingBox())?.y;
+    expect(initialY).toBeDefined();
+    const samples = await page.evaluateHandle(() => {
+      const positions: { readonly tabs: number; readonly statement: number }[] = [];
+      let frame = 0;
+      const measure = (): void => {
+        const row = document.querySelector("[data-header-row2]");
+        const skeleton = document.querySelector('[aria-label="Загрузка условия"]');
+        if (row !== null && skeleton !== null) {
+          positions.push({
+            tabs: row.getBoundingClientRect().height,
+            statement: skeleton.getBoundingClientRect().top,
+          });
+        }
+        frame = requestAnimationFrame(measure);
+      };
+      measure();
+      return {
+        collect: () => {
+          cancelAnimationFrame(frame);
+          return positions;
+        },
+      };
+    });
+    release.resolve(true);
+    await expect(page.locator("article[data-bj-statement]").getByRole("status")).toBeVisible();
+    await expect(page.locator("[data-header-row2]")).toHaveCSS("height", "48px");
+    const positions = await samples.evaluate(({ collect }) => collect());
+    expect(positions.some(({ tabs }) => tabs > 0 && tabs < 48)).toBe(true);
+    expect(new Set(positions.map(({ statement }) => statement))).toEqual(new Set([initialY]));
+    expect((await loading.boundingBox())?.y).toBe(initialY);
+    await expect(page.getByRole("navigation", { name: "Задачи" }).getByRole("button")).toHaveCount(
+      0,
+    );
+    await expect(page.locator("[data-contest-task-strip-placeholder]:visible")).toHaveCount(0);
+  } finally {
+    release.resolve(true);
+  }
+});
+
+test("the mobile task placeholders stay visible until the variant tasks arrive", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockContestHeader(page, true, true);
+  const entry = Promise.withResolvers<boolean>();
+  const variant = Promise.withResolvers<boolean>();
+  await page.route("**/__fixture/contest-entry", async (route) => {
+    await entry.promise;
+    await route.fulfill({ status: 204 });
+  });
+  await page.route("**/__fixture/contest-variant", async (route) => {
+    await variant.promise;
+    await route.fulfill({ status: 204 });
+  });
+  try {
+    await page.goto("/ejudge/2/1");
+    const strip = page.getByRole("navigation", { name: "Задачи" });
+    const bars = page.locator("[data-contest-task-strip-placeholder] > div:visible");
+    await expect(bars).toHaveCount(3);
+    const bounds = await Promise.all([0, 1, 2].map((index) => bars.nth(index).boundingBox()));
+    const stripBounds = await page.locator("[data-contest-task-strip-placeholder]").boundingBox();
+    entry.resolve(true);
+    await expect(strip).toBeVisible();
+    await expect(strip.getByRole("button")).toHaveCount(0);
+    await expect(bars).toHaveCount(3);
+    expect(await Promise.all([0, 1, 2].map((index) => bars.nth(index).boundingBox()))).toEqual(
+      bounds,
+    );
+    expect(await strip.boundingBox()).toEqual(stripBounds);
+    variant.resolve(true);
+    await expect(strip.getByRole("button")).toHaveCount(1);
+    await expect(bars).toHaveCount(0);
+    expect(await strip.boundingBox()).toEqual(stripBounds);
+  } finally {
+    entry.resolve(true);
+    variant.resolve(true);
+  }
+});
+
+test("the contest breadcrumb and both logos keep their own styles and links", async ({
+  page,
+}, testInfo) => {
+  await mockContestHeader(page);
+  await page.goto("/ejudge/2");
+  const header = page.locator("header[data-header-mode=contests]");
+  const crumb = header.getByRole("link", { name: "2 · BJ Minimal", exact: true });
+  const site = header.getByRole("link", { name: "Конспекты ПИ ФКН", exact: true });
+  const judge = header.locator('a[title="Все контесты"]');
+  const slash = header.locator('[data-morph="slash"]');
+  await expect(crumb).toHaveAttribute("href", "/ejudge/2");
+  await expect(crumb).toHaveCSS("font-weight", "600");
+  await expect(crumb).toHaveCSS("text-overflow", "ellipsis");
+  await expect(site).toHaveAttribute("href", "/");
+  await expect(judge).toHaveAttribute("href", /\/ejudge\/?$/u);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.mouse.move(700, 500);
+  const lightColor = await site.evaluate((link) => getComputedStyle(link).color);
+  await expect(crumb).toHaveCSS("color", lightColor);
+  await header.screenshot({ path: testInfo.outputPath("header-light.png") });
+  for (const [name, hovered, other] of [
+    ["hln", site, judge],
+    ["better-judge", judge, site],
+  ] as const) {
+    await hovered.hover();
+    await expect(hovered).toHaveCSS("opacity", "0.75");
+    for (const item of [other, slash, crumb]) {
+      await expect(item).toHaveCSS("opacity", "1");
+    }
+    await header.screenshot({ path: testInfo.outputPath(`header-hover-${name}.png`) });
+    await page.mouse.move(700, 500);
+    await expect(hovered).toHaveCSS("opacity", "1");
+  }
+  await page.getByRole("button", { name: "Темная тема", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  const darkColor = await site.evaluate((link) => getComputedStyle(link).color);
+  expect(darkColor).not.toBe(lightColor);
+  await expect(crumb).toHaveCSS("color", darkColor);
+  await header.screenshot({ path: testInfo.outputPath("header-dark.png") });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(crumb).toBeVisible();
+  await expect(crumb).toHaveCSS("text-overflow", "ellipsis");
+  await expect(crumb).toHaveAttribute("href", "/ejudge/2");
+});
 
 test("phones keep the course entry without an eJudge button in the header", async ({ page }) => {
   await mockSiteData(page);

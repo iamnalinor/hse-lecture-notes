@@ -1,8 +1,4 @@
-import {
-  COURSE_DOC_BUTTONS,
-  COURSE_DOC_ORDER,
-  type CourseDocId,
-} from "../../src/domain/course-docs.ts";
+import { COURSE_DOC_BUTTONS, type CourseDocId } from "../../src/domain/course-docs.ts";
 import {
   type CourseId,
   type CourseInfo,
@@ -14,6 +10,7 @@ import { type OgImageId, ogImagePath } from "../../src/domain/seo.ts";
 
 export type Card = {
   readonly brandNote?: string;
+  readonly hideFooter?: boolean;
   readonly isDocument?: boolean;
   readonly note: string;
   readonly offer?: string;
@@ -41,19 +38,18 @@ const PREP_KINDS = ["kr", "colloq", "exam", "quiz"] as const satisfies readonly 
 const listOf = (items: readonly string[]): string =>
   items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} и ${items.at(-1) ?? ""}`;
 
-const prepTarget = (kind: PrepKind, count: number, isPlural: boolean): string | undefined => {
+const prepTarget = (kind: PrepKind, count: number): string | undefined => {
   if (count === 0) {
     return undefined;
   }
   const [one, many] = PREP_DATIVE[kind];
-  return isPlural || count > 1 ? many : one;
+  return count > 1 ? many : one;
 };
 
-/** The site cover speaks of all courses at once, so it always uses the plural. */
-const offer = ({ docs, preps }: CourseContents, isPlural = false): string | undefined => {
+const offer = ({ docs, preps }: CourseContents): string | undefined => {
   const kinds = preps.map((id) => prepKind(id));
   const prepTargets = PREP_KINDS.map((kind) =>
-    prepTarget(kind, kinds.filter((each) => each === kind).length, isPlural),
+    prepTarget(kind, kinds.filter((each) => each === kind).length),
   ).filter((target) => target !== undefined);
   const parts = [
     ...docs.map((doc) => COURSE_DOC_BUTTONS[doc]),
@@ -74,12 +70,12 @@ const courseCard = (course: CourseInfo, contents: CourseContents): Card => ({
   titleSize: course.name.length > 25 ? 72 : 92,
 });
 
-const siteCard = (all: CourseContents): Card => ({
+const siteCard: Card = {
   brandNote: "1 курс 2026/27",
   note: COURSES.map((course) => course.name).join(" · "),
-  ...withOffer(offer(all, true)),
+  hideFooter: true,
   title: "Конспекты лекций",
-});
+};
 
 /** Covers of the home page and the course pages, drawn from what the courses currently have. */
 export const commonCovers = (
@@ -87,14 +83,8 @@ export const commonCovers = (
   output: URL,
 ): { card: Card; output: URL }[] => {
   const ofCourse = (id: CourseId): CourseContents => contents.get(id) ?? { docs: [], preps: [] };
-  const all: CourseContents = {
-    docs: COURSE_DOC_ORDER.filter((doc) =>
-      COURSES.some((course) => ofCourse(course.id).docs.includes(doc)),
-    ),
-    preps: COURSES.flatMap((course) => ofCourse(course.id).preps),
-  };
   const cards = new Map<OgImageId, Card>([
-    ["site", siteCard(all)],
+    ["site", siteCard],
     ...COURSES.map((course): [OgImageId, Card] => [
       course.id,
       courseCard(course, ofCourse(course.id)),

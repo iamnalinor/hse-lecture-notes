@@ -27,9 +27,9 @@ const protectSandbox = (html: string): string => {
   return updated.replace(original, () => hash);
 };
 
-const protectShell = (shell: string, anchors: string, sandbox: string): string => {
+const protectShell = (shell: string, inlineEntry: string, sandbox: string): string => {
   const prepared = shell.replace("<script>", () => `<script>${jitless}`);
-  const hashes = [prepared, anchors, sandbox].flatMap((html) => scriptHashes(html));
+  const hashes = [prepared, inlineEntry, sandbox].flatMap((html) => scriptHashes(html));
   const policy = [
     "default-src 'self'",
     [
@@ -62,11 +62,19 @@ const protectShell = (shell: string, anchors: string, sandbox: string): string =
   );
 };
 
-export const readProtectedShell = async (dist: URL, anchors: string): Promise<string> => {
+export const readProtectedShells = async (
+  dist: URL,
+  anchorScript: string,
+  contestEntryScript: string,
+): Promise<{ shell: string; contestShell: string }> => {
   const file = Bun.file(new URL("bj/runner/sandbox.html", dist));
   const sandbox = protectSandbox(await file.text());
   await Bun.write(file, sandbox);
-  return protectShell(await Bun.file(new URL("index.html", dist)).text(), anchors, sandbox);
+  const shell = await Bun.file(new URL("index.html", dist)).text();
+  return {
+    shell: protectShell(shell, anchorScript, sandbox),
+    contestShell: protectShell(shell, contestEntryScript, sandbox),
+  };
 };
 
 export const protectFragments = async (dist: URL): Promise<void> => {

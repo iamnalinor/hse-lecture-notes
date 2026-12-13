@@ -57,7 +57,9 @@ describe("RotatingSlogan", () => {
     const layers = states(container);
     expect(layers.filter((state) => state === "on")).toHaveLength(1);
     expect(layers.filter((state) => state === "off")).toHaveLength(0);
-    expect(container.querySelectorAll("[aria-hidden=true]")).toHaveLength(layers.length - 1);
+    expect(container.querySelectorAll(".slogan-layer[aria-hidden=true]")).toHaveLength(
+      layers.length - 1,
+    );
   });
 
   it("holds the default slogan only in a server render", () => {

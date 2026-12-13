@@ -402,6 +402,17 @@ Everything is switched off under `prefers-reduced-motion` at the end of this fil
   grid-template-rows: 1fr;
 }
 
+/* Reserve the height of the workspace header's tabs (40px) and padding (8px) during their reveal. */
+[data-site-header]:has(
+    + #content :is([data-contest-workspace-skeleton], article[data-bj-statement])
+  )
+  [data-header-row2-slot] {
+  min-block-size: 3rem;
+  [data-header-row2-placeholder] {
+    display: flex;
+  }
+}
+
 /* Theme switch as in Telegram Android: a soft-edged circle from the toggle (`theme-toggle.tsx`
 animates the mask). To dark the new snapshot grows on top; to light the old dark one shrinks on top. */
 :root[data-theme-reveal]::view-transition-old(root),
@@ -504,7 +515,9 @@ details[open]::details-content {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  [data-page="contest"] main:not([aria-busy]) {
+  html:not([data-judge-catalog])
+    [data-page="contest"]
+    main:not([aria-busy], :has(.bj-row, [data-bj-statement])) {
     animation: page-in 200ms ease-out;
   }
 }
@@ -553,10 +566,16 @@ so a classic scrollbar cannot make the reserved height too small. Same type as `
   min-height: calc(var(--slogan-lines) * 1.05em);
 }
 
-/* The system fallback needs five lines at the narrowest widths with a classic scrollbar. */
+/* Where the slogan had an extra reserved line, keep the section height with that space below the copy. */
 @media (width < 328px) {
-  :root[data-scrollbars="classic"] .slogan-h1 {
-    --slogan-lines: 5;
+  :root[data-scrollbars="classic"] [data-home-introduction-copy] {
+    padding-bottom: calc(var(--text-large) * 1.05);
+  }
+}
+
+@media (1024px <= width < 1080px) {
+  [data-home-introduction-copy] {
+    padding-bottom: calc(var(--text-display) * 1.05);
   }
 }
 
@@ -586,12 +605,6 @@ so a classic scrollbar cannot make the reserved height too small. Same type as `
 }
 
 @media (min-width: 1024px) {
-  .slogan-h1 {
-    --slogan-lines: 5;
-  }
-}
-
-@media (min-width: 1080px) {
   .slogan-h1 {
     --slogan-lines: 4;
   }

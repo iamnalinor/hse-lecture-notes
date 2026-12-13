@@ -1,3 +1,4 @@
+import type { EjudgeAccountSnapshot } from "@iamnalinor/better-judge/provider-ejudge";
 import type { QueryClient } from "@tanstack/react-query";
 
 import { passwordCredentialStore } from "@iamnalinor/better-judge/auth";
@@ -6,10 +7,6 @@ import {
   isProviderError,
   withAdapters,
 } from "@iamnalinor/better-judge/contract";
-import {
-  createEjudgeProvider,
-  type EjudgeAccountSnapshot,
-} from "@iamnalinor/better-judge/provider-ejudge";
 import { createRunner, type LocalRunner } from "@iamnalinor/better-judge/runner";
 import { BJ_QUERY_PREFIX, type ContestApp, createContestApp } from "@iamnalinor/better-judge/ui";
 import { reactRouterAdapter } from "@iamnalinor/better-judge/ui/react-router";
@@ -22,16 +19,22 @@ import type { WsproxyTransport } from "./wsproxy/contract.ts";
 import { groupQueryScope, isGroupQuery, refreshGroupQueries } from "./hse-adapter/group-queries.ts";
 import { createHseAdapter } from "./hse-adapter/hse-adapter.ts";
 import { contestInstance } from "./instance.ts";
+import { createProviderWithRestoreDiagnostics } from "./restore-diagnostics.ts";
 import { createSavedAccount } from "./saved-sessions.ts";
 import { createContestTransport } from "./transport.ts";
 
 /** The screens and the header controls link inside the section relative to this base. */
 export const contestRouter = reactRouterAdapter(`/${CONTESTS_SEGMENT}`);
 
+type RestoreResult =
+  | { readonly phase: "failed"; readonly summary: string }
+  | { readonly phase: "ready" };
+
 type Runtime = {
   readonly app: ContestApp;
+  readonly isRestored: () => boolean;
   readonly refreshGroup: (contestId: string | undefined) => void;
-  readonly restore: () => Promise<boolean>;
+  readonly restore: () => Promise<RestoreResult>;
   readonly runner: LocalRunner;
   readonly transport: WsproxyTransport;
 };
@@ -46,21 +49,33 @@ export const disposeContestApp = (): void => {
   state.runtime = undefined;
 };
 
-const shareRestore = (app: ContestApp): Runtime["restore"] => {
-  let pending: Promise<boolean> | undefined;
-  const isRestored = async () => {
+const shareRestore = (
+  app: ContestApp,
+  errorMessage: (error: unknown) => string,
+): Pick<Runtime, "isRestored" | "restore"> => {
+  let pending: Promise<RestoreResult> | undefined;
+  let isRestored = false;
+  const restore = async (): Promise<RestoreResult> => {
     const signal = AbortSignal.timeout(15_000);
     try {
       if (app.account !== undefined) {
         await awaitWithSignal(app.account.restore(signal), signal);
       }
-      return true;
-    } catch {
+      isRestored = true;
+      return { phase: "ready" };
+    } catch (error) {
       pending = undefined;
-      return false;
+      return {
+        phase: "failed",
+        summary:
+          error === signal.reason ? "Таймаут восстановления входа (15 с)" : errorMessage(error),
+      };
     }
   };
-  return () => (pending ??= isRestored());
+  return {
+    isRestored: () => isRestored,
+    restore: () => (pending ??= restore()),
+  };
 };
 
 const create = (queryClient: QueryClient): Runtime => {
@@ -80,7 +95,7 @@ const create = (queryClient: QueryClient): Runtime => {
   const runner = createRunner({ assetsBaseUrl: `${import.meta.env.BASE_URL}bj/runner/` });
   const saved = createSavedAccount(instance);
   const staged = new WeakMap<EjudgeAccountSnapshot["user"], EjudgeAccountSnapshot>();
-  const provider = createEjudgeProvider({
+  const { message, provider } = createProviderWithRestoreDiagnostics({
     transport,
     shouldDeferAccountDiscovery: true,
     shouldSkipStandings: hse.matches,
@@ -137,7 +152,13 @@ const create = (queryClient: QueryClient): Runtime => {
       void refreshGroupQueries(queryClient, groupScope, { userId: user.id, contestId });
     }
   };
-  return { app, refreshGroup, restore: shareRestore(app), runner, transport };
+  return {
+    app,
+    refreshGroup,
+    ...shareRestore(app, message),
+    runner,
+    transport,
+  };
 };
 
 /**

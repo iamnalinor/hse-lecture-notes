@@ -218,3 +218,39 @@ it("keeps a NUL inside a cell as text, not as a boundary", () => {
     { kind: "table", align: [null, null], header: ["a", "b"], rows: [["x\0y", "z"]] },
   ]);
 });
+
+it("groups marked lines into a quote and ends it at unmarked prose", () => {
+  expect(
+    parseChatBlocks("Вступление.\n> **Да**, $a > b$.\n> Продолжение.\n>\n> Абзац.\nИтог."),
+  ).toEqual([
+    { kind: "paragraph", value: "Вступление." },
+    {
+      kind: "blockquote",
+      children: [
+        { kind: "paragraph", value: "**Да**, $a > b$. Продолжение." },
+        { kind: "paragraph", value: "Абзац." },
+      ],
+    },
+    { kind: "paragraph", value: "Итог." },
+  ]);
+});
+
+it("keeps quoted display math and fenced code in the quote", () => {
+  expect(parseChatBlocks("> $$\n> a > b\n> $$\n>\n> ```sh\n> >output\n> ```")).toEqual([
+    {
+      kind: "blockquote",
+      children: [
+        { kind: "display-math", value: "a > b" },
+        { kind: "code", lang: "sh", value: ">output" },
+      ],
+    },
+  ]);
+});
+
+it("leaves greater-than signs in comparisons, math and code", () => {
+  expect(parseChatBlocks("a > b\n>= 2\n`> inline`\n$$a\n> b$$\n```sh\n>output\n```")).toEqual([
+    { kind: "paragraph", value: "a > b >= 2 `> inline`" },
+    { kind: "display-math", value: "a\n> b" },
+    { kind: "code", lang: "sh", value: ">output" },
+  ]);
+});
