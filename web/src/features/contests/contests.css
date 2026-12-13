@@ -3,6 +3,16 @@
 @import "@iamnalinor/better-judge/ui/source.css";
 @tailwind utilities;
 
+/* The shared ErrorPanel is the only direct child on a full-screen error.
+   Center within the shell's remaining height, which already excludes the header and its banners. */
+[data-page="contest"] main:has(> [role="alert"]:only-child > h1) {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  padding-block: 0;
+}
+
 [data-contest-workspace] > [data-contest-task-strip-placeholder] {
   display: none;
 }

@@ -15,6 +15,7 @@ const CREDENTIAL_FIELDS = new Set([
   "accesstoken",
   "refreshtoken",
   "browsertoken",
+  "session",
   "sessiontoken",
   "allowancetoken",
   "turnstiletoken",
@@ -27,7 +28,7 @@ const CREDENTIAL_FIELDS = new Set([
   "hsechatallowancetoken",
   "hseallowance",
 ]);
-const isCredentialField = (name: string): boolean =>
+export const isCredentialField = (name: string): boolean =>
   CREDENTIAL_FIELDS.has(name.toLowerCase().replaceAll(/[_-]/gu, ""));
 const CREDENTIAL_HEADER = /^(?:authorization|proxy-authorization|cookie|set-cookie)$/iu;
 const FIELD_LABEL = /(?<![\p{L}\d_-])["']?([\p{L}\d_-]+)["']?[ \t]*[:=][ \t]*/gu;

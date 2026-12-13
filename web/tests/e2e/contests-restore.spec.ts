@@ -4,6 +4,13 @@ import { mockChat } from "./support/chat.ts";
 import { mockSiteData } from "./support/site-data.ts";
 
 const privateData = "fixture-secret@example.test password=fixture-pass int main() {}";
+const snapshotKey = 'hse:bj:account:["https://contest.solutions","/cgi-bin/new-client"]';
+const otherAccountKey = 'hse:bj:account:["https://judge.example.test","/cgi-bin/new-client"]';
+const draftKey = ["bj", "draft", "https://contest.solutions", "/cgi-bin/new-client", "1", "A", "1"]
+  .map((part) => encodeURIComponent(part))
+  .join(":");
+const draft = JSON.stringify({ code: "print(42)" });
+const directPath = "/ejudge/1/runs?view=all#fixture";
 const session = { SID: "0123456789abcdef", EJSID: "abcdef0123456789" };
 const fixtureContact = "Примеров, notice@example.test";
 const fixtureSecrets = [
@@ -23,11 +30,15 @@ const mockRestore = async (
     | "catalog-http"
     | "catalog-timeout"
     | "child"
+    | "expired"
     | "http"
     | "timeout"
     | "transport"
     | "worker-details",
-  allowanceStatus?: number,
+  {
+    allowanceStatus,
+    path = "/ejudge/",
+  }: { readonly allowanceStatus?: number; readonly path?: string } = {},
 ) => {
   await mockSiteData(page);
   const shouldCheckAllowance = allowanceStatus !== undefined || failure === "browser";
@@ -81,16 +92,29 @@ const mockRestore = async (
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript(
-    ({ pair }) => {
-      localStorage.setItem(
-        'hse:bj:account:["https://contest.solutions","/cgi-bin/new-client"]',
-        JSON.stringify({
-          pair,
-          user: { id: "1", login: "test-account", displayName: "Test Account" },
-        }),
-      );
+    ({ draft, draftKey, otherAccountKey, pair, snapshotKey }) => {
+      if (
+        globalThis.window.top !== globalThis.window ||
+        globalThis.sessionStorage.getItem("fixture-account-seeded") !== null
+      ) {
+        return;
+      }
+      globalThis.sessionStorage.setItem("fixture-account-seeded", "1");
+      const snapshot = JSON.stringify({
+        pair,
+        user: { id: "1", login: "test-account", displayName: "Test Account" },
+      });
+      localStorage.setItem(snapshotKey, snapshot);
+      localStorage.setItem(otherAccountKey, snapshot);
+      localStorage.setItem(draftKey, draft);
     },
-    { pair: session },
+    {
+      draft,
+      draftKey,
+      otherAccountKey,
+      pair: session,
+      snapshotKey,
+    },
   );
   // Keep the real restore, provider, and transport on the page. The worker supplies test replies
   // in place of remote libcurl transfers and never opens a network connection.
@@ -111,7 +135,8 @@ const mockRestore = async (
           if (data.type !== "send") return;
           const { id, url } = data;
           if (failure === "timeout") return;
-          const isCatalog = new URL(url).pathname === "/hse/";
+          const pathname = new URL(url).pathname;
+          const isCatalog = pathname === "/hse/";
           if (failure === "catalog-timeout" && isCatalog) {
             self.postMessage({
               type: "error", id, errorKind: "timeout", retryable: true, reason: "timeout"
@@ -140,7 +165,13 @@ const mockRestore = async (
           if (shouldFail) failed = true;
           const status = shouldFail ? 503 : 200;
           const name = "Fixture contest";
+          const expired = failure === "expired" && action === "user-contests-json"
+            && new URLSearchParams(requestBody).get("SID") === ${JSON.stringify(session.SID)};
           const replies = {
+            "login-json": {
+              SID: "cccccccccccccccc", EJSID: "dddddddddddddddd",
+              user_id: 1, user_login: "test-account",
+            },
             "user-contests-json": { contests: [{ id: 1, name }] },
             "enter-contest-json": {
               contest_id: 1,
@@ -157,7 +188,9 @@ const mockRestore = async (
             "/hse/": '<a href="/cgi-bin/new-client?contest_id=1">Fixture contest</a>',
             "main-page": '<div class="main_phrase">Test Account [Fixture contest]: Contest status</div>',
           };
-          const text = shouldFail ? privateData : result === undefined
+          const text = shouldFail ? privateData : expired
+            ? JSON.stringify({ ok: false, error: { num: 148, symbol: "ERR_INV_SESSION" } })
+            : result === undefined
             ? (html[action ?? new URL(url).pathname] ?? '<html lang="ru"><body></body></html>')
             : JSON.stringify({ ok: true, result });
           const headers = [["content-type", result === undefined ? "text/html" : "application/json"]];
@@ -168,7 +201,7 @@ const mockRestore = async (
       });
     },
   );
-  await page.goto("/ejudge/");
+  await page.goto(path);
 };
 
 const expectDiagnostic = async (page: Page, summary: string) => {
@@ -201,7 +234,7 @@ test("restore shows and copies the HTTP failure, then a retry restores the accou
   await mockRestore(page, "http");
   const panel = await expectDiagnostic(
     page,
-    "eJudge /cgi-bin/new-register · user-contests-json · HTTP 503 · protocol",
+    "Восстановление входа · eJudge /cgi-bin/new-register · user-contests-json · HTTP 503 · protocol",
   );
   const bounds = await panel.boundingBox();
   const content = await page.locator("#content").boundingBox();
@@ -223,14 +256,18 @@ test("restore shows and copies the transport code", async ({ page }, testInfo) =
   await mockRestore(page, "transport");
   await expectDiagnostic(
     page,
-    "eJudge /cgi-bin/new-register · user-contests-json · offline (curl_60)",
+    "Восстановление входа · eJudge /cgi-bin/new-register · user-contests-json · offline (curl_60)",
   );
   await page.screenshot({ path: testInfo.outputPath("restore-transport-mobile.png") });
 });
 
 test("restore shows and copies the 15 second deadline", async ({ page }, testInfo) => {
   await mockRestore(page, "timeout");
-  await expectDiagnostic(page, "Таймаут восстановления входа (15 с)");
+  await expectDiagnostic(
+    page,
+    "Восстановление входа · eJudge /cgi-bin/new-register · user-contests-json · лимит 15 с",
+  );
+  await expect(page.getByRole("heading", { name: "Таймаут запроса к серверу" })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("restore-timeout.png") });
 });
 
@@ -240,14 +277,17 @@ test("restore identifies and copies the child contest status failure", async ({
   await mockRestore(page, "child");
   await expectDiagnostic(
     page,
-    "eJudge /cgi-bin/new-client · contest-status-json · HTTP 503 · protocol",
+    "Восстановление входа · eJudge /cgi-bin/new-client · contest-status-json · HTTP 503 · protocol",
   );
   await page.screenshot({ path: testInfo.outputPath("restore-child-http.png") });
 });
 
 for (const { failure, summary } of [
   { failure: "catalog-http", summary: "protocol: HSE /hse/ · HTTP 503" },
-  { failure: "catalog-timeout", summary: "timeout: HSE /hse/ · timeout (8000 ms)" },
+  {
+    failure: "catalog-timeout",
+    summary: "timeout: HSE /hse/ · timeout (8000 ms)",
+  },
 ] as const) {
   test(`shows and copies catalog ${failure} diagnostics`, async ({ page }, testInfo) => {
     await mockRestore(page, failure);
@@ -263,10 +303,10 @@ for (const [status, kind] of [
   [503, "offline"],
 ] as const) {
   test(`shows and copies the allowance HTTP ${String(status)}`, async ({ page }, testInfo) => {
-    await mockRestore(page, "http", status);
+    await mockRestore(page, "http", { allowanceStatus: status });
     await expectDiagnostic(
       page,
-      `eJudge /cgi-bin/new-register · user-contests-json · ${kind} (POST /v1/allowance · HTTP ${String(status)})`,
+      `Восстановление входа · eJudge /cgi-bin/new-register · user-contests-json · ${kind} (POST /v1/allowance · HTTP ${String(status)})`,
     );
     await page.screenshot({ path: testInfo.outputPath(`allowance-${String(status)}.png`) });
   });
@@ -289,8 +329,61 @@ for (const { failure, reason } of localCases) {
     await mockRestore(page, failure);
     await expectDiagnostic(
       page,
-      `eJudge /cgi-bin/new-register · user-contests-json · offline (${reason})`,
+      `Восстановление входа · eJudge /cgi-bin/new-register · user-contests-json · offline (${reason})`,
     );
     await page.screenshot({ path: testInfo.outputPath(`restore-${failure}.png`) });
   });
 }
+
+const expectPreservedData = async (page: Page) => {
+  const values = await page.evaluate(
+    ({ draftKey, otherAccountKey }) => ({
+      draft: globalThis.localStorage.getItem(draftKey),
+      otherAccount: globalThis.localStorage.getItem(otherAccountKey),
+    }),
+    { draftKey, otherAccountKey },
+  );
+  expect(values.draft).toBe(draft);
+  expect(values.otherAccount).toBe(
+    JSON.stringify({
+      pair: session,
+      user: { id: "1", login: "test-account", displayName: "Test Account" },
+    }),
+  );
+};
+
+const expectLoginDestination = async (page: Page) => {
+  await expect(page.locator("input[autocomplete=current-password]")).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("next")).toBe(directPath);
+  await page.locator('input[name="username"]').fill("test-account");
+  await page.locator('input[name="password"]').fill("fixture-form-pass");
+  await page.getByRole("button", { name: "Войти", exact: true }).click();
+  await expect(page).toHaveURL((url) => url.pathname + url.search + url.hash === directPath);
+  await expectPreservedData(page);
+};
+
+test("a temporary restore failure offers manual login and returns to the original direct link", async ({
+  page,
+}) => {
+  await mockRestore(page, "http", { path: directPath });
+  const panel = await expectDiagnostic(
+    page,
+    "Восстановление входа · eJudge /cgi-bin/new-register · user-contests-json · HTTP 503 · protocol",
+  );
+  expect(
+    await page.evaluate((key) => globalThis.localStorage.getItem(key) !== null, snapshotKey),
+  ).toBe(true);
+  await panel.getByRole("button", { name: "Войти заново" }).click();
+  await expectLoginDestination(page);
+});
+
+test("a confirmed expired session goes straight to the login form with the direct link", async ({
+  page,
+}) => {
+  await mockRestore(page, "expired", { path: directPath });
+  await expect(page.locator("input[autocomplete=current-password]")).toBeVisible();
+  expect(
+    await page.evaluate((key) => globalThis.localStorage.getItem(key), snapshotKey),
+  ).toBeNull();
+  await expectLoginDestination(page);
+});
