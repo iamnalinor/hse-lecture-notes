@@ -1,7 +1,7 @@
 import { type JSX, lazy, Suspense } from "react";
 
+import { CopyFailure, useCopyFeedback } from "../copy-feedback.tsx";
 import { CheckIcon, CopyIcon } from "../icons.tsx";
-import { useCopyFeedback } from "../session/use-state.ts";
 
 const Highlight = lazy(async () => {
   const { ChatCodeHighlight } = await import("./code-highlight.tsx");
@@ -15,7 +15,7 @@ type Props = {
 
 /** Clean fenced code block with optional language label and 1-click copy button. */
 export const ChatCodeBlock = ({ code, lang }: Props): JSX.Element => {
-  const { copyText, isCopied } = useCopyFeedback();
+  const { copyText, failure, isCopied } = useCopyFeedback(code);
 
   return (
     <div className="ai-code">
@@ -25,7 +25,7 @@ export const ChatCodeBlock = ({ code, lang }: Props): JSX.Element => {
           aria-label="Скопировать код"
           className={isCopied ? "ai-code-copy is-done" : "ai-code-copy"}
           onClick={() => {
-            void copyText(code);
+            void copyText();
           }}
           type="button"
         >
@@ -40,6 +40,7 @@ export const ChatCodeBlock = ({ code, lang }: Props): JSX.Element => {
           </Suspense>
         </code>
       </pre>
+      <CopyFailure reason={failure} resource="Код" text={code} />
     </div>
   );
 };
