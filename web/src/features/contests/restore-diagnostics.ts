@@ -37,11 +37,20 @@ const requestLabel = ({ body, url }: Parameters<Transport["send"]>[0]): string =
   return action !== null && RESTORE_ACTIONS.has(action) ? `${endpoint} · ${action}` : endpoint;
 };
 
+type RequestDiagnostic = { readonly label: string; failure?: string; status?: number };
+
+const restoreSummary = (error: unknown, request: RequestDiagnostic | undefined): string => {
+  const isTransportFailure = isProviderError(error) && error.cause === "transport failure";
+  const message = (isTransportFailure ? request?.failure : undefined) ?? judgeMessage(error);
+  const status = request?.status;
+  const http = status === undefined ? "" : ` · HTTP ${String(status)}`;
+  return `${request?.label ?? "eJudge"}${http} · ${message}`;
+};
+
 /** Preserve transport diagnostics across the provider's error normalization, scoped to account restore. */
 export const createProviderWithRestoreDiagnostics = (
   options: Parameters<typeof createEjudgeProvider>[0],
 ) => {
-  type RequestDiagnostic = { readonly label: string; failure?: string; status?: number };
   type Attempt = { request?: RequestDiagnostic };
   const { transport } = options;
   const attempts = new WeakMap<AbortSignal, Attempt>();
@@ -85,13 +94,8 @@ export const createProviderWithRestoreDiagnostics = (
       try {
         return await restore(instance, signal);
       } catch (error) {
-        const isTransportFailure = isProviderError(error) && error.cause === "transport failure";
-        const message =
-          (isTransportFailure ? attempt.request?.failure : undefined) ?? judgeMessage(error);
-        const status = attempt.request?.status;
-        const http = status === undefined ? "" : ` · HTTP ${String(status)}`;
         if (error instanceof Error) {
-          summaries.set(error, `${attempt.request?.label ?? "eJudge"}${http} · ${message}`);
+          summaries.set(error, restoreSummary(error, attempt.request));
         }
         throw error;
       } finally {

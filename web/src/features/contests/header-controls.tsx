@@ -1,5 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
-
 import {
   AccountMenu,
   ConnectionBanner,
@@ -9,6 +7,7 @@ import {
   useContestApp,
   useContestStatusQuery,
 } from "@iamnalinor/better-judge/ui";
+import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
 

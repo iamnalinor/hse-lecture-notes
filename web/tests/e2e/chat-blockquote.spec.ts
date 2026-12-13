@@ -127,7 +127,9 @@ for (const { example, markup, copied } of [
     await expect(answer.locator(markup)).toContainText(">");
     await expect(answer.locator("blockquote")).toHaveCount(0);
     await page.getByRole("button", { name: "Скопировать ответ" }).click();
-    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(copied);
+    await expect
+      .poll(() => page.evaluate(() => globalThis.navigator.clipboard.readText()))
+      .toBe(copied);
     await page.screenshot({ path: testInfo.outputPath("inline-comparison.png") });
   });
 }

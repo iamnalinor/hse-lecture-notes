@@ -156,8 +156,7 @@ const create = (queryClient: QueryClient): Runtime => {
   };
   return {
     app,
-    loadTitle: (ref, signal) =>
-      hse.matches(ref.instance) ? hse.loadTitle(ref, transport, signal) : Promise.resolve(null),
+    loadTitle: (ref, signal) => hse.loadTitle(ref, transport, signal),
     refreshGroup,
     ...shareRestore(app, message),
     runner,

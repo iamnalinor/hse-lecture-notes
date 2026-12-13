@@ -49,9 +49,7 @@ if (env["PLAYWRIGHT_BASE_URL"] === "http://localhost:4181" && env["BJ_DOCKER_LOG
 
 async function mockContestHeader(
   page: Page,
-  shouldHoldEntry = false,
-  hasVariant = false,
-  shouldHoldCatalog = false,
+  { hasVariant = false, shouldHoldCatalog = false, shouldHoldEntry = false } = {},
 ) {
   await mockSiteData(page);
   await mockChat(page);
@@ -80,7 +78,7 @@ async function mockContestHeader(
           "enter-contest-json": { contest_id: id, SID: "cccccccccccccccc", EJSID: "dddddddddddddddd", user_id: 1, user_login: login, ...(${hasVariant} && { user_name: "Test Account" }) },
           "contest-status-json": { contest: { id, name, is_started: true }, problems: ${hasVariant} ? [problem] : [] },
           ...(${hasVariant} && {
-            "problem-status-json": { problem, problem_status: { is_viewable: true } },
+            "problem-status-json": { problem, problem_status: { is_viewable: true, is_submittable: true } },
             "list-runs-json": { runs: [] },
           }),
         };
@@ -121,7 +119,7 @@ for (const { width, height, split } of [
     page,
   }) => {
     await page.setViewportSize({ width, height });
-    await mockContestHeader(page, true);
+    await mockContestHeader(page, { shouldHoldEntry: true });
     if (split !== null) {
       await page.addInitScript((size) => {
         localStorage.setItem("bj:workspace-split", JSON.stringify(size));
@@ -160,7 +158,7 @@ test("the mobile statement placeholder stays in place while the contest tabs ope
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await mockContestHeader(page, true);
+  await mockContestHeader(page, { shouldHoldEntry: true });
   await page.emulateMedia({ reducedMotion: "no-preference" });
   const release = Promise.withResolvers<boolean>();
   await page.route("**/__fixture/contest-entry", async (route) => {
@@ -215,7 +213,7 @@ test("the mobile task placeholders stay visible until the variant tasks arrive",
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await mockContestHeader(page, true, true);
+  await mockContestHeader(page, { hasVariant: true, shouldHoldEntry: true });
   const entry = Promise.withResolvers<boolean>();
   const variant = Promise.withResolvers<boolean>();
   await page.route("**/__fixture/contest-entry", async (route) => {
@@ -343,11 +341,11 @@ test("the site mark leaves eJudge before the optional study plan arrives", async
 test("opens a known statement before the public catalog updates its breadcrumb", async ({
   page,
 }, testInfo) => {
-  await mockContestHeader(page, false, true, true);
+  await mockContestHeader(page, { hasVariant: true, shouldHoldCatalog: true });
   await page.route("**/__fixture/contest-variant", async (route) => {
     await route.fulfill({ status: 204 });
   });
-  const catalog = Promise.withResolvers<void>();
+  const catalog = Promise.withResolvers<boolean>();
   await page.route("**/__fixture/public-catalog", async (route) => {
     await catalog.promise;
     await route.fulfill({ status: 204 });
@@ -356,13 +354,14 @@ test("opens a known statement before the public catalog updates its breadcrumb",
     await page.goto("/ejudge/2/1");
     const statement = page.getByText("Fixture statement", { exact: true });
     await expect(statement).toBeVisible();
+    await expect(page.getByText(/Не удалось загрузить данные задачи/u)).toHaveCount(0);
     await expect(page.getByRole("link", { name: "2 · BJ Minimal" })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("statement-before-catalog.png") });
-    catalog.resolve();
+    catalog.resolve(true);
     await expect(page.getByRole("link", { name: "2 · Published contest" })).toBeVisible();
     await expect(statement).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("statement-after-catalog.png") });
   } finally {
-    catalog.resolve();
+    catalog.resolve(true);
   }
 });

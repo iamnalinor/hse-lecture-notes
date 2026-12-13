@@ -3,7 +3,7 @@ type QuoteSection = { readonly kind: "prose" | "quote"; readonly text: string };
 // Match protected spans before looking for quote markers within them.
 const fencedCode = /```.*?(?:```|$)/su;
 const inlineCode = /`[^`]+`/u;
-const inlineMath = /(?<![\\$])\$(?!\$)[^$]+\$(?!\$)/u;
+const inlineMath = /(?<![\\$])\$[^$]+\$(?!\$)/u;
 const texInlineMath = /(?<!\\)\\\(.*?(?<!\\)\\\)/su;
 const displayMath = /\$\$[^$]+\$\$/u;
 const texDisplayMath = /(?<!\\)\\\[.*?(?<!\\)\\\]/su;
