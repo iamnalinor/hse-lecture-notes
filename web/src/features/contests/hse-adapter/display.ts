@@ -1,6 +1,7 @@
 import {
   assumeSanitizedHtml,
   type ContestSession,
+  type ContestStatus,
   type ProblemSummary,
   type Statement,
 } from "@iamnalinor/better-judge/contract";
@@ -11,6 +12,15 @@ export const assignmentNumber = (name: string) => name.replace(/^\d+-([1-9]\d*)$
 
 function label<T extends ProblemSummary>(problem: T): T {
   return { ...problem, shortName: assignmentNumber(problem.shortName) };
+}
+
+// The catalog reads a contest opened for an account through either of two reads besides the status.
+function assignment(status: ContestStatus): ContestStatus {
+  return {
+    ...status,
+    showScores: false,
+    problems: status.problems.map((problem) => label(problem)),
+  };
 }
 
 // Strip only a matching initial heading. Keep the rest of the sanitized HTML byte-for-byte.
@@ -33,32 +43,25 @@ function withoutDuplicate(statement: Statement, problem?: ProblemSummary): State
 
 export function displaySession(session: ContestSession): ContestSession {
   const originals = new Map<string, ProblemSummary>();
-  const { catalogStatus } = session;
+  const { catalogStatus, readCatalogStatus } = session;
   const displayed: ContestSession = {
     ...session,
     get user() {
       return session.user;
     },
     ...(catalogStatus !== undefined && {
-      catalogStatus: async (signal) => {
-        const status = await catalogStatus(signal);
-        return {
-          ...status,
-          showScores: false,
-          problems: status.problems.map((problem) => label(problem)),
-        };
-      },
+      catalogStatus: async (signal) => assignment(await catalogStatus(signal)),
+    }),
+    ...(readCatalogStatus !== undefined && {
+      readCatalogStatus: async (retry, signal) =>
+        assignment(await readCatalogStatus(retry, signal)),
     }),
     status: async (signal) => {
       const status = await session.status(signal);
       for (const problem of status.problems) {
         originals.set(problem.id, problem);
       }
-      return {
-        ...status,
-        showScores: false,
-        problems: status.problems.map((problem) => label(problem)),
-      };
+      return assignment(status);
     },
     problem: async (id, signal) => {
       const problem = await session.problem(id, signal);
