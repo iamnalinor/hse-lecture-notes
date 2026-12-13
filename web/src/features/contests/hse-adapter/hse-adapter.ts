@@ -1,18 +1,18 @@
-import { isProviderError, providerError } from "@iamnalinor/better-judge/contract";
-import type {
-  AdapterContext,
-  CatalogContext,
-  ContestCatalogFeature,
-  ContestSession,
-  ContestSummary,
-  InstanceRef,
-  ProblemId,
-  ProblemSummary,
-  SiteAdapter,
+import {
+  type AdapterContext,
+  type CatalogContext,
+  type ContestCatalogFeature,
+  type ContestSession,
+  type ContestSummary,
+  type InstanceRef,
+  isProviderError,
+  type ProblemId,
+  type ProblemSummary,
+  providerError,
+  type SiteAdapter,
 } from "@iamnalinor/better-judge/contract";
 
 import { transportMessage } from "../diagnostic-details.ts";
-
 import { groupCandidatesFromLogin } from "./group-from-login.ts";
 import {
   type AdapterLogger,
