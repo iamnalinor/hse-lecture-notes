@@ -47,7 +47,10 @@ if (env["PLAYWRIGHT_BASE_URL"] === "http://localhost:4181" && env["BJ_DOCKER_LOG
   });
 }
 
-async function mockContestHeader(page: Page, shouldHoldEntry = false, hasVariant = false) {
+async function mockContestHeader(
+  page: Page,
+  { hasVariant = false, shouldHoldCatalog = false, shouldHoldEntry = false } = {},
+) {
   await mockSiteData(page);
   await mockChat(page);
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -81,8 +84,7 @@ async function mockContestHeader(page: Page, shouldHoldEntry = false, hasVariant
             compilers: ${env["FRONTEND_UPDATE_FIXTURE"] === "1"} ? [{ id: 1, short_name: "gcc", long_name: "GNU C", src_sfx: ".c" }] : [],
           },
           ...(${hasVariant} && {
-            "problem-status-json": { problem, problem_status: { is_viewable: true, is_submittable: ${env["FRONTEND_UPDATE_FIXTURE"] === "1"} } },
-            "problem-statement-json": { problem, statement: "<p>Fixture statement</p>" },
+            "problem-status-json": { problem, problem_status: { is_viewable: true, is_submittable: true } },
             "list-runs-json": { runs: [] },
           }),
         };
@@ -95,11 +97,14 @@ async function mockContestHeader(page: Page, shouldHoldEntry = false, hasVariant
           if (${hasVariant} && url.pathname.startsWith("/hse/") && url.pathname !== "/hse/") {
             await fetch("/__fixture/contest-variant");
           }
+          if (${shouldHoldCatalog} && url.pathname === "/hse/") await fetch("/__fixture/public-catalog");
           const result = replies[action];
-          const text = result
+          const text = action === "problem-statement-json"
+            ? "<p>Fixture statement</p>"
+            : result
             ? JSON.stringify({ ok: true, result })
             : url.pathname === "/hse/"
-              ? '<a href="/cgi-bin/new-client?contest_id=2">BJ Minimal</a>'
+              ? '<a href="/cgi-bin/new-client?contest_id=2">${shouldHoldCatalog ? "Published contest" : "BJ Minimal"}</a>'
               : '<div class="main_phrase">Test Account [BJ Minimal]: Contest status</div>';
           const headers = [["content-type", result ? "application/json" : "text/html"]];
           self.postMessage({ type: "response", id: data.id, status: 200, url: data.url, headers, body: new TextEncoder().encode(text).buffer });
@@ -120,7 +125,7 @@ for (const { width, height, split } of [
     page,
   }) => {
     await page.setViewportSize({ width, height });
-    await mockContestHeader(page, true);
+    await mockContestHeader(page, { shouldHoldEntry: true });
     if (split !== null) {
       await page.addInitScript((size) => {
         localStorage.setItem("bj:workspace-split", JSON.stringify(size));
@@ -159,7 +164,7 @@ test("the mobile statement placeholder stays in place while the contest tabs ope
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await mockContestHeader(page, true);
+  await mockContestHeader(page, { shouldHoldEntry: true });
   await page.emulateMedia({ reducedMotion: "no-preference" });
   const release = Promise.withResolvers<boolean>();
   await page.route("**/__fixture/contest-entry", async (route) => {
@@ -214,7 +219,7 @@ test("the mobile task placeholders stay visible until the variant tasks arrive",
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await mockContestHeader(page, true, true);
+  await mockContestHeader(page, { hasVariant: true, shouldHoldEntry: true });
   const entry = Promise.withResolvers<boolean>();
   const variant = Promise.withResolvers<boolean>();
   await page.route("**/__fixture/contest-entry", async (route) => {
@@ -344,7 +349,7 @@ if (env["FRONTEND_UPDATE_FIXTURE"] === "1") {
     context,
     page,
   }) => {
-    await mockContestHeader(page, false, true);
+    await mockContestHeader(page, { hasVariant: true });
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await page.route("**/__fixture/contest-variant", async (route) => {
       await route.fulfill({ status: 204 });
@@ -398,3 +403,30 @@ if (env["FRONTEND_UPDATE_FIXTURE"] === "1") {
     await expect(diagnostic).toHaveCount(0);
   });
 }
+test("opens a known statement before the public catalog updates its breadcrumb", async ({
+  page,
+}, testInfo) => {
+  await mockContestHeader(page, { hasVariant: true, shouldHoldCatalog: true });
+  await page.route("**/__fixture/contest-variant", async (route) => {
+    await route.fulfill({ status: 204 });
+  });
+  const catalog = Promise.withResolvers<boolean>();
+  await page.route("**/__fixture/public-catalog", async (route) => {
+    await catalog.promise;
+    await route.fulfill({ status: 204 });
+  });
+  try {
+    await page.goto("/ejudge/2/1");
+    const statement = page.getByText("Fixture statement", { exact: true });
+    await expect(statement).toBeVisible();
+    await expect(page.getByText(/Не удалось загрузить данные задачи/u)).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "2 · BJ Minimal" })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath("statement-before-catalog.png") });
+    catalog.resolve(true);
+    await expect(page.getByRole("link", { name: "2 · Published contest" })).toBeVisible();
+    await expect(statement).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath("statement-after-catalog.png") });
+  } finally {
+    catalog.resolve(true);
+  }
+});

@@ -6,9 +6,45 @@ import { mockSiteData } from "./support/site-data.ts";
 const privateData = "fixture-secret@example.test password=fixture-pass int main() {}";
 const session = { SID: "0123456789abcdef", EJSID: "abcdef0123456789" };
 
-const mockRestore = async (page: Page, failure: "http" | "timeout" | "transport") => {
+const mockRestore = async (
+  page: Page,
+  failure: "catalog-http" | "catalog-timeout" | "child" | "http" | "timeout" | "transport",
+  allowanceStatus?: number,
+) => {
   await mockSiteData(page);
-  await mockChat(page);
+  await mockChat(page, allowanceStatus === undefined ? {} : { visitor: "guest" });
+  if (allowanceStatus !== undefined) {
+    await page.route("https://challenges.cloudflare.com/**", async (route) => {
+      await route.fulfill({
+        contentType: "application/javascript",
+        body: `
+          let onToken;
+          const deliver = () => queueMicrotask(() => onToken("fixture-turnstile-token"));
+          window.turnstile = {
+            ready: callback => callback(),
+            render: (_element, options) => {
+              onToken = options.callback;
+              deliver();
+              return "fixture";
+            },
+            execute: () => {}, reset: deliver, remove: () => {}
+          };`,
+      });
+    });
+    await page.route("http://127.0.0.1:8787/v1/allowance", async (route) => {
+      const headers = {
+        "access-control-allow-credentials": "true",
+        "access-control-allow-headers": "content-type",
+        "access-control-allow-methods": "POST,OPTIONS",
+        "access-control-allow-origin": route.request().headers()["origin"] ?? "*",
+      };
+      await route.fulfill(
+        route.request().method() === "OPTIONS"
+          ? { status: 204, headers }
+          : { status: allowanceStatus, headers, json: { message: privateData } },
+      );
+    });
+  }
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript(
@@ -41,6 +77,13 @@ const mockRestore = async (page: Page, failure: "http" | "timeout" | "transport"
           if (data.type !== "send") return;
           const { id, url } = data;
           if (failure === "timeout") return;
+          const isCatalog = new URL(url).pathname === "/hse/";
+          if (failure === "catalog-timeout" && isCatalog) {
+            self.postMessage({
+              type: "error", id, errorKind: "timeout", retryable: true, reason: "timeout"
+            });
+            return;
+          }
           if (failure === "transport") {
             self.postMessage({
               type: "error", id, errorKind: "offline", retryable: false, curlCode: 60, reason: "curl_60"
@@ -49,7 +92,10 @@ const mockRestore = async (page: Page, failure: "http" | "timeout" | "transport"
           }
           const requestBody = data.body === null ? "" : new TextDecoder().decode(data.body);
           const action = new URLSearchParams(requestBody).get("action");
-          const shouldFail = action === "user-contests-json" && !failed;
+          const shouldFail = failure === "child"
+            ? action === "contest-status-json"
+            : failure === "catalog-http" ? isCatalog
+            : failure === "http" && action === "user-contests-json" && !failed;
           if (shouldFail) failed = true;
           const status = shouldFail ? 503 : 200;
           const name = "Fixture contest";
@@ -85,7 +131,7 @@ const mockRestore = async (page: Page, failure: "http" | "timeout" | "transport"
 };
 
 const expectDiagnostic = async (page: Page, summary: string) => {
-  const panel = page.getByRole("alert").filter({ hasText: "Не удалось восстановить вход" });
+  const panel = page.getByRole("alert").filter({ hasText: summary });
   await expect(panel.getByText(summary, { exact: true })).toBeVisible({ timeout: 20_000 });
   await panel.getByRole("button", { name: "Скопировать ошибку" }).click();
   const clipboard = await page.evaluate(
@@ -110,7 +156,10 @@ test("restore shows and copies the HTTP failure, then a retry restores the accou
   page,
 }, testInfo) => {
   await mockRestore(page, "http");
-  const panel = await expectDiagnostic(page, "eJudge /cgi-bin/new-register · HTTP 503 · protocol");
+  const panel = await expectDiagnostic(
+    page,
+    "eJudge /cgi-bin/new-register · user-contests-json · HTTP 503 · protocol",
+  );
   const bounds = await panel.boundingBox();
   const content = await page.locator("#content").boundingBox();
   if (bounds === null || content === null) {
@@ -129,7 +178,10 @@ test("restore shows and copies the HTTP failure, then a retry restores the accou
 test("restore shows and copies the transport code", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await mockRestore(page, "transport");
-  await expectDiagnostic(page, "eJudge /cgi-bin/new-register · offline (curl_60)");
+  await expectDiagnostic(
+    page,
+    "eJudge /cgi-bin/new-register · user-contests-json · offline (curl_60)",
+  );
   await page.screenshot({ path: testInfo.outputPath("restore-transport-mobile.png") });
 });
 
@@ -138,3 +190,41 @@ test("restore shows and copies the 15 second deadline", async ({ page }, testInf
   await expectDiagnostic(page, "Таймаут восстановления входа (15 с)");
   await page.screenshot({ path: testInfo.outputPath("restore-timeout.png") });
 });
+
+test("restore identifies and copies the child contest status failure", async ({
+  page,
+}, testInfo) => {
+  await mockRestore(page, "child");
+  await expectDiagnostic(
+    page,
+    "eJudge /cgi-bin/new-client · contest-status-json · HTTP 503 · protocol",
+  );
+  await page.screenshot({ path: testInfo.outputPath("restore-child-http.png") });
+});
+
+for (const { failure, summary } of [
+  { failure: "catalog-http", summary: "protocol: HSE /hse/ · HTTP 503" },
+  { failure: "catalog-timeout", summary: "timeout: HSE /hse/ · timeout (8000 ms)" },
+] as const) {
+  test(`shows and copies catalog ${failure} diagnostics`, async ({ page }, testInfo) => {
+    await mockRestore(page, failure);
+    await expectDiagnostic(page, summary);
+    await page.screenshot({ path: testInfo.outputPath(`catalog-${failure}.png`) });
+  });
+}
+
+for (const [status, kind] of [
+  [401, "offline"],
+  [403, "forbidden"],
+  [429, "rateLimited"],
+  [503, "offline"],
+] as const) {
+  test(`shows and copies the allowance HTTP ${String(status)}`, async ({ page }, testInfo) => {
+    await mockRestore(page, "http", status);
+    await expectDiagnostic(
+      page,
+      `eJudge /cgi-bin/new-register · user-contests-json · ${kind} (POST /v1/allowance · HTTP ${String(status)})`,
+    );
+    await page.screenshot({ path: testInfo.outputPath(`allowance-${String(status)}.png`) });
+  });
+}

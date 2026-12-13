@@ -106,3 +106,30 @@ test("renders and quotes formatted text from a streamed Markdown blockquote", as
   await expect(draft).toContainText("Ещё один абзац.");
   await expect(draft.locator(".math-inline")).toBeVisible();
 });
+
+for (const { example, markup, copied } of [
+  { example: "до `x\n> y` после", markup: "code", copied: "до `x\n> y` после" },
+  { example: "до $x\n> y$ после", markup: ".math-inline", copied: "до x\n> y после" },
+]) {
+  test(`keeps comparison operators inside multiline ${markup}`, async ({ page }, testInfo) => {
+    await mockSiteData(page);
+    const mock = await mockChat(page, { isEmptyThread: true });
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.goto("/");
+    await page.getByTitle("Чат с ИИ").click();
+    const input = page.getByRole("textbox", { name: "Сообщение в чат" });
+    await input.fill("Вопрос");
+    await input.press("Enter");
+    await mock.received;
+    mock.complete(undefined, example);
+
+    const answer = page.locator(".ai-answer");
+    await expect(answer.locator(markup)).toContainText(">");
+    await expect(answer.locator("blockquote")).toHaveCount(0);
+    await page.getByRole("button", { name: "Скопировать ответ" }).click();
+    await expect
+      .poll(() => page.evaluate(() => globalThis.navigator.clipboard.readText()))
+      .toBe(copied);
+    await page.screenshot({ path: testInfo.outputPath("inline-comparison.png") });
+  });
+}

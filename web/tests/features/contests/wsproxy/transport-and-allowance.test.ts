@@ -381,6 +381,34 @@ describe("HSE allowance relay integration", () => {
     expect(() => relayBaseUrlFromApi("")).toThrow();
   });
 
+  it.each([
+    [401, "offline"],
+    [403, "forbidden"],
+    [429, "rateLimited"],
+    [503, "offline"],
+  ] as const)("preserves the allowance HTTP %i without exposing its body", async (status, kind) => {
+    vi.stubEnv("VITE_CHAT_API_URL", "https://api.test");
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(Response.json({ message: "fixture-private-body" }, { status }));
+    const transport = createHseWsproxyTransport({
+      hooks: { getContainer: () => null, onInteractiveClose: vi.fn(), onInteractiveOpen: vi.fn() },
+      assetsBaseUrl: "/bj/curl/",
+    });
+    try {
+      await expect(
+        transport.send({ method: "GET", url: "https://contest.solutions/" }),
+      ).rejects.toMatchObject({
+        kind,
+        httpStatus: status,
+        message: `${kind} (POST /v1/allowance · HTTP ${String(status)})`,
+      });
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      transport.dispose();
+    }
+  });
+
   it("reuses cached allowance from existing chat storage with zero extra network calls", async () => {
     vi.stubEnv("VITE_CHAT_API_URL", "https://hse-api.nalinor.dev");
     globalThis.localStorage.setItem(

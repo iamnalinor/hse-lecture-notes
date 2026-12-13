@@ -3,6 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 
 import { passwordCredentialStore } from "@iamnalinor/better-judge/auth";
 import {
+  type ContestRef,
   type ContestSession,
   isProviderError,
   withAdapters,
@@ -34,6 +35,7 @@ type RestoreResult =
 type Runtime = {
   readonly app: ContestApp;
   readonly isRestored: () => boolean;
+  readonly loadTitle: (ref: ContestRef, signal: AbortSignal) => Promise<null | string>;
   readonly refreshGroup: (contestId: string | undefined) => void;
   readonly restore: () => Promise<RestoreResult>;
   readonly runner: LocalRunner;
@@ -158,6 +160,7 @@ const create = (queryClient: QueryClient): Runtime => {
   };
   return {
     app,
+    loadTitle: (ref, signal) => hse.loadTitle(ref, transport, signal),
     refreshGroup,
     ...shareRestore(app, message),
     runner,

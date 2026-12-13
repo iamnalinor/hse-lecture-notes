@@ -1,3 +1,5 @@
+import { AllowanceHttpError } from "#web/api/chat/allowance-rate-limit.ts";
+
 import {
   createAbortError,
   isAbortError,
@@ -108,29 +110,37 @@ export const errorFromWorkerFrame = (frame: WorkerErrorFrame): DOMException | Pr
   });
 };
 
-const classifyHookMessage = (message: string): ProviderError => {
+const classifyHookMessage = (message: string) => {
   if (/\b429\b|rate_limited|слишком много/iu.test(message)) {
-    return providerError(
-      { kind: "rateLimited", retryable: false },
-      "relay allowance rate limited",
-      {
-        reason: "allowance_rate_limited",
-      },
-    );
+    return {
+      kind: "rateLimited",
+      retryable: false,
+      cause: "relay allowance rate limited",
+      reason: "allowance_rate_limited",
+    } as const;
   }
   if (/\b403\b|turnstile|forbidden/iu.test(message)) {
-    return providerError({ kind: "forbidden", retryable: false }, "relay allowance refused", {
+    return {
+      kind: "forbidden",
+      retryable: false,
+      cause: "relay allowance refused",
       reason: "allowance_refused",
-    });
+    } as const;
   }
   if (/timed?\s*out/iu.test(message)) {
-    return providerError({ kind: "timeout", retryable: true }, "relay allowance timed out", {
+    return {
+      kind: "timeout",
+      retryable: true,
+      cause: "relay allowance timed out",
       reason: "allowance_timeout",
-    });
+    } as const;
   }
-  return providerError({ kind: "offline", retryable: true }, "relay setup failed", {
+  return {
+    kind: "offline",
+    retryable: true,
+    cause: "relay setup failed",
     reason: "relay_url_failed",
-  });
+  } as const;
 };
 
 export const mapHookError = (
@@ -143,9 +153,16 @@ export const mapHookError = (
   if (isProviderError(error)) {
     return error;
   }
-  return error instanceof Error
-    ? classifyHookMessage(error.message)
-    : providerError({ kind: "offline", retryable: true }, "relay setup failed", {
-        reason: "relay_url_failed",
-      });
+  const { kind, retryable, cause, reason } = classifyHookMessage(
+    error instanceof Error ? error.message : "",
+  );
+  if (error instanceof AllowanceHttpError) {
+    return Object.assign(
+      providerError({ kind, retryable }, "relay allowance HTTP response", {
+        reason: `POST /v1/allowance · HTTP ${String(error.status)}`,
+      }),
+      { httpStatus: error.status },
+    );
+  }
+  return providerError({ kind, retryable }, cause, { reason });
 };
