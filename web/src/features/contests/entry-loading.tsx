@@ -64,7 +64,7 @@ const CatalogSkeleton = () => (
             <span className={`block h-3 w-9 ${bar}`} />
           </span>
           <span className="col-span-2 col-start-2 row-start-3 mt-1.5 flex h-lh items-center px-3 text-footnote md:col-span-1 md:col-start-5 md:row-start-1 md:mt-0 md:justify-self-end md:text-body">
-            <span className={`hidden h-3 w-16 md:block ${bar}`} />
+            <span className={`hidden h-3 w-20 md:block ${bar}`} />
           </span>
         </div>
       ))}
