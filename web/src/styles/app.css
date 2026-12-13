@@ -599,8 +599,10 @@ available reader width so docking the chat also updates the line budget.
       --slogan-lines: 4;
     }
   }
+}
 
-  @container reader (1008px <= width < 1064px) {
+@media (1024px <= width < 1080px) {
+  @container reader (width >= 1008px) {
     [data-home-introduction-copy] {
       padding-bottom: calc(var(--text-display) * 1.05);
     }

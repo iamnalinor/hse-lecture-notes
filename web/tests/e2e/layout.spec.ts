@@ -128,15 +128,17 @@ test("the phone hero fits the slogans and leaves 40px above Courses", async ({ p
   await mockSiteData(page);
   await page.goto("/");
   await expect(page.locator(".slogan-layer")).toHaveCount(17);
-  await page.evaluate(() => document.fonts.ready);
+  await page.evaluate(() => globalThis.document.fonts.ready);
 
   for (const width of [320, 327, 360, 390, 408]) {
     await page.setViewportSize({ width, height: 900 });
     const dimensions = await page.locator("[data-home-introduction-copy]").evaluate((copy) => {
       const heading = copy.querySelector("h1");
-      const lines = heading === null ? 0 : Number.parseFloat(getComputedStyle(heading).lineHeight);
+      const lines =
+        heading === null ? 0 : Number(getComputedStyle(heading).lineHeight.replace(/px$/u, ""));
       const paragraphBottom = copy.querySelector("p")?.getBoundingClientRect().bottom ?? 0;
-      const coursesTop = document.querySelector("#courses h2")?.getBoundingClientRect().top ?? 0;
+      const coursesTop =
+        copy.ownerDocument.querySelector("#courses h2")?.getBoundingClientRect().top ?? 0;
       return {
         gap: coursesTop - paragraphBottom,
         overflow: [...copy.querySelectorAll(".slogan-layer")].some(
@@ -148,6 +150,22 @@ test("the phone hero fits the slogans and leaves 40px above Courses", async ({ p
     expect(dimensions.gap).toBe(40);
     expect(dimensions.overflow).toBe(false);
     expect(Math.round(dimensions.rows)).toBe(3);
+  }
+});
+
+test("the desktop course cards clear the illustration across the two-column breakpoint", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await mockSiteData(page);
+  await page.goto("/");
+  const copy = page.locator("[data-home-introduction-copy]");
+  for (const width of [1024, 1060, 1070, 1080, 1528]) {
+    await page.setViewportSize({ width, height: 900 });
+    const illustration = await box(page, '[aria-label="Пример страницы конспекта"] > :last-child');
+    const card = await box(page, "#courses article");
+    expect(card.y).toBeGreaterThan(illustration.y + illustration.height);
+    await expect(copy).toHaveCSS("padding-bottom", width < 1080 ? "58.8px" : "0px");
   }
 });
 
@@ -166,7 +184,7 @@ test("docking chat switches the hero to one column and closing it restores the i
   await expect(sheet).toBeHidden();
   await expect(description).toHaveCSS("width", "560px");
   await page.evaluate(() => {
-    document.documentElement.style.setProperty("--chat-preferred-width", "640px");
+    globalThis.document.documentElement.style.setProperty("--chat-preferred-width", "640px");
   });
   await expect(description).toHaveCSS("width", "560px");
   await page.getByTitle("Чат с ИИ").click();
