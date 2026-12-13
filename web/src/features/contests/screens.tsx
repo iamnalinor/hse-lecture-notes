@@ -1,7 +1,9 @@
 import {
   contestQueryKeys,
+  ContestsView as JudgeCatalog,
   LoginView as JudgeLogin,
   StandingsView as JudgeStandings,
+  useAccountUser,
   useContestApp,
   useContestStatusQuery,
   useSession,
@@ -11,6 +13,7 @@ import { notifyManager } from "@tanstack/react-query";
 import { type ComponentProps, type ReactNode, useCallback, useSyncExternalStore } from "react";
 import { useOutletContext, useParams } from "react-router";
 
+import { HsePageError } from "./hse-page-error.tsx";
 import { ScreenSkeleton, TaskStripSkeleton } from "./loading.tsx";
 
 export const ProblemWorkspace = () => {
@@ -67,17 +70,42 @@ export const LoginView = () => (
   />
 );
 export {
-  ContestsView,
   NotFoundView,
   RunDetailView,
   RunsView,
 } from "@iamnalinor/better-judge/ui";
 
+export const ContestsView = () => {
+  const { instance } = useContestApp();
+  const user = useAccountUser();
+  const key = contestQueryKeys.catalog(instance);
+  return (
+    <HsePageError keys={[user === undefined ? key : [...key, user.id]]}>
+      <JudgeCatalog />
+    </HsePageError>
+  );
+};
+
 export const StandingsView = () => {
+  const { instance } = useContestApp();
+  const { contestId = "" } = useParams();
+  const ref = { instance, contestId };
+  const user = useSession(ref)?.user;
+  const keys =
+    user === undefined
+      ? []
+      : [
+          [...contestQueryKeys.standingsAvailability(ref, user.id), user.displayName],
+          contestQueryKeys.standings(ref, user.id),
+        ];
   const hasPreviousScreen = useOutletContext<boolean>();
   // The host keeps the old outlet only while Better Judge renders this fallback.
   const navigation: ComponentProps<typeof JudgeStandings> & {
     readonly previousScreen?: ReactNode;
   } = hasPreviousScreen ? { previousScreen: <span data-standings-grace="" hidden /> } : {};
-  return <JudgeStandings {...navigation} />;
+  return (
+    <HsePageError keys={keys}>
+      <JudgeStandings {...navigation} />
+    </HsePageError>
+  );
 };
