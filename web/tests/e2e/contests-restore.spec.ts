@@ -492,7 +492,9 @@ test("the HSE group results screen shows and copies HTTP 403 under the header", 
     page,
     "HTTP 403 on https://contest.solutions/hse/261/ by hse-group",
   );
-  await expect(panel.getByRole("heading", { exact: true, name: "Доступ запрещён" })).toBeVisible();
+  await expect(
+    panel.getByRole("heading", { exact: true, name: "Нет доступа к ресурсу" }),
+  ).toBeVisible();
   await expect(panel.locator(":scope > p")).toHaveCount(0);
   const panelBounds = await panel.boundingBox();
   const header = await page.locator("[data-site-header]").boundingBox();
