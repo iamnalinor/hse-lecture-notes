@@ -52,13 +52,15 @@ export const useContestsTitle = (pathname: string): void => {
     if (element === null) {
       return;
     }
-    const observer = new MutationObserver(() => {
+    const normalize = () => {
       const next = normalizeContestsTitle(document.title);
       if (next !== document.title) {
         document.title = next;
       }
-    });
+    };
+    const observer = new MutationObserver(normalize);
     observer.observe(element, { characterData: true, childList: true, subtree: true });
+    normalize();
     return () => {
       observer.disconnect();
       document.title = SITE_NAME;
