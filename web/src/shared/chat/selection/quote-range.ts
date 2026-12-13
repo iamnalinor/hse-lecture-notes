@@ -48,7 +48,7 @@ export const rangeToTeX = (range: Range): string => {
     writeMathSource(mathNode);
   }
   for (const noise of frag.querySelectorAll(
-    'a[href^="#"]:not(.ref), .sr-only, summary, .ai-code-head',
+    'a[href^="#"]:not(.ref), .sr-only, summary, .ai-code-head, .ai-copy-failure',
   )) {
     noise.remove();
   }

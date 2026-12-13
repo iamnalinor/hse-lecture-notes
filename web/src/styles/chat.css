@@ -844,6 +844,52 @@
   transform: translateY(0);
 }
 
+.ai-copy-failure {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 18px;
+}
+.ai-code > .ai-copy-failure {
+  margin: 0 8px 8px;
+}
+.ai-copy-failure strong {
+  color: var(--red-deep);
+}
+.ai-copy-reason {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: text;
+}
+.ai-copy-failure pre {
+  display: block;
+  max-block-size: calc(2lh + 14px);
+  margin: 4px 0 0;
+  padding: 6px 8px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--wash);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.25;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: all;
+}
+.ai-copy-failure pre:focus-visible {
+  outline: 2px solid var(--def);
+  outline-offset: -2px;
+}
+
 .ai-error {
   display: flex;
   flex-direction: column;
