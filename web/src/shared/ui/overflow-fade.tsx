@@ -32,7 +32,7 @@ export const OverflowFade = ({ children, className, lines, title }: Props) => {
   useLayoutEffect(() => {
     const box = boxRef.current;
     const text = textRef.current;
-    if (box === null || text === null) {
+    if (box === null || text === null || typeof ResizeObserver === "undefined") {
       return;
     }
     const measure = () => {
@@ -47,9 +47,9 @@ export const OverflowFade = ({ children, className, lines, title }: Props) => {
       const lineLimitedHeight = getComputedStyle(text).height;
       const isOverflowing = text.getBoundingClientRect().height < fullHeight;
       text.style.removeProperty("display");
-      box.style.setProperty("--fade-height", lineLimitedHeight);
+      box.style.setProperty("--overflow-fade-height", lineLimitedHeight);
       if (isOverflowing) {
-        box.style.setProperty("--fade-end", `${String(visibleLineEnd(box, text))}px`);
+        box.style.setProperty("--overflow-fade-end", `${String(visibleLineEnd(box, text))}px`);
       }
       box.toggleAttribute("data-overflowing", isOverflowing);
     };

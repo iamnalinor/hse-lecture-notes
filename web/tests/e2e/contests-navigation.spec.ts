@@ -321,6 +321,27 @@ test("the contest breadcrumb fades only a clipped name", async ({ page }) => {
   const box = crumb.locator(":scope > span");
   await expect(crumb).toHaveAttribute("title", `2 · ${title}`);
   await expect(box).toHaveCSS("mask-image", /linear-gradient/u);
+  const shot = await box.screenshot();
+  const hasVisibleStart = await box.evaluate(async (element, png) => {
+    const image = element.ownerDocument.createElement("img");
+    image.src = `data:image/png;base64,${png}`;
+    await image.decode();
+    const canvas = element.ownerDocument.createElement("canvas");
+    canvas.width = Math.floor(image.width / 2);
+    canvas.height = image.height;
+    const context = canvas.getContext("2d");
+    if (context === null) {
+      throw new Error("Cannot sample contest title pixels");
+    }
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    // The title box is transparent over the flat header; the top-left pixel is the paper colour.
+    return pixels.some(
+      (value, channel) =>
+        channel % 4 !== 3 && Math.abs(value - (pixels[channel % 4] ?? value)) > 50,
+    );
+  }, shot.toString("base64"));
+  expect(hasVisibleStart).toBe(true);
   await page.setViewportSize({ width: 1920, height: 900 });
   await expect(box).toHaveCSS("mask-image", "none");
 });
