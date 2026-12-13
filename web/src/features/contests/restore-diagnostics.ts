@@ -6,12 +6,14 @@ import {
 import { createEjudgeProvider } from "@iamnalinor/better-judge/provider-ejudge";
 
 import { browserMessage, transportMessage } from "./diagnostic-details.ts";
+import { retryAfterHint } from "./retry-after.ts";
 
 type RequestDiagnostic = {
   readonly action?: string;
   readonly label: string;
   readonly request: Parameters<Transport["send"]>[0];
   failure?: string;
+  retryAfter?: string | undefined;
   status?: number;
 };
 
@@ -56,15 +58,14 @@ const restoreSummary = (
   request: RequestDiagnostic | undefined,
   deadline?: string,
 ): string => {
-  const status = request?.status;
-  const message = deadline ?? request?.failure ?? judgeMessage(error, request);
+  const { action, failure, label = "eJudge", retryAfter, status } = request ?? {};
+  const message = deadline ?? failure ?? judgeMessage(error, request);
   const http = status === undefined ? "" : ` · HTTP ${String(status)}`;
-  const endpoint = request?.label ?? "eJudge";
   const operation =
-    request?.action === undefined
-      ? `Восстановление входа · ${endpoint}`
-      : `${endpoint} · ${request.action}`;
-  return `${operation}${http} · ${message}`;
+    action === undefined ? `Восстановление входа · ${label}` : `${label} · ${action}`;
+  return [`${operation}${http}`, message, retryAfter]
+    .filter((part) => part !== undefined)
+    .join(" · ");
 };
 
 /** Preserve transport diagnostics across the provider's error normalization, scoped to account restore. */
@@ -86,7 +87,7 @@ export const createProviderWithRestoreDiagnostics = (
     attempt.request = diagnostic;
     try {
       const response = await transport.send(request, signal);
-      diagnostic.status = response.status;
+      Object.assign(diagnostic, { status: response.status, retryAfter: retryAfterHint(response) });
       return {
         ...response,
         text: async () => {

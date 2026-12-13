@@ -32,15 +32,22 @@ const mockRestore = async (
     | "catalog-timeout"
     | "child"
     | "expired"
+    | "group-429"
     | "group-http"
     | "http"
+    | "http-429"
     | "timeout"
     | "transport"
     | "worker-details",
   {
     allowanceStatus,
     path = "/ejudge/",
-  }: { readonly allowanceStatus?: number; readonly path?: string } = {},
+    retryAfter,
+  }: {
+    readonly allowanceStatus?: number;
+    readonly path?: string;
+    readonly retryAfter?: string;
+  } = {},
 ) => {
   await mockSiteData(page);
   const shouldCheckAllowance = allowanceStatus !== undefined || failure === "browser";
@@ -113,7 +120,7 @@ const mockRestore = async (
     {
       draft,
       draftKey,
-      login: failure === "group-http" ? "hse2611" : "test-account",
+      login: failure.startsWith("group-") ? "hse2611" : "test-account",
       otherAccountKey,
       pair: session,
       snapshotKey,
@@ -130,7 +137,8 @@ const mockRestore = async (
         const failure = ${JSON.stringify(failure)};
         const privateData = ${JSON.stringify(privateData)};
         const workerReason = ${JSON.stringify(workerReason)};
-        const login = failure === "group-http" ? "hse2611" : "test-account";
+        const retryAfter = ${JSON.stringify(retryAfter)};
+        const login = failure.startsWith("group-") ? "hse2611" : "test-account";
         let failed = false;
         self.onmessage = ({ data }) => {
           if (data.type === "init") {
@@ -141,7 +149,7 @@ const mockRestore = async (
           if (failure === "timeout") return;
           const pathname = new URL(url).pathname;
           const isCatalog = pathname === "/hse/";
-          const isGroupFailure = failure === "group-http" && pathname === "/hse/261/";
+          const isGroupFailure = failure.startsWith("group-") && pathname === "/hse/261/";
           if (failure === "catalog-timeout" && isCatalog) {
             self.postMessage({
               type: "error", id, errorKind: "timeout", retryable: true, reason: "timeout"
@@ -166,9 +174,10 @@ const mockRestore = async (
           const shouldFail = failure === "child"
             ? action === "contest-status-json"
             : failure === "catalog-http" ? isCatalog
-            : failure === "http" && action === "user-contests-json" && !failed;
+            : ["http", "http-429"].includes(failure) && action === "user-contests-json" && !failed;
           if (shouldFail) failed = true;
-          const status = isGroupFailure ? 403 : shouldFail ? 503 : 200;
+          const failureStatus = failure.endsWith("-429") ? 429 : isGroupFailure ? 403 : 503;
+          const status = isGroupFailure || shouldFail ? failureStatus : 200;
           const name = "Fixture contest";
           const expired = failure === "expired" && action === "user-contests-json"
             && new URLSearchParams(requestBody).get("SID") === ${JSON.stringify(session.SID)};
@@ -200,6 +209,7 @@ const mockRestore = async (
             ? (html[action ?? new URL(url).pathname] ?? '<html lang="ru"><body></body></html>')
             : JSON.stringify({ ok: true, result });
           const headers = [["content-type", result === undefined ? "text/html" : "application/json"]];
+          if (status === 429 && retryAfter !== undefined) headers.push(["Retry-After", retryAfter]);
           const body = new TextEncoder().encode(text).buffer;
           self.postMessage({ type: "response", id, status, url: url + "?SID=fixture-url-secret", headers, body });
         };
@@ -401,6 +411,30 @@ test("a confirmed expired session goes straight to the login form with the direc
   await expectLoginDestination(page);
 });
 
+test("the restore diagnostic retains a reported HTTP 429 wait", async ({ page }) => {
+  await mockRestore(page, "http-429", { retryAfter: "30" });
+  await expectDiagnostic(
+    page,
+    "eJudge /cgi-bin/new-register · user-contests-json · HTTP 429 · rateLimited · Повторить через 30 с",
+  );
+});
+
+for (const retryAfter of [undefined, "30"] as const) {
+  test(`the HSE HTTP 429 diagnostic copies ${retryAfter === undefined ? "only the status without a wait" : "the server wait"}`, async ({
+    page,
+  }) => {
+    await mockRestore(page, "group-429", {
+      path: "/ejudge/1/standings",
+      ...(retryAfter !== undefined && { retryAfter }),
+    });
+    const suffix = retryAfter === undefined ? "" : ` · Повторить через ${retryAfter} с`;
+    await expectDiagnostic(
+      page,
+      `rateLimited: Загрузка результатов · HSE /hse/261/ · HTTP 429${suffix}`,
+    );
+  });
+}
+
 test("the HSE group results screen shows and copies HTTP 403 under the header", async ({
   page,
 }) => {
@@ -411,11 +445,11 @@ test("the HSE group results screen shows and copies HTTP 403 under the header", 
     "forbidden: Загрузка результатов · HSE /hse/261/ · HTTP 403",
   );
   // The PR #19 source build is used on the integration stand. Ordinary CI installs pinned 0.0.7.
-  const sourcePreview = env["PLAYWRIGHT_BETTER_JUDGE_SOURCE"] === "pr-19";
-  const title = sourcePreview ? "Нет доступа к ресурсу" : "Доступ запрещён";
+  const isSourcePreview = env["PLAYWRIGHT_BETTER_JUDGE_SOURCE"] === "pr-19";
+  const title = isSourcePreview ? "Нет доступа к ресурсу" : "Доступ запрещён";
   await expect(panel.getByRole("heading", { exact: true, name: title })).toBeVisible();
   const description = panel.locator(":scope > p");
-  if (sourcePreview) {
+  if (isSourcePreview) {
     await expect(description).toHaveCount(0);
   } else {
     await expect(description).toHaveText(
