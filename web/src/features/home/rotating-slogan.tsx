@@ -33,7 +33,7 @@ type State = {
 
 type LayerState = "idle" | "off" | "on";
 
-const TYPE = "text-large leading-[1.05] font-bold tracking-tight text-balance sm:text-display";
+const TYPE = "text-balance leading-[1.05] font-bold tracking-tight";
 const NBSP = "\u{A0}";
 
 const layerState = (index: number, { current, gap, leaving }: State): LayerState => {

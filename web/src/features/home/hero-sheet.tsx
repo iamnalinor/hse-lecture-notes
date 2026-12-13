@@ -15,7 +15,7 @@ const NAME = {
 export const HeroSheet = () => (
   <div
     aria-label="Пример страницы конспекта"
-    className="relative hidden min-h-102 pt-2 pb-30 lg:block"
+    className="relative hidden min-h-102 pt-2 pb-30 lg:@min-[1008px]/reader:block"
     role="img"
   >
     <div className="rotate-[-0.6deg] rounded-md border border-rule bg-card p-6 text-body/normal shadow-[0_30px_60px_-30px_rgba(0,0,0,0.18)]">

@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 
+import { mockChat } from "./support/chat.ts";
 import { mockSiteData } from "./support/site-data.ts";
 
 test.use({
@@ -47,8 +48,11 @@ for (const width of WIDTHS) {
       const intro = page.locator("section:has(> [data-home-introduction-copy])");
       const sectionPadding = width < 640 ? "40px" : "64px";
       await expect(courses).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
-      await expect(courses).toHaveCSS("padding-top", width >= 1024 ? "0px" : sectionPadding);
-      await expect(intro).toHaveCSS("padding-bottom", sectionPadding);
+      await expect(courses).toHaveCSS(
+        "padding-top",
+        width < 640 || width >= 1024 ? "0px" : sectionPadding,
+      );
+      await expect(intro).toHaveCSS("padding-bottom", width >= 1024 ? "0px" : sectionPadding);
     });
   });
 }
@@ -108,7 +112,7 @@ for (const width of [320, 327, 390, 768, 1024, 1280]) {
       }).observe(document, { childList: true, subtree: true });
     });
     await page.goto("/");
-    await expect(page.locator("h1 .slogan-layer")).toHaveCount(16);
+    await expect(page.locator("h1 .slogan-layer")).toHaveCount(17);
     const snapshots = await page.evaluate(
       () => (globalThis as unknown as { sloganSnapshots: SloganSnapshot[] }).sloganSnapshots,
     );
@@ -118,6 +122,56 @@ for (const width of [320, 327, 390, 768, 1024, 1280]) {
     expect(snapshots[1]?.below).toBe(snapshots[0]?.below);
   });
 }
+
+test("the phone hero fits the slogans and leaves 40px above Courses", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await mockSiteData(page);
+  await page.goto("/");
+  await expect(page.locator(".slogan-layer")).toHaveCount(17);
+  await page.evaluate(() => document.fonts.ready);
+
+  for (const width of [320, 327, 360, 390, 408]) {
+    await page.setViewportSize({ width, height: 900 });
+    const dimensions = await page.locator("[data-home-introduction-copy]").evaluate((copy) => {
+      const heading = copy.querySelector("h1");
+      const lines = heading === null ? 0 : Number.parseFloat(getComputedStyle(heading).lineHeight);
+      const paragraphBottom = copy.querySelector("p")?.getBoundingClientRect().bottom ?? 0;
+      const coursesTop = document.querySelector("#courses h2")?.getBoundingClientRect().top ?? 0;
+      return {
+        gap: coursesTop - paragraphBottom,
+        overflow: [...copy.querySelectorAll(".slogan-layer")].some(
+          (layer) => layer.scrollWidth > layer.clientWidth,
+        ),
+        rows: (heading?.getBoundingClientRect().height ?? 0) / lines,
+      };
+    });
+    expect(dimensions.gap).toBe(40);
+    expect(dimensions.overflow).toBe(false);
+    expect(Math.round(dimensions.rows)).toBe(3);
+  }
+});
+
+test("docking chat switches the hero to one column and closing it restores the illustration", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await mockChat(page);
+  await mockSiteData(page);
+  await page.goto("/");
+  const sheet = page.getByRole("img", { name: "Пример страницы конспекта" });
+  const description = page.locator("[data-home-introduction-copy] p");
+  await expect(sheet).toBeVisible();
+  await page.getByTitle("Чат с ИИ").click();
+  await expect(sheet).toBeHidden();
+  await expect(description).toHaveCSS("width", "560px");
+  await page.evaluate(() => {
+    document.documentElement.style.setProperty("--chat-preferred-width", "640px");
+  });
+  await expect(description).toHaveCSS("width", "560px");
+  await page.getByTitle("Чат с ИИ").click();
+  await expect(sheet).toBeVisible();
+});
 
 test("the desktop introduction starts at the top and keeps its layout while the slogan font loads", async ({
   page,
@@ -151,7 +205,7 @@ test("the desktop introduction starts at the top and keeps its layout while the 
 
   try {
     await page.goto("/", { waitUntil: "domcontentloaded" });
-    await expect(page.locator("h1 .slogan-layer")).toHaveCount(16);
+    await expect(page.locator("h1 .slogan-layer")).toHaveCount(17);
     const before = await metrics();
     expect(before.positions[0]).toBe(before.top);
     expect(before.positions[0]).toBe(before.positions[2]);
