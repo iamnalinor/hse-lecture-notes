@@ -170,3 +170,61 @@ test("the 404 fallback blocks an untrusted inline script", async ({ page }) => {
   await expect.poll(() => violations).toEqual(["script-src-elem"]);
   await expect(page.locator("html")).not.toHaveAttribute("data-injected");
 });
+
+test("SRI blocks a substituted entry script and leaves a copyable diagnostic", async ({
+  context,
+  page,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.route(/\/assets\/index-[\w-]+\.js$/u, async (route) => {
+    await route.fulfill({
+      contentType: "application/javascript",
+      body: 'document.documentElement.dataset.entrySubstituted = "yes"',
+    });
+  });
+  await page.goto(site);
+  const diagnostic = page.locator("[data-resource-diagnostic]");
+  await expect(diagnostic).toContainText(/Не удалось загрузить «.*\/assets\/index-/u);
+  await expect(diagnostic).not.toContainText("Нажми «Обновить»");
+  await expect(page.locator("html")).not.toHaveAttribute("data-entry-substituted", "yes");
+  await diagnostic.getByRole("button", { name: "Скопировать диагностику" }).click();
+  await expect(diagnostic).toContainText("Диагностика скопирована");
+  expect(await page.evaluate(async () => await globalThis.navigator.clipboard.readText())).toBe(
+    await diagnostic.locator("p").textContent(),
+  );
+});
+
+test("SRI blocks a substituted entry stylesheet", async ({ page }) => {
+  await page.route(/\/assets\/index-[\w-]+\.css$/u, async (route) => {
+    await route.fulfill({
+      contentType: "text/css",
+      body: "html { --substituted-css: yes; }",
+    });
+  });
+  await page.goto(site);
+  await expect(page.locator("[data-resource-diagnostic]")).toContainText(
+    /\/assets\/index-.*\.css/u,
+  );
+  expect(
+    await page
+      .locator("html")
+      .evaluate((element) => getComputedStyle(element).getPropertyValue("--substituted-css")),
+  ).toBe("");
+});
+
+test("the import map blocks a substituted lazy module", async ({ page }) => {
+  const lazyPage = /\/assets\/page-[\w-]+\.js$/u;
+  const intercepted = page.waitForRequest(lazyPage);
+  await page.route(lazyPage, async (route) => {
+    await route.fulfill({
+      contentType: "application/javascript",
+      body: 'document.documentElement.dataset.lazySubstituted = "yes"; export const Component = () => null;',
+    });
+  });
+  await page.goto(site);
+  await intercepted;
+  await expect(page.locator("[data-resource-diagnostic]")).toContainText(
+    "браузер не смог загрузить динамический модуль",
+  );
+  await expect(page.locator("html")).not.toHaveAttribute("data-lazy-substituted", "yes");
+});

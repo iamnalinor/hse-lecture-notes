@@ -60,12 +60,14 @@ async function mockContestHeader(page: Page, shouldHoldEntry = false, hasVariant
       }),
     );
   }, hasVariant);
-  await page.route(
-    /(?:\/wsproxy\/worker\.ts|\/assets\/worker-[^/]+\.js)(?:\?|$)/u,
-    async (route) => {
-      await route.fulfill({
-        contentType: "application/javascript",
-        body: `
+  await page
+    .context()
+    .route(
+      /(?:\/wsproxy\/worker\.ts|\/assets\/(?:bj\/)?worker-[^/]+\.js)(?:\?|$)/u,
+      async (route) => {
+        await route.fulfill({
+          contentType: "application/javascript",
+          body: `
         const name = "BJ Minimal";
         const id = 2;
         const login = ${hasVariant} ? "hse2611" : "test-account";
@@ -73,9 +75,13 @@ async function mockContestHeader(page: Page, shouldHoldEntry = false, hasVariant
         const replies = {
           "user-contests-json": { contests: [{ id, name }] },
           "enter-contest-json": { contest_id: id, SID: "cccccccccccccccc", EJSID: "dddddddddddddddd", user_id: 1, user_login: login, ...(${hasVariant} && { user_name: "Test Account" }) },
-          "contest-status-json": { contest: { id, name, is_started: true }, problems: ${hasVariant} ? [problem] : [] },
+          "contest-status-json": {
+            contest: { id, name, is_started: true },
+            problems: ${hasVariant} ? [problem] : [],
+            compilers: ${env["FRONTEND_UPDATE_FIXTURE"] === "1"} ? [{ id: 1, short_name: "gcc", long_name: "GNU C", src_sfx: ".c" }] : [],
+          },
           ...(${hasVariant} && {
-            "problem-status-json": { problem, problem_status: { is_viewable: true } },
+            "problem-status-json": { problem, problem_status: { is_viewable: true, is_submittable: ${env["FRONTEND_UPDATE_FIXTURE"] === "1"} } },
             "problem-statement-json": { problem, statement: "<p>Fixture statement</p>" },
             "list-runs-json": { runs: [] },
           }),
@@ -99,9 +105,9 @@ async function mockContestHeader(page: Page, shouldHoldEntry = false, hasVariant
           self.postMessage({ type: "response", id: data.id, status: 200, url: data.url, headers, body: new TextEncoder().encode(text).buffer });
         };
       `,
-      });
-    },
-  );
+        });
+      },
+    );
 }
 
 for (const { width, height, split } of [
@@ -332,3 +338,63 @@ test("the site mark leaves eJudge before the optional study plan arrives", async
   await page.goBack();
   await expect(page.getByRole("button", { name: "Войти", exact: true })).toBeVisible();
 });
+
+if (env["FRONTEND_UPDATE_FIXTURE"] === "1") {
+  test("an open workspace preserves its draft across two static deployments", async ({
+    context,
+    page,
+  }) => {
+    await mockContestHeader(page, false, true);
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.route("**/__fixture/contest-variant", async (route) => {
+      await route.fulfill({ status: 204 });
+    });
+    await page.goto("/ejudge/2");
+    const run = page.getByRole("button", { name: "Запустить", exact: true });
+    const output = page.getByRole("tabpanel", { name: "Вывод запуска" });
+    const editor = page.locator(".monaco-editor .view-lines").first();
+    const update = page.getByRole("button", { name: "Обновить", exact: true });
+    const diagnostic = page.locator("[data-resource-diagnostic]");
+    const code = '#include <stdio.h>\nint main(void) { puts("42"); }';
+    await page.getByLabel("Загрузить файл").setInputFiles({
+      name: "solution.c",
+      mimeType: "text/plain",
+      buffer: Buffer.from(code),
+    });
+    await expect(editor).toContainText('puts("42")');
+    await expect
+      .poll(
+        async () =>
+          await page.evaluate(() => globalThis.navigator.serviceWorker.controller !== null),
+      )
+      .toBe(true);
+    await page.getByRole("button", { name: "Добавить тест" }).click();
+    await run.click();
+    await expect(diagnostic).toContainText("«native.json» — запрос файла завершился с HTTP 404");
+    await expect(diagnostic).not.toContainText("Нажми «Обновить»");
+
+    expect((await page.request.post("/__fixture/deploy-b")).status()).toBe(204);
+    await page.evaluate(async () => {
+      const registration = await globalThis.navigator.serviceWorker.ready;
+      await registration.update();
+    });
+    await expect(update).toBeVisible({ timeout: 15_000 });
+    await run.click();
+    await expect(diagnostic).toContainText("HTTP 404");
+    await expect(diagnostic).toContainText("Нажми «Обновить» вверху страницы");
+    await expect(diagnostic).not.toContainText("test response");
+    await diagnostic.getByRole("button", { name: "Скопировать диагностику" }).click();
+    await expect(diagnostic).toContainText("Диагностика скопирована");
+    const text = await page.evaluate(async () => await globalThis.navigator.clipboard.readText());
+    expect(text).toContain("HTTP 404");
+    expect(text).not.toContain("test response");
+    expect(text).not.toContain("stdio");
+    await expect(editor).toContainText('puts("42")');
+    expect((await page.request.post("/__fixture/restore-runner")).status()).toBe(204);
+    await Promise.all([page.waitForEvent("load"), update.click()]);
+    await expect(editor).toContainText('puts("42")');
+    await run.click();
+    await expect(output).toContainText("42", { timeout: 30_000 });
+    await expect(diagnostic).toHaveCount(0);
+  });
+}

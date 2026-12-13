@@ -10,7 +10,7 @@
     "dev:contests": "bun scripts/dev-contests.ts",
     "assets:curl": "bun scripts/copy-curl-assets.ts",
     "assets:runner": "better-judge-runner copy-assets public/bj/runner",
-    "build": "bun run assets:curl && bun run assets:runner && vite build && vite build --ssr src/app/render-page.tsx --outDir .cache/ssr && bun scripts/spa-fallback.ts && bun scripts/build-sw.ts",
+    "build": "bun run assets:curl && bun run assets:runner && vite build && vite build --ssr src/app/render-page.tsx --outDir .cache/ssr && bun scripts/spa-fallback.ts && bun scripts/build-sw.ts && bun scripts/build-integrity.ts",
     "preview": "vite preview",
     "data:pull": "bun scripts/pull-data.ts",
     "lint": "bun run lint:format && bun run lint:eslint && bun run typecheck && bun run lint:knip && bun run lint:dup && bun run lint:arch",

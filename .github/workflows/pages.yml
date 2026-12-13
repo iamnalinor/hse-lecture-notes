@@ -12,91 +12,209 @@ on:
 
 permissions:
   contents: read
-  packages: read
-  actions: read
-  pages: write
-  id-token: write
 
-# Deploys never interleave and are never cancelled half-way.
+# Deploys and scheduled verification use the same queue.
 concurrency:
   group: pages
+  queue: max
   cancel-in-progress: false
 
 env:
   CI: 1
-  GH_TOKEN: ${{ github.token }}
 
 jobs:
   build:
     name: Build site
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    if: >-
+      github.repository == 'iamnalinor/hse-lecture-notes' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
+      packages: read
+      pages: read
+    outputs:
+      source: ${{ steps.source.outputs.sha }}
     steps:
-      - uses: actions/checkout@v7
+      - name: Validate source and notes run before checkout
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_SOURCE: ${{ github.event.workflow_run.head_sha || github.sha }}
+          NOTES_EVENT: ${{ github.event.workflow_run.id }}
+        run: |
+          repo="iamnalinor/hse-lecture-notes"
+          [[ "$EVENT_SOURCE" =~ ^[0-9a-f]{40}$ ]]
+          current="$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha)"
+          [[ "$EVENT_SOURCE" == "$current" ]] ||
+            { echo "::error::Selected source $EVENT_SOURCE has been superseded by main $current"; exit 1; }
+          notes="$NOTES_EVENT"
+          if [[ -z "$notes" ]]; then
+            notes="$(gh run list -R "$repo" --workflow build.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
+          fi
+          [[ "$notes" =~ ^[0-9]+$ ]]
+          notes_sha="$(gh api "repos/$repo/actions/runs/$notes" --jq '
+            select(.path == ".github/workflows/build.yml" and .head_branch == "main" and
+              .head_repository.full_name == "iamnalinor/hse-lecture-notes" and
+              .conclusion == "success") | .head_sha')"
+          [[ "$notes_sha" =~ ^[0-9a-f]{40}$ ]] ||
+            { echo "::error::Notes run $notes is not a successful Build notes run from main"; exit 1; }
+          if [[ -n "$NOTES_EVENT" && "$notes_sha" != "$EVENT_SOURCE" ]]; then
+            echo "::error::Triggered notes SHA $notes_sha does not match checkout $EVENT_SOURCE"
+            exit 1
+          fi
+          {
+            echo "sha=$EVENT_SOURCE"
+            echo "notes_run=$notes"
+            echo "notes_sha=$notes_sha"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-          # Full history, file contents on demand: sitemap lastmod and page dates come from git log.
+          ref: ${{ steps.source.outputs.sha }}
           fetch-depth: 0
           filter: blob:none
-      - uses: ./.github/actions/setup-web
+          persist-credentials: false
+      - name: Confirm actual checkout
+        env:
+          EXPECTED_SOURCE: ${{ steps.source.outputs.sha }}
+        run: |
+          actual="$(git rev-parse HEAD)"
+          [[ "$actual" == "$EXPECTED_SOURCE" ]] ||
+            { echo "::error::Expected checkout $EXPECTED_SOURCE, got $actual"; exit 1; }
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: web/.bun-version
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "24"
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
 
-      - name: Find the notes build to publish
-        id: notes
-        run: |
-          RUN_ID="${{ github.event.workflow_run.id }}"
-          if [ -z "$RUN_ID" ]; then
-            RUN_ID="$(gh run list --workflow "Build notes" --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
-          fi
-          test -n "$RUN_ID"
-          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+      - name: Verify the locked package before installing production dependencies
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+        run: bun scripts/frontend-integrity/install-package.ts "$RUNNER_TEMP/better-judge.json" "$RUNNER_TEMP/better-judge.sigstore.jsonl"
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: site-data
           path: web/public/data
-          run-id: ${{ steps.notes.outputs.run_id }}
+          run-id: ${{ steps.source.outputs.notes_run }}
           github-token: ${{ github.token }}
-
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: pdf
           path: web/public/pdf
-          run-id: ${{ steps.notes.outputs.run_id }}
+          run-id: ${{ steps.source.outputs.notes_run }}
           github-token: ${{ github.token }}
 
-      - name: Drop the review pages of the notes build (the site renders the fragments itself)
-        run: find web/public/data -name index.html -delete
+      - name: Check notes inputs and remove their review pages
+        run: |
+          test -s web/public/data/courses.json
+          test -s web/public/pdf/algebra_theory.pdf
+          find web/public/data -name index.html -delete
 
-      - uses: actions/configure-pages@v6
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
         id: pages
+
+      - name: Record actual source and workflow coordinates
+        env:
+          NOTES_RUN: ${{ steps.source.outputs.notes_run }}
+          NOTES_SHA: ${{ steps.source.outputs.notes_sha }}
+        run: bun scripts/frontend-integrity/write-build-info.ts "$RUNNER_TEMP/build-info.json" "$RUNNER_TEMP/better-judge.json"
 
       - name: Build
         working-directory: web
         env:
-          # "" on a custom domain (hse.nalinor.dev), "/<repo>" on <owner>.github.io/<repo>
           BASE_PATH: ${{ steps.pages.outputs.base_path }}/
           VITE_CHAT_API_URL: ${{ vars.VITE_CHAT_API_URL }}
           VITE_TURNSTILE_SITE_KEY: ${{ vars.VITE_TURNSTILE_SITE_KEY }}
           VITE_TELEGRAM_CLIENT_ID: ${{ vars.VITE_TELEGRAM_CLIENT_ID }}
+          FRONTEND_BJ_BUNDLE: ${{ runner.temp }}/better-judge.sigstore.jsonl
+          FRONTEND_BUILD_INFO: ${{ runner.temp }}/build-info.json
         run: bun run scripts/validate-chat-config.ts && bun run build
 
-      - uses: actions/upload-pages-artifact@v5
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
+          name: pages-build-${{ github.run_attempt }}
           path: web/dist
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  seal:
+    name: Attest the frontend checksums
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      attestations: write
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: pages-build-${{ github.run_attempt }}
+          path: dist
+
+      - name: Confirm the transferred build matches its checksums
+        working-directory: dist
+        run: sha256sum --check --strict --quiet SHA256SUMS
+
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        id: attest
+        with:
+          subject-path: dist/SHA256SUMS
+
+      - name: Include the signed evidence in the site
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: cp "$BUNDLE" dist/SHA256SUMS.sigstore.json
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: frontend-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            dist/SHA256SUMS
+            dist/SHA256SUMS.sigstore.json
+          if-no-files-found: error
+          retention-days: 90
+
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
+        with:
+          name: github-pages-${{ github.run_attempt }}
+          path: dist
 
   deploy:
     name: Deploy
-    needs: build
+    needs: [build, seal]
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/deploy-pages@v5
+      - name: Confirm the build still targets main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: ${{ needs.build.outputs.source }}
+        run: |
+          current="$(gh api repos/iamnalinor/hse-lecture-notes/git/ref/heads/main --jq .object.sha)"
+          [[ "$SOURCE" == "$current" ]] ||
+            { echo "::error::Queued build $SOURCE has been superseded by main $current"; exit 1; }
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
         id: deployment
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
 
       - name: Smoke test
         run: |
