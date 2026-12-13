@@ -5,6 +5,8 @@ import type { ChatMessage } from "#web/domain/chat/model.ts";
 import { fetchChatThread, type ThreadResponse } from "#web/api/chat/client.ts";
 import { readStoredAuth } from "#web/api/chat/storage.ts";
 
+import type { ThreadRequest } from "./thread-request.ts";
+
 import { useEarlierMessages } from "./use-earlier-messages.ts";
 import { useRunStatusPoller } from "./use-run-status.ts";
 import { useThreadHistory } from "./use-thread-history.ts";
@@ -139,16 +141,6 @@ const usePageRestore = (options: PageRestore) => {
 const runningId = (items: readonly ChatMessage[]) => {
   const last = items.at(-1);
   return last?.role === "assistant" && last.status === "running" ? last.runId : null;
-};
-
-/** A thread to put on screen; `id: null` is the new chat. */
-export type ThreadRequest = {
-  readonly id: null | string;
-  /**
-  The first opening of a visit. The server names the account's latest thread in every answer, and while an
-  answer in it is still running that thread takes the place of the new chat.
-  */
-  readonly isVisitStart: boolean;
 };
 
 const selectThread = (data: ThreadResponse, { id, isVisitStart }: ThreadRequest) => {

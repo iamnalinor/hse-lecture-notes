@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { fetchChatRunStatus } from "#web/api/chat/client.ts";
 import { nextRunPollDelayMs } from "#web/domain/chat/model.ts";
 
-import type { ThreadRequest } from "./use-thread-state.ts";
+import type { ThreadRequest } from "./thread-request.ts";
 
 type PollTarget = {
   readonly runId: null | string;
