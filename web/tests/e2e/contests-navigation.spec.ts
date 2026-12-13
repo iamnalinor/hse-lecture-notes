@@ -55,6 +55,7 @@ async function mockContestHeader(
     hasVariant = false,
     shouldHoldCatalog = false,
     shouldHoldEntry = false,
+    shouldHoldStatement = false,
     title = "BJ Minimal",
   } = {},
 ) {
@@ -101,6 +102,7 @@ async function mockContestHeader(
           const url = new URL(data.url);
           const action = new URLSearchParams(data.body === null ? "" : new TextDecoder().decode(data.body)).get("action");
           if (${shouldHoldEntry} && action === "enter-contest-json") await fetch("/__fixture/contest-entry");
+          if (${shouldHoldStatement} && action === "problem-statement-json") await fetch("/__fixture/contest-statement");
           if (${hasVariant} && url.pathname.startsWith("/hse/") && url.pathname !== "/hse/") {
             await fetch("/__fixture/contest-variant");
           }
@@ -122,6 +124,27 @@ async function mockContestHeader(
     );
 }
 
+const workspaceGeometry = async (page: Page, statement: string, tests: string) => {
+  // Read both boxes in the same animation frame. A section can be replaced during hydration.
+  const geometry = await page.waitForFunction(
+    (selectors) => {
+      const boxes = selectors.map((selector) => {
+        const rect = document.querySelector(selector)?.getBoundingClientRect();
+        return rect === undefined
+          ? null
+          : { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+      });
+      return boxes.every((box) => box !== null && box.width > 0 && box.height > 0) ? boxes : null;
+    },
+    [statement, tests],
+  );
+  try {
+    return await geometry.jsonValue();
+  } finally {
+    await geometry.dispose();
+  }
+};
+
 for (const { width, height, split } of [
   { width: 1440, height: 900, split: null },
   { width: 1440, height: 900, split: { listW: 288, stmtW: 502, bottomH: 240 } },
@@ -132,37 +155,46 @@ for (const { width, height, split } of [
     page,
   }) => {
     await page.setViewportSize({ width, height });
-    await mockContestHeader(page, { shouldHoldEntry: true });
+    await mockContestHeader(page, { shouldHoldEntry: true, shouldHoldStatement: true });
     if (split !== null) {
       await page.addInitScript((size) => {
         localStorage.setItem("bj:workspace-split", JSON.stringify(size));
       }, split);
     }
-    const release = Promise.withResolvers<boolean>();
+    const entering = Promise.withResolvers<boolean>();
+    const releaseEntry = Promise.withResolvers<boolean>();
+    const releaseStatement = Promise.withResolvers<boolean>();
     await page.route("**/__fixture/contest-entry", async (route) => {
-      await release.promise;
+      entering.resolve(true);
+      await releaseEntry.promise;
+      await route.fulfill({ status: 204 });
+    });
+    await page.route("**/__fixture/contest-statement", async (route) => {
+      await releaseStatement.promise;
       await route.fulfill({ status: 204 });
     });
     try {
       await page.goto("/ejudge/2");
-      const loading = page.getByRole("status", { name: "Загрузка условия" });
-      await expect(loading).toBeVisible();
-      const initialBox = await loading.boundingBox();
-      expect(initialBox).not.toBeNull();
-      const testsBox = await page
-        .locator("[data-contest-workspace-skeleton-editor] > :last-child")
-        .boundingBox();
-      expect(testsBox).not.toBeNull();
-      release.resolve(true);
-      const workspace = page.locator("article[data-bj-statement]");
-      await expect(workspace.getByRole("tab", { name: "Описание" })).toBeVisible();
-      await expect(workspace.getByRole("status", { name: "Загрузка условия" })).toBeVisible();
-      expect(await loading.boundingBox()).toEqual(initialBox);
-      expect(
-        await page.locator('[aria-label="Изменить высоту панели тестов"] + div').boundingBox(),
-      ).toEqual(testsBox);
+      await entering.promise;
+      const statement = '[role="status"][aria-label="Загрузка условия"]';
+      const initial = await workspaceGeometry(
+        page,
+        `[data-contest-workspace-skeleton] ${statement}`,
+        "[data-contest-workspace-skeleton-editor] > :last-child",
+      );
+      releaseEntry.resolve(true);
+      await expect(
+        page.locator("article[data-bj-statement]").getByRole("tab", { name: "Описание" }),
+      ).toBeVisible();
+      const mounted = await workspaceGeometry(
+        page,
+        `article[data-bj-statement] ${statement}`,
+        '[aria-label="Изменить высоту панели тестов"] + div',
+      );
+      expect(mounted).toEqual(initial);
     } finally {
-      release.resolve(true);
+      releaseEntry.resolve(true);
+      releaseStatement.resolve(true);
     }
   });
 }
