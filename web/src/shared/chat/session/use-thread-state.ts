@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChatMessage } from "#web/domain/chat/model.ts";
 
 import { fetchChatThread, type ThreadResponse } from "#web/api/chat/client.ts";
-import { readPageThread, readStoredAuth, savePageThread } from "#web/api/chat/storage.ts";
+import { readStoredAuth } from "#web/api/chat/storage.ts";
 
 import { useEarlierMessages } from "./use-earlier-messages.ts";
 import { useRunStatusPoller } from "./use-run-status.ts";
@@ -20,29 +20,42 @@ const readThread = async (threadId?: null | string): Promise<null | ThreadRespon
   }
 };
 
+/**
+The thread each account has shown in this page load. The chat mounts twice when the entry page is slow (the
+loading shell, then the page), and what the reader opened meanwhile stays on screen. A visit starts without
+one: the chat opens on a new chat, not on the account's last thread.
+*/
+const shownThreads = new Map<string, null | string>();
+
+/** For tests: each starts on a new chat. */
+export const forgetShownThreads = (): void => {
+  shownThreads.clear();
+};
+
+const hasIdentity = (isConfigured: boolean): boolean =>
+  isConfigured && readStoredAuth().browserToken !== null;
+
 const usePageState = (pageKey: string, isConfigured: boolean, isOpen: boolean) => {
   const [threadId, setThreadId] = useState<null | string>(() =>
-    isConfigured && readStoredAuth().browserToken !== null ? readPageThread(pageKey) : null,
+    hasIdentity(isConfigured) ? (shownThreads.get(pageKey) ?? null) : null,
   );
   const [messages, setMessages] = useState<readonly ChatMessage[]>([]);
   const [isStreaming, setIsStreaming] = useState(false);
-  const [isThreadLoading, setIsThreadLoading] = useState(
-    () => isConfigured && readStoredAuth().browserToken !== null,
-  );
+  const [isThreadLoading, setIsThreadLoading] = useState(() => hasIdentity(isConfigured));
 
   const [isThreadFailed, setIsThreadFailed] = useState(false);
   const [pollRunId, setPollRunId] = useState<null | string>(null);
   const [currentKey, setCurrentKey] = useState(pageKey);
   if (!isOpen && !isStreaming && currentKey !== pageKey) {
     setCurrentKey(pageKey);
-    setThreadId(null);
+    setThreadId(shownThreads.get(pageKey) ?? null);
     setMessages([]);
     setPollRunId(null);
-    setIsThreadLoading(isConfigured && readStoredAuth().browserToken !== null);
+    setIsThreadLoading(hasIdentity(isConfigured));
   }
   const setActiveThreadId = useCallback(
     (id: null | string) => {
-      savePageThread(currentKey, id);
+      shownThreads.set(currentKey, id);
       setThreadId(id);
     },
     [currentKey],
@@ -71,7 +84,7 @@ type PageRestore = {
   isConfigured: boolean;
   requestRef: React.RefObject<number>;
   invalidateLoad: () => void;
-  showThread: (id: null | string) => Promise<ThreadLoadResult>;
+  showThread: (request: ThreadRequest) => Promise<ThreadLoadResult>;
 };
 const usePageRestore = (options: PageRestore) => {
   const {
@@ -101,9 +114,11 @@ const usePageRestore = (options: PageRestore) => {
       if (generation !== requestRef.current) {
         return;
       }
-      const status = await showThread(
-        preferredThreadId === undefined ? readPageThread(currentKey) : preferredThreadId,
-      );
+      const isVisitStart = preferredThreadId === undefined && !shownThreads.has(currentKey);
+      const status = await showThread({
+        id: preferredThreadId ?? shownThreads.get(currentKey) ?? null,
+        isVisitStart,
+      });
       if (status === "loaded" && generation + 1 === requestRef.current) {
         loadedPageRef.current = currentKey;
       }
@@ -121,15 +136,28 @@ const usePageRestore = (options: PageRestore) => {
   useEffect(() => invalidateLoad, [currentKey, invalidateLoad]);
 };
 
-const selectThread = (data: ThreadResponse, id?: null | string) => {
-  const selected = data.thread?.id === id ? data.thread : null;
-  const items = selected?.messages ?? [];
-  return { selected, items, run: runningId(items) };
-};
-
 const runningId = (items: readonly ChatMessage[]) => {
   const last = items.at(-1);
   return last?.role === "assistant" && last.status === "running" ? last.runId : null;
+};
+
+/** A thread to put on screen; `id: null` is the new chat. */
+export type ThreadRequest = {
+  readonly id: null | string;
+  /**
+  The first opening of a visit. The server names the account's latest thread in every answer, and while an
+  answer in it is still running that thread takes the place of the new chat.
+  */
+  readonly isVisitStart: boolean;
+};
+
+const selectThread = (data: ThreadResponse, { id, isVisitStart }: ThreadRequest) => {
+  const latest = data.thread;
+  const latestRun = latest === null ? null : runningId(latest.messages);
+  const isAnswering = isVisitStart && id === null && latestRun !== null;
+  const selected = latest !== null && (isAnswering || latest.id === id) ? latest : null;
+  const items = selected?.messages ?? [];
+  return { selected, items, run: runningId(items) };
 };
 
 /** Puts a loaded page on screen: the thread, its history list and whether a run is still going. */
@@ -140,8 +168,8 @@ const useApplyPage = (
 ) => {
   const { setActiveThreadId, setMessages, setIsStreaming, setPollRunId } = page;
   return useCallback(
-    (data: ThreadResponse, requestedThreadId?: null | string) => {
-      const { selected, items, run } = selectThread(data, requestedThreadId);
+    (data: ThreadResponse, request: ThreadRequest) => {
+      const { selected, items, run } = selectThread(data, request);
       replacePage({ ...data, thread: selected });
       setActiveThreadId(selected?.id ?? null);
       setMessages(items);
@@ -160,16 +188,16 @@ cursor are dropped (a run in it goes on at the server and shows up again when th
 so the new thread, even one that fails to load, never inherits a stream that is no longer attached.
 */
 const useThreadView = (
-  loadThread: (id: null | string) => Promise<ThreadLoadResult>,
+  loadThread: (request: ThreadRequest) => Promise<ThreadLoadResult>,
   page: ReturnType<typeof usePageState>,
   setCursor: ReturnType<typeof useEarlierMessages>["setCursor"],
 ) => {
   const { setActiveThreadId, setMessages, setIsStreaming, setPollRunId, setIsThreadFailed } = page;
-  const requestedRef = useRef<null | string>(null);
+  const requestedRef = useRef<ThreadRequest>({ id: null, isVisitStart: false });
   const showThread = useCallback(
-    async (threadId: null | string): Promise<ThreadLoadResult> => {
-      requestedRef.current = threadId;
-      const result = await loadThread(threadId);
+    async (request: ThreadRequest): Promise<ThreadLoadResult> => {
+      requestedRef.current = request;
+      const result = await loadThread(request);
       if (result !== "superseded") {
         setIsThreadFailed(result === "unavailable");
       }
@@ -187,7 +215,7 @@ const useThreadView = (
       setCursor(null);
       setIsStreaming(false);
       setPollRunId(null);
-      void showThread(threadId);
+      void showThread({ id: threadId, isVisitStart: false });
     },
     [setActiveThreadId, setCursor, setIsStreaming, setMessages, setPollRunId, showThread],
   );
@@ -212,12 +240,12 @@ const useThreadRequests = (
   }, [cancelEarlier, setIsThreadFailed, setIsThreadLoading]);
   const applyPage = useApplyPage(page, history.replacePage, setCursor);
   const loadThread = useCallback(
-    async (requestedThreadId?: null | string, isBackground = false): Promise<ThreadLoadResult> => {
+    async (target: ThreadRequest, isBackground = false): Promise<ThreadLoadResult> => {
       const request = ++requestRef.current;
       cancelEarlier();
       setIsThreadLoading(!isBackground);
       setIsThreadFailed(false);
-      const data = await readThread(requestedThreadId);
+      const data = await readThread(target.id);
       if (request !== requestRef.current) {
         if (
           data !== null &&
@@ -232,7 +260,7 @@ const useThreadRequests = (
       if (data === null) {
         return "unavailable";
       }
-      applyPage(data, requestedThreadId);
+      applyPage(data, target);
       return "loaded";
     },
     [applyPage, cancelEarlier, mergeList, setIsThreadFailed, setIsThreadLoading],

@@ -1,8 +1,9 @@
-import type { Cookie, Page } from "@playwright/test";
+import { type Cookie, expect, type Locator, type Page } from "@playwright/test";
 
 import { mockMessageStream } from "./chat-stream.ts";
 
 export const suggestion = "Какие правила блокирующего экзамена по алгебре?";
+export const userQuestion = "Почему так?";
 const now = Date.now();
 const user = {
   id: "u",
@@ -10,7 +11,7 @@ const user = {
   role: "user",
   status: "done",
   page: { course: "", docId: "" },
-  contentTex: "Почему так?",
+  contentTex: userQuestion,
   quote: null,
   steps: [],
   runId: "r",
@@ -41,6 +42,19 @@ export const relayCookie = {
   value: "allowance-e2e",
 };
 const RELAY_API = "http://127.0.0.1:8787";
+
+/** A visit opens a new chat; the saved conversation is one click away, in history. */
+export const openSavedChat = async (page: Page): Promise<Locator> => {
+  await page.getByTitle("Чат с ИИ").click();
+  const input = page.getByRole("textbox", { name: "Сообщение в чат" });
+  await expect(input).toBeVisible();
+  await page.getByRole("button", { name: "История чатов" }).click();
+  await page
+    .getByRole("group", { name: "История чатов" })
+    .getByRole("button", { name: thread.generatedTitle })
+    .click();
+  return input;
+};
 
 /** Real browser/UI and HTTP streaming; external authentication/model services are deterministic fixtures. */
 export const mockChat = async (
@@ -80,7 +94,6 @@ export const mockChat = async (
         allowanceExpiresAt: Date.now() + 3_600_000,
       }),
     );
-    localStorage.setItem("hse_chat_thread:1", "t");
   }, hasAccount);
   await page.route("http://127.0.0.1:8787/**", async (route) => {
     const request = route.request();

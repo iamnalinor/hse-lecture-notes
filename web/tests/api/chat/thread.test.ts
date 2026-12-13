@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 
 import { fetchChatThread } from "#web/api/chat/client.ts";
-import { readPageThread, readStoredAuth, savePageThread } from "#web/api/chat/storage.ts";
+import { readStoredAuth } from "#web/api/chat/storage.ts";
 
 import { seedChatAuth } from "../../support/chat-auth.ts";
 
@@ -28,16 +28,14 @@ it("reads history again with renewed credentials for the same account", async ()
   expect(new Headers(fetcher.mock.calls[1]?.[1]?.headers).get("X-Session-Token")).toBe("renewed");
 });
 
-it("ends an expired session while preserving the account's selected thread", async () => {
+it("ends an expired session on a history read", async () => {
   seedChatAuth(identity);
-  savePageThread("1", "chosen");
   vi.stubGlobal(
     "fetch",
     vi.fn().mockResolvedValue(Response.json({ code: "session_expired" }, { status: 401 })),
   );
   expect(await fetchChatThread("chosen")).toBeNull();
   expect(readStoredAuth().sessionToken).toBeNull();
-  expect(readPageThread("1")).toBe("chosen");
 });
 
 it("discards a response after a different account signs in without retrying its thread ID", async () => {
