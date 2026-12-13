@@ -70,11 +70,11 @@ export const hsePageFailure = (
   if (!(error instanceof HsePageHttpError)) {
     return hseTransportError(failure, meta, error);
   }
-  return providerError(failure, meta.cause, {
+  const wrapped = providerError(failure, meta.cause, {
     httpStatus: error.status,
     requestDiagnostic: { resource: error.url, operation: meta.operation, status: error.status },
-    ...(error.retryAt !== undefined && { retryAt: error.retryAt }),
   });
+  return error.retryAt === undefined ? wrapped : Object.assign(wrapped, { retryAt: error.retryAt });
 };
 
 const readGroupPage = async (context: AdapterContext, path: string, signal: AbortSignal) => {
