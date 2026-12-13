@@ -4,21 +4,9 @@ import { isProviderError } from "@iamnalinor/better-judge/contract";
 
 const diagnosticEvent = "hln:resource-diagnostic";
 
-// Only the runner's display-safe intended asset diagnostics, with a constrained basename.
-// Do not forward the underlying Error, its cause, or the user's source and output.
-const resource = /^«[\w.+-]{1,160}» — (.+)$/u;
-const details = [
-  /^запрос файла завершился с HTTP [1-5]\d\d$/u,
-  /^сбой (?:запроса файла|чтения ответа \(HTTP [1-5]\d\d\))(?: \((?:Failed to fetch|Load failed|NetworkError when attempting to fetch resource\.|network error|Connection interrupted|unexpected redirect)\))?$/u,
-  /^при чтении превышен допустимый размер файла(?: \(HTTP [1-5]\d\d\))?$/u,
-  /^(?:контрольная сумма SHA-256 не совпала|не удалось распаковать gzip)$/u,
-  /^некорректный (?:JSON при чтении|формат) списка файлов$/u,
-  /^в списке отсутствуют обязательные файлы \([\w., -]+\)$/u,
-];
-const isAssetFailure = (message: string): boolean => {
-  const detail = resource.exec(message)?.[1];
-  return detail !== undefined && details.some((pattern) => pattern.test(detail));
-};
+// Forward any runner asset diagnostic («filename» — reason) without dropping unknown browser/network errors.
+const resource = /^«[\w.+-]{1,160}» — \S/u;
+const isAssetFailure = (message: string): boolean => resource.test(message);
 
 export const runnerWithDiagnostics = (runner: LocalRunner): LocalRunner => ({
   ...runner,

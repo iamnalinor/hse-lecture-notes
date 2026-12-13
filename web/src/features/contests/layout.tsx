@@ -1,9 +1,10 @@
 import {
   Button,
   ContestAppProvider,
+  ERROR_PAGE_LAYOUT,
   ErrorPanel,
-  LAYOUT_PAGE,
   preloadMonaco,
+  RetryButton,
   Toaster,
   useAccountUser,
 } from "@iamnalinor/better-judge/ui";
@@ -16,7 +17,6 @@ import { warmupChatWidgets } from "#web/api/chat/widgets.ts";
 import { isCredentialField } from "#web/domain/credential-redaction.ts";
 import { paths } from "#web/domain/paths.ts";
 import { captchaHooks } from "#web/shared/captcha/captcha-hooks.ts";
-import { RotateCwIcon } from "#web/shared/ui/icons.tsx";
 
 import { contestRouter, getContestRuntime } from "./app.ts";
 import { ContestEntrySkeleton } from "./entry-loading.tsx";
@@ -99,20 +99,18 @@ export const Component = () => {
   }, [runtime, attempt]);
   if (restore.phase === "failed") {
     return (
-      <main className={LAYOUT_PAGE}>
+      <main className={ERROR_PAGE_LAYOUT}>
         <ErrorPanel
           actions={
             <>
-              <Button
+              <RetryButton
+                {...(restore.retryAt !== undefined && { retryAt: restore.retryAt })}
                 onClick={() => {
                   setRestore({ phase: "loading" });
                   setAttempt((value) => value + 1);
                 }}
                 variant="secondary"
-              >
-                <RotateCwIcon />
-                Повторить
-              </Button>
+              />
               <Button
                 onClick={async () => {
                   await navigate(restoreLoginUrl(location), { replace: true });
