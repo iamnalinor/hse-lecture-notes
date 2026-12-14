@@ -1,6 +1,5 @@
 import { expect, test } from "@playwright/test";
 
-import { mockSiteData } from "../support/site-data.ts";
 import { lecturePath, mockLectureData } from "./support/lecture-fixtures.ts";
 import { previewUrl } from "./support/ports.ts";
 
@@ -11,7 +10,7 @@ assets in `bj/runner/` and `bj/curl/`. Nothing of the reader's first download ma
 const BETTER_JUDGE_RESOURCE = /\/assets\/bj\/|\/bj\/(?:runner|curl)\/|libcurl|monaco/u;
 
 test.describe("a lecture page keeps Better Judge out of its requests", () => {
-  // The worker is not registered in the dev server; the checks below run against the production preview.
+  // The production preview serves the split `assets/bj/` chunks; the dev server does not.
   test.use({ serviceWorkers: "block" });
 
   test("every request of an open lecture is Better Judge free", async ({ page }) => {
@@ -19,9 +18,8 @@ test.describe("a lecture page keeps Better Judge out of its requests", () => {
     page.on("request", (request) => {
       requested.push(request.url());
     });
-    await mockSiteData(page);
     await mockLectureData(page);
-    await page.goto(lecturePath);
+    await page.goto(`${previewUrl}${lecturePath}`);
     await expect(page.getByRole("heading", { name: "Живая лекция" })).toBeVisible();
     expect(requested).not.toEqual([]);
     const leaked = requested.filter((url) => BETTER_JUDGE_RESOURCE.test(url));

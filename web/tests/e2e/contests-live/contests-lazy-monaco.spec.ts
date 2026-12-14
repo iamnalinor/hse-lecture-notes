@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { mockSiteData } from "../support/site-data.ts";
+import { previewUrl } from "./support/ports.ts";
 
 /**
 Better Judge and Monaco ship only in the `assets/bj/` directory (`vite.config.ts` keeps the directory name
@@ -20,7 +21,7 @@ test.describe(() => {
     });
     await mockSiteData(page);
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.goto("/");
+    await page.goto(`${previewUrl}/`);
     const entry = page.locator("[data-contests-link]");
     await expect(entry).toBeVisible();
     const beforeHover = requested.filter((url) => BETTER_JUDGE_CHUNK.test(url));

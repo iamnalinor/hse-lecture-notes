@@ -4,14 +4,24 @@ import { loginContestAccount } from "./support/login.ts";
 import { runSync } from "./support/processes.ts";
 import { seedContest } from "./support/seed.ts";
 
-const ejudgeAccessLog = (): string =>
+const ejudgeHseRequestCount = (): number => {
   // The container logs every request line to stdout (query strings omitted by its log filter).
-  runSync({ args: ["logs", "hse-contests-ejudge"], command: "docker", cwd: process.cwd() }).out;
+  const logs = runSync({
+    args: ["logs", "hse-contests-ejudge"],
+    command: "docker",
+    cwd: process.cwd(),
+  });
+  if (!logs.isOk) {
+    throw new Error(`docker logs hse-contests-ejudge failed: ${logs.out}`);
+  }
+  return logs.out.split("GET /hse/").length - 1;
+};
 
 test("the HSE adapter tries /hse/ on the stand origin and falls back without breaking the screen", async ({
   page,
 }) => {
   test.setTimeout(180_000);
+  const hseRequestsBefore = ejudgeHseRequestCount();
   const adapterWarnings: string[] = [];
   page.on("console", (message) => {
     if (message.type() === "warning") {
@@ -29,7 +39,7 @@ test("the HSE adapter tries /hse/ on the stand origin and falls back without bre
       timeout: 30_000,
     })
     .toBe(true);
-  expect(ejudgeAccessLog()).toContain("GET /hse/");
+  expect(ejudgeHseRequestCount()).toBeGreaterThan(hseRequestsBefore);
 
   // The fallback: the native title and every seeded problem, with no error screen in between.
   await expect(

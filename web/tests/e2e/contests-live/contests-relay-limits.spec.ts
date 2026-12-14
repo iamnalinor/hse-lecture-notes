@@ -214,6 +214,16 @@ test("exhausting the per-browser relay budget surfaces a concrete refusal in the
     .map((item) => `${item.name}=${item.value}`)
     .join("; ");
   expect(cookie).toContain("hse_allowance=");
+
+  // Miniflare's local rate limiter resets on wall-clock 60 s minute boundaries: if too little time
+  // remains in the current bucket, wait for the next one so the reload stays in the exhausted bucket.
+  const msIntoWindow = Date.now() % 60_000;
+  if (msIntoWindow > 45_000) {
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 60_000 - msIntoWindow + 200);
+    });
+  }
+
   let openCount = 0;
   let isRefused = false;
   for (let tried = 0; !isRefused && tried < limit + 5; tried += 1) {

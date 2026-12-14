@@ -3,9 +3,9 @@ import { expect, test } from "@playwright/test";
 import { loginContestAccount } from "./support/login.ts";
 import { seedContest } from "./support/seed.ts";
 
-// The seeded solution for problem A ("A+B"): the same source the Better Judge stand tests submit.
-const SOLUTION_C =
-  '#include <stdio.h>\nint main(void) { int a, b; scanf("%d%d", &a, &b); printf("%d\\n", a + b); }';
+// The seeded solution for problem A ("A+B"): a per-run comment avoids ERR_DUPLICATE_SUBMIT on reused stands or retries.
+const makeSolutionC = (): string =>
+  `/* e2e-${String(Date.now())} */\n#include <stdio.h>\nint main(void) { int a, b; scanf("%d%d", &a, &b); printf("%d\\n", a + b); }`;
 
 test("bj-alice signs in, opens a seeded task and gets the OK verdict without a reload", async ({
   page,
@@ -48,16 +48,28 @@ test("bj-alice signs in, opens a seeded task and gets the OK verdict without a r
 
   const editor = page.locator(".monaco-editor .view-lines");
   await expect(editor).toBeVisible({ timeout: 60_000 });
+
+  // Read the run count before submitting so a reused stand or CI retry cannot pass on a stale verdict.
+  const runsTab = page.getByRole("tab", { name: /Посылки/u });
+  const runsCount = async (): Promise<number> => {
+    const label = (await runsTab.innerText()).trim();
+    const match = /\d+/u.exec(label);
+    return match === null ? 0 : Number(match[0]);
+  };
+  const runsBefore = await runsCount();
+  await runsTab.click();
+  const runsPanel = page.getByRole("tabpanel", { name: /Посылки/u });
+  await expect(runsPanel).toBeVisible({ timeout: 30_000 });
+
   await editor.click();
   // The editor may hold a template or a draft: replace its whole content with the seeded solution.
   await page.keyboard.press("ControlOrMeta+a");
-  await page.keyboard.insertText(SOLUTION_C);
+  await page.keyboard.insertText(makeSolutionC());
 
   await page.getByRole("button", { name: "Отправить", exact: true }).click();
 
-  // eJudge judges through the relay; the verdict arrives in the open page, no reload in between.
-  await page.getByRole("tab", { name: /Посылки/u }).click();
-  const runsPanel = page.getByRole("tabpanel", { name: /Посылки/u });
+  // eJudge judges through the relay; the new run and its OK verdict arrive in the open page, no reload in between.
+  await expect.poll(runsCount, { timeout: 60_000 }).toBe(runsBefore + 1);
   await expect(runsPanel.getByText("OK", { exact: true }).first()).toBeVisible({
     timeout: 120_000,
   });

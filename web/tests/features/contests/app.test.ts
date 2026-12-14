@@ -10,6 +10,7 @@ describe("the contests app's adapter entry", () => {
   it("without a stand origin keeps the adapter exactly as before", () => {
     const hse = createHseAdapter();
     expect(hseAdapterEntry(hse, undefined)).toBe(hse);
+    expect(hseAdapterEntry(hse, "")).toBe(hse);
   });
 
   it("on the stand drops the strict catalog and keeps the graceful paths", () => {

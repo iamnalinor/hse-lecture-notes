@@ -1,6 +1,6 @@
 /* eslint-disable security/detect-non-literal-fs-filename -- opens log files under .cache/ for spawned processes */
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, openSync } from "node:fs";
+import { closeSync, mkdirSync, openSync } from "node:fs";
 import path from "node:path";
 import { env } from "node:process";
 import { fileURLToPath } from "node:url";
@@ -48,17 +48,30 @@ export type SpawnSpec = {
 export const spawnDetached = (spec: SpawnSpec): number => {
   mkdirSync(processLogsDir, { recursive: true });
   const log = openSync(path.join(processLogsDir, `${spec.log}.log`), "w");
-  const child = spawn(spec.command, spec.args, {
-    cwd: spec.cwd,
-    detached: true,
-    env: { ...process.env, ...spec.vars },
-    stdio: ["ignore", log, log],
-  });
-  child.unref();
-  if (child.pid === undefined) {
-    throw new Error(`${spec.command} did not start`);
+  try {
+    const child = spawn(spec.command, spec.args, {
+      cwd: spec.cwd,
+      detached: true,
+      env: { ...process.env, ...spec.vars },
+      stdio: ["ignore", log, log],
+    });
+    child.unref();
+    if (child.pid === undefined) {
+      throw new Error(`${spec.command} did not start`);
+    }
+    return child.pid;
+  } finally {
+    closeSync(log);
   }
-  return child.pid;
+};
+
+export const isProcessAlive = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
 };
 
 export const stopTree = (pid: number): void => {

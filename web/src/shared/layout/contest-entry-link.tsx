@@ -8,12 +8,21 @@ only ever pulls the Monaco chunk, so the notes' entry chunk carries none of it (
 the line). The dynamic import is what keeps it out of the entry chunk.
 */
 const preloadContestEditor = async (): Promise<void> => {
-  const monaco = await import("@iamnalinor/better-judge/ui/monaco-preload");
-  monaco.preloadMonaco();
+  try {
+    const monaco = await import("@iamnalinor/better-judge/ui/monaco-preload");
+    monaco.preloadMonaco();
+  } catch {
+    // Best-effort preload: offline or transient fetch failures are retried when entering contests.
+  }
 };
 
 /** Commit the contest loading screen with the address when leaving a notes page. */
-export const ContestEntryLink = (props: Omit<LinkProps, "onClick" | "target" | "to">) => {
+export const ContestEntryLink = ({
+  onFocus,
+  onPointerEnter,
+  onTouchStart,
+  ...props
+}: Omit<LinkProps, "onClick" | "target" | "to">) => {
   const navigate = useNavigate();
   const to = paths.contests();
   return (
@@ -33,13 +42,16 @@ export const ContestEntryLink = (props: Omit<LinkProps, "onClick" | "target" | "
         event.preventDefault();
         void navigate(to, { flushSync: true });
       }}
-      onFocus={() => {
+      onFocus={(event) => {
+        onFocus?.(event);
         void preloadContestEditor();
       }}
-      onPointerEnter={() => {
+      onPointerEnter={(event) => {
+        onPointerEnter?.(event);
         void preloadContestEditor();
       }}
-      onTouchStart={() => {
+      onTouchStart={(event) => {
+        onTouchStart?.(event);
         void preloadContestEditor();
       }}
       to={to}

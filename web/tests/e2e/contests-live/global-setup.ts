@@ -1,12 +1,19 @@
 /* eslint-disable import-x/no-default-export -- Playwright loads the setup as a default export */
 /* eslint-disable security/detect-non-literal-fs-filename -- checks the build output and writes the pid state under .cache/ */
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { env } from "node:process";
 import { fileURLToPath } from "node:url";
 
 import { ejudgePort, previewPort, previewUrl, siteUrl } from "./support/ports.ts";
-import { isHttpOk, runSync, spawnDetached, waitUntil } from "./support/processes.ts";
+import {
+  isHttpOk,
+  isProcessAlive,
+  runSync,
+  spawnDetached,
+  stopTree,
+  waitUntil,
+} from "./support/processes.ts";
 
 const webDir = fileURLToPath(new URL("../../../", import.meta.url));
 const stateDir = path.join(webDir, ".cache", "contests-e2e");
@@ -97,33 +104,47 @@ const ensureStand = async (started: StartedEntry[]): Promise<void> => {
         "stop it (`bun run dev:contests down` from its checkout) so the tests can raise a fresh one",
     );
   }
-  started.push({
-    kind: "stand",
-    pid: spawnDetached({
-      args: ["run", "dev:contests"],
-      command: "bun",
-      cwd: webDir,
-      log: "stand",
-      vars: { STAND_EJUDGE_PORT: String(ejudgePort), STAND_EJUDGE_IMAGE: standImage() },
-    }),
+  const standPid = spawnDetached({
+    args: ["run", "dev:contests"],
+    command: "bun",
+    cwd: webDir,
+    log: "stand",
+    vars: { STAND_EJUDGE_PORT: String(ejudgePort), STAND_EJUDGE_IMAGE: standImage() },
   });
+  started.push({ kind: "stand", pid: standPid });
   // The stand script exits once docker eJudge, the relay Worker and the site are all up.
-  await waitUntil("the contests stand", () => isHttpOk(siteUrl), 300);
+  const standState = { exitedEarly: false };
+  await waitUntil(
+    "the contests stand",
+    async () => {
+      if (await isHttpOk(siteUrl)) {
+        return true;
+      }
+      if (!isProcessAlive(standPid)) {
+        if (await isHttpOk(siteUrl)) {
+          return true;
+        }
+        standState.exitedEarly = true;
+        return true;
+      }
+      return false;
+    },
+    300,
+  );
+  if (!standState.exitedEarly) {
+    return;
+  }
+  const logPath = path.join(stateDir, "stand.log");
+  const tail = existsSync(logPath) ? readFileSync(logPath, "utf8").slice(-4000) : "";
+  throw new Error(`bun run dev:contests exited before the stand came up:\n${tail}`);
 };
 
 const stopStarted = (started: StartedEntry[]): void => {
+  for (const entry of started) {
+    stopTree(entry.pid);
+  }
   if (started.some((entry) => entry.kind === "stand")) {
     runSync({ args: ["run", "dev:contests", "down"], command: "bun", cwd: webDir });
-  }
-  for (const entry of started) {
-    if (entry.kind !== "preview") {
-      continue;
-    }
-    try {
-      process.kill(-entry.pid, "SIGTERM");
-    } catch {
-      // already gone
-    }
   }
 };
 

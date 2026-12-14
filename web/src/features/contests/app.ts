@@ -104,7 +104,11 @@ build`): the adapter then matches the stand origin and runs its HSE reads and gr
 Docker seed. Production never sets the variable, so a production bundle keeps `undefined` and the wiring below
 is exactly what it has always been. The instance stays `contest.solutions` in every build (`contestInstance`).
 */
-const standTestOrigin: string | undefined = import.meta.env.VITE_CONTESTS_EJUDGE_ORIGIN;
+const rawStandTestOrigin: string | undefined = import.meta.env.VITE_CONTESTS_EJUDGE_ORIGIN;
+const standTestOrigin: string | undefined =
+  rawStandTestOrigin === undefined || rawStandTestOrigin.trim() === ""
+    ? undefined
+    : rawStandTestOrigin;
 
 /**
 exactOptionalPropertyTypes forbids `catalog: undefined`, so the stand entry drops the strict catalog property:
@@ -113,7 +117,7 @@ the stand has no `/hse/` pages behind the relay and it would refuse every sign-i
 panel. Without a test origin the adapter goes in unchanged.
 */
 export const hseAdapterEntry = (hse: SiteAdapter, testOrigin: string | undefined): SiteAdapter => {
-  if (testOrigin === undefined) {
+  if (testOrigin === undefined || testOrigin.trim() === "") {
     return hse;
   }
   const { catalog: _catalog, ...entry } = hse;
