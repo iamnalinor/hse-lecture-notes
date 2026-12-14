@@ -37,7 +37,7 @@ const Into = ({
 const TABS_PHONE = "shrink-0 sm:-ml-3";
 const TABS_WIDE = "@3xl:col-start-2 @3xl:row-start-1";
 
-/** Extracts the contest id from `/ejudge/contest/<id>/…`. */
+/** Extracts the contest id from `/ejudge/contests/<id>/…`. */
 export const contestIdOf = (pathname: string): string | undefined => {
   const parsed = parseContestPath(pathname, contestRouter.basePath);
   return "contestId" in parsed ? parsed.contestId : undefined;

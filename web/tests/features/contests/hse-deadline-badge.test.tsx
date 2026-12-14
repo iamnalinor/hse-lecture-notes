@@ -63,7 +63,7 @@ test("transitions live from the standard deadline badge to 0.75x and 0.5x withou
 
   try {
     render(
-      <MemoryRouter initialEntries={["/ejudge/contest/840/problem/1"]}>
+      <MemoryRouter initialEntries={["/ejudge/contests/840/problem/1"]}>
         <ContestAppProvider app={app} router={reactRouterAdapter()}>
           <DeadlineBadge contestId="840" />
         </ContestAppProvider>

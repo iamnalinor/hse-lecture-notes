@@ -1,5 +1,6 @@
 import type { RouteObject } from "react-router";
 
+import { CONTEST_ROUTE_PATTERNS } from "@better-judge/ui";
 import { type ComponentType, createElement, lazy } from "react";
 
 import type * as ContestScreens from "./screens.tsx";
@@ -32,10 +33,10 @@ const screen = (pick: Screen) => {
 export const contestScreens = (): RouteObject[] => [
   { index: true, Component: screen("ContestsView") },
   { Component: screen("LoginView"), path: "login" },
-  { Component: screen("ProblemWorkspace"), path: "contest/:contestId" },
-  { Component: screen("ProblemWorkspace"), path: "contest/:contestId/problem/:problemId?" },
-  { Component: screen("RunsView"), path: "contest/:contestId/runs" },
-  { Component: screen("RunDetailView"), path: "contest/:contestId/runs/:runId" },
-  { Component: screen("StandingsView"), path: "contest/:contestId/standings" },
+  { Component: screen("ProblemWorkspace"), path: CONTEST_ROUTE_PATTERNS.contest },
+  { Component: screen("ProblemWorkspace"), path: CONTEST_ROUTE_PATTERNS.problem },
+  { Component: screen("RunsView"), path: CONTEST_ROUTE_PATTERNS.runs },
+  { Component: screen("RunDetailView"), path: CONTEST_ROUTE_PATTERNS.run },
+  { Component: screen("StandingsView"), path: CONTEST_ROUTE_PATTERNS.standings },
   { Component: screen("NotFoundView"), path: "*" },
 ];
