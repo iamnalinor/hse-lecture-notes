@@ -128,7 +128,8 @@ const spawnDetached = (spec: Spawn): number => {
 };
 
 const standConfig = (): string => {
-  const config = path.join(STATE, "wrangler.stand.jsonc");
+  // Next to wrangler.jsonc: wrangler resolves `main` relative to the config file.
+  const config = path.join(BACKEND, "wrangler.stand.jsonc");
   const source = readFileSync(path.join(BACKEND, "wrangler.jsonc"), "utf8");
   writeFileSync(config, source.replaceAll(/"limit": \d+/gu, '"limit": 1000'));
   return config;
