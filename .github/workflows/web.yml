@@ -91,8 +91,9 @@ jobs:
       - uses: ./.github/actions/setup-web
       - run: bunx playwright install --with-deps chromium
       # The stand's relay bundles the Worker from backend/, whose deps the shared setup does not install.
+      # `working-directory` resolves against the checkout root, not the job default.
       - run: bun install --frozen-lockfile
-        working-directory: ../backend
+        working-directory: backend
 
       # The image is private: the login is skipped while the secrets are empty, so a public image still works.
       # secrets is not available in a step's `if`, so the emptiness check lives in the shell.
