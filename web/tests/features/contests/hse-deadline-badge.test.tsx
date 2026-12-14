@@ -4,6 +4,7 @@ import {
   ContestAppProvider,
   contestQueryKeys,
   createContestApp,
+  DeadlineBadge,
 } from "@iamnalinor/better-judge/ui";
 import { reactRouterAdapter } from "@iamnalinor/better-judge/ui/react-router";
 import { QueryClient } from "@tanstack/react-query";
@@ -11,7 +12,7 @@ import { act, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { HseDeadlineBadge } from "#web/features/contests/header-controls.tsx";
+import { hseDeadlineHeaderLabel } from "#web/features/contests/hse-adapter/hse-adapter.ts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -27,6 +28,11 @@ test("transitions live from the standard deadline badge to 0.75x and 0.5x withou
   const ref = { instance, contestId: "840" };
   const user = { id: "u1", login: "hse26101", displayName: "Тест" };
   const status: ContestStatus = { ref, title: "ДЗ", languages: [], problems: [] };
+  const deadlineNote = {
+    at: deadline,
+    title: "Дедлайн",
+    formatHeaderLabel: (nowMs: number) => hseDeadlineHeaderLabel(deadline, nowMs),
+  };
   const session: ContestSession = {
     ref,
     user,
@@ -42,14 +48,12 @@ test("transitions live from the standard deadline badge to 0.75x and 0.5x withou
     deadlines: {
       load: vi
         .fn<NonNullable<ContestSession["deadlines"]>["load"]>()
-        .mockResolvedValue([{ at: deadline, title: "Дедлайн" }]),
+        .mockResolvedValue([deadlineNote]),
     },
   };
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   queryClient.setQueryData(contestQueryKeys.status(ref, user.id), status);
-  queryClient.setQueryData(contestQueryKeys.deadlines(ref, user.id), [
-    { at: deadline, title: "Дедлайн" },
-  ]);
+  queryClient.setQueryData(contestQueryKeys.deadlines(ref, user.id), [deadlineNote]);
   const app = createContestApp({
     instance,
     queryClient,
@@ -59,9 +63,9 @@ test("transitions live from the standard deadline badge to 0.75x and 0.5x withou
 
   try {
     render(
-      <MemoryRouter initialEntries={["/ejudge/840/problem/1"]}>
+      <MemoryRouter initialEntries={["/ejudge/contest/840/problem/1"]}>
         <ContestAppProvider app={app} router={reactRouterAdapter()}>
-          <HseDeadlineBadge contestId="840" />
+          <DeadlineBadge contestId="840" />
         </ContestAppProvider>
       </MemoryRouter>,
     );
@@ -74,7 +78,8 @@ test("transitions live from the standard deadline badge to 0.75x and 0.5x withou
     expect(screen.getByText(/^До .+ со штрафом 0\.75x$/u)).toBeVisible();
 
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(week + 100);
+      vi.setSystemTime(deadline + week + 100);
+      await vi.advanceTimersByTimeAsync(1000);
     });
     expect(screen.getByText("Загрузка со штрафом 0.5x")).toBeVisible();
   } finally {

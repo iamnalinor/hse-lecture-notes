@@ -127,9 +127,8 @@ const spawnDetached = (spec: Spawn): number => {
   return child.pid;
 };
 
-/** The relay's per-browser limit (10 connections a minute) is for production; one screen of a contest opens about as many. */
 const standConfig = (): string => {
-  const config = path.join(BACKEND, "wrangler.stand.jsonc");
+  const config = path.join(STATE, "wrangler.stand.jsonc");
   const source = readFileSync(path.join(BACKEND, "wrangler.jsonc"), "utf8");
   writeFileSync(config, source.replaceAll(/"limit": \d+/gu, '"limit": 1000'));
   return config;

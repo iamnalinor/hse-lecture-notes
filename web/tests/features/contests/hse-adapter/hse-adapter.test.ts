@@ -3,6 +3,7 @@ import {
   assumeSanitizedHtml,
   type ContestSession,
   type ContestStatus,
+  isProviderError,
   problemId,
   type ProblemSummary,
   providerError,
@@ -15,7 +16,6 @@ import {
   hseDeadlineHeaderLabel,
   nextHseDeadlineTransitionMs,
 } from "#web/features/contests/hse-adapter/hse-adapter.ts";
-import { hsePageDiagnostic } from "#web/features/contests/hse-adapter/page-diagnostic.ts";
 import { withLocalDetail } from "#web/features/contests/local-diagnostic.ts";
 
 const instance = { origin: "http://localhost:8080", entryPath: "/cgi-bin/new-client" };
@@ -167,7 +167,13 @@ describe("HSE adapter", () => {
     ]);
 
     expect(variant).toEqual(["1", "3"]);
-    expect(deadlines).toEqual([{ at: nativeDeadline.at, title: "Дедлайн" }]);
+    expect(deadlines).toEqual([
+      {
+        at: nativeDeadline.at,
+        formatHeaderLabel: expect.any(Function) as (nowMs: number) => string | undefined,
+        title: "Дедлайн",
+      },
+    ]);
     expect((await decorated.status()).problems).toEqual(problems);
     expect(decorated.logout).toBe(session.logout);
     await expect(decorated.variant?.load()).resolves.toEqual(["1", "3"]);
@@ -192,16 +198,17 @@ describe("HSE adapter", () => {
       [{ id: problemId("33"), shortName: "02-10", title: "Задача" }],
     );
     const output = "<h4>Output</h4><pre>2\n</pre>";
+    const statement = `<h3>Problem 02-10: Задача</h3>${output}`;
     session.statement.mockResolvedValue({
       format: "html",
-      body: assumeSanitizedHtml(`<h3>Problem 02-10: Задача</h3>${output}`),
+      body: assumeSanitizedHtml(statement),
     });
     const view = adapter.decorate(session, context);
     expect(await view.status()).toMatchObject({
       title: "Тестовый контест",
       problems: [{ id: "33", shortName: "10" }],
     });
-    expect((await view.statement(problemId("33"))).body).toBe(output);
+    expect((await view.statement(problemId("33"))).body).toBe(statement);
     session.statement.mockResolvedValue({
       format: "html",
       body: assumeSanitizedHtml("<h3>Важное условие</h3>"),
@@ -238,7 +245,7 @@ describe("HSE adapter", () => {
     const { adapter, context, session } = setup({ "/hse/261/": incompleteGroup });
     const decorated = adapter.decorate(session, {
       ...context,
-      user: { ...user, login: "hse26111" },
+      user: { ...user, login: "hse2611" },
     });
 
     await expect(decorated.variant?.load()).resolves.toEqual(["1", "3"]);
@@ -280,7 +287,11 @@ describe("HSE adapter", () => {
 
     await expect(decorated.variant?.load()).resolves.toEqual(allIds);
     await expect(decorated.deadlines?.load()).resolves.toEqual([
-      { at: nativeDeadline.at, title: "Дедлайн" },
+      {
+        at: nativeDeadline.at,
+        formatHeaderLabel: expect.any(Function) as (nowMs: number) => string | undefined,
+        title: "Дедлайн",
+      },
     ]);
     expect(logger.warn.mock.calls).toEqual(
       Array.from({ length: retries ? 2 : 1 }, () => ["Unable to resolve the HSE group."]),
@@ -342,7 +353,13 @@ describe("HSE adapter", () => {
 
     abort.abort();
     await expect(cancelled).rejects.toMatchObject({ name: "AbortError" });
-    await expect(deadlines).resolves.toEqual([{ at: nativeDeadline.at, title: "Дедлайн" }]);
+    await expect(deadlines).resolves.toEqual([
+      {
+        at: nativeDeadline.at,
+        formatHeaderLabel: expect.any(Function) as (nowMs: number) => string | undefined,
+        title: "Дедлайн",
+      },
+    ]);
     expect(requestPaths()).toEqual(["/hse/261/", "/hse/2610/"]);
   });
 
@@ -365,7 +382,16 @@ describe("HSE adapter", () => {
 
       await expect(
         Promise.all([decorated.variant?.load(), decorated.deadlines?.load()]),
-      ).resolves.toEqual([allIds, [{ at: nativeDeadline.at, title: "Дедлайн" }]]);
+      ).resolves.toEqual([
+        allIds,
+        [
+          {
+            at: nativeDeadline.at,
+            formatHeaderLabel: expect.any(Function) as (nowMs: number) => string | undefined,
+            title: "Дедлайн",
+          },
+        ],
+      ]);
       expect(requestPaths()).toEqual(["/hse/261/", "/hse/2610/"]);
 
       delete pages["/hse/2610/"];
@@ -380,7 +406,11 @@ describe("HSE adapter", () => {
 
     await expect(decorated.variant?.load()).resolves.toEqual(["1", "3"]);
     await expect(decorated.deadlines?.load()).resolves.toEqual([
-      { at: nativeDeadline.at, title: "Дедлайн" },
+      {
+        at: nativeDeadline.at,
+        formatHeaderLabel: expect.any(Function) as (nowMs: number) => string | undefined,
+        title: "Дедлайн",
+      },
     ]);
   });
 
@@ -391,7 +421,11 @@ describe("HSE adapter", () => {
 
     await expect(decorated.variant?.load()).resolves.toEqual(allIds);
     await expect(decorated.deadlines?.load()).resolves.toEqual([
-      { at: 1_797_058_800_000, title: "Дедлайн" },
+      {
+        at: 1_797_058_800_000,
+        formatHeaderLabel: expect.any(Function) as (nowMs: number) => string | undefined,
+        title: "Дедлайн",
+      },
     ]);
   });
 
@@ -431,13 +465,17 @@ describe("HSE adapter", () => {
     });
     const error = await rejectionOf(adapter.catalog(context).load());
 
+    expect(isProviderError(error)).toBe(true);
     expect(error).toMatchObject({
       message:
         "protocol (Безопасная диагностика ошибки недоступна on http://localhost:8080/hse/ by hse-catalog)",
+      uiDiagnostic:
+        "Connection reset by peer · SID=[скрыто] on http://localhost:8080/hse/ by hse-catalog",
+      requestDiagnostic: {
+        resource: "http://localhost:8080/hse/",
+        operation: "hse-catalog",
+      },
     });
-    expect(hsePageDiagnostic(error)).toBe(
-      "Connection reset by peer · SID=[скрыто] on http://localhost:8080/hse/ by hse-catalog",
-    );
     expect(logger.warn.mock.calls).toEqual([["Unable to load the HSE stream catalog."]]);
   });
 
@@ -639,12 +677,15 @@ test("retains the worker's local detail for published results without adding it 
   const result = adapter.decorate(session, context);
   const error = await rejectionOf(result.standings?.load());
 
+  expect(isProviderError(error)).toBe(true);
   expect(error).toMatchObject({
     message: "offline (offline (transport_error) on http://localhost:8080/hse/261/ by hse-group)",
+    uiDiagnostic: "offline (Connection closed early · Authorization: [скрыто]",
+    requestDiagnostic: {
+      resource: "http://localhost:8080/hse/261/",
+      operation: "hse-group",
+    },
   });
-  expect(hsePageDiagnostic(error)).toBe(
-    "offline (Connection closed early · Authorization: [скрыто]) on http://localhost:8080/hse/261/ by hse-group",
-  );
   expect(logger.warn.mock.calls).toEqual([["Unable to resolve the HSE group."]]);
 });
 

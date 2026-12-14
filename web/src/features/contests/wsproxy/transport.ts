@@ -176,52 +176,83 @@ class WsproxyTransportClient implements WsproxyTransport {
     }
   }
 
-  private async sendOpen(request: HttpRequest, spec: DeadlineSpec & { signal: AbortSignal }) {
-    const { signal } = spec;
-    const [relay, serialized] = await awaitWithDeadline(
-      Promise.all([this.resolveRelay(signal), serializeRequest(request)]),
-      spec,
-    );
+  private async recoverFromRefusal({
+    canReplay,
+    error,
+    relay,
+    serialized,
+    spec,
+  }: {
+    readonly canReplay: boolean;
+    readonly error: unknown;
+    readonly relay: RelayAccess;
+    readonly serialized: SerializedRequest;
+    readonly spec: DeadlineSpec & { signal: AbortSignal };
+  }): Promise<void> {
+    // CURLE_COULDNT_CONNECT also covers refused WS upgrades before any bytes reach eJudge.
+    if (
+      (serialized.method === "GET" && serialized.body !== null) ||
+      relay.recover === undefined ||
+      !isProviderError(error) ||
+      error.kind !== "offline" ||
+      error.cause !== "curl_7"
+    ) {
+      throw error;
+    }
+    const isRecovered = await this.recoverRelay(relay.recover.bind(relay), spec, canReplay);
+    this.assertOpen(spec.signal);
+    if (!isRecovered) {
+      throw error;
+    }
+    if (!canReplay) {
+      // The refreshed allowance is for a future, explicitly initiated POST.
+      throw withoutRetry(error);
+    }
+  }
+
+  private async sendOpen(
+    request: HttpRequest,
+    { signal, timeoutMs }: { readonly signal: AbortSignal; readonly timeoutMs: number },
+  ) {
+    // Resolve the relay (which may open interactive Turnstile) before starting the HTTP timeout.
+    const [relay, serialized] = await Promise.all([
+      this.resolveRelay(signal),
+      serializeRequest(request),
+    ]);
+    const spec: DeadlineSpec & { signal: AbortSignal } = {
+      deadlineAt: Date.now() + timeoutMs,
+      timeoutMs,
+      signal,
+    };
     try {
       const response = await this.attempt(serialized, relay.url, spec);
-      return { response, canRetry: true };
+      return { response, canRetry: true, deadlineAt: spec.deadlineAt };
     } catch (error) {
-      // CURLE_COULDNT_CONNECT also covers refused WS upgrades.
-      const canReplay = serialized.method === "GET";
-      if (
-        (canReplay && serialized.body !== null) ||
-        relay.recover === undefined ||
-        !isProviderError(error) ||
-        error.kind !== "offline" ||
-        error.cause !== "curl_7"
-      ) {
-        throw error;
-      }
-      const isRecovered = await this.recoverRelay(relay.recover.bind(relay), spec, canReplay);
-      this.assertOpen(signal);
-      if (!isRecovered) {
-        throw error;
-      }
-      if (!canReplay) {
-        // The refreshed allowance is for a future, explicitly initiated POST.
-        throw withoutRetry(error);
-      }
+      const canReplay = serialized.method === "GET" || request.isReadOnly === true;
+      await this.recoverFromRefusal({ canReplay, error, relay, serialized, spec });
     }
-    return { response: await this.replay(serialized, relay.url, spec), canRetry: false };
+    const replaySpec: DeadlineSpec & { signal: AbortSignal } = {
+      deadlineAt: Date.now() + timeoutMs,
+      timeoutMs,
+      signal,
+    };
+    return {
+      response: await this.replay(serialized, relay.url, replaySpec),
+      canRetry: false,
+      deadlineAt: replaySpec.deadlineAt,
+    };
   }
 
   async send(request: HttpRequest, signal?: AbortSignal): Promise<HttpResponse> {
     this.assertOpen(signal);
     const timeoutMs = request.timeoutMs ?? this.defaultTimeoutMs;
-    const deadlineAt = Date.now() + timeoutMs;
     const operation = new AbortController();
     const signals = [this.lifecycle.signal, operation.signal];
     if (signal !== undefined) {
       signals.push(signal);
     }
     try {
-      const { response, canRetry } = await this.sendOpen(request, {
-        deadlineAt,
+      const { response, canRetry, deadlineAt } = await this.sendOpen(request, {
         timeoutMs,
         signal: AbortSignal.any(signals),
       });

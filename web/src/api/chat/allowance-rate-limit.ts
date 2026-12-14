@@ -3,10 +3,12 @@ import { type ApiResult, describeApiFailure } from "./http.ts";
 /** Keeps the response status available to consumers without parsing the chat message. */
 export class AllowanceHttpError extends Error {
   readonly status: number;
+  readonly retryAfterSec: null | number;
 
   constructor(response: Pick<ApiResult, "data" | "retryAfterSec" | "status">) {
     super(describeApiFailure(response));
     this.status = response.status;
+    this.retryAfterSec = response.retryAfterSec;
   }
 }
 

@@ -1,5 +1,4 @@
 import type { InstanceRef, UserIdentity } from "@iamnalinor/better-judge/contract";
-import type { EjudgeAccountSnapshot } from "@iamnalinor/better-judge/provider-ejudge";
 
 import { contestInstance } from "./instance.ts";
 
@@ -31,40 +30,23 @@ const withStorage = <T>(perform: (storage: Storage) => T): T | undefined => {
   }
 };
 
-export const createSavedAccount = (instance: InstanceRef) => {
+const hasValidSavedAccount = (instance: InstanceRef): boolean => {
   const key = `hse:bj:account:${JSON.stringify([instance.origin, instance.entryPath])}`;
-  const parse = (storage: Storage): EjudgeAccountSnapshot | undefined => {
-    const raw = storage.getItem(key);
-    if (raw === null) {
-      return undefined;
-    }
-    const value: unknown = JSON.parse(raw);
-    if (!isRecord(value) || !isRecord(value["pair"])) {
-      return undefined;
-    }
-    const user = decodeUser(value["user"]);
-    const { SID, EJSID } = value["pair"];
-    return user === null || !isSessionToken(SID) || !isSessionToken(EJSID)
-      ? undefined
-      : { instance, user, pair: { SID, EJSID } };
-  };
-  return {
-    load: () => withStorage(parse),
-    remember: ({ user, pair }: EjudgeAccountSnapshot) => {
-      withStorage((storage) => {
-        storage.setItem(key, JSON.stringify({ user, pair }));
-      });
-    },
-    forget: ({ pair }: EjudgeAccountSnapshot) => {
-      withStorage((storage) => {
-        const saved = parse(storage);
-        if (saved?.pair.SID === pair.SID && saved.pair.EJSID === pair.EJSID) {
-          storage.removeItem(key);
-        }
-      });
-    },
-  };
+  return (
+    withStorage((storage) => {
+      const raw = storage.getItem(key);
+      if (raw === null) {
+        return false;
+      }
+      const value: unknown = JSON.parse(raw);
+      if (!isRecord(value) || !isRecord(value["pair"])) {
+        return false;
+      }
+      const user = decodeUser(value["user"]);
+      const { SID, EJSID } = value["pair"];
+      return user !== null && isSessionToken(SID) && isSessionToken(EJSID);
+    }) ?? false
+  );
 };
 
-export const hasSavedAccount = (): boolean =>
-  createSavedAccount(contestInstance()).load() !== undefined;
+export const hasSavedAccount = (): boolean => hasValidSavedAccount(contestInstance());

@@ -255,6 +255,21 @@ const serveFromNetwork = async (event: FetchEvent): Promise<Response> => {
   return await serveShell(event.request);
 };
 
+const serveKnownPage = async (
+  state: NonNullable<Awaited<ReturnType<typeof getKnown>>>,
+  page: string,
+  request: Request,
+): Promise<Response> => {
+  const file = page === "" ? "index.html" : `${page}/index.html`;
+  if (state.manifest.files[file] !== undefined) {
+    const response = await serveKnown(state, file, { navigation: true });
+    if (response.ok && labelOf(response) === state.manifest.files[file]) {
+      return response;
+    }
+  }
+  return await serveShell(request);
+};
+
 /**
 Known pages use versioned HTML on demand. The neutral shell can still open a saved document
 without its page HTML. Unknown routes and newer deploys try the network first.
@@ -265,23 +280,14 @@ const serveNavigation = async (event: FetchEvent): Promise<Response> => {
     return await serveShell(event.request);
   }
   const page = pageOf(SCOPE.pathname, new URL(event.request.url).pathname);
+  const isNewerDeploy = await hasNewerDeploy();
   if (/^ejudge(?:\/|$)/u.test(page)) {
-    return await serveShell(event.request);
+    return isNewerDeploy ? await serveFresh(event.request, SHELL) : await serveShell(event.request);
   }
-  const isCurrent = state.pages.has(page) && !(await hasNewerDeploy());
-  if (!isCurrent) {
+  if (isNewerDeploy || !state.pages.has(page)) {
     return await serveFromNetwork(event);
   }
-  const file = page === "" ? "index.html" : `${page}/index.html`;
-  if (state.manifest.files[file] !== undefined) {
-    const response = await serveKnown(state, file, {
-      navigation: true,
-    });
-    if (response.ok && labelOf(response) === state.manifest.files[file]) {
-      return response;
-    }
-  }
-  return await serveShell(event.request);
+  return await serveKnownPage(state, page, event.request);
 };
 
 /** Network first for a tab on a newer deploy; this version's cache only when offline. */

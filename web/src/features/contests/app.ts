@@ -1,13 +1,13 @@
-import type { EjudgeAccountSnapshot } from "@iamnalinor/better-judge/provider-ejudge";
 import type { QueryClient } from "@tanstack/react-query";
 
-import { passwordCredentialStore } from "@iamnalinor/better-judge/auth";
+import { createSilentAccountReauth, passwordCredentialStore } from "@iamnalinor/better-judge/auth";
 import {
   type ContestRef,
   isProviderError,
   type SiteAdapter,
   withAdapters,
 } from "@iamnalinor/better-judge/contract";
+import { createWebStorageAccountStore } from "@iamnalinor/better-judge/provider-ejudge";
 import { createRunner, type LocalRunner } from "@iamnalinor/better-judge/runner";
 import { BJ_QUERY_PREFIX, type ContestApp, createContestApp } from "@iamnalinor/better-judge/ui";
 import { reactRouterAdapter } from "@iamnalinor/better-judge/ui/react-router";
@@ -22,7 +22,6 @@ import { createHseAdapter } from "./hse-adapter/hse-adapter.ts";
 import { contestInstance } from "./instance.ts";
 import { createProviderWithRestoreDiagnostics } from "./restore-diagnostics.ts";
 import { runnerWithDiagnostics } from "./runner-diagnostic.ts";
-import { createSavedAccount } from "./saved-sessions.ts";
 import { createContestTransport } from "./transport.ts";
 
 /** The screens and the header controls link inside the section relative to this base. */
@@ -48,7 +47,10 @@ type Runtime = {
   readonly transport: WsproxyTransport;
 };
 
-const state: { runtime: Runtime | undefined } = { runtime: undefined };
+const state: { hasPageHideListener: boolean; runtime: Runtime | undefined } = {
+  hasPageHideListener: false,
+  runtime: undefined,
+};
 
 /** The host owns the runner and the transport: they go when the app does. */
 export const disposeContestApp = (): void => {
@@ -58,11 +60,17 @@ export const disposeContestApp = (): void => {
   state.runtime = undefined;
 };
 
-const shareRestore = (
-  app: ContestApp,
-  errorMessage: (error: unknown, deadline?: string) => string,
-  errorRetryAt: (error: unknown) => number | undefined,
-): Pick<Runtime, "continueToLogin" | "isRestored" | "restore"> => {
+const shareRestore = ({
+  app,
+  errorMessage,
+  errorRetryAt,
+  onClearSaved,
+}: {
+  readonly app: ContestApp;
+  readonly errorMessage: (error: unknown, deadline?: string) => string;
+  readonly errorRetryAt: (error: unknown) => number | undefined;
+  readonly onClearSaved: () => void;
+}): Pick<Runtime, "continueToLogin" | "isRestored" | "restore"> => {
   let pending: Promise<RestoreResult> | undefined;
   let isRestored = false;
   const ready: RestoreResult = { phase: "ready" };
@@ -87,6 +95,7 @@ const shareRestore = (
   };
   return {
     continueToLogin: () => {
+      onClearSaved();
       isRestored = true;
       pending = Promise.resolve(ready);
     },
@@ -124,6 +133,45 @@ export const hseAdapterEntry = (hse: SiteAdapter, testOrigin: string | undefined
   return entry;
 };
 
+const bindContestListeners = ({
+  base,
+  saved,
+  instance,
+  transport,
+}: {
+  readonly base: ContestApp;
+  readonly saved: ReturnType<typeof createWebStorageAccountStore>;
+  readonly instance: ReturnType<typeof contestInstance>;
+  readonly transport: WsproxyTransport;
+}): (() => void) => {
+  const unsubscribe = base.subscribeSessions(() => {
+    const user = base.account?.getUser();
+    if (user !== undefined) {
+      saved.accept(user);
+    }
+  });
+  const unsubscribeStorage = saved.subscribeExternalChange(() => {
+    const nextSaved = saved.load(instance);
+    const currentUser = base.account?.getUser();
+    if (nextSaved === undefined && currentUser !== undefined) {
+      void base.logoutAll();
+    } else if (nextSaved !== undefined && nextSaved.user.id !== currentUser?.id) {
+      void base.account?.restore();
+    }
+  });
+  const onPageShow = (event: PageTransitionEvent): void => {
+    if (event.persisted) {
+      void transport.recycle();
+    }
+  };
+  globalThis.addEventListener("pageshow", onPageShow);
+  return () => {
+    unsubscribe();
+    unsubscribeStorage();
+    globalThis.removeEventListener("pageshow", onPageShow);
+  };
+};
+
 const create = (queryClient: QueryClient): Runtime => {
   const instance = contestInstance();
   const hse = createHseAdapter(
@@ -141,44 +189,28 @@ const create = (queryClient: QueryClient): Runtime => {
   });
   const transport = createContestTransport();
   const runner = makeRunner();
-  const saved = createSavedAccount(instance);
-  const staged = new WeakMap<EjudgeAccountSnapshot["user"], EjudgeAccountSnapshot>();
+  const saved = createWebStorageAccountStore({ storageKey: "hln:ejudge-account" });
+  const credentials = passwordCredentialStore();
   const { message, provider, retryAt } = createProviderWithRestoreDiagnostics({
     transport,
     shouldDeferAccountDiscovery: true,
     shouldSkipStandings: hse.matches,
-    accountSnapshots: {
-      load: saved.load,
-      forget: saved.forget,
-      stage: (snapshot) => {
-        staged.set(snapshot.user, snapshot);
-      },
-    },
+    accountSnapshots: saved,
   });
+  const adaptedProvider = withAdapters(provider, [hseAdapterEntry(hse, standTestOrigin)]);
   const base = createContestApp({
-    credentials: passwordCredentialStore(),
+    credentials,
     instance,
-    provider: withAdapters(provider, [hseAdapterEntry(hse, standTestOrigin)]),
+    onAccountExpired: createSilentAccountReauth({ credentials, provider: adaptedProvider }),
+    provider: adaptedProvider,
     queryClient,
     runner,
   });
-  const unsubscribe = base.subscribeSessions(() => {
-    const user = base.account?.getUser();
-    if (user === undefined) {
-      return;
-    }
-    const snapshot = staged.get(user);
-    if (snapshot === undefined) {
-      return;
-    }
-
-    staged.delete(user);
-    saved.remember(snapshot);
-  });
+  const unbind = bindContestListeners({ base, saved, instance, transport });
   const app: ContestApp = {
     ...base,
     dispose: () => {
-      unsubscribe();
+      unbind();
       base.dispose();
     },
   };
@@ -192,7 +224,12 @@ const create = (queryClient: QueryClient): Runtime => {
     app,
     loadTitle: (ref, signal) => hse.loadTitle(ref, transport, signal),
     refreshGroup,
-    ...shareRestore(app, message, retryAt),
+    ...shareRestore({
+      app,
+      errorMessage: message,
+      errorRetryAt: retryAt,
+      onClearSaved: saved.clear,
+    }),
     runner,
     transport,
   };
@@ -205,12 +242,15 @@ survives leaving the section and coming back. `queryClient` is the site's; the f
 export const getContestRuntime = (queryClient: QueryClient): Runtime => {
   if (state.runtime === undefined) {
     state.runtime = create(queryClient);
-    globalThis.addEventListener("pagehide", (event) => {
-      // A page kept in the back/forward cache comes back alive.
-      if (!event.persisted) {
-        disposeContestApp();
-      }
-    });
+    if (!state.hasPageHideListener) {
+      state.hasPageHideListener = true;
+      globalThis.addEventListener("pagehide", (event) => {
+        // A page kept in the back/forward cache comes back alive.
+        if (!event.persisted) {
+          disposeContestApp();
+        }
+      });
+    }
   }
   return state.runtime;
 };

@@ -25,9 +25,6 @@ const CONTESTS_SOURCE =
 const isContests = (paths: readonly string[] | undefined): boolean =>
   paths?.some((file) => CONTESTS_SOURCE.test(file.replaceAll("\\", "/"))) ?? false;
 
-/** A chunk's stylesheet is named after the chunk and has no source file of its own: the names of the contests' chunks are kept. */
-const contestsChunks = new Set<string>(["editor"]);
-
 /**
 Vite sends a `.gz` file with `Content-Encoding: gzip`, so the browser would unpack the runner's parts, whose hashes
 cover the stored bytes. They are served as plain binary files (dev server and preview).
@@ -157,65 +154,73 @@ const clientBuildTime = (): string => {
   return z.object({ id: z.string() }).parse(version).id;
 };
 
-export default defineConfig(({ isSsrBuild = false }) => ({
-  server: { watch: { ignored: ["**/playwright-report/**", "**/test-results/**"] } },
-  // GitHub Pages serves the project site from /<repo>/ (the deploy workflow sets BASE_PATH).
-  base: process.env["BASE_PATH"] ?? "/",
-  build: {
-    copyPublicDir: !isSsrBuild,
-    chunkSizeWarningLimit: 700,
-    sourcemap: false,
-    rolldownOptions: {
-      output: {
-        // The contests' code lives apart from the notes' chunks: the service worker leaves it out of the precache.
-        assetFileNames: (asset) =>
-          isContests(asset.originalFileNames) ||
-          asset.names.some((name) => contestsChunks.has(name.replace(/\.css$/u, "")))
-            ? "assets/bj/[name]-[hash][extname]"
-            : "assets/[name]-[hash][extname]",
-        chunkFileNames: (chunk) => {
-          if (!isContests(chunk.moduleIds)) {
-            return "assets/[name]-[hash].js";
-          }
-          contestsChunks.add(chunk.name);
-          return "assets/bj/[name]-[hash].js";
-        },
+const buildOptions = (isSsrBuild: boolean, contestsChunks: Set<string>) => ({
+  copyPublicDir: !isSsrBuild,
+  chunkSizeWarningLimit: 700,
+  sourcemap: false,
+  rolldownOptions: {
+    output: {
+      // The contests' code lives apart from the notes' chunks: the service worker leaves it out of the precache.
+      assetFileNames: (asset: {
+        readonly originalFileNames: readonly string[];
+        readonly names: readonly string[];
+      }) =>
+        isContests(asset.originalFileNames) ||
+        asset.names.some((name) => contestsChunks.has(name.replace(/\.css$/u, "")))
+          ? "assets/bj/[name]-[hash][extname]"
+          : "assets/[name]-[hash][extname]",
+      chunkFileNames: (chunk: { readonly moduleIds: readonly string[]; readonly name: string }) => {
+        if (!isContests(chunk.moduleIds)) {
+          return "assets/[name]-[hash].js";
+        }
+        contestsChunks.add(chunk.name);
+        return "assets/bj/[name]-[hash].js";
       },
     },
   },
-  // The runner's sandbox and the editor start module workers; every worker of the site belongs to the contests.
-  worker: {
-    format: "es" as const,
-    rolldownOptions: { output: { entryFileNames: "assets/bj/[name]-[hash].js" } },
-  },
-  optimizeDeps: { exclude: ["@iamnalinor/better-judge"] },
-  define: {
-    "import.meta.env.BUILD_TIME": JSON.stringify(isSsrBuild ? clientBuildTime() : BUILD_TIME),
-    CHAT_DEFAULT_QUESTION_LIMIT: JSON.stringify(chatPolicy.maxQuestionChars),
-    HOME_MATH_HTML: JSON.stringify(homeMathHtml),
-  },
-  plugins: [
-    react(),
-    tailwindcss(),
-    !isSsrBuild && analytics(),
-    !isSsrBuild && buildVersion(),
-    runnerParts(),
-  ],
-  resolve: {
-    alias: {
-      ...(isSsrBuild && {
-        "#web/api/read-data.ts": fileURLToPath(
-          new URL("scripts/read-static-data.ts", import.meta.url),
-        ),
-      }),
-      "#web": fileURLToPath(new URL("src", import.meta.url)),
+});
+
+export default defineConfig(({ isSsrBuild = false }) => {
+  const contestsChunks = new Set<string>(["editor"]);
+  return {
+    server: { watch: { ignored: ["**/playwright-report/**", "**/test-results/**"] } },
+    // GitHub Pages serves the project site from /<repo>/ (the deploy workflow sets BASE_PATH).
+    base: process.env["BASE_PATH"] ?? "/",
+    build: buildOptions(isSsrBuild, contestsChunks),
+    // The runner's sandbox and the editor start module workers; every worker of the site belongs to the contests.
+    worker: {
+      format: "es" as const,
+      rolldownOptions: { output: { entryFileNames: "assets/bj/[name]-[hash].js" } },
     },
-  },
-  test: {
-    css: false,
-    environment: "jsdom",
-    globals: false,
-    include: ["tests/**/*.test.{ts,tsx}"],
-    setupFiles: ["tests/support/setup.ts"],
-  },
-}));
+    optimizeDeps: { exclude: ["@iamnalinor/better-judge"] },
+    define: {
+      "import.meta.env.BUILD_TIME": JSON.stringify(isSsrBuild ? clientBuildTime() : BUILD_TIME),
+      CHAT_DEFAULT_QUESTION_LIMIT: JSON.stringify(chatPolicy.maxQuestionChars),
+      HOME_MATH_HTML: JSON.stringify(homeMathHtml),
+    },
+    plugins: [
+      react(),
+      tailwindcss(),
+      !isSsrBuild && analytics(),
+      !isSsrBuild && buildVersion(),
+      runnerParts(),
+    ],
+    resolve: {
+      alias: {
+        ...(isSsrBuild && {
+          "#web/api/read-data.ts": fileURLToPath(
+            new URL("scripts/read-static-data.ts", import.meta.url),
+          ),
+        }),
+        "#web": fileURLToPath(new URL("src", import.meta.url)),
+      },
+    },
+    test: {
+      css: false,
+      environment: "jsdom",
+      globals: false,
+      include: ["tests/**/*.test.{ts,tsx}"],
+      setupFiles: ["tests/support/setup.ts"],
+    },
+  };
+});

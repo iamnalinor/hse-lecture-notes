@@ -155,10 +155,6 @@ export default {
         { allowedOrigin: corsOrigin(request, env) },
       );
     }
-    if (url.pathname.startsWith(RELAY_PATH_PREFIX)) {
-      // Even malformed relay URLs stay outside the general HTTP path and exception logs.
-      return await handleRelay(request, env, openRelay);
-    }
     const allowedOrigin = corsOrigin(request, env);
 
     // CORS preflight
@@ -167,6 +163,10 @@ export default {
         status: 204,
         headers: withCorsHeaders(new Headers(), allowedOrigin),
       });
+    }
+    if (url.pathname.startsWith(RELAY_PATH_PREFIX)) {
+      // Even malformed relay URLs stay outside the general HTTP path and exception logs.
+      return await handleRelay(request, env, openRelay);
     }
 
     // Health check

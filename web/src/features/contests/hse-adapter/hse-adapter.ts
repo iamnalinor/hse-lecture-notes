@@ -226,7 +226,15 @@ function decorateHomework({
         ]);
         // One contest-wide deadline from eJudge, falling back to the public schedule. Submissions stay open.
         const at = native[0]?.at ?? entry?.deadlineAt ?? null;
-        return at === null ? [] : [{ at, title: "Дедлайн" }];
+        return at === null
+          ? []
+          : [
+              {
+                at,
+                title: "Дедлайн",
+                formatHeaderLabel: (nowMs: number) => hseDeadlineHeaderLabel(at, nowMs),
+              },
+            ];
       },
     },
   } satisfies Pick<ContestSession, "deadlines" | "standings" | "variant">;

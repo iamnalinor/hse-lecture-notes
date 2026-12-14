@@ -589,7 +589,7 @@ describe("relay recovery", () => {
     }
   });
 
-  it("uses only the remaining request time for the second attempt", async () => {
+  it("gives the replay attempt a fresh timeout budget after relay recovery", async () => {
     vi.useFakeTimers();
     const { worker, createWorker } = failingWorker();
     const recovery = Promise.withResolvers<boolean>();
@@ -602,7 +602,7 @@ describe("relay recovery", () => {
     await vi.advanceTimersByTimeAsync(150);
     recovery.resolve(true);
     await expect(outcome).resolves.toMatchObject({ kind: "offline", retryable: false });
-    expect(sentRequests(worker).map((request) => request.timeoutMs)).toEqual([200, 50]);
+    expect(sentRequests(worker).map((request) => request.timeoutMs)).toEqual([200, 200]);
     transport.dispose();
   });
 
@@ -631,7 +631,7 @@ describe("relay recovery", () => {
         });
         await vi.advanceTimersByTimeAsync(0);
         const requests = sentRequests(workers[0]);
-        expect(requests.map((request) => request.timeoutMs)).toEqual([200, 50]);
+        expect(requests.map((request) => request.timeoutMs)).toEqual([200, 200]);
 
         if (secondAttempt === "response") {
           workers[0]?.emitMessage({
@@ -644,7 +644,7 @@ describe("relay recovery", () => {
           });
         }
         const response = secondAttempt === "response" ? await send : undefined;
-        await vi.advanceTimersByTimeAsync(50);
+        await vi.advanceTimersByTimeAsync(200);
         const error =
           response === undefined ? await outcome : await captureRejection(response.text());
         expect(error).toMatchObject({

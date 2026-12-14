@@ -3,9 +3,9 @@ import {
   ContestAppProvider,
   ERROR_PAGE_LAYOUT,
   ErrorPanel,
+  parseContestPath,
   preloadMonaco,
   RetryButton,
-  Toaster,
   useAccountUser,
 } from "@iamnalinor/better-judge/ui";
 import { useQueryClient } from "@tanstack/react-query";
@@ -21,7 +21,7 @@ import { captchaHooks } from "#web/shared/captcha/captcha-hooks.ts";
 import { contestRouter, getContestRuntime } from "./app.ts";
 import { ContestEntrySkeleton } from "./entry-loading.tsx";
 import "./contests.css";
-import { contestIdOf, HeaderControls } from "./header-controls.tsx";
+import { HeaderControls } from "./header-controls.tsx";
 import { ScreenSkeleton } from "./loading.tsx";
 import { StandingsOutlet } from "./standings-outlet.tsx";
 
@@ -56,18 +56,21 @@ const Frame = ({
     path === paths.contests().slice(0, -1) &&
     Object.hasOwn(document.documentElement.dataset, "judgeCatalog") &&
     user === undefined;
-  const contestId = contestIdOf(location.pathname);
+  const parsed = parseContestPath(location.pathname, contestRouter.basePath);
+  const contestId = "contestId" in parsed ? parsed.contestId : undefined;
   useLayoutEffect(() => {
-    if (!isLogin && location.pathname.split("/", 4)[3] !== "runs") {
+    delete document.documentElement.dataset["judgeCatalog"];
+  }, []);
+  useLayoutEffect(() => {
+    if (!isLogin && parsed.kind !== "runs" && parsed.kind !== "run") {
       refreshGroup(contestId);
     }
-  }, [contestId, isLogin, location, refreshGroup]);
+  }, [contestId, isLogin, location, parsed.kind, refreshGroup]);
   return (
     <>
       <HeaderControls contestId={contestId} hasAccount={!isLogin} loadTitle={loadTitle} />
       <StandingsOutlet />
       {isRedirectingGuest && <ContestEntrySkeleton hasAccount={false} />}
-      <Toaster />
     </>
   );
 };
@@ -133,7 +136,11 @@ export const Component = () => {
     return <ScreenSkeleton />;
   }
   return (
-    <ContestAppProvider app={runtime.app} router={contestRouter}>
+    <ContestAppProvider
+      app={runtime.app}
+      formatTitle={(title) => `${title} — Конспекты ФКН`}
+      router={contestRouter}
+    >
       <Frame loadTitle={runtime.loadTitle} refreshGroup={runtime.refreshGroup} />
     </ContestAppProvider>
   );

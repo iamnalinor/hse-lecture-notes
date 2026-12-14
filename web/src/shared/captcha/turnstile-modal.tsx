@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 
 import { CloseIcon } from "#web/shared/chat/icons.tsx";
 
-export const TURNSTILE_HOST_ID = "hse-turnstile-host";
+import { TURNSTILE_HOST_ID } from "./captcha-hooks.ts";
 
 const CLOSE_MS = 150;
 

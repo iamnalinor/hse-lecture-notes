@@ -15,7 +15,7 @@ import { paths } from "#web/domain/paths.ts";
 
 import { contestIdOf } from "./header-controls.tsx";
 
-const STANDINGS_PATH = `${paths.contests()}:contestId/standings`;
+const STANDINGS_PATH = `${paths.contests()}contest/:contestId/standings`;
 
 type Screen = {
   readonly location: React.ContextType<typeof UNSAFE_LocationContext>;

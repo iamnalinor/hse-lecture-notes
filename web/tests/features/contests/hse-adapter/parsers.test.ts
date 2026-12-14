@@ -9,7 +9,7 @@ const documentFrom = (html: string) => new DOMParser().parseFromString(html, "te
 
 describe("groupCandidatesFromLogin", () => {
   test.each([
-    ["hse26111991", ["261"]],
+    ["hse26111991", ["2611", "261"]],
     ["hse26942991", ["269"]],
     ["hse26101991", ["2610", "261"]],
     ["hse261001991", ["2610", "261"]],

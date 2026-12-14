@@ -1,18 +1,14 @@
-import type { HttpResponse } from "@iamnalinor/better-judge/contract";
-
-const HTTP_DATE = /^[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT$/u;
+import { type HttpResponse, parseRetryAfterMs } from "@iamnalinor/better-judge/contract";
 
 export const retryAfterSeconds = (
   response: Pick<HttpResponse, "headers" | "status">,
   now = Date.now(),
 ): number | undefined => {
-  const header = response.status === 429 ? response.headers.get("Retry-After")?.trim() : undefined;
-  if (header === undefined) {
+  if (response.status !== 429) {
     return undefined;
   }
-  const fromDate = HTTP_DATE.test(header) ? Math.ceil((Date.parse(header) - now) / 1000) : NaN;
-  const seconds = /^\d+$/u.test(header) ? Number(header) : fromDate;
-  return Number.isSafeInteger(seconds) && seconds > 0 ? seconds : undefined;
+  const ms = parseRetryAfterMs(response.headers.get("Retry-After"), now);
+  return ms === undefined || ms <= 0 ? undefined : Math.ceil(ms / 1000);
 };
 
 export const retryAfterAt = (

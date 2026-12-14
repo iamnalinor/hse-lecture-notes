@@ -32,9 +32,10 @@ const screen = (pick: Screen) => {
 export const contestScreens = (): RouteObject[] => [
   { index: true, Component: screen("ContestsView") },
   { Component: screen("LoginView"), path: "login" },
-  { Component: screen("ProblemWorkspace"), path: ":contestId/:problemId?" },
-  { Component: screen("RunsView"), path: ":contestId/runs" },
-  { Component: screen("RunDetailView"), path: ":contestId/runs/:runId" },
-  { Component: screen("StandingsView"), path: ":contestId/standings" },
+  { Component: screen("ProblemWorkspace"), path: "contest/:contestId" },
+  { Component: screen("ProblemWorkspace"), path: "contest/:contestId/problem/:problemId?" },
+  { Component: screen("RunsView"), path: "contest/:contestId/runs" },
+  { Component: screen("RunDetailView"), path: "contest/:contestId/runs/:runId" },
+  { Component: screen("StandingsView"), path: "contest/:contestId/standings" },
   { Component: screen("NotFoundView"), path: "*" },
 ];

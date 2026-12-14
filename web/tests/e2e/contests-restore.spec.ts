@@ -16,7 +16,7 @@ const draftKey = ["bj", "draft", "https://contest.solutions", "/cgi-bin/new-clie
   .map((part) => encodeURIComponent(part))
   .join(":");
 const draft = JSON.stringify({ code: "print(42)" });
-const directPath = "/ejudge/1/runs?view=all#fixture";
+const directPath = "/ejudge/contest/1/runs?view=all#fixture";
 const session = { SID: "0123456789abcdef", EJSID: "abcdef0123456789" };
 const fixtureContact = "Примеров, notice@example.test";
 const fixtureSecrets = [
@@ -460,7 +460,7 @@ for (const retryAfter of [undefined, "30"] as const) {
     page,
   }) => {
     await mockRestore(page, "group-429", {
-      path: "/ejudge/1/standings",
+      path: "/ejudge/contest/1/standings",
       ...(retryAfter !== undefined && { retryAfter }),
     });
     const panel = await expectDiagnostic(
@@ -487,7 +487,7 @@ test("the HSE group results screen shows and copies HTTP 403 under the header", 
     },
   );
   await page.setViewportSize({ width: 390, height: 844 });
-  await mockRestore(page, "group-http", { path: "/ejudge/1/standings" });
+  await mockRestore(page, "group-http", { path: "/ejudge/contest/1/standings" });
   const panel = await expectDiagnostic(
     page,
     "HTTP 403 on https://contest.solutions/hse/261/ by hse-group",
@@ -517,7 +517,7 @@ for (const { failure, path, url, operation } of [
   },
   {
     failure: "group-worker",
-    path: "/ejudge/1/standings",
+    path: "/ejudge/contest/1/standings",
     url: "https://contest.solutions/hse/261/",
     operation: "hse-group",
   },

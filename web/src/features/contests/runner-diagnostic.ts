@@ -4,10 +4,6 @@ import { isProviderError } from "@iamnalinor/better-judge/contract";
 
 const diagnosticEvent = "hln:resource-diagnostic";
 
-// Forward any runner asset diagnostic («filename» — reason) without dropping unknown browser/network errors.
-const resource = /^«[\w.+-]{1,160}» — \S/u;
-const isAssetFailure = (message: string): boolean => resource.test(message);
-
 export const runnerWithDiagnostics = (runner: LocalRunner): LocalRunner => ({
   ...runner,
   run: async (job, signal) => {
@@ -17,8 +13,8 @@ export const runnerWithDiagnostics = (runner: LocalRunner): LocalRunner => ({
     } catch (error) {
       if (
         isProviderError(error) &&
+        error.code === "runner-asset" &&
         error.userMessage !== undefined &&
-        isAssetFailure(error.userMessage) &&
         signal?.aborted !== true
       ) {
         globalThis.dispatchEvent(
