@@ -15,7 +15,7 @@ source (a shallow clone has no history, then the pages carry no dates rather tha
 import { fileURLToPath } from "node:url";
 
 import { COURSE_DOC_ORDER, type CourseDocId } from "../src/domain/course-docs.ts";
-import { type CourseId, COURSES, findCourse } from "../src/domain/courses.ts";
+import { type CourseId, COURSES } from "../src/domain/courses.ts";
 import { LEGAL_TITLE } from "../src/domain/legal.ts";
 import { CatalogSchema } from "../src/domain/schemas.ts";
 import {
@@ -25,7 +25,6 @@ import {
   type LlmsSection,
   llmsTxt,
   markdownUrl,
-  pageOgImagePath,
   pageUrl,
   robotsTxt,
   SITE_DESCRIPTION,
@@ -37,9 +36,16 @@ import {
 } from "../src/domain/seo.ts";
 import { protectFragments, readProtectedShells } from "./content-security-policy.ts";
 import { inlineEntryScript } from "./inline-entry.ts";
-import { commonCovers, type CourseContents } from "./og/common.ts";
+import { commonCovers, documentCovers } from "./og/common.ts";
 import { renderCards } from "./og/render.ts";
-import { coursePages, legalPages, newest, oldest, type SourceDates } from "./site-pages.ts";
+import {
+  type CourseContents,
+  coursePages,
+  legalPages,
+  newest,
+  oldest,
+  type SourceDates,
+} from "./site-pages.ts";
 
 const dist = new URL("../dist/", import.meta.url);
 const repo = new URL("../../", import.meta.url);
@@ -286,24 +292,7 @@ const sections: LlmsSection[] = [
   ...(legalSection.length > 0 ? [{ pages: legalSection, title: LEGAL_TITLE }] : []),
 ];
 const pages = sections.flatMap((section) => section.pages);
-await renderCards([
-  ...commonCovers(contents, dist),
-  ...pages
-    .map((page) =>
-      page.cover === undefined
-        ? undefined
-        : {
-            card: {
-              ...page.cover,
-              isDocument: true,
-              symbol: findCourse(page.image)?.symbol,
-              titleSize: 80,
-            },
-            output: new URL(pageOgImagePath(page), dist),
-          },
-    )
-    .filter((image) => image !== undefined),
-]);
+await renderCards([...commonCovers(dist), ...documentCovers(pages, dist)]);
 const site: SitePage = { ...home, created: oldest(pages), modified: newest(pages) };
 const llms = llmsTxt(home.description, sections);
 await Promise.all([
