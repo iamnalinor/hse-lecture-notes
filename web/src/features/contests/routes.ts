@@ -1,6 +1,6 @@
 import type { RouteObject } from "react-router";
 
-import { CONTEST_ROUTE_PATTERNS } from "@better-judge/ui";
+import { CONTEST_ROUTE_PATTERNS } from "@iamnalinor/better-judge/ui";
 import { type ComponentType, createElement, lazy } from "react";
 
 import type * as ContestScreens from "./screens.tsx";
