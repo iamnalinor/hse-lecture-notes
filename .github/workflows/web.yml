@@ -92,13 +92,17 @@ jobs:
       - run: bunx playwright install --with-deps chromium
 
       # The image is private: the login is skipped while the secrets are empty, so a public image still works.
+      # secrets is not available in a step's `if`, so the emptiness check lives in the shell.
       - name: Log in to GHCR
-        if: ${{ secrets.GHCR_PULL_TOKEN != '' }}
         env:
           GHCR_USER: ${{ secrets.GHCR_USER }}
           GHCR_PULL_TOKEN: ${{ secrets.GHCR_PULL_TOKEN }}
         run: |
-          docker login ghcr.io --username "$GHCR_USER" --password-stdin <<< "$GHCR_PULL_TOKEN"
+          if [ -n "$GHCR_PULL_TOKEN" ]; then
+            docker login ghcr.io --username "$GHCR_USER" --password-stdin <<< "$GHCR_PULL_TOKEN"
+          else
+            echo "GHCR_PULL_TOKEN is not set: skipping the login (the image pull below fails until the owner adds the secrets)"
+          fi
       - run: |
           docker pull "ghcr.io/${GITHUB_REPOSITORY_OWNER}/better-judge-ejudge:${{ matrix.version }}"
           docker tag "ghcr.io/${GITHUB_REPOSITORY_OWNER}/better-judge-ejudge:${{ matrix.version }}" \
