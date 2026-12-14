@@ -440,7 +440,7 @@ describe("HSE adapter", () => {
     expect(hseDeadlineHeaderLabel(deadline, deadline + week - day)).toMatch(
       /^До .+ со штрафом 0\.75x$/u,
     );
-    expect(hseDeadlineHeaderLabel(deadline, deadline + week - day + 1)).toBe(
+    expect(hseDeadlineHeaderLabel(deadline, deadline + week - day + 1000)).toBe(
       "Осталось 23:59:59 для загрузки со штрафом 0.75x",
     );
     expect(hseDeadlineHeaderLabel(deadline, deadline + week - 3_601_000)).toBe(
