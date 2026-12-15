@@ -14,6 +14,7 @@ import { useLocation, useNavigate } from "react-router";
 
 import { getChatEnvConfig } from "#web/api/chat/http.ts";
 import { warmupChatWidgets } from "#web/api/chat/widgets.ts";
+import { canAutoDownload, type ConnectionInfo, isDesktopDevice } from "#web/domain/connection.ts";
 import { isCredentialField } from "#web/domain/credential-redaction.ts";
 import { paths } from "#web/domain/paths.ts";
 import { captchaHooks } from "#web/shared/captcha/captcha-hooks.ts";
@@ -26,6 +27,58 @@ import { ScreenSkeleton } from "./loading.tsx";
 import { StandingsOutlet } from "./standings-outlet.tsx";
 
 const LOGIN = `${paths.contests()}login`;
+const LIBCURL_WASM_URL = `${import.meta.env.BASE_URL}bj/curl/libcurl.wasm`;
+
+const preloadLibcurlWasm = (): void => {
+  if (
+    typeof document === "undefined" ||
+    document.head.querySelector("link[data-bj-curl-preload]") !== null
+  ) {
+    return;
+  }
+  const link = document.createElement("link");
+  link.rel = "preload";
+  link.as = "fetch";
+  link.href = LIBCURL_WASM_URL;
+  link.crossOrigin = "anonymous";
+  link.dataset["bjCurlPreload"] = "";
+  document.head.append(link);
+};
+
+const scheduleIdle = (task: () => void): (() => void) => {
+  if (typeof globalThis.requestIdleCallback === "function") {
+    const id = globalThis.requestIdleCallback(task, { timeout: 1500 });
+    return () => {
+      globalThis.cancelIdleCallback(id);
+    };
+  }
+  const id = globalThis.setTimeout(task, 200);
+  return () => {
+    globalThis.clearTimeout(id);
+  };
+};
+
+const warmupUnmeteredRunners = async (
+  runner: ReturnType<typeof getContestRuntime>["runner"],
+  signal: AbortSignal,
+): Promise<void> => {
+  const { connection } = navigator as Navigator & {
+    readonly connection?: ConnectionInfo;
+  };
+  if (!canAutoDownload(connection, { isDesktop: isDesktopDevice() })) {
+    return;
+  }
+  for (const family of ["cpp", "python"] as const) {
+    if (signal.aborted) {
+      return;
+    }
+    try {
+      await runner.preload(family, signal);
+    } catch {
+      // Background preload is best-effort; on-demand run will report any real failure.
+    }
+  }
+};
 
 const restoreLoginUrl = ({ hash, pathname, search }: ReturnType<typeof useLocation>) => {
   if (pathname.replace(/\/$/u, "").toLowerCase() === LOGIN) {
@@ -85,19 +138,31 @@ export const Component = () => {
   >(() => ({ phase: runtime.isRestored() ? "ready" : "loading" }));
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    // The browser check is ready before the first request needs an allowance; none is asked for here.
-    preloadMonaco();
+    // Warm up libcurl WASM and Turnstile immediately; defer Monaco until idle so it never
+    // competes with the initial restore and catalog requests.
+    preloadLibcurlWasm();
+    runtime.transport.warmup?.();
     warmupChatWidgets(getChatEnvConfig().turnstileSiteKey, captchaHooks);
+    const cancelMonacoIdle = scheduleIdle(() => {
+      preloadMonaco();
+    });
+    const runnerController = new AbortController();
     let isActive = true;
     const start = async (): Promise<void> => {
       const result = await runtime.restore();
-      if (isActive) {
-        setRestore(result);
+      if (!isActive) {
+        return;
+      }
+      setRestore(result);
+      if (result.phase === "ready") {
+        void warmupUnmeteredRunners(runtime.runner, runnerController.signal);
       }
     };
     void start();
     return () => {
       isActive = false;
+      cancelMonacoIdle();
+      runnerController.abort();
     };
   }, [runtime, attempt]);
   if (restore.phase === "failed") {
@@ -107,7 +172,9 @@ export const Component = () => {
           actions={
             <>
               <RetryButton
-                {...(restore.retryAt !== undefined && { retryAt: restore.retryAt })}
+                {...(restore.retryAt !== undefined && {
+                  retryAt: restore.retryAt,
+                })}
                 onClick={() => {
                   setRestore({ phase: "loading" });
                   setAttempt((value) => value + 1);

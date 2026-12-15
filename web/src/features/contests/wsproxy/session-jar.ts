@@ -1,54 +1,41 @@
 import { createAbortError } from "./contract.ts";
 import {
-  attachSafeStreamResponse,
-  type LibcurlHttpSession,
-  type LibcurlRuntime,
-  ManagedSession,
-} from "./stream-guard.ts";
+  type AcquireOptions,
+  canAcquireFlight,
+  countTotalInFlight,
+  finishFlightState,
+  type LeaseMeta,
+  type OriginFlightState,
+  partitionExpiredSessions,
+  retirePoolEntries,
+  type SessionJar,
+  type SessionJarOptions,
+  type SessionLease,
+  waitForReleaseSignal,
+} from "./session-pool.ts";
+import { attachSafeStreamResponse, type LibcurlRuntime, ManagedSession } from "./stream-guard.ts";
+
+export type { SessionJar, SessionJarOptions, SessionLease } from "./session-pool.ts";
 
 // Keep sessions below the 90s server relay lifetime so pooled sockets rotate proactively.
 export const DEFAULT_SESSION_MAX_AGE_MS = 75_000;
+export const DEFAULT_READ_ONLY_CONCURRENCY = 2;
 const SWEEP_INTERVAL_MS = 15_000;
-
-export type AcquireOptions = {
-  readonly isReadOnly?: boolean;
-  readonly method?: "GET" | "POST";
-  readonly signal?: AbortSignal;
-};
 
 const requiresSeparateSession = (options: AcquireOptions) =>
   options.method === "POST" && options.isReadOnly !== true;
 
-export type SessionLease = {
-  readonly session: LibcurlHttpSession;
-  readonly release: (exportedCookies?: string) => void;
-};
-
-export type SessionJarOptions = {
-  readonly runtime: LibcurlRuntime;
-  readonly sessionMaxAgeMs?: number;
-  readonly now?: () => number;
-};
-
-export type SessionJar = {
-  readonly acquire: (
-    origin: string,
-    wsUrl: string,
-    options?: AcquireOptions,
-  ) => Promise<SessionLease>;
-  readonly recycle: (origin: null | string, shouldClearCookies: boolean) => void;
-  readonly dispose: () => void;
-  readonly activeCount: () => number;
-};
+const isConcurrentRead = (options: AcquireOptions): boolean => options.isReadOnly === true;
 
 class SessionJarManager implements SessionJar {
   private readonly runtime: LibcurlRuntime;
   private readonly maxAgeMs: number;
+  private readonly maxReadOnlyConcurrency: number;
   private readonly now: () => number;
-  private readonly activeByOrigin = new Map<string, ManagedSession>();
+  private readonly poolsByOrigin = new Map<string, ManagedSession[]>();
   private readonly cookiesByOrigin = new Map<string, string>();
   private readonly retired = new Set<ManagedSession>();
-  private readonly inFlightByOrigin = new Map<string, { canSaveCookies: boolean }>();
+  private readonly inFlightByOrigin = new Map<string, OriginFlightState>();
   private readonly waiters = new Set<() => void>();
   private currentWsUrl: null | string = null;
   private sweepTimer: null | ReturnType<typeof setInterval> = null;
@@ -57,31 +44,67 @@ class SessionJarManager implements SessionJar {
   constructor(options: SessionJarOptions) {
     this.runtime = options.runtime;
     this.maxAgeMs = options.sessionMaxAgeMs ?? DEFAULT_SESSION_MAX_AGE_MS;
+    this.maxReadOnlyConcurrency = Math.max(
+      1,
+      options.maxReadOnlyConcurrency ?? DEFAULT_READ_ONLY_CONCURRENCY,
+    );
     this.now = options.now ?? (() => Date.now());
   }
 
-  private releaseEntry(entry: ManagedSession, origin: string, exportedCookies?: string): void {
-    if (
-      exportedCookies !== undefined &&
-      this.inFlightByOrigin.get(origin)?.canSaveCookies === true
-    ) {
-      const previous = this.cookiesByOrigin.get(origin) ?? "";
-      if (exportedCookies === "") {
-        this.cookiesByOrigin.delete(origin);
-      } else {
-        this.cookiesByOrigin.set(origin, exportedCookies);
-      }
-      const active = this.activeByOrigin.get(origin);
-      if (active !== undefined && active !== entry && exportedCookies !== previous) {
-        this.recycleOrigin(origin, false);
-      }
+  private getOrCreateFlight(origin: string): OriginFlightState {
+    const existing = this.inFlightByOrigin.get(origin);
+    if (existing !== undefined) {
+      return existing;
     }
-    this.inFlightByOrigin.delete(origin);
-    if (entry.releaseSlot()) {
-      this.retired.delete(entry);
+    const created: OriginFlightState = {
+      readers: 0,
+      isExclusive: false,
+      cookieEpoch: 0,
+    };
+    this.inFlightByOrigin.set(origin, created);
+    return created;
+  }
+
+  private saveCookiesIfValid(meta: LeaseMeta, exportedCookies: string): void {
+    if (this.inFlightByOrigin.get(meta.origin)?.cookieEpoch !== meta.leaseEpoch) {
+      return;
+    }
+    const previous = this.cookiesByOrigin.get(meta.origin) ?? "";
+    if (exportedCookies === "") {
+      this.cookiesByOrigin.delete(meta.origin);
+    } else {
+      this.cookiesByOrigin.set(meta.origin, exportedCookies);
+    }
+    if (exportedCookies !== previous) {
+      this.retireOtherPooled(meta.origin, meta.entry);
+    }
+  }
+
+  private releaseEntry(meta: LeaseMeta, exportedCookies?: string): void {
+    if (exportedCookies !== undefined) {
+      this.saveCookiesIfValid(meta, exportedCookies);
+    }
+    finishFlightState(this.inFlightByOrigin, meta.origin, meta.isRead);
+    if (meta.entry.releaseSlot()) {
+      this.retired.delete(meta.entry);
     }
     this.stopSweepIfIdle();
     this.notifyWaiters();
+  }
+
+  private retireOtherPooled(origin: string, keep: ManagedSession): void {
+    const remaining = retirePoolEntries(
+      this.poolsByOrigin.get(origin),
+      (item) => {
+        this.trackRetire(item);
+      },
+      keep,
+    );
+    if (remaining.length === 0) {
+      this.poolsByOrigin.delete(origin);
+    } else {
+      this.poolsByOrigin.set(origin, remaining);
+    }
   }
 
   private trackRetire(entry: ManagedSession): void {
@@ -97,23 +120,8 @@ class SessionJarManager implements SessionJar {
     this.waiters.clear();
   }
 
-  private waitForRelease(signal?: AbortSignal): Promise<void> {
-    return new Promise<void>((resolve, reject) => {
-      const onAbort = (): void => {
-        this.waiters.delete(done);
-        reject(createAbortError());
-      };
-      const done = (): void => {
-        signal?.removeEventListener("abort", onAbort);
-        resolve();
-      };
-      this.waiters.add(done);
-      signal?.addEventListener("abort", onAbort, { once: true });
-    });
-  }
-
   private switchWsUrl(wsUrl: string): void {
-    for (const origin of this.activeByOrigin.keys()) {
+    for (const origin of this.poolsByOrigin.keys()) {
       this.recycleOrigin(origin, false);
     }
     this.runtime.set_websocket(wsUrl);
@@ -131,19 +139,22 @@ class SessionJarManager implements SessionJar {
   }
 
   private getOrCreatePooledSession(origin: string): ManagedSession {
-    const existing = this.activeByOrigin.get(origin);
-    if (existing !== undefined && this.now() - existing.createdAt < this.maxAgeMs) {
-      return existing;
+    const { fresh, expired } = partitionExpiredSessions(
+      this.poolsByOrigin.get(origin) ?? [],
+      this.now(),
+      this.maxAgeMs,
+    );
+    for (const item of expired) {
+      this.trackRetire(item);
     }
-    const cookieJar = this.cookiesByOrigin.get(origin) ?? "";
-    if (existing !== undefined) {
-      this.activeByOrigin.delete(origin);
-      this.trackRetire(existing);
+    const idle = fresh.find((entry) => entry.inFlight === 0);
+    const chosen = idle ?? this.createRawSession(this.cookiesByOrigin.get(origin) ?? "");
+    if (idle === undefined) {
+      fresh.push(chosen);
     }
-    const entry = this.createRawSession(cookieJar);
-    this.activeByOrigin.set(origin, entry);
+    this.poolsByOrigin.set(origin, fresh);
     this.ensureSweepTimer();
-    return entry;
+    return chosen;
   }
 
   private createOneShotSession(origin: string): ManagedSession {
@@ -157,11 +168,16 @@ class SessionJarManager implements SessionJar {
 
   private sweepExpired(): void {
     const cutoff = this.now();
-    for (const [origin, entry] of this.activeByOrigin) {
-      if (entry.inFlight > 0 || cutoff - entry.createdAt < this.maxAgeMs) {
-        continue;
+    for (const [origin, pool] of this.poolsByOrigin) {
+      const { fresh, expired } = partitionExpiredSessions(pool, cutoff, this.maxAgeMs);
+      for (const entry of expired) {
+        this.trackRetire(entry);
       }
-      this.recycleOrigin(origin, false);
+      if (fresh.length === 0) {
+        this.poolsByOrigin.delete(origin);
+      } else {
+        this.poolsByOrigin.set(origin, fresh);
+      }
     }
     this.stopSweepIfIdle();
   }
@@ -179,7 +195,7 @@ class SessionJarManager implements SessionJar {
   }
 
   private stopSweepIfIdle(): void {
-    if (this.sweepTimer === null || this.activeByOrigin.size > 0 || this.retired.size > 0) {
+    if (this.sweepTimer === null || this.poolsByOrigin.size > 0 || this.retired.size > 0) {
       return;
     }
     clearInterval(this.sweepTimer);
@@ -187,30 +203,38 @@ class SessionJarManager implements SessionJar {
   }
 
   private recycleOrigin(origin: string, shouldClearCookies: boolean): void {
-    const existing = this.activeByOrigin.get(origin);
     if (shouldClearCookies) {
       this.cookiesByOrigin.delete(origin);
       const inFlight = this.inFlightByOrigin.get(origin);
       if (inFlight !== undefined) {
-        inFlight.canSaveCookies = false;
+        inFlight.cookieEpoch += 1;
       }
     }
-    if (existing === undefined) {
-      return;
-    }
-
-    this.activeByOrigin.delete(origin);
-    this.trackRetire(existing);
+    retirePoolEntries(this.poolsByOrigin.get(origin), (entry) => {
+      this.trackRetire(entry);
+    });
+    this.poolsByOrigin.delete(origin);
   }
 
-  private reserveLease(origin: string, isOneShot: boolean): SessionLease {
+  private reserveLease(origin: string, isOneShot: boolean, isRead: boolean): SessionLease {
     const entry = isOneShot
       ? this.createOneShotSession(origin)
       : this.getOrCreatePooledSession(origin);
     if (!isOneShot) {
       entry.acquireSlot();
     }
-    this.inFlightByOrigin.set(origin, { canSaveCookies: true });
+    const flight = this.getOrCreateFlight(origin);
+    const meta: LeaseMeta = {
+      entry,
+      origin,
+      isRead,
+      leaseEpoch: flight.cookieEpoch,
+    };
+    if (isRead) {
+      flight.readers += 1;
+    } else {
+      flight.isExclusive = true;
+    }
     let isReleased = false;
     return {
       session: entry.session,
@@ -220,14 +244,18 @@ class SessionJarManager implements SessionJar {
         }
         isReleased = true;
         if (!this.isDisposed) {
-          this.releaseEntry(entry, origin, exportedCookies);
+          this.releaseEntry(meta, exportedCookies);
         }
       },
     };
   }
 
   activeCount(): number {
-    return this.activeByOrigin.size;
+    let count = 0;
+    for (const pool of this.poolsByOrigin.values()) {
+      count += pool.length;
+    }
+    return count;
   }
 
   async acquire(
@@ -235,6 +263,7 @@ class SessionJarManager implements SessionJar {
     wsUrl: string,
     options: AcquireOptions = {},
   ): Promise<SessionLease> {
+    const isRead = isConcurrentRead(options);
     for (;;) {
       if (this.isDisposed) {
         throw new Error("Session jar disposed");
@@ -242,43 +271,43 @@ class SessionJarManager implements SessionJar {
       if (options.signal?.aborted === true) {
         throw createAbortError();
       }
-      const isSwitchBlocked = this.currentWsUrl !== wsUrl && this.inFlightByOrigin.size > 0;
-      // Concurrent handles for an origin load and write full cookie snapshots.
-      if (!isSwitchBlocked && !this.inFlightByOrigin.has(origin)) {
+      const isSwitchBlocked =
+        this.currentWsUrl !== wsUrl && countTotalInFlight(this.inFlightByOrigin) > 0;
+      if (
+        !isSwitchBlocked &&
+        canAcquireFlight(this.inFlightByOrigin.get(origin), isRead, this.maxReadOnlyConcurrency)
+      ) {
         break;
       }
-      await this.waitForRelease(options.signal);
+      await waitForReleaseSignal(this.waiters, options.signal);
     }
-    // Changing the global route and reserving the lease must run in the same turn.
     if (this.currentWsUrl !== wsUrl) {
       this.switchWsUrl(wsUrl);
     }
-    return this.reserveLease(origin, requiresSeparateSession(options));
+    return this.reserveLease(origin, requiresSeparateSession(options), isRead);
   }
 
   recycle(origin: null | string, shouldClearCookies: boolean): void {
-    if (origin === null) {
-      for (const key of this.activeByOrigin.keys()) {
-        this.recycleOrigin(key, shouldClearCookies);
-      }
-      if (shouldClearCookies) {
-        this.cookiesByOrigin.clear();
-        for (const inFlight of this.inFlightByOrigin.values()) {
-          inFlight.canSaveCookies = false;
-        }
-      }
-    } else {
-      this.recycleOrigin(origin, shouldClearCookies);
+    const origins =
+      origin === null
+        ? new Set([
+            ...this.poolsByOrigin.keys(),
+            ...this.cookiesByOrigin.keys(),
+            ...this.inFlightByOrigin.keys(),
+          ])
+        : [origin];
+    for (const key of origins) {
+      this.recycleOrigin(key, shouldClearCookies);
     }
     this.stopSweepIfIdle();
   }
 
   dispose(): void {
     this.isDisposed = true;
-    for (const entry of [...this.activeByOrigin.values(), ...this.retired]) {
+    for (const entry of [...[...this.poolsByOrigin.values()].flat(), ...this.retired]) {
       entry.forceClose();
     }
-    this.activeByOrigin.clear();
+    this.poolsByOrigin.clear();
     this.cookiesByOrigin.clear();
     this.retired.clear();
     this.stopSweepIfIdle();

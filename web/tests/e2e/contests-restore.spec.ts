@@ -90,7 +90,10 @@ const mockRestore = async (
         }
         return await fetch(input, init);
       };
-      Object.defineProperty(globalThis, "fetch", { configurable: true, value: intercept });
+      Object.defineProperty(globalThis, "fetch", {
+        configurable: true,
+        value: intercept,
+      });
     }, browserReason);
   }
   if (allowanceStatus !== undefined) {
@@ -104,7 +107,11 @@ const mockRestore = async (
       await route.fulfill(
         route.request().method() === "OPTIONS"
           ? { status: 204, headers }
-          : { status: allowanceStatus, headers, json: { message: privateData } },
+          : {
+              status: allowanceStatus,
+              headers,
+              json: { message: privateData },
+            },
       );
     });
   }
@@ -120,7 +127,10 @@ const mockRestore = async (
       }
       globalThis.sessionStorage.setItem("fixture-account-seeded", "1");
       const snapshot = JSON.stringify({
-        instance: { origin: "https://contest.solutions", entryPath: "/cgi-bin/new-client" },
+        instance: {
+          origin: "https://contest.solutions",
+          entryPath: "/cgi-bin/new-client",
+        },
         pair,
         user: { id: "1", login, displayName: "Test Account" },
       });
@@ -251,7 +261,9 @@ const mockRestore = async (
 
 const expectDiagnostic = async (page: Page, summary: string) => {
   const panel = page.getByRole("alert").filter({ hasText: summary });
-  await expect(panel.getByText(summary, { exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(panel.getByText(summary, { exact: true })).toBeVisible({
+    timeout: 20_000,
+  });
   await panel.getByRole("button", { name: "Скопировать ошибку" }).click();
   const clipboard = await page.evaluate(
     async () => await globalThis.navigator.clipboard.readText(),
@@ -289,7 +301,10 @@ test("restore shows and copies the HTTP failure, then a retry restores the accou
   }
   expect(bounds.x + bounds.width / 2).toBeCloseTo(content.x + content.width / 2, 0);
   expect(bounds.y + bounds.height / 2).toBeCloseTo(content.y + content.height / 2, 0);
-  const login = panel.getByRole("button", { name: "Войти заново", exact: true });
+  const login = panel.getByRole("button", {
+    name: "Войти заново",
+    exact: true,
+  });
   const retry = panel.getByRole("button", { name: "Повторить", exact: true });
   await expect(login).toHaveClass(/bg-ink/u);
   await expect(retry).toHaveClass(/bg-card/u);
@@ -319,7 +334,9 @@ test("restore shows and copies the transport code", async ({ page }, testInfo) =
     page,
     "offline (curl_60) on https://contest.solutions/cgi-bin/new-register by user-contests-json",
   );
-  await page.screenshot({ path: testInfo.outputPath("restore-transport-mobile.png") });
+  await page.screenshot({
+    path: testInfo.outputPath("restore-transport-mobile.png"),
+  });
 });
 
 test("restore shows and copies the 15 second deadline", async ({ page }, testInfo) => {
@@ -332,19 +349,21 @@ test("restore shows and copies the 15 second deadline", async ({ page }, testInf
   await page.screenshot({ path: testInfo.outputPath("restore-timeout.png") });
 });
 
-test("restore identifies and copies the child contest status failure", async ({
+test("restore keeps the catalog open when a child contest status fails transiently", async ({
   page,
-}, testInfo) => {
+}) => {
   await mockRestore(page, "child");
-  await expectDiagnostic(
-    page,
-    "HTTP 503 on https://contest.solutions/cgi-bin/new-client by contest-status-json",
-  );
-  await page.screenshot({ path: testInfo.outputPath("restore-child-http.png") });
+  await expect(page.getByRole("heading", { name: "Контесты" })).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(page.getByRole("link", { name: "Fixture contest", exact: true })).toBeVisible();
 });
 
 for (const { failure, summary } of [
-  { failure: "catalog-http", summary: "HTTP 503 on https://contest.solutions/hse/ by hse-catalog" },
+  {
+    failure: "catalog-http",
+    summary: "HTTP 503 on https://contest.solutions/hse/ by hse-catalog",
+  },
   {
     failure: "catalog-timeout",
     summary: "timeout (8000 ms) on https://contest.solutions/hse/ by hse-catalog",
@@ -353,7 +372,9 @@ for (const { failure, summary } of [
   test(`shows and copies catalog ${failure} diagnostics`, async ({ page }, testInfo) => {
     await mockRestore(page, failure);
     await expectDiagnostic(page, summary);
-    await page.screenshot({ path: testInfo.outputPath(`catalog-${failure}.png`) });
+    await page.screenshot({
+      path: testInfo.outputPath(`catalog-${failure}.png`),
+    });
   });
 }
 
@@ -369,7 +390,9 @@ for (const [status, kind] of [
       page,
       `${kind} (POST /v1/allowance · HTTP ${String(status)}) on https://contest.solutions/cgi-bin/new-register by user-contests-json`,
     );
-    await page.screenshot({ path: testInfo.outputPath(`allowance-${String(status)}.png`) });
+    await page.screenshot({
+      path: testInfo.outputPath(`allowance-${String(status)}.png`),
+    });
   });
 }
 
@@ -392,7 +415,9 @@ for (const { failure, reason } of localCases) {
       page,
       `offline (${reason}) on https://contest.solutions/cgi-bin/new-register by user-contests-json`,
     );
-    await page.screenshot({ path: testInfo.outputPath(`restore-${failure}.png`) });
+    await page.screenshot({
+      path: testInfo.outputPath(`restore-${failure}.png`),
+    });
   });
 }
 
@@ -492,7 +517,9 @@ test("the HSE group results screen shows and copies HTTP 403 under the header", 
     },
   );
   await page.setViewportSize({ width: 390, height: 844 });
-  await mockRestore(page, "group-http", { path: "/ejudge/contests/1/standings" });
+  await mockRestore(page, "group-http", {
+    path: "/ejudge/contests/1/standings",
+  });
   const panel = await expectDiagnostic(
     page,
     "HTTP 403 on https://contest.solutions/hse/261/ by hse-group",
@@ -537,7 +564,10 @@ for (const { failure, path, url, operation } of [
       const title = kind === "protocol" ? "Неожиданный ответ сервера" : "Нет связи с сервером";
       await expect(panel.getByRole("heading", { name: title })).toBeVisible();
       await expect(panel.locator(":scope > p")).toHaveCount(0);
-      const retry = panel.getByRole("button", { name: "Повторить", exact: true });
+      const retry = panel.getByRole("button", {
+        name: "Повторить",
+        exact: true,
+      });
       const icon = retry.locator("svg");
       await expect(icon).toHaveAttribute("aria-hidden", "true");
       await expect(icon).toHaveAttribute("width", "16");

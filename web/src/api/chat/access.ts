@@ -5,6 +5,7 @@ import {
   AllowanceHttpError,
   type AllowanceRateLimit,
   createOriginRateLimit,
+  maybeScheduleBackgroundAllowance,
 } from "./allowance-rate-limit.ts";
 import { apiJson, type ApiResult, getChatEnvConfig } from "./http.ts";
 import { parseAllowanceResponse } from "./response-schemas.ts";
@@ -41,7 +42,11 @@ const assertRateLimitOver = (): void => {
     return;
   }
   const retryAfterSec = Math.ceil((retry.until - now) / 1000);
-  throw new AllowanceHttpError({ data: retry.data, retryAfterSec, status: 429 });
+  throw new AllowanceHttpError({
+    data: retry.data,
+    retryAfterSec,
+    status: 429,
+  });
 };
 
 const failAllowance = (res: ApiResult): never => {
@@ -248,7 +253,12 @@ const startAllowance = (context: Omit<AccessContext, "signal">): PendingAllowanc
     globalThis.clearTimeout(timer);
     unsubscribe();
   });
-  return { controller, promise, sessionToken: context.sessionToken, consumers: new Set() };
+  return {
+    controller,
+    promise,
+    sessionToken: context.sessionToken,
+    consumers: new Set(),
+  };
 };
 
 const finishAllowance = async (
@@ -297,7 +307,6 @@ export const ensureChatAllowance = async (
     readonly apiOrigin?: string;
     readonly signal?: AbortSignal;
     readonly onChecking?: () => void;
-    /** Bypass just the cached token associated with a confirmed relay cookie refusal. */
     readonly refreshFor?: string;
   } = {},
 ): Promise<ChatAccess> => {
@@ -305,6 +314,19 @@ export const ensureChatAllowance = async (
   const scope = allowanceScope(options.apiOrigin);
   const cached = readScopedCachedAccess(scope);
   if (cached !== null && cached.allowanceToken !== options.refreshFor) {
+    maybeScheduleBackgroundAllowance({
+      allowanceExpiresAt: cached.allowanceExpiresAt,
+      hasPending: scope.state.pending !== null,
+      start: () => {
+        const shared = acquireAllowance(scope, hooks);
+        return {
+          ...shared,
+          release: () => {
+            releaseAllowance(scope, shared);
+          },
+        };
+      },
+    });
     return cached;
   }
   options.onChecking?.();

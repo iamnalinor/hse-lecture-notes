@@ -17,6 +17,7 @@ import { CONTESTS_SEGMENT } from "#web/domain/paths.ts";
 
 import type { WsproxyTransport } from "./wsproxy/contract.ts";
 
+import { bindCatalogCache } from "./catalog-cache.ts";
 import { groupQueryScope, isGroupQuery, refreshGroupQueries } from "./hse-adapter/group-queries.ts";
 import { createHseAdapter } from "./hse-adapter/hse-adapter.ts";
 import { contestInstance } from "./instance.ts";
@@ -138,13 +139,16 @@ const bindContestListeners = ({
   base,
   saved,
   instance,
+  queryClient,
   transport,
 }: {
   readonly base: ContestApp;
   readonly saved: ReturnType<typeof createWebStorageAccountStore>;
   readonly instance: ReturnType<typeof contestInstance>;
+  readonly queryClient: QueryClient;
   readonly transport: WsproxyTransport;
 }): (() => void) => {
+  const unbindCatalog = bindCatalogCache(queryClient, instance);
   const unsubscribe = base.subscribeSessions(() => {
     const user = base.account?.getUser();
     if (user !== undefined) {
@@ -167,6 +171,7 @@ const bindContestListeners = ({
   };
   globalThis.addEventListener("pageshow", onPageShow);
   return () => {
+    unbindCatalog();
     unsubscribe();
     unsubscribeStorage();
     globalThis.removeEventListener("pageshow", onPageShow);
@@ -204,12 +209,21 @@ const create = (queryClient: QueryClient): Runtime => {
   const base = createContestApp({
     credentials,
     instance,
-    onAccountExpired: createSilentAccountReauth({ credentials, provider: adaptedProvider }),
+    onAccountExpired: createSilentAccountReauth({
+      credentials,
+      provider: adaptedProvider,
+    }),
     provider: adaptedProvider,
     queryClient,
     runner,
   });
-  const unbind = bindContestListeners({ base, saved, instance, transport });
+  const unbind = bindContestListeners({
+    base,
+    saved,
+    instance,
+    queryClient,
+    transport,
+  });
   const app: ContestApp = {
     ...base,
     dispose: () => {
@@ -220,7 +234,10 @@ const create = (queryClient: QueryClient): Runtime => {
   const refreshGroup: Runtime["refreshGroup"] = (contestId) => {
     const user = app.account?.getUser();
     if (user !== undefined && hse.isGroupExpired(instance, user)) {
-      void refreshGroupQueries(queryClient, groupScope, { userId: user.id, contestId });
+      void refreshGroupQueries(queryClient, groupScope, {
+        userId: user.id,
+        contestId,
+      });
     }
   };
   return {

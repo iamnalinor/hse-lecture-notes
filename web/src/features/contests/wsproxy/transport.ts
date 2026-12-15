@@ -24,6 +24,7 @@ import {
   serializeRequest,
 } from "./mapping.ts";
 import { DEFAULT_SESSION_MAX_AGE_MS } from "./session-jar.ts";
+import { createSendMarks } from "./session-pool.ts";
 import { normalizeAssetsBaseUrl, normalizeRelayUrl } from "./url-safety.ts";
 import { awaitWithDeadline, type DeadlineSpec, WorkerBridgeClient } from "./worker-bridge.ts";
 
@@ -52,7 +53,9 @@ const withoutRetry = (error: ProviderError): ProviderError => {
   // Other requests may share this error and still have a retry available.
   const cause: unknown = error.cause;
   return withLocalDetail(
-    Object.assign(new Error(error.message, { cause }), error, { retryable: false }),
+    Object.assign(new Error(error.message, { cause }), error, {
+      retryable: false,
+    }),
     localDetailOf(error),
   );
 };
@@ -214,11 +217,13 @@ class WsproxyTransportClient implements WsproxyTransport {
     request: HttpRequest,
     { signal, timeoutMs }: { readonly signal: AbortSignal; readonly timeoutMs: number },
   ) {
+    const marks = createSendMarks(this.allocateId());
     // Resolve the relay (which may open interactive Turnstile) before starting the HTTP timeout.
     const [relay, serialized] = await Promise.all([
       this.resolveRelay(signal),
       serializeRequest(request),
     ]);
+    marks.markRelay();
     const spec: DeadlineSpec & { signal: AbortSignal } = {
       deadlineAt: Date.now() + timeoutMs,
       timeoutMs,
@@ -226,10 +231,17 @@ class WsproxyTransportClient implements WsproxyTransport {
     };
     try {
       const response = await this.attempt(serialized, relay.url, spec);
+      marks.markEnd();
       return { response, canRetry: true, deadlineAt: spec.deadlineAt };
     } catch (error) {
       const canReplay = serialized.method === "GET" || request.isReadOnly === true;
-      await this.recoverFromRefusal({ canReplay, error, relay, serialized, spec });
+      await this.recoverFromRefusal({
+        canReplay,
+        error,
+        relay,
+        serialized,
+        spec,
+      });
     }
     const replaySpec: DeadlineSpec & { signal: AbortSignal } = {
       deadlineAt: Date.now() + timeoutMs,
@@ -241,6 +253,12 @@ class WsproxyTransportClient implements WsproxyTransport {
       canRetry: false,
       deadlineAt: replaySpec.deadlineAt,
     };
+  }
+
+  warmup(): void {
+    if (!this.lifecycle.signal.aborted) {
+      this.ensureBridge();
+    }
   }
 
   async send(request: HttpRequest, signal?: AbortSignal): Promise<HttpResponse> {
@@ -295,4 +313,7 @@ export type HseWsproxyTransportOptions = HseRelayAuthorizerOptions &
 
 /** Creates a wsproxy Transport wired to HSE's Turnstile allowance cookie flow and relay route. */
 export const createHseWsproxyTransport = (options: HseWsproxyTransportOptions): WsproxyTransport =>
-  createWsproxyTransport({ ...options, wsUrl: createHseRelayAccessResolver(options) });
+  createWsproxyTransport({
+    ...options,
+    wsUrl: createHseRelayAccessResolver(options),
+  });

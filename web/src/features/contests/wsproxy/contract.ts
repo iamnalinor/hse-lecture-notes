@@ -20,6 +20,7 @@ export type RecycleOptions = {
 
 export type WsproxyTransport = Transport & {
   readonly kind: "wsproxy";
+  readonly warmup?: () => void;
   readonly recycle: (options?: RecycleOptions) => Promise<void>;
   readonly dispose: () => void;
 };
