@@ -22,7 +22,9 @@ export function groupStandings(
     .map(({ displayName, isCurrentUser, problems: marks }) => ({
       displayName,
       isCurrentUser,
-      solved: marks.filter(({ verdict }) => verdict === "OK" || verdict === "AC").length,
+      solved: marks.filter(
+        ({ verdict }) => verdict === "OK" || verdict === "AC" || verdict === "RJ",
+      ).length,
       cells: marks.flatMap<StandingCell>(({ number, verdict }) => {
         const problemId = byNumber.get(number);
         return problemId === undefined || verdict === undefined
