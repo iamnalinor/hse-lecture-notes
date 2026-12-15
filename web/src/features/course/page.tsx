@@ -76,7 +76,7 @@ function ContestsLink() {
   return (
     <ContestEntryLink className={BUTTON_SECONDARY}>
       <BjEntryMark />
-      Перейти к контестам
+      Перейти в ejudge
     </ContestEntryLink>
   );
 }

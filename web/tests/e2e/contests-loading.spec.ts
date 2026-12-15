@@ -98,7 +98,7 @@ for (const viewport of [
     await page.goto("/aiya/");
     const entry =
       viewport.width < 600
-        ? page.getByRole("link", { name: "Перейти к контестам", exact: true })
+        ? page.getByRole("link", { name: "Перейти в ejudge", exact: true })
         : page.locator("[data-contests-link]");
     await entry.click();
     const skeleton = page.getByRole("status", { name: "Загрузка контестов" });

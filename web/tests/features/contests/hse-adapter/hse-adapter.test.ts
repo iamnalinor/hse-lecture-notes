@@ -458,15 +458,15 @@ describe("HSE adapter", () => {
       /^До .+ со штрафом 0\.75x$/u,
     );
     expect(hseDeadlineHeaderLabel(deadline, deadline + week - day + 1000)).toBe(
-      "Осталось 23:59:59 для загрузки со штрафом 0.75x",
+      "Осталось 23:59:59 для загрузки со штрафом ×0,75",
     );
     expect(hseDeadlineHeaderLabel(deadline, deadline + week - 3_601_000)).toBe(
-      "Осталось 1:00:01 для загрузки со штрафом 0.75x",
+      "Осталось 1:00:01 для загрузки со штрафом ×0,75",
     );
     expect(hseDeadlineHeaderLabel(deadline, deadline + week - 1)).toBe(
-      "Осталось 0:00:01 для загрузки со штрафом 0.75x",
+      "Осталось 0:00:01 для загрузки со штрафом ×0,75",
     );
-    expect(hseDeadlineHeaderLabel(deadline, deadline + week)).toBe("Загрузка со штрафом 0.5x");
+    expect(hseDeadlineHeaderLabel(deadline, deadline + week)).toBe("Загрузка со штрафом ×0,5");
   });
 
   test("rejects a failed public catalog request with its HTTP status", async () => {

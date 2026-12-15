@@ -40,8 +40,8 @@ const defaultLogger: AdapterLogger = {
 
 const hseOrigin = "https://contest.solutions";
 const PENALTY_WINDOW_MS = 7 * 24 * 3600 * 1000;
-const PENALTY_FIRST = "0.75x";
-const PENALTY_SECOND = "0.5x";
+const PENALTY_FIRST = "×0,75";
+const PENALTY_SECOND = "×0,5";
 
 const MONTHS = [
   "января",

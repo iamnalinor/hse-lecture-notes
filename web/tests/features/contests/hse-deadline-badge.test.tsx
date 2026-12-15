@@ -81,7 +81,7 @@ test("transitions live from the standard deadline badge to 0.75x and 0.5x withou
       vi.setSystemTime(deadline + week + 100);
       await vi.advanceTimersByTimeAsync(1000);
     });
-    expect(screen.getByText("Загрузка со штрафом 0.5x")).toBeVisible();
+    expect(screen.getByText("Загрузка со штрафом ×0,5")).toBeVisible();
   } finally {
     app.dispose();
   }

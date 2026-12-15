@@ -116,7 +116,7 @@ test.describe("first frames with the app modules held", () => {
         await page.goto("aiya/", { waitUntil: "commit" });
         const entry =
           width === 390
-            ? page.getByRole("link", { name: "Перейти к контестам", exact: true })
+            ? page.getByRole("link", { name: "Перейти в ejudge", exact: true })
             : page.locator("[data-contests-link]");
         await Promise.all([
           page.waitForEvent(
