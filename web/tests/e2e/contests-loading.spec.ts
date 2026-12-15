@@ -19,6 +19,7 @@ for (const viewport of [
       localStorage.setItem(
         'hse:bj:account:["https://contest.solutions","/cgi-bin/new-client"]',
         JSON.stringify({
+          instance: { origin: "https://contest.solutions", entryPath: "/cgi-bin/new-client" },
           user: { id: "1", login: "test-account", displayName: "Test Account" },
           pair: { SID: "aaaaaaaaaaaaaaaa", EJSID: "bbbbbbbbbbbbbbbb" },
         }),

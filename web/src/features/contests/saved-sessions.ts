@@ -30,8 +30,16 @@ const withStorage = <T>(perform: (storage: Storage) => T): T | undefined => {
   }
 };
 
+export const contestAccountStorageKey = (instance: InstanceRef): string =>
+  `hse:bj:account:${JSON.stringify([instance.origin, instance.entryPath])}`;
+
+const isSameInstance = (value: unknown, instance: InstanceRef): boolean =>
+  isRecord(value) &&
+  value["origin"] === instance.origin &&
+  value["entryPath"] === instance.entryPath;
+
 const hasValidSavedAccount = (instance: InstanceRef): boolean => {
-  const key = `hse:bj:account:${JSON.stringify([instance.origin, instance.entryPath])}`;
+  const key = contestAccountStorageKey(instance);
   return (
     withStorage((storage) => {
       const raw = storage.getItem(key);
@@ -39,7 +47,11 @@ const hasValidSavedAccount = (instance: InstanceRef): boolean => {
         return false;
       }
       const value: unknown = JSON.parse(raw);
-      if (!isRecord(value) || !isRecord(value["pair"])) {
+      if (
+        !isRecord(value) ||
+        !isSameInstance(value["instance"], instance) ||
+        !isRecord(value["pair"])
+      ) {
         return false;
       }
       const user = decodeUser(value["user"]);

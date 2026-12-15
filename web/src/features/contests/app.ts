@@ -22,6 +22,7 @@ import { createHseAdapter } from "./hse-adapter/hse-adapter.ts";
 import { contestInstance } from "./instance.ts";
 import { createProviderWithRestoreDiagnostics } from "./restore-diagnostics.ts";
 import { runnerWithDiagnostics } from "./runner-diagnostic.ts";
+import { contestAccountStorageKey } from "./saved-sessions.ts";
 import { createContestTransport } from "./transport.ts";
 
 /** The screens and the header controls link inside the section relative to this base. */
@@ -189,7 +190,9 @@ const create = (queryClient: QueryClient): Runtime => {
   });
   const transport = createContestTransport();
   const runner = makeRunner();
-  const saved = createWebStorageAccountStore({ storageKey: "hln:ejudge-account" });
+  const saved = createWebStorageAccountStore({
+    storageKey: contestAccountStorageKey(instance),
+  });
   const credentials = passwordCredentialStore();
   const { message, provider, retryAt } = createProviderWithRestoreDiagnostics({
     transport,

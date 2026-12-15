@@ -44,7 +44,7 @@ if (env["PLAYWRIGHT_BASE_URL"] === "http://localhost:4181" && env["BJ_DOCKER_LOG
     await page.reload();
     await expect(page.getByText("BJ Minimal", { exact: true })).toBeVisible({ timeout: 15_000 });
     await page.getByText("BJ Minimal", { exact: true }).click();
-    await expect(page).toHaveURL(/\/ejudge\/contest\/2(?:\/|$)/u);
+    await expect(page).toHaveURL(/\/ejudge\/contests\/2(?:\/|$)/u);
     await expect(page.locator('input[type="password"]')).toHaveCount(0);
   });
 }
@@ -66,6 +66,7 @@ async function mockContestHeader(
     localStorage.setItem(
       'hse:bj:account:["https://contest.solutions","/cgi-bin/new-client"]',
       JSON.stringify({
+        instance: { origin: "https://contest.solutions", entryPath: "/cgi-bin/new-client" },
         user: { id: "1", login: variant ? "hse2611" : "test-account", displayName: "Test Account" },
         pair: { SID: "aaaaaaaaaaaaaaaa", EJSID: "bbbbbbbbbbbbbbbb" },
       }),
@@ -179,8 +180,8 @@ for (const { width, height, split } of [
       const statement = '[role="status"][aria-label="Загрузка условия"]';
       const initial = await workspaceGeometry(
         page,
-        `[data-contest-workspace-skeleton] ${statement}`,
-        "[data-contest-workspace-skeleton-editor] > :last-child",
+        `[data-bj-workspace-skeleton] ${statement}`,
+        "[data-bj-workspace-skeleton-editor] > :last-child",
       );
       releaseEntry.resolve(true);
       await expect(
@@ -272,7 +273,9 @@ test("the mobile task placeholders stay visible until the variant tasks arrive",
   try {
     await page.goto("/ejudge/contests/2/problem/1");
     const strip = page.getByRole("navigation", { name: "Задачи" });
-    const shell = page.locator("[data-contest-task-strip-placeholder]");
+    const shell = page.locator(
+      ":is([data-bj-workspace-skeleton] > :first-child, [data-contest-task-strip-placeholder])",
+    );
     const row = shell.locator(":scope > div");
     const geometry = async () =>
       await row.evaluate((element) => {

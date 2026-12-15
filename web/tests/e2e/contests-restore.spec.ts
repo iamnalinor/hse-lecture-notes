@@ -120,11 +120,16 @@ const mockRestore = async (
       }
       globalThis.sessionStorage.setItem("fixture-account-seeded", "1");
       const snapshot = JSON.stringify({
+        instance: { origin: "https://contest.solutions", entryPath: "/cgi-bin/new-client" },
+        pair,
+        user: { id: "1", login, displayName: "Test Account" },
+      });
+      const otherSnapshot = JSON.stringify({
         pair,
         user: { id: "1", login, displayName: "Test Account" },
       });
       localStorage.setItem(snapshotKey, snapshot);
-      localStorage.setItem(otherAccountKey, snapshot);
+      localStorage.setItem(otherAccountKey, otherSnapshot);
       localStorage.setItem(draftKey, draft);
     },
     {

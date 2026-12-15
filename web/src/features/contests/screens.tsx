@@ -1,23 +1,66 @@
 import type { ComponentProps, ReactNode } from "react";
 
 import {
+  contestQueryKeys,
   LoginView as JudgeLogin,
   StandingsView as JudgeStandings,
   useContestApp,
   useContestStatusQuery,
+  useSession,
   ProblemWorkspace as Workspace,
 } from "@iamnalinor/better-judge/ui";
+import { notifyManager } from "@tanstack/react-query";
+import { useCallback, useSyncExternalStore } from "react";
 import { useOutletContext, useParams } from "react-router";
 
 import { ScreenSkeleton } from "./loading.tsx";
 
+const TaskStripOverlay = () => (
+  <div
+    aria-hidden="true"
+    className="flex items-center gap-1 rounded-lg border border-rule bg-card px-3 min-[1024px]:hidden"
+    data-contest-task-strip-placeholder=""
+  >
+    <div className="grid h-8 w-full grid-cols-[repeat(auto-fill,minmax(40px,1fr))] gap-x-1 overflow-hidden">
+      {Array.from({ length: 24 }, (_, index) => (
+        <div className="h-8 rounded-md bg-wash motion-safe:animate-pulse" key={index} />
+      ))}
+    </div>
+  </div>
+);
+
 export const ProblemWorkspace = () => {
   const { contestId } = useParams();
-  const { instance } = useContestApp();
-  const status = useContestStatusQuery(
-    contestId === undefined ? undefined : { instance, contestId },
+  const { instance, queryClient } = useContestApp();
+  const ref = { instance, contestId: contestId ?? "" };
+  const status = useContestStatusQuery(contestId === undefined ? undefined : ref);
+  const session = useSession(ref);
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      queryClient.getQueryCache().subscribe(notifyManager.batchCalls(listener)),
+    [queryClient],
   );
-  return status.isLoading ? <ScreenSkeleton /> : <Workspace sessionFallback={<ScreenSkeleton />} />;
+  // Observe the variant query owned by Better Judge without starting a fetch.
+  const isVariantPending = useSyncExternalStore(
+    subscribe,
+    () => {
+      if (session?.variant === undefined || (status.data?.problems.length ?? 0) === 0) {
+        return false;
+      }
+      const { id, displayName } = session.user;
+      const state = queryClient.getQueryState([...contestQueryKeys.variant(ref, id), displayName]);
+      return state === undefined || state.status === "pending";
+    },
+    () => false,
+  );
+  return status.isLoading ? (
+    <ScreenSkeleton />
+  ) : (
+    <div className="contents" data-contest-workspace="">
+      <Workspace sessionFallback={<ScreenSkeleton />} />
+      {isVariantPending && <TaskStripOverlay />}
+    </div>
+  );
 };
 
 export const LoginView = () => (
