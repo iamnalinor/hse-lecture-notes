@@ -565,8 +565,8 @@ test("shares the resolved group across variants and standings and uses only publ
   expect(
     table.rows.map(({ place, solved, isCurrentUser }) => [place, solved, isCurrentUser]),
   ).toEqual([
-    ["1–2", 2, true],
-    ["1–2", 2, false],
+    ["1", 3, true],
+    ["2", 2, false],
   ]);
   expect(table.rows[0]?.cells).toEqual([
     { problemId: "4", verdict: { kind: "OK" } },
@@ -614,7 +614,7 @@ test("reloads an expired group on the next visit and shares the new variant and 
       ]),
     ).resolves.toEqual([
       ["2"],
-      expect.objectContaining({ rows: [expect.objectContaining({ solved: 0 })] }),
+      expect.objectContaining({ rows: [expect.objectContaining({ solved: 1 })] }),
     ]);
     expect(requestPaths()).toEqual(["/hse/261/", "/hse/261/", "/hse/2610/", "/hse/2610/"]);
     expect(adapter.isGroupExpired(instance, user)).toBe(false);

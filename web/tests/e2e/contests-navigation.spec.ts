@@ -53,6 +53,7 @@ async function mockContestHeader(
   page: Page,
   {
     hasVariant = false,
+    hasResubmission = false,
     shouldHoldCatalog = false,
     shouldHoldEntry = false,
     shouldHoldStatement = false,
@@ -84,6 +85,8 @@ async function mockContestHeader(
         const id = 2;
         const login = ${hasVariant} ? "hse2611" : "test-account";
         const problem = { id: 1, short_name: "01-7", long_name: "Fixture task" };
+        const previous = { run_id: 1, prob_id: 1, run_time: 100, status: 5 };
+        const current = { run_id: 2, prob_id: 1, run_time: 200, status: 96 };
         const replies = {
           "user-contests-json": { contests: [{ id, name }] },
           "enter-contest-json": { contest_id: id, SID: "cccccccccccccccc", EJSID: "dddddddddddddddd", user_id: 1, user_login: login, ...(${hasVariant} && { user_name: "Test Account" }) },
@@ -93,8 +96,9 @@ async function mockContestHeader(
             compilers: ${env["FRONTEND_UPDATE_FIXTURE"] === "1"} ? [{ id: 1, short_name: "gcc", long_name: "GNU C", src_sfx: ".c" }] : [],
           },
           ...(${hasVariant} && {
-            "problem-status-json": { problem, problem_status: { is_viewable: true, is_submittable: true } },
-            "list-runs-json": { runs: [] },
+            "problem-status-json": { problem, problem_status: { is_viewable: true, is_submittable: true, ...(${hasResubmission} && { best_run: 1, best_score: 0 }) } },
+            "list-runs-json": { runs: ${hasResubmission} ? [current, previous] : [] },
+            "run-status-json": { run: { ...current, status: 8 } },
           }),
         };
         self.onmessage = async ({ data }) => {
@@ -455,6 +459,7 @@ test("the site mark leaves eJudge before the optional study plan arrives", async
   try {
     await page.getByRole("link", { name: "Конспекты ПИ ФКН", exact: true }).click();
     await expect(page).toHaveURL("/");
+    await expect(page).toHaveTitle("Конспекты ПИ ФКН");
     await expect(page.getByRole("heading", { name: "Курсы", exact: true })).toBeVisible();
   } finally {
     plan.resolve(true);
@@ -552,4 +557,44 @@ test("opens a known statement before the public catalog updates its breadcrumb",
   } finally {
     catalog.resolve(true);
   }
+});
+
+test("tab title and icons follow Better Judge through history", async ({ page }) => {
+  await mockSiteData(page);
+  await mockChat(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const icons = page.locator('head link[rel="icon"]');
+  const notesIcons = await icons.evaluateAll((links) => links.map((link) => link.outerHTML));
+  const launch = page.locator("[data-contests-link]");
+  await launch.click();
+  await expect(page.locator('input[name="username"]')).toBeVisible();
+  await expect(page).toHaveTitle("Вход · Better Judge");
+  await expect(icons).toHaveCount(1);
+  await expect(icons).toHaveAttribute("href", /bj-favicon\.svg$/u);
+  const icon = await page.request.get("/bj-favicon.svg");
+  expect(icon.headers()["content-type"]).toContain("image/svg+xml");
+  await page.goBack();
+  await expect(launch).toBeVisible();
+  await expect(page).toHaveTitle("Конспекты ПИ ФКН");
+  expect(await icons.evaluateAll((links) => links.map((link) => link.outerHTML))).toEqual(
+    notesIcons,
+  );
+  await page.goForward();
+  await expect(page).toHaveTitle("Вход · Better Judge");
+  await expect(icons).toHaveAttribute("href", /bj-favicon\.svg$/u);
+});
+
+test("the sidebar follows an accepted resubmission when best_run still points to WA", async ({
+  page,
+}) => {
+  await mockContestHeader(page, { hasVariant: true, hasResubmission: true });
+  await page.route("**/__fixture/contest-variant", async (route) => {
+    await route.fulfill({ status: 204 });
+  });
+  await page.goto("/ejudge/contests/2/problem/1");
+  await expect(page.getByText("Fixture statement", { exact: true })).toBeVisible();
+  await expect(page).toHaveTitle("7. Fixture task · Better Judge");
+  const task = page.locator('button[aria-current="true"]').filter({ hasText: "Fixture task" });
+  await expect(task).toContainText("AC");
 });

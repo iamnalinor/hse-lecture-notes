@@ -18,6 +18,7 @@ import { canAutoDownload, type ConnectionInfo, isDesktopDevice } from "#web/doma
 import { isCredentialField } from "#web/domain/credential-redaction.ts";
 import { paths } from "#web/domain/paths.ts";
 import { captchaHooks } from "#web/shared/captcha/captcha-hooks.ts";
+import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
 
 import { contestRouter, getContestRuntime } from "./app.ts";
 import { ContestEntrySkeleton } from "./entry-loading.tsx";
@@ -179,6 +180,7 @@ const useSectionRestore = (
 
 /** The section's frame: the one app for the header's controls and the screens, and the toasts. */
 export const Component = () => {
+  useDocumentTitle(undefined, "Better Judge");
   const runtime = getContestRuntime(useQueryClient());
   const location = useLocation();
   const navigate = useNavigate();
@@ -226,11 +228,7 @@ export const Component = () => {
     );
   }
   return (
-    <ContestAppProvider
-      app={runtime.app}
-      formatTitle={(title) => `${title} — Конспекты ФКН`}
-      router={contestRouter}
-    >
+    <ContestAppProvider app={runtime.app} router={contestRouter}>
       <Frame
         loadTitle={runtime.loadTitle}
         refreshGroup={runtime.refreshGroup}

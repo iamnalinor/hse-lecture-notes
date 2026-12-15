@@ -2,6 +2,7 @@ import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigation } from "react-router";
 
 import { isContestsPath } from "#web/domain/paths.ts";
+import { useSectionIcon } from "#web/shared/ui/section-icon.ts";
 
 import { markMorphStart, markSectionSince } from "./header-morph.ts";
 import { playHeader } from "./header-play.ts";
@@ -50,6 +51,7 @@ form with the move on top of it. A visit that starts in the section is no move.
 */
 export const useHeaderMode = (): { headerRef: RefObject<HTMLElement | null>; mode: HeaderMode } => {
   const target = useTargetMode();
+  useSectionIcon(target === "contests");
   const headerRef = useRef<HTMLElement>(null);
   const pendingRef = useRef<(() => void) | undefined>(undefined);
   const [mode, setMode] = useState<HeaderMode>(target);
