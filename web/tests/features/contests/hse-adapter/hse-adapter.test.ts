@@ -452,10 +452,10 @@ describe("HSE adapter", () => {
     const deadline = Date.UTC(2026, 11, 26, 7, 0);
     const week = 7 * 24 * 3600 * 1000;
     expect(hseDeadlineHeaderLabel(deadline, deadline - 1)).toBeUndefined();
-    expect(hseDeadlineHeaderLabel(deadline, deadline)).toMatch(/^До .+ со штрафом 0\.75x$/u);
+    expect(hseDeadlineHeaderLabel(deadline, deadline)).toMatch(/^До .+ со штрафом ×0,75$/u);
     const day = 24 * 3600 * 1000;
     expect(hseDeadlineHeaderLabel(deadline, deadline + week - day)).toMatch(
-      /^До .+ со штрафом 0\.75x$/u,
+      /^До .+ со штрафом ×0,75$/u,
     );
     expect(hseDeadlineHeaderLabel(deadline, deadline + week - day + 1000)).toBe(
       "Осталось 23:59:59 для загрузки со штрафом ×0,75",

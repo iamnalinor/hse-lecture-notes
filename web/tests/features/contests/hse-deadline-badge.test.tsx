@@ -18,7 +18,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-test("transitions live from the standard deadline badge to 0.75x and 0.5x without reloading", async () => {
+test("transitions live from the standard deadline badge to ×0,75 and ×0,5 without reloading", async () => {
   vi.useFakeTimers();
   const deadline = Date.UTC(2026, 11, 26, 7, 0);
   const week = 7 * 24 * 3600 * 1000;
@@ -75,7 +75,7 @@ test("transitions live from the standard deadline badge to 0.75x and 0.5x withou
     await act(async () => {
       await vi.advanceTimersByTimeAsync(60_100);
     });
-    expect(screen.getByText(/^До .+ со штрафом 0\.75x$/u)).toBeVisible();
+    expect(screen.getByText(/^До .+ со штрафом ×0,75$/u)).toBeVisible();
 
     await act(async () => {
       vi.setSystemTime(deadline + week + 100);
