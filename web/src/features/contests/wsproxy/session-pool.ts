@@ -100,7 +100,7 @@ export const partitionExpiredSessions = (
   return { fresh, expired };
 };
 
-export const createSendMarks = (id: string) => {
+export const createSendMarks = (id: number) => {
   const perf = typeof globalThis.performance === "object" ? globalThis.performance : undefined;
   const mark = (name: string): void => {
     if (typeof perf?.mark === "function") {
