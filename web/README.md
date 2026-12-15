@@ -15,6 +15,29 @@ bun run test         # vitest + testing-library (не `bun test`: это вст�
 bun run build        # dist/ (+ 404.html и копии оболочки по страницам для GitHub Pages, sw.js и offline-manifest.json)
 ```
 
+## Better Judge локально
+
+Собери архив в репозитории Better Judge. Пока [PR #10](https://github.com/iamnalinor/better-judge/pull/10) открыт, используй его ветку `bj/S2-11a-publish`. После слияния команда `verify-pack` будет доступна на `main`.
+
+Для сборки и проверки архива используй Node.js 24 и Bun версии из `.bun-version` Better Judge. Команда `verify-pack` проверяет установку архива в чистых проектах.
+
+```bash
+bun install --frozen-lockfile
+bunx playwright install chromium
+bun run build
+bun run verify-pack /tmp/better-judge.tgz
+```
+
+В отдельном рабочем дереве HSE установи полученный архив из каталога `web/`.
+
+```bash
+bun add --exact /tmp/better-judge.tgz
+```
+
+Импортируй нужный подпуть, например `@iamnalinor/better-judge/contract`. Для UI добавь в стили хоста `@import "@iamnalinor/better-judge/ui/source.css";` в блок импортов Tailwind. Перед повторной установкой пересобранного архива удали локальную зависимость командой `bun remove @iamnalinor/better-judge`. Изменения `package.json` и `bun.lock` от установки архива оставь в рабочем дереве.
+
+После появления опубликованной alpha и раздела контестов зафиксируй точную версию в `package.json` и `bun.lock`. `.npmrc` направляет запросы для `@iamnalinor` в GitHub Packages. Для установки из реестра передай через `NODE_AUTH_TOKEN` токен с доступом на чтение пакета. Локальному архиву токен не нужен.
+
 ## Тесты и конфигурация
 
 `tests/` повторяет дерево `src/`: unit- и интеграционные тесты лежат отдельно от исходников, общие фикстуры — в `tests/support/`. `tests/e2e/` запускается отдельной командой `bun run test:e2e`; перед первым запуском — `bunx playwright install chromium`. В CI браузерный набор выполняется отдельной задачей. Сбой сохраняет HTML-отчет и trace в GitHub Actions artifacts; локальные `playwright-report/` и `test-results/` не коммитятся.

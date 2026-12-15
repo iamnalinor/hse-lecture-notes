@@ -6,6 +6,7 @@
     "preview/src/index.ts",
     "scripts/*.ts",
     "integration/*.mjs",
+    "tests/ejudge-relay/workerd.ts",
     "*.config.ts"
   ],
   "project": [
