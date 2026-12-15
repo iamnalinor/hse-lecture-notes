@@ -2,7 +2,7 @@ name: Sync HSE legal documents
 
 on:
   schedule:
-    - cron: '7 13 * * *'  # Ежедневно, 16:07 МСК
+    - cron: '7 13 * * *'  # Daily at 16:07 Moscow time
   workflow_dispatch:
 
 permissions:
