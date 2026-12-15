@@ -48,7 +48,10 @@ export async function readPage(
 ): Promise<Page> {
   signal?.throwIfAborted();
   const url = new URL(path, instance.origin);
-  const response = await transport.send({ method: "GET", url: url.href, timeoutMs: 8000 }, signal);
+  const response = await transport.send(
+    { method: "GET", url: url.href, timeoutMs: 8000, isReadOnly: true },
+    signal,
+  );
   signal?.throwIfAborted();
   if (response.status < 200 || response.status >= 300) {
     throw new HsePageHttpError(response.status, url.href, retryAfterAt(response));

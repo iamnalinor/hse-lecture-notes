@@ -1,5 +1,36 @@
+import type { ChatTier, ChatUser } from "#web/domain/chat/model.ts";
+
 import { type ApiResult, describeApiFailure } from "./http.ts";
+import { readAllowanceRetry, readStoredAuth, saveAllowanceRetry } from "./storage.ts";
 import { TurnstileError } from "./turnstile.ts";
+
+export type ChatAccess = {
+  readonly allowanceExpiresAt: number;
+  readonly allowanceToken: string;
+  readonly maxQuestionChars?: number | undefined;
+  readonly browserToken: string;
+  readonly tier: ChatTier;
+  readonly user: ChatUser | null;
+};
+
+export const readCachedAccess = (): ChatAccess | null => {
+  const cached = readStoredAuth();
+  if (
+    cached.allowanceToken === null ||
+    cached.browserToken === null ||
+    cached.allowanceExpiresAt <= Date.now() + 60_000
+  ) {
+    return null;
+  }
+  return {
+    allowanceExpiresAt: cached.allowanceExpiresAt,
+    allowanceToken: cached.allowanceToken,
+    maxQuestionChars: cached.maxQuestionChars,
+    browserToken: cached.browserToken,
+    tier: cached.tier,
+    user: cached.user,
+  };
+};
 
 export const describeAllowanceError = (error: unknown): string => {
   if (error instanceof TurnstileError) {
@@ -36,6 +67,31 @@ export type AllowanceRateLimit = {
 };
 
 export const PROACTIVE_REFRESH_MARGIN_MS = 120_000;
+
+export type PendingAllowanceBase = {
+  readonly controller: AbortController;
+  readonly sessionToken: null | string;
+  readonly refreshFor: string | undefined;
+  readonly isProactive: boolean;
+};
+
+export const canReusePendingAllowance = <T extends PendingAllowanceBase>(
+  pending: null | T,
+  {
+    isProactive,
+    refreshFor,
+    sessionToken,
+  }: {
+    readonly isProactive: boolean;
+    readonly refreshFor: string | undefined;
+    readonly sessionToken: null | string;
+  },
+): pending is T =>
+  pending !== null &&
+  pending.sessionToken === sessionToken &&
+  !pending.controller.signal.aborted &&
+  (!pending.isProactive || isProactive) &&
+  (refreshFor === undefined || pending.refreshFor === refreshFor);
 
 export const shouldRefreshAllowanceInBackground = (
   allowanceExpiresAt: number,
@@ -79,6 +135,27 @@ export const maybeScheduleBackgroundAllowance = (params: {
     shared.release();
   });
 };
+
+export const createDefaultRateLimit = (): AllowanceRateLimit => ({
+  assertOver: () => {
+    const now = Date.now();
+    const retry = readAllowanceRetry(now);
+    if (retry === undefined) {
+      return;
+    }
+    throw new AllowanceHttpError({
+      data: retry.data,
+      retryAfterSec: Math.ceil((retry.until - now) / 1000),
+      status: 429,
+    });
+  },
+  fail: (res) => {
+    if (res.status === 429 && res.retryAfterSec !== null) {
+      saveAllowanceRetry(Date.now() + res.retryAfterSec * 1000, res.data);
+    }
+    throw new AllowanceHttpError(res);
+  },
+});
 
 export const createOriginRateLimit = (): AllowanceRateLimit => {
   const retry: { data: unknown; until: number } = { data: {}, until: 0 };

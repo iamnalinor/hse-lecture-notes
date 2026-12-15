@@ -48,6 +48,7 @@ export class TurnstileError extends Error {
 type TokenWaiter = {
   readonly resolve: (token: string) => void;
   readonly reject: (error: Error) => void;
+  readonly isSilent: boolean;
 };
 
 /** One Managed widget lives independently of modal visibility and allowance requests. */
@@ -119,7 +120,16 @@ export class ManagedTurnstile {
   }
 
   private syncModal(): void {
-    if (this.interactive && this.waiters.size > 0) {
+    if (this.interactive) {
+      for (const waiter of this.waiters) {
+        if (!waiter.isSilent) {
+          continue;
+        }
+        this.waiters.delete(waiter);
+        waiter.reject(new Error("Turnstile interactive required"));
+      }
+    }
+    if (this.interactive && [...this.waiters].some((waiter) => !waiter.isSilent)) {
       this.hooks.onInteractiveOpen();
     } else {
       this.hooks.onInteractiveClose();
@@ -180,10 +190,14 @@ export class ManagedTurnstile {
     this.syncModal();
   }
 
-  async request(signal: AbortSignal): Promise<string> {
+  async request(signal: AbortSignal, options?: { readonly isSilent?: boolean }): Promise<string> {
     signal.throwIfAborted();
+    const isSilent = options?.isSilent === true;
+    if (isSilent && this.interactive) {
+      throw new Error("Turnstile interactive required");
+    }
     const pending = Promise.withResolvers<string>();
-    const waiter = { resolve: pending.resolve, reject: pending.reject };
+    const waiter: TokenWaiter = { resolve: pending.resolve, reject: pending.reject, isSilent };
     this.waiters.add(waiter);
     if (this.state === "error" || (this.token !== null && this.token.expiresAt <= Date.now())) {
       this.restart();

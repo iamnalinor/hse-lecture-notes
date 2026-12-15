@@ -91,15 +91,6 @@ export const hseDeadlineHeaderLabel = (at: number, now = Date.now()): string | u
     : `До ${formatHeaderDate(lateLimit)} со штрафом ${PENALTY_FIRST}`;
 };
 
-/** Milliseconds until the next HSE penalty boundary, or undefined once the 0.5x tier is reached. */
-export const nextHseDeadlineTransitionMs = (at: number, now = Date.now()): number | undefined => {
-  if (now < at) {
-    return at - now;
-  }
-  const lateLimit = at + PENALTY_WINDOW_MS;
-  return now < lateLimit ? lateLimit - now : undefined;
-};
-
 function summaries(
   contests: readonly HseContest[],
   instance: CatalogContext["instance"],

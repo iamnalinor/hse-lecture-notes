@@ -206,7 +206,7 @@ describe("rate limit binding", () => {
 });
 
 describe("relay limits", () => {
-  test("the 11th connection of one browser is refused before it spends the network budget", async () => {
+  test("a connection past the per-browser limit is refused before it spends the network budget", async () => {
     const env = relayLimits();
     const browser = { browserId: "browser-00000001", ip: "203.0.113.7" };
     for (let connection = 0; connection < FAKE_LIMITS.RELAY_RATE_LIMIT_PER_BROWSER; connection++) {
@@ -281,7 +281,7 @@ describe("relay limits", () => {
 });
 
 describe("POST /v1/allowance limit", () => {
-  test("the 6th allowance from one IPv6 /48 in a minute is refused before Turnstile", async () => {
+  test("an allowance past the per-network limit from one IPv6 /48 in a minute is refused before Turnstile", async () => {
     const fixture = allowanceFixture();
     const seen = verifications();
     for (let i = 0; i < FAKE_LIMITS.ALLOWANCE_RATE_LIMIT_PER_NETWORK; i++) {

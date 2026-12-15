@@ -14,7 +14,6 @@ import { describe, expect, test, vi } from "vitest";
 import {
   createHseAdapter,
   hseDeadlineHeaderLabel,
-  nextHseDeadlineTransitionMs,
 } from "#web/features/contests/hse-adapter/hse-adapter.ts";
 import { withLocalDetail } from "#web/features/contests/local-diagnostic.ts";
 
@@ -429,13 +428,11 @@ describe("HSE adapter", () => {
     ]);
   });
 
-  test("computes HSE deadline header labels and transition delays across all three boundaries", () => {
+  test("computes HSE deadline header labels across all three boundaries", () => {
     const deadline = Date.UTC(2026, 11, 26, 7, 0);
     const week = 7 * 24 * 3600 * 1000;
     expect(hseDeadlineHeaderLabel(deadline, deadline - 1)).toBeUndefined();
-    expect(nextHseDeadlineTransitionMs(deadline, deadline - 1)).toBe(1);
     expect(hseDeadlineHeaderLabel(deadline, deadline)).toMatch(/^До .+ со штрафом 0\.75x$/u);
-    expect(nextHseDeadlineTransitionMs(deadline, deadline)).toBe(week);
     const day = 24 * 3600 * 1000;
     expect(hseDeadlineHeaderLabel(deadline, deadline + week - day)).toMatch(
       /^До .+ со штрафом 0\.75x$/u,
@@ -449,9 +446,7 @@ describe("HSE adapter", () => {
     expect(hseDeadlineHeaderLabel(deadline, deadline + week - 1)).toBe(
       "Осталось 0:00:01 для загрузки со штрафом 0.75x",
     );
-    expect(nextHseDeadlineTransitionMs(deadline, deadline + week - 1)).toBe(1);
     expect(hseDeadlineHeaderLabel(deadline, deadline + week)).toBe("Загрузка со штрафом 0.5x");
-    expect(nextHseDeadlineTransitionMs(deadline, deadline + week)).toBeUndefined();
   });
 
   test("rejects a failed public catalog request with its HTTP status", async () => {

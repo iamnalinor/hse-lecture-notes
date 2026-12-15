@@ -135,6 +135,14 @@ export const hseAdapterEntry = (hse: SiteAdapter, testOrigin: string | undefined
   return entry;
 };
 
+const ignoreSyncRejection = async (task: Promise<unknown> | undefined): Promise<void> => {
+  try {
+    await task;
+  } catch {
+    // Cross-tab account sync is best-effort; foreground actions handle auth errors.
+  }
+};
+
 const bindContestListeners = ({
   base,
   saved,
@@ -148,20 +156,22 @@ const bindContestListeners = ({
   readonly queryClient: QueryClient;
   readonly transport: WsproxyTransport;
 }): (() => void) => {
-  const unbindCatalog = bindCatalogCache(queryClient, instance);
+  const catalogCache = bindCatalogCache(queryClient, instance, saved.load(instance)?.user.id);
   const unsubscribe = base.subscribeSessions(() => {
     const user = base.account?.getUser();
-    if (user !== undefined) {
-      saved.accept(user);
+    if (user === undefined) {
+      return;
     }
+    saved.accept(user);
+    catalogCache.hydrateUser(user.id);
   });
   const unsubscribeStorage = saved.subscribeExternalChange(() => {
     const nextSaved = saved.load(instance);
     const currentUser = base.account?.getUser();
     if (nextSaved === undefined && currentUser !== undefined) {
-      void base.logoutAll();
+      void ignoreSyncRejection(base.logoutAll());
     } else if (nextSaved !== undefined && nextSaved.user.id !== currentUser?.id) {
-      void base.account?.restore();
+      void ignoreSyncRejection(base.account?.restore());
     }
   });
   const onPageShow = (event: PageTransitionEvent): void => {
@@ -171,7 +181,7 @@ const bindContestListeners = ({
   };
   globalThis.addEventListener("pageshow", onPageShow);
   return () => {
-    unbindCatalog();
+    catalogCache.dispose();
     unsubscribe();
     unsubscribeStorage();
     globalThis.removeEventListener("pageshow", onPageShow);

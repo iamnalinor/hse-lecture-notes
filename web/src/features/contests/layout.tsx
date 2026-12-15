@@ -99,7 +99,8 @@ const restoreLoginUrl = ({ hash, pathname, search }: ReturnType<typeof useLocati
 const Frame = ({
   loadTitle,
   refreshGroup,
-}: Pick<ReturnType<typeof getContestRuntime>, "loadTitle" | "refreshGroup">) => {
+  runner,
+}: Pick<ReturnType<typeof getContestRuntime>, "loadTitle" | "refreshGroup" | "runner">) => {
   const location = useLocation();
   const path = location.pathname.replace(/\/$/u, "");
   const isLogin = path === LOGIN;
@@ -119,6 +120,19 @@ const Frame = ({
       refreshGroup(contestId);
     }
   }, [contestId, isLogin, location, parsed.kind, refreshGroup]);
+  useEffect(() => {
+    if (user === undefined) {
+      return;
+    }
+    const runnerController = new AbortController();
+    const cancelIdle = scheduleIdle(() => {
+      void warmupUnmeteredRunners(runner, runnerController.signal);
+    });
+    return () => {
+      cancelIdle();
+      runnerController.abort();
+    };
+  }, [runner, user]);
   return (
     <>
       <HeaderControls contestId={contestId} hasAccount={!isLogin} loadTitle={loadTitle} />
@@ -146,7 +160,6 @@ const useSectionRestore = (
     const cancelMonacoIdle = scheduleIdle(() => {
       preloadMonaco();
     });
-    const runnerController = new AbortController();
     let isActive = true;
     const start = async (): Promise<void> => {
       const result = await runtime.restore();
@@ -154,15 +167,11 @@ const useSectionRestore = (
         return;
       }
       setRestore(result);
-      if (result.phase === "ready") {
-        void warmupUnmeteredRunners(runtime.runner, runnerController.signal);
-      }
     };
     void start();
     return () => {
       isActive = false;
       cancelMonacoIdle();
-      runnerController.abort();
     };
   }, [runtime, attempt]);
   return [restore, setRestore] as const;
@@ -218,7 +227,11 @@ export const Component = () => {
       formatTitle={(title) => `${title} — Конспекты ФКН`}
       router={contestRouter}
     >
-      <Frame loadTitle={runtime.loadTitle} refreshGroup={runtime.refreshGroup} />
+      <Frame
+        loadTitle={runtime.loadTitle}
+        refreshGroup={runtime.refreshGroup}
+        runner={runtime.runner}
+      />
     </ContestAppProvider>
   );
 };

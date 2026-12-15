@@ -25,7 +25,8 @@ const SWEEP_INTERVAL_MS = 15_000;
 const requiresSeparateSession = (options: AcquireOptions) =>
   options.method === "POST" && options.isReadOnly !== true;
 
-const isConcurrentRead = (options: AcquireOptions): boolean => options.isReadOnly === true;
+const isConcurrentRead = (options: AcquireOptions): boolean =>
+  options.isReadOnly === true || (options.method === "GET" && options.isReadOnly !== false);
 
 class SessionJarManager implements SessionJar {
   private readonly runtime: LibcurlRuntime;
@@ -66,7 +67,8 @@ class SessionJarManager implements SessionJar {
   }
 
   private saveCookiesIfValid(meta: LeaseMeta, exportedCookies: string): void {
-    if (this.inFlightByOrigin.get(meta.origin)?.cookieEpoch !== meta.leaseEpoch) {
+    const flight = this.inFlightByOrigin.get(meta.origin);
+    if (flight?.cookieEpoch !== meta.leaseEpoch) {
       return;
     }
     const previous = this.cookiesByOrigin.get(meta.origin) ?? "";
@@ -75,9 +77,11 @@ class SessionJarManager implements SessionJar {
     } else {
       this.cookiesByOrigin.set(meta.origin, exportedCookies);
     }
-    if (exportedCookies !== previous) {
-      this.retireOtherPooled(meta.origin, meta.entry);
+    if (exportedCookies === previous) {
+      return;
     }
+    flight.cookieEpoch += 1;
+    this.retireOtherPooled(meta.origin, meta.entry);
   }
 
   private releaseEntry(meta: LeaseMeta, exportedCookies?: string): void {

@@ -10,7 +10,8 @@ type CachedCatalog = {
 
 const CATALOG_CACHE_TTL_MS = 3_600_000;
 
-const cacheKey = (origin: string): string => `hse:bj:catalog:${origin}`;
+const cacheKey = (instance: InstanceRef, userId: string): string =>
+  `hse:bj:catalog:${instance.origin}:${instance.entryPath}:${userId}`;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
@@ -25,9 +26,9 @@ const decodeSummary = (value: unknown, instance: InstanceRef): ContestSummary | 
     : undefined;
 };
 
-const readCatalogSnapshot = (instance: InstanceRef): CachedCatalog | undefined => {
+const readCatalogSnapshot = (instance: InstanceRef, userId: string): CachedCatalog | undefined => {
   try {
-    const raw = globalThis.localStorage.getItem(cacheKey(instance.origin));
+    const raw = globalThis.localStorage.getItem(cacheKey(instance, userId));
     if (raw === null) {
       return undefined;
     }
@@ -49,14 +50,21 @@ const readCatalogSnapshot = (instance: InstanceRef): CachedCatalog | undefined =
   }
 };
 
-const writeCatalogSnapshot = (origin: string, contests: readonly ContestSummary[]): void => {
+const writeCatalogSnapshot = (
+  instance: InstanceRef,
+  userId: string,
+  contests: readonly ContestSummary[],
+): void => {
+  if (contests.length === 0) {
+    return;
+  }
   try {
     const entries = contests.map(({ ref, title }) => ({
       contestId: ref.contestId,
       title,
     }));
     globalThis.localStorage.setItem(
-      cacheKey(origin),
+      cacheKey(instance, userId),
       JSON.stringify({ savedAt: Date.now(), contests: entries }),
     );
   } catch {
@@ -67,24 +75,46 @@ const writeCatalogSnapshot = (origin: string, contests: readonly ContestSummary[
 const isCatalogData = (value: unknown): value is CachedCatalog =>
   isRecord(value) && value["available"] === true && Array.isArray(value["contests"]);
 
-const isCatalogKey = (key: unknown, base: readonly unknown[]): boolean =>
-  Array.isArray(key) &&
-  key.length >= base.length &&
-  base.every((part, index) => key[index] === part);
+const catalogUserIdOfKey = (key: unknown, base: readonly unknown[]): string | undefined => {
+  if (
+    !Array.isArray(key) ||
+    key.length !== base.length + 1 ||
+    base.some((part, index) => key[index] !== part)
+  ) {
+    return undefined;
+  }
+  const userId: unknown = key[base.length];
+  return typeof userId === "string" && userId.length > 0 ? userId : undefined;
+};
 
 /** Hydrates stale catalog data from localStorage for instant render and persists fresh loads. */
-export const bindCatalogCache = (queryClient: QueryClient, instance: InstanceRef): (() => void) => {
+export const bindCatalogCache = (
+  queryClient: QueryClient,
+  instance: InstanceRef,
+  initialUserId?: string,
+): { readonly hydrateUser: (userId: string) => void; readonly dispose: () => void } => {
   const baseKey: readonly unknown[] = contestQueryKeys.catalog(instance);
-  const cached = readCatalogSnapshot(instance);
-  if (cached !== undefined) {
-    queryClient.setQueryData(baseKey, cached, { updatedAt: 0 });
+  const hydrateUser = (userId: string): void => {
+    const key = [...baseKey, userId] as const;
+    if (queryClient.getQueryData(key) !== undefined) {
+      return;
+    }
+    const cached = readCatalogSnapshot(instance, userId);
+    if (cached !== undefined) {
+      queryClient.setQueryData(key, cached, { updatedAt: 0 });
+    }
+  };
+  if (initialUserId !== undefined) {
+    hydrateUser(initialUserId);
   }
-  return queryClient.getQueryCache().subscribe((event) => {
+  const dispose = queryClient.getQueryCache().subscribe((event) => {
     if (event.type !== "updated" || event.action.type !== "success") {
       return;
     }
-    if (isCatalogKey(event.query.queryKey, baseKey) && isCatalogData(event.query.state.data)) {
-      writeCatalogSnapshot(instance.origin, event.query.state.data.contests);
+    const userId = catalogUserIdOfKey(event.query.queryKey, baseKey);
+    if (userId !== undefined && isCatalogData(event.query.state.data)) {
+      writeCatalogSnapshot(instance, userId, event.query.state.data.contests);
     }
   });
+  return { hydrateUser, dispose };
 };

@@ -107,6 +107,11 @@ export const createSendMarks = (id: number) => {
       perf.mark(name);
     }
   };
+  const clearMark = (name: string): void => {
+    if (typeof perf?.clearMarks === "function") {
+      perf.clearMarks(name);
+    }
+  };
   const measure = (name: string, start: string, end: string): void => {
     if (typeof perf?.measure !== "function") {
       return;
@@ -125,10 +130,18 @@ export const createSendMarks = (id: number) => {
     markRelay: () => {
       mark(relay);
       measure("bj:wsproxy:relay", start, relay);
+      clearMark(start);
     },
     markEnd: () => {
       mark(end);
       measure("bj:wsproxy:attempt", relay, end);
+      clearMark(relay);
+      clearMark(end);
+    },
+    clear: () => {
+      clearMark(start);
+      clearMark(relay);
+      clearMark(end);
     },
   };
 };

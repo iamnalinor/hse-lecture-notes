@@ -177,10 +177,8 @@ const classifyAllowanceStatus = (status: number) => {
   } as const;
 };
 
-const isCancelledHookError = (error: unknown, signal?: AbortSignal): boolean =>
-  signal?.aborted === true ||
-  isAbortError(error) ||
-  (error instanceof Error && /cancel/iu.test(error.message));
+const isTurnstileCancellation = (error: unknown): boolean =>
+  error instanceof Error && error.message === "Turnstile cancelled";
 
 const mapAllowanceHttpError = (error: AllowanceHttpError): ProviderError => {
   const { kind, retryable } = classifyAllowanceStatus(error.status);
@@ -206,7 +204,7 @@ export const mapHookError = (
   error: unknown,
   signal?: AbortSignal,
 ): DOMException | ProviderError => {
-  if (isCancelledHookError(error, signal)) {
+  if (signal?.aborted === true || isAbortError(error)) {
     return createAbortError();
   }
   if (isProviderError(error)) {
@@ -214,6 +212,9 @@ export const mapHookError = (
   }
   if (error instanceof AllowanceHttpError) {
     return mapAllowanceHttpError(error);
+  }
+  if (isTurnstileCancellation(error)) {
+    return createAbortError();
   }
   const { kind, retryable, cause, reason } = classifyHookMessage(
     error instanceof Error ? error.message : "",

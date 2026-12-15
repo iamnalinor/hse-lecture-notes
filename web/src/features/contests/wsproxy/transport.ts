@@ -215,9 +215,21 @@ class WsproxyTransportClient implements WsproxyTransport {
 
   private async sendOpen(
     request: HttpRequest,
-    { signal, timeoutMs }: { readonly signal: AbortSignal; readonly timeoutMs: number },
+    options: { readonly signal: AbortSignal; readonly timeoutMs: number },
   ) {
     const marks = createSendMarks(this.allocateId());
+    try {
+      return await this.sendOpenMeasured(request, options, marks);
+    } finally {
+      marks.clear();
+    }
+  }
+
+  private async sendOpenMeasured(
+    request: HttpRequest,
+    { signal, timeoutMs }: { readonly signal: AbortSignal; readonly timeoutMs: number },
+    marks: ReturnType<typeof createSendMarks>,
+  ) {
     // Resolve the relay (which may open interactive Turnstile) before starting the HTTP timeout.
     const [relay, serialized] = await Promise.all([
       this.resolveRelay(signal),
@@ -243,15 +255,17 @@ class WsproxyTransportClient implements WsproxyTransport {
         spec,
       });
     }
-    const replaySpec: DeadlineSpec & { signal: AbortSignal } = {
-      deadlineAt: Date.now() + timeoutMs,
+    const replayDeadlineAt = Date.now() + timeoutMs;
+    const response = await this.replay(serialized, relay.url, {
+      deadlineAt: replayDeadlineAt,
       timeoutMs,
       signal,
-    };
+    });
+    marks.markEnd();
     return {
-      response: await this.replay(serialized, relay.url, replaySpec),
+      response,
       canRetry: false,
-      deadlineAt: replaySpec.deadlineAt,
+      deadlineAt: replayDeadlineAt,
     };
   }
 
