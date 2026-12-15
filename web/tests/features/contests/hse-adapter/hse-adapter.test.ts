@@ -690,7 +690,8 @@ test("retains the worker's local detail for published results without adding it 
   expect(isProviderError(error)).toBe(true);
   expect(error).toMatchObject({
     message: "offline (offline (transport_error) on http://localhost:8080/hse/261/ by hse-group)",
-    uiDiagnostic: "offline (Connection closed early · Authorization: [скрыто]",
+    uiDiagnostic:
+      "offline (Connection closed early · Authorization: [скрыто]) on http://localhost:8080/hse/261/ by hse-group",
     requestDiagnostic: {
       resource: "http://localhost:8080/hse/261/",
       operation: "hse-group",
