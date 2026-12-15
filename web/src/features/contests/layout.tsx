@@ -219,7 +219,11 @@ export const Component = () => {
     );
   }
   if (restore.phase === "loading") {
-    return <ScreenSkeleton />;
+    return document.documentElement.dataset["judgeCatalog"] === "guest" ? (
+      <ContestEntrySkeleton hasAccount={false} />
+    ) : (
+      <ScreenSkeleton />
+    );
   }
   return (
     <ContestAppProvider
