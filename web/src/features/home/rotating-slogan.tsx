@@ -59,6 +59,7 @@ const Words = ({ slogan }: { readonly slogan: Slogan }) =>
   toChunks(toWords(slogan)).map((chunk, c) => (
     <Fragment key={chunk[0]?.key}>
       {c > 0 && " "}
+      {chunk[0]?.breakBefore === true && <br />}
       <span className="whitespace-nowrap">
         {chunk.map((word, i) => (
           <Fragment key={word.key}>
@@ -170,7 +171,7 @@ export const RotatingSlogan = ({ effect = "words" }: { readonly effect?: Effect 
 
   return (
     <div
-      className="mb-6 cursor-pointer select-none"
+      className="mb-4 cursor-pointer select-none"
       data-effect={effect}
       onClick={advance}
       onPointerEnter={(e) => {

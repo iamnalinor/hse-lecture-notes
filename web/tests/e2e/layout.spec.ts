@@ -125,6 +125,23 @@ for (const width of [320, 327, 390, 768, 1024, 1280]) {
   });
 }
 
+test("the eJudge slogan keeps the highlighted phrase on the second line", async ({ page }) => {
+  await mockSiteData(page);
+  await page.goto("/");
+  const slogan = page.locator(".slogan-layer").filter({ hasText: "Наконец-то" });
+  const words = slogan.locator(".slogan-word");
+  await expect(words).toHaveText(["Наконец-то", "красивый", "ejudge"]);
+  await page.evaluate(() => globalThis.document.fonts.ready);
+  for (const width of [320, 390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const [first = 0, second, third] = await words.evaluateAll((nodes) =>
+      nodes.map((node) => (node as HTMLElement).offsetTop),
+    );
+    expect(second).toBeGreaterThan(first);
+    expect(third).toBe(second);
+  }
+});
+
 test("the phone hero fits the slogans and leaves 40px above Courses", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 900 });
   await mockSiteData(page);

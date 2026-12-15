@@ -14,6 +14,7 @@ const { state } = vi.hoisted(() => ({
     draft: "",
     messages: [] as unknown[],
     send: vi.fn(),
+    newChat: vi.fn(),
     setDraft: vi.fn(),
     switchAccount: vi.fn(),
     block: null,
@@ -80,9 +81,12 @@ it("Shift+Tab, composing Tab and Enter do not accept a placeholder", () => {
 it("default identity remains available with one long-thread warning", () => {
   Object.assign(state, { contextLimited: true });
   render(<ChatComposer />);
-  expect(
-    screen.getByText("Чат слишком длинный, качество снижено. Рекомендуем создать новый чат"),
-  ).toBeInTheDocument();
+  expect(screen.getByText(/Чат слишком длинный/u)).toHaveTextContent(
+    "Чат слишком длинный, качество снижено. Рекомендуем создать новый чат",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "создать новый чат" }));
+  expect(state.newChat).toHaveBeenCalledOnce();
+  expect(state.send).not.toHaveBeenCalled();
   expect(screen.getByText(/Ты вошел как Albert/u)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Сменить аккаунт" })).toBeEnabled();
   expect(screen.queryByText(/У студентов 1 курса/u)).not.toBeInTheDocument();

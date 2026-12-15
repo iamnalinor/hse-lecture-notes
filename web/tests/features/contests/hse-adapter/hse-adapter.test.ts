@@ -452,21 +452,21 @@ describe("HSE adapter", () => {
     const deadline = Date.UTC(2026, 11, 26, 7, 0);
     const week = 7 * 24 * 3600 * 1000;
     expect(hseDeadlineHeaderLabel(deadline, deadline - 1)).toBeUndefined();
-    expect(hseDeadlineHeaderLabel(deadline, deadline)).toMatch(/^До .+ со штрафом 0\.75x$/u);
+    expect(hseDeadlineHeaderLabel(deadline, deadline)).toMatch(/^До .+ со штрафом ×0,75$/u);
     const day = 24 * 3600 * 1000;
     expect(hseDeadlineHeaderLabel(deadline, deadline + week - day)).toMatch(
-      /^До .+ со штрафом 0\.75x$/u,
+      /^До .+ со штрафом ×0,75$/u,
     );
     expect(hseDeadlineHeaderLabel(deadline, deadline + week - day + 1000)).toBe(
-      "Осталось 23:59:59 для загрузки со штрафом 0.75x",
+      "Осталось 23:59:59 для загрузки со штрафом ×0,75",
     );
     expect(hseDeadlineHeaderLabel(deadline, deadline + week - 3_601_000)).toBe(
-      "Осталось 1:00:01 для загрузки со штрафом 0.75x",
+      "Осталось 1:00:01 для загрузки со штрафом ×0,75",
     );
     expect(hseDeadlineHeaderLabel(deadline, deadline + week - 1)).toBe(
-      "Осталось 0:00:01 для загрузки со штрафом 0.75x",
+      "Осталось 0:00:01 для загрузки со штрафом ×0,75",
     );
-    expect(hseDeadlineHeaderLabel(deadline, deadline + week)).toBe("Загрузка со штрафом 0.5x");
+    expect(hseDeadlineHeaderLabel(deadline, deadline + week)).toBe("Загрузка со штрафом ×0,5");
   });
 
   test("rejects a failed public catalog request with its HTTP status", async () => {

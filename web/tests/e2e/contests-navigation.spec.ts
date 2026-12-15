@@ -405,7 +405,7 @@ test("the course contest link follows the materials without right alignment or o
   await page.goto("/aiya/");
   const header = page.locator("header [data-contests-link]");
   const nav = page.getByRole("navigation", { name: "Материалы курса" });
-  const button = nav.getByRole("link", { name: "Перейти к контестам", exact: true });
+  const button = nav.getByRole("link", { name: "Перейти в ejudge", exact: true });
   const programme = nav.getByRole("link", { name: "ПУД", exact: true });
   await expect(button).toHaveAttribute("href", "/ejudge/");
   for (const width of [320, 390, 1280]) {
