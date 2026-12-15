@@ -25,6 +25,7 @@ import {
   type LlmsSection,
   llmsTxt,
   markdownUrl,
+  pageTitle,
   pageUrl,
   robotsTxt,
   SITE_DESCRIPTION,
@@ -137,9 +138,7 @@ const render = async (
   const [title, text] = [escapeHtml(page.name), escapeHtml(snippet(page.description))];
   const isHome = page.route === "";
   // A lecture's tab and search result carry the topic alone (`searchTitle`); its name keeps the course.
-  const fullTitle = isHome
-    ? SITE_NAME
-    : `${escapeHtml(page.searchTitle ?? page.name)} — ${SITE_NAME}`;
+  const fullTitle = escapeHtml(pageTitle(isHome ? undefined : (page.searchTitle ?? page.name)));
   const steps: [RegExp | string, (open: string, close: string) => string][] = [
     ['<html lang="ru">', () => `<html lang="ru"${prerenderRoute}>`],
     ['<template id="entry-panels"></template>', () => (markup === undefined ? "" : entryMarkup)],
@@ -195,7 +194,7 @@ const notFound: SitePage = {
 const renderNotFound = (): string => {
   const [title, text] = [escapeHtml(notFound.name), escapeHtml(snippet(notFound.description))];
   const steps: [RegExp | string, (open: string, close: string) => string][] = [
-    [TITLE, () => `<title>${title} — ${SITE_NAME}</title>`],
+    [TITLE, () => `<title>${pageTitle(title)}</title>`],
     [DESCRIPTION, (open, close) => `${open}${text}${close}`],
     [OG_DESCRIPTION, (open, close) => `${open}${text}${close}`],
     [OG_TITLE, (open, close) => `${open}${title}${close}`],

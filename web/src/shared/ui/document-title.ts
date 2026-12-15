@@ -1,13 +1,13 @@
-import { useEffect } from "react";
+import { useLayoutEffect } from "react";
 
-import { SITE_NAME as SITE } from "#web/domain/seo.ts";
+import { pageTitle, SITE_NAME } from "#web/domain/seo.ts";
 
 /** The tab title of the page; when the page goes away the title falls back to the site's own. */
-export const useDocumentTitle = (title: string | undefined): void => {
-  useEffect(() => {
-    document.title = title === undefined ? SITE : `${title} — ${SITE}`;
+export const useDocumentTitle = (title?: string, site?: string): void => {
+  useLayoutEffect(() => {
+    document.title = pageTitle(title, site);
     return () => {
-      document.title = SITE;
+      document.title = SITE_NAME;
     };
-  }, [title]);
+  }, [title, site]);
 };

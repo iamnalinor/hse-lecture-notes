@@ -7,6 +7,9 @@ the most exact form of it.
 import { type CourseId, findCourse } from "./courses.ts";
 
 export const SITE_NAME = "Конспекты ПИ ФКН";
+export const pageTitle = (title?: string, site = SITE_NAME): string =>
+  title === undefined ? site : `${title} · ${site}`;
+
 /** The same text is in `index.html`: the shell of the home page. */
 export const SITE_DESCRIPTION =
   "Конспекты лекций ПИ ФКН ВШЭ 2026/27 по алгебре, матанализу, дискретной математике и АиАЯ: теория, подготовка к КР и коллоквиумам, PDF.";

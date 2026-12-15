@@ -1,5 +1,6 @@
 import { useCatalog } from "#web/api/queries.ts";
 import { COURSES } from "#web/domain/courses.ts";
+import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
 import { useToday } from "#web/shared/ui/today.ts";
 
 import { CoursesSection } from "./courses-section.tsx";
@@ -9,6 +10,7 @@ import { SectionTitle } from "./section-title.tsx";
 import { StudyPlanSection } from "./study-plan/view.tsx";
 
 export const Component = () => {
+  useDocumentTitle();
   const catalog = useCatalog();
   const today = useToday();
 

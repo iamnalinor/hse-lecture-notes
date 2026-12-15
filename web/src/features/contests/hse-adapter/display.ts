@@ -9,8 +9,11 @@ import { withoutInlineExamples } from "./examples.ts";
 
 export const assignmentNumber = (name: string) => name.replace(/^\d+-([1-9]\d*)$/u, "$1");
 
-function label<T extends ProblemSummary>(problem: T): T {
-  return { ...problem, shortName: assignmentNumber(problem.shortName) };
+// HSE chips show the latest submission, just like the catalog. eJudge's
+// credited run can still refer to a previous WA after an AC.
+function label<T extends ProblemSummary>(problem: T) {
+  const { bestRun: _run, bestScore: _score, solved: _solved, ...task } = problem;
+  return { ...task, shortName: assignmentNumber(problem.shortName) };
 }
 
 // The catalog reads a contest opened for an account through either of two reads besides the status.

@@ -8,7 +8,7 @@ describe("useDocumentTitle", () => {
     renderHook(() => {
       useDocumentTitle("Алгебра");
     });
-    expect(document.title).toBe("Алгебра — Конспекты ПИ ФКН");
+    expect(document.title).toBe("Алгебра · Конспекты ПИ ФКН");
   });
 
   it("gives the site title back when the page unmounts", () => {
