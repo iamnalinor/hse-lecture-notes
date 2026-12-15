@@ -559,7 +559,7 @@ for (const { failure, path, url, operation } of [
       page,
     }) => {
       await mockRestore(page, failure, { path, workerErrorKind: kind });
-      const detail = `Канал чтения для ${fixtureContact} закрыт · пароль=[скрыто]&SID=[скрыто] · EJSID=[скрыто] · JWT sessionToken=[скрыто] · Cookie: [скрыто] · Authorization: [скрыто]`;
+      const detail = `Канал чтения для ${fixtureContact} закрыт · пароль=[скрыто] · EJSID=[скрыто] · JWT sessionToken=[скрыто] · Cookie: [скрыто] · Authorization: [скрыто]`;
       const panel = await expectDiagnostic(page, `${kind} (${detail}) on ${url} by ${operation}`);
       const title = kind === "protocol" ? "Неожиданный ответ сервера" : "Нет связи с сервером";
       await expect(panel.getByRole("heading", { name: title })).toBeVisible();
