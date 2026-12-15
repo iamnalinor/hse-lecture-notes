@@ -1,0 +1,172 @@
+import { expect, type Page, test } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+import type * as LocalRun from "./support/local-run.ts";
+
+import { mockSiteData } from "./support/site-data.ts";
+
+declare global {
+  function recordViolation(directive: string): Promise<void>;
+}
+
+const dist = new URL("../../dist/", import.meta.url);
+const shell = readFileSync("dist/shell.html", "utf8");
+const base = /href="([^"]*)favicon\.svg"/u.exec(shell)?.[1] ?? "/";
+const site = `http://localhost${base}`;
+const hasData = existsSync("dist/data/courses.json");
+
+test.use({ serviceWorkers: "block" });
+
+const observe = async (page: Page) => {
+  const violations: string[] = [];
+  await page.exposeFunction("recordViolation", (directive: string) => {
+    violations.push(directive);
+  });
+  await page.addInitScript(() => {
+    document.addEventListener("securitypolicyviolation", (event) => {
+      void globalThis.recordViolation(event.effectiveDirective);
+    });
+  });
+  return violations;
+};
+
+test.beforeEach(async ({ page }) => {
+  // Serve dist directly, including raw compressed runner parts. No requests leave the browser.
+  await page.route("**/*", async (route) => {
+    const url = new URL(route.request().url());
+    if (!url.href.startsWith(site)) {
+      await route.abort();
+      return;
+    }
+    const path = url.pathname.slice(base.length);
+    const file = new URL(path === "" || path.endsWith("/") ? `${path}index.html` : path, dist);
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- URL resolution is restricted to the static build.
+    if (!file.href.startsWith(dist.href) || !existsSync(file)) {
+      await route.fulfill({ status: 404, path: fileURLToPath(new URL("404.html", dist)) });
+      return;
+    }
+    await route.fulfill({ path: fileURLToPath(file) });
+  });
+  if (!hasData) {
+    await mockSiteData(page);
+  }
+  await page.route("https://www.googletagmanager.com/gtag/js?*", async (route) => {
+    await route.fulfill({
+      contentType: "text/javascript",
+      body: 'void fetch("https://www.google-analytics.com/g/collect")',
+    });
+  });
+  await page.route("https://www.google-analytics.com/g/collect", async (route) => {
+    await route.fulfill({ headers: { "Access-Control-Allow-Origin": "*" }, body: "" });
+  });
+});
+
+test("home, Analytics and chat widgets load under CSP", async ({ page }) => {
+  const violations = await observe(page);
+  await page.route("https://oauth.telegram.org/js/telegram-login.js", async (route) => {
+    await route.fulfill({ contentType: "text/javascript", body: "window.Telegram={Login:{}}" });
+  });
+  await page.route("https://challenges.cloudflare.com/**", async (route) => {
+    if (route.request().isNavigationRequest()) {
+      await route.fulfill({ contentType: "text/html", body: "widget" });
+      return;
+    }
+    await route.fulfill({
+      contentType: "text/javascript",
+      body: `window.turnstile={ready:f=>f(),render:container=>{
+      const frame=document.createElement("iframe");
+      frame.src="https://challenges.cloudflare.com/widget";
+      container.append(frame);
+      return "test";
+    }}`,
+    });
+  });
+  const analytics = page.waitForResponse("https://www.google-analytics.com/g/collect");
+  const telegram = page.waitForResponse("https://oauth.telegram.org/js/telegram-login.js");
+  const widget = page.waitForResponse("https://challenges.cloudflare.com/widget");
+  await page.goto(site);
+  await expect(page.locator("[data-page]")).toBeVisible();
+  await page.getByTitle("Чат с ИИ").click();
+  await expect(page.getByRole("textbox", { name: "Сообщение в чат" })).toBeVisible();
+  await Promise.all([analytics, telegram, widget]);
+  expect(violations).toEqual([]);
+});
+
+if (hasData) {
+  for (const source of ["current", "legacy"]) {
+    test(`a prerendered lecture hydrates with a ${source} fragment`, async ({ page }) => {
+      if (source === "legacy") {
+        await page.route(`${site}data/algebra/01_sep03_matrices/fragment.html`, async (route) => {
+          await route.fulfill({ path: "public/data/algebra/01_sep03_matrices/fragment.html" });
+        });
+      }
+
+      const violations = await observe(page);
+      await page.goto(`${site}algebra/01_sep03_matrices/`);
+      await expect(page.locator(".prose-notes").first()).toBeVisible();
+      await expect(page.locator('meta[http-equiv="Content-Security-Policy"]')).toHaveCount(1);
+      await page.getByRole("button", { name: "Темная тема" }).click();
+      await expect(page.getByRole("button", { name: "Светлая тема" })).toBeVisible();
+      expect(violations).toEqual([]);
+    });
+  }
+  test("direct fragment navigation has a script-free policy", async ({ page }) => {
+    const violations = await observe(page);
+    await page.goto(`${site}data/algebra/01_sep03_matrices/fragment.html`);
+    await expect(page.locator("section").first()).toBeVisible();
+    await expect(page.locator('head meta[http-equiv="Content-Security-Policy"]')).toHaveAttribute(
+      "content",
+      /^default-src 'none'/u,
+    );
+    expect(violations).toEqual([]);
+  });
+}
+
+test("the eJudge shell runs C inside the sandbox under CSP", async ({ page }) => {
+  test.setTimeout(90_000);
+  const violations = await observe(page);
+  // eslint-disable-next-line sonarjs/no-os-command-from-path -- Use the same Bun executable as the web build.
+  const bundle = execFileSync("bun", [
+    "build",
+    "tests/e2e/support/local-run.ts",
+    "--target=browser",
+  ]);
+  const url = `${site}local-run.js`;
+  await page.route(url, async (route) => {
+    await route.fulfill({ contentType: "text/javascript", body: bundle });
+  });
+  await page.goto(`${site}ejudge/`);
+  await expect(page.locator('input[name="username"]')).toBeVisible();
+  const report = await page.evaluate(
+    async ({ url: moduleUrl, assets }) => {
+      // eslint-disable-next-line unicorn/consistent-function-scoping -- Playwright serializes this callback without its outer scope.
+      const isRunner = (value: unknown): value is typeof LocalRun =>
+        typeof value === "object" &&
+        value !== null &&
+        "runLocal" in value &&
+        typeof value.runLocal === "function";
+      const runner: unknown = await import(moduleUrl);
+      if (!isRunner(runner)) {
+        throw new Error("Missing browser runner entry");
+      }
+      return await runner.runLocal(assets);
+    },
+    { url, assets: `${base}bj/runner/` },
+  );
+  expect(report).toMatchObject({ kind: "executed", tests: [{ verdict: "OK", stdout: "42\n" }] });
+  expect(violations).toEqual([]);
+});
+
+test("the 404 fallback blocks an untrusted inline script", async ({ page }) => {
+  const violations = await observe(page);
+  await page.goto(`${site}ejudge/missing/`);
+  await page.evaluate(() => {
+    const script = globalThis.document.createElement("script");
+    script.textContent = 'document.documentElement.dataset.injected="yes"';
+    globalThis.document.head.append(script);
+  });
+  await expect.poll(() => violations).toEqual(["script-src-elem"]);
+  await expect(page.locator("html")).not.toHaveAttribute("data-injected");
+});

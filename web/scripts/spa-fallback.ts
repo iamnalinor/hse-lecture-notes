@@ -35,7 +35,7 @@ import {
   type SitePage,
   snippet,
 } from "../src/domain/seo.ts";
-import { checkFragment } from "./check-fragment.ts";
+import { protectFragments, readProtectedShells } from "./content-security-policy.ts";
 import { inlineEntryScript } from "./inline-entry.ts";
 import { commonCovers, type CourseContents } from "./og/common.ts";
 import { renderCards } from "./og/render.ts";
@@ -78,8 +78,6 @@ const gitDates = (): Map<string, SourceDates> => {
 };
 const sourceDates = gitDates();
 
-const shell = await Bun.file(new URL("index.html", dist)).text();
-
 const TITLE = /<title>.*?<\/title>/u;
 const DESCRIPTION = /(<meta name="description" content=")[^"]*(")/u;
 const OG_DESCRIPTION = /(<meta property="og:description" content=")[^"]*(")/u;
@@ -116,6 +114,7 @@ const [anchorScript, contestEntryScript] = await Promise.all([
   inlineEntryScript("contest-entry"),
 ]);
 const entryMarkup = anchorScript + entryTemplates;
+const { shell, contestShell } = await readProtectedShells(dist, anchorScript, contestEntryScript);
 
 const render = async (
   page: SitePage,
@@ -201,7 +200,7 @@ const renderNotFound = (): string => {
 // The service worker serves shell.html for eJudge navigations, including reloads.
 // The same shell selects the catalog markup only on /ejudge/.
 const judgeShell = replaceIn(
-  replaceIn(shell, "</head>", () => `${contestEntryScript}\n  </head>`),
+  replaceIn(contestShell, "</head>", () => `${contestEntryScript}\n  </head>`),
   EMPTY_ROOT,
   () => `${ROOT}${contestEntry}</div>`,
 );
@@ -212,6 +211,7 @@ await Promise.all([
   Bun.write(new URL("ejudge/login/index.html", dist), shell),
 ]);
 
+await protectFragments(dist);
 const catalogFile = Bun.file(new URL("data/courses.json", dist));
 const hasCatalog = await catalogFile.exists();
 if (!hasCatalog) {
@@ -220,10 +220,6 @@ if (!hasCatalog) {
   await Promise.all([Bun.write(new URL("index.html", dist), html), writePageSeo([home])]);
   console.log("dist/404.html written; no data/courses.json, page shells skipped");
   process.exit(0);
-}
-const fragments = new Bun.Glob("data/**/fragment.html").scan({ cwd: fileURLToPath(dist) });
-for await (const path of fragments) {
-  checkFragment(await Bun.file(new URL(path, dist)).text(), path);
 }
 const catalog = CatalogSchema.parse(await catalogFile.json());
 
