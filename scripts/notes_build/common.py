@@ -159,13 +159,18 @@ def _has_full_history(cwd: Path) -> bool:
 
 
 def pdf_env(source: Path) -> dict[str, str]:
-    """Date the PDF by the last commit touching its source (a directory for shared TeX inputs)."""
+    """Use the last committed change to the source, or its directory for shared TeX inputs.
+
+    Local edits keep the committed date. Without full history, leave SOURCE_DATE_EPOCH
+    to the caller or TeX rather than dating every file by the shallow boundary.
+    """
     env = tex_env()
-    cwd = source.parent
-    epoch = _git("log", "-1", "--format=%ct", "--", source.name, cwd=cwd)
-    if epoch:
-        env["SOURCE_DATE_EPOCH"] = epoch
     env["TZ"] = "UTC"
+    cwd = source.parent
+    if _has_full_history(cwd):
+        epoch = _git("log", "-1", "--format=%ct", "--", source.name, cwd=cwd)
+        if epoch:
+            env["SOURCE_DATE_EPOCH"] = epoch
     return env
 
 
