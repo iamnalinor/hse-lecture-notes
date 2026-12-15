@@ -261,6 +261,26 @@ describe("HSE adapter", () => {
     await expect(adapter.decorate(session, context).variant?.load()).resolves.toEqual(allIds);
   });
 
+  test("ignores HTTP 404 on a non-existent speculative candidate group", async () => {
+    const { adapter, context, session, logger } = setup({
+      "/hse/2611/": { status: 404 },
+    });
+    const decorated = adapter.decorate(session, {
+      ...context,
+      user: { ...user, login: "hse26111991" },
+    });
+
+    await expect(decorated.variant?.load()).resolves.toEqual(["1", "3"]);
+    await expect(decorated.deadlines?.load()).resolves.toEqual([
+      {
+        at: nativeDeadline.at,
+        formatHeaderLabel: expect.any(Function) as (nowMs: number) => string | undefined,
+        title: "Дедлайн",
+      },
+    ]);
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
   test.each([
     { name: "no name match", pages: { "/hse/261/": other } },
     { name: "a match in both groups", pages: { "/hse/2610/": match } },
@@ -269,7 +289,7 @@ describe("HSE adapter", () => {
       retries: true,
       pages: { "/hse/2610/": new Error(user.login) },
     },
-    { name: "a non-success status", retries: true, pages: { "/hse/2610/": { status: 404 } } },
+    { name: "a non-success status", retries: true, pages: { "/hse/2610/": { status: 500 } } },
     {
       name: "a failed response body",
       retries: true,

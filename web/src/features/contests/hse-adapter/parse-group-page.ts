@@ -24,7 +24,10 @@ const addInitialLabels = (
   }
   const initial = `${surname} ${given[0] ?? ""}.`;
   labels.add(initial);
-  if (patronymic !== undefined && patronymic !== "") {
+  if (patronymic === undefined || patronymic === "") {
+    labels.add(`${initial} -.`);
+    labels.add(`${initial} .`);
+  } else {
     labels.add(`${initial} ${patronymic[0] ?? ""}.`);
   }
 };
