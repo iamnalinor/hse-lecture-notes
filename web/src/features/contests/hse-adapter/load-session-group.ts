@@ -48,7 +48,10 @@ export async function readPage(
 ): Promise<Page> {
   signal?.throwIfAborted();
   const url = new URL(path, instance.origin);
-  const response = await transport.send({ method: "GET", url: url.href, timeoutMs: 8000 }, signal);
+  const response = await transport.send(
+    { method: "GET", url: url.href, timeoutMs: 8000, isReadOnly: true },
+    signal,
+  );
   signal?.throwIfAborted();
   if (response.status < 200 || response.status >= 300) {
     throw new HsePageHttpError(response.status, url.href, retryAfterAt(response));
@@ -77,11 +80,26 @@ export const hsePageFailure = (
   return error.retryAt === undefined ? wrapped : Object.assign(wrapped, { retryAt: error.retryAt });
 };
 
-const readGroupPage = async (context: AdapterContext, path: string, signal: AbortSignal) => {
+const readCandidatePage = async (
+  {
+    canIgnoreNotFound,
+    context,
+    group,
+  }: {
+    readonly canIgnoreNotFound: boolean;
+    readonly context: AdapterContext;
+    readonly group: string;
+  },
+  signal: AbortSignal,
+): Promise<null | Page> => {
+  const path = `/hse/${group}/`;
   try {
     return await readPage(context, path, signal);
   } catch (error) {
     signal.throwIfAborted();
+    if (canIgnoreNotFound && error instanceof HsePageHttpError && error.status === 404) {
+      return null;
+    }
     const kind = hsePageErrorKind(error);
     const failure = {
       kind: kind === "submitOutcomeUnknown" ? ("protocol" as const) : kind,
@@ -99,40 +117,55 @@ const readGroupPage = async (context: AdapterContext, path: string, signal: Abor
   }
 };
 
+function selectConfirmedGroup(
+  existing: readonly Page[],
+  user: AdapterContext["user"],
+  logger: AdapterLogger,
+): GroupResult {
+  if (existing.length === 0) {
+    logger.warn("Unable to resolve the HSE group.");
+    return null;
+  }
+  const pages = existing.map((page) =>
+    parseGroupPage(page.document, page.url, { user, canShowPartial: existing.length === 1 }),
+  );
+  if (pages.includes(null)) {
+    // An unreadable candidate leaves membership unresolved. Try again on the next load.
+    logger.warn("Unable to resolve the HSE group.");
+    return undefined;
+  }
+  const confirmed = pages.filter((page) => page?.membership === "unique");
+  if (confirmed.length === 1 && pages.every((page) => page?.membership !== "ambiguous")) {
+    return confirmed[0] ?? null;
+  }
+  logger.warn("Unable to resolve the HSE group.");
+  return null;
+}
+
 async function resolveGroup(
   { context, candidates, logger }: GroupLookup,
   signal: AbortSignal,
 ): Promise<GroupResult> {
-  let pages: readonly (GroupPage | null)[];
   try {
-    pages = await Promise.all(
-      candidates.map(async (group) => {
-        const page = await readGroupPage(context, `/hse/${group}/`, signal);
-        return parseGroupPage(page.document, page.url, {
-          user: context.user,
-          canShowPartial: candidates.length === 1,
-        });
-      }),
+    const loaded = await Promise.all(
+      candidates.map(
+        async (group) =>
+          await readCandidatePage(
+            { canIgnoreNotFound: candidates.length > 1, context, group },
+            signal,
+          ),
+      ),
+    );
+    return selectConfirmedGroup(
+      loaded.filter((page): page is Page => page !== null),
+      context.user,
+      logger,
     );
   } catch (error) {
     signal.throwIfAborted();
     logger.warn("Unable to resolve the HSE group.");
     return { error };
   }
-
-  if (pages.includes(null)) {
-    // An unreadable candidate leaves membership unresolved. Try again on the next load.
-    logger.warn("Unable to resolve the HSE group.");
-    return undefined;
-  }
-
-  const confirmed = pages.filter((page) => page?.membership === "unique");
-  if (confirmed.length === 1 && pages.every((page) => page?.membership !== "ambiguous")) {
-    return confirmed[0] ?? null;
-  }
-
-  logger.warn("Unable to resolve the HSE group.");
-  return null;
 }
 
 type GroupLookup = {

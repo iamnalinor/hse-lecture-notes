@@ -3,9 +3,9 @@ import {
   ContestAppProvider,
   ERROR_PAGE_LAYOUT,
   ErrorPanel,
+  parseContestPath,
   preloadMonaco,
   RetryButton,
-  Toaster,
   useAccountUser,
 } from "@iamnalinor/better-judge/ui";
 import { useQueryClient } from "@tanstack/react-query";
@@ -14,6 +14,7 @@ import { useLocation, useNavigate } from "react-router";
 
 import { getChatEnvConfig } from "#web/api/chat/http.ts";
 import { warmupChatWidgets } from "#web/api/chat/widgets.ts";
+import { canAutoDownload, type ConnectionInfo, isDesktopDevice } from "#web/domain/connection.ts";
 import { isCredentialField } from "#web/domain/credential-redaction.ts";
 import { paths } from "#web/domain/paths.ts";
 import { captchaHooks } from "#web/shared/captcha/captcha-hooks.ts";
@@ -21,11 +22,63 @@ import { captchaHooks } from "#web/shared/captcha/captcha-hooks.ts";
 import { contestRouter, getContestRuntime } from "./app.ts";
 import { ContestEntrySkeleton } from "./entry-loading.tsx";
 import "./contests.css";
-import { contestIdOf, HeaderControls } from "./header-controls.tsx";
+import { HeaderControls } from "./header-controls.tsx";
 import { ScreenSkeleton } from "./loading.tsx";
 import { StandingsOutlet } from "./standings-outlet.tsx";
 
 const LOGIN = `${paths.contests()}login`;
+const LIBCURL_WASM_URL = `${import.meta.env.BASE_URL}bj/curl/libcurl.wasm`;
+
+const preloadLibcurlWasm = (): void => {
+  if (
+    typeof document === "undefined" ||
+    document.head.querySelector("link[data-bj-curl-preload]") !== null
+  ) {
+    return;
+  }
+  const link = document.createElement("link");
+  link.rel = "preload";
+  link.as = "fetch";
+  link.href = LIBCURL_WASM_URL;
+  link.crossOrigin = "anonymous";
+  link.dataset["bjCurlPreload"] = "";
+  document.head.append(link);
+};
+
+const scheduleIdle = (task: () => void): (() => void) => {
+  if (typeof globalThis.requestIdleCallback === "function") {
+    const id = globalThis.requestIdleCallback(task, { timeout: 1500 });
+    return () => {
+      globalThis.cancelIdleCallback(id);
+    };
+  }
+  const id = globalThis.setTimeout(task, 200);
+  return () => {
+    globalThis.clearTimeout(id);
+  };
+};
+
+const warmupUnmeteredRunners = async (
+  runner: ReturnType<typeof getContestRuntime>["runner"],
+  signal: AbortSignal,
+): Promise<void> => {
+  const { connection } = navigator as Navigator & {
+    readonly connection?: ConnectionInfo;
+  };
+  if (!canAutoDownload(connection, { isDesktop: isDesktopDevice() })) {
+    return;
+  }
+  for (const family of ["cpp", "python"] as const) {
+    if (signal.aborted) {
+      return;
+    }
+    try {
+      await runner.preload(family, signal);
+    } catch {
+      // Background preload is best-effort; on-demand run will report any real failure.
+    }
+  }
+};
 
 const restoreLoginUrl = ({ hash, pathname, search }: ReturnType<typeof useLocation>) => {
   if (pathname.replace(/\/$/u, "").toLowerCase() === LOGIN) {
@@ -46,7 +99,8 @@ const restoreLoginUrl = ({ hash, pathname, search }: ReturnType<typeof useLocati
 const Frame = ({
   loadTitle,
   refreshGroup,
-}: Pick<ReturnType<typeof getContestRuntime>, "loadTitle" | "refreshGroup">) => {
+  runner,
+}: Pick<ReturnType<typeof getContestRuntime>, "loadTitle" | "refreshGroup" | "runner">) => {
   const location = useLocation();
   const path = location.pathname.replace(/\/$/u, "");
   const isLogin = path === LOGIN;
@@ -56,20 +110,71 @@ const Frame = ({
     path === paths.contests().slice(0, -1) &&
     Object.hasOwn(document.documentElement.dataset, "judgeCatalog") &&
     user === undefined;
-  const contestId = contestIdOf(location.pathname);
+  const parsed = parseContestPath(location.pathname, contestRouter.basePath);
+  const contestId = "contestId" in parsed ? parsed.contestId : undefined;
   useLayoutEffect(() => {
-    if (!isLogin && location.pathname.split("/", 4)[3] !== "runs") {
+    delete document.documentElement.dataset["judgeCatalog"];
+  }, []);
+  useLayoutEffect(() => {
+    if (!isLogin && parsed.kind !== "runs" && parsed.kind !== "run") {
       refreshGroup(contestId);
     }
-  }, [contestId, isLogin, location, refreshGroup]);
+  }, [contestId, isLogin, location, parsed.kind, refreshGroup]);
+  useEffect(() => {
+    if (user === undefined) {
+      return;
+    }
+    const runnerController = new AbortController();
+    const cancelIdle = scheduleIdle(() => {
+      void warmupUnmeteredRunners(runner, runnerController.signal);
+    });
+    return () => {
+      cancelIdle();
+      runnerController.abort();
+    };
+  }, [runner, user]);
   return (
     <>
       <HeaderControls contestId={contestId} hasAccount={!isLogin} loadTitle={loadTitle} />
       <StandingsOutlet />
       {isRedirectingGuest && <ContestEntrySkeleton hasAccount={false} />}
-      <Toaster />
     </>
   );
+};
+
+type SectionRestoreState =
+  | Awaited<ReturnType<ReturnType<typeof getContestRuntime>["restore"]>>
+  | { readonly phase: "loading" };
+
+const useSectionRestore = (
+  runtime: ReturnType<typeof getContestRuntime>,
+  attempt: number,
+): readonly [SectionRestoreState, (next: SectionRestoreState) => void] => {
+  const [restore, setRestore] = useState<SectionRestoreState>(() => ({
+    phase: runtime.isRestored() ? "ready" : "loading",
+  }));
+  useEffect(() => {
+    preloadLibcurlWasm();
+    runtime.transport.warmup?.();
+    warmupChatWidgets(getChatEnvConfig().turnstileSiteKey, captchaHooks);
+    const cancelMonacoIdle = scheduleIdle(() => {
+      preloadMonaco();
+    });
+    let isActive = true;
+    const start = async (): Promise<void> => {
+      const result = await runtime.restore();
+      if (!isActive) {
+        return;
+      }
+      setRestore(result);
+    };
+    void start();
+    return () => {
+      isActive = false;
+      cancelMonacoIdle();
+    };
+  }, [runtime, attempt]);
+  return [restore, setRestore] as const;
 };
 
 /** The section's frame: the one app for the header's controls and the screens, and the toasts. */
@@ -77,26 +182,8 @@ export const Component = () => {
   const runtime = getContestRuntime(useQueryClient());
   const location = useLocation();
   const navigate = useNavigate();
-  const [restore, setRestore] = useState<
-    Awaited<ReturnType<typeof runtime.restore>> | { readonly phase: "loading" }
-  >(() => ({ phase: runtime.isRestored() ? "ready" : "loading" }));
   const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    // The browser check is ready before the first request needs an allowance; none is asked for here.
-    preloadMonaco();
-    warmupChatWidgets(getChatEnvConfig().turnstileSiteKey, captchaHooks);
-    let isActive = true;
-    const start = async (): Promise<void> => {
-      const result = await runtime.restore();
-      if (isActive) {
-        setRestore(result);
-      }
-    };
-    void start();
-    return () => {
-      isActive = false;
-    };
-  }, [runtime, attempt]);
+  const [restore, setRestore] = useSectionRestore(runtime, attempt);
   if (restore.phase === "failed") {
     return (
       <main className={ERROR_PAGE_LAYOUT}>
@@ -104,7 +191,9 @@ export const Component = () => {
           actions={
             <>
               <RetryButton
-                {...(restore.retryAt !== undefined && { retryAt: restore.retryAt })}
+                {...(restore.retryAt !== undefined && {
+                  retryAt: restore.retryAt,
+                })}
                 onClick={() => {
                   setRestore({ phase: "loading" });
                   setAttempt((value) => value + 1);
@@ -133,8 +222,16 @@ export const Component = () => {
     return <ScreenSkeleton />;
   }
   return (
-    <ContestAppProvider app={runtime.app} router={contestRouter}>
-      <Frame loadTitle={runtime.loadTitle} refreshGroup={runtime.refreshGroup} />
+    <ContestAppProvider
+      app={runtime.app}
+      formatTitle={(title) => `${title} — Конспекты ФКН`}
+      router={contestRouter}
+    >
+      <Frame
+        loadTitle={runtime.loadTitle}
+        refreshGroup={runtime.refreshGroup}
+        runner={runtime.runner}
+      />
     </ContestAppProvider>
   );
 };

@@ -18,11 +18,12 @@
 }
 
 @media (width < 1024px) {
-  [data-contest-workspace-skeleton] {
+  [data-bj-workspace-skeleton] {
     grid-template-rows: auto minmax(0, 1fr);
   }
 
   /* Reserve the minimum height for an empty problem strip. */
+  [data-bj-workspace-skeleton] > :first-child,
   [data-contest-task-strip-placeholder],
   main:has(> article[data-bj-statement]) > nav:first-child {
     min-height: 58px;
@@ -46,20 +47,19 @@
   }
 }
 
-/* Mirror the desktop workspace's splitter sizes and editor width floor. */
+/* Mirror the desktop workspace's splitter sizes and editor width floor inside the site shell. */
 @media (width >= 1024px) {
-  /* The workspace fills the viewport below the header, even when the cards' contents are taller. */
-  :has(> [data-site-header] + div#content [data-contest-workspace-skeleton]) {
+  :has(> [data-site-header] + div#content [data-bj-workspace-skeleton]) {
     height: 100dvh;
     min-height: 0;
   }
 
-  div#content:has([data-contest-workspace-skeleton]),
-  [data-page="contest"]:has([data-contest-workspace-skeleton]) {
+  div#content:has([data-bj-workspace-skeleton]),
+  [data-page="contest"]:has([data-bj-workspace-skeleton]) {
     min-height: 0;
   }
 
-  [data-contest-workspace-skeleton] {
+  [data-bj-workspace-skeleton] {
     --rail-width: 56px;
     --rail-divider: 8px;
     --available-width: calc(100% - var(--rail-width) - 16px);
@@ -69,6 +69,7 @@
       clamp(280px, var(--split-statement, 420px), 1800px),
       var(--statement-limit)
     );
+    height: auto;
     grid-template-columns: var(--rail-width) var(--rail-divider) var(--statement-width) 10px minmax(
         0,
         1fr
@@ -79,7 +80,7 @@
     overflow: hidden;
   }
 
-  [data-contest-workspace-skeleton-editor] {
+  [data-bj-workspace-skeleton-editor] {
     --tests-limit: clamp(160px, 100% - 160px, 580px);
     grid-template-rows: minmax(0, 1fr) 10px min(
         clamp(140px, var(--split-bottom, 330px), 580px),
@@ -89,17 +90,8 @@
 }
 
 @media (width >= 1280px) {
-  [data-contest-workspace-skeleton] {
+  [data-bj-workspace-skeleton] {
     --rail-width: clamp(220px, var(--split-list, 340px), 480px);
     --rail-divider: 10px;
   }
-}
-
-/* Match the prototype's input borders and link underline on the login form. */
-[data-page="contest"] form:has(input[autocomplete="current-password"]) {
-  --rule2: #b9b9b5;
-}
-
-:root[data-theme="dark"] [data-page="contest"] form:has(input[autocomplete="current-password"]) {
-  --rule2: #48484b;
 }

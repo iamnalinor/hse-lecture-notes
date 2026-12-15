@@ -183,6 +183,15 @@ export const requestTurnstileToken = async (
   return await widget.request(signal);
 };
 
+export const requestSilentTurnstileToken = async (
+  siteKey: string,
+  hooks: TurnstileHooks,
+  signal: AbortSignal,
+): Promise<string> => {
+  const widget = await awaitWithSignal(ensureTurnstile(siteKey, hooks), signal);
+  return await widget.request(signal, { isSilent: true });
+};
+
 /** Opens Telegram OIDC popup via `telegram-login.js` with `scope: ["profile"]` on the original click when preloaded. */
 export const openTelegramLoginPopup = async (clientId: string): Promise<string> => {
   if (clientId === "") {

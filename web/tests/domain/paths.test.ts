@@ -57,7 +57,7 @@ describe("isContestsPath", () => {
   it.each([
     ["/ejudge", true],
     ["/ejudge/", true],
-    ["/ejudge/1/runs", true],
+    ["/ejudge/contests/1/runs", true],
     ["/ejudge/login", true],
     ["/", false],
     ["/aiya/", false],

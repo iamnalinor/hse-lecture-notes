@@ -24,7 +24,8 @@ test("bj-alice signs in, opens a seeded task and gets the OK verdict without a r
   await expect
     .poll(
       () =>
-        contestPath() === `/ejudge/${full.id}` || contestPath().startsWith(`/ejudge/${full.id}/`),
+        contestPath() === `/ejudge/contests/${full.id}` ||
+        contestPath().startsWith(`/ejudge/contests/${full.id}/`),
     )
     .toBe(true);
 

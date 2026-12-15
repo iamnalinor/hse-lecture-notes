@@ -28,9 +28,22 @@ const protectSandbox = (html: string): string => {
   return updated.replace(original, () => hash);
 };
 
+const resolveApiOrigins = (): readonly string[] => {
+  const envUrl = process.env["VITE_CHAT_API_URL"];
+  const trimmed = envUrl === undefined ? "" : envUrl.trim();
+  const raw = trimmed === "" ? "https://hse-api.nalinor.dev" : trimmed;
+  const url = URL.parse(raw);
+  if (url === null) {
+    return ["https://hse-api.nalinor.dev", "wss://hse-api.nalinor.dev"];
+  }
+  const wsProtocol = url.protocol === "http:" ? "ws:" : "wss:";
+  return [url.origin, `${wsProtocol}//${url.host}`];
+};
+
 const protectShell = (shell: string, inlineEntry: string, sandbox: string): string => {
   const prepared = shell.replace("<script>", () => `<script>${jitless}`);
   const hashes = [prepared, inlineEntry, sandbox].flatMap((html) => scriptHashes(html));
+  const apiOrigins = resolveApiOrigins().join(" ");
   const policy = [
     "default-src 'self'",
     [
@@ -41,7 +54,7 @@ const protectShell = (shell: string, inlineEntry: string, sandbox: string): stri
       ...hashes,
     ].join(" "),
     "script-src-attr 'none'",
-    "connect-src 'self' https://hse-api.nalinor.dev wss://hse-api.nalinor.dev https://www.google-analytics.com",
+    `connect-src 'self' ${apiOrigins} https://www.google-analytics.com`,
     "frame-src https://challenges.cloudflare.com",
     "worker-src 'self' blob:",
     // Vite inlines small KaTeX fonts.

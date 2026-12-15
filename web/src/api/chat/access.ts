@@ -1,104 +1,45 @@
-import { type ChatTier, type ChatUser, resolveQuestionLimit } from "#web/domain/chat/model.ts";
+import { resolveQuestionLimit } from "#web/domain/chat/model.ts";
 
 import { awaitWithSignal } from "./abort.ts";
 import {
-  AllowanceHttpError,
   type AllowanceRateLimit,
+  canReusePendingAllowance,
+  type ChatAccess,
+  createDefaultRateLimit,
   createOriginRateLimit,
+  maybeScheduleBackgroundAllowance,
+  readCachedAccess,
 } from "./allowance-rate-limit.ts";
-import { apiJson, type ApiResult, getChatEnvConfig } from "./http.ts";
+import { apiJson, getChatEnvConfig } from "./http.ts";
 import { parseAllowanceResponse } from "./response-schemas.ts";
-import {
-  assertSameSession,
-  readAllowanceRetry,
-  readStoredAuth,
-  replaceChatAuth,
-  saveAllowanceRetry,
-  withChatLock,
-} from "./storage.ts";
-import { TurnstileError } from "./turnstile.ts";
+import { assertSameSession, readStoredAuth, replaceChatAuth, withChatLock } from "./storage.ts";
 import {
   getBrowserFingerprint,
+  requestSilentTurnstileToken,
   requestTurnstileToken,
   subscribeTurnstileCancellation,
   type TurnstileHooks,
 } from "./widgets.ts";
 
-export type ChatAccess = {
-  readonly allowanceExpiresAt: number;
-  readonly allowanceToken: string;
-  readonly maxQuestionChars?: number | undefined;
-  readonly browserToken: string;
-  readonly tier: ChatTier;
-  readonly user: ChatUser | null;
-};
-
-/** Throws while the last refusal for this origin still stands, naming the time left to wait. */
-const assertRateLimitOver = (): void => {
-  const now = Date.now();
-  const retry = readAllowanceRetry(now);
-  if (retry === undefined) {
-    return;
-  }
-  const retryAfterSec = Math.ceil((retry.until - now) / 1000);
-  throw new AllowanceHttpError({ data: retry.data, retryAfterSec, status: 429 });
-};
-
-const failAllowance = (res: ApiResult): never => {
-  if (res.status === 429 && res.retryAfterSec !== null) {
-    saveAllowanceRetry(Date.now() + res.retryAfterSec * 1000, res.data);
-  }
-  throw new AllowanceHttpError(res);
-};
-
-export const describeAllowanceError = (error: unknown): string => {
-  if (error instanceof TurnstileError) {
-    const code = error.code === null ? "" : ` (код Cloudflare ${error.code})`;
-    return `Не удалось проверить браузер${code}. Повтори через минуту; если не поможет, отключи блокировщик рекламы или смени сеть (VPN, мобильный интернет).`;
-  }
-  const detail = error instanceof Error ? error.message : String(error);
-  return `Ошибка доступа к чату: ${detail}`;
-};
-
-export class BrowserVerificationError extends Error {
-  override readonly name = "BrowserVerificationError";
-
-  constructor(cause: unknown) {
-    super(describeAllowanceError(cause), { cause });
-  }
-}
-
-const readCachedAccess = (): ChatAccess | null => {
-  const cached = readStoredAuth();
-  if (
-    cached.allowanceToken === null ||
-    cached.browserToken === null ||
-    cached.allowanceExpiresAt <= Date.now() + 60_000
-  ) {
-    return null;
-  }
-  return {
-    allowanceExpiresAt: cached.allowanceExpiresAt,
-    allowanceToken: cached.allowanceToken,
-    maxQuestionChars: cached.maxQuestionChars,
-    browserToken: cached.browserToken,
-    tier: cached.tier,
-    user: cached.user,
-  };
-};
+export {
+  BrowserVerificationError,
+  type ChatAccess,
+  describeAllowanceError,
+} from "./allowance-rate-limit.ts";
 
 type AllowanceScope = {
   readonly apiOrigin?: string;
   readonly rateLimit: AllowanceRateLimit;
   readonly state: {
     cachedAccess: ChatAccess | null;
+    lastProactiveToken?: string;
     relayRetryAt?: number;
     pending: null | PendingAllowance;
   };
 };
 
 const defaultScope: AllowanceScope = {
-  rateLimit: { assertOver: assertRateLimitOver, fail: failAllowance },
+  rateLimit: createDefaultRateLimit(),
   state: { cachedAccess: null, pending: null },
 };
 const alternateScopes = new Map<string, AllowanceScope>();
@@ -131,6 +72,7 @@ const readScopedCachedAccess = (scope: AllowanceScope): ChatAccess | null => {
 type AccessContext = {
   readonly scope: AllowanceScope;
   readonly refreshFor: string | undefined;
+  readonly proactiveFor: string | undefined;
   readonly hooks: TurnstileHooks;
   readonly sessionToken: null | string;
   readonly signal: AbortSignal;
@@ -143,8 +85,10 @@ const assertAccessSession = (context: AccessContext): void => {
 };
 
 const postAllowance = async (context: AccessContext) => {
+  const isSilent = context.proactiveFor !== undefined && context.refreshFor === undefined;
+  const requestToken = isSilent ? requestSilentTurnstileToken : requestTurnstileToken;
   const verification = Promise.all([
-    requestTurnstileToken(getChatEnvConfig().turnstileSiteKey, context.hooks, context.signal),
+    requestToken(getChatEnvConfig().turnstileSiteKey, context.hooks, context.signal),
     getBrowserFingerprint(),
   ]);
   const [token, fingerprint] = await awaitWithSignal(verification, context.signal);
@@ -201,7 +145,11 @@ const refreshAllowance = async (context: AccessContext): Promise<ChatAccess> =>
       context.signal.throwIfAborted();
       assertAccessSession(context);
       const cached = readScopedCachedAccess(context.scope);
-      if (cached !== null && cached.allowanceToken !== context.refreshFor) {
+      const shouldBypassCached =
+        cached !== null &&
+        (cached.allowanceToken === context.refreshFor ||
+          cached.allowanceToken === context.proactiveFor);
+      if (cached !== null && !shouldBypassCached) {
         return cached;
       }
       const data = await requestScopedAllowance(context);
@@ -233,6 +181,8 @@ type PendingAllowance = {
   readonly controller: AbortController;
   readonly promise: Promise<ChatAccess>;
   readonly sessionToken: null | string;
+  readonly refreshFor: string | undefined;
+  readonly isProactive: boolean;
   readonly consumers: Set<symbol>;
 };
 
@@ -248,7 +198,14 @@ const startAllowance = (context: Omit<AccessContext, "signal">): PendingAllowanc
     globalThis.clearTimeout(timer);
     unsubscribe();
   });
-  return { controller, promise, sessionToken: context.sessionToken, consumers: new Set() };
+  return {
+    controller,
+    promise,
+    sessionToken: context.sessionToken,
+    refreshFor: context.refreshFor,
+    isProactive: context.proactiveFor !== undefined && context.refreshFor === undefined,
+    consumers: new Set(),
+  };
 };
 
 const finishAllowance = async (
@@ -265,16 +222,27 @@ const finishAllowance = async (
 const acquireAllowance = (
   scope: AllowanceScope,
   hooks: TurnstileHooks,
-  refreshFor?: string,
+  options: { readonly proactiveFor?: string; readonly refreshFor?: string } = {},
 ): PendingAllowance => {
   const sessionToken = scope.apiOrigin === undefined ? readStoredAuth().sessionToken : null;
   const { state } = scope;
-  const pending = state.pending;
-  const shared =
-    pending !== null && pending.sessionToken === sessionToken && !pending.controller.signal.aborted
-      ? pending
-      : startAllowance({ scope, hooks, sessionToken, refreshFor });
-  state.pending = shared;
+  const isProactive = options.proactiveFor !== undefined && options.refreshFor === undefined;
+  const shared = canReusePendingAllowance(state.pending, {
+    isProactive,
+    refreshFor: options.refreshFor,
+    sessionToken,
+  })
+    ? state.pending
+    : startAllowance({
+        scope,
+        hooks,
+        sessionToken,
+        refreshFor: options.refreshFor,
+        proactiveFor: options.proactiveFor,
+      });
+  if (!isProactive || state.pending === null || state.pending.isProactive) {
+    state.pending = shared;
+  }
   return shared;
 };
 
@@ -297,7 +265,6 @@ export const ensureChatAllowance = async (
     readonly apiOrigin?: string;
     readonly signal?: AbortSignal;
     readonly onChecking?: () => void;
-    /** Bypass just the cached token associated with a confirmed relay cookie refusal. */
     readonly refreshFor?: string;
   } = {},
 ): Promise<ChatAccess> => {
@@ -305,10 +272,27 @@ export const ensureChatAllowance = async (
   const scope = allowanceScope(options.apiOrigin);
   const cached = readScopedCachedAccess(scope);
   if (cached !== null && cached.allowanceToken !== options.refreshFor) {
+    maybeScheduleBackgroundAllowance({
+      allowanceExpiresAt: cached.allowanceExpiresAt,
+      hasPending:
+        scope.state.pending !== null || scope.state.lastProactiveToken === cached.allowanceToken,
+      start: () => {
+        scope.state.lastProactiveToken = cached.allowanceToken;
+        const shared = acquireAllowance(scope, hooks, { proactiveFor: cached.allowanceToken });
+        return {
+          ...shared,
+          release: () => {
+            releaseAllowance(scope, shared);
+          },
+        };
+      },
+    });
     return cached;
   }
   options.onChecking?.();
-  const shared = acquireAllowance(scope, hooks, options.refreshFor);
+  const shared = acquireAllowance(scope, hooks, {
+    ...(options.refreshFor !== undefined && { refreshFor: options.refreshFor }),
+  });
   const consumer = Symbol();
   shared.consumers.add(consumer);
   try {

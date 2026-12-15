@@ -9,7 +9,7 @@ const documentFrom = (html: string) => new DOMParser().parseFromString(html, "te
 
 describe("groupCandidatesFromLogin", () => {
   test.each([
-    ["hse26111991", ["261"]],
+    ["hse26111991", ["2611", "261"]],
     ["hse26942991", ["269"]],
     ["hse26101991", ["2610", "261"]],
     ["hse261001991", ["2610", "261"]],
@@ -121,3 +121,16 @@ test("keeps the public homework and deadline if no student is supplied", () => {
     problemNumbers: null,
   });
 });
+
+test.each(["Тестов&nbsp;А.&nbsp;-.", "Тестов&nbsp;А.&nbsp;.", "Тестов&nbsp;А."])(
+  "matches a student without a patronymic against %s",
+  (cellName) => {
+    const row = variantRow.replace("Тестов&nbsp;А.&nbsp;Б.", () => cellName);
+    const group = parseGroupPage(homework("12 декабря 2026 10:00 MSK", row), pageUrl, {
+      user: { login: "hse26201", displayName: "Тестов Альфа" },
+    });
+
+    expect(group?.membership).toBe("unique");
+    expect(group?.homeworks[0]?.problemNumbers).toEqual(["7", "11"]);
+  },
+);

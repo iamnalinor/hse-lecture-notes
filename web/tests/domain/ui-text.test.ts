@@ -9,8 +9,11 @@ const SOURCES = import.meta.glob<string>("../../src/**/*.{json,ts,tsx}", {
 
 /** Every word of the sources, lowercase, with its file. */
 const WORDS = Object.entries(SOURCES)
-  // search.ts folds Cyrillic yo into ye, so it must include the literal characters.
-  .filter(([file]) => !file.endsWith("/domain/search.ts"))
+  // search.ts and parse-group-page.ts fold Cyrillic yo into ye, so they must include the literal characters.
+  .filter(
+    ([file]) =>
+      !file.endsWith("/domain/search.ts") && !file.endsWith("/hse-adapter/parse-group-page.ts"),
+  )
   .flatMap(([file, text]) =>
     text
       .matchAll(/\p{L}+/gu)

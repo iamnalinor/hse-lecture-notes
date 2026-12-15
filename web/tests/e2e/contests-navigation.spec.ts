@@ -44,7 +44,7 @@ if (env["PLAYWRIGHT_BASE_URL"] === "http://localhost:4181" && env["BJ_DOCKER_LOG
     await page.reload();
     await expect(page.getByText("BJ Minimal", { exact: true })).toBeVisible({ timeout: 15_000 });
     await page.getByText("BJ Minimal", { exact: true }).click();
-    await expect(page).toHaveURL(/\/ejudge\/2(?:\/|$)/u);
+    await expect(page).toHaveURL(/\/ejudge\/contests\/2(?:\/|$)/u);
     await expect(page.locator('input[type="password"]')).toHaveCount(0);
   });
 }
@@ -66,6 +66,7 @@ async function mockContestHeader(
     localStorage.setItem(
       'hse:bj:account:["https://contest.solutions","/cgi-bin/new-client"]',
       JSON.stringify({
+        instance: { origin: "https://contest.solutions", entryPath: "/cgi-bin/new-client" },
         user: { id: "1", login: variant ? "hse2611" : "test-account", displayName: "Test Account" },
         pair: { SID: "aaaaaaaaaaaaaaaa", EJSID: "bbbbbbbbbbbbbbbb" },
       }),
@@ -174,13 +175,13 @@ for (const { width, height, split } of [
       await route.fulfill({ status: 204 });
     });
     try {
-      await page.goto("/ejudge/2");
+      await page.goto("/ejudge/contests/2");
       await entering.promise;
       const statement = '[role="status"][aria-label="Загрузка условия"]';
       const initial = await workspaceGeometry(
         page,
-        `[data-contest-workspace-skeleton] ${statement}`,
-        "[data-contest-workspace-skeleton-editor] > :last-child",
+        `[data-bj-workspace-skeleton] ${statement}`,
+        "[data-bj-workspace-skeleton-editor] > :last-child",
       );
       releaseEntry.resolve(true);
       await expect(
@@ -211,7 +212,7 @@ test("the mobile statement placeholder stays in place while the contest tabs ope
     await route.fulfill({ status: 204 });
   });
   try {
-    await page.goto("/ejudge/2");
+    await page.goto("/ejudge/contests/2");
     const loading = page.getByRole("status", { name: "Загрузка условия" });
     await expect(loading).toBeVisible();
     const initialY = (await loading.boundingBox())?.y;
@@ -270,9 +271,11 @@ test("the mobile task placeholders stay visible until the variant tasks arrive",
     await route.fulfill({ status: 204 });
   });
   try {
-    await page.goto("/ejudge/2/1");
+    await page.goto("/ejudge/contests/2/problem/1");
     const strip = page.getByRole("navigation", { name: "Задачи" });
-    const shell = page.locator("[data-contest-task-strip-placeholder]");
+    const shell = page.locator(
+      ":is([data-bj-workspace-skeleton] > :first-child, [data-contest-task-strip-placeholder])",
+    );
     const row = shell.locator(":scope > div");
     const geometry = async () =>
       await row.evaluate((element) => {
@@ -306,13 +309,13 @@ test("the contest breadcrumb and both logos keep their own styles and links", as
   page,
 }, testInfo) => {
   await mockContestHeader(page);
-  await page.goto("/ejudge/2");
+  await page.goto("/ejudge/contests/2");
   const header = page.locator("header[data-header-mode=contests]");
   const crumb = header.getByRole("link", { name: "2 · BJ Minimal", exact: true });
   const site = header.getByRole("link", { name: "Конспекты ПИ ФКН", exact: true });
   const judge = header.locator('a[title="Все контесты"]');
   const slash = header.locator('[data-morph="slash"]');
-  await expect(crumb).toHaveAttribute("href", "/ejudge/2");
+  await expect(crumb).toHaveAttribute("href", "/ejudge/contests/2");
   await expect(crumb).toHaveCSS("font-weight", "600");
   await expect(crumb.locator(":scope > span")).toHaveCSS("mask-image", "none");
   await expect(site).toHaveAttribute("href", "/");
@@ -347,14 +350,14 @@ test("the contest breadcrumb and both logos keep their own styles and links", as
   await expect(crumb).toBeVisible();
   await expect(crumb.getByText("2 ·", { exact: true })).toBeHidden();
   await expect(crumb.locator(":scope > span")).toHaveCSS("mask-image", "none");
-  await expect(crumb).toHaveAttribute("href", "/ejudge/2");
+  await expect(crumb).toHaveAttribute("href", "/ejudge/contests/2");
 });
 
 test("the contest breadcrumb fades only a clipped name", async ({ page }) => {
   const title = "Длинное название контеста по алгоритмам и алгоритмическим языкам";
   await mockContestHeader(page, { title });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/ejudge/2");
+  await page.goto("/ejudge/contests/2");
   const crumb = page.getByRole("link", { name: `2 · ${title}`, exact: true });
   const box = crumb.locator(":scope > span");
   await expect(crumb).toHaveAttribute("title", `2 · ${title}`);
@@ -473,7 +476,7 @@ if (env["FRONTEND_UPDATE_FIXTURE"] === "1") {
       await page.route("**/__fixture/contest-variant", async (route) => {
         await route.fulfill({ status: 204 });
       });
-      await page.goto("/ejudge/2");
+      await page.goto("/ejudge/contests/2");
       const run = page.getByRole("button", { name: "Запустить", exact: true });
       const output = page.getByRole("tabpanel", { name: "Вывод запуска" });
       const editor = page.locator(".monaco-editor .view-lines").first();
@@ -536,7 +539,7 @@ test("opens a known statement before the public catalog updates its breadcrumb",
     await route.fulfill({ status: 204 });
   });
   try {
-    await page.goto("/ejudge/2/1");
+    await page.goto("/ejudge/contests/2/problem/1");
     const statement = page.getByText("Fixture statement", { exact: true });
     await expect(statement).toBeVisible();
     await expect(page.getByText(/Не удалось загрузить данные задачи/u)).toHaveCount(0);

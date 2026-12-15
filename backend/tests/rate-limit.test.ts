@@ -206,10 +206,10 @@ describe("rate limit binding", () => {
 });
 
 describe("relay limits", () => {
-  test("the 11th connection of one browser is refused before it spends the network budget", async () => {
+  test("a connection past the per-browser limit is refused before it spends the network budget", async () => {
     const env = relayLimits();
     const browser = { browserId: "browser-00000001", ip: "203.0.113.7" };
-    for (let connection = 0; connection < 10; connection++) {
+    for (let connection = 0; connection < FAKE_LIMITS.RELAY_RATE_LIMIT_PER_BROWSER; connection++) {
       expect(await checkWsLimits(env, browser)).toEqual({ allowed: true });
     }
     expect(await checkWsLimits(env, browser)).toEqual({
@@ -217,7 +217,9 @@ describe("relay limits", () => {
       retryAfterSec: RATE_LIMIT_PERIOD_SEC,
       scope: "browser",
     });
-    expect(env.RELAY_RATE_LIMIT_PER_NETWORK.taken("v4:203.0.113.7")).toBe(10);
+    expect(env.RELAY_RATE_LIMIT_PER_NETWORK.taken("v4:203.0.113.7")).toBe(
+      FAKE_LIMITS.RELAY_RATE_LIMIT_PER_BROWSER,
+    );
     // Another browser behind the same address is not affected by its neighbour's refusal.
     const neighbour = { ...browser, browserId: "browser-00000002" };
     expect(await checkWsLimits(env, neighbour)).toEqual({ allowed: true });
@@ -227,15 +229,15 @@ describe("relay limits", () => {
     const env = relayLimits();
     const ip = "2001:db8:abcd::1";
     let admitted = 0;
-    for (let browser = 0; browser < 6; browser++) {
-      for (let connection = 0; connection < 10; connection++) {
+    for (let browser = 0; browser < 5; browser++) {
+      for (let connection = 0; connection < FAKE_LIMITS.RELAY_RATE_LIMIT_PER_BROWSER; connection++) {
         const verdict = await checkWsLimits(env, { browserId: `browser-${browser}`, ip });
         if (verdict.allowed) {
           admitted++;
         }
       }
     }
-    expect(admitted).toBe(60);
+    expect(admitted).toBe(FAKE_LIMITS.RELAY_RATE_LIMIT_PER_NETWORK);
     // A fresh browser, and another host of the same /48, are still refused by the network.
     const refused: WsLimitVerdict = {
       allowed: false,
@@ -279,10 +281,10 @@ describe("relay limits", () => {
 });
 
 describe("POST /v1/allowance limit", () => {
-  test("the 6th allowance from one IPv6 /48 in a minute is refused before Turnstile", async () => {
+  test("an allowance past the per-network limit from one IPv6 /48 in a minute is refused before Turnstile", async () => {
     const fixture = allowanceFixture();
     const seen = verifications();
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < FAKE_LIMITS.ALLOWANCE_RATE_LIMIT_PER_NETWORK; i++) {
       const issued = await issue(fixture, fromAddress("2001:db8:abcd::1", `192.0.2.${i}`), seen);
       expect(issued.status).toBe(200);
     }
@@ -293,7 +295,7 @@ describe("POST /v1/allowance limit", () => {
     expect(String(refused.body.message)).toContain("минуту");
     expect(refused.headers?.get("Retry-After")).toBe("60");
     expect(refused.headers?.has("Set-Cookie")).toBe(false);
-    expect(seen.value).toBe(5);
+    expect(seen.value).toBe(FAKE_LIMITS.ALLOWANCE_RATE_LIMIT_PER_NETWORK);
     const elsewhere = await issue(fixture, fromAddress("203.0.113.7", "192.0.2.1"), seen);
     expect(elsewhere.status).toBe(200);
   });
@@ -301,7 +303,7 @@ describe("POST /v1/allowance limit", () => {
   test("X-Forwarded-For cannot move a request to another counter", async () => {
     const fixture = allowanceFixture();
     const seen = verifications();
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < FAKE_LIMITS.ALLOWANCE_RATE_LIMIT_PER_NETWORK; i++) {
       const issued = await issue(fixture, fromAddress("203.0.113.7", `198.51.100.${i}`), seen);
       expect(issued.status).toBe(200);
     }
@@ -312,13 +314,15 @@ describe("POST /v1/allowance limit", () => {
     const mappedRequest = allowanceRequest({ "CF-Connecting-IP": "::ffff:203.0.113.7" });
     const mapped = await issue(fixture, mappedRequest, seen);
     expect(mapped.status).toBe(429);
-    expect(fixture.allowanceNet.taken("v4:203.0.113.7")).toBe(7);
+    expect(fixture.allowanceNet.taken("v4:203.0.113.7")).toBe(
+      FAKE_LIMITS.ALLOWANCE_RATE_LIMIT_PER_NETWORK + 2,
+    );
   });
 
   test("requests without an address are limited together", async () => {
     const fixture = allowanceFixture();
     const seen = verifications();
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < FAKE_LIMITS.ALLOWANCE_RATE_LIMIT_PER_NETWORK; i++) {
       expect((await issue(fixture, allowanceRequest({}), seen)).status).toBe(200);
     }
     const unparsable = await issue(
@@ -327,7 +331,9 @@ describe("POST /v1/allowance limit", () => {
       seen,
     );
     expect(unparsable.status).toBe(429);
-    expect(fixture.allowanceNet.taken(UNKNOWN_NETWORK_KEY)).toBe(6);
+    expect(fixture.allowanceNet.taken(UNKNOWN_NETWORK_KEY)).toBe(
+      FAKE_LIMITS.ALLOWANCE_RATE_LIMIT_PER_NETWORK + 1,
+    );
   });
 
   test("a missing binding fails the request instead of letting it through", async () => {

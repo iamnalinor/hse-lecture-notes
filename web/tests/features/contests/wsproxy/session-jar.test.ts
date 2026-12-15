@@ -26,7 +26,10 @@ const createFakeRuntime = () => {
     private readonly record: FakeSessionRecord;
     fetch = vi.fn<LibcurlHttpSession["fetch"]>();
 
-    constructor(options?: { readonly enable_cookies?: boolean; readonly cookie_jar?: string }) {
+    constructor(options?: {
+      readonly enable_cookies?: boolean;
+      readonly cookie_jar?: string;
+    }) {
       const record: FakeSessionRecord = {
         id: sessions.length + 1,
         options,
@@ -156,7 +159,10 @@ describe("session-jar lifecycle", () => {
 
   it("drains active requests before switching global wsUrl and supports abort while waiting", async () => {
     const fake = createFakeRuntime();
-    const jar = createSessionJar({ runtime: fake.runtime, sessionMaxAgeMs: 75_000 });
+    const jar = createSessionJar({
+      runtime: fake.runtime,
+      sessionMaxAgeMs: 75_000,
+    });
     try {
       const lease1 = await jar.acquire("https://contest.solutions", "wss://relay-1.test/ws/");
       const abortedController = new AbortController();
@@ -191,7 +197,9 @@ describe("session-jar lifecycle", () => {
     try {
       const first = await jar.acquire(origin, routeA);
       const controller = new AbortController();
-      const aborted = jar.acquire(origin, routeB, { signal: controller.signal });
+      const aborted = jar.acquire(origin, routeB, {
+        signal: controller.signal,
+      });
       const second = jar.acquire(origin, routeB);
       await Promise.resolve();
       const third = jar.acquire(origin, routeC);
@@ -314,7 +322,10 @@ describe("session-jar lifecycle", () => {
 
   it("supports explicit recycle with or without clearing cookies and idempotent dispose", async () => {
     const fake = createFakeRuntime();
-    const jar = createSessionJar({ runtime: fake.runtime, sessionMaxAgeMs: 75_000 });
+    const jar = createSessionJar({
+      runtime: fake.runtime,
+      sessionMaxAgeMs: 75_000,
+    });
     const lease = await jar.acquire("https://contest.solutions", "wss://relay.test/ws/");
     lease.release("cookie-data");
 
@@ -342,7 +353,10 @@ describe("session-jar lifecycle", () => {
 
   it("isolates POST on one-shot sessions and propagates exported cookies to subsequent GETs", async () => {
     const fake = createFakeRuntime();
-    const jar = createSessionJar({ runtime: fake.runtime, sessionMaxAgeMs: 75_000 });
+    const jar = createSessionJar({
+      runtime: fake.runtime,
+      sessionMaxAgeMs: 75_000,
+    });
     try {
       const pooledLease = await jar.acquire("https://contest.solutions", "wss://relay.test/ws/");
       pooledLease.release();
@@ -443,7 +457,9 @@ it("pools only declared reads and rotates the pool when a one-shot POST changes 
       isReadOnly: true,
     });
   const write = () =>
-    jar.acquire("https://ejudge.test", "wss://relay.test/ws/", { method: "POST" });
+    jar.acquire("https://ejudge.test", "wss://relay.test/ws/", {
+      method: "POST",
+    });
   try {
     const first = await read();
     first.release("old");
@@ -461,6 +477,60 @@ it("pools only declared reads and rotates the pool when a one-shot POST changes 
     const next = await write();
     expect(next.session).not.toBe(isolated.session);
     next.release();
+  } finally {
+    jar.dispose();
+  }
+});
+
+const trackPromise = async <T>(promise: Promise<T>, onDone: () => void): Promise<T> => {
+  const value = await promise;
+  onDone();
+  return value;
+};
+
+it("runs up to two concurrent isReadOnly leases per origin and queues third read and writes", async () => {
+  const fake = createFakeRuntime();
+  const jar = createSessionJar({ runtime: fake.runtime });
+  const acquireRead = () =>
+    jar.acquire("https://concurrent.test", "wss://relay.test/ws/", {
+      method: "POST",
+      isReadOnly: true,
+    });
+  const acquireWrite = () =>
+    jar.acquire("https://concurrent.test", "wss://relay.test/ws/", {
+      method: "POST",
+    });
+  try {
+    const r1 = await acquireRead();
+    const r2 = await acquireRead();
+    expect(r1.session).not.toBe(r2.session);
+    expect(fake.sessions).toHaveLength(2);
+
+    let isThirdResolved = false;
+    const r3Promise = trackPromise(acquireRead(), () => {
+      isThirdResolved = true;
+    });
+    let isWriteResolved = false;
+    const writePromise = trackPromise(acquireWrite(), () => {
+      isWriteResolved = true;
+    });
+    await Promise.resolve();
+    expect(isThirdResolved).toBe(false);
+    expect(isWriteResolved).toBe(false);
+
+    r1.release();
+    const r3 = await r3Promise;
+    expect(r3.session).toBe(r1.session);
+    expect(isWriteResolved).toBe(false);
+
+    r2.release();
+    await Promise.resolve();
+    expect(isWriteResolved).toBe(false);
+
+    r3.release();
+    const w1 = await writePromise;
+    expect(isWriteResolved).toBe(true);
+    w1.release();
   } finally {
     jar.dispose();
   }

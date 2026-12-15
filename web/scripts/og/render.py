@@ -44,9 +44,7 @@ class Card(TypedDict):
     note: str
     siteName: str
     brandNote: NotRequired[str]
-    hideFooter: NotRequired[bool]
     isDocument: NotRequired[bool]
-    offer: NotRequired[str]
     symbol: NotRequired[list[MathRun]]
     titleSize: NotRequired[int]
 
@@ -167,34 +165,14 @@ def draw_symbol(draw: ImageDraw.ImageDraw, symbol: list[MathRun], *, hinted: boo
         draw_text(draw, value, (x, y), weight, size, MATH_COLOR, hinted=hinted)
 
 
-def footer_position() -> tuple[int, int]:
-    ascent, descent = font_metrics(400, 28)
-    y = BOTTOM - descent
-    return y, y - ascent - 28
-
-
-def draw_footer(draw: ImageDraw.ImageDraw, offer: str) -> None:
-    y, rule = footer_position()
-    draw.rectangle((LEFT, rule, RIGHT - 1, rule + 1), fill="#e4e4e1")
-    draw_text(draw, "hse.nalinor.dev", (LEFT, y), 600, 28, "#0f2d69", hinted=False)
-    x = RIGHT - measure(offer, 400, 28, hinted=False)
-    if x < LEFT + measure("hse.nalinor.dev", 600, 28, hinted=False) + 48:
-        # The offer line is built from the courses' contents; fail the build rather than overlap.
-        raise ValueError(f"offer line does not fit next to the site address: {offer!r}")
-    draw_text(draw, offer, (x, y), 400, 28, SECONDARY_COLOR, hinted=False)
-
-
 def draw_content(draw: ImageDraw.ImageDraw, card: Card, *, hinted: bool) -> None:
-    size = card.get("titleSize", 92)
+    size = card.get("titleSize", 96)
     title = unicodedata.normalize("NFC", card["title"])
 
     def title_width(value: str, font_size: int) -> float:
         return measure(value, 900, font_size, hinted=hinted)
 
-    if hinted:
-        size, lines = fit_title(title, RIGHT - LEFT, size, title_width)
-    else:
-        lines = wrap_title(title, 900, lambda value: title_width(value, size))
+    size, lines = fit_title(title, RIGHT - LEFT, size, title_width)
 
     note = unicodedata.normalize("NFC", card["note"])
     notes = wrap_title(note, RIGHT - LEFT, lambda value: measure(value, 400, 34, hinted=hinted))
@@ -202,13 +180,7 @@ def draw_content(draw: ImageDraw.ImageDraw, card: Card, *, hinted: bool) -> None
     note_height = note_ascent + note_descent
     note_offset = len(lines) * size + NOTE_GAP
     height = note_offset + len(notes) * note_height
-    if hinted:
-        top = (TOP + LOGO_SIZE + BOTTOM - height) / 2
-    else:
-        if not card.get("hideFooter", False):
-            draw_footer(draw, card.get("offer", ""))
-        _, rule = footer_position()
-        top = rule - 48 - height
+    top = (TOP + LOGO_SIZE + BOTTOM - height) / 2
     ascent, descent = font_metrics(900, size)
     title_baseline = floor(top + (size + ascent - descent) / 2)
     for i, line in enumerate(lines):

@@ -5,7 +5,7 @@ import { boundedRead, networkReason } from "./site-fetch.ts";
 export const hln = "iamnalinor/hse-lecture-notes";
 export const bj = "iamnalinor/better-judge";
 export const bjPackage = "@iamnalinor/better-judge";
-export const bjWorkflow = ".github/workflows/publish-verified.yml";
+export const bjWorkflow = ".github/workflows/publish.yml";
 export const pagesWorkflow = ".github/workflows/pages.yml";
 export const sha = /^[a-f0-9]{40}$/u;
 export const sha256 = /^[a-f0-9]{64}$/u;

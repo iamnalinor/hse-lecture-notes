@@ -10,14 +10,39 @@ import {
 import { parseMoscowDeadline } from "./moscow-deadline.ts";
 import { type HseContest, participantContestId, textOf } from "./parse-stream-page.ts";
 
+const normalizeComparableName = (value: string): string =>
+  normalizeHomeworkStudentName(value).replaceAll("ё", "е");
+
 type Student = Pick<UserIdentity, "displayName" | "login">;
+
+const addInitialLabels = (
+  labels: Set<string>,
+  [surname, given, patronymic]: readonly (string | undefined)[],
+): void => {
+  if (surname === undefined || given === undefined) {
+    return;
+  }
+  const initial = `${surname} ${given[0] ?? ""}.`;
+  labels.add(initial);
+  if (patronymic === undefined || patronymic === "") {
+    labels.add(`${initial} -.`);
+    labels.add(`${initial} .`);
+  } else {
+    labels.add(`${initial} ${patronymic[0] ?? ""}.`);
+  }
+};
+
 // Public schedules use surname and initials; keep both formats for exact comparison.
 const studentLabels = ({ displayName, login }: Student): ReadonlySet<string> => {
-  const name = normalizeHomeworkStudentName(displayName);
-  const [surname, given, patronymic = "-", ...rest] = name.split(" ");
+  const name = normalizeComparableName(displayName);
+  const parts = name.split(" ").filter(Boolean);
   const labels = new Set([login.toLowerCase(), name]);
-  if (surname !== undefined && given !== undefined && rest.length === 0) {
-    labels.add(`${surname} ${given[0]}. ${patronymic[0]}.`);
+  const [first, second, ...rest] = parts;
+  if (first !== undefined && second !== undefined) {
+    addInitialLabels(labels, [first, second, rest[0]]);
+    if (rest[0] !== undefined) {
+      addInitialLabels(labels, [`${first} ${second}`, rest[0], rest[1]]);
+    }
   }
   return labels;
 };
@@ -112,7 +137,7 @@ function homeworkTab(panel: Element | null, pageUrl: URL, labels: ReadonlySet<st
     return null;
   }
   const matches = cells.filter((cell) => {
-    const label = normalizeHomeworkStudentName(textOf(cell));
+    const label = normalizeComparableName(textOf(cell));
     return label !== "" && labels.has(label);
   });
   const homework = readHomework(main, pageUrl, {

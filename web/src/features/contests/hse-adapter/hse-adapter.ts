@@ -67,24 +67,28 @@ const formatHeaderDate = (ms: number): string => {
   return `${String(day)} ${month}, ${hours}:${minutes}`;
 };
 
+const ONE_DAY_MS = 24 * 3600 * 1000;
+
+const pad2 = (value: number): string => String(value).padStart(2, "0");
+
+const formatHms = (remainingMs: number): string => {
+  const total = Math.max(0, Math.ceil(remainingMs / 1000));
+  return `${Math.floor(total / 3600)}:${pad2(Math.floor((total % 3600) / 60))}:${pad2(total % 60)}`;
+};
+
 /** Header label for HSE penalty windows; returns undefined before the deadline so BJ formats it normally. */
 export const hseDeadlineHeaderLabel = (at: number, now = Date.now()): string | undefined => {
   if (now < at) {
     return undefined;
   }
   const lateLimit = at + PENALTY_WINDOW_MS;
-  return now < lateLimit
-    ? `До ${formatHeaderDate(lateLimit)} со штрафом ${PENALTY_FIRST}`
-    : `Загрузка со штрафом ${PENALTY_SECOND}`;
-};
-
-/** Milliseconds until the next HSE penalty boundary, or undefined once the 0.5x tier is reached. */
-export const nextHseDeadlineTransitionMs = (at: number, now = Date.now()): number | undefined => {
-  if (now < at) {
-    return at - now;
+  if (now >= lateLimit) {
+    return `Загрузка со штрафом ${PENALTY_SECOND}`;
   }
-  const lateLimit = at + PENALTY_WINDOW_MS;
-  return now < lateLimit ? lateLimit - now : undefined;
+  // The last day counts down like BJ's own "Осталось …", with the penalty tier spelled out.
+  return lateLimit - now < ONE_DAY_MS
+    ? `Осталось ${formatHms(lateLimit - now)} для загрузки со штрафом ${PENALTY_FIRST}`
+    : `До ${formatHeaderDate(lateLimit)} со штрафом ${PENALTY_FIRST}`;
 };
 
 function summaries(
@@ -226,7 +230,15 @@ function decorateHomework({
         ]);
         // One contest-wide deadline from eJudge, falling back to the public schedule. Submissions stay open.
         const at = native[0]?.at ?? entry?.deadlineAt ?? null;
-        return at === null ? [] : [{ at, title: "Дедлайн" }];
+        return at === null
+          ? []
+          : [
+              {
+                at,
+                title: "Дедлайн",
+                formatHeaderLabel: (nowMs: number) => hseDeadlineHeaderLabel(at, nowMs),
+              },
+            ];
       },
     },
   } satisfies Pick<ContestSession, "deadlines" | "standings" | "variant">;

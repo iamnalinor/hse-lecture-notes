@@ -1,38 +1,24 @@
 import { describe, expect, it } from "vitest";
 
-import type { CourseId } from "../../src/domain/courses.ts";
+import { commonCovers } from "../../scripts/og/common.ts";
+import { COURSES } from "../../src/domain/courses.ts";
 
-import { commonCovers, type CourseContents } from "../../scripts/og/common.ts";
+describe("common OG covers", () => {
+  it("builds the site cover and one cover per course without footers", () => {
+    const covers = commonCovers(new URL("file:///dist/"));
+    expect(covers).toHaveLength(COURSES.length + 1);
 
-const offers = (
-  contents: Partial<Record<CourseId, CourseContents>>,
-): Map<string, string | undefined> => {
-  const byCourse = new Map(Object.entries(contents) as [CourseId, CourseContents][]);
-  const covers = commonCovers(byCourse, new URL("file:///dist/"));
-  return new Map(covers.map(({ card, output }) => [output.pathname, card.offer]));
-};
-
-describe("cover offer line", () => {
-  it("lists what each course has, one prep in the singular and several in the plural", () => {
-    const covers = offers({
-      algebra: { docs: ["theory", "program"], preps: ["kr1", "exam1"] },
-      calculus: {
-        docs: ["theory", "program"],
-        preps: ["kr1", "kr2", "colloq1", "quiz_limits", "quiz_o_symbols"],
-      },
+    const byPath = new Map(covers.map(({ card, output }) => [output.pathname, card]));
+    expect(byPath.get("/dist/og/site.png")).toMatchObject({
+      brandNote: "1 курс 2026/27",
+      title: "Конспекты лекций",
     });
-    expect(covers.get("/dist/og/algebra.png")).toBe("Теория · ПУД · подготовка к КР и экзамену");
-    expect(covers.get("/dist/og/calculus.png")).toBe(
-      "Теория · ПУД · подготовка к КР, коллоквиуму и квизам",
-    );
-    expect(covers.get("/dist/og/aiya.png")).toBeUndefined();
-  });
-
-  it("hides the full footer on the site cover only", () => {
-    const covers = commonCovers(new Map(), new URL("file:///dist/"));
-    const site = covers.find(({ output }) => output.pathname === "/dist/og/site.png");
-    expect(site?.card).toMatchObject({ hideFooter: true });
-    expect(site?.card.offer).toBeUndefined();
-    expect(covers.filter(({ card }) => card.hideFooter === true)).toEqual([site]);
+    for (const course of COURSES) {
+      expect(byPath.get(`/dist/og/${course.id}.png`)).toMatchObject({
+        note: `Лектор — ${course.lecturer}`,
+        symbol: course.symbol,
+        title: course.name,
+      });
+    }
   });
 });

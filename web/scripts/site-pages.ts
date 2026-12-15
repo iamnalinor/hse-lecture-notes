@@ -1,7 +1,6 @@
 import type { CourseId, CourseInfo } from "../src/domain/courses.ts";
 import type { Catalog, LectureEntry, PrepEntry } from "../src/domain/schemas.ts";
 import type { SitePage } from "../src/domain/seo.ts";
-import type { CourseContents } from "./og/common.ts";
 
 import {
   COURSE_DOC_DESCRIPTIONS,
@@ -12,6 +11,11 @@ import {
 import { LEGAL_CRUMB, LEGAL_DESCRIPTION, LEGAL_SCOPE, LEGAL_TITLE } from "../src/domain/legal.ts";
 import { pdfFile } from "../src/domain/paths.ts";
 import { isPrepId, prepDescription, prepGoal } from "../src/domain/preps.ts";
+
+export type CourseContents = {
+  readonly docs: readonly CourseDocId[];
+  readonly preps: readonly string[];
+};
 
 export type SourceDates = { readonly created: string; readonly modified: string };
 

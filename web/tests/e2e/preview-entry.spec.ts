@@ -85,6 +85,7 @@ test.describe("first frames with the app modules held", () => {
           localStorage.setItem(
             'hse:bj:account:["https://contest.solutions","/cgi-bin/new-client"]',
             JSON.stringify({
+              instance: { origin: "https://contest.solutions", entryPath: "/cgi-bin/new-client" },
               pair: { EJSID: "bbbbbbbbbbbbbbbb", SID: "aaaaaaaaaaaaaaaa" },
               user: { displayName: "Private fixture name", id: "1", login: "private-fixture" },
             }),

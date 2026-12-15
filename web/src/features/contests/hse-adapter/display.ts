@@ -1,9 +1,8 @@
 import {
-  assumeSanitizedHtml,
   type ContestSession,
   type ContestStatus,
+  extendSession,
   type ProblemSummary,
-  type Statement,
 } from "@iamnalinor/better-judge/contract";
 
 import { withoutInlineExamples } from "./examples.ts";
@@ -23,49 +22,13 @@ function assignment(status: ContestStatus): ContestStatus {
   };
 }
 
-// Strip only a matching initial heading. Keep the rest of the sanitized HTML byte-for-byte.
-function withoutDuplicate(statement: Statement, problem?: ProblemSummary): Statement {
-  if (statement.format !== "html" || problem?.title === undefined || problem.title === "") {
-    return statement;
-  }
-  const heading = /^(\s*)<h([1-4])\b[^>]*>([^<]*)<\/h\2>/iu.exec(statement.body);
-  if (heading === null) {
-    return statement;
-  }
-  const text = new DOMParser().parseFromString(heading[3] ?? "", "text/html").body.textContent;
-  const expected = `Problem ${problem.shortName}: ${problem.title}`;
-  if (text.trim().replaceAll(/\s+/gu, " ") !== expected.trim().replaceAll(/\s+/gu, " ")) {
-    return statement;
-  }
-  const body = (heading[1] ?? "") + statement.body.slice(heading[0].length);
-  return { ...statement, body: assumeSanitizedHtml(body) };
-}
-
 export function displaySession(
   session: ContestSession,
   homework?: Pick<ContestSession, "deadlines" | "standings" | "variant">,
 ): ContestSession {
-  const originals = new Map<string, ProblemSummary>();
-  const { standings: _standings, ...baseSession } = session;
-  const decorated: ContestSession = {
-    ...baseSession,
-    get user() {
-      return session.user;
-    },
-    status: async (request) => {
-      const status = await session.status(request);
-      if (request?.summary === undefined) {
-        for (const problem of status.problems) {
-          originals.set(problem.id, problem);
-        }
-      }
-      return assignment(status);
-    },
-    problem: async (id, signal) => {
-      const problem = await session.problem(id, signal);
-      originals.set(id, problem);
-      return label(problem);
-    },
+  const extended = extendSession(session, {
+    status: async (request) => assignment(await session.status(request)),
+    problem: async (id, signal) => label(await session.problem(id, signal)),
     runs: async (filter, signal) => {
       const runs = await session.runs(filter, signal);
       return runs.map((run) => ({ ...run, showScores: false }));
@@ -74,20 +37,17 @@ export function displaySession(
       ...(await session.run(id, signal)),
       showScores: false,
     }),
-    statement: async (id, signal) =>
-      withoutInlineExamples(
-        withoutDuplicate(await session.statement(id, signal), originals.get(id)),
-      ),
-    ...(homework !== undefined && {
-      deadlines: homework.deadlines,
-      standings: homework.standings,
-      variant: homework.variant,
-    }),
-  };
-  // Clarifications may become available after the first full status read.
-  return Object.defineProperty(decorated, "clars", {
-    configurable: true,
-    enumerable: true,
-    get: () => session.clars,
+    statement: async (id, signal) => withoutInlineExamples(await session.statement(id, signal)),
+    ...(homework?.deadlines !== undefined && { deadlines: homework.deadlines }),
+    ...(homework?.standings !== undefined && { standings: homework.standings }),
+    ...(homework?.variant !== undefined && { variant: homework.variant }),
   });
+  if (homework === undefined) {
+    Object.defineProperty(extended, "standings", {
+      value: undefined,
+      configurable: true,
+      enumerable: true,
+    });
+  }
+  return extended;
 }
