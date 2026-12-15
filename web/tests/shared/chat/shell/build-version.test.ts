@@ -1,8 +1,8 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { classifyLoadFailure, fetchDeployedBuildId } from "#web/shared/chat/shell/build-version.ts";
 
-const BUILD = import.meta.env.BUILD_TIME;
+const BUILD = "assets/index-hash.js";
 
 const deployed = (response: Error | Response) => {
   vi.spyOn(globalThis, "fetch").mockImplementation(() =>
@@ -40,8 +40,14 @@ describe("fetchDeployedBuildId", () => {
 });
 
 describe("classifyLoadFailure", () => {
-  it("knows this build's id", () => {
-    expect(BUILD).not.toBe("");
+  beforeEach(() => {
+    const meta = document.createElement("meta");
+    meta.name = "build-id";
+    meta.content = BUILD;
+    document.head.append(meta);
+    return () => {
+      meta.remove();
+    };
   });
 
   it("is `offline` without a network and does not ask the server", async () => {

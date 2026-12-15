@@ -158,6 +158,17 @@ def _has_full_history(cwd: Path) -> bool:
     return _git("rev-parse", "--is-shallow-repository", cwd=cwd) == "false"
 
 
+def pdf_env(source: Path) -> dict[str, str]:
+    """Date the PDF by the last commit touching its source (a directory for shared TeX inputs)."""
+    env = tex_env()
+    cwd = source.parent
+    epoch = _git("log", "-1", "--format=%ct", "--", source.name, cwd=cwd)
+    if epoch:
+        env["SOURCE_DATE_EPOCH"] = epoch
+    env["TZ"] = "UTC"
+    return env
+
+
 def updated_date(path: Path) -> str | None:
     """Date of the last change to the file (YYYY-MM-DD): today if it has uncommitted edits, else its last commit.
 

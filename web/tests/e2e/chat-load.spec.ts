@@ -97,7 +97,8 @@ test("a chunk that is gone after a deploy: another build in version.json offers 
 test("the same build in version.json is a network failure, retried as many times as it takes", async ({
   page,
 }) => {
-  const buildId = await page.locator("footer time").getAttribute("datetime");
+  const meta = page.locator('meta[name="build-id"]');
+  const buildId = (await meta.count()) === 0 ? "dev" : await meta.getAttribute("content");
   await page.route(CHAT_CHUNK, async (route) => {
     await route.abort();
   });

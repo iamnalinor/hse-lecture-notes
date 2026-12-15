@@ -4,7 +4,8 @@ import type { Plugin, PreviewServer, ViteDevServer } from "vite";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { renderToString } from "katex";
-import { createReadStream, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { createReadStream, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
@@ -96,21 +97,36 @@ const runnerParts = (): Plugin => ({
 
 const GA_ID = "G-0FYSMRT6KK";
 
-/** The id of this build: shown in the footer, and in `version.json` for the chat's «new version» check. */
-const BUILD_TIME = new Date().toISOString();
+// SSR and hydration need the same timetable day, even when the two builds cross midnight.
+// eslint-disable-next-line sonarjs/no-os-command-from-path -- Git is provided by the build environment.
+const commit = spawnSync("git", ["log", "-1", "--format=%cI"], { encoding: "utf8" });
+const sourceDate = commit.status === 0 ? commit.stdout.trim() : "1970-01-01T00:00:00Z";
 
-/** `version.json` in the build: the deployed copy tells a page that lost its chunks whether it is old. */
-const buildVersion = (): Plugin => ({
-  apply: "build",
-  name: "build-version",
-  writeBundle: (options) => {
-    // eslint-disable-next-line security/detect-non-literal-fs-filename -- the build's own output directory
-    writeFileSync(
-      path.join(options.dir ?? "dist", "version.json"),
-      JSON.stringify({ id: BUILD_TIME }),
-    );
-  },
-});
+// Only the manifest carries wall-clock time. The entry chunk identifies the running client.
+const buildVersion = (): Plugin => {
+  let id: string | undefined;
+  return {
+    apply: "build",
+    name: "build-version",
+    transformIndexHtml: (_html, context) => {
+      id = context.chunk?.fileName;
+      if (id === undefined) {
+        throw new Error("Missing client entry chunk");
+      }
+      return [{ tag: "meta", injectTo: "head", attrs: { name: "build-id", content: id } }];
+    },
+    writeBundle: (options) => {
+      if (id === undefined) {
+        throw new Error("Missing client build id");
+      }
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- the build's own output directory
+      writeFileSync(
+        path.join(options.dir ?? "dist", "version.json"),
+        JSON.stringify({ id, builtAt: new Date().toISOString() }),
+      );
+    },
+  };
+};
 
 /** Google Analytics only in the production build: `bun dev` and tests do not count as visits. */
 const analytics = (): Plugin => ({
@@ -145,14 +161,6 @@ const homeFormulas = [
 const homeMathHtml = Object.fromEntries(
   homeFormulas.map(([name, tex]) => [name, renderToString(tex)]),
 );
-
-const clientBuildTime = (): string => {
-  if (!existsSync("dist/version.json")) {
-    return BUILD_TIME;
-  }
-  const version: unknown = JSON.parse(readFileSync("dist/version.json", "utf8"));
-  return z.object({ id: z.string() }).parse(version).id;
-};
 
 const buildOptions = (isSsrBuild: boolean, contestsChunks: Set<string>) => ({
   copyPublicDir: !isSsrBuild,
@@ -194,7 +202,7 @@ export default defineConfig(({ isSsrBuild = false }) => {
     },
     optimizeDeps: { exclude: ["@iamnalinor/better-judge"] },
     define: {
-      "import.meta.env.BUILD_TIME": JSON.stringify(isSsrBuild ? clientBuildTime() : BUILD_TIME),
+      "import.meta.env.SOURCE_DATE": JSON.stringify(sourceDate),
       CHAT_DEFAULT_QUESTION_LIMIT: JSON.stringify(chatPolicy.maxQuestionChars),
       HOME_MATH_HTML: JSON.stringify(homeMathHtml),
     },

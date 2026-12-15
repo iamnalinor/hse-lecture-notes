@@ -7,6 +7,7 @@ the shared data (catalog, label index, macros) are precached. PDFs stay network-
 import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { z } from "zod";
 
 import { offlineDocKind } from "../src/domain/offline-kind.ts";
 import {
@@ -75,6 +76,18 @@ const paths = await allFiles();
 const contents = await Promise.all(
   paths.map(async (file) => await Bun.file(path.join(DIST, file)).bytes()),
 );
+// Catch a wall-clock timestamp leaking into the offline cache key during this same build.
+const version = z
+  .object({ id: z.string(), builtAt: z.iso.datetime() })
+  .parse(await Bun.file(path.join(DIST, "version.json")).json());
+if (!paths.includes(version.id)) {
+  throw new Error("version.json must identify the client entry chunk");
+}
+for (const [index, bytes] of contents.entries()) {
+  if (Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).includes(version.builtAt)) {
+    throw new Error(`Build timestamp embedded in ${paths[index]}`);
+  }
+}
 const hashes = await Promise.all(contents.map(async (bytes) => await contentHash(bytes)));
 const files: Record<string, string> = Object.fromEntries(
   paths.map((file, index): [string, string] => [file, hashes[index] ?? ""]),

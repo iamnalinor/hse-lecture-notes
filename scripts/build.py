@@ -35,9 +35,9 @@ from notes_build.common import (
     Doc,
     discover,
     find_cheatsheets,
+    pdf_env,
     run_pandoc,
     synced_parts,
-    tex_env,
     write_json,
 )
 from notes_build.html import build_html
@@ -135,6 +135,7 @@ def run_latexmk(
         [
             "latexmk",
             "-xelatex",
+            "-g",  # The stamp also tracks the Git timestamp, invisible to latexmk.
             "-interaction=nonstopmode",
             "-halt-on-error",
             "-file-line-error",
@@ -189,12 +190,15 @@ def build_pdf(paths: BuildPaths, doc: Doc) -> list[str]:
     deps = "".join(
         hashlib.sha1(p.read_bytes()).hexdigest() for p in sorted(TEMPLATES.glob("*")) if p.is_file()
     )
-    digest = hashlib.sha1(tmp.read_bytes() + deps.encode()).hexdigest()
+    env = pdf_env(doc.path)
+    digest = hashlib.sha1(
+        tmp.read_bytes() + deps.encode() + env.get("SOURCE_DATE_EPOCH", "").encode()
+    ).hexdigest()
     if is_fresh(pdf_out, stamp, digest):
         tmp.unlink()
         return []
     tmp.replace(tex)
-    res, log, log_text = run_latexmk(tex, tex_dir, tex_dir, tex_env())
+    res, log, log_text = run_latexmk(tex, tex_dir, tex_dir, env)
     if res.returncode != 0:
         raise latex_failure(doc.rel, res, log, log_text)
     warnings = []
@@ -215,13 +219,15 @@ def build_cheatsheet(paths: BuildPaths, cs: Cheatsheet) -> list[str]:
     tex_dir = paths.tex / cs.course / "cheatsheet"
     pdf_out = paths.pdf / cs.course / f"{cs.out_name}.pdf"
     stamp = tex_dir / f"{cs.out_name}.hash"
+    env = pdf_env(src_dir)
     digest = hashlib.sha1(
-        cs.path.name.encode() + b"".join(p.read_bytes() for p in sorted(src_dir.glob("*.tex")))
+        env.get("SOURCE_DATE_EPOCH", "").encode()
+        + cs.path.name.encode()
+        + b"".join(p.read_bytes() for p in sorted(src_dir.glob("*.tex")))
     ).hexdigest()
     if is_fresh(pdf_out, stamp, digest):
         return []
     tex_dir.mkdir(parents=True, exist_ok=True)
-    env = tex_env()
     env["TEXINPUTS"] = f"{src_dir}{os.pathsep}{env['TEXINPUTS']}"
     res, log, log_text = run_latexmk(cs.path, tex_dir, src_dir, env)
     if res.returncode != 0:

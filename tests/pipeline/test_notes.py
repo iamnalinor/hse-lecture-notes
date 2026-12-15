@@ -239,11 +239,21 @@ def test_duplicate_label_fails(demo: Path):
 
 @pytest.mark.skipif(not HAS_TEX, reason="нужен TeX")
 def test_pdf_builds(demo: Path):
+    def git(*args: str) -> None:
+        env = {**os.environ, "GIT_COMMITTER_DATE": "2026-11-18T12:34:56+03:00"}
+        subprocess.run(["git", *args], cwd=demo, env=env, check=True, capture_output=True)
+
+    git("init", "-q")
+    git("add", ".")
+    git("-c", "user.name=test", "-c", "user.email=t@example.com", "commit", "-qm", "notes")
     res = build(demo, "--no-html", "--strict")
     assert res.returncode == 0, res.stderr + res.stdout
     for name in ("01_sep03_matrices", "02_sep09_gauss", "theory", "program", "kr1"):
         assert (demo / "build" / "pdf" / "algebra" / f"{name}.pdf").stat().st_size > 10_000
     assert (demo / "build" / "pdf" / "algebra" / "kr1-cheatsheet-1side.pdf").stat().st_size > 1_000
+    for pdf in (demo / "build" / "pdf" / "algebra").glob("*.pdf"):
+        with pymupdf.open(pdf) as document:
+            assert document.metadata["creationDate"].startswith("D:20261118093456"), pdf
 
 
 @pytest.mark.skipif(not HAS_TEX, reason="нужен TeX для TikZ → SVG")

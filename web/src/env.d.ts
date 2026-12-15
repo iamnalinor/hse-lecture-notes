@@ -4,6 +4,5 @@ interface ImportMetaEnv {
   readonly VITE_TELEGRAM_CLIENT_ID?: string;
   readonly VITE_TURNSTILE_SITE_KEY?: string;
   readonly VITE_CONTESTS_EJUDGE_ORIGIN?: string;
-  /** ISO timestamp of the build (dev: server start): the build id, shown in the footer and in `version.json`. Set in vite.config.ts. */
-  readonly BUILD_TIME: string;
+  readonly SOURCE_DATE: string;
 }

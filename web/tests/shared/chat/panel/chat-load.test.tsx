@@ -134,7 +134,7 @@ it("offers a reload when version.json names another build", async () => {
 
 it("keeps offering a retry while version.json names this build, however many retries fail", async () => {
   const { cleanup, fireEvent, screen, setDeployed, toggle } = await setup();
-  setDeployed(import.meta.env.BUILD_TIME);
+  setDeployed("dev");
   fireEvent.click(toggle);
   for (let retry = 0; retry < 3; retry += 1) {
     fireEvent.click(await screen.findByRole("button", { name: "Повторить" }));
