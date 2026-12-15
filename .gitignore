@@ -164,6 +164,7 @@ sources/*
 !sources/README.md
 
 # web
+web/public/bj/
 web/public/data/
 web/public/pdf/
 .claude/worktrees/

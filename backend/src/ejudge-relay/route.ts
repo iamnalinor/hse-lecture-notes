@@ -2,14 +2,14 @@ import type { Env } from "../types";
 
 import { readAllowanceCookie } from "../allowance-cookie";
 import { verifyCaptchaAllowance } from "../captcha-allowance";
-import { corsOrigin } from "../cors";
+import { corsOrigin, jsonResponse } from "../cors";
 import { hmacSignBase64Url } from "../crypto";
 import { clientIp } from "../ip-address";
 import { logEvent } from "../logger";
 import { rateLimitHeaders } from "../rate-limit/limiter";
 import { networkKey } from "../rate-limit/network-key";
 import { checkWsLimits } from "../rate-limit/ws-limits";
-import { relayTarget } from "./target";
+import { RELAY_PATH_PREFIX, relayTarget } from "./target";
 
 type RelayEnv = Pick<
   Env,
@@ -29,8 +29,15 @@ function refuseTarget(target: null | undefined): Response {
   return target === undefined ? refuse(503, "relay_unconfigured") : refuse(403, "target");
 }
 
-function upgradeError(request: Request, env: RelayEnv): null | Response {
-  if (request.method !== "GET" || request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+async function checkRequest(request: Request, env: RelayEnv): Promise<null | Response> {
+  if (request.method !== "GET") {
+    return refuse(400, "upgrade_required");
+  }
+  const upgrade = request.headers.get("Upgrade");
+  if (upgrade === null && new URL(request.url).pathname === RELAY_PATH_PREFIX) {
+    return await relayAllowanceStatus(request, env);
+  }
+  if (upgrade?.toLowerCase() !== "websocket") {
     return refuse(400, "upgrade_required");
   }
   if (corsOrigin(request, env) === null) {
@@ -39,13 +46,25 @@ function upgradeError(request: Request, env: RelayEnv): null | Response {
   return null;
 }
 
+/** Browsers hide Upgrade failures. Only the site may check the cookie, without opening a socket. */
+async function relayAllowanceStatus(request: Request, env: RelayEnv): Promise<Response> {
+  const allowedOrigin = corsOrigin(request, env);
+  if (allowedOrigin === null) {
+    return jsonResponse(403, { code: "forbidden_origin" }, { allowedOrigin });
+  }
+  const allowance = await verifyCaptchaAllowance(env, readAllowanceCookie(request));
+  return allowance === null
+    ? jsonResponse(401, { code: "relay_allowance_required" }, { allowedOrigin })
+    : jsonResponse(200, { ok: true }, { allowedOrigin });
+}
+
 export async function handleRelay(
   request: Request,
   env: RelayEnv,
   open: (target: SocketAddress, networkHash: string) => Response,
 ): Promise<Response> {
   try {
-    const error = upgradeError(request, env);
+    const error = await checkRequest(request, env);
     if (error !== null) {
       return error;
     }

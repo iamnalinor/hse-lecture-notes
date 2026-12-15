@@ -451,10 +451,37 @@ it("keeps using a cached allowance during the wait after a rate limit", async ()
     await expect(ensureChatAllowance(hooks)).resolves.toMatchObject({
       allowanceToken: "cached",
     });
+    await expect(ensureChatAllowance(hooks, { refreshFor: "cached" })).rejects.toThrow(
+      "повтори через 60 с",
+    );
+    expect(requestTurnstileToken).toHaveBeenCalledOnce();
     expect(fetchMock).toHaveBeenCalledOnce();
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("shares a conditional refresh, preserves newer tokens and limits challenges for blocked cookies", async () => {
+  seedChatAuth({
+    browserToken: "browser",
+    allowanceToken: "cached",
+    allowanceExpiresAt: Date.now() + 120_000,
+  });
+  const options = { refreshFor: "cached" };
+  const [first, second] = await Promise.all([
+    ensureChatAllowance(hooks, options),
+    ensureChatAllowance(hooks, options),
+  ]);
+  expect(first).toEqual(second);
+  expect(first.allowanceToken).toBe("allowance");
+  await expect(ensureChatAllowance(hooks, options)).resolves.toMatchObject({
+    allowanceToken: "allowance",
+  });
+  await expect(ensureChatAllowance(hooks, { refreshFor: "allowance" })).rejects.toThrow(
+    "Relay cookie unavailable",
+  );
+  expect(requestTurnstileToken).toHaveBeenCalledOnce();
+  expect(fetchMock).toHaveBeenCalledOnce();
 });
 
 it("tells how long to wait when the login exchange is rate limited", async () => {
