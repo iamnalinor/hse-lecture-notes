@@ -1,5 +1,3 @@
-import type { ComponentProps, ReactNode } from "react";
-
 import {
   contestQueryKeys,
   LoginView as JudgeLogin,
@@ -10,7 +8,7 @@ import {
   ProblemWorkspace as Workspace,
 } from "@iamnalinor/better-judge/ui";
 import { notifyManager } from "@tanstack/react-query";
-import { useCallback, useSyncExternalStore } from "react";
+import { type ComponentProps, type ReactNode, useCallback, useSyncExternalStore } from "react";
 import { useOutletContext, useParams } from "react-router";
 
 import { ScreenSkeleton } from "./loading.tsx";
