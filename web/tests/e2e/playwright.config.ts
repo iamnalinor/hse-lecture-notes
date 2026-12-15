@@ -12,7 +12,9 @@ export default defineConfig({
   testDir: ".",
   outputDir: path.join(projectRoot, "test-results"),
   testMatch: "**/*.spec.ts",
-  testIgnore: isUseDevServer ? ["**/live/**", "**/preview-*.spec.ts"] : "**/live/**",
+  testIgnore: isUseDevServer
+    ? ["**/live/**", "**/contests-live/**", "**/preview-*.spec.ts"]
+    : ["**/live/**", "**/contests-live/**"],
   fullyParallel: false,
   workers: 1,
   retries: isCI ? 1 : 0,

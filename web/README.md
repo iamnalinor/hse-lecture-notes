@@ -41,11 +41,15 @@ bun add --exact /tmp/better-judge.tgz
 
 ### Раздел контестов с локальным eJudge
 
-`bun run dev:contests` поднимает всё сразу: Docker-образ `better-judge-ejudge:3.14.0` (порт 18081), реле (`wrangler dev --local` из `backend/`, порт 8787) и dev-сервер сайта (порт 5173). Остановка: `bun run dev:contests down`. Логи и PID лежат в `web/.cache/contests-stand/`. Вход: `bj-alice` / `test-only-alice`. Turnstile использует тестовые ключи Cloudflare. Адрес eJudge берётся из `VITE_CONTESTS_EJUDGE_ORIGIN`, доступной только в dev; в production-сборке есть лишь `https://contest.solutions` (проверяет `tests/e2e/contests-build.spec.ts`).
+`bun run dev:contests` поднимает всё сразу: Docker-образ `better-judge-ejudge:3.14.0` (порт 18081), реле (`wrangler dev --local` из `backend/`, порт 8787) и dev-сервер сайта (порт 5173). Остановка: `bun run dev:contests down`. Логи и PID лежат в `web/.cache/contests-stand/`. Вход: `bj-alice` / `test-only-alice`. Turnstile использует тестовые ключи Cloudflare. Адрес eJudge берётся из `VITE_CONTESTS_EJUDGE_ORIGIN`: dev-сервер указывает на него и инстанс, и HSE-адаптер; сборка читает переменную только для адаптера, а инстанс остаётся `https://contest.solutions`, и сборка без переменной не содержит стенда вовсе (проверяет `tests/e2e/contests-build.spec.ts`).
 
 Кнопка `ejudge` между чатом и переключателем темы открывает список контестов. Выбери BJ Full, BJ Minimal или BJ Closed. Нажми ∞, чтобы вернуться к конспектам.
 
 Тест гидратации запускается на собранном сайте: `bun run build && bunx vite preview --port 4174`, затем `PLAYWRIGHT_BASE_URL=http://127.0.0.1:4174/<BASE_PATH>/ bun run test:e2e -- hydration`.
+
+### Живые E2E контестов через релей (`test:e2e:contests`)
+
+`bun run test:e2e:contests` гоняет сквозные браузерные тесты раздела контестов по настоящей цепочке: браузер → сайт → релей (`wrangler dev --local` из `backend/`) → Docker eJudge. Стенд поднимает `global-setup` каталога `tests/e2e/contests-live/`: сам `bun run dev:contests` (образ задаёт `STAND_EJUDGE_IMAGE`, по умолчанию `better-judge-ejudge:3.14.0`; вторая версия — `:3.10.3`), плюс статический preview собранного сайта (`STAND_PREVIEW_PORT`, по умолчанию 4175) для проверок лекций и lazy-границ. `global-teardown` гасит только то, что сам поднял; уже работающий стенд переиспользуется, если его контейнер собран из того же образа. Порты — те же `STAND_*`, что у `dev:contests`; сценарию лимитов нужны ещё свободные `STAND_LIMITS_API_PORT` и `STAND_LIMITS_SITE_PORT` (по умолчанию 8787→8788 и 5173→5174 заняты стендом): он поднимает отдельные релей с прод-лимитами и сайт. Спеки — `tests/e2e/contests-live/*.spec.ts`, данные пользователей и контестов — копия seed-манифеста Better Judge в `tests/e2e/contests-live/ejudge-seed.json`. Обычный `bun run test:e2e` этот каталог пропускает и Docker не требует. В CI — job `contests-e2e` в `.github/workflows/web.yml`, матрица по двум версиям eJudge; значения переменных стенда для `backend` — в `backend/.dev.vars.example`.
 
 ## Тесты и конфигурация
 

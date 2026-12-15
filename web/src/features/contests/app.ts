@@ -2,7 +2,12 @@ import type { EjudgeAccountSnapshot } from "@iamnalinor/better-judge/provider-ej
 import type { QueryClient } from "@tanstack/react-query";
 
 import { passwordCredentialStore } from "@iamnalinor/better-judge/auth";
-import { type ContestRef, isProviderError, withAdapters } from "@iamnalinor/better-judge/contract";
+import {
+  type ContestRef,
+  isProviderError,
+  type SiteAdapter,
+  withAdapters,
+} from "@iamnalinor/better-judge/contract";
 import { createRunner, type LocalRunner } from "@iamnalinor/better-judge/runner";
 import { BJ_QUERY_PREFIX, type ContestApp, createContestApp } from "@iamnalinor/better-judge/ui";
 import { reactRouterAdapter } from "@iamnalinor/better-judge/ui/react-router";
@@ -93,9 +98,37 @@ const shareRestore = (
 const makeRunner = (): LocalRunner =>
   runnerWithDiagnostics(createRunner({ assetsBaseUrl: `${import.meta.env.BASE_URL}bj/runner/` }));
 
+/**
+A stand build names its eJudge in `VITE_CONTESTS_EJUDGE_ORIGIN` (the CI contests job sets it for `bun run
+build`): the adapter then matches the stand origin and runs its HSE reads and graceful fallbacks against the
+Docker seed. Production never sets the variable, so a production bundle keeps `undefined` and the wiring below
+is exactly what it has always been. The instance stays `contest.solutions` in every build (`contestInstance`).
+*/
+const rawStandTestOrigin: string | undefined = import.meta.env.VITE_CONTESTS_EJUDGE_ORIGIN;
+const standTestOrigin: string | undefined =
+  rawStandTestOrigin === undefined || rawStandTestOrigin.trim() === ""
+    ? undefined
+    : rawStandTestOrigin;
+
+/**
+exactOptionalPropertyTypes forbids `catalog: undefined`, so the stand entry drops the strict catalog property:
+the stand has no `/hse/` pages behind the relay and it would refuse every sign-in there. The graceful paths
+(contest titles, session decoration) still read `/hse/`; a production `/hse/` outage keeps the catalog error
+panel. Without a test origin the adapter goes in unchanged.
+*/
+export const hseAdapterEntry = (hse: SiteAdapter, testOrigin: string | undefined): SiteAdapter => {
+  if (testOrigin === undefined || testOrigin.trim() === "") {
+    return hse;
+  }
+  const { catalog: _catalog, ...entry } = hse;
+  return entry;
+};
+
 const create = (queryClient: QueryClient): Runtime => {
   const instance = contestInstance();
-  const hse = createHseAdapter();
+  const hse = createHseAdapter(
+    standTestOrigin === undefined ? {} : { testOrigin: standTestOrigin },
+  );
   const groupScope = groupQueryScope(instance);
   // The site's client throws a query's error to the route's error page; the contest screens draw their own.
   queryClient.setQueryDefaults([BJ_QUERY_PREFIX], {
@@ -125,7 +158,7 @@ const create = (queryClient: QueryClient): Runtime => {
   const base = createContestApp({
     credentials: passwordCredentialStore(),
     instance,
-    provider: withAdapters(provider, [hse]),
+    provider: withAdapters(provider, [hseAdapterEntry(hse, standTestOrigin)]),
     queryClient,
     runner,
   });
