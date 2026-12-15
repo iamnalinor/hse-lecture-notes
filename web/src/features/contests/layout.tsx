@@ -128,18 +128,18 @@ const Frame = ({
   );
 };
 
-/** The section's frame: the one app for the header's controls and the screens, and the toasts. */
-export const Component = () => {
-  const runtime = getContestRuntime(useQueryClient());
-  const location = useLocation();
-  const navigate = useNavigate();
-  const [restore, setRestore] = useState<
-    Awaited<ReturnType<typeof runtime.restore>> | { readonly phase: "loading" }
-  >(() => ({ phase: runtime.isRestored() ? "ready" : "loading" }));
-  const [attempt, setAttempt] = useState(0);
+type SectionRestoreState =
+  | Awaited<ReturnType<ReturnType<typeof getContestRuntime>["restore"]>>
+  | { readonly phase: "loading" };
+
+const useSectionRestore = (
+  runtime: ReturnType<typeof getContestRuntime>,
+  attempt: number,
+): readonly [SectionRestoreState, (next: SectionRestoreState) => void] => {
+  const [restore, setRestore] = useState<SectionRestoreState>(() => ({
+    phase: runtime.isRestored() ? "ready" : "loading",
+  }));
   useEffect(() => {
-    // Warm up libcurl WASM and Turnstile immediately; defer Monaco until idle so it never
-    // competes with the initial restore and catalog requests.
     preloadLibcurlWasm();
     runtime.transport.warmup?.();
     warmupChatWidgets(getChatEnvConfig().turnstileSiteKey, captchaHooks);
@@ -165,6 +165,16 @@ export const Component = () => {
       runnerController.abort();
     };
   }, [runtime, attempt]);
+  return [restore, setRestore] as const;
+};
+
+/** The section's frame: the one app for the header's controls and the screens, and the toasts. */
+export const Component = () => {
+  const runtime = getContestRuntime(useQueryClient());
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [attempt, setAttempt] = useState(0);
+  const [restore, setRestore] = useSectionRestore(runtime, attempt);
   if (restore.phase === "failed") {
     return (
       <main className={ERROR_PAGE_LAYOUT}>

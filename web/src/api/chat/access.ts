@@ -17,13 +17,14 @@ import {
   saveAllowanceRetry,
   withChatLock,
 } from "./storage.ts";
-import { TurnstileError } from "./turnstile.ts";
 import {
   getBrowserFingerprint,
   requestTurnstileToken,
   subscribeTurnstileCancellation,
   type TurnstileHooks,
 } from "./widgets.ts";
+
+export { BrowserVerificationError, describeAllowanceError } from "./allowance-rate-limit.ts";
 
 export type ChatAccess = {
   readonly allowanceExpiresAt: number;
@@ -55,23 +56,6 @@ const failAllowance = (res: ApiResult): never => {
   }
   throw new AllowanceHttpError(res);
 };
-
-export const describeAllowanceError = (error: unknown): string => {
-  if (error instanceof TurnstileError) {
-    const code = error.code === null ? "" : ` (код Cloudflare ${error.code})`;
-    return `Не удалось проверить браузер${code}. Повтори через минуту; если не поможет, отключи блокировщик рекламы или смени сеть (VPN, мобильный интернет).`;
-  }
-  const detail = error instanceof Error ? error.message : String(error);
-  return `Ошибка доступа к чату: ${detail}`;
-};
-
-export class BrowserVerificationError extends Error {
-  override readonly name = "BrowserVerificationError";
-
-  constructor(cause: unknown) {
-    super(describeAllowanceError(cause), { cause });
-  }
-}
 
 const readCachedAccess = (): ChatAccess | null => {
   const cached = readStoredAuth();
