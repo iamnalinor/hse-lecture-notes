@@ -23,8 +23,8 @@
 | Страница «План учебной дисциплины» | `prompts/program.md` → `markup.md` §12 |
 | Отревьюить любую другую страницу | `prompts/facts.md` → промпт этой страницы → `style/writing-ru.md` |
 | Работать над сайтом и ревьюить его | `web/README.md` → `site.md` → `style/design.md` |
-| Проверить приватность данных eJudge | [ejudge.md](ejudge.md) |
-| Сопровождать выпуск сайта и проверку фронтенда | [frontend-integrity.md](frontend-integrity.md) |
+| Работать с разделом ejudge, интеграцией Better Judge и реле | [ejudge.md](ejudge.md) |
+| Сопровождать выпуск сайта, аттестацию и верификацию фронтенда | [frontend-integrity.md](frontend-integrity.md) |
 
 ## Файлы
 

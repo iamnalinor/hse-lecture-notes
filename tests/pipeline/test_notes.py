@@ -8,7 +8,7 @@ import pymupdf
 import pypandoc
 import pytest
 
-from notes_build.common import updated_date
+from notes_build.common import pdf_env, updated_date
 from pipeline.support import HAS_TEX, ROOT, build
 from site_search import search_entries
 
@@ -237,13 +237,53 @@ def test_duplicate_label_fails(demo: Path):
     assert "def:lec01:matrix" in res.stderr
 
 
+def _git(repo: Path, *args: str, date: str = "2026-11-18T12:34:56+03:00") -> None:
+    env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date}
+    subprocess.run(
+        ["git", "-c", "user.name=test", "-c", "user.email=t@example.com", *args],
+        cwd=repo,
+        env=env,
+        check=True,
+        capture_output=True,
+    )
+
+
+@pytest.fixture
+def dated_demo(demo: Path) -> Path:
+    _git(demo, "init", "-q")
+    _git(demo, "add", ".")
+    _git(demo, "commit", "-qm", "notes")
+    # Change one lecture and a shared TeX input. Other PDFs must keep their own dates.
+    for rel in ("notes/algebra/02_sep09_gauss.md", "prep/algebra/cheatsheet/kr1-preamble.tex"):
+        with (demo / rel).open("a", encoding="utf-8") as source:
+            source.write("\n")
+    _git(demo, "commit", "-qam", "lecture and preamble", date="2026-11-20T01:02:03+03:00")
+    return demo
+
+
+def test_shallow_pdf_keeps_the_callers_epoch(dated_demo: Path, monkeypatch: pytest.MonkeyPatch):
+    shallow = dated_demo.parent / "shallow"
+    _git(dated_demo, "clone", "--no-local", "--depth=1", ".", str(shallow))
+    note = shallow / "notes/algebra/01_sep03_matrices.md"
+    monkeypatch.delenv("SOURCE_DATE_EPOCH", raising=False)
+    epoch = pdf_env(note).get("SOURCE_DATE_EPOCH")
+    assert epoch is None
+    monkeypatch.setenv("SOURCE_DATE_EPOCH", "1700000000")
+    assert pdf_env(note)["SOURCE_DATE_EPOCH"] == "1700000000"
+
+
 @pytest.mark.skipif(not HAS_TEX, reason="нужен TeX")
-def test_pdf_builds(demo: Path):
-    res = build(demo, "--no-html", "--strict")
+def test_pdf_builds(dated_demo: Path):
+    res = build(dated_demo, "--no-html", "--strict")
     assert res.returncode == 0, res.stderr + res.stdout
     for name in ("01_sep03_matrices", "02_sep09_gauss", "theory", "program", "kr1"):
-        assert (demo / "build" / "pdf" / "algebra" / f"{name}.pdf").stat().st_size > 10_000
-    assert (demo / "build" / "pdf" / "algebra" / "kr1-cheatsheet-1side.pdf").stat().st_size > 1_000
+        assert (dated_demo / "build" / "pdf" / "algebra" / f"{name}.pdf").stat().st_size > 10_000
+    assert (dated_demo / "build" / "pdf" / "algebra" / "kr1-cheatsheet-1side.pdf").stat().st_size > 1_000
+    for pdf in (dated_demo / "build" / "pdf" / "algebra").glob("*.pdf"):
+        with pymupdf.open(pdf) as document:
+            changed = pdf.stem in {"02_sep09_gauss", "kr1-cheatsheet-1side"}
+            expected = "D:20261119220203" if changed else "D:20261118093456"
+            assert document.metadata["creationDate"].startswith(expected), pdf
 
 
 @pytest.mark.skipif(not HAS_TEX, reason="нужен TeX для TikZ → SVG")
@@ -301,20 +341,14 @@ def test_pdf_inline_code_preserves_quote_comma(demo: Path):
 
 
 def test_updated_date_comes_from_git(tmp_path: Path):
-    def git(*args: str, date: str = "2026-11-18T12:00:00") -> None:
-        env = {**os.environ, "GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date}
-        subprocess.run(["git", *args], cwd=tmp_path, env=env, check=True, capture_output=True)
-
     outside = tmp_path.parent / f"{tmp_path.name}-plain"
     outside.mkdir()
     assert updated_date(outside / "note.md") is None  # not a checkout
     note = tmp_path / "note.md"
-    git("init", "-q")
-    git("config", "user.email", "t@example.com")
-    git("config", "user.name", "t")
+    _git(tmp_path, "init", "-q")
     note.write_text("a", encoding="utf-8")
-    git("add", "note.md")
-    git("commit", "-q", "-m", "first")
+    _git(tmp_path, "add", "note.md")
+    _git(tmp_path, "commit", "-qm", "first")
     assert updated_date(note) == "2026-11-18"
     note.write_text("b", encoding="utf-8")
     assert updated_date(note) == datetime.date.today().isoformat()
