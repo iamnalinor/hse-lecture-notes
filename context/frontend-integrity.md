@@ -50,7 +50,7 @@ Production требует аттестацию для версии, указан
 
 ## Ручная проверка, расписание и трафик
 
-`verify-frontend-deploy.yml` запускает проверку в :42 UTC. В Actions можно
+`verify-frontend-deploy.yml` запускает проверку каждый час на 11-й минуте. В Actions можно
 также запустить Verify frontend deployment вручную с ветки `main`. Ручная
 проверка скачивает все байты. Deploy и оба способа проверки стоят в очереди
 `pages` с `queue: max`. Перед деплоем Pages повторно

@@ -234,13 +234,20 @@ const AccountCaption = ({ compact }: { readonly compact: boolean }): JSX.Element
 };
 
 export const BottomCaption = ({ mode, nowMs, rateRemainSec }: CaptionProps): JSX.Element | null => {
-  const { contextLimited, degraded } = useChat();
+  const { contextLimited, degraded, newChat } = useChat();
   let primary: JSX.Element | null = null;
   if (mode === "composer") {
     const copy =
-      contextLimited === true
-        ? "Чат слишком длинный, качество снижено. Рекомендуем создать новый чат"
-        : formatDegradedCaption(degraded, nowMs);
+      contextLimited === true ? (
+        <>
+          Чат слишком длинный, качество снижено. Рекомендуем{" "}
+          <button onClick={newChat} type="button">
+            создать новый чат
+          </button>
+        </>
+      ) : (
+        formatDegradedCaption(degraded, nowMs)
+      );
     if (rateRemainSec > 0) {
       primary = (
         <p className="ai-caption ai-fade" role="status">

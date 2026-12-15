@@ -3,7 +3,7 @@ name: Verify frontend deployment
 on:
   workflow_dispatch:
   schedule:
-    - cron: "42 * * * *"
+    - cron: "11 * * * *"
 
 permissions:
   contents: read
