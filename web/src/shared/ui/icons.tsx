@@ -52,6 +52,24 @@ export const MenuIcon = (props: IconProps) => (
   </Svg>
 );
 
+/** Lucide rotate-cw (ISC). */
+export const RotateCwIcon = ({ size = 16 }: IconProps) => (
+  <Svg size={size}>
+    <path
+      d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8M21 3v5h-5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeWidth="2"
+    />
+  </Svg>
+);
+
+export const ArrowLeftIcon = (props: IconProps) => (
+  <Svg {...props}>
+    <path d="M19 12H5m6-6-6 6 6 6" strokeLinecap="round" strokeLinejoin="round" />
+  </Svg>
+);
+
 /** «Opens a page»: an arrow out of a box. */
 export const ArrowUpRightIcon = (props: IconProps) => (
   <Svg {...props}>

@@ -93,7 +93,7 @@ const options = {
     if (request.url === "https://challenges.cloudflare.com/turnstile/v0/siteverify") {
       const success =
         new URLSearchParams(await request.text()).get("response") === "local-challenge";
-      return Response.json({ success, hostname: "site.test", action: "chat_allowance" });
+      return Response.json({ success, hostname: "site.test" });
     }
     assert.equal(request.url, "https://provider.test/v1/responses");
     assert.equal(request.headers.get("authorization"), "Bearer local-fixture");

@@ -10,11 +10,10 @@ const stripTrailingSlash = (url: string): string =>
   url.endsWith("/") ? stripTrailingSlash(url.slice(0, -1)) : url;
 
 export const getChatEnvConfig = (): ChatEnvConfig => {
-  const env = import.meta.env as Record<string, string | undefined>;
   return {
-    apiUrl: stripTrailingSlash(env["VITE_CHAT_API_URL"] ?? ""),
-    telegramClientId: env["VITE_TELEGRAM_CLIENT_ID"] ?? "",
-    turnstileSiteKey: env["VITE_TURNSTILE_SITE_KEY"] ?? "",
+    apiUrl: stripTrailingSlash(import.meta.env.VITE_CHAT_API_URL ?? ""),
+    telegramClientId: import.meta.env.VITE_TELEGRAM_CLIENT_ID ?? "",
+    turnstileSiteKey: import.meta.env.VITE_TURNSTILE_SITE_KEY ?? "",
   };
 };
 

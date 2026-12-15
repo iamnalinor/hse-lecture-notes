@@ -11,9 +11,13 @@ export const DEFAULT_SESSION_MAX_AGE_MS = 75_000;
 const SWEEP_INTERVAL_MS = 15_000;
 
 export type AcquireOptions = {
+  readonly isReadOnly?: boolean;
   readonly method?: "GET" | "POST";
   readonly signal?: AbortSignal;
 };
+
+const requiresSeparateSession = (options: AcquireOptions) =>
+  options.method === "POST" && options.isReadOnly !== true;
 
 export type SessionLease = {
   readonly session: LibcurlHttpSession;
@@ -143,7 +147,7 @@ class SessionJarManager implements SessionJar {
   }
 
   private createOneShotSession(origin: string): ManagedSession {
-    // Isolating POST on a fresh HTTPSession prevents libcurl's internal keep-alive reconnect retry.
+    // Isolating writes and unknown POSTs on a fresh HTTPSession prevents libcurl's internal keep-alive reconnect retry.
     const entry = this.createRawSession(this.cookiesByOrigin.get(origin) ?? "");
     entry.acquireSlot();
     this.retired.add(entry);
@@ -249,7 +253,7 @@ class SessionJarManager implements SessionJar {
     if (this.currentWsUrl !== wsUrl) {
       this.switchWsUrl(wsUrl);
     }
-    return this.reserveLease(origin, options.method === "POST");
+    return this.reserveLease(origin, requiresSeparateSession(options));
   }
 
   recycle(origin: null | string, shouldClearCookies: boolean): void {

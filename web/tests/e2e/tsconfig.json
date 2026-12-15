@@ -3,6 +3,6 @@
   "compilerOptions": {
     "types": ["node", "vite/client"]
   },
-  "include": ["**/*.ts"],
+  "include": ["**/*.ts", "../../src/env.d.ts"],
   "exclude": []
 }

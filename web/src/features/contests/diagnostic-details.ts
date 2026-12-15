@@ -1,4 +1,6 @@
-import { isProviderError } from "@iamnalinor/better-judge/contract";
+import { type HttpRequest, isProviderError } from "@iamnalinor/better-judge/contract";
+
+import { exceptionText, localDetailOf, redactDiagnostic } from "./local-diagnostic.ts";
 
 const TRANSPORT_CODES = new Set([
   "allowance_rate_limited",
@@ -16,14 +18,15 @@ const TRANSPORT_CODES = new Set([
   "worker_message_error",
   "worker_not_ready",
 ]);
-const NUMERIC_TRANSPORT_DETAIL = /^(?:curl_[1-9]\d{0,2}|\d{1,6} ms|HTTP [1-5]\d{2})$/u;
+const NUMERIC_TRANSPORT_DETAIL =
+  /^(?:curl_[1-9]\d{0,2}|\d{1,6} ms|(?:POST \/v1\/allowance · )?HTTP [1-5]\d{2})$/u;
 const BROWSER_MESSAGE = new Set([
   "Failed to fetch",
   "Load failed",
   "NetworkError when attempting to fetch resource.",
 ]);
 
-export const browserMessage = (error: unknown): string => {
+const browserCode = (error: unknown): string => {
   if (error instanceof DOMException && error.name === "AbortError") {
     return "AbortError: запрос отменен";
   }
@@ -36,13 +39,36 @@ export const browserMessage = (error: unknown): string => {
   return "Безопасная диагностика ошибки недоступна";
 };
 
-export const transportMessage = (error: unknown): string => {
+export const transportCode = (error: unknown): string => {
   if (!isProviderError(error)) {
-    return browserMessage(error);
+    return browserCode(error);
   }
   const detail = error.message.slice(error.kind.length + 2, -1);
   return error.message === `${error.kind} (${detail})` &&
     (TRANSPORT_CODES.has(detail) || NUMERIC_TRANSPORT_DETAIL.test(detail))
     ? error.message
     : error.kind;
+};
+
+export const browserMessage = (error: unknown, request?: HttpRequest): string => {
+  const detail = exceptionText(error, request);
+  if (detail !== undefined) {
+    return detail;
+  }
+  return error instanceof Error && error.name !== "" ? error.name : browserCode(error);
+};
+
+export const transportMessage = (error: unknown, request?: HttpRequest): string => {
+  if (!isProviderError(error)) {
+    return browserMessage(error, request);
+  }
+  const prefix = `${error.kind} (`;
+  const detail = localDetailOf(error);
+  if (detail !== undefined) {
+    return `${error.kind} (${redactDiagnostic(detail, request)})`;
+  }
+  if (error.message.startsWith(prefix) && error.message.endsWith(")")) {
+    return `${prefix}${redactDiagnostic(error.message.slice(prefix.length, -1), request)})`;
+  }
+  return browserMessage(error, request);
 };

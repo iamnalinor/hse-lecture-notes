@@ -14,6 +14,7 @@ export const MainToWorkerMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("send"),
     id: z.number().int().positive(),
     wsUrl: z.string().min(1),
+    isReadOnly: z.boolean().optional(),
     method: z.enum(["GET", "POST"]),
     url: z.string().min(1),
     headers: z.array(HeaderEntrySchema),
@@ -45,6 +46,7 @@ export const WorkerToMainMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("initError"),
     reason: z.string().min(1),
+    diagnostic: z.string().optional(),
   }),
   z.object({
     type: z.literal("response"),
@@ -61,6 +63,7 @@ export const WorkerToMainMessageSchema = z.discriminatedUnion("type", [
     retryable: z.boolean(),
     curlCode: z.number().int().positive().nullable(),
     reason: z.string().min(1),
+    diagnostic: z.string().optional(),
   }),
   z.object({
     type: z.literal("recycled"),

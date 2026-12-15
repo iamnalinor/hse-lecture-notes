@@ -1,0 +1,105 @@
+/* The section's own stylesheet: the notes never load it. Tokens and the theme are the site's. */
+@reference "../../styles/app.css";
+@import "@iamnalinor/better-judge/ui/source.css";
+@tailwind utilities;
+
+/* The shared ErrorPanel is the only direct child on a full-screen error.
+   Center within the shell's remaining height, which already excludes the header and its banners. */
+[data-page="contest"] main:has(> [role="alert"]:only-child > h1) {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  padding-block: 0;
+}
+
+[data-contest-workspace] > [data-contest-task-strip-placeholder] {
+  display: none;
+}
+
+@media (width < 1024px) {
+  [data-contest-workspace-skeleton] {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  /* Reserve the minimum height for an empty problem strip. */
+  [data-contest-task-strip-placeholder],
+  main:has(> article[data-bj-statement]) > nav:first-child {
+    min-height: 58px;
+  }
+
+  /* The workspace owns the strip. Draw the bars over its empty loading state. */
+  [data-contest-workspace]:has(> [data-contest-task-strip-placeholder]):has(
+    > main > nav:first-child:empty + article[data-bj-statement]
+  ) {
+    position: relative;
+    display: block;
+
+    > [data-contest-task-strip-placeholder] {
+      position: absolute;
+      inset: 8px 8px auto;
+      display: flex;
+      border-color: transparent;
+      background: transparent;
+      pointer-events: none;
+    }
+  }
+}
+
+/* Mirror the desktop workspace's splitter sizes and editor width floor. */
+@media (width >= 1024px) {
+  /* The workspace fills the viewport below the header, even when the cards' contents are taller. */
+  :has(> [data-site-header] + div#content [data-contest-workspace-skeleton]) {
+    height: 100dvh;
+    min-height: 0;
+  }
+
+  div#content:has([data-contest-workspace-skeleton]),
+  [data-page="contest"]:has([data-contest-workspace-skeleton]) {
+    min-height: 0;
+  }
+
+  [data-contest-workspace-skeleton] {
+    --rail-width: 56px;
+    --rail-divider: 8px;
+    --available-width: calc(100% - var(--rail-width) - 16px);
+    --editor-floor: max(356px, round(nearest, var(--available-width) / 3, 1px));
+    --statement-limit: max(280px, calc(var(--available-width) - var(--editor-floor)));
+    --statement-width: min(
+      clamp(280px, var(--split-statement, 420px), 1800px),
+      var(--statement-limit)
+    );
+    grid-template-columns: var(--rail-width) var(--rail-divider) var(--statement-width) 10px minmax(
+        0,
+        1fr
+      );
+    grid-template-rows: minmax(0, 1fr);
+    gap: 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  [data-contest-workspace-skeleton-editor] {
+    --tests-limit: clamp(160px, 100% - 160px, 580px);
+    grid-template-rows: minmax(0, 1fr) 10px min(
+        clamp(140px, var(--split-bottom, 330px), 580px),
+        var(--tests-limit)
+      );
+  }
+}
+
+@media (width >= 1280px) {
+  [data-contest-workspace-skeleton] {
+    --rail-width: clamp(220px, var(--split-list, 340px), 480px);
+    --rail-divider: 10px;
+  }
+}
+
+/* Match the prototype's input borders and link underline on the login form. */
+[data-page="contest"] form:has(input[autocomplete="current-password"]) {
+  --rule2: #b9b9b5;
+}
+
+:root[data-theme="dark"] [data-page="contest"] form:has(input[autocomplete="current-password"]) {
+  --rule2: #48484b;
+}

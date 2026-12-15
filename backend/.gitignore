@@ -1,1 +1,3 @@
 .cache/
+.wrangler/
+wrangler.stand.jsonc

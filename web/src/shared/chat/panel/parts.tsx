@@ -1,10 +1,13 @@
-import { type JSX, useMemo } from "react";
+import { type JSX, useMemo, useRef } from "react";
 import { useLocation } from "react-router";
 
 import { threadDisplayTitle } from "#web/domain/chat/model.ts";
 import { getChatSuggestions } from "#web/domain/chat/suggestion-pools.ts";
 import { currentMarkdownUrl } from "#web/domain/paths.ts";
+import { RotateCwIcon } from "#web/shared/ui/icons.tsx";
+import { OverflowFade } from "#web/shared/ui/overflow-fade.tsx";
 
+import { useCopyFeedback } from "../copy-feedback.tsx";
 import {
   ArrowRightIcon,
   CheckIcon,
@@ -14,10 +17,8 @@ import {
   NewChatIcon,
   SparklesIcon,
   TelegramIcon,
-  TriangleExclamationPointIcon,
 } from "../icons.tsx";
 import { useChat } from "../session/context.tsx";
-import { useCopyFeedback } from "../session/use-state.ts";
 import { useHistoryDismiss } from "./use-history-dismiss.ts";
 
 type PanelHeaderProps = {
@@ -57,9 +58,9 @@ const HistoryMenu = ({
           }}
           type="button"
         >
-          <span>
+          <OverflowFade>
             {threadDisplayTitle(thread, chat.isStreaming && thread.id === chat.activeThreadId)}
-          </span>
+          </OverflowFade>
         </button>
       ))}
       {chat.isLoadingMore && (
@@ -75,7 +76,7 @@ const HistoryMenu = ({
           }}
           type="button"
         >
-          <TriangleExclamationPointIcon />
+          <RotateCwIcon />
           Повторить загрузку
         </button>
       )}
@@ -85,6 +86,7 @@ const HistoryMenu = ({
 
 const LoginButton = () => {
   const chat = useChat();
+  const icon = chat.telegramLoadFailed ? <RotateCwIcon /> : <TelegramIcon />;
   return (
     <button
       className="ai-text-btn"
@@ -94,7 +96,7 @@ const LoginButton = () => {
       }}
       type="button"
     >
-      {chat.isLoginBusy ? <span className="ai-spin" /> : <TelegramIcon />}
+      {chat.isLoginBusy ? <span className="ai-spin" /> : icon}
       {chat.telegramLoadFailed ? "Повторить загрузку Telegram" : "Войти"}
     </button>
   );
@@ -118,7 +120,7 @@ export const ChatPanelHeader = ({
     <div className="ai-top" ref={headerRef}>
       <div className="ai-title">
         <SparklesIcon />
-        <span title={title}>{title}</span>
+        <OverflowFade title={title}>{title}</OverflowFade>
       </div>
       {chat.user === null && <LoginButton />}
       <button
@@ -209,8 +211,9 @@ export const ChatEmptyView = (): JSX.Element => {
 
 const AgentLinkCard = (): JSX.Element => {
   const { pathname } = useLocation();
-  const { copyText, isCopied } = useCopyFeedback();
   const url = currentMarkdownUrl(globalThis.location.origin, import.meta.env.BASE_URL, pathname);
+  const linkRef = useRef<HTMLSpanElement>(null);
+  const { copyText, isCopied } = useCopyFeedback(url, "Ссылка для агента");
 
   return (
     <section className="ai-agent">
@@ -219,14 +222,14 @@ const AgentLinkCard = (): JSX.Element => {
       </span>
       <div aria-labelledby="ai-agent-label" className="ai-agent-field" role="group">
         {/* The feedback takes the address's place: a tip over the button would be cut by the field. */}
-        <span className={isCopied ? "ai-agent-url is-done" : "ai-agent-url"} title={url}>
-          {isCopied ? "Скопировано" : url}
+        <span className={isCopied ? "ai-agent-url is-done" : "ai-agent-url"} ref={linkRef}>
+          <OverflowFade title={url}>{isCopied ? "Скопировано" : url}</OverflowFade>
         </span>
         <button
           aria-label={isCopied ? "Ссылка скопирована" : "Копировать ссылку"}
           className="ai-agent-copy"
           onClick={() => {
-            void copyText(url);
+            void copyText(linkRef.current);
           }}
           title="Копировать ссылку"
           type="button"

@@ -433,3 +433,35 @@ describe("attachSafeStreamResponse", () => {
     await expect(reader?.read()).rejects.toMatchObject({ name: "AbortError" });
   });
 });
+
+it("pools only declared reads and rotates the pool when a one-shot POST changes cookies", async () => {
+  const fake = createFakeRuntime();
+  const jar = createSessionJar({ runtime: fake.runtime });
+  const read = () =>
+    jar.acquire("https://ejudge.test", "wss://relay.test/ws/", {
+      method: "POST",
+      isReadOnly: true,
+    });
+  const write = () =>
+    jar.acquire("https://ejudge.test", "wss://relay.test/ws/", { method: "POST" });
+  try {
+    const first = await read();
+    first.release("old");
+    const second = await read();
+    expect(second.session).toBe(first.session);
+    second.release();
+    const isolated = await write();
+    expect(isolated.session).not.toBe(first.session);
+    expect(fake.sessions[1]?.options?.cookie_jar).toBe("old");
+    isolated.release("new");
+    const third = await read();
+    expect(third.session).not.toBe(first.session);
+    expect(fake.sessions[2]?.options?.cookie_jar).toBe("new");
+    third.release();
+    const next = await write();
+    expect(next.session).not.toBe(isolated.session);
+    next.release();
+  } finally {
+    jar.dispose();
+  }
+});

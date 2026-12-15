@@ -100,6 +100,7 @@ describe("createWsproxyTransport", () => {
       url: "https://contest.solutions/cgi-bin/new-client",
       headers: { Cookie: "EJSID=e1" },
       body: form,
+      isReadOnly: true,
     });
 
     await vi.waitFor(() => {
@@ -107,6 +108,7 @@ describe("createWsproxyTransport", () => {
     });
     const sendMsg = sentRequests(workers[0])[0];
     expect(sendMsg?.wsUrl).toBe("wss://hse-api.nalinor.dev/v1/ejudge/ws/");
+    expect(sendMsg?.isReadOnly).toBe(true);
     expect(sendMsg?.headers).toContainEqual(["Cookie", "EJSID=e1"]);
     expect(sendMsg?.headers).toContainEqual([
       "Content-Type",

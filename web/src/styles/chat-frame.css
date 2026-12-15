@@ -70,11 +70,6 @@ html.ai-open .ai-panel {
   gap: 8px;
   min-width: 0;
 }
-.ai-title span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .ai-title svg {
   width: 18px;
   height: 18px;

@@ -1,0 +1,25 @@
+/* Keep the pulse in phase when React replaces the HTML or its own loading boundary. */
+@property --judge-catalog-pulse {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+
+@keyframes judge-catalog-pulse {
+  50% {
+    --judge-catalog-pulse: 0.5;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-judge-catalog] {
+    animation: judge-catalog-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  }
+
+  html[data-judge-catalog]
+    :is([data-contest-entry-skeleton], [data-contest-entry-login])
+    .motion-safe\:animate-pulse {
+    animation: none;
+    opacity: var(--judge-catalog-pulse);
+  }
+}

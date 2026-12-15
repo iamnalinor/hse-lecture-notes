@@ -1,3 +1,4 @@
+import { exceptionText } from "../local-diagnostic.ts";
 import { classifyWorkerError } from "./errors.ts";
 import {
   type MainToWorkerMessage,
@@ -172,8 +173,12 @@ class WsproxyWorkerRuntime {
       const runtime = await loadRuntime(assetsBaseUrl);
       this.jar = createSessionJar({ runtime, sessionMaxAgeMs });
       this.post({ type: "ready" });
-    } catch {
-      this.post({ type: "initError", reason: "wasm_load_failed" });
+    } catch (error) {
+      this.post({
+        type: "initError",
+        reason: "wasm_load_failed",
+        diagnostic: exceptionText(error),
+      });
     }
   }
 
@@ -192,6 +197,7 @@ class WsproxyWorkerRuntime {
     const origin = parseRequestOrigin(message.url);
     const lease = await this.jar.acquire(origin, message.wsUrl, {
       method: message.method,
+      isReadOnly: message.isReadOnly === true,
       signal: call.controller.signal,
     });
     const completed = await fetchCompletedResponse(lease, message, call.controller.signal);
@@ -225,6 +231,7 @@ class WsproxyWorkerRuntime {
         retryable: classified.retryable,
         curlCode: classified.curlCode,
         reason: classified.reason,
+        ...(classified.reason === "transport_error" && { diagnostic: exceptionText(error) }),
       });
     } finally {
       if (timer !== null) {

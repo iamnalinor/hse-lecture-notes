@@ -1,26 +1,30 @@
-import {
-  type AdapterContext,
-  type CatalogContext,
-  type ContestCatalogFeature,
-  type ContestSession,
-  type ContestSummary,
-  type InstanceRef,
-  isProviderError,
-  type ProblemId,
-  type ProblemSummary,
-  providerError,
-  type SiteAdapter,
+import type {
+  AdapterContext,
+  CatalogContext,
+  ContestCatalogFeature,
+  ContestRef,
+  ContestSession,
+  ContestSummary,
+  InstanceRef,
+  ProblemId,
+  ProblemSummary,
+  SiteAdapter,
+  UserIdentity,
 } from "@iamnalinor/better-judge/contract";
 
-import { transportMessage } from "../diagnostic-details.ts";
+import { awaitWithSignal } from "#web/api/chat/abort.ts";
+
+import { assignmentNumber, displaySession } from "./display.ts";
 import { groupCandidatesFromLogin } from "./group-from-login.ts";
 import {
   type AdapterLogger,
-  HsePageHttpError,
+  hsePageErrorKind,
+  hsePageFailure,
   loadSessionGroup,
   readPage,
 } from "./load-session-group.ts";
 import { type HseContest, parseStreamPage } from "./parse-stream-page.ts";
+import { groupStandings } from "./standings.ts";
 
 type AdapterOptions = {
   readonly logger?: AdapterLogger;
@@ -35,6 +39,53 @@ const defaultLogger: AdapterLogger = {
 };
 
 const hseOrigin = "https://contest.solutions";
+const PENALTY_WINDOW_MS = 7 * 24 * 3600 * 1000;
+const PENALTY_FIRST = "0.75x";
+const PENALTY_SECOND = "0.5x";
+
+const MONTHS = [
+  "января",
+  "февраля",
+  "марта",
+  "апреля",
+  "мая",
+  "июня",
+  "июля",
+  "августа",
+  "сентября",
+  "октября",
+  "ноября",
+  "декабря",
+] as const;
+
+const formatHeaderDate = (ms: number): string => {
+  const date = new Date(ms);
+  const day = date.getDate();
+  const month = MONTHS[date.getMonth()] ?? "";
+  const hours = String(date.getHours()).padStart(2, "0");
+  const minutes = String(date.getMinutes()).padStart(2, "0");
+  return `${String(day)} ${month}, ${hours}:${minutes}`;
+};
+
+/** Header label for HSE penalty windows; returns undefined before the deadline so BJ formats it normally. */
+export const hseDeadlineHeaderLabel = (at: number, now = Date.now()): string | undefined => {
+  if (now < at) {
+    return undefined;
+  }
+  const lateLimit = at + PENALTY_WINDOW_MS;
+  return now < lateLimit
+    ? `До ${formatHeaderDate(lateLimit)} со штрафом ${PENALTY_FIRST}`
+    : `Загрузка со штрафом ${PENALTY_SECOND}`;
+};
+
+/** Milliseconds until the next HSE penalty boundary, or undefined once the 0.5x tier is reached. */
+export const nextHseDeadlineTransitionMs = (at: number, now = Date.now()): number | undefined => {
+  if (now < at) {
+    return at - now;
+  }
+  const lateLimit = at + PENALTY_WINDOW_MS;
+  return now < lateLimit ? lateLimit - now : undefined;
+};
 
 function summaries(
   contests: readonly HseContest[],
@@ -53,14 +104,16 @@ function streamCatalog(context: CatalogContext, logger: AdapterLogger): ContestC
         signal?.throwIfAborted();
         const message = "Unable to load the HSE stream catalog.";
         logger.warn(message);
-        const kind = isProviderError(error) ? error.kind : "protocol";
-        const detail =
-          error instanceof HsePageHttpError
-            ? `HTTP ${String(error.status)}`
-            : transportMessage(error);
-        throw providerError({ kind, retryable: false }, "HSE catalog request failed", {
-          reason: `HSE /hse/ · ${detail}`,
-        });
+        const kind = hsePageErrorKind(error);
+        throw hsePageFailure(
+          { kind, retryable: false },
+          {
+            cause: "HSE catalog request failed",
+            operation: "hse-catalog",
+            url: new URL("/hse/", context.instance.origin).href,
+          },
+          error,
+        );
       }
     },
   };
@@ -73,7 +126,7 @@ function variantIds(
   // The group page lists "7"; the judge can name that task "02-7" in this contest.
   const taskNumbers = problems.map(({ id, shortName }) => ({
     id,
-    number: /^\d+-([1-9]\d*)$/u.exec(shortName)?.[1] ?? shortName,
+    number: assignmentNumber(shortName),
   }));
   const matches = numbers.map((number) =>
     taskNumbers.filter((problem) => problem.number === number),
@@ -85,14 +138,21 @@ function variantIds(
   return new Set(ids).size === numbers.length ? ids : null;
 }
 
+async function statusProblems(
+  session: ContestSession,
+  signal?: AbortSignal,
+): Promise<readonly ProblemSummary[]> {
+  const { problems } = await session.status({ signal });
+  return problems;
+}
+
 async function availableProblems(
   session: ContestSession,
   logger: AdapterLogger,
   signal?: AbortSignal,
 ): Promise<readonly ProblemSummary[]> {
   try {
-    const status = await session.status(signal);
-    return status.problems;
+    return await statusProblems(session, signal);
   } catch {
     signal?.throwIfAborted();
     logger.warn("Unable to verify HSE problems against eJudge.");
@@ -108,11 +168,11 @@ function decorateHomework({
   logger,
 }: {
   readonly session: ContestSession;
-  readonly loadGroup: SessionGroup;
+  readonly loadGroup: () => SessionGroup | undefined;
   readonly logger: AdapterLogger;
-}): ContestSession {
+}) {
   const homework = async (signal?: AbortSignal) => {
-    const group = await loadGroup(signal);
+    const group = (await loadGroup()?.load(signal)) ?? null;
     const entry = group?.homeworks.find(({ contestId }) => contestId === session.ref.contestId);
     if (entry === undefined && group !== null) {
       logger.warn("Unable to read the HSE homework for this contest.");
@@ -120,13 +180,32 @@ function decorateHomework({
     return entry;
   };
 
+  const publishedRows = async (signal?: AbortSignal) => {
+    const group = (await loadGroup()?.loadPublished(signal)) ?? null;
+    return (
+      group?.homeworks.find(({ contestId }) => contestId === session.ref.contestId)
+        ?.publishedRows ?? []
+    );
+  };
+
   return {
-    ...session,
+    standings: {
+      isAvailable: async (signal) => {
+        const rows = await publishedRows(signal);
+        return rows.length > 0;
+      },
+      load: async (signal, knownProblems) => {
+        const rows = await publishedRows(signal);
+        const problems =
+          knownProblems ?? (rows.length === 0 ? [] : await statusProblems(session, signal));
+        return groupStandings(rows, problems);
+      },
+    },
     variant: {
-      load: async (signal) => {
+      load: async (signal, knownProblems) => {
         const [entry, problems] = await Promise.all([
           homework(signal),
-          availableProblems(session, logger, signal),
+          knownProblems ?? availableProblems(session, logger, signal),
         ]);
         const numbers = entry?.problemNumbers ?? null;
         if (numbers !== null && problems.length > 0) {
@@ -145,53 +224,83 @@ function decorateHomework({
           homework(signal),
           session.deadlines?.load(signal) ?? [],
         ]);
-        // A public schedule does not show whether eJudge allows submissions after the deadline.
-        const at = entry?.deadlineAt ?? null;
-        return at === null || native.some((note) => note.at === at && note.problemId === undefined)
-          ? native
-          : [...native, { at, title: "Дедлайн" }];
+        // One contest-wide deadline from eJudge, falling back to the public schedule. Submissions stay open.
+        const at = native[0]?.at ?? entry?.deadlineAt ?? null;
+        return at === null ? [] : [{ at, title: "Дедлайн" }];
       },
     },
-  };
+  } satisfies Pick<ContestSession, "deadlines" | "standings" | "variant">;
 }
 
-// The enumerable symbol survives the session copies made by composing decorators.
-const groupCatalogKey = Symbol("HSE group catalog");
+const groupKey = (origin: string, user: UserIdentity) =>
+  JSON.stringify([origin, user.id, user.login, user.displayName]);
 
 export function createHseAdapter({ logger = defaultLogger, testOrigin }: AdapterOptions = {}) {
-  type SessionGroupCatalog = { readonly [groupCatalogKey]?: ContestCatalogFeature };
-  return {
+  // Share public course names across contest sessions, including deep links after F5.
+  const streams = new Map<string, Promise<readonly ContestSummary[]>>();
+  const titles = async (context: CatalogContext, signal?: AbortSignal) => {
+    const key = context.instance.origin;
+    let pending = streams.get(key);
+    if (pending === undefined) {
+      pending = streamCatalog(context, logger).load();
+      streams.set(key, pending);
+    }
+    try {
+      return await (signal === undefined ? pending : awaitWithSignal(pending, signal));
+    } catch {
+      signal?.throwIfAborted();
+      if (streams.get(key) === pending) {
+        streams.delete(key);
+      }
+      return [];
+    }
+  };
+  const groups = new Map<string, SessionGroup>();
+  const adapter = {
     id: "hse",
     matches: ({ origin }: InstanceRef) => origin === hseOrigin || origin === testOrigin,
-    catalog: (context: CatalogContext) => streamCatalog(context, logger),
-    decorate: (
-      session: ContestSession,
-      context: AdapterContext,
-    ): ContestSession & SessionGroupCatalog => {
-      const fallback = streamCatalog(context, logger);
+    catalog: (context: CatalogContext) => ({
+      load: async (signal?: AbortSignal) => {
+        const contests = await streamCatalog(context, logger).load(signal);
+        streams.set(context.instance.origin, Promise.resolve(contests));
+        return contests;
+      },
+    }),
+    decorate: (session: ContestSession, context: AdapterContext): ContestSession => {
       const candidates = groupCandidatesFromLogin(context.user.login);
       if (candidates === null) {
-        return { ...session, [groupCatalogKey]: fallback };
+        return displaySession(session);
       }
-
-      const loadGroup = loadSessionGroup({ context, candidates, logger });
-      const decorated = decorateHomework({ session, loadGroup, logger });
-      return {
-        ...decorated,
-        [groupCatalogKey]: {
-          load: async (signal) => {
-            const group = await loadGroup(signal);
-            return group === null
-              ? await fallback.load(signal)
-              : summaries(group.homeworks, context.instance);
-          },
-        },
+      const loadGroup = () => {
+        const user = context.user;
+        if (user.displayName.trim() === "" || user.displayName === user.login) {
+          return;
+        }
+        const key = groupKey(context.instance.origin, user);
+        const existing = groups.get(key);
+        if (existing !== undefined) {
+          return existing;
+        }
+        const group = loadSessionGroup({ context: { ...context, user }, candidates, logger });
+        groups.set(key, group);
+        return group;
       };
+      return displaySession(session, decorateHomework({ session, loadGroup, logger }));
     },
-    groupCatalog: (session: ContestSession & SessionGroupCatalog) => session[groupCatalogKey],
-  } satisfies SiteAdapter & {
-    readonly groupCatalog: (
-      session: ContestSession & SessionGroupCatalog,
-    ) => ContestCatalogFeature | undefined;
-  };
+  } satisfies SiteAdapter;
+  return Object.assign(adapter, {
+    loadTitle: async (
+      { instance, contestId }: ContestRef,
+      transport: CatalogContext["transport"],
+      signal?: AbortSignal,
+    ) => {
+      if (!adapter.matches(instance)) {
+        return null;
+      }
+      const published = await titles({ instance, transport }, signal);
+      return published.find(({ ref }) => ref.contestId === contestId)?.title ?? null;
+    },
+    isGroupExpired: (instance: InstanceRef, user: UserIdentity) =>
+      groups.get(groupKey(instance.origin, user))?.isExpired() ?? false,
+  });
 }

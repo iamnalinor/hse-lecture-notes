@@ -8,6 +8,7 @@ import { parseRequestOrigin, sanitizeHttpUrl } from "./url-safety.ts";
 
 export type SerializedRequest = {
   readonly origin: string;
+  readonly isReadOnly?: boolean;
   readonly method: "GET" | "POST";
   readonly url: string;
   readonly headers: [string, string][];
@@ -114,6 +115,7 @@ export const serializeRequest = async (request: HttpRequest): Promise<Serialized
   return {
     origin,
     method: request.method,
+    ...(request.isReadOnly === true && { isReadOnly: true }),
     url: request.url,
     headers,
     body: buffer,

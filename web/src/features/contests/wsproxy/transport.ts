@@ -1,3 +1,4 @@
+import { localDetailOf, withLocalDetail } from "../local-diagnostic.ts";
 import {
   createHseRelayAccessResolver,
   type HseRelayAuthorizerOptions,
@@ -50,7 +51,10 @@ const withoutRetry = (error: ProviderError): ProviderError => {
   }
   // Other requests may share this error and still have a retry available.
   const cause: unknown = error.cause;
-  return Object.assign(new Error(error.message, { cause }), error, { retryable: false });
+  return withLocalDetail(
+    Object.assign(new Error(error.message, { cause }), error, { retryable: false }),
+    localDetailOf(error),
+  );
 };
 
 class WsproxyTransportClient implements WsproxyTransport {
@@ -140,6 +144,7 @@ class WsproxyTransportClient implements WsproxyTransport {
         id: this.allocateId(),
         wsUrl,
         method: request.method,
+        ...(request.isReadOnly === true && { isReadOnly: true }),
         url: request.url,
         headers: request.headers,
         body: request.body,

@@ -18,9 +18,10 @@ const files: Readonly<Record<string, unknown>> = {
 };
 
 /** Every content request is intercepted: E2E never depends on locally generated notes. */
-export const mockSiteData = async (page: Page): Promise<void> => {
+export const mockSiteData = async (page: Page, basePath = ""): Promise<void> => {
   await page.route("**/data/**", async (route) => {
-    const data = files[new URL(route.request().url()).pathname];
+    const path = new URL(route.request().url()).pathname;
+    const data = path.startsWith(basePath) ? files[path.slice(basePath.length)] : undefined;
     if (data === undefined) {
       await route.fulfill({ status: 404, body: "Missing E2E content fixture" });
       return;

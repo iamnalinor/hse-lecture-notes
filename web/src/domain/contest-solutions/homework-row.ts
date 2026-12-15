@@ -28,3 +28,11 @@ export function readHomeworkProblems<Cell>(
     ? problems
     : null;
 }
+
+export type HomeworkStatus = "AC" | "DQ" | "OK" | "RJ";
+
+export function readHomeworkStatus(src: string): HomeworkStatus | null {
+  const icon = src.replace(/_\d+(?=\.svg$)/u, "");
+  const code = /^\/img\/(ac|ok|rj|dq)\.svg$/u.exec(icon)?.[1]?.toUpperCase();
+  return code === "AC" || code === "DQ" || code === "OK" || code === "RJ" ? code : null;
+}

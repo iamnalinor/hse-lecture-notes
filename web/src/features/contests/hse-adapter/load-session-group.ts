@@ -1,7 +1,15 @@
-import type { AdapterContext, CatalogContext, Logger } from "@iamnalinor/better-judge/contract";
+import {
+  type AdapterContext,
+  type CatalogContext,
+  isProviderError,
+  type Logger,
+  providerError,
+} from "@iamnalinor/better-judge/contract";
 
 import { awaitWithSignal } from "#web/api/chat/abort.ts";
 
+import { retryAfterAt } from "../retry-after.ts";
+import { hseTransportError } from "./page-diagnostic.ts";
 import { type GroupPage, parseGroupPage } from "./parse-group-page.ts";
 
 export type AdapterLogger = Pick<Logger, "warn">;
@@ -10,12 +18,28 @@ type Page = { readonly document: Document; readonly url: URL };
 
 export class HsePageHttpError extends Error {
   readonly status: number;
+  readonly url: string;
+  readonly retryAt: number | undefined;
 
-  constructor(status: number) {
+  constructor(status: number, url: string, retryAt?: number) {
     super(`HSE page request failed with HTTP ${status}.`);
     this.status = status;
+    this.url = url;
+    this.retryAt = retryAt;
   }
 }
+
+export const hsePageErrorKind = (error: unknown) => {
+  if (error instanceof HsePageHttpError) {
+    if (error.status === 403) {
+      return "forbidden";
+    }
+    if (error.status === 429) {
+      return "rateLimited";
+    }
+  }
+  return isProviderError(error) ? error.kind : "protocol";
+};
 
 export async function readPage(
   { instance, transport }: CatalogContext,
@@ -27,32 +51,73 @@ export async function readPage(
   const response = await transport.send({ method: "GET", url: url.href, timeoutMs: 8000 }, signal);
   signal?.throwIfAborted();
   if (response.status < 200 || response.status >= 300) {
-    throw new HsePageHttpError(response.status);
+    throw new HsePageHttpError(response.status, url.href, retryAfterAt(response));
   }
   const html = await response.text();
   signal?.throwIfAborted();
   return { document: new DOMParser().parseFromString(html, "text/html"), url };
 }
 
+const GROUP_PAGE_TTL_MS = 60 * 60 * 1000;
+
+type GroupResult = GroupPage | null | undefined | { readonly error: unknown };
+
+export const hsePageFailure = (
+  failure: Parameters<typeof providerError>[0],
+  meta: { readonly cause: string; readonly operation: string; readonly url: string },
+  error: unknown,
+) => {
+  if (!(error instanceof HsePageHttpError)) {
+    return hseTransportError(failure, meta, error);
+  }
+  const wrapped = providerError(failure, meta.cause, {
+    httpStatus: error.status,
+    requestDiagnostic: { resource: error.url, operation: meta.operation, status: error.status },
+  });
+  return error.retryAt === undefined ? wrapped : Object.assign(wrapped, { retryAt: error.retryAt });
+};
+
+const readGroupPage = async (context: AdapterContext, path: string, signal: AbortSignal) => {
+  try {
+    return await readPage(context, path, signal);
+  } catch (error) {
+    signal.throwIfAborted();
+    const kind = hsePageErrorKind(error);
+    const failure = {
+      kind: kind === "submitOutcomeUnknown" ? ("protocol" as const) : kind,
+      retryable: isProviderError(error) && error.retryable,
+    };
+    throw hsePageFailure(
+      failure,
+      {
+        cause: "HSE group page request failed",
+        operation: "hse-group",
+        url: new URL(path, context.instance.origin).href,
+      },
+      error,
+    );
+  }
+};
+
 async function resolveGroup(
   { context, candidates, logger }: GroupLookup,
   signal: AbortSignal,
-): Promise<GroupPage | null | undefined> {
+): Promise<GroupResult> {
   let pages: readonly (GroupPage | null)[];
   try {
     pages = await Promise.all(
       candidates.map(async (group) => {
-        const page = await readPage(context, `/hse/${group}/`, signal);
+        const page = await readGroupPage(context, `/hse/${group}/`, signal);
         return parseGroupPage(page.document, page.url, {
           user: context.user,
           canShowPartial: candidates.length === 1,
         });
       }),
     );
-  } catch {
+  } catch (error) {
     signal.throwIfAborted();
     logger.warn("Unable to resolve the HSE group.");
-    return undefined;
+    return { error };
   }
 
   if (pages.includes(null)) {
@@ -76,29 +141,29 @@ type GroupLookup = {
   readonly logger: AdapterLogger;
 };
 
-export function loadSessionGroup(
-  lookup: GroupLookup,
-): (signal?: AbortSignal) => Promise<GroupPage | null> {
+export function loadSessionGroup(lookup: GroupLookup) {
   type PendingGroup = {
     readonly controller: AbortController;
-    readonly result: Promise<GroupPage | null>;
+    readonly result: Promise<GroupResult>;
     readers: number;
   };
-  let settled: GroupPage | null | undefined;
+  let settled: undefined | { readonly group: GroupPage | null; readonly expiresAt: number };
   let pending: PendingGroup | undefined;
 
   const settle = async (signal: AbortSignal) => {
     const group = await resolveGroup(lookup, signal);
     signal.throwIfAborted();
     // Show completed homework now and allow a later load to pick up newly completed tabs.
-    settled = group?.partial === true ? undefined : group;
-    return group ?? null;
+    if (group === null || (group !== undefined && !("error" in group) && group.partial !== true)) {
+      settled = { group, expiresAt: Date.now() + GROUP_PAGE_TTL_MS };
+    }
+    return group;
   };
 
-  return async (signal?: AbortSignal): Promise<GroupPage | null> => {
+  const read = async (signal?: AbortSignal): Promise<GroupResult> => {
     signal?.throwIfAborted();
-    if (settled !== undefined) {
-      return settled;
+    if (settled !== undefined && Date.now() < settled.expiresAt) {
+      return settled.group;
     }
 
     if (pending === undefined) {
@@ -120,5 +185,19 @@ export function loadSessionGroup(
         request.controller.abort();
       }
     }
+  };
+  return {
+    isExpired: () => settled !== undefined && Date.now() >= settled.expiresAt,
+    load: async (signal?: AbortSignal): Promise<GroupPage | null> => {
+      const result = await read(signal);
+      return result !== undefined && result !== null && "error" in result ? null : (result ?? null);
+    },
+    loadPublished: async (signal?: AbortSignal): Promise<GroupPage | null> => {
+      const result = await read(signal);
+      if (result !== undefined && result !== null && "error" in result) {
+        throw result.error;
+      }
+      return result ?? null;
+    },
   };
 }

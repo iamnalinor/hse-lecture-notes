@@ -33,6 +33,7 @@ type Failure =
     };
 
 export type HttpRequest = {
+  readonly isReadOnly?: boolean;
   readonly method: "GET" | "POST";
   readonly url: string;
   readonly headers?: Readonly<Record<string, string>>;

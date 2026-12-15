@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { getChatEnvConfig, isChatConfigured } from "#web/api/chat/client.ts";
-import { loadTelegramSdk, type TurnstileHooks, warmupChatWidgets } from "#web/api/chat/widgets.ts";
-
-import { TURNSTILE_HOST_ID } from "../panel/turnstile-modal.tsx";
+import { loadTelegramSdk, warmupChatWidgets } from "#web/api/chat/widgets.ts";
+import { captchaHooks, useIsCaptchaOpen } from "#web/shared/captcha/captcha-hooks.ts";
 
 const sdkStatus = async () => {
   try {
@@ -15,24 +14,12 @@ const sdkStatus = async () => {
 };
 
 export const useTurnstile = (isOpen: boolean) => {
-  const [turnstileOpen, setTurnstileOpen] = useState(false);
+  const isTurnstileOpen = useIsCaptchaOpen();
   const [telegramSdk, setTelegramSdk] = useState<"failed" | "loading" | "ready">("loading");
   const retryTelegram = async () => {
     setTelegramSdk("loading");
     setTelegramSdk(await sdkStatus());
   };
-  const turnstileHooks = useMemo<TurnstileHooks>(
-    () => ({
-      getContainer: () => document.querySelector<HTMLElement>(`#${TURNSTILE_HOST_ID}`),
-      onInteractiveClose: () => {
-        setTurnstileOpen(false);
-      },
-      onInteractiveOpen: () => {
-        setTurnstileOpen(true);
-      },
-    }),
-    [],
-  );
   useEffect(() => {
     if (!(isOpen && isChatConfigured())) {
       return;
@@ -46,10 +33,15 @@ export const useTurnstile = (isOpen: boolean) => {
       }
     };
     void prepare();
-    warmupChatWidgets(getChatEnvConfig().turnstileSiteKey, turnstileHooks);
+    warmupChatWidgets(getChatEnvConfig().turnstileSiteKey, captchaHooks);
     return () => {
       isActive = false;
     };
-  }, [isOpen, turnstileHooks]);
-  return { turnstileHooks, turnstileOpen, telegramSdk, retryTelegram };
+  }, [isOpen]);
+  return {
+    turnstileHooks: captchaHooks,
+    turnstileOpen: isTurnstileOpen,
+    telegramSdk,
+    retryTelegram,
+  };
 };

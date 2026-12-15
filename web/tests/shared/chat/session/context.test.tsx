@@ -18,8 +18,10 @@ import {
 import { readStoredAuth, saveDegraded } from "#web/api/chat/storage.ts";
 import { type ActiveChatStream, openChatMessageStream } from "#web/api/chat/stream.ts";
 import { cancelActiveTurnstile } from "#web/api/chat/widgets.ts";
+import { CaptchaHost } from "#web/shared/captcha/captcha-host.tsx";
 import { postChatLaunch } from "#web/shared/chat/launch-store.ts";
 import { ChatProvider, useChat } from "#web/shared/chat/session/context.tsx";
+import { forgetShownThreads } from "#web/shared/chat/session/use-thread-state.ts";
 import { makeAssistantMsg, makeUserMsg } from "#web/shared/chat/stream/helpers.ts";
 
 import { seedChatAuth } from "../../../support/chat-auth.ts";
@@ -44,6 +46,7 @@ const mount = () =>
     wrapper: ({ children }: { readonly children: ReactNode }) => (
       <MemoryRouter>
         <ChatProvider>{children}</ChatProvider>
+        <CaptchaHost />
       </MemoryRouter>
     ),
   }).result;
@@ -120,10 +123,9 @@ it("detaches an active response for a new chat and ignores its late events", asy
   });
 });
 
-it("can select history during a restored background response without its poll replacing the selection", async () => {
+it("can select history while the account's running answer is resumed, without its poll replacing the selection", async () => {
   vi.useFakeTimers();
   seedChatAuth({ browserToken: "browser" });
-  localStorage.setItem("hse_chat_thread:guest", "running");
   const answer = { ...makeAssistantMsg({ course: "", docId: "" }), id: "a", runId: "r" };
   const status = Promise.withResolvers<Awaited<ReturnType<typeof fetchChatRunStatus>>>();
   vi.mocked(fetchChatRunStatus).mockReturnValueOnce(status.promise);
@@ -187,6 +189,7 @@ const noHistory: ThreadResponse = { requestedThreadMissing: false, thread: null,
 
 beforeEach(() => {
   vi.resetAllMocks();
+  forgetShownThreads();
   localStorage.clear();
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
   vi.mocked(fetchChatThread).mockResolvedValue(noHistory);
@@ -289,7 +292,7 @@ it("reuses the same request ID after a disconnect before meta", async () => {
   expect(chat.current.messages).toHaveLength(2);
 });
 
-it("polls a restored running turn through a failed request to completion", async () => {
+it("opens a visit on the account's latest thread while its answer runs and polls it through a failed request to completion", async () => {
   vi.useFakeTimers();
   seedChatAuth({ browserToken: "browser" });
   const answer = { ...makeAssistantMsg({ course: "", docId: "" }), id: "assistant", runId: "run" };
@@ -304,7 +307,6 @@ it("polls a restored running turn through a failed request to completion", async
     status: "done",
     expiresAt: 1000,
   });
-  localStorage.setItem("hse_chat_thread:guest", "t");
   const chat = mount();
   await act(async () => {
     chat.current.toggle();
@@ -475,7 +477,45 @@ it("keeps the open conversation visible across navigation, including after strea
   expect(view.current.chat.messages[0]?.page).toEqual({ course: "", docId: "" });
   expect(view.current.chat.isOpen).toBe(true);
   expect(document.documentElement).toHaveClass("ai-open");
-  expect(localStorage.getItem("hse_chat_thread:guest")).toBe("t");
+});
+
+it("opens the next visit on a new chat, with the conversation left in history", async () => {
+  const conversation = thread("t", [makeUserMsg("Первый вопрос", null, { course: "", docId: "" })]);
+  const first = renderHook(() => useChat(), { wrapper: chatWrapper });
+  act(() => {
+    first.result.current.toggle();
+  });
+  await act(() => first.result.current.send("Первый вопрос"));
+  const call = vi.mocked(openChatMessageStream).mock.calls[0];
+  if (call === undefined) {
+    throw new Error("missing stream");
+  }
+  act(() => {
+    call[2].onMeta({
+      assistantMessageId: "a",
+      userMessageId: "u",
+      threadId: "t",
+      threadTitle: "Первый вопрос",
+      runId: "r",
+      degraded: { active: false },
+    });
+  });
+  expect(first.result.current.activeThreadId).toBe("t");
+  first.unmount();
+  // The page is loaded again.
+  forgetShownThreads();
+  seedChatAuth({ browserToken: "browser" });
+  vi.mocked(fetchChatThread).mockResolvedValue(conversation);
+
+  const second = mount();
+  await act(async () => {
+    second.current.toggle();
+    await Promise.resolve();
+  });
+  expect(fetchChatThread).toHaveBeenLastCalledWith(null);
+  expect(second.current.activeThreadId).toBeNull();
+  expect(second.current.messages).toHaveLength(0);
+  expect(second.current.threads.map((item) => item.id)).toEqual(["t"]);
 });
 
 it("loads the next history page without replacing the open thread", async () => {
@@ -496,7 +536,7 @@ it("loads the next history page without replacing the open thread", async () => 
   expect(chat.current.hasMore).toBe(false);
 });
 
-it("remembers the history selection per page across reloads and forgets it for a new chat", async () => {
+it("keeps the history selection when the chat mounts again in the same page load, and forgets it for a new chat", async () => {
   seedChatAuth({ browserToken: "browser" });
   vi.mocked(fetchChatThread).mockImplementation((id) => Promise.resolve(thread(id ?? "latest")));
   const first = mount();
@@ -519,18 +559,19 @@ it("remembers the history selection per page across reloads and forgets it for a
   act(() => {
     second.current.newChat();
   });
-  expect(localStorage.getItem("hse_chat_thread:guest")).toBeNull();
+  const third = mount();
+  await act(async () => {
+    third.current.toggle();
+    await Promise.resolve();
+  });
+  expect(third.current.activeThreadId).toBeNull();
 });
 
-it("keeps the account's last conversation across pages, also after reopening on another page", async () => {
+it("keeps the conversation opened from history across pages, also after closing and reopening the panel", async () => {
   seedChatAuth({ browserToken: "browser" });
-  localStorage.setItem("hse_chat_thread:guest", "home-thread");
+  const answer = { ...makeAssistantMsg({ course: "", docId: "" }), status: "done" as const };
   vi.mocked(fetchChatThread).mockImplementation((id) =>
-    Promise.resolve(
-      thread(id ?? "unused", [
-        { ...makeAssistantMsg({ course: "", docId: "" }), status: "done", contentTex: id ?? "" },
-      ]),
-    ),
+    Promise.resolve(id === null ? noHistory : thread("chosen", [answer])),
   );
   const { result } = renderHook(() => ({ chat: useChat(), go: useNavigate() }), {
     wrapper: ({ children }: { readonly children: ReactNode }) => (
@@ -543,16 +584,20 @@ it("keeps the account's last conversation across pages, also after reopening on 
     result.current.chat.toggle();
     await Promise.resolve();
   });
-  expect(result.current.chat.activeThreadId).toBe("home-thread");
+  // A visit starts on a new chat; the earlier conversation is one of the threads in history.
+  expect(result.current.chat.activeThreadId).toBeNull();
+  await act(async () => {
+    result.current.chat.selectThread("chosen");
+    await Promise.resolve();
+  });
   const messages = result.current.chat.messages;
   await act(async () => {
     await result.current.go("/algebra");
   });
   expect(result.current.chat.messages).toBe(messages);
-  expect(result.current.chat.activeThreadId).toBe("home-thread");
+  expect(result.current.chat.activeThreadId).toBe("chosen");
   expect(result.current.chat.isOpen).toBe(true);
   expect(document.documentElement).toHaveClass("ai-open");
-  expect(fetchChatThread).toHaveBeenCalledOnce();
   act(() => {
     result.current.chat.close();
   });
@@ -560,17 +605,16 @@ it("keeps the account's last conversation across pages, also after reopening on 
     result.current.chat.toggle();
     await Promise.resolve();
   });
-  expect(result.current.chat.activeThreadId).toBe("home-thread");
-  expect(localStorage.getItem("hse_chat_thread:guest:/algebra")).toBeNull();
+  expect(result.current.chat.activeThreadId).toBe("chosen");
+  expect(fetchChatThread).toHaveBeenCalledTimes(2);
 });
 
-it("tracks loading while restoring or selecting a conversation and ends it with a failure", async () => {
+it("tracks loading while opening the chat or selecting a conversation and ends it with a failure", async () => {
   seedChatAuth({ browserToken: "browser" });
-  localStorage.setItem("hse_chat_thread:guest", "saved");
-  const restored = Promise.withResolvers<ThreadResponse>();
+  const opened = Promise.withResolvers<ThreadResponse>();
   const selected = Promise.withResolvers<ThreadResponse>();
   vi.mocked(fetchChatThread)
-    .mockReturnValueOnce(restored.promise)
+    .mockReturnValueOnce(opened.promise)
     .mockReturnValueOnce(selected.promise);
   const chat = mount();
   await act(async () => {
@@ -579,7 +623,7 @@ it("tracks loading while restoring or selecting a conversation and ends it with 
   });
   expect(chat.current.isThreadLoading).toBe(true);
   await act(async () => {
-    restored.resolve(thread("saved"));
+    opened.resolve(noHistory);
     await Promise.resolve();
   });
   expect(chat.current.isThreadLoading).toBe(false);
@@ -620,17 +664,14 @@ it("shows local browser verification only for a sent message that needs allowanc
 
 it("keeps loading a history selection while the panel is closed and shows it when reopened", async () => {
   seedChatAuth({ browserToken: "browser" });
-  localStorage.setItem("hse_chat_thread:guest", "saved");
   const selected = Promise.withResolvers<ThreadResponse>();
-  vi.mocked(fetchChatThread)
-    .mockResolvedValueOnce(thread("saved"))
-    .mockReturnValueOnce(selected.promise);
+  vi.mocked(fetchChatThread).mockResolvedValueOnce(noHistory).mockReturnValueOnce(selected.promise);
   const chat = mount();
   await act(async () => {
     chat.current.toggle();
     await Promise.resolve();
   });
-  expect(chat.current.activeThreadId).toBe("saved");
+  expect(chat.current.activeThreadId).toBeNull();
   act(() => {
     chat.current.selectThread("chosen");
   });
@@ -740,11 +781,14 @@ it("does not automatically send an edited pending draft after login", async () =
 });
 it("resumes the original migrated thread after its history is restored", async () => {
   seedChatAuth({ browserToken: "browser" });
-  localStorage.setItem("hse_chat_thread:guest", "g");
   vi.mocked(fetchChatThread).mockResolvedValue(thread("g"));
   const chat = mount();
   await act(async () => {
     chat.current.toggle();
+    await Promise.resolve();
+  });
+  await act(async () => {
+    chat.current.selectThread("g");
     await Promise.resolve();
   });
   await act(() => chat.current.send("Неотправленный вопрос"));
@@ -765,6 +809,36 @@ it("resumes the original migrated thread after its history is restored", async (
   expect(
     chat.current.messages.filter((m) => m.contentTex === "Неотправленный вопрос"),
   ).toHaveLength(1);
+});
+
+it("resumes a pending question of a new chat after login, away from the account's running answer", async () => {
+  seedChatAuth({ browserToken: "browser" });
+  vi.mocked(fetchChatThread).mockResolvedValue(noHistory);
+  const chat = mount();
+  await act(async () => {
+    chat.current.toggle();
+    await Promise.resolve();
+  });
+  await act(() => chat.current.send("Неотправленный вопрос"));
+  refuseLatestSend({ code: "auth_required" });
+  const signedIn = { ...allowance, tier: "student" as const, user: { id: 1, name: "one" } };
+  mockLogin(signedIn);
+  vi.mocked(ensureChatAllowance).mockResolvedValue(signedIn);
+  // The account left another conversation while its answer was still running.
+  const answer = { ...makeAssistantMsg({ course: "", docId: "" }), id: "a", runId: "r" };
+  vi.mocked(fetchChatThread).mockResolvedValue(thread("running", [answer]));
+  await act(async () => {
+    await chat.current.login();
+    await Promise.resolve();
+  });
+  expect(openChatMessageStream).toHaveBeenCalledTimes(2);
+  expect(vi.mocked(openChatMessageStream).mock.lastCall?.[1]).toMatchObject({
+    threadId: null,
+    text: "Неотправленный вопрос",
+  });
+  expect(chat.current.activeThreadId).toBeNull();
+  expect(chat.current.messages.map((message) => message.id)).not.toContain("a");
+  expect(fetchChatRunStatus).not.toHaveBeenCalled();
 });
 
 it("preserves the server failure reason in terminal events", async () => {
@@ -1097,11 +1171,14 @@ it("can finish a stream after the same account renews its session", async () => 
 
 it("keeps the pending retry, typed draft and quote with their original thread", async () => {
   seedChatAuth({ browserToken: "browser" });
-  localStorage.setItem("hse_chat_thread:guest", "a");
   vi.mocked(fetchChatThread).mockImplementation((id) => Promise.resolve(thread(id ?? "empty")));
   const chat = mount();
   await act(async () => {
     chat.current.toggle();
+    await Promise.resolve();
+  });
+  await act(async () => {
+    chat.current.selectThread("a");
     await Promise.resolve();
   });
   await act(() => chat.current.send("Вопрос в A"));
@@ -1424,7 +1501,6 @@ it("keeps the issued limit until the next allowance and preserves a rejected dra
 
 it("regenerates a saved answer even when the original question exceeds today's input limit", async () => {
   seedChatAuth({ browserToken: "browser" });
-  localStorage.setItem("hse_chat_thread:guest", "old");
   const page = { course: "", docId: "" };
   const original = makeUserMsg("Вопрос из старого чата", null, page);
   const answer = {
@@ -1438,6 +1514,10 @@ it("regenerates a saved answer even when the original question exceeds today's i
   const chat = mount();
   await act(async () => {
     chat.current.toggle();
+    await Promise.resolve();
+  });
+  await act(async () => {
+    chat.current.selectThread("old");
     await Promise.resolve();
   });
   await act(() => chat.current.retryMessage("saved-answer"));
@@ -1480,13 +1560,18 @@ const withHistory = (id: string, messages: readonly ChatMessage[] = []): ThreadR
 });
 const openAlgebra = async () => {
   seedChatAuth({ browserToken: "browser" });
-  localStorage.setItem("hse_chat_thread:guest", "algebra");
-  vi.mocked(fetchChatThread).mockResolvedValueOnce(
-    withHistory("algebra", [makeUserMsg("Про группы", null, { course: "", docId: "" })]),
-  );
+  vi.mocked(fetchChatThread)
+    .mockResolvedValueOnce(noHistory)
+    .mockResolvedValueOnce(
+      withHistory("algebra", [makeUserMsg("Про группы", null, { course: "", docId: "" })]),
+    );
   const chat = mount();
   await act(async () => {
     chat.current.toggle();
+    await Promise.resolve();
+  });
+  await act(async () => {
+    chat.current.selectThread("algebra");
     await Promise.resolve();
   });
   expect(chat.current.activeThreadId).toBe("algebra");
@@ -1647,10 +1732,9 @@ describe("opening a thread from history", () => {
   });
 });
 
-describe("restoring the thread of a page", () => {
+describe("restoring the thread shown earlier in the page load", () => {
   it("shows a failed restore as a failed thread with a retry", async () => {
-    seedChatAuth({ browserToken: "browser" });
-    localStorage.setItem("hse_chat_thread:guest", "algebra");
+    await shownEarlier("algebra");
     vi.mocked(fetchChatThread).mockRejectedValueOnce(new Error("offline"));
     const chat = mount();
     await act(async () => {
@@ -1668,15 +1752,32 @@ describe("restoring the thread of a page", () => {
   });
 });
 
-const lastThread = () => {
+/**
+The account had `id` on screen earlier in this page load, as after the loading shell's chat. The next mount
+restores it, and the mocks count from that restore on.
+*/
+const namedHistory = (requested?: null | string): Promise<ThreadResponse> =>
+  Promise.resolve(withHistory(requested ?? "none"));
+const shownEarlier = async (id: string) => {
   seedChatAuth({ browserToken: "browser" });
-  localStorage.setItem("hse_chat_thread:guest", "last");
-  vi.mocked(fetchChatThread).mockImplementation((id) => Promise.resolve(withHistory(id ?? "none")));
+  vi.mocked(fetchChatThread).mockImplementation(namedHistory);
+  const earlier = renderHook(() => useChat(), { wrapper: chatWrapper });
+  await act(async () => {
+    earlier.result.current.toggle();
+    await Promise.resolve();
+  });
+  await act(async () => {
+    earlier.result.current.selectThread(id);
+    await Promise.resolve();
+  });
+  earlier.unmount();
+  vi.mocked(fetchChatThread).mockClear().mockImplementation(namedHistory);
 };
+const lastThread = () => shownEarlier("last");
 
 describe("a closed panel opens on a new thread", () => {
   it("for a quote from a selection: not on the thread the page last had", async () => {
-    lastThread();
+    await lastThread();
     const chat = mount();
     const quote = { blockId: "b", label: "Определение", tex: "Фрагмент" };
     await act(async () => {
@@ -1691,7 +1792,7 @@ describe("a closed panel opens on a new thread", () => {
   });
 
   it("for a launch from the search: the query is an unsent draft", async () => {
-    lastThread();
+    await lastThread();
     const chat = mount();
     act(() => {
       postChatLaunch("определитель");
@@ -1707,7 +1808,7 @@ describe("a closed panel opens on a new thread", () => {
   });
 
   it("but an open panel keeps its thread for a selection", async () => {
-    lastThread();
+    await lastThread();
     const chat = mount();
     await act(async () => {
       chat.current.toggle();
@@ -1771,7 +1872,7 @@ it.each([false, true])(
 );
 
 it("keeps text typed during restore in the selected thread", async () => {
-  lastThread();
+  await lastThread();
   const slow = Promise.withResolvers<ThreadResponse>();
   vi.mocked(fetchChatThread).mockReturnValueOnce(slow.promise);
   const chat = mount();
@@ -1849,7 +1950,7 @@ it("ignores an earlier message page after search opens a new chat", async () => 
 
 it("retries an unavailable run status without loading over the partial answer", async () => {
   vi.useFakeTimers();
-  lastThread();
+  await lastThread();
   const partial = {
     ...makeAssistantMsg({ course: "", docId: "" }),
     contentTex: "часть",
@@ -1869,7 +1970,7 @@ it("retries an unavailable run status without loading over the partial answer", 
 
 it("refreshes the saved thread when the restored run is no longer available", async () => {
   vi.useFakeTimers();
-  lastThread();
+  await lastThread();
   const partial = {
     ...makeAssistantMsg({ course: "", docId: "" }),
     contentTex: "часть",
@@ -1976,7 +2077,7 @@ it("restores the original question for editing after a saved retry is too large"
     contentTex: "saved",
     runId: "r",
   };
-  lastThread();
+  await lastThread();
   vi.mocked(fetchChatThread).mockResolvedValueOnce(thread("last", [question, answer]));
   const chat = mount();
   await act(async () => {
@@ -2020,7 +2121,7 @@ it.each([
       contentTex: original,
       runId: "r",
     };
-    lastThread();
+    await lastThread();
     vi.mocked(fetchChatThread).mockResolvedValueOnce(thread("last", [question, answer]));
     const chat = mount();
     await act(async () => {
@@ -2158,7 +2259,7 @@ it("delivers a detached quote refusal to its original draft alone", async () => 
 });
 
 it("still lists saved threads when search supersedes the first history restore", async () => {
-  lastThread();
+  await lastThread();
   const slow = Promise.withResolvers<ThreadResponse>();
   vi.mocked(fetchChatThread).mockReturnValueOnce(slow.promise);
   const chat = mount();
@@ -2334,7 +2435,7 @@ const openSavedNullRun = async () => {
     status: "done" as const,
     contentTex: "Сохраненный ответ",
   };
-  lastThread();
+  await lastThread();
   vi.mocked(fetchChatThread).mockResolvedValueOnce(thread("last", [question, answer]));
   const chat = mount();
   await act(async () => {

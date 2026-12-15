@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { currentMarkdownUrl, isDocumentPath, isOtherPage } from "#web/domain/paths.ts";
+import {
+  currentMarkdownUrl,
+  isContestsPath,
+  isDocumentPath,
+  isOtherPage,
+} from "#web/domain/paths.ts";
 
 describe("isDocumentPath", () => {
   it.each([
@@ -45,5 +50,20 @@ describe("currentMarkdownUrl", () => {
   ])("%s + base %s + %s → %s", (...row) => {
     const [origin, base, pathname, expected] = row;
     expect(currentMarkdownUrl(origin, base, pathname)).toBe(expected);
+  });
+});
+
+describe("isContestsPath", () => {
+  it.each([
+    ["/ejudge", true],
+    ["/ejudge/", true],
+    ["/ejudge/1/runs", true],
+    ["/ejudge/login", true],
+    ["/", false],
+    ["/aiya/", false],
+    ["/algebra/theory", false],
+    ["/ejudgement", false],
+  ])("%s → %s", (pathname, expected) => {
+    expect(isContestsPath(pathname)).toBe(expected);
   });
 });

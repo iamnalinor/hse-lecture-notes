@@ -36,3 +36,9 @@ it("keeps rendered math inside emphasis and code as displayed", () => {
   expect(hasAnswerQuote(answer, "Код \\(y\\)")).toBe(true);
   expect(hasAnswerQuote(answer, "Код $y$")).toBe(false);
 });
+
+it("validates selections that start outside a Markdown quote and span its paragraphs", () => {
+  const answer = "В ответе:\n> **Да**, $a > b$.\n>\n> См. [лекцию](#лекция).\nИтог.";
+  expect(hasAnswerQuote(answer, "В ответе: Да, $a > b$. См. лекцию. Итог.")).toBe(true);
+  expect(hasAnswerQuote(answer, "В ответе: > Да")).toBe(false);
+});

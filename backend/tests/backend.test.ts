@@ -1661,16 +1661,19 @@ test("Telegram checks audience and shares a ten-minute JWKS snapshot across fail
 });
 
 test.each([
-  [undefined, false],
-  ["", false],
-  ["login", false],
-  ["chat_allowance", true],
-] as const)("Turnstile requires the exact allowance action (%p)", async (action, accepted) => {
+  [{ success: true, hostname: "localhost" }, { ok: true }],
+  [
+    { success: true, hostname: "foreign.example" },
+    { ok: false, reason: "unexpected_hostname:foreign.example" },
+  ],
+  [
+    { success: false, "error-codes": ["invalid-input-response"] },
+    { ok: false, reason: "invalid-input-response" },
+  ],
+] as const)("Turnstile checks the verification result and hostname (%p)", async (body, expected) => {
   const env = makeTestEnv(new SqliteD1Shim().asD1());
-  const verify = (async () =>
-    Response.json({ success: true, hostname: "localhost", action })) as unknown as typeof fetch;
-  const result = await verifyTurnstileToken(env, "local-challenge", "", verify);
-  expect(result.ok).toBe(accepted);
+  const verify = (async () => Response.json(body)) as unknown as typeof fetch;
+  expect(await verifyTurnstileToken(env, "local-challenge", "", verify)).toEqual(expected);
 });
 
 test("Turnstile gets the visitor address, X-Forwarded-For decides nothing and the allowance stores no address", async () => {
