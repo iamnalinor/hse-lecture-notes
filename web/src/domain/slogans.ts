@@ -74,13 +74,14 @@ export const SLOGANS: readonly Slogan[] = [
     ["?", false],
   ],
   [
-    ["Наконец-то ", false],
+    ["Наконец-то\n", false],
     ["красивый ejudge", true],
   ],
 ];
 
 export type Word = {
   readonly accent: boolean;
+  readonly breakBefore: boolean;
   /** Keep this word on one line with the next one (short function word, or the next word is a dash). */
   readonly glue: boolean;
   readonly key: number;
@@ -131,6 +132,7 @@ export const toWords = (slogan: Slogan): Word[] => {
     const parts = text.split(/\s+/u).filter(Boolean);
     return parts.map((word, i) => ({
       accent,
+      breakBefore: i === 0 && slogan[part - 1]?.[0].endsWith("\n") === true,
       text: word,
       trail: i === parts.length - 1 ? trail : "",
     }));
@@ -138,7 +140,7 @@ export const toWords = (slogan: Slogan): Word[] => {
   return words.map((word, key) => ({
     ...word,
     glue:
-      key < words.length - 1 &&
+      words[key + 1]?.breakBefore === false &&
       ((word.trail === "" && SHORT_WORDS.has(word.text.toLowerCase())) ||
         words[key + 1]?.text === DASH),
     key,
