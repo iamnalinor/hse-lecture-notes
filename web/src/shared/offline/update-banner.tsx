@@ -10,6 +10,12 @@ export const UpdateBanner = () => {
   const { applyUpdate, isUpdating } = useApplyUpdate();
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
+    globalThis.dispatchEvent(new CustomEvent("hln:update-control", { detail: isReady }));
+    return () => {
+      globalThis.dispatchEvent(new CustomEvent("hln:update-control", { detail: false }));
+    };
+  }, [isReady]);
+  useLayoutEffect(() => {
     const banner = ref.current;
     if (!isReady || banner === null) {
       return;

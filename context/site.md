@@ -22,6 +22,8 @@
 - **Ошибки в интерфейсе:** запрещены пустые заглушки вида «Что-то пошло не так / проверь соединение» без конкретной причины — каждый видимый блок ошибки обязан показывать реальную техническую деталь сбоя (HTTP-статус, сетевую ошибку, таймаут, лимит, текст исключения), без утечки секретов и токенов (решение владельца, декабрь 2026).
 - **Публикация:** GitHub Pages, `.github/workflows/pages.yml` после успешной сборки `main`; у каждого PR из этого репозитория — превью `https://hse-preview.nalinor.dev/pr-<N>/` (задание `preview` в `build.yml`: версия Worker'а `hse-lecture-notes` с алиасом `pr-<N>`, собранная с `BASE_PATH=/pr-<N>/`; маршрутизатор домена — `backend/preview/`, корень ведет на список PR), после проверки превью CI добавляет или обновляет кнопку между метками `<!-- site-preview:start -->` и `<!-- site-preview:end -->` в описании PR. Домен один на все PR, поэтому чат и вход через Telegram на превью работают: он прописан в `ALLOWED_ORIGINS` и `TURNSTILE_EXPECTED_HOSTNAMES` (`backend/wrangler.jsonc`), в виджете Turnstile и в Telegram Login (Redirect URIs и Trusted Origins).
 
+[Проверка целостности фронтенда и сопровождение выпуска](frontend-integrity.md).
+
 ## Что отдает сборка (`uv run scripts/build.py` → `build/site-data/`)
 
 | Файл | Содержимое |
