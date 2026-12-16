@@ -54,6 +54,9 @@ local MONTHS = { 'января', 'февраля', 'марта', 'апреля',
 local FORMAT_LATEX = FORMAT:match('latex') ~= nil
 local FORMAT_HTML = FORMAT:match('html') ~= nil
 
+-- Code block attributes that only scripts/check_c.py reads (context/markup.md, section 9).
+local C_CHECK_ATTRIBUTES = { 'fragment', 'nocompile', 'warns', 'std' }
+
 local errors = {}
 local function err(msg)
   table.insert(errors, msg)
@@ -583,7 +586,18 @@ local function render(doc)
       if has_class(div, 'answers') then return render_answers(div) end
     end,
     CodeBlock = function(cb)
-      if not has_class(cb, 'tikz') then return nil end
+      if not has_class(cb, 'tikz') then
+        -- Attributes read by scripts/check_c.py must not reach the HTML fragment, whose
+        -- attribute whitelist (web/scripts/check-fragment.ts) rejects them.
+        local stripped = false
+        for _, name in ipairs(C_CHECK_ATTRIBUTES) do
+          if cb.attributes[name] ~= nil then
+            cb.attributes[name] = nil
+            stripped = true
+          end
+        end
+        return stripped and cb or nil
+      end
       local number = next_number(c)
       local caption = md_inlines_resolved(cb.attributes['caption'] or '')
       local id = cb.identifier

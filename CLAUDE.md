@@ -63,4 +63,4 @@ The frontend is React + Vite + Bun. Read `web/README.md`. After any change in `w
 
 ## Git
 
-Merge PRs into `main` only with a squash merge. Work in your own branch; `main` changes only through a PR. Before a PR, run the checks from `context/process.md` П7.
+Merge PRs into `main` only with a squash merge. Work in your own branch; `main` changes only through a PR. Before a PR, run the checks from `context/process.md` П7. After opening a PR, the lead watches it until the owner says to stop; failed CI checks (including "Site preview") are investigated and fixed, not ignored. Never unwatch or unsubscribe from a PR's checks (`unwatch_pull_request` and the like) unless the owner explicitly says so; handing work back does not end the watch.
