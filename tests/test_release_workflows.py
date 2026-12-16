@@ -1,3 +1,4 @@
+import os
 import subprocess
 from pathlib import Path
 
@@ -111,24 +112,77 @@ def test_browser_e2e_runs_in_shards():
     assert "--shard=" in " ".join(step.get("run", "") for step in steps)
 
 
+def git(repo: Path, *args: str) -> str:
+    return subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, check=True).stdout.strip()
+
+
+def detect_web_changes(repo: Path, base: str, head: str) -> tuple[int, str]:
+    """Run the `changes` step of web.yml in repo; return its exit code and GITHUB_OUTPUT."""
+    (_, step) = workflow("web.yml")["jobs"]["changes"]["steps"]
+    output = repo.parent / "github-output"
+    output.write_text("")
+    env = {
+        "PATH": os.environ["PATH"],
+        "HOME": str(repo.parent),
+        "EVENT": "pull_request",
+        "BASE": base,
+        "HEAD": head,
+        "WEB_PATHS": step["env"]["WEB_PATHS"],
+        "GITHUB_OUTPUT": str(output),
+    }
+    res = subprocess.run(
+        ["bash", "-e", "-c", step["run"]], cwd=repo, env=env, capture_output=True, check=False
+    )
+    return res.returncode, output.read_text()
+
+
+@pytest.fixture()
+def repo(tmp_path: Path) -> Path:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git(repo, "init", "-q", "-b", "main")
+    git(repo, "config", "user.email", "ci@example.test")
+    git(repo, "config", "user.name", "CI")
+    (repo / "README.md").write_text("base\n")
+    git(repo, "add", ".")
+    git(repo, "commit", "-q", "-m", "base")
+    return repo
+
+
 @pytest.mark.parametrize(
     ("path", "web"),
     [
         ("web/src/main.tsx", True),
+        ("web/src/тест.ts", True),  # git quotes non-ASCII paths unless -z
         ("web/tests/e2e/chat.spec.ts", True),
         ("backend/src/index.ts", True),
         ("scripts/verify.ts", True),
         ("scripts/frontend-integrity/check.ts", True),
+        ("legal/title-format.json", True),
         (".github/workflows/web.yml", True),
         (".github/actions/setup-playwright/action.yml", True),
         ("notes/algebra/14_dec09.md", False),
+        ("notes/algebra/лекция.md", False),
+        ("legal/manifest.yaml", False),
         ("scripts/build.py", False),
         (".github/workflows/build.yml", False),
     ],
 )
-def test_web_change_detection_paths(path: str, web: bool):
-    (_, step) = workflow("web.yml")["jobs"]["changes"]["steps"]
-    found = subprocess.run(
-        ["grep", "-qE", step["env"]["WEB_PATHS"]], input=path + "\n", text=True, check=False
-    )
-    assert (found.returncode == 0) == web
+def test_web_change_detection(repo: Path, path: str, web: bool):
+    base = git(repo, "rev-parse", "HEAD")
+    git(repo, "switch", "-q", "-c", "pr")
+    (repo / path).parent.mkdir(parents=True, exist_ok=True)
+    (repo / path).write_text("change\n", encoding="utf-8")
+    git(repo, "add", ".")
+    git(repo, "commit", "-q", "-m", "change")
+
+    code, output = detect_web_changes(repo, base, git(repo, "rev-parse", "HEAD"))
+
+    assert code == 0
+    assert output == f"web={str(web).lower()}\n"
+
+
+def test_web_change_detection_fails_when_git_diff_fails(repo: Path):
+    code, output = detect_web_changes(repo, "0" * 40, git(repo, "rev-parse", "HEAD"))
+    assert code != 0
+    assert output == ""

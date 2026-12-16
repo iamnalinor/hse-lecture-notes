@@ -395,6 +395,7 @@ def build_all(args: argparse.Namespace, failures: list[str]) -> list[str]:
         legal_targets = legal_docs
     warnings: list[str] = []
     if not args.no_pdf:
+        toolchain_digest()  # once, before the worker threads would each compute it
         sheets = [
             c for d in targets if d.kind == "prep" for c in find_cheatsheets(paths.src, d.course, d.week_id)
         ]

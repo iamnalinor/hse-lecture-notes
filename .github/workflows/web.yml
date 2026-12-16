@@ -9,7 +9,7 @@ on:
   pull_request:
   push:
     branches: [main]
-    paths: ["web/**", "backend/**", "scripts/frontend-integrity/**", "scripts/verify.ts", "verify.ts", ".github/workflows/web.yml", ".github/actions/setup-web/**", ".github/actions/setup-playwright/**"]
+    paths: ["web/**", "backend/**", "scripts/frontend-integrity/**", "scripts/verify.ts", "verify.ts", "legal/title-format.json", ".github/workflows/web.yml", ".github/actions/setup-web/**", ".github/actions/setup-playwright/**"]
   workflow_dispatch:
 
 permissions:
@@ -47,17 +47,20 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-          WEB_PATHS: '^(web/|backend/|scripts/frontend-integrity/|scripts/verify\.ts$|verify\.ts$|\.github/workflows/web\.yml$|\.github/actions/setup-(web|playwright)/)'
+          WEB_PATHS: '^(web/|backend/|scripts/frontend-integrity/|scripts/verify\.ts$|verify\.ts$|legal/title-format\.json$|\.github/workflows/web\.yml$|\.github/actions/setup-(web|playwright)/)'
         run: |
           set -euo pipefail
           if [[ "$EVENT" != pull_request ]]; then
             echo "web=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # --no-renames lists both sides of a rename and needs no file contents.
-          files="$(git diff --no-renames --name-only "$BASE...$HEAD")"
-          printf '%s\n' "$files"
-          if grep -qE "$WEB_PATHS" <<< "$files"; then web=true; else web=false; fi
+          # --no-renames lists both sides of a rename and needs no file contents. -z keeps paths
+          # verbatim: without it git quotes and escapes non-ASCII names ("web/\320...") and the
+          # anchored pattern misses them. A file, not a pipe, so that a git failure fails the step.
+          files="$(mktemp)"
+          git diff --no-renames --name-only -z "$BASE...$HEAD" > "$files"
+          tr '\0' '\n' < "$files"
+          if grep -qzE "$WEB_PATHS" "$files"; then web=true; else web=false; fi
           echo "web=$web" | tee -a "$GITHUB_OUTPUT"
 
   checks:
