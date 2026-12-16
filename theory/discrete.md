@@ -390,7 +390,7 @@ $r_k = a u_k + b v_k$ для всех $k$; в частности, $\gcd(a, b) = 
 **НОК** нескольких чисел: $\mu = \operatorname{lcm}(c_1, \dots, c_n)$, если $\mu \in \N$, все $c_i \mid \mu$ и $\mu$ делит каждое общее кратное $c_1, \dots, c_n$.
 :::
 
-::: {.lemma ref="lem:lec12:lcm-many"}
+::: {.lemma ref="lem:lec12:lcm-many" status="на лекции не доказывалось"}
 НОК нескольких чисел существует и единственно; равен $0$, если некоторое $c_i = 0$, и $\prod_j p_j^{\max_i \gamma_{ij}}$ для ненулевых $c_i = \pm \prod_j p_j^{\gamma_{ij}}$.
 :::
 
@@ -399,15 +399,15 @@ $r_k = a u_k + b v_k$ для всех $k$; в частности, $\gcd(a, b) = 
 :::
 
 ::: {.definition ref="def:lec12:system"}
-**Решение системы сравнений** $P_i(x_1, \dots, x_k) \equiv 0 \pmod{m_i}$, $i = 1, \dots, n$, — кортеж, удовлетворяющий всем сравнениям, с $0 \le x_j < \mu = \operatorname{lcm}(m_1, \dots, m_n)$.
+**Решение системы сравнений** $P_i(x) \equiv 0 \pmod{m_i}$, $i = 1, \dots, n$, — число $x$, удовлетворяющее всем сравнениям, с $0 \le x < \mu = \operatorname{lcm}(m_1, \dots, m_n)$.
 :::
 
 ::: {.lemma ref="lem:lec12:system-reduce"}
-Целый кортеж удовлетворяет системе тогда и только тогда, когда он покомпонентно сравним по модулю $\mu$ с некоторым решением. *Идея:* взять остатки по модулю $\mu$; так как $m_i \mid \mu$, значения многочленов по модулю $m_i$ не меняются.
+Целое $y$ удовлетворяет системе тогда и только тогда, когда $y \equiv x \pmod \mu$ для некоторого решения $x$. *Идея:* взять остаток $y$ по модулю $\mu$; так как $m_i \mid \mu$, значения многочленов по модулю $m_i$ не меняются.
 :::
 
 ::: {.corollary ref="cor:lec12:system-disjunction"}
-Система с одной переменной $x$ и решениями $z_1, \dots, z_s$ равносильна совокупности $x \equiv z_1 \pmod \mu$ или … или $x \equiv z_s \pmod \mu$.
+Система с решениями $z_1, \dots, z_s$ равносильна совокупности $x \equiv z_1 \pmod \mu$ или … или $x \equiv z_s \pmod \mu$. Раскрывая скобки в конъюнкции таких совокупностей, любую систему сводят к системам простейшего вида $x \equiv a_i \pmod{m_i}$.
 :::
 
 ::: {.definition ref="def:lec12:pairwise"}
@@ -419,14 +419,14 @@ $r_k = a u_k + b v_k$ для всех $k$; в частности, $\gcd(a, b) = 
 :::
 
 ::: {.theorem ref="thm:lec12:crt"}
-Если $m_1, \dots, m_n > 1$ попарно взаимно просты, то для любых $a_1, \dots, a_n$ система $x \equiv a_i \pmod{m_i}$ имеет единственное решение $x$ с $0 \le x < m_1 \cdots m_n$. *Идея:* единственность — НОК модулей равен произведению; существование — индукция по $n$: первые $n$ сравнений сворачиваются в $x \equiv x_0 \pmod \mu$, и при $\mu u + mv = 1$ число $x_1 = a\mu u + x_0 mv$ решает пару $x \equiv x_0 \pmod \mu$, $x \equiv a \pmod m$.
+Если $m_1, \dots, m_n > 1$ попарно взаимно просты, то для любых $a_1, \dots, a_n$ система $x \equiv a_i \pmod{m_i}$ имеет единственное решение $x$ с $0 \le x < m_1 \cdots m_n$. *Идея:* единственность — НОК модулей равен произведению; существование — индукция по $n$: первые $n$ сравнений сворачиваются в $x \equiv x_0 \pmod \mu$, и при $mu + \mu v = 1$ число $x_1 = mu \cdot x_0 + \mu v \cdot a$ решает пару $x \equiv x_0 \pmod \mu$, $x \equiv a \pmod m$.
 :::
 
-::: {.proposition ref="prop:lec12:crt-explicit"}
+::: {.proposition ref="prop:lec12:crt-explicit" status="на лекции не доказывалось"}
 При попарно взаимно простых $m_1, \dots, m_n > 1$, $M = m_1 \cdots m_n$, $M_i = M / m_i$ и $M_i y_i \equiv 1 \pmod{m_i}$ число $x = a_1 M_1 y_1 + \dots + a_n M_n y_n$ удовлетворяет системе $x \equiv a_i \pmod{m_i}$; его остаток по модулю $M$ — решение.
 :::
 
-::: {.proposition ref="prop:lec12:count-solutions"}
+::: {.proposition ref="prop:lec12:count-solutions" status="на лекции не доказывалось"}
 Если $\gcd(m_1, m_2) = 1$ и у $P(x) \equiv 0$ есть $N_1$ решений по модулю $m_1$ и $N_2$ по модулю $m_2$, то по модулю $m_1 m_2$ у него ровно $N_1 N_2$ решений.
 :::
 
@@ -437,19 +437,19 @@ $r_k = a u_k + b v_k$ для всех $k$; в частности, $\gcd(a, b) = 
 :::
 
 ::: {.proposition ref="prop:lec13:not-self"}
-$a \notin a$ для любого $a$; отсюда $a \ne \{a\}$. *Идея:* иначе цепочка $a \ni a \ni \dots$
+$a \notin a$ для любого $a$. *Идея:* иначе цепочка $\dots \in a \in a$.
 :::
 
-::: {.definition ref="def:lec13:equal"}
-**Равенство множеств**: $A = B \iff \forall x\, (x \in A \iff x \in B)$.
-:::
-
-::: {.axiom ref="ax:lec13:equality"}
-$A = B \wedge B \in C \Rightarrow A \in C$; равные множества взаимозаменяемы.
+::: {.proposition ref="prop:lec13:no-cycle"}
+Нет множеств $a$, $b$ с $a \in b$ и $b \in a$. *Идея:* иначе цепочка $\dots \in b \in a \in b \in a$.
 :::
 
 ::: {.definition ref="def:lec13:subset"}
 **Подмножество**: $A \subseteq B \iff \forall x\, (x \in A \Rightarrow x \in B)$; собственное подмножество — $A \subseteq B$, $A \ne B$.
+:::
+
+::: {.definition ref="def:lec13:equal"}
+**Равенство множеств**: $A = B \iff \forall x\, (x \in A \iff x \in B)$.
 :::
 
 ::: {.lemma ref="lem:lec13:subset"}
@@ -460,8 +460,24 @@ $A \subseteq A$; $A \subseteq B \subseteq C \Rightarrow A \subseteq C$; $A = B \
 $A = A$; $A = B \wedge B = C \Rightarrow A = C$; $A = B \Rightarrow B = A$. *Идея:* свести к двум включениям и применить свойства $\subseteq$.
 :::
 
+::: {.axiom ref="ax:lec13:equality"}
+Если $x = y$, то $x \in z \iff y \in z$ для любого $z$.
+:::
+
+::: {.corollary ref="cor:lec13:substitution" status="без доказательства"}
+Принцип замены: если $x = y$, то $\varphi(x) \iff \varphi(y)$ для любого свойства $\varphi$.
+:::
+
 ::: {.axiom ref="ax:lec13:listing"}
-Существует $\{a_1, \dots, a_n\}$: $x \in \{a_1, \dots, a_n\} \iff x = a_1 \vee \ldots \vee x = a_n$; синглетон $\{a\}$. Двух элементов запись не гарантирует: $\{a, b\} = \{a\} \iff a = b$.
+Существует $\{a_1, \dots, a_n\}$: $x \in \{a_1, \dots, a_n\} \iff x = a_1 \vee \ldots \vee x = a_n$. Двух элементов запись $\{a, b\}$ не гарантирует: $\{a, b\} = \{a\} \iff a = b$.
+:::
+
+::: {.definition ref="def:lec13:singleton"}
+**Синглетон** множества $a$ — множество $\{a\}$; $y \in \{a\} \iff y = a$.
+:::
+
+::: {.proposition ref="prop:lec13:not-singleton"}
+$a \ne \{a\}$ для любого $a$. *Идея:* иначе $a \in \{a\} = a$.
 :::
 
 ::: {.axiom ref="ax:lec13:specification"}
