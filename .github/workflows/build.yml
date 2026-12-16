@@ -44,6 +44,8 @@ jobs:
 
   build:
     runs-on: ubuntu-latest
+    outputs:
+      has-pdf: ${{ steps.collect.outputs.has-pdf }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -52,40 +54,33 @@ jobs:
           fetch-depth: 0
           filter: blob:none
 
-      - name: Install uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: ./.github/actions/setup-notes
+
+      # TikZ → SVG renders are keyed by their content inside .cache/tikz. Restore the newest archive
+      # and save a new one only when the build added figures, instead of an archive per commit.
+      - name: Restore TikZ renders
+        id: tikz
+        uses: actions/cache/restore@v6
         with:
-          enable-cache: true
-
-      - name: Cache TinyTeX
-        uses: actions/cache@v6
-        with:
-          path: ~/.TinyTeX
-          key: tinytex-${{ runner.os }}-${{ hashFiles('scripts/setup.sh') }}
-
-      - name: Cache build outputs (TikZ → SVG)
-        uses: actions/cache@v6
-        with:
-          path: .cache
-          key: notes-cache-${{ github.sha }}
-          restore-keys: notes-cache-
-
-      - name: Install TeX and dependencies
-        run: |
-          ./scripts/setup.sh
-          echo "$HOME/.TinyTeX/bin/x86_64-linux" >> "$GITHUB_PATH"
-
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: web/.bun-version
-
-      - name: Tests
-        run: uv run pytest -q
+          path: .cache/tikz
+          key: notes-tikz-v1-${{ github.sha }}
+          restore-keys: notes-tikz-v1-
 
       - name: Build PDF and HTML
         run: uv run scripts/build.py --strict
 
+      # Pull request caches are visible only to the same pull request, so only pushes save.
+      - name: Save TikZ renders
+        if: >-
+          github.event_name == 'push' && hashFiles('.cache/tikz/**') != '' &&
+          steps.tikz.outputs.cache-matched-key != format('notes-tikz-v1-{0}', hashFiles('.cache/tikz/**'))
+        uses: actions/cache/save@v6
+        with:
+          path: .cache/tikz
+          key: notes-tikz-v1-${{ hashFiles('.cache/tikz/**') }}
+
       - name: Collect PDFs
+        id: collect
         run: |
           mkdir -p dist
           shopt -s nullglob
@@ -95,6 +90,8 @@ jobs:
             cp "$f" "dist/${name//-/_}"
           done
           ls -la dist
+          pdfs=(dist/*.pdf)
+          echo "has-pdf=$(( ${#pdfs[@]} > 0 ))" >> "$GITHUB_OUTPUT"
 
       - name: Upload PDFs
         uses: actions/upload-artifact@v7
@@ -110,8 +107,41 @@ jobs:
           path: build/site-data
           if-no-files-found: ignore
 
+  # Separate from build so that the tests and the PDF build run side by side.
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Tests build PDFs too, with dates from git history as in the build job.
+          fetch-depth: 0
+          filter: blob:none
+
+      - uses: ./.github/actions/setup-notes
+
+      # test_export_search_index checks Python against the TypeScript stemmer.
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: web/.bun-version
+
+      - name: Tests
+        run: uv run pytest -q --durations=20
+
+  # The rolling release waits for the tests, as it did when they ran inside the build job.
+  release:
+    name: Publish rolling release «latest»
+    needs: [build, test]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.build.outputs.has-pdf == '1'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: pdf
+          path: dist
+
       - name: Publish rolling release «latest»
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && hashFiles('dist/*.pdf') != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -133,7 +163,7 @@ jobs:
   # Fork PRs lack the Cloudflare credentials needed to upload.
   preview:
     name: Site preview
-    needs: build
+    needs: [build, test]
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -261,11 +291,15 @@ jobs:
           IMAGE="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$SHA/.github/assets/site-preview.svg"
           python3 scripts/update_pr_description.py "$PR" --preview "$LINK" "$IMAGE"
 
+      # A separate step so that the browser download and the tests show their own durations.
+      - name: Install Chromium
+        if: env.HAS_TOKEN == 'true'
+        working-directory: web
+        run: bunx playwright install --with-deps chromium
+
       - name: Test preview entry frames and update banner
         if: env.HAS_TOKEN == 'true'
         working-directory: web
         env:
           PLAYWRIGHT_BASE_URL: ${{ env.PREVIEW_URL }}
-        run: |
-          bunx playwright install --with-deps chromium
-          bun run test:e2e -- preview-entry preview-update
+        run: bun run test:e2e -- preview-entry preview-update

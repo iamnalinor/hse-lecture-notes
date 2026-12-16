@@ -123,8 +123,28 @@ OVERFULL_TOLERANCE_PT = 1.0
 LATEX_ERROR_LINES = 30
 
 
-def is_fresh(pdf_out: Path, stamp: Path, digest: str) -> bool:
-    return pdf_out.exists() and stamp.exists() and stamp.read_text() == digest
+def fresh_warnings(pdf_out: Path, stamp: Path, digest: str) -> list[str] | None:
+    """Return the warnings of the build that produced an up-to-date PDF, or None to rebuild.
+
+    The stamp keeps the warnings so that a skipped build reports them again and `--strict`
+    fails the same way on every run. A stamp without them (older format) forces a rebuild.
+    """
+    if not pdf_out.exists() or not stamp.exists():
+        return None
+    try:
+        data = json.loads(stamp.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(data, dict) or data.get("digest") != digest:
+        return None
+    warnings = data.get("warnings")
+    return warnings if isinstance(warnings, list) else None
+
+
+def write_stamp(stamp: Path, digest: str, warnings: list[str]) -> None:
+    stamp.write_text(
+        json.dumps({"digest": digest, "warnings": warnings}, ensure_ascii=False), encoding="utf-8"
+    )
 
 
 def run_latexmk(
@@ -194,9 +214,10 @@ def build_pdf(paths: BuildPaths, doc: Doc) -> list[str]:
     digest = hashlib.sha1(
         tmp.read_bytes() + deps.encode() + env.get("SOURCE_DATE_EPOCH", "").encode()
     ).hexdigest()
-    if is_fresh(pdf_out, stamp, digest):
+    cached = fresh_warnings(pdf_out, stamp, digest)
+    if cached is not None:
         tmp.unlink()
-        return []
+        return cached
     tmp.replace(tex)
     res, log, log_text = run_latexmk(tex, tex_dir, tex_dir, env)
     if res.returncode != 0:
@@ -207,7 +228,7 @@ def build_pdf(paths: BuildPaths, doc: Doc) -> list[str]:
     warnings += overfull_warnings(doc.rel, log_text, tex.name)
     pdf_out.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(tex.with_suffix(".pdf"), pdf_out)
-    stamp.write_text(digest)
+    write_stamp(stamp, digest, warnings)
     return warnings
 
 
@@ -225,8 +246,9 @@ def build_cheatsheet(paths: BuildPaths, cs: Cheatsheet) -> list[str]:
         + cs.path.name.encode()
         + b"".join(p.read_bytes() for p in sorted(src_dir.glob("*.tex")))
     ).hexdigest()
-    if is_fresh(pdf_out, stamp, digest):
-        return []
+    cached = fresh_warnings(pdf_out, stamp, digest)
+    if cached is not None:
+        return cached
     tex_dir.mkdir(parents=True, exist_ok=True)
     env["TEXINPUTS"] = f"{src_dir}{os.pathsep}{env['TEXINPUTS']}"
     res, log, log_text = run_latexmk(cs.path, tex_dir, src_dir, env)
@@ -240,8 +262,9 @@ def build_cheatsheet(paths: BuildPaths, cs: Cheatsheet) -> list[str]:
         )
     pdf_out.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(tex_dir / f"{cs.path.stem}.pdf", pdf_out)
-    stamp.write_text(digest)
-    return overfull_warnings(cs.rel, log_text)
+    warnings = overfull_warnings(cs.rel, log_text)
+    write_stamp(stamp, digest, warnings)
+    return warnings
 
 
 # ----------------------------------------------------------------------------- main
