@@ -827,7 +827,7 @@ $a \in \R$; $f, g$ дифференцируемы на $(a - \delta;\ a)$, $g' \
 То же для $\frac00$ при $x \to +\infty$ (и $-\infty$). *Идея:* замена $x = \frac1t$; множители $-\frac{1}{t^2}$ в производных сокращаются.
 :::
 
-::: {.theorem ref="thm:lec14:lhopital-infinity"}
+::: {.theorem ref="thm:lec14:lhopital-infinity" status="на лекции не доказывалось"}
 То же при $f, g \to \infty$ (достаточно $g \to \infty$), для любого вида стремления $x$. *Идея:* сведение к $\frac00$ через $\frac1f$, $\frac1g$ не работает; теорема Коши на $[c;\ x]$ с фиксированным $c$ и $\frac fg = \frac{f(c)}{g} + \left(1 - \frac{g(c)}{g}\right)\frac{f(x) - f(c)}{g(x) - g(c)}$.
 :::
 
