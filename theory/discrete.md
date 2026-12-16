@@ -488,11 +488,11 @@ $a \ne \{a\}$ для любого $a$. *Идея:* иначе $a \in \{a\} = a$.
 **Пустое** множество: $E$ пусто, если $\forall x\, (x \notin E)$; $\varnothing = \{x \in \N \mid x \ne x\}$.
 :::
 
-::: {.lemma ref="lem:lec13:empty"}
+::: {.lemma ref="lem:lec13:empty" status="на лекции не доказывалось"}
 Пустое множество — подмножество любого; любые два пустых множества равны. *Идея:* пустая истина.
 :::
 
-::: {.corollary ref="cor:lec13:empty-unique"}
+::: {.corollary ref="cor:lec13:empty-unique" status="на лекции не доказывалось"}
 $\varnothing$ — единственное пустое множество: например, $\{x \in \Z \mid x^2 = -1\} = \{x \in \R \mid x \ne x\} = \varnothing$.
 :::
 
@@ -500,15 +500,15 @@ $\varnothing$ — единственное пустое множество: на
 **Ограниченные кванторы**: $\forall x \in A\ \varphi \equiv \forall x\, (x \in A \to \varphi)$, $\exists x \in A\ \varphi \equiv \exists x\, (x \in A \wedge \varphi)$.
 :::
 
-::: {.proposition ref="prop:lec13:bounded-neg"}
+::: {.proposition ref="prop:lec13:bounded-neg" status="на лекции не доказывалось"}
 $\neg\forall x \in A\ \varphi \equiv \exists x \in A\ \neg\varphi$, $\neg\exists x \in A\ \varphi \equiv \forall x \in A\ \neg\varphi$. *Идея:* отрицание кванторов и $\neg(P \to Q) \equiv P \wedge \neg Q$.
 :::
 
-::: {.lemma ref="lem:lec13:russell"}
+::: {.lemma ref="lem:lec13:russell" status="на лекции не доказывалось"}
 Нет $R$ с $\forall x\, (x \in R \iff x \notin x)$. *Идея:* подставить $x := R$.
 :::
 
-::: {.corollary ref="cor:lec13:no-universal"}
+::: {.corollary ref="cor:lec13:no-universal" status="на лекции не доказывалось"}
 $\{x \in A \mid x \notin x\} \notin A$; множества всех множеств нет. *Идея:* рассуждение Рассела внутри $A$.
 :::
 
