@@ -37,7 +37,7 @@ title: Инициализация массивов, строки, указате
 :::
 
 ::: {.example #ex:lec07:designated title="назначенные инициализаторы"}
-```c
+```{.c warns="перезапись элемента инициализатором — предмет примера"}
 int days[12] = {31, 28, [4] = 31, 30, 31, [1] = 29};
 ```
 
@@ -60,7 +60,7 @@ int days[12] = {31, 28, [4] = 31, 30, 31, [1] = 29};
 ::: {.example #ex:lec07:month-table title="таблица вместо switch"}
 Для корректной календарной даты ($1 \le m \le 12$, день $d$ в пределах длины месяца $m$) номер дня в году (пример [-@ex:lec05:day-of-year]) можно найти без проваливания в `switch`: длины месяцев хранятся в массиве, а дни предыдущих месяцев складывает цикл.
 
-```c
+```{.c nocompile="фрагмент: функция leap_year из прошлой лекции"}
 static const int month_days[12] = {31, 28, 31, 30, 31, 30,
                                    31, 31, 30, 31, 30, 31};
 
@@ -295,7 +295,7 @@ int main(void)
 Масштаб на `sizeof` нужен, чтобы `p + 1` указывал на следующий элемент, а не на середину текущего: при сдвиге на один байт следующие $4$ байта состояли бы из трех байтов одного `int` и одного байта другого. В Java и C# ссылки на объекты есть, а арифметики над ними нет: эти языки считают её ненужной и опасной. C её разрешает, потому что через нее естественно записать проход по массиву.
 
 ::: {.example #ex:lec07:pointer-loop title="обход массива указателем"}
-```c
+```{.c fragment="main"}
 int arr[5] = {10, 20, 30, 40, 50};
 int s = 0;
 for (int *r = arr; r < arr + 5; r++)
@@ -383,7 +383,7 @@ for (int *r = arr; r < arr + 5; r++)
 :::
 
 ::: {.problem #prob:lec07:strncat}
-```c
+```{.c fragment="main"}
 char s[12] = "Hello, ";
 strncat(s, "world!", sizeof s - strlen(s) - 1);
 ```
@@ -421,7 +421,7 @@ strncat(s, "world!", sizeof s - strlen(s) - 1);
 ::: {.problem #prob:lec07:strlen-loop}
 Функция переводит строчные латинские буквы строки в заглавные:
 
-```c
+```{.c fragment="headers"}
 void upcase(char *s)
 {
     for (size_t i = 0; i < strlen(s); i++)
@@ -441,7 +441,7 @@ void upcase(char *s)
 
 (б) Длину вычисляют один раз:
 
-```c
+```{.c fragment="headers"}
 void upcase(char *s)
 {
     size_t n = strlen(s);
@@ -467,7 +467,7 @@ void upcase(char *s)
 
 (а) Цикл:
 
-```c
+```{.c nocompile="фрагмент: переменные объявлены в тексте"}
 size_t n = strlen(s);
 for (size_t i = 0; i < n / 2; i++) {
     char t = s[i];
@@ -486,7 +486,7 @@ for (size_t i = 0; i < n / 2; i++) {
 ::: {.problem #prob:lec07:pointer-trace}
 Что напечатает фрагмент?
 
-```c
+```{.c fragment="main"}
 int x = 3, y = 7;
 int *p = &x, *q = &y;
 *p = *q + 1;
@@ -539,7 +539,7 @@ printf("%d %d %d\n", x, y, *p);
 
 (а) Цикл:
 
-```c
+```{.c nocompile="фрагмент: переменные объявлены в тексте"}
 for (int *r = b; r < b + 5; r++)
     *r *= 2;
 ```
@@ -552,7 +552,7 @@ for (int *r = b; r < b + 5; r++)
 ::: {.problem #prob:lec07:pointer-to-pointer}
 Что напечатает фрагмент?
 
-```c
+```{.c fragment="main"}
 int x = 1, y = 2;
 int *p = &x;
 int **pp = &p;

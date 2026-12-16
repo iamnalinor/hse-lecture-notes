@@ -38,6 +38,10 @@ jobs:
       - name: Lint notes
         run: uv run scripts/lint.py
 
+      # ubuntu-latest ships GCC; the step fails with a clear message if it does not.
+      - name: Compile C code blocks
+        run: gcc --version | head -n1 && uv run scripts/check_c.py
+
   build:
     runs-on: ubuntu-latest
     steps:

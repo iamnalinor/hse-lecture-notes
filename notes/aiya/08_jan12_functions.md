@@ -108,7 +108,7 @@ y = 858993459.000000
 Так устроены `memset` и `memcpy` из `string.h`: их параметры имеют тип `void *`, поэтому им можно передать адрес массива любого типа. Спецификатор `%p` в `printf` ждет именно `void *`; поэтому в примере [-@ex:lec07:pointer] указатель приводили к этому типу.
 
 ::: {.example #ex:lec08:dump title="функция для любого объекта"}
-```c
+```{.c fragment="headers"}
 static void dump(const void *obj, size_t size)
 {
     const unsigned char *b = obj;    /* без приведения */
@@ -143,7 +143,7 @@ static void dump(const void *obj, size_t size)
 Указатели — обычные объекты, и из них можно собрать массив. Типичный случай — таблица строк разной длины.
 
 ::: {.example #ex:lec08:errmsg title="таблица сообщений"}
-```c
+```{.c fragment="headers"}
 static const char *errmsg[] = {
     "переменная уже существует",
     "нет такой переменной",
@@ -417,7 +417,7 @@ static char *match(char c, char *s)
 ::: {.remark #rem:lec08:return-local tag="подводный камень"}
 Нельзя возвращать адрес локальной автоматической переменной:
 
-```c
+```{.c warns="возврат адреса локальной переменной — предмет примера"}
 static int *answer(void)
 {
     int x = 42;
@@ -673,7 +673,7 @@ int main(void)
 
 Указатели на функции и `void *` вместе дают универсальную сортировку. Функция `qsort` из `stdlib.h` сортирует массив любого типа:
 
-```c
+```{.c fragment="headers"}
 void qsort(void *base, size_t nmemb, size_t size,
            int (*compar)(const void *, const void *));
 ```
@@ -828,7 +828,7 @@ int main(void)
 ::: solution
 *Ключ:* два результата не вернуть через `return`; их записывают через выходные параметры-указатели.
 
-```c
+```{.c fragment="headers"}
 /* n >= 1 */
 static void minmax(const int a[], size_t n, int *mn, int *mx)
 {
@@ -848,7 +848,7 @@ static void minmax(const int a[], size_t n, int *mn, int *mx)
 ::: {.problem #prob:lec08:array-param}
 Функция должна находить среднее элементов массива:
 
-```c
+```{.c fragment="headers" warns="sizeof параметра-массива — ошибка, которую ищет задача"}
 static double average(int a[])
 {
     int s = 0;
@@ -869,7 +869,7 @@ static double average(int a[])
 
 (б) Длину передает вызывающий, у которого есть настоящий массив:
 
-```c
+```{.c fragment="headers"}
 static double average(const int a[], size_t n)
 {
     int s = 0;
@@ -883,7 +883,7 @@ static double average(const int a[], size_t n)
 :::
 
 ::: {.problem #prob:lec08:return-local}
-```c
+```{.c fragment="headers" warns="возврат адреса локального буфера — ошибка, которую ищет задача"}
 static char *greeting(const char *name)
 {
     char buf[64];
@@ -904,7 +904,7 @@ static char *greeting(const char *name)
 
 (б) Массив создает вызывающий и передает адрес и размер:
 
-```c
+```{.c fragment="headers"}
 static void greeting(char *buf, size_t size, const char *name)
 {
     snprintf(buf, size, "Привет, %s", name);
@@ -947,7 +947,7 @@ static void greeting(char *buf, size_t size, const char *name)
 ::: solution
 *Ключ:* последняя двоичная цифра — `n % 2`, а все цифры перед ней — двоичная запись `n / 2`; рекурсивный вызов печатает их раньше, чем функция напечатает свою цифру.
 
-```c
+```{.c fragment="headers"}
 static void print_bin(unsigned n)
 {
     if (n > 1)                /* шаг: сначала старшие цифры */
@@ -962,7 +962,7 @@ static void print_bin(unsigned n)
 ::: {.problem #prob:lec08:tail}
 Функция считает длину строки:
 
-```c
+```{.c fragment="headers"}
 static size_t len(const char *s)
 {
     if (*s == '\0')
@@ -983,7 +983,7 @@ static size_t len(const char *s)
 
 (б) Накопитель `acc` — сколько символов уже пройдено:
 
-```c
+```{.c fragment="headers"}
 static size_t len_acc(const char *s, size_t acc)
 {
     if (*s == '\0')
@@ -996,7 +996,7 @@ static size_t len_acc(const char *s, size_t acc)
 
 (в) Хвостовой вызов заменяется присваиванием параметрам новых значений и переходом в начало:
 
-```c
+```{.c fragment="headers"}
 static size_t len_loop(const char *s)
 {
     size_t acc = 0;
@@ -1012,7 +1012,7 @@ static size_t len_loop(const char *s)
 :::
 
 ::: {.problem #prob:lec08:for-each}
-```c
+```{.c fragment="headers"}
 static void for_each(int *a, size_t n, int (*f)(int))
 {
     for (size_t i = 0; i < n; i++)
