@@ -101,7 +101,7 @@ git add notes/<course>/<week_id>.md theory/<course>.md context/courses/<course>.
 git commit -m "<course>: лекция N — <тема>"
 ```
 
-PDF и `build/` не коммитятся: их собирает CI (`.github/workflows/build.yml`: линт, тесты, `build.py --strict` — overfull box и неизвестная ссылка валят сборку), PDF доступны как artifact и в релизе `latest`; сайт публикуется после сборки `main` (`context/site.md`).
+PDF и `build/` не коммитятся: их собирает CI (`.github/workflows/build.yml` на каждый PR и пуш в `main`: линт, тесты, `build.py --strict` — overfull box и неизвестная ссылка валят сборку; ветка без PR не собирается), PDF доступны как artifact и в релизе `latest`; неизменившиеся PDF CI берет из кэша сборки `main`; сайт публикуется после сборки `main` (`context/site.md`).
 
 ---
 

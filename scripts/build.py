@@ -10,6 +10,7 @@ The output contains the global label index, per-course PDFs, and site data.
 import argparse
 import concurrent.futures as cf
 import fnmatch
+import functools
 import hashlib
 import json
 import os
@@ -27,6 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ticket_bank
 from notes_build.common import (
     CHEATSHEET_PAGES,
+    FILTER,
     ROOT,
     TEMPLATES,
     BuildError,
@@ -38,6 +40,7 @@ from notes_build.common import (
     pdf_env,
     run_pandoc,
     synced_parts,
+    tex_env,
     write_json,
 )
 from notes_build.html import build_html
@@ -123,13 +126,48 @@ OVERFULL_TOLERANCE_PT = 1.0
 LATEX_ERROR_LINES = 30
 
 
-def fresh_warnings(pdf_out: Path, stamp: Path, digest: str) -> list[str] | None:
+SETUP_SCRIPT = ROOT / "scripts" / "setup.sh"
+
+
+def tex_installation_digest() -> str | None:
+    """Hash the package database of the TeX Live tree that provides xelatex.
+
+    texlive.tlpdb lists the revision of every installed package, fonts included, so any
+    `tlmgr install` or update changes it. Without it (a distribution-packaged TeX) the
+    installation cannot be identified and the caller rebuilds every PDF.
+    """
+    xelatex = shutil.which("xelatex", path=tex_env()["PATH"])
+    if xelatex is None:
+        return None
+    tlpdb = Path(xelatex).resolve().parents[2] / "tlpkg" / "texlive.tlpdb"
+    return hashlib.sha1(tlpdb.read_bytes()).hexdigest() if tlpdb.is_file() else None
+
+
+@functools.cache
+def toolchain_digest() -> str | None:
+    """Fingerprint of every PDF input outside the document itself, or None to always rebuild.
+
+    Covers the templates (styles, macros, fonts, courses.json), the Lua filter, the pinned
+    TinyTeX version and package list in setup.sh, and the installed TeX tree. The filter and
+    the templates mostly act through the generated .tex, which the stamp hashes as well;
+    hashing them directly also covers what LaTeX reads from TEXINPUTS at run time.
+    """
+    tex = tex_installation_digest()
+    if tex is None:
+        return None
+    files = [p for p in sorted(TEMPLATES.glob("*")) if p.is_file()] + [FILTER, SETUP_SCRIPT]
+    parts = [f"{p.name}:{hashlib.sha1(p.read_bytes()).hexdigest()}" for p in files]
+    return hashlib.sha1("\n".join([*parts, f"tex:{tex}"]).encode()).hexdigest()
+
+
+def fresh_warnings(pdf_out: Path, stamp: Path, digest: str | None) -> list[str] | None:
     """Return the warnings of the build that produced an up-to-date PDF, or None to rebuild.
 
     The stamp keeps the warnings so that a skipped build reports them again and `--strict`
-    fails the same way on every run. A stamp without them (older format) forces a rebuild.
+    fails the same way on every run. A stamp without them (older format) forces a rebuild,
+    and so does a digest of None (an input that cannot be fingerprinted).
     """
-    if not pdf_out.exists() or not stamp.exists():
+    if digest is None or not pdf_out.exists() or not stamp.exists():
         return None
     try:
         data = json.loads(stamp.read_text(encoding="utf-8"))
@@ -141,10 +179,25 @@ def fresh_warnings(pdf_out: Path, stamp: Path, digest: str) -> list[str] | None:
     return warnings if isinstance(warnings, list) else None
 
 
-def write_stamp(stamp: Path, digest: str, warnings: list[str]) -> None:
+def write_stamp(stamp: Path, digest: str | None, warnings: list[str]) -> None:
+    if digest is None:
+        stamp.unlink(missing_ok=True)
+        return
     stamp.write_text(
         json.dumps({"digest": digest, "warnings": warnings}, ensure_ascii=False), encoding="utf-8"
     )
+
+
+def stamp_digest(*inputs: bytes) -> str | None:
+    """Digest of a PDF's own inputs and the shared toolchain; None when the toolchain is unknown."""
+    toolchain = toolchain_digest()
+    if toolchain is None:
+        return None
+    h = hashlib.sha1(toolchain.encode())
+    for part in inputs:
+        # Length prefixes keep ("ab", "c") and ("a", "bc") apart.
+        h.update(len(part).to_bytes(8, "big") + part)
+    return h.hexdigest()
 
 
 def run_latexmk(
@@ -188,6 +241,30 @@ def overfull_warnings(rel: str, log_text: str, tex_name: str | None = None) -> l
     return warnings
 
 
+def pdf_outputs(paths: BuildPaths, doc: Doc) -> tuple[Path, Path]:
+    """The PDF of a document and the stamp that records how it was built."""
+    return paths.pdf / doc.course / f"{doc.out_name}.pdf", paths.tex / doc.course / f"{doc.out_name}.hash"
+
+
+def cheatsheet_outputs(paths: BuildPaths, cs: Cheatsheet) -> tuple[Path, Path]:
+    return (
+        paths.pdf / cs.course / f"{cs.out_name}.pdf",
+        paths.tex / cs.course / "cheatsheet" / f"{cs.out_name}.hash",
+    )
+
+
+def prune_outputs(paths: BuildPaths, keep: set[Path]) -> list[Path]:
+    """Delete PDFs and stamps that no current document produces and return them.
+
+    CI restores build/ from a cache, so a removed or renamed note would otherwise keep
+    its old PDF in the artifact and the release.
+    """
+    stale = [p for p in [*paths.pdf.glob("*/*.pdf"), *paths.tex.rglob("*.hash")] if p.resolve() not in keep]
+    for p in stale:
+        p.unlink()
+    return stale
+
+
 def build_pdf(paths: BuildPaths, doc: Doc) -> list[str]:
     tex_dir = paths.tex / doc.course
     tex = tex_dir / f"{doc.out_name}.tex"
@@ -205,15 +282,9 @@ def build_pdf(paths: BuildPaths, doc: Doc) -> list[str]:
             f"notes_index={paths.index_file}",
         ],
     )
-    pdf_out = paths.pdf / doc.course / f"{doc.out_name}.pdf"
-    stamp = tex.with_suffix(".hash")
-    deps = "".join(
-        hashlib.sha1(p.read_bytes()).hexdigest() for p in sorted(TEMPLATES.glob("*")) if p.is_file()
-    )
+    pdf_out, stamp = pdf_outputs(paths, doc)
     env = pdf_env(doc.path)
-    digest = hashlib.sha1(
-        tmp.read_bytes() + deps.encode() + env.get("SOURCE_DATE_EPOCH", "").encode()
-    ).hexdigest()
+    digest = stamp_digest(tmp.read_bytes(), env.get("SOURCE_DATE_EPOCH", "").encode())
     cached = fresh_warnings(pdf_out, stamp, digest)
     if cached is not None:
         tmp.unlink()
@@ -238,14 +309,13 @@ PAGES_RE = re.compile(r"Output written on .*?\((\d+) pages?")
 def build_cheatsheet(paths: BuildPaths, cs: Cheatsheet) -> list[str]:
     src_dir = cs.path.parent
     tex_dir = paths.tex / cs.course / "cheatsheet"
-    pdf_out = paths.pdf / cs.course / f"{cs.out_name}.pdf"
-    stamp = tex_dir / f"{cs.out_name}.hash"
+    pdf_out, stamp = cheatsheet_outputs(paths, cs)
     env = pdf_env(src_dir)
-    digest = hashlib.sha1(
-        env.get("SOURCE_DATE_EPOCH", "").encode()
-        + cs.path.name.encode()
-        + b"".join(p.read_bytes() for p in sorted(src_dir.glob("*.tex")))
-    ).hexdigest()
+    digest = stamp_digest(
+        env.get("SOURCE_DATE_EPOCH", "").encode(),
+        cs.path.name.encode(),
+        *(p.read_bytes() for p in sorted(src_dir.glob("*.tex"))),
+    )
     cached = fresh_warnings(pdf_out, stamp, digest)
     if cached is not None:
         return cached
@@ -328,6 +398,11 @@ def build_all(args: argparse.Namespace, failures: list[str]) -> list[str]:
             "PDF", partial(build_cheatsheet, paths), sheets, args.jobs, failures
         ):
             warnings += doc_warnings
+        if not args.only:
+            keep = {p.resolve() for d in targets for p in pdf_outputs(paths, d)}
+            keep |= {p.resolve() for c in sheets for p in cheatsheet_outputs(paths, c)}
+            for p in prune_outputs(paths, keep):
+                print(f"PDF  rm  {p.relative_to(paths.out)}")
     if not args.no_html:
         metas = run_parallel("HTML", partial(build_html, paths), targets, args.jobs, failures)
         legal_metas = run_parallel(

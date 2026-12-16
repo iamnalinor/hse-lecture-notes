@@ -53,7 +53,7 @@ bun add --exact /tmp/better-judge.tgz
 
 ## Тесты и конфигурация
 
-`tests/` повторяет дерево `src/`: unit- и интеграционные тесты лежат отдельно от исходников, общие фикстуры — в `tests/support/`. `tests/e2e/` запускается отдельной командой `bun run test:e2e`; перед первым запуском — `bunx playwright install chromium`. В CI браузерный набор выполняется отдельной задачей. Сбой сохраняет HTML-отчет и trace в GitHub Actions artifacts; локальные `playwright-report/` и `test-results/` не коммитятся.
+`tests/` повторяет дерево `src/`: unit- и интеграционные тесты лежат отдельно от исходников, общие фикстуры — в `tests/support/`. `tests/e2e/` запускается отдельной командой `bun run test:e2e`; перед первым запуском — `bunx playwright install chromium`. В CI браузерный набор делится на три шарда (`--shard`, задание `e2e` в `web.yml`), а обязательная проверка `Browser E2E` собирает их итог. Сбой сохраняет HTML-отчет и trace в GitHub Actions artifacts; локальные `playwright-report/` и `test-results/` не коммитятся.
 
 Браузерные проверки проходят настоящий UI в Chromium и отправку вопроса по HTTP, поток NDJSON и отдельную команду остановки с управляемыми заглушками внешних сервисов. Каталог, индекс, макросы и учебный план приходят из явных HTTP-фикстур: локальные сгенерированные данные не используются, предварительная сборка конспектов не нужна. Они не доказывают работу production Turnstile/Telegram/OpenAI; работу с OpenAI отдельно проверяют opt-in live-тесты backend.
 

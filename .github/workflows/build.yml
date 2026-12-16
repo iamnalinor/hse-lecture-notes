@@ -1,9 +1,11 @@
 name: Build notes
 
+# A branch is checked through its pull request; a push builds only main, whose run publishes the
+# release and feeds pages.yml and chat-index.yml (workflow_run). Pushing to a branch with an open
+# PR therefore starts one run, not two; a branch without a PR gets no PDFs until a PR is opened.
 on:
   push:
-    branches: ['**']   # Upload PDFs for every branch. Publish the latest release from main.
-    tags-ignore: ['**']
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -16,18 +18,25 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  # Lint and tests share one job: the lint steps take under a minute and the tests about two,
+  # together still shorter than the PDF build beside them, and the job sets up TeX once.
   lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          enable-cache: true
+          # Tests build PDFs too, with dates from git history as in the build job.
+          fetch-depth: 0
+          filter: blob:none
 
-      - name: Install dependencies
-        run: uv sync --locked
+      - uses: ./.github/actions/setup-notes
+        id: setup
+
+      # test_export_search_index checks Python against the TypeScript stemmer.
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        id: bun
+        with:
+          bun-version-file: web/.bun-version
 
       - name: Ruff
         run: uv run ruff check . && uv run ruff format --check .
@@ -41,6 +50,11 @@ jobs:
       # ubuntu-latest ships GCC; the step fails with a clear message if it does not.
       - name: Compile C code blocks
         run: gcc --version | head -n1 && uv run scripts/check_c.py
+
+      # Tests run even when a lint step failed, so one run reports both.
+      - name: Tests
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && steps.bun.outcome == 'success' }}
+        run: uv run pytest -q --durations=20
 
   build:
     runs-on: ubuntu-latest
@@ -66,10 +80,26 @@ jobs:
           key: notes-tikz-v1-${{ github.sha }}
           restore-keys: notes-tikz-v1-
 
+      # PDFs with their stamps (build/tex/**/*.hash). A stamp holds the digest of the generated
+      # .tex, the git date, the templates, the Lua filter, setup.sh and the installed TeX tree,
+      # plus the warnings of its build, so build.py reuses a PDF only when nothing that shapes
+      # it changed and --strict fails the same way on a cache hit. build.py prunes PDFs of
+      # removed notes before they reach the artifact. The path list must match the save step.
+      - name: Restore built PDFs
+        id: pdf-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            build/pdf
+            build/tex/**/*.hash
+          key: notes-pdf-v1-${{ github.sha }}
+          restore-keys: notes-pdf-v1-
+
       - name: Build PDF and HTML
         run: uv run scripts/build.py --strict
 
-      # Pull request caches are visible only to the same pull request, so only pushes save.
+      # Only main saves (the only push this workflow runs on): pull request caches are visible
+      # to that pull request alone, and every PR restores main's. Same for the PDFs below.
       - name: Save TikZ renders
         if: >-
           github.event_name == 'push' && hashFiles('.cache/tikz/**') != '' &&
@@ -78,6 +108,17 @@ jobs:
         with:
           path: .cache/tikz
           key: notes-tikz-v1-${{ hashFiles('.cache/tikz/**') }}
+
+      - name: Save built PDFs
+        if: >-
+          github.event_name == 'push' && hashFiles('build/pdf/**/*.pdf') != '' &&
+          steps.pdf-cache.outputs.cache-matched-key != format('notes-pdf-v1-{0}', hashFiles('build/pdf/**/*.pdf', 'build/tex/**/*.hash'))
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            build/pdf
+            build/tex/**/*.hash
+          key: notes-pdf-v1-${{ hashFiles('build/pdf/**/*.pdf', 'build/tex/**/*.hash') }}
 
       - name: Collect PDFs
         id: collect
@@ -107,30 +148,10 @@ jobs:
           path: build/site-data
           if-no-files-found: ignore
 
-  # Separate from build so that the tests and the PDF build run side by side.
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          # Tests build PDFs too, with dates from git history as in the build job.
-          fetch-depth: 0
-          filter: blob:none
-
-      - uses: ./.github/actions/setup-notes
-
-      # test_export_search_index checks Python against the TypeScript stemmer.
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: web/.bun-version
-
-      - name: Tests
-        run: uv run pytest -q --durations=20
-
-  # The rolling release waits for the tests, as it did when they ran inside the build job.
+  # The rolling release waits for the lint and the tests, not only for the PDFs.
   release:
     name: Publish rolling release «latest»
-    needs: [build, test]
+    needs: [build, lint]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.build.outputs.has-pdf == '1'
     runs-on: ubuntu-latest
     steps:
@@ -163,7 +184,7 @@ jobs:
   # Fork PRs lack the Cloudflare credentials needed to upload.
   preview:
     name: Site preview
-    needs: [build, test]
+    needs: [build, lint]
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -291,11 +312,9 @@ jobs:
           IMAGE="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$SHA/.github/assets/site-preview.svg"
           python3 scripts/update_pr_description.py "$PR" --preview "$LINK" "$IMAGE"
 
-      # A separate step so that the browser download and the tests show their own durations.
-      - name: Install Chromium
-        if: env.HAS_TOKEN == 'true'
-        working-directory: web
-        run: bunx playwright install --with-deps chromium
+      # A separate step so that the browser setup and the tests show their own durations.
+      - if: env.HAS_TOKEN == 'true'
+        uses: ./.github/actions/setup-playwright
 
       - name: Test preview entry frames and update banner
         if: env.HAS_TOKEN == 'true'
