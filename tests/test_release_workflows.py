@@ -1,5 +1,7 @@
+import subprocess
 from pathlib import Path
 
+import pytest
 import yaml
 
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
@@ -53,13 +55,80 @@ def test_production_d1_writers_wait_in_the_same_queue():
         }
 
 
-def test_browser_e2e_is_one_required_check_over_all_shards():
-    jobs = workflow("web.yml")["jobs"]
-    # Branch protection requires the exact name "Browser E2E"; shards must not take it.
-    named = [job_id for job_id, job in jobs.items() if job.get("name") == "Browser E2E"]
-    assert named == ["e2e-result"]
-    result = jobs["e2e-result"]
-    assert result["needs"] == "e2e"
-    assert result["if"] == "always()"
-    assert "success" in result["steps"][0]["run"]
-    assert "--shard=" in " ".join(step.get("run", "") for step in jobs["e2e"]["steps"])
+REQUIRED_WEB_CHECKS = {
+    "Lint, tests, build": ("checks-result", "checks"),
+    "Browser E2E": ("e2e-result", "e2e"),
+}
+
+
+def run_result_step(step: dict, **env: str) -> int:
+    return subprocess.run(
+        ["bash", "-e", "-c", step["run"]], env=env, capture_output=True, check=False
+    ).returncode
+
+
+def test_required_web_checks_are_result_jobs_that_always_report():
+    web = workflow("web.yml")
+    jobs = web["jobs"]
+    # A path filter on pull_request would leave the required checks pending on notes-only PRs.
+    assert "paths" not in (web["on"]["pull_request"] or {})
+    for name, (result_id, heavy_id) in REQUIRED_WEB_CHECKS.items():
+        assert [job_id for job_id, job in jobs.items() if job.get("name") == name] == [result_id]
+        result = jobs[result_id]
+        assert set(result["needs"]) == {"changes", heavy_id}
+        assert result["if"] == "always()"
+        assert jobs[heavy_id]["if"] == "needs.changes.outputs.web == 'true'"
+        (step,) = result["steps"]
+        assert step["env"] == {
+            "CHANGES": "${{ needs.changes.result }}",
+            "WEB": "${{ needs.changes.outputs.web }}",
+            "RESULT": f"${{{{ needs.{heavy_id}.result }}}}",
+        }
+
+
+@pytest.mark.parametrize("check", sorted(REQUIRED_WEB_CHECKS))
+@pytest.mark.parametrize(
+    ("changes", "web", "result", "passes"),
+    [
+        ("success", "true", "success", True),
+        ("success", "true", "failure", False),
+        ("success", "true", "cancelled", False),
+        ("success", "true", "skipped", False),
+        ("success", "false", "skipped", True),  # confirmed: nothing for the web changed
+        ("failure", "", "skipped", False),
+        ("cancelled", "", "skipped", False),
+        ("success", "", "skipped", False),  # detection passed but gave no answer
+    ],
+)
+def test_required_web_check_result(check: str, changes: str, web: str, result: str, passes: bool):
+    (step,) = workflow("web.yml")["jobs"][REQUIRED_WEB_CHECKS[check][0]]["steps"]
+    code = run_result_step(step, CHANGES=changes, WEB=web, RESULT=result)
+    assert (code == 0) == passes
+
+
+def test_browser_e2e_runs_in_shards():
+    steps = workflow("web.yml")["jobs"]["e2e"]["steps"]
+    assert "--shard=" in " ".join(step.get("run", "") for step in steps)
+
+
+@pytest.mark.parametrize(
+    ("path", "web"),
+    [
+        ("web/src/main.tsx", True),
+        ("web/tests/e2e/chat.spec.ts", True),
+        ("backend/src/index.ts", True),
+        ("scripts/verify.ts", True),
+        ("scripts/frontend-integrity/check.ts", True),
+        (".github/workflows/web.yml", True),
+        (".github/actions/setup-playwright/action.yml", True),
+        ("notes/algebra/14_dec09.md", False),
+        ("scripts/build.py", False),
+        (".github/workflows/build.yml", False),
+    ],
+)
+def test_web_change_detection_paths(path: str, web: bool):
+    (_, step) = workflow("web.yml")["jobs"]["changes"]["steps"]
+    found = subprocess.run(
+        ["grep", "-qE", step["env"]["WEB_PATHS"]], input=path + "\n", text=True, check=False
+    )
+    assert (found.returncode == 0) == web

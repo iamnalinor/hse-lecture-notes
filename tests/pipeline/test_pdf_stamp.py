@@ -18,6 +18,7 @@ class Toolchain(SimpleNamespace):
     templates: Path
     filter: Path
     setup: Path
+    build_code: Path
     tex: list[str | None]
 
     def change(self, path: Path) -> None:
@@ -28,20 +29,22 @@ class Toolchain(SimpleNamespace):
 
 @pytest.fixture()
 def toolchain(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Toolchain]:
-    """Point the toolchain fingerprint at editable copies of the templates, filter and setup.sh."""
+    """Point the toolchain fingerprint at editable copies of the templates, filter, setup.sh and build code."""
     root = tmp_path / "toolchain"
     (root / "templates").mkdir(parents=True)
     tc = Toolchain(
         templates=root / "templates" / "notes.sty",
         filter=root / "notes.lua",
         setup=root / "setup.sh",
+        build_code=root / "build.py",
         tex=["tlpdb-1"],
     )
-    for p in (tc.templates, tc.filter, tc.setup):
+    for p in (tc.templates, tc.filter, tc.setup, tc.build_code):
         p.write_text("v1\n")
     monkeypatch.setattr(build, "TEMPLATES", root / "templates")
     monkeypatch.setattr(build, "FILTER", tc.filter)
     monkeypatch.setattr(build, "SETUP_SCRIPT", tc.setup)
+    monkeypatch.setattr(build, "BUILD_CODE", (tc.build_code,))
     monkeypatch.setattr(build, "tex_installation_digest", lambda: tc.tex[0])
     build.toolchain_digest.cache_clear()
     yield tc
@@ -108,7 +111,7 @@ def test_stamp_without_warnings_forces_a_rebuild(tmp_path: Path, fake_tex: list[
     assert len(fake_tex) == 2
 
 
-@pytest.mark.parametrize("changed", ["templates", "filter", "setup"])
+@pytest.mark.parametrize("changed", ["templates", "filter", "setup", "build_code"])
 def test_a_toolchain_file_change_rebuilds_notes_and_cheatsheets(
     tmp_path: Path, fake_tex: list[Path], toolchain: Toolchain, changed: str
 ) -> None:
@@ -122,6 +125,41 @@ def test_a_toolchain_file_change_rebuilds_notes_and_cheatsheets(
     build.build_cheatsheet(paths, sheet)
 
     assert len(fake_tex) == 4
+
+
+def test_a_lower_overfull_tolerance_rebuilds_instead_of_replaying_old_warnings(
+    tmp_path: Path, fake_tex: list[Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = BuildPaths.from_dirs(tmp_path)
+    doc = make_doc(tmp_path)
+    monkeypatch.setattr(build, "OVERFULL_TOLERANCE_PT", 6.0)
+    assert build.build_pdf(paths, doc) == []  # ty: ignore[invalid-argument-type]
+
+    monkeypatch.setattr(build, "OVERFULL_TOLERANCE_PT", 1.0)
+    build.toolchain_digest.cache_clear()
+
+    assert build.build_pdf(paths, doc) == [WARNING]  # ty: ignore[invalid-argument-type]
+    assert len(fake_tex) == 2
+
+
+def test_changed_latexmk_options_rebuild(
+    tmp_path: Path, fake_tex: list[Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = BuildPaths.from_dirs(tmp_path)
+    doc = make_doc(tmp_path)
+    build.build_pdf(paths, doc)  # ty: ignore[invalid-argument-type]
+
+    monkeypatch.setattr(build, "LATEXMK_ARGS", (*build.LATEXMK_ARGS, "-shell-escape"))
+    build.toolchain_digest.cache_clear()
+    build.build_pdf(paths, doc)  # ty: ignore[invalid-argument-type]
+
+    assert len(fake_tex) == 2
+
+
+def test_the_real_fingerprint_covers_the_build_code() -> None:
+    names = {p.relative_to(build.ROOT).as_posix() for p in build.BUILD_CODE}
+    assert names == {"scripts/build.py", "scripts/notes_build/common.py"}
+    assert all(p.is_file() for p in build.BUILD_CODE)
 
 
 def test_a_different_tex_installation_rebuilds(

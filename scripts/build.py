@@ -124,9 +124,19 @@ def build_index(paths: BuildPaths, docs: list[Doc], jobs: int) -> dict:
 OVERFULL_RE = re.compile(r"Overfull \\[hv]box \(([\d.]+)pt too (?:wide|high)\)[^\n]*lines? (\d+)")
 OVERFULL_TOLERANCE_PT = 1.0
 LATEX_ERROR_LINES = 30
+LATEXMK_ARGS = (
+    "-xelatex",
+    "-g",  # The stamp also tracks the Git timestamp, invisible to latexmk.
+    "-interaction=nonstopmode",
+    "-halt-on-error",
+    "-file-line-error",
+)
 
 
 SETUP_SCRIPT = ROOT / "scripts" / "setup.sh"
+# Code that runs Pandoc and latexmk for a PDF and turns the log into warnings. The HTML and
+# site-data modules do not touch PDFs and stay out, so editing them keeps the cache.
+BUILD_CODE = (Path(__file__).resolve(), ROOT / "scripts" / "notes_build" / "common.py")
 
 
 def tex_installation_digest() -> str | None:
@@ -148,16 +158,21 @@ def toolchain_digest() -> str | None:
     """Fingerprint of every PDF input outside the document itself, or None to always rebuild.
 
     Covers the templates (styles, macros, fonts, courses.json), the Lua filter, the pinned
-    TinyTeX version and package list in setup.sh, and the installed TeX tree. The filter and
-    the templates mostly act through the generated .tex, which the stamp hashes as well;
-    hashing them directly also covers what LaTeX reads from TEXINPUTS at run time.
+    TinyTeX version and package list in setup.sh, the installed TeX tree, and the build code
+    with its latexmk options and warning rules: a stamp replays the warnings of its build, so
+    a changed rule (say, a lower overfull tolerance) must not reuse them. The filter and the
+    templates mostly act through the generated .tex, which the stamp hashes as well; hashing
+    them directly also covers what LaTeX reads from TEXINPUTS at run time.
     """
     tex = tex_installation_digest()
     if tex is None:
         return None
-    files = [p for p in sorted(TEMPLATES.glob("*")) if p.is_file()] + [FILTER, SETUP_SCRIPT]
+    files = [p for p in sorted(TEMPLATES.glob("*")) if p.is_file()]
+    files += [FILTER, SETUP_SCRIPT, *BUILD_CODE]
     parts = [f"{p.name}:{hashlib.sha1(p.read_bytes()).hexdigest()}" for p in files]
-    return hashlib.sha1("\n".join([*parts, f"tex:{tex}"]).encode()).hexdigest()
+    # The values as well as the files: tests and callers may change them without editing code.
+    rules = repr((LATEXMK_ARGS, OVERFULL_RE.pattern, OVERFULL_TOLERANCE_PT))
+    return hashlib.sha1("\n".join([*parts, f"tex:{tex}", f"rules:{rules}"]).encode()).hexdigest()
 
 
 def fresh_warnings(pdf_out: Path, stamp: Path, digest: str | None) -> list[str] | None:
@@ -205,16 +220,7 @@ def run_latexmk(
 ) -> tuple[subprocess.CompletedProcess[str], Path, str]:
     """Run latexmk with XeLaTeX and return the process, log path, and log text."""
     res = subprocess.run(
-        [
-            "latexmk",
-            "-xelatex",
-            "-g",  # The stamp also tracks the Git timestamp, invisible to latexmk.
-            "-interaction=nonstopmode",
-            "-halt-on-error",
-            "-file-line-error",
-            f"-outdir={out_dir}",
-            str(tex),
-        ],
+        ["latexmk", *LATEXMK_ARGS, f"-outdir={out_dir}", str(tex)],
         capture_output=True,
         text=True,
         env=env,

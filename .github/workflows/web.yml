@@ -1,12 +1,15 @@
 name: Web
 
 # Checks of the frontend (web/). Deploying is pages.yml, after "Build notes" has produced the data.
+# Every pull request runs this workflow, because branch protection requires "Lint, tests, build"
+# and "Browser E2E": a workflow skipped by a path filter would leave them pending forever. The
+# `changes` job decides whether the heavy jobs run; the two required checks are small result jobs
+# that pass when the change detection confirmed that nothing relevant changed.
 on:
   pull_request:
-    paths: ["web/**", "scripts/frontend-integrity/**", "scripts/verify.ts", "verify.ts", ".github/workflows/web.yml", ".github/actions/setup-web/**"]
   push:
     branches: [main]
-    paths: ["web/**", "scripts/frontend-integrity/**", "scripts/verify.ts", "verify.ts", ".github/workflows/web.yml", ".github/actions/setup-web/**"]
+    paths: ["web/**", "backend/**", "scripts/frontend-integrity/**", "scripts/verify.ts", "verify.ts", ".github/workflows/web.yml", ".github/actions/setup-web/**", ".github/actions/setup-playwright/**"]
   workflow_dispatch:
 
 permissions:
@@ -21,8 +24,46 @@ env:
   CI: 1
 
 jobs:
+  # Keep WEB_PATHS in step with the push paths above. Anything but a pull request runs everything.
+  changes:
+    name: Detect web changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      web: ${{ steps.diff.outputs.web }}
+    steps:
+      # The merge commit with full history (trees only) contains both the base and the PR head,
+      # for pull requests from forks too.
+      - uses: actions/checkout@v7
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+
+      - name: Compare the PR head with its merge base
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          WEB_PATHS: '^(web/|backend/|scripts/frontend-integrity/|scripts/verify\.ts$|verify\.ts$|\.github/workflows/web\.yml$|\.github/actions/setup-(web|playwright)/)'
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT" != pull_request ]]; then
+            echo "web=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # --no-renames lists both sides of a rename and needs no file contents.
+          files="$(git diff --no-renames --name-only "$BASE...$HEAD")"
+          printf '%s\n' "$files"
+          if grep -qE "$WEB_PATHS" <<< "$files"; then web=true; else web=false; fi
+          echo "web=$web" | tee -a "$GITHUB_OUTPUT"
+
   checks:
-    name: Lint, tests, build
+    name: Web lint, tests, build
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -53,6 +94,8 @@ jobs:
   # the config keeps fullyParallel off.
   e2e:
     name: Browser E2E (shard ${{ matrix.shard }}/3)
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -83,23 +126,49 @@ jobs:
             web/test-results/
           retention-days: 7
 
-  # Branch protection requires one check named "Browser E2E"; it passes only if every shard passed.
-  e2e-result:
-    name: Browser E2E
-    needs: e2e
+  # Branch protection requires the checks "Lint, tests, build" and "Browser E2E". Each passes only
+  # if its jobs passed (every shard for E2E), or if the change detection succeeded and found no
+  # web changes. A failed or cancelled detection fails them instead of letting a skip through.
+  checks-result:
+    name: Lint, tests, build
+    needs: [changes, checks]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: All shards passed
+      - name: Web checks passed or were not needed
         env:
+          CHANGES: ${{ needs.changes.result }}
+          WEB: ${{ needs.changes.outputs.web }}
+          RESULT: ${{ needs.checks.result }}
+        run: |
+          echo "change detection: $CHANGES, web changes: $WEB, checks: $RESULT"
+          if [[ "$CHANGES" != success ]]; then exit 1; fi
+          if [[ "$WEB" == false ]]; then exit 0; fi
+          [[ "$WEB" == true && "$RESULT" == success ]]
+
+  e2e-result:
+    name: Browser E2E
+    needs: [changes, e2e]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: All shards passed or were not needed
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          WEB: ${{ needs.changes.outputs.web }}
           RESULT: ${{ needs.e2e.result }}
         run: |
-          echo "Browser E2E shards: $RESULT"
-          [[ "$RESULT" == success ]]
+          echo "change detection: $CHANGES, web changes: $WEB, e2e: $RESULT"
+          if [[ "$CHANGES" != success ]]; then exit 1; fi
+          if [[ "$WEB" == false ]]; then exit 0; fi
+          [[ "$WEB" == true && "$RESULT" == success ]]
 
   contests-e2e:
     name: Contests E2E (eJudge ${{ matrix.version }})
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
