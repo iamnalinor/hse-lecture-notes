@@ -43,6 +43,13 @@ def test_warning_fails_unless_marked(tmp_path: Path):
     assert res.errors == []
 
 
+def test_stale_warns_mark_is_an_error(tmp_path: Path):
+    path = note(tmp_path, ('{.c warns="нарочно"}', PROGRAM))
+    res = check_c.check([path])
+    assert len(res.errors) == 1
+    assert res.errors[0].startswith(f"{path}:3: ERROR:"), res.errors
+
+
 def test_gnu_extensions_are_not_c17(tmp_path: Path):
     code = "int x = 0b101;\n"
     assert check_c.check([note(tmp_path, ("c", code))]).errors

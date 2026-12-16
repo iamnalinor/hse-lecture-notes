@@ -7,7 +7,7 @@ A ```c block must be a complete translation unit. Fence attributes (context/mark
   fragment="headers"   prepend the standard headers (declarations, functions);
   fragment="main"      also put the code into the body of int main(void) (statements);
   std="c23"        compile as C23 instead of C17;
-  warns="reason"   warnings are the point of the example, only errors fail;
+  warns="reason"   warnings are the point of the example: they must appear, only errors fail;
   nocompile="reason"  pseudo-code or a fragment that relies on the text; not compiled.
 """
 
@@ -146,6 +146,8 @@ def compile_block(block: Block, gcc: str) -> str | None:
         [gcc, *flags, "-x", "c", "-"], input=source, capture_output=True, text=True, check=False
     )
     if proc.returncode == 0:
+        if "warns" in block.attrs and "warning:" not in proc.stderr:
+            return f"{block.path}:{block.line}: ERROR: stale warns mark: the block compiles cleanly, remove the attribute"
         return None
 
     def note_line(m: re.Match[str]) -> str:
