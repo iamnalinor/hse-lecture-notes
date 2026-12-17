@@ -6,9 +6,12 @@ uv run scripts/lint.py --strict  # Treat warnings as errors.
 """
 
 import argparse
+import dataclasses
+import datetime as dt
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import curriculum
@@ -18,8 +21,15 @@ from lint_common import Report
 from lint_notes import lint_notes
 from lint_prep import lint_prep
 from lint_reference import lint_program, lint_theory
-from notes_build.common import CONFIG, ROOT, BuildError, BuildPaths, discover
+from notes_build.common import CONFIG, ROOT, BuildError, BuildPaths, Doc, discover, discover_extra
 from notes_build.legal import lint_legal
+
+
+def extra_config(cfg: dict[str, Any], doc: Doc) -> dict[str, Any]:
+    """Course config for a note outside the catalog: its course has no schedule and keeps practice."""
+    date = dt.date.fromisoformat(str(doc.meta.get("date")))
+    course = {"name": doc.meta.get("course_name"), "weekday": date.weekday(), "has_practice": True}
+    return {**cfg, "courses": {**cfg["courses"], doc.course: course}}
 
 
 def main() -> int:
@@ -33,7 +43,9 @@ def main() -> int:
     cfg = json.loads(CONFIG.read_text(encoding="utf-8"))
     rep = Report()
     try:
-        docs = discover(paths.src)
+        # Extra notes are linted as notes: their labels join the index only for this run.
+        extra = [dataclasses.replace(d, kind="notes") for d in discover_extra(paths.src)]
+        docs = [*discover(paths.src), *extra]
         index = build_index(paths, docs, 8)
     except BuildError as e:
         print(f"ERROR: {e}")
@@ -48,7 +60,9 @@ def main() -> int:
     for d in docs:
         if wanted and d.path.resolve() not in wanted:
             continue
-        if d.kind == "notes":
+        if d in extra:
+            lint_notes(d.path, d.rel, extra_config(cfg, d), labels, rep)
+        elif d.kind == "notes":
             lint_notes(d.path, d.rel, cfg, labels, rep)
         elif d.kind == "prep":
             lint_prep(d.path, d.rel, cfg, labels, rep, src=paths.src)

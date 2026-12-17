@@ -135,14 +135,9 @@ const pageData = (queryClient: QueryClient) => {
     },
     extra: async ({ params }: LoaderFunctionArgs) => {
       const { course, docId } = params;
-      if (course === undefined || docId === undefined) {
-        return null;
-      }
-      const scope = `${EXTRA_SCOPE}/${course}`;
-      return await settle(
-        queryClient.query(docMetaQuery(scope, docId)),
-        queryClient.query(fragmentQuery(scope, docId)),
-      );
+      return course === undefined || docId === undefined
+        ? null
+        : await doc(`${EXTRA_SCOPE}/${course}`, docId);
     },
     home: async () => {
       // The study plan is optional and its section already owns the query. A delayed

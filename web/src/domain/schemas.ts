@@ -203,7 +203,7 @@ export const DocMetaSchema = z
   })
   .transform(({ course_name: courseName, date_ru: dateRu, ...rest }) => ({
     ...rest,
-    courseName,
+    ...(courseName !== undefined && { courseName }),
     dateRu,
   }));
 export type DocMeta = z.infer<typeof DocMetaSchema>;

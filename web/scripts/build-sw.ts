@@ -18,6 +18,7 @@ import {
   type OfflineDocKind,
   type OfflineManifest,
 } from "../src/domain/offline.ts";
+import { EXTRA_SCOPE } from "../src/domain/paths.ts";
 import { formatSize } from "../src/domain/text.ts";
 
 const DIST = fileURLToPath(new URL("../dist/", import.meta.url));
@@ -50,6 +51,8 @@ const allFiles = async (): Promise<string[]> => {
       (file) =>
         !SKIPPED.has(file) &&
         !file.startsWith("bj/") &&
+        // Notes outside the catalog are opened by a direct link only, never offline.
+        !file.startsWith(`data/${EXTRA_SCOPE}/`) &&
         !file.startsWith("pdf/") &&
         !file.startsWith("og/"),
     )

@@ -262,7 +262,7 @@ it("opens a note outside the course catalog by its direct link", async () => {
 
   expect(await screen.findByText("Линия не обязана быть прямой.")).toBeInTheDocument();
   expect(screen.getByRole("heading", { level: 1, name: "Семь красных линий" })).toBeInTheDocument();
-  expect(fetch).toHaveBeenCalledWith(
+  expect(fetch.mock.calls.map(([url]) => url)).toContainEqual(
     expect.stringContaining("/extra/vvpi/04_dec16_seminar/meta.json"),
   );
 });
