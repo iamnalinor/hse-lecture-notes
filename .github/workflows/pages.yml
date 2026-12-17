@@ -53,7 +53,7 @@ jobs:
             { echo "::error::Selected source $EVENT_SOURCE has been superseded by main $current"; exit 1; }
           notes="$NOTES_EVENT"
           if [[ -z "$notes" ]]; then
-            notes="$(gh run list -R "$repo" --workflow build.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
+            notes="$(gh run list -R "$repo" --workflow build.yml --branch main --commit "$EVENT_SOURCE" --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
           fi
           [[ "$notes" =~ ^[0-9]+$ ]]
           notes_sha="$(gh api "repos/$repo/actions/runs/$notes" --jq '
@@ -62,8 +62,9 @@ jobs:
               .conclusion == "success") | .head_sha')"
           [[ "$notes_sha" =~ ^[0-9a-f]{40}$ ]] ||
             { echo "::error::Notes run $notes is not a successful Build notes run from main"; exit 1; }
-          if [[ -n "$NOTES_EVENT" && "$notes_sha" != "$EVENT_SOURCE" ]]; then
-            echo "::error::Triggered notes SHA $notes_sha does not match checkout $EVENT_SOURCE"
+          # Code and notes always come from the same commit, for manual runs as well.
+          if [[ "$notes_sha" != "$EVENT_SOURCE" ]]; then
+            echo "::error::Notes run $notes built $notes_sha, not the checkout $EVENT_SOURCE"
             exit 1
           fi
           {
@@ -132,12 +133,12 @@ jobs:
         working-directory: web
         env:
           BASE_PATH: ${{ steps.pages.outputs.base_path }}/
-          VITE_CHAT_API_URL: ${{ vars.VITE_CHAT_API_URL }}
-          VITE_TURNSTILE_SITE_KEY: ${{ vars.VITE_TURNSTILE_SITE_KEY }}
-          VITE_TELEGRAM_CLIENT_ID: ${{ vars.VITE_TELEGRAM_CLIENT_ID }}
           FRONTEND_BJ_BUNDLE: ${{ runner.temp }}/better-judge.sigstore.jsonl
           FRONTEND_BUILD_INFO: ${{ runner.temp }}/build-info.json
-        run: bun run scripts/validate-chat-config.ts && bun run build
+        # Public values come from the commit, not from repository variables (web/deploy.env).
+        run: |
+          set -a; . ./deploy.env; set +a
+          bun run scripts/validate-chat-config.ts && bun run build
 
       - uses: actions/upload-artifact@v7
         with:
@@ -164,7 +165,12 @@ jobs:
 
       - name: Confirm the transferred build matches its checksums
         working-directory: dist
-        run: sha256sum --check --strict --quiet SHA256SUMS
+        run: |
+          sha256sum --check --strict --quiet SHA256SUMS
+          # The list must name every deployed file: an unlisted file would be served unverified.
+          diff <(cut -c67- SHA256SUMS | LC_ALL=C sort) \
+            <(find . -type f ! -path ./SHA256SUMS -printf '%P\n' | LC_ALL=C sort) ||
+            { echo "::error::Deployed files differ from SHA256SUMS"; exit 1; }
 
       - uses: actions/attest@v4
         id: attest

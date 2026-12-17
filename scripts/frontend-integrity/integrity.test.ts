@@ -67,8 +67,8 @@ test("seals the final dist, including fragments, worker, sandbox and compressed 
     const list = await Bun.file(join(dir, "SHA256SUMS")).text();
     const entries = parseChecksums(list);
     expect(entries.has("SHA256SUMS")).toBe(false);
-    expect(entries.has("notes.pdf")).toBe(false);
     for (const file of [
+      "notes.pdf",
       "assets/worker.js",
       "bj/runner/part.gz",
       "bj/curl/libcurl.wasm",
@@ -99,11 +99,50 @@ test("seals the final dist, including fragments, worker, sandbox and compressed 
   });
 });
 
-test("refuses an unclassified output instead of dropping possible code", async () => {
+test("seals every output, including files that are not code by extension", async () => {
   await withBuild(async (dir) => {
-    await mkdir(join(dir, "unexpected"));
-    await Bun.write(join(dir, "unexpected/module"), "export default 42");
-    await expect(writeChecksums(dir)).rejects.toThrow("unexpected/module");
+    for (const file of ["unexpected/module", "fig/a.svg", "sitemap.xml", "data/x.json", "a.md"]) {
+      await Bun.write(join(dir, file), "<svg></svg>");
+    }
+    await writeChecksums(dir);
+    const entries = parseChecksums(await Bun.file(join(dir, "SHA256SUMS")).text());
+    for (const file of ["unexpected/module", "fig/a.svg", "sitemap.xml", "data/x.json", "a.md"]) {
+      expect(entries.has(file)).toBe(true);
+    }
+  });
+});
+
+test("refuses SVG and XML that a browser would run as a document with scripts", async () => {
+  for (const [file, contents] of [
+    ["fig/a.svg", '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'],
+    ["fig/b.svg", '<svg><SCRIPT href="x.js"/></svg>'],
+    ["fig/c.svg", '<svg><foreignObject><div/></foreignObject></svg>'],
+    ["fig/d.svg", '<svg><rect onload="alert(1)"/></svg>'],
+    ["fig/e.svg", '<svg><a href="javascript:alert(1)"><text>x</text></a></svg>'],
+    ["fig/f.svg", '<svg><image href="https://example.com/x.png"/></svg>'],
+    ["fig/g.svg", '<svg><use xlink:href="//example.com/s.svg#a"/></svg>'],
+    ["fig/h.svg", '<!DOCTYPE svg [<!ENTITY x "y">]><svg/>'],
+    ["page.xml", '<html xmlns="http://www.w3.org/1999/xhtml"><body/></html>'],
+    ["page.xml", '<?xml-stylesheet href="x.xsl" type="text/xsl"?><urlset/>'],
+  ] as const) {
+    await withBuild(async (dir) => {
+      await Bun.write(join(dir, file), contents);
+      await expect(writeChecksums(dir)).rejects.toThrow(file);
+    });
+  }
+});
+
+test("accepts ordinary TikZ output with local references", async () => {
+  await withBuild(async (dir) => {
+    await Bun.write(
+      join(dir, "fig/ok.svg"),
+      '<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><defs><path id="g1" d="M0 0"/></defs><use xlink:href="#g1"/></svg>',
+    );
+    await Bun.write(
+      join(dir, "sitemap.xml"),
+      '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://hse.nalinor.dev/</loc></url></urlset>',
+    );
+    await writeChecksums(dir);
   });
 });
 
