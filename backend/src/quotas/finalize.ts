@@ -1,4 +1,5 @@
 import { finishAssistantMessageStatement, touchThreadOnFinishStatement } from "../chat/thread-repo";
+import { runErrorMessage } from "../chat/run-error";
 import type { TrackedD1 } from "../db";
 import { estimateUncertainRoundCostMicros, modelPricing, type ModelPricing } from "../pricing";
 import { settleRunStatements } from "./budget-repo";
@@ -58,6 +59,24 @@ export async function finalizeRunAtomic(db: TrackedD1, input: FinalizeRunInput):
     markRunFinishedStatement(db, match, input, nowMs),
   ]);
   return result.at(-1)?.meta.changes === 1;
+}
+
+/** Closes a run whose model call never started (its object restarted before the alarm): nothing is charged. */
+export async function abandonUnstartedRun(
+  db: TrackedD1,
+  runId: string,
+  nowMs = Date.now(),
+): Promise<boolean> {
+  return finalizeRunAtomic(db, {
+    runId,
+    finalStatus: "error",
+    messageStatus: "error",
+    errorCode: "run_not_started",
+    errorMessage: runErrorMessage("run_not_started", false),
+    actualCostMicros: 0,
+    isCostUncertain: false,
+    nowMs,
+  });
 }
 
 export async function sweepExpiredRuns(db: TrackedD1, nowMs: number): Promise<number> {
