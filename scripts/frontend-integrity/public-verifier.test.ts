@@ -153,6 +153,8 @@ test("rereads the HTML entry points and a random 10-15% of cached files in full"
 	const second = rereadSample(checks, previous, random, now);
 	expect([...second].sort()).not.toEqual([...first].sort());
 	expect(rereadSample(checks, {}, random, now).size).toBe(0);
+	const capped = rereadSample(checks, previous, random, now, 8 * 5);
+	expect([...capped].filter((path) => path.startsWith("/data/")).length).toBe(5);
 });
 
 test("re-downloads on a dubious 304 and detects bytes that no longer match", async () => {

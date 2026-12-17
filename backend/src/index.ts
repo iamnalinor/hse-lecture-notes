@@ -1,6 +1,7 @@
 import type { Env } from "./types";
 
 import { HomeworkSync, HOMEWORK_CRON } from "./aiya/runner";
+import { dispatchFrontendVerification, frontendVerificationBadge } from "./frontend-verification";
 import { ALLOWANCE_COOKIE_PATH } from "./allowance-cookie";
 import { handleAllowance } from "./allowance-route";
 import { handleTelegramLogin, resolveBrowserToken, verifyActiveSession } from "./auth";
@@ -123,14 +124,20 @@ function configurationError(env: Env): string | null {
 }
 
 export default {
-  async scheduled(
-    controller: ScheduledController,
-    env: Env,
-    ctx: ExecutionContext,
-  ): Promise<void> {
+  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     if (controller.cron === HOMEWORK_CRON) {
       const ns = env.HOMEWORK_SYNC;
       ctx.waitUntil(ns.get(ns.idFromName("aiya")).poll(controller.scheduledTime));
+      ctx.waitUntil(
+        dispatchFrontendVerification(env.FRONTEND_VERIFY_TOKEN, fetch).then(
+          (result) => {
+            if (result === "no token") logEvent("warn", "frontend_verify_dispatch", { result });
+          },
+          (error: unknown) => {
+            logEvent("error", "frontend_verify_dispatch", { message: String(error) });
+          },
+        ),
+      );
       return;
     }
     if (controller.cron !== "17 3 * * *") return;
@@ -172,6 +179,22 @@ export default {
     // Health check
     if (url.pathname === "/v1/health" && request.method === "GET") {
       return jsonResponse(200, { ok: true, service: "hse-lecture-notes-api" }, { allowedOrigin });
+    }
+
+    // Public status of the frontend verification for the README badge (via shields.io).
+    if (url.pathname === "/v1/frontend-verification" && request.method === "GET") {
+      const cached = await caches.default.match(request);
+      if (cached) return cached;
+      const badge = await frontendVerificationBadge(env.FRONTEND_VERIFY_TOKEN, fetch).catch(
+        (error: unknown) => {
+          logEvent("warn", "frontend_verify_badge", { message: String(error) });
+          return { schemaVersion: 1, label: "сайт", message: "нет данных", color: "lightgrey" };
+        },
+      );
+      const response = jsonResponse(200, badge, { allowedOrigin });
+      response.headers.set("Cache-Control", "public, max-age=60");
+      ctx.waitUntil(caches.default.put(request, response.clone()));
+      return response;
     }
 
     // Enforce Origin on mutating endpoints when browser sends Origin header
