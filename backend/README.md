@@ -225,3 +225,9 @@ bunx wrangler vectorize list-metadata-index hse-course-blocks
 ```
 
 After the metadata indexes are ready, apply D1 migrations and run `uv run python scripts/export_search_index.py --sync-remote` from the repository root. D1 and FTS cover the full corpus. The sync log reports how many blocks are intentionally full-text only in `fts_only_blocks` and how many eligible vectors exceed the budget in `vectorize_omitted`. To require semantic coverage of every eligible block, run `uv run python scripts/export_search_index.py --dry-run --fail-on-vectorize-overflow`. The exporter reconciles the dedicated Vectorize index against the highest-priority 4,800 block IDs and waits for each mutation to be processed. Run one sync at a time. If a run fails, rerun the same command. After a successful main-branch notes build, Pages and the Sync chat search index workflow run independently. A failed index sync can be rerun without republishing the notes. The sync uses the newest successful main build and shares a queued D1 writer lock with the Worker deployment.
+
+## Frontend verification cron
+
+GitHub's own `schedule` trigger fires hours late, so the five-minute cron (`HOMEWORK_CRON`) also dispatches `.github/workflows/verify-frontend-deploy.yml` on `main` (`src/frontend-verification.ts`). It skips the dispatch while a run is already queued. The optional secret `FRONTEND_VERIFY_TOKEN` is a fine-grained GitHub token for `iamnalinor/hse-lecture-notes` only, with Actions: read and write; without it the cron logs `frontend_verify_dispatch` with `no token` and does nothing.
+
+`GET /v1/frontend-verification` returns a [shields.io endpoint badge](https://shields.io/badges/endpoint-badge) for the README: the conclusion and age of the latest completed verification run, orange after 20 minutes without one. The response is cached for 60 seconds.
