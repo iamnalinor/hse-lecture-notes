@@ -18,7 +18,6 @@ import {
   type OfflineDocKind,
   type OfflineManifest,
 } from "../src/domain/offline.ts";
-import { EXTRA_SCOPE } from "../src/domain/paths.ts";
 import { formatSize } from "../src/domain/text.ts";
 
 const DIST = fileURLToPath(new URL("../dist/", import.meta.url));
@@ -35,8 +34,9 @@ const SKIPPED = new Set([
   "version.json",
   MANIFEST_PATH,
 ]);
-// data/<course>/<doc>/… (a lecture, the theory, the program, a prep)
-const DOC_FILE = /^data\/(?<course>[^/]+)\/(?<doc>[^/]+)\/.+$/u;
+// data/<course>/<doc>/… (a lecture, the theory, the program, a prep); a note outside the catalog
+// lives in data/extra/<course>/<doc>/, and `extra/<course>` is its course, as in its page path.
+const DOC_FILE = /^data\/(?<course>extra\/[^/]+|[^/]+)\/(?<doc>[^/]+)\/.+$/u;
 
 const encode = (text: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(text);
 
@@ -51,8 +51,6 @@ const allFiles = async (): Promise<string[]> => {
       (file) =>
         !SKIPPED.has(file) &&
         !file.startsWith("bj/") &&
-        // Notes outside the catalog are opened by a direct link only, never offline.
-        !file.startsWith(`data/${EXTRA_SCOPE}/`) &&
         !file.startsWith("pdf/") &&
         !file.startsWith("og/"),
     )

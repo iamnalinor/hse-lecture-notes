@@ -40,7 +40,7 @@ function refEntry(r: BlockRefRow) {
 /** An id that is not already `block:...` may be an anchor label or a `/course/doc#anchor` link. */
 async function resolveBlockId(ctx: ToolExecutionContext, id: string): Promise<string> {
   if (id.startsWith("block:")) return id;
-  const source = /^\/([^/#]+)(?:\/([^/#]+))?#(.+)$/u.exec(id);
+  const source = /^\/((?:extra\/)?[^/#]+)(?:\/([^/#]+))?#(.+)$/u.exec(id);
   const course = source?.[1] ?? ctx.currentCourse;
   const doc = source?.[2] ?? null;
   const resolved = await findBlockIdByAnchor(

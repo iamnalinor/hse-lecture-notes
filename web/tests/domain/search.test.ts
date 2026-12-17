@@ -120,6 +120,20 @@ describe("search", () => {
   it("ignores an empty query", () => {
     expect(search(ENTRIES, LABELS, "  ")).toStrictEqual([]);
   });
+
+  it("names the course of a note outside the catalog from its entry", () => {
+    const extra = prepareIndex([
+      {
+        ...entry("rem:lec04:lines", "Семь красных линий", "Линии перпендикулярны."),
+        course: "extra/vvpi",
+        course_name: "Введение в программную инженерию",
+        doc: "04_dec16_seminar",
+      },
+    ]);
+    expect(search(extra, {}, "линий")).toMatchObject([
+      { course: "extra/vvpi", courseName: "Введение в программную инженерию" },
+    ]);
+  });
 });
 
 describe("snippetOf", () => {

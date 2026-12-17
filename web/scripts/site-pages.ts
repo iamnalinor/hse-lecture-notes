@@ -9,7 +9,7 @@ import {
   courseDocTitle,
 } from "../src/domain/course-docs.ts";
 import { LEGAL_CRUMB, LEGAL_DESCRIPTION, LEGAL_SCOPE, LEGAL_TITLE } from "../src/domain/legal.ts";
-import { pdfFile } from "../src/domain/paths.ts";
+import { EXTRA_SCOPE, pdfFile } from "../src/domain/paths.ts";
 import { isPrepId, prepDescription, prepGoal } from "../src/domain/preps.ts";
 
 export type CourseContents = {
@@ -221,3 +221,32 @@ export const legalPages = (
     ? []
     : [{ ...hub, created: oldest(children), modified: newest(children) }, ...children];
 };
+
+/** A note outside the course catalog (`extra/<course>/<docId>.md`), read from its `meta.json`. */
+export type ExtraDoc = {
+  readonly course: string;
+  readonly courseName: string;
+  readonly docId: string;
+  readonly lecture: number;
+  readonly title: string;
+};
+
+/** Pages of the notes outside the catalog: no hub, no course page, reachable by their own links. */
+export const extraPages = (
+  docs: readonly ExtraDoc[],
+  dates: ReadonlyMap<string, SourceDates>,
+): SitePage[] =>
+  docs.map(({ course, courseName, docId, lecture, title }) =>
+    withDates(dates, {
+      cover: { note: courseName, title },
+      crumbs: [],
+      description: `${courseName}: ${title}`,
+      image: "site",
+      keywords: pageKeywords(courseName, title, `семинар ${String(lecture)}`),
+      name: `${courseName}: ${title}`,
+      pdf: undefined,
+      route: `${EXTRA_SCOPE}/${course}/${docId}`,
+      searchTitle: title,
+      source: `${EXTRA_SCOPE}/${course}/${docId}.md`,
+    }),
+  );

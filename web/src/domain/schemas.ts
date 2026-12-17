@@ -212,6 +212,8 @@ export type DocMeta = z.infer<typeof DocMetaSchema>;
 const SearchEntrySchema = z.object({
   anchor: z.string(),
   course: z.string(),
+  /** Only for a note outside the catalog (`course` is `extra/<course>`): its course has no catalog entry. */
+  course_name: z.string().exactOptional(),
   doc: z.string(),
   excerpt: z.string().exactOptional(),
   heading: z.string(),

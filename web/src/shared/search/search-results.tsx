@@ -55,7 +55,7 @@ const placeOf = (hit: SearchHit, catalog: Catalog | undefined): string => {
     const title = findLegalDoc(catalog?.legal, hit.doc)?.shortTitle ?? hit.doc;
     return `${LEGAL_CRUMB} ·\u{A0}${title}`;
   }
-  const course = findCourse(hit.course)?.short ?? hit.course;
+  const course = hit.courseName ?? findCourse(hit.course)?.short ?? hit.course;
   return `${course} ·\u{A0}${docLabel(hit, catalog)}`;
 };
 

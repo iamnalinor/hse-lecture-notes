@@ -41,7 +41,7 @@ def test_build_all_uses_its_own_source_and_output(demo: Path, tmp_path: Path) ->
     assert not (other / "build").exists()
 
 
-def test_extra_notes_get_page_data_but_stay_out_of_the_catalog(demo: Path, tmp_path: Path) -> None:
+def test_extra_notes_are_searchable_but_stay_out_of_the_catalog(demo: Path, tmp_path: Path) -> None:
     src = tmp_path / "src"
     shutil.copytree(demo, src)
     note = src / "extra" / "vvpi" / "04_dec16_seminar.md"
@@ -68,5 +68,11 @@ def test_extra_notes_get_page_data_but_stay_out_of_the_catalog(demo: Path, tmp_p
         4,
     )
     assert 'href="#rem:lec04:lines"' in (page / "fragment.html").read_text(encoding="utf-8")
-    for listing in ("courses.json", "search.json", "index.json"):
+    for listing in ("courses.json", "index.json"):
         assert "vvpi" not in (site / listing).read_text(encoding="utf-8"), listing
+    search = json.loads((site / "search.json").read_text(encoding="utf-8"))
+    found = [e for e in search if e["doc"] == "04_dec16_seminar"]
+    assert found
+    assert {(e["course"], e["course_name"]) for e in found} == {
+        ("extra/vvpi", "Введение в программную инженерию")
+    }

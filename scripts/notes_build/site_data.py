@@ -6,7 +6,15 @@ from pathlib import Path
 import curriculum
 from site_search import legal_search_entries, search_entries
 
-from .common import CONFIG, BuildError, BuildPaths, find_cheatsheets, katex_macros, write_json
+from .common import (
+    CONFIG,
+    EXTRA_SCOPE,
+    BuildError,
+    BuildPaths,
+    find_cheatsheets,
+    katex_macros,
+    write_json,
+)
 from .legal import LEGAL_SCOPE, legal_catalog_data
 
 HIGHLIGHT_DAYS = 14
@@ -54,8 +62,12 @@ def prep_entries(src: Path, metas: list[dict]) -> dict[str, list[dict]]:
 def search_index(site: Path, metas: list[dict], legal_catalog: dict | None = None) -> list[dict]:
     entries = []
     for m in sorted(metas, key=lambda m: (m["course"], m["kind"], m["lecture"], m["week_id"])):
-        fragment = (site / m["course"] / m["week_id"] / "fragment.html").read_text(encoding="utf-8")
-        entries += search_entries(m["course"], m["week_id"], m["lecture"], fragment)
+        # An extra note's page lives under `extra/<course>/`, which is also its course in a hit's path.
+        extra = m["kind"] == EXTRA_SCOPE
+        course = f"{EXTRA_SCOPE}/{m['course']}" if extra else m["course"]
+        fragment = (site / course / m["week_id"] / "fragment.html").read_text(encoding="utf-8")
+        found = search_entries(course, m["week_id"], m["lecture"], fragment)
+        entries += [e | {"course_name": m["course_name"]} for e in found] if extra else found
     for doc in (legal_catalog or {}).get("documents", []):
         frag_path = site / LEGAL_SCOPE / doc["slug"] / "fragment.html"
         if frag_path.exists():

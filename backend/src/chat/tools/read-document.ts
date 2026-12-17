@@ -20,9 +20,8 @@ export const READ_DOCUMENT_TOOL: CodexFunctionTool = {
     properties: {
       course: {
         type: "string",
-        enum: ["algebra", "calculus", "discrete", "aiya", "legal"],
         description:
-          "Код курса или раздела: calculus — математический анализ (матан), algebra — алгебра, discrete — дискретная математика, aiya — алгоритмы, legal — официальные документы ВШЭ.",
+          "Код курса или раздела: calculus — математический анализ (матан), algebra — алгебра, discrete — дискретная математика, aiya — алгоритмы, legal — официальные документы ВШЭ; конспект вне курсов — extra/<курс> из его ref (например, extra/vvpi).",
       },
       doc_id: { type: "string", description: "ID документа (например, 07_oct16_primes_fta)." },
       section_id: { type: "string", description: "Опциональный ID раздела внутри документа." },

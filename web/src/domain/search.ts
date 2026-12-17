@@ -12,6 +12,7 @@ export type SnippetPart = { readonly kind: "mark" | "math" | "text"; readonly va
 export type SearchHit = {
   readonly anchor: string;
   readonly course: string;
+  readonly courseName?: string;
   readonly doc: string;
   readonly heading: string;
   readonly lecture: number;
@@ -163,6 +164,7 @@ const entryHit = (entry: PreparedEntry, terms: readonly string[]): SearchHit => 
   return {
     anchor: entry.anchor,
     course: entry.course,
+    ...(entry.course_name !== undefined && { courseName: entry.course_name }),
     doc: entry.doc,
     heading: entry.heading,
     lecture: entry.lecture,

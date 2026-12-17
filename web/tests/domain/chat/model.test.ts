@@ -14,6 +14,10 @@ describe("chat domain helpers", () => {
   it("distinguishes home, course and material contexts", () => {
     expect(parseDocContext("/")).toEqual({ course: "", docId: "" });
     expect(parseDocContext("/legal")).toEqual({ course: "legal", docId: "" });
+    expect(parseDocContext("/extra/vvpi/04_dec16_seminar/")).toEqual({
+      course: "extra/vvpi",
+      docId: "04_dec16_seminar",
+    });
     expect(parseDocContext("/legal/popatkus")).toEqual({ course: "legal", docId: "popatkus" });
     expect(parseDocContext("/legal/popatkus/extra")).toEqual({ course: "", docId: "" });
     expect(parseDocContext("/discrete")).toEqual({ course: "discrete", docId: "" });

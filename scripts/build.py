@@ -419,10 +419,9 @@ def build_all(args: argparse.Namespace, failures: list[str]) -> list[str]:
         legal_metas = run_parallel(
             "HTML", partial(build_legal_html, paths), legal_targets, args.jobs, failures
         )
-        # Not passed on: extra notes stay out of the catalog and the search index.
-        run_parallel("HTML", partial(build_html, paths), extra_targets, args.jobs, failures)
+        extra_metas = run_parallel("HTML", partial(build_html, paths), extra_targets, args.jobs, failures)
         if not args.only:
-            write_site_data(paths, index, metas, legal_metas)
+            write_site_data(paths, index, [*metas, *extra_metas], legal_metas)
     return warnings
 
 

@@ -36,12 +36,14 @@ import {
   snippet,
 } from "../src/domain/seo.ts";
 import { protectFragments, readProtectedShells } from "./content-security-policy.ts";
+import { readExtraDocs } from "./extra-docs.ts";
 import { inlineEntryScript } from "./inline-entry.ts";
 import { commonCovers, documentCovers } from "./og/common.ts";
 import { renderCards } from "./og/render.ts";
 import {
   type CourseContents,
   coursePages,
+  extraPages,
   legalPages,
   newest,
   oldest,
@@ -72,6 +74,7 @@ const gitDates = (): Map<string, SourceDates> => {
     "prep",
     "program",
     "legal",
+    "extra",
   );
   // Newest commit first: the first date seen is the last change, the last one seen is the creation.
   for (const commit of log.split("\0").slice(1)) {
@@ -282,6 +285,8 @@ const markdownOf = async (page: SitePage, children: readonly SitePage[]): Promis
   ].join("\n");
 };
 
+const extra = extraPages(await readExtraDocs(dist), sourceDates);
+
 const legalSection = legalPages(catalog, sourceDates);
 const sections: LlmsSection[] = [
   ...COURSES.map((course) => ({
@@ -290,10 +295,13 @@ const sections: LlmsSection[] = [
   })),
   ...(legalSection.length > 0 ? [{ pages: legalSection, title: LEGAL_TITLE }] : []),
 ];
-const pages = sections.flatMap((section) => section.pages);
+const pages = [...sections.flatMap((section) => section.pages), ...extra];
 await renderCards([...commonCovers(dist), ...documentCovers(pages, dist)]);
 const site: SitePage = { ...home, created: oldest(pages), modified: newest(pages) };
-const llms = llmsTxt(home.description, sections);
+const llms = llmsTxt(home.description, [
+  ...sections,
+  ...(extra.length > 0 ? [{ pages: extra, title: "Другие конспекты" }] : []),
+]);
 await Promise.all([
   (async () => {
     // The home page lists the course pages and legal section. Each hub lists its documents.
@@ -321,6 +329,10 @@ await Promise.all([
         await markdownOf(page, page === coursePage ? children : []),
       );
     }
+  }),
+  ...extra.map(async (page) => {
+    await Bun.write(new URL(`${page.route}/index.html`, dist), await render(page));
+    await Bun.write(new URL(`${page.route}.md`, dist), await markdownOf(page, []));
   }),
   Bun.write(new URL("sitemap.xml", dist), sitemapXml([site, ...pages])),
   Bun.write(new URL("robots.txt", dist), robotsTxt()),
