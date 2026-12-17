@@ -3,6 +3,7 @@ course: aiya
 lecture: 5
 date: 2026-12-07
 title: Расширение целых типов. Операторы C
+synced: [lecture, seminars]
 ---
 
 # Контекст
