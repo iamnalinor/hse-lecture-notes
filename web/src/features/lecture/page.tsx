@@ -7,13 +7,9 @@ import { useDocMeta, useFragment } from "#web/api/queries.ts";
 import { notFound, useCourse } from "#web/api/use-course.ts";
 import { neighbours, resolveLecture } from "#web/domain/lectures.ts";
 import { paths } from "#web/domain/paths.ts";
-import { sectionNumbers } from "#web/domain/sections.ts";
-import { readingMinutes } from "#web/domain/text.ts";
-import { FragmentView } from "#web/shared/reader/fragment-view.tsx";
+import { NoteLayout } from "#web/shared/reader/note-layout.tsx";
 import { useScrollToHash } from "#web/shared/reader/use-scroll-to-hash.ts";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
-import { DocToc } from "#web/shared/ui/toc/document.tsx";
-import { TocSheet } from "#web/shared/ui/toc/sheet.tsx";
 
 import { LectureHeader } from "./header.tsx";
 import { PrevNext } from "./prev-next.tsx";
@@ -49,15 +45,12 @@ const LecturePage = ({ entry, info, lectures }: LectureProps) => {
   useDocumentTitle(meta.title);
   useScrollToHash();
 
-  const minutes = readingMinutes(html);
-  const caption = "Содержание";
-
   return (
-    <div className="ai-grid mx-auto grid max-w-[1240px] justify-center gap-14 px-4 min-[1100px]:grid-cols-[230px_minmax(0,860px)] sm:px-8">
-      <div className="ai-toc sticky top-6 hidden max-h-[calc(100vh-3rem)] self-start overflow-y-auto pt-14 min-[1100px]:block">
-        <DocToc caption={caption} minutes={minutes} toc={meta.toc} />
-      </div>
-      <div className="min-w-0">
+    <NoteLayout
+      course={info.id}
+      docId={entry.weekId}
+      footer={<PrevNext course={info.id} next={next} prev={prev} />}
+      header={(minutes) => (
         <LectureHeader
           entry={entry}
           info={info}
@@ -66,16 +59,9 @@ const LecturePage = ({ entry, info, lectures }: LectureProps) => {
           next={next}
           prev={prev}
         />
-        <FragmentView
-          course={info.id}
-          docId={entry.weekId}
-          html={html}
-          lecture={meta.lecture}
-          sectionNumbers={sectionNumbers(meta.toc, meta.lecture)}
-        />
-        <PrevNext course={info.id} next={next} prev={prev} />
-        <TocSheet caption={caption} minutes={minutes} toc={meta.toc} />
-      </div>
-    </div>
+      )}
+      html={html}
+      meta={meta}
+    />
   );
 };

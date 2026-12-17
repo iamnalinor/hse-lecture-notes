@@ -3,15 +3,14 @@ import { useParams } from "react-router";
 import { useDocMeta, useFragment } from "#web/api/queries.ts";
 import { notFound } from "#web/api/use-course.ts";
 import { EXTRA_SCOPE } from "#web/domain/paths.ts";
-import { sectionNumbers } from "#web/domain/sections.ts";
-import { FragmentView } from "#web/shared/reader/fragment-view.tsx";
+import { NoteLayout } from "#web/shared/reader/note-layout.tsx";
 import { useScrollToHash } from "#web/shared/reader/use-scroll-to-hash.ts";
-import { DocPage } from "#web/shared/ui/doc-page.tsx";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
-import { DocToc } from "#web/shared/ui/toc/document.tsx";
-import { TocSheet } from "#web/shared/ui/toc/sheet.tsx";
 
-/** A note outside the course catalog (`extra/<course>/<docId>.md`), opened only by its link. */
+/**
+A note outside the course catalog (`extra/<course>/<docId>.md`), laid out as a lecture: its course has
+no page, so the course name in the top row is not a link and there are no neighbours to step to.
+*/
 export const Component = () => {
   const params = useParams();
   const course = params["course"] ?? notFound();
@@ -22,29 +21,29 @@ export const Component = () => {
   useDocumentTitle(meta.title);
   useScrollToHash();
 
-  const caption = "Содержание";
   return (
-    <DocPage
-      aside={<DocToc caption={caption} toc={meta.toc} />}
+    <NoteLayout
       course={scope}
-      courseName={meta.courseName ?? course}
-      heading={meta.title}
-      hideByline
-      meta={
-        <span>
-          {meta.courseName ?? course} · {meta.dateRu}
-        </span>
-      }
-      pageName={meta.title}
-    >
-      <FragmentView
-        course={scope}
-        docId={docId}
-        html={html}
-        lecture={meta.lecture}
-        sectionNumbers={sectionNumbers(meta.toc, meta.lecture)}
-      />
-      <TocSheet caption={caption} toc={meta.toc} />
-    </DocPage>
+      docId={docId}
+      header={(minutes) => (
+        <header>
+          <p className="pt-6 text-subhead text-pretty text-muted lg:pt-12">
+            {meta.courseName ?? course}{" "}
+            <span aria-hidden="true" className="px-1 text-faint">
+              /&nbsp;
+            </span>
+            <span className="font-semibold text-ink">Семинар {meta.lecture}</span>
+            <span aria-hidden="true"> ·&nbsp;</span>
+            <span className="whitespace-nowrap">{meta.dateRu}</span>
+          </p>
+          <h1 className="my-4 text-headline font-bold tracking-tight text-balance sm:mt-5 sm:text-title1">
+            {meta.title}
+          </h1>
+          <p className="text-footnote text-muted">~{minutes} мин чтения</p>
+        </header>
+      )}
+      html={html}
+      meta={meta}
+    />
   );
 };

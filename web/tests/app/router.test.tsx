@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import { pageSeoQuery } from "#web/api/queries.ts";
 import { createQueryClient } from "#web/app/query-client.ts";
+import { RouteError } from "#web/app/route-error.tsx";
 import { appRoutes } from "#web/app/router.tsx";
 
 vi.mock("#web/shared/layout/top-bar.tsx", () => ({ TopBar: () => null }));
@@ -220,6 +221,33 @@ it("shows the error page when the catalog cannot be loaded", async () => {
   expect(
     await screen.findByText("Не получилось открыть страницу", {}, { timeout: 4000 }),
   ).toBeInTheDocument();
+});
+
+it("offers a reload when the code of a page fails to load", async () => {
+  stubData();
+  const client = createQueryClient();
+  const router = createMemoryRouter(
+    [
+      {
+        ErrorBoundary: RouteError,
+        lazy: () =>
+          Promise.reject(
+            new TypeError("Failed to fetch dynamically imported module: /assets/page.js"),
+          ),
+        path: "/",
+      },
+    ],
+    { initialEntries: ["/"] },
+  );
+  render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  expect(
+    await screen.findByText(/Часть страницы не загрузилась/u, {}, { timeout: 4000 }),
+  ).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Перезагрузить" })).toBeInTheDocument();
 });
 
 /* A Suspense fallback shown after the router is idle makes React Router restore the scroll position of a reload
