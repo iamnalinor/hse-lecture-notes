@@ -39,3 +39,34 @@ def test_build_all_uses_its_own_source_and_output(demo: Path, tmp_path: Path) ->
     assert courses["preps"]["algebra"][0]["cheatsheets"]
     assert courses["programs"] == ["algebra"]
     assert not (other / "build").exists()
+
+
+def test_extra_notes_get_page_data_but_stay_out_of_the_catalog(demo: Path, tmp_path: Path) -> None:
+    src = tmp_path / "src"
+    shutil.copytree(demo, src)
+    note = src / "extra" / "vvpi" / "04_dec16_seminar.md"
+    note.parent.mkdir(parents=True)
+    note.write_text(
+        "---\ncourse: vvpi\ncourse_name: Введение в программную инженерию\nlecture: 4\n"
+        "date: 2026-12-16\ntitle: Семь красных линий\n---\n\n"
+        "# Контекст\n\n::: {.remark #rem:lec04:lines}\nЛиния не обязана быть прямой.\n:::\n\n"
+        "См. [-@rem:lec04:lines].\n",
+        encoding="utf-8",
+    )
+    out = tmp_path / "out"
+    failures: list[str] = []
+    args = Namespace(src=src, out=out, only=None, jobs=2, no_pdf=True, no_html=False)
+    assert build_all(args, failures) == []
+    assert failures == []
+
+    site = out / "site-data"
+    page = site / "extra" / "vvpi" / "04_dec16_seminar"
+    meta = json.loads((page / "meta.json").read_text(encoding="utf-8"))
+    assert (meta["kind"], meta["course_name"], meta["lecture"]) == (
+        "extra",
+        "Введение в программную инженерию",
+        4,
+    )
+    assert 'href="#rem:lec04:lines"' in (page / "fragment.html").read_text(encoding="utf-8")
+    for listing in ("courses.json", "search.json", "index.json"):
+        assert "vvpi" not in (site / listing).read_text(encoding="utf-8"), listing

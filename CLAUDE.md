@@ -5,7 +5,7 @@ Lecture notes for HSE Faculty of Computer Science, Software Engineering (ПИ Ф
 **Before any work, read `context/README.md` and `context/process.md`.** They say what else to read for your task. Rules for text and design live in `context/style/` and do not depend on which skills are installed in the session (originals: `./scripts/fetch_skills.sh`). Layout:
 
 - rules and per-course context: `context/` (`context/courses/<course>.md` is the source of truth for plan, sources and status of a course);
-- lecture notes: `notes/<course>/<week_id>.md`; course theory: `theory/<course>.md`;
+- lecture notes: `notes/<course>/<week_id>.md`; notes outside the course catalog, opened only by a direct link: `extra/<course>/<week_id>.md`; course theory: `theory/<course>.md`;
 - KR and colloquium preparation: `prep/<course>/krN.md`, `colloqN.md` (ticket bank: `colloqN-bank.yaml`);
 - course program page (ПУД): `program/<course>.md`;
 - pipeline: `filters/notes.lua` (numbering, blocks, references), `templates/` (LaTeX style, templates, macros), `scripts/` (build, lint); CI: `.github/workflows/build.yml`.

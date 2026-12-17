@@ -36,6 +36,7 @@ from notes_build.common import (
     Cheatsheet,
     Doc,
     discover,
+    discover_extra,
     find_cheatsheets,
     pdf_env,
     run_pandoc,
@@ -385,14 +386,17 @@ def build_all(args: argparse.Namespace, failures: list[str]) -> list[str]:
     paths = BuildPaths.from_dirs(args.src, args.out)
     docs = discover(paths.src)
     legal_docs = discover_legal(paths.src)
+    extra_docs = discover_extra(paths.src)
     index = build_index(paths, docs, args.jobs)
     if args.only:
-        all_targets = select_targets([*docs, *legal_docs], args.only)
-        targets = [d for d in all_targets if d.kind != "legal"]
+        all_targets = select_targets([*docs, *legal_docs, *extra_docs], args.only)
+        targets = [d for d in all_targets if d.kind not in ("legal", "extra")]
         legal_targets = [d for d in all_targets if d.kind == "legal"]
+        extra_targets = [d for d in all_targets if d.kind == "extra"]
     else:
         targets = docs
         legal_targets = legal_docs
+        extra_targets = extra_docs
     warnings: list[str] = []
     if not args.no_pdf:
         toolchain_digest()  # once, before the worker threads would each compute it
@@ -415,6 +419,8 @@ def build_all(args: argparse.Namespace, failures: list[str]) -> list[str]:
         legal_metas = run_parallel(
             "HTML", partial(build_legal_html, paths), legal_targets, args.jobs, failures
         )
+        # Not passed on: extra notes stay out of the catalog and the search index.
+        run_parallel("HTML", partial(build_html, paths), extra_targets, args.jobs, failures)
         if not args.only:
             write_site_data(paths, index, metas, legal_metas)
     return warnings

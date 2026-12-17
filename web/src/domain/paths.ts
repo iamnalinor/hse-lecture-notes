@@ -4,6 +4,9 @@ const withHash = (path: string, hash: string | undefined): string =>
 /** The Better Judge section: contests live under this segment (`/ejudge/…`), and the header changes with it. */
 export const CONTESTS_SEGMENT = "ejudge";
 
+/** Notes outside the course catalog live under this segment (`/extra/<course>/<docId>/`) and are not listed anywhere. */
+export const EXTRA_SCOPE = "extra";
+
 export const paths = {
   contests: (): string => `/${CONTESTS_SEGMENT}/`,
   course: (course: string): string => `/${course}/`,

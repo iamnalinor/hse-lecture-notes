@@ -23,7 +23,7 @@ import {
 import { findCourse } from "#web/domain/courses.ts";
 import { resolveLecture } from "#web/domain/lectures.ts";
 import { findLegalDoc, LEGAL_SCOPE } from "#web/domain/legal.ts";
-import { CONTESTS_SEGMENT, isContestsPath, paths } from "#web/domain/paths.ts";
+import { CONTESTS_SEGMENT, EXTRA_SCOPE, isContestsPath, paths } from "#web/domain/paths.ts";
 import { PREP_IDS } from "#web/domain/preps.ts";
 import { contestScreens, preloadContestScreens } from "#web/features/contests/routes.ts";
 
@@ -35,6 +35,7 @@ type Page = () => Promise<{ readonly Component: React.ComponentType }>;
 
 const PAGES = {
   course: async () => await import("#web/features/course/page.tsx"),
+  extra: async () => await import("#web/features/extra/page.tsx"),
   home: async () => await import("#web/features/home/page.tsx"),
   lecture: async () => await import("#web/features/lecture/page.tsx"),
   legal: async () => await import("#web/features/legal/page.tsx"),
@@ -132,6 +133,17 @@ const pageData = (queryClient: QueryClient) => {
       const docId = new URL(request.url).pathname.split("/").findLast((part) => part !== "");
       return course === undefined || docId === undefined ? null : await doc(course, docId);
     },
+    extra: async ({ params }: LoaderFunctionArgs) => {
+      const { course, docId } = params;
+      if (course === undefined || docId === undefined) {
+        return null;
+      }
+      const scope = `${EXTRA_SCOPE}/${course}`;
+      return await settle(
+        queryClient.query(docMetaQuery(scope, docId)),
+        queryClient.query(fragmentQuery(scope, docId)),
+      );
+    },
     home: async () => {
       // The study plan is optional and its section already owns the query. A delayed
       // response must not hold the user on a contest URL after they click the site mark.
@@ -189,6 +201,7 @@ export const appRoutes = (queryClient: QueryClient): RouteObject[] => {
         contestsRoute(),
         page("legal", PAGES.legal),
         page("legal/:docId", PAGES.legalDoc, data.legalDoc),
+        page(`${EXTRA_SCOPE}/:course/:docId`, PAGES.extra, data.extra),
         page(":course", PAGES.course, data.course),
         page(":course/theory", PAGES.theory, data.courseDoc),
         page(":course/program", PAGES.program, data.courseDoc),
