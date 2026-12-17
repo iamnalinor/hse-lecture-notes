@@ -1455,6 +1455,8 @@ describe("5. Stemmer, FTS5 BM25 weights, Tools, Quote Validation & Agent Loop", 
         provider: fakeProvider,
         requestTitle: adm.requestTitle,
         questionCreatedAt: adm.questionCreatedAt,
+        // Admitted at a fixed past time: the deadline counts from the real clock.
+        generationDeadlineMs: Date.now() + policy.maxRunDurationMs,
         policy,
         runId: adm.runId,
         threadId: adm.threadId,

@@ -1,5 +1,6 @@
 import { findCourse } from "../courses.ts";
 import { LEGAL_SCOPE } from "../legal.ts";
+import { EXTRA_SCOPE } from "../paths.ts";
 import { plural } from "../text.ts";
 import { unwrapBlockquotes } from "./blockquote.ts";
 
@@ -127,6 +128,9 @@ export type ChatPlateCopy = {
 /** Extracts `{ course, docId }` on course and `/legal` routes, else empty context. */
 export const parseDocContext = (pathname: string): ChatDocContext => {
   const [slug, docId = "", ...rest] = pathname.split("/").filter(Boolean);
+  if (slug === EXTRA_SCOPE && rest.length === 1) {
+    return { course: `${EXTRA_SCOPE}/${docId}`, docId: rest[0] ?? "" };
+  }
   if (rest.length > 0) {
     return { course: "", docId: "" };
   }

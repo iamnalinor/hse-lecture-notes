@@ -7,6 +7,7 @@ import { catalogQuery } from "#web/api/queries.ts";
 import { COURSE_DOCS, isCourseDoc } from "#web/domain/course-docs.ts";
 import { findCourse } from "#web/domain/courses.ts";
 import { findLegalDoc, LEGAL_CRUMB, LEGAL_SCOPE } from "#web/domain/legal.ts";
+import { extraDocLabel } from "#web/domain/paths.ts";
 import { isPrepId, prepGoal, prepTopicName } from "#web/domain/preps.ts";
 import { hitPath, type SearchHit, type SnippetPart } from "#web/domain/search.ts";
 import { TexMath } from "#web/shared/reader/tex-math.tsx";
@@ -47,7 +48,9 @@ const docLabel = (hit: SearchHit, catalog: Catalog | undefined): string => {
     const prep = catalog?.preps[hit.course]?.find((entry) => entry.id === hit.doc);
     return prepTopicName(prepGoal(hit.doc, prep?.quizNumber), prep?.topic);
   }
-  return `Лекция ${String(hit.lecture)}`;
+  return hit.courseName === undefined
+    ? `Лекция ${String(hit.lecture)}`
+    : extraDocLabel(hit.lecture);
 };
 
 const placeOf = (hit: SearchHit, catalog: Catalog | undefined): string => {
@@ -55,7 +58,7 @@ const placeOf = (hit: SearchHit, catalog: Catalog | undefined): string => {
     const title = findLegalDoc(catalog?.legal, hit.doc)?.shortTitle ?? hit.doc;
     return `${LEGAL_CRUMB} ·\u{A0}${title}`;
   }
-  const course = findCourse(hit.course)?.short ?? hit.course;
+  const course = hit.courseName ?? findCourse(hit.course)?.short ?? hit.course;
   return `${course} ·\u{A0}${docLabel(hit, catalog)}`;
 };
 

@@ -45,6 +45,12 @@ function seed(maxToolOutputChars = 12_000) {
       )
       .run(`block:${id}`, kind, title, `${title}: текст.`);
   }
+  shim.sqlite
+    .query(
+      `INSERT INTO course_blocks (id, course, doc_kind, doc_id, doc_order, block_order, block_kind, anchor_id, section_id, title, statement_tex, proof_tex, lemmas, content_hash, vectorized, updated_at)
+       VALUES ('block:lines', 'extra/vvpi', 'lecture', '04_dec16_seminar', 4, 0, 'remark', 'rem:lec04:lines', 'sec', 'Красные линии', 'Текст.', '', '', 'h', 0, 1)`,
+    )
+    .run();
   const runner = new AgentToolRunner({
     env: { DB: shim.asD1() } as Env,
     db: new TrackedD1(shim.asD1()),
@@ -101,4 +107,12 @@ test("a ref shared by a section and its unanchored block reads the block", async
   const runner = seed();
   const { output } = await runner.execute("read_block", JSON.stringify({ id: "/algebra/11_lec#о-курсе" }));
   expect(JSON.parse(output)).toMatchObject({ block_kind: "remark" });
+});
+
+test("read_block resolves the ref of a note outside the course catalog", async () => {
+  const { output } = await seed().execute(
+    "read_block",
+    JSON.stringify({ id: "/extra/vvpi/04_dec16_seminar#rem:lec04:lines" }),
+  );
+  expect(JSON.parse(output)).toMatchObject({ anchor_id: "rem:lec04:lines", course: "extra/vvpi" });
 });

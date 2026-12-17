@@ -44,6 +44,18 @@ const DATA = new Map<string, unknown>([
   ["fragment.html", "<p>Текст лекции про матрицы.</p>"],
   ["algebra/quiz_o_symbols/fragment.html", "<p>Задачи квиза по О-символике.</p>"],
   ["legal/academic_leave/fragment.html", "<p>Как оформить академический отпуск.</p>"],
+  [
+    "vvpi/04_dec16_seminar/meta.json",
+    {
+      course_name: "Введение в программную инженерию",
+      date_ru: "16 декабря 2026",
+      kind: "extra",
+      lecture: 4,
+      title: "Семь красных линий",
+      toc: [],
+    },
+  ],
+  ["vvpi/04_dec16_seminar/fragment.html", "<p>Линия не обязана быть прямой.</p>"],
 ]);
 
 /** Serves the data files from `DATA` (404 for the rest); `failing` answers 500. */
@@ -233,4 +245,24 @@ it("opens a lecture with its text in the first render: the page data is loaded b
   expect(await screen.findByText("Текст лекции про матрицы.")).toBeInTheDocument();
   observer.disconnect();
   expect(skeletonsInContent.every((count) => count === 0)).toBe(true);
+});
+
+it("opens a note outside the course catalog by its direct link", async () => {
+  const fetch = stubData();
+  const client = createQueryClient();
+  const router = createMemoryRouter(appRoutes(client), {
+    initialEntries: ["/extra/vvpi/04_dec16_seminar/"],
+  });
+
+  render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByText("Линия не обязана быть прямой.")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { level: 1, name: "Семь красных линий" })).toBeInTheDocument();
+  expect(fetch.mock.calls.map(([url]) => url)).toContainEqual(
+    expect.stringContaining("/extra/vvpi/04_dec16_seminar/meta.json"),
+  );
 });

@@ -205,6 +205,7 @@ async function tryAdmitRun(
     contextLimited,
     preparedContext,
     questionCreatedAt: questionPlan.questionCreatedAt,
+    generationDeadlineMs: nowMs + policy.maxRunDurationMs,
     runId,
     threadId: thread.threadId,
     threadTitle: thread.threadTitle,

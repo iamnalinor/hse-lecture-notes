@@ -55,6 +55,22 @@ it("renders standard TeX math and leaves only the intended citation clickable", 
   );
 });
 
+it("links a citation of a note outside the course catalog", () => {
+  const href = "/extra/vvpi/04_dec16_seminar#rem:lec04:design-cost";
+  const onJumpToBlock = vi.fn();
+  renderWithApp(
+    <ChatMarkdown
+      isStreaming={false}
+      onJumpToBlock={onJumpToBlock}
+      text={`См. [цену ошибки проектирования](${href}).`}
+    />,
+  );
+  const link = screen.getByRole("link", { name: "цену ошибки проектирования" });
+  expect(link).toHaveAttribute("href", href);
+  fireEvent.click(link);
+  expect(onJumpToBlock).toHaveBeenCalledExactlyOnceWith(href);
+});
+
 it.each([false, true])("renders the saved WolframAlpha link (streaming: %s)", (isStreaming) => {
   const href = "https://www.wolframalpha.com/input?i=plot+x%5E2%2C+2x-1";
   const label = "обычный график параболы и касательной";

@@ -22,7 +22,7 @@ export const SEARCH_MATERIALS_TOOL: CodexFunctionTool = {
       course: {
         type: "string",
         description:
-          "Алгебра — algebra, матанализ (матан) — calculus, дискретная математика — discrete, алгоритмы — aiya, официальные документы ВШЭ — legal, all — все материалы.",
+          "Алгебра — algebra, матанализ (матан) — calculus, дискретная математика — discrete, алгоритмы — aiya, официальные документы ВШЭ — legal, конспект вне курсов — extra/<курс> (например, extra/vvpi), all — все материалы.",
       },
       doc_kind: {
         type: "string",

@@ -83,12 +83,14 @@ def prep_kind(prep_id: str) -> str:
 
 
 COURSE_DOCS = ("theory", "program")
+# Notes outside the course catalog: built to HTML only and opened on the site by a direct link.
+EXTRA_SCOPE = "extra"
 
 
 @dataclass
 class Doc:
     path: Path
-    kind: str  # notes | theory | program | prep
+    kind: str  # notes | theory | program | prep | legal | extra
     course: str
     week_id: str
     meta: dict
@@ -108,6 +110,13 @@ class Doc:
         if self.kind in COURSE_DOCS:
             return self.kind
         return self.week_id  # prep: week_id = kr1, colloq1…
+
+    @property
+    def site_dir(self) -> Path:
+        """Directory of the document's page data, relative to `site-data/`."""
+        if self.kind == EXTRA_SCOPE:
+            return Path(EXTRA_SCOPE, self.course, self.week_id)
+        return Path(self.course, self.out_name)
 
 
 class BuildError(Exception):
@@ -143,6 +152,14 @@ def discover(src: Path) -> list[Doc]:
         meta = read_front_matter(p)
         docs.append(Doc(p, "prep", p.parent.name, p.stem, meta, src))
     return docs
+
+
+def discover_extra(src: Path) -> list[Doc]:
+    """Notes in `extra/<course>/<week_id>.md`: no course catalog, search, PDF or label index."""
+    return [
+        Doc(p, EXTRA_SCOPE, p.parent.name, p.stem, read_front_matter(p), src)
+        for p in sorted((src / EXTRA_SCOPE).glob("*/*.md"))
+    ]
 
 
 def _git(*args: str, cwd: Path) -> str | None:

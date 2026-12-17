@@ -3,6 +3,7 @@ course: aiya
 lecture: 6
 date: 2026-12-08
 title: Символы и массивы
+synced: [lecture, seminars]
 ---
 
 # Контекст

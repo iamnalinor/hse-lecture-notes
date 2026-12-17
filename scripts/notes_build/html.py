@@ -68,7 +68,7 @@ def compile_tikz(code: str, digest: str) -> Path:
 
 
 def build_html(paths: BuildPaths, doc: Doc) -> dict:
-    page_dir = paths.site / doc.course / doc.out_name
+    page_dir = paths.site / doc.site_dir
     if page_dir.exists():
         shutil.rmtree(page_dir)
     page_dir.mkdir(parents=True)

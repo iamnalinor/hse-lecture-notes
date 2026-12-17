@@ -3,6 +3,7 @@
 Covers the four doc_kind categories:
   notes/<course>/*.md  -> 'lecture'      theory/<course>.md  -> 'theory'
   prep/<course>/*.md   -> 'prep'         program/<course>.md -> 'program'
+  extra/<course>/*.md  -> 'lecture' of the course `extra/<course>`, the path of its page
 """
 
 import dataclasses
@@ -155,11 +156,12 @@ _SOURCE_LAYOUT: list[tuple[str, str, str, Callable[[Path], tuple[str, str]]]] = 
     ("theory", "*.md", "theory", lambda p: (p.stem, "theory")),
     ("prep", "*/*.md", "prep", lambda p: (p.parent.name, p.stem)),
     ("program", "*.md", "program", lambda p: (p.stem, "program")),
+    ("extra", "*/*.md", "lecture", lambda p: (f"extra/{p.parent.name}", p.stem)),
 ]
 
 
 def discover_source_files(root: Path, only_course: str | None = None) -> list[tuple[Path, str, str, str]]:
-    """(path, doc_kind, course, doc_id) for every document under notes/, theory/, prep/ and program/."""
+    """(path, doc_kind, course, doc_id) for every document under notes/, theory/, prep/, program/ and extra/."""
     files = []
     for folder, pattern, doc_kind, course_and_id in _SOURCE_LAYOUT:
         for path in sorted((root / folder).glob(pattern)):

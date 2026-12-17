@@ -34,8 +34,9 @@ const SKIPPED = new Set([
   "version.json",
   MANIFEST_PATH,
 ]);
-// data/<course>/<doc>/… (a lecture, the theory, the program, a prep)
-const DOC_FILE = /^data\/(?<course>[^/]+)\/(?<doc>[^/]+)\/.+$/u;
+// data/<course>/<doc>/… (a lecture, the theory, the program, a prep); a note outside the catalog
+// lives in data/extra/<course>/<doc>/, and `extra/<course>` is its course, as in its page path.
+const DOC_FILE = /^data\/(?<course>extra\/[^/]+|[^/]+)\/(?<doc>[^/]+)\/.+$/u;
 
 const encode = (text: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(text);
 

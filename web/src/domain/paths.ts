@@ -4,6 +4,9 @@ const withHash = (path: string, hash: string | undefined): string =>
 /** The Better Judge section: contests live under this segment (`/ejudge/…`), and the header changes with it. */
 export const CONTESTS_SEGMENT = "ejudge";
 
+/** Notes outside the course catalog live under this segment (`/extra/<course>/<docId>/`) and are not listed anywhere. */
+export const EXTRA_SCOPE = "extra";
+
 export const paths = {
   contests: (): string => `/${CONTESTS_SEGMENT}/`,
   course: (course: string): string => `/${course}/`,
@@ -25,11 +28,14 @@ export const pdfFile = (course: string, docId: string): string =>
 export const isContestsPath = (pathname: string): boolean =>
   pathname === `/${CONTESTS_SEGMENT}` || pathname.startsWith(`/${CONTESTS_SEGMENT}/`);
 
-/** Lecture, theory, program and prep pages read a document (TOC + text); the rest are lists. */
+/** Lecture, theory, program, prep and extra note pages read a document (TOC + text); the rest are lists. */
 export const isDocumentPath = (pathname: string): boolean => {
   const parts = pathname.split("/").filter((part) => part !== "");
-  return parts.length === 2;
+  return parts.length === (parts[0] === EXTRA_SCOPE ? 3 : 2);
 };
+
+/** The number of a note outside the catalog: the only one so far is a seminar. */
+export const extraDocLabel = (lecture: number): string => `Семинар ${String(lecture)}`;
 
 const trimSlashes = (pathname: string): string =>
   pathname

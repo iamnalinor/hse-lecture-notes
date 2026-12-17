@@ -3,6 +3,7 @@ course: aiya
 lecture: 7
 date: 2026-12-15
 title: Инициализация массивов, строки, указатели
+synced: [lecture, seminars]
 ---
 
 # Контекст

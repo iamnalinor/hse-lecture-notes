@@ -64,6 +64,15 @@ const INDEX: readonly SearchEntry[] = [
     lecture: 0,
     text: "Равносильность определений Гейне.",
   },
+  {
+    anchor: "rem:lec04:lines",
+    course: "extra/vvpi",
+    course_name: "Введение в программную инженерию",
+    doc: "04_dec16_seminar",
+    heading: "Семь красных линий",
+    lecture: 4,
+    text: "Требование нужно уточнить.",
+  },
 ];
 
 const Location = () => {
@@ -126,6 +135,17 @@ describe("HeaderSearch", () => {
     );
     expect(screen.queryByRole("listbox")).toBeNull();
     expect(field()).toHaveValue("");
+  });
+
+  it("names a note outside the catalog by its course and opens its page", async () => {
+    await userEvent.type(mount(), "красных линий");
+    expect(await screen.findByRole("option")).toHaveTextContent(
+      "Введение в программную инженерию · Семинар 4",
+    );
+    await userEvent.keyboard("{Enter}");
+    expect(screen.getByTestId("location")).toHaveTextContent(
+      "/extra/vvpi/04_dec16_seminar/#rem:lec04:lines",
+    );
   });
 
   it("does not open a deferred result after the search query has changed", async () => {

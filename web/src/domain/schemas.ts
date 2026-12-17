@@ -193,20 +193,27 @@ export type TocItem = z.infer<typeof TocItemSchema>;
 
 export const DocMetaSchema = z
   .object({
+    course_name: z.string().optional(),
     date: z.string().optional(),
     date_ru: z.string(),
-    kind: z.enum(["legal", "notes", "prep", "program", "theory"]),
+    kind: z.enum(["extra", "legal", "notes", "prep", "program", "theory"]),
     lecture: z.number(),
     title: z.string(),
     toc: z.array(TocItemSchema),
   })
-  .transform(({ date_ru: dateRu, ...rest }) => ({ ...rest, dateRu }));
+  .transform(({ course_name: courseName, date_ru: dateRu, ...rest }) => ({
+    ...rest,
+    ...(courseName !== undefined && { courseName }),
+    dateRu,
+  }));
 export type DocMeta = z.infer<typeof DocMetaSchema>;
 
 /** `search.json`: the plain text of every document, one entry per section or block. */
 const SearchEntrySchema = z.object({
   anchor: z.string(),
   course: z.string(),
+  /** Only for a note outside the catalog (`course` is `extra/<course>`): its course has no catalog entry. */
+  course_name: z.string().exactOptional(),
   doc: z.string(),
   excerpt: z.string().exactOptional(),
   heading: z.string(),

@@ -9,7 +9,7 @@ Metadata provided by scripts/build.py:
   notes_index  path to the shared label index used in render mode
   notes_config path to templates/courses.json
   week_id      document filename without its extension
-  kind         notes | theory | program | prep
+  kind         notes | theory | program | prep | legal | extra
   site_url     optional base URL for cross-lecture links in PDFs
 ]]
 
@@ -699,7 +699,8 @@ end
 local function set_template_meta(doc, config)
   local meta = doc.meta
   local course_cfg = (config.courses or {})[S.course or ''] or {}
-  local course_name = course_cfg.name or (S.course or '')
+  -- Extra notes have no entry in courses.json and name their course in the front matter.
+  local course_name = course_cfg.name or meta_str(meta, 'course_name') or (S.course or '')
   meta['course_name'] = pandoc.MetaString(course_name)
   meta['program'] = pandoc.MetaString(config.program or '')
   local date = meta_str(meta, 'date')
