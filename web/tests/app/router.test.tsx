@@ -3,6 +3,8 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 
+import type * as SwRegistration from "#web/shared/offline/sw-registration.ts";
+
 import { pageSeoQuery } from "#web/api/queries.ts";
 import { createQueryClient } from "#web/app/query-client.ts";
 import { RouteError } from "#web/app/route-error.tsx";
@@ -13,6 +15,11 @@ vi.mock("#web/shared/layout/site-footer.tsx", () => ({ SiteFooter: () => null })
 vi.mock("#web/shared/layout/back-bar.tsx", () => ({ BackBar: () => null }));
 vi.mock("#web/shared/offline/update-banner.tsx", () => ({ UpdateBanner: () => null }));
 vi.mock("#web/app/lazy-chat.tsx", () => ({ LazyChat: () => null }));
+const update = vi.hoisted(() => ({ isReady: false }));
+vi.mock("#web/shared/offline/sw-registration.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof SwRegistration>()),
+  useHasUpdate: () => update.isReady,
+}));
 
 /** Data files by name; the study plan (`curriculum.json`) is optional and missing here. */
 const DATA = new Map<string, unknown>([
@@ -81,6 +88,7 @@ const stubData = (failing?: string) => {
 afterEach(() => {
   document.head.replaceChildren();
   vi.unstubAllGlobals();
+  update.isReady = false;
 });
 
 it("keeps the page and its static metadata when the SEO index fails to load", async () => {
@@ -223,32 +231,37 @@ it("shows the error page when the catalog cannot be loaded", async () => {
   ).toBeInTheDocument();
 });
 
-it("offers a reload when the code of a page fails to load", async () => {
-  stubData();
-  const client = createQueryClient();
-  const router = createMemoryRouter(
-    [
-      {
-        ErrorBoundary: RouteError,
-        lazy: () =>
-          Promise.reject(
-            new TypeError("Failed to fetch dynamically imported module: /assets/page.js"),
-          ),
-        path: "/",
-      },
-    ],
-    { initialEntries: ["/"] },
-  );
-  render(
-    <QueryClientProvider client={client}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
-  expect(
-    await screen.findByText(/Часть страницы не загрузилась/u, {}, { timeout: 4000 }),
-  ).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Перезагрузить" })).toBeInTheDocument();
-});
+it.each([false, true])(
+  "offers one way out when the code of a page fails to load (update ready: %s)",
+  async (isReady) => {
+    update.isReady = isReady;
+    stubData();
+    const client = createQueryClient();
+    const router = createMemoryRouter(
+      [
+        {
+          ErrorBoundary: RouteError,
+          lazy: () =>
+            Promise.reject(
+              new TypeError("Failed to fetch dynamically imported module: /assets/page.js"),
+            ),
+          path: "/",
+        },
+      ],
+      { initialEntries: ["/"] },
+    );
+    render(
+      <QueryClientProvider client={client}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    expect(
+      await screen.findByText(/Часть страницы не загрузилась/u, {}, { timeout: 4000 }),
+    ).toBeInTheDocument();
+    // With a new version ready the update banner above the page offers it instead of a plain reload.
+    expect(screen.queryByRole("button", { name: "Перезагрузить" }) !== null).toBe(!isReady);
+  },
+);
 
 /* A Suspense fallback shown after the router is idle makes React Router restore the scroll position of a reload
 on the short skeleton: the position is clamped and lost once the text arrives. */
