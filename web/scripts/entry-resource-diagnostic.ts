@@ -1,10 +1,19 @@
 import { alertCopyFailure, selectCopyText, writeClipboard } from "../src/api/write-clipboard.ts";
+import {
+  BANNER_BUTTON,
+  BANNER_EVENT,
+  type BannerControl,
+  RELOAD_MESSAGE,
+  RELOAD_ROW,
+} from "../src/shared/offline/banner-content.ts";
 
 const resourceEvent = "hln:resource-diagnostic";
-const updateEvent = "hln:update-control";
-const state: { message?: string | undefined; hasUpdate: boolean; notice?: HTMLElement } = {
-  hasUpdate: false,
-};
+const state: {
+  message?: string | undefined;
+  control?: BannerControl | undefined;
+  wasRouteFailure?: boolean;
+  notice?: HTMLElement;
+} = {};
 
 const paragraph = (text: string): HTMLParagraphElement => {
   const element = document.createElement("p");
@@ -37,22 +46,53 @@ const copyButton = (diagnostic: string, original: HTMLParagraphElement): HTMLBut
   return button;
 };
 
+const diagnosticDetails = (diagnostic: string) => {
+  const details = document.createElement("details");
+  details.dataset["resourceDiagnostic"] = "";
+  details.className =
+    "mx-auto max-w-[720px] px-4 pb-2 text-center text-caption text-muted wrap-anywhere";
+  const summary = document.createElement("summary");
+  summary.className = "cursor-pointer";
+  summary.textContent = "Диагностика";
+  const original = paragraph(diagnostic);
+  details.append(summary, original, copyButton(diagnostic, original));
+  return details;
+};
+
+const reloadButton = () => {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = BANNER_BUTTON;
+  button.textContent = "Перезагрузить";
+  button.addEventListener("click", () => {
+    globalThis.location.reload();
+  });
+  return button;
+};
+
+const fallbackPanel = (details: HTMLDetailsElement) => {
+  const panel = document.createElement("aside");
+  panel.setAttribute("role", "alert");
+  panel.className = "border-b border-rule bg-wash text-subhead text-ink";
+  const row = document.createElement("div");
+  row.className = RELOAD_ROW;
+  row.append(paragraph(RELOAD_MESSAGE), reloadButton());
+  panel.append(row, details);
+  return panel;
+};
+
 const render = (): void => {
   state.notice?.remove();
-  const diagnostic = state.message;
-  if (diagnostic === undefined || document.querySelector("body") === null) {
+  const details = state.message === undefined ? null : diagnosticDetails(state.message);
+  if (state.control !== undefined) {
+    state.control.sink(details);
     return;
   }
-  const panel = document.createElement("aside");
-  panel.dataset["resourceDiagnostic"] = "";
-  panel.setAttribute("role", "alert");
-  panel.className = "border-b border-rule bg-wash px-4 py-2 text-subhead text-ink";
-  const original = paragraph(diagnostic);
-  panel.append(original);
-  if (state.hasUpdate) {
-    panel.append(paragraph("Нажми «Обновить» вверху страницы и попробуй ещё раз."));
+  // The entry script itself may have failed integrity checks. Keep recovery usable without React.
+  if (details === null || document.querySelector("body") === null) {
+    return;
   }
-  panel.append(copyButton(diagnostic, original));
+  const panel = fallbackPanel(details);
   document.body.prepend(panel);
   state.notice = panel;
 };
@@ -133,9 +173,15 @@ globalThis.addEventListener(resourceEvent, (event) => {
     show(typeof event.detail === "string" ? event.detail : undefined);
   }
 });
-globalThis.addEventListener(updateEvent, (event) => {
-  state.hasUpdate = event instanceof CustomEvent && event.detail === true;
-  if (state.message !== undefined) {
-    render();
+globalThis.addEventListener(BANNER_EVENT, (event) => {
+  const control = event instanceof CustomEvent ? (event.detail as BannerControl | null) : null;
+  if (control !== null) {
+    // A successful navigation replaces the failed route. Ignore transient unmounts in StrictMode.
+    if (state.wasRouteFailure === true && !control.hasLoadError) {
+      state.message = undefined;
+    }
+    state.wasRouteFailure = control.hasLoadError;
   }
+  state.control = control ?? undefined;
+  render();
 });
