@@ -11,7 +11,7 @@ export const isMaterialLink = (target: string): boolean => {
   const [path = "", hash, extra] = target.split("#", 3);
   return (
     extra === undefined &&
-    /^\/[a-z]+\/[\w-]+\/?$/u.test(path) &&
+    /^\/(?:extra\/[a-z]+|[a-z]+)\/[\w-]+\/?$/u.test(path) &&
     (hash === undefined || /^[\p{L}\p{N}_.:-]+$/u.test(hashTarget(hash)))
   );
 };

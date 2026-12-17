@@ -16,6 +16,8 @@ describe("isDocumentPath", () => {
     ["/algebra/kr1", true],
     ["/calculus/colloq1", true],
     ["/algebra/04_sep23_determinant_properties", true],
+    ["/extra/vvpi", false],
+    ["/extra/vvpi/04_dec16_seminar", true],
   ])("%s → %s", (pathname, expected) => {
     expect(isDocumentPath(pathname)).toBe(expected);
   });

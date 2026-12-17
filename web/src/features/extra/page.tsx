@@ -2,7 +2,7 @@ import { useParams } from "react-router";
 
 import { useDocMeta, useFragment } from "#web/api/queries.ts";
 import { notFound } from "#web/api/use-course.ts";
-import { EXTRA_SCOPE } from "#web/domain/paths.ts";
+import { EXTRA_SCOPE, extraDocLabel } from "#web/domain/paths.ts";
 import { NoteLayout } from "#web/shared/reader/note-layout.tsx";
 import { useScrollToHash } from "#web/shared/reader/use-scroll-to-hash.ts";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
@@ -32,7 +32,7 @@ export const Component = () => {
             <span aria-hidden="true" className="px-1 text-faint">
               /&nbsp;
             </span>
-            <span className="font-semibold text-ink">Семинар {meta.lecture}</span>
+            <span className="font-semibold text-ink">{extraDocLabel(meta.lecture)}</span>
             <span aria-hidden="true"> ·&nbsp;</span>
             <span className="whitespace-nowrap">{meta.dateRu}</span>
           </p>
