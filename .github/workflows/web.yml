@@ -1,10 +1,8 @@
 name: Web
 
 # Checks of the frontend (web/). Deploying is pages.yml, after "Build notes" has produced the data.
-# Every pull request runs this workflow, because branch protection requires "Lint, tests, build"
-# and "Browser E2E": a workflow skipped by a path filter would leave them pending forever. The
-# `changes` job decides whether the heavy jobs run; the two required checks are small result jobs
-# that pass when the change detection confirmed that nothing relevant changed.
+# No path filter on pull_request: branch protection requires "Lint, tests, build" and
+# "Browser E2E", and a skipped workflow would leave them pending forever.
 on:
   pull_request:
   push:
@@ -32,8 +30,6 @@ jobs:
     outputs:
       web: ${{ steps.diff.outputs.web }}
     steps:
-      # The merge commit with full history (trees only) contains both the base and the PR head,
-      # for pull requests from forks too.
       - uses: actions/checkout@v7
         if: github.event_name == 'pull_request'
         with:
@@ -54,9 +50,8 @@ jobs:
             echo "web=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # --no-renames lists both sides of a rename and needs no file contents. -z keeps paths
-          # verbatim: without it git quotes and escapes non-ASCII names ("web/\320...") and the
-          # anchored pattern misses them. A file, not a pipe, so that a git failure fails the step.
+          # -z: without it git escapes non-ASCII paths and the pattern misses them. A file, not a
+          # pipe, so that a git failure fails the step.
           files="$(mktemp)"
           git diff --no-renames --name-only -z "$BASE...$HEAD" > "$files"
           tr '\0' '\n' < "$files"
@@ -91,10 +86,6 @@ jobs:
         working-directory: .
       - run: bun run build
 
-  # The suite runs in shards on separate runners: each shard has its own dev server, build and
-  # browser, so nothing is shared between them. Within a shard tests still run one at a time
-  # (workers: 1 in tests/e2e/playwright.config.ts). Playwright splits by spec file here because
-  # the config keeps fullyParallel off.
   e2e:
     name: Browser E2E (shard ${{ matrix.shard }}/3)
     needs: changes
@@ -129,9 +120,6 @@ jobs:
             web/test-results/
           retention-days: 7
 
-  # Branch protection requires the checks "Lint, tests, build" and "Browser E2E". Each passes only
-  # if its jobs passed (every shard for E2E), or if the change detection succeeded and found no
-  # web changes. A failed or cancelled detection fails them instead of letting a skip through.
   checks-result:
     name: Lint, tests, build
     needs: [changes, checks]

@@ -32,13 +32,7 @@ You own this codebase: the notes, the rules in `context/`, the pipeline, the sit
 
 Limits: a change must be verifiable (linter, tests, build, see `context/process.md` П2) and described in your report. Large rewrites unrelated to the task, changes to the public site data format, and anything irreversible or visible outside the checkout (push, PR, merge) are done when the repository owner asks. Disputed decisions about note content go to the owner as "Вопросы владельцу" (`context/process.md` П6), not silently.
 
-## Agents
-
-Note writers are Opus (medium effort). The reviewer is Astro (`gpt-6.3-astra`, medium effort); it only reviews and never writes, and Opus applies the fixes from its review. Run at most two agents at the same time, usually one. A writer does not commit: the lead inspects the diff, lint and build, then commits. A note gets the status "готов (ревью пройдено)" only after a review has passed; `synced` is set only for material that was really used. Each agent brief must be self-contained (paths, done criteria, report format), because the agent does not see the session history.
-
 ## Environment
-
-Do not assume the environment is fresh or populated: sessions start both in clean containers and in checkouts with leftovers from earlier work. Probe first (`command -v uv xelatex bun`, `ls web/node_modules sources`, `gh auth status`) and install only what is missing. `PATH` does not persist between commands: export it in each command that needs TeX, `uv` or `bun`. State of the environment ("downloaded", "cloned", "installed") never goes into `context/`; record only what survives re-creation (see `context/process.md` П0).
 
 1. TeX and Python: `./scripts/setup.sh` (idempotent; the first run takes ~5 minutes: TinyTeX, TeX Live packages, `uv sync --locked`). Without TeX, `build.py` and part of `pytest` fail with `FileNotFoundError: 'xelatex'`. TeX is on `PATH` via `export PATH="$HOME/.TinyTeX/bin/x86_64-linux:$PATH"`.
 2. If `uv` is missing (PEP 668 forbids `pip install --user`; `/tmp` may be mounted without exec): `python3 -m venv ~/.cache/bootstrap && ~/.cache/bootstrap/bin/python -m pip install uv`, then `PATH="$HOME/.cache/bootstrap/bin:$PATH"`. `bun` without root: `npm install -g --prefix ~/.local bun@<version from web/package.json>`. Tools for source material (yt-dlp for subtitles, PyMuPDF instead of the missing `pdftotext`) go into a separate venv outside the repository.
@@ -48,10 +42,6 @@ Do not assume the environment is fresh or populated: sessions start both in clea
 6. Command durations: one note build takes 6–11 minutes, whole-repo `scripts/lint.py` about 25, full `pytest` about an hour (`test_python_ts_stemmer_parity` needs `bun`). Run long commands in the background and wait for the result. While working, lint and build only the files you touched and leave the rest to CI.
 7. A `gh` token without the `workflow` scope cannot push changes to `.github/workflows/`. Grant it with `gh auth refresh -h github.com -s workflow`; the owner confirms the code at `https://github.com/login/device`.
 8. Telegram (MCP) is the usual channel for materials from the owner: `get_file`, then `curl` the link (valid for 15 minutes). Material files go under `sources/<course>/` (layout: `sources/README.md`); record their origin in `context/courses/<course>.md` right away.
-
-## Code blocks in the notes
-
-Every ```` ```c ```` block must compile; `scripts/check_c.py` checks it and CI runs it. Fragments, intentional failures and expected warnings are marked with the block attributes `fragment`, `nocompile`, `warns`, `std`; the rules are in `context/conventions.md` → «Код на C».
 
 ## HSE legal documents
 
@@ -63,4 +53,4 @@ The frontend is React + Vite + Bun. Read `web/README.md`. After any change in `w
 
 ## Git
 
-Merge PRs into `main` only with a squash merge. Work in your own branch; `main` changes only through a PR. Before a PR, run the checks from `context/process.md` П7. After opening a PR, the lead watches it until the owner says to stop; failed CI checks (including "Site preview") are investigated and fixed, not ignored. Never unwatch or unsubscribe from a PR's checks (`unwatch_pull_request` and the like) unless the owner explicitly says so; handing work back does not end the watch.
+Merge PRs into `main` only with a squash merge. Work in your own branch; `main` changes only through a PR. Before a PR, run the checks from `context/process.md` П7. Failed CI checks on a PR (including "Site preview") are investigated and fixed, not ignored.

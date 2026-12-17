@@ -1,9 +1,7 @@
 name: Setup Playwright
 description: Install Chromium for the Playwright version in web/node_modules, with the browser cached.
 
-# Run after ./.github/actions/setup-web, which installs Playwright itself. The browser is cached by
-# the installed Playwright version; the apt packages it needs cannot be cached and are installed
-# on every run. Only pushes to main save the cache: pull requests restore main's, as in setup-web.
+# Run after ./.github/actions/setup-web, which installs Playwright itself.
 runs:
   using: composite
   steps:
