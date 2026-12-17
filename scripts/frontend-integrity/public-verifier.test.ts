@@ -4,7 +4,7 @@ import { chmod, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { lockedPackage } from "./install-package.ts";
-import { checkFile } from "./site-fetch.ts";
+import { checkFile, eligibleValidator, rereadSample } from "./site-fetch.ts";
 import { confirmCname } from "./deployment.ts";
 import { bj, bjPackage, bjWorkflow, cliFailure, confirmInvocation, verifyPublicPackage } from "./provenance.ts";
 
@@ -72,61 +72,90 @@ test("a verified statement from a stale run or attempt is rejected", () => {
 	).toThrow("актуальность не подтверждена");
 });
 
-test("uses 304 only for a recent strong validator of the same large runner file", async () => {
-	const part = {
-		...source,
-		path: "/bj/runner/native.clang.0123456789abcdef.gz",
-		file: "bj/runner/native.clang.0123456789abcdef.gz",
-	};
-	const cached = {
-		digest,
-		etag: '"verified"',
-		readAt: Date.now(),
-		length: 4 * 1024 ** 2,
-	};
+test("uses 304 for a recent strong validator of an ordinary file and asks for identity bytes", async () => {
+	const cached = { digest, etag: '"6b23a37c-8"', readAt: Date.now(), length: 8 };
+	const seen: Headers[] = [];
 	const request = async (_url: string, init?: RequestInit) => {
 		const headers = new Headers(init?.headers);
+		seen.push(headers);
 		return headers.has("If-None-Match")
 			? new Response(null, { status: 304, headers: { etag: cached.etag } })
-			: new Response("expected");
+			: new Response("expected", { headers: { etag: cached.etag } });
 	};
+	const conditional = await checkFile("https://example.test", source, { previous: cached }, request);
+	expect(conditional.status).toBe(304);
+	expect(seen.at(-1)?.get("If-None-Match")).toBe(cached.etag);
+	expect(seen.at(-1)?.get("Accept-Encoding")).toBe("identity");
+	for (const previous of [
+		{ ...cached, readAt: 0 },
+		{ ...cached, readAt: Date.now() + 60_000 },
+		{ ...cached, etag: 'W/"weak"' },
+		{ ...cached, digest: "0".repeat(64) },
+	]) {
+		const full = await checkFile("https://example.test", source, { previous }, request);
+		expect(full.status).toBe(200);
+		expect(seen.at(-1)?.has("If-None-Match")).toBe(false);
+		expect(full.validator?.etag).toBe(cached.etag);
+	}
+	const reread = await checkFile("https://example.test", source, { previous: cached, reread: true }, request);
+	expect(reread.status).toBe(200);
+	expect(seen.at(-1)?.has("If-None-Match")).toBe(false);
+	expect(reread.validator?.readAt).toBeGreaterThanOrEqual(cached.readAt);
+});
+
+test("keeps validators only for identity responses with a strong tag and only when the cache is on", async () => {
+	const respond = (headers: Record<string, string>) => async () => new Response("expected", { headers });
+	const strong = { etag: '"6b23a37c-8"' };
+	expect((await checkFile("https://example.test", source, {}, respond(strong))).validator?.etag).toBe(strong.etag);
+	expect((await checkFile("https://example.test", source, {}, respond({ etag: 'W/"weak"' }))).validator).toBeUndefined();
+	const local: Headers[] = [];
+	const plain = async (_url: string, init?: RequestInit) => {
+		local.push(new Headers(init?.headers));
+		return new Response("expected", { headers: strong });
+	};
+	expect((await checkFile("https://example.test", source, undefined, plain)).validator).toBeUndefined();
+	expect(local[0]?.has("Accept-Encoding")).toBe(false);
+	const missing = { ...source, file: "404.html", path: "/__integrity_missing__/", status: 404 };
+	const notFound = async () => new Response("expected", { status: 404, headers: strong });
+	expect((await checkFile("https://example.test", missing, {}, notFound)).validator).toBeUndefined();
 	expect(
-		(await checkFile("https://example.test", part, cached, request)).status,
-	).toBe(304);
-	expect(
-		(
-			await checkFile(
-				"https://example.test",
-				part,
-				{ ...cached, readAt: 0 },
-				request,
-			)
-		).status,
-	).toBe(200);
-	expect(
-		(
-			await checkFile(
-				"https://example.test",
-				part,
-				{ ...cached, etag: 'W/"weak"' },
-				request,
-			)
-		).status,
-	).toBe(200);
-	expect(
-		(
-			await checkFile(
-				"https://example.test",
-				part,
-				{ ...cached, digest: "0".repeat(64) },
-				request,
-			)
-		).status,
-	).toBe(200);
+		eligibleValidator({ digest, etag: strong.etag, readAt: Date.now(), length: 8 }, missing),
+	).toBeUndefined();
+});
+
+test("rereads the HTML entry points and a random 10-15% of cached files in full", () => {
+	const now = Date.now();
+	const checks = Array.from({ length: 200 }, (_, index) => ({
+		...source,
+		file: `data/${index}.json`,
+		path: `/data/${index}.json`,
+	}));
+	const entry = ["index.html", "ejudge/index.html", "ejudge/login/index.html", "sw.js"];
+	for (const file of entry) checks.push({ ...source, file, path: "/" + file });
+	checks.push({ ...source, file: "index.html", path: "/" });
+	const previous = Object.fromEntries(
+		checks.map(({ path }) => [path, { digest, etag: '"tag"', readAt: now, length: 8 }]),
+	);
+	delete previous["/data/0.json"];
+	let state = 1;
+	const random = () => {
+		state = (state * 48271) % 2147483647;
+		return state / 2147483647;
+	};
+	const first = rereadSample(checks, previous, random, now);
+	for (const path of ["/", "/index.html", "/ejudge/index.html", "/ejudge/login/index.html", "/sw.js"]) {
+		expect(first.has(path)).toBe(true);
+	}
+	expect(first.has("/data/0.json")).toBe(false);
+	const sampled = [...first].filter((path) => path.startsWith("/data/")).length;
+	expect(sampled).toBeGreaterThanOrEqual(Math.ceil(0.1 * 199));
+	expect(sampled).toBeLessThanOrEqual(Math.ceil(0.15 * 199));
+	const second = rereadSample(checks, previous, random, now);
+	expect([...second].sort()).not.toEqual([...first].sort());
+	expect(rereadSample(checks, {}, random, now).size).toBe(0);
 });
 
 test("re-downloads on a dubious 304 and detects bytes that no longer match", async () => {
-	const file = "bj/runner/native.clang.0123456789abcdef.gz";
 	const request = async (_url: string, init?: RequestInit) => {
 		const headers = new Headers(init?.headers);
 		return headers.has("If-None-Match")
@@ -136,8 +165,8 @@ test("re-downloads on a dubious 304 and detects bytes that no longer match", asy
 	await expect(
 		checkFile(
 			"https://example.test",
-			{ ...source, file, path: "/" + file },
-			{ digest, etag: '"verified"', readAt: Date.now(), length: 4 * 1024 ** 2 },
+			source,
+			{ previous: { digest, etag: '"verified"', readAt: Date.now(), length: 8 } },
 			request,
 		),
 	).rejects.toThrow("received");

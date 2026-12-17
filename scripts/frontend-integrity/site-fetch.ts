@@ -7,26 +7,54 @@ export type Validator = {
   length: number;
 };
 
+export type CacheUse = { previous?: Validator; reread?: boolean };
+
 const DAY = 86_400_000;
-const largePart = /^bj\/runner\/[\w.+-]+\.[a-f0-9]{16}\.gz$/u;
 const strongTag = /^"[\x21\x23-\x7e]{1,256}"$/u;
+const entryPoints = new Set(["index.html", "ejudge/index.html", "ejudge/login/index.html", "sw.js"]);
 
 export function eligibleValidator(
   value: Validator | undefined,
   check: SiteCheck,
   now = Date.now(),
 ) {
-  return largePart.test(check.file) &&
+  return check.status === 200 &&
     value !== undefined &&
     value.digest === check.digest &&
     strongTag.test(value.etag) &&
     Number.isSafeInteger(value.length) &&
-    value.length >= 1024 ** 2 &&
+    value.length >= 0 &&
     Number.isSafeInteger(value.readAt) &&
     now >= value.readAt &&
     now - value.readAt < DAY
     ? value
     : undefined;
+}
+
+const secureRandom = () => crypto.getRandomValues(new Uint32Array(1))[0]! / 2 ** 32;
+
+/** Paths with a usable validator that this run must still read in full: the HTML entry
+ * points and the service worker always, plus a fresh random 10-15% of the rest. */
+export function rereadSample(
+  checks: SiteCheck[],
+  previous: Record<string, Validator>,
+  random: () => number = secureRandom,
+  now = Date.now(),
+) {
+  const reread = new Set<string>();
+  const pool: string[] = [];
+  for (const check of checks) {
+    if (!eligibleValidator(previous[check.path], check, now)) continue;
+    if (entryPoints.has(check.file)) reread.add(check.path);
+    else pool.push(check.path);
+  }
+  const count = Math.ceil((0.1 + 0.05 * random()) * pool.length);
+  for (let index = 0; index < count; index++) {
+    const pick = index + Math.floor(random() * (pool.length - index));
+    [pool[index], pool[pick]] = [pool[pick]!, pool[index]!];
+    reread.add(pool[index]!);
+  }
+  return reread;
 }
 
 export function networkReason(error: unknown): string {
@@ -102,13 +130,14 @@ export async function readEvidence(origin: string, path: string, limit: number) 
 export async function checkFile(
   origin: string,
   check: SiteCheck,
-  previous?: Validator,
+  cache?: CacheUse,
   fetcher: (url: string, init?: RequestInit) => Promise<Response> = fetch,
 ) {
   const url = origin + check.path;
   const headers = new Headers({ "Cache-Control": "no-cache" });
-  if (largePart.test(check.file)) headers.set("Accept-Encoding", "identity");
-  const cached = eligibleValidator(previous, check);
+  // Pages gives a strong "mtime-size" ETag only to uncompressed responses.
+  if (cache) headers.set("Accept-Encoding", "identity");
+  const cached = cache?.reread ? undefined : eligibleValidator(cache?.previous, check);
   if (cached) headers.set("If-None-Match", cached.etag);
 
   let response = await request(url, fetcher, headers);
@@ -155,7 +184,7 @@ export async function checkFile(
     transferred: result.transferred,
     length: result.length,
     validator:
-      (response.headers.get("content-encoding") ?? "identity") === "identity"
+      cache && (response.headers.get("content-encoding") ?? "identity") === "identity"
         ? eligibleValidator(validator, check)
         : undefined,
   };
