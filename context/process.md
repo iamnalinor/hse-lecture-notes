@@ -77,4 +77,4 @@
 
 ## П7. Ветка и завершение
 
-Работа идет в своей ветке. В `main` попадает только через PR со squash-мержем (`CLAUDE.md`). Перед PR должны пройти `uv run scripts/lint.py`, `uv run pytest -q`, `uv run scripts/build.py --strict`, а при правках в `web/` еще `bun run lint` и `bun run test`. Сообщения коммитов пишутся на английском.
+Работа идет в своей ветке. В `main` попадает только через PR со squash-мержем (`CLAUDE.md`). Перед PR должны пройти `uv run scripts/lint.py`, `uv run pytest -q`, `uv run scripts/check_c.py`, `uv run scripts/build.py --strict`, а при правках в `web/` еще `bun run lint` и `bun run test`. Сообщения коммитов пишутся на английском.

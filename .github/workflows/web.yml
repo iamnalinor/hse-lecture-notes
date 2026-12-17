@@ -1,12 +1,13 @@
 name: Web
 
 # Checks of the frontend (web/). Deploying is pages.yml, after "Build notes" has produced the data.
+# No path filter on pull_request: branch protection requires "Lint, tests, build" and
+# "Browser E2E", and a skipped workflow would leave them pending forever.
 on:
   pull_request:
-    paths: ["web/**", "scripts/frontend-integrity/**", "scripts/verify.ts", "verify.ts", ".github/workflows/web.yml", ".github/actions/setup-web/**"]
   push:
     branches: [main]
-    paths: ["web/**", "scripts/frontend-integrity/**", "scripts/verify.ts", "verify.ts", ".github/workflows/web.yml", ".github/actions/setup-web/**"]
+    paths: ["web/**", "backend/**", "scripts/frontend-integrity/**", "scripts/verify.ts", "verify.ts", "legal/title-format.json", ".github/workflows/web.yml", ".github/actions/setup-web/**", ".github/actions/setup-playwright/**"]
   workflow_dispatch:
 
 permissions:
@@ -21,8 +22,46 @@ env:
   CI: 1
 
 jobs:
+  # Keep WEB_PATHS in step with the push paths above. Anything but a pull request runs everything.
+  changes:
+    name: Detect web changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      web: ${{ steps.diff.outputs.web }}
+    steps:
+      - uses: actions/checkout@v7
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+
+      - name: Compare the PR head with its merge base
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          WEB_PATHS: '^(web/|backend/|scripts/frontend-integrity/|scripts/verify\.ts$|verify\.ts$|legal/title-format\.json$|\.github/workflows/web\.yml$|\.github/actions/setup-(web|playwright)/)'
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT" != pull_request ]]; then
+            echo "web=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # -z: without it git escapes non-ASCII paths and the pattern misses them. A file, not a
+          # pipe, so that a git failure fails the step.
+          files="$(mktemp)"
+          git diff --no-renames --name-only -z "$BASE...$HEAD" > "$files"
+          tr '\0' '\n' < "$files"
+          if grep -qzE "$WEB_PATHS" "$files"; then web=true; else web=false; fi
+          echo "web=$web" | tee -a "$GITHUB_OUTPUT"
+
   checks:
-    name: Lint, tests, build
+    name: Web lint, tests, build
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -48,16 +87,22 @@ jobs:
       - run: bun run build
 
   e2e:
-    name: Browser E2E
+    name: Browser E2E (shard ${{ matrix.shard }}/3)
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     defaults:
       run:
         working-directory: web
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-web
-      - run: bunx playwright install --with-deps chromium
+      - uses: ./.github/actions/setup-playwright
       # No VITE_CONTESTS_EJUDGE_ORIGIN here: the contests suite builds with the stand origin and the
       # bundle checks below hold the line that a build never carries a local eJudge address.
       - run: bun run build
@@ -65,18 +110,56 @@ jobs:
           VITE_CHAT_API_URL: https://chat.example.test
           VITE_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
           VITE_TELEGRAM_CLIENT_ID: "1"
-      - run: bun run test:e2e
+      - run: bun run test:e2e -- --shard=${{ matrix.shard }}/3
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: browser-e2e-report
+          name: browser-e2e-report-${{ matrix.shard }}
           path: |
             web/playwright-report/
             web/test-results/
           retention-days: 7
 
+  checks-result:
+    name: Lint, tests, build
+    needs: [changes, checks]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Web checks passed or were not needed
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          WEB: ${{ needs.changes.outputs.web }}
+          RESULT: ${{ needs.checks.result }}
+        run: |
+          echo "change detection: $CHANGES, web changes: $WEB, checks: $RESULT"
+          if [[ "$CHANGES" != success ]]; then exit 1; fi
+          if [[ "$WEB" == false ]]; then exit 0; fi
+          [[ "$WEB" == true && "$RESULT" == success ]]
+
+  e2e-result:
+    name: Browser E2E
+    needs: [changes, e2e]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: All shards passed or were not needed
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          WEB: ${{ needs.changes.outputs.web }}
+          RESULT: ${{ needs.e2e.result }}
+        run: |
+          echo "change detection: $CHANGES, web changes: $WEB, e2e: $RESULT"
+          if [[ "$CHANGES" != success ]]; then exit 1; fi
+          if [[ "$WEB" == false ]]; then exit 0; fi
+          [[ "$WEB" == true && "$RESULT" == success ]]
+
   contests-e2e:
     name: Contests E2E (eJudge ${{ matrix.version }})
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -89,7 +172,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-web
-      - run: bunx playwright install --with-deps chromium
+      - uses: ./.github/actions/setup-playwright
       # The stand's relay bundles the Worker from backend/, whose deps the shared setup does not install.
       # `working-directory` resolves against the checkout root, not the job default.
       - run: bun install --frozen-lockfile

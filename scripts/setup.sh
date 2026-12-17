@@ -29,9 +29,11 @@ fi
 
 export PATH="$TINYTEX_DIR/bin/x86_64-linux:$PATH"
 
+# One tlmgr call lists every installed package: a call per package costs ~0.7 s each.
+installed=" $(tlmgr info --only-installed --data name | tr '\n' ' ') "
 missing=()
 for p in "${PACKAGES[@]}"; do
-  tlmgr info --only-installed "$p" 2>/dev/null | grep -q '^installed: *Yes' || missing+=("$p")
+  [[ "$installed" == *" $p "* ]] || missing+=("$p")
 done
 if (( ${#missing[@]} )); then
   tlmgr update --self

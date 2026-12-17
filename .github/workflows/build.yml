@@ -2,8 +2,7 @@ name: Build notes
 
 on:
   push:
-    branches: ['**']   # Upload PDFs for every branch. Publish the latest release from main.
-    tags-ignore: ['**']
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -20,14 +19,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          enable-cache: true
+          # Tests build PDFs too, with dates from git history as in the build job.
+          fetch-depth: 0
+          filter: blob:none
 
-      - name: Install dependencies
-        run: uv sync --locked
+      - uses: ./.github/actions/setup-notes
+        id: setup
+
+      # test_export_search_index checks Python against the TypeScript stemmer.
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        id: bun
+        with:
+          bun-version-file: web/.bun-version
 
       - name: Ruff
         run: uv run ruff check . && uv run ruff format --check .
@@ -38,8 +42,17 @@ jobs:
       - name: Lint notes
         run: uv run scripts/lint.py
 
+      - name: Compile C code blocks
+        run: gcc --version | head -n1 && uv run scripts/check_c.py
+
+      - name: Tests
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && steps.bun.outcome == 'success' }}
+        run: uv run pytest -q --durations=20
+
   build:
     runs-on: ubuntu-latest
+    outputs:
+      has-pdf: ${{ steps.collect.outputs.has-pdf }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -48,40 +61,53 @@ jobs:
           fetch-depth: 0
           filter: blob:none
 
-      - name: Install uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: ./.github/actions/setup-notes
+
+      - name: Restore TikZ renders
+        id: tikz
+        uses: actions/cache/restore@v6
         with:
-          enable-cache: true
+          path: .cache/tikz
+          key: notes-tikz-v1-${{ github.sha }}
+          restore-keys: notes-tikz-v1-
 
-      - name: Cache TinyTeX
-        uses: actions/cache@v6
+      # The path list must match the save step.
+      - name: Restore built PDFs
+        id: pdf-cache
+        uses: actions/cache/restore@v6
         with:
-          path: ~/.TinyTeX
-          key: tinytex-${{ runner.os }}-${{ hashFiles('scripts/setup.sh') }}
-
-      - name: Cache build outputs (TikZ → SVG)
-        uses: actions/cache@v6
-        with:
-          path: .cache
-          key: notes-cache-${{ github.sha }}
-          restore-keys: notes-cache-
-
-      - name: Install TeX and dependencies
-        run: |
-          ./scripts/setup.sh
-          echo "$HOME/.TinyTeX/bin/x86_64-linux" >> "$GITHUB_PATH"
-
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: web/.bun-version
-
-      - name: Tests
-        run: uv run pytest -q
+          path: |
+            build/pdf
+            build/tex/**/*.hash
+          key: notes-pdf-v1-${{ github.sha }}
+          restore-keys: notes-pdf-v1-
 
       - name: Build PDF and HTML
         run: uv run scripts/build.py --strict
 
+      # Only main saves: a PR's cache is visible to that PR alone, every PR restores main's.
+      - name: Save TikZ renders
+        if: >-
+          github.event_name == 'push' && hashFiles('.cache/tikz/**') != '' &&
+          steps.tikz.outputs.cache-matched-key != format('notes-tikz-v1-{0}', hashFiles('.cache/tikz/**'))
+        uses: actions/cache/save@v6
+        with:
+          path: .cache/tikz
+          key: notes-tikz-v1-${{ hashFiles('.cache/tikz/**') }}
+
+      - name: Save built PDFs
+        if: >-
+          github.event_name == 'push' && hashFiles('build/pdf/**/*.pdf') != '' &&
+          steps.pdf-cache.outputs.cache-matched-key != format('notes-pdf-v1-{0}', hashFiles('build/pdf/**/*.pdf', 'build/tex/**/*.hash'))
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            build/pdf
+            build/tex/**/*.hash
+          key: notes-pdf-v1-${{ hashFiles('build/pdf/**/*.pdf', 'build/tex/**/*.hash') }}
+
       - name: Collect PDFs
+        id: collect
         run: |
           mkdir -p dist
           shopt -s nullglob
@@ -91,6 +117,8 @@ jobs:
             cp "$f" "dist/${name//-/_}"
           done
           ls -la dist
+          pdfs=(dist/*.pdf)
+          echo "has-pdf=$(( ${#pdfs[@]} > 0 ))" >> "$GITHUB_OUTPUT"
 
       - name: Upload PDFs
         uses: actions/upload-artifact@v7
@@ -106,8 +134,20 @@ jobs:
           path: build/site-data
           if-no-files-found: ignore
 
+  release:
+    name: Publish rolling release «latest»
+    needs: [build, lint]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.build.outputs.has-pdf == '1'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: pdf
+          path: dist
+
       - name: Publish rolling release «latest»
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && hashFiles('dist/*.pdf') != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -129,7 +169,7 @@ jobs:
   # Fork PRs lack the Cloudflare credentials needed to upload.
   preview:
     name: Site preview
-    needs: build
+    needs: [build, lint]
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -257,11 +297,12 @@ jobs:
           IMAGE="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$SHA/.github/assets/site-preview.svg"
           python3 scripts/update_pr_description.py "$PR" --preview "$LINK" "$IMAGE"
 
+      - if: env.HAS_TOKEN == 'true'
+        uses: ./.github/actions/setup-playwright
+
       - name: Test preview entry frames and update banner
         if: env.HAS_TOKEN == 'true'
         working-directory: web
         env:
           PLAYWRIGHT_BASE_URL: ${{ env.PREVIEW_URL }}
-        run: |
-          bunx playwright install --with-deps chromium
-          bun run test:e2e -- preview-entry preview-update
+        run: bun run test:e2e -- preview-entry preview-update
