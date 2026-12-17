@@ -108,7 +108,7 @@ async function fixture(
       },
     },
     policy,
-    generationDeadlineMs: options.generationDeadlineMs,
+    generationDeadlineMs: options.generationDeadlineMs ?? admit.generationDeadlineMs,
     runId: admit.runId,
     threadId: admit.threadId,
     preparedContext: admit.preparedContext,

@@ -4,7 +4,7 @@ import { HomeworkSync, HOMEWORK_CRON } from "./aiya/runner";
 import { ALLOWANCE_COOKIE_PATH } from "./allowance-cookie";
 import { handleAllowance } from "./allowance-route";
 import { handleTelegramLogin, resolveBrowserToken, verifyActiveSession } from "./auth";
-import { ChatRunner } from "./chat/runner";
+import { ChatRunner, DAILY_ARCHIVER } from "./chat/runner";
 import { postMessage } from "./chat/send-route";
 import { handleGetThread } from "./chat/thread-route";
 import { corsOrigin, jsonResponse, withCorsHeaders } from "./cors";
@@ -137,7 +137,7 @@ export default {
     const error = configurationError(env);
     if (error) throw new Error(error);
     // Delegate immediately to SQLite-backed DO (30s CPU budget instead of 10ms Free Cron limit)
-    const stub = env.CHAT_RUNNER.get(env.CHAT_RUNNER.idFromName("daily-archiver"));
+    const stub = env.CHAT_RUNNER.get(env.CHAT_RUNNER.idFromName(DAILY_ARCHIVER));
     ctx.waitUntil(stub.runDailyArchive());
   },
 

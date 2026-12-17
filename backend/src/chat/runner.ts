@@ -10,6 +10,9 @@ import { metaFrame, type AcceptedMessage } from "./send-route";
 
 const encoder = new TextEncoder();
 
+/** Name of the object that runs the daily archive; every other object runs one chat message. */
+export const DAILY_ARCHIVER = "daily-archiver";
+
 export class ChatRunner extends DurableObject<Env> {
   private active: AbortController | null = null;
   private pendingRun: (() => Promise<void>) | null = null;
@@ -94,7 +97,7 @@ export class ChatRunner extends DurableObject<Env> {
   }
 
   async alarm(): Promise<void> {
-    if (this.ctx.id.equals(this.env.CHAT_RUNNER.idFromName("daily-archiver"))) {
+    if (this.ctx.id.equals(this.env.CHAT_RUNNER.idFromName(DAILY_ARCHIVER))) {
       await this.runDailyArchive();
       return;
     }

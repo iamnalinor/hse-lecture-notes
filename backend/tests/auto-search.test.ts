@@ -76,6 +76,7 @@ async function run(
       },
     },
     policy,
+    generationDeadlineMs: admit.generationDeadlineMs,
     runId: admit.runId,
     userMessageId: admit.userMessageId,
     threadId: admit.threadId,

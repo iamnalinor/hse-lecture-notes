@@ -18,14 +18,10 @@ export async function executeAgentRun(p: AgentLoopParams): Promise<void> {
 
   // The generation deadline includes any delay between admission and the alarm.
   const abort = new AbortController();
-  const remainingMs =
-    p.generationDeadlineMs === undefined
-      ? p.policy.maxRunDurationMs
-      : p.generationDeadlineMs - Date.now();
+  const remainingMs = p.generationDeadlineMs - Date.now();
   const expire = () => abort.abort("run_timeout");
-  if (remainingMs <= 0) {
-    expire();
-  }
+  // An expired deadline aborts synchronously, before the first model call.
+  if (remainingMs <= 0) expire();
   const timer = remainingMs > 0 ? setTimeout(expire, remainingMs) : undefined;
   const forwardAbort = () => abort.abort(p.signal.reason);
   if (p.signal.aborted) forwardAbort();

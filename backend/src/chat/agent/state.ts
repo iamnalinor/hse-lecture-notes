@@ -42,7 +42,7 @@ export interface AgentLoopParams {
   initialReserveMicros: number;
   degraded: DegradedInfo;
   questionCreatedAt: number;
-  generationDeadlineMs?: number;
+  generationDeadlineMs: number;
   questionText: string;
   quote: QuotePayload | null;
   signal: AbortSignal;
