@@ -16,13 +16,17 @@ import { insertAutoSearch, logAutoSearchOutcome } from "./auto-search";
 export async function executeAgentRun(p: AgentLoopParams): Promise<void> {
   const s = createTurnState(p);
 
-  // The run's own signal: the caller's stop/disconnect plus the run time limit.
-  let timedOut = false;
+  // The generation deadline includes any delay between admission and the alarm.
   const abort = new AbortController();
-  const timer = setTimeout(() => {
-    timedOut = true;
-    abort.abort("run_timeout");
-  }, p.policy.maxRunDurationMs);
+  const remainingMs =
+    p.generationDeadlineMs === undefined
+      ? p.policy.maxRunDurationMs
+      : p.generationDeadlineMs - Date.now();
+  const expire = () => abort.abort("run_timeout");
+  if (remainingMs <= 0) {
+    expire();
+  }
+  const timer = remainingMs > 0 ? setTimeout(expire, remainingMs) : undefined;
   const forwardAbort = () => abort.abort(p.signal.reason);
   if (p.signal.aborted) forwardAbort();
   else p.signal.addEventListener("abort", forwardAbort, { once: true });
@@ -75,6 +79,9 @@ export async function executeAgentRun(p: AgentLoopParams): Promise<void> {
   }
 
   logAutoSearchOutcome(p, s, autoRefs);
-  applyInterruption(p, s, { timedOut, runAborted: abort.signal.aborted });
+  applyInterruption(p, s, {
+    timedOut: abort.signal.reason === "run_timeout",
+    runAborted: abort.signal.aborted,
+  });
   await settleRun(p, s, prepared);
 }

@@ -12,7 +12,54 @@ const encoder = new TextEncoder();
 
 export class ChatRunner extends DurableObject<Env> {
   private active: AbortController | null = null;
+  private pendingRun: (() => Promise<void>) | null = null;
   private stopRequested = false;
+
+  private async runMessage(
+    { admit, policy, tier }: AcceptedMessage,
+    abort: AbortController,
+    sendFrame: (frame: ChatStreamFrame) => void,
+  ): Promise<void> {
+    const db = new TrackedD1(this.env.DB);
+    try {
+      const provider = createLlmProvider(this.env, db, admit.route.connection);
+      await executeAgentRun({
+        env: this.env,
+        db,
+        provider,
+        policy,
+        tier,
+        ...admit.question,
+        requestTitle: admit.requestTitle,
+        generatedTitle: admit.generatedTitle,
+        preparedContext: admit.preparedContext,
+        contextLimited: admit.contextLimited,
+        questionCreatedAt: admit.questionCreatedAt,
+        generationDeadlineMs: admit.generationDeadlineMs,
+        runId: admit.runId,
+        userMessageId: admit.userMessageId,
+        threadId: admit.threadId,
+        bucket: admit.bucket,
+        route: admit.route,
+        initialReserveMicros: admit.reserveMicros,
+        degraded: admit.degraded,
+        signal: abort.signal,
+        isStoppedByUser: () => abort.signal.aborted,
+        sendFrame,
+      });
+    } catch (error) {
+      const failure = classifyError(error);
+      sendFrame({ type: "error", code: failure.code, message: failure.message });
+    } finally {
+      console.log(
+        JSON.stringify({
+          event: "chat_run_telemetry",
+          runId: admit.runId,
+          ...db.telemetry.snapshot(),
+        }),
+      );
+    }
+  }
 
   /** Each cron or alarm invocation processes one bounded archive batch. */
   async runDailyArchive(): Promise<ArchiveBatchStats> {
@@ -47,7 +94,17 @@ export class ChatRunner extends DurableObject<Env> {
   }
 
   async alarm(): Promise<void> {
-    await this.runDailyArchive();
+    if (this.ctx.id.equals(this.env.CHAT_RUNNER.idFromName("daily-archiver"))) {
+      await this.runDailyArchive();
+      return;
+    }
+
+    // An alarm has its own Cloudflare invocation, independent of the visitor's HTTP request.
+    // Clear the callback before running it so an alarm retry cannot resend a model request.
+    // If the object restarts, D1's run timeout handles the lost callback and stream.
+    const run = this.pendingRun;
+    this.pendingRun = null;
+    await run?.();
   }
 
   async startMessage({
@@ -55,8 +112,6 @@ export class ChatRunner extends DurableObject<Env> {
     policy,
     tier,
   }: AcceptedMessage): Promise<ReadableStream<Uint8Array>> {
-    const db = new TrackedD1(this.env.DB);
-    const provider = createLlmProvider(this.env, db, admit.route.connection);
     const abort = new AbortController();
     this.active = abort;
     // A replay can expose the run ID while the original request is handing it off.
@@ -84,46 +139,22 @@ export class ChatRunner extends DurableObject<Env> {
       sink.enqueue(encoder.encode(JSON.stringify(frame) + "\n"));
     };
     sendFrame(metaFrame(admit, tier));
-    // The run owns the provider request. Closing the browser's reader only detaches its sink.
-    const run = executeAgentRun({
-      env: this.env,
-      db,
-      provider,
-      policy,
-      tier,
-      ...admit.question,
-      requestTitle: admit.requestTitle,
-      generatedTitle: admit.generatedTitle,
-      preparedContext: admit.preparedContext,
-      contextLimited: admit.contextLimited,
-      questionCreatedAt: admit.questionCreatedAt,
-      runId: admit.runId,
-      userMessageId: admit.userMessageId,
-      threadId: admit.threadId,
-      bucket: admit.bucket,
-      route: admit.route,
-      initialReserveMicros: admit.reserveMicros,
-      degraded: admit.degraded,
-      signal: abort.signal,
-      isStoppedByUser: () => abort.signal.aborted,
-      sendFrame,
-    })
-      .catch((error) => {
-        const failure = classifyError(error);
-        sendFrame({ type: "error", code: failure.code, message: failure.message });
-      })
-      .finally(() => {
+    this.pendingRun = async () => {
+      try {
+        await this.runMessage({ admit, policy, tier }, abort, sendFrame);
+      } finally {
         this.active = null;
         sink?.close();
-        console.log(
-          JSON.stringify({
-            event: "chat_run_telemetry",
-            runId: admit.runId,
-            ...db.telemetry.snapshot(),
-          }),
-        );
-      });
-    this.ctx.waitUntil(run);
+      }
+    };
+    try {
+      await this.ctx.storage.setAlarm(Date.now());
+    } catch (error) {
+      this.pendingRun = null;
+      this.active = null;
+      await stream.cancel();
+      throw error;
+    }
     return stream;
   }
 

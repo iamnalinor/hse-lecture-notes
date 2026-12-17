@@ -62,7 +62,12 @@ async function fixture(
   hasTitle = false,
   maxOutputChars = defaults.maxToolOutputChars,
   maxRunDurationMs = defaults.maxRunDurationMs,
-  options: { stop?: AbortController; routes?: ServicePolicy["routes"]; question?: string } = {},
+  options: {
+    stop?: AbortController;
+    routes?: ServicePolicy["routes"];
+    question?: string;
+    generationDeadlineMs?: number;
+  } = {},
 ) {
   const shim = new SqliteD1Shim(),
     db = new TrackedD1(shim.asD1()),
@@ -103,6 +108,7 @@ async function fixture(
       },
     },
     policy,
+    generationDeadlineMs: options.generationDeadlineMs,
     runId: admit.runId,
     threadId: admit.threadId,
     preparedContext: admit.preparedContext,
@@ -127,6 +133,17 @@ async function fixture(
     .get();
   return { shim, frames, requests, message };
 }
+
+test("a run that starts after its generation deadline never calls the model", async () => {
+  const { requests, shim } = await fixture([], 6, false, undefined, undefined, {
+    generationDeadlineMs: Date.now() - 1,
+  });
+  expect(requests).toHaveLength(0);
+  expect(shim.sqlite.query("SELECT status, error_code FROM usage_runs").get()).toEqual({
+    status: "incomplete",
+    error_code: "run_timeout",
+  });
+});
 
 const read = (course = "algebra") => ({
   callId: "read" + Math.random(),

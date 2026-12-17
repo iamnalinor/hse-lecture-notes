@@ -119,6 +119,7 @@ export type AdmitRunResult =
       contextLimited: boolean;
       preparedContext: PreparedTurnContext;
       questionCreatedAt: number;
+      generationDeadlineMs: number;
       runId: string;
       threadId: string;
       threadTitle: string;
