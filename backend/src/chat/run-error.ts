@@ -12,7 +12,6 @@ export function runErrorMessage(
 ): string {
   const reasons: Record<string, string> = {
     run_timeout: "Истекло время ожидания ответа.",
-    run_not_started: "Сервер перезапустился до обращения к модели, вопрос не обработан.",
     upstream_error: "Сервис модели вернул ошибку.",
     upstream_rate_limited: PUBLIC_ERROR_MESSAGES.upstream_rate_limited!,
     upstream_quota_exhausted: PUBLIC_ERROR_MESSAGES.upstream_quota_exhausted!,

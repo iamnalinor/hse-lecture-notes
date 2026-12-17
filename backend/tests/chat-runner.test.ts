@@ -14,20 +14,13 @@ void mock.module("cloudflare:workers", () => ({
     ) {}
   },
 }));
-const { ChatRunner, DAILY_ARCHIVER, PENDING_RUN_KEY } = await import("../src/chat/runner");
+const { ChatRunner, DAILY_ARCHIVER } = await import("../src/chat/runner");
 
-/** The part of `DurableObjectState` the runner uses; storage survives a "restart" (a new runner). */
+/** The part of `DurableObjectState` the runner uses. */
 function objectState(name: string) {
-  const values = new Map<string, unknown>();
   const alarms: number[] = [];
-  const storage = {
-    get: async (key: string) => values.get(key),
-    put: async (key: string, value: unknown) => void values.set(key, value),
-    delete: async (key: string) => values.delete(key),
-    setAlarm: async (at: number) => void alarms.push(at),
-  };
+  const storage = { setAlarm: async (at: number) => void alarms.push(at) };
   return {
-    values,
     alarms,
     state: { id: { name, equals: (o: { name: string }) => o.name === name }, storage },
   };
@@ -55,7 +48,7 @@ async function admitted() {
   });
   if (admit.kind !== "admitted") throw Error(admit.kind);
   const message = { admit, policy, tier: "guest" } as AcceptedMessage;
-  return { shim, env, message };
+  return { env, message };
 }
 
 type Runner = InstanceType<typeof ChatRunner>;
@@ -87,19 +80,17 @@ async function readAll(stream: ReadableStream<Uint8Array>) {
 
 test("the model is called from the alarm, once, on the stream returned to the visitor", async () => {
   const { env, message } = await admitted();
-  const { values, alarms, state } = objectState("run");
+  const { alarms, state } = objectState("run");
   const chat = runner(state, env);
   const starts = stubRun(chat);
 
   const stream = await chat.startMessage(message);
   expect(starts).toEqual([]);
   expect(alarms).toHaveLength(1);
-  expect(values.get(PENDING_RUN_KEY)).toBe(message.admit.runId);
 
   await chat.alarm();
   await chat.alarm(); // a retry must not resend the model request
   expect(starts).toEqual([false]);
-  expect(values.has(PENDING_RUN_KEY)).toBe(false);
   expect((await readAll(stream)).map((f) => f.type)).toEqual(["meta", "delta"]);
 });
 
@@ -114,27 +105,6 @@ test("a stop before the alarm reaches the run as an aborted signal", async () =>
   await chat.alarm();
   expect(starts).toEqual([true]);
   await stream.cancel();
-});
-
-test("a run lost to a restart before the alarm is closed without a charge", async () => {
-  const { shim, env, message } = await admitted();
-  const { values, state } = objectState("run");
-  const before = runner(state, env);
-  stubRun(before);
-  await before.startMessage(message);
-
-  const after = runner(state, env); // same storage, empty memory
-  const starts = stubRun(after);
-  await after.alarm();
-
-  expect(starts).toEqual([]);
-  expect(values.has(PENDING_RUN_KEY)).toBe(false);
-  expect(
-    shim.sqlite.query("SELECT status, error_code, actual_cost_micros FROM usage_runs").get(),
-  ).toEqual({ status: "error", error_code: "run_not_started", actual_cost_micros: 0 });
-  expect(shim.sqlite.query("SELECT global_reserved_micros FROM budget_reserves").get()).toEqual({
-    global_reserved_micros: 0,
-  });
 });
 
 test("the archiver's alarm runs the archive, not a chat run", async () => {

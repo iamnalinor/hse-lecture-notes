@@ -4,7 +4,6 @@ import { TrackedD1 } from "../db";
 import { createLlmProvider } from "../llm/provider";
 import { classifyError } from "../public-error";
 import { loadPolicy } from "../quotas";
-import { abandonUnstartedRun } from "../quotas/finalize";
 import type { Env, ChatStreamFrame } from "../types";
 import { executeAgentRun } from "./agent-loop";
 import { metaFrame, type AcceptedMessage } from "./send-route";
@@ -13,9 +12,6 @@ const encoder = new TextEncoder();
 
 /** Name of the object that runs the daily archive; every other object runs one chat message. */
 export const DAILY_ARCHIVER = "daily-archiver";
-
-/** Storage key of the admitted run whose model call has not started yet. */
-export const PENDING_RUN_KEY = "pending_run";
 
 export class ChatRunner extends DurableObject<Env> {
   private active: AbortController | null = null;
@@ -107,19 +103,11 @@ export class ChatRunner extends DurableObject<Env> {
     }
 
     // An alarm has its own Cloudflare invocation, independent of the visitor's HTTP request.
-    // The stored run ID outlives a restart, the callback in memory does not. Both are cleared
-    // before the model call, so an alarm retry cannot resend it; a restart after this point
-    // leaves the run to D1's expiry sweep, which charges the uncertain cost of a started call.
-    const pendingRunId = await this.ctx.storage.get<string>(PENDING_RUN_KEY);
-    if (pendingRunId !== undefined) await this.ctx.storage.delete(PENDING_RUN_KEY);
+    // Clear the callback before running it so an alarm retry cannot resend a model request.
+    // If the object restarts, D1's run timeout handles the lost callback and stream.
     const run = this.pendingRun;
     this.pendingRun = null;
-    if (run) {
-      await run();
-    } else if (pendingRunId !== undefined) {
-      // The object restarted between admission and the alarm: the model was never called.
-      await abandonUnstartedRun(new TrackedD1(this.env.DB), pendingRunId);
-    }
+    await run?.();
   }
 
   async startMessage({
@@ -163,7 +151,6 @@ export class ChatRunner extends DurableObject<Env> {
       }
     };
     try {
-      await this.ctx.storage.put(PENDING_RUN_KEY, admit.runId);
       await this.ctx.storage.setAlarm(Date.now());
     } catch (error) {
       this.pendingRun = null;
