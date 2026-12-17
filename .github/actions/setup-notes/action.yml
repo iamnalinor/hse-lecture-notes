@@ -1,0 +1,21 @@
+name: Setup notes toolchain
+description: Install uv, the Python dependencies and the pinned TinyTeX (cached by scripts/setup.sh), and put TeX on PATH.
+
+# Check out the repository before this action: it runs scripts/setup.sh from the checkout.
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      with:
+        enable-cache: true
+
+    - uses: actions/cache@v6
+      with:
+        path: ~/.TinyTeX
+        key: tinytex-${{ runner.os }}-${{ hashFiles('scripts/setup.sh') }}
+
+    - name: Install TeX and dependencies
+      shell: bash
+      run: |
+        ./scripts/setup.sh
+        echo "$HOME/.TinyTeX/bin/x86_64-linux" >> "$GITHUB_PATH"

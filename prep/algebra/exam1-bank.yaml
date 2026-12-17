@@ -232,7 +232,7 @@ questions:
     kind: definition
     topic: plane-equation
     text: Дайте определение прямоугольной декартовой системы координат (ПДСК).
-    refs: [def:lec13:cartesian]
+    refs: [def:lec14:cartesian]
 
   - id: def-surface-normal
     kind: definition

@@ -1,6 +1,7 @@
 import datetime
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -369,3 +370,21 @@ def test_punctuation_after_inline_math_stays_on_its_line(demo: Path):
     assert '<span class="nobr"><span class="math inline">\\(c\\)</span></span>' not in html
     latex = pypandoc.convert_text(text, "latex", format="markdown", extra_args=args)
     assert "nobr" not in latex
+
+
+def test_c_check_attributes_do_not_reach_the_site_html(demo: Path):
+    """Attributes meant for scripts/check_c.py must not leak into the HTML fragment."""
+    res = build(demo, "--no-pdf", "--no-html")
+    assert res.returncode == 0, res.stderr
+    args = filter_args(demo, "01_sep03_matrices")
+    text = (
+        '```{.c fragment="main"}\nint x = 1;\n```\n\n'
+        "::: {.example #ex:lec01:code}\n"
+        '```{.c nocompile="relies on the text" warns="w" std="c23"}\nx;\n```\n'
+        ":::\n"
+    )
+    html = pypandoc.convert_text(text, "html", format="markdown", extra_args=[*args, "--wrap=none"])
+    for name in ("data-fragment", "data-nocompile", "data-warns", "data-std"):
+        assert name not in html
+    assert html.count('class="sourceCode c"') == 4  # pre and code of both blocks
+    assert "int x = 1;" in re.sub(r"<[^>]+>", "", html)
