@@ -4,36 +4,38 @@ import { fileURLToPath } from "node:url";
 
 import { betterJudgeBundle, buildInfo, bundle, manifest, pathSegments } from "./integrity-paths.ts";
 
-const manifests = new Set([
-  betterJudgeBundle,
-  buildInfo,
-  "offline-manifest.json",
-  "version.json",
-  "data/courses.json",
-]);
+// Pages serves SVG and XML as documents without the CSP that the HTML shells carry, so a file
+// opened by direct link would run its scripts in the site origin. TikZ output and the sitemap
+// need none of these constructs; refuse them instead of trying to sanitize.
+const activeMarkup = [
+  // `:` catches namespace prefixes such as `<svg:script>`.
+  /[<:](?:script|foreignObject|iframe|embed|object|handler|set|animate|animateMotion|animateTransform|animateColor)\b/iu,
+  /<!DOCTYPE/iu,
+  /<\?xml-stylesheet/iu,
+  /http:\/\/www\.w3\.org\/1999\/xhtml/iu,
+  /\son[a-z]+\s*=/iu,
+  /javascript:/iu,
+  // Only same-document references such as TikZ glyphs (`xlink:href="#g0-65"`).
+  /\bhref\s*=\s*["'](?!#)/iu,
+];
+const documentTypes = /\.(?:svg|xml)$/iu;
+const forbiddenTypes = /\.(?:xhtml?|xht|xslt?)$/iu;
 
-function isCovered(file: string): boolean {
-  if (file === manifest || file === bundle) {
-    return false;
+async function assertInert(dist: string, file: string): Promise<void> {
+  if (forbiddenTypes.test(file)) {
+    throw new Error(`Active document type in build output: ${file}`);
   }
-  if (
-    file.startsWith("bj/runner/") ||
-    file.startsWith("bj/curl/") ||
-    manifests.has(file) ||
-    /\.(?:html?|[cm]?js|css|wasm|webmanifest)$/iu.test(file)
-  ) {
-    return true;
+  if (!documentTypes.test(file)) {
+    return;
   }
-  if (
-    /\.(?:png|jpe?g|gif|webp|avif|ico|svg|pdf|md|txt|xml|ttf|woff2?|otf)$/iu.test(file) ||
-    (file.startsWith("data/") && file.endsWith(".json"))
-  ) {
-    return false;
+  const text = await Bun.file(path.join(dist, file)).text();
+  const match = activeMarkup.find((pattern) => pattern.test(text));
+  if (match !== undefined) {
+    throw new Error(`Active content (${match.source}) in ${file}`);
   }
-  throw new Error(`Unclassified build output: ${file}`);
 }
 
-async function listCoveredFiles(dist: string): Promise<string[]> {
+async function listSealedFiles(dist: string): Promise<string[]> {
   const files = await readdir(dist, { recursive: true, withFileTypes: true });
   const selected: string[] = [];
   for (const entry of files) {
@@ -45,15 +47,17 @@ async function listCoveredFiles(dist: string): Promise<string[]> {
       throw new Error(`Unexpected filesystem entry: ${file}`);
     }
     pathSegments(file);
-    if (isCovered(file)) {
-      selected.push(file);
+    if (file === manifest || file === bundle) {
+      continue;
     }
+    await assertInert(dist, file);
+    selected.push(file);
   }
   return selected.toSorted((a, b) => a.localeCompare(b, "en"));
 }
 
 export async function writeChecksums(dist: string): Promise<number> {
-  const files = await listCoveredFiles(dist);
+  const files = await listSealedFiles(dist);
   const rows: string[] = [];
   for (const file of files) {
     const bytes = await Bun.file(path.join(dist, file)).arrayBuffer();

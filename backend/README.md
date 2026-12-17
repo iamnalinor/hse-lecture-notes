@@ -2,7 +2,7 @@
 
 Cloudflare Workers Free backend for the AI study assistant on `hse.nalinor.dev`.
 
-Address: `https://hse-api.nalinor.dev` (custom domain in the `nalinor.dev` zone, `routes` in `wrangler.jsonc`); the site gets it from the `VITE_CHAT_API_URL` repository variable. The Worker serves the API exclusively on its custom domain.
+Address: `https://hse-api.nalinor.dev` (custom domain in the `nalinor.dev` zone, `routes` in `wrangler.jsonc`); the site gets it from `VITE_CHAT_API_URL` in the committed `web/deploy.env`. The Worker serves the API exclusively on its custom domain.
 
 ## Architecture
 
