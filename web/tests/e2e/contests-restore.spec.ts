@@ -510,12 +510,11 @@ for (const retryAfter of [undefined, "30"] as const) {
 test("the HSE group results screen shows and copies HTTP 403 under the header", async ({
   page,
 }) => {
-  await page.route(
-    /^https:\/\/www\.(?:googletagmanager|google-analytics)\.com\//u,
-    async (route) => {
+  for (const analytics of ["https://www.google-analytics.com/**", "**/vendor/gtag.js?*"]) {
+    await page.route(analytics, async (route) => {
       await route.abort();
-    },
-  );
+    });
+  }
   await page.setViewportSize({ width: 390, height: 844 });
   await mockRestore(page, "group-http", {
     path: "/ejudge/contests/1/standings",

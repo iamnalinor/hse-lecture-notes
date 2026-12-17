@@ -52,7 +52,7 @@ test.beforeEach(async ({ page }) => {
   if (!hasData) {
     await mockSiteData(page);
   }
-  await page.route("https://www.googletagmanager.com/gtag/js?*", async (route) => {
+  await page.route(`${site}vendor/gtag.js?*`, async (route) => {
     await route.fulfill({
       contentType: "text/javascript",
       body: 'void fetch("https://www.google-analytics.com/g/collect")',
@@ -65,7 +65,7 @@ test.beforeEach(async ({ page }) => {
 
 test("home, Analytics and chat widgets load under CSP", async ({ page }) => {
   const violations = await observe(page);
-  await page.route("https://oauth.telegram.org/js/telegram-login.js", async (route) => {
+  await page.route(`${site}vendor/telegram-login.js`, async (route) => {
     await route.fulfill({ contentType: "text/javascript", body: "window.Telegram={Login:{}}" });
   });
   await page.route("https://challenges.cloudflare.com/**", async (route) => {
@@ -84,7 +84,7 @@ test("home, Analytics and chat widgets load under CSP", async ({ page }) => {
     });
   });
   const analytics = page.waitForResponse("https://www.google-analytics.com/g/collect");
-  const telegram = page.waitForResponse("https://oauth.telegram.org/js/telegram-login.js");
+  const telegram = page.waitForResponse(`${site}vendor/telegram-login.js`);
   const widget = page.waitForResponse("https://challenges.cloudflare.com/widget");
   await page.goto(site);
   await expect(page.locator("[data-page]")).toBeVisible();

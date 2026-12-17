@@ -129,14 +129,20 @@ const buildVersion = (): Plugin => {
 };
 
 /** Google Analytics only in the production build: `bun dev` and tests do not count as visits. */
-const analytics = (): Plugin => ({
-  apply: "build",
-  name: "google-analytics",
-  transformIndexHtml: () => [
-    {
-      // gtag.js (~150 KB) waits for the page's own load and an idle moment: on a slow phone it
-      // competed with the app bundle for the first paint. Calls before it lands queue in dataLayer.
-      children: `window.dataLayer = window.dataLayer || [];
+const analytics = (): Plugin => {
+  let base = "/";
+  return {
+    apply: "build",
+    configResolved: (config) => {
+      ({ base } = config);
+    },
+    name: "google-analytics",
+    transformIndexHtml: () => [
+      {
+        // gtag.js (~500 KB, a committed copy from scripts/sync-vendor.ts) waits for the page's own
+        // load and an idle moment: on a slow phone it competed with the app bundle for the first
+        // paint. Calls before it lands queue in dataLayer.
+        children: `window.dataLayer = window.dataLayer || [];
 function gtag(){dataLayer.push(arguments);}
 gtag('js', new Date());
 gtag('config', '${GA_ID}');
@@ -144,15 +150,16 @@ addEventListener('load', function () {
   (window.requestIdleCallback || setTimeout)(function () {
     var s = document.createElement('script');
     s.async = true;
-    s.src = 'https://www.googletagmanager.com/gtag/js?id=${GA_ID}';
+    s.src = '${base}vendor/gtag.js?id=${GA_ID}';
     document.head.appendChild(s);
   });
 });`,
-      injectTo: "head",
-      tag: "script",
-    },
-  ],
-});
+        injectTo: "head",
+        tag: "script",
+      },
+    ],
+  };
+};
 
 const homeFormulas = [
   ...Object.entries(HERO_FORMULAS),

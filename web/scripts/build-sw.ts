@@ -52,6 +52,8 @@ const allFiles = async (): Promise<string[]> => {
         !SKIPPED.has(file) &&
         !file.startsWith("bj/") &&
         !file.startsWith("pdf/") &&
+        // Third-party scripts load online only.
+        !file.startsWith("vendor/") &&
         !file.startsWith("og/"),
     )
     .toSorted((a, b) => a.localeCompare(b));
