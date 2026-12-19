@@ -48,7 +48,9 @@ jobs:
           FRONTEND_VERIFY_REPORT: ${{ runner.temp }}/frontend-verification.json
           FRONTEND_VERIFY_GLOBALPING: "1"
         run: bun run verify https://hse.nalinor.dev
+      # Validators are written as soon as the files match, so keep them after a later failure.
       - uses: actions/cache/save@v6
+        if: always() && steps.deployment.outputs.id != ''
         with:
           path: ${{ runner.temp }}/frontend-runner-validators.json
           key: frontend-verify-v2-${{ steps.deployment.outputs.id }}-${{ github.run_id }}-${{ github.run_attempt }}

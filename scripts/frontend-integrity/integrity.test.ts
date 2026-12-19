@@ -9,20 +9,22 @@ import { addSubresourceIntegrity } from "../../web/scripts/subresource-integrity
 import { writeChecksums } from "../../web/scripts/build-integrity.ts";
 import { parseChecksums, siteChecks } from "./checksums.ts";
 
+const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'">`;
+
 async function withBuild(run: (dir: string) => Promise<void>) {
   const dir = await mkdtemp(join(tmpdir(), "hln-integrity-"));
   try {
     for (const [file, contents] of Object.entries({
-      "index.html": "<html></html>",
-      "404.html": "<html>Missing</html>",
-      "ejudge/index.html": "<html>Judge</html>",
-      "ejudge/login/index.html": "<html>Login</html>",
-      "data/курс #1/fragment.html": "<p>Lesson</p>",
+      "index.html": `${csp}<html></html>`,
+      "404.html": `${csp}<html>Missing</html>`,
+      "ejudge/index.html": `${csp}<html>Judge</html>`,
+      "ejudge/login/index.html": `${csp}<html>Login</html>`,
+      "data/курс #1/fragment.html": `${csp}<p>Lesson</p>`,
       "assets/main.js": "import('./lazy.js')",
       "assets/lazy.js": "export default 1",
       "assets/worker.js": "self.onmessage = () => {}",
       "assets/main.css": "body {}",
-      "bj/runner/sandbox.html": "<html>Sandbox</html>",
+      "bj/runner/sandbox.html": `${csp}<html>Sandbox</html>`,
       "bj/runner/part.gz": "bytes",
       "bj/curl/libcurl.mjs": "export default 1",
       "bj/curl/libcurl.wasm": "wasm",
@@ -99,30 +101,56 @@ test("seals the final dist, including fragments, worker, sandbox and compressed 
   });
 });
 
-test("seals every output, including files that are not code by extension", async () => {
+test("seals every output, not only code by extension", async () => {
+  const files = ["fig/a.svg", "sitemap.xml", "data/x.json", "a.md", "bj/curl/LICENSE"];
   await withBuild(async (dir) => {
-    for (const file of ["unexpected/module", "fig/a.svg", "sitemap.xml", "data/x.json", "a.md"]) {
-      await Bun.write(join(dir, file), "<svg></svg>");
+    await Bun.write(join(dir, "fig/a.svg"), '<svg xmlns="http://www.w3.org/2000/svg"/>');
+    await Bun.write(
+      join(dir, "sitemap.xml"),
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"/>',
+    );
+    for (const file of ["data/x.json", "a.md", "bj/curl/LICENSE"]) {
+      await Bun.write(join(dir, file), "text");
     }
     await writeChecksums(dir);
     const entries = parseChecksums(await Bun.file(join(dir, "SHA256SUMS")).text());
-    for (const file of ["unexpected/module", "fig/a.svg", "sitemap.xml", "data/x.json", "a.md"]) {
-      expect(entries.has(file)).toBe(true);
-    }
+    for (const file of files) expect(entries.has(file)).toBe(true);
   });
 });
 
-test("refuses SVG and XML that a browser would run as a document with scripts", async () => {
+test("refuses outputs a browser could run as a document outside the CSP", async () => {
   for (const [file, contents] of [
+    ["unexpected/module", "export default 42"],
+    ["feed.rss", '<x:script xmlns:x="http://www.w3.org/1999/xhtml">alert(1)</x:script>'],
+    ["page.xhtml", "<html/>"],
+    ["data/x/page.html", "<script>alert(1)</script>"],
+    [
+      "data/x/late.html",
+      '<p>x</p><script>1</script><meta http-equiv="Content-Security-Policy" content="default-src \'none\'">',
+    ],
     ["fig/a.svg", '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'],
-    ["fig/b.svg", '<svg><SCRIPT href="x.js"/></svg>'],
-    ["fig/c.svg", '<svg><foreignObject><div/></foreignObject></svg>'],
-    ["fig/d.svg", '<svg><rect onload="alert(1)"/></svg>'],
-    ["fig/e.svg", '<svg><a href="javascript:alert(1)"><text>x</text></a></svg>'],
-    ["fig/f.svg", '<svg><image href="https://example.com/x.png"/></svg>'],
-    ["fig/g.svg", '<svg><use xlink:href="//example.com/s.svg#a"/></svg>'],
-    ["fig/h.svg", '<!DOCTYPE svg [<!ENTITY x "y">]><svg/>'],
-    ["page.xml", '<html xmlns="http://www.w3.org/1999/xhtml"><body/></html>'],
+    ["fig/b.svg", '<svg xmlns="http://www.w3.org/2000/svg"><svg:script href="x.js"/></svg>'],
+    ["fig/c.svg", '<svg xmlns="http://www.w3.org/2000/svg"><foreignObject/></svg>'],
+    ["fig/d.svg", '<svg xmlns="http://www.w3.org/2000/svg"><rect onload="alert(1)"/></svg>'],
+    ["fig/e.svg", '<svg xmlns="http://www.w3.org/2000/svg"><a href="javascript:alert(1)"/></svg>'],
+    [
+      "fig/f.svg",
+      '<svg xmlns="http://www.w3.org/2000/svg"><use href="https://example.com/s.svg#a"/></svg>',
+    ],
+    ["fig/g.svg", '<!DOCTYPE svg [<!ENTITY x "y">]><svg xmlns="http://www.w3.org/2000/svg"/>'],
+    [
+      "fig/h.svg",
+      '<svg xmlns="http://www.w3.org/2000/svg" xmlns:h="http&#58;//www.w3.org/1999/xhtml"><h:form action="&#106;avascript:alert(1)"><h:button/></h:form></svg>',
+    ],
+    [
+      "fig/i.svg",
+      '<?xml version="1.0" encoding="ISO-2022-JP"?><svg xmlns="http://www.w3.org/2000/svg"><scr\u001b(Bipt>alert(1)</script></svg>',
+    ],
+    ["fig/j.svg", '<svg xmlns="http://www.w3.org/2000/svg"><![CDATA[x]]></svg>'],
+    [
+      "fig/k.svg",
+      '<svg xmlns="http://www.w3.org/2000/svg"><style>@import url(//e.x)</style></svg>',
+    ],
     ["page.xml", '<?xml-stylesheet href="x.xsl" type="text/xsl"?><urlset/>'],
   ] as const) {
     await withBuild(async (dir) => {
@@ -132,15 +160,36 @@ test("refuses SVG and XML that a browser would run as a document with scripts", 
   }
 });
 
-test("accepts ordinary TikZ output with local references", async () => {
+test("refuses SVG bytes that are not UTF-8", async () => {
+  await withBuild(async (dir) => {
+    await Bun.write(
+      join(dir, "fig/a.svg"),
+      new Uint8Array([0x3c, 0x73, 0x76, 0x67, 0xff, 0x3e]), // "<svg\xff>"
+    );
+    await expect(writeChecksums(dir)).rejects.toThrow("fig/a.svg");
+  });
+});
+
+test("accepts ordinary TikZ output, favicons, shells, fragments and the sitemap", async () => {
   await withBuild(async (dir) => {
     await Bun.write(
       join(dir, "fig/ok.svg"),
-      '<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><defs><path id="g1" d="M0 0"/></defs><use xlink:href="#g1"/></svg>',
+      `<?xml version='1.0' encoding='UTF-8'?>
+<!-- This file was generated by dvisvgm 3.6 -->
+<svg version='1.1' xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' width='2pt' height='2pt' viewBox='0 0 2 2'>
+<defs><clipPath id='c'><path d='M0 0'/></clipPath><path id='g1' d='M0 0'/></defs>
+<g stroke='#000' fill='none' clip-path='url(#c)'><use x='1' y='1' xlink:href='#g1'/><rect x='0' y='0' width='1' height='1' rx='0.1'/></g>
+</svg>`,
     );
     await Bun.write(
       join(dir, "sitemap.xml"),
-      '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://hse.nalinor.dev/</loc></url></urlset>',
+      '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>https://hse.nalinor.dev/?a=1&amp;b=2</loc><lastmod>2026-12-17T11:49:21+03:00</lastmod></url>\n</urlset>\n',
+    );
+    const csp = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'">';
+    await Bun.write(join(dir, "data/x/fragment.html"), `<meta charset="utf-8">${csp}<p>x</p>`);
+    await Bun.write(
+      join(dir, "algebra/index.html"),
+      `<!doctype html><html><head><meta charset="utf-8" />${csp}<script>1</script></head></html>`,
     );
     await writeChecksums(dir);
   });

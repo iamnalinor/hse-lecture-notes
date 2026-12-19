@@ -56,6 +56,8 @@ jobs:
             echo "Upstream changed the vendored scripts. Read the diff before merging:"
             echo "these files run in the site origin, next to the eJudge password form."
             echo
+            echo "A PR opened with GITHUB_TOKEN does not start checks: close and reopen it to run them."
+            echo
             echo '```'
             git diff --stat HEAD~1 HEAD
             echo '```'

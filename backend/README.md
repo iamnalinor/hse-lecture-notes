@@ -228,6 +228,6 @@ After the metadata indexes are ready, apply D1 migrations and run `uv run python
 
 ## Frontend verification cron
 
-GitHub's own `schedule` trigger fires hours late, so the five-minute cron (`HOMEWORK_CRON`) also dispatches `.github/workflows/verify-frontend-deploy.yml` on `main` (`src/frontend-verification.ts`). It skips the dispatch while a run is already queued. The optional secret `FRONTEND_VERIFY_TOKEN` is a fine-grained GitHub token for `iamnalinor/hse-lecture-notes` only, with Actions: read and write; without it the cron logs `frontend_verify_dispatch` with `no token` and does nothing.
+GitHub's own `schedule` trigger fires hours late, so the five-minute cron (`HOMEWORK_CRON`) also dispatches `.github/workflows/verify-frontend-deploy.yml` on `main` (`src/frontend-verification.ts`). It skips the dispatch while a run has not started yet; a run in progress does not block the next one. The optional secret `FRONTEND_VERIFY_TOKEN` is a fine-grained GitHub token for `iamnalinor/hse-lecture-notes` only, with Actions: read and write; without it the cron logs `frontend_verify_dispatch` with `no token` and does nothing.
 
-`GET /v1/frontend-verification` returns a [shields.io endpoint badge](https://shields.io/badges/endpoint-badge) for the README: the conclusion and age of the latest completed verification run, orange after 20 minutes without one. The response is cached for 60 seconds.
+`GET /v1/frontend-verification` returns a [shields.io endpoint badge](https://shields.io/badges/endpoint-badge) for the README: the conclusion and age of the latest completed verification run, orange after 45 minutes without one. The badge is a convenience; the evidence is the Actions runs and their report artifacts. The response is cached for 60 seconds.

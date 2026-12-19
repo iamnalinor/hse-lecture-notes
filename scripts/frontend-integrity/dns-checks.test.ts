@@ -87,7 +87,7 @@ test("rejects a wildcard certificate, a foreign issuer and a different fingerpri
   ];
   const good = compareCertificates(targets({}));
   expect(good.discrepancies).toEqual([]);
-  expect(good.fingerprint).toBe(fingerprint.replaceAll(":", "").toLowerCase());
+  expect(good.fingerprints).toEqual([fingerprint.replaceAll(":", "").toLowerCase()]);
   expect(compareCertificates(targets({ subjectAltName: "DNS:*.nalinor.dev" })).discrepancies.join()).toContain(
     "wildcard",
   );
@@ -96,9 +96,14 @@ test("rejects a wildcard certificate, a foreign issuer and a different fingerpri
   ).not.toEqual([]);
   expect(compareCertificates(targets({ issuerOrganization: "Cloudflare, Inc." })).discrepancies).not.toEqual([]);
   expect(compareCertificates(targets({ authorized: false })).discrepancies).not.toEqual([]);
+  const other = fingerprint.replace("64:F6", "00:00");
   expect(
-    compareCertificates(targets({ fingerprint256: fingerprint.replace("64:F6", "00:00") })).discrepancies,
+    compareCertificates(targets({ fingerprint256: other, issuerOrganization: "Evil CA" })).discrepancies,
   ).not.toEqual([]);
+  const rotation = compareCertificates(targets({ fingerprint256: other }));
+  expect(rotation.discrepancies).toEqual([]);
+  expect(rotation.warnings.join()).toContain(other.replaceAll(":", "").toLowerCase());
+  expect(rotation.fingerprints).toHaveLength(2);
 });
 
 test("encodes a DNS query and decodes compressed answers with TTLs", () => {
@@ -127,8 +132,14 @@ function fakes(overrides: {
   ttl?: number;
   authoritative?: "fail";
   certificate?: Partial<PeerCertificate>;
+  rotateOnce?: boolean;
   server?: string;
+  offline?: "doh" | "tls" | "head";
+  dohStatus?: number;
+  rcode?: number;
+  sleeps?: number[];
 } = {}): DomainDeps {
+  let rotated = false;
   const answer = (records: readonly DnsRecord[]) =>
     Response.json({
       Status: 0,
@@ -137,7 +148,11 @@ function fakes(overrides: {
   return {
     fetch: async (input, init) => {
       const url = new URL(String(input));
-      if (url.hostname === "hse.nalinor.dev") {
+      const site = url.hostname === "hse.nalinor.dev";
+      if (overrides.offline === (site ? "head" : "doh")) throw new DOMException("", "TimeoutError");
+      if (!site && overrides.dohStatus) return new Response(null, { status: overrides.dohStatus });
+      if (!site && overrides.rcode) return Response.json({ Status: overrides.rcode });
+      if (site) {
         expect(init?.method).toBe("HEAD");
         return new Response(null, { headers: { server: overrides.server ?? "GitHub.com" } });
       }
@@ -163,9 +178,17 @@ function fakes(overrides: {
       if (overrides.authoritative === "fail") throw new Error("connect ECONNREFUSED");
       return { aa: true, rcode: 0, records: [{ ...goodHost[0]!, ttl: overrides.ttl ?? 300 }] };
     },
-    certificate: async (host) =>
-      host === "185.199.110.153" ? { ...goodCert, ...overrides.certificate } : goodCert,
-    sleep: async () => undefined,
+    certificate: async (host) => {
+      if (overrides.offline === "tls") throw Object.assign(new Error("connect"), { code: "ECONNRESET" });
+      if (overrides.rotateOnce && host === "185.199.110.153" && !rotated) {
+        rotated = true;
+        return { ...goodCert, fingerprint256: "AA:BB" };
+      }
+      return host === "185.199.110.153" ? { ...goodCert, ...overrides.certificate } : goodCert;
+    },
+    sleep: async (ms) => {
+      overrides.sleeps?.push(ms);
+    },
   };
 }
 
@@ -173,7 +196,7 @@ test("passes the full domain check on a good configuration", async () => {
   const report = await checkDomain(fakes());
   expect(report.discrepancies).toEqual([]);
   expect(report.warnings).toEqual([]);
-  expect(report.fingerprint).toBe(fingerprint.replaceAll(":", "").toLowerCase());
+  expect(report.fingerprints).toEqual([fingerprint.replaceAll(":", "").toLowerCase()]);
   expect(report.authoritative.map(({ ttl }) => ttl)).toEqual([300, 300]);
   expect(report.certificates).toHaveLength(5);
 });
@@ -185,7 +208,8 @@ for (const [name, overrides, fragment] of [
   ["a wrong DS", { ds: expectedDs.replace("6D99", "0000") }, "DS"],
   ["an authoritative TTL other than 300", { ttl: 3600 }, "TTL"],
   ["a wildcard certificate", { certificate: { subjectAltName: "DNS:*.nalinor.dev" } }, "wildcard"],
-  ["another certificate", { certificate: { fingerprint256: "AA:BB" } }, "сертификат"],
+  ["another certificate from another issuer", { certificate: { fingerprint256: "AA:BB", issuerOrganization: "Evil CA" } }, "Evil CA"],
+  ["NXDOMAIN", { rcode: 3 }, "RCODE 3"],
   ["a Cloudflare server header", { server: "cloudflare" }, "Cloudflare"],
 ] as const) {
   test(`fails the domain check on ${name}`, async () => {
@@ -202,4 +226,36 @@ test("falls back to the resolver TTL with a warning when the nameservers are unr
     fakes({ authoritative: "fail", host: [{ ...goodHost[0]!, ttl: 3600 }, goodHost[1]!] }),
   );
   expect(stale.discrepancies.join("\n")).toContain("TTL");
+});
+
+for (const [name, offline] of [
+  ["all DoH resolvers are", "doh"],
+  ["all TLS targets are", "tls"],
+  ["the home page is", "head"],
+] as const) {
+  test(`only warns when ${name} unreachable`, async () => {
+    const report = await checkDomain(fakes({ offline }));
+    expect(report.discrepancies).toEqual([]);
+    expect(report.warnings).not.toEqual([]);
+  });
+}
+
+test("only warns when DoH answers with an HTTP error or SERVFAIL", async () => {
+  for (const overrides of [{ dohStatus: 503 }, { rcode: 2 }]) {
+    const report = await checkDomain(fakes(overrides));
+    expect(report.discrepancies).toEqual([]);
+    expect(report.warnings).not.toEqual([]);
+  }
+});
+
+test("rechecks certificates after a pause and warns on two valid Let's Encrypt certificates", async () => {
+  const sleeps: number[] = [];
+  const settled = await checkDomain(fakes({ rotateOnce: true, sleeps }));
+  expect(settled.discrepancies).toEqual([]);
+  expect(settled.warnings).toEqual([]);
+  expect(Math.max(...sleeps)).toBeGreaterThanOrEqual(30_000);
+  const rotation = await checkDomain(fakes({ certificate: { fingerprint256: "AA:BB" } }));
+  expect(rotation.discrepancies).toEqual([]);
+  expect(rotation.warnings.join()).toContain("aabb");
+  expect(rotation.fingerprints).toContain("aabb");
 });

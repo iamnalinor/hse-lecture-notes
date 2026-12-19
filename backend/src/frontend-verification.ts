@@ -5,12 +5,14 @@ import type { FetchLike } from "./types";
 // The badge reads the latest completed run; anyone can check the same data in the Actions API.
 const WORKFLOW =
   "https://api.github.com/repos/iamnalinor/hse-lecture-notes/actions/workflows/verify-frontend-deploy.yml";
-/** Three missed five-minute runs plus run time: the checks have stopped. */
-const STALE_MINUTES = 20;
+/** Longer than a Pages deploy holds the shared `pages` queue (build up to 25 minutes). */
+const STALE_MINUTES = 45;
+/** Statuses of a run that has not started yet, including one waiting for the concurrency group. */
+const WAITING = new Set(["pending", "queued", "requested", "waiting"]);
 
 type Runs = {
   total_count: number;
-  workflow_runs: { conclusion: null | string; updated_at: string }[];
+  workflow_runs: { conclusion: null | string; status: string; updated_at: string }[];
 };
 
 function githubHeaders(token: string | undefined): Headers {
@@ -30,7 +32,7 @@ async function listRuns(
   token: string | undefined,
   fetcher: FetchLike,
 ): Promise<Runs> {
-  const response = await fetcher(`${WORKFLOW}/runs?branch=main&per_page=1&${query}`, {
+  const response = await fetcher(`${WORKFLOW}/runs?branch=main&${query}`, {
     headers: githubHeaders(token),
   });
   if (!response.ok) {
@@ -46,8 +48,9 @@ export async function dispatchFrontendVerification(
   if (!token) {
     return "no token";
   }
-  // Runs share the `pages` queue with deploys; one waiting run is enough.
-  if ((await listRuns("status=queued", token, fetcher)).total_count > 0) {
+  // Runs share the `pages` queue with deploys; one run that has not started is enough.
+  const recent = await listRuns("per_page=10", token, fetcher);
+  if (recent.workflow_runs.some(({ status }) => WAITING.has(status))) {
     return "already queued";
   }
   const response = await fetcher(`${WORKFLOW}/dispatches`, {
@@ -69,7 +72,7 @@ export async function frontendVerificationBadge(
 ): Promise<{ schemaVersion: 1; label: string; message: string; color: string }> {
   const badge = (message: string, color: string) =>
     ({ schemaVersion: 1, label: "сайт", message, color }) as const;
-  const [run] = (await listRuns("status=completed", token, fetcher)).workflow_runs;
+  const [run] = (await listRuns("status=completed&per_page=1", token, fetcher)).workflow_runs;
   const updated = run === undefined ? NaN : Date.parse(run.updated_at);
   if (run === undefined || Number.isNaN(updated)) {
     return badge("нет данных", "lightgrey");
