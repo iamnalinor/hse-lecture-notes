@@ -29,7 +29,7 @@ test("a PR without the trailing slash is redirected to it", () => {
 });
 
 test("anything else is a 404", () => {
-  for (const path of ["/pr-/", "/pr-abc/", "/x", "/pr-1234567/"]) {
+  for (const path of ["/pr-/", "/pr-abc/", "/x", "/pr-1234567/", "/pr-0/", "/pr-000086/"]) {
     const routed = at(path);
     expect(routed instanceof Response && routed.status).toBe(404);
   }
