@@ -106,21 +106,34 @@ const Frame = ({
       return;
     }
     const controller = new AbortController();
-    const cancelIdle = scheduleIdle(() => {
-      void warmupProblemEditor(isProblemScreen, {
-        runner,
-        preloadMonaco,
-        canDownload: () => {
-          const { connection } = navigator as Navigator & {
-            readonly connection?: ConnectionInfo;
-          };
-          return canAutoDownload(connection, { isDesktop: isDesktopDevice() });
-        },
-        isHidden: () => document.visibilityState === "hidden",
-        signal: controller.signal,
-      });
+    const options = {
+      runner,
+      preloadMonaco,
+      canDownload: () => {
+        const { connection } = navigator as Navigator & {
+          readonly connection?: ConnectionInfo;
+        };
+        return canAutoDownload(connection, { isDesktop: isDesktopDevice() });
+      },
+      isHidden: () => document.visibilityState === "hidden",
+      signal: controller.signal,
+    };
+    let cancelIdle = scheduleIdle(() => {
+      void warmupProblemEditor(isProblemScreen, options);
     });
+    // A warmup skipped or stopped in a hidden tab resumes when the reader comes back.
+    const resume = () => {
+      if (document.visibilityState !== "visible") {
+        return;
+      }
+      cancelIdle();
+      cancelIdle = scheduleIdle(() => {
+        void warmupProblemEditor(isProblemScreen, options);
+      });
+    };
+    document.addEventListener("visibilitychange", resume);
     return () => {
+      document.removeEventListener("visibilitychange", resume);
       cancelIdle();
       controller.abort();
     };
