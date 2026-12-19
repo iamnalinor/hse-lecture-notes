@@ -1,16 +1,21 @@
 /**
 hse-preview.nalinor.dev: one domain for the site previews of all pull requests.
 
+- `/pr-<N>/…` is normally not seen here: `build.yml` deploys the Worker `hse-preview-pr-<N>` with
+  the route `hse-preview.nalinor.dev/pr-<N>/*`, which runs in front of this Custom Domain and serves
+  the static files without invoking any script;
 - `/` → the repository's pull requests;
-- `/pr-<N>/…` → the preview version of PR N (`pr-<N>-hse-lecture-notes.nalinor.workers.dev`, uploaded by
-  `build.yml`, built with `BASE_PATH=/pr-<N>/`), proxied with the prefix stripped;
+- `/pr-<N>` → `/pr-<N>/`;
+- `/pr-<N>/…` without its own Worker → the older preview version of PR N
+  (`pr-<N>-hse-lecture-notes.nalinor.workers.dev`, built with `BASE_PATH=/pr-<N>/`), proxied with the
+  prefix stripped;
 - the rest → 404; nothing is indexed.
 
 One origin for every PR: Telegram Login, Turnstile and the chat API's ALLOWED_ORIGINS list it once.
 */
 export const PULLS_URL = "https://github.com/iamnalinor/hse-lecture-notes/pulls";
 const UPSTREAM_SUFFIX = "-hse-lecture-notes.nalinor.workers.dev";
-const PR_PATH = /^\/pr-(\d{1,6})(\/.*)?$/u;
+const PR_PATH = /^\/pr-([1-9]\d{0,5})(\/.*)?$/u;
 const NOINDEX = { "X-Robots-Tag": "noindex, nofollow" };
 
 const text = (status: number, body: string): Response =>

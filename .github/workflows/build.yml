@@ -123,10 +123,12 @@ jobs:
             [[ -f "dist/$asset" ]] || gh release delete-asset latest "$asset" --yes
           done
 
-  # Upload PR assets as a Worker version with alias pr-<N>. backend/preview/ routes
-  # /pr-<N>/ to that alias. One preview domain can be allowlisted for Telegram Login,
-  # Turnstile, and the chat API. Separate versions leave the production deployment intact.
-  # Fork PRs lack the Cloudflare credentials needed to upload.
+  # Deploy PR assets as the Worker hse-preview-pr-<N> with the zone route
+  # hse-preview.nalinor.dev/pr-<N>/*. The route runs in front of the router's Custom Domain
+  # (backend/preview/), so existing files are served as static assets without a billed Worker
+  # invocation; only the runner sandbox and dynamic judge paths run the script. One preview domain
+  # can be allowlisted for Telegram Login, Turnstile, and the chat API. preview-cleanup.yml removes
+  # the route and the Worker when the PR closes. Fork PRs lack the Cloudflare credentials.
   preview:
     name: Site preview
     needs: build
@@ -141,8 +143,9 @@ jobs:
       group: preview-${{ github.event.pull_request.number }}
       cancel-in-progress: true
     env:
-      WORKER: hse-lecture-notes
-      ALIAS: pr-${{ github.event.pull_request.number }}
+      WORKER: hse-preview-pr-${{ github.event.pull_request.number }}
+      PREFIX: pr-${{ github.event.pull_request.number }}
+      SHA: ${{ github.event.pull_request.head.sha }}
       PREVIEW_URL: https://hse-preview.nalinor.dev/pr-${{ github.event.pull_request.number }}/
       HAS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
     steps:
@@ -183,33 +186,34 @@ jobs:
           find public/data -name index.html -delete
           bun run scripts/validate-chat-config.ts
           bun run build
-          printf '/*\n  X-Robots-Tag: noindex\n' > dist/_headers
-          printf 'User-agent: *\nDisallow: /\n' > dist/robots.txt
+          # The route keeps the /pr-<N>/ prefix in the path, so the files live under it.
+          rm -rf .preview && mkdir -p ".preview/$PREFIX" && cp -R dist/. ".preview/$PREFIX/"
+          printf '/*\n  X-Robots-Tag: noindex\n  X-Preview-Build: %s\n' "$SHA" > .preview/_headers
           cat > wrangler.jsonc <<JSON
           {
             "name": "$WORKER",
             "main": "./scripts/preview-assets.ts",
             "compatibility_date": "2026-10-01",
             "workers_dev": false,
-            "preview_urls": true,
+            "preview_urls": false,
+            "routes": [{ "pattern": "hse-preview.nalinor.dev/$PREFIX/*", "zone_name": "nalinor.dev" }],
+            "vars": { "BASE_PATH": "/$PREFIX/" },
             "assets": {
               "binding": "ASSETS",
-              "directory": "./dist",
+              "directory": "./.preview",
               "not_found_handling": "404-page",
-              "run_worker_first": ["/bj/runner/sandbox.html", "/ejudge", "/ejudge/*"]
+              "run_worker_first": ["/$PREFIX/bj/runner/sandbox.html", "/$PREFIX/ejudge", "/$PREFIX/ejudge/*"]
             }
           }
           JSON
 
-      - name: Upload a preview version
+      - name: Deploy the preview Worker
         if: env.HAS_TOKEN == 'true'
         working-directory: web
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          MESSAGE: "PR #${{ github.event.pull_request.number }} ${{ github.event.pull_request.head.sha }}"
-        run: |
-          bunx wrangler@4.149.0 versions upload --preview-alias="$ALIAS" --message="$MESSAGE"
+        run: bunx wrangler@4.149.0 deploy
 
       - name: Smoke test
         if: env.HAS_TOKEN == 'true'
@@ -220,6 +224,10 @@ jobs:
           # Cloudflare distributes the new version asynchronously, so retry the full smoke check.
           check() {
             curl --fail --silent "${URL}data/courses.json" >/dev/null || { echo "no data/courses.json"; return 1; }
+            # The header comes from this build's _headers: the PR's own Worker answered, not the router.
+            local build
+            build=$(curl --fail --silent -o /dev/null -w '%header{x-preview-build}' "${URL}favicon.svg") || return 1
+            [[ "$build" == "$SHA" ]] || { echo "favicon.svg came from build '$build', not $SHA"; return 1; }
             local shell="$RUNNER_TEMP/preview-shell.html" module mime
             local sandbox="$RUNNER_TEMP/runner-sandbox.html" response="$RUNNER_TEMP/preview-response.html" status
             status=$(curl --fail --silent -o "$sandbox" -w '%{http_code}' "${URL}bj/runner/sandbox.html") || return 1

@@ -1,0 +1,68 @@
+name: Preview cleanup
+
+# build.yml deploys the Worker hse-preview-pr-<N> with the route hse-preview.nalinor.dev/pr-<N>/*.
+# Closing the PR removes both; the weekly sweep removes previews of PRs whose close event was missed.
+# Free plan: 100 Workers per account, so forgotten previews must not pile up.
+on:
+  pull_request:
+    types: [closed]
+  schedule:
+    - cron: '23 1 * * 1'  # Mondays at 04:23 Moscow time
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  cleanup:
+    name: Remove closed previews
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # The same group as the preview job in build.yml: a reopened PR deploys after the removal.
+    concurrency:
+      group: preview-${{ github.event.pull_request.number || 'sweep' }}
+      cancel-in-progress: false
+    env:
+      HAS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+    steps:
+      - name: Remove preview Workers and their routes
+        if: env.HAS_TOKEN == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GH_TOKEN: ${{ github.token }}
+          CLOSED_PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          api="https://api.cloudflare.com/client/v4"
+          cf() {
+            curl --fail-with-body --silent --show-error -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$@"
+          }
+          zone=$(cf "$api/zones?name=nalinor.dev" | jq -er '.result[0].id')
+          routes=$(cf "$api/zones/$zone/workers/routes" | jq -c '.result')
+          workers=$(cf "$api/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts" \
+            | jq -r '.result[].id | select(test("^hse-preview-pr-[1-9][0-9]*$"))')
+
+          remove() {
+            local worker="hse-preview-pr-$1" id
+            for id in $(jq -r --arg w "$worker" '.[] | select(.script == $w) | .id' <<<"$routes"); do
+              cf -X DELETE "$api/zones/$zone/workers/routes/$id" >/dev/null
+              echo "removed the route of $worker"
+            done
+            if grep -qx "$worker" <<<"$workers"; then
+              cf -X DELETE "$api/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$worker?force=true" >/dev/null
+              echo "removed $worker"
+            fi
+          }
+
+          if [[ -n "$CLOSED_PR" ]]; then
+            remove "$CLOSED_PR"
+            exit 0
+          fi
+          for worker in $workers; do
+            pr=${worker#hse-preview-pr-}
+            state=$(gh pr view "$pr" --repo "$GITHUB_REPOSITORY" --json state --jq .state)
+            [[ "$state" == OPEN ]] || remove "$pr"
+          done
