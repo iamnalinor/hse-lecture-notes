@@ -21,10 +21,13 @@ import {
   verifyAttestation,
   verifyPublicPackage,
 } from "./frontend-integrity/provenance.ts";
+import { checkDomain, type DomainReport } from "./frontend-integrity/dns-checks.ts";
+import { globalpingChecks } from "./frontend-integrity/globalping.ts";
 import {
   checkFile,
   networkReason,
   readEvidence,
+  rereadSample,
   type Validator,
 } from "./frontend-integrity/site-fetch.ts";
 
@@ -36,15 +39,19 @@ const verbose = args.includes("--verbose");
 const out = process.env["FRONTEND_VERIFY_REPORT"];
 const event = process.env["GITHUB_EVENT_NAME"];
 const ci =
-  (event === "schedule" || event === "workflow_dispatch") &&
+  event === "workflow_dispatch" &&
   process.env["GITHUB_REPOSITORY"] === hln &&
   process.env["GITHUB_REF"] === "refs/heads/main";
-const cachePath =
-  ci && event === "schedule" ? process.env["FRONTEND_VERIFY_CACHE"] : undefined;
+const cachePath = ci ? process.env["FRONTEND_VERIFY_CACHE"] : undefined;
+const globalping = process.env["FRONTEND_VERIFY_GLOBALPING"] === "1";
 const color = process.stdout.isTTY && process.env["NO_COLOR"] === undefined;
 const status = (mark: string) => (color ? `\u001b[32m${mark}\u001b[0m` : mark);
 const line = (value: string) => {
   if (!json) console.log(value);
+};
+const warn = (messages: string[]) => {
+  report.warnings.push(...messages);
+  for (const message of messages) line(`! ${message}`);
 };
 
 const report = {
@@ -56,6 +63,8 @@ const report = {
   verifierRun: ci ? `https://github.com/${hln}/actions/runs/${process.env["GITHUB_RUN_ID"]}` : null,
   pagesSettings: ci ? "pending" : "public DNS and deployment API",
   dns: null as string | null,
+  domain: null as DomainReport | null,
+  globalping: null as Awaited<ReturnType<typeof globalpingChecks>> | null,
   release: null as Release | null,
   build: null as BuildInfo | null,
   packageProof: null as string | null,
@@ -68,7 +77,9 @@ const report = {
     transferred: number | null;
     lastFullRead?: string;
   }[],
+  rereads: 0,
   discrepancies: [] as string[],
+  warnings: [] as string[],
   failed: null as string | null,
   transmittedBytes: 0,
   decodedBytes: 0,
@@ -82,7 +93,7 @@ async function loadCache(release: Release, digest: string): Promise<Record<strin
   if (!cachePath) return {};
   try {
     const file = Bun.file(cachePath);
-    if (file.size > 128 * 1024) return {};
+    if (file.size > 1024 ** 2) return {};
     const previous = (await file.json()) as Cache;
     if (previous.deployment === release.id && previous.digest === digest)
       return previous.entries ?? {};
@@ -144,6 +155,8 @@ async function evidence(release: Release, temp: string) {
 
 async function readFiles(checks: SiteCheck[], previous: Record<string, Validator>) {
   const next = Object.create(null) as Record<string, Validator>;
+  const reread = rereadSample(checks, previous);
+  report.rereads = reread.size;
   let pending = checks;
   for (let round = 0; round < (ci ? 3 : 1); round++) {
     const failures: SiteCheck[] = [];
@@ -157,7 +170,11 @@ async function readFiles(checks: SiteCheck[], previous: Record<string, Validator
           const result = await checkFile(
             origin,
             check,
-            round === 0 ? previous[check.path] : undefined,
+            cachePath === undefined
+              ? undefined
+              : round === 0
+                ? { previous: previous[check.path], reread: reread.has(check.path) }
+                : {},
           );
           if (result.validator) next[check.path] = result.validator;
           report.files.push({
@@ -221,6 +238,17 @@ async function run(temp: string) {
   }
   report.dns = confirmCname(aliases);
   line(`${status("✓")} GitHub Pages      CNAME hse.nalinor.dev → ${report.dns}`);
+  const domain = await checkDomain();
+  report.domain = domain;
+  warn(domain.warnings);
+  if (domain.discrepancies.length > 0) {
+    report.discrepancies.push(...domain.discrepancies);
+    throw new Error(domain.discrepancies.join("\n"));
+  }
+  line(
+    `${status("✓")} DNS               NS, DS, TTL ${domain.authoritative.map(({ ttl }) => ttl ?? "?").join("/")} · ответов DoH: ${domain.views.length}, включая ECS`,
+  );
+  line(`${status("✓")} TLS               Let's Encrypt · ${domain.fingerprints.join(", ")} · server ${domain.server}`);
   if (ci) {
     await verifyPagesSettings();
     report.pagesSettings = "custom domain, enforced HTTPS and workflow source confirmed";
@@ -259,6 +287,21 @@ async function run(temp: string) {
     throw new Error(`Разбор ${origin}/${buildInfo} — HTTP 200, некорректный JSON`);
   }
   confirmBuildInfo(info, release);
+  const version = await readProof("/version.json", 64 * 1024);
+  if (entries.get("version.json") !== version.digest) {
+    throw new Error(
+      `SHA-256 ${origin}/version.json — HTTP 200, expected ${entries.get("version.json")}, received ${version.digest}`,
+    );
+  }
+  // Probes run while the files are read; globalpingChecks never rejects.
+  const probing = globalping
+    ? globalpingChecks({
+        fingerprints: domain.fingerprints,
+        version: version.bytes,
+        deployedAt: Date.parse(release.utc),
+        now: Date.now(),
+      })
+    : null;
   const publicBundle = await readProof("/" + betterJudgeBundle, 4 * 1024 ** 2);
   const expectedBundle = entries.get(betterJudgeBundle);
   if (expectedBundle !== publicBundle.digest) {
@@ -295,6 +338,12 @@ async function run(temp: string) {
   line(`Проверяем ${checks.length} URL.`);
   const previous = await loadCache(release, list.digest);
   const next = await readFiles(checks, previous);
+  // Validators of files that matched stay useful even if a later check fails.
+  if (cachePath)
+    await Bun.write(
+      cachePath,
+      JSON.stringify({ deployment: release.id, digest: list.digest, entries: next }),
+    );
   await confirmStillActive(release);
   const finalManifest = await readProof("/" + manifest, 4 * 1024 ** 2);
   report.observedManifest = finalManifest.digest;
@@ -303,11 +352,17 @@ async function run(temp: string) {
       `SHA-256 ${origin}/${manifest} — актуальность не подтверждена: ожидался ${list.digest}, получен ${finalManifest.digest}`,
     );
   }
-  if (cachePath)
-    await Bun.write(
-      cachePath,
-      JSON.stringify({ deployment: release.id, digest: list.digest, entries: next }),
-    );
+  if (probing) {
+    const probes = await probing;
+    report.globalping = probes;
+    warn(probes.warnings);
+    if (probes.discrepancies.length > 0) {
+      report.discrepancies.push(...probes.discrepancies);
+      throw new Error(probes.discrepancies.join("\n"));
+    }
+    const places = probes.probes.map(({ city, asn }) => `${city ?? "?"} AS${asn ?? "?"}`);
+    line(`${status("✓")} Globalping        ${[...new Set(places)].join(", ") || "нет проб"}`);
+  }
   for (const [label, matches] of [
     ["HTML", /(?:\.html?|\/)$/iu],
     ["JavaScript", /\.[cm]?js$/iu],
@@ -324,7 +379,7 @@ async function run(temp: string) {
   line(
     conditional === 0
       ? "Все проверенные файлы совпали со сборкой."
-      : `По байтам сверено ${report.files.length - conditional}, по HTTP 304 — ${conditional}.`,
+      : `По байтам сверено ${report.files.length - conditional} (из них выборочно перечитано ${report.rereads}), по HTTP 304 — ${conditional}.`,
   );
 }
 

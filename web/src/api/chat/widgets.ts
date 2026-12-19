@@ -25,7 +25,8 @@ const getWindow = (): Window & {
 
 const scripts = new Map<string, Promise<void>>();
 
-const TELEGRAM_SDK_URL = "https://oauth.telegram.org/js/telegram-login.js";
+// A committed copy (scripts/sync-vendor.ts): the CSP admits no foreign script hosts.
+const TELEGRAM_SDK_URL = `${import.meta.env.BASE_URL}vendor/telegram-login.js`;
 const TELEGRAM_SDK_ID = "hse-telegram-login-script";
 
 const loadExternalScript = (src: string, id: string): Promise<void> => {

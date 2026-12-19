@@ -1,9 +1,8 @@
 name: Verify frontend deployment
 
+# Dispatched every 5 minutes by the Cloudflare Worker cron; also runnable by hand.
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "11 * * * *"
 
 permissions:
   contents: read
@@ -29,23 +28,32 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: web/.bun-version
+      - name: Find the active Pages deployment
+        id: deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(bun -e 'import { activeRelease } from "./scripts/frontend-integrity/deployment.ts"; console.log((await activeRelease()).id)')
+          [[ "$id" =~ ^[0-9]+$ ]]
+          echo "id=$id" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@v6
-        if: github.event_name == 'schedule'
         with:
           path: ${{ runner.temp }}/frontend-runner-validators.json
-          key: frontend-verify-v1-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: frontend-verify-v1-
+          key: frontend-verify-v2-${{ steps.deployment.outputs.id }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: frontend-verify-v2-${{ steps.deployment.outputs.id }}-
       - name: Compare live resources and record the result
         env:
           GH_TOKEN: ${{ github.token }}
           FRONTEND_VERIFY_CACHE: ${{ runner.temp }}/frontend-runner-validators.json
           FRONTEND_VERIFY_REPORT: ${{ runner.temp }}/frontend-verification.json
+          FRONTEND_VERIFY_GLOBALPING: "1"
         run: bun run verify https://hse.nalinor.dev
+      # Validators are written as soon as the files match, so keep them after a later failure.
       - uses: actions/cache/save@v6
-        if: github.event_name == 'schedule'
+        if: always() && steps.deployment.outputs.id != ''
         with:
           path: ${{ runner.temp }}/frontend-runner-validators.json
-          key: frontend-verify-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          key: frontend-verify-v2-${{ steps.deployment.outputs.id }}-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:

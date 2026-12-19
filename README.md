@@ -62,7 +62,9 @@
 
 При выпуске Better Judge GitHub Actions подписывает архив пакета. Перед сборкой сайта проверяются подпись и контрольная сумма архива. Перед публикацией GitHub Actions подписывает список контрольных сумм файлов сайта.
 
-[Проверка](https://github.com/iamnalinor/hse-lecture-notes/blob/main/.github/workflows/verify-frontend-deploy.yml) регулярно сверяет файлы на сайте с подписанным списком. [Отчёты в GitHub Actions](https://github.com/iamnalinor/hse-lecture-notes/actions/workflows/verify-frontend-deploy.yml).
+[![Проверка сайта](https://img.shields.io/endpoint?url=https%3A%2F%2Fhse-api.nalinor.dev%2Fv1%2Ffrontend-verification)](https://github.com/iamnalinor/hse-lecture-notes/actions/workflows/verify-frontend-deploy.yml)
+
+[Проверка](https://github.com/iamnalinor/hse-lecture-notes/blob/main/.github/workflows/verify-frontend-deploy.yml) каждые 5 минут сверяет файлы на сайте с подписанным списком, DNS и TLS-сертификат домена. [Отчёты в GitHub Actions](https://github.com/iamnalinor/hse-lecture-notes/actions/workflows/verify-frontend-deploy.yml).
 
 Для самостоятельной проверки понадобятся Bun и GitHub CLI. Запусти команду из корня доверенной копии репозитория.
 

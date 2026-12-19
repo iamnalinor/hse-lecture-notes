@@ -1,0 +1,69 @@
+name: Sync vendored scripts
+
+# gtag.js and telegram-login.js are served from the site origin as committed copies
+# (web/scripts/sync-vendor.ts). Upstream changes arrive as a reviewable PR, never at build time.
+on:
+  schedule:
+    - cron: "23 6 * * 1" # Mondays
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: sync-vendor
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: web/.bun-version
+
+      - name: Download upstream copies
+        run: bun web/scripts/sync-vendor.ts
+
+      - name: Open or update the review PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: bot/sync_vendor
+        run: |
+          pr=$(gh pr list --base main --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          git add -- web/public/vendor
+          if git diff --cached --quiet; then
+            if [[ -n "$pr" ]]; then
+              gh pr close "$pr" --comment "The latest sync found no changes relative to main."
+            fi
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          ref="refs/heads/$BRANCH"
+          previous=$(git ls-remote origin "$ref" | cut -f1)
+          git commit -m "Update vendored third-party scripts"
+          git push --force-with-lease="$ref:$previous" origin "HEAD:$ref"
+
+          body="$RUNNER_TEMP/vendor-report.md"
+          {
+            echo "Upstream changed the vendored scripts. Read the diff before merging:"
+            echo "these files run in the site origin, next to the eJudge password form."
+            echo
+            echo "A PR opened with GITHUB_TOKEN does not start checks: close and reopen it to run them."
+            echo
+            echo '```'
+            git diff --stat HEAD~1 HEAD
+            echo '```'
+          } > "$body"
+          if [[ -n "$pr" ]]; then
+            gh pr edit "$pr" --body-file "$body"
+          else
+            gh pr create --base main --head "$BRANCH" --title "Update vendored third-party scripts" --body-file "$body"
+          fi

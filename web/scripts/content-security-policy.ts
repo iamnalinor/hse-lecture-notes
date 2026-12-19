@@ -46,13 +46,9 @@ const protectShell = (shell: string, inlineEntry: string, sandbox: string): stri
   const apiOrigins = resolveApiOrigins().join(" ");
   const policy = [
     "default-src 'self'",
-    [
-      "script-src 'self' 'wasm-unsafe-eval'",
-      "https://challenges.cloudflare.com",
-      "https://oauth.telegram.org/js/telegram-login.js",
-      "https://www.googletagmanager.com/gtag/js",
-      ...hashes,
-    ].join(" "),
+    ["script-src 'self' 'wasm-unsafe-eval'", "https://challenges.cloudflare.com", ...hashes].join(
+      " ",
+    ),
     "script-src-attr 'none'",
     `connect-src 'self' ${apiOrigins} https://www.google-analytics.com`,
     "frame-src https://challenges.cloudflare.com",

@@ -57,7 +57,9 @@ bun add --exact /tmp/better-judge.tgz
 
 Браузерные проверки проходят настоящий UI в Chromium и отправку вопроса по HTTP, поток NDJSON и отдельную команду остановки с управляемыми заглушками внешних сервисов. Каталог, индекс, макросы и учебный план приходят из явных HTTP-фикстур: локальные сгенерированные данные не используются, предварительная сборка конспектов не нужна. Они не доказывают работу production Turnstile/Telegram/OpenAI; работу с OpenAI отдельно проверяют opt-in live-тесты backend.
 
-Production-сборка получает `VITE_CHAT_API_URL`, `VITE_TURNSTILE_SITE_KEY`, `VITE_TELEGRAM_CLIENT_ID` из GitHub Actions repository variables. Workflow не содержит запасных значений; `scripts/validate-chat-config.ts` проверяет наличие настроек. Локально значения задаются окружением или игнорируемым env-файлом.
+Production-сборка и превью в PR берут `VITE_CHAT_API_URL`, `VITE_TURNSTILE_SITE_KEY`, `VITE_TELEGRAM_CLIENT_ID` из закоммиченного `deploy.env`, а не из настроек репозитория: всё, что попадает в бандл и CSP, должно приходить из коммита. `scripts/validate-chat-config.ts` проверяет, что файл загружен. Локально значения задаются окружением или игнорируемым env-файлом.
+
+Сторонние скрипты `gtag.js` и `telegram-login.js` лежат копиями в `public/vendor/` и отдаются с origin сайта: в `script-src` нет чужих хостов, а сами файлы входят в `SHA256SUMS`. Обновляет их `scripts/sync-vendor.ts`. Еженедельный workflow `sync-vendor.yml` открывает PR с диффом, сборка ничего не скачивает. Копия `telegram-login.js` пропатчена: иначе она брала бы адрес OAuth из своего URL (`scripts/vendor-patches.ts`). `gtag.js` отличается почти при каждом скачивании, потому что Google вшивает в него список экспериментов. Turnstile остаётся внешним скриптом `challenges.cloudflare.com`.
 
 Для локальной проверки `/legal` нужны реальные данные сборки в `public/data`. Сборка включает каталог и страницы документов в sitemap, Markdown и `llms.txt`, а тексты документов — в офлайн-пакет с `kind: "legal"`.
 

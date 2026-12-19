@@ -216,10 +216,8 @@ jobs:
         working-directory: web
         env:
           BASE_PATH: /pr-${{ github.event.pull_request.number }}/
-          VITE_CHAT_API_URL: ${{ vars.VITE_CHAT_API_URL }}
-          VITE_TURNSTILE_SITE_KEY: ${{ vars.VITE_TURNSTILE_SITE_KEY }}
-          VITE_TELEGRAM_CLIENT_ID: ${{ vars.VITE_TELEGRAM_CLIENT_ID }}
         run: |
+          set -a; . ./deploy.env; set +a
           find public/data -name index.html -delete
           bun run scripts/validate-chat-config.ts
           bun run build
