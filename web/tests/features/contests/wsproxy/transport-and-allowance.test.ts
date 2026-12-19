@@ -30,8 +30,9 @@ class FakeWorker extends EventTarget {
   readonly sent: MainToWorkerMessage[] = [];
   terminated = false;
 
-  postMessage(message: MainToWorkerMessage): void {
-    this.sent.push(message);
+  /** Transfers like a real Worker: the sender's transferred buffers become detached. */
+  postMessage(message: MainToWorkerMessage, transfer?: Transferable[]): void {
+    this.sent.push(transfer === undefined ? message : structuredClone(message, { transfer }));
   }
 
   terminate(): void {
@@ -604,6 +605,43 @@ describe("relay recovery", () => {
     await expect(outcome).resolves.toMatchObject({ kind: "offline", retryable: false });
     expect(sentRequests(worker).map((request) => request.timeoutMs)).toEqual([200, 200]);
     transport.dispose();
+  });
+
+  it("replays a read-only POST with its body after relay recovery", async () => {
+    const workers: FakeWorker[] = [];
+    const transport = createWsproxyTransport({
+      wsUrl: () => Promise.resolve({ url: relay, recover: () => Promise.resolve(true) }),
+      assetsBaseUrl: "/bj/curl/",
+      createWorker: createReadyWorkerFactory(workers),
+    });
+    try {
+      const form = new URLSearchParams({ action: "contest-status-json", json: "1" });
+      const send = transport.send({ method: "POST", url, body: form, isReadOnly: true });
+      await vi.waitFor(() => {
+        expect(sentRequests(workers[0])).toHaveLength(1);
+      });
+      const [worker] = workers;
+      if (worker === undefined) {
+        throw new Error("Missing test worker");
+      }
+      emitConnectionError(worker, sentRequests(worker)[0]?.id ?? 1);
+      await vi.waitFor(() => {
+        expect(sentRequests(workers[0])).toHaveLength(2);
+      });
+      const replayed = sentRequests(workers[0])[1];
+      expect(new TextDecoder().decode(replayed?.body ?? new ArrayBuffer(0))).toBe(form.toString());
+      workers[0]?.emitMessage({
+        type: "response",
+        id: replayed?.id ?? 2,
+        status: 200,
+        url,
+        headers: [],
+        body: textBuffer("status"),
+      });
+      expect(await (await send).text()).toBe("status");
+    } finally {
+      transport.dispose();
+    }
   });
 
   it.each(["pending", "response"] as const)(
