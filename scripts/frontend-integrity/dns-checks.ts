@@ -139,27 +139,45 @@ export function authoritativeRecords(nameserver: string, answer: AuthoritativeAn
   return { discrepancies, ttl };
 }
 
+/** Problems that make a certificate unacceptable for the site regardless of its fingerprint. */
+export function certificateProblems(target: string, cert: PeerCertificate) {
+  const prefix = `TLS ${target}`;
+  const problems: string[] = [];
+  if (!cert.authorized) problems.push(`${prefix} — сертификат не прошёл проверку цепочки`);
+  if (cert.issuerOrganization !== "Let's Encrypt") {
+    problems.push(`${prefix} — издатель ${cert.issuerOrganization ?? "не указан"}, ожидался Let's Encrypt`);
+  }
+  if (cert.subjectAltName?.includes("*.")) {
+    problems.push(`${prefix} — wildcard-сертификат ${cert.subjectAltName}, ожидался только DNS:${host}`);
+  } else if (cert.subjectAltName !== `DNS:${host}`) {
+    problems.push(`${prefix} — SAN ${cert.subjectAltName ?? "отсутствует"}, ожидался только DNS:${host}`);
+  }
+  return problems;
+}
+
+/** Every certificate must be a valid Let's Encrypt one for exactly the host. Two such
+ * certificates at once happen while Pages rolls out a renewal: that is only a warning. */
 export function compareCertificates(certificates: { target: string; cert: PeerCertificate }[]) {
   const discrepancies: string[] = [];
-  const reference = certificates[0] ? normalizeFingerprint(certificates[0].cert.fingerprint256) : null;
+  const valid = new Map<string, string[]>();
   for (const { target, cert } of certificates) {
-    const prefix = `TLS ${target}`;
-    if (!cert.authorized) discrepancies.push(`${prefix} — сертификат не прошёл проверку цепочки`);
-    if (cert.issuerOrganization !== "Let's Encrypt") {
-      discrepancies.push(`${prefix} — издатель ${cert.issuerOrganization ?? "не указан"}, ожидался Let's Encrypt`);
-    }
-    if (cert.subjectAltName?.includes("*.")) {
-      discrepancies.push(`${prefix} — wildcard-сертификат ${cert.subjectAltName}, ожидался только DNS:${host}`);
-    } else if (cert.subjectAltName !== `DNS:${host}`) {
-      discrepancies.push(`${prefix} — SAN ${cert.subjectAltName ?? "отсутствует"}, ожидался только DNS:${host}`);
-    }
-    if (normalizeFingerprint(cert.fingerprint256) !== reference) {
-      discrepancies.push(
-        `${prefix} — сертификат ${normalizeFingerprint(cert.fingerprint256)} отличается от ${reference} (${certificates[0]!.target})`,
-      );
-    }
+    const problems = certificateProblems(target, cert);
+    discrepancies.push(...problems);
+    if (problems.length > 0) continue;
+    const fingerprint = normalizeFingerprint(cert.fingerprint256);
+    valid.set(fingerprint, [...(valid.get(fingerprint) ?? []), target]);
   }
-  return { fingerprint: reference, discrepancies };
+  const warnings =
+    valid.size > 1
+      ? [
+          `TLS ${host} — адреса отдают разные действующие сертификаты Let's Encrypt (вероятно, обновление): ${[
+            ...valid,
+          ]
+            .map(([fingerprint, targets]) => `${fingerprint} (${targets.join(", ")})`)
+            .join("; ")}`,
+        ]
+      : [];
+  return { fingerprints: [...valid.keys()], discrepancies, warnings };
 }
 
 export function encodeQuery(id: number, name: string, type: number) {
@@ -313,7 +331,9 @@ async function doh(deps: DomainDeps, base: string, name: string, type: string, e
 
 export type DomainReport = Awaited<ReturnType<typeof checkDomain>>;
 
-/** DNS, nameserver, DNSSEC, TTL and TLS checks of hse.nalinor.dev. Never throws. */
+/** DNS, nameserver, DNSSEC, TTL and TLS checks of hse.nalinor.dev. Never throws. An answer
+ * that contradicts the expected state is a discrepancy; a resolver, address or page that could
+ * not be reached is only a warning, since the file checks fail anyway when the site is down. */
 export async function checkDomain(overrides: Partial<DomainDeps> = {}) {
   const deps = { ...defaults, ...overrides };
   const discrepancies: string[] = [];
@@ -353,9 +373,11 @@ export async function checkDomain(overrides: Partial<DomainDeps> = {}) {
         views.push({ source, query: `${name} ${type}`, records });
         discrepancies.push(...evaluate(records));
       } catch (error) {
-        discrepancies.push(
-          `DNS ${name} ${type} (${source}) — ${error instanceof Error && /^(?:HTTP|RCODE) /u.test(error.message) ? error.message : networkReason(error)}`,
-        );
+        const reason =
+          error instanceof Error && /^(?:HTTP|RCODE) /u.test(error.message) ? error.message : networkReason(error);
+        // NXDOMAIN contradicts the expected records; other failures only leave the view unchecked.
+        if (reason === "RCODE 3") discrepancies.push(`DNS ${name} ${type} (${source}) — ${reason}`);
+        else warnings.push(`DNS ${name} ${type} (${source}) — не удалось проверить: ${reason}`);
       }
     }),
   );
@@ -380,17 +402,29 @@ export async function checkDomain(overrides: Partial<DomainDeps> = {}) {
     discrepancies.push(`DNS ${host} — TTL CNAME у резолверов ${cnameTtl}, ожидалось не больше ${expectedTtl}`);
   }
 
-  const certificates: ({ target: string } & PeerCertificate)[] = [];
-  for (const target of [host, ...githubPagesIps]) {
-    try {
-      const cert = await retry(deps, () => deps.certificate(target, host));
-      certificates.push({ target, ...cert });
-    } catch (error) {
-      discrepancies.push(`TLS ${target} — ${networkReason(error)}`);
+  const collect = async (failures: string[]) => {
+    const found: ({ target: string } & PeerCertificate)[] = [];
+    for (const target of [host, ...githubPagesIps]) {
+      try {
+        found.push({ target, ...(await retry(deps, () => deps.certificate(target, host))) });
+      } catch (error) {
+        failures.push(`TLS ${target} — не удалось проверить: ${networkReason(error)}`);
+      }
     }
+    return found;
+  };
+  let tlsFailures: string[] = [];
+  let certificates = await collect(tlsFailures);
+  if (new Set(certificates.map(({ fingerprint256 }) => normalizeFingerprint(fingerprint256))).size > 1) {
+    // Pages POPs pick up a renewed certificate at slightly different times.
+    await deps.sleep(45_000);
+    tlsFailures = [];
+    certificates = await collect(tlsFailures);
   }
+  warnings.push(...tlsFailures);
   const tls = compareCertificates(certificates.map(({ target, ...cert }) => ({ target, cert })));
   discrepancies.push(...tls.discrepancies);
+  warnings.push(...tls.warnings);
 
   let server: string | null = null;
   try {
@@ -411,7 +445,7 @@ export async function checkDomain(overrides: Partial<DomainDeps> = {}) {
       );
     }
   } catch (error) {
-    discrepancies.push(`HTTP ${origin}/ — ${networkReason(error)}`);
+    warnings.push(`HTTP ${origin}/ — не удалось проверить: ${networkReason(error)}`);
   }
 
   return {
@@ -419,7 +453,7 @@ export async function checkDomain(overrides: Partial<DomainDeps> = {}) {
     authoritative: authority,
     cnameTtl,
     certificates,
-    fingerprint: tls.fingerprint,
+    fingerprints: tls.fingerprints,
     server,
     discrepancies,
     warnings,

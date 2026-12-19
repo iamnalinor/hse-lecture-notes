@@ -183,7 +183,10 @@ export default {
 
     // Public status of the frontend verification for the README badge (via shields.io).
     if (url.pathname === "/v1/frontend-verification" && request.method === "GET") {
-      const cached = await caches.default.match(request);
+      // Keyed without the query string: random queries must not bypass the cache and spend
+      // the GitHub API budget that the cron dispatch needs.
+      const cacheKey = new Request(`${url.origin}${url.pathname}`);
+      const cached = await caches.default.match(cacheKey);
       if (cached) return cached;
       const badge = await frontendVerificationBadge(env.FRONTEND_VERIFY_TOKEN, fetch).catch(
         (error: unknown) => {
@@ -193,7 +196,7 @@ export default {
       );
       const response = jsonResponse(200, badge, { allowedOrigin });
       response.headers.set("Cache-Control", "public, max-age=60");
-      ctx.waitUntil(caches.default.put(request, response.clone()));
+      ctx.waitUntil(caches.default.put(cacheKey, response.clone()));
       return response;
     }
 

@@ -23,13 +23,14 @@ function fakeGitHub(responses: Record<string, unknown>) {
   return { calls, fetcher };
 }
 
-const runs = (list: { conclusion: string; updated_at: string }[]) => ({
+const runs = (list: { conclusion: string; updated_at: string; status?: string }[]) => ({
   total_count: list.length,
-  workflow_runs: list.map((run) => ({ ...run, html_url: "https://github.com/run" })),
+  workflow_runs: list.map((run) => ({ status: "completed", ...run })),
 });
 
-test("dispatches the verification on main with the token, unless one is already queued", async () => {
-  const idle = fakeGitHub({ "status=queued": { total_count: 0, workflow_runs: [] } });
+test("dispatches the verification on main with the token, unless one has not started yet", async () => {
+  const done = runs([{ conclusion: "success", updated_at: "", status: "completed" }]);
+  const idle = fakeGitHub({ "per_page=10": done });
   expect(await dispatchFrontendVerification("secret", idle.fetcher)).toBe("dispatched");
   const dispatch = idle.calls.find((call) => call.method === "POST");
   expect(dispatch?.url).toBe(
@@ -38,9 +39,15 @@ test("dispatches the verification on main with the token, unless one is already 
   expect(dispatch?.auth).toBe("Bearer secret");
   expect(JSON.parse(dispatch?.body ?? "{}")).toEqual({ ref: "main" });
 
-  const busy = fakeGitHub({ "status=queued": runs([{ conclusion: "", updated_at: "" }]) });
-  expect(await dispatchFrontendVerification("secret", busy.fetcher)).toBe("already queued");
-  expect(busy.calls.some((call) => call.method === "POST")).toBe(false);
+  for (const status of ["queued", "pending", "waiting", "requested"]) {
+    const busy = fakeGitHub({ "per_page=10": runs([{ conclusion: "", updated_at: "", status }]) });
+    expect(await dispatchFrontendVerification("secret", busy.fetcher)).toBe("already queued");
+    expect(busy.calls.some((call) => call.method === "POST")).toBe(false);
+  }
+  const running = fakeGitHub({
+    "per_page=10": runs([{ conclusion: "", updated_at: "", status: "in_progress" }]),
+  });
+  expect(await dispatchFrontendVerification("secret", running.fetcher)).toBe("dispatched");
 
   expect(await dispatchFrontendVerification(undefined, idle.fetcher)).toBe("no token");
 });
@@ -66,6 +73,9 @@ test("the badge shows the last result and its age, and turns orange when checks 
   expect(await badge("cancelled", "2026-12-18T11:59:00Z")).toMatchObject({
     message: "проверка прервана · 1 мин назад",
     color: "lightgrey",
+  });
+  expect(await badge("success", "2026-12-18T11:30:00Z")).toMatchObject({
+    color: "brightgreen",
   });
   expect(await badge("success", "2026-12-18T10:00:00Z")).toMatchObject({
     message: "нет проверок 120 мин",

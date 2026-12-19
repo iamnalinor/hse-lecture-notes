@@ -248,7 +248,7 @@ async function run(temp: string) {
   line(
     `${status("✓")} DNS               NS, DS, TTL ${domain.authoritative.map(({ ttl }) => ttl ?? "?").join("/")} · ответов DoH: ${domain.views.length}, включая ECS`,
   );
-  line(`${status("✓")} TLS               Let's Encrypt · ${domain.fingerprint} · server ${domain.server}`);
+  line(`${status("✓")} TLS               Let's Encrypt · ${domain.fingerprints.join(", ")} · server ${domain.server}`);
   if (ci) {
     await verifyPagesSettings();
     report.pagesSettings = "custom domain, enforced HTTPS and workflow source confirmed";
@@ -295,7 +295,12 @@ async function run(temp: string) {
   }
   // Probes run while the files are read; globalpingChecks never rejects.
   const probing = globalping
-    ? globalpingChecks({ fingerprint: domain.fingerprint!, version: version.bytes })
+    ? globalpingChecks({
+        fingerprints: domain.fingerprints,
+        version: version.bytes,
+        deployedAt: Date.parse(release.utc),
+        now: Date.now(),
+      })
     : null;
   const publicBundle = await readProof("/" + betterJudgeBundle, 4 * 1024 ** 2);
   const expectedBundle = entries.get(betterJudgeBundle);
@@ -333,6 +338,12 @@ async function run(temp: string) {
   line(`Проверяем ${checks.length} URL.`);
   const previous = await loadCache(release, list.digest);
   const next = await readFiles(checks, previous);
+  // Validators of files that matched stay useful even if a later check fails.
+  if (cachePath)
+    await Bun.write(
+      cachePath,
+      JSON.stringify({ deployment: release.id, digest: list.digest, entries: next }),
+    );
   await confirmStillActive(release);
   const finalManifest = await readProof("/" + manifest, 4 * 1024 ** 2);
   report.observedManifest = finalManifest.digest;
@@ -352,11 +363,6 @@ async function run(temp: string) {
     const places = probes.probes.map(({ city, asn }) => `${city ?? "?"} AS${asn ?? "?"}`);
     line(`${status("✓")} Globalping        ${[...new Set(places)].join(", ") || "нет проб"}`);
   }
-  if (cachePath)
-    await Bun.write(
-      cachePath,
-      JSON.stringify({ deployment: release.id, digest: list.digest, entries: next }),
-    );
   for (const [label, matches] of [
     ["HTML", /(?:\.html?|\/)$/iu],
     ["JavaScript", /\.[cm]?js$/iu],
