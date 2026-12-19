@@ -25,11 +25,9 @@ export const warmupProblemEditor = async (
     return;
   }
   preloadMonaco();
-  if (!canDownload()) {
-    return;
-  }
   for (const family of ["cpp", "python"] as const) {
-    if (isStopped()) {
+    // The connection can turn metered while the first toolchain downloads.
+    if (isStopped() || !canDownload()) {
       return;
     }
     try {

@@ -54,6 +54,17 @@ describe("editor warmup", () => {
     expect(preload.mock.calls.map(([family]) => family)).toEqual(["cpp"]);
   });
 
+  it("stops before the next runner once the connection becomes metered", async () => {
+    let isUnmetered = true;
+    const { options, preload } = setup({ canDownload: () => isUnmetered });
+    preload.mockImplementationOnce(async () => {
+      isUnmetered = false;
+      await Promise.resolve();
+    });
+    await warmupProblemEditor(true, options);
+    expect(preload.mock.calls.map(([family]) => family)).toEqual(["cpp"]);
+  });
+
   it("goes on to the next runner when one fails", async () => {
     const { options, preload } = setup();
     preload.mockRejectedValueOnce(new Error("offline"));
