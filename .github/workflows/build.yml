@@ -193,29 +193,44 @@ jobs:
         if: env.HAS_TOKEN != 'true'
         run: echo "::notice::CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID are not set, skipping the preview"
 
-      - if: env.HAS_TOKEN == 'true'
+      # The job holds the preview-<N> lock shared with preview-cleanup.yml. A PR closed while the
+      # notes were building, or a rerun of an older commit, must not bring a removed preview back.
+      - name: Deploy only the current head of an open PR
+        if: env.HAS_TOKEN == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          read -r state head < <(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json state,headRefOid --jq '"\(.state) \(.headRefOid)"')
+          if [[ "$state" == OPEN && "$head" == "$SHA" ]]; then
+            echo "DEPLOY=true" >> "$GITHUB_ENV"
+          else
+            echo "::notice::PR #$PR is $state at $head, not open at $SHA: skipping the preview"
+          fi
+
+      - if: env.DEPLOY == 'true'
         uses: actions/checkout@v7
 
-      - if: env.HAS_TOKEN == 'true'
+      - if: env.DEPLOY == 'true'
         uses: ./.github/actions/setup-web
 
-      - if: env.HAS_TOKEN == 'true'
+      - if: env.DEPLOY == 'true'
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
 
-      - if: env.HAS_TOKEN == 'true'
+      - if: env.DEPLOY == 'true'
         uses: actions/download-artifact@v8
         with:
           name: site-data
           path: web/public/data
 
-      - if: env.HAS_TOKEN == 'true'
+      - if: env.DEPLOY == 'true'
         uses: actions/download-artifact@v8
         with:
           name: pdf
           path: web/public/pdf
 
       - name: Build the site like Pages does
-        if: env.HAS_TOKEN == 'true'
+        if: env.DEPLOY == 'true'
         working-directory: web
         env:
           BASE_PATH: /pr-${{ github.event.pull_request.number }}/
@@ -248,7 +263,7 @@ jobs:
           JSON
 
       - name: Deploy the preview Worker
-        if: env.HAS_TOKEN == 'true'
+        if: env.DEPLOY == 'true'
         working-directory: web
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -256,7 +271,7 @@ jobs:
         run: bunx wrangler@4.149.0 deploy
 
       - name: Smoke test
-        if: env.HAS_TOKEN == 'true'
+        if: env.DEPLOY == 'true'
         env:
           URL: ${{ env.PREVIEW_URL }}
           PR: ${{ github.event.pull_request.number }}
@@ -272,7 +287,7 @@ jobs:
             local sandbox="$RUNNER_TEMP/runner-sandbox.html" response="$RUNNER_TEMP/preview-response.html" status
             status=$(curl --fail --silent -o "$sandbox" -w '%{http_code}' "${URL}bj/runner/sandbox.html") || return 1
             [[ "$status" == 200 ]] && cmp -s "$sandbox" web/dist/bj/runner/sandbox.html || { echo "runner sandbox is missing, redirected, or differs from the build"; return 1; }
-            status=$(curl --silent -H 'Sec-Fetch-Mode: navigate' -o "$response" -w '%{http_code}' "${URL}ejudge/2/A/?test=1") || return 1
+            status=$(curl --silent -H 'Sec-Fetch-Mode: navigate' -o "$response" -w '%{http_code}' "${URL}ejudge/contests/2/problem/1?test=1") || return 1
             [[ "$status" == 200 ]] && cmp -s "$response" web/dist/shell.html || { echo "dynamic judge link did not return the neutral shell"; return 1; }
             status=$(curl --silent -H 'Sec-Fetch-Mode: navigate' -o "$response" -w '%{http_code}' "${URL}unknown-preview-smoke/") || return 1
             [[ "$status" == 404 ]] && cmp -s "$response" web/dist/404.html || { echo "unknown lecture URL did not return the 404 page"; return 1; }
@@ -295,7 +310,7 @@ jobs:
           exit 1
 
       - name: Add the preview link to the PR description
-        if: env.HAS_TOKEN == 'true'
+        if: env.DEPLOY == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           LINK: ${{ env.PREVIEW_URL }}
@@ -309,7 +324,7 @@ jobs:
         uses: ./.github/actions/setup-playwright
 
       - name: Test preview entry frames and update banner
-        if: env.HAS_TOKEN == 'true'
+        if: env.DEPLOY == 'true'
         working-directory: web
         env:
           PLAYWRIGHT_BASE_URL: ${{ env.PREVIEW_URL }}
