@@ -21,6 +21,7 @@ import { captchaHooks } from "#web/shared/captcha/captcha-hooks.ts";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
 
 import { contestRouter, getContestRuntime } from "./app.ts";
+import { warmupProblemEditor } from "./editor-warmup.ts";
 import { ContestEntrySkeleton } from "./entry-loading.tsx";
 import "./contests.css";
 import { HeaderControls } from "./header-controls.tsx";
@@ -59,28 +60,6 @@ const scheduleIdle = (task: () => void): (() => void) => {
   };
 };
 
-const warmupUnmeteredRunners = async (
-  runner: ReturnType<typeof getContestRuntime>["runner"],
-  signal: AbortSignal,
-): Promise<void> => {
-  const { connection } = navigator as Navigator & {
-    readonly connection?: ConnectionInfo;
-  };
-  if (!canAutoDownload(connection, { isDesktop: isDesktopDevice() })) {
-    return;
-  }
-  for (const family of ["cpp", "python"] as const) {
-    if (signal.aborted) {
-      return;
-    }
-    try {
-      await runner.preload(family, signal);
-    } catch {
-      // Background preload is best-effort; on-demand run will report any real failure.
-    }
-  }
-};
-
 const restoreLoginUrl = ({ hash, pathname, search }: ReturnType<typeof useLocation>) => {
   if (pathname.replace(/\/$/u, "").toLowerCase() === LOGIN) {
     return `${pathname}${search}${hash}`;
@@ -113,6 +92,7 @@ const Frame = ({
     user === undefined;
   const parsed = parseContestPath(location.pathname, contestRouter.basePath);
   const contestId = "contestId" in parsed ? parsed.contestId : undefined;
+  const isProblemScreen = parsed.kind === "problem";
   useLayoutEffect(() => {
     delete document.documentElement.dataset["judgeCatalog"];
   }, []);
@@ -122,18 +102,29 @@ const Frame = ({
     }
   }, [contestId, isLogin, location, parsed.kind, refreshGroup]);
   useEffect(() => {
-    if (user === undefined) {
+    if (user === undefined || !isProblemScreen) {
       return;
     }
-    const runnerController = new AbortController();
+    const controller = new AbortController();
     const cancelIdle = scheduleIdle(() => {
-      void warmupUnmeteredRunners(runner, runnerController.signal);
+      void warmupProblemEditor(isProblemScreen, {
+        runner,
+        preloadMonaco,
+        canDownload: () => {
+          const { connection } = navigator as Navigator & {
+            readonly connection?: ConnectionInfo;
+          };
+          return canAutoDownload(connection, { isDesktop: isDesktopDevice() });
+        },
+        isHidden: () => document.visibilityState === "hidden",
+        signal: controller.signal,
+      });
     });
     return () => {
       cancelIdle();
-      runnerController.abort();
+      controller.abort();
     };
-  }, [runner, user]);
+  }, [isProblemScreen, runner, user]);
   return (
     <>
       <HeaderControls contestId={contestId} hasAccount={!isLogin} loadTitle={loadTitle} />
@@ -158,9 +149,6 @@ const useSectionRestore = (
     preloadLibcurlWasm();
     runtime.transport.warmup?.();
     warmupChatWidgets(getChatEnvConfig().turnstileSiteKey, captchaHooks);
-    const cancelMonacoIdle = scheduleIdle(() => {
-      preloadMonaco();
-    });
     let isActive = true;
     const start = async (): Promise<void> => {
       const result = await runtime.restore();
@@ -172,7 +160,6 @@ const useSectionRestore = (
     void start();
     return () => {
       isActive = false;
-      cancelMonacoIdle();
     };
   }, [runtime, attempt]);
   return [restore, setRestore] as const;
