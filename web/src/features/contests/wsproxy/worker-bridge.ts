@@ -234,7 +234,12 @@ export class WorkerBridgeClient {
     const { promise, resolve, reject } = Promise.withResolvers<WorkerResponseMessage>();
     this.pendingRequests.set(message.id, { resolve, reject, timeoutMs: spec.timeoutMs });
     const transfer = message.body === null ? undefined : [message.body];
-    postToWorker(this.worker, message, transfer);
+    try {
+      postToWorker(this.worker, message, transfer);
+    } catch (error) {
+      this.pendingRequests.delete(message.id);
+      throw error;
+    }
     try {
       return await awaitWithDeadline(promise, spec);
     } catch (error) {

@@ -150,7 +150,9 @@ class WsproxyTransportClient implements WsproxyTransport {
         ...(request.isReadOnly === true && { isReadOnly: true }),
         url: request.url,
         headers: request.headers,
-        body: request.body,
+        // The bridge transfers the body to the worker, which detaches it here. A copy keeps
+        // the serialized request intact for a replay after relay recovery.
+        body: request.body === null ? null : structuredClone(request.body),
         timeoutMs: remainingMs,
       },
       spec,
