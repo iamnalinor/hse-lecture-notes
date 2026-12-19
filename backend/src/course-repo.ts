@@ -153,7 +153,7 @@ export async function findVectorizedBlocksByIds(
   scope: BlockScope,
 ): Promise<Array<SearchBlockRow & { content_hash: string }>> {
   const placeholders = ids.map(() => "?").join(", ");
-  const filters = [`id IN (${placeholders})`, "vectorized = 1"];
+  const filters: string[] = [];
   const binds: unknown[] = [...ids];
   if (scope.course && scope.course !== "all") {
     filters.push("course = ?");
@@ -167,12 +167,17 @@ export async function findVectorizedBlocksByIds(
     filters.push("block_kind = ?");
     binds.push(scope.blockKind);
   }
+  // Without table statistics D1 picks the course index and reads the whole course. The
+  // materialized CTE pins the lookup to the primary key; the filters then apply to a few rows.
   const verified = await db.all<SearchBlockRow & { content_hash: string }>(
     db
       .prepare(
-        `SELECT ${SEARCH_COLUMNS}, content_hash
-                   FROM course_blocks
-                   WHERE ${filters.join(" AND ")}`,
+        `WITH candidates AS MATERIALIZED (
+           SELECT ${SEARCH_COLUMNS}, content_hash
+           FROM course_blocks
+           WHERE id IN (${placeholders}) AND vectorized = 1
+         )
+         SELECT * FROM candidates${filters.length > 0 ? ` WHERE ${filters.join(" AND ")}` : ""}`,
       )
       .bind(...binds),
   );
