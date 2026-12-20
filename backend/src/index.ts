@@ -1,7 +1,7 @@
 import type { Env } from "./types";
 
 import { HomeworkSync, HOMEWORK_CRON } from "./aiya/runner";
-import { dispatchFrontendVerification, frontendVerificationBadge } from "./frontend-verification";
+import { badgeResponse, scheduleVerification } from "./frontend-verification";
 import { ALLOWANCE_COOKIE_PATH } from "./allowance-cookie";
 import { handleAllowance } from "./allowance-route";
 import { handleTelegramLogin, resolveBrowserToken, verifyActiveSession } from "./auth";
@@ -128,16 +128,7 @@ export default {
     if (controller.cron === HOMEWORK_CRON) {
       const ns = env.HOMEWORK_SYNC;
       ctx.waitUntil(ns.get(ns.idFromName("aiya")).poll(controller.scheduledTime));
-      ctx.waitUntil(
-        dispatchFrontendVerification(env.FRONTEND_VERIFY_TOKEN, fetch).then(
-          (result) => {
-            if (result === "no token") logEvent("warn", "frontend_verify_dispatch", { result });
-          },
-          (error: unknown) => {
-            logEvent("error", "frontend_verify_dispatch", { message: String(error) });
-          },
-        ),
-      );
+      ctx.waitUntil(scheduleVerification(env, fetch));
       return;
     }
     if (controller.cron !== "17 3 * * *") return;
@@ -183,21 +174,7 @@ export default {
 
     // Public status of the frontend verification for the README badge (via shields.io).
     if (url.pathname === "/v1/frontend-verification" && request.method === "GET") {
-      // Keyed without the query string: random queries must not bypass the cache and spend
-      // the GitHub API budget that the cron dispatch needs.
-      const cacheKey = new Request(`${url.origin}${url.pathname}`);
-      const cached = await caches.default.match(cacheKey);
-      if (cached) return cached;
-      const badge = await frontendVerificationBadge(env.FRONTEND_VERIFY_TOKEN, fetch).catch(
-        (error: unknown) => {
-          logEvent("warn", "frontend_verify_badge", { message: String(error) });
-          return { schemaVersion: 1, label: "сайт", message: "нет данных", color: "lightgrey" };
-        },
-      );
-      const response = jsonResponse(200, badge, { allowedOrigin });
-      response.headers.set("Cache-Control", "public, max-age=60");
-      ctx.waitUntil(caches.default.put(cacheKey, response.clone()));
-      return response;
+      return await badgeResponse(url, allowedOrigin, { env, cache: caches.default, fetcher: fetch });
     }
 
     // Enforce Origin on mutating endpoints when browser sends Origin header

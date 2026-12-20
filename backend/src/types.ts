@@ -49,7 +49,7 @@ export interface Env {
   TELEGRAM_CLIENT_ID: string;
   OWNER_TELEGRAM_ID?: string;
   /** Fine-grained GitHub token, Actions: write on hse-lecture-notes only; dispatches the frontend verification. */
-  FRONTEND_VERIFY_TOKEN?: string;
+  FRONTEND_VERIFY_GITHUB_TOKEN?: string;
 }
 
 export interface BucketModel {

@@ -77,6 +77,8 @@
   "triggers": {
     "crons": ["17 3 * * *", "1,6,11,16,21,26,31,36,41,46,51,56 * * * *"]
   },
+  // FRONTEND_VERIFY_GITHUB_TOKEN is installed separately. During rollout a
+  // missing token must leave the API and its status endpoint available.
   "secrets": {
     "required": [
       "TELEGRAM_CLIENT_ID",

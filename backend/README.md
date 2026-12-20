@@ -228,6 +228,8 @@ After the metadata indexes are ready, apply D1 migrations and run `uv run python
 
 ## Frontend verification cron
 
-GitHub's own `schedule` trigger fires hours late, so the five-minute cron (`HOMEWORK_CRON`) also dispatches `.github/workflows/verify-frontend-deploy.yml` on `main` (`src/frontend-verification.ts`). It skips the dispatch while a run has not started yet; a run in progress does not block the next one. The optional secret `FRONTEND_VERIFY_TOKEN` is a fine-grained GitHub token for `iamnalinor/hse-lecture-notes` only, with Actions: read and write; without it the cron logs `frontend_verify_dispatch` with `no token` and does nothing.
+The five-minute Worker cron dispatches the verification workflow on `main` unless a run is already waiting. Install `FRONTEND_VERIFY_GITHUB_TOKEN` on `hse-lecture-notes-api` as a fine-grained GitHub token restricted to this repository with Actions read and write. Keep the hourly GitHub schedule until a run named `Verify frontend deployment (Worker)` completes successfully. Rotate the token before expiry and confirm another successful Worker run.
 
-`GET /v1/frontend-verification` returns a [shields.io endpoint badge](https://shields.io/badges/endpoint-badge) for the README: the conclusion and age of the latest completed verification run, orange after 45 minutes without one. The badge is a convenience; the evidence is the Actions runs and their report artifacts. The response is cached for 60 seconds.
+Migration 0007 stores a single dispatch error in D1. Missing credentials and GitHub refusals log `frontend_verify_dispatch` at error level once per distinct incident. A successful dispatch clears it. This keeps a read-only token visible even when the hourly check succeeds.
+
+`GET /v1/frontend-verification` returns the README badge. It caches the data for 60 seconds and applies CORS per request. A mismatch requires the current attempt's mismatch report. A timeout, an unverified run or a gap over 45 minutes gives an orange badge. The Actions runs and their JSON reports provide the underlying evidence.
