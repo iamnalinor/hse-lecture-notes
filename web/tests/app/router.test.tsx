@@ -90,6 +90,7 @@ const stubData = (failing?: string) => {
 afterEach(() => {
   document.head.replaceChildren();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   update.isReady = false;
 });
 
@@ -233,40 +234,75 @@ it("shows the error page when the catalog cannot be loaded", async () => {
   ).toBeInTheDocument();
 });
 
-it.each([false, true])(
-  "offers one way out when the code of a page fails to load (update ready: %s)",
-  async (isReady) => {
-    update.isReady = isReady;
-    stubData();
-    const client = createQueryClient();
-    const router = createMemoryRouter(
-      [
-        {
-          ErrorBoundary: RouteError,
-          lazy: () =>
-            Promise.reject(
-              new TypeError("Failed to fetch dynamically imported module: /assets/page.js"),
-            ),
-          path: "/",
-        },
-      ],
-      { initialEntries: ["/"] },
-    );
-    render(
-      <QueryClientProvider client={client}>
-        <RouterProvider router={router} />
-      </QueryClientProvider>,
-    );
-    expect(
-      await screen.findByRole("button", { name: isReady ? "Обновить" : "Перезагрузить" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: isReady ? "Перезагрузить" : "Обновить" }),
-    ).toBeNull();
-    expect(screen.queryByText(/Failed to fetch|Не получилось открыть страницу/u)).toBeNull();
-    expect(screen.getByRole("link", { name: /На главную/u })).toBeInTheDocument();
-  },
-);
+const renderFailedRoute = (message: string) => {
+  stubData();
+  const router = createMemoryRouter(
+    [{ ErrorBoundary: RouteError, lazy: () => Promise.reject(new TypeError(message)), path: "/" }],
+    { initialEntries: ["/"] },
+  );
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+};
+
+const setOnline = (isOnline: boolean) => {
+  vi.spyOn(globalThis.navigator, "onLine", "get").mockReturnValue(isOnline);
+};
+
+it.each([
+  [
+    "Failed to fetch dynamically imported module: /assets/page.js",
+    "Не удалось загрузить код страницы.",
+  ],
+  [
+    "error loading dynamically imported module: http://localhost/assets/page.js",
+    "Не удалось загрузить код страницы.",
+  ],
+  ["Unable to preload CSS for /assets/contests.css", "Не удалось загрузить стили страницы."],
+])("names what failed to load on the page itself: %s", async (message, reason) => {
+  renderFailedRoute(message);
+  expect(
+    await screen.findByRole("heading", { name: "Не получилось открыть страницу" }),
+  ).toBeInTheDocument();
+  expect(screen.getByText(reason)).toBeInTheDocument();
+  expect(screen.queryByText(/Failed to fetch|error loading|Unable to preload/u)).toBeNull();
+  expect(screen.getByRole("link", { name: /На главную/u })).toBeInTheDocument();
+});
+
+it.each([
+  [false, "Страница не загрузилась. Возможно, сайт обновился или прервалась связь"],
+  [true, "Сайт обновился, а эта вкладка открыта на старой версии"],
+])("offers one refresh without diagnostics (update ready: %s)", async (isReady, banner) => {
+  update.isReady = isReady;
+  renderFailedRoute("Failed to fetch dynamically imported module: /assets/page.js");
+  expect(await screen.findByText(banner)).toBeInTheDocument();
+  expect(screen.getAllByRole("button")).toHaveLength(1);
+  expect(screen.getByRole("button", { name: "Обновить" }).querySelector("svg")).not.toBeNull();
+  expect(screen.queryByText("Диагностика")).toBeNull();
+});
+
+it("explains offline reading and switches back when the connection returns", async () => {
+  setOnline(false);
+  renderFailedRoute("Failed to fetch dynamically imported module: /assets/page.js");
+  expect(
+    await screen.findByText("Нет интернета. Открытые раньше конспекты доступны и без него"),
+  ).toBeInTheDocument();
+  expect(screen.getByText(/эта страница еще не сохранена офлайн/u)).toBeInTheDocument();
+  expect(screen.getAllByRole("button", { name: "Обновить" })).toHaveLength(1);
+
+  setOnline(true);
+  act(() => {
+    globalThis.dispatchEvent(new Event("online"));
+  });
+  expect(
+    await screen.findByText(
+      "Страница не загрузилась. Возможно, сайт обновился или прервалась связь",
+    ),
+  ).toBeInTheDocument();
+  expect(screen.getByText("Не удалось загрузить код страницы.")).toBeInTheDocument();
+});
 
 /* A Suspense fallback shown after the router is idle makes React Router restore the scroll position of a reload
 on the short skeleton: the position is clamped and lost once the text arrives. */

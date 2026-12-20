@@ -502,7 +502,10 @@ if (env["FRONTEND_UPDATE_FIXTURE"] === "1") {
         .toBe(true);
       await page.getByRole("button", { name: "Добавить тест" }).click();
       await run.click();
-      await expect(diagnostic).toContainText("«native.json» — запрос файла завершился с HTTP 404");
+      // Runner 0.1.1 quotes file names with "…", later versions with «…».
+      await expect(diagnostic).toContainText(
+        /["«]native\.json["»] — запрос файла завершился с HTTP 404/u,
+      );
       await expect(page.getByRole("button", { name: "Перезагрузить" })).toBeVisible();
 
       expect((await page.request.post("/__fixture/deploy-b")).status()).toBe(204);

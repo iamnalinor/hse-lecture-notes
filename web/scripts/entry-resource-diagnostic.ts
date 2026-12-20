@@ -3,13 +3,17 @@ import {
   BANNER_BUTTON,
   BANNER_EVENT,
   type BannerControl,
+  READER_WITHOUT_SCRIPT,
   RELOAD_MESSAGE,
   RELOAD_ROW,
+  RESOURCE_EVENT,
+  type ResourceDetail,
 } from "../src/shared/offline/banner-content.ts";
 
-const resourceEvent = "hln:resource-diagnostic";
 const state: {
   message?: string | undefined;
+  /** The local run reports and clears its own failures; page resources stay until a reload. */
+  source?: "page" | "runner" | undefined;
   control?: BannerControl | undefined;
   wasRouteFailure?: boolean;
   notice?: HTMLElement;
@@ -73,6 +77,7 @@ const reloadButton = () => {
 const fallbackPanel = (details: HTMLDetailsElement) => {
   const panel = document.createElement("aside");
   panel.setAttribute("role", "alert");
+  panel.dataset["resourceNotice"] = "";
   panel.className = "border-b border-rule bg-wash text-subhead text-ink";
   const row = document.createElement("div");
   row.className = RELOAD_ROW;
@@ -95,10 +100,16 @@ const render = (): void => {
   const panel = fallbackPanel(details);
   document.body.prepend(panel);
   state.notice = panel;
+  // The panel offers the reload: the reader's own link would be a second one.
+  const reader = document.querySelector("[data-reader-retry]");
+  if (reader !== null) {
+    reader.textContent = READER_WITHOUT_SCRIPT;
+  }
 };
 
-const show = (message: string | undefined): void => {
+const show = (message: string | undefined, source: "page" | "runner" = "page"): void => {
   state.message = message;
+  state.source = message === undefined ? undefined : source;
   render();
 };
 
@@ -146,7 +157,7 @@ globalThis.addEventListener("vite:preloadError", (event) => {
     return;
   }
   const match =
-    /^(Failed to fetch dynamically imported module: |Unable to preload CSS for )(\S+)$/u.exec(
+    /^(Failed to fetch dynamically imported module: |error loading dynamically imported module: |Unable to preload CSS for )(\S+)$/u.exec(
       payload.message,
     );
   if (match?.[2] !== undefined) {
@@ -168,10 +179,20 @@ globalThis.addEventListener("vite:preloadError", (event) => {
 });
 
 globalThis.addEventListener("DOMContentLoaded", render, { once: true });
-globalThis.addEventListener(resourceEvent, (event) => {
-  if (event instanceof CustomEvent) {
-    show(typeof event.detail === "string" ? event.detail : undefined);
+globalThis.addEventListener(RESOURCE_EVENT, (event) => {
+  if (!(event instanceof CustomEvent)) {
+    return;
   }
+  // An event without a detail carries `null`: it clears whatever is shown.
+  const detail = event.detail as null | ResourceDetail;
+  if (detail !== null && typeof detail === "object") {
+    // A new run or leaving the workspace clears only what the local run reported.
+    if (detail.message !== undefined || state.source === "runner") {
+      show(detail.message, "runner");
+    }
+    return;
+  }
+  show(detail ?? undefined);
 });
 globalThis.addEventListener(BANNER_EVENT, (event) => {
   const control = event instanceof CustomEvent ? (event.detail as BannerControl | null) : null;

@@ -286,14 +286,15 @@ test("the import map blocks a substituted lazy module", async ({ page }) => {
     "браузер не смог загрузить динамический модуль",
   );
   await expect(page.locator("html")).not.toHaveAttribute("data-lazy-substituted", "yes");
-  await expect(page.locator("[data-resource-diagnostic] p")).toBeHidden();
-  await expect(page.getByText(/Не получилось открыть страницу/u)).toHaveCount(0);
-  await expect(page.getByText(/Часть страницы не загрузилась/u)).toHaveCount(1);
+  // The page names what failed; the banner offers one refresh and no diagnostics.
+  await expect(page.locator("[data-resource-diagnostic]")).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Не получилось открыть страницу" })).toBeVisible();
+  await expect(page.getByText("Не удалось загрузить код страницы.")).toBeVisible();
+  const refresh = page.getByRole("button", { name: "Обновить", exact: true });
+  await expect(refresh).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Перезагрузить" })).toHaveCount(0);
   await page.unroute(lazyPage);
-  await Promise.all([
-    page.waitForEvent("load"),
-    page.getByRole("button", { name: "Перезагрузить" }).click(),
-  ]);
+  await Promise.all([page.waitForEvent("load"), refresh.click()]);
   await expect(page.locator("[data-page]")).toBeVisible();
   await expect(page.locator("[data-resource-diagnostic]")).toHaveCount(0);
 });

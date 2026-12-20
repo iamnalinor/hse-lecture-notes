@@ -27,6 +27,7 @@ import { ContestEntrySkeleton } from "./entry-loading.tsx";
 import "./contests.css";
 import { HeaderControls } from "./header-controls.tsx";
 import { ScreenSkeleton } from "./loading.tsx";
+import { clearRunnerDiagnostic } from "./runner-diagnostic.ts";
 import { StandingsOutlet } from "./standings-outlet.tsx";
 
 const LOGIN = `${paths.contests()}login`;
@@ -175,6 +176,8 @@ export const Component = () => {
   const navigate = useNavigate();
   const [attempt, setAttempt] = useState(0);
   const [restore, setRestore] = useSectionRestore(runtime, attempt);
+  // A failed local run stays reported inside the section and is dropped when leaving it.
+  useEffect(() => clearRunnerDiagnostic, []);
   if (restore.phase === "failed") {
     return (
       <main className={ERROR_PAGE_LAYOUT}>

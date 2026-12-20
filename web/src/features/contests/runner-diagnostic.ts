@@ -2,12 +2,23 @@ import type { LocalRunner } from "@iamnalinor/better-judge/runner";
 
 import { isProviderError } from "@iamnalinor/better-judge/contract";
 
-const diagnosticEvent = "hln:resource-diagnostic";
+import { RESOURCE_EVENT, type ResourceDetail } from "#web/shared/offline/banner-content.ts";
+
+const report = (message?: string): void => {
+  globalThis.dispatchEvent(
+    new CustomEvent<ResourceDetail>(RESOURCE_EVENT, { detail: { message, source: "runner" } }),
+  );
+};
+
+/** Leaving the workspace: a failed local run no longer concerns the page that opens next. */
+export const clearRunnerDiagnostic = (): void => {
+  report();
+};
 
 export const runnerWithDiagnostics = (runner: LocalRunner): LocalRunner => ({
   ...runner,
   run: async (job, signal) => {
-    globalThis.dispatchEvent(new CustomEvent(diagnosticEvent));
+    report();
     try {
       return await runner.run(job, signal);
     } catch (error) {
@@ -17,11 +28,7 @@ export const runnerWithDiagnostics = (runner: LocalRunner): LocalRunner => ({
         error.userMessage !== undefined &&
         signal?.aborted !== true
       ) {
-        globalThis.dispatchEvent(
-          new CustomEvent(diagnosticEvent, {
-            detail: `Не удалось загрузить ресурс локального запуска. ${error.userMessage}`,
-          }),
-        );
+        report(`Не удалось загрузить ресурс локального запуска. ${error.userMessage}`);
       }
       throw error;
     }

@@ -5,6 +5,7 @@ import { paths } from "#web/domain/paths.ts";
 import { CaptchaHost } from "#web/shared/captcha/captcha-host.tsx";
 import { SiteFooter } from "#web/shared/layout/site-footer.tsx";
 import { TopBar } from "#web/shared/layout/top-bar.tsx";
+import { useIsOnline } from "#web/shared/offline/online-status.ts";
 import { UpdateBanner } from "#web/shared/offline/update-banner.tsx";
 import { useUpdateOnNavigation } from "#web/shared/offline/update-on-navigation.ts";
 import { setErrorPageHead } from "#web/shared/ui/canonical-url.ts";
@@ -20,13 +21,21 @@ or the connection dropped. Wording differs per browser (Chrome, Firefox, Safari,
 */
 const MODULE_LOAD_FAILED =
   /unable to preload css|dynamically imported module|importing a module script failed|динамическ\S* модул/iu;
+const CSS_LOAD_FAILED = /unable to preload css/iu;
 
-const describe = (error: unknown): string => {
+const describe = (error: unknown, isOnline: boolean): string => {
   if (isRouteErrorResponse(error)) {
     return error.statusText;
   }
-  if (!navigator.onLine) {
-    return "Нет интернета, а эта страница еще не сохранена офлайн. Открытые раньше конспекты доступны и так, а чтобы сохранить все, нажми «Сохранить офлайн» внизу страницы, когда интернет появится.";
+  if (!isOnline) {
+    // The banner above says that pages opened before still work offline.
+    return "Нет интернета, а эта страница еще не сохранена офлайн. Чтобы сохранить все конспекты, нажми «Сохранить офлайн» внизу страницы, когда интернет появится.";
+  }
+  if (error instanceof Error && MODULE_LOAD_FAILED.test(error.message)) {
+    // Browser wording is technical and differs per engine: name what is missing instead.
+    return CSS_LOAD_FAILED.test(error.message)
+      ? "Не удалось загрузить стили страницы."
+      : "Не удалось загрузить код страницы.";
   }
   return error instanceof Error ? error.message : "Что-то пошло не так.";
 };
@@ -36,6 +45,7 @@ export const RouteError = () => {
   const error = useRouteError();
   const isLoadFailed = error instanceof Error && MODULE_LOAD_FAILED.test(error.message);
   const isMissing = isNotFound(error);
+  const isOnline = useIsOnline();
   // Rendered instead of `AppShell`: links from here open the new version too.
   useUpdateOnNavigation();
   useDocumentTitle(isMissing ? "Страница не найдена" : "Ошибка");
@@ -50,12 +60,8 @@ export const RouteError = () => {
           <NotesNotFound />
         ) : (
           <main className="mx-auto w-full max-w-[720px] flex-1 px-4 py-16 sm:px-8 sm:py-24">
-            {!isLoadFailed && (
-              <>
-                <h1 className="text-large font-bold">Не получилось открыть страницу</h1>
-                <p className="mt-4 text-title3 text-muted">{describe(error)}</p>
-              </>
-            )}
+            <h1 className="text-large font-bold">Не получилось открыть страницу</h1>
+            <p className="mt-4 text-title3 text-muted">{describe(error, isOnline)}</p>
             <Link className="mt-8 inline-block font-semibold" to={paths.home()}>
               На главную →
             </Link>
