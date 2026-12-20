@@ -7,7 +7,7 @@ on:
   pull_request:
   push:
     branches: [main]
-    paths: ["web/**", "backend/**", "scripts/frontend-integrity/**", "scripts/verify.ts", "verify.ts", "legal/title-format.json", ".github/workflows/web.yml", ".github/actions/setup-web/**", ".github/actions/setup-playwright/**"]
+    paths: ["web/**", "backend/**", "scripts/**.ts", "scripts/tsconfig.json", "verify.ts", "legal/title-format.json", ".github/workflows/web.yml", ".github/actions/setup-web/**", ".github/actions/setup-playwright/**"]
   workflow_dispatch:
 
 permissions:
@@ -43,7 +43,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-          WEB_PATHS: '^(web/|backend/|scripts/frontend-integrity/|scripts/verify\.ts$|verify\.ts$|legal/title-format\.json$|\.github/workflows/web\.yml$|\.github/actions/setup-(web|playwright)/)'
+          WEB_PATHS: '^(web/|backend/|scripts/.*\.ts$|scripts/tsconfig\.json$|verify\.ts$|legal/title-format\.json$|\.github/workflows/web\.yml$|\.github/actions/setup-(web|playwright)/)'
         run: |
           set -euo pipefail
           if [[ "$EVENT" != pull_request ]]; then
@@ -82,6 +82,8 @@ jobs:
           fi
 
       - run: bun run test
+      - name: Typecheck verification scripts
+        run: bun run tsc -p ../scripts/tsconfig.json
       - run: bun test scripts/frontend-integrity/
         working-directory: .
       - run: bun run build

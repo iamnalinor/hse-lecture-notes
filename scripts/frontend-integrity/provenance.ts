@@ -115,7 +115,7 @@ export async function verifyAttestation(
 	const operation = `Проверка аттестации ${repo}/${file.split("/").at(-1)}`;
 	if (!sha.test(commit))
 		throw new Error(`${operation} — некорректный SHA выпуска`);
-	const ghPath = Bun.which("gh", { PATH: process.env["PATH"] });
+	const ghPath = Bun.which("gh", { PATH: process.env["PATH"] ?? "" });
 	if (!ghPath)
 		throw new Error(`${operation} — GitHub CLI (gh) не установлен`);
 	const gh = Bun.spawn(

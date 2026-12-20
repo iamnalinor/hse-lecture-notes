@@ -260,7 +260,7 @@ test("public verification binds each version to the package's attested release S
 	const first = { version: "0.1.1", release: "a".repeat(40), source: "b".repeat(40), digest, integrity };
 	const second = { ...first, version: "2.3.4", release: "c".repeat(40), source: "d".repeat(40) };
 	const releases = [first, second];
-	const api = spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+	const api = spyOn(globalThis as { fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response> }, "fetch").mockImplementation(async (input) => {
 		const url = String(input);
 		for (const { release, source, version } of releases) {
 			const base = `https://api.github.com/repos/${bj}`;
