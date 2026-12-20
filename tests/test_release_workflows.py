@@ -85,69 +85,17 @@ def test_production_d1_writers_wait_in_the_same_queue():
         }
 
 
-REQUIRED_WEB_CHECKS = {
-    "Lint, tests, build": ("checks-result", "checks"),
-    "Browser E2E": ("e2e-result", "e2e"),
-}
-
-
-def run_result_step(step: dict, **env: str) -> int:
-    return subprocess.run(
-        ["bash", "-e", "-c", step["run"]], env=env, capture_output=True, check=False
-    ).returncode
-
-
-def test_required_web_checks_are_result_jobs_that_always_report():
-    web = workflow("web.yml")
-    jobs = web["jobs"]
-    # A path filter on pull_request would leave the required checks pending on notes-only PRs.
-    assert "paths" not in (web["on"]["pull_request"] or {})
-    for name, (result_id, heavy_id) in REQUIRED_WEB_CHECKS.items():
-        assert [job_id for job_id, job in jobs.items() if job.get("name") == name] == [result_id]
-        result = jobs[result_id]
-        expected = {"changes", heavy_id}
-        if heavy_id == "checks":
-            expected.add("package-proof")
-        assert set(result["needs"]) == expected
-        assert result["if"] == "always()"
-        assert jobs[heavy_id]["if"] == "needs.changes.outputs.web == 'true'"
-        (step,) = result["steps"]
-        env = {
-            "CHANGES": "${{ needs.changes.result }}",
-            "WEB": "${{ needs.changes.outputs.web }}",
-            "RESULT": f"${{{{ needs.{heavy_id}.result }}}}",
-        }
-
-        if heavy_id == "checks":
-            env["PROOF"] = (
-                "${{ github.event_name != 'pull_request' || needs.package-proof.result == 'success' }}"
-            )
-        assert step["env"] == env
-
-
-def test_failed_provenance_blocks_the_required_check():
-    (step,) = workflow("web.yml")["jobs"]["checks-result"]["steps"]
-    assert run_result_step(step, CHANGES="success", WEB="true", RESULT="success", PROOF="false") != 0
-
-
-@pytest.mark.parametrize("check", sorted(REQUIRED_WEB_CHECKS))
-@pytest.mark.parametrize(
-    ("changes", "web", "result", "passes"),
-    [
-        ("success", "true", "success", True),
-        ("success", "true", "failure", False),
-        ("success", "true", "cancelled", False),
-        ("success", "true", "skipped", False),
-        ("success", "false", "skipped", True),  # confirmed: nothing for the web changed
-        ("failure", "", "skipped", False),
-        ("cancelled", "", "skipped", False),
-        ("success", "", "skipped", False),  # detection passed but gave no answer
-    ],
-)
-def test_required_web_check_result(check: str, changes: str, web: str, result: str, passes: bool):
-    (step,) = workflow("web.yml")["jobs"][REQUIRED_WEB_CHECKS[check][0]]["steps"]
-    code = run_result_step(step, CHANGES=changes, WEB=web, RESULT=result, PROOF="true")
-    assert (code == 0) == passes
+def test_web_jobs_report_their_own_results():
+    jobs = workflow("web.yml")["jobs"]
+    assert set(jobs) == {"changes", "checks", "package-proof", "e2e", "contests-e2e"}
+    for name in ("checks", "package-proof", "e2e", "contests-e2e"):
+        job = jobs[name]
+        assert job["needs"] == "changes"
+        condition = "needs.changes.outputs.web == 'true'"
+        if name == "package-proof":
+            condition = f"github.event_name == 'pull_request' && {condition}"
+        assert job["if"] == condition
+        assert job.get("continue-on-error", "false") == "false"
 
 
 def test_browser_e2e_runs_in_shards():
