@@ -22,14 +22,15 @@ const bannerGeometry = async (button: Locator) =>
     const { bottom, left, right, top, width } = control.getBoundingClientRect();
     const header = control.ownerDocument.querySelector("[data-top-bar-row]");
     const rowBounds = row.getBoundingClientRect();
-    const spinner = control.querySelector(':scope > span[aria-hidden="true"]');
+    // The rotate icon while idle, the spinner in its place while the new version loads.
+    const glyph = control.firstElementChild;
     return {
       button: { bottom, left, right, top, width },
       headerTop: header?.getBoundingClientRect().top,
       label: readLines(label),
       message: readLines(message),
       rowRight: rowBounds.right,
-      spinnerLeft: spinner?.getBoundingClientRect().left,
+      glyphLeft: glyph?.getBoundingClientRect().left,
     };
   });
 
@@ -85,20 +86,28 @@ for (const width of [320, 390, 1440]) {
 
     const [idleLabel] = before.label;
     const [loadingLabel] = during.label;
-    const { spinnerLeft } = during;
-    if (idleLabel === undefined || loadingLabel === undefined || spinnerLeft === undefined) {
+    if (
+      idleLabel === undefined ||
+      loadingLabel === undefined ||
+      before.glyphLeft === undefined ||
+      during.glyphLeft === undefined
+    ) {
       throw new Error("Missing update banner text geometry");
     }
+    // Icon and label are centered together, and the spinner takes the icon's place: nothing moves.
     const buttonCenter = (before.button.left + before.button.right) / 2;
-    const loadingContentCenter = (spinnerLeft + loadingLabel.x + loadingLabel.width) / 2;
+    const contentCenter = (before.glyphLeft + idleLabel.x + idleLabel.width) / 2;
     expect.soft(before.label).toHaveLength(1);
     expect.soft(during.label).toHaveLength(1);
-    expect.soft(idleLabel.x + idleLabel.width / 2).toBeCloseTo(buttonCenter, 0);
-    expect.soft(before.button.width - idleLabel.width).toBeCloseTo(32, 0);
-    expect.soft(loadingContentCenter).toBeCloseTo(buttonCenter, 0);
+    expect.soft(contentCenter).toBeCloseTo(buttonCenter, 0);
+    expect
+      .soft(before.button.width - (idleLabel.x + idleLabel.width - before.glyphLeft))
+      .toBeCloseTo(32, 0);
+    expect.soft(during.glyphLeft).toBeCloseTo(before.glyphLeft, 0);
+    expect.soft(loadingLabel.x).toBeCloseTo(idleLabel.x, 0);
     expect.soft(during.message).toEqual(before.message);
-    expect.soft(before.button.left - during.button.left).toBe(11);
-    expect.soft(during.button.right - before.button.right).toBe(11);
+    expect.soft(during.button.left).toBe(before.button.left);
+    expect.soft(during.button.right).toBe(before.button.right);
     const messageRight = Math.max(...during.message.map((line) => line.x + line.width));
     expect.soft(during.button.left - messageRight).toBeGreaterThanOrEqual(16);
     expect.soft(during.rowRight - during.button.right).toBeGreaterThanOrEqual(16);

@@ -185,8 +185,9 @@ test("SRI blocks a substituted entry script and leaves a copyable diagnostic", a
   await page.goto(site);
   const diagnostic = page.locator("[data-resource-diagnostic]");
   await expect(diagnostic).toContainText(/Не удалось загрузить «.*\/assets\/index-/u);
-  await expect(diagnostic).not.toContainText("Нажми «Обновить»");
+  await expect(page.getByRole("button", { name: "Перезагрузить" })).toBeVisible();
   await expect(page.locator("html")).not.toHaveAttribute("data-entry-substituted", "yes");
+  await diagnostic.locator("summary").click();
   await diagnostic.getByRole("button", { name: "Скопировать диагностику" }).click();
   await expect(diagnostic).toContainText("Диагностика скопирована");
   expect(await page.evaluate(async () => await globalThis.navigator.clipboard.readText())).toBe(
@@ -225,6 +226,9 @@ for (const mode of ["unavailable", "denied"] as const) {
     await expect(original).toContainText(/Не удалось загрузить «.*\/assets\/index-/u);
     const originalText = await original.textContent();
     await expect(page.locator("html")).not.toHaveAttribute("data-entry-substituted", "yes");
+    // Measure the open disclosure, not an intermediate frame of its height transition.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await diagnostic.locator("summary").click();
     const before = await diagnostic.boundingBox();
     const opening = page.waitForEvent("dialog");
     const clicking = diagnostic.getByRole("button", { name: "Скопировать диагностику" }).click();
@@ -282,4 +286,15 @@ test("the import map blocks a substituted lazy module", async ({ page }) => {
     "браузер не смог загрузить динамический модуль",
   );
   await expect(page.locator("html")).not.toHaveAttribute("data-lazy-substituted", "yes");
+  // The page names what failed; the banner offers one refresh and no diagnostics.
+  await expect(page.locator("[data-resource-diagnostic]")).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Не получилось открыть страницу" })).toBeVisible();
+  await expect(page.getByText("Не удалось загрузить код страницы.")).toBeVisible();
+  const refresh = page.getByRole("button", { name: "Обновить", exact: true });
+  await expect(refresh).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Перезагрузить" })).toHaveCount(0);
+  await page.unroute(lazyPage);
+  await Promise.all([page.waitForEvent("load"), refresh.click()]);
+  await expect(page.locator("[data-page]")).toBeVisible();
+  await expect(page.locator("[data-resource-diagnostic]")).toHaveCount(0);
 });

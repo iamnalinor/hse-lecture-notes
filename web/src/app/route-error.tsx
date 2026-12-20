@@ -5,23 +5,37 @@ import { paths } from "#web/domain/paths.ts";
 import { CaptchaHost } from "#web/shared/captcha/captcha-host.tsx";
 import { SiteFooter } from "#web/shared/layout/site-footer.tsx";
 import { TopBar } from "#web/shared/layout/top-bar.tsx";
-import { useApplyUpdate, useHasUpdate } from "#web/shared/offline/sw-registration.ts";
+import { useIsOnline } from "#web/shared/offline/online-status.ts";
 import { UpdateBanner } from "#web/shared/offline/update-banner.tsx";
 import { useUpdateOnNavigation } from "#web/shared/offline/update-on-navigation.ts";
 import { setErrorPageHead } from "#web/shared/ui/canonical-url.ts";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
-import { Spinner } from "#web/shared/ui/spinner.tsx";
 
 import { LazyChat } from "./lazy-chat.tsx";
 import { isNotFound } from "./not-found.ts";
 import { NotesNotFound } from "./notes-not-found.tsx";
 
-const describe = (error: unknown): string => {
+/**
+The browser could not fetch the code of the page: a deploy replaced its files while the tab was open,
+or the connection dropped. Wording differs per browser (Chrome, Firefox, Safari, localized builds).
+*/
+const MODULE_LOAD_FAILED =
+  /unable to preload css|dynamically imported module|importing a module script failed|динамическ\S* модул/iu;
+const CSS_LOAD_FAILED = /unable to preload css/iu;
+
+const describe = (error: unknown, isOnline: boolean): string => {
   if (isRouteErrorResponse(error)) {
     return error.statusText;
   }
-  if (!navigator.onLine) {
-    return "Нет интернета, а эта страница еще не сохранена офлайн. Открытые раньше конспекты доступны и так, а чтобы сохранить все, нажми «Сохранить офлайн» внизу страницы, когда интернет появится.";
+  if (!isOnline) {
+    // The banner above says that pages opened before still work offline.
+    return "Нет интернета, а эта страница еще не сохранена офлайн. Чтобы сохранить все конспекты, нажми «Сохранить офлайн» внизу страницы, когда интернет появится.";
+  }
+  if (error instanceof Error && MODULE_LOAD_FAILED.test(error.message)) {
+    // Browser wording is technical and differs per engine: name what is missing instead.
+    return CSS_LOAD_FAILED.test(error.message)
+      ? "Не удалось загрузить стили страницы."
+      : "Не удалось загрузить код страницы.";
   }
   return error instanceof Error ? error.message : "Что-то пошло не так.";
 };
@@ -29,10 +43,9 @@ const describe = (error: unknown): string => {
 export const RouteError = () => {
   useEffect(setErrorPageHead, []);
   const error = useRouteError();
+  const isLoadFailed = error instanceof Error && MODULE_LOAD_FAILED.test(error.message);
   const isMissing = isNotFound(error);
-  // A tab still on the previous version may ask for files the new one renamed (a lecture slug).
-  const hasUpdate = useHasUpdate();
-  const { applyUpdate, isUpdating } = useApplyUpdate();
+  const isOnline = useIsOnline();
   // Rendered instead of `AppShell`: links from here open the new version too.
   useUpdateOnNavigation();
   useDocumentTitle(isMissing ? "Страница не найдена" : "Ошибка");
@@ -40,33 +53,19 @@ export const RouteError = () => {
   return (
     <>
       <div className="flex min-h-screen flex-col bg-paper text-ink">
-        <TopBar>{isMissing && <UpdateBanner />}</TopBar>
+        <TopBar>
+          <UpdateBanner hasLoadError={isLoadFailed} />
+        </TopBar>
         {isMissing ? (
           <NotesNotFound />
         ) : (
           <main className="mx-auto w-full max-w-[720px] flex-1 px-4 py-16 sm:px-8 sm:py-24">
             <h1 className="text-large font-bold">Не получилось открыть страницу</h1>
-            {hasUpdate ? (
-              <p className="mt-4 text-title3 text-muted">
-                Сайт обновился, а эта вкладка открыта на старой версии.{" "}
-                <button
-                  aria-busy={isUpdating}
-                  className="inline-flex cursor-pointer items-center gap-1 font-semibold text-brand underline disabled:cursor-wait disabled:opacity-75"
-                  disabled={isUpdating}
-                  onClick={applyUpdate}
-                  type="button"
-                >
-                  {isUpdating && <Spinner />}
-                  Обновить
-                </button>
-                {isUpdating && (
-                  <span className="sr-only" role="status">
-                    Загружается новая версия
-                  </span>
-                )}
+            <p className="mt-4 text-title3 text-muted">{describe(error, isOnline)}</p>
+            {isLoadFailed && (
+              <p className="mt-4 font-mono text-caption wrap-anywhere text-muted">
+                {error.message}
               </p>
-            ) : (
-              <p className="mt-4 text-title3 text-muted">{describe(error)}</p>
             )}
             <Link className="mt-8 inline-block font-semibold" to={paths.home()}>
               На главную →

@@ -1,10 +1,23 @@
 import { alertCopyFailure, selectCopyText, writeClipboard } from "../src/api/write-clipboard.ts";
+import {
+  BANNER_BUTTON,
+  BANNER_EVENT,
+  type BannerControl,
+  READER_WITHOUT_SCRIPT,
+  RELOAD_MESSAGE,
+  RELOAD_ROW,
+  RESOURCE_EVENT,
+  type ResourceDetail,
+} from "../src/shared/offline/banner-content.ts";
 
-const resourceEvent = "hln:resource-diagnostic";
-const updateEvent = "hln:update-control";
-const state: { message?: string | undefined; hasUpdate: boolean; notice?: HTMLElement } = {
-  hasUpdate: false,
-};
+const state: {
+  message?: string | undefined;
+  /** The local run reports and clears its own failures; page resources stay until a reload. */
+  source?: "page" | "runner" | undefined;
+  control?: BannerControl | undefined;
+  wasRouteFailure?: boolean;
+  notice?: HTMLElement;
+} = {};
 
 const paragraph = (text: string): HTMLParagraphElement => {
   const element = document.createElement("p");
@@ -37,28 +50,66 @@ const copyButton = (diagnostic: string, original: HTMLParagraphElement): HTMLBut
   return button;
 };
 
-const render = (): void => {
-  state.notice?.remove();
-  const diagnostic = state.message;
-  if (diagnostic === undefined || document.querySelector("body") === null) {
-    return;
-  }
-  const panel = document.createElement("aside");
-  panel.dataset["resourceDiagnostic"] = "";
-  panel.setAttribute("role", "alert");
-  panel.className = "border-b border-rule bg-wash px-4 py-2 text-subhead text-ink";
+const diagnosticDetails = (diagnostic: string) => {
+  const details = document.createElement("details");
+  details.dataset["resourceDiagnostic"] = "";
+  details.className =
+    "mx-auto max-w-[720px] px-4 pb-2 text-center text-caption text-muted wrap-anywhere";
+  const summary = document.createElement("summary");
+  summary.className = "cursor-pointer";
+  summary.textContent = "Диагностика";
   const original = paragraph(diagnostic);
-  panel.append(original);
-  if (state.hasUpdate) {
-    panel.append(paragraph("Нажми «Обновить» вверху страницы и попробуй ещё раз."));
-  }
-  panel.append(copyButton(diagnostic, original));
-  document.body.prepend(panel);
-  state.notice = panel;
+  details.append(summary, original, copyButton(diagnostic, original));
+  return details;
 };
 
-const show = (message: string | undefined): void => {
+const reloadButton = () => {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = BANNER_BUTTON;
+  button.textContent = "Перезагрузить";
+  button.addEventListener("click", () => {
+    globalThis.location.reload();
+  });
+  return button;
+};
+
+const fallbackPanel = (details: HTMLDetailsElement) => {
+  const panel = document.createElement("aside");
+  panel.setAttribute("role", "alert");
+  panel.dataset["resourceNotice"] = "";
+  panel.className = "border-b border-rule bg-wash text-subhead text-ink";
+  const row = document.createElement("div");
+  row.className = RELOAD_ROW;
+  row.append(paragraph(RELOAD_MESSAGE), reloadButton());
+  panel.append(row, details);
+  return panel;
+};
+
+const render = (): void => {
+  state.notice?.remove();
+  const details = state.message === undefined ? null : diagnosticDetails(state.message);
+  if (state.control !== undefined) {
+    state.control.sink(details);
+    return;
+  }
+  // The entry script itself may have failed integrity checks. Keep recovery usable without React.
+  if (details === null || document.querySelector("body") === null) {
+    return;
+  }
+  const panel = fallbackPanel(details);
+  document.body.prepend(panel);
+  state.notice = panel;
+  // The panel offers the reload: the reader's own link would be a second one.
+  const reader = document.querySelector("[data-reader-retry]");
+  if (reader !== null) {
+    reader.textContent = READER_WITHOUT_SCRIPT;
+  }
+};
+
+const show = (message: string | undefined, source: "page" | "runner" = "page"): void => {
   state.message = message;
+  state.source = message === undefined ? undefined : source;
   render();
 };
 
@@ -106,7 +157,7 @@ globalThis.addEventListener("vite:preloadError", (event) => {
     return;
   }
   const match =
-    /^(Failed to fetch dynamically imported module: |Unable to preload CSS for )(\S+)$/u.exec(
+    /^(Failed to fetch dynamically imported module: |error loading dynamically imported module: |Unable to preload CSS for )(\S+)$/u.exec(
       payload.message,
     );
   if (match?.[2] !== undefined) {
@@ -128,14 +179,30 @@ globalThis.addEventListener("vite:preloadError", (event) => {
 });
 
 globalThis.addEventListener("DOMContentLoaded", render, { once: true });
-globalThis.addEventListener(resourceEvent, (event) => {
-  if (event instanceof CustomEvent) {
-    show(typeof event.detail === "string" ? event.detail : undefined);
+globalThis.addEventListener(RESOURCE_EVENT, (event) => {
+  if (!(event instanceof CustomEvent)) {
+    return;
   }
+  // An event without a detail carries `null`: it clears whatever is shown.
+  const detail = event.detail as null | ResourceDetail;
+  if (detail !== null && typeof detail === "object") {
+    // A new run or leaving the workspace clears only what the local run reported.
+    if (detail.message !== undefined || state.source === "runner") {
+      show(detail.message, "runner");
+    }
+    return;
+  }
+  show(detail ?? undefined);
 });
-globalThis.addEventListener(updateEvent, (event) => {
-  state.hasUpdate = event instanceof CustomEvent && event.detail === true;
-  if (state.message !== undefined) {
-    render();
+globalThis.addEventListener(BANNER_EVENT, (event) => {
+  const control = event instanceof CustomEvent ? (event.detail as BannerControl | null) : null;
+  if (control !== null) {
+    // A successful navigation replaces the failed route. Ignore transient unmounts in StrictMode.
+    if (state.wasRouteFailure === true && !control.hasLoadError) {
+      state.message = undefined;
+    }
+    state.wasRouteFailure = control.hasLoadError;
   }
+  state.control = control ?? undefined;
+  render();
 });
