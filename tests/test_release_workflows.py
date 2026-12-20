@@ -33,9 +33,23 @@ def test_notes_are_published_only_after_the_lint_and_tests_pass():
     checks = [step.get("run", "") for step in jobs["lint"]["steps"]]
     assert any("pytest" in run for run in checks)
     assert any("scripts/lint.py" in run for run in checks)
-    for publisher in ("release", "preview"):
-        assert {"build", "lint"} <= set(jobs[publisher]["needs"])
-    assert "refs/heads/main" in jobs["release"]["if"]
+    assert {"build", "lint"} <= set(jobs["preview"]["needs"])
+    assert "github.event.workflow_run.conclusion == 'success'" in workflow("pages.yml")["jobs"]["build"]["if"]
+
+
+def test_pdfs_are_shared_as_artifacts_without_a_rolling_release():
+    notes = workflow("build.yml")
+    assert "release" not in notes["jobs"]
+    assert notes["permissions"]["contents"] == "read"
+    for job, action in (
+        (notes["jobs"]["build"], "actions/upload-artifact@"),
+        (notes["jobs"]["preview"], "actions/download-artifact@"),
+        (workflow("pages.yml")["jobs"]["build"], "actions/download-artifact@"),
+    ):
+        assert any(
+            step.get("uses", "").startswith(action) and step.get("with", {}).get("name") == "pdf"
+            for step in job["steps"]
+        )
 
 
 def test_notes_run_once_per_pull_request_push():
