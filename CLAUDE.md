@@ -2,7 +2,7 @@
 
 Lecture notes for HSE Faculty of Computer Science, Software Engineering (ПИ ФКН ВШЭ), 2026/27: algebra, calculus, discrete mathematics, algorithms and algorithmic languages (АиАЯ). Pandoc Markdown → PDF (xelatex) and HTML data for the site. The notes, the course rules and all user-facing text are in Russian.
 
-**Before any work, read `context/README.md` and `context/process.md`.** They say what else to read for your task. Rules for text and design live in `context/style/` and do not depend on which skills are installed in the session (originals: `./scripts/fetch_skills.sh`). Layout:
+**Before any work, read `context/README.md` and `context/process.md`.** They say what else to read for your task. Rules for text and design live in `context/style/` and do not depend on which skills are installed in the session (originals: `./scripts/fetch-skills.sh`). Layout:
 
 - rules and per-course context: `context/` (`context/courses/<course>.md` is the source of truth for plan, sources and status of a course);
 - lecture notes: `notes/<course>/<week_id>.md`; notes outside the course catalog (no link from the catalog or home page): `extra/<course>/<week_id>.md`; course theory: `theory/<course>.md`;
@@ -54,3 +54,5 @@ The frontend is React + Vite + Bun. Read `web/README.md`. After any change in `w
 ## Git
 
 Merge PRs into `main` only with a squash merge. Work in your own branch; `main` changes only through a PR. Before a PR, run the checks from `context/process.md` П7. Failed CI checks on a PR (including "Site preview") are investigated and fixed, not ignored.
+
+Use kebab-case for multiword file and directory names across the repo. Keep Python names in snake_case and preserve content IDs, migration names and tool-required filenames. Keep tests outside production code and prefer end-to-end scenarios for scripts (see `context/process.md`).

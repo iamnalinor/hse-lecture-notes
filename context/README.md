@@ -70,10 +70,10 @@
 ```bash
 ./scripts/setup.sh                       # TinyTeX + пакеты + uv sync
 export PATH="$HOME/.TinyTeX/bin/x86_64-linux:$PATH"
-./scripts/fetch_sources.sh               # публичные источники → sources/
+./scripts/fetch-sources.sh               # публичные источники → sources/
 uv run scripts/lint.py [файлы]           # проверка схемы и запретов
 uv run scripts/build.py [--only glob]    # PDF + HTML + индекс в build/
 uv run scripts/render_pages.py <pdf>     # страницы PDF → PNG для просмотра
 uv run pytest -q                         # тесты пайплайна
-./scripts/fetch_skills.sh                # оригиналы скиллов из process.md и style/ → .cache/skills/
+./scripts/fetch-skills.sh                # оригиналы скиллов из process.md и style/ → .cache/skills/
 ```
