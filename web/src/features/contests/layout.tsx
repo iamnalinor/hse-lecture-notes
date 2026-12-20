@@ -1,4 +1,5 @@
 import {
+  BJ_QUERY_PREFIX,
   Button,
   ContestAppProvider,
   ERROR_PAGE_LAYOUT,
@@ -21,6 +22,7 @@ import { captchaHooks } from "#web/shared/captcha/captcha-hooks.ts";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
 
 import { contestRouter, getContestRuntime } from "./app.ts";
+import { scheduleEditorWarmup, warmupContestEditor } from "./editor-warmup.ts";
 import { ContestEntrySkeleton } from "./entry-loading.tsx";
 import "./contests.css";
 import { HeaderControls } from "./header-controls.tsx";
@@ -44,41 +46,6 @@ const preloadLibcurlWasm = (): void => {
   link.crossOrigin = "anonymous";
   link.dataset["bjCurlPreload"] = "";
   document.head.append(link);
-};
-
-const scheduleIdle = (task: () => void): (() => void) => {
-  if (typeof globalThis.requestIdleCallback === "function") {
-    const id = globalThis.requestIdleCallback(task, { timeout: 1500 });
-    return () => {
-      globalThis.cancelIdleCallback(id);
-    };
-  }
-  const id = globalThis.setTimeout(task, 200);
-  return () => {
-    globalThis.clearTimeout(id);
-  };
-};
-
-const warmupUnmeteredRunners = async (
-  runner: ReturnType<typeof getContestRuntime>["runner"],
-  signal: AbortSignal,
-): Promise<void> => {
-  const { connection } = navigator as Navigator & {
-    readonly connection?: ConnectionInfo;
-  };
-  if (!canAutoDownload(connection, { isDesktop: isDesktopDevice() })) {
-    return;
-  }
-  for (const family of ["cpp", "python"] as const) {
-    if (signal.aborted) {
-      return;
-    }
-    try {
-      await runner.preload(family, signal);
-    } catch {
-      // Background preload is best-effort; on-demand run will report any real failure.
-    }
-  }
 };
 
 const restoreLoginUrl = ({ hash, pathname, search }: ReturnType<typeof useLocation>) => {
@@ -121,19 +88,45 @@ const Frame = ({
       refreshGroup(contestId);
     }
   }, [contestId, isLogin, location, parsed.kind, refreshGroup]);
+  const queryClient = useQueryClient();
+  // Keep the same downloads across route changes within eJudge.
   useEffect(() => {
-    if (user === undefined) {
-      return;
-    }
-    const runnerController = new AbortController();
-    const cancelIdle = scheduleIdle(() => {
-      void warmupUnmeteredRunners(runner, runnerController.signal);
-    });
-    return () => {
-      cancelIdle();
-      runnerController.abort();
+    const controller = new AbortController();
+    const options = {
+      runner,
+      preloadMonaco,
+      canDownload: () => {
+        const { connection } = navigator as Navigator & {
+          readonly connection?: ConnectionInfo;
+        };
+        return canAutoDownload(connection, { isDesktop: isDesktopDevice() });
+      },
+      isHidden: () => document.visibilityState === "hidden",
+      signal: controller.signal,
     };
-  }, [runner, user]);
+    const schedule = () =>
+      scheduleEditorWarmup(
+        () => queryClient.isFetching({ queryKey: [BJ_QUERY_PREFIX] }) > 0,
+        () => {
+          void warmupContestEditor(options);
+        },
+      );
+    let cancelIdle = schedule();
+    const resume = () => {
+      if (document.visibilityState !== "visible") {
+        return;
+      }
+
+      cancelIdle();
+      cancelIdle = schedule();
+    };
+    document.addEventListener("visibilitychange", resume);
+    return () => {
+      document.removeEventListener("visibilitychange", resume);
+      cancelIdle();
+      controller.abort();
+    };
+  }, [queryClient, runner]);
   return (
     <>
       <HeaderControls contestId={contestId} hasAccount={!isLogin} loadTitle={loadTitle} />
@@ -158,9 +151,6 @@ const useSectionRestore = (
     preloadLibcurlWasm();
     runtime.transport.warmup?.();
     warmupChatWidgets(getChatEnvConfig().turnstileSiteKey, captchaHooks);
-    const cancelMonacoIdle = scheduleIdle(() => {
-      preloadMonaco();
-    });
     let isActive = true;
     const start = async (): Promise<void> => {
       const result = await runtime.restore();
@@ -172,7 +162,6 @@ const useSectionRestore = (
     void start();
     return () => {
       isActive = false;
-      cancelMonacoIdle();
     };
   }, [runtime, attempt]);
   return [restore, setRestore] as const;

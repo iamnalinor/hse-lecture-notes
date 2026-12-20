@@ -27,6 +27,33 @@ const isContests = (paths: readonly string[] | undefined): boolean =>
   paths?.some((file) => CONTESTS_SOURCE.test(file.replaceAll("\\", "/"))) ?? false;
 
 /**
+The reader that only document pages (lectures, extras, programs, tickets, legal texts) use: one chunk instead of
+seven small ones. `Block` and the sync mark stay apart because the home and course pages load them too, and KaTeX
+stays apart because the chat loads it as well.
+*/
+const READER_SOURCE =
+  /src\/(?:shared\/reader\/(?!block\.tsx$)|shared\/ui\/(?:toc\/|(?:flash-target|use-reading-progress)\.ts$|(?:document-byline|doc-page)\.tsx$)|domain\/(?:sections|blocks|greek)\.ts$)/u;
+/** `html-react-parser` and what it brings: only the reader parses the notes' HTML. */
+const READER_DEPENDENCY =
+  /node_modules\/(?:html-react-parser|html-dom-parser|domhandler|domelementtype|react-property|style-to-js|style-to-object|inline-style-parser)\//u;
+const isReader = (id: string): boolean => {
+  const file = id.replaceAll("\\", "/");
+  return READER_SOURCE.test(file) || READER_DEPENDENCY.test(file);
+};
+
+const CLIENT_CHUNK_GROUPS = [
+  // With a manual group, Rolldown would split the modules the entry shares with it into a dozen small initial chunks;
+  // this group keeps the entry whole. Only Rolldown's own helpers (under 1 KB) go to a preloaded chunk.
+  { name: "index", tags: ["$initial" as const], priority: 1 },
+  {
+    name: "reader",
+    test: isReader,
+    // Following imports would pull `Block` and KaTeX in, and the home page would load the whole reader.
+    includeDependenciesRecursively: false,
+  },
+];
+
+/**
 Vite sends a `.gz` file with `Content-Encoding: gzip`, so the browser would unpack the runner's parts, whose hashes
 cover the stored bytes. They are served as plain binary files (dev server and preview).
 */
@@ -184,6 +211,7 @@ const buildOptions = (isSsrBuild: boolean, contestsChunks: Set<string>) => ({
         contestsChunks.add(chunk.name);
         return "assets/bj/[name]-[hash].js";
       },
+      ...(!isSsrBuild && { codeSplitting: { groups: CLIENT_CHUNK_GROUPS } }),
     },
   },
 });

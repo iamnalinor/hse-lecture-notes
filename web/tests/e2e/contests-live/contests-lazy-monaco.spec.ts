@@ -12,7 +12,7 @@ const BETTER_JUDGE_CHUNK = /\/assets\/bj\/|\/bj\/(?:runner|curl)\/|libcurl|monac
 test.describe(() => {
   test.use({ serviceWorkers: "block" });
 
-  test("hovering the contests entry starts loading Better Judge code before any click", async ({
+  test("Better Judge code loads on entering the section, not on hovering its link", async ({
     page,
   }) => {
     const requested: string[] = [];
@@ -24,14 +24,18 @@ test.describe(() => {
     await page.goto(`${previewUrl}/`);
     const entry = page.locator("[data-contests-link]");
     await expect(entry).toBeVisible();
-    const beforeHover = requested.filter((url) => BETTER_JUDGE_CHUNK.test(url));
-    expect(beforeHover, "Better Judge loaded before any hover").toEqual([]);
+    await entry.hover();
+    await entry.focus();
+    // A preload would have started by the time the network settles.
+    await page.waitForLoadState("networkidle");
+    const beforeEntry = requested.filter((url) => BETTER_JUDGE_CHUNK.test(url));
+    expect(beforeEntry, "Better Judge loaded before entering the section").toEqual([]);
 
-    // The waiter goes first: the preload request can complete within the hover call itself.
+    // The waiter goes first: the request can complete within the click itself.
     const chunk = page.waitForRequest((request) => BETTER_JUDGE_CHUNK.test(request.url()), {
       timeout: 20_000,
     });
-    await entry.hover();
+    await entry.click();
     await chunk;
   });
 });
