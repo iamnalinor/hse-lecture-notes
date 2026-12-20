@@ -199,8 +199,8 @@ def repo(tmp_path: Path) -> Path:
         ("web/src/тест.ts", True),  # git quotes non-ASCII paths unless -z
         ("web/tests/e2e/chat.spec.ts", True),
         ("backend/src/index.ts", True),
-        ("scripts/verify.ts", True),
-        ("scripts/frontend-integrity/check.ts", True),
+        ("verify.ts", False),
+        ("scripts/frontend-integrity/verify.ts", True),
         ("tests/frontend-integrity/verify-cli.test.ts", True),
         ("legal/title-format.json", True),
         (".github/workflows/web.yml", True),

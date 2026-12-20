@@ -28,7 +28,7 @@ jobs:
   verify:
     if: github.repository == 'iamnalinor/hse-lecture-notes' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:

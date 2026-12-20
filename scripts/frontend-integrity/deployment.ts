@@ -1,4 +1,5 @@
 import { github, hln, pagesWorkflow, sha, type BetterJudge } from "./provenance.ts";
+import { IntegrityMismatch } from "./site-fetch.ts";
 
 export const origin = "https://hse.nalinor.dev";
 const api = `/repos/${hln}`;
@@ -6,7 +7,7 @@ const api = `/repos/${hln}`;
 export function confirmCname(aliases: string[]) {
   const expected = "iamnalinor.github.io";
   if (aliases.length !== 1 || aliases[0]?.toLowerCase().replace(/\.$/u, "") !== expected) {
-    throw new Error(
+    throw new IntegrityMismatch(
       `CNAME check for hse.nalinor.dev — expected exactly one DNS alias pointing to ${expected}`,
     );
   }

@@ -24,6 +24,7 @@ function githubHeaders(token: string): Headers {
 async function listRuns(query: string, token: string, fetcher: FetchLike): Promise<Runs> {
   const response = await fetcher(`${WORKFLOW}/runs?branch=main&${query}`, {
     headers: githubHeaders(token),
+    signal: AbortSignal.timeout(15_000),
   });
   if (!response.ok) {
     throw new Error(`GitHub runs: HTTP ${String(response.status)}`);
@@ -32,10 +33,11 @@ async function listRuns(query: string, token: string, fetcher: FetchLike): Promi
 }
 
 export async function dispatchFrontendVerification(
-  token: string | undefined,
+  rawToken: string | undefined,
   fetcher: FetchLike,
 ): Promise<"already queued" | "dispatched"> {
-  if (token === undefined || token.trim() === "") {
+  const token = rawToken?.trim();
+  if (!token) {
     throw new Error("Missing FRONTEND_VERIFY_GITHUB_TOKEN");
   }
   // Runs share the `pages` queue with deploys; one run that has not started is enough.
@@ -46,6 +48,7 @@ export async function dispatchFrontendVerification(
   const response = await fetcher(`${WORKFLOW}/dispatches`, {
     method: "POST",
     headers: githubHeaders(token),
+    signal: AbortSignal.timeout(15_000),
     body: JSON.stringify({ ref: "main", inputs: { worker: true } }),
   });
   if (!response.ok) {

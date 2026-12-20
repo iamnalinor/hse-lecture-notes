@@ -53,6 +53,7 @@ function fakes(overrides: {
   certificate?: Partial<PeerCertificate>;
   rotateOnce?: boolean;
   server?: string;
+  headStatus?: number;
   offline?: "doh" | "tls" | "head";
   dohStatus?: number;
   rcode?: number;
@@ -73,7 +74,7 @@ function fakes(overrides: {
       if (!site && overrides.rcode) return Response.json({ Status: overrides.rcode });
       if (site) {
         expect(init?.method).toBe("HEAD");
-        return new Response(null, { headers: { server: overrides.server ?? "GitHub.com" } });
+        return new Response(null, { status: overrides.headStatus ?? 200, headers: { server: overrides.server ?? "GitHub.com" } });
       }
       const name = url.searchParams.get("name");
       const type = url.searchParams.get("type");
@@ -201,6 +202,16 @@ for (const [name, offline] of [
     expect(report.warnings).not.toEqual([]);
   });
 }
+
+test("temporary home page failures do not imply a hosting mismatch", async () => {
+  for (const headStatus of [408, 429, 500, 502, 503, 504]) {
+    const report = await checkDomain(fakes({ headStatus }));
+    expect(report.discrepancies).toEqual([]);
+    expect(report.warnings.join(" ")).toContain(`HTTP ${headStatus}`);
+  }
+  const proxy = await checkDomain(fakes({ headStatus: 503, server: "cloudflare" }));
+  expect(proxy.discrepancies.join(" ")).toContain("Cloudflare");
+});
 
 test("only warns when DoH answers with an HTTP error or SERVFAIL", async () => {
   for (const overrides of [{ dohStatus: 503 }, { rcode: 2 }]) {

@@ -45,7 +45,7 @@ Limits: a change must be verifiable (linter, tests, build, see `context/process.
 
 ## Site (`web/`)
 
-The frontend is React + Vite + Bun. Read `web/README.md`. After any change in `web/`, run `bun run lint` (from `web/`): it is the single entry point and fixes formatting and sorting itself. Do not weaken linter rules, fix the code; a rule may be disabled only with a stated reason. Tests: `bun run test`. Deploy: `.github/workflows/pages.yml` on every push to `main` (after "Build notes"); check the status with `gh run list --workflow Pages`.
+The frontend is React + Vite + Bun. Read `web/README.md`. After any change in `web/`, run `bun run lint` (from `web/`): it is the single entry point and fixes formatting and sorting itself. Do not weaken linter rules, fix the code; a rule may be disabled only with a stated reason. Tests: `bun run test`. Deploy: `.github/workflows/pages.yml` on every push to `main` (includes the notes build); check the status with `gh run list --workflow Pages`.
 
 ## Code review
 

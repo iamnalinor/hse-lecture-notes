@@ -441,10 +441,10 @@ export async function checkDomain(overrides: Partial<DomainDeps> = {}) {
       }),
     );
     server = response.headers.get("server");
-    if (response.status === 408 || response.status === 504) {
-      warnings.push(`HTTP ${origin}/ — verification failed: HTTP ${response.status}`);
-    } else if (server?.toLowerCase() === "cloudflare" || response.headers.has("cf-ray")) {
+    if (server?.toLowerCase() === "cloudflare" || response.headers.has("cf-ray")) {
       discrepancies.push(`HTTP ${origin}/ — response passed through the Cloudflare proxy`);
+    } else if (response.status === 408 || response.status === 429 || response.status >= 500) {
+      warnings.push(`HTTP ${origin}/ — verification failed: HTTP ${response.status}`);
     } else if (response.status !== 200 || server !== "GitHub.com") {
       discrepancies.push(
         `HTTP ${origin}/ — HTTP ${response.status}, server header ${server ?? "missing"}, expected GitHub.com`,

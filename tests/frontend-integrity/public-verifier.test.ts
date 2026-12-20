@@ -4,7 +4,7 @@ import { chmod, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { lockedPackage } from "../../scripts/frontend-integrity/install-package.ts";
-import { checkFile, eligibleValidator } from "../../scripts/frontend-integrity/site-fetch.ts";
+import { checkFile, eligibleValidator, IntegrityMismatch } from "../../scripts/frontend-integrity/site-fetch.ts";
 import { confirmCname } from "../../scripts/frontend-integrity/deployment.ts";
 import { bj, bjPackage, bjWorkflow, cliFailure, confirmInvocation, verifyPublicPackage } from "../../scripts/frontend-integrity/provenance.ts";
 
@@ -268,7 +268,7 @@ echo '[{"verificationResult":{"statement":{"subject":[{"digest":{"sha256":"${dig
 
 test("rejects foreign DNS and accepts DNS case and trailing dot normalization", () => {
 	expect(confirmCname(["IAMNALINOR.github.io."])).toBe("iamnalinor.github.io");
-	expect(() => confirmCname(["unrelated.github.io"])).toThrow("CNAME check");
+	expect(() => confirmCname(["unrelated.github.io"])).toThrow(IntegrityMismatch);
 });
 
 test("copies the transport error class without a query string or a response body", () => {

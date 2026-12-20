@@ -7,6 +7,7 @@ function fakeGitHub(responses: Record<string, unknown>) {
   const calls: Call[] = [];
   const fetcher = async (input: Request | string | URL, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input);
+    expect(init?.signal).toBeInstanceOf(AbortSignal);
     const headers = new Headers(init?.headers);
     calls.push({
       url,
@@ -38,7 +39,7 @@ const runs = (list: { conclusion: string; updated_at: string; status?: string }[
 test("dispatches the verification on main with the token, unless one has not started yet", async () => {
   const done = runs([{ conclusion: "success", updated_at: "", status: "completed" }]);
   const idle = fakeGitHub({ "per_page=10": done });
-  expect(await dispatchFrontendVerification("secret", idle.fetcher)).toBe("dispatched");
+  expect(await dispatchFrontendVerification("  secret\n", idle.fetcher)).toBe("dispatched");
   const dispatch = idle.calls.find((call) => call.method === "POST");
   expect(dispatch?.url).toBe(
     "https://api.github.com/repos/iamnalinor/hse-lecture-notes/actions/workflows/verify-frontend-deploy.yml/dispatches",

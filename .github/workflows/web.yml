@@ -43,7 +43,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-          WEB_PATHS: '^(web/|backend/|tests/frontend-integrity/|scripts/.*\.ts$|scripts/tsconfig\.json$|verify\.ts$|legal/title-format\.json$|\.github/workflows/web\.yml$|\.github/actions/setup-(web|playwright)/)'
+          WEB_PATHS: '^(web/|backend/|tests/frontend-integrity/|scripts/.*\.ts$|scripts/tsconfig\.json$|legal/title-format\.json$|\.github/workflows/web\.yml$|\.github/actions/setup-(web|playwright)/)'
         run: |
           set -euo pipefail
           if [[ "$EVENT" != pull_request ]]; then
