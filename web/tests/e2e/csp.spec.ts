@@ -9,7 +9,7 @@ import { observeClipboard, readClipboard } from "./support/clipboard.ts";
 import { mockSiteData } from "./support/site-data.ts";
 
 declare global {
-  function recordViolation(directive: string): Promise<void>;
+  function recordViolation(directive: string, blockedURI: string): Promise<void>;
 }
 
 const dist = new URL("../../dist/", import.meta.url);
@@ -20,14 +20,22 @@ const hasData = existsSync("dist/data/courses.json");
 
 test.use({ serviceWorkers: "block" });
 
-const observe = async (page: Page) => {
+const observe = async (page: Page, blockedPixels: string[] = []) => {
   const violations: string[] = [];
-  await page.exposeFunction("recordViolation", (directive: string) => {
+  await page.exposeFunction("recordViolation", (directive: string, blockedURI: string) => {
+    // gtag samples diagnostics at /a and /td. Some engines only report the origin.
+    if (
+      directive === "img-src" &&
+      /^https:\/\/www\.googletagmanager\.com(?:\/td|\/a|\/)?$/u.test(blockedURI.split("?", 1)[0] ?? "")
+    ) {
+      blockedPixels.push(blockedURI);
+      return;
+    }
     violations.push(directive);
   });
   await page.addInitScript(() => {
     document.addEventListener("securitypolicyviolation", (event) => {
-      void globalThis.recordViolation(event.effectiveDirective);
+      void globalThis.recordViolation(event.effectiveDirective, event.blockedURI);
     });
   });
   return violations;
@@ -96,6 +104,19 @@ test("home, Analytics and chat widgets load under CSP", async ({ page }) => {
     expect(version).toBe(integrity);
   }
   await expect(page.getByRole("button", { name: "Войти", exact: true })).toBeEnabled();
+  expect(violations).toEqual([]);
+});
+
+test("CSP blocks both optional Tag Manager diagnostics pixels", async ({ page }) => {
+  const blockedPixels: string[] = [];
+  const violations = await observe(page, blockedPixels);
+  await page.goto(site);
+  await page.evaluate(() => {
+    for (const path of ["td", "a"]) {
+      new globalThis.Image().src = `https://www.googletagmanager.com/${path}?id=test`;
+    }
+  });
+  await expect.poll(() => blockedPixels.length).toBeGreaterThanOrEqual(2);
   expect(violations).toEqual([]);
 });
 
