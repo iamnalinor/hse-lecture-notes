@@ -14,6 +14,7 @@ export function confirmCname(aliases: string[]) {
 }
 
 export type Release = {
+  previousId?: number | undefined;
   id: number;
   run: number;
   attempt: number;
@@ -57,7 +58,7 @@ export async function activeRelease(): Promise<Release> {
   const deployments = await github<Deployment[]>(
     `${api}/deployments?environment=github-pages&per_page=20`,
   );
-  for (const deployment of deployments) {
+  for (const [index, deployment] of deployments.entries()) {
     if (!positive(deployment.id)) return unavailable("некорректный ID деплоя");
     const [status] = await github<Status[]>(
       `${api}/deployments/${deployment.id}/statuses?per_page=1`,
@@ -110,6 +111,9 @@ export async function activeRelease(): Promise<Release> {
 
     return {
       id: deployment.id,
+      // Only accept cached evidence for the immediately preceding deployment.
+      // An intervening failed deploy means we have no reliable shortcut.
+      previousId: deployments[index + 1]?.id,
       run: runId,
       attempt: job.run_attempt,
       workflowSha: deployment.sha,

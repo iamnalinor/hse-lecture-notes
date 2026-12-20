@@ -15,7 +15,6 @@ export const expectedDs =
   "2371 13 2 6D9918604432CBB625ADA14CF391E9103929649B704ED17CBB06C538A0682824";
 /** Beeline home broadband pool (RIPE: BEELINE-BROADBAND), the view of a Russian student. */
 export const russianSubnet = "95.24.0.0/24";
-const expectedTtl = 300;
 
 // https://www.cloudflare.com/ips-v4/
 const cloudflareRanges = [
@@ -120,23 +119,25 @@ export function dsRecords(source: string, records: DnsRecord[]) {
 export function authoritativeRecords(nameserver: string, answer: AuthoritativeAnswer) {
   const prefix = `DNS ${host} (${nameserver})`;
   const discrepancies: string[] = [];
-  if (!answer.aa || answer.rcode !== 0) {
-    discrepancies.push(`${prefix} — ответ не авторитативный или RCODE ${answer.rcode}`);
+  const warnings: string[] = [];
+  const aliases = answer.records.filter(({ type }) => type === 5);
+  const alias = aliases[0];
+  const target = alias ? fqdn(alias.data) : null;
+  const ttl = alias?.ttl ?? null;
+  if (!answer.aa || (answer.rcode !== 0 && answer.rcode !== 3)) {
+    warnings.push(`${prefix} — не удалось подтвердить запись (AA=${answer.aa}, RCODE ${answer.rcode})`);
+    return { ttl, target, discrepancies, warnings };
   }
-  const aliases = answer.records.filter((record) => record.type === 5);
   if (
+    answer.rcode !== 0 ||
     answer.records.length !== 1 ||
     aliases.length !== 1 ||
     fqdn(aliases[0]!.name) !== host + "." ||
-    fqdn(aliases[0]!.data) !== pagesTarget
+    target !== pagesTarget
   ) {
     discrepancies.push(`${prefix} — ожидалась единственная запись CNAME ${pagesTarget}`);
   }
-  const ttl = aliases[0]?.ttl ?? null;
-  if (ttl !== null && ttl !== expectedTtl) {
-    discrepancies.push(`${prefix} — TTL CNAME ${ttl}, ожидался ${expectedTtl}`);
-  }
-  return { discrepancies, ttl };
+  return { ttl, target, discrepancies, warnings };
 }
 
 /** Problems that make a certificate unacceptable for the site regardless of its fingerprint. */
@@ -382,49 +383,52 @@ export async function checkDomain(overrides: Partial<DomainDeps> = {}) {
     }),
   );
 
-  const authority: { server: string; ttl: number | null }[] = [];
-  let reachable = false;
+  // Both authoritative servers must independently name the same Pages target.
+  // Cache lifetimes can vary, including during normal DNS updates.
+  const authority: { server: string; ttl: number | null; aa: boolean | null; target: string | null }[] = [];
   for (const server of expectedNs) {
     const name = server.slice(0, -1);
     try {
       const answer = await retry(deps, () => deps.authoritative(name, host, 5));
       const result = authoritativeRecords(name, answer);
-      reachable = true;
-      authority.push({ server: name, ttl: result.ttl });
+      authority.push({ server: name, ttl: result.ttl, target: result.target, aa: answer.aa });
+      warnings.push(...result.warnings);
       discrepancies.push(...result.discrepancies);
     } catch (error) {
-      authority.push({ server: name, ttl: null });
+      authority.push({ server: name, ttl: null, target: null, aa: null });
       warnings.push(`DNS ${host} (${name}) — авторитативный сервер недоступен: ${networkReason(error)}`);
     }
   }
   const cnameTtl = cnameTtls.length > 0 ? Math.max(...cnameTtls) : null;
-  if (!reachable && cnameTtl !== null && cnameTtl > expectedTtl) {
-    discrepancies.push(`DNS ${host} — TTL CNAME у резолверов ${cnameTtl}, ожидалось не больше ${expectedTtl}`);
-  }
 
-  const collect = async (failures: string[]) => {
-    const found: ({ target: string } & PeerCertificate)[] = [];
+  const collect = async () => {
+    const utc = new Date().toISOString();
+    const certificates: ({ target: string } & PeerCertificate)[] = [];
+    const failures: string[] = [];
     for (const target of [host, ...githubPagesIps]) {
       try {
-        found.push({ target, ...(await retry(deps, () => deps.certificate(target, host))) });
+        certificates.push({ target, ...(await retry(deps, () => deps.certificate(target, host))) });
       } catch (error) {
         failures.push(`TLS ${target} — не удалось проверить: ${networkReason(error)}`);
       }
     }
-    return found;
+    const result = compareCertificates(certificates.map(({ target, ...cert }) => ({ target, cert })));
+    discrepancies.push(...result.discrepancies);
+    warnings.push(...failures);
+    return { utc, certificates, failures, ...result };
   };
-  let tlsFailures: string[] = [];
-  let certificates = await collect(tlsFailures);
-  if (new Set(certificates.map(({ fingerprint256 }) => normalizeFingerprint(fingerprint256))).size > 1) {
-    // Pages POPs pick up a renewed certificate at slightly different times.
+  const first = await collect();
+  const tlsSeries = [first];
+  if (new Set(first.certificates.map(({ fingerprint256 }) => normalizeFingerprint(fingerprint256))).size > 1) {
     await deps.sleep(45_000);
-    tlsFailures = [];
-    certificates = await collect(tlsFailures);
+    tlsSeries.push(await collect());
   }
-  warnings.push(...tlsFailures);
-  const tls = compareCertificates(certificates.map(({ target, ...cert }) => ({ target, cert })));
-  discrepancies.push(...tls.discrepancies);
-  warnings.push(...tls.warnings);
+  warnings.push(...tlsSeries.at(-1)!.warnings);
+  const certificates = tlsSeries.flatMap((series) => series.certificates);
+  const fingerprints = [...new Set(tlsSeries.flatMap((series) => series.fingerprints))];
+  const tlsStatus = tlsSeries.some((series) => series.discrepancies.length)
+    ? "mismatch"
+    : certificates.length ? "verified" : "unverified";
 
   let server: string | null = null;
   try {
@@ -437,7 +441,9 @@ export async function checkDomain(overrides: Partial<DomainDeps> = {}) {
       }),
     );
     server = response.headers.get("server");
-    if (server?.toLowerCase() === "cloudflare" || response.headers.has("cf-ray")) {
+    if (response.status === 408 || response.status === 504) {
+      warnings.push(`HTTP ${origin}/ — не удалось проверить: HTTP ${response.status}`);
+    } else if (server?.toLowerCase() === "cloudflare" || response.headers.has("cf-ray")) {
       discrepancies.push(`HTTP ${origin}/ — ответ прошёл через прокси Cloudflare`);
     } else if (response.status !== 200 || server !== "GitHub.com") {
       discrepancies.push(
@@ -453,9 +459,11 @@ export async function checkDomain(overrides: Partial<DomainDeps> = {}) {
     authoritative: authority,
     cnameTtl,
     certificates,
-    fingerprints: tls.fingerprints,
+    tlsSeries,
+    tlsStatus,
+    fingerprints,
     server,
-    discrepancies,
-    warnings,
+    discrepancies: [...new Set(discrepancies)],
+    warnings: [...new Set(warnings)],
   };
 }

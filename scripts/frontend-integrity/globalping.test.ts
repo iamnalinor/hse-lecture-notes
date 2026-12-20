@@ -70,7 +70,11 @@ test("another valid Let's Encrypt certificate for exactly the host is a rotation
 
 test("a stale version.json is accepted with a warning only shortly after the deploy", () => {
   const previous = { ...httpResult, rawBody: '{"id":"assets/index-OLD.js","builtAt":"2026-12-16T08:00:00Z"}' };
-  const fresh = evaluateHttpProbe(previous, expected(deployedAt + 5 * 60_000));
+  const early = expected(deployedAt + 5 * 60_000);
+  const known = { ...early, previousVersionDigest: Bun.SHA256.hash(previous.rawBody, "hex") };
+  expect(evaluateHttpProbe(previous, early).retry).not.toEqual([]);
+  expect(evaluateHttpProbe({ ...previous, rawBody: '{"id":"unknown","builtAt":"2000-01-01"}' }, known).retry).not.toEqual([]);
+  const fresh = evaluateHttpProbe(previous, known);
   expect(fresh).toEqual({ discrepancies: [], warnings: [expect.stringContaining("version.json")], retry: [] });
   expect(evaluateHttpProbe(previous, expected()).retry).not.toEqual([]);
   const html = evaluateHttpProbe({ ...httpResult, rawBody: "<html>blocked</html>" }, expected(deployedAt + 60_000));
@@ -81,6 +85,7 @@ function api(options: {
   create?: number;
   dns?: unknown;
   http?: unknown[];
+  retryAsn?: number;
   status?: string;
 }): GlobalpingDeps & { bodies: unknown[]; sleeps: number[] } {
   const bodies: unknown[] = [];
@@ -112,7 +117,7 @@ function api(options: {
         id,
         type,
         status: options.status ?? "finished",
-        results: options.status === "in-progress" ? [] : [{ probe, result }],
+        results: options.status === "in-progress" ? [] : [{ probe: id === "http-1" && options.retryAsn ? { ...probe, asn: options.retryAsn } : probe, result }],
       });
     },
   };
@@ -150,6 +155,7 @@ test("API errors, rate limits, timeouts and failed probes only warn", async () =
     api({ create: 500 }),
     api({ status: "in-progress" }),
     api({ http: [{ status: "failed", rawOutput: "connect ETIMEDOUT" }] }),
+    api({ http: [{ status: "finished", statusCode: 504 }] }),
     {
       fetch: async () => {
         throw new TypeError("fetch failed");
@@ -162,4 +168,36 @@ test("API errors, rate limits, timeouts and failed probes only warn", async () =
     expect(outcome.discrepancies).toEqual([]);
     expect(outcome.warnings).not.toEqual([]);
   }
+});
+
+test("a different network cannot resolve a mismatch, even just after deployment", async () => {
+  const unknown = { ...httpResult, rawBody: '{"id":"unknown","builtAt":"2000-01-01"}' };
+  const outcome = await globalpingChecks(expected(deployedAt + 60_000), api({ http: [unknown, httpResult], retryAsn: 123 }));
+  expect(outcome.discrepancies).toEqual([]);
+  expect(outcome.probes.find(p => p.measurement === "http")).toMatchObject({
+    asn: 8359, network: "MTS", retry: "unverified", utc: new Date(deployedAt + 60_000).toISOString(),
+    reasons: [expect.stringContaining("version.json")],
+  });
+  expect(outcome.warnings.join()).toContain("AS8359");
+});
+
+test("aborting releases both outstanding requests and the retry timer", async () => {
+  const first = new AbortController();
+  let cancelled = 0;
+  const running = globalpingChecks(expected(), { signal: first.signal, fetch: async (_, init) =>
+    new Promise<Response>((_, reject) => init?.signal?.addEventListener("abort", () => {
+      cancelled++;
+      reject(new DOMException("", "AbortError"));
+    })) });
+  first.abort();
+  await running;
+  expect(cancelled).toBe(2);
+
+  const second = new AbortController();
+  const deps = api({ http: [{ ...httpResult, rawBody: "unexpected" }] });
+  const retrying = globalpingChecks(expected(), { signal: second.signal, fetch: deps.fetch });
+  await Bun.sleep(20);
+  second.abort();
+  await retrying;
+  expect(deps.bodies).toHaveLength(2);
 });

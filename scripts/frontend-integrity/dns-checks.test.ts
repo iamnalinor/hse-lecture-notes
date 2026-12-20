@@ -206,7 +206,6 @@ for (const [name, overrides, fragment] of [
   ["a Cloudflare address", { host: [goodHost[0]!, { ...goodHost[1]!, data: "104.21.0.1" }] }, "Cloudflare"],
   ["a wrong NS", { ns: ["ns1.evil.test.", "raegan.ns.cloudflare.com."] }, "NS"],
   ["a wrong DS", { ds: expectedDs.replace("6D99", "0000") }, "DS"],
-  ["an authoritative TTL other than 300", { ttl: 3600 }, "TTL"],
   ["a wildcard certificate", { certificate: { subjectAltName: "DNS:*.nalinor.dev" } }, "wildcard"],
   ["another certificate from another issuer", { certificate: { fingerprint256: "AA:BB", issuerOrganization: "Evil CA" } }, "Evil CA"],
   ["NXDOMAIN", { rcode: 3 }, "RCODE 3"],
@@ -218,19 +217,46 @@ for (const [name, overrides, fragment] of [
   });
 }
 
-test("falls back to the resolver TTL with a warning when the nameservers are unreachable", async () => {
-  const fallback = await checkDomain(fakes({ authoritative: "fail" }));
+test("TTL is informational and only authoritative answers can contradict the target", async () => {
+  const deps = fakes({ ttl: 3600 });
+  const result = await checkDomain(deps);
+  expect(result.discrepancies).toEqual([]);
+  expect(result.authoritative[0]?.ttl).toBe(3600);
+  const fallback = await checkDomain(fakes({
+    authoritative: "fail", host: [{ ...goodHost[0]!, ttl: 3600 }, goodHost[1]!],
+  }));
   expect(fallback.discrepancies).toEqual([]);
   expect(fallback.warnings).not.toEqual([]);
-  const stale = await checkDomain(
-    fakes({ authoritative: "fail", host: [{ ...goodHost[0]!, ttl: 3600 }, goodHost[1]!] }),
-  );
-  expect(stale.discrepancies.join("\n")).toContain("TTL");
+  for (const aa of [false, true]) {
+    const report = await checkDomain({ ...deps, authoritative: async (name) =>
+      name.startsWith("howard") ? { aa, rcode: 0, records: [{ ...goodHost[0]!, ttl: 267, data: "other.example." }] }
+        : deps.authoritative(name, "hse.nalinor.dev", 5) });
+    expect(report.authoritative[0]).toMatchObject({ aa, ttl: 267, target: "other.example." });
+    expect(report.discrepancies.length).toBe(aa ? 1 : 0);
+    if (!aa) expect(report.warnings.join()).toContain("AA=false");
+  }
+});
+
+test("zero TLS replies is unverified, not a match or a discrepancy", async () => {
+  const report = await checkDomain(fakes({ offline: "tls" }));
+  expect(report.tlsStatus).toBe("unverified");
+  expect(report.discrepancies).toEqual([]);
+  expect(report.tlsSeries[0]?.failures).toHaveLength(5);
+});
+
+test("a successful retry cannot erase an invalid first certificate", async () => {
+  let calls = 0;
+  const report = await checkDomain({ ...fakes(), certificate: async () =>
+    calls++ === 0 ? { ...goodCert, authorized: false, fingerprint256: "AA:BB" } : goodCert });
+  expect(report.tlsStatus).toBe("mismatch");
+  expect(report.discrepancies.join()).toContain("цепочки");
+  expect(report.tlsSeries.map(s => s.certificates.length)).toEqual([5, 5]);
+  expect(report.tlsSeries[1]?.discrepancies).toEqual([]);
+  expect(report.fingerprints).not.toContain("aabb");
 });
 
 for (const [name, offline] of [
   ["all DoH resolvers are", "doh"],
-  ["all TLS targets are", "tls"],
   ["the home page is", "head"],
 ] as const) {
   test(`only warns when ${name} unreachable`, async () => {
@@ -255,6 +281,7 @@ test("rechecks certificates after a pause and warns on two valid Let's Encrypt c
   expect(settled.warnings).toEqual([]);
   expect(Math.max(...sleeps)).toBeGreaterThanOrEqual(30_000);
   const rotation = await checkDomain(fakes({ certificate: { fingerprint256: "AA:BB" } }));
+  expect(rotation.tlsStatus).toBe("verified");
   expect(rotation.discrepancies).toEqual([]);
   expect(rotation.warnings.join()).toContain("aabb");
   expect(rotation.fingerprints).toContain("aabb");

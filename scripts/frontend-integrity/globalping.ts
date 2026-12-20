@@ -10,11 +10,15 @@ const recordTypes: Record<string, number> = { A: 1, CNAME: 5 };
 
 export type GlobalpingDeps = {
   fetch: (input: string, init?: RequestInit) => Promise<Response>;
-  sleep: (ms: number) => Promise<unknown>;
+  sleep: (ms: number, signal?: AbortSignal) => Promise<unknown>;
+  signal?: AbortSignal;
   timeoutMs: number;
 };
 export type ProbeReport = {
   measurement: "dns" | "http";
+  utc: string;
+  reasons: string[];
+  retry?: "unverified" | "confirmed" | "recovered";
   country: string | null;
   city: string | null;
   asn: number | null;
@@ -44,6 +48,7 @@ export type HttpExpectation = {
   /** Fingerprints the verifier itself saw on the GitHub Pages addresses. */
   fingerprints: readonly string[];
   version: Buffer;
+  previousVersionDigest?: string | undefined;
   /** When the active deployment was created and when the probes ran, in ms. */
   deployedAt: number;
   now: number;
@@ -51,16 +56,6 @@ export type HttpExpectation = {
 
 /** A deploy reaches the Pages CDN caches within minutes; an older version.json is only a warning then. */
 const propagationMs = 15 * 60_000;
-
-function olderVersion(body: string, deployedAt: number) {
-  try {
-    const parsed = JSON.parse(body) as { id?: unknown; builtAt?: unknown };
-    const builtAt = typeof parsed.builtAt === "string" ? Date.parse(parsed.builtAt) : Number.NaN;
-    return typeof parsed.id === "string" && builtAt < deployedAt;
-  } catch {
-    return false;
-  }
-}
 
 /** Discrepancies are answers no honest path produces. A body that differs from the verified
  * version.json goes to `retry` first, since a CDN node can lag behind the deploy. */
@@ -75,6 +70,10 @@ export function evaluateHttpProbe(result: Result, expected: HttpExpectation) {
     | null
     | undefined;
   const address = text(result["resolvedAddress"]);
+  if (result["statusCode"] === 408 || result["statusCode"] === 504) {
+    warnings.push(`HTTP ${result["statusCode"]} — истекло время ожидания`);
+    return { discrepancies, warnings, retry };
+  }
   if (result["statusCode"] !== 200) discrepancies.push(`HTTP ${String(result["statusCode"])}, ожидался 200`);
   if (address === null || !githubPagesIps.includes(address)) {
     discrepancies.push(`адрес ${address ?? "неизвестен"} не входит в адреса GitHub Pages`);
@@ -97,7 +96,9 @@ export function evaluateHttpProbe(result: Result, expected: HttpExpectation) {
   if (server !== "GitHub.com") discrepancies.push(`заголовок server ${String(server ?? "отсутствует")}, ожидался GitHub.com`);
   const body = text(result["rawBody"]);
   if (result["truncated"] !== false || body === null || !Buffer.from(body, "utf8").equals(expected.version)) {
-    if (body !== null && expected.now - expected.deployedAt < propagationMs && olderVersion(body, expected.deployedAt)) {
+    if (body !== null && result["truncated"] === false &&
+      expected.now >= expected.deployedAt && expected.now - expected.deployedAt < propagationMs &&
+      Bun.SHA256.hash(body, "hex") === expected.previousVersionDigest) {
       warnings.push("тело /version.json от предыдущего деплоя — кэш CDN ещё не обновился");
     } else {
       retry.push("тело /version.json не совпадает с байтами из SHA256SUMS");
@@ -110,12 +111,17 @@ async function json<T>(response: Response) {
   return JSON.parse((await boundedRead(response, 4 * 1024 ** 2, true)).bytes.toString("utf8")) as T;
 }
 
+function requestSignal(signal?: AbortSignal) {
+  const timeout = AbortSignal.timeout(15_000);
+  return signal ? AbortSignal.any([signal, timeout]) : timeout;
+}
+
 async function measure(deps: GlobalpingDeps, body: object, deadline: number): Promise<Measurement> {
   const created = await deps.fetch(api, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(15_000),
+    signal: requestSignal(deps.signal),
   });
   if (created.status !== 202) {
     await created.body?.cancel().catch(() => undefined);
@@ -124,7 +130,7 @@ async function measure(deps: GlobalpingDeps, body: object, deadline: number): Pr
   const { id } = await json<{ id?: unknown }>(created);
   if (typeof id !== "string" || !/^[\w-]{1,64}$/u.test(id)) throw new Error("некорректный ID измерения");
   for (;;) {
-    const response = await deps.fetch(`${api}/${id}`, { signal: AbortSignal.timeout(15_000) });
+    const response = await deps.fetch(`${api}/${id}`, { signal: requestSignal(deps.signal) });
     if (response.status !== 200) {
       await response.body?.cancel().catch(() => undefined);
       throw new Error(`HTTP ${response.status}`);
@@ -132,13 +138,28 @@ async function measure(deps: GlobalpingDeps, body: object, deadline: number): Pr
     const measurement = await json<Measurement>(response);
     if (measurement.status !== "in-progress") return measurement;
     if (Date.now() >= deadline) throw new Error("измерение не завершилось вовремя");
-    await deps.sleep(1_000);
+    await deps.sleep(1_000, deps.signal);
   }
 }
 
 const retryPauseMs = 90_000;
 
-const defaults: GlobalpingDeps = { fetch, sleep: Bun.sleep, timeoutMs: 60_000 };
+const defaults: GlobalpingDeps = {
+  fetch,
+  timeoutMs: 60_000,
+  sleep: (ms, signal) => new Promise<void>((resolve, reject) => {
+    signal?.throwIfAborted();
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", cancel);
+      resolve();
+    }, ms);
+    function cancel() {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    }
+    signal?.addEventListener("abort", cancel, { once: true });
+  }),
+};
 
 /** Asks residential probes in Russia for the DNS answer and /version.json. Problems of the
  * API itself are warnings; an answer that differs from the verified site is a discrepancy, and a
@@ -164,59 +185,89 @@ export async function globalpingChecks(
       },
     },
   ] as const;
-  const record = (kind: "dns" | "http", probe: Probe, result: Result) => {
-    probes.push({
-      measurement: kind,
-      country: probe.country ?? null,
-      city: probe.city ?? null,
-      asn: probe.asn ?? null,
-      network: probe.network ?? null,
-      status: result.status ?? "unknown",
-      ...(kind === "dns" ? { resolver: text(result["resolver"]) } : { address: text(result["resolvedAddress"]) }),
-    });
-    return `Globalping ${kind} ${probe.city ?? "?"}, AS${probe.asn ?? "?"} (${probe.network ?? "?"}) — `;
-  };
+  const pending: ProbeReport[] = [];
+  const place = (probe: ProbeReport) =>
+    `Globalping ${probe.measurement} ${probe.city ?? "?"}, AS${probe.asn ?? "?"} (${probe.network ?? "?"}) — `;
   const failed = (kind: string, error: unknown) => {
     const reason = error instanceof Error ? error.message : "";
     warnings.push(`Globalping ${kind} — ${/^(?:HTTP \d|некоррект|измерение)/u.test(reason) ? reason : "API недоступен"}`);
   };
-  /** Evaluates the finished probes; returns whether a body mismatch needs a second measurement. */
-  const evaluate = (kind: "dns" | "http", measurement: Measurement, now: number, final: boolean) => {
+  const evaluate = (kind: "dns" | "http", measurement: Measurement, now: number, repeat = false) => {
     const results = measurement.results ?? [];
-    if (results.length === 0) warnings.push(`Globalping ${kind} — нет доступных проб`);
-    let retry = false;
+    if (!results.length) warnings.push(`Globalping ${kind} — нет доступных проб`);
     for (const { probe = {}, result = {} } of results) {
-      const prefix = record(kind, probe, result);
+      const row: ProbeReport = {
+        measurement: kind,
+        utc: new Date(now).toISOString(),
+        reasons: [],
+        country: probe.country ?? null,
+        city: probe.city ?? null,
+        asn: probe.asn ?? null,
+        network: probe.network ?? null,
+        status: result.status ?? "unknown",
+        ...(kind === "dns" ? { resolver: text(result["resolver"]) } : { address: text(result["resolvedAddress"]) }),
+      };
+      probes.push(row);
+      const warn = (message: string) => {
+        row.reasons.push(message);
+        warnings.push(place(row) + message);
+      };
+      const mismatch = (message: string) => {
+        row.reasons.push(message);
+        discrepancies.push(place(row) + message);
+      };
       if (result.status !== "finished") {
-        warnings.push(`${prefix}проба не завершила тест (${result.status ?? "?"})`);
+        const code = text(result["rawOutput"])?.match(/\b(?:ETIMEDOUT|ECONN[A-Z]+|ENET[A-Z]+|EHOST[A-Z]+|timeout|timed out)\b/iu)?.[0];
+        warn(`проба не завершила тест (${code ?? row.status})`);
       } else if (kind === "dns" && result["statusCodeName"] !== "NOERROR") {
-        warnings.push(`${prefix}резолвер ответил ${text(result["statusCodeName"]) ?? "?"}`);
+        warn(`резолвер ответил ${text(result["statusCodeName"]) ?? "?"}`);
       } else if (kind === "dns") {
-        discrepancies.push(...evaluateDnsProbe(result).map((message) => prefix + message));
+        evaluateDnsProbe(result).forEach(mismatch);
       } else {
         const found = evaluateHttpProbe(result, { ...expected, now });
-        discrepancies.push(...found.discrepancies.map((message) => prefix + message));
-        warnings.push(...found.warnings.map((message) => prefix + message));
-        if (final) discrepancies.push(...found.retry.map((message) => `${prefix}${message} и при повторном замере`));
-        else if (found.retry.length > 0) retry = true;
+        found.discrepancies.forEach(mismatch);
+        found.warnings.forEach(warn);
+        if (!repeat && found.retry.length) {
+          row.retry = "unverified";
+          row.reasons.push(...found.retry);
+          pending.push(row);
+        } else if (repeat) {
+          const same = pending.filter((first) => row.asn !== null && first.asn === row.asn && first.country === row.country);
+          if (same.length && found.retry.length) {
+            for (const first of same) first.retry = "confirmed";
+            found.retry.forEach((reason) => mismatch(reason + " и при повторном замере"));
+          } else if (found.retry.length) {
+            found.retry.forEach(warn);
+            row.retry = "unverified";
+          } else if (result["statusCode"] === 200 && !found.discrepancies.length) {
+            for (const first of same) if (first.retry === "unverified") first.retry = "recovered";
+          }
+        }
       }
     }
-    return retry;
   };
 
-  const [dns, http] = await Promise.allSettled(requests.map((body) => measure(deps, body, deadline)));
-  if (dns!.status === "rejected") failed("dns", dns!.reason);
-  else evaluate("dns", dns!.value, expected.now, true);
-  if (http!.status === "rejected") {
-    failed("http", http!.reason);
-  } else if (evaluate("http", http!.value, expected.now, false)) {
-    await deps.sleep(retryPauseMs);
+  await Promise.all(requests.map(async (body) => {
     try {
-      const again = await measure(deps, requests[1], Date.now() + deps.timeoutMs);
-      evaluate("http", again, expected.now + retryPauseMs, true);
+      evaluate(body.type, await measure(deps, body, deadline), expected.now);
+    } catch (error) {
+      failed(body.type, error);
+    }
+  }));
+  if (pending.length && !deps.signal?.aborted) {
+    try {
+      await deps.sleep(retryPauseMs, deps.signal);
+      deps.signal?.throwIfAborted();
+      const asns = [...new Set(pending.flatMap(({ asn }) => asn === null ? [] : [asn]))];
+      const retry = { ...requests[1], locations: asns.length
+        ? asns.map((asn) => ({ magic: `RU+AS${asn}+eyeball-network`, limit: 1 })) : locations };
+      const again = await measure(deps, retry, Date.now() + deps.timeoutMs);
+      evaluate("http", again, Date.now(), true);
     } catch (error) {
       failed("http", error);
-      warnings.push("Globalping http — тело /version.json отличалось, а повторный замер не удался");
+    }
+    for (const row of pending) {
+      if (row.retry === "unverified") warnings.push(place(row) + row.reasons.join(", ") + " — повтор в той же сети не подтверждён");
     }
   }
   return { probes, discrepancies, warnings };

@@ -64,7 +64,9 @@
 
 [![Проверка сайта](https://img.shields.io/endpoint?url=https%3A%2F%2Fhse-api.nalinor.dev%2Fv1%2Ffrontend-verification)](https://github.com/iamnalinor/hse-lecture-notes/actions/workflows/verify-frontend-deploy.yml)
 
-[Проверка](https://github.com/iamnalinor/hse-lecture-notes/blob/main/.github/workflows/verify-frontend-deploy.yml) каждые 5 минут сверяет файлы на сайте с подписанным списком, DNS и TLS-сертификат домена. [Отчёты в GitHub Actions](https://github.com/iamnalinor/hse-lecture-notes/actions/workflows/verify-frontend-deploy.yml).
+[Проверка](https://github.com/iamnalinor/hse-lecture-notes/blob/main/.github/workflows/verify-frontend-deploy.yml) сверяет DNS, TLS и каждый файл из подписанного списка. После настройки Worker она запускается каждые 5 минут. На время перехода сохранён ежечасный запуск GitHub. [Отчёты в GitHub Actions](https://github.com/iamnalinor/hse-lecture-notes/actions/workflows/verify-frontend-deploy.yml).
+
+Каждый раз заново скачиваются список с подписью, сведения о сборке, `version.json`, подтверждение выпуска Better Judge, `index.html`, `ejudge/index.html`, `ejudge/login/index.html` и `sw.js`. Из остальных файлов с действующим ETag случайно выбираются 10–15% в пределах 2 МиБ. Для остальных при ответе HTTP 304 используется предыдущая проверка. После новой выкладки, без подходящего ETag или через сутки файл скачивается целиком.
 
 Для самостоятельной проверки понадобятся Bun и GitHub CLI. Запусти команду из корня доверенной копии репозитория.
 

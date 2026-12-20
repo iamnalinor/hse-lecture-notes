@@ -1,5 +1,7 @@
 import type { SiteCheck } from "./checksums.ts";
 
+export class IntegrityMismatch extends Error {}
+
 export type Validator = {
   digest: string;
   etag: string;
@@ -7,7 +9,7 @@ export type Validator = {
   length: number;
 };
 
-export type CacheUse = { previous?: Validator; reread?: boolean };
+export type CacheUse = { previous?: Validator | undefined; reread?: boolean };
 
 const DAY = 86_400_000;
 const strongTag = /^"[\x21\x23-\x7e]{1,256}"$/u;
@@ -184,12 +186,12 @@ export async function checkFile(
   }
   if (result.digest !== check.digest) {
     const html = mime === "text/html" && !isHtml ? "получен HTML вместо ресурса, " : "";
-    throw new Error(
+    throw new IntegrityMismatch(
       `SHA-256 ${url} — HTTP ${response.status}, ${html}expected ${check.digest}, received ${result.digest}`,
     );
   }
   if (mime === "text/html" && !isHtml) {
-    throw new Error(`Тип ресурса ${url} — HTTP ${response.status}, получен HTML вместо ресурса`);
+    throw new IntegrityMismatch(`Тип ресурса ${url} — HTTP ${response.status}, получен HTML вместо ресурса`);
   }
   const etag = response.headers.get("etag") ?? "";
   const validator = { digest: check.digest, etag, readAt: Date.now(), length: result.length };
