@@ -307,7 +307,7 @@ def format_report(
     if expired:
         lines.append("> [!WARNING]")
         lines.append(
-            "> Документы со статусом «утратил силу» на hse.ru: " + ", ".join(f"`{s}`" for s in expired)
+            "> Документы со статусом `утратил силу` на hse.ru: " + ", ".join(f"`{s}`" for s in expired)
         )
         lines.append("")
     if not changes:

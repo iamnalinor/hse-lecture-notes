@@ -50,13 +50,13 @@ def test_program_optional(demo: Path):
 @pytest.mark.parametrize(
     "old,new,expected",
     [
-        ("# О курсе", "# Кратко", "the first section is «# О курсе»"),
+        ("# О курсе", "# Кратко", "the first section is `# О курсе`"),
         (
             "| | |\n|-----------|",
             "Курс.\n\n| | |\n|-----------|",
             "the course summary table right under the heading",
         ),
-        ("# Содержание курса", "# Темы", "the last section is «# Содержание курса»"),
+        ("# Содержание курса", "# Темы", "the last section is `# Содержание курса`"),
         ("course: algebra", "course: calculus", "but the file is program/algebra.md"),
         ("title: ", "date: 2026-10-26\ntitle: ", "extra field date"),
         ('::: {.remark title="порог"}', "::: {.definition}", "only these are allowed: remark"),
@@ -79,24 +79,24 @@ def test_program_optional(demo: Path):
         (
             "- **Матрицы.** Операции над матрицами.",
             "- **Матрицы.** Операции над [матрицами](https://example.org).",
-            "link in section «Содержание курса»",
+            "link in section `Содержание курса`",
         ),
         ("# Источники\n", "# Источники\n\nСписок.\n", "is only a list of links"),
         ("| письменный, вес 0,7 |", "| письменный, вес 0,7 (см. Р4) |", "service word"),
         (
             "| письменный, вес 0,7 |",
             "| письменный, вес 0,7, уточните у лектора |",
-            "«уточните у лектора»: the program page has only facts",
+            "`уточните у лектора`: the program page has only facts",
         ),
         (
             "| письменный, вес 0,7 |",
             "| письменный, вес 0,7 (по wiki курса) |",
-            "«по wiki»: the program page has only facts",
+            "`по wiki`: the program page has only facts",
         ),
         (
             '{.remark title="порог"}',
             '{.remark title="по каналу курса"}',
-            "«по каналу»: the program page has only facts",
+            "`по каналу`: the program page has only facts",
         ),
         ("- **Матрицы.**", "```tikz\n\\draw (0,0) -- (1,1);\n```\n\n- **Матрицы.**", "code block or figure"),
     ],

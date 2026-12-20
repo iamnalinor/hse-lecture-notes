@@ -117,7 +117,7 @@ def load(path: Path) -> Bank:
         )
     if cut:
         raise BankError(
-            "« #» in an unquoted string ("
+            "` #` in an unquoted string ("
             + ", ".join(cut)
             + "): YAML treats the rest of the line as a comment "
             "and cuts the text: put the string in '…' or write it as a >- block"
@@ -175,7 +175,7 @@ def _check_ticket_part(where: str, entry: Any, kinds: dict[str, int], errors: li
     if not isinstance(entry.get("title"), str) or not entry["title"].strip():
         errors.append(f"{where}: no title: it is how the item is named in the ticket")
     if "points" in entry and not isinstance(entry["points"], str):
-        errors.append(f"{where}: points is a string («2 балла»), not {entry['points']!r}")
+        errors.append(f"{where}: points is a string (`2 балла`), not {entry['points']!r}")
     if "proofs" in entry and not isinstance(entry["proofs"], bool):
         errors.append(f"{where}: proofs is true or false, not {entry['proofs']!r}")
 

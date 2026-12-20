@@ -141,7 +141,7 @@ def test_prep_new_scheme_tasks(demo: Path):
     p.write_text(text.replace("## Прототипы", "Примеры:"), encoding="utf-8")
     res = lint(demo)
     assert res.returncode != 0
-    assert "«# Задачи»" in res.stdout, res.stdout
+    assert "`# Задачи`" in res.stdout, res.stdout
 
 
 def test_colloq_builds(demo: Path):
@@ -180,7 +180,7 @@ def test_colloq_without_problems(demo: Path):
     p.write_text(text.replace("## Что нужно знать", "## Теория"), encoding="utf-8")
     res = lint(demo)
     assert res.returncode != 0
-    assert "neither section «# Билеты» nor subsection «## Что нужно знать»" in res.stdout, res.stdout
+    assert "neither section `# Билеты` nor subsection `## Что нужно знать`" in res.stdout, res.stdout
 
 
 def test_prep_tickets_requires_h2(demo: Path):
@@ -192,14 +192,14 @@ def test_prep_tickets_requires_h2(demo: Path):
     )
     res = lint(demo)
     assert res.returncode != 0
-    assert "section «# Билеты» has no ticket at level «## »" in res.stdout, res.stdout
+    assert "section `# Билеты` has no ticket at level `## `" in res.stdout, res.stdout
 
 
 @pytest.mark.parametrize(
     "old,new,expected",
     [
         ("#prob:colloq1:square", "#prob:kr1:square", "in colloq1.md labels look like type:colloq1:slug"),
-        ("# О коллоквиуме", "# О контрольной", "the first section is «# О коллоквиуме»"),
+        ("# О коллоквиуме", "# О контрольной", "the first section is `# О коллоквиуме`"),
         ("active_until: 2026-11-20", "active_until: 2026-11-08", "earlier than the colloquium date"),
         (
             "highlight_from: 2026-11-16",
@@ -292,7 +292,7 @@ def test_quiz_builds(demo: Path):
     "old,new,expected",
     [
         ("#prob:quiz_o_symbols:square", "#prob:kr1:square", "labels look like type:quiz_o_symbols:slug"),
-        ("# О квизе", "# О контрольной", "the first section is «# О квизе»"),
+        ("# О квизе", "# О контрольной", "the first section is `# О квизе`"),
         ('quiz_topic: "О-символика"\n', "", "front matter has no quiz_topic"),
     ],
 )
