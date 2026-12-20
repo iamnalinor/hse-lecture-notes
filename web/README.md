@@ -6,7 +6,7 @@ React 19 + Vite + TypeScript, Tailwind v4, React Router, TanStack Query, KaTeX. 
 ```bash
 cd web
 bun install
-bun data:pull        # site-data и PDF из последнего успешного «Build notes» на main → public/ (нужен gh)
+bun data:pull        # site-data и PDF из последнего успешного «Pages» на main → public/ (нужен gh)
 bun run assets:curl  # копирует штатные libcurl.mjs, libcurl.wasm и LICENSE (LGPLv3, см. ../NOTICE) в public/bj/curl/
 bun dev              # http://localhost:5173
 bun run lint:low-memory # полный lint с ограниченным heap Node для тесного dev-окружения
@@ -118,7 +118,7 @@ Google Analytics (GA4) вставляет плагин в `vite.config.ts` то�
 
 ## Деплой
 
-`.github/workflows/pages.yml`: после успешного «Build notes» на `main` берет его артефакты `site-data` и `pdf`, собирает сайт с `BASE_PATH=/<repo>/` и публикует на GitHub Pages. Проверки фронта — `.github/workflows/web.yml`.
+`.github/workflows/pages.yml`: при пуше в `main` запускает сборку и проверку конспектов через `notes.yml`, берет артефакты этого же запуска `site-data` и `pdf`, собирает сайт с `BASE_PATH=/<repo>/` и публикует на GitHub Pages. Проверки фронта — `.github/workflows/web.yml`.
 
 ### Прямые ссылки на Pages
 

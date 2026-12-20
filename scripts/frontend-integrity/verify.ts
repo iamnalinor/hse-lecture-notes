@@ -124,7 +124,7 @@ async function confirmStillActive(release: Release) {
     current.attempt !== release.attempt
   ) {
     throw new Error(
-      "GitHub Pages — актуальность не подтверждена: деплой сменился во время проверки",
+      "GitHub Pages — deployment freshness not confirmed: deployment changed during verification",
     );
   }
 }
@@ -161,8 +161,8 @@ async function evidence(release: Release, temp: string) {
     report.expectedManifest = list.digest;
     return list;
   } catch (error) {
-    const message = error instanceof Error ? error.message : "неизвестный сбой";
-    throw new Error(`Актуальность не подтверждена. ${message}`);
+    const message = error instanceof Error ? error.message : "unknown failure";
+    throw new Error(`Deployment freshness not confirmed. ${message}`);
   }
 }
 
@@ -206,7 +206,7 @@ async function readFiles(checks: SiteCheck[], previous: Record<string, Validator
           }
         } catch (error) {
           const message =
-            error instanceof Error ? error.message : `Проверка ${check.path} — неизвестный сбой`;
+            error instanceof Error ? error.message : `Checking ${check.path} — unknown failure`;
           if (error instanceof IntegrityMismatch) mismatches.push(message);
           else report.warnings.push(message);
           if (!json) console.error(message);
@@ -217,7 +217,7 @@ async function readFiles(checks: SiteCheck[], previous: Record<string, Validator
     await Promise.all(Array.from({ length: 4 }, worker));
     if (verificationBudget.aborted) {
       throw new Error(
-        `Проверка сайта — истекло общее время ожидания. Проверено ${report.files.length}/${checks.length}`,
+        `Site verification timed out after checking ${report.files.length}/${checks.length} resources`,
       );
     }
     if (round === (ci ? 2 : 0) && mismatches.length) {
@@ -233,7 +233,7 @@ async function readFiles(checks: SiteCheck[], previous: Record<string, Validator
     }
   }
   throw new Error(
-    `Проверено ${report.files.length}/${checks.length}. Не удалось проверить: ${pending.length}`,
+    `Checked ${report.files.length}/${checks.length} resources. Could not verify ${pending.length}`,
   );
 }
 
@@ -242,7 +242,7 @@ async function run(temp: string) {
     (!args.includes(origin) && !args.includes(origin + "/")) ||
     args.some((arg) => ![origin, origin + "/", "--json", "--verbose"].includes(arg))
   ) {
-    throw new Error(`Использование: bun scripts/frontend-integrity/verify.ts ${origin} [--json] [--verbose]`);
+    throw new Error(`Usage: bun scripts/frontend-integrity/verify.ts ${origin} [--json] [--verbose]`);
   }
   line("HSE Lecture Notes   hse.nalinor.dev");
   let aliases: string[];
@@ -255,7 +255,7 @@ async function run(temp: string) {
       }),
     ]);
   } catch (error) {
-    throw new Error(`Проверка CNAME hse.nalinor.dev — ${networkReason(error)}`);
+    throw new Error(`CNAME check for hse.nalinor.dev — ${networkReason(error)}`);
   } finally {
     clearTimeout(dnsTimer);
   }
@@ -269,17 +269,17 @@ async function run(temp: string) {
     throw new IntegrityMismatch(domain.discrepancies.join("\n"));
   }
   line(
-    `${status("✓")} DNS               NS, DS, TTL ${domain.authoritative.map(({ ttl }) => ttl ?? "?").join("/")} · ответов DoH: ${domain.views.length}, включая ECS`,
+    `${status("✓")} DNS               NS, DS, TTL ${domain.authoritative.map(({ ttl }) => ttl ?? "?").join("/")} · DoH responses: ${domain.views.length}, including ECS`,
   );
   if (domain.tlsStatus === "unverified") {
-    throw new Error("TLS — не удалось проверить ни один из пяти адресов");
+    throw new Error("TLS — could not verify any of the five addresses");
   }
   line(`${status("✓")} TLS               Let's Encrypt · ${domain.fingerprints.join(", ")} · server ${domain.server}`);
   if (ci) {
     await verifyPagesSettings();
     report.pagesSettings = "custom domain, enforced HTTPS and workflow source confirmed";
   } else {
-    line("  Охват Pages       публичные DNS и API деплоев");
+    line("  Pages coverage    public DNS and deployments API");
   }
   const release = await activeRelease();
   report.release = release;
@@ -310,7 +310,7 @@ async function run(temp: string) {
   try {
     info = JSON.parse(metadata.bytes.toString("utf8")) as BuildInfo;
   } catch {
-    throw new Error(`Разбор ${origin}/${buildInfo} — HTTP 200, некорректный JSON`);
+    throw new Error(`Parsing ${origin}/${buildInfo} — HTTP 200, invalid JSON`);
   }
   confirmBuildInfo(info, release);
   const version = await readProof("/version.json", 64 * 1024);
@@ -360,12 +360,12 @@ async function run(temp: string) {
   line(
     `${status("✓")} Build provenance  ${hln} · ${info.sourceSha} · run ${release.run}/${release.attempt}`,
   );
-  line(`  Workflow ${info.workflowSha} · конспекты ${info.notesSha} · run ${info.notesRun}`);
+  line(`  Workflow ${info.workflowSha} · notes ${info.notesSha} · run ${info.notesRun}`);
   line(`${status("✓")} Deployment        ${release.id} · ${release.utc}`);
   line(
     `${status("✓")} Better Judge      ${info.betterJudge.version} · ${info.betterJudge.release} · ${info.betterJudge.source}`,
   );
-  line(`Проверяем ${checks.length} URL.`);
+  line(`Checking ${checks.length} URLs.`);
   const previous = reusable ? cache.entries ?? {} : {};
   const next = await readFiles(checks, previous);
   // Validators of files that matched stay useful even if a later check fails.
@@ -381,7 +381,7 @@ async function run(temp: string) {
   report.observedManifest = finalManifest.digest;
   if (list.digest !== finalManifest.digest) {
     throw new IntegrityMismatch(
-      `SHA-256 ${origin}/${manifest} — актуальность не подтверждена: ожидался ${list.digest}, получен ${finalManifest.digest}`,
+      `SHA-256 ${origin}/${manifest} — deployment freshness not confirmed: expected ${list.digest}, got ${finalManifest.digest}`,
     );
   }
   if (probing) {
@@ -393,7 +393,7 @@ async function run(temp: string) {
       throw new IntegrityMismatch(probes.discrepancies.join("\n"));
     }
     const places = probes.probes.map(({ city, asn }) => `${city ?? "?"} AS${asn ?? "?"}`);
-    line(`${status("✓")} Globalping        ${[...new Set(places)].join(", ") || "нет проб"}`);
+    line(`${status("✓")} Globalping        ${[...new Set(places)].join(", ") || "no probes"}`);
   }
   for (const [label, matches] of [
     ["HTML", /(?:\.html?|\/)$/iu],
@@ -401,8 +401,8 @@ async function run(temp: string) {
     ["CSS", /\.css$/iu],
     ["WebAssembly", /\.wasm$/iu],
     ["Local runner", /^\/bj\/(?:runner|curl)\//u],
-    ["Workers и Service Worker", /(?:\/sw\.js$|worker[^/]*\.js$)/iu],
-    ["Манифесты", /\.(?:json|webmanifest)$/iu],
+    ["Workers and Service Worker", /(?:\/sw\.js$|worker[^/]*\.js$)/iu],
+    ["Manifests", /\.(?:json|webmanifest)$/iu],
   ] as const) {
     const total = checks.filter(({ path }) => matches.test(path)).length;
     line(`${status("✓")} ${label}  ${total}/${total}`);
@@ -410,8 +410,8 @@ async function run(temp: string) {
   const conditional = report.files.filter((file) => file.mode === "304").length;
   line(
     conditional === 0
-      ? "Все проверенные файлы совпали со сборкой."
-      : `По байтам сверено ${report.files.length - conditional} (из них выборочно перечитано ${report.rereads}), по HTTP 304 — ${conditional}.`,
+      ? "All verified files match the build."
+      : `Compared ${report.files.length - conditional} files byte for byte (including ${report.rereads} entry point rereads). Validated ${conditional} via HTTP 304.`,
   );
 }
 
@@ -425,11 +425,11 @@ try {
   regional.abort();
   report.status = error instanceof IntegrityMismatch ? "mismatch" : "unverified";
   report.failed =
-    error instanceof Error ? error.message : "Ошибка проверки без дополнительной диагностики";
+    error instanceof Error ? error.message : "Verification failed without further details";
   if (report.status === "mismatch" && !report.discrepancies.length) report.discrepancies.push(report.failed);
   if (!json) {
-    console.error(report.status === "mismatch" ? "Расхождение" : "Не удалось проверить", report.failed);
-    if (report.lastSuccessfulCheck) console.error("Последняя успешная проверка", report.lastSuccessfulCheck);
+    console.error(report.status === "mismatch" ? "Mismatch" : "Verification incomplete", report.failed);
+    if (report.lastSuccessfulCheck) console.error("Last successful verification", report.lastSuccessfulCheck);
   }
   process.exitCode = 1;
 } finally {
@@ -438,7 +438,7 @@ try {
   if (json) console.log(JSON.stringify(report, null, 2));
   if (cachePath && nextCache) {
     await Bun.write(cachePath, JSON.stringify({ ...nextCache, lastSuccessfulCheck: report.lastSuccessfulCheck }))
-      .catch(() => console.error("Не удалось сохранить кеш проверки"));
+      .catch(() => console.error("Could not save the verification cache"));
   }
   await rm(temp, { force: true, recursive: true });
 }

@@ -149,6 +149,18 @@ test("a body mismatch is measured again after a pause and fails only if it persi
   expect(persistent.discrepancies.join()).toContain("version.json");
 });
 
+test("rejects malformed measurement IDs before requesting results", async () => {
+  const methods: string[] = [];
+  const result = await globalpingChecks(expected(), {
+    fetch: async (_url, init) => {
+      methods.push(init?.method ?? "GET");
+      return Response.json({ id: "../invalid" }, { status: 202 });
+    },
+  });
+  expect(methods).toEqual(["POST", "POST"]);
+  expect(result.warnings.join()).toContain("invalid measurement ID");
+});
+
 test("API errors, rate limits, timeouts and failed probes only warn", async () => {
   for (const deps of [
     api({ create: 429 }),

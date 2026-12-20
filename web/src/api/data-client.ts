@@ -9,7 +9,7 @@ export const dataUrl = (path: string): string => `${DATA_ROOT}${path}`;
 const get = async (path: string): Promise<Response> => {
   const response = await readData(dataUrl(path));
   if (!response.ok) {
-    throw new Error(`Не удалось загрузить ${path}: ${String(response.status)}`);
+    throw new Error(`Failed to load ${path}: HTTP ${String(response.status)}`);
   }
   return response;
 };

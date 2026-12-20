@@ -249,7 +249,7 @@ test("a successful retry cannot erase an invalid first certificate", async () =>
   const report = await checkDomain({ ...fakes(), certificate: async () =>
     calls++ === 0 ? { ...goodCert, authorized: false, fingerprint256: "AA:BB" } : goodCert });
   expect(report.tlsStatus).toBe("mismatch");
-  expect(report.discrepancies.join()).toContain("цепочки");
+  expect(report.discrepancies.join()).toContain("chain");
   expect(report.tlsSeries.map(s => s.certificates.length)).toEqual([5, 5]);
   expect(report.tlsSeries[1]?.discrepancies).toEqual([]);
   expect(report.fingerprints).not.toContain("aabb");

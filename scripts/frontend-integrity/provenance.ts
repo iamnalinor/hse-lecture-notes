@@ -38,7 +38,7 @@ export function confirmInvocation(
 		)
 	) {
 		throw new Error(
-			`Проверка SHA256SUMS — актуальность не подтверждена: сертификат не связан с run ${runId}, попытка ${attempt}`,
+			`SHA256SUMS verification — deployment freshness not confirmed: certificate does not match run ${runId}, attempt ${attempt}`,
 		);
 	}
 }
@@ -71,7 +71,7 @@ export async function github<T>(path: string): Promise<T> {
 		return JSON.parse(result.bytes.toString("utf8")) as T;
 	} catch (error) {
 		throw new Error(
-			`GitHub API ${resource} — HTTP ${response.status}, ${error instanceof SyntaxError ? "некорректный JSON" : error instanceof RangeError ? error.message : networkReason(error)}`,
+			`GitHub API ${resource} — HTTP ${response.status}, ${error instanceof SyntaxError ? "invalid JSON" : error instanceof RangeError ? error.message : networkReason(error)}`,
 		);
 	}
 }
@@ -88,21 +88,21 @@ export function cliFailure(stderr: string, exitCode: number | null) {
 	const code = /^npm (?:error|ERR!) code (E[A-Z_]{2,30})$/mu.exec(stderr)?.[1];
 	if (code) return code;
 	for (const [pattern, reason] of [
-		[/no attestations found/iu, "аттестация отсутствует"],
+		[/no attestations found/iu, "no attestations found"],
 		[
 			/failed to verify|verification failed|policy criteria/iu,
-			"подпись или политика происхождения не прошла проверку",
+			"signature or provenance policy verification failed",
 		],
 		[
 			/unknown flag|unknown command/iu,
-			"версия gh не поддерживает параметры проверки",
+			"installed gh version does not support the verification flags",
 		],
-		[/auth login|authentication required/iu, "GitHub CLI требует авторизацию"],
-		[/timeout|timed out|deadline exceeded/iu, "истекло время ожидания"],
+		[/auth login|authentication required/iu, "GitHub CLI authentication required"],
+		[/timeout|timed out|deadline exceeded/iu, "request timed out"],
 	] as const) {
 		if (pattern.test(stderr)) return reason;
 	}
-	return `код завершения ${exitCode ?? "недоступен"}`;
+	return `exit code ${exitCode ?? "unavailable"}`;
 }
 
 export async function verifyAttestation(
@@ -112,12 +112,12 @@ export async function verifyAttestation(
 	workflow: string,
 	commit: string,
 ): Promise<Verification[]> {
-	const operation = `Проверка аттестации ${repo}/${file.split("/").at(-1)}`;
+	const operation = `Attestation verification for ${repo}/${file.split("/").at(-1)}`;
 	if (!sha.test(commit))
-		throw new Error(`${operation} — некорректный SHA выпуска`);
+		throw new Error(`${operation} — invalid release commit SHA`);
 	const ghPath = Bun.which("gh", { PATH: process.env["PATH"] ?? "" });
 	if (!ghPath)
-		throw new Error(`${operation} — GitHub CLI (gh) не установлен`);
+		throw new Error(`${operation} — GitHub CLI (gh) is not installed`);
 	const gh = Bun.spawn(
 		[
 			ghPath,
@@ -158,7 +158,7 @@ export async function verifyAttestation(
 		if (!Array.isArray(records) || records.length === 0) throw new Error();
 		return records as Verification[];
 	} catch {
-		throw new Error(`${operation} — gh не вернул проверенную аттестацию`);
+		throw new Error(`${operation} — gh returned no verified attestation`);
 	}
 }
 
@@ -171,19 +171,19 @@ export type BetterJudge = {
 };
 export function validatePackageProof(proof: BetterJudge) {
 	if (!exactPackageVersion(proof?.version)) {
-		throw new Error("Проверка Better Judge — в метаданных нет точной версии пакета");
+		throw new Error("Better Judge verification — missing exact package version in metadata");
 	}
 	if (typeof proof.digest !== "string" || !sha256.test(proof.digest)) {
-		throw new Error("Проверка Better Judge — некорректный SHA-256 архива в метаданных");
+		throw new Error("Better Judge verification — invalid archive SHA-256 in metadata");
 	}
 	if (typeof proof.integrity !== "string" || !sha512.test(proof.integrity)) {
-		throw new Error("Проверка Better Judge — некорректный SHA-512 архива в метаданных");
+		throw new Error("Better Judge verification — invalid archive SHA-512 in metadata");
 	}
 	if (typeof proof.release !== "string" || !sha.test(proof.release)) {
-		throw new Error("Проверка Better Judge — некорректный SHA релиза в метаданных");
+		throw new Error("Better Judge verification — invalid release commit SHA in metadata");
 	}
 	if (typeof proof.source !== "string" || !sha.test(proof.source) || proof.release === proof.source) {
-		throw new Error("Проверка Better Judge — требуется отдельный SHA исходников в метаданных");
+		throw new Error("Better Judge verification — metadata must specify a separate source commit SHA");
 	}
 }
 
@@ -200,7 +200,7 @@ export async function confirmReleaseSource(proof: BetterJudge) {
 		release.parents?.[0]?.sha !== proof.source
 	) {
 		throw new Error(
-			"Проверка Better Judge — первый родитель релизного коммита не совпадает с SHA исходников",
+			"Better Judge verification — first parent of the release commit does not match the source SHA",
 		);
 	}
 }
@@ -211,22 +211,22 @@ async function confirmReleaseVersion(proof: BetterJudge) {
 	const file = await github<{ type: string; encoding: string; content: string }>(
 		`/repos/${bj}/contents/${resource}?ref=${proof.release}`,
 	);
-	const operation = `Проверка Better Judge — ${resource} в релизном коммите ${proof.release}`;
+	const operation = `Better Judge verification — ${resource} at release commit ${proof.release}`;
 	if (file?.type !== "file" || file.encoding !== "base64" || typeof file.content !== "string") {
-		throw new Error(`${operation}: GitHub не вернул содержимое файла в base64`);
+		throw new Error(`${operation}: GitHub did not return base64-encoded file contents`);
 	}
 	let manifest: { name?: unknown; version?: unknown } | null;
 	try {
 		manifest = JSON.parse(Buffer.from(file.content, "base64").toString("utf8"));
 	} catch {
-		throw new Error(`${operation}: некорректный JSON`);
+		throw new Error(`${operation}: invalid JSON`);
 	}
 	if (manifest?.name !== bjPackage || !exactPackageVersion(manifest.version)) {
-		throw new Error(`${operation}: неверное имя пакета или отсутствует точная версия`);
+		throw new Error(`${operation}: invalid package name or missing exact version`);
 	}
 	if (manifest.version !== proof.version) {
 		throw new Error(
-			`${operation}: версия ${manifest.version} не совпадает с версией сборки ${proof.version}`,
+			`${operation}: version ${manifest.version} does not match build version ${proof.version}`,
 		);
 	}
 }
@@ -257,7 +257,7 @@ export async function verifyPublicPackage(
 		)
 	) {
 		throw new Error(
-			"Проверка Better Judge — подписанное утверждение не содержит SHA-256 архива",
+			"Better Judge verification — signed statement does not contain the archive SHA-256",
 		);
 	}
 	await confirmReleaseSource(proof);

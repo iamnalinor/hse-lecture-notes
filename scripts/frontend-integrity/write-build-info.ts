@@ -26,7 +26,7 @@ if (
   !packageMetadata
 ) {
   throw new Error(
-    "Запись build-info.json — неполные или несовпадающие координаты источника, workflow и конспектов",
+    "Writing build-info.json — missing or inconsistent source, workflow or notes metadata",
   );
 }
 validatePackageProof(metadata.betterJudge);

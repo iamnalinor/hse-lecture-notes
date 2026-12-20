@@ -83,15 +83,15 @@ export function hostRecords(source: string, records: DnsRecord[]) {
   const addresses = records.filter((record) => record.type === 1).map((record) => record.data);
   if (aliases.length !== 1 || fqdn(aliases[0]!.data) !== pagesTarget) {
     discrepancies.push(
-      `${prefix} — CNAME ${aliases.map((record) => record.data).join(", ") || "отсутствует"}, ожидался ${pagesTarget}`,
+      `${prefix} — CNAME ${aliases.map((record) => record.data).join(", ") || "missing"}, expected ${pagesTarget}`,
     );
   }
-  if (addresses.length === 0) discrepancies.push(`${prefix} — нет A-записей`);
+  if (addresses.length === 0) discrepancies.push(`${prefix} — no A records`);
   for (const address of addresses) {
     if (isCloudflareIp(address)) {
-      discrepancies.push(`${prefix} — адрес ${address} принадлежит Cloudflare: включено проксирование`);
+      discrepancies.push(`${prefix} — ${address} belongs to Cloudflare, proxying is enabled`);
     } else if (!githubPagesIps.includes(address)) {
-      discrepancies.push(`${prefix} — адрес ${address} не входит в адреса GitHub Pages`);
+      discrepancies.push(`${prefix} — ${address} is outside the GitHub Pages address range`);
     }
   }
   return { discrepancies, addresses, cnameTtl: aliases[0]?.ttl ?? null };
@@ -104,7 +104,7 @@ export function nsRecords(source: string, records: DnsRecord[]) {
     .sort();
   return names.join() === expectedNs.join()
     ? []
-    : [`DNS ${zone} (${source}) — NS ${names.join(", ") || "отсутствуют"}, ожидались ${expectedNs.join(" и ")}`];
+    : [`DNS ${zone} (${source}) — NS ${names.join(", ") || "missing"}, expected ${expectedNs.join(" and ")}`];
 }
 
 export function dsRecords(source: string, records: DnsRecord[]) {
@@ -113,7 +113,7 @@ export function dsRecords(source: string, records: DnsRecord[]) {
     .map((record) => record.data.trim().split(/\s+/u).join(" ").toUpperCase());
   return values.length === 1 && values[0] === expectedDs
     ? []
-    : [`DNS ${zone} (${source}) — DS ${values.join("; ") || "отсутствует"}, ожидался ${expectedDs}`];
+    : [`DNS ${zone} (${source}) — DS ${values.join("; ") || "missing"}, expected ${expectedDs}`];
 }
 
 export function authoritativeRecords(nameserver: string, answer: AuthoritativeAnswer) {
@@ -125,7 +125,7 @@ export function authoritativeRecords(nameserver: string, answer: AuthoritativeAn
   const target = alias ? fqdn(alias.data) : null;
   const ttl = alias?.ttl ?? null;
   if (!answer.aa || (answer.rcode !== 0 && answer.rcode !== 3)) {
-    warnings.push(`${prefix} — не удалось подтвердить запись (AA=${answer.aa}, RCODE ${answer.rcode})`);
+    warnings.push(`${prefix} — could not confirm record (AA=${answer.aa}, RCODE ${answer.rcode})`);
     return { ttl, target, discrepancies, warnings };
   }
   if (
@@ -135,7 +135,7 @@ export function authoritativeRecords(nameserver: string, answer: AuthoritativeAn
     fqdn(aliases[0]!.name) !== host + "." ||
     target !== pagesTarget
   ) {
-    discrepancies.push(`${prefix} — ожидалась единственная запись CNAME ${pagesTarget}`);
+    discrepancies.push(`${prefix} — expected a single CNAME record pointing to ${pagesTarget}`);
   }
   return { ttl, target, discrepancies, warnings };
 }
@@ -144,14 +144,14 @@ export function authoritativeRecords(nameserver: string, answer: AuthoritativeAn
 export function certificateProblems(target: string, cert: PeerCertificate) {
   const prefix = `TLS ${target}`;
   const problems: string[] = [];
-  if (!cert.authorized) problems.push(`${prefix} — сертификат не прошёл проверку цепочки`);
+  if (!cert.authorized) problems.push(`${prefix} — certificate chain validation failed`);
   if (cert.issuerOrganization !== "Let's Encrypt") {
-    problems.push(`${prefix} — издатель ${cert.issuerOrganization ?? "не указан"}, ожидался Let's Encrypt`);
+    problems.push(`${prefix} — issuer ${cert.issuerOrganization ?? "missing"}, expected Let's Encrypt`);
   }
   if (cert.subjectAltName?.includes("*.")) {
-    problems.push(`${prefix} — wildcard-сертификат ${cert.subjectAltName}, ожидался только DNS:${host}`);
+    problems.push(`${prefix} — wildcard certificate ${cert.subjectAltName}, expected only DNS:${host}`);
   } else if (cert.subjectAltName !== `DNS:${host}`) {
-    problems.push(`${prefix} — SAN ${cert.subjectAltName ?? "отсутствует"}, ожидался только DNS:${host}`);
+    problems.push(`${prefix} — SAN ${cert.subjectAltName ?? "missing"}, expected only DNS:${host}`);
   }
   return problems;
 }
@@ -171,7 +171,7 @@ export function compareCertificates(certificates: { target: string; cert: PeerCe
   const warnings =
     valid.size > 1
       ? [
-          `TLS ${host} — адреса отдают разные действующие сертификаты Let's Encrypt (вероятно, обновление): ${[
+          `TLS ${host} — addresses serve different valid Let's Encrypt certificates (possibly rotating): ${[
             ...valid,
           ]
             .map(([fingerprint, targets]) => `${fingerprint} (${targets.join(", ")})`)
@@ -378,7 +378,7 @@ export async function checkDomain(overrides: Partial<DomainDeps> = {}) {
           error instanceof Error && /^(?:HTTP|RCODE) /u.test(error.message) ? error.message : networkReason(error);
         // NXDOMAIN contradicts the expected records; other failures only leave the view unchecked.
         if (reason === "RCODE 3") discrepancies.push(`DNS ${name} ${type} (${source}) — ${reason}`);
-        else warnings.push(`DNS ${name} ${type} (${source}) — не удалось проверить: ${reason}`);
+        else warnings.push(`DNS ${name} ${type} (${source}) — verification failed: ${reason}`);
       }
     }),
   );
@@ -396,7 +396,7 @@ export async function checkDomain(overrides: Partial<DomainDeps> = {}) {
       discrepancies.push(...result.discrepancies);
     } catch (error) {
       authority.push({ server: name, ttl: null, target: null, aa: null });
-      warnings.push(`DNS ${host} (${name}) — авторитативный сервер недоступен: ${networkReason(error)}`);
+      warnings.push(`DNS ${host} (${name}) — authoritative server unavailable: ${networkReason(error)}`);
     }
   }
   const cnameTtl = cnameTtls.length > 0 ? Math.max(...cnameTtls) : null;
@@ -409,7 +409,7 @@ export async function checkDomain(overrides: Partial<DomainDeps> = {}) {
       try {
         certificates.push({ target, ...(await retry(deps, () => deps.certificate(target, host))) });
       } catch (error) {
-        failures.push(`TLS ${target} — не удалось проверить: ${networkReason(error)}`);
+        failures.push(`TLS ${target} — verification failed: ${networkReason(error)}`);
       }
     }
     const result = compareCertificates(certificates.map(({ target, ...cert }) => ({ target, cert })));
@@ -442,16 +442,16 @@ export async function checkDomain(overrides: Partial<DomainDeps> = {}) {
     );
     server = response.headers.get("server");
     if (response.status === 408 || response.status === 504) {
-      warnings.push(`HTTP ${origin}/ — не удалось проверить: HTTP ${response.status}`);
+      warnings.push(`HTTP ${origin}/ — verification failed: HTTP ${response.status}`);
     } else if (server?.toLowerCase() === "cloudflare" || response.headers.has("cf-ray")) {
-      discrepancies.push(`HTTP ${origin}/ — ответ прошёл через прокси Cloudflare`);
+      discrepancies.push(`HTTP ${origin}/ — response passed through the Cloudflare proxy`);
     } else if (response.status !== 200 || server !== "GitHub.com") {
       discrepancies.push(
-        `HTTP ${origin}/ — HTTP ${response.status}, заголовок server ${server ?? "отсутствует"}, ожидался GitHub.com`,
+        `HTTP ${origin}/ — HTTP ${response.status}, server header ${server ?? "missing"}, expected GitHub.com`,
       );
     }
   } catch (error) {
-    warnings.push(`HTTP ${origin}/ — не удалось проверить: ${networkReason(error)}`);
+    warnings.push(`HTTP ${origin}/ — verification failed: ${networkReason(error)}`);
   }
 
   return {

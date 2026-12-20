@@ -58,7 +58,7 @@ async function verify(scenario: "offline" | "invalid" | "github", json = false) 
 test("unreachable TLS never prints a checkmark or declares a mismatch", async () => {
   const { stdout, stderr, report } = await verify("offline");
   expect(stdout).not.toContain("✓ TLS");
-  expect(stderr).toContain("Не удалось проверить");
+  expect(stderr).toContain("Verification incomplete");
   expect(stderr).toContain(successful);
   expect(report).toMatchObject({ status: "unverified", discrepancies: [], lastSuccessfulCheck: successful });
 });

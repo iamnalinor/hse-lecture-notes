@@ -493,9 +493,9 @@ describe("HSE adapter", () => {
     expect(isProviderError(error)).toBe(true);
     expect(error).toMatchObject({
       message:
-        "protocol (Безопасная диагностика ошибки недоступна on http://localhost:8080/hse/ by hse-catalog)",
+        "protocol (No safe diagnostic details available on http://localhost:8080/hse/ by hse-catalog)",
       uiDiagnostic:
-        "Connection reset by peer · SID=[скрыто] on http://localhost:8080/hse/ by hse-catalog",
+        "Connection reset by peer · SID=[redacted] on http://localhost:8080/hse/ by hse-catalog",
       requestDiagnostic: {
         resource: "http://localhost:8080/hse/",
         operation: "hse-catalog",
@@ -668,7 +668,7 @@ test.each([
   { failure: { status: 429 }, detail: "HTTP 429", kind: "rateLimited" },
   { failure: { status: 502 }, detail: "HTTP 502" },
   { failure: new TypeError("Failed to fetch"), detail: "Failed to fetch" },
-  { failure: new Error(user.login), detail: "Безопасная диагностика ошибки недоступна" },
+  { failure: new Error(user.login), detail: "No safe diagnostic details available" },
 ])(
   "reports a safe reason when published results fail ($detail)",
   async ({ failure, detail, kind = "protocol" }) => {
@@ -706,7 +706,7 @@ test("retains the worker's local detail for published results without adding it 
   expect(error).toMatchObject({
     message: "offline (offline (transport_error) on http://localhost:8080/hse/261/ by hse-group)",
     uiDiagnostic:
-      "offline (Connection closed early · Authorization: [скрыто]) on http://localhost:8080/hse/261/ by hse-group",
+      "offline (Connection closed early · Authorization: [redacted]) on http://localhost:8080/hse/261/ by hse-group",
     requestDiagnostic: {
       resource: "http://localhost:8080/hse/261/",
       operation: "hse-group",

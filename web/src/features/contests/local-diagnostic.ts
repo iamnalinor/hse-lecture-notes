@@ -35,9 +35,9 @@ export const redactDiagnostic = (message: string, request?: HttpRequest): string
   for (const value of secrets) {
     const encoded = new URLSearchParams({ v: value }).toString().slice(2);
     safe = safe
-      .replaceAll(value, "[скрыто]")
-      .replaceAll(encoded, "[скрыто]")
-      .replaceAll(encoded.replaceAll("+", "%20"), "[скрыто]");
+      .replaceAll(value, "[redacted]")
+      .replaceAll(encoded, "[redacted]")
+      .replaceAll(encoded.replaceAll("+", "%20"), "[redacted]");
   }
   return safe;
 };

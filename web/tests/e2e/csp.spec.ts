@@ -184,7 +184,7 @@ test("SRI blocks a substituted entry script and leaves a copyable diagnostic", a
   });
   await page.goto(site);
   const diagnostic = page.locator("[data-resource-diagnostic]");
-  await expect(diagnostic).toContainText(/Не удалось загрузить «.*\/assets\/index-/u);
+  await expect(diagnostic).toContainText(/Failed to load «.*\/assets\/index-/u);
   await expect(page.getByRole("button", { name: "Перезагрузить" })).toBeVisible();
   await expect(page.locator("html")).not.toHaveAttribute("data-entry-substituted", "yes");
   await diagnostic.locator("summary").click();
@@ -223,7 +223,7 @@ for (const mode of ["unavailable", "denied"] as const) {
 
     const diagnostic = page.locator("[data-resource-diagnostic]");
     const original = diagnostic.locator("p");
-    await expect(original).toContainText(/Не удалось загрузить «.*\/assets\/index-/u);
+    await expect(original).toContainText(/Failed to load «.*\/assets\/index-/u);
     const originalText = await original.textContent();
     await expect(page.locator("html")).not.toHaveAttribute("data-entry-substituted", "yes");
     // Measure the open disclosure, not an intermediate frame of its height transition.
@@ -240,7 +240,7 @@ for (const mode of ["unavailable", "denied"] as const) {
     expect(message).toContain("Не удалось скопировать");
     expect(message).toContain(
       mode === "unavailable"
-        ? "API буфера обмена недоступен"
+        ? "Clipboard API unavailable"
         : "NotAllowedError · Запись отклонена политикой браузера.",
     );
     expect(message).not.toContain("clipboard-fixture");
@@ -282,9 +282,7 @@ test("the import map blocks a substituted lazy module", async ({ page }) => {
   });
   await page.goto(site);
   await intercepted;
-  await expect(page.locator("[data-resource-diagnostic]")).toContainText(
-    "браузер не смог загрузить динамический модуль",
-  );
+  await expect(page.locator("[data-resource-diagnostic]")).toContainText("dynamic import failed");
   await expect(page.locator("html")).not.toHaveAttribute("data-lazy-substituted", "yes");
   // The page names what failed; the banner offers one refresh and no diagnostics.
   await expect(page.locator("[data-resource-diagnostic]")).toBeHidden();

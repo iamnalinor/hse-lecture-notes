@@ -184,7 +184,7 @@ it.each([
   }
 });
 
-it("ends a failed Telegram connection with an external browser hint and allows retry", async () => {
+it("reports a failed Telegram connection and allows retry", async () => {
   const auth = vi
     .fn()
     .mockImplementationOnce((_options: unknown, done: (value: object) => void) => {
@@ -195,7 +195,9 @@ it("ends a failed Telegram connection with an external browser hint and allows r
     });
   vi.stubGlobal("Telegram", { Login: { auth } });
   try {
-    await expect(openTelegramLoginPopup("123")).rejects.toThrow("во внешнем браузере");
+    await expect(openTelegramLoginPopup("123")).rejects.toThrow(
+      "Telegram Login SDK returned no ID token",
+    );
     await expect(openTelegramLoginPopup("123")).resolves.toBe("signed");
   } finally {
     vi.unstubAllGlobals();

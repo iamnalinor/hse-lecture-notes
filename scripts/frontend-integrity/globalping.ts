@@ -41,7 +41,7 @@ export function evaluateDnsProbe(result: Result) {
     ttl: Number(answer["ttl"]),
     data: text(answer["value"]) ?? "",
   }));
-  return hostRecords(`резолвер ${text(result["resolver"]) ?? "?"}`, records).discrepancies;
+  return hostRecords(`resolver ${text(result["resolver"]) ?? "?"}`, records).discrepancies;
 }
 
 export type HttpExpectation = {
@@ -71,37 +71,37 @@ export function evaluateHttpProbe(result: Result, expected: HttpExpectation) {
     | undefined;
   const address = text(result["resolvedAddress"]);
   if (result["statusCode"] === 408 || result["statusCode"] === 504) {
-    warnings.push(`HTTP ${result["statusCode"]} — истекло время ожидания`);
+    warnings.push(`HTTP ${result["statusCode"]} — request timed out`);
     return { discrepancies, warnings, retry };
   }
-  if (result["statusCode"] !== 200) discrepancies.push(`HTTP ${String(result["statusCode"])}, ожидался 200`);
+  if (result["statusCode"] !== 200) discrepancies.push(`HTTP ${String(result["statusCode"])}, expected 200`);
   if (address === null || !githubPagesIps.includes(address)) {
-    discrepancies.push(`адрес ${address ?? "неизвестен"} не входит в адреса GitHub Pages`);
+    discrepancies.push(`address ${address ?? "unknown"} is outside the address range for GitHub Pages`);
   }
   const seen = text(tls?.fingerprint256);
   const fingerprint = seen === null ? null : normalizeFingerprint(seen);
   if (fingerprint === null) {
-    discrepancies.push("сертификат отсутствует");
+    discrepancies.push("missing certificate");
   } else if (!expected.fingerprints.includes(fingerprint)) {
     const issuer = text(tls?.issuer?.O);
     const alt = text(tls?.subject?.alt);
     if (tls?.authorized === true && issuer === "Let's Encrypt" && alt === `DNS:${target}`) {
-      warnings.push(`сертификат ${fingerprint} — другой действующий Let's Encrypt (вероятно, обновление)`);
+      warnings.push(`certificate ${fingerprint} — different valid Let's Encrypt certificate (possibly rotating)`);
     } else {
       discrepancies.push(
-        `сертификат ${fingerprint} (${issuer ?? "издатель не указан"}, ${alt ?? "SAN отсутствует"}), ожидался ${expected.fingerprints.join(" или ")}`,
+        `certificate ${fingerprint} (${issuer ?? "issuer missing"}, ${alt ?? "SAN missing"}), expected ${expected.fingerprints.join(" or ")}`,
       );
     }
   }
-  if (server !== "GitHub.com") discrepancies.push(`заголовок server ${String(server ?? "отсутствует")}, ожидался GitHub.com`);
+  if (server !== "GitHub.com") discrepancies.push(`server header ${String(server ?? "missing")}, expected GitHub.com`);
   const body = text(result["rawBody"]);
   if (result["truncated"] !== false || body === null || !Buffer.from(body, "utf8").equals(expected.version)) {
     if (body !== null && result["truncated"] === false &&
       expected.now >= expected.deployedAt && expected.now - expected.deployedAt < propagationMs &&
       Bun.SHA256.hash(body, "hex") === expected.previousVersionDigest) {
-      warnings.push("тело /version.json от предыдущего деплоя — кэш CDN ещё не обновился");
+      warnings.push("/version.json still matches the previous deployment (stale CDN cache)");
     } else {
-      retry.push("тело /version.json не совпадает с байтами из SHA256SUMS");
+      retry.push("/version.json bytes do not match SHA256SUMS");
     }
   }
   return { discrepancies, warnings, retry };
@@ -125,10 +125,10 @@ async function measure(deps: GlobalpingDeps, body: object, deadline: number): Pr
   });
   if (created.status !== 202) {
     await created.body?.cancel().catch(() => undefined);
-    throw new Error(`HTTP ${created.status}${created.status === 429 ? ", исчерпан лимит запросов" : ""}`);
+    throw new Error(`HTTP ${created.status}${created.status === 429 ? ", rate limit exceeded" : ""}`);
   }
   const { id } = await json<{ id?: unknown }>(created);
-  if (typeof id !== "string" || !/^[\w-]{1,64}$/u.test(id)) throw new Error("некорректный ID измерения");
+  if (typeof id !== "string" || !/^[\w-]{1,64}$/u.test(id)) throw new Error("invalid measurement ID");
   for (;;) {
     const response = await deps.fetch(`${api}/${id}`, { signal: requestSignal(deps.signal) });
     if (response.status !== 200) {
@@ -137,7 +137,7 @@ async function measure(deps: GlobalpingDeps, body: object, deadline: number): Pr
     }
     const measurement = await json<Measurement>(response);
     if (measurement.status !== "in-progress") return measurement;
-    if (Date.now() >= deadline) throw new Error("измерение не завершилось вовремя");
+    if (Date.now() >= deadline) throw new Error("measurement timed out");
     await deps.sleep(1_000, deps.signal);
   }
 }
@@ -190,11 +190,11 @@ export async function globalpingChecks(
     `Globalping ${probe.measurement} ${probe.city ?? "?"}, AS${probe.asn ?? "?"} (${probe.network ?? "?"}) — `;
   const failed = (kind: string, error: unknown) => {
     const reason = error instanceof Error ? error.message : "";
-    warnings.push(`Globalping ${kind} — ${/^(?:HTTP \d|некоррект|измерение)/u.test(reason) ? reason : "API недоступен"}`);
+    warnings.push(`Globalping ${kind} — ${/^(?:HTTP \d|invalid measurement ID$|measurement timed out$)/u.test(reason) ? reason : "API unavailable"}`);
   };
   const evaluate = (kind: "dns" | "http", measurement: Measurement, now: number, repeat = false) => {
     const results = measurement.results ?? [];
-    if (!results.length) warnings.push(`Globalping ${kind} — нет доступных проб`);
+    if (!results.length) warnings.push(`Globalping ${kind} — no probes available`);
     for (const { probe = {}, result = {} } of results) {
       const row: ProbeReport = {
         measurement: kind,
@@ -218,9 +218,9 @@ export async function globalpingChecks(
       };
       if (result.status !== "finished") {
         const code = text(result["rawOutput"])?.match(/\b(?:ETIMEDOUT|ECONN[A-Z]+|ENET[A-Z]+|EHOST[A-Z]+|timeout|timed out)\b/iu)?.[0];
-        warn(`проба не завершила тест (${code ?? row.status})`);
+        warn(`probe did not complete the test (${code ?? row.status})`);
       } else if (kind === "dns" && result["statusCodeName"] !== "NOERROR") {
-        warn(`резолвер ответил ${text(result["statusCodeName"]) ?? "?"}`);
+        warn(`resolver returned ${text(result["statusCodeName"]) ?? "?"}`);
       } else if (kind === "dns") {
         evaluateDnsProbe(result).forEach(mismatch);
       } else {
@@ -235,7 +235,7 @@ export async function globalpingChecks(
           const same = pending.filter((first) => row.asn !== null && first.asn === row.asn && first.country === row.country);
           if (same.length && found.retry.length) {
             for (const first of same) first.retry = "confirmed";
-            found.retry.forEach((reason) => mismatch(reason + " и при повторном замере"));
+            found.retry.forEach((reason) => mismatch(reason + " on a second measurement as well"));
           } else if (found.retry.length) {
             found.retry.forEach(warn);
             row.retry = "unverified";
@@ -267,7 +267,7 @@ export async function globalpingChecks(
       failed("http", error);
     }
     for (const row of pending) {
-      if (row.retry === "unverified") warnings.push(place(row) + row.reasons.join(", ") + " — повтор в той же сети не подтверждён");
+      if (row.retry === "unverified") warnings.push(place(row) + row.reasons.join(", ") + " — could not confirm with a second measurement on the same network");
     }
   }
   return { probes, discrepancies, warnings };

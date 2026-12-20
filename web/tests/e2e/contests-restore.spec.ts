@@ -343,7 +343,7 @@ test("restore shows and copies the 15 second deadline", async ({ page }, testInf
   await mockRestore(page, "timeout");
   await expectDiagnostic(
     page,
-    "лимит 15 с on https://contest.solutions/cgi-bin/new-register by user-contests-json",
+    "15 s timeout on https://contest.solutions/cgi-bin/new-register by user-contests-json",
   );
   await expect(page.getByRole("heading", { name: "Таймаут запроса к серверу" })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("restore-timeout.png") });
@@ -399,11 +399,11 @@ for (const [status, kind] of [
 const localCases = [
   {
     failure: "browser",
-    reason: `Браузер прервал проверку профиля ${fixtureContact} · password=[скрыто] · Сверка TLS`,
+    reason: `Браузер прервал проверку профиля ${fixtureContact} · password=[redacted] · Сверка TLS`,
   },
   {
     failure: "worker-details",
-    reason: `Канал чтения для ${fixtureContact} закрыт · пароль=[скрыто]&SID=[скрыто] · EJSID=[скрыто] · JWT sessionToken=[скрыто] · Cookie: [скрыто] · Authorization: [скрыто] · Повтор после сбоя [скрыто]`,
+    reason: `Канал чтения для ${fixtureContact} закрыт · пароль=[redacted]&SID=[redacted] · EJSID=[redacted] · JWT sessionToken=[redacted] · Cookie: [redacted] · Authorization: [redacted] · Повтор после сбоя [redacted]`,
   },
 ] as const;
 for (const { failure, reason } of localCases) {
@@ -558,7 +558,7 @@ for (const { failure, path, url, operation } of [
       page,
     }) => {
       await mockRestore(page, failure, { path, workerErrorKind: kind });
-      const detail = `Канал чтения для ${fixtureContact} закрыт · пароль=[скрыто] · EJSID=[скрыто] · JWT sessionToken=[скрыто] · Cookie: [скрыто] · Authorization: [скрыто]`;
+      const detail = `Канал чтения для ${fixtureContact} закрыт · пароль=[redacted] · EJSID=[redacted] · JWT sessionToken=[redacted] · Cookie: [redacted] · Authorization: [redacted]`;
       const panel = await expectDiagnostic(page, `${kind} (${detail}) on ${url} by ${operation}`);
       const title = kind === "protocol" ? "Неожиданный ответ сервера" : "Нет связи с сервером";
       await expect(panel.getByRole("heading", { name: title })).toBeVisible();

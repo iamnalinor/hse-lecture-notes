@@ -52,12 +52,12 @@ export function entryRereads(
 export function networkReason(error: unknown): string {
   if (error instanceof Error) {
     if (error.name === "TimeoutError" || error.name === "AbortError")
-      return "истекло время ожидания";
+      return "request timed out";
     const code = (error as NodeJS.ErrnoException).code;
     if (code && /^(?:E[A-Z_]{2,30}|CERT_[A-Z_]{2,30}|UND_ERR_[A-Z_]{2,30})$/u.test(code))
       return code;
   }
-  return "сетевой сбой без дополнительной диагностики";
+  return "network failure without further details";
 }
 
 export async function boundedRead(response: Response, limit: number, collect: boolean) {
@@ -71,7 +71,7 @@ export async function boundedRead(response: Response, limit: number, collect: bo
         const { done, value } = await reader.read();
         if (done) break;
         length += value.byteLength;
-        if (length > limit) throw new RangeError(`размер ответа превышает ${limit} байт`);
+        if (length > limit) throw new RangeError(`response exceeds ${limit} bytes`);
         hasher.update(value);
         if (collect) parts.push(value);
       }
@@ -108,13 +108,13 @@ export async function readEvidence(origin: string, path: string, limit: number) 
   const response = await request(url, fetch, new Headers({ "Cache-Control": "no-cache" }));
   if (response.status !== 200 || response.headers.has("content-range")) {
     await response.body?.cancel().catch(() => undefined);
-    throw new Error(`GET ${url} — HTTP ${response.status}, ожидался полный ответ HTTP 200`);
+    throw new Error(`GET ${url} — HTTP ${response.status}, expected a complete response with status HTTP 200`);
   }
   try {
     return await boundedRead(response, limit, true);
   } catch (error) {
     throw new Error(
-      `Чтение ${url} — HTTP ${response.status}, ${error instanceof RangeError ? error.message : networkReason(error)}`,
+      `Reading ${url} — HTTP ${response.status}, ${error instanceof RangeError ? error.message : networkReason(error)}`,
     );
   }
 }
@@ -147,7 +147,7 @@ export async function checkFile(
   if (response.status !== check.status || response.headers.has("content-range")) {
     await response.body?.cancel().catch(() => undefined);
     throw new Error(
-      `GET ${url} — HTTP ${response.status}, ожидался полный ответ HTTP ${check.status}`,
+      `GET ${url} — HTTP ${response.status}, expected a complete response with status HTTP ${check.status}`,
     );
   }
   const mime = response.headers.get("content-type")?.split(";", 1)[0]?.toLowerCase();
@@ -157,17 +157,17 @@ export async function checkFile(
     result = await boundedRead(response, 128 * 1024 ** 2, false);
   } catch (error) {
     throw new Error(
-      `Чтение ${url} — HTTP ${response.status}, ${error instanceof RangeError ? error.message : networkReason(error)}`,
+      `Reading ${url} — HTTP ${response.status}, ${error instanceof RangeError ? error.message : networkReason(error)}`,
     );
   }
   if (result.digest !== check.digest) {
-    const html = mime === "text/html" && !isHtml ? "получен HTML вместо ресурса, " : "";
+    const html = mime === "text/html" && !isHtml ? "received HTML instead of the requested resource, " : "";
     throw new IntegrityMismatch(
       `SHA-256 ${url} — HTTP ${response.status}, ${html}expected ${check.digest}, received ${result.digest}`,
     );
   }
   if (mime === "text/html" && !isHtml) {
-    throw new IntegrityMismatch(`Тип ресурса ${url} — HTTP ${response.status}, получен HTML вместо ресурса`);
+    throw new IntegrityMismatch(`Resource type for ${url} — HTTP ${response.status}, received HTML instead of the requested resource`);
   }
   const etag = response.headers.get("etag") ?? "";
   const validator = { digest: check.digest, etag, readAt: Date.now(), length: result.length };

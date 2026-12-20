@@ -1,6 +1,6 @@
 import { load as loadFingerprint } from "@fingerprintjs/fingerprintjs";
 
-import { awaitWithSignal, TelegramLoginCancelled } from "./abort.ts";
+import { awaitWithSignal, TelegramConnectionError, TelegramLoginCancelled } from "./abort.ts";
 import { readAllowanceRetry } from "./storage.ts";
 import { ManagedTurnstile, type TurnstileApi, type TurnstileHooks } from "./turnstile.ts";
 
@@ -217,9 +217,7 @@ export const openTelegramLoginPopup = async (clientId: string): Promise<string> 
         resolve(result.id_token);
         return;
       }
-      reject(
-        new Error("Не удалось подключиться. Попробуйте открыть страницу во внешнем браузере."),
-      );
+      reject(new TelegramConnectionError("Telegram Login SDK returned no ID token"));
     });
   });
 };

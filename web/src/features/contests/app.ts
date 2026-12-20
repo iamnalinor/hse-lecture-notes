@@ -90,7 +90,7 @@ const shareRestore = ({
       return {
         phase: "failed",
         retryAt: isDeadlineReached ? undefined : errorRetryAt(error),
-        summary: errorMessage(error, isDeadlineReached ? "лимит 15 с" : undefined),
+        summary: errorMessage(error, isDeadlineReached ? "15 s timeout" : undefined),
         timedOut: isDeadlineReached || (isProviderError(error) && error.kind === "timeout"),
       };
     }

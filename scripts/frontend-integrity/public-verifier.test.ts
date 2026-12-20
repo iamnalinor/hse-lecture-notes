@@ -69,7 +69,7 @@ test("a verified statement from a stale run or attempt is rejected", () => {
 			50,
 			3,
 		),
-	).toThrow("актуальность не подтверждена");
+	).toThrow("deployment freshness not confirmed");
 });
 
 test("uses 304 for a recent strong validator of an ordinary file and asks for identity bytes", async () => {
@@ -173,7 +173,7 @@ test("distinguishes an HTML fallback from the requested executable asset", async
 					headers: { "content-type": "text/html" },
 				}),
 		),
-	).rejects.toThrow("получен HTML вместо ресурса");
+	).rejects.toThrow("received HTML instead of the requested resource");
 });
 
 test("forbids redirects without surfacing location headers", async () => {
@@ -217,10 +217,10 @@ test("refuses ranges, lockfile version mismatches, foreign URLs and invalid SHA-
 		expect(() => lockedPackage(lockFixture(version).pkg, lock)).toThrow("web/package.json");
 	}
 	lock.workspaces[""].dependencies[bjPackage] = "2.3.5";
-	expect(() => lockedPackage(pkg, lock)).toThrow("не совпадает с web/package.json");
+	expect(() => lockedPackage(pkg, lock)).toThrow("does not match web/package.json");
 	lock.workspaces[""].dependencies[bjPackage] = "2.3.4";
 	entry[0] = `${bjPackage}@2.3.5`;
-	expect(() => lockedPackage(pkg, lock)).toThrow("не совпадает с web/package.json");
+	expect(() => lockedPackage(pkg, lock)).toThrow("does not match web/package.json");
 	entry[0] = `${bjPackage}@2.3.4`;
 	for (const otherUrl of [
 		url.replace("2.3.4", "2.3.5"),
@@ -230,13 +230,13 @@ test("refuses ranges, lockfile version mismatches, foreign URLs and invalid SHA-
 		url + "/extra",
 	]) {
 		entry[1] = otherUrl;
-		expect(() => lockedPackage(pkg, lock)).toThrow("неверный URL архива");
+		expect(() => lockedPackage(pkg, lock)).toThrow("invalid archive URL");
 		expect(() => lockedPackage(pkg, lock)).not.toThrow("secret");
 	}
 	entry[1] = url;
 	for (const invalid of ["sha256-" + "0".repeat(64), "sha512-" + "B".repeat(86) + "=="]) {
 		entry[3] = invalid;
-		expect(() => lockedPackage(pkg, lock)).toThrow("некорректный SHA-512");
+		expect(() => lockedPackage(pkg, lock)).toThrow("invalid SHA-512");
 	}
 });
 
@@ -280,11 +280,11 @@ echo '[{"verificationResult":{"statement":{"subject":[{"digest":{"sha256":"${dig
 			expect(await verifyPublicPackage(proof, temp, bundle)).toContain(`/repos/${bj}/attestations/sha256:`);
 		}
 		await expect(verifyPublicPackage({ ...first, version: second.version }, temp, bundle))
-			.rejects.toThrow("версия 0.1.1 не совпадает с версией сборки 2.3.4");
+			.rejects.toThrow("version 0.1.1 does not match build version 2.3.4");
 		await expect(verifyPublicPackage({ ...first, source: second.source }, temp, bundle))
-			.rejects.toThrow("первый родитель релизного коммита");
+			.rejects.toThrow("first parent of the release commit");
 		await expect(verifyPublicPackage({ ...first, digest: "0".repeat(64) }, temp, bundle))
-			.rejects.toThrow("Проверка аттестации");
+			.rejects.toThrow("Attestation verification");
 
 		api.mockImplementation(async (input) =>
 			String(input).endsWith(`/commits/${first.release}`)
@@ -304,7 +304,7 @@ echo '[{"verificationResult":{"statement":{"subject":[{"digest":{"sha256":"${dig
 
 test("rejects foreign DNS and accepts DNS case and trailing dot normalization", () => {
 	expect(confirmCname(["IAMNALINOR.github.io."])).toBe("iamnalinor.github.io");
-	expect(() => confirmCname(["unrelated.github.io"])).toThrow("Проверка CNAME");
+	expect(() => confirmCname(["unrelated.github.io"])).toThrow("CNAME check");
 });
 
 test("copies the transport error class without a query string or a response body", () => {
@@ -315,7 +315,7 @@ test("copies the transport error class without a query string or a response body
 		),
 	).toBe("HTTP 403");
 	expect(cliFailure("request timed out when retrieving private data", 1)).toBe(
-		"истекло время ожидания",
+		"request timed out",
 	);
 	expect(cliFailure("npm error code E403", 1)).toBe("HTTP 403");
 	expect(

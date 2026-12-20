@@ -11,7 +11,7 @@ describe("local restore diagnostics", () => {
     expect(error.message).toBe("offline (relay_url_failed)");
     expect(error.cause).toBe("relay setup failed");
     expect(browserMessage(failure)).toBe(
-      "Socket blocked for notice@example.test: password=[скрыто]",
+      "Socket blocked for notice@example.test: password=[redacted]",
     );
     expect(transportMessage(error)).toBe(`offline (${browserMessage(failure)})`);
   });
@@ -30,7 +30,7 @@ describe("local restore diagnostics", () => {
     } as const;
     expect(error.message).toBe("offline (transport_error)");
     expect(transportMessage(error, request)).toBe(
-      "offline (Socket closed with [скрыто] and [скрыто] · contact=notice@example.test)",
+      "offline (Socket closed with [redacted] and [redacted] · contact=notice@example.test)",
     );
   });
 
@@ -38,7 +38,7 @@ describe("local restore diagnostics", () => {
     const detail =
       'Обновление · "password": "two words" · Cookie: a=1; b=2 · Authorization: Bearer abc · ресурс /catalog/42';
     const expected =
-      'Обновление · "password": [скрыто] · Cookie: [скрыто] · Authorization: [скрыто] · ресурс /catalog/42';
+      'Обновление · "password": [redacted] · Cookie: [redacted] · Authorization: [redacted] · ресурс /catalog/42';
     expect(redactDiagnostic(detail)).toBe(expected);
     expect(redactDiagnostic(expected)).toBe(expected);
   });

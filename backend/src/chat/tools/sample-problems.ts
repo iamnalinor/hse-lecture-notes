@@ -127,7 +127,7 @@ export function parseSampleArgs(args: Record<string, unknown>): SampleArgs | { e
   const course = String(args.course ?? "").trim();
   const prepId = String(args.prep_id ?? "").trim();
   if (!BANKS[course]?.includes(prepId)) {
-    return { error: `Нет банка ${course}/${prepId}. Есть: ${bankList()}` };
+    return { error: `Unknown problem bank ${course}/${prepId}. Available banks: ${bankList()}` };
   }
   const rawCount = Number(args.count ?? DEFAULT_COUNT);
   const count = Number.isFinite(rawCount)
@@ -152,7 +152,7 @@ export function sampleFromBank(bank: Bank, a: SampleArgs, random: () => number =
   const allParts = bank.ticket.flatMap((t) => ("one_of" in t ? t.one_of.flat() : [t]));
   const kinds = allParts.map((t) => ({ kind: t.kind, title: t.title }));
   if (a.kind !== undefined && !kinds.some((k) => k.kind === a.kind)) {
-    return { error: `Нет типа задач ${a.kind}`, kinds };
+    return { error: `Unknown problem type: ${a.kind}`, kinds };
   }
   const pool = bank.questions.filter(
     (q) =>
@@ -248,7 +248,7 @@ export async function runSampleProblems(
   } catch (error) {
     return {
       output: JSON.stringify({
-        error: `Банк задач недоступен: ${error instanceof Error ? error.message : String(error)}`,
+        error: `Problem bank unavailable: ${error instanceof Error ? error.message : String(error)}`,
       }),
       step: { kind: "sample", target, state: "error" },
     };
