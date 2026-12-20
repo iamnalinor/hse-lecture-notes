@@ -1,8 +1,6 @@
 name: Build notes
 
 on:
-  push:
-    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -15,119 +13,8 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  lint:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          # Tests build PDFs too, with dates from git history as in the build job.
-          fetch-depth: 0
-          filter: blob:none
-
-      - uses: ./.github/actions/setup-notes
-        id: setup
-
-      # test_export_search_index checks Python against the TypeScript stemmer.
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        id: bun
-        with:
-          bun-version-file: web/.bun-version
-
-      - name: Ruff
-        run: uv run ruff check . && uv run ruff format --check .
-
-      - name: Type check
-        run: uv run ty check
-
-      - name: Lint notes
-        run: uv run scripts/lint.py
-
-      - name: Compile C code blocks
-        run: gcc --version | head -n1 && uv run scripts/check_c.py
-
-      - name: Tests
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' && steps.bun.outcome == 'success' }}
-        run: uv run pytest -q --durations=20
-
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          # The PDF shows each lecture's last change from git history; a shallow clone has none.
-          # Commits and trees only, as in pages.yml: blobs come on demand.
-          fetch-depth: 0
-          filter: blob:none
-
-      - uses: ./.github/actions/setup-notes
-
-      - name: Restore TikZ renders
-        id: tikz
-        uses: actions/cache/restore@v6
-        with:
-          path: .cache/tikz
-          key: notes-tikz-v1-${{ github.sha }}
-          restore-keys: notes-tikz-v1-
-
-      # The path list must match the save step.
-      - name: Restore built PDFs
-        id: pdf-cache
-        uses: actions/cache/restore@v6
-        with:
-          path: |
-            build/pdf
-            build/tex/**/*.hash
-          key: notes-pdf-v1-${{ github.sha }}
-          restore-keys: notes-pdf-v1-
-
-      - name: Build PDF and HTML
-        run: uv run scripts/build.py --strict
-
-      # Only main saves: a PR's cache is visible to that PR alone, every PR restores main's.
-      - name: Save TikZ renders
-        if: >-
-          github.event_name == 'push' && hashFiles('.cache/tikz/**') != '' &&
-          steps.tikz.outputs.cache-matched-key != format('notes-tikz-v1-{0}', hashFiles('.cache/tikz/**'))
-        uses: actions/cache/save@v6
-        with:
-          path: .cache/tikz
-          key: notes-tikz-v1-${{ hashFiles('.cache/tikz/**') }}
-
-      - name: Save built PDFs
-        if: >-
-          github.event_name == 'push' && hashFiles('build/pdf/**/*.pdf') != '' &&
-          steps.pdf-cache.outputs.cache-matched-key != format('notes-pdf-v1-{0}', hashFiles('build/pdf/**/*.pdf', 'build/tex/**/*.hash'))
-        uses: actions/cache/save@v6
-        with:
-          path: |
-            build/pdf
-            build/tex/**/*.hash
-          key: notes-pdf-v1-${{ hashFiles('build/pdf/**/*.pdf', 'build/tex/**/*.hash') }}
-
-      - name: Collect PDFs
-        run: |
-          mkdir -p dist
-          shopt -s nullglob
-          for f in build/pdf/*/*.pdf; do
-            course=$(basename "$(dirname "$f")")
-            name="${course}_$(basename "$f")"
-            cp "$f" "dist/${name//-/_}"
-          done
-          ls -la dist
-
-      - name: Upload PDFs
-        uses: actions/upload-artifact@v7
-        with:
-          name: pdf
-          path: dist/*.pdf
-          if-no-files-found: ignore
-
-      - name: Upload site data
-        uses: actions/upload-artifact@v7
-        with:
-          name: site-data
-          path: build/site-data
-          if-no-files-found: ignore
+  notes:
+    uses: ./.github/workflows/notes.yml
 
   # Deploy PR assets as the Worker hse-preview-pr-<N> with the zone route
   # hse-preview.nalinor.dev/pr-<N>/*. The route runs in front of the router's Custom Domain
@@ -137,7 +24,7 @@ jobs:
   # the route and the Worker when the PR closes. Fork PRs lack the Cloudflare credentials.
   preview:
     name: Site preview
-    needs: [build, lint]
+    needs: notes
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 15

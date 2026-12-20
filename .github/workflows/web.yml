@@ -1,6 +1,6 @@
 name: Web
 
-# Checks of the frontend (web/). Deploying is pages.yml, after "Build notes" has produced the data.
+# Checks of the frontend (web/). Deploying is pages.yml, after the shared notes jobs have produced the data.
 # No path filter on pull_request: branch protection requires "Lint, tests, build" and
 # "Browser E2E", and a skipped workflow would leave them pending forever.
 on:
@@ -57,6 +57,32 @@ jobs:
           tr '\0' '\n' < "$files"
           if grep -qzE "$WEB_PATHS" "$files"; then web=true; else web=false; fi
           echo "web=$web" | tee -a "$GITHUB_OUTPUT"
+
+  package-proof:
+    name: Verify Better Judge provenance
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+      attestations: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version-file: web/.bun-version
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: Verify the locked package before merge
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+        run: bun scripts/frontend-integrity/install-package.ts "$RUNNER_TEMP/better-judge.json" "$RUNNER_TEMP/better-judge.sigstore.jsonl"
 
   checks:
     name: Web lint, tests, build
@@ -124,7 +150,7 @@ jobs:
 
   checks-result:
     name: Lint, tests, build
-    needs: [changes, checks]
+    needs: [changes, checks, package-proof]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -134,11 +160,12 @@ jobs:
           CHANGES: ${{ needs.changes.result }}
           WEB: ${{ needs.changes.outputs.web }}
           RESULT: ${{ needs.checks.result }}
+          PROOF: ${{ github.event_name != 'pull_request' || needs.package-proof.result == 'success' }}
         run: |
           echo "change detection: $CHANGES, web changes: $WEB, checks: $RESULT"
           if [[ "$CHANGES" != success ]]; then exit 1; fi
           if [[ "$WEB" == false ]]; then exit 0; fi
-          [[ "$WEB" == true && "$RESULT" == success ]]
+          [[ "$WEB" == true && "$RESULT" == success && "$PROOF" == true ]]
 
   e2e-result:
     name: Browser E2E

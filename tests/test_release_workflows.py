@@ -12,38 +12,53 @@ def workflow(name: str) -> dict:
     return yaml.load((WORKFLOWS / name).read_text(), Loader=yaml.BaseLoader)
 
 
-def test_publishing_and_indexing_can_finish_independently():
-    notes = workflow("build.yml")
+def test_pages_reports_on_the_push_and_indexes_only_published_content():
     pages = workflow("pages.yml")
+    assert pages["on"]["push"] == {"branches": ["main"]}
+    assert "workflow_run" not in pages["on"]
+    assert "workflow_dispatch" in pages["on"]
+    assert pages["jobs"]["deploy"]["concurrency"] == workflow("verify-frontend-deploy.yml")["concurrency"]
     index = workflow("chat-index.yml")
-    for consumer in (pages, index):
-        trigger = consumer["on"]["workflow_run"]
-        assert trigger["workflows"] == [notes["name"]]
-        assert trigger["types"] == ["completed"]
-        assert trigger["branches"] == ["main"]
-    assert "chat-index" not in notes["jobs"]
+    trigger = index["on"]["workflow_run"]
+    assert trigger == {"workflows": [pages["name"]], "types": ["completed"], "branches": ["main"]}
     assert "success" in index["jobs"]["chat-index"]["if"]
     assert "head_repository.full_name" in index["jobs"]["chat-index"]["if"]
+    assert "--workflow pages.yml" in index["jobs"]["chat-index"]["steps"][0]["run"]
 
 
-def test_notes_are_published_only_after_the_lint_and_tests_pass():
-    jobs = workflow("build.yml")["jobs"]
-    # Lint and tests run in one job next to the build, so nothing that publishes may skip it.
-    assert not any("pytest" in step.get("run", "") for step in jobs["build"]["steps"])
-    checks = [step.get("run", "") for step in jobs["lint"]["steps"]]
+def test_pr_and_production_require_the_same_notes_checks():
+    notes = workflow("notes.yml")
+    assert list(notes["on"]) == ["workflow_call"]
+    assert set(notes["jobs"]) == {"build", "lint"}
+    checks = [step.get("run", "") for step in notes["jobs"]["lint"]["steps"]]
     assert any("pytest" in run for run in checks)
     assert any("scripts/lint.py" in run for run in checks)
-    assert {"build", "lint"} <= set(jobs["preview"]["needs"])
-    assert "github.event.workflow_run.conclusion == 'success'" in workflow("pages.yml")["jobs"]["build"]["if"]
+    for name, consumer in (("build.yml", "preview"), ("pages.yml", "build")):
+        jobs = workflow(name)["jobs"]
+        assert jobs["notes"]["uses"] == "./.github/workflows/notes.yml"
+        assert jobs[consumer]["needs"] == "notes"
+        for step in jobs[consumer]["steps"]:
+            if step.get("uses", "").startswith("actions/download-artifact@"):
+                assert "run-id" not in step["with"]
+
+
+def test_pr_checks_the_same_package_proof_as_pages():
+    check = workflow("web.yml")["jobs"]["package-proof"]
+    assert "pull_request" in check["if"]
+    assert set(check["permissions"].values()) == {"read"}
+    for job in (check, workflow("pages.yml")["jobs"]["build"]):
+        assert any(
+            "scripts/frontend-integrity/install-package.ts" in step.get("run", "") for step in job["steps"]
+        )
 
 
 def test_pdfs_are_shared_as_artifacts_without_a_rolling_release():
-    notes = workflow("build.yml")
+    notes = workflow("notes.yml")
     assert "release" not in notes["jobs"]
     assert notes["permissions"]["contents"] == "read"
     for job, action in (
         (notes["jobs"]["build"], "actions/upload-artifact@"),
-        (notes["jobs"]["preview"], "actions/download-artifact@"),
+        (workflow("build.yml")["jobs"]["preview"], "actions/download-artifact@"),
         (workflow("pages.yml")["jobs"]["build"], "actions/download-artifact@"),
     ):
         assert any(
@@ -55,7 +70,7 @@ def test_pdfs_are_shared_as_artifacts_without_a_rolling_release():
 def test_notes_run_once_per_pull_request_push():
     on = workflow("build.yml")["on"]
     # A branch push with an open PR would otherwise start a second, identical run.
-    assert on["push"] == {"branches": ["main"]}
+    assert "push" not in on
     assert "pull_request" in on
 
 
@@ -90,15 +105,29 @@ def test_required_web_checks_are_result_jobs_that_always_report():
     for name, (result_id, heavy_id) in REQUIRED_WEB_CHECKS.items():
         assert [job_id for job_id, job in jobs.items() if job.get("name") == name] == [result_id]
         result = jobs[result_id]
-        assert set(result["needs"]) == {"changes", heavy_id}
+        expected = {"changes", heavy_id}
+        if heavy_id == "checks":
+            expected.add("package-proof")
+        assert set(result["needs"]) == expected
         assert result["if"] == "always()"
         assert jobs[heavy_id]["if"] == "needs.changes.outputs.web == 'true'"
         (step,) = result["steps"]
-        assert step["env"] == {
+        env = {
             "CHANGES": "${{ needs.changes.result }}",
             "WEB": "${{ needs.changes.outputs.web }}",
             "RESULT": f"${{{{ needs.{heavy_id}.result }}}}",
         }
+
+        if heavy_id == "checks":
+            env["PROOF"] = (
+                "${{ github.event_name != 'pull_request' || needs.package-proof.result == 'success' }}"
+            )
+        assert step["env"] == env
+
+
+def test_failed_provenance_blocks_the_required_check():
+    (step,) = workflow("web.yml")["jobs"]["checks-result"]["steps"]
+    assert run_result_step(step, CHANGES="success", WEB="true", RESULT="success", PROOF="false") != 0
 
 
 @pytest.mark.parametrize("check", sorted(REQUIRED_WEB_CHECKS))
@@ -117,7 +146,7 @@ def test_required_web_checks_are_result_jobs_that_always_report():
 )
 def test_required_web_check_result(check: str, changes: str, web: str, result: str, passes: bool):
     (step,) = workflow("web.yml")["jobs"][REQUIRED_WEB_CHECKS[check][0]]["steps"]
-    code = run_result_step(step, CHANGES=changes, WEB=web, RESULT=result)
+    code = run_result_step(step, CHANGES=changes, WEB=web, RESULT=result, PROOF="true")
     assert (code == 0) == passes
 
 

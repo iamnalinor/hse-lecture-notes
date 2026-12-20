@@ -16,9 +16,10 @@ if (
   process.env["GITHUB_REPOSITORY"] !== hln ||
   process.env["GITHUB_REF"] !== "refs/heads/main" ||
   metadata.workflowSha !== process.env["GITHUB_SHA"] ||
-  ![metadata.sourceSha, metadata.workflowSha, metadata.notesSha].every((value) =>
-    sha.test(value),
-  ) ||
+  !sha.test(metadata.workflowSha) ||
+  metadata.sourceSha !== metadata.workflowSha ||
+  metadata.notesSha !== metadata.workflowSha ||
+  metadata.notesRun !== metadata.run ||
   ![metadata.run, metadata.attempt, metadata.notesRun].every(
     (value) => Number.isSafeInteger(value) && value > 0,
   ) ||

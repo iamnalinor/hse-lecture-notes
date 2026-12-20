@@ -1,33 +1,25 @@
 name: Pages
 
-# Publishes the site to GitHub Pages after "Build notes" succeeded on main (its `site-data`
-# and `pdf` artifacts are the content), or by hand. workflow_run keeps a commit whose notes
-# failed to build from being deployed; `head_sha` pins the exact commit that was built.
+# Build the notes and publish the exact same push. Failed note checks block publication.
 on:
-  workflow_run:
-    workflows: ["Build notes"]
-    types: [completed]
+  push:
     branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# Deploys and the dispatched verification runs use the same queue.
-concurrency:
-  group: pages
-  queue: max
-  cancel-in-progress: false
-
 env:
   CI: 1
 
 jobs:
+  notes:
+    if: github.repository == 'iamnalinor/hse-lecture-notes' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/notes.yml
+
   build:
     name: Build site
-    if: >-
-      github.repository == 'iamnalinor/hse-lecture-notes' && github.ref == 'refs/heads/main' &&
-      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    needs: notes
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -36,52 +28,16 @@ jobs:
       attestations: read
       packages: read
       pages: read
-    outputs:
-      source: ${{ steps.source.outputs.sha }}
     steps:
-      - name: Validate source and notes run before checkout
-        id: source
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EVENT_SOURCE: ${{ github.event.workflow_run.head_sha || github.sha }}
-          NOTES_EVENT: ${{ github.event.workflow_run.id }}
-        run: |
-          repo="iamnalinor/hse-lecture-notes"
-          [[ "$EVENT_SOURCE" =~ ^[0-9a-f]{40}$ ]]
-          current="$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha)"
-          [[ "$EVENT_SOURCE" == "$current" ]] ||
-            { echo "::error::Selected source $EVENT_SOURCE has been superseded by main $current"; exit 1; }
-          notes="$NOTES_EVENT"
-          if [[ -z "$notes" ]]; then
-            notes="$(gh run list -R "$repo" --workflow build.yml --branch main --commit "$EVENT_SOURCE" --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
-          fi
-          [[ "$notes" =~ ^[0-9]+$ ]]
-          notes_sha="$(gh api "repos/$repo/actions/runs/$notes" --jq '
-            select(.path == ".github/workflows/build.yml" and .head_branch == "main" and
-              .head_repository.full_name == "iamnalinor/hse-lecture-notes" and
-              .conclusion == "success") | .head_sha')"
-          [[ "$notes_sha" =~ ^[0-9a-f]{40}$ ]] ||
-            { echo "::error::Notes run $notes is not a successful Build notes run from main"; exit 1; }
-          # Code and notes always come from the same commit, for manual runs as well.
-          if [[ "$notes_sha" != "$EVENT_SOURCE" ]]; then
-            echo "::error::Notes run $notes built $notes_sha, not the checkout $EVENT_SOURCE"
-            exit 1
-          fi
-          {
-            echo "sha=$EVENT_SOURCE"
-            echo "notes_run=$notes"
-            echo "notes_sha=$notes_sha"
-          } >> "$GITHUB_OUTPUT"
-
       - uses: actions/checkout@v7
         with:
-          ref: ${{ steps.source.outputs.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           filter: blob:none
           persist-credentials: false
       - name: Confirm actual checkout
         env:
-          EXPECTED_SOURCE: ${{ steps.source.outputs.sha }}
+          EXPECTED_SOURCE: ${{ github.sha }}
         run: |
           actual="$(git rev-parse HEAD)"
           [[ "$actual" == "$EXPECTED_SOURCE" ]] ||
@@ -105,14 +61,10 @@ jobs:
         with:
           name: site-data
           path: web/public/data
-          run-id: ${{ steps.source.outputs.notes_run }}
-          github-token: ${{ github.token }}
       - uses: actions/download-artifact@v8
         with:
           name: pdf
           path: web/public/pdf
-          run-id: ${{ steps.source.outputs.notes_run }}
-          github-token: ${{ github.token }}
 
       - name: Check notes inputs and remove their review pages
         run: |
@@ -125,8 +77,8 @@ jobs:
 
       - name: Record actual source and workflow coordinates
         env:
-          NOTES_RUN: ${{ steps.source.outputs.notes_run }}
-          NOTES_SHA: ${{ steps.source.outputs.notes_sha }}
+          NOTES_RUN: ${{ github.run_id }}
+          NOTES_SHA: ${{ github.sha }}
         run: bun scripts/frontend-integrity/write-build-info.ts "$RUNNER_TEMP/build-info.json" "$RUNNER_TEMP/better-judge.json"
 
       - name: Build
@@ -199,6 +151,11 @@ jobs:
   deploy:
     name: Deploy
     needs: [build, seal]
+    # Verification may run while building. Serialize the live switch and smoke test.
+    concurrency:
+      group: pages
+      queue: max
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -212,7 +169,7 @@ jobs:
       - name: Confirm the build still targets main
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE: ${{ needs.build.outputs.source }}
+          SOURCE: ${{ github.sha }}
         run: |
           current="$(gh api repos/iamnalinor/hse-lecture-notes/git/ref/heads/main --jq .object.sha)"
           [[ "$SOURCE" == "$current" ]] ||

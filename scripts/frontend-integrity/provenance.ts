@@ -152,7 +152,9 @@ export async function verifyAttestation(
 		new Response(gh.stdout).text(),
 		new Response(gh.stderr).text(),
 	]);
-	if (exit !== 0) throw new Error(`${operation} — ${cliFailure(stderr, exit)}`);
+	if (exit !== 0) {
+		throw new Error(`${operation} at ${commit} via ${workflow} — ${cliFailure(stderr, exit)}`);
+	}
 	try {
 		const records: unknown = JSON.parse(stdout);
 		if (!Array.isArray(records) || records.length === 0) throw new Error();
