@@ -493,7 +493,7 @@ describe("HSE adapter", () => {
     expect(isProviderError(error)).toBe(true);
     expect(error).toMatchObject({
       message:
-        "protocol (Безопасная диагностика ошибки недоступна on http://localhost:8080/hse/ by hse-catalog)",
+        "protocol (No safe diagnostic details available on http://localhost:8080/hse/ by hse-catalog)",
       uiDiagnostic:
         "Connection reset by peer · SID=[скрыто] on http://localhost:8080/hse/ by hse-catalog",
       requestDiagnostic: {
@@ -668,7 +668,7 @@ test.each([
   { failure: { status: 429 }, detail: "HTTP 429", kind: "rateLimited" },
   { failure: { status: 502 }, detail: "HTTP 502" },
   { failure: new TypeError("Failed to fetch"), detail: "Failed to fetch" },
-  { failure: new Error(user.login), detail: "Безопасная диагностика ошибки недоступна" },
+  { failure: new Error(user.login), detail: "No safe diagnostic details available" },
 ])(
   "reports a safe reason when published results fail ($detail)",
   async ({ failure, detail, kind = "protocol" }) => {

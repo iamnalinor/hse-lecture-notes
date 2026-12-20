@@ -144,7 +144,7 @@ def test_bank_builds(demo: Path):
             "    text: |-\n      Что такое матрица?\n      :::",
             "stray ::: line",
         ),
-        ("Что такое матрица?", "Что такое # матрица?", "« #» in an unquoted string"),
+        ("Что такое матрица?", "Что такое # матрица?", "` #` in an unquoted string"),
         (
             "refs: [thm:lec01:assoc]\n",
             "refs: [def:lec01:matrix]\n",

@@ -28,15 +28,15 @@ const BROWSER_MESSAGE = new Set([
 
 const browserCode = (error: unknown): string => {
   if (error instanceof DOMException && error.name === "AbortError") {
-    return "AbortError: запрос отменен";
+    return "AbortError: request aborted";
   }
   if (error instanceof DOMException && error.name === "TimeoutError") {
-    return "TimeoutError: истекло время ожидания запроса";
+    return "TimeoutError: request timed out";
   }
   if (error instanceof TypeError && BROWSER_MESSAGE.has(error.message)) {
     return error.message;
   }
-  return "Безопасная диагностика ошибки недоступна";
+  return "No safe diagnostic details available";
 };
 
 export const transportCode = (error: unknown): string => {

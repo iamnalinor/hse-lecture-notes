@@ -29,7 +29,7 @@ const browserReason = (error: unknown): string => {
   const thrownText = typeof error === "string" ? error : "";
   const message = error instanceof Error ? error.message : thrownText;
   const details = [name, message].filter((part) => part.trim() !== "").join(" · ");
-  return details === "" ? "Браузер не сообщил причину" : redactCredentialFields(details);
+  return details === "" ? "The browser reported no reason" : redactCredentialFields(details);
 };
 
 export const writeClipboard = async (text: string): Promise<null | string> => {
@@ -37,7 +37,7 @@ export const writeClipboard = async (text: string): Promise<null | string> => {
     const browser: { readonly clipboard?: Partial<Clipboard> } = globalThis.navigator;
     const { clipboard } = browser;
     if (typeof clipboard?.writeText !== "function") {
-      return "API буфера обмена недоступен";
+      return "Clipboard API unavailable";
     }
     await clipboard.writeText(text);
     return null;

@@ -6,7 +6,7 @@ React 19 + Vite + TypeScript, Tailwind v4, React Router, TanStack Query, KaTeX. 
 ```bash
 cd web
 bun install
-bun data:pull        # site-data и PDF из последнего успешного «Build notes» на main → public/ (нужен gh)
+bun data:pull        # site-data и PDF из последнего успешного «Pages» на main → public/ (нужен gh)
 bun run assets:curl  # копирует штатные libcurl.mjs, libcurl.wasm и LICENSE (LGPLv3, см. ../NOTICE) в public/bj/curl/
 bun dev              # http://localhost:5173
 bun run lint:low-memory # полный lint с ограниченным heap Node для тесного dev-окружения
@@ -57,7 +57,9 @@ bun add --exact /tmp/better-judge.tgz
 
 Все браузерные сценарии по умолчанию запускаются в Chromium и WebKit, включая предпросмотр сборки и стенд eJudge. Проверки файлов сборки (`*.node.spec.ts`) выполняются один раз. Проверки постоянной полосы прокрутки (`*.chromium.spec.ts`) требуют флагов Chromium. Браузерные тесты проходят настоящий UI и проверяют отправку вопроса по HTTP, поток NDJSON и отдельную команду остановки с управляемыми заглушками внешних сервисов. Каталог, индекс, макросы и учебный план приходят из явных HTTP-фикстур: локальные сгенерированные данные не используются, предварительная сборка конспектов не нужна. Они не доказывают работу production Turnstile/Telegram/OpenAI; работу с OpenAI отдельно проверяют opt-in live-тесты backend.
 
-Production-сборка получает `VITE_CHAT_API_URL`, `VITE_TURNSTILE_SITE_KEY`, `VITE_TELEGRAM_CLIENT_ID` из GitHub Actions repository variables. Workflow не содержит запасных значений; `scripts/validate-chat-config.ts` проверяет наличие настроек. Локально значения задаются окружением или игнорируемым env-файлом.
+Production-сборка и превью в PR берут `VITE_CHAT_API_URL`, `VITE_TURNSTILE_SITE_KEY`, `VITE_TELEGRAM_CLIENT_ID` из закоммиченного `deploy.env`, а не из настроек репозитория: всё, что попадает в бандл и CSP, должно приходить из коммита. `scripts/validate-chat-config.ts` проверяет, что файл загружен. Локально значения задаются окружением или игнорируемым env-файлом.
+
+Сторонние скрипты `gtag.js` и `telegram-login.js` лежат копиями в `public/vendor/` и отдаются с origin сайта: оба файла входят в `SHA256SUMS`. При сборке Vite вычисляет SHA-384 обеих копий. Браузер сверяет их через `integrity` перед выполнением. Аналитика загружается в свободное время после загрузки страницы, Telegram — при открытии чата. Единственный внешний источник в `script-src` — `https://challenges.cloudflare.com` для Turnstile. Обновляет их `scripts/sync-vendor.ts`. Еженедельный workflow `sync-vendor.yml` открывает PR с диффом, сборка ничего не скачивает. Копия `telegram-login.js` пропатчена: иначе она брала бы адрес OAuth из своего URL (`scripts/vendor-patches.ts`). `gtag.js` отличается почти при каждом скачивании, потому что Google вшивает в него список экспериментов.
 
 Для локальной проверки `/legal` нужны реальные данные сборки в `public/data`. Сборка включает каталог и страницы документов в sitemap, Markdown и `llms.txt`, а тексты документов — в офлайн-пакет с `kind: "legal"`.
 
@@ -116,7 +118,7 @@ Google Analytics (GA4) вставляет плагин в `vite.config.ts` то�
 
 ## Деплой
 
-`.github/workflows/pages.yml`: после успешного «Build notes» на `main` берет его артефакты `site-data` и `pdf`, собирает сайт с `BASE_PATH=/<repo>/` и публикует на GitHub Pages. Проверки фронта — `.github/workflows/web.yml`.
+`.github/workflows/pages.yml`: при пуше в `main` запускает сборку и проверку конспектов через `notes.yml`, берет артефакты этого же запуска `site-data` и `pdf`, собирает сайт с `BASE_PATH=/<repo>/` и публикует на GitHub Pages. Проверки фронта — `.github/workflows/web.yml`.
 
 ### Прямые ссылки на Pages
 
@@ -134,3 +136,7 @@ Google Analytics (GA4) вставляет плагин в `vite.config.ts` то�
 **Переименованные лекции.** Slug в `week_id` меняют, когда он перестал описывать лекцию (`context/markup.md` §1). Если старый адрес свободен, Pages отдает `404.html` (статус 404, поисковики видят 404), а роутер перенаправляет на лекцию с тем же номером: страницу — `features/lecture/page.tsx` (`resolveLecture`), PDF `/pdf/<course>_<week_id>.pdf` — маршрут `pdf/:file` (`LegacyPdfRedirect`, `location.replace` на текущий файл). Вкладка, открытая на старой версии сайта, ведет по старым `week_id` к удаленным файлам, пока не примет обновление: `RouteError` в этом случае показывает кнопку «Обновить» (тот же `applyUpdate`, что у баннера).
 
 Service worker проверяет HTML страницы по хешу из `offline-manifest.json` и кэширует его при открытии. Если офлайн есть только данные документа, приложение запускается из `shell.html`. Смоук-тест `pages.yml` проверяет, что `/algebra/theory/` отдает копию с `<title>Алгебра: теория`, а `/calculus/program/` — с `<title>План учебной дисциплины: математический анализ`, а не `404.html`.
+
+### Обновление сторонних скриптов
+
+Для `sync-vendor.yml` разрешите GitHub Actions создавать pull request в настройках репозитория. Дополнительный секрет не нужен. С правом `actions: write` бот запускает `web.yml` и `build.yml` на ветке `bot/sync_vendor` через `workflow_dispatch`. При ручных коммитах или когда открытый PR больше не нужен, бот оставляет ветку и PR без изменений и просит проверить их вручную. До восстановления работы повторные сбои каждой автоматизации собираются в одной задаче GitHub.

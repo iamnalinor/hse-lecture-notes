@@ -1,3 +1,4 @@
+// Better Judge recognizes this exact placeholder when it redacts a diagnostic a second time.
 const REDACTED = "[скрыто]";
 const CREDENTIAL_FIELDS = new Set([
   "password",

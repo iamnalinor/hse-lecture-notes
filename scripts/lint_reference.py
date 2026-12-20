@@ -41,12 +41,12 @@ def _check_theory_heading(rep: Report, rel: str, block: Node, lecture: int | Non
         return None
     m = THEORY_HEADING.match(title)
     if not m:
-        rep.err(rel, f"theory heading «{title}»: expected «N. Тема» with N the lecture number")
+        rep.err(rel, f"theory heading `{title}`: expected `N. Тема` with N the lecture number")
         return lecture
     if len(title) > THEORY_HEADING_MAX:
         rep.err(
             rel,
-            f"heading «{title}» is longer than {THEORY_HEADING_MAX} characters: a topic, not the lecture outline",
+            f"heading `{title}` is longer than {THEORY_HEADING_MAX} characters: a topic, not the lecture outline",
         )
     return int(m.group(1))
 
@@ -67,19 +67,19 @@ def _check_theory_block(
         rep.err(rel, f"ref={ref} not found in the course notes")
     m = re.search(r":lec(\d+):", ref)
     if m and lecture is not None and int(m.group(1)) != lecture:
-        rep.err(rel, f"ref={ref} from lecture {int(m.group(1))} is in section «{lecture}. …»")
+        rep.err(rel, f"ref={ref} from lecture {int(m.group(1))} is in section `{lecture}. …`")
     status = attrs.get("status")
     if status is not None and status not in THEORY_STATUSES:
-        allowed = ", ".join(f"«{x}»" for x in THEORY_STATUSES)
+        allowed = ", ".join(f"`{x}`" for x in THEORY_STATUSES)
         rep.err(
             rel,
-            f"{ref}: status=«{status}»: proved in the lecture means no status=, otherwise one of: {allowed}",
+            f"{ref}: status=`{status}`: proved in the lecture means no status=, otherwise one of: {allowed}",
         )
     if "definition" in classes:
         first = block["c"][1][0] if block["c"][1] else None
         inl = first["c"] if first and first["t"] in ("Para", "Plain") else []
         if not inl or inl[0]["t"] != "Strong":
-            rep.err(rel, f"{ref}: a definition starts with the term in bold: «**Термин** — …»")
+            rep.err(rel, f"{ref}: a definition starts with the term in bold: `**Термин** — …`")
 
 
 def lint_theory(path: Path, rel: str, labels: Labels, rep: Report) -> None:
@@ -160,7 +160,7 @@ def _check_program_meta_words(rep: Report, rel: str, blocks: list[Node]) -> None
         for mm in PROGRAM_META_WORDS.finditer(without_math(text)):
             rep.err(
                 rel,
-                f"«{mm.group(0)}»: the program page has only facts, no source remarks "
+                f"`{mm.group(0)}`: the program page has only facts, no source remarks "
                 "or comments about the program itself (context/prompts/program.md)",
             )
 
@@ -168,15 +168,15 @@ def _check_program_meta_words(rep: Report, rel: str, blocks: list[Node]) -> None
 def _check_program_outline(rep: Report, rel: str, blocks: list[Node]) -> None:
     h1 = headings(blocks, 1)
     if not h1 or h1[0] != PROGRAM_FIRST:
-        rep.err(rel, f"the first section is «# {PROGRAM_FIRST}»")
+        rep.err(rel, f"the first section is `# {PROGRAM_FIRST}`")
     else:
         first = next(i for i, b in enumerate(blocks) if is_h1(b))
         nxt = next((b for b in blocks[first + 1 :] if b["t"] != "Para" or text_of_block(b).strip()), None)
         if nxt is None or nxt["t"] != "Table":
-            rep.err(rel, f"section «# {PROGRAM_FIRST}» is the course summary table right under the heading")
+            rep.err(rel, f"section `# {PROGRAM_FIRST}` is the course summary table right under the heading")
     tail = h1[-2:] if h1 and h1[-1] == PROGRAM_SOURCES else h1[-1:]
     if not tail or tail[0] != PROGRAM_LAST:
-        rep.err(rel, f"the last section is «# {PROGRAM_LAST}» (only «# {PROGRAM_SOURCES}» may follow it)")
+        rep.err(rel, f"the last section is `# {PROGRAM_LAST}` (only `# {PROGRAM_SOURCES}` may follow it)")
 
 
 def _check_program_links(rep: Report, rel: str, blocks: list[Node]) -> None:
@@ -187,10 +187,10 @@ def _check_program_links(rep: Report, rel: str, blocks: list[Node]) -> None:
         elif section not in (PROGRAM_FIRST, PROGRAM_SOURCES) and any(n["t"] == "Link" for n in iter_nodes(b)):
             rep.err(
                 rel,
-                f"link in section «{section}»: source links belong only in «# {PROGRAM_SOURCES}» at the end",
+                f"link in section `{section}`: source links belong only in `# {PROGRAM_SOURCES}` at the end",
             )
         elif section == PROGRAM_SOURCES and b["t"] != "BulletList":
-            rep.err(rel, f"«# {PROGRAM_SOURCES}» is only a list of links, one line per source")
+            rep.err(rel, f"`# {PROGRAM_SOURCES}` is only a list of links, one line per source")
 
 
 def lint_program(path: Path, rel: str, cfg: dict[str, Any], labels: Labels, rep: Report) -> None:

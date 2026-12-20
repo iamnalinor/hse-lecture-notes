@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { TurnstileHooks } from "#web/api/chat/widgets.ts";
 
-import { TelegramLoginCancelled } from "#web/api/chat/abort.ts";
+import { TelegramConnectionError, TelegramLoginCancelled } from "#web/api/chat/abort.ts";
 import { BrowserVerificationError, describeAllowanceError } from "#web/api/chat/access.ts";
 import { ensureChatAllowance, loginViaTelegram } from "#web/api/chat/client.ts";
 import {
@@ -193,6 +193,9 @@ const useLoginCheck = (deps: LoginDeps) => {
 };
 
 const describeLoginError = (error: unknown): string => {
+  if (error instanceof TelegramConnectionError) {
+    return "Не удалось подключиться к Telegram. Попробуйте открыть страницу во внешнем браузере.";
+  }
   if (error instanceof BrowserVerificationError) {
     return error.message;
   }
@@ -237,13 +240,17 @@ export const useTelegramAuthActions = (deps: LoginDeps) => {
     [checkingLogin, checkLogin, deps, isLoginBusy],
   );
 
+  const loadError =
+    deps.telegramSdk === "failed"
+      ? "Telegram не загрузился. Повторите попытку или откройте страницу во внешнем браузере."
+      : null;
   return {
     ...verification,
     isLoginBusy: isLoginBusy || checkingLogin || deps.telegramSdk === "loading",
     loginError:
       attempt?.status === "failed" && attempt.token === readStoredAuth().sessionToken
         ? attempt.message
-        : null,
+        : loadError,
     telegramLoadFailed: deps.telegramSdk === "failed",
     login,
   };

@@ -36,7 +36,7 @@ afterEach(() => {
 
 it("clears a failed local run when leaving the workspace", () => {
   const sink = attach();
-  emit({ message: "Не удалось загрузить ресурс локального запуска. HTTP 404", source: "runner" });
+  emit({ message: "Failed to load local runner asset. HTTP 404", source: "runner" });
   expect(sink.mock.lastCall?.[0]?.textContent).toContain("HTTP 404");
 
   emit({ source: "runner" });
@@ -45,7 +45,7 @@ it("clears a failed local run when leaving the workspace", () => {
 
 it("keeps a page resource failure when only the local run is cleared", () => {
   const sink = attach();
-  emit("Не удалось загрузить «/assets/index.css».");
+  emit("Failed to load «/assets/index.css».");
   emit({ source: "runner" });
   expect(sink.mock.lastCall?.[0]?.textContent).toContain("/assets/index.css");
 });
@@ -59,7 +59,7 @@ it("leaves one reload on a static lecture whose script failed", () => {
   reader.append(link);
   document.body.append(reader);
 
-  emit("Не удалось загрузить «/assets/index.js».");
+  emit("Failed to load «/assets/index.js».");
 
   expect(document.querySelector("[data-resource-notice]")).not.toBeNull();
   expect(reader.querySelector("a")).toBeNull();
@@ -83,5 +83,5 @@ it("explains WebKit's integrity failure without guessing a file name", () => {
   const event = new Event("vite:preloadError");
   Object.assign(event, { payload: new TypeError("Cannot load script due to integrity mismatch") });
   globalThis.dispatchEvent(event);
-  expect(sink.mock.lastCall?.[0]?.textContent).toContain("не прошел проверку целостности");
+  expect(sink.mock.lastCall?.[0]?.textContent).toContain("Dynamic module integrity check failed");
 });

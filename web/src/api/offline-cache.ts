@@ -59,7 +59,7 @@ const fetchFile = async (path: string, background: BackgroundOptions | undefined
       : { headers: { [BACKGROUND_HEADER]: "1" }, priority: "low", signal: background.signal },
   );
   if (!response.ok) {
-    throw new Error(`Не удалось скачать ${path}: ${String(response.status)}`);
+    throw new Error(`Failed to download ${path}: HTTP ${String(response.status)}`);
   }
   await response.arrayBuffer();
 };

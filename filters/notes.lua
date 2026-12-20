@@ -201,7 +201,7 @@ end
 local function record_label(id, entry)
   if id == nil or id == '' then return end
   if S.labels[id] then
-    err('метка ' .. id .. ' встречается дважды')
+    err('duplicate label ' .. id)
     return
   end
   entry.id = id
@@ -313,7 +313,7 @@ local function resolve_cite(cite)
     local id = c.id
     local entry, same = lookup(id)
     if not entry then
-      if S.mode == 'render' then err('неизвестная ссылка @' .. id) end
+      if S.mode == 'render' then err('unknown reference @' .. id) end
       out:insert(pandoc.Strong { pandoc.Str('??' .. id) })
     else
       local suppress = c.mode == 'SuppressAuthor'
@@ -464,7 +464,7 @@ local function render_theory_block(div)
   local ref = div.attributes['ref']
   local entry = lookup(ref)
   if not entry then
-    err('теория курса: неизвестная ссылка ref=' .. ref)
+    err('course theory: unknown reference ref=' .. ref)
     return div
   end
   local t = block_type(div) or entry.type
@@ -577,7 +577,7 @@ local function render(doc)
         local tag = div.attributes['tag']
         local parts = header_parts({ tag = tag, title = div.attributes['title'] })
         if tag and tag ~= '' and not TAGS[tag] then
-          err('неизвестная пометка замечания: ' .. tag)
+          err('unknown remark tag: ' .. tag)
         end
         return render_box(div, t, number, parts)
       end
@@ -818,7 +818,7 @@ function Pandoc(doc)
         labels = labels, label_order = S.label_order,
       })
     end
-    if #errors > 0 then error('notes.lua: ' .. #errors .. ' ошибок') end
+    if #errors > 0 then error('notes.lua: ' .. #errors .. ' errors') end
     return doc
   end
 
@@ -855,7 +855,7 @@ function Pandoc(doc)
   end
 
   if #errors > 0 then
-    error('notes.lua: ' .. #errors .. ' ошибок, см. выше')
+    error('notes.lua: ' .. #errors .. ' errors, see above')
   end
   return doc
 end

@@ -69,7 +69,7 @@ def check_sections(rep: Report, rel: str, blocks: list[Node], has_practice: bool
     names = [s[0] for s in sections]
     for r in required:
         if r not in names:
-            rep.err(rel, f"no section «# {r}»")
+            rep.err(rel, f"no section `# {r}`")
     order = [n for n in names if n in required]
     if order != [r for r in required if r in names]:
         rep.err(rel, f"sections are not in skeleton order: {order}")
@@ -77,7 +77,7 @@ def check_sections(rep: Report, rel: str, blocks: list[Node], has_practice: bool
         if gone in names:
             rep.err(
                 rel,
-                f"section «# {gone}» is gone: search finds terms, readers check themselves with the «Практика» problems",
+                f"section `# {gone}` is gone: search finds terms, readers check themselves with the `Практика` problems",
             )
     sec = dict(sections)
 
@@ -90,7 +90,7 @@ def check_sections(rep: Report, rel: str, blocks: list[Node], has_practice: bool
         lists = [b for b in sec["После прочтения ты сможешь"] if b["t"] in ("BulletList", "OrderedList")]
         skills = len(lists[0]["c"] if lists[0]["t"] == "BulletList" else lists[0]["c"][1]) if lists else 0
         if skills == 0:
-            rep.err(rel, "«После прочтения ты сможешь» needs a list of skills")
+            rep.err(rel, "`После прочтения ты сможешь` needs a list of skills")
     return sec
 
 
@@ -209,7 +209,7 @@ def _inline_tokens(x: Any) -> list[tuple[str, Any]]:
 
 
 def _sentences(inlines: Any) -> list[tuple[bool, list[str]]]:
-    """Split inlines into sentences; return (has «ниже», cited labels) per sentence.
+    """Split inlines into sentences; return (has `ниже`, cited labels) per sentence.
 
     Sentences end at a Str token ending in . ! ? so dots inside math (separate Math nodes) never split.
     """
@@ -281,7 +281,7 @@ def check_forward_refs(rep: Report, rel: str, blocks: list[Node], lec_nn: str | 
                     rep.err(
                         rel,
                         f"reference @{label} inside a proof points to a statement further down: "
-                        "name it in the same sentence with the word «ниже» or reorder",
+                        "name it in the same sentence with the word `ниже` or reorder",
                     )
 
 

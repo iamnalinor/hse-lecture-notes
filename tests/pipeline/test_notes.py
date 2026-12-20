@@ -225,7 +225,7 @@ def test_unresolved_ref_fails(demo: Path):
     )
     res = build(demo, "--no-pdf")
     assert res.returncode != 0
-    assert "неизвестная ссылка @def:lec01:nope" in res.stderr
+    assert "unknown reference @def:lec01:nope" in res.stderr
 
 
 def test_duplicate_label_fails(demo: Path):

@@ -2,7 +2,7 @@
 
 Cloudflare Workers Free backend for the AI study assistant on `hse.nalinor.dev`.
 
-Address: `https://hse-api.nalinor.dev` (custom domain in the `nalinor.dev` zone, `routes` in `wrangler.jsonc`); the site gets it from the `VITE_CHAT_API_URL` repository variable. The Worker serves the API exclusively on its custom domain.
+Address: `https://hse-api.nalinor.dev` (custom domain in the `nalinor.dev` zone, `routes` in `wrangler.jsonc`); the site gets it from `VITE_CHAT_API_URL` in the committed `web/deploy.env`. The Worker serves the API exclusively on its custom domain.
 
 ## Architecture
 
@@ -225,3 +225,9 @@ bunx wrangler vectorize list-metadata-index hse-course-blocks
 ```
 
 After the metadata indexes are ready, apply D1 migrations and run `uv run python scripts/export_search_index.py --sync-remote` from the repository root. D1 and FTS cover the full corpus. The sync log reports how many blocks are intentionally full-text only in `fts_only_blocks` and how many eligible vectors exceed the budget in `vectorize_omitted`. To require semantic coverage of every eligible block, run `uv run python scripts/export_search_index.py --dry-run --fail-on-vectorize-overflow`. The exporter reconciles the dedicated Vectorize index against the highest-priority 4,800 block IDs and waits for each mutation to be processed. Run one sync at a time. If a run fails, rerun the same command. After a successful main-branch notes build, Pages and the Sync chat search index workflow run independently. A failed index sync can be rerun without republishing the notes. The sync uses the newest successful main build and shares a queued D1 writer lock with the Worker deployment.
+
+## Frontend verification cron
+
+The five-minute Worker cron dispatches the verification workflow on `main` unless a run is already waiting. Install `FRONTEND_VERIFY_GITHUB_TOKEN` on `hse-lecture-notes-api` as a fine-grained GitHub token restricted to this repository with Actions read and write. Confirm that a run named `Verify frontend deployment (Worker)` completes successfully. Rotate the token before expiry and confirm another successful Worker run.
+
+Filter Workers Logs by `frontend_verify_dispatch` to see each failed attempt, including missing credentials and GitHub HTTP errors. The cron does not use D1.

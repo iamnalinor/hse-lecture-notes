@@ -1,4 +1,5 @@
 import { github, hln, pagesWorkflow, sha, type BetterJudge } from "./provenance.ts";
+import { IntegrityMismatch } from "./site-fetch.ts";
 
 export const origin = "https://hse.nalinor.dev";
 const api = `/repos/${hln}`;
@@ -6,14 +7,15 @@ const api = `/repos/${hln}`;
 export function confirmCname(aliases: string[]) {
   const expected = "iamnalinor.github.io";
   if (aliases.length !== 1 || aliases[0]?.toLowerCase().replace(/\.$/u, "") !== expected) {
-    throw new Error(
-      `Проверка CNAME hse.nalinor.dev — DNS не вернул единственный алиас ${expected}`,
+    throw new IntegrityMismatch(
+      `CNAME check for hse.nalinor.dev — expected exactly one DNS alias pointing to ${expected}`,
     );
   }
   return expected;
 }
 
 export type Release = {
+  previousId?: number | undefined;
   id: number;
   run: number;
   attempt: number;
@@ -50,15 +52,15 @@ export type BuildInfo = {
 
 const positive = (id: number) => Number.isSafeInteger(id) && id > 0;
 const unavailable = (reason: string): never => {
-  throw new Error(`Проверка GitHub Pages — актуальность не подтверждена: ${reason}`);
+  throw new Error(`GitHub Pages check — deployment freshness not confirmed: ${reason}`);
 };
 
 export async function activeRelease(): Promise<Release> {
   const deployments = await github<Deployment[]>(
     `${api}/deployments?environment=github-pages&per_page=20`,
   );
-  for (const deployment of deployments) {
-    if (!positive(deployment.id)) return unavailable("некорректный ID деплоя");
+  for (const [index, deployment] of deployments.entries()) {
+    if (!positive(deployment.id)) return unavailable("invalid deployment ID");
     const [status] = await github<Status[]>(
       `${api}/deployments/${deployment.id}/statuses?per_page=1`,
     );
@@ -77,12 +79,12 @@ export async function activeRelease(): Promise<Release> {
       !Number.isFinite(Date.parse(status.created_at))
     ) {
       return unavailable(
-        `не удалось связать успешный деплой ${deployment.id} с доверенным workflow`,
+        `could not link successful deployment ${deployment.id} to the trusted workflow`,
       );
     }
     const runId = Number(match[1]);
     const jobId = Number(match[2]);
-    if (!positive(runId) || !positive(jobId)) return unavailable("некорректная ссылка на запуск");
+    if (!positive(runId) || !positive(jobId)) return unavailable("invalid workflow run URL");
     const job = await github<Job>(`${api}/actions/jobs/${jobId}`);
     if (
       job.id !== jobId ||
@@ -92,7 +94,7 @@ export async function activeRelease(): Promise<Release> {
       job.conclusion !== "success" ||
       job.head_sha !== deployment.sha
     ) {
-      return unavailable(`параметры job ${jobId} не совпадают с деплоем ${deployment.id}`);
+      return unavailable(`job ${jobId} does not match deployment ${deployment.id}`);
     }
     const run = await github<Run>(`${api}/actions/runs/${runId}/attempts/${job.run_attempt}`);
     if (
@@ -104,19 +106,22 @@ export async function activeRelease(): Promise<Release> {
       run.conclusion !== "success"
     ) {
       return unavailable(
-        `workflow или результат запуска ${runId}, попытка ${job.run_attempt}, не совпал`,
+        `unexpected workflow or result for run ${runId}, attempt ${job.run_attempt}`,
       );
     }
 
     return {
       id: deployment.id,
+      // Only accept cached evidence for the immediately preceding deployment.
+      // An intervening failed deploy means we have no reliable shortcut.
+      previousId: deployments[index + 1]?.id,
       run: runId,
       attempt: job.run_attempt,
       workflowSha: deployment.sha,
       utc: new Date(status.created_at).toISOString(),
     };
   }
-  return unavailable("в GitHub отсутствует подтверждённый успешный деплой");
+  return unavailable("no confirmed successful deployment on GitHub");
 }
 
 export function confirmBuildInfo(info: BuildInfo, release: Release) {
@@ -128,7 +133,7 @@ export function confirmBuildInfo(info: BuildInfo, release: Release) {
     !sha.test(info.notesSha) ||
     !positive(info.notesRun)
   ) {
-    return unavailable("метаданные сборки не совпадают с деплоем GitHub");
+    return unavailable("build metadata does not match the GitHub deployment");
   }
 }
 
@@ -142,7 +147,7 @@ export async function verifyPagesSettings() {
     settings.build_type !== "workflow"
   ) {
     throw new Error(
-      "Проверка настроек Pages — ожидались hse.nalinor.dev, обязательный HTTPS и сборка Actions",
+      "Pages settings — expected hse.nalinor.dev, enforced HTTPS and an Actions build",
     );
   }
 }

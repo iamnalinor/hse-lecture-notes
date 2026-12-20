@@ -2,13 +2,13 @@
 
 Lecture notes for HSE Faculty of Computer Science, Software Engineering (ПИ ФКН ВШЭ), 2026/27: algebra, calculus, discrete mathematics, algorithms and algorithmic languages (АиАЯ). Pandoc Markdown → PDF (xelatex) and HTML data for the site. The notes, the course rules and all user-facing text are in Russian.
 
-**Before any work, read `context/README.md` and `context/process.md`.** They say what else to read for your task. Rules for text and design live in `context/style/` and do not depend on which skills are installed in the session (originals: `./scripts/fetch_skills.sh`). Layout:
+**Before any work, read `context/README.md` and `context/process.md`.** They say what else to read for your task. Rules for text and design live in `context/style/` and do not depend on which skills are installed in the session (originals: `./scripts/fetch-skills.sh`). Layout:
 
 - rules and per-course context: `context/` (`context/courses/<course>.md` is the source of truth for plan, sources and status of a course);
 - lecture notes: `notes/<course>/<week_id>.md`; notes outside the course catalog (no link from the catalog or home page): `extra/<course>/<week_id>.md`; course theory: `theory/<course>.md`;
 - KR and colloquium preparation: `prep/<course>/krN.md`, `colloqN.md` (ticket bank: `colloqN-bank.yaml`);
 - course program page (ПУД): `program/<course>.md`;
-- pipeline: `filters/notes.lua` (numbering, blocks, references), `templates/` (LaTeX style, templates, macros), `scripts/` (build, lint); CI: `.github/workflows/build.yml`.
+- pipeline: `filters/notes.lua` (numbering, blocks, references), `templates/` (LaTeX style, templates, macros), `scripts/` (build, lint); CI: `.github/workflows/notes.yml` shared by PR previews and Pages deployments.
 
 `build/`, `.cache/` and `sources/` are not committed.
 
@@ -24,7 +24,7 @@ uv run ty check                 # Python types (scripts/, tests/)
 
 ## Language
 
-Use English for all code: identifiers, comments, docstrings, and messages only developers read (logs, internal errors, output of scripts and CI checks). Keep comments and docstrings where a constraint or contract needs explanation. Preserve the language of user-facing text (the site, the chat, error messages shown to users, release notes, the PR preview comment) and test data. Commit messages and PR titles are always in English.
+Use English for all code: identifiers, comments, docstrings, and messages only developers read (logs, internal errors, output of scripts and CI checks). Keep comments and docstrings where a constraint or contract needs explanation. Preserve the language of user-facing text (the site, the chat, error messages shown to users, release notes, the PR preview comment) and test data. Commit messages and PR titles are always in English. Write PR descriptions in Russian, including automated ones. Describe the observable behavior before and after the change and who it affects, or explicitly state that behavior is unchanged. See `context/process.md` for the language rules.
 
 ## Codebase ownership
 
@@ -43,14 +43,16 @@ Limits: a change must be verifiable (linter, tests, build, see `context/process.
 7. A `gh` token without the `workflow` scope cannot push changes to `.github/workflows/`. Grant it with `gh auth refresh -h github.com -s workflow`; the owner confirms the code at `https://github.com/login/device`.
 8. Telegram (MCP) is the usual channel for materials from the owner: `get_file`, then `curl` the link (valid for 15 minutes). Material files go under `sources/<course>/` (layout: `sources/README.md`); record their origin in `context/courses/<course>.md` right away.
 
-## HSE legal documents
-
-They live in `legal/`. The registry is `legal/manifest.yaml`, revisions and checksums are in `legal/lock.json`. Check the sources with `uv run python scripts/sync_legal.py --check`, update with `--update`. On Mondays `.github/workflows/sync-legal.yml` checks HSE and opens a PR if something changed; this needs permission to create PRs from GitHub Actions in the repository. If GitHub asks to approve check runs on a bot PR, a member with write access can start them.
-
 ## Site (`web/`)
 
-The frontend is React + Vite + Bun. Read `web/README.md`. After any change in `web/`, run `bun run lint` (from `web/`): it is the single entry point and fixes formatting and sorting itself. Do not weaken linter rules, fix the code; a rule may be disabled only with a stated reason. Tests: `bun run test`. Deploy: `.github/workflows/pages.yml` on every push to `main` (after "Build notes"); check the status with `gh run list --workflow Pages`.
+The frontend is React + Vite + Bun. Read `web/README.md`. After any change in `web/`, run `bun run lint` (from `web/`): it is the single entry point and fixes formatting and sorting itself. Do not weaken linter rules, fix the code; a rule may be disabled only with a stated reason. Tests: `bun run test`. Deploy: `.github/workflows/pages.yml` on every push to `main` (includes the notes build); check the status with `gh run list --workflow Pages`.
+
+## Code review
+
+Always use `superpowers:requesting-code-review` and its `code-reviewer.md` template for every code review, including repeat reviews, regardless of the reviewer model. For a full PR review, cover the entire diff from the merge base with the target branch to the current head. Verify each finding against the current code before acting on it. See `context/process.md` П5.
 
 ## Git
 
 Merge PRs into `main` only with a squash merge. Work in your own branch; `main` changes only through a PR. Before a PR, run the checks from `context/process.md` П7. Failed CI checks on a PR (including "Site preview") are investigated and fixed, not ignored.
+
+Use kebab-case for multiword file and directory names across the repo. Keep Python names in snake_case and preserve content IDs, migration names and tool-required filenames. Keep tests outside production code and prefer end-to-end scenarios for scripts (see `context/process.md`).

@@ -54,22 +54,13 @@ test.beforeEach(async ({ page }) => {
   if (!hasData) {
     await mockSiteData(page);
   }
-  await page.route("https://www.googletagmanager.com/gtag/js?*", async (route) => {
-    await route.fulfill({
-      contentType: "text/javascript",
-      body: 'void fetch("https://www.google-analytics.com/g/collect")',
-    });
-  });
-  await page.route("https://www.google-analytics.com/g/collect", async (route) => {
+  await page.route("https://www.google-analytics.com/g/collect?*", async (route) => {
     await route.fulfill({ headers: { "Access-Control-Allow-Origin": "*" }, body: "" });
   });
 });
 
 test("home, Analytics and chat widgets load under CSP", async ({ page }) => {
   const violations = await observe(page);
-  await page.route("https://oauth.telegram.org/js/telegram-login.js", async (route) => {
-    await route.fulfill({ contentType: "text/javascript", body: "window.Telegram={Login:{}}" });
-  });
   await page.route("https://challenges.cloudflare.com/**", async (route) => {
     if (route.request().isNavigationRequest()) {
       await route.fulfill({ contentType: "text/html", body: "widget" });
@@ -85,15 +76,57 @@ test("home, Analytics and chat widgets load under CSP", async ({ page }) => {
     }}`,
     });
   });
-  const analytics = page.waitForResponse("https://www.google-analytics.com/g/collect");
-  const telegram = page.waitForResponse("https://oauth.telegram.org/js/telegram-login.js");
+  const analytics = page.waitForResponse("https://www.google-analytics.com/g/collect?*");
+  const telegram = page.waitForResponse(`${site}vendor/telegram-login.js?v=*`);
   const widget = page.waitForResponse("https://challenges.cloudflare.com/widget");
   await page.goto(site);
   await expect(page.locator("[data-page]")).toBeVisible();
   await page.getByTitle("Чат с ИИ").click();
   await expect(page.getByRole("textbox", { name: "Сообщение в чат" })).toBeVisible();
   await Promise.all([analytics, telegram, widget]);
+  const vendors = await page.locator('script[src*="/vendor/"]').evaluateAll((scripts) =>
+    scripts.map((script) => {
+      const { integrity, src } = script as HTMLScriptElement;
+      return { integrity, version: new URL(src).searchParams.get("v") };
+    }),
+  );
+  expect(vendors).toHaveLength(2);
+  for (const { integrity, version } of vendors) {
+    expect(integrity).toMatch(/^sha384-/u);
+    expect(version).toBe(integrity);
+  }
+  await expect(page.getByRole("button", { name: "Войти", exact: true })).toBeEnabled();
   expect(violations).toEqual([]);
+});
+
+test("SRI blocks modified Analytics and Telegram scripts without breaking the page", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    document.addEventListener(
+      "error",
+      (event) => {
+        if (event.target instanceof HTMLScriptElement && event.target.src.includes("/vendor/")) {
+          document.documentElement.dataset["blocked"] =
+            (document.documentElement.dataset["blocked"] ?? "") + event.target.src;
+        }
+      },
+      { capture: true },
+    );
+  });
+  await page.route("**/vendor/**", async (route) => {
+    await route.fulfill({
+      contentType: "text/javascript",
+      body: 'document.documentElement.dataset.substituted = "yes"',
+    });
+  });
+  await page.goto(site);
+  await page.getByTitle("Чат с ИИ").click();
+  const root = page.locator("html");
+  await expect(root).toHaveAttribute("data-blocked", /telegram-login\.js/u);
+  await expect(root).toHaveAttribute("data-blocked", /gtag\.js/u);
+  await expect(root).not.toHaveAttribute("data-substituted", "yes");
+  await expect(page.getByRole("textbox", { name: "Сообщение в чат" })).toBeVisible();
 });
 
 if (hasData) {
@@ -183,7 +216,7 @@ test("SRI blocks a substituted entry script and leaves a copyable diagnostic", a
   });
   await page.goto(site);
   const diagnostic = page.locator("[data-resource-diagnostic]");
-  await expect(diagnostic).toContainText(/Не удалось загрузить «.*\/assets\/index-/u);
+  await expect(diagnostic).toContainText(/Failed to load «.*\/assets\/index-/u);
   await expect(page.getByRole("button", { name: "Перезагрузить" })).toBeVisible();
   await expect(page.locator("html")).not.toHaveAttribute("data-entry-substituted", "yes");
   await diagnostic.locator("summary").click();
@@ -220,7 +253,7 @@ for (const mode of ["unavailable", "denied"] as const) {
 
     const diagnostic = page.locator("[data-resource-diagnostic]");
     const original = diagnostic.locator("p");
-    await expect(original).toContainText(/Не удалось загрузить «.*\/assets\/index-/u);
+    await expect(original).toContainText(/Failed to load «.*\/assets\/index-/u);
     const originalText = await original.textContent();
     await expect(page.locator("html")).not.toHaveAttribute("data-entry-substituted", "yes");
     // Measure the open disclosure, not an intermediate frame of its height transition.
@@ -237,7 +270,7 @@ for (const mode of ["unavailable", "denied"] as const) {
     expect(message).toContain("Не удалось скопировать");
     expect(message).toContain(
       mode === "unavailable"
-        ? "API буфера обмена недоступен"
+        ? "Clipboard API unavailable"
         : "NotAllowedError · Запись отклонена политикой браузера.",
     );
     expect(message).not.toContain("clipboard-fixture");
@@ -284,9 +317,7 @@ test("the import map blocks a substituted lazy module", async ({ page, browserNa
   await page.goto(site);
   await intercepted;
   await expect(page.locator("[data-resource-diagnostic]")).toContainText(
-    browserName === "webkit"
-      ? "Динамический модуль не прошел проверку целостности"
-      : "браузер не смог загрузить динамический модуль",
+    browserName === "webkit" ? "Dynamic module integrity check failed" : "dynamic import failed",
   );
   await expect(page.locator("html")).not.toHaveAttribute("data-lazy-substituted", "yes");
   // The page names what failed; the banner offers one refresh and no diagnostics.

@@ -24,23 +24,23 @@ export function lockedPackage(
 ) {
   const version = pkg?.dependencies?.[bjPackage];
   if (!exactPackageVersion(version)) {
-    throw new Error(`Проверка web/package.json — для ${bjPackage} требуется точная версия`);
+    throw new Error(`web/package.json — ${bjPackage} requires an exact version`);
   }
   const entry = lock?.packages?.[bjPackage];
   if (lock?.workspaces?.[""]?.dependencies?.[bjPackage] !== version ||
       !Array.isArray(entry) || entry[0] !== `${bjPackage}@${version}`) {
     throw new Error(
-      `Проверка web/bun.lock — версия ${bjPackage} не совпадает с web/package.json (${version})`,
+      `web/bun.lock — ${bjPackage} version does not match web/package.json (${version})`,
     );
   }
   const [, url, , integrity] = entry;
   const prefix = `https://npm.pkg.github.com/download/${bjPackage}/${version}/`;
   if (typeof url !== "string" || !url.startsWith(prefix) ||
       !/^[a-f0-9]+$/u.test(url.slice(prefix.length))) {
-    throw new Error(`Проверка web/bun.lock — неверный URL архива GitHub Packages для ${bjPackage}@${version}`);
+    throw new Error(`web/bun.lock — invalid archive URL for ${bjPackage}@${version} on GitHub Packages`);
   }
   if (typeof integrity !== "string" || !sha512.test(integrity)) {
-    throw new Error(`Проверка web/bun.lock — некорректный SHA-512 архива ${bjPackage}@${version}`);
+    throw new Error(`web/bun.lock — invalid SHA-512 for ${bjPackage}@${version}`);
   }
   return { version, url, integrity };
 }
@@ -72,14 +72,14 @@ async function install(temp: string, output: string, bundlePath: string) {
   const config = Bun.file(join(web, "better-judge-provenance.json"));
   if (!(await config.exists())) {
     throw new Error(
-      "Проверка Better Judge — отсутствует web/better-judge-provenance.json с SHA релиза и исходников",
+      "Better Judge verification — missing release and source commits in web/better-judge-provenance.json",
     );
   }
   const plan = (await config.json()) as { release: string; source: string };
   const registry = join(temp, "registry");
   await mkdir(registry);
   await command(
-    "Загрузка Better Judge из " + locked.url,
+    "Downloading Better Judge from " + locked.url,
     [
       "npm",
       "pack",
@@ -95,14 +95,14 @@ async function install(temp: string, output: string, bundlePath: string) {
   );
   const archives = await readdir(registry);
   if (archives.length !== 1 || !archives[0]?.endsWith(".tgz")) {
-    throw new Error("Загрузка Better Judge — npm не вернул один архив .tgz");
+    throw new Error("Better Judge download — expected exactly one .tgz archive from npm");
   }
   const archive = join(registry, archives[0]);
   const bytes = await Bun.file(archive).arrayBuffer();
   const integrity = "sha512-" + new Bun.CryptoHasher("sha512").update(bytes).digest("base64");
   if (integrity !== locked.integrity) {
     throw new Error(
-      `Проверка архива Better Judge — SHA-512: ожидался ${locked.integrity}, получен ${integrity}`,
+      `Better Judge archive — expected SHA-512 ${locked.integrity}, got ${integrity}`,
     );
   }
   const proof: BetterJudge = {
@@ -118,24 +118,24 @@ async function install(temp: string, output: string, bundlePath: string) {
     record.attestation?.bundle ? [record.attestation.bundle] : [],
   );
   if (!bundles.length)
-    throw new Error("Проверка Better Judge — GitHub CLI не вернул публичный bundle архива");
+    throw new Error("Better Judge verification — GitHub CLI returned no public attestation bundle for the archive");
   await Bun.write(bundlePath, bundles.map((bundle) => JSON.stringify(bundle)).join("\n") + "\n");
   await confirmReleaseSource(proof);
 
   await command(
-    "Распаковка проверенного архива Better Judge",
+    "Extracting the verified Better Judge archive",
     ["tar", "-xzf", archive, "-C", temp],
     web,
   );
   const packed = await Bun.file(join(temp, "package", "package.json")).json();
   if (packed.name !== bjPackage || packed.version !== locked.version) {
     throw new Error(
-      "Проверка архива Better Judge — имя или версия пакета не совпали с frozen lockfile",
+      "Better Judge archive — package name or version does not match the frozen lockfile",
     );
   }
   if (await Bun.file(join(web, "node_modules", ".bin", "better-judge-runner")).exists()) {
     throw new Error(
-      "Установка Better Judge — production job должен начинать с чистого node_modules",
+      "Better Judge installation — production job must start with a clean node_modules",
     );
   }
   await command(
@@ -145,7 +145,7 @@ async function install(temp: string, output: string, bundlePath: string) {
     { ...process.env, BUN_INSTALL_CACHE_DIR: join(temp, "bun-cache") },
   );
   await command(
-    "Сравнение файлов установленного Better Judge с аттестованным архивом",
+    "Comparing installed Better Judge files with the attested archive",
     [
       "diff",
       "--recursive",
@@ -163,15 +163,15 @@ async function install(temp: string, output: string, bundlePath: string) {
 if (import.meta.main) {
   const output = process.argv[2];
   const bundlePath = process.argv[3];
-  if (!output || !bundlePath) throw new Error("Укажите файл для сведений о проверенном пакете");
+  if (!output || !bundlePath) throw new Error("Specify output paths for package metadata and the attestation bundle");
   const temp = await mkdtemp(join(tmpdir(), "hln-bj-package-"));
   try {
     await install(temp, output, bundlePath);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "неизвестный сбой";
+    const message = error instanceof Error ? error.message : "unknown failure";
     // Syntax errors can include the source JSON. Keep only the resource and diagnostic category.
     console.error(
-      error instanceof SyntaxError ? "Чтение метаданных Better Judge — некорректный JSON" : message,
+      error instanceof SyntaxError ? "Reading Better Judge metadata — invalid JSON" : message,
     );
     process.exitCode = 1;
   } finally {
