@@ -1,6 +1,8 @@
 {
   "extends": "../tsconfig.json",
   "compilerOptions": {
+    // Keep iterator helpers (Safari 18.4+) out of browser code.
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
     "types": ["vite/client"]
   },
   "include": ["**/*.ts", "**/*.tsx"],

@@ -29,6 +29,9 @@ html {
 main :where([id]) {
   scroll-margin-block-start: var(--top-bar-height);
 }
+.prose-notes section[id] {
+  scroll-margin-block-start: calc(var(--top-bar-height) + 1rem);
+}
 .ai-toc {
   top: var(--top-bar-height);
   max-height: calc(100dvh - var(--top-bar-height) - 1.25rem);

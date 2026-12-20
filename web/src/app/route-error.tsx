@@ -20,7 +20,7 @@ The browser could not fetch the code of the page: a deploy replaced its files wh
 or the connection dropped. Wording differs per browser (Chrome, Firefox, Safari, localized builds).
 */
 const MODULE_LOAD_FAILED =
-  /unable to preload css|dynamically imported module|importing a module script failed|динамическ\S* модул/iu;
+  /unable to preload css|dynamically imported module|importing a module script failed|cannot load script due to integrity mismatch|динамическ\S* модул/iu;
 const CSS_LOAD_FAILED = /unable to preload css/iu;
 
 const describe = (error: unknown, isOnline: boolean): string => {

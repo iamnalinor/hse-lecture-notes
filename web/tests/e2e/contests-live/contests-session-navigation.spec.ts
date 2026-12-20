@@ -1,11 +1,32 @@
 import { expect, test } from "@playwright/test";
 
+import { mockSiteData } from "../support/site-data.ts";
 import { lecturePath, mockLectureData } from "./support/lecture-fixtures.ts";
 import { loginContestAccount } from "./support/login.ts";
 
 test.describe(() => {
   // The stand's dev server never registers the worker; blocking keeps the site-data fixtures in charge.
   test.use({ serviceWorkers: "block" });
+
+  test("one local account login opens the catalog in another tab and survives reload", async ({
+    page,
+  }) => {
+    await loginContestAccount(page, "course");
+    await expect(page).toHaveURL(/\/ejudge\/?$/u);
+    const other = await page.context().newPage();
+    try {
+      await mockSiteData(other);
+      await other.goto("/ejudge/");
+      await expect(other.getByText("BJ Full", { exact: true })).toBeVisible();
+      await expect(other.locator('input[type="password"]')).toHaveCount(0);
+    } finally {
+      await other.close();
+    }
+    await page.reload();
+    await page.getByRole("link", { name: "BJ Minimal", exact: true }).click();
+    await expect(page).toHaveURL(/\/ejudge\/contests\/2(?:\/|$)/u);
+    await expect(page.locator('input[type="password"]')).toHaveCount(0);
+  });
 
   test("leaving to a lecture and coming back keeps the session and the document", async ({
     page,

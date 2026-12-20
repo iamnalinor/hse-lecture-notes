@@ -5,10 +5,11 @@ import { fileURLToPath } from "node:url";
 
 import type * as LocalRun from "./support/local-run.ts";
 
+import { observeClipboard, readClipboard } from "./support/clipboard.ts";
 import { mockSiteData } from "./support/site-data.ts";
 
 declare global {
-  function recordViolation(directive: string): Promise<void>;
+  function recordViolation(directive: string, blockedURI: string): Promise<void>;
 }
 
 const dist = new URL("../../dist/", import.meta.url);
@@ -19,14 +20,24 @@ const hasData = existsSync("dist/data/courses.json");
 
 test.use({ serviceWorkers: "block" });
 
-const observe = async (page: Page) => {
+const observe = async (page: Page, blockedPixels: string[] = []) => {
   const violations: string[] = [];
-  await page.exposeFunction("recordViolation", (directive: string) => {
+  await page.exposeFunction("recordViolation", (directive: string, blockedURI: string) => {
+    // gtag samples diagnostics at /a and /td. Some engines only report the origin.
+    if (
+      directive === "img-src" &&
+      /^https:\/\/www\.googletagmanager\.com(?:\/td|\/a|\/)?$/u.test(
+        blockedURI.split("?", 1)[0] ?? "",
+      )
+    ) {
+      blockedPixels.push(blockedURI);
+      return;
+    }
     violations.push(directive);
   });
   await page.addInitScript(() => {
     document.addEventListener("securitypolicyviolation", (event) => {
-      void globalThis.recordViolation(event.effectiveDirective);
+      void globalThis.recordViolation(event.effectiveDirective, event.blockedURI);
     });
   });
   return violations;
@@ -34,7 +45,8 @@ const observe = async (page: Page) => {
 
 test.beforeEach(async ({ page }) => {
   // Serve dist directly, including raw compressed runner parts. No requests leave the browser.
-  await page.route("**/*", async (route) => {
+  // WebKit also intercepts blob: workers on a catch-all route. Keep those local to the sandbox.
+  await page.route(/^https?:/u, async (route) => {
     const url = new URL(route.request().url());
     if (!url.href.startsWith(site)) {
       await route.abort();
@@ -94,6 +106,19 @@ test("home, Analytics and chat widgets load under CSP", async ({ page }) => {
     expect(version).toBe(integrity);
   }
   await expect(page.getByRole("button", { name: "Войти", exact: true })).toBeEnabled();
+  expect(violations).toEqual([]);
+});
+
+test("CSP blocks both optional Tag Manager diagnostics pixels", async ({ page }) => {
+  const blockedPixels: string[] = [];
+  const violations = await observe(page, blockedPixels);
+  await page.goto(site);
+  await page.evaluate(() => {
+    for (const path of ["td", "a"]) {
+      new globalThis.Image().src = `https://www.googletagmanager.com/${path}?id=test`;
+    }
+  });
+  await expect.poll(() => blockedPixels.length).toBeGreaterThanOrEqual(2);
   expect(violations).toEqual([]);
 });
 
@@ -204,11 +229,8 @@ test("the 404 fallback blocks an untrusted inline script", async ({ page }) => {
   await expect(page.locator("html")).not.toHaveAttribute("data-injected");
 });
 
-test("SRI blocks a substituted entry script and leaves a copyable diagnostic", async ({
-  context,
-  page,
-}) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+test("SRI blocks a substituted entry script and leaves a copyable diagnostic", async ({ page }) => {
+  await observeClipboard(page);
   await page.route(/\/assets\/index-[\w-]+\.js$/u, async (route) => {
     await route.fulfill({
       contentType: "application/javascript",
@@ -223,9 +245,7 @@ test("SRI blocks a substituted entry script and leaves a copyable diagnostic", a
   await diagnostic.locator("summary").click();
   await diagnostic.getByRole("button", { name: "Скопировать диагностику" }).click();
   await expect(diagnostic).toContainText("Диагностика скопирована");
-  expect(await page.evaluate(async () => await globalThis.navigator.clipboard.readText())).toBe(
-    await diagnostic.locator("p").textContent(),
-  );
+  expect(await readClipboard(page)).toBe(await diagnostic.locator("p").textContent());
 });
 
 for (const mode of ["unavailable", "denied"] as const) {
@@ -304,7 +324,11 @@ test("SRI blocks a substituted entry stylesheet", async ({ page }) => {
   ).toBe("");
 });
 
-test("the import map blocks a substituted lazy module", async ({ page }) => {
+test("the import map blocks a substituted lazy module", async ({ page, browserName }) => {
+  // Exercise the client-rendered error page even when local builds prerender the home page.
+  await page.route(site, async (route) => {
+    await route.fulfill({ path: "dist/ejudge/login/index.html" });
+  });
   const lazyPage = /\/assets\/page-[\w-]+\.js$/u;
   const intercepted = page.waitForRequest(lazyPage);
   await page.route(lazyPage, async (route) => {
@@ -315,7 +339,9 @@ test("the import map blocks a substituted lazy module", async ({ page }) => {
   });
   await page.goto(site);
   await intercepted;
-  await expect(page.locator("[data-resource-diagnostic]")).toContainText("dynamic import failed");
+  await expect(page.locator("[data-resource-diagnostic]")).toContainText(
+    browserName === "webkit" ? "Dynamic module integrity check failed" : "dynamic import failed",
+  );
   await expect(page.locator("html")).not.toHaveAttribute("data-lazy-substituted", "yes");
   // The page names what failed; the banner offers one refresh and no diagnostics.
   await expect(page.locator("[data-resource-diagnostic]")).toBeHidden();

@@ -1,8 +1,6 @@
 name: Web
 
 # Checks of the frontend (web/). Deploying is pages.yml, after the shared notes jobs have produced the data.
-# No path filter on pull_request: branch protection requires "Lint, tests, build" and
-# "Browser E2E", and a skipped workflow would leave them pending forever.
 on:
   pull_request:
   push:
@@ -139,6 +137,22 @@ jobs:
           VITE_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
           VITE_TELEGRAM_CLIENT_ID: "1"
       - run: bun run test:e2e -- --shard=${{ matrix.shard }}/3
+      - name: Keep the editor draft across two deployments in both browsers
+        if: matrix.shard == 1
+        env:
+          # Changing a compiled setting gives the second build a different entry and worker.
+          VITE_CHAT_API_URL: https://next-chat.example.test
+          VITE_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
+          VITE_TELEGRAM_CLIENT_ID: "1"
+          FRONTEND_UPDATE_FIXTURE: "1"
+          PLAYWRIGHT_BASE_URL: http://127.0.0.1:4192
+        run: |
+          mv dist "$RUNNER_TEMP/first-build"
+          bun run build
+          bun ../scripts/frontend-integrity/serve-builds.ts "$RUNNER_TEMP/first-build" dist &
+          server=$!
+          trap 'kill "$server"' EXIT
+          bun run test:e2e -- contests-navigation.spec.ts -g 'two static deployments'
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
@@ -147,43 +161,6 @@ jobs:
             web/playwright-report/
             web/test-results/
           retention-days: 7
-
-  checks-result:
-    name: Lint, tests, build
-    needs: [changes, checks, package-proof]
-    if: always()
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Web checks passed or were not needed
-        env:
-          CHANGES: ${{ needs.changes.result }}
-          WEB: ${{ needs.changes.outputs.web }}
-          RESULT: ${{ needs.checks.result }}
-          PROOF: ${{ github.event_name != 'pull_request' || needs.package-proof.result == 'success' }}
-        run: |
-          echo "change detection: $CHANGES, web changes: $WEB, checks: $RESULT"
-          if [[ "$CHANGES" != success ]]; then exit 1; fi
-          if [[ "$WEB" == false ]]; then exit 0; fi
-          [[ "$WEB" == true && "$RESULT" == success && "$PROOF" == true ]]
-
-  e2e-result:
-    name: Browser E2E
-    needs: [changes, e2e]
-    if: always()
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: All shards passed or were not needed
-        env:
-          CHANGES: ${{ needs.changes.result }}
-          WEB: ${{ needs.changes.outputs.web }}
-          RESULT: ${{ needs.e2e.result }}
-        run: |
-          echo "change detection: $CHANGES, web changes: $WEB, e2e: $RESULT"
-          if [[ "$CHANGES" != success ]]; then exit 1; fi
-          if [[ "$WEB" == false ]]; then exit 0; fi
-          [[ "$WEB" == true && "$RESULT" == success ]]
 
   contests-e2e:
     name: Contests E2E (eJudge ${{ matrix.version }})

@@ -90,6 +90,7 @@ test("long inline formulas in quotes and answers can scroll without moving the m
   await expect(sourceButton).toBeVisible();
   await expect(sourceButton.locator(".math-inline")).toHaveCount(0);
   await expect(quoteFormula).toHaveAttribute("tabindex", "0");
+  await quoteFormula.click({ trial: true });
   await sourceButton.press("Tab");
   await expect(quoteFormula).toBeFocused();
   await expect(answerFormula).toHaveAttribute("tabindex", "0");
@@ -101,10 +102,16 @@ test("long inline formulas in quotes and answers can scroll without moving the m
     expect(await formula.evaluate((el) => el.closest(".ai-scroll")?.scrollLeft)).toBe(0);
   }
   await expect(page.locator(".ai-answer .math-inline").last()).not.toHaveAttribute("tabindex");
-  const box = await quote.boundingBox();
-  if (box === null) {
-    throw new Error("quote preview is missing");
-  }
-  await page.mouse.click(box.x + 5, box.y + 5);
+  // Click the preview through the source button's overlay, below its label.
+  const position = await quote.evaluate((preview) => {
+    const button = preview.closest(".ai-quote")?.querySelector(".ai-quote-jump");
+    if (button === null || button === undefined) {
+      throw new Error("Missing quote jump target");
+    }
+    const label = button.getBoundingClientRect();
+    const text = preview.getBoundingClientRect();
+    return { x: text.left - label.left + 5, y: text.top - label.top + 5 };
+  });
+  await sourceButton.click({ position });
   await expect(page.locator("#source")).toHaveClass("ai-flash-block");
 });

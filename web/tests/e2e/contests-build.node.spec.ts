@@ -1,6 +1,7 @@
 /* eslint-disable security/detect-non-literal-fs-filename -- reads the build output under dist/ */
 import { expect, test } from "@playwright/test";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -16,6 +17,20 @@ test.describe("the production build (needs `bun run build` first)", () => {
   test.beforeEach(() => {
     if (!hasDist) {
       throw new Error("dist/ is missing: run `bun run build`");
+    }
+  });
+
+  test("copies unmodified stock libcurl.js runtime assets under the 25 MiB hosting limit", () => {
+    const require = createRequire(path.join(import.meta.dirname, "../../package.json"));
+    const sourceDir = path.dirname(require.resolve("libcurl.js"));
+    const publicDir = path.resolve(import.meta.dirname, "../../public/bj/curl");
+    for (const filename of ["libcurl.mjs", "libcurl.wasm", "LICENSE"]) {
+      const source = readFileSync(path.join(sourceDir, filename));
+      const copied = readFileSync(path.join(publicDir, filename));
+      const info = statSync(path.join(publicDir, filename));
+      expect(info.size).toBeGreaterThan(0);
+      expect(info.size).toBeLessThan(25 * 1024 * 1024);
+      expect(copied.equals(source)).toBe(true);
     }
   });
 

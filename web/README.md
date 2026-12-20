@@ -11,20 +11,20 @@ bun run assets:curl  # копирует штатные libcurl.mjs, libcurl.wasm
 bun dev              # http://localhost:5173
 bun run lint:low-memory # полный lint с ограниченным heap Node для тесного dev-окружения
 bun run lint         # format → eslint → tsc → knip → jscpd → dependency-cruiser; единственная точка входа, чинит сам
-bun run test:e2e     # Playwright: реальный Chromium, управляемые HTTP/WS и внешние сервисы
+bun run test:e2e     # Playwright: Chromium и WebKit, управляемые HTTP/WS и внешние сервисы
 bun run test         # vitest + testing-library (не `bun test`: это встроенный раннер Bun)
 bun run build        # dist/ (+ 404.html и копии оболочки по страницам для GitHub Pages, sw.js и offline-manifest.json)
 ```
 
 ## Better Judge локально
 
-Собери архив в репозитории Better Judge. Пока [PR #10](https://github.com/iamnalinor/better-judge/pull/10) открыт, используй его ветку `bj/S2-11a-publish`. После слияния команда `verify-pack` будет доступна на `main`.
+Для воспроизведения ошибки на версии сайта сверь поле `release` в [better-judge-provenance.json](better-judge-provenance.json) с коммитом в репозитории Better Judge. Для проверки исправления собери архив из ветки с изменениями.
 
 Для сборки и проверки архива используй Node.js 24 и Bun версии из `.bun-version` Better Judge. Команда `verify-pack` проверяет установку архива в чистых проектах.
 
 ```bash
 bun install --frozen-lockfile
-bunx playwright install chromium
+bunx playwright install chromium webkit
 bun run build
 bun run verify-pack /tmp/better-judge.tgz
 ```
@@ -37,7 +37,7 @@ bun add --exact /tmp/better-judge.tgz
 
 Импортируй нужный подпуть, например `@iamnalinor/better-judge/contract`. Для UI добавь в стили хоста `@import "@iamnalinor/better-judge/ui/source.css";` в блок импортов Tailwind. Перед повторной установкой пересобранного архива удали локальную зависимость командой `bun remove @iamnalinor/better-judge`. Изменения `package.json` и `bun.lock` от установки архива оставь в рабочем дереве.
 
-После появления опубликованной alpha и раздела контестов зафиксируй точную версию в `package.json` и `bun.lock`. `.npmrc` направляет запросы для `@iamnalinor` в GitHub Packages. Для установки из реестра передай через `NODE_AUTH_TOKEN` токен с доступом на чтение пакета. Локальному архиву токен не нужен.
+Версия опубликованного пакета закреплена в `package.json` и `bun.lock`. `.npmrc` направляет запросы для `@iamnalinor` в GitHub Packages. Для установки из реестра передай через `NODE_AUTH_TOKEN` токен с доступом на чтение пакета. Локальному архиву токен не нужен.
 
 ### Раздел контестов с локальным eJudge
 
@@ -53,9 +53,9 @@ bun add --exact /tmp/better-judge.tgz
 
 ## Тесты и конфигурация
 
-`tests/` повторяет дерево `src/`: unit- и интеграционные тесты лежат отдельно от исходников, общие фикстуры — в `tests/support/`. `tests/e2e/` запускается отдельной командой `bun run test:e2e`; перед первым запуском — `bunx playwright install chromium`. В CI браузерный набор делится на три шарда (`--shard`, задание `e2e` в `web.yml`), а обязательная проверка `Browser E2E` собирает их итог. Workflow `web.yml` запускается на каждом PR: задание `changes` сравнивает PR с базой, и без изменений в `web/`, `backend/` и связанных файлах тяжелые задания пропускаются, а обязательные `Lint, tests, build` и `Browser E2E` проходят. Сбой сохраняет HTML-отчет и trace в GitHub Actions artifacts; локальные `playwright-report/` и `test-results/` не коммитятся.
+`tests/` повторяет дерево `src/`: unit- и интеграционные тесты лежат отдельно от исходников, общие фикстуры — в `tests/support/`. `tests/e2e/` запускается отдельной командой `bun run test:e2e`; перед первым запуском — `bunx playwright install chromium webkit`. В CI браузерный набор делится на три шарда (`--shard`, задание `e2e` в `web.yml`). GitHub показывает результат каждого шарда отдельно. Workflow `web.yml` запускается на каждом PR. Задание `changes` сравнивает ветку с базой и пропускает тяжелые проверки, если в `web/`, `backend/` и связанных файлах нет изменений. Сбой сохраняет HTML-отчет и trace в GitHub Actions artifacts; локальные `playwright-report/` и `test-results/` не коммитятся.
 
-Браузерные проверки проходят настоящий UI в Chromium и отправку вопроса по HTTP, поток NDJSON и отдельную команду остановки с управляемыми заглушками внешних сервисов. Каталог, индекс, макросы и учебный план приходят из явных HTTP-фикстур: локальные сгенерированные данные не используются, предварительная сборка конспектов не нужна. Они не доказывают работу production Turnstile/Telegram/OpenAI; работу с OpenAI отдельно проверяют opt-in live-тесты backend.
+Все браузерные сценарии по умолчанию запускаются в Chromium и WebKit, включая предпросмотр сборки и стенд eJudge. Проверки файлов сборки (`*.node.spec.ts`) выполняются один раз. Проверки постоянной полосы прокрутки (`*.chromium.spec.ts`) требуют флагов Chromium. Браузерные тесты проходят настоящий UI и проверяют отправку вопроса по HTTP, поток NDJSON и отдельную команду остановки с управляемыми заглушками внешних сервисов. Каталог, индекс, макросы и учебный план приходят из явных HTTP-фикстур: локальные сгенерированные данные не используются, предварительная сборка конспектов не нужна. Они не доказывают работу production Turnstile/Telegram/OpenAI; работу с OpenAI отдельно проверяют opt-in live-тесты backend.
 
 Production-сборка и превью в PR берут `VITE_CHAT_API_URL`, `VITE_TURNSTILE_SITE_KEY`, `VITE_TELEGRAM_CLIENT_ID` из закоммиченного `deploy.env`, а не из настроек репозитория: всё, что попадает в бандл и CSP, должно приходить из коммита. `scripts/validate-chat-config.ts` проверяет, что файл загружен. Локально значения задаются окружением или игнорируемым env-файлом.
 

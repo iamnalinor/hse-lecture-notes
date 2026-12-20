@@ -175,14 +175,12 @@ export const attestationText = (modules: readonly number[]): string => {
 export const hourRuns = (
   hours: readonly number[],
 ): readonly { readonly end: number; readonly start: number }[] =>
-  hours
-    .entries()
+  [...hours.entries()]
     .filter(([index, value]) => value > 0 && (hours[index - 1] ?? 0) <= 0)
     .map(([start]) => {
       const gap = hours.slice(start).findIndex((value) => value <= 0);
       return { end: gap === -1 ? hours.length : start + gap, start };
-    })
-    .toArray();
+    });
 
 export type CreditSums = {
   readonly shown: number;

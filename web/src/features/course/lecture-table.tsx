@@ -4,6 +4,7 @@ import type { LectureEntry } from "#web/domain/schemas.ts";
 
 import { shortDate } from "#web/domain/dates.ts";
 import { paths } from "#web/domain/paths.ts";
+import { LectureCellLink } from "#web/shared/ui/lecture-cell-link.tsx";
 import { PdfLink } from "#web/shared/ui/pdf-link.tsx";
 import { SyncedTitle } from "#web/shared/ui/synced-mark.tsx";
 
@@ -14,8 +15,7 @@ type Props = {
   readonly lectures: readonly LectureEntry[];
 };
 
-/** The title link covers the whole row (`tr` is `relative`), so a click anywhere on it opens the lecture. */
-const CELL = "border-b border-rule px-2 py-3.5 align-baseline text-body sm:px-3";
+const CELL = "relative border-b border-rule px-2 py-3.5 align-baseline text-body sm:px-3";
 
 export const LectureTable = ({ course, current, lectures }: Props) => (
   <div className="overflow-x-auto">
@@ -35,15 +35,17 @@ export const LectureTable = ({ course, current, lectures }: Props) => (
       </thead>
       <tbody>
         {lectures.map((lecture) => (
-          <tr className="group relative hover:bg-wash/60" key={lecture.weekId}>
+          <tr className="group hover:bg-wash/60" key={lecture.weekId}>
             <td
               className={`${CELL} w-11 font-semibold tabular-nums ${lecture.weekId === current ? "text-def" : "text-muted"}`}
             >
+              <LectureCellLink to={paths.lecture(course, lecture.weekId)} />
               {lecture.lecture}
             </td>
             <td
               className={`${CELL} w-17.5 whitespace-nowrap text-muted tabular-nums max-sm:hidden`}
             >
+              <LectureCellLink to={paths.lecture(course, lecture.weekId)} />
               {shortDate(lecture.date)}
             </td>
             <td className={CELL}>
@@ -59,7 +61,7 @@ export const LectureTable = ({ course, current, lectures }: Props) => (
                 {shortDate(lecture.date)}
               </span>
             </td>
-            <td className={`${CELL} relative z-10 w-16`}>
+            <td className={`${CELL} w-16`}>
               <PdfLink course={course} docId={lecture.weekId} variant="chip" />
             </td>
           </tr>

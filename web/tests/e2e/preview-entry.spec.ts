@@ -18,18 +18,25 @@ const holdEntry = async (page: Page) => {
   };
   await page.route(/\/assets\/.*\.js$/u, handler);
   await page.addInitScript(() => {
+    const doc = globalThis.document;
     const sample = () => {
-      const root = document.querySelector("#root");
-      if (root !== null) {
-        document.documentElement.dataset["testSampled"] = "";
-        const content = root.querySelector(":scope[data-route] > :first-child");
-        if (content !== null && content.getClientRects().length > 0) {
-          document.documentElement.dataset["testPrerenderPainted"] = "";
-        }
+      const root = doc.querySelector("#root");
+      if (root === null) {
+        return;
       }
-      requestAnimationFrame(sample);
+      doc.documentElement.dataset["testSampled"] = "";
+      const content = root.querySelector(":scope[data-route] > :first-child");
+      if (content !== null && content.getClientRects().length > 0) {
+        doc.documentElement.dataset["testPrerenderPainted"] = "";
+      }
     };
-    requestAnimationFrame(sample);
+    // WebKit can defer animation frames on an empty shell until modules load.
+    doc.addEventListener("readystatechange", sample, { once: true });
+    const frame = () => {
+      sample();
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
   });
   return () => {
     gate.resolve(undefined);
@@ -42,6 +49,8 @@ const waitForEntryFrame = async (page: Page): Promise<void> => {
     () =>
       document.readyState !== "loading" &&
       Object.hasOwn(document.documentElement.dataset, "testSampled"),
+    undefined,
+    { polling: 50 },
   );
 };
 

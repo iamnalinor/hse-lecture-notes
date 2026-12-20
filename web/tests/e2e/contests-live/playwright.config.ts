@@ -1,8 +1,9 @@
-import { defineConfig, devices } from "@playwright/test";
+import { defineConfig } from "@playwright/test";
 import path from "node:path";
 import { env } from "node:process";
 import { fileURLToPath } from "node:url";
 
+import { browsers } from "../support/browsers.ts";
 import { sitePort } from "./support/ports.ts";
 
 const projectRoot = fileURLToPath(new URL("../../../", import.meta.url));
@@ -39,16 +40,7 @@ export default defineConfig({
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },
-  projects: [
-    {
-      name: "chromium",
-      use: {
-        ...devices["Desktop Chrome"],
-        channel: "chromium",
-        launchOptions: { args: ["--disable-gpu"] },
-      },
-    },
-  ],
+  projects: browsers,
   // Kept empty on purpose: both servers are ordinary processes the teardown must stop by PID.
   webServer: [],
 });

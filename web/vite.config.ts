@@ -207,6 +207,12 @@ const homeMathHtml = Object.fromEntries(
 const buildOptions = (isSsrBuild: boolean, contestsChunks: Set<string>) => ({
   copyPublicDir: !isSsrBuild,
   chunkSizeWarningLimit: 700,
+  modulePreload: {
+    // import() requests the chunk itself. Preloading it too can trap a failed integrity
+    // check in WebKit's memory cache across reloads (webkit.org/b/270357).
+    resolveDependencies: (chunk: string, dependencies: string[]) =>
+      dependencies.filter((dependency) => dependency !== chunk),
+  },
   sourcemap: false,
   rolldownOptions: {
     output: {

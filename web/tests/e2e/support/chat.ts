@@ -63,10 +63,12 @@ export const openSavedChat = async (
 export const mockChat = async (
   page: Page,
   {
+    hasAllowance = true,
     isEmptyThread = false,
     shouldHoldMeta = false,
     visitor: initialVisitor,
   }: {
+    readonly hasAllowance?: boolean;
     readonly isEmptyThread?: boolean;
     readonly shouldHoldMeta?: boolean;
     readonly visitor?: "guest";
@@ -82,22 +84,25 @@ export const mockChat = async (
       body: "window.turnstile={ready:f=>f(),render:()=> 'e2e',execute:()=>{},reset:()=>{},remove:()=>{}};",
     });
   });
-  await page.addInitScript((seedAccount) => {
-    if (!seedAccount) {
-      return;
-    }
-    localStorage.setItem(
-      "hse_chat_auth",
-      JSON.stringify({
-        browserToken: "browser-e2e",
-        sessionToken: "session-e2e",
-        tier: "default",
-        user: { id: 1, name: "Albert" },
-        allowanceToken: "allowance-e2e",
-        allowanceExpiresAt: Date.now() + 3_600_000,
-      }),
-    );
-  }, hasAccount);
+  await page.addInitScript(
+    ({ seedAccount, seedAllowance }) => {
+      if (!seedAccount || globalThis.top !== globalThis.self) {
+        return;
+      }
+      localStorage.setItem(
+        "hse_chat_auth",
+        JSON.stringify({
+          browserToken: "browser-e2e",
+          sessionToken: "session-e2e",
+          tier: "default",
+          user: { id: 1, name: "Albert" },
+          allowanceToken: seedAllowance ? "allowance-e2e" : null,
+          allowanceExpiresAt: seedAllowance ? Date.now() + 3_600_000 : 0,
+        }),
+      );
+    },
+    { seedAccount: hasAccount, seedAllowance: hasAllowance },
+  );
   await page.route("http://127.0.0.1:8787/**", async (route) => {
     const request = route.request();
     // `/v1/allowance` is sent with credentials (the eJudge relay's cookie): CORS then needs the

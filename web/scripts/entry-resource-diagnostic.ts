@@ -165,6 +165,8 @@ globalThis.addEventListener("vite:preloadError", (event) => {
         match[1]?.startsWith("Unable") === true ? "CSS preload failed" : "dynamic import failed";
       show(`Failed to load «${file}» — ${reason}.`);
     }
+  } else if (payload.message === "Cannot load script due to integrity mismatch") {
+    show("Dynamic module integrity check failed. The browser blocked the import.");
   } else if (
     ["Importing a module script failed.", "error loading dynamically imported module"].includes(
       payload.message,

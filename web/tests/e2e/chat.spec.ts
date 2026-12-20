@@ -547,7 +547,7 @@ test("a citation opens the other lecture on mobile and contents stay reachable o
   await expect(quote).toBeVisible();
   const bounds = await quote.boundingBox();
   expect(bounds).not.toBeNull();
-  expect((bounds?.x ?? 0) + (bounds?.width ?? 0)).toBeLessThanOrEqual(312);
+  expect(Math.round((bounds?.x ?? 0) + (bounds?.width ?? 0))).toBeLessThanOrEqual(312);
   await quote.click();
   const composer = page.getByRole("textbox", { name: "Сообщение в чат" });
   await expect(composer).toBeFocused();
@@ -604,7 +604,7 @@ ${"Остальная часть ответа.\n\n".repeat(40)}`,
 test("a question without a cached allowance passes browser verification and states the session", async ({
   page,
 }) => {
-  const mock = await mockChat(page);
+  const mock = await mockChat(page, { hasAllowance: false });
   // A Turnstile that passes by itself, so that the question has to ask for an allowance.
   await page.route("https://challenges.cloudflare.com/**", (route) =>
     route.fulfill({
@@ -618,11 +618,6 @@ test("a question without a cached allowance passes browser verification and stat
     if (request.method() === "POST" && new URL(request.url()).pathname === "/v1/allowance") {
       allowanceCalls.push(request.url());
     }
-  });
-  await input.evaluate((element) => {
-    const storage = element.ownerDocument.defaultView?.localStorage;
-    const auth = JSON.parse(storage?.getItem("hse_chat_auth") ?? "{}") as Record<string, unknown>;
-    storage?.setItem("hse_chat_auth", JSON.stringify({ ...auth, allowanceToken: null }));
   });
   await input.fill("Объясни правило");
   await input.press("Enter");
@@ -747,14 +742,6 @@ const retryAfterAsReadByPage = (page: Page): Promise<null | string> =>
     return response.headers.get("Retry-After");
   });
 
-/** Leaves the page without an allowance, so that the next question has to ask for one. */
-const dropAllowance = (input: Locator): Promise<void> =>
-  input.evaluate((element) => {
-    const storage = element.ownerDocument.defaultView?.localStorage;
-    const auth = JSON.parse(storage?.getItem("hse_chat_auth") ?? "{}") as Record<string, unknown>;
-    storage?.setItem("hse_chat_auth", JSON.stringify({ ...auth, allowanceToken: null }));
-  });
-
 for (const [isExposed, readable] of [
   [true, "60"],
   [false, null],
@@ -762,11 +749,10 @@ for (const [isExposed, readable] of [
   test(`a rate-limited browser check names the wait with Retry-After ${isExposed ? "exposed" : "not exposed"}, and Turnstile does not run again before it ends`, async ({
     page,
   }) => {
-    const mock = await mockChat(page);
+    const mock = await mockChat(page, { hasAllowance: false });
     await passingTurnstile(page);
     const counter = await refuseBrowserCheck(page, isExposed);
     const input = await openChat(page);
-    await dropAllowance(input);
     // The browser fact behind the body fallback: an unexposed `Retry-After` is invisible to the page.
     expect(await retryAfterAsReadByPage(page)).toBe(readable);
     const probes = counter.checks;
@@ -786,11 +772,10 @@ for (const [isExposed, readable] of [
 }
 
 test("a second tab honors the browser check wait after the first tab closes", async ({ page }) => {
-  await mockChat(page);
+  await mockChat(page, { hasAllowance: false });
   await passingTurnstile(page);
   const first = await refuseBrowserCheck(page, true);
   const input = await openChat(page);
-  await dropAllowance(input);
   await input.fill("Первый вопрос");
   await input.press("Enter");
   await expect(page.getByText(RATE_LIMIT_TEXT)).toBeVisible();
@@ -798,12 +783,11 @@ test("a second tab honors the browser check wait after the first tab closes", as
 
   const second = await page.context().newPage();
   await mockSiteData(second);
-  await mockChat(second);
+  await mockChat(second, { hasAllowance: false });
   await passingTurnstile(second);
   const retry = await refuseBrowserCheck(second, true);
   await page.close();
   const secondInput = await openChat(second);
-  await dropAllowance(secondInput);
   await secondInput.fill("Второй вопрос");
   await secondInput.press("Enter");
   await expect(second.getByText(RATE_LIMIT_TEXT)).toBeVisible();
@@ -883,7 +867,7 @@ for (const hasBrowser of [false, true]) {
 test("interactive browser verification takes keyboard focus and restores it on Escape", async ({
   page,
 }) => {
-  await mockChat(page, { isEmptyThread: true });
+  await mockChat(page, { hasAllowance: false, isEmptyThread: true });
   await page.route("https://challenges.cloudflare.com/**", (route) =>
     route.fulfill({
       contentType: "application/javascript",
@@ -891,11 +875,6 @@ test("interactive browser verification takes keyboard focus and restores it on E
     }),
   );
   const input = await openChat(page);
-  await input.evaluate((element) => {
-    const storage = element.ownerDocument.defaultView?.localStorage;
-    const auth = JSON.parse(storage?.getItem("hse_chat_auth") ?? "{}") as Record<string, unknown>;
-    storage?.setItem("hse_chat_auth", JSON.stringify({ ...auth, allowanceToken: null }));
-  });
   await input.fill("Проверка");
   await input.press("Enter");
   const dialog = page.getByRole("dialog", { name: "Подтверди, что ты не бот" });

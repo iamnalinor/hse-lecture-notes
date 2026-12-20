@@ -84,18 +84,15 @@ export const isDocFresh = (
 
 /** Cached paths the manifest no longer vouches for: removed files or changed content. */
 export const stalePaths = (manifest: OfflineManifest, cached: CachedHashes): readonly string[] =>
-  cached
-    .keys()
-    .filter((key) => {
-      const [path] = key.split("?content=", 1);
-      const expected = manifest.files[path ?? ""];
-      return (
-        expected === undefined ||
-        cached.get(key) !== expected ||
-        (key !== path && key !== `${path}?content=${expected}`)
-      );
-    })
-    .toArray();
+  [...cached.keys()].filter((key) => {
+    const [path] = key.split("?content=", 1);
+    const expected = manifest.files[path ?? ""];
+    return (
+      expected === undefined ||
+      cached.get(key) !== expected ||
+      (key !== path && key !== `${path}?content=${expected}`)
+    );
+  });
 
 /** Files still to download so that every document works offline. */
 export const missingDocFiles = (

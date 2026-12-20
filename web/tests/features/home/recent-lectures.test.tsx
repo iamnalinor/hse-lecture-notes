@@ -24,7 +24,10 @@ describe("RecentLectures", () => {
     );
     const row = screen.getByRole("row", { name: /Ранг/ });
     const link = within(row).getByRole("link", { name: "Ранг" });
-    expect(row).toHaveClass("relative");
+    for (const cell of row.querySelectorAll("td:not(:has([download]))")) {
+      expect(cell).toHaveClass("relative");
+      expect(cell.querySelector("a")).toHaveAttribute("href", link.getAttribute("href"));
+    }
     expect(link).toHaveClass("after:absolute", "after:inset-0");
     expect(within(row).getAllByRole("link")).toHaveLength(1);
   });

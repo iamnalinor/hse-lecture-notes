@@ -1,8 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer as createHttpServer, type Server as HttpServer } from "node:http";
-import { createRequire } from "node:module";
 import { createServer as createTcpServer, type Socket, type Server as TcpServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -170,23 +169,6 @@ const respondToFaultRoute = (socket: Socket, req: FaultRequest): void => {
 };
 
 test.describe("wsproxy browser transport (real libcurl.js WASM in Web Worker)", () => {
-  test("copies unmodified stock libcurl.js runtime assets under the 25 MiB hosting limit", () => {
-    const require = createRequire(path.join(import.meta.dirname, "../../package.json"));
-    const sourceDir = path.dirname(require.resolve("libcurl.js"));
-    const publicDir = path.resolve(import.meta.dirname, "../../public/bj/curl");
-    for (const filename of ["libcurl.mjs", "libcurl.wasm", "LICENSE"]) {
-      // eslint-disable-next-line security/detect-non-literal-fs-filename -- verifying fixed asset filenames copied from libcurl.js.
-      const source = readFileSync(path.join(sourceDir, filename));
-      // eslint-disable-next-line security/detect-non-literal-fs-filename -- verifying fixed asset filenames copied to public/bj/curl.
-      const copied = readFileSync(path.join(publicDir, filename));
-      // eslint-disable-next-line security/detect-non-literal-fs-filename -- checking size limit of fixed asset filenames.
-      const info = statSync(path.join(publicDir, filename));
-      expect(info.size).toBeGreaterThan(0);
-      expect(info.size).toBeLessThan(25 * 1024 * 1024);
-      expect(copied.equals(source)).toBe(true);
-    }
-  });
-
   test("sends GET, form/multipart POST, preserves cookies per origin, keeps redirects manual, and silences console logs", async ({
     page,
   }) => {

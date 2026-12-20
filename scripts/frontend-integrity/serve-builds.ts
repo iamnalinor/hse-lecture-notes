@@ -1,5 +1,7 @@
 import { resolve, sep } from "node:path";
 
+import { siteData } from "../../web/tests/e2e/support/site-data.ts";
+
 const [first, second] = process.argv.slice(2);
 if (!first || !second)
   throw new Error("Usage: bun scripts/frontend-integrity/serve-builds.ts BUILD_A BUILD_B");
@@ -10,6 +12,11 @@ const server = Bun.serve({
   port: 4192,
   async fetch(request) {
     const { pathname } = new URL(request.url);
+    if (request.method === "POST" && pathname === "/__fixture/reset") {
+      root = resolve(first);
+      isRunnerAvailable = false;
+      return new Response(null, { status: 204 });
+    }
     if (request.method === "POST" && pathname === "/__fixture/deploy-b") {
       root = resolve(second);
       return new Response(null, { status: 204 });
@@ -21,6 +28,8 @@ const server = Bun.serve({
     if (!isRunnerAvailable && pathname === "/bj/runner/native.json") {
       return new Response("test response that must stay hidden", { status: 404 });
     }
+    // Service worker requests bypass page.route after the update takes control.
+    if (Object.hasOwn(siteData, pathname)) return Response.json(siteData[pathname]);
     const filename = resolve(
       root,
       "." + decodeURIComponent(pathname) + (pathname.endsWith("/") ? "index.html" : ""),
@@ -35,4 +44,4 @@ const server = Bun.serve({
     });
   },
 });
-console.log(`Two-build Chromium fixture at ${server.url}`);
+console.log(`Two-build browser fixture at ${server.url}`);

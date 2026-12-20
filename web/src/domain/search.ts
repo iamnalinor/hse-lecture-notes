@@ -130,10 +130,7 @@ const markTerms = (text: string, terms: readonly string[], from = 0): readonly S
 
 /** `[start, end)` grown so that it never cuts a `$…$` formula in half. */
 const widenToFormulas = (text: string, start: number, end: number): readonly [number, number] => {
-  const dollars = text
-    .matchAll(/\$/gu)
-    .map((match) => match.index)
-    .toArray();
+  const dollars = [...text.matchAll(/\$/gu)].map((match) => match.index);
   const formulas = dollars.flatMap((open, index) =>
     index % 2 === 0 ? [[open, (dollars[index + 1] ?? text.length - 1) + 1] as const] : [],
   );
