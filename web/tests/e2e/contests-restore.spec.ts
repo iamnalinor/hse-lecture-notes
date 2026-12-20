@@ -343,7 +343,7 @@ test("restore shows and copies the 15 second deadline", async ({ page }, testInf
   await mockRestore(page, "timeout");
   await expectDiagnostic(
     page,
-    "лимит 15 с on https://contest.solutions/cgi-bin/new-register by user-contests-json",
+    "15 s timeout on https://contest.solutions/cgi-bin/new-register by user-contests-json",
   );
   await expect(page.getByRole("heading", { name: "Таймаут запроса к серверу" })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("restore-timeout.png") });
@@ -510,12 +510,11 @@ for (const retryAfter of [undefined, "30"] as const) {
 test("the HSE group results screen shows and copies HTTP 403 under the header", async ({
   page,
 }) => {
-  await page.route(
-    /^https:\/\/www\.(?:googletagmanager|google-analytics)\.com\//u,
-    async (route) => {
+  for (const analytics of ["https://www.google-analytics.com/**", "**/vendor/gtag.js?*"]) {
+    await page.route(analytics, async (route) => {
       await route.abort();
-    },
-  );
+    });
+  }
   await page.setViewportSize({ width: 390, height: 844 });
   await mockRestore(page, "group-http", {
     path: "/ejudge/contests/1/standings",

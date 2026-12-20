@@ -1,6 +1,7 @@
 import type { Env } from "./types";
 
 import { HomeworkSync, HOMEWORK_CRON } from "./aiya/runner";
+import { scheduleVerification } from "./frontend-verification";
 import { ALLOWANCE_COOKIE_PATH } from "./allowance-cookie";
 import { handleAllowance } from "./allowance-route";
 import { handleTelegramLogin, resolveBrowserToken, verifyActiveSession } from "./auth";
@@ -123,14 +124,11 @@ function configurationError(env: Env): string | null {
 }
 
 export default {
-  async scheduled(
-    controller: ScheduledController,
-    env: Env,
-    ctx: ExecutionContext,
-  ): Promise<void> {
+  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     if (controller.cron === HOMEWORK_CRON) {
       const ns = env.HOMEWORK_SYNC;
       ctx.waitUntil(ns.get(ns.idFromName("aiya")).poll(controller.scheduledTime));
+      ctx.waitUntil(scheduleVerification(env, fetch));
       return;
     }
     if (controller.cron !== "17 3 * * *") return;

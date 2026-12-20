@@ -58,7 +58,7 @@ for (const width of [320, 390, 1440]) {
       });
       Object.defineProperty(navigator, "serviceWorker", { value: workers });
     });
-    await page.route("https://www.googletagmanager.com/**", async (route) => {
+    await page.route("**/vendor/gtag.js?*", async (route) => {
       await route.abort();
     });
     await page.goto("./");

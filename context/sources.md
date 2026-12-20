@@ -6,7 +6,7 @@
 
 | Тип | Как |
 | --- | --- |
-| Публичный GitHub-репозиторий | `./scripts/fetch_sources.sh` (git clone через прокси сессии) |
+| Публичный GitHub-репозиторий | `./scripts/fetch-sources.sh` (git clone через прокси сессии) |
 | Google Drive: файл, папка, таблица | Drive-коннектор: `search_files` с `parentId = '<id папки>'` для содержимого папки, `read_file_content` для текста PDF/Docs/Sheets, `download_file_content` для самого файла. Доступ — по правам аккаунта |
 | Веб-страница | WebFetch. Если закрыто для автоматического доступа — отметить в отчете и идти дальше |
 | YouTube-запись | субтитры — `context/subtitles.md` (команды, `scripts/vtt_to_txt.py`); если сеть не пропускает, ориентироваться на тезисы лектора |

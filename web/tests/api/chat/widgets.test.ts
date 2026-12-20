@@ -167,8 +167,8 @@ it.each([
   [null, "TelegramLoginCancelled"],
   [{ error: "popup_closed" }, "TelegramLoginCancelled"],
   [{ error: "access_denied" }, "TelegramLoginCancelled"],
-  [{ error: "malformed id_token" }, "Error"],
-  [{}, "Error"],
+  [{ error: "malformed id_token" }, "TelegramConnectionError"],
+  [{}, "TelegramConnectionError"],
 ])("distinguishes popup dismissal from an invalid credential response", async (result, name) => {
   vi.stubGlobal("Telegram", {
     Login: {
@@ -179,6 +179,26 @@ it.each([
   });
   try {
     await expect(openTelegramLoginPopup("123")).rejects.toMatchObject({ name });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("reports a failed Telegram connection and allows retry", async () => {
+  const auth = vi
+    .fn()
+    .mockImplementationOnce((_options: unknown, done: (value: object) => void) => {
+      done({ error: "connection_failed" });
+    })
+    .mockImplementationOnce((_options: unknown, done: (value: object) => void) => {
+      done({ id_token: "signed" });
+    });
+  vi.stubGlobal("Telegram", { Login: { auth } });
+  try {
+    await expect(openTelegramLoginPopup("123")).rejects.toThrow(
+      "Telegram Login SDK returned no ID token",
+    );
+    await expect(openTelegramLoginPopup("123")).resolves.toBe("signed");
   } finally {
     vi.unstubAllGlobals();
   }

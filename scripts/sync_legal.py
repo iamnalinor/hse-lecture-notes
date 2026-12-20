@@ -307,12 +307,13 @@ def format_report(
     if expired:
         lines.append("> [!WARNING]")
         lines.append(
-            "> Документы со статусом «утратил силу» на hse.ru: " + ", ".join(f"`{s}`" for s in expired)
+            "> Документы со статусом `утратил силу` на hse.ru: " + ", ".join(f"`{s}`" for s in expired)
         )
         lines.append("")
     if not changes:
         lines.append("Проверка завершена не полностью." if errors else "Изменений не обнаружено.")
         return "\n".join(lines) + "\n"
+    lines.extend(["После публикации на сайте и в поиске чата появятся обновлённые редакции документов.", ""])
     for ch in changes:
         rev = f", ред. от {ch.last_amendment_date}" if ch.last_amendment_date else ""
         eff = f"вступил в силу {ch.effective_date}" if ch.effective_date else ""

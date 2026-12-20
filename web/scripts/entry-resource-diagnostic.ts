@@ -143,9 +143,7 @@ globalThis.addEventListener(
     }
     const file = url === undefined ? undefined : pathOf(url);
     if (file !== undefined) {
-      show(
-        `Не удалось загрузить «${file}». Браузер сообщил об ошибке ресурса без HTTP-статуса или причины.`,
-      );
+      show(`Failed to load «${file}». The browser reported no HTTP status or reason.`);
     }
   },
   { capture: true },
@@ -164,17 +162,15 @@ globalThis.addEventListener("vite:preloadError", (event) => {
     const file = pathOf(match[2]);
     if (file !== undefined) {
       const reason =
-        match[1]?.startsWith("Unable") === true
-          ? "браузер не смог предзагрузить CSS"
-          : "браузер не смог загрузить динамический модуль";
-      show(`Не удалось загрузить «${file}» — ${reason}.`);
+        match[1]?.startsWith("Unable") === true ? "CSS preload failed" : "dynamic import failed";
+      show(`Failed to load «${file}» — ${reason}.`);
     }
   } else if (
     ["Importing a module script failed.", "error loading dynamically imported module"].includes(
       payload.message,
     )
   ) {
-    show("Не удалось загрузить динамический модуль. Браузер не сообщил имя файла или HTTP-статус.");
+    show("Dynamic import failed. The browser reported no file name or HTTP status.");
   }
 });
 

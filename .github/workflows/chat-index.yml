@@ -2,7 +2,7 @@ name: Sync chat search index
 
 on:
   workflow_run:
-    workflows: ["Build notes"]
+    workflows: ["Pages"]
     types: [completed]
     branches: [main]
   workflow_dispatch:
@@ -30,13 +30,13 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
     steps:
       # A retry of an earlier workflow must not roll the live index back.
-      - name: Choose the latest successfully built main revision
+      - name: Choose the latest successfully deployed main revision
         id: notes
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           for event in push workflow_dispatch; do
-            gh run list --repo "$GITHUB_REPOSITORY" --workflow build.yml --branch main \
+            gh run list --repo "$GITHUB_REPOSITORY" --workflow pages.yml --branch main \
               --event "$event" --status success --limit 1 --json number,headSha
           done > "$RUNNER_TEMP/index-builds.json"
           sha=$(jq -ers 'add | max_by(.number).headSha // empty' "$RUNNER_TEMP/index-builds.json")

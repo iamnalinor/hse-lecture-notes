@@ -1,0 +1,49 @@
+name: Sync vendored scripts
+
+# gtag.js and telegram-login.js are served from the site origin as committed copies
+# (web/scripts/sync-vendor.ts). Upstream changes arrive as a reviewable PR, never at build time.
+on:
+  schedule:
+    - cron: "23 6 * * 1" # Mondays
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  issues: write
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: sync-vendor
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: web/.bun-version
+
+      - name: Download upstream copies
+        run: bun web/scripts/sync-vendor.ts
+
+      - name: Open or update the review PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/sync-vendor.sh
+
+      - name: Group sync failures
+        if: always() && !cancelled()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ job.status }}
+        run: bash .github/scripts/workflow-alert.sh "Vendor sync" "$RESULT"

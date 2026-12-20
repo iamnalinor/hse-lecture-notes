@@ -83,7 +83,7 @@ def _check_dates(rep: Report, rel: str, meta: Meta, event: str) -> None:
 
 def _check_quiz_fields(rep: Report, rel: str, meta: Meta, kind: str) -> None:
     if kind == "quiz" and _blank(meta.get("quiz_topic")):
-        rep.err(rel, "front matter has no quiz_topic (the quiz topic: the site shows «Квиз 4 (<тема>)»)")
+        rep.err(rel, "front matter has no quiz_topic (the quiz topic: the site shows `Квиз 4 (<тема>)`)")
     elif kind != "quiz" and not _blank(meta.get("quiz_topic")):
         rep.err(rel, "quiz_topic is for quizzes only (prep/<course>/quiz_<slug>.md)")
     number = meta.get("quiz_number")
@@ -191,18 +191,18 @@ def _check_outline(rep: Report, rel: str, blocks: list[Node], kind: str) -> None
     h1, h2 = headings(blocks, 1), headings(blocks, 2)
     first = FIRST_SECTION.get(kind, "О контрольной")
     if not h1 or h1[0] != first:
-        rep.err(rel, f"the first section is «# {first}»")
+        rep.err(rel, f"the first section is `# {first}`")
     for title in h1 + h2:
         if PREP_GONE.match(title):
-            rep.err(rel, f"the prep page has no section «{title}»: it is practiced by the ticket generator")
+            rep.err(rel, f"the prep page has no section `{title}`: it is practiced by the ticket generator")
     if kind == "colloq" and "Билеты" not in h1 and "Что нужно знать" not in h2:
-        rep.err(rel, "neither section «# Билеты» nor subsection «## Что нужно знать»")
+        rep.err(rel, "neither section `# Билеты` nor subsection `## Что нужно знать`")
     elif kind == "exam" and "Билеты" not in h1 and "Задачи" not in h1:
-        rep.err(rel, "neither section «# Билеты» nor section «# Задачи»")
+        rep.err(rel, "neither section `# Билеты` nor section `# Задачи`")
     elif kind not in ("colloq", "exam") and "Задачи" not in h1 and "Прототипы" not in h2:
-        rep.err(rel, "no problems: neither section «# Задачи» nor any subsection «## Прототипы»")
+        rep.err(rel, "no problems: neither section `# Задачи` nor any subsection `## Прототипы`")
     if "Билеты" in h1 and not _has_ticket_subsection(blocks):
-        rep.err(rel, "section «# Билеты» has no ticket at level «## »")
+        rep.err(rel, "section `# Билеты` has no ticket at level `## `")
 
 
 def _check_generator_section(
@@ -219,7 +219,7 @@ def _check_generator_section(
         if last_id != generator:
             rep.warn(
                 rel,
-                f"section {{#{generator}}} is the last on the page; «Источники» and the rest go before it",
+                f"section {{#{generator}}} is the last on the page; `Источники` and the rest go before it",
             )
     elif generator in own:
         rep.err(

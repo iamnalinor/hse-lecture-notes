@@ -1,6 +1,6 @@
 import { load as loadFingerprint } from "@fingerprintjs/fingerprintjs";
 
-import { awaitWithSignal, TelegramLoginCancelled } from "./abort.ts";
+import { awaitWithSignal, TelegramConnectionError, TelegramLoginCancelled } from "./abort.ts";
 import { readAllowanceRetry } from "./storage.ts";
 import { ManagedTurnstile, type TurnstileApi, type TurnstileHooks } from "./turnstile.ts";
 
@@ -25,10 +25,12 @@ const getWindow = (): Window & {
 
 const scripts = new Map<string, Promise<void>>();
 
-const TELEGRAM_SDK_URL = "https://oauth.telegram.org/js/telegram-login.js";
+// A committed copy (scripts/sync-vendor.ts): only Turnstile still loads externally.
+declare const TELEGRAM_SDK_INTEGRITY: string;
+const TELEGRAM_SDK_URL = `${import.meta.env.BASE_URL}vendor/telegram-login.js`;
 const TELEGRAM_SDK_ID = "hse-telegram-login-script";
 
-const loadExternalScript = (src: string, id: string): Promise<void> => {
+const loadExternalScript = (src: string, id: string, integrity = ""): Promise<void> => {
   const existing = scripts.get(id);
   if (existing !== undefined) {
     return existing;
@@ -36,7 +38,10 @@ const loadExternalScript = (src: string, id: string): Promise<void> => {
   const pending = new Promise<void>((resolve, reject) => {
     const script = document.createElement("script");
     script.id = id;
-    script.src = src;
+    if (integrity !== "") {
+      script.integrity = integrity;
+    }
+    script.src = integrity === "" ? src : `${src}?v=${encodeURIComponent(integrity)}`;
     script.async = true;
     script.addEventListener(
       "load",
@@ -156,7 +161,7 @@ export const loadTelegramSdk = async (): Promise<void> => {
   if (getWindow().Telegram?.Login !== undefined) {
     return;
   }
-  await loadExternalScript(TELEGRAM_SDK_URL, TELEGRAM_SDK_ID);
+  await loadExternalScript(TELEGRAM_SDK_URL, TELEGRAM_SDK_ID, TELEGRAM_SDK_INTEGRITY);
   if (getWindow().Telegram?.Login !== undefined) {
     return;
   }
@@ -216,7 +221,7 @@ export const openTelegramLoginPopup = async (clientId: string): Promise<string> 
         resolve(result.id_token);
         return;
       }
-      reject(new Error("Telegram login failed"));
+      reject(new TelegramConnectionError("Telegram Login SDK returned no ID token"));
     });
   });
 };

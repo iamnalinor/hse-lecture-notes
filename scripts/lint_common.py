@@ -27,7 +27,7 @@ PREFIX = {
 }
 AUX_DIVS = {"proof", "solution", "answers"}
 GONE_DIVS = {
-    "answer": "the ::: answer block is gone: write the answer at the end of the solution as «*Ответ:* …»"
+    "answer": "the ::: answer block is gone: write the answer at the end of the solution as `*Ответ:* …`"
 }
 TAGS = {"корнер-кейс", "подводный камень", "частое заблуждение", "соглашение курса", "напоминание"}
 EQ_LABEL_RE = re.compile(r"\{#eq:[^}]*\}")
@@ -200,7 +200,7 @@ def check_cite(rep: Report, rel: str, cite: Node, course_labels: dict[str, Any])
 
 
 def check_stray_dollar(rep: Report, rel: str, text: str, hint: str = "") -> None:
-    rep.err(rel, f"$ in the text: formula not recognized{hint}: «{text}»")
+    rep.err(rel, f"$ in the text: formula not recognized{hint}: `{text}`")
 
 
 def check_div_classes(rep: Report, rel: str, classes: list[str]) -> bool:
@@ -225,16 +225,16 @@ def check_texts(rep: Report, rel: str, blocks: list[Node]) -> None:
     for h in (n for n in iter_nodes(blocks) if n["t"] == "Header"):
         literal = (n for n in iter_nodes(h["c"][2]) if n["t"] in ("Str", "Code", "RawInline"))
         if any("$" in (n["c"] if n["t"] == "Str" else n["c"][1]) for n in literal):
-            rep.err(rel, f"literal $ in heading «{stringify(h['c'][2])}»: rephrase without it")
+            rep.err(rel, f"literal $ in heading `{stringify(h['c'][2])}`: rephrase without it")
     for b in blocks:
         text = text_of_block(b)
         no_math = without_math(text)
         for mm in PIPELINE_WORDS.finditer(no_math):
             rep.err(
-                rel, f"service word «{mm.group(0)}» in the text: the notes know nothing about the pipeline"
+                rel, f"service word `{mm.group(0)}` in the text: the notes know nothing about the pipeline"
             )
         for mm in SOFT_WORDS.finditer(no_math):
-            rep.warn(rel, f"«{mm.group(0)}»: at least a phrase of why is needed")
+            rep.warn(rel, f"`{mm.group(0)}`: at least a phrase of why is needed")
         if GLYPHS is not None:
             missing = sorted(
                 {ch for ch in no_math if ord(ch) > 127 and ord(ch) not in GLYPHS and ch != "\u00a0"}
@@ -247,7 +247,7 @@ def check_texts(rep: Report, rel: str, blocks: list[Node]) -> None:
         prose = without_math(text_of_block(b, code=False))
         if "!" in prose:
             at = prose.find("!")
-            rep.warn(rel, f"exclamation mark outside a formula: «{prose[max(0, at - 40) : at + 1]}»")
+            rep.warn(rel, f"exclamation mark outside a formula: `{prose[max(0, at - 40) : at + 1]}`")
 
 
 def check_practice(rep: Report, rel: str, body: list[Node]) -> None:

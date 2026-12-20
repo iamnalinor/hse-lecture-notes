@@ -117,7 +117,12 @@ test("only a newly admitted HTTP question allocates a ChatRunner", async () => {
     );
   expect((await send({ browserToken: "missing" })).status).toBe(401);
   expect((await send({ allowanceToken: "missing" })).status).toBe(401);
-  expect((await send({ text: 123 })).status).toBe(400);
+  const invalid = await send({ text: 123 });
+  expect(invalid.status).toBe(400);
+  expect(await invalid.json()).toMatchObject({
+    code: "invalid_frame",
+    message: "Не удалось прочитать сообщение. Обнови страницу и попробуй ещё раз.",
+  });
   expect((await send({ text: "ы".repeat(21_000) })).status).toBe(413);
   expect(allocations).toHaveLength(0);
   const accepted = await send({});

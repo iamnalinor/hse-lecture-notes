@@ -57,7 +57,7 @@ async function readSendCommand(
           : messageError(
               400,
               "invalid_frame",
-              error instanceof Error ? error.message : "Не удалось прочитать сообщение.",
+              "Не удалось прочитать сообщение. Обнови страницу и попробуй ещё раз.",
             ),
     };
   }

@@ -28,7 +28,7 @@ export const runnerWithDiagnostics = (runner: LocalRunner): LocalRunner => ({
         error.userMessage !== undefined &&
         signal?.aborted !== true
       ) {
-        report(`Не удалось загрузить ресурс локального запуска. ${error.userMessage}`);
+        report(`Failed to load local runner asset. ${error.userMessage}`);
       }
       throw error;
     }

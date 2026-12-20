@@ -5,6 +5,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { renderToString } from "katex";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { createReadStream, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -155,15 +156,27 @@ const buildVersion = (): Plugin => {
   };
 };
 
+const vendorIntegrity = (file: "gtag.js" | "telegram-login.js"): string => {
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- only committed vendor files
+  const bytes = readFileSync(new URL(`public/vendor/${file}`, import.meta.url));
+  return `sha384-${createHash("sha384").update(bytes).digest("base64")}`;
+};
+
 /** Google Analytics only in the production build: `bun dev` and tests do not count as visits. */
-const analytics = (): Plugin => ({
-  apply: "build",
-  name: "google-analytics",
-  transformIndexHtml: () => [
-    {
-      // gtag.js (~150 KB) waits for the page's own load and an idle moment: on a slow phone it
-      // competed with the app bundle for the first paint. Calls before it lands queue in dataLayer.
-      children: `window.dataLayer = window.dataLayer || [];
+const analytics = (): Plugin => {
+  let base = "/";
+  return {
+    apply: "build",
+    configResolved: (config) => {
+      ({ base } = config);
+    },
+    name: "google-analytics",
+    transformIndexHtml: () => [
+      {
+        // gtag.js (~500 KB, a committed copy from scripts/sync-vendor.ts) waits for the page's own
+        // load and an idle moment: on a slow phone it competed with the app bundle for the first
+        // paint. Calls before it lands queue in dataLayer.
+        children: `window.dataLayer = window.dataLayer || [];
 function gtag(){dataLayer.push(arguments);}
 gtag('js', new Date());
 gtag('config', '${GA_ID}');
@@ -171,15 +184,17 @@ addEventListener('load', function () {
   (window.requestIdleCallback || setTimeout)(function () {
     var s = document.createElement('script');
     s.async = true;
-    s.src = 'https://www.googletagmanager.com/gtag/js?id=${GA_ID}';
+    s.integrity = '${vendorIntegrity("gtag.js")}';
+    s.src = '${base}vendor/gtag.js?id=${GA_ID}&v=' + encodeURIComponent(s.integrity);
     document.head.appendChild(s);
   });
 });`,
-      injectTo: "head",
-      tag: "script",
-    },
-  ],
-});
+        injectTo: "head",
+        tag: "script",
+      },
+    ],
+  };
+};
 
 const homeFormulas = [
   ...Object.entries(HERO_FORMULAS),
@@ -216,7 +231,7 @@ const buildOptions = (isSsrBuild: boolean, contestsChunks: Set<string>) => ({
   },
 });
 
-export default defineConfig(({ isSsrBuild = false }) => {
+export default defineConfig(({ command, isSsrBuild = false }) => {
   const contestsChunks = new Set<string>(["editor"]);
   return {
     server: { watch: { ignored: ["**/playwright-report/**", "**/test-results/**"] } },
@@ -232,6 +247,9 @@ export default defineConfig(({ isSsrBuild = false }) => {
     define: {
       "import.meta.env.SOURCE_DATE": JSON.stringify(sourceDate),
       CHAT_DEFAULT_QUESTION_LIMIT: JSON.stringify(chatPolicy.maxQuestionChars),
+      TELEGRAM_SDK_INTEGRITY: JSON.stringify(
+        command === "build" ? vendorIntegrity("telegram-login.js") : "",
+      ),
       HOME_MATH_HTML: JSON.stringify(homeMathHtml),
     },
     plugins: [

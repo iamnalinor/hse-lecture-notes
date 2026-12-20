@@ -1,5 +1,5 @@
 /**
-Downloads the `site-data` (and PDFs) of the latest successful "Build notes" run on main into
+Downloads the `site-data` (and PDFs) of the latest successful "Pages" run on main into
 `public/`, so `bun dev` has real lectures. Needs the GitHub CLI (`gh auth login`).
 Pass a run id to pin a run: `bun data:pull 38691623019`.
 */
@@ -25,7 +25,7 @@ const runId =
     "--repo",
     REPO,
     "--workflow",
-    "Build notes",
+    "Pages",
     "--branch",
     "main",
     "--status",

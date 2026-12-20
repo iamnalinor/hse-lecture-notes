@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fetch the pinned upstream skills that context/process.md and context/style/ adapt,
 # so an agent can read the originals even when they are not installed in the session.
-# Usage: ./scripts/fetch_skills.sh   → .cache/skills/<owner>_<repo>/
+# Usage: ./scripts/fetch-skills.sh   → .cache/skills/<owner>_<repo>/
 set -euo pipefail
 cd "$(dirname "$0")/.."
 dest=.cache/skills

@@ -25,7 +25,7 @@ const judgeMessage = (error: unknown, diagnostic?: RequestDiagnostic): string =>
     return browserMessage(error.userMessage, request);
   }
   if (error.cause === "invalid reply") {
-    return "Некорректный ответ eJudge";
+    return "Invalid eJudge response";
   }
   // HTTP already has its own field in the restore summary.
   return status !== undefined && error.message === `${error.kind} (HTTP ${String(status)})`
