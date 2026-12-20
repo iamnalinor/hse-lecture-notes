@@ -75,13 +75,24 @@ test("home, Analytics and chat widgets load under CSP", async ({ page }) => {
     });
   });
   const analytics = page.waitForResponse("https://www.google-analytics.com/g/collect?*");
-  const telegram = page.waitForResponse(`${site}vendor/telegram-login.js`);
+  const telegram = page.waitForResponse(`${site}vendor/telegram-login.js?v=*`);
   const widget = page.waitForResponse("https://challenges.cloudflare.com/widget");
   await page.goto(site);
   await expect(page.locator("[data-page]")).toBeVisible();
   await page.getByTitle("Чат с ИИ").click();
   await expect(page.getByRole("textbox", { name: "Сообщение в чат" })).toBeVisible();
   await Promise.all([analytics, telegram, widget]);
+  const vendors = await page.locator('script[src*="/vendor/"]').evaluateAll((scripts) =>
+    scripts.map((script) => {
+      const { integrity, src } = script as HTMLScriptElement;
+      return { integrity, version: new URL(src).searchParams.get("v") };
+    }),
+  );
+  expect(vendors).toHaveLength(2);
+  for (const { integrity, version } of vendors) {
+    expect(integrity).toMatch(/^sha384-/u);
+    expect(version).toBe(integrity);
+  }
   await expect(page.getByRole("button", { name: "Войти", exact: true })).toBeEnabled();
   expect(violations).toEqual([]);
 });

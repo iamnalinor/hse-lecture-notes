@@ -41,7 +41,7 @@ const loadExternalScript = (src: string, id: string, integrity = ""): Promise<vo
     if (integrity !== "") {
       script.integrity = integrity;
     }
-    script.src = src;
+    script.src = integrity === "" ? src : `${src}?v=${encodeURIComponent(integrity)}`;
     script.async = true;
     script.addEventListener(
       "load",

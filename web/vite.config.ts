@@ -185,7 +185,7 @@ addEventListener('load', function () {
     var s = document.createElement('script');
     s.async = true;
     s.integrity = '${vendorIntegrity("gtag.js")}';
-    s.src = '${base}vendor/gtag.js?id=${GA_ID}';
+    s.src = '${base}vendor/gtag.js?id=${GA_ID}&v=' + encodeURIComponent(s.integrity);
     document.head.appendChild(s);
   });
 });`,
