@@ -3,9 +3,7 @@ import { expect, test } from "@playwright/test";
 import { mockSiteData } from "./support/site-data.ts";
 
 for (const width of [390, 1440]) {
-  test(`@webkit lecture links stay inside their own rows at ${String(width)}px`, async ({
-    page,
-  }) => {
+  test(`lecture links stay inside their own rows at ${String(width)}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 820 });
     await page.clock.setFixedTime(new Date("2026-12-18T16:54:00Z"));
     await mockSiteData(page);

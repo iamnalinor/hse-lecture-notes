@@ -14,7 +14,7 @@ const dismissCopyAlert = async (button: Locator): Promise<string> => {
   return message;
 };
 
-test("@webkit alerts when the Clipboard API is unavailable and selects the existing agent URL", async ({
+test("alerts when the Clipboard API is unavailable and selects the existing agent URL", async ({
   page,
 }) => {
   await mockSiteData(page);
@@ -35,9 +35,7 @@ test("@webkit alerts when the Clipboard API is unavailable and selects the exist
   await expect(agentLink.getByRole("button", { name: "Ссылка скопирована" })).toHaveCount(0);
 });
 
-test("@webkit alerts without changing the existing code or answer copy payload", async ({
-  page,
-}) => {
+test("alerts without changing the existing code or answer copy payload", async ({ page }) => {
   await mockSiteData(page);
   const mock = await mockChat(page, { isEmptyThread: true });
   const errors: string[] = [];

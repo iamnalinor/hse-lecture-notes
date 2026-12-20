@@ -111,6 +111,22 @@ jobs:
           VITE_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
           VITE_TELEGRAM_CLIENT_ID: "1"
       - run: bun run test:e2e -- --shard=${{ matrix.shard }}/3
+      - name: Keep the editor draft across two deployments in both browsers
+        if: matrix.shard == 1
+        env:
+          # Changing a compiled setting gives the second build a different entry and worker.
+          VITE_CHAT_API_URL: https://next-chat.example.test
+          VITE_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
+          VITE_TELEGRAM_CLIENT_ID: "1"
+          FRONTEND_UPDATE_FIXTURE: "1"
+          PLAYWRIGHT_BASE_URL: http://127.0.0.1:4192
+        run: |
+          mv dist "$RUNNER_TEMP/first-build"
+          bun run build
+          bun ../scripts/frontend-integrity/serve-builds.ts "$RUNNER_TEMP/first-build" dist &
+          server=$!
+          trap 'kill "$server"' EXIT
+          bun run test:e2e -- contests-navigation.spec.ts -g 'two static deployments'
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

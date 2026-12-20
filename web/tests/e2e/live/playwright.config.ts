@@ -1,6 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 import { env } from "node:process";
 
+import { browsers } from "../support/browsers.ts";
+
 const authState = (project: "DESKTOP" | "MOBILE") => {
   const storageState = env[`E2E_STORAGE_STATE_${project}`];
   return storageState === undefined ? {} : { storageState };
@@ -19,24 +21,25 @@ export default defineConfig({
     serviceWorkers: "block",
     screenshot: "only-on-failure",
     trace: "off",
-    channel: "chromium",
-    launchOptions: { args: ["--disable-gpu"] },
   },
   projects: [
-    {
-      name: "desktop",
-      testMatch: "site.spec.ts",
-      use: {
-        ...devices["Desktop Chrome"],
-        ...authState("DESKTOP"),
-        viewport: { width: 1280, height: 900 },
+    ...browsers.flatMap(({ name, use }) => [
+      {
+        name: name === "chromium" ? "desktop" : "webkit-desktop",
+        testMatch: "site.spec.ts",
+        use: { ...use, ...authState("DESKTOP"), viewport: { width: 1280, height: 900 } },
       },
-    },
-    {
-      name: "mobile",
-      testMatch: "site.spec.ts",
-      use: { ...devices["iPhone 13"], ...authState("MOBILE"), defaultBrowserType: "chromium" },
-    },
+      {
+        name: name === "chromium" ? "mobile" : "webkit-mobile",
+        testMatch: "site.spec.ts",
+        use: {
+          ...use,
+          ...devices["iPhone 13"],
+          ...authState("MOBILE"),
+          defaultBrowserType: use.defaultBrowserType,
+        },
+      },
+    ]),
     {
       name: "hse-public-pages",
       testMatch: "hse-pages.spec.ts",

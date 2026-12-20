@@ -54,6 +54,9 @@ test("folding and unfolding a proof never narrows the paragraphs after it", asyn
     readonly proof: number;
     readonly widths: readonly number[];
   };
+  // Materialize the paragraphs before sampling. WebKit otherwise reports the
+  // offscreen content-visibility placeholder until the first fold.
+  await page.locator("#section > p").last().scrollIntoViewIfNeeded();
   // A web font that arrives later re-wraps the paragraphs by itself.
   await page.evaluate(async () => await globalThis.document.fonts.ready);
   await page.locator("details").evaluate((proof) => {

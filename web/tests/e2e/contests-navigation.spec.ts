@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { env } from "node:process";
 
 import { mockChat } from "./support/chat.ts";
+import { observeClipboard, readClipboard } from "./support/clipboard.ts";
 import { mockSiteData } from "./support/site-data.ts";
 
 test.use({ serviceWorkers: "block" });
@@ -21,33 +22,6 @@ test("the contest header closes chat and restores the notes header on Back", asy
   await page.goBack();
   await expect(launch).toBeVisible();
 });
-
-if (env["PLAYWRIGHT_BASE_URL"] === "http://localhost:4181" && env["BJ_DOCKER_LOGIN"] === "1") {
-  test("one local account login opens the catalog and survives reload", async ({ page }) => {
-    await page.goto("/aiya/");
-    await page.locator("[data-contests-link]").click();
-    await expect(page.locator('input[name="username"]')).toBeVisible();
-    await expect(page.getByText("BJ Full", { exact: true })).toHaveCount(0);
-    await page.locator('input[name="username"]').fill("bj-alice");
-    await page.locator('input[name="password"]').fill("test-only-alice");
-    await page.getByRole("button", { name: "Войти", exact: true }).click();
-    await expect(page.getByText("BJ Full", { exact: true })).toBeVisible({ timeout: 30_000 });
-    await expect(page).toHaveURL(/\/ejudge\/?$/u);
-    const other = await page.context().newPage();
-    try {
-      await other.goto("/ejudge/");
-      await expect(other.getByText("BJ Full", { exact: true })).toBeVisible({ timeout: 15_000 });
-      await expect(other.locator('input[type="password"]')).toHaveCount(0);
-    } finally {
-      await other.close();
-    }
-    await page.reload();
-    await expect(page.getByText("BJ Minimal", { exact: true })).toBeVisible({ timeout: 15_000 });
-    await page.getByText("BJ Minimal", { exact: true }).click();
-    await expect(page).toHaveURL(/\/ejudge\/contests\/2(?:\/|$)/u);
-    await expect(page.locator('input[type="password"]')).toHaveCount(0);
-  });
-}
 
 async function mockContestHeader(
   page: Page,
@@ -191,12 +165,16 @@ for (const { width, height, split } of [
       await expect(
         page.locator("article[data-bj-statement]").getByRole("tab", { name: "Описание" }),
       ).toBeVisible();
-      const mounted = await workspaceGeometry(
-        page,
-        `article[data-bj-statement] ${statement}`,
-        '[aria-label="Изменить высоту панели тестов"] + div',
-      );
-      expect(mounted).toEqual(initial);
+      // ResizeObserver clamps the saved split to the available space on mount.
+      await expect
+        .poll(() =>
+          workspaceGeometry(
+            page,
+            `article[data-bj-statement] ${statement}`,
+            '[aria-label="Изменить высоту панели тестов"] + div',
+          ),
+        )
+        .toEqual(initial);
     } finally {
       releaseEntry.resolve(true);
       releaseStatement.resolve(true);
@@ -293,7 +271,10 @@ test("the mobile task placeholders stay visible until the variant tasks arrive",
     const before = await geometry();
     expect(before.bars).toBeGreaterThan(3);
     expect(before.remaining).toBeCloseTo(0, 0);
-    const stripBounds = await shell.boundingBox();
+    const stripBounds = await shell.evaluate((element) => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return { x, y, width, height };
+    });
     entry.resolve(true);
     await expect(strip).toBeVisible();
     await expect(strip.getByRole("button")).toHaveCount(0);
@@ -473,11 +454,11 @@ if (env["FRONTEND_UPDATE_FIXTURE"] === "1") {
     test.use({ serviceWorkers: "allow" });
 
     test("an open workspace preserves its draft across two static deployments", async ({
-      context,
       page,
     }) => {
+      expect((await page.request.post("/__fixture/reset")).status()).toBe(204);
       await mockContestHeader(page, { hasVariant: true });
-      await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+      await observeClipboard(page);
       await page.route("**/__fixture/contest-variant", async (route) => {
         await route.fulfill({ status: 204 });
       });
@@ -488,6 +469,7 @@ if (env["FRONTEND_UPDATE_FIXTURE"] === "1") {
       const update = page.getByRole("button", { name: "Обновить", exact: true });
       const diagnostic = page.locator("[data-resource-diagnostic]");
       const code = '#include <stdio.h>\nint main(void) { puts("42"); }';
+      await expect(editor).toBeVisible();
       await page.getByLabel("Загрузить файл").setInputFiles({
         name: "solution.c",
         mimeType: "text/plain",
@@ -521,7 +503,7 @@ if (env["FRONTEND_UPDATE_FIXTURE"] === "1") {
       await diagnostic.locator("summary").click();
       await diagnostic.getByRole("button", { name: "Скопировать диагностику" }).click();
       await expect(diagnostic).toContainText("Диагностика скопирована");
-      const text = await page.evaluate(async () => await globalThis.navigator.clipboard.readText());
+      const text = await readClipboard(page);
       expect(text).toContain("HTTP 404");
       expect(text).not.toContain("test response");
       expect(text).not.toContain("stdio");

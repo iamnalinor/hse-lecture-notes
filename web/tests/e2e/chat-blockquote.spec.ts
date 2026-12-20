@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { mockChat } from "./support/chat.ts";
+import { observeClipboard, readClipboard } from "./support/clipboard.ts";
 import { mockSiteData } from "./support/site-data.ts";
 
 const intro = "Да. Напиши менеджеру программы примерно так:";
@@ -24,6 +25,7 @@ for (const size of ["desktop", "phone"] as const) {
         await page.emulateMedia({ colorScheme: theme });
         await mockSiteData(page);
         const mock = await mockChat(page, { isEmptyThread: true });
+        await observeClipboard(page);
         await page.goto("/");
         await page.getByTitle("Чат с ИИ").click();
         await page
@@ -46,11 +48,8 @@ for (const size of ["desktop", "phone"] as const) {
         await expect(quote).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
         await expect(answer.locator(":scope > p")).toHaveText([intro, outro]);
 
-        await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
         await page.getByRole("button", { name: "Скопировать ответ" }).click();
-        expect(await page.evaluate(() => globalThis.navigator.clipboard.readText())).toBe(
-          `${intro}\n\n${excerpt}\n\n${outro}`,
-        );
+        await expect.poll(() => readClipboard(page)).toBe(`${intro}\n\n${excerpt}\n\n${outro}`);
       });
     }
   });
@@ -114,7 +113,7 @@ for (const { example, markup, copied } of [
   test(`keeps comparison operators inside multiline ${markup}`, async ({ page }, testInfo) => {
     await mockSiteData(page);
     const mock = await mockChat(page, { isEmptyThread: true });
-    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await observeClipboard(page);
     await page.goto("/");
     await page.getByTitle("Чат с ИИ").click();
     const input = page.getByRole("textbox", { name: "Сообщение в чат" });
@@ -127,9 +126,7 @@ for (const { example, markup, copied } of [
     await expect(answer.locator(markup)).toContainText(">");
     await expect(answer.locator("blockquote")).toHaveCount(0);
     await page.getByRole("button", { name: "Скопировать ответ" }).click();
-    await expect
-      .poll(() => page.evaluate(() => globalThis.navigator.clipboard.readText()))
-      .toBe(copied);
+    await expect.poll(() => readClipboard(page)).toBe(copied);
     await page.screenshot({ path: testInfo.outputPath("inline-comparison.png") });
   });
 }

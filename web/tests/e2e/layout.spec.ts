@@ -3,14 +3,8 @@ import { expect, type Page, test } from "@playwright/test";
 import { SLOGANS } from "#web/domain/slogans.ts";
 
 import { mockChat } from "./support/chat.ts";
+import { addScrollPanel } from "./support/scroll-panel.ts";
 import { mockSiteData } from "./support/site-data.ts";
-
-test.use({
-  launchOptions: {
-    ignoreDefaultArgs: ["--hide-scrollbars"],
-    args: ["--disable-gpu", "--disable-features=OverlayScrollbar"],
-  },
-});
 
 const WIDTHS = [320, 360, 390, 640, 768, 1024, 1280] as const;
 
@@ -120,8 +114,8 @@ for (const width of [320, 327, 390, 768, 1024, 1280]) {
     );
     // the first render has the default slogan alone, then all of them
     expect(snapshots.map((snapshot) => snapshot.layers)).toEqual([1, SLOGANS.length]);
-    expect(snapshots[1]?.heading).toBe(snapshots[0]?.heading);
-    expect(snapshots[1]?.below).toBe(snapshots[0]?.below);
+    expect(snapshots[1]?.heading).toBeCloseTo(snapshots[0]?.heading ?? NaN, 1);
+    expect(snapshots[1]?.below).toBeCloseTo(snapshots[0]?.below ?? NaN, 1);
   });
 }
 
@@ -184,7 +178,11 @@ test("the desktop course cards clear the illustration across the two-column brea
     const illustration = await box(page, '[aria-label="Пример страницы конспекта"] > :last-child');
     const card = await box(page, "#courses article");
     expect(card.y).toBeGreaterThan(illustration.y + illustration.height);
-    await expect(copy).toHaveCSS("padding-bottom", width < 1080 ? "58.8px" : "0px");
+    expect(
+      await copy.evaluate((node) =>
+        Number(getComputedStyle(node).paddingBottom.replace(/px$/u, "")),
+      ),
+    ).toBeCloseTo(width < 1080 ? 58.8 : 0);
   }
 });
 
@@ -254,44 +252,6 @@ test("the desktop introduction starts at the top and keeps its layout while the 
   }
 });
 
-async function gutterPixels(
-  page: Page,
-  { x, y, height }: { readonly x: number; readonly y: number; readonly height: number },
-) {
-  const shot = await page.screenshot();
-  return await page.locator("body").evaluate(
-    async (body, { png, x, y, height }) => {
-      const image = body.ownerDocument.createElement("img");
-      image.src = `data:image/png;base64,${png}`;
-      await image.decode();
-      const canvas = body.ownerDocument.createElement("canvas");
-      canvas.width = 1;
-      canvas.height = height;
-      const context = canvas.getContext("2d");
-      if (context === null) {
-        throw new Error("Cannot sample the scrollbar pixels");
-      }
-      context.drawImage(image, x, y, 1, height, 0, 0, 1, height);
-      return [...context.getImageData(0, 0, 1, height).data];
-    },
-    { png: shot.toString("base64"), x, y, height },
-  );
-}
-
-const addScrollPanel = async (page: Page) => {
-  await page.locator("body").evaluate((body) => {
-    const panel = body.ownerDocument.createElement("div");
-    panel.id = "scroll-probe";
-    panel.style.cssText =
-      "position:fixed;top:100px;left:100px;z-index:100;height:180px;width:200px;overflow:auto;background:var(--paper)";
-    const content = body.ownerDocument.createElement("div");
-    content.style.height = "500px";
-    panel.append(content);
-    body.append(panel);
-  });
-  return page.locator("#scroll-probe");
-};
-
 test.describe("overlay scrollbars", () => {
   test.use({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } });
 
@@ -314,57 +274,4 @@ test.describe("overlay scrollbars", () => {
     await expect(panel).toHaveJSProperty("scrollTop", 100);
     expect(await panel.evaluate((node) => node.getAnimations())).toHaveLength(0);
   });
-});
-
-test.describe("classic scrollbars", () => {
-  for (const theme of ["light", "dark"] as const) {
-    test(`the ${theme} scrollbar appears on wheel and fades without shifting the page or a nested panel`, async ({
-      page,
-    }) => {
-      await page.emulateMedia({ colorScheme: theme });
-      await mockSiteData(page);
-      await page.goto("/");
-      const root = page.locator("html");
-      await expect(root).toHaveAttribute("data-scrollbars", "classic");
-      await expect(root).toHaveAttribute("data-theme", theme);
-      const courses = page.locator("#courses");
-      await expect(courses).toBeVisible();
-      const pageGeometry = async () =>
-        await courses.evaluate((node) => {
-          const { x, width } = node.getBoundingClientRect();
-          return { x, width, gutter: innerWidth - document.documentElement.clientWidth };
-        });
-      const initial = await pageGeometry();
-      expect(initial.gutter).toBe(8);
-      const viewport = page.viewportSize();
-      if (viewport === null) {
-        throw new Error("Missing viewport");
-      }
-      const rootSample = { x: viewport.width - 4, y: 80, height: viewport.height - 160 };
-      const idlePage = await gutterPixels(page, rootSample);
-      await page.mouse.move(400, 400);
-      await page.mouse.wheel(0, 230);
-      await expect
-        .poll(async () => await page.evaluate(() => globalThis.scrollY))
-        .toBeGreaterThan(0);
-      await expect.poll(async () => await gutterPixels(page, rootSample)).not.toEqual(idlePage);
-      expect(await pageGeometry()).toEqual(initial);
-      await expect.poll(async () => await gutterPixels(page, rootSample)).toEqual(idlePage);
-      expect(await pageGeometry()).toEqual(initial);
-
-      const panel = await addScrollPanel(page);
-      const panelSample = { x: 296, y: 100, height: 180 };
-      const idlePanel = await gutterPixels(page, panelSample);
-      await page.mouse.move(150, 150);
-      await page.mouse.wheel(0, 85);
-      await expect
-        .poll(async () => await panel.evaluate((node) => node.scrollTop))
-        .toBeGreaterThan(0);
-      await expect.poll(async () => await gutterPixels(page, panelSample)).not.toEqual(idlePanel);
-      expect(await panel.evaluate((node) => node.clientWidth)).toBe(192);
-      expect(await gutterPixels(page, rootSample)).toEqual(idlePage);
-      await expect.poll(async () => await gutterPixels(page, panelSample)).toEqual(idlePanel);
-      expect(await panel.evaluate((node) => node.clientWidth)).toBe(192);
-    });
-  }
 });

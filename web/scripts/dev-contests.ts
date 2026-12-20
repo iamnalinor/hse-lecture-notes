@@ -160,6 +160,8 @@ const startRelay = async (): Promise<number> => {
     "--config",
     standConfig(),
     "--local",
+    // Keep the HTTP loopback origin. Inferring the production route sets a Secure cookie WebKit rejects here.
+    "--infer-origin-from-routes=false",
     "--port",
     String(API_PORT),
   ];

@@ -1,7 +1,9 @@
-import { defineConfig, devices } from "@playwright/test";
+import { defineConfig } from "@playwright/test";
 import path from "node:path";
 import { env } from "node:process";
 import { fileURLToPath } from "node:url";
+
+import { browsers } from "./support/browsers.ts";
 
 const projectRoot = fileURLToPath(new URL("../../", import.meta.url));
 const isCI = (env["CI"] ?? "") !== "";
@@ -12,9 +14,7 @@ export default defineConfig({
   testDir: ".",
   outputDir: path.join(projectRoot, "test-results"),
   testMatch: "**/*.spec.ts",
-  testIgnore: isUseDevServer
-    ? ["**/live/**", "**/contests-live/**", "**/preview-*.spec.ts"]
-    : ["**/live/**", "**/contests-live/**"],
+  timeout: isUseDevServer ? 30_000 : 90_000,
   fullyParallel: false,
   workers: 1,
   retries: isCI ? 1 : 0,
@@ -27,19 +27,17 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   projects: [
-    {
-      name: "chromium",
-      use: {
-        ...devices["Desktop Chrome"],
-        channel: "chromium",
-        launchOptions: { args: ["--disable-gpu"] },
-      },
-    },
-    {
-      name: "webkit",
-      grep: /@webkit\b/u,
-      use: devices["Desktop Safari"],
-    },
+    ...browsers.map((browser) => ({
+      ...browser,
+      testIgnore: [
+        "**/live/**",
+        "**/contests-live/**",
+        "**/*.node.spec.ts",
+        ...(isUseDevServer ? ["**/preview-*.spec.ts"] : []),
+        ...(browser.name === "webkit" ? ["**/*.chromium.spec.ts"] : []),
+      ],
+    })),
+    { name: "node", testMatch: "**/*.node.spec.ts" },
   ],
   webServer: isUseDevServer
     ? {

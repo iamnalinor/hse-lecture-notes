@@ -333,9 +333,9 @@ jobs:
       - if: env.HAS_TOKEN == 'true'
         uses: ./.github/actions/setup-playwright
 
-      - name: Test preview entry frames and update banner
+      - name: Test preview entry frames, hydration, updates and content security policy
         if: env.DEPLOY == 'true'
         working-directory: web
         env:
           PLAYWRIGHT_BASE_URL: ${{ env.PREVIEW_URL }}
-        run: bun run test:e2e -- preview-entry preview-update
+        run: bun run test:e2e -- preview- hydration.spec csp.spec

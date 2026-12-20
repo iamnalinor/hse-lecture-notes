@@ -87,9 +87,8 @@ PLAYWRIGHT_BASE_URL=http://localhost bun run test:e2e csp.spec.ts --workers=1
 ```
 
 Для последней команды сначала собери `web/dist`. Тесты CSP подают статические
-файлы прямо в Chromium. Для теста открытого редактора сохрани две сборки сайта,
-собранные с разными ID, и стартуй временный стенд на loopback. Нужны данные
-конспектов в обоих dist.
+файлы прямо в Chromium и WebKit. Для теста открытого редактора сохрани две сборки сайта,
+собранные с разными ID, и стартуй временный стенд на loopback. В CI первый шард браузерных тестов готовит обе сборки и проверяет обновление в Chromium и WebKit.
 
 ```sh
 bun scripts/frontend-integrity/serve-builds.ts /path/to/dist-a /path/to/dist-b

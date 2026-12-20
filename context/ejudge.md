@@ -35,10 +35,10 @@ bun run dev:contests
 
 ## Как проверить правку
 
-Выбери сценарий, в котором проявлялась проблема. Команды для сайта запускаются из `web/`. Для браузерных тестов установи Chromium командой `bunx playwright install chromium`.
+Выбери сценарий, в котором проявлялась проблема. Команды для сайта запускаются из `web/`. Для браузерных тестов установи Chromium и WebKit командой `bunx playwright install chromium webkit`.
 
 - **Данные курса и состояние приложения.** `bun run test tests/features/contests` запускает [тесты интеграции](../web/tests/features/contests/). При смене аккаунта проверь также вторую вкладку и возврат назад.
-- **Навигация и восстановление сессии.** `bun run test:e2e contests-navigation.spec.ts contests-restore.spec.ts` проверяет переходы в Chromium без Docker.
+- **Навигация и восстановление сессии.** `bun run test:e2e contests-navigation.spec.ts contests-restore.spec.ts` проверяет переходы в Chromium и WebKit без Docker.
 - **Вход и отправка.** [Сценарии с Docker](../web/tests/e2e/contests-live/) запускаются через `bun run test:e2e:contests`. Укажи тот же `STAND_EJUDGE_IMAGE`, что и для стенда. Убедись, что «Запустить» показывает локальный результат без новой посылки, а после «Отправить» появляется посылка с вердиктом ejudge.
 - **Загрузка страницы.** После правок маршрутов или редактора проверь прямой вход в задачу и обычное открытие лекции. За загрузкой Better Judge и Monaco следят `lecture-no-better-judge.spec.ts` и `contests-lazy-monaco.spec.ts`. При наличии `dist/offline-manifest.json` тесты переиспользуют сборку, поэтому после изменений обнови её через `bun run build`.
 - **Реле.** Из `backend/` запусти `bun run test:relay`. [Описание реле](../backend/README.md#ejudge-websocket-relay) объясняет ограничения соединения и причины отказов.

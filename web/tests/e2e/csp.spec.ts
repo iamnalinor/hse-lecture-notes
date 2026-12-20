@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import type * as LocalRun from "./support/local-run.ts";
 
+import { observeClipboard, readClipboard } from "./support/clipboard.ts";
 import { mockSiteData } from "./support/site-data.ts";
 
 declare global {
@@ -125,7 +126,7 @@ if (hasData) {
   });
 }
 
-test("@webkit the eJudge shell runs C inside the sandbox under CSP", async ({ page }) => {
+test("the eJudge shell runs C inside the sandbox under CSP", async ({ page }) => {
   test.setTimeout(90_000);
   const violations = await observe(page);
   // eslint-disable-next-line sonarjs/no-os-command-from-path -- Use the same Bun executable as the web build.
@@ -172,11 +173,8 @@ test("the 404 fallback blocks an untrusted inline script", async ({ page }) => {
   await expect(page.locator("html")).not.toHaveAttribute("data-injected");
 });
 
-test("SRI blocks a substituted entry script and leaves a copyable diagnostic", async ({
-  context,
-  page,
-}) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+test("SRI blocks a substituted entry script and leaves a copyable diagnostic", async ({ page }) => {
+  await observeClipboard(page);
   await page.route(/\/assets\/index-[\w-]+\.js$/u, async (route) => {
     await route.fulfill({
       contentType: "application/javascript",
@@ -191,9 +189,7 @@ test("SRI blocks a substituted entry script and leaves a copyable diagnostic", a
   await diagnostic.locator("summary").click();
   await diagnostic.getByRole("button", { name: "Скопировать диагностику" }).click();
   await expect(diagnostic).toContainText("Диагностика скопирована");
-  expect(await page.evaluate(async () => await globalThis.navigator.clipboard.readText())).toBe(
-    await diagnostic.locator("p").textContent(),
-  );
+  expect(await readClipboard(page)).toBe(await diagnostic.locator("p").textContent());
 });
 
 for (const mode of ["unavailable", "denied"] as const) {
@@ -272,7 +268,11 @@ test("SRI blocks a substituted entry stylesheet", async ({ page }) => {
   ).toBe("");
 });
 
-test("the import map blocks a substituted lazy module", async ({ page }) => {
+test("the import map blocks a substituted lazy module", async ({ page, browserName }) => {
+  // Exercise the client-rendered error page even when local builds prerender the home page.
+  await page.route(site, async (route) => {
+    await route.fulfill({ path: "dist/ejudge/login/index.html" });
+  });
   const lazyPage = /\/assets\/page-[\w-]+\.js$/u;
   const intercepted = page.waitForRequest(lazyPage);
   await page.route(lazyPage, async (route) => {
@@ -284,7 +284,9 @@ test("the import map blocks a substituted lazy module", async ({ page }) => {
   await page.goto(site);
   await intercepted;
   await expect(page.locator("[data-resource-diagnostic]")).toContainText(
-    "браузер не смог загрузить динамический модуль",
+    browserName === "webkit"
+      ? "Динамический модуль не прошел проверку целостности"
+      : "браузер не смог загрузить динамический модуль",
   );
   await expect(page.locator("html")).not.toHaveAttribute("data-lazy-substituted", "yes");
   // The page names what failed; the banner offers one refresh and no diagnostics.

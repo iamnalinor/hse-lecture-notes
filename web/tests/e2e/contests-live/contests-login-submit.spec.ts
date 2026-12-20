@@ -64,8 +64,12 @@ test("bj-alice signs in, opens a seeded task and gets the OK verdict without a r
 
   await editor.click();
   // The editor may hold a template or a draft: replace its whole content with the seeded solution.
-  await page.keyboard.press("ControlOrMeta+a");
-  await page.keyboard.insertText(makeSolutionC());
+  // Monaco chooses its keymap from the browser user agent, which can differ from the host.
+  const isMac = await page.evaluate(() => globalThis.navigator.userAgent.includes("Macintosh"));
+  await page.keyboard.press(isMac ? "Meta+a" : "Control+a");
+  const solution = makeSolutionC();
+  await page.keyboard.insertText(solution);
+  await expect(editor.locator(".view-line")).toHaveText(solution.split("\n"));
 
   await page.getByRole("button", { name: "Отправить", exact: true }).click();
 

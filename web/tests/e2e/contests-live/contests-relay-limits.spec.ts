@@ -100,6 +100,7 @@ test.beforeAll(async () => {
       wranglerBin,
       "dev",
       "--local",
+      "--infer-origin-from-routes=false",
       "--port",
       String(limitsRelayPort),
       "--persist-to",

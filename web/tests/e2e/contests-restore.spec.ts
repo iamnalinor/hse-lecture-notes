@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { env } from "node:process";
 
 import { mockChat } from "./support/chat.ts";
+import { observeClipboard, readClipboard } from "./support/clipboard.ts";
 import { mockSiteData } from "./support/site-data.ts";
 
 test.use({ serviceWorkers: "block" });
@@ -115,7 +116,7 @@ const mockRestore = async (
       );
     });
   }
-  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await observeClipboard(page);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript(
     ({ draft, draftKey, login, otherAccountKey, pair, snapshotKey }) => {
@@ -265,10 +266,7 @@ const expectDiagnostic = async (page: Page, summary: string) => {
     timeout: 20_000,
   });
   await panel.getByRole("button", { name: "Скопировать ошибку" }).click();
-  const clipboard = await page.evaluate(
-    async () => await globalThis.navigator.clipboard.readText(),
-  );
-  expect(clipboard).toBe(summary);
+  await expect.poll(() => readClipboard(page)).toBe(summary);
   const visible = await panel.innerText();
   for (const secret of [
     privateData,
@@ -280,7 +278,7 @@ const expectDiagnostic = async (page: Page, summary: string) => {
     ...fixtureSecrets,
   ]) {
     expect(visible).not.toContain(secret);
-    expect(clipboard).not.toContain(secret);
+    expect(summary).not.toContain(secret);
   }
   return panel;
 };

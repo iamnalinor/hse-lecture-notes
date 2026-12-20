@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-const files: Readonly<Record<string, unknown>> = {
+export const siteData: Readonly<Record<string, unknown>> = {
   "/data/courses.json": {
     lectures: { algebra: [], calculus: [], discrete: [], aiya: [] },
     preps: {},
@@ -21,7 +21,7 @@ const files: Readonly<Record<string, unknown>> = {
 export const mockSiteData = async (page: Page, basePath = ""): Promise<void> => {
   await page.route("**/data/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
-    const data = path.startsWith(basePath) ? files[path.slice(basePath.length)] : undefined;
+    const data = path.startsWith(basePath) ? siteData[path.slice(basePath.length)] : undefined;
     if (data === undefined) {
       await route.fulfill({ status: 404, body: "Missing E2E content fixture" });
       return;
