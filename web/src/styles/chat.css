@@ -338,7 +338,12 @@
   outline: 2px solid var(--def);
   outline-offset: 2px;
 }
+/* A clamped preview with a fade mask can paint above the jump target in WebKit. */
+.ai-quote[data-jumpable] .ai-quote-txt {
+  pointer-events: none;
+}
 .ai-quote[data-jumpable] .math-inline[tabindex] {
+  pointer-events: auto;
   position: relative;
   z-index: 1;
   cursor: auto;
