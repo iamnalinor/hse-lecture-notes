@@ -1,0 +1,23 @@
+/*
+The 404 of the notes is Better Judge's: its classes come from the package, which the notes' Tailwind does not
+scan otherwise, and the pixel backdrop is styled here because the package's stylesheet loads only in eJudge.
+*/
+@source "../../node_modules/@iamnalinor/better-judge/dist/ui/kit/feedback/not-found.js";
+@source "../../node_modules/@iamnalinor/better-judge/dist/ui/kit/primitives/brand.js";
+
+.bj-nf-px-grid-line {
+  stroke: color-mix(in oklch, var(--ink) 5%, transparent);
+  stroke-width: 1;
+}
+.bj-nf-px-stroke-four {
+  fill: none;
+  stroke: color-mix(in oklch, var(--ink) 14%, transparent);
+  stroke-width: 1.35;
+  stroke-linecap: square;
+}
+.bj-nf-px-stroke-zero {
+  fill: none;
+  stroke: color-mix(in oklch, var(--thm) 36%, transparent);
+  stroke-width: 1.5;
+  stroke-linecap: square;
+}
