@@ -237,13 +237,17 @@ export const useTelegramAuthActions = (deps: LoginDeps) => {
     [checkingLogin, checkLogin, deps, isLoginBusy],
   );
 
+  const loadError =
+    deps.telegramSdk === "failed"
+      ? "Telegram не загрузился. Повторите попытку или откройте страницу во внешнем браузере."
+      : null;
   return {
     ...verification,
     isLoginBusy: isLoginBusy || checkingLogin || deps.telegramSdk === "loading",
     loginError:
       attempt?.status === "failed" && attempt.token === readStoredAuth().sessionToken
         ? attempt.message
-        : null,
+        : loadError,
     telegramLoadFailed: deps.telegramSdk === "failed",
     login,
   };

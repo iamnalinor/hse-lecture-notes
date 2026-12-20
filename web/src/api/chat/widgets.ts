@@ -25,7 +25,7 @@ const getWindow = (): Window & {
 
 const scripts = new Map<string, Promise<void>>();
 
-// A committed copy (scripts/sync-vendor.ts): the CSP admits no foreign script hosts.
+// A committed copy (scripts/sync-vendor.ts): only Turnstile still loads externally.
 const TELEGRAM_SDK_URL = `${import.meta.env.BASE_URL}vendor/telegram-login.js`;
 const TELEGRAM_SDK_ID = "hse-telegram-login-script";
 
@@ -217,7 +217,9 @@ export const openTelegramLoginPopup = async (clientId: string): Promise<string> 
         resolve(result.id_token);
         return;
       }
-      reject(new Error("Telegram login failed"));
+      reject(
+        new Error("Не удалось подключиться. Попробуйте открыть страницу во внешнем браузере."),
+      );
     });
   });
 };

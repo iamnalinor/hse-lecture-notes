@@ -293,7 +293,10 @@
         throw new Error('options.client_id is required');
       }
       TelegramLogin._lastCallback = callback;
-      openPopup(options, callback);
+      openPopup(options, callback).catch(function() {
+        inAppRequestPending = false;
+        if (callback) callback({error: 'connection_failed'});
+      });
     },
 
     close: function() {
