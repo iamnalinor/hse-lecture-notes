@@ -51,6 +51,10 @@ They live in `legal/`. The registry is `legal/manifest.yaml`, revisions and chec
 
 The frontend is React + Vite + Bun. Read `web/README.md`. After any change in `web/`, run `bun run lint` (from `web/`): it is the single entry point and fixes formatting and sorting itself. Do not weaken linter rules, fix the code; a rule may be disabled only with a stated reason. Tests: `bun run test`. Deploy: `.github/workflows/pages.yml` on every push to `main` (after "Build notes"); check the status with `gh run list --workflow Pages`.
 
+## Code review
+
+Always use `superpowers:requesting-code-review` and its `code-reviewer.md` template for every code review, including repeat reviews, regardless of the reviewer model. For a full PR review, cover the entire diff from the merge base with the target branch to the current head. Verify each finding against the current code before acting on it. See `context/process.md` П5.
+
 ## Git
 
 Merge PRs into `main` only with a squash merge. Work in your own branch; `main` changes only through a PR. Before a PR, run the checks from `context/process.md` П7. Failed CI checks on a PR (including "Site preview") are investigated and fixed, not ignored.
