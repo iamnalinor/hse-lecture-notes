@@ -28,7 +28,10 @@ const openLecture = async (page: Page): Promise<void> => {
         kind: "notes",
         lecture: route.request().url().includes(FIRST) ? 1 : 2,
         title: "Тестовая лекция",
-        toc: [{ id: "section", level: 1, text: "Раздел" }],
+        toc: [
+          { id: "section", level: 1, text: "Раздел" },
+          { id: "vectors", level: 2, text: "Векторы в пространстве" },
+        ],
       },
     }),
   );
@@ -57,6 +60,10 @@ const openLecture = async (page: Page): Promise<void> => {
           <div class="nb-body"><p>Условие задачи.</p></div>
         </div>
         <div class="nb-solution"><p><span class="math display">${"x^2 + ".repeat(24)}1</span></p></div>
+        ${"<p>Короткий абзац.</p>".repeat(80)}
+        <section id="vectors"><h2>Векторы в пространстве</h2>
+          ${"<p>Текст подраздела.</p>".repeat(40)}
+        </section>
       </section>`,
       contentType: "text/html",
     }),
@@ -132,6 +139,24 @@ test("neighbor arrows and cards open lectures without a return bar", async ({ pa
   await expect(page).toHaveURL(FIRST);
   await expect(page.locator("[data-page]")).toHaveCSS("opacity", "1");
   await expect(returnBar).toHaveCount(0);
+});
+
+test("the first TOC jump keeps a distant subsection heading below the sticky header", async ({
+  page,
+}) => {
+  await openLecture(page);
+  await page.locator(".ai-toc").getByRole("link", { name: "Векторы в пространстве" }).click();
+  await expect(page).toHaveURL(/#vectors$/u);
+  const heading = page.locator("#vectors h3");
+  await expect(heading).toHaveClass(/\bflash\b/u);
+  await expect(heading).not.toHaveClass(/\bflash\b/u);
+  const gap = await heading.evaluate((element) => {
+    const header = document.querySelector("[data-site-header]");
+    return (
+      element.getBoundingClientRect().top - (header?.getBoundingClientRect().bottom ?? NaN)
+    );
+  });
+  expect(Math.abs(gap - 16)).toBeLessThanOrEqual(1);
 });
 
 test("typing in the sticky search field keeps the lecture scroll position", async ({ page }) => {

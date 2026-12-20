@@ -15,6 +15,36 @@ const visibleTarget = (target: Element): Element => {
     : (first ?? target);
 };
 
+/** Offscreen blocks replace their estimated heights in batches as the viewport moves. */
+const alignAfterLayout = (target: Element): (() => void) => {
+  target.scrollIntoView({ block: "start" });
+  const top = target.getBoundingClientRect().top;
+  const controller = new AbortController();
+  const cancel = (): void => {
+    controller.abort();
+  };
+  for (const type of ["wheel", "pointerdown", "touchstart", "keydown"]) {
+    globalThis.addEventListener(type, cancel, { passive: true, signal: controller.signal });
+  }
+  const align = (remaining: number): void => {
+    if (controller.signal.aborted) {
+      return;
+    }
+    if (Math.abs(target.getBoundingClientRect().top - top) > 1) {
+      target.scrollIntoView({ block: "start" });
+    }
+    if (remaining === 0) {
+      cancel();
+      return;
+    }
+    globalThis.requestAnimationFrame(() => {
+      align(remaining - 1);
+    });
+  };
+  align(6);
+  return cancel;
+};
+
 /** After navigation to `#anchor`: open folded proofs and tickets around it, scroll to it, highlight it. */
 export const useScrollToHash = (): void => {
   const { hash, key, pathname } = useLocation();
@@ -31,7 +61,11 @@ export const useScrollToHash = (): void => {
       return;
     }
     openTargetDetails(target);
-    target.scrollIntoView({ block: "start" });
-    return flashTarget(visibleTarget(target), "flash", 1400);
+    const stop = alignAfterLayout(target);
+    const clearFlash = flashTarget(visibleTarget(target), "flash", 1400);
+    return () => {
+      stop();
+      clearFlash();
+    };
   }, [hash, key, pathname]);
 };
