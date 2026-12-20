@@ -33,42 +33,18 @@ export function eligibleValidator(
     : undefined;
 }
 
-const secureRandom = () => crypto.getRandomValues(new Uint32Array(1))[0]! / 2 ** 32;
-
-/** Byte budget of the random reread per run. Runs every 5 minutes, so 2 MiB is ~17 GB a month
- * against the 100 GB soft limit of Pages. Every validator also expires after a day, so each
- * file is read in full at least daily regardless of the sample. */
-export const rereadBudget = 2 * 1024 ** 2;
-
-/** Paths with a usable validator that this run must still read in full: the HTML entry
- * points and the service worker always, plus a fresh random 10-15% of the rest, as many of
- * them as fit into `budget` bytes. */
-export function rereadSample(
+/** Paths with a usable validator that this run still reads in full: the HTML entry points and
+ * the service worker. Every other file answers a conditional request; its validator expires
+ * after a day, so each file is read in full at least daily. */
+export function entryRereads(
   checks: SiteCheck[],
   previous: Record<string, Validator>,
-  random: () => number = secureRandom,
   now = Date.now(),
-  budget = rereadBudget,
 ) {
   const reread = new Set<string>();
-  const pool: { path: string; length: number }[] = [];
   for (const check of checks) {
-    const validator = eligibleValidator(previous[check.path], check, now);
-    if (!validator) continue;
-    if (entryPoints.has(check.file)) reread.add(check.path);
-    else pool.push({ path: check.path, length: validator.length });
-  }
-  const count = Math.ceil((0.1 + 0.05 * random()) * pool.length);
-  let bytes = 0;
-  let taken = 0;
-  for (let index = 0; index < pool.length && taken < count; index++) {
-    const pick = index + Math.floor(random() * (pool.length - index));
-    [pool[index], pool[pick]] = [pool[pick]!, pool[index]!];
-    const { path, length } = pool[index]!;
-    if (bytes + length > budget) continue;
-    bytes += length;
-    taken++;
-    reread.add(path);
+    if (entryPoints.has(check.file) && eligibleValidator(previous[check.path], check, now))
+      reread.add(check.path);
   }
   return reread;
 }

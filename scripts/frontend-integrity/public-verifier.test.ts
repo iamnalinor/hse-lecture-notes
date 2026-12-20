@@ -4,7 +4,7 @@ import { chmod, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { lockedPackage } from "./install-package.ts";
-import { checkFile, eligibleValidator, rereadSample } from "./site-fetch.ts";
+import { checkFile, eligibleValidator, entryRereads } from "./site-fetch.ts";
 import { confirmCname } from "./deployment.ts";
 import { bj, bjPackage, bjWorkflow, cliFailure, confirmInvocation, verifyPublicPackage } from "./provenance.ts";
 
@@ -123,7 +123,7 @@ test("keeps validators only for identity responses with a strong tag and only wh
 	).toBeUndefined();
 });
 
-test("rereads the HTML entry points and a random 10-15% of cached files in full", () => {
+test("rereads only the HTML entry points and the service worker in full", () => {
 	const now = Date.now();
 	const checks = Array.from({ length: 200 }, (_, index) => ({
 		...source,
@@ -136,25 +136,13 @@ test("rereads the HTML entry points and a random 10-15% of cached files in full"
 	const previous = Object.fromEntries(
 		checks.map(({ path }) => [path, { digest, etag: '"tag"', readAt: now, length: 8 }]),
 	);
-	delete previous["/data/0.json"];
-	let state = 1;
-	const random = () => {
-		state = (state * 48271) % 2147483647;
-		return state / 2147483647;
-	};
-	const first = rereadSample(checks, previous, random, now);
-	for (const path of ["/", "/index.html", "/ejudge/index.html", "/ejudge/login/index.html", "/sw.js"]) {
-		expect(first.has(path)).toBe(true);
-	}
-	expect(first.has("/data/0.json")).toBe(false);
-	const sampled = [...first].filter((path) => path.startsWith("/data/")).length;
-	expect(sampled).toBeGreaterThanOrEqual(Math.ceil(0.1 * 199));
-	expect(sampled).toBeLessThanOrEqual(Math.ceil(0.15 * 199));
-	const second = rereadSample(checks, previous, random, now);
-	expect([...second].sort()).not.toEqual([...first].sort());
-	expect(rereadSample(checks, {}, random, now).size).toBe(0);
-	const capped = rereadSample(checks, previous, random, now, 8 * 5);
-	expect([...capped].filter((path) => path.startsWith("/data/")).length).toBe(5);
+	delete previous["/sw.js"];
+	const reread = entryRereads(checks, previous, now);
+	expect([...reread].sort()).toEqual(
+		["/", "/ejudge/index.html", "/ejudge/login/index.html", "/index.html"].sort(),
+	);
+	expect(entryRereads(checks, previous, now)).toEqual(reread);
+	expect(entryRereads(checks, {}, now).size).toBe(0);
 });
 
 test("re-downloads on a dubious 304 and detects bytes that no longer match", async () => {

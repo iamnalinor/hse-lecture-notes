@@ -28,7 +28,7 @@ import {
   IntegrityMismatch,
   networkReason,
   readEvidence,
-  rereadSample,
+  entryRereads,
   type Validator,
 } from "./frontend-integrity/site-fetch.ts";
 
@@ -168,7 +168,7 @@ async function evidence(release: Release, temp: string) {
 
 async function readFiles(checks: SiteCheck[], previous: Record<string, Validator>) {
   const next = Object.create(null) as Record<string, Validator>;
-  const reread = rereadSample(checks, previous);
+  const reread = entryRereads(checks, previous);
   report.rereads = reread.size;
   let pending = checks;
   for (let round = 0; round < (ci ? 3 : 1); round++) {
