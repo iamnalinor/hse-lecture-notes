@@ -64,7 +64,11 @@
 
 1. Better Judge выходит подписанным архивом. Перед сборкой сайта проверяются подпись и контрольная сумма архива.
 2. GitHub Actions собирает сайт и подписывает список всех его файлов с контрольными суммами. В подписи указано, из какого коммита собран сайт.
-3. После публикации [проверка](https://github.com/iamnalinor/hse-lecture-notes/blob/main/.github/workflows/verify-frontend-deploy.yml) регулярно открывает сайт и сверяет файлы с подписанным списком. Ещё она смотрит, что домен ведёт на GitHub Pages и у сайта правильный сертификат.
+3. GitHub Actions публикует сайт на GitHub Pages.
+
+Сайт — это только статические файлы, и GitHub Pages отдаёт их всем посетителям одинаковыми. Показать кому-то другую версию можно, только если увести домен с GitHub Pages.
+
+Поэтому [проверка](https://github.com/iamnalinor/hse-lecture-notes/blob/main/.github/workflows/verify-frontend-deploy.yml) регулярно смотрит две вещи: что домен действительно ведёт на GitHub Pages с правильным сертификатом и что GitHub Pages отдаёт ровно файлы из подписанного списка.
 
 [![Проверка сайта](https://img.shields.io/endpoint?url=https%3A%2F%2Fhse-api.nalinor.dev%2Fv1%2Ffrontend-verification)](https://github.com/iamnalinor/hse-lecture-notes/actions/workflows/verify-frontend-deploy.yml)
 
