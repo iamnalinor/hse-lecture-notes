@@ -1,3 +1,8 @@
+import { parse } from "parse5";
+
+import { FRAGMENT_POLICY } from "../src/domain/fragment-policy.ts";
+import { shellPolicy } from "./content-security-policy.ts";
+
 // Pages serves every build output from the site origin with a type derived from its
 // extension, without HTTP headers of ours. The CSP lives in a meta tag of each HTML file, so
 // anything a browser could open as a document must either carry that meta tag (HTML) or be
@@ -180,16 +185,58 @@ function checkMarkup(text: string, isSvg: boolean): void {
   }
 }
 
-const cspMeta = /<meta http-equiv="Content-Security-Policy" content="[^"]+"\s*\/?>/iu;
+// Compare with the build policies, allowing only the per-build script hashes to vary.
+function expectedPolicy(file: string, policy: string): string {
+  if (file.startsWith("data/") && file.endsWith("/fragment.html")) {
+    return FRAGMENT_POLICY;
+  }
+  const hashes = policy.match(/'sha256-[A-Za-z0-9+/]{43}='/gu) ?? [];
+  if (hashes.length === 0) {
+    fail("missing CSP script hash");
+  }
+  return file === "bj/runner/sandbox.html"
+    ? `default-src 'none'; script-src ${hashes[0]} 'wasm-unsafe-eval'; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'`
+    : shellPolicy(hashes);
+}
 
-function checkHtml(text: string): void {
-  const csp = cspMeta.exec(text);
-  if (csp === null || csp.index > 4096) {
-    fail("HTML without a CSP meta tag in its head");
+function headNodes(text: string) {
+  // The fragment and sandbox omit <head>. HTML parsing creates it, and closes it
+  // on the first body content, even when there is no explicit <body> tag.
+  const doc = parse(text, { sourceCodeLocationInfo: true });
+  const html = doc.childNodes.find((node) => node.nodeName === "html");
+  if (html === undefined || !("childNodes" in html)) {
+    fail("missing HTML root");
   }
-  if (/<script/iu.test(text.slice(0, csp.index))) {
-    fail("script before the CSP meta tag");
+  const head = html.childNodes.find((node) => node.nodeName === "head");
+  if (head === undefined || !("childNodes" in head)) {
+    fail("missing HTML head");
   }
+  return head.childNodes;
+}
+
+function isAfterHead(text: string, start: number | undefined): boolean {
+  return start === undefined || /<\/head\b/iu.test(text.slice(0, start));
+}
+
+function readPolicy(text: string): string {
+  for (const node of headNodes(text)) {
+    if (node.nodeName === "script") {
+      fail("script before the CSP meta tag");
+    }
+    if (node.nodeName !== "meta" || !("attrs" in node)) {
+      continue;
+    }
+    const attribute = (name: string) => node.attrs.find((attr) => attr.name === name)?.value;
+    if (attribute("http-equiv")?.toLowerCase() !== "content-security-policy") {
+      continue;
+    }
+    // The HTML parser can reparent metadata written after a closing head.
+    if (isAfterHead(text, node.sourceCodeLocation?.startOffset)) {
+      fail("CSP after the HTML head");
+    }
+    return attribute("content") ?? "";
+  }
+  fail("HTML without a CSP meta tag in its head");
 }
 
 /** Which check a served file needs; throws for files of a type nobody classified. */
@@ -212,7 +259,10 @@ export function assertInertDocument(file: string, bytes: Uint8Array): void {
   try {
     const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
     if (kind === "html") {
-      checkHtml(text);
+      const policy = readPolicy(text);
+      if (policy !== expectedPolicy(file, policy)) {
+        fail("unexpected CSP directives");
+      }
     } else {
       checkMarkup(text, kind === "svg");
     }

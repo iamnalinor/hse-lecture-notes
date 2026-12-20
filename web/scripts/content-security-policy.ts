@@ -40,11 +40,9 @@ const resolveApiOrigins = (): readonly string[] => {
   return [url.origin, `${wsProtocol}//${url.host}`];
 };
 
-const protectShell = (shell: string, inlineEntry: string, sandbox: string): string => {
-  const prepared = shell.replace("<script>", () => `<script>${jitless}`);
-  const hashes = [prepared, inlineEntry, sandbox].flatMap((html) => scriptHashes(html));
+export const shellPolicy = (hashes: readonly string[]): string => {
   const apiOrigins = resolveApiOrigins().join(" ");
-  const policy = [
+  return [
     "default-src 'self'",
     ["script-src 'self' 'wasm-unsafe-eval'", "https://challenges.cloudflare.com", ...hashes].join(
       " ",
@@ -62,6 +60,12 @@ const protectShell = (shell: string, inlineEntry: string, sandbox: string): stri
     "form-action 'none'",
     "object-src 'none'",
   ].join("; ");
+};
+
+const protectShell = (shell: string, inlineEntry: string, sandbox: string): string => {
+  const prepared = shell.replace("<script>", () => `<script>${jitless}`);
+  const hashes = [prepared, inlineEntry, sandbox].flatMap((html) => scriptHashes(html));
+  const policy = shellPolicy(hashes);
   const start = /^<!doctype html>\s*<html[^>]*>\s*<head>\s*<meta charset="utf-8" \/>/iu;
   if (!start.test(shell)) {
     throw new Error("Expected charset at the start of the head before installing CSP");

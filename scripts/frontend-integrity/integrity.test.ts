@@ -1,15 +1,35 @@
 import { expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 
+import { shellPolicy } from "../../web/scripts/content-security-policy.ts";
+import { FRAGMENT_HEAD } from "../../web/src/domain/fragment-policy.ts";
+import { assertInertDocument } from "../../web/scripts/inert-documents.ts";
 import { addSubresourceIntegrity } from "../../web/scripts/subresource-integrity.ts";
 import { writeChecksums } from "../../web/scripts/build-integrity.ts";
 import { parseChecksums, siteChecks } from "./checksums.ts";
 
-const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'">`;
+const hash = `'sha256-${"A".repeat(43)}='`;
+const meta = (policy: string) => `<meta http-equiv="Content-Security-Policy" content="${policy}">`;
+const csp = meta(shellPolicy([hash]));
+const sandbox = meta(`default-src 'none'; script-src ${hash} 'wasm-unsafe-eval'; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'`);
+
+test("CSP must take effect in the parsed head and match the document policy", () => {
+  const check = (text: string, file = "index.html") => assertInertDocument(file, Buffer.from(text));
+  for (const html of [
+    "<head></head>", `<body>${csp}`, `<head></head>${csp}`, `<p>${csp}`, `text${csp}`,
+    `<!-- ${csp} -->`, `<template>${csp}</template>`, `<script></script>${csp}`,
+    meta(""), meta("hello"), meta("default-src *"), csp.replace("object-src 'none'", "object-src *"),
+  ]) expect(() => check(html)).toThrow("CSP");
+  check(`<!doctype html><html><HEAD><meta charset=utf-8>${csp}<title>x</title></HEAD>`);
+  check(FRAGMENT_HEAD + "<p>x</p>", "data/x/fragment.html");
+  check(`<!doctype html><meta charset=utf-8>${sandbox}<script></script>`, "bj/runner/sandbox.html");
+  expect(() => check(csp, "data/x/fragment.html")).toThrow("CSP");
+  expect(() => check(csp, "bj/runner/sandbox.html")).toThrow("CSP");
+});
 
 async function withBuild(run: (dir: string) => Promise<void>) {
   const dir = await mkdtemp(join(tmpdir(), "hln-integrity-"));
@@ -19,12 +39,12 @@ async function withBuild(run: (dir: string) => Promise<void>) {
       "404.html": `${csp}<html>Missing</html>`,
       "ejudge/index.html": `${csp}<html>Judge</html>`,
       "ejudge/login/index.html": `${csp}<html>Login</html>`,
-      "data/курс #1/fragment.html": `${csp}<p>Lesson</p>`,
+      "data/курс #1/fragment.html": `${FRAGMENT_HEAD}<p>Lesson</p>`,
       "assets/main.js": "import('./lazy.js')",
       "assets/lazy.js": "export default 1",
       "assets/worker.js": "self.onmessage = () => {}",
       "assets/main.css": "body {}",
-      "bj/runner/sandbox.html": `${csp}<html>Sandbox</html>`,
+      "bj/runner/sandbox.html": `${sandbox}<html>Sandbox</html>`,
       "bj/runner/part.gz": "bytes",
       "bj/curl/libcurl.mjs": "export default 1",
       "bj/curl/libcurl.wasm": "wasm",
@@ -185,8 +205,7 @@ test("accepts ordinary TikZ output, favicons, shells, fragments and the sitemap"
       join(dir, "sitemap.xml"),
       '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>https://hse.nalinor.dev/?a=1&amp;b=2</loc><lastmod>2026-12-17T11:49:21+03:00</lastmod></url>\n</urlset>\n',
     );
-    const csp = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'">';
-    await Bun.write(join(dir, "data/x/fragment.html"), `<meta charset="utf-8">${csp}<p>x</p>`);
+    await Bun.write(join(dir, "data/x/fragment.html"), `${FRAGMENT_HEAD}<p>x</p>`);
     await Bun.write(
       join(dir, "algebra/index.html"),
       `<!doctype html><html><head><meta charset="utf-8" />${csp}<script>1</script></head></html>`,
