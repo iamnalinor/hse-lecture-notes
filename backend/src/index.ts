@@ -1,7 +1,7 @@
 import type { Env } from "./types";
 
 import { HomeworkSync, HOMEWORK_CRON } from "./aiya/runner";
-import { badgeResponse, scheduleVerification } from "./frontend-verification";
+import { scheduleVerification } from "./frontend-verification";
 import { ALLOWANCE_COOKIE_PATH } from "./allowance-cookie";
 import { handleAllowance } from "./allowance-route";
 import { handleTelegramLogin, resolveBrowserToken, verifyActiveSession } from "./auth";
@@ -170,11 +170,6 @@ export default {
     // Health check
     if (url.pathname === "/v1/health" && request.method === "GET") {
       return jsonResponse(200, { ok: true, service: "hse-lecture-notes-api" }, { allowedOrigin });
-    }
-
-    // Public status of the frontend verification for the README badge (via shields.io).
-    if (url.pathname === "/v1/frontend-verification" && request.method === "GET") {
-      return await badgeResponse(url, allowedOrigin, { env, cache: caches.default, fetcher: fetch });
     }
 
     // Enforce Origin on mutating endpoints when browser sends Origin header

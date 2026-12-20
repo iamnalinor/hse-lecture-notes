@@ -50,8 +50,6 @@
 
 Поэтому [проверка](https://github.com/iamnalinor/hse-lecture-notes/blob/main/.github/workflows/verify-frontend-deploy.yml) регулярно смотрит две вещи: что домен действительно ведёт на GitHub Pages с правильным сертификатом и что GitHub Pages отдаёт ровно файлы из подписанного списка.
 
-[![Проверка сайта](https://img.shields.io/endpoint?url=https%3A%2F%2Fhse-api.nalinor.dev%2Fv1%2Ffrontend-verification)](https://github.com/iamnalinor/hse-lecture-notes/actions/workflows/verify-frontend-deploy.yml)
-
 Скрипты Telegram и Google Analytics лежат в репозитории копиями и проверяются вместе с остальными файлами. [Отчёты проверок](https://github.com/iamnalinor/hse-lecture-notes/actions/workflows/verify-frontend-deploy.yml) лежат в GitHub Actions.
 
 Проверить сайт можно и самому. Понадобятся Bun и GitHub CLI. Запусти команду из корня своей копии репозитория.
@@ -60,7 +58,7 @@
 bun scripts/frontend-integrity/verify.ts https://hse.nalinor.dev
 ```
 
-Проверка подтверждает, что в момент запуска сайт отдавал файлы из подписанной сборки. Она не оценивает безопасность самого кода. Подробности — в [описании верификации](https://github.com/iamnalinor/hse-lecture-notes/blob/main/context/frontend-integrity.md).
+Проверка подтверждает, что в момент запуска сайт отдавал файлы из подписанной сборки. Подробности — в [описании верификации](https://github.com/iamnalinor/hse-lecture-notes/blob/main/context/frontend-integrity.md).
 
 ## Лицензия
 

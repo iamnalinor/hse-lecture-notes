@@ -1,12 +1,7 @@
 import { Database } from "bun:sqlite";
 import { expect, mock, spyOn, test } from "bun:test";
 
-import {
-  badgeResponse,
-  dispatchFrontendVerification,
-  frontendVerificationBadge,
-  scheduleVerification,
-} from "../src/frontend-verification";
+import { dispatchFrontendVerification, scheduleVerification } from "../src/frontend-verification";
 
 function fakeGitHub(responses: Record<string, unknown>) {
   type Call = { url: string; method: string; auth: null | string; body: null | string };
@@ -65,104 +60,12 @@ test("dispatches the verification on main with the token, unless one has not sta
   expect(await failureMessage(dispatchFrontendVerification(undefined, idle.fetcher))).toContain(
     "FRONTEND_VERIFY_GITHUB_TOKEN",
   );
-  expect(await frontendVerificationBadge(undefined, idle.fetcher)).toMatchObject({
-    color: "orange",
-  });
   for (const status of [401, 403]) {
     const denied = mock().mockResolvedValue(new Response(null, { status }));
     expect(await failureMessage(dispatchFrontendVerification("expired", denied))).toContain(
       `HTTP ${status}`,
     );
   }
-});
-
-test("the badge shows the last result and its age, and turns orange when checks stop", async () => {
-  const now = Date.parse("2026-12-18T12:00:00Z");
-  const badge = async (conclusion: string, updated: string) =>
-    await frontendVerificationBadge(
-      "token",
-      fakeGitHub({
-        "status=completed": runs([{ conclusion, updated_at: updated }]),
-        "/artifacts": { artifacts: [] },
-      }).fetcher,
-      now,
-    );
-  expect(await badge("success", "2026-12-18T11:57:00Z")).toEqual({
-    schemaVersion: 1,
-    label: "сайт",
-    message: "совпадает с аттестацией · 3 мин назад",
-    color: "brightgreen",
-  });
-  expect(await badge("failure", "2026-12-18T11:58:00Z")).toMatchObject({
-    message: "не удалось проверить · 2 мин назад",
-    color: "orange",
-  });
-  expect(await badge("cancelled", "2026-12-18T11:59:00Z")).toMatchObject({
-    message: "не удалось проверить · 1 мин назад",
-    color: "orange",
-  });
-  expect(await badge("success", "2026-12-18T11:30:00Z")).toMatchObject({
-    color: "brightgreen",
-  });
-  expect(await badge("success", "2026-12-18T10:00:00Z")).toMatchObject({
-    message: "нет проверок 120 мин",
-    color: "orange",
-  });
-  expect(
-    await frontendVerificationBadge(
-      "token",
-      fakeGitHub({ "status=completed": { total_count: 0, workflow_runs: [] } }).fetcher,
-      now,
-    ),
-  ).toMatchObject({ message: "нет данных", color: "lightgrey" });
-});
-
-test("only the current attempt's mismatch artifact confirms a failure, never a timeout", async () => {
-  const now = Date.parse("2026-12-18T12:00:00Z");
-  for (const conclusion of ["failure", "timed_out"]) {
-    const github = fakeGitHub({
-      "status=completed": {
-        workflow_runs: [{ id: 21, run_attempt: 2, conclusion, updated_at: "2026-12-18T11:58:00Z" }],
-      },
-      "status=success": runs([{ conclusion: "success", updated_at: "2026-12-18T11:50:00Z" }]),
-      "/artifacts": { artifacts: [{ name: "frontend-verification-21-2-mismatch" }] },
-    });
-    const badge = await frontendVerificationBadge("token", github.fetcher, now);
-    expect(badge.color).toBe(conclusion === "failure" ? "red" : "orange");
-    expect(badge.message).toContain("11:50 UTC");
-  }
-});
-
-test("cached data is served with each caller's own CORS headers and reflects denied dispatch", async () => {
-  const github = fakeGitHub({
-    "status=completed": runs([{ conclusion: "success", updated_at: new Date().toISOString() }]),
-  });
-  let saved: Response | undefined;
-  const cache = {
-    match: async () => {
-      await Promise.resolve();
-      return saved?.clone();
-    },
-    put: async (_key: Request, response: Response) => {
-      saved = response;
-      await Promise.resolve();
-    },
-  } as Pick<Cache, "match" | "put">;
-  const DB = {
-    prepare: () => ({ first: mock().mockResolvedValue("GitHub dispatch: HTTP 403") }),
-  } as unknown as D1Database;
-  for (const origin of ["https://hse.nalinor.dev", "https://hse-preview.nalinor.dev", null]) {
-    const response = await badgeResponse(new URL("https://example.test/status"), origin, {
-      env: { DB, FRONTEND_VERIFY_GITHUB_TOKEN: "token" },
-      cache,
-      fetcher: github.fetcher,
-    });
-    expect(response.headers.get("Access-Control-Allow-Origin")).toBe(origin);
-    expect(response.headers.get("Vary")).toBe("Origin");
-    expect(await response.json()).toMatchObject({ color: "orange" });
-  }
-  expect(github.calls).toHaveLength(1);
-  expect(saved?.headers.has("Access-Control-Allow-Origin")).toBe(false);
 });
 
 test("dispatch failure is logged once until recovery, even when GET still works", async () => {
