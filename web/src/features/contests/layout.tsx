@@ -9,7 +9,7 @@ import {
   useAccountUser,
 } from "@iamnalinor/better-judge/ui";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 
 import { getChatEnvConfig } from "#web/api/chat/http.ts";
@@ -101,11 +101,19 @@ const Frame = ({
       refreshGroup(contestId);
     }
   }, [contestId, isLogin, location, parsed.kind, refreshGroup]);
+  // Leaving the section stops the downloads; moving between its screens does not, so the toolchains
+  // started on the login screen keep loading on the catalog after the sign-in.
+  const warmupRef = useRef<AbortController>(undefined);
   useEffect(() => {
-    if (user === undefined) {
-      return;
-    }
     const controller = new AbortController();
+    warmupRef.current = controller;
+    return () => {
+      controller.abort();
+    };
+  }, []);
+  const shouldLoadRunners = isLogin || isProblemScreen;
+  useEffect(() => {
+    const { signal } = warmupRef.current ?? new AbortController();
     const options = {
       runner,
       preloadMonaco,
@@ -116,10 +124,10 @@ const Frame = ({
         return canAutoDownload(connection, { isDesktop: isDesktopDevice() });
       },
       isHidden: () => document.visibilityState === "hidden",
-      signal: controller.signal,
+      signal,
     };
     let cancelIdle = scheduleIdle(() => {
-      void warmupContestEditor(isProblemScreen, options);
+      void warmupContestEditor(shouldLoadRunners, options);
     });
     // A warmup skipped or stopped in a hidden tab resumes when the reader comes back.
     const resume = () => {
@@ -128,16 +136,15 @@ const Frame = ({
       }
       cancelIdle();
       cancelIdle = scheduleIdle(() => {
-        void warmupContestEditor(isProblemScreen, options);
+        void warmupContestEditor(shouldLoadRunners, options);
       });
     };
     document.addEventListener("visibilitychange", resume);
     return () => {
       document.removeEventListener("visibilitychange", resume);
       cancelIdle();
-      controller.abort();
     };
-  }, [isProblemScreen, runner, user]);
+  }, [runner, shouldLoadRunners]);
   return (
     <>
       <HeaderControls contestId={contestId} hasAccount={!isLogin} loadTitle={loadTitle} />

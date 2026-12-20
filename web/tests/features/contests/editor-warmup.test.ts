@@ -28,7 +28,7 @@ describe("editor warmup", () => {
     },
   );
 
-  it("loads the editor and then the runners one by one on a problem screen", async () => {
+  it("loads the editor and then the runners one by one on the login and problem screens", async () => {
     const { options, preload } = setup();
     await warmupContestEditor(true, options);
     expect(options.preloadMonaco).toHaveBeenCalledOnce();
