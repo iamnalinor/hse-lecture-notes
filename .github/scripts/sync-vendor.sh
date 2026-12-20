@@ -47,12 +47,12 @@ else
 fi
 body="$RUNNER_TEMP/vendor-report.md"
 {
-  echo 'Review these scripts before merging. They run on the same origin as the eJudge login form.'
+  echo 'Обновились копии сторонних скриптов. Перед мержем просмотри изменения.'
   echo
   echo '- [Google Analytics](https://www.googletagmanager.com/gtag/js?id=G-0FYSMRT6KK)'
-  echo '- [Telegram Login](https://oauth.telegram.org/js/telegram-login.js) with local OAuth origin and connection error handling'
+  echo '- [Telegram Login](https://oauth.telegram.org/js/telegram-login.js) с нашими правками: локальный OAuth origin и обработка ошибки соединения'
   echo
-  echo "[Full diff]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...$head)"
+  echo "[Все изменения]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...$head)"
   echo
   echo '```'
   git diff --stat HEAD "$head" -- web/public/vendor
