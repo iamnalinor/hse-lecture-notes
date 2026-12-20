@@ -152,9 +152,7 @@ test("the first TOC jump keeps a distant subsection heading below the sticky hea
   await expect(heading).not.toHaveClass(/\bflash\b/u);
   const gap = await heading.evaluate((element) => {
     const header = document.querySelector("[data-site-header]");
-    return (
-      element.getBoundingClientRect().top - (header?.getBoundingClientRect().bottom ?? NaN)
-    );
+    return element.getBoundingClientRect().top - (header?.getBoundingClientRect().bottom ?? NaN);
   });
   expect(Math.abs(gap - 16)).toBeLessThanOrEqual(1);
 });
