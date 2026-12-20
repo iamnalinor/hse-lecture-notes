@@ -4,7 +4,7 @@ import { chmod, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { lockedPackage } from "../../scripts/frontend-integrity/install-package.ts";
-import { checkFile, eligibleValidator, entryRereads } from "../../scripts/frontend-integrity/site-fetch.ts";
+import { checkFile, eligibleValidator } from "../../scripts/frontend-integrity/site-fetch.ts";
 import { confirmCname } from "../../scripts/frontend-integrity/deployment.ts";
 import { bj, bjPackage, bjWorkflow, cliFailure, confirmInvocation, verifyPublicPackage } from "../../scripts/frontend-integrity/provenance.ts";
 
@@ -15,20 +15,6 @@ const source = {
 	digest,
 	status: 200,
 };
-
-test("a successful HTTP response with substituted bytes fails verification", async () => {
-	await expect(
-		checkFile(
-			"https://example.test",
-			source,
-			undefined,
-			async () =>
-				new Response("changed", {
-					headers: { "content-type": "application/javascript" },
-				}),
-		),
-	).rejects.toThrow("expected " + digest);
-});
 
 test("incomplete responses report status without including response bodies", async () => {
 	const operation = checkFile(
@@ -121,28 +107,6 @@ test("keeps validators only for identity responses with a strong tag and only wh
 	expect(
 		eligibleValidator({ digest, etag: strong.etag, readAt: Date.now(), length: 8 }, missing),
 	).toBeUndefined();
-});
-
-test("rereads only the HTML entry points and the service worker in full", () => {
-	const now = Date.now();
-	const checks = Array.from({ length: 200 }, (_, index) => ({
-		...source,
-		file: `data/${index}.json`,
-		path: `/data/${index}.json`,
-	}));
-	const entry = ["index.html", "ejudge/index.html", "ejudge/login/index.html", "sw.js"];
-	for (const file of entry) checks.push({ ...source, file, path: "/" + file });
-	checks.push({ ...source, file: "index.html", path: "/" });
-	const previous = Object.fromEntries(
-		checks.map(({ path }) => [path, { digest, etag: '"tag"', readAt: now, length: 8 }]),
-	);
-	delete previous["/sw.js"];
-	const reread = entryRereads(checks, previous, now);
-	expect([...reread].sort()).toEqual(
-		["/", "/ejudge/index.html", "/ejudge/login/index.html", "/index.html"].sort(),
-	);
-	expect(entryRereads(checks, previous, now)).toEqual(reread);
-	expect(entryRereads(checks, {}, now).size).toBe(0);
 });
 
 test("re-downloads on a dubious 304 and detects bytes that no longer match", async () => {
@@ -323,21 +287,3 @@ test("copies the transport error class without a query string or a response body
 	).toBe("HTTP 401");
 	expect(cliFailure("npm error code EINTEGRITY", 1)).toBe("EINTEGRITY");
 });
-
-for (const file of [
-	"sw.js",
-	"bj/runner/sandbox.html",
-	"bj/runner/part.gz",
-	"bj/curl/libcurl.wasm",
-]) {
-	test(`rejects substituted bytes in ${file}`, async () => {
-		await expect(
-			checkFile(
-				"https://example.test",
-				{ ...source, file, path: "/" + file },
-				undefined,
-				async () => new Response("changed"),
-			),
-		).rejects.toThrow("received");
-	});
-}

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { Buffer } from "node:buffer";
 
-import { evaluateDnsProbe, evaluateHttpProbe, globalpingChecks, type GlobalpingDeps } from "../../scripts/frontend-integrity/globalping.ts";
+import { globalpingChecks, type GlobalpingDeps } from "../../scripts/frontend-integrity/globalping.ts";
 
 const fingerprint = "64f689615f5951e383a422f2c5dd6738fb458061ec4173175238f7a60bcff214";
 const colons = fingerprint.toUpperCase().match(/../gu)!.join(":");
@@ -40,46 +40,6 @@ const httpResult = {
     fingerprint256: colons,
   },
 };
-
-test("accepts probes that see the GitHub Pages DNS, certificate, server and bytes", () => {
-  expect(evaluateDnsProbe(dnsResult)).toEqual([]);
-  expect(evaluateHttpProbe(httpResult, expected())).toEqual({ discrepancies: [], warnings: [], retry: [] });
-});
-
-test("flags substituted DNS answers, certificates, servers and bodies", () => {
-  expect(
-    evaluateDnsProbe({ ...dnsResult, answers: [{ ...dnsResult.answers[1]!, name: "hse.nalinor.dev.", value: "95.24.1.1" }] }),
-  ).not.toEqual([]);
-  const hard = (result: object) => evaluateHttpProbe({ ...httpResult, ...result }, expected()).discrepancies;
-  expect(hard({ tls: { ...httpResult.tls, fingerprint256: "00:11", issuer: { O: "Evil CA" } } })).not.toEqual([]);
-  expect(hard({ tls: { ...httpResult.tls, fingerprint256: "00:11", authorized: false } })).not.toEqual([]);
-  expect(
-    hard({ tls: { ...httpResult.tls, fingerprint256: "00:11", subject: { CN: "*.nalinor.dev", alt: "DNS:*.nalinor.dev" } } }),
-  ).not.toEqual([]);
-  expect(hard({ tls: null })).not.toEqual([]);
-  expect(hard({ headers: { server: "nginx" } })).not.toEqual([]);
-  expect(hard({ statusCode: 451 })).not.toEqual([]);
-  expect(hard({ resolvedAddress: "104.21.0.1" })).not.toEqual([]);
-});
-
-test("another valid Let's Encrypt certificate for exactly the host is a rotation warning", () => {
-  const outcome = evaluateHttpProbe({ ...httpResult, tls: { ...httpResult.tls, fingerprint256: "00:11" } }, expected());
-  expect(outcome.discrepancies).toEqual([]);
-  expect(outcome.warnings.join()).toContain("0011");
-});
-
-test("a stale version.json is accepted with a warning only shortly after the deploy", () => {
-  const previous = { ...httpResult, rawBody: '{"id":"assets/index-OLD.js","builtAt":"2026-12-16T08:00:00Z"}' };
-  const early = expected(deployedAt + 5 * 60_000);
-  const known = { ...early, previousVersionDigest: Bun.SHA256.hash(previous.rawBody, "hex") };
-  expect(evaluateHttpProbe(previous, early).retry).not.toEqual([]);
-  expect(evaluateHttpProbe({ ...previous, rawBody: '{"id":"unknown","builtAt":"2000-01-01"}' }, known).retry).not.toEqual([]);
-  const fresh = evaluateHttpProbe(previous, known);
-  expect(fresh).toEqual({ discrepancies: [], warnings: [expect.stringContaining("version.json")], retry: [] });
-  expect(evaluateHttpProbe(previous, expected()).retry).not.toEqual([]);
-  const html = evaluateHttpProbe({ ...httpResult, rawBody: "<html>blocked</html>" }, expected(deployedAt + 60_000));
-  expect(html.retry).not.toEqual([]);
-});
 
 function api(options: {
   create?: number;
@@ -136,6 +96,40 @@ test("reports probe locations and passes when every probe agrees", async () => {
     expect.objectContaining({ type: "dns", target: "hse.nalinor.dev", locations: [{ magic: "RU+eyeball-network", limit: 3 }] }),
     expect.objectContaining({ type: "http", target: "hse.nalinor.dev" }),
   ]);
+});
+
+test("reports DNS and HTTPS discrepancies from the measuring network", async () => {
+  const dns = { ...dnsResult, answers: [{ ...dnsResult.answers[1]!, name: "hse.nalinor.dev.", value: "95.24.1.1" }] };
+  expect((await globalpingChecks(expected(), api({ dns }))).discrepancies).not.toEqual([]);
+  for (const change of [
+    { tls: { ...httpResult.tls, fingerprint256: "00:11", issuer: { O: "Evil CA" } } },
+    { tls: { ...httpResult.tls, authorized: false } },
+    { tls: { ...httpResult.tls, fingerprint256: "00:11", subject: { CN: "*.nalinor.dev", alt: "DNS:*.nalinor.dev" } } },
+    { tls: null }, { headers: { server: "nginx" } }, { statusCode: 451 }, { resolvedAddress: "104.21.0.1" },
+  ]) {
+    const report = await globalpingChecks(expected(), api({ http: [{ ...httpResult, ...change }] }));
+    expect(report.discrepancies).not.toEqual([]);
+  }
+});
+
+test("valid certificate rotation only warns", async () => {
+  const rotated = { ...httpResult, tls: { ...httpResult.tls, fingerprint256: "00:11" } };
+  const report = await globalpingChecks(expected(), api({ http: [rotated] }));
+  expect(report.discrepancies).toEqual([]);
+  expect(report.warnings.join()).toContain("0011");
+});
+
+test("only the known previous version is tolerated briefly after deployment", async () => {
+  const previous = { ...httpResult, rawBody: '{"id":"assets/index-OLD.js","builtAt":"2026-12-16T08:00:00Z"}' };
+  const early = expected(deployedAt + 5 * 60_000);
+  const known = { ...early, previousVersionDigest: Bun.SHA256.hash(previous.rawBody, "hex") };
+  const report = await globalpingChecks(known, api({ http: [previous] }));
+  expect(report.discrepancies).toEqual([]);
+  expect(report.warnings.join()).toContain("version.json");
+  for (const config of [early, { ...known, now: later }, { ...known, previousVersionDigest: "0".repeat(64) }]) {
+    const stale = await globalpingChecks(config, api({ http: [previous] }));
+    expect(stale.discrepancies.join()).toContain("version.json");
+  }
 });
 
 test("a body mismatch is measured again after a pause and fails only if it persists", async () => {

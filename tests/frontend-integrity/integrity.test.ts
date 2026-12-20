@@ -10,6 +10,7 @@ import { FRAGMENT_HEAD } from "../../web/src/domain/fragment-policy.ts";
 import { assertInertDocument } from "../../web/scripts/inert-documents.ts";
 import { addSubresourceIntegrity } from "../../web/scripts/subresource-integrity.ts";
 import { writeChecksums } from "../../web/scripts/build-integrity.ts";
+import { checkFile, entryRereads, type Validator } from "../../scripts/frontend-integrity/site-fetch.ts";
 import { parseChecksums, siteChecks } from "../../scripts/frontend-integrity/checksums.ts";
 
 const hash = `'sha256-${"A".repeat(43)}='`;
@@ -83,41 +84,58 @@ test("pins scripts, CSS, modulepreloads and dynamic modules before CSP", async (
   });
 });
 
-test("seals the final dist, including fragments, worker, sandbox and compressed runner resources", async () => {
+test("verifies the published build over HTTP, revalidates it and detects replacements", async () => {
   await withBuild(async (dir) => {
     await writeChecksums(dir);
-    const list = await Bun.file(join(dir, "SHA256SUMS")).text();
-    const entries = parseChecksums(list);
+    const entries = parseChecksums(await Bun.file(join(dir, "SHA256SUMS")).text());
     expect(entries.has("SHA256SUMS")).toBe(false);
-    for (const file of [
-      "notes.pdf",
-      "assets/worker.js",
-      "bj/runner/part.gz",
-      "bj/curl/libcurl.wasm",
-      "sw.js",
-      "bj/runner/sandbox.html",
-    ]) {
-      expect(entries.has(file)).toBe(true);
-    }
+    expect(Bun.spawnSync(["sha256sum", "--check", "--strict", "SHA256SUMS"], { cwd: dir }).exitCode).toBe(0);
     const checks = siteChecks(entries);
-    expect(checks.some(({ path, status }) => path === "/ejudge/login/" && status === 200)).toBe(
-      true,
-    );
-    expect(
-      checks.some(
-        ({ path, status }) => path === "/ejudge/__integrity_missing__/" && status === 404,
-      ),
-    ).toBe(true);
-    expect(
-      checks.some(({ path }) => path === "/data/%D0%BA%D1%83%D1%80%D1%81%20%231/fragment.html"),
-    ).toBe(true);
-    expect(
-      Bun.spawnSync(["sha256sum", "--check", "--strict", "SHA256SUMS"], { cwd: dir }).exitCode,
-    ).toBe(0);
-    await Bun.write(join(dir, "sw.js"), "modified");
-    expect(
-      Bun.spawnSync(["sha256sum", "--check", "--strict", "SHA256SUMS"], { cwd: dir }).exitCode,
-    ).not.toBe(0);
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      async fetch(request) {
+        const path = decodeURIComponent(new URL(request.url).pathname);
+        const file = Bun.file(join(dir, path.endsWith("/") ? path + "index.html" : path));
+        if (!(await file.exists())) return new Response(Bun.file(join(dir, "404.html")), { status: 404 });
+        const bytes = await file.arrayBuffer();
+        const etag = '"' + Bun.SHA256.hash(bytes, "hex") + '"';
+        return request.headers.get("If-None-Match") === etag
+          ? new Response(null, { status: 304, headers: { etag } })
+          : new Response(bytes, { headers: { etag } });
+      },
+    });
+    try {
+      const origin = server.url.origin;
+      const previous: Record<string, Validator> = {};
+      for (const check of checks) {
+        const { validator } = await checkFile(origin, check, {});
+        if (validator) previous[check.path] = validator;
+      }
+      const reread = entryRereads(checks, previous);
+      const full: string[] = [];
+      for (const check of checks) {
+        const { status } = await checkFile(origin, check, {
+          previous: previous[check.path], reread: reread.has(check.path),
+        });
+        if (status !== 304) full.push(check.path);
+      }
+      expect(full.sort()).toEqual([
+        "/", "/index.html", "/ejudge/", "/ejudge/index.html", "/ejudge/login/", "/ejudge/login/index.html",
+        "/sw.js", "/__integrity_missing__/", "/ejudge/__integrity_missing__/",
+      ].sort());
+      for (const file of ["notes.pdf", "assets/worker.js", "bj/runner/part.gz", "bj/curl/libcurl.wasm",
+        "sw.js", "bj/runner/sandbox.html", "data/курс #1/fragment.html"]) {
+        const check = checks.find((item) => item.file === file)!;
+        await Bun.write(join(dir, file), "modified");
+        await expect(checkFile(origin, check, {
+          previous: previous[check.path], reread: reread.has(check.path),
+        })).rejects.toThrow("expected " + check.digest);
+      }
+      expect(Bun.spawnSync(["sha256sum", "--check", "--strict", "SHA256SUMS"], { cwd: dir }).exitCode).not.toBe(0);
+    } finally {
+      server.stop(true);
+    }
   });
 });
 

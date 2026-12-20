@@ -33,7 +33,7 @@ type Measurement = { status?: string; results?: { probe?: Probe; result?: Result
 
 const text = (value: unknown) => (typeof value === "string" ? value : null);
 
-export function evaluateDnsProbe(result: Result) {
+function evaluateDnsProbe(result: Result) {
   const answers = Array.isArray(result["answers"]) ? (result["answers"] as Record<string, unknown>[]) : [];
   const records: DnsRecord[] = answers.map((answer) => ({
     name: text(answer["name"]) ?? "",
@@ -59,7 +59,7 @@ const propagationMs = 15 * 60_000;
 
 /** Discrepancies are answers no honest path produces. A body that differs from the verified
  * version.json goes to `retry` first, since a CDN node can lag behind the deploy. */
-export function evaluateHttpProbe(result: Result, expected: HttpExpectation) {
+function evaluateHttpProbe(result: Result, expected: HttpExpectation) {
   const discrepancies: string[] = [];
   const warnings: string[] = [];
   const retry: string[] = [];
@@ -78,6 +78,7 @@ export function evaluateHttpProbe(result: Result, expected: HttpExpectation) {
   if (address === null || !githubPagesIps.includes(address)) {
     discrepancies.push(`address ${address ?? "unknown"} is outside the address range for GitHub Pages`);
   }
+  if (tls?.authorized === false) discrepancies.push("certificate chain validation failed");
   const seen = text(tls?.fingerprint256);
   const fingerprint = seen === null ? null : normalizeFingerprint(seen);
   if (fingerprint === null) {

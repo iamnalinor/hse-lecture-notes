@@ -60,7 +60,7 @@ function ipv4(ip: string) {
   return parts.reduce((value, part) => value * 256 + Number(part), 0);
 }
 
-export function isCloudflareIp(ip: string) {
+function isCloudflareIp(ip: string) {
   const value = ipv4(ip);
   if (value === null) return false;
   return cloudflareRanges.some((range) => {
@@ -97,7 +97,7 @@ export function hostRecords(source: string, records: DnsRecord[]) {
   return { discrepancies, addresses, cnameTtl: aliases[0]?.ttl ?? null };
 }
 
-export function nsRecords(source: string, records: DnsRecord[]) {
+function nsRecords(source: string, records: DnsRecord[]) {
   const names = records
     .filter((record) => record.type === 2)
     .map((record) => fqdn(record.data))
@@ -107,7 +107,7 @@ export function nsRecords(source: string, records: DnsRecord[]) {
     : [`DNS ${zone} (${source}) — NS ${names.join(", ") || "missing"}, expected ${expectedNs.join(" and ")}`];
 }
 
-export function dsRecords(source: string, records: DnsRecord[]) {
+function dsRecords(source: string, records: DnsRecord[]) {
   const values = records
     .filter((record) => record.type === 43)
     .map((record) => record.data.trim().split(/\s+/u).join(" ").toUpperCase());
@@ -158,7 +158,7 @@ export function certificateProblems(target: string, cert: PeerCertificate) {
 
 /** Every certificate must be a valid Let's Encrypt one for exactly the host. Two such
  * certificates at once happen while Pages rolls out a renewal: that is only a warning. */
-export function compareCertificates(certificates: { target: string; cert: PeerCertificate }[]) {
+function compareCertificates(certificates: { target: string; cert: PeerCertificate }[]) {
   const discrepancies: string[] = [];
   const valid = new Map<string, string[]>();
   for (const { target, cert } of certificates) {

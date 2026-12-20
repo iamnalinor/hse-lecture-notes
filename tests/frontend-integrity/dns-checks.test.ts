@@ -3,14 +3,9 @@ import { Buffer } from "node:buffer";
 
 import {
   checkDomain,
-  compareCertificates,
   decodeResponse,
-  dsRecords,
   encodeQuery,
   expectedDs,
-  hostRecords,
-  isCloudflareIp,
-  nsRecords,
   type DnsRecord,
   type DomainDeps,
   type PeerCertificate,
@@ -29,82 +24,6 @@ const goodCert: PeerCertificate = {
   subjectAltName: "DNS:hse.nalinor.dev",
   authorized: true,
 };
-
-test("accepts the GitHub Pages CNAME and addresses", () => {
-  const result = hostRecords("dns.google", goodHost);
-  expect(result.discrepancies).toEqual([]);
-  expect(result.cnameTtl).toBe(300);
-  expect(hostRecords("cloudflare-dns.com", [
-    { ...goodHost[0]!, name: "HSE.nalinor.dev", data: "IAMNALINOR.github.io" },
-    goodHost[1]!,
-  ]).discrepancies).toEqual([]);
-});
-
-test("rejects a foreign CNAME, a missing CNAME and addresses outside GitHub Pages", () => {
-  expect(
-    hostRecords("dns.google", [{ ...goodHost[0]!, data: "evil.github.io." }, goodHost[1]!])
-      .discrepancies,
-  ).not.toEqual([]);
-  expect(hostRecords("dns.google", [goodHost[1]!]).discrepancies).not.toEqual([]);
-  expect(hostRecords("dns.google", [goodHost[0]!]).discrepancies).not.toEqual([]);
-  expect(
-    hostRecords("dns.google", [goodHost[0]!, { ...goodHost[1]!, data: "185.199.112.153" }])
-      .discrepancies,
-  ).not.toEqual([]);
-});
-
-test("raises the proxy alarm for Cloudflare addresses", () => {
-  for (const ip of ["104.21.3.4", "172.67.1.1", "188.114.97.3", "162.159.1.1"]) {
-    expect(isCloudflareIp(ip)).toBe(true);
-    const result = hostRecords("dns.google", [{ ...goodHost[1]!, name: "hse.nalinor.dev.", data: ip }]);
-    expect(result.discrepancies.join("\n")).toContain("Cloudflare");
-  }
-  for (const ip of ["185.199.108.153", "8.8.8.8", "104.15.255.255"]) {
-    expect(isCloudflareIp(ip)).toBe(false);
-  }
-});
-
-test("requires exactly the Cloudflare nameservers and the pinned DS", () => {
-  const ns = (...names: string[]) =>
-    names.map((data) => ({ name: "nalinor.dev.", type: 2, ttl: 21600, data }));
-  expect(nsRecords("dns.google", ns("raegan.ns.cloudflare.com.", "howard.ns.cloudflare.com"))).toEqual([]);
-  expect(nsRecords("dns.google", ns("howard.ns.cloudflare.com."))).not.toEqual([]);
-  expect(
-    nsRecords("dns.google", ns("howard.ns.cloudflare.com.", "raegan.ns.cloudflare.com.", "ns1.evil.test.")),
-  ).not.toEqual([]);
-  const ds = (data: string) => [{ name: "nalinor.dev.", type: 43, ttl: 1800, data }];
-  expect(dsRecords("dns.google", ds(expectedDs))).toEqual([]);
-  expect(dsRecords("dns.google", ds(expectedDs.toLowerCase()))).toEqual([]);
-  expect(dsRecords("dns.google", ds(expectedDs.replace("2371", "2372")))).not.toEqual([]);
-  expect(dsRecords("dns.google", [...ds(expectedDs), ...ds("1 13 2 AA")])).not.toEqual([]);
-  expect(dsRecords("dns.google", [])).not.toEqual([]);
-});
-
-test("rejects a wildcard certificate, a foreign issuer and a different fingerprint", () => {
-  const targets = (cert: Partial<PeerCertificate>) => [
-    { target: "hse.nalinor.dev", cert: goodCert },
-    { target: "185.199.108.153", cert: { ...goodCert, ...cert } },
-  ];
-  const good = compareCertificates(targets({}));
-  expect(good.discrepancies).toEqual([]);
-  expect(good.fingerprints).toEqual([fingerprint.replaceAll(":", "").toLowerCase()]);
-  expect(compareCertificates(targets({ subjectAltName: "DNS:*.nalinor.dev" })).discrepancies.join()).toContain(
-    "wildcard",
-  );
-  expect(
-    compareCertificates(targets({ subjectAltName: "DNS:hse.nalinor.dev, DNS:other.test" })).discrepancies,
-  ).not.toEqual([]);
-  expect(compareCertificates(targets({ issuerOrganization: "Cloudflare, Inc." })).discrepancies).not.toEqual([]);
-  expect(compareCertificates(targets({ authorized: false })).discrepancies).not.toEqual([]);
-  const other = fingerprint.replace("64:F6", "00:00");
-  expect(
-    compareCertificates(targets({ fingerprint256: other, issuerOrganization: "Evil CA" })).discrepancies,
-  ).not.toEqual([]);
-  const rotation = compareCertificates(targets({ fingerprint256: other }));
-  expect(rotation.discrepancies).toEqual([]);
-  expect(rotation.warnings.join()).toContain(other.replaceAll(":", "").toLowerCase());
-  expect(rotation.fingerprints).toHaveLength(2);
-});
 
 test("encodes a DNS query and decodes compressed answers with TTLs", () => {
   const query = encodeQuery(0x1234, "hse.nalinor.dev", 5);
@@ -128,7 +47,7 @@ test("encodes a DNS query and decodes compressed answers with TTLs", () => {
 function fakes(overrides: {
   host?: readonly DnsRecord[];
   ns?: readonly string[];
-  ds?: string;
+  ds?: readonly string[];
   ttl?: number;
   authoritative?: "fail";
   certificate?: Partial<PeerCertificate>;
@@ -170,7 +89,7 @@ function fakes(overrides: {
         );
       }
       if (name === "nalinor.dev" && type === "DS") {
-        return answer([{ name: "nalinor.dev.", type: 43, ttl: 1800, data: overrides.ds ?? expectedDs }]);
+        return answer((overrides.ds ?? [expectedDs]).map((data) => ({ name: "nalinor.dev.", type: 43, ttl: 1800, data })));
       }
       return new Response(null, { status: 404 });
     },
@@ -193,7 +112,10 @@ function fakes(overrides: {
 }
 
 test("passes the full domain check on a good configuration", async () => {
-  const report = await checkDomain(fakes());
+  const report = await checkDomain(fakes({
+    ds: [expectedDs.toLowerCase()],
+    host: [{ ...goodHost[0]!, name: "HSE.nalinor.dev", data: "IAMNALINOR.github.io" }, goodHost[1]!],
+  }));
   expect(report.discrepancies).toEqual([]);
   expect(report.warnings).toEqual([]);
   expect(report.fingerprints).toEqual([fingerprint.replaceAll(":", "").toLowerCase()]);
@@ -202,10 +124,17 @@ test("passes the full domain check on a good configuration", async () => {
 });
 
 for (const [name, overrides, fragment] of [
+  ["a missing CNAME", { host: [goodHost[1]!] }, "CNAME"],
+  ["a missing address", { host: [goodHost[0]!] }, "no A records"],
+  ["an extra nameserver", { ns: ["howard.ns.cloudflare.com.", "raegan.ns.cloudflare.com.", "ns.evil.test."] }, "NS"],
+  ["an invalid chain", { certificate: { authorized: false } }, "chain validation failed"],
+  ["an extra certificate name", { certificate: { subjectAltName: "DNS:hse.nalinor.dev, DNS:other.test" } }, "SAN"],
   ["a wrong CNAME", { host: [{ ...goodHost[0]!, data: "evil.github.io." }, goodHost[1]!] }, "CNAME"],
-  ["a Cloudflare address", { host: [goodHost[0]!, { ...goodHost[1]!, data: "104.21.0.1" }] }, "Cloudflare"],
+  ["a foreign address", { host: [goodHost[0]!, { ...goodHost[1]!, data: "185.199.112.153" }] }, "outside"],
   ["a wrong NS", { ns: ["ns1.evil.test.", "raegan.ns.cloudflare.com."] }, "NS"],
-  ["a wrong DS", { ds: expectedDs.replace("6D99", "0000") }, "DS"],
+  ["an extra DS", { ds: [expectedDs, "1 13 2 AA"] }, "DS"],
+  ["a missing DS", { ds: [] }, "DS"],
+  ["a wrong DS", { ds: [expectedDs.replace("6D99", "0000")] }, "DS"],
   ["a wildcard certificate", { certificate: { subjectAltName: "DNS:*.nalinor.dev" } }, "wildcard"],
   ["another certificate from another issuer", { certificate: { fingerprint256: "AA:BB", issuerOrganization: "Evil CA" } }, "Evil CA"],
   ["NXDOMAIN", { rcode: 3 }, "RCODE 3"],
@@ -216,6 +145,13 @@ for (const [name, overrides, fragment] of [
     expect(report.discrepancies.join("\n")).toContain(fragment);
   });
 }
+
+test("distinguishes proxy addresses from unrelated DNS discrepancies", async () => {
+  for (const data of ["104.21.3.4", "172.67.1.1", "188.114.97.3", "162.159.1.1", "104.15.255.255"]) {
+    const report = await checkDomain(fakes({ host: [{ ...goodHost[1]!, name: "hse.nalinor.dev.", data }] }));
+    expect(report.discrepancies.join()).toContain(data === "104.15.255.255" ? "outside" : "Cloudflare");
+  }
+});
 
 test("TTL is informational and only authoritative answers can contradict the target", async () => {
   const deps = fakes({ ttl: 3600 });
