@@ -86,3 +86,30 @@ test("alerts without changing the existing code or answer copy payload", async (
   }
   expect(errors).toEqual([]);
 });
+
+test("code highlighting resumes when a manual selection collapses", async ({ page }) => {
+  await mockSiteData(page);
+  const mock = await mockChat(page, { isEmptyThread: true });
+  await page.goto("/");
+  await page.getByTitle("Чат с ИИ").click();
+  const input = page.getByRole("textbox", { name: "Сообщение в чат" });
+  await input.fill("Покажи два примера");
+  await input.press("Enter");
+  await mock.received;
+  mock.complete(undefined, "```js\nconst a = 1;\n```\n\n```js\nconst b = 2;\n```");
+  const blocks = page.locator(".ai-code code");
+  const first = blocks.first();
+  await first.evaluate((node) => {
+    const text = node.firstChild;
+    if (text === null) {
+      throw new Error("Missing code text");
+    }
+    globalThis.getSelection()?.setBaseAndExtent(text, 0, text, text.textContent?.length ?? 0);
+  });
+  // The second block signals that the highlight debounce has elapsed.
+  await expect(blocks.last().locator("[data-syntax]").first()).toBeVisible();
+  expect(await page.evaluate(() => globalThis.getSelection()?.toString())).toBe("const a = 1;");
+  await expect(first.locator("[data-syntax]")).toHaveCount(0);
+  await first.evaluate((node) => globalThis.getSelection()?.collapse(node.firstChild, 1));
+  await expect(first.locator("[data-syntax]").first()).toBeVisible();
+});

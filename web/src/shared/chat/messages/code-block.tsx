@@ -1,12 +1,8 @@
-import { type JSX, lazy, Suspense, useRef } from "react";
+import { type JSX, useRef } from "react";
 
 import { useCopyFeedback } from "../copy-feedback.tsx";
 import { CheckIcon, CopyIcon } from "../icons.tsx";
-
-const Highlight = lazy(async () => {
-  const { ChatCodeHighlight } = await import("./code-highlight.tsx");
-  return { default: ChatCodeHighlight };
-});
+import { ChatCodeHighlight } from "./code-highlight.tsx";
 
 type Props = {
   readonly code: string;
@@ -36,9 +32,7 @@ export const ChatCodeBlock = ({ code, lang }: Props): JSX.Element => {
       </div>
       <pre>
         <code ref={codeRef}>
-          <Suspense fallback={code}>
-            <Highlight code={code} codeRef={codeRef} lang={lang} />
-          </Suspense>
+          <ChatCodeHighlight code={code} codeRef={codeRef} lang={lang} />
         </code>
       </pre>
     </div>

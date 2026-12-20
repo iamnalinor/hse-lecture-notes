@@ -28,6 +28,13 @@ for (const width of [390, 1440]) {
       await expect(rows).toHaveCount(2);
       // WebKit 240961: a table row did not establish a containing block.
       await page.addStyleTag({ content: "tr { position: static !important }" });
+      const overlay = rows.first().locator('a[aria-hidden="true"]:visible').first();
+      await overlay.hover();
+      await page.mouse.down();
+      const isFocused = await overlay.evaluate((node) => node === document.activeElement);
+      await page.mouse.move(0, 0);
+      await page.mouse.up();
+      expect(isFocused).toBe(false);
       const lectureRows = await rows.all();
       for (const row of lectureRows) {
         await row.evaluate((node) => {
