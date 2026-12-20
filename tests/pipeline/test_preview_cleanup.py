@@ -87,7 +87,9 @@ def test_an_api_failure_fails_before_deleting_anything(api, failing: str) -> Non
     assert "::error::" in result.stderr
 
 
-@pytest.mark.parametrize("body", ["not json", '{"success":true,"result":{}}', '{"success":false,"result":[]}'])
+@pytest.mark.parametrize(
+    "body", ["not json", '{"success":true,"result":{}}', '{"success":false,"result":[]}']
+)
 def test_an_unexpected_answer_fails_before_deleting_anything(api, body: str) -> None:
     result, deleted = api(scripts=body)
     assert result.returncode != 0
