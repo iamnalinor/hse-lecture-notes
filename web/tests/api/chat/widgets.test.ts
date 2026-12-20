@@ -167,8 +167,8 @@ it.each([
   [null, "TelegramLoginCancelled"],
   [{ error: "popup_closed" }, "TelegramLoginCancelled"],
   [{ error: "access_denied" }, "TelegramLoginCancelled"],
-  [{ error: "malformed id_token" }, "Error"],
-  [{}, "Error"],
+  [{ error: "malformed id_token" }, "TelegramConnectionError"],
+  [{}, "TelegramConnectionError"],
 ])("distinguishes popup dismissal from an invalid credential response", async (result, name) => {
   vi.stubGlobal("Telegram", {
     Login: {

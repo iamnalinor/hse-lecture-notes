@@ -1,4 +1,5 @@
-const REDACTED = "[redacted]";
+// Better Judge recognizes this exact placeholder when it redacts a diagnostic a second time.
+const REDACTED = "[скрыто]";
 const CREDENTIAL_FIELDS = new Set([
   "password",
   "passwd",
@@ -49,7 +50,7 @@ const valueLength = (rest: string, isHeader: boolean): number => {
 };
 
 export const redactCredentialFields = (message: string): string => {
-  const diagnostic = message.replaceAll(URL_PASSWORD, "$1[redacted]$2");
+  const diagnostic = message.replaceAll(URL_PASSWORD, "$1[скрыто]$2");
   // eslint-disable-next-line functional/no-let -- Accumulate redacted segments without scanning the message again.
   let safe = "";
   // eslint-disable-next-line functional/no-let -- Skip field matches inside credential values already replaced.

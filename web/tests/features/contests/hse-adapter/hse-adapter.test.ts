@@ -495,7 +495,7 @@ describe("HSE adapter", () => {
       message:
         "protocol (No safe diagnostic details available on http://localhost:8080/hse/ by hse-catalog)",
       uiDiagnostic:
-        "Connection reset by peer · SID=[redacted] on http://localhost:8080/hse/ by hse-catalog",
+        "Connection reset by peer · SID=[скрыто] on http://localhost:8080/hse/ by hse-catalog",
       requestDiagnostic: {
         resource: "http://localhost:8080/hse/",
         operation: "hse-catalog",
@@ -706,7 +706,7 @@ test("retains the worker's local detail for published results without adding it 
   expect(error).toMatchObject({
     message: "offline (offline (transport_error) on http://localhost:8080/hse/261/ by hse-group)",
     uiDiagnostic:
-      "offline (Connection closed early · Authorization: [redacted]) on http://localhost:8080/hse/261/ by hse-group",
+      "offline (Connection closed early · Authorization: [скрыто]) on http://localhost:8080/hse/261/ by hse-group",
     requestDiagnostic: {
       resource: "http://localhost:8080/hse/261/",
       operation: "hse-group",
