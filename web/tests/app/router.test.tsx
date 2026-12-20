@@ -267,7 +267,8 @@ it.each([
     await screen.findByRole("heading", { name: "Не получилось открыть страницу" }),
   ).toBeInTheDocument();
   expect(screen.getByText(reason)).toBeInTheDocument();
-  expect(screen.queryByText(/Failed to fetch|error loading|Unable to preload/u)).toBeNull();
+  // The browser's own message stays under the plain reason: it names the file.
+  expect(screen.getByText(message)).toBeInTheDocument();
   expect(screen.getByRole("link", { name: /На главную/u })).toBeInTheDocument();
 });
 

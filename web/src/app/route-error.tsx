@@ -62,6 +62,11 @@ export const RouteError = () => {
           <main className="mx-auto w-full max-w-[720px] flex-1 px-4 py-16 sm:px-8 sm:py-24">
             <h1 className="text-large font-bold">Не получилось открыть страницу</h1>
             <p className="mt-4 text-title3 text-muted">{describe(error, isOnline)}</p>
+            {isLoadFailed && (
+              <p className="mt-4 font-mono text-caption wrap-anywhere text-muted">
+                {error.message}
+              </p>
+            )}
             <Link className="mt-8 inline-block font-semibold" to={paths.home()}>
               На главную →
             </Link>
