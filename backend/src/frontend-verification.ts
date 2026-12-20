@@ -1,6 +1,8 @@
 import type { Env, FetchLike } from "./types";
 
+import { TrackedD1 } from "./db";
 import { logEvent } from "./logger";
+import { sendOwnerAlert } from "./telegram-alerts";
 
 // The public frontend verification (`.github/workflows/verify-frontend-deploy.yml`) runs every
 // five minutes: GitHub's own `schedule` fires hours late, so the Worker cron dispatches it.
@@ -58,7 +60,10 @@ export async function dispatchFrontendVerification(
 }
 
 export async function scheduleVerification(
-  env: Pick<Env, "FRONTEND_VERIFY_GITHUB_TOKEN">,
+  env: Pick<
+    Env,
+    "DB" | "FRONTEND_VERIFY_GITHUB_TOKEN" | "OWNER_TELEGRAM_ID" | "TELEGRAM_BOT_TOKEN"
+  >,
   fetcher: FetchLike,
 ): Promise<void> {
   try {
@@ -72,5 +77,17 @@ export async function scheduleVerification(
         ? error.message
         : "Dispatch unavailable";
     logEvent("error", "frontend_verify_dispatch", { message });
+    try {
+      await sendOwnerAlert(
+        env,
+        new TrackedD1(env.DB),
+        "lastFrontendDispatchErrorAt",
+        `Не удалось запустить проверку сайта. ${message}. Следующая попытка через 5 минут.\nhttps://github.com/iamnalinor/hse-lecture-notes/actions/workflows/verify-frontend-deploy.yml`,
+        Date.now(),
+        fetcher,
+      );
+    } catch {
+      logEvent("error", "frontend_verify_alert", { message: "Alert storage unavailable" });
+    }
   }
 }

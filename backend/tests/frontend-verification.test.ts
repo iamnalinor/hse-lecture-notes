@@ -1,11 +1,14 @@
 import { expect, mock, spyOn, test } from "bun:test";
 
 import { dispatchFrontendVerification, scheduleVerification } from "../src/frontend-verification";
+import { SqliteD1Shim } from "./d1-shim";
+
+type FetchInput = Request | string | URL;
 
 function fakeGitHub(responses: Record<string, unknown>) {
   type Call = { url: string; method: string; auth: null | string; body: null | string };
   const calls: Call[] = [];
-  const fetcher = async (input: Request | string | URL, init?: RequestInit) => {
+  const fetcher = async (input: FetchInput, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input);
     expect(init?.signal).toBeInstanceOf(AbortSignal);
     const headers = new Headers(init?.headers);
@@ -71,11 +74,11 @@ test("dispatches the verification on main with the token, unless one has not sta
 test("logs each denied dispatch without storing state or exposing the token", async () => {
   const log = spyOn(console, "error").mockImplementation(() => undefined);
   const github = fakeGitHub({ "per_page=10": runs([]) });
-  const denied = async (input: Request | string | URL, init?: RequestInit) =>
+  const denied = async (input: FetchInput, init?: RequestInit) =>
     init?.method === "POST"
       ? new Response(null, { status: 403 })
       : await github.fetcher(input, init);
-  const env = { FRONTEND_VERIFY_GITHUB_TOKEN: "private-token" };
+  const env = { DB: new SqliteD1Shim().asD1(), FRONTEND_VERIFY_GITHUB_TOKEN: "private-token" };
   try {
     await scheduleVerification(env, denied);
     await scheduleVerification(env, denied);
@@ -91,6 +94,63 @@ test("logs each denied dispatch without storing state or exposing the token", as
     await scheduleVerification(env, mock().mockRejectedValue(new Error("private-token")));
     expect(log).toHaveBeenLastCalledWith(expect.stringContaining("Dispatch unavailable"));
     expect(JSON.stringify(log.mock.calls)).not.toContain("private-token");
+  } finally {
+    log.mockRestore();
+  }
+});
+
+test("alerts the owner once for repeated dispatch failures and keeps logging each failure", async () => {
+  const log = spyOn(console, "error").mockImplementation(() => undefined);
+  const env = {
+    DB: new SqliteD1Shim().asD1(),
+    FRONTEND_VERIFY_GITHUB_TOKEN: "private-token",
+    TELEGRAM_BOT_TOKEN: "bot-secret",
+    OWNER_TELEGRAM_ID: "42",
+  };
+  const github = fakeGitHub({ "per_page=10": runs([]), sendMessage: { ok: true } });
+  const denied = async (input: FetchInput, init?: RequestInit) => {
+    const url = input instanceof Request ? input.url : String(input);
+    return url.endsWith("/dispatches")
+      ? new Response(null, { status: 403 })
+      : await github.fetcher(input, init);
+  };
+  try {
+    await scheduleVerification(env, github.fetcher);
+    expect(github.calls).toHaveLength(2);
+    await scheduleVerification(env, denied);
+    await scheduleVerification(env, denied);
+    const alerts = github.calls.filter((call) => call.url.endsWith("/sendMessage"));
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]?.auth).toBeNull();
+    const payload = JSON.parse(alerts[0]?.body ?? "{}") as { chat_id: string; text: string };
+    expect(payload.chat_id).toBe("42");
+    expect(payload.text).toContain("GitHub dispatch: HTTP 403");
+    expect(alerts[0]?.body).not.toContain("private-token");
+    expect(log).toHaveBeenCalledTimes(2);
+  } finally {
+    log.mockRestore();
+  }
+});
+
+test("keeps the dispatch error when alert storage is unavailable", async () => {
+  const log = spyOn(console, "error").mockImplementation(() => undefined);
+  const github = fakeGitHub({});
+  try {
+    await scheduleVerification(
+      {
+        DB: new SqliteD1Shim(false).asD1(),
+        TELEGRAM_BOT_TOKEN: "bot-secret",
+        OWNER_TELEGRAM_ID: "42",
+      },
+      github.fetcher,
+    );
+    expect(github.calls).toHaveLength(0);
+    expect(log).toHaveBeenCalledTimes(2);
+    expect(log).toHaveBeenCalledWith(
+      expect.stringContaining("Missing FRONTEND_VERIFY_GITHUB_TOKEN"),
+    );
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("frontend_verify_alert"));
+    expect(JSON.stringify(log.mock.calls)).not.toContain("bot-secret");
   } finally {
     log.mockRestore();
   }

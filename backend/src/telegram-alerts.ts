@@ -2,10 +2,11 @@ import type { TrackedD1 } from "./db";
 import type { Env, FetchLike } from "./types";
 
 export type AlertKey =
-  | "lastWeeklyWarnAt"
-  | "lastWeeklyExceededAt"
+  | "lastFrontendDispatchErrorAt"
   | "lastGuestExceededAt"
-  | "lastOauthErrorAt";
+  | "lastOauthErrorAt"
+  | "lastWeeklyExceededAt"
+  | "lastWeeklyWarnAt";
 
 const DELIVERY_LEASE_MS = 60_000;
 const ALERT_COOLDOWN_MS = 6 * 60 * 60 * 1000; // 6 hours
