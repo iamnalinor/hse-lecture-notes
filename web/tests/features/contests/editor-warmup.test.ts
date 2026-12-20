@@ -1,6 +1,10 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { type EditorWarmup, warmupContestEditor } from "#web/features/contests/editor-warmup.ts";
+import {
+  type EditorWarmup,
+  scheduleEditorWarmup,
+  warmupContestEditor,
+} from "#web/features/contests/editor-warmup.ts";
 
 const setup = (overrides: Partial<EditorWarmup> = {}) => {
   const preload = vi.fn<EditorWarmup["runner"]["preload"]>(async () => {
@@ -18,33 +22,23 @@ const setup = (overrides: Partial<EditorWarmup> = {}) => {
 };
 
 describe("editor warmup", () => {
-  it.each([true, false])(
-    "loads the editor but not the toolchains on the catalog and the lists (downloads allowed: %s)",
-    async (isAllowed) => {
-      const { options, preload } = setup({ canDownload: () => isAllowed });
-      await warmupContestEditor(false, options);
-      expect(options.preloadMonaco).toHaveBeenCalledOnce();
-      expect(preload).not.toHaveBeenCalled();
-    },
-  );
-
-  it("loads the editor and then the runners one by one on the login and problem screens", async () => {
+  it("loads the editor and then the runners one by one on any eJudge screen", async () => {
     const { options, preload } = setup();
-    await warmupContestEditor(true, options);
+    await warmupContestEditor(options);
     expect(options.preloadMonaco).toHaveBeenCalledOnce();
     expect(preload.mock.calls.map(([family]) => family)).toEqual(["cpp", "python"]);
   });
 
   it("keeps the toolchains for an explicit run on a metered connection", async () => {
     const { options, preload } = setup({ canDownload: () => false });
-    await warmupContestEditor(true, options);
+    await warmupContestEditor(options);
     expect(options.preloadMonaco).toHaveBeenCalledOnce();
     expect(preload).not.toHaveBeenCalled();
   });
 
-  it("does nothing in a hidden tab and stops when the screen closes", async () => {
+  it("does nothing in a hidden tab and stops when leaving eJudge", async () => {
     const hidden = setup({ isHidden: () => true });
-    await warmupContestEditor(true, hidden.options);
+    await warmupContestEditor(hidden.options);
     expect(hidden.options.preloadMonaco).not.toHaveBeenCalled();
 
     const controller = new AbortController();
@@ -53,7 +47,7 @@ describe("editor warmup", () => {
       controller.abort();
       await Promise.resolve();
     });
-    await warmupContestEditor(true, options);
+    await warmupContestEditor(options);
     expect(preload.mock.calls.map(([family]) => family)).toEqual(["cpp"]);
   });
 
@@ -64,14 +58,48 @@ describe("editor warmup", () => {
       isUnmetered = false;
       await Promise.resolve();
     });
-    await warmupContestEditor(true, options);
+    await warmupContestEditor(options);
     expect(preload.mock.calls.map(([family]) => family)).toEqual(["cpp"]);
   });
 
   it("goes on to the next runner when one fails", async () => {
     const { options, preload } = setup();
     preload.mockRejectedValueOnce(new Error("offline"));
-    await warmupContestEditor(true, options);
+    await warmupContestEditor(options);
     expect(preload).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("background editor downloads", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("lets pending eJudge queries finish before starting downloads", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("requestIdleCallback", undefined);
+    const start = vi.fn();
+    let isBusy = true;
+    scheduleEditorWarmup(() => isBusy, start);
+    vi.advanceTimersByTime(600);
+    expect(start).not.toHaveBeenCalled();
+    isBusy = false;
+    vi.advanceTimersByTime(200);
+    expect(start).toHaveBeenCalledOnce();
+  });
+
+  it("bounds the wait for busy screens and cancels pending retries on exit", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("requestIdleCallback", undefined);
+    const start = vi.fn();
+    const cancel = scheduleEditorWarmup(() => true, start);
+    vi.advanceTimersByTime(400);
+    cancel();
+    vi.advanceTimersByTime(5000);
+    expect(start).not.toHaveBeenCalled();
+    scheduleEditorWarmup(() => true, start);
+    vi.advanceTimersByTime(5000);
+    expect(start).toHaveBeenCalledOnce();
   });
 });

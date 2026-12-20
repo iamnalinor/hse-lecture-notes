@@ -1,4 +1,5 @@
 import {
+  BJ_QUERY_PREFIX,
   Button,
   ContestAppProvider,
   ERROR_PAGE_LAYOUT,
@@ -9,7 +10,7 @@ import {
   useAccountUser,
 } from "@iamnalinor/better-judge/ui";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 
 import { getChatEnvConfig } from "#web/api/chat/http.ts";
@@ -21,7 +22,7 @@ import { captchaHooks } from "#web/shared/captcha/captcha-hooks.ts";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
 
 import { contestRouter, getContestRuntime } from "./app.ts";
-import { warmupContestEditor } from "./editor-warmup.ts";
+import { scheduleEditorWarmup, warmupContestEditor } from "./editor-warmup.ts";
 import { ContestEntrySkeleton } from "./entry-loading.tsx";
 import "./contests.css";
 import { HeaderControls } from "./header-controls.tsx";
@@ -45,19 +46,6 @@ const preloadLibcurlWasm = (): void => {
   link.crossOrigin = "anonymous";
   link.dataset["bjCurlPreload"] = "";
   document.head.append(link);
-};
-
-const scheduleIdle = (task: () => void): (() => void) => {
-  if (typeof globalThis.requestIdleCallback === "function") {
-    const id = globalThis.requestIdleCallback(task, { timeout: 1500 });
-    return () => {
-      globalThis.cancelIdleCallback(id);
-    };
-  }
-  const id = globalThis.setTimeout(task, 200);
-  return () => {
-    globalThis.clearTimeout(id);
-  };
 };
 
 const restoreLoginUrl = ({ hash, pathname, search }: ReturnType<typeof useLocation>) => {
@@ -92,7 +80,6 @@ const Frame = ({
     user === undefined;
   const parsed = parseContestPath(location.pathname, contestRouter.basePath);
   const contestId = "contestId" in parsed ? parsed.contestId : undefined;
-  const isProblemScreen = parsed.kind === "problem";
   useLayoutEffect(() => {
     delete document.documentElement.dataset["judgeCatalog"];
   }, []);
@@ -101,19 +88,10 @@ const Frame = ({
       refreshGroup(contestId);
     }
   }, [contestId, isLogin, location, parsed.kind, refreshGroup]);
-  // Leaving the section stops the downloads; moving between its screens does not, so the toolchains
-  // started on the login screen keep loading on the catalog after the sign-in.
-  const warmupRef = useRef<AbortController>(undefined);
+  const queryClient = useQueryClient();
+  // Keep the same downloads across route changes within eJudge.
   useEffect(() => {
     const controller = new AbortController();
-    warmupRef.current = controller;
-    return () => {
-      controller.abort();
-    };
-  }, []);
-  const shouldLoadRunners = isLogin || isProblemScreen;
-  useEffect(() => {
-    const { signal } = warmupRef.current ?? new AbortController();
     const options = {
       runner,
       preloadMonaco,
@@ -124,27 +102,31 @@ const Frame = ({
         return canAutoDownload(connection, { isDesktop: isDesktopDevice() });
       },
       isHidden: () => document.visibilityState === "hidden",
-      signal,
+      signal: controller.signal,
     };
-    let cancelIdle = scheduleIdle(() => {
-      void warmupContestEditor(shouldLoadRunners, options);
-    });
-    // A warmup skipped or stopped in a hidden tab resumes when the reader comes back.
+    const schedule = () =>
+      scheduleEditorWarmup(
+        () => queryClient.isFetching({ queryKey: [BJ_QUERY_PREFIX] }) > 0,
+        () => {
+          void warmupContestEditor(options);
+        },
+      );
+    let cancelIdle = schedule();
     const resume = () => {
       if (document.visibilityState !== "visible") {
         return;
       }
+
       cancelIdle();
-      cancelIdle = scheduleIdle(() => {
-        void warmupContestEditor(shouldLoadRunners, options);
-      });
+      cancelIdle = schedule();
     };
     document.addEventListener("visibilitychange", resume);
     return () => {
       document.removeEventListener("visibilitychange", resume);
       cancelIdle();
+      controller.abort();
     };
-  }, [runner, shouldLoadRunners]);
+  }, [queryClient, runner]);
   return (
     <>
       <HeaderControls contestId={contestId} hasAccount={!isLogin} loadTitle={loadTitle} />
