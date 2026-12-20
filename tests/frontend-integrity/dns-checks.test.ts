@@ -14,7 +14,7 @@ import {
   type DnsRecord,
   type DomainDeps,
   type PeerCertificate,
-} from "./dns-checks.ts";
+} from "../../scripts/frontend-integrity/dns-checks.ts";
 
 const fingerprint =
   "64:F6:89:61:5F:59:51:E3:83:A4:22:F2:C5:DD:67:38:FB:45:80:61:EC:41:73:17:52:38:F7:A6:0B:CF:F2:14";

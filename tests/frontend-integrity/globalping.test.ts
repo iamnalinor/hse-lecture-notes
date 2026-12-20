@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { Buffer } from "node:buffer";
 
-import { evaluateDnsProbe, evaluateHttpProbe, globalpingChecks, type GlobalpingDeps } from "./globalping.ts";
+import { evaluateDnsProbe, evaluateHttpProbe, globalpingChecks, type GlobalpingDeps } from "../../scripts/frontend-integrity/globalping.ts";
 
 const fingerprint = "64f689615f5951e383a422f2c5dd6738fb458061ec4173175238f7a60bcff214";
 const colons = fingerprint.toUpperCase().match(/../gu)!.join(":");

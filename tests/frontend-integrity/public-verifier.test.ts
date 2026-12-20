@@ -3,10 +3,10 @@ import { Buffer } from "node:buffer";
 import { chmod, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { lockedPackage } from "./install-package.ts";
-import { checkFile, eligibleValidator, entryRereads } from "./site-fetch.ts";
-import { confirmCname } from "./deployment.ts";
-import { bj, bjPackage, bjWorkflow, cliFailure, confirmInvocation, verifyPublicPackage } from "./provenance.ts";
+import { lockedPackage } from "../../scripts/frontend-integrity/install-package.ts";
+import { checkFile, eligibleValidator, entryRereads } from "../../scripts/frontend-integrity/site-fetch.ts";
+import { confirmCname } from "../../scripts/frontend-integrity/deployment.ts";
+import { bj, bjPackage, bjWorkflow, cliFailure, confirmInvocation, verifyPublicPackage } from "../../scripts/frontend-integrity/provenance.ts";
 
 const digest = Bun.SHA256.hash("expected", "hex");
 const source = {

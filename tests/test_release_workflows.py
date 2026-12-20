@@ -201,6 +201,7 @@ def repo(tmp_path: Path) -> Path:
         ("backend/src/index.ts", True),
         ("scripts/verify.ts", True),
         ("scripts/frontend-integrity/check.ts", True),
+        ("tests/frontend-integrity/verify-cli.test.ts", True),
         ("legal/title-format.json", True),
         (".github/workflows/web.yml", True),
         (".github/actions/setup-playwright/action.yml", True),

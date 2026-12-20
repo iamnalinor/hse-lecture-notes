@@ -10,7 +10,7 @@ import { FRAGMENT_HEAD } from "../../web/src/domain/fragment-policy.ts";
 import { assertInertDocument } from "../../web/scripts/inert-documents.ts";
 import { addSubresourceIntegrity } from "../../web/scripts/subresource-integrity.ts";
 import { writeChecksums } from "../../web/scripts/build-integrity.ts";
-import { parseChecksums, siteChecks } from "./checksums.ts";
+import { parseChecksums, siteChecks } from "../../scripts/frontend-integrity/checksums.ts";
 
 const hash = `'sha256-${"A".repeat(43)}='`;
 const meta = (policy: string) => `<meta http-equiv="Content-Security-Policy" content="${policy}">`;

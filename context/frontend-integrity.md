@@ -149,7 +149,7 @@ SHA256SUMS перечисляет около 1030 файлов, около 190 �
 ## Локальные тесты
 
 ```sh
-bun test scripts/frontend-integrity/
+bun test tests/frontend-integrity/
 cd web
 bun run test --maxWorkers=1
 PLAYWRIGHT_BASE_URL=http://localhost bun run test:e2e csp.spec.ts --workers=1
