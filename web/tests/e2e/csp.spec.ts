@@ -52,22 +52,13 @@ test.beforeEach(async ({ page }) => {
   if (!hasData) {
     await mockSiteData(page);
   }
-  await page.route(`${site}vendor/gtag.js?*`, async (route) => {
-    await route.fulfill({
-      contentType: "text/javascript",
-      body: 'void fetch("https://www.google-analytics.com/g/collect")',
-    });
-  });
-  await page.route("https://www.google-analytics.com/g/collect", async (route) => {
+  await page.route("https://www.google-analytics.com/g/collect?*", async (route) => {
     await route.fulfill({ headers: { "Access-Control-Allow-Origin": "*" }, body: "" });
   });
 });
 
 test("home, Analytics and chat widgets load under CSP", async ({ page }) => {
   const violations = await observe(page);
-  await page.route(`${site}vendor/telegram-login.js`, async (route) => {
-    await route.fulfill({ contentType: "text/javascript", body: "window.Telegram={Login:{}}" });
-  });
   await page.route("https://challenges.cloudflare.com/**", async (route) => {
     if (route.request().isNavigationRequest()) {
       await route.fulfill({ contentType: "text/html", body: "widget" });
@@ -83,7 +74,7 @@ test("home, Analytics and chat widgets load under CSP", async ({ page }) => {
     }}`,
     });
   });
-  const analytics = page.waitForResponse("https://www.google-analytics.com/g/collect");
+  const analytics = page.waitForResponse("https://www.google-analytics.com/g/collect?*");
   const telegram = page.waitForResponse(`${site}vendor/telegram-login.js`);
   const widget = page.waitForResponse("https://challenges.cloudflare.com/widget");
   await page.goto(site);
@@ -91,7 +82,38 @@ test("home, Analytics and chat widgets load under CSP", async ({ page }) => {
   await page.getByTitle("Чат с ИИ").click();
   await expect(page.getByRole("textbox", { name: "Сообщение в чат" })).toBeVisible();
   await Promise.all([analytics, telegram, widget]);
+  await expect(page.getByRole("button", { name: "Войти", exact: true })).toBeEnabled();
   expect(violations).toEqual([]);
+});
+
+test("SRI blocks modified Analytics and Telegram scripts without breaking the page", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    document.addEventListener(
+      "error",
+      (event) => {
+        if (event.target instanceof HTMLScriptElement && event.target.src.includes("/vendor/")) {
+          document.documentElement.dataset["blocked"] =
+            (document.documentElement.dataset["blocked"] ?? "") + event.target.src;
+        }
+      },
+      { capture: true },
+    );
+  });
+  await page.route("**/vendor/**", async (route) => {
+    await route.fulfill({
+      contentType: "text/javascript",
+      body: 'document.documentElement.dataset.substituted = "yes"',
+    });
+  });
+  await page.goto(site);
+  await page.getByTitle("Чат с ИИ").click();
+  const root = page.locator("html");
+  await expect(root).toHaveAttribute("data-blocked", /telegram-login\.js/u);
+  await expect(root).toHaveAttribute("data-blocked", /gtag\.js/u);
+  await expect(root).not.toHaveAttribute("data-substituted", "yes");
+  await expect(page.getByRole("textbox", { name: "Сообщение в чат" })).toBeVisible();
 });
 
 if (hasData) {

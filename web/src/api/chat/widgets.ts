@@ -26,10 +26,11 @@ const getWindow = (): Window & {
 const scripts = new Map<string, Promise<void>>();
 
 // A committed copy (scripts/sync-vendor.ts): only Turnstile still loads externally.
+declare const TELEGRAM_SDK_INTEGRITY: string;
 const TELEGRAM_SDK_URL = `${import.meta.env.BASE_URL}vendor/telegram-login.js`;
 const TELEGRAM_SDK_ID = "hse-telegram-login-script";
 
-const loadExternalScript = (src: string, id: string): Promise<void> => {
+const loadExternalScript = (src: string, id: string, integrity = ""): Promise<void> => {
   const existing = scripts.get(id);
   if (existing !== undefined) {
     return existing;
@@ -37,6 +38,9 @@ const loadExternalScript = (src: string, id: string): Promise<void> => {
   const pending = new Promise<void>((resolve, reject) => {
     const script = document.createElement("script");
     script.id = id;
+    if (integrity !== "") {
+      script.integrity = integrity;
+    }
     script.src = src;
     script.async = true;
     script.addEventListener(
@@ -157,7 +161,7 @@ export const loadTelegramSdk = async (): Promise<void> => {
   if (getWindow().Telegram?.Login !== undefined) {
     return;
   }
-  await loadExternalScript(TELEGRAM_SDK_URL, TELEGRAM_SDK_ID);
+  await loadExternalScript(TELEGRAM_SDK_URL, TELEGRAM_SDK_ID, TELEGRAM_SDK_INTEGRITY);
   if (getWindow().Telegram?.Login !== undefined) {
     return;
   }
