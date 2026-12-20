@@ -43,10 +43,6 @@ Limits: a change must be verifiable (linter, tests, build, see `context/process.
 7. A `gh` token without the `workflow` scope cannot push changes to `.github/workflows/`. Grant it with `gh auth refresh -h github.com -s workflow`; the owner confirms the code at `https://github.com/login/device`.
 8. Telegram (MCP) is the usual channel for materials from the owner: `get_file`, then `curl` the link (valid for 15 minutes). Material files go under `sources/<course>/` (layout: `sources/README.md`); record their origin in `context/courses/<course>.md` right away.
 
-## HSE legal documents
-
-They live in `legal/`. The registry is `legal/manifest.yaml`, revisions and checksums are in `legal/lock.json`. Check the sources with `uv run python scripts/sync_legal.py --check`, update with `--update`. On Mondays `.github/workflows/sync-legal.yml` checks HSE and opens a PR if something changed; this needs permission to create PRs from GitHub Actions in the repository. If GitHub asks to approve check runs on a bot PR, a member with write access can start them.
-
 ## Site (`web/`)
 
 The frontend is React + Vite + Bun. Read `web/README.md`. After any change in `web/`, run `bun run lint` (from `web/`): it is the single entry point and fixes formatting and sorting itself. Do not weaken linter rules, fix the code; a rule may be disabled only with a stated reason. Tests: `bun run test`. Deploy: `.github/workflows/pages.yml` on every push to `main` (after "Build notes"); check the status with `gh run list --workflow Pages`.
