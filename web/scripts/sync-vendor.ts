@@ -1,6 +1,6 @@
 /**
-Third-party scripts are served from the site origin as committed copies, so the CSP admits no
-foreign script hosts and every byte is in SHA256SUMS. A weekly workflow runs this and opens a
+Third-party scripts are served from the site origin as committed copies, so both copies
+are covered by SHA256SUMS. Turnstile still loads from Cloudflare. A weekly workflow runs this and opens a
 PR with the diff; the build never downloads them.
 */
 import { fileURLToPath } from "node:url";

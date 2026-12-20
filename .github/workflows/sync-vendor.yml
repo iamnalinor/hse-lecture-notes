@@ -8,6 +8,8 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: write
+  issues: write
   contents: write
   pull-requests: write
 
@@ -22,6 +24,9 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
@@ -33,37 +38,12 @@ jobs:
       - name: Open or update the review PR
         env:
           GH_TOKEN: ${{ github.token }}
-          BRANCH: bot/sync_vendor
-        run: |
-          pr=$(gh pr list --base main --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
-          git add -- web/public/vendor
-          if git diff --cached --quiet; then
-            if [[ -n "$pr" ]]; then
-              gh pr close "$pr" --comment "The latest sync found no changes relative to main."
-            fi
-            exit 0
-          fi
+        run: bash .github/scripts/sync-vendor.sh
 
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          ref="refs/heads/$BRANCH"
-          previous=$(git ls-remote origin "$ref" | cut -f1)
-          git commit -m "Update vendored third-party scripts"
-          git push --force-with-lease="$ref:$previous" origin "HEAD:$ref"
-
-          body="$RUNNER_TEMP/vendor-report.md"
-          {
-            echo "Upstream changed the vendored scripts. Read the diff before merging:"
-            echo "these files run in the site origin, next to the eJudge password form."
-            echo
-            echo "A PR opened with GITHUB_TOKEN does not start checks: close and reopen it to run them."
-            echo
-            echo '```'
-            git diff --stat HEAD~1 HEAD
-            echo '```'
-          } > "$body"
-          if [[ -n "$pr" ]]; then
-            gh pr edit "$pr" --body-file "$body"
-          else
-            gh pr create --base main --head "$BRANCH" --title "Update vendored third-party scripts" --body-file "$body"
-          fi
+      - name: Group sync failures
+        if: always() && !cancelled()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ job.status }}
+        run: bash .github/scripts/workflow-alert.sh "Vendor sync" "$RESULT"
