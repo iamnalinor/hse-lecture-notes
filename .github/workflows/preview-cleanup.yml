@@ -63,6 +63,12 @@ jobs:
       group: preview-${{ matrix.pr }}
       cancel-in-progress: false
     steps:
+      # The script runs with the Cloudflare token: take it from the default branch, never from the PR.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: .github/scripts
+          persist-credentials: false
       - env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -75,19 +81,4 @@ jobs:
             echo "::notice::PR #$PR is open again, keeping its preview"
             exit 0
           fi
-          api="https://api.cloudflare.com/client/v4"
-          cf() {
-            curl --fail-with-body --silent --show-error -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$@"
-          }
-          worker="hse-preview-pr-$PR"
-          zone=$(cf "$api/zones?name=nalinor.dev" | jq -er '.result[0].id')
-          for id in $(cf "$api/zones/$zone/workers/routes" \
-            | jq -r --arg w "$worker" '.result[] | select(.script == $w) | .id'); do
-            cf -X DELETE "$api/zones/$zone/workers/routes/$id" >/dev/null
-            echo "removed the route of $worker"
-          done
-          if cf "$api/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts" \
-            | jq -e --arg w "$worker" 'any(.result[]; .id == $w)' >/dev/null; then
-            cf -X DELETE "$api/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$worker?force=true" >/dev/null
-            echo "removed $worker"
-          fi
+          bash .github/scripts/remove-preview.sh
