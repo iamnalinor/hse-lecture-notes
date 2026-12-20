@@ -54,17 +54,12 @@ export async function dispatchFrontendVerification(
   return "dispatched";
 }
 
-// Store only the last dispatch error. A read-only token can list successful
-// manual runs while the POST returns 403.
 export async function scheduleVerification(
-  env: Pick<Env, "DB" | "FRONTEND_VERIFY_GITHUB_TOKEN">,
+  env: Pick<Env, "FRONTEND_VERIFY_GITHUB_TOKEN">,
   fetcher: FetchLike,
 ): Promise<void> {
   try {
-    const result = await dispatchFrontendVerification(env.FRONTEND_VERIFY_GITHUB_TOKEN, fetcher);
-    if (result === "dispatched") {
-      await env.DB.prepare("DELETE FROM frontend_dispatch_error WHERE id = 1").run();
-    }
+    await dispatchFrontendVerification(env.FRONTEND_VERIFY_GITHUB_TOKEN, fetcher);
   } catch (error) {
     const message =
       error instanceof Error &&
@@ -73,13 +68,6 @@ export async function scheduleVerification(
       )
         ? error.message
         : "Dispatch unavailable";
-    const saved = await env.DB.prepare(
-      "INSERT INTO frontend_dispatch_error (id, message) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET message = excluded.message WHERE message <> excluded.message",
-    )
-      .bind(message)
-      .run();
-    if (saved.meta.changes > 0) {
-      logEvent("error", "frontend_verify_dispatch", { message });
-    }
+    logEvent("error", "frontend_verify_dispatch", { message });
   }
 }

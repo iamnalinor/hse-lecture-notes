@@ -230,4 +230,4 @@ After the metadata indexes are ready, apply D1 migrations and run `uv run python
 
 The five-minute Worker cron dispatches the verification workflow on `main` unless a run is already waiting. Install `FRONTEND_VERIFY_GITHUB_TOKEN` on `hse-lecture-notes-api` as a fine-grained GitHub token restricted to this repository with Actions read and write. Confirm that a run named `Verify frontend deployment (Worker)` completes successfully. Rotate the token before expiry and confirm another successful Worker run.
 
-Migration 0007 stores a single dispatch error in D1. Missing credentials and GitHub refusals log `frontend_verify_dispatch` at error level once per distinct incident. A successful dispatch clears it. This keeps a read-only token visible even when a manual check succeeds.
+Filter Workers Logs by `frontend_verify_dispatch` to see each failed attempt, including missing credentials and GitHub HTTP errors. The cron does not use D1.

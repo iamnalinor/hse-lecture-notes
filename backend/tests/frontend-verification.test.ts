@@ -1,4 +1,3 @@
-import { Database } from "bun:sqlite";
 import { expect, mock, spyOn, test } from "bun:test";
 
 import { dispatchFrontendVerification, scheduleVerification } from "../src/frontend-verification";
@@ -68,40 +67,30 @@ test("dispatches the verification on main with the token, unless one has not sta
   }
 });
 
-test("dispatch failure is logged once until recovery, even when GET still works", async () => {
-  const db = new Database(":memory:");
-  db.run(
-    await Bun.file(
-      new URL("../migrations/0007_frontend_dispatch_error.sql", import.meta.url),
-    ).text(),
-  );
-  const DB = {
-    prepare: (sql: string) => {
-      const run = (...args: string[]) => ({ meta: db.query(sql).run(...args) });
-      return { run, bind: (...args: string[]) => ({ run: () => run(...args) }) };
-    },
-  } as unknown as D1Database;
+test("logs each denied dispatch without storing state or exposing the token", async () => {
   const log = spyOn(console, "error").mockImplementation(() => undefined);
   const github = fakeGitHub({ "per_page=10": runs([]) });
   const denied = async (input: Request | string | URL, init?: RequestInit) =>
     init?.method === "POST"
       ? new Response(null, { status: 403 })
       : await github.fetcher(input, init);
-  const env = { DB, FRONTEND_VERIFY_GITHUB_TOKEN: "private-token" };
+  const env = { FRONTEND_VERIFY_GITHUB_TOKEN: "private-token" };
   try {
     await scheduleVerification(env, denied);
     await scheduleVerification(env, denied);
-    expect(log).toHaveBeenCalledTimes(1);
-    expect(JSON.stringify(log.mock.calls)).not.toContain("private-token");
-    expect(db.query("SELECT message FROM frontend_dispatch_error").get()).toEqual({
-      message: "GitHub dispatch: HTTP 403",
-    });
     await scheduleVerification(env, github.fetcher);
-    expect(db.query("SELECT message FROM frontend_dispatch_error").get()).toBeNull();
-    await scheduleVerification(env, denied);
     expect(log).toHaveBeenCalledTimes(2);
+    for (const [line] of log.mock.calls) {
+      expect(JSON.parse(String(line))).toMatchObject({
+        event: "frontend_verify_dispatch",
+        level: "error",
+        message: "GitHub dispatch: HTTP 403",
+      });
+    }
+    await scheduleVerification(env, mock().mockRejectedValue(new Error("private-token")));
+    expect(log).toHaveBeenLastCalledWith(expect.stringContaining("Dispatch unavailable"));
+    expect(JSON.stringify(log.mock.calls)).not.toContain("private-token");
   } finally {
     log.mockRestore();
-    db.close();
   }
 });
