@@ -107,19 +107,21 @@ export const AppShell = () => {
 
   return (
     <div className="flex min-h-screen flex-col bg-paper text-ink">
-      <a
-        className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-md focus:bg-card focus:px-3 focus:py-2 focus:text-ink"
-        href="#content"
-        onClick={(event) => {
-          // A plain `#content` would be taken by the router as a path change.
-          event.preventDefault();
-          const content = document.querySelector<HTMLElement>("#content");
-          content?.focus();
-          content?.scrollIntoView();
-        }}
-      >
-        К содержимому
-      </a>
+      {!isContests && (
+        <a
+          className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-md focus:bg-card focus:px-3 focus:py-2 focus:text-ink"
+          href="#content"
+          onClick={(event) => {
+            // A plain `#content` would be taken by the router as a path change.
+            event.preventDefault();
+            const content = document.querySelector<HTMLElement>("#content");
+            content?.focus();
+            content?.scrollIntoView();
+          }}
+        >
+          К содержимому
+        </a>
+      )}
       <TopBar>
         <UpdateBanner />
       </TopBar>
@@ -141,8 +143,12 @@ export const AppShell = () => {
           </Suspense>
         )}
       </ContentFrame>
-      {!isContests && <SiteFooter />}
-      {!isContests && <BackBar />}
+      {!isContests && (
+        <>
+          <SiteFooter />
+          <BackBar />
+        </>
+      )}
       <CaptchaHost />
       <LazyChat />
       <ScrollRestoration storageKey={SCROLL_POSITIONS_KEY} />

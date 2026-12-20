@@ -12,15 +12,19 @@ test("the contest header closes chat and restores the notes header on Back", asy
   await mockChat(page);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
+  const skipLink = page.locator('a[href="#content"]');
+  await expect(skipLink).toHaveCount(1);
   await page.getByTitle("Чат с ИИ").click();
   await expect(page.getByRole("textbox", { name: "Сообщение в чат" })).toBeVisible();
   const launch = page.locator("[data-contests-link]");
   await launch.press("Enter");
   await expect(page.locator("header[data-header-mode=contests]")).toBeVisible();
+  await expect(skipLink).toHaveCount(0);
   await expect(page.locator("html")).not.toHaveClass(/ai-open/u);
   await expect(page.locator("[data-morph-ghosts]")).toHaveCount(0);
   await page.goBack();
   await expect(launch).toBeVisible();
+  await expect(skipLink).toHaveCount(1);
 });
 
 async function mockContestHeader(
