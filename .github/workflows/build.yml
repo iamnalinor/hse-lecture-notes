@@ -242,6 +242,8 @@ jobs:
           bun run scripts/validate-chat-config.ts
           bun run build
           # The route keeps the /pr-<N>/ prefix in the path, so the files live under it.
+          # Only dynamic judge paths and the runner sandbox need the Worker. The catalog and the login
+          # page are prerendered files: the asset layer serves them without a Worker invocation.
           rm -rf .preview && mkdir -p ".preview/$PREFIX" && cp -R dist/. ".preview/$PREFIX/"
           printf '/*\n  X-Robots-Tag: noindex\n  X-Preview-Build: %s\n' "$SHA" > .preview/_headers
           cat > wrangler.jsonc <<JSON
@@ -257,7 +259,15 @@ jobs:
               "binding": "ASSETS",
               "directory": "./.preview",
               "not_found_handling": "404-page",
-              "run_worker_first": ["/$PREFIX/bj/runner/sandbox.html", "/$PREFIX/ejudge", "/$PREFIX/ejudge/*"]
+              "run_worker_first": [
+                "/$PREFIX/bj/runner/sandbox.html",
+                "/$PREFIX/ejudge/*",
+                "!/$PREFIX/ejudge/",
+                "!/$PREFIX/ejudge/index.html",
+                "!/$PREFIX/ejudge/login",
+                "!/$PREFIX/ejudge/login/",
+                "!/$PREFIX/ejudge/login/index.html"
+              ]
             }
           }
           JSON
