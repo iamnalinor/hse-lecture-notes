@@ -26,7 +26,9 @@ const observe = async (page: Page, blockedPixels: string[] = []) => {
     // gtag samples diagnostics at /a and /td. Some engines only report the origin.
     if (
       directive === "img-src" &&
-      /^https:\/\/www\.googletagmanager\.com(?:\/td|\/a|\/)?$/u.test(blockedURI.split("?", 1)[0] ?? "")
+      /^https:\/\/www\.googletagmanager\.com(?:\/td|\/a|\/)?$/u.test(
+        blockedURI.split("?", 1)[0] ?? "",
+      )
     ) {
       blockedPixels.push(blockedURI);
       return;
