@@ -35,6 +35,11 @@ export default defineConfig({
         launchOptions: { args: ["--disable-gpu"] },
       },
     },
+    {
+      name: "webkit",
+      grep: /@webkit\b/u,
+      use: devices["Desktop Safari"],
+    },
   ],
   webServer: isUseDevServer
     ? {

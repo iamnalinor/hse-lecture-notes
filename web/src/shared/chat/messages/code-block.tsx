@@ -37,7 +37,7 @@ export const ChatCodeBlock = ({ code, lang }: Props): JSX.Element => {
       <pre>
         <code ref={codeRef}>
           <Suspense fallback={code}>
-            <Highlight code={code} lang={lang} />
+            <Highlight code={code} codeRef={codeRef} lang={lang} />
           </Suspense>
         </code>
       </pre>

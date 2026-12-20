@@ -77,3 +77,11 @@ it("reads the file name from Firefox's dynamic import error", () => {
   globalThis.dispatchEvent(event);
   expect(sink.mock.lastCall?.[0]?.textContent).toContain("«/assets/page-x.js»");
 });
+
+it("explains WebKit's integrity failure without guessing a file name", () => {
+  const sink = attach();
+  const event = new Event("vite:preloadError");
+  Object.assign(event, { payload: new TypeError("Cannot load script due to integrity mismatch") });
+  globalThis.dispatchEvent(event);
+  expect(sink.mock.lastCall?.[0]?.textContent).toContain("не прошел проверку целостности");
+});

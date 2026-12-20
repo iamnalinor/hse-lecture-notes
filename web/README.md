@@ -11,7 +11,7 @@ bun run assets:curl  # копирует штатные libcurl.mjs, libcurl.wasm
 bun dev              # http://localhost:5173
 bun run lint:low-memory # полный lint с ограниченным heap Node для тесного dev-окружения
 bun run lint         # format → eslint → tsc → knip → jscpd → dependency-cruiser; единственная точка входа, чинит сам
-bun run test:e2e     # Playwright: реальный Chromium, управляемые HTTP/WS и внешние сервисы
+bun run test:e2e     # Playwright: Chromium и WebKit, управляемые HTTP/WS и внешние сервисы
 bun run test         # vitest + testing-library (не `bun test`: это встроенный раннер Bun)
 bun run build        # dist/ (+ 404.html и копии оболочки по страницам для GitHub Pages, sw.js и offline-manifest.json)
 ```
@@ -24,7 +24,7 @@ bun run build        # dist/ (+ 404.html и копии оболочки по с�
 
 ```bash
 bun install --frozen-lockfile
-bunx playwright install chromium
+bunx playwright install chromium webkit
 bun run build
 bun run verify-pack /tmp/better-judge.tgz
 ```
@@ -53,9 +53,9 @@ bun add --exact /tmp/better-judge.tgz
 
 ## Тесты и конфигурация
 
-`tests/` повторяет дерево `src/`: unit- и интеграционные тесты лежат отдельно от исходников, общие фикстуры — в `tests/support/`. `tests/e2e/` запускается отдельной командой `bun run test:e2e`; перед первым запуском — `bunx playwright install chromium`. В CI браузерный набор делится на три шарда (`--shard`, задание `e2e` в `web.yml`), а обязательная проверка `Browser E2E` собирает их итог. Workflow `web.yml` запускается на каждом PR: задание `changes` сравнивает PR с базой, и без изменений в `web/`, `backend/` и связанных файлах тяжелые задания пропускаются, а обязательные `Lint, tests, build` и `Browser E2E` проходят. Сбой сохраняет HTML-отчет и trace в GitHub Actions artifacts; локальные `playwright-report/` и `test-results/` не коммитятся.
+`tests/` повторяет дерево `src/`: unit- и интеграционные тесты лежат отдельно от исходников, общие фикстуры — в `tests/support/`. `tests/e2e/` запускается отдельной командой `bun run test:e2e`; перед первым запуском — `bunx playwright install chromium webkit`. В CI браузерный набор делится на три шарда (`--shard`, задание `e2e` в `web.yml`), а обязательная проверка `Browser E2E` собирает их итог. Workflow `web.yml` запускается на каждом PR: задание `changes` сравнивает PR с базой, и без изменений в `web/`, `backend/` и связанных файлах тяжелые задания пропускаются, а обязательные `Lint, tests, build` и `Browser E2E` проходят. Сбой сохраняет HTML-отчет и trace в GitHub Actions artifacts; локальные `playwright-report/` и `test-results/` не коммитятся.
 
-Браузерные проверки проходят настоящий UI в Chromium и отправку вопроса по HTTP, поток NDJSON и отдельную команду остановки с управляемыми заглушками внешних сервисов. Каталог, индекс, макросы и учебный план приходят из явных HTTP-фикстур: локальные сгенерированные данные не используются, предварительная сборка конспектов не нужна. Они не доказывают работу production Turnstile/Telegram/OpenAI; работу с OpenAI отдельно проверяют opt-in live-тесты backend.
+В WebKit отдельно проверяются ссылки лекций, прокрутка формул, фокус диалога, ручное копирование и запуск C в eJudge. Браузерные проверки проходят настоящий UI в Chromium и отправку вопроса по HTTP, поток NDJSON и отдельную команду остановки с управляемыми заглушками внешних сервисов. Каталог, индекс, макросы и учебный план приходят из явных HTTP-фикстур: локальные сгенерированные данные не используются, предварительная сборка конспектов не нужна. Они не доказывают работу production Turnstile/Telegram/OpenAI; работу с OpenAI отдельно проверяют opt-in live-тесты backend.
 
 Production-сборка получает `VITE_CHAT_API_URL`, `VITE_TURNSTILE_SITE_KEY`, `VITE_TELEGRAM_CLIENT_ID` из GitHub Actions repository variables. Workflow не содержит запасных значений; `scripts/validate-chat-config.ts` проверяет наличие настроек. Локально значения задаются окружением или игнорируемым env-файлом.
 

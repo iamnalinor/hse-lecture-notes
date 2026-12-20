@@ -41,6 +41,8 @@ export const watchInlineMathScroll = (element: HTMLElement): (() => void) => {
   }
   const observer = (shared.observer ??= start());
   watched.add(element);
+  // WebKit can miss the initial notification for inline math.
+  updateTabStop(element);
   observer.observe(element);
   return () => {
     watched.delete(element);

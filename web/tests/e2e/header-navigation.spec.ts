@@ -225,7 +225,7 @@ test("touch exit does not close an open source card", async ({ browser }) => {
   }
 });
 
-test("only an overlong inline formula scrolls on a phone", async ({ page }) => {
+test("@webkit only an overlong inline formula scrolls on a phone", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 760 });
   await openLecture(page);
   const formula = page.locator("#eq\\:inner .math-inline");
@@ -241,7 +241,7 @@ test("only an overlong inline formula scrolls on a phone", async ({ page }) => {
   await expect(short).not.toHaveAttribute("tabindex");
 });
 
-test("a wide formula in an opened solution can scroll on a phone", async ({ page }) => {
+test("@webkit a wide formula in an opened solution can scroll on a phone", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openLecture(page);
   await page.getByRole("button", { name: "Решение" }).click();

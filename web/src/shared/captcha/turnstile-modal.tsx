@@ -18,6 +18,7 @@ const showDialog = (
   }
 
   dialog.showModal();
+  dialog.querySelector("button")?.focus({ preventScroll: true });
   if (isReducedMotion) {
     dataset["state"] = "open";
     return undefined;

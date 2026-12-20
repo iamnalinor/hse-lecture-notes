@@ -118,13 +118,14 @@ describe("course page", () => {
     calculusOn("2026-10-20");
     const row = screen.getByRole("row", { name: /Непрерывность/ });
     const title = within(row).getByRole("link", { name: "Непрерывность" });
-    expect(row).toHaveClass("relative");
-    // The row-sized link and the tooltip button have separate hit areas.
+    for (const cell of row.querySelectorAll("td:not(:has([download]))")) {
+      expect(cell).toHaveClass("relative");
+      expect(cell.querySelector("a")).toHaveAttribute("href", title.getAttribute("href"));
+    }
     expect(title).toHaveClass("absolute", "inset-0");
     expect(title).toHaveAttribute("href", "/calculus/08_oct23_continuity/");
     const pdf = within(row).getByRole("link", { name: "PDF" });
     expect(pdf).toHaveAttribute("download");
-    expect(pdf.closest("td")).toHaveClass("relative", "z-10");
     expect(within(row).getAllByRole("link")).toHaveLength(2);
   });
 

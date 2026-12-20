@@ -169,6 +169,8 @@ globalThis.addEventListener("vite:preloadError", (event) => {
           : "браузер не смог загрузить динамический модуль";
       show(`Не удалось загрузить «${file}» — ${reason}.`);
     }
+  } else if (payload.message === "Cannot load script due to integrity mismatch") {
+    show("Динамический модуль не прошел проверку целостности. Браузер заблокировал его загрузку.");
   } else if (
     ["Importing a module script failed.", "error loading dynamically imported module"].includes(
       payload.message,

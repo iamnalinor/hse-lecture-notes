@@ -9,8 +9,17 @@ export const selectCopyText = (node: HTMLElement): void => {
   if (selection === null) {
     return;
   }
+  // WebKit can include the line break after a block when selecting the wrapper.
+  const text = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+  const first = text.nextNode();
+  if (first === null) {
+    return;
+  }
+  text.currentNode = node;
+  const last = text.lastChild() ?? first;
   const range = document.createRange();
-  range.selectNodeContents(node);
+  range.setStart(first, 0);
+  range.setEnd(last, last.textContent?.length ?? 0);
   selection.removeAllRanges();
   selection.addRange(range);
 };

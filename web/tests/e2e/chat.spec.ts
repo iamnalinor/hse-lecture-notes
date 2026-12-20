@@ -880,7 +880,7 @@ for (const hasBrowser of [false, true]) {
   });
 }
 
-test("interactive browser verification takes keyboard focus and restores it on Escape", async ({
+test("@webkit interactive browser verification takes keyboard focus and restores it on Escape", async ({
   page,
 }) => {
   await mockChat(page, { isEmptyThread: true });

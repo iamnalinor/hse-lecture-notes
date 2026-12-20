@@ -67,9 +67,13 @@ const languages = new Map<string, ShjLanguage>([
 
 const HIGHLIGHT_DEBOUNCE_MS = 150;
 
-type Props = { readonly code: string; readonly lang: string };
+type Props = {
+  readonly codeRef: { readonly current: HTMLElement | null };
+  readonly code: string;
+  readonly lang: string;
+};
 
-export const ChatCodeHighlight = ({ code, lang }: Props): JSX.Element => {
+export const ChatCodeHighlight = ({ code, lang, codeRef }: Props): JSX.Element => {
   const language = languages.get(lang.trim().toLowerCase());
   const [result, setResult] = useState<{
     code: string;
@@ -99,7 +103,12 @@ export const ChatCodeHighlight = ({ code, lang }: Props): JSX.Element => {
         );
         offset += text.length;
       });
-      if (isActive) {
+      // Replacing selected text with token spans clears manual copy selection in WebKit.
+      if (
+        isActive &&
+        codeRef.current !== null &&
+        globalThis.getSelection()?.containsNode(codeRef.current, true) !== true
+      ) {
         setResult({ code, language, nodes });
       }
     };
@@ -111,6 +120,6 @@ export const ChatCodeHighlight = ({ code, lang }: Props): JSX.Element => {
       isActive = false;
       globalThis.clearTimeout(timer);
     };
-  }, [code, language]);
+  }, [code, language, codeRef]);
   return <>{result?.code === code && result.language === language ? result.nodes : code}</>;
 };

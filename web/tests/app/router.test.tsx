@@ -260,6 +260,7 @@ it.each([
     "error loading dynamically imported module: http://localhost/assets/page.js",
     "Не удалось загрузить код страницы.",
   ],
+  ["Cannot load script due to integrity mismatch", "Не удалось загрузить код страницы."],
   ["Unable to preload CSS for /assets/contests.css", "Не удалось загрузить стили страницы."],
 ])("names what failed to load on the page itself: %s", async (message, reason) => {
   renderFailedRoute(message);

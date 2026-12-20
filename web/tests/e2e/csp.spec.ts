@@ -34,7 +34,8 @@ const observe = async (page: Page) => {
 
 test.beforeEach(async ({ page }) => {
   // Serve dist directly, including raw compressed runner parts. No requests leave the browser.
-  await page.route("**/*", async (route) => {
+  // WebKit also intercepts blob: workers on a catch-all route. Keep those local to the sandbox.
+  await page.route(/^https?:/u, async (route) => {
     const url = new URL(route.request().url());
     if (!url.href.startsWith(site)) {
       await route.abort();
@@ -124,7 +125,7 @@ if (hasData) {
   });
 }
 
-test("the eJudge shell runs C inside the sandbox under CSP", async ({ page }) => {
+test("@webkit the eJudge shell runs C inside the sandbox under CSP", async ({ page }) => {
   test.setTimeout(90_000);
   const violations = await observe(page);
   // eslint-disable-next-line sonarjs/no-os-command-from-path -- Use the same Bun executable as the web build.

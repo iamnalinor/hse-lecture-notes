@@ -1,7 +1,7 @@
 {
   "extends": "../tsconfig.base.json",
   "compilerOptions": {
-    "lib": ["ESNext", "WebWorker"],
+    "lib": ["ES2024", "WebWorker"],
     "types": []
   },
   "include": ["service-worker.ts", "update-check.ts", "../src/domain/offline.ts"]
