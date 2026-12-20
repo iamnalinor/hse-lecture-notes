@@ -41,7 +41,7 @@ const verbose = args.includes("--verbose");
 const out = process.env["FRONTEND_VERIFY_REPORT"];
 const event = process.env["GITHUB_EVENT_NAME"];
 const ci =
-  (event === "workflow_dispatch" || event === "schedule") &&
+  event === "workflow_dispatch" &&
   process.env["GITHUB_REPOSITORY"] === hln &&
   process.env["GITHUB_REF"] === "refs/heads/main";
 const cachePath = ci ? process.env["FRONTEND_VERIFY_CACHE"] : undefined;

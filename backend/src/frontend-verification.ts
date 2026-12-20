@@ -68,7 +68,7 @@ export async function dispatchFrontendVerification(
 }
 
 // Store only the last dispatch error. A read-only token can list successful
-// hourly runs while the POST returns 403. The badge must surface that too.
+// manual runs while the POST returns 403. The badge must surface that too.
 export async function scheduleVerification(
   env: Pick<Env, "DB" | "FRONTEND_VERIFY_GITHUB_TOKEN">,
   fetcher: FetchLike,

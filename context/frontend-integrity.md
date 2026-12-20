@@ -60,7 +60,7 @@ Production требует аттестацию для версии, указан
 
 `verify-frontend-deploy.yml` запускается каждые 5 минут через `workflow_dispatch`:
 его вызывает cron воркера Cloudflare после настройки `FRONTEND_VERIFY_GITHUB_TOKEN`.
-До успешного запуска из Worker остаётся ежечасное расписание GitHub. В Actions можно также запустить Verify frontend deployment вручную
+Своего расписания GitHub у проверки нет. В Actions можно также запустить Verify frontend deployment вручную
 с ветки `main`, такой запуск проверяет то же самое. Deploy и проверка стоят в
 очереди `pages` с `queue: max`. Перед деплоем Pages повторно проверяет выбранный
 SHA. В CI дополнительно сверяется конфигурация Pages через API. По каждому

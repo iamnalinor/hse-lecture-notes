@@ -39,7 +39,7 @@ async function verify(scenario: "offline" | "invalid" | "github", json = false) 
         PATH: process.env["PATH"] ?? "",
         GITHUB_REPOSITORY: "iamnalinor/hse-lecture-notes",
         GITHUB_REF: "refs/heads/main",
-        GITHUB_EVENT_NAME: "schedule",
+        GITHUB_EVENT_NAME: "workflow_dispatch",
         FRONTEND_VERIFY_REPORT: file,
         FRONTEND_VERIFY_CACHE: cache,
       },

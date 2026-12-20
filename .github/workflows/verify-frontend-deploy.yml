@@ -8,8 +8,6 @@ on:
         description: Dispatched by the verification Worker
         type: boolean
         default: false
-  schedule:
-    - cron: "11 * * * *" # Keep until a Worker dispatch has succeeded on main.
 
 run-name: Verify frontend deployment (${{ inputs.worker && 'Worker' || github.event_name }})
 
