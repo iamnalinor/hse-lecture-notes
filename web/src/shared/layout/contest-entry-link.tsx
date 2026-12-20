@@ -1,13 +1,19 @@
 import { Link, type LinkProps, useNavigate } from "react-router";
 
+import { canAutoDownload, type ConnectionInfo, isDesktopDevice } from "#web/domain/connection.ts";
 import { paths } from "#web/domain/paths.ts";
 
 /**
-The first hover, focus or touch starts loading the section's editor: `monaco-preload` is its own entry and
-only ever pulls the Monaco chunk, so the notes' entry chunk carries none of it (the lazy-boundary spec holds
-the line). The dynamic import is what keeps it out of the entry chunk.
+Where background downloads are allowed, the first hover, focus or touch starts loading the section's
+editor. On a metered or slow connection the editor waits until the reader actually enters the section.
+`monaco-preload` is its own entry and only ever pulls the Monaco chunk, so the notes' entry chunk carries
+none of it (the lazy-boundary spec holds the line). The dynamic import is what keeps it out of the entry chunk.
 */
 const preloadContestEditor = async (): Promise<void> => {
+  const { connection } = navigator as Navigator & { readonly connection?: ConnectionInfo };
+  if (!canAutoDownload(connection, { isDesktop: isDesktopDevice() })) {
+    return;
+  }
   try {
     const monaco = await import("@iamnalinor/better-judge/ui/monaco-preload");
     monaco.preloadMonaco();

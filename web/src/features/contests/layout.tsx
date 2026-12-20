@@ -21,7 +21,7 @@ import { captchaHooks } from "#web/shared/captcha/captcha-hooks.ts";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
 
 import { contestRouter, getContestRuntime } from "./app.ts";
-import { warmupProblemEditor } from "./editor-warmup.ts";
+import { warmupContestEditor } from "./editor-warmup.ts";
 import { ContestEntrySkeleton } from "./entry-loading.tsx";
 import "./contests.css";
 import { HeaderControls } from "./header-controls.tsx";
@@ -102,7 +102,7 @@ const Frame = ({
     }
   }, [contestId, isLogin, location, parsed.kind, refreshGroup]);
   useEffect(() => {
-    if (user === undefined || !isProblemScreen) {
+    if (user === undefined) {
       return;
     }
     const controller = new AbortController();
@@ -119,7 +119,7 @@ const Frame = ({
       signal: controller.signal,
     };
     let cancelIdle = scheduleIdle(() => {
-      void warmupProblemEditor(isProblemScreen, options);
+      void warmupContestEditor(isProblemScreen, options);
     });
     // A warmup skipped or stopped in a hidden tab resumes when the reader comes back.
     const resume = () => {
@@ -128,7 +128,7 @@ const Frame = ({
       }
       cancelIdle();
       cancelIdle = scheduleIdle(() => {
-        void warmupProblemEditor(isProblemScreen, options);
+        void warmupContestEditor(isProblemScreen, options);
       });
     };
     document.addEventListener("visibilitychange", resume);

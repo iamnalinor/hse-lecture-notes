@@ -8,6 +8,8 @@ describe("canAutoDownload", () => {
     ["ethernet", { effectiveType: "4g", saveData: false, type: "ethernet" }],
     ["wifi without saveData", { type: "wifi" }],
     ["wifi, 3g-like speed", { effectiveType: "3g", type: "wifi" }],
+    // The browser cannot tell a phone's hotspot from a home router: Wi-Fi is Wi-Fi.
+    ["a phone hotspot the browser reports as wifi", { effectiveType: "4g", type: "wifi" }],
   ])("allows %s", (_, connection) => {
     expect(canAutoDownload(connection)).toBe(true);
   });

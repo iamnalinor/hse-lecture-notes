@@ -12,19 +12,23 @@ export type EditorWarmup = {
 };
 
 /**
-Starts loading the editor and the local runners once a problem screen opens, while its statement loads.
-The catalog, the run lists and the standings never load them: the toolchains are tens of megabytes and
-competed with the catalog's own requests. A run started before the preload finishes loads on demand.
+Starts loading the editor on any screen of the section once the reader is in it, on any connection:
+entering eJudge is the intent to solve. The local runners start only on a problem screen, while its
+statement loads, and only where background downloads are allowed: the toolchains are tens of megabytes
+and competed with the catalog's own requests. A run started before the preload finishes loads on demand.
 */
-export const warmupProblemEditor = async (
+export const warmupContestEditor = async (
   isProblemScreen: boolean,
   { runner, preloadMonaco, canDownload, isHidden, signal }: EditorWarmup,
 ): Promise<void> => {
   const isStopped = (): boolean => signal.aborted || isHidden();
-  if (!isProblemScreen || isStopped()) {
+  if (isStopped()) {
     return;
   }
   preloadMonaco();
+  if (!isProblemScreen) {
+    return;
+  }
   for (const family of ["cpp", "python"] as const) {
     // The connection can turn metered while the first toolchain downloads.
     if (isStopped() || !canDownload()) {
