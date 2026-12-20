@@ -4,5 +4,5 @@
     "typeRoots": ["../web/node_modules/@types"],
     "types": ["bun", "node"]
   },
-  "include": ["**/*.ts", "../verify.ts"]
+  "include": ["**/*.ts"]
 }

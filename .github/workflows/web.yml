@@ -7,7 +7,7 @@ on:
   pull_request:
   push:
     branches: [main]
-    paths: ["web/**", "backend/**", "scripts/**.ts", "scripts/tsconfig.json", "verify.ts", "legal/title-format.json", ".github/workflows/web.yml", ".github/actions/setup-web/**", ".github/actions/setup-playwright/**"]
+    paths: ["web/**", "backend/**", "scripts/**.ts", "scripts/tsconfig.json", "legal/title-format.json", ".github/workflows/web.yml", ".github/actions/setup-web/**", ".github/actions/setup-playwright/**"]
   workflow_dispatch:
 
 permissions:

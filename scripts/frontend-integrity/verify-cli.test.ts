@@ -33,7 +33,7 @@ async function verify(scenario: "offline" | "invalid" | "github", json = false) 
         ? Response.json({ cname: "hse.nalinor.dev", https_enforced: true, build_type: "workflow" })
         : new Response(null, { status: 503 });
     `);
-    const child = Bun.spawn([process.execPath, "--preload", preload, "verify.ts", "https://hse.nalinor.dev", ...(json ? ["--json"] : [])], {
+    const child = Bun.spawn([process.execPath, "--preload", preload, "scripts/frontend-integrity/verify.ts", "https://hse.nalinor.dev", ...(json ? ["--json"] : [])], {
       cwd: root,
       env: {
         PATH: process.env["PATH"] ?? "",

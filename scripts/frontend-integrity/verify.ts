@@ -3,8 +3,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { betterJudgeBundle, buildInfo, bundle, manifest } from "../web/scripts/integrity-paths.ts";
-import { parseChecksums, siteChecks, type SiteCheck } from "./frontend-integrity/checksums.ts";
+import { betterJudgeBundle, buildInfo, bundle, manifest } from "../../web/scripts/integrity-paths.ts";
+import { parseChecksums, siteChecks, type SiteCheck } from "./checksums.ts";
 import {
   activeRelease,
   confirmBuildInfo,
@@ -13,16 +13,16 @@ import {
   verifyPagesSettings,
   type BuildInfo,
   type Release,
-} from "./frontend-integrity/deployment.ts";
+} from "./deployment.ts";
 import {
   confirmInvocation,
   hln,
   pagesWorkflow,
   verifyAttestation,
   verifyPublicPackage,
-} from "./frontend-integrity/provenance.ts";
-import { checkDomain, type DomainReport } from "./frontend-integrity/dns-checks.ts";
-import { globalpingChecks } from "./frontend-integrity/globalping.ts";
+} from "./provenance.ts";
+import { checkDomain, type DomainReport } from "./dns-checks.ts";
+import { globalpingChecks } from "./globalping.ts";
 import {
   checkFile,
   IntegrityMismatch,
@@ -30,7 +30,7 @@ import {
   readEvidence,
   entryRereads,
   type Validator,
-} from "./frontend-integrity/site-fetch.ts";
+} from "./site-fetch.ts";
 
 const regional = new AbortController();
 const verificationBudget = AbortSignal.timeout(8 * 60_000);
@@ -242,7 +242,7 @@ async function run(temp: string) {
     (!args.includes(origin) && !args.includes(origin + "/")) ||
     args.some((arg) => ![origin, origin + "/", "--json", "--verbose"].includes(arg))
   ) {
-    throw new Error(`Использование: bun run verify ${origin} [--json] [--verbose]`);
+    throw new Error(`Использование: bun scripts/frontend-integrity/verify.ts ${origin} [--json] [--verbose]`);
   }
   line("HSE Lecture Notes   hse.nalinor.dev");
   let aliases: string[];
