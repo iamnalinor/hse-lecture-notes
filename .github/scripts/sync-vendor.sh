@@ -47,7 +47,7 @@ else
 fi
 body="$RUNNER_TEMP/vendor-report.md"
 {
-  echo 'Обновились копии сторонних скриптов. Перед мержем просмотри изменения.'
+  echo 'После публикации сайт будет загружать обновлённые локальные копии скриптов аналитики и входа через Telegram. Перед слиянием проверь изменения в них.'
   echo
   echo '- [Google Analytics](https://www.googletagmanager.com/gtag/js?id=G-0FYSMRT6KK)'
   echo '- [Telegram Login](https://oauth.telegram.org/js/telegram-login.js) с нашими правками: локальный OAuth origin и обработка ошибки соединения'

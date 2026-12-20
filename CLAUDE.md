@@ -8,7 +8,7 @@ Lecture notes for HSE Faculty of Computer Science, Software Engineering (ПИ Ф
 - lecture notes: `notes/<course>/<week_id>.md`; notes outside the course catalog (no link from the catalog or home page): `extra/<course>/<week_id>.md`; course theory: `theory/<course>.md`;
 - KR and colloquium preparation: `prep/<course>/krN.md`, `colloqN.md` (ticket bank: `colloqN-bank.yaml`);
 - course program page (ПУД): `program/<course>.md`;
-- pipeline: `filters/notes.lua` (numbering, blocks, references), `templates/` (LaTeX style, templates, macros), `scripts/` (build, lint); CI: `.github/workflows/build.yml`.
+- pipeline: `filters/notes.lua` (numbering, blocks, references), `templates/` (LaTeX style, templates, macros), `scripts/` (build, lint); CI: `.github/workflows/notes.yml` shared by PR previews and Pages deployments.
 
 `build/`, `.cache/` and `sources/` are not committed.
 
@@ -24,7 +24,7 @@ uv run ty check                 # Python types (scripts/, tests/)
 
 ## Language
 
-Use English for all code: identifiers, comments, docstrings, and messages only developers read (logs, internal errors, output of scripts and CI checks). Keep comments and docstrings where a constraint or contract needs explanation. Preserve the language of user-facing text (the site, the chat, error messages shown to users, release notes, the PR preview comment) and test data. Commit messages and PR titles are always in English.
+Use English for all code: identifiers, comments, docstrings, and messages only developers read (logs, internal errors, output of scripts and CI checks). Keep comments and docstrings where a constraint or contract needs explanation. Preserve the language of user-facing text (the site, the chat, error messages shown to users, release notes, the PR preview comment) and test data. Commit messages and PR titles are always in English. Write PR descriptions in Russian, including automated ones. Describe the observable behavior before and after the change and who it affects, or explicitly state that behavior is unchanged. See `context/process.md` for the language rules.
 
 ## Codebase ownership
 
