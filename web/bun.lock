@@ -7,7 +7,7 @@
       "dependencies": {
         "@fingerprintjs/fingerprintjs": "5.3.0",
         "@floating-ui/react-dom": "2.1.9",
-        "@iamnalinor/better-judge": "0.1.1",
+        "@iamnalinor/better-judge": "0.1.2",
         "@speed-highlight/core": "1.2.24",
         "@tanstack/react-query": "5.108.4",
         "html-react-parser": "6.1.10",
@@ -193,7 +193,7 @@
 
     "@humanwhocodes/retry": ["@humanwhocodes/retry@0.4.3", "", {}, "sha512-bV0Tgo9K4hfPCek+aMAn81RppFKv2ySDQeMoSZuvTASywNTnVJCArCZE2FWqpvIatKu7VMRLWlR1EazvVhDyhQ=="],
 
-    "@iamnalinor/better-judge": ["@iamnalinor/better-judge@0.1.1", "https://npm.pkg.github.com/download/@iamnalinor/better-judge/0.1.1/aa4812a6377cf0f591ddb79cf9e0e30484db15cd", { "dependencies": { "@bjorn3/browser_wasi_shim": "0.4.2", "browsercc": "0.1.1", "dompurify": "3.5.1", "katex": "0.19.1", "marked": "18.4.1", "monaco-editor": "0.58.0", "parse5": "8.1.1", "pyodide": "0.27.7", "zod": "4.6.7" }, "peerDependencies": { "@tanstack/react-query": "^5.108.4", "react": "^19.3.0", "react-dom": "^19.3.0", "react-router": "^8.5.3" }, "bin": { "better-judge-runner": "dist/bin/copy-assets.js" } }, "sha512-rKiaFAkZqJUvZ+6WtnvI6Ouv2ME4yD5bYwLny41rSI3qaEZof52W+mHlKTPCM3GOu4ShUcrGfaFM+po3vK2w5g=="],
+    "@iamnalinor/better-judge": ["@iamnalinor/better-judge@0.1.2", "https://npm.pkg.github.com/download/@iamnalinor/better-judge/0.1.2/ff43d9cd374b0a3fe65b1b90cf2cdf5c9ad0f70b", { "dependencies": { "@bjorn3/browser_wasi_shim": "0.4.2", "browsercc": "0.1.1", "dompurify": "3.5.1", "katex": "0.19.1", "marked": "18.4.1", "monaco-editor": "0.58.0", "parse5": "8.1.1", "pyodide": "0.27.7", "zod": "4.6.7" }, "peerDependencies": { "@tanstack/react-query": "^5.108.4", "react": "^19.3.0", "react-dom": "^19.3.0", "react-router": "^8.5.3" }, "bin": { "better-judge-runner": "dist/bin/copy-assets.js" } }, "sha512-TVi2b9VrxIdQ8oNMrqWyPXeXkDYeP9pWH3CZhYpupMKeNNYh2fsXu76jx5uBDKCQ+16HpihpokVpnYmCd4GTew=="],
 
     "@isaacs/nonrecursive-glob-match": ["@isaacs/nonrecursive-glob-match@1.1.0", "", {}, "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="],
 
