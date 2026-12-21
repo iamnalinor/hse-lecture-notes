@@ -137,6 +137,20 @@ test("reports probe locations and passes when every probe agrees", async () => {
   ]);
 });
 
+test("warns when a probe returns only Pages addresses but rejects an incorrect alias", async () => {
+  const address = { ...dnsResult.answers[1], name: "hse.nalinor.dev." };
+  const dns = { ...dnsResult, resolver: "private", answers: [address] };
+  const report = await globalpingChecks(expected(), api({ dns }));
+  expect(report.discrepancies).toEqual([]);
+  expect(report.warnings.join(" ")).toContain("CNAME missing");
+
+  const alias = { ...dnsResult.answers[0], value: "unexpected.example." };
+  const wrong = { ...dns, answers: [alias, address] };
+  expect(
+    (await globalpingChecks(expected(), api({ dns: wrong }))).discrepancies.join(" "),
+  ).toContain("unexpected.example.");
+});
+
 test("reports DNS and HTTPS discrepancies from the measuring network", async () => {
   const dns = {
     ...dnsResult,

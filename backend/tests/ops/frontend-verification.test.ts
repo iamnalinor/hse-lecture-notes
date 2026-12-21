@@ -119,7 +119,7 @@ test("alerts the owner once for repeated dispatch failures and keeps logging eac
   };
   try {
     await scheduleVerification(env, github.fetcher);
-    expect(github.calls).toHaveLength(2);
+    expect(github.calls).toHaveLength(3);
     await scheduleVerification(env, denied);
     await scheduleVerification(env, denied);
     const alerts = github.calls.filter((call) => call.url.endsWith("/sendMessage"));
@@ -156,5 +156,59 @@ test("keeps the dispatch error when alert storage is unavailable", async () => {
     expect(JSON.stringify(log.mock.calls)).not.toContain("bot-secret");
   } finally {
     log.mockRestore();
+  }
+});
+
+test("reports each workflow incident once, even while queued, and re-arms after success", async () => {
+  const env = {
+    DB: new SqliteD1Shim().asD1(),
+    FRONTEND_VERIFY_GITHUB_TOKEN: "private-token",
+    TELEGRAM_BOT_TOKEN: "bot-secret",
+    OWNER_TELEGRAM_ID: "42",
+  };
+  const makeRun = (id: number, conclusion: string) => ({
+    id,
+    conclusion,
+    updated_at: new Date(Date.now() - 10_000 + id).toISOString(),
+  });
+  const failure = makeRun(11, "failure");
+  const vendor = runs([makeRun(20, "timed_out")]);
+  const poll = async (history: ReturnType<typeof runs>, isAccepted = true) => {
+    const github = fakeGitHub({
+      "verify-frontend-deploy.yml/runs": history,
+      "sync-vendor.yml": vendor,
+      sendMessage: { ok: isAccepted },
+    });
+    await scheduleVerification(env, github.fetcher);
+    return github.calls
+      .filter((call) => call.url.endsWith("/sendMessage"))
+      .map((call) => {
+        expect(call.auth).toBeNull();
+        expect(call.body).not.toContain("private-token");
+        return (JSON.parse(call.body ?? "{}") as { text: string }).text;
+      });
+  };
+  const incident = runs([{ ...failure, status: "queued" }, failure, makeRun(10, "success")]);
+  const now = Date.now();
+  const clock = spyOn(Date, "now").mockReturnValue(now);
+  try {
+    expect(await poll(incident, false)).toHaveLength(2);
+    clock.mockReturnValue(now + 300_000);
+    const sent = await poll(incident);
+    expect(sent).toHaveLength(2);
+    expect(sent.join(" ")).toContain("/runs/11");
+    expect(sent.join(" ")).toContain("/runs/20");
+    expect(await poll(incident)).toEqual([]);
+    clock.mockReturnValue(now + 86_400_000);
+    const ongoing = runs([makeRun(12, "failure")]);
+    expect(await poll(ongoing)).toEqual([]);
+    const recovery = makeRun(13, "success");
+    expect(await poll(runs([recovery, failure]))).toEqual([]);
+    const next = makeRun(14, "failure");
+    const alerts = await poll(runs([next, recovery]));
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toContain("/runs/14");
+  } finally {
+    clock.mockRestore();
   }
 });

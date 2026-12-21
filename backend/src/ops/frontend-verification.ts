@@ -6,12 +6,17 @@ import { sendOwnerAlert } from "./telegram-alerts";
 
 // The public frontend verification (`.github/workflows/verify-frontend-deploy.yml`) runs every
 // five minutes: GitHub's own `schedule` fires hours late, so the Worker cron dispatches it.
-const WORKFLOW =
-  "https://api.github.com/repos/iamnalinor/hse-lecture-notes/actions/workflows/verify-frontend-deploy.yml";
+const WORKFLOWS = "https://api.github.com/repos/iamnalinor/hse-lecture-notes/actions/workflows";
+const VERIFY = "verify-frontend-deploy.yml";
 /** Statuses of a run that has not started yet, including one waiting for the concurrency group. */
 const WAITING = new Set(["pending", "queued", "requested", "waiting"]);
 
-type Runs = { workflow_runs: { status: string }[] };
+type Run = { status: string; conclusion: null | string; updated_at: string; id: number };
+type Runs = { workflow_runs: Run[] };
+type AlertEnv = Pick<
+  Env,
+  "DB" | "FRONTEND_VERIFY_GITHUB_TOKEN" | "OWNER_TELEGRAM_ID" | "TELEGRAM_BOT_TOKEN"
+>;
 
 function githubHeaders(token: string): Headers {
   const headers = new Headers({
@@ -23,8 +28,8 @@ function githubHeaders(token: string): Headers {
   return headers;
 }
 
-async function listRuns(query: string, token: string, fetcher: FetchLike): Promise<Runs> {
-  const response = await fetcher(`${WORKFLOW}/runs?branch=main&${query}`, {
+async function listRuns(workflow: string, token: string, fetcher: FetchLike): Promise<Runs> {
+  const response = await fetcher(`${WORKFLOWS}/${workflow}/runs?branch=main&per_page=10`, {
     headers: githubHeaders(token),
     signal: AbortSignal.timeout(15_000),
   });
@@ -37,17 +42,18 @@ async function listRuns(query: string, token: string, fetcher: FetchLike): Promi
 export async function dispatchFrontendVerification(
   rawToken: string | undefined,
   fetcher: FetchLike,
+  recentRuns?: Runs,
 ): Promise<"already queued" | "dispatched"> {
   const token = rawToken?.trim();
-  if (!token) {
+  if (token === undefined || token === "") {
     throw new Error("Missing FRONTEND_VERIFY_GITHUB_TOKEN");
   }
   // Runs share the `pages` queue with deploys; one run that has not started is enough.
-  const recent = await listRuns("per_page=10", token, fetcher);
+  const recent = recentRuns ?? (await listRuns(VERIFY, token, fetcher));
   if (recent.workflow_runs.some(({ status }) => WAITING.has(status))) {
     return "already queued";
   }
-  const response = await fetcher(`${WORKFLOW}/dispatches`, {
+  const response = await fetcher(`${WORKFLOWS}/${VERIFY}/dispatches`, {
     method: "POST",
     headers: githubHeaders(token),
     signal: AbortSignal.timeout(15_000),
@@ -59,15 +65,89 @@ export async function dispatchFrontendVerification(
   return "dispatched";
 }
 
-export async function scheduleVerification(
-  env: Pick<
-    Env,
-    "DB" | "FRONTEND_VERIFY_GITHUB_TOKEN" | "OWNER_TELEGRAM_ID" | "TELEGRAM_BOT_TOKEN"
-  >,
+function incidentHistory(history: Runs) {
+  let latest: Run | undefined;
+  let recoveryMs = 0;
+  for (const run of history.workflow_runs) {
+    if (run.status !== "completed") {
+      continue;
+    }
+    if (run.conclusion === "success") {
+      recoveryMs = Math.max(recoveryMs, Date.parse(run.updated_at));
+    } else if (
+      (run.conclusion === "failure" || run.conclusion === "timed_out") &&
+      (latest === undefined || run.updated_at > latest.updated_at)
+    ) {
+      latest = run;
+    }
+  }
+  return { latest, recoveryMs };
+}
+
+async function reportFailure(
+  env: AlertEnv,
   fetcher: FetchLike,
-): Promise<void> {
+  { workflow, history }: { workflow: string; history: Runs },
+) {
+  const { latest, recoveryMs } = incidentHistory(history);
+  if (latest === undefined || Date.parse(latest.updated_at) <= recoveryMs) {
+    return;
+  }
+  const isVerification = workflow === VERIFY;
+  const title = isVerification
+    ? "Не прошла проверка сайта"
+    : "Не удалось обновить скрипты аналитики и входа";
+  const reason =
+    latest.conclusion === "timed_out" ? "Истекло время выполнения" : "Ошибка выполнения";
+  await sendOwnerAlert(
+    env,
+    new TrackedD1(env.DB),
+    {
+      key: isVerification ? "lastFrontendFailureAt" : "lastVendorFailureAt",
+      lastSuccessMs: recoveryMs,
+    },
+    `${title}. ${reason}.
+https://github.com/iamnalinor/hse-lecture-notes/actions/runs/${latest.id}`,
+    Date.now(),
+    fetcher,
+  );
+}
+
+async function monitor(
+  env: AlertEnv,
+  fetcher: FetchLike,
+  { workflow, recent }: { workflow: string; recent?: Runs },
+) {
+  const token = env.FRONTEND_VERIFY_GITHUB_TOKEN?.trim();
+  if (
+    token === undefined ||
+    token === "" ||
+    env.TELEGRAM_BOT_TOKEN === undefined ||
+    env.OWNER_TELEGRAM_ID === undefined
+  ) {
+    return;
+  }
   try {
-    await dispatchFrontendVerification(env.FRONTEND_VERIFY_GITHUB_TOKEN, fetcher);
+    await reportFailure(env, fetcher, {
+      workflow,
+      history: recent ?? (await listRuns(workflow, token, fetcher)),
+    });
+  } catch {
+    logEvent("error", "workflow_monitor", {
+      workflow,
+      message: "Failed to check or report workflow status",
+    });
+  }
+}
+
+export async function scheduleVerification(env: AlertEnv, fetcher: FetchLike): Promise<void> {
+  const token = env.FRONTEND_VERIFY_GITHUB_TOKEN?.trim();
+  let recent: Runs | undefined;
+  try {
+    if (token !== undefined && token !== "") {
+      recent = await listRuns(VERIFY, token, fetcher);
+    }
+    await dispatchFrontendVerification(token, fetcher, recent);
   } catch (error) {
     const message =
       error instanceof Error &&
@@ -90,4 +170,8 @@ export async function scheduleVerification(
       logEvent("error", "frontend_verify_alert", { message: "Alert storage unavailable" });
     }
   }
+  await Promise.all([
+    recent === undefined ? undefined : monitor(env, fetcher, { workflow: VERIFY, recent }),
+    monitor(env, fetcher, { workflow: "sync-vendor.yml" }),
+  ]);
 }

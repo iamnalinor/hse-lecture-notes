@@ -10,7 +10,7 @@ const recordTypes: Record<string, number> = { A: 1, CNAME: 5 };
 export type Result = Record<string, unknown> & { status?: string };
 export const text = (value: unknown): null | string => (typeof value === "string" ? value : null);
 
-export function evaluateDnsProbe(result: Result): string[] {
+export function evaluateDnsProbe(result: Result, warn: (message: string) => void): string[] {
   const answers = Array.isArray(result["answers"])
     ? (result["answers"] as Record<string, unknown>[])
     : [];
@@ -20,7 +20,7 @@ export function evaluateDnsProbe(result: Result): string[] {
     ttl: Number(answer["ttl"]),
     data: text(answer["value"]) ?? "",
   }));
-  return hostRecords(`resolver ${text(result["resolver"]) ?? "?"}`, records).discrepancies;
+  return hostRecords(`resolver ${text(result["resolver"]) ?? "?"}`, records, warn).discrepancies;
 }
 
 export type HttpExpectation = {

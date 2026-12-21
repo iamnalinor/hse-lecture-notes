@@ -9,7 +9,6 @@ on:
 
 permissions:
   actions: write
-  issues: write
   contents: write
   pull-requests: write
 
@@ -39,11 +38,3 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash .github/scripts/sync-vendor.sh
-
-      - name: Group sync failures
-        if: always() && !cancelled()
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RESULT: ${{ job.status }}
-        run: bash .github/scripts/workflow-alert.sh "Vendor sync" "$RESULT"

@@ -3,24 +3,36 @@ import type { Env, FetchLike } from "../types";
 
 export type AlertKey =
   | "lastFrontendDispatchErrorAt"
+  | "lastFrontendFailureAt"
   | "lastGuestExceededAt"
   | "lastOauthErrorAt"
+  | "lastVendorFailureAt"
   | "lastWeeklyExceededAt"
   | "lastWeeklyWarnAt";
 
 const DELIVERY_LEASE_MS = 60_000;
 const ALERT_COOLDOWN_MS = 6 * 60 * 60 * 1000; // 6 hours
 
+type Alert = AlertKey | { key: AlertKey; lastSuccessMs: number };
+
+// Workflow incidents stay muted until a successful run. Other alerts use a fixed cooldown.
+function deliveryWindow(alert: Alert, nowMs: number) {
+  return typeof alert === "string"
+    ? { key: alert, cutoff: nowMs - ALERT_COOLDOWN_MS }
+    : { key: alert.key, cutoff: alert.lastSuccessMs };
+}
+
 export async function sendOwnerAlert(
   env: Pick<Env, "TELEGRAM_BOT_TOKEN" | "OWNER_TELEGRAM_ID">,
   db: TrackedD1,
-  key: AlertKey,
+  alert: Alert,
   message: string,
   nowMs = Date.now(),
   fetchImpl: FetchLike = fetch,
 ): Promise<boolean> {
   if (!env.TELEGRAM_BOT_TOKEN || !env.OWNER_TELEGRAM_ID) return false;
 
+  const { key, cutoff } = deliveryWindow(alert, nowMs);
   const sentPath = `$.${key}`;
   const leasePath = `$.${key}Lease`;
   const claim = await db.run(
@@ -41,7 +53,7 @@ export async function sendOwnerAlert(
         nowMs,
         sentPath,
         sentPath,
-        nowMs - ALERT_COOLDOWN_MS,
+        cutoff,
       ),
   );
   if (claim.meta.changes !== 1) return false;
