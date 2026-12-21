@@ -15,6 +15,8 @@ export const paths = {
     withHash(`/${course}/${weekId}/`, hash),
   legal: (): string => "/legal/",
   legalDoc: (slug: string, hash?: string): string => withHash(`/legal/${slug}/`, hash),
+  pud: (id: string, hash?: string): string => withHash(`/programs/${id}/`, hash),
+  pudList: (): string => "/legal/#programs",
   prep: (course: string, id: string, hash?: string): string => withHash(`/${course}/${id}/`, hash),
   program: (course: string, hash?: string): string => withHash(`/${course}/program/`, hash),
   theory: (course: string, hash?: string): string => withHash(`/${course}/theory/`, hash),

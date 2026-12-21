@@ -15,7 +15,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build import build_index
-from notes_build import curriculum, ticket_bank
+from notes_build import curriculum, pud, ticket_bank
 from notes_build.common import CONFIG, CONTENT, BuildError, BuildPaths, Doc, discover, discover_extra
 from notes_build.legal import lint_legal
 from notes_lint.common import Report
@@ -82,6 +82,13 @@ def main() -> int:
             curriculum.export(plan)
         except curriculum.CurriculumError as e:
             rep.err(curriculum.FILE.as_posix(), str(e))
+
+    if not wanted:
+        for path in sorted((paths.src / pud.DIR).glob("*.yaml")):
+            try:
+                pud.load(path)
+            except pud.PudError as e:
+                rep.err(f"{pud.DIR.as_posix()}/{path.name}", str(e))
 
     lint_legal(paths.src, rep, wanted or None)
 

@@ -6,7 +6,7 @@ export const LEGAL_SCOPE = "legal";
 export const LEGAL_CRUMB = "Документы";
 export const LEGAL_TITLE = "Правовые документы";
 export const LEGAL_DESCRIPTION =
-  "Официальные локальные акты НИУ ВШЭ в действующих редакциях: ПОПАТКУС, отчисление, академ, переводы, ПУД, плагиат и ИИ, стипендии, скидки и переход на бюджет.";
+  "Планы учебных дисциплин 1 курса ПИ ФКН: формулы оценки и элементы контроля. Локальные акты НИУ ВШЭ в действующих редакциях: ПОПАТКУС, отчисление, академ, переводы, плагиат и ИИ, стипендии, скидки.";
 
 /** Formats an ISO date (`YYYY-MM-DD`) for metadata rows (`28 апреля 2026`). */
 export const formatLegalDate = (iso: string | undefined): string | undefined => {

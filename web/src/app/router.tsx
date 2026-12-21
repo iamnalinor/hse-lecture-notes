@@ -14,6 +14,8 @@ import type { Catalog } from "#web/domain/schemas.ts";
 import {
   catalogQuery,
   curriculumQuery,
+  pudIndexQuery,
+  pudPageQuery,
   docMetaQuery,
   fragmentQuery,
   labelIndexQuery,
@@ -42,6 +44,7 @@ const PAGES = {
   legalDoc: async () => await import("#web/features/legal/doc-page.tsx"),
   prep: async () => await import("#web/features/prep/page.tsx"),
   program: async () => await import("#web/features/program/page.tsx"),
+  pud: async () => await import("#web/features/pud/page.tsx"),
   theory: async () => await import("#web/features/theory/page.tsx"),
 } satisfies Record<string, Page>;
 
@@ -149,6 +152,13 @@ const pageData = (queryClient: QueryClient) => {
         : location.pathname.slice(import.meta.env.BASE_URL.length - 1);
       return isContestsPath(current) ? null : await settle(queryClient.query(curriculumQuery));
     },
+    legal: async () => await settle(queryClient.query(pudIndexQuery)),
+    pud: async ({ params }: LoaderFunctionArgs) => {
+      const id = params["pudId"];
+      return id === undefined
+        ? null
+        : await settle(queryClient.query(pudIndexQuery), queryClient.query(pudPageQuery(id)));
+    },
     legalDoc: async ({ params }: LoaderFunctionArgs) => {
       const slug = params["docId"];
       // Dashed aliases render the redirect first; only the canonical route loads the document.
@@ -196,7 +206,9 @@ export const appRoutes = (queryClient: QueryClient): RouteObject[] => {
       children: [
         { index: true, lazy: async () => await PAGES.home(), loader: data.home },
         contestsRoute(),
-        page("legal", PAGES.legal),
+        page("legal", PAGES.legal, data.legal),
+        { element: <Navigate replace to={paths.pudList()} />, path: "programs" },
+        page("programs/:pudId", PAGES.pud, data.pud),
         page("legal/:docId", PAGES.legalDoc, data.legalDoc),
         page(`${EXTRA_SCOPE}/:course/:docId`, PAGES.extra, data.extra),
         page(":course", PAGES.course, data.course),

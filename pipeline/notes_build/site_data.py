@@ -5,7 +5,7 @@ from pathlib import Path
 
 from search_index.site import legal_search_entries, search_entries
 
-from . import curriculum
+from . import curriculum, pud
 from .common import (
     CONFIG,
     EXTRA_SCOPE,
@@ -36,6 +36,20 @@ def export_curriculum(paths: BuildPaths) -> None:
         write_json(paths.site / "curriculum.json", curriculum.export(path))
     except curriculum.CurriculumError as e:
         raise BuildError(f"{curriculum.FILE.as_posix()}: {e}") from e
+
+
+def export_pud(paths: BuildPaths) -> None:
+    try:
+        pages = pud.load_all(paths.src)
+    except pud.PudError as e:
+        raise BuildError(str(e)) from e
+    if not pages:
+        return
+    out = paths.site / "pud"
+    out.mkdir(parents=True, exist_ok=True)
+    write_json(out / "index.json", pud.index_entries(pages))
+    for page in pages:
+        write_json(out / f"{page['id']}.json", page)
 
 
 def prep_entries(src: Path, metas: list[dict]) -> dict[str, list[dict]]:
@@ -121,6 +135,7 @@ def write_site_data(
     )
     write_json(paths.site / "katex-macros.json", katex_macros())
     export_curriculum(paths)
+    export_pud(paths)
     (paths.site / "search.json").write_text(
         json.dumps(
             search_index(paths.site, metas, legal_catalog if legal_metas is not None else None),

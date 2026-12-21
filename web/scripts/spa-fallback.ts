@@ -16,7 +16,8 @@ import { fileURLToPath } from "node:url";
 
 import { COURSE_DOC_ORDER, type CourseDocId } from "../src/domain/course-docs.ts";
 import { type CourseId, COURSES } from "../src/domain/courses.ts";
-import { LEGAL_TITLE } from "../src/domain/legal.ts";
+import { LEGAL_CRUMB } from "../src/domain/legal.ts";
+import { PudIndexSchema } from "../src/domain/pud.ts";
 import { CatalogSchema } from "../src/domain/schemas.ts";
 import {
   escapeHtml,
@@ -292,13 +293,15 @@ const markdownOf = async (page: SitePage, children: readonly SitePage[]): Promis
 
 const extra = extraPages(await readExtraDocs(dist), sourceDates);
 
-const legalSection = legalPages(catalog, sourceDates);
+const pudFile = Bun.file(new URL("data/pud/index.json", dist));
+const pudIndex = (await pudFile.exists()) ? PudIndexSchema.parse(await pudFile.json()) : [];
+const legalSection = legalPages(catalog, sourceDates, pudIndex);
 const sections: LlmsSection[] = [
   ...COURSES.map((course) => ({
     pages: coursePages(course, { catalog, contents, dates: sourceDates }),
     title: course.name,
   })),
-  ...(legalSection.length > 0 ? [{ pages: legalSection, title: LEGAL_TITLE }] : []),
+  ...(legalSection.length > 0 ? [{ pages: legalSection, title: LEGAL_CRUMB }] : []),
 ];
 const pages = [...sections.flatMap((section) => section.pages), ...extra];
 await renderCards([...commonCovers(dist), ...documentCovers(pages, dist)]);
