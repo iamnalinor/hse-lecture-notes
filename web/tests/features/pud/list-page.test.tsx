@@ -31,25 +31,34 @@ const INDEX = PudIndexSchema.parse([
   entry("cpp", "Язык C++", { modules: [3, 4] }),
 ]);
 
+const renderList = (route: string) => {
+  renderWithApp(<PudListPage />, { data: [[pudIndexQuery.queryKey, INDEX]], route });
+};
+
 describe("syllabi list page", () => {
-  it("lists syllabi by the starting module, seminars in one row and courses without credits last", () => {
-    renderWithApp(<PudListPage />, {
-      data: [[pudIndexQuery.queryKey, INDEX]],
-      route: "/programs/",
-    });
+  it("links every course, folds the seminars into one row and puts courses without credits last", () => {
+    renderList("/programs/");
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Планы учебных дисциплин");
-    const groups = screen
-      .getAllByRole("heading", { level: 2 })
-      .map((heading) => heading.textContent);
-    expect(groups).toEqual(["Модуль 1", "Модуль 3", "Без кредитов"]);
-    expect(screen.getByRole("link", { name: /Алгебра/u })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /^Алгебра/u })).toHaveAttribute(
       "href",
       "/programs/algebra/",
     );
-    expect(screen.getByText("2 по выбору")).toBeInTheDocument();
+    expect(screen.getByText("один из 2")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /^Веб-разработка/u })).toHaveAttribute(
       "href",
       "/programs/nis-web/",
+    );
+    expect(screen.getByRole("heading", { level: 2, name: "Без кредитов" })).toBeInTheDocument();
+  });
+
+  it("shows the courses as cards in the second variant", () => {
+    renderList("/programs/?v=b");
+    expect(
+      screen.getByRole("heading", { level: 2, name: /Научно-исследовательский семинар/u }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^Язык C\+\+/u })).toHaveAttribute(
+      "href",
+      "/programs/cpp/",
     );
   });
 });

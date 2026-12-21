@@ -35,8 +35,12 @@ const PartSchema = z.object(ItemFields);
 const ElementSchema = z.object({ ...ItemFields, parts: z.array(PartSchema).default([]) });
 export type PudElement = z.infer<typeof ElementSchema>;
 
+const FormulaSchema = z.object({ label: z.string(), tex: z.string(), when: z.string().optional() });
+export type PudFormula = z.infer<typeof FormulaSchema>;
+
 const StageSchema = z.object({
   elements: z.array(ElementSchema),
+  formulas: z.array(FormulaSchema).default([]),
   modules: ModulesSchema,
   notes: z.array(z.string()).default([]),
 });
@@ -73,60 +77,46 @@ export const formatWeight = (weight: number): string =>
 export const modulesLabel = ([first, last]: ModuleSpan): string =>
   first === last ? `Модуль ${String(first)}` : `Модули ${String(first)}–${String(last)}`;
 
-export type PudRow =
-  | { readonly entries: readonly PudIndexEntry[]; readonly kind: "nis" }
-  | { readonly entry: PudIndexEntry; readonly kind: "course" };
-
-export type PudGroup = { readonly rows: readonly PudRow[]; readonly title: string };
-
-/**
-The list in the documents section: by the module a course starts in (the index is already sorted), the
-research seminars folded into one row where the first of them stands, courses without credits last.
-*/
-const NO_CREDITS = "Без кредитов";
-
-const groupTitle = (entry: PudIndexEntry): string =>
-  entry.credits === 0 ? NO_CREDITS : `Модуль ${String(entry.modules[0])}`;
-
-export const groupPudIndex = (index: readonly PudIndexEntry[]): readonly PudGroup[] => {
-  const seminars = index.filter((entry) => entry.group === "nis");
-  const rows = index.flatMap((entry): { row: PudRow; title: string }[] => {
-    if (entry.group !== "nis") {
-      return [{ row: { entry, kind: "course" }, title: groupTitle(entry) }];
-    }
-    return entry === seminars[0]
-      ? [{ row: { entries: seminars, kind: "nis" }, title: groupTitle(entry) }]
-      : [];
-  });
-  const titles = [...new Set(rows.map(({ title }) => title))];
-  const ordered = [
-    ...titles.filter((title) => title !== NO_CREDITS),
-    ...titles.filter((title) => title === NO_CREDITS),
-  ];
-  return ordered.map((title) => ({
-    rows: rows.filter((item) => item.title === title).map(({ row }) => row),
-    title,
-  }));
+/** The list of syllabi: courses by the module they start in (the index is already sorted), the research
+seminars apart as one choice, courses without credits last. */
+export type PudSplit = {
+  readonly courses: readonly PudIndexEntry[];
+  readonly noCredits: readonly PudIndexEntry[];
+  readonly seminars: readonly PudIndexEntry[];
 };
 
-/** The module a day of the academic year falls in, by month: September–October is the first. */
-export const moduleOfDay = (iso: string): number => {
-  const month = Number(iso.slice(5, 7));
-  if (month >= 9 && month <= 10) {
-    return 1;
-  }
-  if (month >= 11) {
-    return 2;
-  }
-  return month <= 3 ? 3 : 4;
+export const splitPudIndex = (index: readonly PudIndexEntry[]): PudSplit => ({
+  courses: index.filter((entry) => entry.group !== "nis" && entry.credits > 0),
+  noCredits: index.filter((entry) => entry.group !== "nis" && entry.credits === 0),
+  seminars: index.filter((entry) => entry.group === "nis"),
+});
+
+/** `0.105` → `0{,}105`: decimal commas in TeX without the space TeX puts after a comma. */
+const texDecimals = (tex: string): string => tex.replaceAll(/(\d)\.(\d)/gu, "$1{,}$2");
+
+/** The formulas of a stage: the written ones, or the weighted sum of its elements. */
+export const stageFormulas = (stage: PudStage): readonly PudFormula[] => {
+  const formulas =
+    stage.formulas.length > 0
+      ? stage.formulas
+      : [
+          {
+            label: "Итог",
+            tex: stage.elements
+              .map((element) => String.raw`${String(element.weight)}\,\text{${element.name}}`)
+              .join(" + "),
+          },
+        ];
+  return formulas.map((formula) => ({ ...formula, tex: texDecimals(formula.tex) }));
 };
 
-/** The stage of grading that runs on that day; after the last one ends, the last one. */
-export const currentStage = (stages: readonly PudStage[], iso: string): number => {
-  const module = moduleOfDay(iso);
-  const at = stages.findIndex((stage) => module <= stage.modules[1]);
-  return at === -1 ? Math.max(stages.length - 1, 0) : at;
+/** Modules an element or part falls in, read from its `when` («сессия модуля 2», «модули 1–3»); the stage otherwise. */
+export const whenSpan = (when: string | undefined, fallback: ModuleSpan): ModuleSpan => {
+  const digits = [...(when ?? "").matchAll(/[1-4]/gu)].map((match) => Number(match[0]));
+  const first = digits[0];
+  const last = digits.at(-1);
+  return first === undefined || last === undefined ? fallback : [first, last];
 };
 
-export const stageKey = ({ modules }: PudStage): string =>
-  `${String(modules[0])}-${String(modules[1])}`;
+/** Whether an element is written in the session after its modules, not during them. */
+export const isSession = (when: string | undefined): boolean => when?.includes("сесси") === true;

@@ -1,88 +1,36 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router";
 
 import { pudIndexQuery } from "#web/api/queries.ts";
-import { paths } from "#web/domain/paths.ts";
-import {
-  groupPudIndex,
-  modulesLabel,
-  PUD_TITLE,
-  type PudIndexEntry,
-  type PudRow,
-} from "#web/domain/pud.ts";
+import { PUD_TITLE, splitPudIndex } from "#web/domain/pud.ts";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
 
-const ROW =
-  "group flex min-h-11 flex-col gap-1 py-3.5 text-ink no-underline transition-colors hover:bg-wash/60 sm:flex-row sm:items-baseline sm:justify-between sm:gap-6 sm:px-2";
+import { ListCards } from "./list-cards.tsx";
+import { ListTable } from "./list-table.tsx";
+import { useVariant, VariantSwitch } from "./variant-switch.tsx";
 
-const CourseLink = ({ entry }: { readonly entry: PudIndexEntry }) => (
-  <Link className={ROW} to={paths.pud(entry.id)}>
-    <span className="text-body font-semibold text-ink group-hover:text-def">{entry.title}</span>
-    <span className="shrink-0 text-footnote whitespace-nowrap text-muted">
-      {modulesLabel(entry.modules)}
-    </span>
-  </Link>
-);
-
-const Row = ({ row }: { readonly row: PudRow }) => {
-  if (row.kind === "course") {
-    return (
-      <li>
-        <CourseLink entry={row.entry} />
-      </li>
-    );
-  }
-  return (
-    <li>
-      <details className="group/nis">
-        <summary className="flex min-h-11 cursor-pointer list-none flex-col gap-1 py-3.5 hover:bg-wash/60 sm:flex-row sm:items-baseline sm:justify-between sm:gap-6 sm:px-2">
-          <span className="text-body font-semibold text-ink">
-            Научно-исследовательский семинар
-            <span className="ml-2 font-normal text-muted">
-              {String(row.entries.length)} по выбору
-            </span>
-          </span>
-          <span className="shrink-0 text-footnote whitespace-nowrap text-muted">
-            <span className="group-open/nis:hidden">Показать</span>
-            <span className="hidden group-open/nis:inline">Скрыть</span>
-          </span>
-        </summary>
-        <ul className="mb-2 border-t border-rule/60 pl-4 sm:pl-6">
-          {row.entries.map((entry) => (
-            <li className="border-b border-rule/60 last:border-b-0" key={entry.id}>
-              <CourseLink entry={entry} />
-            </li>
-          ))}
-        </ul>
-      </details>
-    </li>
-  );
-};
+const VARIANTS = [
+  { id: "a", label: "Таблица" },
+  { id: "b", label: "Карточки" },
+] as const;
 
 export const Component = () => {
-  const index = useQuery(pudIndexQuery).data ?? [];
+  const split = splitPudIndex(useQuery(pudIndexQuery).data ?? []);
+  const variant = useVariant(VARIANTS);
   useDocumentTitle(PUD_TITLE);
 
   return (
-    <div className="mx-auto max-w-[1100px] px-4 py-6 sm:px-8 sm:pb-10 lg:pt-12">
-      <header>
+    <div className="mx-auto max-w-[1100px] px-4 py-6 pb-24 sm:px-8 lg:pt-12">
+      <header className="mb-10">
         <h1 className="text-large leading-[1.12] font-bold tracking-tight sm:text-display">
           {PUD_TITLE}
         </h1>
+        <p className="mt-3 max-w-[60ch] text-body text-pretty text-muted">
+          Как считается оценка по курсам 1 курса ПИ ФКН: элементы контроля, веса, автоматы и
+          содержание.
+        </p>
       </header>
-
-      <div className="mt-8 space-y-12">
-        {groupPudIndex(index).map((group) => (
-          <section key={group.title}>
-            <h2 className="mb-4 text-title3 font-bold tracking-tight text-ink">{group.title}</h2>
-            <ul className="divide-y divide-rule border-y border-rule">
-              {group.rows.map((row) => (
-                <Row key={row.kind === "course" ? row.entry.id : "nis"} row={row} />
-              ))}
-            </ul>
-          </section>
-        ))}
-      </div>
+      {variant === "a" ? <ListTable split={split} /> : <ListCards split={split} />}
+      <VariantSwitch variants={VARIANTS} />
     </div>
   );
 };

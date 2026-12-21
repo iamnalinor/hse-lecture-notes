@@ -1,0 +1,160 @@
+import type { ReactNode } from "react";
+
+import { formatWeight, type PudFormula, type PudPage } from "#web/domain/pud.ts";
+import { plural } from "#web/domain/text.ts";
+import { TexMath } from "#web/shared/reader/tex-math.tsx";
+import { PlusMinusIcon } from "#web/shared/ui/icons.tsx";
+
+export const credits = (n: number): string =>
+  `${String(n)} ${plural(n, ["кредит", "кредита", "кредитов"])}`;
+
+type Blockable = { blocking: boolean; threshold?: number | undefined };
+
+export const blockingLabel = ({ blocking, threshold }: Blockable): string | undefined => {
+  if (!blocking) {
+    return undefined;
+  }
+  return threshold === undefined ? "блокирующий" : `блокирующий, порог ${formatWeight(threshold)}`;
+};
+
+/** «конец модуля 1, блокирующий»: when and whether it blocks, or nothing. */
+export const detailsOf = (item: Blockable & { when?: string | undefined }): string | undefined => {
+  const details = [item.when, blockingLabel(item)].filter((part) => part !== undefined);
+  return details.length === 0 ? undefined : details.join(", ");
+};
+
+/** Disclosure with a plus that turns into a minus; the whole summary row is the hit area. */
+export const Disclosure = ({
+  children,
+  isOpen = false,
+  summary,
+}: {
+  readonly children: ReactNode;
+  readonly isOpen?: boolean;
+  readonly summary: ReactNode;
+}) => (
+  <details className="group/disclosure border-b border-rule" open={isOpen}>
+    <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 py-3 text-body font-semibold text-ink transition-colors select-none hover:text-def [&::-webkit-details-marker]:hidden">
+      <span className="min-w-0">{summary}</span>
+      <span className="grid size-7 shrink-0 place-items-center rounded-full border border-rule text-muted transition-colors group-hover/disclosure:border-def group-hover/disclosure:text-def">
+        <PlusMinusIcon size={14} />
+      </span>
+    </summary>
+    <div className="pb-5">{children}</div>
+  </details>
+);
+
+export const FormulaTex = ({ formula }: { readonly formula: PudFormula }) => (
+  <div className="overflow-x-auto overflow-y-hidden py-1 text-ink [&_.katex-display]:my-0">
+    <TexMath display tex={formula.tex} />
+  </div>
+);
+
+export const TeacherLinks = ({ page }: { readonly page: PudPage }) => (
+  <ul className="grid gap-x-6 gap-y-1.5 text-body sm:grid-cols-2">
+    {page.teachers.map((teacher) => (
+      <li key={teacher.name}>
+        {teacher.url === undefined ? (
+          teacher.name
+        ) : (
+          <a
+            className="text-ink underline decoration-rule underline-offset-3 hover:decoration-current"
+            href={teacher.url}
+            rel="noreferrer"
+            target="_blank"
+          >
+            {teacher.name}
+          </a>
+        )}
+      </li>
+    ))}
+  </ul>
+);
+
+const BULLETS =
+  "max-w-[68ch] list-disc space-y-2 pl-5 text-body text-pretty text-ink marker:text-faint";
+
+type SectionProps = { readonly heading: string; readonly page: PudPage };
+
+export const RulesSection = ({ heading, page }: SectionProps) =>
+  page.rules.length > 0 && (
+    <section aria-labelledby="rules">
+      <h2 className={heading} id="rules">
+        Как сдавать
+      </h2>
+      <RuleDisclosures page={page} />
+    </section>
+  );
+
+export const ContentSection = ({ heading, page }: SectionProps) =>
+  page.sections.length > 0 && (
+    <section aria-labelledby="content">
+      <h2 className={heading} id="content">
+        Содержание
+      </h2>
+      <ContentDisclosures page={page} />
+    </section>
+  );
+
+const RuleDisclosures = ({ page }: { readonly page: PudPage }) => (
+  <div className="border-t border-rule">
+    {page.rules.map((rule) => (
+      <Disclosure key={rule.title} summary={rule.title}>
+        <ul className={BULLETS}>
+          {rule.items.map((item) => (
+            <li key={item}>{item}</li>
+          ))}
+        </ul>
+      </Disclosure>
+    ))}
+  </div>
+);
+
+const ContentDisclosures = ({ page }: { readonly page: PudPage }) => (
+  <ol className="border-t border-rule">
+    {page.sections.map((section, at) => {
+      const title = (
+        <span className="flex gap-3">
+          <span className="w-6 shrink-0 text-right font-normal text-faint tabular-nums">
+            {String(at + 1)}
+          </span>
+          {section.title}
+        </span>
+      );
+      return (
+        <li key={section.title}>
+          {section.topics === undefined ? (
+            <div className="border-b border-rule py-3 text-body font-semibold text-ink">
+              {title}
+            </div>
+          ) : (
+            <Disclosure summary={title}>
+              <p className="max-w-[68ch] pl-9 text-body text-pretty text-muted">{section.topics}</p>
+            </Disclosure>
+          )}
+        </li>
+      );
+    })}
+  </ol>
+);
+
+export const NoteList = ({ notes }: { readonly notes: readonly string[] }) =>
+  notes.length > 0 && (
+    <ul className="mt-4 max-w-[68ch] space-y-1.5 text-subhead text-pretty text-muted">
+      {notes.map((note) => (
+        <li key={note}>{note}</li>
+      ))}
+    </ul>
+  );
+
+/** Four cells for the four modules of the year, the course's filled. */
+export const ModuleStrip = ({ modules }: { readonly modules: readonly [number, number] }) => (
+  <span aria-hidden="true" className="grid w-28 grid-cols-4 gap-1">
+    {[1, 2, 3, 4].map((module) => (
+      <span
+        className={`h-2 rounded-full ${module >= modules[0] && module <= modules[1] ? "bg-def" : "bg-rule/70"}`}
+        key={module}
+      />
+    ))}
+  </span>
+);

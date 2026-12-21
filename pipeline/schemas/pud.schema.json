@@ -272,6 +272,31 @@
             "$ref": "#/$defs/element"
           }
         },
+        "formulas": {
+          "description": "Formulas of the stage in KaTeX when the weights alone do not show the count: alternatives (with the exam or exempt from it), an accumulated grade. Without it the site writes the sum of the weights.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "label",
+              "tex"
+            ],
+            "properties": {
+              "label": {
+                "$ref": "#/$defs/text"
+              },
+              "tex": {
+                "type": "string",
+                "minLength": 1
+              },
+              "when": {
+                "$ref": "#/$defs/text"
+              }
+            }
+          }
+        },
         "notes": {
           "type": "array",
           "items": {

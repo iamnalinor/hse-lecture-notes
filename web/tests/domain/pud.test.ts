@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  currentStage,
   formatWeight,
-  groupPudIndex,
+  isSession,
   modulesLabel,
   PudIndexSchema,
   PudPageSchema,
+  splitPudIndex,
+  stageFormulas,
+  whenSpan,
 } from "#web/domain/pud.ts";
 
 const entry = (id: string, modules: [number, number], extra: Record<string, unknown> = {}) => ({
@@ -32,7 +34,7 @@ describe("pud", () => {
     expect(modulesLabel([3, 3])).toBe("Модуль 3");
   });
 
-  it("groups courses by the module they start in, seminars folded, courses without credits last", () => {
+  it("keeps the seminars apart and courses without credits last", () => {
     const index = PudIndexSchema.parse([
       entry("algebra", [1, 4], { credits: 8 }),
       entry("nis-web", [1, 3], { group: "nis", status: "по выбору" }),
@@ -40,26 +42,41 @@ describe("pud", () => {
       entry("pe", [1, 4], { credits: 0 }),
       entry("cpp", [3, 4]),
     ]);
-    const groups = groupPudIndex(index);
-    expect(groups.map((g) => g.title)).toEqual(["Модуль 1", "Модуль 3", "Без кредитов"]);
-    expect(groups[0]?.rows.map((r) => (r.kind === "course" ? r.entry.id : r.kind))).toEqual([
-      "algebra",
-      "nis",
-    ]);
-    const nis = groups[0]?.rows[1];
-    expect(nis?.kind === "nis" ? nis.entries.map((e) => e.id) : []).toEqual(["nis-web", "nis-ios"]);
-    expect(groups[2]?.rows.map((r) => (r.kind === "course" ? r.entry.id : r.kind))).toEqual(["pe"]);
+    const split = splitPudIndex(index);
+    expect(split.courses.map((e) => e.id)).toEqual(["algebra", "cpp"]);
+    expect(split.seminars.map((e) => e.id)).toEqual(["nis-web", "nis-ios"]);
+    expect(split.noCredits.map((e) => e.id)).toEqual(["pe"]);
   });
 
-  it("opens the grading of the modules going on", () => {
-    const stages = [
-      { elements: [], modules: [1, 2] as [number, number], notes: [] },
-      { elements: [], modules: [3, 4] as [number, number], notes: [] },
-    ];
-    expect(currentStage(stages, "2026-12-21")).toBe(0);
-    expect(currentStage(stages, "2027-01-15")).toBe(1);
-    expect(currentStage(stages, "2027-08-01")).toBe(1);
-    expect(currentStage(stages.slice(0, 1), "2027-05-01")).toBe(0);
+  it("writes the weighted sum when a stage has no formulas, with decimal commas", () => {
+    const stage = PudPageSchema.parse({
+      card: "https://www.hse.ru/ba/se/courses/1.html",
+      credits: 8,
+      grading: [
+        {
+          elements: [
+            { name: "КР-1", weight: 0.105 },
+            { name: "Экзамен", weight: 0.7 },
+          ],
+          modules: [1, 2],
+        },
+      ],
+      id: "discrete",
+      modules: [1, 4],
+      status: "обязательный",
+      teachers: [],
+      title: "Дискретная математика",
+    }).grading[0];
+    expect(stage === undefined ? [] : stageFormulas(stage)).toEqual([
+      { label: "Итог", tex: String.raw`0{,}105\,\text{КР-1} + 0{,}7\,\text{Экзамен}` },
+    ]);
+  });
+
+  it("reads the modules of an element from its timing", () => {
+    expect(whenSpan("сессия модуля 2", [1, 2])).toEqual([2, 2]);
+    expect(whenSpan("модули 1–3", [1, 3])).toEqual([1, 3]);
+    expect(whenSpan(undefined, [3, 4])).toEqual([3, 4]);
+    expect(isSession("сессия модуля 4")).toBe(true);
   });
 
   it("reads a page with split weights", () => {
