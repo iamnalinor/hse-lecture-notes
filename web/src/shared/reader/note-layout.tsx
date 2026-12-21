@@ -25,7 +25,7 @@ export const NoteLayout = ({ course, docId, footer, header, html, meta }: Props)
   const minutes = readingMinutes(html);
   const caption = "Содержание";
   return (
-    <div className="ai-grid mx-auto grid max-w-[1240px] justify-center gap-14 px-4 min-[1100px]:grid-cols-[230px_minmax(0,860px)] sm:px-8">
+    <div className="ai-grid mx-auto grid max-w-page justify-center gap-14 px-4 min-[1100px]:grid-cols-[minmax(230px,1fr)_minmax(0,860px)] sm:px-8">
       <div className="ai-toc sticky top-6 hidden max-h-[calc(100vh-3rem)] self-start overflow-y-auto pt-14 min-[1100px]:block">
         <DocToc caption={caption} minutes={minutes} toc={meta.toc} />
       </div>

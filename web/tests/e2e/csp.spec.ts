@@ -217,7 +217,7 @@ test("SRI blocks a substituted entry script and leaves a copyable diagnostic", a
   await page.goto(site);
   const diagnostic = page.locator("[data-resource-diagnostic]");
   await expect(diagnostic).toContainText(/Failed to load «.*\/assets\/index-/u);
-  await expect(page.getByRole("button", { name: "Перезагрузить" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Обновить", exact: true })).toBeVisible();
   await expect(page.locator("html")).not.toHaveAttribute("data-entry-substituted", "yes");
   await diagnostic.locator("summary").click();
   await diagnostic.getByRole("button", { name: "Скопировать диагностику" }).click();
@@ -326,7 +326,6 @@ test("the import map blocks a substituted lazy module", async ({ page, browserNa
   await expect(page.getByText("Не удалось загрузить код страницы.")).toBeVisible();
   const refresh = page.getByRole("button", { name: "Обновить", exact: true });
   await expect(refresh).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "Перезагрузить" })).toHaveCount(0);
   await page.unroute(lazyPage);
   await Promise.all([page.waitForEvent("load"), refresh.click()]);
   await expect(page.locator("[data-page]")).toBeVisible();

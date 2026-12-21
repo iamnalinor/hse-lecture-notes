@@ -27,7 +27,7 @@ export const DocSkeleton = () => (
   <div
     aria-busy="true"
     aria-label="Загрузка"
-    className="mx-auto grid max-w-[1240px] grid-cols-[minmax(0,860px)] justify-center gap-14 px-4 min-[1100px]:grid-cols-[230px_minmax(0,860px)] sm:px-8"
+    className="mx-auto grid max-w-page grid-cols-[minmax(0,860px)] justify-center gap-14 px-4 min-[1100px]:grid-cols-[minmax(230px,1fr)_minmax(0,860px)] sm:px-8"
     role="status"
   >
     <div className="hidden pt-14 min-[1100px]:block">
@@ -45,12 +45,12 @@ export const DocSkeleton = () => (
   </div>
 );
 
-/** Home and course pages, as wide as the page that replaces it: the home column is wider. */
-export const PageSkeleton = ({ isHome }: { readonly isHome: boolean }) => (
+/** The home page, courses and lists. */
+export const PageSkeleton = () => (
   <div
     aria-busy="true"
     aria-label="Загрузка"
-    className={`mx-auto flex ${isHome ? "max-w-[1360px]" : "max-w-[1100px]"} flex-col gap-6 px-4 py-14 sm:px-8`}
+    className="mx-auto flex max-w-page flex-col gap-6 px-4 py-14 sm:px-8"
     role="status"
   >
     <div className={`h-3.5 w-48 ${BAR}`} />

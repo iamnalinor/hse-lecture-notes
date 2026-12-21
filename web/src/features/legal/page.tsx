@@ -8,7 +8,7 @@ export const Component = () => {
   useDocumentTitle(LEGAL_TITLE);
 
   return (
-    <div className="mx-auto max-w-[1100px] px-4 py-6 sm:px-8 sm:pb-10 lg:pt-12">
+    <div className="mx-auto max-w-page px-4 py-6 sm:px-8 sm:pb-10 lg:pt-12">
       <header>
         <h1 className="text-large leading-[1.12] font-bold tracking-tight sm:text-display">
           {LEGAL_TITLE}

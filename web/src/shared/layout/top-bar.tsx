@@ -15,7 +15,7 @@ import { ThemeToggle } from "./theme-toggle.tsx";
 import { useHeaderMode, useIsHeld } from "./use-header-mode.ts";
 
 const NOTES_ROW =
-  "relative mx-auto flex min-h-13 max-w-[1360px] items-center gap-x-1.5 px-3 py-2 sm:min-h-15 sm:gap-x-4 sm:px-8 md:gap-x-6";
+  "relative mx-auto flex min-h-13 max-w-page items-center gap-x-1.5 px-3 py-2 sm:min-h-15 sm:gap-x-4 sm:px-8 md:gap-x-6";
 const CONTESTS_ROW =
   "relative grid min-h-13 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2 sm:min-h-15 sm:gap-x-4 sm:px-6 @3xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] @5xl:gap-x-6";
 

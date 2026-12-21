@@ -19,7 +19,7 @@ export const Component = () => {
   );
 
   return (
-    <div className="mx-auto max-w-[1360px] px-4 sm:px-8">
+    <div className="mx-auto max-w-page px-4 sm:px-8">
       <HomeHero />
       <CoursesSection
         lectures={catalog.lectures}

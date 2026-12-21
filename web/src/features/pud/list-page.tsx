@@ -92,7 +92,7 @@ export const Component = () => {
   useDocumentTitle(PUD_TITLE);
 
   return (
-    <div className="mx-auto max-w-[860px] px-4 py-6 sm:px-8 sm:pb-10 lg:pt-12">
+    <div className="mx-auto max-w-page px-4 py-6 sm:px-8 sm:pb-10 lg:pt-12">
       <h1 className="mb-10 text-large leading-[1.12] font-bold tracking-tight sm:text-display">
         {PUD_TITLE}
       </h1>

@@ -492,17 +492,18 @@ if (env["FRONTEND_UPDATE_FIXTURE"] === "1") {
       await expect(diagnostic).toContainText(
         /["«]native\.json["»] — запрос файла завершился с HTTP 404/u,
       );
-      await expect(page.getByRole("button", { name: "Перезагрузить" })).toBeVisible();
+      await expect(page.getByText("Часть страницы не загрузилась")).toBeVisible();
+      await expect(update).toBeVisible();
 
       expect((await page.request.post("/__fixture/deploy-b")).status()).toBe(204);
       await page.evaluate(async () => {
         const registration = await globalThis.navigator.serviceWorker.ready;
         await registration.update();
       });
-      await expect(update).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByText("Мы кое-что поменяли")).toBeVisible({ timeout: 15_000 });
       await run.click();
       await expect(diagnostic).toContainText("HTTP 404");
-      await expect(page.getByRole("button", { name: "Перезагрузить" })).toHaveCount(0);
+      await expect(update).toHaveCount(1);
       await expect(diagnostic).not.toContainText("test response");
       await diagnostic.locator("summary").click();
       await diagnostic.getByRole("button", { name: "Скопировать диагностику" }).click();

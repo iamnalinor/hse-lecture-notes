@@ -19,7 +19,7 @@ const Skeleton = ({ pathname }: { readonly pathname: string }) => {
   if (isContestsPath(pathname)) {
     return <ContestLoading pathname={pathname} />;
   }
-  return isDocumentPath(pathname) ? <DocSkeleton /> : <PageSkeleton isHome={pathname === "/"} />;
+  return isDocumentPath(pathname) ? <DocSkeleton /> : <PageSkeleton />;
 };
 
 /** Painted if the entry route (its code and data) is not ready within `MAX_WAIT_MS` (`mount.ts`): the header works meanwhile. */

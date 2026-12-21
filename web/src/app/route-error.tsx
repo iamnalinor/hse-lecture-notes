@@ -1,7 +1,6 @@
 import { useEffect } from "react";
-import { isRouteErrorResponse, Link, useRouteError } from "react-router";
+import { isRouteErrorResponse, useRouteError } from "react-router";
 
-import { paths } from "#web/domain/paths.ts";
 import { CaptchaHost } from "#web/shared/captcha/captcha-host.tsx";
 import { SiteFooter } from "#web/shared/layout/site-footer.tsx";
 import { TopBar } from "#web/shared/layout/top-bar.tsx";
@@ -11,6 +10,7 @@ import { useUpdateOnNavigation } from "#web/shared/offline/update-on-navigation.
 import { setErrorPageHead } from "#web/shared/ui/canonical-url.ts";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
 
+import { HomeLink } from "./home-link.tsx";
 import { LazyChat } from "./lazy-chat.tsx";
 import { isNotFound } from "./not-found.ts";
 import { NotesNotFound } from "./notes-not-found.tsx";
@@ -59,17 +59,22 @@ export const RouteError = () => {
         {isMissing ? (
           <NotesNotFound />
         ) : (
-          <main className="mx-auto w-full max-w-[720px] flex-1 px-4 py-16 sm:px-8 sm:py-24">
-            <h1 className="text-large font-bold">Не получилось открыть страницу</h1>
-            <p className="mt-4 text-title3 text-muted">{describe(error, isOnline)}</p>
-            {isLoadFailed && (
-              <p className="mt-4 font-mono text-caption wrap-anywhere text-muted">
-                {error.message}
+          <main className="flex flex-1 items-center px-4 py-16 sm:px-8">
+            <div className="mx-auto flex max-w-[460px] flex-col items-center text-center">
+              <h1 className="text-headline font-bold tracking-tight text-balance text-ink sm:text-title1">
+                Не получилось открыть страницу
+              </h1>
+              <p className="mt-3 mb-7 text-body text-pretty text-muted">
+                {describe(error, isOnline)}
               </p>
-            )}
-            <Link className="mt-8 inline-block font-semibold" to={paths.home()}>
-              На главную →
-            </Link>
+              <HomeLink />
+              {isLoadFailed && (
+                <details className="mt-7 text-footnote text-muted">
+                  <summary className="cursor-pointer hover:text-ink">Подробности</summary>
+                  <p className="mt-2 wrap-anywhere">{error.message}</p>
+                </details>
+              )}
+            </div>
           </main>
         )}
         {!isMissing && <SiteFooter />}

@@ -25,7 +25,7 @@ export const Component = () => {
   useDocumentTitle(info.name);
 
   return (
-    <div className="mx-auto max-w-[1100px] px-4 sm:px-8">
+    <div className="mx-auto max-w-page px-4 sm:px-8">
       <section className="border-b border-rule py-10 lg:pt-14">
         <h1 className="mt-2.5 mb-3.5 text-large leading-none font-bold tracking-tight sm:text-display">
           {info.name}

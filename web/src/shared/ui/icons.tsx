@@ -1,3 +1,5 @@
+import { REFRESH_ICON } from "#web/shared/offline/banner-content.ts";
+
 type IconProps = { readonly size?: number };
 
 const Svg = ({ children, size = 18 }: IconProps & { readonly children: React.ReactNode }) => (
@@ -55,12 +57,7 @@ export const MenuIcon = (props: IconProps) => (
 /** Lucide rotate-cw (ISC). */
 export const RotateCwIcon = ({ size = 16 }: IconProps) => (
   <Svg size={size}>
-    <path
-      d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8M21 3v5h-5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      strokeWidth="2"
-    />
+    <path d={REFRESH_ICON} strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" />
   </Svg>
 );
 
