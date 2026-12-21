@@ -35,7 +35,7 @@ const ModuleChips = ({ modules }: { readonly modules: ModuleSpan }) => (
           {String(module)}
         </span>
       ) : (
-        <span className={`${CHIP} bg-wash`} key={module} />
+        <span className={`${CHIP} bg-rule/60`} key={module} />
       ),
     )}
   </span>
