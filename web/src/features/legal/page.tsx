@@ -23,7 +23,9 @@ const ROW =
 
 /** «Научно-исследовательский семинар "Введение в веб-разработку"» → «Введение в веб-разработку». */
 const seminarName = (title: string): string =>
-  title.replace(/^(?:НИС|Научно-исследовательский семинар)\s*/u, "").replace(/^[«"](.*)[»"]$/u, "$1");
+  title
+    .replace(/^(?:НИС|Научно-исследовательский семинар)\s*/u, "")
+    .replace(/^[«"](.*)[»"]$/u, "$1");
 
 const CourseLink = ({ entry }: { readonly entry: PudIndexEntry }) => (
   <Link className={ROW} to={paths.pud(entry.id)}>

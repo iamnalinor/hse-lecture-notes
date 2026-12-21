@@ -1,14 +1,13 @@
 import type { ReactElement } from "react";
 import type { z } from "zod";
 
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, type QueryKey } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 
-import type { Curriculum } from "#web/domain/curriculum.ts";
 import type { CatalogSchema, LabelIndex } from "#web/domain/schemas.ts";
 
-import { catalogQuery, curriculumQuery, labelIndexQuery, macrosQuery } from "#web/api/queries.ts";
+import { catalogQuery, labelIndexQuery, macrosQuery } from "#web/api/queries.ts";
 
 const LABELS: LabelIndex = {
   algebra: {
@@ -39,8 +38,13 @@ export const renderWithApp = (
   {
     route = "/algebra/04_sep23_determinant_properties",
     catalog,
-    curriculum,
-  }: { route?: string; catalog?: z.infer<typeof CatalogSchema>; curriculum?: Curriculum } = {},
+    data = [],
+  }: {
+    route?: string;
+    catalog?: z.infer<typeof CatalogSchema>;
+    /** More query results to put in the cache, as `[queryKey, data]`. */
+    data?: readonly (readonly [QueryKey, unknown])[];
+  } = {},
 ) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   client.setQueryData(macrosQuery.queryKey, {
@@ -51,8 +55,8 @@ export const renderWithApp = (
   if (catalog !== undefined) {
     client.setQueryData(catalogQuery.queryKey, catalog);
   }
-  if (curriculum !== undefined) {
-    client.setQueryData(curriculumQuery.queryKey, curriculum);
+  for (const [key, value] of data) {
+    client.setQueryData(key, value);
   }
   return render(
     <QueryClientProvider client={client}>

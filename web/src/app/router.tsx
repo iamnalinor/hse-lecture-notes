@@ -14,12 +14,12 @@ import type { Catalog } from "#web/domain/schemas.ts";
 import {
   catalogQuery,
   curriculumQuery,
-  pudIndexQuery,
-  pudPageQuery,
   docMetaQuery,
   fragmentQuery,
   labelIndexQuery,
   macrosQuery,
+  pudIndexQuery,
+  pudPageQuery,
   useCatalog,
 } from "#web/api/queries.ts";
 import { findCourse } from "#web/domain/courses.ts";

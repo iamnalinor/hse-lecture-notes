@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-/** Course syllabi (ПУД): `pud/<id>.yaml` → `pud/index.json` and `pud/<id>.json` (`scripts/pud.py`). */
+/** Course syllabi (ПУД): `content/pud/<id>.yaml` → `pud/index.json` and `pud/<id>.json` (`pipeline/notes_build/pud.py`). */
 
 export const PUD_TITLE = "Планы учебных дисциплин";
 export const PUD_SECTION_ID = "programs";
@@ -39,6 +39,10 @@ const StageSchema = z.object({
 });
 export type PudStage = z.infer<typeof StageSchema>;
 
+const RuleSchema = z.object({ items: z.array(z.string()), title: z.string() });
+const SectionSchema = z.object({ title: z.string(), topics: z.string().optional() });
+const TeacherSchema = z.object({ name: z.string(), url: z.string().optional() });
+
 export const PudPageSchema = z.object({
   card: z.string(),
   credits: z.number(),
@@ -49,13 +53,11 @@ export const PudPageSchema = z.object({
   id: z.string(),
   language: z.string().optional(),
   modules: ModulesSchema,
-  rules: z.array(z.object({ items: z.array(z.string()), title: z.string() })).default([]),
-  sections: z
-    .array(z.object({ title: z.string(), topics: z.string().optional() }))
-    .default([]),
+  rules: z.array(RuleSchema).default([]),
+  sections: z.array(SectionSchema).default([]),
   status: z.string(),
   summary: z.string().optional(),
-  teachers: z.array(z.object({ name: z.string(), url: z.string().optional() })),
+  teachers: z.array(TeacherSchema),
   title: z.string(),
   volume: z.string().optional(),
 });
@@ -63,7 +65,7 @@ export type PudPage = z.infer<typeof PudPageSchema>;
 
 /** `0.105` → `10,5 %`: one decimal at most, a non-breaking space before the sign. */
 export const formatWeight = (weight: number): string =>
-  `${(Math.round(weight * 1000) / 10).toLocaleString("ru-RU")} %`;
+  `${(Math.round(weight * 1000) / 10).toLocaleString("ru-RU")}\u{A0}%`;
 
 export const modulesLabel = ([first, last]: ModuleSpan): string =>
   first === last ? `Модуль ${String(first)}` : `Модули ${String(first)}–${String(last)}`;
@@ -78,26 +80,30 @@ export type PudGroup = { readonly rows: readonly PudRow[]; readonly title: strin
 The list in the documents section: by the module a course starts in (the index is already sorted), the
 research seminars folded into one row where the first of them stands, courses without credits last.
 */
+const NO_CREDITS = "Без кредитов";
+
+const groupTitle = (entry: PudIndexEntry): string =>
+  entry.credits === 0 ? NO_CREDITS : `Модуль ${String(entry.modules[0])}`;
+
 export const groupPudIndex = (index: readonly PudIndexEntry[]): readonly PudGroup[] => {
-  const groups = new Map<string, PudRow[]>();
-  const add = (title: string, row: PudRow) => {
-    groups.set(title, [...(groups.get(title) ?? []), row]);
-  };
   const seminars = index.filter((entry) => entry.group === "nis");
-  for (const entry of index) {
-    const title = entry.credits === 0 ? "Без кредитов" : `Модуль ${String(entry.modules[0])}`;
+  const rows = index.flatMap((entry): { row: PudRow; title: string }[] => {
     if (entry.group !== "nis") {
-      add(title, { entry, kind: "course" });
-    } else if (entry === seminars[0]) {
-      add(title, { entries: seminars, kind: "nis" });
+      return [{ row: { entry, kind: "course" }, title: groupTitle(entry) }];
     }
-  }
-  const last = groups.get("Без кредитов");
-  groups.delete("Без кредитов");
-  if (last !== undefined) {
-    groups.set("Без кредитов", last);
-  }
-  return [...groups].map(([title, rows]) => ({ rows, title }));
+    return entry === seminars[0]
+      ? [{ row: { entries: seminars, kind: "nis" }, title: groupTitle(entry) }]
+      : [];
+  });
+  const titles = [...new Set(rows.map(({ title }) => title))];
+  const ordered = [
+    ...titles.filter((title) => title !== NO_CREDITS),
+    ...titles.filter((title) => title === NO_CREDITS),
+  ];
+  return ordered.map((title) => ({
+    rows: rows.filter((item) => item.title === title).map(({ row }) => row),
+    title,
+  }));
 };
 
 /** The module a day of the academic year falls in, by month: September–October is the first. */

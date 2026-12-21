@@ -17,7 +17,6 @@ import { fileURLToPath } from "node:url";
 import { COURSE_DOC_ORDER, type CourseDocId } from "../src/domain/course-docs.ts";
 import { type CourseId, COURSES } from "../src/domain/courses.ts";
 import { LEGAL_CRUMB } from "../src/domain/legal.ts";
-import { PudIndexSchema } from "../src/domain/pud.ts";
 import { CatalogSchema } from "../src/domain/schemas.ts";
 import {
   escapeHtml,
@@ -36,8 +35,8 @@ import {
   type SitePage,
   snippet,
 } from "../src/domain/seo.ts";
+import { readExtraDocs, readPudIndex } from "./built-data.ts";
 import { protectFragments, readProtectedShells } from "./content-security-policy.ts";
-import { readExtraDocs } from "./extra-docs.ts";
 import { inlineEntryScript } from "./inline-entry.ts";
 import { commonCovers, documentCovers } from "./og/common.ts";
 import { renderCards } from "./og/render.ts";
@@ -292,10 +291,7 @@ const markdownOf = async (page: SitePage, children: readonly SitePage[]): Promis
 };
 
 const extra = extraPages(await readExtraDocs(dist), sourceDates);
-
-const pudFile = Bun.file(new URL("data/pud/index.json", dist));
-const pudIndex = (await pudFile.exists()) ? PudIndexSchema.parse(await pudFile.json()) : [];
-const legalSection = legalPages(catalog, sourceDates, pudIndex);
+const legalSection = legalPages(catalog, sourceDates, await readPudIndex(dist));
 const sections: LlmsSection[] = [
   ...COURSES.map((course) => ({
     pages: coursePages(course, { catalog, contents, dates: sourceDates }),

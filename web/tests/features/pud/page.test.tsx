@@ -1,0 +1,119 @@
+import { fireEvent, screen, within } from "@testing-library/react";
+import { Route, Routes } from "react-router";
+import { describe, expect, it, vi } from "vitest";
+
+import { pudIndexQuery, pudPageQuery } from "#web/api/queries.ts";
+import { PudIndexSchema, PudPageSchema } from "#web/domain/pud.ts";
+import { Component as PudPage } from "#web/features/pud/page.tsx";
+
+import { renderWithApp } from "../../support/render.tsx";
+
+const PAGE = PudPageSchema.parse({
+  card: "https://www.hse.ru/ba/se/courses/1163594066.html",
+  credits: 8,
+  grading: [
+    {
+      elements: [
+        { name: "КР-1", weight: 0.27, when: "модуль 1" },
+        {
+          name: "ИДЗ",
+          parts: [
+            { name: "ИДЗ-1", weight: 0.06, when: "модуль 1" },
+            { date: "2026-12-25", name: "ИДЗ-2", weight: 0.06 },
+          ],
+          weight: 0.12,
+        },
+        { name: "Экзамен", weight: 0.61 },
+      ],
+      modules: [1, 2],
+      notes: ["Итог округляется до целого."],
+    },
+    {
+      elements: [{ blocking: true, name: "Экзамен", weight: 1 }],
+      modules: [3, 4],
+    },
+  ],
+  id: "algebra",
+  modules: [1, 4],
+  sections: [{ title: "Определители" }],
+  status: "обязательный",
+  summary: "Линейная алгебра.",
+  teachers: [
+    { name: "Иванов Иван" },
+    { name: "Петров Пётр", url: "https://www.hse.ru/org/persons/1" },
+  ],
+  title: "Алгебра",
+});
+
+const INDEX = PudIndexSchema.parse([
+  {
+    credits: 8,
+    hasGrading: true,
+    id: "algebra",
+    modules: [1, 4],
+    status: "обязательный",
+    title: "Алгебра",
+  },
+]);
+
+const renderPage = (route: string) =>
+  renderWithApp(
+    <Routes>
+      <Route element={<PudPage />} path="programs/:pudId" />
+    </Routes>,
+    {
+      data: [
+        [pudIndexQuery.queryKey, INDEX],
+        [pudPageQuery("algebra").queryKey, PAGE],
+      ],
+      route,
+    },
+  );
+
+const rows = () =>
+  within(screen.getByRole("table"))
+    .getAllByRole("row")
+    .slice(1)
+    .map((row) => row.textContent);
+
+describe("syllabus page", () => {
+  it("shows the stage from the address with weights in percent and the parts of a term", () => {
+    renderPage("/programs/algebra/?modules=1-2");
+    expect(screen.getByRole("heading", { level: 1, name: "Алгебра" })).toBeInTheDocument();
+    expect(rows()).toEqual([
+      "КР-1модуль 127\u{A0}%",
+      "ИДЗ12\u{A0}%",
+      "ИДЗ-1модуль 16\u{A0}%",
+      "ИДЗ-225 дек6\u{A0}%",
+      "Экзамен61\u{A0}%",
+    ]);
+    expect(screen.getByText("Итог округляется до целого.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Модули 1–2" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("switches to the other modules and marks a blocking element", () => {
+    renderPage("/programs/algebra/?modules=1-2");
+    fireEvent.click(screen.getByRole("button", { name: "Модули 3–4" }));
+    expect(rows()).toEqual(["Экзаменблокирующий100\u{A0}%"]);
+  });
+
+  it("lists every teacher and links the ones with a page", () => {
+    renderPage("/programs/algebra/");
+    expect(screen.getByText("Иванов Иван").closest("a")).toBeNull();
+    expect(screen.getByRole("link", { name: "Петров Пётр" })).toHaveAttribute(
+      "href",
+      "https://www.hse.ru/org/persons/1",
+    );
+  });
+
+  it("throws a 404 for a course without a syllabus", () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect(() => renderPage("/programs/physics/")).toThrow(
+      expect.objectContaining({ status: 404 }),
+    );
+    consoleError.mockRestore();
+  });
+});

@@ -5,7 +5,7 @@ import type { TocItem } from "#web/domain/schemas.ts";
 
 import { pudIndexQuery, usePudPage } from "#web/api/queries.ts";
 import { notFound } from "#web/api/use-course.ts";
-import { dayMonth, todayIso } from "#web/domain/dates.ts";
+import { dayMonth } from "#web/domain/dates.ts";
 import { LEGAL_CRUMB } from "#web/domain/legal.ts";
 import { paths } from "#web/domain/paths.ts";
 import {
@@ -25,6 +25,7 @@ import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
 import { ArrowUpRightIcon } from "#web/shared/ui/icons.tsx";
 import { DocToc } from "#web/shared/ui/toc/document.tsx";
 import { TocSheet } from "#web/shared/ui/toc/sheet.tsx";
+import { useToday } from "#web/shared/ui/today.ts";
 
 const H2 = "mt-14 mb-4 scroll-mt-6 text-title2 font-bold tracking-tight text-ink";
 const H3 = "mt-8 mb-2 text-title3 font-semibold text-ink";
@@ -36,7 +37,8 @@ const tocOf = (page: PudPage): TocItem[] => [
   ...(page.sections.length > 0 ? [{ id: "content", level: 1, text: "Содержание" }] : []),
 ];
 
-const credits = (n: number): string => `${String(n)} ${plural(n, ["кредит", "кредита", "кредитов"])}`;
+const credits = (n: number): string =>
+  `${String(n)} ${plural(n, ["кредит", "кредита", "кредитов"])}`;
 
 const About = ({ page }: { readonly page: PudPage }) => {
   const rows = [
@@ -89,14 +91,17 @@ const About = ({ page }: { readonly page: PudPage }) => {
   );
 };
 
-const When = ({ item }: { readonly item: { date?: string | undefined; when?: string | undefined } }) =>
-  item.date === undefined ? (item.when ?? "") : dayMonth(item.date);
+const When = ({
+  item,
+}: {
+  readonly item: { date?: string | undefined; when?: string | undefined };
+}) => (item.date === undefined ? (item.when ?? "") : dayMonth(item.date));
 
 const ElementRows = ({ element }: { readonly element: PudElement }) => {
-  const nested = element.parts.length > 0;
+  const isNested = element.parts.length > 0;
   return (
     <>
-      <tr className={nested ? "" : "border-b border-rule"}>
+      <tr className={isNested ? "" : "border-b border-rule"}>
         <td className="py-3 pr-4">
           <span className="block text-ink">{element.name}</span>
           {element.blocking && <span className="block text-footnote text-muted">блокирующий</span>}
@@ -111,11 +116,13 @@ const ElementRows = ({ element }: { readonly element: PudElement }) => {
       {element.parts.map((part, at) => (
         <tr
           className={
-            at === element.parts.length - 1 ? "border-b border-rule" : "border-b border-rule/60 border-dashed"
+            at === element.parts.length - 1
+              ? "border-b border-rule"
+              : "border-b border-dashed border-rule/60"
           }
           key={part.name}
         >
-          <td className="py-2 pr-4 pl-4">
+          <td className="px-4 py-2">
             <span className="block text-ink">{part.name}</span>
             {part.blocking && <span className="block text-footnote text-muted">блокирующий</span>}
           </td>
@@ -161,9 +168,10 @@ const StageView = ({ stage }: { readonly stage: PudStage }) => (
 
 const Grading = ({ page }: { readonly page: PudPage }) => {
   const [search, setSearch] = useSearchParams();
+  const today = useToday();
   const stages = page.grading;
   const chosen = stages.findIndex((stage) => stageKey(stage) === search.get("modules"));
-  const at = chosen === -1 ? currentStage(stages, todayIso(new Date())) : chosen;
+  const at = chosen === -1 ? currentStage(stages, today) : chosen;
   const stage = stages[at];
   if (stage === undefined) {
     return null;
@@ -199,9 +207,13 @@ const Grading = ({ page }: { readonly page: PudPage }) => {
           </div>
         )}
       </div>
-      {stages.length === 1 && <p className="mb-3 text-subhead text-muted">{modulesLabel(stage.modules)}</p>}
+      {stages.length === 1 && (
+        <p className="mb-3 text-subhead text-muted">{modulesLabel(stage.modules)}</p>
+      )}
       <StageView stage={stage} />
-      {page.final !== undefined && <p className="mt-6 max-w-[68ch] text-body text-ink">{page.final}</p>}
+      {page.final !== undefined && (
+        <p className="mt-6 max-w-[68ch] text-body text-ink">{page.final}</p>
+      )}
     </section>
   );
 };
@@ -248,7 +260,7 @@ const Content = ({ page }: { readonly page: PudPage }) => {
 export const Component = () => {
   const id = useParams()["pudId"] ?? "";
   const index = useQuery(pudIndexQuery).data;
-  if (index !== undefined && !index.some((entry) => entry.id === id)) {
+  if (index?.every((entry) => entry.id !== id) === true) {
     notFound();
   }
   const page = usePudPage(id);

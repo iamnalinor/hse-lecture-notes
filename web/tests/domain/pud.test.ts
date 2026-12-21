@@ -21,10 +21,10 @@ const entry = (id: string, modules: [number, number], extra: Record<string, unkn
 
 describe("pud", () => {
   it("writes weights as percents with a decimal comma", () => {
-    expect(formatWeight(0.27)).toBe("27 %");
-    expect(formatWeight(0.105)).toBe("10,5 %");
-    expect(formatWeight(0.06)).toBe("6 %");
-    expect(formatWeight(1 / 3)).toBe("33,3 %");
+    expect(formatWeight(0.27)).toBe("27\u{A0}%");
+    expect(formatWeight(0.105)).toBe("10,5\u{A0}%");
+    expect(formatWeight(0.06)).toBe("6\u{A0}%");
+    expect(formatWeight(1 / 3)).toBe("33,3\u{A0}%");
   });
 
   it("names a span of modules", () => {

@@ -10,8 +10,8 @@ import {
 } from "../src/domain/course-docs.ts";
 import { LEGAL_CRUMB, LEGAL_DESCRIPTION, LEGAL_SCOPE, LEGAL_TITLE } from "../src/domain/legal.ts";
 import { EXTRA_SCOPE, pdfFile } from "../src/domain/paths.ts";
-import { type PudIndexEntry, PUD_TITLE } from "../src/domain/pud.ts";
 import { isPrepId, prepDescription, prepGoal } from "../src/domain/preps.ts";
+import { PUD_TITLE, type PudIndexEntry } from "../src/domain/pud.ts";
 
 export type CourseContents = {
   readonly docs: readonly CourseDocId[];
@@ -189,7 +189,12 @@ const pudPage = (entry: PudIndexEntry): SitePage => ({
     entry.summary === undefined ? "" : ` ${entry.summary}`
   }`,
   image: "site",
-  keywords: pageKeywords(`ПУД ${entry.title}`, entry.title, "план учебной дисциплины", "формула оценки"),
+  keywords: pageKeywords(
+    `ПУД ${entry.title}`,
+    entry.title,
+    "план учебной дисциплины",
+    "формула оценки",
+  ),
   name: `${entry.title}: план учебной дисциплины`,
   pdf: undefined,
   route: `programs/${entry.id}`,
@@ -233,13 +238,10 @@ export const legalPages = (
       source: `${LEGAL_SCOPE}/${doc.slug}.md`,
     }),
   );
-  const children = [...pud.map(pudPage), ...legalChildren];
+  const children = [...pud.map((entry) => pudPage(entry)), ...legalChildren];
   return children.length === 0
     ? []
-    : [
-        { ...hub, created: oldest(legalChildren), modified: newest(legalChildren) },
-        ...children,
-      ];
+    : [{ ...hub, created: oldest(legalChildren), modified: newest(legalChildren) }, ...children];
 };
 
 /** A note outside the course catalog (`extra/<course>/<docId>.md`), read from its `meta.json`. */
