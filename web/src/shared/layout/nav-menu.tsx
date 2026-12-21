@@ -6,6 +6,45 @@ const NAV_ITEM =
 
 const CLOSE_DELAY_MS = 140;
 
+/** Fired on `window` with the menu id when a menu opens: the other menus of the bar close at once. */
+const OPEN_EVENT = "nav-menu-open";
+
+/**
+Only one menu of the bar is open: opening one closes the rest instantly, without their fade-out. True while
+this menu was last closed that way.
+*/
+const useSingleOpen = (
+  menuId: string,
+  isOpen: boolean,
+  onOther: () => void,
+): { readonly isInstant: boolean } => {
+  const [isInstant, setIsInstant] = useState(false);
+  useEffect(() => {
+    if (isOpen) {
+      globalThis.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: menuId }));
+    }
+  }, [isOpen, menuId]);
+  useEffect(() => {
+    const onOpen = (event: Event): void => {
+      if (!(event instanceof CustomEvent)) {
+        return;
+      }
+      const isOther = event.detail !== menuId;
+      setIsInstant(isOther);
+      if (!isOther) {
+        return;
+      }
+
+      onOther();
+    };
+    globalThis.addEventListener(OPEN_EVENT, onOpen);
+    return () => {
+      globalThis.removeEventListener(OPEN_EVENT, onOpen);
+    };
+  }, [menuId, onOther]);
+  return { isInstant };
+};
+
 const Chevron = () => (
   <svg
     aria-hidden="true"
@@ -114,6 +153,7 @@ const MenuLinks = ({
 
 const MenuPopover = ({
   id,
+  isInstant,
   isOpen,
   items,
   onFocus,
@@ -121,6 +161,7 @@ const MenuPopover = ({
   popoverRef,
 }: {
   readonly id: string;
+  readonly isInstant: boolean;
   readonly isOpen: boolean;
   readonly items: readonly NavMenuItem[];
   readonly onFocus: () => void;
@@ -130,6 +171,7 @@ const MenuPopover = ({
   <div
     aria-hidden={!isOpen}
     className="absolute top-full left-0 z-50 w-72 pt-1.5"
+    data-instant={isInstant ? "" : undefined}
     data-popover=""
     data-state={isOpen ? "open" : "closed"}
     id={id}
@@ -188,16 +230,18 @@ export const NavMenu = ({
   const popoverRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
 
-  const close = useCallback((): void => {
-    setOpen(null);
-  }, []);
   const closeHover = useCallback((): void => {
     if (popoverRef.current?.contains(document.activeElement) !== true) {
       setOpen(null);
     }
   }, []);
   const hover = useHoverTimer(closeHover);
+  const close = useCallback((): void => {
+    hover.cancel();
+    setOpen(null);
+  }, [hover]);
   useMenuDismiss(isOpen, { box: boxRef, button: buttonRef }, close);
+  const { isInstant } = useSingleOpen(menuId, isOpen, close);
 
   return (
     <div
@@ -242,6 +286,7 @@ export const NavMenu = ({
       />
       <MenuPopover
         id={menuId}
+        isInstant={isInstant}
         isOpen={isOpen}
         items={items}
         onFocus={hover.cancel}

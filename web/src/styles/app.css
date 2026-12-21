@@ -502,6 +502,11 @@ details[open]::details-content {
   scale: 0.98;
 }
 
+/* Closed because the neighbouring menu opened: gone at once, so two menus never show together. */
+[data-popover][data-instant] {
+  transition: none;
+}
+
 @starting-style {
   [data-popover] {
     opacity: 0;

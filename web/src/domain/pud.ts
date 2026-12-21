@@ -108,7 +108,7 @@ export const planLink = (index: readonly PudIndexEntry[], id: string): string | 
 
 /**
 The list of syllabi in the blocks and the order of the study plan on the home page: a syllabus goes where its
-discipline is, the research seminars as one row where the seminar is, anything off the plan at the end of the rest.
+discipline is, the research seminars as one row at the end of their block, anything off the plan at the end of the rest.
 */
 export const pudBlocks = (
   index: readonly PudIndexEntry[],
@@ -130,7 +130,10 @@ export const pudBlocks = (
     .map(({ category, rows }) => ({
       id: category.id,
       rows: [
-        ...rows.map((row) => rowOf(row.id)).filter((row) => row !== undefined),
+        ...rows
+          .map((row) => rowOf(row.id))
+          .filter((row) => row !== undefined)
+          .toSorted((a, b) => Number(a.kind === "seminars") - Number(b.kind === "seminars")),
         ...(category.id === OTHER ? offPlan : []),
       ],
       title: category.name,

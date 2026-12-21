@@ -76,13 +76,13 @@ describe("syllabi list page", () => {
     );
     expect(within(math ?? document.body).getByText("4 кредита · 304 часа")).toBeInTheDocument();
     expect(within(prog ?? document.body).getByText("1 из 2")).toBeInTheDocument();
-    // The order of the study plan: the seminar starts in module 1, C++ in module 3.
+    // The seminars close their block even though they start before C++.
     expect(
       within(prog ?? document.body)
         .getAllByRole("listitem")
         .filter((item) => item.parentElement?.parentElement === prog)
         .map((item) => item.id),
-    ).toEqual(["nis", ""]);
+    ).toEqual(["", "nis"]);
     expect(
       within(other ?? document.body)
         .getAllByRole("link")
