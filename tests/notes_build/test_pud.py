@@ -72,6 +72,7 @@ def test_weights_above_one_are_allowed():
         (("card: https://www.hse.ru/", "card: https://example.com/"), "card"),
         (("date: 2026-12-25", "date: 25.12.2026"), "date"),
         (("status: обязательный", "status: сам"), "status"),
+        (("title: Алгебра", 'title: НИС "Алгебра"'), "without quotes"),
         (("credits: 8", "credits: 8\ncolor: red"), "'color' was unexpected"),
         (("id: algebra", "id: calculus"), "file name"),
         (('url: "https://www.hse.ru/org/persons/229698931"', "url: hse.ru"), "url"),

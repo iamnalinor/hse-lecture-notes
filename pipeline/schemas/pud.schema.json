@@ -20,7 +20,9 @@
       "pattern": "^[a-z][a-z0-9-]*$"
     },
     "title": {
-      "$ref": "#/$defs/text"
+      "description": "As on the card; a research seminar gives only its topic, without quotes.",
+      "type": "string",
+      "pattern": "^[^\"«»]*\\S[^\"«»]*$"
     },
     "card": {
       "description": "Course card on hse.ru.",

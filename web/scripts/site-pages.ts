@@ -194,6 +194,7 @@ const pudPage = (entry: PudIndexEntry): SitePage => ({
     entry.title,
     "план учебной дисциплины",
     "формула оценки",
+    ...(entry.group === "nis" ? ["научно-исследовательский семинар", "НИС"] : []),
   ),
   name: `${entry.title}: план учебной дисциплины`,
   pdf: undefined,

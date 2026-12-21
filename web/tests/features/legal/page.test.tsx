@@ -20,11 +20,11 @@ const entry = (id: string, title: string, extra: object = {}) => ({
 const INDEX = PudIndexSchema.parse([
   entry("algebra", "Алгебра"),
   entry("pe", "Физическая культура", { credits: 0 }),
-  entry("nis-web", "Научно-исследовательский семинар «Веб-разработка»", {
+  entry("nis-web", "Веб-разработка", {
     group: "nis",
     modules: [3, 4],
   }),
-  entry("nis-ios", "Научно-исследовательский семинар «Разработка под iOS»", {
+  entry("nis-ios", "Разработка под iOS", {
     group: "nis",
     modules: [3, 4],
   }),

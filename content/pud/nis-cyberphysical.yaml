@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=../../pipeline/schemas/pud.schema.json
 id: nis-cyberphysical
-title: Научно-исследовательский семинар "Создание киберфизических систем"
+title: Создание киберфизических систем
 card: https://www.hse.ru/ba/se/courses/1163596147.html
 status: по выбору
 modules: [1, 3]

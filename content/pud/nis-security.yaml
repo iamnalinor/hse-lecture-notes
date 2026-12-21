@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=../../pipeline/schemas/pud.schema.json
 id: nis-security
-title: Научно-исследовательский семинар "Введение в кибербезопасность"
+title: Введение в кибербезопасность
 card: https://www.hse.ru/ba/se/courses/1163595993.html
 status: по выбору
 modules: [1, 3]

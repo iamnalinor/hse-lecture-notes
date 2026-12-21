@@ -15,7 +15,7 @@
 ```yaml
 # yaml-language-server: $schema=../../pipeline/schemas/pud.schema.json
 id: algebra                  # имя файла без .yaml; для курсов из program/curriculum-2026-y1.yaml — тот же id
-title: Алгебра               # как в карточке, без кавычек-ёлочек вокруг названия НИС
+title: Алгебра               # как в карточке; у НИС — только тема, без «Научно-исследовательский семинар» и кавычек
 card: https://www.hse.ru/ba/se/courses/1163594066.html
 status: обязательный         # или «по выбору»
 modules: [1, 4]              # первый и последний модуль из «Когда читается»

@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=../../pipeline/schemas/pud.schema.json
 id: nis-games
-title: Научно-исследовательский семинар "Основы разработки компьютерных игр"
+title: Основы разработки компьютерных игр
 card: https://www.hse.ru/ba/se/courses/1163596135.html
 status: по выбору
 modules: [1, 3]

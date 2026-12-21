@@ -282,6 +282,7 @@ export const Component = () => {
       heading={page.title}
       meta={
         <span className="flex flex-wrap gap-x-4 gap-y-1">
+          {page.group === "nis" && <span>Научно-исследовательский семинар</span>}
           <span>{modulesLabel(page.modules)}</span>
           {page.credits > 0 && <span>{credits(page.credits)}</span>}
           {page.status !== "обязательный" && <span>{page.status}</span>}

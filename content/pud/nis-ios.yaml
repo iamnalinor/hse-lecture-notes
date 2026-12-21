@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=../../pipeline/schemas/pud.schema.json
 id: nis-ios
-title: Научно-исследовательский семинар "Введение в iOS-разработку на SwiftUI"
+title: Введение в iOS-разработку на SwiftUI
 card: https://www.hse.ru/ba/se/courses/1163596064.html
 status: по выбору
 modules: [1, 3]

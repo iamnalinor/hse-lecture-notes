@@ -21,12 +21,6 @@ const H3 = "mt-8 mb-3 text-title3 font-bold tracking-tight text-ink";
 const ROW =
   "group flex min-h-11 flex-col gap-1 py-3.5 text-ink no-underline transition-colors hover:bg-wash/60 sm:flex-row sm:items-baseline sm:justify-between sm:gap-6 sm:px-2";
 
-/** «Научно-исследовательский семинар "Введение в веб-разработку"» → «Введение в веб-разработку». */
-const seminarName = (title: string): string =>
-  title
-    .replace(/^(?:НИС|Научно-исследовательский семинар)\s*/u, "")
-    .replace(/^[«"](.*)[»"]$/u, "$1");
-
 const CourseLink = ({ entry }: { readonly entry: PudIndexEntry }) => (
   <Link className={ROW} to={paths.pud(entry.id)}>
     <span className="text-body font-semibold text-ink group-hover:text-def">{entry.title}</span>
@@ -62,7 +56,7 @@ const Row = ({ row }: { readonly row: PudRow }) => {
         <ul className="mb-2 border-t border-rule/60 pl-4 sm:pl-6">
           {row.entries.map((entry) => (
             <li className="border-b border-rule/60 last:border-b-0" key={entry.id}>
-              <CourseLink entry={{ ...entry, title: seminarName(entry.title) }} />
+              <CourseLink entry={entry} />
             </li>
           ))}
         </ul>
