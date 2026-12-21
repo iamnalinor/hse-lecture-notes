@@ -91,7 +91,7 @@ export const splitTex = (text: string): readonly TexPart[] =>
         : { kind: "text", value: part },
     );
 
-/** Punctuation that stays on the line of the formula right before it (filters/notes.lua does the same). */
+/** Punctuation that stays on the line of the formula right before it (pipeline/filters/notes.lua does the same). */
 const GLUED_PUNCTUATION = /^[.,;:!?)»…]+/u;
 
 /** Splits off the punctuation that opens `text` and must not wrap away from a formula before it. */

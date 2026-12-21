@@ -51,7 +51,7 @@ const isStop = (element: Element): boolean =>
 /**
 The proof of a statement: the `div.nb-proof` (and the ones right after it) that follows the block,
 possibly after a few paragraphs; the next numbered block or heading means there is none.
-The linter checks the same rule for the ticket bank (`proof_after` in `scripts/lint.py`).
+The linter checks the same rule for the ticket bank (`proof_after` in `pipeline/notes_lint/prep.py`).
 */
 const proofOf = (element: Element): readonly Element[] => {
   let next = element.nextElementSibling;

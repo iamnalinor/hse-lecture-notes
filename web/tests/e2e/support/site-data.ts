@@ -1,21 +1,6 @@
 import type { Page } from "@playwright/test";
 
-export const siteData: Readonly<Record<string, unknown>> = {
-  "/data/courses.json": {
-    lectures: { algebra: [], calculus: [], discrete: [], aiya: [] },
-    preps: {},
-    programs: [],
-  },
-  "/data/index.json": {},
-  "/data/katex-macros.json": {},
-  "/data/search.json": [],
-  "/data/curriculum.json": {
-    title: "Учебный план",
-    categories: [],
-    disciplines: [],
-    module_spans: [],
-  },
-};
+import { siteData } from "../../../scripts/integrity/site-data.ts";
 
 /** Every content request is intercepted: E2E never depends on locally generated notes. */
 export const mockSiteData = async (page: Page, basePath = ""): Promise<void> => {

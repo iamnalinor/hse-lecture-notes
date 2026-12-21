@@ -1,4 +1,4 @@
-import { ipv4FromMapped, parseIpAddress } from "../ip-address";
+import { ipv4FromMapped, parseIpAddress } from "../http/ip-address";
 
 /** The one key shared by every request whose address cannot be parsed: limited together, never skipped. */
 export const UNKNOWN_NETWORK_KEY = "unknown";

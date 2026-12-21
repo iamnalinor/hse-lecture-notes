@@ -73,7 +73,8 @@ export function matchStudentCase(suggestion: string, question: string): string {
   const [first = "", second = ""] = Array.from(suggestion);
   const isLowercaseStudent =
     studentFirst !== studentFirst.toUpperCase() && studentFirst === studentFirst.toLowerCase();
-  const isAbbreviation = second !== "" && second === second.toUpperCase() && second !== second.toLowerCase();
+  const isAbbreviation =
+    second !== "" && second === second.toUpperCase() && second !== second.toLowerCase();
   return isLowercaseStudent && !isAbbreviation
     ? first.toLowerCase() + suggestion.slice(first.length)
     : suggestion;

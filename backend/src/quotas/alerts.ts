@@ -1,5 +1,5 @@
 import type { TrackedD1 } from "../db";
-import { sendOwnerAlert } from "../telegram-alerts";
+import { sendOwnerAlert } from "../ops/telegram-alerts";
 import type { ServicePolicy } from "../types";
 import type { AdmitRunParams, QuotaEvaluation } from "./types";
 

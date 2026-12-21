@@ -1,4 +1,4 @@
-import { PUBLIC_ERROR_MESSAGES } from "../public-error";
+import { PUBLIC_ERROR_MESSAGES } from "../http/public-error";
 
 /**
  * Public explanations use fixed strings; upstream payloads and internal exceptions stay private.

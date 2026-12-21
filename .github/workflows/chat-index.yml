@@ -54,7 +54,7 @@ jobs:
           bun run scripts/admin.ts init-db --remote
       - name: Sync the index
         timeout-minutes: 120
-        run: uv run python scripts/export_search_index.py --sync-remote
+        run: uv run python pipeline/export_search_index.py --sync-remote
       - name: Report stale chat search index
         if: failure()
         run: |

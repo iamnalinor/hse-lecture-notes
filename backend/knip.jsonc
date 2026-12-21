@@ -5,15 +5,9 @@
     "src/index.ts",
     "preview/src/index.ts",
     "scripts/*.ts",
-    "integration/*.mjs",
+    "tests/chat/workerd.mjs",
     "tests/ejudge-relay/workerd.ts",
     "*.config.ts"
   ],
-  "project": [
-    "src/**/*.ts",
-    "scripts/*.ts",
-    "tests/**/*.ts",
-    "preview/**/*.ts",
-    "integration/*.mjs"
-  ]
+  "project": ["src/**/*.ts", "scripts/*.ts", "tests/**/*.ts", "preview/**/*.ts"]
 }

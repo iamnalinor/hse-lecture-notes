@@ -31,7 +31,7 @@ yt-dlp --ignore-no-formats-error --extractor-args "youtube:player_client=web_emb
 ## Из .vtt в .txt
 
 ```bash
-uv run scripts/vtt_to_txt.py sources/<course>/<dir>
+uv run pipeline/vtt_to_txt.py sources/<course>/<dir>
 ```
 
 Каждый `lecNN.ru.vtt` превращается в `lecNN.txt` рядом: без тегов и повторов, блоки по ~30 с, в начале блока `[чч:мм:сс]`. `lecNN.txt` — главный источник для режима `lecture`.

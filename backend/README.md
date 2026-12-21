@@ -27,7 +27,7 @@ A successful response also sets the first-party cookie `hse_allowance=<allowance
 
 `/v1/messages` takes the account from the request, never from the allowance. A `send` frame states its `sessionToken`, a string or `null` for a guest, and the Worker reads the tier from the database then. The field is required: a frame without it comes from a page loaded before the site sent it and is refused with `client_update_required`; a session that no longer verifies answers `session_expired` and is never silently turned into a guest.
 
-Every consumer verifies an allowance with `verifyCaptchaAllowance` (`src/captcha-allowance.ts`), which accepts `typ: "captcha_allowance"` only; the chat also requires it to belong to the frame's browser. The eJudge relay reads it from the upgrade request with `readAllowanceCookie` (`src/allowance-cookie.ts`). The question limit is signed into no token: `question_too_long` carries the `maxQuestionChars` of the policy in force, and the site corrects the limit it cached with its allowance.
+Every consumer verifies an allowance with `verifyCaptchaAllowance` (`src/allowance/captcha.ts`), which accepts `typ: "captcha_allowance"` only; the chat also requires it to belong to the frame's browser. The eJudge relay reads it from the upgrade request with `readAllowanceCookie` (`src/allowance/cookie.ts`). The question limit is signed into no token: `question_too_long` carries the `maxQuestionChars` of the policy in force, and the site corrects the limit it cached with its allowance.
 
 A change to this contract is deployed backend first and then the site. A page opened before the deploy holds an allowance of the former type, which the Worker no longer verifies: its next question is refused with `allowance_expired`, the page asks for a new allowance and gets a `captcha_allowance`, and its next frame still carries no `sessionToken`, so the page is told to reload. One reload is all it takes: the session outlives the allowance, so no new login is needed.
 
@@ -38,13 +38,13 @@ Workers rate limit bindings (`ratelimits` in `wrangler.jsonc`) track requests pe
 - `POST /v1/allowance` returns JSON with `code: "rate_limited"`, `message`, and `retryAfterSec: 60`. It exposes `Retry-After` via `Access-Control-Expose-Headers`. The site also reads `retryAfterSec` from the body.
 - The eJudge WebSocket upgrade (`GET /v1/ejudge/ws/<host>:<port>`) returns an empty body when either the browser or network limit refuses it. This response omits `Access-Control-Expose-Headers`.
 
-| Binding            | Counts                                             | Limit        | Why                                                                                                              |
-| ------------------ | -------------------------------------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------- |
-| `ALLOWANCE_RATE_LIMIT_PER_NETWORK` | `POST /v1/allowance`, by network | 5 / minute | Applied before calling Turnstile. |
-| `RELAY_RATE_LIMIT_PER_BROWSER` | Relay connections, by `browserId` | 10 / minute | Bounds connections opened with one allowance. |
-| `RELAY_RATE_LIMIT_PER_NETWORK` | Relay connections, by network | 60 / minute | Bounds connections across browsers on one network. |
+| Binding                            | Counts                            | Limit       | Why                                                |
+| ---------------------------------- | --------------------------------- | ----------- | -------------------------------------------------- |
+| `ALLOWANCE_RATE_LIMIT_PER_NETWORK` | `POST /v1/allowance`, by network  | 5 / minute  | Applied before calling Turnstile.                  |
+| `RELAY_RATE_LIMIT_PER_BROWSER`     | Relay connections, by `browserId` | 10 / minute | Bounds connections opened with one allowance.      |
+| `RELAY_RATE_LIMIT_PER_NETWORK`     | Relay connections, by network     | 60 / minute | Bounds connections across browsers on one network. |
 
-`networkKey` (`src/rate-limit/network-key.ts`) groups requests by network: one IPv4 address (`v4:a.b.c.d`), one IPv6 `/48`, and an IPv4-mapped IPv6 address as the IPv4 address it carries. An address that cannot be parsed shares the key `unknown` and is limited together. The address is always the request's own `CF-Connecting-IP` (`clientIp` in `src/ip-address.ts`); `X-Forwarded-For` decides nothing. `checkWsLimits` (`src/rate-limit/ws-limits.ts`) applies the browser counter first, so one browser's refusal leaves the budget of everyone behind the same NAT untouched. To change a number, change `wrangler.jsonc`: its `namespace_id` is a positive integer unique in the account, and bindings that share one share counters.
+`networkKey` (`src/rate-limit/network-key.ts`) groups requests by network: one IPv4 address (`v4:a.b.c.d`), one IPv6 `/48`, and an IPv4-mapped IPv6 address as the IPv4 address it carries. An address that cannot be parsed shares the key `unknown` and is limited together. The address is always the request's own `CF-Connecting-IP` (`clientIp` in `src/http/ip-address.ts`); `X-Forwarded-For` decides nothing. `checkWsLimits` (`src/rate-limit/ws-limits.ts`) applies the browser counter first, so one browser's refusal leaves the budget of everyone behind the same NAT untouched. To change a number, change `wrangler.jsonc`: its `namespace_id` is a positive integer unique in the account, and bindings that share one share counters.
 
 ### eJudge WebSocket relay
 
@@ -188,7 +188,7 @@ bun test
 # Opt-in real API checks: one short answer and a two-round tool exchange.
 # Uses the key and optional OPENAI_BASE_URL from the ignored root .env.
 env -u OPENAI_API_KEY -u OPENAI_BASE_URL OPENAI_LIVE_TESTS=1 \
-  bun --env-file=../.env test tests/openai-live.test.ts
+  bun --env-file=../.env test tests/llm/openai-live.test.ts
 ```
 
 The command clears inherited key/base URL values before loading the file, because Bun preserves existing environment variables over `.env` values.
@@ -224,7 +224,7 @@ bunx wrangler vectorize create-metadata-index hse-course-blocks --property-name=
 bunx wrangler vectorize list-metadata-index hse-course-blocks
 ```
 
-After the metadata indexes are ready, apply D1 migrations and run `uv run python scripts/export_search_index.py --sync-remote` from the repository root. D1 and FTS cover the full corpus. The sync log reports how many blocks are intentionally full-text only in `fts_only_blocks` and how many eligible vectors exceed the budget in `vectorize_omitted`. To require semantic coverage of every eligible block, run `uv run python scripts/export_search_index.py --dry-run --fail-on-vectorize-overflow`. The exporter reconciles the dedicated Vectorize index against the highest-priority 4,800 block IDs and waits for each mutation to be processed. Run one sync at a time. If a run fails, rerun the same command. After a successful main-branch notes build, Pages and the Sync chat search index workflow run independently. A failed index sync can be rerun without republishing the notes. The sync uses the newest successful main build and shares a queued D1 writer lock with the Worker deployment.
+After the metadata indexes are ready, apply D1 migrations and run `uv run python pipeline/export_search_index.py --sync-remote` from the repository root. D1 and FTS cover the full corpus. The sync log reports how many blocks are intentionally full-text only in `fts_only_blocks` and how many eligible vectors exceed the budget in `vectorize_omitted`. To require semantic coverage of every eligible block, run `uv run python pipeline/export_search_index.py --dry-run --fail-on-vectorize-overflow`. The exporter reconciles the dedicated Vectorize index against the highest-priority 4,800 block IDs and waits for each mutation to be processed. Run one sync at a time. If a run fails, rerun the same command. After a successful main-branch notes build, Pages and the Sync chat search index workflow run independently. A failed index sync can be rerun without republishing the notes. The sync uses the newest successful main build and shares a queued D1 writer lock with the Worker deployment.
 
 ## Frontend verification cron
 

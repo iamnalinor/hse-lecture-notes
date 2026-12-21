@@ -5,7 +5,7 @@ on:
   pull_request:
   push:
     branches: [main]
-    paths: ["web/**", "backend/**", "scripts/**.ts", "tests/frontend-integrity/**", "scripts/tsconfig.json", "legal/title-format.json", ".github/workflows/web.yml", ".github/actions/setup-web/**", ".github/actions/setup-playwright/**"]
+    paths: ["web/**", "backend/**", "content/legal/title-format.json", ".github/workflows/web.yml", ".github/actions/setup-web/**", ".github/actions/setup-playwright/**"]
   workflow_dispatch:
 
 permissions:
@@ -41,7 +41,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-          WEB_PATHS: '^(web/|backend/|tests/frontend-integrity/|scripts/.*\.ts$|scripts/tsconfig\.json$|legal/title-format\.json$|\.github/workflows/web\.yml$|\.github/actions/setup-(web|playwright)/)'
+          WEB_PATHS: '^(web/|backend/|content/legal/title-format\.json$|\.github/workflows/web\.yml$|\.github/actions/setup-(web|playwright)/)'
         run: |
           set -euo pipefail
           if [[ "$EVENT" != pull_request ]]; then
@@ -80,7 +80,7 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ github.token }}
           GH_TOKEN: ${{ github.token }}
-        run: bun scripts/frontend-integrity/install-package.ts "$RUNNER_TEMP/better-judge.json" "$RUNNER_TEMP/better-judge.sigstore.jsonl"
+        run: bun web/scripts/integrity/install-package.ts "$RUNNER_TEMP/better-judge.json" "$RUNNER_TEMP/better-judge.sigstore.jsonl"
 
   checks:
     name: Web lint, tests, build
@@ -106,10 +106,7 @@ jobs:
           fi
 
       - run: bun run test
-      - name: Typecheck verification scripts
-        run: bun run tsc -p ../scripts/tsconfig.json
-      - run: bun test tests/frontend-integrity/
-        working-directory: .
+      - run: bun test tests/scripts/integrity/
       - run: bun run build
 
   e2e:
@@ -149,7 +146,7 @@ jobs:
         run: |
           mv dist "$RUNNER_TEMP/first-build"
           bun run build
-          bun ../scripts/frontend-integrity/serve-builds.ts "$RUNNER_TEMP/first-build" dist &
+          bun scripts/integrity/serve-builds.ts "$RUNNER_TEMP/first-build" dist &
           server=$!
           trap 'kill "$server"' EXIT
           bun run test:e2e -- contests-navigation.spec.ts -g 'two static deployments'

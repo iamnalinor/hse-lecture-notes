@@ -55,7 +55,7 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ github.token }}
           GH_TOKEN: ${{ github.token }}
-        run: bun scripts/frontend-integrity/install-package.ts "$RUNNER_TEMP/better-judge.json" "$RUNNER_TEMP/better-judge.sigstore.jsonl"
+        run: bun web/scripts/integrity/install-package.ts "$RUNNER_TEMP/better-judge.json" "$RUNNER_TEMP/better-judge.sigstore.jsonl"
 
       - uses: actions/download-artifact@v8
         with:
@@ -79,7 +79,7 @@ jobs:
         env:
           NOTES_RUN: ${{ github.run_id }}
           NOTES_SHA: ${{ github.sha }}
-        run: bun scripts/frontend-integrity/write-build-info.ts "$RUNNER_TEMP/build-info.json" "$RUNNER_TEMP/better-judge.json"
+        run: bun web/scripts/integrity/write-build-info.ts "$RUNNER_TEMP/build-info.json" "$RUNNER_TEMP/better-judge.json"
 
       - name: Build
         working-directory: web

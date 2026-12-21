@@ -1,4 +1,4 @@
-import { policyQuestionLimit } from "../auth";
+import { policyQuestionLimit } from "../auth/session";
 import { courseContextExists } from "../course-repo";
 import type { TrackedD1 } from "../db";
 import { MessageValidationError, messageError } from "./message-error";

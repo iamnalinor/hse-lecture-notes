@@ -57,6 +57,14 @@ const imageBase = process.env["PREVIEW_URL"];
 const git = (...args: string[]): string =>
   Bun.spawnSync(["git", ...args], { cwd: fileURLToPath(repo) }).stdout.toString();
 
+const CONTENT_DIRS = ["notes", "theory", "prep", "program", "legal", "extra"];
+
+const changedSource = (change: string) => {
+  const [status = "", from = "", to = from] = change.split("\t", 3);
+  const file = to.replace(/^content\//u, "");
+  // Old and new paths together let git pair the move into content/ as a rename; it is not an edit.
+  return status === "D" || (file === from && status.startsWith("R")) ? undefined : file;
+};
 /** First and last commit date of every Markdown source, from one `git log` over the content folders. */
 const gitDates = (): Map<string, SourceDates> => {
   const dates = new Map<string, SourceDates>();
@@ -67,21 +75,18 @@ const gitDates = (): Map<string, SourceDates> => {
   const log = git(
     "log",
     "--format=%x00%cI",
-    "--name-only",
+    "--name-status",
     "--",
-    "notes",
-    "theory",
-    "prep",
-    "program",
-    "legal",
-    "extra",
+    ...CONTENT_DIRS.flatMap((dir) => [`content/${dir}`, dir]),
   );
   // Newest commit first: the first date seen is the last change, the last one seen is the creation.
   for (const commit of log.split("\0").slice(1)) {
-    const [date = "", ...files] = commit.split("\n").filter((line) => line !== "");
+    const [date = "", ...changes] = commit.split("\n").filter((line) => line !== "");
+    const files = changes
+      .map((change) => changedSource(change))
+      .filter((file) => file !== undefined);
     for (const file of files) {
-      const known = dates.get(file);
-      dates.set(file, { created: date, modified: known?.modified ?? date });
+      dates.set(file, { created: date, modified: dates.get(file)?.modified ?? date });
     }
   }
   return dates;
@@ -269,7 +274,7 @@ const lectureNeighbours = (
 /** A page as Markdown: its source with front matter, or for a course page the list of its pages. */
 const markdownOf = async (page: SitePage, children: readonly SitePage[]): Promise<string> => {
   if (page.source !== undefined) {
-    return await Bun.file(new URL(page.source, repo)).text();
+    return await Bun.file(new URL(`content/${page.source}`, repo)).text();
   }
   return [
     `# ${page.name}`,

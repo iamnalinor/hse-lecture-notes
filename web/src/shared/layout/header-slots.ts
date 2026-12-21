@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-import { createListeners } from "#web/shared/lib/listeners.ts";
+import { createListeners } from "#web/shared/listeners.ts";
 
 /**
 Places in the header that the contests section fills: it renders into them from its own layout (a portal),

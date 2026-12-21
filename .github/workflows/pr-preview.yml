@@ -1,0 +1,192 @@
+name: Build notes
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  notes:
+    uses: ./.github/workflows/notes.yml
+
+  # Deploy PR assets as the Worker hse-preview-pr-<N> with the zone route
+  # hse-preview.nalinor.dev/pr-<N>/*. The route runs in front of the router's Custom Domain
+  # (backend/preview/), so existing files are served as static assets without a billed Worker
+  # invocation; only the runner sandbox and dynamic judge paths run the script. One preview domain
+  # can be allowlisted for Telegram Login, Turnstile, and the chat API. preview-cleanup.yml removes
+  # the route and the Worker when the PR closes. Fork PRs lack the Cloudflare credentials.
+  preview:
+    name: Site preview
+    needs: notes
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+      pull-requests: write
+    concurrency:
+      group: preview-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    env:
+      WORKER: hse-preview-pr-${{ github.event.pull_request.number }}
+      PREFIX: pr-${{ github.event.pull_request.number }}
+      SHA: ${{ github.event.pull_request.head.sha }}
+      PREVIEW_URL: https://hse-preview.nalinor.dev/pr-${{ github.event.pull_request.number }}/
+      HAS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+    steps:
+      - name: Skip without Cloudflare secrets
+        if: env.HAS_TOKEN != 'true'
+        run: echo "::notice::CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID are not set, skipping the preview"
+
+      # The job holds the preview-<N> lock shared with preview-cleanup.yml. A PR closed while the
+      # notes were building, or a rerun of an older commit, must not bring a removed preview back.
+      - name: Deploy only the current head of an open PR
+        if: env.HAS_TOKEN == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          read -r state head < <(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json state,headRefOid --jq '"\(.state) \(.headRefOid)"')
+          if [[ "$state" == OPEN && "$head" == "$SHA" ]]; then
+            echo "DEPLOY=true" >> "$GITHUB_ENV"
+          else
+            echo "::notice::PR #$PR is $state at $head, not open at $SHA: skipping the preview"
+          fi
+
+      - if: env.DEPLOY == 'true'
+        uses: actions/checkout@v7
+
+      - if: env.DEPLOY == 'true'
+        uses: ./.github/actions/setup-web
+
+      - if: env.DEPLOY == 'true'
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+
+      - if: env.DEPLOY == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: site-data
+          path: web/public/data
+
+      - if: env.DEPLOY == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: pdf
+          path: web/public/pdf
+
+      - name: Build the site like Pages does
+        if: env.DEPLOY == 'true'
+        working-directory: web
+        env:
+          BASE_PATH: /pr-${{ github.event.pull_request.number }}/
+        run: |
+          set -a; . ./deploy.env; set +a
+          find public/data -name index.html -delete
+          bun run scripts/validate-chat-config.ts
+          bun run build
+          # The route keeps the /pr-<N>/ prefix in the path, so the files live under it.
+          # Only dynamic judge paths and the runner sandbox need the Worker. The catalog and the login
+          # page are prerendered files: the asset layer serves them without a Worker invocation.
+          rm -rf .preview && mkdir -p ".preview/$PREFIX" && cp -R dist/. ".preview/$PREFIX/"
+          printf '/*\n  X-Robots-Tag: noindex\n  X-Preview-Build: %s\n' "$SHA" > .preview/_headers
+          cat > wrangler.jsonc <<JSON
+          {
+            "name": "$WORKER",
+            "main": "./scripts/preview-assets.ts",
+            "compatibility_date": "2026-10-01",
+            "workers_dev": false,
+            "preview_urls": false,
+            "routes": [{ "pattern": "hse-preview.nalinor.dev/$PREFIX/*", "zone_name": "nalinor.dev" }],
+            "vars": { "BASE_PATH": "/$PREFIX/" },
+            "assets": {
+              "binding": "ASSETS",
+              "directory": "./.preview",
+              "not_found_handling": "404-page",
+              "run_worker_first": [
+                "/$PREFIX/bj/runner/sandbox.html",
+                "/$PREFIX/ejudge/*",
+                "!/$PREFIX/ejudge/",
+                "!/$PREFIX/ejudge/index.html",
+                "!/$PREFIX/ejudge/login",
+                "!/$PREFIX/ejudge/login/",
+                "!/$PREFIX/ejudge/login/index.html"
+              ]
+            }
+          }
+          JSON
+
+      - name: Deploy the preview Worker
+        if: env.DEPLOY == 'true'
+        working-directory: web
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: bunx wrangler@4.149.0 deploy
+
+      - name: Smoke test
+        if: env.DEPLOY == 'true'
+        env:
+          URL: ${{ env.PREVIEW_URL }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          # Cloudflare distributes the new version asynchronously, so retry the full smoke check.
+          check() {
+            curl --fail --silent "${URL}data/courses.json" >/dev/null || { echo "no data/courses.json"; return 1; }
+            # The header comes from this build's _headers: the PR's own Worker answered, not the router.
+            local build
+            build=$(curl --fail --silent -o /dev/null -w '%header{x-preview-build}' "${URL}favicon.svg") || return 1
+            [[ "$build" == "$SHA" ]] || { echo "favicon.svg came from build '$build', not $SHA"; return 1; }
+            local shell="$RUNNER_TEMP/preview-shell.html" module mime
+            local sandbox="$RUNNER_TEMP/runner-sandbox.html" response="$RUNNER_TEMP/preview-response.html" status
+            status=$(curl --fail --silent -o "$sandbox" -w '%{http_code}' "${URL}bj/runner/sandbox.html") || return 1
+            [[ "$status" == 200 ]] && cmp -s "$sandbox" web/dist/bj/runner/sandbox.html || { echo "runner sandbox is missing, redirected, or differs from the build"; return 1; }
+            status=$(curl --silent -H 'Sec-Fetch-Mode: navigate' -o "$response" -w '%{http_code}' "${URL}ejudge/contests/2/problem/1?test=1") || return 1
+            [[ "$status" == 200 ]] && cmp -s "$response" web/dist/shell.html || { echo "dynamic judge link did not return the neutral shell"; return 1; }
+            status=$(curl --silent -H 'Sec-Fetch-Mode: navigate' -o "$response" -w '%{http_code}' "${URL}unknown-preview-smoke/") || return 1
+            [[ "$status" == 404 ]] && cmp -s "$response" web/dist/404.html || { echo "unknown lecture URL did not return the 404 page"; return 1; }
+            curl --fail --silent "${URL}" -o "$shell" || return 1
+            grep -q '<div id="root"' "$shell" || { echo "no app shell"; return 1; }
+            curl --fail --silent "${URL}algebra/theory/" | grep -q '<title>Алгебра: теория' || { echo "no theory page"; return 1; }
+            curl --fail --silent "${URL}algebra/theory/" | grep -F "<meta property=\"og:image\" content=\"${URL}og/algebra/theory.png\"" >/dev/null || { echo "no og:image on the theory page"; return 1; }
+            mime=$(curl --fail --silent -o /dev/null -w '%{content_type}' "${URL}og/algebra/theory.png") || return 1
+            [[ "${mime%%;*}" == image/png ]] || { echo "preview image returned $mime"; return 1; }
+            module=$(sed -nE "s@.*<script[^>]+src=\"(/pr-${PR}/assets/[a-zA-Z0-9_.-]+\.js)\"[^>]*>.*@\1@p" "$shell" | head -n1)
+            [[ -n "$module" ]] || { echo "no entry module in /pr-$PR/"; return 1; }
+            mime=$(curl --fail --silent -o /dev/null -w '%{content_type}' "${URL}${module#"/pr-$PR/"}") || return 1
+            [[ "${mime%%;*}" == text/javascript || "${mime%%;*}" == application/javascript ]] || { echo "entry module returned $mime"; return 1; }
+          }
+          for i in $(seq 18); do
+            check && exit 0
+            sleep 10
+          done
+          echo "::error::preview ${URL} failed the checks"
+          exit 1
+
+      - name: Add the preview link to the PR description
+        if: env.DEPLOY == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LINK: ${{ env.PREVIEW_URL }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          IMAGE="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$SHA/.github/assets/site-preview.svg"
+          python3 pipeline/update_pr_description.py "$PR" --preview "$LINK" "$IMAGE"
+
+      - if: env.HAS_TOKEN == 'true'
+        uses: ./.github/actions/setup-playwright
+
+      - name: Test preview entry frames, hydration, updates and content security policy
+        if: env.DEPLOY == 'true'
+        working-directory: web
+        env:
+          PLAYWRIGHT_BASE_URL: ${{ env.PREVIEW_URL }}
+        run: bun run test:e2e -- preview- hydration.spec csp.spec

@@ -32,10 +32,10 @@ jobs:
         run: uv run ty check
 
       - name: Lint notes
-        run: uv run scripts/lint.py
+        run: uv run pipeline/lint.py
 
       - name: Compile C code blocks
-        run: gcc --version | head -n1 && uv run scripts/check_c.py
+        run: gcc --version | head -n1 && uv run pipeline/check_c.py
 
       - name: Tests
         if: ${{ !cancelled() && steps.setup.outcome == 'success' && steps.bun.outcome == 'success' }}
@@ -73,7 +73,7 @@ jobs:
           restore-keys: notes-pdf-v1-
 
       - name: Build PDF and HTML
-        run: uv run scripts/build.py --strict
+        run: uv run pipeline/build.py --strict
 
       # Only main saves: a PR's cache is visible to that PR alone, every PR restores main's.
       - name: Save TikZ renders

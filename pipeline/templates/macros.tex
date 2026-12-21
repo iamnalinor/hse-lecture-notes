@@ -1,0 +1,21 @@
+% Keep one \newcommand or \renewcommand per line for the KaTeX export in pipeline/notes_build/common.py.
+% Use the optional [n] to specify the argument count.
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\Q}{\mathbb{Q}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\F}{\mathbb{F}}
+\newcommand{\Id}{\operatorname{Id}}
+\newcommand{\sgn}{\operatorname{sgn}}
+\newcommand{\rk}{\operatorname{rk}}
+\newcommand{\tr}{\operatorname{tr}}
+\newcommand{\Mat}{\operatorname{M}}
+\newcommand{\eps}{\varepsilon}
+% Row-operation labels center a sans-serif Roman numeral between two rules.
+% Match the height in \rwv so the rules align for letters and numerals.
+\newcommand{\rw}[1]{\overline{\underline{\kern0.07em\mathsf{#1}\kern0.07em}}}
+\newcommand{\rwv}[1]{\overline{\underline{\kern0.07em #1\vphantom{\mathsf{I}}\kern0.07em}}}
+\renewcommand{\le}{\leqslant}
+\renewcommand{\ge}{\geqslant}
+\renewcommand{\leq}{\leqslant}
+\renewcommand{\geq}{\geqslant}

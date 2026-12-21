@@ -5,8 +5,6 @@ import pytest
 
 import build_chat_suggestions as bcs
 
-ROOT = Path(__file__).resolve().parent.parent
-
 
 def _write(directory: Path, name: str, text: str) -> None:
     (directory / name).write_text(text, encoding="utf-8")
@@ -77,9 +75,9 @@ def test_unknown_course_rejected(repo: Path) -> None:
 
 
 def test_repository_json_is_up_to_date() -> None:
-    expected = bcs.collect(ROOT)
+    expected = bcs.collect()
     actual = json.loads(bcs.OUTPUT_PATH.read_text(encoding="utf-8"))
-    assert actual == expected, "uv run scripts/build_chat_suggestions.py"
+    assert actual == expected, "uv run pipeline/build_chat_suggestions.py"
     assert "@home" in expected and "algebra" in expected
 
 

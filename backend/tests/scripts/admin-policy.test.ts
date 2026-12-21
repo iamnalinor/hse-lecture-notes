@@ -1,0 +1,79 @@
+import { expect, test } from "bun:test";
+
+import defaults from "../../policy.json";
+import {
+  validatePolicy,
+  validatePolicyPatch,
+  withoutRetiredFields,
+} from "../../scripts/admin-policy";
+import { SqliteD1Shim } from "../support/d1";
+
+test("policy accepts published routes and rejects invalid counters, ratios and rate cards", () => {
+  expect(() => validatePolicy(defaults)).not.toThrow();
+  for (const mutate of [
+    (p: typeof defaults) => {
+      p.buckets.high.model = "unknown";
+    },
+    (p: typeof defaults) => {
+      p.buckets.low.pricingVersion = 42;
+    },
+    (p: typeof defaults) => {
+      p.buckets.high.limits.student = 2.5;
+    },
+    (p: typeof defaults) => {
+      p.budgets.weeklyWarnRatio = 1.01;
+    },
+  ]) {
+    const policy = structuredClone(defaults);
+    mutate(policy);
+    expect(() => validatePolicy(policy)).toThrow();
+  }
+});
+
+test("generation may run for 90 seconds with a separate finalization window", () => {
+  expect(defaults.maxRunDurationMs).toBe(90_000);
+  expect(defaults.staleRunTimeoutMs).toBe(105_000);
+  expect(() => validatePolicy({ ...defaults, staleRunTimeoutMs: 75_000 })).toThrow();
+});
+
+test("existing installations update only the old timeout defaults", async () => {
+  const sql = await Bun.file(
+    new URL("../../migrations/0003_run_timeouts.sql", import.meta.url),
+  ).text();
+  const db = new SqliteD1Shim();
+  const change = db.sqlite.query("UPDATE service_config SET value_json=? WHERE key='policy'");
+  const read = db.sqlite.query<{ value_json: string }, []>(
+    "SELECT value_json FROM service_config WHERE key='policy'",
+  );
+  for (const [max, stale, nextMax, nextStale] of [
+    [60000, 75000, 90000, 105000],
+    [70000, 85000, 70000, 85000],
+  ] as const) {
+    const policy = {
+      ...defaults,
+      maxQuestionChars: 1873,
+      maxRunDurationMs: max,
+      staleRunTimeoutMs: stale,
+    };
+    change.run(JSON.stringify(policy));
+    db.sqlite.exec(sql);
+    db.sqlite.exec(sql);
+    expect(JSON.parse(read.get()!.value_json)).toEqual({
+      ...policy,
+      maxRunDurationMs: nextMax,
+      staleRunTimeoutMs: nextStale,
+    });
+  }
+});
+
+test("a stored policy with the retired message limit validates once the field is dropped", () => {
+  const stored = { ...defaults, maxHistoryMessages: 15 };
+  expect(() => validatePolicy(stored)).toThrow("Unknown policy field policy.maxHistoryMessages");
+  expect(() => validatePolicy(withoutRetiredFields(stored))).not.toThrow();
+});
+
+test("the automatic search is switched by an optional boolean in the policy", () => {
+  expect(() => validatePolicyPatch({ autoSearch: true })).not.toThrow();
+  expect(() => validatePolicy({ ...defaults, autoSearch: false })).not.toThrow();
+  expect(() => validatePolicyPatch({ autoSearch: "yes" })).toThrow();
+});

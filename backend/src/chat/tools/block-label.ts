@@ -1,6 +1,6 @@
 /**
 A block without a title of its own gets a placeholder in the index, `problem (13_dec04_sets)`
-(scripts/search_corpus.py). It tells the model nothing its `ref` and kind do not, so tool output
+(pipeline/search_index/corpus.py). It tells the model nothing its `ref` and kind do not, so tool output
 leaves it out, and the student sees the kind and the document instead.
 */
 type Named = { readonly block_kind: string; readonly doc_id: string; readonly title: string };

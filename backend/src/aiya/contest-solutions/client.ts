@@ -1,7 +1,7 @@
 import type { FetchLike } from "../../types";
 import type { Group, GroupRequest, HomeworkSource, SourceFailure } from "../source";
 
-import { readBoundedText } from "../../request-json";
+import { readBoundedText } from "../../http/request-json";
 import { parsePage, UnknownStatus } from "./page";
 
 function retryDelay(value: null | string): number {

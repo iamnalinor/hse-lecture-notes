@@ -19,7 +19,7 @@
     "lint:knip": "knip --no-progress",
     "lint:dup": "jscpd",
     "lint:arch": "depcruise src scripts sw tests --config .dependency-cruiser.mjs",
-    "typecheck": "tsc -p tsconfig.json && tsc -p src/tsconfig.json && tsc -p scripts/tsconfig.json && tsc -p sw/tsconfig.json && tsc -p tests/tsconfig.json && tsc -p tests/e2e/tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p src/tsconfig.json && tsc -p scripts && tsc -p sw/tsconfig.json && tsc -p tests/tsconfig.json && tsc -p tests/e2e/tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest",
     "prepare": "cd .. && lefthook install",

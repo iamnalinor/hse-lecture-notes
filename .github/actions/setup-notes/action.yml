@@ -1,7 +1,7 @@
 name: Setup notes toolchain
-description: Install uv, the Python dependencies and the pinned TinyTeX (cached by scripts/setup.sh), and put TeX on PATH.
+description: Install uv, the Python dependencies and the pinned TinyTeX (cached by pipeline/setup.sh), and put TeX on PATH.
 
-# Check out the repository before this action: it runs scripts/setup.sh from the checkout.
+# Check out the repository before this action: it runs pipeline/setup.sh from the checkout.
 runs:
   using: composite
   steps:
@@ -12,10 +12,10 @@ runs:
     - uses: actions/cache@v6
       with:
         path: ~/.TinyTeX
-        key: tinytex-${{ runner.os }}-${{ hashFiles('scripts/setup.sh') }}
+        key: tinytex-${{ runner.os }}-${{ hashFiles('pipeline/setup.sh') }}
 
     - name: Install TeX and dependencies
       shell: bash
       run: |
-        ./scripts/setup.sh
+        ./pipeline/setup.sh
         echo "$HOME/.TinyTeX/bin/x86_64-linux" >> "$GITHUB_PATH"

@@ -5,7 +5,7 @@
 ## Чат: проверки после выпуска
 
 - **Вход.** Проверить вход из гостевого чата в Safari и срок жизни настоящего токена (`exp - iat`). На превью — повтор вопроса после освобождения лимита и однократную отправку «Не отправлено» после входа.
-- **CI.** Первый прогон `chat-index` на main: «Sync chat search index» и Pages идут независимо, синхронизация и деплой Worker ждут общую очередь `cloudflare-d1`. `IndexSync` (`scripts/search_cloudflare.py`) на настоящем Cloudflare еще не запускался, только на фейке и `--dry-run`.
+- **CI.** Первый прогон `chat-index` на main: «Sync chat search index» и Pages идут независимо, синхронизация и деплой Worker ждут общую очередь `cloudflare-d1`. `IndexSync` (`pipeline/search_index/cloudflare.py`) на настоящем Cloudflare еще не запускался, только на фейке и `--dry-run`.
 - **Подсказка ответа.** Правило `chat-v4` (подсказка только из последнего ответа модели) не проверено на живой модели: после первых ответов посмотреть в D1, нет ли подсказки в тексте ответа.
 - **Кэш промпта (`prompt_cache_key`, 30.11.2026).** До правки первый раунд нового треда ни разу не попадал в кэш (D1, 24–26.11), хотя префикс у всех одинаковый. Эффект ключа не измерен. Проверить в D1: `cached_tokens` у первого раунда новых тредов до 30.11 и после деплоя. Если по-прежнему ноль — ключ ничего не дает, убрать (`CHAT_PROMPT_CACHE_KEY`, `backend/src/chat/agent/round.ts`).
 - **Скорость.** Повторить мобильный PageSpeed (прошлый замер 74/100).
@@ -18,14 +18,14 @@
 ## Код (после PR 45)
 
 - **Backend, линтер.** Конфиги есть (`backend/biome.json`, `eslint.config.ts`, `knip.jsonc`, `bun run lint`), но ESLint дает около 2 250 нарушений, и в CI и lefthook линтер не подключен. Решение владельца 26.11.2026: правила размера (complexity, max-statements, max-params, max-lines) отключить временным списком файлов в `eslint.config.ts` с причиной «до рефакторинга», остальное чинить по-настоящему; потом подключить в `backend.yml` и `lefthook.yml`, как в web.
-- **Backend, структура.** 26.11.2026 разбиты `quotas.ts` → `quotas/`, `chat/tools.ts` → `chat/tools/` + `course-repo.ts`, `executeAgentRun` → `chat/agent/`, прокси, SSE-парсер, `postMessage`, архиватор. Осталось: SQL inline в `auth.ts` (≈ 470 строк), `chat/history.ts`, `chat/thread-route.ts`, `account-tiers.ts`, `telegram-alerts.ts`, `codex-auth.ts` — вынести в репозитории по таблицам. Эталон — `bun test` и `integration/chat-workerd.mjs`.
+- **Backend, структура.** 26.11.2026 разбиты `quotas.ts` → `quotas/`, `chat/tools.ts` → `chat/tools/` + `course-repo.ts`, `executeAgentRun` → `chat/agent/`, прокси, SSE-парсер, `postMessage`, архиватор. Осталось: SQL inline в `auth.ts` (≈ 470 строк), `chat/history.ts`, `chat/thread-route.ts`, `account-tiers.ts`, `telegram-alerts.ts`, `codex-auth.ts` — вынести в репозитории по таблицам. Эталон — `bun test` и `backend/tests/chat/workerd.mjs`.
 - **Web, чат: панель из оболочки загрузки.** `ShellFallback` (`web/src/app/app-shell.tsx`) монтирует свой `LazyChat`, пока данные страницы грузятся дольше 300 мс. Когда страница смонтировалась, эта панель размонтируется: черновик сохраняется (модульное хранилище), а открытая панель, активный тред и идущий ответ теряются. Найдено ревью 30.11.2026, редкий случай. Чинить — поднять чат выше оболочки и страницы или переносить открытость и тред, как черновики. Проверка — e2e с задержкой данных страницы.
 - **Web, чат** (отложено владельцем 26.11.2026, без команды не делать). `src/styles/chat.css` и `src/shared/chat/` — мертвые правила и дубли; проверка — скриншоты до и после.
 
 ## Конспекты
 
 - **Этап 6** (качество: разделить склеенные задачи, итоги, доказательства, разрезанные звонком) — отложен владельцем 22.11.2026, без команды не начинать. Потом этап 8 — итоговое ревью удобства.
-- **Р33, сомнительные случаи** (30.11.2026; явные случаи всех курсов уже разбиты на пункты, решение владельца — сомнительные отложить). Блоки, где несколько вопросов, но это может быть и один вопрос с шагами: решить по каждому, делить ли на (а), (б). Проверка — `uv run scripts/lint.py` и `build.py --strict` по курсу.
+- **Р33, сомнительные случаи** (30.11.2026; явные случаи всех курсов уже разбиты на пункты, решение владельца — сомнительные отложить). Блоки, где несколько вопросов, но это может быть и один вопрос с шагами: решить по каждому, делить ли на (а), (б). Проверка — `uv run pipeline/lint.py` и `build.py --strict` по курсу.
   - алгебра: `prob:` lec03:slau-free, reverse; lec06:cramer-param; lec07:dependence-param, rank-one, add-row; lec08:columns-param, kc-param; lec09:param-square; lec11:fourth-roots, roots-arg; lec12:multiplicity, integer-roots, known-root, x6, vieta-param; lec14:plane-two-vectors, general-to-param, coplanar-lines; lec15:fractions; `ex:` lec06:product-inverse, lec11:product, lec12:x4-plus-4, decompose, lec13:cross, lec14:three-points; prep exam1: 692, 543, 557, 629 (строки на 30.11), kr1: 170, 707, 809, th-minor;
   - матан: lec14:parametric, lec10:piecewise, lec05:sup-sequence, lec07:x2-25, sqrt-def, lec08:composite-conditions, lec11:arc-identity, lec12:critical, lec17:recurrence, lec02:squares-bounded; prep colloq1 268, 867, kr2 132, 269, 280;
   - дискра: lec15:union-union, lec01:taut-simple, satisfiable, lec02:domain, lec06:divides, congruence, transfer, lec07:two-squares, primes-4k3, lec08:coprime, distributive, shift, gcd-product, lec09:totient, lec12:cubes63, lec13:powerset, lec17:four-finite, lec19:indicators, lec25:dense-connected; prep kr2:count, kr1:psi-q;
@@ -48,8 +48,8 @@
 
 ## Подготовка к КР и экзаменам
 
-Схема — «список билетов и что знать к каждому» (`context/prompts/prep.md`). Даты не угадывать: есть в ПУД (`program/<course>.md`, `context/courses/<course>.md`) — ставить, нет — не ставить. Новые страницы без даты — неактивные (на странице курса, без плитки на главной).
+Схема — «список билетов и что знать к каждому» (`context/prompts/prep.md`). Даты не угадывать: есть в ПУД (`content/program/<course>.md`, `context/courses/<course>.md`) — ставить, нет — не ставить. Новые страницы без даты — неактивные (на странице курса, без плитки на главной).
 
-- **`prep/calculus/colloq1.md`** — переделать в список билетов по официальной программе (18 пунктов) до экзамена 21.12 (пересдача коллоквиума). На 15 задач из «## Задачи» ссылается банк `colloq1-bank.yaml` — перенести их в `# Задачи` или в `answer` банка, банк не сломать.
+- **`content/prep/calculus/colloq1.md`** — переделать в список билетов по официальной программе (18 пунктов) до экзамена 21.12 (пересдача коллоквиума). На 15 задач из «## Задачи» ссылается банк `colloq1-bank.yaml` — перенести их в `# Задачи` или в `answer` банка, банк не сломать.
 - **АиАЯ** — страницы по мере объявления КР и экзамена.
 - **Линтер.** Когда старые страницы переделаны — требовать новую схему (`# Билеты` / `# Задачи`, у билета `ref=`-формулировка и `rem:<prep>:proof-…`) и проверять покрытие: каждое утверждение с доказательством из лекций события есть в каком-то билете.

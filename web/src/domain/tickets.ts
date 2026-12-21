@@ -1,7 +1,7 @@
 import type { TicketBank, TicketQuestion, TicketRef } from "./schemas.ts";
 
 /**
-A random ticket from the bank of a preparation page (`prep/<course>/<prep>-bank.yaml`): its parts go
+A random ticket from the bank of a preparation page (`content/prep/<course>/<prep>-bank.yaml`): its parts go
 in the order of `ticket`, each with `count` questions of its kind. Questions of one ticket come from
 different topics while the bank allows it; otherwise any unused question of the kind is taken.
 */

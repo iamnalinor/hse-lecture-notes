@@ -20,8 +20,8 @@ dev = [
 [tool.ruff]
 line-length = 110
 target-version = "py313"
-# Treat the scripts directory as first-party, even when build/ exists.
-src = [".", "scripts"]
+# Treat the pipeline directory as first-party, even when build/ exists.
+src = [".", "pipeline"]
 
 [tool.ruff.lint]
 select = [
@@ -48,14 +48,14 @@ max-statements = 60
 max-returns = 8
 
 [tool.ty.src]
-include = ["scripts", "tests"]
+include = ["pipeline", "tests"]
 
 [tool.ty.environment]
-# Resolve build.py in scripts/ ahead of the generated build/ directory.
-extra-paths = ["scripts", "web/scripts/og"]
+# Resolve build.py in pipeline/ ahead of the generated build/ directory.
+extra-paths = ["pipeline", "web/scripts/og"]
 
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # Test modules import pipeline scripts by name, as the scripts import each other.
-pythonpath = ["scripts", "web/scripts/og"]
+pythonpath = ["pipeline", "web/scripts/og"]

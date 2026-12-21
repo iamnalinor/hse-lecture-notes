@@ -5,7 +5,7 @@ import { playRound } from "./agent/round";
 import { applyInterruption, settleRun } from "./agent/settle";
 import { createTurnState, type AgentLoopParams, type RoundContext } from "./agent/state";
 import { METADATA_PROMPT, SYSTEM_PROMPT } from "./system-prompt";
-import { AgentToolRunner } from "./tools";
+import { AgentToolRunner } from "./tools/runner";
 import { insertAutoSearch, logAutoSearchOutcome } from "./auto-search";
 
 /**

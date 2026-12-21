@@ -57,7 +57,7 @@ export type SitePage = Crumb & {
   readonly image: OgImageId;
   /** `pdf/algebra_theory.pdf`. */
   readonly pdf: string | undefined;
-  /** Path of the Markdown source in the repository: `notes/algebra/01_sep03_matrices.md`. */
+  /** Path of the Markdown source under `content/`: `notes/algebra/01_sep03_matrices.md`. */
   readonly source: string | undefined;
   /**
   What goes into `<title>`: by default `name`. A lecture's `name` carries the course and the
@@ -328,9 +328,9 @@ export const llmsTxt = (summary: string, sections: readonly LlmsSection[]): stri
     "",
     "Сайт — одностраничное приложение; HTML каждой страницы содержит и её текст (формулы — LaTeX), но точнее всего Markdown:",
     "добавь `.md` к адресу любой страницы без последнего слеша (`/algebra/theory/` → `/algebra/theory.md`). Исходники:",
-    `весь репозиторий — ${REPO_URL}, конспекты лекций — \`notes/<курс>/<week_id>.md\`, теория курса — \`theory/<курс>.md\`,`,
-    "план учебной дисциплины — `program/<курс>.md`, подготовка к контрольным и коллоквиумам — `prep/<курс>/<id>.md`,",
-    "другие конспекты — `extra/<курс>/<week_id>.md`.",
+    `весь репозиторий — ${REPO_URL}, конспекты лекций — \`content/notes/<курс>/<week_id>.md\`, теория курса — \`content/theory/<курс>.md\`,`,
+    "план учебной дисциплины — `content/program/<курс>.md`, подготовка к контрольным и коллоквиумам — `content/prep/<курс>/<id>.md`,",
+    "другие конспекты — `content/extra/<курс>/<week_id>.md`.",
     "Формулы — LaTeX, блоки (определения, теоремы, задачи) — fenced divs Pandoc с метками вида `{#thm:lec04:laplace}`.",
     ...sections.flatMap(({ pages, title }) => [
       "",

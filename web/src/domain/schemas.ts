@@ -1,9 +1,9 @@
 import { z } from "zod";
 
-import titleFormat from "../../../legal/title-format.json" with { type: "json" };
+import titleFormat from "../../../content/legal/title-format.json" with { type: "json" };
 import { addDays } from "./dates.ts";
 
-/** The build (`scripts/build.py`) writes snake_case JSON; the schemas expose camelCase. */
+/** The build (`pipeline/build.py`) writes snake_case JSON; the schemas expose camelCase. */
 
 const LectureEntrySchema = z
   .object({
@@ -18,7 +18,7 @@ const LectureEntrySchema = z
 export type LectureEntry = z.infer<typeof LectureEntrySchema>;
 
 /**
-A page that prepares for a test, a colloquium or a quiz (`prep/<course>/krN.md`, `colloqN.md`,
+A page that prepares for a test, a colloquium or a quiz (`content/prep/<course>/krN.md`, `colloqN.md`,
 `quiz_<slug>.md`): `id` is `kr1`, `colloq1`, `quiz_o_symbols`…, `quizNumber` and `topic` — the number and topic
 of a quiz (front matter `quiz_number`, `quiz_topic`, only quizzes have them), `date` is the test day (for a colloquium — the first day of its window),
 `activeUntil` — the last day the test is shown as upcoming (front matter `active_until`, the test day
@@ -27,7 +27,7 @@ by default), `dateIsWindow` — show `date–activeUntil` as a range even for a 
 A prep without `date` (an event not announced yet) has none of the three days: see `undatedPreps`.
 `bank` — the page has a ticket bank (`bank.json`, see `TicketBankSchema`) and shows the ticket generator.
 */
-/** Default accent lead before the event day; the build uses the same (`HIGHLIGHT_DAYS` in `scripts/notes_build/site_data.py`). */
+/** Default accent lead before the event day; the build uses the same (`HIGHLIGHT_DAYS` in `pipeline/notes_build/site_data.py`). */
 const HIGHLIGHT_DAYS = 14;
 
 const PrepEntrySchema = z
@@ -86,7 +86,7 @@ const LegalGroupSchema = z.object({
 });
 
 // Only older build artifacts need title formatting when read.
-// eslint-disable-next-line security/detect-non-literal-regexp -- the pattern is checked into legal/title-format.json
+// eslint-disable-next-line security/detect-non-literal-regexp -- the pattern is checked into content/legal/title-format.json
 const legalTitlePattern = new RegExp(titleFormat.pattern, "giu");
 const LegalTitleSchema = z.union([
   z.object({ title: z.string() }),
@@ -224,7 +224,7 @@ export type SearchEntry = z.infer<typeof SearchEntrySchema>;
 export const SearchIndexSchema = z.array(SearchEntrySchema);
 
 /**
-`<course>/<prep>/bank.json` (from `prep/<course>/<prep>-bank.yaml`): the ticket format, topic titles
+`<course>/<prep>/bank.json` (from `content/prep/<course>/<prep>-bank.yaml`): the ticket format, topic titles
 (sections `sec:<prep>:<topic>` of the page) and the questions. `text` and `answer` are HTML fragments
 (formulas as `span.math`, references as `a.ref`); `refs` are the blocks that answer the question and
 the document each lives in (a lecture `week_id` or the prep page itself).
