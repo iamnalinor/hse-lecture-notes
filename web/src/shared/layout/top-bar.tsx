@@ -1,8 +1,7 @@
 import type { ReactNode } from "react";
 
-import { Link, NavLink } from "react-router";
+import { Link } from "react-router";
 
-import { LEGAL_CRUMB } from "#web/domain/legal.ts";
 import { paths } from "#web/domain/paths.ts";
 import { ChatToggleButton } from "#web/shared/chat/panel/toggle-button.tsx";
 import { HeaderSearch } from "#web/shared/search/header-search.tsx";
@@ -10,6 +9,7 @@ import { HeaderSearch } from "#web/shared/search/header-search.tsx";
 import { BjEntryMark, BjMark, BjWordmark, SiteMark } from "./bj-brand.tsx";
 import { ContestEntryLink } from "./contest-entry-link.tsx";
 import { CoursesMenu } from "./courses-menu.tsx";
+import { DocsMenu } from "./docs-menu.tsx";
 import { headerSlotRef, useIsHeaderContestOpen } from "./header-slots.ts";
 import { ThemeToggle } from "./theme-toggle.tsx";
 import { useHeaderMode, useIsHeld } from "./use-header-mode.ts";
@@ -19,13 +19,10 @@ const NOTES_ROW =
 const CONTESTS_ROW =
   "relative grid min-h-13 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2 sm:min-h-15 sm:gap-x-4 sm:px-6 @3xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] @5xl:gap-x-6";
 
-const NAV_LINK =
-  "hit-44 relative flex min-h-10 min-w-10 items-center justify-center rounded-md text-subhead whitespace-nowrap text-muted no-underline transition-colors hover:text-ink focus-visible:-outline-offset-2 aria-[current=page]:bg-wash aria-[current=page]:font-semibold aria-[current=page]:text-ink @3xl:px-3";
-
 const SiteLink = ({ isCompact }: { readonly isCompact: boolean }) => (
   <Link
     aria-label={isCompact ? "Конспекты ПИ ФКН" : undefined}
-    className={`hit-44 relative flex shrink-0 items-center gap-2.5 text-subhead font-bold tracking-[0.01em] text-ink no-underline${isCompact ? " transition-opacity hover:opacity-75" : ""}`}
+    className="hit-44 relative flex shrink-0 items-center gap-2.5 text-subhead font-bold tracking-[0.01em] text-ink no-underline transition-opacity hover:opacity-75"
     title={isCompact ? "Конспекты ПИ ФКН" : undefined}
     to={paths.home()}
   >
@@ -49,9 +46,7 @@ const NotesNav = () => (
     data-morph="nav"
   >
     <CoursesMenu />
-    <NavLink className={NAV_LINK} title={LEGAL_CRUMB} to={paths.legal()}>
-      {LEGAL_CRUMB}
-    </NavLink>
+    <DocsMenu />
   </nav>
 );
 
