@@ -97,6 +97,19 @@ const When = ({
   readonly item: { date?: string | undefined; when?: string | undefined };
 }) => (item.date === undefined ? (item.when ?? "") : dayMonth(item.date));
 
+const Blocking = ({
+  item,
+}: {
+  readonly item: { blocking: boolean; threshold?: number | undefined };
+}) =>
+  item.blocking && (
+    <span className="block text-footnote text-muted">
+      {item.threshold === undefined
+        ? "блокирующий"
+        : `блокирующий, порог ${formatWeight(item.threshold)}`}
+    </span>
+  );
+
 const ElementRows = ({ element }: { readonly element: PudElement }) => {
   const isNested = element.parts.length > 0;
   return (
@@ -104,7 +117,7 @@ const ElementRows = ({ element }: { readonly element: PudElement }) => {
       <tr className={isNested ? "" : "border-b border-rule"}>
         <td className="py-3 pr-4">
           <span className="block text-ink">{element.name}</span>
-          {element.blocking && <span className="block text-footnote text-muted">блокирующий</span>}
+          <Blocking item={element} />
         </td>
         <td className="py-3 pr-4 text-muted">
           <When item={element} />
@@ -120,11 +133,11 @@ const ElementRows = ({ element }: { readonly element: PudElement }) => {
               ? "border-b border-rule"
               : "border-b border-dashed border-rule/60"
           }
-          key={part.name}
+          key={`${String(at)}-${part.name}`}
         >
           <td className="px-4 py-2">
             <span className="block text-ink">{part.name}</span>
-            {part.blocking && <span className="block text-footnote text-muted">блокирующий</span>}
+            <Blocking item={part} />
           </td>
           <td className="py-2 pr-4 text-muted">
             <When item={part} />
@@ -273,7 +286,7 @@ export const Component = () => {
       actions={
         <a className={BUTTON_SECONDARY} href={page.card} rel="noreferrer" target="_blank">
           <ArrowUpRightIcon size={16} />
-          ПУД на hse.ru
+          Карточка курса на hse.ru
         </a>
       }
       aside={<DocToc caption={page.title} toc={toc} />}

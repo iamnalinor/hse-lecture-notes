@@ -188,6 +188,21 @@
         },
         "blocking": {
           "type": "boolean"
+        },
+        "threshold": {
+          "$ref": "#/$defs/threshold"
+        }
+      },
+      "dependentSchemas": {
+        "threshold": {
+          "required": [
+            "blocking"
+          ],
+          "properties": {
+            "blocking": {
+              "const": true
+            }
+          }
         }
       }
     },
@@ -214,12 +229,27 @@
         "blocking": {
           "type": "boolean"
         },
+        "threshold": {
+          "$ref": "#/$defs/threshold"
+        },
         "parts": {
           "description": "Works averaged into one term. Without weights the term weight is split evenly.",
           "type": "array",
           "minItems": 2,
           "items": {
             "$ref": "#/$defs/part"
+          }
+        }
+      },
+      "dependentSchemas": {
+        "threshold": {
+          "required": [
+            "blocking"
+          ],
+          "properties": {
+            "blocking": {
+              "const": true
+            }
           }
         }
       }
@@ -249,6 +279,12 @@
           }
         }
       }
+    },
+    "threshold": {
+      "description": "Share of the maximum score a blocking work needs: 0.35 when the syllabus does not say.",
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 1
     }
   }
 }

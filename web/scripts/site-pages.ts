@@ -185,9 +185,12 @@ export const coursePages = (
 const pudPage = (entry: PudIndexEntry): SitePage => ({
   cover: { note: PUD_TITLE, title: entry.title },
   crumbs: [{ name: LEGAL_CRUMB, route: LEGAL_SCOPE }],
-  description: `${entry.title}: как считается оценка, элементы контроля и их веса, содержание курса.${
-    entry.summary === undefined ? "" : ` ${entry.summary}`
-  }`,
+  description: [
+    `${entry.title}: ${entry.hasGrading ? "как считается оценка, элементы контроля и их веса, содержание курса" : "кредиты, модули и преподаватели"}.`,
+    entry.summary,
+  ]
+    .filter((part) => part !== undefined)
+    .join(" "),
   image: "site",
   keywords: pageKeywords(
     `ПУД ${entry.title}`,

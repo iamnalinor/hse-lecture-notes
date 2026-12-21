@@ -83,8 +83,8 @@ def main() -> int:
         except curriculum.CurriculumError as e:
             rep.err(curriculum.FILE.as_posix(), str(e))
 
-    if not wanted:
-        for path in sorted((paths.src / pud.DIR).glob("*.yaml")):
+    for path in sorted((paths.src / pud.DIR).glob("*.yaml")):
+        if not wanted or path.resolve() in wanted:
             try:
                 pud.load(path)
             except pud.PudError as e:

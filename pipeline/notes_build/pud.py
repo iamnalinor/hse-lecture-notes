@@ -15,6 +15,7 @@ from schemas import check
 
 DIR = Path("pud")
 SCHEMA = "pud"
+THRESHOLD = 0.35
 EPS = 1e-9
 
 
@@ -78,13 +79,16 @@ def validate(data: object, file_name: str) -> list[str]:
 
 
 def _normalize(data: dict) -> dict:
-    """Fill the weights of evenly split parts."""
+    """Fill the weights of evenly split parts and the default blocking threshold."""
     for stage in data.get("grading", []):
         for el in stage["elements"]:
-            parts = el.get("parts")
+            parts = el.get("parts", [])
             if parts and "weight" not in parts[0]:
                 for p in parts:
                     p["weight"] = round(el["weight"] / len(parts), 6)
+            for item in (el, *parts):
+                if item.get("blocking"):
+                    item.setdefault("threshold", THRESHOLD)
     return data
 
 

@@ -8,7 +8,7 @@ Lecture notes for HSE Faculty of Computer Science, Software Engineering (ПИ Ф
 - rules and per-course context: `context/` (`context/courses/<course>.md` is the source of truth for plan, sources and status of a course);
 - lecture notes: `content/notes/<course>/<week_id>.md`; notes outside the course catalog (no link from the catalog or home page): `content/extra/<course>/<week_id>.md`; course theory: `content/theory/<course>.md`;
 - KR and colloquium preparation: `content/prep/<course>/krN.md`, `colloqN.md` (ticket bank: `colloqN-bank.yaml`);
-- course program page (ПУД): `content/program/<course>.md`;
+- course program page (ПУД): `content/program/<course>.md`; syllabus data for the «Документы» section: `content/pud/<id>.yaml` (`context/prompts/pud.md`);
 - pipeline: `pipeline/filters/notes.lua` (numbering, blocks, references), `pipeline/templates/` (LaTeX style, templates, macros), `pipeline/` (build, lint); CI: `.github/workflows/notes.yml` shared by PR previews and Pages deployments.
 
 `build/`, `.cache/` and `sources/` are not committed.

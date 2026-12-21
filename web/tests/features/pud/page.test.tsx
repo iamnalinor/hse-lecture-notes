@@ -29,7 +29,7 @@ const PAGE = PudPageSchema.parse({
       notes: ["Итог округляется до целого."],
     },
     {
-      elements: [{ blocking: true, name: "Экзамен", weight: 1 }],
+      elements: [{ blocking: true, name: "Экзамен", threshold: 0.35, weight: 1 }],
       modules: [3, 4],
     },
   ],
@@ -97,7 +97,7 @@ describe("syllabus page", () => {
   it("switches to the other modules and marks a blocking element", () => {
     renderPage("/programs/algebra/?modules=1-2");
     fireEvent.click(screen.getByRole("button", { name: "Модули 3–4" }));
-    expect(rows()).toEqual(["Экзаменблокирующий100\u{A0}%"]);
+    expect(rows()).toEqual(["Экзаменблокирующий, порог 35\u{A0}%100\u{A0}%"]);
   });
 
   it("lists every teacher and links the ones with a page", () => {

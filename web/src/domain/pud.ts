@@ -24,6 +24,7 @@ export const PudIndexSchema = z.array(PudIndexEntrySchema);
 const ItemFields = {
   blocking: z.boolean().default(false),
   date: z.string().optional(),
+  threshold: z.number().optional(),
   name: z.string(),
   weight: z.number(),
   when: z.string().optional(),

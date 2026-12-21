@@ -55,6 +55,14 @@ def test_explicit_part_weights_must_add_up():
     assert any("parts add up to 0.2, not 0.12" in e for e in errors_of(text))
 
 
+def test_blocking_threshold_defaults_to_35_percent():
+    elements = load_text(MINIMAL)["grading"][0]["elements"]
+    assert elements[2]["threshold"] == 0.35
+    assert "threshold" not in elements[0]
+    text = MINIMAL.replace("blocking: true }", "blocking: true, threshold: 0.4 }")
+    assert load_text(text)["grading"][0]["elements"][2]["threshold"] == 0.4
+
+
 def test_weights_above_one_are_allowed():
     assert errors_of(MINIMAL.replace("weight: 0.61", "weight: 0.71")) == []
 
@@ -75,6 +83,8 @@ def test_weights_above_one_are_allowed():
         (("title: Алгебра", 'title: НИС "Алгебра"'), "without quotes"),
         (("credits: 8", "credits: 8\ncolor: red"), "'color' was unexpected"),
         (("id: algebra", "id: calculus"), "file name"),
+        (("weight: 0.27,", "weight: 0.27, threshold: 0.4,"), "'blocking' is a required property"),
+        (("blocking: true }", "blocking: true, threshold: 35 }"), "threshold"),
         (('url: "https://www.hse.ru/org/persons/229698931"', "url: hse.ru"), "url"),
     ],
 )
@@ -131,5 +141,12 @@ def test_build_writes_index_and_pages(demo: Path):
 def test_lint_reports_bad_file(demo: Path):
     put(demo, MINIMAL.replace("weight: 0.27", "weight: 0"))
     res = lint(demo)
+    assert res.returncode == 1
+    assert "pud/algebra.yaml" in res.stdout
+
+
+def test_lint_checks_a_syllabus_passed_alone(demo: Path):
+    put(demo, MINIMAL.replace("weight: 0.27", "weight: 0"))
+    res = lint(demo, str(demo / pud.DIR / "algebra.yaml"))
     assert res.returncode == 1
     assert "pud/algebra.yaml" in res.stdout
