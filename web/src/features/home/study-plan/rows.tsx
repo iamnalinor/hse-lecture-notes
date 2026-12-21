@@ -13,8 +13,7 @@ import {
   MODULES,
 } from "#web/domain/curriculum.ts";
 import { plural } from "#web/domain/text.ts";
-
-import { barBorder, categoryColor, runBackground } from "./style.ts";
+import { barBorder, categoryColor, runBackground } from "#web/shared/ui/category-color.ts";
 
 export type PlanScale = {
   readonly current: number | undefined;

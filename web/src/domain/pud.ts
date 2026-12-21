@@ -144,6 +144,24 @@ export const pudBlocks = (
 /** `0.105` → `0{,}105`: decimal commas in TeX without the space TeX puts after a comma. */
 const texDecimals = (tex: string): string => tex.replaceAll(/(\d)\.(\d)/gu, "$1{,}$2");
 
+/** The sum of the weights; it may exceed 1, extra credit is allowed. */
+export const totalWeight = (stage: PudStage): number =>
+  stage.elements.reduce((sum, element) => sum + element.weight, 0);
+
+/** The category of the study plan a syllabus belongs to; the research seminars share one discipline. */
+export const pudCategory = (page: PudPage, curriculum: Curriculum | undefined): string => {
+  const id = page.group === "nis" ? NIS_ID : page.id;
+  return curriculum?.disciplines.find((row) => row.id === id)?.category ?? OTHER;
+};
+
+const LONG_NAME = 24;
+
+/** An element's name in TeX; a long one may break between its words, a line of a phone is shorter than it. */
+const texName = (name: string): string => {
+  const words = name.length > LONG_NAME ? name.split(" ") : [name];
+  return words.map((word) => String.raw`\text{${word}}`).join(String.raw`\ \allowbreak`);
+};
+
 /** The formulas of a stage: the written ones, or the weighted sum of its elements. */
 export const stageFormulas = (stage: PudStage): readonly PudFormula[] => {
   const formulas =
@@ -153,7 +171,7 @@ export const stageFormulas = (stage: PudStage): readonly PudFormula[] => {
           {
             label: "Итог",
             tex: stage.elements
-              .map((element) => String.raw`${String(element.weight)}\,\text{${element.name}}`)
+              .map((element) => String.raw`${String(element.weight)}\,${texName(element.name)}`)
               .join(" + "),
           },
         ];

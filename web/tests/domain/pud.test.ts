@@ -9,6 +9,7 @@ import {
   PudIndexSchema,
   PudPageSchema,
   stageFormulas,
+  totalWeight,
   whenSpan,
 } from "#web/domain/pud.ts";
 
@@ -55,6 +56,18 @@ describe("pud", () => {
     expect(stageFormulas(stage)).toEqual([
       { label: "С экзаменом", tex: String.raw`0{,}105\,\text{КР-1} + 0{,}7\,\text{Экзамен}` },
     ]);
+  });
+
+  it("lets only a long name break between its words in a formula", () => {
+    const elements = [
+      { blocking: false, name: "Доп. листки", parts: [], weight: 0.4 },
+      { blocking: false, name: "Самостоятельная работа дома", parts: [], weight: 0.7 },
+    ];
+    const stage = { elements, formulas: [], modules: [1, 2] as [number, number], notes: [] };
+    expect(totalWeight(stage)).toBeCloseTo(1.1);
+    expect(stageFormulas(stage)[0]?.tex).toBe(
+      String.raw`0{,}4\,\text{Доп. листки} + 0{,}7\,\text{Самостоятельная}\ \allowbreak\text{работа}\ \allowbreak\text{дома}`,
+    );
   });
 
   it("reads a page with split weights", () => {

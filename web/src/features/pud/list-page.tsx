@@ -2,45 +2,16 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "react-router";
 
 import { curriculumQuery, pudIndexQuery } from "#web/api/queries.ts";
-import { MODULES } from "#web/domain/curriculum.ts";
 import { paths } from "#web/domain/paths.ts";
-import {
-  type ModuleSpan,
-  PUD_TITLE,
-  type PudBlock,
-  pudBlocks,
-  type PudIndexEntry,
-} from "#web/domain/pud.ts";
+import { PUD_TITLE, type PudBlock, pudBlocks, type PudIndexEntry } from "#web/domain/pud.ts";
 import { plural } from "#web/domain/text.ts";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
 import { ChevronIcon } from "#web/shared/ui/icons.tsx";
 
-import { credits } from "./parts.tsx";
+import { credits, ModuleChips } from "./parts.tsx";
 
 const BOX = "border-y border-ink/80";
 const ROW = "flex min-h-16 items-center gap-4 py-3 sm:px-2";
-const CHIP =
-  "inline-flex h-6 min-w-7 items-center justify-center rounded-[5px] text-footnote font-semibold tabular-nums sm:min-w-8";
-
-/** Chips of the four modules, ejudge-style: the course's modules solid blue with their number, the rest blank grey. */
-const ModuleChips = ({ modules }: { readonly modules: ModuleSpan }) => (
-  <span
-    aria-label={`Модули ${String(modules[0])}–${String(modules[1])}`}
-    className="flex shrink-0 gap-[3px]"
-    role="img"
-  >
-    {MODULES.map((module) =>
-      module >= modules[0] && module <= modules[1] ? (
-        <span className={`${CHIP} bg-def text-paper`} key={module}>
-          {String(module)}
-        </span>
-      ) : (
-        <span className={`${CHIP} bg-rule/60`} key={module} />
-      ),
-    )}
-  </span>
-);
-
 const metaOf = (entry: PudIndexEntry): string =>
   [
     entry.credits > 0 ? credits(entry.credits) : "без кредитов",

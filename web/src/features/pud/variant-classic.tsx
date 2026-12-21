@@ -1,7 +1,5 @@
 import { useSearchParams } from "react-router";
 
-import type { TocItem } from "#web/domain/schemas.ts";
-
 import { dayMonth } from "#web/domain/dates.ts";
 import {
   currentStage,
@@ -13,8 +11,6 @@ import {
   stageKey,
 } from "#web/domain/pud.ts";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY } from "#web/shared/ui/button.ts";
-import { DocToc } from "#web/shared/ui/toc/document.tsx";
-import { TocSheet } from "#web/shared/ui/toc/sheet.tsx";
 import { useToday } from "#web/shared/ui/today.ts";
 
 import { Formulas } from "./formulas.tsx";
@@ -22,13 +18,6 @@ import { Content, Rules } from "./sections.tsx";
 
 const H2 = "mt-14 mb-4 scroll-mt-6 text-title2 font-bold tracking-tight text-ink";
 const H3 = "mt-8 mb-2 text-title3 font-semibold text-ink";
-
-const tocOf = (page: PudPage): TocItem[] => [
-  { id: "about", level: 1, text: "О курсе" },
-  ...(page.grading.length > 0 ? [{ id: "grading", level: 1, text: "Оценка" }] : []),
-  ...(page.rules.length > 0 ? [{ id: "rules", level: 1, text: "Как сдавать" }] : []),
-  ...(page.sections.length > 0 ? [{ id: "content", level: 1, text: "Содержание" }] : []),
-];
 
 const About = ({ page }: { readonly page: PudPage }) => {
   const rows = [
@@ -222,10 +211,6 @@ const Grading = ({ page }: { readonly page: PudPage }) => {
   );
 };
 
-export const ClassicAside = ({ page }: { readonly page: PudPage }) => (
-  <DocToc caption={page.title} toc={tocOf(page)} />
-);
-
 /** Variant D, the first design: a table of the stage picked by its modules, the formulas under it. */
 export const ClassicBody = ({ page }: { readonly page: PudPage }) => (
   <>
@@ -233,6 +218,5 @@ export const ClassicBody = ({ page }: { readonly page: PudPage }) => (
     {page.grading.length > 0 && <Grading page={page} />}
     {page.rules.length > 0 && <Rules page={page} />}
     {page.sections.length > 0 && <Content page={page} />}
-    <TocSheet caption={page.title} toc={tocOf(page)} />
   </>
 );

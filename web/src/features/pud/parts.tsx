@@ -1,12 +1,39 @@
 import type { ReactNode } from "react";
 
-import { formatWeight, type PudFormula, type PudPage } from "#web/domain/pud.ts";
+import type { TocItem } from "#web/domain/schemas.ts";
+
+import { MODULES } from "#web/domain/curriculum.ts";
+import { formatWeight, type ModuleSpan, type PudFormula, type PudPage } from "#web/domain/pud.ts";
 import { plural } from "#web/domain/text.ts";
 import { TexMath } from "#web/shared/reader/tex-math.tsx";
 import { PlusMinusIcon } from "#web/shared/ui/icons.tsx";
+import { DocToc } from "#web/shared/ui/toc/document.tsx";
+import { TocSheet } from "#web/shared/ui/toc/sheet.tsx";
 
 export const credits = (n: number): string =>
   `${String(n)} ${plural(n, ["кредит", "кредита", "кредитов"])}`;
+
+const CHIP =
+  "inline-flex h-6 min-w-7 items-center justify-center rounded-[5px] text-footnote font-semibold tabular-nums sm:min-w-8";
+
+/** Chips of the four modules, ejudge-style: the course's modules solid blue with their number, the rest blank grey. */
+export const ModuleChips = ({ modules }: { readonly modules: ModuleSpan }) => (
+  <span
+    aria-label={`Модули ${String(modules[0])}–${String(modules[1])}`}
+    className="flex shrink-0 gap-[3px]"
+    role="img"
+  >
+    {MODULES.map((module) =>
+      module >= modules[0] && module <= modules[1] ? (
+        <span className={`${CHIP} bg-def text-paper`} key={module}>
+          {String(module)}
+        </span>
+      ) : (
+        <span className={`${CHIP} bg-rule/60`} key={module} />
+      ),
+    )}
+  </span>
+);
 
 type Blockable = { blocking: boolean; threshold?: number | undefined };
 
@@ -146,3 +173,18 @@ export const NoteList = ({ notes }: { readonly notes: readonly string[] }) =>
       ))}
     </ul>
   );
+
+const tocOf = (page: PudPage): TocItem[] => [
+  { id: "about", level: 1, text: "О курсе" },
+  ...(page.grading.length > 0 ? [{ id: "grading", level: 1, text: "Оценка" }] : []),
+  ...(page.rules.length > 0 ? [{ id: "rules", level: 1, text: "Как сдавать" }] : []),
+  ...(page.sections.length > 0 ? [{ id: "content", level: 1, text: "Содержание" }] : []),
+];
+
+export const PudAside = ({ page }: { readonly page: PudPage }) => (
+  <DocToc caption={page.title} toc={tocOf(page)} />
+);
+
+export const PudTocSheet = ({ page }: { readonly page: PudPage }) => (
+  <TocSheet caption={page.title} toc={tocOf(page)} />
+);

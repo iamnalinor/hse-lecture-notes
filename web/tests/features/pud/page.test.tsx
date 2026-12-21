@@ -83,9 +83,30 @@ const rows = () =>
     .slice(1)
     .map((row) => row.textContent);
 
+/** Rows of the weights: the name with its details and the percent. */
+const weights = (stage: string) => {
+  const [list] = within(screen.getByRole("region", { name: stage })).getAllByRole("list");
+  return [...(list?.children ?? [])].map((row) => row.textContent);
+};
+
 describe("syllabus page", () => {
+  it("shows the weights of every stage at once, with parts, dates and thresholds", () => {
+    renderPage("/programs/algebra/");
+    expect(weights("Модули 1–2")).toEqual([
+      "КР-1модуль 127\u{A0}%",
+      "ИДЗ12\u{A0}%",
+      "ИДЗ-1модуль 16\u{A0}%",
+      "ИДЗ-225 дек6\u{A0}%",
+      "Экзамен61\u{A0}%",
+    ]);
+    expect(weights("Модули 3–4")).toEqual(["Экзаменблокирующий, порог 35\u{A0}%100\u{A0}%"]);
+    expect(screen.getByText("Автомат")).toBeInTheDocument();
+    expect(screen.getByText("Если КР-1 не ниже 8, экзамен можно не сдавать.")).toBeInTheDocument();
+    expect(screen.queryByText(/Веса в сумме/u)).toBeNull();
+  });
+
   it("shows the stage from the address with weights in percent and the parts of a term", () => {
-    renderPage("/programs/algebra/?modules=1-2");
+    renderPage("/programs/algebra/?v=d&modules=1-2");
     expect(screen.getByRole("heading", { level: 1, name: "Алгебра" })).toBeInTheDocument();
     expect(rows()).toEqual([
       "КР-1модуль 127\u{A0}%",
@@ -104,7 +125,7 @@ describe("syllabus page", () => {
   });
 
   it("switches to the other modules and marks a blocking element", () => {
-    renderPage("/programs/algebra/?modules=1-2");
+    renderPage("/programs/algebra/?v=d&modules=1-2");
     fireEvent.click(screen.getByRole("button", { name: "Модули 3–4" }));
     expect(rows()).toEqual(["Экзаменблокирующий, порог 35\u{A0}%100\u{A0}%"]);
   });
