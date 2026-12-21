@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../pipeline/schemas/chat-suggestions.schema.json
 course:
   - "Почему матан начинается с логики и индукции, а не с производных?"
   - "Как не путать предел последовательности, предел функции и непрерывность?"

@@ -19,6 +19,8 @@ from typing import Any
 import pypandoc
 import yaml
 
+from notes_build.legal import load_legal_manifest
+
 from .stemmer import tokenize_and_stem
 
 VECTORIZE_FREE_MAX_VECTORS = 4800  # hard Free cap is 4882 @ 1024 dim (5M stored dimensions)
@@ -420,10 +422,7 @@ def _clean_legal_text(text: str) -> str:
 
 
 def _discover_legal_files(root: Path) -> list[tuple[Path, dict[str, Any], int]]:
-    manifest_path = root / "legal" / "manifest.yaml"
-    if not manifest_path.exists():
-        return []
-    manifest = yaml.safe_load(manifest_path.read_text(encoding="utf-8")) or {}
+    manifest = load_legal_manifest(root)
     found: list[tuple[Path, dict[str, Any], int]] = []
     for order_idx, entry in enumerate(manifest.get("documents", []), start=1):
         slug = str(entry["slug"])

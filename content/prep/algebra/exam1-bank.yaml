@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../../pipeline/schemas/ticket-bank.schema.json
 about: Тренировочные билеты к экзамену с примерными задачами.
 
 ticket:

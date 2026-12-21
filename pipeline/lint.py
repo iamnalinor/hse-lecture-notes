@@ -77,7 +77,7 @@ def main() -> int:
                 rep.err(p.relative_to(paths.src).as_posix(), f"ticket bank without page {page.name}")
 
     plan = paths.src / curriculum.FILE
-    if not wanted and plan.exists():
+    if plan.exists() and (not wanted or plan.resolve() in wanted):
         try:
             curriculum.export(plan)
         except curriculum.CurriculumError as e:

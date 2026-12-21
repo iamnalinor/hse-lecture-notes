@@ -168,7 +168,7 @@ def test_parse_hse_page_active_and_expired() -> None:
 
 
 def test_committed_legal_docs_match_lock_and_have_unique_anchors() -> None:
-    manifest = yaml.safe_load(sync_legal.MANIFEST_PATH.read_text(encoding="utf-8"))
+    manifest = sync_legal.load_manifest()
     lock = json.loads(sync_legal.LOCK_PATH.read_text(encoding="utf-8"))
     docs = manifest["documents"]
     assert len(docs) == 12
@@ -505,7 +505,8 @@ def test_legal_title_is_normalized_at_sync_and_shared_by_both_indexes(tmp_path: 
     legal.mkdir()
     path = legal / "transfer.md"
     path.write_text(sync_legal.build_legal_markdown(entry, page, converted, []), encoding="utf-8")
-    (legal / "manifest.yaml").write_text(yaml.safe_dump({"documents": [entry]}), encoding="utf-8")
+    manifest = {"groups": [{"id": "study", "title": "Учеба"}], "documents": [entry]}
+    (legal / "manifest.yaml").write_text(yaml.safe_dump(manifest, allow_unicode=True), encoding="utf-8")
     lock = sync_legal._lock_record(entry, page, "hash", {})
     sync_legal.save_lock({"documents": {"transfer": lock}}, legal / "lock.json")
 

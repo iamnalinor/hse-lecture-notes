@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../pipeline/schemas/chat-suggestions.schema.json
 course:
   - "Зачем в алгебре так много определителей, если есть метод Гаусса?"
   - "Кажется, СЛАУ, ранг и определитель — три отдельные темы. Как они связаны?"

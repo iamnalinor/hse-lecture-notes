@@ -118,7 +118,7 @@ def bank_site_data(paths: BuildPaths, doc: Doc, meta: dict, page_dir: Path, path
     own = meta.get("labels") or []
     bank = ticket_bank.load(path)
     labels = ticket_bank.Labels(notes, {e["id"]: e["type"] for e in own})
-    errors, _ = ticket_bank.check_schema(bank, doc.week_id, labels)
+    errors, _ = ticket_bank.check(bank, doc.week_id, labels)
     if errors:
         raise ticket_bank.BankError("; ".join(errors))
     ast = ticket_bank.snippet_ast(ticket_bank.snippets_markdown(bank), MARKDOWN)

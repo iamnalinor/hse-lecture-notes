@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../../pipeline/schemas/ticket-bank.schema.json
 # Банк вопросов генератора вариантов к КР-2 по матанализу (сайт: /calculus/kr2, раздел «Генератор вариантов»).
 # Формат — context/markup.md §11, «Банк билетов». В PDF банк не попадает.
 #

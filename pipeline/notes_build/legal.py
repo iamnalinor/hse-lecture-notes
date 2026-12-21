@@ -13,11 +13,13 @@ from typing import Any
 
 import yaml
 
-from .common import COURSE_DOCS, PREP_IDS, BuildPaths, Doc, read_front_matter, run_pandoc
+from schemas.check import load_yaml, validate
+
+from .common import COURSE_DOCS, PREP_IDS, BuildError, BuildPaths, Doc, read_front_matter, run_pandoc
 from .html import write_preview
 
 LEGAL_SCOPE = "legal"
-_SLUG_RE = re.compile(r"^[a-z][a-z0-9_]*$")
+MANIFEST = f"{LEGAL_SCOPE}/manifest.yaml"
 _RESERVED_SLUGS = {*COURSE_DOCS, *PREP_IDS, "glossary", "registry"}
 _ANCHOR_RE = re.compile(r"\{#([a-zA-Z0-9_]+)\b|::: \{\.(?:clause|legal-table) #([a-zA-Z0-9_]+)\b")
 
@@ -44,11 +46,41 @@ def _contextual_links(html: str, slug: str) -> str:
     return html
 
 
+def manifest_errors(data: object) -> list[str]:
+    """Errors of the manifest: its shape (legal-manifest.schema.json), then the links between entries."""
+    errors = validate("legal-manifest", data)
+    if errors:
+        return errors
+    assert isinstance(data, dict)
+    group_ids = [g["id"] for g in data["groups"]]
+    errors += [
+        f"groups: duplicate id {i!r}" for i in sorted({i for i in group_ids if group_ids.count(i) > 1})
+    ]
+    seen: set[str] = set()
+    for entry in data["documents"]:
+        slug = entry["slug"]
+        if slug in _RESERVED_SLUGS:
+            errors.append(f"slug {slug!r} collides with a reserved route segment")
+        if slug in seen:
+            errors.append(f"duplicate slug {slug!r}")
+        seen.add(slug)
+        if entry["group"] not in group_ids:
+            errors.append(f"{slug}: unknown group {entry['group']!r}")
+    return errors
+
+
 def load_legal_manifest(src: Path) -> dict[str, Any]:
-    path = src / LEGAL_SCOPE / "manifest.yaml"
-    if not path.exists():
+    """The checked manifest; raises BuildError naming the file when it is invalid."""
+    if not (src / MANIFEST).exists():
         return {"groups": [], "documents": []}
-    return yaml.safe_load(path.read_text(encoding="utf-8")) or {"groups": [], "documents": []}
+    try:
+        data = load_yaml((src / MANIFEST).read_text(encoding="utf-8"))
+    except yaml.YAMLError as e:
+        raise BuildError(f"{MANIFEST}: not readable as YAML: {e}") from e
+    if errors := manifest_errors(data):
+        raise BuildError(f"{MANIFEST}: " + "; ".join(errors))
+    assert isinstance(data, dict)
+    return data
 
 
 def load_legal_lock(src: Path) -> dict[str, Any]:
@@ -142,32 +174,30 @@ def legal_catalog_data(src: Path) -> dict[str, Any]:
 
 
 def lint_legal(src: Path, rep: Any, wanted: set[Path] | None = None) -> None:
-    """Validate legal/ manifest, lockfile, slug hygiene, and anchor uniqueness."""
-    manifest_path = src / LEGAL_SCOPE / "manifest.yaml"
+    """Validate legal/ manifest, lockfile, and anchor and footnote hygiene of the synced documents."""
+    manifest_path = src / MANIFEST
     if not manifest_path.exists():
         return
-    manifest = load_legal_manifest(src)
+    legal_dir = (src / LEGAL_SCOPE).resolve()
+    if wanted and not any(p.is_relative_to(legal_dir) for p in wanted):
+        return
+    try:
+        data = load_yaml(manifest_path.read_text(encoding="utf-8"))
+    except yaml.YAMLError as e:
+        rep.err(MANIFEST, f"not readable as YAML: {e}")
+        return
+    if errors := manifest_errors(data):
+        for e in errors:
+            rep.err(MANIFEST, e)
+        return
+    assert isinstance(data, dict)
     lock_docs: dict[str, Any] = load_legal_lock(src).get("documents", {})
-    group_ids = {g["id"] for g in manifest.get("groups", [])}
-    seen_slugs: set[str] = set()
-    for entry in manifest.get("documents", []):
-        slug = str(entry.get("slug") or "")
+    for entry in data["documents"]:
+        slug = entry["slug"]
         md_path = src / LEGAL_SCOPE / f"{slug}.md"
         if wanted and md_path.resolve() not in wanted and manifest_path.resolve() not in wanted:
             continue
         rel = f"{LEGAL_SCOPE}/{slug}.md"
-        if not _SLUG_RE.fullmatch(slug):
-            rep.err("legal/manifest.yaml", f"invalid slug {slug!r} (use lowercase snake_case)")
-        if slug in _RESERVED_SLUGS:
-            rep.err("legal/manifest.yaml", f"slug {slug!r} collides with a reserved route segment")
-        if slug in seen_slugs:
-            rep.err("legal/manifest.yaml", f"duplicate slug {slug!r}")
-        seen_slugs.add(slug)
-        if entry.get("group") not in group_ids:
-            rep.err("legal/manifest.yaml", f"{slug}: unknown group {entry.get('group')!r}")
-        for key in ("short_title", "url"):
-            if not isinstance(entry.get(key), str) or not entry[key].strip():
-                rep.err("legal/manifest.yaml", f"{slug}: {key} must be a non-empty string")
         if not md_path.exists():
             rep.err(rel, "missing synced Markdown file (run pipeline/sync_legal.py --update)")
             continue

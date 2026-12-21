@@ -119,7 +119,7 @@ def test_build_without_plan_has_no_file(demo: Path):
         (
             "hours: [24, 0, 0, 0], attestations: [1]",
             "hours: [24, 0, 0], attestations: [1]",
-            "4 non-negative",
+            "disciplines[5].hours: [24, 0, 0] is too short",
         ),
         (
             "hours: [24, 0, 0, 0], attestations: [1]",
@@ -190,12 +190,13 @@ def test_weeks_ignore_break_days_outside_the_teaching_days():
         (
             [{"module": 1, "from": "2026-09-01", "study_to": "2026-09-14", "to": "2026-09-20"}],
             "no",
-            "breaks is a list",
+            "breaks: 'no' is not of type 'array'",
         ),
     ],
 )
 def test_span_and_break_errors(spans, breaks, expected):
-    errors = curriculum.check_spans({"module_spans": spans, "breaks": breaks})
+    data = {**curriculum.load(PLAN), "module_spans": spans, "breaks": breaks}
+    errors = curriculum.validate(data)
     assert any(expected in e for e in errors), errors
 
 

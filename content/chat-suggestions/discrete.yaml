@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../pipeline/schemas/chat-suggestions.schema.json
 course:
   - "Логика, индукция и теория чисел кажутся тремя разными курсами. Что их связывает?"
   - "Почему доказательства в дискре такие формальные?"

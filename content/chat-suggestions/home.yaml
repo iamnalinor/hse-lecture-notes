@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../pipeline/schemas/chat-suggestions.schema.json
 questions:
   - "В каких курсах есть блокирующий экзамен или КР? Боюсь вылететь из-за одного провала"
   - "Четыре курса сразу, вдумчиво всё не выучить. Как делить время?"

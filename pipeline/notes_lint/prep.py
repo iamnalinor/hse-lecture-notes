@@ -366,7 +366,7 @@ def lint_bank(
         return
     own_types = {i: TYPE_OF_PREFIX[i.split(":")[0]] for i in own if PREP_LABEL_RE.match(i)}
     course_labels = labels.get(course, {})
-    errors, warnings = ticket_bank.check_schema(bank, exam, ticket_bank.Labels(course_labels, own_types))
+    errors, warnings = ticket_bank.check(bank, exam, ticket_bank.Labels(course_labels, own_types))
     for e in errors:
         rep.err(rel, e)
     for w in warnings:

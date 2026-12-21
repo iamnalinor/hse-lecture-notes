@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../pipeline/schemas/legal-manifest.schema.json
 groups:
   - id: study
     title: Учеба и оценивание

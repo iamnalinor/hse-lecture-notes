@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Ticket bank of a preparation page: content/prep/<course>/<exam>-bank.yaml",
+  "description": "Format: context/markup.md §11. Kinds declared once per ticket, unique question ids, kinds and topics of questions, refs to labels, coverage of the ticket and proofs are checked by pipeline/notes_build/ticket_bank.py.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["ticket", "questions"],
+  "properties": {
+    "about": {
+      "description": "Caption of the generator on the site.",
+      "$ref": "#/$defs/text"
+    },
+    "ticket": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "if": { "type": "object", "required": ["one_of"] },
+        "then": {
+          "description": "A choice between variants; each variant is a list of ticket items.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "one_of": {
+              "type": "array",
+              "minItems": 2,
+              "items": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/part" } }
+            }
+          }
+        },
+        "else": { "$ref": "#/$defs/part" }
+      }
+    },
+    "questions": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/question" }
+    }
+  },
+  "$defs": {
+    "slug": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+    "text": { "type": "string", "pattern": "\\S" },
+    "part": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "title", "count"],
+      "properties": {
+        "kind": { "description": "Latin slug: proof, definition…", "$ref": "#/$defs/slug" },
+        "title": { "description": "How the item is named in the ticket.", "$ref": "#/$defs/text" },
+        "count": { "type": "integer", "minimum": 1 },
+        "points": { "description": "For example `2 балла`.", "type": "string" },
+        "proofs": { "description": "Answers of this kind need a proof.", "type": "boolean" }
+      }
+    },
+    "question": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "topic", "text"],
+      "properties": {
+        "id": { "$ref": "#/$defs/slug" },
+        "kind": { "description": "A kind declared in ticket.", "type": "string" },
+        "topic": { "description": "Section {#sec:<exam>:<topic>} of the page.", "type": "string" },
+        "text": { "$ref": "#/$defs/text" },
+        "refs": {
+          "description": "Labels of blocks that answer the question.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string" }
+        },
+        "answer": { "$ref": "#/$defs/text" }
+      },
+      "if": { "not": { "required": ["answer"] } },
+      "then": {
+        "description": "Without answer, refs give the answer.",
+        "required": ["refs"],
+        "properties": { "refs": { "minItems": 1 } }
+      }
+    }
+  }
+}

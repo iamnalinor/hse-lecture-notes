@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../pipeline/schemas/chat-suggestions.schema.json
 course:
   - "Я раньше не писал на C. С чего начать, чтобы не отстать?"
   - "Зачем в курсе машина Тьюринга, если все пишут на реальных языках?"

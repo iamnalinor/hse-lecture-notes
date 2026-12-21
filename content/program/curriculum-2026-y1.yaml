@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../pipeline/schemas/curriculum.schema.json
 # Учебный план 1 курса ПИ ФКН, 2026/27: контактные часы по модулям, из «Рабочего учебного плана»
 # (https://www.hse.ru/dbs/education/sp_UnitedWorkPlan_27819_22361.pdf → sources/common/curriculum/work1.pdf;
 # утвержден 14.05.2026). Сборка кладет его на сайт как
@@ -64,7 +65,7 @@ disciplines:
 
 # Не показываются. in_plan_total: входят ли часы в строку «Вся образовательная программа».
 excluded:
-  - { name: Учебная практика, credits: 3, hours: [0, 0, 0, 0], in_plan_total: true, reason: срок «Ф» (фиксированный), часов по модулям нет; на диаграмме не показана }
+  - { name: Учебная практика, credits: 3, hours: [0, 0, 0, 0], in_plan_total: true, reason: "срок «Ф» (фиксированный), часов по модулям нет; на диаграмме не показана" }
   - { name: Физическая культура, credits: 0, hours: [28, 28, 44, 44], in_plan_total: true }
   - { name: Независимый экзамен по ИИ-грамотности, credits: 0, hours: [0, 0, 2, 0], in_plan_total: true }
   - { name: Внутренний экзамен по английскому языку, credits: 0, hours: [0, 0, 0, 2], in_plan_total: true }
