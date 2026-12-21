@@ -28,11 +28,11 @@ const INDEX = PudIndexSchema.parse([
   entry("history", "История", {}),
 ]);
 
-const discipline = (id: string, category: string) => ({
+const discipline = (id: string, category: string, hours = [1, 1, 1, 1]) => ({
   attestations: [4],
   category,
   credits: 4,
-  hours: [1, 1, 1, 1],
+  hours,
   id,
   name: id,
   short: id,
@@ -46,8 +46,8 @@ const CURRICULUM = CurriculumSchema.parse({
   ],
   disciplines: [
     discipline("algebra", "math"),
-    discipline("cpp", "prog"),
-    discipline("nis", "prog"),
+    discipline("cpp", "prog", [0, 0, 40, 40]),
+    discipline("nis", "prog", [10, 14, 20, 0]),
     discipline("history", "other"),
   ],
   module_spans: [],
@@ -75,7 +75,14 @@ describe("syllabi list page", () => {
       "/programs/algebra/",
     );
     expect(within(math ?? document.body).getByText("4 кредита · 304 часа")).toBeInTheDocument();
-    expect(within(prog ?? document.body).getByText(/один из 2/u)).toBeInTheDocument();
+    expect(within(prog ?? document.body).getByText("1 из 2")).toBeInTheDocument();
+    // The order of the study plan: the seminar starts in module 1, C++ in module 3.
+    expect(
+      within(prog ?? document.body)
+        .getAllByRole("listitem")
+        .filter((item) => item.parentElement?.parentElement === prog)
+        .map((item) => item.id),
+    ).toEqual(["nis", ""]);
     expect(
       within(other ?? document.body)
         .getAllByRole("link")

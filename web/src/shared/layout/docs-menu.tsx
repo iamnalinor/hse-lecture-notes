@@ -15,18 +15,18 @@ export const DocsMenu = () => {
       isActive={isPud || isLegal}
       items={[
         {
-          caption: "Формула оценки и элементы контроля",
-          id: "pud",
-          isCurrent: isPud,
-          title: PUD_TITLE,
-          to: paths.pudList(),
-        },
-        {
           caption: "ПОПАТКУС, стипендии, перевод и другие положения",
           id: "legal",
           isCurrent: isLegal,
           title: LEGAL_TITLE,
           to: paths.legal(),
+        },
+        {
+          caption: "Формула оценки и элементы контроля",
+          id: "pud",
+          isCurrent: isPud,
+          title: PUD_TITLE,
+          to: paths.pudList(),
         },
       ]}
       label={LEGAL_CRUMB}

@@ -1,6 +1,7 @@
 import { z } from "zod";
 
-import type { Curriculum } from "./curriculum.ts";
+import { type Curriculum, groupByCategory } from "./curriculum.ts";
+import { paths } from "./paths.ts";
 
 /** Course syllabi (ПУД): `content/pud/<id>.yaml` → `pud/index.json` and `pud/<id>.json` (`pipeline/notes_build/pud.py`). */
 
@@ -80,47 +81,61 @@ export const formatWeight = (weight: number): string =>
 export const modulesLabel = ([first, last]: ModuleSpan): string =>
   first === last ? `Модуль ${String(first)}` : `Модули ${String(first)}–${String(last)}`;
 
-/** A block of the syllabi list: a category of the study plan, with the research seminars as one choice. */
+/** A row of the syllabi list: one syllabus, or the research seminars as one choice. */
+export type PudRow =
+  | { readonly entries: readonly PudIndexEntry[]; readonly kind: "seminars" }
+  | { readonly entry: PudIndexEntry; readonly kind: "course" };
+
+/** A block of the syllabi list: a category of the study plan. */
 export type PudBlock = {
-  readonly courses: readonly PudIndexEntry[];
   readonly id: string;
-  readonly seminars: readonly PudIndexEntry[];
+  readonly rows: readonly PudRow[];
   readonly title: string;
 };
 
 const NIS_ID = "nis";
 const OTHER = "other";
 
+/** Where a row of the study plan leads: its syllabus, the seminars on the syllabi list; none without a syllabus. */
+export const planLink = (index: readonly PudIndexEntry[], id: string): string | undefined => {
+  if (id === NIS_ID) {
+    return index.some((entry) => entry.group === "nis") ? paths.pudList(NIS_ID) : undefined;
+  }
+  return index.some((entry) => entry.id === id && entry.group !== "nis")
+    ? paths.pud(id)
+    : undefined;
+};
+
 /**
-The list of syllabi in the blocks of the study plan on the home page (math, programming, the rest): a syllabus
-goes where its discipline is, a research seminar where the seminar is, anything off the plan with the rest.
-Inside a block the index order holds (by the module a course starts in), courses without credits last.
+The list of syllabi in the blocks and the order of the study plan on the home page: a syllabus goes where its
+discipline is, the research seminars as one row where the seminar is, anything off the plan at the end of the rest.
 */
 export const pudBlocks = (
   index: readonly PudIndexEntry[],
   curriculum: Curriculum,
 ): readonly PudBlock[] => {
-  const known = new Set(curriculum.categories.map((category) => category.id));
-  const categoryOf = (entry: PudIndexEntry): string => {
-    const id = entry.group === "nis" ? NIS_ID : entry.id;
-    const category = curriculum.disciplines.find((row) => row.id === id)?.category ?? OTHER;
-    return known.has(category) ? category : OTHER;
+  const rowOf = (id: string): PudRow | undefined => {
+    if (id === NIS_ID) {
+      const entries = index.filter((entry) => entry.group === "nis");
+      return entries.length > 0 ? { entries, kind: "seminars" } : undefined;
+    }
+    const entry = index.find((item) => item.id === id && item.group !== "nis");
+    return entry === undefined ? undefined : { entry, kind: "course" };
   };
-  return curriculum.categories
-    .map((category) => {
-      const entries = index.filter((entry) => categoryOf(entry) === category.id);
-      const courses = entries.filter((entry) => entry.group !== "nis");
-      return {
-        courses: [
-          ...courses.filter((entry) => entry.credits > 0),
-          ...courses.filter((entry) => entry.credits === 0),
-        ],
-        id: category.id,
-        seminars: entries.filter((entry) => entry.group === "nis"),
-        title: category.name,
-      };
-    })
-    .filter((block) => block.courses.length + block.seminars.length > 0);
+  const planned = new Set(curriculum.disciplines.map((row) => row.id));
+  const offPlan: PudRow[] = index
+    .filter((entry) => entry.group !== "nis" && !planned.has(entry.id))
+    .map((entry) => ({ entry, kind: "course" }));
+  return groupByCategory(curriculum)
+    .map(({ category, rows }) => ({
+      id: category.id,
+      rows: [
+        ...rows.map((row) => rowOf(row.id)).filter((row) => row !== undefined),
+        ...(category.id === OTHER ? offPlan : []),
+      ],
+      title: category.name,
+    }))
+    .filter((block) => block.rows.length > 0);
 };
 
 /** `0.105` → `0{,}105`: decimal commas in TeX without the space TeX puts after a comma. */

@@ -6,9 +6,13 @@ import { DocsMenu } from "#web/shared/layout/docs-menu.tsx";
 import { renderWithApp } from "../../support/render.tsx";
 
 describe("DocsMenu", () => {
-  it("links to the syllabi and to the legal documents", () => {
+  it("links to the legal documents first, then to the syllabi", () => {
     renderWithApp(<DocsMenu />, { route: "/" });
     fireEvent.click(screen.getByRole("button", { name: "Документы" }));
+    expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([
+      "/legal/",
+      "/programs/",
+    ]);
     expect(screen.getByRole("link", { name: /Планы учебных дисциплин/u })).toHaveAttribute(
       "href",
       "/programs/",

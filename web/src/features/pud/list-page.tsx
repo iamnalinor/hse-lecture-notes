@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 
 import { curriculumQuery, pudIndexQuery } from "#web/api/queries.ts";
 import { MODULES } from "#web/domain/curriculum.ts";
@@ -13,31 +13,31 @@ import {
 } from "#web/domain/pud.ts";
 import { plural } from "#web/domain/text.ts";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
-import { PlusMinusIcon } from "#web/shared/ui/icons.tsx";
+import { ChevronIcon } from "#web/shared/ui/icons.tsx";
 
 import { credits } from "./parts.tsx";
 
 const BOX = "border-y border-ink/80";
 const ROW = "flex min-h-16 items-center gap-4 py-3 sm:px-2";
+const CHIP =
+  "inline-flex h-6 min-w-7 items-center justify-center rounded-[5px] text-footnote font-semibold tabular-nums sm:min-w-8";
 
-/** Chips of the four modules, ejudge-style: the course's modules in blue with their number, the rest grey. */
+/** Chips of the four modules, ejudge-style: the course's modules solid blue with their number, the rest blank grey. */
 const ModuleChips = ({ modules }: { readonly modules: ModuleSpan }) => (
   <span
     aria-label={`Модули ${String(modules[0])}–${String(modules[1])}`}
     className="flex shrink-0 gap-[3px]"
     role="img"
   >
-    {MODULES.map((module) => {
-      const isOn = module >= modules[0] && module <= modules[1];
-      return (
-        <span
-          className={`inline-flex h-6 min-w-7 items-center justify-center rounded-[5px] text-footnote font-semibold tabular-nums sm:min-w-8 ${isOn ? "bg-def-chip text-def-deep" : "bg-wash text-faint"}`}
-          key={module}
-        >
+    {MODULES.map((module) =>
+      module >= modules[0] && module <= modules[1] ? (
+        <span className={`${CHIP} bg-def text-paper`} key={module}>
           {String(module)}
         </span>
-      );
-    })}
+      ) : (
+        <span className={`${CHIP} bg-wash`} key={module} />
+      ),
+    )}
   </span>
 );
 
@@ -67,12 +67,9 @@ const CourseRow = ({ entry }: { readonly entry: PudIndexEntry }) => (
 );
 
 const SeminarsRow = ({ seminars }: { readonly seminars: readonly PudIndexEntry[] }) => {
-  const [first] = seminars;
-  if (first === undefined) {
-    return null;
-  }
+  const { hash } = useLocation();
   return (
-    <details className="group/disclosure">
+    <details className="group/disclosure" open={hash === "#nis"}>
       <summary
         className={`${ROW} cursor-pointer list-none transition-colors select-none hover:bg-wash/60 [&::-webkit-details-marker]:hidden`}
       >
@@ -80,13 +77,10 @@ const SeminarsRow = ({ seminars }: { readonly seminars: readonly PudIndexEntry[]
           <span className="block text-body font-semibold text-ink">
             Научно-исследовательский семинар
           </span>
-          <span className="block text-footnote text-muted">
-            один из {String(seminars.length)} · {metaOf(first)}
-          </span>
+          <span className="block text-footnote text-muted">1 из {String(seminars.length)}</span>
         </span>
-        <ModuleChips modules={first.modules} />
-        <span className="grid size-7 shrink-0 place-items-center rounded-full border border-rule text-muted group-hover/disclosure:border-def group-hover/disclosure:text-def">
-          <PlusMinusIcon size={14} />
+        <span className="shrink-0 rotate-90 text-muted transition-transform duration-200 ease-out group-open/disclosure:-rotate-90 group-hover/disclosure:text-ink">
+          <ChevronIcon size={18} />
         </span>
       </summary>
       <ul className="divide-y divide-rule/70 border-t border-rule/70 pl-5 sm:pl-8">
@@ -106,15 +100,16 @@ const Block = ({ block }: { readonly block: PudBlock }) => (
       {block.title}
     </h2>
     <ul className={`${BOX} divide-y divide-rule`}>
-      {block.courses.map((entry) => (
-        <li key={entry.id}>
-          <CourseRow entry={entry} />
-        </li>
-      ))}
-      {block.seminars.length > 0 && (
-        <li>
-          <SeminarsRow seminars={block.seminars} />
-        </li>
+      {block.rows.map((row) =>
+        row.kind === "course" ? (
+          <li key={row.entry.id}>
+            <CourseRow entry={row.entry} />
+          </li>
+        ) : (
+          <li id="nis" key="nis">
+            <SeminarsRow seminars={row.entries} />
+          </li>
+        ),
       )}
     </ul>
   </section>

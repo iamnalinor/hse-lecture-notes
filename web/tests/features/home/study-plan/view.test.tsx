@@ -94,4 +94,21 @@ describe("StudyPlan", () => {
     renderWithApp(<StudyPlan curriculum={SAMPLE} today="2027-01-05" />, { route: "/" });
     expect(screen.queryByText("идет сейчас")).not.toBeInTheDocument();
   });
+
+  it("leads from a discipline to its syllabus, in the chart and in the table", () => {
+    const links: Record<string, string> = { algebra: "/programs/algebra/", nis: "/programs/#nis" };
+    renderWithApp(<StudyPlan curriculum={SAMPLE} linkOf={(id) => links[id]} today="2027-01-05" />, {
+      route: "/",
+    });
+    const hrefs = screen
+      .getAllByRole("link", { hidden: true })
+      .map((link) => link.getAttribute("href"));
+    // The chart row and the screen-reader table each link once; the rest have no syllabus.
+    expect(hrefs.toSorted((a, b) => (a ?? "").localeCompare(b ?? ""))).toEqual([
+      "/programs/#nis",
+      "/programs/#nis",
+      "/programs/algebra/",
+      "/programs/algebra/",
+    ]);
+  });
 });

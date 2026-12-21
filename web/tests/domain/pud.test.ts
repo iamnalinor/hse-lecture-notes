@@ -5,6 +5,8 @@ import {
   formatWeight,
   isSession,
   modulesLabel,
+  planLink,
+  PudIndexSchema,
   PudPageSchema,
   stageFormulas,
   whenSpan,
@@ -82,5 +84,26 @@ describe("pud", () => {
     });
     expect(page.grading[0]?.elements[0]?.parts[1]?.date).toBe("2026-12-25");
     expect(page.rules).toEqual([]);
+  });
+
+  it("links a row of the study plan to its syllabus, the seminar to the list", () => {
+    const index = PudIndexSchema.parse(
+      [
+        ["algebra", undefined],
+        ["nis-web", "nis"],
+      ].map(([id, group]) => ({
+        credits: 3,
+        group,
+        hasGrading: true,
+        id,
+        modules: [1, 4],
+        status: "обязательный",
+        title: id,
+      })),
+    );
+    expect(planLink(index, "algebra")).toBe("/programs/algebra/");
+    expect(planLink(index, "nis")).toBe("/programs/#nis");
+    expect(planLink(index, "aiya")).toBeUndefined();
+    expect(planLink([], "nis")).toBeUndefined();
   });
 });

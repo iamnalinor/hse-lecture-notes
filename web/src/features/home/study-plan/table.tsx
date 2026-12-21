@@ -1,3 +1,5 @@
+import { Link } from "react-router";
+
 import {
   attestationText,
   type CategoryGroup,
@@ -7,13 +9,17 @@ import {
 
 type Props = {
   readonly groups: readonly CategoryGroup[];
+  readonly linkOf: (id: string) => string | undefined;
   readonly totals: readonly number[];
 };
+
+const NameLink = ({ href, name }: { readonly href: string | undefined; readonly name: string }) =>
+  href === undefined ? name : <Link to={href}>{name}</Link>;
 
 const hoursCell = (hours: number): string => (hours > 0 ? `${String(hours)} ч` : "—");
 
 /** The chart for screen readers: the same numbers as a table. */
-export const StudyPlanTable = ({ groups, totals }: Props) => (
+export const StudyPlanTable = ({ groups, linkOf, totals }: Props) => (
   <table className="sr-only">
     <caption>Учебный план 1 курса: контактные часы по модулям</caption>
     <thead>
@@ -33,7 +39,9 @@ export const StudyPlanTable = ({ groups, totals }: Props) => (
       {groups.flatMap((group) =>
         group.rows.map((row) => (
           <tr key={row.id}>
-            <th scope="row">{row.name}</th>
+            <th scope="row">
+              <NameLink href={linkOf(row.id)} name={row.name} />
+            </th>
             <td>{group.category.label}</td>
             <td>{creditsText(row.credits)}</td>
             {row.hours.map((hours, index) => (
