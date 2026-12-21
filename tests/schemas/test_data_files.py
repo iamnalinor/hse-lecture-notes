@@ -1,23 +1,14 @@
 import json
-import os
-import re
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 from jsonschema import Draft202012Validator
 
-from notes_build.common import CONTENT
-from schemas import check
+from schemas import check, registry
 
-KINDS = {
-    "chat-suggestions": sorted((CONTENT / "chat-suggestions").glob("*.yaml")),
-    "legal-manifest": [CONTENT / "legal" / "manifest.yaml"],
-    "ticket-bank": sorted((CONTENT / "prep").glob("*/*-bank.yaml")),
-    "curriculum": sorted((CONTENT / "program").glob("curriculum-*.yaml")),
-    "pud": sorted((CONTENT / "pud").glob("*.yaml")),
-}
-FILES = [(kind, path) for kind, paths in KINDS.items() for path in paths]
-HEADER = re.compile(r"# yaml-language-server: \$schema=(\S+)\n")
+KINDS = registry.data_files()
 
 
 @pytest.mark.parametrize("path", sorted(check.DIR.glob("*.schema.json")), ids=lambda p: p.name)
@@ -30,11 +21,42 @@ def test_every_schema_has_data_files():
     assert all(KINDS.values())
 
 
-@pytest.mark.parametrize(("kind", "path"), FILES, ids=lambda x: x if isinstance(x, str) else x.name)
-def test_data_file_matches_its_schema(kind: str, path: Path):
-    text = path.read_text(encoding="utf-8")
-    header = HEADER.match(text)
-    assert header, f"{path}: the first line names the schema for editors"
-    schema = (path.parent / header.group(1)).resolve()
-    assert schema == check.DIR / f"{kind}.schema.json", os.path.relpath(schema)
-    assert check.validate(kind, check.load_yaml(text)) == []
+def tracked_files() -> list[Path]:
+    files = subprocess.check_output(
+        ["git", "ls-files", "-z", "*.yaml", "*.yml", "*.json"], cwd=registry.ROOT, text=True
+    )
+    return [Path(name) for name in files.split("\0") if name]
+
+
+def test_every_structured_file_is_accounted_for():
+    for path in tracked_files():
+        matches = [pattern for pattern in registry.PATTERNS if path.full_match(pattern)]
+        exclusions = [reason for pattern, reason in registry.EXCLUDED.items() if path.full_match(pattern)]
+        assert len(matches) + len(exclusions) == 1 and all(exclusions), path
+
+
+def test_yaml_style():
+    paths = [path for path in tracked_files() if path.suffix in {".yaml", ".yml"}]
+    subprocess.run([sys.executable, "-m", "yamllint", "--strict", *paths], cwd=registry.ROOT, check=True)
+
+
+def test_all_registered_data():
+    subprocess.run([sys.executable, "pipeline/check_data.py"], cwd=registry.ROOT, check=True)
+
+
+@pytest.mark.parametrize(
+    ("kind", "key", "invalid"),
+    [
+        ("policy", "maxQuestionChars", 0),
+        ("courses", "date_exceptions", {"algebra": {"2026-02-30": "rescheduled"}}),
+        ("legal-title-format", "pattern", "["),
+        ("networks", "cloudflareRanges", ["192.0.2.0/33"]),
+        ("better-judge-provenance", "release", "main"),
+        ("network-addresses", "resolver", "256.0.0.1"),
+        ("ejudge-seed", "unknown", True),
+    ],
+)
+def test_invalid_json_fields(kind: str, key: str, invalid: object):
+    data = json.loads(KINDS[kind][0].read_text(encoding="utf-8"))
+    data[key] = invalid
+    assert check.validate(kind, data)

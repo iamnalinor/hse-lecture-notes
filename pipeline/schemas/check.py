@@ -1,7 +1,7 @@
-"""Shape checks for the YAML data in content/: one JSON Schema per kind of file, next to this module.
+"""Shape checks for repository YAML and JSON data: one JSON Schema per kind of file, next to this module.
 
 A schema covers keys, types, enums, patterns and ranges. Rules that relate several fields (sums, order,
-references to other files) stay in the code that loads the file. Editors pick the schema up from the
+references to other files) stay in the code that loads the file. Editors pick YAML schemas up from the
 `# yaml-language-server: $schema=...` line at the top of each data file.
 """
 

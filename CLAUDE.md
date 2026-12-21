@@ -15,6 +15,8 @@ Lecture notes for HSE Faculty of Computer Science, Software Engineering (ПИ Ф
 
 ```bash
 ./pipeline/setup.sh && export PATH="$HOME/.TinyTeX/bin/x86_64-linux:$PATH"
+uv run pipeline/check_data.py    # registered YAML and JSON data (optional file paths)
+uv run yamllint --strict $(git ls-files '*.yaml' '*.yml')  # tracked YAML style
 uv run pipeline/lint.py          # note schema (whole repo: ~25 min; pass files to check only those)
 uv run pipeline/build.py         # PDF and site-data in build/ (--only <file> for one note)
 uv run pipeline/check_c_cpp.py   # every ```c and ```cpp block in the notes compiles (also run in CI)

@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Lecture catalog and schedule",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["program", "courses", "date_exceptions"],
+  "properties": {
+    "program": {"type": "string", "pattern": "\\S"},
+    "courses": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "patternProperties": {"^[a-z][a-z0-9_-]*$": {"$ref": "#/$defs/course"}}
+    },
+    "date_exceptions": {
+      "description": "Reasons for rescheduling, keyed by course and actual lecture date.",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 0,
+      "patternProperties": {
+        "^[a-z][a-z0-9_-]*$": {
+          "type": "object",
+          "propertyNames": {"format": "date"},
+          "additionalProperties": {"type": "string", "pattern": "\\S"}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "course": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "name_en", "weekday", "has_practice"],
+      "properties": {
+        "name": {"type": "string", "pattern": "\\S"},
+        "name_en": {"type": "string", "pattern": "\\S"},
+        "weekday": {
+          "description": "Lecture day, Monday = 0 and Sunday = 6.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6
+        },
+        "has_practice": {"type": "boolean"}
+      }
+    }
+  }
+}

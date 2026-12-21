@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Chat Markdown link rendering cases",
+  "type": "array",
+  "minItems": 1,
+  "uniqueItems": true,
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["name", "answer", "quote", "href"],
+    "properties": {
+      "name": {"type": "string", "pattern": "\\S"},
+      "answer": {"type": "string", "pattern": "\\S"},
+      "quote": {
+        "description": "Expected text in the rendered answer.",
+        "type": "string",
+        "pattern": "\\S"
+      },
+      "href": {
+        "description": "Resolved link, or null when the Markdown must not form a link.",
+        "type": ["string", "null"],
+        "pattern": "^(?:/|https://)\\S+"
+      }
+    }
+  }
+}
