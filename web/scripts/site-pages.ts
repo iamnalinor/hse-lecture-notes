@@ -1,6 +1,6 @@
 import type { CourseId, CourseInfo } from "../src/domain/courses.ts";
 import type { Catalog, LectureEntry, PrepEntry } from "../src/domain/schemas.ts";
-import type { SitePage } from "../src/domain/seo.ts";
+import type { LlmsSection, SitePage } from "../src/domain/seo.ts";
 
 import {
   COURSE_DOC_DESCRIPTIONS,
@@ -11,7 +11,7 @@ import {
 import { LEGAL_CRUMB, LEGAL_DESCRIPTION, LEGAL_SCOPE, LEGAL_TITLE } from "../src/domain/legal.ts";
 import { EXTRA_SCOPE, pdfFile } from "../src/domain/paths.ts";
 import { isPrepId, prepDescription, prepGoal } from "../src/domain/preps.ts";
-import { PUD_TITLE, type PudIndexEntry } from "../src/domain/pud.ts";
+import { PUD_DESCRIPTION, PUD_SCOPE, PUD_TITLE, type PudIndexEntry } from "../src/domain/pud.ts";
 
 export type CourseContents = {
   readonly docs: readonly CourseDocId[];
@@ -184,7 +184,7 @@ export const coursePages = (
 
 const pudPage = (entry: PudIndexEntry): SitePage => ({
   cover: { note: PUD_TITLE, title: entry.title },
-  crumbs: [{ name: LEGAL_CRUMB, route: LEGAL_SCOPE }],
+  crumbs: [{ name: PUD_TITLE, route: PUD_SCOPE }],
   description: [
     `${entry.title}: ${entry.hasGrading ? "как считается оценка, элементы контроля и их веса, содержание курса" : "кредиты, модули и преподаватели"}.`,
     entry.summary,
@@ -201,18 +201,42 @@ const pudPage = (entry: PudIndexEntry): SitePage => ({
   ),
   name: `${entry.title}: план учебной дисциплины`,
   pdf: undefined,
-  route: `programs/${entry.id}`,
+  route: `${PUD_SCOPE}/${entry.id}`,
   source: undefined,
 });
 
-/** Pages of the documents section (course syllabi and HSE legal documents), the hub first. */
+/** Pages of the course syllabi section, the list first. */
+export const pudPages = (pud: readonly PudIndexEntry[]): SitePage[] =>
+  pud.length === 0
+    ? []
+    : [
+        {
+          cover: { note: "1 курс ПИ ФКН", title: PUD_TITLE },
+          crumbs: [],
+          description: PUD_DESCRIPTION,
+          image: "site",
+          keywords: [
+            "ПУД",
+            "план учебной дисциплины",
+            "формула оценки",
+            "элементы контроля",
+            "ПИ ФКН",
+          ],
+          name: PUD_TITLE,
+          pdf: undefined,
+          route: PUD_SCOPE,
+          source: undefined,
+        },
+        ...pud.map((entry) => pudPage(entry)),
+      ];
+
+/** Pages of the HSE legal documents section, the hub first. */
 export const legalPages = (
   catalog: Catalog,
   dates: ReadonlyMap<string, SourceDates>,
-  pud: readonly PudIndexEntry[] = [],
 ): SitePage[] => {
   const hub: SitePage = {
-    cover: { note: "НИУ ВШЭ", title: LEGAL_CRUMB },
+    cover: { note: "НИУ ВШЭ", title: LEGAL_TITLE },
     crumbs: [],
     description: LEGAL_DESCRIPTION,
     image: "site",
@@ -224,12 +248,12 @@ export const legalPages = (
       "стипендии",
       "академический отпуск",
     ],
-    name: LEGAL_CRUMB,
+    name: LEGAL_TITLE,
     pdf: undefined,
     route: LEGAL_SCOPE,
     source: undefined,
   };
-  const legalChildren = catalog.legal.documents.map((doc) =>
+  const children = catalog.legal.documents.map((doc) =>
     withDates(dates, {
       cover: { note: LEGAL_TITLE, title: doc.shortTitle },
       crumbs: [{ name: LEGAL_CRUMB, route: LEGAL_SCOPE }],
@@ -242,11 +266,21 @@ export const legalPages = (
       source: `${LEGAL_SCOPE}/${doc.slug}.md`,
     }),
   );
-  const children = [...pud.map((entry) => pudPage(entry)), ...legalChildren];
   return children.length === 0
     ? []
-    : [{ ...hub, created: oldest(legalChildren), modified: newest(legalChildren) }, ...children];
+    : [{ ...hub, created: oldest(children), modified: newest(children) }, ...children];
 };
+
+/** The syllabi and legal documents sections for `llms.txt`, empty ones dropped. */
+export const documentSections = (
+  catalog: Catalog,
+  dates: ReadonlyMap<string, SourceDates>,
+  pud: readonly PudIndexEntry[],
+): LlmsSection[] =>
+  [
+    { pages: pudPages(pud), title: PUD_TITLE },
+    { pages: legalPages(catalog, dates), title: LEGAL_TITLE },
+  ].filter((section) => section.pages.length > 0);
 
 /** A note outside the course catalog (`extra/<course>/<docId>.md`), read from its `meta.json`. */
 export type ExtraDoc = {

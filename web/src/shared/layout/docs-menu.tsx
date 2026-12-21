@@ -8,11 +8,11 @@ import { NavMenu } from "./nav-menu.tsx";
 
 export const DocsMenu = () => {
   const { pathname } = useLocation();
-  const isPud = pathname.startsWith("/programs/");
-  const isLegalDoc = pathname.startsWith("/legal/") && pathname !== paths.legal();
+  const isPud = pathname.startsWith(paths.pudList());
+  const isLegal = pathname.startsWith(paths.legal());
   return (
     <NavMenu
-      isActive={isPud || pathname.startsWith("/legal/")}
+      isActive={isPud || isLegal}
       items={[
         {
           caption: "Формула оценки и элементы контроля",
@@ -24,9 +24,9 @@ export const DocsMenu = () => {
         {
           caption: "ПОПАТКУС, стипендии, перевод и другие положения",
           id: "legal",
-          isCurrent: isLegalDoc,
+          isCurrent: isLegal,
           title: LEGAL_TITLE,
-          to: paths.legalList(),
+          to: paths.legal(),
         },
       ]}
       label={LEGAL_CRUMB}

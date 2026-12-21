@@ -1,9 +1,9 @@
-import { screen, within } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { pudIndexQuery } from "#web/api/queries.ts";
 import { PudIndexSchema } from "#web/domain/pud.ts";
-import { Component as LegalPage } from "#web/features/legal/page.tsx";
+import { Component as PudListPage } from "#web/features/pud/list-page.tsx";
 
 import { renderWithApp } from "../../support/render.tsx";
 
@@ -31,24 +31,23 @@ const INDEX = PudIndexSchema.parse([
   entry("cpp", "Язык C++", { modules: [3, 4] }),
 ]);
 
-describe("documents page", () => {
+describe("syllabi list page", () => {
   it("lists syllabi by the starting module, seminars in one row and courses without credits last", () => {
-    renderWithApp(<LegalPage />, {
-      catalog: { lectures: {}, legal: { documents: [], groups: [] }, preps: {}, programs: [] },
+    renderWithApp(<PudListPage />, {
       data: [[pudIndexQuery.queryKey, INDEX]],
-      route: "/legal/",
+      route: "/programs/",
     });
-    const section = screen.getByRole("region", { name: "Планы учебных дисциплин" });
-    const groups = within(section)
-      .getAllByRole("heading", { level: 3 })
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Планы учебных дисциплин");
+    const groups = screen
+      .getAllByRole("heading", { level: 2 })
       .map((heading) => heading.textContent);
     expect(groups).toEqual(["Модуль 1", "Модуль 3", "Без кредитов"]);
-    expect(within(section).getByRole("link", { name: /Алгебра/u })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /Алгебра/u })).toHaveAttribute(
       "href",
       "/programs/algebra/",
     );
-    expect(within(section).getByText("2 по выбору")).toBeInTheDocument();
-    expect(within(section).getByRole("link", { name: /^Веб-разработка/u })).toHaveAttribute(
+    expect(screen.getByText("2 по выбору")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^Веб-разработка/u })).toHaveAttribute(
       "href",
       "/programs/nis-web/",
     );

@@ -3,7 +3,9 @@ import { z } from "zod";
 /** Course syllabi (ПУД): `content/pud/<id>.yaml` → `pud/index.json` and `pud/<id>.json` (`pipeline/notes_build/pud.py`). */
 
 export const PUD_TITLE = "Планы учебных дисциплин";
-export const PUD_SECTION_ID = "programs";
+export const PUD_SCOPE = "programs";
+export const PUD_DESCRIPTION =
+  "Планы учебных дисциплин 1 курса ПИ ФКН: как считается оценка, элементы контроля и их веса, содержание курсов.";
 
 const ModulesSchema = z.tuple([z.number(), z.number()]);
 export type ModuleSpan = z.infer<typeof ModulesSchema>;

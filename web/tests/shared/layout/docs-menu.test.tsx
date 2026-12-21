@@ -11,11 +11,11 @@ describe("DocsMenu", () => {
     fireEvent.click(screen.getByRole("button", { name: "Документы" }));
     expect(screen.getByRole("link", { name: /Планы учебных дисциплин/u })).toHaveAttribute(
       "href",
-      "/legal/#programs",
+      "/programs/",
     );
     expect(screen.getByRole("link", { name: /Правовые документы/u })).toHaveAttribute(
       "href",
-      "/legal/#legal",
+      "/legal/",
     );
   });
 

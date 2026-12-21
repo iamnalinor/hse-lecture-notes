@@ -45,6 +45,7 @@ const PAGES = {
   prep: async () => await import("#web/features/prep/page.tsx"),
   program: async () => await import("#web/features/program/page.tsx"),
   pud: async () => await import("#web/features/pud/page.tsx"),
+  pudList: async () => await import("#web/features/pud/list-page.tsx"),
   theory: async () => await import("#web/features/theory/page.tsx"),
 } satisfies Record<string, Page>;
 
@@ -152,7 +153,7 @@ const pageData = (queryClient: QueryClient) => {
         : location.pathname.slice(import.meta.env.BASE_URL.length - 1);
       return isContestsPath(current) ? null : await settle(queryClient.query(curriculumQuery));
     },
-    legal: async () => await settle(queryClient.query(pudIndexQuery)),
+    pudList: async () => await settle(queryClient.query(pudIndexQuery)),
     pud: async ({ params }: LoaderFunctionArgs) => {
       const id = params["pudId"];
       return id === undefined
@@ -206,8 +207,8 @@ export const appRoutes = (queryClient: QueryClient): RouteObject[] => {
       children: [
         { index: true, lazy: async () => await PAGES.home(), loader: data.home },
         contestsRoute(),
-        page("legal", PAGES.legal, data.legal),
-        { element: <Navigate replace to={paths.pudList()} />, path: "programs" },
+        page("legal", PAGES.legal),
+        page("programs", PAGES.pudList, data.pudList),
         page("programs/:pudId", PAGES.pud, data.pud),
         page("legal/:docId", PAGES.legalDoc, data.legalDoc),
         page(`${EXTRA_SCOPE}/:course/:docId`, PAGES.extra, data.extra),

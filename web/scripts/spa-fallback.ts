@@ -16,7 +16,6 @@ import { fileURLToPath } from "node:url";
 
 import { COURSE_DOC_ORDER, type CourseDocId } from "../src/domain/course-docs.ts";
 import { type CourseId, COURSES } from "../src/domain/courses.ts";
-import { LEGAL_CRUMB } from "../src/domain/legal.ts";
 import { CatalogSchema } from "../src/domain/schemas.ts";
 import {
   escapeHtml,
@@ -43,8 +42,8 @@ import { renderCards } from "./og/render.ts";
 import {
   type CourseContents,
   coursePages,
+  documentSections,
   extraPages,
-  legalPages,
   newest,
   oldest,
   type SourceDates,
@@ -291,13 +290,12 @@ const markdownOf = async (page: SitePage, children: readonly SitePage[]): Promis
 };
 
 const extra = extraPages(await readExtraDocs(dist), sourceDates);
-const legalSection = legalPages(catalog, sourceDates, await readPudIndex(dist));
 const sections: LlmsSection[] = [
   ...COURSES.map((course) => ({
     pages: coursePages(course, { catalog, contents, dates: sourceDates }),
     title: course.name,
   })),
-  ...(legalSection.length > 0 ? [{ pages: legalSection, title: LEGAL_CRUMB }] : []),
+  ...documentSections(catalog, sourceDates, await readPudIndex(dist)),
 ];
 const pages = [...sections.flatMap((section) => section.pages), ...extra];
 await renderCards([...commonCovers(dist), ...documentCovers(pages, dist)]);

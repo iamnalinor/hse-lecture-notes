@@ -6,12 +6,12 @@ import type { TocItem } from "#web/domain/schemas.ts";
 import { pudIndexQuery, usePudPage } from "#web/api/queries.ts";
 import { notFound } from "#web/api/use-course.ts";
 import { dayMonth } from "#web/domain/dates.ts";
-import { LEGAL_CRUMB } from "#web/domain/legal.ts";
 import { paths } from "#web/domain/paths.ts";
 import {
   currentStage,
   formatWeight,
   modulesLabel,
+  PUD_TITLE,
   type PudElement,
   type PudPage,
   type PudStage,
@@ -291,7 +291,7 @@ export const Component = () => {
       }
       aside={<DocToc caption={page.title} toc={toc} />}
       course="pud"
-      courseName={LEGAL_CRUMB}
+      courseName={PUD_TITLE}
       heading={page.title}
       meta={
         <span className="flex flex-wrap gap-x-4 gap-y-1">
