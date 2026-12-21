@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=../../pipeline/schemas/pud.schema.json
+id: arch
+title: Архитектура ЭВМ и язык ассемблера
+card: https://www.hse.ru/ba/se/courses/1189303722.html
+status: обязательный
+modules: [4, 4]
+credits: 3
+summary: >-
+  Как устроены современные ЭВМ на примере x86 и как характеристики их компонентов влияют на программы.
+  Практика — язык ассемблера x86 и реализация C/C++ на Linux x86.
+teachers:
+  - { name: Падарян Вартан Андроникович, url: "https://www.hse.ru/org/persons/563387044" }

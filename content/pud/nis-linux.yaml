@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=../../pipeline/schemas/pud.schema.json
+id: nis-linux
+title: Научно-исследовательский семинар "Дистрибьюция программного обеспечения в Linux"
+card: https://www.hse.ru/ba/se/courses/1163596076.html
+status: по выбору
+modules: [1, 3]
+credits: 3
+group: nis
+summary: >-
+  Как распространять программы под Linux: пакеты RPM и Deb, их ограничения для стороннего ПО
+  и подходы, не привязанные к дистрибутиву, прежде всего контейнеры Docker.
+teachers:
+  - { name: Силаков Денис Владимирович, url: "https://www.hse.ru/org/persons/103489477" }
