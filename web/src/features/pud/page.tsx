@@ -42,7 +42,7 @@ const credits = (n: number): string =>
 
 const About = ({ page }: { readonly page: PudPage }) => {
   const rows = [
-    ["Объём", page.volume],
+    ["Объем", page.volume],
     ["Язык", page.language],
     ["Формат", page.format],
   ].filter((row): row is [string, string] => row[1] !== undefined);
