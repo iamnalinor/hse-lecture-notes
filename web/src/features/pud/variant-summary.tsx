@@ -81,9 +81,9 @@ const Legend = ({ elements }: { readonly elements: readonly PudElement[] }) => (
 );
 
 const Formulas = ({ stage }: { readonly stage: PudStage }) => (
-  <div className="mt-5 grid gap-3">
+  <div className="mt-5 grid min-w-0 gap-3">
     {stageFormulas(stage).map((formula) => (
-      <div className="rounded-xl border border-rule px-4 py-3" key={formula.label}>
+      <div className="min-w-0 rounded-xl border border-rule px-4 py-3" key={formula.label}>
         <p className="text-footnote font-semibold tracking-wide text-muted uppercase">
           {formula.label}
         </p>
@@ -97,7 +97,7 @@ const Formulas = ({ stage }: { readonly stage: PudStage }) => (
 );
 
 const StageCard = ({ stage }: { readonly stage: PudStage }) => (
-  <article className="rounded-3xl border border-rule bg-card p-5 sm:p-6">
+  <article className="min-w-0 rounded-3xl border border-rule bg-card p-5 sm:p-6">
     <h3 className="mb-4 text-title3 font-bold tracking-tight text-ink">
       {modulesLabel(stage.modules)}
     </h3>

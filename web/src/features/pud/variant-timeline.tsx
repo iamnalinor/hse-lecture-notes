@@ -53,7 +53,7 @@ const Bar = ({
   const isInSession = isSession(element.when);
   return (
     <div className="contents">
-      <span className="self-center py-1.5 pr-3 text-subhead text-ink">
+      <span className="col-start-1 self-center py-1.5 pr-3 text-subhead text-ink">
         {element.name}
         {element.blocking && (
           <span className="ml-1.5 text-red" title={blockingLabel(element)}>
@@ -78,9 +78,12 @@ const Bar = ({
 const Compare = ({ stage }: { readonly stage: PudStage }) => {
   const formulas = stageFormulas(stage);
   return (
-    <div className={`mt-6 grid gap-3 ${formulas.length > 1 ? "md:grid-cols-2" : ""}`}>
+    <div className="mt-6 grid gap-3">
       {formulas.map((formula, at) => (
-        <div className="flex flex-col rounded-2xl border border-rule p-4" key={formula.label}>
+        <div
+          className="flex min-w-0 flex-col rounded-2xl border border-rule p-4"
+          key={formula.label}
+        >
           <p className="flex items-center gap-2 text-subhead font-semibold text-ink">
             {formulas.length > 1 && (
               <span className="grid size-6 place-items-center rounded-full bg-ink text-caption text-paper">
