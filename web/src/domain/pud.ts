@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import type { Curriculum } from "./curriculum.ts";
+
 /** Course syllabi (ПУД): `content/pud/<id>.yaml` → `pud/index.json` and `pud/<id>.json` (`pipeline/notes_build/pud.py`). */
 
 export const PUD_TITLE = "Планы учебных дисциплин";
@@ -16,6 +18,7 @@ const PudIndexEntrySchema = z.object({
   hasGrading: z.boolean(),
   id: z.string(),
   modules: ModulesSchema,
+  hours: z.number().optional(),
   status: z.string(),
   summary: z.string().optional(),
   title: z.string(),
@@ -77,19 +80,48 @@ export const formatWeight = (weight: number): string =>
 export const modulesLabel = ([first, last]: ModuleSpan): string =>
   first === last ? `Модуль ${String(first)}` : `Модули ${String(first)}–${String(last)}`;
 
-/** The list of syllabi: courses by the module they start in (the index is already sorted), the research
-seminars apart as one choice, courses without credits last. */
-export type PudSplit = {
+/** A block of the syllabi list: a category of the study plan, with the research seminars as one choice. */
+export type PudBlock = {
   readonly courses: readonly PudIndexEntry[];
-  readonly noCredits: readonly PudIndexEntry[];
+  readonly id: string;
   readonly seminars: readonly PudIndexEntry[];
+  readonly title: string;
 };
 
-export const splitPudIndex = (index: readonly PudIndexEntry[]): PudSplit => ({
-  courses: index.filter((entry) => entry.group !== "nis" && entry.credits > 0),
-  noCredits: index.filter((entry) => entry.group !== "nis" && entry.credits === 0),
-  seminars: index.filter((entry) => entry.group === "nis"),
-});
+const NIS_ID = "nis";
+const OTHER = "other";
+
+/**
+The list of syllabi in the blocks of the study plan on the home page (math, programming, the rest): a syllabus
+goes where its discipline is, a research seminar where the seminar is, anything off the plan with the rest.
+Inside a block the index order holds (by the module a course starts in), courses without credits last.
+*/
+export const pudBlocks = (
+  index: readonly PudIndexEntry[],
+  curriculum: Curriculum,
+): readonly PudBlock[] => {
+  const known = new Set(curriculum.categories.map((category) => category.id));
+  const categoryOf = (entry: PudIndexEntry): string => {
+    const id = entry.group === "nis" ? NIS_ID : entry.id;
+    const category = curriculum.disciplines.find((row) => row.id === id)?.category ?? OTHER;
+    return known.has(category) ? category : OTHER;
+  };
+  return curriculum.categories
+    .map((category) => {
+      const entries = index.filter((entry) => categoryOf(entry) === category.id);
+      const courses = entries.filter((entry) => entry.group !== "nis");
+      return {
+        courses: [
+          ...courses.filter((entry) => entry.credits > 0),
+          ...courses.filter((entry) => entry.credits === 0),
+        ],
+        id: category.id,
+        seminars: entries.filter((entry) => entry.group === "nis"),
+        title: category.name,
+      };
+    })
+    .filter((block) => block.courses.length + block.seminars.length > 0);
+};
 
 /** `0.105` → `0{,}105`: decimal commas in TeX without the space TeX puts after a comma. */
 const texDecimals = (tex: string): string => tex.replaceAll(/(\d)\.(\d)/gu, "$1{,}$2");
@@ -120,3 +152,25 @@ export const whenSpan = (when: string | undefined, fallback: ModuleSpan): Module
 
 /** Whether an element is written in the session after its modules, not during them. */
 export const isSession = (when: string | undefined): boolean => when?.includes("сесси") === true;
+
+/** The module a day of the academic year falls in, by month: September–October is the first. */
+export const moduleOfDay = (iso: string): number => {
+  const month = Number(iso.slice(5, 7));
+  if (month >= 9 && month <= 10) {
+    return 1;
+  }
+  if (month >= 11) {
+    return 2;
+  }
+  return month <= 3 ? 3 : 4;
+};
+
+/** The stage of grading that runs on that day; after the last one ends, the last one. */
+export const currentStage = (stages: readonly PudStage[], iso: string): number => {
+  const module = moduleOfDay(iso);
+  const at = stages.findIndex((stage) => module <= stage.modules[1]);
+  return at === -1 ? Math.max(stages.length - 1, 0) : at;
+};
+
+export const stageKey = ({ modules }: PudStage): string =>
+  `${String(modules[0])}-${String(modules[1])}`;

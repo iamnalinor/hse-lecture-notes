@@ -150,3 +150,9 @@ def test_lint_checks_a_syllabus_passed_alone(demo: Path):
     res = lint(demo, str(demo / pud.DIR / "algebra.yaml"))
     assert res.returncode == 1
     assert "pud/algebra.yaml" in res.stdout
+
+
+def test_index_takes_total_hours_from_volume():
+    page = {**load_text(MINIMAL), "volume": "304 часа: 68 — лекции, 236 — самостоятельная работа"}
+    assert pud.index_entries([page])[0]["hours"] == 304
+    assert "hours" not in pud.index_entries([{**page, "volume": "по выбору"}])[0]

@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { Route, Routes } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 
@@ -26,7 +26,6 @@ const PAGE = PudPageSchema.parse({
         { name: "Экзамен", weight: 0.61 },
       ],
       formulas: [
-        { label: "С экзаменом", tex: String.raw`0.27\,\text{КР-1} + 0.73\,\text{Экзамен}` },
         {
           label: "Автомат",
           tex: String.raw`\text{КР-1}`,
@@ -78,27 +77,36 @@ const renderPage = (route: string) =>
     },
   );
 
-describe("syllabus page", () => {
-  it("shows every stage with weights in percent and the parts of a term", () => {
-    renderPage("/programs/algebra/");
-    expect(screen.getByRole("heading", { level: 1, name: "Алгебра" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 3, name: "Модули 1–2" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 3, name: "Модули 3–4" })).toBeInTheDocument();
-    expect(screen.getByText(/^27\s%$/u)).toBeInTheDocument();
-    expect(screen.getByText(/ИДЗ-1, ИДЗ-2/u)).toBeInTheDocument();
-    expect(screen.getByText(/блокирующий, порог 35\s%/u)).toBeInTheDocument();
-    expect(screen.getByText("Итог округляется до целого.")).toBeInTheDocument();
-  });
+const rows = () =>
+  within(screen.getByRole("table"))
+    .getAllByRole("row")
+    .slice(1)
+    .map((row) => row.textContent);
 
-  it("switches between the cases of a formula", () => {
-    renderPage("/programs/algebra/?v=b");
-    expect(screen.getByRole("tab", { name: "С экзаменом" })).toHaveAttribute(
-      "aria-selected",
+describe("syllabus page", () => {
+  it("shows the stage from the address with weights in percent and the parts of a term", () => {
+    renderPage("/programs/algebra/?modules=1-2");
+    expect(screen.getByRole("heading", { level: 1, name: "Алгебра" })).toBeInTheDocument();
+    expect(rows()).toEqual([
+      "КР-1модуль 127\u{A0}%",
+      "ИДЗ12\u{A0}%",
+      "ИДЗ-1модуль 16\u{A0}%",
+      "ИДЗ-225 дек6\u{A0}%",
+      "Экзамен61\u{A0}%",
+    ]);
+    expect(screen.getByText("Итог округляется до целого.")).toBeInTheDocument();
+    expect(screen.getByText("Автомат")).toBeInTheDocument();
+    expect(screen.getByText("Если КР-1 не ниже 8, экзамен можно не сдавать.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Модули 1–2" })).toHaveAttribute(
+      "aria-pressed",
       "true",
     );
-    expect(screen.queryByText(/экзамен можно не сдавать/u)).toBeNull();
-    fireEvent.click(screen.getByRole("tab", { name: "Автомат" }));
-    expect(screen.getByText("Если КР-1 не ниже 8, экзамен можно не сдавать.")).toBeInTheDocument();
+  });
+
+  it("switches to the other modules and marks a blocking element", () => {
+    renderPage("/programs/algebra/?modules=1-2");
+    fireEvent.click(screen.getByRole("button", { name: "Модули 3–4" }));
+    expect(rows()).toEqual(["Экзаменблокирующий, порог 35\u{A0}%100\u{A0}%"]);
   });
 
   it("lists every teacher and links the ones with a page", () => {

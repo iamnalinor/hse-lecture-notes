@@ -7,6 +7,7 @@ own weights, which must add up to it. Totals above 1 are allowed: some formulas 
 """
 
 import itertools
+import re
 from pathlib import Path
 
 import yaml
@@ -125,6 +126,7 @@ def index_entries(pages: list[dict]) -> list[dict]:
             "status": p["status"],
             **({"group": p["group"]} if "group" in p else {}),
             **({"summary": p["summary"]} if "summary" in p else {}),
+            **({"hours": int(m.group())} if (m := re.match(r"\d+", p.get("volume", ""))) else {}),
             "hasGrading": "grading" in p,
         }
         for p in pages

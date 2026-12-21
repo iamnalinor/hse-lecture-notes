@@ -12,18 +12,27 @@ import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
 import { ArrowUpRightIcon } from "#web/shared/ui/icons.tsx";
 
 import { credits } from "./parts.tsx";
+import { ClassicAside, ClassicBody } from "./variant-classic.tsx";
 import { DocumentAside, DocumentBody } from "./variant-document.tsx";
 import { SummaryBody } from "./variant-summary.tsx";
 import { useVariant, VariantSwitch } from "./variant-switch.tsx";
 import { TimelineBody } from "./variant-timeline.tsx";
 
 const VARIANTS = [
+  { id: "d", label: "Как было" },
   { id: "a", label: "Сводка" },
   { id: "b", label: "Документ" },
   { id: "c", label: "Шкала" },
 ] as const;
 
-const BODIES = { a: SummaryBody, b: DocumentBody, c: TimelineBody } as const;
+const BODIES = { a: SummaryBody, b: DocumentBody, c: TimelineBody, d: ClassicBody } as const;
+
+const asideOf = (variant: string, page: PudPage) => {
+  if (variant === "b") {
+    return <DocumentAside page={page} />;
+  }
+  return variant === "d" ? <ClassicAside page={page} /> : undefined;
+};
 
 const Meta = ({ page }: { readonly page: PudPage }) => (
   <span className="flex flex-wrap gap-x-4 gap-y-1">
@@ -45,7 +54,6 @@ export const Component = () => {
   useDocumentTitle(`${page.title} · План учебной дисциплины`);
   useScrollToHash();
   const Body = BODIES[variant];
-  const hasToc = variant === "b";
 
   return (
     <DocPage
@@ -55,7 +63,7 @@ export const Component = () => {
           Карточка курса на hse.ru
         </a>
       }
-      aside={hasToc ? <DocumentAside page={page} /> : undefined}
+      aside={asideOf(variant, page)}
       course="pud"
       courseName={PUD_TITLE}
       heading={page.title}

@@ -153,7 +153,8 @@ const pageData = (queryClient: QueryClient) => {
         : location.pathname.slice(import.meta.env.BASE_URL.length - 1);
       return isContestsPath(current) ? null : await settle(queryClient.query(curriculumQuery));
     },
-    pudList: async () => await settle(queryClient.query(pudIndexQuery)),
+    pudList: async () =>
+      await settle(queryClient.query(pudIndexQuery), queryClient.query(curriculumQuery)),
     pud: async ({ params }: LoaderFunctionArgs) => {
       const id = params["pudId"];
       return id === undefined

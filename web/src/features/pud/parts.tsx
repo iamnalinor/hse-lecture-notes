@@ -146,15 +146,3 @@ export const NoteList = ({ notes }: { readonly notes: readonly string[] }) =>
       ))}
     </ul>
   );
-
-/** Four cells for the four modules of the year, the course's filled. */
-export const ModuleStrip = ({ modules }: { readonly modules: readonly [number, number] }) => (
-  <span aria-hidden="true" className="grid w-28 grid-cols-4 gap-1">
-    {[1, 2, 3, 4].map((module) => (
-      <span
-        className={`h-2 rounded-full ${module >= modules[0] && module <= modules[1] ? "bg-def" : "bg-rule/70"}`}
-        key={module}
-      />
-    ))}
-  </span>
-);
