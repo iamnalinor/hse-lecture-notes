@@ -14,6 +14,7 @@ KINDS = {
     "legal-manifest": [CONTENT / "legal" / "manifest.yaml"],
     "ticket-bank": sorted((CONTENT / "prep").glob("*/*-bank.yaml")),
     "curriculum": sorted((CONTENT / "program").glob("curriculum-*.yaml")),
+    "pud": sorted((CONTENT / "pud").glob("*.yaml")),
 }
 FILES = [(kind, path) for kind, paths in KINDS.items() for path in paths]
 HEADER = re.compile(r"# yaml-language-server: \$schema=(\S+)\n")

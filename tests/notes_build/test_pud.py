@@ -101,9 +101,6 @@ def test_real_files_are_valid():
     assert files
     for path in files:
         pud.load(path)
-        assert path.read_text(encoding="utf-8").startswith(
-            "# yaml-language-server: $schema=../../pipeline/schemas/pud.schema.json\n"
-        ), path
 
 
 def put(demo: Path, text: str = MINIMAL) -> None:
