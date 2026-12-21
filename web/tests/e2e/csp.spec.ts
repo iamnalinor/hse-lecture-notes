@@ -9,7 +9,7 @@ import { observeClipboard, readClipboard } from "./support/clipboard.ts";
 import { mockSiteData } from "./support/site-data.ts";
 
 declare global {
-  function recordViolation(directive: string, blockedURI: string): Promise<void>;
+  function recordViolation(directive: string): Promise<void>;
 }
 
 const dist = new URL("../../dist/", import.meta.url);
@@ -20,24 +20,14 @@ const hasData = existsSync("dist/data/courses.json");
 
 test.use({ serviceWorkers: "block" });
 
-const observe = async (page: Page, blockedPixels: string[] = []) => {
+const observe = async (page: Page) => {
   const violations: string[] = [];
-  await page.exposeFunction("recordViolation", (directive: string, blockedURI: string) => {
-    // gtag samples diagnostics at /a and /td. Some engines only report the origin.
-    if (
-      directive === "img-src" &&
-      /^https:\/\/www\.googletagmanager\.com(?:\/td|\/a|\/)?$/u.test(
-        blockedURI.split("?", 1)[0] ?? "",
-      )
-    ) {
-      blockedPixels.push(blockedURI);
-      return;
-    }
+  await page.exposeFunction("recordViolation", (directive: string) => {
     violations.push(directive);
   });
   await page.addInitScript(() => {
     document.addEventListener("securitypolicyviolation", (event) => {
-      void globalThis.recordViolation(event.effectiveDirective, event.blockedURI);
+      void globalThis.recordViolation(event.effectiveDirective);
     });
   });
   return violations;
@@ -64,13 +54,22 @@ test.beforeEach(async ({ page }) => {
   if (!hasData) {
     await mockSiteData(page);
   }
-  await page.route("https://www.google-analytics.com/g/collect?*", async (route) => {
+  await page.route("https://www.googletagmanager.com/gtag/js?*", async (route) => {
+    await route.fulfill({
+      contentType: "text/javascript",
+      body: 'void fetch("https://www.google-analytics.com/g/collect")',
+    });
+  });
+  await page.route("https://www.google-analytics.com/g/collect", async (route) => {
     await route.fulfill({ headers: { "Access-Control-Allow-Origin": "*" }, body: "" });
   });
 });
 
 test("home, Analytics and chat widgets load under CSP", async ({ page }) => {
   const violations = await observe(page);
+  await page.route("https://oauth.telegram.org/js/telegram-login.js", async (route) => {
+    await route.fulfill({ contentType: "text/javascript", body: "window.Telegram={Login:{}}" });
+  });
   await page.route("https://challenges.cloudflare.com/**", async (route) => {
     if (route.request().isNavigationRequest()) {
       await route.fulfill({ contentType: "text/html", body: "widget" });
@@ -86,70 +85,16 @@ test("home, Analytics and chat widgets load under CSP", async ({ page }) => {
     }}`,
     });
   });
-  const analytics = page.waitForResponse("https://www.google-analytics.com/g/collect?*");
-  const telegram = page.waitForResponse(`${site}vendor/telegram-login.js?v=*`);
+  const analytics = page.waitForResponse("https://www.google-analytics.com/g/collect");
+  const telegram = page.waitForResponse("https://oauth.telegram.org/js/telegram-login.js");
   const widget = page.waitForResponse("https://challenges.cloudflare.com/widget");
   await page.goto(site);
   await expect(page.locator("[data-page]")).toBeVisible();
   await page.getByTitle("Чат с ИИ").click();
   await expect(page.getByRole("textbox", { name: "Сообщение в чат" })).toBeVisible();
   await Promise.all([analytics, telegram, widget]);
-  const vendors = await page.locator('script[src*="/vendor/"]').evaluateAll((scripts) =>
-    scripts.map((script) => {
-      const { integrity, src } = script as HTMLScriptElement;
-      return { integrity, version: new URL(src).searchParams.get("v") };
-    }),
-  );
-  expect(vendors).toHaveLength(2);
-  for (const { integrity, version } of vendors) {
-    expect(integrity).toMatch(/^sha384-/u);
-    expect(version).toBe(integrity);
-  }
   await expect(page.getByRole("button", { name: "Войти", exact: true })).toBeEnabled();
   expect(violations).toEqual([]);
-});
-
-test("CSP blocks both optional Tag Manager diagnostics pixels", async ({ page }) => {
-  const blockedPixels: string[] = [];
-  const violations = await observe(page, blockedPixels);
-  await page.goto(site);
-  await page.evaluate(() => {
-    for (const path of ["td", "a"]) {
-      new globalThis.Image().src = `https://www.googletagmanager.com/${path}?id=test`;
-    }
-  });
-  await expect.poll(() => blockedPixels.length).toBeGreaterThanOrEqual(2);
-  expect(violations).toEqual([]);
-});
-
-test("SRI blocks modified Analytics and Telegram scripts without breaking the page", async ({
-  page,
-}) => {
-  await page.addInitScript(() => {
-    document.addEventListener(
-      "error",
-      (event) => {
-        if (event.target instanceof HTMLScriptElement && event.target.src.includes("/vendor/")) {
-          document.documentElement.dataset["blocked"] =
-            (document.documentElement.dataset["blocked"] ?? "") + event.target.src;
-        }
-      },
-      { capture: true },
-    );
-  });
-  await page.route("**/vendor/**", async (route) => {
-    await route.fulfill({
-      contentType: "text/javascript",
-      body: 'document.documentElement.dataset.substituted = "yes"',
-    });
-  });
-  await page.goto(site);
-  await page.getByTitle("Чат с ИИ").click();
-  const root = page.locator("html");
-  await expect(root).toHaveAttribute("data-blocked", /telegram-login\.js/u);
-  await expect(root).toHaveAttribute("data-blocked", /gtag\.js/u);
-  await expect(root).not.toHaveAttribute("data-substituted", "yes");
-  await expect(page.getByRole("textbox", { name: "Сообщение в чат" })).toBeVisible();
 });
 
 if (hasData) {

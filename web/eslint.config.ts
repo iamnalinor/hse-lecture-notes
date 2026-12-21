@@ -55,7 +55,6 @@ export default defineConfig([
     "public/bj/",
     "public/data/",
     "public/pdf/",
-    "public/vendor/",
     "src/styles/fonts/",
   ]),
 

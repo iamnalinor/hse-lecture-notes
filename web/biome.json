@@ -7,7 +7,6 @@
       "!src/styles/fonts",
       "!public/bj",
       "!public/data",
-      "!public/vendor",
       "!playwright-report",
       "!test-results"
     ]
