@@ -502,9 +502,9 @@ details[open]::details-content {
   scale: 0.98;
 }
 
-/* Closed because the neighbouring menu opened: gone at once, so two menus never show together. */
-[data-popover][data-instant] {
-  transition: none;
+/* Opened from the neighbouring menu: appears once that one has mostly faded, so two never show together. */
+[data-popover][data-switched][data-state="open"] {
+  transition-delay: 100ms, 100ms, 0ms;
 }
 
 @starting-style {
