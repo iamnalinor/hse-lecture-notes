@@ -45,5 +45,10 @@ def _where(error: ValidationError) -> str:
 
 
 def validate(name: str, data: object) -> list[str]:
-    """Errors of `data` against `<name>.schema.json`, as `path: message`."""
-    return [f"{_where(e)}: {e.message}" for e in _validator(name).iter_errors(data)]
+    """Errors of `data` against `<name>.schema.json`, as `path: message`, with the field's description."""
+    return [f"{_where(e)}: {e.message}{_hint(e)}" for e in _validator(name).iter_errors(data)]
+
+
+def _hint(error: ValidationError) -> str:
+    description = error.schema.get("description") if isinstance(error.schema, dict) else None
+    return f" ({description})" if description else ""

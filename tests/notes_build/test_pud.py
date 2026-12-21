@@ -67,12 +67,12 @@ def test_weights_above_one_are_allowed():
         (("weight: 0.27", "weight: 27"), "weight"),
         (("weight: 0.61", "weight: 0.5"), "weights add up to 0.89, less than 1"),
         (("name: КР-1", "name: Экзамен"), "'Экзамен' is listed twice"),
-        (("date: 2026-12-25", "date: 2025-12-25"), "outside the academic year"),
+        (("date: 2026-12-25", "date: 2025-12-25"), "within the academic year 2026/27"),
         (("modules: [1, 4]", "modules: [1, 1]"), "outside the course modules"),
         (("card: https://www.hse.ru/", "card: https://example.com/"), "card"),
         (("date: 2026-12-25", "date: 25.12.2026"), "date"),
         (("status: обязательный", "status: сам"), "status"),
-        (("credits: 8", "credits: 8\ncolor: red"), "unknown key 'color'"),
+        (("credits: 8", "credits: 8\ncolor: red"), "'color' was unexpected"),
         (("id: algebra", "id: calculus"), "file name"),
         (('url: "https://www.hse.ru/org/persons/229698931"', "url: hse.ru"), "url"),
     ],
@@ -100,6 +100,9 @@ def test_real_files_are_valid():
     assert files
     for path in files:
         pud.load(path)
+        assert path.read_text(encoding="utf-8").startswith(
+            "# yaml-language-server: $schema=../../pipeline/schemas/pud.schema.json\n"
+        ), path
 
 
 def put(demo: Path, text: str = MINIMAL) -> None:

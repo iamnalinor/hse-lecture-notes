@@ -14,7 +14,7 @@ def schema(tmp_path, monkeypatch):
                 "type": "object",
                 "additionalProperties": False,
                 "properties": {
-                    "date": {"type": "string", "format": "date"},
+                    "date": {"type": "string", "format": "date", "description": "YYYY-MM-DD"},
                     "items": {"type": "array", "items": {"type": "integer"}},
                 },
             }
@@ -36,7 +36,7 @@ def test_errors_name_the_path():
     data = check.load_yaml("date: 2026-13-45\nitems: [1, x]\ncolor: red")
     errors = check.validate("demo", data)
     assert "items[1]: 'x' is not of type 'integer'" in errors
-    assert any(e.startswith("date: ") for e in errors)
+    assert any(e.startswith("date: ") and e.endswith("(YYYY-MM-DD)") for e in errors)
     assert any(e.startswith("file: ") and "'color'" in e for e in errors)
 
 

@@ -1,6 +1,6 @@
 # ПУД курса (`content/pud/<id>.yaml`)
 
-Страница «План учебной дисциплины» на сайте: `/programs/<id>/`. Один файл данных на курс, все страницы рисует один шаблон (`web/src/features/pud/`). Проверка и выгрузка — `pipeline/notes_build/pud.py`, тесты — `tests/notes_build/test_pud.py`.
+Страница «План учебной дисциплины» на сайте: `/programs/<id>/`. Один файл данных на курс, все страницы рисует один шаблон (`web/src/features/pud/`). Схема файла — `pipeline/schemas/pud.schema.json` (первая строка файла подключает её в редакторе), правила между полями и выгрузка — `pipeline/notes_build/pud.py`, тесты — `tests/notes_build/test_pud.py`.
 
 Главное на странице — как считается оценка: элементы контроля, веса, когда и что блокирует. Ниже идут «Как сдавать», «Содержание» и сведения о курсе.
 
@@ -13,6 +13,7 @@
 ## Формат
 
 ```yaml
+# yaml-language-server: $schema=../../pipeline/schemas/pud.schema.json
 id: algebra                  # имя файла без .yaml; для курсов из program/curriculum-2026-y1.yaml — тот же id
 title: Алгебра               # как в карточке, без кавычек-ёлочек вокруг названия НИС
 card: https://www.hse.ru/ba/se/courses/1163594066.html

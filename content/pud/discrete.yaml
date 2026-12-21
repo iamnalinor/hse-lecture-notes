@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../pipeline/schemas/pud.schema.json
 id: discrete
 title: Дискретная математика
 card: https://www.hse.ru/ba/se/courses/1163594128.html

@@ -1,0 +1,252 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "pud.schema.json",
+  "title": "Course syllabus (ПУД), content/pud/<id>.yaml",
+  "description": "Format and writing rules: context/prompts/pud.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "title",
+    "card",
+    "status",
+    "modules",
+    "credits",
+    "teachers"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
+    "title": {
+      "$ref": "#/$defs/text"
+    },
+    "card": {
+      "description": "Course card on hse.ru.",
+      "type": "string",
+      "pattern": "^https://www\\.hse\\.ru/\\S+$"
+    },
+    "status": {
+      "enum": [
+        "обязательный",
+        "по выбору"
+      ]
+    },
+    "modules": {
+      "$ref": "#/$defs/span"
+    },
+    "credits": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "group": {
+      "enum": [
+        "nis"
+      ]
+    },
+    "volume": {
+      "$ref": "#/$defs/text"
+    },
+    "language": {
+      "$ref": "#/$defs/text"
+    },
+    "format": {
+      "$ref": "#/$defs/text"
+    },
+    "summary": {
+      "$ref": "#/$defs/text"
+    },
+    "teachers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "#/$defs/text"
+          },
+          "url": {
+            "type": "string",
+            "pattern": "^https://\\S+$"
+          }
+        }
+      }
+    },
+    "grading": {
+      "description": "One entry per interim assessment, in module order.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/stage"
+      }
+    },
+    "final": {
+      "$ref": "#/$defs/text"
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title",
+          "items"
+        ],
+        "properties": {
+          "title": {
+            "$ref": "#/$defs/text"
+          },
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/$defs/text"
+            }
+          }
+        }
+      }
+    },
+    "sections": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "title": {
+            "$ref": "#/$defs/text"
+          },
+          "topics": {
+            "$ref": "#/$defs/text"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "text": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "module": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4
+    },
+    "span": {
+      "description": "First and last module, 1–4.",
+      "type": "array",
+      "prefixItems": [
+        {
+          "$ref": "#/$defs/module"
+        },
+        {
+          "$ref": "#/$defs/module"
+        }
+      ],
+      "items": false,
+      "minItems": 2
+    },
+    "weight": {
+      "description": "Share of the grade as in the formula: 0.27, not 27.",
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 1
+    },
+    "date": {
+      "description": "Only a date the owner gave, within the academic year 2026/27.",
+      "type": "string",
+      "format": "date",
+      "pattern": "^(2026-(0[89]|1[0-2])|2027-0[1-8])-\\d{2}$"
+    },
+    "part": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/text"
+        },
+        "weight": {
+          "$ref": "#/$defs/weight"
+        },
+        "when": {
+          "$ref": "#/$defs/text"
+        },
+        "date": {
+          "$ref": "#/$defs/date"
+        },
+        "blocking": {
+          "type": "boolean"
+        }
+      }
+    },
+    "element": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "weight"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/text"
+        },
+        "weight": {
+          "$ref": "#/$defs/weight"
+        },
+        "when": {
+          "$ref": "#/$defs/text"
+        },
+        "date": {
+          "$ref": "#/$defs/date"
+        },
+        "blocking": {
+          "type": "boolean"
+        },
+        "parts": {
+          "description": "Works averaged into one term. Without weights the term weight is split evenly.",
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "$ref": "#/$defs/part"
+          }
+        }
+      }
+    },
+    "stage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "modules",
+        "elements"
+      ],
+      "properties": {
+        "modules": {
+          "$ref": "#/$defs/span"
+        },
+        "elements": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/element"
+          }
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/text"
+          }
+        }
+      }
+    }
+  }
+}
