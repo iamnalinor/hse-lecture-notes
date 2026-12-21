@@ -380,11 +380,11 @@ def _source_patterns(pattern: str, src: Path) -> set[str]:
     return patterns
 
 
-def select_targets(docs: list[Doc], only: list[str]) -> list[Doc]:
+def select_targets(docs: list[Doc], only: list[str], src: Path) -> list[Doc]:
     """Resolve selection patterns, including bank files that select their preparation page."""
     patterns = []
     for raw in only:
-        candidates = _source_patterns(raw, docs[0].src) if docs else {raw}
+        candidates = _source_patterns(raw, src)
         for pattern in sorted(candidates):
             if pattern.endswith(ticket_bank.BANK_SUFFIX):
                 patterns.append(pattern.removesuffix(ticket_bank.BANK_SUFFIX) + ".md")
@@ -404,7 +404,7 @@ def build_all(args: argparse.Namespace, failures: list[str]) -> list[str]:
     extra_docs = discover_extra(paths.src)
     index = build_index(paths, docs, args.jobs)
     if args.only:
-        all_targets = select_targets([*docs, *legal_docs, *extra_docs], args.only)
+        all_targets = select_targets([*docs, *legal_docs, *extra_docs], args.only, paths.src)
         targets = [d for d in all_targets if d.kind not in ("legal", "extra")]
         legal_targets = [d for d in all_targets if d.kind == "legal"]
         extra_targets = [d for d in all_targets if d.kind == "extra"]

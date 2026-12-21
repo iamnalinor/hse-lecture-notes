@@ -25,13 +25,15 @@ def test_select_targets_accepts_source_repo_cwd_and_absolute_globs(
     docs = common.discover(src)
     glob = "notes/algebra/01_*.md"
     for pattern in (glob, f"content/{glob}", f"{tmp_path.name}/content/{glob}", str(src / glob)):
-        assert [doc.rel for doc in select_targets(docs, [pattern])] == ["notes/algebra/01_sep03_matrices.md"]
+        assert [doc.rel for doc in select_targets(docs, [pattern], src)] == [
+            "notes/algebra/01_sep03_matrices.md"
+        ]
 
 
 def test_select_targets_accepts_source_glob_from_nested_cwd(demo: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.chdir(demo / "notes")
     docs = common.discover(demo)
-    targets = select_targets(docs, ["notes/algebra/01_*.md"])
+    targets = select_targets(docs, ["notes/algebra/01_*.md"], demo)
     assert [doc.rel for doc in targets] == ["notes/algebra/01_sep03_matrices.md"]
 
 
