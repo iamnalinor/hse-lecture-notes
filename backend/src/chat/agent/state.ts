@@ -16,7 +16,7 @@ import type {
   TurnSuggestion,
 } from "../../types";
 import type { PreparedTurnContext } from "../history";
-import type { AgentToolRunner } from "../tools";
+import type { AgentToolRunner } from "../tools/runner";
 
 /** One function call requested by the model. */
 export type ToolCall = LlmRoundResult["functionCalls"][number];

@@ -154,7 +154,7 @@ SHA256SUMS перечисляет около 1030 файлов, около 190 �
 ## Локальные тесты
 
 ```sh
-bun test tests/frontend-integrity/
+bun test web/tests/scripts/integrity/
 cd web
 bun run test --maxWorkers=1
 PLAYWRIGHT_BASE_URL=http://localhost bun run test:e2e csp.spec.ts --workers=1
@@ -165,7 +165,7 @@ PLAYWRIGHT_BASE_URL=http://localhost bun run test:e2e csp.spec.ts --workers=1
 собранные с разными ID, и стартуй временный стенд на loopback. В CI первый шард браузерных тестов готовит обе сборки и проверяет обновление в Chromium и WebKit.
 
 ```sh
-bun scripts/frontend-integrity/serve-builds.ts /path/to/dist-a /path/to/dist-b
+bun web/scripts/integrity/serve-builds.ts /path/to/dist-a /path/to/dist-b
 cd web
 FRONTEND_UPDATE_FIXTURE=1 PLAYWRIGHT_BASE_URL=http://127.0.0.1:4192 \
   bun run test:e2e contests-navigation.spec.ts --workers=1 -g 'two static deployments'

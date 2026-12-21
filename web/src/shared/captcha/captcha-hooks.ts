@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 
 import type { TurnstileHooks } from "#web/api/chat/widgets.ts";
 
-import { createListeners } from "#web/shared/lib/listeners.ts";
+import { createListeners } from "#web/shared/listeners.ts";
 
 export const TURNSTILE_HOST_ID = "hse-turnstile-host";
 

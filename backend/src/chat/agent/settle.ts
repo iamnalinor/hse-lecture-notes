@@ -1,4 +1,4 @@
-import { finalizeRunAtomic } from "../../quotas";
+import { finalizeRunAtomic } from "../../quotas/finalize";
 import { encodeEnvelope, type PreparedTurnContext } from "../history";
 import { runErrorMessage } from "../run-error";
 import type { AgentLoopParams, TurnState } from "./state";

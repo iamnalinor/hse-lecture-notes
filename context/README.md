@@ -4,7 +4,7 @@
 
 **Критерий результата.** Конспект: студент, который пропустил лекцию или учит курс сам, после чтения понимает тему и решает типовые задачи семинара по ней. Сайт: этим удобно пользоваться с телефона и ноутбука. Пайплайн: все конспекты семестра собираются одной командой, проходят ревью сабагентом по чеклисту и попадают на сайт без ручной правки.
 
-Источник правил — ТЗ из дока «Формат конспекта: рекомендации для агента» (вкладка «Рекомендации» — `recommendations.md`, остальное разнесено по файлам ниже). При расхождении верно то, что проверяет код (`scripts/lint.py`, `scripts/build.py`, `filters/notes.lua`), затем `recommendations.md` → остальное; найденное расхождение исправь в тексте.
+Источник правил — ТЗ из дока «Формат конспекта: рекомендации для агента» (вкладка «Рекомендации» — `recommendations.md`, остальное разнесено по файлам ниже). При расхождении верно то, что проверяет код (`pipeline/lint.py`, `pipeline/build.py`, `pipeline/filters/notes.lua`), затем `recommendations.md` → остальное; найденное расхождение исправь в тексте.
 
 ## С чего начать
 
@@ -17,14 +17,15 @@
 | Перевести прогноз в конспект по лекции | `prompts/normalize.md` → `workflow.md` |
 | Добавить лекцию в план, поменять дату | `workflow.md` §1 и §10 |
 | Обновить теорию курса | `prompts/theory.md` → `markup.md` §10 |
-| Подготовка к КР, коллоквиуму, экзамену, квизу | `debt.md` (что не доделано) → `prompts/prep.md` → `markup.md` §11 → `courses/<course>.md` (контрольные, «Что следует из ПУД») → `program/<course>.md` |
+| Подготовка к КР, коллоквиуму, экзамену, квизу | `debt.md` (что не доделано) → `prompts/prep.md` → `markup.md` §11 → `courses/<course>.md` (контрольные, «Что следует из ПУД») → `content/program/<course>.md` |
 | Отревьюить подготовку | `prompts/facts.md` → `prompts/prep-review.md` → `prompts/prep.md` |
-| Читлист к КР | `prompts/cheatsheet.md` → `courses/<course>.md` → `prep/<course>/krN.md` |
+| Читлист к КР | `prompts/cheatsheet.md` → `courses/<course>.md` → `content/prep/<course>/krN.md` |
 | Страница «План учебной дисциплины» | `prompts/program.md` → `markup.md` §12 |
 | Отревьюить любую другую страницу | `prompts/facts.md` → промпт этой страницы → `style/writing-ru.md` |
 | Работать над сайтом и ревьюить его | `web/README.md` → `site.md` → `style/design.md` |
 | Работать с разделом ejudge, интеграцией Better Judge и реле | [ejudge.md](ejudge.md) |
 | Сопровождать выпуск сайта, аттестацию и верификацию фронтенда | [frontend-integrity.md](frontend-integrity.md) |
+| Менять структуру, раскладку или код | `process.md` («Структура и чистота») |
 
 ## Файлы
 
@@ -54,7 +55,7 @@
 | --- | --- |
 | `courses/<course>.md` | всё по курсу: план с датами и `week_id`, состав лекций, источники, темп, контрольные, «Что следует из ПУД» |
 | `sources.md` | все источники со ссылками и как их достать |
-| `subtitles.md` | как получить субтитры и расшифровки записей лекций (yt-dlp, `scripts/vtt_to_txt.py`) |
+| `subtitles.md` | как получить субтитры и расшифровки записей лекций (yt-dlp, `pipeline/vtt_to_txt.py`) |
 
 **Другие страницы и сайт**
 
@@ -63,17 +64,17 @@
 | `prompts/theory.md`, `prompts/prep.md`, `prompts/prep-review.md`, `prompts/cheatsheet.md`, `prompts/program.md` | теория курса, подготовка к КР и коллоквиуму, её ревью, читлист, ПУД |
 | `site.md` | требования к сайту и формат данных сборки |
 | [frontend-integrity.md](frontend-integrity.md) | аттестация выпуска, проверка GitHub Pages, DNS и TLS, расписание и локальные тесты |
-| `../chat-suggestions/README.md` | стартовые вопросы чата в YAML и их сборка в JSON |
+| `../content/chat-suggestions/README.md` | стартовые вопросы чата в YAML и их сборка в JSON |
 
 ## Инструменты (из корня репозитория)
 
 ```bash
-./scripts/setup.sh                       # TinyTeX + пакеты + uv sync
+./pipeline/setup.sh                       # TinyTeX + пакеты + uv sync
 export PATH="$HOME/.TinyTeX/bin/x86_64-linux:$PATH"
-./scripts/fetch-sources.sh               # публичные источники → sources/
-uv run scripts/lint.py [файлы]           # проверка схемы и запретов
-uv run scripts/build.py [--only glob]    # PDF + HTML + индекс в build/
-uv run scripts/render_pages.py <pdf>     # страницы PDF → PNG для просмотра
-uv run pytest -q                         # тесты пайплайна
-./scripts/fetch-skills.sh                # оригиналы скиллов из process.md и style/ → .cache/skills/
+./pipeline/fetch-sources.sh               # публичные источники → sources/
+uv run pipeline/lint.py [файлы]           # проверка схемы и запретов
+uv run pipeline/build.py [--only glob]    # PDF + HTML + индекс в build/
+uv run pipeline/render_pages.py <pdf>     # страницы PDF → PNG для просмотра
+uv run pytest -q                          # тесты пайплайна
+./pipeline/fetch-skills.sh                # оригиналы скиллов из process.md и style/ → .cache/skills/
 ```

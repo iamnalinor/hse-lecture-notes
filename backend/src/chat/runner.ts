@@ -1,9 +1,9 @@
 import { DurableObject } from "cloudflare:workers";
-import { r2ToArchiveStorage, runArchiveBatch, type ArchiveBatchStats } from "../archiver";
+import { r2ToArchiveStorage, runArchiveBatch, type ArchiveBatchStats } from "../archive/archiver";
 import { TrackedD1 } from "../db";
 import { createLlmProvider } from "../llm/provider";
-import { classifyError } from "../public-error";
-import { loadPolicy } from "../quotas";
+import { classifyError } from "../http/public-error";
+import { loadPolicy } from "../quotas/policy";
 import type { Env, ChatStreamFrame } from "../types";
 import { executeAgentRun } from "./agent-loop";
 import { metaFrame, type AcceptedMessage } from "./send-route";

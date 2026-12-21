@@ -1,6 +1,6 @@
 name: Preview cleanup
 
-# build.yml deploys the Worker hse-preview-pr-<N> with the route hse-preview.nalinor.dev/pr-<N>/*.
+# pr-preview.yml deploys the Worker hse-preview-pr-<N> with the route hse-preview.nalinor.dev/pr-<N>/*.
 # Closing the PR removes both; the weekly sweep removes previews of PRs whose close event was missed.
 # Free plan: 100 Workers per account, so forgotten previews must not pile up.
 on:
@@ -57,7 +57,7 @@ jobs:
       max-parallel: 4
       matrix:
         pr: ${{ fromJSON(needs.candidates.outputs.prs) }}
-    # The lock of the preview job in build.yml. The PR's state is read inside it, so a reopened PR
+    # The lock of the preview job in pr-preview.yml. The PR's state is read inside it, so a reopened PR
     # keeps its preview whichever of the two runs first.
     concurrency:
       group: preview-${{ matrix.pr }}

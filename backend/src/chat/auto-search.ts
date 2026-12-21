@@ -4,14 +4,15 @@ import type { CodexInputItem, QuotePayload } from "../types";
 import { type PreparedTurnContext, snapshotItems } from "./history";
 import { savePromptContextStatement } from "./thread-repo";
 import type { AgentLoopParams, TurnState } from "./agent/state";
-import type { AgentToolRunner } from "./tools";
+import type { AgentToolRunner } from "./tools/runner";
 
 /** A question shorter than this says too little to search by (often a reply: «да», «спасибо»). */
 const MIN_QUERY_CHARS = 8;
 /** The query stays a query: the search reads its first words, a long question adds noise. */
 const MAX_QUERY_CHARS = 300;
 
-const cut = (text: string, max: number): string => Array.from(text).slice(0, Math.max(0, max)).join("");
+const cut = (text: string, max: number): string =>
+  Array.from(text).slice(0, Math.max(0, max)).join("");
 
 /**
  * The question, with the quote's text in front when the question alone is short («а это почему?»).
@@ -28,7 +29,10 @@ export function autoSearchQuery(question: string, quote: QuotePayload | null): s
 /** Where the hits lead (block refs and preparation pages), to tell later whether the answer cited any of them. */
 function refsOf(output: string): string[] {
   try {
-    const parsed = JSON.parse(output) as { results?: { ref?: unknown }[]; documents?: { url?: unknown }[] };
+    const parsed = JSON.parse(output) as {
+      results?: { ref?: unknown }[];
+      documents?: { url?: unknown }[];
+    };
     return [
       ...(parsed.results ?? []).map((r) => r.ref),
       ...(parsed.documents ?? []).map((d) => d.url),
@@ -82,7 +86,11 @@ export async function insertAutoSearch(
   try {
     const result = await runner.execute("search_materials", JSON.stringify({ query }));
     const refs = refsOf(result.output);
-    logEvent("info", "auto_search", { runId: p.runId, hits: refs.length, chars: result.output.length });
+    logEvent("info", "auto_search", {
+      runId: p.runId,
+      hits: refs.length,
+      chars: result.output.length,
+    });
     if (refs.length === 0) return [];
     const item = retrievalItem(query, result.output);
     const stored = { ...snapshot, retrievalItems: [item] };
@@ -118,7 +126,11 @@ export async function insertAutoSearch(
 }
 
 /** Whether the head start was used: did the model search again, did the answer link a hit. */
-export function logAutoSearchOutcome(p: AgentLoopParams, s: TurnState, refs: readonly string[]): void {
+export function logAutoSearchOutcome(
+  p: AgentLoopParams,
+  s: TurnState,
+  refs: readonly string[],
+): void {
   if (refs.length === 0) return;
   logEvent("info", "auto_search_outcome", {
     runId: p.runId,

@@ -7,7 +7,7 @@ import { providerError } from "./contract.ts";
 import { mapHookError } from "./errors.ts";
 import { normalizeRelayUrl } from "./url-safety.ts";
 
-// Must match ALLOWANCE_COOKIE_PATH in the API Worker (`backend/src/allowance-cookie.ts`).
+// Must match ALLOWANCE_COOKIE_PATH in the API Worker (`backend/src/allowance/cookie.ts`).
 export const EJUDGE_RELAY_PATH = "/v1/ejudge/ws/";
 
 const wsSchemeFor = (protocol: string): "ws:" | "wss:" => {

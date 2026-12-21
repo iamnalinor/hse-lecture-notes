@@ -1,7 +1,7 @@
-import { resolveBrowserToken, verifyActiveSession } from "../auth";
+import { resolveBrowserToken, verifyActiveSession } from "../auth/session";
 import type { TrackedD1 } from "../db";
 import { firstQuestionSql, displayThreadTitle } from "./thread-title";
-import { loadPolicy } from "../quotas";
+import { loadPolicy } from "../quotas/policy";
 import type { Env } from "../types";
 
 function safeJsonParse(raw: string): unknown {
@@ -153,7 +153,9 @@ export async function handleGetThread(
           steps: typeof m.steps_json === "string" ? safeJsonParse(m.steps_json) : [],
           errorMessage: m.error_message ?? null,
           runId: m.run_id ?? null,
-          ...(typeof m.client_request_id === "string" ? { clientRequestId: m.client_request_id } : {}),
+          ...(typeof m.client_request_id === "string"
+            ? { clientRequestId: m.client_request_id }
+            : {}),
           createdAt: m.created_at,
           updatedAt: m.updated_at,
         }));

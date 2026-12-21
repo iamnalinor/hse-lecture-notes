@@ -66,7 +66,7 @@ fi
 
 # GITHUB_TOKEN pushes do not start pull_request checks. Both CI workflows
 # accept explicit dispatch on the bot ref.
-for workflow in web.yml build.yml; do
+for workflow in web.yml pr-preview.yml; do
   current=$(git ls-remote origin "$ref" | cut -f1)
   [[ "$current" == "$head" ]] || manual_review "The branch moved before CI."
   gh workflow run "$workflow" --ref "$branch"

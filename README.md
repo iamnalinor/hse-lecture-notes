@@ -55,7 +55,7 @@
 Проверить сайт можно и самому. Понадобятся Bun и GitHub CLI. Запусти команду из корня своей копии репозитория.
 
 ```sh
-bun scripts/frontend-integrity/verify.ts https://hse.nalinor.dev
+bun web/scripts/integrity/verify.ts https://hse.nalinor.dev
 ```
 
 Проверка подтверждает, что в момент запуска сайт отдавал файлы из подписанной сборки. Подробности — в [описании верификации](https://github.com/iamnalinor/hse-lecture-notes/blob/main/context/frontend-integrity.md).

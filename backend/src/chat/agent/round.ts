@@ -1,9 +1,6 @@
 import { logEvent } from "../../logger";
-import {
-  computeRoundCostMicros,
-  estimateUncertainRoundCostMicros,
-} from "../../pricing";
-import { checkpointRound } from "../../quotas";
+import { computeRoundCostMicros, estimateUncertainRoundCostMicros } from "../../pricing";
+import { checkpointRound } from "../../quotas/checkpoint";
 import type { LlmRoundRequest, LlmRoundResult } from "../../types";
 import { METADATA_TOOL_NAMES } from "../metadata-tools";
 import type { RoundContext } from "./state";
@@ -176,7 +173,7 @@ export async function playRound(c: RoundContext, n: number): Promise<RoundOutcom
   const { p, s } = c;
   const forced =
     n === p.policy.maxToolRounds ||
-      s.toolCalls >= p.policy.maxToolCalls ||
+    s.toolCalls >= p.policy.maxToolCalls ||
     c.runner.isOutputBudgetExhausted;
 
   const { result, roundText } = await requestModelRound(c, forced);

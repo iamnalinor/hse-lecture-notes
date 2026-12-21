@@ -1,5 +1,5 @@
 /**
-`sample_problems`: random problems from the variant generators' banks (`prep/<course>/<id>-bank.yaml`,
+`sample_problems`: random problems from the variant generators' banks (`content/prep/<course>/<id>-bank.yaml`,
 built into `data/<course>/<id>/bank.json` on the site). The Worker reads the published JSON, so a bank
 reaches the chat as soon as Pages deploys it: no D1 or Vectorize sync.
 */

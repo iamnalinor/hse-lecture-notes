@@ -4,7 +4,7 @@ import chatSuggestionsData from "./suggestions.json";
 
 export const SUGGESTIONS_SHOWN = 3;
 
-/** Generated from `chat-suggestions/*.yaml` by `scripts/build_chat_suggestions.py`.
+/** Generated from `content/chat-suggestions/*.yaml` by `pipeline/build_chat_suggestions.py`.
 Keys are `@home`, `<course>`, or `<course>/<id>`. */
 const SUGGESTIONS_MAP: Readonly<Record<string, readonly string[]>> = chatSuggestionsData;
 

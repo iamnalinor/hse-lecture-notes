@@ -1,15 +1,15 @@
 import type { TrackedD1 } from "../db";
 import type { ClientChatCommand, Env, QuotePayload, ServicePolicy } from "../types";
 
-import { resolveBrowserToken } from "../auth";
-import { verifyCaptchaAllowance } from "../captcha-allowance";
+import { resolveBrowserToken } from "../auth/session";
+import { verifyCaptchaAllowance } from "../allowance/captcha";
 import { sha256Hex } from "../crypto";
-import { clientIp, normalizeIpAddress } from "../ip-address";
-import { loadPolicy } from "../quotas";
-import { MAX_CHAT_BODY_BYTES, readBoundedText } from "../request-json";
+import { clientIp, normalizeIpAddress } from "../http/ip-address";
+import { loadPolicy } from "../quotas/policy";
+import { MAX_CHAT_BODY_BYTES, readBoundedText } from "../http/request-json";
 
 import { parseClientFrame } from "./client-frame";
-import { type ChatIdentity, type ChatIdentityRefusal, resolveChatIdentity } from "./chat-identity";
+import { type ChatIdentity, type ChatIdentityRefusal, resolveChatIdentity } from "./identity";
 import { messageError } from "./message-error";
 
 /** A `send` command that has been read, authenticated and normalized, ready to be admitted. */

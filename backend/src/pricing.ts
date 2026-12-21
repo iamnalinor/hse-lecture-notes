@@ -15,9 +15,7 @@ export interface ModelPricing {
   minUncertainRoundMicros: number;
 }
 
-export interface ModelRoute
-  extends ModelPricing,
-    Pick<BucketModel, "pricing" | "connection"> {
+export interface ModelRoute extends ModelPricing, Pick<BucketModel, "pricing" | "connection"> {
   model: string;
   effort: string;
   pricing_version: number;

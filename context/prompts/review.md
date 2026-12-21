@@ -8,8 +8,8 @@
 
 ## Входы
 
-- конспект `notes/<course>/<week_id>.md`;
-- PDF `build/pdf/<course>/<week_id>.pdf` и PNG его страниц (`uv run scripts/render_pages.py <pdf> --dpi 90`). Смотри PNG глазами, а не только исходник;
+- конспект `content/notes/<course>/<week_id>.md`;
+- PDF `build/pdf/<course>/<week_id>.pdf` и PNG его страниц (`uv run pipeline/render_pages.py <pdf> --dpi 90`). Смотри PNG глазами, а не только исходник;
 - `context/conventions.md` (общая часть + раздел курса), `context/recommendations.md` (с чеклистом), `context/markup.md`;
 - `context/style/writing-ru.md` — правила текста без признаков нейросети;
 - HTML-версия на сайте (скриншоты Playwright 390 и 1280 px, `context/style/design.md`, раздел «Удобство на деле») — как студент будет этим пользоваться;
@@ -17,7 +17,7 @@
 - предыдущие конспекты курса — для проверки ссылок и обозначений;
 - источники лекции из плана (`sources/<course>/…`), если нужно сверить формулировку.
 
-Сначала прогони `uv run scripts/lint.py <файл>` и `uv run scripts/build.py --only <файл>`. Их ошибки и предупреждения — тоже замечания.
+Сначала прогони `uv run pipeline/lint.py <файл>` и `uv run pipeline/build.py --only <файл>`. Их ошибки и предупреждения — тоже замечания.
 
 ## Четыре слоя проверки и фактчекинг
 

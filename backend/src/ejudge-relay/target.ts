@@ -1,4 +1,4 @@
-import { ALLOWANCE_COOKIE_PATH } from "../allowance-cookie";
+import { ALLOWANCE_COOKIE_PATH } from "../allowance/cookie";
 
 export const RELAY_PATH_PREFIX = `${ALLOWANCE_COOKIE_PATH}/`;
 

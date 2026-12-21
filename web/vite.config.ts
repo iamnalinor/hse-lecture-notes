@@ -280,6 +280,7 @@ export default defineConfig(({ command, isSsrBuild = false }) => {
       environment: "jsdom",
       globals: false,
       include: ["tests/**/*.test.{ts,tsx}"],
+      exclude: ["tests/scripts/integrity/**"],
       setupFiles: ["tests/support/setup.ts"],
     },
   };

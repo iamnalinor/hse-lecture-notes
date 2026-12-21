@@ -22,7 +22,8 @@ export function parseClientFrame(raw: string): ClientChatCommand {
     if (frame[field] != null && typeof frame[field] !== "string")
       throw new Error(`Invalid field ${field}.`);
   }
-  if (frame.docId && !String(frame.course).trim()) throw new Error("A document ID requires a course.");
+  if (frame.docId && !String(frame.course).trim())
+    throw new Error("A document ID requires a course.");
   const quote = frame.quote;
   if (quote != null) {
     if (

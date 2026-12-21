@@ -1,10 +1,10 @@
 import type { Env } from "../types";
 
-import { readAllowanceCookie } from "../allowance-cookie";
-import { verifyCaptchaAllowance } from "../captcha-allowance";
-import { corsOrigin, jsonResponse } from "../cors";
+import { readAllowanceCookie } from "../allowance/cookie";
+import { verifyCaptchaAllowance } from "../allowance/captcha";
+import { corsOrigin, jsonResponse } from "../http/cors";
 import { hmacSignBase64Url } from "../crypto";
-import { clientIp } from "../ip-address";
+import { clientIp } from "../http/ip-address";
 import { logEvent } from "../logger";
 import { rateLimitHeaders } from "../rate-limit/limiter";
 import { networkKey } from "../rate-limit/network-key";

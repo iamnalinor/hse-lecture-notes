@@ -1,7 +1,7 @@
 /**
 hse-preview.nalinor.dev: one domain for the site previews of all pull requests.
 
-- `/pr-<N>/…` is normally not seen here: `build.yml` deploys the Worker `hse-preview-pr-<N>` with
+- `/pr-<N>/…` is normally not seen here: `pr-preview.yml` deploys the Worker `hse-preview-pr-<N>` with
   the route `hse-preview.nalinor.dev/pr-<N>/*`, which runs in front of this Custom Domain and serves
   the static files without invoking any script. A request that still reaches this router has no
   preview: the PR is closed, comes from a fork or its preview is still being built;

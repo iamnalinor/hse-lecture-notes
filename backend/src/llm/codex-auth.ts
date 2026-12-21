@@ -1,6 +1,6 @@
 import { decodeJwtUnverified, decryptJsonAesGcm, encryptJsonAesGcm, randomToken } from "../crypto";
 import type { TrackedD1 } from "../db";
-import { sendOwnerAlert } from "../telegram-alerts";
+import { sendOwnerAlert } from "../ops/telegram-alerts";
 import type { Env, FetchLike } from "../types";
 
 export interface CodexCredentialsPayload {

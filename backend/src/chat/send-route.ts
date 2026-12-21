@@ -1,7 +1,8 @@
-import { classifyError } from "../public-error";
+import { classifyError } from "../http/public-error";
 import { createLlmProvider } from "../llm/provider";
 import { logEvent, maskId } from "../logger";
-import { admitRunAtomic, type AdmitRunResult } from "../quotas";
+import { admitRunAtomic } from "../quotas/admit";
+import type { AdmitRunResult } from "../quotas/types";
 import type { Env, ChatStreamFrame, ServicePolicy, Tier } from "../types";
 import type { TrackedD1 } from "../db";
 import { ContextSizeError } from "./history";

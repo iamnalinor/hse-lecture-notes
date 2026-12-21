@@ -3,7 +3,7 @@ import { LlmUpstreamError } from "../../llm/responses-stream";
 import { ProxyConnectError, ResponseEofError } from "../../llm/socks5-fetch";
 import { logEvent } from "../../logger";
 import { estimateUncertainRoundCostMicros } from "../../pricing";
-import { classifyError } from "../../public-error";
+import { classifyError } from "../../http/public-error";
 import type { AgentLoopParams, TurnState } from "./state";
 
 /**

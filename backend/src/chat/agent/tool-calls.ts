@@ -6,8 +6,8 @@ import {
   parseSuggestionArguments,
   parseTopicArguments,
 } from "../metadata-tools";
-import { persistRunTopic } from "../../quotas";
-import { AGENT_TOOLS } from "../tools";
+import { persistRunTopic } from "../thread-repo";
+import { AGENT_TOOLS } from "../tools/registry";
 import { appendToolJson, appendToolOutput, type RoundContext, type ToolCall } from "./state";
 
 export const TOOL_NAMES = new Set(AGENT_TOOLS.map((t) => t.name));

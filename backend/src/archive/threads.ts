@@ -7,7 +7,7 @@ import {
   readMessagePage,
   saveThreadProgress,
   type ThreadCandidate,
-} from "./archive-repo";
+} from "./repo";
 import { readRunPage } from "./runs";
 import { type ArchiveStoragePort, readVerifiedLink, writeVerified } from "./storage";
 import { type ArchiveBatchStats, MAX_THREAD_PAGES, PAGE_ROWS } from "./types";

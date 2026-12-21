@@ -1,5 +1,5 @@
 /**
-Course-wide documents, one per course: `theory/<course>.md` and `program/<course>.md` of the build
+Course-wide documents, one per course: `content/theory/<course>.md` and `content/program/<course>.md` of the build
 live at `/<course>/theory` and `/<course>/program`, their data in `data/<course>/<id>/`, their PDF is
 `pdf/<course>_<id>.pdf`. The name is the crumb, the page title and the search label.
 */

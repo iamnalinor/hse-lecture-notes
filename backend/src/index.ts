@@ -1,23 +1,23 @@
 import type { Env } from "./types";
 
 import { HomeworkSync, HOMEWORK_CRON } from "./aiya/runner";
-import { scheduleVerification } from "./frontend-verification";
-import { ALLOWANCE_COOKIE_PATH } from "./allowance-cookie";
-import { handleAllowance } from "./allowance-route";
-import { handleTelegramLogin, resolveBrowserToken, verifyActiveSession } from "./auth";
+import { scheduleVerification } from "./ops/frontend-verification";
+import { ALLOWANCE_COOKIE_PATH } from "./allowance/cookie";
+import { handleAllowance } from "./allowance/route";
+import { handleTelegramLogin, resolveBrowserToken, verifyActiveSession } from "./auth/session";
 import { ChatRunner, DAILY_ARCHIVER } from "./chat/runner";
 import { postMessage } from "./chat/send-route";
 import { handleGetThread } from "./chat/thread-route";
-import { corsOrigin, jsonResponse, withCorsHeaders } from "./cors";
+import { corsOrigin, jsonResponse, withCorsHeaders } from "./http/cors";
 import { randomToken } from "./crypto";
 import { TrackedD1 } from "./db";
 import { openRelay } from "./ejudge-relay/pump";
 import { handleRelay } from "./ejudge-relay/route";
 import { RELAY_PATH_PREFIX } from "./ejudge-relay/target";
 import { logEvent } from "./logger";
-import { classifyError } from "./public-error";
-import { readRunAfterExpiry } from "./quotas";
-import { readBoundedJson } from "./request-json";
+import { classifyError } from "./http/public-error";
+import { readRunAfterExpiry } from "./quotas/finalize";
+import { readBoundedJson } from "./http/request-json";
 
 export { ChatRunner, HomeworkSync };
 

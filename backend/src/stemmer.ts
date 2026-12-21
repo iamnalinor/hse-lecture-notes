@@ -1,5 +1,5 @@
 /**
- * Deterministic Russian Snowball stemmer (identical algorithm to `scripts/search_stemmer.py`).
+ * Deterministic Russian Snowball stemmer (identical algorithm to `pipeline/search_index/stemmer.py`).
  * Used for FTS5 `lemmas` query normalization without external dependencies.
  */
 

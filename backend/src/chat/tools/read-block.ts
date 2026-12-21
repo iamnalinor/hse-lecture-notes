@@ -29,11 +29,14 @@ export const READ_BLOCK_TOOL: CodexFunctionTool = {
 /** A referenced block by its address, kind and own title; the hashed id only when it is not indexed. */
 function refEntry(r: BlockRefRow) {
   const kind = r.block_kind ?? "";
-  const ref = r.course && r.doc_id && r.anchor_id ? `/${r.course}/${r.doc_id}#${r.anchor_id}` : r.id;
+  const ref =
+    r.course && r.doc_id && r.anchor_id ? `/${r.course}/${r.doc_id}#${r.anchor_id}` : r.id;
   return {
     ref,
     block_kind: kind,
-    ...(r.title === null ? {} : ownTitle({ block_kind: kind, doc_id: r.doc_id ?? "", title: r.title })),
+    ...(r.title === null
+      ? {}
+      : ownTitle({ block_kind: kind, doc_id: r.doc_id ?? "", title: r.title })),
   };
 }
 

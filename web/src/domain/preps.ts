@@ -3,10 +3,10 @@ import type { PrepEntry } from "./schemas.ts";
 import { shortDate } from "./dates.ts";
 
 /**
-Preparation pages live next to lectures: `/<course>/kr1` for a test (`prep/<course>/krN.md`),
-`/<course>/colloq1` for a colloquium, the oral part of the exam (`prep/<course>/colloqN.md`),
-`/<course>/quiz_o_symbols` for a short quiz (`prep/<course>/quiz_<slug>.md`): the id names the topic,
-the number (front matter `quiz_number`, from the course planning table) is only in the displayed name. The build accepts the same ids (`PREP_IDS` in `scripts/notes_build/common.py`).
+Preparation pages live next to lectures: `/<course>/kr1` for a test (`content/prep/<course>/krN.md`),
+`/<course>/colloq1` for a colloquium, the oral part of the exam (`content/prep/<course>/colloqN.md`),
+`/<course>/quiz_o_symbols` for a short quiz (`content/prep/<course>/quiz_<slug>.md`): the id names the topic,
+the number (front matter `quiz_number`, from the course planning table) is only in the displayed name. The build accepts the same ids (`PREP_IDS` in `pipeline/notes_build/common.py`).
 */
 export const PREP_IDS = [
   "kr1",
@@ -137,7 +137,7 @@ const CHEATSHEET_LABELS: Readonly<Record<string, string>> = {
 /** A downloadable PDF next to a document: `docId` names the file (`pdf/<course>_<docId>.pdf`). */
 export type PdfDoc = { readonly docId: string; readonly label: string };
 
-/** Cheatsheet PDFs of a test (`prep/<course>/cheatsheet/krN-cheatsheet-<variant>.tex`), one per print variant. */
+/** Cheatsheet PDFs of a test (`content/prep/<course>/cheatsheet/krN-cheatsheet-<variant>.tex`), one per print variant. */
 export const cheatsheetDocs = (prep: PrepEntry): readonly PdfDoc[] =>
   prep.cheatsheets.map((variant) => ({
     docId: `${prep.id}-cheatsheet-${variant}`,

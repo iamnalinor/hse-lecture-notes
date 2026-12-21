@@ -29,9 +29,9 @@ jobs:
       - name: Sync and verify documents
         run: |
           uv sync --locked
-          uv run python scripts/sync_legal.py --update --report "$RUNNER_TEMP/legal-report.md"
-          uv run scripts/lint.py --strict
-          uv run pytest -q tests/test_legal_sync.py
+          uv run python pipeline/sync_legal.py --update --report "$RUNNER_TEMP/legal-report.md"
+          uv run pipeline/lint.py --strict
+          uv run pytest -q tests/legal_sync/test_legal_sync.py
 
       - name: Publish sync report
         if: always()
@@ -47,7 +47,7 @@ jobs:
           BRANCH: bot/sync_legal
         run: |
           pr=$(gh pr list --base main --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
-          git add -- legal
+          git add -- content/legal
           if git diff --cached --quiet; then
             if [[ -n "$pr" ]]; then
               gh pr close "$pr" --comment "The latest sync found no changes relative to main."
@@ -64,7 +64,7 @@ jobs:
 
           report="$RUNNER_TEMP/legal-report.md"
           if [[ -n "$pr" ]]; then
-            python3 scripts/update_pr_description.py "$pr" --report "$report"
+            python3 pipeline/update_pr_description.py "$pr" --report "$report"
           else
             gh pr create --base main --head "$BRANCH" --title "Update HSE legal documents" --body-file "$report"
           fi

@@ -2,7 +2,7 @@ import { expect, spyOn, test } from "bun:test";
 
 import { signHs256Jwt } from "../../src/crypto";
 import { handleRelay } from "../../src/ejudge-relay/route";
-import { fakeRateLimit } from "../rate-limit-shim";
+import { fakeRateLimit } from "../support/rate-limit";
 
 const browserId = "relay-browser";
 const origin = "https://site.test";
