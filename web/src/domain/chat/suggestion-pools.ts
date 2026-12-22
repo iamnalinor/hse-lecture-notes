@@ -1,12 +1,12 @@
 import type { ChatDocContext } from "./model.ts";
 
-import chatSuggestionsData from "./suggestions.json";
+/** Injected at build time from `content/chat-suggestions/*.yaml` by `scripts/chat-suggestions.ts`.
+Keys are `@home`, `<course>`, or `<course>/<id>`. */
+declare const CHAT_SUGGESTIONS: Readonly<Record<string, readonly string[]>>;
 
 export const SUGGESTIONS_SHOWN = 3;
 
-/** Generated from `content/chat-suggestions/*.yaml` by `pipeline/build_chat_suggestions.py`.
-Keys are `@home`, `<course>`, or `<course>/<id>`. */
-const SUGGESTIONS_MAP: Readonly<Record<string, readonly string[]>> = chatSuggestionsData;
+const SUGGESTIONS_MAP: Readonly<Record<string, readonly string[]>> = CHAT_SUGGESTIONS;
 
 export const FALLBACK_CHAT_SUGGESTIONS: readonly string[] = [
   "Объясни ключевую идею простыми словами",

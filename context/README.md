@@ -64,7 +64,7 @@
 | `prompts/theory.md`, `prompts/prep.md`, `prompts/prep-review.md`, `prompts/cheatsheet.md`, `prompts/program.md` | теория курса, подготовка к КР и коллоквиуму, её ревью, читлист, ПУД |
 | `site.md` | требования к сайту и формат данных сборки |
 | [frontend-integrity.md](frontend-integrity.md) | аттестация выпуска, проверка GitHub Pages, DNS и TLS, расписание и локальные тесты |
-| `../content/chat-suggestions/README.md` | стартовые вопросы чата в YAML и их сборка в JSON |
+| `../content/chat-suggestions/README.md` | стартовые вопросы чата в YAML и их проверка |
 
 ## Инструменты (из корня репозитория)
 

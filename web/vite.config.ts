@@ -129,6 +129,29 @@ const GA_ID = "G-0FYSMRT6KK";
 const commit = spawnSync("git", ["log", "-1", "--format=%cI"], { encoding: "utf8" });
 const sourceDate = commit.status === 0 ? commit.stdout.trim() : "1970-01-01T00:00:00Z";
 
+// Starter chat questions live in content/chat-suggestions/*.yaml; Bun parses YAML without extra deps.
+const loadChatSuggestionsJson = (): string => {
+  // eslint-disable-next-line sonarjs/no-os-command-from-path -- Bun is provided by the build environment.
+  const result = spawnSync("bun", ["scripts/chat-suggestions.ts"], {
+    cwd: import.meta.dirname,
+    encoding: "utf8",
+  });
+  if (result.error !== undefined) {
+    throw new Error(`Failed to run bun for chat suggestions: ${result.error.message}`, {
+      cause: result.error,
+    });
+  }
+  const output = result.stdout.trim();
+  if (output === "" || result.status !== 0) {
+    const detail = result.stderr.trim();
+    throw new Error(
+      `Failed to collect chat suggestions: ${detail === "" ? String(result.status) : detail}`,
+    );
+  }
+  return output;
+};
+const chatSuggestionsJson = loadChatSuggestionsJson();
+
 // Only the manifest carries wall-clock time. The entry chunk identifies the running client.
 const buildVersion = (): Plugin => {
   let id: string | undefined;
@@ -238,6 +261,7 @@ export default defineConfig(({ isSsrBuild = false }) => {
     define: {
       "import.meta.env.SOURCE_DATE": JSON.stringify(sourceDate),
       CHAT_DEFAULT_QUESTION_LIMIT: JSON.stringify(chatPolicy.maxQuestionChars),
+      CHAT_SUGGESTIONS: chatSuggestionsJson,
       HOME_MATH_HTML: JSON.stringify(homeMathHtml),
     },
     plugins: [
@@ -262,7 +286,7 @@ export default defineConfig(({ isSsrBuild = false }) => {
       environment: "jsdom",
       globals: false,
       include: ["tests/**/*.test.{ts,tsx}"],
-      exclude: ["tests/scripts/integrity/**"],
+      exclude: ["tests/scripts/integrity/**", "tests/scripts/bun/**"],
       setupFiles: ["tests/support/setup.ts"],
     },
   };

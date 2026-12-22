@@ -24,11 +24,10 @@ Id страницы — имя файла без `.md`: лекция `01_sep03_m
 - Нельзя: «Объясни тему», «Расскажи про …», перечень определений, вопросы с ответом «да/нет» без «почему». Ложное утверждение допустимо только как сомнение студента, но не как факт.
 - Лектора и даты в вопрос не вносим: они меняются.
 
-## Сборка
+## Проверка и сборка
 
 ```bash
-uv run pipeline/build_chat_suggestions.py          # YAML → web/src/domain/chat/suggestions.json
-uv run pipeline/build_chat_suggestions.py --check  # проверка без записи (CI и тесты)
+bun web/scripts/chat-suggestions.ts --check  # проверка всех YAML и ссылок на страницы
 ```
 
-JSON коммитится: сайт собирается без Python.
+Отдельный JSON в репозитории не хранится: Vite собирает вопросы прямо из YAML при сборке сайта (`web/scripts/chat-suggestions.ts`).

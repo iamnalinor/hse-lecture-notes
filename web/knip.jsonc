@@ -6,6 +6,7 @@
     "scripts/*.ts",
     "scripts/integrity/{install-package,serve-builds,verify,write-build-info}.ts",
     "tests/scripts/integrity/*.test.ts",
+    "tests/scripts/bun/*.test.ts",
     "src/app/render-page.tsx",
     "*.config.ts",
     "sw/service-worker.ts"
