@@ -45,11 +45,15 @@ export function normalizeFingerprint(value: string): string {
 const isPagesAlias = (aliases: DnsRecord[]) =>
   aliases.length === 1 && fqdn(aliases[0]?.data ?? "") === pagesTarget;
 // A recursive probe can return flattened Pages addresses without the alias.
-function hasOnlyPagesAddresses(records: DnsRecord[], addresses: string[]) {
+function hasOnlyPagesAddresses(records: DnsRecord[]) {
   return (
-    records.every((record) => record.type !== 5) &&
-    addresses.length > 0 &&
-    addresses.every((ip) => githubPagesIps.includes(ip))
+    records.length > 0 &&
+    records.every(
+      (record) =>
+        record.type === 1 &&
+        fqdn(record.name) === `${host}.` &&
+        githubPagesIps.includes(record.data),
+    )
   );
 }
 
@@ -63,7 +67,7 @@ export function hostRecords(
   const prefix = `DNS ${host} (${source})`;
   const aliases = records.filter((record) => record.type === 5 && fqdn(record.name) === `${host}.`);
   const addresses = records.filter((record) => record.type === 1).map((record) => record.data);
-  if (warnMissingAlias !== undefined && hasOnlyPagesAddresses(records, addresses)) {
+  if (warnMissingAlias !== undefined && hasOnlyPagesAddresses(records)) {
     warnMissingAlias(`${prefix} — CNAME missing, all addresses belong to GitHub Pages`);
   } else if (!isPagesAlias(aliases)) {
     discrepancies.push(

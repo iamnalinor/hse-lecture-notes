@@ -151,6 +151,20 @@ test("warns when a probe returns only Pages addresses but rejects an incorrect a
   ).toContain("unexpected.example.");
 });
 
+test("a Pages address for an unrelated name cannot stand in for the site", async () => {
+  const unrelated = { ...dnsResult.answers[1], name: "unrelated.example." };
+  const site = { ...dnsResult.answers[1], name: "hse.nalinor.dev." };
+  for (const answers of [
+    [],
+    [unrelated],
+    [site, unrelated],
+    [site, { ...site, value: addresses.wrongHost }],
+  ]) {
+    const report = await globalpingChecks(expected(), api({ dns: { ...dnsResult, answers } }));
+    expect(report.discrepancies.join(" ")).toContain("CNAME missing");
+  }
+});
+
 test("reports DNS and HTTPS discrepancies from the measuring network", async () => {
   const dns = {
     ...dnsResult,
