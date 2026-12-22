@@ -291,7 +291,7 @@ questions:
     topic: definitions
     text: Дайте определения группы и абелевой группы; приведите примеры абелевой и неабелевой групп.
     answer: 'Примеры: $(\Z, +)$ — абелева группа; $S_3$ и $GL_2(\R)$ — неабелевы группы.'
-    refs: [def:lec16:group, def:lec16:abelian]
+    refs: [def:lec16:group, def:lec15:abelian]
 
   - id: def-symmetric-gl-sl
     kind: definition
