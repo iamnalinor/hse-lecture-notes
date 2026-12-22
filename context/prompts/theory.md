@@ -26,7 +26,7 @@
 - Примеры и замечания в теорию не идут. Исключение — соглашения курса.
 - Формулировки — те же, что в конспекте; можно короче, но без потери условий.
 - Текст — по `context/style/writing-ru.md`.
-- Вопросы чата — по `content/chat-suggestions/README.md`: ровно 6 разных вопросов про частые сомнения и недопонимания студента по этой странице, а не пересказ её содержания: ключ `theory` в `content/chat-suggestions/<course>.yaml`, правки и после них `uv run pipeline/build_chat_suggestions.py`.
+- Вопросы чата — по `content/chat-suggestions/README.md`: ровно 6 разных вопросов про частые сомнения и недопонимания студента по этой странице, а не пересказ её содержания: ключ `theory` в `content/chat-suggestions/<course>.yaml`, правки и после них `bun web/scripts/chat-suggestions.ts --check`.
 - После правки: `uv run pipeline/lint.py` и `uv run pipeline/build.py --only content/theory/<course>.md`.
 
 ## Расширения на потом

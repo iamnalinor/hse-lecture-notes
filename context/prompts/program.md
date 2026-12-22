@@ -42,6 +42,6 @@
 - стали известны даты КР, репетиций, экзаменов — столбец «Когда»;
 - начался второй семестр — даты второго семестра в его таблице.
 
-Вопросы чата к странице: ключ `program` в `content/chat-suggestions/<course>.yaml` (6 штук, правила в `content/chat-suggestions/README.md`); при изменении правил поправь и их (даты в вопросы не входят), затем `uv run pipeline/build_chat_suggestions.py`.
+Вопросы чата к странице: ключ `program` в `content/chat-suggestions/<course>.yaml` (6 штук, правила в `content/chat-suggestions/README.md`); при изменении правил поправь и их (даты в вопросы не входят), затем `bun web/scripts/chat-suggestions.ts --check`.
 
 После правки: `uv run pipeline/lint.py content/program/<course>.md`, `uv run pipeline/build.py --only content/program/<course>.md`, посмотреть PDF (`uv run pipeline/render_pages.py build/pdf/<course>/program.pdf`) и страницу на телефоне (карточки таблиц).

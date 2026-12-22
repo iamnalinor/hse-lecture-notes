@@ -7,8 +7,7 @@ export const HomeIntroduction = ({ example }: { readonly example?: ReactNode }) 
     <div className="lg:@min-[1008px]/reader:self-start" data-home-introduction-copy="">
       <RotatingSlogan />
       <p className="mb-0 max-w-140 text-body/relaxed text-ink/85 sm:text-title3/relaxed">
-        Алгебра, матан, дискра и АиАЯ первого курса ПИ. На каждую лекцию есть конспект: определения
-        и теоремы с номерами, доказательства, примеры и задачи с решениями.
+        Мультитул для учебы на первом курсе ПИ: конспекты, ПУДы, генераторы билетов и многое другое
       </p>
     </div>
     {example}

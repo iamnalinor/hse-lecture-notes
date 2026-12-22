@@ -34,6 +34,9 @@ jobs:
       - name: Lint notes
         run: uv run pipeline/lint.py
 
+      - name: Validate chat suggestions
+        run: bun web/scripts/chat-suggestions.ts --check
+
       - name: Compile C code blocks
         run: gcc --version | head -n1 && uv run pipeline/check_c.py
 

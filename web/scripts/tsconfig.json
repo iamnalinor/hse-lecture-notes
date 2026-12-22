@@ -3,6 +3,12 @@
   "compilerOptions": {
     "types": ["bun", "vite/client"]
   },
-  "include": ["**/*.ts", "**/*.tsx", "../src/env.d.ts", "../tests/scripts/integrity/**/*.ts"],
+  "include": [
+    "**/*.ts",
+    "**/*.tsx",
+    "../src/env.d.ts",
+    "../tests/scripts/integrity/**/*.ts",
+    "../tests/scripts/bun/**/*.ts"
+  ],
   "exclude": []
 }

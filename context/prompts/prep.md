@@ -95,7 +95,7 @@ Front matter и id — `context/markup.md` §11 («Подготовка к кв�
 
 - `uv run pipeline/lint.py` без ошибок (страница и банк);
 - `uv run pipeline/build.py --only content/prep/<course>/<prep>.md` без ошибок и overfull box; посмотри PNG страниц (`uv run pipeline/render_pages.py build/pdf/<course>/<prep>.pdf --dpi 80`) и страницу на сайте с телефона;
-- вопросы чата: ключ — id страницы (`kr1`, `colloq1`, `quiz_<slug>`) в `content/chat-suggestions/<course>.yaml`, 6 штук про сомнения и типичные ошибки именно этой работы (правила в `content/chat-suggestions/README.md`), затем `uv run pipeline/build_chat_suggestions.py`;
+- вопросы чата: ключ — id страницы (`kr1`, `colloq1`, `quiz_<slug>`) в `content/chat-suggestions/<course>.yaml`, 6 штук про сомнения и типичные ошибки именно этой работы (правила в `content/chat-suggestions/README.md`), затем `bun web/scripts/chat-suggestions.ts --check`;
 
 ## Отчет (последнее сообщение агента)
 
