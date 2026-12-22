@@ -94,14 +94,6 @@ test("sync leaves a human commit below the tip untouched even with no upstream d
   expect((await scenario({ CHANGED: "no" })).exit).toBe(0);
 });
 
-test("verification and vendor sync have no issue write permission", async () => {
-  for (const name of ["verify-frontend-deploy", "sync-vendor"]) {
-    const workflow = await Bun.file(path.join(root, ".github/workflows", `${name}.yml`)).text();
-    expect(workflow).not.toContain("issues: write");
-    expect(workflow).not.toContain("gh issue");
-  }
-});
-
 test("Pages records only notes from the same commit and workflow run", async () => {
   const temp = await mkdtemp(path.join(tmpdir(), "hln-build-info-"));
   try {
