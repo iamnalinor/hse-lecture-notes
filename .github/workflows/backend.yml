@@ -13,6 +13,8 @@ on:
       - ".github/workflows/backend.yml"
   pull_request:
     paths:
+      # Worker timeout detection is tested against the verification job's execution limit.
+      - ".github/workflows/verify-frontend-deploy.yml"
       - "backend/**"
       - "web/src/domain/hash.ts"
       - "web/src/shared/chat/messages/**"

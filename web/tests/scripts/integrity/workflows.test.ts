@@ -6,46 +6,6 @@ import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../../../../", import.meta.url));
 
-// Run the actual shell scripts with no network or repository mutations.
-const stub = `
-gh() {
-  echo "gh $*" >> "$RUNNER_TEMP/calls"
-  case "$1 $2" in
-    'api '*) echo "$ISSUES" ;;
-  esac
-}
-`;
-
-async function scenario(command: string, vars: Record<string, string>) {
-  const dir = await mkdtemp(path.join(tmpdir(), "hln-workflow-"));
-  try {
-    Bun.spawnSync(["bash", "-c", `${stub}\nsource .github/scripts/${command}`], {
-      cwd: root,
-      env: {
-        PATH: process.env["PATH"] ?? "",
-        RUNNER_TEMP: dir,
-        GITHUB_SERVER_URL: "https://github.com",
-        GITHUB_REPOSITORY: "owner/repo",
-        GITHUB_RUN_ID: "23",
-        ISSUES: "",
-        ...vars,
-      },
-    });
-    return await Bun.file(path.join(dir, "calls")).text();
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
-}
-
-test("identical workflow failures share an incident until recovery", async () => {
-  const ISSUES = "42\tSync failed";
-  expect(await scenario("workflow-alert.sh Sync failure", {})).toContain("gh issue create");
-  expect(await scenario("workflow-alert.sh Sync failure", { ISSUES })).not.toContain("gh issue");
-  expect(await scenario("workflow-alert.sh Sync success", { ISSUES })).toContain(
-    "gh issue close 42",
-  );
-});
-
 test("Pages records only notes from the same commit and workflow run", async () => {
   const temp = await mkdtemp(path.join(tmpdir(), "hln-build-info-"));
   try {

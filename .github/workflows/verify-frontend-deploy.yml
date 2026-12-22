@@ -17,7 +17,6 @@ permissions:
   attestations: read
   deployments: read
   pages: read
-  issues: write
 
 concurrency:
   group: pages
@@ -71,10 +70,3 @@ jobs:
           if-no-files-found: error
           path: ${{ runner.temp }}/frontend-verification.json
           retention-days: 90
-      - name: Group verification alerts
-        if: always() && !cancelled()
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RESULT: ${{ job.status }}
-        run: bash .github/scripts/workflow-alert.sh "Frontend verification" "$RESULT"
