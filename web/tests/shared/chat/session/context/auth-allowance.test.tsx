@@ -4,7 +4,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { MemoryRouter, useNavigate } from "react-router";
 import { expect, it, vi } from "vitest";
 
-import { TelegramLoginCancelled } from "#web/api/chat/abort.ts";
+import { TelegramLoginCancelled, TelegramLoginError } from "#web/api/chat/abort.ts";
 import {
   ensureChatAllowance,
   fetchChatRunStatus,
@@ -421,6 +421,21 @@ it("does not send an old draft using credentials another tab already replaced", 
   await act(() => chat.current.send());
   expect(ensureChatAllowance).not.toHaveBeenCalled();
   expect(openChatMessageStream).not.toHaveBeenCalled();
+});
+
+it("unlocks login and explains how to retry when the Telegram SDK fails", async () => {
+  const chat = mount();
+  await act(async () => {
+    chat.current.toggle();
+    await Promise.resolve();
+  });
+  vi.mocked(loginViaTelegram).mockRejectedValueOnce(
+    new TelegramLoginError("Telegram login failed"),
+  );
+  await act(() => chat.current.switchAccount());
+  expect(chat.current.isLoginBusy).toBe(false);
+  expect(chat.current.loginError).toContain("во внешнем браузере");
+  expect(chat.current.loginError).not.toContain("Telegram login failed");
 });
 
 it("shows a retryable Telegram error after a failed exchange and clears it on cancellation", async () => {

@@ -1,6 +1,6 @@
 import { load as loadFingerprint } from "@fingerprintjs/fingerprintjs";
 
-import { awaitWithSignal, TelegramLoginCancelled } from "./abort.ts";
+import { awaitWithSignal, TelegramLoginCancelled, TelegramLoginError } from "./abort.ts";
 import { readAllowanceRetry } from "./storage.ts";
 import { ManagedTurnstile, type TurnstileApi, type TurnstileHooks } from "./turnstile.ts";
 
@@ -201,7 +201,26 @@ export const openTelegramLoginPopup = async (clientId: string): Promise<string> 
   if (sdk === undefined) {
     throw new Error("Telegram Login SDK unavailable");
   }
-  return await new Promise<string>((resolve, reject) => {
+  // The SDK can leave in-app login pending without calling back on network errors.
+  const attempt = new AbortController();
+  const timeout = globalThis.setTimeout(() => {
+    attempt.abort(new TelegramLoginError("Telegram login timed out"));
+  }, 180_000);
+  document.addEventListener(
+    "securitypolicyviolation",
+    (event) => {
+      if (
+        event.disposition === "enforce" &&
+        event.effectiveDirective === "connect-src" &&
+        (event.blockedURI === "https://oauth.telegram.org" ||
+          event.blockedURI.startsWith("https://oauth.telegram.org/"))
+      ) {
+        attempt.abort(new TelegramLoginError("Telegram login blocked by CSP"));
+      }
+    },
+    { signal: attempt.signal },
+  );
+  const token = new Promise<string>((resolve, reject) => {
     sdk.auth({ client_id: clientId, scope: ["profile"] }, (result) => {
       if (
         result === false ||
@@ -216,7 +235,13 @@ export const openTelegramLoginPopup = async (clientId: string): Promise<string> 
         resolve(result.id_token);
         return;
       }
-      reject(new Error("Telegram login failed"));
+      reject(new TelegramLoginError("Telegram login failed"));
     });
   });
+  try {
+    return await awaitWithSignal(token, attempt.signal);
+  } finally {
+    globalThis.clearTimeout(timeout);
+    attempt.abort();
+  }
 };

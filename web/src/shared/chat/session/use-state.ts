@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { TurnstileHooks } from "#web/api/chat/widgets.ts";
 
-import { TelegramLoginCancelled } from "#web/api/chat/abort.ts";
+import { TelegramLoginCancelled, TelegramLoginError } from "#web/api/chat/abort.ts";
 import { BrowserVerificationError, describeAllowanceError } from "#web/api/chat/access.ts";
 import { ensureChatAllowance, loginViaTelegram } from "#web/api/chat/client.ts";
 import {
@@ -193,6 +193,9 @@ const useLoginCheck = (deps: LoginDeps) => {
 };
 
 const describeLoginError = (error: unknown): string => {
+  if (error instanceof TelegramLoginError) {
+    return "Не удалось войти через Telegram. Повторите попытку или откройте страницу во внешнем браузере.";
+  }
   if (error instanceof BrowserVerificationError) {
     return error.message;
   }

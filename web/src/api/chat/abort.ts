@@ -1,3 +1,5 @@
+export class TelegramLoginError extends Error {}
+
 export class TelegramLoginCancelled extends Error {
   override readonly name = "TelegramLoginCancelled";
 }

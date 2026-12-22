@@ -183,3 +183,27 @@ it.each([
     vi.unstubAllGlobals();
   }
 });
+
+it.each(["blocked", "silent"])("releases a %s Telegram login without a callback", async (mode) => {
+  vi.useFakeTimers();
+  vi.stubGlobal("Telegram", { Login: { auth: vi.fn() } });
+  try {
+    const pending = openTelegramLoginPopup("123");
+    if (mode === "blocked") {
+      document.dispatchEvent(
+        Object.assign(new Event("securitypolicyviolation"), {
+          disposition: "enforce",
+          effectiveDirective: "connect-src",
+          blockedURI: "https://oauth.telegram.org/inapp",
+        }),
+      );
+    } else {
+      vi.advanceTimersByTime(180_000);
+    }
+    await expect(pending).rejects.toThrow(mode === "blocked" ? /blocked/u : /timed out/u);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
