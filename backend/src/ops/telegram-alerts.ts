@@ -8,7 +8,6 @@ export type AlertKey =
   | "lastFrontendFailureAt"
   | "lastGuestExceededAt"
   | "lastOauthErrorAt"
-  | "lastVendorFailureAt"
   | "lastWeeklyExceededAt"
   | "lastWeeklyWarnAt";
 

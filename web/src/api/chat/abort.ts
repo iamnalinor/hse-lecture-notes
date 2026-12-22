@@ -1,9 +1,14 @@
-export class TelegramLoginCancelled extends Error {
-  override readonly name = "TelegramLoginCancelled";
+export class TelegramLoginError extends Error {
+  readonly reason: "blocked" | "missing_token" | "timeout";
+
+  constructor(reason: TelegramLoginError["reason"]) {
+    super(`Telegram login failed: ${reason}`);
+    this.reason = reason;
+  }
 }
 
-export class TelegramConnectionError extends Error {
-  override readonly name = "TelegramConnectionError";
+export class TelegramLoginCancelled extends Error {
+  override readonly name = "TelegramLoginCancelled";
 }
 
 /** Stops waiting even when an SDK or a browser API does not support AbortSignal. */

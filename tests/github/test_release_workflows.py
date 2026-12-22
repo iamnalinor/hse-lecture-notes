@@ -72,8 +72,8 @@ def test_notes_run_once_per_pull_request_push():
     assert "pull_request" in on
 
 
-@pytest.mark.parametrize("name", ["sync-vendor.yml", "verify-frontend-deploy.yml"])
-def test_alert_workflows_trigger_backend_checks_without_deploy_or_issue_writes(name: str):
+def test_verification_triggers_backend_checks_without_deploy_or_issue_writes():
+    name = "verify-frontend-deploy.yml"
     triggers = workflow("backend.yml")["on"]
     path = f".github/workflows/{name}"
     assert path in triggers["pull_request"]["paths"]

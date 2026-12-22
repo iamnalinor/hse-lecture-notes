@@ -1,6 +1,6 @@
 import { load as loadFingerprint } from "@fingerprintjs/fingerprintjs";
 
-import { awaitWithSignal, TelegramConnectionError, TelegramLoginCancelled } from "./abort.ts";
+import { awaitWithSignal, TelegramLoginCancelled, TelegramLoginError } from "./abort.ts";
 import { readAllowanceRetry } from "./storage.ts";
 import { ManagedTurnstile, type TurnstileApi, type TurnstileHooks } from "./turnstile.ts";
 
@@ -25,12 +25,10 @@ const getWindow = (): Window & {
 
 const scripts = new Map<string, Promise<void>>();
 
-// A committed copy (scripts/sync-vendor.ts): only Turnstile still loads externally.
-declare const TELEGRAM_SDK_INTEGRITY: string;
-const TELEGRAM_SDK_URL = `${import.meta.env.BASE_URL}vendor/telegram-login.js`;
+const TELEGRAM_SDK_URL = "https://oauth.telegram.org/js/telegram-login.js";
 const TELEGRAM_SDK_ID = "hse-telegram-login-script";
 
-const loadExternalScript = (src: string, id: string, integrity = ""): Promise<void> => {
+const loadExternalScript = (src: string, id: string): Promise<void> => {
   const existing = scripts.get(id);
   if (existing !== undefined) {
     return existing;
@@ -38,10 +36,7 @@ const loadExternalScript = (src: string, id: string, integrity = ""): Promise<vo
   const pending = new Promise<void>((resolve, reject) => {
     const script = document.createElement("script");
     script.id = id;
-    if (integrity !== "") {
-      script.integrity = integrity;
-    }
-    script.src = integrity === "" ? src : `${src}?v=${encodeURIComponent(integrity)}`;
+    script.src = src;
     script.async = true;
     script.addEventListener(
       "load",
@@ -161,7 +156,7 @@ export const loadTelegramSdk = async (): Promise<void> => {
   if (getWindow().Telegram?.Login !== undefined) {
     return;
   }
-  await loadExternalScript(TELEGRAM_SDK_URL, TELEGRAM_SDK_ID, TELEGRAM_SDK_INTEGRITY);
+  await loadExternalScript(TELEGRAM_SDK_URL, TELEGRAM_SDK_ID);
   if (getWindow().Telegram?.Login !== undefined) {
     return;
   }
@@ -197,6 +192,9 @@ export const requestSilentTurnstileToken = async (
   return await widget.request(signal, { isSilent: true });
 };
 
+// After a blocked in-app request the SDK ignores further auth calls until reload.
+const blockedLogins = new WeakSet<TelegramLoginSdk>();
+
 /** Opens Telegram OIDC popup via `telegram-login.js` with `scope: ["profile"]` on the original click when preloaded. */
 export const openTelegramLoginPopup = async (clientId: string): Promise<string> => {
   if (clientId === "") {
@@ -206,7 +204,34 @@ export const openTelegramLoginPopup = async (clientId: string): Promise<string> 
   if (sdk === undefined) {
     throw new Error("Telegram Login SDK unavailable");
   }
-  return await new Promise<string>((resolve, reject) => {
+  if (blockedLogins.has(sdk)) {
+    throw new TelegramLoginError("blocked");
+  }
+  // The SDK can leave in-app login pending without calling back on network errors.
+  const attempt = new AbortController();
+  const timeout = globalThis.setTimeout(() => {
+    attempt.abort(new TelegramLoginError("timeout"));
+  }, 180_000);
+  document.addEventListener(
+    "securitypolicyviolation",
+    (event) => {
+      if (
+        !(
+          event.disposition === "enforce" &&
+          event.effectiveDirective === "connect-src" &&
+          (event.blockedURI === "https://oauth.telegram.org" ||
+            event.blockedURI.startsWith("https://oauth.telegram.org/"))
+        )
+      ) {
+        return;
+      }
+
+      blockedLogins.add(sdk);
+      attempt.abort(new TelegramLoginError("blocked"));
+    },
+    { signal: attempt.signal },
+  );
+  const token = new Promise<string>((resolve, reject) => {
     sdk.auth({ client_id: clientId, scope: ["profile"] }, (result) => {
       if (
         result === false ||
@@ -221,7 +246,13 @@ export const openTelegramLoginPopup = async (clientId: string): Promise<string> 
         resolve(result.id_token);
         return;
       }
-      reject(new TelegramConnectionError("Telegram Login SDK returned no ID token"));
+      reject(new TelegramLoginError("missing_token"));
     });
   });
+  try {
+    return await awaitWithSignal(token, attempt.signal);
+  } finally {
+    globalThis.clearTimeout(timeout);
+    attempt.abort();
+  }
 };

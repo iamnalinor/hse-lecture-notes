@@ -797,7 +797,7 @@ test("a second tab honors the browser check wait after the first tab closes", as
 
 const mockTelegramExchange = async (page: Page) => {
   const browserTokens: (string | undefined)[] = [];
-  await page.route("**/vendor/telegram-login.js", (route) =>
+  await page.route("https://oauth.telegram.org/**", (route) =>
     route.fulfill({
       contentType: "application/javascript",
       body: "window.Telegram={Login:{auth:(_options,callback)=>callback({id_token:'telegram-e2e'})}};",
@@ -910,7 +910,7 @@ test("guest login waits for the SDK, then opens Telegram from the first enabled 
   page,
 }) => {
   const sdk = Promise.withResolvers<boolean>();
-  await page.route("**/vendor/telegram-login.js", async (route) => {
+  await page.route("https://oauth.telegram.org/**", async (route) => {
     await sdk.promise;
     await route.fulfill({
       contentType: "application/javascript",

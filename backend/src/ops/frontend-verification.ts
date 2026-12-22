@@ -41,9 +41,9 @@ async function githubGet<T>(url: string, token: string, fetcher: FetchLike): Pro
   return await response.json<T>();
 }
 
-async function listRuns(workflow: string, token: string, fetcher: FetchLike) {
+async function listRuns(token: string, fetcher: FetchLike) {
   return await githubGet<Runs>(
-    `${WORKFLOWS}/${workflow}/runs?branch=main&per_page=${WINDOW}`,
+    `${WORKFLOWS}/${VERIFY}/runs?branch=main&per_page=${WINDOW}`,
     token,
     fetcher,
   );
@@ -59,7 +59,7 @@ export async function dispatchFrontendVerification(
     throw new Error("Missing FRONTEND_VERIFY_GITHUB_TOKEN");
   }
   // Runs share the `pages` queue with deploys; one run that has not started is enough.
-  const recent = recentRuns ?? (await listRuns(VERIFY, token, fetcher));
+  const recent = recentRuns ?? (await listRuns(token, fetcher));
   if (recent.workflow_runs.some(({ status }) => WAITING.has(status))) {
     return "already queued";
   }
@@ -75,12 +75,12 @@ export async function dispatchFrontendVerification(
   return "dispatched";
 }
 
-type GitHub = { token: string; fetcher: FetchLike; workflow: string };
+type GitHub = { token: string; fetcher: FetchLike };
 
 // GitHub can report job-level timeouts as cancellations. Queue time is not execution time.
-async function hasHitJobLimit(run: Run, { token, fetcher, workflow }: GitHub) {
+async function hasHitJobLimit(run: Run, { token, fetcher }: GitHub) {
   type Job = { conclusion: string; started_at: string; completed_at: string };
-  const limitMs = (workflow === VERIFY ? 15 : 10) * 60_000;
+  const limitMs = 15 * 60_000;
   const { jobs } = await githubGet<{ jobs: Job[] }>(
     `${ACTIONS}/runs/${run.id}/jobs`,
     token,
@@ -117,7 +117,7 @@ async function lastSuccess(history: Runs, github: GitHub, recentMs: number) {
   if (recentMs > 0 || history.workflow_runs.length < WINDOW) {
     return recentMs;
   }
-  const url = `${WORKFLOWS}/${github.workflow}/runs?branch=main&status=success&per_page=1`;
+  const url = `${WORKFLOWS}/${VERIFY}/runs?branch=main&status=success&per_page=1`;
   const previous = await githubGet<Runs>(url, github.token, github.fetcher);
   const success = previous.workflow_runs[0];
   return success === undefined ? 0 : Date.parse(success.updated_at);
@@ -144,26 +144,22 @@ async function incidentHistory(history: Runs, github: GitHub) {
 }
 
 async function reportFailure(env: AlertEnv, github: GitHub, history: Runs) {
-  const { workflow, fetcher } = github;
+  const { fetcher } = github;
   const { latest, recoveryMs } = await incidentHistory(history, github);
   if (latest === undefined) {
     return;
   }
-  const isVerification = workflow === VERIFY;
-  const title = isVerification
-    ? "Не прошла проверка сайта"
-    : "Не удалось обновить скрипты аналитики и входа";
   const reason =
     latest.conclusion === "timed_out" ? "Истекло время выполнения" : "Ошибка выполнения";
   await sendOwnerAlert(
     env,
     new TrackedD1(env.DB),
     {
-      key: isVerification ? "lastFrontendFailureAt" : "lastVendorFailureAt",
+      key: "lastFrontendFailureAt",
       lastSuccessMs: recoveryMs,
       failureMs: Date.parse(latest.updated_at),
     },
-    `${title}. ${reason}.
+    `Не прошла проверка сайта. ${reason}.
 https://github.com/iamnalinor/hse-lecture-notes/actions/runs/${latest.id}`,
     Date.now(),
     fetcher,
@@ -179,11 +175,7 @@ function safeGitHubError(error: unknown, fallback: string) {
     : fallback;
 }
 
-async function monitor(
-  env: AlertEnv,
-  fetcher: FetchLike,
-  { workflow, recent }: { workflow: string; recent?: Runs },
-) {
+async function monitor(env: AlertEnv, fetcher: FetchLike, recent: Runs) {
   const token = env.FRONTEND_VERIFY_GITHUB_TOKEN?.trim();
   if (
     token === undefined ||
@@ -194,14 +186,10 @@ async function monitor(
     return;
   }
   try {
-    await reportFailure(
-      env,
-      { workflow, token, fetcher },
-      recent ?? (await listRuns(workflow, token, fetcher)),
-    );
+    await reportFailure(env, { token, fetcher }, recent);
   } catch (error) {
     logEvent("error", "workflow_monitor", {
-      workflow,
+      workflow: VERIFY,
       message: safeGitHubError(error, "Failed to check or report workflow status"),
     });
   }
@@ -212,7 +200,7 @@ export async function scheduleVerification(env: AlertEnv, fetcher: FetchLike): P
   let recent: Runs | undefined;
   try {
     if (token !== undefined && token !== "") {
-      recent = await listRuns(VERIFY, token, fetcher);
+      recent = await listRuns(token, fetcher);
     }
     await dispatchFrontendVerification(token, fetcher, recent);
   } catch (error) {
@@ -231,8 +219,7 @@ export async function scheduleVerification(env: AlertEnv, fetcher: FetchLike): P
       logEvent("error", "frontend_verify_alert", { message: "Alert storage unavailable" });
     }
   }
-  await Promise.all([
-    recent === undefined ? undefined : monitor(env, fetcher, { workflow: VERIFY, recent }),
-    monitor(env, fetcher, { workflow: "sync-vendor.yml" }),
-  ]);
+  if (recent !== undefined) {
+    await monitor(env, fetcher, recent);
+  }
 }

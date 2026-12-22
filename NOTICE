@@ -28,10 +28,3 @@ texts for GNU GPLv3 and GNU LGPLv3 are available at:
 - https://www.gnu.org/licenses/lgpl-3.0.txt
 and the copy of LGPLv3 shipped with `libcurl.js` is distributed alongside the
 runtime assets at `bj/curl/LICENSE`.
-
---------------------------------------------------------------------------------
-Scripts served from web/public/vendor/
-Google Analytics (gtag.js) from https://www.googletagmanager.com/gtag/js?id=G-0FYSMRT6KK
-Telegram Login from https://oauth.telegram.org/js/telegram-login.js
-The local Telegram copy pins the OAuth origin and reports connection failures
-to the login callback. See web/scripts/vendor-patches.ts for the changes.

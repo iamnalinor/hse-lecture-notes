@@ -119,7 +119,7 @@ test("alerts the owner once for repeated dispatch failures and keeps logging eac
   };
   try {
     await scheduleVerification(env, github.fetcher);
-    expect(github.calls).toHaveLength(3);
+    expect(github.calls).toHaveLength(2);
     await scheduleVerification(env, denied);
     await scheduleVerification(env, denied);
     const alerts = github.calls.filter((call) => call.url.endsWith("/sendMessage"));
@@ -159,7 +159,7 @@ test("keeps the dispatch error when alert storage is unavailable", async () => {
   }
 });
 
-test("reports each workflow incident once, even while queued, and re-arms after success", async () => {
+test("reports each verification incident once, even while queued, and re-arms after success", async () => {
   const env = {
     DB: new SqliteD1Shim().asD1(),
     FRONTEND_VERIFY_GITHUB_TOKEN: "private-token",
@@ -172,11 +172,9 @@ test("reports each workflow incident once, even while queued, and re-arms after 
     updated_at: new Date(Date.UTC(2026, 11, 21, 0, id)).toISOString(),
   });
   const failure = makeRun(11, "failure");
-  const vendor = runs([makeRun(20, "timed_out")]);
   const poll = async (history: ReturnType<typeof runs>, isAccepted = true) => {
     const github = fakeGitHub({
       "verify-frontend-deploy.yml/runs": history,
-      "sync-vendor.yml": vendor,
       sendMessage: { ok: isAccepted },
     });
     await scheduleVerification(env, github.fetcher);
@@ -192,19 +190,18 @@ test("reports each workflow incident once, even while queued, and re-arms after 
   const now = Date.now();
   const clock = spyOn(Date, "now").mockReturnValue(now);
   try {
-    expect(await poll(incident, false)).toHaveLength(2);
+    expect(await poll(incident, false)).toHaveLength(1);
     clock.mockReturnValue(now + 300_000);
     const sent = await poll(incident);
-    expect(sent).toHaveLength(2);
+    expect(sent).toHaveLength(1);
     expect(sent.join(" ")).toContain("/runs/11");
-    expect(sent.join(" ")).toContain("/runs/20");
     expect(await poll(incident)).toEqual([]);
     clock.mockReturnValue(now + 86_400_000);
     const ongoing = runs([makeRun(12, "failure")]);
     expect(await poll(ongoing)).toEqual([]);
     const recovery = makeRun(13, "success");
     expect(await poll(runs([recovery, failure]))).toEqual([]);
-    const next = makeRun(14, "failure");
+    const next = makeRun(14, "timed_out");
     const alerts = await poll(runs([next, recovery]));
     expect(alerts).toHaveLength(1);
     expect(alerts[0]).toContain("/runs/14");
@@ -230,7 +227,6 @@ function incidentPoller() {
     const github = fakeGitHub({
       ...extra,
       "verify-frontend-deploy.yml/runs": history,
-      "sync-vendor.yml": runs([]),
       sendMessage: { ok: true },
     });
     await scheduleVerification(env, github.fetcher);
@@ -284,7 +280,7 @@ test("logs delivery failures and GitHub status without exposing tokens or loggin
   const github = fakeGitHub({ "verify-frontend-deploy.yml/runs": runs([runAt(1, "failure")]) });
   const denied = async (input: FetchInput, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input);
-    if (url.includes("sync-vendor.yml")) {
+    if (url.includes("/dispatches")) {
       return new Response("private-token", { status: 502 });
     }
     if (url.endsWith("/sendMessage")) {
@@ -298,31 +294,30 @@ test("logs delivery failures and GitHub status without exposing tokens or loggin
     const lines = log.mock.calls.map(([line]) => String(line));
     expect(lines.filter((line) => line.includes("workflow_alert"))).toHaveLength(1);
     expect(lines.join(" ")).toContain("403");
-    expect(lines.join(" ")).toContain("GitHub runs: HTTP 502");
+    expect(lines.join(" ")).toContain("GitHub dispatch: HTTP 502");
     expect(lines.join(" ")).not.toMatch(/private-token|bot-secret/u);
   } finally {
     log.mockRestore();
   }
 });
 
-for (const workflow of ["verify-frontend-deploy.yml", "sync-vendor.yml"]) {
-  test(`uses the job limit from ${workflow} for cancelled runs`, async () => {
-    const file = new URL(`../../../.github/workflows/${workflow}`, import.meta.url);
-    const yaml = await Bun.file(file).text();
-    const limit = Number(/timeout-minutes:\s*(\d+)/u.exec(yaml)?.[1]) * 60_000;
-    const poll = incidentPoller();
-    const cancelled = runs([runAt(1, "cancelled")]);
-    for (const duration of [limit - 1000, limit]) {
-      const job = {
-        conclusion: "cancelled",
-        started_at: new Date(0).toISOString(),
-        completed_at: new Date(duration).toISOString(),
-      };
-      const sent = await poll(runs([]), {
-        [`${workflow}/runs?branch=main`]: cancelled,
-        "/runs/1/jobs": { jobs: [job] },
-      });
-      expect(sent).toHaveLength(duration === limit ? 1 : 0);
-    }
-  });
-}
+test("uses the verification job limit for cancelled runs", async () => {
+  const workflow = "verify-frontend-deploy.yml";
+  const file = new URL(`../../../.github/workflows/${workflow}`, import.meta.url);
+  const yaml = await Bun.file(file).text();
+  const limit = Number(/timeout-minutes:\s*(\d+)/u.exec(yaml)?.[1]) * 60_000;
+  const poll = incidentPoller();
+  const cancelled = runs([runAt(1, "cancelled")]);
+  for (const duration of [limit - 1000, limit]) {
+    const job = {
+      conclusion: "cancelled",
+      started_at: new Date(0).toISOString(),
+      completed_at: new Date(duration).toISOString(),
+    };
+    const sent = await poll(runs([]), {
+      [`${workflow}/runs?branch=main`]: cancelled,
+      "/runs/1/jobs": { jobs: [job] },
+    });
+    expect(sent).toHaveLength(duration === limit ? 1 : 0);
+  }
+});

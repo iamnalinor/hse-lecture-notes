@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { TurnstileHooks } from "#web/api/chat/widgets.ts";
 
-import { TelegramConnectionError, TelegramLoginCancelled } from "#web/api/chat/abort.ts";
+import { TelegramLoginCancelled, TelegramLoginError } from "#web/api/chat/abort.ts";
 import { BrowserVerificationError, describeAllowanceError } from "#web/api/chat/access.ts";
 import { ensureChatAllowance, loginViaTelegram } from "#web/api/chat/client.ts";
 import {
@@ -193,8 +193,14 @@ const useLoginCheck = (deps: LoginDeps) => {
 };
 
 const describeLoginError = (error: unknown): string => {
-  if (error instanceof TelegramConnectionError) {
-    return "Не удалось подключиться к Telegram. Попробуйте открыть страницу во внешнем браузере.";
+  if (error instanceof TelegramLoginError) {
+    if (error.reason === "blocked") {
+      return "Политика безопасности страницы (CSP) заблокировала запрос входа через Telegram. Откройте страницу во внешнем браузере.";
+    }
+    if (error.reason === "timeout") {
+      return "Telegram не ответил за 3 минуты. Обновите страницу или откройте её во внешнем браузере.";
+    }
+    return "Telegram не вернул токен входа. Повторите попытку.";
   }
   if (error instanceof BrowserVerificationError) {
     return error.message;
