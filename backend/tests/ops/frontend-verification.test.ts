@@ -169,7 +169,7 @@ test("reports each workflow incident once, even while queued, and re-arms after 
   const makeRun = (id: number, conclusion: string) => ({
     id,
     conclusion,
-    updated_at: new Date(Date.now() - 10_000 + id).toISOString(),
+    updated_at: new Date(Date.UTC(2026, 11, 21, 0, id)).toISOString(),
   });
   const failure = makeRun(11, "failure");
   const vendor = runs([makeRun(20, "timed_out")]);
@@ -211,4 +211,64 @@ test("reports each workflow incident once, even while queued, and re-arms after 
   } finally {
     clock.mockRestore();
   }
+});
+
+const runAt = (id: number, conclusion: string) => ({
+  id,
+  conclusion,
+  updated_at: new Date(Date.UTC(2026, 11, 20, 0, id)).toISOString(),
+});
+
+function incidentPoller() {
+  const env = {
+    DB: new SqliteD1Shim().asD1(),
+    FRONTEND_VERIFY_GITHUB_TOKEN: "private-token",
+    TELEGRAM_BOT_TOKEN: "bot-secret",
+    OWNER_TELEGRAM_ID: "42",
+  };
+  return async (history: ReturnType<typeof runs>, extra: Record<string, unknown> = {}) => {
+    const github = fakeGitHub({
+      ...extra,
+      "verify-frontend-deploy.yml/runs": history,
+      "sync-vendor.yml": runs([]),
+      sendMessage: { ok: true },
+    });
+    await scheduleVerification(env, github.fetcher);
+    return github.calls.filter((call) => call.url.endsWith("/sendMessage"));
+  };
+}
+
+test("a recovery before Telegram delivery still separates two GitHub incidents", async () => {
+  const poll = incidentPoller();
+  const first = runs([runAt(1, "failure")]);
+  expect(await poll(first)).toHaveLength(1);
+  const next = runs([runAt(3, "failure"), runAt(2, "success")]);
+  expect(await poll(next)).toHaveLength(1);
+  expect(await poll(next)).toHaveLength(0);
+});
+
+test("retries after recovery rolls out of the recent runs", async () => {
+  const poll = incidentPoller();
+  const first = runs([runAt(1, "failure")]);
+  expect(await poll(first)).toHaveLength(1);
+  const recovery = runAt(2, "success");
+  const history = runs(Array.from({ length: 10 }, (_, i) => runAt(12 - i, "failure")));
+  const older = { "status=success": runs([recovery]) };
+  expect(await poll(history, older)).toHaveLength(1);
+  expect(await poll(history, older)).toHaveLength(0);
+});
+
+test("reports startup failures and job timeouts but ignores short cancellations", async () => {
+  const poll = incidentPoller();
+  const cancelled = runs([runAt(1, "cancelled")]);
+  const job = {
+    started_at: "2026-12-14T17:46:09Z",
+    completed_at: "2026-12-14T18:01:23Z",
+    conclusion: "cancelled",
+  };
+  const short = { ...job, started_at: "2026-12-14T17:59:09Z" };
+  expect(await poll(cancelled, { "/runs/1/jobs": { jobs: [short] } })).toHaveLength(0);
+  expect(await poll(cancelled, { "/runs/1/jobs": { jobs: [job] } })).toHaveLength(1);
+  const startup = runs([runAt(3, "startup_failure"), runAt(2, "success")]);
+  expect(await poll(startup)).toHaveLength(1);
 });

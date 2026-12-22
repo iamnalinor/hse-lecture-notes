@@ -13,13 +13,13 @@ export type AlertKey =
 const DELIVERY_LEASE_MS = 60_000;
 const ALERT_COOLDOWN_MS = 6 * 60 * 60 * 1000; // 6 hours
 
-type Alert = AlertKey | { key: AlertKey; lastSuccessMs: number };
+type Alert = AlertKey | { key: AlertKey; lastSuccessMs: number; failureMs: number };
 
 // Workflow incidents stay muted until a successful run. Other alerts use a fixed cooldown.
 function deliveryWindow(alert: Alert, nowMs: number) {
   return typeof alert === "string"
-    ? { key: alert, cutoff: nowMs - ALERT_COOLDOWN_MS }
-    : { key: alert.key, cutoff: alert.lastSuccessMs };
+    ? { key: alert, cutoff: nowMs - ALERT_COOLDOWN_MS, marker: nowMs }
+    : { key: alert.key, cutoff: alert.lastSuccessMs, marker: alert.failureMs };
 }
 
 export async function sendOwnerAlert(
@@ -32,7 +32,7 @@ export async function sendOwnerAlert(
 ): Promise<boolean> {
   if (!env.TELEGRAM_BOT_TOKEN || !env.OWNER_TELEGRAM_ID) return false;
 
-  const { key, cutoff } = deliveryWindow(alert, nowMs);
+  const { key, cutoff, marker } = deliveryWindow(alert, nowMs);
   const sentPath = `$.${key}`;
   const leasePath = `$.${key}Lease`;
   const claim = await db.run(
@@ -81,7 +81,7 @@ export async function sendOwnerAlert(
       db
         .prepare(`UPDATE service_config SET value_json = json_set(json_remove(value_json, ?), ?, ?), updated_at = ?
       WHERE key = 'alerts_state' AND json_extract(value_json, ?) = ?`)
-        .bind(leasePath, sentPath, nowMs, nowMs, leasePath, nowMs + DELIVERY_LEASE_MS),
+        .bind(leasePath, sentPath, marker, nowMs, leasePath, nowMs + DELIVERY_LEASE_MS),
     );
   }
   return delivered;

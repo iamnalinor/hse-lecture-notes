@@ -6,7 +6,9 @@ import { sendOwnerAlert } from "./telegram-alerts";
 
 // The public frontend verification (`.github/workflows/verify-frontend-deploy.yml`) runs every
 // five minutes: GitHub's own `schedule` fires hours late, so the Worker cron dispatches it.
-const WORKFLOWS = "https://api.github.com/repos/iamnalinor/hse-lecture-notes/actions/workflows";
+const ACTIONS = "https://api.github.com/repos/iamnalinor/hse-lecture-notes/actions";
+const WORKFLOWS = `${ACTIONS}/workflows`;
+const WINDOW = 10;
 const VERIFY = "verify-frontend-deploy.yml";
 /** Statuses of a run that has not started yet, including one waiting for the concurrency group. */
 const WAITING = new Set(["pending", "queued", "requested", "waiting"]);
@@ -28,15 +30,23 @@ function githubHeaders(token: string): Headers {
   return headers;
 }
 
-async function listRuns(workflow: string, token: string, fetcher: FetchLike): Promise<Runs> {
-  const response = await fetcher(`${WORKFLOWS}/${workflow}/runs?branch=main&per_page=10`, {
+async function githubGet<T>(url: string, token: string, fetcher: FetchLike): Promise<T> {
+  const response = await fetcher(url, {
     headers: githubHeaders(token),
     signal: AbortSignal.timeout(15_000),
   });
   if (!response.ok) {
     throw new Error(`GitHub runs: HTTP ${String(response.status)}`);
   }
-  return await response.json<Runs>();
+  return await response.json<T>();
+}
+
+async function listRuns(workflow: string, token: string, fetcher: FetchLike) {
+  return await githubGet<Runs>(
+    `${WORKFLOWS}/${workflow}/runs?branch=main&per_page=${WINDOW}`,
+    token,
+    fetcher,
+  );
 }
 
 export async function dispatchFrontendVerification(
@@ -65,7 +75,26 @@ export async function dispatchFrontendVerification(
   return "dispatched";
 }
 
-function incidentHistory(history: Runs) {
+type GitHub = { token: string; fetcher: FetchLike; workflow: string };
+
+// GitHub can report job-level timeouts as cancellations. Queue time is not execution time.
+async function hasHitJobLimit(run: Run, { token, fetcher, workflow }: GitHub) {
+  type Job = { conclusion: string; started_at: string; completed_at: string };
+  const limitMs = (workflow === VERIFY ? 15 : 10) * 60_000;
+  const { jobs } = await githubGet<{ jobs: Job[] }>(
+    `${ACTIONS}/runs/${run.id}/jobs`,
+    token,
+    fetcher,
+  );
+  return jobs.some(
+    (job) =>
+      job.conclusion === "cancelled" &&
+      Date.parse(job.completed_at) - Date.parse(job.started_at) >= limitMs,
+  );
+}
+
+const failures = new Set(["failure", "startup_failure", "timed_out"]);
+function recentOutcomes(history: Runs) {
   let latest: Run | undefined;
   let recoveryMs = 0;
   for (const run of history.workflow_runs) {
@@ -75,7 +104,7 @@ function incidentHistory(history: Runs) {
     if (run.conclusion === "success") {
       recoveryMs = Math.max(recoveryMs, Date.parse(run.updated_at));
     } else if (
-      (run.conclusion === "failure" || run.conclusion === "timed_out") &&
+      failures.has(run.conclusion ?? "") &&
       (latest === undefined || run.updated_at > latest.updated_at)
     ) {
       latest = run;
@@ -84,13 +113,40 @@ function incidentHistory(history: Runs) {
   return { latest, recoveryMs };
 }
 
-async function reportFailure(
-  env: AlertEnv,
-  fetcher: FetchLike,
-  { workflow, history }: { workflow: string; history: Runs },
-) {
-  const { latest, recoveryMs } = incidentHistory(history);
-  if (latest === undefined || Date.parse(latest.updated_at) <= recoveryMs) {
+async function lastSuccess(history: Runs, github: GitHub, recentMs: number) {
+  if (recentMs > 0 || history.workflow_runs.length < WINDOW) {
+    return recentMs;
+  }
+  const url = `${WORKFLOWS}/${github.workflow}/runs?branch=main&status=success&per_page=1`;
+  const previous = await githubGet<Runs>(url, github.token, github.fetcher);
+  const success = previous.workflow_runs[0];
+  return success === undefined ? 0 : Date.parse(success.updated_at);
+}
+
+async function incidentHistory(history: Runs, github: GitHub) {
+  const recent = recentOutcomes(history);
+  const recoveryMs = await lastSuccess(history, github, recent.recoveryMs);
+  // An ordinary failure is enough evidence even if the jobs API is unavailable.
+  if (recent.latest !== undefined && Date.parse(recent.latest.updated_at) > recoveryMs) {
+    return { latest: recent.latest, recoveryMs };
+  }
+  for (const run of history.workflow_runs) {
+    if (
+      run.status === "completed" &&
+      run.conclusion === "cancelled" &&
+      Date.parse(run.updated_at) > recoveryMs &&
+      (await hasHitJobLimit(run, github))
+    ) {
+      return { latest: { ...run, conclusion: "timed_out" }, recoveryMs };
+    }
+  }
+  return { latest: undefined, recoveryMs };
+}
+
+async function reportFailure(env: AlertEnv, github: GitHub, history: Runs) {
+  const { workflow, fetcher } = github;
+  const { latest, recoveryMs } = await incidentHistory(history, github);
+  if (latest === undefined) {
     return;
   }
   const isVerification = workflow === VERIFY;
@@ -105,6 +161,7 @@ async function reportFailure(
     {
       key: isVerification ? "lastFrontendFailureAt" : "lastVendorFailureAt",
       lastSuccessMs: recoveryMs,
+      failureMs: Date.parse(latest.updated_at),
     },
     `${title}. ${reason}.
 https://github.com/iamnalinor/hse-lecture-notes/actions/runs/${latest.id}`,
@@ -128,10 +185,11 @@ async function monitor(
     return;
   }
   try {
-    await reportFailure(env, fetcher, {
-      workflow,
-      history: recent ?? (await listRuns(workflow, token, fetcher)),
-    });
+    await reportFailure(
+      env,
+      { workflow, token, fetcher },
+      recent ?? (await listRuns(workflow, token, fetcher)),
+    );
   } catch {
     logEvent("error", "workflow_monitor", {
       workflow,
