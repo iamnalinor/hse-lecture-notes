@@ -44,16 +44,32 @@ export function normalizeFingerprint(value: string): string {
 
 const isPagesAlias = (aliases: DnsRecord[]) =>
   aliases.length === 1 && fqdn(aliases[0]?.data ?? "") === pagesTarget;
+// A recursive probe can return flattened Pages addresses without the alias.
+function hasOnlyPagesAddresses(records: DnsRecord[]) {
+  return (
+    records.length > 0 &&
+    records.every(
+      (record) =>
+        record.type === 1 &&
+        fqdn(record.name) === `${host}.` &&
+        githubPagesIps.includes(record.data),
+    )
+  );
+}
+
 /** CNAME and A answers for hse.nalinor.dev from any resolver view. */
 export function hostRecords(
   source: string,
   records: DnsRecord[],
+  warnMissingAlias?: (message: string) => void,
 ): { discrepancies: string[]; addresses: string[]; cnameTtl: null | number } {
   const discrepancies: string[] = [];
   const prefix = `DNS ${host} (${source})`;
   const aliases = records.filter((record) => record.type === 5 && fqdn(record.name) === `${host}.`);
   const addresses = records.filter((record) => record.type === 1).map((record) => record.data);
-  if (!isPagesAlias(aliases)) {
+  if (warnMissingAlias !== undefined && hasOnlyPagesAddresses(records)) {
+    warnMissingAlias(`${prefix} — CNAME missing, all addresses belong to GitHub Pages`);
+  } else if (!isPagesAlias(aliases)) {
     discrepancies.push(
       `${prefix} — CNAME ${display(aliases.map((record) => record.data).join(", "))}, expected ${pagesTarget}`,
     );

@@ -24,15 +24,14 @@ gh() {
   echo "gh $*" >> "$RUNNER_TEMP/calls"
   case "$1 $2" in
     'pr list') echo "$PR" ;;
-    'api '*) echo "$ISSUES" ;;
   esac
 }
 `;
 
-async function scenario(command: string, vars: Record<string, string>) {
+async function scenario(vars: Record<string, string>) {
   const dir = await mkdtemp(path.join(tmpdir(), "hln-workflow-"));
   try {
-    const child = Bun.spawnSync(["bash", "-c", `${stub}\nsource .github/scripts/${command}`], {
+    const child = Bun.spawnSync(["bash", "-c", `${stub}\nsource .github/scripts/sync-vendor.sh`], {
       cwd: root,
       env: {
         PATH: process.env["PATH"] ?? "",
@@ -45,7 +44,6 @@ async function scenario(command: string, vars: Record<string, string>) {
         PREVIOUS: "",
         HISTORY: "",
         CHANGED: "yes",
-        ISSUES: "",
         ...vars,
       },
     });
@@ -66,7 +64,7 @@ const bot = `${identity} ${identity}`;
 
 test("sync preserves previous bot history and explicitly dispatches both CI workflows", async () => {
   for (const vars of [{}, { PR: "42", PREVIOUS: "old", HISTORY: bot }]) {
-    const sync = await scenario("sync-vendor.sh", vars);
+    const sync = await scenario(vars);
     expect(sync.exit).toBe(0);
     expect(sync.body).toContain("oauth.telegram.org");
     expect(sync.body).toContain("googletagmanager.com");
@@ -82,7 +80,7 @@ test("sync preserves previous bot history and explicitly dispatches both CI work
 
 test("sync leaves a human commit below the tip untouched even with no upstream diff", async () => {
   for (const CHANGED of ["yes", "no"]) {
-    const sync = await scenario("sync-vendor.sh", {
+    const sync = await scenario({
       PR: "42",
       PREVIOUS: "old",
       HISTORY: `${bot}\nHuman`,
@@ -93,18 +91,7 @@ test("sync leaves a human commit below the tip untouched even with no upstream d
     expect(sync.calls).not.toContain("git push");
     expect(sync.calls).not.toContain("gh pr close");
   }
-  expect((await scenario("sync-vendor.sh", { CHANGED: "no" })).exit).toBe(0);
-});
-
-test("identical workflow failures share an incident until recovery", async () => {
-  const ISSUES = "42\tSync failed";
-  expect((await scenario("workflow-alert.sh Sync failure", {})).calls).toContain("gh issue create");
-  expect((await scenario("workflow-alert.sh Sync failure", { ISSUES })).calls).not.toContain(
-    "gh issue",
-  );
-  expect((await scenario("workflow-alert.sh Sync success", { ISSUES })).calls).toContain(
-    "gh issue close 42",
-  );
+  expect((await scenario({ CHANGED: "no" })).exit).toBe(0);
 });
 
 test("Pages records only notes from the same commit and workflow run", async () => {

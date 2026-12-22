@@ -119,7 +119,7 @@ test("alerts the owner once for repeated dispatch failures and keeps logging eac
   };
   try {
     await scheduleVerification(env, github.fetcher);
-    expect(github.calls).toHaveLength(2);
+    expect(github.calls).toHaveLength(3);
     await scheduleVerification(env, denied);
     await scheduleVerification(env, denied);
     const alerts = github.calls.filter((call) => call.url.endsWith("/sendMessage"));
@@ -158,3 +158,171 @@ test("keeps the dispatch error when alert storage is unavailable", async () => {
     log.mockRestore();
   }
 });
+
+test("reports each workflow incident once, even while queued, and re-arms after success", async () => {
+  const env = {
+    DB: new SqliteD1Shim().asD1(),
+    FRONTEND_VERIFY_GITHUB_TOKEN: "private-token",
+    TELEGRAM_BOT_TOKEN: "bot-secret",
+    OWNER_TELEGRAM_ID: "42",
+  };
+  const makeRun = (id: number, conclusion: string) => ({
+    id,
+    conclusion,
+    updated_at: new Date(Date.UTC(2026, 11, 21, 0, id)).toISOString(),
+  });
+  const failure = makeRun(11, "failure");
+  const vendor = runs([makeRun(20, "timed_out")]);
+  const poll = async (history: ReturnType<typeof runs>, isAccepted = true) => {
+    const github = fakeGitHub({
+      "verify-frontend-deploy.yml/runs": history,
+      "sync-vendor.yml": vendor,
+      sendMessage: { ok: isAccepted },
+    });
+    await scheduleVerification(env, github.fetcher);
+    return github.calls
+      .filter((call) => call.url.endsWith("/sendMessage"))
+      .map((call) => {
+        expect(call.auth).toBeNull();
+        expect(call.body).not.toContain("private-token");
+        return (JSON.parse(call.body ?? "{}") as { text: string }).text;
+      });
+  };
+  const incident = runs([{ ...failure, status: "queued" }, failure, makeRun(10, "success")]);
+  const now = Date.now();
+  const clock = spyOn(Date, "now").mockReturnValue(now);
+  try {
+    expect(await poll(incident, false)).toHaveLength(2);
+    clock.mockReturnValue(now + 300_000);
+    const sent = await poll(incident);
+    expect(sent).toHaveLength(2);
+    expect(sent.join(" ")).toContain("/runs/11");
+    expect(sent.join(" ")).toContain("/runs/20");
+    expect(await poll(incident)).toEqual([]);
+    clock.mockReturnValue(now + 86_400_000);
+    const ongoing = runs([makeRun(12, "failure")]);
+    expect(await poll(ongoing)).toEqual([]);
+    const recovery = makeRun(13, "success");
+    expect(await poll(runs([recovery, failure]))).toEqual([]);
+    const next = makeRun(14, "failure");
+    const alerts = await poll(runs([next, recovery]));
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toContain("/runs/14");
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+const runAt = (id: number, conclusion: string) => ({
+  id,
+  conclusion,
+  updated_at: new Date(Date.UTC(2026, 11, 20, 0, id)).toISOString(),
+});
+
+function incidentPoller() {
+  const env = {
+    DB: new SqliteD1Shim().asD1(),
+    FRONTEND_VERIFY_GITHUB_TOKEN: "private-token",
+    TELEGRAM_BOT_TOKEN: "bot-secret",
+    OWNER_TELEGRAM_ID: "42",
+  };
+  return async (history: ReturnType<typeof runs>, extra: Record<string, unknown> = {}) => {
+    const github = fakeGitHub({
+      ...extra,
+      "verify-frontend-deploy.yml/runs": history,
+      "sync-vendor.yml": runs([]),
+      sendMessage: { ok: true },
+    });
+    await scheduleVerification(env, github.fetcher);
+    return github.calls.filter((call) => call.url.endsWith("/sendMessage"));
+  };
+}
+
+test("a recovery before Telegram delivery still separates two GitHub incidents", async () => {
+  const poll = incidentPoller();
+  const first = runs([runAt(1, "failure")]);
+  expect(await poll(first)).toHaveLength(1);
+  const next = runs([runAt(3, "failure"), runAt(2, "success")]);
+  expect(await poll(next)).toHaveLength(1);
+  expect(await poll(next)).toHaveLength(0);
+});
+
+test("retries after recovery rolls out of the recent runs", async () => {
+  const poll = incidentPoller();
+  const first = runs([runAt(1, "failure")]);
+  expect(await poll(first)).toHaveLength(1);
+  const recovery = runAt(2, "success");
+  const history = runs(Array.from({ length: 10 }, (_, i) => runAt(12 - i, "failure")));
+  const older = { "status=success": runs([recovery]) };
+  expect(await poll(history, older)).toHaveLength(1);
+  expect(await poll(history, older)).toHaveLength(0);
+});
+
+test("reports startup failures and job timeouts but ignores short cancellations", async () => {
+  const poll = incidentPoller();
+  const cancelled = runs([runAt(1, "cancelled")]);
+  const job = {
+    started_at: "2026-12-14T17:46:09Z",
+    completed_at: "2026-12-14T18:01:23Z",
+    conclusion: "cancelled",
+  };
+  const short = { ...job, started_at: "2026-12-14T17:59:09Z" };
+  expect(await poll(cancelled, { "/runs/1/jobs": { jobs: [short] } })).toHaveLength(0);
+  expect(await poll(cancelled, { "/runs/1/jobs": { jobs: [job] } })).toHaveLength(1);
+  const startup = runs([runAt(3, "startup_failure"), runAt(2, "success")]);
+  expect(await poll(startup)).toHaveLength(1);
+});
+
+test("logs delivery failures and GitHub status without exposing tokens or logging suppressed retries", async () => {
+  const env = {
+    DB: new SqliteD1Shim().asD1(),
+    FRONTEND_VERIFY_GITHUB_TOKEN: "private-token",
+    TELEGRAM_BOT_TOKEN: "bot-secret",
+    OWNER_TELEGRAM_ID: "42",
+  };
+  const log = spyOn(console, "error").mockImplementation(() => undefined);
+  const github = fakeGitHub({ "verify-frontend-deploy.yml/runs": runs([runAt(1, "failure")]) });
+  const denied = async (input: FetchInput, init?: RequestInit) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (url.includes("sync-vendor.yml")) {
+      return new Response("private-token", { status: 502 });
+    }
+    if (url.endsWith("/sendMessage")) {
+      return new Response("bot-secret", { status: 403 });
+    }
+    return await github.fetcher(input, init);
+  };
+  try {
+    await scheduleVerification(env, denied);
+    await scheduleVerification(env, denied);
+    const lines = log.mock.calls.map(([line]) => String(line));
+    expect(lines.filter((line) => line.includes("workflow_alert"))).toHaveLength(1);
+    expect(lines.join(" ")).toContain("403");
+    expect(lines.join(" ")).toContain("GitHub runs: HTTP 502");
+    expect(lines.join(" ")).not.toMatch(/private-token|bot-secret/u);
+  } finally {
+    log.mockRestore();
+  }
+});
+
+for (const workflow of ["verify-frontend-deploy.yml", "sync-vendor.yml"]) {
+  test(`uses the job limit from ${workflow} for cancelled runs`, async () => {
+    const file = new URL(`../../../.github/workflows/${workflow}`, import.meta.url);
+    const yaml = await Bun.file(file).text();
+    const limit = Number(/timeout-minutes:\s*(\d+)/u.exec(yaml)?.[1]) * 60_000;
+    const poll = incidentPoller();
+    const cancelled = runs([runAt(1, "cancelled")]);
+    for (const duration of [limit - 1000, limit]) {
+      const job = {
+        conclusion: "cancelled",
+        started_at: new Date(0).toISOString(),
+        completed_at: new Date(duration).toISOString(),
+      };
+      const sent = await poll(runs([]), {
+        [`${workflow}/runs?branch=main`]: cancelled,
+        "/runs/1/jobs": { jobs: [job] },
+      });
+      expect(sent).toHaveLength(duration === limit ? 1 : 0);
+    }
+  });
+}

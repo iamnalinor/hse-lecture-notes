@@ -145,7 +145,7 @@ export function createEvaluator(
     } else if (kind === "dns" && result["statusCodeName"] !== "NOERROR") {
       warn(`resolver returned ${text(result["statusCodeName"]) ?? "?"}`);
     } else if (kind === "dns") {
-      for (const reason of evaluateDnsProbe(result)) {
+      for (const reason of evaluateDnsProbe(result, warn)) {
         mismatch(reason);
       }
     } else {

@@ -72,6 +72,21 @@ def test_notes_run_once_per_pull_request_push():
     assert "pull_request" in on
 
 
+@pytest.mark.parametrize("name", ["sync-vendor.yml", "verify-frontend-deploy.yml"])
+def test_alert_workflows_trigger_backend_checks_without_deploy_or_issue_writes(name: str):
+    triggers = workflow("backend.yml")["on"]
+    path = f".github/workflows/{name}"
+    assert path in triggers["pull_request"]["paths"]
+    assert path not in triggers["push"]["paths"]
+    config = workflow(name)
+    for scope in (config, *config["jobs"].values()):
+        permissions = scope.get("permissions", {})
+        assert permissions != "write-all"
+        if isinstance(permissions, dict):
+            assert permissions.get("issues") != "write"
+    assert "gh issue" not in (WORKFLOWS / name).read_text()
+
+
 def test_production_d1_writers_wait_in_the_same_queue():
     index = workflow("chat-index.yml")["jobs"]["chat-index"]
     deploy = workflow("backend.yml")["jobs"]["deploy"]
