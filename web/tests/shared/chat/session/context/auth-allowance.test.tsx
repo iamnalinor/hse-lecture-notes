@@ -423,18 +423,20 @@ it("does not send an old draft using credentials another tab already replaced", 
   expect(openChatMessageStream).not.toHaveBeenCalled();
 });
 
-it("unlocks login and explains how to retry when the Telegram SDK fails", async () => {
+it.each([
+  ["blocked", "CSP"],
+  ["timeout", "3 минуты"],
+  ["missing_token", "не вернул токен"],
+] as const)("unlocks login and explains the Telegram failure: %s", async (reason, detail) => {
   const chat = mount();
   await act(async () => {
     chat.current.toggle();
     await Promise.resolve();
   });
-  vi.mocked(loginViaTelegram).mockRejectedValueOnce(
-    new TelegramLoginError("Telegram login failed"),
-  );
+  vi.mocked(loginViaTelegram).mockRejectedValueOnce(new TelegramLoginError(reason));
   await act(() => chat.current.switchAccount());
   expect(chat.current.isLoginBusy).toBe(false);
-  expect(chat.current.loginError).toContain("во внешнем браузере");
+  expect(chat.current.loginError).toContain(detail);
   expect(chat.current.loginError).not.toContain("Telegram login failed");
 });
 

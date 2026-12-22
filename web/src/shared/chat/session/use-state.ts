@@ -194,7 +194,13 @@ const useLoginCheck = (deps: LoginDeps) => {
 
 const describeLoginError = (error: unknown): string => {
   if (error instanceof TelegramLoginError) {
-    return "Не удалось войти через Telegram. Повторите попытку или откройте страницу во внешнем браузере.";
+    if (error.reason === "blocked") {
+      return "Политика безопасности страницы (CSP) заблокировала запрос входа через Telegram. Откройте страницу во внешнем браузере.";
+    }
+    if (error.reason === "timeout") {
+      return "Telegram не ответил за 3 минуты. Обновите страницу или откройте её во внешнем браузере.";
+    }
+    return "Telegram не вернул токен входа. Повторите попытку.";
   }
   if (error instanceof BrowserVerificationError) {
     return error.message;

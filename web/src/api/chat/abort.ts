@@ -1,4 +1,11 @@
-export class TelegramLoginError extends Error {}
+export class TelegramLoginError extends Error {
+  readonly reason: "blocked" | "missing_token" | "timeout";
+
+  constructor(reason: TelegramLoginError["reason"]) {
+    super(`Telegram login failed: ${reason}`);
+    this.reason = reason;
+  }
+}
 
 export class TelegramLoginCancelled extends Error {
   override readonly name = "TelegramLoginCancelled";

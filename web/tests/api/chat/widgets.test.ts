@@ -1,6 +1,7 @@
 import { load } from "@fingerprintjs/fingerprintjs";
 import { expect, it, vi } from "vitest";
 
+import { TelegramLoginCancelled, TelegramLoginError } from "#web/api/chat/abort.ts";
 import {
   getBrowserFingerprint,
   loadTelegramSdk,
@@ -163,44 +164,57 @@ it("gets the quota fingerprint with SDK monitoring disabled", async () => {
 });
 
 it.each([
-  [false, "TelegramLoginCancelled"],
-  [null, "TelegramLoginCancelled"],
-  [{ error: "popup_closed" }, "TelegramLoginCancelled"],
-  [{ error: "access_denied" }, "TelegramLoginCancelled"],
-  [{ error: "malformed id_token" }, "Error"],
-  [{}, "Error"],
-])("distinguishes popup dismissal from an invalid credential response", async (result, name) => {
-  vi.stubGlobal("Telegram", {
-    Login: {
-      auth: (_opts: unknown, done: (value: unknown) => void) => {
-        done(result);
+  [false, TelegramLoginCancelled],
+  [null, TelegramLoginCancelled],
+  [{ error: "popup_closed" }, TelegramLoginCancelled],
+  [{ error: "access_denied" }, TelegramLoginCancelled],
+  [{ error: "malformed id_token" }, TelegramLoginError],
+  [{}, TelegramLoginError],
+])(
+  "distinguishes popup dismissal from an invalid credential response",
+  async (result, errorType) => {
+    vi.stubGlobal("Telegram", {
+      Login: {
+        auth: (_opts: unknown, done: (value: unknown) => void) => {
+          done(result);
+        },
       },
-    },
-  });
+    });
+    try {
+      await expect(openTelegramLoginPopup("123")).rejects.toBeInstanceOf(errorType);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  },
+);
+
+it("rejects subsequent attempts immediately after CSP blocks in-app login", async () => {
+  const auth = vi.fn();
+  vi.stubGlobal("Telegram", { Login: { auth } });
   try {
-    await expect(openTelegramLoginPopup("123")).rejects.toMatchObject({ name });
+    const pending = openTelegramLoginPopup("123");
+    document.dispatchEvent(
+      Object.assign(new Event("securitypolicyviolation"), {
+        disposition: "enforce",
+        effectiveDirective: "connect-src",
+        blockedURI: "https://oauth.telegram.org/inapp",
+      }),
+    );
+    await expect(pending).rejects.toMatchObject({ reason: "blocked" });
+    await expect(openTelegramLoginPopup("123")).rejects.toMatchObject({ reason: "blocked" });
+    expect(auth).toHaveBeenCalledOnce();
   } finally {
     vi.unstubAllGlobals();
   }
 });
 
-it.each(["blocked", "silent"])("releases a %s Telegram login without a callback", async (mode) => {
+it("times out when Telegram never calls back", async () => {
   vi.useFakeTimers();
   vi.stubGlobal("Telegram", { Login: { auth: vi.fn() } });
   try {
     const pending = openTelegramLoginPopup("123");
-    if (mode === "blocked") {
-      document.dispatchEvent(
-        Object.assign(new Event("securitypolicyviolation"), {
-          disposition: "enforce",
-          effectiveDirective: "connect-src",
-          blockedURI: "https://oauth.telegram.org/inapp",
-        }),
-      );
-    } else {
-      vi.advanceTimersByTime(180_000);
-    }
-    await expect(pending).rejects.toThrow(mode === "blocked" ? /blocked/u : /timed out/u);
+    vi.advanceTimersByTime(180_000);
+    await expect(pending).rejects.toMatchObject({ reason: "timeout" });
     expect(vi.getTimerCount()).toBe(0);
   } finally {
     vi.useRealTimers();

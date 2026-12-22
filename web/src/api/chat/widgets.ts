@@ -192,6 +192,9 @@ export const requestSilentTurnstileToken = async (
   return await widget.request(signal, { isSilent: true });
 };
 
+// After a blocked in-app request the SDK ignores further auth calls until reload.
+const blockedLogins = new WeakSet<TelegramLoginSdk>();
+
 /** Opens Telegram OIDC popup via `telegram-login.js` with `scope: ["profile"]` on the original click when preloaded. */
 export const openTelegramLoginPopup = async (clientId: string): Promise<string> => {
   if (clientId === "") {
@@ -201,22 +204,30 @@ export const openTelegramLoginPopup = async (clientId: string): Promise<string> 
   if (sdk === undefined) {
     throw new Error("Telegram Login SDK unavailable");
   }
+  if (blockedLogins.has(sdk)) {
+    throw new TelegramLoginError("blocked");
+  }
   // The SDK can leave in-app login pending without calling back on network errors.
   const attempt = new AbortController();
   const timeout = globalThis.setTimeout(() => {
-    attempt.abort(new TelegramLoginError("Telegram login timed out"));
+    attempt.abort(new TelegramLoginError("timeout"));
   }, 180_000);
   document.addEventListener(
     "securitypolicyviolation",
     (event) => {
       if (
-        event.disposition === "enforce" &&
-        event.effectiveDirective === "connect-src" &&
-        (event.blockedURI === "https://oauth.telegram.org" ||
-          event.blockedURI.startsWith("https://oauth.telegram.org/"))
+        !(
+          event.disposition === "enforce" &&
+          event.effectiveDirective === "connect-src" &&
+          (event.blockedURI === "https://oauth.telegram.org" ||
+            event.blockedURI.startsWith("https://oauth.telegram.org/"))
+        )
       ) {
-        attempt.abort(new TelegramLoginError("Telegram login blocked by CSP"));
+        return;
       }
+
+      blockedLogins.add(sdk);
+      attempt.abort(new TelegramLoginError("blocked"));
     },
     { signal: attempt.signal },
   );
@@ -235,7 +246,7 @@ export const openTelegramLoginPopup = async (clientId: string): Promise<string> 
         resolve(result.id_token);
         return;
       }
-      reject(new TelegramLoginError("Telegram login failed"));
+      reject(new TelegramLoginError("missing_token"));
     });
   });
   try {
