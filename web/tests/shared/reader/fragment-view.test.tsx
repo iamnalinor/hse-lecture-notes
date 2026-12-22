@@ -25,6 +25,14 @@ describe("FragmentView blocks", () => {
     expect(document.querySelector(String.raw`#thm\:lec04\:laplace`)).not.toBeNull();
   });
 
+  it("drops the closing parenthesis glued to a formula at the end of a title", () => {
+    view(`<div class="nb nb-proposition nb-style-theorem" data-type="proposition" data-number="9.5">
+      <div class="nb-head"><span class="nb-name">Утверждение 9.5 (действия с <span class="nobr"><span class="math inline">O</span>)</span></span></div>
+      <div class="nb-body"><p>Равенства.</p></div></div>`);
+    expect(screen.getByText("Утверждение 9.5").parentElement?.textContent).not.toContain(")");
+    expect(document.querySelector(".katex")).not.toBeNull();
+  });
+
   it("shows a remark tag as a pill instead of a title", () => {
     view(`<div class="nb nb-remark nb-style-remark" data-type="remark" data-tag="pitfall" data-number="4.2">
       <div class="nb-head"><span class="nb-name">Замечание 4.2 (подводный камень)</span></div>

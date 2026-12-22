@@ -29,7 +29,7 @@ Use English for all code: identifiers, comments, docstrings, and messages only d
 
 ## Codebase ownership
 
-You own this codebase: the notes, the rules in `context/`, the pipeline, the site and CI. It is not someone else's code to add to from the side. When you see duplication, an outdated rule, dead code or a structure that gets in the way of the task, fix the cause instead of working around it: merge repeats, rename, move, delete what is no longer needed, correct `context/` itself. Do not wait for separate permission for a refactor that the current task needs or that clearly improves what you are touching.
+You own this codebase: the notes, the rules in `context/`, the pipeline, the site and CI. It is not someone else's code to add to from the side. When you see duplication, an outdated rule, dead code or a structure that gets in the way of the task, fix the cause instead of working around it: merge repeats, rename, move, delete what is no longer needed, correct `context/` itself. If you see that something can be better, make it better, but the main task comes first: fix what you run into, do not go looking through neighbouring files just for this (`context/process.md` П8). Do not wait for separate permission for a refactor that the current task needs or that clearly improves what you are touching.
 
 Limits: a change must be verifiable (linter, tests, build, see `context/process.md` П2) and described in your report. Large rewrites unrelated to the task, changes to the public site data format, and anything irreversible or visible outside the checkout (push, PR, merge) are done when the repository owner asks. Disputed decisions about note content go to the owner as "Вопросы владельцу" (`context/process.md` П6), not silently.
 
@@ -50,7 +50,7 @@ The frontend is React + Vite + Bun. Read `web/README.md`. After any change in `w
 
 ## Code review
 
-Always use `superpowers:requesting-code-review` and its `code-reviewer.md` template for every code review, including repeat reviews, regardless of the reviewer model. For a full PR review, cover the entire diff from the merge base with the target branch to the current head. Verify each finding against the current code before acting on it. See `context/process.md` П5.
+Always use `superpowers:requesting-code-review` and its `code-reviewer.md` template for every code review, including repeat reviews, regardless of the reviewer model. For a full PR review, cover the entire diff from the merge base with the target branch to the current head. Add the reviewer rules from `context/process.md` П5 to the template: the scope is the resulting code, not only the changed lines. Verify each finding against the current code before acting on it.
 
 ## Git
 

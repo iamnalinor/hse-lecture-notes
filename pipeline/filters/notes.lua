@@ -385,6 +385,7 @@ local function render_box(div, t, number, parts, extra)
   local body = pandoc.Blocks {}
   if extra.note then body:insert(pandoc.Para(extra.note)) end
   body:extend(div.content)
+  if extra.closing then body:insert(pandoc.Para(extra.closing)) end
 
   if FORMAT_LATEX then
     local head_raw = pandoc.RawInline('latex', '\\nbhead{' .. inlines_to('latex', head) .. '}')
@@ -482,14 +483,13 @@ local function render_theory_block(div)
       note:extend(where)
     end
   end
-  if status and status ~= '' then
-    if #note > 0 then
-      note:insert(pandoc.Str(';'))
-      note:insert(pandoc.Space())
-    end
-    note:extend(md_inlines(status))
-  end
   local extra = { ref = ref }
+  -- The reader needs the statement first; how it was proved in the lecture closes the block.
+  if status and status ~= '' then
+    local first = pandoc.text.sub(status, 1, 1)
+    local sentence = pandoc.text.upper(first) .. pandoc.text.sub(status, 2) .. '.'
+    extra.closing = pandoc.Inlines { pandoc.Emph(md_inlines(sentence)) }
+  end
   if #note > 0 then extra.note = pandoc.Inlines { pandoc.Emph(note) } end
   -- Keep the reg- prefix for saved links and the legacy /<course>/registry redirect.
   -- Add an index to later copies of a block so repeated references get unique HTML IDs.

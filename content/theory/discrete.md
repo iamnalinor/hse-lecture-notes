@@ -41,15 +41,26 @@ title: "Теория: дискретная математика"
 :::
 
 ::: {.definition ref="def:lec01:connectives"}
-**Связки** $\neg A$, $A \wedge B$, $A \vee B$, $A \to B$, $A \leftrightarrow B$ заданы таблицей истинности; $A \to B$ ложна только при $[A] = 1$, $[B] = 0$, $A \leftrightarrow B$ истинна при $[A] = [B]$.
+**Связки** $\neg A$, $A \wedge B$, $A \vee B$, $A \to B$, $A \leftrightarrow B$ заданы таблицей истинности:
+
+- $A \to B$ ложна только при $[A] = 1$, $[B] = 0$;
+- $A \leftrightarrow B$ истинна при $[A] = [B]$.
 :::
 
 ::: {.proposition ref="prop:lec01:arith"}
-$[A \wedge B] = \min = [A][B]$, $[A \vee B] = \max$, $[\neg A] = 1 - [A]$, $[A \to B] = 1 \iff [A] \le [B]$, $[A \leftrightarrow B] = 1 \iff [A] = [B]$. *Идея:* проверка по четырем строкам таблицы.
+- $[A \wedge B] = \min = [A][B]$;
+- $[A \vee B] = \max$;
+- $[\neg A] = 1 - [A]$;
+- $[A \to B] = 1 \iff [A] \le [B]$;
+- $[A \leftrightarrow B] = 1 \iff [A] = [B]$.
+
+*Идея:* проверка по четырем строкам таблицы.
 :::
 
 ::: {.definition ref="def:lec01:formula"}
-**Формула** $F(A_1, \dots, A_n)$ — одно из $A_i$ или составное высказывание, построенное из них связками; не каждый $A_i$ обязан входить. Приоритет: $\neg$, затем $\wedge, \vee$, затем $\to$; $X \wedge Y \wedge Z = (X \wedge Y) \wedge Z$.
+**Формула** $F(A_1, \dots, A_n)$ — одно из $A_i$ или составное высказывание, построенное из них связками; не каждый $A_i$ обязан входить.
+
+Приоритет: $\neg$, затем $\wedge, \vee$, затем $\to$; $X \wedge Y \wedge Z = (X \wedge Y) \wedge Z$.
 :::
 
 ::: {.definition ref="def:lec01:equivalence"}
@@ -57,7 +68,16 @@ $[A \wedge B] = \min = [A][B]$, $[A \vee B] = \max$, $[\neg A] = 1 - [A]$, $[A \
 :::
 
 ::: {.proposition ref="prop:lec01:laws"}
-Коммутативность и ассоциативность $\wedge$, $\vee$; $\neg\neg A \equiv A$; $A \to B \equiv \neg A \vee B$; $\neg(A \to B) \equiv A \wedge \neg B$; контрапозиция $A \to B \equiv \neg B \to \neg A$; законы де Моргана; $A \leftrightarrow B \equiv (A \to B) \wedge (B \to A)$. *Идея:* сравнить случаи ложности (истинности) обеих частей.
+1. Коммутативность $\wedge$, $\vee$.
+2. Ассоциативность $\wedge$, $\vee$.
+3. $\neg\neg A \equiv A$.
+4. $A \to B \equiv \neg A \vee B$.
+5. $\neg(A \to B) \equiv A \wedge \neg B$.
+6. Контрапозиция $A \to B \equiv \neg B \to \neg A$.
+7. Законы де Моргана.
+8. $A \leftrightarrow B \equiv (A \to B) \wedge (B \to A)$.
+
+*Идея:* сравнить случаи ложности (истинности) обеих частей.
 :::
 
 ::: {.definition ref="def:lec01:tautology"}
@@ -69,7 +89,12 @@ $[A \wedge B] = \min = [A][B]$, $[A \vee B] = \max$, $[\neg A] = 1 - [A]$, $[A \
 :::
 
 ::: {.proposition ref="prop:lec01:taut-sat"}
-$F$ выполнима $\iff$ $\neg F$ не тавтология; $F$ — тавтология $\iff$ $\neg F$ невыполнима $\iff$ $F \equiv T$ для тавтологии $T$; $F \equiv G \iff F \leftrightarrow G$ — тавтология. *Идея:* отрицание меняет «при всех наборах» на «при некотором наборе».
+1. $F$ выполнима $\iff$ $\neg F$ не тавтология.
+2. $F$ — тавтология $\iff$ $\neg F$ невыполнима.
+3. $F$ — тавтология $\iff$ $F \equiv T$ для тавтологии $T$.
+4. $F \equiv G \iff F \leftrightarrow G$ — тавтология.
+
+*Идея:* отрицание меняет «при всех наборах» на «при некотором наборе».
 :::
 
 # 2. Рассуждения, предикаты и кванторы
@@ -79,7 +104,9 @@ $F$ выполнима $\iff$ $\neg F$ не тавтология; $F$ — тав
 :::
 
 ::: {.proposition ref="prop:lec02:valid-taut"}
-Если $(A_1 \wedge \ldots \wedge A_n) \to C$ — тавтология, рассуждение корректно; обратное неверно (опровергающий набор значений может не реализовываться ни в какой ситуации). *Идея:* при истинных посылках истинная импликация дает истинный вывод.
+Если $(A_1 \wedge \ldots \wedge A_n) \to C$ — тавтология, рассуждение корректно; обратное неверно (опровергающий набор значений может не реализовываться ни в какой ситуации).
+
+*Идея:* при истинных посылках истинная импликация дает истинный вывод.
 :::
 
 ::: {.definition ref="def:lec02:predicate"}
@@ -91,15 +118,23 @@ $F$ выполнима $\iff$ $\neg F$ не тавтология; $F$ — тав
 :::
 
 ::: {.definition ref="def:lec02:quantifiers"}
-**Кванторы**: $\exists x\, A(x)$ истинно, если $A(a)$ истинно хотя бы для одного объекта $a$ области; $\forall x\, A(x)$ — если для каждого.
+**Кванторы**:
+
+- $\exists x\, A(x)$ истинно, если $A(a)$ истинно хотя бы для одного объекта $a$ области;
+- $\forall x\, A(x)$ — если для каждого.
 :::
 
 ::: {.definition ref="def:lec02:bound"}
-**Область действия квантора** — часть формулы, к которой он применен. Вхождение переменной связано, если оно в области действия квантора по ней, иначе свободно; формула без свободных переменных — высказывание. Квантор связывает сильнее бинарных связок.
+**Область действия квантора** — часть формулы, к которой он применен.
+
+Вхождение переменной **связано**, если оно в области действия квантора по ней, иначе **свободно**; формула без свободных переменных — высказывание. Квантор связывает сильнее бинарных связок.
 :::
 
 ::: {.proposition ref="prop:lec02:quant-neg"}
-$\exists x\, A \equiv \neg\forall x\, \neg A$, $\forall x\, A \equiv \neg\exists x\, \neg A$; $\neg\forall x\, A \equiv \exists x\, \neg A$, $\neg\exists x\, A \equiv \forall x\, \neg A$. *Идея:* на конечной области это законы де Моргана для «длинных» $\wedge$ и $\vee$.
+- $\exists x\, A \equiv \neg\forall x\, \neg A$, $\forall x\, A \equiv \neg\exists x\, \neg A$;
+- $\neg\forall x\, A \equiv \exists x\, \neg A$, $\neg\exists x\, A \equiv \forall x\, \neg A$.
+
+*Идея:* на конечной области это законы де Моргана для «длинных» $\wedge$ и $\vee$.
 :::
 
 ::: {.definition ref="def:lec02:unique"}
@@ -107,7 +142,9 @@ $\exists x\, A \equiv \neg\forall x\, \neg A$, $\forall x\, A \equiv \neg\exists
 :::
 
 ::: {.proposition ref="prop:lec02:order"}
-$\exists y\, \forall x\, A(x, y)$ влечет $\forall x\, \exists y\, A(x, y)$; обратное неверно. *Идея:* один свидетель $y_0$ годится для всех $x$; контрпример к обратному — $\forall x\, \exists y\, (y > x)$ в $\N$.
+$\exists y\, \forall x\, A(x, y)$ влечет $\forall x\, \exists y\, A(x, y)$; обратное неверно.
+
+*Идея:* один свидетель $y_0$ годится для всех $x$; контрпример к обратному — $\forall x\, \exists y\, (y > x)$ в $\N$.
 :::
 
 # 3. Пустая истина и принцип индукции
@@ -117,11 +154,16 @@ $\exists y\, \forall x\, A(x, y)$ влечет $\forall x\, \exists y\, A(x, y)$
 :::
 
 ::: {.axiom ref="ax:lec03:induction"}
-ПМИ: $\varphi(0) \wedge \forall n \in \N\, (\varphi(n) \to \varphi(n + 1)) \to \forall n \in \N\ \varphi(n)$; для множеств: если $X \subseteq \N$, $0 \in X$ и $n \in X \Rightarrow n + 1 \in X$ при всех $n$, то $X = \N$.
+ПМИ:
+$$\varphi(0) \wedge \forall n \in \N\, (\varphi(n) \to \varphi(n + 1)) \to \forall n \in \N\ \varphi(n).$$
+
+Для множеств: если $X \subseteq \N$, $0 \in X$ и $n \in X \Rightarrow n + 1 \in X$ при всех $n$, то $X = \N$.
 :::
 
 ::: {.proposition ref="prop:lec03:shifted"}
-Если $\varphi(n_0)$ и $\varphi(n) \to \varphi(n + 1)$ при всех $n \ge n_0$, то $\varphi(n)$ при всех $n \ge n_0$. *Идея:* ПМИ для $\psi(n) := (n \ge n_0 \to \varphi(n))$; при $n < n_0$ — пустая истина.
+Если $\varphi(n_0)$ и $\varphi(n) \to \varphi(n + 1)$ при всех $n \ge n_0$, то $\varphi(n)$ при всех $n \ge n_0$.
+
+*Идея:* ПМИ для $\psi(n) := (n \ge n_0 \to \varphi(n))$; при $n < n_0$ — пустая истина.
 :::
 
 # 4. Сильная индукция и принцип наименьшего числа
@@ -135,7 +177,9 @@ $\exists y\, \forall x\, A(x, y)$ влечет $\forall x\, \exists y\, A(x, y)$
 :::
 
 ::: {.lemma ref="lem:lec04:prog-zero"}
-Если $\mathrm{Prog}(X)$, то $0 \in X$. *Идея:* при $n = 0$ посылка $\forall m < 0\ (m \in X)$ — пустая истина.
+Если $\mathrm{Prog}(X)$, то $0 \in X$.
+
+*Идея:* при $n = 0$ посылка $\forall m < 0\ (m \in X)$ — пустая истина.
 :::
 
 ::: {.proposition ref="prop:lec04:lnp"}
@@ -145,21 +189,38 @@ $\exists y\, \forall x\, A(x, y)$ влечет $\forall x\, \exists y\, A(x, y)$
 # 5. Равносильность принципов индукции
 
 ::: {.theorem ref="thm:lec05:equiv"}
-ПСИ, ПНЧ и ПМИ равносильны. *Идея:* ПСИ $\Rightarrow$ ПНЧ — если у $X$ нет минимума, то $\overline{X}$ прогрессивно; ПНЧ $\Rightarrow$ ПМИ — $n = \min \overline{X} = m + 1$ с $m \in X$; ПМИ $\Rightarrow$ ПСИ — индукция для $Y = \{n \mid \forall m < n\ (m \in X)\}$.
+ПСИ, ПНЧ и ПМИ равносильны.
+
+*Идея:* доказательство по кругу:
+
+- ПСИ $\Rightarrow$ ПНЧ — если у $X$ нет минимума, то $\overline{X}$ прогрессивно;
+- ПНЧ $\Rightarrow$ ПМИ — $n = \min \overline{X} = m + 1$ с $m \in X$;
+- ПМИ $\Rightarrow$ ПСИ — индукция для $Y = \{n \mid \forall m < n\ (m \in X)\}$.
 :::
 
 # 6. Делимость и сравнения
 
 ::: {.definition ref="def:lec06:divides"}
-**Делимость**: $a \mid b \iff \exists k \in \Z\ b = ak$; делитель, кратное. $0 \mid 0$ верно. Если $a \mid b$ и $b \ne 0$, то $|a| \le |b|$, поэтому у ненулевого числа конечно много делителей.
+**Делимость**: $a \mid b \iff \exists k \in \Z\ b = ak$; делитель, кратное.
+
+$0 \mid 0$ верно. Если $a \mid b$ и $b \ne 0$, то $|a| \le |b|$, поэтому у ненулевого числа конечно много делителей.
 :::
 
 ::: {.lemma ref="lem:lec06:basic"}
-$a \mid 0$; $1 \mid a$; $0 \mid a \Rightarrow a = 0$; $a \mid 1 \Rightarrow a = \pm 1$. *Идея:* последнее — из $1 = |a| \cdot |k| \ge |a| \ge 1$.
+1. $a \mid 0$;
+2. $1 \mid a$;
+3. $0 \mid a \Rightarrow a = 0$;
+4. $a \mid 1 \Rightarrow a = \pm 1$.
+
+*Идея:* последнее — из $1 = |a| \cdot |k| \ge |a| \ge 1$.
 :::
 
 ::: {.lemma ref="lem:lec06:order"}
-$a \mid a$; $a \mid b \wedge b \mid c \Rightarrow a \mid c$; $a \mid b \wedge b \mid a \Rightarrow a = \pm b$. *Идея:* в третьем $a = a k_1 k_2$, случаи $a = 0$ и $k_1 k_2 = 1$.
+1. $a \mid a$;
+2. $a \mid b \wedge b \mid c \Rightarrow a \mid c$;
+3. $a \mid b \wedge b \mid a \Rightarrow a = \pm b$.
+
+*Идея:* в третьем $a = a k_1 k_2$, случаи $a = 0$ и $k_1 k_2 = 1$.
 :::
 
 ::: {.lemma ref="lem:lec06:sum"}
@@ -171,23 +232,33 @@ $a \mid b \wedge a \mid c \Rightarrow a \mid b \pm c$.
 :::
 
 ::: {.theorem ref="thm:lec06:division-nat"}
-Для $a, b \in \N$, $b \ne 0$, существует единственная пара $(q, r) \in \N^2$ с $a = bq + r$, $0 \le r < b$. *Идея:* $q + 1 = \min\{s \in \N \mid a < bs\}$ по ПНЧ; единственность — из $r - r' = b(q' - q) \ge b$.
+Для $a, b \in \N$, $b \ne 0$, существует единственная пара $(q, r) \in \N^2$ с $a = bq + r$, $0 \le r < b$.
+
+*Идея:* $q + 1 = \min\{s \in \N \mid a < bs\}$ по ПНЧ; единственность — из $r - r' = b(q' - q) \ge b$.
 :::
 
 ::: {.definition ref="def:lec06:quotient"}
-**Деление с остатком**: $q$ — неполное частное, $r$ — остаток от деления $a$ на $b$. Если $x > 0$ дает остаток $r > 0$ при делении на $m$, то остаток $-x$ равен $m - r$ (при $r = 0$ — тоже $0$): остаток отрицательного числа — не его последняя цифра.
+**Деление с остатком**: $q$ — неполное частное, $r$ — остаток от деления $a$ на $b$.
+
+Если $x > 0$ дает остаток $r > 0$ при делении на $m$, то остаток $-x$ равен $m - r$ (при $r = 0$ — тоже $0$): остаток отрицательного числа — не его последняя цифра.
 :::
 
 ::: {.corollary ref="cor:lec06:division"}
-Для $a$ и $b \ne 0$ существует единственная пара $(q, r) \in \Z \times \N$ с $a = bq + r$, $0 \le r < |b|$. *Идея:* делим $|a|$ на $|b|$; при $a < 0$, $r' > 0$ берем $-q' - 1$ и $|b| - r'$.
+Для $a$ и $b \ne 0$ существует единственная пара $(q, r) \in \Z \times \N$ с $a = bq + r$, $0 \le r < |b|$.
+
+*Идея:* делим $|a|$ на $|b|$; при $a < 0$, $r' > 0$ берем $-q' - 1$ и $|b| - r'$.
 :::
 
 ::: {.definition ref="def:lec06:congruence"}
-**Сравнимость по модулю**. При $m > 1$: $a \equiv b \pmod m \iff m \mid a - b$. Если $a \equiv b \pmod m$, $n \mid m$ и $n > 1$, то $a \equiv b \pmod n$.
+**Сравнимость по модулю**. При $m > 1$: $a \equiv b \pmod m \iff m \mid a - b$.
+
+Если $a \equiv b \pmod m$, $n \mid m$ и $n > 1$, то $a \equiv b \pmod n$.
 :::
 
 ::: {.lemma ref="lem:lec06:same-rem"}
-$a \equiv b \pmod m$ тогда и только тогда, когда остатки от деления $a$ и $b$ на $m$ равны. *Идея:* $m \mid r - r'$ и $|r - r'| < m$.
+$a \equiv b \pmod m$ тогда и только тогда, когда остатки от деления $a$ и $b$ на $m$ равны.
+
+*Идея:* $m \mid r - r'$ и $|r - r'| < m$.
 :::
 
 ::: {.corollary ref="cor:lec06:distinct"}
@@ -203,13 +274,23 @@ $a \equiv r \pmod m$, где $r$ — остаток от деления $a$ на
 :::
 
 ::: {.lemma ref="lem:lec06:arith"}
-Если $a \equiv b$ и $c \equiv d \pmod m$, то $a \pm c \equiv b \pm d$, $ac \equiv bd$, $a^n \equiv b^n \pmod m$ ($n \in \N$). *Идея:* $ac - bd = m(bk_2 + dk_1 + mk_1k_2)$; степень — индукцией.
+Если $a \equiv b$ и $c \equiv d \pmod m$, то по модулю $m$:
+
+1. $a \pm c \equiv b \pm d$;
+2. $ac \equiv bd$;
+3. $a^n \equiv b^n$ ($n \in \N$).
+
+*Идея:* $ac - bd = m(bk_2 + dk_1 + mk_1k_2)$; степень — индукцией.
 :::
 
 # 7. Простые числа
 
 ::: {.definition ref="def:lec07:prime"}
-**Простое** число: $p > 1$, делители только $\pm 1, \pm p$; составное: $n > 1$, не простое. Отрицательные числа, $0$ и $1$ — ни то ни другое.
+**Простое** число: $p > 1$, делители только $\pm 1, \pm p$.
+
+**Составное**: $n > 1$, не простое.
+
+Отрицательные числа, $0$ и $1$ — ни то ни другое.
 :::
 
 ::: {.lemma ref="lem:lec07:composite"}
@@ -217,11 +298,18 @@ $n > 1$ составное тогда и только тогда, когда $n 
 :::
 
 ::: {.definition ref="def:lec07:factorization"}
-**Разложение** $n \ge 1$: $n = p_1^{a_1} \cdots p_s^{a_s}$, $p_i$ — попарно различные простые, $a_i \in \N$; степень простого $p$ в разложении ($0$, если $p$ нет в списке); разложения существенно одинаковы, если степени всех простых совпадают.
+**Разложение** $n \ge 1$: $n = p_1^{a_1} \cdots p_s^{a_s}$, $p_i$ — попарно различные простые, $a_i \in \N$.
+
+- **Степень простого** $p$ в разложении — $0$, если $p$ нет в списке.
+- Разложения **существенно одинаковы**, если степени всех простых совпадают.
 :::
 
 ::: {.theorem ref="thm:lec07:fta"}
-Каждое $n \ge 1$ имеет разложение на простые, и любые два его разложения существенно одинаковы. *Идея:* обе части доказываются минимальным контрпримером. Единственность: у наименьшего «плохого» $n$ общих простых в двух разложениях нет; для $p > q$ из разных разложений число $m = (p - q) \cdot \frac{n}{p} < n$ имеет разложения с разной степенью $q$, если $q \nmid p - q$, а $q \mid p - q$ дает $q \mid p$.
+Каждое $n \ge 1$ имеет разложение на простые, и любые два его разложения существенно одинаковы.
+
+*Идея:* обе части доказываются минимальным контрпримером. Единственность: у наименьшего «плохого» $n$ общих простых в двух разложениях нет.
+
+Для $p > q$ из разных разложений число $m = (p - q) \cdot \frac{n}{p} < n$ имеет разложения с разной степенью $q$, если $q \nmid p - q$, а $q \mid p - q$ дает $q \mid p$.
 :::
 
 ::: {.definition ref="def:lec07:deg"}
@@ -229,37 +317,63 @@ $n > 1$ составное тогда и только тогда, когда $n 
 :::
 
 ::: {.theorem ref="thm:lec07:infinite"}
-Простых чисел бесконечно много. *Идея:* простой делитель числа $p_1 \cdots p_n + 1$ не может быть ни одним из $p_i$.
+Простых чисел бесконечно много.
+
+*Идея:* простой делитель числа $p_1 \cdots p_n + 1$ не может быть ни одним из $p_i$.
 :::
 
 ::: {.lemma ref="lem:lec07:criterion"}
-Для $a, b \ne 0$ $a \mid b$ тогда и только тогда, когда $\deg(p, a) \le \deg(p, b)$ для всех простых $p$. *Идея:* $\deg(p, ak) = \deg(p, a) + \deg(p, k)$; обратно $b = a \cdot (\pm \prod p_i^{\beta_i - \alpha_i})$.
+Для $a, b \ne 0$ $a \mid b$ тогда и только тогда, когда $\deg(p, a) \le \deg(p, b)$ для всех простых $p$.
+
+*Идея:* $\deg(p, ak) = \deg(p, a) + \deg(p, k)$; обратно $b = a \cdot (\pm \prod p_i^{\beta_i - \alpha_i})$.
 :::
 
 # 8. НОД, НОК и тождество Безу
 
 ::: {.definition ref="def:lec08:gcd"}
-**Наибольший общий делитель**: $d = \gcd(a, b)$ (НОД), если $d \in \N$, $d \mid a$, $d \mid b$ и каждый общий делитель $a$ и $b$ делит $d$.
+**Наибольший общий делитель**: $d = \gcd(a, b)$ (НОД), если $d \in \N$ и:
+
+1. $d \mid a$, $d \mid b$;
+2. каждый общий делитель $a$ и $b$ делит $d$.
 :::
 
 ::: {.lemma ref="lem:lec08:gcd-exists"}
-НОД существует и единствен; $\gcd(0, b) = |b|$; для ненулевых $a = \pm \prod p_i^{\alpha_i}$, $b = \pm \prod p_i^{\beta_i}$: $\gcd(a, b) = \prod p_i^{\min(\alpha_i, \beta_i)}$. *Идея:* единственность — два НОД делят друг друга; существование — признак делимости.
+- НОД существует и единствен;
+- $\gcd(0, b) = |b|$;
+- для ненулевых $a = \pm \prod p_i^{\alpha_i}$, $b = \pm \prod p_i^{\beta_i}$: $\gcd(a, b) = \prod p_i^{\min(\alpha_i, \beta_i)}$.
+
+*Идея:* единственность — два НОД делят друг друга; существование — признак делимости.
 :::
 
 ::: {.definition ref="def:lec08:lcm"}
-**Наименьшее общее кратное**: $m = \operatorname{lcm}(a, b)$ (НОК), если $m \in \N$, $a \mid m$, $b \mid m$ и $m$ делит каждое общее кратное $a$ и $b$. Значит, из $a \mid c$ и $b \mid c$ следует $\operatorname{lcm}(a, b) \mid c$, но не $ab \mid c$ (это верно лишь при $\gcd(a, b) = 1$: $4 \mid 12$, $6 \mid 12$, $24 \nmid 12$).
+**Наименьшее общее кратное**: $m = \operatorname{lcm}(a, b)$ (НОК), если $m \in \N$ и:
+
+1. $a \mid m$, $b \mid m$;
+2. $m$ делит каждое общее кратное $a$ и $b$.
+
+Значит, из $a \mid c$ и $b \mid c$ следует $\operatorname{lcm}(a, b) \mid c$, но не $ab \mid c$ (это верно лишь при $\gcd(a, b) = 1$: $4 \mid 12$, $6 \mid 12$, $24 \nmid 12$).
 :::
 
 ::: {.lemma ref="lem:lec08:lcm-exists"}
-НОК существует и единственно; $\operatorname{lcm}(0, a) = 0$; для ненулевых $a, b$: $\operatorname{lcm}(a, b) = \prod p_i^{\max(\alpha_i, \beta_i)}$.
+- НОК существует и единственно;
+- $\operatorname{lcm}(0, a) = 0$;
+- для ненулевых $a, b$: $\operatorname{lcm}(a, b) = \prod p_i^{\max(\alpha_i, \beta_i)}$.
 :::
 
 ::: {.proposition ref="prop:lec08:gcd-lcm-props"}
-НОД и НОК симметричны и ассоциативны. Кроме того, $\gcd(a, a) = \operatorname{lcm}(a, a) = |a|$, а также $\gcd(a, \operatorname{lcm}(a, b)) = |a|$ и $\operatorname{lcm}(a, \gcd(a, b)) = |a|$. Главное: $\gcd(a, b) \cdot \operatorname{lcm}(a, b) = |ab|$. *Идея:* последнее — $\min + \max = \alpha + \beta$.
+1. $\gcd(a, a) = \operatorname{lcm}(a, a) = |a|$.
+2. НОД и НОК симметричны.
+3. НОД и НОК ассоциативны.
+4. $\gcd(a, \operatorname{lcm}(a, b)) = |a|$ и $\operatorname{lcm}(a, \gcd(a, b)) = |a|$.
+5. Главное: $\gcd(a, b) \cdot \operatorname{lcm}(a, b) = |ab|$.
+
+*Идея:* последнее — $\min + \max = \alpha + \beta$.
 :::
 
 ::: {.lemma ref="lem:lec08:gcd-shift"}
-$\gcd(a, b) = \gcd(a + bq, b)$ для любых $a, b, q$. *Идея:* у двух пар одни и те же общие делители.
+$\gcd(a, b) = \gcd(a + bq, b)$ для любых $a, b, q$.
+
+*Идея:* у двух пар одни и те же общие делители.
 :::
 
 ::: {.corollary ref="cor:lec08:gcd-rem"}
@@ -271,7 +385,12 @@ $\gcd(a, b) = \gcd(a + bq, b)$ для любых $a, b, q$. *Идея:* у дв�
 :::
 
 ::: {.lemma ref="lem:lec08:coprime-equiv"}
-Равносильны: $\gcd(a, b) = 1$; каждый общий делитель равен $\pm 1$; нет общего простого делителя; (при $a, b \ne 0$) $\min(\deg(p, a), \deg(p, b)) = 0$ для всех простых $p$.
+Следующие условия равносильны:
+
+1. $\gcd(a, b) = 1$;
+2. каждый общий делитель равен $\pm 1$;
+3. нет общего простого делителя;
+4. (при $a, b \ne 0$) $\min(\deg(p, a), \deg(p, b)) = 0$ для всех простых $p$.
 :::
 
 ::: {.corollary ref="cor:lec08:divide-gcd"}
@@ -279,7 +398,9 @@ $\gcd(a, b) = \gcd(a + bq, b)$ для любых $a, b, q$. *Идея:* у дв�
 :::
 
 ::: {.lemma ref="lem:lec08:coprime-divides"}
-Если $a \mid bc$ и $\gcd(a, b) = 1$, то $a \mid c$. *Идея:* $\alpha_i \le \beta_i + \gamma_i$ и $\min(\alpha_i, \beta_i) = 0$ дают $\alpha_i \le \gamma_i$; другое доказательство — умножить $au + bv = 1$ на $c$.
+Если $a \mid bc$ и $\gcd(a, b) = 1$, то $a \mid c$.
+
+*Идея:* $\alpha_i \le \beta_i + \gamma_i$ и $\min(\alpha_i, \beta_i) = 0$ дают $\alpha_i \le \gamma_i$; другое доказательство — умножить $au + bv = 1$ на $c$.
 :::
 
 ::: {.corollary ref="cor:lec08:cancel"}
@@ -287,17 +408,25 @@ $\gcd(a, b) = \gcd(a + bq, b)$ для любых $a, b, q$. *Идея:* у дв�
 :::
 
 ::: {.theorem ref="thm:lec08:bezout"}
-Если $\gcd(a, b) = 1$, то $au + bv = 1$ для некоторых $u, v \in \Z$. *Идея:* по ПНЧ берем наименьшее $d > 0$ вида $as + bt$; остаток от деления $a$ (и $b$) на $d$ того же вида и меньше $d$, поэтому равен $0$; значит, $d$ — общий делитель, $d = 1$.
+Если $\gcd(a, b) = 1$, то $au + bv = 1$ для некоторых $u, v \in \Z$.
+
+*Идея:* по ПНЧ берем наименьшее $d > 0$ вида $as + bt$.
+
+Остаток от деления $a$ (и $b$) на $d$ того же вида и меньше $d$, поэтому равен $0$; значит, $d$ — общий делитель, $d = 1$.
 :::
 
 ::: {.corollary ref="cor:lec08:bezout-gcd"}
-Для любых $a, b$ существуют $u, v$ с $au + bv = \gcd(a, b)$. *Идея:* Безу для $a / \gcd$ и $b / \gcd$, затем умножить на $\gcd$.
+Для любых $a, b$ существуют $u, v$ с $au + bv = \gcd(a, b)$.
+
+*Идея:* Безу для $a / \gcd$ и $b / \gcd$, затем умножить на $\gcd$.
 :::
 
 # 9. Теоремы Эйлера и Ферма
 
 ::: {.lemma ref="lem:lec09:inverse-exists"}
-При $m > 1$ сравнение $ax \equiv 1 \pmod m$ разрешимо тогда и только тогда, когда $\gcd(a, m) = 1$. *Идея:* $ax + my = 1$ — Безу в одну сторону, общий делитель делит $1$ — в другую.
+При $m > 1$ сравнение $ax \equiv 1 \pmod m$ разрешимо тогда и только тогда, когда $\gcd(a, m) = 1$.
+
+*Идея:* $ax + my = 1$ — Безу в одну сторону, общий делитель делит $1$ — в другую.
 :::
 
 ::: {.corollary ref="cor:lec09:inverse-unique"}
@@ -309,15 +438,28 @@ $\gcd(a, b) = \gcd(a + bq, b)$ для любых $a, b, q$. *Идея:* у дв�
 :::
 
 ::: {.definition ref="def:lec09:totient"}
-**Функция Эйлера**: $\varphi(m)$ при $m > 1$ — количество чисел из $\{0, 1, \dots, m - 1\}$, взаимно простых с $m$; $\varphi(p) = p - 1$, а для различных простых $p$, $q$: $\varphi(pq) = (p - 1)(q - 1)$, $\varphi(p^2) = p^2 - p$.
+**Функция Эйлера**: $\varphi(m)$ при $m > 1$ — количество чисел из $\{0, 1, \dots, m - 1\}$, взаимно простых с $m$.
+
+Для простого $p$ и различных простых $p$, $q$:
+
+- $\varphi(p) = p - 1$;
+- $\varphi(pq) = (p - 1)(q - 1)$;
+- $\varphi(p^2) = p^2 - p$.
 :::
 
 ::: {.theorem ref="thm:lec09:euler"}
-Если $m > 1$ и $\gcd(a, m) = 1$, то $a^{\varphi(m)} \equiv 1 \pmod m$. *Идея:* остатки чисел $aq_1, \dots, aq_s$ ($q_i$ — взаимно простые с $m$ остатки) попарно различны и взаимно просты с $m$, то есть совпадают с $q_1, \dots, q_s$; перемножить и сократить на $q_1 \cdots q_s$.
+Если $m > 1$ и $\gcd(a, m) = 1$, то $a^{\varphi(m)} \equiv 1 \pmod m$.
+
+*Идея:* остатки чисел $aq_1, \dots, aq_s$ ($q_i$ — взаимно простые с $m$ остатки) попарно различны и взаимно просты с $m$, то есть совпадают с $q_1, \dots, q_s$; перемножить и сократить на $q_1 \cdots q_s$.
 :::
 
 ::: {.corollary ref="cor:lec09:fermat"}
-Если $p$ простое и $p \nmid a$, то $a^{p-1} \equiv 1 \pmod p$. Обращение неверно, но верен критерий простоты (без доказательства): $m > 1$ простое тогда и только тогда, когда для некоторого $a$ выполнено $a^{m-1} \equiv 1 \pmod m$ и $a^{(m-1)/q} \not\equiv 1 \pmod m$ для каждого простого $q \mid m - 1$.
+Если $p$ простое и $p \nmid a$, то $a^{p-1} \equiv 1 \pmod p$.
+
+Обращение неверно, но верен критерий простоты (без доказательства): $m > 1$ простое тогда и только тогда, когда для некоторого $a$ выполнены оба условия:
+
+- $a^{m-1} \equiv 1 \pmod m$;
+- $a^{(m-1)/q} \not\equiv 1 \pmod m$ для каждого простого $q \mid m - 1$.
 :::
 
 ::: {.proposition ref="prop:lec09:fermat-alt"}
@@ -333,7 +475,12 @@ $\gcd(a, b) = \gcd(a + bq, b)$ для любых $a, b, q$. *Идея:* у дв�
 :::
 
 ::: {.lemma ref="lem:lec09:neg-power"}
-При $m > 1$ и $\gcd(a, m) = 1$ для всех $x, y \in \Z$: $a^{x+y} \equiv a^x a^y$, $a^{xy} \equiv (a^x)^y \pmod m$. *Идея:* разбор знаков $x$ и $y$ через $(a^{-1})^k \equiv (a^k)^{-1}$.
+При $m > 1$ и $\gcd(a, m) = 1$ для всех $x, y \in \Z$:
+
+1. $a^{x+y} \equiv a^x a^y \pmod m$;
+2. $a^{xy} \equiv (a^x)^y \pmod m$.
+
+*Идея:* разбор знаков $x$ и $y$ через $(a^{-1})^k \equiv (a^k)^{-1}$.
 :::
 
 ::: {.corollary ref="cor:lec09:exp-mod-int"}
@@ -343,27 +490,44 @@ $\gcd(a, b) = \gcd(a + bq, b)$ для любых $a, b, q$. *Идея:* у дв�
 # 10. Алгоритм Евклида и диофантовы уравнения
 
 ::: {.definition ref="def:lec10:euclid"}
-**Алгоритм Евклида** для $a$ и $b \ne 0$: $r_0 = a$, $r_1 = b$, $r_k = r_{k+1} q_{k+1} + r_{k+2}$ с $0 \le r_{k+2} < |r_{k+1}|$, пока очередной остаток не равен $0$; $r_s$ — последний ненулевой остаток.
+**Алгоритм Евклида** для $a$ и $b \ne 0$: $r_0 = a$, $r_1 = b$,
+$$r_k = r_{k+1} q_{k+1} + r_{k+2}, \qquad 0 \le r_{k+2} < |r_{k+1}|,$$
+пока очередной остаток не равен $0$; $r_s$ — последний ненулевой остаток.
 :::
 
 ::: {.lemma ref="lem:lec10:euclid-stops"}
-Алгоритм Евклида останавливается для любых $a$ и $b \ne 0$. *Идея:* остатки — строго убывающие натуральные числа; по ПНЧ среди них есть наименьший, и он может быть только нулем.
+Алгоритм Евклида останавливается для любых $a$ и $b \ne 0$.
+
+*Идея:* остатки — строго убывающие натуральные числа; по ПНЧ среди них есть наименьший, и он может быть только нулем.
 :::
 
 ::: {.lemma ref="lem:lec10:euclid-gcd"}
-$\gcd(a, b) = |r_s|$ (при $s \ge 2$ просто $r_s$). *Идея:* $\gcd(r_k, r_{k+1}) = \gcd(r_{k+1}, r_{k+2})$ на каждом шаге, в конце $\gcd(r_s, 0) = |r_s|$.
+$\gcd(a, b) = |r_s|$ (при $s \ge 2$ просто $r_s$).
+
+*Идея:* $\gcd(r_k, r_{k+1}) = \gcd(r_{k+1}, r_{k+2})$ на каждом шаге, в конце $\gcd(r_s, 0) = |r_s|$.
 :::
 
 ::: {.definition ref="def:lec10:extended"}
-**Расширенный алгоритм Евклида**: $u_0 = 1$, $v_0 = 0$, $u_1 = 0$, $v_1 = 1$, $u_{k+2} = u_k - u_{k+1} q_{k+1}$, $v_{k+2} = v_k - v_{k+1} q_{k+1}$.
+**Расширенный алгоритм Евклида**: $u_0 = 1$, $v_0 = 0$, $u_1 = 0$, $v_1 = 1$,
+$$u_{k+2} = u_k - u_{k+1} q_{k+1}, \qquad v_{k+2} = v_k - v_{k+1} q_{k+1}.$$
 :::
 
 ::: {.proposition ref="prop:lec10:extended"}
-$r_k = a u_k + b v_k$ для всех $k$; в частности, $\gcd(a, b) = \pm(a u_s + b v_s)$. *Идея:* сильная индукция по $k$ — коэффициенты пересчитываются той же формулой, что и остатки.
+$r_k = a u_k + b v_k$ для всех $k$; в частности, $\gcd(a, b) = \pm(a u_s + b v_s)$.
+
+*Идея:* сильная индукция по $k$ — коэффициенты пересчитываются той же формулой, что и остатки.
 :::
 
 ::: {.theorem ref="thm:lec10:diophantine"}
-При $a, b \ne 0$ уравнение $ax + by = c$ разрешимо в целых числах тогда и только тогда, когда $d = \gcd(a, b) \mid c$; тогда все решения — $(x_0 - b't, y_0 + a't)$, $t \in \Z$, где $a' = \frac{a}{d}$, $b' = \frac{b}{d}$, $(x_0, y_0)$ — любое решение. *Идея:* сократить на $d$; частное решение — Безу, умноженное на $\frac{c}{d}$; из $a'(x_0 - x) = b'(y - y_0)$ и $\gcd(a', b') = 1$ следует $b' \mid x_0 - x$.
+При $a, b \ne 0$ уравнение $ax + by = c$ разрешимо в целых числах тогда и только тогда, когда $d = \gcd(a, b) \mid c$.
+
+Тогда все решения — $(x_0 - b't, y_0 + a't)$, $t \in \Z$, где $a' = \frac{a}{d}$, $b' = \frac{b}{d}$, $(x_0, y_0)$ — любое решение.
+
+*Идея:*
+
+- сократить на $d$;
+- частное решение — Безу, умноженное на $\frac{c}{d}$;
+- из $a'(x_0 - x) = b'(y - y_0)$ и $\gcd(a', b') = 1$ следует $b' \mid x_0 - x$.
 :::
 
 # 11. Линейные сравнения
@@ -373,11 +537,17 @@ $r_k = a u_k + b v_k$ для всех $k$; в частности, $\gcd(a, b) = 
 :::
 
 ::: {.theorem ref="thm:lec11:linear-congruence"}
-При $a \ne 0$, $m > 1$, $d = \gcd(a, m)$ сравнение $ax \equiv c \pmod m$ разрешимо тогда и только тогда, когда $d \mid c$; тогда у него ровно $d$ решений $x_0, x_0 + m', \dots, x_0 + (d - 1)m'$, где $m' = \frac{m}{d}$, а $x_0$ — единственное число из $[0, m')$ с $m' \mid \frac{a}{d} x_0 - \frac{c}{d}$. *Идея:* сравнение — уравнение $ax - my = c$; после сокращения на $d$ решение по модулю $m'$ единственно (сокращение на $a'$, взаимно простое с $m'$), а в $[0, m)$ лежат $d$ сравнимых с ним чисел.
+При $a \ne 0$, $m > 1$, $d = \gcd(a, m)$ сравнение $ax \equiv c \pmod m$ разрешимо тогда и только тогда, когда $d \mid c$.
+
+Тогда у него ровно $d$ решений $x_0, x_0 + m', \dots, x_0 + (d - 1)m'$, где $m' = \frac{m}{d}$, а $x_0$ — единственное число из $[0, m')$ с $m' \mid \frac{a}{d} x_0 - \frac{c}{d}$.
+
+*Идея:* сравнение — уравнение $ax - my = c$; после сокращения на $d$ решение по модулю $m'$ единственно (сокращение на $a'$, взаимно простое с $m'$), а в $[0, m)$ лежат $d$ сравнимых с ним чисел.
 :::
 
 ::: {.proposition ref="prop:lec11:pouring"}
-Сосудами на $a$ и $b$ литров ($a, b \in \N_+$) можно отмерить $c$ литров тогда и только тогда, когда $\gcd(a, b) \mid c$ и $0 \le c \le \max(a, b)$. *Идея:* все объемы всегда имеют вид $ax + by$; при $a \le b$ переливание малого сосуда в большой дает в большом остатки чисел $ka$ по модулю $b$, а $ak \equiv c \pmod b$ разрешимо при $\gcd(a, b) \mid c$.
+Сосудами на $a$ и $b$ литров ($a, b \in \N_+$) можно отмерить $c$ литров тогда и только тогда, когда $\gcd(a, b) \mid c$ и $0 \le c \le \max(a, b)$.
+
+*Идея:* все объемы всегда имеют вид $ax + by$; при $a \le b$ переливание малого сосуда в большой дает в большом остатки чисел $ka$ по модулю $b$, а $ak \equiv c \pmod b$ разрешимо при $\gcd(a, b) \mid c$.
 :::
 
 ::: {.proposition ref="prop:lec11:brute-force"}
@@ -387,11 +557,16 @@ $r_k = a u_k + b v_k$ для всех $k$; в частности, $\gcd(a, b) = 
 # 12. Системы сравнений и КТО
 
 ::: {.definition ref="def:lec12:lcm-many"}
-**НОК** нескольких чисел: $\mu = \operatorname{lcm}(c_1, \dots, c_n)$, если $\mu \in \N$, все $c_i \mid \mu$ и $\mu$ делит каждое общее кратное $c_1, \dots, c_n$.
+**НОК** нескольких чисел: $\mu = \operatorname{lcm}(c_1, \dots, c_n)$, если $\mu \in \N$ и:
+
+1. все $c_i \mid \mu$;
+2. $\mu$ делит каждое общее кратное $c_1, \dots, c_n$.
 :::
 
 ::: {.lemma ref="lem:lec12:lcm-many" status="на лекции не доказывалось"}
-НОК нескольких чисел существует и единственно; равен $0$, если некоторое $c_i = 0$, и $\prod_j p_j^{\max_i \gamma_{ij}}$ для ненулевых $c_i = \pm \prod_j p_j^{\gamma_{ij}}$.
+- НОК нескольких чисел существует и единственно;
+- равен $0$, если некоторое $c_i = 0$;
+- равен $\prod_j p_j^{\max_i \gamma_{ij}}$ для ненулевых $c_i = \pm \prod_j p_j^{\gamma_{ij}}$.
 :::
 
 ::: {.corollary ref="cor:lec12:mod-lcm"}
@@ -403,7 +578,9 @@ $r_k = a u_k + b v_k$ для всех $k$; в частности, $\gcd(a, b) = 
 :::
 
 ::: {.lemma ref="lem:lec12:system-reduce"}
-Целое $y$ удовлетворяет системе тогда и только тогда, когда $y \equiv x \pmod \mu$ для некоторого решения $x$. *Идея:* взять остаток $y$ по модулю $\mu$; так как $m_i \mid \mu$, значения многочленов по модулю $m_i$ не меняются.
+Целое $y$ удовлетворяет системе тогда и только тогда, когда $y \equiv x \pmod \mu$ для некоторого решения $x$.
+
+*Идея:* взять остаток $y$ по модулю $\mu$; так как $m_i \mid \mu$, значения многочленов по модулю $m_i$ не меняются.
 :::
 
 ::: {.corollary ref="cor:lec12:system-disjunction"}
@@ -415,15 +592,24 @@ $r_k = a u_k + b v_k$ для всех $k$; в частности, $\gcd(a, b) = 
 :::
 
 ::: {.lemma ref="lem:lec12:lcm-coprime"}
-Для попарно взаимно простых $c_1, \dots, c_n$: $\operatorname{lcm}(c_1, \dots, c_n) = |c_1 \cdots c_n|$. *Идея:* у каждого простого положительна степень не более чем в одном $c_i$, поэтому сумма степеней равна максимуму.
+Для попарно взаимно простых $c_1, \dots, c_n$: $\operatorname{lcm}(c_1, \dots, c_n) = |c_1 \cdots c_n|$.
+
+*Идея:* у каждого простого положительна степень не более чем в одном $c_i$, поэтому сумма степеней равна максимуму.
 :::
 
 ::: {.theorem ref="thm:lec12:crt"}
-Если $m_1, \dots, m_n > 1$ попарно взаимно просты, то для любых $a_1, \dots, a_n$ система $x \equiv a_i \pmod{m_i}$ имеет единственное решение $x$ с $0 \le x < m_1 \cdots m_n$. *Идея:* единственность — НОК модулей равен произведению; существование — индукция по $n$: первые $n$ сравнений сворачиваются в $x \equiv x_0 \pmod \mu$, и при $mu + \mu v = 1$ число $x_1 = mu \cdot x_0 + \mu v \cdot a$ решает пару $x \equiv x_0 \pmod \mu$, $x \equiv a \pmod m$.
+Если $m_1, \dots, m_n > 1$ попарно взаимно просты, то для любых $a_1, \dots, a_n$ система $x \equiv a_i \pmod{m_i}$ имеет единственное решение $x$ с $0 \le x < m_1 \cdots m_n$.
+
+*Идея:*
+
+- единственность — НОК модулей равен произведению;
+- существование — индукция по $n$: первые $n$ сравнений сворачиваются в $x \equiv x_0 \pmod \mu$, и при $mu + \mu v = 1$ число $x_1 = mu \cdot x_0 + \mu v \cdot a$ решает пару $x \equiv x_0 \pmod \mu$, $x \equiv a \pmod m$.
 :::
 
 ::: {.proposition ref="prop:lec12:crt-explicit" status="на лекции не доказывалось"}
-При попарно взаимно простых $m_1, \dots, m_n > 1$, $M = m_1 \cdots m_n$, $M_i = M / m_i$ и $M_i y_i \equiv 1 \pmod{m_i}$ число $x = a_1 M_1 y_1 + \dots + a_n M_n y_n$ удовлетворяет системе $x \equiv a_i \pmod{m_i}$; его остаток по модулю $M$ — решение.
+Пусть $m_1, \dots, m_n > 1$ попарно взаимно просты, $M = m_1 \cdots m_n$, $M_i = M / m_i$ и $M_i y_i \equiv 1 \pmod{m_i}$. Тогда число
+$$x = a_1 M_1 y_1 + \dots + a_n M_n y_n$$
+удовлетворяет системе $x \equiv a_i \pmod{m_i}$; его остаток по модулю $M$ — решение.
 :::
 
 ::: {.proposition ref="prop:lec12:count-solutions" status="на лекции не доказывалось"}
@@ -437,11 +623,15 @@ $r_k = a u_k + b v_k$ для всех $k$; в частности, $\gcd(a, b) = 
 :::
 
 ::: {.proposition ref="prop:lec13:not-self"}
-$a \notin a$ для любого $a$. *Идея:* иначе цепочка $\dots \in a \in a$.
+$a \notin a$ для любого $a$.
+
+*Идея:* иначе цепочка $\dots \in a \in a$.
 :::
 
 ::: {.proposition ref="prop:lec13:no-cycle"}
-Нет множеств $a$, $b$ с $a \in b$ и $b \in a$. *Идея:* иначе цепочка $\dots \in b \in a \in b \in a$.
+Нет множеств $a$, $b$ с $a \in b$ и $b \in a$.
+
+*Идея:* иначе цепочка $\dots \in b \in a \in b \in a$.
 :::
 
 ::: {.definition ref="def:lec13:subset"}
@@ -453,11 +643,19 @@ $a \notin a$ для любого $a$. *Идея:* иначе цепочка $\do
 :::
 
 ::: {.lemma ref="lem:lec13:subset"}
-$A \subseteq A$; $A \subseteq B \subseteq C \Rightarrow A \subseteq C$; $A = B \iff A \subseteq B \wedge B \subseteq A$. *Идея:* произвольный элемент.
+1. $A \subseteq A$;
+2. $A \subseteq B \subseteq C \Rightarrow A \subseteq C$;
+3. $A = B \iff A \subseteq B \wedge B \subseteq A$.
+
+*Идея:* произвольный элемент.
 :::
 
 ::: {.corollary ref="cor:lec13:equal"}
-$A = A$; $A = B \wedge B = C \Rightarrow A = C$; $A = B \Rightarrow B = A$. *Идея:* свести к двум включениям и применить свойства $\subseteq$.
+- $A = A$;
+- $A = B \wedge B = C \Rightarrow A = C$;
+- $A = B \Rightarrow B = A$.
+
+*Идея:* свести к двум включениям и применить свойства $\subseteq$.
 :::
 
 ::: {.axiom ref="ax:lec13:equality"}
@@ -477,7 +675,9 @@ $A = A$; $A = B \wedge B = C \Rightarrow A = C$; $A = B \Rightarrow B = A$. *И�
 :::
 
 ::: {.proposition ref="prop:lec13:not-singleton"}
-$a \ne \{a\}$ для любого $a$. *Идея:* иначе $a \in \{a\} = a$.
+$a \ne \{a\}$ для любого $a$.
+
+*Идея:* иначе $a \in \{a\} = a$.
 :::
 
 ::: {.axiom ref="ax:lec13:specification"}
@@ -489,7 +689,10 @@ $a \ne \{a\}$ для любого $a$. *Идея:* иначе $a \in \{a\} = a$.
 :::
 
 ::: {.lemma ref="lem:lec13:empty" status="на лекции не доказывалось"}
-Пустое множество — подмножество любого; любые два пустых множества равны. *Идея:* пустая истина.
+1. Пустое множество — подмножество любого.
+2. Любые два пустых множества равны.
+
+*Идея:* пустая истина.
 :::
 
 ::: {.corollary ref="cor:lec13:empty-unique" status="на лекции не доказывалось"}
@@ -501,15 +704,21 @@ $\varnothing$ — единственное пустое множество: на
 :::
 
 ::: {.proposition ref="prop:lec13:bounded-neg" status="на лекции не доказывалось"}
-$\neg\forall x \in A\ \varphi \equiv \exists x \in A\ \neg\varphi$, $\neg\exists x \in A\ \varphi \equiv \forall x \in A\ \neg\varphi$. *Идея:* отрицание кванторов и $\neg(P \to Q) \equiv P \wedge \neg Q$.
+$\neg\forall x \in A\ \varphi \equiv \exists x \in A\ \neg\varphi$, $\neg\exists x \in A\ \varphi \equiv \forall x \in A\ \neg\varphi$.
+
+*Идея:* отрицание кванторов и $\neg(P \to Q) \equiv P \wedge \neg Q$.
 :::
 
 ::: {.lemma ref="lem:lec13:russell" status="на лекции не доказывалось"}
-Нет $R$ с $\forall x\, (x \in R \iff x \notin x)$. *Идея:* подставить $x := R$.
+Нет $R$ с $\forall x\, (x \in R \iff x \notin x)$.
+
+*Идея:* подставить $x := R$.
 :::
 
 ::: {.corollary ref="cor:lec13:no-universal" status="на лекции не доказывалось"}
-$\{x \in A \mid x \notin x\} \notin A$; множества всех множеств нет. *Идея:* рассуждение Рассела внутри $A$.
+$\{x \in A \mid x \notin x\} \notin A$; множества всех множеств нет.
+
+*Идея:* рассуждение Рассела внутри $A$.
 :::
 
 ::: {.axiom ref="ax:lec13:powerset"}
@@ -519,19 +728,41 @@ $\{x \in A \mid x \notin x\} \notin A$; множества всех множес
 # 14. Алгебра множеств
 
 ::: {.axiom ref="ax:lec14:union"}
-Существует $\bigcup A$: $x \in \bigcup A \iff \exists \alpha\, (x \in \alpha \wedge \alpha \in A)$. Индексная запись: $\bigcup_{i \in I} A_i := \bigcup\{A_i \mid i \in I\}$, то есть $x \in \bigcup_{i \in I} A_i \iff \exists i \in I\ (x \in A_i)$. Пересечение непустого семейства $A$ аксиомы не требует: $\bigcap A = \{x \in \alpha_0 \mid \forall \alpha \in A\ (x \in \alpha)\}$ для любого $\alpha_0 \in A$; $\bigcap \varnothing$ не определено.
+Существует $\bigcup A$: $x \in \bigcup A \iff \exists \alpha\, (x \in \alpha \wedge \alpha \in A)$.
+
+Индексная запись: $\bigcup_{i \in I} A_i := \bigcup\{A_i \mid i \in I\}$, то есть $x \in \bigcup_{i \in I} A_i \iff \exists i \in I\ (x \in A_i)$.
+
+Пересечение непустого семейства $A$ аксиомы не требует: $\bigcap A = \{x \in \alpha_0 \mid \forall \alpha \in A\ (x \in \alpha)\}$ для любого $\alpha_0 \in A$; $\bigcap \varnothing$ не определено.
 :::
 
 ::: {.definition ref="def:lec14:operations"}
-**Операции** над множествами: $A \cup B = \bigcup\{A, B\}$, $A \cap B = \{x \in A \mid x \in B\}$, $A \setminus B = \{x \in A \mid x \notin B\}$; непересекающиеся — $A \cap B = \varnothing$.
+**Операции** над множествами:
+
+- $A \cup B = \bigcup\{A, B\}$;
+- $A \cap B = \{x \in A \mid x \in B\}$;
+- $A \setminus B = \{x \in A \mid x \notin B\}$.
+
+**Непересекающиеся** множества — $A \cap B = \varnothing$.
 :::
 
 ::: {.lemma ref="lem:lec14:basic-incl"}
-$A \cap B \subseteq A \subseteq A \cup B$, $A \cap B \subseteq B \subseteq A \cup B$; $A \setminus B \subseteq A$ и $(A \setminus B) \cap B = \varnothing$. *Идея:* каждое включение — тавтология о принадлежности.
+- $A \cap B \subseteq A \subseteq A \cup B$;
+- $A \cap B \subseteq B \subseteq A \cup B$;
+- $A \setminus B \subseteq A$ и $(A \setminus B) \cap B = \varnothing$.
+
+*Идея:* каждое включение — тавтология о принадлежности.
 :::
 
 ::: {.lemma ref="lem:lec14:subset-equiv"}
-$A \subseteq B \iff A \cap B = A \iff A \cup B = B$; для $A, B \subseteq U$ еще $\iff A \setminus B = \varnothing \iff \bar B \subseteq \bar A$. *Идея:* доказательство по кругу; две последние формы — через тождества алгебры множеств.
+Следующие условия равносильны:
+
+- $A \subseteq B$;
+- $A \cap B = A$;
+- $A \cup B = B$;
+- $A \setminus B = \varnothing$ (для $A, B \subseteq U$);
+- $\bar B \subseteq \bar A$ (для $A, B \subseteq U$).
+
+*Идея:* доказательство по кругу; две последние формы — через тождества алгебры множеств.
 :::
 
 ::: {.definition ref="def:lec14:complement"}
@@ -539,7 +770,22 @@ $A \subseteq B \iff A \cap B = A \iff A \cup B = B$; для $A, B \subseteq U$ �
 :::
 
 ::: {.theorem ref="thm:lec14:identities"}
-Коммутативность, ассоциативность, идемпотентность, поглощение, $\bar{\bar A} = A$, две дистрибутивности, законы де Моргана, свойства $\varnothing$ и $U$, $A \cap \bar A = \varnothing$, $A \cup \bar A = U$. Де Морган для разности (без универсума): $A \setminus (B \cup C) = (A \setminus B) \cap (A \setminus C)$, $A \setminus (B \cap C) = (A \setminus B) \cup (A \setminus C)$. *Идея:* поэлементный перевод в логические эквивалентности; на практике — таблица принадлежности из $2^k$ строк.
+1. Коммутативность.
+2. Ассоциативность.
+3. Идемпотентность.
+4. Поглощение.
+5. $\bar{\bar A} = A$.
+6. Две дистрибутивности.
+7. Законы де Моргана.
+8. Свойства $\varnothing$ и $U$.
+9. $A \cap \bar A = \varnothing$, $A \cup \bar A = U$.
+
+Де Морган для разности (без универсума):
+
+- $A \setminus (B \cup C) = (A \setminus B) \cap (A \setminus C)$;
+- $A \setminus (B \cap C) = (A \setminus B) \cup (A \setminus C)$.
+
+*Идея:* поэлементный перевод в логические эквивалентности; на практике — таблица принадлежности из $2^k$ строк.
 :::
 
 # 15. Пары и декартово произведение
@@ -549,7 +795,9 @@ $A \subseteq B \iff A \cap B = A \iff A \cup B = B$; для $A, B \subseteq U$ �
 :::
 
 ::: {.lemma ref="lem:lec15:pair"}
-$(a, b) = (c, d) \iff a = c \wedge b = d$. *Идея:* из $\{a\} \in (c, d)$ получить $a = c$, затем разобрать $\{a, b\} = \{c\}$ и $\{a, b\} = \{c, d\}$.
+$(a, b) = (c, d) \iff a = c \wedge b = d$.
+
+*Идея:* из $\{a\} \in (c, d)$ получить $a = c$, затем разобрать $\{a, b\} = \{c\}$ и $\{a, b\} = \{c, d\}$.
 :::
 
 ::: {.corollary ref="cor:lec15:pair-swap"}
@@ -557,11 +805,20 @@ $(a, b) = (b, a) \iff a = b$.
 :::
 
 ::: {.definition ref="def:lec15:product"}
-**Декартово произведение**: $A \times B = \{z \in \mathcal{P}(\mathcal{P}(A \cup B)) \mid \exists a \in A\ \exists b \in B\ z = (a, b)\}$; $A_1 \times \ldots \times A_n$ — скобки слева.
+**Декартово произведение**:
+$$A \times B = \{z \in \mathcal{P}(\mathcal{P}(A \cup B)) \mid \exists a \in A\ \exists b \in B\ z = (a, b)\}.$$
+
+$A_1 \times \ldots \times A_n$ — скобки слева.
 :::
 
 ::: {.definition ref="def:lec15:power"}
-**Декартова степень**: $A^0 = \{\varnothing\}$, $A^1 = A$, $A^n = A \times \ldots \times A$ при $n \ge 2$; $A^{n+1} = A^n \times A$ только при $n \ge 1$. Так, $\R^3 = \R^2 \times \R$ и $(x, y, z) = ((x, y), z)$, но $\R \times \R^2 \ne \R^3$.
+**Декартова степень**:
+
+- $A^0 = \{\varnothing\}$;
+- $A^1 = A$;
+- $A^n = A \times \ldots \times A$ при $n \ge 2$.
+
+$A^{n+1} = A^n \times A$ только при $n \ge 1$. Так, $\R^3 = \R^2 \times \R$ и $(x, y, z) = ((x, y), z)$, но $\R \times \R^2 \ne \R^3$.
 :::
 
 ::: {.definition ref="def:lec15:tuple"}
@@ -569,7 +826,9 @@ $(a, b) = (b, a) \iff a = b$.
 :::
 
 ::: {.lemma ref="lem:lec15:tuple"}
-$(a_1, \dots, a_n) = (b_1, \dots, b_n) \iff \forall i\ a_i = b_i$. *Идея:* критерий равенства пар $n - 1$ раз.
+$(a_1, \dots, a_n) = (b_1, \dots, b_n) \iff \forall i\ a_i = b_i$.
+
+*Идея:* критерий равенства пар $n - 1$ раз.
 :::
 
 # 16. Бинарные отношения
@@ -579,7 +838,11 @@ $(a_1, \dots, a_n) = (b_1, \dots, b_n) \iff \forall i\ a_i = b_i$. *Идея:* �
 :::
 
 ::: {.definition ref="def:lec16:dom-rng"}
-**Область определения и значений**: $\operatorname{dom} R = \{a \mid \exists b\, (a, b) \in R\}$, $\operatorname{rng} R = \{b \mid \exists a\, (a, b) \in R\}$, поле — $\operatorname{dom} R \cup \operatorname{rng} R$.
+**Область определения и значений**:
+
+- $\operatorname{dom} R = \{a \mid \exists b\, (a, b) \in R\}$;
+- $\operatorname{rng} R = \{b \mid \exists a\, (a, b) \in R\}$;
+- **поле** — $\operatorname{dom} R \cup \operatorname{rng} R$.
 :::
 
 ::: {.definition ref="def:lec16:identity"}
@@ -587,7 +850,11 @@ $(a_1, \dots, a_n) = (b_1, \dots, b_n) \iff \forall i\ a_i = b_i$. *Идея:* �
 :::
 
 ::: {.definition ref="def:lec16:converse"}
-**Обратное отношение**: $R^{-1} = \{(b, a) \mid (a, b) \in R\}$; $(b, a) \in R^{-1} \iff (a, b) \in R$, $\operatorname{dom} R^{-1} = \operatorname{rng} R$, $\operatorname{rng} R^{-1} = \operatorname{dom} R$.
+**Обратное отношение**: $R^{-1} = \{(b, a) \mid (a, b) \in R\}$.
+
+- $(b, a) \in R^{-1} \iff (a, b) \in R$;
+- $\operatorname{dom} R^{-1} = \operatorname{rng} R$;
+- $\operatorname{rng} R^{-1} = \operatorname{dom} R$.
 :::
 
 ::: {.definition ref="def:lec16:complement"}
@@ -595,15 +862,24 @@ $(a_1, \dots, a_n) = (b_1, \dots, b_n) \iff \forall i\ a_i = b_i$. *Идея:* �
 :::
 
 ::: {.lemma ref="lem:lec16:converse-props"}
-$(P^{-1})^{-1} = P$; $(P \cup Q)^{-1} = P^{-1} \cup Q^{-1}$; $(P \cap Q)^{-1} = P^{-1} \cap Q^{-1}$; для $P \subseteq A \times B$: $(\overline{P})^{-1} = \overline{P^{-1}}$ (дополнения до $A \times B$ и $B \times A$). *Идея:* цепочка равносильностей для произвольной пары.
+1. $(P^{-1})^{-1} = P$;
+2. $(P \cup Q)^{-1} = P^{-1} \cup Q^{-1}$;
+3. $(P \cap Q)^{-1} = P^{-1} \cap Q^{-1}$;
+4. для $P \subseteq A \times B$: $(\overline{P})^{-1} = \overline{P^{-1}}$ (дополнения до $A \times B$ и $B \times A$).
+
+*Идея:* цепочка равносильностей для произвольной пары.
 :::
 
 ::: {.corollary ref="cor:lec16:converse-mono"}
-Если $P \subseteq Q$, то $P^{-1} \subseteq Q^{-1}$. *Идея:* $Q = P \cup Q$ и обращение объединения.
+Если $P \subseteq Q$, то $P^{-1} \subseteq Q^{-1}$.
+
+*Идея:* $Q = P \cup Q$ и обращение объединения.
 :::
 
 ::: {.proposition ref="prop:lec16:converse-ne-complement"}
-Если $R \subseteq A \times B$, $A \ne \varnothing$, $B \ne \varnothing$, то $R^{-1} \ne \overline{R}$. *Идея:* $R = \varnothing$ не подходит; из $(a, b) \in R$ получаем $b \in A \cap B$, и для пары $(b, b)$ выходит $(b, b) \in R \iff (b, b) \notin R$.
+Если $R \subseteq A \times B$, $A \ne \varnothing$, $B \ne \varnothing$, то $R^{-1} \ne \overline{R}$.
+
+*Идея:* $R = \varnothing$ не подходит; из $(a, b) \in R$ получаем $b \in A \cap B$, и для пары $(b, b)$ выходит $(b, b) \in R \iff (b, b) \notin R$.
 :::
 
 ::: {.definition ref="def:lec16:composition"}
@@ -615,45 +891,83 @@ $(P^{-1})^{-1} = P$; $(P \cup Q)^{-1} = P^{-1} \cup Q^{-1}$; $(P \cap Q)^{-1} = 
 :::
 
 ::: {.theorem ref="thm:lec16:assoc"}
-$R \circ (Q \circ P) = (R \circ Q) \circ P$. *Идея:* обе части — «путь $P$, $Q$, $R$»; переставить $\exists b\, \exists c$ и вносить/выносить конъюнкт, не зависящий от переменной квантора.
+$R \circ (Q \circ P) = (R \circ Q) \circ P$.
+
+*Идея:* обе части — «путь $P$, $Q$, $R$»; переставить $\exists b\, \exists c$ и вносить/выносить конъюнкт, не зависящий от переменной квантора.
 :::
 
 ::: {.theorem ref="thm:lec16:converse-comp"}
-$(Q \circ P)^{-1} = P^{-1} \circ Q^{-1}$. *Идея:* $(c, a) \in Q \circ P \iff \exists b\, (cPb \wedge bQa) \iff \exists b\, (aQ^{-1}b \wedge bP^{-1}c)$.
+$(Q \circ P)^{-1} = P^{-1} \circ Q^{-1}$.
+
+*Идея:* $(c, a) \in Q \circ P \iff \exists b\, (cPb \wedge bQa) \iff \exists b\, (aQ^{-1}b \wedge bP^{-1}c)$.
 :::
 
 ::: {.lemma ref="lem:lec16:distrib"}
-$(P \cup Q) \circ R = (P \circ R) \cup (Q \circ R)$; $(P \cap Q) \circ R \subseteq (P \circ R) \cap (Q \circ R)$, и включение бывает строгим. Так же слева: $R \circ (P \cup Q) = (R \circ P) \cup (R \circ Q)$. *Идея:* $\exists$ проходит сквозь $\vee$, но из $\exists (A \wedge B)$ следует лишь $\exists A \wedge \exists B$; левая версия — обращением.
+1. $(P \cup Q) \circ R = (P \circ R) \cup (Q \circ R)$;
+2. $(P \cap Q) \circ R \subseteq (P \circ R) \cap (Q \circ R)$, и включение бывает строгим.
+
+Так же слева: $R \circ (P \cup Q) = (R \circ P) \cup (R \circ Q)$.
+
+*Идея:* $\exists$ проходит сквозь $\vee$, но из $\exists (A \wedge B)$ следует лишь $\exists A \wedge \exists B$; левая версия — обращением.
 :::
 
 ::: {.definition ref="def:lec16:image"}
-**Образ** $R[X] = \{b \mid \exists a \in X\ aRb\}$, прообраз $R^{-1}[X] = \{a \mid \exists b \in X\ aRb\}$.
+**Образ** $R[X] = \{b \mid \exists a \in X\ aRb\}$.
+
+**Прообраз** $R^{-1}[X] = \{a \mid \exists b \in X\ aRb\}$.
 :::
 
 ::: {.proposition ref="prop:lec16:image-props"}
-$R[X \cup Y] = R[X] \cup R[Y]$; $X \subseteq Y \Rightarrow R[X] \subseteq R[Y]$; $R[\varnothing] = \varnothing$; $R[X \cap Y] \subseteq R[X] \cap R[Y]$ (бывает строго); $(R \circ Q)[X] = R[Q[X]]$. *Идея:* те же законы о кванторах, что и для композиции; включение для $\cap$ — из монотонности.
+1. $R[X \cup Y] = R[X] \cup R[Y]$;
+2. $X \subseteq Y \Rightarrow R[X] \subseteq R[Y]$;
+3. $R[\varnothing] = \varnothing$;
+4. $R[X \cap Y] \subseteq R[X] \cap R[Y]$ (бывает строго);
+5. $(R \circ Q)[X] = R[Q[X]]$.
+
+*Идея:* те же законы о кванторах, что и для композиции; включение для $\cap$ — из монотонности.
 :::
 
 # 17. Функции
 
 ::: {.definition ref="def:lec17:functional-injective"}
-**Функциональное** и **инъективное** отношения: $R$ функционально, если $(xRy \wedge xRz) \Longrightarrow y = z$; инъективно, если $(yRx \wedge zRx) \Longrightarrow y = z$ (для всех $x$, $y$, $z$).
+**Функциональное** и **инъективное** отношения (для всех $x$, $y$, $z$):
+
+- $R$ функционально, если $(xRy \wedge xRz) \Longrightarrow y = z$;
+- инъективно, если $(yRx \wedge zRx) \Longrightarrow y = z$.
 :::
 
 ::: {.definition ref="def:lec17:total-surjective"}
-**Тотальное** и **сюръективное** отношения: $R$ тотально для $Z$, если $\forall x \in Z\ \exists y\ xRy$ (то есть $Z \subseteq \operatorname{dom} R$); сюръективно для $Z$, если $\forall x \in Z\ \exists y\ yRx$ (то есть $Z \subseteq \operatorname{rng} R$). Для $R \subseteq A \times B$ по умолчанию $Z = A$ для тотальности и $Z = B$ для сюръективности.
+**Тотальное** и **сюръективное** отношения:
+
+- $R$ тотально для $Z$, если $\forall x \in Z\ \exists y\ xRy$ (то есть $Z \subseteq \operatorname{dom} R$);
+- сюръективно для $Z$, если $\forall x \in Z\ \exists y\ yRx$ (то есть $Z \subseteq \operatorname{rng} R$).
+
+Для $R \subseteq A \times B$ по умолчанию $Z = A$ для тотальности и $Z = B$ для сюръективности.
 :::
 
 ::: {.lemma ref="lem:lec17:duality"}
-$R$ функционально $\iff$ $R^{-1}$ инъективно; $R$ инъективно $\iff$ $R^{-1}$ функционально; $R$ тотально для $Z$ $\iff$ $R^{-1}$ сюръективно для $Z$; $R$ сюръективно для $Z$ $\iff$ $R^{-1}$ тотально для $Z$. *Идея:* $xRy \iff yR^{-1}x$ превращает одно определение в другое; вторые половины — применением первых к $R^{-1}$.
+1. $R$ функционально $\iff$ $R^{-1}$ инъективно; $R$ инъективно $\iff$ $R^{-1}$ функционально.
+2. $R$ тотально для $Z$ $\iff$ $R^{-1}$ сюръективно для $Z$; $R$ сюръективно для $Z$ $\iff$ $R^{-1}$ тотально для $Z$.
+
+*Идея:* $xRy \iff yR^{-1}x$ превращает одно определение в другое; вторые половины — применением первых к $R^{-1}$.
 :::
 
 ::: {.lemma ref="lem:lec17:composition"}
-Пусть $Q \subseteq A \times B$, $R \subseteq B \times C$. Если $Q$ и $R$ функциональны (инъективны), то $R \circ Q$ функционально (инъективно); если $Q$ тотально для $A$, а $R$ — для $B$, то $R \circ Q$ тотально для $A$; если $Q$ сюръективно для $B$, а $R$ — для $C$, то $R \circ Q$ сюръективно для $C$. *Идея:* функциональность и тотальность — прямо по путям из двух стрелок; инъективность и сюръективность — двойственностью и $(R \circ Q)^{-1} = Q^{-1} \circ R^{-1}$.
+Пусть $Q \subseteq A \times B$, $R \subseteq B \times C$. Тогда:
+
+1. если $Q$ и $R$ функциональны, то $R \circ Q$ функционально;
+2. если $Q$ и $R$ инъективны, то $R \circ Q$ инъективно;
+3. если $Q$ тотально для $A$, а $R$ — для $B$, то $R \circ Q$ тотально для $A$;
+4. если $Q$ сюръективно для $B$, а $R$ — для $C$, то $R \circ Q$ сюръективно для $C$.
+
+*Идея:* функциональность и тотальность — прямо по путям из двух стрелок; инъективность и сюръективность — двойственностью и $(R \circ Q)^{-1} = Q^{-1} \circ R^{-1}$.
 :::
 
 ::: {.proposition ref="prop:lec17:cap"}
-Если $R$ инъективно, то $R[X \cap Y] = R[X] \cap R[Y]$; если $R$ функционально, то $R^{-1}[X \cap Y] = R^{-1}[X] \cap R^{-1}[Y]$. *Идея:* две стрелки в общую точку образа выходят из одной точки; для прообраза — применить к инъективному $R^{-1}$.
+1. Если $R$ инъективно, то $R[X \cap Y] = R[X] \cap R[Y]$.
+2. Если $R$ функционально, то $R^{-1}[X \cap Y] = R^{-1}[X] \cap R^{-1}[Y]$.
+
+*Идея:* две стрелки в общую точку образа выходят из одной точки; для прообраза — применить к инъективному $R^{-1}$.
 :::
 
 ::: {.proposition ref="prop:lec17:preimage-image"}
@@ -669,11 +983,15 @@ $R$ функционально $\iff$ $R^{-1}$ инъективно; $R$ инъ�
 :::
 
 ::: {.lemma ref="lem:lec17:equality"}
-Для $f\colon A \to B$, $g\colon C \to D$: $f = g \iff A = C \wedge \forall x \in A\ f(x) = g(x)$. *Идея:* $A = \operatorname{dom} f$; при равных значениях каждая пара $f$ лежит в $g$ и наоборот.
+Для $f\colon A \to B$, $g\colon C \to D$: $f = g \iff A = C \wedge \forall x \in A\ f(x) = g(x)$.
+
+*Идея:* $A = \operatorname{dom} f$; при равных значениях каждая пара $f$ лежит в $g$ и наоборот.
 :::
 
 ::: {.proposition ref="prop:lec17:comp-values"}
-Если $f\colon A \to B$, $g\colon B \to C$, то $g \circ f\colon A \to C$ и $(g \circ f)(a) = g(f(a))$. *Идея:* лемма о композиции; путь $a \to f(a) \to g(f(a))$.
+Если $f\colon A \to B$, $g\colon B \to C$, то $g \circ f\colon A \to C$ и $(g \circ f)(a) = g(f(a))$.
+
+*Идея:* лемма о композиции; путь $a \to f(a) \to g(f(a))$.
 :::
 
 ::: {.definition ref="def:lec17:functions-set"}
@@ -681,23 +999,40 @@ $R$ функционально $\iff$ $R^{-1}$ инъективно; $R$ инъ�
 :::
 
 ::: {.definition ref="def:lec17:bijection"}
-**Инъекция**, **сюръекция**, **биекция**. Функция $f\colon A \to B$ — инъекция, если инъективна; сюръекция, если сюръективна для $B$; биекция (взаимно однозначное соответствие), если и то и другое.
+**Инъекция**, **сюръекция**, **биекция**. Функция $f\colon A \to B$:
+
+- инъекция, если инъективна;
+- сюръекция, если сюръективна для $B$;
+- биекция (взаимно однозначное соответствие), если и то и другое.
 :::
 
 ::: {.proposition ref="prop:lec17:by-values"}
-$f\colon A \to B$ инъективна тогда и только тогда, когда из $f(x) = f(y)$ при $x, y \in A$ следует $x = y$; сюръективна тогда и только тогда, когда $\forall y \in B\ \exists x \in A\ f(x) = y$.
+Для $f\colon A \to B$:
+
+1. инъективна тогда и только тогда, когда из $f(x) = f(y)$ при $x, y \in A$ следует $x = y$;
+2. сюръективна тогда и только тогда, когда $\forall y \in B\ \exists x \in A\ f(x) = y$.
 :::
 
 ::: {.lemma ref="lem:lec17:bijection-converse"}
-$R \subseteq A \times B$ — биекция из $A$ в $B$ $\iff$ $R^{-1}$ — биекция из $B$ в $A$ (обратная функция $f^{-1}$). *Идея:* двойственность переставляет четыре свойства.
+$R \subseteq A \times B$ — биекция из $A$ в $B$ $\iff$ $R^{-1}$ — биекция из $B$ в $A$ (обратная функция $f^{-1}$).
+
+*Идея:* двойственность переставляет четыре свойства.
 :::
 
 ::: {.corollary ref="cor:lec17:bijection-comp"}
-Если $f\colon A \to B$ и $g\colon B \to C$ — биекции (инъекции, сюръекции), то $g \circ f\colon A \to C$ — биекция (инъекция, сюръекция); для биекций $(g \circ f)^{-1} = f^{-1} \circ g^{-1}$.
+- Если $f\colon A \to B$ и $g\colon B \to C$ — биекции (инъекции, сюръекции), то $g \circ f\colon A \to C$ — биекция (инъекция, сюръекция).
+- Для биекций $(g \circ f)^{-1} = f^{-1} \circ g^{-1}$.
 :::
 
 ::: {.lemma ref="lem:lec17:criteria"}
-Для $R \subseteq A \times B$: функционально $\iff$ $R \circ R^{-1} \subseteq \mathrm{id}_B$; инъективно $\iff$ $R^{-1} \circ R \subseteq \mathrm{id}_A$; сюръективно $\iff$ $\mathrm{id}_B \subseteq R \circ R^{-1}$; тотально $\iff$ $\mathrm{id}_A \subseteq R^{-1} \circ R$. *Идея:* $(x, y) \in R \circ R^{-1} \iff \exists z\, (zRx \wedge zRy)$; пункты 2 и 4 — применить 1 и 3 к $R^{-1}$.
+Для $R \subseteq A \times B$:
+
+1. функционально $\iff$ $R \circ R^{-1} \subseteq \mathrm{id}_B$;
+2. инъективно $\iff$ $R^{-1} \circ R \subseteq \mathrm{id}_A$;
+3. сюръективно $\iff$ $\mathrm{id}_B \subseteq R \circ R^{-1}$;
+4. тотально $\iff$ $\mathrm{id}_A \subseteq R^{-1} \circ R$.
+
+*Идея:* $(x, y) \in R \circ R^{-1} \iff \exists z\, (zRx \wedge zRy)$; пункты 2 и 4 — применить 1 и 3 к $R^{-1}$.
 :::
 
 ::: {.corollary ref="cor:lec17:bijection-inverse"}
@@ -711,7 +1046,11 @@ $R \subseteq A \times B$ — биекция из $A$ в $B$ $\iff$ $R^{-1} \circ
 :::
 
 ::: {.lemma ref="lem:lec18:equiv"}
-$A \sim A$; $A \sim B \Rightarrow B \sim A$; $A \sim B \wedge B \sim C \Rightarrow A \sim C$. *Идея:* $\mathrm{id}_A$, обратная биекция, композиция биекций.
+1. $A \sim A$;
+2. $A \sim B \Rightarrow B \sim A$;
+3. $A \sim B \wedge B \sim C \Rightarrow A \sim C$.
+
+*Идея:* $\mathrm{id}_A$, обратная биекция, композиция биекций.
 :::
 
 ::: {.proposition ref="prop:lec18:onto-image"}
@@ -719,15 +1058,28 @@ $A \sim A$; $A \sim B \Rightarrow B \sim A$; $A \sim B \wedge B \sim C \Rightarr
 :::
 
 ::: {.proposition ref="prop:lec18:glue"}
-Если $A \cap C = \varnothing$, $B \cap D = \varnothing$, $A \sim_f B$ и $C \sim_g D$, то $A \cup C \sim_{f \cup g} B \cup D$. *Идея:* $f \cup g$ — функция, так как области не пересекаются; инъективность внутри куска — от $f$ или $g$, между кусками — из $B \cap D = \varnothing$.
+Если $A \cap C = \varnothing$, $B \cap D = \varnothing$, $A \sim_f B$ и $C \sim_g D$, то $A \cup C \sim_{f \cup g} B \cup D$.
+
+*Идея:* $f \cup g$ — функция, так как области не пересекаются; инъективность внутри куска — от $f$ или $g$, между кусками — из $B \cap D = \varnothing$.
 :::
 
 ::: {.theorem ref="thm:lec18:cantor"}
-$A \nsim \mathcal{P}(A)$ для любого $A$; более того, сюръекции $A \to \mathcal{P}(A)$ нет. *Идея:* диагональное множество $X = \{a \in A \mid a \notin \varphi(a)\}$ отличается от каждого $\varphi(a)$ в точке $a$.
+$A \nsim \mathcal{P}(A)$ для любого $A$; более того, сюръекции $A \to \mathcal{P}(A)$ нет.
+
+*Идея:* диагональное множество $X = \{a \in A \mid a \notin \varphi(a)\}$ отличается от каждого $\varphi(a)$ в точке $a$.
 :::
 
 ::: {.theorem ref="thm:lec18:arithmetic"}
-Если $A \sim B$, то $A \times C \sim B \times C$, $A^C \sim B^C$, $C^A \sim C^B$; $A \times B \sim B \times A$; $(A \times B) \times C \sim A \times (B \times C)$; $(A \times B)^C \sim A^C \times B^C$; $(C^B)^A \sim C^{A \times B}$. *Идея:* явные биекции; $C^A \to C^B$ — $f \mapsto f \circ \varphi^{-1}$; последний пункт — каррирование $f \mapsto ((a, b) \mapsto (f(a))(b))$.
+1. Если $A \sim B$, то $A \times C \sim B \times C$, $A^C \sim B^C$, $C^A \sim C^B$.
+2. $A \times B \sim B \times A$.
+3. $(A \times B) \times C \sim A \times (B \times C)$.
+4. $(A \times B)^C \sim A^C \times B^C$.
+5. $(C^B)^A \sim C^{A \times B}$.
+
+*Идея:* явные биекции:
+
+- $C^A \to C^B$ — $f \mapsto f \circ \varphi^{-1}$;
+- последний пункт — каррирование $f \mapsto ((a, b) \mapsto (f(a))(b))$.
 :::
 
 # 19. Индикаторы и теорема КШБ
@@ -745,15 +1097,24 @@ $A \nsim \mathcal{P}(A)$ для любого $A$; более того, сюръ�
 :::
 
 ::: {.lemma ref="lem:lec19:powerset"}
-$\mathcal{P}(X) \sim \mathbf{2}^X$. *Идея:* $A \mapsto 1_A$; прообраз функции $g$ — множество $g^{-1}[\{1\}]$.
+$\mathcal{P}(X) \sim \mathbf{2}^X$.
+
+*Идея:* $A \mapsto 1_A$; прообраз функции $g$ — множество $g^{-1}[\{1\}]$.
 :::
 
 ::: {.proposition ref="prop:lec19:indicator-ops"}
-$1_{B \cap C} = 1_B 1_C$, $1_{B \cup C} = 1_B + 1_C - 1_B 1_C$, $1_{\overline{B}} = 1 - 1_B$; $B \subseteq C \iff 1_B \le 1_C$ всюду. *Идея:* перебор четырех случаев; $1_B^2 = 1_B$.
+- $1_{B \cap C} = 1_B 1_C$;
+- $1_{B \cup C} = 1_B + 1_C - 1_B 1_C$;
+- $1_{\overline{B}} = 1 - 1_B$;
+- $B \subseteq C \iff 1_B \le 1_C$ всюду.
+
+*Идея:* перебор четырех случаев; $1_B^2 = 1_B$.
 :::
 
 ::: {.theorem ref="thm:lec19:tuples"}
-$A^n \sim A^{\mathbf{n}}$ для любого $A$ и $n \in \N$; биекция $A^{\mathbf{n}} \to A^n$ — $f \mapsto (f(0), \dots, f(n - 1))$. *Идея:* индукция по $n$: функция на $\mathbf{m + 1}$ — это её сужение на $\mathbf{m}$ плюс значение в точке $m$, а кортеж длины $m + 1$ — кортеж длины $m$ плюс компонента.
+$A^n \sim A^{\mathbf{n}}$ для любого $A$ и $n \in \N$; биекция $A^{\mathbf{n}} \to A^n$ — $f \mapsto (f(0), \dots, f(n - 1))$.
+
+*Идея:* индукция по $n$: функция на $\mathbf{m + 1}$ — это её сужение на $\mathbf{m}$ плюс значение в точке $m$, а кортеж длины $m + 1$ — кортеж длины $m$ плюс компонента.
 :::
 
 ::: {.definition ref="def:lec19:embedding"}
@@ -761,7 +1122,10 @@ $A^n \sim A^{\mathbf{n}}$ для любого $A$ и $n \in \N$; биекция 
 :::
 
 ::: {.lemma ref="lem:lec19:embed-props"}
-$A \lesssim A$; $A \lesssim B \wedge B \lesssim C \Rightarrow A \lesssim C$; $A \sim B \Rightarrow A \lesssim B \wedge B \lesssim A$; $A \lesssim B \iff \exists D \subseteq B\ A \sim D$.
+1. $A \lesssim A$;
+2. $A \lesssim B \wedge B \lesssim C \Rightarrow A \lesssim C$;
+3. $A \sim B \Rightarrow A \lesssim B \wedge B \lesssim A$;
+4. $A \lesssim B \iff \exists D \subseteq B\ A \sim D$.
 :::
 
 ::: {.theorem ref="thm:lec19:csb" status="без доказательства"}
@@ -769,7 +1133,9 @@ $A \lesssim A$; $A \lesssim B \wedge B \lesssim C \Rightarrow A \lesssim C$; $A 
 :::
 
 ::: {.corollary ref="cor:lec19:powerset-not-embed"}
-$\mathcal{P}(A) \not\lesssim A$ ни для какого $A$. *Идея:* $A \lesssim \mathcal{P}(A)$ через $x \mapsto \{x\}$, затем теорема Кантора — Шрёдера — Бернштейна и теорема Кантора.
+$\mathcal{P}(A) \not\lesssim A$ ни для какого $A$.
+
+*Идея:* $A \lesssim \mathcal{P}(A)$ через $x \mapsto \{x\}$, затем теорема Кантора — Шрёдера — Бернштейна и теорема Кантора.
 :::
 
 ::: {.definition ref="def:lec19:strict"}
@@ -791,11 +1157,15 @@ $\mathcal{P}(A) \not\lesssim A$ ни для какого $A$. *Идея:* $A \le
 :::
 
 ::: {.lemma ref="lem:lec20:n1-n"}
-Инъекции $\mathbf{n + 1} \to \mathbf{n}$ не существует. *Идея:* наименьший контрпример $n = m + 1$; переставив $f(n)$ и $m$, получаем инъекцию $\mathbf{m + 1} \to \mathbf{m}$.
+Инъекции $\mathbf{n + 1} \to \mathbf{n}$ не существует.
+
+*Идея:* наименьший контрпример $n = m + 1$; переставив $f(n)$ и $m$, получаем инъекцию $\mathbf{m + 1} \to \mathbf{m}$.
 :::
 
 ::: {.theorem ref="thm:lec20:pigeonhole"}
-При $m > n$ никакая $f\colon \mathbf{m} \to \mathbf{n}$ не инъективна, $\mathbf{m} \not\lesssim \mathbf{n}$. *Идея:* $\mathbf{n + 1} \subseteq \mathbf{m}$.
+При $m > n$ никакая $f\colon \mathbf{m} \to \mathbf{n}$ не инъективна, $\mathbf{m} \not\lesssim \mathbf{n}$.
+
+*Идея:* $\mathbf{n + 1} \subseteq \mathbf{m}$.
 :::
 
 ::: {.corollary ref="cor:lec20:distinct"}
@@ -811,7 +1181,9 @@ $m \ne n \Rightarrow \mathbf{m} \nsim \mathbf{n}$.
 :::
 
 ::: {.theorem ref="thm:lec20:no-surjection"}
-При $m > n$ никакая $f\colon \mathbf{n} \to \mathbf{m}$ не сюръективна. *Идея:* наименьший прообраз дает инъекцию $\mathbf{m} \to \mathbf{n}$.
+При $m > n$ никакая $f\colon \mathbf{n} \to \mathbf{m}$ не сюръективна.
+
+*Идея:* наименьший прообраз дает инъекцию $\mathbf{m} \to \mathbf{n}$.
 :::
 
 ::: {.lemma ref="lem:lec20:invariant"}
@@ -823,7 +1195,9 @@ $m \ne n \Rightarrow \mathbf{m} \nsim \mathbf{n}$.
 :::
 
 ::: {.lemma ref="lem:lec20:subset-n" status="набросок доказательства"}
-Любое $A \subseteq \N$ конечно или счетно. *Идея:* перечислить элементы по возрастанию.
+Любое $A \subseteq \N$ конечно или счетно.
+
+*Идея:* перечислить элементы по возрастанию.
 :::
 
 ::: {.corollary ref="cor:lec20:sub-countable"}
@@ -847,7 +1221,9 @@ $A$ бесконечно $\iff$ $\N \lesssim A$.
 :::
 
 ::: {.theorem ref="thm:lec20:sum"}
-Для конечных $A$, $B$ с $A \cap B = \varnothing$: $|A \cup B| = |A| + |B|$. *Идея:* $h = f$ на $A$, $h = n + g$ на $B$.
+Для конечных $A$, $B$ с $A \cap B = \varnothing$: $|A \cup B| = |A| + |B|$.
+
+*Идея:* $h = f$ на $A$, $h = n + g$ на $B$.
 :::
 
 ::: {.corollary ref="cor:lec20:union"}
@@ -863,7 +1239,9 @@ $|A \cup B| \le |A| + |B|$.
 :::
 
 ::: {.theorem ref="thm:lec20:product"}
-$|A \times B| = |A| \cdot |B|$ для конечных $A$, $B$. *Идея:* $h(x, y) = m f(x) + g(y)$ и единственность деления с остатком.
+$|A \times B| = |A| \cdot |B|$ для конечных $A$, $B$.
+
+*Идея:* $h(x, y) = m f(x) + g(y)$ и единственность деления с остатком.
 :::
 
 ::: {.corollary ref="cor:lec20:power"}
@@ -871,7 +1249,9 @@ $|A^n| = |A|^n$.
 :::
 
 ::: {.corollary ref="cor:lec20:functions"}
-$|B^A| = |B|^{|A|}$ (с $0^0 = 1$). *Идея:* $B^A \sim \mathbf{m}^{\mathbf{n}} \sim \mathbf{m}^n$.
+$|B^A| = |B|^{|A|}$ (с $0^0 = 1$).
+
+*Идея:* $B^A \sim \mathbf{m}^{\mathbf{n}} \sim \mathbf{m}^n$.
 :::
 
 ::: {.corollary ref="cor:lec20:powerset"}
@@ -883,7 +1263,9 @@ $|\mathcal{P}(A)| = 2^{|A|}$.
 :::
 
 ::: {.theorem ref="thm:lec20:inj-surj"}
-Если $A$, $B$ конечны и $|A| = |B|$, то $f\colon A \to B$ инъективна $\iff$ сюръективна. *Идея:* инъекция — образ равномощен $A$ и не может быть собственной частью $B$; сюръекция со склейкой — выброшенная точка уменьшает образ.
+Если $A$, $B$ конечны и $|A| = |B|$, то $f\colon A \to B$ инъективна $\iff$ сюръективна.
+
+*Идея:* инъекция — образ равномощен $A$ и не может быть собственной частью $B$; сюръекция со склейкой — выброшенная точка уменьшает образ.
 :::
 
 # 21. Размещения и сочетания
@@ -893,7 +1275,9 @@ $|\mathcal{P}(A)| = 2^{|A|}$.
 :::
 
 ::: {.lemma ref="lem:lec21:only-size"}
-Если $A' \sim A$ и $B' \sim B$, то $\mathrm{Inj}(A', B') \sim \mathrm{Inj}(A, B)$. *Идея:* $f \mapsto \psi \circ f \circ \varphi^{-1}$.
+Если $A' \sim A$ и $B' \sim B$, то $\mathrm{Inj}(A', B') \sim \mathrm{Inj}(A, B)$.
+
+*Идея:* $f \mapsto \psi \circ f \circ \varphi^{-1}$.
 :::
 
 ::: {.definition ref="def:lec21:factorial"}
@@ -901,11 +1285,17 @@ $|\mathcal{P}(A)| = 2^{|A|}$.
 :::
 
 ::: {.lemma ref="lem:lec21:inj-count"}
-$|\mathrm{Inj}(\mathbf{m}, \mathbf{n})| = \frac{n!}{(n - m)!}$ при $m \le n$ и $0$ при $m > n$. *Идея:* индукция по $m$; инъекции из $\mathbf{m + 1}$ делятся на $n$ равных групп по значению в точке $m$.
+$|\mathrm{Inj}(\mathbf{m}, \mathbf{n})| = \frac{n!}{(n - m)!}$ при $m \le n$ и $0$ при $m > n$.
+
+*Идея:* индукция по $m$; инъекции из $\mathbf{m + 1}$ делятся на $n$ равных групп по значению в точке $m$.
 :::
 
 ::: {.definition ref="def:lec21:arrangement"}
-**Размещение** длины $m$ — кортеж из попарно различных элементов; $A_n^m = |\mathrm{Inj}(\mathbf{m}, \mathbf{n})| = n(n - 1) \cdots (n - m + 1) = n^{(m)}$ при $m \le n$, $A_n^m = 0$ при $m > n$.
+**Размещение** длины $m$ — кортеж из попарно различных элементов.
+
+$$A_n^m = |\mathrm{Inj}(\mathbf{m}, \mathbf{n})| = n(n - 1) \cdots (n - m + 1) = n^{(m)} \quad \text{при } m \le n,$$
+
+$A_n^m = 0$ при $m > n$.
 :::
 
 ::: {.definition ref="def:lec21:permutation"}
@@ -913,33 +1303,51 @@ $|\mathrm{Inj}(\mathbf{m}, \mathbf{n})| = \frac{n!}{(n - m)!}$ при $m \le n$ 
 :::
 
 ::: {.lemma ref="lem:lec21:perm-count"}
-У $n$-элементного множества $n!$ перестановок. *Идея:* инъекция $\mathbf{n} \to \mathbf{n}$ — биекция.
+У $n$-элементного множества $n!$ перестановок.
+
+*Идея:* инъекция $\mathbf{n} \to \mathbf{n}$ — биекция.
 :::
 
 ::: {.definition ref="def:lec21:binomial"}
-**Сочетание**: $\mathcal{P}_k(A)$ — $k$-элементные подмножества ($k$-сочетания) $A$; $C_n^k = |\mathcal{P}_k(\mathbf{n})|$ — число сочетаний из $n$ по $k$; $C_n^k = 0$ при $k > n$. Сочетание с повторениями — выбор $m$ предметов из $n$ видов с повторениями и без учета порядка; их $C_{n + m - 1}^m$ (шары и перегородки).
+**Сочетание**:
+
+- $\mathcal{P}_k(A)$ — $k$-элементные подмножества ($k$-сочетания) $A$;
+- $C_n^k = |\mathcal{P}_k(\mathbf{n})|$ — число сочетаний из $n$ по $k$;
+- $C_n^k = 0$ при $k > n$.
+
+**Сочетание с повторениями** — выбор $m$ предметов из $n$ видов с повторениями и без учета порядка; их $C_{n + m - 1}^m$ (шары и перегородки).
 :::
 
 ::: {.lemma ref="lem:lec21:pascal"}
-$C_{n + 1}^{k + 1} = C_n^{k + 1} + C_n^k$ для любых $n, k \in \N$. *Идея:* делим подмножества $\mathbf{n + 1}$ по тому, содержат ли они $n$.
+$C_{n + 1}^{k + 1} = C_n^{k + 1} + C_n^k$ для любых $n, k \in \N$.
+
+*Идея:* делим подмножества $\mathbf{n + 1}$ по тому, содержат ли они $n$.
 :::
 
 ::: {.lemma ref="lem:lec21:binom-formula"}
-$C_n^k = \frac{n!}{k!\,(n - k)!}$ при $k \le n$. *Идея:* индукция по $n$ через тождество Паскаля.
+$C_n^k = \frac{n!}{k!\,(n - k)!}$ при $k \le n$.
+
+*Идея:* индукция по $n$ через тождество Паскаля.
 :::
 
 ::: {.lemma ref="lem:lec21:symmetry"}
-$C_n^k = C_n^{n - k}$ при $0 \le k \le n$. *Идея:* биекция $X \mapsto \mathbf{n} \setminus X$.
+$C_n^k = C_n^{n - k}$ при $0 \le k \le n$.
+
+*Идея:* биекция $X \mapsto \mathbf{n} \setminus X$.
 :::
 
 ::: {.theorem ref="thm:lec21:binomial"}
-$(a + b)^n = \sum_{k = 0}^n C_n^k a^k b^{n - k}$ для $a, b \in \R$, $n \in \N$. *Идея:* $(1 + x)^n$ индукцией с тождеством Паскаля, затем вынести $b^n$.
+$(a + b)^n = \sum_{k = 0}^n C_n^k a^k b^{n - k}$ для $a, b \in \R$, $n \in \N$.
+
+*Идея:* $(1 + x)^n$ индукцией с тождеством Паскаля, затем вынести $b^n$.
 :::
 
 # 22. Формула включений-исключений
 
 ::: {.theorem ref="thm:lec22:dependent"}
-Если $P$ конечно, $S \subseteq P \times Q$ и каждое $S[\{x\}]$ конечно, $|S[\{x\}]| = f(x)$, то $S$ конечно и $|S| = \sum_{x \in P} f(x)$. *Идея:* индукция по $|P|$ и правило суммы.
+Если $P$ конечно, $S \subseteq P \times Q$ и каждое $S[\{x\}]$ конечно, $|S[\{x\}]| = f(x)$, то $S$ конечно и $|S| = \sum_{x \in P} f(x)$.
+
+*Идея:* индукция по $|P|$ и правило суммы.
 :::
 
 ::: {.corollary ref="cor:lec22:dependent-const"}
@@ -951,11 +1359,18 @@ $(a + b)^n = \sum_{k = 0}^n C_n^k a^k b^{n - k}$ для $a, b \in \R$, $n \in \N
 :::
 
 ::: {.proposition ref="prop:lec22:multinomial-count"}
-При $a_1 + \dots + a_k = n$ кортежей $(A_1, \dots, A_k)$ попарно непересекающихся множеств с $A_1 \cup \dots \cup A_k = \mathbf{n}$ и $|A_i| = a_i$ ровно $P(n; a_1, \dots, a_k)$. Части *нумерованы* и могут быть пустыми; для ненумерованных частей ответ меньше: разбить $6$ человек на три пары можно $15$ способами, а не $P(6; 2, 2, 2) = 90$. *Идея:* индукция по $k$: $A_1$ выбирается $C_n^{a_1}$ способами, при любом выборе остальные части — такой же кортеж для $\mathbf{n} \setminus A_1$; правило зависимого произведения с постоянным числом вариантов.
+При $a_1 + \dots + a_k = n$ кортежей $(A_1, \dots, A_k)$ попарно непересекающихся множеств с $A_1 \cup \dots \cup A_k = \mathbf{n}$ и $|A_i| = a_i$ ровно $P(n; a_1, \dots, a_k)$.
+
+Части *нумерованы* и могут быть пустыми; для ненумерованных частей ответ меньше: разбить $6$ человек на три пары можно $15$ способами, а не $P(6; 2, 2, 2) = 90$.
+
+*Идея:* индукция по $k$: $A_1$ выбирается $C_n^{a_1}$ способами, при любом выборе остальные части — такой же кортеж для $\mathbf{n} \setminus A_1$; правило зависимого произведения с постоянным числом вариантов.
 :::
 
 ::: {.proposition ref="prop:lec22:multinomial-thm" status="без доказательства"}
-$(x_1 + \dots + x_k)^n = \sum_{a_1 + \dots + a_k = n} P(n; a_1, \dots, a_k)\, x_1^{a_1} \cdots x_k^{a_k}$ для $x_i \in \R$, $n \in \N$; сумма — по всем $(a_1, \dots, a_k) \in \N^k$ с $a_1 + \dots + a_k = n$.
+Для $x_i \in \R$, $n \in \N$:
+$$(x_1 + \dots + x_k)^n = \sum_{a_1 + \dots + a_k = n} P(n; a_1, \dots, a_k)\, x_1^{a_1} \cdots x_k^{a_k}.$$
+
+Сумма — по всем $(a_1, \dots, a_k) \in \N^k$ с $a_1 + \dots + a_k = n$.
 :::
 
 ::: {.lemma ref="lem:lec22:sum-indicator"}
@@ -963,25 +1378,44 @@ $|B| = \sum_{x \in U} 1_B(x)$ для конечного $U$ и $B \subseteq U$.
 :::
 
 ::: {.theorem ref="thm:lec22:incl-excl"}
-$|A_1 \cup \dots \cup A_n| = \sum_{\varnothing \ne I \subseteq \{1, \dots, n\}} (-1)^{|I| - 1} |A_I|$. *Идея:* сравнить вклад каждой точки через индикаторы; точка из $t \ge 1$ множеств учтена $\sum_{k \ge 1} (-1)^{k - 1} C_t^k = 1$ раз.
+$$|A_1 \cup \dots \cup A_n| = \sum_{\varnothing \ne I \subseteq \{1, \dots, n\}} (-1)^{|I| - 1} |A_I|.$$
+
+*Идея:* сравнить вклад каждой точки через индикаторы; точка из $t \ge 1$ множеств учтена $\sum_{k \ge 1} (-1)^{k - 1} C_t^k = 1$ раз.
 :::
 
 ::: {.corollary ref="cor:lec22:symmetric"}
-Если $X$ конечно, $A_1, \dots, A_n \subseteq X$, $|A_I| = a_k$ для всех $I$ с $|I| = k$ и $a_0 = |X|$, то $|X \setminus (A_1 \cup \dots \cup A_n)| = \sum_{k = 0}^n (-1)^k C_n^k a_k$. *Идея:* наборов $I$ размера $k$ ровно $C_n^k$; вычесть формулу включений-исключений из $|X|$.
+Если $X$ конечно, $A_1, \dots, A_n \subseteq X$, $|A_I| = a_k$ для всех $I$ с $|I| = k$ и $a_0 = |X|$, то
+$$|X \setminus (A_1 \cup \dots \cup A_n)| = \sum_{k = 0}^n (-1)^k C_n^k a_k.$$
+
+*Идея:* наборов $I$ размера $k$ ровно $C_n^k$; вычесть формулу включений-исключений из $|X|$.
 :::
 
 ::: {.proposition ref="prop:lec22:totient"}
-$\varphi(m) = m \prod_{i} \bigl(1 - \frac{1}{p_i}\bigr)$ по всем простым делителям $p_i$ числа $m > 1$. *Идея:* включения-исключения по свойствам «$p_i \mid x$» на $\mathbf{m}$.
+$\varphi(m) = m \prod_{i} \bigl(1 - \frac{1}{p_i}\bigr)$ по всем простым делителям $p_i$ числа $m > 1$.
+
+*Идея:* включения-исключения по свойствам «$p_i \mid x$» на $\mathbf{m}$.
 :::
 
 # 23. Порядки
 
 ::: {.definition ref="def:lec23:properties"}
-**Рефлексивность**, **иррефлексивность**, **симметричность**, **антисимметричность**, **транзитивность**. $R$ рефлексивно для $Z$: $\forall x \in Z\ xRx$; иррефлексивно: $\forall x\ \neg xRx$; симметрично: $xRy \Rightarrow yRx$; антисимметрично: $xRy \wedge yRx \Rightarrow x = y$; транзитивно: $xRy \wedge yRz \Rightarrow xRz$.
+**Рефлексивность**, **иррефлексивность**, **симметричность**, **антисимметричность**, **транзитивность**. Отношение $R$:
+
+1. рефлексивно для $Z$: $\forall x \in Z\ xRx$;
+2. иррефлексивно: $\forall x\ \neg xRx$;
+3. симметрично: $xRy \Rightarrow yRx$;
+4. антисимметрично: $xRy \wedge yRx \Rightarrow x = y$;
+5. транзитивно: $xRy \wedge yRz \Rightarrow xRz$.
 :::
 
 ::: {.lemma ref="lem:lec23:algebraic"}
-Для $R \subseteq A^2$: рефлексивно $\iff$ $\mathrm{id}_A \subseteq R$; иррефлексивно $\iff$ $\mathrm{id}_A \cap R = \varnothing$; симметрично $\iff$ $R = R^{-1}$; антисимметрично $\iff$ $R \cap R^{-1} \subseteq \mathrm{id}_A$; транзитивно $\iff$ $R \circ R \subseteq R$.
+Для $R \subseteq A^2$:
+
+1. рефлексивно $\iff$ $\mathrm{id}_A \subseteq R$;
+2. иррефлексивно $\iff$ $\mathrm{id}_A \cap R = \varnothing$;
+3. симметрично $\iff$ $R = R^{-1}$;
+4. антисимметрично $\iff$ $R \cap R^{-1} \subseteq \mathrm{id}_A$;
+5. транзитивно $\iff$ $R \circ R \subseteq R$.
 :::
 
 ::: {.definition ref="def:lec23:strict"}
@@ -1001,11 +1435,17 @@ $\varphi(P) = P \cup \mathrm{id}_A$ и $\psi(Q) = Q \setminus \mathrm{id}_A$ —
 :::
 
 ::: {.definition ref="def:lec23:maximal"}
-**Максимальный** и **минимальный** элементы: $x \in B$ максимален в $B$, если $\forall y \in B\ \neg\, x < y$; минимален, если $\forall y \in B\ \neg\, y < x$.
+**Максимальный** и **минимальный** элементы:
+
+- $x \in B$ максимален в $B$, если $\forall y \in B\ \neg\, x < y$;
+- минимален, если $\forall y \in B\ \neg\, y < x$.
 :::
 
 ::: {.definition ref="def:lec23:greatest"}
-**Наибольший** и **наименьший** элементы: $x \in B$ наибольший в $B$, если $\forall y \in B\ y \le x$; наименьший — если $\forall y \in B\ x \le y$.
+**Наибольший** и **наименьший** элементы:
+
+- $x \in B$ наибольший в $B$, если $\forall y \in B\ y \le x$;
+- наименьший — если $\forall y \in B\ x \le y$.
 :::
 
 ::: {.lemma ref="lem:lec23:greatest-unique"}
@@ -1013,7 +1453,10 @@ $\varphi(P) = P \cup \mathrm{id}_A$ и $\psi(Q) = Q \setminus \mathrm{id}_A$ —
 :::
 
 ::: {.definition ref="def:lec23:bounds"}
-**Верхние и нижние грани**: $B^{\triangle}$ — верхние грани $B$ (все $x$ с $y \le x$ при $y \in B$), $B^{\triangledown}$ — нижние.
+**Верхние и нижние грани**:
+
+- $B^{\triangle}$ — верхние грани $B$ (все $x$ с $y \le x$ при $y \in B$);
+- $B^{\triangledown}$ — нижние.
 :::
 
 ::: {.definition ref="def:lec23:sup"}
@@ -1041,13 +1484,21 @@ $\cong$ рефлексивно, симметрично и транзитивно
 :::
 
 ::: {.lemma ref="lem:lec23:iso-preserves"}
-Изоморфизм $\alpha$ сохраняет линейность, $\max \alpha[X] = \alpha[\max X]$ и $\sup \alpha[X] = \alpha(\sup X)$; так же для минимумов и инфимумов.
+Изоморфизм $\alpha$:
+
+1. сохраняет линейность;
+2. $\max \alpha[X] = \alpha[\max X]$;
+3. $\sup \alpha[X] = \alpha(\sup X)$.
+
+Так же для минимумов и инфимумов.
 :::
 
 # 24. Эквивалентности и разбиения
 
 ::: {.definition ref="def:lec24:equivalence"}
-**Эквивалентность** на $A$ — рефлексивное, симметричное и транзитивное отношение $E \subseteq A^2$; иначе $\mathrm{id}_A \subseteq E$, $E = E^{-1}$, $E \circ E \subseteq E$. Сравнимость по модулю как отношение: ${\equiv_m} = \{(x, y) \in \Z^2 \mid x \equiv y \pmod m\}$.
+**Эквивалентность** на $A$ — рефлексивное, симметричное и транзитивное отношение $E \subseteq A^2$; иначе $\mathrm{id}_A \subseteq E$, $E = E^{-1}$, $E \circ E \subseteq E$.
+
+Сравнимость по модулю как отношение: ${\equiv_m} = \{(x, y) \in \Z^2 \mid x \equiv y \pmod m\}$.
 :::
 
 ::: {.definition ref="def:lec24:kernel"}
@@ -1055,7 +1506,9 @@ $\cong$ рефлексивно, симметрично и транзитивно
 :::
 
 ::: {.proposition ref="prop:lec24:criterion"}
-$R \subseteq A^2$ — эквивалентность $\iff$ $(R \circ R^{-1}) \cup \mathrm{id}_A = R$. *Идея:* для эквивалентности $R \subseteq R \circ R \subseteq R$; обратно — обратить обе части равенства.
+$R \subseteq A^2$ — эквивалентность $\iff$ $(R \circ R^{-1}) \cup \mathrm{id}_A = R$.
+
+*Идея:* для эквивалентности $R \subseteq R \circ R \subseteq R$; обратно — обратить обе части равенства.
 :::
 
 ::: {.definition ref="def:lec24:class"}
@@ -1067,15 +1520,26 @@ $x \in [x]_E$; $[x]_E \cap [y]_E \ne \varnothing \iff xEy \iff [x]_E = [y]_E$.
 :::
 
 ::: {.proposition ref="prop:lec24:projection"}
-Проекция $p(x) = [x]_E$ — сюръекция $A \to A/E$ с $\ker p = E$; для $f\colon A \to B$ отображение $[x]_{\ker f} \mapsto f(x)$ — биекция $A/\ker f \to f[A]$. *Идея:* значение $f(x)$ не зависит от представителя класса.
+- Проекция $p(x) = [x]_E$ — сюръекция $A \to A/E$ с $\ker p = E$.
+- Для $f\colon A \to B$ отображение $[x]_{\ker f} \mapsto f(x)$ — биекция $A/\ker f \to f[A]$.
+
+*Идея:* значение $f(x)$ не зависит от представителя класса.
 :::
 
 ::: {.definition ref="def:lec24:partition"}
-**Разбиение** $A$ — $\Sigma \subseteq \mathcal{P}(A)$ с $\varnothing \notin \Sigma$, $\bigcup \Sigma = A$ и $\sigma \cap \tau \ne \varnothing \Rightarrow \sigma = \tau$ для $\sigma, \tau \in \Sigma$.
+**Разбиение** $A$ — $\Sigma \subseteq \mathcal{P}(A)$ такое, что:
+
+1. $\varnothing \notin \Sigma$;
+2. $\bigcup \Sigma = A$;
+3. $\sigma \cap \tau \ne \varnothing \Rightarrow \sigma = \tau$ для $\sigma, \tau \in \Sigma$.
 :::
 
 ::: {.theorem ref="thm:lec24:eq-partitions"}
-$\pi(E) = A/E$ и $\varepsilon(\Sigma) = \{(x, y) \mid \exists \sigma \in \Sigma\ (x, y \in \sigma)\}$ переводят эквивалентности в разбиения и обратно, и $\varepsilon(\pi(E)) = E$, $\pi(\varepsilon(\Sigma)) = \Sigma$. *Идея:* класс $x$ относительно $\varepsilon(\Sigma)$ — единственная часть $\Sigma$, содержащая $x$.
+Отображения
+$$\pi(E) = A/E, \qquad \varepsilon(\Sigma) = \{(x, y) \mid \exists \sigma \in \Sigma\ (x, y \in \sigma)\}$$
+переводят эквивалентности в разбиения и обратно, и $\varepsilon(\pi(E)) = E$, $\pi(\varepsilon(\Sigma)) = \Sigma$.
+
+*Идея:* класс $x$ относительно $\varepsilon(\Sigma)$ — единственная часть $\Sigma$, содержащая $x$.
 :::
 
 ::: {.corollary ref="cor:lec24:bijection"}
@@ -1083,7 +1547,9 @@ $\pi\colon \mathrm{Eq}(A) \to \Pi(A)$ — биекция, $\varepsilon = \pi^{-1
 :::
 
 ::: {.proposition ref="prop:lec24:sum-classes"}
-Для конечного $A$: $|A| = \sum_{\sigma \in A/E} |\sigma|$; если все классы из $k$ элементов, то $|A| = k \cdot |A/E|$. *Идея:* правило зависимого произведения для пар (класс, его элемент).
+Для конечного $A$: $|A| = \sum_{\sigma \in A/E} |\sigma|$; если все классы из $k$ элементов, то $|A| = k \cdot |A/E|$.
+
+*Идея:* правило зависимого произведения для пар (класс, его элемент).
 :::
 
 ::: {.definition ref="def:lec24:bell"}
@@ -1091,7 +1557,9 @@ $\pi\colon \mathrm{Eq}(A) \to \Pi(A)$ — биекция, $\varepsilon = \pi^{-1
 :::
 
 ::: {.theorem ref="thm:lec24:bell"}
-$B_0 = 1$, $B_{n + 1} = \sum_{k = 0}^{n} C_n^k B_k$. *Идея:* разбиение $\mathbf{n + 1}$ задается «попутчиками» $X' \subseteq \mathbf{n}$ элемента $n$ и разбиением $\mathbf{n} \setminus X'$; группируем по $|X'|$.
+$B_0 = 1$, $B_{n + 1} = \sum_{k = 0}^{n} C_n^k B_k$.
+
+*Идея:* разбиение $\mathbf{n + 1}$ задается «попутчиками» $X' \subseteq \mathbf{n}$ элемента $n$ и разбиением $\mathbf{n} \setminus X'$; группируем по $|X'|$.
 :::
 
 ::: {.definition ref="def:lec24:chain-partition"}
@@ -1103,11 +1571,15 @@ $B_0 = 1$, $B_{n + 1} = \sum_{k = 0}^{n} C_n^k B_k$. *Идея:* разбиен�
 :::
 
 ::: {.lemma ref="lem:lec24:min-max"}
-В конечном ч.у.м. для любого $x$ есть минимальный $u \le x$ и максимальный $v \ge x$. *Идея:* иначе строится цепочка $x_0 < \dots < x_n$ из $n + 1$ различных элементов.
+В конечном ч.у.м. для любого $x$ есть минимальный $u \le x$ и максимальный $v \ge x$.
+
+*Идея:* иначе строится цепочка $x_0 < \dots < x_n$ из $n + 1$ различных элементов.
 :::
 
 ::: {.theorem ref="thm:lec24:dilworth"}
-Дилуорс: если $D$ — антицепь наибольшей длины в конечном ч.у.м., то оно разбивается на $|D|$ цепей. *Идея:* индукция по $|A|$; удаляем $m \le M$ (минимальный и максимальный); если наибольшая антицепь не укоротилась, режем по ней $A$ на $A^-$ и $A^+$ и склеиваем цепи через элементы $D$.
+Дилуорс: если $D$ — антицепь наибольшей длины в конечном ч.у.м., то оно разбивается на $|D|$ цепей.
+
+*Идея:* индукция по $|A|$; удаляем $m \le M$ (минимальный и максимальный). Если наибольшая антицепь не укоротилась, режем по ней $A$ на $A^-$ и $A^+$ и склеиваем цепи через элементы $D$.
 :::
 
 ::: {.corollary ref="cor:lec24:dilworth-minmax"}
@@ -1119,11 +1591,15 @@ $B_0 = 1$, $B_{n + 1} = \sum_{k = 0}^{n} C_n^k B_k$. *Идея:* разбиен�
 :::
 
 ::: {.theorem ref="thm:lec24:erdos-szekeres"}
-Эрдёш–Секереш: среди $nm + 1$ попарно различных чисел есть возрастающая подпоследовательность длины $m + 1$ или убывающая длины $n + 1$. *Идея:* порядок $(i, a_i) \prec (j, a_j) \iff i < j \wedge a_i < a_j$, цепи — возрастающие, антицепи — убывающие подпоследовательности.
+Эрдёш–Секереш: среди $nm + 1$ попарно различных чисел есть возрастающая подпоследовательность длины $m + 1$ или убывающая длины $n + 1$.
+
+*Идея:* порядок $(i, a_i) \prec (j, a_j) \iff i < j \wedge a_i < a_j$, цепи — возрастающие, антицепи — убывающие подпоследовательности.
 :::
 
 ::: {.theorem ref="thm:lec24:mirsky"}
-Мирский: наибольшая длина цепи конечного ч.у.м. = наименьшее число антицепей в разбиении на антицепи. *Идея:* $\min A$ — антицепь, пересекающая каждую самую длинную цепь; снимаем её и применяем индукцию.
+Мирский: наибольшая длина цепи конечного ч.у.м. = наименьшее число антицепей в разбиении на антицепи.
+
+*Идея:* $\min A$ — антицепь, пересекающая каждую самую длинную цепь; снимаем её и применяем индукцию.
 :::
 
 # 25. Графы
@@ -1133,19 +1609,31 @@ $B_0 = 1$, $B_{n + 1} = \sum_{k = 0}^{n} C_n^k B_k$. *Идея:* разбиен�
 :::
 
 ::: {.definition ref="def:lec25:edge"}
-**Ребро** $xy = \{x, y\}$ — пара смежных вершин; порядок — $|V|$, размер — число ребер ($= |E|/2$); $(n, m)$-граф — порядка $n$ и размера $m$.
+**Ребро** $xy = \{x, y\}$ — пара смежных вершин.
+
+- **Порядок** — $|V|$.
+- **Размер** — число ребер ($= |E|/2$).
+- **$(n, m)$-граф** — порядка $n$ и размера $m$.
 :::
 
 ::: {.lemma ref="lem:lec25:nm"}
-$(n, m)$-граф существует $\iff$ $m \le C_n^2$ ($n \ge 1$). *Идея:* рёбра — двухэлементные подмножества; пример — $K_n$ без $C_n^2 - m$ ребер.
+$(n, m)$-граф существует $\iff$ $m \le C_n^2$ ($n \ge 1$).
+
+*Идея:* рёбра — двухэлементные подмножества; пример — $K_n$ без $C_n^2 - m$ ребер.
 :::
 
 ::: {.definition ref="def:lec25:degree"}
-**Степень вершины**: $N_G(x) = \{y \mid xEy\}$ — окрестность, $d_G(x) = |N_G(x)|$ — степень, $0 \le d(x) \le n - 1$; степенная последовательность — степени по невозрастанию.
+**Степень вершины**:
+
+- $N_G(x) = \{y \mid xEy\}$ — окрестность;
+- $d_G(x) = |N_G(x)|$ — степень, $0 \le d(x) \le n - 1$;
+- степенная последовательность — степени по невозрастанию.
 :::
 
 ::: {.lemma ref="lem:lec25:handshake"}
-$\sum_{v \in V} d(v) = 2m$. *Идея:* правило зависимого произведения для $E \subseteq V \times V$ с $E[\{v\}] = N(v)$.
+$\sum_{v \in V} d(v) = 2m$.
+
+*Идея:* правило зависимого произведения для $E \subseteq V \times V$ с $E[\{v\}] = N(v)$.
 :::
 
 ::: {.corollary ref="cor:lec25:odd"}
@@ -1161,7 +1649,9 @@ $\cong$ рефлексивно, симметрично и транзитивно
 :::
 
 ::: {.lemma ref="lem:lec25:invariants"}
-У изоморфных графов одинаковы порядок, размер и степенная последовательность. *Идея:* $N_H(\varphi(v)) = \varphi[N_G(v)]$.
+У изоморфных графов одинаковы порядок, размер и степенная последовательность.
+
+*Идея:* $N_H(\varphi(v)) = \varphi[N_G(v)]$.
 :::
 
 ::: {.definition ref="def:lec25:subgraph"}
@@ -1177,11 +1667,16 @@ $\cong$ рефлексивно, симметрично и транзитивно
 :::
 
 ::: {.definition ref="def:lec25:path"}
-**Путь** $v_1 \dots v_n$ — соседние вершины смежны; длина $n - 1$ (число ребер); простой путь — без повторов вершин.
+**Путь** $v_1 \dots v_n$ — соседние вершины смежны.
+
+- **Длина** — $n - 1$ (число ребер).
+- **Простой путь** — без повторов вершин.
 :::
 
 ::: {.lemma ref="lem:lec25:simple-path"}
-Кратчайший путь из $x$ в $y$ прост. *Идея:* иначе выбрасываем кусок между двумя вхождениями одной вершины.
+Кратчайший путь из $x$ в $y$ прост.
+
+*Идея:* иначе выбрасываем кусок между двумя вхождениями одной вершины.
 :::
 
 ::: {.definition ref="def:lec25:cycle"}
@@ -1201,7 +1696,15 @@ $\cong$ рефлексивно, симметрично и транзитивно
 :::
 
 ::: {.lemma ref="lem:lec25:edge-removal"}
-Удаление ребра $xy$ связного графа: если $xy$ на цикле, граф остается связным; если нет, компонент ровно две — $[x]$ и $[y]$. *Идея:* объезд по остатку цикла; во втором случае кратчайший путь до ближайшей из $x$, $y$ не проходит по $xy$, а общая компонента дала бы цикл.
+Удаление ребра $xy$ связного графа:
+
+1. если $xy$ на цикле, граф остается связным;
+2. если нет, компонент ровно две — $[x]$ и $[y]$.
+
+*Идея:*
+
+1. Объезд по остатку цикла.
+2. Кратчайший путь до ближайшей из $x$, $y$ не проходит по $xy$, а общая компонента дала бы цикл.
 :::
 
 ::: {.corollary ref="cor:lec25:components-removal"}
@@ -1209,7 +1712,9 @@ $\cong$ рефлексивно, симметрично и транзитивно
 :::
 
 ::: {.lemma ref="lem:lec25:connected-edges"}
-В связном $(n, m)$-графе $m \ge n - 1$. *Идея:* индукция по $m$ с удалением ребра.
+В связном $(n, m)$-графе $m \ge n - 1$.
+
+*Идея:* индукция по $m$ с удалением ребра.
 :::
 
 ::: {.definition ref="def:lec25:min-connected"}
@@ -1217,7 +1722,9 @@ $\cong$ рефлексивно, симметрично и транзитивно
 :::
 
 ::: {.lemma ref="lem:lec25:min-connected-edges"}
-В минимально связном $(n, m)$-графе $m = n - 1$. *Идея:* удаление ребра дает две минимально связные компоненты, к ним — индукция.
+В минимально связном $(n, m)$-графе $m = n - 1$.
+
+*Идея:* удаление ребра дает две минимально связные компоненты, к ним — индукция.
 :::
 
 # 26. Деревья и раскраски
@@ -1227,7 +1734,14 @@ $\cong$ рефлексивно, симметрично и транзитивно
 :::
 
 ::: {.theorem ref="thm:lec26:tree-equiv"}
-Для $(n, m)$-графа равносильны: дерево; минимально связен; связен и $m = n - 1$; любые две вершины соединены единственным простым путем. *Идея:* леммы об удалении ребра и о числе ребер; два различных простых пути склеиваются в простой цикл.
+Для $(n, m)$-графа следующие условия равносильны:
+
+1. граф — дерево;
+2. граф минимально связен;
+3. граф связен и $m = n - 1$;
+4. любые две вершины соединены единственным простым путем.
+
+*Идея:* леммы об удалении ребра и о числе ребер; два различных простых пути склеиваются в простой цикл.
 :::
 
 ::: {.corollary ref="cor:lec26:forest"}
@@ -1235,7 +1749,9 @@ $\cong$ рефлексивно, симметрично и транзитивно
 :::
 
 ::: {.proposition ref="prop:lec26:leaves"}
-В дереве с $n \ge 2$ вершинами не меньше двух листьев; удаление листа оставляет дерево. *Идея:* концы самого длинного простого пути.
+В дереве с $n \ge 2$ вершинами не меньше двух листьев; удаление листа оставляет дерево.
+
+*Идея:* концы самого длинного простого пути.
 :::
 
 ::: {.definition ref="def:lec26:spanning-tree"}
@@ -1243,11 +1759,16 @@ $\cong$ рефлексивно, симметрично и транзитивно
 :::
 
 ::: {.theorem ref="thm:lec26:spanning"}
-У каждого связного графа есть остовное дерево. *Идея:* удаляем рёбра, лежащие на циклах (индукция по $m$).
+У каждого связного графа есть остовное дерево.
+
+*Идея:* удаляем рёбра, лежащие на циклах (индукция по $m$).
 :::
 
 ::: {.definition ref="def:lec26:bipartite"}
-**Двудольный граф** — вершины разбиваются на две непустые доли без ребер внутри долей; $k$-дольный — на $k$ долей; $K_{a, b}$ — полный двудольный граф.
+**Двудольный граф** — вершины разбиваются на две непустые доли без ребер внутри долей.
+
+- **$k$-дольный** — на $k$ долей.
+- $K_{a, b}$ — **полный двудольный граф**.
 :::
 
 ::: {.definition ref="def:lec26:coloring"}
@@ -1259,11 +1780,19 @@ $\cong$ рефлексивно, симметрично и транзитивно
 :::
 
 ::: {.theorem ref="thm:lec26:bipartite-criterion"}
-Граф с $|V| \ge 2$ двудолен $\iff$ нет циклов нечетной длины $\iff$ нет простых циклов нечетной длины. *Идея:* доли — четность расстояния до фиксированной вершины; смежные вершины одной четности дают простой нечетный цикл.
+Для графа с $|V| \ge 2$ следующие условия равносильны:
+
+1. граф двудольный;
+2. нет циклов нечетной длины;
+3. нет простых циклов нечетной длины.
+
+*Идея:* доли — четность расстояния до фиксированной вершины; смежные вершины одной четности дают простой нечетный цикл.
 :::
 
 ::: {.proposition ref="prop:lec26:two-colorings"}
-У графа с $k$ компонентами, раскрашиваемого в два цвета, ровно $2^k$ таких раскрасок; у дерева — две. *Идея:* в связном графе цвет одной вершины определяет все.
+У графа с $k$ компонентами, раскрашиваемого в два цвета, ровно $2^k$ таких раскрасок; у дерева — две.
+
+*Идея:* в связном графе цвет одной вершины определяет все.
 :::
 
 ::: {.lemma ref="lem:lec26:bipartite-handshake"}
