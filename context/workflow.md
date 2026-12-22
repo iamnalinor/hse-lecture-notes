@@ -50,7 +50,7 @@ uv run pytest -q                        # пайплайн жив
 ## 3. Прочитать перед тем, как писать (в этом порядке)
 
 1. `context/conventions.md`: общая часть и раздел своего курса. Конспект пишется в обозначениях курса, а не учебника.
-2. `context/recommendations.md` целиком: Р1–Р32, запреты, чеклист.
+2. `context/recommendations.md` целиком: Р1–Р34, запреты, чеклист.
 3. `context/style/writing-ru.md`: как писать без признаков нейросетевого текста.
 4. `context/markup.md`: синтаксис.
 5. `context/prompts/generate.md`: шаги генерации.

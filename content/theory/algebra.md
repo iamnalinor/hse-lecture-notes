@@ -1441,7 +1441,7 @@ $\bar a + \bar b := \overline{a + b}$ и $\bar a \cdot \bar b := \overline{ab}$ 
 :::
 
 ::: {.proposition ref="prop:lec15:neutral-unique"}
-Нейтральный элемент единствен.
+В группоиде не больше одного нейтрального элемента.
 
 *Идея:* $e_1 = e_1 * e_2 = e_2$ (нужны обе стороны: односторонних нейтральных может быть много).
 :::
@@ -1453,7 +1453,9 @@ $\bar a + \bar b := \overline{a + b}$ и $\bar a \cdot \bar b := \overline{ab}$ 
 :::
 
 ::: {.proposition ref="prop:lec15:inverse-props" status="на лекции не доказывалось"}
-Обратный элемент единствен; $(a * b)^{-1} = b^{-1} * a^{-1}$.
+В моноиде обратный элемент, если он существует, единствен.
+
+Если $a, b$ обратимы, то $a * b$ обратим и $(a * b)^{-1} = b^{-1} * a^{-1}$.
 
 *Идея:* $b_1 = b_1 (a b_2) = (b_1 a) b_2 = b_2$.
 :::
@@ -1488,7 +1490,7 @@ $\bar a + \bar b := \overline{a + b}$ и $\bar a \cdot \bar b := \overline{ab}$ 
 ::: {.proposition ref="prop:lec16:units"}
 Обратимые элементы моноида образуют группу $M^*$.
 
-Примеры:
+В частности, группы образуют:
 
 - $GL_n(\R)$;
 - биекции $X \to X$ с композицией, $S(X)$;
@@ -1510,19 +1512,15 @@ $\bar a + \bar b := \overline{a + b}$ и $\bar a \cdot \bar b := \overline{ab}$ 
 :::
 
 ::: {.definition ref="def:lec16:subgroup"}
-**Подгруппа** — $H \le G$, если для всех $h, h_1, h_2 \in H$:
+**Подгруппа** — подмножество $H \subseteq G$ ($H \le G$), для которого:
 
 1. $e \in H$;
-2. $h_1 h_2 \in H$;
-3. $h^{-1} \in H$.
+2. $h_1 h_2 \in H$ для всех $h_1, h_2 \in H$;
+3. $h^{-1} \in H$ для всех $h \in H$.
 
 **Собственная** — $H \ne \{e\}$, $H \ne G$.
 
-Примеры:
-
-- $SL_n(\R) \le GL_n(\R)$ ($\det A = 1$);
-- $A_n \le S_n$ (четные подстановки, $|A_n| = \frac{n!}{2}$);
-- $k\Z \le \Z$.
+$A_n \le S_n$ — четные подстановки, $|A_n| = \frac{n!}{2}$ при $n \ge 2$.
 :::
 
 ::: {.definition ref="def:lec16:sl"}
@@ -1536,13 +1534,7 @@ $\bar a + \bar b := \overline{a + b}$ и $\bar a \cdot \bar b := \overline{ab}$ 
 :::
 
 ::: {.definition ref="def:lec16:homomorphism"}
-**Гомоморфизм групп** $f\colon (G_1, *) \to (G_2, \star)$: $f(a * b) = f(a) \star f(b)$ для всех $a, b$.
-
-Примеры:
-
-- $\det\colon GL_n(\R) \to \R \setminus \{0\}$;
-- $\ln\colon (\R_{>0}, \cdot) \to (\R, +)$;
-- $\sgn\colon S_n \to \{\pm 1\}$.
+**Гомоморфизм групп** $f\colon (G_1, *) \to (G_2, \star)$: $f(a * b) = f(a) \star f(b)$ для всех $a, b \in G_1$.
 :::
 
 ::: {.definition ref="def:lec16:iso"}

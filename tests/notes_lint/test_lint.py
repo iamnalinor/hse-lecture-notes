@@ -67,6 +67,7 @@ def test_lint_accepts_synced_lists(demo: Path, value: str):
         ("# 1. Матрицы", "# 1. " + "Очень " * 12 + "длинно", "is longer than"),
         ('status="на лекции не доказывалось"', 'status="доказано в лекции 1"', "status="),
         ("**Матрица** — таблица", "Таблица", "starts with the term"),
+        ('ref="def:lec01:matrix"', 'ref="def:lec01:matrix" status="без доказательства"', "has no status="),
         ("A(BC)$.\n\n*Идея:*", "A(BC)$. *Идея:*", "starts its own paragraph"),
         ("A(BC)$.", "A(BC)$; $AE = A$; $EA = A$.", "make them a list"),
         ("слева направо.", "слева направо [-@thm:lec01:assoc].", "no links in theory"),

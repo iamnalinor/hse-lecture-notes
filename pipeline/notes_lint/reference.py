@@ -84,7 +84,9 @@ def _check_theory_block(
         rep.err(rel, f"ref={ref} from lecture {int(m.group(1))} is in section `{lecture}. …`")
     _check_theory_layout(rep, rel, ref, block)
     status = attrs.get("status")
-    if status is not None and status not in THEORY_STATUSES:
+    if status is not None and "definition" in classes:
+        rep.err(rel, f"{ref}: a definition has no status=: there is nothing to prove")
+    elif status is not None and status not in THEORY_STATUSES:
         allowed = ", ".join(f"`{x}`" for x in THEORY_STATUSES)
         rep.err(
             rel,
