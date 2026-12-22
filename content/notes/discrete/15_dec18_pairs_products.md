@@ -64,7 +64,13 @@ $$(a, b) := \{\{a\}, \{a, b\}\}.$$
 ::: {.example #ex:lec15:components}
 Компоненты пары восстанавливаются по ней как по множеству операциями из лекции 14: $\bigcup (a, b) = \{a\} \cup \{a, b\} = \{a, b\}$ и $\bigcap (a, b) = \{a\} \cap \{a, b\} = \{a\}$. Значит, первая компонента — единственный элемент $\bigcap (a, b)$, а вторая — элемент $\bigcup (a, b)$, отличный от первой, или сама первая, если $\bigcup (a, b)$ одноэлементно.
 
-*На примере:* дано $z = \{\{\varnothing\}, \{\varnothing, \{\{\varnothing\}\}\}\}$; является ли $z$ парой и каковы её компоненты? $\bigcap z = \{\varnothing\}$, поэтому первая компонента $a = \varnothing$; $\bigcup z = \{\varnothing, \{\{\varnothing\}\}\}$, и отличный от $\varnothing$ элемент — $b = \{\{\varnothing\}\}$. Проверка: $(\varnothing, \{\{\varnothing\}\}) = \{\{\varnothing\}, \{\varnothing, \{\{\varnothing\}\}\}\} = z$, то есть $z$ — пара $(\varnothing, \{\{\varnothing\}\})$.
+*На примере:* дано $z = \{\{\varnothing\}, \{\varnothing, \{\{\varnothing\}\}\}\}$; является ли $z$ парой и каковы её компоненты?
+
+$\bigcap z = \{\varnothing\}$, поэтому первая компонента $a = \varnothing$; $\bigcup z = \{\varnothing, \{\{\varnothing\}\}\}$, и отличный от $\varnothing$ элемент — $b = \{\{\varnothing\}\}$.
+
+Проверка:
+$$(\varnothing, \{\{\varnothing\}\}) = \{\{\varnothing\}, \{\varnothing, \{\{\varnothing\}\}\}\} = z,$$
+то есть $z$ — пара $(\varnothing, \{\{\varnothing\}\})$.
 
 Это понадобится в лекции 16: по множеству пар $R$ множество всех компонент — это $\bigcup\bigcup R$.
 :::
@@ -99,16 +105,26 @@ $A \times B$ не обязано равняться $B \times A$. Для $A = \{
 :::
 
 ::: {.example #ex:lec15:finite-product}
-$\{1, 2, 3\} \times \{1, 2\} = \{(1, 1), (1, 2), (2, 1), (2, 2), (3, 1), (3, 2)\}$ — шесть пар; удобно представлять их точками сетки: первая компонента — по горизонтали, вторая — по вертикали (рис. [-@fig:lec15:examples], слева). Каждый из трех столбцов сетки содержит две точки, поэтому у произведения конечных множеств из $m$ и $n$ элементов ровно $mn$ элементов — отсюда и название «произведение». Строго это докажем в лекции о подсчете. Произведение $\{1, 2\} \times \{1, 2, 3\}$ — тоже шесть пар, но другое множество: $(1, 3)$ лежит в нём и не лежит в первом, так как $3 \notin \{1, 2\}$ (замечание [-@rem:lec15:product-coord]).
+$\{1, 2, 3\} \times \{1, 2\} = \{(1, 1), (1, 2), (2, 1), (2, 2), (3, 1), (3, 2)\}$ — шесть пар; удобно представлять их точками сетки: первая компонента — по горизонтали, вторая — по вертикали (рис. [-@fig:lec15:examples], слева). Каждый из трех столбцов сетки содержит две точки, поэтому у произведения конечных множеств из $m$ и $n$ элементов ровно $mn$ элементов — отсюда и название «произведение». Строго это докажем в лекции о подсчете.
+
+Произведение $\{1, 2\} \times \{1, 2, 3\}$ — тоже шесть пар, но другое множество: $(1, 3)$ лежит в нём и не лежит в первом, так как $3 \notin \{1, 2\}$ (замечание [-@rem:lec15:product-coord]).
 :::
 
-Произведение и не ассоциативно: элементы $A \times (B \times C)$ — пары $(a, (b, c))$, а элементы $(A \times B) \times C$ — пары $((a, b), c)$. Пример: при $A = B = C = \{\varnothing\}$ первое множество — $\{(\varnothing, (\varnothing, \varnothing))\}$, второе — $\{((\varnothing, \varnothing), \varnothing)\}$, а пары $(\varnothing, (\varnothing, \varnothing))$ и $((\varnothing, \varnothing), \varnothing)$ различны по лемме [-@lem:lec15:pair]: их первые компоненты $\varnothing$ и $(\varnothing, \varnothing) = \{\{\varnothing\}\}$ не равны. Совпадают обе расстановки скобок, например, когда один из множителей пуст: тогда обе части равны $\varnothing$. Тем не менее скобки в произведениях опускают, договорившись расставлять их слева направо:
+Произведение и не ассоциативно: элементы $A \times (B \times C)$ — пары $(a, (b, c))$, а элементы $(A \times B) \times C$ — пары $((a, b), c)$.
+
+Пример: при $A = B = C = \{\varnothing\}$ первое множество — $\{(\varnothing, (\varnothing, \varnothing))\}$, второе — $\{((\varnothing, \varnothing), \varnothing)\}$, а пары $(\varnothing, (\varnothing, \varnothing))$ и $((\varnothing, \varnothing), \varnothing)$ различны по лемме [-@lem:lec15:pair]: их первые компоненты $\varnothing$ и $(\varnothing, \varnothing) = \{\{\varnothing\}\}$ не равны.
+
+Совпадают обе расстановки скобок, например, когда один из множителей пуст: тогда обе части равны $\varnothing$.
+
+Тем не менее скобки в произведениях опускают, договорившись расставлять их слева направо:
 $$A_1 \times A_2 \times A_3 \times \ldots \times A_n := (\dots((A_1 \times A_2) \times A_3) \times \ldots) \times A_n.$$
 
 ::: {.example #ex:lec15:product-cap}
 Для любых $A$, $B$, $C$, $D$: $(A \times B) \cap (C \times D) = (A \cap C) \times (B \cap D)$.
 
-*Решение.* «$\subseteq$»: пусть $z \in (A \times B) \cap (C \times D)$. Из $z \in A \times B$ получаем $z = (a, b)$ с $a \in A$, $b \in B$. Из $(a, b) \in C \times D$ по замечанию [-@rem:lec15:product-coord] $a \in C$, $b \in D$. Итак, $a \in A \cap C$, $b \in B \cap D$, и $z = (a, b) \in (A \cap C) \times (B \cap D)$. «$\supseteq$»: если $z = (x, y)$ с $x \in A \cap C$, $y \in B \cap D$, то $x \in A$, $y \in B$ дают $z \in A \times B$, а $x \in C$, $y \in D$ — $z \in C \times D$.
+*Решение.* «$\subseteq$»: пусть $z \in (A \times B) \cap (C \times D)$. Из $z \in A \times B$ получаем $z = (a, b)$ с $a \in A$, $b \in B$. Из $(a, b) \in C \times D$ по замечанию [-@rem:lec15:product-coord] $a \in C$, $b \in D$. Итак, $a \in A \cap C$, $b \in B \cap D$, и $z = (a, b) \in (A \cap C) \times (B \cap D)$.
+
+«$\supseteq$»: если $z = (x, y)$ с $x \in A \cap C$, $y \in B \cap D$, то $x \in A$, $y \in B$ дают $z \in A \times B$, а $x \in C$, $y \in D$ — $z \in C \times D$.
 
 На рис. [-@fig:lec15:product] отрезки $A$ и $C$ не пересекаются, поэтому $A \cap C = \varnothing$ и $(A \times B) \cap (C \times D) = \varnothing$ — «прямоугольник» с пустой стороной. Если бы отрезки $A$ и $C$ (и $B$ и $D$) перекрывались, пересечение прямоугольников было бы прямоугольником $(A \cap C) \times (B \cap D)$.
 :::
@@ -135,13 +151,19 @@ $$A_1 \times A_2 \times A_3 \times \ldots \times A_n := (\dots((A_1 \times A_2) 
 ```
 
 ::: {.remark #rem:lec15:product-union tag="частое заблуждение"}
-«*Раз $(A \times B) \cap (C \times D) = (A \cap C) \times (B \cap D)$, то и $(A \times B) \cup (C \times D) = (A \cup C) \times (B \cup D)$.*» Нет. На рис. [-@fig:lec15:product] при $A = B = [1, 2]$, $C = D = [3, 4]$ правая часть — четыре квадрата, а левая — только два закрашенных: точка $(1, 3)$ лежит в $(A \cup C) \times (B \cup D)$, но не в объединении. Конечный пример: $A = B = \{1\}$, $C = D = \{2\}$ — пара $(1, 2)$ справа есть, слева нет. Верно только включение «$\subseteq$». А вот дистрибутивность по одному множителю верна: $(A \cup B) \times C = (A \times C) \cup (B \times C)$ (задача [-@prob:lec15:product-union]).
+«*Раз $(A \times B) \cap (C \times D) = (A \cap C) \times (B \cap D)$, то и $(A \times B) \cup (C \times D) = (A \cup C) \times (B \cup D)$.*» Нет. На рис. [-@fig:lec15:product] при $A = B = [1, 2]$, $C = D = [3, 4]$ правая часть — четыре квадрата, а левая — только два закрашенных: точка $(1, 3)$ лежит в $(A \cup C) \times (B \cup D)$, но не в объединении.
+
+Конечный пример: $A = B = \{1\}$, $C = D = \{2\}$ — пара $(1, 2)$ справа есть, слева нет. Верно только включение «$\subseteq$».
+
+А вот дистрибутивность по одному множителю верна: $(A \cup B) \times C = (A \times C) \cup (B \times C)$ (задача [-@prob:lec15:product-union]).
 :::
 
 ::: {.example #ex:lec15:cancel}
 Пусть $C \ne \varnothing$. Тогда $A \times C \subseteq B \times C \iff A \subseteq B$.
 
-*Решение.* «$\Rightarrow$»: пусть $A \times C \subseteq B \times C$ и $a \in A$. *Здесь нужна непустота:* так как $C \ne \varnothing$, есть $c_0 \in C$. Тогда $(a, c_0) \in A \times C \subseteq B \times C$, и по замечанию [-@rem:lec15:product-coord] $a \in B$. «$\Leftarrow$»: если $A \subseteq B$, то по лемме [-@lem:lec14:subset-equiv] $A = A \cap B$, и по примеру [-@ex:lec15:product-cap]
+*Решение.* «$\Rightarrow$»: пусть $A \times C \subseteq B \times C$ и $a \in A$. *Здесь нужна непустота:* так как $C \ne \varnothing$, есть $c_0 \in C$. Тогда $(a, c_0) \in A \times C \subseteq B \times C$, и по замечанию [-@rem:lec15:product-coord] $a \in B$.
+
+«$\Leftarrow$»: если $A \subseteq B$, то по лемме [-@lem:lec14:subset-equiv] $A = A \cap B$, и по примеру [-@ex:lec15:product-cap]
 $$A \times C = (A \cap B) \times (C \cap C) = (A \times C) \cap (B \times C) \subseteq B \times C.$$
 :::
 
@@ -195,7 +217,11 @@ $$A \times C = (A \cap B) \times (C \cap C) = (A \times C) \cap (B \times C) \su
 ```
 
 ::: {.remark #rem:lec15:power0 tag="корнер-кейс"}
-Равенство $A^{n+1} = A^n \times A$ при $n = 0$, вообще говоря, не выполняется: $A^0 \times A$ состоит из пар $(\varnothing, a)$, а не из элементов $A$. При $A = \varnothing$ обе части пусты, но уже для $A = \{\varnothing\}$ получаем $A^0 \times A = \{(\varnothing, \varnothing)\} = \{\{\{\varnothing\}\}\} \ne \{\varnothing\} = A^1$. Поэтому $A^1$ задается отдельно. При этом $\varnothing^0 = \{\varnothing\}$ — одноэлементное множество, а $\varnothing^n = \varnothing$ при $n \ge 1$ (пример [-@ex:lec15:product-empty]): как $0^0 = 1$ и $0^n = 0$.
+Равенство $A^{n+1} = A^n \times A$ при $n = 0$, вообще говоря, не выполняется: $A^0 \times A$ состоит из пар $(\varnothing, a)$, а не из элементов $A$. При $A = \varnothing$ обе части пусты, но уже для $A = \{\varnothing\}$ получаем
+$$A^0 \times A = \{(\varnothing, \varnothing)\} = \{\{\{\varnothing\}\}\} \ne \{\varnothing\} = A^1.$$
+Поэтому $A^1$ задается отдельно.
+
+При этом $\varnothing^0 = \{\varnothing\}$ — одноэлементное множество, а $\varnothing^n = \varnothing$ при $n \ge 1$ (пример [-@ex:lec15:product-empty]): как $0^0 = 1$ и $0^n = 0$.
 :::
 
 ::: {.definition #def:lec15:tuple title="кортеж"}
@@ -241,7 +267,11 @@ $$x \in A_1 \times \ldots \times A_n \iff \exists a_1 \in A_1 \dots \exists a_n 
 ::: solution
 *Ключ:* разобрать, как устроено $R$. Из $R \in A \times B$ следует $R = (a, b) = \{\{a\}, \{a, b\}\}$ с $a \in A$, $b \in B$. Чтобы было $R \subseteq A \times B$, элементы $\{a\}$ и $\{a, b\}$ должны быть парами. Одноэлементная пара — это $(c, c) = \{\{c\}\}$ (вырожденный случай после определения [-@def:lec15:pair]), поэтому $a = \{c\}$. Проще всего взять $b = a$ и $c = \varnothing$: тогда $a = b = \{\varnothing\}$ и $R = (a, a) = \{\{a\}\} = \{\{\{\varnothing\}\}\}$.
 
-Проверка для $A = B = \{\varnothing, \{\varnothing\}\}$. $R \in A \times B$, так как $R = (\{\varnothing\}, \{\varnothing\})$ и $\{\varnothing\} \in A$, $\{\varnothing\} \in B$. $R \subseteq A \times B$, так как единственный элемент $R$ — множество $\{\{\varnothing\}\} = (\varnothing, \varnothing)$, а $\varnothing \in A$, $\varnothing \in B$. Пример показывает, что «пара» — не особый тип объекта, а обычное множество, которое может одновременно быть и элементом, и подмножеством произведения.
+Проверка для $A = B = \{\varnothing, \{\varnothing\}\}$. $R \in A \times B$, так как $R = (\{\varnothing\}, \{\varnothing\})$ и $\{\varnothing\} \in A$, $\{\varnothing\} \in B$.
+
+$R \subseteq A \times B$, так как единственный элемент $R$ — множество $\{\{\varnothing\}\} = (\varnothing, \varnothing)$, а $\varnothing \in A$, $\varnothing \in B$.
+
+Пример показывает, что «пара» — не особый тип объекта, а обычное множество, которое может одновременно быть и элементом, и подмножеством произведения.
 
 *Ответ:* Да. Например, $A = B = \{\varnothing, \{\varnothing\}\}$ и $R = (\{\varnothing\}, \{\varnothing\}) = \{\{\{\varnothing\}\}\}$.
 :::
@@ -263,7 +293,9 @@ $$x \in A_1 \times \ldots \times A_n \iff \exists a_1 \in A_1 \dots \exists a_n 
 :::
 
 ::: solution
-По лемме [-@lem:lec15:pair] равенство пар означает $x = \{y\}$ и $\{x\} = y$. *Ключ:* подставить одно в другое и получить «петлю» по $\in$. Тогда $x = \{y\} = \{\{x\}\}$, поэтому $\{x\} \in x$, а $x \in \{x\}$. Получаем бесконечную цепочку $x \ni \{x\} \ni x \ni \{x\} \ni \dots$, запрещенную аксиомой [-@ax:lec13:foundation].
+По лемме [-@lem:lec15:pair] равенство пар означает $x = \{y\}$ и $\{x\} = y$.
+
+*Ключ:* подставить одно в другое и получить «петлю» по $\in$. Тогда $x = \{y\} = \{\{x\}\}$, поэтому $\{x\} \in x$, а $x \in \{x\}$. Получаем бесконечную цепочку $x \ni \{x\} \ni x \ni \{x\} \ni \dots$, запрещенную аксиомой [-@ax:lec13:foundation].
 
 *Ответ:* Нет.
 :::
@@ -275,7 +307,13 @@ $$x \in A_1 \times \ldots \times A_n \iff \exists a_1 \in A_1 \dots \exists a_n 
 ::: solution
 «$\Leftarrow$»: при $A = B$ обе части совпадают по принципу замены; если один из множителей пуст, обе части равны $\varnothing$ (пример [-@ex:lec15:product-empty]).
 
-«$\Rightarrow$»: пусть $A \times B = B \times A$, $A \ne \varnothing$ и $B \ne \varnothing$; докажем $A \subseteq B$. Возьмем $a \in A$. *Ключ:* непустота $B$ нужна, чтобы составить пару: возьмем $b \in B$; тогда $(a, b) \in A \times B = B \times A$, и по замечанию [-@rem:lec15:product-coord] $a \in B$. Включение $B \subseteq A$ — так же, с парой $(b, a)$, $a \in A$. Без условия непустоты вывод неверен: $\{1\} \times \varnothing = \varnothing = \varnothing \times \{1\}$, хотя $\{1\} \ne \varnothing$.
+«$\Rightarrow$»: пусть $A \times B = B \times A$, $A \ne \varnothing$ и $B \ne \varnothing$; докажем $A \subseteq B$. Возьмем $a \in A$.
+
+*Ключ:* непустота $B$ нужна, чтобы составить пару: возьмем $b \in B$; тогда $(a, b) \in A \times B = B \times A$, и по замечанию [-@rem:lec15:product-coord] $a \in B$.
+
+Включение $B \subseteq A$ — так же, с парой $(b, a)$, $a \in A$.
+
+Без условия непустоты вывод неверен: $\{1\} \times \varnothing = \varnothing = \varnothing \times \{1\}$, хотя $\{1\} \ne \varnothing$.
 :::
 
 ::: {.problem #prob:lec15:minus}
@@ -286,7 +324,9 @@ $$x \in A_1 \times \ldots \times A_n \iff \exists a_1 \in A_1 \dots \exists a_n 
 ::: solution
 (а) «$\subseteq$»: пусть $z \in A \times (B \setminus C)$, то есть $z = (a, x)$ с $a \in A$, $x \in B$, $x \notin C$. Тогда $z \in A \times B$. Если бы $z \in A \times C$, то по замечанию [-@rem:lec15:product-coord] $x \in C$; значит, $z \notin A \times C$.
 
-«$\supseteq$»: пусть $z \in A \times B$ и $z \notin A \times C$. Тогда $z = (a, x)$ с $a \in A$, $x \in B$. *Ключ:* $x \notin C$, иначе $(a, x) \in A \times C$. Поэтому $x \in B \setminus C$ и $z \in A \times (B \setminus C)$.
+«$\supseteq$»: пусть $z \in A \times B$ и $z \notin A \times C$. Тогда $z = (a, x)$ с $a \in A$, $x \in B$.
+
+*Ключ:* $x \notin C$, иначе $(a, x) \in A \times C$. Поэтому $x \in B \setminus C$ и $z \in A \times (B \setminus C)$.
 
 (б) По тождеству с $A = [0, 2]$, $B = [0, 1]$, $C = [\frac12, 3]$ получаем $[0, 2] \times ([0, 1] \setminus [\frac12, 3]) = [0, 2] \times [0, \frac12)$: из прямоугольника $[0, 2] \times [0, 1]$ вырезана верхняя половина вместе с отрезком на высоте $\frac12$.
 
@@ -302,7 +342,11 @@ $$x \in A_1 \times \ldots \times A_n \iff \exists a_1 \in A_1 \dots \exists a_n 
 ::: solution
 *Ключ:* спускаться по уровням вложенности, как в замечании [-@rem:lec14:union-level]. Элементы $A \times B$ — пары $(a, b) = \{\{a\}, \{a, b\}\}$ с $a \in A$, $b \in B$, поэтому элементы $\bigcup (A \times B)$ — множества $\{a\}$ и $\{a, b\}$ для таких $a$, $b$, а элементы $\bigcup\bigcup (A \times B)$ — элементы этих множеств, то есть $a$ или $b$. Значит, каждый элемент $\bigcup\bigcup(A \times B)$ лежит в $A$ или в $B$.
 
-Если $A \ne \varnothing$ и $B \ne \varnothing$, верно и обратное: для $a \in A$ возьмем любое $b \in B$; тогда $a \in \{a\} \in (a, b) \in A \times B$, и $a \in \bigcup\bigcup (A \times B)$; так же для $b \in B$ с любым $a \in A$. Если оба пусты, обе части равны $\varnothing$. Если пусто ровно одно из них, то $A \times B = \varnothing$ и $\bigcup\bigcup \varnothing = \varnothing$, а $A \cup B \ne \varnothing$: например, $\bigcup\bigcup(\{1\} \times \varnothing) = \varnothing \ne \{1\}$.
+Если $A \ne \varnothing$ и $B \ne \varnothing$, верно и обратное: для $a \in A$ возьмем любое $b \in B$; тогда $a \in \{a\} \in (a, b) \in A \times B$, и $a \in \bigcup\bigcup (A \times B)$; так же для $b \in B$ с любым $a \in A$.
+
+Если оба пусты, обе части равны $\varnothing$.
+
+Если пусто ровно одно из них, то $A \times B = \varnothing$ и $\bigcup\bigcup \varnothing = \varnothing$, а $A \cup B \ne \varnothing$: например, $\bigcup\bigcup(\{1\} \times \varnothing) = \varnothing \ne \{1\}$.
 
 *Ответ:* Равенство выполнено тогда и только тогда, когда $A$ и $B$ либо оба пусты, либо оба непусты.
 :::
