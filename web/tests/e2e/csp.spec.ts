@@ -97,6 +97,38 @@ test("home, Analytics and chat widgets load under CSP", async ({ page }) => {
   expect(violations).toEqual([]);
 });
 
+test("a blocked Telegram in-app request releases login and prevents a second SDK call", async ({
+  page,
+}) => {
+  const violations = await observe(page);
+  await page.route("https://oauth.telegram.org/js/telegram-login.js", async (route) => {
+    await route.fulfill({
+      contentType: "text/javascript",
+      body: `let calls = 0;
+        window.Telegram = { Login: { auth() {
+          document.body.dataset.loginCalls = String(++calls);
+          void fetch("https://oauth.telegram.org/inapp").catch(() => {});
+        } } };`,
+    });
+  });
+  await page.route("https://challenges.cloudflare.com/**", async (route) => {
+    await route.fulfill({
+      contentType: "text/javascript",
+      body: "window.turnstile={render:()=> 'pending',reset:()=>{}};",
+    });
+  });
+  await page.goto(site);
+  await page.getByTitle("Чат с ИИ").click();
+  const login = page.getByRole("button", { name: "Войти", exact: true });
+  for (let click = 0; click < 2; click += 1) {
+    await login.click();
+    await expect(page.getByText(/CSP.*во внешнем браузере/u)).toBeVisible();
+    await expect(login).toBeEnabled();
+  }
+  await expect(page.locator("body")).toHaveAttribute("data-login-calls", "1");
+  expect(violations).toContain("connect-src");
+});
+
 if (hasData) {
   for (const source of ["current", "legacy"]) {
     test(`a prerendered lecture hydrates with a ${source} fragment`, async ({ page }) => {
