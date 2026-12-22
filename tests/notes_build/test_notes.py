@@ -110,6 +110,7 @@ def test_html_blocks_and_refs(demo: Path):
     assert "$A^T$" not in ref and "A^T" in ref and "math" in ref
     reg = (site / "algebra" / "theory" / "fragment.html").read_text(encoding="utf-8")
     assert 'data-number="1.3"' in reg and "черновик" not in reg
+    assert reg.index("сравнить элементы") < reg.index("<em>На лекции не доказывалось.</em>")
     assert 'id="reg-def:lec01:matrix" class="nb-def"' in reg
     assert 'data-type="definition"' not in reg
     assert "01_sep03_matrices/" not in reg and "Лекция" not in reg

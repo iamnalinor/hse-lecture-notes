@@ -34,6 +34,19 @@ THEORY_STATUSES = (
     "на лекции — только идея",
     "набросок доказательства",
 )
+THEORY_IDEA = "Идея:"
+THEORY_MAX_SEMICOLONS = 1  # Two semicolons join three statements: that is a list.
+
+
+def _check_theory_layout(rep: Report, rel: str, ref: str, block: Node) -> None:
+    """A statement, a list of parallel facts and the proof idea must be visually separate."""
+    for b in block["c"][1]:
+        if b["t"] not in ("Para", "Plain"):
+            continue
+        if any(n["t"] == "Emph" and stringify(n["c"]).strip() == THEORY_IDEA for n in b["c"][1:]):
+            rep.err(rel, f"{ref}: `*{THEORY_IDEA}*` starts its own paragraph")
+        if without_math(stringify(b["c"], code=False)).count(";") > THEORY_MAX_SEMICOLONS:
+            rep.err(rel, f"{ref}: three or more statements joined by `;` in one paragraph: make them a list")
 
 
 def _check_theory_heading(rep: Report, rel: str, block: Node, lecture: int | None) -> int | None:
@@ -69,6 +82,7 @@ def _check_theory_block(
     m = re.search(r":lec(\d+):", ref)
     if m and lecture is not None and int(m.group(1)) != lecture:
         rep.err(rel, f"ref={ref} from lecture {int(m.group(1))} is in section `{lecture}. …`")
+    _check_theory_layout(rep, rel, ref, block)
     status = attrs.get("status")
     if status is not None and status not in THEORY_STATUSES:
         allowed = ", ".join(f"`{x}`" for x in THEORY_STATUSES)
