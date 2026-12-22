@@ -272,3 +272,57 @@ test("reports startup failures and job timeouts but ignores short cancellations"
   const startup = runs([runAt(3, "startup_failure"), runAt(2, "success")]);
   expect(await poll(startup)).toHaveLength(1);
 });
+
+test("logs delivery failures and GitHub status without exposing tokens or logging suppressed retries", async () => {
+  const env = {
+    DB: new SqliteD1Shim().asD1(),
+    FRONTEND_VERIFY_GITHUB_TOKEN: "private-token",
+    TELEGRAM_BOT_TOKEN: "bot-secret",
+    OWNER_TELEGRAM_ID: "42",
+  };
+  const log = spyOn(console, "error").mockImplementation(() => undefined);
+  const github = fakeGitHub({ "verify-frontend-deploy.yml/runs": runs([runAt(1, "failure")]) });
+  const denied = async (input: FetchInput, init?: RequestInit) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (url.includes("sync-vendor.yml")) {
+      return new Response("private-token", { status: 502 });
+    }
+    if (url.endsWith("/sendMessage")) {
+      return new Response("bot-secret", { status: 403 });
+    }
+    return await github.fetcher(input, init);
+  };
+  try {
+    await scheduleVerification(env, denied);
+    await scheduleVerification(env, denied);
+    const lines = log.mock.calls.map(([line]) => String(line));
+    expect(lines.filter((line) => line.includes("workflow_alert"))).toHaveLength(1);
+    expect(lines.join(" ")).toContain("403");
+    expect(lines.join(" ")).toContain("GitHub runs: HTTP 502");
+    expect(lines.join(" ")).not.toMatch(/private-token|bot-secret/u);
+  } finally {
+    log.mockRestore();
+  }
+});
+
+for (const workflow of ["verify-frontend-deploy.yml", "sync-vendor.yml"]) {
+  test(`uses the job limit from ${workflow} for cancelled runs`, async () => {
+    const file = new URL(`../../../.github/workflows/${workflow}`, import.meta.url);
+    const yaml = await Bun.file(file).text();
+    const limit = Number(/timeout-minutes:\s*(\d+)/u.exec(yaml)?.[1]) * 60_000;
+    const poll = incidentPoller();
+    const cancelled = runs([runAt(1, "cancelled")]);
+    for (const duration of [limit - 1000, limit]) {
+      const job = {
+        conclusion: "cancelled",
+        started_at: new Date(0).toISOString(),
+        completed_at: new Date(duration).toISOString(),
+      };
+      const sent = await poll(runs([]), {
+        [`${workflow}/runs?branch=main`]: cancelled,
+        "/runs/1/jobs": { jobs: [job] },
+      });
+      expect(sent).toHaveLength(duration === limit ? 1 : 0);
+    }
+  });
+}

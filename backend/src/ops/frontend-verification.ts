@@ -170,6 +170,15 @@ https://github.com/iamnalinor/hse-lecture-notes/actions/runs/${latest.id}`,
   );
 }
 
+function safeGitHubError(error: unknown, fallback: string) {
+  return error instanceof Error &&
+    /^(?:GitHub (?:runs|dispatch): HTTP \d{3}|Missing FRONTEND_VERIFY_GITHUB_TOKEN)$/u.test(
+      error.message,
+    )
+    ? error.message
+    : fallback;
+}
+
 async function monitor(
   env: AlertEnv,
   fetcher: FetchLike,
@@ -190,10 +199,10 @@ async function monitor(
       { workflow, token, fetcher },
       recent ?? (await listRuns(workflow, token, fetcher)),
     );
-  } catch {
+  } catch (error) {
     logEvent("error", "workflow_monitor", {
       workflow,
-      message: "Failed to check or report workflow status",
+      message: safeGitHubError(error, "Failed to check or report workflow status"),
     });
   }
 }
@@ -207,13 +216,7 @@ export async function scheduleVerification(env: AlertEnv, fetcher: FetchLike): P
     }
     await dispatchFrontendVerification(token, fetcher, recent);
   } catch (error) {
-    const message =
-      error instanceof Error &&
-      /^(?:GitHub (?:runs|dispatch): HTTP \d{3}|Missing FRONTEND_VERIFY_GITHUB_TOKEN)$/u.test(
-        error.message,
-      )
-        ? error.message
-        : "Dispatch unavailable";
+    const message = safeGitHubError(error, "Dispatch unavailable");
     logEvent("error", "frontend_verify_dispatch", { message });
     try {
       await sendOwnerAlert(
