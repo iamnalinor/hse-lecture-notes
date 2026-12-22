@@ -220,7 +220,19 @@ def check_tag(rep: Report, rel: str, tag: str | None) -> None:
         rep.err(rel, f"unknown remark tag: {tag!r}; allowed: {', '.join(sorted(TAGS))}")
 
 
+def check_double_markers(rep: Report, rel: str, blocks: list[Node]) -> None:
+    """Pandoc reads `- (1) text` as a numbered list inside a bullet and prints both markers."""
+    for n in iter_nodes(blocks):
+        if n["t"] != "BulletList":
+            continue
+        for item in n["c"]:
+            if item and item[0]["t"] == "OrderedList":
+                start = text_of_block(item[0]).split("\n")[0][:40]
+                rep.err(rel, f"double list marker before `{start}`: write `(1) …` without `- `")
+
+
 def check_texts(rep: Report, rel: str, blocks: list[Node]) -> None:
+    check_double_markers(rep, rel, blocks)
     # Literal dollar signs are ambiguous in headings exported with inline math delimiters.
     for h in (n for n in iter_nodes(blocks) if n["t"] == "Header"):
         literal = (n for n in iter_nodes(h["c"][2]) if n["t"] in ("Str", "Code", "RawInline"))

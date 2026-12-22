@@ -509,9 +509,11 @@ $$(\vec a, \vec b) = |\vec a| \operatorname{pr}_{\vec a} \vec b,$$ {#eq:lec12:do
 ::: proof
 *Идея:* симметричность и положительная определенность следуют прямо из формулы, а линейность сводится к линейности скалярной проекции — проекция отрезка на прямую вектора $\vec c$ равна разности координат проекций его концов (рис. [-@fig:lec12:projection]).
 
-1 — и формула для ненулевых векторов, и нулевой случай симметричны по $\vec a$ и $\vec b$. 3 — при $\vec a = \vec 0$ имеем $(\vec 0, \vec 0) = 0$, а при $\vec a \ne \vec 0$ угол равен $0$ и $(\vec a, \vec a) = |\vec a|^2 \cos 0 = |\vec a|^2 > 0$; значит, $(\vec a, \vec a) \ge 0$ и обращается в $0$ только при $\vec a = \vec 0$.
+*Пункт 1.* И формула для ненулевых векторов, и нулевой случай симметричны по $\vec a$ и $\vec b$.
 
-2. Достаточно проверить аддитивность и однородность по первому аргументу. При $\vec c = \vec 0$ обе части нулевые. Пусть $\vec c \ne \vec 0$. По [-@eq:lec12:dot-projection] $(\vec x, \vec c) = |\vec c| \operatorname{pr}_{\vec c} \vec x$, поэтому достаточно доказать, что проекция линейна: $\operatorname{pr}_{\vec c}(\vec a + \vec b) = \operatorname{pr}_{\vec c} \vec a + \operatorname{pr}_{\vec c} \vec b$ и $\operatorname{pr}_{\vec c}(\lambda \vec a) = \lambda \operatorname{pr}_{\vec c} \vec a$.
+*Пункт 3.* При $\vec a = \vec 0$ имеем $(\vec 0, \vec 0) = 0$, а при $\vec a \ne \vec 0$ угол равен $0$ и $(\vec a, \vec a) = |\vec a|^2 \cos 0 = |\vec a|^2 > 0$; значит, $(\vec a, \vec a) \ge 0$ и обращается в $0$ только при $\vec a = \vec 0$.
+
+*Пункт 2.* Достаточно проверить аддитивность и однородность по первому аргументу. При $\vec c = \vec 0$ обе части нулевые. Пусть $\vec c \ne \vec 0$. По [-@eq:lec12:dot-projection] $(\vec x, \vec c) = |\vec c| \operatorname{pr}_{\vec c} \vec x$, поэтому достаточно доказать, что проекция линейна: $\operatorname{pr}_{\vec c}(\vec a + \vec b) = \operatorname{pr}_{\vec c} \vec a + \operatorname{pr}_{\vec c} \vec b$ и $\operatorname{pr}_{\vec c}(\lambda \vec a) = \lambda \operatorname{pr}_{\vec c} \vec a$.
 
 *Аддитивность:* введем на прямой $\ell$ вектора $\vec c$ координату $t$ с положительным направлением вдоль $\vec c$ и для точек $P$, $Q$ обозначим $P'$, $Q'$ основания перпендикуляров на $\ell$. Проверим, что $\operatorname{pr}_{\vec c} \overrightarrow{PQ} = t(Q') - t(P')$.
 

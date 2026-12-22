@@ -38,9 +38,13 @@ synced: [lecture, seminars]
 
 - $(x^2 \sin x)' = 2x \sin x + x^2 \cos x$.
 - Многочлен: $(3x^4 - 5x^2 + 7)' = 12x^3 - 10x$ — по линейности и формуле $(x^n)' = nx^{n-1}$.
-- $(\operatorname{tg} x)' = \left(\frac{\sin x}{\cos x}\right)' = \frac{\cos x \cos x - \sin x \cdot (-\sin x)}{\cos^2 x} = \frac{1}{\cos^2 x}$ — тот же ответ, что в утверждении [-@prop:lec11:table], но без отдельного предела.
-- $(\operatorname{ctg} x)' = \left(\frac{\cos x}{\sin x}\right)' = \frac{-\sin^2 x - \cos^2 x}{\sin^2 x} = -\frac{1}{\sin^2 x}$ при $\sin x \ne 0$.
-- $\left(\frac{x}{x^2 + 1}\right)' = \frac{(x^2 + 1) - x \cdot 2x}{(x^2 + 1)^2} = \frac{1 - x^2}{(x^2 + 1)^2}$.
+- Тангенс:
+  $$(\operatorname{tg} x)' = \left(\frac{\sin x}{\cos x}\right)' = \frac{\cos x \cos x - \sin x \cdot (-\sin x)}{\cos^2 x} = \frac{1}{\cos^2 x}.$$
+  Ответ тот же, что в утверждении [-@prop:lec11:table], но без отдельного предела.
+- Котангенс при $\sin x \ne 0$:
+  $$(\operatorname{ctg} x)' = \left(\frac{\cos x}{\sin x}\right)' = \frac{-\sin^2 x - \cos^2 x}{\sin^2 x} = -\frac{1}{\sin^2 x}.$$
+- Частное:
+  $$\left(\frac{x}{x^2 + 1}\right)' = \frac{(x^2 + 1) - x \cdot 2x}{(x^2 + 1)^2} = \frac{1 - x^2}{(x^2 + 1)^2}.$$
 
 ::: {.remark #rem:lec12:product tag="частое заблуждение"}
 «*Производная произведения — произведение производных*». Нет: $(x \cdot x)' = (x^2)' = 2x$, а $x' \cdot x' = 1$. Так же $\left(\frac fg\right)' \ne \frac{f'}{g'}$: для $\frac{x^2}{x} = x$ производная равна $1$, а $\frac{(x^2)'}{x'} = 2x$.

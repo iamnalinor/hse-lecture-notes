@@ -100,9 +100,12 @@ synced: [lecture, seminars]
 
 ::: proof
 1. Пусть $O$ — центр единичной окружности, $A = (1, 0)$, $B = (\cos x, \sin x)$ — конец дуги длины $x$, а $C$ — точка пересечения луча $OB$ с перпендикуляром к $OA$ в точке $A$ (рис. [-@fig:lec08:circle]). Треугольник $OAB$ содержится в секторе $OAB$, а сектор — в треугольнике $OAC$, причем включения строгие. Сравним площади.
-   - Треугольник $OAB$: половина произведения сторон $OA = OB = 1$ на синус угла между ними, то есть $\frac12 \sin x$.
-   - Сектор $OAB$: площадь круга $\pi \cdot 1^2 = \pi$, а сектор составляет от неё долю $\frac{x}{2\pi}$ (длина дуги $x$ из $2\pi$). Площадь равна $\pi \cdot \frac{x}{2\pi} = \frac x2$.
-   - Треугольник $OAC$ прямоугольный с катетами $OA = 1$ и $AC = \operatorname{tg} x$, его площадь $\frac12 \operatorname{tg} x$.
+
+   Площадь треугольника $OAB$ — половина произведения сторон $OA = OB = 1$ на синус угла между ними, то есть $\frac12 \sin x$.
+
+   Сектор $OAB$ составляет долю $\frac{x}{2\pi}$ (длина дуги $x$ из $2\pi$) от круга площади $\pi \cdot 1^2 = \pi$. Его площадь равна $\pi \cdot \frac{x}{2\pi} = \frac x2$.
+
+   Треугольник $OAC$ прямоугольный с катетами $OA = 1$ и $AC = \operatorname{tg} x$, его площадь $\frac12 \operatorname{tg} x$.
 
    Получаем $\frac12 \sin x < \frac x2 < \frac12 \operatorname{tg} x$. Умножив на $2$, получаем пункт 1.
 2. При $x = 0$ — равенство.
@@ -710,7 +713,9 @@ $$\frac{\operatorname{tg} x - \sin x}{x^3} = \frac{\sin x\,(1 - \cos x)}{x^3 \co
 
 Получится $\frac{\sin x / x}{\sin 6x / x - \sin 7x / x} \to \frac{1}{6 - 7} = -1$ по следствию [-@cor:lec08:consequences] и теореме о пределе частного (знаменатель стремится к $-1 \ne 0$).
 
-(б) $\frac{\operatorname{tg} 4x}{\sin x} = \frac{\operatorname{tg} 4x}{4x} \cdot 4 \cdot \frac{x}{\sin x} \to 1 \cdot 4 \cdot 1 = 4$. Здесь $\frac{\operatorname{tg} 4x}{4x} \to 1$ по пункту 2 следствия с заменой $y = 4x$.
+(б) Выделим два замечательных предела:
+$$\frac{\operatorname{tg} 4x}{\sin x} = \frac{\operatorname{tg} 4x}{4x} \cdot 4 \cdot \frac{x}{\sin x} \to 1 \cdot 4 \cdot 1 = 4.$$
+Здесь $\frac{\operatorname{tg} 4x}{4x} \to 1$ по пункту 2 следствия с заменой $y = 4x$.
 
 (в) *Ключ:* выделить $\frac{1 - \cos u}{u^2}$ при $u = 3x^3$ и $\frac{\sin 2x}{2x}$:
 $$\frac{\cos 3x^3 - 1}{\sin^6 2x} = -\frac{1 - \cos 3x^3}{(3x^3)^2} \cdot \frac{9x^6}{(2x)^6} \cdot \left(\frac{2x}{\sin 2x}\right)^6.$$

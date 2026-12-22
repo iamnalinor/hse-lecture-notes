@@ -265,9 +265,12 @@ $$\langle \alpha \vec a_1 + \beta \vec a_2, \vec b, \vec c \rangle = \langle \ve
    $$(\vec d, \vec c) = \langle \lambda \vec a, \vec b, \vec c \rangle - \lambda \langle \vec a, \vec b, \vec c \rangle = 0,$$
    поэтому $\vec d = \vec 0$.
 
-3. Так же для $\vec d = [\vec a_1 + \vec a_2, \vec b] - [\vec a_1, \vec b] - [\vec a_2, \vec b]$: $(\vec d, \vec c) = \langle \vec a_1 + \vec a_2, \vec b, \vec c \rangle - \langle \vec a_1, \vec b, \vec c \rangle - \langle \vec a_2, \vec b, \vec c \rangle = 0$.
+3. Так же для $\vec d = [\vec a_1 + \vec a_2, \vec b] - [\vec a_1, \vec b] - [\vec a_2, \vec b]$:
+   $$(\vec d, \vec c) = \langle \vec a_1 + \vec a_2, \vec b, \vec c \rangle - \langle \vec a_1, \vec b, \vec c \rangle - \langle \vec a_2, \vec b, \vec c \rangle = 0.$$
 
-По второму аргументу: $[\vec a, \lambda \vec b] = -[\lambda \vec b, \vec a] = -\lambda [\vec b, \vec a] = \lambda [\vec a, \vec b]$ по пунктам 1 и 2; дистрибутивность — так же по пунктам 1 и 3.
+По пунктам 1 и 2 получаем однородность по второму аргументу:
+$$[\vec a, \lambda \vec b] = -[\lambda \vec b, \vec a] = -\lambda [\vec b, \vec a] = \lambda [\vec a, \vec b].$$
+Дистрибутивность — так же по пунктам 1 и 3.
 :::
 
 На числах: если $|\vec a| = 2$, $|\vec b| = 3$, $\angle(\vec a, \vec b) = \frac{\pi}{6}$, то площадь параллелограмма на векторах $\vec a + 2\vec b$ и $3\vec a - \vec b$ вычисляется без координат. Раскроем по линейности:
@@ -442,7 +445,8 @@ $$\langle \overrightarrow{AB}, \overrightarrow{AC}, \overrightarrow{AD} \rangle 
 :::
 
 ::: solution
-$\langle \vec a, \vec b, \vec c \rangle = \begin{vmatrix} 1 & 2 & \lambda \\ 0 & 1 & 1 \\ 2 & \lambda & 1 \end{vmatrix} = 1 \cdot (1 - \lambda) - 2 \cdot (0 - 2) + \lambda \cdot (0 - 2) = 5 - 3\lambda$ (разложение по первой строке).
+Разложим определитель по первой строке:
+$$\begin{aligned} \langle \vec a, \vec b, \vec c \rangle &= \begin{vmatrix} 1 & 2 & \lambda \\ 0 & 1 & 1 \\ 2 & \lambda & 1 \end{vmatrix} \\ &= 1 \cdot (1 - \lambda) - 2 \cdot (0 - 2) + \lambda \cdot (0 - 2) = 5 - 3\lambda. \end{aligned}$$
 
 (а) По следствию [-@cor:lec13:coplanar] векторы компланарны при $5 - 3\lambda = 0$.
 

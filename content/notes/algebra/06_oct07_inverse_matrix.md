@@ -306,9 +306,13 @@ $$A^T (A^{-1})^T = (A^{-1} A)^T = E^T = E, \qquad (A^{-1})^T A^T = (A A^{-1})^T 
 
 $A$ и $B$ — матрицы элементарных преобразований $\rw{I} + \rw{II}$ и $\rw{II} + \rw{I}$, поэтому $A^{-1} = \begin{pmatrix} 1 & -1 \\ 0 & 1 \end{pmatrix}$, $B^{-1} = \begin{pmatrix} 1 & 0 \\ -1 & 1 \end{pmatrix}$ (матрицы обратных преобразований). Тогда
 $$B^{-1} A^{-1} = \begin{pmatrix} 1 & 0 \\ -1 & 1 \end{pmatrix} \begin{pmatrix} 1 & -1 \\ 0 & 1 \end{pmatrix} = \begin{pmatrix} 1 & -1 \\ -1 & 2 \end{pmatrix}.$$
-Проверка: $AB = \begin{pmatrix} 2 & 1 \\ 1 & 1 \end{pmatrix}$, и произведение $AB \cdot B^{-1}A^{-1}$ равно $E$: $(2, 1) \cdot (1, -1)^T = 1$, $(2, 1) \cdot (-1, 2)^T = 0$, $(1, 1) \cdot (1, -1)^T = 0$, $(1, 1) \cdot (-1, 2)^T = 1$.
 
-А $A^{-1} B^{-1} = \begin{pmatrix} 1 & -1 \\ 0 & 1 \end{pmatrix} \begin{pmatrix} 1 & 0 \\ -1 & 1 \end{pmatrix} = \begin{pmatrix} 2 & -1 \\ -1 & 1 \end{pmatrix}$ — это обратная к $BA$, а не к $AB$.
+Проверка: $AB = \begin{pmatrix} 2 & 1 \\ 1 & 1 \end{pmatrix}$, и
+$$AB \cdot B^{-1} A^{-1} = \begin{pmatrix} 2 & 1 \\ 1 & 1 \end{pmatrix} \begin{pmatrix} 1 & -1 \\ -1 & 2 \end{pmatrix} = \begin{pmatrix} 2 - 1 & -2 + 2 \\ 1 - 1 & -1 + 2 \end{pmatrix} = E.$$
+
+В обратном порядке получаем
+$$A^{-1} B^{-1} = \begin{pmatrix} 1 & -1 \\ 0 & 1 \end{pmatrix} \begin{pmatrix} 1 & 0 \\ -1 & 1 \end{pmatrix} = \begin{pmatrix} 2 & -1 \\ -1 & 1 \end{pmatrix}.$$
+Это обратная к $BA$, а не к $AB$.
 :::
 
 ::: {.remark #rem:lec06:inverse-traps tag="подводный камень"}
@@ -515,7 +519,7 @@ $$\to \begin{pmatrix} 1 & 2 & 0 & | & 16 & -12 & -3 \\ 0 & 1 & 0 & | & 20 & -15 
 - (а) $AX = B$;
 - (б) $XA = B$.
 
-(а)
+(а) Приведем расширенную матрицу $(A \mid B)$ к виду $(E \mid X)$:
 $$\begin{pmatrix} 1 & 2 & | & -1 & 0 \\ 3 & 4 & | & 1 & 2 \end{pmatrix} \to \begin{pmatrix} 1 & 2 & | & -1 & 0 \\ 0 & -2 & | & 4 & 2 \end{pmatrix} \to \begin{pmatrix} 1 & 2 & | & -1 & 0 \\ 0 & 1 & | & -2 & -1 \end{pmatrix} \to \begin{pmatrix} 1 & 0 & | & 3 & 2 \\ 0 & 1 & | & -2 & -1 \end{pmatrix}.$$
 Преобразования $\rw{II} - 3 \cdot \rw{I}$, $\rw{II} \cdot \left(-\frac12\right)$, $\rw{I} - 2 \cdot \rw{II}$.
 

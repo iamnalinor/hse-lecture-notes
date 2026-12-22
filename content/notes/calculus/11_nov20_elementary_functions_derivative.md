@@ -475,9 +475,13 @@ $$x^n - x_0^n = (x - x_0)\left(x^{n-1} + x^{n-2} x_0 + x^{n-3} x_0^2 + \dots + x
 $$\frac{\sin(x + h) - \sin x}{h} = \frac{2 \sin\frac h2 \cos\left(x + \frac h2\right)}{h} = \frac{\sin\frac h2}{\frac h2} \cdot \cos\left(x + \frac h2\right) \to 1 \cdot \cos x.$$
 Первый множитель — первый замечательный предел (теорема [-@thm:lec08:first-remarkable] с заменой $\frac h2$), второй стремится к $\cos x$ по непрерывности косинуса.
 
-Для косинуса: $\cos(x + h) - \cos x = -2 \sin\frac h2 \sin\left(x + \frac h2\right)$, и предел равен $-\sin x$.
+   Для косинуса: $\cos(x + h) - \cos x = -2 \sin\frac h2 \sin\left(x + \frac h2\right)$, и предел равен $-\sin x$.
 
-3. $\operatorname{tg}(x + h) - \operatorname{tg} x = \frac{\sin(x + h)\cos x - \cos(x + h)\sin x}{\cos(x + h)\cos x} = \frac{\sin h}{\cos(x + h)\cos x}$. Делим на $h$: $\frac{\sin h}{h} \cdot \frac{1}{\cos(x + h)\cos x} \to \frac{1}{\cos^2 x}$; $\cos(x + h) \ne 0$ при малых $h$ по сохранению знака (следствие [-@cor:lec08:sign]).
+3. Приведем разность тангенсов к общему знаменателю:
+   $$\operatorname{tg}(x + h) - \operatorname{tg} x = \frac{\sin(x + h)\cos x - \cos(x + h)\sin x}{\cos(x + h)\cos x} = \frac{\sin h}{\cos(x + h)\cos x}.$$
+   Делим на $h$:
+   $$\frac{\sin h}{h} \cdot \frac{1}{\cos(x + h)\cos x} \to \frac{1}{\cos^2 x}.$$
+   Здесь $\cos(x + h) \ne 0$ при малых $h$ по сохранению знака (следствие [-@cor:lec08:sign]).
 
 4. По свойству 1 теоремы [-@thm:lec11:exp] $a^{x + h} - a^x = a^x\left(a^h - 1\right)$, и
 $$\frac{a^{x + h} - a^x}{h} = a^x \cdot \frac{e^{h \ln a} - 1}{h \ln a} \cdot \ln a \to a^x \ln a$$

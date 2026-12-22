@@ -34,6 +34,7 @@ def test_lint_demo_clean(demo: Path):
         ("date: 2026-09-03", "date: 2026-09-03\nsynced: [lecture, lecture]", "allowed: synced: [lecture] or"),
         ("date: 2026-09-03", "date: 2026-09-03\nsynced: [practice]", "allowed: synced: [lecture] or"),
         ("date: 2026-09-03", "date: 2026-09-03\nsynced: [seminars]", "only together with the lecture"),
+        ("# Теория", "# Теория\n\n- (1) первое;\n- (2) второе.", "double list marker before `первое;`"),
         ("::: {.definition #def:lec01:matrix", "::: {.defenition #def:lec01:matrix", "unknown block type"),
     ],
 )
