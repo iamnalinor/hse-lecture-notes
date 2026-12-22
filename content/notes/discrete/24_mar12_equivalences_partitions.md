@@ -234,9 +234,9 @@ $$\varepsilon(\Sigma) = \mathrm{id}_A \cup \{(0, 2), (2, 0)\},$$
 
 2. Для $x \in A$ обозначим через $\sigma_x$ часть $\Sigma$, содержащую $x$: она есть по условию 2 и единственна по условию 3. Рефлексивность $\varepsilon(\Sigma)$: $x, x \in \sigma_x$. Симметричность — определение симметрично по $x$, $y$. Транзитивность: если $x, y \in \sigma$ и $y, z \in \tau$, то $y \in \sigma \cap \tau$, поэтому $\sigma = \tau$ и $x, z \in \sigma$.
 
-Покажем, что $[x]_{\varepsilon(\Sigma)} = \sigma_x$. Если $y \in \sigma_x$, то $x, y \in \sigma_x$ и $y \in [x]$. Если $y \in [x]$, то $x, y \in \tau$ для некоторой части $\tau$; она содержит $x$, поэтому $\tau = \sigma_x$ и $y \in \sigma_x$. Итак, $A/\varepsilon(\Sigma) = \{\sigma_x \mid x \in A\}$.
+   Покажем, что $[x]_{\varepsilon(\Sigma)} = \sigma_x$. Если $y \in \sigma_x$, то $x, y \in \sigma_x$ и $y \in [x]$. Если $y \in [x]$, то $x, y \in \tau$ для некоторой части $\tau$; она содержит $x$, поэтому $\tau = \sigma_x$ и $y \in \sigma_x$. Итак, $A/\varepsilon(\Sigma) = \{\sigma_x \mid x \in A\}$.
 
-Каждая часть $\sigma \in \Sigma$ непуста (условие 1), и для $x \in \sigma$ имеем $\sigma = \sigma_x$; значит, $\{\sigma_x \mid x \in A\} = \Sigma$.
+   Каждая часть $\sigma \in \Sigma$ непуста (условие 1), и для $x \in \sigma$ имеем $\sigma = \sigma_x$; значит, $\{\sigma_x \mid x \in A\} = \Sigma$.
 :::
 
 ::: {.corollary #cor:lec24:bijection title="$\pi$ — биекция"}
