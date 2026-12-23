@@ -1,7 +1,7 @@
 """Check that every C and C++ code block in the notes compiles.
 
-uv run pipeline/check_c.py                  # notes, theory, prep and program pages
-uv run pipeline/check_c.py content/notes/aiya/05_dec07_statements.md
+uv run pipeline/check_c_cpp.py                  # notes, theory, prep and program pages
+uv run pipeline/check_c_cpp.py content/notes/aiya/05_dec07_statements.md
 
 A ```c or ```cpp block must be a complete translation unit. Fence attributes (context/markup.md):
   fragment="headers"   prepend the standard headers (declarations, functions);

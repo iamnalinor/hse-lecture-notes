@@ -38,7 +38,7 @@ jobs:
         run: bun web/scripts/chat-suggestions.ts --check
 
       - name: Compile C and C++ code blocks
-        run: gcc --version | head -n1 && g++ --version | head -n1 && uv run pipeline/check_c.py
+        run: gcc --version | head -n1 && g++ --version | head -n1 && uv run pipeline/check_c_cpp.py
 
       - name: Tests
         if: ${{ !cancelled() && steps.setup.outcome == 'success' && steps.bun.outcome == 'success' }}
