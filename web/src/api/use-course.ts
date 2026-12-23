@@ -21,13 +21,13 @@ export const notFound = (): never => {
 export const useCourse = (id: string | undefined): CourseData => {
   const catalog = useCatalog();
   const info = findCourse(id);
-  const lectures = info === undefined ? undefined : catalog.lectures[info.id];
-  return info === undefined || lectures === undefined
+  return info === undefined
     ? notFound()
     : {
         hasProgram: catalog.programs.includes(info.id),
         info,
-        lectures,
+        // The build lists only courses that already have a lecture.
+        lectures: catalog.lectures[info.id] ?? [],
         preps: catalog.preps[info.id] ?? [],
       };
 };

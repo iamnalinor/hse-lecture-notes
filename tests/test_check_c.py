@@ -5,9 +5,13 @@ import pytest
 
 import check_c
 
-pytestmark = pytest.mark.skipif(shutil.which("gcc") is None, reason="gcc is not installed")
+pytestmark = pytest.mark.skipif(
+    shutil.which("gcc") is None or shutil.which("g++") is None, reason="gcc and g++ are not installed"
+)
 
 PROGRAM = '#include <stdio.h>\n\nint main(void)\n{\n    printf("%d\\n", 42);\n    return 0;\n}\n'
+
+CPP_PROGRAM = "#include <iostream>\n\nint main() {\n    std::cout << 42 << std::endl;\n}\n"
 
 
 def note(tmp_path: Path, *blocks: tuple[str, str]) -> Path:
@@ -108,3 +112,54 @@ def test_main_prints_counts(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
     path = note(tmp_path, ("c", PROGRAM), ('{.c nocompile="схема"}', "x"))
     assert check_c.main([str(path)]) == 0
     assert "1 checked" in capsys.readouterr().out
+
+
+def test_cpp_program_compiles_as_cpp20(tmp_path: Path):
+    cpp20 = (
+        "#include <compare>\n\nstruct P {\n    int x;\n    auto operator<=>(const P&) const = default;\n};\n"
+    )
+    res = check_c.check([note(tmp_path, ("cpp", CPP_PROGRAM), ("cpp", cpp20))])
+    assert (res.errors, res.checked) == ([], 2)
+
+
+def test_broken_cpp_block_is_reported_with_the_note_line(tmp_path: Path):
+    path = note(tmp_path, ("cpp", CPP_PROGRAM.replace("42", "missing")))
+    res = check_c.check([path])
+    assert len(res.errors) == 1
+    assert res.errors[0].startswith(f"{path}:3: ERROR: C++ block")
+    assert f"{path}:7:" in res.errors[0]
+
+
+def test_cpp_fragments_are_wrapped(tmp_path: Path):
+    declaration = "std::size_t length(const std::string& s) {\n    return s.size();\n}\n"
+    statements = 'std::vector<int> v{1, 2};\nstd::cout << v.size() << "\\n";\n'
+    path = note(tmp_path, ('{.cpp fragment="headers"}', declaration), ('{.cpp fragment="main"}', statements))
+    res = check_c.check([path])
+    assert (res.errors, res.checked, res.wrapped) == ([], 2, 2)
+
+
+def test_cpp23_needs_its_mark(tmp_path: Path):
+    code = "int f(int x) {\n    if consteval {\n        return 0;\n    }\n    return x;\n}\n"
+    assert check_c.check([note(tmp_path, ("cpp", code))]).errors
+    assert check_c.check([note(tmp_path, ('{.cpp std="c++23"}', code))]).errors == []
+
+
+@pytest.mark.parametrize("info", ['{.cpp std="c23"}', '{.c std="c++23"}'])
+def test_standard_of_the_other_language_is_an_error(tmp_path: Path, info: str):
+    res = check_c.check([note(tmp_path, (info, "int x;\n"))])
+    assert len(res.errors) == 1
+    assert "unknown std" in res.errors[0]
+
+
+def test_missing_gxx_is_a_clear_error(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+    code = check_c.main([str(note(tmp_path, ("cpp", CPP_PROGRAM))), "--gxx", "no-such-gxx-binary"])
+    assert code == 2
+    assert "no-such-gxx-binary" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("block", "option"),
+    [(("c", PROGRAM), "--gxx"), (("cpp", CPP_PROGRAM), "--gcc")],
+)
+def test_compiler_of_an_absent_language_is_not_needed(tmp_path: Path, block: tuple[str, str], option: str):
+    assert check_c.main([str(note(tmp_path, block)), option, "no-such-binary"]) == 0

@@ -24,6 +24,12 @@
       "name_en": "Algorithms and algorithmic languages",
       "weekday": 1,
       "has_practice": true
+    },
+    "cpp": {
+      "name": "Основы программирования на C++",
+      "name_en": "C++ programming fundamentals",
+      "weekday": 3,
+      "has_practice": true
     }
   },
   "date_exceptions": {

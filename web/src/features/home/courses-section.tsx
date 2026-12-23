@@ -26,7 +26,8 @@ export const CoursesSection = ({ lectures, legalCount = 0, preps, today }: Props
     <div className="mb-7">
       <SectionTitle>Курсы</SectionTitle>
     </div>
-    <div className="grid gap-5 @min-[40rem]:grid-cols-2">
+    {/* Two in a row on a tablet, the fifth across; on a desktop three courses above two wider ones. */}
+    <div className="grid gap-5 @min-[40rem]:grid-cols-6 @min-[40rem]:*:col-span-3 @min-[40rem]:*:last:col-span-6 @min-[60rem]:*:col-span-2 @min-[60rem]:*:nth-[n+4]:col-span-3">
       {COURSES.map((course) => (
         <CourseCard
           course={course}

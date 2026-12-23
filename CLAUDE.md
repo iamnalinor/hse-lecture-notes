@@ -1,6 +1,6 @@
 # hse-notes
 
-Lecture notes for HSE Faculty of Computer Science, Software Engineering (ПИ ФКН ВШЭ), 2026/27: algebra, calculus, discrete mathematics, algorithms and algorithmic languages (АиАЯ). Pandoc Markdown → PDF (xelatex) and HTML data for the site. The notes, the course rules and all user-facing text are in Russian.
+Lecture notes for HSE Faculty of Computer Science, Software Engineering (ПИ ФКН ВШЭ), 2026/27: algebra, calculus, discrete mathematics, algorithms and algorithmic languages (АиАЯ), C++. Pandoc Markdown → PDF (xelatex) and HTML data for the site. The notes, the course rules and all user-facing text are in Russian.
 
 **Before any work, read `context/README.md` and `context/process.md`.** They say what else to read for your task. Rules for text and design live in `context/style/` and do not depend on which skills are installed in the session (originals: `./pipeline/fetch-skills.sh`). Layout:
 
@@ -17,7 +17,7 @@ Lecture notes for HSE Faculty of Computer Science, Software Engineering (ПИ Ф
 ./pipeline/setup.sh && export PATH="$HOME/.TinyTeX/bin/x86_64-linux:$PATH"
 uv run pipeline/lint.py          # note schema (whole repo: ~25 min; pass files to check only those)
 uv run pipeline/build.py         # PDF and site-data in build/ (--only <file> for one note)
-uv run pipeline/check_c.py       # every ```c block in the notes compiles (also run in CI)
+uv run pipeline/check_c.py       # every ```c and ```cpp block in the notes compiles (also run in CI)
 uv run pytest -q                 # tests of the filter, build and lint (~1 h in full)
 uv run ruff check . && uv run ruff format --check .   # Python style
 uv run ty check                  # Python types (pipeline/, tests/)

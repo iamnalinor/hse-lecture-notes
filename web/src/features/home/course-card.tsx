@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 
-import type { CourseInfo } from "#web/domain/courses.ts";
+import { type CourseInfo, lecturerName } from "#web/domain/courses.ts";
 import type { LectureEntry, PrepEntry } from "#web/domain/schemas.ts";
 
 import { shortDate } from "#web/domain/dates.ts";
@@ -56,7 +56,7 @@ export const CourseCard = ({ course, lectures, preps, today }: Props) => {
         </h3>
         <span className="mt-auto flex items-center justify-between gap-3 text-footnote text-muted">
           <span>
-            {course.lecturer} ·&nbsp;{lectures.length}{" "}
+            {lecturerName(course)} ·&nbsp;{lectures.length}{" "}
             {plural(lectures.length, ["лекция", "лекции", "лекций"])}
           </span>
           <span className="text-faint transition-colors group-hover:text-ink group-has-[[data-tile]:hover]:text-faint">

@@ -201,6 +201,25 @@ describe("course page", () => {
     ).toStrictEqual([]);
   });
 
+  it("opens a course the build has no lectures for and does not name an unconfirmed lecturer", () => {
+    renderWithApp(
+      <Routes>
+        <Route element={<CoursePage />} path=":course" />
+      </Routes>,
+      {
+        route: "/cpp",
+        catalog: {
+          lectures: {},
+          legal: { documents: [], groups: [] },
+          preps: {},
+          programs: [],
+        },
+      },
+    );
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("C++");
+    expect(screen.getByText("Лектор уточняется")).toBeInTheDocument();
+  });
+
   it("drops the prep row when nothing is ahead", () => {
     calculusOn("2026-12-31");
     expect(screen.queryByRole("navigation", { name: "Подготовка к контрольным" })).toBeNull();

@@ -27,5 +27,6 @@ export const SYMBOLS: Readonly<Record<CourseSymbol, readonly Glyph[]>> = {
     ["a", "italic", SIZE, 1062.734375, BASELINE],
     ["n", "italic", SIZE * 0.7, 1096.734375, 126.796875],
   ],
+  [COURSE_SYMBOLS.namespace]: [["std::", "mono", SIZE, 957.7, BASELINE]],
   [COURSE_SYMBOLS.pointer]: [["*p++", "mono", SIZE, 992, BASELINE]],
 };

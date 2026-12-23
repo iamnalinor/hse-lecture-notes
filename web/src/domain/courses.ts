@@ -1,9 +1,10 @@
-export type CourseId = "aiya" | "algebra" | "calculus" | "discrete";
+export type CourseId = "aiya" | "algebra" | "calculus" | "cpp" | "discrete";
 
 export const COURSE_SYMBOLS = {
   determinant: "\\det A",
   divisibility: "a \\mid b",
   limit: "\\lim a_n",
+  namespace: "\\texttt{std::}",
   pointer: "\\texttt{*p++}",
 } as const;
 
@@ -13,9 +14,8 @@ export type CourseInfo = {
   readonly id: CourseId;
   readonly name: string;
   readonly short: string;
-  readonly lecturer: string;
-  /** The lecturer's profile on hse.ru. */
-  readonly lecturerUrl: string;
+  /** Absent until the lecturer of this year is confirmed; `url` is the profile on hse.ru. */
+  readonly lecturer?: { readonly name: string; readonly url: string };
   readonly weekday: string;
   readonly weekdayDative: string;
   /** TeX shown in the corner of the course card. */
@@ -26,8 +26,7 @@ export type CourseInfo = {
 export const COURSES: readonly CourseInfo[] = [
   {
     id: "algebra",
-    lecturer: "Михайлец Е. В.",
-    lecturerUrl: "https://www.hse.ru/org/persons/229698931",
+    lecturer: { name: "Михайлец Е. В.", url: "https://www.hse.ru/org/persons/229698931" },
     name: "Алгебра",
     short: "Алгебра",
     summary:
@@ -38,8 +37,7 @@ export const COURSES: readonly CourseInfo[] = [
   },
   {
     id: "calculus",
-    lecturer: "Бельдиев И. С.",
-    lecturerUrl: "https://www.hse.ru/org/persons/225516943",
+    lecturer: { name: "Бельдиев И. С.", url: "https://www.hse.ru/org/persons/225516943" },
     name: "Математический анализ",
     short: "Матан",
     summary:
@@ -50,8 +48,7 @@ export const COURSES: readonly CourseInfo[] = [
   },
   {
     id: "discrete",
-    lecturer: "Дашков Е. В.",
-    lecturerUrl: "https://www.hse.ru/org/persons/104695093",
+    lecturer: { name: "Дашков Е. В.", url: "https://www.hse.ru/org/persons/104695093" },
     name: "Дискретная математика",
     short: "Дискра",
     summary:
@@ -62,8 +59,7 @@ export const COURSES: readonly CourseInfo[] = [
   },
   {
     id: "aiya",
-    lecturer: "Белеванцев А. А.",
-    lecturerUrl: "https://www.hse.ru/org/persons/501143275",
+    lecturer: { name: "Белеванцев А. А.", url: "https://www.hse.ru/org/persons/501143275" },
     name: "Алгоритмы и алгоритмические языки",
     short: "АиАЯ",
     summary:
@@ -72,7 +68,20 @@ export const COURSES: readonly CourseInfo[] = [
     weekday: "Вторник",
     weekdayDative: "вторникам",
   },
+  {
+    id: "cpp",
+    name: "Основы программирования на C++",
+    short: "C++",
+    summary:
+      "Сборка программы и заголовочные файлы, функции, ссылки и константность; стандартная библиотека: контейнеры, итераторы, строки и потоки; классы, управление ресурсами, наследование и шаблоны.",
+    symbol: COURSE_SYMBOLS.namespace,
+    weekday: "Четверг",
+    weekdayDative: "четвергам",
+  },
 ];
 
 export const findCourse = (id: string | undefined): CourseInfo | undefined =>
   COURSES.find((course) => course.id === id);
+
+export const lecturerName = ({ lecturer }: CourseInfo): string =>
+  lecturer?.name ?? "Лектор уточняется";

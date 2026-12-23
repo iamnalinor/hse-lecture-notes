@@ -3,6 +3,7 @@ import {
   COURSES,
   type CourseSymbol,
   findCourse,
+  lecturerName,
 } from "../../src/domain/courses.ts";
 import {
   type OgImageId,
@@ -21,7 +22,7 @@ export type Card = {
 };
 
 const courseCard = (course: CourseInfo): Card => ({
-  note: `Лектор — ${course.lecturer}`,
+  note: course.lecturer === undefined ? lecturerName(course) : `Лектор — ${course.lecturer.name}`,
   symbol: course.symbol,
   title: course.name,
   titleSize: course.name.length > 25 ? 80 : 96,
