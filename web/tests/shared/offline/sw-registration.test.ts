@@ -76,6 +76,21 @@ class FakeContainer extends EventTarget {
   }
 }
 
+/** A first visit: no worker controls the page and the first one is being installed. */
+const setupFirstVisit = async (options: { readonly isControllerEarly: boolean }) => {
+  const container = new FakeContainer(null);
+  const first = new FakeWorker("installing");
+  container.registration.installing = first;
+  if (options.isControllerEarly) {
+    container.controller = first;
+  }
+  vi.stubGlobal("navigator", { onLine: true, serviceWorker: container });
+  const module = await import("#web/shared/offline/sw-registration.ts");
+  await module.registerServiceWorker();
+  const banner = renderHook(() => module.useHasUpdate());
+  return { container, first, hasBanner: (): boolean => banner.result.current };
+};
+
 const setup = async (options: { readonly isFresh: boolean; readonly waiting?: FakeWorker }) => {
   const container = new FakeContainer(new FakeWorker("activated", options.isFresh));
   container.registration.waiting = options.waiting ?? null;
@@ -106,6 +121,28 @@ describe("registerServiceWorker", () => {
 
   it("offers to reload when a new worker is already waiting", async () => {
     const { hasBanner } = await setup({ isFresh: false, waiting: new FakeWorker("installed") });
+    await settle();
+    expect(hasBanner()).toBe(true);
+  });
+
+  // WebKit exposes the first worker as the controller before `controllerchange`.
+  it.each([
+    { name: "before registration resolves", isControllerEarly: true },
+    { name: "while the worker is installed", isControllerEarly: false },
+  ])("offers no reload on a first visit when the controller appears $name", async (options) => {
+    const { container, first, hasBanner } = await setupFirstVisit(options);
+    container.controller = first;
+    first.becomes("installed");
+    await settle();
+    expect(hasBanner()).toBe(false);
+    first.becomes("activating");
+    container.switchTo(first);
+    await settle();
+    expect(hasBanner()).toBe(false);
+    // The next deploy is still announced.
+    const next = new FakeWorker("installing");
+    container.registration.startInstall(next);
+    next.becomes("installed");
     await settle();
     expect(hasBanner()).toBe(true);
   });

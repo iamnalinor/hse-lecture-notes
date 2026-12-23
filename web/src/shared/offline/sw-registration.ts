@@ -133,8 +133,10 @@ const onWaiting = async (worker: ServiceWorker): Promise<void> => {
 
 const watchInstalling = (worker: ServiceWorker): void => {
   worker.addEventListener("statechange", () => {
-    // Without a controller this is the first install, not an update.
-    if (worker.state === "installed" && navigator.serviceWorker.controller !== null) {
+    const { controller } = navigator.serviceWorker;
+    // Without a controller this is the first install, not an update. WebKit may already name the
+    // worker being installed as the controller; an update always starts under another worker.
+    if (controller !== null && controller !== worker && worker.state === "installed") {
       void onWaiting(worker);
     }
   });
@@ -178,8 +180,9 @@ const watchControllerChange = (): void => {
   let previous = navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener("controllerchange", () => {
     const { controller } = navigator.serviceWorker;
-    // From no controller to one is the first install claiming the page, not an update.
-    const isUpdate = previous !== null;
+    // From no controller to one is the first install claiming the page, not an update. WebKit may
+    // expose that controller before the event: then it was read as `previous` already.
+    const isUpdate = previous !== null && previous !== controller;
     const isAdopted = controller !== null && controller === store.adopting;
     previous = controller;
     // Under the new worker now, whoever switched it on.
