@@ -1,7 +1,7 @@
 import { type RefObject, useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 
-import { COURSES, lecturerName } from "#web/domain/courses.ts";
+import { COURSES } from "#web/domain/courses.ts";
 import { paths } from "#web/domain/paths.ts";
 
 const NAV_ITEM =
@@ -102,7 +102,7 @@ const CourseLinks = ({
             to={paths.course(course.id)}
           >
             <span className="text-subhead font-semibold text-ink">{course.name}</span>
-            <span className="text-caption text-muted">{lecturerName(course)}</span>
+            <span className="text-caption text-muted">{course.lecturer}</span>
           </Link>
         </li>
       );

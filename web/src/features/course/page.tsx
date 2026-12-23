@@ -1,6 +1,6 @@
 import { Link, useParams } from "react-router";
 
-import { type CourseInfo, lecturerName } from "#web/domain/courses.ts";
+import type { CourseInfo } from "#web/domain/courses.ts";
 
 import { useCourse } from "#web/api/use-course.ts";
 import { COURSE_DOC_BUTTONS } from "#web/domain/course-docs.ts";
@@ -35,13 +35,7 @@ export const Component = () => {
         </p>
         <div className="mt-5.5 flex flex-wrap gap-x-6.5 gap-y-1 text-subhead text-muted">
           <span>
-            {info.lecturer === undefined ? (
-              lecturerName(info)
-            ) : (
-              <>
-                Лектор <LecturerLink lecturer={info.lecturer} />
-              </>
-            )}
+            Лектор <LecturerLink info={info} />
           </span>
           <span>
             Лекции по <b className="font-semibold text-ink">{info.weekdayDative}</b>
@@ -88,10 +82,10 @@ function ContestsLink() {
 }
 
 /** The lecturer's name, linked to their profile on hse.ru. */
-function LecturerLink({ lecturer }: { readonly lecturer: NonNullable<CourseInfo["lecturer"]> }) {
+function LecturerLink({ info }: { readonly info: CourseInfo }) {
   return (
-    <a className={TEXT_LINK} href={lecturer.url} rel="noreferrer" target="_blank">
-      {lecturer.name}
+    <a className={TEXT_LINK} href={info.lecturerUrl} rel="noreferrer" target="_blank">
+      {info.lecturer}
     </a>
   );
 }

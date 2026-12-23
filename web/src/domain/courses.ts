@@ -14,8 +14,9 @@ export type CourseInfo = {
   readonly id: CourseId;
   readonly name: string;
   readonly short: string;
-  /** Absent until the lecturer of this year is confirmed; `url` is the profile on hse.ru. */
-  readonly lecturer?: { readonly name: string; readonly url: string };
+  readonly lecturer: string;
+  /** The lecturer's profile on hse.ru. */
+  readonly lecturerUrl: string;
   readonly weekday: string;
   readonly weekdayDative: string;
   /** TeX shown in the corner of the course card. */
@@ -26,7 +27,8 @@ export type CourseInfo = {
 export const COURSES: readonly CourseInfo[] = [
   {
     id: "algebra",
-    lecturer: { name: "Михайлец Е. В.", url: "https://www.hse.ru/org/persons/229698931" },
+    lecturer: "Михайлец Е. В.",
+    lecturerUrl: "https://www.hse.ru/org/persons/229698931",
     name: "Алгебра",
     short: "Алгебра",
     summary:
@@ -37,7 +39,8 @@ export const COURSES: readonly CourseInfo[] = [
   },
   {
     id: "calculus",
-    lecturer: { name: "Бельдиев И. С.", url: "https://www.hse.ru/org/persons/225516943" },
+    lecturer: "Бельдиев И. С.",
+    lecturerUrl: "https://www.hse.ru/org/persons/225516943",
     name: "Математический анализ",
     short: "Матан",
     summary:
@@ -48,7 +51,8 @@ export const COURSES: readonly CourseInfo[] = [
   },
   {
     id: "discrete",
-    lecturer: { name: "Дашков Е. В.", url: "https://www.hse.ru/org/persons/104695093" },
+    lecturer: "Дашков Е. В.",
+    lecturerUrl: "https://www.hse.ru/org/persons/104695093",
     name: "Дискретная математика",
     short: "Дискра",
     summary:
@@ -59,7 +63,8 @@ export const COURSES: readonly CourseInfo[] = [
   },
   {
     id: "aiya",
-    lecturer: { name: "Белеванцев А. А.", url: "https://www.hse.ru/org/persons/501143275" },
+    lecturer: "Белеванцев А. А.",
+    lecturerUrl: "https://www.hse.ru/org/persons/501143275",
     name: "Алгоритмы и алгоритмические языки",
     short: "АиАЯ",
     summary:
@@ -70,6 +75,8 @@ export const COURSES: readonly CourseInfo[] = [
   },
   {
     id: "cpp",
+    lecturer: "Шершаков С. А.",
+    lecturerUrl: "https://www.hse.ru/staff/sshershakov",
     name: "Основы программирования на C++",
     short: "C++",
     summary:
@@ -82,6 +89,3 @@ export const COURSES: readonly CourseInfo[] = [
 
 export const findCourse = (id: string | undefined): CourseInfo | undefined =>
   COURSES.find((course) => course.id === id);
-
-export const lecturerName = ({ lecturer }: CourseInfo): string =>
-  lecturer?.name ?? "Лектор уточняется";

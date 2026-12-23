@@ -201,7 +201,7 @@ describe("course page", () => {
     ).toStrictEqual([]);
   });
 
-  it("opens a course the build has no lectures for and does not name an unconfirmed lecturer", () => {
+  it("opens a course the build has no lectures for", () => {
     renderWithApp(
       <Routes>
         <Route element={<CoursePage />} path=":course" />
@@ -217,7 +217,6 @@ describe("course page", () => {
       },
     );
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("C++");
-    expect(screen.getByText("Лектор уточняется")).toBeInTheDocument();
   });
 
   it("drops the prep row when nothing is ahead", () => {
