@@ -13,7 +13,7 @@ title: "Теория: дискретная математика"
 - $\deg(p, n)$ — показатель простого $p$ в разложении $n$.
 - НОД и НОК — натуральные числа: $\gcd(0, 0) = 0$, $\operatorname{lcm}(0, a) = 0$; в формулах $\gcd$, $\operatorname{lcm}$.
 - $\varphi(m)$ считает взаимно простые с $m$ числа среди $0, 1, \dots, m - 1$; $a^{-1}$ и $a^{-k} = (a^{-1})^k$ по модулю $m$ — числа из $\{0, \dots, m - 1\}$, а не дроби.
-- Решение сравнения $ax \equiv c \pmod m$ — число из $\{0, \dots, m - 1\}$, решение системы — кортеж чисел из $\{0, \dots, \mu - 1\}$, $\mu$ — НОК модулей.
+- Решение сравнения $ax \equiv c \pmod m$ — число из $\{0, \dots, m - 1\}$, решение системы с одним неизвестным — число из $\{0, \dots, \mu - 1\}$, с несколькими — кортеж таких чисел; $\mu$ — НОК модулей.
 - Композиция отношений читается справа налево: в $Q \circ P$ первым действует $P$.
 - Функция $f\colon A \to B$ отождествляется со своим графиком $f \subseteq A \times B$; сюръективность понимается «для $B$». Для отношения $R \subseteq A \times B$ «тотально» значит «тотально для $A$», «сюръективно» — «сюръективно для $B$».
 - Жирное $\mathbf{n}$ — множество $\{0, 1, \dots, n - 1\}$, обычное $n$ — число; $\mathbf{2}^X$ — функции из $X$ в $\{0, 1\}$. Мощность $|A|$ определена только для конечных множеств.
@@ -616,7 +616,7 @@ $$x = a_1 M_1 y_1 + \dots + a_n M_n y_n$$
 Если $\gcd(m_1, m_2) = 1$ и у $P(x) \equiv 0$ есть $N_1$ решений по модулю $m_1$ и $N_2$ по модулю $m_2$, то по модулю $m_1 m_2$ у него ровно $N_1 N_2$ решений.
 :::
 
-# 13. Множества и булеан
+# 13. Множества, включение, равенство
 
 ::: {.axiom ref="ax:lec13:foundation"}
 Нет бесконечных цепочек $x_0 \ni x_1 \ni x_2 \ni \dots$
@@ -667,7 +667,7 @@ $a \notin a$ для любого $a$.
 :::
 
 ::: {.axiom ref="ax:lec13:listing"}
-Существует $\{a_1, \dots, a_n\}$: $x \in \{a_1, \dots, a_n\} \iff x = a_1 \vee \ldots \vee x = a_n$. Двух элементов запись $\{a, b\}$ не гарантирует: $\{a, b\} = \{a\} \iff a = b$.
+Для любого $n \ge 1$ и любых множеств $a_1, \dots, a_n$ существует множество $\{a_1, \dots, a_n\}$: $x \in \{a_1, \dots, a_n\} \iff x = a_1 \vee \ldots \vee x = a_n$. Двух элементов запись $\{a, b\}$ не гарантирует: $\{a, b\} = \{a\} \iff a = b$.
 :::
 
 ::: {.definition ref="def:lec13:singleton"}
@@ -709,23 +709,23 @@ $\neg\forall x \in A\ \varphi \equiv \exists x \in A\ \neg\varphi$, $\neg\exists
 *Идея:* отрицание кванторов и $\neg(P \to Q) \equiv P \wedge \neg Q$.
 :::
 
-::: {.lemma ref="lem:lec13:russell" status="на лекции не доказывалось"}
+# 14. Парадокс Рассела, булеан, алгебра множеств
+
+::: {.lemma ref="lem:lec14:russell" status="на лекции не доказывалось"}
 Нет $R$ с $\forall x\, (x \in R \iff x \notin x)$.
 
 *Идея:* подставить $x := R$.
 :::
 
-::: {.corollary ref="cor:lec13:no-universal" status="на лекции не доказывалось"}
+::: {.corollary ref="cor:lec14:no-universal" status="на лекции не доказывалось"}
 $\{x \in A \mid x \notin x\} \notin A$; множества всех множеств нет.
 
 *Идея:* рассуждение Рассела внутри $A$.
 :::
 
-::: {.axiom ref="ax:lec13:powerset"}
-Существует $\mathcal{P}(A)$: $x \in \mathcal{P}(A) \iff x \subseteq A$.
+::: {.axiom ref="ax:lec14:powerset"}
+Существует $\mathcal{P}(A)$ (булеан, множество-степень): $x \in \mathcal{P}(A) \iff x \subseteq A$. Всегда $\varnothing, A \in \mathcal{P}(A)$.
 :::
-
-# 14. Алгебра множеств
 
 ::: {.axiom ref="ax:lec14:union"}
 Существует $\bigcup A$: $x \in \bigcup A \iff \exists \alpha\, (x \in \alpha \wedge \alpha \in A)$.
@@ -742,10 +742,10 @@ $\{x \in A \mid x \notin x\} \notin A$; множества всех множес
 - $A \cap B = \{x \in A \mid x \in B\}$;
 - $A \setminus B = \{x \in A \mid x \notin B\}$.
 
-**Непересекающиеся** множества — $A \cap B = \varnothing$.
+Множества $A$ и $B$ **пересекаются**, если $A \cap B \ne \varnothing$.
 :::
 
-::: {.lemma ref="lem:lec14:basic-incl"}
+::: {.lemma ref="lem:lec14:basic-incl" status="на лекции не доказывалось"}
 - $A \cap B \subseteq A \subseteq A \cup B$;
 - $A \cap B \subseteq B \subseteq A \cup B$;
 - $A \setminus B \subseteq A$ и $(A \setminus B) \cap B = \varnothing$.
@@ -754,30 +754,36 @@ $\{x \in A \mid x \notin x\} \notin A$; множества всех множес
 :::
 
 ::: {.lemma ref="lem:lec14:subset-equiv"}
-Следующие условия равносильны:
+Для любых множеств $A$ и $B$ равносильны условия:
 
-- $A \subseteq B$;
-- $A \cap B = A$;
-- $A \cup B = B$;
-- $A \setminus B = \varnothing$ (для $A, B \subseteq U$);
-- $\bar B \subseteq \bar A$ (для $A, B \subseteq U$).
+1. $A \subseteq B$;
+2. $A \cap B = A$;
+3. $A \cup B = B$.
 
-*Идея:* доказательство по кругу; две последние формы — через тождества алгебры множеств.
+*Идея:* доказать по кругу: из (1) следует (2), из (2) — (3), из (3) — (1).
 :::
 
 ::: {.definition ref="def:lec14:complement"}
-**Дополнение**: $\bar A = U \setminus A$ для $A \subseteq U$; $A \setminus B = A \cap \bar B$.
+**Дополнение**: $\bar A = U \setminus A$ для $A \subseteq U$.
 :::
 
-::: {.theorem ref="thm:lec14:identities"}
-1. Коммутативность.
-2. Ассоциативность.
-3. Идемпотентность.
-4. Поглощение.
-5. $\bar{\bar A} = A$.
-6. Две дистрибутивности.
-7. Законы де Моргана.
-8. Свойства $\varnothing$ и $U$.
+::: {.lemma ref="lem:lec14:diff-complement"}
+$A \setminus B = A \cap \bar B$ для любых $A, B \subseteq U$.
+
+*Идея:* из $x \in A$ следует $x \in U$, поэтому условие $x \notin B$ можно заменить на $x \in \bar B$.
+:::
+
+::: {.theorem ref="thm:lec14:identities" status="набросок доказательства"}
+Для любого множества $U$ и любых $A, B, C \subseteq U$:
+
+1. Идемпотентность: $A \cap A = A \cup A = A$.
+2. Коммутативность $\cap$ и $\cup$.
+3. Ассоциативность $\cap$ и $\cup$.
+4. Поглощение: $A \cap (A \cup B) = A$, $A \cup (A \cap B) = A$.
+5. Дистрибутивность: $A \cap (B \cup C) = (A \cap B) \cup (A \cap C)$, $A \cup (B \cap C) = (A \cup B) \cap (A \cup C)$.
+6. $\bar{\bar A} = A$.
+7. Законы де Моргана: $\overline{A \cap B} = \bar A \cup \bar B$, $\overline{A \cup B} = \bar A \cap \bar B$.
+8. $A \cap \varnothing = \varnothing$, $A \cup \varnothing = A$, $A \cap U = A$, $A \cup U = U$, $\bar\varnothing = U$, $\bar U = \varnothing$.
 9. $A \cap \bar A = \varnothing$, $A \cup \bar A = U$.
 
 Де Морган для разности (без универсума):
@@ -788,7 +794,7 @@ $\{x \in A \mid x \notin x\} \notin A$; множества всех множес
 *Идея:* поэлементный перевод в логические эквивалентности; на практике — таблица принадлежности из $2^k$ строк.
 :::
 
-# 15. Пары и декартово произведение
+# 15. Пары, кортежи, декартово произведение
 
 ::: {.definition ref="def:lec15:pair"}
 **Упорядоченная пара**: $(a, b) = \{\{a\}, \{a, b\}\}$ (по Куратовскому); $(a, a) = \{\{a\}\}$. Компоненты восстанавливаются: $\bigcup (a, b) = \{a, b\}$, $\bigcap (a, b) = \{a\}$.
@@ -800,15 +806,54 @@ $(a, b) = (c, d) \iff a = c \wedge b = d$.
 *Идея:* из $\{a\} \in (c, d)$ получить $a = c$, затем разобрать $\{a, b\} = \{c\}$ и $\{a, b\} = \{c, d\}$.
 :::
 
-::: {.corollary ref="cor:lec15:pair-swap"}
+::: {.corollary ref="cor:lec15:pair-swap" status="на лекции не доказывалось"}
 $(a, b) = (b, a) \iff a = b$.
+:::
+
+::: {.lemma ref="lem:lec15:pair-pp"}
+Если $a, b \in X$, то $(a, b) \in \mathcal{P}(\mathcal{P}(X))$.
+
+*Идея:* $\{a\}$ и $\{a, b\}$ — элементы $\mathcal{P}(X)$.
 :::
 
 ::: {.definition ref="def:lec15:product"}
 **Декартово произведение**:
 $$A \times B = \{z \in \mathcal{P}(\mathcal{P}(A \cup B)) \mid \exists a \in A\ \exists b \in B\ z = (a, b)\}.$$
+:::
 
-$A_1 \times \ldots \times A_n$ — скобки слева.
+::: {.lemma ref="lem:lec15:product-elements"}
+$z \in A \times B \iff \exists x\, \exists y\, (z = (x, y) \wedge x \in A \wedge y \in B)$.
+
+*Идея:* если $x \in A$ и $y \in B$, то $(x, y) \in \mathcal{P}(\mathcal{P}(A \cup B))$.
+:::
+
+::: {.lemma ref="lem:lec15:product-coord"}
+$(u, v) \in A \times B \iff u \in A \wedge v \in B$.
+
+*Идея:* критерий равенства пар.
+:::
+
+::: {.definition ref="def:lec15:tuple"}
+**Кортеж** ($n$-ка) длины $n \ge 2$: $(a_1, \dots, a_n, a_{n+1}) = ((a_1, \dots, a_n), a_{n+1})$, начиная с пары $(a_1, a_2)$.
+:::
+
+::: {.lemma ref="lem:lec15:tuple" status="набросок доказательства"}
+Для любого $n \ge 2$: $(a_1, \dots, a_n) = (b_1, \dots, b_n)$ тогда и только тогда, когда $a_i = b_i$ при всех $1 \le i \le n$.
+
+*Идея:* индукция по $n$ и критерий равенства пар.
+:::
+
+::: {.definition ref="def:lec15:product-n"}
+**Произведение нескольких множеств** при $n \ge 2$: $A_1 \times \ldots \times A_n \times A_{n+1} = (A_1 \times \ldots \times A_n) \times A_{n+1}$, скобки слева.
+:::
+
+::: {.lemma ref="lem:lec15:product-n" status="набросок доказательства"}
+Для любого $n \ge 2$:
+
+1. $z \in A_1 \times \ldots \times A_n$ тогда и только тогда, когда $z = (x_1, \dots, x_n)$ для некоторых $x_1 \in A_1, \dots, x_n \in A_n$.
+2. $(b_1, \dots, b_n) \in A_1 \times \ldots \times A_n \iff b_i \in A_i$ при всех $i$.
+
+*Идея:* индукция по $n$; второй пункт — из первого и критерия равенства кортежей.
 :::
 
 ::: {.definition ref="def:lec15:power"}
@@ -816,19 +861,8 @@ $A_1 \times \ldots \times A_n$ — скобки слева.
 
 - $A^0 = \{\varnothing\}$;
 - $A^1 = A$;
-- $A^n = A \times \ldots \times A$ при $n \ge 2$.
-
-$A^{n+1} = A^n \times A$ только при $n \ge 1$. Так, $\R^3 = \R^2 \times \R$ и $(x, y, z) = ((x, y), z)$, но $\R \times \R^2 \ne \R^3$.
-:::
-
-::: {.definition ref="def:lec15:tuple"}
-**Кортеж**: $(a_1, \dots, a_n) = ((\dots(a_1, a_2), \dots), a_n)$ при $n \ge 2$.
-:::
-
-::: {.lemma ref="lem:lec15:tuple"}
-$(a_1, \dots, a_n) = (b_1, \dots, b_n) \iff \forall i\ a_i = b_i$.
-
-*Идея:* критерий равенства пар $n - 1$ раз.
+- $A^{n+1} = A^n \times A$ при $n \ge 1$ (при $n = 0$ неверно).
+Так, $\R^3 = \R^2 \times \R$ и $(x, y, z) = ((x, y), z)$, но $\R \times \R^2 \ne \R^3$.
 :::
 
 # 16. Бинарные отношения

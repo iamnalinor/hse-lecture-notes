@@ -3,15 +3,17 @@ course: discrete
 lecture: 15
 date: 2026-12-18
 title: Упорядоченные пары. Декартово произведение
+synced: [lecture]
 ---
 
 # Контекст
 
-В конспекте 14 из объединения и выделения построены операции над множествами, а их свойства собраны в тождества алгебры множеств (теорема [-@thm:lec14:identities]). Все построенные до сих пор множества не помнят порядка элементов: $\{a, b\} = \{b, a\}$ (пример [-@ex:lec13:repeat]). А для точки плоскости, решения системы с двумя неизвестными или пары «делитель — делимое» порядок важен: $(1, 2) \ne (2, 1)$, и в лекции 12 решение системы сравнений уже было кортежем чисел. Эта лекция строит упорядоченную пару из одних множеств, а из пар — декартово произведение, декартовы степени и кортежи; это строительный материал для следующей лекции, где бинарное отношение будет подмножеством $A \times B$, а затем и функция — отношением особого вида.
+В лекции 14 из объединения и выделения построены операции над множествами, а их свойства собраны в тождества алгебры множеств (теорема [-@thm:lec14:identities]). Все построенные до сих пор множества не помнят порядка элементов: $\{a, b\} = \{b, a\}$ (пример [-@ex:lec13:repeat]). А для точки плоскости, решения системы с двумя неизвестными или пары «делитель — делимое» порядок важен: $(1, 2) \ne (2, 1)$, и в лекции 12 решение системы сравнений уже было кортежем чисел. Эта лекция строит упорядоченную пару из одних множеств, а из пар — декартово произведение, кортежи и декартовы степени; это строительный материал для следующей лекции, где бинарное отношение будет подмножеством $A \times B$, а затем и функция — отношением особого вида.
 
 # После прочтения ты сможешь
 
 - проверять, равны ли две упорядоченные пары, записывать пару как множество, построенное из её компонент, и восстанавливать компоненты по такому множеству;
+- сравнивать кортежи покомпонентно, выписывать элементы произведения нескольких множеств и различать расстановки скобок;
 - описывать фигуру на плоскости, заданную операциями над произведениями подмножеств прямой;
 - доказывать и опровергать тождества с $\times$, $\cup$, $\cap$, $\setminus$, не забывая о случае пустого множителя;
 - решать задачи «может ли быть …» про пары, где пара — обычное множество, которое может быть и элементом, и подмножеством.
@@ -75,9 +77,17 @@ $$(\varnothing, \{\{\varnothing\}\}) = \{\{\varnothing\}, \{\varnothing, \{\{\va
 Это понадобится в лекции 16: по множеству пар $R$ множество всех компонент — это $\bigcup\bigcup R$.
 :::
 
-::: {.remark #rem:lec15:pair-pp}
-Если $a, b \in X$, то $(a, b) \in \mathcal{P}(\mathcal{P}(X))$. Действительно, $\{a\}$ и $\{a, b\}$ — подмножества $X$, то есть элементы $\mathcal{P}(X)$, поэтому $(a, b) = \{\{a\}, \{a, b\}\} \subseteq \mathcal{P}(X)$. Это понадобится, чтобы получить множество всех пар аксиомой выделения.
+Чтобы получить множество всех пар аксиомой выделения, нужно объемлющее множество, в котором все эти пары лежат.
+
+::: {.lemma #lem:lec15:pair-pp title="где лежит пара"}
+Если $a, b \in X$, то $(a, b) \in \mathcal{P}(\mathcal{P}(X))$.
 :::
+
+::: proof
+Из $a, b \in X$ следует $\{a\} \subseteq X$ и $\{a, b\} \subseteq X$, то есть $\{a\}, \{a, b\} \in \mathcal{P}(X)$. Поэтому $(a, b) = \{\{a\}, \{a, b\}\} \subseteq \mathcal{P}(X)$, а это и значит $(a, b) \in \mathcal{P}(\mathcal{P}(X))$.
+:::
+
+Например, при $X = \{1, 2\}$ пара $(1, 2) = \{\{1\}, \{1, 2\}\}$ состоит из двух элементов множества $\mathcal{P}(X) = \{\varnothing, \{1\}, \{2\}, \{1, 2\}\}$.
 
 ## Декартово произведение {#sec:lec15:product}
 
@@ -86,15 +96,34 @@ $$(\varnothing, \{\{\varnothing\}\}) = \{\{\varnothing\}, \{\varnothing, \{\{\va
 $$A \times B := \{z \in \mathcal{P}(\mathcal{P}(A \cup B)) \mid \exists a \in A\ \exists b \in B\ z = (a, b)\}.$$
 :::
 
-Множество существует по аксиоме выделения; объемлющее множество $\mathcal{P}(\mathcal{P}(A \cup B))$ требуется аксиомой, но в остальном о нём можно забыть: для каждого $z$
-$$z \in A \times B \iff \exists a \in A\ \exists b \in B\ z = (a, b).$$
-В самом деле, если $z = (a, b)$ с $a \in A$, $b \in B$, то $a, b \in A \cup B$, и по замечанию [-@rem:lec15:pair-pp] $z \in \mathcal{P}(\mathcal{P}(A \cup B))$. Отсюда менее точная, но удобная запись $A \times B = \{(a, b) \mid a \in A,\ b \in B\}$. Если $A$ и $B$ — подмножества прямой, $A \times B$ изображается частью плоскости (рис. [-@fig:lec15:product]).
+Множество существует по аксиоме выделения (аксиома [-@ax:lec13:specification]). Объемлющее множество $\mathcal{P}(\mathcal{P}(A \cup B))$ требуется аксиомой, но дальше о нём можно забыть.
 
-::: {.remark #rem:lec15:product-coord}
-Если $(x, y) \in A \times B$, то $x \in A$ и $y \in B$ (и обратно). Действительно, по определению $(x, y) = (a, b)$ для некоторых $a \in A$, $b \in B$, и по лемме [-@lem:lec15:pair] $x = a$, $y = b$.
-
-Это следствие критерия равенства пар, а не мелочь: «сумма» $A + B := \{a + b \mid a \in A,\ b \in B\}$ числовых множеств этим свойством не обладает — $2 + 3 = 4 + 1 \in \{1, 4, 0\} + \{5, 1\}$, хотя $2 \notin \{1, 4, 0\}$ и $3 \notin \{5, 1\}$.
+::: {.lemma #lem:lec15:product-elements title="элементы произведения"}
+Для каждого $z$
+$$z \in A \times B \iff \exists x\, \exists y\, (z = (x, y) \wedge x \in A \wedge y \in B).$$
 :::
+
+::: proof
+«$\Rightarrow$» — по определению $A \times B$.
+
+«$\Leftarrow$»: пусть $z = (x, y)$, $x \in A$, $y \in B$. Нужно проверить только, что $z \in \mathcal{P}(\mathcal{P}(A \cup B))$. Так как $x, y \in A \cup B$, это следует из леммы [-@lem:lec15:pair-pp] при $X = A \cup B$.
+:::
+
+Отсюда менее точная, но удобная запись $A \times B = \{(a, b) \mid a \in A,\ b \in B\}$. Если $A$ и $B$ — подмножества прямой, $A \times B$ изображается частью плоскости (рис. [-@fig:lec15:product-union]).
+
+::: {.lemma #lem:lec15:product-coord title="компоненты пары из произведения"}
+$(u, v) \in A \times B \iff u \in A \wedge v \in B$.
+:::
+
+::: proof
+«$\Rightarrow$»: по лемме [-@lem:lec15:product-elements] $(u, v) = (x, y)$ для некоторых $x \in A$, $y \in B$. По критерию равенства пар (лемма [-@lem:lec15:pair]) $u = x$ и $v = y$, поэтому $u \in A$ и $v \in B$.
+
+«$\Leftarrow$» — лемма [-@lem:lec15:product-elements] при $x = u$, $y = v$.
+:::
+
+Например, $(1, 3) \notin \{1, 2\} \times \{1, 2\}$, так как $3 \notin \{1, 2\}$.
+
+Импликация «$\Rightarrow$» держится на критерии равенства пар. «Сумма» $A + B := \{a + b \mid a \in A,\ b \in B\}$ числовых множеств таким свойством не обладает: $2 + 3 = 4 + 1 \in \{1, 4, 0\} + \{5, 1\}$, хотя $2 \notin \{1, 4, 0\}$ и $3 \notin \{5, 1\}$.
 
 ::: {.example #ex:lec15:product-empty}
 $A \times \varnothing = \varnothing$ для любого $A$: если $z \in A \times \varnothing$, то $z = (a, b)$ и $b \in \varnothing$ для некоторых $a$, $b$, что невозможно. Так же $\varnothing \times A = \varnothing$.
@@ -107,22 +136,50 @@ $A \times B$ не обязано равняться $B \times A$. Для $A = \{
 ::: {.example #ex:lec15:finite-product}
 $\{1, 2, 3\} \times \{1, 2\} = \{(1, 1), (1, 2), (2, 1), (2, 2), (3, 1), (3, 2)\}$ — шесть пар; удобно представлять их точками сетки: первая компонента — по горизонтали, вторая — по вертикали (рис. [-@fig:lec15:examples], слева). Каждый из трех столбцов сетки содержит две точки, поэтому у произведения конечных множеств из $m$ и $n$ элементов ровно $mn$ элементов — отсюда и название «произведение». Строго это докажем в лекции о подсчете.
 
-Произведение $\{1, 2\} \times \{1, 2, 3\}$ — тоже шесть пар, но другое множество: $(1, 3)$ лежит в нём и не лежит в первом, так как $3 \notin \{1, 2\}$ (замечание [-@rem:lec15:product-coord]).
+Произведение $\{1, 2\} \times \{1, 2, 3\}$ — тоже шесть пар, но другое множество: $(1, 3)$ лежит в нём и не лежит в первом, так как $3 \notin \{1, 2\}$ (лемма [-@lem:lec15:product-coord]).
 :::
 
-Произведение и не ассоциативно: элементы $A \times (B \times C)$ — пары $(a, (b, c))$, а элементы $(A \times B) \times C$ — пары $((a, b), c)$.
+::: {.example #ex:lec15:product-union}
+Для любых $A$, $B$, $C$: $(A \cup B) \times C = (A \times C) \cup (B \times C)$.
 
-Пример: при $A = B = C = \{\varnothing\}$ первое множество — $\{(\varnothing, (\varnothing, \varnothing))\}$, второе — $\{((\varnothing, \varnothing), \varnothing)\}$, а пары $(\varnothing, (\varnothing, \varnothing))$ и $((\varnothing, \varnothing), \varnothing)$ различны по лемме [-@lem:lec15:pair]: их первые компоненты $\varnothing$ и $(\varnothing, \varnothing) = \{\{\varnothing\}\}$ не равны.
+*Решение.* Для каждого $z$ по лемме [-@lem:lec15:product-elements]
+$$\begin{aligned}
+z \in (A \cup B) \times C
+&\iff \exists x\, \exists y\, \bigl(z = (x, y) \wedge x \in A \cup B \wedge y \in C\bigr)\\
+&\iff \exists x\, \exists y\, \bigl(z = (x, y) \wedge (x \in A \vee x \in B) \wedge y \in C\bigr)\\
+&\iff \exists x\, \exists y\, \bigl((z = (x, y) \wedge x \in A \wedge y \in C)\\
+&\qquad\qquad\quad {}\vee (z = (x, y) \wedge x \in B \wedge y \in C)\bigr)\\
+&\iff \exists x\, \exists y\, (z = (x, y) \wedge x \in A \wedge y \in C)\\
+&\qquad {}\vee \exists x\, \exists y\, (z = (x, y) \wedge x \in B \wedge y \in C)\\
+&\iff z \in A \times C \vee z \in B \times C\\
+&\iff z \in (A \times C) \cup (B \times C).
+\end{aligned}$$
 
-Совпадают обе расстановки скобок, например, когда один из множителей пуст: тогда обе части равны $\varnothing$.
+В третьей строке использована дистрибутивность $\wedge$ относительно $\vee$, в четвертой $\exists$ переставлен с $\vee$ (замечание [-@rem:lec02:distribute]). Для отрезков на прямой это два прямоугольника в одном ряду (рис. [-@fig:lec15:product-union]).
+:::
 
-Тем не менее скобки в произведениях опускают, договорившись расставлять их слева направо:
-$$A_1 \times A_2 \times A_3 \times \ldots \times A_n := (\dots((A_1 \times A_2) \times A_3) \times \ldots) \times A_n.$$
+```{.tikz #fig:lec15:product-union caption="Множество $(A \cup B) \times C$ для отрезков $A$, $B$ на оси $x$ и $C$ на оси $y$ состоит из двух прямоугольников: $A \times C$ и $B \times C$"}
+\begin{tikzpicture}[x=0.95cm, y=0.8cm]
+  \draw[-{Stealth}] (-0.3,0) -- (6.2,0) node[right] {$x$};
+  \draw[-{Stealth}] (0,-0.3) -- (0,3.2) node[above] {$y$};
+  \fill[nbblue!35] (1,1) rectangle (2.5,2.4);
+  \fill[nbred!30] (3.5,1) rectangle (5.5,2.4);
+  \draw[thick] (1,1) rectangle (2.5,2.4); \draw[thick] (3.5,1) rectangle (5.5,2.4);
+  \node[font=\small] at (1.75,1.7) {$A \times C$};
+  \node[font=\small] at (4.5,1.7) {$B \times C$};
+  \draw[aux] (1,0) -- (1,1); \draw[aux] (2.5,0) -- (2.5,1); \draw[aux] (3.5,0) -- (3.5,1); \draw[aux] (5.5,0) -- (5.5,1);
+  \draw[aux] (0,1) -- (1,1); \draw[aux] (0,2.4) -- (1,2.4);
+  \draw[aux] (2.5,1) -- (3.5,1); \draw[aux] (2.5,2.4) -- (3.5,2.4);
+  \draw[very thick, nbblue] (1,0) -- (2.5,0) node[midway, below] {$A$};
+  \draw[very thick, nbred] (3.5,0) -- (5.5,0) node[midway, below] {$B$};
+  \draw[very thick, nbgreen] (0,1) -- (0,2.4) node[midway, left] {$C$};
+\end{tikzpicture}
+```
 
 ::: {.example #ex:lec15:product-cap}
 Для любых $A$, $B$, $C$, $D$: $(A \times B) \cap (C \times D) = (A \cap C) \times (B \cap D)$.
 
-*Решение.* «$\subseteq$»: пусть $z \in (A \times B) \cap (C \times D)$. Из $z \in A \times B$ получаем $z = (a, b)$ с $a \in A$, $b \in B$. Из $(a, b) \in C \times D$ по замечанию [-@rem:lec15:product-coord] $a \in C$, $b \in D$. Итак, $a \in A \cap C$, $b \in B \cap D$, и $z = (a, b) \in (A \cap C) \times (B \cap D)$.
+*Решение.* «$\subseteq$»: пусть $z \in (A \times B) \cap (C \times D)$. Из $z \in A \times B$ получаем $z = (a, b)$ с $a \in A$, $b \in B$. Из $(a, b) \in C \times D$ по лемме [-@lem:lec15:product-coord] $a \in C$, $b \in D$. Итак, $a \in A \cap C$, $b \in B \cap D$, и $z = (a, b) \in (A \cap C) \times (B \cap D)$.
 
 «$\supseteq$»: если $z = (x, y)$ с $x \in A \cap C$, $y \in B \cap D$, то $x \in A$, $y \in B$ дают $z \in A \times B$, а $x \in C$, $y \in D$ — $z \in C \times D$.
 
@@ -130,7 +187,7 @@ $$A_1 \times A_2 \times A_3 \times \ldots \times A_n := (\dots((A_1 \times A_2) 
 :::
 
 ```{.tikz #fig:lec15:product caption="Произведения отрезков на плоскости: $A \times B$ и $C \times D$ закрашены; $(A \cup C) \times (B \cup D)$ содержит еще два пунктирных квадрата, поэтому оно больше $(A \times B) \cup (C \times D)$"}
-\begin{tikzpicture}[x=0.85cm, y=0.8cm]
+\begin{tikzpicture}[x=1.05cm, y=1.05cm]
   \draw[-{Stealth}] (-0.3,0) -- (5.2,0) node[right] {$x$};
   \draw[-{Stealth}] (0,-0.3) -- (0,4.2) node[above] {$y$};
   \fill[nbblue!35] (1,1) rectangle (2,2);
@@ -155,13 +212,13 @@ $$A_1 \times A_2 \times A_3 \times \ldots \times A_n := (\dots((A_1 \times A_2) 
 
 Конечный пример: $A = B = \{1\}$, $C = D = \{2\}$ — пара $(1, 2)$ справа есть, слева нет. Верно только включение «$\subseteq$».
 
-А вот дистрибутивность по одному множителю верна: $(A \cup B) \times C = (A \times C) \cup (B \times C)$ (задача [-@prob:lec15:product-union]).
+Если второй множитель у произведений общий, равенство верно (пример [-@ex:lec15:product-union]).
 :::
 
 ::: {.example #ex:lec15:cancel}
 Пусть $C \ne \varnothing$. Тогда $A \times C \subseteq B \times C \iff A \subseteq B$.
 
-*Решение.* «$\Rightarrow$»: пусть $A \times C \subseteq B \times C$ и $a \in A$. *Здесь нужна непустота:* так как $C \ne \varnothing$, есть $c_0 \in C$. Тогда $(a, c_0) \in A \times C \subseteq B \times C$, и по замечанию [-@rem:lec15:product-coord] $a \in B$.
+*Решение.* «$\Rightarrow$»: пусть $A \times C \subseteq B \times C$ и $a \in A$. *Здесь нужна непустота:* так как $C \ne \varnothing$, есть $c_0 \in C$. Тогда $(a, c_0) \in A \times C \subseteq B \times C$, и по лемме [-@lem:lec15:product-coord] $a \in B$.
 
 «$\Leftarrow$»: если $A \subseteq B$, то по лемме [-@lem:lec14:subset-equiv] $A = A \cap B$, и по примеру [-@ex:lec15:product-cap]
 $$A \times C = (A \cap B) \times (C \cap C) = (A \times C) \cap (B \times C) \subseteq B \times C.$$
@@ -171,18 +228,82 @@ $$A \times C = (A \cap B) \times (C \cap C) = (A \times C) \cap (B \times C) \su
 Без условия $C \ne \varnothing$ первая импликация неверна: $\R \times \varnothing = \varnothing = \N \times \varnothing$ (пример [-@ex:lec15:product-empty]), но $\R \not\subseteq \N$. На пустое множество, как и на ноль в равенстве $a \cdot 0 = b \cdot 0$, «сокращать» нельзя.
 :::
 
-## Декартова степень и кортежи {#sec:lec15:power}
+## Кортежи {#sec:lec15:tuples}
+
+Точка пространства задается тремя числами, решение системы с $k$ неизвестными — $k$ числами. Новой конструкции для таких наборов не нужно: тройка — это пара, первая компонента которой сама пара.
+
+::: {.definition #def:lec15:tuple title="кортеж"}
+Пусть $n \ge 2$. *Кортеж* (упорядоченная $n$-ка, набор длины $n$, $n$-tuple) из множеств $a_1, \dots, a_n$ при $n = 2$ — это пара $(a_1, a_2)$, а дальше
+$$(a_1, \dots, a_n, a_{n+1}) := ((a_1, \dots, a_n), a_{n+1}).$$
+Множества $a_i$ называются *компонентами* (координатами) кортежа.
+:::
+
+Например, $(a, b, c) = ((a, b), c)$ и $(a, b, c, d) = ((a, b, c), d) = (((a, b), c), d)$.
+
+::: {.lemma #lem:lec15:tuple title="критерий равенства кортежей"}
+Для любого $n \ge 2$: $(a_1, \dots, a_n) = (b_1, \dots, b_n) \iff a_i = b_i$ при всех $i \in \{1, \dots, n\}$.
+:::
+
+::: proof
+Индукция по $n$. *База* $n = 2$ — критерий равенства пар (лемма [-@lem:lec15:pair]).
+
+*Переход* от $n$ к $n + 1$. По определению кортежа и лемме [-@lem:lec15:pair]
+$$\begin{aligned}
+&(a_1, \dots, a_{n+1}) = (b_1, \dots, b_{n+1})\\
+&\quad \iff ((a_1, \dots, a_n), a_{n+1}) = ((b_1, \dots, b_n), b_{n+1})\\
+&\quad \iff (a_1, \dots, a_n) = (b_1, \dots, b_n) \wedge a_{n+1} = b_{n+1}.
+\end{aligned}$$
+По предположению индукции первое равенство справа равносильно $a_i = b_i$ при всех $i \le n$.
+:::
+
+При $n = 3$ это два шага: из $(a_1, a_2, a_3) = (b_1, b_2, b_3)$ получаем $(a_1, a_2) = (b_1, b_2)$ и $a_3 = b_3$, а из первого равенства — $a_1 = b_1$ и $a_2 = b_2$.
+
+Произведение нескольких множеств должно состоять из кортежей, поэтому скобки в нём тоже ставим слева.
+
+::: {.definition #def:lec15:product-n title="произведение нескольких множеств"}
+Для $n \ge 2$
+$$A_1 \times \ldots \times A_n \times A_{n+1} := (A_1 \times \ldots \times A_n) \times A_{n+1}.$$
+:::
+
+Например, $A_1 \times A_2 \times A_3 = (A_1 \times A_2) \times A_3$. Договоренность нужна, потому что произведение не ассоциативно: элементы $(A \times B) \times C$ — пары $((a, b), c)$, а элементы $A \times (B \times C)$ — пары $(a, (b, c))$.
+
+При $A = B = C = \{\varnothing\}$ первое множество — $\{((\varnothing, \varnothing), \varnothing)\}$, второе — $\{(\varnothing, (\varnothing, \varnothing))\}$, а эти пары различны по лемме [-@lem:lec15:pair]: их первые компоненты $(\varnothing, \varnothing) = \{\{\varnothing\}\}$ и $\varnothing$ не равны.
+
+Совпадают обе расстановки скобок, например, когда один из множителей пуст: тогда обе части равны $\varnothing$.
+
+::: {.lemma #lem:lec15:product-n title="элементы произведения нескольких множеств"}
+Для любого $n \ge 2$ и любых $A_1, \dots, A_n$:
+
+1. $z \in A_1 \times \ldots \times A_n$ тогда и только тогда, когда $z = (x_1, \dots, x_n)$ для некоторых $x_1 \in A_1, \dots, x_n \in A_n$;
+2. $(b_1, \dots, b_n) \in A_1 \times \ldots \times A_n \iff b_1 \in A_1 \wedge \ldots \wedge b_n \in A_n$.
+:::
+
+::: proof
+*Пункт 1.* Индукция по $n$. База $n = 2$ — лемма [-@lem:lec15:product-elements].
+
+Переход от $n$ к $n + 1$. По той же лемме $z \in (A_1 \times \ldots \times A_n) \times A_{n+1}$ равносильно тому, что $z = (u, x_{n+1})$ для некоторых $u \in A_1 \times \ldots \times A_n$ и $x_{n+1} \in A_{n+1}$. По предположению индукции такие $u$ — это в точности кортежи $(x_1, \dots, x_n)$ с $x_i \in A_i$, а $((x_1, \dots, x_n), x_{n+1}) = (x_1, \dots, x_{n+1})$ по определению.
+
+*Пункт 2.* «$\Rightarrow$»: по пункту 1 $(b_1, \dots, b_n) = (x_1, \dots, x_n)$ с $x_i \in A_i$, и по критерию равенства кортежей (лемма [-@lem:lec15:tuple]) $b_i = x_i \in A_i$. «$\Leftarrow$» — пункт 1 при $x_i = b_i$.
+:::
+
+Например, $\{1\} \times \{2, 3\} \times \{4\} = \{(1, 2, 4), (1, 3, 4)\}$.
+
+## Декартова степень {#sec:lec15:power}
 
 Как для чисел, можно определить степени относительно декартова произведения.
 
 ::: {.definition #def:lec15:power title="декартова степень"}
-Для множества $A$ положим $A^0 := \{\varnothing\}$, $A^1 := A$ и $A^n := \underbrace{A \times A \times \ldots \times A}_{n}$ при натуральном $n \ge 2$ (скобки — слева направо).
+Для множества $A$ положим
+
+- $A^0 := \{\varnothing\}$;
+- $A^1 := A$;
+- $A^{n+1} := A^n \times A$ при $n \ge 1$.
 :::
 
-Тогда $A^{n+1} = A^n \times A$ для всех $n \ge 1$, а в $A^0$ ровно один элемент — как $x^{n+1} = x^n \cdot x$ и $x^0 = 1$ для чисел. Например, $\R^2 = \R \times \R$ — координатная плоскость, $\R^3 = (\R \times \R) \times \R$.
+Так, $A^2 = A \times A$, $A^3 = (A \times A) \times A = A \times A \times A$. При $n \ge 2$ степень $A^n$ — множество кортежей длины $n$ из элементов $A$ (лемма [-@lem:lec15:product-n]). В $A^0$ ровно один элемент, как $x^0 = 1$ для чисел. Например, $\R^2 = \R \times \R$ — координатная плоскость, $\R^3 = (\R \times \R) \times \R$.
 
 ::: {.remark #rem:lec15:r3 title="почему скобки слева"}
-По соглашению $\R^3 = \R \times \R \times \R = (\R \times \R) \times \R = \R^2 \times \R$: точка пространства $(x, y, z) = ((x, y), z)$ — это точка плоскости $(x, y)$ и высота $z$. Поэтому произведение фигуры на плоскости и множества на прямой — фигура в пространстве. Круг $K = \{(x, y) \in \R^2 \mid x^2 + y^2 \le 1\}$, умноженный на отрезок $[0, 2]$, — сплошной цилиндр высоты $2$ (рис. [-@fig:lec15:examples], справа); окружность, умноженная на тот же отрезок, — его боковая поверхность; квадрат $[0, 1]^2$, умноженный на $[0, 1]$, — куб $[0, 1]^3$.
+По определению $\R^3 = \R \times \R \times \R = (\R \times \R) \times \R = \R^2 \times \R$: точка пространства $(x, y, z) = ((x, y), z)$ — это точка плоскости $(x, y)$ и высота $z$. Поэтому произведение фигуры на плоскости и множества на прямой — фигура в пространстве. Круг $K = \{(x, y) \in \R^2 \mid x^2 + y^2 \le 1\}$, умноженный на отрезок $[0, 2]$, — сплошной цилиндр высоты $2$ (рис. [-@fig:lec15:examples], справа); окружность, умноженная на тот же отрезок, — его боковая поверхность; квадрат $[0, 1]^2$, умноженный на $[0, 1]$, — куб $[0, 1]^3$.
 :::
 
 ```{.tikz #fig:lec15:examples caption="Слева: $\\{1, 2, 3\\} \\times \\{1, 2\\}$ — шесть точек сетки. Справа: круг $K$ радиуса $1$ с центром в начале координат в плоскости $z = 0$, отрезок $B = [0, 2]$ на оси $z$ и произведение $K \\times B \\subseteq \\R^2 \\times \\R = \\R^3$ — цилиндр с осью $z$; невидимые линии пунктиром"}
@@ -217,32 +338,12 @@ $$A \times C = (A \cap B) \times (C \cap C) = (A \times C) \cap (B \times C) \su
 ```
 
 ::: {.remark #rem:lec15:power0 tag="корнер-кейс"}
-Равенство $A^{n+1} = A^n \times A$ при $n = 0$, вообще говоря, не выполняется: $A^0 \times A$ состоит из пар $(\varnothing, a)$, а не из элементов $A$. При $A = \varnothing$ обе части пусты, но уже для $A = \{\varnothing\}$ получаем
+Продолжить равенство $A^{n+1} = A^n \times A$ на $n = 0$ нельзя: $A^0 \times A$ состоит из пар $(\varnothing, a)$, а не из элементов $A$. При $A = \varnothing$ обе части пусты, но уже для $A = \{\varnothing\}$ получаем
 $$A^0 \times A = \{(\varnothing, \varnothing)\} = \{\{\{\varnothing\}\}\} \ne \{\varnothing\} = A^1.$$
 Поэтому $A^1$ задается отдельно.
 
 При этом $\varnothing^0 = \{\varnothing\}$ — одноэлементное множество, а $\varnothing^n = \varnothing$ при $n \ge 1$ (пример [-@ex:lec15:product-empty]): как $0^0 = 1$ и $0^n = 0$.
 :::
-
-::: {.definition #def:lec15:tuple title="кортеж"}
-При $n \ge 2$ *кортежем* (упорядоченным набором, $n$-tuple) длины $n$ из множеств $a_1, \dots, a_n$ называется
-$$(a_1, \dots, a_{n-1}, a_n) := ((\dots((a_1, a_2), a_3), \dots, a_{n-1}), a_n).$$
-Множества $a_i$ называются *компонентами* (координатами) кортежа.
-:::
-
-Например, $(a, b, c) = ((a, b), c)$.
-
-::: {.lemma #lem:lec15:tuple title="критерий равенства кортежей"}
-Для любого $n \ge 2$: $(a_1, \dots, a_n) = (b_1, \dots, b_n) \iff a_i = b_i$ при всех $i \in \{1, \dots, n\}$.
-:::
-
-::: proof
-Применим лемму [-@lem:lec15:pair] $n - 1$ раз. Из $((a_1, \dots, a_{n-1}), a_n) = ((b_1, \dots, b_{n-1}), b_n)$ получаем $a_n = b_n$ и $(a_1, \dots, a_{n-1}) = (b_1, \dots, b_{n-1})$; так «снимаем» по одной компоненте, пока не останется $(a_1, a_2) = (b_1, b_2)$, то есть $a_1 = b_1$, $a_2 = b_2$. Обратная импликация — принцип замены.
-:::
-
-Отсюда, как в замечании [-@rem:lec15:product-coord], для каждого $x$
-$$x \in A_1 \times \ldots \times A_n \iff \exists a_1 \in A_1 \dots \exists a_n \in A_n\ x = (a_1, \dots, a_n),$$
-и в частности $x \in A^n \iff \exists a_1 \in A \dots \exists a_n \in A\ x = (a_1, \dots, a_n)$.
 
 ::: {.remark #rem:lec15:tuples-strings title="кортежи и последовательности"}
 Кортеж — модель конечной последовательности: он строится слева направо, вкладыванием в пары, а критерий равенства кортежей не постулируется, а доказывается из определения пары. Так, решение системы сравнений с неизвестными $x_1, \dots, x_k$ из лекции 12 — кортеж $(x_1, \dots, x_k) \in \Z^k$.
@@ -276,16 +377,34 @@ $R \subseteq A \times B$, так как единственный элемент 
 *Ответ:* Да. Например, $A = B = \{\varnothing, \{\varnothing\}\}$ и $R = (\{\varnothing\}, \{\varnothing\}) = \{\{\{\varnothing\}\}\}$.
 :::
 
-::: {.problem #prob:lec15:product-union}
-Докажи, что $(A \cup B) \times C = (A \times C) \cup (B \times C)$.
+::: {.problem #prob:lec15:triples}
+Найди все вещественные $x$, $y$, для которых $(x + y, 1, x) = (3, y, 2)$.
 :::
 
 ::: solution
-«$\subseteq$»: пусть $z \in (A \cup B) \times C$, то есть $z = (x, c)$ с $x \in A \cup B$, $c \in C$. Если $x \in A$, то $z \in A \times C$; если $x \in B$, то $z \in B \times C$. В обоих случаях $z$ лежит в правой части.
+*Ключ:* по критерию равенства кортежей (лемма [-@lem:lec15:tuple]) одно равенство троек заменяется системой из трех равенств: $x + y = 3$, $1 = y$, $x = 2$. Второе и третье дают $y = 1$, $x = 2$, и первое при этом выполнено: $2 + 1 = 3$.
 
-«$\supseteq$»: пусть $z \in A \times C$ (случай $z \in B \times C$ симметричен). Тогда $z = (x, c)$ с $x \in A \subseteq A \cup B$ и $c \in C$, значит, $z \in (A \cup B) \times C$.
+*Ответ:* $x = 2$, $y = 1$.
+:::
 
-*Ключ:* в отличие от замечания [-@rem:lec15:product-union], «$\cup$» стоит только в одном множителе: на рис. [-@fig:lec15:product] (где роль $C$ задачи играет отрезок $B$, а роль $B$ задачи — отрезок $C$) это квадраты $A \times B$ и $C \times B$: два квадрата в одном ряду, образующие $(A \cup C) \times B$.
+::: {.problem #prob:lec15:product-list}
+Выпиши все элементы множества $\{1, 2\} \times \{3\} \times \{1, 2\}$, у которых первая и третья компоненты различны.
+:::
+
+::: solution
+По лемме [-@lem:lec15:product-n] элементы произведения — тройки $(x_1, x_2, x_3)$ с $x_1 \in \{1, 2\}$, $x_2 \in \{3\}$, $x_3 \in \{1, 2\}$: $(1, 3, 1)$, $(1, 3, 2)$, $(2, 3, 1)$, $(2, 3, 2)$. Условию $x_1 \ne x_3$ удовлетворяют вторая и третья.
+
+*Ответ:* $(1, 3, 2)$ и $(2, 3, 1)$.
+:::
+
+::: {.problem #prob:lec15:brackets}
+Докажи, что $(a, (b, c)) \ne ((a, b), c)$ для любых $a$, $b$, $c$.
+:::
+
+::: solution
+Пусть $(a, (b, c)) = ((a, b), c)$. По лемме [-@lem:lec15:pair] первые компоненты равны: $a = (a, b) = \{\{a\}, \{a, b\}\}$.
+
+*Ключ:* получилось, что $a$ лежит внутри самого себя на два уровня глубже: $a \in \{a\} \in (a, b) = a$. Это дает бесконечную цепочку $a \ni \{a\} \ni a \ni \{a\} \ni \dots$, запрещенную аксиомой [-@ax:lec13:foundation].
 :::
 
 ::: {.problem #prob:lec15:loop-pair}
@@ -309,7 +428,7 @@ $R \subseteq A \times B$, так как единственный элемент 
 
 «$\Rightarrow$»: пусть $A \times B = B \times A$, $A \ne \varnothing$ и $B \ne \varnothing$; докажем $A \subseteq B$. Возьмем $a \in A$.
 
-*Ключ:* непустота $B$ нужна, чтобы составить пару: возьмем $b \in B$; тогда $(a, b) \in A \times B = B \times A$, и по замечанию [-@rem:lec15:product-coord] $a \in B$.
+*Ключ:* непустота $B$ нужна, чтобы составить пару: возьмем $b \in B$; тогда $(a, b) \in A \times B = B \times A$, и по лемме [-@lem:lec15:product-coord] $a \in B$.
 
 Включение $B \subseteq A$ — так же, с парой $(b, a)$, $a \in A$.
 
@@ -322,7 +441,7 @@ $R \subseteq A \times B$, так как единственный элемент 
 :::
 
 ::: solution
-(а) «$\subseteq$»: пусть $z \in A \times (B \setminus C)$, то есть $z = (a, x)$ с $a \in A$, $x \in B$, $x \notin C$. Тогда $z \in A \times B$. Если бы $z \in A \times C$, то по замечанию [-@rem:lec15:product-coord] $x \in C$; значит, $z \notin A \times C$.
+(а) «$\subseteq$»: пусть $z \in A \times (B \setminus C)$, то есть $z = (a, x)$ с $a \in A$, $x \in B$, $x \notin C$. Тогда $z \in A \times B$. Если бы $z \in A \times C$, то по лемме [-@lem:lec15:product-coord] $x \in C$; значит, $z \notin A \times C$.
 
 «$\supseteq$»: пусть $z \in A \times B$ и $z \notin A \times C$. Тогда $z = (a, x)$ с $a \in A$, $x \in B$.
 
@@ -354,6 +473,7 @@ $R \subseteq A \times B$, так как единственный элемент 
 - Пара $(a, b) = \{\{a\}, \{a, b\}\}$ помнит порядок: $(a, b) = (c, d) \iff a = c \wedge b = d$; компоненты восстанавливаются как элемент $\bigcap (a, b)$ и элементы $\bigcup (a, b)$.
 - Пара — обычное множество, поэтому к парам применимы аксиома основания и операции над множествами: уравнения на пары сводятся к равенствам компонент, а «петли» по $\in$ невозможны.
 - Декартово произведение не коммутативно и не ассоциативно, $A \times \varnothing = \varnothing$, а сокращать $A \times C \subseteq B \times C$ на $C$ можно только при $C \ne \varnothing$.
+- Объединение по одному множителю раскрывается: $(A \cup B) \times C = (A \times C) \cup (B \times C)$; для двух множителей сразу такое равенство неверно.
 - Пересечения берутся покомпонентно: $(A \times B) \cap (C \times D) = (A \cap C) \times (B \cap D)$. Разность при общем множителе: $(A \times C) \setminus (B \times C) = (A \setminus B) \times C$.
-- Скобки в $A_1 \times \ldots \times A_n$ и в кортежах ставятся слева: $\R^3 = \R^2 \times \R$, и произведение плоской фигуры на отрезок — тело в пространстве.
-- При $n \ge 2$ степень $A^n$ состоит из кортежей длины $n$. Два кортежа равны тогда и только тогда, когда равны соответствующие компоненты. По соглашению $A^1 = A$ и $A^0 = \{\varnothing\}$.
+- Скобки в кортежах и в $A_1 \times \ldots \times A_n$ ставятся слева: $(a, b, c) = ((a, b), c)$, $\R^3 = \R^2 \times \R$, и произведение плоской фигуры на отрезок — фигура в пространстве: круг дает сплошной цилиндр, а окружность — его боковую поверхность.
+- При $n \ge 2$ степень $A^n$ состоит из кортежей длины $n$. Два кортежа одной длины $n$ равны тогда и только тогда, когда равны их соответствующие компоненты. По определению $A^1 = A$ и $A^0 = \{\varnothing\}$.

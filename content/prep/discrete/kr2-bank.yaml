@@ -347,7 +347,7 @@ questions:
     kind: sets
     topic: set-identities
     text: Докажите, что $(A \cup B) \times C = (A \times C) \cup (B \times C)$.
-    refs: [prob:lec15:product-union]
+    refs: [ex:lec15:product-union]
   - id: set-demorgan-diff
     kind: sets
     topic: set-identities
@@ -398,7 +398,7 @@ questions:
     kind: sets
     topic: set-elements
     text: Докажите, что если $A \subseteq B$, то $\mathcal{P}(A) \subseteq \mathcal{P}(B)$. Верно ли обратное?
-    refs: [prob:lec13:powerset-mono]
+    refs: [prob:lec14:powerset-mono]
   - id: set-in-and-sub
     kind: sets
     topic: set-elements

@@ -376,7 +376,7 @@ $g \circ f \subseteq A \times C$, и по пунктам 1 и 3 леммы [-@le
 $$B^A = \{f \in \mathcal{P}(A \times B) \mid f\colon A \to B\}.$$
 :::
 
-Такое множество существует: каждая функция $f\colon A \to B$ — подмножество $A \times B$, то есть элемент булеана $\mathcal{P}(A \times B)$ (аксиома [-@ax:lec13:powerset]), и $B^A$ выделяется из него (аксиома [-@ax:lec13:specification]).
+Такое множество существует: каждая функция $f\colon A \to B$ — подмножество $A \times B$, то есть элемент булеана $\mathcal{P}(A \times B)$ (аксиома [-@ax:lec14:powerset]), и $B^A$ выделяется из него (аксиома [-@ax:lec13:specification]).
 
 ::: {.example #ex:lec17:functions-set}
 Перечисли $B^A$ для $A = \{1, 2\}$, $B = \{0, 1\}$.
