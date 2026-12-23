@@ -8,8 +8,10 @@ import {
   type JwksDocument,
 } from "../crypto";
 import { loadAccountTier } from "./tiers";
+import { claimGuestThreadsStatement } from "../chat/thread-repo";
 import type { TrackedD1 } from "../db";
 import { loadPolicy } from "../quotas/policy";
+import { claimRunningGuestRunsStatement, moveRecentRunOwnerStatement } from "../quotas/usage-repo";
 import { MAX_CHAT_BODY_BYTES } from "../http/request-json";
 import type { Env, SessionJwtPayload } from "../types";
 
@@ -278,31 +280,22 @@ export async function handleTelegramLogin(
     };
   }
   await db.batch([
-    db
-      .prepare(
-        `UPDATE chat_threads
-         SET telegram_id = ?, browser_id = NULL, updated_at = ?
-         WHERE browser_id = ? AND telegram_id IS NULL`,
-      )
-      .bind(verified.telegramId, nowMs, btCheck.browserId),
-    db
-      .prepare(
-        `UPDATE usage_runs
-         SET telegram_id = ?, updated_at = ?
-         WHERE browser_id = ? AND telegram_id IS NULL AND status = 'running'`,
-      )
-      .bind(verified.telegramId, nowMs, btCheck.browserId),
-    db
-      .prepare(
-        `UPDATE usage_runs
-         SET owner_key = ?, updated_at = ?
-         WHERE owner_key = ? AND created_at >= ?
-           AND NOT EXISTS (
-             SELECT 1 FROM usage_runs u2
-             WHERE u2.owner_key = ? AND u2.client_request_id = usage_runs.client_request_id
-           )`,
-      )
-      .bind(tgOwnerKey, nowMs, brOwnerKey, nowMs - MIGRATION_IDEMPOTENCY_WINDOW_MS, tgOwnerKey),
+    claimGuestThreadsStatement(db, {
+      telegramId: verified.telegramId,
+      browserId: btCheck.browserId,
+      nowMs,
+    }),
+    claimRunningGuestRunsStatement(db, {
+      telegramId: verified.telegramId,
+      browserId: btCheck.browserId,
+      nowMs,
+    }),
+    moveRecentRunOwnerStatement(db, {
+      fromOwnerKey: brOwnerKey,
+      toOwnerKey: tgOwnerKey,
+      createdSince: nowMs - MIGRATION_IDEMPOTENCY_WINDOW_MS,
+      nowMs,
+    }),
   ]);
 
   return {

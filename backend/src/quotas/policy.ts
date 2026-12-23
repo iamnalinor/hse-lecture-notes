@@ -1,11 +1,10 @@
 import type { TrackedD1 } from "../db";
+import { readPolicyRow } from "../service-config-repo";
 import type { QuotaBucket, ServicePolicy, Tier } from "../types";
 import type { IdentityAxes } from "./types";
 
 export async function loadPolicy(db: TrackedD1): Promise<ServicePolicy> {
-  const row = await db.first<{ value_json: string }>(
-    db.prepare("SELECT value_json FROM service_config WHERE key = 'policy'"),
-  );
+  const row = await readPolicyRow(db);
   if (!row) throw new Error("Service policy is missing. Run init-db.");
   return JSON.parse(row.value_json) as ServicePolicy;
 }

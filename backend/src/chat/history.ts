@@ -1,6 +1,11 @@
 import { sha256Hex } from "../crypto";
 import type { TrackedD1 } from "../db";
 import { buildSystemPrompt } from "./page-context";
+import {
+  type HistoryRow,
+  selectContextVersionStatement,
+  selectHistoryRowsStatement,
+} from "./thread-repo";
 import type {
   AgentReplayEnvelope,
   CodexInputItem,
@@ -142,19 +147,6 @@ function decodeEnvelope(raw: string | null): AgentReplayEnvelope | null {
     return null;
   }
 }
-interface Row {
-  id: string;
-  seq: number;
-  role: string;
-  status: string;
-  content_tex: string;
-  quote_json: string | null;
-  prompt_context_json: string | null;
-  agent_items_json: string | null;
-  created_at: number;
-  course: string;
-  doc_id: string;
-}
 function userText(text: string, quote: QuotePayload | null): string {
   return quote ? `Цитата (${quote.label}):\n${quote.tex}\n\nВопрос студента:\n${text}` : text;
 }
@@ -167,7 +159,7 @@ export function decodeStoredQuote(raw: string | null): QuotePayload | null {
   }
 }
 
-function legacySnapshot(row: Row): TurnContextSnapshot {
+function legacySnapshot(row: HistoryRow): TurnContextSnapshot {
   const quote = decodeStoredQuote(row.quote_json);
   return {
     version: 1,
@@ -197,21 +189,16 @@ export async function prepareTurnContext(
 ): Promise<PreparedTurnContext> {
   const threadId = args.threadId ?? "";
   const [threadRes, rowsRes] = await db.batch<Record<string, unknown>>([
-    db
-      .prepare(
-        "SELECT context_revision, (SELECT COALESCE(MAX(seq),0) FROM chat_messages WHERE thread_id = ?) AS max_seq FROM chat_threads WHERE id = ?",
-      )
-      .bind(threadId, threadId),
-    db
-      .prepare(`SELECT id,seq,role,status,content_tex,quote_json,prompt_context_json,
-      CASE WHEN length(agent_items_json) <= ? THEN agent_items_json ELSE NULL END AS agent_items_json,
-      created_at,course,doc_id FROM chat_messages
-      WHERE thread_id = ? ORDER BY seq DESC LIMIT ?`)
-      .bind(args.limits.maxHistoryChars, threadId, MAX_HISTORY_ROWS),
+    selectContextVersionStatement(db, threadId),
+    selectHistoryRowsStatement(db, {
+      threadId,
+      maxEnvelopeChars: args.limits.maxHistoryChars,
+      limit: MAX_HISTORY_ROWS,
+    }),
   ]);
   const thread = threadRes?.results[0];
-  const rows = (rowsRes?.results ?? []) as unknown as Row[];
-  let retryUser: Row | undefined;
+  const rows = (rowsRes?.results ?? []) as unknown as HistoryRow[];
+  let retryUser: HistoryRow | undefined;
   if (args.retryAssistantMessageId) {
     const assistant = rows.find((r) => r.id === args.retryAssistantMessageId);
     retryUser = rows.find((r) => r.role === "user" && r.seq === (assistant?.seq ?? 0) - 1);
@@ -240,7 +227,7 @@ export async function prepareTurnContext(
       snapshot.contextItems.pop();
   }
   const chronological = rows.filter((r) => !retryUser || r.seq < retryUser.seq).reverse();
-  const pairs: Array<{ user: Row; assistant: Row; userItems: CodexInputItem[] }> = [];
+  const pairs: Array<{ user: HistoryRow; assistant: HistoryRow; userItems: CodexInputItem[] }> = [];
   for (let i = 0; i < chronological.length - 1; i++) {
     const user = chronological[i]!,
       assistant = chronological[i + 1]!;

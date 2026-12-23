@@ -2,22 +2,20 @@ import { decodeJwtUnverified, decryptJsonAesGcm, encryptJsonAesGcm, randomToken 
 import type { TrackedD1 } from "../db";
 import { sendOwnerAlert } from "../ops/telegram-alerts";
 import type { Env, FetchLike } from "../types";
+import {
+  acquireRefreshLease,
+  type CodexCredentialsRow,
+  markNeedsReauth,
+  readCredentialsRow,
+  releaseRefreshLease,
+  saveRotatedCredentials,
+} from "./credentials-repo";
 
 export interface CodexCredentialsPayload {
   accessToken: string;
   refreshToken: string;
   accountId: string;
   expiresAt: number; // ms epoch
-}
-
-interface CodexCredentialsRow {
-  id: number;
-  version: number;
-  encrypted_payload: string;
-  status: string;
-  lease_owner: string | null;
-  lease_until: number;
-  updated_at: number;
 }
 
 const REFRESH_SKEW_MS = 5 * 60 * 1000; // refresh 5 min before expiry
@@ -73,9 +71,7 @@ export async function getValidCodexCredentials(
   const fetchImpl: FetchLike =
     options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
 
-  const row = await db.first<CodexCredentialsRow>(
-    db.prepare("SELECT * FROM codex_credentials WHERE id = 1"),
-  );
+  const row = await readCredentialsRow(db);
   if (!row) {
     throw new CodexAuthError("oauth_needs_reauth", "codex_credentials table is not seeded");
   }
@@ -122,18 +118,12 @@ async function refreshWithLease(
   const leaseOwner = `lease_${randomToken(12)}`;
   const startNow = now();
 
-  const acquireRes = await db.run(
-    db
-      .prepare(
-        `UPDATE codex_credentials
-         SET lease_owner = ?, lease_until = ?, updated_at = ?
-         WHERE id = 1
-           AND version = ?
-           AND status = 'ok'
-           AND (lease_until < ? OR lease_owner IS NULL)`,
-      )
-      .bind(leaseOwner, startNow + LEASE_TTL_MS, startNow, initialRow.version, startNow),
-  );
+  const acquireRes = await acquireRefreshLease(db, {
+    owner: leaseOwner,
+    until: startNow + LEASE_TTL_MS,
+    version: initialRow.version,
+    nowMs: startNow,
+  });
 
   const acquired = (acquireRes.meta?.changes ?? 0) === 1;
 
@@ -142,9 +132,7 @@ async function refreshWithLease(
     const deadline = now() + WAIT_FOR_LEASE_MAX_MS;
     while (now() < deadline) {
       await sleep(WAIT_POLL_MS);
-      const latest = await db.first<CodexCredentialsRow>(
-        db.prepare("SELECT * FROM codex_credentials WHERE id = 1"),
-      );
+      const latest = await readCredentialsRow(db);
       if (!latest) break;
       if (latest.status === "needs_reauth") {
         throw new CodexAuthError(
@@ -205,15 +193,12 @@ async function refreshWithLease(
         errText.includes("refresh_token_reused");
 
       if (isTerminal) {
-        const marked = await db.run(
-          db
-            .prepare(
-              `UPDATE codex_credentials
-               SET status = 'needs_reauth', lease_owner = NULL, lease_until = 0, updated_at = ?
-               WHERE id = 1 AND lease_owner = ? AND version = ? AND lease_until > ?`,
-            )
-            .bind(now(), leaseOwner, initialRow.version, now()),
-        );
+        const marked = await markNeedsReauth(db, {
+          owner: leaseOwner,
+          version: initialRow.version,
+          updatedAt: now(),
+          aliveAt: now(),
+        });
         if (!marked.meta.changes)
           throw new CodexAuthError("oauth_unavailable", "Refresh lease expired");
         await sendOwnerAlert(
@@ -260,25 +245,14 @@ async function refreshWithLease(
 
     // A rotated pair supersedes the source version even if the lease changed hands.
     // A newer saved pair or an admin reseed always wins. Late errors are owner-fenced above.
-    const saved = await db.run(
-      db
-        .prepare(
-          `UPDATE codex_credentials
-           SET version = version + 1,
-               encrypted_payload = ?,
-               status = 'ok',
-               lease_owner = NULL,
-               lease_until = 0,
-               updated_at = ?
-           WHERE id = 1 AND version = ?`,
-        )
-        .bind(encrypted, now(), initialRow.version),
-    );
+    const saved = await saveRotatedCredentials(db, {
+      encryptedPayload: encrypted,
+      version: initialRow.version,
+      nowMs: now(),
+    });
 
     if (!saved.meta.changes) {
-      const latest = await db.first<CodexCredentialsRow>(
-        db.prepare("SELECT * FROM codex_credentials WHERE id = 1"),
-      );
+      const latest = await readCredentialsRow(db);
       if (latest && latest.version > initialRow.version && latest.status === "ok") {
         return decryptJsonAesGcm(env.CODEX_CREDENTIALS_ENCRYPTION_KEY, latest.encrypted_payload);
       }
@@ -286,15 +260,7 @@ async function refreshWithLease(
     }
     return updatedCreds;
   } catch (err) {
-    await db.run(
-      db
-        .prepare(
-          `UPDATE codex_credentials
-           SET lease_owner = NULL, lease_until = 0, updated_at = ?
-           WHERE id = 1 AND lease_owner = ?`,
-        )
-        .bind(now(), leaseOwner),
-    );
+    await releaseRefreshLease(db, { owner: leaseOwner, nowMs: now() });
     if (err instanceof CodexAuthError) throw err;
     throw new CodexAuthError(
       "oauth_unavailable",

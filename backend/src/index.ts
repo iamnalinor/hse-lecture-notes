@@ -17,6 +17,7 @@ import { RELAY_PATH_PREFIX } from "./ejudge-relay/target";
 import { logEvent } from "./logger";
 import { classifyError } from "./http/public-error";
 import { readRunAfterExpiry } from "./quotas/finalize";
+import { readRunStatus } from "./quotas/usage-repo";
 import { readBoundedJson } from "./http/request-json";
 
 export { ChatRunner, HomeworkSync };
@@ -52,22 +53,7 @@ async function handleRunRequest(
   }
   const session = await verifyActiveSession(env, extractSessionToken(request), btCheck.browserId);
 
-  const run = await db.first<{
-    id: string;
-    status: string;
-    expires_at: number;
-    actual_cost_micros: number;
-    assistant_message_id: string;
-    thread_id: string;
-    telegram_id: number | null;
-    browser_id: string;
-  }>(
-    db
-      .prepare(
-        "SELECT id, status, expires_at, actual_cost_micros, assistant_message_id, thread_id, telegram_id, browser_id FROM usage_runs WHERE id = ?",
-      )
-      .bind(runId),
-  );
+  const run = await readRunStatus(db, runId);
 
   if (!run) {
     return { status: 404, body: { code: "run_not_found", message: "Run not found" } };

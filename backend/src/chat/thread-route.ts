@@ -1,6 +1,12 @@
 import { resolveBrowserToken, verifyActiveSession } from "../auth/session";
 import type { TrackedD1 } from "../db";
-import { firstQuestionSql, displayThreadTitle } from "./thread-title";
+import {
+  listOwnedThreads,
+  selectOwnedThreadMessagesStatement,
+  selectOwnedThreadStatement,
+  type ThreadOwner,
+} from "./thread-repo";
+import { displayThreadTitle } from "./thread-title";
 import { loadPolicy } from "../quotas/policy";
 import type { Env } from "../types";
 
@@ -64,29 +70,15 @@ export async function handleGetThread(
   const pageSize = policy.threadsPageSize;
 
   // Query threads list (1 query)
-  const owner = session ? "telegram_id = ?" : "browser_id = ? AND telegram_id IS NULL";
-  const ownerId = session?.telegramId ?? btCheck.browserId;
+  const owner: ThreadOwner = session
+    ? { telegramId: session.telegramId }
+    : { browserId: btCheck.browserId };
   const beforeId = url.searchParams.get("beforeId");
-  const cursor =
-    beforeUpdatedAt === null
-      ? ""
-      : beforeId
-        ? "AND (updated_at, id) < (?, ?)"
-        : "AND updated_at < ?";
-  const bounds =
-    beforeUpdatedAt === null ? [] : beforeId ? [beforeUpdatedAt, beforeId] : [beforeUpdatedAt];
-  const threadsRes = await db.all<{
-    id: string;
-    first_question: string | null;
-    generated_title: string | null;
-    context_limited: number;
-    updated_at: number;
-  }>(
-    db
-      .prepare(`SELECT id, ${firstQuestionSql} AS first_question, generated_title, context_limited, updated_at FROM chat_threads
-                WHERE ${owner} ${cursor} ORDER BY updated_at DESC, id DESC LIMIT ?`)
-      .bind(ownerId, ...bounds, pageSize + 1),
-  );
+  const threadsRes = await listOwnedThreads(db, owner, {
+    beforeUpdatedAt,
+    beforeId,
+    limit: pageSize + 1,
+  });
 
   const threads = threadsRes.results.slice(0, pageSize).map((t) => ({
     id: t.id,
@@ -104,23 +96,8 @@ export async function handleGetThread(
   if (targetThreadId) {
     // Verify ownership + fetch last 50 messages (WITHOUT agent_items_json) in 1 batch
     const [thrRes, msgRes] = await db.batch<Record<string, unknown>>([
-      db
-        .prepare(`SELECT id, ${firstQuestionSql} AS first_question, generated_title, context_limited, created_at, updated_at
-                  FROM chat_threads WHERE id = ? AND ${owner}`)
-        .bind(targetThreadId, ownerId),
-      db
-        .prepare(
-          `SELECT id, seq, role, status, course, doc_id, content_tex, quote_json, steps_json, suggestion, error_message, run_id, created_at, updated_at,
-                  (SELECT client_request_id FROM usage_runs
-                   WHERE id = chat_messages.run_id AND thread_id = chat_messages.thread_id
-                     AND user_message_id = chat_messages.id) AS client_request_id
-           FROM chat_messages
-           WHERE thread_id = (SELECT id FROM chat_threads WHERE id = ? AND ${owner})
-             ${beforeSeq === null ? "" : "AND seq < ?"}
-           ORDER BY seq DESC
-           LIMIT 51`,
-        )
-        .bind(targetThreadId, ownerId, ...(beforeSeq === null ? [] : [beforeSeq])),
+      selectOwnedThreadStatement(db, targetThreadId, owner),
+      selectOwnedThreadMessagesStatement(db, targetThreadId, owner, { beforeSeq }),
     ]);
 
     const thrRow = thrRes?.results[0] as

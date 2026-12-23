@@ -500,3 +500,60 @@ export function identityQuotaGuard(
   }
   return { sql: clauses.join(" AND "), bindings };
 }
+
+// ---------------------------------------------------------------------------
+// Status reads and sign-in migration
+// ---------------------------------------------------------------------------
+
+export interface RunStatusRow {
+  id: string;
+  status: string;
+  expires_at: number;
+  actual_cost_micros: number;
+  assistant_message_id: string;
+  thread_id: string;
+  telegram_id: number | null;
+  browser_id: string;
+}
+
+export function readRunStatus(db: TrackedD1, runId: string): Promise<RunStatusRow | null> {
+  return db.first<RunStatusRow>(
+    db
+      .prepare(
+        "SELECT id, status, expires_at, actual_cost_micros, assistant_message_id, thread_id, telegram_id, browser_id FROM usage_runs WHERE id = ?",
+      )
+      .bind(runId),
+  );
+}
+
+/** Sign-in: the running requests of the guest browser now belong to the account. */
+export function claimRunningGuestRunsStatement(
+  db: TrackedD1,
+  args: { telegramId: number; browserId: string; nowMs: number },
+): D1PreparedStatement {
+  return db
+    .prepare(
+      `UPDATE usage_runs
+         SET telegram_id = ?, updated_at = ?
+         WHERE browser_id = ? AND telegram_id IS NULL AND status = 'running'`,
+    )
+    .bind(args.telegramId, args.nowMs, args.browserId);
+}
+
+/** Sign-in: recent retry keys follow the account, unless the account already used the same key. */
+export function moveRecentRunOwnerStatement(
+  db: TrackedD1,
+  args: { fromOwnerKey: string; toOwnerKey: string; createdSince: number; nowMs: number },
+): D1PreparedStatement {
+  return db
+    .prepare(
+      `UPDATE usage_runs
+         SET owner_key = ?, updated_at = ?
+         WHERE owner_key = ? AND created_at >= ?
+           AND NOT EXISTS (
+             SELECT 1 FROM usage_runs u2
+             WHERE u2.owner_key = ? AND u2.client_request_id = usage_runs.client_request_id
+           )`,
+    )
+    .bind(args.toOwnerKey, args.nowMs, args.fromOwnerKey, args.createdSince, args.toOwnerKey);
+}

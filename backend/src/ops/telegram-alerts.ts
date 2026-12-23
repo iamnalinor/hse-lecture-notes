@@ -2,6 +2,7 @@ import type { TrackedD1 } from "../db";
 import type { Env, FetchLike } from "../types";
 
 import { logEvent } from "../logger";
+import { claimAlertLease, markAlertSent } from "../service-config-repo";
 
 export type AlertKey =
   | "lastFrontendDispatchErrorAt"
@@ -37,36 +38,19 @@ export async function sendOwnerAlert(
   const { key, cutoff, marker } = deliveryWindow(alert, nowMs);
   const sentPath = `$.${key}`;
   const leasePath = `$.${key}Lease`;
-  const claim = await db.run(
-    db
-      .prepare(`
-    INSERT INTO service_config (key, value_json, updated_at) VALUES ('alerts_state', json_object(?, ?), ?)
-    ON CONFLICT(key) DO UPDATE SET value_json = json_set(value_json, ?, ?), updated_at = excluded.updated_at
-    WHERE COALESCE(json_extract(value_json, ?), 0) <= ?
-      AND (COALESCE(json_extract(value_json, ?), 0) = 0 OR json_extract(value_json, ?) <= ?)
-  `)
-      .bind(
-        key + "Lease",
-        nowMs + DELIVERY_LEASE_MS,
-        nowMs,
-        leasePath,
-        nowMs + DELIVERY_LEASE_MS,
-        leasePath,
-        nowMs,
-        sentPath,
-        sentPath,
-        cutoff,
-      ),
-  );
+  const leaseUntil = nowMs + DELIVERY_LEASE_MS;
+  const claim = await claimAlertLease(db, {
+    leaseKey: key + "Lease",
+    leasePath,
+    leaseUntil,
+    sentPath,
+    cutoff,
+    nowMs,
+  });
   if (claim.meta.changes !== 1) return false;
   const delivered = await hasDelivered(env, { alert, message, fetchImpl });
   if (delivered) {
-    await db.run(
-      db
-        .prepare(`UPDATE service_config SET value_json = json_set(json_remove(value_json, ?), ?, ?), updated_at = ?
-      WHERE key = 'alerts_state' AND json_extract(value_json, ?) = ?`)
-        .bind(leasePath, sentPath, marker, nowMs, leasePath, nowMs + DELIVERY_LEASE_MS),
-    );
+    await markAlertSent(db, { leasePath, leaseUntil, sentPath, marker, nowMs });
   }
   return delivered;
 }

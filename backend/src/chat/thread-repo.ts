@@ -6,7 +6,8 @@ import { firstQuestionSql } from "./thread-title";
 /**
  * SQL for the writes that the run lifecycle makes to `chat_threads` and `chat_messages`:
  * admission (create or touch the thread, add the question and the placeholder answer, retry),
- * finalization, and publishing the model topic. Reads for building the prompt live in `history.ts`.
+ * finalization, and publishing the model topic; plus the reads behind `GET /v1/thread` and the
+ * prompt history, and the move of guest threads to an account at sign-in.
  *
  * Statements that take a `RUN_ADMITTED`-style guard are conditional on the run row existing, so a
  * refused admission leaves no thread or message behind.
@@ -103,6 +104,144 @@ export function readOwnedFinishedAssistantText(
       AND ${byAccount ? "t.telegram_id = ?" : "t.telegram_id IS NULL AND t.browser_id = ?"}`)
       .bind(messageId, threadId, byAccount ? owner.telegramId : owner.browserId),
   );
+}
+
+// ---------------------------------------------------------------------------
+// Reads for the prompt history
+// ---------------------------------------------------------------------------
+
+export interface HistoryRow {
+  id: string;
+  seq: number;
+  role: string;
+  status: string;
+  content_tex: string;
+  quote_json: string | null;
+  prompt_context_json: string | null;
+  agent_items_json: string | null;
+  created_at: number;
+  course: string;
+  doc_id: string;
+}
+
+export function selectContextVersionStatement(
+  db: TrackedD1,
+  threadId: string,
+): D1PreparedStatement {
+  return db
+    .prepare(
+      "SELECT context_revision, (SELECT COALESCE(MAX(seq),0) FROM chat_messages WHERE thread_id = ?) AS max_seq FROM chat_threads WHERE id = ?",
+    )
+    .bind(threadId, threadId);
+}
+
+/** The newest rows first. A replay envelope longer than `maxEnvelopeChars` is not loaded. */
+export function selectHistoryRowsStatement(
+  db: TrackedD1,
+  args: { threadId: string; maxEnvelopeChars: number; limit: number },
+): D1PreparedStatement {
+  return db
+    .prepare(`SELECT id,seq,role,status,content_tex,quote_json,prompt_context_json,
+      CASE WHEN length(agent_items_json) <= ? THEN agent_items_json ELSE NULL END AS agent_items_json,
+      created_at,course,doc_id FROM chat_messages
+      WHERE thread_id = ? ORDER BY seq DESC LIMIT ?`)
+    .bind(args.maxEnvelopeChars, args.threadId, args.limit);
+}
+
+// ---------------------------------------------------------------------------
+// Reads for `GET /v1/thread` (never `agent_items_json`)
+// ---------------------------------------------------------------------------
+
+/** A signed-in account by Telegram id, a guest by browser id. */
+export type ThreadOwner = { telegramId: number } | { browserId: string };
+
+function ownedBy(owner: ThreadOwner): { sql: string; binding: number | string } {
+  return "telegramId" in owner
+    ? { sql: "telegram_id = ?", binding: owner.telegramId }
+    : { sql: "browser_id = ? AND telegram_id IS NULL", binding: owner.browserId };
+}
+
+export interface ThreadListRow {
+  id: string;
+  first_question: string | null;
+  generated_title: string | null;
+  context_limited: number;
+  updated_at: number;
+}
+
+export function listOwnedThreads(
+  db: TrackedD1,
+  owner: ThreadOwner,
+  page: { beforeUpdatedAt: number | null; beforeId: string | null; limit: number },
+): Promise<D1Result<ThreadListRow>> {
+  const { sql, binding } = ownedBy(owner);
+  const { beforeUpdatedAt, beforeId } = page;
+  const cursor =
+    beforeUpdatedAt === null
+      ? ""
+      : beforeId
+        ? "AND (updated_at, id) < (?, ?)"
+        : "AND updated_at < ?";
+  const bounds =
+    beforeUpdatedAt === null ? [] : beforeId ? [beforeUpdatedAt, beforeId] : [beforeUpdatedAt];
+  return db.all<ThreadListRow>(
+    db
+      .prepare(`SELECT id, ${firstQuestionSql} AS first_question, generated_title, context_limited, updated_at FROM chat_threads
+                WHERE ${sql} ${cursor} ORDER BY updated_at DESC, id DESC LIMIT ?`)
+      .bind(binding, ...bounds, page.limit),
+  );
+}
+
+export function selectOwnedThreadStatement(
+  db: TrackedD1,
+  threadId: string,
+  owner: ThreadOwner,
+): D1PreparedStatement {
+  const { sql, binding } = ownedBy(owner);
+  return db
+    .prepare(`SELECT id, ${firstQuestionSql} AS first_question, generated_title, context_limited, created_at, updated_at
+                  FROM chat_threads WHERE id = ? AND ${sql}`)
+    .bind(threadId, binding);
+}
+
+export function selectOwnedThreadMessagesStatement(
+  db: TrackedD1,
+  threadId: string,
+  owner: ThreadOwner,
+  page: { beforeSeq: number | null },
+): D1PreparedStatement {
+  const { sql, binding } = ownedBy(owner);
+  const { beforeSeq } = page;
+  return db
+    .prepare(
+      `SELECT id, seq, role, status, course, doc_id, content_tex, quote_json, steps_json, suggestion, error_message, run_id, created_at, updated_at,
+                  (SELECT client_request_id FROM usage_runs
+                   WHERE id = chat_messages.run_id AND thread_id = chat_messages.thread_id
+                     AND user_message_id = chat_messages.id) AS client_request_id
+           FROM chat_messages
+           WHERE thread_id = (SELECT id FROM chat_threads WHERE id = ? AND ${sql})
+             ${beforeSeq === null ? "" : "AND seq < ?"}
+           ORDER BY seq DESC
+           LIMIT 51`,
+    )
+    .bind(threadId, binding, ...(beforeSeq === null ? [] : [beforeSeq]));
+}
+
+// ---------------------------------------------------------------------------
+// Sign-in
+// ---------------------------------------------------------------------------
+
+export function claimGuestThreadsStatement(
+  db: TrackedD1,
+  args: { telegramId: number; browserId: string; nowMs: number },
+): D1PreparedStatement {
+  return db
+    .prepare(
+      `UPDATE chat_threads
+         SET telegram_id = ?, browser_id = NULL, updated_at = ?
+         WHERE browser_id = ? AND telegram_id IS NULL`,
+    )
+    .bind(args.telegramId, args.nowMs, args.browserId);
 }
 
 // ---------------------------------------------------------------------------
