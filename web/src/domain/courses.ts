@@ -1,9 +1,10 @@
-export type CourseId = "aiya" | "algebra" | "calculus" | "discrete";
+export type CourseId = "aiya" | "algebra" | "calculus" | "cpp" | "discrete";
 
 export const COURSE_SYMBOLS = {
   determinant: "\\det A",
   divisibility: "a \\mid b",
   limit: "\\lim a_n",
+  namespace: "\\texttt{std::}",
   pointer: "\\texttt{*p++}",
 } as const;
 
@@ -71,6 +72,18 @@ export const COURSES: readonly CourseInfo[] = [
     symbol: COURSE_SYMBOLS.pointer,
     weekday: "Вторник",
     weekdayDative: "вторникам",
+  },
+  {
+    id: "cpp",
+    lecturer: "Шершаков С. А.",
+    lecturerUrl: "https://www.hse.ru/staff/sshershakov",
+    name: "Основы программирования на C++",
+    short: "C++",
+    summary:
+      "Сборка программы и заголовочные файлы, функции, ссылки и константность; стандартная библиотека: контейнеры, итераторы, строки и потоки; классы, управление ресурсами, наследование и шаблоны.",
+    symbol: COURSE_SYMBOLS.namespace,
+    weekday: "Четверг",
+    weekdayDative: "четвергам",
   },
 ];
 

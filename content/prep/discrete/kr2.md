@@ -240,7 +240,7 @@ $$\begin{cases} x^2 + x \equiv 2 \pmod{12},\\ 6x \equiv 3 \pmod{15}?\end{cases}$
 ## 7. Тождества алгебры множеств {#sec:kr2:set-identities}
 
 1. Проверьте тождество таблицей принадлежности ($2^3 = 8$ строк для трех множеств): обе части совпадают во всех строках — тождество верно (пример [-@ex:lec14:identity]).
-2. Доказательство — цепочкой тождеств через $A \setminus B = A \cap \bar B$ (теорема [-@thm:lec14:identities]) с названием каждого шага или двумя включениями через произвольный элемент (замечание [-@rem:lec13:two-inclusions]).
+2. Доказательство — цепочкой тождеств через $A \setminus B = A \cap \bar B$ (лемма [-@lem:lec14:diff-complement], теорема [-@thm:lec14:identities]) с названием каждого шага или двумя включениями через произвольный элемент (замечание [-@rem:lec13:two-inclusions]).
 3. Опровержение — строка таблицы, где части различаются: $U = \{1\}$, и $1$ лежит в тех множествах, где в строке стоит $1$. Посчитайте обе части явно.
 4. Утверждения с включениями переведите в равенства: $A \subseteq B$ равносильно $A \cap B = A$, $A \cup B = B$, $A \setminus B = \varnothing$ (лемма [-@lem:lec14:subset-equiv], пример [-@ex:lec14:subset-forms]).
 
@@ -286,11 +286,11 @@ $$(A \cup B) \setminus C = (A \cup B) \cap \bar C = (A \cap \bar C) \cup (B \cap
 «$\Rightarrow$»: пусть $X = A \setminus B = B \setminus A$. *Ключ:* $X$ одновременно содержится в $B$ и не пересекается с $B$. Действительно, $X = B \setminus A \subseteq B$ (лемма [-@lem:lec14:basic-incl]), поэтому $X \cap B = X$ (лемма [-@lem:lec14:subset-equiv]); с другой стороны, $X \cap B = (A \cap \bar B) \cap B = A \cap (\bar B \cap B) = A \cap \varnothing = \varnothing$ (теорема [-@thm:lec14:identities]). Значит, $X = \varnothing$, то есть $A \setminus B = \varnothing$ и $B \setminus A = \varnothing$. По примеру [-@ex:lec14:subset-forms] это означает $A \subseteq B$ и $B \subseteq A$, откуда $A = B$.
 :::
 
-Еще задачи: [-@prob:lec14:identities], [-@prob:lec14:disjoint-diff], [-@prob:lec14:symdiff], [-@prob:lec15:product-union], [-@prob:lec15:minus].
+Еще задачи: [-@prob:lec14:identities], [-@prob:lec14:disjoint-diff], [-@prob:lec14:symdiff], [-@prob:lec15:minus]. Разобранный пример с произведением: [-@ex:lec15:product-union].
 
 ## 8. Элементы, подмножества, булеан {#sec:kr2:set-elements}
 
-1. Различайте $\in$ и $\subseteq$: $X \in \mathcal{P}(A)$ равносильно $X \subseteq A$ (аксиома [-@ax:lec13:powerset]); $\varnothing \subseteq A$ всегда, а $\varnothing \in A$ — не всегда.
+1. Различайте $\in$ и $\subseteq$: $X \in \mathcal{P}(A)$ равносильно $X \subseteq A$ (аксиома [-@ax:lec14:powerset]); $\varnothing \subseteq A$ всегда, а $\varnothing \in A$ — не всегда.
 2. «Может ли $\ldots \in \ldots$»: ищите, как вывести $X \in X$ (утверждение [-@prop:lec13:not-self]) или бесконечную цепочку $x_0 \ni x_1 \ni \dots$ (аксиома [-@ax:lec13:foundation]). Если ответ «может», приведите пример из $\varnothing$, $\{\varnothing\}$, $\{1\}$.
 3. Равенство множеств подмножеств доказывайте двумя включениями: возьмите произвольное $Z$ из левой части и выведите, что оно лежит в правой, затем наоборот. Отдельно проверьте $Z = \varnothing$ и $Z = A$: на них чаще всего ломаются такие равенства.
 4. Контрпример — самые маленькие множества ($\{1\}$, $\{1, 2\}$); выпишите обе части явно.
@@ -325,7 +325,7 @@ $$(A \cup B) \setminus C = (A \cup B) \cap \bar C = (A \cap \bar C) \cup (B \cap
 *Ответ:* Нет: верно только $\mathcal{P}(A \setminus B) \subseteq \bigl(\mathcal{P}(A) \setminus \mathcal{P}(B)\bigr) \cup \{\varnothing\}$; при $A = \{1, 2\}$, $B = \{1\}$ справа есть $\{1, 2\}$, а слева нет.
 :::
 
-Еще задачи: [-@prob:lec13:in-sub], [-@prob:lec13:powerset-mono], [-@prob:lec14:powerset-ops], [-@prob:lec14:union-in-diff], [-@prob:lec15:pair-trick].
+Еще задачи: [-@prob:lec13:in-sub], [-@prob:lec14:powerset-mono], [-@prob:lec14:powerset-ops], [-@prob:lec14:union-in-diff], [-@prob:lec15:pair-trick].
 
 # Определения
 

@@ -1,6 +1,6 @@
 export const siteData: Readonly<Record<string, unknown>> = {
   "/data/courses.json": {
-    lectures: { algebra: [], calculus: [], discrete: [], aiya: [] },
+    lectures: { algebra: [], calculus: [], discrete: [], aiya: [], cpp: [] },
     preps: {},
     programs: [],
   },

@@ -135,4 +135,25 @@ export const SOURCES: Readonly<Record<CourseId, readonly Source[]>> = {
       url: "https://algcourse.cs.msu.su/",
     },
   ],
+  cpp: [
+    {
+      title: "Программа дисциплины 2026/27",
+      url: "https://www.hse.ru/ba/se/courses/1163594210.html",
+    },
+    {
+      note: "вопросы коллоквиума, конспекты лекций 11–15",
+      title: "Материалы курса 2025/26 (репозиторий int28t/hse-se-lecture-notes)",
+      url: "https://github.com/int28t/hse-se-lecture-notes",
+    },
+    {
+      note: "справочник по языку и стандартной библиотеке",
+      title: "cppreference",
+      url: "https://en.cppreference.com/",
+    },
+    {
+      note: "рабочий черновик",
+      title: "Стандарт C++",
+      url: "https://eel.is/c++draft/",
+    },
+  ],
 };

@@ -437,7 +437,7 @@ def test_punctuation_after_inline_math_stays_on_its_line(demo: Path):
 
 
 def test_c_check_attributes_do_not_reach_the_site_html(demo: Path):
-    """Attributes meant for pipeline/check_c.py must not leak into the HTML fragment."""
+    """Attributes meant for pipeline/check_c_cpp.py must not leak into the HTML fragment."""
     res = build(demo, "--no-pdf", "--no-html")
     assert res.returncode == 0, res.stderr
     args = filter_args(demo, "01_sep03_matrices")

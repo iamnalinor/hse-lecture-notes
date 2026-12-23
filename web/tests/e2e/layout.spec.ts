@@ -186,6 +186,38 @@ test("the desktop course cards clear the illustration across the two-column brea
   }
 });
 
+test("the home page puts three courses above two and keeps every row full", async ({ page }) => {
+  await mockSiteData(page);
+  await page.goto("/");
+  const cards = page.locator("#courses article");
+  await expect(cards).toHaveCount(5);
+  const courseLinks = await cards
+    .locator("h3 a")
+    .evaluateAll((links) => links.map((link) => link.getAttribute("href")));
+  expect(courseLinks).toEqual(["/algebra/", "/calculus/", "/discrete/", "/aiya/", "/cpp/"]);
+  const layouts: readonly (readonly [width: number, rows: readonly number[]])[] = [
+    [1440, [3, 2]],
+    [800, [2, 2, 1]],
+    [390, [1, 1, 1, 1, 1]],
+  ];
+  for (const [width, expected] of layouts) {
+    await page.setViewportSize({ width, height: 900 });
+    const boxes = await cards.evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const { left, right, top } = node.getBoundingClientRect();
+        return { left: Math.round(left), right: Math.round(right), top: Math.round(top) };
+      }),
+    );
+    const rows = Map.groupBy(boxes, (card) => card.top)
+      .values()
+      .toArray();
+    expect(rows.map((row) => row.length)).toEqual(expected);
+    // The rows end at the same edges whatever the number of cards.
+    expect(new Set(rows.map((row) => row[0]?.left)).size).toBe(1);
+    expect(new Set(rows.map((row) => row.at(-1)?.right)).size).toBe(1);
+  }
+});
+
 test("docking chat switches the hero to one column and closing it restores the illustration", async ({
   page,
 }) => {

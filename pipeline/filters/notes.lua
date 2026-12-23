@@ -54,7 +54,7 @@ local MONTHS = { 'января', 'февраля', 'марта', 'апреля',
 local FORMAT_LATEX = FORMAT:match('latex') ~= nil
 local FORMAT_HTML = FORMAT:match('html') ~= nil
 
--- Code block attributes that only pipeline/check_c.py reads (context/markup.md, section 9).
+-- Code block attributes that only pipeline/check_c_cpp.py reads (context/markup.md, section 9).
 local C_CHECK_ATTRIBUTES = { 'fragment', 'nocompile', 'warns', 'std' }
 
 local errors = {}
@@ -587,7 +587,7 @@ local function render(doc)
     end,
     CodeBlock = function(cb)
       if not has_class(cb, 'tikz') then
-        -- Attributes read by pipeline/check_c.py must not reach the HTML fragment, whose
+        -- Attributes read by pipeline/check_c_cpp.py must not reach the HTML fragment, whose
         -- attribute whitelist (web/scripts/check-fragment.ts) rejects them.
         local stripped = false
         for _, name in ipairs(C_CHECK_ATTRIBUTES) do

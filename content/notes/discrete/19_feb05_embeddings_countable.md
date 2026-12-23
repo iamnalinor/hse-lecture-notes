@@ -290,7 +290,7 @@ $A \lesssim \mathcal{P}(A)$ (пример [-@ex:lec19:embed], пункт (в)). 
 
 По теореме [-@thm:lec19:csb] $A \lnsim B$ равносильно тому, что $A \lesssim B$ и $B \not\lesssim A$. В частности, $A \lnsim \mathcal{P}(A)$ для любого $A$, и получается бесконечная цепочка всё больших множеств
 $$\N \lnsim \mathcal{P}(\N) \lnsim \mathcal{P}(\mathcal{P}(\N)) \lnsim \dots$$
-*Наибольшего множества не существует*: для любого $A$ множество $\mathcal{P}(A)$ строго больше. Это еще одно доказательство того, что нет множества всех множеств (следствие [-@cor:lec13:no-universal]): иначе $\mathcal{P}(V) \subseteq V$ и $\mathcal{P}(V) \lesssim V$.
+*Наибольшего множества не существует*: для любого $A$ множество $\mathcal{P}(A)$ строго больше. Это еще одно доказательство того, что нет множества всех множеств (следствие [-@cor:lec14:no-universal]): иначе $\mathcal{P}(V) \subseteq V$ и $\mathcal{P}(V) \lesssim V$.
 
 ::: {.definition #def:lec19:countable title="счетное множество"}
 Множество $X$ называется *счетным* (countable), если $X \sim \N$.

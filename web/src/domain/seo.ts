@@ -12,7 +12,7 @@ export const pageTitle = (title?: string, site = SITE_NAME): string =>
 
 /** The same text is in `index.html`: the shell of the home page. */
 export const SITE_DESCRIPTION =
-  "Конспекты лекций ПИ ФКН ВШЭ 2026/27 по алгебре, матанализу, дискретной математике и АиАЯ: теория, подготовка к КР и коллоквиумам, PDF.";
+  "Конспекты лекций ПИ ФКН ВШЭ 2026/27 по алгебре, матанализу, дискретной математике, АиАЯ и C++: теория, подготовка к КР и коллоквиумам, PDF.";
 /** Bing and Yandex cut a snippet past this length; longer descriptions are trimmed at a word. */
 export const DESCRIPTION_MAX = 160;
 /** Phrases of the home page for the `keywords` meta tag (Yandex may match a page by them): the courses of the description. */
@@ -23,6 +23,7 @@ export const SITE_KEYWORDS = [
   "матанализ",
   "дискретная математика",
   "АиАЯ",
+  "C++",
 ] as const;
 /**
 The address search engines keep: always the production domain, also in PR previews (they must not
