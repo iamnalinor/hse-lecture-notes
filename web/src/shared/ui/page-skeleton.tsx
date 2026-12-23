@@ -27,7 +27,7 @@ export const DocSkeleton = () => (
   <div
     aria-busy="true"
     aria-label="Загрузка"
-    className="mx-auto grid max-w-page grid-cols-[minmax(0,860px)] justify-center gap-14 px-4 min-[1100px]:grid-cols-[minmax(230px,1fr)_minmax(0,860px)] sm:px-8"
+    className="mx-auto grid max-w-page grid-cols-[minmax(0,1fr)] justify-center gap-14 px-4 min-[1100px]:grid-cols-[minmax(230px,1fr)_minmax(0,860px)] sm:px-8"
     role="status"
   >
     <div className="hidden pt-14 min-[1100px]:block">

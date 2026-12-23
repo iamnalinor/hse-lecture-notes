@@ -470,7 +470,7 @@ pre.sourceCode :is(.al, .er) {
   white-space: nowrap;
 }
 
-/* HSE legal documents (`/legal/<slug>`): matches the full 860px reader column with marginal clause numbers. */
+/* HSE legal documents (`/legal/<slug>`): matches the full reader column with marginal clause numbers. */
 .hse-legal-prose .prose-notes > section:first-of-type > h2 {
   border-top: 0;
   margin-top: 1.5rem;

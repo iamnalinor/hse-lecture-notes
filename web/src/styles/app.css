@@ -160,8 +160,8 @@ stray `text-sm` does nothing instead of adding an eleventh size.
   --radius-xl: 16px;
 
   /* The one page width: the header, the footer and every page (`max-w-page`). In documents the text takes 860px
-  of it on the right, the contents the rest on the left. */
-  --container-page: 1240px;
+  of it on the right, the contents the rest on the left; without the contents the text takes the full width. */
+  --container-page: 1360px;
 }
 
 @theme inline {
