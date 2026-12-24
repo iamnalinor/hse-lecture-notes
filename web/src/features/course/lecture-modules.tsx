@@ -5,7 +5,7 @@ import { useLocation } from "react-router";
 import type { LectureEntry } from "#web/domain/schemas.ts";
 
 import { curriculumQuery } from "#web/api/queries.ts";
-import { groupByModule, type ModuleLectures } from "#web/domain/curriculum.ts";
+import { groupByModule, type ModuleLectures, plannedLectures } from "#web/domain/curriculum.ts";
 import { dayMonth } from "#web/domain/dates.ts";
 import { plural } from "#web/domain/text.ts";
 import { ChevronIcon } from "#web/shared/ui/icons.tsx";
@@ -72,7 +72,14 @@ export const LectureModules = ({ course, current, lectures, today }: Props) => {
           onToggle={rememberOpen}
           open={group.isOpen}
         >
-          <ModuleSummary group={group} />
+          <ModuleSummary
+            group={group}
+            planned={
+              curriculum === undefined
+                ? undefined
+                : plannedLectures(curriculum, course, group.module)
+            }
+          />
           <LectureTable course={course} current={current} lectures={group.lectures} />
         </details>
       ))}
@@ -92,18 +99,25 @@ const openModules = (items: readonly HTMLDetailsElement[]): readonly string[] =>
 const isDefault = (items: readonly HTMLDetailsElement[], openModule: number | undefined): boolean =>
   items.every((item) => item.open === (moduleOf(item) === String(openModule)));
 
-function ModuleSummary({ group }: { readonly group: ModuleLectures<LectureEntry> }) {
+type SummaryProps = {
+  readonly group: ModuleLectures<LectureEntry>;
+  readonly planned: number | undefined;
+};
+
+/** The current module shows how far it has come, the others (and one not planned yet) their dates. */
+function ModuleSummary({ group, planned }: SummaryProps) {
+  const total = group.isCurrent ? planned : undefined;
   return (
     <summary className="flex min-h-14 cursor-pointer list-none items-center gap-x-3 px-2 py-3 hover:bg-wash/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand sm:px-3 [&::-webkit-details-marker]:hidden">
       <div className="min-w-0 flex-1">
         <h3 className="text-body font-semibold">Модуль {group.module}</h3>
         <p className="text-footnote text-muted tabular-nums">
-          {group.isCurrent
-            ? `Прошло ${String(group.past)} из ${lecturesOf(group.planned)}`
-            : `${dayMonth(group.from)} – ${dayMonth(group.studyTo)}`}
+          {total === undefined
+            ? `${dayMonth(group.from)} – ${dayMonth(group.studyTo)}`
+            : `Прошло ${String(group.past)} из ${lecturesOf(total)}`}
         </p>
       </div>
-      {group.isCurrent && <ProgressScale past={group.past} planned={group.planned} />}
+      {total !== undefined && <ProgressScale past={group.past} planned={total} />}
       <span className="shrink-0 text-muted transition-transform duration-200 ease-out group-open/module:rotate-90 motion-reduce:transition-none">
         <ChevronIcon size={16} />
       </span>

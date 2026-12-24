@@ -47,6 +47,14 @@ const PREPS = [
 ];
 
 /** The calculus page on a given Moscow day. */
+/** The plan of algebra, its lecture counts included, given to the course of the tests. */
+const PLAN: Curriculum = {
+  ...SAMPLE,
+  disciplines: SAMPLE.disciplines.map((row) =>
+    row.id === "algebra" ? { ...row, id: "calculus" } : row,
+  ),
+};
+
 const calculusOn = (
   day: string,
   { curriculum, lectures = LECTURES }: { curriculum?: Curriculum; lectures?: LectureEntry[] } = {},
@@ -251,17 +259,22 @@ describe("course page", () => {
     ];
 
     it("opens only the module of today", () => {
-      calculusOn("2026-11-20", { curriculum: SAMPLE, lectures });
+      calculusOn("2026-11-20", { curriculum: PLAN, lectures });
       expect(modules()).toStrictEqual([
         { open: false, text: "Модуль 11 сен – 25 окт" },
         { open: true, text: "Модуль 2Прошло 1 из 7 лекций" },
       ]);
-      // November 6 is the only note of the module yet: six more Fridays till the end of classes.
       const steps = [...screen.getByTestId("module-progress").children];
       expect(steps.map((step) => step.classList.contains("bg-def"))).toStrictEqual([
         true,
         ...Array.from({ length: 6 }, () => false),
       ]);
+    });
+
+    it("shows the dates of the current module while the number of its lectures is not set", () => {
+      calculusOn("2026-11-20", { curriculum: SAMPLE, lectures });
+      expect(modules()[1]?.text).toBe("Модуль 25 ноя – 20 дек");
+      expect(screen.queryByTestId("module-progress")).toBeNull();
     });
 
     it("remembers what the reader opened for the way back from a lecture", () => {

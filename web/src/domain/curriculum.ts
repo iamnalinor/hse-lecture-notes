@@ -18,6 +18,8 @@ const DisciplineSchema = z.object({
   /** Contact hours in modules 1–4. */
   hours: HoursSchema,
   id: z.string(),
+  /** Lectures in modules 1–4 of a course with notes; 0: none, or not planned yet. */
+  lectures: HoursSchema.optional(),
   name: z.string(),
   short: z.string(),
   variants: z.number().optional(),
@@ -138,11 +140,6 @@ export type ModuleLectures<T> = {
   readonly module: number;
   /** How many of the lectures have taken place, today's included. */
   readonly past: number;
-  /**
-  How many lectures the module has: the notes come out only a few weeks ahead, so one more is counted for
-  every week from the last of them to the end of classes.
-  */
-  readonly planned: number;
   /** The last day of classes. */
   readonly studyTo: string;
 };
@@ -170,19 +167,22 @@ export const groupByModule = <T extends { readonly date: string }>(
     lectures: group.lectures,
     module: group.span.module,
     past: group.lectures.filter((lecture) => lecture.date <= today).length,
-    planned: group.lectures.length + weeksLeft(group.lectures, group.span.study_to),
     studyTo: group.span.study_to,
   }));
 };
 
+/** How many lectures the course has in the module, by the study plan; `undefined` while it is not known. */
+export const plannedLectures = (
+  { disciplines }: Pick<Curriculum, "disciplines">,
+  course: string,
+  module: number,
+): number | undefined => {
+  const planned = disciplines.find((row) => row.id === course)?.lectures?.[module - 1];
+  return planned === 0 ? undefined : planned;
+};
+
 const DAY_MS = 86_400_000;
 const dayNumber = (date: string): number => Date.parse(`${date}T00:00:00Z`) / DAY_MS;
-
-/** Whole weeks from the last of the lectures to the day. */
-const weeksLeft = (lectures: readonly { readonly date: string }[], day: string): number => {
-  const last = Math.max(...lectures.map((lecture) => dayNumber(lecture.date)));
-  return Math.max(0, Math.floor((dayNumber(day) - last) / 7));
-};
 
 /**
 Calendar days of modules 1–4 with their sessions (`from`…`to` inclusive): the chart's column widths, so a

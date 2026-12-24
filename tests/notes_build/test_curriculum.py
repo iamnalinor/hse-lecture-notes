@@ -1,11 +1,12 @@
 import json
+from collections import Counter
 from pathlib import Path
 
 import pytest
 import yaml
 
 from notes_build import curriculum
-from notes_build.common import CONTENT
+from notes_build.common import CONTENT, discover
 from tests.support import build, lint
 
 PLAN = CONTENT / curriculum.FILE
@@ -34,6 +35,19 @@ def test_real_plan_scope():
     assert shorts["history"] == "История" and shorts["state"] == "ОРГ"
     assert shorts["intro-prog"] == "Введение в программирование"
     assert shorts["intro-se"] == "ВвПИ"
+
+
+def test_lecture_counts_cover_the_written_notes():
+    data = curriculum.load(PLAN)
+    planned = {d["id"]: d["lectures"] for d in data["disciplines"] if "lectures" in d}
+    written = Counter(
+        (doc.course, max(s["module"] for s in data["module_spans"] if s["from"] <= str(doc.meta["date"])))
+        for doc in discover(CONTENT)
+        if doc.kind == "notes"
+    )
+    assert written
+    short = {key: n for key, n in written.items() if planned[key[0]][key[1] - 1] < n}
+    assert not short, "set `lectures` of the module in the study plan"
 
 
 def put_plan(demo: Path, text: str | None = None) -> None:
@@ -78,8 +92,8 @@ def test_build_without_plan_has_no_file(demo: Path):
     ("old", "new", "expected"),
     [
         (
-            "hours: [28, 28, 44, 44], attestations: [2, 4] }",
-            "hours: [29, 28, 44, 44], attestations: [2, 4] }",
+            "hours: [28, 28, 44, 44], attestations: [2, 4], lectures",
+            "hours: [29, 28, 44, 44], attestations: [2, 4], lectures",
             "does not match the plan row",
         ),
         (
@@ -97,6 +111,7 @@ def test_build_without_plan_has_no_file(demo: Path):
             "hours: [24, 0, 0, 0], attestations: [2]",
             "attestation in a module with no hours",
         ),
+        ("lectures: [8, 7, 11, 0]", "lectures: [8, 7, 11]", "lectures are 4 non-negative"),
         ("id: calculus", "id: algebra", "repeated id"),
     ],
 )

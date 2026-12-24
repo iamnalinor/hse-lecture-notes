@@ -15,18 +15,11 @@ import {
   moduleDays,
   moduleTotals,
   moduleWeeks,
+  plannedLectures,
   todayInModule,
 } from "#web/domain/curriculum.ts";
 
 import { SAMPLE } from "../support/curriculum-fixture.ts";
-
-/** Past and planned lectures of every module on the day. */
-const progress = (dates: readonly string[], today: string) =>
-  groupByModule(
-    dates.map((date) => ({ date })),
-    SAMPLE,
-    today,
-  ).map(({ past, planned }) => [past, planned]);
 
 describe("curriculum shaping", () => {
   it("sums the hours of every module and finds the scale top", () => {
@@ -176,14 +169,16 @@ describe("curriculum shaping", () => {
       expect(groups.some((group) => group.isCurrent)).toBe(false);
     });
 
-    it("counts the lectures that took place and those to come, written or not", () => {
-      // Fridays of module 2, all written: the next one would be after the last day of classes.
-      const fridays = ["11-06", "11-13", "11-20", "11-27", "12-04", "12-11", "12-18"];
-      const written = fridays.map((day) => `2026-${day}`);
-      expect(progress(written, "2026-11-27")).toEqual([[4, 7]]);
-      expect(progress(written.slice(0, 5), "2026-11-27")).toEqual([[4, 7]]);
-      // A lecture after the last day of classes still counts.
-      expect(progress(["2027-03-19", "2027-03-26"], "2027-03-20")).toEqual([[1, 2]]);
+    it("counts the lectures that took place, today's included", () => {
+      const past = groupByModule(lectures, SAMPLE, "2026-11-13").map((group) => group.past);
+      expect(past).toEqual([2, 1, 0]);
+    });
+
+    it("takes the number of lectures from the plan, unknown while it is not set", () => {
+      expect(plannedLectures(SAMPLE, "algebra", 2)).toBe(7);
+      expect(plannedLectures(SAMPLE, "algebra", 4)).toBeUndefined();
+      expect(plannedLectures(SAMPLE, "nis", 2)).toBeUndefined();
+      expect(plannedLectures(SAMPLE, "unknown", 2)).toBeUndefined();
     });
 
     it("gives nothing without lectures or dates", () => {
