@@ -1683,3 +1683,194 @@ $\operatorname{ord} g = |\langle g \rangle|$:
 
 *Идея:* $n \mid qk \Leftrightarrow \frac{n}{d} \mid q$ при $d = \text{НОД}(k, n)$.
 :::
+
+# 18. Теорема Лагранжа и теорема Кэли
+
+::: {.definition ref="def:lec18:direct-product"}
+**Прямое произведение** групп $(G_1, \circ)$ и $(G_2, *)$ — множество пар $G_1 \times G_2$ с покоординатной операцией $(x_1, y_1) \star (x_2, y_2) = (x_1 \circ x_2, \; y_1 * y_2)$.
+:::
+
+::: {.proposition ref="prop:lec18:direct-product-group"}
+$G_1 \times G_2$ — группа:
+
+- нейтральный элемент $(e_1, e_2)$, обратный $(x, y)^{-1} = (x^{-1}, y^{-1})$;
+- $|G_1 \times G_2| = |G_1| \cdot |G_2|$;
+- она абелева $\Leftrightarrow$ абелевы $G_1$ и $G_2$.
+
+*Идея:* все аксиомы проверяются по координатам.
+:::
+
+::: {.definition ref="def:lec18:klein"}
+**Четверная группа Клейна** — подгруппа $V_4 = \{\Id, (1\,2)(3\,4), (1\,3)(2\,4), (1\,4)(2\,3)\}$ группы $S_4$.
+:::
+
+::: {.proposition ref="prop:lec18:klein-iso"}
+$\Z_2 \times \Z_2 \cong V_4$, но $\Z_2 \times \Z_2 \not\cong \Z_4$.
+
+*Идея:* в обеих группах $\Z_2 \times \Z_2$ и $V_4$ все неединичные элементы имеют порядок $2$, а операция двух различных неединичных дает третий; в $\Z_4$ есть элемент порядка $4$.
+:::
+
+::: {.proposition ref="prop:lec18:product-order"}
+Если $\operatorname{ord} x$ и $\operatorname{ord} y$ конечны, то $\operatorname{ord}(x, y) = \operatorname{lcm}(\operatorname{ord} x, \operatorname{ord} y)$.
+
+*Идея:* $(x, y)^k = (x^k, y^k)$, и $k$ должно делиться на оба порядка.
+:::
+
+::: {.proposition ref="prop:lec18:zmn"}
+$\Z_m \times \Z_n$ циклическая $\Leftrightarrow$ $\text{НОД}(m, n) = 1$; тогда $\Z_m \times \Z_n \cong \Z_{mn}$.
+
+*Идея:* порядки элементов не больше $\operatorname{lcm}(m, n)$, и $(\bar 1, \bar 1)$ имеет порядок ровно $\operatorname{lcm}(m, n)$, а $\operatorname{lcm}(m, n) = mn$ ровно при взаимно простых $m, n$.
+:::
+
+::: {.definition ref="def:lec18:left-coset"}
+**Левый смежный класс** элемента $g$ по подгруппе $H$ — множество $gH = \{gh \mid h \in H\}$; в аддитивной записи $g + H$.
+:::
+
+::: {.lemma ref="lem:lec18:cosets-disjoint"}
+Левые смежные классы $g_1 H$ и $g_2 H$ либо совпадают, либо не пересекаются.
+
+*Идея:* из $g_1 h_1 = g_2 h_2$ следует $g_2 = g_1 h_1 h_2^{-1}$, и $g_2 H \subseteq g_1 H$.
+:::
+
+::: {.proposition ref="prop:lec18:coset-criterion"}
+Равносильны:
+
+1. $g_1 H = g_2 H$;
+2. $g_2 \in g_1 H$;
+3. $g_1^{-1} g_2 \in H$ (в абелевой группе с аддитивной записью $g_2 - g_1 \in H$).
+:::
+
+::: {.lemma ref="lem:lec18:coset-size"}
+$h \mapsto gh$ — биекция $H \to gH$; при конечной $H$ $|gH| = |H|$.
+
+*Идея:* сокращение в группе.
+:::
+
+::: {.definition ref="def:lec18:index"}
+**Индекс** подгруппы $[G : H]$ — число левых смежных классов $G$ по $H$.
+:::
+
+::: {.theorem ref="thm:lec18:lagrange"}
+Для конечной группы $G$ и её подгруппы $H$:
+$$|G| = |H| \cdot [G : H].$$
+В частности, $|H|$ делит $|G|$.
+
+*Идея:* смежные классы покрывают $G$, не пересекаются и содержат по $|H|$ элементов.
+:::
+
+::: {.corollary ref="cor:lec18:order-divides"}
+В конечной группе $\operatorname{ord} g$ делит $|G|$.
+
+*Идея:* теорема Лагранжа для $\langle g \rangle$, $|\langle g \rangle| = \operatorname{ord} g$.
+:::
+
+::: {.corollary ref="cor:lec18:power-order"}
+В конечной группе $g^{|G|} = e$ для любого $g$.
+:::
+
+::: {.proposition ref="prop:lec18:zp-group"}
+При простом $p$ множество $\Z_p^* = \Z_p \setminus \{\bar 0\}$ — группа по умножению порядка $p - 1$.
+
+*Идея:* $p \nmid a$, $p \nmid b \Rightarrow p \nmid ab$; умножение на $\bar a \ne \bar 0$ инъективно на конечном множестве, значит, сюръективно, и $\bar 1$ достигается.
+:::
+
+::: {.corollary ref="cor:lec18:fermat"}
+Если $p$ простое и $p \nmid a$, то $a^{p - 1} \equiv 1 \pmod p$. Для любого целого $a$: $a^p \equiv a \pmod p$.
+
+*Идея:* $g^{|G|} = e$ в группе $\Z_p^*$ порядка $p - 1$.
+:::
+
+::: {.corollary ref="cor:lec18:prime-order"}
+Группа простого порядка $p$ циклическая, её порождает любой $g \ne e$; она изоморфна $\Z_p$ и не имеет собственных подгрупп.
+
+*Идея:* $\operatorname{ord} g \in \{1, p\}$.
+:::
+
+::: {.theorem ref="thm:lec18:cayley"}
+Любая конечная группа порядка $n$ изоморфна подгруппе $S_n$.
+
+*Идея:* элементу $a$ сопоставить подстановку элементов $g \mapsto ga$ (столбец таблицы Кэли); $\sigma_a \sigma_b = \sigma_{ab}$, и $\sigma_a = \sigma_b$ только при $a = b$.
+:::
+
+# 19. Нормальные подгруппы, ядро и образ
+
+::: {.definition ref="def:lec19:right-coset"}
+**Правый смежный класс** элемента $g$ по подгруппе $H$ — множество $Hg = \{hg \mid h \in H\}$; в аддитивной записи $H + g$. Правые классы образуют разбиение $G$, $|Hg| = |H|$, и $Hg_1 = Hg_2 \Leftrightarrow g_2 g_1^{-1} \in H$.
+:::
+
+::: {.proposition ref="prop:lec19:left-right-count"}
+$gH \mapsto Hg^{-1}$ — корректно заданная биекция левых смежных классов на правые; левых и правых классов поровну.
+
+*Идея:* $g_1^{-1} g_2 \in H \Leftrightarrow g_2^{-1} g_1 \in H$, так как это обратные элементы.
+:::
+
+::: {.definition ref="def:lec19:normal"}
+**Нормальная подгруппа** $H \lhd G$ — подгруппа, для которой $gH = Hg$ при всех $g \in G$ (равенство множеств).
+:::
+
+::: {.proposition ref="prop:lec19:abelian-normal"}
+В абелевой группе все подгруппы нормальны.
+:::
+
+::: {.proposition ref="prop:lec19:index-two"}
+Если $[G : H] = 2$, то $H \lhd G$.
+
+*Идея:* при $g \notin H$ и левый, и правый класс $g$ равны $G \setminus H$.
+:::
+
+::: {.theorem ref="thm:lec19:quotient-correct"}
+Произведение классов $(g_1 H)(g_2 H) = (g_1 g_2) H$ не зависит от выбора представителей тогда и только тогда, когда $H \lhd G$.
+
+*Идея:* при $H \lhd G$ в $g_1 h_1 g_2 h_2$ заменить $h_1 g_2 \in Hg_2 = g_2 H$ на $g_2 h_3$. Обратно, из $hH = eH$ следует $(hg)H = gH$, то есть $Hg \subseteq gH$; то же для $g^{-1}$ и переход к обратным элементам дают $gH \subseteq Hg$.
+:::
+
+::: {.definition ref="def:lec19:quotient"}
+**Факторгруппа** $G/H$ по нормальной подгруппе $H$ — множество смежных классов с операцией $(g_1 H)(g_2 H) = (g_1 g_2) H$.
+:::
+
+::: {.proposition ref="prop:lec19:quotient-group"}
+$G/H$ — группа:
+
+- нейтральный элемент — $H$, обратный к $gH$ — $g^{-1} H$;
+- при абелевой $G$ она абелева;
+- при конечной $G$ $|G/H| = [G : H] = \frac{|G|}{|H|}$.
+
+Порядок класса $gH$ — наименьшее $k \ge 1$ с $g^k \in H$, а если такого $k$ нет, порядок бесконечен; $\Z/n\Z = \Z_n$.
+:::
+
+::: {.proposition ref="prop:lec19:hom-props"}
+Для гомоморфизма $f\colon G_1 \to G_2$ и $g \in G_1$:
+
+1. $f(e_1) = e_2$;
+2. $f(g^{-1}) = f(g)^{-1}$;
+3. $f(g^k) = f(g)^k$ для всех $k \in \Z$;
+4. если $\operatorname{ord} g$ конечен, то $\operatorname{ord} f(g)$ делит $\operatorname{ord} g$.
+
+*Идея:* $f(e_1) f(e_1) = f(e_1)$ и сокращение; $f(g) f(g^{-1}) = f(e_1) = e_2$.
+:::
+
+::: {.definition ref="def:lec19:image"}
+**Образ гомоморфизма** $f\colon G_1 \to G_2$ — множество $\operatorname{Im} f = f(G_1) \subseteq G_2$.
+:::
+
+::: {.proposition ref="prop:lec19:image-subgroup"}
+$\operatorname{Im} f$ — подгруппа $G_2$ (не обязательно нормальная).
+
+*Идея:* $f(a) f(b)^{-1} = f(ab^{-1})$ и критерий подгруппы.
+:::
+
+::: {.definition ref="def:lec19:kernel"}
+**Ядро гомоморфизма** $f\colon G_1 \to G_2$ — множество $\operatorname{Ker} f = \{g \in G_1 \mid f(g) = e_2\}$. Ядро $\{e_1\}$ называется тривиальным.
+:::
+
+::: {.proposition ref="prop:lec19:kernel-subgroup"}
+$\operatorname{Ker} f$ — подгруппа $G_1$.
+
+*Идея:* $f(ab^{-1}) = f(a) f(b)^{-1} = e_2$ для $a, b \in \operatorname{Ker} f$.
+:::
+
+::: {.theorem ref="thm:lec19:injectivity"}
+Гомоморфизм $f$ инъективен $\Leftrightarrow$ $\operatorname{Ker} f = \{e_1\}$.
+
+*Идея:* $f(x_1) = f(x_2) \Rightarrow f(x_1^{-1} x_2) = e_2 \Rightarrow x_1^{-1} x_2 \in \operatorname{Ker} f$.
+:::
