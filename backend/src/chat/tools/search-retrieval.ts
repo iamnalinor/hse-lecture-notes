@@ -53,7 +53,7 @@ export async function searchVectors(
   scope: BlockScope,
   ftsRows: SearchBlockRow[],
 ): Promise<SearchBlockRow[]> {
-  // Problems have no vectors: `_keep_full_text_only` in `pipeline/search_index/corpus.py`.
+  // Problems have no vectors: `FULL_TEXT_ONLY_KINDS` in `pipeline/search_index/corpus.py`.
   if (scope.blockKind === "problem") return [];
   const normQ = query.toLowerCase();
   const hasExactTitleMatch = ftsRows.some((r) => r.title.toLowerCase().includes(normQ));

@@ -44,6 +44,8 @@ VECTORIZE_PRIORITY = {
 SERVICE_SECTIONS = frozenset({"Контекст", "После прочтения ты сможешь"})
 # Sections that only retell or link blocks which have vectors of their own.
 RECAP_SECTIONS = frozenset({"Итоги", "Что нужно знать"})
+# The chat asks for problems with `block_kind`, and `searchVectors` in the backend skips such queries.
+FULL_TEXT_ONLY_KINDS = frozenset({"problem"})
 
 Reference = tuple[str, str]  # (from_block_id, to_block_id)
 
@@ -78,6 +80,7 @@ class IndexedBlock:
     proof_tex: str
     lemmas: str
     content_hash: str
+    copy_of: str | None = None  # anchor of the original block, from `ref=`
     vectorize_candidate: bool = True
     vectorize_eligible: bool = True
 
@@ -305,6 +308,7 @@ class _DocumentParser:
             proof_tex=proof,
             lemmas=_lemmas(title, statement, proof),
             content_hash=_content_hash(block_id, title, statement, proof),
+            copy_of=div.ref,
         )
 
 
@@ -599,41 +603,35 @@ def collect_corpus(
             all_refs.append((src, local[0].id))
             outgoing.setdefault(src, []).append(local[0].id)
     for block in all_blocks:
-        block.content_hash = sha256_hex(
-            json.dumps([dataclasses.asdict(block), sorted(outgoing.get(block.id, []))])
-        )
+        fields = dataclasses.asdict(block)
+        del fields["copy_of"]  # `anchor_id` of a copy already contains it
+        block.content_hash = sha256_hex(json.dumps([fields, sorted(outgoing.get(block.id, []))]))
 
-    # After the hashes: what gets a vector is not the content of a block, so a change here rewrites no text.
-    _keep_full_text_only(all_blocks)
-    eligible = [b for b in all_blocks if b.vectorize_eligible]
-    if len(eligible) > max_vectorize:
-        by_priority = sorted(eligible, key=lambda b: (VECTORIZE_PRIORITY.get(b.block_kind, 9), b.id))
-        for block in by_priority[max_vectorize:]:
-            block.vectorize_candidate = False
-
+    # After the hashes: a change in what gets a vector must not rewrite the text of every block.
+    _select_for_vectors(all_blocks, max_vectorize)
     return scope_corpus(docs, all_blocks, sorted(set(all_refs)), only_course)
 
 
-def _keep_full_text_only(blocks: list[IndexedBlock]) -> None:
-    """Spend no vectors on blocks that word search or another block's vector already covers.
+def _is_covered_without_vector(block: IndexedBlock, lecture_anchors: set[tuple[str, str]]) -> bool:
+    """Whether word search or the vector of the original block already finds this one."""
+    if block.block_kind == "section":
+        return block.title in SERVICE_SECTIONS | RECAP_SECTIONS
+    if block.block_kind in FULL_TEXT_ONLY_KINDS:
+        return True
+    return block.copy_of is not None and (block.course, block.copy_of) in lecture_anchors
 
-    These are problems (the chat asks for them with `block_kind`, and `searchVectors` in the backend skips
-    such queries), service and recap sections, and theory and prep copies of blocks the lectures have.
-    """
-    in_lectures = {(b.course, b.anchor_id) for b in blocks if b.doc_kind == "lecture"}
+
+def _select_for_vectors(blocks: list[IndexedBlock], limit: int) -> None:
+    """Mark the blocks worth a vector as eligible and the `limit` most important of them as candidates."""
+    lecture_anchors = {(b.course, b.anchor_id) for b in blocks if b.doc_kind == "lecture"}
     for block in blocks:
-        # The anchor of a `ref=` copy is `reg-<label>`, numbered when the page repeats the copy.
-        label = block.anchor_id.removeprefix("reg-")
-        is_copy = (
-            block.doc_kind in {"theory", "prep"}
-            and label != block.anchor_id
-            and not in_lectures.isdisjoint(
-                {(block.course, label), (block.course, re.sub(r"-\d+$", "", label))}
-            )
-        )
-        is_recap = block.block_kind == "section" and block.title in SERVICE_SECTIONS | RECAP_SECTIONS
-        if is_copy or is_recap or block.block_kind == "problem":
-            block.vectorize_candidate = block.vectorize_eligible = False
+        if _is_covered_without_vector(block, lecture_anchors):
+            block.vectorize_eligible = False
+    eligible = [b for b in blocks if b.vectorize_eligible]
+    eligible.sort(key=lambda b: (VECTORIZE_PRIORITY.get(b.block_kind, 9), b.id))
+    selected = {b.id for b in eligible[:limit]}
+    for block in blocks:
+        block.vectorize_candidate = block.id in selected
 
 
 def scope_corpus(
