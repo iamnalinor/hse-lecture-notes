@@ -13,7 +13,6 @@ export type QuotaBucket = string;
 export type ModelId = string;
 export type RunStatus = "done" | "error" | "incomplete" | "running" | "stopped";
 export type MessageStatus = "done" | "error" | "incomplete" | "running" | "stopped";
-export type DocKind = "lecture" | "prep" | "program" | "theory";
 
 export type Env = {
   DB: D1Database;
