@@ -107,7 +107,7 @@ it("carries nothing when the old draft is only a quote of an answer", () => {
 it("keeps the unsent question and the error with the old thread", () => {
   const hook = withThreadDraft();
   act(() => {
-    hook.result.current.forThread("t1").rejectQuote(unsentQuestion);
+    hook.result.current.forThread("t1").rejectQuestion(unsentQuestion);
   });
   act(() => {
     hook.result.current.leaveThread("t1");

@@ -115,7 +115,7 @@ const useChatSessionValue = ({
     messages: useVisibleMessages(composer, thr.messages),
     leaveThread,
     setFreshQuote: (value) => {
-      drafts.forThread(null).setQuote(value, docContext);
+      drafts.forThread(null).addSelection(value, docContext);
     },
     draftError: composer.draftError,
     login: () => tgAuth.login(composer.onLogin),

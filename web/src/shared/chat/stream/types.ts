@@ -30,7 +30,8 @@ export type StreamStateSetters = AllowanceSetters & {
   /** The server turned the question away for now: it waits as the unsent one. */
   readonly refuseTurn: (requestId: string, message: UnsentQuestion) => void;
   readonly updateUnconfirmed: (requestId: string, message?: UnsentQuestion) => void;
-  readonly rejectQuote: (message: UnsentQuestion) => void;
+  /** The server refused the question for good: it returns for an edit, with the reason by the composer. */
+  readonly rejectQuestion: (message: UnsentQuestion) => void;
   /** Returns the question to an empty composer; otherwise it stays filed as unconfirmed. */
   readonly restoreRejectedDraft: (args: SendArgs, requestId: string) => void;
   readonly setPollRunId: (id: null | string) => void;

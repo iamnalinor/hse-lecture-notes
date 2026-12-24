@@ -77,13 +77,19 @@ export const refuseTurn = (
   return changeDraft(next, key, { ...draftOf(next, key), unsent: message });
 };
 
-export const rejectQuote = (store: Store, key: string, message: UnsentQuestion): Store => {
+export const rejectQuestion = (store: Store, key: string, message: UnsentQuestion): Store => {
   const current = draftOf(store, key);
   const draftError = message.errorMessage;
   if (hasNoInput(current)) {
-    return changeDraft(store, key, { ...current, text: message.contentTex, draftError });
+    return changeDraft(store, key, {
+      ...current,
+      text: message.contentTex,
+      quote: message.quote,
+      quotePage: quotePageOf(message.quote, message.page),
+      draftError,
+    });
   }
-  if (message.contentTex === "") {
+  if (message.contentTex === "" && message.quote === null) {
     return changeDraft(store, key, { ...current, draftError });
   }
   const next = archiveUnsent(store, key);

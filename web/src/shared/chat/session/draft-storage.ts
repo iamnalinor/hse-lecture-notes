@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { readScreen, writeScreen } from "#web/shared/offline/site-reload.ts";
 import { readSession, writeSession } from "#web/shared/ui/session-json.ts";
 
 import type { UnsentQuestion } from "../stream/types.ts";
@@ -52,13 +53,20 @@ const toQuestion = (saved: z.infer<typeof QuestionSchema>): UnsentQuestion => ({
 
 const storageKey = (owner: null | number): string => `hse_chat_drafts:${String(owner ?? "guest")}`;
 
+/** The choice of a chat is about the screen: a new version of the site keeps it, a new visit does not. */
+const chosenName = (owner: null | number): string => `chat_chosen:${String(owner ?? "guest")}`;
+
 const readSaved = (owner: null | number): Store => {
+  const empty = {
+    ...emptyStore(owner),
+    isChosen: readScreen(chosenName(owner), z.boolean()) ?? false,
+  };
   const saved = readSession(storageKey(owner), StoreSchema);
   if (saved === undefined) {
-    return emptyStore(owner);
+    return empty;
   }
   return {
-    ...emptyStore(owner),
+    ...empty,
     drafts: new Map(
       saved.drafts.map(([key, draft]): [string, Draft] => [
         key,
@@ -81,6 +89,7 @@ export const loadDrafts = (owner: null | number): Store => stores.get(owner) ?? 
 
 export const saveDrafts = (store: Store): void => {
   stores.set(store.owner, store);
+  writeScreen(chosenName(store.owner), store.isChosen ? true : undefined);
   const isEmpty = store.drafts.size === 0 && store.unconfirmed.size === 0;
   writeSession(
     storageKey(store.owner),

@@ -8,6 +8,7 @@ import type { SendArgs, StartedTurn, UnsentQuestion } from "../stream/types.ts";
 
 import { loadDrafts, loadInterrupted, saveDrafts, saveInterrupted } from "./draft-storage.ts";
 import {
+  addSelection,
   addText,
   addUnconfirmed,
   assignedInputKey,
@@ -26,7 +27,7 @@ import {
 import {
   editQuestion,
   refuseTurn,
-  rejectQuote,
+  rejectQuestion,
   returnInterrupted,
   returnToComposer,
   startTurn,
@@ -80,8 +81,8 @@ const questionActions = (change: ChangeStore, key: string) => ({
   refuseTurn: (requestId: string, message: UnsentQuestion) => {
     change((prev) => refuseTurn(prev, key, { requestId, message }));
   },
-  rejectQuote: (message: UnsentQuestion) => {
-    change((prev) => rejectQuote(prev, key, message));
+  rejectQuestion: (message: UnsentQuestion) => {
+    change((prev) => rejectQuestion(prev, key, message));
   },
   restoreRejectedDraft: ({ text, quote, docContext }: SendArgs, requestId: string) => {
     change((prev) => returnToComposer(prev, key, { requestId, text, quote, docContext }));
@@ -147,6 +148,10 @@ const draftForThread = (state: ReturnType<typeof useDraftStore>, threadId: null 
     setQuote: (quote: ChatQuote, page: ChatDocContext) => {
       const quotePage = quotePageOf(quote, page);
       update((current) => ({ ...current, quote, quotePage, draftError: null }));
+    },
+    /** The panel was closed: the reader does not see the draft the selection joins. */
+    addSelection: (quote: ChatQuote, page: ChatDocContext) => {
+      change((prev) => addSelection(prev, key, { quote, page }));
     },
     clearQuote: () => {
       update((current) => ({ ...current, quote: null, quotePage: null, draftError: null }));

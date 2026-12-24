@@ -76,7 +76,7 @@ it.each(["", "Новый черновик"])(
     );
     expect(chat.current.draft).toBe(newDraft === "" ? "Исходный вопрос" : newDraft);
     expect(chat.current.isStreaming).toBe(false);
-    expect(chat.current.messages.at(-1)?.errorMessage).toBe("Контекст слишком большой");
+    expect(chat.current.draftError).toBe("Контекст слишком большой");
   },
 );
 
@@ -442,6 +442,40 @@ it("adds a selection from the closed panel and a search query to what is already
   expect(view.current.chat).toMatchObject({ draft: "Набрал и закрыл\nопределитель", quote });
 });
 
+it("sets a question about one quote aside when the closed panel gets another", async () => {
+  const chat = mount();
+  const first = { label: "Лекция", tex: "Первый фрагмент" };
+  const second = { label: "Лекция", tex: "Второй фрагмент" };
+  act(() => {
+    chat.current.openWithQuote({ label: "Лекция", tex: "Без вопроса" });
+  });
+  act(() => {
+    chat.current.close();
+  });
+  act(() => {
+    chat.current.openWithQuote(first);
+  });
+  expect(chat.current.messages).toHaveLength(0);
+  act(() => {
+    chat.current.setDraft("Вопрос о первом");
+  });
+  for (const quote of [first, second]) {
+    act(() => {
+      chat.current.close();
+    });
+    act(() => {
+      chat.current.openWithQuote(quote);
+    });
+    expect(chat.current.quote).toEqual(quote);
+    expect(chat.current.draft).toBe(quote === first ? "Вопрос о первом" : "");
+  }
+  const [aside] = chat.current.messages;
+  expect(aside).toMatchObject({ contentTex: "Вопрос о первом", quote: first });
+  await act(() => chat.current.retryMessage(aside?.id ?? ""));
+  expect(chat.current).toMatchObject({ draft: "Вопрос о первом", quote: first });
+  expect(openChatMessageStream).not.toHaveBeenCalled();
+});
+
 it.each([false, true])(
   "attaches a source quote to its own page with the panel open=%s",
   async (isOpen) => {
@@ -647,9 +681,9 @@ it("offers to edit a question refused for good while the reader typed the next o
       message: "Вопрос слишком длинный.",
     });
   });
-  act(() => {
-    chat.current.newChat();
-  });
+  expect(chat.current.draft).toBe("Следующий");
+  expect(chat.current.draftError).toBe("Вопрос слишком длинный.");
+  expect(chat.current.messages).toHaveLength(1);
   const [refused] = chat.current.messages;
   expect(refused).toMatchObject({
     contentTex: "Слишком длинный",

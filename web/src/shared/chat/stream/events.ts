@@ -44,20 +44,32 @@ type CallbackDeps = {
   readonly setters: StreamStateSetters;
 };
 
-const restoreInvalidQuote = (
+/** Another attempt would be refused again: the reader has to change the question first. */
+const FINAL_REFUSALS: ReadonlySet<string> = new Set([
+  "context_too_large",
+  "invalid_quote",
+  "payload_too_large",
+  "question_too_long",
+]);
+
+type Refusal = { readonly code: string; readonly message: string };
+
+/** The question goes back to its own thread for an edit, with the reason; a stale quote does not. */
+const returnRefused = (
   { setters, args, clientRequestId }: CallbackDeps,
-  message: string,
+  { code, message }: Refusal,
 ): void => {
+  const quote = code === "invalid_quote" ? null : args.quote;
   setters.updateUnconfirmed(clientRequestId);
-  setters.rejectQuote({
-    ...makeUserMsg(args.text, null, args.docContext),
+  setters.rejectQuestion({
+    ...makeUserMsg(args.text, quote, args.docContext),
     threadId: args.activeThreadId,
     status: "error",
     errorMessage: message,
   });
 };
 
-const rejectInvalidQuote = (deps: CallbackDeps, message: string): void => {
+const rejectTurn = (deps: CallbackDeps, refusal: Refusal): void => {
   const { args, setters } = deps;
   if (isUnconfirmedPlaceholder(args.retryMessage)) {
     setters.setIsStreaming(false);
@@ -65,7 +77,7 @@ const rejectInvalidQuote = (deps: CallbackDeps, message: string): void => {
   } else {
     withdrawTurn(setters, args);
   }
-  restoreInvalidQuote(deps, message);
+  returnRefused(deps, refusal);
 };
 
 const failTurn = (
@@ -73,22 +85,9 @@ const failTurn = (
   runId: null | string,
   error: Parameters<ChatStreamCallbacks["onError"]>[0],
 ): void => {
-  const { setters, args, clientRequestId } = deps;
-  if (
-    runId === null &&
-    ["context_too_large", "question_too_long", "payload_too_large"].includes(error.code)
-  ) {
-    // Over a newer draft it stays filed, now as refused: the reader edits it instead of repeating.
-    if (typeof args.retryMessage?.runId !== "string") {
-      setters.updateUnconfirmed(clientRequestId, {
-        ...unconfirmedQuestion(args, clientRequestId),
-        errorMessage: error.message,
-      });
-    }
-    setters.restoreRejectedDraft(args, clientRequestId);
-  }
-  if (runId === null && error.code === "invalid_quote") {
-    rejectInvalidQuote(deps, error.message);
+  const { setters, args } = deps;
+  if (runId === null && FINAL_REFUSALS.has(error.code)) {
+    rejectTurn(deps, error);
     return;
   }
   if (runId === null && args.retryMessage !== undefined) {
@@ -236,11 +235,11 @@ export const buildStreamCallbacks = (
   onDetachedRejection: (error) => {
     if (
       !isOwner() ||
-      error.code !== "invalid_quote" ||
+      !FINAL_REFUSALS.has(error.code) ||
       typeof deps.args.retryMessage?.runId === "string"
     ) {
       return;
     }
-    restoreInvalidQuote(deps, error.message);
+    returnRefused(deps, error);
   },
 });

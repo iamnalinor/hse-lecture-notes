@@ -12,7 +12,7 @@ export const streamSetters = (
     rememberInterrupted: composer.rememberInterrupted,
     updateUnconfirmed: composer.updateUnconfirmed,
     restoreRejectedDraft: composer.restoreRejectedDraft,
-    rejectQuote: composer.rejectQuote,
+    rejectQuestion: composer.rejectQuestion,
     startTurn: composer.startTurn,
     refuseTurn: composer.refuseTurn,
     setPollRunId: thr.setPollRunId,

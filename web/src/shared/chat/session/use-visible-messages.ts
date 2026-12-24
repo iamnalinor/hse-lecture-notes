@@ -6,6 +6,17 @@ import type { useComposerDrafts } from "./use-composer-drafts.ts";
 
 type Composer = ReturnType<ReturnType<typeof useComposerDrafts>["forThread"]>;
 
+/** Each question stands where it was asked, never between another question and its answer. */
+const insertByTime = (
+  messages: readonly ChatMessage[],
+  question: ChatMessage,
+): readonly ChatMessage[] => {
+  const next = messages.findIndex(
+    (message) => message.role === "user" && message.createdAt > question.createdAt,
+  );
+  return next === -1 ? [...messages, question] : messages.toSpliced(next, 0, question);
+};
+
 export const useVisibleMessages = (
   composer: Composer,
   messages: readonly ChatMessage[],
@@ -21,7 +32,9 @@ export const useVisibleMessages = (
         message.clientRequestId !== pending.pendingRequestId,
     ),
   );
-  return unsent === null && pendingMessages.length === 0
-    ? messages
-    : [...pendingMessages, ...messages, ...(unsent === null ? [] : [unsent])];
+  let visible = messages;
+  for (const question of pendingMessages) {
+    visible = insertByTime(visible, question);
+  }
+  return unsent === null ? visible : [...visible, unsent];
 };

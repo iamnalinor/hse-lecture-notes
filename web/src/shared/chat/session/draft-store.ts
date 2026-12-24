@@ -195,6 +195,22 @@ const mergeInto = (store: Store, key: string, added: Draft): Store => {
   );
 };
 
+const isSameQuote = (one: ChatQuote | null, other: ChatQuote): boolean =>
+  one?.tex === other.tex && one.blockId === other.blockId && one.messageId === other.messageId;
+
+/** A question typed about another quote is set aside with it; a quote without a question is replaced. */
+export const addSelection = (
+  store: Store,
+  key: string,
+  { quote, page }: { readonly quote: ChatQuote; readonly page: ChatDocContext },
+): Store => {
+  const current = { ...draftOf(store, key), draftError: null };
+  const selected = { quote, quotePage: quotePageOf(quote, page) };
+  return current.text === "" || isSameQuote(current.quote, quote)
+    ? changeDraft(store, key, { ...current, ...selected })
+    : mergeInto(changeDraft(store, key, current), key, { ...emptyDraft, ...selected });
+};
+
 const mergeGuest = (guest: Store, account: Store): Store => {
   let merged: Store = { ...account, migration: null };
   for (const [key, questions] of guest.unconfirmed) {

@@ -15,13 +15,13 @@ import {
 import { readStoredAuth, saveDegraded } from "#web/api/chat/storage.ts";
 import { openChatMessageStream } from "#web/api/chat/stream.ts";
 import { ChatProvider, useChat } from "#web/shared/chat/session/context.tsx";
+import { forgetDraftsInMemory } from "#web/shared/chat/session/draft-storage.ts";
 import { makeAssistantMsg } from "#web/shared/chat/stream/helpers.ts";
 
 import { seedChatAuth } from "../../../../support/chat-auth.ts";
 
-const { allowance, mockLogin, mount, noHistory, refuseLatestSend, thread } = await vi.hoisted(
-  async () => await import("../../../../support/chat-session.tsx"),
-);
+const { allowance, chatWrapper, mockLogin, mount, noHistory, refuseLatestSend, thread } =
+  await vi.hoisted(async () => await import("../../../../support/chat-session.tsx"));
 
 it("does not let a detached allowance request overwrite the next chat or its checking status", async () => {
   const pending = Promise.withResolvers<typeof allowance>();
@@ -507,13 +507,18 @@ it("clears a tier-specific block when the same account receives a new tier", asy
   expect(chat.current.draft).toBe("new draft");
 });
 
-it.each(["Вопрос гостя", ""])(
-  "stays in the guest's new chat after a login, not in the account's earlier thread (draft: «%s»)",
-  async (draft) => {
+it.each([
+  { draft: "Вопрос гостя", isSiteUpdated: false },
+  { draft: "", isSiteUpdated: false },
+  { draft: "", isSiteUpdated: true },
+])(
+  "stays in the guest's new chat after a login, not in the account's earlier thread (%o)",
+  async ({ draft, isSiteUpdated }) => {
     const account = { ...allowance, tier: "student" as const, user: { id: 1, name: "one" } };
     seedChatAuth({ ...account, sessionToken: "session" });
     vi.mocked(fetchChatThread).mockImplementation((id) => Promise.resolve(thread(id ?? "latest")));
-    const chat = mount();
+    const first = renderHook(() => useChat(), { wrapper: chatWrapper });
+    let chat = first.result;
     await act(async () => {
       chat.current.toggle();
       await Promise.resolve();
@@ -533,6 +538,15 @@ it.each(["Вопрос гостя", ""])(
       chat.current.newChat();
       chat.current.setDraft(draft);
     });
+    if (isSiteUpdated) {
+      first.unmount();
+      forgetDraftsInMemory();
+      chat = mount();
+      await act(async () => {
+        chat.current.toggle();
+        await Promise.resolve();
+      });
+    }
     mockLogin(account);
     await act(async () => {
       await chat.current.login();
