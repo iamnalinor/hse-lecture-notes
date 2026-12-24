@@ -152,6 +152,36 @@ def test_partial_sync_preserves_course_ids_proofs_references_and_vector_budget(t
     assert set(subset_refs) <= set(refs)
 
 
+def test_theory_copies_and_service_sections_stay_full_text_only(tmp_path: Path) -> None:
+    (tmp_path / "notes" / "algebra").mkdir(parents=True)
+    (tmp_path / "theory").mkdir()
+    long_text = "Подробный рассказ о содержании лекции. " * 10
+    (tmp_path / "notes" / "algebra" / "lecture.md").write_text(
+        f"# Контекст\n\n{long_text}\n\n# Теория\n\n{long_text}\n\n"
+        "::: {.lemma #lem:lec01:a-2}\nЛемма.\n:::\n"
+    )
+    (tmp_path / "theory" / "algebra.md").write_text(
+        '::: {.lemma ref="lem:lec01:a-2"}\nЛемма.\n:::\n\n'
+        '::: {.lemma ref="lem:lec01:a-2"}\nЛемма еще раз.\n:::\n\n'
+        '::: {.lemma ref="lem:lec09:gone"}\nНет в лекциях.\n:::\n'
+    )
+    _, blocks, _ = corpus.collect_corpus(tmp_path)
+    selected = {
+        (b.doc_kind, b.title if b.block_kind == "section" else b.anchor_id)
+        for b in blocks
+        if b.vectorize_candidate
+    }
+    assert selected == {("lecture", "Теория"), ("lecture", "lem:lec01:a-2"), ("theory", "reg-lem:lec09:gone")}
+    assert len(blocks) == 6
+    assert all(b.vectorize_eligible == b.vectorize_candidate for b in blocks)
+
+
+def test_service_sections_match_the_list_the_chat_filters_out() -> None:
+    source = (ROOT / "backend/src/chat/tools/search-retrieval.ts").read_text(encoding="utf-8")
+    declared = source.split("const SERVICE_SECTIONS = new Set([", 1)[1].split("])", 1)[0]
+    assert set(json.loads(f"[{declared}]")) == corpus.SERVICE_SECTIONS
+
+
 class FakeBackend:
     """In-memory D1 (SQLite with the real migrations) and Vectorize for sync tests."""
 

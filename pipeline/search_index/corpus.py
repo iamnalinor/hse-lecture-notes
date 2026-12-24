@@ -40,6 +40,10 @@ VECTORIZE_PRIORITY = {
     "legal_section": 6,
 }
 
+# Lead-ins every lecture has. The chat drops them from the results, see `SERVICE_SECTIONS` in
+# `backend/src/chat/tools/search-retrieval.ts`: the two lists must agree.
+SERVICE_SECTIONS = frozenset({"Контекст", "После прочтения ты сможешь"})
+
 Reference = tuple[str, str]  # (from_block_id, to_block_id)
 
 
@@ -598,6 +602,8 @@ def collect_corpus(
             json.dumps([dataclasses.asdict(block), sorted(outgoing.get(block.id, []))])
         )
 
+    # After the hashes: what gets a vector is not the content of a block, so a change here rewrites no text.
+    _keep_full_text_only(all_blocks)
     eligible = [b for b in all_blocks if b.vectorize_eligible]
     if len(eligible) > max_vectorize:
         by_priority = sorted(eligible, key=lambda b: (VECTORIZE_PRIORITY.get(b.block_kind, 9), b.id))
@@ -605,6 +611,23 @@ def collect_corpus(
             block.vectorize_candidate = False
 
     return scope_corpus(docs, all_blocks, sorted(set(all_refs)), only_course)
+
+
+def _keep_full_text_only(blocks: list[IndexedBlock]) -> None:
+    """Spend no vectors on service sections and on theory copies of blocks the lectures already have."""
+    in_lectures = {(b.course, b.anchor_id) for b in blocks if b.doc_kind == "lecture"}
+    for block in blocks:
+        # The anchor of a `ref=` copy is `reg-<label>`, numbered when the page repeats the copy.
+        label = block.anchor_id.removeprefix("reg-")
+        is_copy = (
+            block.doc_kind == "theory"
+            and label != block.anchor_id
+            and not in_lectures.isdisjoint(
+                {(block.course, label), (block.course, re.sub(r"-\d+$", "", label))}
+            )
+        )
+        if is_copy or (block.block_kind == "section" and block.title in SERVICE_SECTIONS):
+            block.vectorize_candidate = block.vectorize_eligible = False
 
 
 def scope_corpus(
