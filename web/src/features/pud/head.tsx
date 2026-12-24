@@ -4,7 +4,7 @@ import { ArrowUpRightIcon } from "#web/shared/ui/icons.tsx";
 
 import { credits, ModuleChips } from "./parts.tsx";
 import { parseVolume } from "./volume.ts";
-import { Workload, type WorkloadScale } from "./workload.tsx";
+import { Workload } from "./workload.tsx";
 
 const kindOf = (page: PudPage): string | undefined => {
   if (page.group === "nis") {
@@ -21,15 +21,7 @@ const Detail = ({ term, text }: { readonly term: string; readonly text: string }
 );
 
 /** The title, one line of facts that reads the same however few of them there are, and what the course is about. */
-export const PudHead = ({
-  category,
-  page,
-  scale,
-}: {
-  readonly category: string;
-  readonly page: PudPage;
-  readonly scale: WorkloadScale;
-}) => {
+export const PudHead = ({ page }: { readonly page: PudPage }) => {
   const { parts, total } = parseVolume(page.volume);
   const kind = kindOf(page);
   return (
@@ -66,7 +58,7 @@ export const PudHead = ({
           {page.language !== undefined && <Detail term="Язык" text={page.language} />}
           {page.format !== undefined && <Detail term="Формат" text={page.format} />}
         </div>
-        {parts.length > 0 && <Workload category={category} parts={parts} scale={scale} />}
+        {parts.length > 0 && <Workload parts={parts} />}
       </div>
     </div>
   );

@@ -11,12 +11,6 @@ import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
 
 import { PudHead } from "./head.tsx";
 import { PudSections } from "./sections.tsx";
-import { useVariant, VariantSwitch } from "./variant-switch.tsx";
-
-const SCALES = [
-  { id: "bar", label: "Полоса" },
-  { id: "steps", label: "Лесенка" },
-] as const;
 
 export const Component = () => {
   const id = useParams()["pudId"] ?? "";
@@ -26,7 +20,6 @@ export const Component = () => {
   }
   const page = usePudPage(id);
   const category = pudCategory(page, useQuery(curriculumQuery).data);
-  const scale = useVariant(SCALES);
   useDocumentTitle(`${page.title} · План учебной дисциплины`);
   useScrollToHash();
 
@@ -34,13 +27,12 @@ export const Component = () => {
     <DocPage
       course="pud"
       courseName={PUD_TITLE}
-      hero={<PudHead category={category} page={page} scale={scale} />}
+      hero={<PudHead page={page} />}
       hideCurrent
       pageName={page.title}
       parentTo={paths.pudList()}
     >
       <PudSections category={category} page={page} />
-      {page.volume?.includes(": ") === true && <VariantSwitch variants={SCALES} />}
     </DocPage>
   );
 };

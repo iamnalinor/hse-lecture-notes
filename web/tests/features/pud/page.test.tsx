@@ -116,7 +116,6 @@ describe("syllabus page", () => {
     renderPage("/programs/algebra/", { ...PAGE, volume: "190 часов" });
     expect(screen.getByText("190 часов")).toBeInTheDocument();
     expect(screen.queryByText("лекции")).toBeNull();
-    expect(screen.queryByRole("group", { name: "Вариант оформления" })).toBeNull();
   });
 
   it("lists every teacher and links the ones with a page", () => {
