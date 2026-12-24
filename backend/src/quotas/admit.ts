@@ -1,4 +1,3 @@
-import { isNonEmpty } from "../text";
 import type { TrackedD1 } from "../db";
 import type { AssignedTier, BucketModel, QuotaBucket, ServicePolicy, Tier } from "../types";
 import type { AdmitRunParams, AdmitRunResult, IdentityAxes, QuotaEvaluation } from "./types";
@@ -8,13 +7,13 @@ import {
   createThreadStatement,
   insertAssistantPlaceholderStatement,
   insertUserMessageStatement,
+  isThreadOwnedBy,
   readRetryTarget,
   readThread,
   resetAssistantForRetryStatement,
   savePromptContextStatement,
   selectMaxSeqStatement,
   selectThreadStatement,
-  isThreadOwnedBy,
   threadContextGuard,
   threadOwnerGuard,
   type ThreadRow,
@@ -24,6 +23,7 @@ import { displayThreadTitle } from "../chat/thread-title";
 import { randomToken } from "../crypto";
 import { llmProviderIdentity } from "../llm/provider";
 import { type ModelRoute, resolveModelRoute } from "../pricing";
+import { isNonEmpty } from "../text";
 import { reportAdmissionAlerts } from "./alerts";
 import { addReserveStatement, budgetLimits } from "./budget-repo";
 import { evaluateQuotasAndBudgets } from "./evaluate";

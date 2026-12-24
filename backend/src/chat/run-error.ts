@@ -1,5 +1,5 @@
-import { isNonEmpty } from "../text";
 import { PUBLIC_ERROR_MESSAGES } from "../http/public-error";
+import { isNonEmpty } from "../text";
 
 /**
 Public explanations use fixed strings; upstream payloads and internal exceptions stay private.

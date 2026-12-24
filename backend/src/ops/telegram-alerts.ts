@@ -1,9 +1,9 @@
-import { isNonEmpty } from "../text";
 import type { TrackedD1 } from "../db";
 import type { Env, FetchLike } from "../types";
 
 import { logEvent } from "../logger";
 import { claimAlertLease, markAlertSent } from "../service-config-repo";
+import { isNonEmpty } from "../text";
 
 export type AlertKey =
   | "lastFrontendDispatchErrorAt"

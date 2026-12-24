@@ -122,7 +122,7 @@ test("failed settlement rolls back all writes and concurrent retries charge once
   if (run.kind !== "admitted") {
     throw new Error("expected admitted");
   }
-  shim.sqlite.exec(`CREATE TRIGGER fail_release BEFORE UPDATE ON budget_reserves
+  shim.sqlite.run(`CREATE TRIGGER fail_release BEFORE UPDATE ON budget_reserves
     BEGIN SELECT RAISE(ABORT, 'injected failure'); END;`);
   await expect(finish(run.runId)).rejects.toThrow("injected failure");
   expect(shim.sqlite.query("SELECT status, actual_cost_micros FROM usage_runs").get()).toEqual({
@@ -136,7 +136,7 @@ test("failed settlement rolls back all writes and concurrent retries charge once
     globalReserved: 5000,
     globalActual7d: 0,
   });
-  shim.sqlite.exec("DROP TRIGGER fail_release");
+  shim.sqlite.run("DROP TRIGGER fail_release");
   expect((await Promise.all([finish(run.runId), finish(run.runId)])).sort()).toEqual([false, true]);
   expect(await readBudgetSnapshot(db, now)).toMatchObject({
     globalReserved: 0,

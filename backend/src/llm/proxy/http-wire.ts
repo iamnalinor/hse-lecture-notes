@@ -1,5 +1,6 @@
-import { isNonEmpty } from "../../text";
 import type { BufferedReader } from "./buffered-reader";
+
+import { isNonEmpty } from "../../text";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();

@@ -1,7 +1,7 @@
-import { isNonEmpty } from "../../text";
 import type { RoundTokenUsage } from "../../types";
 
 import { MAX_METADATA_ARGUMENTS_CHARS } from "../../chat/metadata-tools";
+import { isNonEmpty } from "../../text";
 import { extractUsage, object, type Raw } from "./output-items";
 
 export type SseEventOptions = {

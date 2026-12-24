@@ -1,4 +1,3 @@
-import { isNonEmpty } from "../text";
 import type { TrackedD1 } from "../db";
 import type { ClientChatCommand, Env, QuotePayload, ServicePolicy } from "../types";
 
@@ -8,6 +7,7 @@ import { sha256Hex } from "../crypto";
 import { clientIp, normalizeIpAddress } from "../http/ip-address";
 import { MAX_CHAT_BODY_BYTES, readBoundedText } from "../http/request-json";
 import { loadPolicy } from "../quotas/policy";
+import { isNonEmpty } from "../text";
 import { parseClientFrame } from "./client-frame";
 import { type ChatIdentity, type ChatIdentityRefusal, resolveChatIdentity } from "./identity";
 import { messageError } from "./message-error";

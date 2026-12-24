@@ -1,4 +1,5 @@
 import { isNonEmpty } from "./text";
+
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 

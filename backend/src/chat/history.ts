@@ -1,4 +1,3 @@
-import { isNonEmpty } from "../text";
 import type { TrackedD1 } from "../db";
 import type {
   AgentReplayEnvelope,
@@ -10,6 +9,7 @@ import type {
 } from "../types";
 
 import { sha256Hex } from "../crypto";
+import { isNonEmpty } from "../text";
 import { buildSystemPrompt } from "./page-context";
 import {
   type HistoryRow,

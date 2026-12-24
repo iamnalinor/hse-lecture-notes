@@ -62,8 +62,8 @@ test("existing installations update only the old timeout defaults", async () => 
       staleRunTimeoutMs: stale,
     };
     change.run(JSON.stringify(policy));
-    db.sqlite.exec(sql);
-    db.sqlite.exec(sql);
+    db.sqlite.run(sql);
+    db.sqlite.run(sql);
     expect(JSON.parse(read.get()!.value_json)).toEqual({
       ...policy,
       maxRunDurationMs: nextMax,

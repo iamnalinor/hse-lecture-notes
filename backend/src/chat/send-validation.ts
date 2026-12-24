@@ -1,9 +1,9 @@
-import { isNonEmpty } from "../text";
 import type { TrackedD1 } from "../db";
 import type { SendRequest } from "./send-request";
 
 import { policyQuestionLimit } from "../auth/session";
 import { doesCourseContextExist } from "../course-repo";
+import { isNonEmpty } from "../text";
 import { messageError, MessageValidationError } from "./message-error";
 import { isValidAssistantQuote, isValidCourseQuote } from "./quote-validation";
 

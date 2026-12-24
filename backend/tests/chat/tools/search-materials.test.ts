@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import type { Env } from "../../../src/types";
 
 import { buildSystemPrompt } from "../../../src/chat/page-context";
-import { normalizeQuoteText, isValidCourseQuote } from "../../../src/chat/quote-validation";
+import { isValidCourseQuote, normalizeQuoteText } from "../../../src/chat/quote-validation";
 import { AgentToolRunner } from "../../../src/chat/tools/runner";
 import { TrackedD1 } from "../../../src/db";
 import { tokenizeAndStem } from "../../../src/stemmer";

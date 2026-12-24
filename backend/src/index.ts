@@ -1,4 +1,3 @@
-import { isNonEmpty } from "./text";
 import type { Env } from "./types";
 
 import { HOMEWORK_CRON, HomeworkSync } from "./aiya/runner";
@@ -20,6 +19,7 @@ import { logEvent } from "./logger";
 import { scheduleVerification } from "./ops/frontend-verification";
 import { readRunAfterExpiry } from "./quotas/finalize";
 import { readRunStatus } from "./quotas/usage-repo";
+import { isNonEmpty } from "./text";
 
 export { ChatRunner, HomeworkSync };
 

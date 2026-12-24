@@ -1,4 +1,3 @@
-import { isNonEmpty } from "../text";
 import type { TrackedD1 } from "../db";
 import type { Env, SessionJwtPayload } from "../types";
 
@@ -15,6 +14,7 @@ import {
 import { MAX_CHAT_BODY_BYTES } from "../http/request-json";
 import { loadPolicy } from "../quotas/policy";
 import { claimRunningGuestRunsStatement, moveRecentRunOwnerStatement } from "../quotas/usage-repo";
+import { isNonEmpty } from "../text";
 import { loadAccountTier } from "./tiers";
 
 const MIGRATION_IDEMPOTENCY_WINDOW_MS = 10 * 60_000;

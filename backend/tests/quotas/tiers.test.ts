@@ -143,7 +143,7 @@ test("manual tier changes apply to an existing session and allowance on their ne
   }
   expect(allowance).toEqual({ browserId: browser.browserId, fingerprint: "" });
   for (const tier of ["student", "extended", "default"] as const) {
-    shim.sqlite.exec("DELETE FROM telegram_account_tiers");
+    shim.sqlite.run("DELETE FROM telegram_account_tiers");
     if (tier !== "default") {
       shim.sqlite
         .query("INSERT INTO telegram_account_tiers(telegram_id,tier,added_at) VALUES (42,?,?)")

@@ -1,5 +1,6 @@
-import { isNonEmpty } from "./text";
 import type { TrackedD1 } from "./db";
+
+import { isNonEmpty } from "./text";
 
 /**
 SQL and row types of the course content tables the chat reads: `course_blocks` (with its FTS5

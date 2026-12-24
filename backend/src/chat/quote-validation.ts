@@ -1,4 +1,3 @@
-import { isNonEmpty } from "../text";
 import type { TrackedD1 } from "../db";
 import type { QuotePayload } from "../types";
 
@@ -7,6 +6,7 @@ import {
   visibleAnswerText,
 } from "../../../web/src/shared/chat/messages/answer-quote";
 import { findBlockTextForQuote, readDocumentBody } from "../course-repo";
+import { isNonEmpty } from "../text";
 import { readOwnedFinishedAssistantText } from "./thread-repo";
 
 // =============================================================================

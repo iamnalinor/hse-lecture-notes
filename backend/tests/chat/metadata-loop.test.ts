@@ -47,13 +47,12 @@ const round = (
         ]
       : []),
     ...calls.map(
-      (c) =>
-        ({
-          type: "function_call",
-          call_id: c.callId,
-          name: c.name,
-          arguments: c.arguments,
-        }) as CodexInputItem,
+      (c): CodexInputItem => ({
+        type: "function_call",
+        call_id: c.callId,
+        name: c.name,
+        arguments: c.arguments,
+      }),
     ),
   ],
   functionCalls: calls,

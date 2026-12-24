@@ -1,9 +1,8 @@
 #!/usr/bin/env bun
-import { isNonEmpty } from "../src/text";
+import { spawnSync } from "node:child_process";
 /**
 Local admin CLI for managing D1 configuration & encrypted Codex credentials
 directly via Wrangler / CLOUDFLARE_API_TOKEN (no public admin HTTP endpoints).
-
 Usage:
   bun run scripts/admin.ts init-db [--remote]
   bun run scripts/admin.ts set-codex-token [--remote] [--account-id <id>]
@@ -12,8 +11,6 @@ Usage:
   bun run scripts/admin.ts set-tier <telegram-id> <default|student|extended> [--remote]
   bun run scripts/admin.ts status [--remote]
 */
-
-import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 import type { CodexCredentialsPayload } from "../src/llm/codex-auth";
@@ -21,6 +18,7 @@ import type { ServicePolicy } from "../src/types";
 
 import initialPolicy from "../policy.json";
 import { encryptJsonAesGcm } from "../src/crypto";
+import { isNonEmpty } from "../src/text";
 import { validatePolicy, validatePolicyPatch, withoutRetiredFields } from "./admin-policy";
 import { assignmentSql, parseTelegramIds, rosterSql } from "./admin-tiers";
 

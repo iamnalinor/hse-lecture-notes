@@ -1,4 +1,3 @@
-import { isNonEmpty } from "../../text";
 import type { ToolExecutionContext } from "./types";
 
 import {
@@ -9,6 +8,7 @@ import {
   type SearchBlockRow,
 } from "../../course-repo";
 import { buildFtsMatchQuery, tokenizeAndStem } from "../../stemmer";
+import { isNonEmpty } from "../../text";
 
 /** Candidate retrieval for `search_materials`: full-text, vector, their rank fusion, preparation pages. */
 

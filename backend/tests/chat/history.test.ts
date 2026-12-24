@@ -222,7 +222,7 @@ for (const status of ["done", "stopped", "incomplete"]) {
   test(`oversized ${status} envelope retains bounded visible fallback`, async () => {
     const shim = new SqliteD1Shim(),
       db = new TrackedD1(shim.asD1());
-    shim.sqlite.exec(
+    shim.sqlite.run(
       "INSERT INTO chat_threads(id,title,browser_id,created_at,updated_at) VALUES ('t','T','b',1,1)",
     );
     const insert = shim.sqlite.query(
@@ -263,7 +263,7 @@ test("a long thread hashes only the exchanges that can fit in the window", async
   const crypto = await import("../../src/crypto");
   const shim = new SqliteD1Shim(),
     db = new TrackedD1(shim.asD1());
-  shim.sqlite.exec(
+  shim.sqlite.run(
     "INSERT INTO chat_threads(id,title,browser_id,created_at,updated_at) VALUES ('t','T','b',1,1)",
   );
   const insert = shim.sqlite.query(

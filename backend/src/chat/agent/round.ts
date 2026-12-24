@@ -1,10 +1,10 @@
-import { isNonEmpty } from "../../text";
 import type { LlmRoundRequest, LlmRoundResult } from "../../types";
 import type { RoundContext } from "./state";
 
 import { logEvent } from "../../logger";
 import { computeRoundCostMicros, estimateUncertainRoundCostMicros } from "../../pricing";
 import { checkpointRound } from "../../quotas/checkpoint";
+import { isNonEmpty } from "../../text";
 import { METADATA_TOOL_NAMES } from "../metadata-tools";
 import { handleAnswerRoundCalls, TOOL_NAMES, TURN_TOOLS } from "./tool-calls";
 

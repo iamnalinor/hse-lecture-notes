@@ -1,8 +1,8 @@
-import { isNonEmpty } from "../../text";
 import type { CodexFunctionTool } from "../../types";
 import type { ToolArgs, ToolExecutionContext, ToolResult } from "./types";
 
 import { type BlockRefRow, findBlockIdByAnchor, readBlockWithRefs } from "../../course-repo";
+import { isNonEmpty } from "../../text";
 import { ownTitle, readableLabel } from "./block-label";
 import { classifyChronology } from "./chronology";
 

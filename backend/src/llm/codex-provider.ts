@@ -1,7 +1,7 @@
-import { isNonEmpty } from "../text";
 import type { TrackedD1 } from "../db";
 import type { Env, FetchLike, LlmProvider, LlmRoundRequest, LlmRoundResult } from "../types";
 
+import { isNonEmpty } from "../text";
 import { type CodexCredentialsPayload, getValidCodexCredentials } from "./codex-auth";
 import {
   LlmUpstreamError as CodexUpstreamError,

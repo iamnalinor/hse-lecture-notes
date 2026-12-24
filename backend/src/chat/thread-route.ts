@@ -1,9 +1,9 @@
-import { isNonEmpty } from "../text";
 import type { TrackedD1 } from "../db";
 import type { Env } from "../types";
 
 import { resolveBrowserToken, verifyActiveSession } from "../auth/session";
 import { loadPolicy } from "../quotas/policy";
+import { isNonEmpty } from "../text";
 import {
   listOwnedThreads,
   selectOwnedThreadMessagesStatement,

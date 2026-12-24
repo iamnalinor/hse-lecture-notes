@@ -99,13 +99,13 @@ test("stale writer recalculates transition, missing snapshot and failed insert c
     [null, "AC"],
     ["AC", "OK"],
   ]);
-  shim.sqlite.exec(
+  shim.sqlite.run(
     "CREATE TRIGGER fail BEFORE INSERT ON aiya_homework_status_events BEGIN SELECT RAISE(ABORT,'fail'); END",
   );
   await expect(write(group(3, "RJ"))).rejects.toThrow();
   const saved = await readSnapshot(db);
   expect(saved.groups["261"]).toEqual(group(2, "OK"));
-  shim.sqlite.exec("DELETE FROM aiya_homework_snapshot");
+  shim.sqlite.run("DELETE FROM aiya_homework_snapshot");
   await expect(
     persist(db, saved, { pages: { 261: group(3, "RJ") }, deadline: Infinity }),
   ).rejects.toThrow("Missing");

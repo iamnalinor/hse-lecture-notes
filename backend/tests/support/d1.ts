@@ -1,9 +1,9 @@
-import { isNonEmpty } from "../../src/text";
 import { Database } from "bun:sqlite";
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import initialPolicy from "../../policy.json";
+import { isNonEmpty } from "../../src/text";
 
 /**
 Faithful in-memory SQLite shim for Cloudflare D1Database using bun:sqlite.
@@ -14,13 +14,13 @@ export class SqliteD1Shim {
 
   constructor(shouldApplyInitMigration = true) {
     this.sqlite = new Database(":memory:");
-    this.sqlite.exec("PRAGMA foreign_keys = ON;");
+    this.sqlite.run("PRAGMA foreign_keys = ON;");
     if (shouldApplyInitMigration) {
       const dir = resolve(import.meta.dir, "../../migrations");
       for (const name of readdirSync(dir)
         .filter((name) => name.endsWith(".sql"))
         .sort()) {
-        this.sqlite.exec(readFileSync(resolve(dir, name), "utf8"));
+        this.sqlite.run(readFileSync(resolve(dir, name), "utf8"));
       }
       this.sqlite
         .query("INSERT INTO service_config (key, value_json, updated_at) VALUES ('policy', ?, 0)")

@@ -1,6 +1,6 @@
-import { isNonEmpty } from "../text";
 import type { LlmRoundResult } from "../types";
 
+import { isNonEmpty } from "../text";
 import { parseOutput } from "./responses/output-items";
 import { SseEventAccumulator } from "./responses/sse-events";
 import { ResponseEofError } from "./socks5-fetch";

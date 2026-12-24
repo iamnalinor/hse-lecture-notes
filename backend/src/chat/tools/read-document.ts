@@ -1,4 +1,3 @@
-import { isNonEmpty } from "../../text";
 import type { CodexFunctionTool } from "../../types";
 import type { ToolArgs, ToolExecutionContext, ToolResult } from "./types";
 
@@ -8,6 +7,7 @@ import {
   listDocumentBlocks,
   readDocumentWithIntro,
 } from "../../course-repo";
+import { isNonEmpty } from "../../text";
 import { courseArg, optionalStringArg } from "./args";
 import { classifyChronology } from "./chronology";
 

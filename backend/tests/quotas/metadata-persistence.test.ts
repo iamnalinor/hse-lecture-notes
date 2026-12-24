@@ -34,7 +34,7 @@ test("metadata is atomic with settlement and only winning done publishes changes
     actualCostMicros: 10,
     isCostUncertain: false,
   };
-  shim.sqlite.exec(
+  shim.sqlite.run(
     "CREATE TRIGGER fail_settle BEFORE UPDATE ON budget_reserves BEGIN SELECT RAISE(ABORT, 'injected'); END",
   );
   await expect(didFinalizeRunAtomically(db, input)).rejects.toThrow("injected");
@@ -44,7 +44,7 @@ test("metadata is atomic with settlement and only winning done publishes changes
   expect(
     shim.sqlite.query("SELECT suggestion,status FROM chat_messages WHERE role='assistant'").get(),
   ).toEqual({ suggestion: null, status: "running" });
-  shim.sqlite.exec("DROP TRIGGER fail_settle");
+  shim.sqlite.run("DROP TRIGGER fail_settle");
   expect(
     (
       await Promise.all([

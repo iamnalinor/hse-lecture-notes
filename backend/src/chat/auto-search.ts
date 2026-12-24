@@ -1,10 +1,10 @@
-import { isNonEmpty } from "../text";
 import type { CodexInputItem, QuotePayload } from "../types";
 import type { AgentLoopParams, TurnState } from "./agent/state";
 import type { AgentToolRunner } from "./tools/runner";
 
 import { sha256Hex } from "../crypto";
 import { logEvent } from "../logger";
+import { isNonEmpty } from "../text";
 import { type PreparedTurnContext, snapshotItems } from "./history";
 import { savePromptContextStatement } from "./thread-repo";
 

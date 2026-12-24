@@ -1,4 +1,3 @@
-import { isNonEmpty } from "../../src/text";
 import { expect, test } from "bun:test";
 import { gunzipSync } from "node:zlib";
 
@@ -7,6 +6,7 @@ import { type ArchiveStoragePort, runArchiveBatch } from "../../src/archive/arch
 import { replayQuery } from "../../src/archive/replay";
 import { TrackedD1 } from "../../src/db";
 import { loadPolicy } from "../../src/quotas/policy";
+import { isNonEmpty } from "../../src/text";
 import { SqliteD1Shim } from "../support/d1";
 
 const policy = { ...defaults, archiveEnabled: true };
@@ -211,7 +211,7 @@ test("strict 90 days without replay", async () => {
 
 test("disabled, invalid, missing, inaccessible and exhausted configurations never clean either set", async () => {
   const { db, shim, storage, objects, remaining } = archiveFixture(1);
-  shim.sqlite.exec("UPDATE chat_messages SET agent_items_json='private'");
+  shim.sqlite.run("UPDATE chat_messages SET agent_items_json='private'");
   await runArchiveBatch(db, null, policy);
   await runArchiveBatch(db, storage);
   await runArchiveBatch(db, storage, defaults);
@@ -237,7 +237,7 @@ test("disabled, invalid, missing, inaccessible and exhausted configurations neve
 
 function replayFixture(n: number) {
   const fixture = archiveFixture(n);
-  fixture.shim.sqlite.exec(`UPDATE chat_threads SET updated_at=${now};
+  fixture.shim.sqlite.run(`UPDATE chat_threads SET updated_at=${now};
     UPDATE chat_messages SET agent_items_json='private',status=CASE seq%4
       WHEN 1 THEN 'stopped' WHEN 2 THEN 'incomplete' WHEN 3 THEN 'error' ELSE 'done' END`);
   return fixture;
@@ -277,7 +277,7 @@ test("a concurrent regeneration invalidates replay selection before the batch", 
   const { db, shim, storage } = replayFixture(51);
   const batch = db.batch.bind(db);
   db.batch = async (stmts) => {
-    shim.sqlite.exec("UPDATE chat_messages SET run_id='new'");
+    shim.sqlite.run("UPDATE chat_messages SET run_id='new'");
     return await batch(stmts);
   };
   expect(await runArchiveBatch(db, storage, policy, now)).toMatchObject({
@@ -342,7 +342,7 @@ test("even same-time run changes invalidate the whole archive", async () => {
   addRuns(shim, 2);
   const read = storage.getBytes;
   storage.getBytes = async (key) => {
-    shim.sqlite.exec("UPDATE usage_runs SET input_tokens=2 WHERE id='1'");
+    shim.sqlite.run("UPDATE usage_runs SET input_tokens=2 WHERE id='1'");
     return await read(key);
   };
   expect(await runArchiveBatch(db, storage, policy)).toMatchObject({
@@ -355,7 +355,7 @@ test("even same-time run changes invalidate the whole archive", async () => {
 
 test("regeneration after candidate selection never copies fresh replay to R2", async () => {
   const { db, shim, storage, objects, remaining } = archiveFixture(1);
-  shim.sqlite.exec(`CREATE TRIGGER start_retry AFTER INSERT ON archive_thread_progress BEGIN
+  shim.sqlite.run(`CREATE TRIGGER start_retry AFTER INSERT ON archive_thread_progress BEGIN
     UPDATE chat_messages SET status='running',agent_items_json='never-copy';
     UPDATE chat_threads SET context_revision=context_revision+1;
     END;`);
@@ -441,7 +441,7 @@ test("DO archiver preserves thread if a new message arrives during snapshot", as
     async putIfAbsent(key, body) {
       // Simulate a user sending a new message into thr_race right while archive is being uploaded!
       if (objects.size === 0) {
-        shim.sqlite.exec(
+        shim.sqlite.run(
           `UPDATE chat_threads SET updated_at = ${now} WHERE id = 'thr_race';
            INSERT INTO chat_messages (id, thread_id, seq, role, status, content_tex, course, doc_id, created_at, updated_at)
            VALUES ('m2_new', 'thr_race', 2, 'user', 'done', 'Fresh Q', 'discrete', '01', ${now}, ${now});`,

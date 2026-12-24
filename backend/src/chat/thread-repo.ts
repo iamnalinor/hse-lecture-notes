@@ -1,8 +1,8 @@
-import { isNonEmpty } from "../text";
 import type { TrackedD1 } from "../db";
 import type { MessageStatus } from "../types";
 
 import { RUN_ADMITTED, type SqlGuard } from "../admission-sql";
+import { isNonEmpty } from "../text";
 import { firstQuestionSql } from "./thread-title";
 
 /**
