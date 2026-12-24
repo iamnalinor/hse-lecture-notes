@@ -194,8 +194,7 @@ const writePageSeo = async (pages: readonly SitePage[]): Promise<number> => {
 /** Any unknown path (a stale link, a renamed lecture): noindex, its own title, no canonical to home. */
 const notFound: SitePage = {
   ...home,
-  description:
-    "Такой страницы нет: возможно, лекцию переименовали. Список всех страниц — в llms.txt.",
+  description: "Такой страницы нет. Список всех страниц — в llms.txt.",
   name: "Страница не найдена",
 };
 const renderNotFound = (): string => {

@@ -19,13 +19,17 @@ const SearchResults = lazy(async () => {
   return { default: results.SearchResults };
 });
 
-const isMac = (): boolean => /Mac|iPhone|iPad/u.test(navigator.userAgent);
+const shortcut = (): string => (/Mac|iPhone|iPad/u.test(navigator.userAgent) ? "⌘K" : "Ctrl K");
 
-const SearchShortcut = () => (
-  <kbd className="mr-3 hidden rounded-sm border border-rule px-1.5 py-px text-caption whitespace-nowrap lg:inline">
-    {useBrowserValue(isMac, false) ? "⌘K" : "Ctrl K"}
-  </kbd>
-);
+/** The built page does not know the reader's system: the key appears once it is known instead of changing. */
+const SearchShortcut = () => {
+  const keys = useBrowserValue(shortcut, undefined);
+  return keys === undefined ? null : (
+    <kbd className="mr-3 hidden rounded-sm border border-rule px-1.5 py-px text-caption whitespace-nowrap transition-opacity duration-200 lg:inline starting:opacity-0">
+      {keys}
+    </kbd>
+  );
+};
 
 type FieldProps = {
   readonly active: number;

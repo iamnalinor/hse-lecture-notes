@@ -50,7 +50,7 @@ const Teacher = ({ isLecturer, teacher }: Props) => {
         <span className="block text-muted transition-colors duration-300 ease-out group-hover/teacher:text-def">
           {names.join(" ")}
         </span>
-        {isLecturer && <span className="block text-footnote font-semibold">лектор</span>}
+        {isLecturer && <span className="sr-only">, лектор</span>}
       </span>
     </>
   );

@@ -166,7 +166,7 @@ stray `text-sm` does nothing instead of adding an eleventh size.
 }
 
 @theme inline {
-  --font-sans: "HSE Sans", "Helvetica Neue", arial, sans-serif;
+  --font-sans: "HSE Sans", "HSE Sans Fallback", "Helvetica Neue", arial, sans-serif;
   --color-paper: var(--paper);
   --color-card: var(--card);
   --color-ink: var(--ink);

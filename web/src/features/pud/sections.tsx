@@ -111,39 +111,25 @@ const Rules = ({ page }: { readonly page: PudPage }) =>
     </section>
   );
 
-const Content = ({ page }: { readonly page: PudPage }) => {
-  if (page.sections.length === 0) {
-    return null;
-  }
-  const hasTopics = page.sections.some((section) => section.topics !== undefined);
-  return (
+/** One look for every syllabus: some give only the names of the sections, others also what is in them. */
+const Content = ({ page }: { readonly page: PudPage }) =>
+  page.sections.length > 0 && (
     <section aria-labelledby="content" className={SECTION}>
       <h2 className={H2} id="content">
         Содержание
       </h2>
-      {hasTopics ? (
-        <ol className="divide-y divide-rule border-y border-rule">
-          {page.sections.map((section) => (
-            <li className={`${PAIR} py-3.5`} key={section.title}>
-              <span className="text-body font-semibold text-pretty text-ink">{section.title}</span>
-              {section.topics !== undefined && (
-                <span className="text-body text-pretty text-muted">{section.topics}</span>
-              )}
-            </li>
-          ))}
-        </ol>
-      ) : (
-        <ol className="list-decimal gap-x-10 pl-7 text-subhead text-pretty text-ink marker:text-muted marker:tabular-nums sm:columns-2">
-          {page.sections.map((section) => (
-            <li className="mb-2.5 break-inside-avoid pl-1" key={section.title}>
-              {section.title}
-            </li>
-          ))}
-        </ol>
-      )}
+      <ol className="list-decimal gap-x-14 pl-7 text-subhead text-pretty text-ink marker:text-muted marker:tabular-nums sm:columns-2">
+        {page.sections.map((section) => (
+          <li className="mb-2.5 break-inside-avoid pl-1" key={section.title}>
+            {section.title}
+            {section.topics !== undefined && (
+              <span className="block text-muted">{section.topics}</span>
+            )}
+          </li>
+        ))}
+      </ol>
     </section>
   );
-};
 
 const Teachers = ({ page }: { readonly page: PudPage }) =>
   page.teachers.length > 0 && (

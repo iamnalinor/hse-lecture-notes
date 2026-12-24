@@ -159,7 +159,12 @@ const pageData = (queryClient: QueryClient) => {
       const id = params["pudId"];
       return id === undefined
         ? null
-        : await settle(queryClient.query(pudIndexQuery), queryClient.query(pudPageQuery(id)));
+        : await settle(
+            queryClient.query(pudIndexQuery),
+            queryClient.query(pudPageQuery(id)),
+            // The colour of the course is its block of the study plan.
+            queryClient.query(curriculumQuery),
+          );
     },
     legalDoc: async ({ params }: LoaderFunctionArgs) => {
       const slug = params["docId"];

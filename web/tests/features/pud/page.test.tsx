@@ -109,7 +109,7 @@ describe("syllabus page", () => {
     renderPage("/programs/algebra/");
     expect(screen.getByText("304 часа")).toBeInTheDocument();
     expect(screen.getByText("лекции").parentElement).toHaveTextContent("72 ч");
-    expect(screen.getByRole("link", { name: "Курс на hse.ru" })).toHaveAttribute("href", PAGE.card);
+    expect(screen.getByRole("link", { name: "курс на hse.ru" })).toHaveAttribute("href", PAGE.card);
   });
 
   it("keeps the title block of a syllabus without a split to one line of facts", () => {
