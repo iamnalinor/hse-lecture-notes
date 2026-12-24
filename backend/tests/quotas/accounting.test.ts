@@ -1,3 +1,4 @@
+import { defined } from "../../src/defined";
 import { expect, spyOn, test } from "bun:test";
 
 import type { AdmitRunParams } from "../../src/quotas/types";
@@ -31,7 +32,7 @@ function fixture(globalLimit = 20_000, guestLimit = 20_000) {
     },
   };
   async function admit(id: string, overrides: Partial<AdmitRunParams> = {}) {
-    return admitRunAtomic(db, policy, {
+    return await admitRunAtomic(db, policy, {
       env: { TELEGRAM_BOT_TOKEN: "", OWNER_TELEGRAM_ID: "" },
       axes: { tier: "guest", telegramId: null, browserId: id, ipAddress: id, fingerprint: "" },
       clientRequestId: id,
@@ -46,7 +47,7 @@ function fixture(globalLimit = 20_000, guestLimit = 20_000) {
     });
   }
   async function didFinish(runId: string) {
-    return didFinalizeRunAtomically(db, {
+    return await didFinalizeRunAtomically(db, {
       runId,
       nowMs: now,
       finalStatus: "done",
@@ -57,7 +58,7 @@ function fixture(globalLimit = 20_000, guestLimit = 20_000) {
     });
   }
   async function checkpoint(runId: string) {
-    return checkpointRound(db, policy, {
+    return await checkpointRound(db, policy, {
       runId,
       tier: "guest",
       bucket: "low",
@@ -73,7 +74,7 @@ function fixture(globalLimit = 20_000, guestLimit = 20_000) {
     });
   }
   async function checkQuota(axes: AdmitRunParams["axes"], nowMs: number) {
-    return evaluateQuotasAndBudgets(db, policy, axes, nowMs, {
+    return await evaluateQuotasAndBudgets(db, policy, axes, nowMs, {
       checkConcurrency: false,
       checkRateLimit: false,
     });
@@ -159,7 +160,7 @@ test("a stale retry preserves later turns and the latest answer can still be ret
   const messages = shim.sqlite.query("SELECT * FROM chat_messages ORDER BY seq");
   const before = messages.all();
   const retry = async (id: string) =>
-    admit("owner", {
+    await admit("owner", {
       clientRequestId: "retry",
       threadId: first.threadId,
       retryAssistantMessageId: id,
@@ -177,7 +178,7 @@ test("a stale retry preserves later turns and the latest answer can still be ret
 test("concurrent guest admissions on one IP can only occupy one active slot", async () => {
   const { admit, shim } = fixture();
   const sharedIp = async (browserId: string) =>
-    admit(browserId, {
+    await admit(browserId, {
       axes: { tier: "guest", telegramId: null, browserId, ipAddress: "shared", fingerprint: "" },
     });
   const results = await Promise.all([sharedIp("first"), sharedIp("second")]);
@@ -195,7 +196,7 @@ for (const code of ["auth_required", "rate_limited"] as const) {
       policy.buckets.low.limits.guest = 1;
     }
     const sharedIp = async (id: string) =>
-      admit(id, {
+      await admit(id, {
         axes: {
           tier: "guest",
           telegramId: null,
@@ -224,7 +225,7 @@ for (const code of ["auth_required", "rate_limited"] as const) {
         }
         await finish(winner.runId);
       }
-      return batch<T>(stmts);
+      return await batch<T>(stmts);
     });
     expect(await sharedIp("late")).toMatchObject({ kind: "blocked", block: { code } });
   });
@@ -319,11 +320,13 @@ for (const axis of ["browser", "ip", "fingerprint"] as const) {
     };
     expect((await checkQuota(axes, now)).block).toMatchObject({ code: "auth_required" });
     const terminal = (id: string) =>
-      shim.sqlite
-        .query<{ status: string; actual_cost_micros: number }, [string]>(
-          "SELECT status, actual_cost_micros FROM usage_runs WHERE id=?",
-        )
-        .get(id)!;
+      defined(
+        shim.sqlite
+          .query<{ status: string; actual_cost_micros: number }, [string]>(
+            "SELECT status, actual_cost_micros FROM usage_runs WHERE id=?",
+          )
+          .get(id),
+      );
     expect(terminal(fourth.runId).status).toBe("running");
     const later = now + initialPolicy.staleRunTimeoutMs + 1;
     const [a, b] = await Promise.all([checkQuota(axes, later), checkQuota(axes, later)]);
@@ -398,7 +401,7 @@ for (const winner of ["completed", "extended"] as const) {
             .run(at + 1000, run.runId);
         }
       }
-      return batch<T>(stmts);
+      return await batch<T>(stmts);
     });
     const committed = await readRunAfterExpiry(db, { id: run.runId, actual_cost_micros: 0 }, at);
     expect(isInterleaved).toBe(true);

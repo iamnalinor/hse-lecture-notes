@@ -1,3 +1,4 @@
+import { defined } from "../../src/defined";
 import { expect, test } from "bun:test";
 
 import type { Env } from "../../src/types";
@@ -42,11 +43,11 @@ test("the owner can read earlier messages by sequence and see the first question
       thread: null | { title: string; beforeSeq: null | number; messages: { seq: number }[] };
     };
   };
-  const latest = (await read("")).thread!;
+  const latest = defined((await read("")).thread);
   expect(latest.messages[0]?.seq).toBe(5);
   expect(latest.beforeSeq).toBe(5);
   expect(latest.title).toBe("Сообщение 1");
-  const older = (await read("&beforeSeq=5")).thread!;
+  const older = defined((await read("&beforeSeq=5")).thread);
   expect(older.messages.map((m) => m.seq)).toEqual([1, 2, 3, 4]);
   expect(older.beforeSeq).toBeNull();
   const stranger = await mintBrowserToken(env.BROWSER_TOKEN_SECRET);

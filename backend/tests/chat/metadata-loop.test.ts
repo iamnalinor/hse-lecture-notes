@@ -1,4 +1,4 @@
-import { isNonEmpty } from "../../src/text";
+import { defined } from "../../src/defined";
 import { expect, spyOn, test } from "bun:test";
 
 import type {
@@ -16,6 +16,7 @@ import { TURN_TOOLS } from "../../src/chat/agent/tool-calls";
 import { AgentToolRunner } from "../../src/chat/tools/runner";
 import { TrackedD1 } from "../../src/db";
 import { admitRunAtomic } from "../../src/quotas/admit";
+import { isNonEmpty } from "../../src/text";
 import { SqliteD1Shim } from "../support/d1";
 
 const topic = (title = "Тема") => ({
@@ -107,6 +108,7 @@ async function fixture(
     db,
     provider: {
       async runRound(req) {
+        await Promise.resolve();
         requests.push(req);
         const r = rounds.shift();
         if (r === undefined) {
@@ -137,7 +139,9 @@ async function fixture(
     quote: null,
     signal: options.stop?.signal ?? new AbortController().signal,
     isStoppedByUser: () => Boolean(options.stop?.signal.aborted),
-    sendFrame: (f) => frames.push(f),
+    sendFrame: (f) => {
+      frames.push(f);
+    },
   });
   const message = shim.sqlite
     .query("SELECT status,content_tex,suggestion FROM chat_messages WHERE role='assistant'")
@@ -265,10 +269,10 @@ test("truncated and exhausted tool outputs remain text and do not crash the run"
     20,
   );
   expect(r.message).toMatchObject({ status: "done" });
-  const outputs = r.requests[1]!.input.filter((i) => i.type === "function_call_output");
+  const outputs = defined(r.requests[1]).input.filter((i) => i.type === "function_call_output");
   expect(outputs).toHaveLength(2);
-  expect(outputs[0]!.output).toContain("truncated");
-  expect(outputs[1]!.output).toContain("tool_output_limit");
+  expect(defined(outputs[0]).output).toContain("truncated");
+  expect(defined(outputs[1]).output).toContain("tool_output_limit");
 });
 
 test("oversized optional suggestion is discarded while preserving a complete answer", async () => {
@@ -291,8 +295,8 @@ test("exhausted material output forces the next answer and stays out of public s
   );
   expect(r.requests[1]?.toolChoice).toBe("none");
   expect(r.message).toMatchObject({ status: "done", content_tex: "Ответ по найденному" });
-  const outputs = r.requests[1]!.input.filter((i) => i.type === "function_call_output");
-  expect(outputs[1]!.output).toContain("tool_output_limit");
+  const outputs = defined(r.requests[1]).input.filter((i) => i.type === "function_call_output");
+  expect(defined(outputs[1]).output).toContain("tool_output_limit");
   expect(JSON.stringify(r.frames)).not.toContain("Лимит инструментов");
   const stored = r.shim.sqlite
     .query("SELECT steps_json FROM chat_messages WHERE role='assistant'")
@@ -301,7 +305,9 @@ test("exhausted material output forces the next answer and stays out of public s
 });
 
 const lastOutputs = (r: Fixture, n: number) =>
-  r.requests[n]!.input.filter((i) => i.type === "function_call_output").map((i) => i.output);
+  defined(r.requests[n])
+    .input.filter((i) => i.type === "function_call_output")
+    .map((i) => i.output);
 
 test("a suggestion from a research round is kept when the answer brings none", async () => {
   const suggestion = "Помоги составить план подготовки";
@@ -380,7 +386,7 @@ test("a hung tool settles once at the deadline or on explicit stop and ignores l
       if (isManual) {
         stop.abort("user_stop");
       }
-      return late.promise;
+      return await late.promise;
     });
     try {
       const state = await fixture(
@@ -421,7 +427,7 @@ const finalizedRun = (r: Fixture) =>
 
 test("a normal answer keeps the continuation context", async () => {
   const r = await fixture([round("Ответ")], 6, true);
-  expect(JSON.parse(storedReplay(r).json!)).toMatchObject({ complete: true });
+  expect(JSON.parse(defined(storedReplay(r).json))).toMatchObject({ complete: true });
   expect(finalizedRun(r)).toEqual({ status: "done", reserved_cost_micros: 0 });
 });
 

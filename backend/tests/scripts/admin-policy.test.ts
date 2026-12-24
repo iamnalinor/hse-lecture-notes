@@ -1,3 +1,4 @@
+import { defined } from "../../src/defined";
 import { expect, test } from "bun:test";
 
 import defaults from "../../policy.json";
@@ -64,7 +65,7 @@ test("existing installations update only the old timeout defaults", async () => 
     change.run(JSON.stringify(policy));
     db.sqlite.run(sql);
     db.sqlite.run(sql);
-    expect(JSON.parse(read.get()!.value_json)).toEqual({
+    expect(JSON.parse(defined(read.get()).value_json)).toEqual({
       ...policy,
       maxRunDurationMs: nextMax,
       staleRunTimeoutMs: nextStale,

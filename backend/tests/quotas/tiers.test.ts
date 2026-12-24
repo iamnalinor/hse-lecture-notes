@@ -123,14 +123,16 @@ test("manual tier changes apply to an existing session and allowance on their ne
     browserId: browser.browserId,
   });
   const issueAllowance = async () =>
-    handleAllowance(
-      {
-        body: { sessionToken, browserToken: browser.browserToken, turnstileToken: "ok" },
-        db,
-        env,
-        request: new Request("https://test.invalid"),
-      },
-      { nowMs: now, turnstileVerifier: async () => ({ ok: true }) },
+    await Promise.resolve(
+      await handleAllowance(
+        {
+          body: { sessionToken, browserToken: browser.browserToken, turnstileToken: "ok" },
+          db,
+          env,
+          request: new Request("https://test.invalid"),
+        },
+        { nowMs: now, turnstileVerifier: async () => ({ ok: true }) },
+      ),
     );
   const firstAllowance = await issueAllowance();
   expect(firstAllowance.body.tier).toBe("default");
@@ -246,7 +248,7 @@ test("serves a configured priority bucket only to eligible accounts and then use
     fingerprint: "fp",
   };
   const request = async (clientRequestId: string) =>
-    admitRunAtomic(db, policy, {
+    await admitRunAtomic(db, policy, {
       env: {},
       axes,
       clientRequestId,

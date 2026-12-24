@@ -31,7 +31,7 @@ test("JSON limit counts bytes across chunks, cancels oversized bodies and accept
   expect(wasCancelled).toBe(true);
   expect(
     await readBoundedJson(
-      makeRequest(() => {}, true),
+      makeRequest(() => undefined, true),
       bytes.length,
     ),
   ).toEqual({ text: "я" });

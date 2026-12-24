@@ -14,6 +14,7 @@ async function setup(
   outline: { id: string; title: string; level: number }[],
   total = 60_000,
 ) {
+  await Promise.resolve();
   const shim = new SqliteD1Shim();
   const db = new TrackedD1(shim.asD1());
   shim.sqlite

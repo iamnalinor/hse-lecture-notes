@@ -1,3 +1,4 @@
+import { defined } from "../../src/defined";
 import { expect, spyOn, test } from "bun:test";
 
 import type { CodexInputItem, TurnContextSnapshot } from "../../src/types";
@@ -203,7 +204,7 @@ test("replays compatible reasoning and full tool pairs, falls back whole exchang
   if (state?.type !== "message") {
     throw new Error("missing context");
   }
-  state.content[0]!.text = state.content[0]!.text.replace(
+  defined(state.content[0]).text = defined(state.content[0]).text.replace(
     '{"page":',
     '{"title":"Old private topic","page":',
   );

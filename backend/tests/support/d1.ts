@@ -35,6 +35,7 @@ export class SqliteD1Shim {
   async batch<T = Record<string, unknown>>(
     statements: D1PreparedStatement[],
   ): Promise<D1Result<T>[]> {
+    await Promise.resolve();
     const results: D1Result<T>[] = [];
     const tx = this.sqlite.transaction(() => {
       for (const stmt of statements) {
@@ -120,14 +121,17 @@ class SqlitePreparedStatement {
   }
 
   async all<T = Record<string, unknown>>(): Promise<D1Result<T>> {
+    await Promise.resolve();
     return this.executeSync<T>();
   }
 
   async run<T = Record<string, unknown>>(): Promise<D1Result<T>> {
+    await Promise.resolve();
     return this.executeSync<T>();
   }
 
   async first<T = Record<string, unknown>>(colName?: string): Promise<null | T> {
+    await Promise.resolve();
     const res = this.executeSync();
     const row = res.results[0];
     if (row === undefined) {

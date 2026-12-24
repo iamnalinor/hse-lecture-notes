@@ -1,17 +1,18 @@
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 // Real Worker, HTTP stream, Durable Object, legacy WebSocket and D1. Only outbound services are replaced.
 import assert from "node:assert/strict";
-import { readFile, readdir, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { execFileSync } from "node:child_process";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 import { experimental_readRawConfig, unstable_splitSqlQuery } from "wrangler";
 
 const origin = "https://site.test";
 const api = "https://api.test";
 const text = "Сумма равна четырем.";
-const directory = await mkdtemp(join(tmpdir(), "hse-chat-workerd-"));
+const directory = await mkdtemp(path.join(tmpdir(), "hse-chat-workerd-"));
+// eslint-disable-next-line sonarjs/no-os-command-from-path -- the repository's own tool, found on PATH like every package script
 execFileSync("bunx", ["wrangler", "deploy", "--dry-run", "--outdir", directory], {
   env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
 });
@@ -38,25 +39,25 @@ const withinOneWindow = async (series, nowMs = Date.now) => {
   for (let run = 0; ; run++) {
     const window = windowIndex(nowMs());
     const result = await series(run);
-    if (windowIndex(nowMs()) === window) return result;
+    if (windowIndex(nowMs()) === window) {
+      return result;
+    }
   }
 };
 
-let providerCalls = 0;
+const calls = { homework: 0, provider: 0 };
 let pauseProvider = null;
 const modelInputs = [];
-let release;
-const gate = new Promise((resolve) => {
-  release = resolve;
-});
-let homeworkCalls = 0;
-let published = false;
+const gate = Promise.withResolvers();
+let isPublished = false;
 function homework(request) {
-  homeworkCalls++;
-  const group = new URL(request.url).pathname.split("/")[2];
-  const changed = published && group === "261";
+  calls.homework++;
+  const group = new URL(request.url).pathname.split("/", 3)[2];
+  const changed = isPublished && group === "261";
   const etag = changed ? '"2"' : '"1"';
-  if (request.headers.get("if-none-match") === etag) return new Response(null, { status: 304 });
+  if (request.headers.get("if-none-match") === etag) {
+    return new Response(null, { status: 304 });
+  }
   const icon = changed ? '<img src="/img/ac_0.svg">' : "";
   return new Response(
     `<html><head><title>Домашнее задание для группы ${group}</title></head><body>
@@ -68,7 +69,7 @@ function homework(request) {
 }
 const options = {
   modules: true,
-  script: await readFile(join(directory, "index.js"), "utf8"),
+  script: await readFile(path.join(directory, "index.js"), "utf8"),
   compatibilityDate: "2026-11-23",
   cf: {},
   d1Databases: ["DB"],
@@ -89,30 +90,36 @@ const options = {
     OPENAI_API_KEY: "local-fixture",
   },
   outboundService: async (request) => {
-    if (request.url.startsWith("https://contest.solutions/hse/")) return homework(request);
+    if (request.url.startsWith("https://contest.solutions/hse/")) {
+      return homework(request);
+    }
     if (request.url === "https://challenges.cloudflare.com/turnstile/v0/siteverify") {
-      const success =
+      const isSuccess =
         new URLSearchParams(await request.text()).get("response") === "local-challenge";
-      return Response.json({ success, hostname: "site.test" });
+      return Response.json({ success: isSuccess, hostname: "site.test" });
     }
     assert.equal(request.url, "https://provider.test/v1/responses");
     assert.equal(request.headers.get("authorization"), "Bearer local-fixture");
     const body = await request.json();
-    providerCalls++;
+    calls.provider++;
     modelInputs.push(JSON.stringify(body.input));
-    await gate;
-    if (pauseProvider !== null) await pauseProvider;
+    await gate.promise;
+    if (pauseProvider !== null) {
+      await pauseProvider;
+    }
     // The topic comes in the same response as the answer while the thread has none (`title_required`).
     // Only the latest state marker counts: older snapshots in the history keep their own value.
-    const states = [...JSON.stringify(body.input).matchAll(/\\"title_required\\":(true|false)/gu)];
-    const topic = states.at(-1)?.[1] === "true";
+    const states = JSON.stringify(body.input)
+      .matchAll(/\\"title_required\\":(true|false)/gu)
+      .toArray();
+    const isTitleRequired = states.at(-1)?.[1] === "true";
     const output = [
       { type: "message", role: "assistant", content: [{ type: "output_text", text }] },
-      ...(topic
+      ...(isTitleRequired
         ? [
             {
               type: "function_call",
-              call_id: "call-topic-" + providerCalls,
+              call_id: `call-topic-${calls.provider}`,
               name: "set_topic",
               arguments: JSON.stringify({ title: "Арифметика" }),
             },
@@ -120,7 +127,7 @@ const options = {
         : []),
       {
         type: "function_call",
-        call_id: "call-suggestion-" + providerCalls,
+        call_id: `call-suggestion-${calls.provider}`,
         name: "suggest_reply",
         arguments: JSON.stringify({ suggestion: "а почему так" }),
       },
@@ -134,12 +141,19 @@ const options = {
         usage: { input_tokens: 100, output_tokens: 10 },
       },
     };
-    return new Response("data: " + JSON.stringify(event) + "\n\n", {
+    return new Response(`data: ${JSON.stringify(event)}\n\n`, {
       headers: { "Content-Type": "text/event-stream" },
     });
   },
 };
 const mf = new Miniflare(convertV4MiniflareOptions(options));
+const byText = (a, b) => a.localeCompare(b);
+
+async function gunzipJson(body) {
+  const unzipped = body.pipeThrough(new DecompressionStream("gzip"));
+  return JSON.parse(await new Response(unzipped).text());
+}
+
 async function request(path, init = {}) {
   return mf.dispatchFetch(api + path, { ...init, headers: { origin, ...init.headers } });
 }
@@ -154,20 +168,26 @@ async function send(frame) {
 
 async function connect(frame, stopAt) {
   const response = await send(frame);
-  if (!response.ok) return response.json();
+  if (!response.ok) {
+    return response.json();
+  }
   assert.equal(response.headers.get("content-type"), "application/x-ndjson; charset=utf-8");
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let pending = "";
   try {
     while (true) {
       const { done, value } = await reader.read();
-      if (done) throw new Error("Missing " + stopAt);
+      if (done) {
+        throw new Error(`Missing ${stopAt}`);
+      }
       pending += value;
       let split;
       while ((split = pending.indexOf("\n")) !== -1) {
         const event = JSON.parse(pending.slice(0, split));
         pending = pending.slice(split + 1);
-        if (event.type === stopAt || event.type === "error") return event;
+        if (event.type === stopAt || event.type === "error") {
+          return event;
+        }
       }
     }
   } finally {
@@ -191,14 +211,16 @@ try {
   await mf.setOptions(convertV4MiniflareOptions(options));
   assert.equal((await request("/v1/health")).status, 200);
   const db = await mf.getD1Database("DB");
-  for (const name of (await readdir("migrations")).filter((n) => n.endsWith(".sql")).sort()) {
+  const directory = await readdir("migrations");
+  const migrations = directory.filter((n) => n.endsWith(".sql")).toSorted(byText);
+  for (const name of migrations) {
     if (name === "0006_chat_retention_and_lookup.sql") {
       await db
         .prepare(`INSERT INTO service_config(key,value_json,updated_at)
         VALUES ('policy','{"archiveAfterDays":30,"custom":42}',0)`)
         .run();
     }
-    const statements = unstable_splitSqlQuery(await readFile("migrations/" + name, "utf8"));
+    const statements = unstable_splitSqlQuery(await readFile(`migrations/${name}`, "utf8"));
     await db.batch(statements.map((sql) => db.prepare(sql)));
   }
   const migrated = await db
@@ -217,14 +239,14 @@ try {
   const poll = async (scheduledTime) => (await mf.getWorker()).scheduled({ cron, scheduledTime });
   const revision = () =>
     db.prepare("SELECT revision FROM aiya_homework_snapshot").first("revision");
-  await poll(300000);
+  await poll(300_000);
   assert.equal(await revision(), 1);
-  await poll(600000);
+  await poll(600_000);
   assert.equal(await revision(), 1);
-  published = true;
-  await poll(900000);
-  await poll(600000);
-  assert.equal(homeworkCalls, 30);
+  isPublished = true;
+  await poll(900_000);
+  await poll(600_000);
+  assert.equal(calls.homework, 30);
   assert.equal(await revision(), 2);
   assert.deepEqual(
     (
@@ -243,11 +265,12 @@ try {
       },
     ],
   );
+  const policy = JSON.parse(await readFile("policy.json", "utf8"));
   await db
     .prepare("INSERT INTO service_config (key, value_json, updated_at) VALUES ('policy', ?, ?)")
     .bind(
       JSON.stringify({
-        ...JSON.parse(await readFile("policy.json", "utf8")),
+        ...policy,
         archiveEnabled: true,
         archiveMaxBatches: 10,
       }),
@@ -313,7 +336,7 @@ try {
   const rejected = await rejectedResponse.json();
   assert.equal(rejected.type, "error");
   assert.equal(rejected.code, "allowance_expired");
-  assert.equal(providerCalls, 0);
+  assert.equal(calls.provider, 0);
 
   const setQuestionLimit = (limit) =>
     db
@@ -331,7 +354,7 @@ try {
   assert.equal(limited.message, "Сократи вопрос до 17 символов.");
   // The refusal names the limit in force, so a page can correct the number it cached.
   assert.equal(limited.maxQuestionChars, 17);
-  assert.equal(providerCalls, 0);
+  assert.equal(calls.provider, 0);
   // The allowance fixes no limit: a question is checked against the policy in force when it arrives.
   await setQuestionLimit(maxQuestionChars);
   const raised = await (await allowance("local-challenge", browserToken)).json();
@@ -361,20 +384,22 @@ try {
   const meta = await connect({ ...frame, allowanceToken: raised.allowanceToken }, "meta");
   assert.equal(meta.type, "meta", JSON.stringify(meta));
   const owned = { headers: { "X-Browser-Token": browserToken } };
-  const statusPath = "/v1/runs/" + meta.runId + "/status";
+  const statusPath = `/v1/runs/${meta.runId}/status`;
   assert.equal((await (await request(statusPath, owned)).json()).status, "running");
-  release();
+  gate.resolve();
   let status;
   for (let attempt = 0; attempt < 100; attempt++) {
     const res = await request(statusPath, owned);
     assert.equal(res.status, 200);
     status = (await res.json()).status;
-    if (status !== "running") break;
+    if (status !== "running") {
+      break;
+    }
     await delay(50);
   }
   assert.equal(status, "done");
-  assert.equal(providerCalls, 1);
-  const history = await request("/v1/thread?threadId=" + meta.threadId, owned);
+  assert.equal(calls.provider, 1);
+  const history = await request(`/v1/thread?threadId=${meta.threadId}`, owned);
   assert.equal(history.status, 200);
   const { thread } = await history.json();
   assert.deepEqual(
@@ -395,7 +420,7 @@ try {
   const fresh = await connect({ ...frame, clientRequestId: "fresh-selection" }, "error");
   assert.equal(fresh.code, "invalid_quote");
   assert.match(fresh.message, /выдели|выбери/i);
-  assert.equal(providerCalls, 1);
+  assert.equal(calls.provider, 1);
 
   await db.prepare("DELETE FROM course_documents WHERE id='fixture'").run();
   // The original POST was accepted, but its acknowledgement could have been lost.
@@ -405,12 +430,12 @@ try {
   const recovered = await connect(renewedFrame, "done");
   assert.equal(recovered.replayed, true, JSON.stringify(recovered));
   assert.equal(recovered.runId, meta.runId);
-  assert.equal((await send({ ...frame, text: frame.text + "!" })).status, 409);
+  assert.equal((await send({ ...frame, text: `${frame.text}!` })).status, 409);
   assert.equal(
     (await connect({ ...renewedFrame, clientRequestId: "fresh-limited" }, "error")).code,
     "question_too_long",
   );
-  assert.equal(providerCalls, 1);
+  assert.equal(calls.provider, 1);
   await setQuestionLimit(maxQuestionChars);
   assert.equal((await connect(frame, "done")).runId, meta.runId);
   const retry = {
@@ -431,9 +456,9 @@ try {
     "error",
   );
   assert.equal(denied.code, "thread_not_found");
-  assert.equal(providerCalls, 1);
+  assert.equal(calls.provider, 1);
   // The guard itself: a run that crossed a window is repeated, not trusted.
-  let clock = 1_000;
+  let clock = 1000;
   const runs = [];
   const guarded = await withinOneWindow(
     (run) => {
@@ -456,12 +481,14 @@ try {
     });
   const checks = await withinOneWindow(async (run) => {
     const responses = [];
-    for (let check = 0; check <= allowanceLimit; check++) responses.push(await fromNetwork(run));
+    for (let check = 0; check <= allowanceLimit; check++) {
+      responses.push(await fromNetwork(run));
+    }
     return responses;
   });
   assert.deepEqual(
     checks.map((response) => response.status),
-    [...Array(allowanceLimit).fill(200), 429],
+    [...Array.from({ length: allowanceLimit }, () => 200), 429],
   );
   const limitedBrowser = checks.at(-1);
   assert.equal(limitedBrowser.headers.get("Retry-After"), "60");
@@ -480,7 +507,7 @@ try {
   // model invocation must both retain the visible conversation.
   const worker = await mf.getWorker();
   const readThread = async () =>
-    (await (await request("/v1/thread?threadId=" + meta.threadId, owned)).json()).thread;
+    (await (await request(`/v1/thread?threadId=${meta.threadId}`, owned)).json()).thread;
   await db
     .prepare("UPDATE chat_messages SET updated_at=1 WHERE thread_id=?")
     .bind(meta.threadId)
@@ -532,7 +559,7 @@ try {
   const replayed = await connect(stopFrame, "done");
   assert.equal(replayed.runId, stopMeta.runId);
   assert.equal(replayed.replayed, true);
-  const stopPath = "/v1/runs/" + stopMeta.runId + "/stop";
+  const stopPath = `/v1/runs/${stopMeta.runId}/stop`;
   assert.equal((await request(stopPath, { method: "POST" })).status, 401);
   assert.equal(
     (
@@ -548,7 +575,9 @@ try {
   let remainder = "";
   while (true) {
     const item = await reader.read();
-    if (item.done) break;
+    if (item.done) {
+      break;
+    }
     remainder += item.value;
   }
   assert.equal(JSON.parse(remainder.trim().split("\n").at(-1)).status, "stopped");
@@ -593,9 +622,7 @@ try {
   const { objects } = await bucket.list({ prefix: "archives/" });
   assert.equal(objects.length, 1);
   const archived = await bucket.get(objects[0].key);
-  const record = JSON.parse(
-    await new Response(archived.body.pipeThrough(new DecompressionStream("gzip"))).text(),
-  );
+  const record = await gunzipJson(archived.body);
   assert.equal(record.kind, "thread");
   assert.equal(record.thread.id, meta.threadId);
   assert.equal(record.thread.generated_title, "Арифметика");
@@ -620,7 +647,7 @@ try {
       "INSERT INTO chat_threads(id,title,browser_id,created_at,updated_at) VALUES ('test-long','Long','b',1,1)",
     )
     .run();
-  const shortIds = Array.from({ length: 8 }, (_, n) => "test-short-" + n);
+  const shortIds = Array.from({ length: 8 }, (_, n) => `test-short-${n}`);
   await db.batch(
     shortIds.map((id) =>
       db
@@ -638,22 +665,28 @@ try {
   await worker.scheduled({ cron: "17 3 * * *" });
   const backlog = () =>
     db.prepare("SELECT count(*) AS n FROM chat_threads WHERE id LIKE 'test-%'").first("n");
-  for (let attempt = 0; attempt < 100 && (await backlog()); attempt++) await delay(100);
+  for (let attempt = 0; attempt < 100 && (await backlog()); attempt++) {
+    await delay(100);
+  }
   assert.equal(
     await backlog(),
     0,
     "one cron trigger and its alarms should drain the archive queue",
   );
   const archivedIds = [];
-  for (const { key } of (await bucket.list({ prefix: "archives/" })).objects) {
+  const listed = await bucket.list({ prefix: "archives/" });
+  for (const { key } of listed.objects) {
     const object = await bucket.get(key);
-    const row = JSON.parse(
-      await new Response(object.body.pipeThrough(new DecompressionStream("gzip"))).text(),
-    );
-    if (row.thread.id === "test-long") assert.equal(row.kind, "thread_manifest");
+    const row = await gunzipJson(object.body);
+    if (row.thread.id === "test-long") {
+      assert.equal(row.kind, "thread_manifest");
+    }
     archivedIds.push(row.thread.id);
   }
-  assert.deepEqual(archivedIds.sort(), [meta.threadId, "test-long", ...shortIds].sort());
+  assert.deepEqual(
+    archivedIds.toSorted(byText),
+    [meta.threadId, "test-long", ...shortIds].toSorted(byText),
+  );
   // No old threads to archive. Replay alone must keep scheduling alarms.
   await db
     .prepare(
@@ -673,7 +706,9 @@ try {
       )
       .first("n");
   await worker.scheduled({ cron: "17 3 * * *" });
-  for (let attempt = 0; attempt < 120 && (await pending()); attempt++) await delay(100);
+  for (let attempt = 0; attempt < 120 && (await pending()); attempt++) {
+    await delay(100);
+  }
   assert.equal(await pending(), 0);
   assert.equal(
     await db
@@ -683,9 +718,10 @@ try {
       .first("n"),
     208,
   );
+  // eslint-disable-next-line no-console -- the script reports its own success
   console.log("workerd chat integration passed");
 } finally {
-  release();
+  gate.resolve();
   await mf.dispose();
   await rm(directory, { recursive: true, force: true });
 }

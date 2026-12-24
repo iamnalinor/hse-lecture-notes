@@ -10,9 +10,9 @@ test("failed alert retries after a short lease and confirmed alerts share an ato
   let calls = 0;
   const pending = Promise.withResolvers<Response>();
   const didSend = async (now: number) =>
-    didSendOwnerAlert(env, db, "lastWeeklyWarnAt", "warning", now, async () => {
+    await didSendOwnerAlert(env, db, "lastWeeklyWarnAt", "warning", now, async () => {
       calls++;
-      return calls === 1 ? pending.promise : Response.json({ ok: true });
+      return calls === 1 ? await pending.promise : Response.json({ ok: true });
     });
   const now = Date.now();
   const first = didSend(now);

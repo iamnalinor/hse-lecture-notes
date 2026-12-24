@@ -18,6 +18,7 @@ import security from "eslint-plugin-security";
 import sonarjs from "eslint-plugin-sonarjs";
 import unicorn from "eslint-plugin-unicorn";
 import { defineConfig, globalIgnores } from "eslint/config";
+import globals from "globals";
 import tseslint from "typescript-eslint";
 
 /** Fails loudly if a plugin stops shipping a config we rely on (instead of silently linting less). */
@@ -28,7 +29,7 @@ const required = <T>(value: T | undefined, name: string): T => {
   return value;
 };
 
-const TESTS = ["tests/**/*.ts", "preview/tests/**/*.ts"];
+const TESTS = ["tests/**/*.ts", "tests/**/*.mjs", "preview/tests/**/*.ts"];
 // Tools require a default export from their config files.
 const CONFIG_FILES = ["*.config.ts"];
 // Cloudflare loads a Worker through its default export (`export default { fetch, scheduled }`).
@@ -259,6 +260,29 @@ export default defineConfig([
       "unicorn/no-await-expression-member": "off",
       "@typescript-eslint/explicit-module-boundary-types": "off",
       "sonarjs/no-nested-functions": "off",
+    },
+  },
+
+  {
+    files: TESTS,
+    rules: {
+      // Bun types `.resolves`/`.rejects` matchers as `void` although they return a promise.
+      "@typescript-eslint/await-thenable": "off",
+      "@typescript-eslint/no-confusing-void-expression": "off",
+      // Addresses and ids are fixtures, neither real hosts nor secrets.
+      "sonarjs/no-hardcoded-ip": "off",
+      "sonarjs/pseudo-random": "off",
+    },
+  },
+  {
+    // A plain Node script that drives the built Worker; it is not part of the TypeScript project.
+    files: ["tests/**/*.mjs"],
+    extends: [tseslint.configs.disableTypeChecked],
+    languageOptions: { globals: globals.node, parserOptions: { projectService: false } },
+    rules: {
+      "@typescript-eslint/explicit-module-boundary-types": "off",
+      // Every path is built from a temporary directory or the repository's own migrations.
+      "security/detect-non-literal-fs-filename": "off",
     },
   },
 

@@ -34,6 +34,7 @@ describe("Session & Telegram login", () => {
   });
 
   test("ignores legacy cookies and never returns browser-token cookies", async () => {
+    await Promise.resolve();
     const shim = new SqliteD1Shim();
     const db = new TrackedD1(shim.asD1());
     const env = makeTestEnv(shim.asD1());
@@ -71,6 +72,7 @@ describe("Session & Telegram login", () => {
   });
 
   test("Telegram login migrates guest threads and running requests, and binds the account to the login browser", async () => {
+    await Promise.resolve();
     const shim = new SqliteD1Shim();
     const db = new TrackedD1(shim.asD1());
     const env = makeTestEnv(shim.asD1());
@@ -227,19 +229,21 @@ describe("Session & Telegram login", () => {
     }
 
     const issueAllowance = async (token: string) =>
-      handleAllowance(
-        {
-          body: {
-            turnstileToken: "ok_ts",
-            sessionToken,
-            browserToken: token,
-            fingerprint: "fp_1",
+      await Promise.resolve(
+        await handleAllowance(
+          {
+            body: {
+              turnstileToken: "ok_ts",
+              sessionToken,
+              browserToken: token,
+              fingerprint: "fp_1",
+            },
+            db,
+            env,
+            request: allowReq,
           },
-          db,
-          env,
-          request: allowReq,
-        },
-        { nowMs: now + 6000, turnstileVerifier: async () => ({ ok: true }) },
+          { nowMs: now + 6000, turnstileVerifier: async () => ({ ok: true }) },
+        ),
       );
     const loggedInAllowance = await issueAllowance(browserToken);
     const token = String(loggedInAllowance.body.allowanceToken);
@@ -270,7 +274,7 @@ describe("Session & Telegram login", () => {
 
     const historyUrl = new URL(`https://api.test/v1/thread?threadId=${guestAdmit.threadId}`);
     const history = async (browser: string, session: null | string) =>
-      handleGetThread(
+      await handleGetThread(
         env,
         db,
         new Request(historyUrl, { headers: { "X-Browser-Token": browser } }),
@@ -322,6 +326,7 @@ describe("Session & Telegram login", () => {
     });
     let fetches = 0;
     const fetchKeys = (async () => {
+      await Promise.resolve();
       fetches++;
       return Response.json(jwks);
     }) as unknown as typeof fetch;
@@ -341,7 +346,9 @@ describe("Session & Telegram login", () => {
     ).toBeNull();
     const broken = `${jwt.slice(0, jwt.lastIndexOf(".") + 1)}AQ`;
     await Promise.all(
-      [jwt, broken, broken].map(async (token) => verifyTelegramIdToken(env, token, now, fetchKeys)),
+      [jwt, broken, broken].map(
+        async (token) => await verifyTelegramIdToken(env, token, now, fetchKeys),
+      ),
     );
     expect(fetches).toBe(1);
     expect(await verifyTelegramIdToken(env, broken, now + 599_999, fetchKeys)).toBeNull();

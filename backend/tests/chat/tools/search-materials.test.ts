@@ -1,3 +1,4 @@
+import { defined } from "../../../src/defined";
 import { expect, test } from "bun:test";
 
 import type { Env } from "../../../src/types";
@@ -24,6 +25,8 @@ async function search(
   rows: Row[],
   matches?: { id: string; metadata?: { content_hash: string } }[],
 ) {
+  await Promise.resolve();
+  await Promise.resolve();
   const shim = new SqliteD1Shim();
   const db = new TrackedD1(shim.asD1());
   rows.forEach((r, i) =>
@@ -101,7 +104,7 @@ test("service sections are left out and at most two sections come, with short sn
   expect(results.filter((r) => r.block_kind === "section")).toHaveLength(2);
   expect(titles).toContain("Принцип индукции");
   for (const r of results.filter((r) => r.block_kind === "section")) {
-    expect(Array.from(r.snippet!).length).toBeLessThanOrEqual(201);
+    expect(Array.from(defined(r.snippet)).length).toBeLessThanOrEqual(201);
   }
 });
 
@@ -213,6 +216,8 @@ test("finds a calculus quiz by its page title even when its blocks miss a compou
 });
 
 test("semantic search filters the Vectorize index before topK", async () => {
+  await Promise.resolve();
+  await Promise.resolve();
   const shim = new SqliteD1Shim();
   const env = makeTestEnv(shim.asD1());
   const queries: unknown[] = [];

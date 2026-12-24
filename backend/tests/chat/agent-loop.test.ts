@@ -78,6 +78,7 @@ test.each([true, false])(
     let roundCalls = 0;
     const fakeProvider: LlmProvider = {
       async runRound(req) {
+        await Promise.resolve();
         expect(
           req.input.some(
             (item) =>
@@ -186,7 +187,9 @@ test.each([true, false])(
       quote: null,
       signal: new AbortController().signal,
       isStoppedByUser: () => false,
-      sendFrame: (f) => frames.push(f),
+      sendFrame: (f) => {
+        frames.push(f);
+      },
     });
 
     expect(frames.some((f) => f.type === "title" && f.title === "Разбор первой теоремы")).toBe(

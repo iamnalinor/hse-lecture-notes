@@ -66,6 +66,7 @@ type RunMessage = (
 function stubRun(runner: Runner) {
   const starts: boolean[] = [];
   (runner as unknown as { runMessage: RunMessage }).runMessage = async (_m, abort, send) => {
+    await Promise.resolve();
     starts.push(abort.signal.aborted);
     send({ type: "delta", text: "ответ" });
   };
@@ -118,6 +119,7 @@ test("the archiver's alarm runs the archive, not a chat run", async () => {
   const starts = stubRun(archiver);
   let archived = 0;
   archiver.runDailyArchive = async () => {
+    await Promise.resolve();
     archived += 1;
     return {} as Awaited<ReturnType<Runner["runDailyArchive"]>>;
   };

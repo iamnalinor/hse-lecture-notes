@@ -12,6 +12,7 @@ import { SqliteD1Shim } from "../support/d1";
 import { fakeRateLimits } from "../support/rate-limit";
 
 test("long thread latches low with low reserve while new thread keeps high", async () => {
+  await Promise.resolve();
   const shim = new SqliteD1Shim(),
     db = new TrackedD1(shim.asD1());
   const policy = structuredClone(policyDefaults);
@@ -198,7 +199,7 @@ test("same-seq context mutation during admission forces preparation again", asyn
         .query("UPDATE chat_threads SET context_revision=context_revision+1 WHERE id=?")
         .run(first.threadId);
     }
-    return originalBatch<T>(stmts);
+    return await originalBatch<T>(stmts);
   });
   const next = await admitRunAtomic(db, policy, {
     ...base,

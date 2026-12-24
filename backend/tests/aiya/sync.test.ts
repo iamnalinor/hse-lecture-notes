@@ -56,7 +56,7 @@ function fixture() {
   const shim = new SqliteD1Shim();
   const db = new TrackedD1(shim.asD1());
   async function write(page: Group) {
-    return persist(db, await readSnapshot(db), { pages: { 261: page }, deadline: Infinity });
+    return await persist(db, await readSnapshot(db), { pages: { 261: page }, deadline: Infinity });
   }
   const events = () =>
     shim.sqlite
@@ -135,6 +135,7 @@ test("one retry, partial failure, conditional fetch, removing validators and no-
   await synchronize(
     shim.asD1(),
     contestSolutions(async (url) => {
+      await Promise.resolve();
       const id = String(url).split("/", 5)[4];
       return id === "261" && attempts++ === 0
         ? new Response(null, { status: 503 })
@@ -146,6 +147,7 @@ test("one retry, partial failure, conditional fetch, removing validators and no-
   await synchronize(
     shim.asD1(),
     contestSolutions(async (url, init) => {
+      await Promise.resolve();
       validators.push(new Headers(init?.headers).get("If-None-Match"));
       if (String(url).endsWith("/261/")) {
         return new Response(null, { status: 429, headers: { "retry-after": "3600" } });
@@ -168,6 +170,7 @@ test("one retry, partial failure, conditional fetch, removing validators and no-
 test("the contest.solutions adapter can read one group without D1", async () => {
   const urls: string[] = [];
   const read = contestSolutions(async (url) => {
+    await Promise.resolve();
     urls.push(String(url));
     return new Response(html("2610"), { headers: { etag: '"v1"' } });
   });
@@ -178,9 +181,10 @@ test("the contest.solutions adapter can read one group without D1", async () => 
 
 test("sync accepts a non-HTTP source and isolates a failing group", async () => {
   const { shim, db, events } = fixture();
-  await synchronize(shim.asD1(), async () => group(0, null));
+  await synchronize(shim.asD1(), async () => await Promise.resolve(group(0, null)));
   const seen = new Map<string, null | string>();
   await synchronize(shim.asD1(), async ({ group: id, etag }) => {
+    await Promise.resolve();
     seen.set(id, etag);
     if (id === "261") {
       throw new Error("source unavailable");
@@ -227,6 +231,7 @@ test("a broken validator triggers a full fetch without losing the previous statu
   await synchronize(
     shim.asD1(),
     contestSolutions(async (url, init) => {
+      await Promise.resolve();
       const id = String(url).split("/", 5)[4];
       if (id === "261") {
         sent.push(new Headers(init?.headers).get("If-None-Match"));

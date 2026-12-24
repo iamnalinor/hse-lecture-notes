@@ -50,7 +50,7 @@ describe("provider selection", () => {
           tools: [],
           maxResponseChars: 100,
           signal: new AbortController().signal,
-          onDelta: () => {},
+          onDelta: () => undefined,
         }),
       ).rejects.toThrow("HTTP 400");
       expect(fetch.mock.calls[0]?.[0]).toBe("https://test.example/v1/responses");
@@ -64,7 +64,7 @@ describe("provider selection", () => {
   });
   test("the replay identity changes with the endpoint", async () => {
     const identity = async (env: Partial<Env>, connection?: string) =>
-      llmProviderIdentity({ LLM_PROVIDER: "openai", ...env }, connection);
+      await llmProviderIdentity({ LLM_PROVIDER: "openai", ...env }, connection);
     const connections = (baseUrl: string) =>
       JSON.stringify({ test: { baseUrl, apiKey: "test-key" } });
     expect(await identity({ LLM_PROVIDER: "codex" })).toBe("codex");
@@ -111,6 +111,7 @@ describe("OpenAI configuration", () => {
 });
 
 test("OpenAI forwards strict topic and parallel choice, ignores Codex proxy and hides raw errors", async () => {
+  await Promise.resolve();
   const { buildMetadataTools } = await import("../../src/chat/metadata-tools");
   let body: Record<string, unknown> | undefined;
   const provider = new OpenAIResponsesProvider(
@@ -134,7 +135,7 @@ test("OpenAI forwards strict topic and parallel choice, ignores Codex proxy and 
       promptCacheKey: "hse-chat",
       maxResponseChars: 100,
       signal: new AbortController().signal,
-      onDelta: () => {},
+      onDelta: () => undefined,
     })
     .catch((error_) => error_ as Error);
   expect(body?.prompt_cache_key).toBe("hse-chat");
@@ -146,6 +147,7 @@ test("OpenAI forwards strict topic and parallel choice, ignores Codex proxy and 
 });
 
 test("OpenAI keeps the raw error out of the message but records a redacted diagnostic", async () => {
+  await Promise.resolve();
   const { LlmUpstreamError } = await import("../../src/llm/responses-stream");
   const provider = new OpenAIResponsesProvider(
     { OPENAI_API_KEY: "fake-key" },
@@ -174,7 +176,7 @@ test("OpenAI keeps the raw error out of the message but records a redacted diagn
       parallelToolCalls: true,
       maxResponseChars: 100,
       signal: new AbortController().signal,
-      onDelta: () => {},
+      onDelta: () => undefined,
     })
     .catch((error_: unknown) => error_);
   expect(error).toBeInstanceOf(LlmUpstreamError);
@@ -189,6 +191,7 @@ test("OpenAI keeps the raw error out of the message but records a redacted diagn
 });
 
 test("OpenAI reads only the start of an error body that never ends", async () => {
+  await Promise.resolve();
   const { LlmUpstreamError } = await import("../../src/llm/responses-stream");
   let wasCancelled = false;
   const endless = new ReadableStream<Uint8Array>({
@@ -215,7 +218,7 @@ test("OpenAI reads only the start of an error body that never ends", async () =>
       parallelToolCalls: true,
       maxResponseChars: 100,
       signal: new AbortController().signal,
-      onDelta: () => {},
+      onDelta: () => undefined,
     })
     .catch((error_: unknown) => error_);
   expect(error).toBeInstanceOf(LlmUpstreamError);

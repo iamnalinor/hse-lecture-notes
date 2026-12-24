@@ -1,3 +1,4 @@
+import { defined } from "../../src/defined";
 import { expect, test } from "bun:test";
 import { gunzipSync } from "node:zlib";
 
@@ -26,8 +27,11 @@ function archiveFixture(count: number) {
   }
   const objects = new Map<string, Uint8Array>();
   const storage: ArchiveStoragePort = {
-    checkAccess: async () => Promise.resolve(),
+    checkAccess: async () => {
+      await Promise.resolve();
+    },
     async putIfAbsent(key, body) {
+      await Promise.resolve();
       if (objects.has(key)) {
         return false;
       }
@@ -66,7 +70,7 @@ test("large archives resume verified pages across invocations and retain D1 on c
   const pages = [manifest.messages];
   let previous = manifest.previousPart;
   while (previous) {
-    const part = archive(objects.get(previous)!);
+    const part = archive(defined(objects.get(previous)));
     expect(part.kind).toBe("thread_part");
     pages.unshift(part.messages);
     previous = part.previousPart;
@@ -223,6 +227,7 @@ test("disabled, invalid, missing, inaccessible and exhausted configurations neve
     {
       ...storage,
       async checkAccess() {
+        await Promise.resolve();
         throw new Error("offline");
       },
     },
@@ -328,7 +333,7 @@ test("all attempts resume across pages, fail closed on corruption and restore in
   let key = [...objects.keys()].find((k) => k.startsWith("archives/"));
   const ids: string[] = [];
   while (isNonEmpty(key)) {
-    const row = JSON.parse(gunzipSync(objects.get(key)!).toString());
+    const row = JSON.parse(gunzipSync(defined(objects.get(key))).toString());
     ids.unshift(...row.runs.map((r: { id: string }) => r.id));
     key = row.previousPart;
   }
@@ -377,7 +382,7 @@ test("a missing first part or a switched bucket prevents deletion and restarts t
     if (hasSwitched) {
       objects.clear();
     } else {
-      objects.delete([...objects.keys()][0]!);
+      objects.delete(defined([...objects.keys()][0]));
     }
     expect(await runArchiveBatch(db, storage, policy)).toMatchObject({
       chainsReset: 1,
@@ -437,8 +442,11 @@ test("DO archiver preserves thread if a new message arrives during snapshot", as
 
   const objects = new Map<string, Uint8Array>();
   const storage: ArchiveStoragePort = {
-    checkAccess: async () => Promise.resolve(),
+    checkAccess: async () => {
+      await Promise.resolve();
+    },
     async putIfAbsent(key, body) {
+      await Promise.resolve();
       // Simulate a user sending a new message into thr_race right while archive is being uploaded!
       if (objects.size === 0) {
         shim.sqlite.run(
@@ -454,6 +462,7 @@ test("DO archiver preserves thread if a new message arrives during snapshot", as
       return true;
     },
     async getBytes(key) {
+      await Promise.resolve();
       return objects.get(key) ?? null;
     },
   };

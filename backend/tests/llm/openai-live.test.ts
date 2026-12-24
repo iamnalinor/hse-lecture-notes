@@ -1,3 +1,4 @@
+import { defined } from "../../src/defined";
 import { expect, test } from "bun:test";
 
 import type { LlmRoundRequest } from "../../src/types";
@@ -25,7 +26,7 @@ const request = (overrides: Partial<LlmRoundRequest> = {}): LlmRoundRequest => (
   tools: [],
   maxResponseChars: 1000,
   signal: AbortSignal.timeout(30_000),
-  onDelta: () => {},
+  onDelta: () => undefined,
   ...overrides,
 });
 
@@ -33,7 +34,13 @@ live(
   "OpenAI live: streams a short answer and reports usage",
   async () => {
     const deltas: string[] = [];
-    const result = await provider().runRound(request({ onDelta: (delta) => deltas.push(delta) }));
+    const result = await provider().runRound(
+      request({
+        onDelta: (delta) => {
+          deltas.push(delta);
+        },
+      }),
+    );
     expect(result.completed).toBe(true);
     expect(result.text.trim()).toBe("42");
     expect(deltas.join("")).toBe(result.text);
@@ -75,7 +82,7 @@ live(
     const first = await client.runRound(req);
     expect(first.completed).toBe(true);
     expect(first.functionCalls).toHaveLength(1);
-    const call = first.functionCalls[0]!;
+    const call = defined(first.functionCalls[0]);
     expect(call.name).toBe("read_block");
     expect(JSON.parse(call.arguments).id).toBe("demo");
     const second = await client.runRound(
@@ -121,13 +128,13 @@ live(
     expect(first.completed).toBe(true);
     expect(first.functionCalls).toHaveLength(1);
     expect(first.text).toBe("");
-    expect(parseTopicArguments(first.functionCalls[0]!.arguments)).toBeTruthy();
+    expect(parseTopicArguments(defined(first.functionCalls[0]).arguments)).toBeTruthy();
     const input = [
       ...firstReq.input,
       ...first.outputItems,
       {
         type: "function_call_output" as const,
-        call_id: first.functionCalls[0]!.callId,
+        call_id: defined(first.functionCalls[0]).callId,
         output: '{"ok":true,"instruction":"Тема установлена. Теперь ответь пользователю."}',
       },
     ];

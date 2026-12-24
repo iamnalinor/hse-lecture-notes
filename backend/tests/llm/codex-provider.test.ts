@@ -1,4 +1,4 @@
-import { isNonEmpty } from "../../src/text";
+import { defined } from "../../src/defined";
 import { describe, expect, test } from "bun:test";
 
 import { TrackedD1 } from "../../src/db";
@@ -7,6 +7,7 @@ import { OpenAIResponsesProvider } from "../../src/llm/openai-provider";
 import { ProxyConnectError, ResponseEofError } from "../../src/llm/socks5-fetch";
 import { resolveModelRoute } from "../../src/pricing";
 import { loadPolicy } from "../../src/quotas/policy";
+import { isNonEmpty } from "../../src/text";
 import { SqliteD1Shim } from "../support/d1";
 import { makeTestEnv } from "../support/env";
 
@@ -32,7 +33,9 @@ describe("CodexResponsesProvider", () => {
       'data: {"type":"response.completed","response":{"status":"completed","output":[{"type":"reasoning","id":"rs_1","encrypted_content":"enc"},{"type":"function_call","call_id":"call_1","name":"read_block","arguments":"{\\"id\\":\\"thm:1\\"}"}],"usage":{"input_tokens":1000,"output_tokens":200,"input_tokens_details":{"cached_tokens":400,"cache_creation_input_tokens":100}}}}\n\n',
     ]);
 
-    const res = await parseCodexSseStream(sse, 24_000, (d) => deltas.push(d));
+    const res = await parseCodexSseStream(sse, 24_000, (d) => {
+      deltas.push(d);
+    });
     expect(res.completed).toBe(true);
     expect(deltas.join("")).toBe("Привет, мир!");
     expect(res.outputItems.map((i) => i.type)).toEqual(["reasoning", "function_call"]);
@@ -49,7 +52,7 @@ describe("CodexResponsesProvider", () => {
 
   test("marks completed=false when SSE stream ends prematurely without response.completed", async () => {
     const sse = makeSseStream(['data: {"type":"response.output_text.delta","delta":"Обрыв"}\n']);
-    const res = await parseCodexSseStream(sse, 24_000, () => {});
+    const res = await parseCodexSseStream(sse, 24_000, () => undefined);
     expect(res.completed).toBe(false);
     expect(res.usage).toBeNull();
   });
@@ -57,6 +60,8 @@ describe("CodexResponsesProvider", () => {
   test.each(["high", "low"] as const)(
     "sends the configured reasoning effort for %s without max_output_tokens",
     async (bucket) => {
+      await Promise.resolve();
+      await Promise.resolve();
       const shim = new SqliteD1Shim();
       const db = new TrackedD1(shim.asD1());
       const env = makeTestEnv(shim.asD1());
@@ -92,14 +97,18 @@ describe("CodexResponsesProvider", () => {
         tools: [],
         maxResponseChars: 24_000,
         signal: new AbortController().signal,
-        onDelta: () => {},
+        onDelta: () => undefined,
       });
 
       expect(out.completed).toBe(true);
       expect(sentBody).not.toBeNull();
-      expect("max_output_tokens" in sentBody!).toBe(false);
-      expect(sentBody!.model).toBe(bucket === "high" ? "gpt-6.1-terra" : "gpt-6-luna");
-      expect(sentBody!.reasoning).toEqual({ effort: bucket === "high" ? "medium" : "low" });
+      expect("max_output_tokens" in defined<Record<string, unknown>>(sentBody)).toBe(false);
+      expect(defined<Record<string, unknown>>(sentBody).model).toBe(
+        bucket === "high" ? "gpt-6.1-terra" : "gpt-6-luna",
+      );
+      expect(defined<Record<string, unknown>>(sentBody).reasoning).toEqual({
+        effort: bucket === "high" ? "medium" : "low",
+      });
       expect(sentHeaders["ChatGPT-Account-Id"]).toBe("acc_999");
       expect(sentHeaders.originator).toBe("codex_cli_rs");
     },
@@ -114,6 +123,8 @@ describe("CodexResponsesProvider", () => {
   ] as const)(
     "bounds proxy retries (reply=%s, recovers=%s)",
     async (reply, recovers, expectedAttempts) => {
+      await Promise.resolve();
+      await Promise.resolve();
       const shim = new SqliteD1Shim();
       const db = new TrackedD1(shim.asD1());
       let attempts = 0;
@@ -145,7 +156,7 @@ describe("CodexResponsesProvider", () => {
         input: [],
         maxResponseChars: 50,
         signal: new AbortController().signal,
-        onDelta: () => {},
+        onDelta: () => undefined,
       });
       if (recovers) {
         expect((await result).completed).toBe(true);
@@ -164,6 +175,8 @@ describe("CodexResponsesProvider", () => {
   ] as const)(
     "only retries an interrupted stream without a response event (%s)",
     async (event, expectedAttempts) => {
+      await Promise.resolve();
+      await Promise.resolve();
       const shim = new SqliteD1Shim();
       const db = new TrackedD1(shim.asD1());
       const keys: (null | string)[] = [];
@@ -191,7 +204,7 @@ describe("CodexResponsesProvider", () => {
         tools: [],
         maxResponseChars: 50,
         signal: new AbortController().signal,
-        onDelta: () => {},
+        onDelta: () => undefined,
       });
       expect(keys).toHaveLength(expectedAttempts);
       expect(keys[0]).toBeTruthy();
@@ -201,10 +214,12 @@ describe("CodexResponsesProvider", () => {
   );
 
   test("model requests reject redirects at the configured endpoint", async () => {
+    await Promise.resolve();
     const shim = new SqliteD1Shim();
     const db = new TrackedD1(shim.asD1());
     const modes: RequestInit["redirect"][] = [];
     const fetchImpl = async (_input: RequestInfo | URL, init?: RequestInit) => {
+      await Promise.resolve();
       modes.push(init?.redirect);
       return new Response(null, {
         status: 307,
@@ -232,7 +247,7 @@ describe("CodexResponsesProvider", () => {
           tools: [],
           maxResponseChars: 50,
           signal: new AbortController().signal,
-          onDelta: () => {},
+          onDelta: () => undefined,
         }),
       ).rejects.toThrow("HTTP 307");
     }
