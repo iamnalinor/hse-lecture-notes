@@ -13,7 +13,7 @@ type Props = {
 
 /** The row above a document's title: the way back, the list the document belongs to, what is open. */
 export const DocumentByline = ({ current, parentName, parentShort, parentTo }: Props) => (
-  <div className="flex min-w-0 flex-1 items-center gap-3">
+  <div className="flex min-w-0 flex-1 items-center">
     <BackButton parentTo={parentTo} />
     <p className="min-w-0 text-subhead text-pretty text-muted">
       <Link

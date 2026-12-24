@@ -10,7 +10,8 @@ const hasPreviousPage = (): boolean => EntrySchema.safeParse(globalThis.history.
 
 /**
 The browser's own «back» while there is a page of the site to return to; for a reader who came by a
-direct link, the parent in the site's structure. A real link: it opens in a new tab and works before
+direct link, the parent in the site's structure. A bare arrow in line with the breadcrumbs: the negative
+margins keep a 44px target without its size showing in the row. A real link: it opens in a new tab and works before
 the scripts load.
 */
 export const BackButton = ({ parentTo }: { readonly parentTo: string }) => {
@@ -18,7 +19,7 @@ export const BackButton = ({ parentTo }: { readonly parentTo: string }) => {
   return (
     <Link
       aria-label="Назад"
-      className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg border border-rule bg-card text-ink no-underline hover:bg-wash"
+      className="-my-3 -mr-1.5 -ml-3.5 inline-flex size-11 shrink-0 items-center justify-center text-muted no-underline transition-colors hover:text-ink"
       onClick={(event) => {
         const isPlainClick = !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
         if (!isPlainClick || !hasPreviousPage()) {
@@ -30,7 +31,7 @@ export const BackButton = ({ parentTo }: { readonly parentTo: string }) => {
       title="Назад"
       to={parentTo}
     >
-      <ArrowLeftIcon size={16} />
+      <ArrowLeftIcon size={18} />
     </Link>
   );
 };
