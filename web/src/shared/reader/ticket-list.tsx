@@ -7,9 +7,9 @@ import {
 } from "html-react-parser";
 import { type ReactElement, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { useLocation } from "react-router";
-import { z } from "zod";
 
 import { ChevronIcon } from "#web/shared/ui/icons.tsx";
+import { loadOpen, saveOpen } from "#web/shared/ui/remembered-open.ts";
 
 import { textOf } from "./dom-utils.ts";
 
@@ -106,27 +106,6 @@ const partitionTickets = (
   return result;
 };
 
-const loadOpenTickets = (storageKey: string): ReadonlySet<string> => {
-  try {
-    const raw = sessionStorage.getItem(storageKey);
-    return new Set(raw === null ? [] : z.array(z.string()).parse(JSON.parse(raw)));
-  } catch {
-    return new Set();
-  }
-};
-
-const saveOpenTickets = (storageKey: string, keys: readonly string[]): void => {
-  try {
-    if (keys.length === 0) {
-      sessionStorage.removeItem(storageKey);
-    } else {
-      sessionStorage.setItem(storageKey, JSON.stringify(keys));
-    }
-  } catch {
-    // private mode or quota exceeded: open state stays in memory until navigation
-  }
-};
-
 const ticketKeyOf = (ticket: TicketEntry, index: number): string =>
   ticket.id ?? `ticket-${String(index)}`;
 
@@ -156,8 +135,8 @@ const TicketRow = ({ onToggle, ticket, ticketKey }: RowProps) => (
 );
 
 const restoreOpenTickets = (list: HTMLDivElement | null, storageKey: string): number => {
-  const saved = loadOpenTickets(storageKey);
-  if (list === null || saved.size === 0) {
+  const saved = loadOpen(storageKey);
+  if (list === null || saved === undefined) {
     return 0;
   }
   let count = 0;
@@ -191,7 +170,7 @@ const TicketList = ({ after, before, heading, id, tickets }: Props) => {
       .map((item) => item.dataset["ticket"])
       .filter((item): item is string => item !== undefined);
     setOpenCount(openKeys.length);
-    saveOpenTickets(storageKey, openKeys);
+    saveOpen(storageKey, openKeys);
   };
 
   useLayoutEffect(() => {

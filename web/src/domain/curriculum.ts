@@ -127,6 +127,39 @@ export const intensity = (load: number, max: number): number =>
 export const currentModule = (curriculum: Curriculum, today: string): number | undefined =>
   curriculum.moduleSpans.find((span) => span.from <= today && today <= span.to)?.module;
 
+export type ModuleLectures<T> = {
+  /** Classes or the session of this module are under way today. */
+  readonly isCurrent: boolean;
+  /** The module to read now: the last one that has begun (also through the holidays after it), else the first. */
+  readonly isOpen: boolean;
+  readonly lectures: readonly T[];
+  readonly module: number;
+};
+
+/** Lectures by the module they fall in, in the order of the modules; a module without lectures is dropped. */
+export const groupByModule = <T extends { readonly date: string }>(
+  lectures: readonly T[],
+  { moduleSpans }: Pick<Curriculum, "moduleSpans">,
+  today: string,
+): readonly ModuleLectures<T>[] => {
+  const spans = moduleSpans.toSorted((a, b) => a.from.localeCompare(b.from));
+  const moduleOf = (date: string) =>
+    (spans.findLast((span) => span.from <= date) ?? spans[0])?.module;
+  const groups = spans
+    .map((span) => ({
+      lectures: lectures.filter((lecture) => moduleOf(lecture.date) === span.module),
+      span,
+    }))
+    .filter((group) => group.lectures.length > 0);
+  const open = groups.findLast(({ span }) => span.from <= today) ?? groups[0];
+  return groups.map((group) => ({
+    isCurrent: group.span.from <= today && today <= group.span.to,
+    isOpen: group === open,
+    lectures: group.lectures,
+    module: group.span.module,
+  }));
+};
+
 const DAY_MS = 86_400_000;
 const dayNumber = (date: string): number => Date.parse(`${date}T00:00:00Z`) / DAY_MS;
 

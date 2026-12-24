@@ -126,7 +126,9 @@ const pageData = (queryClient: QueryClient) => {
     );
 
   return {
-    course: async () => await settle(queryClient.query(labelIndexQuery)),
+    /** The study plan knows the dates of the modules the lectures are grouped by. */
+    course: async () =>
+      await settle(queryClient.query(labelIndexQuery), queryClient.query(curriculumQuery)),
     /** Course-wide documents: `theory`, `program` and the preps, named by the last path segment. */
     courseDoc: async ({ params, request }: LoaderFunctionArgs) => {
       const course = courseId(params);
