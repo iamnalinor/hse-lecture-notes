@@ -1707,3 +1707,106 @@ $$\forall \varepsilon > 0\ \exists \delta > 0\ \forall x_1, x_2 \in E\colon\ |x_
 ::: {.theorem ref="thm:lec20:lebesgue" status="без доказательства"}
 Функция интегрируема на $[a;\ b]$ тогда и только тогда, когда она ограничена на $[a;\ b]$ и множество её точек разрыва на $[a;\ b]$ имеет меру нуль.
 :::
+
+# 21. Свойства интеграла, формула Ньютона–Лейбница
+
+::: {.definition ref="def:lec21:oriented"}
+**Интеграл с совпадающими или переставленными пределами:** $\int_a^a f(x)\,dx = 0$ и $\int_a^b f(x)\,dx = -\int_b^a f(x)\,dx$ при $a > b$.
+:::
+
+::: {.proposition ref="prop:lec21:linearity"}
+Если $f, g \in R[a;\ b]$ и $\alpha, \beta \in \R$, то $\alpha f + \beta g \in R[a;\ b]$ и
+$$\int_a^b (\alpha f + \beta g)\,dx = \alpha\int_a^b f\,dx + \beta\int_a^b g\,dx.$$
+
+*Идея:* $\sigma_\tau(\alpha f + \beta g, \xi) = \alpha\,\sigma_\tau(f, \xi) + \beta\,\sigma_\tau(g, \xi)$, дальше определение Коши.
+:::
+
+::: {.lemma ref="lem:lec21:oscillation"}
+Для ограниченной на отрезке $\Delta$ функции $\sup_\Delta f - \inf_\Delta f = \sup_{x, y \in \Delta} |f(x) - f(y)|$.
+
+*Идея:* $|f(x) - f(y)| \le M - m$, и точки, где $f$ близка к $M$ и к $m$, дают разность, близкую к $M - m$.
+:::
+
+::: {.proposition ref="prop:lec21:product"}
+Если $f, g \in R[a;\ b]$, то $|f| \in R[a;\ b]$ и $fg \in R[a;\ b]$.
+
+*Идея:* при $|f|, |g| \le K$ колебания оцениваются так: $\omega_i(|f|) \le \omega_i(f)$ и $\omega_i(fg) \le K\bigl(\omega_i(f) + \omega_i(g)\bigr)$; затем критерий через $S_\tau - s_\tau$.
+:::
+
+::: {.proposition ref="prop:lec21:subsegment"}
+Если $f \in R[a;\ b]$ и $[c;\ d] \subseteq [a;\ b]$, то $f \in R[c;\ d]$.
+
+*Идея:* добавить $c$ и $d$ к разбиению с малой разностью $S_\tau - s_\tau$; часть суммы $\sum \omega_i\,\Delta x_i$ по отрезкам внутри $[c;\ d]$ тоже мала.
+:::
+
+::: {.theorem ref="thm:lec21:additivity"}
+Пусть $a < c < b$. Тогда $f \in R[a;\ b]$ в том и только в том случае, когда $f \in R[a;\ c]$ и $f \in R[c;\ b]$, и при этом
+$$\int_a^b f\,dx = \int_a^c f\,dx + \int_c^b f\,dx.$$
+
+*Идея:* хорошие разбиения половин склеиваются в хорошее разбиение отрезка; равенство — переход к пределу в суммах по разбиениям, содержащим точку $c$.
+:::
+
+::: {.corollary ref="cor:lec21:any-order"}
+Если $f$ интегрируема на отрезке, содержащем точки $a$, $b$, $c$, то $\int_a^b f = \int_a^c f + \int_c^b f$ при любом их порядке.
+:::
+
+::: {.proposition ref="prop:lec21:estimates"}
+Пусть $a < b$ и $f, g \in R[a;\ b]$.
+
+1. Если $f \ge 0$, то $\int_a^b f\,dx \ge 0$.
+2. Если $f \le g$, то $\int_a^b f\,dx \le \int_a^b g\,dx$.
+3. Если $m \le f \le M$, то $m(b - a) \le \int_a^b f\,dx \le M(b - a)$.
+4. $\left|\int_a^b f\,dx\right| \le \int_a^b |f|\,dx$.
+:::
+
+::: {.proposition ref="prop:lec21:strict"}
+Если $f$ непрерывна и неотрицательна на $[a;\ b]$ и $f(x_0) > 0$ хотя бы в одной точке, то $\int_a^b f\,dx > 0$.
+
+*Идея:* по непрерывности $f > \frac{f(x_0)}{2}$ на отрезке положительной длины около $x_0$.
+:::
+
+::: {.theorem ref="thm:lec21:mean-value"}
+Если $f$ непрерывна на $[a;\ b]$, то $\int_a^b f\,dx = f(c)(b - a)$ для некоторого $c \in [a;\ b]$. Число $\frac{1}{b - a}\int_a^b f\,dx$ — среднее значение $f$ на $[a;\ b]$.
+
+*Идея:* среднее значение лежит между наименьшим и наибольшим значениями $f$, дальше теорема о промежуточном значении.
+:::
+
+::: {.proposition ref="prop:lec21:weighted-mean"}
+Если $f$ непрерывна на $[a;\ b]$, $g \in R[a;\ b]$ и $g \ge 0$, то $\int_a^b fg\,dx = f(c)\int_a^b g\,dx$ для некоторого $c \in [a;\ b]$.
+:::
+
+::: {.definition ref="def:lec21:upper-limit"}
+**Интеграл с переменным верхним пределом** функции $f \in R[a;\ b]$ — функция $\Phi(x) = \int_a^x f(t)\,dt$, $x \in [a;\ b]$.
+:::
+
+::: {.theorem ref="thm:lec21:continuity"}
+Если $f \in R[a;\ b]$ и $|f| \le K$, то $|\Phi(y) - \Phi(x)| \le K|y - x|$; в частности, $\Phi$ непрерывна на $[a;\ b]$.
+:::
+
+::: {.theorem ref="thm:lec21:barrow"}
+Если $f \in R[a;\ b]$ непрерывна в точке $x_0$, то $\Phi'(x_0) = f(x_0)$ (в концах отрезка — односторонняя производная).
+
+*Идея:* $\frac{\Phi(x_0 + h) - \Phi(x_0)}{h} - f(x_0) = \frac1h\int_{x_0}^{x_0 + h} \bigl(f(t) - f(x_0)\bigr)\,dt$, а около $x_0$ подынтегральная функция по модулю меньше $\varepsilon$.
+:::
+
+::: {.corollary ref="cor:lec21:antiderivative"}
+У функции, непрерывной на интервале $I$, есть первообразная: $F(x) = \int_{x_0}^x f(t)\,dt$ при любом $x_0 \in I$.
+:::
+
+::: {.theorem ref="thm:lec21:newton-leibniz"}
+Если $f$ непрерывна на $[a;\ b]$, а $F$ непрерывна на $[a;\ b]$ и $F' = f$ на $(a;\ b)$, то
+$$\int_a^b f(x)\,dx = F(x)\big|_a^b = F(b) - F(a).$$
+
+*Идея:* $\Phi$ и $F$ — первообразные $f$ на $(a;\ b)$, поэтому $\Phi = F + C$; из $\Phi(a) = 0$ получаем $C = -F(a)$.
+:::
+
+::: {.proposition ref="prop:lec21:newton-leibniz-integrable"}
+Та же формула верна для любой $f \in R[a;\ b]$, если $F$ непрерывна на $[a;\ b]$, дифференцируема на $(a;\ b)$ и $F' = f$ там.
+
+*Идея:* по теореме Лагранжа $F(b) - F(a) = \sum f(\xi_i)\,\Delta x_i$ для каждого разбиения, то есть это интегральная сумма.
+:::
+
+::: {.corollary ref="cor:lec21:variable-limits"}
+Если $f$ непрерывна, а $\varphi$ и $\psi$ дифференцируемы, то
+$$\left(\int_{\psi(x)}^{\varphi(x)} f(t)\,dt\right)' = f\bigl(\varphi(x)\bigr)\,\varphi'(x) - f\bigl(\psi(x)\bigr)\,\psi'(x).$$
+:::
