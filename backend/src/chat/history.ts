@@ -166,9 +166,9 @@ function decodeEnvelope(raw: null | string): AgentReplayEnvelope | null {
   }
 }
 function userText(text: string, quote: null | QuotePayload): string {
-  return quote !== null
-    ? `Цитата (${quote.label}):\n${quote.tex}\n\nВопрос студента:\n${text}`
-    : text;
+  return quote === null
+    ? text
+    : `Цитата (${quote.label}):\n${quote.tex}\n\nВопрос студента:\n${text}`;
 }
 export function decodeStoredQuote(raw: null | string): null | QuotePayload {
   try {
@@ -224,9 +224,9 @@ export async function prepareTurnContext(
     retryUser = rows.find((r) => r.role === "user" && r.seq === (assistant?.seq ?? 0) - 1);
   }
   let snapshot =
-    retryUser !== undefined
-      ? (decodeSnapshot(retryUser.prompt_context_json) ?? legacySnapshot(retryUser))
-      : null;
+    retryUser === undefined
+      ? null
+      : (decodeSnapshot(retryUser.prompt_context_json) ?? legacySnapshot(retryUser));
   if (snapshot === null) {
     const context = await buildSystemPrompt(db, args.course, args.docId);
     const state = {

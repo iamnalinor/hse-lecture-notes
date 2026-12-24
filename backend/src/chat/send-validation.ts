@@ -34,16 +34,18 @@ export async function validateNewSend(db: TrackedD1, r: SendRequest): Promise<vo
   ) {
     throw new MessageValidationError(messageError(400, "invalid_quote", "Цитата слишком длинная."));
   }
-  if (!isNonEmpty(retryAssistantMessageId) && r.course !== "") {
-    if (!(await doesCourseContextExist(db, r.course, r.docId))) {
-      throw new MessageValidationError(
-        messageError(
-          400,
-          "invalid_context",
-          "Материал не найден. Обнови страницу и выбери материал снова.",
-        ),
-      );
-    }
+  if (
+    !isNonEmpty(retryAssistantMessageId) &&
+    r.course !== "" &&
+    !(await doesCourseContextExist(db, r.course, r.docId))
+  ) {
+    throw new MessageValidationError(
+      messageError(
+        400,
+        "invalid_context",
+        "Материал не найден. Обнови страницу и выбери материал снова.",
+      ),
+    );
   }
   if (!isNonEmpty(retryAssistantMessageId) && r.rawQuote !== null) {
     const isValid = r.assistantQuote

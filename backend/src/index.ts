@@ -1,10 +1,10 @@
 import type { Env } from "./types";
 
-import { HOMEWORK_CRON, HomeworkSync } from "./aiya/runner";
+import { HOMEWORK_CRON } from "./aiya/runner";
 import { ALLOWANCE_COOKIE_PATH } from "./allowance/cookie";
 import { handleAllowance } from "./allowance/route";
 import { handleTelegramLogin, resolveBrowserToken, verifyActiveSession } from "./auth/session";
-import { ChatRunner, DAILY_ARCHIVER } from "./chat/runner";
+import { DAILY_ARCHIVER } from "./chat/runner";
 import { postMessage } from "./chat/send-route";
 import { handleGetThread } from "./chat/thread-route";
 import { randomToken } from "./crypto";
@@ -21,18 +21,13 @@ import { readRunAfterExpiry } from "./quotas/finalize";
 import { readRunStatus } from "./quotas/usage-repo";
 import { isNonEmpty } from "./text";
 
-export { ChatRunner, HomeworkSync };
-
 function extractSessionToken(request: Request): null | string {
   const headerTok = request.headers.get("X-Session-Token");
   if (isNonEmpty(headerTok)) {
     return headerTok.trim();
   }
   const auth = request.headers.get("Authorization");
-  if (isNonEmpty(auth) && auth.startsWith("Bearer ")) {
-    return auth.slice(7).trim();
-  }
-  return null;
+  return isNonEmpty(auth) && auth.startsWith("Bearer ") ? auth.slice(7).trim() : null;
 }
 
 /**
@@ -110,10 +105,9 @@ function configurationError(env: Env): null | string {
       return `Required Worker secret ${name} is missing or empty`;
     }
   }
-  if (env.LLM_PROVIDER?.trim() === "openai" && !isNonEmpty(env.OPENAI_API_KEY?.trim())) {
-    return "Required Worker secret OPENAI_API_KEY is missing or empty";
-  }
-  return null;
+  return env.LLM_PROVIDER?.trim() === "openai" && !isNonEmpty(env.OPENAI_API_KEY?.trim())
+    ? "Required Worker secret OPENAI_API_KEY is missing or empty"
+    : null;
 }
 
 export default {
@@ -139,7 +133,7 @@ export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     const isMessage = url.pathname === "/v1/messages";
-    const runRoute = /^\/v1\/runs\/([a-zA-Z0-9_-]+)\/(status|stop)$/.exec(url.pathname);
+    const runRoute = /^\/v1\/runs\/([\w-]+)\/(status|stop)$/.exec(url.pathname);
     const chatError = isMessage || runRoute?.[2] === "stop" ? { type: "error" } : {};
     const error = configurationError(env);
     if (isNonEmpty(error)) {
@@ -316,3 +310,6 @@ export default {
     }
   },
 };
+
+export { HomeworkSync } from "./aiya/runner";
+export { ChatRunner } from "./chat/runner";

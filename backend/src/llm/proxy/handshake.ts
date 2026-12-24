@@ -16,9 +16,7 @@ export async function performSocks5Handshake(
 ): Promise<void> {
   const hasAuth = username.length > 0 || password.length > 0;
   // 1. Greeting
-  await writer.write(
-    hasAuth ? new Uint8Array([0x05, 0x02, 0x00, 0x02]) : new Uint8Array([0x05, 0x01, 0x00]),
-  );
+  await writer.write(new Uint8Array(hasAuth ? [0x05, 0x02, 0x00, 0x02] : [0x05, 0x01, 0x00]));
   const greetResp = await br.readExact(2);
   if (greetResp[0] !== 0x05) {
     throw new Error(`SOCKS5 invalid version: ${greetResp[0]}`);
@@ -76,15 +74,26 @@ export async function performSocks5Handshake(
     throw new ProxyConnectError(replyHead[1]!);
   }
   const atyp = replyHead[3];
-  if (atyp === 0x01) {
-    await br.readExact(6);
-  } else if (atyp === 0x04) {
-    await br.readExact(18);
-  } else if (atyp === 0x03) {
-    const lenByte = await br.readExact(1);
-    await br.readExact(lenByte[0]! + 2);
-  } else {
-    throw new Error(`SOCKS5 unknown reply ATYP: ${atyp}`);
+  switch (atyp) {
+    case 0x01: {
+      await br.readExact(6);
+
+      break;
+    }
+    case 0x04: {
+      await br.readExact(18);
+
+      break;
+    }
+    case 0x03: {
+      const lenByte = await br.readExact(1);
+      await br.readExact(lenByte[0]! + 2);
+
+      break;
+    }
+    default: {
+      throw new Error(`SOCKS5 unknown reply ATYP: ${atyp}`);
+    }
   }
 }
 

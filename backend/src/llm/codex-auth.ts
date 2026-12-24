@@ -76,7 +76,7 @@ export async function getValidCodexCredentials(
 ): Promise<CodexCredentialsPayload> {
   const now = options.now ?? (() => Date.now());
   const fetchImpl: FetchLike =
-    options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
+    options.fetchImpl ?? (async (input, init) => globalThis.fetch(input, init));
 
   const row = await readCredentialsRow(db);
   if (row === null) {
@@ -100,11 +100,7 @@ export async function getValidCodexCredentials(
     creds.accountId === "" ||
     creds.expiresAt <= now() + REFRESH_SKEW_MS;
 
-  if (!shouldRefresh) {
-    return creds;
-  }
-
-  return refreshWithLease(env, db, row, creds, now, fetchImpl);
+  return shouldRefresh ? refreshWithLease(env, db, row, creds, now, fetchImpl) : creds;
 }
 
 async function refreshWithLease(

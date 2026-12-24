@@ -54,7 +54,7 @@ export function selectMaxSeqStatement(db: TrackedD1, threadId: string): D1Prepar
     .bind(threadId);
 }
 
-export function readThread(db: TrackedD1, threadId: string): Promise<null | ThreadRow> {
+export async function readThread(db: TrackedD1, threadId: string): Promise<null | ThreadRow> {
   return db.first<ThreadRow>(selectThreadStatement(db, threadId));
 }
 
@@ -72,7 +72,7 @@ export function isThreadOwnedBy(
 }
 
 /** The user message and its answer, found by the answer's id; only the latest exchange qualifies. */
-export function readRetryTarget(
+export async function readRetryTarget(
   db: TrackedD1,
   threadId: string,
   assistantMessageId: string,
@@ -92,7 +92,7 @@ export function readRetryTarget(
 The text of a finished assistant message (done, stopped or incomplete) in a thread owned by the
 given identity: a signed-in account by Telegram id, a guest by browser id.
 */
-export function readOwnedFinishedAssistantText(
+export async function readOwnedFinishedAssistantText(
   db: TrackedD1,
   messageId: string,
   threadId: string,
@@ -171,7 +171,7 @@ export type ThreadListRow = {
   updated_at: number;
 };
 
-export function listOwnedThreads(
+export async function listOwnedThreads(
   db: TrackedD1,
   owner: ThreadOwner,
   page: { beforeUpdatedAt: null | number; beforeId: null | string; limit: number },
@@ -481,5 +481,5 @@ export async function didPersistRunTopic(
     WHERE id=(SELECT thread_id FROM usage_runs WHERE id=? AND status='running')`)
       .bind(title, Date.now(), runId),
   );
-  return Number(result.meta.changes ?? 0) > 0;
+  return (result.meta.changes ?? 0) > 0;
 }

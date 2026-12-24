@@ -82,10 +82,7 @@ function queryD1(sql: string, isRemote: boolean): Record<string, null | string>[
 
 function getFlag(args: string[], name: string): string | undefined {
   const idx = args.indexOf(name);
-  if (idx === -1) {
-    return undefined;
-  }
-  return args[idx + 1];
+  return idx === -1 ? undefined : args[idx + 1];
 }
 
 async function main(): Promise<void> {

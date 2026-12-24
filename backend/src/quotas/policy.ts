@@ -43,14 +43,13 @@ export function priorityQuotaLimits(
 }
 
 export function dailyLimit(policy: ServicePolicy, axes: IdentityAxes, bucket: QuotaBucket): number {
-  if (bucket === "low") {
-    return lowQuotaLimit(policy, axes);
-  }
-  return priorityQuotaLimits(policy, axes).find((entry) => entry.bucket === bucket)?.limit ?? 0;
+  return bucket === "low"
+    ? lowQuotaLimit(policy, axes)
+    : (priorityQuotaLimits(policy, axes).find((entry) => entry.bucket === bucket)?.limit ?? 0);
 }
 
 export function reserveFor(policy: ServicePolicy, bucket: QuotaBucket): number {
   return bucket === "low" ? policy.budgets.reserveLowMicros : policy.budgets.reserveHighMicros;
 }
 
-export type { Tier };
+export { type Tier } from "../types";

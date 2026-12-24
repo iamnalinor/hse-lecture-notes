@@ -60,7 +60,7 @@ test("the selected tier uses its high route and settles at its original tariff a
   policy.routes = structuredClone(routes);
   policy.buckets.high.limits.extended = 1;
   const now = 1_800_000_000_000;
-  const ask = (tier: Tier, telegramId: number, requestId: string) =>
+  const ask = async (tier: Tier, telegramId: number, requestId: string) =>
     admitRunAtomic(db, policy, {
       env,
       axes: {

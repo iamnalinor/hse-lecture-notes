@@ -226,7 +226,7 @@ describe("Session & Telegram login", () => {
       expect(retryAfterLogin.runId).toBe(guestAdmit.runId);
     }
 
-    const issueAllowance = (token: string) =>
+    const issueAllowance = async (token: string) =>
       handleAllowance(
         {
           body: {
@@ -269,7 +269,7 @@ describe("Session & Telegram login", () => {
     });
 
     const historyUrl = new URL(`https://api.test/v1/thread?threadId=${guestAdmit.threadId}`);
-    const history = (browser: string, session: null | string) =>
+    const history = async (browser: string, session: null | string) =>
       handleGetThread(
         env,
         db,
@@ -341,7 +341,7 @@ describe("Session & Telegram login", () => {
     ).toBeNull();
     const broken = `${jwt.slice(0, jwt.lastIndexOf(".") + 1)}AQ`;
     await Promise.all(
-      [jwt, broken, broken].map((token) => verifyTelegramIdToken(env, token, now, fetchKeys)),
+      [jwt, broken, broken].map(async (token) => verifyTelegramIdToken(env, token, now, fetchKeys)),
     );
     expect(fetches).toBe(1);
     expect(await verifyTelegramIdToken(env, broken, now + 599_999, fetchKeys)).toBeNull();

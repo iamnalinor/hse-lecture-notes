@@ -128,9 +128,9 @@ export class SseEventAccumulator {
 
   private onTextDelta(evt: Raw, index: number | undefined, delta: string): void {
     const source =
-      index !== undefined
-        ? this.items.get(index)
-        : [...this.items.values()].find((v) => v.id === evt.item_id);
+      index === undefined
+        ? [...this.items.values()].find((v) => v.id === evt.item_id)
+        : this.items.get(index);
     if (this.options.strict && (source?.type !== "message" || source.role !== "assistant")) {
       this.violations.push("unidentified_text");
       return;
@@ -161,9 +161,11 @@ export class SseEventAccumulator {
     } else if (response?.output !== undefined) {
       this.violations.push("invalid_output");
     }
-    if (type === "response.failed" || type === "error") {
-      this.status = "failed";
-      this.completed = false;
+    if (!(type === "response.failed" || type === "error")) {
+      return;
     }
+
+    this.status = "failed";
+    this.completed = false;
   }
 }

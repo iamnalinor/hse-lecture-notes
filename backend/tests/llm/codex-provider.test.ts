@@ -176,7 +176,7 @@ describe("CodexResponsesProvider", () => {
         fetchImpl: async (_url, init) => {
           keys.push(new Headers(init?.headers).get("Idempotency-Key"));
           const line =
-            event !== "" ? `data: ${JSON.stringify({ type: event })}\n` : ": keepalive\n";
+            event === "" ? ": keepalive\n" : `data: ${JSON.stringify({ type: event })}\n`;
           return new Response(
             makeSseStream([keys.length === 1 ? line : 'data: {"type":"response.completed"}\n']),
           );

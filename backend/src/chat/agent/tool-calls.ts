@@ -96,7 +96,9 @@ async function runExternalCall(c: RoundContext, call: ToolCall): Promise<void> {
   s.toolCalls++;
   const index = s.steps.push(runningStep(call)) - 1;
   p.sendFrame({ type: "step", steps: [...s.steps] });
-  const value = await waitForTool(c.signal, () => c.runner.execute(call.name, call.arguments));
+  const value = await waitForTool(c.signal, async () =>
+    c.runner.execute(call.name, call.arguments),
+  );
   if (value.step.kind === "note") {
     s.steps.splice(index, 1);
   } else {

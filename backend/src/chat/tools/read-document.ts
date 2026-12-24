@@ -66,7 +66,7 @@ const compactBlock = (b: DocumentBlockRow) => {
     statement_tex: isTruncated
       ? `${b.statement_tex.slice(0, COMPACT_STATEMENT_LIMIT - 1).trimEnd()}…`
       : b.statement_tex,
-    ...(isTruncated ? { truncated: true } : {}),
+    ...(isTruncated && { truncated: true }),
   };
 };
 

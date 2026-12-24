@@ -70,7 +70,7 @@ export class ChatRunner extends DurableObject<Env> {
   async runDailyArchive(): Promise<ArchiveBatchStats> {
     const db = new TrackedD1(this.env.DB);
     const storage =
-      this.env.ARCHIVE_BUCKET !== undefined ? r2ToArchiveStorage(this.env.ARCHIVE_BUCKET) : null;
+      this.env.ARCHIVE_BUCKET === undefined ? null : r2ToArchiveStorage(this.env.ARCHIVE_BUCKET);
     if (storage === null) {
       return runArchiveBatch(db, null);
     }

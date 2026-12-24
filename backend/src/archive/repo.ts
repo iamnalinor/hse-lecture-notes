@@ -195,10 +195,11 @@ export async function checkpointVerification(
   next: null | string,
 ): Promise<number> {
   const predicate = "thread_id=? AND token=? AND last_part_key=? AND verify_key IS ?";
-  const stmt =
+  const stmt = db.prepare(
     next === null
-      ? db.prepare(`DELETE FROM archive_thread_progress WHERE ${predicate}`)
-      : db.prepare(`UPDATE archive_thread_progress SET verify_key=? WHERE ${predicate}`);
+      ? `DELETE FROM archive_thread_progress WHERE ${predicate}`
+      : `UPDATE archive_thread_progress SET verify_key=? WHERE ${predicate}`,
+  );
   const result = await db.run(
     stmt.bind(
       ...(next === null ? [] : [next]),

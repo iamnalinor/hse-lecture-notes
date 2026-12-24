@@ -10,7 +10,7 @@ import { BufferedReader } from "./buffered-reader";
 
 let cachedRootCertsDbPromise: null | Promise<RootCertsDatabase> = null;
 
-function getRootCertsDb(): Promise<RootCertsDatabase> {
+async function getRootCertsDb(): Promise<RootCertsDatabase> {
   if (cachedRootCertsDbPromise === null) {
     cachedRootCertsDbPromise = TrustedCert.databaseFromPEM(ROOT_CERTS_PEM);
   }
@@ -46,7 +46,7 @@ export async function tlsChannel(
   let writeQueue = Promise.resolve();
   const networkWrite = (data: Uint8Array): void => {
     const copy = new Uint8Array(data);
-    writeQueue = writeQueue.then(() => rawWriter.write(copy));
+    writeQueue = writeQueue.then(async () => rawWriter.write(copy));
   };
   const rq = new LazyReadFunctionReadQueue(async () => {
     const chunk = await rawBr.readNextChunk();

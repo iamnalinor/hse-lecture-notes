@@ -14,7 +14,7 @@ function truncateOutput(output: string, limit: number): string {
 /** Arguments arrive as a JSON string; they must be an object. Null when they are not. */
 function parseToolArgs(rawArgs: string): null | ToolArgs {
   try {
-    const parsed: unknown = rawArgs !== "" ? JSON.parse(rawArgs) : {};
+    const parsed: unknown = rawArgs === "" ? {} : JSON.parse(rawArgs);
     if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
       throw new Error("not an object");
     }

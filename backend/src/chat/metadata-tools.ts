@@ -49,7 +49,7 @@ function parseString(raw: string, field: string): string {
   }
   const rawValue = (v as Record<string, string>)[field]!;
   const value = rawValue.trim();
-  if (value === "" || /[\p{Cc}\p{Cf}]/u.test(rawValue.replaceAll(/[\u200C\u200D]/gu, ""))) {
+  if (value === "" || /[\p{Cc}\p{Cf}]/u.test(rawValue.replaceAll(/[\u{200C}\u{200D}]/gu, ""))) {
     throw new Error("metadata_invalid");
   }
   return value;

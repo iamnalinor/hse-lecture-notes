@@ -122,7 +122,7 @@ test("manual tier changes apply to an existing session and allowance on their ne
     ...sessionClaims,
     browserId: browser.browserId,
   });
-  const issueAllowance = () =>
+  const issueAllowance = async () =>
     handleAllowance(
       {
         body: { sessionToken, browserToken: browser.browserToken, turnstileToken: "ok" },
@@ -245,7 +245,7 @@ test("serves a configured priority bucket only to eligible accounts and then use
     ipAddress: "ip",
     fingerprint: "fp",
   };
-  const request = (clientRequestId: string) =>
+  const request = async (clientRequestId: string) =>
     admitRunAtomic(db, policy, {
       env: {},
       axes,

@@ -89,10 +89,8 @@ function admissionRefusalResponse(
   return messageError(status, admit.block.code, "Запрос отклонен по ограничениям чата.", {
     block: admit.block,
     ...(admit.block.retryAfterSec !== undefined &&
-    admit.block.retryAfterSec !== null &&
-    admit.block.retryAfterSec !== 0
-      ? { retryAfterSec: admit.block.retryAfterSec }
-      : {}),
+      admit.block.retryAfterSec !== null &&
+      admit.block.retryAfterSec !== 0 && { retryAfterSec: admit.block.retryAfterSec }),
   });
 }
 
@@ -128,7 +126,7 @@ async function admitSend(
           createLlmProvider(env, db, connection);
         },
       },
-      () => validateNewSend(db, r),
+      async () => validateNewSend(db, r),
     );
     return { admit };
   } catch (error) {

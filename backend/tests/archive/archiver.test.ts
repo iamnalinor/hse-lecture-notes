@@ -26,7 +26,7 @@ function archiveFixture(count: number) {
   }
   const objects = new Map<string, Uint8Array>();
   const storage: ArchiveStoragePort = {
-    checkAccess: () => Promise.resolve(),
+    checkAccess: async () => Promise.resolve(),
     async putIfAbsent(key, body) {
       if (objects.has(key)) {
         return false;
@@ -65,7 +65,7 @@ test("large archives resume verified pages across invocations and retain D1 on c
   expect(manifest.thread.id).toBe("old");
   const pages = [manifest.messages];
   let previous = manifest.previousPart;
-  while (Boolean(previous)) {
+  while (previous) {
     const part = archive(objects.get(previous)!);
     expect(part.kind).toBe("thread_part");
     pages.unshift(part.messages);
@@ -437,7 +437,7 @@ test("DO archiver preserves thread if a new message arrives during snapshot", as
 
   const objects = new Map<string, Uint8Array>();
   const storage: ArchiveStoragePort = {
-    checkAccess: () => Promise.resolve(),
+    checkAccess: async () => Promise.resolve(),
     async putIfAbsent(key, body) {
       // Simulate a user sending a new message into thr_race right while archive is being uploaded!
       if (objects.size === 0) {

@@ -46,7 +46,7 @@ async function readDiagnostics(response: Response, apiKey: string): Promise<Upst
   // Read past the limit by the key's length so a key cut at the boundary is still masked.
   const raw = await readPrefix(response.body, MAX_DIAGNOSTIC_BODY_CHARS + apiKey.length);
   const body = raw.replaceAll(apiKey, "***").slice(0, MAX_DIAGNOSTIC_BODY_CHARS);
-  return { headers, ...(body !== "" ? { body } : {}) };
+  return { headers, ...(body !== "" && { body }) };
 }
 
 /** Standard Responses API with API-key auth; independent of Codex OAuth and proxy. */
@@ -84,7 +84,7 @@ export class OpenAIResponsesProvider implements LlmProvider {
       throw new Error("OPENAI_BASE_URL must use HTTPS except for loopback hosts");
     }
     this.responsesUrl = `${parsed.href.replace(/\/+$/, "")}/responses`;
-    this.fetchImpl = options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
+    this.fetchImpl = options.fetchImpl ?? (async (input, init) => globalThis.fetch(input, init));
   }
 
   async runRound(req: LlmRoundRequest): Promise<LlmRoundResult> {
@@ -110,9 +110,9 @@ export class OpenAIResponsesProvider implements LlmProvider {
           input: req.input,
           // Existing tools have optional parameters; keep their semantics in Responses.
           tools: req.tools.map((tool) => ({ ...tool, strict: tool.strict ?? false })),
-          ...(req.toolChoice ? { tool_choice: req.toolChoice } : {}),
+          ...(req.toolChoice && { tool_choice: req.toolChoice }),
           parallel_tool_calls: req.parallelToolCalls ?? true,
-          ...(isNonEmpty(req.promptCacheKey) ? { prompt_cache_key: req.promptCacheKey } : {}),
+          ...(isNonEmpty(req.promptCacheKey) && { prompt_cache_key: req.promptCacheKey }),
           store: false,
           stream: true,
           include: ["reasoning.encrypted_content"],

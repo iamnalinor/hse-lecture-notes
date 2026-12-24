@@ -168,7 +168,7 @@ export async function findExpiredRuns(db: TrackedD1, nowMs: number): Promise<Exp
   return expired.results;
 }
 
-export function readRunStateOf(db: TrackedD1, runId: string) {
+export async function readRunStateOf(db: TrackedD1, runId: string) {
   return db.first<{ status: RunStatus; expires_at: number }>(
     db.prepare("SELECT status,expires_at FROM usage_runs WHERE id = ?").bind(runId),
   );
@@ -192,35 +192,33 @@ export type IdempotentRunRow = {
 Finds the run created for a clientRequestId. A signed-in caller also matches the guest owner
 key `br:<browserId>` (it survives login).
 */
-export function findRunByClientRequest(
+export async function findRunByClientRequest(
   db: TrackedD1,
   isGuest: boolean,
   ownerKey: string,
   browserId: string,
   clientRequestId: string,
 ): Promise<IdempotentRunRow | null> {
-  return isGuest
-    ? db.first<IdempotentRunRow>(
-        db
+  return db.first<IdempotentRunRow>(
+    isGuest
+      ? db
           .prepare(
             "SELECT id, payload_hash, thread_id, user_message_id, assistant_message_id, status, model FROM usage_runs WHERE owner_key = ? AND client_request_id = ?",
           )
-          .bind(ownerKey, clientRequestId),
-      )
-    : db.first<IdempotentRunRow>(
-        db
+          .bind(ownerKey, clientRequestId)
+      : db
           .prepare(
             "SELECT id, payload_hash, thread_id, user_message_id, assistant_message_id, status, model FROM usage_runs WHERE owner_key IN (?, ?) AND client_request_id = ? LIMIT 1",
           )
           .bind(ownerKey, `br:${browserId}`, clientRequestId),
-      );
+  );
 }
 
 // ---------------------------------------------------------------------------
 // Finalization and checkpoints
 // ---------------------------------------------------------------------------
 
-export function findRunningRun(db: TrackedD1, match: RunningRunMatch) {
+export async function findRunningRun(db: TrackedD1, match: RunningRunMatch) {
   return db.first<{ model: string; pricing_version: number; pricing_json: null | string }>(
     db
       .prepare(`SELECT model, pricing_version, pricing_json FROM usage_runs
@@ -516,7 +514,7 @@ export type RunStatusRow = {
   browser_id: string;
 };
 
-export function readRunStatus(db: TrackedD1, runId: string): Promise<null | RunStatusRow> {
+export async function readRunStatus(db: TrackedD1, runId: string): Promise<null | RunStatusRow> {
   return db.first<RunStatusRow>(
     db
       .prepare(

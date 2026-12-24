@@ -94,7 +94,7 @@ const SEARCH_COLUMNS =
 // ---------------------------------------------------------------------------
 
 /** Fast path for a block id typed as the query: the id itself or an anchor in the course. */
-export function findBlockByExactId(
+export async function findBlockByExactId(
   db: TrackedD1,
   query: string,
   course: string,
@@ -250,12 +250,12 @@ export async function readBlockWithRefs(
     block: blockRes?.results[0] as BlockDetailRow | undefined,
     outgoing: (outRes?.results ?? []) as unknown as BlockRefRow[],
     incoming: (inRes?.results ?? []) as unknown as BlockRefRow[],
-    incomingTotal: Number((totalRes?.results[0] as undefined | { n?: number })?.n ?? 0),
+    incomingTotal: (totalRes?.results[0] as undefined | { n?: number })?.n ?? 0,
   };
 }
 
 /** A single block's text for checking a quote; matches by anchor or id inside the document. */
-export function findBlockTextForQuote(
+export async function findBlockTextForQuote(
   db: TrackedD1,
   course: string,
   docId: string,
@@ -284,8 +284,19 @@ export async function listDocumentBlocks(
   section: null | { id: string; sectionIds: string[] },
 ): Promise<DocumentBlockRow[]> {
   const blocks =
-    section !== null
+    section === null
       ? await db.all<DocumentBlockRow>(
+          db
+            .prepare(
+              `SELECT id, anchor_id, block_kind, section_id, title, statement_tex
+               FROM course_blocks
+               WHERE course = ? AND doc_id = ?
+               ORDER BY block_order
+               LIMIT ?`,
+            )
+            .bind(course, docId, MAX_DOCUMENT_BLOCKS),
+        )
+      : await db.all<DocumentBlockRow>(
           db
             .prepare(
               `SELECT id, anchor_id, block_kind, section_id, title, statement_tex
@@ -301,17 +312,6 @@ export async function listDocumentBlocks(
               section.id,
               MAX_DOCUMENT_BLOCKS,
             ),
-        )
-      : await db.all<DocumentBlockRow>(
-          db
-            .prepare(
-              `SELECT id, anchor_id, block_kind, section_id, title, statement_tex
-               FROM course_blocks
-               WHERE course = ? AND doc_id = ?
-               ORDER BY block_order
-               LIMIT ?`,
-            )
-            .bind(course, docId, MAX_DOCUMENT_BLOCKS),
         );
   return blocks.results;
 }
@@ -351,7 +351,7 @@ export async function listCourseDocumentsCompact(
 }
 
 // Resolve ids shared by multiple document kinds in the same order as the course outline.
-export function readDocumentWithIntro(db: TrackedD1, course: string, docId: string) {
+export async function readDocumentWithIntro(db: TrackedD1, course: string, docId: string) {
   return db.first<DocumentRow>(
     db
       .prepare(
@@ -361,7 +361,7 @@ export function readDocumentWithIntro(db: TrackedD1, course: string, docId: stri
   );
 }
 
-export function readDocumentBody(db: TrackedD1, course: string, docId: string) {
+export async function readDocumentBody(db: TrackedD1, course: string, docId: string) {
   return db.first<{ body_tex: string }>(
     db
       .prepare(
@@ -393,10 +393,10 @@ export async function doesCourseContextExist(
   docId: string,
 ): Promise<boolean> {
   const statement =
-    docId !== ""
-      ? db
+    docId === ""
+      ? db.prepare("SELECT 1 FROM course_documents WHERE course = ? LIMIT 1").bind(course)
+      : db
           .prepare("SELECT 1 FROM course_documents WHERE course = ? AND doc_id = ? LIMIT 1")
-          .bind(course, docId)
-      : db.prepare("SELECT 1 FROM course_documents WHERE course = ? LIMIT 1").bind(course);
+          .bind(course, docId);
   return Boolean(await db.first(statement));
 }

@@ -38,9 +38,8 @@ function refEntry(r: BlockRefRow) {
   return {
     ref,
     block_kind: kind,
-    ...(r.title === null
-      ? {}
-      : ownTitle({ block_kind: kind, doc_id: r.doc_id ?? "", title: r.title })),
+    ...(!(r.title === null) &&
+      ownTitle({ block_kind: kind, doc_id: r.doc_id ?? "", title: r.title })),
   };
 }
 
@@ -90,7 +89,7 @@ function fitBlockPayload(
   const full = JSON.stringify({
     ...base,
     statement_tex: statement,
-    ...(isNonEmpty(proof) ? { proof_tex: proof } : {}),
+    ...(isNonEmpty(proof) && { proof_tex: proof }),
   });
   if (full.length <= budget) {
     return full;
@@ -100,7 +99,7 @@ function fitBlockPayload(
     JSON.stringify({
       ...base,
       statement_tex: statementTex,
-      ...(isNonEmpty(proofTex) ? { proof_tex: proofTex } : {}),
+      ...(isNonEmpty(proofTex) && { proof_tex: proofTex }),
       truncated: true,
       how_to_read: hint,
     });

@@ -9,8 +9,6 @@ import {
 } from "./responses-stream";
 import { fetchViaProxy, ProxyConnectError, ResponseEofError } from "./socks5-fetch";
 
-export { CodexUpstreamError, parseCodexSseStream };
-
 export class CodexResponsesProvider implements LlmProvider {
   private readonly env: Pick<
     Env,
@@ -49,11 +47,13 @@ export class CodexResponsesProvider implements LlmProvider {
     this.env = env;
     this.db = db;
     const proxyUrl = env.CODEX_PROXY_URL?.trim();
-    const directFetch: FetchLike = (input, init) => globalThis.fetch(input, init);
+    const directFetch: FetchLike = async (input, init) => globalThis.fetch(input, init);
     this.authFetchImpl = options.fetchImpl ?? directFetch;
     this.fetchImpl =
       options.fetchImpl ??
-      (isNonEmpty(proxyUrl) ? (input, init) => fetchViaProxy(proxyUrl, input, init) : directFetch);
+      (isNonEmpty(proxyUrl)
+        ? async (input, init) => fetchViaProxy(proxyUrl, input, init)
+        : directFetch);
     this.getCredentialsImpl = options.getCredentialsImpl;
   }
 
@@ -94,8 +94,8 @@ export class CodexResponsesProvider implements LlmProvider {
           input: req.input,
           tools: req.tools,
           parallel_tool_calls: req.parallelToolCalls ?? true,
-          ...(req.toolChoice ? { tool_choice: req.toolChoice } : {}),
-          ...(isNonEmpty(req.promptCacheKey) ? { prompt_cache_key: req.promptCacheKey } : {}),
+          ...(req.toolChoice && { tool_choice: req.toolChoice }),
+          ...(isNonEmpty(req.promptCacheKey) && { prompt_cache_key: req.promptCacheKey }),
           include: ["reasoning.encrypted_content"],
           store: false,
           stream: true,
@@ -177,3 +177,8 @@ export class CodexResponsesProvider implements LlmProvider {
     throw new CodexUpstreamError(401, "codex_unauthorized", "Codex API rejected refreshed token");
   }
 }
+
+export {
+  LlmUpstreamError as CodexUpstreamError,
+  parseResponsesSseStream as parseCodexSseStream,
+} from "./responses-stream";

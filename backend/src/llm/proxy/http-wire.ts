@@ -57,7 +57,7 @@ export async function encodeHttpRequest(
     reqHeaders.set("content-type", encodedContentType);
   }
   if (!reqHeaders.has("host")) {
-    reqHeaders.set("host", targetUrl.port !== "" ? `${targetHost}:${targetUrl.port}` : targetHost);
+    reqHeaders.set("host", targetUrl.port === "" ? targetHost : `${targetHost}:${targetUrl.port}`);
   }
   if (!reqHeaders.has("accept-encoding")) {
     reqHeaders.set("accept-encoding", "identity");

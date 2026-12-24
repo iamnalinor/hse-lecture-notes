@@ -32,7 +32,7 @@ export async function resolveBrowserToken(
   storageToken: null | string | undefined,
 ): Promise<BrowserTokenCheck> {
   const verified = await verifyBrowserToken(secret, storageToken ?? null);
-  return verified !== null ? { status: "ok", ...verified } : { status: "missing" };
+  return verified === null ? { status: "missing" } : { status: "ok", ...verified };
 }
 
 export type VerifiedSession = {
@@ -96,7 +96,7 @@ export async function verifyTurnstileToken(
   const form = new URLSearchParams({
     secret: env.TURNSTILE_SECRET_KEY,
     response: token,
-    ...(remoteIp !== "" ? { remoteip: remoteIp } : {}),
+    ...(remoteIp !== "" && { remoteip: remoteIp }),
   });
 
   const resp = await fetchImpl("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
@@ -126,15 +126,11 @@ export async function verifyTurnstileToken(
   );
 
   // Cloudflare dummy test keys return hostname "example.com" — only check when non-empty
-  if (
-    isNonEmpty(data.hostname) &&
+  return isNonEmpty(data.hostname) &&
     allowedHosts.size > 0 &&
     !allowedHosts.has(data.hostname.toLowerCase())
-  ) {
-    return { ok: false, reason: `unexpected_hostname:${data.hostname}` };
-  }
-
-  return { ok: true };
+    ? { ok: false, reason: `unexpected_hostname:${data.hostname}` }
+    : { ok: true };
 }
 
 async function loadTelegramJwks(
@@ -188,14 +184,8 @@ export async function verifyTelegramIdToken(
     expectedAud === "" ||
     parsed?.header?.alg !== "RS256" ||
     claims === null ||
-    claims === undefined
-  ) {
-    return null;
-  }
-  if (claims.iss !== env.TELEGRAM_ISSUER) {
-    return null;
-  }
-  if (
+    claims === undefined ||
+    claims.iss !== env.TELEGRAM_ISSUER ||
     typeof claims.exp !== "number" ||
     !Number.isFinite(claims.exp * 1000) ||
     claims.exp * 1000 <= nowMs

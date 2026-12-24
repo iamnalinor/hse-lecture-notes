@@ -38,7 +38,7 @@ test("only a newly admitted HTTP question allocates a ChatRunner", async () => {
     browserToken: issue.body.browserToken,
     sessionToken: null,
   };
-  const send = (changes: Record<string, unknown>) =>
+  const send = async (changes: Record<string, unknown>) =>
     postMessage(
       env,
       db,

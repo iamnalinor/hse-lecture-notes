@@ -136,7 +136,7 @@ export function parseSampleArgs(args: Record<string, unknown>): SampleArgs | { e
     ? Math.min(MAX_COUNT, Math.max(1, Math.round(rawCount)))
     : DEFAULT_COUNT;
   const text = (key: string): string | undefined =>
-    typeof args[key] === "string" && args[key] !== "" ? String(args[key]) : undefined;
+    typeof args[key] === "string" && args[key] !== "" ? args[key] : undefined;
   const exclude = new Set(Array.isArray(args.exclude_ids) ? args.exclude_ids.map(String) : []);
   return {
     course,
@@ -194,8 +194,8 @@ export function sampleFromBank(bank: Bank, a: SampleArgs, random: () => number =
       kind_title: titles.get(q.kind),
       topic: q.topic,
       text: bankHtmlToTex(q.text),
-      ...(q.answer === undefined ? {} : { answer: bankHtmlToTex(q.answer) }),
-      ...(q.refs === undefined || q.refs.length === 0 ? {} : { refs: q.refs.map(sourceLink) }),
+      ...(!(q.answer === undefined) && { answer: bankHtmlToTex(q.answer) }),
+      ...(!(q.refs === undefined || q.refs.length === 0) && { refs: q.refs.map(sourceLink) }),
     })),
     page: `/${a.course}/${a.prepId}`,
     note: "Дай студенту решить сам: answer и refs не показывай до его попытки, потом сверь и разбери.",
@@ -249,7 +249,7 @@ export async function runSampleProblems(
         kind: "sample",
         target,
         state: "done",
-        ...(sample.problems === undefined ? {} : { count: sample.problems.length }),
+        ...(!(sample.problems === undefined) && { count: sample.problems.length }),
       },
     };
   } catch (error) {

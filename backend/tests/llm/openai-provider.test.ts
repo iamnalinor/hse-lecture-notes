@@ -63,7 +63,7 @@ describe("provider selection", () => {
     }
   });
   test("the replay identity changes with the endpoint", async () => {
-    const identity = (env: Partial<Env>, connection?: string) =>
+    const identity = async (env: Partial<Env>, connection?: string) =>
       llmProviderIdentity({ LLM_PROVIDER: "openai", ...env }, connection);
     const connections = (baseUrl: string) =>
       JSON.stringify({ test: { baseUrl, apiKey: "test-key" } });
@@ -86,7 +86,7 @@ describe("provider selection", () => {
 });
 
 describe("OpenAI configuration", () => {
-  test.each([undefined, "", "   "])("requires an API key (%s)", (key) => {
+  test.each([undefined, "", " ".repeat(3)])("requires an API key (%s)", (key) => {
     expect(() => new OpenAIResponsesProvider({ OPENAI_API_KEY: key })).toThrow("OPENAI_API_KEY");
   });
   test.each([

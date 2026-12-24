@@ -61,14 +61,13 @@ async function readSendCommand(
             ),
     };
   }
-  if (frame.type !== "send") {
-    return { response: messageError(400, "invalid_frame", "Ожидается вопрос для чата.") };
-  }
-  return { value: { frame, bodyBytes: body.bytes } };
+  return frame.type === "send"
+    ? { value: { frame, bodyBytes: body.bytes } }
+    : { response: messageError(400, "invalid_frame", "Ожидается вопрос для чата.") };
 }
 
 /** Everything that decides the idempotency of a request: the same id with another payload is a conflict. */
-function hashPayload(
+async function hashPayload(
   frame: SendRequest["frame"],
   parts: {
     retryAssistantMessageId: null | string;
@@ -87,14 +86,14 @@ function hashPayload(
       docId: parts.docId,
       text: parts.questionText,
       quote:
-        quote !== null
-          ? {
+        quote === null
+          ? null
+          : {
               blockId: quote.blockId ?? null,
               messageId: quote.messageId ?? null,
               label: quote.label ?? null,
               tex: quote.tex,
-            }
-          : null,
+            },
     }),
   );
 }

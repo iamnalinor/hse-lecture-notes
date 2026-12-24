@@ -72,8 +72,8 @@ export class BufferedReader {
 
 function indexOfBytes(haystack: Uint8Array, needle: Uint8Array): number {
   outer: for (let i = 0; i <= haystack.length - needle.length; i += 1) {
-    for (let j = 0; j < needle.length; j += 1) {
-      if (haystack[i + j] !== needle[j]) {
+    for (const [j, element] of needle.entries()) {
+      if (haystack[i + j] !== element) {
         continue outer;
       }
     }

@@ -30,7 +30,7 @@ function fixture(globalLimit = 20_000, guestLimit = 20_000) {
       dailyGuestUsdMicros: guestLimit,
     },
   };
-  function admit(id: string, overrides: Partial<AdmitRunParams> = {}) {
+  async function admit(id: string, overrides: Partial<AdmitRunParams> = {}) {
     return admitRunAtomic(db, policy, {
       env: { TELEGRAM_BOT_TOKEN: "", OWNER_TELEGRAM_ID: "" },
       axes: { tier: "guest", telegramId: null, browserId: id, ipAddress: id, fingerprint: "" },
@@ -45,7 +45,7 @@ function fixture(globalLimit = 20_000, guestLimit = 20_000) {
       ...overrides,
     });
   }
-  function didFinish(runId: string) {
+  async function didFinish(runId: string) {
     return didFinalizeRunAtomically(db, {
       runId,
       nowMs: now,
@@ -56,7 +56,7 @@ function fixture(globalLimit = 20_000, guestLimit = 20_000) {
       contentTex: "answer",
     });
   }
-  function checkpoint(runId: string) {
+  async function checkpoint(runId: string) {
     return checkpointRound(db, policy, {
       runId,
       tier: "guest",
@@ -72,7 +72,7 @@ function fixture(globalLimit = 20_000, guestLimit = 20_000) {
       nowMs: now,
     });
   }
-  function checkQuota(axes: AdmitRunParams["axes"], nowMs: number) {
+  async function checkQuota(axes: AdmitRunParams["axes"], nowMs: number) {
     return evaluateQuotasAndBudgets(db, policy, axes, nowMs, {
       checkConcurrency: false,
       checkRateLimit: false,
@@ -158,7 +158,7 @@ test("a stale retry preserves later turns and the latest answer can still be ret
   await finish(second.runId);
   const messages = shim.sqlite.query("SELECT * FROM chat_messages ORDER BY seq");
   const before = messages.all();
-  const retry = (id: string) =>
+  const retry = async (id: string) =>
     admit("owner", {
       clientRequestId: "retry",
       threadId: first.threadId,
@@ -176,7 +176,7 @@ test("a stale retry preserves later turns and the latest answer can still be ret
 
 test("concurrent guest admissions on one IP can only occupy one active slot", async () => {
   const { admit, shim } = fixture();
-  const sharedIp = (browserId: string) =>
+  const sharedIp = async (browserId: string) =>
     admit(browserId, {
       axes: { tier: "guest", telegramId: null, browserId, ipAddress: "shared", fingerprint: "" },
     });
@@ -194,7 +194,7 @@ for (const code of ["auth_required", "rate_limited"] as const) {
     } else {
       policy.buckets.low.limits.guest = 1;
     }
-    const sharedIp = (id: string) =>
+    const sharedIp = async (id: string) =>
       admit(id, {
         axes: {
           tier: "guest",

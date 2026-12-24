@@ -37,15 +37,15 @@ const round = (
   text,
   truncated: false,
   outputItems: [
-    ...(text !== ""
-      ? [
+    ...(text === ""
+      ? []
+      : [
           {
             type: "message",
             role: "assistant",
             content: [{ type: "output_text", text }],
           } as CodexInputItem,
-        ]
-      : []),
+        ]),
     ...calls.map(
       (c): CodexInputItem => ({
         type: "function_call",
@@ -307,7 +307,7 @@ test("a suggestion from a research round is kept when the answer brings none", a
   const r = await fixture([round("", [read(), suggest(suggestion)]), round("Ответ")], 6, true);
   expect(r.message).toMatchObject({ status: "done", content_tex: "Ответ", suggestion });
   expect(r.frames.at(-1)).toMatchObject({ type: "done", text: "Ответ", suggestion });
-  expect(lastOutputs(r, 1).join()).toContain('"ok":true');
+  expect(lastOutputs(r, 1).join(",")).toContain('"ok":true');
 });
 
 test("the last valid suggestion of the turn wins", async () => {
@@ -375,7 +375,7 @@ test("a hung tool settles once at the deadline or on explicit stop and ignores l
   for (const isManual of [false, true]) {
     const stop = new AbortController();
     const late = Promise.withResolvers<Awaited<ReturnType<AgentToolRunner["execute"]>>>();
-    const tool = spyOn(AgentToolRunner.prototype, "execute").mockImplementation(() => {
+    const tool = spyOn(AgentToolRunner.prototype, "execute").mockImplementation(async () => {
       if (isManual) {
         stop.abort("user_stop");
       }

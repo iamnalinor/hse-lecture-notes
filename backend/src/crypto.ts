@@ -5,8 +5,8 @@ const decoder = new TextDecoder();
 
 export function bytesToBase64Url(bytes: Uint8Array): string {
   let binary = "";
-  for (let i = 0; i < bytes.length; i += 1) {
-    binary += String.fromCharCode(bytes[i]!);
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte);
   }
   return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replaceAll(/=+$/g, "");
 }
@@ -32,8 +32,8 @@ export async function sha256Hex(input: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", encoder.encode(input));
   const bytes = new Uint8Array(digest);
   let hex = "";
-  for (let i = 0; i < bytes.length; i += 1) {
-    hex += bytes[i]!.toString(16).padStart(2, "0");
+  for (const byte of bytes) {
+    hex += byte.toString(16).padStart(2, "0");
   }
   return hex;
 }
@@ -108,10 +108,7 @@ export async function verifyBrowserToken(
     return null;
   }
   const isOk = await isValidHmacBase64Url(secret, browserId, sig);
-  if (!isOk) {
-    return null;
-  }
-  return { browserId, browserToken: token };
+  return isOk ? { browserId, browserToken: token } : null;
 }
 
 // =============================================================================
@@ -149,10 +146,7 @@ export async function verifyHs256Jwt<T extends { exp?: number }>(
       return null;
     }
     const payload = JSON.parse(decoder.decode(base64UrlToBytes(payloadB64))) as T;
-    if (typeof payload.exp === "number" && payload.exp * 1000 <= nowMs) {
-      return null;
-    }
-    return payload;
+    return typeof payload.exp === "number" && payload.exp * 1000 <= nowMs ? null : payload;
   } catch {
     return null;
   }

@@ -2,7 +2,7 @@ import type { TrackedD1 } from "./db";
 
 /** SQL of `service_config`: one JSON value per key (`policy`, `alerts_state`). */
 
-export function readPolicyRow(db: TrackedD1): Promise<null | { value_json: string }> {
+export async function readPolicyRow(db: TrackedD1): Promise<null | { value_json: string }> {
   return db.first<{ value_json: string }>(
     db.prepare("SELECT value_json FROM service_config WHERE key = 'policy'"),
   );
@@ -12,7 +12,7 @@ export function readPolicyRow(db: TrackedD1): Promise<null | { value_json: strin
 Takes the delivery lease of one alert inside `alerts_state`, unless it is held or the alert was
 sent after `cutoff`. One changed row means the lease is ours.
 */
-export function claimAlertLease(
+export async function claimAlertLease(
   db: TrackedD1,
   claim: {
     leaseKey: string;
@@ -48,7 +48,7 @@ export function claimAlertLease(
 }
 
 /** Records the delivery and drops the lease, if the lease is still the one taken above. */
-export function markAlertSent(
+export async function markAlertSent(
   db: TrackedD1,
   sent: { leasePath: string; leaseUntil: number; sentPath: string; marker: number; nowMs: number },
 ): Promise<D1Result> {

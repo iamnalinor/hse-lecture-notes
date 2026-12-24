@@ -55,7 +55,7 @@ const placeOf = (docId: string): string => {
 
 /** What the student sees for the block in a tool step: its title, else «Задача, лекция 13». */
 export function readableLabel(b: Named): string {
-  return !isPlaceholderTitle(b) && b.title !== ""
-    ? b.title
-    : `${KIND_NAMES[b.block_kind] ?? b.block_kind}, ${placeOf(b.doc_id)}`;
+  return isPlaceholderTitle(b) || b.title === ""
+    ? `${KIND_NAMES[b.block_kind] ?? b.block_kind}, ${placeOf(b.doc_id)}`
+    : b.title;
 }

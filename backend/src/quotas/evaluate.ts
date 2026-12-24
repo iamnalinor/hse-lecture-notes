@@ -165,7 +165,7 @@ function decideBucket(
         ? {
             code: isGuestAxes(identity) ? "auth_required" : "tier_quota_exceeded",
             nextAvailableAt:
-              low.oldest !== null && low.oldest !== 0 ? low.oldest + DAY_MS : nowMs + DAY_MS,
+              (low.oldest === null || low.oldest === 0 ? nowMs : low.oldest) + DAY_MS,
           }
         : null;
     return { bucket: "low", degraded: { active: false }, quotaBlock };
@@ -370,9 +370,9 @@ export async function evaluateQuotasAndBudgets(
     const rate = maxAxis(axisKeys("rate", axes));
     if (rate.count >= policy.rateLimitPerMinute) {
       const retryAfterSec =
-        rate.oldest !== null && rate.oldest !== 0
-          ? Math.max(1, Math.ceil((rate.oldest + 60_000 - nowMs) / 1000))
-          : 15;
+        rate.oldest === null || rate.oldest === 0
+          ? 15
+          : Math.max(1, Math.ceil((rate.oldest + 60_000 - nowMs) / 1000));
       return evaluation({ code: "rate_limited", retryAfterSec });
     }
   }

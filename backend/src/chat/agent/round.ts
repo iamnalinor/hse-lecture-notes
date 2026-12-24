@@ -84,19 +84,19 @@ function recordRoundUsage(
 ): void {
   const { p, s } = c;
   const { route } = p;
-  if (result.usage !== null) {
-    s.cost += computeRoundCostMicros(route, result.usage);
-    s.inputTokens += result.usage.inputTokens;
-    s.cachedTokens += result.usage.cachedTokens;
-    s.cacheWriteTokens += result.usage.cacheWriteTokens;
-    s.outputTokens += result.usage.outputTokens;
-  } else {
+  if (result.usage === null) {
     s.uncertain = true;
     s.cost += estimateUncertainRoundCostMicros(
       route,
       s.estimatedPromptChars,
       JSON.stringify(result.outputItems).length + (result.observedOutputChars ?? roundText.length),
     );
+  } else {
+    s.cost += computeRoundCostMicros(route, result.usage);
+    s.inputTokens += result.usage.inputTokens;
+    s.cachedTokens += result.usage.cachedTokens;
+    s.cacheWriteTokens += result.usage.cacheWriteTokens;
+    s.outputTokens += result.usage.outputTokens;
   }
   logEvent(result.completed ? "info" : "warn", "llm_round", {
     runId: p.runId,
@@ -123,15 +123,12 @@ function responseError(c: RoundContext, result: LlmRoundResult, isForced: boolea
       c.s.seenCallIds.has(call.callId) ||
       (!TOOL_NAMES.has(call.name) && !METADATA_TOOL_NAMES.has(call.name)),
   );
-  if (
-    (result.protocolViolations?.length ?? 0) !== 0 ||
+  return (result.protocolViolations?.length ?? 0) !== 0 ||
     hasBadCalls ||
     new Set(calls.map((call) => call.callId)).size !== calls.length ||
     (isForced && calls.length > 0)
-  ) {
-    return "response_protocol_invalid";
-  }
-  return null;
+    ? "response_protocol_invalid"
+    : null;
 }
 
 /**
@@ -202,10 +199,7 @@ export async function playRound(c: RoundContext, n: number): Promise<RoundOutcom
   s.newItems.push(...result.outputItems);
 
   const outcome = await handleAnswerRound(c, calls, roundText);
-  if (outcome === "stop") {
-    return "stop";
-  }
-  if (n === p.policy.maxToolRounds || c.signal.aborted) {
+  if (outcome === "stop" || n === p.policy.maxToolRounds || c.signal.aborted) {
     return "stop";
   }
   await checkpoint(c);

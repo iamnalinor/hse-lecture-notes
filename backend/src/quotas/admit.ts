@@ -153,7 +153,7 @@ async function tryAdmitRun(
   const thread = threadStep.value;
 
   // 5. Route by quota; a long thread can only use the low bucket
-  const evaluateLow = () =>
+  const evaluateLow = async () =>
     evaluateQuotasAndBudgets(db, policy, params.axes, nowMs, { forceLow: true });
   let possibleLow: QuotaEvaluation | undefined;
   let evalRes = firstEvaluation;
@@ -427,10 +427,9 @@ async function routeWithContext(
     }
   }
   await reportAdmissionAlerts(params.env, db, policy, evalRes, nowMs);
-  if (evalRes.block !== null) {
-    return { stop: { kind: "blocked", block: evalRes.block, degraded: evalRes.degraded } };
-  }
-  return { value: { evalRes, preparedContext, contextLimited: isContextLimited } };
+  return evalRes.block === null
+    ? { value: { evalRes, preparedContext, contextLimited: isContextLimited } }
+    : { stop: { kind: "blocked", block: evalRes.block, degraded: evalRes.degraded } };
 }
 
 /** Columns an admission counts the identity on: browser always; IP and fingerprint for guests, account otherwise. */
@@ -513,7 +512,7 @@ async function writeAdmission(
         bucket: evalRes.bucket,
         model: w.route.model,
         pricingVersion: w.route.pricing_version,
-        pricingJson: w.route.pricing !== undefined ? JSON.stringify(w.route.pricing) : null,
+        pricingJson: w.route.pricing === undefined ? null : JSON.stringify(w.route.pricing),
         effort: w.route.effort,
         telegramId: owner.isGuest ? null : params.axes.telegramId,
         browserId: params.axes.browserId,
@@ -546,15 +545,7 @@ async function writeAdmission(
         }),
   ];
 
-  if (retryAssistantSeq !== null) {
-    insertStmts.push(
-      resetAssistantForRetryStatement(db, {
-        runId,
-        nowMs,
-        assistantMessageId: questionPlan.assistantMessageId,
-      }),
-    );
-  } else {
+  if (retryAssistantSeq === null) {
     insertStmts.push(
       insertUserMessageStatement(db, {
         messageId: questionPlan.userMessageId,
@@ -563,7 +554,7 @@ async function writeAdmission(
         docId: params.docId,
         seq: thread.nextSeq,
         contentTex: params.questionText,
-        quoteJson: params.quote !== null ? JSON.stringify(params.quote) : null,
+        quoteJson: params.quote === null ? null : JSON.stringify(params.quote),
         runId,
         nowMs,
       }),
@@ -575,6 +566,14 @@ async function writeAdmission(
         seq: thread.nextSeq + 1,
         runId,
         nowMs,
+      }),
+    );
+  } else {
+    insertStmts.push(
+      resetAssistantForRetryStatement(db, {
+        runId,
+        nowMs,
+        assistantMessageId: questionPlan.assistantMessageId,
       }),
     );
   }

@@ -88,7 +88,7 @@ export async function searchVectors(
       }
       const vecRes = await ctx.env.VECTORIZE.query(vector, {
         topK: VECTOR_TOP_K,
-        ...(Object.keys(filter).length > 0 ? { filter } : {}),
+        ...(Object.keys(filter).length > 0 && { filter }),
         returnMetadata: "all",
       });
       ctx.signal?.throwIfAborted();

@@ -100,24 +100,23 @@ class SqlitePreparedStatement {
           changes: doesReturnRows ? rows.length : 0,
         },
       };
-    } else {
-      const stmt = this.sqlite.query(this.query);
-      const info = stmt.run(...(this.params as never[]));
-      const duration = performance.now() - start;
-      return {
-        results: [],
-        success: true,
-        meta: {
-          duration,
-          size_after: 0,
-          rows_read: 0,
-          rows_written: info.changes,
-          last_row_id: Number(info.lastInsertRowid ?? 0),
-          changed_db: info.changes > 0,
-          changes: info.changes,
-        },
-      };
     }
+    const stmt = this.sqlite.query(this.query);
+    const info = stmt.run(...(this.params as never[]));
+    const duration = performance.now() - start;
+    return {
+      results: [],
+      success: true,
+      meta: {
+        duration,
+        size_after: 0,
+        rows_read: 0,
+        rows_written: info.changes,
+        last_row_id: Number(info.lastInsertRowid ?? 0),
+        changed_db: info.changes > 0,
+        changes: info.changes,
+      },
+    };
   }
 
   async all<T = Record<string, unknown>>(): Promise<D1Result<T>> {

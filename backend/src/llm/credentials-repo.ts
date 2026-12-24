@@ -12,12 +12,12 @@ export type CodexCredentialsRow = {
   updated_at: number;
 };
 
-export function readCredentialsRow(db: TrackedD1): Promise<CodexCredentialsRow | null> {
+export async function readCredentialsRow(db: TrackedD1): Promise<CodexCredentialsRow | null> {
   return db.first<CodexCredentialsRow>(db.prepare("SELECT * FROM codex_credentials WHERE id = 1"));
 }
 
 /** Takes the refresh lease of this credential version, unless someone else holds it. */
-export function acquireRefreshLease(
+export async function acquireRefreshLease(
   db: TrackedD1,
   lease: { owner: string; until: number; version: number; nowMs: number },
 ): Promise<D1Result> {
@@ -36,7 +36,7 @@ export function acquireRefreshLease(
 }
 
 /** Only the holder of a live lease may declare the refresh token dead. */
-export function markNeedsReauth(
+export async function markNeedsReauth(
   db: TrackedD1,
   lease: { owner: string; version: number; updatedAt: number; aliveAt: number },
 ): Promise<D1Result> {
@@ -52,7 +52,7 @@ export function markNeedsReauth(
 }
 
 /** Saves a rotated pair over the version it was refreshed from. */
-export function saveRotatedCredentials(
+export async function saveRotatedCredentials(
   db: TrackedD1,
   saved: { encryptedPayload: string; version: number; nowMs: number },
 ): Promise<D1Result> {

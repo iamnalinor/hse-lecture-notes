@@ -39,7 +39,7 @@ export function recordTurnFailure(
       : error instanceof ResponseEofError
         ? "upstream_eof"
         : classifyError(error).code;
-  s.errorDetail = upstream !== null ? `HTTP ${upstream.status}` : null;
+  s.errorDetail = upstream === null ? null : `HTTP ${upstream.status}`;
   if (!runSignal.aborted) {
     logEvent("error", "agent_run_exception", {
       runId: p.runId,
@@ -50,5 +50,5 @@ export function recordTurnFailure(
       detail: classifyError(error).detail,
     });
   }
-  s.finalStatus = s.text.trim() !== "" ? "incomplete" : "error";
+  s.finalStatus = s.text.trim() === "" ? "error" : "incomplete";
 }

@@ -13,11 +13,11 @@ const ADJECTIVE =
 const PARTICIPLE_1 = /([ая])(ем|нн|вш|ющ|щ)$/;
 const PARTICIPLE_2 = /(ивш|ывш|ующ)$/;
 const REFLEXIVE = /(ся|сь)$/;
-const VERB_1 = /([ая])(ла|на|ете|йте|ли|й|л|ем|н|ло|но|ет|ют|ны|ть|ешь|нно)$/;
+const VERB_1 = /([ая])(ла|на|ете|йте|ли|[йлн]|ем|ло|но|ет|ют|ны|ть|ешь|нно)$/;
 const VERB_2 =
   /(ила|ыла|ена|ейте|уйте|ите|или|ыли|ей|уй|ил|ыл|им|ым|ен|ило|ыло|ено|ят|ует|уют|ит|ыт|ены|ить|ыть|ишь|ую|ю)$/;
 const NOUN =
-  /(а|ев|ов|ие|ье|е|иями|ями|ами|еи|ии|и|ией|ей|ой|ий|й|иям|ям|ием|ем|ам|ом|о|у|ах|иях|ях|ы|ь|ию|ью|ю|ия|ья|я)$/;
+  /(а|ев|ов|ие|ье|е|иями|ями|ами|еи|ии|[ий]|ией|ей|ой|ий|иям|ям|ием|ем|ам|ом|[оуыью]|ах|иях|ях|ию|ью|ия|ья|я)$/;
 const SUPERLATIVE = /(ейш|ейше)$/;
 const DERIVATIONAL = /(ост|ость)$/;
 const I_ENDING = /и$/;
@@ -109,11 +109,7 @@ export function stemRussianWord(raw: string): string {
     rv = rv.slice(0, -1);
   } else {
     rv = rv.replace(SUPERLATIVE, "");
-    if (rv.endsWith("нн")) {
-      rv = rv.slice(0, -1);
-    } else {
-      rv = rv.replace(SOFT_SIGN, "");
-    }
+    rv = rv.endsWith("нн") ? rv.slice(0, -1) : rv.replace(SOFT_SIGN, "");
   }
 
   return head + rv;

@@ -40,7 +40,7 @@ async function readEvents(
     let next: ReadableStreamReadResult<Uint8Array>;
     try {
       next = await reader.read();
-    } catch (error) {
+    } catch {
       if (!acc.sawEvent) {
         throw new ResponseEofError("before_event");
       }
@@ -133,6 +133,6 @@ export async function parseResponsesSseStream(
     usage: acc.usage,
     responseId: acc.responseId,
     protocolViolations: [...new Set(acc.violations)],
-    ...(isNonEmpty(parsed.refusal) ? { refusal: parsed.refusal } : {}),
+    ...(isNonEmpty(parsed.refusal) && { refusal: parsed.refusal }),
   };
 }

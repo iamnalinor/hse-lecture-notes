@@ -57,7 +57,7 @@ function readFunctionCall(item: Raw, out: ParsedOutput, ids: Set<string>): void 
     out.violations.push("metadata_too_large");
   }
   const fc = {
-    ...(typeof item.id === "string" ? { id: item.id } : {}),
+    ...(typeof item.id === "string" && { id: item.id }),
     callId: item.call_id,
     name: item.name,
     arguments:
@@ -68,7 +68,7 @@ function readFunctionCall(item: Raw, out: ParsedOutput, ids: Set<string>): void 
   out.functionCalls.push(fc);
   out.outputItems.push({
     type: "function_call",
-    ...(isNonEmpty(fc.id) ? { id: fc.id } : {}),
+    ...(isNonEmpty(fc.id) && { id: fc.id }),
     call_id: fc.callId,
     name: fc.name,
     arguments: fc.arguments,
@@ -110,8 +110,8 @@ function readMessage(item: Raw, out: ParsedOutput, isStrict: boolean): void {
   out.outputItems.push({
     type: "message",
     role: "assistant",
-    ...(typeof item.id === "string" ? { id: item.id } : {}),
-    ...(typeof item.phase === "string" ? { phase: item.phase } : {}),
+    ...(typeof item.id === "string" && { id: item.id }),
+    ...(typeof item.phase === "string" && { phase: item.phase }),
     content: parts,
   });
 }

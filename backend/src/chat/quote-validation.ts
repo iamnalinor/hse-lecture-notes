@@ -38,7 +38,7 @@ export function normalizeQuoteText(input: string): string {
 function stripTexMarkupForFallback(input: string): string {
   return normalizeQuoteText(
     input
-      .replaceAll(/\\(?:N|Z|Q|R|C|F)\b/g, (m) => m.slice(1))
+      .replaceAll(/\\(?:[NZQRCF])\b/g, (m) => m.slice(1))
       .replaceAll(/\\(?:Id|sgn|rk|tr|Mat)\b/g, (m) => m.slice(1))
       .replaceAll(/\\(?:varepsilon|eps)\b/g, "eps")
       .replaceAll(/\\(?:leqslant|leq|le)\b/g, "<=")
@@ -52,7 +52,7 @@ function stripTexMarkupForFallback(input: string): string {
       .replaceAll(/\[-?@[^\]]+\]/g, " ")
       .replaceAll(/\*\*([^*]+)\*\*/g, "$1")
       .replaceAll(/\*([^*]+)\*/g, "$1")
-      .replaceAll(/(^|\s)_([^_]+)_(?=\s|[.,;:!?)]|$)/g, "$1$2")
+      .replaceAll(/(^|\s)_([^_]+)_(?=[\s.,;:!?)]|$)/g, "$1$2")
       .replaceAll(/`([^`]+)`/g, "$1")
       .replaceAll("$", ""),
   );
@@ -178,8 +178,5 @@ export async function isValidCourseQuote(
 
   // 2. Check the full source document body (covers cross-block selections & plain prose)
   const doc = await readDocumentBody(db, course, docId);
-  if (doc === null) {
-    return false;
-  }
-  return doesContainNormalized(doc.body_tex, quote.tex);
+  return doc === null ? false : doesContainNormalized(doc.body_tex, quote.tex);
 }

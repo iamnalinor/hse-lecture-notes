@@ -75,7 +75,7 @@ export async function handleGetThread(
 
   // Query threads list (1 query)
   const owner: ThreadOwner =
-    session !== null ? { telegramId: session.telegramId } : { browserId: btCheck.browserId };
+    session === null ? { browserId: btCheck.browserId } : { telegramId: session.telegramId };
   const beforeId = url.searchParams.get("beforeId");
   const threadsRes = await listOwnedThreads(db, owner, {
     beforeUpdatedAt,
@@ -135,9 +135,7 @@ export async function handleGetThread(
           steps: typeof m.steps_json === "string" ? safeJsonParse(m.steps_json) : [],
           errorMessage: m.error_message ?? null,
           runId: m.run_id ?? null,
-          ...(typeof m.client_request_id === "string"
-            ? { clientRequestId: m.client_request_id }
-            : {}),
+          ...(typeof m.client_request_id === "string" && { clientRequestId: m.client_request_id }),
           createdAt: m.created_at,
           updatedAt: m.updated_at,
         }));

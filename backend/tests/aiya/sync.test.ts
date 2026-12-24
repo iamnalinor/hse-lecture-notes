@@ -136,10 +136,9 @@ test("one retry, partial failure, conditional fetch, removing validators and no-
     shim.asD1(),
     contestSolutions(async (url) => {
       const id = String(url).split("/", 5)[4];
-      if (id === "261" && attempts++ === 0) {
-        return new Response(null, { status: 503 });
-      }
-      return new Response(html(id), { headers: { etag: '"v1"' } });
+      return id === "261" && attempts++ === 0
+        ? new Response(null, { status: 503 })
+        : new Response(html(id), { headers: { etag: '"v1"' } });
     }),
   );
   expect(attempts).toBe(2);

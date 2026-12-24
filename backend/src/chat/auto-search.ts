@@ -27,7 +27,7 @@ export function autoSearchQuery(question: string, quote: null | QuotePayload): s
   }
   const room = MAX_QUERY_CHARS - Array.from(text).length - 1;
   const quoted = cut(quote.tex.trim().replaceAll(/\s+/g, " "), room);
-  return quoted !== "" ? `${quoted} ${text}` : text;
+  return quoted === "" ? text : `${quoted} ${text}`;
 }
 
 /** Where the hits lead (block refs and preparation pages), to tell later whether the answer cited any of them. */
@@ -118,7 +118,7 @@ export async function insertAutoSearch(
       snapshotJson: JSON.stringify(stored),
       runId: p.runId,
     }).run();
-    if (Number(saved.meta.changes ?? 0) !== 1) {
+    if ((saved.meta.changes ?? 0) !== 1) {
       logEvent("warn", "auto_search_skipped", { runId: p.runId, reason: "not_stored" });
       return [];
     }
