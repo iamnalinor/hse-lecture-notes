@@ -1,10 +1,17 @@
-import type { ReactNode } from "react";
+import { type ComponentType, type ReactNode, useState } from "react";
 
 import { MODULES } from "#web/domain/curriculum.ts";
-import { formatWeight, type ModuleSpan, type PudFormula, type PudPage } from "#web/domain/pud.ts";
+import {
+  formatWeight,
+  type ModuleSpan,
+  type PudFormula,
+  type PudPage,
+  type PudTeacher,
+} from "#web/domain/pud.ts";
 import { plural } from "#web/domain/text.ts";
 import { TexMath } from "#web/shared/reader/tex-math.tsx";
-import { PlusMinusIcon } from "#web/shared/ui/icons.tsx";
+import { BUTTON_SECONDARY } from "#web/shared/ui/button.ts";
+import { ArrowUpRightIcon, PlusMinusIcon } from "#web/shared/ui/icons.tsx";
 
 export const credits = (n: number): string =>
   `${String(n)} ${plural(n, ["кредит", "кредита", "кредитов"])}`;
@@ -71,6 +78,71 @@ export const FormulaTex = ({ formula }: { readonly formula: PudFormula }) => (
   <div className="overflow-x-auto overflow-y-hidden py-1 text-ink [&_.katex-display]:my-0">
     <TexMath display tex={formula.tex} />
   </div>
+);
+
+export const HeadAction = ({ page }: { readonly page: PudPage }) => (
+  <a className={BUTTON_SECONDARY} href={page.card} rel="noreferrer" target="_blank">
+    На страницу курса
+    <ArrowUpRightIcon size={16} />
+  </a>
+);
+
+/** «Бельдиев Иван Сергеевич» → «БИ». */
+const initials = (name: string): string =>
+  name
+    .split(" ")
+    .slice(0, 2)
+    .map((word) => word.charAt(0))
+    .join("");
+
+/** The teacher's photo from hse.ru over their initials: these stay when the photo does not load (offline). */
+export const TeacherPhoto = ({
+  className = "size-11 text-footnote",
+  teacher,
+}: {
+  readonly className?: string;
+  readonly teacher: PudTeacher;
+}) => {
+  const [isBroken, setIsBroken] = useState(false);
+  return (
+    <span
+      aria-hidden="true"
+      className={`relative grid shrink-0 place-items-center overflow-hidden rounded-full bg-wash font-semibold text-muted ${className}`}
+    >
+      {initials(teacher.name)}
+      {teacher.photo !== undefined && !isBroken && (
+        <img
+          alt=""
+          className="absolute inset-0 size-full object-cover"
+          loading="lazy"
+          onError={() => {
+            setIsBroken(true);
+          }}
+          referrerPolicy="no-referrer"
+          src={teacher.photo}
+        />
+      )}
+    </span>
+  );
+};
+
+/** The teachers of the course in a grid, each drawn by the title block's own `Item`. */
+export const TeacherGrid = ({
+  className,
+  Item,
+  teachers,
+}: {
+  readonly className: string;
+  readonly Item: ComponentType<{ readonly teacher: PudTeacher }>;
+  readonly teachers: readonly PudTeacher[];
+}) => (
+  <ul className={`grid ${className}`}>
+    {teachers.map((teacher) => (
+      <li className="min-w-0" key={teacher.name}>
+        <Item teacher={teacher} />
+      </li>
+    ))}
+  </ul>
 );
 
 export const TeacherLinks = ({ page }: { readonly page: PudPage }) => (

@@ -11,9 +11,9 @@ summary: >-
   Вводный курс о том, как устроены ВШЭ, учеба и внеучебная жизнь, плюс основы антитеррористической безопасности
   и действия в чрезвычайных ситуациях. Все задания выполняются онлайн.
 teachers:
-  - { name: Ефимов Дмитрий Борисович, url: "https://www.hse.ru/staff/defimov" }
-  - { name: Маховая Эмилия Олеговна, url: "https://www.hse.ru/org/persons/876289919" }
-  - { name: Шминке Дмитрий Алексеевич, url: "https://www.hse.ru/org/persons/46755325" }
+  - { name: Ефимов Дмитрий Борисович, url: "https://www.hse.ru/staff/defimov", photo: "https://www.hse.ru/org/persons/cimage/65811867" }
+  - { name: Маховая Эмилия Олеговна, url: "https://www.hse.ru/org/persons/876289919", photo: "https://www.hse.ru/org/persons/cimage/876289919" }
+  - { name: Шминке Дмитрий Алексеевич, url: "https://www.hse.ru/org/persons/46755325", photo: "https://www.hse.ru/org/persons/cimage/46755325" }
 
 grading:
   - modules: [1, 2]

@@ -11,8 +11,8 @@ summary: >-
   История России от древности до 2024 года: складывание государственности, социальные, экономические и культурные
   процессы. Курс построен по хронологии и по проблемам и опирается на работу с источниками и литературой.
 teachers:
-  - { name: Кирилов Денис Алексеевич, url: "https://www.hse.ru/org/persons/65818542" }
-  - { name: Петрухинцев Николай Николаевич, url: "https://www.hse.ru/org/persons/1124419860" }
+  - { name: Кирилов Денис Алексеевич, url: "https://www.hse.ru/org/persons/65818542", photo: "https://www.hse.ru/org/persons/cimage/65818542" }
+  - { name: Петрухинцев Николай Николаевич, url: "https://www.hse.ru/org/persons/1124419860", photo: "https://www.hse.ru/org/persons/cimage/1124419860" }
 
 grading:
   - modules: [1, 2]

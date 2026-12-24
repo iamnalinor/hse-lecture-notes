@@ -12,7 +12,7 @@ summary: >-
   Разработка приложений для Android на Java и XML: интерфейс и activities, списки, меню и уведомления,
   мультимедиа, базы данных, карты, Firebase и потоки.
 teachers:
-  - { name: Макаров Сергей Львович, url: "https://www.hse.ru/staff/smakarov" }
+  - { name: Макаров Сергей Львович, url: "https://www.hse.ru/staff/smakarov", photo: "https://www.hse.ru/org/persons/cimage/47633844" }
 
 grading:
   - modules: [1, 3]

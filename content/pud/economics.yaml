@@ -11,9 +11,9 @@ summary: >-
   Основные понятия и инструменты микро- и макроэкономики: поведение потребителей и фирм, рынки, ВВП, инфляция,
   безработица и экономический рост. Теорию изучаешь сам по онлайн-курсу «Экономика».
 teachers:
-  - { name: Лапина Светлана Борисовна, url: "https://www.hse.ru/org/persons/499836809" }
-  - { name: Лаптева Евгения Витальевна, url: "https://www.hse.ru/org/persons/510332423" }
-  - { name: Шевченко Екатерина Сергеевна, url: "https://www.hse.ru/org/persons/306101242" }
+  - { name: Лапина Светлана Борисовна, url: "https://www.hse.ru/org/persons/499836809", photo: "https://www.hse.ru/org/persons/cimage/499836809" }
+  - { name: Лаптева Евгения Витальевна, url: "https://www.hse.ru/org/persons/510332423", photo: "https://www.hse.ru/org/persons/cimage/510332423" }
+  - { name: Шевченко Екатерина Сергеевна, url: "https://www.hse.ru/org/persons/306101242", photo: "https://www.hse.ru/org/persons/cimage/306101242" }
 
 grading:
   - modules: [3, 4]

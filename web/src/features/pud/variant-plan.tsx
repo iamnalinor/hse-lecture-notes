@@ -191,12 +191,19 @@ const Content = ({ page }: { readonly page: PudPage }) => {
   );
 };
 
+/** The page under a title block that already tells about the course. */
+export const PlanSections = ({ page }: { readonly page: PudPage }) => (
+  <>
+    <Grading page={page} />
+    <Rules page={page} />
+    <Content page={page} />
+  </>
+);
+
 /** The syllabus in the language of the study plan: the weights as bars of the course's colour, the formulas under them. */
 export const PlanBody = ({ page }: { readonly page: PudPage }) => (
   <>
     <About page={page} />
-    <Grading page={page} />
-    <Rules page={page} />
-    <Content page={page} />
+    <PlanSections page={page} />
   </>
 );

@@ -74,6 +74,11 @@
           "url": {
             "type": "string",
             "pattern": "^https://\\S+$"
+          },
+          "photo": {
+            "description": "The photo hse.ru shows for the person; the number may differ from the one in a /staff/ url.",
+            "type": "string",
+            "pattern": "^https://www\\.hse\\.ru/org/persons/cimage/\\d+$"
           }
         }
       }

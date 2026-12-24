@@ -11,8 +11,8 @@ summary: >-
   Россия как государство-цивилизация: её история, мировоззрение и ценности, политическое устройство
   и вызовы, от которых зависит развитие страны.
 teachers:
-  - { name: Зая Иосиф Юрьевич, url: "https://www.hse.ru/org/persons/859153287" }
-  - { name: Игнатьев Даниил Васильевич, url: "https://www.hse.ru/org/persons/1109328673" }
+  - { name: Зая Иосиф Юрьевич, url: "https://www.hse.ru/org/persons/859153287", photo: "https://www.hse.ru/org/persons/cimage/859153287" }
+  - { name: Игнатьев Даниил Васильевич, url: "https://www.hse.ru/org/persons/1109328673", photo: "https://www.hse.ru/org/persons/cimage/1109328673" }
 
 grading:
   - modules: [1, 1]

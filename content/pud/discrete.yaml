@@ -10,13 +10,13 @@ summary: >-
   Математика для разработки и анализа алгоритмов: остатки, множества и отношения, порядки, графы, комбинаторика,
   рекурренты и производящие функции. Особое внимание — строгости рассуждений, индукции и рекурсии.
 teachers:
-  - { name: Дашков Евгений Владимирович, url: "https://www.hse.ru/org/persons/104695093" }
-  - { name: Зайцев Александр Владимирович, url: "https://www.hse.ru/org/persons/208499027" }
-  - { name: Игнатьев Николай Эдуардович, url: "https://www.hse.ru/org/persons/1085004431" }
-  - { name: Киктева Вероника Владимировна, url: "https://www.hse.ru/org/persons/579523129" }
-  - { name: Никитина Алина Владимировна, url: "https://www.hse.ru/org/persons/870179737" }
-  - { name: Хитрин Глеб Игоревич, url: "https://www.hse.ru/staff/khitrin" }
-  - { name: Хрыстик Михаил Андреевич, url: "https://www.hse.ru/org/persons/314158003" }
+  - { name: Дашков Евгений Владимирович, url: "https://www.hse.ru/org/persons/104695093", photo: "https://www.hse.ru/org/persons/cimage/104695093" }
+  - { name: Зайцев Александр Владимирович, url: "https://www.hse.ru/org/persons/208499027", photo: "https://www.hse.ru/org/persons/cimage/208499027" }
+  - { name: Игнатьев Николай Эдуардович, url: "https://www.hse.ru/org/persons/1085004431", photo: "https://www.hse.ru/org/persons/cimage/1085004431" }
+  - { name: Киктева Вероника Владимировна, url: "https://www.hse.ru/org/persons/579523129", photo: "https://www.hse.ru/org/persons/cimage/579523129" }
+  - { name: Никитина Алина Владимировна, url: "https://www.hse.ru/org/persons/870179737", photo: "https://www.hse.ru/org/persons/cimage/870179737" }
+  - { name: Хитрин Глеб Игоревич, url: "https://www.hse.ru/staff/khitrin", photo: "https://www.hse.ru/org/persons/cimage/1088791821" }
+  - { name: Хрыстик Михаил Андреевич, url: "https://www.hse.ru/org/persons/314158003", photo: "https://www.hse.ru/org/persons/cimage/314158003" }
 
 grading:
   - modules: [1, 2]

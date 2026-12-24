@@ -11,7 +11,7 @@ summary: >-
   Основы веб-приложений на HTML, CSS и JavaScript: от структуры страницы и адаптивной верстки
   до асинхронного кода и работы с API.
 teachers:
-  - { name: Кара Екатерина Андреевна, url: "https://www.hse.ru/org/persons/1215019354" }
+  - { name: Кара Екатерина Андреевна, url: "https://www.hse.ru/org/persons/1215019354", photo: "https://www.hse.ru/org/persons/cimage/1215019354" }
 
 grading:
   - modules: [1, 3]

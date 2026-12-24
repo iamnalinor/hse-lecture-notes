@@ -11,7 +11,7 @@ summary: >-
   Как устроена промышленная разработка ПО и как методология влияет на проектирование, разработку, поставку
   и управление командой. Сравниваются модели от каскадной до гибких и выбор методологии под проект.
 teachers:
-  - { name: Старичков Никита Юрьевич, url: "https://www.hse.ru/staff/starichkov" }
+  - { name: Старичков Никита Юрьевич, url: "https://www.hse.ru/staff/starichkov", photo: "https://www.hse.ru/org/persons/cimage/352454072" }
 
 grading:
   - modules: [1, 3]

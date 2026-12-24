@@ -21,6 +21,8 @@ type Props = {
   readonly downloads?: readonly PdfDoc[] | undefined;
   /** Explicit page title; defaults to `{pageName}: {courseName.toLowerCase()}`. */
   readonly heading?: string | undefined;
+  /** The page's own title block in place of the heading, the metadata and the actions. */
+  readonly hero?: ReactNode;
   /** Leave only the way back above the heading when the heading repeats the page name. */
   readonly hideCurrent?: boolean;
   readonly jump?: undefined | { readonly hash: string; readonly label: string };
@@ -78,6 +80,7 @@ export const DocPage = ({
   courseName,
   downloads = NO_DOWNLOADS,
   heading,
+  hero,
   hideCurrent = false,
   jump,
   meta,
@@ -96,19 +99,23 @@ export const DocPage = ({
             parentTo={parentTo ?? paths.course(course)}
           />
         </nav>
-        <h1 className="my-4 text-headline font-bold tracking-tight text-balance sm:mt-5 sm:text-title1">
-          {heading ?? `${pageName}: ${courseName.toLowerCase()}`}
-        </h1>
-        <div className="flex items-center gap-4 border-b border-rule pb-6 text-footnote text-muted">
-          {meta !== undefined && <div className="min-w-0 flex-1">{meta}</div>}
-          <DocPageActions
-            actions={actions}
-            course={course}
-            downloads={downloads}
-            jump={jump}
-            pdfDoc={pdfDoc}
-          />
-        </div>
+        {hero ?? (
+          <>
+            <h1 className="my-4 text-headline font-bold tracking-tight text-balance sm:mt-5 sm:text-title1">
+              {heading ?? `${pageName}: ${courseName.toLowerCase()}`}
+            </h1>
+            <div className="flex items-center gap-4 border-b border-rule pb-6 text-footnote text-muted">
+              {meta !== undefined && <div className="min-w-0 flex-1">{meta}</div>}
+              <DocPageActions
+                actions={actions}
+                course={course}
+                downloads={downloads}
+                jump={jump}
+                pdfDoc={pdfDoc}
+              />
+            </div>
+          </>
+        )}
       </header>
       {children}
     </div>

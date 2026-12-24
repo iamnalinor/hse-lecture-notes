@@ -10,7 +10,7 @@ summary: >-
   Экзамен по цифровой грамотности для всех первокурсников бакалавриата: информационные технологии,
   искусственный интеллект и работа в цифровой среде.
 teachers:
-  - { name: Боженова Валерия Алексановна, url: "https://www.hse.ru/staff/vbozhenova" }
+  - { name: Боженова Валерия Алексановна, url: "https://www.hse.ru/staff/vbozhenova", photo: "https://www.hse.ru/org/persons/cimage/101508430" }
 
 grading:
   - modules: [3, 3]

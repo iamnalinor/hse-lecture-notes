@@ -10,14 +10,14 @@ summary: >-
   Пределы, непрерывность, производная и интеграл функции одной переменной, ряды и функции многих переменных.
   Курс учит строгим доказательствам и технике: вычислять пределы, производные и интегралы, исследовать функции.
 teachers:
-  - { name: Бельдиев Иван Сергеевич, url: "https://www.hse.ru/org/persons/225516943" }
-  - { name: Валинкин Михаил Валерьевич, url: "https://www.hse.ru/org/persons/765664879" }
-  - { name: Верёвкин Яков Александрович, url: "https://www.hse.ru/org/persons/314014069" }
-  - { name: Евдокимова Полина Ивановна, url: "https://www.hse.ru/org/persons/1081642671" }
-  - { name: Зайцев Александр Владимирович, url: "https://www.hse.ru/org/persons/208499027" }
-  - { name: Квитко Ксения Васильевна, url: "https://www.hse.ru/staff/ksenia.kvitko" }
-  - { name: Хитрин Глеб Игоревич, url: "https://www.hse.ru/staff/khitrin" }
-  - { name: Юделевич Виталий Викторович, url: "https://www.hse.ru/org/persons/959493138" }
+  - { name: Бельдиев Иван Сергеевич, url: "https://www.hse.ru/org/persons/225516943", photo: "https://www.hse.ru/org/persons/cimage/225516943" }
+  - { name: Валинкин Михаил Валерьевич, url: "https://www.hse.ru/org/persons/765664879", photo: "https://www.hse.ru/org/persons/cimage/765664879" }
+  - { name: Верёвкин Яков Александрович, url: "https://www.hse.ru/org/persons/314014069", photo: "https://www.hse.ru/org/persons/cimage/314014069" }
+  - { name: Евдокимова Полина Ивановна, url: "https://www.hse.ru/org/persons/1081642671", photo: "https://www.hse.ru/org/persons/cimage/1081642671" }
+  - { name: Зайцев Александр Владимирович, url: "https://www.hse.ru/org/persons/208499027", photo: "https://www.hse.ru/org/persons/cimage/208499027" }
+  - { name: Квитко Ксения Васильевна, url: "https://www.hse.ru/staff/ksenia.kvitko", photo: "https://www.hse.ru/org/persons/cimage/870179041" }
+  - { name: Хитрин Глеб Игоревич, url: "https://www.hse.ru/staff/khitrin", photo: "https://www.hse.ru/org/persons/cimage/1088791821" }
+  - { name: Юделевич Виталий Викторович, url: "https://www.hse.ru/org/persons/959493138", photo: "https://www.hse.ru/org/persons/cimage/959493138" }
 
 grading:
   - modules: [1, 2]

@@ -10,8 +10,8 @@ summary: >-
   Как устроен жизненный цикл программного продукта: стандарты, требования, планирование, проектирование,
   качество, тестирование, сопровождение и документирование. На занятиях бывают мастер-классы представителей компаний-разработчиков.
 teachers:
-  - { name: Смирнов Никита Сергеевич, url: "https://www.hse.ru/org/persons/225579316" }
-  - { name: Шилов Валерий Владимирович, url: "https://www.hse.ru/org/persons/148710778" }
+  - { name: Смирнов Никита Сергеевич, url: "https://www.hse.ru/org/persons/225579316", photo: "https://www.hse.ru/org/persons/cimage/225579316" }
+  - { name: Шилов Валерий Владимирович, url: "https://www.hse.ru/org/persons/148710778", photo: "https://www.hse.ru/org/persons/cimage/148710778" }
 
 grading:
   - modules: [1, 2]

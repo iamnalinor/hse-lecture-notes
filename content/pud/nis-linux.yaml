@@ -11,4 +11,4 @@ summary: >-
   Как распространять программы под Linux: пакеты RPM и Deb, их ограничения для стороннего ПО
   и подходы, не привязанные к дистрибутиву, прежде всего контейнеры Docker.
 teachers:
-  - { name: Силаков Денис Владимирович, url: "https://www.hse.ru/org/persons/103489477" }
+  - { name: Силаков Денис Владимирович, url: "https://www.hse.ru/org/persons/103489477", photo: "https://www.hse.ru/org/persons/cimage/103489477" }

@@ -47,7 +47,11 @@ const PAGE = PudPageSchema.parse({
   summary: "Линейная алгебра.",
   teachers: [
     { name: "Иванов Иван" },
-    { name: "Петров Пётр", url: "https://www.hse.ru/org/persons/1" },
+    {
+      name: "Петров Пётр",
+      photo: "https://www.hse.ru/org/persons/cimage/1",
+      url: "https://www.hse.ru/org/persons/1",
+    },
   ],
   title: "Алгебра",
 });
@@ -132,11 +136,30 @@ describe("syllabus page", () => {
 
   it("lists every teacher and links the ones with a page", () => {
     renderPage("/programs/algebra/");
-    expect(screen.getByText("Иванов Иван").closest("a")).toBeNull();
-    expect(screen.getByRole("link", { name: "Петров Пётр" })).toHaveAttribute(
+    const teachers = screen.getByRole("region", { name: "Преподаватели" });
+    const [plain, linked] = within(teachers).getAllByRole("listitem");
+    expect(plain).toHaveTextContent("Иванов Иван");
+    expect(within(teachers).getAllByRole("link")).toHaveLength(1);
+    expect(within(teachers).getByRole("link", { name: "Петров Пётр" })).toHaveAttribute(
       "href",
       "https://www.hse.ru/org/persons/1",
     );
+    expect(plain?.querySelector("img")).toBeNull();
+    expect(linked?.querySelector("img")).toHaveAttribute(
+      "src",
+      "https://www.hse.ru/org/persons/cimage/1",
+    );
+  });
+
+  it("leaves the initials of a teacher whose photo does not load", () => {
+    renderPage("/programs/algebra/");
+    const photo = document.querySelector('img[src*="cimage"]');
+    if (photo === null) {
+      throw new Error("Missing teacher photo");
+    }
+    fireEvent.error(photo);
+    expect(document.querySelector('img[src*="cimage"]')).toBeNull();
+    expect(screen.getByText("ПП")).toBeInTheDocument();
   });
 
   it("throws a 404 for a course without a syllabus", () => {

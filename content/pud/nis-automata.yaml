@@ -12,7 +12,7 @@ summary: >-
   Формализмы для моделирования параллельных и распределенных процессов: автоматы и формальные языки, сети Петри
   и сети потоков работ. На практике строишь модели процессов и анализируешь их поведение.
 teachers:
-  - { name: Ломазова Ирина Александровна, url: "https://www.hse.ru/staff/ilomazova" }
+  - { name: Ломазова Ирина Александровна, url: "https://www.hse.ru/staff/ilomazova", photo: "https://www.hse.ru/org/persons/cimage/16155432" }
 
 grading:
   - modules: [1, 3]

@@ -10,14 +10,14 @@ summary: >-
   Основы линейной и общей алгебры: матрицы и системы уравнений, определители, векторы, комплексные числа,
   группы, кольца и поля, линейные пространства и квадратичные формы. Для курса хватает школьной алгебры.
 teachers:
-  - { name: Бельдиев Иван Сергеевич, url: "https://www.hse.ru/org/persons/225516943" }
-  - { name: Максаев Артем Максимович, url: "https://www.hse.ru/org/persons/310667694" }
-  - { name: Медведь Никита Юрьевич, url: "https://www.hse.ru/org/persons/209813351" }
-  - { name: Михайлец Екатерина Викторовна, url: "https://www.hse.ru/org/persons/229698931" }
-  - { name: Нистюк Екатерина Денисовна, url: "https://www.hse.ru/org/persons/305113883" }
-  - { name: Трушин Антон Николаевич, url: "https://www.hse.ru/org/persons/350789943" }
-  - { name: Хрыстик Михаил Андреевич, url: "https://www.hse.ru/org/persons/314158003" }
-  - { name: Шахматов Кирилл Вениаминович, url: "https://www.hse.ru/org/persons/392058502" }
+  - { name: Бельдиев Иван Сергеевич, url: "https://www.hse.ru/org/persons/225516943", photo: "https://www.hse.ru/org/persons/cimage/225516943" }
+  - { name: Максаев Артем Максимович, url: "https://www.hse.ru/org/persons/310667694", photo: "https://www.hse.ru/org/persons/cimage/310667694" }
+  - { name: Медведь Никита Юрьевич, url: "https://www.hse.ru/org/persons/209813351", photo: "https://www.hse.ru/org/persons/cimage/209813351" }
+  - { name: Михайлец Екатерина Викторовна, url: "https://www.hse.ru/org/persons/229698931", photo: "https://www.hse.ru/org/persons/cimage/229698931" }
+  - { name: Нистюк Екатерина Денисовна, url: "https://www.hse.ru/org/persons/305113883", photo: "https://www.hse.ru/org/persons/cimage/305113883" }
+  - { name: Трушин Антон Николаевич, url: "https://www.hse.ru/org/persons/350789943", photo: "https://www.hse.ru/org/persons/cimage/350789943" }
+  - { name: Хрыстик Михаил Андреевич, url: "https://www.hse.ru/org/persons/314158003", photo: "https://www.hse.ru/org/persons/cimage/314158003" }
+  - { name: Шахматов Кирилл Вениаминович, url: "https://www.hse.ru/org/persons/392058502", photo: "https://www.hse.ru/org/persons/cimage/392058502" }
 
 grading:
   - modules: [1, 2]

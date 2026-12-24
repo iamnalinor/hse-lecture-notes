@@ -54,7 +54,12 @@ export type PudStage = z.infer<typeof StageSchema>;
 
 const RuleSchema = z.object({ items: z.array(z.string()), title: z.string() });
 const SectionSchema = z.object({ title: z.string(), topics: z.string().optional() });
-const TeacherSchema = z.object({ name: z.string(), url: z.string().optional() });
+const TeacherSchema = z.object({
+  name: z.string(),
+  photo: z.string().optional(),
+  url: z.string().optional(),
+});
+export type PudTeacher = z.infer<typeof TeacherSchema>;
 
 export const PudPageSchema = z.object({
   card: z.string(),

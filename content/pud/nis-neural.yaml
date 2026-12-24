@@ -12,7 +12,7 @@ summary: >-
   Типы нейронных сетей, их обучение и применение от распознавания изображений до криптографии,
   а также аппаратные реализации: нейрочипы, мемристоры, нейрокомпьютеры.
 teachers:
-  - { name: Пантюхин Дмитрий Валерьевич, url: "https://www.hse.ru/staff/PantiukhinDmitry" }
+  - { name: Пантюхин Дмитрий Валерьевич, url: "https://www.hse.ru/staff/PantiukhinDmitry", photo: "https://www.hse.ru/org/persons/cimage/138281399" }
 
 grading:
   - modules: [1, 3]
