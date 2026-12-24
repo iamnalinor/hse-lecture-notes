@@ -180,7 +180,10 @@ describe("course page", () => {
       "href",
       "/calculus/08_oct23_continuity/",
     );
-    expect(navLinks("Материалы курса")).toStrictEqual(["Читать лекцию 8 ·\u{A0}23 окт", "Теория"]);
+    expect(navLinks("Материалы курса")).toStrictEqual([
+      "Читать лекцию 8 ·\u{A0}23 октября",
+      "Теория",
+    ]);
   });
 
   it("lists the preps in the order of their events, each styled by its state", () => {
@@ -261,7 +264,7 @@ describe("course page", () => {
     it("opens only the module of today", () => {
       calculusOn("2026-11-20", { curriculum: PLAN, lectures });
       expect(modules()).toStrictEqual([
-        { open: false, text: "Модуль 11 сен – 25 окт" },
+        { open: false, text: "Модуль 11 сентября – 25 октября" },
         { open: true, text: "Модуль 2Прошло 1 из 7 лекций" },
       ]);
       const steps = [...screen.getByTestId("module-progress").children];
@@ -273,7 +276,7 @@ describe("course page", () => {
 
     it("shows the dates of the current module while the number of its lectures is not set", () => {
       calculusOn("2026-11-20", { curriculum: SAMPLE, lectures });
-      expect(modules()[1]?.text).toBe("Модуль 25 ноя – 20 дек");
+      expect(modules()[1]?.text).toBe("Модуль 25 ноября – 20 декабря");
       expect(screen.queryByTestId("module-progress")).toBeNull();
     });
 
