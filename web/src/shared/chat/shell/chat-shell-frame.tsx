@@ -1,18 +1,18 @@
 import type { ReactNode, Ref } from "react";
 
 import { CloseIcon, SparklesIcon } from "../icons.tsx";
-import { ChatMessagesSkeleton } from "./chat-skeleton.tsx";
 
 type Props = {
-  readonly children?: ReactNode;
+  readonly children: ReactNode;
+  readonly isBusy?: boolean;
   readonly onClose?: () => void;
   readonly panelRef?: Ref<HTMLElement>;
 };
 
 /** The same frame is rendered at build time and by the loading chat. */
-export const ChatShellFrame = ({ children, onClose, panelRef }: Props) => (
+export const ChatShellFrame = ({ children, isBusy = true, onClose, panelRef }: Props) => (
   <aside
-    aria-busy={children === undefined}
+    aria-busy={isBusy}
     aria-label="Чат с ИИ"
     className="ai-panel ai-panel-shell"
     id="ai-panel"
@@ -34,7 +34,7 @@ export const ChatShellFrame = ({ children, onClose, panelRef }: Props) => (
         <CloseIcon />
       </button>
     </div>
-    <div className="ai-scroll">{children ?? <ChatMessagesSkeleton />}</div>
+    <div className="ai-scroll">{children}</div>
     <div className="ai-bottom">
       <div aria-hidden="true" className="ai-composer ai-sk-composer" />
     </div>

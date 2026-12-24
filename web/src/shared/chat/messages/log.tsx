@@ -7,7 +7,7 @@ import { RotateCwIcon } from "#web/shared/ui/icons.tsx";
 import { ChatEmptyView } from "../panel/parts.tsx";
 import { useChat } from "../session/context.tsx";
 import { ChatLoadError, threadLoadFailure } from "../shell/chat-load-error.tsx";
-import { ChatMessagesSkeleton } from "../shell/chat-skeleton.tsx";
+import { ChatMessagesSkeleton, NewChatSkeleton } from "../shell/chat-skeleton.tsx";
 import { ChatMessageView } from "./message-view.tsx";
 
 const EarlierMessagesButton = () => {
@@ -60,7 +60,11 @@ export const ChatLog = ({
 }) => {
   const chat = useChat();
   if (chat.isThreadLoading) {
-    return <ChatMessagesSkeleton />;
+    return chat.activeThreadId === null ? (
+      <NewChatSkeleton hasHint={chat.docContext.docId !== ""} />
+    ) : (
+      <ChatMessagesSkeleton />
+    );
   }
   if (chat.isThreadFailed) {
     return <ChatLoadError failure={threadLoadFailure()} onRetry={chat.retryThread} />;
