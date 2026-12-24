@@ -1,0 +1,209 @@
+import type { ChatDocContext, ChatQuote } from "#web/domain/chat/model.ts";
+
+import type { UnsentQuestion } from "../stream/types.ts";
+
+import { updateUnconfirmed } from "./question-recovery.ts";
+
+export type Draft = {
+  readonly text: string;
+  readonly quote: ChatQuote | null;
+  /** The page a quote of the notes is from: the server checks the quote against it, wherever the reader is now. */
+  readonly quotePage: ChatDocContext | null;
+  readonly draftError: null | string;
+  readonly unsent: null | UnsentQuestion;
+};
+
+/**
+Everything not yet sent, by thread. The thread on screen is one for the whole site, so its composer is too:
+no key here may depend on the page.
+*/
+export type Store = {
+  readonly owner: null | number;
+  /** Changes when the reader leaves a thread: what was started in the old one must not act on the new one. */
+  readonly revision: number;
+  readonly assignment: null | { readonly from: string; readonly to: string };
+  readonly drafts: ReadonlyMap<string, Draft>;
+  readonly unconfirmed: ReadonlyMap<string, readonly UnsentQuestion[]>;
+  readonly migration: null | { threadId: null | string; resume: null | UnsentQuestion };
+};
+
+export const emptyDraft: Draft = {
+  text: "",
+  quote: null,
+  quotePage: null,
+  unsent: null,
+  draftError: null,
+};
+
+export const emptyStore = (owner: null | number): Store => ({
+  owner,
+  revision: 0,
+  assignment: null,
+  drafts: new Map(),
+  unconfirmed: new Map(),
+  migration: null,
+});
+
+export const draftKey = (threadId: null | string): string => threadId ?? "";
+
+export const draftOf = (store: Store, key: string): Draft => store.drafts.get(key) ?? emptyDraft;
+
+export const changeDraft = (store: Store, key: string, draft: Draft): Store => {
+  const drafts = new Map(store.drafts);
+  if (
+    draft.text === "" &&
+    draft.quote === null &&
+    draft.unsent === null &&
+    draft.draftError === null
+  ) {
+    drafts.delete(key);
+  } else {
+    drafts.set(key, draft);
+  }
+  const { migration } = store;
+  const isEditingMigratedDraft = migration !== null && key === draftKey(migration.threadId);
+  return {
+    ...store,
+    drafts,
+    migration: isEditingMigratedDraft ? { ...migration, resume: null } : migration,
+  };
+};
+
+export const hasNoInput = (draft: Draft): boolean => draft.quote === null && draft.text === "";
+
+export const rejectQuote = (current: Draft, message: UnsentQuestion): Draft =>
+  hasNoInput(current)
+    ? { ...current, text: message.contentTex, draftError: message.errorMessage }
+    : {
+        ...current,
+        unsent: message.contentTex === "" ? current.unsent : message,
+        draftError: message.errorMessage,
+      };
+
+/** A quote of an answer belongs to its thread, not to a page. */
+export const quotePageOf = (
+  quote: ChatQuote | null,
+  page: ChatDocContext,
+): ChatDocContext | null => (quote === null || quote.messageId !== undefined ? null : page);
+
+/** Swaps the unsent question with what is in the composer. */
+export const editUnsent = (current: Draft): Draft => {
+  const { unsent } = current;
+  if (unsent === null) {
+    return current;
+  }
+  return {
+    text: unsent.contentTex,
+    quote: unsent.quote,
+    quotePage: quotePageOf(unsent.quote, unsent.page),
+    draftError: null,
+    unsent: hasNoInput(current)
+      ? null
+      : {
+          ...unsent,
+          contentTex: current.text,
+          quote: current.quote,
+          page: current.quotePage ?? unsent.page,
+        },
+  };
+};
+
+export const addUnconfirmed = (
+  store: Store,
+  key: string,
+  change: { readonly requestId: string; readonly message: undefined | UnsentQuestion },
+): Store =>
+  change.message === undefined && !store.unconfirmed.has(key)
+    ? store
+    : { ...store, unconfirmed: updateUnconfirmed(store.unconfirmed, key, change) };
+
+/** The server named the new chat: its draft follows. */
+export const assignThread = (store: Store, id: string): Store => {
+  const from = draftKey(null);
+  const pending = store.drafts.get(from);
+  const assigned = { ...store, assignment: { from, to: id } };
+  if (pending === undefined) {
+    return assigned;
+  }
+  const unsent = pending.unsent === null ? null : { ...pending.unsent, threadId: id };
+  return changeDraft(changeDraft(assigned, from, emptyDraft), id, { ...pending, unsent });
+};
+
+/** Input queued just as meta arrives can still use the previous render's composer. */
+export const assignedInputKey = (prev: Store, rendered: Store, key: string): string => {
+  const { assignment } = prev;
+  return assignment?.from === key &&
+    assignment !== rendered.assignment &&
+    prev.revision === rendered.revision
+    ? assignment.to
+    : key;
+};
+
+/** Two drafts meet in one composer: both texts stay, and of two quotes the `added` one. */
+const mergeDrafts = (current: Draft, added: Draft): Draft => ({
+  text: [current.text, added.text].filter((text) => text !== "").join("\n"),
+  ...(added.quote === null
+    ? { quote: current.quote, quotePage: current.quotePage }
+    : { quote: added.quote, quotePage: added.quotePage }),
+  draftError: added.draftError ?? current.draftError,
+  unsent: added.unsent ?? current.unsent,
+});
+
+export const addText = (current: Draft, text: string): Draft =>
+  mergeDrafts({ ...current, draftError: null }, { ...emptyDraft, text });
+
+/**
+An explicit login: the account takes over the guest's threads, so every draft goes with them. `resume` is the
+question the login interrupted, unless the reader has moved to another thread since (`revision`).
+*/
+export const claimGuestDrafts = (
+  guest: Store,
+  account: Store,
+  asked: { readonly threadId: null | string; readonly revision: number },
+): Store => {
+  let claimed: Store = {
+    ...account,
+    migration: null,
+    unconfirmed: new Map([...account.unconfirmed, ...guest.unconfirmed]),
+  };
+  for (const [key, draft] of guest.drafts) {
+    claimed = changeDraft(claimed, key, mergeDrafts(draftOf(account, key), draft));
+  }
+  const key = draftKey(asked.threadId);
+  if (guest.revision !== asked.revision || !(guest.drafts.has(key) || guest.unconfirmed.has(key))) {
+    return claimed;
+  }
+  const draft = draftOf(guest, key);
+  const resume = draft.unsent?.errorMessage === null && hasNoInput(draft) ? draft.unsent : null;
+  return { ...claimed, migration: { threadId: asked.threadId, resume } };
+};
+
+/**
+Leaves the thread on screen. With `carryFrom` («Новый чат») its text and its quote of the notes move to the new
+chat. A quote of an answer is checked against its own thread, so it stays there, as do a failed question and
+its error.
+*/
+export const leaveThread = (prev: Store, carryFrom?: string): Store => {
+  const next = { ...prev, revision: prev.revision + 1, migration: null };
+  if (carryFrom === undefined) {
+    return next;
+  }
+  const old = draftOf(prev, carryFrom);
+  const isAnswerQuote = old.quote?.messageId !== undefined;
+  const moved: Draft = {
+    ...emptyDraft,
+    text: old.text,
+    ...(!isAnswerQuote && { quote: old.quote, quotePage: old.quotePage }),
+  };
+  const left: Draft = {
+    ...old,
+    text: "",
+    ...(!isAnswerQuote && { quote: null, quotePage: null }),
+  };
+  const fresh = draftKey(null);
+  return changeDraft(
+    changeDraft(next, carryFrom, left),
+    fresh,
+    mergeDrafts(draftOf(prev, fresh), moved),
+  );
+};

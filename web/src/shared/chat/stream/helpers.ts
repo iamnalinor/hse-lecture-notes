@@ -122,7 +122,7 @@ export const startOptimisticTurn = (setters: StreamStateSetters, args: SendArgs)
   }
   if (args.keepDraft !== true) {
     setters.setDraft("");
-    setters.setQuote(null);
+    setters.clearQuote();
   }
   const user = makeUserMsg(args.text, args.quote, args.docContext);
   const assistant = {
@@ -150,7 +150,7 @@ export const rollbackOptimisticTurn = (
   }
   setters.setMessages((prev) => prev.slice(0, -2));
   if (restoreDraft) {
-    setters.restoreRejectedDraft(args.text, args.quote);
+    setters.restoreRejectedDraft(args);
   }
 };
 

@@ -16,10 +16,11 @@ type BuildCtxArgs = Pick<
   "login" | "retryMessage" | "send" | "setDraft" | "stop"
 > & {
   readonly messages: readonly ChatMessage[];
-  readonly leaveThread: (isNewChat: boolean, carryFrom?: string) => void;
+  readonly leaveThread: (carryFrom?: string) => void;
   readonly detach: () => void;
-  /** Quote into the new chat the closed panel opens on (the draft of the page's «no thread yet»). */
+  /** Quote into the new chat the closed panel opens on. */
   readonly setFreshQuote: (value: ChatQuote) => void;
+  readonly clearQuote: () => void;
   readonly auth: ReturnType<typeof useChatAuthState>;
   readonly docContext: ChatDocContext;
   readonly source: ReturnType<typeof useSourceReturn>;
@@ -30,20 +31,18 @@ type BuildCtxArgs = Pick<
   readonly isOpen: boolean;
   readonly quote: ChatQuote | null;
   readonly setIsOpen: Dispatch<SetStateAction<boolean>>;
-  readonly setQuote: (value: ChatQuote | null) => void;
+  readonly setQuote: (value: ChatQuote) => void;
   readonly tgAuth: ReturnType<typeof useTelegramAuthActions>;
   readonly thr: ReturnType<typeof useThreadState>;
   readonly turnstileOpen: boolean;
 };
 
 const openWithQuote = (a: BuildCtxArgs, quote: ChatQuote): void => {
-  const isNewDocument = a.source.page !== a.source.readerPage && quote.messageId === undefined;
-  if (isNewDocument || !a.isOpen) {
-    a.source.endVisit();
+  if (a.isOpen) {
+    a.setQuote(quote);
+  } else {
     startNewThread(a);
     a.setFreshQuote(quote);
-  } else {
-    a.setQuote(quote);
   }
   a.setIsOpen(true);
 };
@@ -57,9 +56,7 @@ export const buildContextValue = (a: BuildCtxArgs): ChatContextValue => ({
   clearBlock: () => {
     a.auth.setBlock(null);
   },
-  clearQuote: () => {
-    a.setQuote(null);
-  },
+  clearQuote: a.clearQuote,
   close: () => {
     a.setIsOpen(false);
   },
@@ -84,7 +81,6 @@ export const buildContextValue = (a: BuildCtxArgs): ChatContextValue => ({
   isThreadLoading: a.thr.isThreadLoading,
   messages: a.messages,
   newChat: () => {
-    a.source.endVisit();
     startNewThread(a, true);
   },
   openWithQuote: (quote) => {
@@ -98,8 +94,7 @@ export const buildContextValue = (a: BuildCtxArgs): ChatContextValue => ({
     if (isShownAndLoaded(a.thr, threadId)) {
       return;
     }
-    a.source.endVisit();
-    detachThread(a, false);
+    detachThread(a);
     a.thr.openThread(threadId);
   },
   send: a.send,

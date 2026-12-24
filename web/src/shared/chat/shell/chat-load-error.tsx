@@ -1,5 +1,6 @@
 import type { JSX } from "react";
 
+import { reloadSite } from "#web/shared/offline/site-reload.ts";
 import { RotateCwIcon } from "#web/shared/ui/icons.tsx";
 
 import type { ChatLoadFailure } from "./load-failure.ts";
@@ -33,7 +34,9 @@ export const ChatLoadError = ({ failure, onRetry }: Props): JSX.Element => (
       onClick={
         failure === "stale"
           ? () => {
-              location.reload();
+              reloadSite(() => {
+                location.reload();
+              });
             }
           : onRetry
       }

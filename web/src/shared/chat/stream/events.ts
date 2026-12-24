@@ -77,7 +77,7 @@ const failTurn = (
     runId === null &&
     ["context_too_large", "question_too_long", "payload_too_large"].includes(error.code)
   ) {
-    setters.restoreRejectedDraft(args.text, args.quote);
+    setters.restoreRejectedDraft(args);
   }
   if (runId === null && error.code === "invalid_quote") {
     rejectInvalidQuote(deps, error.message);

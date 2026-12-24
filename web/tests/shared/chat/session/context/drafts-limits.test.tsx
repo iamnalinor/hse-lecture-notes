@@ -1,11 +1,14 @@
+import type { ReactNode } from "react";
+
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { useNavigate } from "react-router";
+import { MemoryRouter, useNavigate } from "react-router";
 import { expect, it, vi } from "vitest";
 
 import { ensureChatAllowance, fetchChatThread, loginViaTelegram } from "#web/api/chat/client.ts";
 import { readStoredAuth } from "#web/api/chat/storage.ts";
 import { openChatMessageStream } from "#web/api/chat/stream.ts";
-import { useChat } from "#web/shared/chat/session/context.tsx";
+import { postChatLaunch } from "#web/shared/chat/launch-store.ts";
+import { ChatProvider, useChat } from "#web/shared/chat/session/context.tsx";
 import { makeAssistantMsg, makeUserMsg } from "#web/shared/chat/stream/helpers.ts";
 
 import { seedChatAuth } from "../../../../support/chat-auth.ts";
@@ -346,6 +349,66 @@ it("keeps the issued limit until the next allowance and preserves a rejected dra
   expect(vi.mocked(openChatMessageStream).mock.calls.at(-1)?.[1]).toMatchObject({
     text: "Длинный вопрос",
   });
+});
+
+const mountOnLecture = () =>
+  renderHook(() => ({ chat: useChat(), go: useNavigate() }), {
+    wrapper: ({ children }: { readonly children: ReactNode }) => (
+      <MemoryRouter initialEntries={["/algebra/a"]}>
+        <ChatProvider>{children}</ChatProvider>
+      </MemoryRouter>
+    ),
+  }).result;
+
+it("keeps the draft and its quote on every page and sends the quote with the page it is from", async () => {
+  const view = mountOnLecture();
+  const quote = { blockId: "def-1", label: "Определение", tex: "Фрагмент" };
+  act(() => {
+    view.current.chat.toggle();
+    view.current.chat.openWithQuote(quote);
+    view.current.chat.setDraft("Почему так?");
+  });
+  await act(() => view.current.go("/calculus/b"));
+  expect(view.current.chat).toMatchObject({ draft: "Почему так?", isOpen: true, quote });
+  await act(() => view.current.go("/"));
+  expect(view.current.chat.draft).toBe("Почему так?");
+  await act(() => view.current.chat.send());
+  expect(vi.mocked(openChatMessageStream).mock.lastCall?.[1]).toMatchObject({
+    course: "algebra",
+    docId: "a",
+    quote,
+    text: "Почему так?",
+  });
+  expect(view.current.chat).toMatchObject({ draft: "", quote: null });
+});
+
+it("sends a question without a quote with the page the reader is on", async () => {
+  const view = mountOnLecture();
+  act(() => {
+    view.current.chat.setDraft("О чем лекция?");
+  });
+  await act(() => view.current.go("/calculus/b"));
+  await act(() => view.current.chat.send());
+  expect(vi.mocked(openChatMessageStream).mock.lastCall?.[1]).toMatchObject({
+    course: "calculus",
+    docId: "b",
+  });
+});
+
+it("adds a selection from the closed panel and a search query to what is already typed", () => {
+  const view = mountOnLecture();
+  const quote = { label: "Лекция", tex: "Фрагмент" };
+  act(() => {
+    view.current.chat.setDraft("Набрал и закрыл");
+  });
+  act(() => {
+    view.current.chat.openWithQuote(quote);
+  });
+  expect(view.current.chat).toMatchObject({ draft: "Набрал и закрыл", quote });
+  act(() => {
+    postChatLaunch("определитель");
+  });
+  expect(view.current.chat).toMatchObject({ draft: "Набрал и закрыл\nопределитель", quote });
 });
 
 it.each([false, true])(

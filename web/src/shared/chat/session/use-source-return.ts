@@ -1,57 +1,25 @@
 import { useState } from "react";
 
-import { parseDocContext } from "#web/domain/chat/model.ts";
-
-type SourceVisit = {
-  readonly origin: string;
-  readonly destination: string;
-  readonly owner: string;
-  readonly returned: boolean;
-};
-
-/** Keep the originating composer until the reader leaves the source or explicitly chooses another chat. */
-const currentVisit = (
-  visit: null | SourceVisit,
-  owner: string,
-  isOpen: boolean,
-): null | SourceVisit => {
-  if (visit?.destination !== globalThis.location.pathname || visit.owner !== owner) {
-    return null;
+/**
+On a phone a link to the notes in an answer closes the panel. While the reader is on that page, reopening the
+chat returns to the place in the answer they left (`useFollowSource`).
+*/
+export const useSourceReturn = (owner: string, isOpen: boolean) => {
+  const [visit, setVisit] = useState<null | { readonly page: string; readonly owner: string }>(
+    null,
+  );
+  const isReading =
+    visit !== null &&
+    !isOpen &&
+    visit.owner === owner &&
+    visit.page === globalThis.location.pathname;
+  if (visit !== null && !isReading) {
+    setVisit(null);
   }
-  if (isOpen && !visit.returned) {
-    return { ...visit, returned: true };
-  }
-  return visit;
-};
-
-export const useSourceReturn = (
-  pathname: string,
-  owner: string,
-  { isOpen, general }: { readonly isOpen: boolean; readonly general: boolean },
-) => {
-  const [visit, setVisit] = useState<null | SourceVisit>(null);
-  const current = currentVisit(visit, owner, isOpen);
-  if (visit !== current) {
-    setVisit(current);
-  }
-  const composerPath = current?.returned === true ? current.origin : pathname;
-  const documentFor = (path: string) => parseDocContext(general ? "/" : path);
   return {
-    docContext: documentFor(pathname),
-    composerDoc: documentFor(composerPath),
-    readerPage: pathname.split("/").filter(Boolean).join("/"),
-    endVisit: () => {
-      setVisit(null);
-    },
-    page: composerPath.split("/").filter(Boolean).join("/"),
-    readingSource: current !== null && !current.returned,
+    readingSource: isReading,
     retainForSource: () => {
-      setVisit({
-        origin: current?.origin ?? pathname,
-        destination: globalThis.location.pathname,
-        owner,
-        returned: false,
-      });
+      setVisit({ page: globalThis.location.pathname, owner });
     },
   };
 };

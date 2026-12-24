@@ -12,10 +12,13 @@ import {
   RELOAD_MESSAGE,
 } from "./banner-content.ts";
 import { useIsOnline } from "./online-status.ts";
+import { reloadSite } from "./site-reload.ts";
 import { useApplyUpdate, useHasUpdate } from "./sw-registration.ts";
 
 const reload = () => {
-  globalThis.location.reload();
+  reloadSite(() => {
+    globalThis.location.reload();
+  });
 };
 
 const useDiagnostic = (hasLoadError: boolean) => {

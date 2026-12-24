@@ -212,7 +212,7 @@ it("resumes a pending question of a new chat after login, away from the account'
   expect(fetchChatRunStatus).not.toHaveBeenCalled();
 });
 
-it("does not resume an old pending question after navigation during login", async () => {
+it("sends the pending question after a login during which the reader moved to another page", async () => {
   const login = Promise.withResolvers<Awaited<ReturnType<typeof loginViaTelegram>>>();
   vi.mocked(loginViaTelegram).mockReturnValueOnce(login.promise);
   const view = renderHook(() => ({ chat: useChat(), go: useNavigate() }), {
@@ -233,10 +233,17 @@ it("does not resume an old pending question after navigation during login", asyn
   });
   await act(() => view.current.go("/algebra"));
   await act(async () => {
-    login.resolve({ ...allowance, tier: "student", user: { id: 7, name: "Student" } });
+    const account = { ...allowance, tier: "student" as const, user: { id: 7, name: "Student" } };
+    seedChatAuth({ ...account, sessionToken: "session" });
+    vi.mocked(ensureChatAllowance).mockResolvedValue(account);
+    login.resolve(account);
     await signingIn;
   });
-  expect(openChatMessageStream).toHaveBeenCalledOnce();
+  expect(openChatMessageStream).toHaveBeenCalledTimes(2);
+  expect(vi.mocked(openChatMessageStream).mock.lastCall?.[1]).toMatchObject({
+    course: "",
+    text: "pending question",
+  });
 });
 
 it.each(["allowance", "newer"])(

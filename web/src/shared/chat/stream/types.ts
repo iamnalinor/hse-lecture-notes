@@ -19,14 +19,14 @@ export type StreamStateSetters = AllowanceSetters & {
   readonly rememberInterrupted: (args: SendArgs) => void;
   readonly updateUnconfirmed: (requestId: string, message?: UnsentQuestion) => void;
   readonly rejectQuote: (message: UnsentQuestion) => void;
-  readonly restoreRejectedDraft: (text: string, quote: ChatQuote | null) => void;
+  readonly restoreRejectedDraft: (args: SendArgs) => void;
   readonly setUnsent: (message: null | UnsentQuestion) => void;
   readonly setPollRunId: (id: null | string) => void;
   readonly setActiveThreadId: (id: null | string) => void;
   readonly setDraft: (text: string) => void;
   readonly setIsStreaming: (isStreaming: boolean) => void;
   readonly setMessages: (updater: (prev: readonly ChatMessage[]) => readonly ChatMessage[]) => void;
-  readonly setQuote: (quote: ChatQuote | null) => void;
+  readonly clearQuote: () => void;
   readonly setThreads: (
     updater: (prev: readonly ChatThreadSummary[]) => readonly ChatThreadSummary[],
   ) => void;

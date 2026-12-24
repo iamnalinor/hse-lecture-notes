@@ -28,7 +28,7 @@ export const streamSetters = (
     setDraft: composer.setDraft,
     setIsStreaming: thr.setIsStreaming,
     setMessages: thr.setMessages,
-    setQuote: composer.setQuote,
+    clearQuote: composer.clearQuote,
     setThreads: thr.setThreads,
     setTier: auth.setTier,
     setUser: auth.setUser,

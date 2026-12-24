@@ -131,7 +131,7 @@ it("keeps a failed answer on screen while its retry waits for the server, then s
   });
 });
 
-it("keeps a late rejection on the original page and restores its retry on return", async () => {
+it("shows a late rejection in the open chat after the reader moved to another page", async () => {
   const view = renderHook(() => ({ chat: useChat(), go: useNavigate() }), {
     wrapper: ({ children }: { readonly children: ReactNode }) => (
       <MemoryRouter initialEntries={["/algebra/a"]}>
@@ -151,8 +151,6 @@ it("keeps a late rejection on the original page and restores its retry on return
       block: { code: "rate_limited", retryAfterSec: 1 },
     }),
   );
-  expect(view.current.chat.messages).toHaveLength(0);
-  await act(() => view.current.go("/algebra/a"));
   expect(view.current.chat.messages[0]).toMatchObject({
     contentTex: "Вопрос к A",
     status: "error",

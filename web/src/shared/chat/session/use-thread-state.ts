@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { z } from "zod";
 
 import type { ChatMessage } from "#web/domain/chat/model.ts";
 
 import { fetchChatThread, type ThreadResponse } from "#web/api/chat/client.ts";
 import { readStoredAuth } from "#web/api/chat/storage.ts";
+import { isAfterSiteReload } from "#web/shared/offline/site-reload.ts";
+import { readSession, writeSession } from "#web/shared/ui/session-json.ts";
 
 import type { ThreadRequest } from "./thread-request.ts";
 
@@ -25,9 +28,14 @@ const readThread = async (threadId?: null | string): Promise<null | ThreadRespon
 /**
 The thread each account has shown in this page load. The chat mounts twice when the entry page is slow (the
 loading shell, then the page), and what the reader opened meanwhile stays on screen. A visit starts without
-one: the chat opens on a new chat, not on the account's last thread.
+one: the chat opens on a new chat, not on the account's last thread. Loading a new version of the site is not
+a visit: the threads come back from the session.
 */
-const shownThreads = new Map<string, null | string>();
+const SHOWN_KEY = "hse_chat_shown";
+const ShownEntry = z.tuple([z.string(), z.string().nullable()]);
+const shownThreads = new Map(
+  isAfterSiteReload ? readSession(SHOWN_KEY, z.array(ShownEntry)) : undefined,
+);
 
 /** For tests: each starts on a new chat. */
 export const forgetShownThreads = (): void => {
@@ -37,7 +45,7 @@ export const forgetShownThreads = (): void => {
 const hasIdentity = (isConfigured: boolean): boolean =>
   isConfigured && readStoredAuth().browserToken !== null;
 
-const usePageState = (pageKey: string, isConfigured: boolean, isOpen: boolean) => {
+const usePageState = (pageKey: string, isConfigured: boolean) => {
   const [threadId, setThreadId] = useState<null | string>(() =>
     hasIdentity(isConfigured) ? (shownThreads.get(pageKey) ?? null) : null,
   );
@@ -47,23 +55,15 @@ const usePageState = (pageKey: string, isConfigured: boolean, isOpen: boolean) =
 
   const [isThreadFailed, setIsThreadFailed] = useState(false);
   const [pollRunId, setPollRunId] = useState<null | string>(null);
-  const [currentKey, setCurrentKey] = useState(pageKey);
-  if (!isOpen && !isStreaming && currentKey !== pageKey) {
-    setCurrentKey(pageKey);
-    setThreadId(shownThreads.get(pageKey) ?? null);
-    setMessages([]);
-    setPollRunId(null);
-    setIsThreadLoading(hasIdentity(isConfigured));
-  }
   const setActiveThreadId = useCallback(
     (id: null | string) => {
-      shownThreads.set(currentKey, id);
+      shownThreads.set(pageKey, id);
+      writeSession(SHOWN_KEY, [...shownThreads]);
       setThreadId(id);
     },
-    [currentKey],
+    [pageKey],
   );
   return {
-    currentKey,
     activeThreadId: threadId,
     setActiveThreadId,
     messages,
@@ -81,7 +81,7 @@ const usePageState = (pageKey: string, isConfigured: boolean, isOpen: boolean) =
 
 type PageRestore = {
   preferredThreadId: null | string | undefined;
-  currentKey: string;
+  pageKey: string;
   isOpen: boolean;
   isConfigured: boolean;
   requestRef: React.RefObject<number>;
@@ -90,7 +90,7 @@ type PageRestore = {
 };
 const usePageRestore = (options: PageRestore) => {
   const {
-    currentKey,
+    pageKey,
     isOpen,
     isConfigured,
     requestRef,
@@ -98,17 +98,9 @@ const usePageRestore = (options: PageRestore) => {
     invalidateLoad,
     preferredThreadId,
   } = options;
-  const loadedPageRef = useRef<null | string>(null);
+  const isLoadedRef = useRef(false);
   useEffect(() => {
-    loadedPageRef.current = null;
-  }, [currentKey]);
-  useEffect(() => {
-    if (
-      !isOpen ||
-      !isConfigured ||
-      loadedPageRef.current === currentKey ||
-      readStoredAuth().browserToken === null
-    ) {
+    if (!isOpen || !isConfigured || isLoadedRef.current || readStoredAuth().browserToken === null) {
       return;
     }
     const generation = requestRef.current;
@@ -116,13 +108,13 @@ const usePageRestore = (options: PageRestore) => {
       if (generation !== requestRef.current) {
         return;
       }
-      const isVisitStart = preferredThreadId === undefined && !shownThreads.has(currentKey);
+      const isVisitStart = preferredThreadId === undefined && !shownThreads.has(pageKey);
       const status = await showThread({
-        id: preferredThreadId ?? shownThreads.get(currentKey) ?? null,
+        id: preferredThreadId ?? shownThreads.get(pageKey) ?? null,
         isVisitStart,
       });
       if (status === "loaded" && generation + 1 === requestRef.current) {
-        loadedPageRef.current = currentKey;
+        isLoadedRef.current = true;
       }
     };
     queueMicrotask(() => void restore());
@@ -134,8 +126,8 @@ const usePageRestore = (options: PageRestore) => {
         invalidateLoad();
       }
     };
-  }, [currentKey, invalidateLoad, isConfigured, isOpen, preferredThreadId, requestRef, showThread]);
-  useEffect(() => invalidateLoad, [currentKey, invalidateLoad]);
+  }, [invalidateLoad, isConfigured, isOpen, pageKey, preferredThreadId, requestRef, showThread]);
+  useEffect(() => invalidateLoad, [invalidateLoad]);
 };
 
 const runningId = (items: readonly ChatMessage[]) => {
@@ -266,7 +258,6 @@ const useThreadRequests = (
 };
 
 type ThreadStateOptions = {
-  readonly readingSource: boolean;
   readonly isOpen: boolean;
   readonly isConfigured: boolean;
   readonly pageKey: string;
@@ -277,10 +268,9 @@ export const useThreadState = ({
   isConfigured,
   pageKey,
   preferredThreadId,
-  readingSource,
 }: ThreadStateOptions) => {
   const history = useThreadHistory();
-  const page = usePageState(pageKey, isConfigured, isOpen || readingSource);
+  const page = usePageState(pageKey, isConfigured);
   const earlier = useEarlierMessages(page.setMessages);
   const { requestRef, loadThread, invalidateLoad, startFresh } = useThreadRequests(
     page,
@@ -308,7 +298,7 @@ export const useThreadState = ({
   });
   usePageRestore({
     preferredThreadId,
-    currentKey: page.currentKey,
+    pageKey,
     isOpen: isOpen && !page.isStreaming,
     isConfigured,
     requestRef,
