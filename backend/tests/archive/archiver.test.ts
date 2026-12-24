@@ -370,11 +370,11 @@ test("regeneration after candidate selection never copies fresh replay to R2", a
 });
 
 test("a missing first part or a switched bucket prevents deletion and restarts the snapshot", async () => {
-  for (const switched of [true, false]) {
+  for (const hasSwitched of [true, false]) {
     const { db, storage, objects, remaining } = archiveFixture(97);
     expect(await runArchiveBatch(db, storage, policy)).toMatchObject({ needsContinuation: true });
     expect(objects.size).toBe(6);
-    if (switched) {
+    if (hasSwitched) {
       objects.clear();
     } else {
       objects.delete([...objects.keys()][0]!);

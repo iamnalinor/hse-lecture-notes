@@ -315,7 +315,7 @@ export async function prepareTurnContext(
   let picked = fitting;
   let exchanges = await build(picked);
   let history = selectHistoryWindow(exchanges, snapshot, args.limits);
-  const limitReached = history.limitReached || fitting.length !== pairs.length;
+  const isLimitReached = history.limitReached || fitting.length !== pairs.length;
   // Dropping an earlier exchange changes opaque compatibility for the remaining ones.
   while (history.trimmed && picked.length > 0) {
     const removed =
@@ -324,9 +324,9 @@ export async function prepareTurnContext(
     exchanges = await build(picked);
     history = selectHistoryWindow(exchanges, snapshot, args.limits);
   }
-  const hadOlder = Number(thread?.max_seq ?? 0) > rows.length;
-  history.limitReached ||= limitReached || hadOlder;
-  history.trimmed ||= picked.length !== pairs.length || hadOlder;
+  const hasOlder = Number(thread?.max_seq ?? 0) > rows.length;
+  history.limitReached ||= isLimitReached || hasOlder;
+  history.trimmed ||= picked.length !== pairs.length || hasOlder;
   const provenance: ReplayProvenance = {
     ...args.route,
     promptVersion: PROMPT_VERSION,

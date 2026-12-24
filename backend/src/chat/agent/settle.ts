@@ -1,6 +1,6 @@
 import type { AgentLoopParams, TurnState } from "./state";
 
-import { finalizeRunAtomic } from "../../quotas/finalize";
+import { didFinalizeRunAtomically } from "../../quotas/finalize";
 import { encodeEnvelope, type PreparedTurnContext } from "../history";
 import { runErrorMessage } from "../run-error";
 
@@ -48,7 +48,7 @@ export async function settleRun(
     finalStatus === "done" || finalStatus === "stopped"
       ? null
       : runErrorMessage(s.errorCode, Boolean(text.trim()), s.errorDetail);
-  const won = await finalizeRunAtomic(p.db, {
+  const hasWon = await didFinalizeRunAtomically(p.db, {
     runId: p.runId,
     finalStatus,
     messageStatus: finalStatus,
@@ -75,7 +75,7 @@ export async function settleRun(
     toolRounds: s.rounds,
     toolCalls: s.toolCalls,
   });
-  if (!won) {
+  if (!hasWon) {
     p.sendFrame({
       type: "error",
       code: "run_expired",

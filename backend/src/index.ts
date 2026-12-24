@@ -62,12 +62,12 @@ async function handleRunRequest(
     return { status: 404, body: { code: "run_not_found", message: "Run not found" } };
   }
 
-  const ownsRun =
+  const isRunOwner =
     run.telegram_id === null
       ? run.browser_id === btCheck.browserId
       : run.telegram_id === session?.telegramId;
 
-  if (!ownsRun) {
+  if (!isRunOwner) {
     return { status: 403, body: { code: "forbidden", message: "Not owner of run" } };
   }
 

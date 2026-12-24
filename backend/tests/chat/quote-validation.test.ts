@@ -1,10 +1,7 @@
 import { expect, test } from "bun:test";
 
 import markdownLinks from "../../../web/tests/support/chat-markdown-links.json";
-import {
-  validateAssistantQuote,
-  validateQuoteAgainstCourse,
-} from "../../src/chat/quote-validation";
+import { isValidAssistantQuote, isValidCourseQuote } from "../../src/chat/quote-validation";
 import { TrackedD1 } from "../../src/db";
 import { SqliteD1Shim } from "../support/d1";
 
@@ -28,15 +25,15 @@ test("accepts the visible adjacent cells of an owned, completed assistant answer
   const { db, shim } = answered(table);
   const quote = { messageId: "a", label: "Ответ", tex: "Сумма$|x|$" };
 
-  expect(await validateAssistantQuote(db, "t", quote, "owner")).toBe(true);
-  expect(await validateAssistantQuote(db, "t", quote, "another-browser")).toBe(false);
-  expect(await validateAssistantQuote(db, "t", { ...quote, tex: "СуммаВымысел" }, "owner")).toBe(
+  expect(await isValidAssistantQuote(db, "t", quote, "owner")).toBe(true);
+  expect(await isValidAssistantQuote(db, "t", quote, "another-browser")).toBe(false);
+  expect(await isValidAssistantQuote(db, "t", { ...quote, tex: "СуммаВымысел" }, "owner")).toBe(
     false,
   );
   shim.sqlite
     .query("UPDATE chat_messages SET content_tex = ? WHERE id = 'a'")
     .run(`\`\`\`md\n${table}\n\`\`\``);
-  expect(await validateAssistantQuote(db, "t", quote, "owner")).toBe(false);
+  expect(await isValidAssistantQuote(db, "t", quote, "owner")).toBe(false);
 });
 
 test.each(["", "**"])("accepts a quote around an external link (emphasis: %s)", async (mark) => {
@@ -45,14 +42,14 @@ test.each(["", "**"])("accepts a quote around an external link (emphasis: %s)", 
   );
   const quote = { messageId: "a", label: "Ответ", tex: "Вот график $x$. Дальше" };
 
-  expect(await validateAssistantQuote(db, "t", quote, "owner")).toBe(true);
+  expect(await isValidAssistantQuote(db, "t", quote, "owner")).toBe(true);
 });
 
 test("does not strip the destination of an invalid external link", async () => {
   const { db } = answered("Вот [график](https://?). Дальше пояснение.");
   const quote = { messageId: "a", label: "Ответ", tex: "Вот график. Дальше" };
 
-  expect(await validateAssistantQuote(db, "t", quote, "owner")).toBe(false);
+  expect(await isValidAssistantQuote(db, "t", quote, "owner")).toBe(false);
 });
 
 const tableShape = "Сумма | Разность\n--- | ---";
@@ -66,14 +63,14 @@ test.each([
   const { db } = answered(contentTex);
   const quote = { messageId: "a", label: "Ответ", tex: "СуммаРазность" };
 
-  expect(await validateAssistantQuote(db, "t", quote, "owner")).toBe(false);
+  expect(await isValidAssistantQuote(db, "t", quote, "owner")).toBe(false);
 });
 
 test("accepts adjacent cells in a table after display math or a heading", async () => {
   const { db } = answered(`$$|x|$$\n# Пример | Сумма\n\n${tableShape}\nСумма | \\( x+1 \\)`);
   const quote = { messageId: "a", label: "Ответ", tex: "Сумма$x+1$" };
 
-  expect(await validateAssistantQuote(db, "t", quote, "owner")).toBe(true);
+  expect(await isValidAssistantQuote(db, "t", quote, "owner")).toBe(true);
 });
 
 test.each(markdownLinks)(
@@ -81,12 +78,7 @@ test.each(markdownLinks)(
   async ({ answer, quote, href }) => {
     const { db } = answered(answer);
     expect(
-      await validateAssistantQuote(
-        db,
-        "t",
-        { messageId: "a", label: "Ответ", tex: quote },
-        "owner",
-      ),
+      await isValidAssistantQuote(db, "t", { messageId: "a", label: "Ответ", tex: quote }, "owner"),
     ).toBe(href !== null);
   },
 );
@@ -95,7 +87,7 @@ test("accepts a selection across paragraphs of an assistant Markdown blockquote"
   const { db } = answered("Ответ:\n> **Да**, $a>b$.\n>\n> См. [лекцию](#лекция).\nИтог.");
   const quote = { messageId: "a", label: "Ответ", tex: "Да, $a>b$. См. лекцию." };
 
-  expect(await validateAssistantQuote(db, "t", quote, "owner")).toBe(true);
+  expect(await isValidAssistantQuote(db, "t", quote, "owner")).toBe(true);
 });
 
 test("validates a browser quote across a rendered reference and the next section", async () => {
@@ -124,6 +116,6 @@ test("validates a browser quote across a rendered reference and the next section
     .replaceAll(/^[#-]+ /gm, "")
     .replaceAll(/\s+/g, " ");
   const quote = { label: "Контекст", tex };
-  expect(await validateQuoteAgainstCourse(db, "algebra", "polynomials", quote)).toBe(true);
-  expect(await validateQuoteAgainstCourse(db, "algebra", "other", quote)).toBe(false);
+  expect(await isValidCourseQuote(db, "algebra", "polynomials", quote)).toBe(true);
+  expect(await isValidCourseQuote(db, "algebra", "other", quote)).toBe(false);
 });

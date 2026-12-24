@@ -6,7 +6,7 @@ import defaults from "../../policy.json";
 import { validatePolicy, validatePolicyPatch } from "../../scripts/admin-policy";
 import { TrackedD1 } from "../../src/db";
 import { admitRunAtomic } from "../../src/quotas/admit";
-import { finalizeRunAtomic } from "../../src/quotas/finalize";
+import { didFinalizeRunAtomically } from "../../src/quotas/finalize";
 import { loadPolicy } from "../../src/quotas/policy";
 import { SqliteD1Shim } from "../support/d1";
 
@@ -99,7 +99,7 @@ test("the selected tier uses its high route and settles at its original tariff a
   });
 
   delete policy.routes;
-  await finalizeRunAtomic(db, {
+  await didFinalizeRunAtomically(db, {
     runId: routed.runId,
     nowMs: now + 1,
     finalStatus: "incomplete",

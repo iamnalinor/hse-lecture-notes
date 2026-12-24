@@ -17,10 +17,14 @@ export type RunningRunMatch = {
   bindings: (number | string)[];
 };
 
-export function runningRunMatch(runId: string, expiring: boolean, nowMs: number): RunningRunMatch {
+export function runningRunMatch(
+  runId: string,
+  isExpiring: boolean,
+  nowMs: number,
+): RunningRunMatch {
   return {
-    condition: `id = ? AND status = 'running'${expiring ? " AND expires_at < ?" : ""}`,
-    bindings: expiring ? [runId, nowMs] : [runId],
+    condition: `id = ? AND status = 'running'${isExpiring ? " AND expires_at < ?" : ""}`,
+    bindings: isExpiring ? [runId, nowMs] : [runId],
   };
 }
 
@@ -229,19 +233,14 @@ export function addActualCostStatement(
   db: TrackedD1,
   match: RunningRunMatch,
   actualCostMicros: number,
-  mightBeEmptyError: boolean,
+  canBeEmptyError: boolean,
   uncertainFloor: number,
 ): D1PreparedStatement {
   return db
     .prepare(`UPDATE usage_runs SET actual_cost_micros = MAX(?,
       actual_cost_micros + CASE WHEN ? AND actual_cost_micros = 0 THEN 0 ELSE ? END)
       WHERE ${match.condition}`)
-    .bind(
-      Math.ceil(actualCostMicros),
-      mightBeEmptyError ? 1 : 0,
-      uncertainFloor,
-      ...match.bindings,
-    );
+    .bind(Math.ceil(actualCostMicros), canBeEmptyError ? 1 : 0, uncertainFloor, ...match.bindings);
 }
 
 /** The last write of the finalizer: moves the run out of `running`; `changes === 1` means this call won. */
@@ -480,8 +479,8 @@ export function identityQuotaGuard(
   const bindings: (number | string)[] = [];
   for (const [column, value] of identifiers) {
     const identity = windowIdentity(column, value);
-    const separateBuckets = column === "browser_id" || column === "telegram_id";
-    const bucketFilter = separateBuckets ? "AND quota_bucket = ?" : "";
+    const hasSeparateBuckets = column === "browser_id" || column === "telegram_id";
+    const bucketFilter = hasSeparateBuckets ? "AND quota_bucket = ?" : "";
     clauses.push(
       `NOT EXISTS (SELECT 1 FROM usage_runs WHERE ${column} = ? AND status = 'running' AND expires_at >= ?)`,
       `(SELECT COUNT(*) FROM usage_runs WHERE ${identity} AND created_at >= ?) < ?`,
@@ -494,7 +493,7 @@ export function identityQuotaGuard(
       nowMs - 60_000,
       rateLimitPerMinute,
       value,
-      ...(separateBuckets ? [bucket] : []),
+      ...(hasSeparateBuckets ? [bucket] : []),
       nowMs - DAY_MS,
       dailyLimit,
     );

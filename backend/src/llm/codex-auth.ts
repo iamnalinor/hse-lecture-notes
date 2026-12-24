@@ -3,7 +3,7 @@ import type { TrackedD1 } from "../db";
 import type { Env, FetchLike } from "../types";
 
 import { decodeJwtUnverified, decryptJsonAesGcm, encryptJsonAesGcm, randomToken } from "../crypto";
-import { sendOwnerAlert } from "../ops/telegram-alerts";
+import { didSendOwnerAlert } from "../ops/telegram-alerts";
 import {
   acquireRefreshLease,
   type CodexCredentialsRow,
@@ -94,13 +94,13 @@ export async function getValidCodexCredentials(
     row.encrypted_payload,
   );
 
-  const needsRefresh =
+  const shouldRefresh =
     options.forceRefresh ||
     creds.accessToken === "" ||
     creds.accountId === "" ||
     creds.expiresAt <= now() + REFRESH_SKEW_MS;
 
-  if (!needsRefresh) {
+  if (!shouldRefresh) {
     return creds;
   }
 
@@ -132,9 +132,9 @@ async function refreshWithLease(
     nowMs: startNow,
   });
 
-  const acquired = (acquireRes.meta?.changes ?? 0) === 1;
+  const hasAcquired = (acquireRes.meta?.changes ?? 0) === 1;
 
-  if (!acquired) {
+  if (!hasAcquired) {
     // Another worker/DO holds the refresh lease: wait for version bump
     const deadline = now() + WAIT_FOR_LEASE_MAX_MS;
     while (now() < deadline) {
@@ -211,7 +211,7 @@ async function refreshWithLease(
         if (marked.meta.changes === 0) {
           throw new CodexAuthError("oauth_unavailable", "Refresh lease expired");
         }
-        await sendOwnerAlert(
+        await didSendOwnerAlert(
           env,
           db,
           "lastOauthErrorAt",

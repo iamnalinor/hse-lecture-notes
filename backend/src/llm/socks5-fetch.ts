@@ -124,7 +124,7 @@ export async function fetchViaProxy(
     void rawSocket.close().catch(() => {});
   };
 
-  let requestStarted = false;
+  let hasRequestStarted = false;
   try {
     const rawWriter = rawSocket.writable.getWriter();
     const rawReader = rawSocket.readable.getReader();
@@ -142,7 +142,7 @@ export async function fetchViaProxy(
 
     const request = await encodeHttpRequest(targetUrl, method, init);
 
-    requestStarted = true;
+    hasRequestStarted = true;
     await writeAppData(request.head);
     if (request.body.length > 0) {
       await writeAppData(request.body);
@@ -150,8 +150,8 @@ export async function fetchViaProxy(
 
     const { status, statusText, headers, isChunked, contentLength } = await readResponseHead(appBr);
 
-    const noBody = method === "HEAD" || status === 204 || status === 205 || status === 304;
-    if (noBody) {
+    const hasNoBody = method === "HEAD" || status === 204 || status === 205 || status === 304;
+    if (hasNoBody) {
       closeActive();
       return new Response(null, { status, statusText, headers });
     }
@@ -164,7 +164,7 @@ export async function fetchViaProxy(
   } catch (error) {
     closeActive();
     if (
-      !requestStarted &&
+      !hasRequestStarted &&
       !Boolean(init.signal?.aborted) &&
       !(error instanceof ProxyConnectError)
     ) {

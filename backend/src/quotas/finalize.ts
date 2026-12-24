@@ -18,7 +18,10 @@ Transitions a `running` run into its single terminal state.
 Guarded by `WHERE id = ? AND status = 'running'` so concurrent stop/done/error/sweep
 can NEVER double-charge `budget_hourly` or double-release `budget_reserves`.
 */
-export async function finalizeRunAtomic(db: TrackedD1, input: FinalizeRunInput): Promise<boolean> {
+export async function didFinalizeRunAtomically(
+  db: TrackedD1,
+  input: FinalizeRunInput,
+): Promise<boolean> {
   const nowMs = input.nowMs ?? Date.now();
   const match = runningRunMatch(input.runId, input.errorCode === "run_expired", nowMs);
   const existing = await findRunningRun(db, match);
@@ -26,7 +29,7 @@ export async function finalizeRunAtomic(db: TrackedD1, input: FinalizeRunInput):
     return false;
   }
 
-  const mightBeEmptyError =
+  const canBeEmptyError =
     input.finalStatus === "error" &&
     input.errorCode !== "run_expired" &&
     input.actualCostMicros === 0 &&
@@ -46,7 +49,7 @@ export async function finalizeRunAtomic(db: TrackedD1, input: FinalizeRunInput):
   // Keep the run running until all accounting has been applied in this transaction.
   // A competing finalizer sees no running row; a failure rolls back the entire batch.
   const result = await db.batch([
-    addActualCostStatement(db, match, input.actualCostMicros, mightBeEmptyError, uncertainFloor),
+    addActualCostStatement(db, match, input.actualCostMicros, canBeEmptyError, uncertainFloor),
     finishAssistantMessageStatement(db, match, {
       status: input.messageStatus,
       contentTex: input.contentTex ?? null,
@@ -74,7 +77,7 @@ export async function finalizeExpiredRuns(
 ): Promise<number> {
   let swept = 0;
   for (const row of expired) {
-    const ok = await finalizeRunAtomic(db, {
+    const isOk = await didFinalizeRunAtomically(db, {
       runId: row.id,
       finalStatus: "error",
       messageStatus: "incomplete",
@@ -85,7 +88,7 @@ export async function finalizeExpiredRuns(
       isCostUncertain: true,
       nowMs,
     });
-    if (ok) {
+    if (isOk) {
       swept += 1;
     }
   }

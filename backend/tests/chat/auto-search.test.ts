@@ -51,7 +51,7 @@ afterEach(() => {
 });
 
 async function run(
-  autoSearch: boolean,
+  isAutoSearch: boolean,
   question = "Что такое формула Эйлера?",
   {
     quote = null,
@@ -60,7 +60,7 @@ async function run(
 ) {
   const shim = new SqliteD1Shim();
   const db = new TrackedD1(shim.asD1());
-  const policy = { ...structuredClone(defaults), ...limits, autoSearch };
+  const policy = { ...structuredClone(defaults), ...limits, autoSearch: isAutoSearch };
   const env = { DB: shim.asD1(), LLM_PROVIDER: "openai" } as Env;
   const admit = await admitRunAtomic(db, policy, {
     env,
@@ -234,9 +234,9 @@ test("a search that would not fit the replayed question is left out", async () =
 
 test("when the snapshot cannot be stored, the model does not see the search either", async () => {
   // Admission writes the snapshot too: fail only the write that follows the search.
-  let searched = false;
+  let hasSearched = false;
   spyOn(AgentToolRunner.prototype, "execute").mockImplementation(async () => {
-    searched = true;
+    hasSearched = true;
     return searchResult;
   });
   const prepare = TrackedD1.prototype.prepare;
@@ -244,7 +244,7 @@ test("when the snapshot cannot be stored, the model does not see the search eith
     this: TrackedD1,
     sql: string,
   ) {
-    if (searched && sql.includes("SET prompt_context_json")) {
+    if (hasSearched && sql.includes("SET prompt_context_json")) {
       throw new Error("D1 unavailable");
     }
     return prepare.call(this, sql);
@@ -259,9 +259,9 @@ test("when the snapshot cannot be stored, the model does not see the search eith
 });
 
 test("when the snapshot write changes no row, the model does not see the search either", async () => {
-  let searched = false;
+  let hasSearched = false;
   spyOn(AgentToolRunner.prototype, "execute").mockImplementation(async () => {
-    searched = true;
+    hasSearched = true;
     return searchResult;
   });
   const prepare = TrackedD1.prototype.prepare;
@@ -272,7 +272,7 @@ test("when the snapshot write changes no row, the model does not see the search 
     // The run is no longer admitted by the time of the write: the UPDATE matches nothing.
     return prepare.call(
       this,
-      searched && sql.includes("SET prompt_context_json") ? `${sql} AND 0` : sql,
+      hasSearched && sql.includes("SET prompt_context_json") ? `${sql} AND 0` : sql,
     );
   });
   try {

@@ -2,7 +2,7 @@ import type { TrackedD1 } from "../db";
 import type { ServicePolicy } from "../types";
 import type { AdmitRunParams, QuotaEvaluation } from "./types";
 
-import { sendOwnerAlert } from "../ops/telegram-alerts";
+import { didSendOwnerAlert } from "../ops/telegram-alerts";
 
 /** Tells the owner about budget milestones seen by an admission decision (each alert is rate-limited). */
 export async function reportAdmissionAlerts(
@@ -19,7 +19,7 @@ export async function reportAdmissionAlerts(
         policy.budgets.weeklyGlobalUsdMicros) *
         100,
     );
-    await sendOwnerAlert(
+    await didSendOwnerAlert(
       env,
       db,
       "lastWeeklyWarnAt",
@@ -29,7 +29,7 @@ export async function reportAdmissionAlerts(
   }
 
   if (evalRes.block?.code === "global_budget_exceeded") {
-    await sendOwnerAlert(
+    await didSendOwnerAlert(
       env,
       db,
       "lastWeeklyExceededAt",
@@ -37,7 +37,7 @@ export async function reportAdmissionAlerts(
       nowMs,
     );
   } else if (evalRes.block?.code === "guest_budget_exceeded") {
-    await sendOwnerAlert(
+    await didSendOwnerAlert(
       env,
       db,
       "lastGuestExceededAt",

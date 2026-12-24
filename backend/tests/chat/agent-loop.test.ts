@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import type { ChatStreamFrame, LlmProvider } from "../../src/types";
 
 import { executeAgentRun } from "../../src/chat/agent-loop";
-import { validateAssistantQuote } from "../../src/chat/quote-validation";
+import { isValidAssistantQuote } from "../../src/chat/quote-validation";
 import { TrackedD1 } from "../../src/db";
 import { admitRunAtomic } from "../../src/quotas/admit";
 import { readBudgetSnapshot } from "../../src/quotas/budget-repo";
@@ -202,11 +202,11 @@ test.each([true, false])(
       tex: "По Теореме 1 всё",
       label: "Ответ ассистента",
     };
-    expect(await validateAssistantQuote(db, adm.threadId, reply, "br_loop")).toBe(true);
-    expect(await validateAssistantQuote(db, adm.threadId, reply, "other")).toBe(false);
-    expect(await validateAssistantQuote(db, "other", reply, "br_loop")).toBe(false);
+    expect(await isValidAssistantQuote(db, adm.threadId, reply, "br_loop")).toBe(true);
+    expect(await isValidAssistantQuote(db, adm.threadId, reply, "other")).toBe(false);
+    expect(await isValidAssistantQuote(db, "other", reply, "br_loop")).toBe(false);
     expect(
-      await validateAssistantQuote(
+      await isValidAssistantQuote(
         db,
         adm.threadId,
         { ...reply, tex: "выдуманная цитата" },
@@ -214,7 +214,7 @@ test.each([true, false])(
       ),
     ).toBe(false);
     expect(
-      await validateAssistantQuote(
+      await isValidAssistantQuote(
         db,
         adm.threadId,
         { ...reply, messageId: adm.userMessageId },
@@ -243,7 +243,7 @@ test.each([true, false])(
         .bind("_пример_ **кода**: `a * b * c`", adm.assistantMessageId),
     );
     expect(
-      await validateAssistantQuote(
+      await isValidAssistantQuote(
         db,
         adm.threadId,
         { ...reply, tex: "пример кода: a * b * c" },
@@ -257,10 +257,10 @@ test.each([true, false])(
         .bind("Формула \\(x+1\\) и код `\\(y\\)`", adm.assistantMessageId),
     );
     expect(
-      await validateAssistantQuote(db, adm.threadId, { ...reply, tex: "Формула $x+1$" }, "br_loop"),
+      await isValidAssistantQuote(db, adm.threadId, { ...reply, tex: "Формула $x+1$" }, "br_loop"),
     ).toBe(true);
     expect(
-      await validateAssistantQuote(db, adm.threadId, { ...reply, tex: "код $y$" }, "br_loop"),
+      await isValidAssistantQuote(db, adm.threadId, { ...reply, tex: "код $y$" }, "br_loop"),
     ).toBe(false);
     const snap = await readBudgetSnapshot(db, now);
     expect(snap.globalReserved).toBe(0);

@@ -75,8 +75,8 @@ function readFunctionCall(item: Raw, out: ParsedOutput, ids: Set<string>): void 
   });
 }
 
-function readMessage(item: Raw, out: ParsedOutput, strict: boolean): void {
-  if (strict && item.role !== "assistant") {
+function readMessage(item: Raw, out: ParsedOutput, isStrict: boolean): void {
+  if (isStrict && item.role !== "assistant") {
     out.violations.push("invalid_output_role");
     return;
   }
@@ -117,7 +117,7 @@ function readMessage(item: Raw, out: ParsedOutput, strict: boolean): void {
 }
 
 /** Validates the final output items of a response and extracts the answer text, calls and refusal. */
-export function parseOutput(rawItems: Raw[], strict: boolean): ParsedOutput {
+export function parseOutput(rawItems: Raw[], isStrict: boolean): ParsedOutput {
   const out: ParsedOutput = {
     outputItems: [],
     functionCalls: [],
@@ -132,7 +132,7 @@ export function parseOutput(rawItems: Raw[], strict: boolean): ParsedOutput {
     } else if (item.type === "function_call") {
       readFunctionCall(item, out, ids);
     } else if (item.type === "message") {
-      readMessage(item, out, strict);
+      readMessage(item, out, isStrict);
     } else {
       out.violations.push("unknown_output_item");
     }

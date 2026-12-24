@@ -164,13 +164,14 @@ export async function readSendRequest(
   const clientRequestId = frame.clientRequestId.trim();
   const rawQuote = frame.quote ?? null;
   const retryAssistantMessageId = frame.retryAssistantMessageId?.trim() || null;
-  const assistantQuote = !isNonEmpty(retryAssistantMessageId) && rawQuote?.messageId !== undefined;
-  if (assistantQuote && (isNonEmpty(rawQuote.blockId) || isNonEmpty(rawQuote.sectionId))) {
+  const isAssistantQuote =
+    !isNonEmpty(retryAssistantMessageId) && rawQuote?.messageId !== undefined;
+  if (isAssistantQuote && (isNonEmpty(rawQuote.blockId) || isNonEmpty(rawQuote.sectionId))) {
     return {
       response: messageError(400, "invalid_quote", "Фрагмент не найден в ответе этого диалога"),
     };
   }
-  const quote = assistantQuote
+  const quote = isAssistantQuote
     ? { messageId: rawQuote.messageId, label: "Ответ ассистента", tex: rawQuote.tex }
     : rawQuote;
   const payloadHash = await hashPayload(frame, {
@@ -194,7 +195,7 @@ export async function readSendRequest(
       clientRequestId,
       rawQuote,
       retryAssistantMessageId,
-      assistantQuote,
+      assistantQuote: isAssistantQuote,
       quote,
       payloadHash,
     },

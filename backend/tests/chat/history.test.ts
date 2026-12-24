@@ -93,7 +93,7 @@ test("preparation freezes context and preserves original snapshot on retry", asy
 
 test("replays compatible reasoning and full tool pairs, falls back whole exchange on model change", async () => {
   const { admitRunAtomic } = await import("../../src/quotas/admit");
-  const { finalizeRunAtomic } = await import("../../src/quotas/finalize");
+  const { didFinalizeRunAtomically } = await import("../../src/quotas/finalize");
   const { default: defaults } = await import("../../policy.json");
   const shim = new SqliteD1Shim(),
     db = new TrackedD1(shim.asD1());
@@ -129,7 +129,7 @@ test("replays compatible reasoning and full tool pairs, falls back whole exchang
     { type: "function_call_output", call_id: "c", output: "{}" },
     message("assistant", "answer"),
   ];
-  await finalizeRunAtomic(db, {
+  await didFinalizeRunAtomically(db, {
     runId: first.runId,
     finalStatus: "done",
     messageStatus: "done",

@@ -190,13 +190,13 @@ test("OpenAI keeps the raw error out of the message but records a redacted diagn
 
 test("OpenAI reads only the start of an error body that never ends", async () => {
   const { LlmUpstreamError } = await import("../../src/llm/responses-stream");
-  let cancelled = false;
+  let wasCancelled = false;
   const endless = new ReadableStream<Uint8Array>({
     start(controller) {
       controller.enqueue(new TextEncoder().encode(`${"x".repeat(3000)} fake-key`));
     },
     cancel() {
-      cancelled = true;
+      wasCancelled = true;
     },
   });
   const provider = new OpenAIResponsesProvider(
@@ -221,5 +221,5 @@ test("OpenAI reads only the start of an error body that never ends", async () =>
   expect(error).toBeInstanceOf(LlmUpstreamError);
   const body = (error as InstanceType<typeof LlmUpstreamError>).diagnostics?.body ?? "";
   expect(body).toHaveLength(1000);
-  expect(cancelled).toBe(true);
+  expect(wasCancelled).toBe(true);
 });

@@ -14,7 +14,7 @@ import {
   savePromptContextStatement,
   selectMaxSeqStatement,
   selectThreadStatement,
-  threadBelongsTo,
+  isThreadOwnedBy,
   threadContextGuard,
   threadOwnerGuard,
   type ThreadRow,
@@ -264,7 +264,7 @@ async function replayDuplicate(
 
   // Verify current caller actually owns the duplicate's thread
   const thread = await readThread(db, run.thread_id);
-  if (!threadBelongsTo(thread, owner) || run.payload_hash !== params.payloadHash) {
+  if (!isThreadOwnedBy(thread, owner) || run.payload_hash !== params.payloadHash) {
     return {
       kind: "conflict",
       message: "clientRequestId reused with different payload or thread",
@@ -308,7 +308,7 @@ async function loadThreadState(
     selectMaxSeqStatement(db, params.threadId),
   ]);
   const thread = threadRes?.results[0] as ThreadRow | undefined;
-  if (!threadBelongsTo(thread, owner)) {
+  if (!isThreadOwnedBy(thread, owner)) {
     return { stop: { kind: "not_found", message: "Thread not found or not owned by user" } };
   }
   return {
@@ -410,13 +410,13 @@ async function routeWithContext(
   };
 
   let evalRes = initial;
-  let contextLimited = thread.contextLimited;
+  let isContextLimited = thread.contextLimited;
   let preparedContext = await prepare(evalRes.bucket);
   if (isStaleContext(thread, preparedContext)) {
     return { stop: { kind: "reevaluate" } };
   }
-  if (!contextLimited && preparedContext.history.limitReached) {
-    contextLimited = true;
+  if (!isContextLimited && preparedContext.history.limitReached) {
+    isContextLimited = true;
     const candidateBucket = evalRes.bucket;
     evalRes = possibleLow ?? (await evaluateLow());
     if (candidateBucket !== "low" && evalRes.block === null) {
@@ -430,7 +430,7 @@ async function routeWithContext(
   if (evalRes.block !== null) {
     return { stop: { kind: "blocked", block: evalRes.block, degraded: evalRes.degraded } };
   }
-  return { value: { evalRes, preparedContext, contextLimited } };
+  return { value: { evalRes, preparedContext, contextLimited: isContextLimited } };
 }
 
 /** Columns an admission counts the identity on: browser always; IP and fingerprint for guests, account otherwise. */

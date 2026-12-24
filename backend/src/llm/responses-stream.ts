@@ -35,7 +35,7 @@ async function readEvents(
 ): Promise<{ transportFailed: boolean }> {
   const decoder = new TextDecoder();
   let buffer = "";
-  let transportFailed = false;
+  let hasTransportFailed = false;
   while (!acc.terminal && !acc.truncated) {
     let next: ReadableStreamReadResult<Uint8Array>;
     try {
@@ -44,7 +44,7 @@ async function readEvents(
       if (!acc.sawEvent) {
         throw new ResponseEofError("before_event");
       }
-      transportFailed = true;
+      hasTransportFailed = true;
       break;
     }
     if (next.done) {
@@ -76,7 +76,7 @@ async function readEvents(
       }
     }
   }
-  return { transportFailed };
+  return { transportFailed: hasTransportFailed };
 }
 
 /** Item-aware SSE gate; full terminal output is validated independently of deltas. */
@@ -89,18 +89,18 @@ export async function parseResponsesSseStream(
   options: { enforceProtocol?: boolean; hideText?: boolean } = {},
 ): Promise<LlmRoundResult> {
   const reader = body.getReader();
-  const strict = options.enforceProtocol ?? false;
+  const isStrict = options.enforceProtocol ?? false;
   const acc = new SseEventAccumulator({
     maxResponseChars,
     onDelta,
     onTruncateAbort,
-    strict,
+    strict: isStrict,
     hideText: options.hideText ?? false,
   });
 
-  let transportFailed: boolean;
+  let hasTransportFailed: boolean;
   try {
-    ({ transportFailed } = await readEvents(reader, acc));
+    ({ transportFailed: hasTransportFailed } = await readEvents(reader, acc));
   } finally {
     await reader.cancel().catch(() => {});
   }
@@ -108,7 +108,7 @@ export async function parseResponsesSseStream(
     throw new ResponseEofError("before_event");
   }
 
-  const parsed = parseOutput(acc.finalOutput ?? acc.doneItems, strict);
+  const parsed = parseOutput(acc.finalOutput ?? acc.doneItems, isStrict);
   acc.violations.push(...parsed.violations);
   if (parsed.text.length > maxResponseChars) {
     acc.truncated = true;
@@ -123,7 +123,7 @@ export async function parseResponsesSseStream(
     text = parsed.refusal.slice(0, maxResponseChars);
   }
   return {
-    completed: acc.completed && !acc.truncated && !transportFailed,
+    completed: acc.completed && !acc.truncated && !hasTransportFailed,
     status: acc.truncated ? "truncated" : acc.status,
     text,
     truncated: acc.truncated,

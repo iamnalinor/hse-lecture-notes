@@ -53,7 +53,7 @@ export async function hmacSignBase64Url(secret: string, data: string): Promise<s
   return bytesToBase64Url(new Uint8Array(sig));
 }
 
-export async function hmacVerifyBase64Url(
+export async function isValidHmacBase64Url(
   secret: string,
   data: string,
   signatureBase64Url: string,
@@ -106,8 +106,8 @@ export async function verifyBrowserToken(
   if (!isBrowserId(browserId) || sig.length < 16) {
     return null;
   }
-  const ok = await hmacVerifyBase64Url(secret, browserId, sig);
-  if (!ok) {
+  const isOk = await isValidHmacBase64Url(secret, browserId, sig);
+  if (!isOk) {
     return null;
   }
   return { browserId, browserToken: token };
@@ -143,8 +143,8 @@ export async function verifyHs256Jwt<T extends { exp?: number }>(
     if (header.alg !== "HS256") {
       return null;
     }
-    const ok = await hmacVerifyBase64Url(secret, `${headerB64}.${payloadB64}`, sigB64);
-    if (!ok) {
+    const isOk = await isValidHmacBase64Url(secret, `${headerB64}.${payloadB64}`, sigB64);
+    if (!isOk) {
       return null;
     }
     const payload = JSON.parse(decoder.decode(base64UrlToBytes(payloadB64))) as T;
@@ -259,13 +259,13 @@ export async function verifyRs256JwtWithJwks<T extends Record<string, unknown>>(
         false,
         ["verify"],
       );
-      const valid = await crypto.subtle.verify(
+      const isValid = await crypto.subtle.verify(
         "RSASSA-PKCS1-v1_5",
         key,
         parsed.signature,
         encoder.encode(parsed.signingInput),
       );
-      if (valid) {
+      if (isValid) {
         return parsed.payload;
       }
     } catch {

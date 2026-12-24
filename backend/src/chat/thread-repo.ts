@@ -59,7 +59,7 @@ export function readThread(db: TrackedD1, threadId: string): Promise<null | Thre
 }
 
 /** A thread belongs to the guest browser that created it, or to the signed-in account. */
-export function threadBelongsTo(
+export function isThreadOwnedBy(
   thread: null | ThreadRow | undefined,
   owner: { isGuest: boolean; browserId: string; telegramId: null | number },
 ): thread is ThreadRow {
@@ -98,13 +98,13 @@ export function readOwnedFinishedAssistantText(
   threadId: string,
   owner: { browserId: string } | { telegramId: number },
 ): Promise<null | { content_tex: string }> {
-  const byAccount = "telegramId" in owner;
+  const isByAccount = "telegramId" in owner;
   return db.first<{ content_tex: string }>(
     db
       .prepare(`SELECT m.content_tex FROM chat_messages m JOIN chat_threads t ON t.id = m.thread_id
       WHERE m.id = ? AND t.id = ? AND m.role = 'assistant' AND m.status IN ('done','stopped','incomplete')
-      AND ${byAccount ? "t.telegram_id = ?" : "t.telegram_id IS NULL AND t.browser_id = ?"}`)
-      .bind(messageId, threadId, byAccount ? owner.telegramId : owner.browserId),
+      AND ${isByAccount ? "t.telegram_id = ?" : "t.telegram_id IS NULL AND t.browser_id = ?"}`)
+      .bind(messageId, threadId, isByAccount ? owner.telegramId : owner.browserId),
   );
 }
 
@@ -256,13 +256,13 @@ export function claimGuestThreadsStatement(
 
 /** The caller owns the thread. A new thread needs no check. */
 export function threadOwnerGuard(
-  creatingThread: boolean,
+  isCreatingThread: boolean,
   isGuest: boolean,
   threadId: string,
   browserId: string,
   telegramId: null | number,
 ): SqlGuard {
-  if (creatingThread) {
+  if (isCreatingThread) {
     return { sql: "1", bindings: [] };
   }
   return {
@@ -275,12 +275,12 @@ export function threadOwnerGuard(
 
 /** The thread has the history revision and last message the prompt context was built from. */
 export function threadContextGuard(
-  creatingThread: boolean,
+  isCreatingThread: boolean,
   threadId: string,
   expectedContextRevision: number,
   expectedMaxSeq: number,
 ): SqlGuard {
-  if (creatingThread) {
+  if (isCreatingThread) {
     return { sql: "1", bindings: [] };
   }
   return {
@@ -469,7 +469,7 @@ export function touchThreadOnFinishStatement(
 // ---------------------------------------------------------------------------
 
 /** Publish a model topic only while the owning run is still active. */
-export async function persistRunTopic(
+export async function didPersistRunTopic(
   db: TrackedD1,
   runId: string,
   title: string,

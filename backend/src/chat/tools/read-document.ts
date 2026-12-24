@@ -58,15 +58,15 @@ function dropDuplicateSectionAggregates(blocks: DocumentBlockRow[]): DocumentBlo
 }
 
 const compactBlock = (b: DocumentBlockRow) => {
-  const truncated = b.statement_tex.length > COMPACT_STATEMENT_LIMIT;
+  const isTruncated = b.statement_tex.length > COMPACT_STATEMENT_LIMIT;
   return {
     anchor_id: b.anchor_id,
     block_kind: b.block_kind,
     title: b.title,
-    statement_tex: truncated
+    statement_tex: isTruncated
       ? `${b.statement_tex.slice(0, COMPACT_STATEMENT_LIMIT - 1).trimEnd()}…`
       : b.statement_tex,
-    ...(truncated ? { truncated: true } : {}),
+    ...(isTruncated ? { truncated: true } : {}),
   };
 };
 
@@ -77,7 +77,7 @@ const tocHint = (course: string, docId: string) =>
   `Это оглавление, а не текст: документ целиком не помещается в один ответ. Раздел целиком: read_document с section_id. Один блок полностью, с доказательством: read_block с id «/${course}/${docId}#метка».`;
 
 /** Adds `item` to `list` when `result` still fits in `budget`; otherwise leaves both as they were. */
-function pushIfFits<T>(result: object, list: T[], item: T, budget: number): boolean {
+function didPushIfFits<T>(result: object, list: T[], item: T, budget: number): boolean {
   list.push(item);
   if (JSON.stringify(result).length <= budget) {
     return true;
@@ -117,11 +117,14 @@ function tableOfContents(
     more_omitted: 0,
   };
   for (const section of sections) {
-    if (pushIfFits(result, result.sections, section, budget)) {
+    if (didPushIfFits(result, result.sections, section, budget)) {
       continue;
     }
     const omitted = { id: section.id, title: section.title };
-    if (result.more_omitted > 0 || !pushIfFits(result, result.omitted_sections, omitted, budget)) {
+    if (
+      result.more_omitted > 0 ||
+      !didPushIfFits(result, result.omitted_sections, omitted, budget)
+    ) {
       result.more_omitted += 1;
     }
   }
@@ -143,11 +146,11 @@ function sectionInParts(header: object, blocks: DocumentBlockRow[], budget: numb
   };
   for (const b of blocks) {
     const isOmitting = result.omitted.length > 0 || result.more_omitted > 0;
-    if (!isOmitting && pushIfFits(result, result.blocks, compactBlock(b), budget)) {
+    if (!isOmitting && didPushIfFits(result, result.blocks, compactBlock(b), budget)) {
       continue;
     }
     const omitted = { anchor_id: b.anchor_id, block_kind: b.block_kind, title: b.title };
-    if (result.more_omitted > 0 || !pushIfFits(result, result.omitted, omitted, budget)) {
+    if (result.more_omitted > 0 || !didPushIfFits(result, result.omitted, omitted, budget)) {
       result.more_omitted += 1;
     }
   }

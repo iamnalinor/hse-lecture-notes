@@ -17,7 +17,7 @@ async function run(
   output: unknown[],
   extra: unknown[] = [],
   status = "completed",
-  hideText = false,
+  shouldHideText = false,
 ) {
   const events = [
     {
@@ -54,7 +54,7 @@ async function run(
     (d) => seen.push(d),
     undefined,
     "openai",
-    { enforceProtocol: true, hideText },
+    { enforceProtocol: true, hideText: shouldHideText },
   );
   return { result, seen: seen.join("") };
 }

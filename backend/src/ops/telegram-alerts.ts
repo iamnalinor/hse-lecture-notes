@@ -26,7 +26,7 @@ function deliveryWindow(alert: Alert, nowMs: number) {
     : { key: alert.key, cutoff: alert.lastSuccessMs, marker: alert.failureMs };
 }
 
-export async function sendOwnerAlert(
+export async function didSendOwnerAlert(
   env: AlertEnv,
   db: TrackedD1,
   alert: Alert,
@@ -53,11 +53,11 @@ export async function sendOwnerAlert(
   if (claim.meta.changes !== 1) {
     return false;
   }
-  const delivered = await hasDelivered(env, { alert, message, fetchImpl });
-  if (delivered) {
+  const wasDelivered = await hasDelivered(env, { alert, message, fetchImpl });
+  if (wasDelivered) {
     await markAlertSent(db, { leasePath, leaseUntil, sentPath, marker, nowMs });
   }
-  return delivered;
+  return wasDelivered;
 }
 
 async function hasDelivered(

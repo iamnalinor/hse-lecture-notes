@@ -10,7 +10,7 @@ import { mintBrowserToken, signHs256Jwt } from "../../src/crypto";
 import { TrackedD1 } from "../../src/db";
 import { admitRunAtomic } from "../../src/quotas/admit";
 import { evaluateQuotasAndBudgets } from "../../src/quotas/evaluate";
-import { finalizeRunAtomic } from "../../src/quotas/finalize";
+import { didFinalizeRunAtomically } from "../../src/quotas/finalize";
 import { loadPolicy } from "../../src/quotas/policy";
 import { SqliteD1Shim } from "../support/d1";
 import { fakeRateLimits } from "../support/rate-limit";
@@ -96,7 +96,7 @@ test("extended has independent configurable high and low allowances", async () =
     }
     expect(result.bucket).toBe(i < 2 ? "high" : "low");
     expect(result.degraded.active).toBe(i >= 2);
-    await finalizeRunAtomic(db, {
+    await didFinalizeRunAtomically(db, {
       runId: result.runId,
       nowMs: now + i * 2000 + 1,
       finalStatus: "done",
@@ -196,7 +196,7 @@ test("a guest over the limit is told when the window really drops below it, not 
     if (result.kind !== "admitted") {
       throw new Error(`Unexpected ${result.kind}`);
     }
-    await finalizeRunAtomic(db, {
+    await didFinalizeRunAtomically(db, {
       runId: result.runId,
       nowMs: at + 1,
       finalStatus: "done",
@@ -275,7 +275,7 @@ test("serves a configured priority bucket only to eligible accounts and then use
   if (first.kind !== "admitted") {
     throw new Error("Expected priority admission");
   }
-  await finalizeRunAtomic(db, {
+  await didFinalizeRunAtomically(db, {
     runId: first.runId,
     nowMs: now + 1,
     finalStatus: "stopped",

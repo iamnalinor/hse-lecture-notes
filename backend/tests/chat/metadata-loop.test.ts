@@ -30,10 +30,10 @@ const suggest = (suggestion = "Объясни подробнее") => ({
 const round = (
   text: string,
   calls: LlmRoundResult["functionCalls"] = [],
-  completed = true,
+  isCompleted = true,
 ): LlmRoundResult => ({
-  completed,
-  status: completed ? "completed" : "incomplete",
+  completed: isCompleted,
+  status: isCompleted ? "completed" : "incomplete",
   text,
   truncated: false,
   outputItems: [
@@ -373,11 +373,11 @@ test("an early suggestion never leaks into an incomplete turn", async () => {
 });
 
 test("a hung tool settles once at the deadline or on explicit stop and ignores late results", async () => {
-  for (const manual of [false, true]) {
+  for (const isManual of [false, true]) {
     const stop = new AbortController();
     const late = Promise.withResolvers<Awaited<ReturnType<AgentToolRunner["execute"]>>>();
     const tool = spyOn(AgentToolRunner.prototype, "execute").mockImplementation(() => {
-      if (manual) {
+      if (isManual) {
         stop.abort("user_stop");
       }
       return late.promise;
@@ -392,7 +392,7 @@ test("a hung tool settles once at the deadline or on explicit stop and ignores l
         { stop },
       );
       expect(state.message).toMatchObject({
-        status: manual ? "stopped" : "incomplete",
+        status: isManual ? "stopped" : "incomplete",
         content_tex: "Часть ответа",
       });
       const done = state.frames.filter((f) => f.type === "done");

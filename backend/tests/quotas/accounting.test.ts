@@ -8,7 +8,11 @@ import { admitRunAtomic } from "../../src/quotas/admit";
 import { readBudgetSnapshot } from "../../src/quotas/budget-repo";
 import { checkpointRound } from "../../src/quotas/checkpoint";
 import { evaluateQuotasAndBudgets } from "../../src/quotas/evaluate";
-import { finalizeRunAtomic, readRunAfterExpiry, sweepExpiredRuns } from "../../src/quotas/finalize";
+import {
+  didFinalizeRunAtomically,
+  readRunAfterExpiry,
+  sweepExpiredRuns,
+} from "../../src/quotas/finalize";
 import { loadPolicy } from "../../src/quotas/policy";
 import { SqliteD1Shim } from "../support/d1";
 import { makeTestEnv } from "../support/env";
@@ -41,8 +45,8 @@ function fixture(globalLimit = 20_000, guestLimit = 20_000) {
       ...overrides,
     });
   }
-  function finish(runId: string) {
-    return finalizeRunAtomic(db, {
+  function didFinish(runId: string) {
+    return didFinalizeRunAtomically(db, {
       runId,
       nowMs: now,
       finalStatus: "done",
@@ -74,7 +78,7 @@ function fixture(globalLimit = 20_000, guestLimit = 20_000) {
       checkRateLimit: false,
     });
   }
-  return { shim, db, admit, finish, checkpoint, policy, checkQuota };
+  return { shim, db, admit, finish: didFinish, checkpoint, policy, checkQuota };
 }
 
 for (const limit of ["global", "guest"] as const) {
@@ -201,19 +205,19 @@ for (const code of ["auth_required", "rate_limited"] as const) {
         },
       });
     // Pause exactly at the first admission batch, after its optimistic reads.
-    let admissionPrepared = false;
-    let interleaved = false;
+    let isAdmissionPrepared = false;
+    let isInterleaved = false;
     const prepare = db.prepare.bind(db);
     spyOn(db, "prepare").mockImplementation((sql) => {
       if (sql.startsWith("INSERT INTO usage_runs")) {
-        admissionPrepared = true;
+        isAdmissionPrepared = true;
       }
       return prepare(sql);
     });
     const batch = db.batch.bind(db);
     spyOn(db, "batch").mockImplementation(async <T>(stmts: D1PreparedStatement[]) => {
-      if (admissionPrepared && !interleaved) {
-        interleaved = true;
+      if (isAdmissionPrepared && !isInterleaved) {
+        isInterleaved = true;
         const winner = await sharedIp("winner");
         if (winner.kind !== "admitted") {
           throw new Error("expected winning browser to be admitted");
@@ -382,10 +386,10 @@ for (const winner of ["completed", "extended"] as const) {
     }
     const at = now + initialPolicy.staleRunTimeoutMs + 1;
     const batch = db.batch.bind(db);
-    let interleaved = false;
+    let isInterleaved = false;
     spyOn(db, "batch").mockImplementation(async <T>(stmts: D1PreparedStatement[]) => {
-      if (!interleaved) {
-        interleaved = true;
+      if (!isInterleaved) {
+        isInterleaved = true;
         if (winner === "completed") {
           await finish(run.runId);
         } else {
@@ -397,7 +401,7 @@ for (const winner of ["completed", "extended"] as const) {
       return batch<T>(stmts);
     });
     const committed = await readRunAfterExpiry(db, { id: run.runId, actual_cost_micros: 0 }, at);
-    expect(interleaved).toBe(true);
+    expect(isInterleaved).toBe(true);
     if (winner === "completed") {
       expect(committed?.status).toBe("done");
       expect(await readBudgetSnapshot(db, at)).toMatchObject({
@@ -499,7 +503,7 @@ test("single-finalization CAS prevents double reserve release and double budget 
   expect(before.guestReserved).toBe(policy.budgets.reserveLowMicros);
 
   // Concurrent finalization attempts: only first wins
-  const ok1 = await finalizeRunAtomic(db, {
+  const isFirstOk = await didFinalizeRunAtomically(db, {
     runId: adm.runId,
     finalStatus: "done",
     messageStatus: "done",
@@ -508,7 +512,7 @@ test("single-finalization CAS prevents double reserve release and double budget 
     isCostUncertain: false,
     nowMs: ts + 2000,
   });
-  const ok2 = await finalizeRunAtomic(db, {
+  const isSecondOk = await didFinalizeRunAtomically(db, {
     runId: adm.runId,
     finalStatus: "stopped",
     messageStatus: "stopped",
@@ -518,8 +522,8 @@ test("single-finalization CAS prevents double reserve release and double budget 
     nowMs: ts + 2001,
   });
 
-  expect(ok1).toBe(true);
-  expect(ok2).toBe(false);
+  expect(isFirstOk).toBe(true);
+  expect(isSecondOk).toBe(false);
 
   const after = await readBudgetSnapshot(db, ts + 3000);
   expect(after.globalReserved).toBe(0);

@@ -1,11 +1,11 @@
 import type { TrackedD1 } from "../db";
 
 import {
-  beginArchive,
+  didBeginArchive,
   checkpointVerification,
   listThreadCandidates,
   readMessagePage,
-  saveThreadProgress,
+  didSaveThreadProgress,
   type ThreadCandidate,
 } from "./repo";
 import { readRunPage } from "./runs";
@@ -118,7 +118,7 @@ async function commitPage(batch: Batch, candidate: ThreadCandidate, cursor: Curs
   stats.archivesWritten++;
   stats.runsFound += runs.length;
   const runCount = cursor.runCount + runs.length;
-  const isSaved = await saveThreadProgress(db, candidate, {
+  const isSaved = await didSaveThreadProgress(db, candidate, {
     token,
     lastSeq,
     lastRunId,
@@ -133,7 +133,7 @@ async function commitPage(batch: Batch, candidate: ThreadCandidate, cursor: Curs
 async function archiveThread(batch: Batch, candidate: ThreadCandidate): Promise<void> {
   const { db, stats } = batch;
   const token = candidate.token ?? crypto.randomUUID();
-  if (candidate.token === null && !(await beginArchive(db, candidate, token))) {
+  if (candidate.token === null && !(await didBeginArchive(db, candidate, token))) {
     stats.threadsSkippedRace++;
     return;
   }

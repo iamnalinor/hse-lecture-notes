@@ -79,8 +79,8 @@ export class OpenAIResponsesProvider implements LlmProvider {
         "OPENAI_BASE_URL must be an HTTP(S) URL without credentials, query or fragment",
       );
     }
-    const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname);
-    if (parsed.protocol === "http:" && !loopback) {
+    const isLoopback = ["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname);
+    if (parsed.protocol === "http:" && !isLoopback) {
       throw new Error("OPENAI_BASE_URL must use HTTPS except for loopback hosts");
     }
     this.responsesUrl = `${parsed.href.replace(/\/+$/, "")}/responses`;
@@ -121,11 +121,11 @@ export class OpenAIResponsesProvider implements LlmProvider {
       });
       if (!response.ok) {
         const diagnostics = await readDiagnostics(response, this.apiKey);
-        const quota =
+        const isQuota =
           response.status === 429 && (diagnostics.body ?? "").includes("insufficient_quota");
         throw new LlmUpstreamError(
           response.status,
-          quota
+          isQuota
             ? "openai_insufficient_quota"
             : response.status === 429
               ? "openai_rate_limited"

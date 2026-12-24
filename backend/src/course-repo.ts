@@ -386,7 +386,7 @@ export async function listPreparationPages(
 }
 
 /** The course (and, when given, the document) exists in the synced materials. */
-export async function courseContextExists(
+export async function doesCourseContextExist(
   db: TrackedD1,
   course: string,
   docId: string,

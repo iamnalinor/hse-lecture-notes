@@ -94,7 +94,7 @@ export async function handleGetThread(
   const targetThreadId =
     requestedThreadId ?? (beforeUpdatedAt === null ? threads[0]?.id : null) ?? null;
   let thread: null | Record<string, unknown> = null;
-  let requestedThreadMissing = false;
+  let isRequestedThreadMissing = false;
 
   if (isNonEmpty(targetThreadId)) {
     // Verify ownership + fetch last 50 messages (WITHOUT agent_items_json) in 1 batch
@@ -116,7 +116,7 @@ export async function handleGetThread(
 
     if (thrRow === undefined) {
       if (isNonEmpty(requestedThreadId)) {
-        requestedThreadMissing = true;
+        isRequestedThreadMissing = true;
       }
     } else {
       const rows = msgRes?.results ?? [];
@@ -160,7 +160,7 @@ export async function handleGetThread(
       threads,
       hasMore: threadsRes.results.length > pageSize,
       thread,
-      requestedThreadMissing,
+      requestedThreadMissing: isRequestedThreadMissing,
     },
   };
 }

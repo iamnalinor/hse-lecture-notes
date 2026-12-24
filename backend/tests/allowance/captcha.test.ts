@@ -30,7 +30,7 @@ import {
 } from "../../src/crypto";
 import { TrackedD1 } from "../../src/db";
 import { normalizeIpAddress } from "../../src/http/ip-address";
-import { finalizeRunAtomic } from "../../src/quotas/finalize";
+import { didFinalizeRunAtomically } from "../../src/quotas/finalize";
 import { SqliteD1Shim } from "../support/d1";
 import { makeTestEnv } from "../support/env";
 import { fakeRateLimits } from "../support/rate-limit";
@@ -212,7 +212,7 @@ const finishRuns = async (fx: Fixture) => {
     fx.db.prepare("SELECT id FROM usage_runs WHERE status = 'running'"),
   );
   for (const { id } of running.results) {
-    await finalizeRunAtomic(fx.db, {
+    await didFinalizeRunAtomically(fx.db, {
       runId: id,
       nowMs: now + 1000,
       finalStatus: "done",

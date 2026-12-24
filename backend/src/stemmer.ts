@@ -26,24 +26,24 @@ const SOFT_SIGN = /ь$/;
 
 // Snowball defines R1/R2 on the whole word, so callers pass the full word.
 function findR2(rv: string): number {
-  let seenVowel = false;
+  let hasSeenVowel = false;
   let r1 = rv.length;
   for (let i = 0; i < rv.length; i += 1) {
     const isV = VOWELS.test(rv[i]!);
     if (isV) {
-      seenVowel = true;
-    } else if (seenVowel) {
+      hasSeenVowel = true;
+    } else if (hasSeenVowel) {
       r1 = i + 1;
       break;
     }
   }
-  seenVowel = false;
+  hasSeenVowel = false;
   let r2 = rv.length;
   for (let i = r1; i < rv.length; i += 1) {
     const isV = VOWELS.test(rv[i]!);
     if (isV) {
-      seenVowel = true;
-    } else if (seenVowel) {
+      hasSeenVowel = true;
+    } else if (hasSeenVowel) {
       r2 = i + 1;
       break;
     }

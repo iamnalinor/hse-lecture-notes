@@ -93,7 +93,7 @@ function hasOrderedWordCoverage(haystack: string, needle: string): boolean {
   return false;
 }
 
-function containsNormalized(haystack: string, needle: string): boolean {
+function doesContainNormalized(haystack: string, needle: string): boolean {
   if (needle === "") {
     return false;
   }
@@ -119,7 +119,7 @@ function containsNormalized(haystack: string, needle: string): boolean {
 }
 
 /** A quote of a previous assistant message must come from a finished message of the caller's own thread. */
-export async function validateAssistantQuote(
+export async function isValidAssistantQuote(
   db: TrackedD1,
   threadId: null | string,
   quote: QuotePayload,
@@ -155,7 +155,7 @@ export async function validateAssistantQuote(
 }
 
 /** A quote of course material must appear in the named block, or anywhere in the document body. */
-export async function validateQuoteAgainstCourse(
+export async function isValidCourseQuote(
   db: TrackedD1,
   course: string,
   docId: string,
@@ -170,7 +170,7 @@ export async function validateQuoteAgainstCourse(
     const block = await findBlockTextForQuote(db, course, docId, quote.blockId);
     if (block !== null && block.course === course && block.doc_id === docId) {
       const combined = `${block.title}\n${block.statement_tex}\n${block.proof_tex}`;
-      if (containsNormalized(combined, quote.tex)) {
+      if (doesContainNormalized(combined, quote.tex)) {
         return true;
       }
     }
@@ -181,5 +181,5 @@ export async function validateQuoteAgainstCourse(
   if (doc === null) {
     return false;
   }
-  return containsNormalized(doc.body_tex, quote.tex);
+  return doesContainNormalized(doc.body_tex, quote.tex);
 }

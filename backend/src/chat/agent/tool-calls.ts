@@ -7,7 +7,7 @@ import {
   parseSuggestionArguments,
   parseTopicArguments,
 } from "../metadata-tools";
-import { persistRunTopic } from "../thread-repo";
+import { didPersistRunTopic } from "../thread-repo";
 import { AGENT_TOOLS } from "../tools/registry";
 import { appendToolJson, appendToolOutput, type RoundContext, type ToolCall } from "./state";
 
@@ -77,7 +77,7 @@ async function handleMetadataCall(c: RoundContext, call: ToolCall): Promise<void
   try {
     if (call.name === "set_topic") {
       const title = parseTopicArguments(call.arguments);
-      if (await persistRunTopic(p.db, p.runId, title)) {
+      if (await didPersistRunTopic(p.db, p.runId, title)) {
         p.sendFrame({ type: "title", threadId: p.threadId, title });
       }
     } else {

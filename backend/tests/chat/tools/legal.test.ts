@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import type { Env } from "../../../src/types";
 
 import { buildSystemPrompt } from "../../../src/chat/page-context";
-import { validateQuoteAgainstCourse } from "../../../src/chat/quote-validation";
+import { isValidCourseQuote } from "../../../src/chat/quote-validation";
 import { AgentToolRunner } from "../../../src/chat/tools/runner";
 import { TrackedD1 } from "../../../src/db";
 import { tokenizeAndStem } from "../../../src/stemmer";
@@ -104,7 +104,7 @@ test("buildSystemPrompt and quote validation work cleanly on /legal pages", asyn
   expect(docPrompt.context).toContain("legal/popatkus");
   expect(docPrompt.context).not.toContain("later_in_course");
 
-  const isValid = await validateQuoteAgainstCourse(db, "legal", "popatkus", {
+  const isValid = await isValidCourseQuote(db, "legal", "popatkus", {
     label: "Пункт 156",
     blockId: "p_156",
     tex: "вторая пересдача принимается комиссией",

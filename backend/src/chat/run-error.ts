@@ -28,13 +28,13 @@ export function runErrorMessage(
     storage_unavailable: PUBLIC_ERROR_MESSAGES.storage_unavailable!,
     search_unavailable: PUBLIC_ERROR_MESSAGES.search_unavailable!,
   };
-  const known = code !== null && code in reasons;
-  const reason = known ? reasons[code]! : "Ответ не удалось завершить.";
+  const isKnown = code !== null && code in reasons;
+  const reason = isKnown ? reasons[code]! : "Ответ не удалось завершить.";
   const parts = [isNonEmpty(detail) ? reason.replace(/\.$/u, ` (${detail}).`) : reason];
   if (hasText) {
     parts.push("Полученный текст сохранен.");
   }
-  if (known) {
+  if (isKnown) {
     parts.push(`Код: ${code}.`);
   }
   return parts.join(" ");

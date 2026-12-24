@@ -3,9 +3,9 @@ import type { TrackedD1 } from "../db";
 import type { SendRequest } from "./send-request";
 
 import { policyQuestionLimit } from "../auth/session";
-import { courseContextExists } from "../course-repo";
+import { doesCourseContextExist } from "../course-repo";
 import { messageError, MessageValidationError } from "./message-error";
-import { validateAssistantQuote, validateQuoteAgainstCourse } from "./quote-validation";
+import { isValidAssistantQuote, isValidCourseQuote } from "./quote-validation";
 
 /**
 Checks size limits, course context and quotes for a new request. Existing requests survive
@@ -35,7 +35,7 @@ export async function validateNewSend(db: TrackedD1, r: SendRequest): Promise<vo
     throw new MessageValidationError(messageError(400, "invalid_quote", "Цитата слишком длинная."));
   }
   if (!isNonEmpty(retryAssistantMessageId) && r.course !== "") {
-    if (!(await courseContextExists(db, r.course, r.docId))) {
+    if (!(await doesCourseContextExist(db, r.course, r.docId))) {
       throw new MessageValidationError(
         messageError(
           400,
@@ -46,16 +46,16 @@ export async function validateNewSend(db: TrackedD1, r: SendRequest): Promise<vo
     }
   }
   if (!isNonEmpty(retryAssistantMessageId) && r.rawQuote !== null) {
-    const valid = r.assistantQuote
-      ? await validateAssistantQuote(
+    const isValid = r.assistantQuote
+      ? await isValidAssistantQuote(
           db,
           r.frame.threadId ?? null,
           r.rawQuote,
           r.browserId,
           r.identity.telegramId ?? undefined,
         )
-      : Boolean(r.docId) && (await validateQuoteAgainstCourse(db, r.course, r.docId, r.rawQuote));
-    if (!valid) {
+      : Boolean(r.docId) && (await isValidCourseQuote(db, r.course, r.docId, r.rawQuote));
+    if (!isValid) {
       throw new MessageValidationError(
         messageError(
           400,

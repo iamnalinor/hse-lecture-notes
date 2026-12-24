@@ -214,24 +214,28 @@ function assessBudgets(
   reserveMicros: number,
 ): BudgetAssessment {
   const globalProjected = budget.globalActual7d + budget.globalReserved + reserveMicros;
-  const weeklyWarnTriggered =
+  const isWeeklyWarnTriggered =
     globalProjected >=
     Math.floor(policy.budgets.weeklyGlobalUsdMicros * policy.budgets.weeklyWarnRatio);
 
   const guestProjected = budget.guestActual24h + budget.guestReserved + reserveMicros;
-  const globalBlocked = globalProjected > policy.budgets.weeklyGlobalUsdMicros;
-  const guestBlocked = isGuest && guestProjected > policy.budgets.dailyGuestUsdMicros;
-  const budgetBlock: BlockInfo | null = globalBlocked
+  const isGlobalBlocked = globalProjected > policy.budgets.weeklyGlobalUsdMicros;
+  const isGuestBlocked = isGuest && guestProjected > policy.budgets.dailyGuestUsdMicros;
+  const budgetBlock: BlockInfo | null = isGlobalBlocked
     ? { code: "global_budget_exceeded" }
-    : guestBlocked
+    : isGuestBlocked
       ? { code: "guest_budget_exceeded" }
       : null;
   // Even settling every reservation cannot help when actual usage already exhausts the budget.
-  const recoverReserve =
+  const shouldRecoverReserve =
     budgetBlock !== null &&
     budget.globalActual7d + reserveMicros <= policy.budgets.weeklyGlobalUsdMicros &&
     budget.guestActual24h + reserveMicros <= policy.budgets.dailyGuestUsdMicros;
-  return { weeklyWarnTriggered, budgetBlock, recoverReserve };
+  return {
+    weeklyWarnTriggered: isWeeklyWarnTriggered,
+    budgetBlock,
+    recoverReserve: shouldRecoverReserve,
+  };
 }
 
 /**
@@ -245,19 +249,19 @@ async function settleExpiredGuestRuns(
   axes: Axis[],
   getCount: (key: string) => AxisCount,
   lowLimit: number,
-  recoverReserve: boolean,
+  shouldRecoverReserve: boolean,
   nowMs: number,
 ): Promise<void> {
   const dayCutoff = nowMs - DAY_MS;
   const candidates: D1PreparedStatement[] = [];
-  const blocked = (key: string) => recoverReserve || getCount(key).cnt >= lowLimit;
-  if (blocked("low_br")) {
+  const isBlocked = (key: string) => shouldRecoverReserve || getCount(key).cnt >= lowLimit;
+  if (isBlocked("low_br")) {
     candidates.push(expiredByBrowser(db, identity.browserId, nowMs, dayCutoff));
   }
-  if (blocked("low_ip")) {
+  if (isBlocked("low_ip")) {
     candidates.push(expiredByIp(db, identity.ipAddress, nowMs, dayCutoff));
   }
-  if (axes.some((axis) => axis.suffix === "fp") && blocked("low_fp")) {
+  if (axes.some((axis) => axis.suffix === "fp") && isBlocked("low_fp")) {
     candidates.push(expiredByFingerprint(db, identity.fingerprint, nowMs, dayCutoff));
   }
   const matches = await db.batch<ExpiredRun>(candidates);
@@ -272,8 +276,8 @@ export async function evaluateQuotasAndBudgets(
   nowMs: number,
   options: EvaluationOptions = {},
 ): Promise<QuotaEvaluation> {
-  const checkConcurrency = options.checkConcurrency ?? true;
-  const checkRateLimit = options.checkRateLimit ?? true;
+  const shouldCheckConcurrency = options.checkConcurrency ?? true;
+  const shouldCheckRateLimit = options.checkRateLimit ?? true;
   const isGuest = isGuestAxes(identity);
 
   if (isGuest && policy.requireLoginWithoutFingerprint && identity.fingerprint === "") {
@@ -298,7 +302,7 @@ export async function evaluateQuotasAndBudgets(
     policy,
     identity,
     nowMs,
-    { concurrency: checkConcurrency, rateLimit: checkRateLimit },
+    { concurrency: shouldCheckConcurrency, rateLimit: shouldCheckRateLimit },
     priorityLimits,
     stmts,
   );
@@ -357,12 +361,12 @@ export async function evaluateQuotasAndBudgets(
   }
 
   // Check active concurrency (1 running)
-  if (checkConcurrency && maxAxis(axisKeys("run", axes)).count >= 1) {
+  if (shouldCheckConcurrency && maxAxis(axisKeys("run", axes)).count >= 1) {
     return evaluation({ code: "concurrent_run" });
   }
 
   // Check per-minute rate limit
-  if (checkRateLimit) {
+  if (shouldCheckRateLimit) {
     const rate = maxAxis(axisKeys("rate", axes));
     if (rate.count >= policy.rateLimitPerMinute) {
       const retryAfterSec =

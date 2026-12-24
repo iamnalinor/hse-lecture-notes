@@ -12,10 +12,10 @@ Executes real SQLite + FTS5 + partial unique indexes + transactions (`batch`).
 export class SqliteD1Shim {
   readonly sqlite: Database;
 
-  constructor(applyInitMigration = true) {
+  constructor(shouldApplyInitMigration = true) {
     this.sqlite = new Database(":memory:");
     this.sqlite.exec("PRAGMA foreign_keys = ON;");
-    if (applyInitMigration) {
+    if (shouldApplyInitMigration) {
       const dir = resolve(import.meta.dir, "../../migrations");
       for (const name of readdirSync(dir)
         .filter((name) => name.endsWith(".sql"))
@@ -82,8 +82,8 @@ class SqlitePreparedStatement {
       trimmed.startsWith("EXPLAIN") ||
       trimmed.startsWith("PRAGMA");
 
-    const returnsRows = /\bRETURNING\b/u.test(trimmed);
-    if (isSelect || returnsRows) {
+    const doesReturnRows = /\bRETURNING\b/u.test(trimmed);
+    if (isSelect || doesReturnRows) {
       const stmt = this.sqlite.query(this.query);
       const rows = stmt.all(...(this.params as never[])) as T[];
       const duration = performance.now() - start;
@@ -94,10 +94,10 @@ class SqlitePreparedStatement {
           duration,
           size_after: 0,
           rows_read: Math.max(1, rows.length),
-          rows_written: returnsRows ? rows.length : 0,
+          rows_written: doesReturnRows ? rows.length : 0,
           last_row_id: 0,
-          changed_db: returnsRows && rows.length > 0,
-          changes: returnsRows ? rows.length : 0,
+          changed_db: doesReturnRows && rows.length > 0,
+          changes: doesReturnRows ? rows.length : 0,
         },
       };
     } else {

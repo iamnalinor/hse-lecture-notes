@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
 
 import defaults from "../../policy.json";
-import { persistRunTopic } from "../../src/chat/thread-repo";
+import { didPersistRunTopic } from "../../src/chat/thread-repo";
 import { TrackedD1 } from "../../src/db";
 import { admitRunAtomic } from "../../src/quotas/admit";
-import { finalizeRunAtomic } from "../../src/quotas/finalize";
+import { didFinalizeRunAtomically } from "../../src/quotas/finalize";
 import { SqliteD1Shim } from "../support/d1";
 
 test("metadata is atomic with settlement and only winning done publishes changes", async () => {
@@ -24,7 +24,7 @@ test("metadata is atomic with settlement and only winning done publishes changes
   if (run.kind !== "admitted") {
     throw new Error(run.kind);
   }
-  expect(await persistRunTopic(db, run.runId, "Title")).toBe(true);
+  expect(await didPersistRunTopic(db, run.runId, "Title")).toBe(true);
   const input = {
     runId: run.runId,
     finalStatus: "done" as const,
@@ -37,7 +37,7 @@ test("metadata is atomic with settlement and only winning done publishes changes
   shim.sqlite.exec(
     "CREATE TRIGGER fail_settle BEFORE UPDATE ON budget_reserves BEGIN SELECT RAISE(ABORT, 'injected'); END",
   );
-  await expect(finalizeRunAtomic(db, input)).rejects.toThrow("injected");
+  await expect(didFinalizeRunAtomically(db, input)).rejects.toThrow("injected");
   expect(shim.sqlite.query("SELECT generated_title FROM chat_threads").get()).toEqual({
     generated_title: "Title",
   });
@@ -48,8 +48,8 @@ test("metadata is atomic with settlement and only winning done publishes changes
   expect(
     (
       await Promise.all([
-        finalizeRunAtomic(db, input),
-        finalizeRunAtomic(db, { ...input, metadata: { suggestion: null } }),
+        didFinalizeRunAtomically(db, input),
+        didFinalizeRunAtomically(db, { ...input, metadata: { suggestion: null } }),
       ])
     ).sort(),
   ).toEqual([false, true]);
@@ -59,5 +59,5 @@ test("metadata is atomic with settlement and only winning done publishes changes
   expect(
     shim.sqlite.query("SELECT suggestion FROM chat_messages WHERE role='assistant'").get(),
   ).toEqual({ suggestion: "What next?" });
-  expect(await persistRunTopic(db, run.runId, "Late")).toBe(false);
+  expect(await didPersistRunTopic(db, run.runId, "Late")).toBe(false);
 });

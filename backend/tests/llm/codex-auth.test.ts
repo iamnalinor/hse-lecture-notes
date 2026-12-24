@@ -94,14 +94,14 @@ describe("codex-auth", () => {
     });
 
     // Force refresh returning invalid_grant -> marks needs_reauth & sends owner alert
-    let alerted = false;
+    let wasAlerted = false;
     await expect(
       getValidCodexCredentials(env, db, {
         forceRefresh: true,
         now: () => 2_000_000,
         fetchImpl: async (url) => {
           if (String(url).includes("api.telegram.org")) {
-            alerted = true;
+            wasAlerted = true;
             return new Response(JSON.stringify({ ok: true }), { status: 200 });
           }
           return new Response(JSON.stringify({ error: "invalid_grant" }), { status: 400 });
@@ -109,7 +109,7 @@ describe("codex-auth", () => {
       }),
     ).rejects.toBeInstanceOf(CodexAuthError);
 
-    expect(alerted).toBe(true);
+    expect(wasAlerted).toBe(true);
     const rowReauth = await db.first<{ status: string }>(
       db.prepare("SELECT status FROM codex_credentials WHERE id = 1"),
     );

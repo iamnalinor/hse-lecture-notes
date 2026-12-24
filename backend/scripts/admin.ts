@@ -30,8 +30,8 @@ function sqlString(value: string): string {
   return `'${value.replaceAll("'", "''")}'`;
 }
 
-function runD1(args: string[], remote: boolean): void {
-  const target = remote ? "--remote" : "--local";
+function runD1(args: string[], isRemote: boolean): void {
+  const target = isRemote ? "--remote" : "--local";
   const proc = spawnSync("bunx", ["wrangler", "d1", ...args, target], {
     cwd: new URL("..", import.meta.url).pathname,
     stdio: "inherit",
@@ -44,21 +44,21 @@ function runD1(args: string[], remote: boolean): void {
   }
 }
 
-function runD1Sql(sql: string, remote: boolean): void {
-  runD1(["execute", DB_NAME, "--command", sql], remote);
+function runD1Sql(sql: string, isRemote: boolean): void {
+  runD1(["execute", DB_NAME, "--command", sql], isRemote);
 }
 
-function initializeDatabase(remote: boolean): void {
-  runD1(["migrations", "apply", DB_NAME], remote);
+function initializeDatabase(isRemote: boolean): void {
+  runD1(["migrations", "apply", DB_NAME], isRemote);
   runD1Sql(
     `INSERT INTO service_config (key, value_json, updated_at)
 VALUES ('policy', ${sqlString(JSON.stringify(initialPolicy satisfies ServicePolicy))}, ${Date.now()})
 ON CONFLICT(key) DO NOTHING`,
-    remote,
+    isRemote,
   );
 }
 
-function queryD1(sql: string, remote: boolean): Record<string, null | string>[] {
+function queryD1(sql: string, isRemote: boolean): Record<string, null | string>[] {
   const result = spawnSync(
     "bunx",
     [
@@ -66,7 +66,7 @@ function queryD1(sql: string, remote: boolean): Record<string, null | string>[] 
       "d1",
       "execute",
       DB_NAME,
-      remote ? "--remote" : "--local",
+      isRemote ? "--remote" : "--local",
       "--json",
       "--command",
       sql,
@@ -93,7 +93,7 @@ function getFlag(args: string[], name: string): string | undefined {
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const cmd = args[0];
-  const remote = args.includes("--remote");
+  const isRemote = args.includes("--remote");
   const now = Date.now();
 
   if (!isNonEmpty(cmd) || cmd === "--help" || cmd === "-h") {
@@ -114,7 +114,7 @@ async function main(): Promise<void> {
   }
 
   if (cmd === "init-db") {
-    initializeDatabase(remote);
+    initializeDatabase(isRemote);
     return;
   }
 
@@ -147,7 +147,7 @@ ON CONFLICT(id) DO UPDATE SET
   lease_owner = NULL,
   lease_until = 0,
   updated_at = excluded.updated_at;`;
-    runD1Sql(sql, remote);
+    runD1Sql(sql, isRemote);
     console.log("Encrypted codex_credentials updated successfully.");
     return;
   }
@@ -165,7 +165,7 @@ ON CONFLICT(id) DO UPDATE SET
       `SELECT value_json AS previous,
       json_patch(COALESCE(value_json, ${sqlString(JSON.stringify(initialPolicy))}), ${patch}) AS merged
       FROM (SELECT (SELECT value_json FROM service_config WHERE key = 'policy') AS value_json)`,
-      remote,
+      isRemote,
     )[0];
     if (!isNonEmpty(candidate?.merged)) {
       throw new Error("Unable to read current policy");
@@ -179,7 +179,7 @@ ON CONFLICT(id) DO UPDATE SET
           ON CONFLICT DO NOTHING RETURNING key`
         : `UPDATE service_config SET value_json = ${value}, updated_at = ${now}
           WHERE key = 'policy' AND value_json = ${sqlString(candidate.previous)} RETURNING key`;
-    if (queryD1(sql, remote).length === 0) {
+    if (queryD1(sql, isRemote).length === 0) {
       throw new Error("Policy changed concurrently. Run set-policy again.");
     }
     console.log("Policy updated successfully.");
@@ -193,7 +193,7 @@ ON CONFLICT(id) DO UPDATE SET
       process.exit(1);
     }
     const ids = parseTelegramIds(readFileSync(file, "utf8"));
-    runD1Sql(rosterSql(ids, now), remote);
+    runD1Sql(rosterSql(ids, now), isRemote);
     console.log(`Synced ${ids.length} student roster entries; manual tiers preserved.`);
     return;
   }
@@ -204,7 +204,7 @@ ON CONFLICT(id) DO UPDATE SET
         "Usage: set-tier <telegram-id> <default|student|extended> [--note <note>] [--remote]",
       );
     }
-    runD1Sql(assignmentSql(args[1], args[2], now, getFlag(args, "--note")), remote);
+    runD1Sql(assignmentSql(args[1], args[2], now, getFlag(args, "--note")), isRemote);
     console.log("Account tier updated.");
     return;
   }
@@ -214,7 +214,7 @@ ON CONFLICT(id) DO UPDATE SET
 SELECT tier, COUNT(*) AS accounts FROM telegram_account_tiers GROUP BY tier;
 SELECT global_reserved_micros, guest_reserved_micros FROM budget_reserves WHERE id = 1;
 SELECT key, updated_at FROM service_config;`;
-    runD1Sql(sql, remote);
+    runD1Sql(sql, isRemote);
     return;
   }
 

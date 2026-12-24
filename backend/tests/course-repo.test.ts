@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import {
   type BlockScope,
-  courseContextExists,
+  doesCourseContextExist,
   findVectorizedBlocksByIds,
   readDocumentBody,
   readDocumentWithIntro,
@@ -83,8 +83,8 @@ test("point reads resolve shared document ids in outline order, independent of i
     (id, course, doc_kind, doc_id, title, outline_json, body_tex, content_hash, updated_at)
     VALUES ('b', 'c', 'prep', 'same', '', '[]', 'later', '', 0),
            ('a', 'c', 'lecture', 'same', '', '[]', 'first', '', 0)`);
-  expect(await courseContextExists(db, "c", "same")).toBe(true);
-  expect(await courseContextExists(db, "other", "same")).toBe(false);
+  expect(await doesCourseContextExist(db, "c", "same")).toBe(true);
+  expect(await doesCourseContextExist(db, "other", "same")).toBe(false);
   expect(await readDocumentBody(db, "c", "same")).toEqual({ body_tex: "first" });
   expect(await readDocumentWithIntro(db, "c", "same")).toMatchObject({
     doc_kind: "lecture",

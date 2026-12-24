@@ -18,8 +18,8 @@ the rate at which one key spills over to other machines.
 const CHAT_PROMPT_CACHE_KEY = "hse-chat";
 
 /** Every round offers the whole tool list: the request prefix stays the same, so it stays cached. */
-function toolSelection(forced: boolean): Pick<LlmRoundRequest, "toolChoice" | "tools"> {
-  return { tools: TURN_TOOLS, toolChoice: forced ? "none" : "auto" };
+function toolSelection(isForced: boolean): Pick<LlmRoundRequest, "toolChoice" | "tools"> {
+  return { tools: TURN_TOOLS, toolChoice: isForced ? "none" : "auto" };
 }
 
 /**
@@ -28,7 +28,7 @@ text this round added to the answer.
 */
 async function requestModelRound(
   c: RoundContext,
-  forced: boolean,
+  isForced: boolean,
 ): Promise<{ result: LlmRoundResult; roundText: string }> {
   const { p, s } = c;
   const { route, policy } = p;
@@ -56,7 +56,7 @@ async function requestModelRound(
     effort: route.effort,
     instructions: c.instructions,
     input: s.input,
-    ...toolSelection(forced),
+    ...toolSelection(isForced),
     parallelToolCalls: true,
     promptCacheKey: CHAT_PROMPT_CACHE_KEY,
     maxResponseChars: Math.max(0, policy.maxResponseChars - s.text.length),
@@ -112,12 +112,12 @@ function recordRoundUsage(
 }
 
 /** The error code when the response cannot be used, else null. */
-function responseError(c: RoundContext, result: LlmRoundResult, forced: boolean): null | string {
+function responseError(c: RoundContext, result: LlmRoundResult, isForced: boolean): null | string {
   if (!result.completed || result.truncated || isNonEmpty(result.refusal)) {
     return "upstream_incomplete";
   }
   const calls = result.functionCalls;
-  const badCalls = calls.some(
+  const hasBadCalls = calls.some(
     (call) =>
       call.callId === "" ||
       c.s.seenCallIds.has(call.callId) ||
@@ -125,9 +125,9 @@ function responseError(c: RoundContext, result: LlmRoundResult, forced: boolean)
   );
   if (
     (result.protocolViolations?.length ?? 0) !== 0 ||
-    badCalls ||
+    hasBadCalls ||
     new Set(calls.map((call) => call.callId)).size !== calls.length ||
-    (forced && calls.length > 0)
+    (isForced && calls.length > 0)
   ) {
     return "response_protocol_invalid";
   }
@@ -145,9 +145,9 @@ async function handleAnswerRound(
 ): Promise<RoundOutcome> {
   const { s } = c;
   const externalCalls = calls.filter((call) => TOOL_NAMES.has(call.name));
-  const answer = Boolean(roundText.trim()) && externalCalls.length === 0;
+  const isAnswer = Boolean(roundText.trim()) && externalCalls.length === 0;
   await handleAnswerRoundCalls(c, calls);
-  if (answer && !c.signal.aborted) {
+  if (isAnswer && !c.signal.aborted) {
     s.finalStatus = "done";
     return "stop";
   }
@@ -181,15 +181,15 @@ async function checkpoint(c: RoundContext): Promise<void> {
 
 export async function playRound(c: RoundContext, n: number): Promise<RoundOutcome> {
   const { p, s } = c;
-  const forced =
+  const isForced =
     n === p.policy.maxToolRounds ||
     s.toolCalls >= p.policy.maxToolCalls ||
     c.runner.isOutputBudgetExhausted;
 
-  const { result, roundText } = await requestModelRound(c, forced);
+  const { result, roundText } = await requestModelRound(c, isForced);
   recordRoundUsage(c, n, result, roundText);
 
-  const error = responseError(c, result, forced);
+  const error = responseError(c, result, isForced);
   if (isNonEmpty(error)) {
     s.errorCode = error;
     return "stop";

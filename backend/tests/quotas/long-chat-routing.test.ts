@@ -7,7 +7,7 @@ import { handleAllowance } from "../../src/allowance/route";
 import { mintBrowserToken, signHs256Jwt } from "../../src/crypto";
 import { TrackedD1 } from "../../src/db";
 import { admitRunAtomic } from "../../src/quotas/admit";
-import { finalizeRunAtomic } from "../../src/quotas/finalize";
+import { didFinalizeRunAtomically } from "../../src/quotas/finalize";
 import { SqliteD1Shim } from "../support/d1";
 import { fakeRateLimits } from "../support/rate-limit";
 
@@ -43,7 +43,7 @@ test("long thread latches low with low reserve while new thread keeps high", asy
     throw new Error(a.kind);
   }
   expect(a.bucket).toBe("high");
-  await finalizeRunAtomic(db, {
+  await didFinalizeRunAtomically(db, {
     runId: a.runId,
     finalStatus: "done",
     messageStatus: "done",
@@ -103,7 +103,7 @@ test("long thread latches low with low reserve while new thread keeps high", asy
   expect(
     shim.sqlite.query("SELECT context_limited FROM chat_threads WHERE id=?").get(a.threadId),
   ).toEqual({ context_limited: 1 });
-  await finalizeRunAtomic(db, {
+  await didFinalizeRunAtomically(db, {
     runId: b.runId,
     finalStatus: "done",
     messageStatus: "done",
@@ -121,7 +121,7 @@ test("long thread latches low with low reserve while new thread keeps high", asy
   if (latched.kind !== "admitted") {
     throw new Error(latched.kind);
   }
-  await finalizeRunAtomic(db, {
+  await didFinalizeRunAtomically(db, {
     runId: latched.runId,
     finalStatus: "done",
     messageStatus: "done",
@@ -170,7 +170,7 @@ test("same-seq context mutation during admission forces preparation again", asyn
   if (first.kind !== "admitted") {
     throw new Error(first.kind);
   }
-  await finalizeRunAtomic(db, {
+  await didFinalizeRunAtomically(db, {
     runId: first.runId,
     finalStatus: "done",
     messageStatus: "done",
@@ -179,18 +179,18 @@ test("same-seq context mutation during admission forces preparation again", asyn
     isCostUncertain: false,
   });
   const originalBatch = db.batch.bind(db);
-  let armed = false,
-    changed = false;
+  let isArmed = false,
+    hasChanged = false;
   const originalPrepare = db.prepare.bind(db);
   spyOn(db, "prepare").mockImplementation((sql) => {
     if (sql.startsWith("INSERT INTO usage_runs")) {
-      armed = true;
+      isArmed = true;
     }
     return originalPrepare(sql);
   });
   spyOn(db, "batch").mockImplementation(async <T>(stmts: D1PreparedStatement[]) => {
-    if (armed && !changed) {
-      changed = true;
+    if (isArmed && !hasChanged) {
+      hasChanged = true;
       shim.sqlite
         .query("UPDATE chat_messages SET content_tex='new' WHERE id=?")
         .run(first.assistantMessageId);
@@ -260,7 +260,7 @@ test("concurrency and rate denials precede history preparation while a duplicate
     kind: "blocked",
     block: { code: "concurrent_run" },
   });
-  await finalizeRunAtomic(db, {
+  await didFinalizeRunAtomically(db, {
     runId: first.runId,
     finalStatus: "done",
     messageStatus: "done",

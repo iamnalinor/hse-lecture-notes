@@ -128,7 +128,7 @@ export async function readMessagePage(
 }
 
 /** Install the mutation guard before reading the first page of runs. */
-export async function beginArchive(
+export async function didBeginArchive(
   db: TrackedD1,
   c: ThreadCandidate,
   token: string,
@@ -149,7 +149,7 @@ export async function beginArchive(
 }
 
 /** One compare-and-swap per verified page. The final update triggers atomic deletion. */
-export async function saveThreadProgress(
+export async function didSaveThreadProgress(
   db: TrackedD1,
   c: ThreadCandidate,
   progress: {

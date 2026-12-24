@@ -18,14 +18,14 @@ export function recordTurnFailure(
   error: unknown,
   runSignal: AbortSignal,
 ): void {
-  const proxy = error instanceof ProxyConnectError;
-  const unknownRequest =
+  const isProxy = error instanceof ProxyConnectError;
+  const isUnknownRequest =
     s.pendingRequest &&
-    !proxy &&
+    !isProxy &&
     !(error instanceof CodexAuthError) &&
     !(error instanceof LlmUpstreamError && error.status < 500);
-  s.uncertain ||= unknownRequest;
-  if (unknownRequest) {
+  s.uncertain ||= isUnknownRequest;
+  if (isUnknownRequest) {
     s.cost += estimateUncertainRoundCostMicros(
       p.route,
       s.estimatedPromptChars,

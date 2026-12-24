@@ -25,7 +25,9 @@ export class CodexResponsesProvider implements LlmProvider {
   private readonly db: TrackedD1;
   private readonly fetchImpl: FetchLike;
   private readonly authFetchImpl: FetchLike;
-  private readonly getCredentialsImpl?: (forceRefresh: boolean) => Promise<CodexCredentialsPayload>;
+  private readonly getCredentialsImpl?: (
+    shouldForceRefresh: boolean,
+  ) => Promise<CodexCredentialsPayload>;
 
   constructor(
     env: Pick<
@@ -41,7 +43,7 @@ export class CodexResponsesProvider implements LlmProvider {
     db: TrackedD1,
     options: {
       fetchImpl?: FetchLike;
-      getCredentialsImpl?: (forceRefresh: boolean) => Promise<CodexCredentialsPayload>;
+      getCredentialsImpl?: (shouldForceRefresh: boolean) => Promise<CodexCredentialsPayload>;
     } = {},
   ) {
     this.env = env;
@@ -55,12 +57,12 @@ export class CodexResponsesProvider implements LlmProvider {
     this.getCredentialsImpl = options.getCredentialsImpl;
   }
 
-  private async loadCreds(forceRefresh: boolean): Promise<CodexCredentialsPayload> {
+  private async loadCreds(shouldForceRefresh: boolean): Promise<CodexCredentialsPayload> {
     if (this.getCredentialsImpl !== undefined) {
-      return this.getCredentialsImpl(forceRefresh);
+      return this.getCredentialsImpl(shouldForceRefresh);
     }
     return getValidCodexCredentials(this.env, this.db, {
-      forceRefresh,
+      forceRefresh: shouldForceRefresh,
       fetchImpl: this.authFetchImpl,
     });
   }
@@ -69,8 +71,8 @@ export class CodexResponsesProvider implements LlmProvider {
     let creds = await this.loadCreds(false);
 
     const roundKey = crypto.randomUUID();
-    let retriedTransport = false;
-    let refreshedAuth = false;
+    let hasRetriedTransport = false;
+    let hasRefreshedAuth = false;
     for (let attempt = 0; attempt < 3; attempt += 1) {
       req.signal.throwIfAborted();
       const localAbort = new AbortController();
@@ -119,8 +121,8 @@ export class CodexResponsesProvider implements LlmProvider {
           signal: localAbort.signal,
         });
 
-        if (resp.status === 401 && !refreshedAuth && attempt < 2) {
-          refreshedAuth = true;
+        if (resp.status === 401 && !hasRefreshedAuth && attempt < 2) {
+          hasRefreshedAuth = true;
           await resp.body?.cancel().catch(() => {});
           creds = await this.loadCreds(true);
           continue;
@@ -150,20 +152,20 @@ export class CodexResponsesProvider implements LlmProvider {
           { enforceProtocol: Boolean(req.toolChoice), hideText: req.hideText },
         );
       } catch (error) {
-        const proxyFailure =
+        const isProxyFailure =
           error instanceof ProxyConnectError &&
           (error.reply === null || [1, 2, 3, 4, 5, 6].includes(error.reply));
-        const unconfirmed = error instanceof ResponseEofError && error.stage !== "body";
+        const isUnconfirmed = error instanceof ResponseEofError && error.stage !== "body";
         if (
-          (!proxyFailure && !unconfirmed) ||
-          retriedTransport ||
+          (!isProxyFailure && !isUnconfirmed) ||
+          hasRetriedTransport ||
           req.signal.aborted ||
           attempt >= 2
         ) {
           throw error;
         }
-        retriedTransport = true;
-        if (unconfirmed) {
+        hasRetriedTransport = true;
+        if (isUnconfirmed) {
           req.onUnconfirmedRetry?.();
         }
         await new Promise((resolve) => setTimeout(resolve, 800 + Math.random() * 400));
