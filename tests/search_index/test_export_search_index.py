@@ -290,7 +290,7 @@ def test_sync_recovers_fts_and_vector_deletions(tmp_path: Path) -> None:
     full = corpus.collect_corpus(tmp_path, max_vectorize=1)
     scoped = corpus.scope_corpus(*full, "discrete")
     cloudflare.sync_to_cloudflare(cf, *scoped, only_course="discrete", global_blocks=full[1])
-    assert cf.vectors == {b.id for b in full[1] if b.vectorize_candidate}
+    assert cf.vectors == {b.id for b in full[1] if b.block_kind == "theorem"}
     assert cf.db.execute("SELECT COUNT(*) FROM course_blocks WHERE course = 'algebra'").fetchone()[0] == 1
 
 

@@ -246,11 +246,10 @@ test("semantic search filters the Vectorize index before topK", async () => {
     },
   ]);
   expect(embeddings).toBe(1);
-  // Problems have no vectors: neither quota is spent.
-  await tools.execute(
-    "search_materials",
-    JSON.stringify({ query: "форма", doc_kind: "lecture", block_kind: "problem" }),
-  );
+  // Problems and legal clauses have no vectors: neither quota is spent.
+  for (const block_kind of ["problem", "clause"]) {
+    await tools.execute("search_materials", JSON.stringify({ query: "форма", block_kind }));
+  }
   expect(queries).toHaveLength(1);
   expect(embeddings).toBe(1);
 });
