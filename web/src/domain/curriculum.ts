@@ -128,12 +128,23 @@ export const currentModule = (curriculum: Curriculum, today: string): number | u
   curriculum.moduleSpans.find((span) => span.from <= today && today <= span.to)?.module;
 
 export type ModuleLectures<T> = {
+  /** The first day of the module. */
+  readonly from: string;
   /** Classes or the session of this module are under way today. */
   readonly isCurrent: boolean;
   /** The module to read now: the last one that has begun (also through the holidays after it), else the first. */
   readonly isOpen: boolean;
   readonly lectures: readonly T[];
   readonly module: number;
+  /** How many of the lectures have taken place, today's included. */
+  readonly past: number;
+  /**
+  How many lectures the module has: the notes come out only a few weeks ahead, so one more is counted for
+  every week from the last of them to the end of classes.
+  */
+  readonly planned: number;
+  /** The last day of classes. */
+  readonly studyTo: string;
 };
 
 /** Lectures by the module they fall in, in the order of the modules; a module without lectures is dropped. */
@@ -153,15 +164,25 @@ export const groupByModule = <T extends { readonly date: string }>(
     .filter((group) => group.lectures.length > 0);
   const open = groups.findLast(({ span }) => span.from <= today) ?? groups[0];
   return groups.map((group) => ({
+    from: group.span.from,
     isCurrent: group.span.from <= today && today <= group.span.to,
     isOpen: group === open,
     lectures: group.lectures,
     module: group.span.module,
+    past: group.lectures.filter((lecture) => lecture.date <= today).length,
+    planned: group.lectures.length + weeksLeft(group.lectures, group.span.study_to),
+    studyTo: group.span.study_to,
   }));
 };
 
 const DAY_MS = 86_400_000;
 const dayNumber = (date: string): number => Date.parse(`${date}T00:00:00Z`) / DAY_MS;
+
+/** Whole weeks from the last of the lectures to the day. */
+const weeksLeft = (lectures: readonly { readonly date: string }[], day: string): number => {
+  const last = Math.max(...lectures.map((lecture) => dayNumber(lecture.date)));
+  return Math.max(0, Math.floor((dayNumber(day) - last) / 7));
+};
 
 /**
 Calendar days of modules 1–4 with their sessions (`from`…`to` inclusive): the chart's column widths, so a

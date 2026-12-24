@@ -6,6 +6,8 @@ import type { LectureEntry } from "#web/domain/schemas.ts";
 
 import { curriculumQuery } from "#web/api/queries.ts";
 import { groupByModule, type ModuleLectures } from "#web/domain/curriculum.ts";
+import { dayMonth } from "#web/domain/dates.ts";
+import { plural } from "#web/domain/text.ts";
 import { ChevronIcon } from "#web/shared/ui/icons.tsx";
 import { loadOpen, saveOpen } from "#web/shared/ui/remembered-open.ts";
 
@@ -93,13 +95,15 @@ const isDefault = (items: readonly HTMLDetailsElement[], openModule: number | un
 function ModuleSummary({ group }: { readonly group: ModuleLectures<LectureEntry> }) {
   return (
     <summary className="flex min-h-14 cursor-pointer list-none items-center gap-x-3 px-2 py-3 hover:bg-wash/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand sm:px-3 [&::-webkit-details-marker]:hidden">
-      <h3 className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 text-body font-semibold">
-        Модуль {group.module}{" "}
-        <span className="text-footnote font-normal text-muted tabular-nums">
-          {lectureRange(group.lectures)}
-        </span>
-        {group.isCurrent && <span className="text-footnote text-def"> идет сейчас</span>}
-      </h3>
+      <div className="min-w-0 flex-1">
+        <h3 className="text-body font-semibold">Модуль {group.module}</h3>
+        <p className="text-footnote text-muted tabular-nums">
+          {group.isCurrent
+            ? `Прошло ${String(group.past)} из ${lecturesOf(group.planned)}`
+            : `${dayMonth(group.from)} – ${dayMonth(group.studyTo)}`}
+        </p>
+      </div>
+      {group.isCurrent && <ProgressScale past={group.past} planned={group.planned} />}
       <span className="shrink-0 text-muted transition-transform duration-200 ease-out group-open/module:rotate-90 motion-reduce:transition-none">
         <ChevronIcon size={16} />
       </span>
@@ -107,9 +111,21 @@ function ModuleSummary({ group }: { readonly group: ModuleLectures<LectureEntry>
   );
 }
 
-/** «лекции 9–15», «лекция 16» */
-const lectureRange = (lectures: readonly LectureEntry[]): string => {
-  const first = lectures[0]?.lecture;
-  const last = lectures.at(-1)?.lecture;
-  return first === last ? `лекция ${String(first)}` : `лекции ${String(first)}–${String(last)}`;
-};
+/** A bar cut into the lectures of the module; the text next to it says the same. */
+function ProgressScale({ past, planned }: { readonly past: number; readonly planned: number }) {
+  return (
+    <div
+      aria-hidden="true"
+      className="flex w-21 shrink-0 gap-0.5 overflow-hidden rounded-full sm:w-33"
+      data-testid="module-progress"
+    >
+      {Array.from({ length: planned }, (_, index) => (
+        <span className={`h-1 flex-1 ${index < past ? "bg-def" : "bg-def/22"}`} key={index} />
+      ))}
+    </div>
+  );
+}
+
+/** Genitive after «из»: «1 лекции», «7 лекций» */
+const lecturesOf = (count: number): string =>
+  `${String(count)} ${plural(count, ["лекции", "лекций", "лекций"])}`;

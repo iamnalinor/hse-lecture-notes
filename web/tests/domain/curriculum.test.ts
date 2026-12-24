@@ -20,6 +20,14 @@ import {
 
 import { SAMPLE } from "../support/curriculum-fixture.ts";
 
+/** Past and planned lectures of every module on the day. */
+const progress = (dates: readonly string[], today: string) =>
+  groupByModule(
+    dates.map((date) => ({ date })),
+    SAMPLE,
+    today,
+  ).map(({ past, planned }) => [past, planned]);
+
 describe("curriculum shaping", () => {
   it("sums the hours of every module and finds the scale top", () => {
     expect(moduleTotals(SAMPLE.disciplines)).toEqual([65, 60, 113, 93]);
@@ -166,6 +174,16 @@ describe("curriculum shaping", () => {
       const groups = stateOn(today);
       expect(groups.filter((group) => group.isOpen).map((group) => group.module)).toEqual([module]);
       expect(groups.some((group) => group.isCurrent)).toBe(false);
+    });
+
+    it("counts the lectures that took place and those to come, written or not", () => {
+      // Fridays of module 2, all written: the next one would be after the last day of classes.
+      const fridays = ["11-06", "11-13", "11-20", "11-27", "12-04", "12-11", "12-18"];
+      const written = fridays.map((day) => `2026-${day}`);
+      expect(progress(written, "2026-11-27")).toEqual([[4, 7]]);
+      expect(progress(written.slice(0, 5), "2026-11-27")).toEqual([[4, 7]]);
+      // A lecture after the last day of classes still counts.
+      expect(progress(["2027-03-19", "2027-03-26"], "2027-03-20")).toEqual([[1, 2]]);
     });
 
     it("gives nothing without lectures or dates", () => {

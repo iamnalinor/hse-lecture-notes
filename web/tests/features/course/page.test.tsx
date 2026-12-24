@@ -253,8 +253,14 @@ describe("course page", () => {
     it("opens only the module of today", () => {
       calculusOn("2026-11-20", { curriculum: SAMPLE, lectures });
       expect(modules()).toStrictEqual([
-        { open: false, text: "Модуль 1 лекции 7–9" },
-        { open: true, text: "Модуль 2 лекция 10 идет сейчас" },
+        { open: false, text: "Модуль 11 сен – 25 окт" },
+        { open: true, text: "Модуль 2Прошло 1 из 7 лекций" },
+      ]);
+      // November 6 is the only note of the module yet: six more Fridays till the end of classes.
+      const steps = [...screen.getByTestId("module-progress").children];
+      expect(steps.map((step) => step.classList.contains("bg-def"))).toStrictEqual([
+        true,
+        ...Array.from({ length: 6 }, () => false),
       ]);
     });
 
