@@ -64,9 +64,8 @@ jobs:
           key: notes-tikz-v1-${{ github.sha }}
           restore-keys: notes-tikz-v1-
 
-      # The build fetches from hse.ru only the photos missing here.
+      # The build fetches from hse.ru only the photos missing here or a month old.
       - name: Restore teacher photos
-        id: photos
         uses: actions/cache/restore@v6
         with:
           path: .cache/pud-photos
@@ -98,13 +97,12 @@ jobs:
           key: notes-tikz-v1-${{ hashFiles('.cache/tikz/**') }}
 
       - name: Save teacher photos
-        if: >-
-          github.event_name == 'push' && hashFiles('.cache/pud-photos/**') != '' &&
-          steps.photos.outputs.cache-matched-key != format('notes-photos-v1-{0}', hashFiles('.cache/pud-photos/**'))
+        # Saved every time, 0.5 MB: a photo fetched again is often the same file, only its age is new.
+        if: github.event_name == 'push' && hashFiles('.cache/pud-photos/**') != ''
         uses: actions/cache/save@v6
         with:
           path: .cache/pud-photos
-          key: notes-photos-v1-${{ hashFiles('.cache/pud-photos/**') }}
+          key: notes-photos-v1-${{ github.sha }}
 
       - name: Save built PDFs
         if: >-

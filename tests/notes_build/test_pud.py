@@ -1,4 +1,5 @@
 import json
+import os
 import re
 from pathlib import Path
 
@@ -196,3 +197,26 @@ def test_photos_are_served_with_the_site(tmp_path: Path, monkeypatch: pytest.Mon
     fetched.clear()
     export_pud(paths)
     assert f"{url}/1" not in fetched
+
+
+def test_an_old_photo_is_fetched_again_and_kept_when_that_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    url = "https://www.hse.ru/org/persons/cimage/1"
+    answers = [b"\xff\xd8\xff old", TimeoutError("hse.ru is down"), b"\x89PNG new"]
+
+    def fetch(address: str) -> bytes:
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(photos, "DIR", tmp_path / "cache")
+    monkeypatch.setattr(photos, "fetch", fetch)
+    out = tmp_path / "out"
+    assert photos.export([url], out) == {url: "1.jpg"}
+    os.utime(tmp_path / "cache" / "1.jpg", (0, 0))
+    assert photos.export([url], out) == {url: "1.jpg"}
+    assert photos.export([url], out) == {url: "1.png"}
+    assert photos.export([url], out) == {url: "1.png"}
+    assert [path.name for path in (tmp_path / "cache").iterdir()] == ["1.png"]
