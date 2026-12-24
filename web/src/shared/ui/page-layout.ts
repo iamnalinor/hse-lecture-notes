@@ -4,7 +4,7 @@ export const PAGE_FRAME = "mx-auto max-w-page px-4 sm:px-8";
 
 /** A document with contents on the side; `.ai-grid` and `.ai-toc` fold it when the reader is narrow. */
 export const DOC_GRID =
-  "ai-grid mx-auto grid max-w-page justify-center gap-14 px-4 min-[1100px]:grid-cols-[minmax(230px,1fr)_minmax(0,860px)] sm:px-8";
+  "ai-grid mx-auto grid max-w-page gap-14 px-4 min-[1100px]:grid-cols-[17rem_minmax(0,1fr)] sm:px-8";
 
 export const DOC_ASIDE =
   "ai-toc sticky top-6 hidden max-h-[calc(100vh-3rem)] self-start overflow-y-auto pt-14 min-[1100px]:block";

@@ -1,8 +1,23 @@
 import type { ReactNode } from "react";
 
-import { SHEET } from "./pud-drawings.tsx";
-
 export type ResourceTone = "judge" | "legal" | "pud";
+
+/** The sheet of the drawings: the background of the tile, whatever the theme. */
+const SHEET = "var(--card)";
+
+/** The wide card a drawing is set on. */
+const Card = () => (
+  <rect
+    fill={SHEET}
+    height={110}
+    rx={9}
+    stroke="currentColor"
+    strokeOpacity={0.45}
+    width={140}
+    x={30}
+    y={28}
+  />
+);
 
 const TextLines = ({ x, y }: { readonly x: number; readonly y: number }) => (
   <path
@@ -49,19 +64,58 @@ const Legal = () => (
   </>
 );
 
+const MODULES = [1, 2, 3, 4] as const;
+const TASKS = [
+  { width: 62, y: 80 },
+  { width: 78, y: 97 },
+  { width: 50, y: 114 },
+] as const;
+
+/** A plan of the year: the four modules, as under the title of a syllabus page, and what is to be done in them. */
+const Plan = () => (
+  <>
+    <Card />
+    {MODULES.map((module) => (
+      <g key={module} transform={`translate(${String(11 + module * 30)} 40)`}>
+        <rect
+          data-lift={module === 1 ? "" : undefined}
+          fill="currentColor"
+          height={22}
+          opacity={module === 1 ? 1 : 0.16}
+          rx={5}
+          width={26}
+        />
+        <text
+          data-lift={module === 1 ? "" : undefined}
+          fill={module === 1 ? SHEET : "currentColor"}
+          fontSize={13}
+          fontWeight={700}
+          textAnchor="middle"
+          x={13}
+          y={15.5}
+        >
+          {module}
+        </text>
+      </g>
+    ))}
+    {TASKS.map(({ width, y }) => (
+      <g key={y} stroke="currentColor" strokeLinecap="round">
+        <path
+          d={`M43 ${String(y)}l3.5 3.5 6.5-7.5`}
+          fill="none"
+          strokeLinejoin="round"
+          strokeWidth={3}
+        />
+        <path d={`M64 ${String(y)}h${String(width)}`} opacity={0.3} strokeWidth={4} />
+      </g>
+    ))}
+  </>
+);
+
 /** A window of the editor with the prompt of Better Judge and an accepted run. */
 const Judge = () => (
   <>
-    <rect
-      fill={SHEET}
-      height={110}
-      rx={9}
-      stroke="currentColor"
-      strokeOpacity={0.45}
-      width={140}
-      x={30}
-      y={28}
-    />
+    <Card />
     <g fill="currentColor" opacity={0.45}>
       <circle cx={43} cy={40} r={3} />
       <circle cx={53} cy={40} r={3} />
@@ -91,21 +145,20 @@ const Judge = () => (
   </>
 );
 
-const SCENES: Readonly<Record<Exclude<ResourceTone, "pud">, ReactNode>> = {
+const SCENES: Readonly<Record<ResourceTone, ReactNode>> = {
   judge: <Judge />,
   legal: <Legal />,
+  pud: <Plan />,
 };
 
-type SceneProps = { readonly pud: ReactNode; readonly tone: ResourceTone };
-
 /** A drawing of what is behind the link, cut by the tile's lower edge. */
-export const TileScene = ({ pud, tone }: SceneProps) => (
+export const TileScene = ({ tone }: { readonly tone: ResourceTone }) => (
   <svg
     aria-hidden="true"
     className="pointer-events-none absolute right-10 bottom-0 h-25.5 w-36"
     data-scene=""
     viewBox="0 0 176 124"
   >
-    {tone === "pud" ? pud : SCENES[tone]}
+    {SCENES[tone]}
   </svg>
 );

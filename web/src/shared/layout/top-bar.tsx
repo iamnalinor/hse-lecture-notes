@@ -29,7 +29,7 @@ const SiteLink = ({ isCompact }: { readonly isCompact: boolean }) => (
     <SiteMark />
     {!isCompact && (
       <span
-        className="sr-only @min-[68rem]:not-sr-only @min-[68rem]:whitespace-nowrap"
+        className="sr-only @min-[78rem]:not-sr-only @min-[78rem]:whitespace-nowrap"
         data-morph="site-name"
       >
         Конспекты ПИ ФКН <span className="font-normal text-faint">2026/27</span>

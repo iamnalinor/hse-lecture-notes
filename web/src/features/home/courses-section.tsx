@@ -13,7 +13,6 @@ import { ArrowUpRightIcon } from "#web/shared/ui/icons.tsx";
 import { COURSE_CARDS, HOME_COURSES, RESOURCE_TILES } from "#web/shared/ui/page-layout.ts";
 
 import { CourseCard } from "./course-card.tsx";
-import { PudDrawing, PudSwitch } from "./pud-switch.tsx";
 import { SectionTitle } from "./section-title.tsx";
 import { type ResourceTone, TileScene } from "./tile-scenes.tsx";
 
@@ -34,7 +33,7 @@ type ResourceProps = {
 
 const ResourceBody = ({ children, title, tone }: ResourceProps) => (
   <>
-    <TileScene pud={<PudDrawing />} tone={tone} />
+    <TileScene tone={tone} />
     <span className="relative max-w-[52%] min-w-0 sm:max-w-[58%]">
       <span className="block text-title3/tight font-bold">{title}</span>
       <span className="mt-1 block text-footnote text-pretty text-muted">{children}</span>
@@ -80,6 +79,5 @@ export const CoursesSection = ({ lectures, preps, today }: Props) => (
         </ResourceBody>
       </ContestEntryLink>
     </div>
-    <PudSwitch />
   </section>
 );

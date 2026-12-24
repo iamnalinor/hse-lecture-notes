@@ -34,7 +34,6 @@ main :where([id]) {
   scroll-margin-block-start: calc(var(--top-bar-height) + 1rem);
 }
 .ai-toc {
-  max-width: 17rem;
   top: var(--top-bar-height);
   max-height: calc(100dvh - var(--top-bar-height) - 1.25rem);
   padding-bottom: 0.5rem;
@@ -161,8 +160,8 @@ stray `text-sm` does nothing instead of adding an eleventh size.
   --radius-lg: 12px;
   --radius-xl: 16px;
 
-  /* The one page width: the header, the footer and every page (`max-w-page`). In documents the text takes 860px
-  of it on the right, the contents the rest on the left; without the contents the text takes the full width. */
+  /* The one page width: the header, the footer and every page (`max-w-page`). In documents the contents take
+  17rem of it on the left, the text the rest; without the contents the text takes the full width. */
   --container-page: 1360px;
 }
 

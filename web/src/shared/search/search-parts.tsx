@@ -50,7 +50,7 @@ export const SearchField = ({
   onQuery,
   query,
 }: FieldProps) => (
-  <label className="hit-44 relative flex h-10 w-full items-center rounded-lg border border-rule bg-card text-faint transition-colors duration-150 focus-within:border-ink/40 focus-within:text-ink md:w-64 lg:w-96">
+  <label className="hit-44 relative flex h-10 w-full items-center rounded-lg border border-rule bg-card text-faint transition-colors duration-150 focus-within:border-ink/40 focus-within:text-ink md:w-52 lg:w-96">
     {/* The icon is padding, not a flex item: the input takes all the rest of the field, so a query is not clipped at the start. */}
     <span
       className={`pointer-events-none absolute left-2.5 flex ${query === "" ? "" : "max-[26rem]:hidden"}`}
