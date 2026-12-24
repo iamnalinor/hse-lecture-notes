@@ -126,7 +126,7 @@ def test_build_without_plan_has_no_file(demo: Path):
             "hours: [24, 0, 0, 0], attestations: [2]",
             "attestation in a module with no hours",
         ),
-        ("lectures: [0, 7, 9, 0]", "lectures: [0, 7, 9]", "lectures are 4 non-negative"),
+        ("lectures: [0, 7, 9, 0]", "lectures: [0, 7, 9]", "disciplines[3].lectures: [0, 7, 9] is too short"),
         ("id: calculus", "id: algebra", "repeated id"),
     ],
 )

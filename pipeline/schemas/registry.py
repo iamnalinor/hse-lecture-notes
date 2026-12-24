@@ -20,6 +20,7 @@ PATTERNS = {
     "content/pud/*.yaml": "pud",
     "pipeline/templates/courses.json": "courses",
     "backend/policy.json": "policy",
+    "backend/src/chat/tools/search-policy.json": "search-policy",
     "web/better-judge-provenance.json": "better-judge-provenance",
     "web/scripts/integrity/networks.json": "networks",
     "web/src/shared/chat/messages/response-verbs.json": "response-verbs",
@@ -29,7 +30,6 @@ PATTERNS = {
 }
 EXCLUDED = {
     "pipeline/schemas/*.schema.json": "Checked against the Draft 2020-12 meta-schema in test_data_files.",
-    "web/src/domain/chat/suggestions.json": "Compared with regenerated data in test_chat_suggestions.",
     ".github/actions/*/action.yml": "GitHub composite action metadata.",
     ".github/workflows/*.yml": "GitHub Actions workflow syntax.",
     ".github/dependabot.yml": "Dependabot configuration.",

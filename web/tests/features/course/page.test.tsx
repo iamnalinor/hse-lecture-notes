@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Curriculum } from "#web/domain/curriculum.ts";
 import type { LectureEntry } from "#web/domain/schemas.ts";
 
+import { curriculumQuery } from "#web/api/queries.ts";
 import { Component as CoursePage } from "#web/features/course/page.tsx";
 
 import { SAMPLE } from "../../support/curriculum-fixture.ts";
@@ -46,7 +47,6 @@ const PREPS = [
   { cheatsheets: [], id: "kr3", title: "" },
 ];
 
-/** The calculus page on a given Moscow day. */
 /** The plan of algebra, its lecture counts included, given to the course of the tests. */
 const PLAN: Curriculum = {
   ...SAMPLE,
@@ -55,6 +55,7 @@ const PLAN: Curriculum = {
   ),
 };
 
+/** The calculus page on a given Moscow day. */
 const calculusOn = (
   day: string,
   { curriculum, lectures = LECTURES }: { curriculum?: Curriculum; lectures?: LectureEntry[] } = {},
@@ -72,7 +73,7 @@ const calculusOn = (
         preps: { calculus: PREPS },
         programs: [],
       },
-      ...(curriculum !== undefined && { curriculum }),
+      data: curriculum === undefined ? [] : [[curriculumQuery.queryKey, curriculum]],
     },
   );
 };

@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Search rules shared by the index and the chat: backend/src/chat/tools/search-policy.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["fullTextOnlyKinds", "serviceSections"],
+  "properties": {
+    "fullTextOnlyKinds": {
+      "description": "Block kinds without vectors: only word search finds them.",
+      "$ref": "#/$defs/names"
+    },
+    "serviceSections": {
+      "description": "Titles of the lead-in sections every lecture has: they are dropped from the results.",
+      "$ref": "#/$defs/names"
+    }
+  },
+  "$defs": {
+    "names": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "\\S" }
+    }
+  }
+}

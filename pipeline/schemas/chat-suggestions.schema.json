@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Starter questions of the site chat: content/chat-suggestions/<page>.yaml",
-  "description": "home.yaml has only questions; <course>.yaml and legal.yaml have course and optional docs. Which key a file needs and whether a page in docs exists is checked by pipeline/build_chat_suggestions.py.",
+  "description": "home.yaml has only questions; <course>.yaml and legal.yaml have course and optional docs. Which key a file needs and whether a page in docs exists is checked by web/scripts/chat-suggestions.ts.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
