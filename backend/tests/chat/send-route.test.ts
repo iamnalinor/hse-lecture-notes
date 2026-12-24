@@ -11,7 +11,6 @@ import { makeTestEnv } from "../support/env";
 
 test("only a newly admitted HTTP question allocates a ChatRunner", async () => {
   await Promise.resolve();
-  await Promise.resolve();
   const shim = new SqliteD1Shim();
   const db = new TrackedD1(shim.asD1());
   const env = makeTestEnv(shim.asD1());

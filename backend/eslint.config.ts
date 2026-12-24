@@ -270,8 +270,6 @@ export default defineConfig([
       "@typescript-eslint/await-thenable": "off",
       "@typescript-eslint/no-confusing-void-expression": "off",
       // Addresses and ids are fixtures, neither real hosts nor secrets.
-      "sonarjs/no-hardcoded-ip": "off",
-      "sonarjs/pseudo-random": "off",
     },
   },
   {

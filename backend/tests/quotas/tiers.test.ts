@@ -115,6 +115,7 @@ test("extended has independent configurable high and low allowances", async () =
 });
 
 test("manual tier changes apply to an existing session and allowance on their next request", async () => {
+  await Promise.resolve();
   const shim = new SqliteD1Shim();
   const db = new TrackedD1(shim.asD1());
   const browser = await mintBrowserToken(secret);
@@ -122,17 +123,15 @@ test("manual tier changes apply to an existing session and allowance on their ne
     ...sessionClaims,
     browserId: browser.browserId,
   });
-  const issueAllowance = async () =>
-    await Promise.resolve(
-      await handleAllowance(
-        {
-          body: { sessionToken, browserToken: browser.browserToken, turnstileToken: "ok" },
-          db,
-          env,
-          request: new Request("https://test.invalid"),
-        },
-        { nowMs: now, turnstileVerifier: async () => ({ ok: true }) },
-      ),
+  const issueAllowance = () =>
+    handleAllowance(
+      {
+        body: { sessionToken, browserToken: browser.browserToken, turnstileToken: "ok" },
+        db,
+        env,
+        request: new Request("https://test.invalid"),
+      },
+      { nowMs: now, turnstileVerifier: async () => ({ ok: true }) },
     );
   const firstAllowance = await issueAllowance();
   expect(firstAllowance.body.tier).toBe("default");

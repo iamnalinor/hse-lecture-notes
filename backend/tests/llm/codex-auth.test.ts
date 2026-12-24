@@ -9,9 +9,6 @@ import { makeTestEnv } from "../support/env";
 describe("codex-auth", () => {
   test("OAuth refresh uses CAS version bump and marks needs_reauth on invalid_grant", async () => {
     await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
     const shim = new SqliteD1Shim();
     const db = new TrackedD1(shim.asD1());
     const env = makeTestEnv(shim.asD1());

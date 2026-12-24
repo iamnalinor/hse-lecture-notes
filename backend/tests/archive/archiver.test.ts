@@ -27,9 +27,7 @@ function archiveFixture(count: number) {
   }
   const objects = new Map<string, Uint8Array>();
   const storage: ArchiveStoragePort = {
-    checkAccess: async () => {
-      await Promise.resolve();
-    },
+    checkAccess: () => Promise.resolve(),
     async putIfAbsent(key, body) {
       await Promise.resolve();
       if (objects.has(key)) {
@@ -442,9 +440,7 @@ test("DO archiver preserves thread if a new message arrives during snapshot", as
 
   const objects = new Map<string, Uint8Array>();
   const storage: ArchiveStoragePort = {
-    checkAccess: async () => {
-      await Promise.resolve();
-    },
+    checkAccess: () => Promise.resolve(),
     async putIfAbsent(key, body) {
       await Promise.resolve();
       // Simulate a user sending a new message into thr_race right while archive is being uploaded!

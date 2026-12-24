@@ -61,7 +61,6 @@ describe("CodexResponsesProvider", () => {
     "sends the configured reasoning effort for %s without max_output_tokens",
     async (bucket) => {
       await Promise.resolve();
-      await Promise.resolve();
       const shim = new SqliteD1Shim();
       const db = new TrackedD1(shim.asD1());
       const env = makeTestEnv(shim.asD1());
@@ -124,7 +123,6 @@ describe("CodexResponsesProvider", () => {
     "bounds proxy retries (reply=%s, recovers=%s)",
     async (reply, recovers, expectedAttempts) => {
       await Promise.resolve();
-      await Promise.resolve();
       const shim = new SqliteD1Shim();
       const db = new TrackedD1(shim.asD1());
       let attempts = 0;
@@ -175,7 +173,6 @@ describe("CodexResponsesProvider", () => {
   ] as const)(
     "only retries an interrupted stream without a response event (%s)",
     async (event, expectedAttempts) => {
-      await Promise.resolve();
       await Promise.resolve();
       const shim = new SqliteD1Shim();
       const db = new TrackedD1(shim.asD1());

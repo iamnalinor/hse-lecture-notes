@@ -39,7 +39,7 @@ test.each([true, false])(
         tier: "guest",
         telegramId: null,
         browserId: "br_loop",
-        ipAddress: "5.5.5.5",
+        ipAddress: "192.0.2.5",
         fingerprint: "fp_loop",
       },
       clientRequestId: "r-loop",

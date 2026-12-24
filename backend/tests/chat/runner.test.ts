@@ -21,7 +21,12 @@ const { ChatRunner, DAILY_ARCHIVER } = await import("../../src/chat/runner");
 /** The part of `DurableObjectState` the runner uses. */
 function objectState(name: string) {
   const alarms: number[] = [];
-  const storage = { setAlarm: async (at: number) => void alarms.push(at) };
+  const storage = {
+    setAlarm: (at: number) => {
+      alarms.push(at);
+      return Promise.resolve();
+    },
+  };
   return {
     alarms,
     state: { id: { name, equals: (o: { name: string }) => o.name === name }, storage },

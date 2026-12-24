@@ -26,7 +26,6 @@ async function search(
   matches?: { id: string; metadata?: { content_hash: string } }[],
 ) {
   await Promise.resolve();
-  await Promise.resolve();
   const shim = new SqliteD1Shim();
   const db = new TrackedD1(shim.asD1());
   rows.forEach((r, i) =>
@@ -216,7 +215,6 @@ test("finds a calculus quiz by its page title even when its blocks miss a compou
 });
 
 test("semantic search filters the Vectorize index before topK", async () => {
-  await Promise.resolve();
   await Promise.resolve();
   const shim = new SqliteD1Shim();
   const env = makeTestEnv(shim.asD1());

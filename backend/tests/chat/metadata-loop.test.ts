@@ -20,12 +20,12 @@ import { isNonEmpty } from "../../src/text";
 import { SqliteD1Shim } from "../support/d1";
 
 const topic = (title = "Тема") => ({
-  callId: `t${Math.random()}`,
+  callId: `t${crypto.randomUUID()}`,
   name: "set_topic",
   arguments: JSON.stringify({ title }),
 });
 const suggest = (suggestion = "Объясни подробнее") => ({
-  callId: `s${Math.random()}`,
+  callId: `s${crypto.randomUUID()}`,
   name: "suggest_reply",
   arguments: JSON.stringify({ suggestion }),
 });
@@ -161,7 +161,7 @@ test("a run that starts after its generation deadline never calls the model", as
 });
 
 const read = (course = "algebra") => ({
-  callId: `read${Math.random()}`,
+  callId: `read${crypto.randomUUID()}`,
   name: "read_document",
   arguments: JSON.stringify({ course }),
 });

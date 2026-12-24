@@ -90,7 +90,7 @@ describe("Session & Telegram login", () => {
     // 1. Mint guest browserToken & allowance
     const allowReq = new Request("https://hse-api.nalinor.dev/v1/allowance", {
       method: "POST",
-      headers: { "CF-Connecting-IP": "10.0.0.1" },
+      headers: { "CF-Connecting-IP": "192.0.2.1" },
     });
     const allowRes = await handleAllowance(
       {
@@ -115,7 +115,7 @@ describe("Session & Telegram login", () => {
         tier: "guest",
         telegramId: null,
         browserId,
-        ipAddress: "10.0.0.1",
+        ipAddress: "192.0.2.1",
         fingerprint: "fp_1",
       },
       clientRequestId: "req-1",
@@ -187,7 +187,7 @@ describe("Session & Telegram login", () => {
         tier: "student",
         telegramId: 777_123,
         browserId: secondBrowser.browserId,
-        ipAddress: "10.0.0.2",
+        ipAddress: "192.0.2.2",
         fingerprint: "",
       },
       clientRequestId: "req-2",
@@ -211,7 +211,7 @@ describe("Session & Telegram login", () => {
         tier: "student",
         telegramId: 777_123,
         browserId,
-        ipAddress: "10.0.0.1",
+        ipAddress: "192.0.2.1",
         fingerprint: "fp_1",
       },
       clientRequestId: "req-1",
@@ -228,22 +228,20 @@ describe("Session & Telegram login", () => {
       expect(retryAfterLogin.runId).toBe(guestAdmit.runId);
     }
 
-    const issueAllowance = async (token: string) =>
-      await Promise.resolve(
-        await handleAllowance(
-          {
-            body: {
-              turnstileToken: "ok_ts",
-              sessionToken,
-              browserToken: token,
-              fingerprint: "fp_1",
-            },
-            db,
-            env,
-            request: allowReq,
+    const issueAllowance = (token: string) =>
+      handleAllowance(
+        {
+          body: {
+            turnstileToken: "ok_ts",
+            sessionToken,
+            browserToken: token,
+            fingerprint: "fp_1",
           },
-          { nowMs: now + 6000, turnstileVerifier: async () => ({ ok: true }) },
-        ),
+          db,
+          env,
+          request: allowReq,
+        },
+        { nowMs: now + 6000, turnstileVerifier: async () => ({ ok: true }) },
       );
     const loggedInAllowance = await issueAllowance(browserToken);
     const token = String(loggedInAllowance.body.allowanceToken);

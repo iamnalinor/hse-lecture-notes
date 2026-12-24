@@ -669,8 +669,7 @@ test.each([
   "Turnstile checks the verification result and hostname (%p)",
   async (body, expected) => {
     const env = makeTestEnv(new SqliteD1Shim().asD1());
-    const verify = (async () =>
-      await Promise.resolve(Response.json(body))) as unknown as typeof fetch;
+    const verify = (() => Promise.resolve(Response.json(body))) as unknown as typeof fetch;
     expect(await verifyTurnstileToken(env, "local-challenge", "", verify)).toEqual(expected);
   },
 );

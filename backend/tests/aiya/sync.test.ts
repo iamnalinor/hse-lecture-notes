@@ -181,7 +181,7 @@ test("the contest.solutions adapter can read one group without D1", async () => 
 
 test("sync accepts a non-HTTP source and isolates a failing group", async () => {
   const { shim, db, events } = fixture();
-  await synchronize(shim.asD1(), async () => await Promise.resolve(group(0, null)));
+  await synchronize(shim.asD1(), () => Promise.resolve(group(0, null)));
   const seen = new Map<string, null | string>();
   await synchronize(shim.asD1(), async ({ group: id, etag }) => {
     await Promise.resolve();
