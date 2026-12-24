@@ -442,7 +442,6 @@ export default defineConfig([
       // Bun types `.resolves`/`.rejects` matchers as `void` although they return a promise.
       "@typescript-eslint/await-thenable": "off",
       "@typescript-eslint/no-confusing-void-expression": "off",
-      // Addresses and ids are fixtures, neither real hosts nor secrets.
     },
   },
   {

@@ -33,8 +33,8 @@ export function optionalStringArg(args: ToolArgs, name: string): null | string {
   return typeof value === "string" && isNonEmpty(value.trim()) ? value.trim() : null;
 }
 
-/** A model argument that should be a string: other JSON values are read as their text. */
+/** A model argument that should be a string. `String` also recovers `["algebra"]` as `algebra`. */
 export function textArg(args: ToolArgs, key: string): string {
-  const value = args[key] ?? "";
-  return typeof value === "string" ? value : JSON.stringify(value);
+  // eslint-disable-next-line @typescript-eslint/no-base-to-string -- an object is not a usable value anyway
+  return String(args[key] ?? "");
 }

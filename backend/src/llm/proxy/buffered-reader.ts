@@ -26,9 +26,7 @@ export class BufferedReader {
       if (chunk === null) {
         throw new Error(`Unexpected EOF while reading ${n} bytes (got ${this.buf.length})`);
       }
-      if (chunk.length > 0) {
-        this.append(chunk);
-      }
+      this.append(chunk);
     }
     const out = this.buf.slice(0, n);
     this.buf = this.buf.slice(n);
@@ -42,21 +40,21 @@ export class BufferedReader {
   ): Promise<Uint8Array> {
     for (;;) {
       const idx = indexOfBytes(this.buf, delimiter);
+      // Without a match, the delimiter can start no earlier than in the last bytes of the buffer.
+      const minLength = idx === -1 ? this.buf.length - delimiter.length + 1 : idx;
+      if (minLength > maxBytes) {
+        throw new Error(`Exceeded ${maxBytes} bytes searching for header delimiter`);
+      }
       if (idx !== -1) {
         const out = this.buf.slice(0, idx);
         this.buf = this.buf.slice(idx + delimiter.length);
         return out;
       }
-      if (this.buf.length > maxBytes) {
-        throw new Error(`Exceeded ${maxBytes} bytes searching for header delimiter`);
-      }
       const chunk = await this.nextChunkFn();
       if (chunk === null) {
         throw new ResponseEofError(stage);
       }
-      if (chunk.length > 0) {
-        this.append(chunk);
-      }
+      this.append(chunk);
     }
   }
 

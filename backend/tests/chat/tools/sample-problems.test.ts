@@ -73,6 +73,8 @@ test("an unknown kind lists the known ones; an unknown bank is an error", () => 
     kinds: [{ kind: "limits" }, { kind: "rules" }],
   });
   expect(parseSampleArgs({ course: "calculus", prep_id: "kr9" })).toHaveProperty("error");
+  // A model sometimes wraps a name in an array; the call still works.
+  expect(args({ course: ["calculus"], prep_id: ["kr2"] })).toEqual(args({}));
 });
 
 test("reads the published bank.json and reports a failed fetch", async () => {

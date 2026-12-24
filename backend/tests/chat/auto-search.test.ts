@@ -16,7 +16,6 @@ import { AgentToolRunner } from "../../src/chat/tools/runner";
 import { TrackedD1 } from "../../src/db";
 import { defined } from "../../src/defined";
 import { admitRunAtomic } from "../../src/quotas/admit";
-import { codePoints } from "../../src/text";
 import { SqliteD1Shim } from "../support/d1";
 
 const HIT = "/algebra/11_nov18_complex#thm:lec11:euler";
@@ -196,14 +195,12 @@ test("the query is the question, with the quote in front when the question is sh
   );
   const long = "Объясни, пожалуйста, подробно, откуда берется эта формула и как ее доказать";
   expect(autoSearchQuery(long, quote)).toBe(long);
-  const endless = "я".repeat(500);
-  const cut = defined(autoSearchQuery(endless, null));
-  expect(codePoints(cut)).toHaveLength(300);
+  // The limit counts characters, not UTF-16 units: an emoji takes two and must stay whole.
+  expect(autoSearchQuery("😀".repeat(301), null)).toBe("😀".repeat(300));
   // A long quote is cut, not the question after it.
   const wide = { label: "Пример", tex: "x".repeat(400) };
   const query = autoSearchQuery("а почему так?", wide);
-  expect(codePoints(query)).toHaveLength(300);
-  expect(query).toEndWith(" а почему так?");
+  expect(query).toBe(`${"x".repeat(286)} а почему так?`);
 });
 
 test("the student's text cannot close the tag the prompt tells the model to trust", async () => {

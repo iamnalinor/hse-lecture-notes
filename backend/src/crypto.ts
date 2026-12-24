@@ -222,11 +222,15 @@ export function decodeJwtUnverified(token: string): null | {
     return null;
   }
   try {
-    const header = parseSegment(parts[0]) as {
+    // A segment may hold any JSON value, including null.
+    const header = parseSegment(parts[0]) as null | {
       alg?: string;
       kid?: string;
       typ?: string;
     };
+    if (header === null) {
+      return null;
+    }
     const payload = parseSegment(parts[1]);
     const signature = base64UrlToBytes(defined(parts[2]));
     return {

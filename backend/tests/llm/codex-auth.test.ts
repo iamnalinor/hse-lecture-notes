@@ -60,6 +60,14 @@ describe("codex-auth", () => {
     );
     expect(rowAfter).toEqual({ version: 2, status: "ok" });
 
+    // A malformed rotation must not overwrite the working refresh token.
+    const kept = await getValidCodexCredentials(env, db, {
+      forceRefresh: true,
+      now: () => 1_000_000,
+      fetchImpl: answering(() => Response.json({ access_token: "new_at", refresh_token: false })),
+    });
+    expect(kept.refreshToken).toBe("new_rt");
+
     let clock = 1_000_000;
     await expect(
       getValidCodexCredentials(env, db, {
@@ -73,7 +81,7 @@ describe("codex-auth", () => {
     ).rejects.toMatchObject({ code: "oauth_unavailable" });
     expect(
       await db.first(db.prepare("SELECT version, status, lease_owner FROM codex_credentials")),
-    ).toEqual({ version: 2, status: "ok", lease_owner: null });
+    ).toEqual({ version: 3, status: "ok", lease_owner: null });
 
     const late = await getValidCodexCredentials(env, db, {
       forceRefresh: true,
@@ -89,7 +97,7 @@ describe("codex-auth", () => {
     });
     expect(late.refreshToken).toBe("rotated_rt");
     expect(await db.first(db.prepare("SELECT version, status FROM codex_credentials"))).toEqual({
-      version: 3,
+      version: 4,
       status: "ok",
     });
 

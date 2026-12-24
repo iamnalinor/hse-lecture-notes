@@ -333,6 +333,8 @@ describe("Session & Telegram login", () => {
       await verifyTelegramIdToken({ ...env, TELEGRAM_CLIENT_ID: "" }, jwt, now, fetchKeys),
     ).toBeNull();
     expect(await verifyTelegramIdToken(env, "invalid", now, fetchKeys)).toBeNull();
+    const nullHeader = [btoa("null"), ...jwt.split(".").slice(1)].join(".");
+    expect(await verifyTelegramIdToken(env, nullHeader, now, fetchKeys)).toBeNull();
     expect(fetches).toBe(0);
     expect(
       await verifyTelegramIdToken(
