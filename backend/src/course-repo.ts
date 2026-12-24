@@ -205,8 +205,9 @@ export async function listProblemsNearBlocks(
          SELECT ${SEARCH_COLUMNS}
          FROM documents CROSS JOIN course_blocks ON course = c AND doc_id = d AND doc_kind = k
          WHERE block_kind = 'problem'
-         ORDER BY ((course, doc_id, section_id) IN (SELECT course, doc_id, section_id FROM matched)) IS TRUE DESC,
-           block_order`,
+         ORDER BY ((course, doc_kind, doc_id, section_id) IN (
+             SELECT course, doc_kind, doc_id, section_id FROM matched
+           )) IS TRUE DESC, block_order`,
       )
       .bind(...blockIds),
   );
