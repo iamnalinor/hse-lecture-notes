@@ -5,6 +5,7 @@ One flat config for the Workers backend. Principle: as strict as possible, excep
 makes code worse — every such exception is disabled here WITH a reason.
 Modeled on `web/eslint.config.ts`; the React, Tailwind and vitest parts do not apply here.
 */
+// eslint-disable-next-line import-x/default -- a CommonJS module; the default import is its exports object
 import comments from "@eslint-community/eslint-plugin-eslint-comments/configs";
 import eslint from "@eslint/js";
 import prettier from "eslint-config-prettier";
@@ -31,7 +32,7 @@ const required = <T>(value: T | undefined, name: string): T => {
 
 const TESTS = ["tests/**/*.ts", "tests/**/*.mjs", "preview/tests/**/*.ts"];
 // Tools require a default export from their config files.
-const CONFIG_FILES = ["*.config.ts"];
+const CONFIG_FILES = ["*.config.ts", "eslint-plugins.d.ts"];
 // Cloudflare loads a Worker through its default export (`export default { fetch, scheduled }`).
 const WORKER_ENTRIES = ["src/index.ts", "preview/src/index.ts"];
 
@@ -298,6 +299,11 @@ export default defineConfig([
     // The structured logger is the one place that writes to Workers Logs.
     files: ["src/logger.ts"],
     rules: { "no-console": "off" },
+  },
+  {
+    // The tests are declared through a `live` alias (skipped without a key), which the rule misses.
+    files: ["tests/llm/openai-live.test.ts"],
+    rules: { "sonarjs/no-empty-test-file": "off" },
   },
   {
     files: CONFIG_FILES,

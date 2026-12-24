@@ -1,13 +1,13 @@
+import type { ToolExecutionContext } from "./types";
+
 import {
-  type PreparationPageRow,
   type BlockScope,
   findVectorizedBlocksByIds,
   listPreparationPages,
+  type PreparationPageRow,
   prepareFtsSearch,
   type SearchBlockRow,
 } from "../../course-repo";
-import type { ToolExecutionContext } from "./types";
-
 import { buildFtsMatchQuery, tokenizeAndStem } from "../../stemmer";
 import { isNonEmpty } from "../../text";
 

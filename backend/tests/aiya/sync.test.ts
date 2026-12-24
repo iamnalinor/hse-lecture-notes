@@ -38,7 +38,8 @@ test("source clock, numeric problem labels, canonical names and verdicts", () =>
   ).toBe(generated);
   const other = row.replace("Примеров", "Другой");
   const reordered = html("261", other + row);
-  expect(JSON.stringify(parse(html("261", row + other)))).toBe(JSON.stringify(parse(reordered)));
+  const original = html("261", row + other);
+  expect(JSON.stringify(parse(original))).toBe(JSON.stringify(parse(reordered)));
 });
 test("reject ambiguous identity, corrupt markup, unknown statuses and disagreeing minutes", () => {
   for (const body of [
@@ -114,15 +115,16 @@ test("stale writer recalculates transition, missing snapshot and failed insert c
   ).rejects.toThrow("Missing");
   expect(events()).toHaveLength(2);
 });
+function many(step: number, status: Status) {
+  const page = group(step, status);
+  page.contests["2401"] = Object.fromEntries(
+    Array.from({ length: 501 }, (_, i) => [String(i), { 1: status }]),
+  );
+  return page;
+}
+
 test("lost commit response never duplicates a multi-page batch", async () => {
   const { write, shim, events } = fixture();
-  function many(step: number, status: Status) {
-    const page = group(step, status);
-    page.contests["2401"] = Object.fromEntries(
-      Array.from({ length: 501 }, (_, i) => [String(i), { 1: status }]),
-    );
-    return page;
-  }
   await write(many(0, null));
   const batch = shim.batch.bind(shim);
   shim.batch = async (stmts) => {

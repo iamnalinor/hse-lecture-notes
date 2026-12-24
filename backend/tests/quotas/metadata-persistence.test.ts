@@ -45,14 +45,14 @@ test("metadata is atomic with settlement and only winning done publishes changes
     shim.sqlite.query("SELECT suggestion,status FROM chat_messages WHERE role='assistant'").get(),
   ).toEqual({ suggestion: null, status: "running" });
   shim.sqlite.run("DROP TRIGGER fail_settle");
-  expect(
-    (
-      await Promise.all([
-        didFinalizeRunAtomically(db, input),
-        didFinalizeRunAtomically(db, { ...input, metadata: { suggestion: null } }),
-      ])
-    ).sort(),
-  ).toEqual([false, true]);
+  const settled = await Promise.all([
+    didFinalizeRunAtomically(db, input),
+    didFinalizeRunAtomically(db, { ...input, metadata: { suggestion: null } }),
+  ]);
+  expect(settled.toSorted((isLeft, isRight) => Number(isLeft) - Number(isRight))).toEqual([
+    false,
+    true,
+  ]);
   expect(
     shim.sqlite.query("SELECT generated_title,context_revision FROM chat_threads").get(),
   ).toEqual({ generated_title: "Title", context_revision: 3 });

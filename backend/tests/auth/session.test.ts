@@ -282,7 +282,7 @@ describe("Session & Telegram login", () => {
       );
     expect((await history(browserToken, sessionToken)).body.thread).toMatchObject({
       id: guestAdmit.threadId,
-      messages: expect.arrayContaining([
+      messages: expect.arrayContaining<unknown>([
         expect.objectContaining({ role: "user", clientRequestId: "req-1" }),
       ]),
     });

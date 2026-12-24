@@ -9,9 +9,7 @@ import { SqliteD1Shim } from "../../support/d1";
 const LIMIT = 12_000;
 type Block = { anchor: string; section: string; text: string };
 
-type Outline = { how_to_read: string; sections: { id: string }[] };
 type Shown = { anchor_id: string; statement_tex: string };
-type Document = { blocks: Shown[]; sections?: unknown };
 type Section = { blocks: Shown[]; omitted: Shown[]; more_omitted: number };
 
 const outline = [
@@ -64,6 +62,7 @@ const many = (n: number, size: number): Block[] =>
   }));
 
 test("a long document comes as its table of contents: every block listed, nothing cut", async () => {
+  type Outline = { how_to_read: string; sections: { id: string }[] };
   const { read } = await setup(many(55, 500));
   const output = await read({});
   expect(output.length).toBeLessThan(LIMIT);
@@ -79,6 +78,7 @@ test("a long document comes as its table of contents: every block listed, nothin
 });
 
 test("a short document comes whole, past the old 30-block cap", async () => {
+  type Document = { blocks: Shown[]; sections?: unknown };
   const { read } = await setup(many(35, 60));
   const doc = JSON.parse(await read({})) as Document;
   expect(doc.blocks).toHaveLength(35);

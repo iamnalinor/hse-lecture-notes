@@ -101,7 +101,7 @@ for (const limit of ["global", "guest"] as const) {
       throw new Error("expected two runs");
     }
     const checkpoints = await Promise.all([checkpoint(a.runId), checkpoint(b.runId)]);
-    expect(checkpoints.map((c) => c.canContinueToolRounds).toSorted(byNumber)).toEqual([
+    expect(checkpoints.map((c) => c.canContinueToolRounds).toSorted(byTruth)).toEqual([
       false,
       true,
     ]);
@@ -120,7 +120,7 @@ for (const limit of ["global", "guest"] as const) {
   });
 }
 
-const byNumber = (a: boolean, b: boolean) => Number(a) - Number(b);
+const byTruth = (isLeft: boolean, isRight: boolean) => Number(isLeft) - Number(isRight);
 
 test("failed settlement rolls back all writes and concurrent retries charge once", async () => {
   const { db, shim, admit, finish } = fixture();
@@ -144,7 +144,7 @@ test("failed settlement rolls back all writes and concurrent retries charge once
   });
   shim.sqlite.run("DROP TRIGGER fail_release");
   const finished = await Promise.all([finish(run.runId), finish(run.runId)]);
-  expect(finished.toSorted(byNumber)).toEqual([false, true]);
+  expect(finished.toSorted(byTruth)).toEqual([false, true]);
   expect(await readBudgetSnapshot(db, now)).toMatchObject({
     globalReserved: 0,
     globalActual7d: 250,

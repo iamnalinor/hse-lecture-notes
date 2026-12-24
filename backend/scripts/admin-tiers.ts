@@ -18,7 +18,7 @@ export function parseTelegramIds(content: string): number[] {
       content
         .trim()
         .split(/[\s,;]+/)
-        .map(telegramId),
+        .map((part) => telegramId(part)),
     ),
   ];
   if (ids.length === 0) {
@@ -33,6 +33,7 @@ export function assignmentSql(
   now: number,
   note = "manual",
 ): string {
+  // eslint-disable-next-line unicorn/no-declarations-before-early-exit -- a wrong id is reported before a wrong tier
   const id = telegramId(idValue);
   if (!["default", "student", "extended"].includes(tierValue)) {
     throw new Error("Expected default, student or extended");

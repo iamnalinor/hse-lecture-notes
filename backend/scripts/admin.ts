@@ -30,6 +30,7 @@ function sqlString(value: string): string {
 
 function runD1(args: string[], isRemote: boolean): void {
   const target = isRemote ? "--remote" : "--local";
+  // eslint-disable-next-line sonarjs/no-os-command-from-path -- the admin runs the repository's own wrangler
   const proc = spawnSync("bunx", ["wrangler", "d1", ...args, target], {
     cwd: new URL("..", import.meta.url).pathname,
     stdio: "inherit",
@@ -58,6 +59,7 @@ ON CONFLICT(key) DO NOTHING`,
 
 function queryD1(sql: string, isRemote: boolean): Record<string, null | string>[] {
   const result = spawnSync(
+    // eslint-disable-next-line sonarjs/no-os-command-from-path -- the admin runs the repository's own wrangler
     "bunx",
     [
       "wrangler",
@@ -75,9 +77,10 @@ function queryD1(sql: string, isRemote: boolean): Record<string, null | string>[
     throw result.error;
   }
   if (result.status !== 0) {
-    throw new Error(result.stderr || "Wrangler D1 query failed");
+    throw new Error(isNonEmpty(result.stderr) ? result.stderr : "Wrangler D1 query failed");
   }
-  return JSON.parse(result.stdout)[0].results;
+  const [first] = JSON.parse(result.stdout) as [{ results: Record<string, null | string>[] }];
+  return first.results;
 }
 
 function getFlag(args: string[], name: string): string | undefined {
@@ -89,9 +92,8 @@ async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const cmd = args[0];
   const isRemote = args.includes("--remote");
-  const now = Date.now();
 
-  if (!isNonEmpty(cmd) || cmd === "--help" || cmd === "-h") {
+  if (cmd === "--help" || cmd === "-h" || !isNonEmpty(cmd)) {
     console.log(`Commands:
   init-db [--remote]
     Applies the schema and initializes missing service policy.
@@ -108,6 +110,8 @@ async function main(): Promise<void> {
     return;
   }
 
+  const now = Date.now();
+
   if (cmd === "init-db") {
     initializeDatabase(isRemote);
     return;
@@ -120,7 +124,7 @@ async function main(): Promise<void> {
       process.exit(1);
     }
     // Read from the environment only: a CLI flag would leak the secret into process arguments and shell history.
-    const refreshToken = process.env.CODEX_INITIAL_REFRESH_TOKEN?.trim();
+    const refreshToken = (process.env.CODEX_INITIAL_REFRESH_TOKEN ?? "").trim();
     if (!isNonEmpty(refreshToken)) {
       console.error("Missing env CODEX_INITIAL_REFRESH_TOKEN");
       process.exit(1);
@@ -169,7 +173,7 @@ ON CONFLICT(id) DO UPDATE SET
     validatePolicy(merged);
     const value = sqlString(JSON.stringify(merged));
     const sql =
-      candidate.previous == null
+      candidate.previous === null || candidate.previous === undefined
         ? `INSERT INTO service_config(key, value_json, updated_at) VALUES ('policy', ${value}, ${now})
           ON CONFLICT DO NOTHING RETURNING key`
         : `UPDATE service_config SET value_json = ${value}, updated_at = ${now}
@@ -217,7 +221,9 @@ SELECT key, updated_at FROM service_config;`;
   process.exit(1);
 }
 
-main().catch((error) => {
+try {
+  await main();
+} catch (error) {
   console.error(error);
   process.exit(1);
-});
+}

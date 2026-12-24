@@ -10,9 +10,8 @@ import { answering } from "../support/async";
 import { SqliteD1Shim } from "../support/d1";
 import { makeTestEnv } from "../support/env";
 
-type Frame = { type: string; runId: string; replayed: boolean; threadId: string };
-
 test("only a newly admitted HTTP question allocates a ChatRunner", async () => {
+  type Frame = { type: string; runId: string; replayed: boolean; threadId: string };
   await Promise.resolve();
   const shim = new SqliteD1Shim();
   const db = new TrackedD1(shim.asD1());

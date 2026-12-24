@@ -1,11 +1,11 @@
 import type { CodexInputItem, QuotePayload } from "../types";
 import type { AgentLoopParams, TurnState } from "./agent/state";
+import type { PreparedTurnContext } from "./history";
 import type { AgentToolRunner } from "./tools/runner";
 
 import { sha256Hex } from "../crypto";
 import { logEvent } from "../logger";
 import { codePoints, isNonEmpty } from "../text";
-import type { PreparedTurnContext } from "./history";
 import { savePromptContextStatement } from "./thread-repo";
 
 /** A question shorter than this says too little to search by (often a reply: «да», «спасибо»). */

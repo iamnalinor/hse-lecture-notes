@@ -1,4 +1,3 @@
-import { defined } from "../../../src/defined";
 import { expect, test } from "bun:test";
 
 import { AgentToolRunner } from "../../../src/chat/tools/runner";
@@ -10,6 +9,7 @@ import {
   sampleFromBank,
 } from "../../../src/chat/tools/sample-problems";
 import { TrackedD1 } from "../../../src/db";
+import { defined } from "../../../src/defined";
 import { answering } from "../../support/async";
 import { SqliteD1Shim } from "../../support/d1";
 

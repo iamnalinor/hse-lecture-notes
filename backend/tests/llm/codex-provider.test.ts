@@ -89,6 +89,8 @@ describe("CodexResponsesProvider", () => {
       });
 
       const { model, effort } = resolveModelRoute((await loadPolicy(db)).buckets[bucket]);
+      const { buckets } = await loadPolicy(db);
+      const route = resolveModelRoute(buckets.low);
       const out = await provider.runRound({
         model,
         effort,
@@ -148,8 +150,10 @@ describe("CodexResponsesProvider", () => {
           );
         }),
       });
+      const { buckets } = await loadPolicy(db);
+      const route = resolveModelRoute(buckets.low);
       const result = provider.runRound({
-        ...resolveModelRoute((await loadPolicy(db)).buckets.low),
+        ...route,
         instructions: "",
         tools: [],
         input: [],

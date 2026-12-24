@@ -6,7 +6,6 @@ import type {
   Env,
   LlmRoundRequest,
   LlmRoundResult,
-  QuotePayload,
 } from "../../src/types";
 
 import defaults from "../../policy.json";
@@ -17,6 +16,7 @@ import { AgentToolRunner } from "../../src/chat/tools/runner";
 import { TrackedD1 } from "../../src/db";
 import { defined } from "../../src/defined";
 import { admitRunAtomic } from "../../src/quotas/admit";
+import { codePoints } from "../../src/text";
 import { SqliteD1Shim } from "../support/d1";
 
 const HIT = "/algebra/11_nov18_complex#thm:lec11:euler";
@@ -196,11 +196,12 @@ test("the query is the question, with the quote in front when the question is sh
   );
   const long = "Объясни, пожалуйста, подробно, откуда берется эта формула и как ее доказать";
   expect(autoSearchQuery(long, quote)).toBe(long);
-  expect([...defined(autoSearchQuery("я".repeat(500), null))]).toHaveLength(300);
+  const endless = "я".repeat(500);
+  expect(codePoints(defined(autoSearchQuery(endless, null)))).toHaveLength(300);
   // A long quote is cut, not the question after it.
   const wide = { label: "Пример", tex: "x".repeat(400) };
   const query = autoSearchQuery("а почему так?", wide);
-  expect([...query]).toHaveLength(300);
+  expect(codePoints(query)).toHaveLength(300);
   expect(query).toEndWith(" а почему так?");
 });
 

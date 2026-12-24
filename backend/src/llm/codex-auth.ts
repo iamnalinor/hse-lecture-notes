@@ -3,7 +3,7 @@ import type { Env, FetchLike } from "../types";
 
 import { decodeJwtUnverified, decryptJsonAesGcm, encryptJsonAesGcm, randomToken } from "../crypto";
 import { didSendOwnerAlert } from "../ops/telegram-alerts";
-import { textOrEmpty, settled } from "../promises";
+import { settled, textOrEmpty } from "../promises";
 import { isNonEmpty } from "../text";
 import {
   acquireRefreshLease,

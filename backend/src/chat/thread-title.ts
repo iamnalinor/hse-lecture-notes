@@ -1,4 +1,4 @@
-import { isNonEmpty, codePoints } from "../text";
+import { codePoints, isNonEmpty } from "../text";
 
 export const MAX_THREAD_TITLE_LENGTH = 48;
 

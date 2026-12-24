@@ -3,7 +3,7 @@ import type { ToolArgs, ToolExecutionContext, ToolResult } from "./types";
 
 import { type BlockScope, findBlockByExactId, type SearchBlockRow } from "../../course-repo";
 import { codePoints, isNonEmpty } from "../../text";
-import { textArg, courseArg, optionalStringArg } from "./args";
+import { courseArg, optionalStringArg, textArg } from "./args";
 import { ownTitle, readableLabel } from "./block-label";
 import { classifyChronology } from "./chronology";
 import { fuseRankings, searchFts, searchPreparationPages, searchVectors } from "./search-retrieval";

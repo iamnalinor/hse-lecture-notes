@@ -8,6 +8,7 @@ import { AgentToolRunner } from "../../../src/chat/tools/runner";
 import { TrackedD1 } from "../../../src/db";
 import { defined } from "../../../src/defined";
 import { tokenizeAndStem } from "../../../src/stemmer";
+import { codePoints } from "../../../src/text";
 import { answering } from "../../support/async";
 import { SqliteD1Shim } from "../../support/d1";
 import { makeTestEnv } from "../../support/env";
@@ -76,8 +77,6 @@ async function search(
 
 const long = (title: string) => `${title}: индукция. `.padEnd(900, "текст ");
 
-type Found = { documents: unknown[] };
-
 test("service sections are left out and at most two sections come, with short snippets", async () => {
   const { results } = await search([
     { anchor: "контекст", kind: "section", title: "Контекст", text: long("Контекст") },
@@ -107,7 +106,7 @@ test("service sections are left out and at most two sections come, with short sn
   expect(sections).toHaveLength(2);
   expect(titles).toContain("Принцип индукции");
   for (const r of sections) {
-    expect([...defined(r.snippet)].length).toBeLessThanOrEqual(201);
+    expect(codePoints(defined(r.snippet)).length).toBeLessThanOrEqual(201);
   }
 });
 
@@ -188,6 +187,7 @@ test("semantic search ignores stale and unconfirmed vectors while retaining full
 });
 
 test("finds a calculus quiz by its page title even when its blocks miss a compound query", async () => {
+  type Found = { documents: unknown[] };
   const shim = new SqliteD1Shim();
   const db = new TrackedD1(shim.asD1());
   await db.run(

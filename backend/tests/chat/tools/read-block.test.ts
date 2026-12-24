@@ -90,7 +90,7 @@ test("read_block lists the five most cited incoming blocks, by ref, and how many
   );
   const block = JSON.parse(output) as {
     incoming_total: number;
-    incoming_refs: ({ ref: string } & Record<string, unknown>)[];
+    incoming_refs: (Record<string, unknown> & { ref: string })[];
   };
   expect(block.incoming_total).toBe(8);
   expect(block.incoming_refs.map((r) => r.ref)).toEqual(

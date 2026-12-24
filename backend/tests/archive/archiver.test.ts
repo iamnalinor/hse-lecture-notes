@@ -73,14 +73,14 @@ test("large archives resume verified pages across invocations and retain D1 on c
   const manifests = objects
     .values()
     .map((raw) => readArchive(raw))
-    .toArray()
-    .filter((record) => record.kind === "thread_manifest");
+    .filter((record) => record.kind === "thread_manifest")
+    .toArray();
   expect(manifests).toHaveLength(1);
   const manifest = manifests[0];
   expect(manifest?.thread.id).toBe("old");
   const pages = [defined(manifest).messages];
   let { previousPart: previous } = defined(manifest);
-  while (previous !== null && previous !== undefined) {
+  while (previous !== null) {
     const part = readArchive(defined(objects.get(previous)));
     expect(part.kind).toBe("thread_part");
     pages.unshift(part.messages);

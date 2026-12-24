@@ -1,4 +1,3 @@
-import { rejection } from "../support/async";
 import { describe, expect, spyOn, test } from "bun:test";
 
 import type { Env } from "../../src/types";
@@ -7,7 +6,7 @@ import { TrackedD1 } from "../../src/db";
 import { CodexResponsesProvider } from "../../src/llm/codex-provider";
 import { OpenAIResponsesProvider } from "../../src/llm/openai-provider";
 import { createLlmProvider, llmProviderIdentity } from "../../src/llm/provider";
-import { answering } from "../support/async";
+import { answering, rejection } from "../support/async";
 import { SqliteD1Shim } from "../support/d1";
 
 const identity = async (env: Partial<Env>, connection?: string) =>

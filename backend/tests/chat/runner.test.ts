@@ -62,13 +62,13 @@ async function admitted() {
 }
 
 type Runner = InstanceType<typeof ChatRunner>;
-type RunMessage = (
-  m: AcceptedMessage,
-  abort: AbortController,
-  send: (f: object) => void,
-) => Promise<void>;
 /** Replaces the model run: records each start and the abort state it saw. */
 function stubRun(runner: Runner) {
+  type RunMessage = (
+    m: AcceptedMessage,
+    abort: AbortController,
+    send: (f: object) => void,
+  ) => Promise<void>;
   const starts: boolean[] = [];
   const runMessage: RunMessage = answering((_m, abort, send) => {
     starts.push(abort.signal.aborted);

@@ -1,18 +1,18 @@
 import type { TrackedD1 } from "../db";
 import type { ExpiredRun, FinalizeRunInput } from "./types";
+
+import { finishAssistantMessageStatement, touchThreadOnFinishStatement } from "../chat/thread-repo";
+import { estimateUncertainRoundCostMicros, modelPricing, type ModelPricing } from "../pricing";
+import { settleRunStatements } from "./budget-repo";
 import {
-  type RunState,
   addActualCostStatement,
   findExpiredRuns,
   findRunningRun,
   markRunFinishedStatement,
   readRunStateOf,
   runningRunMatch,
+  type RunState,
 } from "./usage-repo";
-
-import { finishAssistantMessageStatement, touchThreadOnFinishStatement } from "../chat/thread-repo";
-import { estimateUncertainRoundCostMicros, modelPricing, type ModelPricing } from "../pricing";
-import { settleRunStatements } from "./budget-repo";
 
 /** The pricing the run was admitted with; older rows name only a catalog version. */
 function pricingOf(run: {

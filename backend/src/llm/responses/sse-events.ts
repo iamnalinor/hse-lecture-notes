@@ -47,26 +47,6 @@ export class SseEventAccumulator {
     this.options.onTruncateAbort?.();
   }
 
-  /** Counts a text delta against the response limit and forwards what fits. */
-  private emit(text: string): void {
-    if (this.truncated) {
-      return;
-    }
-    const { maxResponseChars, onDelta, hideText } = this.options;
-    const remaining = maxResponseChars - this.observedOutputChars;
-    this.observedOutputChars += Math.min(text.length, Math.max(0, remaining));
-    if (text.length > remaining) {
-      if (!hideText) {
-        this.streamedText += text.slice(0, Math.max(0, remaining));
-        onDelta(text.slice(0, Math.max(0, remaining)));
-      }
-      this.truncate();
-    } else if (!hideText) {
-      this.streamedText += text;
-      onDelta(text);
-    }
-  }
-
   /** Handles the payload of one `data:` line. */
   process(raw: string): void {
     if (this.terminal || this.truncated || !isNonEmpty(raw.trim()) || raw.trim() === "[DONE]") {
@@ -100,6 +80,26 @@ export class SseEventAccumulator {
       ["response.completed", "response.incomplete", "response.failed", "error"].includes(type)
     ) {
       this.onTerminal(evt, type);
+    }
+  }
+
+  /** Counts a text delta against the response limit and forwards what fits. */
+  private emit(text: string): void {
+    if (this.truncated) {
+      return;
+    }
+    const { maxResponseChars, onDelta, hideText } = this.options;
+    const remaining = maxResponseChars - this.observedOutputChars;
+    this.observedOutputChars += Math.min(text.length, Math.max(0, remaining));
+    if (text.length > remaining) {
+      if (!hideText) {
+        this.streamedText += text.slice(0, Math.max(0, remaining));
+        onDelta(text.slice(0, Math.max(0, remaining)));
+      }
+      this.truncate();
+    } else if (!hideText) {
+      this.streamedText += text;
+      onDelta(text);
     }
   }
 

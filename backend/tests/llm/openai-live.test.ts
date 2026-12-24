@@ -1,11 +1,10 @@
-/* eslint-disable sonarjs/no-empty-test-file -- the tests are declared through the `live` alias, skipped without a key */
-import { isNonEmpty } from "../../src/text";
 import { expect, test } from "bun:test";
 
 import type { LlmRoundRequest } from "../../src/types";
 
 import { defined } from "../../src/defined";
 import { OpenAIResponsesProvider } from "../../src/llm/openai-provider";
+import { isNonEmpty } from "../../src/text";
 /** An environment variable may be set to an empty string, which means unset here. */
 const textOr = (value: string | undefined, fallback: string) =>
   isNonEmpty(value) ? value : fallback;

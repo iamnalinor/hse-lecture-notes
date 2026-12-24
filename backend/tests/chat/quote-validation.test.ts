@@ -1,3 +1,4 @@
+/* eslint-disable unicorn/no-incorrect-template-string-interpolation -- the fixtures are LaTeX, whose braces look like placeholders */
 import { expect, test } from "bun:test";
 
 // eslint-disable-next-line import-x/no-relative-packages -- the fixture is shared with the site's tests
@@ -120,3 +121,4 @@ test("validates a browser quote across a rendered reference and the next section
   expect(await isValidCourseQuote(db, "algebra", "polynomials", quote)).toBe(true);
   expect(await isValidCourseQuote(db, "algebra", "other", quote)).toBe(false);
 });
+/* eslint-enable unicorn/no-incorrect-template-string-interpolation */

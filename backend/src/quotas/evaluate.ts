@@ -326,16 +326,6 @@ export async function evaluateQuotasAndBudgets(
     isGuest,
     reserveMicros,
   );
-  const evaluation = (block: BlockInfo | null): QuotaEvaluation => ({
-    allowed: block === null,
-    bucket,
-    reserveMicros,
-    degraded,
-    block,
-    weeklyWarnTriggered,
-    budget,
-  });
-
   if (
     isGuest &&
     options.recoverExpiredGuestQuota !== false &&
@@ -356,6 +346,16 @@ export async function evaluateQuotasAndBudgets(
       recoverExpiredGuestQuota: false,
     });
   }
+  const evaluation = (block: BlockInfo | null): QuotaEvaluation => ({
+    allowed: block === null,
+    bucket,
+    reserveMicros,
+    degraded,
+    block,
+    weeklyWarnTriggered,
+    budget,
+  });
+
   const block = budgetBlock ?? quotaBlock;
   if (block !== null) {
     return evaluation(block);
