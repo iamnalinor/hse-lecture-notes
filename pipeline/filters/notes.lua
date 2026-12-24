@@ -433,6 +433,27 @@ local function prefix_first_para(blocks, prefix_inlines)
   return blocks
 end
 
+-- Pandoc puts a blank line before \end{nbproof}, so amsthm would set the end mark on its own line,
+-- which can move to the next page alone. \qedhere keeps the mark in the last paragraph or list item.
+local function with_end_mark(content)
+  local blocks = pandoc.Blocks(content)
+  local last = blocks[#blocks]
+  if not last then return blocks end
+  if last.t == 'Para' or last.t == 'Plain' then
+    local final = last.content[#last.content]
+    if not (final and final.t == 'Math' and final.mathtype == 'DisplayMath') then
+      last.content:insert(pandoc.RawInline('latex', '\\qedhere{}'))
+      blocks[#blocks] = last
+    end
+  elseif last.t == 'BulletList' or last.t == 'OrderedList' then
+    local items = last.content
+    items[#items] = with_end_mark(items[#items])
+    last.content = items
+    blocks[#blocks] = last
+  end
+  return blocks
+end
+
 local function render_proof_like(div, name)
   local title = div.attributes['title']
   local label = name
@@ -440,7 +461,7 @@ local function render_proof_like(div, name)
   if FORMAT_LATEX then
     -- Babel breaks hyperlinks in the proof environment's optional argument.
     local plain = md_inlines_resolved(label):walk { Link = function(l) return l.content end }
-    return wrap_raw('latex', '\\begin{nbproof}{' .. inlines_to('latex', plain) .. '}', div.content,
+    return wrap_raw('latex', '\\begin{nbproof}{' .. inlines_to('latex', plain) .. '}', with_end_mark(div.content),
       '\\end{nbproof}')
   end
   local blocks = pandoc.Blocks(div.content)

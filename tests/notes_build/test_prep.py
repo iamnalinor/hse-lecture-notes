@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from notes_build.common import PREP_IDS
+from notes_lint.prep import OLD_SCHEME_PAGES
 from tests.support import HAS_TEX, ROOT, build, lint, make_colloq
 
 
@@ -42,8 +43,8 @@ def test_cheatsheet_unknown_variant(demo: Path):
         ),
         ("# О контрольной", "# Про контрольную", "the first section is"),
         (
-            "## Как решать",
-            "## Вопросы для самопроверки\n\nПочему?\n\n## Как решать",
+            "## 1. Умножение матриц",
+            "## Вопросы для самопроверки\n\nПочему?\n\n## 1. Умножение матриц",
             "practiced by the ticket generator",
         ),
         (
@@ -129,19 +130,36 @@ def test_prep_without_date(demo: Path):
     assert prep["date"] is None and prep["active_until"] is None and prep["highlight_from"] is None
 
 
-def test_prep_new_scheme_tasks(demo: Path):
-    p = demo / "prep" / "algebra" / "kr1.md"
-    text = p.read_text(encoding="utf-8")
-    new = text.replace(
-        "# Умножение матриц {#sec:kr1:product}", "# Задачи\n\n## 1. Умножение матриц {#sec:kr1:product}"
-    )
-    p.write_text(new.replace("## Прототипы", "Примеры:"), encoding="utf-8")
+@pytest.mark.parametrize(
+    "old,new,expected",
+    [
+        ("# Задачи", "# Примеры", "no section `# Задачи`"),
+        ("## 1. Умножение матриц", "## Прототипы", "subsection `## Прототипы` belongs to the old scheme"),
+    ],
+)
+def test_midterm_scheme(demo: Path, old: str, new: str, expected: str):
+    text = (demo / "prep" / "algebra" / "kr1.md").read_text(encoding="utf-8").replace(":kr1:", ":kr2:")
+    page = demo / "prep" / "algebra" / "kr2.md"
+    page.write_text(text, encoding="utf-8")
     res = lint(demo)
     assert res.returncode == 0, res.stdout
-    p.write_text(text.replace("## Прототипы", "Примеры:"), encoding="utf-8")
+    page.write_text(text.replace(old, new, 1), encoding="utf-8")
     res = lint(demo)
     assert res.returncode != 0
-    assert "`# Задачи`" in res.stdout, res.stdout
+    assert expected in res.stdout, res.stdout
+
+
+def test_old_scheme_pages_are_exempt(demo: Path):
+    """The demo kr1.md has the path of a real page from OLD_SCHEME_PAGES."""
+    page = demo / "prep" / "algebra" / "kr1.md"
+    text = page.read_text(encoding="utf-8")
+    page.write_text(text.replace("# Задачи\n", "# Темы\n\n## Прототипы\n", 1), encoding="utf-8")
+    res = lint(demo)
+    assert res.returncode == 0, res.stdout
+
+
+def test_old_scheme_pages_exist():
+    assert all((ROOT / "content" / page).is_file() for page in OLD_SCHEME_PAGES)
 
 
 def test_colloq_builds(demo: Path):
@@ -152,7 +170,7 @@ def test_colloq_builds(demo: Path):
     assert res.returncode == 0, res.stderr
     site = demo / "build" / "site-data"
     frag = (site / "algebra" / "colloq1" / "fragment.html").read_text(encoding="utf-8")
-    assert 'id="prob:colloq1:square"' in frag and "Задача 2" in frag
+    assert 'id="prob:colloq1:square"' in frag and "Задача 3" in frag
     assert 'href="#prob:colloq1:square"' in frag
     assert 'id="reg-thm:lec01:assoc"' in frag
     meta = json.loads((site / "algebra" / "colloq1" / "meta.json").read_text(encoding="utf-8"))
@@ -172,15 +190,22 @@ def test_colloq_builds(demo: Path):
     assert not any(":colloq1:" in k for k in index)
 
 
-def test_colloq_without_problems(demo: Path):
-    p = make_colloq(demo)
-    text = p.read_text(encoding="utf-8")
-    p.write_text(text.replace("## Прототипы", "## Задачи"), encoding="utf-8")
-    assert lint(demo).returncode == 0
-    p.write_text(text.replace("## Что нужно знать", "## Теория"), encoding="utf-8")
+@pytest.mark.parametrize(
+    "old,new,expected",
+    [
+        ("# Билеты", "# Вопросы", "no section `# Билеты`"),
+        ('{.theorem ref="thm:lec01:assoc"}', "{.remark}", "has no statement"),
+        ("#rem:colloq1:proof-assoc", "#rem:colloq1:assoc", "has no proof"),
+    ],
+)
+def test_colloq_scheme(demo: Path, old: str, new: str, expected: str):
+    page = make_colloq(demo)
+    text = page.read_text(encoding="utf-8")
+    assert old in text
+    page.write_text(text.replace(old, new, 1), encoding="utf-8")
     res = lint(demo)
     assert res.returncode != 0
-    assert "neither section `# Билеты` nor subsection `## Что нужно знать`" in res.stdout, res.stdout
+    assert expected in res.stdout, res.stdout
 
 
 def test_prep_tickets_requires_h2(demo: Path):

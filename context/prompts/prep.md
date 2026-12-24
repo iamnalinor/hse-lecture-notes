@@ -12,7 +12,7 @@
 
 Синтаксис — `context/markup.md` §11 (и §3–§6 для блоков, ссылок и формул). Обозначения — `context/conventions.md`. Что известно о событии (дата, формат, программа, материалы) — `context/courses/<course>.md`. Текст — по `context/style/writing-ru.md`.
 
-> Старые страницы (`content/prep/calculus/kr1.md`, `content/prep/algebra/kr1.md`, `content/prep/calculus/colloq1.md`) написаны по прошлой схеме «темы → Что нужно знать → Как решать → Прототипы». Их переделка — долг, см. `context/debt.md`. Новые страницы пишутся по этому файлу.
+> Старые страницы (`content/prep/calculus/kr1.md`, `content/prep/algebra/kr1.md`, `content/prep/calculus/colloq1.md`) написаны по прошлой схеме «темы → Что нужно знать → Как решать → Прототипы». Их не переделываем (владелец, 24.12.2026), линтер их пропускает. Новые страницы пишутся по этому файлу, и линтер требует эту схему.
 
 ## Входы
 

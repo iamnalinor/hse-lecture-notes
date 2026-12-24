@@ -34,6 +34,10 @@ TYPE_OF_PREFIX = {v: k for k, v in PREFIX.items()} | {"fig": "figure", "eq": "eq
 ISO_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 PREP_GONE = re.compile(r"(Вопросы для самопроверки|Самопроверка|Блиц)", re.IGNORECASE)
 EVENT_NAME = {"colloq": "colloquium", "exam": "exam", "quiz": "quiz"}
+# Pages written before the ticket-list scheme of context/prompts/prep.md. Never add new pages here.
+OLD_SCHEME_PAGES = frozenset({"prep/algebra/kr1.md", "prep/calculus/colloq1.md", "prep/calculus/kr1.md"})
+OLD_SCHEME_SECTIONS = ("Что нужно знать", "Прототипы")
+STATEMENTS = {"theorem", "lemma", "proposition", "corollary"}
 FIRST_SECTION = {"colloq": "О коллоквиуме", "exam": "Об экзамене", "quiz": "О квизе"}
 
 
@@ -176,19 +180,41 @@ class _PrepNodeChecker:
             self.rep.err(self.rel, "image files are forbidden: figures only as ```tikz")
 
 
-def _has_ticket_subsection(blocks: list[Node]) -> bool:
+def _tickets(blocks: list[Node]) -> list[tuple[str, list[Node]]]:
+    """Split section `# Билеты` into (title, blocks) for every `## ` ticket."""
+    tickets: list[tuple[str, list[Node]]] = []
     in_tickets = False
     for b in blocks:
         if is_h1(b):
-            if in_tickets:
-                return False
             in_tickets = text_of_block(b).strip() == "Билеты"
         elif in_tickets and b["t"] == "Header" and b["c"][0] == 2:
-            return True
-    return False
+            tickets.append((text_of_block(b).strip(), []))
+        elif in_tickets and tickets:
+            tickets[-1][1].append(b)
+    return tickets
 
 
-def _check_outline(rep: Report, rel: str, blocks: list[Node], kind: str) -> None:
+def _check_ticket(rep: Report, rel: str, exam: str, title: str, blocks: list[Node]) -> None:
+    has_statement = has_proof = False
+
+    def visit(n: Node) -> None:
+        nonlocal has_statement, has_proof
+        if n["t"] == "Div":
+            ident, classes, attrs = n["c"][0]
+            has_statement |= bool(STATEMENTS.intersection(classes)) and "ref" in dict(attrs)
+            has_proof |= ident.startswith(f"rem:{exam}:proof-")
+
+    walk(blocks, visit)
+    if not has_statement:
+        rep.err(
+            rel, f"ticket `{title}` has no statement: a theorem, lemma, proposition or corollary with ref="
+        )
+    if not has_proof:
+        rep.err(rel, f"ticket `{title}` has no proof: a remark #rem:{exam}:proof-<slug>")
+
+
+def _check_outline(rep: Report, rel: str, blocks: list[Node], exam: str, *, old_scheme: bool) -> None:
+    kind = prep_kind(exam)
     h1, h2 = headings(blocks, 1), headings(blocks, 2)
     first = FIRST_SECTION.get(kind, "О контрольной")
     if not h1 or h1[0] != first:
@@ -196,14 +222,22 @@ def _check_outline(rep: Report, rel: str, blocks: list[Node], kind: str) -> None
     for title in h1 + h2:
         if PREP_GONE.match(title):
             rep.err(rel, f"the prep page has no section `{title}`: it is practiced by the ticket generator")
-    if kind == "colloq" and "Билеты" not in h1 and "Что нужно знать" not in h2:
-        rep.err(rel, "neither section `# Билеты` nor subsection `## Что нужно знать`")
+    if old_scheme:
+        return
+    for title in OLD_SCHEME_SECTIONS:
+        if title in h2:
+            rep.err(rel, f"subsection `## {title}` belongs to the old scheme, see context/prompts/prep.md")
+    if kind == "colloq" and "Билеты" not in h1:
+        rep.err(rel, "no section `# Билеты`")
     elif kind == "exam" and "Билеты" not in h1 and "Задачи" not in h1:
         rep.err(rel, "neither section `# Билеты` nor section `# Задачи`")
-    elif kind not in ("colloq", "exam") and "Задачи" not in h1 and "Прототипы" not in h2:
-        rep.err(rel, "no problems: neither section `# Задачи` nor any subsection `## Прототипы`")
-    if "Билеты" in h1 and not _has_ticket_subsection(blocks):
+    elif kind not in ("colloq", "exam") and "Задачи" not in h1:
+        rep.err(rel, "no section `# Задачи`")
+    tickets = _tickets(blocks)
+    if "Билеты" in h1 and not tickets:
         rep.err(rel, "section `# Билеты` has no ticket at level `## `")
+    for title, ticket in tickets:
+        _check_ticket(rep, rel, exam, title, ticket)
 
 
 def _check_generator_section(
@@ -253,7 +287,8 @@ def lint_prep(path: Path, rel: str, cfg: dict[str, Any], labels: Labels, rep: Re
     walk(blocks, _PrepNodeChecker(rep, rel, exam, course_labels, own).check_node)
     check_texts(rep, rel, blocks)
     check_practice(rep, rel, blocks)
-    _check_outline(rep, rel, blocks, kind)
+    old_scheme = path.relative_to(src).as_posix() in OLD_SCHEME_PAGES
+    _check_outline(rep, rel, blocks, exam, old_scheme=old_scheme)
     lint_bank(path, course, exam, labels, own, rep, src=src)
     _check_generator_section(rep, rel, path, exam, blocks, own)
 

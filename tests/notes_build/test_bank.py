@@ -76,7 +76,7 @@ def test_bank_builds(demo: Path):
     bank = json.loads((site / "algebra" / "colloq1" / "bank.json").read_text(encoding="utf-8"))
     assert [t["kind"] for t in bank["ticket"]] == ["proof", "definition"]
     assert bank["ticket"][1]["points"] == ""
-    assert bank["topics"] == {"product": "Умножение матриц"}
+    assert bank["topics"] == {"product": "1. Умножение матриц"}
     q = {x["id"]: x for x in bank["questions"]}
     assert q["assoc"]["refs"] == [
         {"id": "thm:lec01:assoc", "doc": "01_sep03_matrices"},
@@ -88,7 +88,7 @@ def test_bank_builds(demo: Path):
     assert "1.3 (лекция\u00a01)" in q["assoc"]["text"]
     assert q["assoc"]["answer"] == ""
     assert 'href="#rem:colloq1:order"' in q["elem"]["answer"]
-    assert "Замечание\u00a01<" in q["elem"]["answer"]
+    assert "Замечание\u00a02<" in q["elem"]["answer"]
     assert bank["ticket"][0]["proofs"] is True and bank["ticket"][1]["proofs"] is False
     assert bank["about"] == "Набор для тренировки."
     assert sorted(p.name for p in (site / "algebra" / "colloq1").iterdir()) == [
