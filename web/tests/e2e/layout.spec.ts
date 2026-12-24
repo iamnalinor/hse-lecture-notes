@@ -53,7 +53,9 @@ for (const width of WIDTHS) {
   });
 }
 
-test("the home page omits the counters and links to the sections under the courses", async ({ page }) => {
+test("the home page omits the counters and links to the sections under the courses", async ({
+  page,
+}) => {
   await mockSiteData(page);
   await page.goto("/");
   await expect(page.locator("#courses")).toBeVisible();
