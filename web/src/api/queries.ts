@@ -23,7 +23,10 @@ export const catalogQuery = queryOptions({
   queryKey: ["catalog"],
 });
 
-/** The study plan under the home page: an optional file, so a failed load simply hides the section. */
+/**
+The study plan: the section of the home page and the module dates of the course pages. An optional file:
+without it the section is hidden and the lectures of a course are one plain list.
+*/
 export const curriculumQuery = queryOptions({
   ...STATIC,
   queryFn: async () => await fetchJson("curriculum.json", CurriculumSchema),

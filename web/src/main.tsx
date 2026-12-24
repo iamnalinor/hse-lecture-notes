@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { createRoot, hydrateRoot } from "react-dom/client";
 import { RouterProvider } from "react-router/dom";
 
+import { curriculumQuery } from "#web/api/queries.ts";
 import { READER_WITHOUT_SCRIPT } from "#web/shared/offline/banner-content.ts";
 import { registerServiceWorker } from "#web/shared/offline/sw-registration.ts";
 
@@ -77,6 +78,11 @@ mountWhenReady(
         return;
       }
       rememberEntryScroll(router);
+      if (queryClient.getQueryState(curriculumQuery.queryKey)?.status === "error") {
+        // The page does without the optional study plan, but its HTML was made with it: nothing to hydrate.
+        createRoot(root).render(app);
+        return;
+      }
       hydrateRoot(root, app);
     } else {
       createRoot(root).render(app);
