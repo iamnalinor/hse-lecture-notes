@@ -46,8 +46,23 @@ def test_lecture_counts_cover_the_written_notes():
         if doc.kind == "notes"
     )
     assert written
-    short = {key: n for key, n in written.items() if planned[key[0]][key[1] - 1] < n}
+    # 0: the module is not planned yet, the site shows its dates instead of a count.
+    short = {key: n for key, n in written.items() if 0 < planned[key[0]][key[1] - 1] < n}
     assert not short, "set `lectures` of the module in the study plan"
+
+
+def test_lectures_fall_on_teaching_days():
+    data = curriculum.load(PLAN)
+    outside = [
+        f"{doc.course}/{doc.week_id}"
+        for doc in discover(CONTENT)
+        if doc.kind == "notes"
+        and not (
+            any(s["from"] <= str(doc.meta["date"]) <= s["study_to"] for s in data["module_spans"])
+            and not any(b["from"] <= str(doc.meta["date"]) <= b["to"] for b in data["breaks"])
+        )
+    ]
+    assert outside == [], "the lecture is dated in a session or a break"
 
 
 def put_plan(demo: Path, text: str | None = None) -> None:
@@ -111,7 +126,7 @@ def test_build_without_plan_has_no_file(demo: Path):
             "hours: [24, 0, 0, 0], attestations: [2]",
             "attestation in a module with no hours",
         ),
-        ("lectures: [8, 7, 11, 0]", "lectures: [8, 7, 11]", "lectures are 4 non-negative"),
+        ("lectures: [0, 7, 9, 0]", "lectures: [0, 7, 9]", "lectures are 4 non-negative"),
         ("id: calculus", "id: algebra", "repeated id"),
     ],
 )

@@ -46,7 +46,7 @@ breaks:
 disciplines:
   - { id: algebra, name: Алгебра, short: Алгебра, category: math, credits: 8, hours: [28, 28, 44, 44], attestations: [2, 4], lectures: [8, 7, 10, 0] }
   - { id: calculus, name: Математический анализ, short: Матан, category: math, credits: 8, hours: [28, 28, 40, 40], attestations: [2, 4], lectures: [8, 7, 10, 0] }
-  - { id: discrete, name: Дискретная математика, short: Дискра, category: math, credits: 8, hours: [28, 28, 40, 40], attestations: [2, 4], lectures: [8, 7, 11, 0] }
+  - { id: discrete, name: Дискретная математика, short: Дискра, category: math, credits: 8, hours: [28, 28, 40, 40], attestations: [2, 4], lectures: [8, 7, 10, 0] }
 
   - { id: aiya, name: Алгоритмы и алгоритмические языки, short: АиАЯ, category: prog, credits: 5, hours: [0, 62, 66, 0], attestations: [3], lectures: [0, 7, 9, 0] }
   - { id: arch, name: Архитектура ЭВМ и язык ассемблера, short: Архитектура ЭВМ, category: prog, credits: 3, hours: [0, 0, 0, 80], attestations: [4] }
