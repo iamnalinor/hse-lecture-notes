@@ -64,6 +64,15 @@ jobs:
           key: notes-tikz-v1-${{ github.sha }}
           restore-keys: notes-tikz-v1-
 
+      # The build fetches from hse.ru only the photos missing here.
+      - name: Restore teacher photos
+        id: photos
+        uses: actions/cache/restore@v6
+        with:
+          path: .cache/pud-photos
+          key: notes-photos-v1-${{ github.sha }}
+          restore-keys: notes-photos-v1-
+
       # The path list must match the save step.
       - name: Restore built PDFs
         id: pdf-cache
@@ -87,6 +96,15 @@ jobs:
         with:
           path: .cache/tikz
           key: notes-tikz-v1-${{ hashFiles('.cache/tikz/**') }}
+
+      - name: Save teacher photos
+        if: >-
+          github.event_name == 'push' && hashFiles('.cache/pud-photos/**') != '' &&
+          steps.photos.outputs.cache-matched-key != format('notes-photos-v1-{0}', hashFiles('.cache/pud-photos/**'))
+        uses: actions/cache/save@v6
+        with:
+          path: .cache/pud-photos
+          key: notes-photos-v1-${{ hashFiles('.cache/pud-photos/**') }}
 
       - name: Save built PDFs
         if: >-
