@@ -1874,3 +1874,64 @@ $\operatorname{Ker} f$ — подгруппа $G_1$.
 
 *Идея:* $f(x_1) = f(x_2) \Rightarrow f(x_1^{-1} x_2) = e_2 \Rightarrow x_1^{-1} x_2 \in \operatorname{Ker} f$.
 :::
+
+# 20. Теорема о гомоморфизме и сопряжение
+
+::: {.proposition ref="prop:lec20:fibers"}
+Для гомоморфизма $f\colon G_1 \to G_2$ с ядром $K$ и любого $g \in G_1$: $f^{-1}\bigl(f(g)\bigr) = gK = Kg$.
+
+*Идея:* $x \in gK \Leftrightarrow g^{-1} x \in K \Leftrightarrow f(x) = f(g)$, и так же для $xg^{-1}$.
+:::
+
+::: {.proposition ref="prop:lec20:kernel-normal"}
+Ядро любого гомоморфизма — нормальная подгруппа: $\operatorname{Ker} f \lhd G_1$.
+
+*Идея:* левый и правый классы по ядру совпадают с одним и тем же прообразом.
+:::
+
+::: {.corollary ref="cor:lec20:equation"}
+Пусть $f\colon G_1 \to G_2$ — гомоморфизм. Уравнение $f(x) = b$ при $b \notin \operatorname{Im} f$ решений не имеет, а при $f(x_0) = b$ его решения — класс $x_0 \operatorname{Ker} f$; при конечном ядре их ровно $|\operatorname{Ker} f|$. Для $f(x) = Ax$ это теорема о структуре решений неоднородной системы.
+:::
+
+::: {.theorem ref="thm:lec20:hom-theorem"}
+Для гомоморфизма $f\colon G_1 \to G_2$: $G_1 / \operatorname{Ker} f \cong \operatorname{Im} f$, изоморфизм $\tau(g \operatorname{Ker} f) = f(g)$. Справа образ, а не $G_2$.
+
+*Идея:* значение $f$ на классе не зависит от представителя, так как $f(gk) = f(g)$; разные классы дают разные значения по описанию прообразов.
+:::
+
+::: {.corollary ref="cor:lec20:orders"}
+Пусть $f\colon G_1 \to G_2$ — гомоморфизм. Если $G_1$ конечна, то $|G_1| = |\operatorname{Ker} f| \cdot |\operatorname{Im} f|$; порядок образа делит $|G_1|$, а при конечной $G_2$ делит и $|G_2|$.
+:::
+
+
+::: {.definition ref="def:lec20:natural"}
+**Естественный гомоморфизм** для $H \lhd G$ — отображение $\varepsilon\colon G \to G/H$, $\varepsilon(g) = gH$.
+:::
+
+::: {.proposition ref="prop:lec20:natural"}
+$\varepsilon$ — эпиморфизм с ядром $H$. Гомоморфизм $f$, рассматриваемый как отображение $G_1 \to \operatorname{Im} f$, раскладывается как $f = \tau \circ \varepsilon$, где $\varepsilon$ — естественный гомоморфизм для $H = \operatorname{Ker} f$.
+:::
+
+::: {.corollary ref="cor:lec20:normal-kernel"}
+Подгруппа нормальна тогда и только тогда, когда она ядро некоторого гомоморфизма.
+:::
+
+::: {.definition ref="def:lec20:conjugate"}
+**Сопряженные элементы** $x_1, x_2 \in G$ — такие, что $x_2 = g x_1 g^{-1}$ для некоторого $g \in G$. Сопряженность — отношение эквивалентности.
+:::
+
+::: {.theorem ref="thm:lec20:normal-criterion"}
+Для $H \le G$ равносильны:
+
+1. $H \lhd G$;
+2. $gHg^{-1} \subseteq H$ для всех $g \in G$;
+3. $gHg^{-1} = H$ для всех $g \in G$.
+
+*Идея:* $gh = h'g$ переписывается как $ghg^{-1} = h'$; обратное включение дает подстановка $g^{-1}$ вместо $g$.
+:::
+
+::: {.proposition ref="prop:lec20:conj-perm"}
+В $S_n$ при умножении подстановок слева направо $g^{-1} \sigma g$ получается из циклической записи $\sigma$ заменой каждого числа $i$ на $g(i)$. Подстановки сопряжены тогда и только тогда, когда у них одинаковые длины независимых циклов.
+
+*Идея:* $g^{-1} \sigma g$ переводит $g(i)$ в $g(\sigma(i))$; для обратного подписать циклы одной подстановки под циклами другой.
+:::
