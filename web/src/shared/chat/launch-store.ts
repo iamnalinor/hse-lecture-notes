@@ -2,8 +2,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { z } from "zod";
 
 import { readStoredAuth } from "#web/api/chat/storage.ts";
-import { readAfterSiteReload } from "#web/shared/offline/site-reload.ts";
-import { writeSession } from "#web/shared/ui/session-json.ts";
+import { readScreen, writeScreen } from "#web/shared/offline/site-reload.ts";
 
 /**
 A request from outside the chat (the search): open a new thread with `text` as an unsent draft. `owner` is the
@@ -15,12 +14,9 @@ export type ChatLaunch = {
   readonly text: string;
 };
 
-const PENDING_KEY = "hse_chat_launch";
+const PENDING_KEY = "chat_launch";
 /** The chat code of an outdated page may be gone: the request then waits for the reload that brings the new one. */
-const saved = readAfterSiteReload(
-  PENDING_KEY,
-  z.object({ owner: z.number().nullable(), text: z.string() }),
-);
+const saved = readScreen(PENDING_KEY, z.object({ owner: z.number().nullable(), text: z.string() }));
 
 const listeners = new Set<() => void>();
 const state: { counter: number; pending: ChatLaunch | null } = {
@@ -40,7 +36,7 @@ export const postChatLaunch = (text: string): void => {
   state.counter += 1;
   const owner = readStoredAuth().user?.id ?? null;
   state.pending = { id: state.counter, owner, text };
-  writeSession(PENDING_KEY, { owner, text });
+  writeScreen(PENDING_KEY, { owner, text });
   for (const listener of listeners) {
     listener();
   }
@@ -58,7 +54,7 @@ export const useChatLaunch = (owner: null | number, apply: (request: ChatLaunch)
       return;
     }
     state.pending = null;
-    writeSession(PENDING_KEY, undefined);
+    writeScreen(PENDING_KEY, undefined);
     apply(request);
   }, [apply, owner, request]);
 };

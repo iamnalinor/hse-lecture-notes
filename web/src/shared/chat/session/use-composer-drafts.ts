@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
-import type { ChatDocContext, ChatQuote, ChatUser } from "#web/domain/chat/model.ts";
+import type { ChatDocContext, ChatMessage, ChatQuote, ChatUser } from "#web/domain/chat/model.ts";
 
 import { readStoredAuth } from "#web/api/chat/storage.ts";
 
@@ -14,21 +14,23 @@ import {
   assignThread,
   changeDraft,
   claimGuestDrafts,
-  confirmRequests,
+  confirmFrom,
   type Draft,
   draftKey,
   draftOf,
-  editUnsent,
   emptyStore,
   leaveThread,
   quotePageOf,
+  type Store,
+} from "./draft-store.ts";
+import {
+  editQuestion,
   refuseTurn,
   rejectQuote,
   returnInterrupted,
   returnToComposer,
   startTurn,
-  type Store,
-} from "./draft-store.ts";
+} from "./question-store.ts";
 
 const useDraftStore = (owner: null | number) => {
   const [interrupted, setInterrupted] = useState(loadInterrupted);
@@ -47,7 +49,7 @@ const useDraftStore = (owner: null | number) => {
   if (store.owner !== owner) {
     const saved = loadDrafts(owner);
     setLeft(store);
-    setStore({ ...saved, revision: saved.revision + 1, migration: null });
+    setStore({ ...saved, revision: saved.revision + 1, isChosen: false, migration: null });
   } else if (
     owner !== null &&
     interrupted?.owner === owner &&
@@ -57,7 +59,15 @@ const useDraftStore = (owner: null | number) => {
     setInterrupted(null);
   }
 
-  return { owner, store, setStore, interrupted, setInterrupted };
+  // Stable: loading the history depends on it.
+  const confirmHistory = useCallback(
+    (history: readonly ChatMessage[]) => {
+      setStore((prev) => (prev.owner === owner ? confirmFrom(prev, history) : prev));
+    },
+    [owner],
+  );
+
+  return { owner, store, setStore, interrupted, setInterrupted, confirmFrom: confirmHistory };
 };
 
 type ChangeStore = (apply: (current: Store) => Store) => void;
@@ -76,11 +86,11 @@ const questionActions = (change: ChangeStore, key: string) => ({
   restoreRejectedDraft: ({ text, quote, docContext }: SendArgs, requestId: string) => {
     change((prev) => returnToComposer(prev, key, { requestId, text, quote, docContext }));
   },
+  editQuestion: (id: string) => {
+    change((prev) => editQuestion(prev, key, id));
+  },
   updateUnconfirmed: (requestId: string, message?: UnsentQuestion) => {
     change((prev) => addUnconfirmed(prev, key, { requestId, message }));
-  },
-  confirmRequests: (requestIds: ReadonlySet<string>) => {
-    change((prev) => confirmRequests(prev, requestIds));
   },
 });
 
@@ -96,18 +106,16 @@ const draftForThread = (state: ReturnType<typeof useDraftStore>, threadId: null 
   };
   return {
     ...questionActions(change, key),
-    editUnsent: () => {
-      update(editUnsent);
-    },
+    confirmFrom: state.confirmFrom,
     ...draft,
     draftError:
       draft.draftError ??
       (owner === null && interrupted !== null
         ? "Вход завершился. Войди в прежний аккаунт, чтобы вернуться к вопросу."
         : null),
-    rememberInterrupted: (requestId: string) => {
+    rememberInterrupted: (requestId: string, isRepeat: boolean) => {
       if (owner !== null) {
-        setInterrupted({ owner, key, requestId });
+        setInterrupted({ owner, key, requestId, isRepeat });
       }
     },
     unconfirmed: store.unconfirmed.get(key) ?? [],
@@ -167,6 +175,7 @@ export const useComposerDrafts = (user: ChatUser | null) => {
   return {
     forThread: (threadId: null | string) => draftForThread(state, threadId),
     migration: store.migration,
+    thread: { preferredThreadId: store.migration?.threadId, onHistory: state.confirmFrom },
     clearResume: () => {
       setStore((prev) =>
         prev.migration === null

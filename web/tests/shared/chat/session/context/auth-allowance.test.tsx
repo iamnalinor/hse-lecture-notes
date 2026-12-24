@@ -507,35 +507,39 @@ it("clears a tier-specific block when the same account receives a new tier", asy
   expect(chat.current.draft).toBe("new draft");
 });
 
-it("stays in the guest's new chat after a login, not in the thread the account showed before", async () => {
-  const account = { ...allowance, tier: "student" as const, user: { id: 1, name: "one" } };
-  seedChatAuth({ ...account, sessionToken: "session" });
-  vi.mocked(fetchChatThread).mockImplementation((id) => Promise.resolve(thread(id ?? "latest")));
-  const chat = mount();
-  await act(async () => {
-    chat.current.toggle();
-    await Promise.resolve();
-  });
-  await act(async () => {
-    chat.current.selectThread("old");
-    await Promise.resolve();
-  });
-  expect(chat.current.activeThreadId).toBe("old");
-  await act(async () => {
-    seedChatAuth({ ...allowance, sessionToken: null });
-    globalThis.dispatchEvent(new Event("hse-chat-session-expired"));
-    await Promise.resolve();
-  });
-  expect(chat.current.user).toBeNull();
-  act(() => {
-    chat.current.setDraft("Вопрос гостя");
-  });
-  mockLogin(account);
-  await act(async () => {
-    await chat.current.login();
-    await Promise.resolve();
-  });
-  expect(chat.current.user?.id).toBe(1);
-  expect(chat.current.activeThreadId).toBeNull();
-  expect(chat.current.draft).toBe("Вопрос гостя");
-});
+it.each(["Вопрос гостя", ""])(
+  "stays in the guest's new chat after a login, not in the account's earlier thread (draft: «%s»)",
+  async (draft) => {
+    const account = { ...allowance, tier: "student" as const, user: { id: 1, name: "one" } };
+    seedChatAuth({ ...account, sessionToken: "session" });
+    vi.mocked(fetchChatThread).mockImplementation((id) => Promise.resolve(thread(id ?? "latest")));
+    const chat = mount();
+    await act(async () => {
+      chat.current.toggle();
+      await Promise.resolve();
+    });
+    await act(async () => {
+      chat.current.selectThread("old");
+      await Promise.resolve();
+    });
+    expect(chat.current.activeThreadId).toBe("old");
+    await act(async () => {
+      seedChatAuth({ ...allowance, sessionToken: null });
+      globalThis.dispatchEvent(new Event("hse-chat-session-expired"));
+      await Promise.resolve();
+    });
+    expect(chat.current.user).toBeNull();
+    act(() => {
+      chat.current.newChat();
+      chat.current.setDraft(draft);
+    });
+    mockLogin(account);
+    await act(async () => {
+      await chat.current.login();
+      await Promise.resolve();
+    });
+    expect(chat.current.user?.id).toBe(1);
+    expect(chat.current.activeThreadId).toBeNull();
+    expect(chat.current.draft).toBe(draft);
+  },
+);

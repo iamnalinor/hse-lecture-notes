@@ -1,6 +1,8 @@
-import type { ChatDocContext, ChatQuote } from "#web/domain/chat/model.ts";
+import type { ChatDocContext, ChatMessage, ChatQuote } from "#web/domain/chat/model.ts";
 
-import type { SendArgs, StartedTurn, UnsentQuestion } from "../stream/types.ts";
+import type { UnsentQuestion } from "../stream/types.ts";
+
+import { makeUserMsg } from "../stream/helpers.ts";
 
 export type Draft = {
   readonly text: string;
@@ -21,7 +23,12 @@ export type Store = {
   readonly revision: number;
   readonly assignment: null | { readonly from: string; readonly to: string };
   readonly drafts: ReadonlyMap<string, Draft>;
-  /** Every question from the moment it leaves the composer until the server confirms or refuses it. */
+  /** The reader chose the thread on screen, even if they typed nothing in it. */
+  readonly isChosen: boolean;
+  /**
+  Every question from the moment it leaves the composer until the server confirms it. With an error message the
+  server has refused it for good (or it is a set-aside draft): it is edited, not repeated.
+  */
   readonly unconfirmed: ReadonlyMap<string, readonly UnsentQuestion[]>;
   readonly migration: null | { threadId: null | string; resume: null | UnsentQuestion };
 };
@@ -37,6 +44,7 @@ export const emptyDraft: Draft = {
 export const emptyStore = (owner: null | number): Store => ({
   owner,
   revision: 0,
+  isChosen: false,
   assignment: null,
   drafts: new Map(),
   unconfirmed: new Map(),
@@ -76,28 +84,6 @@ export const quotePageOf = (
   page: ChatDocContext,
 ): ChatDocContext | null => (quote === null || quote.messageId !== undefined ? null : page);
 
-/** Swaps the unsent question with what is in the composer. */
-export const editUnsent = (current: Draft): Draft => {
-  const { unsent } = current;
-  if (unsent === null) {
-    return current;
-  }
-  return {
-    text: unsent.contentTex,
-    quote: unsent.quote,
-    quotePage: quotePageOf(unsent.quote, unsent.page),
-    draftError: null,
-    unsent: hasNoInput(current)
-      ? null
-      : {
-          ...unsent,
-          contentTex: current.text,
-          quote: current.quote,
-          page: current.quotePage ?? unsent.page,
-        },
-  };
-};
-
 const withQuestions = (store: Store, key: string, questions: readonly UnsentQuestion[]): Store => {
   const unconfirmed = new Map(store.unconfirmed);
   if (questions.length === 0) {
@@ -122,11 +108,14 @@ export const addUnconfirmed = (
   return withQuestions(store, key, message === undefined ? others : [...others, message]);
 };
 
-/** The history holds these requests: they are confirmed, whichever chat they were sent from. */
-export const confirmRequests = (store: Store, requestIds: ReadonlySet<string>): Store => {
+/** The history holds these questions: they are confirmed, whichever chat they were sent from. */
+export const confirmFrom = (store: Store, history: readonly ChatMessage[]): Store => {
+  const requestIds = new Set(history.map((message) => message.clientRequestId));
   let next = store;
   for (const [key, questions] of store.unconfirmed) {
-    const left = questions.filter(({ pendingRequestId: id }) => !requestIds.has(id ?? ""));
+    const left = questions.filter(
+      ({ pendingRequestId: id }) => typeof id !== "string" || !requestIds.has(id),
+    );
     if (left.length < questions.length) {
       next = withQuestions(next, key, left);
     }
@@ -135,96 +124,18 @@ export const confirmRequests = (store: Store, requestIds: ReadonlySet<string>): 
 };
 
 /** A composer holds one unsent question: the one it had is filed with the unconfirmed, never overwritten. */
-const archiveUnsent = (store: Store, key: string): Store => {
+export const archiveUnsent = (store: Store, key: string): Store => {
   const draft = draftOf(store, key);
   const { unsent } = draft;
   if (unsent === null) {
     return store;
   }
   const requestId = unsent.pendingRequestId ?? unsent.id;
-  const message = { ...unsent, errorMessage: null, pendingRequestId: requestId };
+  const message = { ...unsent, pendingRequestId: requestId };
   return addUnconfirmed(changeDraft(store, key, { ...draft, unsent: null }), key, {
     requestId,
     message,
   });
-};
-
-export const startTurn = (store: Store, key: string, turn: StartedTurn): Store => {
-  const draft = draftOf(store, key);
-  let next = store;
-  // With an error message the question waits for an edit, not for a repeat: it stays by the composer.
-  if (draft.unsent?.errorMessage === null && turn.unsent !== "keep") {
-    next =
-      turn.unsent === "sent"
-        ? changeDraft(store, key, { ...draft, unsent: null })
-        : archiveUnsent(store, key);
-  }
-  const requestId = turn.question?.pendingRequestId;
-  return typeof requestId === "string"
-    ? addUnconfirmed(next, key, { requestId, message: turn.question })
-    : next;
-};
-
-export const refuseTurn = (
-  store: Store,
-  key: string,
-  { requestId, message }: { readonly requestId: string; readonly message: UnsentQuestion },
-): Store => {
-  const next = archiveUnsent(addUnconfirmed(store, key, { requestId }), key);
-  return changeDraft(next, key, { ...draftOf(next, key), unsent: message });
-};
-
-export const rejectQuote = (store: Store, key: string, message: UnsentQuestion): Store => {
-  const current = draftOf(store, key);
-  const draftError = message.errorMessage;
-  if (hasNoInput(current)) {
-    return changeDraft(store, key, { ...current, text: message.contentTex, draftError });
-  }
-  if (message.contentTex === "") {
-    return changeDraft(store, key, { ...current, draftError });
-  }
-  const next = archiveUnsent(store, key);
-  return changeDraft(next, key, { ...draftOf(next, key), unsent: message, draftError });
-};
-
-/** Moves the question back into the composer; over what is typed there it stays unconfirmed. */
-export const returnToComposer = (
-  store: Store,
-  key: string,
-  {
-    requestId,
-    text,
-    quote,
-    docContext,
-  }: Pick<SendArgs, "docContext" | "quote" | "text"> & { readonly requestId: string },
-): Store => {
-  const current = draftOf(store, key);
-  return hasNoInput(current)
-    ? changeDraft(addUnconfirmed(store, key, { requestId }), key, {
-        ...current,
-        text,
-        quote,
-        quotePage: quotePageOf(quote, docContext),
-      })
-    : store;
-};
-
-export type Interrupted = {
-  readonly owner: number;
-  readonly key: string;
-  readonly requestId: string;
-};
-
-export const returnInterrupted = (store: Store, { key, requestId }: Interrupted): Store => {
-  const question = store.unconfirmed.get(key)?.find((item) => item.pendingRequestId === requestId);
-  return question === undefined
-    ? store
-    : returnToComposer(store, key, {
-        requestId,
-        text: question.contentTex,
-        quote: question.quote,
-        docContext: question.page,
-      });
 };
 
 /** The server named the new chat: its draft follows. */
@@ -249,7 +160,7 @@ export const assignedInputKey = (prev: Store, rendered: Store, key: string): str
     : key;
 };
 
-/** Two drafts meet in one composer: both texts stay, and of two quotes the `added` one. */
+/** Two drafts meet in one composer: both texts stay. */
 const mergeDrafts = (current: Draft, added: Draft): Draft => ({
   text: [current.text, added.text].filter((text) => text !== "").join("\n"),
   ...(added.quote === null
@@ -262,6 +173,28 @@ const mergeDrafts = (current: Draft, added: Draft): Draft => ({
 export const addText = (current: Draft, text: string): Draft =>
   mergeDrafts({ ...current, draftError: null }, { ...emptyDraft, text });
 
+/** A composer holds one quote: of two drafts that both have one, the older is set aside to edit later. */
+const mergeInto = (store: Store, key: string, added: Draft): Store => {
+  const current = draftOf(store, key);
+  if (current.quote === null || added.quote === null) {
+    return changeDraft(store, key, mergeDrafts(current, added));
+  }
+  const page = current.quotePage ?? { course: "", docId: "" };
+  const question = makeUserMsg(current.text, current.quote, page);
+  const message: UnsentQuestion = {
+    ...question,
+    errorMessage: "Черновик отложен.",
+    pendingRequestId: question.id,
+    status: "error",
+    threadId: key === "" ? null : key,
+  };
+  return changeDraft(
+    addUnconfirmed(store, key, { requestId: question.id, message }),
+    key,
+    mergeDrafts({ ...current, text: "", quote: null, quotePage: null }, added),
+  );
+};
+
 const mergeGuest = (guest: Store, account: Store): Store => {
   let merged: Store = { ...account, migration: null };
   for (const [key, questions] of guest.unconfirmed) {
@@ -269,7 +202,7 @@ const mergeGuest = (guest: Store, account: Store): Store => {
   }
   for (const [key, draft] of guest.drafts) {
     merged = draft.unsent === null ? merged : archiveUnsent(merged, key);
-    merged = changeDraft(merged, key, mergeDrafts(draftOf(merged, key), draft));
+    merged = mergeInto(merged, key, draft);
   }
   return merged;
 };
@@ -285,11 +218,16 @@ export const claimGuestDrafts = (
 ): Store => {
   const claimed = mergeGuest(guest, account);
   const key = draftKey(asked.threadId);
-  if (guest.revision !== asked.revision || !(guest.drafts.has(key) || guest.unconfirmed.has(key))) {
+  const isGuestThread =
+    asked.threadId !== null ||
+    guest.isChosen ||
+    guest.drafts.has(key) ||
+    guest.unconfirmed.has(key);
+  if (!isGuestThread || guest.revision !== asked.revision) {
     return claimed;
   }
   const draft = draftOf(guest, key);
-  const resume = draft.unsent?.errorMessage === null && hasNoInput(draft) ? draft.unsent : null;
+  const resume = hasNoInput(draft) && draft.unsent?.errorMessage === null ? draft.unsent : null;
   return { ...claimed, migration: { threadId: asked.threadId, resume } };
 };
 
@@ -299,7 +237,7 @@ chat. A quote of an answer is checked against its own thread, so it stays there,
 its error.
 */
 export const leaveThread = (prev: Store, carryFrom?: string): Store => {
-  const next = { ...prev, revision: prev.revision + 1, migration: null };
+  const next = { ...prev, revision: prev.revision + 1, isChosen: true, migration: null };
   if (carryFrom === undefined) {
     return next;
   }
@@ -316,9 +254,5 @@ export const leaveThread = (prev: Store, carryFrom?: string): Store => {
     ...(!isAnswerQuote && { quote: null, quotePage: null }),
   };
   const fresh = draftKey(null);
-  return changeDraft(
-    changeDraft(next, carryFrom, left),
-    fresh,
-    mergeDrafts(draftOf(prev, fresh), moved),
-  );
+  return mergeInto(changeDraft(next, carryFrom, left), fresh, moved);
 };

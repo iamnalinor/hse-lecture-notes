@@ -3,6 +3,8 @@ import { z } from "zod";
 import { readSession, writeSession } from "#web/shared/ui/session-json.ts";
 
 const KEY = "hse_site_reload";
+/** Keys of what was on screen. The next visit must not see them, whatever code it loads or does not load. */
+const SCREEN_PREFIX = "hse_screen:";
 
 /**
 Loads the page to move it to a new version of the site. The reader followed a link or pressed the site's own
@@ -22,14 +24,25 @@ const wasMarked = (): boolean => {
 /** False on a visit and on the browser's own reload. Read once: the mark must not outlive this page load. */
 export const isAfterSiteReload = wasMarked();
 
-/**
-What was on screen, for a page that follows `reloadSite`. A visit drops it: left in place, it would come back
-with some later site reload.
-*/
-export const readAfterSiteReload = <T>(key: string, schema: z.ZodType<T>): T | undefined => {
-  if (isAfterSiteReload) {
-    return readSession(key, schema);
+const forgetScreen = (): void => {
+  try {
+    for (const key of Object.keys(sessionStorage)) {
+      if (key.startsWith(SCREEN_PREFIX)) {
+        sessionStorage.removeItem(key);
+      }
+    }
+  } catch {
+    // Without the storage there is nothing to forget.
   }
-  writeSession(key, undefined);
-  return undefined;
+};
+if (!isAfterSiteReload) {
+  forgetScreen();
+}
+
+/** What was on screen before `reloadSite`; nothing on a visit. */
+export const readScreen = <T>(name: string, schema: z.ZodType<T>): T | undefined =>
+  readSession(SCREEN_PREFIX + name, schema);
+
+export const writeScreen = (name: string, value: unknown): void => {
+  writeSession(SCREEN_PREFIX + name, value);
 };

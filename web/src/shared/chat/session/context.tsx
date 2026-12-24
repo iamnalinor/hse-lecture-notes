@@ -72,12 +72,11 @@ const useChatSessionValue = ({
   turnstileOpen,
 }: SessionProps): ChatContextValue => {
   const isConfigured = isChatConfigured();
-
   const thr = useThreadState({
     isOpen,
     isConfigured,
     pageKey,
-    preferredThreadId: drafts.migration?.threadId,
+    ...drafts.thread,
   });
 
   const composer = drafts.forThread(thr.activeThreadId);
@@ -87,7 +86,7 @@ const useChatSessionValue = ({
   const actions = chatSendActions({
     docContext: composer.quotePage ?? questionContext,
     draft,
-    editUnsent: composer.editUnsent,
+    editQuestion: composer.editQuestion,
     quote,
     stream,
     thr,

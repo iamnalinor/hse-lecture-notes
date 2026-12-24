@@ -12,7 +12,7 @@ type SendHookDeps = {
   readonly tgAuth: ReturnType<typeof useTelegramAuthActions>;
   readonly docContext: ChatDocContext;
   readonly draft: string;
-  readonly editUnsent: () => void;
+  readonly editQuestion: (id: string) => void;
   readonly quote: ChatQuote | null;
   readonly stream: ChatStreamController;
   readonly thr: ReturnType<typeof useThreadState>;
@@ -57,7 +57,7 @@ export const chatSendActions = ({
   thr,
   unconfirmed,
   unsent,
-  editUnsent,
+  editQuestion,
   block,
   tgAuth,
 }: SendHookDeps) => {
@@ -84,7 +84,7 @@ export const chatSendActions = ({
         return;
       }
       if (pending.errorMessage !== null) {
-        editUnsent();
+        editQuestion(id);
         return;
       }
       tgAuth.clearVerificationError();

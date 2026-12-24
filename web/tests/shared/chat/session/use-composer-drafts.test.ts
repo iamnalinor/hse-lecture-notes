@@ -183,7 +183,7 @@ it.each([false, true])(
         question: { ...makeUserMsg("секрет", null, page), pendingRequestId: "q", threadId: "t1" },
         unsent: "archive",
       });
-      t1.rememberInterrupted("q");
+      t1.rememberInterrupted("q", false);
     });
     first.rerender({ user: null });
     first.unmount();
@@ -312,7 +312,55 @@ it("drops a question the history confirms, whichever chat it was sent from", () 
       .updateUnconfirmed("q", { ...unsentQuestion, pendingRequestId: "q" });
   });
   act(() => {
-    view.result.current.forThread("t1").confirmRequests(new Set(["q"]));
+    view.result.current
+      .forThread("t1")
+      .confirmFrom([{ ...makeUserMsg("", null, page), clientRequestId: "q" }]);
   });
   expect(view.result.current.forThread(null).unconfirmed).toEqual([]);
+});
+
+it("leaves a repeated question under its id: the server may have answered the first attempt", () => {
+  localStorage.clear();
+  const view = renderDraftOwner(account);
+  act(() => {
+    const t1 = view.result.current.forThread("t1");
+    t1.updateUnconfirmed("q", { ...newChatQuestion("вопрос"), pendingRequestId: "q" });
+    t1.rememberInterrupted("q", true);
+  });
+  view.rerender({ user: null });
+  seedChatAuth({ user: account, sessionToken: "renewed" });
+  view.rerender({ user: account });
+  const { text, unconfirmed } = view.result.current.forThread("t1");
+  expect(text).toBe("");
+  expect(unconfirmed).toMatchObject([{ contentTex: "вопрос", pendingRequestId: "q" }]);
+});
+
+it("sets the account's quoted draft aside when the guest's one has a quote too, and can edit it", () => {
+  const view = renderDraftOwner(account);
+  const write = (text: string, tex: string) => {
+    act(() => {
+      const fresh = view.result.current.forThread(null);
+      fresh.setDraft(text);
+      fresh.setQuote({ ...quote, tex }, page);
+    });
+  };
+  write("вопрос A", "цитата A");
+  view.rerender({ user: null });
+  write("вопрос B", "цитата B");
+  act(() => {
+    view.result.current.forThread(null).onLogin(account);
+    view.rerender({ user: account });
+  });
+  const merged = view.result.current.forThread(null);
+  expect(merged).toMatchObject({ text: "вопрос B", quote: { tex: "цитата B" } });
+  const [aside] = merged.unconfirmed;
+  expect(aside).toMatchObject({ contentTex: "вопрос A", quote: { tex: "цитата A" } });
+  act(() => {
+    merged.editQuestion(aside?.id ?? "");
+  });
+  const edited = view.result.current.forThread(null);
+  expect(edited).toMatchObject({ text: "вопрос A", quote: { tex: "цитата A" }, quotePage: page });
+  expect(edited.unconfirmed).toMatchObject([
+    { contentTex: "вопрос B", quote: { tex: "цитата B" } },
+  ]);
 });

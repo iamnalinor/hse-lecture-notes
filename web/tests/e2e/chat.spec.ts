@@ -764,7 +764,11 @@ for (const [isExposed, readable] of [
     // Until the wait is over, another attempt would only run Turnstile to be refused again.
     await input.fill("Еще вопрос");
     await input.press("Enter");
-    await expect(page.getByText(RATE_LIMIT_TEXT)).toHaveCount(2);
+    // The first question gives way to the second but stays in the chat, ready to be repeated.
+    const first = page.locator(".ai-user").filter({ hasText: "Объясни правило" });
+    await expect(first.getByRole("button", { name: "Повторить" })).toBeVisible();
+    await expect(page.locator(".ai-user").filter({ hasText: "Еще вопрос" })).toBeVisible();
+    await expect(page.getByText(RATE_LIMIT_TEXT)).toHaveCount(1);
     expect(counter.checks).toBe(probes + 1);
     expect(await turnstileRenders(page)).toBe(renders);
     expect(mock.sent).toHaveLength(0);

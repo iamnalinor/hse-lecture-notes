@@ -10,6 +10,7 @@ import { openChatMessageStream } from "#web/api/chat/stream.ts";
 import { postChatLaunch } from "#web/shared/chat/launch-store.ts";
 import { ChatProvider, useChat } from "#web/shared/chat/session/context.tsx";
 import { forgetDraftsInMemory } from "#web/shared/chat/session/draft-storage.ts";
+import { forgetShownThreads } from "#web/shared/chat/session/use-thread-state.ts";
 import { makeAssistantMsg, makeUserMsg } from "#web/shared/chat/stream/helpers.ts";
 
 import { seedChatAuth } from "../../../../support/chat-auth.ts";
@@ -632,4 +633,62 @@ it("keeps a question on its way when the reader has typed another and opens a ne
   });
   expect(chat.current.draft).toBe("Второй");
   expect(chat.current.messages.map((message) => message.contentTex)).toEqual(["Первый"]);
+});
+
+it("offers to edit a question refused for good while the reader typed the next one", async () => {
+  const chat = mount();
+  await act(() => chat.current.send("Слишком длинный"));
+  act(() => {
+    chat.current.setDraft("Следующий");
+  });
+  act(() => {
+    vi.mocked(openChatMessageStream).mock.lastCall?.[2].onError({
+      code: "question_too_long",
+      message: "Вопрос слишком длинный.",
+    });
+  });
+  act(() => {
+    chat.current.newChat();
+  });
+  const [refused] = chat.current.messages;
+  expect(refused).toMatchObject({
+    contentTex: "Слишком длинный",
+    errorMessage: "Вопрос слишком длинный.",
+  });
+  await act(() => chat.current.retryMessage(refused?.id ?? ""));
+  expect(openChatMessageStream).toHaveBeenCalledOnce();
+  expect(chat.current.draft).toBe("Слишком длинный");
+  expect(chat.current.messages.map((message) => message.contentTex)).toEqual(["Следующий"]);
+});
+
+it("drops an unconfirmed question once the account's last thread holds it, also when a new chat opens", async () => {
+  seedChatAuth({ browserToken: "browser" });
+  const first = renderHook(() => useChat(), { wrapper: chatWrapper });
+  await act(async () => {
+    first.result.current.toggle();
+    await Promise.resolve();
+  });
+  await act(() => first.result.current.send("Уже отвечен"));
+  act(() => {
+    first.result.current.close();
+  });
+  const id = vi.mocked(openChatMessageStream).mock.lastCall?.[1].clientRequestId ?? "";
+  first.unmount();
+  forgetDraftsInMemory();
+  forgetShownThreads();
+
+  const page = { course: "", docId: "" };
+  const question = { ...makeUserMsg("Уже отвечен", null, page), clientRequestId: id };
+  const answer = { ...makeAssistantMsg(page), status: "done" as const };
+  vi.mocked(fetchChatThread).mockResolvedValue(thread("answered", [question, answer]));
+  const chat = mount();
+  expect(chat.current.messages).toHaveLength(1);
+  await act(async () => {
+    chat.current.toggle();
+    await Promise.resolve();
+  });
+  await waitFor(() => {
+    expect(chat.current.messages).toHaveLength(0);
+  });
+  expect(chat.current.activeThreadId).toBeNull();
 });

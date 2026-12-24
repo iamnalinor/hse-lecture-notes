@@ -3,9 +3,10 @@ import { z } from "zod";
 import { readSession, writeSession } from "#web/shared/ui/session-json.ts";
 
 import type { UnsentQuestion } from "../stream/types.ts";
+import type { Interrupted } from "./question-store.ts";
 
 import { makeUserMsg } from "../stream/helpers.ts";
-import { type Draft, emptyStore, type Interrupted, type Store } from "./draft-store.ts";
+import { type Draft, emptyStore, type Store } from "./draft-store.ts";
 
 const PageSchema = z.object({ course: z.string(), docId: z.string() });
 const optionalText = z.string().exactOptional();
@@ -88,7 +89,12 @@ export const saveDrafts = (store: Store): void => {
 };
 
 const INTERRUPTED_KEY = "hse_chat_interrupted";
-const InterruptedSchema = z.object({ owner: z.number(), key: z.string(), requestId: z.string() });
+const InterruptedSchema = z.object({
+  owner: z.number(),
+  key: z.string(),
+  requestId: z.string(),
+  isRepeat: z.boolean(),
+});
 const memory: { interrupted: Interrupted | null | undefined } = { interrupted: undefined };
 
 /** Which question an expired session cut off. Its text is among the unconfirmed ones of its account alone. */

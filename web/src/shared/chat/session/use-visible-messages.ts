@@ -10,13 +10,10 @@ export const useVisibleMessages = (
   composer: Composer,
   messages: readonly ChatMessage[],
 ): readonly ChatMessage[] => {
-  const { unconfirmed, unsent, confirmRequests } = composer;
+  const { unconfirmed, unsent, confirmFrom } = composer;
   useEffect(() => {
-    const ids = messages.map((message) => message.clientRequestId).filter((id) => id !== undefined);
-    if (ids.length > 0) {
-      confirmRequests(new Set(ids));
-    }
-  }, [confirmRequests, messages]);
+    confirmFrom(messages);
+  }, [confirmFrom, messages]);
   const pendingMessages = unconfirmed.filter((pending) =>
     messages.every(
       (message) =>

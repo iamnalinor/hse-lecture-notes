@@ -5,8 +5,7 @@ import type { ChatMessage } from "#web/domain/chat/model.ts";
 
 import { fetchChatThread, type ThreadResponse } from "#web/api/chat/client.ts";
 import { readStoredAuth } from "#web/api/chat/storage.ts";
-import { readAfterSiteReload } from "#web/shared/offline/site-reload.ts";
-import { writeSession } from "#web/shared/ui/session-json.ts";
+import { readScreen, writeScreen } from "#web/shared/offline/site-reload.ts";
 
 import type { ThreadRequest } from "./thread-request.ts";
 
@@ -31,9 +30,9 @@ loading shell, then the page), and what the reader opened meanwhile stays on scr
 one: the chat opens on a new chat, not on the account's last thread. Loading a new version of the site is not
 a visit: the threads come back from the session.
 */
-const SHOWN_KEY = "hse_chat_shown";
+const SHOWN_KEY = "chat_shown";
 const ShownEntry = z.tuple([z.string(), z.string().nullable()]);
-const shownThreads = new Map(readAfterSiteReload(SHOWN_KEY, z.array(ShownEntry)));
+const shownThreads = new Map(readScreen(SHOWN_KEY, z.array(ShownEntry)));
 
 /** For tests: each starts on a new chat. */
 export const forgetShownThreads = (): void => {
@@ -43,7 +42,11 @@ export const forgetShownThreads = (): void => {
 const hasIdentity = (isConfigured: boolean): boolean =>
   isConfigured && readStoredAuth().browserToken !== null;
 
-const usePageState = (pageKey: string, isConfigured: boolean) => {
+const usePageState = ({
+  pageKey,
+  isConfigured,
+  onHistory,
+}: Pick<ThreadStateOptions, "isConfigured" | "onHistory" | "pageKey">) => {
   const [threadId, setThreadId] = useState<null | string>(() =>
     hasIdentity(isConfigured) ? (shownThreads.get(pageKey) ?? null) : null,
   );
@@ -56,12 +59,13 @@ const usePageState = (pageKey: string, isConfigured: boolean) => {
   const setActiveThreadId = useCallback(
     (id: null | string) => {
       shownThreads.set(pageKey, id);
-      writeSession(SHOWN_KEY, [...shownThreads]);
+      writeScreen(SHOWN_KEY, [...shownThreads]);
       setThreadId(id);
     },
     [pageKey],
   );
   return {
+    onHistory,
     activeThreadId: threadId,
     setActiveThreadId,
     messages,
@@ -150,9 +154,10 @@ const useApplyPage = (
   replacePage: ReturnType<typeof useThreadHistory>["replacePage"],
   setCursor: ReturnType<typeof useEarlierMessages>["setCursor"],
 ) => {
-  const { setActiveThreadId, setMessages, setIsStreaming, setPollRunId } = page;
+  const { setActiveThreadId, setMessages, setIsStreaming, setPollRunId, onHistory } = page;
   return useCallback(
     (data: ThreadResponse, request: ThreadRequest) => {
+      onHistory(data.thread?.messages ?? []);
       const { selected, items, run } = selectThread(data, request);
       replacePage({ ...data, thread: selected });
       setActiveThreadId(selected?.id ?? null);
@@ -161,7 +166,15 @@ const useApplyPage = (
       setIsStreaming(run !== null);
       setPollRunId(run);
     },
-    [replacePage, setActiveThreadId, setCursor, setMessages, setIsStreaming, setPollRunId],
+    [
+      onHistory,
+      replacePage,
+      setActiveThreadId,
+      setCursor,
+      setMessages,
+      setIsStreaming,
+      setPollRunId,
+    ],
   );
 };
 
@@ -262,15 +275,18 @@ type ThreadStateOptions = {
   readonly isConfigured: boolean;
   readonly pageKey: string;
   readonly preferredThreadId: null | string | undefined;
+  /** Every thread the server returns, also one the reader is not shown. */
+  readonly onHistory: (messages: readonly ChatMessage[]) => void;
 };
 export const useThreadState = ({
   isOpen,
   isConfigured,
   pageKey,
   preferredThreadId,
+  onHistory,
 }: ThreadStateOptions) => {
   const history = useThreadHistory();
-  const page = usePageState(pageKey, isConfigured);
+  const page = usePageState({ pageKey, isConfigured, onHistory });
   const earlier = useEarlierMessages(page.setMessages);
   const { requestRef, loadThread, invalidateLoad, startFresh } = useThreadRequests(
     page,

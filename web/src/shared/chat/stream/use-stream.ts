@@ -166,6 +166,7 @@ const startStreamTurn = (
     ),
 
     clientRequestId,
+    isRepeat: args.clientRequestId !== undefined || args.retryMessage !== undefined,
     isCurrent,
     isSameTurn,
     context: {
@@ -206,7 +207,7 @@ const finishAccessFailure = (
 const checkSendAllowance = async (
   turnstileHooks: TurnstileHooks,
   setters: StreamStateSetters,
-  { clientRequestId, context }: ReturnType<typeof startStreamTurn>,
+  { clientRequestId, context, isRepeat }: ReturnType<typeof startStreamTurn>,
 ) => {
   const startingAuth = readStoredAuth();
   let isRetained = false;
@@ -216,7 +217,7 @@ const checkSendAllowance = async (
     }
 
     isRetained = true;
-    setters.rememberInterrupted(clientRequestId);
+    setters.rememberInterrupted(clientRequestId, isRepeat);
   };
   const checkExpiration = () => {
     if (startingAuth.sessionToken === null) {

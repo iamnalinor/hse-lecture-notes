@@ -114,7 +114,7 @@ const UserMessageView = ({
       </div>
       {message.status === "error" && (
         <div className="ai-unsent" role="status">
-          {typeof message.pendingRequestId === "string"
+          {typeof message.pendingRequestId === "string" && message.errorMessage === null
             ? "Отправка не подтверждена"
             : "Не отправлено"}
           {canRetry && (

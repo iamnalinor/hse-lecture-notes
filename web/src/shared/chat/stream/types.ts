@@ -24,7 +24,7 @@ export type StreamStateSetters = AllowanceSetters & {
   readonly setBlock: (block: ChatBlock | null) => void;
   readonly setDegraded: (degraded: ChatDegraded) => void;
   /** The session expired while the question `requestId` was being sent: its account gets it back. */
-  readonly rememberInterrupted: (requestId: string) => void;
+  readonly rememberInterrupted: (requestId: string, isRepeat: boolean) => void;
   /** Files the question before it leaves the composer, so no failure or page load can lose it. */
   readonly startTurn: (turn: StartedTurn) => void;
   /** The server turned the question away for now: it waits as the unsent one. */

@@ -78,6 +78,13 @@ const failTurn = (
     runId === null &&
     ["context_too_large", "question_too_long", "payload_too_large"].includes(error.code)
   ) {
+    // Over a newer draft it stays filed, now as refused: the reader edits it instead of repeating.
+    if (typeof args.retryMessage?.runId !== "string") {
+      setters.updateUnconfirmed(clientRequestId, {
+        ...unconfirmedQuestion(args, clientRequestId),
+        errorMessage: error.message,
+      });
+    }
     setters.restoreRejectedDraft(args, clientRequestId);
   }
   if (runId === null && error.code === "invalid_quote") {

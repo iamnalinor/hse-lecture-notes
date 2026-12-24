@@ -67,3 +67,11 @@ it("does not give a search query to another account", async () => {
   expect(updated.launched(2)).toEqual([]);
   expect(updated.launched()).toEqual(["секрет"]);
 });
+
+it("forgets the last visit's screen even when nothing of the chat is loaded", async () => {
+  sessionStorage.setItem("hse_screen:chat_shown", '[["guest","old"]]');
+  sessionStorage.setItem("hse_chat_drafts:guest", "{}");
+  await import("#web/shared/offline/site-reload.ts");
+  expect(sessionStorage.getItem("hse_screen:chat_shown")).toBeNull();
+  expect(sessionStorage.getItem("hse_chat_drafts:guest")).toBe("{}");
+});
