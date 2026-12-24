@@ -21,6 +21,6 @@ test("failed alert retries after a short lease and confirmed alerts share an ato
   expect(await first).toBe(false);
   expect(await send(now + 30_000)).toBe(false);
   expect(await send(now + 65_000)).toBe(true);
-  expect(await send(now + 5 * 3600_000)).toBe(false);
+  expect(await send(now + 5 * 3_600_000)).toBe(false);
   expect(calls).toBe(2);
 });

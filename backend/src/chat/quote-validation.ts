@@ -1,10 +1,11 @@
+import type { TrackedD1 } from "../db";
+import type { QuotePayload } from "../types";
+
 import {
   normalizeAnswerQuote,
   visibleAnswerText,
 } from "../../../web/src/shared/chat/messages/answer-quote";
 import { findBlockTextForQuote, readDocumentBody } from "../course-repo";
-import type { TrackedD1 } from "../db";
-import type { QuotePayload } from "../types";
 import { readOwnedFinishedAssistantText } from "./thread-repo";
 
 // =============================================================================
@@ -12,23 +13,23 @@ import { readOwnedFinishedAssistantText } from "./thread-repo";
 // =============================================================================
 
 /**
- * Canonicalizes Russian + LaTeX quote strings so selections across KaTeX formulas,
- * newlines, typography dashes/quotes, and block boundaries match the source TeX reliably.
- */
+Canonicalizes Russian + LaTeX quote strings so selections across KaTeX formulas,
+newlines, typography dashes/quotes, and block boundaries match the source TeX reliably.
+*/
 export function normalizeQuoteText(input: string): string {
   return input
     .normalize("NFKC")
-    .replace(/\r\n?/g, "\n")
-    .replace(/[«»„“”]/g, '"')
-    .replace(/[‘’`]/g, "'")
-    .replace(/[—–−]/g, "-")
-    .replace(/ /g, " ")
-    .replace(/\$\$/g, "$")
-    .replace(/\\\(|\\\)|\\\[|\\\]/g, "$")
-    .replace(/\s+/g, " ")
-    .replace(/\s*([.,;:!?()[\]{}])\s*/g, "$1")
-    .replace(/\$\s+/g, "$")
-    .replace(/\s+\$/g, "$")
+    .replaceAll(/\r\n?/g, "\n")
+    .replaceAll(/[«»„“”]/g, '"')
+    .replaceAll(/[‘’`]/g, "'")
+    .replaceAll(/[—–−]/g, "-")
+    .replaceAll(" ", " ")
+    .replaceAll("$$", "$")
+    .replaceAll(/\\\(|\\\)|\\\[|\\\]/g, "$")
+    .replaceAll(/\s+/g, " ")
+    .replaceAll(/\s*([.,;:!?()[\]{}])\s*/g, "$1")
+    .replaceAll(/\$\s+/g, "$")
+    .replaceAll(/\s+\$/g, "$")
     .trim()
     .toLowerCase();
 }
@@ -36,29 +37,31 @@ export function normalizeQuoteText(input: string): string {
 function stripTexMarkupForFallback(input: string): string {
   return normalizeQuoteText(
     input
-      .replace(/\\(?:N|Z|Q|R|C|F)\b/g, (m) => m.slice(1))
-      .replace(/\\(?:Id|sgn|rk|tr|Mat)\b/g, (m) => m.slice(1))
-      .replace(/\\(?:varepsilon|eps)\b/g, "eps")
-      .replace(/\\(?:leqslant|leq|le)\b/g, "<=")
-      .replace(/\\(?:geqslant|geq|ge)\b/g, ">=")
-      .replace(/\\(?:rwv|rw)\{([^{}]*)\}/g, "$1")
-      .replace(
+      .replaceAll(/\\(?:N|Z|Q|R|C|F)\b/g, (m) => m.slice(1))
+      .replaceAll(/\\(?:Id|sgn|rk|tr|Mat)\b/g, (m) => m.slice(1))
+      .replaceAll(/\\(?:varepsilon|eps)\b/g, "eps")
+      .replaceAll(/\\(?:leqslant|leq|le)\b/g, "<=")
+      .replaceAll(/\\(?:geqslant|geq|ge)\b/g, ">=")
+      .replaceAll(/\\(?:rwv|rw)\{([^{}]*)\}/g, "$1")
+      .replaceAll(
         /\\(?:textbf|textit|emph|text|mathrm|mathbf|mathcal|mathbb|operatorname)\{([^{}]*)\}/g,
         "$1",
       )
-      .replace(/\[([^\]]+)\]\(#[^)]+\)/g, "$1")
-      .replace(/\[-?@[^\]]+\]/g, " ")
-      .replace(/\*\*([^*]+)\*\*/g, "$1")
-      .replace(/\*([^*]+)\*/g, "$1")
-      .replace(/(^|\s)_([^_]+)_(?=\s|[.,;:!?)]|$)/g, "$1$2")
-      .replace(/`([^`]+)`/g, "$1")
-      .replace(/\$/g, ""),
+      .replaceAll(/\[([^\]]+)\]\(#[^)]+\)/g, "$1")
+      .replaceAll(/\[-?@[^\]]+\]/g, " ")
+      .replaceAll(/\*\*([^*]+)\*\*/g, "$1")
+      .replaceAll(/\*([^*]+)\*/g, "$1")
+      .replaceAll(/(^|\s)_([^_]+)_(?=\s|[.,;:!?)]|$)/g, "$1$2")
+      .replaceAll(/`([^`]+)`/g, "$1")
+      .replaceAll("$", ""),
   );
 }
 
 function hasOrderedWordCoverage(haystack: string, needle: string): boolean {
   const words = needle.match(/[a-zа-яё0-9]{3,}/gi) ?? [];
-  if (words.length < 3) return false;
+  if (words.length < 3) {
+    return false;
+  }
   const source = haystack.match(/[a-zа-яё0-9]{3,}/gi) ?? [];
   const required = Math.ceil(words.length * 0.8);
   const firstWords = words.slice(0, Math.min(4, words.length - required + 1));
@@ -67,7 +70,9 @@ function hasOrderedWordCoverage(haystack: string, needle: string): boolean {
   const maxWordGap = 8;
   for (let start = 0; start + required <= source.length; start++) {
     const first = firstWords.indexOf(source[start]!);
-    if (first === -1) continue;
+    if (first === -1) {
+      continue;
+    }
     let position = start + 1;
     let matched = 1;
     for (let i = first + 1; i < words.length && matched + words.length - i >= required; i++) {
@@ -79,18 +84,26 @@ function hasOrderedWordCoverage(haystack: string, needle: string): boolean {
           break;
         }
       }
-      if (matched >= required) return true;
+      if (matched >= required) {
+        return true;
+      }
     }
   }
   return false;
 }
 
 function containsNormalized(haystack: string, needle: string): boolean {
-  if (!needle) return false;
+  if (!needle) {
+    return false;
+  }
   const normNeedle = normalizeQuoteText(needle);
-  if (normNeedle.length < 2) return false;
+  if (normNeedle.length < 2) {
+    return false;
+  }
   const normHaystack = normalizeQuoteText(haystack);
-  if (normHaystack.includes(normNeedle)) return true;
+  if (normHaystack.includes(normNeedle)) {
+    return true;
+  }
 
   // Fallback for selections that cross KaTeX macro expansions (\N -> \mathbb{N}) or Markdown *emphasis*
   const plainNeedle = stripTexMarkupForFallback(needle);
@@ -107,7 +120,7 @@ function containsNormalized(haystack: string, needle: string): boolean {
 /** A quote of a previous assistant message must come from a finished message of the caller's own thread. */
 export async function validateAssistantQuote(
   db: TrackedD1,
-  threadId: string | null,
+  threadId: null | string,
   quote: QuotePayload,
   browserId: string,
   telegramId?: number,
@@ -118,18 +131,25 @@ export async function validateAssistantQuote(
     !quote.messageId ||
     quote.blockId ||
     quote.sectionId
-  )
+  ) {
     return false;
+  }
   const row = await readOwnedFinishedAssistantText(
     db,
     quote.messageId,
     threadId,
     telegramId === undefined ? { browserId } : { telegramId },
   );
-  if (!row) return false;
+  if (!row) {
+    return false;
+  }
   const needle = normalizeAnswerQuote(quote.tex);
-  if (needle.length < 2) return false;
-  if (normalizeAnswerQuote(row.content_tex).includes(needle)) return true;
+  if (needle.length < 2) {
+    return false;
+  }
+  if (normalizeAnswerQuote(row.content_tex).includes(needle)) {
+    return true;
+  }
   return normalizeAnswerQuote(visibleAnswerText(row.content_tex)).includes(needle);
 }
 
@@ -140,19 +160,25 @@ export async function validateQuoteAgainstCourse(
   docId: string,
   quote: QuotePayload,
 ): Promise<boolean> {
-  if (!quote.tex || !quote.tex.trim()) return false;
+  if (!quote.tex || !quote.tex.trim()) {
+    return false;
+  }
 
   // 1. If a specific blockId is provided, check that block first (1 PK read)
   if (quote.blockId) {
     const block = await findBlockTextForQuote(db, course, docId, quote.blockId);
     if (block && block.course === course && block.doc_id === docId) {
       const combined = `${block.title}\n${block.statement_tex}\n${block.proof_tex}`;
-      if (containsNormalized(combined, quote.tex)) return true;
+      if (containsNormalized(combined, quote.tex)) {
+        return true;
+      }
     }
   }
 
   // 2. Check the full source document body (covers cross-block selections & plain prose)
   const doc = await readDocumentBody(db, course, docId);
-  if (!doc) return false;
+  if (!doc) {
+    return false;
+  }
   return containsNormalized(doc.body_tex, quote.tex);
 }

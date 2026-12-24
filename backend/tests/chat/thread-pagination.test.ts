@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
-import { handleGetThread } from "../../src/chat/thread-route";
-import { TrackedD1 } from "../../src/db";
-import { mintBrowserToken } from "../../src/crypto";
+
 import type { Env } from "../../src/types";
+
+import { handleGetThread } from "../../src/chat/thread-route";
+import { mintBrowserToken } from "../../src/crypto";
+import { TrackedD1 } from "../../src/db";
 import { SqliteD1Shim } from "../support/d1";
 
 test("the owner can read earlier messages by sequence and see the first question until a topic exists", async () => {
@@ -23,10 +25,11 @@ test("the owner can read earlier messages by sequence and see the first question
   const insert = shim.sqlite.query(
     "INSERT INTO chat_messages (id,thread_id,seq,role,status,content_tex,course,doc_id,created_at,updated_at) VALUES (?,'t',?,?,'done',?,'','',1,1)",
   );
-  for (let seq = 1; seq <= 54; seq++)
-    insert.run(String(seq), seq, seq % 2 ? "user" : "assistant", "Сообщение " + seq);
+  for (let seq = 1; seq <= 54; seq++) {
+    insert.run(String(seq), seq, seq % 2 ? "user" : "assistant", `Сообщение ${seq}`);
+  }
   const read = async (cursor: string, token = browserToken) => {
-    const url = new URL("https://example.test/v1/thread?threadId=t" + cursor);
+    const url = new URL(`https://example.test/v1/thread?threadId=t${cursor}`);
     const res = await handleGetThread(
       env,
       new TrackedD1(env.DB),
@@ -36,7 +39,7 @@ test("the owner can read earlier messages by sequence and see the first question
     );
     expect(res.status).toBe(200);
     return res.body as {
-      thread: { title: string; beforeSeq: number | null; messages: { seq: number }[] } | null;
+      thread: null | { title: string; beforeSeq: null | number; messages: { seq: number }[] };
     };
   };
   const latest = (await read("")).thread!;

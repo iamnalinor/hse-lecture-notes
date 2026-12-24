@@ -1,12 +1,13 @@
+import type { AgentLoopParams, TurnState } from "./state";
+
 import { finalizeRunAtomic } from "../../quotas/finalize";
 import { encodeEnvelope, type PreparedTurnContext } from "../history";
 import { runErrorMessage } from "../run-error";
-import type { AgentLoopParams, TurnState } from "./state";
 
 /**
- * Fixes the final status when the run was interrupted: a stop by the student wins, then a timeout
- * or a lost client. Steps still running are marked failed once the run's own signal fired.
- */
+Fixes the final status when the run was interrupted: a stop by the student wins, then a timeout
+or a lost client. Steps still running are marked failed once the run's own signal fired.
+*/
 export function applyInterruption(
   p: AgentLoopParams,
   s: TurnState,
@@ -25,9 +26,15 @@ export function applyInterruption(
     s.errorDetail = null;
   }
   if (interruption.runAborted) {
-    for (const step of s.steps) if (step.state === "running") step.state = "error";
+    for (const step of s.steps) {
+      if (step.state === "running") {
+        step.state = "error";
+      }
+    }
   }
-  if (s.finalStatus !== "done") s.metadata = undefined;
+  if (s.finalStatus !== "done") {
+    s.metadata = undefined;
+  }
 }
 
 /** Writes the terminal state once and sends the closing frame (or `run_expired` when another finalizer won). */

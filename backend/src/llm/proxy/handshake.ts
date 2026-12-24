@@ -1,4 +1,5 @@
 import type { BufferedReader } from "./buffered-reader";
+
 import { ProxyConnectError } from "./errors";
 
 const encoder = new TextEncoder();
@@ -68,8 +69,12 @@ export async function performSocks5Handshake(
 
   // 4. Read CONNECT reply
   const replyHead = await br.readExact(4);
-  if (replyHead[0] !== 0x05) throw new Error("Invalid SOCKS5 CONNECT reply");
-  if (replyHead[1] !== 0x00) throw new ProxyConnectError(replyHead[1]!);
+  if (replyHead[0] !== 0x05) {
+    throw new Error("Invalid SOCKS5 CONNECT reply");
+  }
+  if (replyHead[1] !== 0x00) {
+    throw new ProxyConnectError(replyHead[1]!);
+  }
   const atyp = replyHead[3];
   if (atyp === 0x01) {
     await br.readExact(6);
@@ -103,7 +108,7 @@ export async function performHttpConnectHandshake(
   await writer.write(encoder.encode(lines.join("\r\n")));
 
   const headerBytes = await br.readUntil(CRLFCRLF);
-  const statusLine = decoder.decode(headerBytes).split("\r\n")[0] ?? "";
+  const statusLine = decoder.decode(headerBytes).split("\r\n", 1)[0] ?? "";
   if (!/^HTTP\/1\.[01]\s+200\b/.test(statusLine)) {
     throw new Error(`HTTP CONNECT proxy failed: ${statusLine}`);
   }

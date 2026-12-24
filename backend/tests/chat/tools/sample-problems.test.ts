@@ -1,8 +1,6 @@
 import { expect, test } from "bun:test";
-import { TrackedD1 } from "../../../src/db";
-import { AgentToolRunner } from "../../../src/chat/tools/runner";
-import { SqliteD1Shim } from "../../support/d1";
 
+import { AgentToolRunner } from "../../../src/chat/tools/runner";
 import {
   type Bank,
   bankHtmlToTex,
@@ -10,6 +8,8 @@ import {
   runSampleProblems,
   sampleFromBank,
 } from "../../../src/chat/tools/sample-problems";
+import { TrackedD1 } from "../../../src/db";
+import { SqliteD1Shim } from "../../support/d1";
 
 const bank: Bank = {
   about: "Тренировочные варианты",
@@ -33,7 +33,9 @@ const bank: Bank = {
 };
 const args = (extra: Record<string, unknown>) => {
   const parsed = parseSampleArgs({ course: "calculus", prep_id: "kr2", ...extra });
-  if ("error" in parsed) throw new Error(parsed.error);
+  if ("error" in parsed) {
+    throw new Error(parsed.error);
+  }
   return parsed;
 };
 
@@ -129,8 +131,8 @@ test("reads the sampled source from the named lecture on home and in another cou
       currentCourse: course,
       currentDocId: "another",
       currentDocOrder: 1,
-      maxToolOutputChars: 12000,
-      maxTotalToolOutputChars: 60000,
+      maxToolOutputChars: 12_000,
+      maxTotalToolOutputChars: 60_000,
     });
     const result = await runner.execute("read_block", JSON.stringify({ id: ref }));
     expect(JSON.parse(result.output)).toMatchObject({

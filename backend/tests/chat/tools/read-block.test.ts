@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
+
+import type { Env } from "../../../src/types";
+
 import { AgentToolRunner } from "../../../src/chat/tools/runner";
 import { TrackedD1 } from "../../../src/db";
-import type { Env } from "../../../src/types";
 import { SqliteD1Shim } from "../../support/d1";
 
 function seed(maxToolOutputChars = 12_000) {

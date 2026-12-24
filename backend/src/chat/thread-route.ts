@@ -1,5 +1,8 @@
-import { resolveBrowserToken, verifyActiveSession } from "../auth/session";
 import type { TrackedD1 } from "../db";
+import type { Env } from "../types";
+
+import { resolveBrowserToken, verifyActiveSession } from "../auth/session";
+import { loadPolicy } from "../quotas/policy";
 import {
   listOwnedThreads,
   selectOwnedThreadMessagesStatement,
@@ -7,8 +10,6 @@ import {
   type ThreadOwner,
 } from "./thread-repo";
 import { displayThreadTitle } from "./thread-title";
-import { loadPolicy } from "../quotas/policy";
-import type { Env } from "../types";
 
 function safeJsonParse(raw: string): unknown {
   try {
@@ -19,16 +20,16 @@ function safeJsonParse(raw: string): unknown {
 }
 
 /**
- * GET /v1/thread?threadId=...&beforeUpdatedAt=...
- * The signed browser token identifies guests and binds signed-in requests to their session.
- * Never selects `agent_items_json`.
- */
+GET /v1/thread?threadId=...&beforeUpdatedAt=...
+The signed browser token identifies guests and binds signed-in requests to their session.
+Never selects `agent_items_json`.
+*/
 export async function handleGetThread(
   env: Env,
   db: TrackedD1,
   request: Request,
   url: URL,
-  sessionToken: string | null,
+  sessionToken: null | string,
 ): Promise<{ status: number; body: Record<string, unknown> }> {
   const requestedThreadId = url.searchParams.get("threadId")?.trim() || null;
   const cursorSeq = url.searchParams.get("beforeSeq");
@@ -90,29 +91,31 @@ export async function handleGetThread(
 
   const targetThreadId =
     requestedThreadId ?? (beforeUpdatedAt === null ? threads[0]?.id : null) ?? null;
-  let thread: Record<string, unknown> | null = null;
+  let thread: null | Record<string, unknown> = null;
   let requestedThreadMissing = false;
 
   if (targetThreadId) {
     // Verify ownership + fetch last 50 messages (WITHOUT agent_items_json) in 1 batch
-    const [thrRes, msgRes] = await db.batch<Record<string, unknown>>([
+    const [thrRes, msgRes] = await db.batch([
       selectOwnedThreadStatement(db, targetThreadId, owner),
       selectOwnedThreadMessagesStatement(db, targetThreadId, owner, { beforeSeq }),
     ]);
 
     const thrRow = thrRes?.results[0] as
+      | undefined
       | {
           id: string;
-          first_question: string | null;
-          generated_title: string | null;
+          first_question: null | string;
+          generated_title: null | string;
           context_limited: number;
           created_at: number;
           updated_at: number;
-        }
-      | undefined;
+        };
 
     if (!thrRow) {
-      if (requestedThreadId) requestedThreadMissing = true;
+      if (requestedThreadId) {
+        requestedThreadMissing = true;
+      }
     } else {
       const rows = msgRes?.results ?? [];
       const messages = rows

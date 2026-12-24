@@ -1,30 +1,32 @@
 import type { Env } from "./types";
 
-import { HomeworkSync, HOMEWORK_CRON } from "./aiya/runner";
-import { scheduleVerification } from "./ops/frontend-verification";
+import { HOMEWORK_CRON, HomeworkSync } from "./aiya/runner";
 import { ALLOWANCE_COOKIE_PATH } from "./allowance/cookie";
 import { handleAllowance } from "./allowance/route";
 import { handleTelegramLogin, resolveBrowserToken, verifyActiveSession } from "./auth/session";
 import { ChatRunner, DAILY_ARCHIVER } from "./chat/runner";
 import { postMessage } from "./chat/send-route";
 import { handleGetThread } from "./chat/thread-route";
-import { corsOrigin, jsonResponse, withCorsHeaders } from "./http/cors";
 import { randomToken } from "./crypto";
 import { TrackedD1 } from "./db";
 import { openRelay } from "./ejudge-relay/pump";
 import { handleRelay } from "./ejudge-relay/route";
 import { RELAY_PATH_PREFIX } from "./ejudge-relay/target";
-import { logEvent } from "./logger";
+import { corsOrigin, jsonResponse, withCorsHeaders } from "./http/cors";
 import { classifyError } from "./http/public-error";
+import { readBoundedJson } from "./http/request-json";
+import { logEvent } from "./logger";
+import { scheduleVerification } from "./ops/frontend-verification";
 import { readRunAfterExpiry } from "./quotas/finalize";
 import { readRunStatus } from "./quotas/usage-repo";
-import { readBoundedJson } from "./http/request-json";
 
 export { ChatRunner, HomeworkSync };
 
-function extractSessionToken(request: Request): string | null {
+function extractSessionToken(request: Request): null | string {
   const headerTok = request.headers.get("X-Session-Token");
-  if (headerTok) return headerTok.trim();
+  if (headerTok) {
+    return headerTok.trim();
+  }
   const auth = request.headers.get("Authorization");
   if (auth && auth.startsWith("Bearer ")) {
     return auth.slice(7).trim();
@@ -33,9 +35,9 @@ function extractSessionToken(request: Request): string | null {
 }
 
 /**
- * GET /v1/runs/:runId/status
- * Compact recovery status check: 1 PK read + owner verification, NO budget/quota recomputation.
- */
+GET /v1/runs/:runId/status
+Compact recovery status check: 1 PK read + owner verification, NO budget/quota recomputation.
+*/
 async function handleRunRequest(
   env: Env,
   db: TrackedD1,
@@ -80,7 +82,9 @@ async function handleRunRequest(
     run.status === "running" && run.expires_at < nowMs
       ? await readRunAfterExpiry(db, run, nowMs)
       : run;
-  if (!current) return { status: 404, body: { code: "run_not_found", message: "Run not found" } };
+  if (!current) {
+    return { status: 404, body: { code: "run_not_found", message: "Run not found" } };
+  }
 
   return {
     status: 200,
@@ -94,14 +98,16 @@ async function handleRunRequest(
   };
 }
 
-function configurationError(env: Env): string | null {
+function configurationError(env: Env): null | string {
   for (const name of [
     "TELEGRAM_CLIENT_ID",
     "BROWSER_TOKEN_SECRET",
     "ALLOWANCE_JWT_SECRET",
     "TURNSTILE_SECRET_KEY",
   ] as const) {
-    if (!env[name]?.trim()) return `Required Worker secret ${name} is missing or empty`;
+    if (!env[name]?.trim()) {
+      return `Required Worker secret ${name} is missing or empty`;
+    }
   }
   if (env.LLM_PROVIDER?.trim() === "openai" && !env.OPENAI_API_KEY?.trim()) {
     return "Required Worker secret OPENAI_API_KEY is missing or empty";
@@ -117,9 +123,13 @@ export default {
       ctx.waitUntil(scheduleVerification(env, fetch));
       return;
     }
-    if (controller.cron !== "17 3 * * *") return;
+    if (controller.cron !== "17 3 * * *") {
+      return;
+    }
     const error = configurationError(env);
-    if (error) throw new Error(error);
+    if (error) {
+      throw new Error(error);
+    }
     // Delegate immediately to SQLite-backed DO (30s CPU budget instead of 10ms Free Cron limit)
     const stub = env.CHAT_RUNNER.get(env.CHAT_RUNNER.idFromName(DAILY_ARCHIVER));
     ctx.waitUntil(stub.runDailyArchive());
@@ -208,12 +218,13 @@ export default {
 
     try {
       if (isMessage) {
-        if (request.method !== "POST")
+        if (request.method !== "POST") {
           return finish(405, {
             ...chatError,
             code: "method_not_allowed",
             message: "Используй POST для отправки сообщения.",
           });
+        }
         const admission = postMessage(env, db, request);
         // Complete the D1 reservation and its handoff even if the reader leaves before meta.
         ctx.waitUntil(
@@ -238,12 +249,7 @@ export default {
         if (!body) {
           return finish(400, { code: "invalid_json", message: "Invalid JSON body" });
         }
-        const res = await handleTelegramLogin(
-          env,
-          db,
-          request,
-          body as { telegramIdToken?: string },
-        );
+        const res = await handleTelegramLogin(env, db, request, body);
         return finish(res.status, res.body);
       }
 
@@ -280,26 +286,27 @@ export default {
           (runRoute[2] === "stop" && request.method === "POST"))
       ) {
         const res = await handleRunRequest(env, db, request, runRoute[1]!, runRoute[2]);
-        if (res.status === 204)
+        if (res.status === 204) {
           return new Response(null, {
             status: 204,
             headers: withCorsHeaders(new Headers(), allowedOrigin),
           });
+        }
         return finish(res.status, { ...chatError, ...res.body });
       }
 
       return finish(404, { ...chatError, code: "not_found", message: "Endpoint not found" });
-    } catch (err) {
+    } catch (error_) {
       logEvent("error", "http_unhandled_error", {
         reqId,
         method: request.method,
         path: logPath,
         durationMs: Date.now() - reqStart,
-        message: err instanceof Error ? err.message : String(err),
-        stack: err instanceof Error ? err.stack?.slice(0, 600) : undefined,
+        message: error_ instanceof Error ? error_.message : String(error_),
+        stack: error_ instanceof Error ? error_.stack?.slice(0, 600) : undefined,
         ...db.telemetry.snapshot(),
       });
-      const failure = classifyError(err);
+      const failure = classifyError(error_);
       return jsonResponse(
         failure.status,
         { ...chatError, code: failure.code, message: failure.message, detail: failure.detail },

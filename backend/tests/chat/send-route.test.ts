@@ -61,7 +61,7 @@ test("only a newly admitted HTTP question allocates a ChatRunner", async () => {
   expect(accepted.status).toBe(200);
   expect(allocations).toHaveLength(1);
   // A lost RPC acknowledgement returns the admitted run for polling rather than starting it twice.
-  const first = JSON.parse((await accepted.text()).trim().split("\n")[0]!);
+  const first = JSON.parse((await accepted.text()).trim().split("\n", 1)[0]!);
   expect(first).toMatchObject({ type: "meta", replayed: true, runId: allocations[0] });
   const duplicate = await send({});
   const replay = (await duplicate.text())

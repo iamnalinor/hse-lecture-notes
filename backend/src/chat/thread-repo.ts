@@ -1,38 +1,39 @@
-import { RUN_ADMITTED, type SqlGuard } from "../admission-sql";
 import type { TrackedD1 } from "../db";
 import type { MessageStatus } from "../types";
+
+import { RUN_ADMITTED, type SqlGuard } from "../admission-sql";
 import { firstQuestionSql } from "./thread-title";
 
 /**
- * SQL for the writes that the run lifecycle makes to `chat_threads` and `chat_messages`:
- * admission (create or touch the thread, add the question and the placeholder answer, retry),
- * finalization, and publishing the model topic; plus the reads behind `GET /v1/thread` and the
- * prompt history, and the move of guest threads to an account at sign-in.
- *
- * Statements that take a `RUN_ADMITTED`-style guard are conditional on the run row existing, so a
- * refused admission leaves no thread or message behind.
- */
+SQL for the writes that the run lifecycle makes to `chat_threads` and `chat_messages`:
+admission (create or touch the thread, add the question and the placeholder answer, retry),
+finalization, and publishing the model topic; plus the reads behind `GET /v1/thread` and the
+prompt history, and the move of guest threads to an account at sign-in.
 
-export interface ThreadRow {
+Statements that take a `RUN_ADMITTED`-style guard are conditional on the run row existing, so a
+refused admission leaves no thread or message behind.
+*/
+
+export type ThreadRow = {
   id: string;
-  generated_title: string | null;
-  first_question: string | null;
+  generated_title: null | string;
+  first_question: null | string;
   context_limited: number;
   context_revision: number;
-  browser_id: string | null;
-  telegram_id: number | null;
-}
+  browser_id: null | string;
+  telegram_id: null | number;
+};
 
-export interface RetryTargetRow {
+export type RetryTargetRow = {
   id: string;
   seq: number;
   user_id: string;
   course: string;
   doc_id: string;
   content_tex: string;
-  quote_json: string | null;
+  quote_json: null | string;
   created_at: number;
-}
+};
 
 // ---------------------------------------------------------------------------
 // Reads for admission
@@ -52,14 +53,14 @@ export function selectMaxSeqStatement(db: TrackedD1, threadId: string): D1Prepar
     .bind(threadId);
 }
 
-export function readThread(db: TrackedD1, threadId: string): Promise<ThreadRow | null> {
+export function readThread(db: TrackedD1, threadId: string): Promise<null | ThreadRow> {
   return db.first<ThreadRow>(selectThreadStatement(db, threadId));
 }
 
 /** A thread belongs to the guest browser that created it, or to the signed-in account. */
 export function threadBelongsTo(
-  thread: ThreadRow | null | undefined,
-  owner: { isGuest: boolean; browserId: string; telegramId: number | null },
+  thread: null | ThreadRow | undefined,
+  owner: { isGuest: boolean; browserId: string; telegramId: null | number },
 ): thread is ThreadRow {
   return Boolean(
     thread &&
@@ -74,7 +75,7 @@ export function readRetryTarget(
   db: TrackedD1,
   threadId: string,
   assistantMessageId: string,
-): Promise<RetryTargetRow | null> {
+): Promise<null | RetryTargetRow> {
   return db.first<RetryTargetRow>(
     db
       .prepare(`SELECT assistant.id, assistant.seq, user.id AS user_id, user.created_at,
@@ -87,15 +88,15 @@ export function readRetryTarget(
 }
 
 /**
- * The text of a finished assistant message (done, stopped or incomplete) in a thread owned by the
- * given identity: a signed-in account by Telegram id, a guest by browser id.
- */
+The text of a finished assistant message (done, stopped or incomplete) in a thread owned by the
+given identity: a signed-in account by Telegram id, a guest by browser id.
+*/
 export function readOwnedFinishedAssistantText(
   db: TrackedD1,
   messageId: string,
   threadId: string,
-  owner: { telegramId: number } | { browserId: string },
-): Promise<{ content_tex: string } | null> {
+  owner: { browserId: string } | { telegramId: number },
+): Promise<null | { content_tex: string }> {
   const byAccount = "telegramId" in owner;
   return db.first<{ content_tex: string }>(
     db
@@ -110,19 +111,19 @@ export function readOwnedFinishedAssistantText(
 // Reads for the prompt history
 // ---------------------------------------------------------------------------
 
-export interface HistoryRow {
+export type HistoryRow = {
   id: string;
   seq: number;
   role: string;
   status: string;
   content_tex: string;
-  quote_json: string | null;
-  prompt_context_json: string | null;
-  agent_items_json: string | null;
+  quote_json: null | string;
+  prompt_context_json: null | string;
+  agent_items_json: null | string;
   created_at: number;
   course: string;
   doc_id: string;
-}
+};
 
 export function selectContextVersionStatement(
   db: TrackedD1,
@@ -153,7 +154,7 @@ export function selectHistoryRowsStatement(
 // ---------------------------------------------------------------------------
 
 /** A signed-in account by Telegram id, a guest by browser id. */
-export type ThreadOwner = { telegramId: number } | { browserId: string };
+export type ThreadOwner = { browserId: string } | { telegramId: number };
 
 function ownedBy(owner: ThreadOwner): { sql: string; binding: number | string } {
   return "telegramId" in owner
@@ -161,18 +162,18 @@ function ownedBy(owner: ThreadOwner): { sql: string; binding: number | string } 
     : { sql: "browser_id = ? AND telegram_id IS NULL", binding: owner.browserId };
 }
 
-export interface ThreadListRow {
+export type ThreadListRow = {
   id: string;
-  first_question: string | null;
-  generated_title: string | null;
+  first_question: null | string;
+  generated_title: null | string;
   context_limited: number;
   updated_at: number;
-}
+};
 
 export function listOwnedThreads(
   db: TrackedD1,
   owner: ThreadOwner,
-  page: { beforeUpdatedAt: number | null; beforeId: string | null; limit: number },
+  page: { beforeUpdatedAt: null | number; beforeId: null | string; limit: number },
 ): Promise<D1Result<ThreadListRow>> {
   const { sql, binding } = ownedBy(owner);
   const { beforeUpdatedAt, beforeId } = page;
@@ -208,7 +209,7 @@ export function selectOwnedThreadMessagesStatement(
   db: TrackedD1,
   threadId: string,
   owner: ThreadOwner,
-  page: { beforeSeq: number | null },
+  page: { beforeSeq: null | number },
 ): D1PreparedStatement {
   const { sql, binding } = ownedBy(owner);
   const { beforeSeq } = page;
@@ -254,9 +255,11 @@ export function threadOwnerGuard(
   isGuest: boolean,
   threadId: string,
   browserId: string,
-  telegramId: number | null,
+  telegramId: null | number,
 ): SqlGuard {
-  if (creatingThread) return { sql: "1", bindings: [] };
+  if (creatingThread) {
+    return { sql: "1", bindings: [] };
+  }
   return {
     sql: `EXISTS (
     SELECT 1 FROM chat_threads WHERE id = ?
@@ -272,7 +275,9 @@ export function threadContextGuard(
   expectedContextRevision: number,
   expectedMaxSeq: number,
 ): SqlGuard {
-  if (creatingThread) return { sql: "1", bindings: [] };
+  if (creatingThread) {
+    return { sql: "1", bindings: [] };
+  }
   return {
     sql: `EXISTS (SELECT 1 FROM chat_threads WHERE id = ? AND context_revision = ?
     AND ? = (SELECT COALESCE(MAX(seq),0) FROM chat_messages WHERE thread_id = ?))`,
@@ -288,8 +293,8 @@ export function createThreadStatement(
   db: TrackedD1,
   args: {
     threadId: string;
-    browserId: string | null;
-    telegramId: number | null;
+    browserId: null | string;
+    telegramId: null | number;
     nowMs: number;
     contextLimited: boolean;
     runId: string;
@@ -345,7 +350,7 @@ export function insertUserMessageStatement(
     docId: string;
     seq: number;
     contentTex: string;
-    quoteJson: string | null;
+    quoteJson: null | string;
     runId: string;
     nowMs: number;
   },
@@ -418,11 +423,11 @@ export function finishAssistantMessageStatement(
   running: { condition: string; bindings: (number | string)[] },
   args: {
     status: MessageStatus;
-    contentTex: string | null;
-    stepsJson: string | null;
-    agentItemsJson: string | null;
-    suggestion: string | null;
-    errorMessage: string | null;
+    contentTex: null | string;
+    stepsJson: null | string;
+    agentItemsJson: null | string;
+    suggestion: null | string;
+    errorMessage: null | string;
     nowMs: number;
   },
 ): D1PreparedStatement {

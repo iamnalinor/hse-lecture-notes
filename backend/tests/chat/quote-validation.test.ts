@@ -121,8 +121,8 @@ test("validates a browser quote across a rendered reference and the next section
   const tex = source
     .slice(0, source.lastIndexOf(" над $"))
     .replace("[-@thm:lec11:fta]", "11.48 (лекция 11)")
-    .replace(/^[#-]+ /gm, "")
-    .replace(/\s+/g, " ");
+    .replaceAll(/^[#-]+ /gm, "")
+    .replaceAll(/\s+/g, " ");
   const quote = { label: "Контекст", tex };
   expect(await validateQuoteAgainstCourse(db, "algebra", "polynomials", quote)).toBe(true);
   expect(await validateQuoteAgainstCourse(db, "algebra", "other", quote)).toBe(false);

@@ -1,11 +1,5 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
-import defaults from "../../policy.json";
-import { executeAgentRun } from "../../src/chat/agent-loop";
-import { autoSearchQuery } from "../../src/chat/auto-search";
-import { prepareTurnContext } from "../../src/chat/history";
-import { AgentToolRunner } from "../../src/chat/tools/runner";
-import { TrackedD1 } from "../../src/db";
-import { admitRunAtomic } from "../../src/quotas/admit";
+
 import type {
   ChatStreamFrame,
   CodexInputItem,
@@ -14,6 +8,14 @@ import type {
   LlmRoundResult,
   QuotePayload,
 } from "../../src/types";
+
+import defaults from "../../policy.json";
+import { executeAgentRun } from "../../src/chat/agent-loop";
+import { autoSearchQuery } from "../../src/chat/auto-search";
+import { prepareTurnContext } from "../../src/chat/history";
+import { AgentToolRunner } from "../../src/chat/tools/runner";
+import { TrackedD1 } from "../../src/db";
+import { admitRunAtomic } from "../../src/quotas/admit";
 import { SqliteD1Shim } from "../support/d1";
 
 const HIT = "/algebra/11_nov18_complex#thm:lec11:euler";
@@ -54,7 +56,7 @@ async function run(
   {
     quote = null,
     limits = {},
-  }: { quote?: QuotePayload | null; limits?: Partial<typeof defaults> } = {},
+  }: { quote?: null | QuotePayload; limits?: Partial<typeof defaults> } = {},
 ) {
   const shim = new SqliteD1Shim();
   const db = new TrackedD1(shim.asD1());
@@ -71,7 +73,9 @@ async function run(
     questionText: question,
     quote,
   });
-  if (admit.kind !== "admitted") throw Error(admit.kind);
+  if (admit.kind !== "admitted") {
+    throw new Error(admit.kind);
+  }
   const frames: ChatStreamFrame[] = [];
   const requests: LlmRoundRequest[] = [];
   await executeAgentRun({
@@ -135,7 +139,7 @@ test("the next turn replays the search byte for byte, with the stored model outp
     .get() as { json: string };
   const { retrievalItems } = JSON.parse(stored.json) as { retrievalItems: CodexInputItem[] };
   expect(retrievalItems).toHaveLength(1);
-  expect(retrievalItems[0]).toEqual(r.requests[0]!.input.at(-1)!);
+  expect(retrievalItems[0]).toEqual(r.requests[0]!.input.at(-1));
 
   const next = await prepareTurnContext(r.db, {
     threadId: r.admit.threadId,
@@ -155,7 +159,7 @@ test("the next turn replays the search byte for byte, with the stored model outp
   const items = next.history.items;
   const search = items.findIndex((item) => lastText([item]).startsWith("<auto_search"));
   expect(search).toBeGreaterThan(0);
-  expect(items[search]).toEqual(retrievalItems[0]!);
+  expect(items[search]).toEqual(retrievalItems[0]);
   expect(items[search - 1]).toMatchObject({ type: "message", role: "user" });
   // The envelope stayed compatible: its reasoning item is replayed instead of the visible text.
   expect(items[search + 1]).toEqual(reasoning);
@@ -240,7 +244,9 @@ test("when the snapshot cannot be stored, the model does not see the search eith
     this: TrackedD1,
     sql: string,
   ) {
-    if (searched && sql.includes("SET prompt_context_json")) throw new Error("D1 unavailable");
+    if (searched && sql.includes("SET prompt_context_json")) {
+      throw new Error("D1 unavailable");
+    }
     return prepare.call(this, sql);
   });
   try {

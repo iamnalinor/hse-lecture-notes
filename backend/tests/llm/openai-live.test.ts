@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
-import { OpenAIResponsesProvider } from "../../src/llm/openai-provider";
+
 import type { LlmRoundRequest } from "../../src/types";
+
+import { OpenAIResponsesProvider } from "../../src/llm/openai-provider";
 
 // Explicit opt-in: these tests call the real configured endpoint and spend API tokens.
 const live = process.env.OPENAI_LIVE_TESTS === "1" ? test : test.skip;
@@ -22,7 +24,7 @@ const request = (overrides: Partial<LlmRoundRequest> = {}): LlmRoundRequest => (
   ],
   tools: [],
   maxResponseChars: 1000,
-  signal: AbortSignal.timeout(30000),
+  signal: AbortSignal.timeout(30_000),
   onDelta: () => {},
   ...overrides,
 });
@@ -39,7 +41,7 @@ live(
     expect(result.usage?.outputTokens).toBeGreaterThan(0);
     console.log("OpenAI live text usage", result.usage);
   },
-  35000,
+  35_000,
 );
 
 live(
@@ -90,7 +92,7 @@ live(
     expect(second.text.trim()).toBe("Транспонирую");
     console.log("OpenAI live tool usage", { first: first.usage, second: second.usage });
   },
-  65000,
+  65_000,
 );
 
 live(
@@ -135,8 +137,11 @@ live(
     expect(second.completed).toBe(true);
     expect(second.text.trim().length).toBeGreaterThan(0);
     expect(second.protocolViolations).toEqual([]);
-    for (const c of second.functionCalls)
-      if (c.name === "suggest_reply") parseSuggestionArguments(c.arguments);
+    for (const c of second.functionCalls) {
+      if (c.name === "suggest_reply") {
+        parseSuggestionArguments(c.arguments);
+      }
+    }
     const third = await provider().runRound(
       request({
         instructions: METADATA_PROMPT,
@@ -167,5 +172,5 @@ live(
       third: third.usage,
     });
   },
-  95000,
+  95_000,
 );

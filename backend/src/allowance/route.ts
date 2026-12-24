@@ -1,8 +1,6 @@
 import type { TrackedD1 } from "../db";
 import type { CaptchaAllowanceJwtPayload, Env, Tier } from "../types";
 
-import { loadAccountTier } from "../auth/tiers";
-import { allowanceCookie } from "./cookie";
 import {
   policyQuestionLimit,
   resolveBrowserToken,
@@ -10,12 +8,14 @@ import {
   verifyActiveSession,
   verifyTurnstileToken,
 } from "../auth/session";
+import { loadAccountTier } from "../auth/tiers";
 import { mintBrowserToken, signHs256Jwt } from "../crypto";
 import { clientIp } from "../http/ip-address";
 import { RATE_LIMITED_MESSAGE } from "../http/public-error";
 import { loadPolicy } from "../quotas/policy";
 import { consumeRateLimit, rateLimitHeaders } from "../rate-limit/limiter";
 import { networkKey } from "../rate-limit/network-key";
+import { allowanceCookie } from "./cookie";
 
 export type AllowanceRequestBody = {
   turnstileToken?: string;

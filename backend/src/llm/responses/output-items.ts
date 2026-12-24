@@ -1,22 +1,29 @@
-import { MAX_METADATA_ARGUMENTS_CHARS } from "../../chat/metadata-tools";
 import type { CodexInputItem, LlmRoundResult, RoundTokenUsage } from "../../types";
 
+import { MAX_METADATA_ARGUMENTS_CHARS } from "../../chat/metadata-tools";
+
 export type Raw = Record<string, unknown>;
-export const object = (v: unknown): Raw | null =>
+export const object = (v: unknown): null | Raw =>
   v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Raw) : null;
-export function extractUsage(response: Raw | null): RoundTokenUsage | null {
+export function extractUsage(response: null | Raw): null | RoundTokenUsage {
   const u = object(response?.usage),
     details = object(u?.input_tokens_details);
-  if (!u) return null;
+  if (!u) {
+    return null;
+  }
   const values = [
     u.input_tokens,
     details?.cached_tokens ?? 0,
     details?.cache_creation_input_tokens ?? details?.cache_write_tokens ?? 0,
     u.output_tokens,
   ];
-  if (!values.every((n) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0)) return null;
+  if (!values.every((n) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0)) {
+    return null;
+  }
   const [inputTokens, cachedTokens, cacheWriteTokens, outputTokens] = values as number[];
-  if (cachedTokens! + cacheWriteTokens! > inputTokens!) return null;
+  if (cachedTokens! + cacheWriteTokens! > inputTokens!) {
+    return null;
+  }
   return {
     inputTokens: inputTokens!,
     cachedTokens: cachedTokens!,
@@ -24,13 +31,13 @@ export function extractUsage(response: Raw | null): RoundTokenUsage | null {
     outputTokens: outputTokens!,
   };
 }
-interface ParsedOutput {
+type ParsedOutput = {
   outputItems: CodexInputItem[];
   functionCalls: LlmRoundResult["functionCalls"];
   violations: string[];
   text: string;
   refusal: string | undefined;
-}
+};
 
 function readFunctionCall(item: Raw, out: ParsedOutput, ids: Set<string>): void {
   if (
@@ -45,8 +52,9 @@ function readFunctionCall(item: Raw, out: ParsedOutput, ids: Set<string>): void 
     return;
   }
   ids.add(item.call_id);
-  if (item.name === "set_topic" && item.arguments.length > MAX_METADATA_ARGUMENTS_CHARS)
+  if (item.name === "set_topic" && item.arguments.length > MAX_METADATA_ARGUMENTS_CHARS) {
     out.violations.push("metadata_too_large");
+  }
   const fc = {
     ...(typeof item.id === "string" ? { id: item.id } : {}),
     callId: item.call_id,
@@ -71,7 +79,7 @@ function readMessage(item: Raw, out: ParsedOutput, strict: boolean): void {
     out.violations.push("invalid_output_role");
     return;
   }
-  const parts: Array<{ type: "output_text"; text: string }> = [];
+  const parts: { type: "output_text"; text: string }[] = [];
   if (!Array.isArray(item.content)) {
     out.violations.push("invalid_message");
     return;
@@ -88,11 +96,15 @@ function readMessage(item: Raw, out: ParsedOutput, strict: boolean): void {
     }
     parts.push({ type: "output_text", text: part.text });
   }
-  if (!parts.length) return;
+  if (parts.length === 0) {
+    return;
+  }
   const messageText = parts.map((p) => p.text).join("");
   // A response carries exactly one answer: later message items (an echo of a
   // service call, a self-correction) are dropped from the text and from replay.
-  if (messageText && out.text) return;
+  if (messageText && out.text) {
+    return;
+  }
   out.text = messageText;
   out.outputItems.push({
     type: "message",
@@ -114,10 +126,15 @@ export function parseOutput(rawItems: Raw[], strict: boolean): ParsedOutput {
   };
   const ids = new Set<string>();
   for (const item of rawItems) {
-    if (item.type === "reasoning") out.outputItems.push(item as CodexInputItem);
-    else if (item.type === "function_call") readFunctionCall(item, out, ids);
-    else if (item.type === "message") readMessage(item, out, strict);
-    else out.violations.push("unknown_output_item");
+    if (item.type === "reasoning") {
+      out.outputItems.push(item as CodexInputItem);
+    } else if (item.type === "function_call") {
+      readFunctionCall(item, out, ids);
+    } else if (item.type === "message") {
+      readMessage(item, out, strict);
+    } else {
+      out.violations.push("unknown_output_item");
+    }
   }
   return out;
 }

@@ -1,7 +1,8 @@
-import { decodeJwtUnverified, decryptJsonAesGcm, encryptJsonAesGcm, randomToken } from "../crypto";
 import type { TrackedD1 } from "../db";
-import { sendOwnerAlert } from "../ops/telegram-alerts";
 import type { Env, FetchLike } from "../types";
+
+import { decodeJwtUnverified, decryptJsonAesGcm, encryptJsonAesGcm, randomToken } from "../crypto";
+import { sendOwnerAlert } from "../ops/telegram-alerts";
 import {
   acquireRefreshLease,
   type CodexCredentialsRow,
@@ -11,30 +12,32 @@ import {
   saveRotatedCredentials,
 } from "./credentials-repo";
 
-export interface CodexCredentialsPayload {
+export type CodexCredentialsPayload = {
   accessToken: string;
   refreshToken: string;
   accountId: string;
   expiresAt: number; // ms epoch
-}
+};
 
 const REFRESH_SKEW_MS = 5 * 60 * 1000; // refresh 5 min before expiry
 const LEASE_TTL_MS = 20_000;
-const WAIT_FOR_LEASE_MAX_MS = 6_000;
+const WAIT_FOR_LEASE_MAX_MS = 6000;
 const WAIT_POLL_MS = 250;
 
 export class CodexAuthError extends Error {
-  readonly code: "oauth_unavailable" | "oauth_needs_reauth";
+  readonly code: "oauth_needs_reauth" | "oauth_unavailable";
 
-  constructor(code: "oauth_unavailable" | "oauth_needs_reauth", message: string) {
+  constructor(code: "oauth_needs_reauth" | "oauth_unavailable", message: string) {
     super(message);
     this.code = code;
   }
 }
 
-export function extractChatGptAccountId(accessToken: string): string | null {
-  const parsed = decodeJwtUnverified<Record<string, unknown>>(accessToken);
-  if (!parsed) return null;
+export function extractChatGptAccountId(accessToken: string): null | string {
+  const parsed = decodeJwtUnverified(accessToken);
+  if (!parsed) {
+    return null;
+  }
   const authClaim = parsed.payload["https://api.openai.com/auth"] as
     | Record<string, unknown>
     | undefined;
@@ -61,8 +64,8 @@ export async function getValidCodexCredentials(
     | "CODEX_CREDENTIALS_ENCRYPTION_KEY"
     | "CODEX_OAUTH_CLIENT_ID"
     | "CODEX_TOKEN_URL"
-    | "TELEGRAM_BOT_TOKEN"
     | "OWNER_TELEGRAM_ID"
+    | "TELEGRAM_BOT_TOKEN"
   >,
   db: TrackedD1,
   options: { forceRefresh?: boolean; now?: () => number; fetchImpl?: FetchLike } = {},
@@ -106,8 +109,8 @@ async function refreshWithLease(
     | "CODEX_CREDENTIALS_ENCRYPTION_KEY"
     | "CODEX_OAUTH_CLIENT_ID"
     | "CODEX_TOKEN_URL"
-    | "TELEGRAM_BOT_TOKEN"
     | "OWNER_TELEGRAM_ID"
+    | "TELEGRAM_BOT_TOKEN"
   >,
   db: TrackedD1,
   initialRow: CodexCredentialsRow,
@@ -133,7 +136,9 @@ async function refreshWithLease(
     while (now() < deadline) {
       await sleep(WAIT_POLL_MS);
       const latest = await readCredentialsRow(db);
-      if (!latest) break;
+      if (!latest) {
+        break;
+      }
       if (latest.status === "needs_reauth") {
         throw new CodexAuthError(
           "oauth_needs_reauth",
@@ -199,8 +204,9 @@ async function refreshWithLease(
           updatedAt: now(),
           aliveAt: now(),
         });
-        if (!marked.meta.changes)
+        if (!marked.meta.changes) {
           throw new CodexAuthError("oauth_unavailable", "Refresh lease expired");
+        }
         await sendOwnerAlert(
           env,
           db,
@@ -259,12 +265,14 @@ async function refreshWithLease(
       throw new CodexAuthError("oauth_unavailable", "Credential version changed during refresh");
     }
     return updatedCreds;
-  } catch (err) {
+  } catch (error) {
     await releaseRefreshLease(db, { owner: leaseOwner, nowMs: now() });
-    if (err instanceof CodexAuthError) throw err;
+    if (error instanceof CodexAuthError) {
+      throw error;
+    }
     throw new CodexAuthError(
       "oauth_unavailable",
-      `Codex OAuth refresh network error: ${err instanceof Error ? err.message : String(err)}`,
+      `Codex OAuth refresh network error: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
 }

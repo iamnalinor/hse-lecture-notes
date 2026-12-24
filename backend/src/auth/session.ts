@@ -1,19 +1,20 @@
+import type { TrackedD1 } from "../db";
+import type { Env, SessionJwtPayload } from "../types";
+
+import { claimGuestThreadsStatement } from "../chat/thread-repo";
 import {
   bytesToBase64Url,
   decodeJwtUnverified,
+  type JwksDocument,
   signHs256Jwt,
   verifyBrowserToken,
   verifyHs256Jwt,
   verifyRs256JwtWithJwks,
-  type JwksDocument,
 } from "../crypto";
-import { loadAccountTier } from "./tiers";
-import { claimGuestThreadsStatement } from "../chat/thread-repo";
-import type { TrackedD1 } from "../db";
+import { MAX_CHAT_BODY_BYTES } from "../http/request-json";
 import { loadPolicy } from "../quotas/policy";
 import { claimRunningGuestRunsStatement, moveRecentRunOwnerStatement } from "../quotas/usage-repo";
-import { MAX_CHAT_BODY_BYTES } from "../http/request-json";
-import type { Env, SessionJwtPayload } from "../types";
+import { loadAccountTier } from "./tiers";
 
 const MIGRATION_IDEMPOTENCY_WINDOW_MS = 10 * 60_000;
 
@@ -21,30 +22,30 @@ const jwksCache = new Map<string, { doc: Promise<JwksDocument>; fetchedAt: numbe
 const JWKS_CACHE_TTL_MS = 10 * 60_000;
 
 export type BrowserTokenCheck =
-  | { status: "ok"; browserId: string; browserToken: string }
-  | { status: "missing" };
+  | { status: "missing" }
+  | { status: "ok"; browserId: string; browserToken: string };
 
 /** Verifies only the signed token explicitly sent by the SPA from localStorage. */
 export async function resolveBrowserToken(
   secret: string,
-  storageToken: string | null | undefined,
+  storageToken: null | string | undefined,
 ): Promise<BrowserTokenCheck> {
   const verified = await verifyBrowserToken(secret, storageToken ?? null);
   return verified ? { status: "ok", ...verified } : { status: "missing" };
 }
 
-export interface VerifiedSession {
+export type VerifiedSession = {
   expiresAt: number;
   telegramId: number;
   telegramName: string;
-}
+};
 
 export async function verifyActiveSession(
   env: Pick<Env, "ALLOWANCE_JWT_SECRET">,
-  sessionToken: string | null | undefined,
+  sessionToken: null | string | undefined,
   expectedBrowserId: string,
   nowMs = Date.now(),
-): Promise<VerifiedSession | null> {
+): Promise<null | VerifiedSession> {
   const payload = await verifyHs256Jwt<SessionJwtPayload>(
     env.ALLOWANCE_JWT_SECRET,
     sessionToken,
@@ -70,18 +71,19 @@ export async function verifyActiveSession(
 }
 
 export function policyQuestionLimit(configured: number): number {
-  if (!Number.isSafeInteger(configured) || configured < 1)
+  if (!Number.isSafeInteger(configured) || configured < 1) {
     throw new Error("Invalid policy.maxQuestionChars");
+  }
   return Math.min(configured, MAX_CHAT_BODY_BYTES);
 }
 
-export interface TurnstileVerifyResult {
+export type TurnstileVerifyResult = {
   ok: boolean;
   reason?: string;
-}
+};
 
 export async function verifyTurnstileToken(
-  env: Pick<Env, "TURNSTILE_SECRET_KEY" | "TURNSTILE_EXPECTED_HOSTNAMES">,
+  env: Pick<Env, "TURNSTILE_EXPECTED_HOSTNAMES" | "TURNSTILE_SECRET_KEY">,
   token: string,
   remoteIp: string,
   fetchImpl: typeof fetch = fetch,
@@ -136,48 +138,59 @@ async function loadTelegramJwks(
   nowMs: number,
 ): Promise<JwksDocument> {
   const cached = jwksCache.get(jwksUrl);
-  if (cached && nowMs - cached.fetchedAt < JWKS_CACHE_TTL_MS) return cached.doc;
+  if (cached && nowMs - cached.fetchedAt < JWKS_CACHE_TTL_MS) {
+    return cached.doc;
+  }
   const doc = fetchImpl(jwksUrl).then(async (resp) => {
-    if (!resp.ok) throw new Error(`Failed to fetch Telegram JWKS (${resp.status})`);
+    if (!resp.ok) {
+      throw new Error(`Failed to fetch Telegram JWKS (${resp.status})`);
+    }
     return (await resp.json()) as JwksDocument;
   });
   jwksCache.set(jwksUrl, { doc, fetchedAt: nowMs });
   try {
     return await doc;
   } catch (error) {
-    if (jwksCache.get(jwksUrl)?.doc === doc) jwksCache.delete(jwksUrl);
+    if (jwksCache.get(jwksUrl)?.doc === doc) {
+      jwksCache.delete(jwksUrl);
+    }
     throw error;
   }
 }
 
-export interface TelegramIdClaims {
+export type TelegramIdClaims = {
   iss?: string;
-  aud?: string | number | Array<string | number>;
+  aud?: (number | string)[] | number | string;
   exp?: number;
   id?: number | string;
   name?: string;
   preferred_username?: string;
   [key: string]: unknown;
-}
+};
 
 export async function verifyTelegramIdToken(
-  env: Pick<Env, "TELEGRAM_JWKS_URL" | "TELEGRAM_ISSUER" | "TELEGRAM_CLIENT_ID">,
+  env: Pick<Env, "TELEGRAM_CLIENT_ID" | "TELEGRAM_ISSUER" | "TELEGRAM_JWKS_URL">,
   idToken: string,
   nowMs = Date.now(),
   fetchImpl: typeof fetch = fetch,
   jwksOverride?: JwksDocument,
-): Promise<{ telegramId: number; telegramName: string; expiresAt: number } | null> {
+): Promise<null | { telegramId: number; telegramName: string; expiresAt: number }> {
   const expectedAud = env.TELEGRAM_CLIENT_ID?.trim();
   const parsed = decodeJwtUnverified<TelegramIdClaims>(idToken);
   const claims = parsed?.payload;
-  if (!expectedAud || parsed?.header?.alg !== "RS256" || !claims) return null;
-  if (claims.iss !== env.TELEGRAM_ISSUER) return null;
+  if (!expectedAud || parsed?.header?.alg !== "RS256" || !claims) {
+    return null;
+  }
+  if (claims.iss !== env.TELEGRAM_ISSUER) {
+    return null;
+  }
   if (
     typeof claims.exp !== "number" ||
     !Number.isFinite(claims.exp * 1000) ||
     claims.exp * 1000 <= nowMs
-  )
+  ) {
     return null;
+  }
   const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
   if (
     !audiences.some(
@@ -195,14 +208,20 @@ export async function verifyTelegramIdToken(
       : typeof rawId === "string" && /^\d+$/.test(rawId)
         ? Number(rawId)
         : NaN;
-  if (!Number.isSafeInteger(telegramId) || telegramId <= 0) return null;
+  if (!Number.isSafeInteger(telegramId) || telegramId <= 0) {
+    return null;
+  }
 
   // JWT signatures use unpadded base64url.
-  if (idToken !== `${parsed.signingInput}.${bytesToBase64Url(parsed.signature)}`) return null;
+  if (idToken !== `${parsed.signingInput}.${bytesToBase64Url(parsed.signature)}`) {
+    return null;
+  }
 
   // Reject malformed claims locally. Only a verified signature can authorize login.
   const jwks = jwksOverride ?? (await loadTelegramJwks(env.TELEGRAM_JWKS_URL, fetchImpl, nowMs));
-  if (!(await verifyRs256JwtWithJwks<TelegramIdClaims>(idToken, jwks))) return null;
+  if (!(await verifyRs256JwtWithJwks<TelegramIdClaims>(idToken, jwks))) {
+    return null;
+  }
 
   const telegramName =
     (typeof claims.name === "string" && claims.name.trim()) ||

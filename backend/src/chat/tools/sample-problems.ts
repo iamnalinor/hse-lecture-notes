@@ -15,26 +15,26 @@ export const BANKS: Readonly<Record<string, readonly string[]>> = {
 const MAX_COUNT = 10;
 const DEFAULT_COUNT = 3;
 
-export interface BankQuestion {
+export type BankQuestion = {
   id: string;
   kind: string;
   topic?: string;
   text: string;
   answer?: string;
-  refs?: Array<string | { id: string; doc: string }>;
-}
-export interface TicketPart {
+  refs?: (string | { id: string; doc: string })[];
+};
+export type TicketPart = {
   kind: string;
   title: string;
   count: number;
-}
+};
 /** A ticket item is a part, or `one_of`: alternative lists of parts, of which one is taken. */
 export type TicketItem = TicketPart | { one_of: TicketPart[][] };
-export interface Bank {
+export type Bank = {
   about?: string;
   ticket: TicketItem[];
   questions: BankQuestion[];
-}
+};
 
 const bankList = (): string =>
   Object.entries(BANKS)
@@ -44,10 +44,7 @@ const bankList = (): string =>
 export const SAMPLE_PROBLEMS_TOOL: CodexFunctionTool = {
   type: "function",
   name: "sample_problems",
-  description:
-    "Случайные задачи из банка генератора вариантов к КР, коллоквиуму или экзамену (тот же банк, что в «Генераторе вариантов» на странице подготовки). Для «проверь меня», тренировки и пробного варианта. Возвращает условия (LaTeX), ответ или ключевой шаг (answer) и ссылки на разборы (передай строку из refs в read_block как id). mode=variant без kind — по задаче на каждый номер варианта. Банки: " +
-    bankList() +
-    ".",
+  description: `Случайные задачи из банка генератора вариантов к КР, коллоквиуму или экзамену (тот же банк, что в «Генераторе вариантов» на странице подготовки). Для «проверь меня», тренировки и пробного варианта. Возвращает условия (LaTeX), ответ или ключевой шаг (answer) и ссылки на разборы (передай строку из refs в read_block как id). mode=variant без kind — по задаче на каждый номер варианта. Банки: ${bankList()}.`,
   parameters: {
     type: "object",
     properties: {
@@ -84,22 +81,25 @@ export const SAMPLE_PROBLEMS_TOOL: CodexFunctionTool = {
 export function bankHtmlToTex(html: string): string {
   return (
     html
-      .replace(
+      .replaceAll(
         /<span\s+class="math display">([\s\S]*?)<\/span>/g,
         (_m, tex: string) => `$$${tex}$$`,
       )
-      .replace(/<span\s+class="math inline">([\s\S]*?)<\/span>/g, (_m, tex: string) => `$${tex}$`)
-      .replace(/<\/p>\s*<p>/g, "\n\n")
-      .replace(/<li>/g, "\n- ")
-      .replace(/<[^>]+>/g, "")
-      .replace(/&lt;/g, "<")
-      .replace(/&gt;/g, ">")
-      .replace(/&quot;/g, '"')
-      .replace(/&#39;/g, "'")
-      .replace(/&amp;/g, "&")
+      .replaceAll(
+        /<span\s+class="math inline">([\s\S]*?)<\/span>/g,
+        (_m, tex: string) => `$${tex}$`,
+      )
+      .replaceAll(/<\/p>\s*<p>/g, "\n\n")
+      .replaceAll("<li>", "\n- ")
+      .replaceAll(/<[^>]+>/g, "")
+      .replaceAll("&lt;", "<")
+      .replaceAll("&gt;", ">")
+      .replaceAll("&quot;", '"')
+      .replaceAll("&#39;", "'")
+      .replaceAll("&amp;", "&")
       .split("\n\n")
       // Pandoc wraps lines inside a paragraph; list items keep their own lines.
-      .map((para) => para.replace(/[ \t]*\n(?!- )[ \t]*/g, " "))
+      .map((para) => para.replaceAll(/[ \t]*\n(?!- )[ \t]*/g, " "))
       .join("\n\n")
       .trim()
   );
@@ -113,7 +113,7 @@ function shuffled<T>(items: readonly T[], random: () => number): T[] {
     .map(({ item }) => item);
 }
 
-export interface SampleArgs {
+export type SampleArgs = {
   course: string;
   prepId: string;
   mode: "random" | "variant";
@@ -121,7 +121,7 @@ export interface SampleArgs {
   topic?: string;
   count: number;
   exclude: ReadonlySet<string>;
-}
+};
 
 export function parseSampleArgs(args: Record<string, unknown>): SampleArgs | { error: string } {
   const course = String(args.course ?? "").trim();
@@ -178,7 +178,9 @@ export function sampleFromBank(bank: Bank, a: SampleArgs, random: () => number =
       : shuffled(pool, random).slice(0, a.count);
   const titles = new Map(allParts.map((t) => [t.kind, t.title]));
   const sourceLink = (ref: NonNullable<BankQuestion["refs"]>[number]): string => {
-    if (typeof ref === "string") return ref.startsWith("block:") ? ref : `/${a.course}#${ref}`;
+    if (typeof ref === "string") {
+      return ref.startsWith("block:") ? ref : `/${a.course}#${ref}`;
+    }
     return `/${a.course}/${ref.doc}#${ref.id}`;
   };
   return {
@@ -232,8 +234,10 @@ export async function runSampleProblems(
   try {
     const res = await fetcher(`${BANK_DATA_URL}${parsed.course}/${parsed.prepId}/bank.json`, {
       cf: { cacheTtl: 300, cacheEverything: true },
-    } as RequestInit);
-    if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
+    });
+    if (!res.ok) {
+      throw new Error(`HTTP ${String(res.status)}`);
+    }
     const bank = (await res.json()) as Bank;
     const sample = sampleFromBank(bank, parsed);
     return {

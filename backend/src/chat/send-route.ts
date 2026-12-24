@@ -1,10 +1,11 @@
+import type { TrackedD1 } from "../db";
+import type { AdmitRunResult } from "../quotas/types";
+import type { ChatStreamFrame, Env, ServicePolicy, Tier } from "../types";
+
 import { classifyError } from "../http/public-error";
 import { createLlmProvider } from "../llm/provider";
 import { logEvent, maskId } from "../logger";
 import { admitRunAtomic } from "../quotas/admit";
-import type { AdmitRunResult } from "../quotas/types";
-import type { Env, ChatStreamFrame, ServicePolicy, Tier } from "../types";
-import type { TrackedD1 } from "../db";
 import { ContextSizeError } from "./history";
 import { messageError, MessageValidationError } from "./message-error";
 import { readSendRequest, type SendRequest } from "./send-request";
@@ -12,11 +13,11 @@ import { validateNewSend } from "./send-validation";
 
 type Admitted = Extract<AdmitRunResult, { kind: "admitted" }>;
 type Duplicate = Extract<AdmitRunResult, { kind: "duplicate" }>;
-export interface AcceptedMessage {
+export type AcceptedMessage = {
   admit: Admitted;
   policy: ServicePolicy;
   tier: Tier;
-}
+};
 
 function streamResponse(body: BodyInit) {
   return new Response(body, {
@@ -59,7 +60,7 @@ function recoveryResponse(admit: Admitted | Duplicate, tier: Tier) {
       replayed: true,
     },
   ];
-  return streamResponse(frames.map((frame) => JSON.stringify(frame) + "\n").join(""));
+  return streamResponse(frames.map((frame) => `${JSON.stringify(frame)}\n`).join(""));
 }
 
 /** The response for an admission that did not start a run. */
@@ -67,8 +68,12 @@ function admissionRefusalResponse(
   admit: Exclude<AdmitRunResult, { kind: "admitted" | "duplicate" }>,
   r: SendRequest,
 ): Response {
-  if (admit.kind === "conflict") return messageError(409, "client_request_conflict", admit.message);
-  if (admit.kind === "not_found") return messageError(404, "thread_not_found", admit.message);
+  if (admit.kind === "conflict") {
+    return messageError(409, "client_request_conflict", admit.message);
+  }
+  if (admit.kind === "not_found") {
+    return messageError(404, "thread_not_found", admit.message);
+  }
   logEvent("warn", "chat_admit_blocked", {
     browserId: maskId(r.browserId),
     block: admit.block,
@@ -123,7 +128,9 @@ async function admitSend(
     );
     return { admit };
   } catch (error) {
-    if (error instanceof MessageValidationError) return { response: error.response };
+    if (error instanceof MessageValidationError) {
+      return { response: error.response };
+    }
     if (error instanceof ContextSizeError) {
       return {
         response: messageError(
@@ -139,15 +146,23 @@ async function admitSend(
 
 export async function postMessage(env: Env, db: TrackedD1, request: Request): Promise<Response> {
   const parsed = await readSendRequest(env, db, request);
-  if ("response" in parsed) return parsed.response;
+  if ("response" in parsed) {
+    return parsed.response;
+  }
   const r = parsed.value;
   const tier = r.identity.tier;
 
   const admission = await admitSend(env, db, r);
-  if ("response" in admission) return admission.response;
+  if ("response" in admission) {
+    return admission.response;
+  }
   const { admit } = admission;
-  if (admit.kind === "duplicate") return recoveryResponse(admit, tier);
-  if (admit.kind !== "admitted") return admissionRefusalResponse(admit, r);
+  if (admit.kind === "duplicate") {
+    return recoveryResponse(admit, tier);
+  }
+  if (admit.kind !== "admitted") {
+    return admissionRefusalResponse(admit, r);
+  }
 
   try {
     const runner = env.CHAT_RUNNER.get(env.CHAT_RUNNER.idFromName(admit.runId));

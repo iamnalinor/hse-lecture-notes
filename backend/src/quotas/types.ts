@@ -13,22 +13,22 @@ import type {
   TurnSuggestion,
 } from "../types";
 
-export interface BudgetSnapshot {
+export type BudgetSnapshot = {
   globalActual7d: number;
   guestActual24h: number;
   globalReserved: number;
   guestReserved: number;
-}
+};
 
-export interface IdentityAxes {
+export type IdentityAxes = {
   tier: Tier;
-  telegramId: number | null;
+  telegramId: null | number;
   browserId: string;
   ipAddress: string;
   fingerprint: string;
-}
+};
 
-export interface QuotaEvaluation {
+export type QuotaEvaluation = {
   allowed: boolean;
   bucket: QuotaBucket;
   reserveMicros: number;
@@ -36,31 +36,31 @@ export interface QuotaEvaluation {
   block: BlockInfo | null;
   weeklyWarnTriggered: boolean;
   budget: BudgetSnapshot;
-}
+};
 
-export interface EvaluationOptions {
+export type EvaluationOptions = {
   checkConcurrency?: boolean;
   checkRateLimit?: boolean;
   forceLow?: boolean;
   recoverExpiredGuestQuota?: boolean;
-}
+};
 
 /** A running run past its deadline: the minimum needed to settle it. */
-export interface ExpiredRun {
+export type ExpiredRun = {
   id: string;
   actual_cost_micros: number;
-}
+};
 
-export interface FinalizeRunInput {
+export type FinalizeRunInput = {
   runId: string;
   finalStatus: Exclude<RunStatus, "running">;
   messageStatus: MessageStatus;
   contentTex?: string;
-  stepsJson?: string | null;
-  agentItemsJson?: string | null;
+  stepsJson?: null | string;
+  agentItemsJson?: null | string;
   metadata?: TurnSuggestion;
-  errorMessage?: string | null;
-  errorCode?: string | null;
+  errorMessage?: null | string;
+  errorCode?: null | string;
   actualCostMicros: number;
   isCostUncertain: boolean;
   uncertaintyEstimated?: boolean;
@@ -73,9 +73,9 @@ export interface FinalizeRunInput {
   toolRounds?: number;
   toolCalls?: number;
   nowMs?: number;
-}
+};
 
-export interface CheckpointRoundParams {
+export type CheckpointRoundParams = {
   runId: string;
   tier: Tier;
   bucket: QuotaBucket;
@@ -88,29 +88,29 @@ export interface CheckpointRoundParams {
   toolRounds: number;
   toolCalls: number;
   nowMs: number;
-}
+};
 
-export interface AdmitRunParams {
+export type AdmitRunParams = {
   env: Pick<
     Env,
-    | "TELEGRAM_BOT_TOKEN"
-    | "OWNER_TELEGRAM_ID"
-    | "LLM_PROVIDER"
     | "LLM_CONNECTIONS"
+    | "LLM_PROVIDER"
     | "OPENAI_BASE_URL"
+    | "OWNER_TELEGRAM_ID"
+    | "TELEGRAM_BOT_TOKEN"
   >;
   axes: IdentityAxes;
   clientRequestId: string;
   payloadHash: string;
-  threadId: string | null;
-  retryAssistantMessageId?: string | null;
+  threadId: null | string;
+  retryAssistantMessageId?: null | string;
   course: string;
   docId: string;
   questionText: string;
-  quote: QuotePayload | null;
+  quote: null | QuotePayload;
   nowMs?: number;
   validateConnection?: (connection: string | undefined) => void;
-}
+};
 
 export type AdmitRunResult =
   | {
@@ -123,7 +123,7 @@ export type AdmitRunResult =
       runId: string;
       threadId: string;
       threadTitle: string;
-      generatedTitle: string | null;
+      generatedTitle: null | string;
       userMessageId: string;
       assistantMessageId: string;
       bucket: QuotaBucket;
@@ -133,25 +133,25 @@ export type AdmitRunResult =
       degraded: DegradedInfo;
     }
   | {
-      kind: "duplicate";
-      contextLimited: boolean;
-      runId: string;
-      threadId: string;
-      threadTitle: string;
-      generatedTitle: string | null;
-      userMessageId: string;
-      assistantMessageId: string;
-      status: RunStatus;
-      model: ModelId;
+      kind: "blocked";
+      block: BlockInfo;
+      degraded: DegradedInfo;
     }
   | {
       kind: "conflict";
       message: string;
     }
   | {
-      kind: "blocked";
-      block: BlockInfo;
-      degraded: DegradedInfo;
+      kind: "duplicate";
+      contextLimited: boolean;
+      runId: string;
+      threadId: string;
+      threadTitle: string;
+      generatedTitle: null | string;
+      userMessageId: string;
+      assistantMessageId: string;
+      status: RunStatus;
+      model: ModelId;
     }
   | {
       kind: "not_found";

@@ -1,11 +1,14 @@
 import type { TrackedD1 } from "../db";
-import { readPolicyRow } from "../service-config-repo";
 import type { QuotaBucket, ServicePolicy, Tier } from "../types";
 import type { IdentityAxes } from "./types";
 
+import { readPolicyRow } from "../service-config-repo";
+
 export async function loadPolicy(db: TrackedD1): Promise<ServicePolicy> {
   const row = await readPolicyRow(db);
-  if (!row) throw new Error("Service policy is missing. Run init-db.");
+  if (!row) {
+    throw new Error("Service policy is missing. Run init-db.");
+  }
   return JSON.parse(row.value_json) as ServicePolicy;
 }
 
@@ -25,9 +28,11 @@ export function lowQuotaLimit(policy: ServicePolicy, axes: IdentityAxes): number
 export function priorityQuotaLimits(
   policy: ServicePolicy,
   axes: IdentityAxes,
-): Array<{ bucket: QuotaBucket; limit: number }> {
+): { bucket: QuotaBucket; limit: number }[] {
   const { tier } = axes;
-  if (isGuestAxes(axes) || tier === "default" || tier === "guest") return [];
+  if (isGuestAxes(axes) || tier === "default" || tier === "guest") {
+    return [];
+  }
 
   return [
     ...(policy.priorityBuckets ?? [])
@@ -38,7 +43,9 @@ export function priorityQuotaLimits(
 }
 
 export function dailyLimit(policy: ServicePolicy, axes: IdentityAxes, bucket: QuotaBucket): number {
-  if (bucket === "low") return lowQuotaLimit(policy, axes);
+  if (bucket === "low") {
+    return lowQuotaLimit(policy, axes);
+  }
   return priorityQuotaLimits(policy, axes).find((entry) => entry.bucket === bucket)?.limit ?? 0;
 }
 

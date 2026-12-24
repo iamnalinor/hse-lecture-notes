@@ -1,6 +1,6 @@
-import defaults from "../policy.json";
 import type { BucketModel, ServicePolicy } from "../src/types";
 
+import defaults from "../policy.json";
 import { resolveModelRoute } from "../src/pricing";
 
 const routeFields = { model: "", effort: "", pricingVersion: 0 };
@@ -95,7 +95,9 @@ function validateObject(
 }
 
 function validatePriorityBuckets(value: unknown): void {
-  if (!Array.isArray(value)) throw new Error("Expected a list at policy.priorityBuckets");
+  if (!Array.isArray(value)) {
+    throw new Error("Expected a list at policy.priorityBuckets");
+  }
   const used = new Set(["high", "low"]);
   for (const entry of value) {
     validateObject(
@@ -116,10 +118,10 @@ function validatePriorityBuckets(value: unknown): void {
 }
 
 /**
- * Fields the Worker no longer reads but a stored policy may still hold. `set-policy` drops them from
- * the merged policy, so a later patch validates (`maxHistoryMessages`: removed 30.11.2026, the
- * history window is bounded by size alone).
- */
+Fields the Worker no longer reads but a stored policy may still hold. `set-policy` drops them from
+the merged policy, so a later patch validates (`maxHistoryMessages`: removed 30.11.2026, the
+history window is bounded by size alone).
+*/
 const RETIRED_FIELDS = ["maxHistoryMessages"];
 
 export function withoutRetiredFields<T extends object>(policy: T): T {

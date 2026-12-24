@@ -1,19 +1,18 @@
 import type { TrackedD1 } from "../db";
 import type { ClientChatCommand, Env, QuotePayload, ServicePolicy } from "../types";
 
-import { resolveBrowserToken } from "../auth/session";
 import { verifyCaptchaAllowance } from "../allowance/captcha";
+import { resolveBrowserToken } from "../auth/session";
 import { sha256Hex } from "../crypto";
 import { clientIp, normalizeIpAddress } from "../http/ip-address";
-import { loadPolicy } from "../quotas/policy";
 import { MAX_CHAT_BODY_BYTES, readBoundedText } from "../http/request-json";
-
+import { loadPolicy } from "../quotas/policy";
 import { parseClientFrame } from "./client-frame";
 import { type ChatIdentity, type ChatIdentityRefusal, resolveChatIdentity } from "./identity";
 import { messageError } from "./message-error";
 
 /** A `send` command that has been read, authenticated and normalized, ready to be admitted. */
-export interface SendRequest {
+export type SendRequest = {
   frame: Extract<ClientChatCommand, { type: "send" }>;
   bodyBytes: number;
   browserId: string;
@@ -26,16 +25,16 @@ export interface SendRequest {
   docId: string;
   clientRequestId: string;
   /** The quote as the client sent it, validated later against the source it names. */
-  rawQuote: QuotePayload | null;
-  retryAssistantMessageId: string | null;
+  rawQuote: null | QuotePayload;
+  retryAssistantMessageId: null | string;
   /** The quote points at an earlier assistant message instead of course material. */
   assistantQuote: boolean;
   /** The quote as stored with the question. */
-  quote: QuotePayload | null;
+  quote: null | QuotePayload;
   payloadHash: string;
-}
+};
 
-type Parsed<T> = { value: T } | { response: Response };
+type Parsed<T> = { response: Response } | { value: T };
 
 async function readSendCommand(
   request: Request,
@@ -71,11 +70,11 @@ async function readSendCommand(
 function hashPayload(
   frame: SendRequest["frame"],
   parts: {
-    retryAssistantMessageId: string | null;
+    retryAssistantMessageId: null | string;
     course: string;
     docId: string;
     questionText: string;
-    quote: QuotePayload | null;
+    quote: null | QuotePayload;
   },
 ): Promise<string> {
   const { quote } = parts;
@@ -120,14 +119,16 @@ async function authenticateSend(
   frame: SendRequest["frame"],
 ): Promise<Parsed<{ browserId: string; identity: ChatIdentity }>> {
   const btCheck = await resolveBrowserToken(env.BROWSER_TOKEN_SECRET, frame.browserToken);
-  if (btCheck.status === "missing")
+  if (btCheck.status === "missing") {
     return { response: messageError(401, "browser_token_required", "Подтверди доступ к чату.") };
+  }
   const allowance = await verifyCaptchaAllowance(env, frame.allowanceToken);
   // Only this browser's own allowance opens the chat: another browser's is refused like a missing one.
-  if (allowance?.browserId !== btCheck.browserId)
+  if (allowance?.browserId !== btCheck.browserId) {
     return {
       response: messageError(401, "allowance_expired", "Пропуск в чат истек. Попробуй еще раз."),
     };
+  }
   const identity = await resolveChatIdentity({
     allowance,
     db,
@@ -145,7 +146,9 @@ export async function readSendRequest(
   request: Request,
 ): Promise<Parsed<SendRequest>> {
   const command = await readSendCommand(request);
-  if ("response" in command) return command;
+  if ("response" in command) {
+    return command;
+  }
   const { frame, bodyBytes } = command.value;
   const auth = await authenticateSend(env, db, frame);
   if ("response" in auth) {

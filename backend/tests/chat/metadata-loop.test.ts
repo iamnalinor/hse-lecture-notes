@@ -1,26 +1,29 @@
 import { expect, spyOn, test } from "bun:test";
-import { AgentToolRunner } from "../../src/chat/tools/runner";
-import { executeAgentRun } from "../../src/chat/agent-loop";
-import { TrackedD1 } from "../../src/db";
-import { admitRunAtomic } from "../../src/quotas/admit";
-import defaults from "../../policy.json";
-import { SqliteD1Shim } from "../support/d1";
-import { TURN_TOOLS } from "../../src/chat/agent/tool-calls";
+
 import type {
+  ChatStreamFrame,
   CodexInputItem,
   Env,
   LlmRoundRequest,
   LlmRoundResult,
-  ChatStreamFrame,
   ServicePolicy,
 } from "../../src/types";
+
+import defaults from "../../policy.json";
+import { executeAgentRun } from "../../src/chat/agent-loop";
+import { TURN_TOOLS } from "../../src/chat/agent/tool-calls";
+import { AgentToolRunner } from "../../src/chat/tools/runner";
+import { TrackedD1 } from "../../src/db";
+import { admitRunAtomic } from "../../src/quotas/admit";
+import { SqliteD1Shim } from "../support/d1";
+
 const topic = (title = "Тема") => ({
-  callId: "t" + Math.random(),
+  callId: `t${Math.random()}`,
   name: "set_topic",
   arguments: JSON.stringify({ title }),
 });
 const suggest = (suggestion = "Объясни подробнее") => ({
-  callId: "s" + Math.random(),
+  callId: `s${Math.random()}`,
   name: "suggest_reply",
   arguments: JSON.stringify({ suggestion }),
 });
@@ -91,8 +94,12 @@ async function fixture(
     questionText: options.question ?? "Вопрос",
     quote: null,
   });
-  if (admit.kind !== "admitted") throw Error(admit.kind);
-  if (hasTitle) shim.sqlite.query("UPDATE chat_threads SET generated_title='Existing'").run();
+  if (admit.kind !== "admitted") {
+    throw new Error(admit.kind);
+  }
+  if (hasTitle) {
+    shim.sqlite.query("UPDATE chat_threads SET generated_title='Existing'").run();
+  }
   const frames: ChatStreamFrame[] = [],
     requests: LlmRoundRequest[] = [];
   await executeAgentRun({
@@ -102,8 +109,12 @@ async function fixture(
       async runRound(req) {
         requests.push(req);
         const r = rounds.shift();
-        if (!r) throw Error("unexpected extra request");
-        if (r.text) req.onDelta(r.text);
+        if (!r) {
+          throw new Error("unexpected extra request");
+        }
+        if (r.text) {
+          req.onDelta(r.text);
+        }
         return r;
       },
     },
@@ -146,7 +157,7 @@ test("a run that starts after its generation deadline never calls the model", as
 });
 
 const read = (course = "algebra") => ({
-  callId: "read" + Math.random(),
+  callId: `read${Math.random()}`,
   name: "read_document",
   arguments: JSON.stringify({ course }),
 });
@@ -202,7 +213,7 @@ test("topic change is immediate even when a later round is incomplete", async ()
 });
 test("parallel reads stay enabled and executed calls never exceed sixteen", async () => {
   const reads = Array.from({ length: 18 }, (_, n) => ({
-    callId: "r" + n,
+    callId: `r${n}`,
     name: "read_document",
     arguments: '{"course":"math"}',
   }));
@@ -366,7 +377,9 @@ test("a hung tool settles once at the deadline or on explicit stop and ignores l
     const stop = new AbortController();
     const late = Promise.withResolvers<Awaited<ReturnType<AgentToolRunner["execute"]>>>();
     const tool = spyOn(AgentToolRunner.prototype, "execute").mockImplementation(() => {
-      if (manual) stop.abort("user_stop");
+      if (manual) {
+        stop.abort("user_stop");
+      }
       return late.promise;
     });
     try {
@@ -402,7 +415,7 @@ type Fixture = Awaited<ReturnType<typeof fixture>>;
 const storedReplay = (r: Fixture) =>
   r.shim.sqlite
     .query("SELECT agent_items_json AS json FROM chat_messages WHERE role='assistant'")
-    .get() as { json: string | null };
+    .get() as { json: null | string };
 const finalizedRun = (r: Fixture) =>
   r.shim.sqlite.query("SELECT status, reserved_cost_micros FROM usage_runs").get();
 

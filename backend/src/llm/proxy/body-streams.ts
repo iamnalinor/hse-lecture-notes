@@ -13,8 +13,10 @@ export function createChunkedBodyStream(
       try {
         while (true) {
           const sizeLineBytes = await br.readUntil(CRLF, 1024, "body");
-          const sizeLine = decoder.decode(sizeLineBytes).split(";")[0]!.trim();
-          if (!sizeLine) continue;
+          const sizeLine = decoder.decode(sizeLineBytes).split(";", 1)[0]!.trim();
+          if (!sizeLine) {
+            continue;
+          }
           const chunkSize = parseInt(sizeLine, 16);
           if (!Number.isFinite(chunkSize) || chunkSize < 0) {
             throw new Error(`Invalid HTTP chunk size: ${sizeLine}`);
@@ -31,9 +33,9 @@ export function createChunkedBodyStream(
             return;
           }
         }
-      } catch (err) {
+      } catch (error) {
         closeSocket();
-        controller.error(err);
+        controller.error(error);
       }
     },
     cancel() {
@@ -44,7 +46,7 @@ export function createChunkedBodyStream(
 
 export function createRawBodyStream(
   br: BufferedReader,
-  contentLength: number | null,
+  contentLength: null | number,
   closeSocket: () => void,
 ): ReadableStream<Uint8Array> {
   let remaining = contentLength;
@@ -75,9 +77,9 @@ export function createRawBodyStream(
         if (chunk.length > 0) {
           controller.enqueue(chunk);
         }
-      } catch (err) {
+      } catch (error) {
         closeSocket();
-        controller.error(err);
+        controller.error(error);
       }
     },
     cancel() {

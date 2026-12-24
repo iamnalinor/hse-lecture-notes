@@ -1,13 +1,14 @@
 import type { LlmRoundResult } from "../types";
+
 import { parseOutput } from "./responses/output-items";
 import { SseEventAccumulator } from "./responses/sse-events";
 import { ResponseEofError } from "./socks5-fetch";
 
 /** What the provider said about a failed request; for server logs only, never shown to users. */
-export interface UpstreamDiagnostics {
+export type UpstreamDiagnostics = {
   readonly body?: string;
   readonly headers?: Record<string, string>;
-}
+};
 
 export class LlmUpstreamError extends Error {
   constructor(
@@ -23,10 +24,10 @@ export class LlmUpstreamError extends Error {
 const MAX_EVENT_BUFFER_CHARS = 1_000_000;
 
 /**
- * Reads the stream line by line into `acc` until the terminal event, truncation or end of stream.
- * A transport failure after the first event is reported (true) instead of thrown, so the partial
- * response can still be settled.
- */
+Reads the stream line by line into `acc` until the terminal event, truncation or end of stream.
+A transport failure after the first event is reported (true) instead of thrown, so the partial
+response can still be settled.
+*/
 async function readEvents(
   reader: ReadableStreamDefaultReader<Uint8Array>,
   acc: SseEventAccumulator,
@@ -39,11 +40,15 @@ async function readEvents(
     try {
       next = await reader.read();
     } catch (error) {
-      if (!acc.sawEvent) throw new ResponseEofError("before_event");
+      if (!acc.sawEvent) {
+        throw new ResponseEofError("before_event");
+      }
       transportFailed = true;
       break;
     }
-    if (next.done) break;
+    if (next.done) {
+      break;
+    }
     buffer += decoder.decode(next.value, { stream: true });
     if (buffer.length > MAX_EVENT_BUFFER_CHARS) {
       acc.truncate("event_too_large");
@@ -53,15 +58,23 @@ async function readEvents(
     while (i >= 0 && !acc.terminal && !acc.truncated) {
       const line = buffer.slice(0, i).replace(/\r$/u, "");
       buffer = buffer.slice(i + 1);
-      if (line.startsWith("event: response.")) acc.sawEvent = true;
-      if (line.startsWith("data:")) acc.process(line.slice(5));
+      if (line.startsWith("event: response.")) {
+        acc.sawEvent = true;
+      }
+      if (line.startsWith("data:")) {
+        acc.process(line.slice(5));
+      }
       i = buffer.indexOf("\n");
     }
   }
   buffer += decoder.decode();
-  if (!acc.terminal && !acc.truncated)
-    for (const line of buffer.split(/\r?\n/u))
-      if (line.startsWith("data:")) acc.process(line.slice(5));
+  if (!acc.terminal && !acc.truncated) {
+    for (const line of buffer.split(/\r?\n/u)) {
+      if (line.startsWith("data:")) {
+        acc.process(line.slice(5));
+      }
+    }
+  }
   return { transportFailed };
 }
 
@@ -90,18 +103,23 @@ export async function parseResponsesSseStream(
   } finally {
     await reader.cancel().catch(() => {});
   }
-  if (!acc.sawEvent) throw new ResponseEofError("before_event");
+  if (!acc.sawEvent) {
+    throw new ResponseEofError("before_event");
+  }
 
   const parsed = parseOutput(acc.finalOutput ?? acc.doneItems, strict);
   acc.violations.push(...parsed.violations);
-  if (parsed.text.length > maxResponseChars) acc.truncated = true;
+  if (parsed.text.length > maxResponseChars) {
+    acc.truncated = true;
+  }
   acc.observedOutputChars = Math.max(
     acc.observedOutputChars,
     Math.min(parsed.text.length, maxResponseChars),
   );
   let text = acc.streamedText || (options.hideText ? "" : parsed.text.slice(0, maxResponseChars));
-  if (parsed.refusal && !text && !options.hideText)
+  if (parsed.refusal && !text && !options.hideText) {
     text = parsed.refusal.slice(0, maxResponseChars);
+  }
   return {
     completed: acc.completed && !acc.truncated && !transportFailed,
     status: acc.truncated ? "truncated" : acc.status,

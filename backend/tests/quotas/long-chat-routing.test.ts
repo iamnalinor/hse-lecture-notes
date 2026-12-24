@@ -1,8 +1,10 @@
-import { expect, test, spyOn } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
+
+import type { Env } from "../../src/types";
+
+import policyDefaults from "../../policy.json";
 import { handleAllowance } from "../../src/allowance/route";
 import { mintBrowserToken, signHs256Jwt } from "../../src/crypto";
-import type { Env } from "../../src/types";
-import policyDefaults from "../../policy.json";
 import { TrackedD1 } from "../../src/db";
 import { admitRunAtomic } from "../../src/quotas/admit";
 import { finalizeRunAtomic } from "../../src/quotas/finalize";
@@ -29,15 +31,17 @@ test("long thread latches low with low reserve while new thread keeps high", asy
     },
     clientRequestId: "a",
     payloadHash: "a",
-    threadId: null as string | null,
+    threadId: null as null | string,
     course: "",
     docId: "",
     questionText: "q",
     quote: null,
-    nowMs: 1700000000000,
+    nowMs: 1_700_000_000_000,
   };
   const a = await admitRunAtomic(db, policy, params);
-  if (a.kind !== "admitted") throw Error(a.kind);
+  if (a.kind !== "admitted") {
+    throw new Error(a.kind);
+  }
   expect(a.bucket).toBe("high");
   await finalizeRunAtomic(db, {
     runId: a.runId,
@@ -64,7 +68,7 @@ test("long thread latches low with low reserve while new thread keeps high", asy
     tgName: "User",
     browserId: browser.browserId,
     iat: params.nowMs / 1000,
-    exp: (params.nowMs + 60000) / 1000,
+    exp: (params.nowMs + 60_000) / 1000,
   });
   const preliminary = await handleAllowance(
     {
@@ -90,7 +94,9 @@ test("long thread latches low with low reserve while new thread keeps high", asy
     payloadHash: "b",
   });
   expect(b.kind).toBe("admitted");
-  if (b.kind !== "admitted") return;
+  if (b.kind !== "admitted") {
+    return;
+  }
   expect(b.bucket).toBe("low");
   expect(b.reserveMicros).toBe(policy.budgets.reserveLowMicros);
   expect(b.contextLimited).toBe(true);
@@ -112,7 +118,9 @@ test("long thread latches low with low reserve while new thread keeps high", asy
     payloadHash: "latched",
   });
   expect(latched.kind === "admitted" && latched.bucket).toBe("low");
-  if (latched.kind !== "admitted") throw Error(latched.kind);
+  if (latched.kind !== "admitted") {
+    throw new Error(latched.kind);
+  }
   await finalizeRunAtomic(db, {
     runId: latched.runId,
     finalStatus: "done",
@@ -152,14 +160,16 @@ test("same-seq context mutation during admission forces preparation again", asyn
     },
     clientRequestId: "a",
     payloadHash: "a",
-    threadId: null as string | null,
+    threadId: null as null | string,
     course: "",
     docId: "",
     questionText: "q",
     quote: null,
   };
   const first = await admitRunAtomic(db, policy, base);
-  if (first.kind !== "admitted") throw Error(first.kind);
+  if (first.kind !== "admitted") {
+    throw new Error(first.kind);
+  }
   await finalizeRunAtomic(db, {
     runId: first.runId,
     finalStatus: "done",
@@ -173,7 +183,9 @@ test("same-seq context mutation during admission forces preparation again", asyn
     changed = false;
   const originalPrepare = db.prepare.bind(db);
   spyOn(db, "prepare").mockImplementation((sql) => {
-    if (sql.startsWith("INSERT INTO usage_runs")) armed = true;
+    if (sql.startsWith("INSERT INTO usage_runs")) {
+      armed = true;
+    }
     return originalPrepare(sql);
   });
   spyOn(db, "batch").mockImplementation(async <T>(stmts: D1PreparedStatement[]) => {
@@ -195,7 +207,9 @@ test("same-seq context mutation during admission forces preparation again", asyn
     payloadHash: "b",
   });
   expect(next.kind).toBe("admitted");
-  if (next.kind !== "admitted") return;
+  if (next.kind !== "admitted") {
+    return;
+  }
   expect(JSON.stringify(next.preparedContext.history.items)).toContain('"text":"new"');
   expect(shim.sqlite.query("SELECT COUNT(*) AS n FROM usage_runs").get()).toEqual({ n: 2 });
   policy.maxHistoryChars = 1;
@@ -232,7 +246,9 @@ test("concurrency and rate denials precede history preparation while a duplicate
     nowMs: 1_700_000_000_000,
   };
   const first = await admitRunAtomic(db, policy, params);
-  if (first.kind !== "admitted") throw Error(first.kind);
+  if (first.kind !== "admitted") {
+    throw new Error(first.kind);
+  }
   // Preparing even the current turn with this policy would throw ContextSizeError.
   policy.maxHistoryChars = 1;
   const next = { ...params, clientRequestId: "new", threadId: first.threadId };
@@ -280,7 +296,9 @@ test("a high-reserve denial skips replay when the low route is also unavailable"
     nowMs: 1_700_000_000_000,
   };
   const first = await admitRunAtomic(db, policy, params);
-  if (first.kind !== "admitted") throw Error(first.kind);
+  if (first.kind !== "admitted") {
+    throw new Error(first.kind);
+  }
   policy.maxHistoryChars = 1;
   policy.budgets.weeklyGlobalUsdMicros =
     policy.budgets.reserveHighMicros + policy.budgets.reserveLowMicros;

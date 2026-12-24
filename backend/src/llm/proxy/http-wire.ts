@@ -6,12 +6,16 @@ const CRLFCRLF = new Uint8Array([13, 10, 13, 10]);
 
 /** Merge a Request input with `init` the way fetch() does: init wins, Request supplies the rest. */
 export async function mergeRequestInit(
-  input: string | URL | Request,
+  input: Request | string | URL,
   initArg: RequestInit,
 ): Promise<RequestInit> {
-  if (!(input instanceof Request)) return initArg;
+  if (!(input instanceof Request)) {
+    return initArg;
+  }
   const headers = new Headers(input.headers);
-  new Headers(initArg.headers).forEach((value, key) => headers.set(key, value));
+  new Headers(initArg.headers).forEach((value, key) => {
+    headers.set(key, value);
+  });
   const hasBody = input.body !== null && initArg.body === undefined;
   return {
     ...initArg,
@@ -29,7 +33,7 @@ export async function encodeHttpRequest(
   init: RequestInit,
 ): Promise<{ head: Uint8Array; body: Uint8Array }> {
   let bodyBytes: Uint8Array = new Uint8Array(0);
-  let encodedContentType: string | null = null;
+  let encodedContentType: null | string = null;
   if (typeof init.body === "string") {
     bodyBytes = encoder.encode(init.body);
   } else if (init.body instanceof Uint8Array) {
@@ -70,13 +74,13 @@ export async function encodeHttpRequest(
   return { head: encoder.encode(headLines.join("\r\n")), body: bodyBytes };
 }
 
-export interface ResponseHead {
+export type ResponseHead = {
   status: number;
   statusText: string;
   headers: Headers;
   isChunked: boolean;
-  contentLength: number | null;
-}
+  contentLength: null | number;
+};
 
 /** Reads the status line and headers of an HTTP/1.1 response. */
 export async function readResponseHead(appBr: BufferedReader): Promise<ResponseHead> {

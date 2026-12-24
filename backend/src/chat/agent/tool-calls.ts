@@ -1,4 +1,5 @@
 import type { ChatStep } from "../../types";
+
 import {
   buildMetadataTools,
   matchStudentCase,
@@ -35,7 +36,9 @@ async function waitForTool<T>(signal: AbortSignal, execute: () => Promise<T>): P
   signal.throwIfAborted();
   let onAbort!: () => void;
   const cancelled = new Promise<never>((_, reject) => {
-    onAbort = () => reject(signal.reason);
+    onAbort = () => {
+      reject(signal.reason);
+    };
     signal.addEventListener("abort", onAbort, { once: true });
   });
   try {
@@ -65,10 +68,10 @@ function runningStep(call: ToolCall): ChatStep {
 }
 
 /**
- * `set_topic` or `suggest_reply`, in any round. The topic is published at once. The last valid
- * suggestion of the turn wins; an invalid one leaves the previous suggestion in place, and the
- * suggestion is kept only when the turn ends with an answer (settle.ts).
- */
+`set_topic` or `suggest_reply`, in any round. The topic is published at once. The last valid
+suggestion of the turn wins; an invalid one leaves the previous suggestion in place, and the
+suggestion is kept only when the turn ends with an answer (settle.ts).
+*/
 async function handleMetadataCall(c: RoundContext, call: ToolCall): Promise<void> {
   const { p, s } = c;
   try {
@@ -94,21 +97,26 @@ async function runExternalCall(c: RoundContext, call: ToolCall): Promise<void> {
   const index = s.steps.push(runningStep(call)) - 1;
   p.sendFrame({ type: "step", steps: [...s.steps] });
   const value = await waitForTool(c.signal, () => c.runner.execute(call.name, call.arguments));
-  if (value.step.kind === "note") s.steps.splice(index, 1);
-  else s.steps[index] = value.step;
+  if (value.step.kind === "note") {
+    s.steps.splice(index, 1);
+  } else {
+    s.steps[index] = value.step;
+  }
   p.sendFrame({ type: "step", steps: [...s.steps] });
   appendToolOutput(s, call.callId, value.output || JSON.stringify(TOOL_OUTPUT_LIMIT_ERROR));
 }
 
 /**
- * Executes the calls of an answer round in order. `set_topic` is accepted once per response;
- * every `suggest_reply` is, so the last valid one wins. Document tools stop at the per-turn call limit.
- */
+Executes the calls of an answer round in order. `set_topic` is accepted once per response;
+every `suggest_reply` is, so the last valid one wins. Document tools stop at the per-turn call limit.
+*/
 export async function handleAnswerRoundCalls(c: RoundContext, calls: ToolCall[]): Promise<void> {
   const { p, s } = c;
   const usedMetadata = new Set<string>();
   for (const call of calls) {
-    if (c.signal.aborted) break;
+    if (c.signal.aborted) {
+      break;
+    }
     if (METADATA_TOOL_NAMES.has(call.name)) {
       if (call.name === "set_topic" && usedMetadata.has(call.name)) {
         appendToolJson(s, call.callId, { error: "duplicate_metadata" });

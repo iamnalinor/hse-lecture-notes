@@ -1,30 +1,32 @@
 #!/usr/bin/env bun
 /**
- * Local admin CLI for managing D1 configuration & encrypted Codex credentials
- * directly via Wrangler / CLOUDFLARE_API_TOKEN (no public admin HTTP endpoints).
- *
- * Usage:
- *   bun run scripts/admin.ts init-db [--remote]
- *   bun run scripts/admin.ts set-codex-token [--remote] [--account-id <id>]
- *   bun run scripts/admin.ts set-policy <path-to-policy.json> [--remote]
- *   bun run scripts/admin.ts sync-telegram-accounts <path-to-ids.txt> [--remote]
- *   bun run scripts/admin.ts set-tier <telegram-id> <default|student|extended> [--remote]
- *   bun run scripts/admin.ts status [--remote]
- */
+Local admin CLI for managing D1 configuration & encrypted Codex credentials
+directly via Wrangler / CLOUDFLARE_API_TOKEN (no public admin HTTP endpoints).
 
-import { readFileSync } from "node:fs";
+Usage:
+  bun run scripts/admin.ts init-db [--remote]
+  bun run scripts/admin.ts set-codex-token [--remote] [--account-id <id>]
+  bun run scripts/admin.ts set-policy <path-to-policy.json> [--remote]
+  bun run scripts/admin.ts sync-telegram-accounts <path-to-ids.txt> [--remote]
+  bun run scripts/admin.ts set-tier <telegram-id> <default|student|extended> [--remote]
+  bun run scripts/admin.ts status [--remote]
+*/
+
 import { spawnSync } from "node:child_process";
-import { encryptJsonAesGcm } from "../src/crypto";
+import { readFileSync } from "node:fs";
+
 import type { CodexCredentialsPayload } from "../src/llm/codex-auth";
-import { assignmentSql, parseTelegramIds, rosterSql } from "./admin-tiers";
-import { validatePolicy, validatePolicyPatch, withoutRetiredFields } from "./admin-policy";
-import initialPolicy from "../policy.json";
 import type { ServicePolicy } from "../src/types";
+
+import initialPolicy from "../policy.json";
+import { encryptJsonAesGcm } from "../src/crypto";
+import { validatePolicy, validatePolicyPatch, withoutRetiredFields } from "./admin-policy";
+import { assignmentSql, parseTelegramIds, rosterSql } from "./admin-tiers";
 
 const DB_NAME = "hse-lecture-notes";
 
 function sqlString(value: string): string {
-  return `'${value.replace(/'/g, "''")}'`;
+  return `'${value.replaceAll("'", "''")}'`;
 }
 
 function runD1(args: string[], remote: boolean): void {
@@ -33,8 +35,12 @@ function runD1(args: string[], remote: boolean): void {
     cwd: new URL("..", import.meta.url).pathname,
     stdio: "inherit",
   });
-  if (proc.error) throw proc.error;
-  if (proc.status !== 0) process.exit(proc.status ?? 1);
+  if (proc.error) {
+    throw proc.error;
+  }
+  if (proc.status !== 0) {
+    process.exit(proc.status ?? 1);
+  }
 }
 
 function runD1Sql(sql: string, remote: boolean): void {
@@ -51,7 +57,7 @@ ON CONFLICT(key) DO NOTHING`,
   );
 }
 
-function queryD1(sql: string, remote: boolean): Array<Record<string, string | null>> {
+function queryD1(sql: string, remote: boolean): Record<string, null | string>[] {
   const result = spawnSync(
     "bunx",
     [
@@ -66,14 +72,20 @@ function queryD1(sql: string, remote: boolean): Array<Record<string, string | nu
     ],
     { cwd: new URL("..", import.meta.url).pathname, encoding: "utf8" },
   );
-  if (result.error) throw result.error;
-  if (result.status !== 0) throw new Error(result.stderr || "Wrangler D1 query failed");
+  if (result.error) {
+    throw result.error;
+  }
+  if (result.status !== 0) {
+    throw new Error(result.stderr || "Wrangler D1 query failed");
+  }
   return JSON.parse(result.stdout)[0].results;
 }
 
 function getFlag(args: string[], name: string): string | undefined {
   const idx = args.indexOf(name);
-  if (idx === -1) return undefined;
+  if (idx === -1) {
+    return undefined;
+  }
   return args[idx + 1];
 }
 
@@ -154,7 +166,9 @@ ON CONFLICT(id) DO UPDATE SET
       FROM (SELECT (SELECT value_json FROM service_config WHERE key = 'policy') AS value_json)`,
       remote,
     )[0];
-    if (!candidate?.merged) throw new Error("Unable to read current policy");
+    if (!candidate?.merged) {
+      throw new Error("Unable to read current policy");
+    }
     const merged = withoutRetiredFields(JSON.parse(candidate.merged) as ServicePolicy);
     validatePolicy(merged);
     const value = sqlString(JSON.stringify(merged));
@@ -164,8 +178,9 @@ ON CONFLICT(id) DO UPDATE SET
           ON CONFLICT DO NOTHING RETURNING key`
         : `UPDATE service_config SET value_json = ${value}, updated_at = ${now}
           WHERE key = 'policy' AND value_json = ${sqlString(candidate.previous)} RETURNING key`;
-    if (!queryD1(sql, remote).length)
+    if (queryD1(sql, remote).length === 0) {
       throw new Error("Policy changed concurrently. Run set-policy again.");
+    }
     console.log("Policy updated successfully.");
     return;
   }
@@ -183,10 +198,11 @@ ON CONFLICT(id) DO UPDATE SET
   }
 
   if (cmd === "set-tier") {
-    if (!args[1] || !args[2])
+    if (!args[1] || !args[2]) {
       throw new Error(
         "Usage: set-tier <telegram-id> <default|student|extended> [--note <note>] [--remote]",
       );
+    }
     runD1Sql(assignmentSql(args[1], args[2], now, getFlag(args, "--note")), remote);
     console.log("Account tier updated.");
     return;
@@ -205,7 +221,7 @@ SELECT key, updated_at FROM service_config;`;
   process.exit(1);
 }
 
-main().catch((err) => {
-  console.error(err);
+main().catch((error) => {
+  console.error(error);
   process.exit(1);
 });

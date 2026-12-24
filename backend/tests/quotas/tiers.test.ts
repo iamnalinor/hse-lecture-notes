@@ -1,10 +1,12 @@
 import { afterAll, beforeAll, expect, setSystemTime, test } from "bun:test";
+
+import type { Env } from "../../src/types";
+
+import { verifyCaptchaAllowance } from "../../src/allowance/captcha";
 import { handleAllowance } from "../../src/allowance/route";
 import { verifyActiveSession } from "../../src/auth/session";
-import { verifyCaptchaAllowance } from "../../src/allowance/captcha";
 import { resolveChatIdentity } from "../../src/chat/identity";
 import { mintBrowserToken, signHs256Jwt } from "../../src/crypto";
-import type { Env } from "../../src/types";
 import { TrackedD1 } from "../../src/db";
 import { admitRunAtomic } from "../../src/quotas/admit";
 import { evaluateQuotasAndBudgets } from "../../src/quotas/evaluate";
@@ -89,7 +91,9 @@ test("extended has independent configurable high and low allowances", async () =
       docId: "",
       nowMs: now + i * 2000,
     });
-    if (result.kind !== "admitted") throw new Error(`Unexpected ${result.kind}`);
+    if (result.kind !== "admitted") {
+      throw new Error(`Unexpected ${result.kind}`);
+    }
     expect(result.bucket).toBe(i < 2 ? "high" : "low");
     expect(result.degraded.active).toBe(i >= 2);
     await finalizeRunAtomic(db, {
@@ -102,7 +106,7 @@ test("extended has independent configurable high and low allowances", async () =
       contentTex: "Answer",
     });
   }
-  const blocked = await evaluateQuotasAndBudgets(db, policy, axes, now + 12000);
+  const blocked = await evaluateQuotasAndBudgets(db, policy, axes, now + 12_000);
   expect(blocked.allowed).toBe(false);
   expect(blocked.block?.code).toBe("tier_quota_exceeded");
   expect(shim.sqlite.query("SELECT DISTINCT tier FROM usage_runs").all()).toEqual([
@@ -140,10 +144,11 @@ test("manual tier changes apply to an existing session and allowance on their ne
   expect(allowance).toEqual({ browserId: browser.browserId, fingerprint: "" });
   for (const tier of ["student", "extended", "default"] as const) {
     shim.sqlite.exec("DELETE FROM telegram_account_tiers");
-    if (tier !== "default")
+    if (tier !== "default") {
       shim.sqlite
         .query("INSERT INTO telegram_account_tiers(telegram_id,tier,added_at) VALUES (42,?,?)")
         .run(tier, now);
+    }
     expect((await issueAllowance()).body.tier).toBe(tier);
     // The same allowance and session: the tier is read from the database when the chat asks.
     expect(await resolveChatIdentity({ env, db, allowance, sessionToken })).toEqual({
@@ -188,7 +193,9 @@ test("a guest over the limit is told when the window really drops below it, not 
       docId: "",
       nowMs: at,
     });
-    if (result.kind !== "admitted") throw new Error(`Unexpected ${result.kind}`);
+    if (result.kind !== "admitted") {
+      throw new Error(`Unexpected ${result.kind}`);
+    }
     await finalizeRunAtomic(db, {
       runId: result.runId,
       nowMs: at + 1,
@@ -265,7 +272,9 @@ test("serves a configured priority bucket only to eligible accounts and then use
     bucket: "premium",
     route: { model: "example-model", effort: "medium", outputMicrosPer1M: 10_000_000 },
   });
-  if (first.kind !== "admitted") throw new Error("Expected priority admission");
+  if (first.kind !== "admitted") {
+    throw new Error("Expected priority admission");
+  }
   await finalizeRunAtomic(db, {
     runId: first.runId,
     nowMs: now + 1,

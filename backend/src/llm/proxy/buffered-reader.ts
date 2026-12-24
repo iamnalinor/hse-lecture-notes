@@ -2,10 +2,10 @@ import { ResponseEofError } from "./errors";
 
 /** Buffered byte reader over an async chunk source without losing leftover bytes. */
 export class BufferedReader {
-  private readonly nextChunkFn: () => Promise<Uint8Array | null>;
+  private readonly nextChunkFn: () => Promise<null | Uint8Array>;
   private buf: Uint8Array = new Uint8Array(0);
 
-  constructor(nextChunkFn: () => Promise<Uint8Array | null>) {
+  constructor(nextChunkFn: () => Promise<null | Uint8Array>) {
     this.nextChunkFn = nextChunkFn;
   }
 
@@ -38,7 +38,7 @@ export class BufferedReader {
   async readUntil(
     delimiter: Uint8Array,
     maxBytes = 65_536,
-    stage: "headers" | "body" = "headers",
+    stage: "body" | "headers" = "headers",
   ): Promise<Uint8Array> {
     while (true) {
       const idx = indexOfBytes(this.buf, delimiter);
@@ -60,7 +60,7 @@ export class BufferedReader {
     }
   }
 
-  async readNextChunk(): Promise<Uint8Array | null> {
+  async readNextChunk(): Promise<null | Uint8Array> {
     if (this.buf.length > 0) {
       const out = this.buf;
       this.buf = new Uint8Array(0);
@@ -73,7 +73,9 @@ export class BufferedReader {
 function indexOfBytes(haystack: Uint8Array, needle: Uint8Array): number {
   outer: for (let i = 0; i <= haystack.length - needle.length; i += 1) {
     for (let j = 0; j < needle.length; j += 1) {
-      if (haystack[i + j] !== needle[j]) continue outer;
+      if (haystack[i + j] !== needle[j]) {
+        continue outer;
+      }
     }
     return i;
   }

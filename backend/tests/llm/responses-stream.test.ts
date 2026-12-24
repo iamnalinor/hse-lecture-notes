@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
+
 import { parseResponsesSseStream } from "../../src/llm/responses-stream";
+
 const msg = (text: string) => ({
   type: "message",
   role: "assistant",
@@ -42,11 +44,13 @@ async function run(
   const result = await parseResponsesSseStream(
     new ReadableStream({
       start(c) {
-        for (let i = 0; i < bytes.length; i += 7) c.enqueue(bytes.slice(i, i + 7));
+        for (let i = 0; i < bytes.length; i += 7) {
+          c.enqueue(bytes.slice(i, i + 7));
+        }
         c.close();
       },
     }),
-    24000,
+    24_000,
     (d) => seen.push(d),
     undefined,
     "openai",
@@ -93,15 +97,16 @@ for (const invalid of [
   { ...topic, call_id: 42 },
   { type: "message", role: "assistant", content: [{ type: "unknown", text: "secret" }] },
   { type: "future_tool", text: "secret" },
-])
+]) {
   test("unexpected output is a protocol violation", async () => {
     expect((await run([invalid])).result.protocolViolations?.length).toBeGreaterThan(0);
   });
+}
 
 test("hidden service text is bounded even when it is never shown", async () => {
   const { result, seen } = await run(
-    [msg("x".repeat(24001)), topic],
-    [{ type: "response.output_text.delta", output_index: 0, delta: "x".repeat(24001) }],
+    [msg("x".repeat(24_001)), topic],
+    [{ type: "response.output_text.delta", output_index: 0, delta: "x".repeat(24_001) }],
     "completed",
     true,
   );
@@ -109,7 +114,7 @@ test("hidden service text is bounded even when it is never shown", async () => {
   expect(result.text).toBe("");
   expect(result.truncated).toBe(true);
   expect(result.completed).toBe(false);
-  expect(result.observedOutputChars).toBe(24000);
+  expect(result.observedOutputChars).toBe(24_000);
 });
 
 test("oversized optional suggestion does not invalidate the answer, streamed or terminal", async () => {

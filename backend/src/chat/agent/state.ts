@@ -21,7 +21,7 @@ import type { AgentToolRunner } from "../tools/runner";
 /** One function call requested by the model. */
 export type ToolCall = LlmRoundResult["functionCalls"][number];
 
-export interface AgentLoopParams {
+export type AgentLoopParams = {
   env: Env;
   db: TrackedD1;
   provider: LlmProvider;
@@ -31,7 +31,7 @@ export interface AgentLoopParams {
   userMessageId?: string;
   threadId: string;
   requestTitle?: boolean;
-  generatedTitle?: string | null;
+  generatedTitle?: null | string;
   preparedContext?: PreparedTurnContext;
   contextLimited?: boolean;
   course: string;
@@ -44,14 +44,14 @@ export interface AgentLoopParams {
   questionCreatedAt: number;
   generationDeadlineMs: number;
   questionText: string;
-  quote: QuotePayload | null;
+  quote: null | QuotePayload;
   signal: AbortSignal;
   isStoppedByUser: () => boolean;
   sendFrame: (frame: ChatStreamFrame) => void;
-}
+};
 
 /** Everything one turn accumulates across its model rounds, and what the run is settled with. */
-export interface TurnState {
+export type TurnState = {
   steps: ChatStep[];
   /** Items produced by this turn (model output and tool outputs), stored for replay. */
   newItems: CodexInputItem[];
@@ -76,11 +76,11 @@ export interface TurnState {
   metadata: TurnSuggestion | undefined;
   canContinue: boolean;
   finalStatus: Exclude<RunStatus, "running">;
-  errorCode: string | null;
+  errorCode: null | string;
   /** Safe detail for the public message, such as `HTTP 429`. */
-  errorDetail: string | null;
+  errorDetail: null | string;
   seenCallIds: Set<string>;
-}
+};
 
 export function createTurnState(p: AgentLoopParams): TurnState {
   return {
@@ -110,14 +110,14 @@ export function createTurnState(p: AgentLoopParams): TurnState {
 }
 
 /** What every step of a round needs. `signal` is the run's own abort signal (stop, timeout, client gone). */
-export interface RoundContext {
+export type RoundContext = {
   p: AgentLoopParams;
   s: TurnState;
   signal: AbortSignal;
   runner: AgentToolRunner;
   instructions: string;
   prepared: PreparedTurnContext;
-}
+};
 
 /** Appends a tool output to the next request and to the items stored for replay. */
 export function appendToolOutput(s: TurnState, callId: string, rawOutput: string): void {

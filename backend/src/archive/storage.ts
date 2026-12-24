@@ -1,8 +1,8 @@
-export interface ArchiveStoragePort {
+export type ArchiveStoragePort = {
   checkAccess(): Promise<void>;
   putIfAbsent(key: string, body: Uint8Array): Promise<boolean>;
-  getBytes(key: string): Promise<Uint8Array | null>;
-}
+  getBytes(key: string): Promise<null | Uint8Array>;
+};
 
 export function r2ToArchiveStorage(bucket: R2Bucket): ArchiveStoragePort {
   const storage: ArchiveStoragePort = {
@@ -19,7 +19,9 @@ export function r2ToArchiveStorage(bucket: R2Bucket): ArchiveStoragePort {
     },
     async getBytes(key) {
       const obj = await bucket.get(key);
-      if (!obj) return null;
+      if (!obj) {
+        return null;
+      }
       return new Uint8Array(await obj.arrayBuffer());
     },
   };
@@ -46,16 +48,16 @@ async function sha256HexBytes(bytes: Uint8Array): Promise<string> {
 }
 
 /**
- * Writes records as gzipped JSON lines under a content-addressed key and reads them back to
- * verify the checksum. Returns the key.
- */
+Writes records as gzipped JSON lines under a content-addressed key and reads them back to
+verify the checksum. Returns the key.
+*/
 export async function writeVerified(
   storage: ArchiveStoragePort,
   directory: string,
   records: unknown[],
 ): Promise<string> {
   const raw = new TextEncoder().encode(
-    records.map((record) => JSON.stringify(record)).join("\n") + "\n",
+    `${records.map((record) => JSON.stringify(record)).join("\n")}\n`,
   );
   const compressed = await gzipBytes(raw);
   const digest = await sha256HexBytes(compressed);
@@ -82,6 +84,6 @@ export async function readVerifiedLink(
     return undefined;
   }
   const raw = await new Response(stream.pipeThrough(new DecompressionStream("gzip"))).text();
-  const part = JSON.parse(raw) as { previousPart: string | null };
+  const part = JSON.parse(raw) as { previousPart: null | string };
   return part.previousPart;
 }

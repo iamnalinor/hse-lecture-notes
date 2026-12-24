@@ -135,7 +135,7 @@ describe("Session & Telegram login", () => {
       iss: env.TELEGRAM_ISSUER,
       aud: env.TELEGRAM_CLIENT_ID,
       exp: Math.floor((now + 60_000) / 1000),
-      id: 777123,
+      id: 777_123,
       sub: "opaque_sub_ignored",
       name: "Иван Студент",
     });
@@ -150,7 +150,7 @@ describe("Session & Telegram login", () => {
       iss: env.TELEGRAM_ISSUER,
       aud: env.TELEGRAM_CLIENT_ID,
       exp: (earlier + 10_000) / 1000,
-      id: 777123,
+      id: 777_123,
     });
     const late = await handleTelegramLogin(
       env,
@@ -183,7 +183,7 @@ describe("Session & Telegram login", () => {
       env,
       axes: {
         tier: "student",
-        telegramId: 777123,
+        telegramId: 777_123,
         browserId: secondBrowser.browserId,
         ipAddress: "10.0.0.2",
         fingerprint: "",
@@ -207,7 +207,7 @@ describe("Session & Telegram login", () => {
       env,
       axes: {
         tier: "student",
-        telegramId: 777123,
+        telegramId: 777_123,
         browserId,
         ipAddress: "10.0.0.1",
         fingerprint: "fp_1",
@@ -252,7 +252,7 @@ describe("Session & Telegram login", () => {
       throw new Error("Missing allowance");
     }
     expect(await resolveChatIdentity({ env, db, allowance, sessionToken })).toMatchObject({
-      telegramId: 777123,
+      telegramId: 777_123,
       tier: "student",
     });
     expect(
@@ -269,7 +269,7 @@ describe("Session & Telegram login", () => {
     });
 
     const historyUrl = new URL(`https://api.test/v1/thread?threadId=${guestAdmit.threadId}`);
-    const history = (browser: string, session: string | null) =>
+    const history = (browser: string, session: null | string) =>
       handleGetThread(
         env,
         db,
@@ -293,7 +293,7 @@ describe("Session & Telegram login", () => {
       iss: env.TELEGRAM_ISSUER,
       aud: env.TELEGRAM_CLIENT_ID,
       exp: (now + 60_000) / 1000,
-      id: 777124,
+      id: 777_124,
     });
     const nextLogin = await handleTelegramLogin(
       env,
@@ -305,7 +305,7 @@ describe("Session & Telegram login", () => {
         jwksOverride: switched.jwks,
       },
     );
-    expect(nextLogin.body.user).toMatchObject({ id: 777124 });
+    expect(nextLogin.body.user).toMatchObject({ id: 777_124 });
     expect(
       (await history(browserToken, String(nextLogin.body.sessionToken))).body.thread,
     ).toBeNull();

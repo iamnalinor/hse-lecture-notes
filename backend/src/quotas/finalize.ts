@@ -1,8 +1,9 @@
-import { finishAssistantMessageStatement, touchThreadOnFinishStatement } from "../chat/thread-repo";
 import type { TrackedD1 } from "../db";
+import type { ExpiredRun, FinalizeRunInput } from "./types";
+
+import { finishAssistantMessageStatement, touchThreadOnFinishStatement } from "../chat/thread-repo";
 import { estimateUncertainRoundCostMicros, modelPricing, type ModelPricing } from "../pricing";
 import { settleRunStatements } from "./budget-repo";
-import type { ExpiredRun, FinalizeRunInput } from "./types";
 import {
   addActualCostStatement,
   findExpiredRuns,
@@ -13,15 +14,17 @@ import {
 } from "./usage-repo";
 
 /**
- * Transitions a `running` run into its single terminal state.
- * Guarded by `WHERE id = ? AND status = 'running'` so concurrent stop/done/error/sweep
- * can NEVER double-charge `budget_hourly` or double-release `budget_reserves`.
- */
+Transitions a `running` run into its single terminal state.
+Guarded by `WHERE id = ? AND status = 'running'` so concurrent stop/done/error/sweep
+can NEVER double-charge `budget_hourly` or double-release `budget_reserves`.
+*/
 export async function finalizeRunAtomic(db: TrackedD1, input: FinalizeRunInput): Promise<boolean> {
   const nowMs = input.nowMs ?? Date.now();
   const match = runningRunMatch(input.runId, input.errorCode === "run_expired", nowMs);
   const existing = await findRunningRun(db, match);
-  if (!existing) return false;
+  if (!existing) {
+    return false;
+  }
 
   const mightBeEmptyError =
     input.finalStatus === "error" &&
@@ -82,7 +85,9 @@ export async function finalizeExpiredRuns(
       isCostUncertain: true,
       nowMs,
     });
-    if (ok) swept += 1;
+    if (ok) {
+      swept += 1;
+    }
   }
   return swept;
 }

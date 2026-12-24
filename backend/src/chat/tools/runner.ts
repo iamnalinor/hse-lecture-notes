@@ -1,6 +1,7 @@
 import type { ChatStep } from "../../types";
-import { findToolHandler } from "./registry";
 import type { ToolArgs, ToolExecutionContext, ToolResult } from "./types";
+
+import { findToolHandler } from "./registry";
 
 /** Cuts a tool output to `limit` characters, marking the cut. */
 function truncateOutput(output: string, limit: number): string {
@@ -11,11 +12,12 @@ function truncateOutput(output: string, limit: number): string {
 }
 
 /** Arguments arrive as a JSON string; they must be an object. Null when they are not. */
-function parseToolArgs(rawArgs: string): ToolArgs | null {
+function parseToolArgs(rawArgs: string): null | ToolArgs {
   try {
     const parsed: unknown = rawArgs ? JSON.parse(rawArgs) : {};
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       throw new Error("not an object");
+    }
     return parsed as ToolArgs;
   } catch {
     return null;
@@ -26,9 +28,9 @@ function parseToolArgs(rawArgs: string): ToolArgs | null {
 const BUDGET_SIZED_TOOLS = new Set(["read_document", "read_block"]);
 
 /**
- * Runs the model's tool calls for one turn: parses arguments, caches repeated calls and
- * keeps every output under the per-call and per-turn character budgets.
- */
+Runs the model's tool calls for one turn: parses arguments, caches repeated calls and
+keeps every output under the per-call and per-turn character budgets.
+*/
 export class AgentToolRunner {
   private readonly ctx: ToolExecutionContext;
   private readonly cache = new Map<string, { output: string; step: ChatStep }>();
@@ -88,7 +90,9 @@ export class AgentToolRunner {
   private run(name: string, args: ToolArgs, limit: number): Promise<ToolResult> | ToolResult {
     const handler = findToolHandler(name);
     // Tools that size their output see the budget this call really has, not the per-call maximum.
-    if (handler) return handler({ ...this.ctx, maxToolOutputChars: limit }, args);
+    if (handler) {
+      return handler({ ...this.ctx, maxToolOutputChars: limit }, args);
+    }
     return {
       output: JSON.stringify({ error: `Unknown tool: ${name}` }),
       step: { kind: "note", note: `Неизвестный инструмент ${name}`, state: "error" },

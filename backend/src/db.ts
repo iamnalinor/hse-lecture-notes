@@ -1,16 +1,16 @@
 /**
- * Thin D1 wrapper that collects rows_read, rows_written, sql_statements,
- * db_calls and sql_duration_ms from D1Result.meta (including batch calls)
- * without writing any extra rows to D1.
- */
+Thin D1 wrapper that collects rows_read, rows_written, sql_statements,
+db_calls and sql_duration_ms from D1Result.meta (including batch calls)
+without writing any extra rows to D1.
+*/
 
-export interface D1TelemetrySnapshot {
+export type D1TelemetrySnapshot = {
   db_calls: number;
   sql_statements: number;
   rows_read: number;
   rows_written: number;
   sql_duration_ms: number;
-}
+};
 
 export class DbTelemetry {
   dbCalls = 0;
@@ -20,12 +20,22 @@ export class DbTelemetry {
   sqlDurationMs = 0;
 
   recordMeta(meta: Partial<D1Meta> | undefined, isNewCall: boolean): void {
-    if (isNewCall) this.dbCalls += 1;
+    if (isNewCall) {
+      this.dbCalls += 1;
+    }
     this.sqlStatements += 1;
-    if (!meta) return;
-    if (typeof meta.rows_read === "number") this.rowsRead += meta.rows_read;
-    if (typeof meta.rows_written === "number") this.rowsWritten += meta.rows_written;
-    if (typeof meta.duration === "number") this.sqlDurationMs += meta.duration;
+    if (!meta) {
+      return;
+    }
+    if (typeof meta.rows_read === "number") {
+      this.rowsRead += meta.rows_read;
+    }
+    if (typeof meta.rows_written === "number") {
+      this.rowsWritten += meta.rows_written;
+    }
+    if (typeof meta.duration === "number") {
+      this.sqlDurationMs += meta.duration;
+    }
   }
 
   snapshot(): D1TelemetrySnapshot {
@@ -52,7 +62,7 @@ export class TrackedD1 {
     return this.raw.prepare(query);
   }
 
-  async first<T = Record<string, unknown>>(stmt: D1PreparedStatement): Promise<T | null> {
+  async first<T = Record<string, unknown>>(stmt: D1PreparedStatement): Promise<null | T> {
     const res = await stmt.all<T>();
     this.telemetry.recordMeta(res.meta, true);
     return res.results[0] ?? null;
@@ -71,7 +81,9 @@ export class TrackedD1 {
   }
 
   async batch<T = Record<string, unknown>>(stmts: D1PreparedStatement[]): Promise<D1Result<T>[]> {
-    if (stmts.length === 0) return [];
+    if (stmts.length === 0) {
+      return [];
+    }
     const results = await this.raw.batch<T>(stmts);
     results.forEach((res, idx) => {
       this.telemetry.recordMeta(res.meta, idx === 0);

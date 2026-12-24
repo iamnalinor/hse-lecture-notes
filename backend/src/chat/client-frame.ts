@@ -6,24 +6,36 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export function parseClientFrame(raw: string): ClientChatCommand {
   const frame: unknown = JSON.parse(raw);
-  if (!isRecord(frame)) throw new Error("Expected a JSON object for the chat command.");
-  if (frame.type === "stop") return { type: "stop" };
-  if (frame.type !== "send") throw new Error("Unknown chat command.");
-  for (const field of ["allowanceToken", "browserToken", "clientRequestId"]) {
-    if (typeof frame[field] !== "string" || !frame[field].trim())
-      throw new Error(`Missing or invalid field ${field}.`);
+  if (!isRecord(frame)) {
+    throw new Error("Expected a JSON object for the chat command.");
   }
-  if ((frame.clientRequestId as string).trim().length > 128)
+  if (frame.type === "stop") {
+    return { type: "stop" };
+  }
+  if (frame.type !== "send") {
+    throw new Error("Unknown chat command.");
+  }
+  for (const field of ["allowanceToken", "browserToken", "clientRequestId"]) {
+    if (typeof frame[field] !== "string" || !frame[field].trim()) {
+      throw new Error(`Missing or invalid field ${field}.`);
+    }
+  }
+  if ((frame.clientRequestId as string).trim().length > 128) {
     throw new Error("Request ID exceeds 128 characters.");
+  }
   for (const field of ["text", "course", "docId"]) {
-    if (typeof frame[field] !== "string") throw new Error(`Invalid field ${field}.`);
+    if (typeof frame[field] !== "string") {
+      throw new Error(`Invalid field ${field}.`);
+    }
   }
   for (const field of ["threadId", "retryAssistantMessageId", "sessionToken"]) {
-    if (frame[field] != null && typeof frame[field] !== "string")
+    if (frame[field] != null && typeof frame[field] !== "string") {
       throw new Error(`Invalid field ${field}.`);
+    }
   }
-  if (frame.docId && !String(frame.course).trim())
+  if (frame.docId && !String(frame.course).trim()) {
     throw new Error("A document ID requires a course.");
+  }
   const quote = frame.quote;
   if (quote != null) {
     if (
@@ -33,8 +45,9 @@ export function parseClientFrame(raw: string): ClientChatCommand {
       ["messageId", "blockId", "sectionId"].some(
         (k) => quote[k] !== undefined && typeof quote[k] !== "string",
       )
-    )
+    ) {
       throw new Error("Invalid quote.");
+    }
   } else if (!String(frame.text).trim()) {
     throw new Error("Expected a question or quote.");
   }

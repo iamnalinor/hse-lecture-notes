@@ -138,7 +138,7 @@ export default defineConfig([
   },
 
   // Typed as legacy-or-flat; "recommended" is the flat one ("recommended-legacy" is legacy).
-  required(sonarjs.configs?.["recommended"], "sonarjs recommended") as Linter.Config,
+  required(sonarjs.configs?.recommended, "sonarjs recommended") as Linter.Config,
   {
     rules: {
       "sonarjs/cognitive-complexity": ["error", 10],

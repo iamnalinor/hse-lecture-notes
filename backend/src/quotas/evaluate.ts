@@ -1,9 +1,5 @@
 import type { TrackedD1 } from "../db";
 import type { BlockInfo, DegradedInfo, QuotaBucket, ServicePolicy } from "../types";
-import { budgetSnapshotStatements, parseBudgetSnapshot, readBudgetSnapshot } from "./budget-repo";
-import { finalizeExpiredRuns } from "./finalize";
-import { isGuestAxes, lowQuotaLimit, priorityQuotaLimits, reserveFor } from "./policy";
-import { DAY_MS } from "./time";
 import type {
   BudgetSnapshot,
   EvaluationOptions,
@@ -11,28 +7,33 @@ import type {
   IdentityAxes,
   QuotaEvaluation,
 } from "./types";
+
+import { budgetSnapshotStatements, parseBudgetSnapshot, readBudgetSnapshot } from "./budget-repo";
+import { finalizeExpiredRuns } from "./finalize";
+import { isGuestAxes, lowQuotaLimit, priorityQuotaLimits, reserveFor } from "./policy";
+import { DAY_MS } from "./time";
 import {
   activeRunCount,
+  type CountColumn,
   dayWindow,
   expiredByBrowser,
   expiredByFingerprint,
   expiredByIp,
-  rateWindow,
-  type CountColumn,
   type IdentityValue,
+  rateWindow,
 } from "./usage-repo";
 
-interface AxisCount {
+type AxisCount = {
   cnt: number;
-  oldest: number | null;
-}
+  oldest: null | number;
+};
 
 /** One identity dimension a request is counted on, with the suffix of its statement keys. */
-interface Axis {
+type Axis = {
   suffix: "br" | "fp" | "ip" | "tg";
   column: CountColumn;
   value: IdentityValue;
-}
+};
 
 type QuotaLimit = ReturnType<typeof priorityQuotaLimits>[number];
 
@@ -87,7 +88,9 @@ function planAxisQueries(
     }
   }
   if (checks.concurrency) {
-    for (const a of axes) add(`run_${a.suffix}`, activeRunCount(db, a.column, a.value, nowMs));
+    for (const a of axes) {
+      add(`run_${a.suffix}`, activeRunCount(db, a.column, a.value, nowMs));
+    }
   }
   // 24h quota (low bucket): IP and fingerprint count runs of any bucket.
   for (const a of axes) {
@@ -109,7 +112,9 @@ function planAxisQueries(
 function axisReader(results: D1Result<Record<string, unknown>>[], idx: Record<string, number>) {
   const getCount = (key: string): AxisCount => {
     const i = idx[key];
-    if (i === undefined) return { cnt: 0, oldest: null };
+    if (i === undefined) {
+      return { cnt: 0, oldest: null };
+    }
     const row = results[i]?.results[0];
     return {
       cnt: Number(row?.cnt ?? 0),
@@ -118,13 +123,15 @@ function axisReader(results: D1Result<Record<string, unknown>>[], idx: Record<st
   };
 
   /** The busiest axis; `oldest` is when every axis over its limit is back under it (the latest release). */
-  const maxAxis = (keys: string[]): { count: number; oldest: number | null } => {
+  const maxAxis = (keys: string[]): { count: number; oldest: null | number } => {
     let count = 0;
-    let oldest: number | null = null;
+    let oldest: null | number = null;
     for (const k of keys) {
       const r = getCount(k);
       count = Math.max(count, r.cnt);
-      if (r.oldest !== null) oldest = oldest === null ? r.oldest : Math.max(oldest, r.oldest);
+      if (r.oldest !== null) {
+        oldest = oldest === null ? r.oldest : Math.max(oldest, r.oldest);
+      }
     }
     return { count, oldest };
   };
@@ -133,11 +140,11 @@ function axisReader(results: D1Result<Record<string, unknown>>[], idx: Record<st
 
 type MaxAxis = ReturnType<typeof axisReader>["maxAxis"];
 
-interface BucketDecision {
+type BucketDecision = {
   bucket: QuotaBucket;
   degraded: DegradedInfo;
   quotaBlock: BlockInfo | null;
-}
+};
 
 /** Picks the quota bucket and, when the daily quota is spent, the block with its release time. */
 function decideBucket(
@@ -151,7 +158,7 @@ function decideBucket(
   const lowKeys = axisKeys("low", axes);
   const lowLimit = lowQuotaLimit(policy, identity);
 
-  if (!priorityLimits.length) {
+  if (priorityLimits.length === 0) {
     const low = maxAxis(lowKeys);
     const quotaBlock: BlockInfo | null =
       low.count >= lowLimit
@@ -169,16 +176,22 @@ function decideBucket(
     if (quota.count < limit) {
       return { bucket, degraded: { active: false }, quotaBlock: null };
     }
-    if (quota.oldest !== null) releases.push(quota.oldest);
+    if (quota.oldest !== null) {
+      releases.push(quota.oldest);
+    }
   }
   const low = maxAxis(lowKeys);
   const degraded: DegradedInfo = {
     active: true,
-    restoresAt: Math.min(...(releases.length ? releases : [nowMs])) + DAY_MS,
+    restoresAt: Math.min(...(releases.length > 0 ? releases : [nowMs])) + DAY_MS,
   };
-  if (low.count < lowLimit) return { bucket: "low", degraded, quotaBlock: null };
-  if (low.oldest !== null) releases.push(low.oldest);
-  const earliest = releases.length ? Math.min(...releases) : nowMs;
+  if (low.count < lowLimit) {
+    return { bucket: "low", degraded, quotaBlock: null };
+  }
+  if (low.oldest !== null) {
+    releases.push(low.oldest);
+  }
+  const earliest = releases.length > 0 ? Math.min(...releases) : nowMs;
   return {
     bucket: "low",
     degraded,
@@ -186,12 +199,12 @@ function decideBucket(
   };
 }
 
-interface BudgetAssessment {
+type BudgetAssessment = {
   weeklyWarnTriggered: boolean;
   budgetBlock: BlockInfo | null;
   /** Settling reservations of expired runs would bring the budget back under its limits. */
   recoverReserve: boolean;
-}
+};
 
 function assessBudgets(
   policy: ServicePolicy,
@@ -221,10 +234,10 @@ function assessBudgets(
 }
 
 /**
- * Settles the expired running runs of a blocked guest identity so their reservation and
- * quota slot are released. Looks only at the axes that are actually at their limit
- * (or at all of them, when the block is the budget).
- */
+Settles the expired running runs of a blocked guest identity so their reservation and
+quota slot are released. Looks only at the axes that are actually at their limit
+(or at all of them, when the block is the budget).
+*/
 async function settleExpiredGuestRuns(
   db: TrackedD1,
   identity: IdentityAxes,
@@ -237,9 +250,12 @@ async function settleExpiredGuestRuns(
   const dayCutoff = nowMs - DAY_MS;
   const candidates: D1PreparedStatement[] = [];
   const blocked = (key: string) => recoverReserve || getCount(key).cnt >= lowLimit;
-  if (blocked("low_br"))
+  if (blocked("low_br")) {
     candidates.push(expiredByBrowser(db, identity.browserId, nowMs, dayCutoff));
-  if (blocked("low_ip")) candidates.push(expiredByIp(db, identity.ipAddress, nowMs, dayCutoff));
+  }
+  if (blocked("low_ip")) {
+    candidates.push(expiredByIp(db, identity.ipAddress, nowMs, dayCutoff));
+  }
   if (axes.some((axis) => axis.suffix === "fp") && blocked("low_fp")) {
     candidates.push(expiredByFingerprint(db, identity.fingerprint, nowMs, dayCutoff));
   }
@@ -285,7 +301,7 @@ export async function evaluateQuotasAndBudgets(
     priorityLimits,
     stmts,
   );
-  const results = await db.batch<Record<string, unknown>>(stmts);
+  const results = await db.batch(stmts);
   const budget = parseBudgetSnapshot(results);
   const { getCount, maxAxis } = axisReader(results, idx);
 
@@ -335,7 +351,9 @@ export async function evaluateQuotasAndBudgets(
     });
   }
   const block = budgetBlock ?? quotaBlock;
-  if (block) return evaluation(block);
+  if (block) {
+    return evaluation(block);
+  }
 
   // Check active concurrency (1 running)
   if (checkConcurrency && maxAxis(axisKeys("run", axes)).count >= 1) {

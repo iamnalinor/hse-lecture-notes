@@ -1,12 +1,13 @@
+import type { ToolExecutionContext } from "./types";
+
 import {
+  type BlockScope,
   findVectorizedBlocksByIds,
   listPreparationPages,
   prepareFtsSearch,
-  type BlockScope,
   type SearchBlockRow,
 } from "../../course-repo";
 import { buildFtsMatchQuery, tokenizeAndStem } from "../../stemmer";
-import type { ToolExecutionContext } from "./types";
 
 /** Candidate retrieval for `search_materials`: full-text, vector, their rank fusion, preparation pages. */
 
@@ -15,9 +16,9 @@ const VECTOR_TOP_K = 10;
 const RRF_K = 60;
 const MERGED_LIMIT = 8;
 /**
- * Sections are long lead-ins, not statements: in production they took 60% of the hits and most of the
- * top three (30.11.2026). At most this many come; the reading guides of a lecture never do.
- */
+Sections are long lead-ins, not statements: in production they took 60% of the hits and most of the
+top three (30.11.2026). At most this many come; the reading guides of a lecture never do.
+*/
 const MAX_SECTIONS = 2;
 const SERVICE_SECTIONS = new Set(["Контекст", "После прочтения ты сможешь"]);
 
@@ -29,12 +30,14 @@ export async function searchFts(
 ): Promise<SearchBlockRow[]> {
   const ftsQuery = buildFtsMatchQuery(query);
   const rows: SearchBlockRow[] = [];
-  if (!ftsQuery) return rows;
+  if (!ftsQuery) {
+    return rows;
+  }
   try {
     const search = prepareFtsSearch(ctx.db, scope, FTS_LIMIT);
     rows.push(...(await search(ftsQuery)));
     ctx.signal?.throwIfAborted();
-    if (!rows.length && ftsQuery.includes(" AND ")) {
+    if (rows.length === 0 && ftsQuery.includes(" AND ")) {
       rows.push(...(await search(buildFtsMatchQuery(query, "OR"))));
     }
   } catch {
@@ -44,9 +47,9 @@ export async function searchFts(
 }
 
 /**
- * Optional Vectorize semantic search (graceful fallback to FTS5 on quota/error).
- * Skipped when FTS5 already found a strong exact title match, to save Free quota.
- */
+Optional Vectorize semantic search (graceful fallback to FTS5 on quota/error).
+Skipped when FTS5 already found a strong exact title match, to save Free quota.
+*/
 export async function searchVectors(
   ctx: ToolExecutionContext,
   query: string,
@@ -56,7 +59,9 @@ export async function searchVectors(
   const normQ = query.toLowerCase();
   const hasExactTitleMatch = ftsRows.some((r) => r.title.toLowerCase().includes(normQ));
   const rows: SearchBlockRow[] = [];
-  if (hasExactTitleMatch || !ctx.env.VECTORIZE || !ctx.env.AI) return rows;
+  if (hasExactTitleMatch || !ctx.env.VECTORIZE || !ctx.env.AI) {
+    return rows;
+  }
 
   ctx.signal?.throwIfAborted();
   try {
@@ -71,12 +76,18 @@ export async function searchVectors(
     const vector = emb?.data?.[0];
     if (vector && vector.length > 0) {
       const filter: Record<string, string> = {};
-      if (scope.course && scope.course !== "all") filter.course = scope.course;
-      if (scope.docKind) filter.doc_kind = scope.docKind;
-      if (scope.blockKind) filter.block_kind = scope.blockKind;
+      if (scope.course && scope.course !== "all") {
+        filter.course = scope.course;
+      }
+      if (scope.docKind) {
+        filter.doc_kind = scope.docKind;
+      }
+      if (scope.blockKind) {
+        filter.block_kind = scope.blockKind;
+      }
       const vecRes = await ctx.env.VECTORIZE.query(vector, {
         topK: VECTOR_TOP_K,
-        ...(Object.keys(filter).length ? { filter } : {}),
+        ...(Object.keys(filter).length > 0 ? { filter } : {}),
         returnMetadata: "all",
       });
       ctx.signal?.throwIfAborted();
@@ -93,7 +104,9 @@ export async function searchVectors(
         const byId = new Map(confirmed.map((row) => [row.id, row]));
         for (const { id, metadata } of candidates) {
           const row = byId.get(id);
-          if (row?.content_hash && row.content_hash === metadata?.["content_hash"]) rows.push(row);
+          if (row?.content_hash && row.content_hash === metadata?.content_hash) {
+            rows.push(row);
+          }
         }
       }
     }
@@ -121,8 +134,12 @@ export function fuseRankings(
     .sort((a, b) => b.score - a.score)
     .map((entry) => entry.row)
     .filter((row) => {
-      if (row.block_kind !== "section") return true;
-      if (SERVICE_SECTIONS.has(row.title) || sections >= MAX_SECTIONS) return false;
+      if (row.block_kind !== "section") {
+        return true;
+      }
+      if (SERVICE_SECTIONS.has(row.title) || sections >= MAX_SECTIONS) {
+        return false;
+      }
       sections++;
       return true;
     })

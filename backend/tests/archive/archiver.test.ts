@@ -373,8 +373,11 @@ test("a missing first part or a switched bucket prevents deletion and restarts t
     const { db, storage, objects, remaining } = archiveFixture(97);
     expect(await runArchiveBatch(db, storage, policy)).toMatchObject({ needsContinuation: true });
     expect(objects.size).toBe(6);
-    if (switched) objects.clear();
-    else objects.delete([...objects.keys()][0]!);
+    if (switched) {
+      objects.clear();
+    } else {
+      objects.delete([...objects.keys()][0]!);
+    }
     expect(await runArchiveBatch(db, storage, policy)).toMatchObject({
       chainsReset: 1,
       threadsDeleted: 0,
@@ -387,7 +390,9 @@ test("a missing first part or a switched bucket prevents deletion and restarts t
 
 test("rechecking a long chain resumes with a bounded page budget", async () => {
   const { db, storage, remaining } = archiveFixture(257);
-  for (let i = 0; i < 2; i++) await runArchiveBatch(db, storage, policy);
+  for (let i = 0; i < 2; i++) {
+    await runArchiveBatch(db, storage, policy);
+  }
   expect(await runArchiveBatch(db, storage, policy)).toMatchObject({
     partsRechecked: 8,
     needsContinuation: true,

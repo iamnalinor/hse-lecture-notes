@@ -31,7 +31,7 @@ describe("CodexResponsesProvider", () => {
       'data: {"type":"response.completed","response":{"status":"completed","output":[{"type":"reasoning","id":"rs_1","encrypted_content":"enc"},{"type":"function_call","call_id":"call_1","name":"read_block","arguments":"{\\"id\\":\\"thm:1\\"}"}],"usage":{"input_tokens":1000,"output_tokens":200,"input_tokens_details":{"cached_tokens":400,"cache_creation_input_tokens":100}}}}\n\n',
     ]);
 
-    const res = await parseCodexSseStream(sse, 24000, (d) => deltas.push(d));
+    const res = await parseCodexSseStream(sse, 24_000, (d) => deltas.push(d));
     expect(res.completed).toBe(true);
     expect(deltas.join("")).toBe("Привет, мир!");
     expect(res.outputItems.map((i) => i.type)).toEqual(["reasoning", "function_call"]);
@@ -48,7 +48,7 @@ describe("CodexResponsesProvider", () => {
 
   test("marks completed=false when SSE stream ends prematurely without response.completed", async () => {
     const sse = makeSseStream(['data: {"type":"response.output_text.delta","delta":"Обрыв"}\n']);
-    const res = await parseCodexSseStream(sse, 24000, () => {});
+    const res = await parseCodexSseStream(sse, 24_000, () => {});
     expect(res.completed).toBe(false);
     expect(res.usage).toBeNull();
   });
@@ -59,7 +59,7 @@ describe("CodexResponsesProvider", () => {
       const shim = new SqliteD1Shim();
       const db = new TrackedD1(shim.asD1());
       const env = makeTestEnv(shim.asD1());
-      let sentBody: Record<string, unknown> | null = null;
+      let sentBody: null | Record<string, unknown> = null;
       let sentHeaders: Record<string, string> = {};
 
       const provider = new CodexResponsesProvider(env, db, {
@@ -67,7 +67,7 @@ describe("CodexResponsesProvider", () => {
           accessToken: "tok_123",
           refreshToken: "rt_123",
           accountId: "acc_999",
-          expiresAt: Date.now() + 3600_000,
+          expiresAt: Date.now() + 3_600_000,
         }),
         fetchImpl: async (_url, init) => {
           sentBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
@@ -89,7 +89,7 @@ describe("CodexResponsesProvider", () => {
         instructions: "sys",
         input: [],
         tools: [],
-        maxResponseChars: 24000,
+        maxResponseChars: 24_000,
         signal: new AbortController().signal,
         onDelta: () => {},
       });
@@ -165,7 +165,7 @@ describe("CodexResponsesProvider", () => {
     async (event, expectedAttempts) => {
       const shim = new SqliteD1Shim();
       const db = new TrackedD1(shim.asD1());
-      const keys: Array<string | null> = [];
+      const keys: (null | string)[] = [];
       const provider = new CodexResponsesProvider(makeTestEnv(shim.asD1()), db, {
         getCredentialsImpl: async () => ({
           accessToken: "token",

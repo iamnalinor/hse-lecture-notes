@@ -1,9 +1,10 @@
 import type { TrackedD1 } from "../db";
 import type { ModelId, QuotaBucket, RunStatus } from "../types";
-import { budgetFits } from "./budget-repo";
-import { RUN_ADMITTED, type SqlGuard } from "../admission-sql";
-import { DAY_MS } from "./time";
 import type { ExpiredRun, FinalizeRunInput } from "./types";
+
+import { RUN_ADMITTED, type SqlGuard } from "../admission-sql";
+import { budgetFits } from "./budget-repo";
+import { DAY_MS } from "./time";
 
 /** SQL and row types of `usage_runs`: one row per chat run, the unit of quotas and cost accounting. */
 
@@ -11,14 +12,14 @@ export type CountColumn = "browser_id" | "fingerprint" | "ip_address" | "telegra
 export type IdentityValue = number | string;
 
 /** Bindings that locate one still-running run (and, for the sweeper, only once it has expired). */
-export interface RunningRunMatch {
+export type RunningRunMatch = {
   condition: string;
   bindings: (number | string)[];
-}
+};
 
 export function runningRunMatch(runId: string, expiring: boolean, nowMs: number): RunningRunMatch {
   return {
-    condition: "id = ? AND status = 'running'" + (expiring ? " AND expires_at < ?" : ""),
+    condition: `id = ? AND status = 'running'${expiring ? " AND expires_at < ?" : ""}`,
     bindings: expiring ? [runId, nowMs] : [runId],
   };
 }
@@ -74,7 +75,7 @@ export function dayWindow(
   db: TrackedD1,
   column: CountColumn,
   value: IdentityValue,
-  bucket: QuotaBucket | null,
+  bucket: null | QuotaBucket,
   dayCutoff: number,
   limit: number,
 ): D1PreparedStatement {
@@ -173,7 +174,7 @@ export function readRunStateOf(db: TrackedD1, runId: string) {
 // Idempotency
 // ---------------------------------------------------------------------------
 
-export interface IdempotentRunRow {
+export type IdempotentRunRow = {
   id: string;
   payload_hash: string;
   thread_id: string;
@@ -181,12 +182,12 @@ export interface IdempotentRunRow {
   assistant_message_id: string;
   status: RunStatus;
   model: ModelId;
-}
+};
 
 /**
- * Finds the run created for a clientRequestId. A signed-in caller also matches the guest owner
- * key `br:<browserId>` (it survives login).
- */
+Finds the run created for a clientRequestId. A signed-in caller also matches the guest owner
+key `br:<browserId>` (it survives login).
+*/
 export function findRunByClientRequest(
   db: TrackedD1,
   isGuest: boolean,
@@ -216,7 +217,7 @@ export function findRunByClientRequest(
 // ---------------------------------------------------------------------------
 
 export function findRunningRun(db: TrackedD1, match: RunningRunMatch) {
-  return db.first<{ model: string; pricing_version: number; pricing_json: string | null }>(
+  return db.first<{ model: string; pricing_version: number; pricing_json: null | string }>(
     db
       .prepare(`SELECT model, pricing_version, pricing_json FROM usage_runs
                 WHERE ${match.condition}`)
@@ -326,7 +327,7 @@ export function readReserveStatement(db: TrackedD1, runId: string): D1PreparedSt
 // Admission
 // ---------------------------------------------------------------------------
 
-export interface RunInsert {
+export type RunInsert = {
   runId: string;
   ownerKey: string;
   clientRequestId: string;
@@ -340,9 +341,9 @@ export interface RunInsert {
   bucket: QuotaBucket;
   model: string;
   pricingVersion: number;
-  pricingJson: string | null;
+  pricingJson: null | string;
   effort: string;
-  telegramId: number | null;
+  telegramId: null | number;
   browserId: string;
   ipAddress: string;
   fingerprint: string;
@@ -350,13 +351,13 @@ export interface RunInsert {
   reserveMicros: number;
   isGuest: boolean;
   budgetBindings: number[];
-  retryAssistantSeq: number | null;
-}
+  retryAssistantSeq: null | number;
+};
 
 /**
- * Inserts the run row only when every guard holds in the same statement: the budgets fit, the
- * identity is under its quotas and not running, the thread belongs to the caller and has not moved.
- */
+Inserts the run row only when every guard holds in the same statement: the budgets fit, the
+identity is under its quotas and not running, the thread belongs to the caller and has not moved.
+*/
 export function insertRunStatement(
   db: TrackedD1,
   run: RunInsert,
@@ -408,11 +409,11 @@ export function insertRunStatement(
 }
 
 export type AdmissionRefusal =
-  | "thread_changed"
+  | "global_budget_exceeded"
+  | "guest_budget_exceeded"
   | "reevaluate"
   | "stale_retry"
-  | "global_budget_exceeded"
-  | "guest_budget_exceeded";
+  | "thread_changed";
 
 /** Appended to the admission batch: reports why the run insert was refused, from the same snapshot. */
 export function admissionRefusalStatement(
@@ -421,7 +422,7 @@ export function admissionRefusalStatement(
     runId: string;
     threadGuard: SqlGuard;
     contextGuard: SqlGuard;
-    retryAssistantSeq: number | null;
+    retryAssistantSeq: null | number;
     threadId: string;
     reserveMicros: number;
     isGuest: boolean;
@@ -464,10 +465,10 @@ export function admissionRefusalStatement(
 }
 
 /**
- * Per-identity guard of the admission insert, mirroring `evaluateQuotasAndBudgets` inside the
- * write transaction: not already running, under the per-minute rate and under the daily quota.
- * Browser and account daily counts are per bucket; IP and fingerprint counts span every bucket.
- */
+Per-identity guard of the admission insert, mirroring `evaluateQuotasAndBudgets` inside the
+write transaction: not already running, under the per-minute rate and under the daily quota.
+Browser and account daily counts are per bucket; IP and fingerprint counts span every bucket.
+*/
 export function identityQuotaGuard(
   identifiers: [CountColumn, IdentityValue][],
   bucket: QuotaBucket,
@@ -505,18 +506,18 @@ export function identityQuotaGuard(
 // Status reads and sign-in migration
 // ---------------------------------------------------------------------------
 
-export interface RunStatusRow {
+export type RunStatusRow = {
   id: string;
   status: string;
   expires_at: number;
   actual_cost_micros: number;
   assistant_message_id: string;
   thread_id: string;
-  telegram_id: number | null;
+  telegram_id: null | number;
   browser_id: string;
-}
+};
 
-export function readRunStatus(db: TrackedD1, runId: string): Promise<RunStatusRow | null> {
+export function readRunStatus(db: TrackedD1, runId: string): Promise<null | RunStatusRow> {
   return db.first<RunStatusRow>(
     db
       .prepare(

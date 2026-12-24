@@ -72,7 +72,7 @@ test.each([true, false])(
           `INSERT INTO chat_messages (id, thread_id, seq, role, status, content_tex, course, doc_id, created_at, updated_at)
        VALUES ('earlier', ?, 0, 'user', 'done', 'Предыдущий вопрос', '', '', ?, ?)`,
         )
-        .bind(adm.threadId, now - 3600000, now - 3600000),
+        .bind(adm.threadId, now - 3_600_000, now - 3_600_000),
     );
 
     let roundCalls = 0;

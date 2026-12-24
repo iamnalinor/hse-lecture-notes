@@ -1,4 +1,4 @@
-import { plainChannel, tlsChannel, type AppChannel } from "./proxy/app-channel";
+import { type AppChannel, plainChannel, tlsChannel } from "./proxy/app-channel";
 import { createChunkedBodyStream, createRawBodyStream } from "./proxy/body-streams";
 import { BufferedReader } from "./proxy/buffered-reader";
 import { ProxyConnectError } from "./proxy/errors";
@@ -7,20 +7,20 @@ import { encodeHttpRequest, mergeRequestInit, readResponseHead } from "./proxy/h
 
 export { ProxyConnectError, ResponseEofError } from "./proxy/errors";
 
-export interface SocketHandle {
+export type SocketHandle = {
   readable: ReadableStream<Uint8Array>;
   writable: WritableStream<Uint8Array>;
   close(): Promise<void>;
-}
+};
 
 export type SocketConnector = (
   address: { hostname: string; port: number },
-  options?: { secureTransport?: "on" | "off" | "starttls"; allowHalfOpen?: boolean },
+  options?: { secureTransport?: "off" | "on" | "starttls"; allowHalfOpen?: boolean },
 ) => SocketHandle;
 
 async function defaultConnector(
   address: { hostname: string; port: number },
-  options?: { secureTransport?: "on" | "off" | "starttls"; allowHalfOpen?: boolean },
+  options?: { secureTransport?: "off" | "on" | "starttls"; allowHalfOpen?: boolean },
 ): Promise<SocketHandle> {
   const mod = (await import("cloudflare:sockets")) as {
     connect: SocketConnector;
@@ -28,13 +28,13 @@ async function defaultConnector(
   return mod.connect(address, options);
 }
 
-interface ProxyEndpoint {
+type ProxyEndpoint = {
   scheme: string;
   host: string;
   port: number;
   user: string;
   pass: string;
-}
+};
 
 /** Splits `socks5://user:pass@host:port` (or `http://...`); the port defaults per scheme. */
 function parseProxyUrl(raw: string): ProxyEndpoint {
@@ -80,13 +80,13 @@ async function openTunnel(
 }
 
 /**
- * Performs an HTTPS/HTTP fetch over a SOCKS5 (`socks5://` / `socks5h://`) or HTTP CONNECT proxy
- * using plain TCP (`cloudflare:sockets` with `secureTransport: "off"`) + pure-JS TLS 1.3 (`subtls`)
- * so SNI (`server_name`) and X.509 certificate verification always work on Cloudflare's edge.
- */
+Performs an HTTPS/HTTP fetch over a SOCKS5 (`socks5://` / `socks5h://`) or HTTP CONNECT proxy
+using plain TCP (`cloudflare:sockets` with `secureTransport: "off"`) + pure-JS TLS 1.3 (`subtls`)
+so SNI (`server_name`) and X.509 certificate verification always work on Cloudflare's edge.
+*/
 export async function fetchViaProxy(
   proxyUrlRaw: string,
-  input: string | URL | Request,
+  input: Request | string | URL,
   initArg: RequestInit = {},
   connector?: SocketConnector,
 ): Promise<Response> {
@@ -161,11 +161,11 @@ export async function fetchViaProxy(
       : createRawBodyStream(appBr, contentLength, closeActive);
 
     return new Response(bodyStream, { status, statusText, headers });
-  } catch (err) {
+  } catch (error) {
     closeActive();
-    if (!requestStarted && !init.signal?.aborted && !(err instanceof ProxyConnectError)) {
-      throw new ProxyConnectError(null, err);
+    if (!requestStarted && !init.signal?.aborted && !(error instanceof ProxyConnectError)) {
+      throw new ProxyConnectError(null, error);
     }
-    throw err;
+    throw error;
   }
 }

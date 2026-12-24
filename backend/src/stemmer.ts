@@ -1,7 +1,7 @@
 /**
- * Deterministic Russian Snowball stemmer (identical algorithm to `pipeline/search_index/stemmer.py`).
- * Used for FTS5 `lemmas` query normalization without external dependencies.
- */
+Deterministic Russian Snowball stemmer (identical algorithm to `pipeline/search_index/stemmer.py`).
+Used for FTS5 `lemmas` query normalization without external dependencies.
+*/
 
 const VOWELS = /[аеиоуыэюя]/;
 const RVRE = /^(.*?[аеиоуыэюя])(.*)$/;
@@ -52,15 +52,21 @@ function findR2(rv: string): number {
 }
 
 export function stemRussianWord(raw: string): string {
-  const word = raw.toLowerCase().replace(/ё/g, "е");
-  if (word.length < 3 || !/[а-я]/.test(word)) return word;
+  const word = raw.toLowerCase().replaceAll("ё", "е");
+  if (word.length < 3 || !/[а-я]/.test(word)) {
+    return word;
+  }
 
   const match = RVRE.exec(word);
-  if (!match) return word;
+  if (!match) {
+    return word;
+  }
 
   const head = match[1]!;
   let rv = match[2]!;
-  if (!rv) return word;
+  if (!rv) {
+    return word;
+  }
 
   const r2Start = Math.max(0, findR2(word) - head.length);
 
@@ -99,11 +105,11 @@ export function stemRussianWord(raw: string): string {
   }
 
   // Step 4
-  if (NN_ENDING.test(rv)) {
+  if (rv.endsWith("нн")) {
     rv = rv.slice(0, -1);
   } else {
     rv = rv.replace(SUPERLATIVE, "");
-    if (NN_ENDING.test(rv)) {
+    if (rv.endsWith("нн")) {
       rv = rv.slice(0, -1);
     } else {
       rv = rv.replace(SOFT_SIGN, "");
@@ -116,12 +122,16 @@ export function stemRussianWord(raw: string): string {
 export function tokenizeAndStem(text: string): string[] {
   const tokens = text
     .toLowerCase()
-    .replace(/ё/g, "е")
+    .replaceAll("ё", "е")
     .match(/[a-zа-я0-9_]+/g);
-  if (!tokens) return [];
+  if (!tokens) {
+    return [];
+  }
   const out: string[] = [];
   for (const tok of tokens) {
-    if (tok.length < 2) continue;
+    if (tok.length < 2) {
+      continue;
+    }
     out.push(/[а-я]/.test(tok) ? stemRussianWord(tok) : tok);
   }
   return out;
@@ -130,26 +140,34 @@ export function tokenizeAndStem(text: string): string[] {
 export function buildFtsMatchQuery(rawQuery: string, operator: "AND" | "OR" = "AND"): string {
   const rawTokens = rawQuery
     .toLowerCase()
-    .replace(/ё/g, "е")
+    .replaceAll("ё", "е")
     .match(/[a-zа-я0-9_]+/g);
-  if (!rawTokens || rawTokens.length === 0) return "";
+  if (!rawTokens || rawTokens.length === 0) {
+    return "";
+  }
 
   const clauses: string[] = [];
   const seen = new Set<string>();
   for (const tok of rawTokens) {
-    if (tok.length < 2) continue;
+    if (tok.length < 2) {
+      continue;
+    }
     const stemmed = /[а-я]/.test(tok) ? stemRussianWord(tok) : tok;
     const key = `${tok}|${stemmed}`;
-    if (seen.has(key)) continue;
+    if (seen.has(key)) {
+      continue;
+    }
     seen.add(key);
-    const escTok = tok.replace(/"/g, '""');
-    const escStem = stemmed.replace(/"/g, '""');
+    const escTok = tok.replaceAll('"', '""');
+    const escStem = stemmed.replaceAll('"', '""');
     if (escStem !== escTok && escStem.length >= 2) {
       clauses.push(`("${escTok}"* OR "${escStem}"*)`);
     } else {
       clauses.push(`"${escTok}"*`);
     }
-    if (clauses.length >= 8) break;
+    if (clauses.length >= 8) {
+      break;
+    }
   }
   return clauses.join(` ${operator} `);
 }

@@ -2,16 +2,16 @@ import type { TrackedD1 } from "./db";
 
 /** SQL of `service_config`: one JSON value per key (`policy`, `alerts_state`). */
 
-export function readPolicyRow(db: TrackedD1): Promise<{ value_json: string } | null> {
+export function readPolicyRow(db: TrackedD1): Promise<null | { value_json: string }> {
   return db.first<{ value_json: string }>(
     db.prepare("SELECT value_json FROM service_config WHERE key = 'policy'"),
   );
 }
 
 /**
- * Takes the delivery lease of one alert inside `alerts_state`, unless it is held or the alert was
- * sent after `cutoff`. One changed row means the lease is ours.
- */
+Takes the delivery lease of one alert inside `alerts_state`, unless it is held or the alert was
+sent after `cutoff`. One changed row means the lease is ours.
+*/
 export function claimAlertLease(
   db: TrackedD1,
   claim: {

@@ -1,12 +1,13 @@
-import initialPolicy from "../../policy.json";
 import { Database } from "bun:sqlite";
-import { readFileSync, readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
+import initialPolicy from "../../policy.json";
+
 /**
- * Faithful in-memory SQLite shim for Cloudflare D1Database using bun:sqlite.
- * Executes real SQLite + FTS5 + partial unique indexes + transactions (`batch`).
- */
+Faithful in-memory SQLite shim for Cloudflare D1Database using bun:sqlite.
+Executes real SQLite + FTS5 + partial unique indexes + transactions (`batch`).
+*/
 export class SqliteD1Shim {
   readonly sqlite: Database;
 
@@ -45,9 +46,9 @@ export class SqliteD1Shim {
   }
 
   explainQueryPlan(query: string, ...params: unknown[]): string[] {
-    const rows = this.sqlite
-      .query(`EXPLAIN QUERY PLAN ${query}`)
-      .all(...(params as never[])) as Array<{ detail: string }>;
+    const rows = this.sqlite.query(`EXPLAIN QUERY PLAN ${query}`).all(...(params as never[])) as {
+      detail: string;
+    }[];
     return rows.map((r) => r.detail);
   }
 
@@ -126,11 +127,15 @@ class SqlitePreparedStatement {
     return this.executeSync<T>();
   }
 
-  async first<T = Record<string, unknown>>(colName?: string): Promise<T | null> {
-    const res = this.executeSync<Record<string, unknown>>();
+  async first<T = Record<string, unknown>>(colName?: string): Promise<null | T> {
+    const res = this.executeSync();
     const row = res.results[0];
-    if (!row) return null;
-    if (colName) return (row[colName] as T) ?? null;
+    if (!row) {
+      return null;
+    }
+    if (colName) {
+      return (row[colName] as T) ?? null;
+    }
     return row as T;
   }
 }

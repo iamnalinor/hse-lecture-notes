@@ -1,8 +1,9 @@
-import { type BlockRefRow, findBlockIdByAnchor, readBlockWithRefs } from "../../course-repo";
 import type { CodexFunctionTool } from "../../types";
+import type { ToolArgs, ToolExecutionContext, ToolResult } from "./types";
+
+import { type BlockRefRow, findBlockIdByAnchor, readBlockWithRefs } from "../../course-repo";
 import { ownTitle, readableLabel } from "./block-label";
 import { classifyChronology } from "./chronology";
-import type { ToolArgs, ToolExecutionContext, ToolResult } from "./types";
 
 export const READ_BLOCK_TOOL: CodexFunctionTool = {
   type: "function",
@@ -42,7 +43,9 @@ function refEntry(r: BlockRefRow) {
 
 /** An id that is not already `block:...` may be an anchor label or a `/course/doc#anchor` link. */
 async function resolveBlockId(ctx: ToolExecutionContext, id: string): Promise<string> {
-  if (id.startsWith("block:")) return id;
+  if (id.startsWith("block:")) {
+    return id;
+  }
   const source = /^\/((?:extra\/)?[^/#]+)(?:\/([^/#]+))?#(.+)$/u.exec(id);
   const course = source?.[1] ?? ctx.currentCourse;
   const doc = source?.[2] ?? null;

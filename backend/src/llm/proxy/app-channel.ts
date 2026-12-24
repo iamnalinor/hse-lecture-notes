@@ -1,13 +1,14 @@
 import {
   LazyReadFunctionReadQueue,
+  type RootCertsDatabase,
   startTls as subtlsStartTls,
   TrustedCert,
-  type RootCertsDatabase,
 } from "subtls";
+
 import { ROOT_CERTS_PEM } from "../root-certs";
 import { BufferedReader } from "./buffered-reader";
 
-let cachedRootCertsDbPromise: Promise<RootCertsDatabase> | null = null;
+let cachedRootCertsDbPromise: null | Promise<RootCertsDatabase> = null;
 
 function getRootCertsDb(): Promise<RootCertsDatabase> {
   if (!cachedRootCertsDbPromise) {
@@ -17,10 +18,10 @@ function getRootCertsDb(): Promise<RootCertsDatabase> {
 }
 
 /** Where the HTTP/1.1 conversation with the target happens, once the tunnel is up. */
-export interface AppChannel {
+export type AppChannel = {
   writeAppData: (data: Uint8Array) => Promise<void>;
   appBr: BufferedReader;
-}
+};
 
 /** HTTP over the raw tunnel as is (no TLS). */
 export function plainChannel(

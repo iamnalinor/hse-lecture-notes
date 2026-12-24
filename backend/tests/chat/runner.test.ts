@@ -1,10 +1,12 @@
 import { expect, mock, test } from "bun:test";
-import { TrackedD1 } from "../../src/db";
-import { admitRunAtomic } from "../../src/quotas/admit";
-import defaults from "../../policy.json";
-import { SqliteD1Shim } from "../support/d1";
+
 import type { AcceptedMessage } from "../../src/chat/send-route";
 import type { Env } from "../../src/types";
+
+import defaults from "../../policy.json";
+import { TrackedD1 } from "../../src/db";
+import { admitRunAtomic } from "../../src/quotas/admit";
+import { SqliteD1Shim } from "../support/d1";
 
 void mock.module("cloudflare:workers", () => ({
   DurableObject: class {
@@ -46,7 +48,9 @@ async function admitted() {
     questionText: "Вопрос",
     quote: null,
   });
-  if (admit.kind !== "admitted") throw Error(admit.kind);
+  if (admit.kind !== "admitted") {
+    throw new Error(admit.kind);
+  }
   const message = { admit, policy, tier: "guest" } as AcceptedMessage;
   return { env, message };
 }

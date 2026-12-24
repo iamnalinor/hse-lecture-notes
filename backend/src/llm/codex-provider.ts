@@ -1,24 +1,25 @@
-import { getValidCodexCredentials, type CodexCredentialsPayload } from "./codex-auth";
 import type { TrackedD1 } from "../db";
-import { fetchViaProxy, ProxyConnectError, ResponseEofError } from "./socks5-fetch";
 import type { Env, FetchLike, LlmProvider, LlmRoundRequest, LlmRoundResult } from "../types";
+
+import { type CodexCredentialsPayload, getValidCodexCredentials } from "./codex-auth";
 import {
   LlmUpstreamError as CodexUpstreamError,
   parseResponsesSseStream as parseCodexSseStream,
 } from "./responses-stream";
+import { fetchViaProxy, ProxyConnectError, ResponseEofError } from "./socks5-fetch";
 
 export { CodexUpstreamError, parseCodexSseStream };
 
 export class CodexResponsesProvider implements LlmProvider {
   private readonly env: Pick<
     Env,
+    | "CODEX_CREDENTIALS_ENCRYPTION_KEY"
+    | "CODEX_OAUTH_CLIENT_ID"
+    | "CODEX_PROXY_URL"
     | "CODEX_RESPONSES_URL"
     | "CODEX_TOKEN_URL"
-    | "CODEX_OAUTH_CLIENT_ID"
-    | "CODEX_CREDENTIALS_ENCRYPTION_KEY"
-    | "CODEX_PROXY_URL"
-    | "TELEGRAM_BOT_TOKEN"
     | "OWNER_TELEGRAM_ID"
+    | "TELEGRAM_BOT_TOKEN"
   >;
   private readonly db: TrackedD1;
   private readonly fetchImpl: FetchLike;
@@ -28,13 +29,13 @@ export class CodexResponsesProvider implements LlmProvider {
   constructor(
     env: Pick<
       Env,
+      | "CODEX_CREDENTIALS_ENCRYPTION_KEY"
+      | "CODEX_OAUTH_CLIENT_ID"
+      | "CODEX_PROXY_URL"
       | "CODEX_RESPONSES_URL"
       | "CODEX_TOKEN_URL"
-      | "CODEX_OAUTH_CLIENT_ID"
-      | "CODEX_CREDENTIALS_ENCRYPTION_KEY"
-      | "CODEX_PROXY_URL"
-      | "TELEGRAM_BOT_TOKEN"
       | "OWNER_TELEGRAM_ID"
+      | "TELEGRAM_BOT_TOKEN"
     >,
     db: TrackedD1,
     options: {
@@ -54,7 +55,9 @@ export class CodexResponsesProvider implements LlmProvider {
   }
 
   private async loadCreds(forceRefresh: boolean): Promise<CodexCredentialsPayload> {
-    if (this.getCredentialsImpl) return this.getCredentialsImpl(forceRefresh);
+    if (this.getCredentialsImpl) {
+      return this.getCredentialsImpl(forceRefresh);
+    }
     return getValidCodexCredentials(this.env, this.db, {
       forceRefresh,
       fetchImpl: this.authFetchImpl,
@@ -70,7 +73,9 @@ export class CodexResponsesProvider implements LlmProvider {
     for (let attempt = 0; attempt < 3; attempt += 1) {
       req.signal.throwIfAborted();
       const localAbort = new AbortController();
-      const onParentAbort = () => localAbort.abort(req.signal.reason);
+      const onParentAbort = () => {
+        localAbort.abort(req.signal.reason);
+      };
       if (req.signal.aborted) {
         localAbort.abort(req.signal.reason);
       } else {
@@ -137,7 +142,9 @@ export class CodexResponsesProvider implements LlmProvider {
           resp.body,
           req.maxResponseChars,
           req.onDelta,
-          () => localAbort.abort("max_response_chars"),
+          () => {
+            localAbort.abort("max_response_chars");
+          },
           "codex",
           { enforceProtocol: Boolean(req.toolChoice), hideText: req.hideText },
         );
@@ -151,10 +158,13 @@ export class CodexResponsesProvider implements LlmProvider {
           retriedTransport ||
           req.signal.aborted ||
           attempt >= 2
-        )
+        ) {
           throw error;
+        }
         retriedTransport = true;
-        if (unconfirmed) req.onUnconfirmedRetry?.();
+        if (unconfirmed) {
+          req.onUnconfirmedRetry?.();
+        }
         await new Promise((resolve) => setTimeout(resolve, 800 + Math.random() * 400));
       } finally {
         req.signal.removeEventListener("abort", onParentAbort);

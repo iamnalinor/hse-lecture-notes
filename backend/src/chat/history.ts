@@ -1,11 +1,4 @@
-import { sha256Hex } from "../crypto";
 import type { TrackedD1 } from "../db";
-import { buildSystemPrompt } from "./page-context";
-import {
-  type HistoryRow,
-  selectContextVersionStatement,
-  selectHistoryRowsStatement,
-} from "./thread-repo";
 import type {
   AgentReplayEnvelope,
   CodexInputItem,
@@ -15,39 +8,47 @@ import type {
   TurnContextSnapshot,
 } from "../types";
 
-export interface HistoryExchange {
+import { sha256Hex } from "../crypto";
+import { buildSystemPrompt } from "./page-context";
+import {
+  type HistoryRow,
+  selectContextVersionStatement,
+  selectHistoryRowsStatement,
+} from "./thread-repo";
+
+export type HistoryExchange = {
   logicalMessages: number;
   items: CodexInputItem[];
-}
-export interface HistoryWindow {
+};
+export type HistoryWindow = {
   items: CodexInputItem[];
   logicalMessages: number;
   serializedChars: number;
   limitReached: boolean;
   trimmed: boolean;
-}
-export interface PreparedTurnContext {
+};
+export type PreparedTurnContext = {
   snapshot: TurnContextSnapshot;
   history: HistoryWindow;
   expectedMaxSeq: number;
   expectedContextRevision: number;
   provenance: ReplayProvenance;
-}
+};
 type Limits = Pick<ServicePolicy, "maxHistoryChars">;
 /**
- * Rows read for the history. The window is bounded by its size alone (owner, 30.11.2026: no limit on
- * the number of messages); this only caps the query. Size runs out long before: every past question
- * carries its page context.
- */
+Rows read for the history. The window is bounded by its size alone (owner, 30.11.2026: no limit on
+the number of messages); this only caps the query. Size runs out long before: every past question
+carries its page context.
+*/
 const MAX_HISTORY_ROWS = 200;
-export type ReplayRoute = Pick<ReplayProvenance, "provider" | "model" | "effort">;
+export type ReplayRoute = Pick<ReplayProvenance, "effort" | "model" | "provider">;
 const PROMPT_VERSION = "chat-v8";
 export class ContextSizeError extends Error {
   constructor() {
     super("context_too_large");
   }
 }
-const message = (role: "user" | "assistant" | "developer", text: string): CodexInputItem => ({
+const message = (role: "assistant" | "developer" | "user", text: string): CodexInputItem => ({
   type: "message",
   role,
   content: [{ type: role === "assistant" ? "output_text" : "input_text", text }],
@@ -64,13 +65,15 @@ export function selectHistoryWindow(
   limits: Limits,
 ): HistoryWindow {
   const tail = snapshotItems(current);
-  if (JSON.stringify(tail).length > limits.maxHistoryChars) throw new ContextSizeError();
+  if (JSON.stringify(tail).length > limits.maxHistoryChars) {
+    throw new ContextSizeError();
+  }
   const totalMessages = 1 + exchanges.reduce((n, e) => n + e.logicalMessages, 0);
   const totalChars = JSON.stringify([...exchanges.flatMap((e) => e.items), ...tail]).length;
-  let chosen = [...exchanges];
+  const chosen = [...exchanges];
   let logicalMessages = totalMessages;
   let items = [...chosen.flatMap((e) => e.items), ...tail];
-  while (chosen.length && JSON.stringify(items).length > limits.maxHistoryChars) {
+  while (chosen.length > 0 && JSON.stringify(items).length > limits.maxHistoryChars) {
     logicalMessages -= chosen.shift()!.logicalMessages;
     items = [...chosen.flatMap((e) => e.items), ...tail];
   }
@@ -84,32 +87,33 @@ export function selectHistoryWindow(
 }
 
 /**
- * D1 rejects a row above 2,000,000 bytes. The replay envelope shares its row with the
- * visible answer, steps and prompt snapshot, so it gets half of that limit.
- */
+D1 rejects a row above 2,000,000 bytes. The replay envelope shares its row with the
+visible answer, steps and prompt snapshot, so it gets half of that limit.
+*/
 export const MAX_REPLAY_ENVELOPE_BYTES = 1_000_000;
 
 /**
- * Serializes the model-side continuation for storage. Returns null when it does not
- * fit the byte cap: the next turn then replays the visible text instead.
- */
-export function encodeEnvelope(envelope: AgentReplayEnvelope): string | null {
+Serializes the model-side continuation for storage. Returns null when it does not
+fit the byte cap: the next turn then replays the visible text instead.
+*/
+export function encodeEnvelope(envelope: AgentReplayEnvelope): null | string {
   const json = JSON.stringify(envelope);
   // Counted in UTF-8 bytes: Cyrillic is two bytes per character, so string length lies.
   return new TextEncoder().encode(json).length <= MAX_REPLAY_ENVELOPE_BYTES ? json : null;
 }
 
-function decodeSnapshot(raw: string | null): TurnContextSnapshot | null {
+function decodeSnapshot(raw: null | string): null | TurnContextSnapshot {
   try {
-    const s = JSON.parse(raw ?? "null") as TurnContextSnapshot | null;
+    const s = JSON.parse(raw ?? "null") as null | TurnContextSnapshot;
     if (
       s?.version !== 1 ||
       !Array.isArray(s.contextItems) ||
       (s.retrievalItems !== undefined && !Array.isArray(s.retrievalItems)) ||
       s.userItem?.type !== "message" ||
       s.userItem.role !== "user"
-    )
+    ) {
       return null;
+    }
     // The original snapshot format included a conversation-derived title in
     // the first line of developer context. Remove it on replay and retry.
     const first = s.contextItems[0];
@@ -129,30 +133,38 @@ function decodeSnapshot(raw: string | null): TurnContextSnapshot | null {
     return null;
   }
 }
-function decodeEnvelope(raw: string | null): AgentReplayEnvelope | null {
+function decodeEnvelope(raw: null | string): AgentReplayEnvelope | null {
   try {
     const e = JSON.parse(raw ?? "null") as AgentReplayEnvelope | null;
-    if (e?.version !== 1 || !e.complete || !e.provenance || !Array.isArray(e.items)) return null;
+    if (e?.version !== 1 || !e.complete || !e.provenance || !Array.isArray(e.items)) {
+      return null;
+    }
     const pending = new Set<string>();
     for (const item of e.items) {
       if (item.type === "function_call") {
-        if (!item.call_id || pending.has(item.call_id)) return null;
+        if (!item.call_id || pending.has(item.call_id)) {
+          return null;
+        }
         pending.add(item.call_id);
       } else if (item.type === "function_call_output") {
-        if (!pending.delete(item.call_id)) return null;
-      } else if (item.type !== "message" && item.type !== "reasoning") return null;
+        if (!pending.delete(item.call_id)) {
+          return null;
+        }
+      } else if (item.type !== "message" && item.type !== "reasoning") {
+        return null;
+      }
     }
-    return pending.size ? null : e;
+    return pending.size > 0 ? null : e;
   } catch {
     return null;
   }
 }
-function userText(text: string, quote: QuotePayload | null): string {
+function userText(text: string, quote: null | QuotePayload): string {
   return quote ? `Цитата (${quote.label}):\n${quote.tex}\n\nВопрос студента:\n${text}` : text;
 }
-export function decodeStoredQuote(raw: string | null): QuotePayload | null {
+export function decodeStoredQuote(raw: null | string): null | QuotePayload {
   try {
-    const quote = JSON.parse(raw ?? "null") as QuotePayload | null;
+    const quote = JSON.parse(raw ?? "null") as null | QuotePayload;
     return typeof quote?.tex === "string" && typeof quote.label === "string" ? quote : null;
   } catch {
     return null;
@@ -175,20 +187,20 @@ function legacySnapshot(row: HistoryRow): TurnContextSnapshot {
 export async function prepareTurnContext(
   db: TrackedD1,
   args: {
-    threadId: string | null;
-    retryAssistantMessageId?: string | null;
+    threadId: null | string;
+    retryAssistantMessageId?: null | string;
     course: string;
     docId: string;
     questionText: string;
-    quote: QuotePayload | null;
+    quote: null | QuotePayload;
     createdAt: number;
-    generatedTitle: string | null;
+    generatedTitle: null | string;
     route: ReplayRoute;
     limits: Limits;
   },
 ): Promise<PreparedTurnContext> {
   const threadId = args.threadId ?? "";
-  const [threadRes, rowsRes] = await db.batch<Record<string, unknown>>([
+  const [threadRes, rowsRes] = await db.batch([
     selectContextVersionStatement(db, threadId),
     selectHistoryRowsStatement(db, {
       threadId,
@@ -219,15 +231,18 @@ export async function prepareTurnContext(
       userItem: message("user", userText(args.questionText, args.quote)),
       currentDocOrder: context.currentDocOrder,
     };
-    if (context.outline) snapshot.contextItems.push(message("developer", context.outline));
+    if (context.outline) {
+      snapshot.contextItems.push(message("developer", context.outline));
+    }
     if (
       JSON.stringify(snapshotItems(snapshot)).length > args.limits.maxHistoryChars &&
       snapshot.contextItems.length > 1
-    )
+    ) {
       snapshot.contextItems.pop();
+    }
   }
   const chronological = rows.filter((r) => !retryUser || r.seq < retryUser.seq).reverse();
-  const pairs: Array<{ user: HistoryRow; assistant: HistoryRow; userItems: CodexInputItem[] }> = [];
+  const pairs: { user: HistoryRow; assistant: HistoryRow; userItems: CodexInputItem[] }[] = [];
   for (let i = 0; i < chronological.length - 1; i++) {
     const user = chronological[i]!,
       assistant = chronological[i + 1]!;
@@ -253,7 +268,9 @@ export async function prepareTurnContext(
   while (firstFitting > 0) {
     const pair = pairs[firstFitting - 1]!;
     budget -= JSON.stringify(pair.userItems).length + pair.assistant.content_tex.length;
-    if (budget < 0) break;
+    if (budget < 0) {
+      break;
+    }
     firstFitting--;
   }
   const fitting = pairs.slice(firstFitting);
@@ -261,7 +278,7 @@ export async function prepareTurnContext(
   // invalidates an old hash and falls back the entire exchange, never a lone item.
   async function build(picked: typeof pairs): Promise<HistoryExchange[]> {
     const exchanges: HistoryExchange[] = [];
-    let prefix: CodexInputItem[] = [];
+    const prefix: CodexInputItem[] = [];
     for (const { assistant, userItems } of picked) {
       const envelope =
         assistant.status === "done" ? decodeEnvelope(assistant.agent_items_json) : null;
@@ -274,7 +291,7 @@ export async function prepareTurnContext(
         p.promptVersion === PROMPT_VERSION &&
         p.toolsVersion === "tools-v4" &&
         p.inputPrefixHash === (await sha256Hex(JSON.stringify([...prefix, ...userItems])));
-      const outputs = compatible ? envelope!.items : [message("assistant", assistant.content_tex)];
+      const outputs = compatible ? envelope.items : [message("assistant", assistant.content_tex)];
       const items = [...userItems, ...outputs];
       exchanges.push({ logicalMessages: 2, items });
       prefix.push(...items);
@@ -288,7 +305,7 @@ export async function prepareTurnContext(
   let history = selectHistoryWindow(exchanges, snapshot, args.limits);
   const limitReached = history.limitReached || fitting.length !== pairs.length;
   // Dropping an earlier exchange changes opaque compatibility for the remaining ones.
-  while (history.trimmed && picked.length) {
+  while (history.trimmed && picked.length > 0) {
     const removed =
       (exchanges.reduce((n, e) => n + e.logicalMessages, 1) - history.logicalMessages) / 2;
     picked = picked.slice(Math.max(1, removed));

@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
+
 import defaults from "../../policy.json";
+import { persistRunTopic } from "../../src/chat/thread-repo";
 import { TrackedD1 } from "../../src/db";
 import { admitRunAtomic } from "../../src/quotas/admit";
 import { finalizeRunAtomic } from "../../src/quotas/finalize";
-import { persistRunTopic } from "../../src/chat/thread-repo";
 import { SqliteD1Shim } from "../support/d1";
 
 test("metadata is atomic with settlement and only winning done publishes changes", async () => {
@@ -20,7 +21,9 @@ test("metadata is atomic with settlement and only winning done publishes changes
     questionText: "q",
     quote: null,
   });
-  if (run.kind !== "admitted") throw Error(run.kind);
+  if (run.kind !== "admitted") {
+    throw new Error(run.kind);
+  }
   expect(await persistRunTopic(db, run.runId, "Title")).toBe(true);
   const input = {
     runId: run.runId,

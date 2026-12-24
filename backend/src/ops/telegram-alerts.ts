@@ -33,21 +33,25 @@ export async function sendOwnerAlert(
   nowMs = Date.now(),
   fetchImpl: FetchLike = fetch,
 ): Promise<boolean> {
-  if (!env.TELEGRAM_BOT_TOKEN || !env.OWNER_TELEGRAM_ID) return false;
+  if (!env.TELEGRAM_BOT_TOKEN || !env.OWNER_TELEGRAM_ID) {
+    return false;
+  }
 
   const { key, cutoff, marker } = deliveryWindow(alert, nowMs);
   const sentPath = `$.${key}`;
   const leasePath = `$.${key}Lease`;
   const leaseUntil = nowMs + DELIVERY_LEASE_MS;
   const claim = await claimAlertLease(db, {
-    leaseKey: key + "Lease",
+    leaseKey: `${key}Lease`,
     leasePath,
     leaseUntil,
     sentPath,
     cutoff,
     nowMs,
   });
-  if (claim.meta.changes !== 1) return false;
+  if (claim.meta.changes !== 1) {
+    return false;
+  }
   const delivered = await hasDelivered(env, { alert, message, fetchImpl });
   if (delivered) {
     await markAlertSent(db, { leasePath, leaseUntil, sentPath, marker, nowMs });

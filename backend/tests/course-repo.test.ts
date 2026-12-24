@@ -40,8 +40,8 @@ function seed(): SqliteD1Shim {
 
 const scope = (
   course: string,
-  docKind: string | null = null,
-  blockKind: string | null = null,
+  docKind: null | string = null,
+  blockKind: null | string = null,
 ): BlockScope => ({ course, docKind, blockKind });
 
 const ids = ["matan1", "matan2", "matan3", "matan5", "matan6", "algebra1", "missing", "matan1"];
@@ -60,7 +60,7 @@ test("vectorized blocks are looked up by id, not by scanning the course", async 
   const db = new TrackedD1(explaining as unknown as D1Database);
   await findVectorizedBlocksByIds(db, ids, scope("matan", "lecture", "theorem"));
   expect(plan.some((detail) => detail.includes("sqlite_autoindex_course_blocks_1"))).toBe(true);
-  expect(plan.some((detail) => /idx_course_blocks_/u.test(detail))).toBe(false);
+  expect(plan.some((detail) => detail.includes("idx_course_blocks_"))).toBe(false);
 });
 
 test("the id lookup keeps the course, document and block filters", async () => {

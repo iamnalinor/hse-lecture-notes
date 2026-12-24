@@ -53,10 +53,12 @@ async function verifyChain(
   cursor: Cursor,
 ) {
   const { previousPart, token } = cursor;
-  if (previousPart === null) return "verified";
+  if (previousPart === null) {
+    return "verified";
+  }
   const { id, verify_key: verifyKey } = candidate;
   const snapshot = { id, token, previousPart, verifyKey };
-  let key: string | null = previousPart;
+  let key: null | string = previousPart;
   while (key !== null && stats.partsRechecked < MAX_RECHECKS) {
     const link = await readVerifiedLink(storage, key);
     stats.partsRechecked++;
@@ -66,7 +68,9 @@ async function verifyChain(
     }
     key = key === previousPart && verifyKey !== null ? verifyKey : link;
   }
-  if (key === null) return "verified";
+  if (key === null) {
+    return "verified";
+  }
   const advanced = await checkpointVerification(db, snapshot, key);
   stats.verificationPending = advanced > 0;
   return "pending";
@@ -80,7 +84,9 @@ async function commitPage(batch: Batch, candidate: ThreadCandidate, cursor: Curs
   }
   if (page.complete && candidate.last_part_key !== null) {
     const state = await verifyChain(batch, candidate, cursor);
-    if (state !== "verified") return state;
+    if (state !== "verified") {
+      return state;
+    }
   }
   const {
     verify_key: _verify,
@@ -140,7 +146,9 @@ async function archiveThread(batch: Batch, candidate: ThreadCandidate): Promise<
   };
   while (stats.archivesWritten < MAX_THREAD_PAGES) {
     const next = await commitPage(batch, candidate, cursor);
-    if (typeof next === "string") return;
+    if (typeof next === "string") {
+      return;
+    }
     if (next === null) {
       stats.threadsSkippedRace++;
       return;

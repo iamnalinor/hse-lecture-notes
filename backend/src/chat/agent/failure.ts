@@ -1,16 +1,17 @@
+import type { AgentLoopParams, TurnState } from "./state";
+
+import { classifyError } from "../../http/public-error";
 import { CodexAuthError } from "../../llm/codex-auth";
 import { LlmUpstreamError } from "../../llm/responses-stream";
 import { ProxyConnectError, ResponseEofError } from "../../llm/socks5-fetch";
 import { logEvent } from "../../logger";
 import { estimateUncertainRoundCostMicros } from "../../pricing";
-import { classifyError } from "../../http/public-error";
-import type { AgentLoopParams, TurnState } from "./state";
 
 /**
- * Records an exception that ended the turn: charges an estimate for a request whose outcome is
- * unknown, picks the error code, and decides whether the partial answer is kept (`incomplete`)
- * or the run failed (`error`).
- */
+Records an exception that ended the turn: charges an estimate for a request whose outcome is
+unknown, picks the error code, and decides whether the partial answer is kept (`incomplete`)
+or the run failed (`error`).
+*/
 export function recordTurnFailure(
   p: AgentLoopParams,
   s: TurnState,
@@ -24,12 +25,13 @@ export function recordTurnFailure(
     !(error instanceof CodexAuthError) &&
     !(error instanceof LlmUpstreamError && error.status < 500);
   s.uncertain ||= unknownRequest;
-  if (unknownRequest)
+  if (unknownRequest) {
     s.cost += estimateUncertainRoundCostMicros(
       p.route,
       s.estimatedPromptChars,
       s.text.length - s.roundStartChars,
     );
+  }
   const upstream = error instanceof LlmUpstreamError ? error : null;
   s.errorCode =
     error instanceof CodexAuthError
@@ -38,7 +40,7 @@ export function recordTurnFailure(
         ? "upstream_eof"
         : classifyError(error).code;
   s.errorDetail = upstream ? `HTTP ${upstream.status}` : null;
-  if (!runSignal.aborted)
+  if (!runSignal.aborted) {
     logEvent("error", "agent_run_exception", {
       runId: p.runId,
       threadId: p.threadId,
@@ -47,5 +49,6 @@ export function recordTurnFailure(
       upstream: upstream?.diagnostics,
       detail: classifyError(error).detail,
     });
+  }
   s.finalStatus = s.text.trim() ? "incomplete" : "error";
 }

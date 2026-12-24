@@ -1,3 +1,8 @@
+import type { TrackedD1 } from "../db";
+import type { AssignedTier, BucketModel, QuotaBucket, ServicePolicy, Tier } from "../types";
+import type { AdmitRunParams, AdmitRunResult, IdentityAxes, QuotaEvaluation } from "./types";
+
+import { decodeStoredQuote, type PreparedTurnContext, prepareTurnContext } from "../chat/history";
 import {
   createThreadStatement,
   insertAssistantPlaceholderStatement,
@@ -11,77 +16,79 @@ import {
   threadBelongsTo,
   threadContextGuard,
   threadOwnerGuard,
-  touchThreadForRunStatement,
   type ThreadRow,
+  touchThreadForRunStatement,
 } from "../chat/thread-repo";
-import { decodeStoredQuote, prepareTurnContext, type PreparedTurnContext } from "../chat/history";
 import { displayThreadTitle } from "../chat/thread-title";
 import { randomToken } from "../crypto";
-import type { TrackedD1 } from "../db";
 import { llmProviderIdentity } from "../llm/provider";
-import { resolveModelRoute, type ModelRoute } from "../pricing";
-import type { AssignedTier, BucketModel, QuotaBucket, ServicePolicy, Tier } from "../types";
+import { type ModelRoute, resolveModelRoute } from "../pricing";
 import { reportAdmissionAlerts } from "./alerts";
 import { addReserveStatement, budgetLimits } from "./budget-repo";
 import { evaluateQuotasAndBudgets } from "./evaluate";
 import { sweepExpiredRuns } from "./finalize";
 import { dailyLimit, isGuestAxes } from "./policy";
 import { DAY_MS, hourBucketTs, WEEK_MS } from "./time";
-import type { AdmitRunParams, AdmitRunResult, IdentityAxes, QuotaEvaluation } from "./types";
 import {
+  type AdmissionRefusal,
   admissionRefusalStatement,
+  type CountColumn,
   findRunByClientRequest,
   identityQuotaGuard,
-  insertRunStatement,
-  type AdmissionRefusal,
-  type CountColumn,
   type IdentityValue,
+  insertRunStatement,
 } from "./usage-repo";
 
 /** What one admission attempt resolves to; `reevaluate` makes the caller start over on fresh state. */
 type Outcome = AdmitRunResult | { kind: "reevaluate" };
 
 /** A step either yields a value for the next step or ends the attempt with an outcome. */
-type Step<T> = { value: T } | { stop: Outcome };
+type Step<T> = { stop: Outcome } | { value: T };
 
-interface Owner {
+type Owner = {
   isGuest: boolean;
   browserId: string;
-  telegramId: number | null;
-}
+  telegramId: null | number;
+};
 
-interface ThreadState {
+type ThreadState = {
   threadId: string;
   creatingThread: boolean;
   nextSeq: number;
   contextLimited: boolean;
   contextRevision: number;
-  generatedTitle: string | null;
+  generatedTitle: null | string;
   threadTitle: string;
-}
+};
 
 type Question = Pick<AdmitRunParams, "course" | "docId" | "questionText" | "quote">;
 
-interface QuestionPlan {
+type QuestionPlan = {
   question: Question;
   questionCreatedAt: number;
   userMessageId: string;
   assistantMessageId: string;
   /** Set when the run re-answers the latest exchange instead of adding a new one. */
-  retryAssistantSeq: number | null;
-}
+  retryAssistantSeq: null | number;
+};
 
-interface RoutedContext {
+type RoutedContext = {
   evalRes: QuotaEvaluation;
   preparedContext: PreparedTurnContext;
   contextLimited: boolean;
-}
+};
 
 function configuredRoute(policy: ServicePolicy, tier: Tier, bucket: QuotaBucket): BucketModel {
-  if (bucket === "high") return policy.routes?.high?.[tier as AssignedTier] ?? policy.buckets.high;
-  if (bucket === "low") return policy.routes?.low?.[tier] ?? policy.buckets.low;
+  if (bucket === "high") {
+    return policy.routes?.high?.[tier as AssignedTier] ?? policy.buckets.high;
+  }
+  if (bucket === "low") {
+    return policy.routes?.low?.[tier] ?? policy.buckets.low;
+  }
   const priority = policy.priorityBuckets?.find(({ id }) => id === bucket);
-  if (!priority) throw new Error("Configured quota bucket is unavailable");
+  if (!priority) {
+    throw new Error("Configured quota bucket is unavailable");
+  }
   return priority;
 }
 
@@ -95,7 +102,9 @@ export async function admitRunAtomic(
   // Re-evaluation returns its precise block or chooses the next available bucket.
   for (let attempt = 0; attempt < 3; attempt++) {
     const result = await tryAdmitRun(db, policy, params, validateNewRequest);
-    if (result.kind !== "reevaluate") return result;
+    if (result.kind !== "reevaluate") {
+      return result;
+    }
   }
   return {
     kind: "conflict",
@@ -119,7 +128,9 @@ async function tryAdmitRun(
 
   // 1. Check idempotency across both current owner_key and guest br:<browserId> (survives login!)
   const replay = await replayDuplicate(db, params, owner, ownerKey);
-  if (replay) return replay;
+  if (replay) {
+    return replay;
+  }
 
   // Existing requests survive changes to current source and policy.
   await validateNewRequest?.();
@@ -135,7 +146,9 @@ async function tryAdmitRun(
 
   // 4. Verify existing thread ownership or prepare new thread
   const threadStep = await loadThreadState(db, params, owner);
-  if ("stop" in threadStep) return threadStep.stop;
+  if ("stop" in threadStep) {
+    return threadStep.stop;
+  }
   const thread = threadStep.value;
 
   // 5. Route by quota; a long thread can only use the low bucket
@@ -163,7 +176,9 @@ async function tryAdmitRun(
 
   // 6. The question: the new one, or the latest exchange when retrying
   const questionStep = await resolveQuestion(db, params, thread, nowMs);
-  if ("stop" in questionStep) return questionStep.stop;
+  if ("stop" in questionStep) {
+    return questionStep.stop;
+  }
   const questionPlan = questionStep.value;
 
   // 7. Build the prompt context; hitting the history limit re-routes to the low bucket
@@ -176,7 +191,9 @@ async function tryAdmitRun(
     possibleLow,
     evaluateLow,
   );
-  if ("stop" in routedStep) return routedStep.stop;
+  if ("stop" in routedStep) {
+    return routedStep.stop;
+  }
   const { preparedContext, contextLimited } = routedStep.value;
   evalRes = routedStep.value.evalRes;
 
@@ -197,7 +214,9 @@ async function tryAdmitRun(
     preparedContext,
     contextLimited,
   });
-  if (refusal) return refusal;
+  if (refusal) {
+    return refusal;
+  }
 
   return {
     kind: "admitted",
@@ -230,7 +249,7 @@ async function replayDuplicate(
   params: AdmitRunParams,
   owner: Owner,
   ownerKey: string,
-): Promise<Outcome | null> {
+): Promise<null | Outcome> {
   const run = await findRunByClientRequest(
     db,
     owner.isGuest,
@@ -238,7 +257,9 @@ async function replayDuplicate(
     owner.browserId,
     params.clientRequestId,
   );
-  if (!run) return null;
+  if (!run) {
+    return null;
+  }
 
   // Verify current caller actually owns the duplicate's thread
   const thread = await readThread(db, run.thread_id);
@@ -281,7 +302,7 @@ async function loadThreadState(
     };
   }
 
-  const [threadRes, seqRes] = await db.batch<Record<string, unknown>>([
+  const [threadRes, seqRes] = await db.batch([
     selectThreadStatement(db, params.threadId),
     selectMaxSeqStatement(db, params.threadId),
   ]);
@@ -320,7 +341,9 @@ async function resolveQuestion(
     assistantMessageId: `msg_${randomToken(12)}`,
     retryAssistantSeq: null,
   };
-  if (!params.retryAssistantMessageId) return { value: plan };
+  if (!params.retryAssistantMessageId) {
+    return { value: plan };
+  }
 
   const target = await readRetryTarget(db, thread.threadId, params.retryAssistantMessageId);
   if (!target || target.seq !== thread.nextSeq - 1) {
@@ -388,13 +411,19 @@ async function routeWithContext(
   let evalRes = initial;
   let contextLimited = thread.contextLimited;
   let preparedContext = await prepare(evalRes.bucket);
-  if (isStaleContext(thread, preparedContext)) return { stop: { kind: "reevaluate" } };
+  if (isStaleContext(thread, preparedContext)) {
+    return { stop: { kind: "reevaluate" } };
+  }
   if (!contextLimited && preparedContext.history.limitReached) {
     contextLimited = true;
     const candidateBucket = evalRes.bucket;
     evalRes = possibleLow ?? (await evaluateLow());
-    if (candidateBucket !== "low" && !evalRes.block) preparedContext = await prepare("low");
-    if (isStaleContext(thread, preparedContext)) return { stop: { kind: "reevaluate" } };
+    if (candidateBucket !== "low" && !evalRes.block) {
+      preparedContext = await prepare("low");
+    }
+    if (isStaleContext(thread, preparedContext)) {
+      return { stop: { kind: "reevaluate" } };
+    }
   }
   await reportAdmissionAlerts(params.env, db, policy, evalRes, nowMs);
   if (evalRes.block) {
@@ -408,14 +437,16 @@ function admissionIdentifiers(axes: IdentityAxes, owner: Owner): [CountColumn, I
   const identifiers: [CountColumn, IdentityValue][] = [["browser_id", axes.browserId]];
   if (owner.isGuest) {
     identifiers.push(["ip_address", axes.ipAddress]);
-    if (axes.fingerprint) identifiers.push(["fingerprint", axes.fingerprint]);
+    if (axes.fingerprint) {
+      identifiers.push(["fingerprint", axes.fingerprint]);
+    }
   } else {
     identifiers.push(["telegram_id", axes.telegramId!]);
   }
   return identifiers;
 }
 
-interface AdmissionWrite {
+type AdmissionWrite = {
   params: AdmitRunParams;
   owner: Owner;
   ownerKey: string;
@@ -427,18 +458,18 @@ interface AdmissionWrite {
   evalRes: QuotaEvaluation;
   preparedContext: PreparedTurnContext;
   contextLimited: boolean;
-}
+};
 
 /**
- * Writes the run, thread, messages and reservation in one batch. The run row gates every write:
- * a denied reservation cannot leave behind a thread, messages, or a partially reset retry.
- * Returns the outcome that ends the attempt when the run was not admitted, otherwise null.
- */
+Writes the run, thread, messages and reservation in one batch. The run row gates every write:
+a denied reservation cannot leave behind a thread, messages, or a partially reset retry.
+Returns the outcome that ends the attempt when the run was not admitted, otherwise null.
+*/
 async function writeAdmission(
   db: TrackedD1,
   policy: ServicePolicy,
   w: AdmissionWrite,
-): Promise<Outcome | null> {
+): Promise<null | Outcome> {
   const { params, owner, thread, questionPlan, evalRes, nowMs, runId } = w;
   const { threadId, creatingThread } = thread;
   const { retryAssistantSeq } = questionPlan;
@@ -574,19 +605,26 @@ async function writeAdmission(
       }),
     );
     const result = await db.batch<{ reason: AdmissionRefusal }>(insertStmts);
-    if (result[0]?.meta.changes === 1) return null;
+    if (result[0]?.meta.changes === 1) {
+      return null;
+    }
     const reason = result.at(-1)?.results[0]?.reason;
-    if (!reason) throw new Error("Budget reserve row missing");
+    if (!reason) {
+      throw new Error("Budget reserve row missing");
+    }
     return refusalOutcome(reason, evalRes);
-  } catch (err) {
-    return mapAdmissionError(err, evalRes);
+  } catch (error) {
+    return mapAdmissionError(error, evalRes);
   }
 }
 
 function refusalOutcome(reason: AdmissionRefusal, evalRes: QuotaEvaluation): Outcome {
-  if (reason === "thread_changed")
+  if (reason === "thread_changed") {
     return { kind: "not_found", message: "Thread ownership changed" };
-  if (reason === "reevaluate") return { kind: "reevaluate" };
+  }
+  if (reason === "reevaluate") {
+    return { kind: "reevaluate" };
+  }
   if (reason === "stale_retry") {
     return { kind: "conflict", message: "Only the latest assistant message can be retried" };
   }

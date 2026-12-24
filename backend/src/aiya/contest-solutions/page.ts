@@ -5,7 +5,6 @@ import {
   readHomeworkProblems,
   readHomeworkStatus,
 } from "../../../../web/src/domain/contest-solutions/homework-row";
-
 import {
   type Group,
   isHomeworkId,

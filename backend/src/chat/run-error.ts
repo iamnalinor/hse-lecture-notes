@@ -1,14 +1,14 @@
 import { PUBLIC_ERROR_MESSAGES } from "../http/public-error";
 
 /**
- * Public explanations use fixed strings; upstream payloads and internal exceptions stay private.
- * `detail` is a safe status such as `HTTP 429`. The retry button sits next to the message, so the
- * text names what failed and does not tell the user to try again.
- */
+Public explanations use fixed strings; upstream payloads and internal exceptions stay private.
+`detail` is a safe status such as `HTTP 429`. The retry button sits next to the message, so the
+text names what failed and does not tell the user to try again.
+*/
 export function runErrorMessage(
-  code: string | null,
+  code: null | string,
   hasText: boolean,
-  detail?: string | null,
+  detail?: null | string,
 ): string {
   const reasons: Record<string, string> = {
     run_timeout: "Истекло время ожидания ответа.",
@@ -30,7 +30,11 @@ export function runErrorMessage(
   const known = code !== null && code in reasons;
   const reason = known ? reasons[code]! : "Ответ не удалось завершить.";
   const parts = [detail ? reason.replace(/\.$/u, ` (${detail}).`) : reason];
-  if (hasText) parts.push("Полученный текст сохранен.");
-  if (known) parts.push(`Код: ${code}.`);
+  if (hasText) {
+    parts.push("Полученный текст сохранен.");
+  }
+  if (known) {
+    parts.push(`Код: ${code}.`);
+  }
   return parts.join(" ");
 }

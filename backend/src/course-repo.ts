@@ -1,13 +1,13 @@
 import type { TrackedD1 } from "./db";
 
 /**
- * SQL and row types of the course content tables the chat reads: `course_blocks` (with its FTS5
- * mirror `course_blocks_fts`), `course_documents` and `block_references`. The agent tools, quote
- * validation and the page context all go through here.
- */
+SQL and row types of the course content tables the chat reads: `course_blocks` (with its FTS5
+mirror `course_blocks_fts`), `course_documents` and `block_references`. The agent tools, quote
+validation and the page context all go through here.
+*/
 
 /** The columns the search tool reports for a block. */
-export interface SearchBlockRow {
+export type SearchBlockRow = {
   anchor_id: string;
   id: string;
   course: string;
@@ -17,9 +17,9 @@ export interface SearchBlockRow {
   block_kind: string;
   title: string;
   statement_tex: string;
-}
+};
 
-export interface BlockDetailRow {
+export type BlockDetailRow = {
   id: string;
   course: string;
   anchor_id: string;
@@ -27,62 +27,62 @@ export interface BlockDetailRow {
   doc_id: string;
   doc_order: number;
   block_kind: string;
-  section_id: string | null;
+  section_id: null | string;
   title: string;
   statement_tex: string;
   proof_tex: string;
-}
+};
 
-export interface BlockRefRow {
+export type BlockRefRow = {
   id: string;
-  course: string | null;
-  doc_id: string | null;
-  anchor_id: string | null;
-  title: string | null;
-  block_kind: string | null;
-}
+  course: null | string;
+  doc_id: null | string;
+  anchor_id: null | string;
+  title: null | string;
+  block_kind: null | string;
+};
 
 /** Incoming references shown for a block: the most cited of the blocks that cite it. */
 const MAX_INCOMING_REFS = 5;
 
-export interface DocumentOutlineRow {
+export type DocumentOutlineRow = {
   doc_kind: string;
   doc_id: string;
   order_index: number;
   title: string;
-  date: string | null;
-}
+  date: null | string;
+};
 
-export interface DocumentRow extends DocumentOutlineRow {
+export type DocumentRow = {
   outline_json: string;
   introduction: string;
-}
+} & DocumentOutlineRow;
 
-export interface DocumentBlockRow {
+export type DocumentBlockRow = {
   id: string;
   anchor_id: string;
   block_kind: string;
-  section_id: string | null;
+  section_id: null | string;
   title: string;
   statement_tex: string;
-}
+};
 
 /** A safety cap for one document's blocks; the longest document (a course theory) has about 300. */
 const MAX_DOCUMENT_BLOCKS = 600;
 
-export interface PreparationPageRow {
+export type PreparationPageRow = {
   course: string;
   doc_id: string;
   title: string;
-  date: string | null;
-}
+  date: null | string;
+};
 
 /** Optional filters shared by the full-text and vector searches; "all" and "" mean no course filter. */
-export interface BlockScope {
+export type BlockScope = {
   course: string;
-  docKind: string | null;
-  blockKind: string | null;
-}
+  docKind: null | string;
+  blockKind: null | string;
+};
 
 const SEARCH_COLUMNS =
   "id, anchor_id, course, doc_kind, doc_id, doc_order, block_kind, title, statement_tex";
@@ -97,7 +97,7 @@ export function findBlockByExactId(
   query: string,
   course: string,
   currentDocId: string,
-): Promise<SearchBlockRow | null> {
+): Promise<null | SearchBlockRow> {
   return db.first<SearchBlockRow>(
     db
       .prepare(
@@ -108,11 +108,11 @@ export function findBlockByExactId(
 }
 
 /**
- * FTS5 search with corrected BM25 column weights:
- * columns = (id, course, doc_kind, block_kind [all UNINDEXED], title, statement_tex, proof_tex, lemmas).
- * The returned function runs the prepared statement for a MATCH query, so the caller can retry
- * with a broader one.
- */
+FTS5 search with corrected BM25 column weights:
+columns = (id, course, doc_kind, block_kind [all UNINDEXED], title, statement_tex, proof_tex, lemmas).
+The returned function runs the prepared statement for a MATCH query, so the caller can retry
+with a broader one.
+*/
 export function prepareFtsSearch(
   db: TrackedD1,
   scope: BlockScope,
@@ -151,7 +151,7 @@ export async function findVectorizedBlocksByIds(
   db: TrackedD1,
   ids: string[],
   scope: BlockScope,
-): Promise<Array<SearchBlockRow & { content_hash: string }>> {
+): Promise<(SearchBlockRow & { content_hash: string })[]> {
   const placeholders = ids.map(() => "?").join(", ");
   const filters: string[] = [];
   const binds: unknown[] = [...ids];
@@ -185,16 +185,16 @@ export async function findVectorizedBlocksByIds(
 }
 
 /**
- * Resolves an anchor label (as written in the notes) to a block id. An unanchored block inherits
- * its section's anchor, so one anchor can name both: the block with content wins over the heading.
- */
+Resolves an anchor label (as written in the notes) to a block id. An unanchored block inherits
+its section's anchor, so one anchor can name both: the block with content wins over the heading.
+*/
 export async function findBlockIdByAnchor(
   db: TrackedD1,
   course: string,
   anchorId: string,
-  docId: string | null,
+  docId: null | string,
   currentDocId: string,
-): Promise<string | null> {
+): Promise<null | string> {
   const match = await db.first<{ id: string }>(
     db
       .prepare(`SELECT id FROM course_blocks
@@ -215,7 +215,7 @@ export async function readBlockWithRefs(
   incoming: BlockRefRow[];
   incomingTotal: number;
 }> {
-  const [blockRes, outRes, inRes, totalRes] = await db.batch<Record<string, unknown>>([
+  const [blockRes, outRes, inRes, totalRes] = await db.batch([
     db
       .prepare(
         `SELECT id, anchor_id, course, doc_kind, doc_id, doc_order, block_kind, section_id, title, statement_tex, proof_tex
@@ -248,7 +248,7 @@ export async function readBlockWithRefs(
     block: blockRes?.results[0] as BlockDetailRow | undefined,
     outgoing: (outRes?.results ?? []) as unknown as BlockRefRow[],
     incoming: (inRes?.results ?? []) as unknown as BlockRefRow[],
-    incomingTotal: Number((totalRes?.results[0] as { n?: number } | undefined)?.n ?? 0),
+    incomingTotal: Number((totalRes?.results[0] as undefined | { n?: number })?.n ?? 0),
   };
 }
 
@@ -279,7 +279,7 @@ export async function listDocumentBlocks(
   db: TrackedD1,
   course: string,
   docId: string,
-  section: { id: string; sectionIds: string[] } | null,
+  section: null | { id: string; sectionIds: string[] },
 ): Promise<DocumentBlockRow[]> {
   const blocks = section
     ? await db.all<DocumentBlockRow>(

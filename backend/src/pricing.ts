@@ -1,25 +1,26 @@
 import type { BucketModel, RoundTokenUsage } from "./types";
 
 /**
- * Rates expressed in microdollars per 1,000,000 tokens
- * (equivalently: microdollars per 1M tokens / 1_000_000 * tokens).
- * Using integer microdollars per 1M tokens avoids float precision loss:
- *   $1.00 / 1M  = 1_000_000 micros / 1M
- *   $0.125 / 1M = 125_000 micros / 1M
- */
-export interface ModelPricing {
+Rates expressed in microdollars per 1,000,000 tokens
+(equivalently: microdollars per 1M tokens / 1_000_000 * tokens).
+Using integer microdollars per 1M tokens avoids float precision loss:
+  $1.00 / 1M  = 1_000_000 micros / 1M
+  $0.125 / 1M = 125_000 micros / 1M
+*/
+export type ModelPricing = {
   inputMicrosPer1M: number;
   cachedInputMicrosPer1M: number;
   cacheWriteMicrosPer1M: number;
   outputMicrosPer1M: number;
   minUncertainRoundMicros: number;
-}
+};
 
-export interface ModelRoute extends ModelPricing, Pick<BucketModel, "pricing" | "connection"> {
+export type ModelRoute = {
   model: string;
   effort: string;
   pricing_version: number;
-}
+} & ModelPricing &
+  Pick<BucketModel, "connection" | "pricing">;
 
 // Keep published versions so a run can settle at the rates selected at admission.
 const pricingVersions: Readonly<Record<number, Readonly<Record<string, ModelPricing>>>> = {
@@ -29,14 +30,14 @@ const pricingVersions: Readonly<Record<number, Readonly<Record<string, ModelPric
       cachedInputMicrosPer1M: 50_000,
       cacheWriteMicrosPer1M: 1_250_000,
       outputMicrosPer1M: 5_000_000,
-      minUncertainRoundMicros: 5_000,
+      minUncertainRoundMicros: 5000,
     },
     "gpt-6-luna": {
       inputMicrosPer1M: 100_000,
       cachedInputMicrosPer1M: 10_000,
       cacheWriteMicrosPer1M: 125_000,
       outputMicrosPer1M: 500_000,
-      minUncertainRoundMicros: 1_000,
+      minUncertainRoundMicros: 1000,
     },
   },
 };
@@ -44,7 +45,9 @@ const pricingVersions: Readonly<Record<number, Readonly<Record<string, ModelPric
 export function modelPricing(model: string, version: number): ModelPricing {
   const prices = pricingVersions[version];
   const rates = prices && Object.hasOwn(prices, model) ? prices[model] : undefined;
-  if (!rates) throw new Error(`Missing pricing version ${version} for ${model}`);
+  if (!rates) {
+    throw new Error(`Missing pricing version ${version} for ${model}`);
+  }
   return rates;
 }
 
@@ -78,9 +81,9 @@ export function computeRoundCostMicros(rates: ModelPricing, usage: RoundTokenUsa
 }
 
 /**
- * Conservative cost estimate used when an upstream stream breaks before `response.completed`
- * (`is_cost_uncertain = 1`), so aborted rounds still count against budgets.
- */
+Conservative cost estimate used when an upstream stream breaks before `response.completed`
+(`is_cost_uncertain = 1`), so aborted rounds still count against budgets.
+*/
 export function estimateUncertainRoundCostMicros(
   rates: ModelPricing,
   estimatedPromptChars: number,

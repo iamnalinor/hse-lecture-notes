@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, setSystemTime, test } from "bun:
 
 import type { CaptchaAllowanceJwtPayload, Env, SessionJwtPayload } from "../../src/types";
 
+import { verifyCaptchaAllowance } from "../../src/allowance/captcha";
 import {
   ALLOWANCE_COOKIE_NAME,
   ALLOWANCE_COOKIE_PATH,
@@ -14,7 +15,6 @@ import {
   type AllowanceResult,
   handleAllowance,
 } from "../../src/allowance/route";
-import { verifyCaptchaAllowance } from "../../src/allowance/captcha";
 import {
   resolveBrowserToken,
   type TurnstileVerifyResult,

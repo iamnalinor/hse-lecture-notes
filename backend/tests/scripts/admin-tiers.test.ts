@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { assignmentSql, parseTelegramIds, rosterSql } from "../../scripts/admin-tiers";
 import { SqliteD1Shim } from "../support/d1";
 
@@ -36,8 +37,9 @@ test("invalid IDs and tier names are rejected before executing SQL", () => {
     "1.5",
     "9007199254740992",
     "1); DELETE FROM telegram_account_tiers;",
-  ])
+  ]) {
     expect(() => assignmentSql(id, "student", 1)).toThrow();
+  }
   expect(() => assignmentSql("42", "admin", 1)).toThrow();
   expect(() => parseTelegramIds("42,invalid")).toThrow();
   expect(parseTelegramIds("42, 43;42\n44")).toEqual([42, 43, 44]);

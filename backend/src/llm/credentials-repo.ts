@@ -2,15 +2,15 @@ import type { TrackedD1 } from "../db";
 
 /** SQL of `codex_credentials`: the single row with the encrypted OAuth pair and its refresh lease. */
 
-export interface CodexCredentialsRow {
+export type CodexCredentialsRow = {
   id: number;
   version: number;
   encrypted_payload: string;
   status: string;
-  lease_owner: string | null;
+  lease_owner: null | string;
   lease_until: number;
   updated_at: number;
-}
+};
 
 export function readCredentialsRow(db: TrackedD1): Promise<CodexCredentialsRow | null> {
   return db.first<CodexCredentialsRow>(db.prepare("SELECT * FROM codex_credentials WHERE id = 1"));

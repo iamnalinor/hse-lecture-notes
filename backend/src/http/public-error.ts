@@ -24,7 +24,7 @@ export const RATE_LIMITED_MESSAGE = "Слишком много запросов 
 
 const text = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 /** Cloudflare's own storage messages hold no user data; cut them short all the same. */
-const short = (s: string): string => s.replace(/\s+/gu, " ").trim().slice(0, 200);
+const short = (s: string): string => s.replaceAll(/\s+/gu, " ").trim().slice(0, 200);
 
 /**
 Maps an exception to a public error. Platform failures (D1 limits, Vectorize, the model's HTTP status)

@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
+
+import type { Env } from "../../../src/types";
+
 import { AgentToolRunner } from "../../../src/chat/tools/runner";
 import { TrackedD1 } from "../../../src/db";
-import type { Env } from "../../../src/types";
 import { SqliteD1Shim } from "../../support/d1";
 
 const LIMIT = 12_000;
@@ -9,7 +11,7 @@ type Block = { anchor: string; section: string; text: string };
 
 async function setup(
   blocks: Block[],
-  outline: Array<{ id: string; title: string; level: number }>,
+  outline: { id: string; title: string; level: number }[],
   total = 60_000,
 ) {
   const shim = new SqliteD1Shim();
@@ -68,7 +70,9 @@ test("a long document comes as its table of contents: every block listed, nothin
   expect(toc.how_to_read).toContain("section_id");
   expect(toc.how_to_read).toContain("/algebra/11_lec#");
   expect(toc.sections.map((s: { id: string }) => s.id)).toEqual(["sec:a", "sec:b"]);
-  for (let i = 0; i < 55; i++) expect(output).toContain(`thm:lec11:t${i}`);
+  for (let i = 0; i < 55; i++) {
+    expect(output).toContain(`thm:lec11:t${i}`);
+  }
 });
 
 test("a short document comes whole, past the old 30-block cap", async () => {
@@ -89,7 +93,9 @@ test("a section too long for one result gives whole blocks and names the rest", 
   expect(shown.length).toBeGreaterThan(0);
   expect(omitted.length).toBeGreaterThan(0);
   expect([...shown, ...omitted]).toEqual(Array.from({ length: 20 }, (_, i) => `thm:lec11:t${i}`));
-  for (const b of section.blocks) expect(b.statement_tex.endsWith("x")).toBe(true);
+  for (const b of section.blocks) {
+    expect(b.statement_tex.endsWith("x")).toBe(true);
+  }
 });
 
 test("a huge section stays within the result: names while they fit, then only a count", async () => {
