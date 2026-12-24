@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -16,6 +16,8 @@ import { Component } from "#web/features/lecture/page.tsx";
 
 const WEEK_ID = "03_sep16_permutations_determinant";
 
+const NEXT_ID = "04_sep23_determinant_properties";
+
 const open = (entry: string, synced: SyncedPart[] = []) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   client.setQueryData(catalogQuery.queryKey, {
@@ -27,6 +29,13 @@ const open = (entry: string, synced: SyncedPart[] = []) => {
           synced,
           title: "Перестановки",
           weekId: WEEK_ID,
+        },
+        {
+          date: "2026-09-23",
+          lecture: 4,
+          synced: [],
+          title: "Определитель",
+          weekId: NEXT_ID,
         },
       ],
     },
@@ -101,11 +110,38 @@ describe("lecture page addresses", () => {
     expect(screen.queryByText(/Сверено с лекцией/)).toBeNull();
   });
 
-  it("keeps each header separator with the item after it", async () => {
+  it("says the date under the title, not in the row above it", async () => {
     open(`/algebra/${WEEK_ID}`);
     await screen.findByText("Текст лекции");
-    const row = screen.getByRole("navigation", { name: "Лекции курса" }).querySelector("p");
-    expect(row?.textContent).toBe("Алгебра /\u{A0}Лекция 3 ·\u{A0}16 сентября 2026");
+    const row = screen.getByRole("navigation", { name: "Лекции курса" });
+    expect(row).toHaveTextContent("Лекция 3");
+    expect(row).not.toHaveTextContent("2026");
+    expect(screen.getByRole("link", { name: /^Алгебра/u })).toHaveAttribute("href", "/algebra/");
+    expect(screen.getByText("16 сентября 2026")).toBeInTheDocument();
+    expect(screen.queryByText(/мин чтения/u)).toBeNull();
+  });
+
+  it("opens the next lecture on the right arrow", async () => {
+    const router = open(`/algebra/${WEEK_ID}`);
+    await screen.findByText("Текст лекции");
+    fireEvent.keyDown(document.body, { key: "ArrowLeft" });
+    fireEvent.keyDown(document.body, { altKey: true, key: "ArrowRight" });
+    expect(router.state.navigation.state).toBe("idle");
+    expect(router.state.location.pathname).toBe(`/algebra/${WEEK_ID}`);
+    fireEvent.keyDown(document.body, { key: "ArrowRight" });
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(`/algebra/${NEXT_ID}/`);
+    });
+  });
+
+  it("leaves the arrows to a text field", async () => {
+    const router = open(`/algebra/${WEEK_ID}`);
+    await screen.findByText("Текст лекции");
+    const field = document.createElement("input");
+    document.body.append(field);
+    fireEvent.keyDown(field, { key: "ArrowRight" });
+    field.remove();
+    expect(router.state.location.pathname).toBe(`/algebra/${WEEK_ID}`);
   });
 
   it("answers 404 for a lecture number the course does not have", async () => {

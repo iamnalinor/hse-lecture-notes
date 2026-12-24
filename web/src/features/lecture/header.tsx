@@ -14,17 +14,16 @@ type Props = {
   readonly entry: LectureEntry;
   readonly info: CourseInfo;
   readonly meta: DocMeta;
-  /** Rough reading time of the whole lecture. */
-  readonly minutes: number;
   readonly next: LectureEntry | undefined;
   readonly prev: LectureEntry | undefined;
 };
 
 /**
-The lecture number is said once, in the switcher row: course / lecture · date on the left,
-steps to the neighbours on the right. The title follows, then reading time and the PDF.
+The lecture number is said once, in the switcher row: back and course / lecture on the left,
+steps to the neighbours on the right. The title follows, then the date and the PDF.
+The reading time is said in the table of contents.
 */
-export const LectureHeader = ({ entry, info, meta, minutes, next, prev }: Props) => (
+export const LectureHeader = ({ entry, info, meta, next, prev }: Props) => (
   <header>
     <nav
       aria-label="Лекции курса"
@@ -32,8 +31,8 @@ export const LectureHeader = ({ entry, info, meta, minutes, next, prev }: Props)
     >
       <DocumentByline
         current={`Лекция ${meta.lecture}`}
-        date={meta.dateRu}
-        parentName={info.short}
+        parentName={info.name}
+        parentShort={info.short}
         parentTo={paths.course(info.id)}
       />
       <span className="flex shrink-0 overflow-hidden rounded-lg border border-rule bg-card">
@@ -47,7 +46,7 @@ export const LectureHeader = ({ entry, info, meta, minutes, next, prev }: Props)
     </h1>
     <div className="flex items-center gap-4 text-footnote text-muted">
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1">
-        <span>~{minutes} мин чтения</span>
+        <span>{meta.dateRu}</span>
         <SyncedLine entry={entry} />
       </div>
       <span className="shrink-0">
@@ -93,6 +92,7 @@ function Step({
   const label = `${dir === "prev" ? "Предыдущая" : "Следующая"}: лекция ${String(lecture.lecture)}, ${lecture.title}`;
   return (
     <Link
+      aria-keyshortcuts={dir === "prev" ? "ArrowLeft" : "ArrowRight"}
       aria-label={label}
       className={`${STEP} text-ink hover:bg-wash`}
       state={NO_DOCUMENT_BACK}

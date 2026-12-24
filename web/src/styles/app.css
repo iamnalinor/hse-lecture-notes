@@ -33,6 +33,7 @@ main :where([id]) {
   scroll-margin-block-start: calc(var(--top-bar-height) + 1rem);
 }
 .ai-toc {
+  max-width: 17rem;
   top: var(--top-bar-height);
   max-height: calc(100dvh - var(--top-bar-height) - 1.25rem);
   padding-bottom: 0.5rem;

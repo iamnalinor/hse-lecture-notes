@@ -26,7 +26,7 @@ export const Component = () => {
 
   return (
     <div className="mx-auto max-w-page px-4 sm:px-8">
-      <section className="border-b border-rule py-10 lg:pt-14">
+      <section className="pt-10 pb-3 lg:pt-14">
         <h1 className="mt-2.5 mb-3.5 text-large leading-none font-bold tracking-tight sm:text-display">
           {info.name}
         </h1>

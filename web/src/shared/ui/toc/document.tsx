@@ -12,7 +12,7 @@ type Props = {
   readonly caption?: string | undefined;
   /** Show the «Прочитано N%» progress bar even without a reading-time estimate. */
   readonly hasProgress?: boolean;
-  /** Rough reading time of the whole document; shows «~N мин осталось» beside the percentage. */
+  /** Rough reading time of the whole document; shows «осталось примерно N мин» beside the percentage. */
   readonly minutes?: number | undefined;
   /** Called after a tap on an item: the folded phone version closes itself. */
   readonly onNavigate?: () => void;
@@ -136,7 +136,7 @@ export const TocList = ({
             Прочитано {percent}%
             {minutes !== undefined &&
               percent < 100 &&
-              ` ·\u{A0}~${String(Math.max(1, Math.ceil(minutes * (1 - progress))))} мин осталось`}
+              `, осталось примерно ${String(Math.max(1, Math.ceil(minutes * (1 - progress))))}\u{A0}мин`}
             <div className="mt-2 h-0.75 overflow-hidden rounded-xs bg-rule">
               <div className="h-full bg-def" style={{ width: `${String(percent)}%` }} />
             </div>

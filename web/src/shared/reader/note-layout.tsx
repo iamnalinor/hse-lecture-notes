@@ -14,8 +14,7 @@ type Props = {
   readonly docId: string;
   /** Below the text (steps to the neighbouring lectures); it keeps its own bottom margin. */
   readonly footer?: ReactNode;
-  /** The header gets the reading time of the whole note. */
-  readonly header: (minutes: number) => ReactNode;
+  readonly header: ReactNode;
   readonly html: string;
   readonly meta: DocMeta;
 };
@@ -30,7 +29,7 @@ export const NoteLayout = ({ course, docId, footer, header, html, meta }: Props)
         <DocToc caption={caption} minutes={minutes} toc={meta.toc} />
       </div>
       <div className={footer === undefined ? "min-w-0 pb-20" : "min-w-0"}>
-        {header(minutes)}
+        {header}
         <FragmentView
           course={course}
           docId={docId}

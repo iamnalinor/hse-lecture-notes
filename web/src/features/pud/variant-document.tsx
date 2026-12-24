@@ -1,7 +1,5 @@
 import { useState } from "react";
 
-import type { TocItem } from "#web/domain/schemas.ts";
-
 import {
   formatWeight,
   modulesLabel,
@@ -10,8 +8,6 @@ import {
   type PudStage,
   stageFormulas,
 } from "#web/domain/pud.ts";
-import { DocToc } from "#web/shared/ui/toc/document.tsx";
-import { TocSheet } from "#web/shared/ui/toc/sheet.tsx";
 
 import {
   ContentSection,
@@ -25,17 +21,6 @@ import {
 
 const H2 = "mt-16 mb-5 scroll-mt-6 text-title2 font-bold tracking-tight text-ink";
 const H3 = "mt-10 mb-4 text-footnote font-semibold tracking-wide text-muted uppercase";
-
-const tocOf = (page: PudPage): TocItem[] => [
-  ...(page.grading.length > 0 ? [{ id: "grading", level: 1, text: "Оценка" }] : []),
-  ...(page.rules.length > 0 ? [{ id: "rules", level: 1, text: "Как сдавать" }] : []),
-  ...(page.sections.length > 0 ? [{ id: "content", level: 1, text: "Содержание" }] : []),
-  { id: "about", level: 1, text: "О курсе" },
-];
-
-export const DocumentAside = ({ page }: { readonly page: PudPage }) => (
-  <DocToc caption={page.title} toc={tocOf(page)} />
-);
 
 const Scenarios = ({ stage }: { readonly stage: PudStage }) => {
   const formulas = stageFormulas(stage);
@@ -158,6 +143,5 @@ export const DocumentBody = ({ page }: { readonly page: PudPage }) => (
       </p>
       <TeacherLinks page={page} />
     </section>
-    <TocSheet caption={page.title} toc={tocOf(page)} />
   </>
 );

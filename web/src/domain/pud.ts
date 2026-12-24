@@ -6,6 +6,8 @@ import { paths } from "./paths.ts";
 /** Course syllabi (ПУД): `content/pud/<id>.yaml` → `pud/index.json` and `pud/<id>.json` (`pipeline/notes_build/pud.py`). */
 
 export const PUD_TITLE = "Планы учебных дисциплин";
+/** The section in the header, where the full title does not fit. */
+export const PUD_SHORT = "ПУДы";
 export const PUD_SCOPE = "programs";
 export const PUD_DESCRIPTION =
   "Планы учебных дисциплин 1 курса ПИ ФКН: как считается оценка, элементы контроля и их веса, содержание курсов.";

@@ -1,14 +1,10 @@
 import type { ReactNode } from "react";
 
-import type { TocItem } from "#web/domain/schemas.ts";
-
 import { MODULES } from "#web/domain/curriculum.ts";
 import { formatWeight, type ModuleSpan, type PudFormula, type PudPage } from "#web/domain/pud.ts";
 import { plural } from "#web/domain/text.ts";
 import { TexMath } from "#web/shared/reader/tex-math.tsx";
 import { PlusMinusIcon } from "#web/shared/ui/icons.tsx";
-import { DocToc } from "#web/shared/ui/toc/document.tsx";
-import { TocSheet } from "#web/shared/ui/toc/sheet.tsx";
 
 export const credits = (n: number): string =>
   `${String(n)} ${plural(n, ["кредит", "кредита", "кредитов"])}`;
@@ -173,18 +169,3 @@ export const NoteList = ({ notes }: { readonly notes: readonly string[] }) =>
       ))}
     </ul>
   );
-
-const tocOf = (page: PudPage): TocItem[] => [
-  { id: "about", level: 1, text: "О курсе" },
-  ...(page.grading.length > 0 ? [{ id: "grading", level: 1, text: "Оценка" }] : []),
-  ...(page.rules.length > 0 ? [{ id: "rules", level: 1, text: "Как сдавать" }] : []),
-  ...(page.sections.length > 0 ? [{ id: "content", level: 1, text: "Содержание" }] : []),
-];
-
-export const PudAside = ({ page }: { readonly page: PudPage }) => (
-  <DocToc caption={page.title} toc={tocOf(page)} />
-);
-
-export const PudTocSheet = ({ page }: { readonly page: PudPage }) => (
-  <TocSheet caption={page.title} toc={tocOf(page)} />
-);

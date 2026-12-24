@@ -23,9 +23,9 @@ describe("DocsMenu", () => {
     );
   });
 
-  it("marks the syllabi as current on a syllabus page", () => {
+  it("names the syllabi on the button and marks them as current on a syllabus page", () => {
     renderWithApp(<DocsMenu />, { route: "/programs/algebra/" });
-    fireEvent.click(screen.getByRole("button", { name: "Документы" }));
+    fireEvent.click(screen.getByRole("button", { name: "ПУДы" }));
     expect(screen.getByRole("link", { name: /Планы учебных дисциплин/u })).toHaveAttribute(
       "aria-current",
       "page",

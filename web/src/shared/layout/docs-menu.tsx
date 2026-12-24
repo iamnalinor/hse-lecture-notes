@@ -2,7 +2,7 @@ import { useLocation } from "react-router";
 
 import { LEGAL_CRUMB, LEGAL_TITLE } from "#web/domain/legal.ts";
 import { paths } from "#web/domain/paths.ts";
-import { PUD_TITLE } from "#web/domain/pud.ts";
+import { PUD_SHORT, PUD_TITLE } from "#web/domain/pud.ts";
 
 import { NavMenu } from "./nav-menu.tsx";
 
@@ -29,7 +29,7 @@ export const DocsMenu = () => {
           to: paths.pudList(),
         },
       ]}
-      label={LEGAL_CRUMB}
+      label={isPud ? PUD_SHORT : LEGAL_CRUMB}
     />
   );
 };

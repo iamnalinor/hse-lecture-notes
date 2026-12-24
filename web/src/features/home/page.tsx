@@ -21,12 +21,7 @@ export const Component = () => {
   return (
     <div className="mx-auto max-w-page px-4 sm:px-8">
       <HomeHero />
-      <CoursesSection
-        lectures={catalog.lectures}
-        legalCount={catalog.legal.documents.length}
-        preps={catalog.preps}
-        today={today}
-      />
+      <CoursesSection lectures={catalog.lectures} preps={catalog.preps} today={today} />
       <section className="border-t border-rule py-16">
         <div className="mb-7">
           <SectionTitle>Недавние лекции</SectionTitle>

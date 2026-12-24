@@ -11,9 +11,9 @@ import { DocPage } from "#web/shared/ui/doc-page.tsx";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
 import { ArrowUpRightIcon } from "#web/shared/ui/icons.tsx";
 
-import { credits, ModuleChips, PudAside, PudTocSheet } from "./parts.tsx";
+import { credits, ModuleChips } from "./parts.tsx";
 import { ClassicBody } from "./variant-classic.tsx";
-import { DocumentAside, DocumentBody } from "./variant-document.tsx";
+import { DocumentBody } from "./variant-document.tsx";
 import { PlanBody } from "./variant-plan.tsx";
 import { SummaryBody } from "./variant-summary.tsx";
 import { useVariant, VariantSwitch } from "./variant-switch.tsx";
@@ -34,15 +34,6 @@ const BODIES = {
   d: ClassicBody,
   n: PlanBody,
 } as const;
-
-const isListed = (variant: string): boolean => variant === "n" || variant === "d";
-
-const asideOf = (variant: string, page: PudPage) => {
-  if (variant === "b") {
-    return <DocumentAside page={page} />;
-  }
-  return isListed(variant) ? <PudAside page={page} /> : undefined;
-};
 
 const Meta = ({ page }: { readonly page: PudPage }) => (
   <span className="flex flex-wrap gap-x-4 gap-y-1">
@@ -87,22 +78,19 @@ export const Component = () => {
     <DocPage
       actions={
         <a className={BUTTON_SECONDARY} href={page.card} rel="noreferrer" target="_blank">
+          На страницу курса
           <ArrowUpRightIcon size={16} />
-          <span>
-            <span className="max-sm:sr-only">Карточка курса на </span>hse.ru
-          </span>
         </a>
       }
-      aside={asideOf(variant, page)}
       course="pud"
       courseName={PUD_TITLE}
       heading={page.title}
+      hideCurrent
       meta={metaOf(variant, page)}
       pageName={page.title}
       parentTo={paths.pudList()}
     >
       <Body page={page} />
-      {isListed(variant) && <PudTocSheet page={page} />}
       <VariantSwitch variants={VARIANTS} />
     </DocPage>
   );

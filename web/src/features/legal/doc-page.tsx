@@ -89,15 +89,15 @@ export const Component = () => {
           rel="noreferrer"
           target="_blank"
         >
-          <ArrowUpRightIcon size={16} />
           Оригинал
+          <ArrowUpRightIcon size={16} />
         </a>
       }
       aside={<DocToc caption="Содержание" hasProgress toc={meta.toc} />}
       course={LEGAL_SCOPE}
       courseName={LEGAL_CRUMB}
       heading={doc.title}
-      hideByline
+      hideCurrent
       meta={<MetaParts adopted={adopted} effective={effective} revised={revised} />}
       pageName={doc.shortTitle}
       parentTo={paths.legal()}

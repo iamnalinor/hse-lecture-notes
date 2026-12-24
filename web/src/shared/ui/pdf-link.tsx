@@ -25,7 +25,7 @@ export const PdfLink = ({ course, docId, label = "PDF", variant }: Props) => (
     download
     href={pdfUrl(course, docId)}
   >
-    <DownloadIcon size={variant === "button" ? 16 : 14} />
     {label}
+    <DownloadIcon size={variant === "button" ? 16 : 14} />
   </a>
 );

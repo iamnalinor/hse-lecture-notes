@@ -20,8 +20,8 @@ type Props = {
   readonly downloads?: readonly PdfDoc[] | undefined;
   /** Explicit page title; defaults to `{pageName}: {courseName.toLowerCase()}`. */
   readonly heading?: string | undefined;
-  /** Omit the parent / current byline above the heading (e.g. legal documents). */
-  readonly hideByline?: boolean;
+  /** Leave only the way back above the heading when the heading repeats the page name. */
+  readonly hideCurrent?: boolean;
   readonly jump?: undefined | { readonly hash: string; readonly label: string };
   /** Metadata line shown on the left side of the header rule (e.g. effective dates). */
   readonly meta?: ReactNode;
@@ -77,7 +77,7 @@ export const DocPage = ({
   courseName,
   downloads = NO_DOWNLOADS,
   heading,
-  hideByline = false,
+  hideCurrent = false,
   jump,
   meta,
   pageName,
@@ -85,29 +85,27 @@ export const DocPage = ({
   pdfDoc,
 }: Props) => (
   <div
-    className={`ai-grid mx-auto grid max-w-page justify-center gap-14 px-4 min-[1100px]:grid-cols-[minmax(230px,1fr)_minmax(0,860px)] sm:px-8`}
+    className={
+      aside === undefined
+        ? "mx-auto max-w-page px-4 sm:px-8"
+        : "ai-grid mx-auto grid max-w-page justify-center gap-14 px-4 min-[1100px]:grid-cols-[minmax(230px,1fr)_minmax(0,860px)] sm:px-8"
+    }
   >
-    <div className="ai-toc sticky top-6 hidden max-h-[calc(100vh-3rem)] self-start overflow-y-auto pt-14 min-[1100px]:block">
-      {aside}
-    </div>
+    {aside !== undefined && (
+      <div className="ai-toc sticky top-6 hidden max-h-[calc(100vh-3rem)] self-start overflow-y-auto pt-14 min-[1100px]:block">
+        {aside}
+      </div>
+    )}
     <div className="min-w-0 pb-20">
-      <header className={hideByline ? "pt-6 lg:pt-12" : undefined}>
-        {!hideByline && (
-          <nav aria-label="Навигация" className="flex items-center pt-6 lg:pt-12">
-            <DocumentByline
-              current={pageName}
-              parentName={courseName}
-              parentTo={parentTo ?? paths.course(course)}
-            />
-          </nav>
-        )}
-        <h1
-          className={
-            hideByline
-              ? "mb-4 text-headline font-bold tracking-tight text-balance sm:text-title1"
-              : "my-4 text-headline font-bold tracking-tight text-balance sm:mt-5 sm:text-title1"
-          }
-        >
+      <header>
+        <nav aria-label="Навигация" className="flex items-center pt-6 lg:pt-12">
+          <DocumentByline
+            current={hideCurrent ? undefined : pageName}
+            parentName={courseName}
+            parentTo={parentTo ?? paths.course(course)}
+          />
+        </nav>
+        <h1 className="my-4 text-headline font-bold tracking-tight text-balance sm:mt-5 sm:text-title1">
           {heading ?? `${pageName}: ${courseName.toLowerCase()}`}
         </h1>
         <div className="flex items-center gap-4 border-b border-rule pb-6 text-footnote text-muted">

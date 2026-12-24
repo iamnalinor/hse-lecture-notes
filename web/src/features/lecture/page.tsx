@@ -13,6 +13,7 @@ import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
 
 import { LectureHeader } from "./header.tsx";
 import { PrevNext } from "./prev-next.tsx";
+import { useArrowKeys } from "./use-arrow-keys.ts";
 
 type LectureProps = {
   readonly entry: LectureEntry;
@@ -44,22 +45,14 @@ const LecturePage = ({ entry, info, lectures }: LectureProps) => {
   // Same title as the page shell (`spa-fallback.ts`): the topic alone, the course stays in the header line.
   useDocumentTitle(meta.title);
   useScrollToHash();
+  useArrowKeys(info.id, prev, next);
 
   return (
     <NoteLayout
       course={info.id}
       docId={entry.weekId}
       footer={<PrevNext course={info.id} next={next} prev={prev} />}
-      header={(minutes) => (
-        <LectureHeader
-          entry={entry}
-          info={info}
-          meta={meta}
-          minutes={minutes}
-          next={next}
-          prev={prev}
-        />
-      )}
+      header={<LectureHeader entry={entry} info={info} meta={meta} next={next} prev={prev} />}
       html={html}
       meta={meta}
     />
