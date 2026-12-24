@@ -3,11 +3,11 @@ import type { VolumePart } from "./volume.ts";
 /** A colour per kind of work, the same on every syllabus; the hours without a teacher stay grey. */
 const COLORS: Readonly<Record<string, string>> = {
   лекции: "bg-def",
-  "онлайн-часы": "bg-prob",
-  "практические занятия": "bg-thm",
-  семинары: "bg-thm",
+  "онлайн-часы": "bg-def/40",
+  "практические занятия": "bg-flash",
+  семинары: "bg-ex",
 };
-const colorOf = (name: string): string => COLORS[name] ?? "bg-faint/40";
+const colorOf = (name: string): string => COLORS[name] ?? "bg-faint/25";
 
 /** What the hours of the course are made of: one bar and the hours of each part under it. */
 export const Workload = ({ parts }: { readonly parts: readonly VolumePart[] }) => (

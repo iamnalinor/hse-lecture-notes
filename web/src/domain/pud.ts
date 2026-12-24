@@ -66,7 +66,6 @@ export const PudPageSchema = z.object({
   card: z.string(),
   credits: z.number(),
   final: z.string().optional(),
-  format: z.string().optional(),
   grading: z.array(StageSchema).default([]),
   group: z.literal("nis").optional(),
   id: z.string(),

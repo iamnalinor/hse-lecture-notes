@@ -13,13 +13,6 @@ const kindOf = (page: PudPage): string | undefined => {
   return page.status === "обязательный" ? undefined : page.status;
 };
 
-const Detail = ({ term, text }: { readonly term: string; readonly text: string }) => (
-  <p className="text-subhead">
-    <span className="mr-2 text-muted">{term}</span>
-    {text}
-  </p>
-);
-
 /** The title, one line of facts that reads the same however few of them there are, and what the course is about. */
 export const PudHead = ({ page }: { readonly page: PudPage }) => {
   const { parts, total } = parseVolume(page.volume);
@@ -55,8 +48,12 @@ export const PudHead = ({ page }: { readonly page: PudPage }) => {
           {page.summary !== undefined && (
             <p className="max-w-[72ch] text-body text-pretty">{page.summary}</p>
           )}
-          {page.language !== undefined && <Detail term="Язык" text={page.language} />}
-          {page.format !== undefined && <Detail term="Формат" text={page.format} />}
+          {page.language !== undefined && (
+            <p className="text-subhead">
+              <span className="mr-2 text-muted">Язык</span>
+              {page.language}
+            </p>
+          )}
         </div>
         {parts.length > 0 && <Workload parts={parts} />}
       </div>
