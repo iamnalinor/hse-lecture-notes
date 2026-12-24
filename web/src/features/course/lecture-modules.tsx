@@ -111,7 +111,7 @@ function ModuleSummary({ group, planned }: SummaryProps) {
     <summary className="flex min-h-14 cursor-pointer list-none items-center gap-x-3 px-2 py-3 hover:bg-wash/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand sm:px-3 [&::-webkit-details-marker]:hidden">
       <div className="min-w-0 flex-1">
         <h3 className="text-body font-semibold">Модуль {group.module}</h3>
-        <p className="text-footnote text-muted tabular-nums">
+        <p className={`text-footnote tabular-nums ${group.isCurrent ? "text-ink" : "text-muted"}`}>
           {total === undefined
             ? `${dayMonth(group.from)} – ${dayMonth(group.studyTo)}`
             : `Прошло ${String(group.past)} из ${lecturesOf(total)}`}

@@ -268,6 +268,8 @@ describe("course page", () => {
         { open: false, text: "Модуль 11 сентября – 25 октября" },
         { open: true, text: "Модуль 2Прошло 1 из 7 лекций" },
       ]);
+      expect(screen.getByText("Прошло 1 из 7 лекций")).toHaveClass("text-ink");
+      expect(screen.getByText("1 сентября – 25 октября")).toHaveClass("text-muted");
       const steps = [...screen.getByTestId("module-progress").children];
       expect(steps.map((step) => step.classList.contains("bg-def"))).toStrictEqual([
         true,
