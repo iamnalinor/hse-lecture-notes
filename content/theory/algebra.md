@@ -2153,7 +2153,7 @@ $G / Z(G) \cong \operatorname{Inn}(G)$, изоморфизм $aZ(G) \mapsto I_a$
 :::
 
 ::: {.proposition ref="prop:lec23:coprime-gcd"}
-Многочлены над полем взаимно просты тогда и только тогда, когда их НОД — ненулевая константа.
+Многочлены над полем, не равные нулю одновременно, взаимно просты тогда и только тогда, когда их НОД — ненулевая константа.
 :::
 
 ::: {.definition ref="def:lec23:ideal"}
@@ -2218,7 +2218,7 @@ $$K_1 / \operatorname{Ker} \varphi \cong \operatorname{Im} \varphi, \qquad \tau(
 :::
 
 ::: {.definition ref="def:lec23:char"}
-**Характеристика** поля $F$ — наименьшее натуральное $q$ с $1 + \dots + 1 = 0$ ($q$ слагаемых), или $0$, если такого $q$ нет. $\operatorname{char} \mathbb{Q} = \operatorname{char} \R = \operatorname{char} \mathbb{C} = 0$, $\operatorname{char} \Z_p = p$.
+**Характеристика** поля $F$ — наименьшее натуральное $q \ge 1$ с $1 + \dots + 1 = 0$ ($q$ слагаемых), или $0$, если такого $q$ нет. $\operatorname{char} \mathbb{Q} = \operatorname{char} \R = \operatorname{char} \mathbb{C} = 0$, $\operatorname{char} \Z_p = p$.
 :::
 
 ::: {.proposition ref="prop:lec23:char-kills"}
