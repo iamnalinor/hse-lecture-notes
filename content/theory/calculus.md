@@ -1773,6 +1773,8 @@ $$\int_a^b f\,dx = \int_a^c f\,dx + \int_c^b f\,dx.$$
 
 ::: {.proposition ref="prop:lec21:weighted-mean"}
 Если $f$ непрерывна на $[a;\ b]$, $g \in R[a;\ b]$ и $g \ge 0$, то $\int_a^b fg\,dx = f(c)\int_a^b g\,dx$ для некоторого $c \in [a;\ b]$.
+
+*Идея:* из $m \le f \le M$ и $g \ge 0$ следует $m\int_a^b g \le \int_a^b fg \le M\int_a^b g$; если $\int_a^b g > 0$, отношение $\frac{\int_a^b fg}{\int_a^b g}$ — промежуточное значение $f$.
 :::
 
 ::: {.definition ref="def:lec21:upper-limit"}
@@ -1781,6 +1783,8 @@ $$\int_a^b f\,dx = \int_a^c f\,dx + \int_c^b f\,dx.$$
 
 ::: {.theorem ref="thm:lec21:continuity"}
 Если $f \in R[a;\ b]$ и $|f| \le K$, то $|\Phi(y) - \Phi(x)| \le K|y - x|$; в частности, $\Phi$ непрерывна на $[a;\ b]$.
+
+*Идея:* $\Phi(y) - \Phi(x) = \int_x^y f(t)\,dt$, а модуль интеграла не больше $K|y - x|$.
 :::
 
 ::: {.theorem ref="thm:lec21:barrow"}
@@ -1791,6 +1795,8 @@ $$\int_a^b f\,dx = \int_a^c f\,dx + \int_c^b f\,dx.$$
 
 ::: {.corollary ref="cor:lec21:antiderivative"}
 У функции, непрерывной на интервале $I$, есть первообразная: $F(x) = \int_{x_0}^x f(t)\,dt$ при любом $x_0 \in I$.
+
+*Идея:* около каждой точки $x \in I$ взять отрезок внутри $I$; на нём $f$ интегрируема, и по теореме о производной интеграла по верхнему пределу $F'(x) = f(x)$.
 :::
 
 ::: {.theorem ref="thm:lec21:newton-leibniz"}
@@ -1807,6 +1813,8 @@ $$\int_a^b f(x)\,dx = F(x)\big|_a^b = F(b) - F(a).$$
 :::
 
 ::: {.corollary ref="cor:lec21:variable-limits"}
-Если $f$ непрерывна, а $\varphi$ и $\psi$ дифференцируемы, то
+Пусть $f$ непрерывна на интервале $I$, функции $\varphi$ и $\psi$ дифференцируемы в точке $x$ и их значения около $x$ лежат в $I$. Тогда
 $$\left(\int_{\psi(x)}^{\varphi(x)} f(t)\,dt\right)' = f\bigl(\varphi(x)\bigr)\,\varphi'(x) - f\bigl(\psi(x)\bigr)\,\psi'(x).$$
+
+*Идея:* $\int_{\psi(x)}^{\varphi(x)} f(t)\,dt = F(\varphi(x)) - F(\psi(x))$ для первообразной $F(y) = \int_{x_0}^{y} f(t)\,dt$, дальше цепное правило.
 :::
