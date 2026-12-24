@@ -1,8 +1,16 @@
-import { resolveBrowserToken, verifyActiveSession } from "../auth/session";
 import type { TrackedD1 } from "../db";
-import { firstQuestionSql, displayThreadTitle } from "./thread-title";
-import { loadPolicy } from "../quotas/policy";
 import type { Env } from "../types";
+
+import { resolveBrowserToken, verifyActiveSession } from "../auth/session";
+import { loadPolicy } from "../quotas/policy";
+import { isNonEmpty } from "../text";
+import {
+  listOwnedThreads,
+  selectOwnedThreadMessagesStatement,
+  selectOwnedThreadStatement,
+  type ThreadOwner,
+} from "./thread-repo";
+import { displayThreadTitle } from "./thread-title";
 
 function safeJsonParse(raw: string): unknown {
   try {
@@ -13,23 +21,24 @@ function safeJsonParse(raw: string): unknown {
 }
 
 /**
- * GET /v1/thread?threadId=...&beforeUpdatedAt=...
- * The signed browser token identifies guests and binds signed-in requests to their session.
- * Never selects `agent_items_json`.
- */
+GET /v1/thread?threadId=...&beforeUpdatedAt=...
+The signed browser token identifies guests and binds signed-in requests to their session.
+Never selects `agent_items_json`.
+*/
 export async function handleGetThread(
   env: Env,
   db: TrackedD1,
   request: Request,
   url: URL,
-  sessionToken: string | null,
+  sessionToken: null | string,
 ): Promise<{ status: number; body: Record<string, unknown> }> {
-  const requestedThreadId = url.searchParams.get("threadId")?.trim() || null;
+  const threadIdParam = url.searchParams.get("threadId")?.trim();
+  const requestedThreadId = isNonEmpty(threadIdParam) ? threadIdParam : null;
   const cursorSeq = url.searchParams.get("beforeSeq");
   const beforeSeq = cursorSeq === null ? null : Number(cursorSeq);
   if (
     cursorSeq !== null &&
-    (!requestedThreadId ||
+    (!isNonEmpty(requestedThreadId) ||
       !/^\d+$/.test(cursorSeq) ||
       !Number.isSafeInteger(beforeSeq) ||
       Number(beforeSeq) < 1)
@@ -44,7 +53,9 @@ export async function handleGetThread(
   }
   const beforeUpdatedAtRaw = url.searchParams.get("beforeUpdatedAt");
   const beforeUpdatedAt =
-    beforeUpdatedAtRaw && /^\d+$/.test(beforeUpdatedAtRaw) ? Number(beforeUpdatedAtRaw) : null;
+    isNonEmpty(beforeUpdatedAtRaw) && /^\d+$/.test(beforeUpdatedAtRaw)
+      ? Number(beforeUpdatedAtRaw)
+      : null;
 
   const btCheck = await resolveBrowserToken(
     env.BROWSER_TOKEN_SECRET,
@@ -64,29 +75,14 @@ export async function handleGetThread(
   const pageSize = policy.threadsPageSize;
 
   // Query threads list (1 query)
-  const owner = session ? "telegram_id = ?" : "browser_id = ? AND telegram_id IS NULL";
-  const ownerId = session?.telegramId ?? btCheck.browserId;
+  const owner: ThreadOwner =
+    session === null ? { browserId: btCheck.browserId } : { telegramId: session.telegramId };
   const beforeId = url.searchParams.get("beforeId");
-  const cursor =
-    beforeUpdatedAt === null
-      ? ""
-      : beforeId
-        ? "AND (updated_at, id) < (?, ?)"
-        : "AND updated_at < ?";
-  const bounds =
-    beforeUpdatedAt === null ? [] : beforeId ? [beforeUpdatedAt, beforeId] : [beforeUpdatedAt];
-  const threadsRes = await db.all<{
-    id: string;
-    first_question: string | null;
-    generated_title: string | null;
-    context_limited: number;
-    updated_at: number;
-  }>(
-    db
-      .prepare(`SELECT id, ${firstQuestionSql} AS first_question, generated_title, context_limited, updated_at FROM chat_threads
-                WHERE ${owner} ${cursor} ORDER BY updated_at DESC, id DESC LIMIT ?`)
-      .bind(ownerId, ...bounds, pageSize + 1),
-  );
+  const threadsRes = await listOwnedThreads(db, owner, {
+    beforeUpdatedAt,
+    beforeId,
+    limit: pageSize + 1,
+  });
 
   const threads = threadsRes.results.slice(0, pageSize).map((t) => ({
     id: t.id,
@@ -98,49 +94,36 @@ export async function handleGetThread(
 
   const targetThreadId =
     requestedThreadId ?? (beforeUpdatedAt === null ? threads[0]?.id : null) ?? null;
-  let thread: Record<string, unknown> | null = null;
-  let requestedThreadMissing = false;
+  let thread: null | Record<string, unknown> = null;
+  let isRequestedThreadMissing = false;
 
-  if (targetThreadId) {
+  if (isNonEmpty(targetThreadId)) {
     // Verify ownership + fetch last 50 messages (WITHOUT agent_items_json) in 1 batch
-    const [thrRes, msgRes] = await db.batch<Record<string, unknown>>([
-      db
-        .prepare(`SELECT id, ${firstQuestionSql} AS first_question, generated_title, context_limited, created_at, updated_at
-                  FROM chat_threads WHERE id = ? AND ${owner}`)
-        .bind(targetThreadId, ownerId),
-      db
-        .prepare(
-          `SELECT id, seq, role, status, course, doc_id, content_tex, quote_json, steps_json, suggestion, error_message, run_id, created_at, updated_at,
-                  (SELECT client_request_id FROM usage_runs
-                   WHERE id = chat_messages.run_id AND thread_id = chat_messages.thread_id
-                     AND user_message_id = chat_messages.id) AS client_request_id
-           FROM chat_messages
-           WHERE thread_id = (SELECT id FROM chat_threads WHERE id = ? AND ${owner})
-             ${beforeSeq === null ? "" : "AND seq < ?"}
-           ORDER BY seq DESC
-           LIMIT 51`,
-        )
-        .bind(targetThreadId, ownerId, ...(beforeSeq === null ? [] : [beforeSeq])),
+    const [thrRes, msgRes] = await db.batch([
+      selectOwnedThreadStatement(db, targetThreadId, owner),
+      selectOwnedThreadMessagesStatement(db, targetThreadId, owner, { beforeSeq }),
     ]);
 
     const thrRow = thrRes?.results[0] as
+      | undefined
       | {
           id: string;
-          first_question: string | null;
-          generated_title: string | null;
+          first_question: null | string;
+          generated_title: null | string;
           context_limited: number;
           created_at: number;
           updated_at: number;
-        }
-      | undefined;
+        };
 
-    if (!thrRow) {
-      if (requestedThreadId) requestedThreadMissing = true;
+    if (thrRow === undefined) {
+      if (isNonEmpty(requestedThreadId)) {
+        isRequestedThreadMissing = true;
+      }
     } else {
       const rows = msgRes?.results ?? [];
       const messages = rows
         .slice(0, 50)
-        .reverse()
+        .toReversed()
         .map((m) => ({
           id: m.id,
           seq: m.seq,
@@ -153,9 +136,7 @@ export async function handleGetThread(
           steps: typeof m.steps_json === "string" ? safeJsonParse(m.steps_json) : [],
           errorMessage: m.error_message ?? null,
           runId: m.run_id ?? null,
-          ...(typeof m.client_request_id === "string"
-            ? { clientRequestId: m.client_request_id }
-            : {}),
+          ...(typeof m.client_request_id === "string" && { clientRequestId: m.client_request_id }),
           createdAt: m.created_at,
           updatedAt: m.updated_at,
         }));
@@ -178,7 +159,7 @@ export async function handleGetThread(
       threads,
       hasMore: threadsRes.results.length > pageSize,
       thread,
-      requestedThreadMissing,
+      requestedThreadMissing: isRequestedThreadMissing,
     },
   };
 }

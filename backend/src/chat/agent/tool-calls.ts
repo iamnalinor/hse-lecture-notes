@@ -1,4 +1,6 @@
 import type { ChatStep } from "../../types";
+
+import { isNonEmpty } from "../../text";
 import {
   buildMetadataTools,
   matchStudentCase,
@@ -6,7 +8,7 @@ import {
   parseSuggestionArguments,
   parseTopicArguments,
 } from "../metadata-tools";
-import { persistRunTopic } from "../thread-repo";
+import { didPersistRunTopic } from "../thread-repo";
 import { AGENT_TOOLS } from "../tools/registry";
 import { appendToolJson, appendToolOutput, type RoundContext, type ToolCall } from "./state";
 
@@ -34,8 +36,12 @@ function preview(raw: string, field: string): string {
 async function waitForTool<T>(signal: AbortSignal, execute: () => Promise<T>): Promise<T> {
   signal.throwIfAborted();
   let onAbort!: () => void;
-  const cancelled = new Promise<never>((_, reject) => {
-    onAbort = () => reject(signal.reason);
+  const cancelled = new Promise<never>((_resolve, reject) => {
+    onAbort = () => {
+      // The abort reason is passed on unchanged, whatever it is.
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- see above
+      reject(signal.reason);
+    };
     signal.addEventListener("abort", onAbort, { once: true });
   });
   try {
@@ -43,6 +49,16 @@ async function waitForTool<T>(signal: AbortSignal, execute: () => Promise<T>): P
   } finally {
     signal.removeEventListener("abort", onAbort);
   }
+}
+
+function firstPreview(args: string, keys: readonly string[]): string {
+  for (const key of keys) {
+    const value = preview(args, key);
+    if (value !== "") {
+      return value;
+    }
+  }
+  return "";
 }
 
 /** The step shown to the student while the tool runs. */
@@ -55,26 +71,22 @@ function runningStep(call: ToolCall): ChatStep {
   }
   return {
     kind: "read",
-    target:
-      preview(call.arguments, "id") ||
-      preview(call.arguments, "doc_id") ||
-      preview(call.arguments, "prep_id") ||
-      preview(call.arguments, "course"),
+    target: firstPreview(call.arguments, ["id", "doc_id", "prep_id", "course"]),
     state: "running",
   };
 }
 
 /**
- * `set_topic` or `suggest_reply`, in any round. The topic is published at once. The last valid
- * suggestion of the turn wins; an invalid one leaves the previous suggestion in place, and the
- * suggestion is kept only when the turn ends with an answer (settle.ts).
- */
+`set_topic` or `suggest_reply`, in any round. The topic is published at once. The last valid
+suggestion of the turn wins; an invalid one leaves the previous suggestion in place, and the
+suggestion is kept only when the turn ends with an answer (settle.ts).
+*/
 async function handleMetadataCall(c: RoundContext, call: ToolCall): Promise<void> {
   const { p, s } = c;
   try {
     if (call.name === "set_topic") {
       const title = parseTopicArguments(call.arguments);
-      if (await persistRunTopic(p.db, p.runId, title)) {
+      if (await didPersistRunTopic(p.db, p.runId, title)) {
         p.sendFrame({ type: "title", threadId: p.threadId, title });
       }
     } else {
@@ -90,25 +102,35 @@ async function handleMetadataCall(c: RoundContext, call: ToolCall): Promise<void
 
 async function runExternalCall(c: RoundContext, call: ToolCall): Promise<void> {
   const { p, s } = c;
-  s.toolCalls++;
-  const index = s.steps.push(runningStep(call)) - 1;
+  Object.assign(s, { toolCalls: s.toolCalls + 1 });
+  const index = s.steps.length;
+  s.steps.push(runningStep(call));
   p.sendFrame({ type: "step", steps: [...s.steps] });
-  const value = await waitForTool(c.signal, () => c.runner.execute(call.name, call.arguments));
-  if (value.step.kind === "note") s.steps.splice(index, 1);
-  else s.steps[index] = value.step;
+  const value = await waitForTool(
+    c.signal,
+    async () => await c.runner.execute(call.name, call.arguments),
+  );
+  if (value.step.kind === "note") {
+    s.steps.splice(index, 1);
+  } else {
+    s.steps[index] = value.step;
+  }
   p.sendFrame({ type: "step", steps: [...s.steps] });
-  appendToolOutput(s, call.callId, value.output || JSON.stringify(TOOL_OUTPUT_LIMIT_ERROR));
+  const output = isNonEmpty(value.output) ? value.output : JSON.stringify(TOOL_OUTPUT_LIMIT_ERROR);
+  appendToolOutput(s, call.callId, output);
 }
 
 /**
- * Executes the calls of an answer round in order. `set_topic` is accepted once per response;
- * every `suggest_reply` is, so the last valid one wins. Document tools stop at the per-turn call limit.
- */
+Executes the calls of an answer round in order. `set_topic` is accepted once per response;
+every `suggest_reply` is, so the last valid one wins. Document tools stop at the per-turn call limit.
+*/
 export async function handleAnswerRoundCalls(c: RoundContext, calls: ToolCall[]): Promise<void> {
   const { p, s } = c;
   const usedMetadata = new Set<string>();
   for (const call of calls) {
-    if (c.signal.aborted) break;
+    if (c.signal.aborted) {
+      break;
+    }
     if (METADATA_TOOL_NAMES.has(call.name)) {
       if (call.name === "set_topic" && usedMetadata.has(call.name)) {
         appendToolJson(s, call.callId, { error: "duplicate_metadata" });

@@ -8,6 +8,11 @@ pre-commit:
       run: bun run lint
       # `bun lint` auto-fixes (formatting, sortable imports): stage those fixes.
       stage_fixed: true
+    - name: lint backend
+      root: backend/
+      glob: "backend/**"
+      run: bun run lint
+      stage_fixed: true
 
 pre-push:
   jobs:

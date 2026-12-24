@@ -1,12 +1,12 @@
 export class ResponseEofError extends Error {
-  constructor(readonly stage: "headers" | "before_event" | "body") {
+  constructor(readonly stage: "before_event" | "body" | "headers") {
     super(`Unexpected EOF while reading HTTP response ${stage}`);
   }
 }
 
 export class ProxyConnectError extends Error {
   constructor(
-    readonly reply: number | null,
+    readonly reply: null | number,
     cause?: unknown,
   ) {
     super(

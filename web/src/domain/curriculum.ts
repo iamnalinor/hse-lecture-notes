@@ -18,6 +18,8 @@ const DisciplineSchema = z.object({
   /** Contact hours in modules 1–4. */
   hours: HoursSchema,
   id: z.string(),
+  /** Lectures in modules 1–4 of a course with notes; 0: none, or not planned yet. */
+  lectures: HoursSchema.optional(),
   name: z.string(),
   short: z.string(),
   variants: z.number().optional(),
@@ -126,6 +128,58 @@ export const intensity = (load: number, max: number): number =>
 /** The module that is under way today, if the repository knows its dates (`module_spans`). */
 export const currentModule = (curriculum: Curriculum, today: string): number | undefined =>
   curriculum.moduleSpans.find((span) => span.from <= today && today <= span.to)?.module;
+
+export type ModuleLectures<T> = {
+  /** The first day of the module. */
+  readonly from: string;
+  /** Classes or the session of this module are under way today. */
+  readonly isCurrent: boolean;
+  /** The module to read now: the last one that has begun (also through the holidays after it), else the first. */
+  readonly isOpen: boolean;
+  readonly lectures: readonly T[];
+  readonly module: number;
+  /** How many of the lectures have taken place, today's included. */
+  readonly past: number;
+  /** The last day of classes. */
+  readonly studyTo: string;
+};
+
+/** Lectures by the module they fall in, in the order of the modules; a module without lectures is dropped. */
+export const groupByModule = <T extends { readonly date: string }>(
+  lectures: readonly T[],
+  { moduleSpans }: Pick<Curriculum, "moduleSpans">,
+  today: string,
+): readonly ModuleLectures<T>[] => {
+  const spans = moduleSpans.toSorted((a, b) => a.from.localeCompare(b.from));
+  const moduleOf = (date: string) =>
+    (spans.findLast((span) => span.from <= date) ?? spans[0])?.module;
+  const groups = spans
+    .map((span) => ({
+      lectures: lectures.filter((lecture) => moduleOf(lecture.date) === span.module),
+      span,
+    }))
+    .filter((group) => group.lectures.length > 0);
+  const open = groups.findLast(({ span }) => span.from <= today) ?? groups[0];
+  return groups.map((group) => ({
+    from: group.span.from,
+    isCurrent: group.span.from <= today && today <= group.span.to,
+    isOpen: group === open,
+    lectures: group.lectures,
+    module: group.span.module,
+    past: group.lectures.filter((lecture) => lecture.date <= today).length,
+    studyTo: group.span.study_to,
+  }));
+};
+
+/** How many lectures the course has in the module, by the study plan; `undefined` while it is not known. */
+export const plannedLectures = (
+  { disciplines }: Pick<Curriculum, "disciplines">,
+  course: string,
+  module: number,
+): number | undefined => {
+  const planned = disciplines.find((row) => row.id === course)?.lectures?.[module - 1];
+  return planned === 0 ? undefined : planned;
+};
 
 const DAY_MS = 86_400_000;
 const dayNumber = (date: string): number => Date.parse(`${date}T00:00:00Z`) / DAY_MS;

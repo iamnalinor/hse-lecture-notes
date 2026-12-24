@@ -14,6 +14,7 @@ DISCIPLINE_KEYS = {
     "credits",
     "hours",
     "attestations",
+    "lectures",
     "variants",
 }
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -33,13 +34,13 @@ def load(path: Path) -> dict:
     return data
 
 
-def _hours(value: object, where: str) -> list[str]:
+def _per_module(value: object, where: str, what: str = "hours") -> list[str]:
     ok = (
         isinstance(value, list)
         and len(value) == MODULES
         and all(isinstance(h, int) and not isinstance(h, bool) and h >= 0 for h in value)
     )
-    return [] if ok else [f"{where}: hours are {MODULES} non-negative integers"]
+    return [] if ok else [f"{where}: {what} are {MODULES} non-negative integers"]
 
 
 def _check_discipline(d: object, categories: set[str]) -> list[str]:
@@ -56,7 +57,9 @@ def _check_discipline(d: object, categories: set[str]) -> list[str]:
         errors.append(f"{where}: unknown category {d.get('category')!r}")
     if not isinstance(d.get("credits"), int) or d["credits"] <= 0:
         errors.append(f"{where}: credits is a positive integer")
-    errors += _hours(d.get("hours"), where)
+    errors += _per_module(d.get("hours"), where)
+    if "lectures" in d:
+        errors += _per_module(d["lectures"], where, "lectures")
     att = d.get("attestations")
     if not isinstance(att, list) or not all(a in range(1, MODULES + 1) for a in att):
         errors.append(f"{where}: attestations is a list of modules 1–{MODULES}")
@@ -145,9 +148,11 @@ def validate(data: dict) -> list[str]:
         errors.append("excluded is a list")
     else:
         errors += [
-            e for x in excluded for e in _hours(x.get("hours") if isinstance(x, dict) else None, "excluded")
+            e
+            for x in excluded
+            for e in _per_module(x.get("hours") if isinstance(x, dict) else None, "excluded")
         ]
-    errors += _hours(data.get("plan_totals"), "plan_totals") + check_spans(data)
+    errors += _per_module(data.get("plan_totals"), "plan_totals") + check_spans(data)
     return errors or _check_totals(data)
 
 

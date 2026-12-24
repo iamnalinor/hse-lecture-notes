@@ -14,7 +14,9 @@ describe("crypto", () => {
       encrypted,
     );
     expect(decrypted).toEqual({ accessToken: "abc", refreshToken: "rt" });
+    // eslint-disable-next-line sonarjs/no-hardcoded-ip -- the address form is what is under test
     expect(normalizeIpAddress("2001:db8:abcd:12::42")).toBe("2001:0db8:abcd:0012::/64");
+    // eslint-disable-next-line sonarjs/no-hardcoded-ip -- the address form is what is under test
     expect(normalizeIpAddress("1.2.3.4")).toBe("1.2.3.4");
   });
 });

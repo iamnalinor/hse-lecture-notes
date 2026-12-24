@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
+
+import type { Env } from "../../../src/types";
+
 import { AgentToolRunner } from "../../../src/chat/tools/runner";
 import { TrackedD1 } from "../../../src/db";
-import type { Env } from "../../../src/types";
 import { SqliteD1Shim } from "../../support/d1";
 
 function seed(maxToolOutputChars = 12_000) {
@@ -86,9 +88,12 @@ test("read_block lists the five most cited incoming blocks, by ref, and how many
     "read_block",
     JSON.stringify({ id: "/algebra/11_lec#thm:moivre" }),
   );
-  const block = JSON.parse(output);
+  const block = JSON.parse(output) as {
+    incoming_total: number;
+    incoming_refs: (Record<string, unknown> & { ref: string })[];
+  };
   expect(block.incoming_total).toBe(8);
-  expect(block.incoming_refs.map((r: { ref: string }) => r.ref)).toEqual(
+  expect(block.incoming_refs.map((r) => r.ref)).toEqual(
     [7, 6, 5, 4, 3].map((i) => `/algebra/11_lec#ex:${i}`),
   );
   expect(block.incoming_refs[0]).not.toHaveProperty("title");

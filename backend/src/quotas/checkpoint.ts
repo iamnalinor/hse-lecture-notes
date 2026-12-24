@@ -1,8 +1,9 @@
 import type { TrackedD1 } from "../db";
 import type { ServicePolicy } from "../types";
+import type { CheckpointRoundParams } from "./types";
+
 import { topUpReserveStatement } from "./budget-repo";
 import { reserveFor } from "./policy";
-import type { CheckpointRoundParams } from "./types";
 import {
   readReserveStatement,
   recordProgressStatement,
@@ -10,9 +11,9 @@ import {
 } from "./usage-repo";
 
 /**
- * Light checkpoint after each completed LLM round (does not modify indexed columns)
- * plus reserve top-up if cumulative cost exceeds initial reserve.
- */
+Light checkpoint after each completed LLM round (does not modify indexed columns)
+plus reserve top-up if cumulative cost exceeds initial reserve.
+*/
 export async function checkpointRound(
   db: TrackedD1,
   policy: ServicePolicy,

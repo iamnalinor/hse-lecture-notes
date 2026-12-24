@@ -1,13 +1,16 @@
 import type { LlmRoundResult } from "../types";
+
+import { settled } from "../promises";
+import { isNonEmpty } from "../text";
 import { parseOutput } from "./responses/output-items";
 import { SseEventAccumulator } from "./responses/sse-events";
 import { ResponseEofError } from "./socks5-fetch";
 
 /** What the provider said about a failed request; for server logs only, never shown to users. */
-export interface UpstreamDiagnostics {
+export type UpstreamDiagnostics = {
   readonly body?: string;
   readonly headers?: Record<string, string>;
-}
+};
 
 export class LlmUpstreamError extends Error {
   constructor(
@@ -23,46 +26,59 @@ export class LlmUpstreamError extends Error {
 const MAX_EVENT_BUFFER_CHARS = 1_000_000;
 
 /**
- * Reads the stream line by line into `acc` until the terminal event, truncation or end of stream.
- * A transport failure after the first event is reported (true) instead of thrown, so the partial
- * response can still be settled.
- */
+Reads the stream line by line into `acc` until the terminal event, truncation or end of stream.
+A transport failure after the first event is reported (true) instead of thrown, so the partial
+response can still be settled.
+*/
 async function readEvents(
   reader: ReadableStreamDefaultReader<Uint8Array>,
   acc: SseEventAccumulator,
 ): Promise<{ transportFailed: boolean }> {
   const decoder = new TextDecoder();
   let buffer = "";
-  let transportFailed = false;
+  let hasTransportFailed = false;
   while (!acc.terminal && !acc.truncated) {
     let next: ReadableStreamReadResult<Uint8Array>;
     try {
       next = await reader.read();
-    } catch (error) {
-      if (!acc.sawEvent) throw new ResponseEofError("before_event");
-      transportFailed = true;
+    } catch {
+      if (!acc.sawEvent) {
+        throw new ResponseEofError("before_event");
+      }
+      hasTransportFailed = true;
       break;
     }
-    if (next.done) break;
+    if (next.done) {
+      break;
+    }
     buffer += decoder.decode(next.value, { stream: true });
     if (buffer.length > MAX_EVENT_BUFFER_CHARS) {
       acc.truncate("event_too_large");
       break;
     }
     let i = buffer.indexOf("\n");
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- `acc.process` changes these flags, which narrowing cannot see
     while (i >= 0 && !acc.terminal && !acc.truncated) {
       const line = buffer.slice(0, i).replace(/\r$/u, "");
       buffer = buffer.slice(i + 1);
-      if (line.startsWith("event: response.")) acc.sawEvent = true;
-      if (line.startsWith("data:")) acc.process(line.slice(5));
+      if (line.startsWith("event: response.")) {
+        Object.assign(acc, { sawEvent: true });
+      }
+      if (line.startsWith("data:")) {
+        acc.process(line.slice(5));
+      }
       i = buffer.indexOf("\n");
     }
   }
   buffer += decoder.decode();
-  if (!acc.terminal && !acc.truncated)
-    for (const line of buffer.split(/\r?\n/u))
-      if (line.startsWith("data:")) acc.process(line.slice(5));
-  return { transportFailed };
+  if (!acc.terminal && !acc.truncated) {
+    for (const line of buffer.split(/\r?\n/u)) {
+      if (line.startsWith("data:")) {
+        acc.process(line.slice(5));
+      }
+    }
+  }
+  return { transportFailed: hasTransportFailed };
 }
 
 /** Item-aware SSE gate; full terminal output is validated independently of deltas. */
@@ -71,39 +87,45 @@ export async function parseResponsesSseStream(
   maxResponseChars: number,
   onDelta: (delta: string) => void,
   onTruncateAbort?: () => void,
-  upstream: "codex" | "openai" = "codex",
+  _upstream: "codex" | "openai" = "codex",
   options: { enforceProtocol?: boolean; hideText?: boolean } = {},
 ): Promise<LlmRoundResult> {
   const reader = body.getReader();
-  const strict = options.enforceProtocol ?? false;
+  const isStrict = options.enforceProtocol ?? false;
   const acc = new SseEventAccumulator({
     maxResponseChars,
     onDelta,
     onTruncateAbort,
-    strict,
+    strict: isStrict,
     hideText: options.hideText ?? false,
   });
 
-  let transportFailed: boolean;
+  let hasTransportFailed: boolean;
   try {
-    ({ transportFailed } = await readEvents(reader, acc));
+    ({ transportFailed: hasTransportFailed } = await readEvents(reader, acc));
   } finally {
-    await reader.cancel().catch(() => {});
+    await settled(reader.cancel());
   }
-  if (!acc.sawEvent) throw new ResponseEofError("before_event");
+  if (!acc.sawEvent) {
+    throw new ResponseEofError("before_event");
+  }
 
-  const parsed = parseOutput(acc.finalOutput ?? acc.doneItems, strict);
+  const parsed = parseOutput(acc.finalOutput ?? acc.doneItems, isStrict);
   acc.violations.push(...parsed.violations);
-  if (parsed.text.length > maxResponseChars) acc.truncated = true;
+  if (parsed.text.length > maxResponseChars) {
+    acc.truncated = true;
+  }
   acc.observedOutputChars = Math.max(
     acc.observedOutputChars,
     Math.min(parsed.text.length, maxResponseChars),
   );
-  let text = acc.streamedText || (options.hideText ? "" : parsed.text.slice(0, maxResponseChars));
-  if (parsed.refusal && !text && !options.hideText)
+  const fallbackText = options.hideText === true ? "" : parsed.text.slice(0, maxResponseChars);
+  let text = isNonEmpty(acc.streamedText) ? acc.streamedText : fallbackText;
+  if (isNonEmpty(parsed.refusal) && !isNonEmpty(text) && options.hideText !== true) {
     text = parsed.refusal.slice(0, maxResponseChars);
+  }
   return {
-    completed: acc.completed && !acc.truncated && !transportFailed,
+    completed: acc.completed && !acc.truncated && !hasTransportFailed,
     status: acc.truncated ? "truncated" : acc.status,
     text,
     truncated: acc.truncated,
@@ -113,6 +135,6 @@ export async function parseResponsesSseStream(
     usage: acc.usage,
     responseId: acc.responseId,
     protocolViolations: [...new Set(acc.violations)],
-    ...(parsed.refusal ? { refusal: parsed.refusal } : {}),
+    ...(isNonEmpty(parsed.refusal) && { refusal: parsed.refusal }),
   };
 }

@@ -1,8 +1,9 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "ignoreExportsUsedInFile": true,
+  // The workerd relay test makes its throwaway certificate with the system OpenSSL.
+  "ignoreBinaries": ["openssl"],
   "entry": [
-    "src/index.ts",
     "preview/src/index.ts",
     "scripts/*.ts",
     "tests/chat/workerd.mjs",

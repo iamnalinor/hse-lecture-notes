@@ -1,8 +1,6 @@
 import { expect, test } from "bun:test";
-import { TrackedD1 } from "../../../src/db";
-import { AgentToolRunner } from "../../../src/chat/tools/runner";
-import { SqliteD1Shim } from "../../support/d1";
 
+import { AgentToolRunner } from "../../../src/chat/tools/runner";
 import {
   type Bank,
   bankHtmlToTex,
@@ -10,6 +8,10 @@ import {
   runSampleProblems,
   sampleFromBank,
 } from "../../../src/chat/tools/sample-problems";
+import { TrackedD1 } from "../../../src/db";
+import { defined } from "../../../src/defined";
+import { answering } from "../../support/async";
+import { SqliteD1Shim } from "../../support/d1";
 
 const bank: Bank = {
   about: "Тренировочные варианты",
@@ -33,12 +35,16 @@ const bank: Bank = {
 };
 const args = (extra: Record<string, unknown>) => {
   const parsed = parseSampleArgs({ course: "calculus", prep_id: "kr2", ...extra });
-  if ("error" in parsed) throw new Error(parsed.error);
+  if ("error" in parsed) {
+    throw new Error(parsed.error);
+  }
   return parsed;
 };
 
 const problemsOf = (out: ReturnType<typeof sampleFromBank>) =>
   "problems" in out ? (out.problems ?? []) : [];
+
+type Sample = { problems: { refs: string[] }[] };
 
 test("converts bank HTML to TeX text", () => {
   expect(
@@ -67,16 +73,18 @@ test("an unknown kind lists the known ones; an unknown bank is an error", () => 
     kinds: [{ kind: "limits" }, { kind: "rules" }],
   });
   expect(parseSampleArgs({ course: "calculus", prep_id: "kr9" })).toHaveProperty("error");
+  // A model sometimes wraps a name in an array; the call still works.
+  expect(args({ course: ["calculus"], prep_id: ["kr2"] })).toEqual(args({}));
 });
 
 test("reads the published bank.json and reports a failed fetch", async () => {
-  const ok = (async () => new Response(JSON.stringify(bank))) as unknown as typeof fetch;
+  const ok = answering(() => Response.json(bank)) as unknown as typeof fetch;
   const res = await runSampleProblems({ course: "calculus", prep_id: "kr2", count: 1 }, ok);
-  expect(JSON.parse(res.output).problems).toHaveLength(1);
-  const down = (async () => new Response("", { status: 503 })) as unknown as typeof fetch;
+  expect((JSON.parse(res.output) as Sample).problems).toHaveLength(1);
+  const down = answering(() => new Response("", { status: 503 })) as unknown as typeof fetch;
   const failed = await runSampleProblems({ course: "calculus", prep_id: "kr2" }, down);
   expect(failed.step.state).toBe("error");
-  expect(JSON.parse(failed.output).error).toContain("HTTP 503");
+  expect((JSON.parse(failed.output) as { error: string }).error).toContain("HTTP 503");
 });
 
 test("a variant picks one alternative of a one_of ticket item", () => {
@@ -119,9 +127,9 @@ test("reads the sampled source from the named lecture on home and in another cou
   };
   const sample = await runSampleProblems(
     { course: "algebra", prep_id: "kr1", count: 1 },
-    (async () => Response.json(published)) as unknown as typeof fetch,
+    answering(() => Response.json(published)) as unknown as typeof fetch,
   );
-  const [ref] = JSON.parse(sample.output).problems[0].refs;
+  const [ref] = defined((JSON.parse(sample.output) as Sample).problems[0]).refs;
   for (const course of ["", "discrete"]) {
     const runner = new AgentToolRunner({
       env: {},
@@ -129,8 +137,8 @@ test("reads the sampled source from the named lecture on home and in another cou
       currentCourse: course,
       currentDocId: "another",
       currentDocOrder: 1,
-      maxToolOutputChars: 12000,
-      maxTotalToolOutputChars: 60000,
+      maxToolOutputChars: 12_000,
+      maxTotalToolOutputChars: 60_000,
     });
     const result = await runner.execute("read_block", JSON.stringify({ id: ref }));
     expect(JSON.parse(result.output)).toMatchObject({

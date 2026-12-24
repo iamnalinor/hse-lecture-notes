@@ -13,7 +13,7 @@ import { BUTTON_PRIMARY, BUTTON_SECONDARY } from "#web/shared/ui/button.ts";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
 import { useToday } from "#web/shared/ui/today.ts";
 
-import { LectureTable } from "./lecture-table.tsx";
+import { LectureModules } from "./lecture-modules.tsx";
 import { PrepRow } from "./prep-row.tsx";
 import { CourseSources, TEXT_LINK } from "./sources.tsx";
 
@@ -63,8 +63,14 @@ export const Component = () => {
         <PrepRow course={info.id} preps={preps} today={today} />
       </section>
       <section className="py-9">
-        <h2 className="mb-2 text-title3 font-semibold">Лекции</h2>
-        <LectureTable course={info.id} current={current?.weekId} lectures={lectures} />
+        <h2 className="mb-4 text-title3 font-semibold">Лекции</h2>
+        <LectureModules
+          course={info.id}
+          current={current?.weekId}
+          key={info.id}
+          lectures={lectures}
+          today={today}
+        />
       </section>
       <CourseSources course={info.id} />
     </div>

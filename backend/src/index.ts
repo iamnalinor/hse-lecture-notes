@@ -1,40 +1,41 @@
 import type { Env } from "./types";
 
-import { HomeworkSync, HOMEWORK_CRON } from "./aiya/runner";
-import { scheduleVerification } from "./ops/frontend-verification";
+import { HOMEWORK_CRON } from "./aiya/runner";
 import { ALLOWANCE_COOKIE_PATH } from "./allowance/cookie";
 import { handleAllowance } from "./allowance/route";
 import { handleTelegramLogin, resolveBrowserToken, verifyActiveSession } from "./auth/session";
-import { ChatRunner, DAILY_ARCHIVER } from "./chat/runner";
+import { DAILY_ARCHIVER } from "./chat/runner";
 import { postMessage } from "./chat/send-route";
 import { handleGetThread } from "./chat/thread-route";
-import { corsOrigin, jsonResponse, withCorsHeaders } from "./http/cors";
 import { randomToken } from "./crypto";
 import { TrackedD1 } from "./db";
+import { defined } from "./defined";
 import { openRelay } from "./ejudge-relay/pump";
 import { handleRelay } from "./ejudge-relay/route";
 import { RELAY_PATH_PREFIX } from "./ejudge-relay/target";
-import { logEvent } from "./logger";
+import { corsOrigin, jsonResponse, withCorsHeaders } from "./http/cors";
 import { classifyError } from "./http/public-error";
-import { readRunAfterExpiry } from "./quotas/finalize";
 import { readBoundedJson } from "./http/request-json";
+import { logEvent } from "./logger";
+import { scheduleVerification } from "./ops/frontend-verification";
+import { settled } from "./promises";
+import { readRunAfterExpiry } from "./quotas/finalize";
+import { readRunStatus } from "./quotas/usage-repo";
+import { isNonEmpty } from "./text";
 
-export { ChatRunner, HomeworkSync };
-
-function extractSessionToken(request: Request): string | null {
+function extractSessionToken(request: Request): null | string {
   const headerTok = request.headers.get("X-Session-Token");
-  if (headerTok) return headerTok.trim();
-  const auth = request.headers.get("Authorization");
-  if (auth && auth.startsWith("Bearer ")) {
-    return auth.slice(7).trim();
+  if (isNonEmpty(headerTok)) {
+    return headerTok.trim();
   }
-  return null;
+  const auth = request.headers.get("Authorization");
+  return isNonEmpty(auth) && auth.startsWith("Bearer ") ? auth.slice(7).trim() : null;
 }
 
 /**
- * GET /v1/runs/:runId/status
- * Compact recovery status check: 1 PK read + owner verification, NO budget/quota recomputation.
- */
+GET /v1/runs/:runId/status
+Compact recovery status check: 1 PK read + owner verification, NO budget/quota recomputation.
+*/
 async function handleRunRequest(
   env: Env,
   db: TrackedD1,
@@ -52,33 +53,18 @@ async function handleRunRequest(
   }
   const session = await verifyActiveSession(env, extractSessionToken(request), btCheck.browserId);
 
-  const run = await db.first<{
-    id: string;
-    status: string;
-    expires_at: number;
-    actual_cost_micros: number;
-    assistant_message_id: string;
-    thread_id: string;
-    telegram_id: number | null;
-    browser_id: string;
-  }>(
-    db
-      .prepare(
-        "SELECT id, status, expires_at, actual_cost_micros, assistant_message_id, thread_id, telegram_id, browser_id FROM usage_runs WHERE id = ?",
-      )
-      .bind(runId),
-  );
+  const run = await readRunStatus(db, runId);
 
-  if (!run) {
+  if (run === null) {
     return { status: 404, body: { code: "run_not_found", message: "Run not found" } };
   }
 
-  const ownsRun =
+  const isRunOwner =
     run.telegram_id === null
       ? run.browser_id === btCheck.browserId
       : run.telegram_id === session?.telegramId;
 
-  if (!ownsRun) {
+  if (!isRunOwner) {
     return { status: 403, body: { code: "forbidden", message: "Not owner of run" } };
   }
 
@@ -94,7 +80,9 @@ async function handleRunRequest(
     run.status === "running" && run.expires_at < nowMs
       ? await readRunAfterExpiry(db, run, nowMs)
       : run;
-  if (!current) return { status: 404, body: { code: "run_not_found", message: "Run not found" } };
+  if (current === null) {
+    return { status: 404, body: { code: "run_not_found", message: "Run not found" } };
+  }
 
   return {
     status: 200,
@@ -108,32 +96,45 @@ async function handleRunRequest(
   };
 }
 
-function configurationError(env: Env): string | null {
+function configurationError(env: Env): null | string {
   for (const name of [
     "TELEGRAM_CLIENT_ID",
     "BROWSER_TOKEN_SECRET",
     "ALLOWANCE_JWT_SECRET",
     "TURNSTILE_SECRET_KEY",
   ] as const) {
-    if (!env[name]?.trim()) return `Required Worker secret ${name} is missing or empty`;
+    // A deployment may lack a secret whatever the type says.
+    if (!isNonEmpty((env as Partial<Env>)[name]?.trim())) {
+      return `Required Worker secret ${name} is missing or empty`;
+    }
   }
-  if (env.LLM_PROVIDER?.trim() === "openai" && !env.OPENAI_API_KEY?.trim()) {
-    return "Required Worker secret OPENAI_API_KEY is missing or empty";
+  return env.LLM_PROVIDER?.trim() === "openai" && !isNonEmpty(env.OPENAI_API_KEY?.trim())
+    ? "Required Worker secret OPENAI_API_KEY is missing or empty"
+    : null;
+}
+
+function logLevelFor(status: number): "error" | "info" | "warn" {
+  if (status >= 500) {
+    return "error";
   }
-  return null;
+  return status >= 400 ? "warn" : "info";
 }
 
 export default {
-  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+  scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): void {
     if (controller.cron === HOMEWORK_CRON) {
       const ns = env.HOMEWORK_SYNC;
       ctx.waitUntil(ns.get(ns.idFromName("aiya")).poll(controller.scheduledTime));
       ctx.waitUntil(scheduleVerification(env, fetch));
       return;
     }
-    if (controller.cron !== "17 3 * * *") return;
+    if (controller.cron !== "17 3 * * *") {
+      return;
+    }
     const error = configurationError(env);
-    if (error) throw new Error(error);
+    if (isNonEmpty(error)) {
+      throw new Error(error);
+    }
     // Delegate immediately to SQLite-backed DO (30s CPU budget instead of 10ms Free Cron limit)
     const stub = env.CHAT_RUNNER.get(env.CHAT_RUNNER.idFromName(DAILY_ARCHIVER));
     ctx.waitUntil(stub.runDailyArchive());
@@ -142,10 +143,10 @@ export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     const isMessage = url.pathname === "/v1/messages";
-    const runRoute = /^\/v1\/runs\/([a-zA-Z0-9_-]+)\/(status|stop)$/.exec(url.pathname);
+    const runRoute = /^\/v1\/runs\/([\w-]+)\/(status|stop)$/.exec(url.pathname);
     const chatError = isMessage || runRoute?.[2] === "stop" ? { type: "error" } : {};
     const error = configurationError(env);
-    if (error) {
+    if (isNonEmpty(error)) {
       logEvent("error", "configuration_error", { message: error });
       return jsonResponse(
         503,
@@ -174,7 +175,7 @@ export default {
 
     // Enforce Origin on mutating endpoints when browser sends Origin header
     const origin = request.headers.get("Origin");
-    if (origin && !allowedOrigin) {
+    if (isNonEmpty(origin) && !isNonEmpty(allowedOrigin)) {
       return jsonResponse(
         403,
         { ...chatError, code: "forbidden_origin", message: "Origin not allowed" },
@@ -199,6 +200,8 @@ export default {
         }),
       );
       server.close(1000, "client_update_required");
+      // Workers accept status 101 with a socket, unlike the standard `Response`.
+      // eslint-disable-next-line unicorn/no-invalid-response-options -- see above
       return new Response(null, { status: 101, webSocket: client });
     }
     const db = new TrackedD1(env.DB);
@@ -207,7 +210,7 @@ export default {
     // Keep malformed relay-like paths out of HTTP logs as well.
     const logPath = url.pathname.startsWith(ALLOWANCE_COOKIE_PATH) ? undefined : url.pathname;
     const finish = (status: number, body: Record<string, unknown>, extra?: Headers): Response => {
-      logEvent(status >= 500 ? "error" : status >= 400 ? "warn" : "info", "http_request", {
+      logEvent(logLevelFor(status), "http_request", {
         reqId,
         method: request.method,
         path: logPath,
@@ -222,20 +225,16 @@ export default {
 
     try {
       if (isMessage) {
-        if (request.method !== "POST")
+        if (request.method !== "POST") {
           return finish(405, {
             ...chatError,
             code: "method_not_allowed",
             message: "Используй POST для отправки сообщения.",
           });
+        }
         const admission = postMessage(env, db, request);
         // Complete the D1 reservation and its handoff even if the reader leaves before meta.
-        ctx.waitUntil(
-          admission.then(
-            () => {},
-            () => {},
-          ),
-        );
+        ctx.waitUntil(settled(admission));
         const response = await admission;
         logEvent("info", "chat_admission_telemetry", {
           reqId,
@@ -249,21 +248,16 @@ export default {
       }
       if (url.pathname === "/v1/auth/telegram" && request.method === "POST") {
         const body = await readBoundedJson(request);
-        if (!body) {
+        if (body === null) {
           return finish(400, { code: "invalid_json", message: "Invalid JSON body" });
         }
-        const res = await handleTelegramLogin(
-          env,
-          db,
-          request,
-          body as { telegramIdToken?: string },
-        );
+        const res = await handleTelegramLogin(env, db, request, body);
         return finish(res.status, res.body);
       }
 
       if (url.pathname === "/v1/allowance" && request.method === "POST") {
         const body = await readBoundedJson(request);
-        if (!body) {
+        if (body === null) {
           return finish(400, { code: "invalid_json", message: "Invalid JSON body" });
         }
         const text = (field: unknown): string | undefined =>
@@ -289,31 +283,32 @@ export default {
       }
 
       if (
-        runRoute &&
+        runRoute !== null &&
         ((runRoute[2] === "status" && request.method === "GET") ||
           (runRoute[2] === "stop" && request.method === "POST"))
       ) {
-        const res = await handleRunRequest(env, db, request, runRoute[1]!, runRoute[2]);
-        if (res.status === 204)
+        const res = await handleRunRequest(env, db, request, defined(runRoute[1]), runRoute[2]);
+        if (res.status === 204) {
           return new Response(null, {
             status: 204,
             headers: withCorsHeaders(new Headers(), allowedOrigin),
           });
+        }
         return finish(res.status, { ...chatError, ...res.body });
       }
 
       return finish(404, { ...chatError, code: "not_found", message: "Endpoint not found" });
-    } catch (err) {
+    } catch (error_) {
       logEvent("error", "http_unhandled_error", {
         reqId,
         method: request.method,
         path: logPath,
         durationMs: Date.now() - reqStart,
-        message: err instanceof Error ? err.message : String(err),
-        stack: err instanceof Error ? err.stack?.slice(0, 600) : undefined,
+        message: error_ instanceof Error ? error_.message : String(error_),
+        stack: error_ instanceof Error ? error_.stack?.slice(0, 600) : undefined,
         ...db.telemetry.snapshot(),
       });
-      const failure = classifyError(err);
+      const failure = classifyError(error_);
       return jsonResponse(
         failure.status,
         { ...chatError, code: failure.code, message: failure.message, detail: failure.detail },
@@ -322,3 +317,6 @@ export default {
     }
   },
 };
+
+export { HomeworkSync } from "./aiya/runner";
+export { ChatRunner } from "./chat/runner";

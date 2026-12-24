@@ -1,5 +1,8 @@
 import type { BufferedReader } from "./buffered-reader";
 
+import { defined } from "../../defined";
+import { isNonEmpty } from "../../text";
+
 const decoder = new TextDecoder();
 
 /** Streams of an HTTP/1.1 response body. Both close the socket when the body ends, fails or is cancelled. */
@@ -11,11 +14,13 @@ export function createChunkedBodyStream(
   return new ReadableStream<Uint8Array>({
     async pull(controller) {
       try {
-        while (true) {
+        for (;;) {
           const sizeLineBytes = await br.readUntil(CRLF, 1024, "body");
-          const sizeLine = decoder.decode(sizeLineBytes).split(";")[0]!.trim();
-          if (!sizeLine) continue;
-          const chunkSize = parseInt(sizeLine, 16);
+          const sizeLine = defined(decoder.decode(sizeLineBytes).split(";", 1)[0]).trim();
+          if (!isNonEmpty(sizeLine)) {
+            continue;
+          }
+          const chunkSize = Number.parseInt(sizeLine, 16);
           if (!Number.isFinite(chunkSize) || chunkSize < 0) {
             throw new Error(`Invalid HTTP chunk size: ${sizeLine}`);
           }
@@ -31,9 +36,9 @@ export function createChunkedBodyStream(
             return;
           }
         }
-      } catch (err) {
+      } catch (error) {
         closeSocket();
-        controller.error(err);
+        controller.error(error);
       }
     },
     cancel() {
@@ -44,7 +49,7 @@ export function createChunkedBodyStream(
 
 export function createRawBodyStream(
   br: BufferedReader,
-  contentLength: number | null,
+  contentLength: null | number,
   closeSocket: () => void,
 ): ReadableStream<Uint8Array> {
   let remaining = contentLength;
@@ -75,9 +80,9 @@ export function createRawBodyStream(
         if (chunk.length > 0) {
           controller.enqueue(chunk);
         }
-      } catch (err) {
+      } catch (error) {
         closeSocket();
-        controller.error(err);
+        controller.error(error);
       }
     },
     cancel() {

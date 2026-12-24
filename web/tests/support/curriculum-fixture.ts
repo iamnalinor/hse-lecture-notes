@@ -14,6 +14,7 @@ export const SAMPLE = CurriculumSchema.parse({
       credits: 8,
       hours: [28, 28, 44, 44],
       id: "algebra",
+      lectures: [8, 7, 10, 0],
       name: "Алгебра",
       short: "Алгебра",
     },

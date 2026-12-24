@@ -5,6 +5,7 @@ import {
   creditSums,
   currentModule,
   groupByCategory,
+  groupByModule,
   hourRuns,
   hoursPerWeek,
   hoursShare,
@@ -14,6 +15,7 @@ import {
   moduleDays,
   moduleTotals,
   moduleWeeks,
+  plannedLectures,
   todayInModule,
 } from "#web/domain/curriculum.ts";
 
@@ -121,5 +123,67 @@ describe("curriculum shaping", () => {
       "28 ч — 14% часов модуля · 8 кредитов за год",
     );
     expect(barTitle(nis, 0, { totals, weeks })).toContain("один из 11 семинаров");
+  });
+
+  describe("lectures by module", () => {
+    // SAMPLE: module 1 ends on 31.10, 2 starts on 05.11 and ends on 30.12, 3 starts on 09.01
+    const lectures = ["2026-09-04", "2026-11-02", "2026-11-13", "2027-01-15"].map((date) => ({
+      date,
+    }));
+    const stateOn = (today: string) =>
+      groupByModule(lectures, SAMPLE, today).map(({ isCurrent, isOpen, module }) => ({
+        isCurrent,
+        isOpen,
+        module,
+      }));
+
+    it("keeps the order, a day between modules belongs to the one before, empty modules are dropped", () => {
+      expect(
+        groupByModule(lectures, SAMPLE, "2026-11-20").map((group) => [
+          group.module,
+          group.lectures.map((lecture) => lecture.date),
+        ]),
+      ).toEqual([
+        [1, ["2026-09-04", "2026-11-02"]],
+        [2, ["2026-11-13"]],
+        [3, ["2027-01-15"]],
+      ]);
+    });
+
+    it("opens the module of today", () => {
+      expect(stateOn("2026-11-05")).toEqual([
+        { isCurrent: false, isOpen: false, module: 1 },
+        { isCurrent: true, isOpen: true, module: 2 },
+        { isCurrent: false, isOpen: false, module: 3 },
+      ]);
+    });
+
+    it.each([
+      ["before the year", "2026-08-20", 1],
+      ["in the holidays", "2027-01-03", 2],
+      ["in a module without lectures yet", "2027-04-20", 3],
+      ["after the year", "2027-08-01", 3],
+    ])("opens one module, not current, %s", (_, today, module) => {
+      const groups = stateOn(today);
+      expect(groups.filter((group) => group.isOpen).map((group) => group.module)).toEqual([module]);
+      expect(groups.some((group) => group.isCurrent)).toBe(false);
+    });
+
+    it("counts the lectures that took place, today's included", () => {
+      const past = groupByModule(lectures, SAMPLE, "2026-11-13").map((group) => group.past);
+      expect(past).toEqual([2, 1, 0]);
+    });
+
+    it("takes the number of lectures from the plan, unknown while it is not set", () => {
+      expect(plannedLectures(SAMPLE, "algebra", 2)).toBe(7);
+      expect(plannedLectures(SAMPLE, "algebra", 4)).toBeUndefined();
+      expect(plannedLectures(SAMPLE, "nis", 2)).toBeUndefined();
+      expect(plannedLectures(SAMPLE, "unknown", 2)).toBeUndefined();
+    });
+
+    it("gives nothing without lectures or dates", () => {
+      expect(groupByModule([], SAMPLE, "2026-11-20")).toEqual([]);
+      expect(groupByModule(lectures, { moduleSpans: [] }, "2026-11-20")).toEqual([]);
+    });
   });
 });

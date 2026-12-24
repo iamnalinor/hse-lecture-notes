@@ -2,10 +2,12 @@ import { fireEvent, screen, within } from "@testing-library/react";
 import { Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { Curriculum } from "#web/domain/curriculum.ts";
 import type { LectureEntry } from "#web/domain/schemas.ts";
 
 import { Component as CoursePage } from "#web/features/course/page.tsx";
 
+import { SAMPLE } from "../../support/curriculum-fixture.ts";
 import { renderWithApp } from "../../support/render.tsx";
 
 type Dates = { activeUntil: string; date: string; highlightFrom: string };
@@ -45,20 +47,32 @@ const PREPS = [
 ];
 
 /** The calculus page on a given Moscow day. */
-const calculusOn = (day: string) => {
+/** The plan of algebra, its lecture counts included, given to the course of the tests. */
+const PLAN: Curriculum = {
+  ...SAMPLE,
+  disciplines: SAMPLE.disciplines.map((row) =>
+    row.id === "algebra" ? { ...row, id: "calculus" } : row,
+  ),
+};
+
+const calculusOn = (
+  day: string,
+  { curriculum, lectures = LECTURES }: { curriculum?: Curriculum; lectures?: LectureEntry[] } = {},
+) => {
   vi.useFakeTimers({ now: new Date(`${day}T12:00:00+03:00`), toFake: ["Date"] });
-  renderWithApp(
+  return renderWithApp(
     <Routes>
       <Route element={<CoursePage />} path=":course" />
     </Routes>,
     {
       route: "/calculus",
       catalog: {
-        lectures: { calculus: LECTURES },
+        lectures: { calculus: lectures },
         legal: { documents: [], groups: [] },
         preps: { calculus: PREPS },
         programs: [],
       },
+      ...(curriculum !== undefined && { curriculum }),
     },
   );
 };
@@ -85,9 +99,23 @@ const page = (programs: readonly string[]) => {
   );
 };
 
+const modules = () =>
+  screen.getAllByRole<HTMLDetailsElement>("group").map((item) => ({
+    open: item.open,
+    text: item.querySelector("summary")?.textContent,
+  }));
+const summary = (name: RegExp) => {
+  const found = screen.getByRole("heading", { level: 3, name }).closest("summary");
+  if (found === null) {
+    throw new Error(`no summary of ${String(name)}`);
+  }
+  return found;
+};
+
 describe("course page", () => {
   afterEach(() => {
     vi.useRealTimers();
+    sessionStorage.clear();
   });
 
   it("marks only the synced lectures with a check", () => {
@@ -152,7 +180,10 @@ describe("course page", () => {
       "href",
       "/calculus/08_oct23_continuity/",
     );
-    expect(navLinks("Материалы курса")).toStrictEqual(["Читать лекцию 8 ·\u{A0}23 окт", "Теория"]);
+    expect(navLinks("Материалы курса")).toStrictEqual([
+      "Читать лекцию 8 ·\u{A0}23 октября",
+      "Теория",
+    ]);
   });
 
   it("lists the preps in the order of their events, each styled by its state", () => {
@@ -219,8 +250,75 @@ describe("course page", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("C++");
   });
 
-  it("drops the prep row when nothing is ahead", () => {
-    calculusOn("2026-12-31");
-    expect(screen.queryByRole("navigation", { name: "Подготовка к контрольным" })).toBeNull();
+  it("drops the prep row of a course without preps", () => {
+    page([]);
+    expect(screen.queryByRole("navigation", { name: "Подготовка" })).toBeNull();
+  });
+
+  describe("lectures by module", () => {
+    const lectures: LectureEntry[] = [
+      ...LECTURES,
+      { date: "2026-11-06", lecture: 10, synced: [], title: "Дифференциал", weekId: "10_nov06_d" },
+    ];
+
+    it("opens only the module of today", () => {
+      calculusOn("2026-11-20", { curriculum: PLAN, lectures });
+      expect(modules()).toStrictEqual([
+        { open: false, text: "Модуль 11 сентября – 25 октября" },
+        { open: true, text: "Модуль 2Прошло 1 из 7 лекций" },
+      ]);
+      const steps = [...screen.getByTestId("module-progress").children];
+      expect(steps.map((step) => step.classList.contains("bg-def"))).toStrictEqual([
+        true,
+        ...Array.from({ length: 6 }, () => false),
+      ]);
+    });
+
+    it("shows the dates of the current module while the number of its lectures is not set", () => {
+      calculusOn("2026-11-20", { curriculum: SAMPLE, lectures });
+      expect(modules()[1]?.text).toBe("Модуль 25 ноября – 20 декабря");
+      expect(screen.queryByTestId("module-progress")).toBeNull();
+    });
+
+    it("remembers what the reader opened for the way back from a lecture", () => {
+      const first = calculusOn("2026-11-20", { curriculum: SAMPLE, lectures });
+      fireEvent.click(summary(/Модуль 1/u));
+      fireEvent.click(summary(/Модуль 2/u));
+      for (const item of screen.getAllByRole("group")) {
+        fireEvent(item, new Event("toggle"));
+      }
+      expect(modules().map((item) => item.open)).toStrictEqual([true, false]);
+      first.unmount();
+      calculusOn("2026-11-20", { curriculum: SAMPLE, lectures });
+      expect(modules().map((item) => item.open)).toStrictEqual([true, false]);
+    });
+
+    it("does not take the first showing for the reader's choice", () => {
+      const first = calculusOn("2026-10-20", { curriculum: SAMPLE, lectures });
+      for (const item of screen.getAllByRole("group")) {
+        fireEvent(item, new Event("toggle"));
+      }
+      first.unmount();
+      calculusOn("2026-11-20", { curriculum: SAMPLE, lectures });
+      expect(modules().map((item) => item.open)).toStrictEqual([false, true]);
+    });
+
+    it("starts a new module with its own lectures, whatever was closed in the previous one", () => {
+      const first = calculusOn("2026-10-20", { curriculum: SAMPLE, lectures });
+      fireEvent.click(summary(/Модуль 1/u));
+      for (const item of screen.getAllByRole("group")) {
+        fireEvent(item, new Event("toggle"));
+      }
+      expect(modules().map((item) => item.open)).toStrictEqual([false, false]);
+      first.unmount();
+      calculusOn("2026-11-20", { curriculum: SAMPLE, lectures });
+      expect(modules().map((item) => item.open)).toStrictEqual([false, true]);
+    });
+
+    it("shows one plain list without the study plan", () => {
+      calculusOn("2026-11-20", { lectures });
+      expect(screen.queryAllByRole("group")).toHaveLength(0);
+      expect(screen.getAllByRole("row")).toHaveLength(lectures.length + 1);
+    });
   });
 });

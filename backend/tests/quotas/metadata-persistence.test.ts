@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
+
 import defaults from "../../policy.json";
+import { didPersistRunTopic } from "../../src/chat/thread-repo";
 import { TrackedD1 } from "../../src/db";
 import { admitRunAtomic } from "../../src/quotas/admit";
-import { finalizeRunAtomic } from "../../src/quotas/finalize";
-import { persistRunTopic } from "../../src/chat/thread-repo";
+import { didFinalizeRunAtomically } from "../../src/quotas/finalize";
 import { SqliteD1Shim } from "../support/d1";
 
 test("metadata is atomic with settlement and only winning done publishes changes", async () => {
@@ -20,8 +21,10 @@ test("metadata is atomic with settlement and only winning done publishes changes
     questionText: "q",
     quote: null,
   });
-  if (run.kind !== "admitted") throw Error(run.kind);
-  expect(await persistRunTopic(db, run.runId, "Title")).toBe(true);
+  if (run.kind !== "admitted") {
+    throw new Error(run.kind);
+  }
+  expect(await didPersistRunTopic(db, run.runId, "Title")).toBe(true);
   const input = {
     runId: run.runId,
     finalStatus: "done" as const,
@@ -31,30 +34,30 @@ test("metadata is atomic with settlement and only winning done publishes changes
     actualCostMicros: 10,
     isCostUncertain: false,
   };
-  shim.sqlite.exec(
+  shim.sqlite.run(
     "CREATE TRIGGER fail_settle BEFORE UPDATE ON budget_reserves BEGIN SELECT RAISE(ABORT, 'injected'); END",
   );
-  await expect(finalizeRunAtomic(db, input)).rejects.toThrow("injected");
+  await expect(didFinalizeRunAtomically(db, input)).rejects.toThrow("injected");
   expect(shim.sqlite.query("SELECT generated_title FROM chat_threads").get()).toEqual({
     generated_title: "Title",
   });
   expect(
     shim.sqlite.query("SELECT suggestion,status FROM chat_messages WHERE role='assistant'").get(),
   ).toEqual({ suggestion: null, status: "running" });
-  shim.sqlite.exec("DROP TRIGGER fail_settle");
-  expect(
-    (
-      await Promise.all([
-        finalizeRunAtomic(db, input),
-        finalizeRunAtomic(db, { ...input, metadata: { suggestion: null } }),
-      ])
-    ).sort(),
-  ).toEqual([false, true]);
+  shim.sqlite.run("DROP TRIGGER fail_settle");
+  const settled = await Promise.all([
+    didFinalizeRunAtomically(db, input),
+    didFinalizeRunAtomically(db, { ...input, metadata: { suggestion: null } }),
+  ]);
+  expect(settled.toSorted((isLeft, isRight) => Number(isLeft) - Number(isRight))).toEqual([
+    false,
+    true,
+  ]);
   expect(
     shim.sqlite.query("SELECT generated_title,context_revision FROM chat_threads").get(),
   ).toEqual({ generated_title: "Title", context_revision: 3 });
   expect(
     shim.sqlite.query("SELECT suggestion FROM chat_messages WHERE role='assistant'").get(),
   ).toEqual({ suggestion: "What next?" });
-  expect(await persistRunTopic(db, run.runId, "Late")).toBe(false);
+  expect(await didPersistRunTopic(db, run.runId, "Late")).toBe(false);
 });

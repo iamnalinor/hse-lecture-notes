@@ -1,4 +1,7 @@
 import type { BufferedReader } from "./buffered-reader";
+
+import { defined } from "../../defined";
+import { isNonEmpty } from "../../text";
 import { ProxyConnectError } from "./errors";
 
 const encoder = new TextEncoder();
@@ -15,9 +18,7 @@ export async function performSocks5Handshake(
 ): Promise<void> {
   const hasAuth = username.length > 0 || password.length > 0;
   // 1. Greeting
-  await writer.write(
-    hasAuth ? new Uint8Array([0x05, 0x02, 0x00, 0x02]) : new Uint8Array([0x05, 0x01, 0x00]),
-  );
+  await writer.write(new Uint8Array(hasAuth ? [0x05, 0x02, 0x00, 0x02] : [0x05, 0x01, 0x00]));
   const greetResp = await br.readExact(2);
   if (greetResp[0] !== 0x05) {
     throw new Error(`SOCKS5 invalid version: ${greetResp[0]}`);
@@ -68,18 +69,34 @@ export async function performSocks5Handshake(
 
   // 4. Read CONNECT reply
   const replyHead = await br.readExact(4);
-  if (replyHead[0] !== 0x05) throw new Error("Invalid SOCKS5 CONNECT reply");
-  if (replyHead[1] !== 0x00) throw new ProxyConnectError(replyHead[1]!);
+  if (replyHead[0] !== 0x05) {
+    throw new Error("Invalid SOCKS5 CONNECT reply");
+  }
+  if (replyHead[1] !== 0x00) {
+    throw new ProxyConnectError(defined(replyHead[1]));
+  }
   const atyp = replyHead[3];
-  if (atyp === 0x01) {
-    await br.readExact(6);
-  } else if (atyp === 0x04) {
-    await br.readExact(18);
-  } else if (atyp === 0x03) {
-    const lenByte = await br.readExact(1);
-    await br.readExact(lenByte[0]! + 2);
-  } else {
-    throw new Error(`SOCKS5 unknown reply ATYP: ${atyp}`);
+  switch (atyp) {
+    case 0x01: {
+      await br.readExact(6);
+
+      break;
+    }
+    case 0x04: {
+      await br.readExact(18);
+
+      break;
+    }
+    case 0x03: {
+      const lenByte = await br.readExact(1);
+      await br.readExact(defined(lenByte[0]) + 2);
+
+      break;
+    }
+    case undefined:
+    default: {
+      throw new Error(`SOCKS5 unknown reply ATYP: ${atyp}`);
+    }
   }
 }
 
@@ -96,14 +113,15 @@ export async function performHttpConnectHandshake(
     `CONNECT ${targetHost}:${targetPort} HTTP/1.1`,
     `Host: ${targetHost}:${targetPort}`,
   ];
-  if (username || password) {
-    lines.push(`Proxy-Authorization: Basic ${btoa(`${username}:${password}`)}`);
+  if (isNonEmpty(username) || isNonEmpty(password)) {
+    const credentials = btoa(`${username}:${password}`);
+    lines.push(`Proxy-Authorization: Basic ${credentials}`);
   }
   lines.push("", "");
   await writer.write(encoder.encode(lines.join("\r\n")));
 
   const headerBytes = await br.readUntil(CRLFCRLF);
-  const statusLine = decoder.decode(headerBytes).split("\r\n")[0] ?? "";
+  const statusLine = decoder.decode(headerBytes).split("\r\n", 1)[0] ?? "";
   if (!/^HTTP\/1\.[01]\s+200\b/.test(statusLine)) {
     throw new Error(`HTTP CONNECT proxy failed: ${statusLine}`);
   }

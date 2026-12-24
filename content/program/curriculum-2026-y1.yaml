@@ -5,6 +5,9 @@
 #
 # hours — контактные часы в модулях 1–4 (колонки плана «Распределение контактных часов по модулям»);
 # attestations — модули, где у дисциплины в плане стоит «А» (экзамен или оценка в этом модуле).
+# lectures — сколько лекций в модулях 1–4 у курсов с конспектами, по таблицам лекций в context/courses/; 0 —
+# курса в модуле нет или план модуля еще не составлен. Лекция относится к модулю, который начался последним.
+# Сайт пишет по этим числам «Прошло 4 из 7 лекций» на странице курса.
 # Кредиты — за весь год. В таблицу не входят: физкультура, английский язык (факультатив) и внутренние
 # экзамены без кредитов — они перечислены в excluded, чтобы суммы сверялись с шапкой плана. Кредиты excluded нужны подвалу диаграммы: показанные 57 + учебная практика 3 (физкультура — 0) = 60 строки «Вся образовательная программа»; английский (8) вне 60.
 
@@ -41,15 +44,15 @@ breaks:
   - { from: "2027-05-02", to: "2027-05-08" }
 
 disciplines:
-  - { id: algebra, name: Алгебра, short: Алгебра, category: math, credits: 8, hours: [28, 28, 44, 44], attestations: [2, 4] }
-  - { id: calculus, name: Математический анализ, short: Матан, category: math, credits: 8, hours: [28, 28, 40, 40], attestations: [2, 4] }
-  - { id: discrete, name: Дискретная математика, short: Дискра, category: math, credits: 8, hours: [28, 28, 40, 40], attestations: [2, 4] }
+  - { id: algebra, name: Алгебра, short: Алгебра, category: math, credits: 8, hours: [28, 28, 44, 44], attestations: [2, 4], lectures: [8, 7, 10, 0] }
+  - { id: calculus, name: Математический анализ, short: Матан, category: math, credits: 8, hours: [28, 28, 40, 40], attestations: [2, 4], lectures: [8, 7, 10, 0] }
+  - { id: discrete, name: Дискретная математика, short: Дискра, category: math, credits: 8, hours: [28, 28, 40, 40], attestations: [2, 4], lectures: [8, 7, 10, 0] }
 
-  - { id: aiya, name: Алгоритмы и алгоритмические языки, short: АиАЯ, category: prog, credits: 5, hours: [0, 62, 66, 0], attestations: [3] }
+  - { id: aiya, name: Алгоритмы и алгоритмические языки, short: АиАЯ, category: prog, credits: 5, hours: [0, 62, 66, 0], attestations: [3], lectures: [0, 7, 9, 0] }
   - { id: arch, name: Архитектура ЭВМ и язык ассемблера, short: Архитектура ЭВМ, category: prog, credits: 3, hours: [0, 0, 0, 80], attestations: [4] }
   - { id: intro-prog, name: Введение в программирование, short: Введение в программирование, category: prog, credits: 3, hours: [24, 0, 0, 0], attestations: [1] }
   - { id: intro-se, name: Введение в программную инженерию, short: ВвПИ, category: prog, credits: 4, hours: [18, 18, 0, 0], attestations: [2] }
-  - { id: cpp, name: Основы программирования на С++, short: С++, category: prog, credits: 5, hours: [0, 0, 40, 40], attestations: [4] }
+  - { id: cpp, name: Основы программирования на С++, short: С++, category: prog, credits: 5, hours: [0, 0, 40, 40], attestations: [4], lectures: [0, 0, 10, 0] }
   # 11 вариантов семинара (по выбору). Часы у семи — 10/14/20 (всего 44), у четырех (Android, iOS, веб,
   # кибербезопасность) — 14/14/20 (48); взяты самые частые. Аттестация — в модуле 3.
   - { id: nis, name: Научно-исследовательский семинар, short: НИС, category: prog, credits: 3, hours: [10, 14, 20, 0], attestations: [3], variants: 11 }

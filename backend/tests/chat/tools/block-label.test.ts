@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { readableLabel } from "../../../src/chat/tools/block-label";
 
 const placeholder = (block_kind: string, doc_id: string) => ({

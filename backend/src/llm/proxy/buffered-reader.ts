@@ -2,10 +2,10 @@ import { ResponseEofError } from "./errors";
 
 /** Buffered byte reader over an async chunk source without losing leftover bytes. */
 export class BufferedReader {
-  private readonly nextChunkFn: () => Promise<Uint8Array | null>;
+  private readonly nextChunkFn: () => Promise<null | Uint8Array>;
   private buf: Uint8Array = new Uint8Array(0);
 
-  constructor(nextChunkFn: () => Promise<Uint8Array | null>) {
+  constructor(nextChunkFn: () => Promise<null | Uint8Array>) {
     this.nextChunkFn = nextChunkFn;
   }
 
@@ -26,9 +26,7 @@ export class BufferedReader {
       if (chunk === null) {
         throw new Error(`Unexpected EOF while reading ${n} bytes (got ${this.buf.length})`);
       }
-      if (chunk.length > 0) {
-        this.append(chunk);
-      }
+      this.append(chunk);
     }
     const out = this.buf.slice(0, n);
     this.buf = this.buf.slice(n);
@@ -38,42 +36,44 @@ export class BufferedReader {
   async readUntil(
     delimiter: Uint8Array,
     maxBytes = 65_536,
-    stage: "headers" | "body" = "headers",
+    stage: "body" | "headers" = "headers",
   ): Promise<Uint8Array> {
-    while (true) {
+    for (;;) {
       const idx = indexOfBytes(this.buf, delimiter);
+      // Without a match, the delimiter can start no earlier than in the last bytes of the buffer.
+      const minLength = idx === -1 ? this.buf.length - delimiter.length + 1 : idx;
+      if (minLength > maxBytes) {
+        throw new Error(`Exceeded ${maxBytes} bytes searching for header delimiter`);
+      }
       if (idx !== -1) {
         const out = this.buf.slice(0, idx);
         this.buf = this.buf.slice(idx + delimiter.length);
         return out;
       }
-      if (this.buf.length > maxBytes) {
-        throw new Error(`Exceeded ${maxBytes} bytes searching for header delimiter`);
-      }
       const chunk = await this.nextChunkFn();
       if (chunk === null) {
         throw new ResponseEofError(stage);
       }
-      if (chunk.length > 0) {
-        this.append(chunk);
-      }
+      this.append(chunk);
     }
   }
 
-  async readNextChunk(): Promise<Uint8Array | null> {
+  async readNextChunk(): Promise<null | Uint8Array> {
     if (this.buf.length > 0) {
       const out = this.buf;
       this.buf = new Uint8Array(0);
       return out;
     }
-    return this.nextChunkFn();
+    return await this.nextChunkFn();
   }
 }
 
 function indexOfBytes(haystack: Uint8Array, needle: Uint8Array): number {
   outer: for (let i = 0; i <= haystack.length - needle.length; i += 1) {
-    for (let j = 0; j < needle.length; j += 1) {
-      if (haystack[i + j] !== needle[j]) continue outer;
+    for (const [j, element] of needle.entries()) {
+      if (haystack[i + j] !== element) {
+        continue outer;
+      }
     }
     return i;
   }

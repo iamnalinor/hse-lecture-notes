@@ -1,5 +1,9 @@
-import { shortenThreadTitle } from "./thread-title";
 import type { CodexFunctionTool } from "../types";
+
+import { defined } from "../defined";
+import { codePoints, isNonEmpty } from "../text";
+import { shortenThreadTitle } from "./thread-title";
+
 export const MAX_METADATA_ARGUMENTS_CHARS = 4096;
 export const MAX_SUGGESTION_CHARS = 80;
 export const METADATA_TOOL_NAMES = new Set(["set_topic", "suggest_reply"]);
@@ -32,45 +36,54 @@ export function buildMetadataTools(): CodexFunctionTool[] {
   ];
 }
 function parseString(raw: string, field: string): string {
-  if (raw.length > MAX_METADATA_ARGUMENTS_CHARS) throw Error("metadata_too_large");
+  if (raw.length > MAX_METADATA_ARGUMENTS_CHARS) {
+    throw new Error("metadata_too_large");
+  }
   const v: unknown = JSON.parse(raw);
   if (
-    !v ||
+    v === null ||
     typeof v !== "object" ||
     Array.isArray(v) ||
     Object.keys(v).length !== 1 ||
     typeof (v as Record<string, unknown>)[field] !== "string"
-  )
-    throw Error("metadata_invalid");
-  const rawValue = (v as Record<string, string>)[field]!;
+  ) {
+    throw new Error("metadata_invalid");
+  }
+  const rawValue = defined((v as Record<string, string>)[field]);
   const value = rawValue.trim();
-  if (!value || /[\p{Cc}\p{Cf}]/u.test(rawValue.replace(/[\u200C\u200D]/gu, "")))
-    throw Error("metadata_invalid");
+  if (
+    !isNonEmpty(value) ||
+    /[\p{Cc}\p{Cf}]/u.test(rawValue.replaceAll(/[\u{200C}\u{200D}]/gu, ""))
+  ) {
+    throw new Error("metadata_invalid");
+  }
   return value;
 }
 export function parseTopicArguments(raw: string): string {
-  return shortenThreadTitle(parseString(raw, "title").replace(/\s+/gu, " "));
+  return shortenThreadTitle(parseString(raw, "title").replaceAll(/\s+/gu, " "));
 }
 export function parseSuggestionArguments(raw: string): string {
   const value = parseString(raw, "suggestion");
   if (
-    Array.from(value).length > MAX_SUGGESTION_CHARS ||
+    codePoints(value).length > MAX_SUGGESTION_CHARS ||
+    // eslint-disable-next-line sonarjs/super-linear-regex, sonarjs/regex-complexity -- the length check above bounds the input, and the patterns are one list
     /[`$]|\\(?:[a-zA-Z]+|[()[\]])|\[[^\]]+\]\([^)]*\)|(?:^|\s)(?:\*\*|__|\*\S[^*]*\*|_\S[^_]*_)|^(?:#{1,6}\s|[-*+]\s|\d+[.)]\s|>\s)/u.test(
       value,
     )
-  )
-    throw Error("suggestion_invalid");
+  ) {
+    throw new Error("suggestion_invalid");
+  }
   return value;
 }
 
 /**
- * The suggestion is the student's next line, so it starts the way the student starts: a student who
- * writes «х и у это что?» gets «а как найти аргумент?», not «А как…». Only the first letter
- * changes, and only when the student's message starts with a letter; an abbreviation («НОД») stays.
- */
+The suggestion is the student's next line, so it starts the way the student starts: a student who
+writes «х и у это что?» gets «а как найти аргумент?», not «А как…». Only the first letter
+changes, and only when the student's message starts with a letter; an abbreviation («НОД») stays.
+*/
 export function matchStudentCase(suggestion: string, question: string): string {
-  const [studentFirst = ""] = Array.from(question.trimStart());
-  const [first = "", second = ""] = Array.from(suggestion);
+  const [studentFirst = ""] = codePoints(question.trimStart());
+  const [first = "", second = ""] = codePoints(suggestion);
   const isLowercaseStudent =
     studentFirst !== studentFirst.toUpperCase() && studentFirst === studentFirst.toLowerCase();
   const isAbbreviation =

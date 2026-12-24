@@ -7,6 +7,8 @@ import {
   listDocumentBlocks,
   readDocumentWithIntro,
 } from "../../course-repo";
+import { defined } from "../../defined";
+import { isNonEmpty } from "../../text";
 import { courseArg, optionalStringArg } from "./args";
 import { classifyChronology } from "./chronology";
 
@@ -57,15 +59,15 @@ function dropDuplicateSectionAggregates(blocks: DocumentBlockRow[]): DocumentBlo
 }
 
 const compactBlock = (b: DocumentBlockRow) => {
-  const truncated = b.statement_tex.length > COMPACT_STATEMENT_LIMIT;
+  const isTruncated = b.statement_tex.length > COMPACT_STATEMENT_LIMIT;
   return {
     anchor_id: b.anchor_id,
     block_kind: b.block_kind,
     title: b.title,
-    statement_tex: truncated
+    statement_tex: isTruncated
       ? `${b.statement_tex.slice(0, COMPACT_STATEMENT_LIMIT - 1).trimEnd()}…`
       : b.statement_tex,
-    ...(truncated ? { truncated: true } : {}),
+    ...(isTruncated && { truncated: true }),
   };
 };
 
@@ -76,7 +78,7 @@ const tocHint = (course: string, docId: string) =>
   `Это оглавление, а не текст: документ целиком не помещается в один ответ. Раздел целиком: read_document с section_id. Один блок полностью, с доказательством: read_block с id «/${course}/${docId}#метка».`;
 
 /** Adds `item` to `list` when `result` still fits in `budget`; otherwise leaves both as they were. */
-function pushIfFits<T>(result: object, list: T[], item: T, budget: number): boolean {
+function didPushIfFits<T>(result: object, list: T[], item: T, budget: number): boolean {
   list.push(item);
   if (JSON.stringify(result).length <= budget) {
     return true;
@@ -102,11 +104,16 @@ function tableOfContents(
     id: h.id,
     title: h.title ?? "",
     level: h.level,
-    blocks: content.filter((b) => b.section_id === h.id).map(blockLine),
+    blocks: content.filter((b) => b.section_id === h.id).map((block) => blockLine(block)),
   }));
   const loose = content.filter((b) => b.section_id === null || !known.has(b.section_id));
   if (loose.length > 0) {
-    sections.unshift({ id: "", title: "Вне разделов", level: 1, blocks: loose.map(blockLine) });
+    sections.unshift({
+      id: "",
+      title: "Вне разделов",
+      level: 1,
+      blocks: loose.map((block) => blockLine(block)),
+    });
   }
   const result = {
     ...header,
@@ -116,11 +123,14 @@ function tableOfContents(
     more_omitted: 0,
   };
   for (const section of sections) {
-    if (pushIfFits(result, result.sections, section, budget)) {
+    if (didPushIfFits(result, result.sections, section, budget)) {
       continue;
     }
     const omitted = { id: section.id, title: section.title };
-    if (result.more_omitted > 0 || !pushIfFits(result, result.omitted_sections, omitted, budget)) {
+    if (
+      result.more_omitted > 0 ||
+      !didPushIfFits(result, result.omitted_sections, omitted, budget)
+    ) {
       result.more_omitted += 1;
     }
   }
@@ -142,11 +152,11 @@ function sectionInParts(header: object, blocks: DocumentBlockRow[], budget: numb
   };
   for (const b of blocks) {
     const isOmitting = result.omitted.length > 0 || result.more_omitted > 0;
-    if (!isOmitting && pushIfFits(result, result.blocks, compactBlock(b), budget)) {
+    if (!isOmitting && didPushIfFits(result, result.blocks, compactBlock(b), budget)) {
       continue;
     }
     const omitted = { anchor_id: b.anchor_id, block_kind: b.block_kind, title: b.title };
-    if (result.more_omitted > 0 || !pushIfFits(result, result.omitted, omitted, budget)) {
+    if (result.more_omitted > 0 || !didPushIfFits(result, result.omitted, omitted, budget)) {
       result.more_omitted += 1;
     }
   }
@@ -161,8 +171,9 @@ function sectionWithDescendants(
   const sectionIds = [sectionId];
   const index = outline.findIndex((heading) => heading.id === sectionId);
   if (index !== -1) {
-    const level = outline[index]!.level;
-    for (const heading of outline.slice(index + 1)) {
+    const { level } = defined(outline[index]);
+    const following = outline.slice(index + 1);
+    for (const heading of following) {
       if (heading.level <= level) {
         break;
       }
@@ -178,10 +189,9 @@ export async function runReadDocument(
 ): Promise<ToolResult> {
   const course = courseArg(args, ctx);
   const docId = optionalStringArg(args, "doc_id");
-  const sectionId = optionalStringArg(args, "section_id");
 
   // Without doc_id: return compact course outline, never the whole course body
-  if (!docId) {
+  if (!isNonEmpty(docId)) {
     const documents = await listCourseDocumentsCompact(ctx.db, course);
     // One line per document: the catalog is read for every course on the home page, where the
     // context has no course plan (27 of 28 catalog reads in production, 30.11.2026).
@@ -194,9 +204,10 @@ export async function runReadDocument(
     };
   }
 
+  const sectionId = optionalStringArg(args, "section_id");
   const doc = await readDocumentWithIntro(ctx.db, course, docId);
   ctx.signal?.throwIfAborted();
-  if (!doc) {
+  if (doc === null) {
     return {
       output: JSON.stringify({ error: `Document not found: ${course}/${docId}` }),
       step: { kind: "read", target: docId, state: "error" },
@@ -208,7 +219,9 @@ export async function runReadDocument(
     ctx.db,
     course,
     docId,
-    sectionId ? { id: sectionId, sectionIds: sectionWithDescendants(outline, sectionId) } : null,
+    isNonEmpty(sectionId)
+      ? { id: sectionId, sectionIds: sectionWithDescendants(outline, sectionId) }
+      : null,
   );
   const blocks = dropDuplicateSectionAggregates(rawBlocks);
   const header = {
@@ -221,10 +234,14 @@ export async function runReadDocument(
     chronology: classifyChronology(ctx, course, doc.doc_id, doc.order_index),
   };
   const budget = ctx.maxToolOutputChars - OUTPUT_MARGIN;
-  const whole = JSON.stringify({ ...header, outline, blocks: blocks.map(compactBlock) });
+  const whole = JSON.stringify({
+    ...header,
+    outline,
+    blocks: blocks.map((block) => compactBlock(block)),
+  });
   let output = whole;
   if (whole.length > budget) {
-    output = sectionId
+    output = isNonEmpty(sectionId)
       ? sectionInParts(header, blocks, budget)
       : tableOfContents(header, outline, blocks, budget);
   }
@@ -232,7 +249,7 @@ export async function runReadDocument(
     output,
     step: {
       kind: "read",
-      target: sectionId ? `${doc.title} (${sectionId})` : doc.title,
+      target: isNonEmpty(sectionId) ? `${doc.title} (${sectionId})` : doc.title,
       state: "done",
     },
   };

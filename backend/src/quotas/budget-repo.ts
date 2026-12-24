@@ -1,13 +1,14 @@
 import type { TrackedD1 } from "../db";
 import type { ServicePolicy } from "../types";
-import { RUN_ADMITTED } from "../admission-sql";
-import { DAY_MS, HOUR_MS, hourBucketTs, WEEK_MS } from "./time";
 import type { BudgetSnapshot } from "./types";
 
+import { RUN_ADMITTED } from "../admission-sql";
+import { DAY_MS, HOUR_MS, hourBucketTs, WEEK_MS } from "./time";
+
 /**
- * SQL for the budget tables: `budget_hourly` (actual spend per hour) and `budget_reserves`
- * (the single row `id = 1` of money held by running runs).
- */
+SQL for the budget tables: `budget_hourly` (actual spend per hour) and `budget_reserves`
+(the single row `id = 1` of money held by running runs).
+*/
 
 /** Statements 0..1 of every snapshot read, in the order `parseBudgetSnapshot` expects. */
 export function budgetSnapshotStatements(db: TrackedD1, nowMs: number): D1PreparedStatement[] {
@@ -38,9 +39,7 @@ export function parseBudgetSnapshot(results: D1Result<Record<string, unknown>>[]
 }
 
 export async function readBudgetSnapshot(db: TrackedD1, nowMs: number): Promise<BudgetSnapshot> {
-  return parseBudgetSnapshot(
-    await db.batch<Record<string, unknown>>(budgetSnapshotStatements(db, nowMs)),
-  );
+  return parseBudgetSnapshot(await db.batch(budgetSnapshotStatements(db, nowMs)));
 }
 
 // Used inside the write transaction for both initial reservations and top-ups.
@@ -98,9 +97,9 @@ export function addReserveStatement(
 }
 
 /**
- * Charge the run's actual cost to its hour, then release its reservation. Both read the still-running
- * run row, so they belong in the finalizer transaction before the run leaves `running`.
- */
+Charge the run's actual cost to its hour, then release its reservation. Both read the still-running
+run row, so they belong in the finalizer transaction before the run leaves `running`.
+*/
 export function settleRunStatements(
   db: TrackedD1,
   runningCondition: string,

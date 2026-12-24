@@ -1,33 +1,44 @@
-import { finalizeRunAtomic } from "../../quotas/finalize";
-import { encodeEnvelope, type PreparedTurnContext } from "../history";
-import { runErrorMessage } from "../run-error";
 import type { AgentLoopParams, TurnState } from "./state";
 
+import { didFinalizeRunAtomically } from "../../quotas/finalize";
+import { encodeEnvelope, type PreparedTurnContext } from "../history";
+import { runErrorMessage } from "../run-error";
+
 /**
- * Fixes the final status when the run was interrupted: a stop by the student wins, then a timeout
- * or a lost client. Steps still running are marked failed once the run's own signal fired.
- */
+Fixes the final status when the run was interrupted: a stop by the student wins, then a timeout
+or a lost client. Steps still running are marked failed once the run's own signal fired.
+*/
 export function applyInterruption(
   p: AgentLoopParams,
   s: TurnState,
   interruption: { timedOut: boolean; runAborted: boolean },
 ): void {
   if (p.isStoppedByUser()) {
-    s.finalStatus = "stopped";
-    s.metadata = undefined;
-    s.errorCode = "user_stopped";
-    s.errorDetail = null;
+    Object.assign(s, {
+      finalStatus: "stopped",
+      metadata: undefined,
+      errorCode: "user_stopped",
+      errorDetail: null,
+    });
   } else if (interruption.timedOut || p.signal.aborted) {
-    s.finalStatus = "incomplete";
-    s.metadata = undefined;
-    s.errorCode = interruption.timedOut ? "run_timeout" : "upstream_incomplete";
-    // An upstream status seen before the interruption does not explain it.
-    s.errorDetail = null;
+    Object.assign(s, {
+      finalStatus: "incomplete",
+      metadata: undefined,
+      errorCode: interruption.timedOut ? "run_timeout" : "upstream_incomplete",
+      // An upstream status seen before the interruption does not explain it.
+      errorDetail: null,
+    });
   }
   if (interruption.runAborted) {
-    for (const step of s.steps) if (step.state === "running") step.state = "error";
+    for (const step of s.steps) {
+      if (step.state === "running") {
+        step.state = "error";
+      }
+    }
   }
-  if (s.finalStatus !== "done") s.metadata = undefined;
+  if (s.finalStatus !== "done") {
+    Object.assign(s, { metadata: undefined });
+  }
 }
 
 /** Writes the terminal state once and sends the closing frame (or `run_expired` when another finalizer won). */
@@ -41,7 +52,7 @@ export async function settleRun(
     finalStatus === "done" || finalStatus === "stopped"
       ? null
       : runErrorMessage(s.errorCode, Boolean(text.trim()), s.errorDetail);
-  const won = await finalizeRunAtomic(p.db, {
+  const hasWon = await didFinalizeRunAtomically(p.db, {
     runId: p.runId,
     finalStatus,
     messageStatus: finalStatus,
@@ -68,7 +79,7 @@ export async function settleRun(
     toolRounds: s.rounds,
     toolCalls: s.toolCalls,
   });
-  if (!won) {
+  if (!hasWon) {
     p.sendFrame({
       type: "error",
       code: "run_expired",

@@ -27,6 +27,21 @@ def lint(src: Path, *extra: str) -> subprocess.CompletedProcess[str]:
     return run("lint.py", "--src", str(src), *extra)
 
 
+COLLOQ_TICKETS = """# Билеты
+
+## 1. Ассоциативность умножения {#sec:NAME:assoc}
+
+::: {.theorem ref="thm:lec01:assoc"}
+$(AB)C = A(BC)$.
+:::
+
+::: {.remark #rem:NAME:proof-assoc title="доказательство"}
+Элементы обеих частей равны одной и той же двойной сумме.
+:::
+
+"""
+
+
 def make_colloq(demo: Path, name: str = "colloq1") -> Path:
     src = (demo / "prep" / "algebra" / "kr1.md").read_text(encoding="utf-8")
     text = (
@@ -37,6 +52,7 @@ def make_colloq(demo: Path, name: str = "colloq1") -> Path:
             "date: 2026-11-07",
             "date: 2026-11-09\nactive_until: 2026-11-20\nhighlight_from: 2026-11-16",
         )
+        .replace("# Задачи", COLLOQ_TICKETS.replace("NAME", name) + "# Задачи")
     )
     dst = demo / "prep" / "algebra" / f"{name}.md"
     dst.write_text(text, encoding="utf-8")
