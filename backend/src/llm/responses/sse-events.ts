@@ -1,3 +1,4 @@
+import { isNonEmpty } from "../../text";
 import type { RoundTokenUsage } from "../../types";
 
 import { MAX_METADATA_ARGUMENTS_CHARS } from "../../chat/metadata-tools";
@@ -40,7 +41,7 @@ export class SseEventAccumulator {
 
   /** Stops reading: the response is over its size limit or malformed. */
   truncate(violation?: string): void {
-    if (violation) {
+    if (isNonEmpty(violation)) {
       this.violations.push(violation);
     }
     this.truncated = true;
@@ -69,11 +70,11 @@ export class SseEventAccumulator {
 
   /** Handles the payload of one `data:` line. */
   process(raw: string): void {
-    if (this.terminal || this.truncated || !raw.trim() || raw.trim() === "[DONE]") {
+    if (this.terminal || this.truncated || raw.trim() === "" || raw.trim() === "[DONE]") {
       return;
     }
     const evt = this.parseEvent(raw);
-    if (!evt) {
+    if (evt === null) {
       return;
     }
     const type = typeof evt.type === "string" ? evt.type : "";
@@ -82,7 +83,7 @@ export class SseEventAccumulator {
     }
     const index = typeof evt.output_index === "number" ? evt.output_index : undefined;
     const item = object(evt.item);
-    if (type === "response.output_item.added" && item) {
+    if (type === "response.output_item.added" && item !== null) {
       if (index !== undefined) {
         this.items.set(index, item);
       }
@@ -94,7 +95,7 @@ export class SseEventAccumulator {
       this.onArgumentsDelta(index, evt.delta);
     } else if (type === "response.output_text.delta" && typeof evt.delta === "string") {
       this.onTextDelta(evt, index, evt.delta);
-    } else if (type === "response.output_item.done" && item) {
+    } else if (type === "response.output_item.done" && item !== null) {
       this.doneItems.push(item);
     } else if (
       ["response.completed", "response.incomplete", "response.failed", "error"].includes(type)
@@ -106,7 +107,7 @@ export class SseEventAccumulator {
   private parseEvent(raw: string): null | Raw {
     try {
       const parsed = object(JSON.parse(raw));
-      if (!parsed) {
+      if (parsed === null) {
         this.violations.push("invalid_event");
         return null;
       }
@@ -134,7 +135,7 @@ export class SseEventAccumulator {
       this.violations.push("unidentified_text");
       return;
     }
-    if (this.streamedText && source !== this.lastTextItem) {
+    if (this.streamedText !== "" && source !== this.lastTextItem) {
       return;
     }
     this.lastTextItem = source;

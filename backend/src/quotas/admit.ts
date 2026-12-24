@@ -1,3 +1,4 @@
+import { isNonEmpty } from "../text";
 import type { TrackedD1 } from "../db";
 import type { AssignedTier, BucketModel, QuotaBucket, ServicePolicy, Tier } from "../types";
 import type { AdmitRunParams, AdmitRunResult, IdentityAxes, QuotaEvaluation } from "./types";
@@ -86,7 +87,7 @@ function configuredRoute(policy: ServicePolicy, tier: Tier, bucket: QuotaBucket)
     return policy.routes?.low?.[tier] ?? policy.buckets.low;
   }
   const priority = policy.priorityBuckets?.find(({ id }) => id === bucket);
-  if (!priority) {
+  if (priority === undefined) {
     throw new Error("Configured quota bucket is unavailable");
   }
   return priority;
@@ -128,7 +129,7 @@ async function tryAdmitRun(
 
   // 1. Check idempotency across both current owner_key and guest br:<browserId> (survives login!)
   const replay = await replayDuplicate(db, params, owner, ownerKey);
-  if (replay) {
+  if (replay !== null) {
     return replay;
   }
 
@@ -169,7 +170,7 @@ async function tryAdmitRun(
     // Only a permitted smaller reservation can overturn this denial during history routing.
     possibleLow = await evaluateLow();
   }
-  if (evalRes.block && !possibleLow?.allowed) {
+  if (evalRes.block !== null && possibleLow?.allowed !== true) {
     await reportAdmissionAlerts(params.env, db, policy, evalRes, nowMs);
     return { kind: "blocked", block: evalRes.block, degraded: evalRes.degraded };
   }
@@ -214,7 +215,7 @@ async function tryAdmitRun(
     preparedContext,
     contextLimited,
   });
-  if (refusal) {
+  if (refusal !== null) {
     return refusal;
   }
 
@@ -229,7 +230,7 @@ async function tryAdmitRun(
     threadId: thread.threadId,
     threadTitle: thread.threadTitle,
     generatedTitle: thread.generatedTitle,
-    requestTitle: !thread.generatedTitle,
+    requestTitle: !isNonEmpty(thread.generatedTitle),
     userMessageId: questionPlan.userMessageId,
     assistantMessageId: questionPlan.assistantMessageId,
     bucket: evalRes.bucket,
@@ -257,7 +258,7 @@ async function replayDuplicate(
     owner.browserId,
     params.clientRequestId,
   );
-  if (!run) {
+  if (run === null) {
     return null;
   }
 
@@ -288,7 +289,7 @@ async function loadThreadState(
   params: AdmitRunParams,
   owner: Owner,
 ): Promise<Step<ThreadState>> {
-  if (!params.threadId) {
+  if (!isNonEmpty(params.threadId)) {
     return {
       value: {
         threadId: `thr_${randomToken(12)}`,
@@ -341,12 +342,12 @@ async function resolveQuestion(
     assistantMessageId: `msg_${randomToken(12)}`,
     retryAssistantSeq: null,
   };
-  if (!params.retryAssistantMessageId) {
+  if (!isNonEmpty(params.retryAssistantMessageId)) {
     return { value: plan };
   }
 
   const target = await readRetryTarget(db, thread.threadId, params.retryAssistantMessageId);
-  if (!target || target.seq !== thread.nextSeq - 1) {
+  if (target === null || target.seq !== thread.nextSeq - 1) {
     return {
       stop: { kind: "conflict", message: "Only the latest assistant message can be retried" },
     };
@@ -418,7 +419,7 @@ async function routeWithContext(
     contextLimited = true;
     const candidateBucket = evalRes.bucket;
     evalRes = possibleLow ?? (await evaluateLow());
-    if (candidateBucket !== "low" && !evalRes.block) {
+    if (candidateBucket !== "low" && evalRes.block === null) {
       preparedContext = await prepare("low");
     }
     if (isStaleContext(thread, preparedContext)) {
@@ -426,7 +427,7 @@ async function routeWithContext(
     }
   }
   await reportAdmissionAlerts(params.env, db, policy, evalRes, nowMs);
-  if (evalRes.block) {
+  if (evalRes.block !== null) {
     return { stop: { kind: "blocked", block: evalRes.block, degraded: evalRes.degraded } };
   }
   return { value: { evalRes, preparedContext, contextLimited } };
@@ -437,7 +438,7 @@ function admissionIdentifiers(axes: IdentityAxes, owner: Owner): [CountColumn, I
   const identifiers: [CountColumn, IdentityValue][] = [["browser_id", axes.browserId]];
   if (owner.isGuest) {
     identifiers.push(["ip_address", axes.ipAddress]);
-    if (axes.fingerprint) {
+    if (axes.fingerprint !== "") {
       identifiers.push(["fingerprint", axes.fingerprint]);
     }
   } else {
@@ -512,7 +513,7 @@ async function writeAdmission(
         bucket: evalRes.bucket,
         model: w.route.model,
         pricingVersion: w.route.pricing_version,
-        pricingJson: w.route.pricing ? JSON.stringify(w.route.pricing) : null,
+        pricingJson: w.route.pricing !== undefined ? JSON.stringify(w.route.pricing) : null,
         effort: w.route.effort,
         telegramId: owner.isGuest ? null : params.axes.telegramId,
         browserId: params.axes.browserId,
@@ -562,7 +563,7 @@ async function writeAdmission(
         docId: params.docId,
         seq: thread.nextSeq,
         contentTex: params.questionText,
-        quoteJson: params.quote ? JSON.stringify(params.quote) : null,
+        quoteJson: params.quote !== null ? JSON.stringify(params.quote) : null,
         runId,
         nowMs,
       }),
@@ -609,7 +610,7 @@ async function writeAdmission(
       return null;
     }
     const reason = result.at(-1)?.results[0]?.reason;
-    if (!reason) {
+    if (!isNonEmpty(reason)) {
       throw new Error("Budget reserve row missing");
     }
     return refusalOutcome(reason, evalRes);

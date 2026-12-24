@@ -1,3 +1,4 @@
+import { isNonEmpty } from "../text";
 import { PUBLIC_ERROR_MESSAGES } from "../http/public-error";
 
 /**
@@ -29,7 +30,7 @@ export function runErrorMessage(
   };
   const known = code !== null && code in reasons;
   const reason = known ? reasons[code]! : "Ответ не удалось завершить.";
-  const parts = [detail ? reason.replace(/\.$/u, ` (${detail}).`) : reason];
+  const parts = [isNonEmpty(detail) ? reason.replace(/\.$/u, ` (${detail}).`) : reason];
   if (hasText) {
     parts.push("Полученный текст сохранен.");
   }

@@ -26,7 +26,7 @@ test("the owner can read earlier messages by sequence and see the first question
     "INSERT INTO chat_messages (id,thread_id,seq,role,status,content_tex,course,doc_id,created_at,updated_at) VALUES (?,'t',?,?,'done',?,'','',1,1)",
   );
   for (let seq = 1; seq <= 54; seq++) {
-    insert.run(String(seq), seq, seq % 2 ? "user" : "assistant", `Сообщение ${seq}`);
+    insert.run(String(seq), seq, seq % 2 !== 0 ? "user" : "assistant", `Сообщение ${seq}`);
   }
   const read = async (cursor: string, token = browserToken) => {
     const url = new URL(`https://example.test/v1/thread?threadId=t${cursor}`);

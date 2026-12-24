@@ -1,3 +1,4 @@
+import { isNonEmpty } from "../text";
 import type { TrackedD1 } from "../db";
 import type { Env, FetchLike } from "../types";
 
@@ -33,7 +34,7 @@ export async function sendOwnerAlert(
   nowMs = Date.now(),
   fetchImpl: FetchLike = fetch,
 ): Promise<boolean> {
-  if (!env.TELEGRAM_BOT_TOKEN || !env.OWNER_TELEGRAM_ID) {
+  if (!isNonEmpty(env.TELEGRAM_BOT_TOKEN) || !isNonEmpty(env.OWNER_TELEGRAM_ID)) {
     return false;
   }
 

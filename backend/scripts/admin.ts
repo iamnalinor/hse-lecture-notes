@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import { isNonEmpty } from "../src/text";
 /**
 Local admin CLI for managing D1 configuration & encrypted Codex credentials
 directly via Wrangler / CLOUDFLARE_API_TOKEN (no public admin HTTP endpoints).
@@ -35,7 +36,7 @@ function runD1(args: string[], remote: boolean): void {
     cwd: new URL("..", import.meta.url).pathname,
     stdio: "inherit",
   });
-  if (proc.error) {
+  if (proc.error !== undefined) {
     throw proc.error;
   }
   if (proc.status !== 0) {
@@ -72,7 +73,7 @@ function queryD1(sql: string, remote: boolean): Record<string, null | string>[] 
     ],
     { cwd: new URL("..", import.meta.url).pathname, encoding: "utf8" },
   );
-  if (result.error) {
+  if (result.error !== undefined) {
     throw result.error;
   }
   if (result.status !== 0) {
@@ -95,7 +96,7 @@ async function main(): Promise<void> {
   const remote = args.includes("--remote");
   const now = Date.now();
 
-  if (!cmd || cmd === "--help" || cmd === "-h") {
+  if (!isNonEmpty(cmd) || cmd === "--help" || cmd === "-h") {
     console.log(`Commands:
   init-db [--remote]
     Applies the schema and initializes missing service policy.
@@ -119,13 +120,13 @@ async function main(): Promise<void> {
 
   if (cmd === "set-codex-token") {
     const encryptionKey = process.env.CODEX_CREDENTIALS_ENCRYPTION_KEY;
-    if (!encryptionKey) {
+    if (!isNonEmpty(encryptionKey)) {
       console.error("Missing env CODEX_CREDENTIALS_ENCRYPTION_KEY");
       process.exit(1);
     }
     // Read from the environment only: a CLI flag would leak the secret into process arguments and shell history.
     const refreshToken = process.env.CODEX_INITIAL_REFRESH_TOKEN?.trim();
-    if (!refreshToken) {
+    if (!isNonEmpty(refreshToken)) {
       console.error("Missing env CODEX_INITIAL_REFRESH_TOKEN");
       process.exit(1);
     }
@@ -153,7 +154,7 @@ ON CONFLICT(id) DO UPDATE SET
 
   if (cmd === "set-policy") {
     const file = args[1];
-    if (!file || file.startsWith("--")) {
+    if (!isNonEmpty(file) || file.startsWith("--")) {
       console.error("Usage: set-policy <policy.json> [--remote]");
       process.exit(1);
     }
@@ -166,7 +167,7 @@ ON CONFLICT(id) DO UPDATE SET
       FROM (SELECT (SELECT value_json FROM service_config WHERE key = 'policy') AS value_json)`,
       remote,
     )[0];
-    if (!candidate?.merged) {
+    if (!isNonEmpty(candidate?.merged)) {
       throw new Error("Unable to read current policy");
     }
     const merged = withoutRetiredFields(JSON.parse(candidate.merged) as ServicePolicy);
@@ -187,7 +188,7 @@ ON CONFLICT(id) DO UPDATE SET
 
   if (cmd === "sync-telegram-accounts") {
     const file = args[1];
-    if (!file || file.startsWith("--")) {
+    if (!isNonEmpty(file) || file.startsWith("--")) {
       console.error("Usage: sync-telegram-accounts <ids.txt> [--remote]");
       process.exit(1);
     }
@@ -198,7 +199,7 @@ ON CONFLICT(id) DO UPDATE SET
   }
 
   if (cmd === "set-tier") {
-    if (!args[1] || !args[2]) {
+    if (!isNonEmpty(args[1]) || !isNonEmpty(args[2])) {
       throw new Error(
         "Usage: set-tier <telegram-id> <default|student|extended> [--note <note>] [--remote]",
       );

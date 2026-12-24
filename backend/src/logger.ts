@@ -1,3 +1,4 @@
+import { isNonEmpty } from "./text";
 /**
 Structured JSON logger for Cloudflare Workers Logs & Traces.
 Never logs secrets, raw JWTs, cookies, or OAuth tokens.
@@ -27,7 +28,7 @@ export function logEvent(
 }
 
 export function maskId(value: null | string | undefined): null | string {
-  if (!value) {
+  if (!isNonEmpty(value)) {
     return null;
   }
   return value.length <= 8 ? value : `${value.slice(0, 8)}...`;

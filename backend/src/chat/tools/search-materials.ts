@@ -1,3 +1,4 @@
+import { isNonEmpty } from "../../text";
 import type { CodexFunctionTool } from "../../types";
 import type { ToolArgs, ToolExecutionContext, ToolResult } from "./types";
 
@@ -96,13 +97,13 @@ async function findExactIdMatch(
   scope: BlockScope,
 ): Promise<null | ToolResult> {
   const exact = await findBlockByExactId(ctx.db, query, scope.course, ctx.currentDocId);
-  const explicitCourse = optionalStringArg(args, "course") ? scope.course : null;
+  const explicitCourse = isNonEmpty(optionalStringArg(args, "course")) ? scope.course : null;
   const inScope =
     exact &&
-    (!explicitCourse || explicitCourse === "all" || exact.course === explicitCourse) &&
-    (!scope.docKind || exact.doc_kind === scope.docKind) &&
-    (!scope.blockKind || exact.block_kind === scope.blockKind);
-  if (!exact || !inScope) {
+    (!isNonEmpty(explicitCourse) || explicitCourse === "all" || exact.course === explicitCourse) &&
+    (!isNonEmpty(scope.docKind) || exact.doc_kind === scope.docKind) &&
+    (!isNonEmpty(scope.blockKind) || exact.block_kind === scope.blockKind);
+  if (exact === null || inScope !== true) {
     return null;
   }
   return {
@@ -131,7 +132,7 @@ export async function runSearchMaterials(
     blockKind: optionalStringArg(args, "block_kind"),
   };
 
-  if (!query) {
+  if (query === "") {
     return {
       output: JSON.stringify({ results: [] }),
       step: { kind: "search", q: "", state: "done", res: [] },
@@ -140,7 +141,7 @@ export async function runSearchMaterials(
 
   if (isExactBlockIdQuery(query)) {
     const exact = await findExactIdMatch(ctx, query, args, scope);
-    if (exact) {
+    if (exact !== null) {
       return exact;
     }
   }
@@ -152,7 +153,7 @@ export async function runSearchMaterials(
 
   ctx.signal?.throwIfAborted();
   const pages =
-    !scope.blockKind && (!scope.docKind || scope.docKind === "prep")
+    !isNonEmpty(scope.blockKind) && (!isNonEmpty(scope.docKind) || scope.docKind === "prep")
       ? await searchPreparationPages(ctx, scope.course, query)
       : [];
   const hits = [

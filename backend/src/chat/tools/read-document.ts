@@ -1,3 +1,4 @@
+import { isNonEmpty } from "../../text";
 import type { CodexFunctionTool } from "../../types";
 import type { ToolArgs, ToolExecutionContext, ToolResult } from "./types";
 
@@ -181,7 +182,7 @@ export async function runReadDocument(
   const sectionId = optionalStringArg(args, "section_id");
 
   // Without doc_id: return compact course outline, never the whole course body
-  if (!docId) {
+  if (!isNonEmpty(docId)) {
     const documents = await listCourseDocumentsCompact(ctx.db, course);
     // One line per document: the catalog is read for every course on the home page, where the
     // context has no course plan (27 of 28 catalog reads in production, 30.11.2026).
@@ -196,7 +197,7 @@ export async function runReadDocument(
 
   const doc = await readDocumentWithIntro(ctx.db, course, docId);
   ctx.signal?.throwIfAborted();
-  if (!doc) {
+  if (doc === null) {
     return {
       output: JSON.stringify({ error: `Document not found: ${course}/${docId}` }),
       step: { kind: "read", target: docId, state: "error" },
@@ -208,7 +209,9 @@ export async function runReadDocument(
     ctx.db,
     course,
     docId,
-    sectionId ? { id: sectionId, sectionIds: sectionWithDescendants(outline, sectionId) } : null,
+    isNonEmpty(sectionId)
+      ? { id: sectionId, sectionIds: sectionWithDescendants(outline, sectionId) }
+      : null,
   );
   const blocks = dropDuplicateSectionAggregates(rawBlocks);
   const header = {
@@ -224,7 +227,7 @@ export async function runReadDocument(
   const whole = JSON.stringify({ ...header, outline, blocks: blocks.map(compactBlock) });
   let output = whole;
   if (whole.length > budget) {
-    output = sectionId
+    output = isNonEmpty(sectionId)
       ? sectionInParts(header, blocks, budget)
       : tableOfContents(header, outline, blocks, budget);
   }
@@ -232,7 +235,7 @@ export async function runReadDocument(
     output,
     step: {
       kind: "read",
-      target: sectionId ? `${doc.title} (${sectionId})` : doc.title,
+      target: isNonEmpty(sectionId) ? `${doc.title} (${sectionId})` : doc.title,
       state: "done",
     },
   };

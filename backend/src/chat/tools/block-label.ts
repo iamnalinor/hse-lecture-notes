@@ -1,3 +1,4 @@
+import { isNonEmpty } from "../../text";
 /**
 A block without a title of its own gets a placeholder in the index, `problem (13_dec04_sets)`
 (pipeline/search_index/corpus.py). It tells the model nothing its `ref` and kind do not, so tool output
@@ -26,7 +27,7 @@ export const isPlaceholderTitle = (b: Named): boolean =>
 
 /** The title for the model: none when it is a placeholder. */
 export const ownTitle = (b: Named): { title?: string } =>
-  isPlaceholderTitle(b) || !b.title ? {} : { title: b.title };
+  isPlaceholderTitle(b) || b.title === "" ? {} : { title: b.title };
 
 /** Course-wide documents, by `doc_id`: the slug is not for students. */
 const COURSE_DOCS: readonly (readonly [RegExp, (n: string) => string])[] = [
@@ -40,12 +41,12 @@ const COURSE_DOCS: readonly (readonly [RegExp, (n: string) => string])[] = [
 
 const placeOf = (docId: string): string => {
   const lecture = /^(\d+)_/u.exec(docId)?.[1];
-  if (lecture) {
+  if (isNonEmpty(lecture)) {
     return `лекция ${Number(lecture)}`;
   }
   for (const [pattern, name] of COURSE_DOCS) {
     const match = pattern.exec(docId);
-    if (match) {
+    if (match !== null) {
       return name(match[1] ?? "");
     }
   }
@@ -54,7 +55,7 @@ const placeOf = (docId: string): string => {
 
 /** What the student sees for the block in a tool step: its title, else «Задача, лекция 13». */
 export function readableLabel(b: Named): string {
-  return !isPlaceholderTitle(b) && b.title
+  return !isPlaceholderTitle(b) && b.title !== ""
     ? b.title
     : `${KIND_NAMES[b.block_kind] ?? b.block_kind}, ${placeOf(b.doc_id)}`;
 }

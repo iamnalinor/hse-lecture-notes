@@ -16,7 +16,7 @@ export function parseClientFrame(raw: string): ClientChatCommand {
     throw new Error("Unknown chat command.");
   }
   for (const field of ["allowanceToken", "browserToken", "clientRequestId"]) {
-    if (typeof frame[field] !== "string" || !frame[field].trim()) {
+    if (typeof frame[field] !== "string" || frame[field].trim() === "") {
       throw new Error(`Missing or invalid field ${field}.`);
     }
   }
@@ -33,7 +33,7 @@ export function parseClientFrame(raw: string): ClientChatCommand {
       throw new Error(`Invalid field ${field}.`);
     }
   }
-  if (frame.docId && !String(frame.course).trim()) {
+  if (Boolean(frame.docId) && String(frame.course).trim() === "") {
     throw new Error("A document ID requires a course.");
   }
   const quote = frame.quote;
@@ -48,7 +48,7 @@ export function parseClientFrame(raw: string): ClientChatCommand {
     ) {
       throw new Error("Invalid quote.");
     }
-  } else if (!String(frame.text).trim()) {
+  } else if (String(frame.text).trim() === "") {
     throw new Error("Expected a question or quote.");
   }
   return frame as Extract<ClientChatCommand, { type: "send" }>;

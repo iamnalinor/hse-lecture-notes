@@ -1,3 +1,4 @@
+import { isNonEmpty } from "../text";
 import type { TrackedD1 } from "../db";
 import type { Env, LlmProvider } from "../types";
 
@@ -17,18 +18,18 @@ function readConnection(env: Pick<Env, "LLM_CONNECTIONS">, name: string) {
     throw new Error("Invalid LLM connection configuration");
   }
   const connection =
-    connections && typeof connections === "object" && Object.hasOwn(connections, name)
+    connections !== null && typeof connections === "object" && Object.hasOwn(connections, name)
       ? connections[name]
       : null;
   if (
-    !connection ||
+    connection === null ||
     typeof connection !== "object" ||
     !("baseUrl" in connection) ||
     typeof connection.baseUrl !== "string" ||
-    !connection.baseUrl.trim() ||
+    connection.baseUrl.trim() === "" ||
     !("apiKey" in connection) ||
     typeof connection.apiKey !== "string" ||
-    !connection.apiKey.trim()
+    connection.apiKey.trim() === ""
   ) {
     throw new Error("Configured LLM connection is unavailable");
   }
@@ -47,7 +48,7 @@ function resolveEndpoint(
   env: Pick<Env, "LLM_CONNECTIONS" | "LLM_PROVIDER" | "OPENAI_API_KEY" | "OPENAI_BASE_URL">,
   connection?: string,
 ): Endpoint {
-  if (connection) {
+  if (isNonEmpty(connection)) {
     return { kind: "openai", connection, env: readConnection(env, connection) };
   }
   const provider = env.LLM_PROVIDER?.trim() || "codex";

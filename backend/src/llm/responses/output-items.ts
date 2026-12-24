@@ -1,3 +1,4 @@
+import { isNonEmpty } from "../../text";
 import type { CodexInputItem, LlmRoundResult, RoundTokenUsage } from "../../types";
 
 import { MAX_METADATA_ARGUMENTS_CHARS } from "../../chat/metadata-tools";
@@ -8,7 +9,7 @@ export const object = (v: unknown): null | Raw =>
 export function extractUsage(response: null | Raw): null | RoundTokenUsage {
   const u = object(response?.usage),
     details = object(u?.input_tokens_details);
-  if (!u) {
+  if (u === null) {
     return null;
   }
   const values = [
@@ -42,10 +43,10 @@ type ParsedOutput = {
 function readFunctionCall(item: Raw, out: ParsedOutput, ids: Set<string>): void {
   if (
     typeof item.call_id !== "string" ||
-    !item.call_id ||
+    item.call_id === "" ||
     ids.has(item.call_id) ||
     typeof item.name !== "string" ||
-    !item.name ||
+    item.name === "" ||
     typeof item.arguments !== "string"
   ) {
     out.violations.push("invalid_function_call");
@@ -67,7 +68,7 @@ function readFunctionCall(item: Raw, out: ParsedOutput, ids: Set<string>): void 
   out.functionCalls.push(fc);
   out.outputItems.push({
     type: "function_call",
-    ...(fc.id ? { id: fc.id } : {}),
+    ...(isNonEmpty(fc.id) ? { id: fc.id } : {}),
     call_id: fc.callId,
     name: fc.name,
     arguments: fc.arguments,
@@ -102,7 +103,7 @@ function readMessage(item: Raw, out: ParsedOutput, strict: boolean): void {
   const messageText = parts.map((p) => p.text).join("");
   // A response carries exactly one answer: later message items (an echo of a
   // service call, a self-correction) are dropped from the text and from replay.
-  if (messageText && out.text) {
+  if (messageText !== "" && out.text !== "") {
     return;
   }
   out.text = messageText;

@@ -43,7 +43,7 @@ function parseProxyUrl(raw: string): ProxyEndpoint {
   return {
     scheme,
     host: proxyUrl.hostname,
-    port: proxyUrl.port ? Number(proxyUrl.port) : scheme.startsWith("socks") ? 1080 : 8080,
+    port: proxyUrl.port !== "" ? Number(proxyUrl.port) : scheme.startsWith("socks") ? 1080 : 8080,
     user: decodeURIComponent(proxyUrl.username),
     pass: decodeURIComponent(proxyUrl.password),
   };
@@ -97,7 +97,7 @@ export async function fetchViaProxy(
     typeof input === "string" ? new URL(input) : input instanceof URL ? input : new URL(input.url);
   const isHttps = targetUrl.protocol === "https:";
   const targetHost = targetUrl.hostname;
-  const targetPort = targetUrl.port ? Number(targetUrl.port) : isHttps ? 443 : 80;
+  const targetPort = targetUrl.port !== "" ? Number(targetUrl.port) : isHttps ? 443 : 80;
   const method = (init.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
 
   let rawSocket: SocketHandle;
@@ -113,7 +113,7 @@ export async function fetchViaProxy(
   const onAbort = () => {
     void rawSocket.close().catch(() => {});
   };
-  if (init.signal?.aborted) {
+  if (init.signal?.aborted === true) {
     onAbort();
     throw new DOMException("Aborted", "AbortError");
   }
@@ -163,7 +163,11 @@ export async function fetchViaProxy(
     return new Response(bodyStream, { status, statusText, headers });
   } catch (error) {
     closeActive();
-    if (!requestStarted && !init.signal?.aborted && !(error instanceof ProxyConnectError)) {
+    if (
+      !requestStarted &&
+      !Boolean(init.signal?.aborted) &&
+      !(error instanceof ProxyConnectError)
+    ) {
       throw new ProxyConnectError(null, error);
     }
     throw error;

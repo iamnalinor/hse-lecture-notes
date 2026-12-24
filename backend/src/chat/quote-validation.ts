@@ -1,3 +1,4 @@
+import { isNonEmpty } from "../text";
 import type { TrackedD1 } from "../db";
 import type { QuotePayload } from "../types";
 
@@ -93,7 +94,7 @@ function hasOrderedWordCoverage(haystack: string, needle: string): boolean {
 }
 
 function containsNormalized(haystack: string, needle: string): boolean {
-  if (!needle) {
+  if (needle === "") {
     return false;
   }
   const normNeedle = normalizeQuoteText(needle);
@@ -126,11 +127,11 @@ export async function validateAssistantQuote(
   telegramId?: number,
 ): Promise<boolean> {
   if (
-    !threadId ||
+    !isNonEmpty(threadId) ||
     typeof quote.messageId !== "string" ||
-    !quote.messageId ||
-    quote.blockId ||
-    quote.sectionId
+    quote.messageId === "" ||
+    isNonEmpty(quote.blockId) ||
+    isNonEmpty(quote.sectionId)
   ) {
     return false;
   }
@@ -140,7 +141,7 @@ export async function validateAssistantQuote(
     threadId,
     telegramId === undefined ? { browserId } : { telegramId },
   );
-  if (!row) {
+  if (row === null) {
     return false;
   }
   const needle = normalizeAnswerQuote(quote.tex);
@@ -160,14 +161,14 @@ export async function validateQuoteAgainstCourse(
   docId: string,
   quote: QuotePayload,
 ): Promise<boolean> {
-  if (!quote.tex || !quote.tex.trim()) {
+  if (quote.tex === "" || quote.tex.trim() === "") {
     return false;
   }
 
   // 1. If a specific blockId is provided, check that block first (1 PK read)
-  if (quote.blockId) {
+  if (isNonEmpty(quote.blockId)) {
     const block = await findBlockTextForQuote(db, course, docId, quote.blockId);
-    if (block && block.course === course && block.doc_id === docId) {
+    if (block !== null && block.course === course && block.doc_id === docId) {
       const combined = `${block.title}\n${block.statement_tex}\n${block.proof_tex}`;
       if (containsNormalized(combined, quote.tex)) {
         return true;
@@ -177,7 +178,7 @@ export async function validateQuoteAgainstCourse(
 
   // 2. Check the full source document body (covers cross-block selections & plain prose)
   const doc = await readDocumentBody(db, course, docId);
-  if (!doc) {
+  if (doc === null) {
     return false;
   }
   return containsNormalized(doc.body_tex, quote.tex);

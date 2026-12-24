@@ -101,7 +101,7 @@ export async function performHttpConnectHandshake(
     `CONNECT ${targetHost}:${targetPort} HTTP/1.1`,
     `Host: ${targetHost}:${targetPort}`,
   ];
-  if (username || password) {
+  if (username !== "" || password !== "") {
     lines.push(`Proxy-Authorization: Basic ${btoa(`${username}:${password}`)}`);
   }
   lines.push("", "");

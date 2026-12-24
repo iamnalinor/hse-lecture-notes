@@ -9,7 +9,7 @@ export async function readBoundedText(
     void request.body?.cancel().catch(() => {});
     return null;
   }
-  if (!request.body) {
+  if (request.body === null) {
     return { text: "", bytes: 0 };
   }
   const reader = request.body.getReader();
@@ -41,16 +41,16 @@ export async function readBoundedJson(
   maxBytes = 32_768,
 ): Promise<null | Record<string, unknown>> {
   const body = await readBoundedText(request, maxBytes);
-  if (!body) {
+  if (body === null) {
     return null;
   }
   const { text } = body;
-  if (!text.trim()) {
+  if (text.trim() === "") {
     return {};
   }
   try {
     const parsed = JSON.parse(text);
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+    return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
       : null;
   } catch {

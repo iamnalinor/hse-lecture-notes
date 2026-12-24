@@ -44,8 +44,8 @@ const pricingVersions: Readonly<Record<number, Readonly<Record<string, ModelPric
 
 export function modelPricing(model: string, version: number): ModelPricing {
   const prices = pricingVersions[version];
-  const rates = prices && Object.hasOwn(prices, model) ? prices[model] : undefined;
-  if (!rates) {
+  const rates = prices !== undefined && Object.hasOwn(prices, model) ? prices[model] : undefined;
+  if (rates === undefined) {
     throw new Error(`Missing pricing version ${version} for ${model}`);
   }
   return rates;

@@ -19,7 +19,7 @@ export function r2ToArchiveStorage(bucket: R2Bucket): ArchiveStoragePort {
     },
     async getBytes(key) {
       const obj = await bucket.get(key);
-      if (!obj) {
+      if (obj === null) {
         return null;
       }
       return new Uint8Array(await obj.arrayBuffer());
@@ -64,7 +64,7 @@ export async function writeVerified(
   const key = `${directory}/${digest}.jsonl.gz`;
   await storage.putIfAbsent(key, compressed);
   const copy = await storage.getBytes(key);
-  if (!copy || (await sha256HexBytes(copy)) !== digest) {
+  if (copy === null || (await sha256HexBytes(copy)) !== digest) {
     throw new Error(`Archive checksum verification failed for ${key}`);
   }
   return key;

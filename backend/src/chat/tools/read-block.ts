@@ -1,3 +1,4 @@
+import { isNonEmpty } from "../../text";
 import type { CodexFunctionTool } from "../../types";
 import type { ToolArgs, ToolExecutionContext, ToolResult } from "./types";
 
@@ -31,7 +32,9 @@ export const READ_BLOCK_TOOL: CodexFunctionTool = {
 function refEntry(r: BlockRefRow) {
   const kind = r.block_kind ?? "";
   const ref =
-    r.course && r.doc_id && r.anchor_id ? `/${r.course}/${r.doc_id}#${r.anchor_id}` : r.id;
+    isNonEmpty(r.course) && isNonEmpty(r.doc_id) && isNonEmpty(r.anchor_id)
+      ? `/${r.course}/${r.doc_id}#${r.anchor_id}`
+      : r.id;
   return {
     ref,
     block_kind: kind,
@@ -87,7 +90,7 @@ function fitBlockPayload(
   const full = JSON.stringify({
     ...base,
     statement_tex: statement,
-    ...(proof ? { proof_tex: proof } : {}),
+    ...(isNonEmpty(proof) ? { proof_tex: proof } : {}),
   });
   if (full.length <= budget) {
     return full;
@@ -97,7 +100,7 @@ function fitBlockPayload(
     JSON.stringify({
       ...base,
       statement_tex: statementTex,
-      ...(proofTex ? { proof_tex: proofTex } : {}),
+      ...(isNonEmpty(proofTex) ? { proof_tex: proofTex } : {}),
       truncated: true,
       how_to_read: hint,
     });
@@ -123,7 +126,7 @@ function fitBlockPayload(
     );
   }
 
-  if (proof) {
+  if (isNonEmpty(proof)) {
     const withoutProof = serialize(statement, undefined);
     if (withoutProof.length < budget) {
       return fitText((p) => serialize(statement, p || undefined), proof, budget);
@@ -135,7 +138,7 @@ function fitBlockPayload(
 export async function runReadBlock(ctx: ToolExecutionContext, args: ToolArgs): Promise<ToolResult> {
   const requestedId = String(args.id ?? "").trim();
   const includeProof = args.include_proof !== false;
-  if (!requestedId) {
+  if (requestedId === "") {
     return {
       output: JSON.stringify({ error: "Missing block id" }),
       step: { kind: "read", target: "", state: "error" },
@@ -146,7 +149,7 @@ export async function runReadBlock(ctx: ToolExecutionContext, args: ToolArgs): P
   ctx.signal?.throwIfAborted();
   const { block, outgoing, incoming, incomingTotal } = await readBlockWithRefs(ctx.db, id);
 
-  if (!block) {
+  if (block === undefined) {
     return {
       output: JSON.stringify({ error: `Block not found: ${id}` }),
       step: { kind: "read", target: id, state: "error" },
@@ -166,13 +169,13 @@ export async function runReadBlock(ctx: ToolExecutionContext, args: ToolArgs): P
     incoming_refs: incoming.map(refEntry),
     incoming_total: incomingTotal,
   };
-  const proof = includeProof && block.proof_tex ? block.proof_tex : undefined;
+  const proof = includeProof && block.proof_tex !== "" ? block.proof_tex : undefined;
   const budget =
     ctx.maxToolOutputChars > OUTPUT_MARGIN
       ? ctx.maxToolOutputChars - OUTPUT_MARGIN
       : ctx.maxToolOutputChars;
   const hint =
-    block.block_kind === "legal_section" && block.section_id
+    block.block_kind === "legal_section" && isNonEmpty(block.section_id)
       ? `Раздел не поместился целиком. Читай пункты раздела через read_document с course="${block.course}", doc_id="${block.doc_id}", section_id="${block.section_id}" или конкретный пункт через read_block.`
       : "Блок не поместился в лимит ответа и был сокращен.";
 

@@ -14,8 +14,8 @@ function truncateOutput(output: string, limit: number): string {
 /** Arguments arrive as a JSON string; they must be an object. Null when they are not. */
 function parseToolArgs(rawArgs: string): null | ToolArgs {
   try {
-    const parsed: unknown = rawArgs ? JSON.parse(rawArgs) : {};
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    const parsed: unknown = rawArgs !== "" ? JSON.parse(rawArgs) : {};
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
       throw new Error("not an object");
     }
     return parsed as ToolArgs;
@@ -66,7 +66,7 @@ export class AgentToolRunner {
     };
 
     const args = parseToolArgs(rawArgs);
-    if (!args) {
+    if (args === null) {
       return {
         output: capped(JSON.stringify({ error: "Invalid JSON arguments" })),
         step: { kind: "note", note: `Ошибка аргументов ${name}`, state: "error" },
@@ -78,7 +78,7 @@ export class AgentToolRunner {
     const cached = this.cache.get(cacheKey);
     // A tool that sizes its result to the budget made this one for a larger budget, and it would be cut
     // mid-JSON: make it again. Other tools would return the same output, so the cut copy is all there is.
-    if (cached && (cached.output.length <= limit || !BUDGET_SIZED_TOOLS.has(name))) {
+    if (cached !== undefined && (cached.output.length <= limit || !BUDGET_SIZED_TOOLS.has(name))) {
       return { output: capped(cached.output), step: cached.step, fromCache: true };
     }
 
@@ -90,7 +90,7 @@ export class AgentToolRunner {
   private run(name: string, args: ToolArgs, limit: number): Promise<ToolResult> | ToolResult {
     const handler = findToolHandler(name);
     // Tools that size their output see the budget this call really has, not the per-call maximum.
-    if (handler) {
+    if (handler !== undefined) {
       return handler({ ...this.ctx, maxToolOutputChars: limit }, args);
     }
     return {

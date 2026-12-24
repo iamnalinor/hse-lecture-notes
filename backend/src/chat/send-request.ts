@@ -1,3 +1,4 @@
+import { isNonEmpty } from "../text";
 import type { TrackedD1 } from "../db";
 import type { ClientChatCommand, Env, QuotePayload, ServicePolicy } from "../types";
 
@@ -40,7 +41,7 @@ async function readSendCommand(
   request: Request,
 ): Promise<Parsed<{ frame: SendRequest["frame"]; bodyBytes: number }>> {
   const body = await readBoundedText(request, MAX_CHAT_BODY_BYTES);
-  if (!body) {
+  if (body === null) {
     return {
       response: messageError(413, "payload_too_large", "Сообщение превышает допустимый размер."),
     };
@@ -85,14 +86,15 @@ function hashPayload(
       course: parts.course,
       docId: parts.docId,
       text: parts.questionText,
-      quote: quote
-        ? {
-            blockId: quote.blockId ?? null,
-            messageId: quote.messageId ?? null,
-            label: quote.label ?? null,
-            tex: quote.tex,
-          }
-        : null,
+      quote:
+        quote !== null
+          ? {
+              blockId: quote.blockId ?? null,
+              messageId: quote.messageId ?? null,
+              label: quote.label ?? null,
+              tex: quote.tex,
+            }
+          : null,
     }),
   );
 }
@@ -162,8 +164,8 @@ export async function readSendRequest(
   const clientRequestId = frame.clientRequestId.trim();
   const rawQuote = frame.quote ?? null;
   const retryAssistantMessageId = frame.retryAssistantMessageId?.trim() || null;
-  const assistantQuote = !retryAssistantMessageId && rawQuote?.messageId !== undefined;
-  if (assistantQuote && (rawQuote.blockId || rawQuote.sectionId)) {
+  const assistantQuote = !isNonEmpty(retryAssistantMessageId) && rawQuote?.messageId !== undefined;
+  if (assistantQuote && (isNonEmpty(rawQuote.blockId) || isNonEmpty(rawQuote.sectionId))) {
     return {
       response: messageError(400, "invalid_quote", "Фрагмент не найден в ответе этого диалога"),
     };

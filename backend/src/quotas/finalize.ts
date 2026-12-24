@@ -22,7 +22,7 @@ export async function finalizeRunAtomic(db: TrackedD1, input: FinalizeRunInput):
   const nowMs = input.nowMs ?? Date.now();
   const match = runningRunMatch(input.runId, input.errorCode === "run_expired", nowMs);
   const existing = await findRunningRun(db, match);
-  if (!existing) {
+  if (existing === null) {
     return false;
   }
 
@@ -33,7 +33,7 @@ export async function finalizeRunAtomic(db: TrackedD1, input: FinalizeRunInput):
     (input.toolRounds ?? 0) === 0 &&
     (input.streamedOutputChars ?? input.contentTex?.length ?? 0) === 0;
   const uncertainFloor =
-    input.isCostUncertain && !input.uncertaintyEstimated
+    input.isCostUncertain && input.uncertaintyEstimated !== true
       ? estimateUncertainRoundCostMicros(
           existing.pricing_json === null
             ? modelPricing(existing.model, existing.pricing_version)

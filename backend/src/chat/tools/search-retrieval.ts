@@ -1,3 +1,4 @@
+import { isNonEmpty } from "../../text";
 import type { ToolExecutionContext } from "./types";
 
 import {
@@ -30,7 +31,7 @@ export async function searchFts(
 ): Promise<SearchBlockRow[]> {
   const ftsQuery = buildFtsMatchQuery(query);
   const rows: SearchBlockRow[] = [];
-  if (!ftsQuery) {
+  if (ftsQuery === "") {
     return rows;
   }
   try {
@@ -59,7 +60,7 @@ export async function searchVectors(
   const normQ = query.toLowerCase();
   const hasExactTitleMatch = ftsRows.some((r) => r.title.toLowerCase().includes(normQ));
   const rows: SearchBlockRow[] = [];
-  if (hasExactTitleMatch || !ctx.env.VECTORIZE || !ctx.env.AI) {
+  if (hasExactTitleMatch || ctx.env.VECTORIZE === undefined || ctx.env.AI === undefined) {
     return rows;
   }
 
@@ -74,15 +75,15 @@ export async function searchVectors(
     )) as { data?: number[][] };
     ctx.signal?.throwIfAborted();
     const vector = emb?.data?.[0];
-    if (vector && vector.length > 0) {
+    if (vector !== undefined && vector.length > 0) {
       const filter: Record<string, string> = {};
-      if (scope.course && scope.course !== "all") {
+      if (scope.course !== "" && scope.course !== "all") {
         filter.course = scope.course;
       }
-      if (scope.docKind) {
+      if (isNonEmpty(scope.docKind)) {
         filter.doc_kind = scope.docKind;
       }
-      if (scope.blockKind) {
+      if (isNonEmpty(scope.blockKind)) {
         filter.block_kind = scope.blockKind;
       }
       const vecRes = await ctx.env.VECTORIZE.query(vector, {
@@ -104,7 +105,7 @@ export async function searchVectors(
         const byId = new Map(confirmed.map((row) => [row.id, row]));
         for (const { id, metadata } of candidates) {
           const row = byId.get(id);
-          if (row?.content_hash && row.content_hash === metadata?.content_hash) {
+          if (isNonEmpty(row?.content_hash) && row.content_hash === metadata?.content_hash) {
             rows.push(row);
           }
         }

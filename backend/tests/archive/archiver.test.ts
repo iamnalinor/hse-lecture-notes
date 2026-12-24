@@ -1,3 +1,4 @@
+import { isNonEmpty } from "../../src/text";
 import { expect, test } from "bun:test";
 import { gunzipSync } from "node:zlib";
 
@@ -64,7 +65,7 @@ test("large archives resume verified pages across invocations and retain D1 on c
   expect(manifest.thread.id).toBe("old");
   const pages = [manifest.messages];
   let previous = manifest.previousPart;
-  while (previous) {
+  while (Boolean(previous)) {
     const part = archive(objects.get(previous)!);
     expect(part.kind).toBe("thread_part");
     pages.unshift(part.messages);
@@ -326,7 +327,7 @@ test("all attempts resume across pages, fail closed on corruption and restore in
   });
   let key = [...objects.keys()].find((k) => k.startsWith("archives/"));
   const ids: string[] = [];
-  while (key) {
+  while (isNonEmpty(key)) {
     const row = JSON.parse(gunzipSync(objects.get(key)!).toString());
     ids.unshift(...row.runs.map((r: { id: string }) => r.id));
     key = row.previousPart;

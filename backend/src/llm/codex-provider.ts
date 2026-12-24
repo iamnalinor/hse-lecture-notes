@@ -1,3 +1,4 @@
+import { isNonEmpty } from "../text";
 import type { TrackedD1 } from "../db";
 import type { Env, FetchLike, LlmProvider, LlmRoundRequest, LlmRoundResult } from "../types";
 
@@ -50,12 +51,12 @@ export class CodexResponsesProvider implements LlmProvider {
     this.authFetchImpl = options.fetchImpl ?? directFetch;
     this.fetchImpl =
       options.fetchImpl ??
-      (proxyUrl ? (input, init) => fetchViaProxy(proxyUrl, input, init) : directFetch);
+      (isNonEmpty(proxyUrl) ? (input, init) => fetchViaProxy(proxyUrl, input, init) : directFetch);
     this.getCredentialsImpl = options.getCredentialsImpl;
   }
 
   private async loadCreds(forceRefresh: boolean): Promise<CodexCredentialsPayload> {
-    if (this.getCredentialsImpl) {
+    if (this.getCredentialsImpl !== undefined) {
       return this.getCredentialsImpl(forceRefresh);
     }
     return getValidCodexCredentials(this.env, this.db, {
@@ -92,7 +93,7 @@ export class CodexResponsesProvider implements LlmProvider {
           tools: req.tools,
           parallel_tool_calls: req.parallelToolCalls ?? true,
           ...(req.toolChoice ? { tool_choice: req.toolChoice } : {}),
-          ...(req.promptCacheKey ? { prompt_cache_key: req.promptCacheKey } : {}),
+          ...(isNonEmpty(req.promptCacheKey) ? { prompt_cache_key: req.promptCacheKey } : {}),
           include: ["reasoning.encrypted_content"],
           store: false,
           stream: true,
@@ -106,7 +107,7 @@ export class CodexResponsesProvider implements LlmProvider {
           "User-Agent": "codex_cli_rs/0.114.0 (Linux; x86_64)",
           originator: "codex_cli_rs",
         };
-        if (creds.accountId) {
+        if (creds.accountId !== "") {
           headers["ChatGPT-Account-Id"] = creds.accountId;
         }
 
@@ -134,7 +135,7 @@ export class CodexResponsesProvider implements LlmProvider {
           );
         }
 
-        if (!resp.body) {
+        if (resp.body === null) {
           throw new CodexUpstreamError(502, "codex_empty_body", "Codex API returned empty stream");
         }
 

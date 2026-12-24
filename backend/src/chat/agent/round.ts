@@ -1,3 +1,4 @@
+import { isNonEmpty } from "../../text";
 import type { LlmRoundRequest, LlmRoundResult } from "../../types";
 import type { RoundContext } from "./state";
 
@@ -33,13 +34,13 @@ async function requestModelRound(
   const { route, policy } = p;
   let roundText = "";
   const appendText = (delta: string) => {
-    if (!delta) {
+    if (delta === "") {
       return;
     }
-    if (!roundText && s.text) {
+    if (roundText === "" && s.text !== "") {
       const separator = s.text.endsWith("\n\n") ? "" : s.text.endsWith("\n") ? "\n" : "\n\n";
       s.text += separator;
-      if (separator) {
+      if (separator !== "") {
         p.sendFrame({ type: "delta", text: separator });
       }
     }
@@ -67,7 +68,7 @@ async function requestModelRound(
     onDelta: appendText,
   });
   s.pendingRequest = false;
-  if (!roundText && result.text) {
+  if (roundText === "" && result.text !== "") {
     appendText(result.text);
   }
   s.rounds++;
@@ -83,7 +84,7 @@ function recordRoundUsage(
 ): void {
   const { p, s } = c;
   const { route } = p;
-  if (result.usage) {
+  if (result.usage !== null) {
     s.cost += computeRoundCostMicros(route, result.usage);
     s.inputTokens += result.usage.inputTokens;
     s.cachedTokens += result.usage.cachedTokens;
@@ -112,18 +113,18 @@ function recordRoundUsage(
 
 /** The error code when the response cannot be used, else null. */
 function responseError(c: RoundContext, result: LlmRoundResult, forced: boolean): null | string {
-  if (!result.completed || result.truncated || result.refusal) {
+  if (!result.completed || result.truncated || isNonEmpty(result.refusal)) {
     return "upstream_incomplete";
   }
   const calls = result.functionCalls;
   const badCalls = calls.some(
     (call) =>
-      !call.callId ||
+      call.callId === "" ||
       c.s.seenCallIds.has(call.callId) ||
       (!TOOL_NAMES.has(call.name) && !METADATA_TOOL_NAMES.has(call.name)),
   );
   if (
-    result.protocolViolations?.length ||
+    (result.protocolViolations?.length ?? 0) !== 0 ||
     badCalls ||
     new Set(calls.map((call) => call.callId)).size !== calls.length ||
     (forced && calls.length > 0)
@@ -189,7 +190,7 @@ export async function playRound(c: RoundContext, n: number): Promise<RoundOutcom
   recordRoundUsage(c, n, result, roundText);
 
   const error = responseError(c, result, forced);
-  if (error) {
+  if (isNonEmpty(error)) {
     s.errorCode = error;
     return "stop";
   }

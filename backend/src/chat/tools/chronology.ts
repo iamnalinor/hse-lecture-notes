@@ -9,7 +9,7 @@ export function classifyChronology(
   blockDocId: string,
   blockDocOrder: number,
 ): Chronology {
-  if (!ctx.currentDocId) {
+  if (ctx.currentDocId === "") {
     return "unspecified";
   }
   if (blockCourse === "legal") {

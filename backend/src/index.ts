@@ -1,3 +1,4 @@
+import { isNonEmpty } from "./text";
 import type { Env } from "./types";
 
 import { HOMEWORK_CRON, HomeworkSync } from "./aiya/runner";
@@ -24,11 +25,11 @@ export { ChatRunner, HomeworkSync };
 
 function extractSessionToken(request: Request): null | string {
   const headerTok = request.headers.get("X-Session-Token");
-  if (headerTok) {
+  if (isNonEmpty(headerTok)) {
     return headerTok.trim();
   }
   const auth = request.headers.get("Authorization");
-  if (auth && auth.startsWith("Bearer ")) {
+  if (isNonEmpty(auth) && auth.startsWith("Bearer ")) {
     return auth.slice(7).trim();
   }
   return null;
@@ -57,7 +58,7 @@ async function handleRunRequest(
 
   const run = await readRunStatus(db, runId);
 
-  if (!run) {
+  if (run === null) {
     return { status: 404, body: { code: "run_not_found", message: "Run not found" } };
   }
 
@@ -82,7 +83,7 @@ async function handleRunRequest(
     run.status === "running" && run.expires_at < nowMs
       ? await readRunAfterExpiry(db, run, nowMs)
       : run;
-  if (!current) {
+  if (current === null) {
     return { status: 404, body: { code: "run_not_found", message: "Run not found" } };
   }
 
@@ -105,11 +106,11 @@ function configurationError(env: Env): null | string {
     "ALLOWANCE_JWT_SECRET",
     "TURNSTILE_SECRET_KEY",
   ] as const) {
-    if (!env[name]?.trim()) {
+    if (env[name]?.trim() === "") {
       return `Required Worker secret ${name} is missing or empty`;
     }
   }
-  if (env.LLM_PROVIDER?.trim() === "openai" && !env.OPENAI_API_KEY?.trim()) {
+  if (env.LLM_PROVIDER?.trim() === "openai" && !isNonEmpty(env.OPENAI_API_KEY?.trim())) {
     return "Required Worker secret OPENAI_API_KEY is missing or empty";
   }
   return null;
@@ -127,7 +128,7 @@ export default {
       return;
     }
     const error = configurationError(env);
-    if (error) {
+    if (isNonEmpty(error)) {
       throw new Error(error);
     }
     // Delegate immediately to SQLite-backed DO (30s CPU budget instead of 10ms Free Cron limit)
@@ -141,7 +142,7 @@ export default {
     const runRoute = /^\/v1\/runs\/([a-zA-Z0-9_-]+)\/(status|stop)$/.exec(url.pathname);
     const chatError = isMessage || runRoute?.[2] === "stop" ? { type: "error" } : {};
     const error = configurationError(env);
-    if (error) {
+    if (isNonEmpty(error)) {
       logEvent("error", "configuration_error", { message: error });
       return jsonResponse(
         503,
@@ -170,7 +171,7 @@ export default {
 
     // Enforce Origin on mutating endpoints when browser sends Origin header
     const origin = request.headers.get("Origin");
-    if (origin && !allowedOrigin) {
+    if (isNonEmpty(origin) && !isNonEmpty(allowedOrigin)) {
       return jsonResponse(
         403,
         { ...chatError, code: "forbidden_origin", message: "Origin not allowed" },
@@ -246,7 +247,7 @@ export default {
       }
       if (url.pathname === "/v1/auth/telegram" && request.method === "POST") {
         const body = await readBoundedJson(request);
-        if (!body) {
+        if (body === null) {
           return finish(400, { code: "invalid_json", message: "Invalid JSON body" });
         }
         const res = await handleTelegramLogin(env, db, request, body);
@@ -255,7 +256,7 @@ export default {
 
       if (url.pathname === "/v1/allowance" && request.method === "POST") {
         const body = await readBoundedJson(request);
-        if (!body) {
+        if (body === null) {
           return finish(400, { code: "invalid_json", message: "Invalid JSON body" });
         }
         const text = (field: unknown): string | undefined =>
@@ -281,7 +282,7 @@ export default {
       }
 
       if (
-        runRoute &&
+        runRoute !== null &&
         ((runRoute[2] === "status" && request.method === "GET") ||
           (runRoute[2] === "stop" && request.method === "POST"))
       ) {

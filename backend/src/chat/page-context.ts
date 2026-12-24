@@ -38,14 +38,14 @@ export async function buildSystemPrompt(
     outlineLines.length > 0 ? `\n\n${outlineHeader}:\n${outlineLines.join("\n")}` : "";
   let pageContext =
     "Студент на главной странице. Курс и документ не выбраны. По умолчанию поиск охватывает все курсы и документы ВШЭ. Для read_document указывай курс или legal из результатов поиска.";
-  if (course === "legal" && docId) {
+  if (course === "legal" && docId !== "") {
     pageContext = `Студент читает официальный документ ВШЭ «${currentDocTitle}» (legal/${docId}). Отвечай строго по тексту документа и связанных локальных актов ВШЭ, указывая точные номера пунктов со ссылками вида [п. 156](#p_156) или [п. 2.1](/legal/withdrawal#p_2_1).`;
   } else if (course === "legal") {
     pageContext =
       "Студент открыл раздел «Документы ВШЭ» (legal). Конкретный документ не выбран. Ищи по course='legal' и давай ссылки на точные пункты документов.";
-  } else if (docId) {
+  } else if (docId !== "") {
     pageContext = `Студент открыл документ «${currentDocTitle}» (${course}/${docId}). Отдавай приоритет текущей и более ранним лекциям. Если блок помечен later_in_course, предупреди, что это будет позже в курсе.`;
-  } else if (course) {
+  } else if (course !== "") {
     pageContext = `Студент на странице курса ${course}. Конкретный документ не выбран. Не предполагай, какие темы уже пройдены.`;
   }
 

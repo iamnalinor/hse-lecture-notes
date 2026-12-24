@@ -164,7 +164,8 @@ function decideBucket(
       low.count >= lowLimit
         ? {
             code: isGuestAxes(identity) ? "auth_required" : "tier_quota_exceeded",
-            nextAvailableAt: low.oldest ? low.oldest + DAY_MS : nowMs + DAY_MS,
+            nextAvailableAt:
+              low.oldest !== null && low.oldest !== 0 ? low.oldest + DAY_MS : nowMs + DAY_MS,
           }
         : null;
     return { bucket: "low", degraded: { active: false }, quotaBlock };
@@ -275,7 +276,7 @@ export async function evaluateQuotasAndBudgets(
   const checkRateLimit = options.checkRateLimit ?? true;
   const isGuest = isGuestAxes(identity);
 
-  if (isGuest && policy.requireLoginWithoutFingerprint && !identity.fingerprint) {
+  if (isGuest && policy.requireLoginWithoutFingerprint && identity.fingerprint === "") {
     const budget = await readBudgetSnapshot(db, nowMs);
     return {
       allowed: false,
@@ -291,7 +292,7 @@ export async function evaluateQuotasAndBudgets(
   // One consolidated D1.batch() for budgets + rate limits + active runs + daily buckets
   const axes = identityAxes(identity);
   const stmts = budgetSnapshotStatements(db, nowMs);
-  const priorityLimits = options.forceLow ? [] : priorityQuotaLimits(policy, identity);
+  const priorityLimits = options.forceLow === true ? [] : priorityQuotaLimits(policy, identity);
   const idx = planAxisQueries(
     db,
     policy,
@@ -333,7 +334,7 @@ export async function evaluateQuotasAndBudgets(
   if (
     isGuest &&
     options.recoverExpiredGuestQuota !== false &&
-    (recoverReserve || (!budgetBlock && quotaBlock))
+    (recoverReserve || (budgetBlock === null && quotaBlock !== null))
   ) {
     await settleExpiredGuestRuns(
       db,
@@ -351,7 +352,7 @@ export async function evaluateQuotasAndBudgets(
     });
   }
   const block = budgetBlock ?? quotaBlock;
-  if (block) {
+  if (block !== null) {
     return evaluation(block);
   }
 
@@ -364,9 +365,10 @@ export async function evaluateQuotasAndBudgets(
   if (checkRateLimit) {
     const rate = maxAxis(axisKeys("rate", axes));
     if (rate.count >= policy.rateLimitPerMinute) {
-      const retryAfterSec = rate.oldest
-        ? Math.max(1, Math.ceil((rate.oldest + 60_000 - nowMs) / 1000))
-        : 15;
+      const retryAfterSec =
+        rate.oldest !== null && rate.oldest !== 0
+          ? Math.max(1, Math.ceil((rate.oldest + 60_000 - nowMs) / 1000))
+          : 15;
       return evaluation({ code: "rate_limited", retryAfterSec });
     }
   }

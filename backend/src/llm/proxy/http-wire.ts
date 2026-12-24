@@ -1,3 +1,4 @@
+import { isNonEmpty } from "../../text";
 import type { BufferedReader } from "./buffered-reader";
 
 const encoder = new TextEncoder();
@@ -51,11 +52,11 @@ export async function encodeHttpRequest(
 
   const targetHost = targetUrl.hostname;
   const reqHeaders = new Headers(init.headers);
-  if (encodedContentType && !reqHeaders.has("content-type")) {
+  if (isNonEmpty(encodedContentType) && !reqHeaders.has("content-type")) {
     reqHeaders.set("content-type", encodedContentType);
   }
   if (!reqHeaders.has("host")) {
-    reqHeaders.set("host", targetUrl.port ? `${targetHost}:${targetUrl.port}` : targetHost);
+    reqHeaders.set("host", targetUrl.port !== "" ? `${targetHost}:${targetUrl.port}` : targetHost);
   }
   if (!reqHeaders.has("accept-encoding")) {
     reqHeaders.set("accept-encoding", "identity");
@@ -89,7 +90,7 @@ export async function readResponseHead(appBr: BufferedReader): Promise<ResponseH
   const lines = headText.split("\r\n");
   const statusLine = lines[0] ?? "";
   const statusMatch = /^HTTP\/\d\.\d\s+(\d{3})(?:\s+(.*))?$/.exec(statusLine);
-  if (!statusMatch) {
+  if (statusMatch === null) {
     throw new Error(`Malformed HTTP response status line: ${statusLine.slice(0, 120)}`);
   }
 
@@ -109,6 +110,6 @@ export async function readResponseHead(appBr: BufferedReader): Promise<ResponseH
     statusText: statusMatch[2] ?? "",
     headers,
     isChunked: te.includes("chunked"),
-    contentLength: clRaw && /^\d+$/.test(clRaw.trim()) ? Number(clRaw.trim()) : null,
+    contentLength: isNonEmpty(clRaw) && /^\d+$/.test(clRaw.trim()) ? Number(clRaw.trim()) : null,
   };
 }

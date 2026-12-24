@@ -1,3 +1,4 @@
+import { isNonEmpty } from "../text";
 import type { TrackedD1 } from "../db";
 import type { MessageStatus } from "../types";
 
@@ -180,11 +181,15 @@ export function listOwnedThreads(
   const cursor =
     beforeUpdatedAt === null
       ? ""
-      : beforeId
+      : isNonEmpty(beforeId)
         ? "AND (updated_at, id) < (?, ?)"
         : "AND updated_at < ?";
   const bounds =
-    beforeUpdatedAt === null ? [] : beforeId ? [beforeUpdatedAt, beforeId] : [beforeUpdatedAt];
+    beforeUpdatedAt === null
+      ? []
+      : isNonEmpty(beforeId)
+        ? [beforeUpdatedAt, beforeId]
+        : [beforeUpdatedAt];
   return db.all<ThreadListRow>(
     db
       .prepare(`SELECT id, ${firstQuestionSql} AS first_question, generated_title, context_limited, updated_at FROM chat_threads

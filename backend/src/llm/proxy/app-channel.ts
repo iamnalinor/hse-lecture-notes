@@ -11,7 +11,7 @@ import { BufferedReader } from "./buffered-reader";
 let cachedRootCertsDbPromise: null | Promise<RootCertsDatabase> = null;
 
 function getRootCertsDb(): Promise<RootCertsDatabase> {
-  if (!cachedRootCertsDbPromise) {
+  if (cachedRootCertsDbPromise === null) {
     cachedRootCertsDbPromise = TrustedCert.databaseFromPEM(ROOT_CERTS_PEM);
   }
   return cachedRootCertsDbPromise;

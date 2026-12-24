@@ -1,3 +1,4 @@
+import { isNonEmpty } from "./text";
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
@@ -93,7 +94,7 @@ export async function verifyBrowserToken(
   secret: string,
   token: null | string | undefined,
 ): Promise<null | { browserId: string; browserToken: string }> {
-  if (!token || typeof token !== "string") {
+  if (!isNonEmpty(token) || typeof token !== "string") {
     return null;
   }
   const dot = token.indexOf(".");
@@ -129,7 +130,7 @@ export async function verifyHs256Jwt<T extends { exp?: number }>(
   token: null | string | undefined,
   nowMs = Date.now(),
 ): Promise<null | T> {
-  if (!token || typeof token !== "string") {
+  if (!isNonEmpty(token) || typeof token !== "string") {
     return null;
   }
   const parts = token.split(".");
@@ -238,11 +239,11 @@ export async function verifyRs256JwtWithJwks<T extends Record<string, unknown>>(
   jwks: JwksDocument,
 ): Promise<null | T> {
   const parsed = decodeJwtUnverified<T>(token);
-  if (!parsed || parsed.header.alg !== "RS256") {
+  if (parsed === null || parsed.header.alg !== "RS256") {
     return null;
   }
 
-  const candidates = parsed.header.kid
+  const candidates = isNonEmpty(parsed.header.kid)
     ? jwks.keys.filter((k) => k.kid === parsed.header.kid)
     : jwks.keys;
 

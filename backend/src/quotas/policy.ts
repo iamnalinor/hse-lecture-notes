@@ -6,7 +6,7 @@ import { readPolicyRow } from "../service-config-repo";
 
 export async function loadPolicy(db: TrackedD1): Promise<ServicePolicy> {
   const row = await readPolicyRow(db);
-  if (!row) {
+  if (row === null) {
     throw new Error("Service policy is missing. Run init-db.");
   }
   return JSON.parse(row.value_json) as ServicePolicy;

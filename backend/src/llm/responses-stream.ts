@@ -1,3 +1,4 @@
+import { isNonEmpty } from "../text";
 import type { LlmRoundResult } from "../types";
 
 import { parseOutput } from "./responses/output-items";
@@ -116,8 +117,9 @@ export async function parseResponsesSseStream(
     acc.observedOutputChars,
     Math.min(parsed.text.length, maxResponseChars),
   );
-  let text = acc.streamedText || (options.hideText ? "" : parsed.text.slice(0, maxResponseChars));
-  if (parsed.refusal && !text && !options.hideText) {
+  let text =
+    acc.streamedText || (options.hideText === true ? "" : parsed.text.slice(0, maxResponseChars));
+  if (isNonEmpty(parsed.refusal) && text === "" && options.hideText !== true) {
     text = parsed.refusal.slice(0, maxResponseChars);
   }
   return {
@@ -131,6 +133,6 @@ export async function parseResponsesSseStream(
     usage: acc.usage,
     responseId: acc.responseId,
     protocolViolations: [...new Set(acc.violations)],
-    ...(parsed.refusal ? { refusal: parsed.refusal } : {}),
+    ...(isNonEmpty(parsed.refusal) ? { refusal: parsed.refusal } : {}),
   };
 }

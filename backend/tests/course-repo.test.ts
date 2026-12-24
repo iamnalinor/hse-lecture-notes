@@ -23,15 +23,15 @@ function seed(): SqliteD1Shim {
     ["aiya", 535],
   ] as const) {
     for (let i = 0; i < size; i += 1) {
-      const kind = i % 3 ? "theorem" : "definition";
+      const kind = i % 3 !== 0 ? "theorem" : "definition";
       insert.run(
         `${course}${i}`,
         course,
-        i % 2 ? "lecture" : "prep",
+        i % 2 !== 0 ? "lecture" : "prep",
         kind,
         `a${i}`,
         `h${i}`,
-        i % 5 ? 1 : 0,
+        i % 5 !== 0 ? 1 : 0,
       );
     }
   }

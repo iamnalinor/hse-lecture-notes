@@ -1,3 +1,4 @@
+import { isNonEmpty } from "../text";
 import type { TrackedD1 } from "../db";
 import type { Env, FetchLike } from "../types";
 
@@ -35,20 +36,23 @@ export class CodexAuthError extends Error {
 
 export function extractChatGptAccountId(accessToken: string): null | string {
   const parsed = decodeJwtUnverified(accessToken);
-  if (!parsed) {
+  if (parsed === null) {
     return null;
   }
   const authClaim = parsed.payload["https://api.openai.com/auth"] as
     | Record<string, unknown>
     | undefined;
   if (
-    authClaim &&
-    typeof authClaim.chatgpt_account_id === "string" &&
-    authClaim.chatgpt_account_id
+    (authClaim ?? null) !== null &&
+    typeof authClaim?.chatgpt_account_id === "string" &&
+    authClaim.chatgpt_account_id !== ""
   ) {
     return authClaim.chatgpt_account_id;
   }
-  if (typeof parsed.payload.chatgpt_account_id === "string" && parsed.payload.chatgpt_account_id) {
+  if (
+    typeof parsed.payload.chatgpt_account_id === "string" &&
+    parsed.payload.chatgpt_account_id !== ""
+  ) {
     return parsed.payload.chatgpt_account_id;
   }
   return null;
@@ -75,7 +79,7 @@ export async function getValidCodexCredentials(
     options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
 
   const row = await readCredentialsRow(db);
-  if (!row) {
+  if (row === null) {
     throw new CodexAuthError("oauth_needs_reauth", "codex_credentials table is not seeded");
   }
   if (row.status === "needs_reauth") {
@@ -92,8 +96,8 @@ export async function getValidCodexCredentials(
 
   const needsRefresh =
     options.forceRefresh ||
-    !creds.accessToken ||
-    !creds.accountId ||
+    creds.accessToken === "" ||
+    creds.accountId === "" ||
     creds.expiresAt <= now() + REFRESH_SKEW_MS;
 
   if (!needsRefresh) {
@@ -136,7 +140,7 @@ async function refreshWithLease(
     while (now() < deadline) {
       await sleep(WAIT_POLL_MS);
       const latest = await readCredentialsRow(db);
-      if (!latest) {
+      if (latest === null) {
         break;
       }
       if (latest.status === "needs_reauth") {
@@ -204,7 +208,7 @@ async function refreshWithLease(
           updatedAt: now(),
           aliveAt: now(),
         });
-        if (!marked.meta.changes) {
+        if (marked.meta.changes === 0) {
           throw new CodexAuthError("oauth_unavailable", "Refresh lease expired");
         }
         await sendOwnerAlert(
@@ -233,7 +237,7 @@ async function refreshWithLease(
       expires_in?: number;
     };
 
-    if (!tokenJson.access_token) {
+    if (!isNonEmpty(tokenJson.access_token)) {
       throw new CodexAuthError("oauth_unavailable", "Codex OAuth response missing access_token");
     }
 
@@ -257,9 +261,9 @@ async function refreshWithLease(
       nowMs: now(),
     });
 
-    if (!saved.meta.changes) {
+    if (saved.meta.changes === 0) {
       const latest = await readCredentialsRow(db);
-      if (latest && latest.version > initialRow.version && latest.status === "ok") {
+      if (latest !== null && latest.version > initialRow.version && latest.status === "ok") {
         return decryptJsonAesGcm(env.CODEX_CREDENTIALS_ENCRYPTION_KEY, latest.encrypted_payload);
       }
       throw new CodexAuthError("oauth_unavailable", "Credential version changed during refresh");

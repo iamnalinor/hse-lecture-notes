@@ -1,3 +1,4 @@
+import { isNonEmpty } from "../text";
 import type { TrackedD1 } from "../db";
 import type { Env, SessionJwtPayload } from "../types";
 
@@ -31,7 +32,7 @@ export async function resolveBrowserToken(
   storageToken: null | string | undefined,
 ): Promise<BrowserTokenCheck> {
   const verified = await verifyBrowserToken(secret, storageToken ?? null);
-  return verified ? { status: "ok", ...verified } : { status: "missing" };
+  return verified !== null ? { status: "ok", ...verified } : { status: "missing" };
 }
 
 export type VerifiedSession = {
@@ -52,14 +53,14 @@ export async function verifyActiveSession(
     nowMs,
   );
   if (
-    !payload ||
+    payload === null ||
     payload.typ !== "session_v2" ||
     payload.browserId !== expectedBrowserId ||
     !Number.isSafeInteger(payload.exp) ||
     !Number.isSafeInteger(payload.tgId) ||
     payload.tgId <= 0 ||
     typeof payload.tgName !== "string" ||
-    !payload.tgName.trim()
+    payload.tgName.trim() === ""
   ) {
     return null;
   }
@@ -88,14 +89,14 @@ export async function verifyTurnstileToken(
   remoteIp: string,
   fetchImpl: typeof fetch = fetch,
 ): Promise<TurnstileVerifyResult> {
-  if (!token || token.length > 2048) {
+  if (token === "" || token.length > 2048) {
     return { ok: false, reason: "missing_turnstile_token" };
   }
 
   const form = new URLSearchParams({
     secret: env.TURNSTILE_SECRET_KEY,
     response: token,
-    ...(remoteIp ? { remoteip: remoteIp } : {}),
+    ...(remoteIp !== "" ? { remoteip: remoteIp } : {}),
   });
 
   const resp = await fetchImpl("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
@@ -114,7 +115,7 @@ export async function verifyTurnstileToken(
     "error-codes"?: string[];
   };
 
-  if (!data.success) {
+  if (data.success !== true) {
     return { ok: false, reason: (data["error-codes"] ?? ["turnstile_failed"]).join(",") };
   }
 
@@ -125,7 +126,11 @@ export async function verifyTurnstileToken(
   );
 
   // Cloudflare dummy test keys return hostname "example.com" — only check when non-empty
-  if (data.hostname && allowedHosts.size > 0 && !allowedHosts.has(data.hostname.toLowerCase())) {
+  if (
+    isNonEmpty(data.hostname) &&
+    allowedHosts.size > 0 &&
+    !allowedHosts.has(data.hostname.toLowerCase())
+  ) {
     return { ok: false, reason: `unexpected_hostname:${data.hostname}` };
   }
 
@@ -138,7 +143,7 @@ async function loadTelegramJwks(
   nowMs: number,
 ): Promise<JwksDocument> {
   const cached = jwksCache.get(jwksUrl);
-  if (cached && nowMs - cached.fetchedAt < JWKS_CACHE_TTL_MS) {
+  if (cached !== undefined && nowMs - cached.fetchedAt < JWKS_CACHE_TTL_MS) {
     return cached.doc;
   }
   const doc = fetchImpl(jwksUrl).then(async (resp) => {
@@ -177,8 +182,14 @@ export async function verifyTelegramIdToken(
 ): Promise<null | { telegramId: number; telegramName: string; expiresAt: number }> {
   const expectedAud = env.TELEGRAM_CLIENT_ID?.trim();
   const parsed = decodeJwtUnverified<TelegramIdClaims>(idToken);
-  const claims = parsed?.payload;
-  if (!expectedAud || parsed?.header?.alg !== "RS256" || !claims) {
+  // A token payload may be any JSON value, including null.
+  const claims: null | TelegramIdClaims | undefined = parsed?.payload;
+  if (
+    expectedAud === "" ||
+    parsed?.header?.alg !== "RS256" ||
+    claims === null ||
+    claims === undefined
+  ) {
     return null;
   }
   if (claims.iss !== env.TELEGRAM_ISSUER) {
@@ -219,7 +230,7 @@ export async function verifyTelegramIdToken(
 
   // Reject malformed claims locally. Only a verified signature can authorize login.
   const jwks = jwksOverride ?? (await loadTelegramJwks(env.TELEGRAM_JWKS_URL, fetchImpl, nowMs));
-  if (!(await verifyRs256JwtWithJwks<TelegramIdClaims>(idToken, jwks))) {
+  if ((await verifyRs256JwtWithJwks<TelegramIdClaims>(idToken, jwks)) === null) {
     return null;
   }
 
@@ -254,7 +265,7 @@ export async function handleTelegramLogin(
     };
   }
 
-  if (!body.telegramIdToken || typeof body.telegramIdToken !== "string") {
+  if (!isNonEmpty(body.telegramIdToken) || typeof body.telegramIdToken !== "string") {
     return {
       status: 400,
       body: { code: "missing_telegram_token", message: "telegramIdToken required" },
@@ -268,7 +279,7 @@ export async function handleTelegramLogin(
     options.fetchImpl ?? fetch,
     options.jwksOverride,
   );
-  if (!verified) {
+  if (verified === null) {
     return {
       status: 401,
       body: { code: "invalid_telegram_token", message: "Invalid Telegram ID token" },

@@ -1,3 +1,4 @@
+import { isNonEmpty } from "../text";
 import type { TrackedD1 } from "../db";
 import type {
   AgentReplayEnvelope,
@@ -118,7 +119,7 @@ function decodeSnapshot(raw: null | string): null | TurnContextSnapshot {
     // the first line of developer context. Remove it on replay and retry.
     const first = s.contextItems[0];
     const part = first?.type === "message" && first.role === "developer" ? first.content[0] : null;
-    if (part?.text.startsWith("{")) {
+    if (part?.text.startsWith("{") === true) {
       const newline = part.text.indexOf("\n");
       if (newline !== -1) {
         const state = JSON.parse(part.text.slice(0, newline));
@@ -136,13 +137,18 @@ function decodeSnapshot(raw: null | string): null | TurnContextSnapshot {
 function decodeEnvelope(raw: null | string): AgentReplayEnvelope | null {
   try {
     const e = JSON.parse(raw ?? "null") as AgentReplayEnvelope | null;
-    if (e?.version !== 1 || !e.complete || !e.provenance || !Array.isArray(e.items)) {
+    if (
+      e?.version !== 1 ||
+      !e.complete ||
+      (e.provenance ?? null) === null ||
+      !Array.isArray(e.items)
+    ) {
       return null;
     }
     const pending = new Set<string>();
     for (const item of e.items) {
       if (item.type === "function_call") {
-        if (!item.call_id || pending.has(item.call_id)) {
+        if (item.call_id === "" || pending.has(item.call_id)) {
           return null;
         }
         pending.add(item.call_id);
@@ -160,7 +166,9 @@ function decodeEnvelope(raw: null | string): AgentReplayEnvelope | null {
   }
 }
 function userText(text: string, quote: null | QuotePayload): string {
-  return quote ? `Цитата (${quote.label}):\n${quote.tex}\n\nВопрос студента:\n${text}` : text;
+  return quote !== null
+    ? `Цитата (${quote.label}):\n${quote.tex}\n\nВопрос студента:\n${text}`
+    : text;
 }
 export function decodeStoredQuote(raw: null | string): null | QuotePayload {
   try {
@@ -211,19 +219,20 @@ export async function prepareTurnContext(
   const thread = threadRes?.results[0];
   const rows = (rowsRes?.results ?? []) as unknown as HistoryRow[];
   let retryUser: HistoryRow | undefined;
-  if (args.retryAssistantMessageId) {
+  if (isNonEmpty(args.retryAssistantMessageId)) {
     const assistant = rows.find((r) => r.id === args.retryAssistantMessageId);
     retryUser = rows.find((r) => r.role === "user" && r.seq === (assistant?.seq ?? 0) - 1);
   }
-  let snapshot = retryUser
-    ? (decodeSnapshot(retryUser.prompt_context_json) ?? legacySnapshot(retryUser))
-    : null;
-  if (!snapshot) {
+  let snapshot =
+    retryUser !== undefined
+      ? (decodeSnapshot(retryUser.prompt_context_json) ?? legacySnapshot(retryUser))
+      : null;
+  if (snapshot === null) {
     const context = await buildSystemPrompt(db, args.course, args.docId);
     const state = {
       page: `/${[args.course, args.docId].filter(Boolean).join("/")}`,
       question_time: new Date(args.createdAt).toISOString(),
-      title_required: !args.generatedTitle,
+      title_required: !isNonEmpty(args.generatedTitle),
     };
     snapshot = {
       version: 1,
@@ -231,7 +240,7 @@ export async function prepareTurnContext(
       userItem: message("user", userText(args.questionText, args.quote)),
       currentDocOrder: context.currentDocOrder,
     };
-    if (context.outline) {
+    if (context.outline !== "") {
       snapshot.contextItems.push(message("developer", context.outline));
     }
     if (
@@ -241,7 +250,9 @@ export async function prepareTurnContext(
       snapshot.contextItems.pop();
     }
   }
-  const chronological = rows.filter((r) => !retryUser || r.seq < retryUser.seq).reverse();
+  const chronological = rows
+    .filter((r) => retryUser === undefined || r.seq < retryUser.seq)
+    .reverse();
   const pairs: { user: HistoryRow; assistant: HistoryRow; userItems: CodexInputItem[] }[] = [];
   for (let i = 0; i < chronological.length - 1; i++) {
     const user = chronological[i]!,
@@ -291,7 +302,8 @@ export async function prepareTurnContext(
         p.promptVersion === PROMPT_VERSION &&
         p.toolsVersion === "tools-v4" &&
         p.inputPrefixHash === (await sha256Hex(JSON.stringify([...prefix, ...userItems])));
-      const outputs = compatible ? envelope.items : [message("assistant", assistant.content_tex)];
+      const outputs =
+        compatible === true ? envelope.items : [message("assistant", assistant.content_tex)];
       const items = [...userItems, ...outputs];
       exchanges.push({ logicalMessages: 2, items });
       prefix.push(...items);

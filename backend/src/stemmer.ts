@@ -58,13 +58,13 @@ export function stemRussianWord(raw: string): string {
   }
 
   const match = RVRE.exec(word);
-  if (!match) {
+  if (match === null) {
     return word;
   }
 
   const head = match[1]!;
   let rv = match[2]!;
-  if (!rv) {
+  if (rv === "") {
     return word;
   }
 
@@ -124,7 +124,7 @@ export function tokenizeAndStem(text: string): string[] {
     .toLowerCase()
     .replaceAll("ё", "е")
     .match(/[a-zа-я0-9_]+/g);
-  if (!tokens) {
+  if (tokens === null) {
     return [];
   }
   const out: string[] = [];
@@ -142,7 +142,7 @@ export function buildFtsMatchQuery(rawQuery: string, operator: "AND" | "OR" = "A
     .toLowerCase()
     .replaceAll("ё", "е")
     .match(/[a-zа-я0-9_]+/g);
-  if (!rawTokens || rawTokens.length === 0) {
+  if (rawTokens === null || rawTokens.length === 0) {
     return "";
   }
 

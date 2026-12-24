@@ -88,7 +88,11 @@ function admissionRefusalResponse(
         : 429;
   return messageError(status, admit.block.code, "Запрос отклонен по ограничениям чата.", {
     block: admit.block,
-    ...(admit.block.retryAfterSec ? { retryAfterSec: admit.block.retryAfterSec } : {}),
+    ...(admit.block.retryAfterSec !== undefined &&
+    admit.block.retryAfterSec !== null &&
+    admit.block.retryAfterSec !== 0
+      ? { retryAfterSec: admit.block.retryAfterSec }
+      : {}),
   });
 }
 

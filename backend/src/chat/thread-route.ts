@@ -1,3 +1,4 @@
+import { isNonEmpty } from "../text";
 import type { TrackedD1 } from "../db";
 import type { Env } from "../types";
 
@@ -36,7 +37,7 @@ export async function handleGetThread(
   const beforeSeq = cursorSeq === null ? null : Number(cursorSeq);
   if (
     cursorSeq !== null &&
-    (!requestedThreadId ||
+    (!isNonEmpty(requestedThreadId) ||
       !/^\d+$/.test(cursorSeq) ||
       !Number.isSafeInteger(beforeSeq) ||
       Number(beforeSeq) < 1)
@@ -51,7 +52,9 @@ export async function handleGetThread(
   }
   const beforeUpdatedAtRaw = url.searchParams.get("beforeUpdatedAt");
   const beforeUpdatedAt =
-    beforeUpdatedAtRaw && /^\d+$/.test(beforeUpdatedAtRaw) ? Number(beforeUpdatedAtRaw) : null;
+    isNonEmpty(beforeUpdatedAtRaw) && /^\d+$/.test(beforeUpdatedAtRaw)
+      ? Number(beforeUpdatedAtRaw)
+      : null;
 
   const btCheck = await resolveBrowserToken(
     env.BROWSER_TOKEN_SECRET,
@@ -71,9 +74,8 @@ export async function handleGetThread(
   const pageSize = policy.threadsPageSize;
 
   // Query threads list (1 query)
-  const owner: ThreadOwner = session
-    ? { telegramId: session.telegramId }
-    : { browserId: btCheck.browserId };
+  const owner: ThreadOwner =
+    session !== null ? { telegramId: session.telegramId } : { browserId: btCheck.browserId };
   const beforeId = url.searchParams.get("beforeId");
   const threadsRes = await listOwnedThreads(db, owner, {
     beforeUpdatedAt,
@@ -94,7 +96,7 @@ export async function handleGetThread(
   let thread: null | Record<string, unknown> = null;
   let requestedThreadMissing = false;
 
-  if (targetThreadId) {
+  if (isNonEmpty(targetThreadId)) {
     // Verify ownership + fetch last 50 messages (WITHOUT agent_items_json) in 1 batch
     const [thrRes, msgRes] = await db.batch([
       selectOwnedThreadStatement(db, targetThreadId, owner),
@@ -112,8 +114,8 @@ export async function handleGetThread(
           updated_at: number;
         };
 
-    if (!thrRow) {
-      if (requestedThreadId) {
+    if (thrRow === undefined) {
+      if (isNonEmpty(requestedThreadId)) {
         requestedThreadMissing = true;
       }
     } else {

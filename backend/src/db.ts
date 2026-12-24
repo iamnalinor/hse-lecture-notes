@@ -24,7 +24,7 @@ export class DbTelemetry {
       this.dbCalls += 1;
     }
     this.sqlStatements += 1;
-    if (!meta) {
+    if (meta === undefined) {
       return;
     }
     if (typeof meta.rows_read === "number") {

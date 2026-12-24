@@ -1,3 +1,4 @@
+import { isNonEmpty } from "../../src/text";
 import { Database } from "bun:sqlite";
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -130,10 +131,10 @@ class SqlitePreparedStatement {
   async first<T = Record<string, unknown>>(colName?: string): Promise<null | T> {
     const res = this.executeSync();
     const row = res.results[0];
-    if (!row) {
+    if (row === undefined) {
       return null;
     }
-    if (colName) {
+    if (isNonEmpty(colName)) {
       return (row[colName] as T) ?? null;
     }
     return row as T;

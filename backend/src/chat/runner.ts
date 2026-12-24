@@ -69,8 +69,9 @@ export class ChatRunner extends DurableObject<Env> {
   /** Each cron or alarm invocation processes one bounded archive batch. */
   async runDailyArchive(): Promise<ArchiveBatchStats> {
     const db = new TrackedD1(this.env.DB);
-    const storage = this.env.ARCHIVE_BUCKET ? r2ToArchiveStorage(this.env.ARCHIVE_BUCKET) : null;
-    if (!storage) {
+    const storage =
+      this.env.ARCHIVE_BUCKET !== undefined ? r2ToArchiveStorage(this.env.ARCHIVE_BUCKET) : null;
+    if (storage === null) {
       return runArchiveBatch(db, null);
     }
     let policy;
@@ -141,7 +142,7 @@ export class ChatRunner extends DurableObject<Env> {
       { highWaterMark: 1024 * 1024 },
     );
     const sendFrame = (frame: ChatStreamFrame) => {
-      if (!sink) {
+      if (sink === null) {
         return;
       }
       if ((sink.desiredSize ?? 0) <= 0) {

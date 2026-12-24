@@ -1,3 +1,4 @@
+import { isNonEmpty } from "./text";
 import type { TrackedD1 } from "./db";
 
 /**
@@ -120,15 +121,15 @@ export function prepareFtsSearch(
 ): (matchQuery: string) => Promise<SearchBlockRow[]> {
   const filters: string[] = ["course_blocks_fts MATCH ?"];
   const binds: unknown[] = [];
-  if (scope.course && scope.course !== "all") {
+  if (scope.course !== "" && scope.course !== "all") {
     filters.push("b.course = ?");
     binds.push(scope.course);
   }
-  if (scope.docKind) {
+  if (isNonEmpty(scope.docKind)) {
     filters.push("b.doc_kind = ?");
     binds.push(scope.docKind);
   }
-  if (scope.blockKind) {
+  if (isNonEmpty(scope.blockKind)) {
     filters.push("b.block_kind = ?");
     binds.push(scope.blockKind);
   }
@@ -155,15 +156,15 @@ export async function findVectorizedBlocksByIds(
   const placeholders = ids.map(() => "?").join(", ");
   const filters: string[] = [];
   const binds: unknown[] = [...ids];
-  if (scope.course && scope.course !== "all") {
+  if (scope.course !== "" && scope.course !== "all") {
     filters.push("course = ?");
     binds.push(scope.course);
   }
-  if (scope.docKind) {
+  if (isNonEmpty(scope.docKind)) {
     filters.push("doc_kind = ?");
     binds.push(scope.docKind);
   }
-  if (scope.blockKind) {
+  if (isNonEmpty(scope.blockKind)) {
     filters.push("block_kind = ?");
     binds.push(scope.blockKind);
   }
@@ -281,29 +282,36 @@ export async function listDocumentBlocks(
   docId: string,
   section: null | { id: string; sectionIds: string[] },
 ): Promise<DocumentBlockRow[]> {
-  const blocks = section
-    ? await db.all<DocumentBlockRow>(
-        db
-          .prepare(
-            `SELECT id, anchor_id, block_kind, section_id, title, statement_tex
+  const blocks =
+    section !== null
+      ? await db.all<DocumentBlockRow>(
+          db
+            .prepare(
+              `SELECT id, anchor_id, block_kind, section_id, title, statement_tex
                FROM course_blocks
                WHERE course = ? AND doc_id = ? AND (section_id IN (SELECT value FROM json_each(?)) OR id = ?)
                ORDER BY block_order
                LIMIT ?`,
-          )
-          .bind(course, docId, JSON.stringify(section.sectionIds), section.id, MAX_DOCUMENT_BLOCKS),
-      )
-    : await db.all<DocumentBlockRow>(
-        db
-          .prepare(
-            `SELECT id, anchor_id, block_kind, section_id, title, statement_tex
+            )
+            .bind(
+              course,
+              docId,
+              JSON.stringify(section.sectionIds),
+              section.id,
+              MAX_DOCUMENT_BLOCKS,
+            ),
+        )
+      : await db.all<DocumentBlockRow>(
+          db
+            .prepare(
+              `SELECT id, anchor_id, block_kind, section_id, title, statement_tex
                FROM course_blocks
                WHERE course = ? AND doc_id = ?
                ORDER BY block_order
                LIMIT ?`,
-          )
-          .bind(course, docId, MAX_DOCUMENT_BLOCKS),
-      );
+            )
+            .bind(course, docId, MAX_DOCUMENT_BLOCKS),
+        );
   return blocks.results;
 }
 
@@ -383,10 +391,11 @@ export async function courseContextExists(
   course: string,
   docId: string,
 ): Promise<boolean> {
-  const statement = docId
-    ? db
-        .prepare("SELECT 1 FROM course_documents WHERE course = ? AND doc_id = ? LIMIT 1")
-        .bind(course, docId)
-    : db.prepare("SELECT 1 FROM course_documents WHERE course = ? LIMIT 1").bind(course);
+  const statement =
+    docId !== ""
+      ? db
+          .prepare("SELECT 1 FROM course_documents WHERE course = ? AND doc_id = ? LIMIT 1")
+          .bind(course, docId)
+      : db.prepare("SELECT 1 FROM course_documents WHERE course = ? LIMIT 1").bind(course);
   return Boolean(await db.first(statement));
 }

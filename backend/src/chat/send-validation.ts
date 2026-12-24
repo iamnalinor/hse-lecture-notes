@@ -1,3 +1,4 @@
+import { isNonEmpty } from "../text";
 import type { TrackedD1 } from "../db";
 import type { SendRequest } from "./send-request";
 
@@ -19,17 +20,21 @@ export async function validateNewSend(db: TrackedD1, r: SendRequest): Promise<vo
     );
   }
   const maxQuestionChars = policyQuestionLimit(policy.maxQuestionChars);
-  if (!retryAssistantMessageId && r.questionText.length > maxQuestionChars) {
+  if (!isNonEmpty(retryAssistantMessageId) && r.questionText.length > maxQuestionChars) {
     throw new MessageValidationError(
       messageError(400, "question_too_long", `Сократи вопрос до ${maxQuestionChars} символов.`, {
         maxQuestionChars,
       }),
     );
   }
-  if (!retryAssistantMessageId && r.rawQuote && r.rawQuote.tex.length > policy.maxQuoteChars) {
+  if (
+    !isNonEmpty(retryAssistantMessageId) &&
+    r.rawQuote !== null &&
+    r.rawQuote.tex.length > policy.maxQuoteChars
+  ) {
     throw new MessageValidationError(messageError(400, "invalid_quote", "Цитата слишком длинная."));
   }
-  if (!retryAssistantMessageId && r.course) {
+  if (!isNonEmpty(retryAssistantMessageId) && r.course !== "") {
     if (!(await courseContextExists(db, r.course, r.docId))) {
       throw new MessageValidationError(
         messageError(
@@ -40,7 +45,7 @@ export async function validateNewSend(db: TrackedD1, r: SendRequest): Promise<vo
       );
     }
   }
-  if (!retryAssistantMessageId && r.rawQuote) {
+  if (!isNonEmpty(retryAssistantMessageId) && r.rawQuote !== null) {
     const valid = r.assistantQuote
       ? await validateAssistantQuote(
           db,

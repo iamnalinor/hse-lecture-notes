@@ -1,3 +1,4 @@
+import { isNonEmpty } from "../../text";
 /**
 `sample_problems`: random problems from the variant generators' banks (`content/prep/<course>/<id>-bank.yaml`,
 built into `data/<course>/<id>/bank.json` on the site). The Worker reads the published JSON, so a bank
@@ -126,7 +127,7 @@ export type SampleArgs = {
 export function parseSampleArgs(args: Record<string, unknown>): SampleArgs | { error: string } {
   const course = String(args.course ?? "").trim();
   const prepId = String(args.prep_id ?? "").trim();
-  if (!BANKS[course]?.includes(prepId)) {
+  if (BANKS[course]?.includes(prepId) !== true) {
     return { error: `Unknown problem bank ${course}/${prepId}. Available banks: ${bankList()}` };
   }
   const rawCount = Number(args.count ?? DEFAULT_COUNT);
@@ -214,7 +215,8 @@ const PREP_GENITIVE: Readonly<Record<string, string>> = {
 export function bankTitle(course: string, prepId: string): string {
   const match = /^([a-z]+)(\d*)$/.exec(prepId);
   const kind = match === null ? undefined : PREP_GENITIVE[match[1] ?? ""];
-  const prep = kind === undefined ? prepId : `${kind}${match?.[2] ? ` ${match[2]}` : ""}`;
+  const prep =
+    kind === undefined ? prepId : `${kind}${isNonEmpty(match?.[2]) ? ` ${match[2]}` : ""}`;
   const subject = COURSE_DATIVE[course];
   return subject === undefined ? prep : `${prep} по ${subject}`;
 }

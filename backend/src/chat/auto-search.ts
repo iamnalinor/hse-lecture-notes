@@ -1,3 +1,4 @@
+import { isNonEmpty } from "../text";
 import type { CodexInputItem, QuotePayload } from "../types";
 import type { AgentLoopParams, TurnState } from "./agent/state";
 import type { AgentToolRunner } from "./tools/runner";
@@ -21,12 +22,12 @@ A long quote is cut to leave the question whole.
 */
 export function autoSearchQuery(question: string, quote: null | QuotePayload): string {
   const text = cut(question.trim().replaceAll(/\s+/g, " "), MAX_QUERY_CHARS);
-  if (!quote || text.length >= 60) {
+  if (quote === null || text.length >= 60) {
     return text;
   }
   const room = MAX_QUERY_CHARS - Array.from(text).length - 1;
   const quoted = cut(quote.tex.trim().replaceAll(/\s+/g, " "), room);
-  return quoted ? `${quoted} ${text}` : text;
+  return quoted !== "" ? `${quoted} ${text}` : text;
 }
 
 /** Where the hits lead (block refs and preparation pages), to tell later whether the answer cited any of them. */
@@ -81,7 +82,11 @@ export async function insertAutoSearch(
   runner: AgentToolRunner,
 ): Promise<string[]> {
   const { snapshot } = prepared;
-  if (p.policy.autoSearch !== true || snapshot.retrievalItems !== undefined || !p.userMessageId) {
+  if (
+    p.policy.autoSearch !== true ||
+    snapshot.retrievalItems !== undefined ||
+    !isNonEmpty(p.userMessageId)
+  ) {
     return [];
   }
   const query = autoSearchQuery(p.questionText, p.quote);

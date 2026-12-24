@@ -37,7 +37,7 @@ const round = (
   text,
   truncated: false,
   outputItems: [
-    ...(text
+    ...(text !== ""
       ? [
           {
             type: "message",
@@ -109,10 +109,10 @@ async function fixture(
       async runRound(req) {
         requests.push(req);
         const r = rounds.shift();
-        if (!r) {
+        if (r === undefined) {
           throw new Error("unexpected extra request");
         }
-        if (r.text) {
+        if (r.text !== "") {
           req.onDelta(r.text);
         }
         return r;
