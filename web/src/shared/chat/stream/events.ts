@@ -44,22 +44,32 @@ type CallbackDeps = {
   readonly setters: StreamStateSetters;
 };
 
-/** Another attempt would be refused again: the reader has to change the question first. */
+/**
+The same request would be refused again: the reader has to change the question or take it elsewhere. A refusal
+that a reload or waiting lifts (`invalid_frame`, a quota) is not here.
+*/
 const FINAL_REFUSALS: ReadonlySet<string> = new Set([
+  "client_request_conflict",
   "context_too_large",
+  "invalid_context",
   "invalid_quote",
   "payload_too_large",
   "question_too_long",
+  "thread_not_found",
 ]);
 
 type Refusal = { readonly code: string; readonly message: string };
+
+/** A quote of a page the server no longer has is as stale as one no longer on its page. */
+const isStaleQuote = (code: string, quote: SendArgs["quote"]): boolean =>
+  code === "invalid_quote" || (code === "invalid_context" && quote?.messageId === undefined);
 
 /** The question goes back to its own thread for an edit, with the reason; a stale quote does not. */
 const returnRefused = (
   { setters, args, clientRequestId }: CallbackDeps,
   { code, message }: Refusal,
 ): void => {
-  const quote = code === "invalid_quote" ? null : args.quote;
+  const quote = isStaleQuote(code, args.quote) ? null : args.quote;
   setters.updateUnconfirmed(clientRequestId);
   setters.rejectQuestion({
     ...makeUserMsg(args.text, quote, args.docContext),

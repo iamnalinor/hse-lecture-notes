@@ -451,26 +451,29 @@ it("delivers a detached quote refusal to its original draft alone", async () => 
   expect(chat.current.draftError).toBe("Выдели фрагмент заново.");
 });
 
-it("returns a question refused for good after the reader left its thread, and says why", async () => {
-  const chat = await openAlgebra();
-  await act(() => chat.current.send("слишком длинный"));
-  const events = vi.mocked(openChatMessageStream).mock.calls[0]?.[2];
-  vi.mocked(fetchChatThread).mockResolvedValueOnce(withHistory("calculus"));
-  await selectCalculus(chat);
-  act(() => {
-    events?.onDetachedRejection?.({ code: "question_too_long", message: "Сократи вопрос." });
-  });
-  expect(chat.current.draft).toBe("");
-  expect(chat.current.draftError).toBeNull();
-  vi.mocked(fetchChatThread).mockResolvedValueOnce(withHistory("algebra"));
-  await act(async () => {
-    chat.current.selectThread("algebra");
-    await Promise.resolve();
-  });
-  expect(chat.current.draft).toBe("слишком длинный");
-  expect(chat.current.draftError).toBe("Сократи вопрос.");
-  expect(chat.current.messages.filter((m) => m.contentTex === "слишком длинный")).toEqual([]);
-});
+it.each(["question_too_long", "invalid_context"])(
+  "returns a question refused for good (%s) after the reader left its thread, and says why",
+  async (code) => {
+    const chat = await openAlgebra();
+    await act(() => chat.current.send("слишком длинный"));
+    const events = vi.mocked(openChatMessageStream).mock.calls[0]?.[2];
+    vi.mocked(fetchChatThread).mockResolvedValueOnce(withHistory("calculus"));
+    await selectCalculus(chat);
+    act(() => {
+      events?.onDetachedRejection?.({ code, message: "Сократи вопрос." });
+    });
+    expect(chat.current.draft).toBe("");
+    expect(chat.current.draftError).toBeNull();
+    vi.mocked(fetchChatThread).mockResolvedValueOnce(withHistory("algebra"));
+    await act(async () => {
+      chat.current.selectThread("algebra");
+      await Promise.resolve();
+    });
+    expect(chat.current.draft).toBe("слишком длинный");
+    expect(chat.current.draftError).toBe("Сократи вопрос.");
+    expect(chat.current.messages.filter((m) => m.contentTex === "слишком длинный")).toEqual([]);
+  },
+);
 
 it("shows an unconfirmed question in the history where it was asked", async () => {
   const chat = await openAlgebra();

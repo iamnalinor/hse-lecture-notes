@@ -476,6 +476,55 @@ it("sets a question about one quote aside when the closed panel gets another", a
   expect(openChatMessageStream).not.toHaveBeenCalled();
 });
 
+it("sets a question aside when another page has the same phrase", async () => {
+  const view = mountOnLecture();
+  const quote = { label: "Лекция", sectionId: "контекст", tex: "точки разрыва" };
+  act(() => {
+    view.current.chat.openWithQuote(quote);
+  });
+  act(() => {
+    view.current.chat.setDraft("Вопрос о лекции a");
+  });
+  act(() => {
+    view.current.chat.close();
+  });
+  await act(() => view.current.go("/algebra/b"));
+  act(() => {
+    view.current.chat.openWithQuote(quote);
+  });
+  expect(view.current.chat).toMatchObject({ draft: "", quote });
+  const [aside] = view.current.chat.messages;
+  await act(() => view.current.chat.retryMessage(aside?.id ?? ""));
+  await act(() => view.current.chat.send());
+  expect(vi.mocked(openChatMessageStream).mock.lastCall?.[1]).toMatchObject({
+    docId: "a",
+    quote,
+    text: "Вопрос о лекции a",
+  });
+});
+
+it.each([
+  { code: "invalid_context", messageId: undefined, isKept: false },
+  { code: "invalid_context", messageId: "answer", isKept: true },
+  { code: "thread_not_found", messageId: undefined, isKept: true },
+])("returns the question when a repeat cannot succeed: %o", async ({ code, messageId, isKept }) => {
+  const chat = mount();
+  const quote = { label: "Цитата", tex: "Фрагмент", ...(messageId !== undefined && { messageId }) };
+  act(() => {
+    chat.current.openWithQuote(quote);
+  });
+  await act(() => chat.current.send("Вопрос"));
+  act(() => {
+    vi.mocked(openChatMessageStream).mock.lastCall?.[2].onError({ code, message: "Не найдено." });
+  });
+  expect(chat.current).toMatchObject({
+    draft: "Вопрос",
+    draftError: "Не найдено.",
+    messages: [],
+    quote: isKept ? quote : null,
+  });
+});
+
 it.each([false, true])(
   "attaches a source quote to its own page with the panel open=%s",
   async (isOpen) => {

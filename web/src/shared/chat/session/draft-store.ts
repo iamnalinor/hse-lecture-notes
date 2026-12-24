@@ -195,8 +195,18 @@ const mergeInto = (store: Store, key: string, added: Draft): Store => {
   );
 };
 
-const isSameQuote = (one: ChatQuote | null, other: ChatQuote): boolean =>
-  one?.tex === other.tex && one.blockId === other.blockId && one.messageId === other.messageId;
+type Selected = Pick<Draft, "quote" | "quotePage">;
+
+/** Lectures repeat phrases and section names, so the page counts too. */
+const sourceOf = ({ quote, quotePage }: Selected): string =>
+  JSON.stringify([
+    quote?.tex,
+    quote?.blockId,
+    quote?.sectionId,
+    quote?.messageId,
+    quotePage?.course,
+    quotePage?.docId,
+  ]);
 
 /** A question typed about another quote is set aside with it; a quote without a question is replaced. */
 export const addSelection = (
@@ -206,7 +216,7 @@ export const addSelection = (
 ): Store => {
   const current = { ...draftOf(store, key), draftError: null };
   const selected = { quote, quotePage: quotePageOf(quote, page) };
-  return current.text === "" || isSameQuote(current.quote, quote)
+  return current.text === "" || sourceOf(current) === sourceOf(selected)
     ? changeDraft(store, key, { ...current, ...selected })
     : mergeInto(changeDraft(store, key, current), key, { ...emptyDraft, ...selected });
 };
