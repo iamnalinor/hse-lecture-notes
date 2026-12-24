@@ -64,18 +64,23 @@ export const ProblemWorkspace = () => {
 export const LoginView = () => (
   <JudgeLogin
     footnote={
-      <p className="m-0 mt-1 text-subhead text-muted">
-        Мы не храним и не собираем твои данные, в том числе пароли и решения, а также не имеем к ним
-        доступа.{" "}
-        <a
-          className="font-semibold whitespace-nowrap text-ink underline decoration-(--rule2) underline-offset-[3px]"
-          href="https://github.com/iamnalinor/hse-lecture-notes#ejudge"
-          rel="noreferrer"
-          target="_blank"
-        >
-          Подробнее
-        </a>
-      </p>
+      <>
+        <p className="-order-1 m-0 -mt-6 mb-3 text-subhead text-muted" data-login-hint="">
+          Используй свои данные от contest.solutions
+        </p>
+        <p className="m-0 mt-1 text-subhead text-muted">
+          Мы не храним и не собираем твои данные, в том числе пароли и решения, а также не имеем к
+          ним доступа.{" "}
+          <a
+            className="font-semibold whitespace-nowrap text-ink underline decoration-(--rule2) underline-offset-[3px]"
+            href="https://github.com/iamnalinor/hse-lecture-notes#ejudge"
+            rel="noreferrer"
+            target="_blank"
+          >
+            Подробнее
+          </a>
+        </p>
+      </>
     }
   />
 );

@@ -14,6 +14,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 CONTENT = ROOT / "content"
+CACHE = ROOT / ".cache"
 PIPELINE = ROOT / "pipeline"
 TEMPLATES = PIPELINE / "templates"
 FILTER = PIPELINE / "filters" / "notes.lua"

@@ -5,7 +5,7 @@ from pathlib import Path
 
 from search_index.site import legal_search_entries, search_entries
 
-from . import curriculum, pud
+from . import curriculum, photos, pud
 from .common import (
     CONFIG,
     EXTRA_SCOPE,
@@ -48,6 +48,12 @@ def export_pud(paths: BuildPaths) -> None:
     out = paths.site / "pud"
     out.mkdir(parents=True, exist_ok=True)
     write_json(out / "index.json", pud.index_entries(pages))
+    teachers = [teacher for page in pages for teacher in page["teachers"] if "photo" in teacher]
+    names = photos.export((teacher["photo"] for teacher in teachers), out / "photos")
+    for teacher in teachers:
+        name = names.get(teacher.pop("photo"))
+        if name is not None:
+            teacher["photo"] = f"pud/photos/{name}"
     for page in pages:
         write_json(out / f"{page['id']}.json", page)
 

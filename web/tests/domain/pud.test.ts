@@ -1,16 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  currentStage,
   formatWeight,
-  isSession,
   modulesLabel,
   planLink,
   PudIndexSchema,
   PudPageSchema,
   stageFormulas,
   totalWeight,
-  whenSpan,
 } from "#web/domain/pud.ts";
 
 describe("pud", () => {
@@ -24,24 +21,6 @@ describe("pud", () => {
   it("names a span of modules", () => {
     expect(modulesLabel([1, 2])).toBe("Модули 1–2");
     expect(modulesLabel([3, 3])).toBe("Модуль 3");
-  });
-
-  it("opens the grading of the modules going on", () => {
-    const stages = [
-      { elements: [], formulas: [], modules: [1, 2] as [number, number], notes: [] },
-      { elements: [], formulas: [], modules: [3, 4] as [number, number], notes: [] },
-    ];
-    expect(currentStage(stages, "2026-12-21")).toBe(0);
-    expect(currentStage(stages, "2027-01-15")).toBe(1);
-    expect(currentStage(stages, "2027-08-01")).toBe(1);
-    expect(currentStage(stages.slice(0, 1), "2027-05-01")).toBe(0);
-  });
-
-  it("reads the modules of an element from its timing", () => {
-    expect(whenSpan("сессия модуля 2", [1, 2])).toEqual([2, 2]);
-    expect(whenSpan("модули 1–3", [1, 3])).toEqual([1, 3]);
-    expect(whenSpan(undefined, [3, 4])).toEqual([3, 4]);
-    expect(isSession("сессия модуля 4")).toBe(true);
   });
 
   it("writes the decimals of a formula with commas", () => {

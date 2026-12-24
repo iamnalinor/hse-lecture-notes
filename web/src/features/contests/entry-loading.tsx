@@ -4,7 +4,7 @@ const bar = "rounded-md bg-wash motion-safe:animate-pulse";
 const columns =
   "grid grid-cols-[48px_minmax(0,1fr)_auto] md:grid-cols-[56px_minmax(0,1fr)_300px_88px_148px] lg:grid-cols-[72px_minmax(0,1fr)_336px_108px_148px]";
 
-/** The boxes of Better Judge's login form: a heading, two labelled fields, the button and the note. */
+/** The boxes of Better Judge's login form: a heading with a hint, two labelled fields, the button and the note. */
 const LoginSkeleton = () => (
   <div
     aria-busy="true"
@@ -14,7 +14,10 @@ const LoginSkeleton = () => (
     role="status"
   >
     <div className="mx-auto flex w-full max-w-[380px] flex-col gap-5">
-      <div className={`mb-3 h-8.5 w-40 ${bar}`} />
+      <div className={`h-8.5 w-40 ${bar}`} />
+      <div className="-mt-3 mb-3 flex h-lh items-center text-subhead">
+        <div className={`h-3 w-4/5 ${bar}`} />
+      </div>
       {["w-14", "w-16"].map((width) => (
         <div className="flex flex-col gap-1.5" key={width}>
           <div className="flex h-4.5 items-center">

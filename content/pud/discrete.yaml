@@ -10,7 +10,7 @@ summary: >-
   Математика для разработки и анализа алгоритмов: остатки, множества и отношения, порядки, графы, комбинаторика,
   рекурренты и производящие функции. Особое внимание — строгости рассуждений, индукции и рекурсии.
 teachers:
-  - { name: Дашков Евгений Владимирович, url: "https://www.hse.ru/org/persons/104695093", photo: "https://www.hse.ru/org/persons/cimage/104695093" }
+  - { name: Дашков Евгений Владимирович, lecturer: true, url: "https://www.hse.ru/org/persons/104695093", photo: "https://www.hse.ru/org/persons/cimage/104695093" }
   - { name: Зайцев Александр Владимирович, url: "https://www.hse.ru/org/persons/208499027", photo: "https://www.hse.ru/org/persons/cimage/208499027" }
   - { name: Игнатьев Николай Эдуардович, url: "https://www.hse.ru/org/persons/1085004431", photo: "https://www.hse.ru/org/persons/cimage/1085004431" }
   - { name: Киктева Вероника Владимировна, url: "https://www.hse.ru/org/persons/579523129", photo: "https://www.hse.ru/org/persons/cimage/579523129" }

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useLocation } from "react-router";
+import { useLocation } from "react-router";
 
 import { curriculumQuery, pudIndexQuery } from "#web/api/queries.ts";
 import { paths } from "#web/domain/paths.ts";
@@ -7,6 +7,7 @@ import { PUD_TITLE, type PudBlock, pudBlocks, type PudIndexEntry } from "#web/do
 import { plural } from "#web/domain/text.ts";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
 import { ChevronIcon } from "#web/shared/ui/icons.tsx";
+import { PudLink } from "#web/shared/ui/pud-link.tsx";
 
 import { credits, ModuleChips } from "./parts.tsx";
 
@@ -23,7 +24,7 @@ const metaOf = (entry: PudIndexEntry): string =>
     .join(" · ");
 
 const CourseRow = ({ entry }: { readonly entry: PudIndexEntry }) => (
-  <Link
+  <PudLink
     className={`${ROW} group text-ink no-underline transition-colors hover:bg-wash/60`}
     to={paths.pud(entry.id)}
   >
@@ -34,7 +35,7 @@ const CourseRow = ({ entry }: { readonly entry: PudIndexEntry }) => (
       <span className="block text-footnote text-muted">{metaOf(entry)}</span>
     </span>
     <ModuleChips modules={entry.modules} />
-  </Link>
+  </PudLink>
 );
 
 const SeminarsRow = ({ seminars }: { readonly seminars: readonly PudIndexEntry[] }) => {

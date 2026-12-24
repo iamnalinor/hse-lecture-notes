@@ -13,9 +13,9 @@ teachers:
   - { name: Егорова Елизавета Петровна, url: "https://www.hse.ru/org/persons/959492496", photo: "https://www.hse.ru/org/persons/cimage/959492496" }
   - { name: Калинин Даниил Евгеньевич, url: "https://www.hse.ru/org/persons/1088792026", photo: "https://www.hse.ru/org/persons/cimage/1088792026" }
   - { name: Кондаков Семен Васильевич, url: "https://www.hse.ru/org/persons/401610876", photo: "https://www.hse.ru/org/persons/cimage/401610876" }
-  - { name: Лесовская Ирина Николаевна, url: "https://www.hse.ru/org/persons/67828", photo: "https://www.hse.ru/org/persons/cimage/67828" }
+  - { name: Лесовская Ирина Николаевна, lecturer: true, url: "https://www.hse.ru/org/persons/67828", photo: "https://www.hse.ru/org/persons/cimage/67828" }
   - { name: Мамедли Мария Рамилевна, url: "https://www.hse.ru/org/persons/510336830", photo: "https://www.hse.ru/org/persons/cimage/510336830" }
-  - { name: Морген Матвей Владиславович, url: "https://www.hse.ru/org/persons/785385781", photo: "https://www.hse.ru/org/persons/cimage/785385781" }
+  - { name: Морген Матвей Владиславович, lecturer: true, url: "https://www.hse.ru/org/persons/785385781", photo: "https://www.hse.ru/org/persons/cimage/785385781" }
   - { name: Радькин Кирилл Алексеевич, url: "https://www.hse.ru/org/persons/1125816148", photo: "https://www.hse.ru/org/persons/cimage/1125816148" }
   - { name: Сокунов Дмитрий Антонович, url: "https://www.hse.ru/org/persons/1009125924", photo: "https://www.hse.ru/org/persons/cimage/1009125924" }
   - { name: Щагин Дмитрий Владимирович, url: "https://www.hse.ru/org/persons/1200370696", photo: "https://www.hse.ru/org/persons/cimage/1200370696" }

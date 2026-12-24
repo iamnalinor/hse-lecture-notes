@@ -264,29 +264,27 @@ const Lecture = () => (
   </Frame>
 );
 
-/** A program of a course: a document without contents, as wide as the page. */
+/** A syllabus, without contents: the title, the line of facts, the summary next to the hours, the grading. */
 const Page = () => (
   <Frame className={PAGE_FRAME}>
     <div className="pb-20">
-      <DocHeader />
-      <div className={`mt-7 max-w-160 ${PROSE}`}>
-        <Text type="" widths={["w-full", "w-[96%]", "w-4/5"]} />
-        <div className="sm:hidden">
-          <Text type="" widths={["w-full", "w-[94%]", "w-1/2"]} />
-        </div>
+      <Crumbs />
+      <div className="my-4 sm:mt-5">
+        <Line type="text-title1 sm:text-large" width="w-72 sm:w-120" />
       </div>
-      <div className="mt-5 divide-y divide-rule border-y border-rule">
-        <div className="flex h-20 items-center">
-          <Bar className="h-4 w-48" />
-        </div>
-        <div className="flex h-28 items-center">
-          <Bar className="h-4 w-64" />
-        </div>
+      <div className="flex min-h-8 flex-wrap items-center gap-x-5 gap-y-2">
+        <Bar className="h-6 w-32" />
+        <Bar className="h-4 w-32" />
+        <Bar className="h-4 w-44 sm:ml-auto" />
       </div>
-      <div className="mt-9 mb-4">
-        <Line type="text-title3" width="w-28" />
+      <div className="mt-5 grid items-start gap-x-14 gap-y-6 border-b border-rule pb-7 lg:grid-cols-[7fr_5fr]">
+        <Text type="text-body" widths={["w-full", "w-[96%]", "w-3/5"]} />
+        <Bar className="h-14" />
       </div>
-      <Bar className="h-64 rounded-xl" />
+      <div className="mt-14 mb-5">
+        <Line type="text-title2" width="w-28" />
+      </div>
+      <Bar className="h-96 rounded-xl" />
     </div>
   </Frame>
 );

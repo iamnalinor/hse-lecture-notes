@@ -8,8 +8,8 @@ from pathlib import Path
 
 from . import ticket_bank
 from .common import (
+    CACHE,
     MARKDOWN,
-    ROOT,
     TEMPLATES,
     BuildError,
     BuildPaths,
@@ -19,8 +19,6 @@ from .common import (
     tex_env,
     write_json,
 )
-
-CACHE = ROOT / ".cache"
 
 
 def preamble_hash() -> str:

@@ -1,7 +1,5 @@
 import type { ReactNode } from "react";
 
-import { Link } from "react-router";
-
 import {
   barTitle,
   type CategoryGroup,
@@ -14,6 +12,7 @@ import {
 } from "#web/domain/curriculum.ts";
 import { plural } from "#web/domain/text.ts";
 import { barBorder, categoryColor, runBackground } from "#web/shared/ui/category-color.ts";
+import { PudLink } from "#web/shared/ui/pud-link.tsx";
 
 export type PlanScale = {
   readonly current: number | undefined;
@@ -165,13 +164,13 @@ const RowFrame = ({
   href === undefined ? (
     <div className={ROW}>{children}</div>
   ) : (
-    <Link
+    <PudLink
       className={`${ROW} group/row text-ink no-underline transition-colors hover:bg-wash/70`}
       tabIndex={-1}
       to={href}
     >
       {children}
-    </Link>
+    </PudLink>
   );
 
 const DisciplineRow = (props: {

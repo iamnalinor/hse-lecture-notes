@@ -48,12 +48,14 @@ const PAGE = PudPageSchema.parse({
   teachers: [
     { name: "Иванов Иван" },
     {
+      lecturer: true,
       name: "Петров Пётр",
-      photo: "https://www.hse.ru/org/persons/cimage/1",
+      photo: "pud/photos/1.jpg",
       url: "https://www.hse.ru/org/persons/1",
     },
   ],
   title: "Алгебра",
+  volume: "304 часа: 72 — лекции, 232 — самостоятельная работа",
 });
 
 const INDEX = PudIndexSchema.parse([
@@ -67,7 +69,7 @@ const INDEX = PudIndexSchema.parse([
   },
 ]);
 
-const renderPage = (route: string) =>
+const renderPage = (route: string, page = PAGE) =>
   renderWithApp(
     <Routes>
       <Route element={<PudPage />} path="programs/:pudId" />
@@ -75,17 +77,11 @@ const renderPage = (route: string) =>
     {
       data: [
         [pudIndexQuery.queryKey, INDEX],
-        [pudPageQuery("algebra").queryKey, PAGE],
+        [pudPageQuery("algebra").queryKey, page],
       ],
       route,
     },
   );
-
-const rows = () =>
-  within(screen.getByRole("table"))
-    .getAllByRole("row")
-    .slice(1)
-    .map((row) => row.textContent);
 
 /** Rows of the weights: the name with its details and the percent. */
 const weights = (stage: string) => {
@@ -109,56 +105,44 @@ describe("syllabus page", () => {
     expect(screen.queryByText(/Веса в сумме/u)).toBeNull();
   });
 
-  it("shows the stage from the address with weights in percent and the parts of a term", () => {
-    renderPage("/programs/algebra/?v=d&modules=1-2");
-    expect(screen.getByRole("heading", { level: 1, name: "Алгебра" })).toBeInTheDocument();
-    expect(rows()).toEqual([
-      "КР-1модуль 127\u{A0}%",
-      "ИДЗ12\u{A0}%",
-      "ИДЗ-1модуль 16\u{A0}%",
-      "ИДЗ-225 декабря6\u{A0}%",
-      "Экзамен61\u{A0}%",
-    ]);
-    expect(screen.getByText("Итог округляется до целого.")).toBeInTheDocument();
-    expect(screen.getByText("Автомат")).toBeInTheDocument();
-    expect(screen.getByText("Если КР-1 не ниже 8, экзамен можно не сдавать.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Модули 1–2" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+  it("splits the hours of the course only when the syllabus does", () => {
+    renderPage("/programs/algebra/");
+    expect(screen.getByText("304 часа")).toBeInTheDocument();
+    expect(screen.getByText("лекции").parentElement).toHaveTextContent("72 ч");
+    expect(screen.getByRole("link", { name: "Курс на hse.ru" })).toHaveAttribute("href", PAGE.card);
   });
 
-  it("switches to the other modules and marks a blocking element", () => {
-    renderPage("/programs/algebra/?v=d&modules=1-2");
-    fireEvent.click(screen.getByRole("button", { name: "Модули 3–4" }));
-    expect(rows()).toEqual(["Экзаменблокирующий, порог 35\u{A0}%100\u{A0}%"]);
+  it("keeps the title block of a syllabus without a split to one line of facts", () => {
+    renderPage("/programs/algebra/", { ...PAGE, volume: "190 часов" });
+    expect(screen.getByText("190 часов")).toBeInTheDocument();
+    expect(screen.queryByText("лекции")).toBeNull();
+    expect(screen.queryByRole("group", { name: "Вариант оформления" })).toBeNull();
   });
 
   it("lists every teacher and links the ones with a page", () => {
     renderPage("/programs/algebra/");
     const teachers = screen.getByRole("region", { name: "Преподаватели" });
     const [plain, linked] = within(teachers).getAllByRole("listitem");
-    expect(plain).toHaveTextContent("Иванов Иван");
+    expect(plain).toHaveTextContent("Иванов");
+    expect(plain).not.toHaveTextContent("лектор");
+    expect(linked).toHaveTextContent("лектор");
     expect(within(teachers).getAllByRole("link")).toHaveLength(1);
-    expect(within(teachers).getByRole("link", { name: "Петров Пётр" })).toHaveAttribute(
+    expect(within(teachers).getByRole("link", { name: /Петров/u })).toHaveAttribute(
       "href",
       "https://www.hse.ru/org/persons/1",
     );
     expect(plain?.querySelector("img")).toBeNull();
-    expect(linked?.querySelector("img")).toHaveAttribute(
-      "src",
-      "https://www.hse.ru/org/persons/cimage/1",
-    );
+    expect(linked?.querySelector("img")).toHaveAttribute("src", "/data/pud/photos/1.jpg");
   });
 
   it("leaves the initials of a teacher whose photo does not load", () => {
     renderPage("/programs/algebra/");
-    const photo = document.querySelector('img[src*="cimage"]');
+    const photo = document.querySelector('img[src*="photos"]');
     if (photo === null) {
       throw new Error("Missing teacher photo");
     }
     fireEvent.error(photo);
-    expect(document.querySelector('img[src*="cimage"]')).toBeNull();
+    expect(document.querySelector('img[src*="photos"]')).toBeNull();
     expect(screen.getByText("ПП")).toBeInTheDocument();
   });
 

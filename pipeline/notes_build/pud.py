@@ -80,7 +80,8 @@ def validate(data: object, file_name: str) -> list[str]:
 
 
 def _normalize(data: dict) -> dict:
-    """Fill the weights of evenly split parts and the default blocking threshold."""
+    """Fill the weights of evenly split parts and the default blocking threshold, put lecturers first."""
+    data["teachers"].sort(key=lambda teacher: not teacher.get("lecturer", False))
     for stage in data.get("grading", []):
         for el in stage["elements"]:
             parts = el.get("parts", [])

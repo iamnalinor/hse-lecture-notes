@@ -16,7 +16,7 @@ teachers:
   - { name: Морген Матвей Владиславович, url: "https://www.hse.ru/org/persons/785385781", photo: "https://www.hse.ru/org/persons/cimage/785385781" }
   - { name: Радькин Кирилл Алексеевич, url: "https://www.hse.ru/org/persons/1125816148", photo: "https://www.hse.ru/org/persons/cimage/1125816148" }
   - { name: Сокунов Дмитрий Антонович, url: "https://www.hse.ru/org/persons/1009125924", photo: "https://www.hse.ru/org/persons/cimage/1009125924" }
-  - { name: Шершаков Сергей Андреевич, url: "https://www.hse.ru/staff/sshershakov", photo: "https://www.hse.ru/org/persons/cimage/25930247" }
+  - { name: Шершаков Сергей Андреевич, lecturer: true, url: "https://www.hse.ru/staff/sshershakov", photo: "https://www.hse.ru/org/persons/cimage/25930247" }
   - { name: Штанов Андрей Николаевич, url: "https://www.hse.ru/org/persons/305138802", photo: "https://www.hse.ru/org/persons/cimage/305138802" }
   - { name: Щагин Дмитрий Владимирович, url: "https://www.hse.ru/org/persons/1200370696", photo: "https://www.hse.ru/org/persons/cimage/1200370696" }
 

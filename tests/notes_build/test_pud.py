@@ -1,10 +1,12 @@
 import json
+import re
 from pathlib import Path
 
 import pytest
 
-from notes_build import pud
-from notes_build.common import CONTENT
+from notes_build import photos, pud
+from notes_build.common import CONTENT, BuildPaths
+from notes_build.site_data import export_pud
 from tests.support import build, lint
 
 MINIMAL = """\
@@ -156,3 +158,41 @@ def test_index_takes_total_hours_from_volume():
     page = {**load_text(MINIMAL), "volume": "304 часа: 68 — лекции, 236 — самостоятельная работа"}
     assert pud.index_entries([page])[0]["hours"] == 304
     assert "hours" not in pud.index_entries([{**page, "volume": "по выбору"}])[0]
+
+
+def test_lecturers_come_first():
+    text = MINIMAL.replace(
+        "grading:", "  - { name: Дашков Евгений Владимирович, lecturer: true }\ngrading:", 1
+    )
+    names = [teacher["name"].split()[0] for teacher in load_text(text)["teachers"]]
+    assert names == ["Дашков", "Михайлец"]
+
+
+def test_photos_are_served_with_the_site(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    url = "https://www.hse.ru/org/persons/cimage"
+    fetched = []
+
+    def fetch(address: str) -> bytes:
+        fetched.append(address)
+        if address.endswith("/3"):
+            raise TimeoutError("hse.ru is down")
+        return b"\xff\xd8\xff photo" if address.endswith("/1") else b"<html>"
+
+    monkeypatch.setattr(photos, "DIR", tmp_path / "cache")
+    monkeypatch.setattr(photos, "fetch", fetch)
+    src = tmp_path / "content"
+    (src / pud.DIR).mkdir(parents=True)
+    teachers = "".join(f'  - {{ name: Иванов Иван {n}, photo: "{url}/{n}" }}\n' for n in (1, 2, 3))
+    text = re.sub(r"teachers:.*\n(?:[ -].*\n)*", f"teachers:\n{teachers}", MINIMAL)
+    (src / pud.DIR / "algebra.yaml").write_text(text, encoding="utf-8")
+
+    paths = BuildPaths.from_dirs(src)
+    export_pud(paths)
+    out = paths.site / "pud"
+    page = json.loads((out / "algebra.json").read_text(encoding="utf-8"))
+    assert [t.get("photo") for t in page["teachers"]] == ["pud/photos/1.jpg", None, None]
+    assert (out / "photos" / "1.jpg").read_bytes() == b"\xff\xd8\xff photo"
+
+    fetched.clear()
+    export_pud(paths)
+    assert f"{url}/1" not in fetched

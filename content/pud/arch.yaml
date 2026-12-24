@@ -10,4 +10,4 @@ summary: >-
   Как устроены современные ЭВМ на примере x86 и как характеристики их компонентов влияют на программы.
   Практика — язык ассемблера x86 и реализация C/C++ на Linux x86.
 teachers:
-  - { name: Падарян Вартан Андроникович, url: "https://www.hse.ru/org/persons/563387044", photo: "https://www.hse.ru/org/persons/cimage/563387044" }
+  - { name: Падарян Вартан Андроникович, lecturer: true, url: "https://www.hse.ru/org/persons/563387044", photo: "https://www.hse.ru/org/persons/cimage/563387044" }

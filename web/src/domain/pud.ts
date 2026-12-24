@@ -55,6 +55,7 @@ export type PudStage = z.infer<typeof StageSchema>;
 const RuleSchema = z.object({ items: z.array(z.string()), title: z.string() });
 const SectionSchema = z.object({ title: z.string(), topics: z.string().optional() });
 const TeacherSchema = z.object({
+  lecturer: z.boolean().default(false),
   name: z.string(),
   photo: z.string().optional(),
   url: z.string().optional(),
@@ -183,36 +184,6 @@ export const stageFormulas = (stage: PudStage): readonly PudFormula[] => {
           },
         ];
   return formulas.map((formula) => ({ ...formula, tex: texDecimals(formula.tex) }));
-};
-
-/** Modules an element or part falls in, read from its `when` («сессия модуля 2», «модули 1–3»); the stage otherwise. */
-export const whenSpan = (when: string | undefined, fallback: ModuleSpan): ModuleSpan => {
-  const digits = [...(when ?? "").matchAll(/[1-4]/gu)].map((match) => Number(match[0]));
-  const first = digits[0];
-  const last = digits.at(-1);
-  return first === undefined || last === undefined ? fallback : [first, last];
-};
-
-/** Whether an element is written in the session after its modules, not during them. */
-export const isSession = (when: string | undefined): boolean => when?.includes("сесси") === true;
-
-/** The module a day of the academic year falls in, by month: September–October is the first. */
-export const moduleOfDay = (iso: string): number => {
-  const month = Number(iso.slice(5, 7));
-  if (month >= 9 && month <= 10) {
-    return 1;
-  }
-  if (month >= 11) {
-    return 2;
-  }
-  return month <= 3 ? 3 : 4;
-};
-
-/** The stage of grading that runs on that day; after the last one ends, the last one. */
-export const currentStage = (stages: readonly PudStage[], iso: string): number => {
-  const module = moduleOfDay(iso);
-  const at = stages.findIndex((stage) => module <= stage.modules[1]);
-  return at === -1 ? Math.max(stages.length - 1, 0) : at;
 };
 
 export const stageKey = ({ modules }: PudStage): string =>

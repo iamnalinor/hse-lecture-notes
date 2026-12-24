@@ -75,6 +75,10 @@
             "type": "string",
             "pattern": "^https://\\S+$"
           },
+          "lecturer": {
+            "description": "Reads the lectures of the course this year; the site shows lecturers first.",
+            "const": true
+          },
           "photo": {
             "description": "The photo hse.ru shows for the person; the number may differ from the one in a /staff/ url.",
             "type": "string",

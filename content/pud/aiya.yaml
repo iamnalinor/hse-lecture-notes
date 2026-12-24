@@ -11,7 +11,7 @@ summary: >-
   базовые структуры данных (списки, деревья, хеш-таблицы) и алгоритмы сортировки и поиска.
 teachers:
   - { name: Алейник Владислав Владимирович, url: "https://www.hse.ru/org/persons/862654520", photo: "https://www.hse.ru/org/persons/cimage/862654520" }
-  - { name: Белеванцев Андрей Андреевич, url: "https://www.hse.ru/org/persons/501143275", photo: "https://www.hse.ru/org/persons/cimage/501143275" }
+  - { name: Белеванцев Андрей Андреевич, lecturer: true, url: "https://www.hse.ru/org/persons/501143275", photo: "https://www.hse.ru/org/persons/cimage/501143275" }
   - { name: Вязовцев Андрей Викторович, url: "https://www.hse.ru/org/persons/1219833976", photo: "https://www.hse.ru/org/persons/cimage/1219833976" }
   - { name: Егорова Елизавета Петровна, url: "https://www.hse.ru/org/persons/959492496", photo: "https://www.hse.ru/org/persons/cimage/959492496" }
   - { name: Калинин Даниил Евгеньевич, url: "https://www.hse.ru/org/persons/1088792026", photo: "https://www.hse.ru/org/persons/cimage/1088792026" }

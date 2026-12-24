@@ -1,11 +1,10 @@
-import { Link } from "react-router";
-
 import {
   attestationText,
   type CategoryGroup,
   creditsText,
   MODULES,
 } from "#web/domain/curriculum.ts";
+import { PudLink } from "#web/shared/ui/pud-link.tsx";
 
 type Props = {
   readonly groups: readonly CategoryGroup[];
@@ -14,7 +13,7 @@ type Props = {
 };
 
 const NameLink = ({ href, name }: { readonly href: string | undefined; readonly name: string }) =>
-  href === undefined ? name : <Link to={href}>{name}</Link>;
+  href === undefined ? name : <PudLink to={href}>{name}</PudLink>;
 
 const hoursCell = (hours: number): string => (hours > 0 ? `${String(hours)} ч` : "—");
 

@@ -95,3 +95,8 @@
     --rail-divider: 10px;
   }
 }
+
+/* Better Judge takes only a footnote after the button; as a child of its flex form the hint can stand under the title. */
+form:has(> [data-login-hint]) > h1 {
+  order: -2;
+}

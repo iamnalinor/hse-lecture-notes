@@ -183,6 +183,7 @@ stray `text-sm` does nothing instead of adding an eleventh size.
   --color-prob: var(--prob);
   --color-red: var(--red);
   --color-org: var(--org);
+  --color-flash: var(--flash);
   --color-def-soft: var(--def-soft);
   --color-thm-soft: var(--thm-soft);
   --color-ex-soft: var(--ex-soft);

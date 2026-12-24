@@ -428,6 +428,20 @@ test("the login footnote opens the eJudge section of the current HSE README", as
   );
 });
 
+test("the login form says whose account to use between the title and the fields", async ({
+  page,
+}) => {
+  await mockSiteData(page);
+  await page.goto("/ejudge/login");
+  const [title, hint, login] = await Promise.all([
+    page.getByRole("heading", { name: "Вход в ejudge" }).boundingBox(),
+    page.getByText("Используй свои данные от contest.solutions").boundingBox(),
+    page.getByLabel("Логин").boundingBox(),
+  ]);
+  expect(hint?.y).toBeGreaterThan(title?.y ?? Infinity);
+  expect(hint?.y).toBeLessThan(login?.y ?? 0);
+});
+
 test("the site mark leaves eJudge before the optional study plan arrives", async ({ page }) => {
   await mockSiteData(page);
   const plan = Promise.withResolvers<boolean>();
