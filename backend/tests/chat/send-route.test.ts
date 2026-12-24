@@ -1,3 +1,4 @@
+import { answering } from "../support/async";
 import { defined } from "../../src/defined";
 import { expect, test } from "bun:test";
 
@@ -20,15 +21,15 @@ test("only a newly admitted HTTP question allocates a ChatRunner", async () => {
     get: (runId: string) => {
       allocations.push(runId);
       return {
-        startMessage: async () => {
+        startMessage: answering(() => {
           throw new Error("RPC disconnected");
-        },
+        }),
       };
     },
   } as unknown as Env["CHAT_RUNNER"];
   const issue = await handleAllowance(
     { body: { turnstileToken: "fixture" }, db, env, request: new Request("https://site.test") },
-    { turnstileVerifier: async () => ({ ok: true }) },
+    { turnstileVerifier: answering(() => ({ ok: true })) },
   );
   const frame = {
     type: "send",

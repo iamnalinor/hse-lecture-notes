@@ -1,3 +1,4 @@
+import { answering } from "../support/async";
 import { describe, expect, spyOn, test } from "bun:test";
 
 import type { Env } from "../../src/types";
@@ -117,10 +118,10 @@ test("OpenAI forwards strict topic and parallel choice, ignores Codex proxy and 
   const provider = new OpenAIResponsesProvider(
     { OPENAI_API_KEY: "fake-key", CODEX_PROXY_URL: "socks5://unreachable.invalid" } as Env,
     {
-      fetchImpl: async (_url, init) => {
+      fetchImpl: answering((_url, init) => {
         body = JSON.parse(init?.body as string) as Record<string, unknown>;
         return new Response("schema set_topic arguments SECRET fake-key", { status: 400 });
-      },
+      }),
     },
   );
   const error = await provider
@@ -152,18 +153,20 @@ test("OpenAI keeps the raw error out of the message but records a redacted diagn
   const provider = new OpenAIResponsesProvider(
     { OPENAI_API_KEY: "fake-key" },
     {
-      fetchImpl: async () =>
-        new Response(
-          '{"error":{"type":"rate_limit_error","message":"input tokens per minute; key fake-key"}}',
-          {
-            status: 429,
-            headers: {
-              "retry-after": "17",
-              "x-ratelimit-remaining-tokens": "0",
-              "set-cookie": "s=1",
+      fetchImpl: answering(
+        () =>
+          new Response(
+            '{"error":{"type":"rate_limit_error","message":"input tokens per minute; key fake-key"}}',
+            {
+              status: 429,
+              headers: {
+                "retry-after": "17",
+                "x-ratelimit-remaining-tokens": "0",
+                "set-cookie": "s=1",
+              },
             },
-          },
-        ),
+          ),
+      ),
     },
   );
   const error = await provider
@@ -205,7 +208,7 @@ test("OpenAI reads only the start of an error body that never ends", async () =>
   const provider = new OpenAIResponsesProvider(
     { OPENAI_API_KEY: "fake-key" },
     {
-      fetchImpl: async () => new Response(endless, { status: 502 }),
+      fetchImpl: answering(() => new Response(endless, { status: 502 })),
     },
   );
   const error = await provider

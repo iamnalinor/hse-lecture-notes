@@ -1,3 +1,4 @@
+import { answering } from "../support/async";
 import { afterAll, beforeAll, expect, setSystemTime, test } from "bun:test";
 
 import type { Env } from "../../src/types";
@@ -123,15 +124,15 @@ test("manual tier changes apply to an existing session and allowance on their ne
     ...sessionClaims,
     browserId: browser.browserId,
   });
-  const issueAllowance = () =>
-    handleAllowance(
+  const issueAllowance = async () =>
+    await handleAllowance(
       {
         body: { sessionToken, browserToken: browser.browserToken, turnstileToken: "ok" },
         db,
         env,
         request: new Request("https://test.invalid"),
       },
-      { nowMs: now, turnstileVerifier: async () => ({ ok: true }) },
+      { nowMs: now, turnstileVerifier: answering(() => ({ ok: true })) },
     );
   const firstAllowance = await issueAllowance();
   expect(firstAllowance.body.tier).toBe("default");

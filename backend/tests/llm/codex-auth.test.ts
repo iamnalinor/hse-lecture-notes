@@ -1,3 +1,4 @@
+import { answering } from "../support/async";
 import { describe, expect, test } from "bun:test";
 
 import { encryptJsonAesGcm } from "../../src/crypto";
@@ -31,13 +32,13 @@ describe("codex-auth", () => {
     await expect(
       getValidCodexCredentials(env, db, {
         now: () => 1_000_000,
-        fetchImpl: async (_input, init) => {
+        fetchImpl: answering((_input, init) => {
           redirectMode = init?.redirect;
           return new Response("invalid_grant", {
             status: 307,
             headers: { location: "https://redirect.invalid/" },
           });
-        },
+        }),
       }),
     ).rejects.toMatchObject({ code: "oauth_unavailable" });
     expect(redirectMode).toBe("manual");
@@ -47,11 +48,13 @@ describe("codex-auth", () => {
 
     const refreshed = await getValidCodexCredentials(env, db, {
       now: () => 1_000_000,
-      fetchImpl: async () =>
-        new Response(
-          JSON.stringify({ access_token: "new_at", refresh_token: "new_rt", expires_in: 3600 }),
-          { status: 200 },
-        ),
+      fetchImpl: answering(
+        () =>
+          new Response(
+            JSON.stringify({ access_token: "new_at", refresh_token: "new_rt", expires_in: 3600 }),
+            { status: 200 },
+          ),
+      ),
     });
     expect(refreshed.accessToken).toBe("new_at");
     expect(refreshed.refreshToken).toBe("new_rt");
@@ -66,10 +69,10 @@ describe("codex-auth", () => {
       getValidCodexCredentials(env, db, {
         forceRefresh: true,
         now: () => clock,
-        fetchImpl: async () => {
+        fetchImpl: answering(() => {
           clock += 30_000;
           return Response.json({ error: "invalid_grant" }, { status: 400 });
-        },
+        }),
       }),
     ).rejects.toMatchObject({ code: "oauth_unavailable" });
     expect(
@@ -100,13 +103,13 @@ describe("codex-auth", () => {
       getValidCodexCredentials(env, db, {
         forceRefresh: true,
         now: () => 2_000_000,
-        fetchImpl: async (url) => {
+        fetchImpl: answering((url) => {
           if (String(url).includes("api.telegram.org")) {
             wasAlerted = true;
             return new Response(JSON.stringify({ ok: true }), { status: 200 });
           }
           return new Response(JSON.stringify({ error: "invalid_grant" }), { status: 400 });
-        },
+        }),
       }),
     ).rejects.toBeInstanceOf(CodexAuthError);
 

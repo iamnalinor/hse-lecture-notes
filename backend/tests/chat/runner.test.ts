@@ -1,3 +1,4 @@
+import { answering } from "../support/async";
 import { expect, mock, test } from "bun:test";
 
 import type { AcceptedMessage } from "../../src/chat/send-route";
@@ -22,10 +23,9 @@ const { ChatRunner, DAILY_ARCHIVER } = await import("../../src/chat/runner");
 function objectState(name: string) {
   const alarms: number[] = [];
   const storage = {
-    setAlarm: (at: number) => {
+    setAlarm: answering((at: number) => {
       alarms.push(at);
-      return Promise.resolve();
-    },
+    }),
   };
   return {
     alarms,

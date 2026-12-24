@@ -1,3 +1,4 @@
+import { answering } from "../support/async";
 import { defined } from "../../src/defined";
 import { describe, expect, test } from "bun:test";
 
@@ -68,13 +69,13 @@ describe("CodexResponsesProvider", () => {
       let sentHeaders: Record<string, string> = {};
 
       const provider = new CodexResponsesProvider(env, db, {
-        getCredentialsImpl: async () => ({
+        getCredentialsImpl: answering(() => ({
           accessToken: "tok_123",
           refreshToken: "rt_123",
           accountId: "acc_999",
           expiresAt: Date.now() + 3_600_000,
-        }),
-        fetchImpl: async (_url, init) => {
+        })),
+        fetchImpl: answering((_url, init) => {
           sentBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
           sentHeaders = (init?.headers ?? {}) as Record<string, string>;
           return new Response(
@@ -84,7 +85,7 @@ describe("CodexResponsesProvider", () => {
             ]),
             { status: 200, headers: { "Content-Type": "text/event-stream" } },
           );
-        },
+        }),
       });
 
       const { model, effort } = resolveModelRoute((await loadPolicy(db)).buckets[bucket]);
@@ -129,13 +130,13 @@ describe("CodexResponsesProvider", () => {
       const error =
         reply === "eof" ? new ResponseEofError("headers") : new ProxyConnectError(reply);
       const provider = new CodexResponsesProvider(makeTestEnv(shim.asD1()), db, {
-        getCredentialsImpl: async () => ({
+        getCredentialsImpl: answering(() => ({
           accessToken: "token",
           refreshToken: "",
           accountId: "",
           expiresAt: 0,
-        }),
-        fetchImpl: async () => {
+        })),
+        fetchImpl: answering(() => {
           attempts++;
           if (attempts === 1 || !recovers) {
             throw error;
@@ -145,7 +146,7 @@ describe("CodexResponsesProvider", () => {
               'data: {"type":"response.completed","response":{"status":"completed","output":[]}}\n',
             ]),
           );
-        },
+        }),
       });
       const result = provider.runRound({
         ...resolveModelRoute((await loadPolicy(db)).buckets.low),
@@ -178,13 +179,13 @@ describe("CodexResponsesProvider", () => {
       const db = new TrackedD1(shim.asD1());
       const keys: (null | string)[] = [];
       const provider = new CodexResponsesProvider(makeTestEnv(shim.asD1()), db, {
-        getCredentialsImpl: async () => ({
+        getCredentialsImpl: answering(() => ({
           accessToken: "token",
           refreshToken: "",
           accountId: "",
           expiresAt: 0,
-        }),
-        fetchImpl: async (_url, init) => {
+        })),
+        fetchImpl: answering((_url, init) => {
           keys.push(new Headers(init?.headers).get("Idempotency-Key"));
           const line = !isNonEmpty(event)
             ? ": keepalive\n"
@@ -192,7 +193,7 @@ describe("CodexResponsesProvider", () => {
           return new Response(
             makeSseStream([keys.length === 1 ? line : 'data: {"type":"response.completed"}\n']),
           );
-        },
+        }),
       });
       const result = await provider.runRound({
         ...resolveModelRoute((await loadPolicy(db)).buckets.low),
@@ -227,12 +228,12 @@ describe("CodexResponsesProvider", () => {
       new OpenAIResponsesProvider({ OPENAI_API_KEY: "fixture" }, { fetchImpl }),
       new CodexResponsesProvider(makeTestEnv(shim.asD1()), db, {
         fetchImpl,
-        getCredentialsImpl: async () => ({
+        getCredentialsImpl: answering(() => ({
           accessToken: "fixture",
           refreshToken: "",
           expiresAt: 0,
           accountId: "",
-        }),
+        })),
       }),
     ];
     for (const provider of providers) {

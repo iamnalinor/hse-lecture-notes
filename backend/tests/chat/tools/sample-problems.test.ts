@@ -1,3 +1,4 @@
+import { answering } from "../../support/async";
 import { expect, test } from "bun:test";
 
 import { AgentToolRunner } from "../../../src/chat/tools/runner";
@@ -72,11 +73,10 @@ test("an unknown kind lists the known ones; an unknown bank is an error", () => 
 });
 
 test("reads the published bank.json and reports a failed fetch", async () => {
-  const ok = (() => Promise.resolve(new Response(JSON.stringify(bank)))) as unknown as typeof fetch;
+  const ok = answering(() => new Response(JSON.stringify(bank))) as unknown as typeof fetch;
   const res = await runSampleProblems({ course: "calculus", prep_id: "kr2", count: 1 }, ok);
   expect(JSON.parse(res.output).problems).toHaveLength(1);
-  const down = (() =>
-    Promise.resolve(new Response("", { status: 503 }))) as unknown as typeof fetch;
+  const down = answering(() => new Response("", { status: 503 })) as unknown as typeof fetch;
   const failed = await runSampleProblems({ course: "calculus", prep_id: "kr2" }, down);
   expect(failed.step.state).toBe("error");
   expect(JSON.parse(failed.output).error).toContain("HTTP 503");
@@ -120,8 +120,10 @@ test("reads the sampled source from the named lecture on home and in another cou
       },
     ],
   };
-  const sample = await runSampleProblems({ course: "algebra", prep_id: "kr1", count: 1 }, (() =>
-    Promise.resolve(Response.json(published))) as unknown as typeof fetch);
+  const sample = await runSampleProblems(
+    { course: "algebra", prep_id: "kr1", count: 1 },
+    answering(() => Response.json(published)) as unknown as typeof fetch,
+  );
   const [ref] = JSON.parse(sample.output).problems[0].refs;
   for (const course of ["", "discrete"]) {
     const runner = new AgentToolRunner({

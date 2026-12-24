@@ -1,3 +1,4 @@
+import { answering } from "../../support/async";
 import { defined } from "../../../src/defined";
 import { expect, test } from "bun:test";
 
@@ -55,8 +56,8 @@ async function search(
     env: {
       DB: shim.asD1(),
       ...(matches && {
-        AI: { run: async () => ({ data: [[0.1]] }) },
-        VECTORIZE: { query: async () => ({ matches }) },
+        AI: { run: answering(() => ({ data: [[0.1]] })) },
+        VECTORIZE: { query: answering(() => ({ matches })) },
       }),
     } as Env,
     db,
@@ -219,12 +220,12 @@ test("semantic search filters the Vectorize index before topK", async () => {
   const shim = new SqliteD1Shim();
   const env = makeTestEnv(shim.asD1());
   const queries: unknown[] = [];
-  env.AI = { run: async () => ({ data: [[0.1]] }) } as unknown as Ai;
+  env.AI = { run: answering(() => ({ data: [[0.1]] })) } as unknown as Ai;
   env.VECTORIZE = {
-    query: async (_vector: number[], options: unknown) => {
+    query: answering((_vector: number[], options: unknown) => {
       queries.push(options);
       return { matches: [] };
-    },
+    }),
   } as unknown as VectorizeIndex;
   const tools = new AgentToolRunner({
     env,

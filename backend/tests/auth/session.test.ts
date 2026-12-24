@@ -1,3 +1,4 @@
+import { answering } from "../support/async";
 import { describe, expect, test } from "bun:test";
 
 import { verifyCaptchaAllowance } from "../../src/allowance/captcha";
@@ -56,7 +57,7 @@ describe("Session & Telegram login", () => {
     });
     const allowance = await handleAllowance(
       { body: { turnstileToken: "ok" }, db, env, request },
-      { turnstileVerifier: async () => ({ ok: true }) },
+      { turnstileVerifier: answering(() => ({ ok: true })) },
     );
     expect(allowance.status).toBe(200);
     expect(allowance.body.browserToken).toBe(browser.browserToken);
@@ -99,7 +100,7 @@ describe("Session & Telegram login", () => {
         env,
         request: allowReq,
       },
-      { nowMs: now, turnstileVerifier: async () => ({ ok: true }) },
+      { nowMs: now, turnstileVerifier: answering(() => ({ ok: true })) },
     );
     expect(allowRes.status).toBe(200);
     const browserToken = String(allowRes.body.browserToken);
@@ -228,8 +229,8 @@ describe("Session & Telegram login", () => {
       expect(retryAfterLogin.runId).toBe(guestAdmit.runId);
     }
 
-    const issueAllowance = (token: string) =>
-      handleAllowance(
+    const issueAllowance = async (token: string) =>
+      await handleAllowance(
         {
           body: {
             turnstileToken: "ok_ts",
@@ -241,7 +242,7 @@ describe("Session & Telegram login", () => {
           env,
           request: allowReq,
         },
-        { nowMs: now + 6000, turnstileVerifier: async () => ({ ok: true }) },
+        { nowMs: now + 6000, turnstileVerifier: answering(() => ({ ok: true })) },
       );
     const loggedInAllowance = await issueAllowance(browserToken);
     const token = String(loggedInAllowance.body.allowanceToken);

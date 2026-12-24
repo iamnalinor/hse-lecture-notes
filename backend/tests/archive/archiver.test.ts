@@ -1,3 +1,4 @@
+import { answering } from "../support/async";
 import { defined } from "../../src/defined";
 import { expect, test } from "bun:test";
 import { gunzipSync } from "node:zlib";
@@ -27,7 +28,7 @@ function archiveFixture(count: number) {
   }
   const objects = new Map<string, Uint8Array>();
   const storage: ArchiveStoragePort = {
-    checkAccess: () => Promise.resolve(),
+    checkAccess: answering(() => undefined),
     async putIfAbsent(key, body) {
       await Promise.resolve();
       if (objects.has(key)) {
@@ -36,7 +37,7 @@ function archiveFixture(count: number) {
       objects.set(key, body);
       return true;
     },
-    getBytes: async (key) => objects.get(key) ?? null,
+    getBytes: answering((key) => objects.get(key) ?? null),
   };
   const remaining = () =>
     shim.sqlite.query("SELECT count(*) AS n FROM chat_messages").get() as { n: number };
@@ -440,7 +441,7 @@ test("DO archiver preserves thread if a new message arrives during snapshot", as
 
   const objects = new Map<string, Uint8Array>();
   const storage: ArchiveStoragePort = {
-    checkAccess: () => Promise.resolve(),
+    checkAccess: answering(() => undefined),
     async putIfAbsent(key, body) {
       await Promise.resolve();
       // Simulate a user sending a new message into thr_race right while archive is being uploaded!

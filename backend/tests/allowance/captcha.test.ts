@@ -1,3 +1,4 @@
+import { answering } from "../support/async";
 import { afterAll, beforeAll, describe, expect, setSystemTime, test } from "bun:test";
 
 import type { CaptchaAllowanceJwtPayload, Env, SessionJwtPayload } from "../../src/types";
@@ -669,7 +670,7 @@ test.each([
   "Turnstile checks the verification result and hostname (%p)",
   async (body, expected) => {
     const env = makeTestEnv(new SqliteD1Shim().asD1());
-    const verify = (() => Promise.resolve(Response.json(body))) as unknown as typeof fetch;
+    const verify = answering(() => Response.json(body)) as unknown as typeof fetch;
     expect(await verifyTurnstileToken(env, "local-challenge", "", verify)).toEqual(expected);
   },
 );

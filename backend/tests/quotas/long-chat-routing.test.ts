@@ -1,3 +1,4 @@
+import { answering } from "../support/async";
 import { expect, spyOn, test } from "bun:test";
 
 import type { Env } from "../../src/types";
@@ -82,7 +83,7 @@ test("long thread latches low with low reserve while new thread keeps high", asy
       } as Env,
       request: new Request("https://test.invalid"),
     },
-    { nowMs: params.nowMs, turnstileVerifier: async () => ({ ok: true }) },
+    { nowMs: params.nowMs, turnstileVerifier: answering(() => ({ ok: true })) },
   );
   expect(preliminary.status).toBe(200);
   expect(preliminary.body.maxQuestionChars).toBe(321);
