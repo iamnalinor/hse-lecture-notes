@@ -46,10 +46,10 @@ type CallbackDeps = {
 
 /**
 The same request would be refused again: the reader has to change the question or take it elsewhere. A refusal
-that a reload or waiting lifts (`invalid_frame`, a quota) is not here.
+that a reload or waiting lifts (`invalid_frame`, a quota) is not here, nor is `client_request_conflict`: the
+server may have the question already, and only a repeat under the same id cannot ask it twice.
 */
 const FINAL_REFUSALS: ReadonlySet<string> = new Set([
-  "client_request_conflict",
   "context_too_large",
   "invalid_context",
   "invalid_quote",

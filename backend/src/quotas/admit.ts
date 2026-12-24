@@ -245,6 +245,10 @@ async function tryAdmitRun(
 // Steps
 // ---------------------------------------------------------------------------
 
+// Readers see these messages in the chat.
+const THREAD_GONE = "Этого чата больше нет. Начни новый чат.";
+const STALE_RETRY = "Повторить можно только последний ответ. Обнови страницу, чтобы увидеть его.";
+
 /** A request that was already admitted returns its run; the same id with other content is a conflict. */
 async function replayDuplicate(
   db: TrackedD1,
@@ -268,7 +272,7 @@ async function replayDuplicate(
   if (!isThreadOwnedBy(thread, owner) || run.payload_hash !== params.payloadHash) {
     return {
       kind: "conflict",
-      message: "clientRequestId reused with different payload or thread",
+      message: "Этот вопрос уже отправлен с другим содержанием. Обнови страницу.",
     };
   }
   return {
@@ -310,7 +314,7 @@ async function loadThreadState(
   ]);
   const thread = threadRes?.results[0] as ThreadRow | undefined;
   if (!isThreadOwnedBy(thread, owner)) {
-    return { stop: { kind: "not_found", message: "Thread not found or not owned by user" } };
+    return { stop: { kind: "not_found", message: THREAD_GONE } };
   }
   return {
     value: {
@@ -350,7 +354,7 @@ async function resolveQuestion(
   const target = await readRetryTarget(db, thread.threadId, params.retryAssistantMessageId);
   if (target?.seq !== thread.nextSeq - 1) {
     return {
-      stop: { kind: "conflict", message: "Only the latest assistant message can be retried" },
+      stop: { kind: "conflict", message: STALE_RETRY },
     };
   }
   return {
@@ -621,13 +625,13 @@ async function writeAdmission(
 
 function refusalOutcome(reason: AdmissionRefusal, evalRes: QuotaEvaluation): Outcome {
   if (reason === "thread_changed") {
-    return { kind: "not_found", message: "Thread ownership changed" };
+    return { kind: "not_found", message: THREAD_GONE };
   }
   if (reason === "reevaluate") {
     return { kind: "reevaluate" };
   }
   if (reason === "stale_retry") {
-    return { kind: "conflict", message: "Only the latest assistant message can be retried" };
+    return { kind: "conflict", message: STALE_RETRY };
   }
   return { kind: "blocked", block: { code: reason }, degraded: evalRes.degraded };
 }
@@ -645,7 +649,7 @@ function mapAdmissionError(err: unknown, evalRes: QuotaEvaluation): Outcome {
     msg.includes("idx_usage_runs_idempotency") ||
     msg.includes("UNIQUE constraint failed: usage_runs.owner_key")
   ) {
-    return { kind: "conflict", message: "Concurrent duplicate clientRequestId" };
+    return { kind: "conflict", message: "Вопрос уже отправлен. Повтори запрос, чтобы увидеть ответ." };
   }
   throw err;
 }

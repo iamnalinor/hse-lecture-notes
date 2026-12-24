@@ -503,6 +503,27 @@ it("sets a question aside when another page has the same phrase", async () => {
   });
 });
 
+it("repeats a question under its id when the server may have accepted it already", async () => {
+  const chat = mount();
+  await act(() => chat.current.send("Вопрос"));
+  act(() => {
+    chat.current.newChat();
+  });
+  await act(() => chat.current.retryMessage(chat.current.messages[0]?.id ?? ""));
+  act(() => {
+    vi.mocked(openChatMessageStream).mock.lastCall?.[2].onError({
+      code: "client_request_conflict",
+      message: "Вопрос уже отправлен.",
+    });
+  });
+  expect(chat.current.draft).toBe("");
+  expect(chat.current.messages.at(-1)?.errorMessage).toBe("Вопрос уже отправлен.");
+  await act(() => chat.current.retryMessage(chat.current.messages.at(-1)?.id ?? ""));
+  const ids = vi.mocked(openChatMessageStream).mock.calls.map(([, sent]) => sent.clientRequestId);
+  expect(ids).toHaveLength(3);
+  expect(new Set(ids).size).toBe(1);
+});
+
 it.each([
   { code: "invalid_context", messageId: undefined, isKept: false },
   { code: "invalid_context", messageId: "answer", isKept: true },
