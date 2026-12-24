@@ -2238,7 +2238,7 @@ $$K_1 / \operatorname{Ker} \varphi \cong \operatorname{Im} \varphi, \qquad \tau(
 # 24. Простое подполе, расширения полей
 
 ::: {.proposition ref="prop:lec24:int-hom"}
-В кольце с единицей $(m \cdot 1) + (n \cdot 1) = (m + n) \cdot 1$ и $(m \cdot 1)(n \cdot 1) = (mn) \cdot 1$ для всех целых $m$, $n$, то есть $n \mapsto n \cdot 1$ — гомоморфизм колец $\Z \to K$.
+В кольце $K$ с единицей $(m \cdot 1) + (n \cdot 1) = (m + n) \cdot 1$ и $(m \cdot 1)(n \cdot 1) = (mn) \cdot 1$ для всех целых $m$, $n$, то есть $n \mapsto n \cdot 1$ — гомоморфизм колец $\Z \to K$.
 :::
 
 ::: {.theorem ref="thm:lec24:char-prime"}
@@ -2263,7 +2263,7 @@ $$K_1 / \operatorname{Ker} \varphi \cong \operatorname{Im} \varphi, \qquad \tau(
 Пусть $F_0$ — простое подполе поля $F$.
 
 1. Если $\operatorname{char} F = p > 0$, то $F_0 = \Z \cdot 1 \cong \Z_p$.
-2. Если $\operatorname{char} F = 0$, то $F_0 = \{(m \cdot 1)(n \cdot 1)^{-1} : n \ne 0\} \cong \mathbb{Q}$.
+2. Если $\operatorname{char} F = 0$, то $F_0 = \{(m \cdot 1)(n \cdot 1)^{-1} : m, n \in \Z,\ n \ne 0\} \cong \mathbb{Q}$.
 
 Изоморфизмы — изоморфизмы колец.
 
@@ -2271,7 +2271,7 @@ $$K_1 / \operatorname{Ker} \varphi \cong \operatorname{Im} \varphi, \qquad \tau(
 :::
 
 ::: {.definition ref="def:lec24:extension"}
-**Расширение** поля $F_1$ — поле $F_2$, содержащее $F_1$ как подполе; запись $F_1 \subseteq F_2$. Примеры: $\R \subseteq \mathbb{C}$, $\mathbb{Q} \subseteq \mathbb{Q}(\sqrt 2) = \{a + b\sqrt 2 : a, b \in \mathbb{Q}\}$.
+**Расширение** поля $F_1$ — поле $F_2$, содержащее $F_1$ как подполе; запись $F_1 \subseteq F_2$.
 :::
 
 ::: {.definition ref="def:lec24:rational-fractions"}
@@ -2279,7 +2279,7 @@ $$K_1 / \operatorname{Ker} \varphi \cong \operatorname{Im} \varphi, \qquad \tau(
 :::
 
 ::: {.definition ref="def:lec24:algebraic"}
-**Алгебраический элемент** над $F_1$ — элемент $\alpha$ расширения $F_2 \supseteq F_1$, для которого $f(\alpha) = 0$ при некотором ненулевом $f \in F_1[x]$. Остальные элементы $F_2$ **трансцендентны над $F_1$**. Пример: $\pi$ и $e$ трансцендентны над $\mathbb{Q}$, но алгебраичны над $\R$.
+**Алгебраический элемент** над $F_1$ — элемент $\alpha$ расширения $F_2 \supseteq F_1$, для которого $f(\alpha) = 0$ при некотором ненулевом $f \in F_1[x]$. Остальные элементы $F_2$ **трансцендентны над $F_1$**.
 :::
 
 ::: {.proposition ref="prop:lec24:complex-quotient"}
