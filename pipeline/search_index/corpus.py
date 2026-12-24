@@ -39,13 +39,14 @@ VECTORIZE_PRIORITY = {
     "legal_section": 6,
 }
 
-# Lead-ins every lecture has. The chat drops them from the results, see `SERVICE_SECTIONS` in
-# `backend/src/chat/tools/search-retrieval.ts`: the two lists must agree.
-SERVICE_SECTIONS = frozenset({"Контекст", "После прочтения ты сможешь"})
-# Sections that only retell or link blocks which have vectors of their own.
-RECAP_SECTIONS = frozenset({"Итоги", "Что нужно знать"})
-# The chat asks for problems with `block_kind`, and `searchVectors` in the backend skips such queries.
-FULL_TEXT_ONLY_KINDS = frozenset({"problem"})
+# Shared with the chat (`backend/src/chat/tools/search-retrieval.ts`), which makes no vector queries for
+# `fullTextOnlyKinds` and drops `serviceSections`, the lead-ins every lecture has, from the results.
+_CHAT_SEARCH_POLICY = json.loads(
+    (Path(__file__).parents[2] / "backend/src/chat/tools/search-policy.json").read_text(encoding="utf-8")
+)
+FULL_TEXT_ONLY_KINDS = frozenset(_CHAT_SEARCH_POLICY["fullTextOnlyKinds"])
+# The last two only retell or link blocks which have vectors of their own.
+FULL_TEXT_ONLY_SECTIONS = frozenset({*_CHAT_SEARCH_POLICY["serviceSections"], "Итоги", "Что нужно знать"})
 
 Reference = tuple[str, str]  # (from_block_id, to_block_id)
 
@@ -603,30 +604,35 @@ def collect_corpus(
             all_refs.append((src, local[0].id))
             outgoing.setdefault(src, []).append(local[0].id)
     for block in all_blocks:
-        fields = dataclasses.asdict(block)
-        del fields["copy_of"]  # `anchor_id` of a copy already contains it
-        block.content_hash = sha256_hex(json.dumps([fields, sorted(outgoing.get(block.id, []))]))
-
-    # After the hashes: a change in what gets a vector must not rewrite the text of every block.
+        block.content_hash = _stored_hash(block, outgoing.get(block.id, []))
     _select_for_vectors(all_blocks, max_vectorize)
     return scope_corpus(docs, all_blocks, sorted(set(all_refs)), only_course)
 
 
-def _is_covered_without_vector(block: IndexedBlock, lecture_anchors: set[tuple[str, str]]) -> bool:
-    """Whether word search or the vector of the original block already finds this one."""
+def _stored_hash(block: IndexedBlock, reference_ids: list[str]) -> str:
+    """Hash of a block as the index stores it; a new value rewrites the block in D1 and embeds it again.
+
+    Fields that only help to build the corpus stay out of it, and so does the choice of blocks for vectors:
+    the hash is taken before `_select_for_vectors`.
+    """
+    fields = dataclasses.asdict(block)
+    del fields["copy_of"]
+    return sha256_hex(json.dumps([fields, sorted(reference_ids)]))
+
+
+def _worth_vector(block: IndexedBlock, lecture_anchors: set[tuple[str, str]]) -> bool:
+    """False for blocks left to word search: some kinds and sections, and copies of lecture blocks."""
     if block.block_kind == "section":
-        return block.title in SERVICE_SECTIONS | RECAP_SECTIONS
-    if block.block_kind in FULL_TEXT_ONLY_KINDS:
-        return True
-    return block.copy_of is not None and (block.course, block.copy_of) in lecture_anchors
+        return block.title not in FULL_TEXT_ONLY_SECTIONS
+    is_lecture_copy = block.copy_of is not None and (block.course, block.copy_of) in lecture_anchors
+    return block.block_kind not in FULL_TEXT_ONLY_KINDS and not is_lecture_copy
 
 
 def _select_for_vectors(blocks: list[IndexedBlock], limit: int) -> None:
     """Mark the blocks worth a vector as eligible and the `limit` most important of them as candidates."""
     lecture_anchors = {(b.course, b.anchor_id) for b in blocks if b.doc_kind == "lecture"}
     for block in blocks:
-        if _is_covered_without_vector(block, lecture_anchors):
-            block.vectorize_eligible = False
+        block.vectorize_eligible = block.vectorize_eligible and _worth_vector(block, lecture_anchors)
     eligible = [b for b in blocks if b.vectorize_eligible]
     eligible.sort(key=lambda b: (VECTORIZE_PRIORITY.get(b.block_kind, 9), b.id))
     selected = {b.id for b in eligible[:limit]}

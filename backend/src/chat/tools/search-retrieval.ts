@@ -6,6 +6,7 @@ import {
   type SearchBlockRow,
 } from "../../course-repo";
 import { buildFtsMatchQuery, tokenizeAndStem } from "../../stemmer";
+import searchPolicy from "./search-policy.json";
 import type { ToolExecutionContext } from "./types";
 
 /** Candidate retrieval for `search_materials`: full-text, vector, their rank fusion, preparation pages. */
@@ -19,7 +20,9 @@ const MERGED_LIMIT = 8;
  * top three (30.11.2026). At most this many come; the reading guides of a lecture never do.
  */
 const MAX_SECTIONS = 2;
-const SERVICE_SECTIONS = new Set(["Контекст", "После прочтения ты сможешь"]);
+const SERVICE_SECTIONS = new Set(searchPolicy.serviceSections);
+/** Kinds the exporter gives no vectors: a semantic query for them would only spend the quota. */
+const FULL_TEXT_ONLY_KINDS = new Set(searchPolicy.fullTextOnlyKinds);
 
 /** FTS5 search; a malformed query yields no rows. Retries with OR when AND matches nothing. */
 export async function searchFts(
@@ -53,8 +56,7 @@ export async function searchVectors(
   scope: BlockScope,
   ftsRows: SearchBlockRow[],
 ): Promise<SearchBlockRow[]> {
-  // Problems have no vectors: `FULL_TEXT_ONLY_KINDS` in `pipeline/search_index/corpus.py`.
-  if (scope.blockKind === "problem") return [];
+  if (scope.blockKind && FULL_TEXT_ONLY_KINDS.has(scope.blockKind)) return [];
   const normQ = query.toLowerCase();
   const hasExactTitleMatch = ftsRows.some((r) => r.title.toLowerCase().includes(normQ));
   const rows: SearchBlockRow[] = [];

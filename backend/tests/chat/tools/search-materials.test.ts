@@ -212,7 +212,13 @@ test("semantic search filters the Vectorize index before topK", async () => {
   const shim = new SqliteD1Shim();
   const env = makeTestEnv(shim.asD1());
   const queries: unknown[] = [];
-  env.AI = { run: async () => ({ data: [[0.1]] }) } as unknown as Ai;
+  let embeddings = 0;
+  env.AI = {
+    run: async () => {
+      embeddings++;
+      return { data: [[0.1]] };
+    },
+  } as unknown as Ai;
   env.VECTORIZE = {
     query: async (_vector: number[], options: unknown) => {
       queries.push(options);
@@ -239,12 +245,14 @@ test("semantic search filters the Vectorize index before topK", async () => {
       filter: { course: "discrete", doc_kind: "lecture", block_kind: "theorem" },
     },
   ]);
-  // Problems have no vectors: the query would only spend the quota.
+  expect(embeddings).toBe(1);
+  // Problems have no vectors: neither quota is spent.
   await tools.execute(
     "search_materials",
     JSON.stringify({ query: "форма", doc_kind: "lecture", block_kind: "problem" }),
   );
   expect(queries).toHaveLength(1);
+  expect(embeddings).toBe(1);
 });
 
 test("BM25 ranks title match above proof match, caches repeated tool calls, and validates LaTeX quotes", async () => {
