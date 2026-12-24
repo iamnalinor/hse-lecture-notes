@@ -132,13 +132,13 @@ $$\sigma_\tau(f, \xi) = \sum_{i=1}^{n} f(\xi_i)\,\Delta x_i > \sum_{i=1}^{n} \le
 
 При измельчении нижняя сумма не уменьшается, а верхняя не увеличивается. Причина видна на одном отрезке: при переходе к части отрезка точная верхняя грань не увеличивается, а точная нижняя не уменьшается (рис. [-@fig:lec19:refinement]).
 
-```{.tikz #fig:lec19:refinement caption="Отрезок $[x_{i-1};\\ x_i]$ разбиения $\\tau$ и добавленная точка $y$. До измельчения слагаемое верхней суммы — площадь прямоугольника высоты $M_i$ над всем отрезком (оранжевый пунктир). После него над $[x_{i-1};\\ y]$ высота та же, а над $[y;\\ x_i]$ — меньшая $M''$ (синие прямоугольники). Верхняя сумма уменьшилась на площадь заштрихованной полосы"}
+```{.tikz #fig:lec19:refinement caption="Отрезок $[x_{i-1};\\ x_i]$ разбиения $\\tau$ и добавленная точка $y$. До измельчения слагаемое верхней суммы — площадь прямоугольника высоты $M_i$ над всем отрезком (оранжевый пунктир). После него над $[x_{i-1};\\ y]$ высота та же, а над $[y;\\ x_i]$ — меньшая $M''$ (синие прямоугольники). Верхняя сумма уменьшилась на площадь оранжевой полосы"}
 \begin{tikzpicture}
 \begin{axis}[nbaxis, clip=false, xmin=0.6, xmax=4.8, ymin=-0.3, ymax=2.6, width=9cm, height=6.5cm,
   xtick=\empty, ytick=\empty]
   \draw[nbblue, fill=nbblue!20] (axis cs:1,0) rectangle (axis cs:3.5,2.125);
   \draw[nbblue, fill=nbblue!20] (axis cs:3.5,0) rectangle (axis cs:4,1.625);
-  \fill[pattern=north east lines, pattern color=nborange] (axis cs:3.5,1.625) rectangle (axis cs:4,2.125);
+  \fill[nborange!30] (axis cs:3.5,1.625) rectangle (axis cs:4,2.125);
   \draw[nborange, thick, dashed] (axis cs:1,0) rectangle (axis cs:4,2.125);
   \addplot[domain=0.85:4.2, samples=80, very thick] {1 + 0.5*(x-1)*(4-x)};
   \draw (axis cs:1,-0.05) -- (axis cs:1,0.05);

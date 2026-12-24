@@ -156,7 +156,7 @@ title: Свойства определителя. Миноры. Разложен
 
 - Блок содержит ровно один `tikzpicture`. Подпись (`caption`) обязательна, метка `#fig:lecNN:slug` нужна, чтобы сослаться «на рис. [-@fig:…]»: каждый рисунок упомянут в тексте по номеру.
 - Подписи элементов — на самом рисунке (`node`), не в абзаце. Кириллица в `node` работает.
-- Подключено: `tikz`, `pgfplots` (compat 1.18, `fillbetween`), библиотеки `arrows.meta, calc, positioning, decorations.pathreplacing, decorations.markings, patterns, intersections, shapes.geometric, backgrounds, fit, matrix, graphs, quotes, angles`.
+- Подключено: `tikz`, `pgfplots` (compat 1.18, `fillbetween`), библиотеки `arrows.meta, calc, positioning, decorations.pathreplacing, decorations.markings, intersections, shapes.geometric, backgrounds, fit, matrix, graphs, quotes, angles`. Библиотеки `patterns` нет намеренно: штриховка дает в SVG элемент `<pattern>`, и сборка сайта его отклоняет (`web/scripts/inert-documents.ts`). Вместо нее — светлая заливка (`nborange!30`).
 - Готовые стили: `aux` (пунктир для вспомогательных линий), `dot` (закрашенная точка), `hole` (выколотая точка), `nbaxis` (оси pgfplots со стрелками и подписями $x$, $y$). Цвета: `nbblue`, `nbred`, `nbgreen`, `nborange`, `nbgray`.
 - Ширина не больше 13 см, иначе вылезет за поле. Числа на рисунке совпадают с числами в тексте.
 - Картинки-файлы (`![](…)`) в конспекте запрещены.
