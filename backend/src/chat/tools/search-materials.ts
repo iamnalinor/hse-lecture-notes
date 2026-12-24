@@ -6,7 +6,13 @@ import { codePoints, isNonEmpty } from "../../text";
 import { courseArg, optionalStringArg, textArg } from "./args";
 import { ownTitle, readableLabel } from "./block-label";
 import { classifyChronology } from "./chronology";
-import { fuseRankings, searchFts, searchPreparationPages, searchVectors } from "./search-retrieval";
+import {
+  fuseRankings,
+  searchFts,
+  searchPreparationPages,
+  searchProblemsByTheory,
+  searchVectors,
+} from "./search-retrieval";
 
 export const SEARCH_MATERIALS_TOOL: CodexFunctionTool = {
   type: "function",
@@ -47,7 +53,8 @@ export const SEARCH_MATERIALS_TOOL: CodexFunctionTool = {
           "clause",
           "legal_section",
         ],
-        description: "Опциональный фильтр по типу блока.",
+        description:
+          "Фильтр по типу блока. Ставь его всегда, когда нужен конкретный тип: задача, пример, определение, теорема. Без фильтра все типы делят одну короткую выдачу, и нужный может в неё не попасть. В query тогда пиши только тему или метод, без слов «задача», «пример». Если прямых совпадений среди задач мало, выдача дополняется задачами документов по этой теме: проверь по фрагменту, что задача подходит.",
       },
     },
     required: ["query"],
@@ -149,7 +156,8 @@ export async function runSearchMaterials(
 
   const ftsRows = await searchFts(ctx, query, scope);
   const vecRows = await searchVectors(ctx, query, scope, ftsRows);
-  const rows = fuseRankings(ftsRows, vecRows);
+  const byTheory = await searchProblemsByTheory(ctx, query, scope, ftsRows);
+  const rows = [...fuseRankings(ftsRows, vecRows), ...byTheory.rows];
   const merged = rows.map((row) => formatSearchItem(ctx, row));
 
   ctx.signal?.throwIfAborted();
@@ -168,7 +176,7 @@ export async function runSearchMaterials(
     output: JSON.stringify({
       documents: pages,
       results: merged,
-      usedSemantic: vecRows.length > 0,
+      usedSemantic: vecRows.length > 0 || byTheory.usedSemantic,
     }),
     step: {
       kind: "search",

@@ -1,0 +1,4 @@
+{
+  "fullTextOnlyKinds": ["problem", "clause"],
+  "serviceSections": ["Контекст", "После прочтения ты сможешь"]
+}

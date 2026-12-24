@@ -39,6 +39,7 @@ _REFERENCE_DELETE_BATCH = 50
 _REFERENCE_INSERT_BATCH = 40
 _HASH_PUBLISH_BATCH = 30
 _VECTOR_DELETE_BATCH = 80
+_BLOCK_READ_BATCH = 80
 
 _FTS_INSERT_SELECT = """INSERT INTO course_blocks_fts
              (rowid, id, course, doc_kind, block_kind, title, statement_tex, proof_tex, lemmas)
@@ -485,10 +486,11 @@ class IndexSync:
             )
             self.stats["vectors_deleted"] += len(ids)
         # Recover missing vectors even if an old D1 flag still claims they exist.
-        queued = {b.id for b in needing_vec}
-        needing_vec.extend(
-            b for b in self.blocks if b.vectorize_candidate and b.id not in inventory and b.id not in queued
-        )
+        missing = eligible - inventory - {b.id for b in needing_vec}
+        needing_vec.extend(b for b in self.blocks if b.id in missing)
+        if self.only_course:
+            # The deletions above are global, so are the additions that replace them.
+            needing_vec.extend(self._other_course_blocks_to_restore(missing))
         return needing_vec
 
     def _recover_pending_mutation(self, needing_vec: list[IndexedBlock]) -> list[IndexedBlock]:
@@ -518,19 +520,18 @@ class IndexSync:
         return needing_vec
 
     def _other_course_blocks_to_restore(self, affected: set[str]) -> list[IndexedBlock]:
-        """Recover a previously interrupted full sync even on a scoped retry."""
+        """Blocks of the other courses that need a vector and whose text in D1 is up to date."""
         others = [
             b
             for b in self.global_blocks or []
             if b.course != self.only_course and b.vectorize_candidate and b.id in affected
         ]
-        if not others:
-            return []
         stored = {
             row["id"]: row["content_hash"]
+            for chunk in _batches(others, _BLOCK_READ_BATCH)
             for row in self.cf.d1_query(
-                f"SELECT id, content_hash FROM course_blocks WHERE id IN ({_marks(len(others))})",
-                [b.id for b in others],
+                f"SELECT id, content_hash FROM course_blocks WHERE id IN ({_marks(len(chunk))})",
+                [b.id for b in chunk],
             )
         }
         return [b for b in others if stored.get(b.id) == b.content_hash]

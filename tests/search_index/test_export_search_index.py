@@ -152,6 +152,41 @@ def test_partial_sync_preserves_course_ids_proofs_references_and_vector_budget(t
     assert set(subset_refs) <= set(refs)
 
 
+def test_blocks_covered_elsewhere_stay_full_text_only(tmp_path: Path) -> None:
+    (tmp_path / "notes" / "algebra").mkdir(parents=True)
+    (tmp_path / "theory").mkdir()
+    (tmp_path / "prep" / "algebra").mkdir(parents=True)
+    long_text = "Подробный рассказ о содержании лекции. " * 10
+    (tmp_path / "notes" / "algebra" / "lecture.md").write_text(
+        f"# Контекст\n\n{long_text}\n\n# Теория\n\n{long_text}\n\n"
+        "::: {.lemma #lem:lec01:a-2}\nЛемма.\n:::\n\n"
+        f"::: {{.problem #prob:lec01:a}}\nЗадача.\n:::\n\n# Итоги\n\n{long_text}\n"
+    )
+    (tmp_path / "prep" / "algebra" / "kr1.md").write_text(
+        f"# Разбор\n\n{long_text}\n\n## Что нужно знать\n\n{long_text}\n\n"
+        '::: {.lemma ref="lem:lec01:a-2"}\nЛемма.\n:::\n'
+    )
+    (tmp_path / "theory" / "algebra.md").write_text(
+        '::: {.lemma ref="lem:lec01:a-2"}\nЛемма.\n:::\n\n'
+        '::: {.lemma ref="lem:lec01:a-2"}\nЛемма еще раз.\n:::\n\n'
+        '::: {.lemma ref="lem:lec09:gone"}\nНет в лекциях.\n:::\n'
+    )
+    _, blocks, _ = corpus.collect_corpus(tmp_path)
+    selected = {
+        (b.doc_kind, b.title if b.block_kind == "section" else b.anchor_id)
+        for b in blocks
+        if b.vectorize_candidate
+    }
+    assert selected == {
+        ("lecture", "Теория"),
+        ("lecture", "lem:lec01:a-2"),
+        ("prep", "Разбор"),
+        ("theory", "reg-lem:lec09:gone"),
+    }
+    assert len(blocks) == 11
+    assert all(b.vectorize_eligible == b.vectorize_candidate for b in blocks)
+
+
 class FakeBackend:
     """In-memory D1 (SQLite with the real migrations) and Vectorize for sync tests."""
 
@@ -255,8 +290,57 @@ def test_sync_recovers_fts_and_vector_deletions(tmp_path: Path) -> None:
     full = corpus.collect_corpus(tmp_path, max_vectorize=1)
     scoped = corpus.scope_corpus(*full, "discrete")
     cloudflare.sync_to_cloudflare(cf, *scoped, only_course="discrete", global_blocks=full[1])
-    assert cf.vectors == {b.id for b in full[1] if b.vectorize_candidate}
+    assert cf.vectors == {b.id for b in full[1] if b.block_kind == "theorem"}
     assert cf.db.execute("SELECT COUNT(*) FROM course_blocks WHERE course = 'algebra'").fetchone()[0] == 1
+
+
+def test_new_vector_rules_rewrite_no_text_and_one_course_sync_settles_them(
+    tmp_path: Path, monkeypatch
+) -> None:
+    for course in ["algebra", "discrete"]:
+        folder = tmp_path / "notes" / course
+        folder.mkdir(parents=True)
+        (folder / "lecture.md").write_text(
+            "::: {.lemma #lem:a}\nЛемма.\n:::\n\n::: {.problem #prob:a}\nЗадача.\n:::\n"
+        )
+    cf = FakeBackend()
+    monkeypatch.setattr(corpus, "FULL_TEXT_ONLY_KINDS", frozenset({"lemma"}))
+    before = corpus.collect_corpus(tmp_path)
+    cloudflare.sync_to_cloudflare(cf, *before)
+    assert cf.vectors == {b.id for b in before[1] if b.block_kind == "problem"}
+
+    monkeypatch.setattr(corpus, "FULL_TEXT_ONLY_KINDS", frozenset({"problem"}))
+    after = corpus.collect_corpus(tmp_path)
+    scoped = corpus.scope_corpus(*after, "algebra")
+    stats = cloudflare.sync_to_cloudflare(cf, *scoped, only_course="algebra", global_blocks=after[1])
+    assert cf.vectors == {b.id for b in after[1] if b.block_kind == "lemma"}
+    assert stats["blocks_upserted"] == 0
+    assert (stats["vectors_deleted"], stats["vectors_upserted"]) == (2, 2)
+    assert cf.db.execute("SELECT count(*) FROM course_blocks_fts").fetchone()[0] == 4
+    assert cloudflare.sync_to_cloudflare(cf, *after)["vectors_upserted"] == 0
+
+
+HASHED_LECTURE = (
+    f"# Теория\n\n{'Рассказ о лемме. ' * 10}\n\n"
+    "::: {.lemma #lem:a}\nЛемма.\n:::\n\n::: {.problem #prob:a}\nПримените [-@lem:a].\n:::\n"
+)
+HASHES = {
+    "lem:a": "614749c0b14971f0",
+    "prob:a": "4935f2971ad5fcef",
+    "теория": "d2a6276eb73d6ecb",
+    "reg-lem:a": "742dcba8877914dd",
+}
+
+
+def test_block_hashes_are_stable(tmp_path: Path) -> None:
+    """A new value of an unchanged block makes the next sync rewrite and embed the whole corpus."""
+    (tmp_path / "notes" / "algebra").mkdir(parents=True)
+    (tmp_path / "theory").mkdir()
+    (tmp_path / "notes" / "algebra" / "lecture.md").write_text(HASHED_LECTURE)
+    (tmp_path / "theory" / "algebra.md").write_text('::: {.lemma ref="lem:a"}\nЛемма.\n:::\n')
+    for limit in [1, 100]:
+        _, blocks, _ = corpus.collect_corpus(tmp_path, max_vectorize=limit)
+        assert {b.anchor_id: b.content_hash[:16] for b in blocks} == HASHES
 
 
 def test_vectorize_confirmation_checks_actual_hashes_and_deletions(monkeypatch):

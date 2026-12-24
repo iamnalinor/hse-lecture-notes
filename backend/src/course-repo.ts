@@ -190,6 +190,36 @@ export async function findVectorizedBlocksByIds(
 }
 
 /**
+The problems of the documents the given blocks come from: those of the same sections first, then
+the rest, both in the order of the notes.
+*/
+export async function listProblemsNearBlocks(
+  db: TrackedD1,
+  blockIds: readonly string[],
+): Promise<SearchBlockRow[]> {
+  // CROSS JOIN keeps the few documents outer: blocks are looked up by index, never scanned.
+  const problems = await db.all<SearchBlockRow>(
+    db
+      .prepare(
+        `WITH matched AS MATERIALIZED (
+           SELECT course, doc_kind, doc_id, section_id FROM course_blocks
+           WHERE id IN (${blockIds.map(() => "?").join(", ")})
+         ), documents AS MATERIALIZED (
+           SELECT DISTINCT course AS c, doc_kind AS k, doc_id AS d FROM matched
+         )
+         SELECT ${SEARCH_COLUMNS}
+         FROM documents CROSS JOIN course_blocks ON course = c AND doc_id = d AND doc_kind = k
+         WHERE block_kind = 'problem'
+         ORDER BY ((course, doc_kind, doc_id, section_id) IN (
+             SELECT course, doc_kind, doc_id, section_id FROM matched
+           )) IS TRUE DESC, block_order`,
+      )
+      .bind(...blockIds),
+  );
+  return problems.results;
+}
+
+/**
 Resolves an anchor label (as written in the notes) to a block id. An unanchored block inherits
 its section's anchor, so one anchor can name both: the block with content wins over the heading.
 */
@@ -281,7 +311,7 @@ export async function findBlockTextForQuote(
   );
 }
 
-/** Bounded block read (LIMIT 30) of a document, optionally limited to some sections. */
+/** Bounded block read (`MAX_DOCUMENT_BLOCKS`) of a document, optionally limited to some sections. */
 export async function listDocumentBlocks(
   db: TrackedD1,
   course: string,
