@@ -12,6 +12,7 @@ hse-preview.nalinor.dev: one domain for the site previews of all pull requests.
 One origin for every PR: Telegram Login, Turnstile and the chat API's ALLOWED_ORIGINS list it once.
 */
 export const PULLS_URL = "https://github.com/iamnalinor/hse-lecture-notes/pulls";
+// eslint-disable-next-line security/detect-unsafe-regex -- a bounded number and one optional tail, no backtracking
 const PR_PATH = /^\/pr-([1-9]\d{0,5})(\/.*)?$/u;
 
 const text = (status: number, body: string): Response =>

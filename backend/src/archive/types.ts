@@ -1,4 +1,4 @@
-export interface ArchiveBatchStats {
+export type ArchiveBatchStats = {
   replayCleared: number;
   pagesCommitted: number;
   partsRechecked: number;
@@ -12,7 +12,7 @@ export interface ArchiveBatchStats {
   runsDeleted: number;
   archivesWritten: number;
   needsContinuation: boolean;
-}
+};
 
 // Keep D1 results, compressed objects and subrequests bounded independently of chat length.
 export const PAGE_ROWS = 16;

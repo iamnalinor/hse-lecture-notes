@@ -2,6 +2,8 @@ import type { TrackedD1 } from "../db";
 import type { Env, FetchLike } from "../types";
 
 import { logEvent } from "../logger";
+import { claimAlertLease, markAlertSent } from "../service-config-repo";
+import { isNonEmpty } from "../text";
 
 export type AlertKey =
   | "lastFrontendDispatchErrorAt"
@@ -24,7 +26,7 @@ function deliveryWindow(alert: Alert, nowMs: number) {
     : { key: alert.key, cutoff: alert.lastSuccessMs, marker: alert.failureMs };
 }
 
-export async function sendOwnerAlert(
+export async function didSendOwnerAlert(
   env: AlertEnv,
   db: TrackedD1,
   alert: Alert,
@@ -32,43 +34,30 @@ export async function sendOwnerAlert(
   nowMs = Date.now(),
   fetchImpl: FetchLike = fetch,
 ): Promise<boolean> {
-  if (!env.TELEGRAM_BOT_TOKEN || !env.OWNER_TELEGRAM_ID) return false;
+  if (!isNonEmpty(env.TELEGRAM_BOT_TOKEN) || !isNonEmpty(env.OWNER_TELEGRAM_ID)) {
+    return false;
+  }
 
   const { key, cutoff, marker } = deliveryWindow(alert, nowMs);
   const sentPath = `$.${key}`;
   const leasePath = `$.${key}Lease`;
-  const claim = await db.run(
-    db
-      .prepare(`
-    INSERT INTO service_config (key, value_json, updated_at) VALUES ('alerts_state', json_object(?, ?), ?)
-    ON CONFLICT(key) DO UPDATE SET value_json = json_set(value_json, ?, ?), updated_at = excluded.updated_at
-    WHERE COALESCE(json_extract(value_json, ?), 0) <= ?
-      AND (COALESCE(json_extract(value_json, ?), 0) = 0 OR json_extract(value_json, ?) <= ?)
-  `)
-      .bind(
-        key + "Lease",
-        nowMs + DELIVERY_LEASE_MS,
-        nowMs,
-        leasePath,
-        nowMs + DELIVERY_LEASE_MS,
-        leasePath,
-        nowMs,
-        sentPath,
-        sentPath,
-        cutoff,
-      ),
-  );
-  if (claim.meta.changes !== 1) return false;
-  const delivered = await hasDelivered(env, { alert, message, fetchImpl });
-  if (delivered) {
-    await db.run(
-      db
-        .prepare(`UPDATE service_config SET value_json = json_set(json_remove(value_json, ?), ?, ?), updated_at = ?
-      WHERE key = 'alerts_state' AND json_extract(value_json, ?) = ?`)
-        .bind(leasePath, sentPath, marker, nowMs, leasePath, nowMs + DELIVERY_LEASE_MS),
-    );
+  const leaseUntil = nowMs + DELIVERY_LEASE_MS;
+  const claim = await claimAlertLease(db, {
+    leaseKey: `${key}Lease`,
+    leasePath,
+    leaseUntil,
+    sentPath,
+    cutoff,
+    nowMs,
+  });
+  if (claim.meta.changes !== 1) {
+    return false;
   }
-  return delivered;
+  const wasDelivered = await hasDelivered(env, { alert, message, fetchImpl });
+  if (wasDelivered) {
+    await markAlertSent(db, { leasePath, leaseUntil, sentPath, marker, nowMs });
+  }
+  return wasDelivered;
 }
 
 async function hasDelivered(

@@ -1,49 +1,54 @@
+import { isNonEmpty } from "./text";
 /**
- * Deterministic Russian Snowball stemmer (identical algorithm to `pipeline/search_index/stemmer.py`).
- * Used for FTS5 `lemmas` query normalization without external dependencies.
- */
+Deterministic Russian Snowball stemmer (identical algorithm to `pipeline/search_index/stemmer.py`).
+Used for FTS5 `lemmas` query normalization without external dependencies.
+*/
 
 const VOWELS = /[аеиоуыэюя]/;
+// The word is one token of a bounded query.
+// eslint-disable-next-line sonarjs/super-linear-regex, regexp/no-super-linear-backtracking -- see above
 const RVRE = /^(.*?[аеиоуыэюя])(.*)$/;
 
-const PERFECTIVE_GERUND_1 = /([ая])(в|вши|вшись)$/;
-const PERFECTIVE_GERUND_2 = /(ив|ивши|ившись|ыв|ывши|ывшись)$/;
+const PERFECTIVE_GERUND_1 = /([ая])(?:в|вши|вшись)$/;
+const PERFECTIVE_GERUND_2 = /(?:ив|ивши|ившись|ыв|ывши|ывшись)$/;
 const ADJECTIVE =
-  /(ее|ие|ые|ое|ими|ыми|ей|ий|ый|ой|ем|им|ым|ом|его|ого|ему|ому|их|ых|ую|юю|ая|яя|ою|ею)$/;
-const PARTICIPLE_1 = /([ая])(ем|нн|вш|ющ|щ)$/;
-const PARTICIPLE_2 = /(ивш|ывш|ующ)$/;
-const REFLEXIVE = /(ся|сь)$/;
-const VERB_1 = /([ая])(ла|на|ете|йте|ли|й|л|ем|н|ло|но|ет|ют|ны|ть|ешь|нно)$/;
+  // eslint-disable-next-line sonarjs/regex-complexity -- the Snowball suffix list, mirrored in stemmer.py
+  /(?:ее|ие|ые|ое|ими|ыми|ей|ий|ый|ой|ем|им|ым|ом|его|ого|ему|ому|их|ых|ую|юю|ая|яя|ою|ею)$/;
+const PARTICIPLE_1 = /([ая])(?:ем|нн|вш|ющ|щ)$/;
+const PARTICIPLE_2 = /(?:ивш|ывш|ующ)$/;
+const REFLEXIVE = /(?:ся|сь)$/;
+const VERB_1 = /([ая])(?:ла|на|ете|йте|ли|[йлн]|ем|ло|но|ет|ют|ны|ть|ешь|нно)$/;
 const VERB_2 =
-  /(ила|ыла|ена|ейте|уйте|ите|или|ыли|ей|уй|ил|ыл|им|ым|ен|ило|ыло|ено|ят|ует|уют|ит|ыт|ены|ить|ыть|ишь|ую|ю)$/;
+  // eslint-disable-next-line sonarjs/regex-complexity -- the Snowball suffix list, mirrored in stemmer.py
+  /(?:ила|ыла|ена|ейте|уйте|ите|или|ыли|ей|уй|ил|ыл|им|ым|ен|ило|ыло|ено|ят|ует|уют|ит|ыт|ены|ить|ыть|ишь|ую|ю)$/;
 const NOUN =
-  /(а|ев|ов|ие|ье|е|иями|ями|ами|еи|ии|и|ией|ей|ой|ий|й|иям|ям|ием|ем|ам|ом|о|у|ах|иях|ях|ы|ь|ию|ью|ю|ия|ья|я)$/;
-const SUPERLATIVE = /(ейш|ейше)$/;
-const DERIVATIONAL = /(ост|ость)$/;
+  // eslint-disable-next-line sonarjs/regex-complexity -- the Snowball suffix list, mirrored in stemmer.py
+  /(?:а|ев|ов|ие|ье|е|иями|ями|ами|еи|ии|[ий]|ией|ей|ой|ий|иям|ям|ием|ем|ам|ом|[оуыью]|ах|иях|ях|ию|ью|ия|ья|я)$/;
+const SUPERLATIVE = /(?:ейш|ейше)$/;
+const DERIVATIONAL = /(?:ост|ость)$/;
 const I_ENDING = /и$/;
-const NN_ENDING = /нн$/;
 const SOFT_SIGN = /ь$/;
 
 // Snowball defines R1/R2 on the whole word, so callers pass the full word.
 function findR2(rv: string): number {
-  let seenVowel = false;
+  let hasSeenVowel = false;
   let r1 = rv.length;
-  for (let i = 0; i < rv.length; i += 1) {
-    const isV = VOWELS.test(rv[i]!);
+  for (const [i, letter] of rv.split("").entries()) {
+    const isV = VOWELS.test(letter);
     if (isV) {
-      seenVowel = true;
-    } else if (seenVowel) {
+      hasSeenVowel = true;
+    } else if (hasSeenVowel) {
       r1 = i + 1;
       break;
     }
   }
-  seenVowel = false;
+  hasSeenVowel = false;
   let r2 = rv.length;
   for (let i = r1; i < rv.length; i += 1) {
-    const isV = VOWELS.test(rv[i]!);
+    const isV = VOWELS.test(rv.charAt(i));
     if (isV) {
-      seenVowel = true;
-    } else if (seenVowel) {
+      hasSeenVowel = true;
+    } else if (hasSeenVowel) {
       r2 = i + 1;
       break;
     }
@@ -52,15 +57,21 @@ function findR2(rv: string): number {
 }
 
 export function stemRussianWord(raw: string): string {
-  const word = raw.toLowerCase().replace(/ё/g, "е");
-  if (word.length < 3 || !/[а-я]/.test(word)) return word;
+  const word = raw.toLowerCase().replaceAll("ё", "е");
+  if (word.length < 3 || !/[а-я]/.test(word)) {
+    return word;
+  }
 
   const match = RVRE.exec(word);
-  if (!match) return word;
+  if (match === null) {
+    return word;
+  }
 
-  const head = match[1]!;
-  let rv = match[2]!;
-  if (!rv) return word;
+  const [, head = "", tail = ""] = match;
+  let rv = tail;
+  if (!isNonEmpty(rv)) {
+    return word;
+  }
 
   const r2Start = Math.max(0, findR2(word) - head.length);
 
@@ -99,15 +110,11 @@ export function stemRussianWord(raw: string): string {
   }
 
   // Step 4
-  if (NN_ENDING.test(rv)) {
+  if (rv.endsWith("нн")) {
     rv = rv.slice(0, -1);
   } else {
     rv = rv.replace(SUPERLATIVE, "");
-    if (NN_ENDING.test(rv)) {
-      rv = rv.slice(0, -1);
-    } else {
-      rv = rv.replace(SOFT_SIGN, "");
-    }
+    rv = rv.endsWith("нн") ? rv.slice(0, -1) : rv.replace(SOFT_SIGN, "");
   }
 
   return head + rv;
@@ -116,12 +123,16 @@ export function stemRussianWord(raw: string): string {
 export function tokenizeAndStem(text: string): string[] {
   const tokens = text
     .toLowerCase()
-    .replace(/ё/g, "е")
+    .replaceAll("ё", "е")
     .match(/[a-zа-я0-9_]+/g);
-  if (!tokens) return [];
+  if (tokens === null) {
+    return [];
+  }
   const out: string[] = [];
   for (const tok of tokens) {
-    if (tok.length < 2) continue;
+    if (tok.length < 2) {
+      continue;
+    }
     out.push(/[а-я]/.test(tok) ? stemRussianWord(tok) : tok);
   }
   return out;
@@ -130,26 +141,31 @@ export function tokenizeAndStem(text: string): string[] {
 export function buildFtsMatchQuery(rawQuery: string, operator: "AND" | "OR" = "AND"): string {
   const rawTokens = rawQuery
     .toLowerCase()
-    .replace(/ё/g, "е")
+    .replaceAll("ё", "е")
     .match(/[a-zа-я0-9_]+/g);
-  if (!rawTokens || rawTokens.length === 0) return "";
+  if (rawTokens === null || rawTokens.length === 0) {
+    return "";
+  }
 
   const clauses: string[] = [];
   const seen = new Set<string>();
   for (const tok of rawTokens) {
-    if (tok.length < 2) continue;
+    if (tok.length < 2) {
+      continue;
+    }
     const stemmed = /[а-я]/.test(tok) ? stemRussianWord(tok) : tok;
     const key = `${tok}|${stemmed}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const escTok = tok.replace(/"/g, '""');
-    const escStem = stemmed.replace(/"/g, '""');
-    if (escStem !== escTok && escStem.length >= 2) {
-      clauses.push(`("${escTok}"* OR "${escStem}"*)`);
-    } else {
-      clauses.push(`"${escTok}"*`);
+    if (seen.has(key)) {
+      continue;
     }
-    if (clauses.length >= 8) break;
+    seen.add(key);
+    const escTok = tok.replaceAll('"', '""');
+    const escStem = stemmed.replaceAll('"', '""');
+    const hasOwnStem = escStem !== escTok && escStem.length >= 2;
+    clauses.push(hasOwnStem ? `("${escTok}"* OR "${escStem}"*)` : `"${escTok}"*`);
+    if (clauses.length >= 8) {
+      break;
+    }
   }
   return clauses.join(` ${operator} `);
 }

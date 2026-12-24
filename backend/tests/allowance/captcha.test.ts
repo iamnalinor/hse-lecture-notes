@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, setSystemTime, test } from "bun:
 
 import type { CaptchaAllowanceJwtPayload, Env, SessionJwtPayload } from "../../src/types";
 
+import { verifyCaptchaAllowance } from "../../src/allowance/captcha";
 import {
   ALLOWANCE_COOKIE_NAME,
   ALLOWANCE_COOKIE_PATH,
@@ -14,7 +15,6 @@ import {
   type AllowanceResult,
   handleAllowance,
 } from "../../src/allowance/route";
-import { verifyCaptchaAllowance } from "../../src/allowance/captcha";
 import {
   resolveBrowserToken,
   type TurnstileVerifyResult,
@@ -30,7 +30,8 @@ import {
 } from "../../src/crypto";
 import { TrackedD1 } from "../../src/db";
 import { normalizeIpAddress } from "../../src/http/ip-address";
-import { finalizeRunAtomic } from "../../src/quotas/finalize";
+import { didFinalizeRunAtomically } from "../../src/quotas/finalize";
+import { answering } from "../support/async";
 import { SqliteD1Shim } from "../support/d1";
 import { makeTestEnv } from "../support/env";
 import { fakeRateLimits } from "../support/rate-limit";
@@ -118,21 +119,21 @@ const issue = async (
   );
 
 const sessionFor = async (browserId: string) =>
-  await signHs256Jwt<SessionJwtPayload>(secret, {
+  await signHs256Jwt(secret, {
     typ: "session_v2",
     tgId: student.id,
     tgName: student.name,
     browserId,
     iat: issuedAt,
     exp: issuedAt + 3600,
-  });
+  } satisfies SessionJwtPayload);
 
 const claimsOf = (token: string): CaptchaAllowanceJwtPayload => {
-  const decoded = decodeJwtUnverified<CaptchaAllowanceJwtPayload>(token);
+  const decoded = decodeJwtUnverified(token);
   if (decoded === null) {
     throw new Error(`Undecodable token: ${token}`);
   }
-  return decoded.payload;
+  return decoded.payload as CaptchaAllowanceJwtPayload;
 };
 
 /** The same signature over a payload it was not made for. */
@@ -212,7 +213,7 @@ const finishRuns = async (fx: Fixture) => {
     fx.db.prepare("SELECT id FROM usage_runs WHERE status = 'running'"),
   );
   for (const { id } of running.results) {
-    await finalizeRunAtomic(fx.db, {
+    await didFinalizeRunAtomically(fx.db, {
       runId: id,
       nowMs: now + 1000,
       finalStatus: "done",
@@ -669,7 +670,7 @@ test.each([
   "Turnstile checks the verification result and hostname (%p)",
   async (body, expected) => {
     const env = makeTestEnv(new SqliteD1Shim().asD1());
-    const verify = (async () => Response.json(body)) as unknown as typeof fetch;
+    const verify = answering(() => Response.json(body)) as unknown as typeof fetch;
     expect(await verifyTurnstileToken(env, "local-challenge", "", verify)).toEqual(expected);
   },
 );
@@ -713,5 +714,6 @@ test("Turnstile gets the visitor address, X-Forwarded-For decides nothing and th
     browserId: browser.browserId,
     fingerprint: "",
   });
+  // eslint-disable-next-line sonarjs/no-hardcoded-ip -- the expanded /64 of a documentation-range address
   expect(normalizeIpAddress(ip)).toBe("2001:0db8:abcd:0012::/64");
 });

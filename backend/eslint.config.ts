@@ -5,6 +5,7 @@ One flat config for the Workers backend. Principle: as strict as possible, excep
 makes code worse — every such exception is disabled here WITH a reason.
 Modeled on `web/eslint.config.ts`; the React, Tailwind and vitest parts do not apply here.
 */
+// eslint-disable-next-line import-x/default -- a CommonJS module; the default import is its exports object
 import comments from "@eslint-community/eslint-plugin-eslint-comments/configs";
 import eslint from "@eslint/js";
 import prettier from "eslint-config-prettier";
@@ -18,6 +19,7 @@ import security from "eslint-plugin-security";
 import sonarjs from "eslint-plugin-sonarjs";
 import unicorn from "eslint-plugin-unicorn";
 import { defineConfig, globalIgnores } from "eslint/config";
+import globals from "globals";
 import tseslint from "typescript-eslint";
 
 /** Fails loudly if a plugin stops shipping a config we rely on (instead of silently linting less). */
@@ -28,9 +30,181 @@ const required = <T>(value: T | undefined, name: string): T => {
   return value;
 };
 
-const TESTS = ["tests/**/*.ts", "preview/tests/**/*.ts"];
+/**
+Size limits the listed files exceed, per rule. Temporary: until refactoring (see context/debt.md).
+Do not add files; remove one once it fits.
+*/
+const SIZE_DEBT: Record<string, string[]> = {
+  complexity: [
+    "scripts/admin-policy.ts",
+    "scripts/admin.ts",
+    "src/archive/archiver.ts",
+    "src/archive/threads.ts",
+    "src/auth/session.ts",
+    "src/chat/agent-loop.ts",
+    "src/chat/agent/failure.ts",
+    "src/chat/agent/round.ts",
+    "src/chat/client-frame.ts",
+    "src/chat/history.ts",
+    "src/chat/page-context.ts",
+    "src/chat/send-request.ts",
+    "src/chat/send-validation.ts",
+    "src/chat/thread-route.ts",
+    "src/chat/tools/search-materials.ts",
+    "src/chat/tools/search-retrieval.ts",
+    "src/index.ts",
+    "src/llm/codex-auth.ts",
+    "src/llm/codex-provider.ts",
+    "src/llm/openai-provider.ts",
+    "src/llm/provider.ts",
+    "src/llm/proxy/handshake.ts",
+    "src/llm/proxy/http-wire.ts",
+    "src/llm/responses-stream.ts",
+    "src/llm/responses/output-items.ts",
+    "src/llm/responses/sse-events.ts",
+    "src/llm/socks5-fetch.ts",
+    "src/quotas/admit.ts",
+    "src/quotas/evaluate.ts",
+    "src/quotas/finalize.ts",
+    "src/stemmer.ts",
+    "tests/chat/metadata-loop.test.ts",
+  ],
+  "max-depth": [
+    "src/chat/history.ts",
+    "src/chat/tools/search-retrieval.ts",
+    "src/llm/codex-auth.ts",
+    "tests/chat/workerd.mjs",
+  ],
+  "max-lines": [
+    "src/chat/history.ts",
+    "src/chat/thread-repo.ts",
+    "src/course-repo.ts",
+    "src/quotas/admit.ts",
+    "src/quotas/evaluate.ts",
+    "src/quotas/usage-repo.ts",
+    "src/types.ts",
+  ],
+  "max-lines-per-function": [
+    "scripts/admin.ts",
+    "src/archive/archiver.ts",
+    "src/auth/session.ts",
+    "src/chat/agent-loop.ts",
+    "src/chat/auto-search.ts",
+    "src/chat/history.ts",
+    "src/chat/thread-route.ts",
+    "src/chat/tools/read-document.ts",
+    "src/chat/tools/search-retrieval.ts",
+    "src/index.ts",
+    "src/llm/codex-auth.ts",
+    "src/llm/codex-provider.ts",
+    "src/llm/proxy/handshake.ts",
+    "src/llm/socks5-fetch.ts",
+    "src/quotas/admit.ts",
+    "src/quotas/evaluate.ts",
+  ],
+  "max-params": [
+    "scripts/admin-tiers.ts",
+    "src/archive/archiver.ts",
+    "src/auth/session.ts",
+    "src/chat/agent/failure.ts",
+    "src/chat/agent/round.ts",
+    "src/chat/auto-search.ts",
+    "src/chat/message-error.ts",
+    "src/chat/quote-validation.ts",
+    "src/chat/thread-repo.ts",
+    "src/chat/thread-route.ts",
+    "src/chat/tools/chronology.ts",
+    "src/chat/tools/read-block.ts",
+    "src/chat/tools/read-document.ts",
+    "src/chat/tools/search-materials.ts",
+    "src/chat/tools/search-retrieval.ts",
+    "src/course-repo.ts",
+    "src/index.ts",
+    "src/llm/codex-auth.ts",
+    "src/llm/proxy/handshake.ts",
+    "src/llm/responses-stream.ts",
+    "src/llm/responses/output-items.ts",
+    "src/llm/socks5-fetch.ts",
+    "src/ops/telegram-alerts.ts",
+    "src/quotas/admit.ts",
+    "src/quotas/alerts.ts",
+    "src/quotas/budget-repo.ts",
+    "src/quotas/evaluate.ts",
+    "src/quotas/usage-repo.ts",
+    "tests/chat/metadata-loop.test.ts",
+    "tests/chat/tools/read-block.test.ts",
+    "tests/llm/responses-stream.test.ts",
+  ],
+  "max-statements": [
+    "scripts/admin.ts",
+    "src/archive/archiver.ts",
+    "src/archive/threads.ts",
+    "src/auth/session.ts",
+    "src/chat/agent-loop.ts",
+    "src/chat/agent/round.ts",
+    "src/chat/agent/tool-calls.ts",
+    "src/chat/auto-search.ts",
+    "src/chat/client-frame.ts",
+    "src/chat/history.ts",
+    "src/chat/page-context.ts",
+    "src/chat/quote-validation.ts",
+    "src/chat/runner.ts",
+    "src/chat/send-request.ts",
+    "src/chat/send-route.ts",
+    "src/chat/thread-route.ts",
+    "src/chat/tools/read-document.ts",
+    "src/chat/tools/search-materials.ts",
+    "src/chat/tools/search-retrieval.ts",
+    "src/crypto.ts",
+    "src/http/request-json.ts",
+    "src/index.ts",
+    "src/llm/codex-auth.ts",
+    "src/llm/codex-provider.ts",
+    "src/llm/openai-provider.ts",
+    "src/llm/proxy/body-streams.ts",
+    "src/llm/proxy/handshake.ts",
+    "src/llm/proxy/http-wire.ts",
+    "src/llm/responses-stream.ts",
+    "src/llm/responses/output-items.ts",
+    "src/llm/responses/sse-events.ts",
+    "src/llm/socks5-fetch.ts",
+    "src/quotas/admit.ts",
+    "src/quotas/evaluate.ts",
+    "src/stemmer.ts",
+  ],
+  "sonarjs/cognitive-complexity": [
+    "scripts/admin-policy.ts",
+    "scripts/admin.ts",
+    "src/auth/session.ts",
+    "src/chat/agent/settle.ts",
+    "src/chat/agent/tool-calls.ts",
+    "src/chat/client-frame.ts",
+    "src/chat/history.ts",
+    "src/chat/page-context.ts",
+    "src/chat/quote-validation.ts",
+    "src/chat/send-validation.ts",
+    "src/chat/thread-route.ts",
+    "src/chat/tools/read-block.ts",
+    "src/chat/tools/search-retrieval.ts",
+    "src/index.ts",
+    "src/llm/codex-auth.ts",
+    "src/llm/codex-provider.ts",
+    "src/llm/proxy/handshake.ts",
+    "src/llm/proxy/http-wire.ts",
+    "src/llm/responses-stream.ts",
+    "src/llm/responses/output-items.ts",
+    "src/llm/responses/sse-events.ts",
+    "src/llm/socks5-fetch.ts",
+    "src/quotas/admit.ts",
+    "src/quotas/evaluate.ts",
+    "src/stemmer.ts",
+    "tests/course-repo.test.ts",
+  ],
+};
+
+const TESTS = ["tests/**/*.ts", "tests/**/*.mjs", "preview/tests/**/*.ts"];
 // Tools require a default export from their config files.
-const CONFIG_FILES = ["*.config.ts"];
+const CONFIG_FILES = ["*.config.ts", "eslint-plugins.d.ts"];
 // Cloudflare loads a Worker through its default export (`export default { fetch, scheduled }`).
 const WORKER_ENTRIES = ["src/index.ts", "preview/src/index.ts"];
 
@@ -138,7 +312,7 @@ export default defineConfig([
   },
 
   // Typed as legacy-or-flat; "recommended" is the flat one ("recommended-legacy" is legacy).
-  required(sonarjs.configs?.["recommended"], "sonarjs recommended") as Linter.Config,
+  required(sonarjs.configs?.recommended, "sonarjs recommended") as Linter.Config,
   {
     rules: {
       "sonarjs/cognitive-complexity": ["error", 10],
@@ -217,6 +391,8 @@ export default defineConfig([
   },
 
   regexp.configs["flat/recommended"],
+  // Russian text is matched by the ordinary alphabet ranges; "ё" is listed separately where needed.
+  { settings: { regexp: { allowedCharacterRanges: ["alphanumeric", "а-я", "А-Я"] } } },
 
   security.configs.recommended,
   {
@@ -260,10 +436,45 @@ export default defineConfig([
     },
   },
 
+  {
+    files: TESTS,
+    rules: {
+      // Bun types `.resolves`/`.rejects` matchers as `void` although they return a promise.
+      "@typescript-eslint/await-thenable": "off",
+      "@typescript-eslint/no-confusing-void-expression": "off",
+    },
+  },
+  {
+    // A plain Node script that drives the built Worker; it is not part of the TypeScript project.
+    files: ["tests/**/*.mjs"],
+    extends: [tseslint.configs.disableTypeChecked],
+    languageOptions: { globals: globals.node, parserOptions: { projectService: false } },
+    rules: {
+      "@typescript-eslint/explicit-module-boundary-types": "off",
+      // Every path is built from a temporary directory or the repository's own migrations.
+      "security/detect-non-literal-fs-filename": "off",
+    },
+  },
+
   // ── Worker entry points and config files ─────────────────────────────────────
   {
     files: [...WORKER_ENTRIES, ...CONFIG_FILES],
     rules: { "import-x/no-default-export": "off" },
+  },
+  {
+    // Wrangler names a Worker entry `index.ts`.
+    files: WORKER_ENTRIES,
+    rules: { "check-file/no-index": "off" },
+  },
+  {
+    // The structured logger is the one place that writes to Workers Logs.
+    files: ["src/logger.ts"],
+    rules: { "no-console": "off" },
+  },
+  {
+    // The tests are declared through a `live` alias (skipped without a key), which the rule misses.
+    files: ["tests/llm/openai-live.test.ts"],
+    rules: { "sonarjs/no-empty-test-file": "off" },
   },
   {
     files: CONFIG_FILES,
@@ -277,6 +488,12 @@ export default defineConfig([
       "max-lines": "off",
     },
   },
+
+  // ── Size debt ────────────────────────────────────────────────────────────────
+  ...Object.entries(SIZE_DEBT).map(([rule, files]) => ({
+    files,
+    rules: { [rule]: "off" as const },
+  })),
 
   // Turns off purely stylistic rules that would fight the formatter (Biome).
   prettier,

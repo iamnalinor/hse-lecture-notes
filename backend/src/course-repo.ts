@@ -1,13 +1,15 @@
 import type { TrackedD1 } from "./db";
 
+import { isNonEmpty } from "./text";
+
 /**
- * SQL and row types of the course content tables the chat reads: `course_blocks` (with its FTS5
- * mirror `course_blocks_fts`), `course_documents` and `block_references`. The agent tools, quote
- * validation and the page context all go through here.
- */
+SQL and row types of the course content tables the chat reads: `course_blocks` (with its FTS5
+mirror `course_blocks_fts`), `course_documents` and `block_references`. The agent tools, quote
+validation and the page context all go through here.
+*/
 
 /** The columns the search tool reports for a block. */
-export interface SearchBlockRow {
+export type SearchBlockRow = {
   anchor_id: string;
   id: string;
   course: string;
@@ -17,9 +19,9 @@ export interface SearchBlockRow {
   block_kind: string;
   title: string;
   statement_tex: string;
-}
+};
 
-export interface BlockDetailRow {
+export type BlockDetailRow = {
   id: string;
   course: string;
   anchor_id: string;
@@ -27,62 +29,62 @@ export interface BlockDetailRow {
   doc_id: string;
   doc_order: number;
   block_kind: string;
-  section_id: string | null;
+  section_id: null | string;
   title: string;
   statement_tex: string;
   proof_tex: string;
-}
+};
 
-export interface BlockRefRow {
+export type BlockRefRow = {
   id: string;
-  course: string | null;
-  doc_id: string | null;
-  anchor_id: string | null;
-  title: string | null;
-  block_kind: string | null;
-}
+  course: null | string;
+  doc_id: null | string;
+  anchor_id: null | string;
+  title: null | string;
+  block_kind: null | string;
+};
 
 /** Incoming references shown for a block: the most cited of the blocks that cite it. */
 const MAX_INCOMING_REFS = 5;
 
-export interface DocumentOutlineRow {
+export type DocumentOutlineRow = {
   doc_kind: string;
   doc_id: string;
   order_index: number;
   title: string;
-  date: string | null;
-}
+  date: null | string;
+};
 
-export interface DocumentRow extends DocumentOutlineRow {
+export type DocumentRow = DocumentOutlineRow & {
   outline_json: string;
   introduction: string;
-}
+};
 
-export interface DocumentBlockRow {
+export type DocumentBlockRow = {
   id: string;
   anchor_id: string;
   block_kind: string;
-  section_id: string | null;
+  section_id: null | string;
   title: string;
   statement_tex: string;
-}
+};
 
 /** A safety cap for one document's blocks; the longest document (a course theory) has about 300. */
 const MAX_DOCUMENT_BLOCKS = 600;
 
-export interface PreparationPageRow {
+export type PreparationPageRow = {
   course: string;
   doc_id: string;
   title: string;
-  date: string | null;
-}
+  date: null | string;
+};
 
 /** Optional filters shared by the full-text and vector searches; "all" and "" mean no course filter. */
-export interface BlockScope {
+export type BlockScope = {
   course: string;
-  docKind: string | null;
-  blockKind: string | null;
-}
+  docKind: null | string;
+  blockKind: null | string;
+};
 
 const SEARCH_COLUMNS =
   "id, anchor_id, course, doc_kind, doc_id, doc_order, block_kind, title, statement_tex";
@@ -92,13 +94,13 @@ const SEARCH_COLUMNS =
 // ---------------------------------------------------------------------------
 
 /** Fast path for a block id typed as the query: the id itself or an anchor in the course. */
-export function findBlockByExactId(
+export async function findBlockByExactId(
   db: TrackedD1,
   query: string,
   course: string,
   currentDocId: string,
-): Promise<SearchBlockRow | null> {
-  return db.first<SearchBlockRow>(
+): Promise<null | SearchBlockRow> {
+  return await db.first<SearchBlockRow>(
     db
       .prepare(
         `SELECT ${SEARCH_COLUMNS} FROM course_blocks WHERE id = ? OR (course = ? AND anchor_id = ?) ORDER BY (doc_id = ?) DESC, id LIMIT 1`,
@@ -108,11 +110,11 @@ export function findBlockByExactId(
 }
 
 /**
- * FTS5 search with corrected BM25 column weights:
- * columns = (id, course, doc_kind, block_kind [all UNINDEXED], title, statement_tex, proof_tex, lemmas).
- * The returned function runs the prepared statement for a MATCH query, so the caller can retry
- * with a broader one.
- */
+FTS5 search with corrected BM25 column weights:
+columns = (id, course, doc_kind, block_kind [all UNINDEXED], title, statement_tex, proof_tex, lemmas).
+The returned function runs the prepared statement for a MATCH query, so the caller can retry
+with a broader one.
+*/
 export function prepareFtsSearch(
   db: TrackedD1,
   scope: BlockScope,
@@ -120,15 +122,15 @@ export function prepareFtsSearch(
 ): (matchQuery: string) => Promise<SearchBlockRow[]> {
   const filters: string[] = ["course_blocks_fts MATCH ?"];
   const binds: unknown[] = [];
-  if (scope.course && scope.course !== "all") {
+  if (isNonEmpty(scope.course) && scope.course !== "all") {
     filters.push("b.course = ?");
     binds.push(scope.course);
   }
-  if (scope.docKind) {
+  if (isNonEmpty(scope.docKind)) {
     filters.push("b.doc_kind = ?");
     binds.push(scope.docKind);
   }
-  if (scope.blockKind) {
+  if (isNonEmpty(scope.blockKind)) {
     filters.push("b.block_kind = ?");
     binds.push(scope.blockKind);
   }
@@ -142,8 +144,10 @@ export function prepareFtsSearch(
            ORDER BY bm25(course_blocks_fts, 0, 0, 0, 0, 10.0, 5.0, 2.0, 4.0)
            LIMIT ?`,
   );
-  return async (matchQuery) =>
-    (await db.all<SearchBlockRow>(statement.bind(matchQuery, ...binds))).results;
+  return async (matchQuery) => {
+    const { results } = await db.all<SearchBlockRow>(statement.bind(matchQuery, ...binds));
+    return results;
+  };
 }
 
 /** Fetch the current, confirmed versions of vector candidates in one D1 query. */
@@ -151,24 +155,25 @@ export async function findVectorizedBlocksByIds(
   db: TrackedD1,
   ids: string[],
   scope: BlockScope,
-): Promise<Array<SearchBlockRow & { content_hash: string }>> {
+): Promise<(SearchBlockRow & { content_hash: string })[]> {
   const placeholders = ids.map(() => "?").join(", ");
   const filters: string[] = [];
   const binds: unknown[] = [...ids];
-  if (scope.course && scope.course !== "all") {
+  if (isNonEmpty(scope.course) && scope.course !== "all") {
     filters.push("course = ?");
     binds.push(scope.course);
   }
-  if (scope.docKind) {
+  if (isNonEmpty(scope.docKind)) {
     filters.push("doc_kind = ?");
     binds.push(scope.docKind);
   }
-  if (scope.blockKind) {
+  if (isNonEmpty(scope.blockKind)) {
     filters.push("block_kind = ?");
     binds.push(scope.blockKind);
   }
   // Without table statistics D1 picks the course index and reads the whole course. The
   // materialized CTE pins the lookup to the primary key; the filters then apply to a few rows.
+  const where = filters.length > 0 ? ` WHERE ${filters.join(" AND ")}` : "";
   const verified = await db.all<SearchBlockRow & { content_hash: string }>(
     db
       .prepare(
@@ -177,7 +182,7 @@ export async function findVectorizedBlocksByIds(
            FROM course_blocks
            WHERE id IN (${placeholders}) AND vectorized = 1
          )
-         SELECT * FROM candidates${filters.length > 0 ? ` WHERE ${filters.join(" AND ")}` : ""}`,
+         SELECT * FROM candidates${where}`,
       )
       .bind(...binds),
   );
@@ -185,9 +190,9 @@ export async function findVectorizedBlocksByIds(
 }
 
 /**
- * The problems of the documents the given blocks come from: those of the same sections first, then
- * the rest, both in the order of the notes.
- */
+The problems of the documents the given blocks come from: those of the same sections first, then
+the rest, both in the order of the notes.
+*/
 export async function listProblemsNearBlocks(
   db: TrackedD1,
   blockIds: readonly string[],
@@ -215,16 +220,16 @@ export async function listProblemsNearBlocks(
 }
 
 /**
- * Resolves an anchor label (as written in the notes) to a block id. An unanchored block inherits
- * its section's anchor, so one anchor can name both: the block with content wins over the heading.
- */
+Resolves an anchor label (as written in the notes) to a block id. An unanchored block inherits
+its section's anchor, so one anchor can name both: the block with content wins over the heading.
+*/
 export async function findBlockIdByAnchor(
   db: TrackedD1,
   course: string,
   anchorId: string,
-  docId: string | null,
+  docId: null | string,
   currentDocId: string,
-): Promise<string | null> {
+): Promise<null | string> {
   const match = await db.first<{ id: string }>(
     db
       .prepare(`SELECT id FROM course_blocks
@@ -245,7 +250,7 @@ export async function readBlockWithRefs(
   incoming: BlockRefRow[];
   incomingTotal: number;
 }> {
-  const [blockRes, outRes, inRes, totalRes] = await db.batch<Record<string, unknown>>([
+  const [blockRes, outRes, inRes, totalRes] = await db.batch([
     db
       .prepare(
         `SELECT id, anchor_id, course, doc_kind, doc_id, doc_order, block_kind, section_id, title, statement_tex, proof_tex
@@ -278,24 +283,26 @@ export async function readBlockWithRefs(
     block: blockRes?.results[0] as BlockDetailRow | undefined,
     outgoing: (outRes?.results ?? []) as unknown as BlockRefRow[],
     incoming: (inRes?.results ?? []) as unknown as BlockRefRow[],
-    incomingTotal: Number((totalRes?.results[0] as { n?: number } | undefined)?.n ?? 0),
+    incomingTotal: (totalRes?.results[0] as undefined | { n?: number })?.n ?? 0,
   };
 }
 
+type QuotedBlockRow = {
+  course: string;
+  doc_id: string;
+  title: string;
+  statement_tex: string;
+  proof_tex: string;
+};
+
 /** A single block's text for checking a quote; matches by anchor or id inside the document. */
-export function findBlockTextForQuote(
+export async function findBlockTextForQuote(
   db: TrackedD1,
   course: string,
   docId: string,
   blockId: string,
-) {
-  return db.first<{
-    course: string;
-    doc_id: string;
-    title: string;
-    statement_tex: string;
-    proof_tex: string;
-  }>(
+): Promise<null | QuotedBlockRow> {
+  return await db.first<QuotedBlockRow>(
     db
       .prepare(
         "SELECT course, doc_id, title, statement_tex, proof_tex FROM course_blocks WHERE course = ? AND doc_id = ? AND (anchor_id = ? OR id = ?) LIMIT 1",
@@ -309,31 +316,38 @@ export async function listDocumentBlocks(
   db: TrackedD1,
   course: string,
   docId: string,
-  section: { id: string; sectionIds: string[] } | null,
+  section: null | { id: string; sectionIds: string[] },
 ): Promise<DocumentBlockRow[]> {
-  const blocks = section
-    ? await db.all<DocumentBlockRow>(
-        db
-          .prepare(
-            `SELECT id, anchor_id, block_kind, section_id, title, statement_tex
-               FROM course_blocks
-               WHERE course = ? AND doc_id = ? AND (section_id IN (SELECT value FROM json_each(?)) OR id = ?)
-               ORDER BY block_order
-               LIMIT ?`,
-          )
-          .bind(course, docId, JSON.stringify(section.sectionIds), section.id, MAX_DOCUMENT_BLOCKS),
-      )
-    : await db.all<DocumentBlockRow>(
-        db
-          .prepare(
-            `SELECT id, anchor_id, block_kind, section_id, title, statement_tex
+  const blocks =
+    section === null
+      ? await db.all<DocumentBlockRow>(
+          db
+            .prepare(
+              `SELECT id, anchor_id, block_kind, section_id, title, statement_tex
                FROM course_blocks
                WHERE course = ? AND doc_id = ?
                ORDER BY block_order
                LIMIT ?`,
-          )
-          .bind(course, docId, MAX_DOCUMENT_BLOCKS),
-      );
+            )
+            .bind(course, docId, MAX_DOCUMENT_BLOCKS),
+        )
+      : await db.all<DocumentBlockRow>(
+          db
+            .prepare(
+              `SELECT id, anchor_id, block_kind, section_id, title, statement_tex
+               FROM course_blocks
+               WHERE course = ? AND doc_id = ? AND (section_id IN (SELECT value FROM json_each(?)) OR id = ?)
+               ORDER BY block_order
+               LIMIT ?`,
+            )
+            .bind(
+              course,
+              docId,
+              JSON.stringify(section.sectionIds),
+              section.id,
+              MAX_DOCUMENT_BLOCKS,
+            ),
+        );
   return blocks.results;
 }
 
@@ -372,8 +386,12 @@ export async function listCourseDocumentsCompact(
 }
 
 // Resolve ids shared by multiple document kinds in the same order as the course outline.
-export function readDocumentWithIntro(db: TrackedD1, course: string, docId: string) {
-  return db.first<DocumentRow>(
+export async function readDocumentWithIntro(
+  db: TrackedD1,
+  course: string,
+  docId: string,
+): Promise<DocumentRow | null> {
+  return await db.first<DocumentRow>(
     db
       .prepare(
         "SELECT doc_kind, doc_id, order_index, title, date, substr(body_tex, 1, 800) AS introduction, outline_json FROM course_documents WHERE course = ? AND doc_id = ? ORDER BY doc_kind LIMIT 1",
@@ -382,8 +400,12 @@ export function readDocumentWithIntro(db: TrackedD1, course: string, docId: stri
   );
 }
 
-export function readDocumentBody(db: TrackedD1, course: string, docId: string) {
-  return db.first<{ body_tex: string }>(
+export async function readDocumentBody(
+  db: TrackedD1,
+  course: string,
+  docId: string,
+): Promise<null | { body_tex: string }> {
+  return await db.first<{ body_tex: string }>(
     db
       .prepare(
         "SELECT body_tex FROM course_documents WHERE course = ? AND doc_id = ? ORDER BY doc_kind LIMIT 1",
@@ -408,15 +430,16 @@ export async function listPreparationPages(
 }
 
 /** The course (and, when given, the document) exists in the synced materials. */
-export async function courseContextExists(
+export async function doesCourseContextExist(
   db: TrackedD1,
   course: string,
   docId: string,
 ): Promise<boolean> {
-  const statement = docId
-    ? db
-        .prepare("SELECT 1 FROM course_documents WHERE course = ? AND doc_id = ? LIMIT 1")
-        .bind(course, docId)
-    : db.prepare("SELECT 1 FROM course_documents WHERE course = ? LIMIT 1").bind(course);
+  const statement =
+    docId === ""
+      ? db.prepare("SELECT 1 FROM course_documents WHERE course = ? LIMIT 1").bind(course)
+      : db
+          .prepare("SELECT 1 FROM course_documents WHERE course = ? AND doc_id = ? LIMIT 1")
+          .bind(course, docId);
   return Boolean(await db.first(statement));
 }

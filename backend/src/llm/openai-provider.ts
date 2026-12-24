@@ -1,9 +1,12 @@
+import type { Env, FetchLike, LlmProvider, LlmRoundRequest, LlmRoundResult } from "../types";
+
+import { settled } from "../promises";
+import { isNonEmpty } from "../text";
 import {
   LlmUpstreamError,
   parseResponsesSseStream,
   type UpstreamDiagnostics,
 } from "./responses-stream";
-import type { Env, FetchLike, LlmProvider, LlmRoundRequest, LlmRoundResult } from "../types";
 
 type OpenAIEnv = Pick<Env, "OPENAI_API_KEY" | "OPENAI_BASE_URL">;
 
@@ -13,21 +16,25 @@ const DIAGNOSTIC_HEADER =
   /^(?:retry-after|x-ratelimit-|anthropic-ratelimit-|x-request-id$|request-id$)/u;
 
 /** Reads at most `limit` characters of a body and cancels the rest, which may never end. */
-async function readPrefix(body: ReadableStream<Uint8Array> | null, limit: number): Promise<string> {
-  if (!body) return "";
+async function readPrefix(body: null | ReadableStream<Uint8Array>, limit: number): Promise<string> {
+  if (body === null) {
+    return "";
+  }
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let text = "";
   try {
     while (text.length < limit) {
       const { done, value } = await reader.read();
-      if (done) break;
+      if (done) {
+        break;
+      }
       text += decoder.decode(value, { stream: true });
     }
   } catch {
     // A broken error body still leaves the status and headers to report.
   } finally {
-    await reader.cancel().catch(() => {});
+    await settled(reader.cancel());
   }
   return text;
 }
@@ -40,7 +47,11 @@ async function readDiagnostics(response: Response, apiKey: string): Promise<Upst
   // Read past the limit by the key's length so a key cut at the boundary is still masked.
   const raw = await readPrefix(response.body, MAX_DIAGNOSTIC_BODY_CHARS + apiKey.length);
   const body = raw.replaceAll(apiKey, "***").slice(0, MAX_DIAGNOSTIC_BODY_CHARS);
-  return { headers, ...(body ? { body } : {}) };
+  return { headers, ...(isNonEmpty(body) && { body }) };
+}
+
+function failureCode(status: number): string {
+  return status === 429 ? "openai_rate_limited" : "openai_upstream_error";
 }
 
 /** Standard Responses API with API-key auth; independent of Codex OAuth and proxy. */
@@ -51,8 +62,11 @@ export class OpenAIResponsesProvider implements LlmProvider {
 
   constructor(env: OpenAIEnv, options: { fetchImpl?: FetchLike } = {}) {
     this.apiKey = env.OPENAI_API_KEY?.trim() ?? "";
-    if (!this.apiKey) throw new Error("OPENAI_API_KEY is required when LLM_PROVIDER=openai");
-    const baseUrl = env.OPENAI_BASE_URL?.trim() || "https://api.openai.com/v1";
+    if (!isNonEmpty(this.apiKey)) {
+      throw new Error("OPENAI_API_KEY is required when LLM_PROVIDER=openai");
+    }
+    const configuredUrl = env.OPENAI_BASE_URL?.trim();
+    const baseUrl = isNonEmpty(configuredUrl) ? configuredUrl : "https://api.openai.com/v1";
     let parsed: URL;
     try {
       parsed = new URL(baseUrl);
@@ -62,27 +76,31 @@ export class OpenAIResponsesProvider implements LlmProvider {
     if (
       /[?#]/.test(baseUrl) ||
       !["https:", "http:"].includes(parsed.protocol) ||
-      parsed.search ||
-      parsed.hash ||
-      parsed.username ||
-      parsed.password
+      isNonEmpty(parsed.search) ||
+      isNonEmpty(parsed.hash) ||
+      isNonEmpty(parsed.username) ||
+      isNonEmpty(parsed.password)
     ) {
       throw new Error(
         "OPENAI_BASE_URL must be an HTTP(S) URL without credentials, query or fragment",
       );
     }
-    const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname);
-    if (parsed.protocol === "http:" && !loopback) {
+    const isLoopback = ["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname);
+    if (!isLoopback && parsed.protocol === "http:") {
       throw new Error("OPENAI_BASE_URL must use HTTPS except for loopback hosts");
     }
-    this.responsesUrl = parsed.href.replace(/\/+$/, "") + "/responses";
-    this.fetchImpl = options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
+    // eslint-disable-next-line sonarjs/super-linear-regex -- the URL comes from our own configuration
+    this.responsesUrl = `${parsed.href.replace(/\/+$/, "")}/responses`;
+    this.fetchImpl =
+      options.fetchImpl ?? (async (input, init) => await globalThis.fetch(input, init));
   }
 
   async runRound(req: LlmRoundRequest): Promise<LlmRoundResult> {
     req.signal.throwIfAborted();
     const localAbort = new AbortController();
-    const onAbort = () => localAbort.abort(req.signal.reason);
+    const onAbort = () => {
+      localAbort.abort(req.signal.reason);
+    };
     req.signal.addEventListener("abort", onAbort, { once: true });
     try {
       const response = await this.fetchImpl(this.responsesUrl, {
@@ -100,9 +118,9 @@ export class OpenAIResponsesProvider implements LlmProvider {
           input: req.input,
           // Existing tools have optional parameters; keep their semantics in Responses.
           tools: req.tools.map((tool) => ({ ...tool, strict: tool.strict ?? false })),
-          ...(req.toolChoice ? { tool_choice: req.toolChoice } : {}),
+          ...(req.toolChoice !== undefined && { tool_choice: req.toolChoice }),
           parallel_tool_calls: req.parallelToolCalls ?? true,
-          ...(req.promptCacheKey ? { prompt_cache_key: req.promptCacheKey } : {}),
+          ...(isNonEmpty(req.promptCacheKey) && { prompt_cache_key: req.promptCacheKey }),
           store: false,
           stream: true,
           include: ["reasoning.encrypted_content"],
@@ -111,28 +129,28 @@ export class OpenAIResponsesProvider implements LlmProvider {
       });
       if (!response.ok) {
         const diagnostics = await readDiagnostics(response, this.apiKey);
-        const quota = response.status === 429 && /insufficient_quota/u.test(diagnostics.body ?? "");
+        const isQuota =
+          response.status === 429 && (diagnostics.body ?? "").includes("insufficient_quota");
         throw new LlmUpstreamError(
           response.status,
-          quota
-            ? "openai_insufficient_quota"
-            : response.status === 429
-              ? "openai_rate_limited"
-              : "openai_upstream_error",
+          isQuota ? "openai_insufficient_quota" : failureCode(response.status),
           `OpenAI API HTTP ${response.status}`,
           diagnostics,
         );
       }
-      if (!response.body)
+      if (response.body === null) {
         throw new LlmUpstreamError(502, "openai_empty_body", "OpenAI API returned empty stream");
+      }
       // Never replay a possibly billable request automatically after an HTTP/stream failure.
       return await parseResponsesSseStream(
-        response.body,
+        response.body as ReadableStream<Uint8Array>,
         req.maxResponseChars,
         req.onDelta,
-        () => localAbort.abort("max_response_chars"),
+        () => {
+          localAbort.abort("max_response_chars");
+        },
         "openai",
-        { enforceProtocol: Boolean(req.toolChoice), hideText: req.hideText },
+        { enforceProtocol: req.toolChoice !== undefined, hideText: req.hideText },
       );
     } finally {
       req.signal.removeEventListener("abort", onAbort);

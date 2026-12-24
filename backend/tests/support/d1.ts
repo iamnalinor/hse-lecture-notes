@@ -1,29 +1,35 @@
-import initialPolicy from "../../policy.json";
 import { Database } from "bun:sqlite";
-import { readFileSync, readdirSync } from "node:fs";
-import { resolve } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+
+import initialPolicy from "../../policy.json";
+import { isNonEmpty } from "../../src/text";
 
 /**
- * Faithful in-memory SQLite shim for Cloudflare D1Database using bun:sqlite.
- * Executes real SQLite + FTS5 + partial unique indexes + transactions (`batch`).
- */
+Faithful in-memory SQLite shim for Cloudflare D1Database using bun:sqlite.
+Executes real SQLite + FTS5 + partial unique indexes + transactions (`batch`).
+*/
 export class SqliteD1Shim {
   readonly sqlite: Database;
 
-  constructor(applyInitMigration = true) {
+  constructor(shouldApplyInitMigration = true) {
     this.sqlite = new Database(":memory:");
-    this.sqlite.exec("PRAGMA foreign_keys = ON;");
-    if (applyInitMigration) {
-      const dir = resolve(import.meta.dir, "../../migrations");
-      for (const name of readdirSync(dir)
-        .filter((name) => name.endsWith(".sql"))
-        .sort()) {
-        this.sqlite.exec(readFileSync(resolve(dir, name), "utf8"));
-      }
-      this.sqlite
-        .query("INSERT INTO service_config (key, value_json, updated_at) VALUES ('policy', ?, 0)")
-        .run(JSON.stringify(initialPolicy));
+    this.sqlite.run("PRAGMA foreign_keys = ON;");
+    if (!shouldApplyInitMigration) {
+      return;
     }
+    const dir = path.resolve(import.meta.dir, "../../migrations");
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- the repository's own migrations
+    const migrations = readdirSync(dir)
+      .filter((name) => name.endsWith(".sql"))
+      .toSorted((a, b) => a.localeCompare(b));
+    for (const name of migrations) {
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- the repository's own migrations
+      this.sqlite.run(readFileSync(path.resolve(dir, name), "utf8"));
+    }
+    this.sqlite
+      .query("INSERT INTO service_config (key, value_json, updated_at) VALUES ('policy', ?, 0)")
+      .run(JSON.stringify(initialPolicy));
   }
 
   prepare(query: string): D1PreparedStatement {
@@ -33,6 +39,7 @@ export class SqliteD1Shim {
   async batch<T = Record<string, unknown>>(
     statements: D1PreparedStatement[],
   ): Promise<D1Result<T>[]> {
+    await Promise.resolve();
     const results: D1Result<T>[] = [];
     const tx = this.sqlite.transaction(() => {
       for (const stmt of statements) {
@@ -45,9 +52,9 @@ export class SqliteD1Shim {
   }
 
   explainQueryPlan(query: string, ...params: unknown[]): string[] {
-    const rows = this.sqlite
-      .query(`EXPLAIN QUERY PLAN ${query}`)
-      .all(...(params as never[])) as Array<{ detail: string }>;
+    const rows = this.sqlite.query(`EXPLAIN QUERY PLAN ${query}`).all(...(params as never[])) as {
+      detail: string;
+    }[];
     return rows.map((r) => r.detail);
   }
 
@@ -80,8 +87,8 @@ class SqlitePreparedStatement {
       trimmed.startsWith("EXPLAIN") ||
       trimmed.startsWith("PRAGMA");
 
-    const returnsRows = /\bRETURNING\b/u.test(trimmed);
-    if (isSelect || returnsRows) {
+    const doesReturnRows = /\bRETURNING\b/u.test(trimmed);
+    if (isSelect || doesReturnRows) {
       const stmt = this.sqlite.query(this.query);
       const rows = stmt.all(...(this.params as never[])) as T[];
       const duration = performance.now() - start;
@@ -92,45 +99,51 @@ class SqlitePreparedStatement {
           duration,
           size_after: 0,
           rows_read: Math.max(1, rows.length),
-          rows_written: returnsRows ? rows.length : 0,
+          rows_written: doesReturnRows ? rows.length : 0,
           last_row_id: 0,
-          changed_db: returnsRows && rows.length > 0,
-          changes: returnsRows ? rows.length : 0,
-        },
-      };
-    } else {
-      const stmt = this.sqlite.query(this.query);
-      const info = stmt.run(...(this.params as never[]));
-      const duration = performance.now() - start;
-      return {
-        results: [],
-        success: true,
-        meta: {
-          duration,
-          size_after: 0,
-          rows_read: 0,
-          rows_written: info.changes,
-          last_row_id: Number(info.lastInsertRowid ?? 0),
-          changed_db: info.changes > 0,
-          changes: info.changes,
+          changed_db: doesReturnRows && rows.length > 0,
+          changes: doesReturnRows ? rows.length : 0,
         },
       };
     }
+    const stmt = this.sqlite.query(this.query);
+    const info = stmt.run(...(this.params as never[]));
+    const duration = performance.now() - start;
+    return {
+      results: [],
+      success: true,
+      meta: {
+        duration,
+        size_after: 0,
+        rows_read: 0,
+        rows_written: info.changes,
+        last_row_id: Number(info.lastInsertRowid),
+        changed_db: info.changes > 0,
+        changes: info.changes,
+      },
+    };
   }
 
   async all<T = Record<string, unknown>>(): Promise<D1Result<T>> {
+    await Promise.resolve();
     return this.executeSync<T>();
   }
 
   async run<T = Record<string, unknown>>(): Promise<D1Result<T>> {
+    await Promise.resolve();
     return this.executeSync<T>();
   }
 
-  async first<T = Record<string, unknown>>(colName?: string): Promise<T | null> {
-    const res = this.executeSync<Record<string, unknown>>();
+  async first<T = Record<string, unknown>>(colName?: string): Promise<null | T> {
+    await Promise.resolve();
+    const res = this.executeSync();
     const row = res.results[0];
-    if (!row) return null;
-    if (colName) return (row[colName] as T) ?? null;
+    if (row === undefined) {
+      return null;
+    }
+    if (isNonEmpty(colName)) {
+      return (row[colName] as T) ?? null;
+    }
     return row as T;
   }
 }

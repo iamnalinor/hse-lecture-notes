@@ -15,19 +15,17 @@ type Props = {
   readonly lectures: readonly LectureEntry[];
 };
 
-const CELL = "relative border-b border-rule px-2 py-3.5 align-baseline text-body sm:px-3";
+const CELL =
+  "relative border-t border-rule px-2 py-3.5 align-baseline text-body sm:px-3 [tr:first-child>&]:border-t-0";
 
 export const LectureTable = ({ course, current, lectures }: Props) => (
   <div className="overflow-x-auto">
     <table className="w-full border-collapse">
-      <thead>
+      {/* A number, a day, a title and a PDF button explain themselves; the names are for screen readers. */}
+      <thead className="sr-only">
         <tr>
           {["№", "Дата", "Тема", "PDF"].map((title) => (
-            <th
-              className={`border-b border-ink/40 px-2 py-2.5 text-left text-footnote font-semibold whitespace-nowrap text-muted sm:px-3 ${title === "Дата" ? "max-sm:hidden" : ""}`}
-              key={title}
-              scope="col"
-            >
+            <th className={title === "Дата" ? "max-sm:hidden" : ""} key={title} scope="col">
               {title}
             </th>
           ))}

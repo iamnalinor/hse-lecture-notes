@@ -1,12 +1,14 @@
 import { DurableObject } from "cloudflare:workers";
-import { r2ToArchiveStorage, runArchiveBatch, type ArchiveBatchStats } from "../archive/archiver";
+
+import type { ChatStreamFrame, Env } from "../types";
+
+import { type ArchiveBatchStats, r2ToArchiveStorage, runArchiveBatch } from "../archive/archiver";
 import { TrackedD1 } from "../db";
-import { createLlmProvider } from "../llm/provider";
 import { classifyError } from "../http/public-error";
+import { createLlmProvider } from "../llm/provider";
 import { loadPolicy } from "../quotas/policy";
-import type { Env, ChatStreamFrame } from "../types";
 import { executeAgentRun } from "./agent-loop";
-import { metaFrame, type AcceptedMessage } from "./send-route";
+import { type AcceptedMessage, metaFrame } from "./send-route";
 
 const encoder = new TextEncoder();
 
@@ -54,6 +56,8 @@ export class ChatRunner extends DurableObject<Env> {
       const failure = classifyError(error);
       sendFrame({ type: "error", code: failure.code, message: failure.message });
     } finally {
+      // Workers logs are the only sink, and this line is read there.
+      // eslint-disable-next-line no-console -- see above
       console.log(
         JSON.stringify({
           event: "chat_run_telemetry",
@@ -67,13 +71,16 @@ export class ChatRunner extends DurableObject<Env> {
   /** Each cron or alarm invocation processes one bounded archive batch. */
   async runDailyArchive(): Promise<ArchiveBatchStats> {
     const db = new TrackedD1(this.env.DB);
-    const storage = this.env.ARCHIVE_BUCKET ? r2ToArchiveStorage(this.env.ARCHIVE_BUCKET) : null;
-    if (!storage) return runArchiveBatch(db, null);
+    const storage =
+      this.env.ARCHIVE_BUCKET === undefined ? null : r2ToArchiveStorage(this.env.ARCHIVE_BUCKET);
+    if (storage === null) {
+      return await runArchiveBatch(db, null);
+    }
     let policy;
     try {
       policy = await loadPolicy(db);
     } catch {
-      return runArchiveBatch(db, storage);
+      return await runArchiveBatch(db, storage);
     }
     const now = Date.now();
     const stats = await runArchiveBatch(db, storage, policy, now, () => {
@@ -92,7 +99,9 @@ export class ChatRunner extends DurableObject<Env> {
         )
         .one().batches;
     });
-    if (stats.needsContinuation) await this.ctx.storage.setAlarm(Date.now() + 1_000);
+    if (stats.needsContinuation) {
+      await this.ctx.storage.setAlarm(Date.now() + 1000);
+    }
     return stats;
   }
 
@@ -118,8 +127,10 @@ export class ChatRunner extends DurableObject<Env> {
     const abort = new AbortController();
     this.active = abort;
     // A replay can expose the run ID while the original request is handing it off.
-    if (this.stopRequested) abort.abort("user_stop");
-    let sink: ReadableByteStreamController | null = null;
+    if (this.stopRequested) {
+      abort.abort("user_stop");
+    }
+    let sink: null | ReadableByteStreamController = null;
     const stream = new ReadableStream(
       {
         type: "bytes",
@@ -133,13 +144,15 @@ export class ChatRunner extends DurableObject<Env> {
       { highWaterMark: 1024 * 1024 },
     );
     const sendFrame = (frame: ChatStreamFrame) => {
-      if (!sink) return;
+      if (sink === null) {
+        return;
+      }
       if ((sink.desiredSize ?? 0) <= 0) {
         sink.error(new Error("Chat stream reader fell behind"));
         sink = null;
         return;
       }
-      sink.enqueue(encoder.encode(JSON.stringify(frame) + "\n"));
+      sink.enqueue(encoder.encode(`${JSON.stringify(frame)}\n`));
     };
     sendFrame(metaFrame(admit, tier));
     this.pendingRun = async () => {
@@ -161,7 +174,7 @@ export class ChatRunner extends DurableObject<Env> {
     return stream;
   }
 
-  async stopMessage(): Promise<void> {
+  stopMessage(): void {
     this.stopRequested = true;
     this.active?.abort("user_stop");
   }

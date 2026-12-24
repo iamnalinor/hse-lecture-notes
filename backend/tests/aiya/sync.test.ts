@@ -1,10 +1,13 @@
 import { expect, test } from "bun:test";
+
+import type { Group, Status } from "../../src/aiya/source";
+
 import { contestSolutions } from "../../src/aiya/contest-solutions/client";
 import { parsePage } from "../../src/aiya/contest-solutions/page";
-import type { Group, Status } from "../../src/aiya/source";
 import { persist, readSnapshot } from "../../src/aiya/store";
 import { synchronize } from "../../src/aiya/sync";
 import { TrackedD1 } from "../../src/db";
+import { answering } from "../support/async";
 import { SqliteD1Shim } from "../support/d1";
 
 const row = `<tr><td class="student">Примеров&nbsp;А.  Б.</td><td>1</td><td class="dot"></td>
@@ -20,20 +23,23 @@ function parse(body: string, modified = "") {
 }
 test("source clock, numeric problem labels, canonical names and verdicts", () => {
   for (const icon of ["ac_0", "ok_2", "rj", "dq"]) {
-    const page = parse(html().replace("ac_0", icon), new Date(generated).toUTCString());
+    const page = parse(
+      html().replace("ac_0", () => icon),
+      new Date(generated).toUTCString(),
+    );
     expect(page.retrieved_at).toBe(generated);
     expect(page.contests).toEqual({
       2401: { "примеров а. б.": { 1: null, 11: icon.slice(0, 2).toUpperCase() as Status } },
     });
   }
-  expect(parse(html(), "0").retrieved_at).toBe(generated - 18000);
+  expect(parse(html(), "0").retrieved_at).toBe(generated - 18_000);
   expect(
     parse(html().replace("Обновлено", ""), new Date(generated).toUTCString()).retrieved_at,
   ).toBe(generated);
   const other = row.replace("Примеров", "Другой");
-  expect(JSON.stringify(parse(html("261", row + other)))).toBe(
-    JSON.stringify(parse(html("261", other + row))),
-  );
+  const reordered = html("261", other + row);
+  const original = html("261", row + other);
+  expect(JSON.stringify(parse(original))).toBe(JSON.stringify(parse(reordered)));
 });
 test("reject ambiguous identity, corrupt markup, unknown statuses and disagreeing minutes", () => {
   for (const body of [
@@ -43,17 +49,18 @@ test("reject ambiguous identity, corrupt markup, unknown statuses and disagreein
     html().replace("ac_0", "wa"),
     html().replace(">11<", ">1<"),
     html().replace("</table>", ""),
-    html().split("</body>")[0] ?? "",
+    html().split("</body>", 1)[0] ?? "",
     html().replace("Обновлено", ""),
-  ])
+  ]) {
     expect(() => parse(body)).toThrow();
-  expect(() => parse(html(), new Date(generated + 60000).toUTCString())).toThrow();
+  }
+  expect(() => parse(html(), new Date(generated + 60_000).toUTCString())).toThrow();
 });
 function fixture() {
   const shim = new SqliteD1Shim();
   const db = new TrackedD1(shim.asD1());
   async function write(page: Group) {
-    return persist(db, await readSnapshot(db), { pages: { 261: page }, deadline: Infinity });
+    return await persist(db, await readSnapshot(db), { pages: { 261: page }, deadline: Infinity });
   }
   const events = () =>
     shim.sqlite
@@ -64,14 +71,15 @@ function fixture() {
 function group(step: number, status: Status, name = "а"): Group {
   return {
     etag: `"${step}"`,
-    retrieved_at: generated + step * 300000,
+    retrieved_at: generated + step * 300_000,
     contests: { 2401: { [name]: { 11: status } } },
   };
 }
 test("only changed statuses in the intersection of successive groups produce events", async () => {
   const { write, events, db } = fixture();
-  for (const [i, s] of ([null, "AC", "RJ", "AC", "OK", null] as const).entries())
+  for (const [i, s] of ([null, "AC", "RJ", "AC", "OK", null] as const).entries()) {
     await write(group(i, s));
+  }
   await write(group(6, "DQ", "б"));
   await write(group(7, "RJ"));
   await write(group(7, "OK"));
@@ -95,27 +103,28 @@ test("stale writer recalculates transition, missing snapshot and failed insert c
     [null, "AC"],
     ["AC", "OK"],
   ]);
-  shim.sqlite.exec(
+  shim.sqlite.run(
     "CREATE TRIGGER fail BEFORE INSERT ON aiya_homework_status_events BEGIN SELECT RAISE(ABORT,'fail'); END",
   );
   await expect(write(group(3, "RJ"))).rejects.toThrow();
   const saved = await readSnapshot(db);
   expect(saved.groups["261"]).toEqual(group(2, "OK"));
-  shim.sqlite.exec("DELETE FROM aiya_homework_snapshot");
+  shim.sqlite.run("DELETE FROM aiya_homework_snapshot");
   await expect(
     persist(db, saved, { pages: { 261: group(3, "RJ") }, deadline: Infinity }),
   ).rejects.toThrow("Missing");
   expect(events()).toHaveLength(2);
 });
+function many(step: number, status: Status) {
+  const page = group(step, status);
+  page.contests["2401"] = Object.fromEntries(
+    Array.from({ length: 501 }, (_, i) => [String(i), { 1: status }]),
+  );
+  return page;
+}
+
 test("lost commit response never duplicates a multi-page batch", async () => {
   const { write, shim, events } = fixture();
-  function many(step: number, status: Status) {
-    const page = group(step, status);
-    page.contests["2401"] = Object.fromEntries(
-      Array.from({ length: 501 }, (_, i) => [String(i), { 1: status }]),
-    );
-    return page;
-  }
   await write(many(0, null));
   const batch = shim.batch.bind(shim);
   shim.batch = async (stmts) => {
@@ -131,20 +140,26 @@ test("one retry, partial failure, conditional fetch, removing validators and no-
   await synchronize(
     shim.asD1(),
     contestSolutions(async (url) => {
-      const id = String(url).split("/")[4];
-      if (id === "261" && attempts++ === 0) return new Response(null, { status: 503 });
-      return new Response(html(id), { headers: { etag: '"v1"' } });
+      await Promise.resolve();
+      const id = new Request(url).url.split("/", 5)[4];
+      return id === "261" && attempts++ === 0
+        ? new Response(null, { status: 503 })
+        : new Response(html(id), { headers: { etag: '"v1"' } });
     }),
   );
   expect(attempts).toBe(2);
-  const validators: (string | null)[] = [];
+  const validators: (null | string)[] = [];
   await synchronize(
     shim.asD1(),
     contestSolutions(async (url, init) => {
+      await Promise.resolve();
       validators.push(new Headers(init?.headers).get("If-None-Match"));
-      if (String(url).endsWith("/261/"))
+      if (new Request(url).url.endsWith("/261/")) {
         return new Response(null, { status: 429, headers: { "retry-after": "3600" } });
-      if (String(url).endsWith("/262/")) return new Response(html("262"));
+      }
+      if (new Request(url).url.endsWith("/262/")) {
+        return new Response(html("262"));
+      }
       return new Response(null, { status: 304 });
     }),
   );
@@ -160,7 +175,8 @@ test("one retry, partial failure, conditional fetch, removing validators and no-
 test("the contest.solutions adapter can read one group without D1", async () => {
   const urls: string[] = [];
   const read = contestSolutions(async (url) => {
-    urls.push(String(url));
+    await Promise.resolve();
+    urls.push(new Request(url).url);
     return new Response(html("2610"), { headers: { etag: '"v1"' } });
   });
   const result = await read({ group: "2610", etag: null, deadline: Date.now() + 8000 });
@@ -170,12 +186,20 @@ test("the contest.solutions adapter can read one group without D1", async () => 
 
 test("sync accepts a non-HTTP source and isolates a failing group", async () => {
   const { shim, db, events } = fixture();
-  await synchronize(shim.asD1(), async () => group(0, null));
-  const seen = new Map<string, string | null>();
+  await synchronize(
+    shim.asD1(),
+    answering(() => group(0, null)),
+  );
+  const seen = new Map<string, null | string>();
   await synchronize(shim.asD1(), async ({ group: id, etag }) => {
+    await Promise.resolve();
     seen.set(id, etag);
-    if (id === "261") throw new Error("source unavailable");
-    if (id === "262") return group(1, "OK", " ");
+    if (id === "261") {
+      throw new Error("source unavailable");
+    }
+    if (id === "262") {
+      return group(1, "OK", " ");
+    }
     return id === "2610" ? group(1, "AC") : null;
   });
   expect(seen.size).toBe(10);
@@ -211,12 +235,15 @@ test("a broken validator triggers a full fetch without losing the previous statu
     .run(JSON.stringify({ 261: { ...prior, etag: '"bad\r\nvalue"' } }));
   const snapshot = await readSnapshot(db);
   expect(snapshot.groups["261"]?.etag).toBeNull();
-  const sent: (string | null)[] = [];
+  const sent: (null | string)[] = [];
   await synchronize(
     shim.asD1(),
     contestSolutions(async (url, init) => {
-      const id = String(url).split("/")[4];
-      if (id === "261") sent.push(new Headers(init?.headers).get("If-None-Match"));
+      await Promise.resolve();
+      const id = new Request(url).url.split("/", 5)[4];
+      if (id === "261") {
+        sent.push(new Headers(init?.headers).get("If-None-Match"));
+      }
       return new Response(html(id).replace("02:20", "02:25").replace("ac_0", "ok"), {
         headers: { etag: 'W/"v2"' },
       });

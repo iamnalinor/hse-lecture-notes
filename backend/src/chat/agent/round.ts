@@ -1,42 +1,56 @@
+import type { LlmRoundRequest, LlmRoundResult } from "../../types";
+import type { RoundContext } from "./state";
+
 import { logEvent } from "../../logger";
 import { computeRoundCostMicros, estimateUncertainRoundCostMicros } from "../../pricing";
 import { checkpointRound } from "../../quotas/checkpoint";
-import type { LlmRoundRequest, LlmRoundResult } from "../../types";
+import { isNonEmpty } from "../../text";
 import { METADATA_TOOL_NAMES } from "../metadata-tools";
-import type { RoundContext } from "./state";
 import { handleAnswerRoundCalls, TOOL_NAMES, TURN_TOOLS } from "./tool-calls";
 
 /** `continue`: run the next round; `stop`: the turn is over (the reason is in the turn state). */
 export type RoundOutcome = "continue" | "stop";
 
 /**
- * One key for every chat request: they all start with the same instructions and tools, and the traffic is far below
- * the rate at which one key spills over to other machines.
- */
+One key for every chat request: they all start with the same instructions and tools, and the traffic is far below
+the rate at which one key spills over to other machines.
+*/
 const CHAT_PROMPT_CACHE_KEY = "hse-chat";
 
 /** Every round offers the whole tool list: the request prefix stays the same, so it stays cached. */
-function toolSelection(forced: boolean): Pick<LlmRoundRequest, "tools" | "toolChoice"> {
-  return { tools: TURN_TOOLS, toolChoice: forced ? "none" : "auto" };
+function toolSelection(isForced: boolean): Pick<LlmRoundRequest, "toolChoice" | "tools"> {
+  return { tools: TURN_TOOLS, toolChoice: isForced ? "none" : "auto" };
+}
+
+/** What to add so that the next round's text starts a new paragraph. */
+function paragraphBreakAfter(text: string): string {
+  if (text.endsWith("\n\n")) {
+    return "";
+  }
+  return text.endsWith("\n") ? "\n" : "\n\n";
 }
 
 /**
- * Sends one request to the model, streaming its text to the student. Returns the response and the
- * text this round added to the answer.
- */
+Sends one request to the model, streaming its text to the student. Returns the response and the
+text this round added to the answer.
+*/
 async function requestModelRound(
   c: RoundContext,
-  forced: boolean,
+  isForced: boolean,
 ): Promise<{ result: LlmRoundResult; roundText: string }> {
   const { p, s } = c;
   const { route, policy } = p;
   let roundText = "";
   const appendText = (delta: string) => {
-    if (!delta) return;
-    if (!roundText && s.text) {
-      const separator = s.text.endsWith("\n\n") ? "" : s.text.endsWith("\n") ? "\n" : "\n\n";
+    if (!isNonEmpty(delta)) {
+      return;
+    }
+    if (!isNonEmpty(roundText) && isNonEmpty(s.text)) {
+      const separator = paragraphBreakAfter(s.text);
       s.text += separator;
-      if (separator) p.sendFrame({ type: "delta", text: separator });
+      if (isNonEmpty(separator)) {
+        p.sendFrame({ type: "delta", text: separator });
+      }
     }
     roundText += delta;
     s.text += delta;
@@ -50,7 +64,7 @@ async function requestModelRound(
     effort: route.effort,
     instructions: c.instructions,
     input: s.input,
-    ...toolSelection(forced),
+    ...toolSelection(isForced),
     parallelToolCalls: true,
     promptCacheKey: CHAT_PROMPT_CACHE_KEY,
     maxResponseChars: Math.max(0, policy.maxResponseChars - s.text.length),
@@ -62,7 +76,9 @@ async function requestModelRound(
     onDelta: appendText,
   });
   s.pendingRequest = false;
-  if (!roundText && result.text) appendText(result.text);
+  if (!isNonEmpty(roundText) && isNonEmpty(result.text)) {
+    appendText(result.text);
+  }
   s.rounds++;
   return { result, roundText };
 }
@@ -76,19 +92,19 @@ function recordRoundUsage(
 ): void {
   const { p, s } = c;
   const { route } = p;
-  if (result.usage) {
-    s.cost += computeRoundCostMicros(route, result.usage);
-    s.inputTokens += result.usage.inputTokens;
-    s.cachedTokens += result.usage.cachedTokens;
-    s.cacheWriteTokens += result.usage.cacheWriteTokens;
-    s.outputTokens += result.usage.outputTokens;
-  } else {
+  if (result.usage === null) {
     s.uncertain = true;
     s.cost += estimateUncertainRoundCostMicros(
       route,
       s.estimatedPromptChars,
       JSON.stringify(result.outputItems).length + (result.observedOutputChars ?? roundText.length),
     );
+  } else {
+    s.cost += computeRoundCostMicros(route, result.usage);
+    s.inputTokens += result.usage.inputTokens;
+    s.cachedTokens += result.usage.cachedTokens;
+    s.cacheWriteTokens += result.usage.cacheWriteTokens;
+    s.outputTokens += result.usage.outputTokens;
   }
   logEvent(result.completed ? "info" : "warn", "llm_round", {
     runId: p.runId,
@@ -104,30 +120,29 @@ function recordRoundUsage(
 }
 
 /** The error code when the response cannot be used, else null. */
-function responseError(c: RoundContext, result: LlmRoundResult, forced: boolean): string | null {
-  if (!result.completed || result.truncated || result.refusal) return "upstream_incomplete";
-  const calls = result.functionCalls;
-  const badCalls = calls.some(
-    (call) =>
-      !call.callId ||
-      c.s.seenCallIds.has(call.callId) ||
-      (!TOOL_NAMES.has(call.name) && !METADATA_TOOL_NAMES.has(call.name)),
-  );
-  if (
-    result.protocolViolations?.length ||
-    badCalls ||
-    new Set(calls.map((call) => call.callId)).size !== calls.length ||
-    (forced && calls.length)
-  ) {
-    return "response_protocol_invalid";
+function responseError(c: RoundContext, result: LlmRoundResult, isForced: boolean): null | string {
+  if (!result.completed || result.truncated || isNonEmpty(result.refusal)) {
+    return "upstream_incomplete";
   }
-  return null;
+  const calls = result.functionCalls;
+  const hasBadCalls = calls.some(
+    (call) =>
+      !isNonEmpty(call.callId) ||
+      (!TOOL_NAMES.has(call.name) && !METADATA_TOOL_NAMES.has(call.name)) ||
+      c.s.seenCallIds.has(call.callId),
+  );
+  return hasBadCalls ||
+    (result.protocolViolations?.length ?? 0) !== 0 ||
+    new Set(calls.map((call) => call.callId)).size !== calls.length ||
+    (isForced && calls.length > 0)
+    ? "response_protocol_invalid"
+    : null;
 }
 
 /**
- * A round that answers: runs its tool calls. The round is the final answer when it has text and
- * no document tool calls; a round without any calls and without text is an empty answer.
- */
+A round that answers: runs its tool calls. The round is the final answer when it has text and
+no document tool calls; a round without any calls and without text is an empty answer.
+*/
 async function handleAnswerRound(
   c: RoundContext,
   calls: LlmRoundResult["functionCalls"],
@@ -135,13 +150,13 @@ async function handleAnswerRound(
 ): Promise<RoundOutcome> {
   const { s } = c;
   const externalCalls = calls.filter((call) => TOOL_NAMES.has(call.name));
-  const answer = Boolean(roundText.trim()) && externalCalls.length === 0;
+  const isAnswer = Boolean(roundText.trim()) && externalCalls.length === 0;
   await handleAnswerRoundCalls(c, calls);
-  if (answer && !c.signal.aborted) {
+  if (isAnswer && !c.signal.aborted) {
     s.finalStatus = "done";
     return "stop";
   }
-  if (!calls.length) {
+  if (calls.length === 0) {
     s.errorCode = "upstream_empty_answer";
     return "stop";
   }
@@ -171,27 +186,30 @@ async function checkpoint(c: RoundContext): Promise<void> {
 
 export async function playRound(c: RoundContext, n: number): Promise<RoundOutcome> {
   const { p, s } = c;
-  const forced =
+  const isForced =
     n === p.policy.maxToolRounds ||
     s.toolCalls >= p.policy.maxToolCalls ||
     c.runner.isOutputBudgetExhausted;
 
-  const { result, roundText } = await requestModelRound(c, forced);
+  const { result, roundText } = await requestModelRound(c, isForced);
   recordRoundUsage(c, n, result, roundText);
 
-  const error = responseError(c, result, forced);
-  if (error) {
+  const error = responseError(c, result, isForced);
+  if (isNonEmpty(error)) {
     s.errorCode = error;
     return "stop";
   }
   const calls = result.functionCalls;
-  for (const call of calls) s.seenCallIds.add(call.callId);
+  for (const call of calls) {
+    s.seenCallIds.add(call.callId);
+  }
   s.input.push(...result.outputItems);
   s.newItems.push(...result.outputItems);
 
   const outcome = await handleAnswerRound(c, calls, roundText);
-  if (outcome === "stop") return "stop";
-  if (n === p.policy.maxToolRounds || c.signal.aborted) return "stop";
+  if (outcome === "stop" || n === p.policy.maxToolRounds || c.signal.aborted) {
+    return "stop";
+  }
   await checkpoint(c);
   return "continue";
 }

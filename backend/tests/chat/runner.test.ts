@@ -1,10 +1,13 @@
 import { expect, mock, test } from "bun:test";
-import { TrackedD1 } from "../../src/db";
-import { admitRunAtomic } from "../../src/quotas/admit";
-import defaults from "../../policy.json";
-import { SqliteD1Shim } from "../support/d1";
+
 import type { AcceptedMessage } from "../../src/chat/send-route";
 import type { Env } from "../../src/types";
+
+import defaults from "../../policy.json";
+import { TrackedD1 } from "../../src/db";
+import { admitRunAtomic } from "../../src/quotas/admit";
+import { answering } from "../support/async";
+import { SqliteD1Shim } from "../support/d1";
 
 void mock.module("cloudflare:workers", () => ({
   DurableObject: class {
@@ -14,12 +17,17 @@ void mock.module("cloudflare:workers", () => ({
     ) {}
   },
 }));
+// eslint-disable-next-line @typescript-eslint/naming-convention -- a class from a dynamic import
 const { ChatRunner, DAILY_ARCHIVER } = await import("../../src/chat/runner");
 
 /** The part of `DurableObjectState` the runner uses. */
 function objectState(name: string) {
   const alarms: number[] = [];
-  const storage = { setAlarm: async (at: number) => void alarms.push(at) };
+  const storage = {
+    setAlarm: answering((at: number) => {
+      alarms.push(at);
+    }),
+  };
   return {
     alarms,
     state: { id: { name, equals: (o: { name: string }) => o.name === name }, storage },
@@ -46,25 +54,27 @@ async function admitted() {
     questionText: "Вопрос",
     quote: null,
   });
-  if (admit.kind !== "admitted") throw Error(admit.kind);
+  if (admit.kind !== "admitted") {
+    throw new Error(admit.kind);
+  }
   const message = { admit, policy, tier: "guest" } as AcceptedMessage;
   return { env, message };
 }
 
 type Runner = InstanceType<typeof ChatRunner>;
-type RunMessage = (
-  m: AcceptedMessage,
-  abort: AbortController,
-  send: (f: object) => void,
-) => Promise<void>;
-
 /** Replaces the model run: records each start and the abort state it saw. */
 function stubRun(runner: Runner) {
+  type RunMessage = (
+    m: AcceptedMessage,
+    abort: AbortController,
+    send: (f: object) => void,
+  ) => Promise<void>;
   const starts: boolean[] = [];
-  (runner as unknown as { runMessage: RunMessage }).runMessage = async (_m, abort, send) => {
+  const runMessage: RunMessage = answering((_m, abort, send) => {
     starts.push(abort.signal.aborted);
     send({ type: "delta", text: "ответ" });
-  };
+  });
+  Object.assign(runner, { runMessage });
   return starts;
 }
 
@@ -101,7 +111,7 @@ test("a stop before the alarm reaches the run as an aborted signal", async () =>
   const starts = stubRun(chat);
 
   const stream = await chat.startMessage(message);
-  await chat.stopMessage();
+  chat.stopMessage();
   await chat.alarm();
   expect(starts).toEqual([true]);
   await stream.cancel();
@@ -114,6 +124,7 @@ test("the archiver's alarm runs the archive, not a chat run", async () => {
   const starts = stubRun(archiver);
   let archived = 0;
   archiver.runDailyArchive = async () => {
+    await Promise.resolve();
     archived += 1;
     return {} as Awaited<ReturnType<Runner["runDailyArchive"]>>;
   };

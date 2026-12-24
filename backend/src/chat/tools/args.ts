@@ -1,5 +1,7 @@
 import type { ToolArgs, ToolExecutionContext } from "./types";
 
+import { isNonEmpty } from "../../text";
+
 /** Normalizes the course/scope names a model uses (matan, linalg, docs, ...) to the site's codes. */
 function courseCode(value: string): string {
   const name = value.toLowerCase().trim();
@@ -20,7 +22,7 @@ export function courseArg(
   args: ToolArgs,
   ctx: Pick<ToolExecutionContext, "currentCourse">,
 ): string {
-  return typeof args.course === "string" && args.course.trim()
+  return typeof args.course === "string" && isNonEmpty(args.course.trim())
     ? courseCode(args.course)
     : ctx.currentCourse;
 }
@@ -28,5 +30,11 @@ export function courseArg(
 /** A trimmed non-empty string argument, else null. */
 export function optionalStringArg(args: ToolArgs, name: string): null | string {
   const value = args[name];
-  return typeof value === "string" && value.trim() ? value.trim() : null;
+  return typeof value === "string" && isNonEmpty(value.trim()) ? value.trim() : null;
+}
+
+/** A model argument that should be a string. `String` also recovers `["algebra"]` as `algebra`. */
+export function textArg(args: ToolArgs, key: string): string {
+  // eslint-disable-next-line @typescript-eslint/no-base-to-string -- an object is not a usable value anyway
+  return String(args[key] ?? "");
 }

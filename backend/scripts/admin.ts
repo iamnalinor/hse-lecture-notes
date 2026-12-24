@@ -1,89 +1,98 @@
 #!/usr/bin/env bun
-/**
- * Local admin CLI for managing D1 configuration & encrypted Codex credentials
- * directly via Wrangler / CLOUDFLARE_API_TOKEN (no public admin HTTP endpoints).
- *
- * Usage:
- *   bun run scripts/admin.ts init-db [--remote]
- *   bun run scripts/admin.ts set-codex-token [--remote] [--account-id <id>]
- *   bun run scripts/admin.ts set-policy <path-to-policy.json> [--remote]
- *   bun run scripts/admin.ts sync-telegram-accounts <path-to-ids.txt> [--remote]
- *   bun run scripts/admin.ts set-tier <telegram-id> <default|student|extended> [--remote]
- *   bun run scripts/admin.ts status [--remote]
- */
-
-import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { encryptJsonAesGcm } from "../src/crypto";
+/**
+Local admin CLI for managing D1 configuration & encrypted Codex credentials
+directly via Wrangler / CLOUDFLARE_API_TOKEN (no public admin HTTP endpoints).
+Usage:
+  bun run scripts/admin.ts init-db [--remote]
+  bun run scripts/admin.ts set-codex-token [--remote] [--account-id <id>]
+  bun run scripts/admin.ts set-policy <path-to-policy.json> [--remote]
+  bun run scripts/admin.ts sync-telegram-accounts <path-to-ids.txt> [--remote]
+  bun run scripts/admin.ts set-tier <telegram-id> <default|student|extended> [--remote]
+  bun run scripts/admin.ts status [--remote]
+*/
+import { readFileSync } from "node:fs";
+
 import type { CodexCredentialsPayload } from "../src/llm/codex-auth";
-import { assignmentSql, parseTelegramIds, rosterSql } from "./admin-tiers";
-import { validatePolicy, validatePolicyPatch, withoutRetiredFields } from "./admin-policy";
-import initialPolicy from "../policy.json";
 import type { ServicePolicy } from "../src/types";
+
+import initialPolicy from "../policy.json";
+import { encryptJsonAesGcm } from "../src/crypto";
+import { isNonEmpty } from "../src/text";
+import { validatePolicy, validatePolicyPatch, withoutRetiredFields } from "./admin-policy";
+import { assignmentSql, parseTelegramIds, rosterSql } from "./admin-tiers";
 
 const DB_NAME = "hse-lecture-notes";
 
 function sqlString(value: string): string {
-  return `'${value.replace(/'/g, "''")}'`;
+  return `'${value.replaceAll("'", "''")}'`;
 }
 
-function runD1(args: string[], remote: boolean): void {
-  const target = remote ? "--remote" : "--local";
+function runD1(args: string[], isRemote: boolean): void {
+  const target = isRemote ? "--remote" : "--local";
+  // eslint-disable-next-line sonarjs/no-os-command-from-path -- the admin runs the repository's own wrangler
   const proc = spawnSync("bunx", ["wrangler", "d1", ...args, target], {
     cwd: new URL("..", import.meta.url).pathname,
     stdio: "inherit",
   });
-  if (proc.error) throw proc.error;
-  if (proc.status !== 0) process.exit(proc.status ?? 1);
+  if (proc.error !== undefined) {
+    throw proc.error;
+  }
+  if (proc.status !== 0) {
+    process.exit(proc.status ?? 1);
+  }
 }
 
-function runD1Sql(sql: string, remote: boolean): void {
-  runD1(["execute", DB_NAME, "--command", sql], remote);
+function runD1Sql(sql: string, isRemote: boolean): void {
+  runD1(["execute", DB_NAME, "--command", sql], isRemote);
 }
 
-function initializeDatabase(remote: boolean): void {
-  runD1(["migrations", "apply", DB_NAME], remote);
+function initializeDatabase(isRemote: boolean): void {
+  runD1(["migrations", "apply", DB_NAME], isRemote);
   runD1Sql(
     `INSERT INTO service_config (key, value_json, updated_at)
 VALUES ('policy', ${sqlString(JSON.stringify(initialPolicy satisfies ServicePolicy))}, ${Date.now()})
 ON CONFLICT(key) DO NOTHING`,
-    remote,
+    isRemote,
   );
 }
 
-function queryD1(sql: string, remote: boolean): Array<Record<string, string | null>> {
+function queryD1(sql: string, isRemote: boolean): Record<string, null | string>[] {
   const result = spawnSync(
+    // eslint-disable-next-line sonarjs/no-os-command-from-path -- the admin runs the repository's own wrangler
     "bunx",
     [
       "wrangler",
       "d1",
       "execute",
       DB_NAME,
-      remote ? "--remote" : "--local",
+      isRemote ? "--remote" : "--local",
       "--json",
       "--command",
       sql,
     ],
     { cwd: new URL("..", import.meta.url).pathname, encoding: "utf8" },
   );
-  if (result.error) throw result.error;
-  if (result.status !== 0) throw new Error(result.stderr || "Wrangler D1 query failed");
-  return JSON.parse(result.stdout)[0].results;
+  if (result.error !== undefined) {
+    throw result.error;
+  }
+  if (result.status !== 0) {
+    throw new Error(isNonEmpty(result.stderr) ? result.stderr : "Wrangler D1 query failed");
+  }
+  const [first] = JSON.parse(result.stdout) as [{ results: Record<string, null | string>[] }];
+  return first.results;
 }
 
 function getFlag(args: string[], name: string): string | undefined {
   const idx = args.indexOf(name);
-  if (idx === -1) return undefined;
-  return args[idx + 1];
+  return idx === -1 ? undefined : args[idx + 1];
 }
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const cmd = args[0];
-  const remote = args.includes("--remote");
-  const now = Date.now();
 
-  if (!cmd || cmd === "--help" || cmd === "-h") {
+  if (cmd === "--help" || cmd === "-h" || !isNonEmpty(cmd)) {
     console.log(`Commands:
   init-db [--remote]
     Applies the schema and initializes missing service policy.
@@ -100,20 +109,23 @@ async function main(): Promise<void> {
     return;
   }
 
+  const isRemote = args.includes("--remote");
   if (cmd === "init-db") {
-    initializeDatabase(remote);
+    initializeDatabase(isRemote);
     return;
   }
 
+  const now = Date.now();
+
   if (cmd === "set-codex-token") {
     const encryptionKey = process.env.CODEX_CREDENTIALS_ENCRYPTION_KEY;
-    if (!encryptionKey) {
+    if (!isNonEmpty(encryptionKey)) {
       console.error("Missing env CODEX_CREDENTIALS_ENCRYPTION_KEY");
       process.exit(1);
     }
     // Read from the environment only: a CLI flag would leak the secret into process arguments and shell history.
-    const refreshToken = process.env.CODEX_INITIAL_REFRESH_TOKEN?.trim();
-    if (!refreshToken) {
+    const refreshToken = (process.env.CODEX_INITIAL_REFRESH_TOKEN ?? "").trim();
+    if (!isNonEmpty(refreshToken)) {
       console.error("Missing env CODEX_INITIAL_REFRESH_TOKEN");
       process.exit(1);
     }
@@ -134,14 +146,14 @@ ON CONFLICT(id) DO UPDATE SET
   lease_owner = NULL,
   lease_until = 0,
   updated_at = excluded.updated_at;`;
-    runD1Sql(sql, remote);
+    runD1Sql(sql, isRemote);
     console.log("Encrypted codex_credentials updated successfully.");
     return;
   }
 
   if (cmd === "set-policy") {
     const file = args[1];
-    if (!file || file.startsWith("--")) {
+    if (!isNonEmpty(file) || file.startsWith("--")) {
       console.error("Usage: set-policy <policy.json> [--remote]");
       process.exit(1);
     }
@@ -152,42 +164,46 @@ ON CONFLICT(id) DO UPDATE SET
       `SELECT value_json AS previous,
       json_patch(COALESCE(value_json, ${sqlString(JSON.stringify(initialPolicy))}), ${patch}) AS merged
       FROM (SELECT (SELECT value_json FROM service_config WHERE key = 'policy') AS value_json)`,
-      remote,
+      isRemote,
     )[0];
-    if (!candidate?.merged) throw new Error("Unable to read current policy");
+    if (!isNonEmpty(candidate?.merged)) {
+      throw new Error("Unable to read current policy");
+    }
     const merged = withoutRetiredFields(JSON.parse(candidate.merged) as ServicePolicy);
     validatePolicy(merged);
     const value = sqlString(JSON.stringify(merged));
     const sql =
-      candidate.previous == null
+      candidate.previous === null || candidate.previous === undefined
         ? `INSERT INTO service_config(key, value_json, updated_at) VALUES ('policy', ${value}, ${now})
           ON CONFLICT DO NOTHING RETURNING key`
         : `UPDATE service_config SET value_json = ${value}, updated_at = ${now}
           WHERE key = 'policy' AND value_json = ${sqlString(candidate.previous)} RETURNING key`;
-    if (!queryD1(sql, remote).length)
+    if (queryD1(sql, isRemote).length === 0) {
       throw new Error("Policy changed concurrently. Run set-policy again.");
+    }
     console.log("Policy updated successfully.");
     return;
   }
 
   if (cmd === "sync-telegram-accounts") {
     const file = args[1];
-    if (!file || file.startsWith("--")) {
+    if (!isNonEmpty(file) || file.startsWith("--")) {
       console.error("Usage: sync-telegram-accounts <ids.txt> [--remote]");
       process.exit(1);
     }
     const ids = parseTelegramIds(readFileSync(file, "utf8"));
-    runD1Sql(rosterSql(ids, now), remote);
+    runD1Sql(rosterSql(ids, now), isRemote);
     console.log(`Synced ${ids.length} student roster entries; manual tiers preserved.`);
     return;
   }
 
   if (cmd === "set-tier") {
-    if (!args[1] || !args[2])
+    if (!isNonEmpty(args[1]) || !isNonEmpty(args[2])) {
       throw new Error(
         "Usage: set-tier <telegram-id> <default|student|extended> [--note <note>] [--remote]",
       );
-    runD1Sql(assignmentSql(args[1], args[2], now, getFlag(args, "--note")), remote);
+    }
+    runD1Sql(assignmentSql(args[1], args[2], now, getFlag(args, "--note")), isRemote);
     console.log("Account tier updated.");
     return;
   }
@@ -197,7 +213,7 @@ ON CONFLICT(id) DO UPDATE SET
 SELECT tier, COUNT(*) AS accounts FROM telegram_account_tiers GROUP BY tier;
 SELECT global_reserved_micros, guest_reserved_micros FROM budget_reserves WHERE id = 1;
 SELECT key, updated_at FROM service_config;`;
-    runD1Sql(sql, remote);
+    runD1Sql(sql, isRemote);
     return;
   }
 
@@ -205,7 +221,9 @@ SELECT key, updated_at FROM service_config;`;
   process.exit(1);
 }
 
-main().catch((err) => {
-  console.error(err);
+try {
+  await main();
+} catch (error) {
+  console.error(error);
   process.exit(1);
-});
+}

@@ -127,7 +127,7 @@ def test_html_blocks_and_refs(demo: Path):
     assert 'id="reg-thm:lec01:assoc"' in prep and 'data-number="1.3"' in prep
     assert 'id="reg-thm:lec01:assoc-2"' in prep
     assert 'href="../01_sep03_matrices/#prob:lec01:product"' in prep
-    assert 'href="#prob:kr1:square"' in prep and "«Умножение матриц»" in prep
+    assert 'href="#prob:kr1:square"' in prep and "«1. Умножение матриц»" in " ".join(prep.split())
     assert 'class="nb-answer"' not in prep and "<em>Ответ:</em>" in prep
     pmeta = json.loads((site / "algebra" / "kr1" / "meta.json").read_text(encoding="utf-8"))
     assert pmeta["kind"] == "prep" and pmeta["lecture"] == 0
@@ -211,8 +211,10 @@ def test_latex_blocks(demo: Path):
     assert "\\nbhead{Определение~2.1}" in out
     assert "\\begin{nbblock}{remark}{corner-case}{}" in out
     assert "(корнер-кейс)" in out
-    assert "\\begin{nbproof}{Решение}" in to_latex(demo, "01_sep03_matrices")
     out1 = to_latex(demo, "01_sep03_matrices")
+    assert "\\begin{nbproof}{Решение}" in out1
+    # The end mark belongs to the last paragraph, otherwise it can move to the next page alone.
+    assert re.search(r"\S\\qedhere\{\}\n\n\\end\{nbproof\}", out1)
     order = [
         out1.index(mark)
         for mark in ("\\nbhead{Теорема~1.3", "\\tag{1.4}", "\\nbhead{Замечание~1.5", "\\nbfigcaption{1.6}")

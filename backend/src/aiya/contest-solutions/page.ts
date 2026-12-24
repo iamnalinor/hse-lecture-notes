@@ -1,11 +1,13 @@
 import { parse, type DefaultTreeAdapterTypes as Tree } from "parse5";
 
+// The Worker accepts exactly the homework ids the web app renders, so they share the check.
+/* eslint-disable import-x/no-relative-packages -- see above */
 import {
   normalizeHomeworkStudentName,
   readHomeworkProblems,
   readHomeworkStatus,
 } from "../../../../web/src/domain/contest-solutions/homework-row";
-
+/* eslint-enable import-x/no-relative-packages -- back to the default */
 import {
   type Group,
   isHomeworkId,
@@ -104,7 +106,7 @@ function rowData(row: Tree.Element): [string, Problems] {
     (cell) => (cell.tagName === "td" ? content(cell) : null),
     (cell) => cell.tagName === "td" && attr(cell, "class") === "dot",
   );
-  check(problems !== null && problems.every(({ number }) => isHomeworkId(number)));
+  check(problems?.every(({ number }) => isHomeworkId(number)) === true);
   return [name, Object.fromEntries(problems.map(({ number, marker }) => [number, status(marker)]))];
 }
 

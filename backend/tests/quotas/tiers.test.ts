@@ -1,15 +1,18 @@
 import { afterAll, beforeAll, expect, setSystemTime, test } from "bun:test";
+
+import type { Env } from "../../src/types";
+
+import { verifyCaptchaAllowance } from "../../src/allowance/captcha";
 import { handleAllowance } from "../../src/allowance/route";
 import { verifyActiveSession } from "../../src/auth/session";
-import { verifyCaptchaAllowance } from "../../src/allowance/captcha";
 import { resolveChatIdentity } from "../../src/chat/identity";
 import { mintBrowserToken, signHs256Jwt } from "../../src/crypto";
-import type { Env } from "../../src/types";
 import { TrackedD1 } from "../../src/db";
 import { admitRunAtomic } from "../../src/quotas/admit";
 import { evaluateQuotasAndBudgets } from "../../src/quotas/evaluate";
-import { finalizeRunAtomic } from "../../src/quotas/finalize";
+import { didFinalizeRunAtomically } from "../../src/quotas/finalize";
 import { loadPolicy } from "../../src/quotas/policy";
+import { answering } from "../support/async";
 import { SqliteD1Shim } from "../support/d1";
 import { fakeRateLimits } from "../support/rate-limit";
 
@@ -89,10 +92,12 @@ test("extended has independent configurable high and low allowances", async () =
       docId: "",
       nowMs: now + i * 2000,
     });
-    if (result.kind !== "admitted") throw new Error(`Unexpected ${result.kind}`);
+    if (result.kind !== "admitted") {
+      throw new Error(`Unexpected ${result.kind}`);
+    }
     expect(result.bucket).toBe(i < 2 ? "high" : "low");
     expect(result.degraded.active).toBe(i >= 2);
-    await finalizeRunAtomic(db, {
+    await didFinalizeRunAtomically(db, {
       runId: result.runId,
       nowMs: now + i * 2000 + 1,
       finalStatus: "done",
@@ -102,7 +107,7 @@ test("extended has independent configurable high and low allowances", async () =
       contentTex: "Answer",
     });
   }
-  const blocked = await evaluateQuotasAndBudgets(db, policy, axes, now + 12000);
+  const blocked = await evaluateQuotasAndBudgets(db, policy, axes, now + 12_000);
   expect(blocked.allowed).toBe(false);
   expect(blocked.block?.code).toBe("tier_quota_exceeded");
   expect(shim.sqlite.query("SELECT DISTINCT tier FROM usage_runs").all()).toEqual([
@@ -111,6 +116,7 @@ test("extended has independent configurable high and low allowances", async () =
 });
 
 test("manual tier changes apply to an existing session and allowance on their next request", async () => {
+  await Promise.resolve();
   const shim = new SqliteD1Shim();
   const db = new TrackedD1(shim.asD1());
   const browser = await mintBrowserToken(secret);
@@ -118,15 +124,15 @@ test("manual tier changes apply to an existing session and allowance on their ne
     ...sessionClaims,
     browserId: browser.browserId,
   });
-  const issueAllowance = () =>
-    handleAllowance(
+  const issueAllowance = async () =>
+    await handleAllowance(
       {
         body: { sessionToken, browserToken: browser.browserToken, turnstileToken: "ok" },
         db,
         env,
         request: new Request("https://test.invalid"),
       },
-      { nowMs: now, turnstileVerifier: async () => ({ ok: true }) },
+      { nowMs: now, turnstileVerifier: answering(() => ({ ok: true })) },
     );
   const firstAllowance = await issueAllowance();
   expect(firstAllowance.body.tier).toBe("default");
@@ -139,11 +145,12 @@ test("manual tier changes apply to an existing session and allowance on their ne
   }
   expect(allowance).toEqual({ browserId: browser.browserId, fingerprint: "" });
   for (const tier of ["student", "extended", "default"] as const) {
-    shim.sqlite.exec("DELETE FROM telegram_account_tiers");
-    if (tier !== "default")
+    shim.sqlite.run("DELETE FROM telegram_account_tiers");
+    if (tier !== "default") {
       shim.sqlite
         .query("INSERT INTO telegram_account_tiers(telegram_id,tier,added_at) VALUES (42,?,?)")
         .run(tier, now);
+    }
     expect((await issueAllowance()).body.tier).toBe(tier);
     // The same allowance and session: the tier is read from the database when the chat asks.
     expect(await resolveChatIdentity({ env, db, allowance, sessionToken })).toEqual({
@@ -188,8 +195,10 @@ test("a guest over the limit is told when the window really drops below it, not 
       docId: "",
       nowMs: at,
     });
-    if (result.kind !== "admitted") throw new Error(`Unexpected ${result.kind}`);
-    await finalizeRunAtomic(db, {
+    if (result.kind !== "admitted") {
+      throw new Error(`Unexpected ${result.kind}`);
+    }
+    await didFinalizeRunAtomically(db, {
       runId: result.runId,
       nowMs: at + 1,
       finalStatus: "done",
@@ -238,8 +247,8 @@ test("serves a configured priority bucket only to eligible accounts and then use
     ipAddress: "ip",
     fingerprint: "fp",
   };
-  const request = (clientRequestId: string) =>
-    admitRunAtomic(db, policy, {
+  const request = async (clientRequestId: string) =>
+    await admitRunAtomic(db, policy, {
       env: {},
       axes,
       clientRequestId,
@@ -265,8 +274,10 @@ test("serves a configured priority bucket only to eligible accounts and then use
     bucket: "premium",
     route: { model: "example-model", effort: "medium", outputMicrosPer1M: 10_000_000 },
   });
-  if (first.kind !== "admitted") throw new Error("Expected priority admission");
-  await finalizeRunAtomic(db, {
+  if (first.kind !== "admitted") {
+    throw new Error("Expected priority admission");
+  }
+  await didFinalizeRunAtomically(db, {
     runId: first.runId,
     nowMs: now + 1,
     finalStatus: "stopped",

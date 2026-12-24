@@ -5,6 +5,9 @@ reaches the chat as soon as Pages deploys it: no D1 or Vectorize sync.
 */
 import type { ChatStep, CodexFunctionTool } from "../../types";
 
+import { isNonEmpty } from "../../text";
+import { textArg } from "./args";
+
 export const BANK_DATA_URL = "https://hse.nalinor.dev/data/";
 /** The banks that exist: course → prep ids. A new `*-bank.yaml` goes here too. */
 export const BANKS: Readonly<Record<string, readonly string[]>> = {
@@ -15,26 +18,26 @@ export const BANKS: Readonly<Record<string, readonly string[]>> = {
 const MAX_COUNT = 10;
 const DEFAULT_COUNT = 3;
 
-export interface BankQuestion {
+export type BankQuestion = {
   id: string;
   kind: string;
   topic?: string;
   text: string;
   answer?: string;
-  refs?: Array<string | { id: string; doc: string }>;
-}
-export interface TicketPart {
+  refs?: (string | { id: string; doc: string })[];
+};
+export type TicketPart = {
   kind: string;
   title: string;
   count: number;
-}
+};
 /** A ticket item is a part, or `one_of`: alternative lists of parts, of which one is taken. */
 export type TicketItem = TicketPart | { one_of: TicketPart[][] };
-export interface Bank {
+export type Bank = {
   about?: string;
   ticket: TicketItem[];
   questions: BankQuestion[];
-}
+};
 
 const bankList = (): string =>
   Object.entries(BANKS)
@@ -44,10 +47,7 @@ const bankList = (): string =>
 export const SAMPLE_PROBLEMS_TOOL: CodexFunctionTool = {
   type: "function",
   name: "sample_problems",
-  description:
-    "Случайные задачи из банка генератора вариантов к КР, коллоквиуму или экзамену (тот же банк, что в «Генераторе вариантов» на странице подготовки). Для «проверь меня», тренировки и пробного варианта. Возвращает условия (LaTeX), ответ или ключевой шаг (answer) и ссылки на разборы (передай строку из refs в read_block как id). mode=variant без kind — по задаче на каждый номер варианта. Банки: " +
-    bankList() +
-    ".",
+  description: `Случайные задачи из банка генератора вариантов к КР, коллоквиуму или экзамену (тот же банк, что в «Генераторе вариантов» на странице подготовки). Для «проверь меня», тренировки и пробного варианта. Возвращает условия (LaTeX), ответ или ключевой шаг (answer) и ссылки на разборы (передай строку из refs в read_block как id). mode=variant без kind — по задаче на каждый номер варианта. Банки: ${bankList()}.`,
   parameters: {
     type: "object",
     properties: {
@@ -84,22 +84,27 @@ export const SAMPLE_PROBLEMS_TOOL: CodexFunctionTool = {
 export function bankHtmlToTex(html: string): string {
   return (
     html
-      .replace(
+      .replaceAll(
         /<span\s+class="math display">([\s\S]*?)<\/span>/g,
         (_m, tex: string) => `$$${tex}$$`,
       )
-      .replace(/<span\s+class="math inline">([\s\S]*?)<\/span>/g, (_m, tex: string) => `$${tex}$`)
-      .replace(/<\/p>\s*<p>/g, "\n\n")
-      .replace(/<li>/g, "\n- ")
-      .replace(/<[^>]+>/g, "")
-      .replace(/&lt;/g, "<")
-      .replace(/&gt;/g, ">")
-      .replace(/&quot;/g, '"')
-      .replace(/&#39;/g, "'")
-      .replace(/&amp;/g, "&")
+      .replaceAll(
+        /<span\s+class="math inline">([\s\S]*?)<\/span>/g,
+        (_m, tex: string) => `$${tex}$`,
+      )
+      .replaceAll(/<\/p>\s*<p>/g, "\n\n")
+      .replaceAll("<li>", "\n- ")
+      // eslint-disable-next-line sonarjs/super-linear-regex -- problem bank HTML is our own build output
+      .replaceAll(/<[^>]+>/g, "")
+      .replaceAll("&lt;", "<")
+      .replaceAll("&gt;", ">")
+      .replaceAll("&quot;", '"')
+      .replaceAll("&#39;", "'")
+      .replaceAll("&amp;", "&")
       .split("\n\n")
       // Pandoc wraps lines inside a paragraph; list items keep their own lines.
-      .map((para) => para.replace(/[ \t]*\n(?!- )[ \t]*/g, " "))
+      // eslint-disable-next-line sonarjs/super-linear-regex -- problem bank HTML is our own build output
+      .map((para) => para.replaceAll(/[ \t]*\n(?!- )[ \t]*/g, " "))
       .join("\n\n")
       .trim()
   );
@@ -109,11 +114,11 @@ export function bankHtmlToTex(html: string): string {
 function shuffled<T>(items: readonly T[], random: () => number): T[] {
   return items
     .map((item) => ({ item, key: random() }))
-    .sort((a, b) => a.key - b.key)
+    .toSorted((a, b) => a.key - b.key)
     .map(({ item }) => item);
 }
 
-export interface SampleArgs {
+export type SampleArgs = {
   course: string;
   prepId: string;
   mode: "random" | "variant";
@@ -121,12 +126,12 @@ export interface SampleArgs {
   topic?: string;
   count: number;
   exclude: ReadonlySet<string>;
-}
+};
 
 export function parseSampleArgs(args: Record<string, unknown>): SampleArgs | { error: string } {
-  const course = String(args.course ?? "").trim();
-  const prepId = String(args.prep_id ?? "").trim();
-  if (!BANKS[course]?.includes(prepId)) {
+  const course = textArg(args, "course").trim();
+  const prepId = textArg(args, "prep_id").trim();
+  if (BANKS[course]?.includes(prepId) !== true) {
     return { error: `Unknown problem bank ${course}/${prepId}. Available banks: ${bankList()}` };
   }
   const rawCount = Number(args.count ?? DEFAULT_COUNT);
@@ -134,7 +139,7 @@ export function parseSampleArgs(args: Record<string, unknown>): SampleArgs | { e
     ? Math.min(MAX_COUNT, Math.max(1, Math.round(rawCount)))
     : DEFAULT_COUNT;
   const text = (key: string): string | undefined =>
-    typeof args[key] === "string" && args[key] !== "" ? String(args[key]) : undefined;
+    typeof args[key] === "string" && args[key] !== "" ? args[key] : undefined;
   const exclude = new Set(Array.isArray(args.exclude_ids) ? args.exclude_ids.map(String) : []);
   return {
     course,
@@ -148,10 +153,24 @@ export function parseSampleArgs(args: Record<string, unknown>): SampleArgs | { e
 }
 
 /** Picks problems; pure, so tests pass their own `random`. */
-export function sampleFromBank(bank: Bank, a: SampleArgs, random: () => number = Math.random) {
+export type BankSample =
+  | {
+      about: string | undefined;
+      left_after_filters: number;
+      problems: Record<string, unknown>[];
+      page: string;
+      note: string;
+    }
+  | { error: string; kinds: { kind: string; title: string }[]; problems?: never };
+
+export function sampleFromBank(
+  bank: Bank,
+  a: SampleArgs,
+  random: () => number = Math.random,
+): BankSample {
   const allParts = bank.ticket.flatMap((t) => ("one_of" in t ? t.one_of.flat() : [t]));
   const kinds = allParts.map((t) => ({ kind: t.kind, title: t.title }));
-  if (a.kind !== undefined && !kinds.some((k) => k.kind === a.kind)) {
+  if (a.kind !== undefined && kinds.every((k) => k.kind !== a.kind)) {
     return { error: `Unknown problem type: ${a.kind}`, kinds };
   }
   const pool = bank.questions.filter(
@@ -178,7 +197,9 @@ export function sampleFromBank(bank: Bank, a: SampleArgs, random: () => number =
       : shuffled(pool, random).slice(0, a.count);
   const titles = new Map(allParts.map((t) => [t.kind, t.title]));
   const sourceLink = (ref: NonNullable<BankQuestion["refs"]>[number]): string => {
-    if (typeof ref === "string") return ref.startsWith("block:") ? ref : `/${a.course}#${ref}`;
+    if (typeof ref === "string") {
+      return ref.startsWith("block:") ? ref : `/${a.course}#${ref}`;
+    }
     return `/${a.course}/${ref.doc}#${ref.id}`;
   };
   return {
@@ -190,8 +211,9 @@ export function sampleFromBank(bank: Bank, a: SampleArgs, random: () => number =
       kind_title: titles.get(q.kind),
       topic: q.topic,
       text: bankHtmlToTex(q.text),
-      ...(q.answer === undefined ? {} : { answer: bankHtmlToTex(q.answer) }),
-      ...(q.refs === undefined || q.refs.length === 0 ? {} : { refs: q.refs.map(sourceLink) }),
+      ...(q.answer !== undefined && { answer: bankHtmlToTex(q.answer) }),
+      ...(q.refs !== undefined &&
+        q.refs.length > 0 && { refs: q.refs.map((ref) => sourceLink(ref)) }),
     })),
     page: `/${a.course}/${a.prepId}`,
     note: "Дай студенту решить сам: answer и refs не показывай до его попытки, потом сверь и разбери.",
@@ -212,7 +234,9 @@ const PREP_GENITIVE: Readonly<Record<string, string>> = {
 export function bankTitle(course: string, prepId: string): string {
   const match = /^([a-z]+)(\d*)$/.exec(prepId);
   const kind = match === null ? undefined : PREP_GENITIVE[match[1] ?? ""];
-  const prep = kind === undefined ? prepId : `${kind}${match?.[2] ? ` ${match[2]}` : ""}`;
+  const number = match?.[2];
+  const suffix = isNonEmpty(number) ? ` ${number}` : "";
+  const prep = kind === undefined ? prepId : `${kind}${suffix}`;
   const subject = COURSE_DATIVE[course];
   return subject === undefined ? prep : `${prep} по ${subject}`;
 }
@@ -232,9 +256,11 @@ export async function runSampleProblems(
   try {
     const res = await fetcher(`${BANK_DATA_URL}${parsed.course}/${parsed.prepId}/bank.json`, {
       cf: { cacheTtl: 300, cacheEverything: true },
-    } as RequestInit);
-    if (!res.ok) throw new Error(`HTTP ${String(res.status)}`);
-    const bank = (await res.json()) as Bank;
+    });
+    if (!res.ok) {
+      throw new Error(`HTTP ${String(res.status)}`);
+    }
+    const bank: Bank = await res.json();
     const sample = sampleFromBank(bank, parsed);
     return {
       output: JSON.stringify(sample),
@@ -242,7 +268,7 @@ export async function runSampleProblems(
         kind: "sample",
         target,
         state: "done",
-        ...(sample.problems === undefined ? {} : { count: sample.problems.length }),
+        ...(sample.problems !== undefined && { count: sample.problems.length }),
       },
     };
   } catch (error) {

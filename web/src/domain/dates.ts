@@ -6,8 +6,23 @@ export const shortDate = (iso: string): string => {
   return match === null ? iso : `${match[2] ?? ""}.${match[1] ?? ""}`;
 };
 
-const MONTHS = ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
+/** Genitive, as in a date: «23 октября». */
+export const MONTHS: readonly string[] = [
+  "января",
+  "февраля",
+  "марта",
+  "апреля",
+  "мая",
+  "июня",
+  "июля",
+  "августа",
+  "сентября",
+  "октября",
+  "ноября",
+  "декабря",
+];
 
+/** `2026-10-23` → `23 октября` */
 export const dayMonth = (iso: string): string => {
   const match = ISO_DATE.exec(iso);
   const month = MONTHS[Number(match?.[1]) - 1];

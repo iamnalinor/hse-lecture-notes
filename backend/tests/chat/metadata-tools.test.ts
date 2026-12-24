@@ -1,10 +1,12 @@
 import { expect, test } from "bun:test";
+
 import {
   buildMetadataTools,
   matchStudentCase,
-  parseTopicArguments,
   parseSuggestionArguments,
+  parseTopicArguments,
 } from "../../src/chat/metadata-tools";
+
 test("separate strict metadata tools each have one required string", () => {
   const tools = buildMetadataTools();
   expect(tools.map((t) => t.name)).toEqual(["set_topic", "suggest_reply"]);
@@ -17,8 +19,9 @@ test("separate strict metadata tools each have one required string", () => {
   expect(() => parseTopicArguments('{"title":null}')).toThrow();
   expect(() => parseTopicArguments('{"title":""}')).toThrow();
   expect(parseSuggestionArguments('{"suggestion":"А как по алгебре?"}')).toBe("А как по алгебре?");
-  for (const suggestion of ["x".repeat(81), "**Дальше**", "$x$", "два\nтри"])
+  for (const suggestion of ["x".repeat(81), "**Дальше**", "$x$", "два\nтри"]) {
     expect(() => parseSuggestionArguments(JSON.stringify({ suggestion }))).toThrow();
+  }
 });
 
 test("a suggestion follows the case of the student's first letter", () => {

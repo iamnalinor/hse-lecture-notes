@@ -1,56 +1,60 @@
 import { expect, spyOn, test } from "bun:test";
-import { AgentToolRunner } from "../../src/chat/tools/runner";
-import { executeAgentRun } from "../../src/chat/agent-loop";
-import { TrackedD1 } from "../../src/db";
-import { admitRunAtomic } from "../../src/quotas/admit";
-import defaults from "../../policy.json";
-import { SqliteD1Shim } from "../support/d1";
-import { TURN_TOOLS } from "../../src/chat/agent/tool-calls";
+
 import type {
+  ChatStreamFrame,
   CodexInputItem,
   Env,
   LlmRoundRequest,
   LlmRoundResult,
-  ChatStreamFrame,
   ServicePolicy,
 } from "../../src/types";
+
+import defaults from "../../policy.json";
+import { executeAgentRun } from "../../src/chat/agent-loop";
+import { TURN_TOOLS } from "../../src/chat/agent/tool-calls";
+import { AgentToolRunner } from "../../src/chat/tools/runner";
+import { TrackedD1 } from "../../src/db";
+import { defined } from "../../src/defined";
+import { admitRunAtomic } from "../../src/quotas/admit";
+import { isNonEmpty } from "../../src/text";
+import { SqliteD1Shim } from "../support/d1";
+
 const topic = (title = "Тема") => ({
-  callId: "t" + Math.random(),
+  callId: `t${crypto.randomUUID()}`,
   name: "set_topic",
   arguments: JSON.stringify({ title }),
 });
 const suggest = (suggestion = "Объясни подробнее") => ({
-  callId: "s" + Math.random(),
+  callId: `s${crypto.randomUUID()}`,
   name: "suggest_reply",
   arguments: JSON.stringify({ suggestion }),
 });
 const round = (
   text: string,
   calls: LlmRoundResult["functionCalls"] = [],
-  completed = true,
+  isCompleted = true,
 ): LlmRoundResult => ({
-  completed,
-  status: completed ? "completed" : "incomplete",
+  completed: isCompleted,
+  status: isCompleted ? "completed" : "incomplete",
   text,
   truncated: false,
   outputItems: [
-    ...(text
-      ? [
+    ...(text === ""
+      ? []
+      : [
           {
             type: "message",
             role: "assistant",
             content: [{ type: "output_text", text }],
           } as CodexInputItem,
-        ]
-      : []),
+        ]),
     ...calls.map(
-      (c) =>
-        ({
-          type: "function_call",
-          call_id: c.callId,
-          name: c.name,
-          arguments: c.arguments,
-        }) as CodexInputItem,
+      (c): CodexInputItem => ({
+        type: "function_call",
+        call_id: c.callId,
+        name: c.name,
+        arguments: c.arguments,
+      }),
     ),
   ],
   functionCalls: calls,
@@ -64,7 +68,7 @@ async function fixture(
   maxRunDurationMs = defaults.maxRunDurationMs,
   options: {
     stop?: AbortController;
-    routes?: ServicePolicy["routes"];
+    routes?: NonNullable<ServicePolicy["routes"]>;
     question?: string;
     generationDeadlineMs?: number;
   } = {},
@@ -91,8 +95,12 @@ async function fixture(
     questionText: options.question ?? "Вопрос",
     quote: null,
   });
-  if (admit.kind !== "admitted") throw Error(admit.kind);
-  if (hasTitle) shim.sqlite.query("UPDATE chat_threads SET generated_title='Existing'").run();
+  if (admit.kind !== "admitted") {
+    throw new Error(admit.kind);
+  }
+  if (hasTitle) {
+    shim.sqlite.query("UPDATE chat_threads SET generated_title='Existing'").run();
+  }
   const frames: ChatStreamFrame[] = [],
     requests: LlmRoundRequest[] = [];
   await executeAgentRun({
@@ -100,10 +108,15 @@ async function fixture(
     db,
     provider: {
       async runRound(req) {
+        await Promise.resolve();
         requests.push(req);
         const r = rounds.shift();
-        if (!r) throw Error("unexpected extra request");
-        if (r.text) req.onDelta(r.text);
+        if (r === undefined) {
+          throw new Error("unexpected extra request");
+        }
+        if (isNonEmpty(r.text)) {
+          req.onDelta(r.text);
+        }
         return r;
       },
     },
@@ -126,7 +139,9 @@ async function fixture(
     quote: null,
     signal: options.stop?.signal ?? new AbortController().signal,
     isStoppedByUser: () => Boolean(options.stop?.signal.aborted),
-    sendFrame: (f) => frames.push(f),
+    sendFrame: (f) => {
+      frames.push(f);
+    },
   });
   const message = shim.sqlite
     .query("SELECT status,content_tex,suggestion FROM chat_messages WHERE role='assistant'")
@@ -145,10 +160,15 @@ test("a run that starts after its generation deadline never calls the model", as
   });
 });
 
-const read = (course = "algebra") => ({
-  callId: "read" + Math.random(),
+const readAs = (callId: string) => ({
+  callId,
   name: "read_document",
-  arguments: JSON.stringify({ course }),
+  arguments: '{"course":"algebra"}',
+});
+const read = () => ({
+  callId: `read${crypto.randomUUID()}`,
+  name: "read_document",
+  arguments: JSON.stringify({ course: "algebra" }),
 });
 test("the topic comes with the first round's other calls, with no round of its own", async () => {
   const r = await fixture([round("", [topic(), read()]), round("Ответ")]);
@@ -202,7 +222,7 @@ test("topic change is immediate even when a later round is incomplete", async ()
 });
 test("parallel reads stay enabled and executed calls never exceed sixteen", async () => {
   const reads = Array.from({ length: 18 }, (_, n) => ({
-    callId: "r" + n,
+    callId: `r${n}`,
     name: "read_document",
     arguments: '{"course":"math"}',
   }));
@@ -242,46 +262,37 @@ test("unknown calls are hidden, not executed, and keep the answer incomplete", a
 });
 
 test("truncated and exhausted tool outputs remain text and do not crash the run", async () => {
-  const read = (callId: string) => ({
-    callId,
-    name: "read_document",
-    arguments: '{"course":"algebra"}',
-  });
   const r = await fixture(
-    [round("", [read("r1"), read("r2")]), round("Ответ по материалам")],
+    [round("", [readAs("r1"), readAs("r2")]), round("Ответ по материалам")],
     6,
     true,
     20,
   );
   expect(r.message).toMatchObject({ status: "done" });
-  const outputs = r.requests[1]!.input.filter((i) => i.type === "function_call_output");
+  const outputs = defined(r.requests[1]).input.filter((i) => i.type === "function_call_output");
   expect(outputs).toHaveLength(2);
-  expect(outputs[0]!.output).toContain("truncated");
-  expect(outputs[1]!.output).toContain("tool_output_limit");
+  expect(defined(outputs[0]).output).toContain("truncated");
+  expect(defined(outputs[1]).output).toContain("tool_output_limit");
 });
 
 test("oversized optional suggestion is discarded while preserving a complete answer", async () => {
-  const r = await fixture([round("Ответ", [suggest("x".repeat(5000))])], 6, true);
+  const oversized = suggest("x".repeat(5000));
+  const r = await fixture([round("Ответ", [oversized])], 6, true);
   expect(r.message).toMatchObject({ status: "done", suggestion: null, content_tex: "Ответ" });
   expect(r.requests).toHaveLength(1);
 });
 
 test("exhausted material output forces the next answer and stays out of public steps", async () => {
-  const read = (callId: string) => ({
-    callId,
-    name: "read_document",
-    arguments: '{"course":"algebra"}',
-  });
   const r = await fixture(
-    [round("", [read("b1"), read("b2")]), round("Ответ по найденному")],
+    [round("", [readAs("b1"), readAs("b2")]), round("Ответ по найденному")],
     8,
     true,
     20,
   );
   expect(r.requests[1]?.toolChoice).toBe("none");
   expect(r.message).toMatchObject({ status: "done", content_tex: "Ответ по найденному" });
-  const outputs = r.requests[1]!.input.filter((i) => i.type === "function_call_output");
-  expect(outputs[1]!.output).toContain("tool_output_limit");
+  const outputs = defined(r.requests[1]).input.filter((i) => i.type === "function_call_output");
+  expect(defined(outputs[1]).output).toContain("tool_output_limit");
   expect(JSON.stringify(r.frames)).not.toContain("Лимит инструментов");
   const stored = r.shim.sqlite
     .query("SELECT steps_json FROM chat_messages WHERE role='assistant'")
@@ -290,14 +301,16 @@ test("exhausted material output forces the next answer and stays out of public s
 });
 
 const lastOutputs = (r: Fixture, n: number) =>
-  r.requests[n]!.input.filter((i) => i.type === "function_call_output").map((i) => i.output);
+  defined(r.requests[n])
+    .input.filter((i) => i.type === "function_call_output")
+    .map((i) => i.output);
 
 test("a suggestion from a research round is kept when the answer brings none", async () => {
   const suggestion = "Помоги составить план подготовки";
   const r = await fixture([round("", [read(), suggest(suggestion)]), round("Ответ")], 6, true);
   expect(r.message).toMatchObject({ status: "done", content_tex: "Ответ", suggestion });
   expect(r.frames.at(-1)).toMatchObject({ type: "done", text: "Ответ", suggestion });
-  expect(lastOutputs(r, 1).join()).toContain('"ok":true');
+  expect(lastOutputs(r, 1).join(",")).toContain('"ok":true');
 });
 
 test("the last valid suggestion of the turn wins", async () => {
@@ -362,12 +375,14 @@ test("an early suggestion never leaks into an incomplete turn", async () => {
 });
 
 test("a hung tool settles once at the deadline or on explicit stop and ignores late results", async () => {
-  for (const manual of [false, true]) {
+  for (const isManual of [false, true]) {
     const stop = new AbortController();
     const late = Promise.withResolvers<Awaited<ReturnType<AgentToolRunner["execute"]>>>();
-    const tool = spyOn(AgentToolRunner.prototype, "execute").mockImplementation(() => {
-      if (manual) stop.abort("user_stop");
-      return late.promise;
+    const tool = spyOn(AgentToolRunner.prototype, "execute").mockImplementation(async () => {
+      if (isManual) {
+        stop.abort("user_stop");
+      }
+      return await late.promise;
     });
     try {
       const state = await fixture(
@@ -379,7 +394,7 @@ test("a hung tool settles once at the deadline or on explicit stop and ignores l
         { stop },
       );
       expect(state.message).toMatchObject({
-        status: manual ? "stopped" : "incomplete",
+        status: isManual ? "stopped" : "incomplete",
         content_tex: "Часть ответа",
       });
       const done = state.frames.filter((f) => f.type === "done");
@@ -402,17 +417,19 @@ type Fixture = Awaited<ReturnType<typeof fixture>>;
 const storedReplay = (r: Fixture) =>
   r.shim.sqlite
     .query("SELECT agent_items_json AS json FROM chat_messages WHERE role='assistant'")
-    .get() as { json: string | null };
+    .get() as { json: null | string };
 const finalizedRun = (r: Fixture) =>
   r.shim.sqlite.query("SELECT status, reserved_cost_micros FROM usage_runs").get();
 
 test("a normal answer keeps the continuation context", async () => {
   const r = await fixture([round("Ответ")], 6, true);
-  expect(JSON.parse(storedReplay(r).json!)).toMatchObject({ complete: true });
+  const replay = defined(storedReplay(r).json);
+  expect(JSON.parse(replay)).toMatchObject({ complete: true });
   expect(finalizedRun(r)).toEqual({ status: "done", reserved_cost_micros: 0 });
 });
 
 test.each([
+  // eslint-disable-next-line unicorn/text-encoding-identifier-case -- a label of the test case, not an encoding name
   ["ASCII", "a", 1_000_001],
   // 600k characters stay below the cap as a string length but are 1.2 MB as UTF-8.
   ["Cyrillic", "ж", 600_000],

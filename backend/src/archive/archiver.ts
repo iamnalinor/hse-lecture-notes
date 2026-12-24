@@ -1,12 +1,12 @@
-import type { ArchiveStoragePort } from "./storage";
-import type { ArchiveBatchStats } from "./types";
 import type { TrackedD1 } from "../db";
 import type { ServicePolicy } from "../types";
+import type { ArchiveStoragePort } from "./storage";
+import type { ArchiveBatchStats } from "./types";
 
-import { countOrphans, countThreads } from "./repo";
-import { clearReplay, countReplay } from "./replay";
-import { archiveThreads } from "./threads";
 import { logEvent } from "../logger";
+import { clearReplay, countReplay } from "./replay";
+import { countOrphans, countThreads } from "./repo";
+import { archiveThreads } from "./threads";
 
 export { type ArchiveStoragePort, r2ToArchiveStorage } from "./storage";
 export type { ArchiveBatchStats } from "./types";
@@ -34,7 +34,7 @@ function isValidPolicy(policy: ArchivePolicy) {
 export async function runArchiveBatch(
   db: TrackedD1,
   storage: ArchiveStoragePort | null,
-  policy?: ArchivePolicy,
+  policy?: ArchivePolicy | null,
   now = Date.now(),
   reserveBatch: () => number = () => 1,
 ): Promise<ArchiveBatchStats> {
@@ -57,7 +57,7 @@ export async function runArchiveBatch(
     logEvent("warn", "archive_skipped_no_bucket");
     return stats;
   }
-  if (policy == null || !isValidPolicy(policy)) {
+  if (policy === undefined || policy === null || !isValidPolicy(policy)) {
     logEvent("warn", "archive_invalid_policy");
     return stats;
   }

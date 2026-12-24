@@ -1,3 +1,4 @@
+import { defined } from "../defined";
 import { LlmUpstreamError } from "../llm/responses-stream";
 
 /** What a client may see about a failure: a stable code, a Russian explanation and a short safe detail. */
@@ -24,7 +25,14 @@ export const RATE_LIMITED_MESSAGE = "Слишком много запросов 
 
 const text = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 /** Cloudflare's own storage messages hold no user data; cut them short all the same. */
-const short = (s: string): string => s.replace(/\s+/gu, " ").trim().slice(0, 200);
+const short = (s: string): string => s.replaceAll(/\s+/gu, " ").trim().slice(0, 200);
+
+function upstreamCode(providerCode: string): string {
+  if (providerCode.endsWith("_insufficient_quota")) {
+    return "upstream_quota_exhausted";
+  }
+  return providerCode.endsWith("_rate_limited") ? "upstream_rate_limited" : "upstream_error";
+}
 
 /**
 Maps an exception to a public error. Platform failures (D1 limits, Vectorize, the model's HTTP status)
@@ -32,11 +40,11 @@ are named with their own detail; anything unknown stays a generic 500 with only 
 */
 export function classifyError(err: unknown): PublicError {
   const message = text(err);
-  if (/exceeded D1'?s? .*limit|daily row (read|write) limit/iu.test(message)) {
+  if (/exceeded D1'?s? .*limit|daily row (?:read|write) limit/iu.test(message)) {
     return {
       status: 503,
       code: "storage_quota_exceeded",
-      message: PUBLIC_ERROR_MESSAGES.storage_quota_exceeded!,
+      message: defined(PUBLIC_ERROR_MESSAGES.storage_quota_exceeded),
       detail: short(message),
     };
   }
@@ -44,7 +52,7 @@ export function classifyError(err: unknown): PublicError {
     return {
       status: 503,
       code: "storage_unavailable",
-      message: PUBLIC_ERROR_MESSAGES.storage_unavailable!,
+      message: defined(PUBLIC_ERROR_MESSAGES.storage_unavailable),
       detail: short(message),
     };
   }
@@ -55,27 +63,23 @@ export function classifyError(err: unknown): PublicError {
     return {
       status: 503,
       code: "search_unavailable",
-      message: PUBLIC_ERROR_MESSAGES.search_unavailable!,
+      message: defined(PUBLIC_ERROR_MESSAGES.search_unavailable),
       detail: short(message),
     };
   }
   if (err instanceof LlmUpstreamError) {
-    const code = err.code.endsWith("_insufficient_quota")
-      ? "upstream_quota_exhausted"
-      : err.code.endsWith("_rate_limited")
-        ? "upstream_rate_limited"
-        : "upstream_error";
+    const code = upstreamCode(err.code);
     return {
       status: 502,
       code,
-      message: PUBLIC_ERROR_MESSAGES[code]!,
+      message: defined(PUBLIC_ERROR_MESSAGES[code]),
       detail: `HTTP ${err.status} ${err.code}`.trim(),
     };
   }
   return {
     status: 500,
     code: "internal_error",
-    message: PUBLIC_ERROR_MESSAGES.internal_error!,
+    message: defined(PUBLIC_ERROR_MESSAGES.internal_error),
     detail: err instanceof Error ? err.name : typeof err,
   };
 }

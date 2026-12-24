@@ -1,8 +1,11 @@
-import { type BlockRefRow, findBlockIdByAnchor, readBlockWithRefs } from "../../course-repo";
 import type { CodexFunctionTool } from "../../types";
+import type { ToolArgs, ToolExecutionContext, ToolResult } from "./types";
+
+import { type BlockRefRow, findBlockIdByAnchor, readBlockWithRefs } from "../../course-repo";
+import { isNonEmpty } from "../../text";
+import { textArg } from "./args";
 import { ownTitle, readableLabel } from "./block-label";
 import { classifyChronology } from "./chronology";
-import type { ToolArgs, ToolExecutionContext, ToolResult } from "./types";
 
 export const READ_BLOCK_TOOL: CodexFunctionTool = {
   type: "function",
@@ -30,19 +33,22 @@ export const READ_BLOCK_TOOL: CodexFunctionTool = {
 function refEntry(r: BlockRefRow) {
   const kind = r.block_kind ?? "";
   const ref =
-    r.course && r.doc_id && r.anchor_id ? `/${r.course}/${r.doc_id}#${r.anchor_id}` : r.id;
+    isNonEmpty(r.course) && isNonEmpty(r.doc_id) && isNonEmpty(r.anchor_id)
+      ? `/${r.course}/${r.doc_id}#${r.anchor_id}`
+      : r.id;
   return {
     ref,
     block_kind: kind,
-    ...(r.title === null
-      ? {}
-      : ownTitle({ block_kind: kind, doc_id: r.doc_id ?? "", title: r.title })),
+    ...(r.title !== null && ownTitle({ block_kind: kind, doc_id: r.doc_id ?? "", title: r.title })),
   };
 }
 
 /** An id that is not already `block:...` may be an anchor label or a `/course/doc#anchor` link. */
 async function resolveBlockId(ctx: ToolExecutionContext, id: string): Promise<string> {
-  if (id.startsWith("block:")) return id;
+  if (id.startsWith("block:")) {
+    return id;
+  }
+  // eslint-disable-next-line security/detect-unsafe-regex -- the groups are separated by literal characters, so matching is linear
   const source = /^\/((?:extra\/)?[^/#]+)(?:\/([^/#]+))?#(.+)$/u.exec(id);
   const course = source?.[1] ?? ctx.currentCourse;
   const doc = source?.[2] ?? null;
@@ -71,7 +77,7 @@ function fitText(makeJson: (value: string) => string, text: string, budget: numb
       hi = mid - 1;
     }
   }
-  return lo > 0 ? makeJson(`${text.slice(0, lo).trimEnd()}…`) : makeJson("");
+  return makeJson(lo > 0 ? `${text.slice(0, lo).trimEnd()}…` : "");
 }
 
 function fitBlockPayload(
@@ -84,7 +90,7 @@ function fitBlockPayload(
   const full = JSON.stringify({
     ...base,
     statement_tex: statement,
-    ...(proof ? { proof_tex: proof } : {}),
+    ...(isNonEmpty(proof) && { proof_tex: proof }),
   });
   if (full.length <= budget) {
     return full;
@@ -94,7 +100,7 @@ function fitBlockPayload(
     JSON.stringify({
       ...base,
       statement_tex: statementTex,
-      ...(proofTex ? { proof_tex: proofTex } : {}),
+      ...(isNonEmpty(proofTex) && { proof_tex: proofTex }),
       truncated: true,
       how_to_read: hint,
     });
@@ -113,37 +119,37 @@ function fitBlockPayload(
     return fitText(
       (s) => {
         const output = JSON.stringify({ ...identity, statement_tex: s });
-        return output.length <= budget || s !== "" ? output : minimal;
+        return s !== "" || output.length <= budget ? output : minimal;
       },
       statement,
       budget,
     );
   }
 
-  if (proof) {
+  if (isNonEmpty(proof)) {
     const withoutProof = serialize(statement, undefined);
     if (withoutProof.length < budget) {
-      return fitText((p) => serialize(statement, p || undefined), proof, budget);
+      return fitText((p) => serialize(statement, isNonEmpty(p) ? p : undefined), proof, budget);
     }
   }
   return fitText((s) => serialize(s, undefined), statement, budget);
 }
 
 export async function runReadBlock(ctx: ToolExecutionContext, args: ToolArgs): Promise<ToolResult> {
-  const requestedId = String(args.id ?? "").trim();
-  const includeProof = args.include_proof !== false;
-  if (!requestedId) {
+  const requestedId = textArg(args, "id").trim();
+  if (!isNonEmpty(requestedId)) {
     return {
       output: JSON.stringify({ error: "Missing block id" }),
       step: { kind: "read", target: "", state: "error" },
     };
   }
+  const shouldIncludeProof = args.include_proof !== false;
 
   const id = await resolveBlockId(ctx, requestedId);
   ctx.signal?.throwIfAborted();
   const { block, outgoing, incoming, incomingTotal } = await readBlockWithRefs(ctx.db, id);
 
-  if (!block) {
+  if (block === undefined) {
     return {
       output: JSON.stringify({ error: `Block not found: ${id}` }),
       step: { kind: "read", target: id, state: "error" },
@@ -159,17 +165,17 @@ export async function runReadBlock(ctx: ToolExecutionContext, args: ToolArgs): P
     section_id: block.section_id,
     ...ownTitle(block),
     chronology: classifyChronology(ctx, block.course, block.doc_id, block.doc_order),
-    outgoing_refs: outgoing.map(refEntry),
-    incoming_refs: incoming.map(refEntry),
+    outgoing_refs: outgoing.map((ref) => refEntry(ref)),
+    incoming_refs: incoming.map((ref) => refEntry(ref)),
     incoming_total: incomingTotal,
   };
-  const proof = includeProof && block.proof_tex ? block.proof_tex : undefined;
+  const proof = shouldIncludeProof && isNonEmpty(block.proof_tex) ? block.proof_tex : undefined;
   const budget =
     ctx.maxToolOutputChars > OUTPUT_MARGIN
       ? ctx.maxToolOutputChars - OUTPUT_MARGIN
       : ctx.maxToolOutputChars;
   const hint =
-    block.block_kind === "legal_section" && block.section_id
+    block.block_kind === "legal_section" && isNonEmpty(block.section_id)
       ? `Раздел не поместился целиком. Читай пункты раздела через read_document с course="${block.course}", doc_id="${block.doc_id}", section_id="${block.section_id}" или конкретный пункт через read_block.`
       : "Блок не поместился в лимит ответа и был сокращен.";
 

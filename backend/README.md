@@ -183,7 +183,8 @@ Roster sync replaces only student assignments created by roster sync. It preserv
 ## Checks
 
 ```bash
-bun run typecheck
+# Biome, ESLint, tsc and knip; rewrites what it can fix. CI runs `lint:ci`, which only checks.
+bun run lint
 bun test
 # Opt-in real API checks: one short answer and a two-round tool exchange.
 # Uses the key and optional OPENAI_BASE_URL from the ignored root .env.

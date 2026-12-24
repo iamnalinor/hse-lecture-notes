@@ -2,7 +2,7 @@ import type { Env, FetchLike } from "../types";
 
 import { TrackedD1 } from "../db";
 import { logEvent } from "../logger";
-import { sendOwnerAlert } from "./telegram-alerts";
+import { didSendOwnerAlert } from "./telegram-alerts";
 
 // The public frontend verification (`.github/workflows/verify-frontend-deploy.yml`) runs every
 // five minutes: GitHub's own `schedule` fires hours late, so the Worker cron dispatches it.
@@ -151,7 +151,7 @@ async function reportFailure(env: AlertEnv, github: GitHub, history: Runs) {
   }
   const reason =
     latest.conclusion === "timed_out" ? "Истекло время выполнения" : "Ошибка выполнения";
-  await sendOwnerAlert(
+  await didSendOwnerAlert(
     env,
     new TrackedD1(env.DB),
     {
@@ -207,7 +207,7 @@ export async function scheduleVerification(env: AlertEnv, fetcher: FetchLike): P
     const message = safeGitHubError(error, "Dispatch unavailable");
     logEvent("error", "frontend_verify_dispatch", { message });
     try {
-      await sendOwnerAlert(
+      await didSendOwnerAlert(
         env,
         new TrackedD1(env.DB),
         "lastFrontendDispatchErrorAt",
