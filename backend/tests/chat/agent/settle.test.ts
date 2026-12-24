@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
+
 import { applyInterruption } from "../../../src/chat/agent/settle";
-import { createTurnState, type AgentLoopParams } from "../../../src/chat/agent/state";
+import { type AgentLoopParams, createTurnState } from "../../../src/chat/agent/state";
 
 test("an interruption drops the upstream status recorded before it", () => {
   const p = {

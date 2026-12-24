@@ -35,6 +35,6 @@ describe("pricing", () => {
     expect(terraCost).toBe(7_300_000);
 
     // Uncertain cost floor is strictly positive
-    expect(estimateUncertainRoundCostMicros(low, 6000, 300)).toBeGreaterThanOrEqual(1_000);
+    expect(estimateUncertainRoundCostMicros(low, 6000, 300)).toBeGreaterThanOrEqual(1000);
   });
 });

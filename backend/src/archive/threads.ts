@@ -1,11 +1,11 @@
 import type { TrackedD1 } from "../db";
 
 import {
-  beginArchive,
   checkpointVerification,
+  didBeginArchive,
+  didSaveThreadProgress,
   listThreadCandidates,
   readMessagePage,
-  saveThreadProgress,
   type ThreadCandidate,
 } from "./repo";
 import { readRunPage } from "./runs";
@@ -53,22 +53,27 @@ async function verifyChain(
   cursor: Cursor,
 ) {
   const { previousPart, token } = cursor;
-  if (previousPart === null) return "verified";
+  if (previousPart === null) {
+    return "verified";
+  }
   const { id, verify_key: verifyKey } = candidate;
   const snapshot = { id, token, previousPart, verifyKey };
-  let key: string | null = previousPart;
+  let key: null | string = previousPart;
   while (key !== null && stats.partsRechecked < MAX_RECHECKS) {
     const link = await readVerifiedLink(storage, key);
-    stats.partsRechecked++;
+    Object.assign(stats, { partsRechecked: stats.partsRechecked + 1 });
     if (link === undefined) {
-      stats.chainsReset += await checkpointVerification(db, snapshot, null);
+      const reset = await checkpointVerification(db, snapshot, null);
+      Object.assign(stats, { chainsReset: stats.chainsReset + reset });
       return "invalid";
     }
     key = key === previousPart && verifyKey !== null ? verifyKey : link;
   }
-  if (key === null) return "verified";
+  if (key === null) {
+    return "verified";
+  }
   const advanced = await checkpointVerification(db, snapshot, key);
-  stats.verificationPending = advanced > 0;
+  Object.assign(stats, { verificationPending: advanced > 0 });
   return "pending";
 }
 
@@ -80,7 +85,9 @@ async function commitPage(batch: Batch, candidate: ThreadCandidate, cursor: Curs
   }
   if (page.complete && candidate.last_part_key !== null) {
     const state = await verifyChain(batch, candidate, cursor);
-    if (state !== "verified") return state;
+    if (state !== "verified") {
+      return state;
+    }
   }
   const {
     verify_key: _verify,
@@ -112,7 +119,7 @@ async function commitPage(batch: Batch, candidate: ThreadCandidate, cursor: Curs
   stats.archivesWritten++;
   stats.runsFound += runs.length;
   const runCount = cursor.runCount + runs.length;
-  const isSaved = await saveThreadProgress(db, candidate, {
+  const isSaved = await didSaveThreadProgress(db, candidate, {
     token,
     lastSeq,
     lastRunId,
@@ -127,7 +134,7 @@ async function commitPage(batch: Batch, candidate: ThreadCandidate, cursor: Curs
 async function archiveThread(batch: Batch, candidate: ThreadCandidate): Promise<void> {
   const { db, stats } = batch;
   const token = candidate.token ?? crypto.randomUUID();
-  if (candidate.token === null && !(await beginArchive(db, candidate, token))) {
+  if (candidate.token === null && !(await didBeginArchive(db, candidate, token))) {
     stats.threadsSkippedRace++;
     return;
   }
@@ -140,7 +147,9 @@ async function archiveThread(batch: Batch, candidate: ThreadCandidate): Promise<
   };
   while (stats.archivesWritten < MAX_THREAD_PAGES) {
     const next = await commitPage(batch, candidate, cursor);
-    if (typeof next === "string") return;
+    if (typeof next === "string") {
+      return;
+    }
     if (next === null) {
       stats.threadsSkippedRace++;
       return;

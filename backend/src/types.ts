@@ -2,18 +2,19 @@ import type { HomeworkSync } from "./aiya/runner";
 import type { ChatRunner } from "./chat/runner";
 import type { ModelPricing } from "./pricing";
 
-export type FetchLike = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+export type FetchLike = (input: Request | string | URL, init?: RequestInit) => Promise<Response>;
 
-export type AccountTier = "default" | "student" | "extended";
+export type AccountTier = "default" | "extended" | "student";
 export type AssignedTier = Exclude<AccountTier, "default">;
 export type Tier = "guest" | AccountTier;
+// eslint-disable-next-line sonarjs/redundant-type-aliases -- the name says which string a field holds
 export type QuotaBucket = string;
+// eslint-disable-next-line sonarjs/redundant-type-aliases -- the name says which string a field holds
 export type ModelId = string;
-export type RunStatus = "running" | "done" | "stopped" | "incomplete" | "error";
-export type MessageStatus = "done" | "running" | "stopped" | "incomplete" | "error";
-export type DocKind = "lecture" | "theory" | "prep" | "program";
+export type RunStatus = "done" | "error" | "incomplete" | "running" | "stopped";
+export type MessageStatus = "done" | "error" | "incomplete" | "running" | "stopped";
 
-export interface Env {
+export type Env = {
   DB: D1Database;
   HOMEWORK_SYNC: DurableObjectNamespace<HomeworkSync>;
   CHAT_RUNNER: DurableObjectNamespace<ChatRunner>;
@@ -50,9 +51,9 @@ export interface Env {
   OWNER_TELEGRAM_ID?: string;
   /** Fine-grained GitHub token, Actions: write on hse-lecture-notes only; dispatches the frontend verification. */
   FRONTEND_VERIFY_GITHUB_TOKEN?: string;
-}
+};
 
-export interface BucketModel {
+export type BucketModel = {
   model: string;
   effort: string;
   pricingVersion: number;
@@ -60,14 +61,14 @@ export interface BucketModel {
   connection?: string;
   /** Ignored: there is no separate topic round any more. Still accepted, so stored routes validate. */
   topicToolMode?: "auto" | "forced";
-}
+};
 
-export interface PriorityBucket extends BucketModel {
+export type PriorityBucket = BucketModel & {
   id: QuotaBucket;
   limits: Partial<Record<AssignedTier, number>>;
-}
+};
 
-export interface ServicePolicy {
+export type ServicePolicy = {
   rateLimitPerMinute: number;
   maxQuestionChars: number;
   maxQuoteChars: number;
@@ -106,56 +107,56 @@ export interface ServicePolicy {
     high?: Partial<Record<AssignedTier, BucketModel>>;
     low?: Partial<Record<Tier, BucketModel>>;
   };
-}
+};
 
-export interface QuotePayload {
+export type QuotePayload = {
   messageId?: string;
   blockId?: string;
   sectionId?: string;
   label: string;
   tex: string;
-}
+};
 
-export interface ChatStep {
-  kind: "search" | "read" | "note" | "sample";
+export type ChatStep = {
+  kind: "note" | "read" | "sample" | "search";
   /** `sample`: how many problems the generator gave. */
   count?: number;
   q?: string;
   target?: string;
   note?: string;
-  state: "running" | "done" | "error";
+  state: "done" | "error" | "running";
   res?: string[];
   links?: string[];
   more?: number;
-}
+};
 
-export interface DegradedInfo {
+export type DegradedInfo = {
   active: boolean;
-  restoresAt?: number | null;
-}
+  restoresAt?: null | number;
+};
 
-export interface BlockInfo {
+export type BlockInfo = {
   code:
     | "auth_required"
-    | "tier_quota_exceeded"
-    | "guest_budget_exceeded"
-    | "global_budget_exceeded"
-    | "rate_limited"
     | "concurrent_run"
+    | "global_budget_exceeded"
+    | "guest_budget_exceeded"
     | "oauth_unavailable"
-    | "service_unavailable";
-  nextAvailableAt?: number | null;
-  retryAfterSec?: number | null;
-}
+    | "rate_limited"
+    | "service_unavailable"
+    | "tier_quota_exceeded";
+  nextAvailableAt?: null | number;
+  retryAfterSec?: null | number;
+};
 
-export interface SessionJwtPayload {
+export type SessionJwtPayload = {
   typ: "session_v2";
   tgId: number;
   tgName: string;
   browserId: string;
   iat: number;
   exp: number;
-}
+};
 
 /**
 Proof that this browser passed Turnstile (`policy.allowanceTtlMs`). It names no account: the chat
@@ -175,29 +176,15 @@ export type CaptchaAllowanceJwtPayload = {
 // Codex Responses API types
 // =============================================================================
 
-export interface CodexFunctionTool {
+export type CodexFunctionTool = {
   type: "function";
   name: string;
   description: string;
   parameters: Record<string, unknown>;
   strict?: boolean;
-}
+};
 
 export type CodexInputItem =
-  | {
-      type: "message";
-      role: "user" | "assistant" | "developer";
-      id?: string;
-      phase?: string;
-      content: Array<{ type: "input_text" | "output_text"; text: string }>;
-    }
-  | {
-      type: "reasoning";
-      id?: string;
-      summary?: unknown;
-      encrypted_content?: string;
-      [key: string]: unknown;
-    }
   | {
       type: "function_call";
       id?: string;
@@ -209,16 +196,30 @@ export type CodexInputItem =
       type: "function_call_output";
       call_id: string;
       output: string;
+    }
+  | {
+      type: "message";
+      role: "assistant" | "developer" | "user";
+      id?: string;
+      phase?: string;
+      content: { type: "input_text" | "output_text"; text: string }[];
+    }
+  | {
+      type: "reasoning";
+      id?: string;
+      summary?: unknown;
+      encrypted_content?: string;
+      [key: string]: unknown;
     };
 
-export interface RoundTokenUsage {
+export type RoundTokenUsage = {
   inputTokens: number;
   cachedTokens: number;
   cacheWriteTokens: number;
   outputTokens: number;
-}
+};
 
-export interface LlmRoundRequest {
+export type LlmRoundRequest = {
   effort: string;
   model: ModelId;
   instructions: string;
@@ -228,42 +229,42 @@ export interface LlmRoundRequest {
   toolChoice?: "auto" | "none" | "required" | { type: "function"; name: string };
   parallelToolCalls?: boolean;
   /**
-   * Routes requests that share a long prefix to the same cache (`prompt_cache_key` in Responses). Without it the
-   * static prefix (instructions and tools, ~3k tokens) was never cached across requests (production, 24–26.11.2026).
-   */
+  Routes requests that share a long prefix to the same cache (`prompt_cache_key` in Responses). Without it the
+  static prefix (instructions and tools, ~3k tokens) was never cached across requests (production, 24–26.11.2026).
+  */
   promptCacheKey?: string;
   hideText?: boolean;
   signal: AbortSignal;
   onDelta: (delta: string) => void;
   onUnconfirmedRetry?: () => void;
-}
+};
 
-export interface TurnSuggestion {
-  suggestion: string | null;
-}
-export interface TurnContextSnapshot {
+export type TurnSuggestion = {
+  suggestion: null | string;
+};
+export type TurnContextSnapshot = {
   version: 1;
   contextItems: CodexInputItem[];
   userItem: CodexInputItem;
   /** The automatic search for this question, after it (`chat/auto-search.ts`). Absent when none ran. */
   retrievalItems?: CodexInputItem[];
   currentDocOrder: number;
-}
-export interface ReplayProvenance {
+};
+export type ReplayProvenance = {
   provider: string;
   model: string;
   effort: string;
   promptVersion: string;
   toolsVersion: string;
   inputPrefixHash: string;
-}
-export interface AgentReplayEnvelope {
+};
+export type AgentReplayEnvelope = {
   version: 1;
   complete: boolean;
-  provenance: ReplayProvenance | null;
+  provenance: null | ReplayProvenance;
   items: CodexInputItem[];
-}
-export interface LlmRoundResult {
+};
+export type LlmRoundResult = {
   observedOutputChars?: number;
   responseId?: string;
   protocolViolations?: string[];
@@ -274,18 +275,18 @@ export interface LlmRoundResult {
   text: string;
   truncated: boolean;
   outputItems: CodexInputItem[];
-  functionCalls: Array<{
+  functionCalls: {
     id?: string;
     callId: string;
     name: string;
     arguments: string;
-  }>;
-  usage: RoundTokenUsage | null;
-}
+  }[];
+  usage: null | RoundTokenUsage;
+};
 
-export interface LlmProvider {
+export type LlmProvider = {
   runRound(req: LlmRoundRequest): Promise<LlmRoundResult>;
-}
+};
 
 // =============================================================================
 // Chat commands and streamed HTTP responses (/v1/messages)
@@ -302,45 +303,26 @@ export type ClientChatCommand =
       */
       sessionToken?: null | string;
       clientRequestId: string;
-      threadId?: string | null;
-      retryAssistantMessageId?: string | null;
+      threadId?: null | string;
+      retryAssistantMessageId?: null | string;
       course: string;
       docId: string;
       text: string;
-      quote?: QuotePayload | null;
+      quote?: null | QuotePayload;
     }
   | {
       type: "stop";
     };
 
 export type ChatStreamFrame =
-  | { type: "title"; threadId: string; title: string }
-  | {
-      type: "meta";
-      contextLimited?: boolean;
-      replayed?: boolean;
-      threadId: string;
-      threadTitle: string;
-      generatedTitle: string | null;
-      userMessageId: string;
-      assistantMessageId: string;
-      runId: string;
-      tier: Tier;
-      model: ModelId;
-      degraded: DegradedInfo;
-    }
-  | {
-      type: "step";
-      steps: ChatStep[];
-    }
   | {
       type: "delta";
       text: string;
     }
   | {
       type: "done";
-      errorMessage?: string | null;
-      suggestion?: string | null;
+      errorMessage?: null | string;
+      suggestion?: null | string;
       contextLimited?: boolean;
       replayed?: boolean;
       runId: string;
@@ -358,4 +340,23 @@ export type ChatStreamFrame =
       retryAfterSec?: number;
       /** With `question_too_long`: the limit of the policy in force, never the one a page cached. */
       maxQuestionChars?: number;
-    };
+    }
+  | {
+      type: "meta";
+      contextLimited?: boolean;
+      replayed?: boolean;
+      threadId: string;
+      threadTitle: string;
+      generatedTitle: null | string;
+      userMessageId: string;
+      assistantMessageId: string;
+      runId: string;
+      tier: Tier;
+      model: ModelId;
+      degraded: DegradedInfo;
+    }
+  | {
+      type: "step";
+      steps: ChatStep[];
+    }
+  | { type: "title"; threadId: string; title: string };

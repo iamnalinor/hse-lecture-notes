@@ -5,10 +5,24 @@ import defaults from "../../policy.json";
 import { type ArchiveStoragePort, runArchiveBatch } from "../../src/archive/archiver";
 import { replayQuery } from "../../src/archive/replay";
 import { TrackedD1 } from "../../src/db";
+import { defined } from "../../src/defined";
 import { loadPolicy } from "../../src/quotas/policy";
+import { isNonEmpty } from "../../src/text";
+import { answering } from "../support/async";
 import { SqliteD1Shim } from "../support/d1";
 
 const policy = { ...defaults, archiveEnabled: true };
+/** The fields of an archive object the tests look at. */
+type Archived = {
+  kind: string;
+  thread: { id: string };
+  messages: { seq: number; content_tex: string; prompt_context_json: null | string }[];
+  previousPart: null | string;
+  runs?: { id: string }[];
+};
+
+const readArchive = (raw: Uint8Array) => JSON.parse(gunzipSync(raw).toString().trim()) as Archived;
+
 function archiveFixture(count: number) {
   const shim = new SqliteD1Shim();
   shim.sqlite
@@ -25,15 +39,16 @@ function archiveFixture(count: number) {
   }
   const objects = new Map<string, Uint8Array>();
   const storage: ArchiveStoragePort = {
-    checkAccess: () => Promise.resolve(),
+    checkAccess: answering(() => undefined),
     async putIfAbsent(key, body) {
+      await Promise.resolve();
       if (objects.has(key)) {
         return false;
       }
       objects.set(key, body);
       return true;
     },
-    getBytes: async (key) => objects.get(key) ?? null,
+    getBytes: answering((key) => objects.get(key) ?? null),
   };
   const remaining = () =>
     shim.sqlite.query("SELECT count(*) AS n FROM chat_messages").get() as { n: number };
@@ -42,7 +57,7 @@ function archiveFixture(count: number) {
 
 test("large archives resume verified pages across invocations and retain D1 on corruption", async () => {
   const { db, objects, storage, remaining } = archiveFixture(113);
-  const read = storage.getBytes;
+  const read = storage.getBytes.bind(storage);
   storage.getBytes = async (key) => (objects.size === 2 ? new Uint8Array([0]) : await read(key));
   await expect(runArchiveBatch(db, storage, policy)).rejects.toThrow("checksum");
   expect(remaining()).toEqual({ n: 113 });
@@ -55,17 +70,18 @@ test("large archives resume verified pages across invocations and retain D1 on c
   }
   expect(remaining()).toEqual({ n: 0 });
 
-  const archive = (raw: Uint8Array) => JSON.parse(gunzipSync(raw).toString().trim());
-  const manifests = [...objects.values()]
-    .map(archive)
-    .filter((record) => record.kind === "thread_manifest");
+  const manifests = objects
+    .values()
+    .map((raw) => readArchive(raw))
+    .filter((record) => record.kind === "thread_manifest")
+    .toArray();
   expect(manifests).toHaveLength(1);
   const manifest = manifests[0];
-  expect(manifest.thread.id).toBe("old");
-  const pages = [manifest.messages];
-  let previous = manifest.previousPart;
-  while (previous) {
-    const part = archive(objects.get(previous)!);
+  expect(manifest?.thread.id).toBe("old");
+  const pages = [defined(manifest).messages];
+  let { previousPart: previous } = defined(manifest);
+  while (previous !== null) {
+    const part = readArchive(defined(objects.get(previous)));
     expect(part.kind).toBe("thread_part");
     pages.unshift(part.messages);
     previous = part.previousPart;
@@ -82,7 +98,7 @@ test("large archives resume verified pages across invocations and retain D1 on c
 
 test("same-time revision changes before deletion retain a short archive's source", async () => {
   const { shim, db, storage, remaining } = archiveFixture(2);
-  const read = storage.getBytes;
+  const read = storage.getBytes.bind(storage);
   storage.getBytes = async (key) => {
     shim.sqlite
       .query("UPDATE chat_threads SET context_revision=context_revision+1 WHERE id='old'")
@@ -104,7 +120,7 @@ test("a full batch of races without a saved checkpoint does not enqueue an alarm
   for (let n = 0; n < 5; n++) {
     insert.run(`short-${n}`);
   }
-  const read = storage.getBytes;
+  const read = storage.getBytes.bind(storage);
   storage.getBytes = async (key) => {
     shim.sqlite.query("UPDATE chat_threads SET context_revision=context_revision+1").run();
     return await read(key);
@@ -127,16 +143,19 @@ test("concurrent jobs preserve oversized individual messages in a single complet
   ]);
   expect(batches.reduce((sum, entry) => sum + entry.threadsDeleted, 0)).toBe(1);
   expect(remaining()).toEqual({ n: 0 });
-  const records = [...objects.values()].map((bytes) =>
-    JSON.parse(gunzipSync(bytes).toString().trim()),
-  );
+  const records = objects
+    .values()
+    .map((raw) => readArchive(raw))
+    .toArray();
   const manifest = records.filter((record) => record.kind === "thread_manifest");
   expect(manifest).toHaveLength(1);
-  expect(
-    records.map((record) => record.messages.map((message: { seq: number }) => message.seq)),
-  ).toEqual([[1], [2], [3]]);
+  expect(records.map((record) => record.messages.map((message) => message.seq))).toEqual([
+    [1],
+    [2],
+    [3],
+  ]);
   for (const record of records) {
-    expect(record.messages[0].content_tex).toBe(largeText);
+    expect(record.messages[0]?.content_tex).toBe(largeText);
   }
 });
 
@@ -158,7 +177,7 @@ test("replay and archive cutoffs are strict and old attempts live as long as the
   const { db, storage, shim, objects } = archiveFixture(3);
   const sql = shim.sqlite;
   addRuns(shim, 3);
-  sql.exec(`UPDATE usage_runs SET thread_id='missing' WHERE id='2';
+  sql.run(`UPDATE usage_runs SET thread_id='missing' WHERE id='2';
     UPDATE chat_threads SET updated_at=${now - 90 * day};
     UPDATE chat_messages SET updated_at=${now - 7 * day}+seq-2,agent_items_json='private';`);
   expect(await runArchiveBatch(db, storage, policy, now - 1)).toMatchObject({
@@ -210,7 +229,7 @@ test("strict 90 days without replay", async () => {
 
 test("disabled, invalid, missing, inaccessible and exhausted configurations never clean either set", async () => {
   const { db, shim, storage, objects, remaining } = archiveFixture(1);
-  shim.sqlite.exec("UPDATE chat_messages SET agent_items_json='private'");
+  shim.sqlite.run("UPDATE chat_messages SET agent_items_json='private'");
   await runArchiveBatch(db, null, policy);
   await runArchiveBatch(db, storage);
   await runArchiveBatch(db, storage, defaults);
@@ -222,6 +241,7 @@ test("disabled, invalid, missing, inaccessible and exhausted configurations neve
     {
       ...storage,
       async checkAccess() {
+        await Promise.resolve();
         throw new Error("offline");
       },
     },
@@ -236,7 +256,7 @@ test("disabled, invalid, missing, inaccessible and exhausted configurations neve
 
 function replayFixture(n: number) {
   const fixture = archiveFixture(n);
-  fixture.shim.sqlite.exec(`UPDATE chat_threads SET updated_at=${now};
+  fixture.shim.sqlite.run(`UPDATE chat_threads SET updated_at=${now};
     UPDATE chat_messages SET agent_items_json='private',status=CASE seq%4
       WHEN 1 THEN 'stopped' WHEN 2 THEN 'incomplete' WHEN 3 THEN 'error' ELSE 'done' END`);
   return fixture;
@@ -276,7 +296,7 @@ test("a concurrent regeneration invalidates replay selection before the batch", 
   const { db, shim, storage } = replayFixture(51);
   const batch = db.batch.bind(db);
   db.batch = async (stmts) => {
-    shim.sqlite.exec("UPDATE chat_messages SET run_id='new'");
+    shim.sqlite.run("UPDATE chat_messages SET run_id='new'");
     return await batch(stmts);
   };
   expect(await runArchiveBatch(db, storage, policy, now)).toMatchObject({
@@ -292,7 +312,7 @@ test("active threads skipped before replay limit and pending replay skipped befo
   const { db, shim, storage } = replayFixture(55);
   addRuns(shim, 1);
   const sql = shim.sqlite;
-  sql.exec(`UPDATE usage_runs SET status='running';
+  sql.run(`UPDATE usage_runs SET status='running';
     UPDATE chat_threads SET updated_at=1;
     INSERT INTO chat_threads(id,title,browser_id,created_at,updated_at)
       SELECT 't'||seq,'T','b',2,2 FROM chat_messages WHERE seq<=7;
@@ -310,7 +330,7 @@ test("active threads skipped before replay limit and pending replay skipped befo
 test("all attempts resume across pages, fail closed on corruption and restore in order", async () => {
   const { db, storage, objects, shim, remaining } = archiveFixture(18);
   addRuns(shim, 122);
-  const read = storage.getBytes;
+  const read = storage.getBytes.bind(storage);
   storage.getBytes = async (key) => (objects.size === 3 ? null : await read(key));
   await expect(runArchiveBatch(db, storage, policy)).rejects.toThrow("checksum");
   expect(remaining().n).toBe(18);
@@ -324,14 +344,16 @@ test("all attempts resume across pages, fail closed on corruption and restore in
     runsDeleted: 122,
     threadsDeleted: 1,
   });
-  let key = [...objects.keys()].find((k) => k.startsWith("archives/"));
+  let key = objects.keys().find((k) => k.startsWith("archives/"));
   const ids: string[] = [];
-  while (key) {
-    const row = JSON.parse(gunzipSync(objects.get(key)!).toString());
-    ids.unshift(...row.runs.map((r: { id: string }) => r.id));
-    key = row.previousPart;
+  while (isNonEmpty(key)) {
+    const row = readArchive(defined(objects.get(key)));
+    ids.unshift(...defined(row.runs).map((r) => r.id));
+    key = row.previousPart ?? undefined;
   }
-  expect(ids).toEqual(Array.from({ length: 122 }, (_, i) => String(i)).sort());
+  expect(ids).toEqual(
+    Array.from({ length: 122 }, (_, i) => String(i)).toSorted((a, b) => a.localeCompare(b)),
+  );
   expect(remaining().n).toBe(0);
   expect(shim.sqlite.query("SELECT count(*) n FROM usage_runs").get()).toEqual({ n: 0 });
 });
@@ -339,9 +361,9 @@ test("all attempts resume across pages, fail closed on corruption and restore in
 test("even same-time run changes invalidate the whole archive", async () => {
   const { db, storage, shim, remaining } = archiveFixture(1);
   addRuns(shim, 2);
-  const read = storage.getBytes;
+  const read = storage.getBytes.bind(storage);
   storage.getBytes = async (key) => {
-    shim.sqlite.exec("UPDATE usage_runs SET input_tokens=2 WHERE id='1'");
+    shim.sqlite.run("UPDATE usage_runs SET input_tokens=2 WHERE id='1'");
     return await read(key);
   };
   expect(await runArchiveBatch(db, storage, policy)).toMatchObject({
@@ -354,7 +376,7 @@ test("even same-time run changes invalidate the whole archive", async () => {
 
 test("regeneration after candidate selection never copies fresh replay to R2", async () => {
   const { db, shim, storage, objects, remaining } = archiveFixture(1);
-  shim.sqlite.exec(`CREATE TRIGGER start_retry AFTER INSERT ON archive_thread_progress BEGIN
+  shim.sqlite.run(`CREATE TRIGGER start_retry AFTER INSERT ON archive_thread_progress BEGIN
     UPDATE chat_messages SET status='running',agent_items_json='never-copy';
     UPDATE chat_threads SET context_revision=context_revision+1;
     END;`);
@@ -369,12 +391,15 @@ test("regeneration after candidate selection never copies fresh replay to R2", a
 });
 
 test("a missing first part or a switched bucket prevents deletion and restarts the snapshot", async () => {
-  for (const switched of [true, false]) {
+  for (const hasSwitched of [true, false]) {
     const { db, storage, objects, remaining } = archiveFixture(97);
     expect(await runArchiveBatch(db, storage, policy)).toMatchObject({ needsContinuation: true });
     expect(objects.size).toBe(6);
-    if (switched) objects.clear();
-    else objects.delete([...objects.keys()][0]!);
+    if (hasSwitched) {
+      objects.clear();
+    } else {
+      objects.delete(defined(objects.keys().next().value));
+    }
     expect(await runArchiveBatch(db, storage, policy)).toMatchObject({
       chainsReset: 1,
       threadsDeleted: 0,
@@ -387,7 +412,9 @@ test("a missing first part or a switched bucket prevents deletion and restarts t
 
 test("rechecking a long chain resumes with a bounded page budget", async () => {
   const { db, storage, remaining } = archiveFixture(257);
-  for (let i = 0; i < 2; i++) await runArchiveBatch(db, storage, policy);
+  for (let i = 0; i < 2; i++) {
+    await runArchiveBatch(db, storage, policy);
+  }
   expect(await runArchiveBatch(db, storage, policy)).toMatchObject({
     partsRechecked: 8,
     needsContinuation: true,
@@ -431,11 +458,12 @@ test("DO archiver preserves thread if a new message arrives during snapshot", as
 
   const objects = new Map<string, Uint8Array>();
   const storage: ArchiveStoragePort = {
-    checkAccess: () => Promise.resolve(),
+    checkAccess: answering(() => undefined),
     async putIfAbsent(key, body) {
+      await Promise.resolve();
       // Simulate a user sending a new message into thr_race right while archive is being uploaded!
       if (objects.size === 0) {
-        shim.sqlite.exec(
+        shim.sqlite.run(
           `UPDATE chat_threads SET updated_at = ${now} WHERE id = 'thr_race';
            INSERT INTO chat_messages (id, thread_id, seq, role, status, content_tex, course, doc_id, created_at, updated_at)
            VALUES ('m2_new', 'thr_race', 2, 'user', 'done', 'Fresh Q', 'discrete', '01', ${now}, ${now});`,
@@ -448,6 +476,7 @@ test("DO archiver preserves thread if a new message arrives during snapshot", as
       return true;
     },
     async getBytes(key) {
+      await Promise.resolve();
       return objects.get(key) ?? null;
     },
   };

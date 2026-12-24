@@ -2,8 +2,8 @@ import type { CaptchaAllowance } from "../allowance/captcha";
 import type { TrackedD1 } from "../db";
 import type { Env, Tier } from "../types";
 
-import { loadAccountTier } from "../auth/tiers";
 import { verifyActiveSession } from "../auth/session";
+import { loadAccountTier } from "../auth/tiers";
 
 /**
 Who asks: the account of the verified session, or a guest. An allowance names no account, so this is

@@ -1,9 +1,9 @@
 import type { Env } from "../types";
 
-import { readAllowanceCookie } from "../allowance/cookie";
 import { verifyCaptchaAllowance } from "../allowance/captcha";
-import { corsOrigin, jsonResponse } from "../http/cors";
+import { readAllowanceCookie } from "../allowance/cookie";
 import { hmacSignBase64Url } from "../crypto";
+import { corsOrigin, jsonResponse } from "../http/cors";
 import { clientIp } from "../http/ip-address";
 import { logEvent } from "../logger";
 import { rateLimitHeaders } from "../rate-limit/limiter";

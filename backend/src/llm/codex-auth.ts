@@ -1,54 +1,56 @@
-import { decodeJwtUnverified, decryptJsonAesGcm, encryptJsonAesGcm, randomToken } from "../crypto";
 import type { TrackedD1 } from "../db";
-import { sendOwnerAlert } from "../ops/telegram-alerts";
 import type { Env, FetchLike } from "../types";
 
-export interface CodexCredentialsPayload {
+import { decodeJwtUnverified, decryptJsonAesGcm, encryptJsonAesGcm, randomToken } from "../crypto";
+import { didSendOwnerAlert } from "../ops/telegram-alerts";
+import { settled, textOrEmpty } from "../promises";
+import { isNonEmpty } from "../text";
+import {
+  acquireRefreshLease,
+  type CodexCredentialsRow,
+  markNeedsReauth,
+  readCredentialsRow,
+  releaseRefreshLease,
+  saveRotatedCredentials,
+} from "./credentials-repo";
+
+export type CodexCredentialsPayload = {
   accessToken: string;
   refreshToken: string;
   accountId: string;
   expiresAt: number; // ms epoch
-}
-
-interface CodexCredentialsRow {
-  id: number;
-  version: number;
-  encrypted_payload: string;
-  status: string;
-  lease_owner: string | null;
-  lease_until: number;
-  updated_at: number;
-}
+};
 
 const REFRESH_SKEW_MS = 5 * 60 * 1000; // refresh 5 min before expiry
 const LEASE_TTL_MS = 20_000;
-const WAIT_FOR_LEASE_MAX_MS = 6_000;
+const WAIT_FOR_LEASE_MAX_MS = 6000;
 const WAIT_POLL_MS = 250;
 
 export class CodexAuthError extends Error {
-  readonly code: "oauth_unavailable" | "oauth_needs_reauth";
+  readonly code: "oauth_needs_reauth" | "oauth_unavailable";
 
-  constructor(code: "oauth_unavailable" | "oauth_needs_reauth", message: string) {
+  constructor(code: "oauth_needs_reauth" | "oauth_unavailable", message: string) {
     super(message);
     this.code = code;
   }
 }
 
-export function extractChatGptAccountId(accessToken: string): string | null {
-  const parsed = decodeJwtUnverified<Record<string, unknown>>(accessToken);
-  if (!parsed) return null;
-  const authClaim = parsed.payload["https://api.openai.com/auth"] as
-    | Record<string, unknown>
-    | undefined;
+export function extractChatGptAccountId(accessToken: string): null | string {
+  const parsed = decodeJwtUnverified(accessToken);
+  if (parsed === null) {
+    return null;
+  }
+  const payload = parsed.payload as Record<string, unknown>;
+  const authClaim = payload["https://api.openai.com/auth"] as Record<string, unknown> | undefined;
   if (
-    authClaim &&
-    typeof authClaim.chatgpt_account_id === "string" &&
-    authClaim.chatgpt_account_id
+    (authClaim ?? null) !== null &&
+    typeof authClaim?.chatgpt_account_id === "string" &&
+    isNonEmpty(authClaim.chatgpt_account_id)
   ) {
     return authClaim.chatgpt_account_id;
   }
-  if (typeof parsed.payload.chatgpt_account_id === "string" && parsed.payload.chatgpt_account_id) {
-    return parsed.payload.chatgpt_account_id;
+  if (typeof payload.chatgpt_account_id === "string" && payload.chatgpt_account_id !== "") {
+    return payload.chatgpt_account_id;
   }
   return null;
 }
@@ -63,20 +65,18 @@ export async function getValidCodexCredentials(
     | "CODEX_CREDENTIALS_ENCRYPTION_KEY"
     | "CODEX_OAUTH_CLIENT_ID"
     | "CODEX_TOKEN_URL"
-    | "TELEGRAM_BOT_TOKEN"
     | "OWNER_TELEGRAM_ID"
+    | "TELEGRAM_BOT_TOKEN"
   >,
   db: TrackedD1,
   options: { forceRefresh?: boolean; now?: () => number; fetchImpl?: FetchLike } = {},
 ): Promise<CodexCredentialsPayload> {
   const now = options.now ?? (() => Date.now());
   const fetchImpl: FetchLike =
-    options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
+    options.fetchImpl ?? (async (input, init) => await globalThis.fetch(input, init));
 
-  const row = await db.first<CodexCredentialsRow>(
-    db.prepare("SELECT * FROM codex_credentials WHERE id = 1"),
-  );
-  if (!row) {
+  const row = await readCredentialsRow(db);
+  if (row === null) {
     throw new CodexAuthError("oauth_needs_reauth", "codex_credentials table is not seeded");
   }
   if (row.status === "needs_reauth") {
@@ -91,17 +91,13 @@ export async function getValidCodexCredentials(
     row.encrypted_payload,
   );
 
-  const needsRefresh =
-    options.forceRefresh ||
-    !creds.accessToken ||
-    !creds.accountId ||
+  const shouldRefresh =
+    options.forceRefresh === true ||
+    !isNonEmpty(creds.accessToken) ||
+    !isNonEmpty(creds.accountId) ||
     creds.expiresAt <= now() + REFRESH_SKEW_MS;
 
-  if (!needsRefresh) {
-    return creds;
-  }
-
-  return refreshWithLease(env, db, row, creds, now, fetchImpl);
+  return shouldRefresh ? await refreshWithLease(env, db, row, creds, now, fetchImpl) : creds;
 }
 
 async function refreshWithLease(
@@ -110,8 +106,8 @@ async function refreshWithLease(
     | "CODEX_CREDENTIALS_ENCRYPTION_KEY"
     | "CODEX_OAUTH_CLIENT_ID"
     | "CODEX_TOKEN_URL"
-    | "TELEGRAM_BOT_TOKEN"
     | "OWNER_TELEGRAM_ID"
+    | "TELEGRAM_BOT_TOKEN"
   >,
   db: TrackedD1,
   initialRow: CodexCredentialsRow,
@@ -122,30 +118,24 @@ async function refreshWithLease(
   const leaseOwner = `lease_${randomToken(12)}`;
   const startNow = now();
 
-  const acquireRes = await db.run(
-    db
-      .prepare(
-        `UPDATE codex_credentials
-         SET lease_owner = ?, lease_until = ?, updated_at = ?
-         WHERE id = 1
-           AND version = ?
-           AND status = 'ok'
-           AND (lease_until < ? OR lease_owner IS NULL)`,
-      )
-      .bind(leaseOwner, startNow + LEASE_TTL_MS, startNow, initialRow.version, startNow),
-  );
+  const acquireRes = await acquireRefreshLease(db, {
+    owner: leaseOwner,
+    until: startNow + LEASE_TTL_MS,
+    version: initialRow.version,
+    nowMs: startNow,
+  });
 
-  const acquired = (acquireRes.meta?.changes ?? 0) === 1;
+  const hasAcquired = acquireRes.meta.changes === 1;
 
-  if (!acquired) {
+  if (!hasAcquired) {
     // Another worker/DO holds the refresh lease: wait for version bump
     const deadline = now() + WAIT_FOR_LEASE_MAX_MS;
     while (now() < deadline) {
       await sleep(WAIT_POLL_MS);
-      const latest = await db.first<CodexCredentialsRow>(
-        db.prepare("SELECT * FROM codex_credentials WHERE id = 1"),
-      );
-      if (!latest) break;
+      const latest = await readCredentialsRow(db);
+      if (latest === null) {
+        break;
+      }
       if (latest.status === "needs_reauth") {
         throw new CodexAuthError(
           "oauth_needs_reauth",
@@ -153,7 +143,7 @@ async function refreshWithLease(
         );
       }
       if (latest.version > initialRow.version) {
-        return decryptJsonAesGcm<CodexCredentialsPayload>(
+        return await decryptJsonAesGcm<CodexCredentialsPayload>(
           env.CODEX_CREDENTIALS_ENCRYPTION_KEY,
           latest.encrypted_payload,
         );
@@ -164,7 +154,7 @@ async function refreshWithLease(
           env.CODEX_CREDENTIALS_ENCRYPTION_KEY,
           latest.encrypted_payload,
         );
-        return refreshWithLease(env, db, latest, latestCreds, now, fetchImpl);
+        return await refreshWithLease(env, db, latest, latestCreds, now, fetchImpl);
       }
     }
     throw new CodexAuthError(
@@ -190,14 +180,14 @@ async function refreshWithLease(
     });
 
     if (resp.status >= 300 && resp.status < 400) {
-      await resp.body?.cancel().catch(() => {});
+      await settled(resp.body?.cancel());
       throw new CodexAuthError(
         "oauth_unavailable",
         `Codex OAuth unexpected redirect (${resp.status})`,
       );
     }
     if (!resp.ok) {
-      const errText = await resp.text().catch(() => "");
+      const errText = await textOrEmpty(resp);
       const isTerminal =
         resp.status === 400 ||
         resp.status === 401 ||
@@ -205,18 +195,16 @@ async function refreshWithLease(
         errText.includes("refresh_token_reused");
 
       if (isTerminal) {
-        const marked = await db.run(
-          db
-            .prepare(
-              `UPDATE codex_credentials
-               SET status = 'needs_reauth', lease_owner = NULL, lease_until = 0, updated_at = ?
-               WHERE id = 1 AND lease_owner = ? AND version = ? AND lease_until > ?`,
-            )
-            .bind(now(), leaseOwner, initialRow.version, now()),
-        );
-        if (!marked.meta.changes)
+        const marked = await markNeedsReauth(db, {
+          owner: leaseOwner,
+          version: initialRow.version,
+          updatedAt: now(),
+          aliveAt: now(),
+        });
+        if (marked.meta.changes === 0) {
           throw new CodexAuthError("oauth_unavailable", "Refresh lease expired");
-        await sendOwnerAlert(
+        }
+        await didSendOwnerAlert(
           env,
           db,
           "lastOauthErrorAt",
@@ -236,22 +224,24 @@ async function refreshWithLease(
       );
     }
 
-    const tokenJson = (await resp.json()) as {
+    const tokenJson: {
       access_token?: string;
       refresh_token?: string;
       expires_in?: number;
-    };
+    } = await resp.json();
 
-    if (!tokenJson.access_token) {
+    if (!isNonEmpty(tokenJson.access_token)) {
       throw new CodexAuthError("oauth_unavailable", "Codex OAuth response missing access_token");
     }
 
-    const accountId =
-      extractChatGptAccountId(tokenJson.access_token) || initialCreds.accountId || "";
+    const claimedId = extractChatGptAccountId(tokenJson.access_token);
+    const accountId = [claimedId, initialCreds.accountId].find((id) => isNonEmpty(id)) ?? "";
 
     const updatedCreds: CodexCredentialsPayload = {
       accessToken: tokenJson.access_token,
-      refreshToken: tokenJson.refresh_token || initialCreds.refreshToken,
+      refreshToken: isNonEmpty(tokenJson.refresh_token)
+        ? tokenJson.refresh_token
+        : initialCreds.refreshToken,
       accountId,
       expiresAt: now() + Math.max(60, tokenJson.expires_in ?? 3600) * 1000,
     };
@@ -260,45 +250,29 @@ async function refreshWithLease(
 
     // A rotated pair supersedes the source version even if the lease changed hands.
     // A newer saved pair or an admin reseed always wins. Late errors are owner-fenced above.
-    const saved = await db.run(
-      db
-        .prepare(
-          `UPDATE codex_credentials
-           SET version = version + 1,
-               encrypted_payload = ?,
-               status = 'ok',
-               lease_owner = NULL,
-               lease_until = 0,
-               updated_at = ?
-           WHERE id = 1 AND version = ?`,
-        )
-        .bind(encrypted, now(), initialRow.version),
-    );
+    const saved = await saveRotatedCredentials(db, {
+      encryptedPayload: encrypted,
+      version: initialRow.version,
+      nowMs: now(),
+    });
 
-    if (!saved.meta.changes) {
-      const latest = await db.first<CodexCredentialsRow>(
-        db.prepare("SELECT * FROM codex_credentials WHERE id = 1"),
-      );
-      if (latest && latest.version > initialRow.version && latest.status === "ok") {
+    if (saved.meta.changes === 0) {
+      const latest = await readCredentialsRow(db);
+      if (latest !== null && latest.version > initialRow.version && latest.status === "ok") {
+        // eslint-disable-next-line @typescript-eslint/return-await -- a decryption failure must reach the caller as it is, not as this block's refresh error
         return decryptJsonAesGcm(env.CODEX_CREDENTIALS_ENCRYPTION_KEY, latest.encrypted_payload);
       }
       throw new CodexAuthError("oauth_unavailable", "Credential version changed during refresh");
     }
     return updatedCreds;
-  } catch (err) {
-    await db.run(
-      db
-        .prepare(
-          `UPDATE codex_credentials
-           SET lease_owner = NULL, lease_until = 0, updated_at = ?
-           WHERE id = 1 AND lease_owner = ?`,
-        )
-        .bind(now(), leaseOwner),
-    );
-    if (err instanceof CodexAuthError) throw err;
+  } catch (error) {
+    await releaseRefreshLease(db, { owner: leaseOwner, nowMs: now() });
+    if (error instanceof CodexAuthError) {
+      throw error;
+    }
     throw new CodexAuthError(
       "oauth_unavailable",
-      `Codex OAuth refresh network error: ${err instanceof Error ? err.message : String(err)}`,
+      `Codex OAuth refresh network error: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
 }

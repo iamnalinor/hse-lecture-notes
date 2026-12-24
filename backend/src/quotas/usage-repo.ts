@@ -1,9 +1,10 @@
 import type { TrackedD1 } from "../db";
 import type { ModelId, QuotaBucket, RunStatus } from "../types";
-import { budgetFits } from "./budget-repo";
-import { RUN_ADMITTED, type SqlGuard } from "../admission-sql";
-import { DAY_MS } from "./time";
 import type { ExpiredRun, FinalizeRunInput } from "./types";
+
+import { RUN_ADMITTED, type SqlGuard } from "../admission-sql";
+import { budgetFits } from "./budget-repo";
+import { DAY_MS } from "./time";
 
 /** SQL and row types of `usage_runs`: one row per chat run, the unit of quotas and cost accounting. */
 
@@ -11,15 +12,19 @@ export type CountColumn = "browser_id" | "fingerprint" | "ip_address" | "telegra
 export type IdentityValue = number | string;
 
 /** Bindings that locate one still-running run (and, for the sweeper, only once it has expired). */
-export interface RunningRunMatch {
+export type RunningRunMatch = {
   condition: string;
   bindings: (number | string)[];
-}
+};
 
-export function runningRunMatch(runId: string, expiring: boolean, nowMs: number): RunningRunMatch {
+export function runningRunMatch(
+  runId: string,
+  isExpiring: boolean,
+  nowMs: number,
+): RunningRunMatch {
   return {
-    condition: "id = ? AND status = 'running'" + (expiring ? " AND expires_at < ?" : ""),
-    bindings: expiring ? [runId, nowMs] : [runId],
+    condition: `id = ? AND status = 'running'${isExpiring ? " AND expires_at < ?" : ""}`,
+    bindings: isExpiring ? [runId, nowMs] : [runId],
   };
 }
 
@@ -74,7 +79,7 @@ export function dayWindow(
   db: TrackedD1,
   column: CountColumn,
   value: IdentityValue,
-  bucket: QuotaBucket | null,
+  bucket: null | QuotaBucket,
   dayCutoff: number,
   limit: number,
 ): D1PreparedStatement {
@@ -163,8 +168,10 @@ export async function findExpiredRuns(db: TrackedD1, nowMs: number): Promise<Exp
   return expired.results;
 }
 
-export function readRunStateOf(db: TrackedD1, runId: string) {
-  return db.first<{ status: RunStatus; expires_at: number }>(
+export type RunState = { status: RunStatus; expires_at: number };
+
+export async function readRunStateOf(db: TrackedD1, runId: string): Promise<null | RunState> {
+  return await db.first<RunState>(
     db.prepare("SELECT status,expires_at FROM usage_runs WHERE id = ?").bind(runId),
   );
 }
@@ -173,7 +180,7 @@ export function readRunStateOf(db: TrackedD1, runId: string) {
 // Idempotency
 // ---------------------------------------------------------------------------
 
-export interface IdempotentRunRow {
+export type IdempotentRunRow = {
   id: string;
   payload_hash: string;
   thread_id: string;
@@ -181,42 +188,45 @@ export interface IdempotentRunRow {
   assistant_message_id: string;
   status: RunStatus;
   model: ModelId;
-}
+};
 
 /**
- * Finds the run created for a clientRequestId. A signed-in caller also matches the guest owner
- * key `br:<browserId>` (it survives login).
- */
-export function findRunByClientRequest(
+Finds the run created for a clientRequestId. A signed-in caller also matches the guest owner
+key `br:<browserId>` (it survives login).
+*/
+export async function findRunByClientRequest(
   db: TrackedD1,
   isGuest: boolean,
   ownerKey: string,
   browserId: string,
   clientRequestId: string,
 ): Promise<IdempotentRunRow | null> {
-  return isGuest
-    ? db.first<IdempotentRunRow>(
-        db
+  return await db.first<IdempotentRunRow>(
+    isGuest
+      ? db
           .prepare(
             "SELECT id, payload_hash, thread_id, user_message_id, assistant_message_id, status, model FROM usage_runs WHERE owner_key = ? AND client_request_id = ?",
           )
-          .bind(ownerKey, clientRequestId),
-      )
-    : db.first<IdempotentRunRow>(
-        db
+          .bind(ownerKey, clientRequestId)
+      : db
           .prepare(
             "SELECT id, payload_hash, thread_id, user_message_id, assistant_message_id, status, model FROM usage_runs WHERE owner_key IN (?, ?) AND client_request_id = ? LIMIT 1",
           )
           .bind(ownerKey, `br:${browserId}`, clientRequestId),
-      );
+  );
 }
 
 // ---------------------------------------------------------------------------
 // Finalization and checkpoints
 // ---------------------------------------------------------------------------
 
-export function findRunningRun(db: TrackedD1, match: RunningRunMatch) {
-  return db.first<{ model: string; pricing_version: number; pricing_json: string | null }>(
+type RunningRunPricing = { model: string; pricing_version: number; pricing_json: null | string };
+
+export async function findRunningRun(
+  db: TrackedD1,
+  match: RunningRunMatch,
+): Promise<null | RunningRunPricing> {
+  return await db.first<RunningRunPricing>(
     db
       .prepare(`SELECT model, pricing_version, pricing_json FROM usage_runs
                 WHERE ${match.condition}`)
@@ -228,19 +238,14 @@ export function addActualCostStatement(
   db: TrackedD1,
   match: RunningRunMatch,
   actualCostMicros: number,
-  mightBeEmptyError: boolean,
+  canBeEmptyError: boolean,
   uncertainFloor: number,
 ): D1PreparedStatement {
   return db
     .prepare(`UPDATE usage_runs SET actual_cost_micros = MAX(?,
       actual_cost_micros + CASE WHEN ? AND actual_cost_micros = 0 THEN 0 ELSE ? END)
       WHERE ${match.condition}`)
-    .bind(
-      Math.ceil(actualCostMicros),
-      mightBeEmptyError ? 1 : 0,
-      uncertainFloor,
-      ...match.bindings,
-    );
+    .bind(Math.ceil(actualCostMicros), canBeEmptyError ? 1 : 0, uncertainFloor, ...match.bindings);
 }
 
 /** The last write of the finalizer: moves the run out of `running`; `changes === 1` means this call won. */
@@ -326,7 +331,7 @@ export function readReserveStatement(db: TrackedD1, runId: string): D1PreparedSt
 // Admission
 // ---------------------------------------------------------------------------
 
-export interface RunInsert {
+export type RunInsert = {
   runId: string;
   ownerKey: string;
   clientRequestId: string;
@@ -340,9 +345,9 @@ export interface RunInsert {
   bucket: QuotaBucket;
   model: string;
   pricingVersion: number;
-  pricingJson: string | null;
+  pricingJson: null | string;
   effort: string;
-  telegramId: number | null;
+  telegramId: null | number;
   browserId: string;
   ipAddress: string;
   fingerprint: string;
@@ -350,13 +355,13 @@ export interface RunInsert {
   reserveMicros: number;
   isGuest: boolean;
   budgetBindings: number[];
-  retryAssistantSeq: number | null;
-}
+  retryAssistantSeq: null | number;
+};
 
 /**
- * Inserts the run row only when every guard holds in the same statement: the budgets fit, the
- * identity is under its quotas and not running, the thread belongs to the caller and has not moved.
- */
+Inserts the run row only when every guard holds in the same statement: the budgets fit, the
+identity is under its quotas and not running, the thread belongs to the caller and has not moved.
+*/
 export function insertRunStatement(
   db: TrackedD1,
   run: RunInsert,
@@ -408,11 +413,11 @@ export function insertRunStatement(
 }
 
 export type AdmissionRefusal =
-  | "thread_changed"
+  | "global_budget_exceeded"
+  | "guest_budget_exceeded"
   | "reevaluate"
   | "stale_retry"
-  | "global_budget_exceeded"
-  | "guest_budget_exceeded";
+  | "thread_changed";
 
 /** Appended to the admission batch: reports why the run insert was refused, from the same snapshot. */
 export function admissionRefusalStatement(
@@ -421,7 +426,7 @@ export function admissionRefusalStatement(
     runId: string;
     threadGuard: SqlGuard;
     contextGuard: SqlGuard;
-    retryAssistantSeq: number | null;
+    retryAssistantSeq: null | number;
     threadId: string;
     reserveMicros: number;
     isGuest: boolean;
@@ -464,10 +469,10 @@ export function admissionRefusalStatement(
 }
 
 /**
- * Per-identity guard of the admission insert, mirroring `evaluateQuotasAndBudgets` inside the
- * write transaction: not already running, under the per-minute rate and under the daily quota.
- * Browser and account daily counts are per bucket; IP and fingerprint counts span every bucket.
- */
+Per-identity guard of the admission insert, mirroring `evaluateQuotasAndBudgets` inside the
+write transaction: not already running, under the per-minute rate and under the daily quota.
+Browser and account daily counts are per bucket; IP and fingerprint counts span every bucket.
+*/
 export function identityQuotaGuard(
   identifiers: [CountColumn, IdentityValue][],
   bucket: QuotaBucket,
@@ -479,8 +484,8 @@ export function identityQuotaGuard(
   const bindings: (number | string)[] = [];
   for (const [column, value] of identifiers) {
     const identity = windowIdentity(column, value);
-    const separateBuckets = column === "browser_id" || column === "telegram_id";
-    const bucketFilter = separateBuckets ? "AND quota_bucket = ?" : "";
+    const hasSeparateBuckets = column === "browser_id" || column === "telegram_id";
+    const bucketFilter = hasSeparateBuckets ? "AND quota_bucket = ?" : "";
     clauses.push(
       `NOT EXISTS (SELECT 1 FROM usage_runs WHERE ${column} = ? AND status = 'running' AND expires_at >= ?)`,
       `(SELECT COUNT(*) FROM usage_runs WHERE ${identity} AND created_at >= ?) < ?`,
@@ -493,10 +498,67 @@ export function identityQuotaGuard(
       nowMs - 60_000,
       rateLimitPerMinute,
       value,
-      ...(separateBuckets ? [bucket] : []),
+      ...(hasSeparateBuckets ? [bucket] : []),
       nowMs - DAY_MS,
       dailyLimit,
     );
   }
   return { sql: clauses.join(" AND "), bindings };
+}
+
+// ---------------------------------------------------------------------------
+// Status reads and sign-in migration
+// ---------------------------------------------------------------------------
+
+export type RunStatusRow = {
+  id: string;
+  status: string;
+  expires_at: number;
+  actual_cost_micros: number;
+  assistant_message_id: string;
+  thread_id: string;
+  telegram_id: null | number;
+  browser_id: string;
+};
+
+export async function readRunStatus(db: TrackedD1, runId: string): Promise<null | RunStatusRow> {
+  return await db.first<RunStatusRow>(
+    db
+      .prepare(
+        "SELECT id, status, expires_at, actual_cost_micros, assistant_message_id, thread_id, telegram_id, browser_id FROM usage_runs WHERE id = ?",
+      )
+      .bind(runId),
+  );
+}
+
+/** Sign-in: the running requests of the guest browser now belong to the account. */
+export function claimRunningGuestRunsStatement(
+  db: TrackedD1,
+  args: { telegramId: number; browserId: string; nowMs: number },
+): D1PreparedStatement {
+  return db
+    .prepare(
+      `UPDATE usage_runs
+         SET telegram_id = ?, updated_at = ?
+         WHERE browser_id = ? AND telegram_id IS NULL AND status = 'running'`,
+    )
+    .bind(args.telegramId, args.nowMs, args.browserId);
+}
+
+/** Sign-in: recent retry keys follow the account, unless the account already used the same key. */
+export function moveRecentRunOwnerStatement(
+  db: TrackedD1,
+  args: { fromOwnerKey: string; toOwnerKey: string; createdSince: number; nowMs: number },
+): D1PreparedStatement {
+  return db
+    .prepare(
+      `UPDATE usage_runs
+         SET owner_key = ?, updated_at = ?
+         WHERE owner_key = ? AND created_at >= ?
+           AND NOT EXISTS (
+             SELECT 1 FROM usage_runs u2
+             WHERE u2.owner_key = ? AND u2.client_request_id = usage_runs.client_request_id
+           )`,
+    )
+    .bind(args.toOwnerKey, args.nowMs, args.fromOwnerKey, args.createdSince, args.toOwnerKey);
 }

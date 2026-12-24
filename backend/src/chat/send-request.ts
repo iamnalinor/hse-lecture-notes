@@ -1,19 +1,19 @@
 import type { TrackedD1 } from "../db";
 import type { ClientChatCommand, Env, QuotePayload, ServicePolicy } from "../types";
 
-import { resolveBrowserToken } from "../auth/session";
 import { verifyCaptchaAllowance } from "../allowance/captcha";
+import { resolveBrowserToken } from "../auth/session";
 import { sha256Hex } from "../crypto";
 import { clientIp, normalizeIpAddress } from "../http/ip-address";
-import { loadPolicy } from "../quotas/policy";
 import { MAX_CHAT_BODY_BYTES, readBoundedText } from "../http/request-json";
-
+import { loadPolicy } from "../quotas/policy";
+import { isNonEmpty } from "../text";
 import { parseClientFrame } from "./client-frame";
 import { type ChatIdentity, type ChatIdentityRefusal, resolveChatIdentity } from "./identity";
 import { messageError } from "./message-error";
 
 /** A `send` command that has been read, authenticated and normalized, ready to be admitted. */
-export interface SendRequest {
+export type SendRequest = {
   frame: Extract<ClientChatCommand, { type: "send" }>;
   bodyBytes: number;
   browserId: string;
@@ -26,22 +26,22 @@ export interface SendRequest {
   docId: string;
   clientRequestId: string;
   /** The quote as the client sent it, validated later against the source it names. */
-  rawQuote: QuotePayload | null;
-  retryAssistantMessageId: string | null;
+  rawQuote: null | QuotePayload;
+  retryAssistantMessageId: null | string;
   /** The quote points at an earlier assistant message instead of course material. */
   assistantQuote: boolean;
   /** The quote as stored with the question. */
-  quote: QuotePayload | null;
+  quote: null | QuotePayload;
   payloadHash: string;
-}
+};
 
-type Parsed<T> = { value: T } | { response: Response };
+type Parsed<T> = { response: Response } | { value: T };
 
 async function readSendCommand(
   request: Request,
 ): Promise<Parsed<{ frame: SendRequest["frame"]; bodyBytes: number }>> {
   const body = await readBoundedText(request, MAX_CHAT_BODY_BYTES);
-  if (!body) {
+  if (body === null) {
     return {
       response: messageError(413, "payload_too_large", "Сообщение превышает допустимый размер."),
     };
@@ -61,39 +61,39 @@ async function readSendCommand(
             ),
     };
   }
-  if (frame.type !== "send") {
-    return { response: messageError(400, "invalid_frame", "Ожидается вопрос для чата.") };
-  }
-  return { value: { frame, bodyBytes: body.bytes } };
+  return frame.type === "send"
+    ? { value: { frame, bodyBytes: body.bytes } }
+    : { response: messageError(400, "invalid_frame", "Ожидается вопрос для чата.") };
 }
 
 /** Everything that decides the idempotency of a request: the same id with another payload is a conflict. */
-function hashPayload(
+async function hashPayload(
   frame: SendRequest["frame"],
   parts: {
-    retryAssistantMessageId: string | null;
+    retryAssistantMessageId: null | string;
     course: string;
     docId: string;
     questionText: string;
-    quote: QuotePayload | null;
+    quote: null | QuotePayload;
   },
 ): Promise<string> {
   const { quote } = parts;
-  return sha256Hex(
+  return await sha256Hex(
     JSON.stringify({
       threadId: frame.threadId ?? null,
       retryAssistantMessageId: parts.retryAssistantMessageId,
       course: parts.course,
       docId: parts.docId,
       text: parts.questionText,
-      quote: quote
-        ? {
-            blockId: quote.blockId ?? null,
-            messageId: quote.messageId ?? null,
-            label: quote.label ?? null,
-            tex: quote.tex,
-          }
-        : null,
+      quote:
+        quote === null
+          ? null
+          : {
+              blockId: quote.blockId ?? null,
+              messageId: quote.messageId ?? null,
+              label: quote.label,
+              tex: quote.tex,
+            },
     }),
   );
 }
@@ -120,14 +120,16 @@ async function authenticateSend(
   frame: SendRequest["frame"],
 ): Promise<Parsed<{ browserId: string; identity: ChatIdentity }>> {
   const btCheck = await resolveBrowserToken(env.BROWSER_TOKEN_SECRET, frame.browserToken);
-  if (btCheck.status === "missing")
+  if (btCheck.status === "missing") {
     return { response: messageError(401, "browser_token_required", "Подтверди доступ к чату.") };
+  }
   const allowance = await verifyCaptchaAllowance(env, frame.allowanceToken);
   // Only this browser's own allowance opens the chat: another browser's is refused like a missing one.
-  if (allowance?.browserId !== btCheck.browserId)
+  if (allowance?.browserId !== btCheck.browserId) {
     return {
       response: messageError(401, "allowance_expired", "Пропуск в чат истек. Попробуй еще раз."),
     };
+  }
   const identity = await resolveChatIdentity({
     allowance,
     db,
@@ -145,7 +147,9 @@ export async function readSendRequest(
   request: Request,
 ): Promise<Parsed<SendRequest>> {
   const command = await readSendCommand(request);
-  if ("response" in command) return command;
+  if ("response" in command) {
+    return command;
+  }
   const { frame, bodyBytes } = command.value;
   const auth = await authenticateSend(env, db, frame);
   if ("response" in auth) {
@@ -158,14 +162,16 @@ export async function readSendRequest(
   const docId = frame.docId.trim();
   const clientRequestId = frame.clientRequestId.trim();
   const rawQuote = frame.quote ?? null;
-  const retryAssistantMessageId = frame.retryAssistantMessageId?.trim() || null;
-  const assistantQuote = !retryAssistantMessageId && rawQuote?.messageId !== undefined;
-  if (assistantQuote && (rawQuote.blockId || rawQuote.sectionId)) {
+  const retryId = frame.retryAssistantMessageId?.trim();
+  const retryAssistantMessageId = isNonEmpty(retryId) ? retryId : null;
+  const isAssistantQuote =
+    !isNonEmpty(retryAssistantMessageId) && rawQuote?.messageId !== undefined;
+  if (isAssistantQuote && (isNonEmpty(rawQuote.blockId) || isNonEmpty(rawQuote.sectionId))) {
     return {
       response: messageError(400, "invalid_quote", "Фрагмент не найден в ответе этого диалога"),
     };
   }
-  const quote = assistantQuote
+  const quote = isAssistantQuote
     ? { messageId: rawQuote.messageId, label: "Ответ ассистента", tex: rawQuote.tex }
     : rawQuote;
   const payloadHash = await hashPayload(frame, {
@@ -189,7 +195,7 @@ export async function readSendRequest(
       clientRequestId,
       rawQuote,
       retryAssistantMessageId,
-      assistantQuote,
+      assistantQuote: isAssistantQuote,
       quote,
       payloadHash,
     },

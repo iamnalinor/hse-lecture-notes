@@ -1,10 +1,14 @@
 import { expect, spyOn, test } from "bun:test";
-import { selectHistoryWindow, prepareTurnContext } from "../../src/chat/history";
+
+import type { CodexInputItem, TurnContextSnapshot } from "../../src/types";
+
+import { prepareTurnContext, selectHistoryWindow } from "../../src/chat/history";
 import { buildSystemPrompt } from "../../src/chat/page-context";
 import { TrackedD1 } from "../../src/db";
+import { defined } from "../../src/defined";
 import { SqliteD1Shim } from "../support/d1";
-import type { CodexInputItem, TurnContextSnapshot } from "../../src/types";
-const message = (role: "user" | "assistant", text: string): CodexInputItem => ({
+
+const message = (role: "assistant" | "user", text: string): CodexInputItem => ({
   type: "message",
   role,
   content: [{ type: role === "user" ? "input_text" : "output_text", text }],
@@ -75,7 +79,7 @@ test("preparation freezes context and preserves original snapshot on retry", asy
     docId: "d",
     questionText: "question",
     quote: null,
-    createdAt: 1700000000000,
+    createdAt: 1_700_000_000_000,
     generatedTitle: "Private conversation title",
     route: { provider: "openai", model: "m", effort: "low" },
     limits: { maxHistoryChars: 50_000 },
@@ -90,7 +94,7 @@ test("preparation freezes context and preserves original snapshot on retry", asy
 
 test("replays compatible reasoning and full tool pairs, falls back whole exchange on model change", async () => {
   const { admitRunAtomic } = await import("../../src/quotas/admit");
-  const { finalizeRunAtomic } = await import("../../src/quotas/finalize");
+  const { didFinalizeRunAtomically } = await import("../../src/quotas/finalize");
   const { default: defaults } = await import("../../policy.json");
   const shim = new SqliteD1Shim(),
     db = new TrackedD1(shim.asD1());
@@ -112,7 +116,9 @@ test("replays compatible reasoning and full tool pairs, falls back whole exchang
     quote: null,
   };
   const first = await admitRunAtomic(db, defaults, params);
-  if (first.kind !== "admitted") throw Error(first.kind);
+  if (first.kind !== "admitted") {
+    throw new Error(first.kind);
+  }
   const items: CodexInputItem[] = [
     { type: "reasoning", encrypted_content: "OPAQUE" },
     {
@@ -124,7 +130,7 @@ test("replays compatible reasoning and full tool pairs, falls back whole exchang
     { type: "function_call_output", call_id: "c", output: "{}" },
     message("assistant", "answer"),
   ];
-  await finalizeRunAtomic(db, {
+  await didFinalizeRunAtomically(db, {
     runId: first.runId,
     finalStatus: "done",
     messageStatus: "done",
@@ -195,8 +201,10 @@ test("replays compatible reasoning and full tool pairs, falls back whole exchang
   // Pre-rollout snapshots encoded the generated topic in a developer message.
   const legacy = structuredClone(first.preparedContext.snapshot);
   const state = legacy.contextItems[0];
-  if (state?.type !== "message") throw Error("missing context");
-  state.content[0]!.text = state.content[0]!.text.replace(
+  if (state?.type !== "message") {
+    throw new Error("missing context");
+  }
+  defined(state.content[0]).text = defined(state.content[0]).text.replace(
     '{"page":',
     '{"title":"Old private topic","page":',
   );
@@ -211,11 +219,11 @@ test("replays compatible reasoning and full tool pairs, falls back whole exchang
   expect(retry.history.logicalMessages).toBe(1);
 });
 
-for (const status of ["done", "stopped", "incomplete"])
+for (const status of ["done", "stopped", "incomplete"]) {
   test(`oversized ${status} envelope retains bounded visible fallback`, async () => {
     const shim = new SqliteD1Shim(),
       db = new TrackedD1(shim.asD1());
-    shim.sqlite.exec(
+    shim.sqlite.run(
       "INSERT INTO chat_threads(id,title,browser_id,created_at,updated_at) VALUES ('t','T','b',1,1)",
     );
     const insert = shim.sqlite.query(
@@ -250,12 +258,13 @@ for (const status of ["done", "stopped", "incomplete"])
     expect(JSON.stringify(result.history.items)).not.toContain("encrypted_content");
     expect(result.history.serializedChars).toBeLessThan(50_000);
   });
+}
 
 test("a long thread hashes only the exchanges that can fit in the window", async () => {
   const crypto = await import("../../src/crypto");
   const shim = new SqliteD1Shim(),
     db = new TrackedD1(shim.asD1());
-  shim.sqlite.exec(
+  shim.sqlite.run(
     "INSERT INTO chat_threads(id,title,browser_id,created_at,updated_at) VALUES ('t','T','b',1,1)",
   );
   const insert = shim.sqlite.query(

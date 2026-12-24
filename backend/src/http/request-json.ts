@@ -1,26 +1,33 @@
+import { settled } from "../promises";
+import { isNonEmpty } from "../text";
+
 export const MAX_CHAT_BODY_BYTES = 40_960;
 
 export async function readBoundedText(
   request: Request | Response,
   maxBytes: number,
-): Promise<{ text: string; bytes: number } | null> {
+): Promise<null | { text: string; bytes: number }> {
   const cl = Number(request.headers.get("Content-Length") ?? "0");
   if (cl > maxBytes) {
-    void request.body?.cancel().catch(() => {});
+    void settled(request.body?.cancel());
     return null;
   }
-  if (!request.body) return { text: "", bytes: 0 };
-  const reader = request.body.getReader();
+  if (request.body === null) {
+    return { text: "", bytes: 0 };
+  }
+  const reader = (request.body as ReadableStream<Uint8Array>).getReader();
   const decoder = new TextDecoder();
   let total = 0;
   let text = "";
   try {
-    while (true) {
+    for (;;) {
       const { done, value } = await reader.read();
-      if (done) break;
+      if (done) {
+        break;
+      }
       total += value.byteLength;
       if (total > maxBytes) {
-        void reader.cancel().catch(() => {});
+        void settled(reader.cancel());
         return null;
       }
       text += decoder.decode(value, { stream: true });
@@ -35,14 +42,18 @@ export async function readBoundedText(
 export async function readBoundedJson(
   request: Request,
   maxBytes = 32_768,
-): Promise<Record<string, unknown> | null> {
+): Promise<null | Record<string, unknown>> {
   const body = await readBoundedText(request, maxBytes);
-  if (!body) return null;
+  if (body === null) {
+    return null;
+  }
   const { text } = body;
-  if (!text.trim()) return {};
+  if (!isNonEmpty(text.trim())) {
+    return {};
+  }
   try {
-    const parsed = JSON.parse(text);
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+    const parsed: unknown = JSON.parse(text);
+    return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
       : null;
   } catch {

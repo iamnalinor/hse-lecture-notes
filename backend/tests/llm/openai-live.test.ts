@@ -1,6 +1,13 @@
 import { expect, test } from "bun:test";
-import { OpenAIResponsesProvider } from "../../src/llm/openai-provider";
+
 import type { LlmRoundRequest } from "../../src/types";
+
+import { defined } from "../../src/defined";
+import { OpenAIResponsesProvider } from "../../src/llm/openai-provider";
+import { isNonEmpty } from "../../src/text";
+/** An environment variable may be set to an empty string, which means unset here. */
+const textOr = (value: string | undefined, fallback: string) =>
+  isNonEmpty(value) ? value : fallback;
 
 // Explicit opt-in: these tests call the real configured endpoint and spend API tokens.
 const live = process.env.OPENAI_LIVE_TESTS === "1" ? test : test.skip;
@@ -10,8 +17,8 @@ const provider = () =>
     OPENAI_BASE_URL: process.env.OPENAI_BASE_URL,
   });
 const request = (overrides: Partial<LlmRoundRequest> = {}): LlmRoundRequest => ({
-  model: process.env.OPENAI_TEST_MODEL || "gpt-6-luna",
-  effort: process.env.OPENAI_TEST_EFFORT || "low",
+  model: textOr(process.env.OPENAI_TEST_MODEL, "gpt-6-luna"),
+  effort: textOr(process.env.OPENAI_TEST_EFFORT, "low"),
   instructions: "Be concise. Follow the user instruction exactly.",
   input: [
     {
@@ -22,8 +29,8 @@ const request = (overrides: Partial<LlmRoundRequest> = {}): LlmRoundRequest => (
   ],
   tools: [],
   maxResponseChars: 1000,
-  signal: AbortSignal.timeout(30000),
-  onDelta: () => {},
+  signal: AbortSignal.timeout(30_000),
+  onDelta: () => undefined,
   ...overrides,
 });
 
@@ -31,15 +38,22 @@ live(
   "OpenAI live: streams a short answer and reports usage",
   async () => {
     const deltas: string[] = [];
-    const result = await provider().runRound(request({ onDelta: (delta) => deltas.push(delta) }));
+    const result = await provider().runRound(
+      request({
+        onDelta: (delta) => {
+          deltas.push(delta);
+        },
+      }),
+    );
     expect(result.completed).toBe(true);
     expect(result.text.trim()).toBe("42");
     expect(deltas.join("")).toBe(result.text);
     expect(result.usage?.inputTokens).toBeGreaterThan(0);
     expect(result.usage?.outputTokens).toBeGreaterThan(0);
+    // eslint-disable-next-line no-console -- the live test reports what the paid calls used
     console.log("OpenAI live text usage", result.usage);
   },
-  35000,
+  35_000,
 );
 
 live(
@@ -73,9 +87,9 @@ live(
     const first = await client.runRound(req);
     expect(first.completed).toBe(true);
     expect(first.functionCalls).toHaveLength(1);
-    const call = first.functionCalls[0]!;
+    const call = defined(first.functionCalls[0]);
     expect(call.name).toBe("read_block");
-    expect(JSON.parse(call.arguments).id).toBe("demo");
+    expect((JSON.parse(call.arguments) as { id: string }).id).toBe("demo");
     const second = await client.runRound(
       request({
         instructions: req.instructions,
@@ -88,9 +102,10 @@ live(
     );
     expect(second.completed).toBe(true);
     expect(second.text.trim()).toBe("Транспонирую");
+    // eslint-disable-next-line no-console -- the live test reports what the paid calls used
     console.log("OpenAI live tool usage", { first: first.usage, second: second.usage });
   },
-  65000,
+  65_000,
 );
 
 live(
@@ -119,13 +134,13 @@ live(
     expect(first.completed).toBe(true);
     expect(first.functionCalls).toHaveLength(1);
     expect(first.text).toBe("");
-    expect(parseTopicArguments(first.functionCalls[0]!.arguments)).toBeTruthy();
+    expect(parseTopicArguments(defined(first.functionCalls[0]).arguments)).toBeTruthy();
     const input = [
       ...firstReq.input,
       ...first.outputItems,
       {
         type: "function_call_output" as const,
-        call_id: first.functionCalls[0]!.callId,
+        call_id: defined(first.functionCalls[0]).callId,
         output: '{"ok":true,"instruction":"Тема установлена. Теперь ответь пользователю."}',
       },
     ];
@@ -135,8 +150,11 @@ live(
     expect(second.completed).toBe(true);
     expect(second.text.trim().length).toBeGreaterThan(0);
     expect(second.protocolViolations).toEqual([]);
-    for (const c of second.functionCalls)
-      if (c.name === "suggest_reply") parseSuggestionArguments(c.arguments);
+    for (const c of second.functionCalls) {
+      if (c.name === "suggest_reply") {
+        parseSuggestionArguments(c.arguments);
+      }
+    }
     const third = await provider().runRound(
       request({
         instructions: METADATA_PROMPT,
@@ -160,6 +178,7 @@ live(
     );
     expect(third.completed).toBe(true);
     expect(third.text.trim().length).toBeGreaterThan(0);
+    // eslint-disable-next-line no-console -- the live test reports what the paid calls used
     console.log("OpenAI live metadata usage", {
       model: firstReq.model,
       first: first.usage,
@@ -167,5 +186,5 @@ live(
       third: third.usage,
     });
   },
-  95000,
+  95_000,
 );

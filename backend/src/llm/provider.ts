@@ -1,35 +1,39 @@
-import { CodexResponsesProvider } from "./codex-provider";
-import { sha256Hex } from "../crypto";
 import type { TrackedD1 } from "../db";
-import { OpenAIResponsesProvider } from "./openai-provider";
 import type { Env, LlmProvider } from "../types";
 
+import { sha256Hex } from "../crypto";
+import { isNonEmpty } from "../text";
+import { CodexResponsesProvider } from "./codex-provider";
+import { OpenAIResponsesProvider } from "./openai-provider";
+
 /**
- * A route names an alias; its URL and key both come from the secret. With the URL in D1, anyone
- * able to write the policy could send the key to their own server.
- */
+A route names an alias; its URL and key both come from the secret. With the URL in D1, anyone
+able to write the policy could send the key to their own server.
+*/
 function readConnection(env: Pick<Env, "LLM_CONNECTIONS">, name: string) {
-  let connections: Record<string, unknown> | null;
+  let connections: null | Record<string, unknown>;
   try {
-    connections = JSON.parse(env.LLM_CONNECTIONS || "{}");
+    const raw = env.LLM_CONNECTIONS;
+    connections = JSON.parse(isNonEmpty(raw) ? raw : "{}") as null | Record<string, unknown>;
   } catch {
     throw new Error("Invalid LLM connection configuration");
   }
   const connection =
-    connections && typeof connections === "object" && Object.hasOwn(connections, name)
+    connections !== null && typeof connections === "object" && Object.hasOwn(connections, name)
       ? connections[name]
       : null;
   if (
-    !connection ||
+    connection === null ||
     typeof connection !== "object" ||
     !("baseUrl" in connection) ||
     typeof connection.baseUrl !== "string" ||
-    !connection.baseUrl.trim() ||
+    !isNonEmpty(connection.baseUrl.trim()) ||
     !("apiKey" in connection) ||
     typeof connection.apiKey !== "string" ||
-    !connection.apiKey.trim()
-  )
+    !isNonEmpty(connection.apiKey.trim())
+  ) {
     throw new Error("Configured LLM connection is unavailable");
+  }
   return { OPENAI_BASE_URL: connection.baseUrl.trim(), OPENAI_API_KEY: connection.apiKey };
 }
 
@@ -37,30 +41,39 @@ type Endpoint =
   | { kind: "codex" }
   | {
       kind: "openai";
-      connection: string | null;
+      connection: null | string;
       env: Pick<Env, "OPENAI_API_KEY" | "OPENAI_BASE_URL">;
     };
 
 function resolveEndpoint(
-  env: Pick<Env, "LLM_PROVIDER" | "LLM_CONNECTIONS" | "OPENAI_API_KEY" | "OPENAI_BASE_URL">,
+  env: Pick<Env, "LLM_CONNECTIONS" | "LLM_PROVIDER" | "OPENAI_API_KEY" | "OPENAI_BASE_URL">,
   connection?: string,
 ): Endpoint {
-  if (connection) return { kind: "openai", connection, env: readConnection(env, connection) };
-  const provider = env.LLM_PROVIDER?.trim() || "codex";
-  if (provider === "codex") return { kind: "codex" };
-  if (provider === "openai") return { kind: "openai", connection: null, env };
+  if (isNonEmpty(connection)) {
+    return { kind: "openai", connection, env: readConnection(env, connection) };
+  }
+  const configured = env.LLM_PROVIDER?.trim();
+  const provider = isNonEmpty(configured) ? configured : "codex";
+  if (provider === "codex") {
+    return { kind: "codex" };
+  }
+  if (provider === "openai") {
+    return { kind: "openai", connection: null, env };
+  }
   throw new Error("LLM_PROVIDER must be codex or openai");
 }
 
 /** Replayed reasoning is opaque to everyone but the endpoint and key that produced it. */
 export async function llmProviderIdentity(
-  env: Pick<Env, "LLM_PROVIDER" | "LLM_CONNECTIONS" | "OPENAI_BASE_URL">,
+  env: Pick<Env, "LLM_CONNECTIONS" | "LLM_PROVIDER" | "OPENAI_BASE_URL">,
   connection?: string,
 ): Promise<string> {
   const endpoint = resolveEndpoint(env, connection);
-  if (endpoint.kind === "codex") return "codex";
+  if (endpoint.kind === "codex") {
+    return "codex";
+  }
   const baseUrl = endpoint.env.OPENAI_BASE_URL?.trim() ?? "";
-  return "openai:" + (await sha256Hex(JSON.stringify([endpoint.connection, baseUrl])));
+  return `openai:${await sha256Hex(JSON.stringify([endpoint.connection, baseUrl]))}`;
 }
 
 export function createLlmProvider(env: Env, db: TrackedD1, connection?: string): LlmProvider {

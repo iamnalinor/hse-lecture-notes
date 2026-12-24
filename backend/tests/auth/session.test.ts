@@ -13,6 +13,7 @@ import { decodeJwtUnverified, mintBrowserToken } from "../../src/crypto";
 import { TrackedD1 } from "../../src/db";
 import { admitRunAtomic } from "../../src/quotas/admit";
 import { loadPolicy } from "../../src/quotas/policy";
+import { answering } from "../support/async";
 import { SqliteD1Shim } from "../support/d1";
 import { makeTestEnv } from "../support/env";
 import { generateRs256TestKeyAndJwt } from "../support/jwt";
@@ -34,6 +35,7 @@ describe("Session & Telegram login", () => {
   });
 
   test("ignores legacy cookies and never returns browser-token cookies", async () => {
+    await Promise.resolve();
     const shim = new SqliteD1Shim();
     const db = new TrackedD1(shim.asD1());
     const env = makeTestEnv(shim.asD1());
@@ -55,7 +57,7 @@ describe("Session & Telegram login", () => {
     });
     const allowance = await handleAllowance(
       { body: { turnstileToken: "ok" }, db, env, request },
-      { turnstileVerifier: async () => ({ ok: true }) },
+      { turnstileVerifier: answering(() => ({ ok: true })) },
     );
     expect(allowance.status).toBe(200);
     expect(allowance.body.browserToken).toBe(browser.browserToken);
@@ -71,6 +73,7 @@ describe("Session & Telegram login", () => {
   });
 
   test("Telegram login migrates guest threads and running requests, and binds the account to the login browser", async () => {
+    await Promise.resolve();
     const shim = new SqliteD1Shim();
     const db = new TrackedD1(shim.asD1());
     const env = makeTestEnv(shim.asD1());
@@ -88,7 +91,7 @@ describe("Session & Telegram login", () => {
     // 1. Mint guest browserToken & allowance
     const allowReq = new Request("https://hse-api.nalinor.dev/v1/allowance", {
       method: "POST",
-      headers: { "CF-Connecting-IP": "10.0.0.1" },
+      headers: { "CF-Connecting-IP": "192.0.2.1" },
     });
     const allowRes = await handleAllowance(
       {
@@ -97,7 +100,7 @@ describe("Session & Telegram login", () => {
         env,
         request: allowReq,
       },
-      { nowMs: now, turnstileVerifier: async () => ({ ok: true }) },
+      { nowMs: now, turnstileVerifier: answering(() => ({ ok: true })) },
     );
     expect(allowRes.status).toBe(200);
     const browserToken = String(allowRes.body.browserToken);
@@ -113,7 +116,7 @@ describe("Session & Telegram login", () => {
         tier: "guest",
         telegramId: null,
         browserId,
-        ipAddress: "10.0.0.1",
+        ipAddress: "192.0.2.1",
         fingerprint: "fp_1",
       },
       clientRequestId: "req-1",
@@ -135,7 +138,7 @@ describe("Session & Telegram login", () => {
       iss: env.TELEGRAM_ISSUER,
       aud: env.TELEGRAM_CLIENT_ID,
       exp: Math.floor((now + 60_000) / 1000),
-      id: 777123,
+      id: 777_123,
       sub: "opaque_sub_ignored",
       name: "Иван Студент",
     });
@@ -150,7 +153,7 @@ describe("Session & Telegram login", () => {
       iss: env.TELEGRAM_ISSUER,
       aud: env.TELEGRAM_CLIENT_ID,
       exp: (earlier + 10_000) / 1000,
-      id: 777123,
+      id: 777_123,
     });
     const late = await handleTelegramLogin(
       env,
@@ -183,9 +186,9 @@ describe("Session & Telegram login", () => {
       env,
       axes: {
         tier: "student",
-        telegramId: 777123,
+        telegramId: 777_123,
         browserId: secondBrowser.browserId,
-        ipAddress: "10.0.0.2",
+        ipAddress: "192.0.2.2",
         fingerprint: "",
       },
       clientRequestId: "req-2",
@@ -207,9 +210,9 @@ describe("Session & Telegram login", () => {
       env,
       axes: {
         tier: "student",
-        telegramId: 777123,
+        telegramId: 777_123,
         browserId,
-        ipAddress: "10.0.0.1",
+        ipAddress: "192.0.2.1",
         fingerprint: "fp_1",
       },
       clientRequestId: "req-1",
@@ -226,8 +229,8 @@ describe("Session & Telegram login", () => {
       expect(retryAfterLogin.runId).toBe(guestAdmit.runId);
     }
 
-    const issueAllowance = (token: string) =>
-      handleAllowance(
+    const issueAllowance = async (token: string) =>
+      await handleAllowance(
         {
           body: {
             turnstileToken: "ok_ts",
@@ -239,7 +242,7 @@ describe("Session & Telegram login", () => {
           env,
           request: allowReq,
         },
-        { nowMs: now + 6000, turnstileVerifier: async () => ({ ok: true }) },
+        { nowMs: now + 6000, turnstileVerifier: answering(() => ({ ok: true })) },
       );
     const loggedInAllowance = await issueAllowance(browserToken);
     const token = String(loggedInAllowance.body.allowanceToken);
@@ -252,7 +255,7 @@ describe("Session & Telegram login", () => {
       throw new Error("Missing allowance");
     }
     expect(await resolveChatIdentity({ env, db, allowance, sessionToken })).toMatchObject({
-      telegramId: 777123,
+      telegramId: 777_123,
       tier: "student",
     });
     expect(
@@ -269,8 +272,8 @@ describe("Session & Telegram login", () => {
     });
 
     const historyUrl = new URL(`https://api.test/v1/thread?threadId=${guestAdmit.threadId}`);
-    const history = (browser: string, session: string | null) =>
-      handleGetThread(
+    const history = async (browser: string, session: null | string) =>
+      await handleGetThread(
         env,
         db,
         new Request(historyUrl, { headers: { "X-Browser-Token": browser } }),
@@ -281,7 +284,7 @@ describe("Session & Telegram login", () => {
       id: guestAdmit.threadId,
       messages: expect.arrayContaining([
         expect.objectContaining({ role: "user", clientRequestId: "req-1" }),
-      ]),
+      ]) as unknown,
     });
     expect((await history(browserToken, null)).body.thread).toBeNull();
     expect(await history(secondBrowser.browserToken, sessionToken)).toMatchObject({
@@ -293,7 +296,7 @@ describe("Session & Telegram login", () => {
       iss: env.TELEGRAM_ISSUER,
       aud: env.TELEGRAM_CLIENT_ID,
       exp: (now + 60_000) / 1000,
-      id: 777124,
+      id: 777_124,
     });
     const nextLogin = await handleTelegramLogin(
       env,
@@ -305,7 +308,7 @@ describe("Session & Telegram login", () => {
         jwksOverride: switched.jwks,
       },
     );
-    expect(nextLogin.body.user).toMatchObject({ id: 777124 });
+    expect(nextLogin.body.user).toMatchObject({ id: 777_124 });
     expect(
       (await history(browserToken, String(nextLogin.body.sessionToken))).body.thread,
     ).toBeNull();
@@ -322,6 +325,7 @@ describe("Session & Telegram login", () => {
     });
     let fetches = 0;
     const fetchKeys = (async () => {
+      await Promise.resolve();
       fetches++;
       return Response.json(jwks);
     }) as unknown as typeof fetch;
@@ -329,6 +333,8 @@ describe("Session & Telegram login", () => {
       await verifyTelegramIdToken({ ...env, TELEGRAM_CLIENT_ID: "" }, jwt, now, fetchKeys),
     ).toBeNull();
     expect(await verifyTelegramIdToken(env, "invalid", now, fetchKeys)).toBeNull();
+    const nullHeader = [btoa("null"), ...jwt.split(".").slice(1)].join(".");
+    expect(await verifyTelegramIdToken(env, nullHeader, now, fetchKeys)).toBeNull();
     expect(fetches).toBe(0);
     expect(
       await verifyTelegramIdToken(
@@ -341,7 +347,9 @@ describe("Session & Telegram login", () => {
     ).toBeNull();
     const broken = `${jwt.slice(0, jwt.lastIndexOf(".") + 1)}AQ`;
     await Promise.all(
-      [jwt, broken, broken].map((token) => verifyTelegramIdToken(env, token, now, fetchKeys)),
+      [jwt, broken, broken].map(
+        async (token) => await verifyTelegramIdToken(env, token, now, fetchKeys),
+      ),
     );
     expect(fetches).toBe(1);
     expect(await verifyTelegramIdToken(env, broken, now + 599_999, fetchKeys)).toBeNull();

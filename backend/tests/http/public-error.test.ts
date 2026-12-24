@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 
-import { LlmUpstreamError } from "../../src/llm/responses-stream";
-import { classifyError } from "../../src/http/public-error";
 import { runErrorMessage } from "../../src/chat/run-error";
+import { classifyError } from "../../src/http/public-error";
+import { LlmUpstreamError } from "../../src/llm/responses-stream";
 
 test("the D1 daily limit is named, not hidden behind a generic 500 (2026-11-25)", () => {
   const err = new Error(

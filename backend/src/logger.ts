@@ -1,9 +1,10 @@
+import { isNonEmpty } from "./text";
 /**
- * Structured JSON logger for Cloudflare Workers Logs & Traces.
- * Never logs secrets, raw JWTs, cookies, or OAuth tokens.
- */
+Structured JSON logger for Cloudflare Workers Logs & Traces.
+Never logs secrets, raw JWTs, cookies, or OAuth tokens.
+*/
 
-export type LogLevel = "info" | "warn" | "error";
+export type LogLevel = "error" | "info" | "warn";
 
 export function logEvent(
   level: LogLevel,
@@ -26,7 +27,9 @@ export function logEvent(
   }
 }
 
-export function maskId(value: string | null | undefined): string | null {
-  if (!value) return null;
+export function maskId(value: null | string | undefined): null | string {
+  if (!isNonEmpty(value)) {
+    return null;
+  }
   return value.length <= 8 ? value : `${value.slice(0, 8)}...`;
 }

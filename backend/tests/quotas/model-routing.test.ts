@@ -1,11 +1,13 @@
 import { expect, test } from "bun:test";
-import { validatePolicy, validatePolicyPatch } from "../../scripts/admin-policy";
+
+import type { Tier } from "../../src/types";
+
 import defaults from "../../policy.json";
+import { validatePolicy, validatePolicyPatch } from "../../scripts/admin-policy";
 import { TrackedD1 } from "../../src/db";
 import { admitRunAtomic } from "../../src/quotas/admit";
-import { finalizeRunAtomic } from "../../src/quotas/finalize";
+import { didFinalizeRunAtomically } from "../../src/quotas/finalize";
 import { loadPolicy } from "../../src/quotas/policy";
-import type { Tier } from "../../src/types";
 import { SqliteD1Shim } from "../support/d1";
 
 const pricing = {
@@ -38,15 +40,17 @@ test("policy accepts a new model with configured rates and can remove its overri
   expect(() => {
     validatePolicyPatch({ routes: { high: { extended: null } } });
   }).not.toThrow();
-  expect(() => validatePolicy({ ...defaults, routes })).not.toThrow();
-  expect(() =>
+  expect(() => {
+    validatePolicy({ ...defaults, routes });
+  }).not.toThrow();
+  expect(() => {
     validatePolicy({
       ...defaults,
       routes: {
         high: { extended: { model: override.model, effort: "medium", pricingVersion: 1 } },
       },
-    }),
-  ).toThrow("Missing pricing");
+    });
+  }).toThrow("Missing pricing");
 });
 
 test("the selected tier uses its high route and settles at its original tariff after a policy change", async () => {
@@ -56,8 +60,8 @@ test("the selected tier uses its high route and settles at its original tariff a
   policy.routes = structuredClone(routes);
   policy.buckets.high.limits.extended = 1;
   const now = 1_800_000_000_000;
-  const ask = (tier: Tier, telegramId: number, requestId: string) =>
-    admitRunAtomic(db, policy, {
+  const ask = async (tier: Tier, telegramId: number, requestId: string) =>
+    await admitRunAtomic(db, policy, {
       env,
       axes: {
         tier,
@@ -76,7 +80,9 @@ test("the selected tier uses its high route and settles at its original tariff a
       nowMs: now,
     });
   const routed = await ask("extended", 1, "custom");
-  if (routed.kind !== "admitted") throw new Error(`Unexpected ${routed.kind}`);
+  if (routed.kind !== "admitted") {
+    throw new Error(`Unexpected ${routed.kind}`);
+  }
   expect(routed.bucket).toBe("high");
   expect(routed.route).toMatchObject({
     model: "custom-model",
@@ -93,7 +99,7 @@ test("the selected tier uses its high route and settles at its original tariff a
   });
 
   delete policy.routes;
-  await finalizeRunAtomic(db, {
+  await didFinalizeRunAtomically(db, {
     runId: routed.runId,
     nowMs: now + 1,
     finalStatus: "incomplete",
@@ -114,16 +120,24 @@ test("the selected tier uses its high route and settles at its original tariff a
 
 test("priority bucket policy requires unique non-reserved ids and assigned-tier limits", () => {
   const priority = { ...override, id: "premium", limits: { extended: 3 } };
-  expect(() => validatePolicyPatch({ priorityBuckets: [priority] })).not.toThrow();
-  expect(() => validatePolicy({ ...defaults, priorityBuckets: [priority] })).not.toThrow();
-  expect(() => validatePolicyPatch({ priorityBuckets: null })).not.toThrow();
-  expect(() => validatePolicyPatch({ priorityBuckets: [priority, priority] })).toThrow("duplicate");
-  expect(() => validatePolicyPatch({ priorityBuckets: [{ ...priority, id: "high" }] })).toThrow(
-    "bucket name",
-  );
-  expect(() =>
-    validatePolicyPatch({ priorityBuckets: [{ ...priority, limits: { guest: 2 } }] }),
-  ).toThrow("guest");
+  expect(() => {
+    validatePolicyPatch({ priorityBuckets: [priority] });
+  }).not.toThrow();
+  expect(() => {
+    validatePolicy({ ...defaults, priorityBuckets: [priority] });
+  }).not.toThrow();
+  expect(() => {
+    validatePolicyPatch({ priorityBuckets: null });
+  }).not.toThrow();
+  expect(() => {
+    validatePolicyPatch({ priorityBuckets: [priority, priority] });
+  }).toThrow("duplicate");
+  expect(() => {
+    validatePolicyPatch({ priorityBuckets: [{ ...priority, id: "high" }] });
+  }).toThrow("bucket name");
+  expect(() => {
+    validatePolicyPatch({ priorityBuckets: [{ ...priority, limits: { guest: 2 } }] });
+  }).toThrow("guest");
 });
 
 test("a policy patch can delete a field the schema no longer knows", () => {
@@ -137,7 +151,7 @@ test("a policy patch can delete a field the schema no longer knows", () => {
     validatePolicyPatch({ budgets: null });
   }).not.toThrow();
   const { budgets: _removed, ...withoutBudgets } = defaults;
-  expect(() => validatePolicy(withoutBudgets as typeof defaults)).toThrow(
-    "Missing policy field policy.budgets",
-  );
+  expect(() => {
+    validatePolicy(withoutBudgets as typeof defaults);
+  }).toThrow("Missing policy field policy.budgets");
 });

@@ -1,5 +1,7 @@
 import type { ToolExecutionContext } from "./types";
 
+import { isNonEmpty } from "../../text";
+
 export type Chronology = "current" | "earlier" | "later_in_course" | "other_course" | "unspecified";
 
 /** Where a block or document sits relative to the page the student has open. */
@@ -9,7 +11,7 @@ export function classifyChronology(
   blockDocId: string,
   blockDocOrder: number,
 ): Chronology {
-  if (!ctx.currentDocId) {
+  if (!isNonEmpty(ctx.currentDocId)) {
     return "unspecified";
   }
   if (blockCourse === "legal") {

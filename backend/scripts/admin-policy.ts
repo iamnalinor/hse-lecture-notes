@@ -1,6 +1,6 @@
-import defaults from "../policy.json";
 import type { BucketModel, ServicePolicy } from "../src/types";
 
+import defaults from "../policy.json";
 import { resolveModelRoute } from "../src/pricing";
 
 const routeFields = { model: "", effort: "", pricingVersion: 0 };
@@ -52,14 +52,15 @@ function validateValue(value: unknown, template: unknown, context: Validation): 
   if (typeof value !== typeof template || (typeof value === "string" && value.trim() === "")) {
     throw new Error(`Invalid policy value at ${path}`);
   }
-  if (typeof value === "number") {
-    const isValid =
-      path === "policy.budgets.weeklyWarnRatio"
-        ? value >= 0 && value <= 1
-        : Number.isSafeInteger(value) && value >= 0;
-    if (!isValid) {
-      throw new Error(`Invalid policy value at ${path}`);
-    }
+  if (typeof value !== "number") {
+    return;
+  }
+  const isValid =
+    path === "policy.budgets.weeklyWarnRatio"
+      ? value >= 0 && value <= 1
+      : Number.isSafeInteger(value) && value >= 0;
+  if (!isValid) {
+    throw new Error(`Invalid policy value at ${path}`);
   }
 }
 
@@ -95,7 +96,9 @@ function validateObject(
 }
 
 function validatePriorityBuckets(value: unknown): void {
-  if (!Array.isArray(value)) throw new Error("Expected a list at policy.priorityBuckets");
+  if (!Array.isArray(value)) {
+    throw new TypeError("Expected a list at policy.priorityBuckets");
+  }
   const used = new Set(["high", "low"]);
   for (const entry of value) {
     validateObject(
@@ -116,15 +119,15 @@ function validatePriorityBuckets(value: unknown): void {
 }
 
 /**
- * Fields the Worker no longer reads but a stored policy may still hold. `set-policy` drops them from
- * the merged policy, so a later patch validates (`maxHistoryMessages`: removed 30.11.2026, the
- * history window is bounded by size alone).
- */
-const RETIRED_FIELDS = ["maxHistoryMessages"];
+Fields the Worker no longer reads but a stored policy may still hold. `set-policy` drops them from
+the merged policy, so a later patch validates (`maxHistoryMessages`: removed 30.11.2026, the
+history window is bounded by size alone).
+*/
+const RETIRED_FIELDS = new Set(["maxHistoryMessages"]);
 
 export function withoutRetiredFields<T extends object>(policy: T): T {
   return Object.fromEntries(
-    Object.entries(policy).filter(([key]) => !RETIRED_FIELDS.includes(key)),
+    Object.entries(policy).filter(([key]) => !RETIRED_FIELDS.has(key)),
   ) as T;
 }
 

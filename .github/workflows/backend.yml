@@ -40,9 +40,13 @@ jobs:
       - name: Install dependencies
         working-directory: backend
         run: bun install --frozen-lockfile
-      - name: Typecheck & test
+      - name: Lint
         working-directory: backend
-        run: bun run typecheck && bun test
+        # Checks only: formatting and fixable problems fail the job instead of being rewritten.
+        run: bun run lint:ci
+      - name: Test
+        working-directory: backend
+        run: bun test
       - uses: actions/setup-node@v7
         with:
           node-version: 24

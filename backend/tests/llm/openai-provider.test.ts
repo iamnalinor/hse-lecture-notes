@@ -1,10 +1,16 @@
 import { describe, expect, spyOn, test } from "bun:test";
-import { CodexResponsesProvider } from "../../src/llm/codex-provider";
-import { TrackedD1 } from "../../src/db";
-import { createLlmProvider, llmProviderIdentity } from "../../src/llm/provider";
-import { OpenAIResponsesProvider } from "../../src/llm/openai-provider";
+
 import type { Env } from "../../src/types";
+
+import { TrackedD1 } from "../../src/db";
+import { CodexResponsesProvider } from "../../src/llm/codex-provider";
+import { OpenAIResponsesProvider } from "../../src/llm/openai-provider";
+import { createLlmProvider, llmProviderIdentity } from "../../src/llm/provider";
+import { answering, rejection } from "../support/async";
 import { SqliteD1Shim } from "../support/d1";
+
+const identity = async (env: Partial<Env>, connection?: string) =>
+  await llmProviderIdentity({ LLM_PROVIDER: "openai", ...env }, connection);
 
 describe("provider selection", () => {
   const db = new TrackedD1(new SqliteD1Shim().asD1());
@@ -48,7 +54,7 @@ describe("provider selection", () => {
           tools: [],
           maxResponseChars: 100,
           signal: new AbortController().signal,
-          onDelta: () => {},
+          onDelta: () => undefined,
         }),
       ).rejects.toThrow("HTTP 400");
       expect(fetch.mock.calls[0]?.[0]).toBe("https://test.example/v1/responses");
@@ -61,8 +67,6 @@ describe("provider selection", () => {
     }
   });
   test("the replay identity changes with the endpoint", async () => {
-    const identity = (env: Partial<Env>, connection?: string) =>
-      llmProviderIdentity({ LLM_PROVIDER: "openai", ...env }, connection);
     const connections = (baseUrl: string) =>
       JSON.stringify({ test: { baseUrl, apiKey: "test-key" } });
     expect(await identity({ LLM_PROVIDER: "codex" })).toBe("codex");
@@ -84,7 +88,7 @@ describe("provider selection", () => {
 });
 
 describe("OpenAI configuration", () => {
-  test.each([undefined, "", "   "])("requires an API key (%s)", (key) => {
+  test.each([undefined, "", " ".repeat(3)])("requires an API key (%s)", (key) => {
     expect(() => new OpenAIResponsesProvider({ OPENAI_API_KEY: key })).toThrow("OPENAI_API_KEY");
   });
   test.each([
@@ -109,19 +113,20 @@ describe("OpenAI configuration", () => {
 });
 
 test("OpenAI forwards strict topic and parallel choice, ignores Codex proxy and hides raw errors", async () => {
+  await Promise.resolve();
   const { buildMetadataTools } = await import("../../src/chat/metadata-tools");
   let body: Record<string, unknown> | undefined;
   const provider = new OpenAIResponsesProvider(
     { OPENAI_API_KEY: "fake-key", CODEX_PROXY_URL: "socks5://unreachable.invalid" } as Env,
     {
-      fetchImpl: async (_url, init) => {
+      fetchImpl: answering((_url, init) => {
         body = JSON.parse(init?.body as string) as Record<string, unknown>;
         return new Response("schema set_topic arguments SECRET fake-key", { status: 400 });
-      },
+      }),
     },
   );
-  const error = await provider
-    .runRound({
+  const error = await rejection(
+    provider.runRound({
       model: "m",
       effort: "low",
       instructions: "i",
@@ -132,35 +137,42 @@ test("OpenAI forwards strict topic and parallel choice, ignores Codex proxy and 
       promptCacheKey: "hse-chat",
       maxResponseChars: 100,
       signal: new AbortController().signal,
-      onDelta: () => {},
-    })
-    .catch((e) => e as Error);
+      onDelta: () => undefined,
+    }),
+  );
   expect(body?.prompt_cache_key).toBe("hse-chat");
   expect(error).toBeInstanceOf(Error);
   expect((error as Error).message).toBe("OpenAI API HTTP 400");
   expect(body?.tool_choice).toEqual({ type: "function", name: "set_topic" });
   expect(body?.parallel_tool_calls).toBe(true);
-  expect((body?.tools as Array<{ strict: boolean }>)[0]?.strict).toBe(true);
+  expect((body?.tools as { strict: boolean }[])[0]?.strict).toBe(true);
 });
 
 test("OpenAI keeps the raw error out of the message but records a redacted diagnostic", async () => {
+  await Promise.resolve();
+  // eslint-disable-next-line @typescript-eslint/naming-convention -- a class from a dynamic import
   const { LlmUpstreamError } = await import("../../src/llm/responses-stream");
-  const provider = new OpenAIResponsesProvider({ OPENAI_API_KEY: "fake-key" } as Env, {
-    fetchImpl: async () =>
-      new Response(
-        '{"error":{"type":"rate_limit_error","message":"input tokens per minute; key fake-key"}}',
-        {
-          status: 429,
-          headers: {
-            "retry-after": "17",
-            "x-ratelimit-remaining-tokens": "0",
-            "set-cookie": "s=1",
-          },
-        },
+  const provider = new OpenAIResponsesProvider(
+    { OPENAI_API_KEY: "fake-key" },
+    {
+      fetchImpl: answering(
+        () =>
+          new Response(
+            '{"error":{"type":"rate_limit_error","message":"input tokens per minute; key fake-key"}}',
+            {
+              status: 429,
+              headers: {
+                "retry-after": "17",
+                "x-ratelimit-remaining-tokens": "0",
+                "set-cookie": "s=1",
+              },
+            },
+          ),
       ),
-  });
-  const error = await provider
-    .runRound({
+    },
+  );
+  const error = await rejection(
+    provider.runRound({
       model: "m",
       effort: "low",
       instructions: "i",
@@ -169,9 +181,9 @@ test("OpenAI keeps the raw error out of the message but records a redacted diagn
       parallelToolCalls: true,
       maxResponseChars: 100,
       signal: new AbortController().signal,
-      onDelta: () => {},
-    })
-    .catch((e: unknown) => e);
+      onDelta: () => undefined,
+    }),
+  );
   expect(error).toBeInstanceOf(LlmUpstreamError);
   const upstream = error as InstanceType<typeof LlmUpstreamError>;
   expect(upstream.message).toBe("OpenAI API HTTP 429");
@@ -184,21 +196,26 @@ test("OpenAI keeps the raw error out of the message but records a redacted diagn
 });
 
 test("OpenAI reads only the start of an error body that never ends", async () => {
+  await Promise.resolve();
+  // eslint-disable-next-line @typescript-eslint/naming-convention -- a class from a dynamic import
   const { LlmUpstreamError } = await import("../../src/llm/responses-stream");
-  let cancelled = false;
+  let wasCancelled = false;
   const endless = new ReadableStream<Uint8Array>({
     start(controller) {
       controller.enqueue(new TextEncoder().encode(`${"x".repeat(3000)} fake-key`));
     },
     cancel() {
-      cancelled = true;
+      wasCancelled = true;
     },
   });
-  const provider = new OpenAIResponsesProvider({ OPENAI_API_KEY: "fake-key" } as Env, {
-    fetchImpl: async () => new Response(endless, { status: 502 }),
-  });
-  const error = await provider
-    .runRound({
+  const provider = new OpenAIResponsesProvider(
+    { OPENAI_API_KEY: "fake-key" },
+    {
+      fetchImpl: answering(() => new Response(endless, { status: 502 })),
+    },
+  );
+  const error = await rejection(
+    provider.runRound({
       model: "m",
       effort: "low",
       instructions: "i",
@@ -207,11 +224,11 @@ test("OpenAI reads only the start of an error body that never ends", async () =>
       parallelToolCalls: true,
       maxResponseChars: 100,
       signal: new AbortController().signal,
-      onDelta: () => {},
-    })
-    .catch((e: unknown) => e);
+      onDelta: () => undefined,
+    }),
+  );
   expect(error).toBeInstanceOf(LlmUpstreamError);
   const body = (error as InstanceType<typeof LlmUpstreamError>).diagnostics?.body ?? "";
   expect(body).toHaveLength(1000);
-  expect(cancelled).toBe(true);
+  expect(wasCancelled).toBe(true);
 });
