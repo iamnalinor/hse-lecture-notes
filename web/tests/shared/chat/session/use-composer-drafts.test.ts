@@ -172,26 +172,34 @@ const renderDraftOwner = (initialUser: ChatUser | null) =>
     initialProps: { user: initialUser },
   });
 
-it("carries an interrupted account request through the guest shell remount and restores it only to its owner", () => {
-  const first = renderDraftOwner(account);
-  act(() => {
-    first.result.current.forThread("t1").rememberInterrupted({
-      activeThreadId: "t1",
-      docContext: { course: "", docId: "" },
-      text: "секрет",
-      quote: null,
+it.each([false, true])(
+  "returns an interrupted question only to its account (page loaded again: %s)",
+  (isReloaded) => {
+    localStorage.clear();
+    const first = renderDraftOwner(account);
+    act(() => {
+      const t1 = first.result.current.forThread("t1");
+      t1.startTurn({
+        question: { ...makeUserMsg("секрет", null, page), pendingRequestId: "q", threadId: "t1" },
+        unsent: "archive",
+      });
+      t1.rememberInterrupted("q");
     });
     first.rerender({ user: null });
-  });
-  first.unmount();
-  const next = renderDraftOwner(null);
-  expect(next.result.current.forThread("t1").draftError).toMatch(/вход/i);
-  next.rerender({ user: { id: 2, name: "Другой" } });
-  expect(next.result.current.forThread("t1").text).toBe("");
-  seedChatAuth({ user: account, sessionToken: "renewed" });
-  next.rerender({ user: account });
-  expect(next.result.current.forThread("t1").text).toBe("секрет");
-});
+    first.unmount();
+    if (isReloaded) {
+      forgetDraftsInMemory();
+    }
+    const next = renderDraftOwner(null);
+    expect(next.result.current.forThread("t1").draftError).toMatch(/вход/i);
+    next.rerender({ user: { id: 2, name: "Другой" } });
+    expect(next.result.current.forThread("t1").text).toBe("");
+    seedChatAuth({ user: account, sessionToken: "renewed" });
+    next.rerender({ user: account });
+    expect(next.result.current.forThread("t1").text).toBe("секрет");
+    expect(next.result.current.forThread("t1").unconfirmed).toEqual([]);
+  },
+);
 
 it("claims guest requests across a thread switch during explicit login without resuming the prior draft", () => {
   const view = renderDraftOwner(null);
@@ -235,7 +243,7 @@ it("brings every thread's draft back after the page is loaded again", () => {
   const pending = { ...question, errorMessage: null, pendingRequestId: "q" };
   act(() => {
     first.result.current.forThread(null).setDraft("Новый вопрос");
-    first.result.current.forThread("t2").setUnsent(question);
+    first.result.current.forThread("t2").refuseTurn("refused", question);
     first.result.current.forThread("t2").updateUnconfirmed("q", pending);
   });
   first.unmount();
@@ -263,4 +271,48 @@ it("returns the drafts of an account whose session expired, and shows them to no
   expect(view.result.current.forThread("t1").text).toBe("");
   view.rerender({ user: account });
   expect(view.result.current.forThread("t1").text).toBe("секрет");
+});
+
+const newChatQuestion = (id: string): UnsentQuestion => ({
+  ...makeUserMsg(id, null, page),
+  id,
+  status: "error",
+  threadId: null,
+});
+
+it("keeps both the account's and the guest's questions when their chats meet at login", () => {
+  const view = renderDraftOwner(account);
+  const ask = (name: string) => {
+    act(() => {
+      const fresh = view.result.current.forThread(null);
+      const pending = { ...newChatQuestion(`${name}-pending`), pendingRequestId: `${name}-q` };
+      fresh.updateUnconfirmed(`${name}-q`, pending);
+      fresh.refuseTurn("r", newChatQuestion(`${name}-unsent`));
+    });
+  };
+  ask("account");
+  view.rerender({ user: null });
+  ask("guest");
+  act(() => {
+    view.result.current.forThread(null).onLogin(account);
+    view.rerender({ user: account });
+  });
+  const { unconfirmed, unsent } = view.result.current.forThread(null);
+  expect(unsent?.contentTex).toBe("guest-unsent");
+  expect(new Set(unconfirmed.map((question) => question.contentTex))).toEqual(
+    new Set(["account-pending", "account-unsent", "guest-pending"]),
+  );
+});
+
+it("drops a question the history confirms, whichever chat it was sent from", () => {
+  const view = renderDraftOwner(account);
+  act(() => {
+    view.result.current
+      .forThread(null)
+      .updateUnconfirmed("q", { ...unsentQuestion, pendingRequestId: "q" });
+  });
+  act(() => {
+    view.result.current.forThread("t1").confirmRequests(new Set(["q"]));
+  });
+  expect(view.result.current.forThread(null).unconfirmed).toEqual([]);
 });

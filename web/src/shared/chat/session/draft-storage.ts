@@ -5,7 +5,7 @@ import { readSession, writeSession } from "#web/shared/ui/session-json.ts";
 import type { UnsentQuestion } from "../stream/types.ts";
 
 import { makeUserMsg } from "../stream/helpers.ts";
-import { type Draft, emptyStore, type Store } from "./draft-store.ts";
+import { type Draft, emptyStore, type Interrupted, type Store } from "./draft-store.ts";
 
 const PageSchema = z.object({ course: z.string(), docId: z.string() });
 const optionalText = z.string().exactOptional();
@@ -87,7 +87,23 @@ export const saveDrafts = (store: Store): void => {
   );
 };
 
+const INTERRUPTED_KEY = "hse_chat_interrupted";
+const InterruptedSchema = z.object({ owner: z.number(), key: z.string(), requestId: z.string() });
+const memory: { interrupted: Interrupted | null | undefined } = { interrupted: undefined };
+
+/** Which question an expired session cut off. Its text is among the unconfirmed ones of its account alone. */
+export const loadInterrupted = (): Interrupted | null =>
+  memory.interrupted === undefined
+    ? (readSession(INTERRUPTED_KEY, InterruptedSchema) ?? null)
+    : memory.interrupted;
+
+export const saveInterrupted = (interrupted: Interrupted | null): void => {
+  memory.interrupted = interrupted;
+  writeSession(INTERRUPTED_KEY, interrupted ?? undefined);
+};
+
 /** For tests: what a page load leaves is only `sessionStorage`. */
 export const forgetDraftsInMemory = (): void => {
+  memory.interrupted = undefined;
   stores.clear();
 };

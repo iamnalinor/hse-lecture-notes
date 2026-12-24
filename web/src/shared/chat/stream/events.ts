@@ -10,7 +10,8 @@ import {
   patchLastAssistant,
   rejectOptimisticTurn,
   resetRetryAssistant,
-  rollbackOptimisticTurn,
+  unconfirmedQuestion,
+  withdrawTurn,
 } from "./helpers.ts";
 
 const guardStreamCallbacks = (
@@ -62,7 +63,7 @@ const rejectInvalidQuote = (deps: CallbackDeps, message: string): void => {
     setters.setIsStreaming(false);
     setters.setMessages((prev) => prev.slice(0, -2));
   } else {
-    rollbackOptimisticTurn(setters, args, { restoreDraft: false });
+    withdrawTurn(setters, args);
   }
   restoreInvalidQuote(deps, message);
 };
@@ -72,19 +73,19 @@ const failTurn = (
   runId: null | string,
   error: Parameters<ChatStreamCallbacks["onError"]>[0],
 ): void => {
-  const { setters, args } = deps;
+  const { setters, args, clientRequestId } = deps;
   if (
     runId === null &&
     ["context_too_large", "question_too_long", "payload_too_large"].includes(error.code)
   ) {
-    setters.restoreRejectedDraft(args);
+    setters.restoreRejectedDraft(args, clientRequestId);
   }
   if (runId === null && error.code === "invalid_quote") {
     rejectInvalidQuote(deps, error.message);
     return;
   }
   if (runId === null && args.retryMessage !== undefined) {
-    rollbackOptimisticTurn(setters, args);
+    withdrawTurn(setters, args);
     setters.setMessages((prev) =>
       patchLastAssistant(prev, (msg) => ({ ...msg, errorMessage: error.message })),
     );
@@ -98,12 +99,7 @@ const failTurn = (
 
 const markUnconfirmed = ({ setters, args, clientRequestId }: CallbackDeps): void => {
   if (typeof args.retryMessage?.runId !== "string") {
-    setters.updateUnconfirmed(clientRequestId, {
-      ...makeUserMsg(args.text, args.quote, args.docContext),
-      status: "error",
-      pendingRequestId: clientRequestId,
-      threadId: args.activeThreadId,
-    });
+    setters.updateUnconfirmed(clientRequestId, unconfirmedQuestion(args, clientRequestId));
   }
   setters.setIsStreaming(false);
   setters.setMessages((prev) =>
@@ -182,7 +178,7 @@ const createStreamCallbacks = (deps: CallbackDeps): ChatStreamCallbacks => {
       if (payload.block !== undefined && payload.block !== null) {
         setters.setBlock(payload.block);
         if (runId === null) {
-          rejectOptimisticTurn(setters, args);
+          rejectOptimisticTurn(setters, args, deps.clientRequestId);
           return;
         }
       }

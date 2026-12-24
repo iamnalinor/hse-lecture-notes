@@ -5,8 +5,8 @@ import type { ChatMessage } from "#web/domain/chat/model.ts";
 
 import { fetchChatThread, type ThreadResponse } from "#web/api/chat/client.ts";
 import { readStoredAuth } from "#web/api/chat/storage.ts";
-import { isAfterSiteReload } from "#web/shared/offline/site-reload.ts";
-import { readSession, writeSession } from "#web/shared/ui/session-json.ts";
+import { readAfterSiteReload } from "#web/shared/offline/site-reload.ts";
+import { writeSession } from "#web/shared/ui/session-json.ts";
 
 import type { ThreadRequest } from "./thread-request.ts";
 
@@ -33,9 +33,7 @@ a visit: the threads come back from the session.
 */
 const SHOWN_KEY = "hse_chat_shown";
 const ShownEntry = z.tuple([z.string(), z.string().nullable()]);
-const shownThreads = new Map(
-  isAfterSiteReload ? readSession(SHOWN_KEY, z.array(ShownEntry)) : undefined,
-);
+const shownThreads = new Map(readAfterSiteReload(SHOWN_KEY, z.array(ShownEntry)));
 
 /** For tests: each starts on a new chat. */
 export const forgetShownThreads = (): void => {
@@ -108,9 +106,11 @@ const usePageRestore = (options: PageRestore) => {
       if (generation !== requestRef.current) {
         return;
       }
+      const shown = shownThreads.get(pageKey) ?? null;
       const isVisitStart = preferredThreadId === undefined && !shownThreads.has(pageKey);
       const status = await showThread({
-        id: preferredThreadId ?? shownThreads.get(pageKey) ?? null,
+        // `null` is a choice too: the reader was in a new chat.
+        id: preferredThreadId === undefined ? shown : preferredThreadId,
         isVisitStart,
       });
       if (status === "loaded" && generation + 1 === requestRef.current) {

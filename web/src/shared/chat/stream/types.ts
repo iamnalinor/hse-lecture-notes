@@ -11,16 +11,28 @@ import type { AllowanceSetters } from "./allowance.ts";
 
 export type UnsentQuestion = ChatMessage & { readonly threadId: null | string };
 
+export type StartedTurn = {
+  /** Absent for a retry of an answer: its question is in the history or filed already. */
+  readonly question: undefined | UnsentQuestion;
+  /** What happens to the unsent question: it is the one sent now, a different one is sent, or neither. */
+  readonly unsent: "archive" | "keep" | "sent";
+};
+
 export type StreamStateSetters = AllowanceSetters & {
   /** Takes the limit the server named in a refusal; the allowance itself stands. */
   readonly correctQuestionLimit: (limit: number) => void;
   readonly setBlock: (block: ChatBlock | null) => void;
   readonly setDegraded: (degraded: ChatDegraded) => void;
-  readonly rememberInterrupted: (args: SendArgs) => void;
+  /** The session expired while the question `requestId` was being sent: its account gets it back. */
+  readonly rememberInterrupted: (requestId: string) => void;
+  /** Files the question before it leaves the composer, so no failure or page load can lose it. */
+  readonly startTurn: (turn: StartedTurn) => void;
+  /** The server turned the question away for now: it waits as the unsent one. */
+  readonly refuseTurn: (requestId: string, message: UnsentQuestion) => void;
   readonly updateUnconfirmed: (requestId: string, message?: UnsentQuestion) => void;
   readonly rejectQuote: (message: UnsentQuestion) => void;
-  readonly restoreRejectedDraft: (args: SendArgs) => void;
-  readonly setUnsent: (message: null | UnsentQuestion) => void;
+  /** Returns the question to an empty composer; otherwise it stays filed as unconfirmed. */
+  readonly restoreRejectedDraft: (args: SendArgs, requestId: string) => void;
   readonly setPollRunId: (id: null | string) => void;
   readonly setActiveThreadId: (id: null | string) => void;
   readonly setDraft: (text: string) => void;

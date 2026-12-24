@@ -21,3 +21,15 @@ const wasMarked = (): boolean => {
 
 /** False on a visit and on the browser's own reload. Read once: the mark must not outlive this page load. */
 export const isAfterSiteReload = wasMarked();
+
+/**
+What was on screen, for a page that follows `reloadSite`. A visit drops it: left in place, it would come back
+with some later site reload.
+*/
+export const readAfterSiteReload = <T>(key: string, schema: z.ZodType<T>): T | undefined => {
+  if (isAfterSiteReload) {
+    return readSession(key, schema);
+  }
+  writeSession(key, undefined);
+  return undefined;
+};

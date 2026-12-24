@@ -36,8 +36,10 @@ import { useVisibleMessages } from "./use-visible-messages.ts";
 const ChatContext = createContext<ChatContextValue | null>(null);
 
 type SessionProps = {
-  /** The page the reader is on: the context of the next question, unless it quotes another page. */
+  /** The page the reader is on. */
   readonly docContext: ChatDocContext;
+  /** The context of the next question, unless it quotes another page. */
+  readonly questionContext: ChatDocContext;
   readonly source: ReturnType<typeof useSourceReturn>;
   readonly drafts: ReturnType<typeof useComposerDrafts>;
   readonly tgAuth: ReturnType<typeof useTelegramAuthActions>;
@@ -49,11 +51,19 @@ type SessionProps = {
   readonly setIsOpen: Dispatch<SetStateAction<boolean>>;
 };
 
+const threadLeaver =
+  ({ leaveThread }: SessionProps["drafts"], { endVisit }: SessionProps["source"]) =>
+  (carryFrom?: string): void => {
+    endVisit();
+    leaveThread(carryFrom);
+  };
+
 const useChatSessionValue = ({
   auth,
   docContext,
   drafts,
   pageKey,
+  questionContext,
   source,
   isOpen,
   setIsOpen,
@@ -75,7 +85,7 @@ const useChatSessionValue = ({
   useAnswerQuote(composer, thr.messages);
   const stream = useChatStream(streamSetters(auth, composer, thr), turnstileHooks, auth.user?.id);
   const actions = chatSendActions({
-    docContext: composer.quotePage ?? docContext,
+    docContext: composer.quotePage ?? questionContext,
     draft,
     editUnsent: composer.editUnsent,
     quote,
@@ -86,8 +96,8 @@ const useChatSessionValue = ({
     block: auth.block,
     tgAuth,
   });
-  const { leaveThread } = drafts;
-  useChatLaunch((request) => {
+  const leaveThread = threadLeaver(drafts, source);
+  useChatLaunch(auth.user?.id ?? null, (request) => {
     startNewThread({ detach: stream.detachActive, leaveThread, thr });
     drafts.forThread(null).addText(request.text);
   });
@@ -159,7 +169,7 @@ export const ChatProvider = ({
   const widgets = useTurnstile(isOpen);
 
   const owner = String(auth.user?.id ?? "guest");
-  const source = useSourceReturn(owner, isOpen);
+  const source = useSourceReturn(location.pathname, owner, isOpen);
   const drafts = useComposerDrafts(auth.user);
   const tgAuth = useTelegramAuthActions({
     ...widgets,
@@ -174,6 +184,7 @@ export const ChatProvider = ({
       isOpen={isOpen}
       key={owner}
       pageKey={owner}
+      questionContext={parseDocContext(general ? "/" : source.askedFrom)}
       setIsOpen={setIsOpen}
       source={source}
       tgAuth={tgAuth}

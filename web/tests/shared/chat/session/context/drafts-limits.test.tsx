@@ -9,6 +9,7 @@ import { readStoredAuth } from "#web/api/chat/storage.ts";
 import { openChatMessageStream } from "#web/api/chat/stream.ts";
 import { postChatLaunch } from "#web/shared/chat/launch-store.ts";
 import { ChatProvider, useChat } from "#web/shared/chat/session/context.tsx";
+import { forgetDraftsInMemory } from "#web/shared/chat/session/draft-storage.ts";
 import { makeAssistantMsg, makeUserMsg } from "#web/shared/chat/stream/helpers.ts";
 
 import { seedChatAuth } from "../../../../support/chat-auth.ts";
@@ -395,6 +396,35 @@ it("sends a question without a quote with the page the reader is on", async () =
   });
 });
 
+it.each([
+  { chat: "the same chat", docId: "a", isNew: false },
+  { chat: "a new chat", docId: "b", isNew: true },
+])("asks from an opened source about $docId in $chat", async ({ docId, isNew }) => {
+  const view = mountOnLecture();
+  act(() => {
+    view.current.chat.toggle();
+  });
+  // The panel closes from the handler of the page it navigated away from.
+  const { closeForSource } = view.current.chat;
+  await act(() => view.current.go("/algebra/b"));
+  // The hook reads the address bar, which the memory router leaves alone.
+  globalThis.history.replaceState(null, "", "/algebra/b");
+  act(() => {
+    closeForSource();
+  });
+  act(() => {
+    view.current.chat.toggle();
+  });
+  if (isNew) {
+    act(() => {
+      view.current.chat.newChat();
+    });
+  }
+  await act(() => view.current.chat.send("Уточнение"));
+  globalThis.history.replaceState(null, "", "/");
+  expect(vi.mocked(openChatMessageStream).mock.lastCall?.[1]).toMatchObject({ docId });
+});
+
 it("adds a selection from the closed panel and a search query to what is already typed", () => {
   const view = mountOnLecture();
   const quote = { label: "Лекция", tex: "Фрагмент" };
@@ -551,3 +581,55 @@ it.each([
     expect(chat.current.draftError !== null).toBe(text === "Исчез");
   },
 );
+
+it("keeps a question when the tab is loaded again before the server confirmed it", async () => {
+  vi.mocked(ensureChatAllowance).mockReturnValueOnce(Promise.withResolvers<never>().promise);
+  const first = renderHook(() => useChat(), { wrapper: chatWrapper });
+  await act(async () => {
+    void first.result.current.send("Вопрос до ответа сервера");
+    await Promise.resolve();
+  });
+  expect(first.result.current.draft).toBe("");
+  expect(first.result.current.messages).toHaveLength(2);
+  first.unmount();
+  forgetDraftsInMemory();
+
+  const chat = mount();
+  const [question] = chat.current.messages;
+  expect(question?.contentTex).toBe("Вопрос до ответа сервера");
+  await act(() => chat.current.retryMessage(question?.id ?? ""));
+  expect(vi.mocked(openChatMessageStream).mock.lastCall?.[1]).toMatchObject({
+    clientRequestId: question?.pendingRequestId,
+    text: "Вопрос до ответа сервера",
+  });
+});
+
+it("keeps a refused question when the reader sends another one", async () => {
+  const chat = mount();
+  await act(() => chat.current.send("Первый"));
+  refuseLatestSend({ code: "auth_required" });
+  act(() => {
+    chat.current.clearBlock();
+  });
+  await act(() => chat.current.send("Второй"));
+  expect(vi.mocked(openChatMessageStream).mock.lastCall?.[1].text).toBe("Второй");
+  refuseLatestSend({ code: "auth_required" });
+  expect(chat.current.messages.map((message) => message.contentTex)).toEqual(["Первый", "Второй"]);
+});
+
+it("keeps a question on its way when the reader has typed another and opens a new chat", async () => {
+  vi.mocked(ensureChatAllowance).mockReturnValueOnce(Promise.withResolvers<never>().promise);
+  const chat = mount();
+  await act(async () => {
+    void chat.current.send("Первый");
+    await Promise.resolve();
+  });
+  act(() => {
+    chat.current.setDraft("Второй");
+  });
+  act(() => {
+    chat.current.newChat();
+  });
+  expect(chat.current.draft).toBe("Второй");
+  expect(chat.current.messages.map((message) => message.contentTex)).toEqual(["Первый"]);
+});

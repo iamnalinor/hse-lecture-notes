@@ -1,6 +1,6 @@
 import type { useThreadState } from "./use-thread-state.ts";
 
-/** What leaving the thread on screen needs: stop following its stream, forget its composer state. */
+/** What leaving the thread on screen needs: stop following its stream, switch the composer to another draft. */
 export type ThreadLeaving = {
   readonly detach: () => void;
   readonly leaveThread: (carryFrom?: string) => void;

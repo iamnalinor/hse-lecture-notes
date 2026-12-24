@@ -154,9 +154,9 @@ const startStreamTurn = (
   sendingRef.current = true;
   cancelledBeforeSendRef.current = false;
   allowanceAbortRef.current = new AbortController();
-  startOptimisticTurn(setters, args);
+  startOptimisticTurn(setters, args, clientRequestId);
   detachRef.current = () => {
-    rollbackOptimisticTurn(setters, args);
+    rollbackOptimisticTurn(setters, args, clientRequestId);
   };
   return {
     callbacks: buildStreamCallbacks(
@@ -189,6 +189,7 @@ const finishAccessFailure = (
   outcome: AllowanceOutcome,
   deps: {
     readonly args: SendArgs;
+    readonly clientRequestId: string;
     readonly setters: StreamStateSetters;
     readonly connection: ReturnType<typeof useStreamConnection>;
     readonly callbacks: ChatStreamCallbacks;
@@ -198,14 +199,14 @@ const finishAccessFailure = (
     deps.callbacks.onError({ code: "allowance_error", message: outcome.message });
   } else {
     deps.connection.clearActive();
-    rejectOptimisticTurn(deps.setters, deps.args);
+    rejectOptimisticTurn(deps.setters, deps.args, deps.clientRequestId);
   }
 };
 
 const checkSendAllowance = async (
   turnstileHooks: TurnstileHooks,
   setters: StreamStateSetters,
-  { args, context }: { args: SendArgs; context: ReturnType<typeof startStreamTurn>["context"] },
+  { clientRequestId, context }: ReturnType<typeof startStreamTurn>,
 ) => {
   const startingAuth = readStoredAuth();
   let isRetained = false;
@@ -215,7 +216,7 @@ const checkSendAllowance = async (
     }
 
     isRetained = true;
-    setters.rememberInterrupted(args);
+    setters.rememberInterrupted(clientRequestId);
   };
   const checkExpiration = () => {
     if (startingAuth.sessionToken === null) {
@@ -260,17 +261,14 @@ export const useChatStream = (
       if (sendingRef.current || readStoredAuth().user?.id !== userId) {
         return;
       }
-      const { callbacks, clientRequestId, isCurrent, isSameTurn, context } = startStreamTurn(
-        args,
-        setters,
-        connection,
-      );
-      const outcome = await checkSendAllowance(turnstileHooks, setters, { args, context });
+      const turn = startStreamTurn(args, setters, connection);
+      const { callbacks, clientRequestId, isCurrent, isSameTurn } = turn;
+      const outcome = await checkSendAllowance(turnstileHooks, setters, turn);
       if (!isSameTurn()) {
         return;
       }
       if (outcome.kind !== "ok" || !isCurrent()) {
-        finishAccessFailure(outcome, { args, setters, connection, callbacks });
+        finishAccessFailure(outcome, { args, clientRequestId, setters, connection, callbacks });
         return;
       }
       // The length limit is the server's to enforce: it checks the policy in force and names it.

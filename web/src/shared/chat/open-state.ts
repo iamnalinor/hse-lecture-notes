@@ -1,14 +1,14 @@
 import { useSyncExternalStore } from "react";
 import { z } from "zod";
 
-import { isAfterSiteReload } from "#web/shared/offline/site-reload.ts";
-import { readSession, writeSession } from "#web/shared/ui/session-json.ts";
+import { readAfterSiteReload } from "#web/shared/offline/site-reload.ts";
+import { writeSession } from "#web/shared/ui/session-json.ts";
 
 const OPEN_KEY = "hse_chat_open";
 
 const listeners = new Set<() => void>();
 const state = {
-  isOpen: isAfterSiteReload && readSession(OPEN_KEY, z.boolean()) === true,
+  isOpen: readAfterSiteReload(OPEN_KEY, z.boolean()) === true,
   openedAt: -Infinity,
 };
 const subscribe = (listener: () => void) => {

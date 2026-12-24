@@ -13,7 +13,8 @@ export const streamSetters = (
     updateUnconfirmed: composer.updateUnconfirmed,
     restoreRejectedDraft: composer.restoreRejectedDraft,
     rejectQuote: composer.rejectQuote,
-    setUnsent: composer.setUnsent,
+    startTurn: composer.startTurn,
+    refuseTurn: composer.refuseTurn,
     setPollRunId: thr.setPollRunId,
     setActiveThreadId: (id) => {
       if (id !== null) {
