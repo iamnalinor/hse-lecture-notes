@@ -1,12 +1,13 @@
-import type { ToolExecutionContext } from "./types";
-
 import {
+  type PreparationPageRow,
   type BlockScope,
   findVectorizedBlocksByIds,
   listPreparationPages,
   prepareFtsSearch,
   type SearchBlockRow,
 } from "../../course-repo";
+import type { ToolExecutionContext } from "./types";
+
 import { buildFtsMatchQuery, tokenizeAndStem } from "../../stemmer";
 import { isNonEmpty } from "../../text";
 
@@ -72,7 +73,7 @@ export async function searchVectors(
         text: [query],
       } as Record<string, unknown>,
       { signal: ctx.signal },
-    )) as { data?: number[][] };
+    )) as null | undefined | { data?: number[][] };
     ctx.signal?.throwIfAborted();
     const vector = emb?.data?.[0];
     if (vector !== undefined && vector.length > 0) {
@@ -124,15 +125,17 @@ export function fuseRankings(
 ): SearchBlockRow[] {
   const scoreById = new Map<string, { score: number; row: SearchBlockRow }>();
   for (const rows of [ftsRows, vecRows]) {
-    rows.forEach((row, i) => {
+    for (const [i, row] of rows.entries()) {
       const prev = scoreById.get(row.id);
       const add = 1 / (RRF_K + i + 1);
       scoreById.set(row.id, { score: (prev?.score ?? 0) + add, row });
-    });
+    }
   }
   let sections = 0;
-  return Array.from(scoreById.values())
-    .sort((a, b) => b.score - a.score)
+  return scoreById
+    .values()
+    .toArray()
+    .toSorted((a, b) => b.score - a.score)
     .map((entry) => entry.row)
     .filter((row) => {
       if (row.block_kind !== "section") {
@@ -159,7 +162,7 @@ export async function searchPreparationPages(
   ctx: ToolExecutionContext,
   course: string,
   query: string,
-) {
+): Promise<(PreparationPageRow & { url: string })[]> {
   const words = titleTerms(query);
   const rows = await listPreparationPages(ctx.db, course);
   return rows
@@ -169,7 +172,7 @@ export async function searchPreparationPages(
       return { page, score };
     })
     .filter((hit) => hit.score > 0)
-    .sort((a, b) => b.score - a.score)
+    .toSorted((a, b) => b.score - a.score)
     .slice(0, 5)
     .map(({ page }) => ({ ...page, url: `/${page.course}/${page.doc_id}` }));
 }

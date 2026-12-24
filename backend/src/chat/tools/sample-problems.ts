@@ -6,6 +6,7 @@ reaches the chat as soon as Pages deploys it: no D1 or Vectorize sync.
 import type { ChatStep, CodexFunctionTool } from "../../types";
 
 import { isNonEmpty } from "../../text";
+import { textArg } from "./args";
 
 export const BANK_DATA_URL = "https://hse.nalinor.dev/data/";
 /** The banks that exist: course → prep ids. A new `*-bank.yaml` goes here too. */
@@ -93,6 +94,7 @@ export function bankHtmlToTex(html: string): string {
       )
       .replaceAll(/<\/p>\s*<p>/g, "\n\n")
       .replaceAll("<li>", "\n- ")
+      // eslint-disable-next-line sonarjs/super-linear-regex -- problem bank HTML is our own build output
       .replaceAll(/<[^>]+>/g, "")
       .replaceAll("&lt;", "<")
       .replaceAll("&gt;", ">")
@@ -101,6 +103,7 @@ export function bankHtmlToTex(html: string): string {
       .replaceAll("&amp;", "&")
       .split("\n\n")
       // Pandoc wraps lines inside a paragraph; list items keep their own lines.
+      // eslint-disable-next-line sonarjs/super-linear-regex -- problem bank HTML is our own build output
       .map((para) => para.replaceAll(/[ \t]*\n(?!- )[ \t]*/g, " "))
       .join("\n\n")
       .trim()
@@ -111,7 +114,7 @@ export function bankHtmlToTex(html: string): string {
 function shuffled<T>(items: readonly T[], random: () => number): T[] {
   return items
     .map((item) => ({ item, key: random() }))
-    .sort((a, b) => a.key - b.key)
+    .toSorted((a, b) => a.key - b.key)
     .map(({ item }) => item);
 }
 
@@ -126,8 +129,8 @@ export type SampleArgs = {
 };
 
 export function parseSampleArgs(args: Record<string, unknown>): SampleArgs | { error: string } {
-  const course = String(args.course ?? "").trim();
-  const prepId = String(args.prep_id ?? "").trim();
+  const course = textArg(args, "course").trim();
+  const prepId = textArg(args, "prep_id").trim();
   if (BANKS[course]?.includes(prepId) !== true) {
     return { error: `Unknown problem bank ${course}/${prepId}. Available banks: ${bankList()}` };
   }
@@ -150,10 +153,24 @@ export function parseSampleArgs(args: Record<string, unknown>): SampleArgs | { e
 }
 
 /** Picks problems; pure, so tests pass their own `random`. */
-export function sampleFromBank(bank: Bank, a: SampleArgs, random: () => number = Math.random) {
+export type BankSample =
+  | {
+      about: string | undefined;
+      left_after_filters: number;
+      problems: Record<string, unknown>[];
+      page: string;
+      note: string;
+    }
+  | { error: string; kinds: { kind: string; title: string }[]; problems?: never };
+
+export function sampleFromBank(
+  bank: Bank,
+  a: SampleArgs,
+  random: () => number = Math.random,
+): BankSample {
   const allParts = bank.ticket.flatMap((t) => ("one_of" in t ? t.one_of.flat() : [t]));
   const kinds = allParts.map((t) => ({ kind: t.kind, title: t.title }));
-  if (a.kind !== undefined && !kinds.some((k) => k.kind === a.kind)) {
+  if (a.kind !== undefined && kinds.every((k) => k.kind !== a.kind)) {
     return { error: `Unknown problem type: ${a.kind}`, kinds };
   }
   const pool = bank.questions.filter(
@@ -194,8 +211,9 @@ export function sampleFromBank(bank: Bank, a: SampleArgs, random: () => number =
       kind_title: titles.get(q.kind),
       topic: q.topic,
       text: bankHtmlToTex(q.text),
-      ...(!(q.answer === undefined) && { answer: bankHtmlToTex(q.answer) }),
-      ...(!(q.refs === undefined || q.refs.length === 0) && { refs: q.refs.map(sourceLink) }),
+      ...(q.answer !== undefined && { answer: bankHtmlToTex(q.answer) }),
+      ...(q.refs !== undefined &&
+        q.refs.length > 0 && { refs: q.refs.map((ref) => sourceLink(ref)) }),
     })),
     page: `/${a.course}/${a.prepId}`,
     note: "Дай студенту решить сам: answer и refs не показывай до его попытки, потом сверь и разбери.",
@@ -216,8 +234,9 @@ const PREP_GENITIVE: Readonly<Record<string, string>> = {
 export function bankTitle(course: string, prepId: string): string {
   const match = /^([a-z]+)(\d*)$/.exec(prepId);
   const kind = match === null ? undefined : PREP_GENITIVE[match[1] ?? ""];
-  const prep =
-    kind === undefined ? prepId : `${kind}${isNonEmpty(match?.[2]) ? ` ${match[2]}` : ""}`;
+  const number = match?.[2];
+  const suffix = isNonEmpty(number) ? ` ${number}` : "";
+  const prep = kind === undefined ? prepId : `${kind}${suffix}`;
   const subject = COURSE_DATIVE[course];
   return subject === undefined ? prep : `${prep} по ${subject}`;
 }
@@ -241,7 +260,7 @@ export async function runSampleProblems(
     if (!res.ok) {
       throw new Error(`HTTP ${String(res.status)}`);
     }
-    const bank = (await res.json()) as Bank;
+    const bank: Bank = await res.json();
     const sample = sampleFromBank(bank, parsed);
     return {
       output: JSON.stringify(sample),
@@ -249,7 +268,7 @@ export async function runSampleProblems(
         kind: "sample",
         target,
         state: "done",
-        ...(!(sample.problems === undefined) && { count: sample.problems.length }),
+        ...(sample.problems !== undefined && { count: sample.problems.length }),
       },
     };
   } catch (error) {

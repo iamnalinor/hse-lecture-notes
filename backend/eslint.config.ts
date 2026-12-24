@@ -217,6 +217,8 @@ export default defineConfig([
   },
 
   regexp.configs["flat/recommended"],
+  // Russian text is matched by the ordinary alphabet ranges; "ё" is listed separately where needed.
+  { settings: { regexp: { allowedCharacterRanges: ["alphanumeric", "а-я", "А-Я"] } } },
 
   security.configs.recommended,
   {
@@ -264,6 +266,16 @@ export default defineConfig([
   {
     files: [...WORKER_ENTRIES, ...CONFIG_FILES],
     rules: { "import-x/no-default-export": "off" },
+  },
+  {
+    // Wrangler names a Worker entry `index.ts`.
+    files: WORKER_ENTRIES,
+    rules: { "check-file/no-index": "off" },
+  },
+  {
+    // The structured logger is the one place that writes to Workers Logs.
+    files: ["src/logger.ts"],
+    rules: { "no-console": "off" },
   },
   {
     files: CONFIG_FILES,

@@ -15,12 +15,12 @@ export type ModelPricing = {
   minUncertainRoundMicros: number;
 };
 
-export type ModelRoute = {
-  model: string;
-  effort: string;
-  pricing_version: number;
-} & ModelPricing &
-  Pick<BucketModel, "connection" | "pricing">;
+export type ModelRoute = ModelPricing &
+  Pick<BucketModel, "connection" | "pricing"> & {
+    model: string;
+    effort: string;
+    pricing_version: number;
+  };
 
 // Keep published versions so a run can settle at the rates selected at admission.
 const pricingVersions: Readonly<Record<number, Readonly<Record<string, ModelPricing>>>> = {

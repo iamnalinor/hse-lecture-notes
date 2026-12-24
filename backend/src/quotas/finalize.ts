@@ -1,10 +1,7 @@
 import type { TrackedD1 } from "../db";
 import type { ExpiredRun, FinalizeRunInput } from "./types";
-
-import { finishAssistantMessageStatement, touchThreadOnFinishStatement } from "../chat/thread-repo";
-import { estimateUncertainRoundCostMicros, modelPricing, type ModelPricing } from "../pricing";
-import { settleRunStatements } from "./budget-repo";
 import {
+  type RunState,
   addActualCostStatement,
   findExpiredRuns,
   findRunningRun,
@@ -12,6 +9,21 @@ import {
   readRunStateOf,
   runningRunMatch,
 } from "./usage-repo";
+
+import { finishAssistantMessageStatement, touchThreadOnFinishStatement } from "../chat/thread-repo";
+import { estimateUncertainRoundCostMicros, modelPricing, type ModelPricing } from "../pricing";
+import { settleRunStatements } from "./budget-repo";
+
+/** The pricing the run was admitted with; older rows name only a catalog version. */
+function pricingOf(run: {
+  model: string;
+  pricing_version: number;
+  pricing_json: null | string;
+}): ModelPricing {
+  return run.pricing_json === null
+    ? modelPricing(run.model, run.pricing_version)
+    : (JSON.parse(run.pricing_json) as ModelPricing);
+}
 
 /**
 Transitions a `running` run into its single terminal state.
@@ -38,9 +50,7 @@ export async function didFinalizeRunAtomically(
   const uncertainFloor =
     input.isCostUncertain && input.uncertaintyEstimated !== true
       ? estimateUncertainRoundCostMicros(
-          existing.pricing_json === null
-            ? modelPricing(existing.model, existing.pricing_version)
-            : (JSON.parse(existing.pricing_json) as ModelPricing),
+          pricingOf(existing),
           input.estimatedPromptChars ?? 6000,
           input.streamedOutputChars ?? input.contentTex?.length ?? 0,
         )
@@ -67,7 +77,7 @@ export async function didFinalizeRunAtomically(
 }
 
 export async function sweepExpiredRuns(db: TrackedD1, nowMs: number): Promise<number> {
-  return finalizeExpiredRuns(db, await findExpiredRuns(db, nowMs), nowMs);
+  return await finalizeExpiredRuns(db, await findExpiredRuns(db, nowMs), nowMs);
 }
 
 export async function finalizeExpiredRuns(
@@ -96,7 +106,11 @@ export async function finalizeExpiredRuns(
 }
 
 /** Settle only the polled run, then return the state committed by the winning finalizer. */
-export async function readRunAfterExpiry(db: TrackedD1, run: ExpiredRun, nowMs: number) {
+export async function readRunAfterExpiry(
+  db: TrackedD1,
+  run: ExpiredRun,
+  nowMs: number,
+): Promise<null | RunState> {
   await finalizeExpiredRuns(db, [run], nowMs);
-  return readRunStateOf(db, run.id);
+  return await readRunStateOf(db, run.id);
 }

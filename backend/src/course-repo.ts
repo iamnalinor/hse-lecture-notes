@@ -55,10 +55,10 @@ export type DocumentOutlineRow = {
   date: null | string;
 };
 
-export type DocumentRow = {
+export type DocumentRow = DocumentOutlineRow & {
   outline_json: string;
   introduction: string;
-} & DocumentOutlineRow;
+};
 
 export type DocumentBlockRow = {
   id: string;
@@ -100,7 +100,7 @@ export async function findBlockByExactId(
   course: string,
   currentDocId: string,
 ): Promise<null | SearchBlockRow> {
-  return db.first<SearchBlockRow>(
+  return await db.first<SearchBlockRow>(
     db
       .prepare(
         `SELECT ${SEARCH_COLUMNS} FROM course_blocks WHERE id = ? OR (course = ? AND anchor_id = ?) ORDER BY (doc_id = ?) DESC, id LIMIT 1`,
@@ -144,8 +144,10 @@ export function prepareFtsSearch(
            ORDER BY bm25(course_blocks_fts, 0, 0, 0, 0, 10.0, 5.0, 2.0, 4.0)
            LIMIT ?`,
   );
-  return async (matchQuery) =>
-    (await db.all<SearchBlockRow>(statement.bind(matchQuery, ...binds))).results;
+  return async (matchQuery) => {
+    const { results } = await db.all<SearchBlockRow>(statement.bind(matchQuery, ...binds));
+    return results;
+  };
 }
 
 /** Fetch the current, confirmed versions of vector candidates in one D1 query. */
@@ -171,6 +173,7 @@ export async function findVectorizedBlocksByIds(
   }
   // Without table statistics D1 picks the course index and reads the whole course. The
   // materialized CTE pins the lookup to the primary key; the filters then apply to a few rows.
+  const where = filters.length > 0 ? ` WHERE ${filters.join(" AND ")}` : "";
   const verified = await db.all<SearchBlockRow & { content_hash: string }>(
     db
       .prepare(
@@ -179,7 +182,7 @@ export async function findVectorizedBlocksByIds(
            FROM course_blocks
            WHERE id IN (${placeholders}) AND vectorized = 1
          )
-         SELECT * FROM candidates${filters.length > 0 ? ` WHERE ${filters.join(" AND ")}` : ""}`,
+         SELECT * FROM candidates${where}`,
       )
       .bind(...binds),
   );
@@ -254,20 +257,22 @@ export async function readBlockWithRefs(
   };
 }
 
+type QuotedBlockRow = {
+  course: string;
+  doc_id: string;
+  title: string;
+  statement_tex: string;
+  proof_tex: string;
+};
+
 /** A single block's text for checking a quote; matches by anchor or id inside the document. */
 export async function findBlockTextForQuote(
   db: TrackedD1,
   course: string,
   docId: string,
   blockId: string,
-) {
-  return db.first<{
-    course: string;
-    doc_id: string;
-    title: string;
-    statement_tex: string;
-    proof_tex: string;
-  }>(
+): Promise<null | QuotedBlockRow> {
+  return await db.first<QuotedBlockRow>(
     db
       .prepare(
         "SELECT course, doc_id, title, statement_tex, proof_tex FROM course_blocks WHERE course = ? AND doc_id = ? AND (anchor_id = ? OR id = ?) LIMIT 1",
@@ -351,8 +356,12 @@ export async function listCourseDocumentsCompact(
 }
 
 // Resolve ids shared by multiple document kinds in the same order as the course outline.
-export async function readDocumentWithIntro(db: TrackedD1, course: string, docId: string) {
-  return db.first<DocumentRow>(
+export async function readDocumentWithIntro(
+  db: TrackedD1,
+  course: string,
+  docId: string,
+): Promise<DocumentRow | null> {
+  return await db.first<DocumentRow>(
     db
       .prepare(
         "SELECT doc_kind, doc_id, order_index, title, date, substr(body_tex, 1, 800) AS introduction, outline_json FROM course_documents WHERE course = ? AND doc_id = ? ORDER BY doc_kind LIMIT 1",
@@ -361,8 +370,12 @@ export async function readDocumentWithIntro(db: TrackedD1, course: string, docId
   );
 }
 
-export async function readDocumentBody(db: TrackedD1, course: string, docId: string) {
-  return db.first<{ body_tex: string }>(
+export async function readDocumentBody(
+  db: TrackedD1,
+  course: string,
+  docId: string,
+): Promise<null | { body_tex: string }> {
+  return await db.first<{ body_tex: string }>(
     db
       .prepare(
         "SELECT body_tex FROM course_documents WHERE course = ? AND doc_id = ? ORDER BY doc_kind LIMIT 1",

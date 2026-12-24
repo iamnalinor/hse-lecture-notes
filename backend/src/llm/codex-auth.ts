@@ -3,6 +3,7 @@ import type { Env, FetchLike } from "../types";
 
 import { decodeJwtUnverified, decryptJsonAesGcm, encryptJsonAesGcm, randomToken } from "../crypto";
 import { didSendOwnerAlert } from "../ops/telegram-alerts";
+import { textOrEmpty, settled } from "../promises";
 import { isNonEmpty } from "../text";
 import {
   acquireRefreshLease,
@@ -72,7 +73,7 @@ export async function getValidCodexCredentials(
 ): Promise<CodexCredentialsPayload> {
   const now = options.now ?? (() => Date.now());
   const fetchImpl: FetchLike =
-    options.fetchImpl ?? (async (input, init) => globalThis.fetch(input, init));
+    options.fetchImpl ?? (async (input, init) => await globalThis.fetch(input, init));
 
   const row = await readCredentialsRow(db);
   if (row === null) {
@@ -91,12 +92,12 @@ export async function getValidCodexCredentials(
   );
 
   const shouldRefresh =
-    options.forceRefresh ||
+    options.forceRefresh === true ||
     !isNonEmpty(creds.accessToken) ||
     !isNonEmpty(creds.accountId) ||
     creds.expiresAt <= now() + REFRESH_SKEW_MS;
 
-  return shouldRefresh ? refreshWithLease(env, db, row, creds, now, fetchImpl) : creds;
+  return shouldRefresh ? await refreshWithLease(env, db, row, creds, now, fetchImpl) : creds;
 }
 
 async function refreshWithLease(
@@ -124,7 +125,7 @@ async function refreshWithLease(
     nowMs: startNow,
   });
 
-  const hasAcquired = (acquireRes.meta?.changes ?? 0) === 1;
+  const hasAcquired = acquireRes.meta.changes === 1;
 
   if (!hasAcquired) {
     // Another worker/DO holds the refresh lease: wait for version bump
@@ -142,7 +143,7 @@ async function refreshWithLease(
         );
       }
       if (latest.version > initialRow.version) {
-        return decryptJsonAesGcm<CodexCredentialsPayload>(
+        return await decryptJsonAesGcm<CodexCredentialsPayload>(
           env.CODEX_CREDENTIALS_ENCRYPTION_KEY,
           latest.encrypted_payload,
         );
@@ -153,7 +154,7 @@ async function refreshWithLease(
           env.CODEX_CREDENTIALS_ENCRYPTION_KEY,
           latest.encrypted_payload,
         );
-        return refreshWithLease(env, db, latest, latestCreds, now, fetchImpl);
+        return await refreshWithLease(env, db, latest, latestCreds, now, fetchImpl);
       }
     }
     throw new CodexAuthError(
@@ -179,14 +180,14 @@ async function refreshWithLease(
     });
 
     if (resp.status >= 300 && resp.status < 400) {
-      await resp.body?.cancel().catch(() => {});
+      await settled(resp.body?.cancel());
       throw new CodexAuthError(
         "oauth_unavailable",
         `Codex OAuth unexpected redirect (${resp.status})`,
       );
     }
     if (!resp.ok) {
-      const errText = await resp.text().catch(() => "");
+      const errText = await textOrEmpty(resp);
       const isTerminal =
         resp.status === 400 ||
         resp.status === 401 ||
@@ -223,22 +224,24 @@ async function refreshWithLease(
       );
     }
 
-    const tokenJson = (await resp.json()) as {
+    const tokenJson: {
       access_token?: string;
       refresh_token?: string;
       expires_in?: number;
-    };
+    } = await resp.json();
 
     if (!isNonEmpty(tokenJson.access_token)) {
       throw new CodexAuthError("oauth_unavailable", "Codex OAuth response missing access_token");
     }
 
-    const accountId =
-      extractChatGptAccountId(tokenJson.access_token) || initialCreds.accountId || "";
+    const claimedId = extractChatGptAccountId(tokenJson.access_token);
+    const accountId = [claimedId, initialCreds.accountId].find((id) => isNonEmpty(id)) ?? "";
 
     const updatedCreds: CodexCredentialsPayload = {
       accessToken: tokenJson.access_token,
-      refreshToken: tokenJson.refresh_token || initialCreds.refreshToken,
+      refreshToken: isNonEmpty(tokenJson.refresh_token)
+        ? tokenJson.refresh_token
+        : initialCreds.refreshToken,
       accountId,
       expiresAt: now() + Math.max(60, tokenJson.expires_in ?? 3600) * 1000,
     };
@@ -256,6 +259,7 @@ async function refreshWithLease(
     if (saved.meta.changes === 0) {
       const latest = await readCredentialsRow(db);
       if (latest !== null && latest.version > initialRow.version && latest.status === "ok") {
+        // eslint-disable-next-line @typescript-eslint/return-await -- a decryption failure must reach the caller as it is, not as this block's refresh error
         return decryptJsonAesGcm(env.CODEX_CREDENTIALS_ENCRYPTION_KEY, latest.encrypted_payload);
       }
       throw new CodexAuthError("oauth_unavailable", "Credential version changed during refresh");

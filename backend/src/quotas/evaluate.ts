@@ -1,4 +1,3 @@
-import { isNonEmpty } from "../text";
 import type { TrackedD1 } from "../db";
 import type { BlockInfo, DegradedInfo, QuotaBucket, ServicePolicy } from "../types";
 import type {
@@ -9,6 +8,8 @@ import type {
   QuotaEvaluation,
 } from "./types";
 
+import { defined } from "../defined";
+import { isNonEmpty } from "../text";
 import { budgetSnapshotStatements, parseBudgetSnapshot, readBudgetSnapshot } from "./budget-repo";
 import { finalizeExpiredRuns } from "./finalize";
 import { isGuestAxes, lowQuotaLimit, priorityQuotaLimits, reserveFor } from "./policy";
@@ -51,7 +52,7 @@ function identityAxes(axes: IdentityAxes): Axis[] {
     return guest;
   }
   return [
-    { suffix: "tg", column: "telegram_id", value: axes.telegramId! },
+    { suffix: "tg", column: "telegram_id", value: defined(axes.telegramId) },
     { suffix: "br", column: "browser_id", value: axes.browserId },
   ];
 }
@@ -222,11 +223,10 @@ function assessBudgets(
   const guestProjected = budget.guestActual24h + budget.guestReserved + reserveMicros;
   const isGlobalBlocked = globalProjected > policy.budgets.weeklyGlobalUsdMicros;
   const isGuestBlocked = isGuest && guestProjected > policy.budgets.dailyGuestUsdMicros;
+  const guestBlock: BlockInfo | null = isGuestBlocked ? { code: "guest_budget_exceeded" } : null;
   const budgetBlock: BlockInfo | null = isGlobalBlocked
     ? { code: "global_budget_exceeded" }
-    : isGuestBlocked
-      ? { code: "guest_budget_exceeded" }
-      : null;
+    : guestBlock;
   // Even settling every reservation cannot help when actual usage already exhausts the budget.
   const shouldRecoverReserve =
     budgetBlock !== null &&
@@ -267,7 +267,7 @@ async function settleExpiredGuestRuns(
   }
   const matches = await db.batch<ExpiredRun>(candidates);
   const unique = new Map(matches.flatMap((page) => page.results).map((row) => [row.id, row]));
-  await finalizeExpiredRuns(db, [...unique.values()].slice(0, 10), nowMs);
+  await finalizeExpiredRuns(db, unique.values().take(10).toArray(), nowMs);
 }
 
 export async function evaluateQuotasAndBudgets(
@@ -351,7 +351,7 @@ export async function evaluateQuotasAndBudgets(
       nowMs,
     );
     // A concurrent finalizer can win between the count and the lookup, leaving zero matches.
-    return evaluateQuotasAndBudgets(db, policy, identity, nowMs, {
+    return await evaluateQuotasAndBudgets(db, policy, identity, nowMs, {
       ...options,
       recoverExpiredGuestQuota: false,
     });

@@ -17,7 +17,7 @@ export type ThreadSnapshot = {
 };
 
 /** A thread old enough to archive, with where a previous partial archive of the same snapshot stopped. */
-export type ThreadCandidate = {
+export type ThreadCandidate = ThreadSnapshot & {
   max_seq: null | number;
   token: null | string;
   last_seq: null | number;
@@ -25,7 +25,7 @@ export type ThreadCandidate = {
   run_count: number;
   last_part_key: null | string;
   verify_key: null | string;
-} & ThreadSnapshot;
+};
 
 const idle = `NOT EXISTS (SELECT 1 FROM usage_runs WHERE thread_id = chat_threads.id AND status = 'running')
   AND NOT EXISTS (SELECT 1 FROM chat_messages WHERE thread_id = chat_threads.id AND (agent_items_json IS NOT NULL OR status='running'))`;

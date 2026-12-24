@@ -61,9 +61,10 @@ async function verifyChain(
   let key: null | string = previousPart;
   while (key !== null && stats.partsRechecked < MAX_RECHECKS) {
     const link = await readVerifiedLink(storage, key);
-    stats.partsRechecked++;
+    Object.assign(stats, { partsRechecked: stats.partsRechecked + 1 });
     if (link === undefined) {
-      stats.chainsReset += await checkpointVerification(db, snapshot, null);
+      const reset = await checkpointVerification(db, snapshot, null);
+      Object.assign(stats, { chainsReset: stats.chainsReset + reset });
       return "invalid";
     }
     key = key === previousPart && verifyKey !== null ? verifyKey : link;
@@ -72,7 +73,7 @@ async function verifyChain(
     return "verified";
   }
   const advanced = await checkpointVerification(db, snapshot, key);
-  stats.verificationPending = advanced > 0;
+  Object.assign(stats, { verificationPending: advanced > 0 });
   return "pending";
 }
 

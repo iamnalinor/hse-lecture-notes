@@ -7,7 +7,9 @@ export type FetchLike = (input: Request | string | URL, init?: RequestInit) => P
 export type AccountTier = "default" | "extended" | "student";
 export type AssignedTier = Exclude<AccountTier, "default">;
 export type Tier = "guest" | AccountTier;
+// eslint-disable-next-line sonarjs/redundant-type-aliases -- the name says which string a field holds
 export type QuotaBucket = string;
+// eslint-disable-next-line sonarjs/redundant-type-aliases -- the name says which string a field holds
 export type ModelId = string;
 export type RunStatus = "done" | "error" | "incomplete" | "running" | "stopped";
 export type MessageStatus = "done" | "error" | "incomplete" | "running" | "stopped";
@@ -62,10 +64,10 @@ export type BucketModel = {
   topicToolMode?: "auto" | "forced";
 };
 
-export type PriorityBucket = {
+export type PriorityBucket = BucketModel & {
   id: QuotaBucket;
   limits: Partial<Record<AssignedTier, number>>;
-} & BucketModel;
+};
 
 export type ServicePolicy = {
   rateLimitPerMinute: number;

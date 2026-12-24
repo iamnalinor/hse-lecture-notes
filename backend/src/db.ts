@@ -85,9 +85,9 @@ export class TrackedD1 {
       return [];
     }
     const results = await this.raw.batch<T>(stmts);
-    results.forEach((res, idx) => {
+    for (const [idx, res] of results.entries()) {
       this.telemetry.recordMeta(res.meta, idx === 0);
-    });
+    }
     return results;
   }
 }

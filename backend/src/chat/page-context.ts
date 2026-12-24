@@ -1,7 +1,7 @@
-import { isNonEmpty } from "../text";
 import type { TrackedD1 } from "../db";
 
 import { listCourseDocuments } from "../course-repo";
+import { isNonEmpty } from "../text";
 import { SYSTEM_PROMPT } from "./system-prompt";
 
 // =============================================================================

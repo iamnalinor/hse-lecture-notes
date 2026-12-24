@@ -108,11 +108,11 @@ export async function verifyTurnstileToken(
     return { ok: false, reason: `siteverify_http_${resp.status}` };
   }
 
-  const data = (await resp.json()) as {
+  const data: {
     success?: boolean;
     hostname?: string;
     "error-codes"?: string[];
-  };
+  } = await resp.json();
 
   if (data.success !== true) {
     return { ok: false, reason: (data["error-codes"] ?? ["turnstile_failed"]).join(",") };
@@ -179,15 +179,14 @@ export async function verifyTelegramIdToken(
   jwksOverride?: JwksDocument,
 ): Promise<null | { telegramId: number; telegramName: string; expiresAt: number }> {
   // A deployment may lack the variable whatever the type says.
-  const { TELEGRAM_CLIENT_ID }: Partial<typeof env> = env;
-  const expectedAud = TELEGRAM_CLIENT_ID?.trim();
+  const expectedAud = (env as Partial<typeof env>).TELEGRAM_CLIENT_ID?.trim();
   const parsed = decodeJwtUnverified(idToken);
   // A token payload may be any JSON value, including null.
   const claims = parsed?.payload as null | TelegramIdClaims | undefined;
   if (
-    !isNonEmpty(expectedAud) ||
     claims === null ||
     claims === undefined ||
+    !isNonEmpty(expectedAud) ||
     parsed?.header.alg !== "RS256" ||
     claims.iss !== env.TELEGRAM_ISSUER ||
     typeof claims.exp !== "number" ||
@@ -208,12 +207,12 @@ export async function verifyTelegramIdToken(
   const rawId = claims.id;
   const textId = typeof rawId === "string" && /^\d+$/.test(rawId) ? Number(rawId) : NaN;
   const telegramId = typeof rawId === "number" ? rawId : textId;
-  if (!Number.isSafeInteger(telegramId) || telegramId <= 0) {
-    return null;
-  }
-
   // JWT signatures use unpadded base64url.
-  if (idToken !== `${parsed.signingInput}.${bytesToBase64Url(parsed.signature)}`) {
+  if (
+    !Number.isSafeInteger(telegramId) ||
+    telegramId <= 0 ||
+    idToken !== `${parsed.signingInput}.${bytesToBase64Url(parsed.signature)}`
+  ) {
     return null;
   }
 

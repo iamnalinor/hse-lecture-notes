@@ -1,3 +1,4 @@
+import { settled } from "../promises";
 import { type AppChannel, plainChannel, tlsChannel } from "./proxy/app-channel";
 import { createChunkedBodyStream, createRawBodyStream } from "./proxy/body-streams";
 import { BufferedReader } from "./proxy/buffered-reader";
@@ -37,13 +38,29 @@ type ProxyEndpoint = {
 };
 
 /** Splits `socks5://user:pass@host:port` (or `http://...`); the port defaults per scheme. */
+function defaultProxyPort(scheme: string): number {
+  return scheme.startsWith("socks") ? 1080 : 8080;
+}
+
+/** Read anew each time: the signal can fire while the request is in flight. */
+function isAborted(signal: AbortSignal | null | undefined): boolean {
+  return signal?.aborted === true;
+}
+
+function toUrl(input: Request | string | URL): URL {
+  if (typeof input === "string") {
+    return new URL(input);
+  }
+  return input instanceof URL ? input : new URL(input.url);
+}
+
 function parseProxyUrl(raw: string): ProxyEndpoint {
   const proxyUrl = new URL(raw);
   const scheme = proxyUrl.protocol.replace(/:$/, "").toLowerCase();
   return {
     scheme,
     host: proxyUrl.hostname,
-    port: proxyUrl.port === "" ? (scheme.startsWith("socks") ? 1080 : 8080) : Number(proxyUrl.port),
+    port: proxyUrl.port === "" ? defaultProxyPort(scheme) : Number(proxyUrl.port),
     user: decodeURIComponent(proxyUrl.username),
     pass: decodeURIComponent(proxyUrl.password),
   };
@@ -93,11 +110,11 @@ export async function fetchViaProxy(
   const init = await mergeRequestInit(input, initArg);
   const proxy = parseProxyUrl(proxyUrlRaw);
 
-  const targetUrl =
-    typeof input === "string" ? new URL(input) : input instanceof URL ? input : new URL(input.url);
+  const targetUrl = toUrl(input);
   const isHttps = targetUrl.protocol === "https:";
   const targetHost = targetUrl.hostname;
-  const targetPort = targetUrl.port === "" ? (isHttps ? 443 : 80) : Number(targetUrl.port);
+  const schemePort = isHttps ? 443 : 80;
+  const targetPort = targetUrl.port === "" ? schemePort : Number(targetUrl.port);
   const method = (init.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
 
   let rawSocket: SocketHandle;
@@ -111,7 +128,7 @@ export async function fetchViaProxy(
   }
 
   const onAbort = () => {
-    void rawSocket.close().catch(() => {});
+    void settled(rawSocket.close());
   };
   if (init.signal?.aborted === true) {
     onAbort();
@@ -121,7 +138,7 @@ export async function fetchViaProxy(
 
   const closeActive = () => {
     init.signal?.removeEventListener("abort", onAbort);
-    void rawSocket.close().catch(() => {});
+    void settled(rawSocket.close());
   };
 
   let hasRequestStarted = false;
@@ -130,7 +147,7 @@ export async function fetchViaProxy(
     const rawReader = rawSocket.readable.getReader();
     const rawBr = new BufferedReader(async () => {
       const { value, done } = await rawReader.read();
-      return done ? null : (value ?? new Uint8Array(0));
+      return done ? null : value;
     });
 
     await openTunnel(proxy, { host: targetHost, port: targetPort }, rawBr, rawWriter);
@@ -163,7 +180,7 @@ export async function fetchViaProxy(
     return new Response(bodyStream, { status, statusText, headers });
   } catch (error) {
     closeActive();
-    if (!hasRequestStarted && !init.signal?.aborted && !(error instanceof ProxyConnectError)) {
+    if (!hasRequestStarted && !isAborted(init.signal) && !(error instanceof ProxyConnectError)) {
       throw new ProxyConnectError(null, error);
     }
     throw error;

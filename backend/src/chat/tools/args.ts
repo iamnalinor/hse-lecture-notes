@@ -1,5 +1,6 @@
-import { isNonEmpty } from "../../text";
 import type { ToolArgs, ToolExecutionContext } from "./types";
+
+import { isNonEmpty } from "../../text";
 
 /** Normalizes the course/scope names a model uses (matan, linalg, docs, ...) to the site's codes. */
 function courseCode(value: string): string {
@@ -30,4 +31,10 @@ export function courseArg(
 export function optionalStringArg(args: ToolArgs, name: string): null | string {
   const value = args[name];
   return typeof value === "string" && isNonEmpty(value.trim()) ? value.trim() : null;
+}
+
+/** A model argument that should be a string: other JSON values are read as their text. */
+export function textArg(args: ToolArgs, key: string): string {
+  const value = args[key] ?? "";
+  return typeof value === "string" ? value : JSON.stringify(value);
 }

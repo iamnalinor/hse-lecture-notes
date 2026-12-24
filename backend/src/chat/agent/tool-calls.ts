@@ -1,6 +1,6 @@
-import { isNonEmpty } from "../../text";
 import type { ChatStep } from "../../types";
 
+import { isNonEmpty } from "../../text";
 import {
   buildMetadataTools,
   matchStudentCase,

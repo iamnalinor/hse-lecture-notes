@@ -3,7 +3,7 @@ import type { TrackedD1 } from "./db";
 /** SQL of `service_config`: one JSON value per key (`policy`, `alerts_state`). */
 
 export async function readPolicyRow(db: TrackedD1): Promise<null | { value_json: string }> {
-  return db.first<{ value_json: string }>(
+  return await db.first<{ value_json: string }>(
     db.prepare("SELECT value_json FROM service_config WHERE key = 'policy'"),
   );
 }
@@ -24,7 +24,7 @@ export async function claimAlertLease(
   },
 ): Promise<D1Result> {
   const { leaseKey, leasePath, leaseUntil, sentPath, cutoff, nowMs } = claim;
-  return db.run(
+  return await db.run(
     db
       .prepare(`
     INSERT INTO service_config (key, value_json, updated_at) VALUES ('alerts_state', json_object(?, ?), ?)
@@ -52,7 +52,7 @@ export async function markAlertSent(
   db: TrackedD1,
   sent: { leasePath: string; leaseUntil: number; sentPath: string; marker: number; nowMs: number },
 ): Promise<D1Result> {
-  return db.run(
+  return await db.run(
     db
       .prepare(`UPDATE service_config SET value_json = json_set(json_remove(value_json, ?), ?, ?), updated_at = ?
       WHERE key = 'alerts_state' AND json_extract(value_json, ?) = ?`)

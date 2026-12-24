@@ -1,5 +1,6 @@
 import type { BufferedReader } from "./buffered-reader";
 
+import { defined } from "../../defined";
 import { isNonEmpty } from "../../text";
 
 const encoder = new TextEncoder();
@@ -44,7 +45,7 @@ export async function encodeHttpRequest(
     bodyBytes = new Uint8Array(init.body);
   } else if (ArrayBuffer.isView(init.body)) {
     bodyBytes = new Uint8Array(init.body.buffer, init.body.byteOffset, init.body.byteLength);
-  } else if (init.body != null) {
+  } else if (init.body !== undefined && init.body !== null) {
     // FormData, Blob, URLSearchParams, streams: let the platform serialize them.
     const encoded = new Request(targetUrl, { method: "POST", body: init.body });
     bodyBytes = new Uint8Array(await encoded.arrayBuffer());
@@ -63,11 +64,11 @@ export async function encodeHttpRequest(
     reqHeaders.set("accept-encoding", "identity");
   }
   reqHeaders.set("connection", "close");
-  if (bodyBytes.length > 0 || method === "POST" || method === "PUT" || method === "PATCH") {
+  if (method === "POST" || method === "PUT" || method === "PATCH" || bodyBytes.length > 0) {
     reqHeaders.set("content-length", String(bodyBytes.length));
   }
 
-  const pathAndQuery = `${targetUrl.pathname || "/"}${targetUrl.search}`;
+  const pathAndQuery = `${isNonEmpty(targetUrl.pathname) ? targetUrl.pathname : "/"}${targetUrl.search}`;
   const headLines: string[] = [`${method} ${pathAndQuery} HTTP/1.1`];
   reqHeaders.forEach((value, key) => {
     headLines.push(`${key}: ${value}`);
@@ -90,6 +91,7 @@ export async function readResponseHead(appBr: BufferedReader): Promise<ResponseH
   const headText = decoder.decode(rawHead);
   const lines = headText.split("\r\n");
   const statusLine = lines[0] ?? "";
+  // eslint-disable-next-line security/detect-unsafe-regex, sonarjs/super-linear-regex, regexp/no-super-linear-backtracking -- one status line, already bounded by the header size limit
   const statusMatch = /^HTTP\/\d\.\d\s+(\d{3})(?:\s+(.*))?$/.exec(statusLine);
   if (statusMatch === null) {
     throw new Error(`Malformed HTTP response status line: ${statusLine.slice(0, 120)}`);
@@ -97,7 +99,7 @@ export async function readResponseHead(appBr: BufferedReader): Promise<ResponseH
 
   const headers = new Headers();
   for (let i = 1; i < lines.length; i += 1) {
-    const line = lines[i]!;
+    const line = defined(lines[i]);
     const colon = line.indexOf(":");
     if (colon > 0) {
       headers.append(line.slice(0, colon).trim(), line.slice(colon + 1).trim());

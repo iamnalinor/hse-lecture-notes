@@ -1,6 +1,7 @@
-import { isNonEmpty } from "../../text";
 import type { BufferedReader } from "./buffered-reader";
 
+import { defined } from "../../defined";
+import { isNonEmpty } from "../../text";
 import { ProxyConnectError } from "./errors";
 
 const encoder = new TextEncoder();
@@ -72,7 +73,7 @@ export async function performSocks5Handshake(
     throw new Error("Invalid SOCKS5 CONNECT reply");
   }
   if (replyHead[1] !== 0x00) {
-    throw new ProxyConnectError(replyHead[1]!);
+    throw new ProxyConnectError(defined(replyHead[1]));
   }
   const atyp = replyHead[3];
   switch (atyp) {
@@ -88,10 +89,11 @@ export async function performSocks5Handshake(
     }
     case 0x03: {
       const lenByte = await br.readExact(1);
-      await br.readExact(lenByte[0]! + 2);
+      await br.readExact(defined(lenByte[0]) + 2);
 
       break;
     }
+    case undefined:
     default: {
       throw new Error(`SOCKS5 unknown reply ATYP: ${atyp}`);
     }
@@ -112,7 +114,8 @@ export async function performHttpConnectHandshake(
     `Host: ${targetHost}:${targetPort}`,
   ];
   if (isNonEmpty(username) || isNonEmpty(password)) {
-    lines.push(`Proxy-Authorization: Basic ${btoa(`${username}:${password}`)}`);
+    const credentials = btoa(`${username}:${password}`);
+    lines.push(`Proxy-Authorization: Basic ${credentials}`);
   }
   lines.push("", "");
   await writer.write(encoder.encode(lines.join("\r\n")));

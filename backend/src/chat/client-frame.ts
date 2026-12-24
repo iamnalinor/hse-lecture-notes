@@ -1,5 +1,6 @@
-import { isNonEmpty } from "../text";
 import type { ClientChatCommand } from "../types";
+
+import { isNonEmpty } from "../text";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

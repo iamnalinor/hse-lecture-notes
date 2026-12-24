@@ -13,7 +13,8 @@ able to write the policy could send the key to their own server.
 function readConnection(env: Pick<Env, "LLM_CONNECTIONS">, name: string) {
   let connections: null | Record<string, unknown>;
   try {
-    connections = JSON.parse(env.LLM_CONNECTIONS || "{}");
+    const raw = env.LLM_CONNECTIONS;
+    connections = JSON.parse(isNonEmpty(raw) ? raw : "{}") as null | Record<string, unknown>;
   } catch {
     throw new Error("Invalid LLM connection configuration");
   }
@@ -51,7 +52,8 @@ function resolveEndpoint(
   if (isNonEmpty(connection)) {
     return { kind: "openai", connection, env: readConnection(env, connection) };
   }
-  const provider = env.LLM_PROVIDER?.trim() || "codex";
+  const configured = env.LLM_PROVIDER?.trim();
+  const provider = isNonEmpty(configured) ? configured : "codex";
   if (provider === "codex") {
     return { kind: "codex" };
   }

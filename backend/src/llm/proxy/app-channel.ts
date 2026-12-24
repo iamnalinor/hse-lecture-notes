@@ -11,10 +11,12 @@ import { BufferedReader } from "./buffered-reader";
 let cachedRootCertsDbPromise: null | Promise<RootCertsDatabase> = null;
 
 async function getRootCertsDb(): Promise<RootCertsDatabase> {
+  // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- the assignment below carries its own suppression
   if (cachedRootCertsDbPromise === null) {
+    // eslint-disable-next-line unicorn/no-top-level-assignment-in-function -- parsed lazily once per isolate
     cachedRootCertsDbPromise = TrustedCert.databaseFromPEM(ROOT_CERTS_PEM);
   }
-  return cachedRootCertsDbPromise;
+  return await cachedRootCertsDbPromise;
 }
 
 /** Where the HTTP/1.1 conversation with the target happens, once the tunnel is up. */
@@ -36,6 +38,15 @@ export function plainChannel(
   };
 }
 
+async function writeAfter(
+  previous: Promise<void>,
+  writer: WritableStreamDefaultWriter<Uint8Array>,
+  chunk: Uint8Array,
+): Promise<void> {
+  await previous;
+  await writer.write(chunk);
+}
+
 /** TLS 1.3 handshake with the target through the tunnel (pure-JS `subtls`, SNI and certificate verification). */
 export async function tlsChannel(
   targetHost: string,
@@ -46,7 +57,7 @@ export async function tlsChannel(
   let writeQueue = Promise.resolve();
   const networkWrite = (data: Uint8Array): void => {
     const copy = new Uint8Array(data);
-    writeQueue = writeQueue.then(async () => rawWriter.write(copy));
+    writeQueue = writeAfter(writeQueue, rawWriter, copy);
   };
   const rq = new LazyReadFunctionReadQueue(async () => {
     const chunk = await rawBr.readNextChunk();
@@ -65,7 +76,7 @@ export async function tlsChannel(
     },
     appBr: new BufferedReader(async () => {
       const chunk = await tls.read();
-      return chunk === undefined ? null : chunk;
+      return chunk ?? null;
     }),
   };
 }

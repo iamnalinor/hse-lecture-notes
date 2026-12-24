@@ -19,6 +19,9 @@ State of one streamed response built up from its server-sent events: the visible
 output items seen so far, the terminal event and every protocol violation noticed on the way.
 */
 export class SseEventAccumulator {
+  private readonly items = new Map<number, Raw>();
+  private readonly argumentLengths = new Map<number, number>();
+  private lastTextItem: Raw | undefined;
   streamedText = "";
   observedOutputChars = 0;
   sawEvent = false;
@@ -32,10 +35,6 @@ export class SseEventAccumulator {
   finalOutput: null | Raw[] = null;
   readonly doneItems: Raw[] = [];
   readonly violations: string[] = [];
-
-  private readonly items = new Map<number, Raw>();
-  private readonly argumentLengths = new Map<number, number>();
-  private lastTextItem: Raw | undefined;
 
   constructor(private readonly options: SseEventOptions) {}
 
@@ -78,7 +77,7 @@ export class SseEventAccumulator {
       return;
     }
     const type = typeof evt.type === "string" ? evt.type : "";
-    if (type.startsWith("response.") || type === "error") {
+    if (type === "error" || type.startsWith("response.")) {
       this.sawEvent = true;
     }
     const index = typeof evt.output_index === "number" ? evt.output_index : undefined;
@@ -88,9 +87,9 @@ export class SseEventAccumulator {
         this.items.set(index, item);
       }
     } else if (
+      index !== undefined &&
       type === "response.function_call_arguments.delta" &&
-      typeof evt.delta === "string" &&
-      index !== undefined
+      typeof evt.delta === "string"
     ) {
       this.onArgumentsDelta(index, evt.delta);
     } else if (type === "response.output_text.delta" && typeof evt.delta === "string") {
@@ -129,7 +128,7 @@ export class SseEventAccumulator {
   private onTextDelta(evt: Raw, index: number | undefined, delta: string): void {
     const source =
       index === undefined
-        ? [...this.items.values()].find((v) => v.id === evt.item_id)
+        ? this.items.values().find((v) => v.id === evt.item_id)
         : this.items.get(index);
     if (this.options.strict && (source?.type !== "message" || source.role !== "assistant")) {
       this.violations.push("unidentified_text");
@@ -157,7 +156,9 @@ export class SseEventAccumulator {
       if (response.output.some((value) => object(value) === null)) {
         this.violations.push("invalid_output_item");
       }
-      this.finalOutput = response.output.map(object).filter((v): v is Raw => v !== null);
+      this.finalOutput = response.output
+        .map((item) => object(item))
+        .filter((v): v is Raw => v !== null);
     } else if (response?.output !== undefined) {
       this.violations.push("invalid_output");
     }

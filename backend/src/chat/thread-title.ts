@@ -1,7 +1,9 @@
+import { isNonEmpty, codePoints } from "../text";
+
 export const MAX_THREAD_TITLE_LENGTH = 48;
 
 export function shortenThreadTitle(text: string): string {
-  const characters = [...text];
+  const characters = codePoints(text);
   return characters.length > MAX_THREAD_TITLE_LENGTH
     ? `${characters
         .slice(0, MAX_THREAD_TITLE_LENGTH - 1)
@@ -15,7 +17,6 @@ export const firstQuestionSql = `(SELECT substr(content_tex, 1, 240) FROM chat_m
   WHERE thread_id = chat_threads.id AND role = 'user' ORDER BY seq LIMIT 1)`;
 
 export function displayThreadTitle(generated: null | string, firstQuestion: null | string): string {
-  return (
-    generated ?? shortenThreadTitle(firstQuestion?.replaceAll(/\s+/g, " ").trim() || "Новый чат")
-  );
+  const question = firstQuestion?.replaceAll(/\s+/g, " ").trim();
+  return generated ?? shortenThreadTitle(isNonEmpty(question) ? question : "Новый чат");
 }

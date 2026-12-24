@@ -1,5 +1,7 @@
-import { isNonEmpty } from "../../text";
 import type { BufferedReader } from "./buffered-reader";
+
+import { defined } from "../../defined";
+import { isNonEmpty } from "../../text";
 
 const decoder = new TextDecoder();
 
@@ -12,13 +14,13 @@ export function createChunkedBodyStream(
   return new ReadableStream<Uint8Array>({
     async pull(controller) {
       try {
-        while (true) {
+        for (;;) {
           const sizeLineBytes = await br.readUntil(CRLF, 1024, "body");
-          const sizeLine = decoder.decode(sizeLineBytes).split(";", 1)[0]!.trim();
+          const sizeLine = defined(decoder.decode(sizeLineBytes).split(";", 1)[0]).trim();
           if (!isNonEmpty(sizeLine)) {
             continue;
           }
-          const chunkSize = parseInt(sizeLine, 16);
+          const chunkSize = Number.parseInt(sizeLine, 16);
           if (!Number.isFinite(chunkSize) || chunkSize < 0) {
             throw new Error(`Invalid HTTP chunk size: ${sizeLine}`);
           }

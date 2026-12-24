@@ -40,7 +40,7 @@ export class BufferedReader {
     maxBytes = 65_536,
     stage: "body" | "headers" = "headers",
   ): Promise<Uint8Array> {
-    while (true) {
+    for (;;) {
       const idx = indexOfBytes(this.buf, delimiter);
       if (idx !== -1) {
         const out = this.buf.slice(0, idx);
@@ -66,7 +66,7 @@ export class BufferedReader {
       this.buf = new Uint8Array(0);
       return out;
     }
-    return this.nextChunkFn();
+    return await this.nextChunkFn();
   }
 }
 

@@ -63,11 +63,12 @@ export function isThreadOwnedBy(
   thread: null | ThreadRow | undefined,
   owner: { isGuest: boolean; browserId: string; telegramId: null | number },
 ): thread is ThreadRow {
-  return Boolean(
-    thread &&
-      (owner.isGuest
-        ? thread.browser_id === owner.browserId && thread.telegram_id === null
-        : thread.telegram_id === owner.telegramId),
+  return (
+    thread !== null &&
+    thread !== undefined &&
+    (owner.isGuest
+      ? thread.browser_id === owner.browserId && thread.telegram_id === null
+      : thread.telegram_id === owner.telegramId)
   );
 }
 
@@ -178,18 +179,15 @@ export async function listOwnedThreads(
 ): Promise<D1Result<ThreadListRow>> {
   const { sql, binding } = ownedBy(owner);
   const { beforeUpdatedAt, beforeId } = page;
-  const cursor =
-    beforeUpdatedAt === null
-      ? ""
-      : isNonEmpty(beforeId)
-        ? "AND (updated_at, id) < (?, ?)"
-        : "AND updated_at < ?";
-  const bounds =
-    beforeUpdatedAt === null
-      ? []
-      : isNonEmpty(beforeId)
-        ? [beforeUpdatedAt, beforeId]
-        : [beforeUpdatedAt];
+  let cursor = "";
+  let bounds: (number | string)[] = [];
+  if (beforeUpdatedAt !== null && isNonEmpty(beforeId)) {
+    cursor = "AND (updated_at, id) < (?, ?)";
+    bounds = [beforeUpdatedAt, beforeId];
+  } else if (beforeUpdatedAt !== null) {
+    cursor = "AND updated_at < ?";
+    bounds = [beforeUpdatedAt];
+  }
   return await db.all<ThreadListRow>(
     db
       .prepare(`SELECT id, ${firstQuestionSql} AS first_question, generated_title, context_limited, updated_at FROM chat_threads

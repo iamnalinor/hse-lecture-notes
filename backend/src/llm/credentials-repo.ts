@@ -13,7 +13,9 @@ export type CodexCredentialsRow = {
 };
 
 export async function readCredentialsRow(db: TrackedD1): Promise<CodexCredentialsRow | null> {
-  return db.first<CodexCredentialsRow>(db.prepare("SELECT * FROM codex_credentials WHERE id = 1"));
+  return await db.first<CodexCredentialsRow>(
+    db.prepare("SELECT * FROM codex_credentials WHERE id = 1"),
+  );
 }
 
 /** Takes the refresh lease of this credential version, unless someone else holds it. */
@@ -21,7 +23,7 @@ export async function acquireRefreshLease(
   db: TrackedD1,
   lease: { owner: string; until: number; version: number; nowMs: number },
 ): Promise<D1Result> {
-  return db.run(
+  return await db.run(
     db
       .prepare(
         `UPDATE codex_credentials
@@ -40,7 +42,7 @@ export async function markNeedsReauth(
   db: TrackedD1,
   lease: { owner: string; version: number; updatedAt: number; aliveAt: number },
 ): Promise<D1Result> {
-  return db.run(
+  return await db.run(
     db
       .prepare(
         `UPDATE codex_credentials
@@ -56,7 +58,7 @@ export async function saveRotatedCredentials(
   db: TrackedD1,
   saved: { encryptedPayload: string; version: number; nowMs: number },
 ): Promise<D1Result> {
-  return db.run(
+  return await db.run(
     db
       .prepare(
         `UPDATE codex_credentials

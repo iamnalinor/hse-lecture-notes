@@ -7,6 +7,7 @@ import {
   listDocumentBlocks,
   readDocumentWithIntro,
 } from "../../course-repo";
+import { defined } from "../../defined";
 import { isNonEmpty } from "../../text";
 import { courseArg, optionalStringArg } from "./args";
 import { classifyChronology } from "./chronology";
@@ -103,11 +104,16 @@ function tableOfContents(
     id: h.id,
     title: h.title ?? "",
     level: h.level,
-    blocks: content.filter((b) => b.section_id === h.id).map(blockLine),
+    blocks: content.filter((b) => b.section_id === h.id).map((block) => blockLine(block)),
   }));
   const loose = content.filter((b) => b.section_id === null || !known.has(b.section_id));
   if (loose.length > 0) {
-    sections.unshift({ id: "", title: "Вне разделов", level: 1, blocks: loose.map(blockLine) });
+    sections.unshift({
+      id: "",
+      title: "Вне разделов",
+      level: 1,
+      blocks: loose.map((block) => blockLine(block)),
+    });
   }
   const result = {
     ...header,
@@ -165,8 +171,9 @@ function sectionWithDescendants(
   const sectionIds = [sectionId];
   const index = outline.findIndex((heading) => heading.id === sectionId);
   if (index !== -1) {
-    const level = outline[index]!.level;
-    for (const heading of outline.slice(index + 1)) {
+    const { level } = defined(outline[index]);
+    const following = outline.slice(index + 1);
+    for (const heading of following) {
       if (heading.level <= level) {
         break;
       }
@@ -182,7 +189,6 @@ export async function runReadDocument(
 ): Promise<ToolResult> {
   const course = courseArg(args, ctx);
   const docId = optionalStringArg(args, "doc_id");
-  const sectionId = optionalStringArg(args, "section_id");
 
   // Without doc_id: return compact course outline, never the whole course body
   if (!isNonEmpty(docId)) {
@@ -198,6 +204,7 @@ export async function runReadDocument(
     };
   }
 
+  const sectionId = optionalStringArg(args, "section_id");
   const doc = await readDocumentWithIntro(ctx.db, course, docId);
   ctx.signal?.throwIfAborted();
   if (doc === null) {
@@ -227,7 +234,11 @@ export async function runReadDocument(
     chronology: classifyChronology(ctx, course, doc.doc_id, doc.order_index),
   };
   const budget = ctx.maxToolOutputChars - OUTPUT_MARGIN;
-  const whole = JSON.stringify({ ...header, outline, blocks: blocks.map(compactBlock) });
+  const whole = JSON.stringify({
+    ...header,
+    outline,
+    blocks: blocks.map((block) => compactBlock(block)),
+  });
   let output = whole;
   if (whole.length > budget) {
     output = isNonEmpty(sectionId)

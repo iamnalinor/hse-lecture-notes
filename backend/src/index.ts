@@ -1,4 +1,3 @@
-import { defined } from "./defined";
 import type { Env } from "./types";
 
 import { HOMEWORK_CRON } from "./aiya/runner";
@@ -10,6 +9,7 @@ import { postMessage } from "./chat/send-route";
 import { handleGetThread } from "./chat/thread-route";
 import { randomToken } from "./crypto";
 import { TrackedD1 } from "./db";
+import { defined } from "./defined";
 import { openRelay } from "./ejudge-relay/pump";
 import { handleRelay } from "./ejudge-relay/route";
 import { RELAY_PATH_PREFIX } from "./ejudge-relay/target";
@@ -18,6 +18,7 @@ import { classifyError } from "./http/public-error";
 import { readBoundedJson } from "./http/request-json";
 import { logEvent } from "./logger";
 import { scheduleVerification } from "./ops/frontend-verification";
+import { settled } from "./promises";
 import { readRunAfterExpiry } from "./quotas/finalize";
 import { readRunStatus } from "./quotas/usage-repo";
 import { isNonEmpty } from "./text";
@@ -119,15 +120,6 @@ function logLevelFor(status: number): "error" | "info" | "warn" {
   return status >= 400 ? "warn" : "info";
 }
 
-/** Resolves when the promise settles either way; its failure is handled where it is awaited. */
-async function settled(promise: Promise<unknown>): Promise<void> {
-  try {
-    await promise;
-  } catch {
-    // Nothing to do here.
-  }
-}
-
 export default {
   scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): void {
     if (controller.cron === HOMEWORK_CRON) {
@@ -209,7 +201,7 @@ export default {
       );
       server.close(1000, "client_update_required");
       // Workers accept status 101 with a socket, unlike the standard `Response`.
-      // eslint-disable-next-line unicorn/no-invalid-fetch-options -- see above
+      // eslint-disable-next-line unicorn/no-invalid-response-options -- see above
       return new Response(null, { status: 101, webSocket: client });
     }
     const db = new TrackedD1(env.DB);

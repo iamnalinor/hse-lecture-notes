@@ -1,5 +1,6 @@
 import type { Env, FetchLike, LlmProvider, LlmRoundRequest, LlmRoundResult } from "../types";
 
+import { settled } from "../promises";
 import { isNonEmpty } from "../text";
 import {
   LlmUpstreamError,
@@ -33,7 +34,7 @@ async function readPrefix(body: null | ReadableStream<Uint8Array>, limit: number
   } catch {
     // A broken error body still leaves the status and headers to report.
   } finally {
-    await reader.cancel().catch(() => {});
+    await settled(reader.cancel());
   }
   return text;
 }
@@ -49,6 +50,10 @@ async function readDiagnostics(response: Response, apiKey: string): Promise<Upst
   return { headers, ...(isNonEmpty(body) && { body }) };
 }
 
+function failureCode(status: number): string {
+  return status === 429 ? "openai_rate_limited" : "openai_upstream_error";
+}
+
 /** Standard Responses API with API-key auth; independent of Codex OAuth and proxy. */
 export class OpenAIResponsesProvider implements LlmProvider {
   private readonly apiKey: string;
@@ -60,7 +65,8 @@ export class OpenAIResponsesProvider implements LlmProvider {
     if (!isNonEmpty(this.apiKey)) {
       throw new Error("OPENAI_API_KEY is required when LLM_PROVIDER=openai");
     }
-    const baseUrl = env.OPENAI_BASE_URL?.trim() || "https://api.openai.com/v1";
+    const configuredUrl = env.OPENAI_BASE_URL?.trim();
+    const baseUrl = isNonEmpty(configuredUrl) ? configuredUrl : "https://api.openai.com/v1";
     let parsed: URL;
     try {
       parsed = new URL(baseUrl);
@@ -80,11 +86,13 @@ export class OpenAIResponsesProvider implements LlmProvider {
       );
     }
     const isLoopback = ["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname);
-    if (parsed.protocol === "http:" && !isLoopback) {
+    if (!isLoopback && parsed.protocol === "http:") {
       throw new Error("OPENAI_BASE_URL must use HTTPS except for loopback hosts");
     }
+    // eslint-disable-next-line sonarjs/super-linear-regex -- the URL comes from our own configuration
     this.responsesUrl = `${parsed.href.replace(/\/+$/, "")}/responses`;
-    this.fetchImpl = options.fetchImpl ?? (async (input, init) => globalThis.fetch(input, init));
+    this.fetchImpl =
+      options.fetchImpl ?? (async (input, init) => await globalThis.fetch(input, init));
   }
 
   async runRound(req: LlmRoundRequest): Promise<LlmRoundResult> {
@@ -110,7 +118,7 @@ export class OpenAIResponsesProvider implements LlmProvider {
           input: req.input,
           // Existing tools have optional parameters; keep their semantics in Responses.
           tools: req.tools.map((tool) => ({ ...tool, strict: tool.strict ?? false })),
-          ...(req.toolChoice && { tool_choice: req.toolChoice }),
+          ...(req.toolChoice !== undefined && { tool_choice: req.toolChoice }),
           parallel_tool_calls: req.parallelToolCalls ?? true,
           ...(isNonEmpty(req.promptCacheKey) && { prompt_cache_key: req.promptCacheKey }),
           store: false,
@@ -125,11 +133,7 @@ export class OpenAIResponsesProvider implements LlmProvider {
           response.status === 429 && (diagnostics.body ?? "").includes("insufficient_quota");
         throw new LlmUpstreamError(
           response.status,
-          isQuota
-            ? "openai_insufficient_quota"
-            : response.status === 429
-              ? "openai_rate_limited"
-              : "openai_upstream_error",
+          isQuota ? "openai_insufficient_quota" : failureCode(response.status),
           `OpenAI API HTTP ${response.status}`,
           diagnostics,
         );
@@ -139,14 +143,14 @@ export class OpenAIResponsesProvider implements LlmProvider {
       }
       // Never replay a possibly billable request automatically after an HTTP/stream failure.
       return await parseResponsesSseStream(
-        response.body,
+        response.body as ReadableStream<Uint8Array>,
         req.maxResponseChars,
         req.onDelta,
         () => {
           localAbort.abort("max_response_chars");
         },
         "openai",
-        { enforceProtocol: Boolean(req.toolChoice), hideText: req.hideText },
+        { enforceProtocol: req.toolChoice !== undefined, hideText: req.hideText },
       );
     } finally {
       req.signal.removeEventListener("abort", onAbort);

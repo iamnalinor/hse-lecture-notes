@@ -1,4 +1,3 @@
-import { defined } from "../defined";
 import type { TrackedD1 } from "../db";
 import type {
   AgentReplayEnvelope,
@@ -10,6 +9,7 @@ import type {
 } from "../types";
 
 import { sha256Hex } from "../crypto";
+import { defined } from "../defined";
 import { isNonEmpty } from "../text";
 import { buildSystemPrompt } from "./page-context";
 import {
@@ -137,6 +137,9 @@ function decodeSnapshot(raw: null | string): null | TurnContextSnapshot {
     return null;
   }
 }
+/** Stored JSON is checked by type name: these items need no pairing. */
+const REPLAYABLE_PLAIN_ITEMS = new Set<string>(["message", "reasoning"]);
+
 function decodeEnvelope(raw: null | string): AgentReplayEnvelope | null {
   try {
     const e = JSON.parse(raw ?? "null") as AgentReplayEnvelope | null;
@@ -159,7 +162,7 @@ function decodeEnvelope(raw: null | string): AgentReplayEnvelope | null {
         if (!pending.delete(item.call_id)) {
           return null;
         }
-      } else if (item.type !== "message" && item.type !== "reasoning") {
+      } else if (!REPLAYABLE_PLAIN_ITEMS.has(item.type)) {
         return null;
       }
     }
@@ -261,18 +264,19 @@ export async function prepareTurnContext(
     const user = defined(chronological[i]);
     const assistant = defined(chronological[i + 1]);
     if (
-      user.role === "user" &&
-      assistant.role === "assistant" &&
-      assistant.seq === user.seq + 1 &&
-      assistant.status !== "running"
+      user.role !== "user" ||
+      assistant.role !== "assistant" ||
+      assistant.seq !== user.seq + 1 ||
+      assistant.status === "running"
     ) {
-      pairs.push({
-        user,
-        assistant,
-        userItems: snapshotItems(decodeSnapshot(user.prompt_context_json) ?? legacySnapshot(user)),
-      });
-      i++;
+      continue;
     }
+    pairs.push({
+      user,
+      assistant,
+      userItems: snapshotItems(decodeSnapshot(user.prompt_context_json) ?? legacySnapshot(user)),
+    });
+    i++;
   }
   // Hashing and serializing every exchange costs the square of the thread length, so drop
   // up front the exchanges that cannot fit in any window. The size is a lower bound for both
@@ -297,16 +301,17 @@ export async function prepareTurnContext(
       const envelope =
         assistant.status === "done" ? decodeEnvelope(assistant.agent_items_json) : null;
       const p = envelope?.provenance;
-      const compatible =
-        p &&
-        p.provider === args.route.provider &&
+      const isCompatible =
+        p?.provider === args.route.provider &&
         p.model === args.route.model &&
         p.effort === args.route.effort &&
         p.promptVersion === PROMPT_VERSION &&
         p.toolsVersion === "tools-v4" &&
         p.inputPrefixHash === (await sha256Hex(JSON.stringify([...prefix, ...userItems])));
       const outputs =
-        compatible === true ? envelope.items : [message("assistant", assistant.content_tex)];
+        isCompatible && envelope !== null
+          ? envelope.items
+          : [message("assistant", assistant.content_tex)];
       const items = [...userItems, ...outputs];
       exchanges.push({ logicalMessages: 2, items });
       prefix.push(...items);

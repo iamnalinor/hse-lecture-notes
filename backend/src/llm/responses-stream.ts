@@ -1,5 +1,6 @@
 import type { LlmRoundResult } from "../types";
 
+import { settled } from "../promises";
 import { isNonEmpty } from "../text";
 import { parseOutput } from "./responses/output-items";
 import { SseEventAccumulator } from "./responses/sse-events";
@@ -56,11 +57,12 @@ async function readEvents(
       break;
     }
     let i = buffer.indexOf("\n");
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- `acc.process` changes these flags, which narrowing cannot see
     while (i >= 0 && !acc.terminal && !acc.truncated) {
       const line = buffer.slice(0, i).replace(/\r$/u, "");
       buffer = buffer.slice(i + 1);
       if (line.startsWith("event: response.")) {
-        acc.sawEvent = true;
+        Object.assign(acc, { sawEvent: true });
       }
       if (line.startsWith("data:")) {
         acc.process(line.slice(5));
@@ -85,7 +87,7 @@ export async function parseResponsesSseStream(
   maxResponseChars: number,
   onDelta: (delta: string) => void,
   onTruncateAbort?: () => void,
-  upstream: "codex" | "openai" = "codex",
+  _upstream: "codex" | "openai" = "codex",
   options: { enforceProtocol?: boolean; hideText?: boolean } = {},
 ): Promise<LlmRoundResult> {
   const reader = body.getReader();
@@ -102,7 +104,7 @@ export async function parseResponsesSseStream(
   try {
     ({ transportFailed: hasTransportFailed } = await readEvents(reader, acc));
   } finally {
-    await reader.cancel().catch(() => {});
+    await settled(reader.cancel());
   }
   if (!acc.sawEvent) {
     throw new ResponseEofError("before_event");
@@ -117,8 +119,8 @@ export async function parseResponsesSseStream(
     acc.observedOutputChars,
     Math.min(parsed.text.length, maxResponseChars),
   );
-  let text =
-    acc.streamedText || (options.hideText === true ? "" : parsed.text.slice(0, maxResponseChars));
+  const fallbackText = options.hideText === true ? "" : parsed.text.slice(0, maxResponseChars);
+  let text = isNonEmpty(acc.streamedText) ? acc.streamedText : fallbackText;
   if (isNonEmpty(parsed.refusal) && !isNonEmpty(text) && options.hideText !== true) {
     text = parsed.refusal.slice(0, maxResponseChars);
   }

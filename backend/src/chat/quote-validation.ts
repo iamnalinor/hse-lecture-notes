@@ -1,11 +1,15 @@
 import type { TrackedD1 } from "../db";
 import type { QuotePayload } from "../types";
 
+// The web app and the Worker must normalize a quoted answer identically, so they share the module.
+/* eslint-disable import-x/no-relative-packages -- see above */
 import {
   normalizeAnswerQuote,
   visibleAnswerText,
 } from "../../../web/src/shared/chat/messages/answer-quote";
+/* eslint-enable import-x/no-relative-packages -- back to the default */
 import { findBlockTextForQuote, readDocumentBody } from "../course-repo";
+import { defined } from "../defined";
 import { isNonEmpty } from "../text";
 import { readOwnedFinishedAssistantText } from "./thread-repo";
 
@@ -18,27 +22,31 @@ Canonicalizes Russian + LaTeX quote strings so selections across KaTeX formulas,
 newlines, typography dashes/quotes, and block boundaries match the source TeX reliably.
 */
 export function normalizeQuoteText(input: string): string {
-  return input
-    .normalize("NFKC")
-    .replaceAll(/\r\n?/g, "\n")
-    .replaceAll(/[«»„“”]/g, '"')
-    .replaceAll(/[‘’`]/g, "'")
-    .replaceAll(/[—–−]/g, "-")
-    .replaceAll(" ", " ")
-    .replaceAll("$$", "$")
-    .replaceAll(/\\\(|\\\)|\\\[|\\\]/g, "$")
-    .replaceAll(/\s+/g, " ")
-    .replaceAll(/\s*([.,;:!?()[\]{}])\s*/g, "$1")
-    .replaceAll(/\$\s+/g, "$")
-    .replaceAll(/\s+\$/g, "$")
-    .trim()
-    .toLowerCase();
+  return (
+    input
+      .normalize("NFKC")
+      .replaceAll(/\r\n?/g, "\n")
+      .replaceAll(/[«»„“”]/g, '"')
+      .replaceAll(/[‘’`]/g, "'")
+      .replaceAll(/[—–−]/g, "-")
+      .replaceAll("\u{A0}", " ")
+      .replaceAll("$$", "$")
+      .replaceAll(/\\\(|\\\)|\\\[|\\\]/g, "$")
+      .replaceAll(/\s+/g, " ")
+      // eslint-disable-next-line sonarjs/super-linear-regex -- whitespace runs are already collapsed to one space
+      .replaceAll(/\s*([.,;:!?()[\]{}])\s*/g, "$1")
+      .replaceAll(/\$\s+/g, "$")
+      // eslint-disable-next-line sonarjs/super-linear-regex -- whitespace runs are already collapsed to one space
+      .replaceAll(/\s+\$/g, "$")
+      .trim()
+      .toLowerCase()
+  );
 }
 
 function stripTexMarkupForFallback(input: string): string {
   return normalizeQuoteText(
     input
-      .replaceAll(/\\(?:[NZQRCF])\b/g, (m) => m.slice(1))
+      .replaceAll(/\\[NZQRCF]\b/g, (m) => m.slice(1))
       .replaceAll(/\\(?:Id|sgn|rk|tr|Mat)\b/g, (m) => m.slice(1))
       .replaceAll(/\\(?:varepsilon|eps)\b/g, "eps")
       .replaceAll(/\\(?:leqslant|leq|le)\b/g, "<=")
@@ -48,6 +56,7 @@ function stripTexMarkupForFallback(input: string): string {
         /\\(?:textbf|textit|emph|text|mathrm|mathbf|mathcal|mathbb|operatorname)\{([^{}]*)\}/g,
         "$1",
       )
+      // eslint-disable-next-line sonarjs/super-linear-regex -- the input is course material or a length-limited quote
       .replaceAll(/\[([^\]]+)\]\(#[^)]+\)/g, "$1")
       .replaceAll(/\[-?@[^\]]+\]/g, " ")
       .replaceAll(/\*\*([^*]+)\*\*/g, "$1")
@@ -70,7 +79,7 @@ function hasOrderedWordCoverage(haystack: string, needle: string): boolean {
   // must not jump to its next occurrence several pages later and lose the rest of the selection.
   const maxWordGap = 8;
   for (let start = 0; start + required <= source.length; start++) {
-    const first = firstWords.indexOf(source[start]!);
+    const first = firstWords.indexOf(defined(source[start]));
     if (first === -1) {
       continue;
     }
@@ -78,12 +87,10 @@ function hasOrderedWordCoverage(haystack: string, needle: string): boolean {
     let matched = 1;
     for (let i = first + 1; i < words.length && matched + words.length - i >= required; i++) {
       const end = Math.min(position + maxWordGap, source.length);
-      for (let next = position; next < end; next++) {
-        if (source[next] === words[i]) {
-          matched++;
-          position = next + 1;
-          break;
-        }
+      const offset = source.slice(position, end).indexOf(defined(words[i]));
+      if (offset !== -1) {
+        matched++;
+        position += offset + 1;
       }
       if (matched >= required) {
         return true;
@@ -178,5 +185,5 @@ export async function isValidCourseQuote(
 
   // 2. Check the full source document body (covers cross-block selections & plain prose)
   const doc = await readDocumentBody(db, course, docId);
-  return doc === null ? false : doesContainNormalized(doc.body_tex, quote.tex);
+  return doc !== null && doesContainNormalized(doc.body_tex, quote.tex);
 }

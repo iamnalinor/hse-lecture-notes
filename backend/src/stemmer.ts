@@ -5,32 +5,36 @@ Used for FTS5 `lemmas` query normalization without external dependencies.
 */
 
 const VOWELS = /[аеиоуыэюя]/;
+// The word is one token of a bounded query.
+// eslint-disable-next-line sonarjs/super-linear-regex, regexp/no-super-linear-backtracking -- see above
 const RVRE = /^(.*?[аеиоуыэюя])(.*)$/;
 
-const PERFECTIVE_GERUND_1 = /([ая])(в|вши|вшись)$/;
-const PERFECTIVE_GERUND_2 = /(ив|ивши|ившись|ыв|ывши|ывшись)$/;
+const PERFECTIVE_GERUND_1 = /([ая])(?:в|вши|вшись)$/;
+const PERFECTIVE_GERUND_2 = /(?:ив|ивши|ившись|ыв|ывши|ывшись)$/;
 const ADJECTIVE =
-  /(ее|ие|ые|ое|ими|ыми|ей|ий|ый|ой|ем|им|ым|ом|его|ого|ему|ому|их|ых|ую|юю|ая|яя|ою|ею)$/;
-const PARTICIPLE_1 = /([ая])(ем|нн|вш|ющ|щ)$/;
-const PARTICIPLE_2 = /(ивш|ывш|ующ)$/;
-const REFLEXIVE = /(ся|сь)$/;
-const VERB_1 = /([ая])(ла|на|ете|йте|ли|[йлн]|ем|ло|но|ет|ют|ны|ть|ешь|нно)$/;
+  // eslint-disable-next-line sonarjs/regex-complexity -- the Snowball suffix list, mirrored in stemmer.py
+  /(?:ее|ие|ые|ое|ими|ыми|ей|ий|ый|ой|ем|им|ым|ом|его|ого|ему|ому|их|ых|ую|юю|ая|яя|ою|ею)$/;
+const PARTICIPLE_1 = /([ая])(?:ем|нн|вш|ющ|щ)$/;
+const PARTICIPLE_2 = /(?:ивш|ывш|ующ)$/;
+const REFLEXIVE = /(?:ся|сь)$/;
+const VERB_1 = /([ая])(?:ла|на|ете|йте|ли|[йлн]|ем|ло|но|ет|ют|ны|ть|ешь|нно)$/;
 const VERB_2 =
-  /(ила|ыла|ена|ейте|уйте|ите|или|ыли|ей|уй|ил|ыл|им|ым|ен|ило|ыло|ено|ят|ует|уют|ит|ыт|ены|ить|ыть|ишь|ую|ю)$/;
+  // eslint-disable-next-line sonarjs/regex-complexity -- the Snowball suffix list, mirrored in stemmer.py
+  /(?:ила|ыла|ена|ейте|уйте|ите|или|ыли|ей|уй|ил|ыл|им|ым|ен|ило|ыло|ено|ят|ует|уют|ит|ыт|ены|ить|ыть|ишь|ую|ю)$/;
 const NOUN =
-  /(а|ев|ов|ие|ье|е|иями|ями|ами|еи|ии|[ий]|ией|ей|ой|ий|иям|ям|ием|ем|ам|ом|[оуыью]|ах|иях|ях|ию|ью|ия|ья|я)$/;
-const SUPERLATIVE = /(ейш|ейше)$/;
-const DERIVATIONAL = /(ост|ость)$/;
+  // eslint-disable-next-line sonarjs/regex-complexity -- the Snowball suffix list, mirrored in stemmer.py
+  /(?:а|ев|ов|ие|ье|е|иями|ями|ами|еи|ии|[ий]|ией|ей|ой|ий|иям|ям|ием|ем|ам|ом|[оуыью]|ах|иях|ях|ию|ью|ия|ья|я)$/;
+const SUPERLATIVE = /(?:ейш|ейше)$/;
+const DERIVATIONAL = /(?:ост|ость)$/;
 const I_ENDING = /и$/;
-const NN_ENDING = /нн$/;
 const SOFT_SIGN = /ь$/;
 
 // Snowball defines R1/R2 on the whole word, so callers pass the full word.
 function findR2(rv: string): number {
   let hasSeenVowel = false;
   let r1 = rv.length;
-  for (let i = 0; i < rv.length; i += 1) {
-    const isV = VOWELS.test(rv[i]!);
+  for (const [i, letter] of rv.split("").entries()) {
+    const isV = VOWELS.test(letter);
     if (isV) {
       hasSeenVowel = true;
     } else if (hasSeenVowel) {
@@ -41,7 +45,7 @@ function findR2(rv: string): number {
   hasSeenVowel = false;
   let r2 = rv.length;
   for (let i = r1; i < rv.length; i += 1) {
-    const isV = VOWELS.test(rv[i]!);
+    const isV = VOWELS.test(rv.charAt(i));
     if (isV) {
       hasSeenVowel = true;
     } else if (hasSeenVowel) {
@@ -63,8 +67,8 @@ export function stemRussianWord(raw: string): string {
     return word;
   }
 
-  const head = match[1]!;
-  let rv = match[2]!;
+  const [, head = "", tail = ""] = match;
+  let rv = tail;
   if (!isNonEmpty(rv)) {
     return word;
   }
@@ -157,11 +161,8 @@ export function buildFtsMatchQuery(rawQuery: string, operator: "AND" | "OR" = "A
     seen.add(key);
     const escTok = tok.replaceAll('"', '""');
     const escStem = stemmed.replaceAll('"', '""');
-    if (escStem !== escTok && escStem.length >= 2) {
-      clauses.push(`("${escTok}"* OR "${escStem}"*)`);
-    } else {
-      clauses.push(`"${escTok}"*`);
-    }
+    const hasOwnStem = escStem !== escTok && escStem.length >= 2;
+    clauses.push(hasOwnStem ? `("${escTok}"* OR "${escStem}"*)` : `"${escTok}"*`);
     if (clauses.length >= 8) {
       break;
     }

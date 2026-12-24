@@ -25,10 +25,18 @@ export function r2ToArchiveStorage(bucket: R2Bucket): ArchiveStoragePort {
   return storage;
 }
 
+async function writeAndClose(
+  writer: WritableStreamDefaultWriter<BufferSource>,
+  raw: BufferSource,
+): Promise<void> {
+  await writer.write(raw);
+  await writer.close();
+}
+
 async function gzipBytes(raw: Uint8Array): Promise<Uint8Array> {
   const cs = new CompressionStream("gzip");
   const writer = cs.writable.getWriter();
-  const writePromise = writer.write(raw).then(async () => writer.close());
+  const writePromise = writeAndClose(writer, raw);
   const out = new Uint8Array(await new Response(cs.readable).arrayBuffer());
   await writePromise;
   return out;

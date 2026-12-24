@@ -168,8 +168,10 @@ export async function findExpiredRuns(db: TrackedD1, nowMs: number): Promise<Exp
   return expired.results;
 }
 
-export async function readRunStateOf(db: TrackedD1, runId: string) {
-  return db.first<{ status: RunStatus; expires_at: number }>(
+export type RunState = { status: RunStatus; expires_at: number };
+
+export async function readRunStateOf(db: TrackedD1, runId: string): Promise<null | RunState> {
+  return await db.first<RunState>(
     db.prepare("SELECT status,expires_at FROM usage_runs WHERE id = ?").bind(runId),
   );
 }
@@ -199,7 +201,7 @@ export async function findRunByClientRequest(
   browserId: string,
   clientRequestId: string,
 ): Promise<IdempotentRunRow | null> {
-  return db.first<IdempotentRunRow>(
+  return await db.first<IdempotentRunRow>(
     isGuest
       ? db
           .prepare(
@@ -218,8 +220,13 @@ export async function findRunByClientRequest(
 // Finalization and checkpoints
 // ---------------------------------------------------------------------------
 
-export async function findRunningRun(db: TrackedD1, match: RunningRunMatch) {
-  return db.first<{ model: string; pricing_version: number; pricing_json: null | string }>(
+type RunningRunPricing = { model: string; pricing_version: number; pricing_json: null | string };
+
+export async function findRunningRun(
+  db: TrackedD1,
+  match: RunningRunMatch,
+): Promise<null | RunningRunPricing> {
+  return await db.first<RunningRunPricing>(
     db
       .prepare(`SELECT model, pricing_version, pricing_json FROM usage_runs
                 WHERE ${match.condition}`)
@@ -515,7 +522,7 @@ export type RunStatusRow = {
 };
 
 export async function readRunStatus(db: TrackedD1, runId: string): Promise<null | RunStatusRow> {
-  return db.first<RunStatusRow>(
+  return await db.first<RunStatusRow>(
     db
       .prepare(
         "SELECT id, status, expires_at, actual_cost_micros, assistant_message_id, thread_id, telegram_id, browser_id FROM usage_runs WHERE id = ?",

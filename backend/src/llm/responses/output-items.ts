@@ -18,18 +18,24 @@ export function extractUsage(response: null | Raw): null | RoundTokenUsage {
     details?.cache_creation_input_tokens ?? details?.cache_write_tokens ?? 0,
     u.output_tokens,
   ];
-  if (!values.every((n) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0)) {
+  const areCounts = values.every((n) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0);
+  if (!areCounts) {
     return null;
   }
-  const [inputTokens, cachedTokens, cacheWriteTokens, outputTokens] = values as number[];
-  if (cachedTokens! + cacheWriteTokens! > inputTokens!) {
+  const [inputTokens, cachedTokens, cacheWriteTokens, outputTokens] = values as [
+    number,
+    number,
+    number,
+    number,
+  ];
+  if (cachedTokens + cacheWriteTokens > inputTokens) {
     return null;
   }
   return {
-    inputTokens: inputTokens!,
-    cachedTokens: cachedTokens!,
-    cacheWriteTokens: cacheWriteTokens!,
-    outputTokens: outputTokens!,
+    inputTokens,
+    cachedTokens,
+    cacheWriteTokens,
+    outputTokens,
   };
 }
 type ParsedOutput = {
@@ -80,15 +86,15 @@ function readMessage(item: Raw, out: ParsedOutput, isStrict: boolean): void {
     out.violations.push("invalid_output_role");
     return;
   }
-  const parts: { type: "output_text"; text: string }[] = [];
   if (!Array.isArray(item.content)) {
     out.violations.push("invalid_message");
     return;
   }
+  const parts: { type: "output_text"; text: string }[] = [];
   for (const value of item.content) {
     const part = object(value);
     if (part?.type === "refusal" && typeof part.refusal === "string") {
-      out.refusal = part.refusal;
+      Object.assign(out, { refusal: part.refusal });
       continue;
     }
     if (part?.type !== "output_text" || typeof part.text !== "string") {
@@ -106,7 +112,7 @@ function readMessage(item: Raw, out: ParsedOutput, isStrict: boolean): void {
   if (isNonEmpty(messageText) && isNonEmpty(out.text)) {
     return;
   }
-  out.text = messageText;
+  Object.assign(out, { text: messageText });
   out.outputItems.push({
     type: "message",
     role: "assistant",
@@ -114,6 +120,26 @@ function readMessage(item: Raw, out: ParsedOutput, isStrict: boolean): void {
     ...(typeof item.phase === "string" && { phase: item.phase }),
     content: parts,
   });
+}
+
+function readItem(item: Raw, out: ParsedOutput, ids: Set<string>, isStrict: boolean): void {
+  switch (item.type) {
+    case "reasoning": {
+      out.outputItems.push(item as CodexInputItem);
+      break;
+    }
+    case "function_call": {
+      readFunctionCall(item, out, ids);
+      break;
+    }
+    case "message": {
+      readMessage(item, out, isStrict);
+      break;
+    }
+    default: {
+      out.violations.push("unknown_output_item");
+    }
+  }
 }
 
 /** Validates the final output items of a response and extracts the answer text, calls and refusal. */
@@ -127,15 +153,7 @@ export function parseOutput(rawItems: Raw[], isStrict: boolean): ParsedOutput {
   };
   const ids = new Set<string>();
   for (const item of rawItems) {
-    if (item.type === "reasoning") {
-      out.outputItems.push(item as CodexInputItem);
-    } else if (item.type === "function_call") {
-      readFunctionCall(item, out, ids);
-    } else if (item.type === "message") {
-      readMessage(item, out, isStrict);
-    } else {
-      out.violations.push("unknown_output_item");
-    }
+    readItem(item, out, ids, isStrict);
   }
   return out;
 }

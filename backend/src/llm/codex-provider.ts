@@ -1,6 +1,7 @@
 import type { TrackedD1 } from "../db";
 import type { Env, FetchLike, LlmProvider, LlmRoundRequest, LlmRoundResult } from "../types";
 
+import { settled } from "../promises";
 import { isNonEmpty } from "../text";
 import { type CodexCredentialsPayload, getValidCodexCredentials } from "./codex-auth";
 import {
@@ -8,6 +9,8 @@ import {
   parseResponsesSseStream as parseCodexSseStream,
 } from "./responses-stream";
 import { fetchViaProxy, ProxyConnectError, ResponseEofError } from "./socks5-fetch";
+
+const directFetch: FetchLike = async (input, init) => await globalThis.fetch(input, init);
 
 export class CodexResponsesProvider implements LlmProvider {
   private readonly env: Pick<
@@ -47,21 +50,20 @@ export class CodexResponsesProvider implements LlmProvider {
     this.env = env;
     this.db = db;
     const proxyUrl = env.CODEX_PROXY_URL?.trim();
-    const directFetch: FetchLike = async (input, init) => globalThis.fetch(input, init);
     this.authFetchImpl = options.fetchImpl ?? directFetch;
     this.fetchImpl =
       options.fetchImpl ??
       (isNonEmpty(proxyUrl)
-        ? async (input, init) => fetchViaProxy(proxyUrl, input, init)
+        ? async (input, init) => await fetchViaProxy(proxyUrl, input, init)
         : directFetch);
     this.getCredentialsImpl = options.getCredentialsImpl;
   }
 
   private async loadCreds(shouldForceRefresh: boolean): Promise<CodexCredentialsPayload> {
     if (this.getCredentialsImpl !== undefined) {
-      return this.getCredentialsImpl(shouldForceRefresh);
+      return await this.getCredentialsImpl(shouldForceRefresh);
     }
-    return getValidCodexCredentials(this.env, this.db, {
+    return await getValidCodexCredentials(this.env, this.db, {
       forceRefresh: shouldForceRefresh,
       fetchImpl: this.authFetchImpl,
     });
@@ -94,7 +96,7 @@ export class CodexResponsesProvider implements LlmProvider {
           input: req.input,
           tools: req.tools,
           parallel_tool_calls: req.parallelToolCalls ?? true,
-          ...(req.toolChoice && { tool_choice: req.toolChoice }),
+          ...(req.toolChoice !== undefined && { tool_choice: req.toolChoice }),
           ...(isNonEmpty(req.promptCacheKey) && { prompt_cache_key: req.promptCacheKey }),
           include: ["reasoning.encrypted_content"],
           store: false,
@@ -121,15 +123,15 @@ export class CodexResponsesProvider implements LlmProvider {
           signal: localAbort.signal,
         });
 
-        if (resp.status === 401 && !hasRefreshedAuth && attempt < 2) {
+        if (!hasRefreshedAuth && resp.status === 401 && attempt < 2) {
           hasRefreshedAuth = true;
-          await resp.body?.cancel().catch(() => {});
+          await settled(resp.body?.cancel());
           creds = await this.loadCreds(true);
           continue;
         }
 
         if (!resp.ok) {
-          await resp.body?.cancel().catch(() => {});
+          await settled(resp.body?.cancel());
           throw new CodexUpstreamError(
             resp.status,
             resp.status === 429 ? "codex_rate_limited" : "codex_upstream_error",
@@ -142,14 +144,14 @@ export class CodexResponsesProvider implements LlmProvider {
         }
 
         return await parseCodexSseStream(
-          resp.body,
+          resp.body as ReadableStream<Uint8Array>,
           req.maxResponseChars,
           req.onDelta,
           () => {
             localAbort.abort("max_response_chars");
           },
           "codex",
-          { enforceProtocol: Boolean(req.toolChoice), hideText: req.hideText },
+          { enforceProtocol: req.toolChoice !== undefined, hideText: req.hideText },
         );
       } catch (error) {
         const isProxyFailure =
@@ -157,8 +159,8 @@ export class CodexResponsesProvider implements LlmProvider {
           (error.reply === null || [1, 2, 3, 4, 5, 6].includes(error.reply));
         const isUnconfirmed = error instanceof ResponseEofError && error.stage !== "body";
         if (
-          (!isProxyFailure && !isUnconfirmed) ||
           hasRetriedTransport ||
+          (!isProxyFailure && !isUnconfirmed) ||
           req.signal.aborted ||
           attempt >= 2
         ) {
@@ -168,6 +170,7 @@ export class CodexResponsesProvider implements LlmProvider {
         if (isUnconfirmed) {
           req.onUnconfirmedRetry?.();
         }
+        // eslint-disable-next-line sonarjs/pseudo-random -- retry jitter, not a secret
         await new Promise((resolve) => setTimeout(resolve, 800 + Math.random() * 400));
       } finally {
         req.signal.removeEventListener("abort", onParentAbort);

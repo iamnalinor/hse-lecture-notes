@@ -4,8 +4,8 @@ import type { AgentToolRunner } from "./tools/runner";
 
 import { sha256Hex } from "../crypto";
 import { logEvent } from "../logger";
-import { isNonEmpty } from "../text";
-import { type PreparedTurnContext, snapshotItems } from "./history";
+import { codePoints, isNonEmpty } from "../text";
+import type { PreparedTurnContext } from "./history";
 import { savePromptContextStatement } from "./thread-repo";
 
 /** A question shorter than this says too little to search by (often a reply: «да», «спасибо»). */
@@ -13,7 +13,8 @@ const MIN_QUERY_CHARS = 8;
 /** The query stays a query: the search reads its first words, a long question adds noise. */
 const MAX_QUERY_CHARS = 300;
 
-const cut = (text: string, max: number): string => [...text].slice(0, Math.max(0, max)).join("");
+const cut = (text: string, max: number): string =>
+  codePoints(text).slice(0, Math.max(0, max)).join("");
 
 /**
 The question, with the quote's text in front when the question alone is short («а это почему?»).
@@ -24,7 +25,7 @@ export function autoSearchQuery(question: string, quote: null | QuotePayload): s
   if (quote === null || text.length >= 60) {
     return text;
   }
-  const room = MAX_QUERY_CHARS - [...text].length - 1;
+  const room = MAX_QUERY_CHARS - codePoints(text).length - 1;
   const quoted = cut(quote.tex.trim().replaceAll(/\s+/g, " "), room);
   return quoted === "" ? text : `${quoted} ${text}`;
 }
@@ -89,7 +90,7 @@ export async function insertAutoSearch(
     return [];
   }
   const query = autoSearchQuery(p.questionText, p.quote);
-  if ([...query].length < MIN_QUERY_CHARS) {
+  if (codePoints(query).length < MIN_QUERY_CHARS) {
     return [];
   }
   try {

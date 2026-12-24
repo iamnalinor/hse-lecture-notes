@@ -131,8 +131,8 @@ function responseError(c: RoundContext, result: LlmRoundResult, isForced: boolea
       (!TOOL_NAMES.has(call.name) && !METADATA_TOOL_NAMES.has(call.name)) ||
       c.s.seenCallIds.has(call.callId),
   );
-  return (result.protocolViolations?.length ?? 0) !== 0 ||
-    hasBadCalls ||
+  return hasBadCalls ||
+    (result.protocolViolations?.length ?? 0) !== 0 ||
     new Set(calls.map((call) => call.callId)).size !== calls.length ||
     (isForced && calls.length > 0)
     ? "response_protocol_invalid"

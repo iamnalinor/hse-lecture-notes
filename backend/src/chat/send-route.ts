@@ -63,6 +63,13 @@ function recoveryResponse(admit: Admitted | Duplicate, tier: Tier) {
   return streamResponse(frames.map((frame) => `${JSON.stringify(frame)}\n`).join(""));
 }
 
+function blockStatus(code: string): number {
+  if (code === "service_unavailable" || code === "oauth_unavailable") {
+    return 503;
+  }
+  return code === "auth_required" ? 403 : 429;
+}
+
 /** The response for an admission that did not start a run. */
 function admissionRefusalResponse(
   admit: Exclude<AdmitRunResult, { kind: "admitted" | "duplicate" }>,
@@ -80,12 +87,7 @@ function admissionRefusalResponse(
     course: r.course,
     docId: r.docId,
   });
-  const status =
-    admit.block.code === "service_unavailable" || admit.block.code === "oauth_unavailable"
-      ? 503
-      : admit.block.code === "auth_required"
-        ? 403
-        : 429;
+  const status = blockStatus(admit.block.code);
   return messageError(status, admit.block.code, "Запрос отклонен по ограничениям чата.", {
     block: admit.block,
     ...(admit.block.retryAfterSec !== undefined &&
@@ -126,7 +128,9 @@ async function admitSend(
           createLlmProvider(env, db, connection);
         },
       },
-      async () => await validateNewSend(db, r),
+      async () => {
+        await validateNewSend(db, r);
+      },
     );
     return { admit };
   } catch (error) {

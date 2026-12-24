@@ -30,7 +30,7 @@ export function priorityQuotaLimits(
   axes: IdentityAxes,
 ): { bucket: QuotaBucket; limit: number }[] {
   const { tier } = axes;
-  if (isGuestAxes(axes) || tier === "default" || tier === "guest") {
+  if (tier === "default" || tier === "guest" || isGuestAxes(axes)) {
     return [];
   }
 

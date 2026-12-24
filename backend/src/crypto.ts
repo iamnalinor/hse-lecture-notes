@@ -196,15 +196,20 @@ export async function decryptJsonAesGcm<T>(secret: string, encoded: string): Pro
 // RS256 JWKS verification (Telegram OIDC id_token)
 // =============================================================================
 
-export type JwkKey = {
+export type JwkKey = JsonWebKey & {
   kid?: string;
   alg?: string;
   use?: string;
-} & JsonWebKey;
+};
 
 export type JwksDocument = {
   keys: JwkKey[];
 };
+
+function parseSegment(segment: string | undefined): unknown {
+  const bytes = base64UrlToBytes(defined(segment));
+  return JSON.parse(decoder.decode(bytes));
+}
 
 export function decodeJwtUnverified(token: string): null | {
   header: { alg?: string; kid?: string; typ?: string };
@@ -217,12 +222,12 @@ export function decodeJwtUnverified(token: string): null | {
     return null;
   }
   try {
-    const header = JSON.parse(decoder.decode(base64UrlToBytes(defined(parts[0])))) as {
+    const header = parseSegment(parts[0]) as {
       alg?: string;
       kid?: string;
       typ?: string;
     };
-    const payload: unknown = JSON.parse(decoder.decode(base64UrlToBytes(defined(parts[1]))));
+    const payload = parseSegment(parts[1]);
     const signature = base64UrlToBytes(defined(parts[2]));
     return {
       header,

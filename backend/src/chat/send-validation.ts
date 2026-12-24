@@ -47,26 +47,27 @@ export async function validateNewSend(db: TrackedD1, r: SendRequest): Promise<vo
       ),
     );
   }
-  if (!isNonEmpty(retryAssistantMessageId) && r.rawQuote !== null) {
-    const isValid = r.assistantQuote
-      ? await isValidAssistantQuote(
-          db,
-          r.frame.threadId ?? null,
-          r.rawQuote,
-          r.browserId,
-          r.identity.telegramId ?? undefined,
-        )
-      : Boolean(r.docId) && (await isValidCourseQuote(db, r.course, r.docId, r.rawQuote));
-    if (!isValid) {
-      throw new MessageValidationError(
-        messageError(
-          400,
-          "invalid_quote",
-          r.assistantQuote
-            ? "Фрагмент не найден в ответе этого диалога"
-            : "Фрагмент не найден в текущей версии материала. Обнови страницу и выдели цитату заново.",
-        ),
-      );
-    }
+  if (isNonEmpty(retryAssistantMessageId) || r.rawQuote === null) {
+    return;
+  }
+  const isValid = r.assistantQuote
+    ? await isValidAssistantQuote(
+        db,
+        r.frame.threadId ?? null,
+        r.rawQuote,
+        r.browserId,
+        r.identity.telegramId ?? undefined,
+      )
+    : Boolean(r.docId) && (await isValidCourseQuote(db, r.course, r.docId, r.rawQuote));
+  if (!isValid) {
+    throw new MessageValidationError(
+      messageError(
+        400,
+        "invalid_quote",
+        r.assistantQuote
+          ? "Фрагмент не найден в ответе этого диалога"
+          : "Фрагмент не найден в текущей версии материала. Обнови страницу и выдели цитату заново.",
+      ),
+    );
   }
 }

@@ -21,6 +21,7 @@ import {
 } from "../chat/thread-repo";
 import { displayThreadTitle } from "../chat/thread-title";
 import { randomToken } from "../crypto";
+import { defined } from "../defined";
 import { llmProviderIdentity } from "../llm/provider";
 import { type ModelRoute, resolveModelRoute } from "../pricing";
 import { isNonEmpty } from "../text";
@@ -154,7 +155,7 @@ async function tryAdmitRun(
 
   // 5. Route by quota; a long thread can only use the low bucket
   const evaluateLow = async () =>
-    evaluateQuotasAndBudgets(db, policy, params.axes, nowMs, { forceLow: true });
+    await evaluateQuotasAndBudgets(db, policy, params.axes, nowMs, { forceLow: true });
   let possibleLow: QuotaEvaluation | undefined;
   let evalRes = firstEvaluation;
   if (thread.contextLimited) {
@@ -347,7 +348,7 @@ async function resolveQuestion(
   }
 
   const target = await readRetryTarget(db, thread.threadId, params.retryAssistantMessageId);
-  if (target === null || target.seq !== thread.nextSeq - 1) {
+  if (target?.seq !== thread.nextSeq - 1) {
     return {
       stop: { kind: "conflict", message: "Only the latest assistant message can be retried" },
     };
@@ -394,7 +395,7 @@ async function routeWithContext(
   const { db, policy, params, nowMs, tier } = env;
   const prepare = async (bucket: QuotaBucket) => {
     const { model, effort, connection } = configuredRoute(policy, tier, bucket);
-    return prepareTurnContext(db, {
+    return await prepareTurnContext(db, {
       threadId: thread.creatingThread ? null : thread.threadId,
       retryAssistantMessageId: params.retryAssistantMessageId,
       ...questionPlan.question,
@@ -441,7 +442,7 @@ function admissionIdentifiers(axes: IdentityAxes, owner: Owner): [CountColumn, I
       identifiers.push(["fingerprint", axes.fingerprint]);
     }
   } else {
-    identifiers.push(["telegram_id", axes.telegramId!]);
+    identifiers.push(["telegram_id", defined(axes.telegramId)]);
   }
   return identifiers;
 }

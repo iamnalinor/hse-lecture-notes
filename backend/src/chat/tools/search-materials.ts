@@ -2,8 +2,8 @@ import type { CodexFunctionTool } from "../../types";
 import type { ToolArgs, ToolExecutionContext, ToolResult } from "./types";
 
 import { type BlockScope, findBlockByExactId, type SearchBlockRow } from "../../course-repo";
-import { isNonEmpty } from "../../text";
-import { courseArg, optionalStringArg } from "./args";
+import { codePoints, isNonEmpty } from "../../text";
+import { textArg, courseArg, optionalStringArg } from "./args";
 import { ownTitle, readableLabel } from "./block-label";
 import { classifyChronology } from "./chronology";
 import { fuseRankings, searchFts, searchPreparationPages, searchVectors } from "./search-retrieval";
@@ -66,7 +66,7 @@ function materialLink(row: { course: string; doc_id: string; anchor_id: string }
 /** A statement's snippet; a section's is shorter, its text is a lead-in, and `read_document` reads it whole. */
 function snippetOf(row: SearchBlockRow): string {
   const max = row.block_kind === "section" ? 200 : 420;
-  const chars = Array.from(row.statement_tex);
+  const chars = codePoints(row.statement_tex);
   return chars.length > max
     ? `${chars
         .slice(0, max - 1)
@@ -98,12 +98,12 @@ async function findExactIdMatch(
 ): Promise<null | ToolResult> {
   const exact = await findBlockByExactId(ctx.db, query, scope.course, ctx.currentDocId);
   const explicitCourse = isNonEmpty(optionalStringArg(args, "course")) ? scope.course : null;
-  const inScope =
-    exact &&
+  const isInScope =
+    exact !== null &&
     (!isNonEmpty(explicitCourse) || explicitCourse === "all" || exact.course === explicitCourse) &&
     (!isNonEmpty(scope.docKind) || exact.doc_kind === scope.docKind) &&
     (!isNonEmpty(scope.blockKind) || exact.block_kind === scope.blockKind);
-  if (exact === null || inScope !== true) {
+  if (exact === null || !isInScope) {
     return null;
   }
   return {
@@ -125,12 +125,7 @@ export async function runSearchMaterials(
   ctx: ToolExecutionContext,
   args: ToolArgs,
 ): Promise<ToolResult> {
-  const query = String(args.query ?? "").trim();
-  const scope: BlockScope = {
-    course: courseArg(args, ctx),
-    docKind: optionalStringArg(args, "doc_kind"),
-    blockKind: optionalStringArg(args, "block_kind"),
-  };
+  const query = textArg(args, "query").trim();
 
   if (!isNonEmpty(query)) {
     return {
@@ -138,6 +133,12 @@ export async function runSearchMaterials(
       step: { kind: "search", q: "", state: "done", res: [] },
     };
   }
+
+  const scope: BlockScope = {
+    course: courseArg(args, ctx),
+    docKind: optionalStringArg(args, "doc_kind"),
+    blockKind: optionalStringArg(args, "block_kind"),
+  };
 
   if (isExactBlockIdQuery(query)) {
     const exact = await findExactIdMatch(ctx, query, args, scope);
