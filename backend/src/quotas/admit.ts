@@ -649,7 +649,10 @@ function mapAdmissionError(err: unknown, evalRes: QuotaEvaluation): Outcome {
     msg.includes("idx_usage_runs_idempotency") ||
     msg.includes("UNIQUE constraint failed: usage_runs.owner_key")
   ) {
-    return { kind: "conflict", message: "Вопрос уже отправлен. Повтори запрос, чтобы увидеть ответ." };
+    return {
+      kind: "conflict",
+      message: "Вопрос уже отправлен. Повтори запрос, чтобы увидеть ответ.",
+    };
   }
   throw err;
 }
