@@ -5,7 +5,13 @@ import { type BlockScope, findBlockByExactId, type SearchBlockRow } from "../../
 import { courseArg, optionalStringArg } from "./args";
 import { ownTitle, readableLabel } from "./block-label";
 import { classifyChronology } from "./chronology";
-import { fuseRankings, searchFts, searchPreparationPages, searchVectors } from "./search-retrieval";
+import {
+  fuseRankings,
+  searchFts,
+  searchPreparationPages,
+  searchProblemsByTheory,
+  searchVectors,
+} from "./search-retrieval";
 
 export const SEARCH_MATERIALS_TOOL: CodexFunctionTool = {
   type: "function",
@@ -148,7 +154,8 @@ export async function runSearchMaterials(
 
   const ftsRows = await searchFts(ctx, query, scope);
   const vecRows = await searchVectors(ctx, query, scope, ftsRows);
-  const rows = fuseRankings(ftsRows, vecRows);
+  const problemRows = await searchProblemsByTheory(ctx, query, scope, ftsRows);
+  const rows = [...fuseRankings(ftsRows, vecRows), ...problemRows];
   const merged = rows.map((row) => formatSearchItem(ctx, row));
 
   ctx.signal?.throwIfAborted();
@@ -167,7 +174,7 @@ export async function runSearchMaterials(
     output: JSON.stringify({
       documents: pages,
       results: merged,
-      usedSemantic: vecRows.length > 0,
+      usedSemantic: vecRows.length + problemRows.length > 0,
     }),
     step: {
       kind: "search",

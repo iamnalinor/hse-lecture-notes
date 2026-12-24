@@ -184,6 +184,24 @@ export async function findVectorizedBlocksByIds(
   return verified.results;
 }
 
+/** The problems of the documents the given blocks come from, in the order of the notes. */
+export async function listProblemsOfDocuments(
+  db: TrackedD1,
+  blocks: ReadonlyArray<Pick<SearchBlockRow, "course" | "doc_id">>,
+): Promise<SearchBlockRow[]> {
+  const documents = blocks.map(() => "(course = ? AND doc_id = ?)").join(" OR ");
+  const problems = await db.all<SearchBlockRow>(
+    db
+      .prepare(
+        `SELECT ${SEARCH_COLUMNS} FROM course_blocks
+         WHERE block_kind = 'problem' AND (${documents})
+         ORDER BY course, doc_id, block_order`,
+      )
+      .bind(...blocks.flatMap((block) => [block.course, block.doc_id])),
+  );
+  return problems.results;
+}
+
 /**
  * Resolves an anchor label (as written in the notes) to a block id. An unanchored block inherits
  * its section's anchor, so one anchor can name both: the block with content wins over the heading.
