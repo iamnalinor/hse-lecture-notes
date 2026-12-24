@@ -94,7 +94,7 @@ function hasOrderedWordCoverage(haystack: string, needle: string): boolean {
 }
 
 function doesContainNormalized(haystack: string, needle: string): boolean {
-  if (needle === "") {
+  if (!isNonEmpty(needle)) {
     return false;
   }
   const normNeedle = normalizeQuoteText(needle);
@@ -129,7 +129,7 @@ export async function isValidAssistantQuote(
   if (
     !isNonEmpty(threadId) ||
     typeof quote.messageId !== "string" ||
-    quote.messageId === "" ||
+    !isNonEmpty(quote.messageId) ||
     isNonEmpty(quote.blockId) ||
     isNonEmpty(quote.sectionId)
   ) {
@@ -161,7 +161,7 @@ export async function isValidCourseQuote(
   docId: string,
   quote: QuotePayload,
 ): Promise<boolean> {
-  if (quote.tex === "" || quote.tex.trim() === "") {
+  if (!isNonEmpty(quote.tex) || !isNonEmpty(quote.tex.trim())) {
     return false;
   }
 

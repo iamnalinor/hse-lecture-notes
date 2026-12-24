@@ -46,7 +46,7 @@ async function readDiagnostics(response: Response, apiKey: string): Promise<Upst
   // Read past the limit by the key's length so a key cut at the boundary is still masked.
   const raw = await readPrefix(response.body, MAX_DIAGNOSTIC_BODY_CHARS + apiKey.length);
   const body = raw.replaceAll(apiKey, "***").slice(0, MAX_DIAGNOSTIC_BODY_CHARS);
-  return { headers, ...(body !== "" && { body }) };
+  return { headers, ...(isNonEmpty(body) && { body }) };
 }
 
 /** Standard Responses API with API-key auth; independent of Codex OAuth and proxy. */
@@ -57,7 +57,7 @@ export class OpenAIResponsesProvider implements LlmProvider {
 
   constructor(env: OpenAIEnv, options: { fetchImpl?: FetchLike } = {}) {
     this.apiKey = env.OPENAI_API_KEY?.trim() ?? "";
-    if (this.apiKey === "") {
+    if (!isNonEmpty(this.apiKey)) {
       throw new Error("OPENAI_API_KEY is required when LLM_PROVIDER=openai");
     }
     const baseUrl = env.OPENAI_BASE_URL?.trim() || "https://api.openai.com/v1";
@@ -70,10 +70,10 @@ export class OpenAIResponsesProvider implements LlmProvider {
     if (
       /[?#]/.test(baseUrl) ||
       !["https:", "http:"].includes(parsed.protocol) ||
-      parsed.search !== "" ||
-      parsed.hash !== "" ||
-      parsed.username !== "" ||
-      parsed.password !== ""
+      isNonEmpty(parsed.search) ||
+      isNonEmpty(parsed.hash) ||
+      isNonEmpty(parsed.username) ||
+      isNonEmpty(parsed.password)
     ) {
       throw new Error(
         "OPENAI_BASE_URL must be an HTTP(S) URL without credentials, query or fragment",

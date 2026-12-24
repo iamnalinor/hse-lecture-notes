@@ -1,3 +1,4 @@
+import { defined } from "./defined";
 import type { Env } from "./types";
 
 import { HOMEWORK_CRON } from "./aiya/runner";
@@ -101,7 +102,8 @@ function configurationError(env: Env): null | string {
     "ALLOWANCE_JWT_SECRET",
     "TURNSTILE_SECRET_KEY",
   ] as const) {
-    if (env[name]?.trim() === "") {
+    // A deployment may lack a secret whatever the type says.
+    if (!isNonEmpty((env as Partial<Env>)[name]?.trim())) {
       return `Required Worker secret ${name} is missing or empty`;
     }
   }
@@ -110,8 +112,24 @@ function configurationError(env: Env): null | string {
     : null;
 }
 
+function logLevelFor(status: number): "error" | "info" | "warn" {
+  if (status >= 500) {
+    return "error";
+  }
+  return status >= 400 ? "warn" : "info";
+}
+
+/** Resolves when the promise settles either way; its failure is handled where it is awaited. */
+async function settled(promise: Promise<unknown>): Promise<void> {
+  try {
+    await promise;
+  } catch {
+    // Nothing to do here.
+  }
+}
+
 export default {
-  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+  scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): void {
     if (controller.cron === HOMEWORK_CRON) {
       const ns = env.HOMEWORK_SYNC;
       ctx.waitUntil(ns.get(ns.idFromName("aiya")).poll(controller.scheduledTime));
@@ -190,6 +208,8 @@ export default {
         }),
       );
       server.close(1000, "client_update_required");
+      // Workers accept status 101 with a socket, unlike the standard `Response`.
+      // eslint-disable-next-line unicorn/no-invalid-fetch-options -- see above
       return new Response(null, { status: 101, webSocket: client });
     }
     const db = new TrackedD1(env.DB);
@@ -198,7 +218,7 @@ export default {
     // Keep malformed relay-like paths out of HTTP logs as well.
     const logPath = url.pathname.startsWith(ALLOWANCE_COOKIE_PATH) ? undefined : url.pathname;
     const finish = (status: number, body: Record<string, unknown>, extra?: Headers): Response => {
-      logEvent(status >= 500 ? "error" : status >= 400 ? "warn" : "info", "http_request", {
+      logEvent(logLevelFor(status), "http_request", {
         reqId,
         method: request.method,
         path: logPath,
@@ -222,12 +242,7 @@ export default {
         }
         const admission = postMessage(env, db, request);
         // Complete the D1 reservation and its handoff even if the reader leaves before meta.
-        ctx.waitUntil(
-          admission.then(
-            () => {},
-            () => {},
-          ),
-        );
+        ctx.waitUntil(settled(admission));
         const response = await admission;
         logEvent("info", "chat_admission_telemetry", {
           reqId,
@@ -280,7 +295,7 @@ export default {
         ((runRoute[2] === "status" && request.method === "GET") ||
           (runRoute[2] === "stop" && request.method === "POST"))
       ) {
-        const res = await handleRunRequest(env, db, request, runRoute[1]!, runRoute[2]);
+        const res = await handleRunRequest(env, db, request, defined(runRoute[1]), runRoute[2]);
         if (res.status === 204) {
           return new Response(null, {
             status: 204,

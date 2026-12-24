@@ -22,6 +22,14 @@ function toolSelection(isForced: boolean): Pick<LlmRoundRequest, "toolChoice" | 
   return { tools: TURN_TOOLS, toolChoice: isForced ? "none" : "auto" };
 }
 
+/** What to add so that the next round's text starts a new paragraph. */
+function paragraphBreakAfter(text: string): string {
+  if (text.endsWith("\n\n")) {
+    return "";
+  }
+  return text.endsWith("\n") ? "\n" : "\n\n";
+}
+
 /**
 Sends one request to the model, streaming its text to the student. Returns the response and the
 text this round added to the answer.
@@ -34,13 +42,13 @@ async function requestModelRound(
   const { route, policy } = p;
   let roundText = "";
   const appendText = (delta: string) => {
-    if (delta === "") {
+    if (!isNonEmpty(delta)) {
       return;
     }
-    if (roundText === "" && s.text !== "") {
-      const separator = s.text.endsWith("\n\n") ? "" : s.text.endsWith("\n") ? "\n" : "\n\n";
+    if (!isNonEmpty(roundText) && isNonEmpty(s.text)) {
+      const separator = paragraphBreakAfter(s.text);
       s.text += separator;
-      if (separator !== "") {
+      if (isNonEmpty(separator)) {
         p.sendFrame({ type: "delta", text: separator });
       }
     }
@@ -68,7 +76,7 @@ async function requestModelRound(
     onDelta: appendText,
   });
   s.pendingRequest = false;
-  if (roundText === "" && result.text !== "") {
+  if (!isNonEmpty(roundText) && isNonEmpty(result.text)) {
     appendText(result.text);
   }
   s.rounds++;
@@ -119,9 +127,9 @@ function responseError(c: RoundContext, result: LlmRoundResult, isForced: boolea
   const calls = result.functionCalls;
   const hasBadCalls = calls.some(
     (call) =>
-      call.callId === "" ||
-      c.s.seenCallIds.has(call.callId) ||
-      (!TOOL_NAMES.has(call.name) && !METADATA_TOOL_NAMES.has(call.name)),
+      !isNonEmpty(call.callId) ||
+      (!TOOL_NAMES.has(call.name) && !METADATA_TOOL_NAMES.has(call.name)) ||
+      c.s.seenCallIds.has(call.callId),
   );
   return (result.protocolViolations?.length ?? 0) !== 0 ||
     hasBadCalls ||

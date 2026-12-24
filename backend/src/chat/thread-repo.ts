@@ -55,7 +55,7 @@ export function selectMaxSeqStatement(db: TrackedD1, threadId: string): D1Prepar
 }
 
 export async function readThread(db: TrackedD1, threadId: string): Promise<null | ThreadRow> {
-  return db.first<ThreadRow>(selectThreadStatement(db, threadId));
+  return await db.first<ThreadRow>(selectThreadStatement(db, threadId));
 }
 
 /** A thread belongs to the guest browser that created it, or to the signed-in account. */
@@ -77,7 +77,7 @@ export async function readRetryTarget(
   threadId: string,
   assistantMessageId: string,
 ): Promise<null | RetryTargetRow> {
-  return db.first<RetryTargetRow>(
+  return await db.first<RetryTargetRow>(
     db
       .prepare(`SELECT assistant.id, assistant.seq, user.id AS user_id, user.created_at,
           user.course, user.doc_id, user.content_tex, user.quote_json
@@ -99,7 +99,7 @@ export async function readOwnedFinishedAssistantText(
   owner: { browserId: string } | { telegramId: number },
 ): Promise<null | { content_tex: string }> {
   const isByAccount = "telegramId" in owner;
-  return db.first<{ content_tex: string }>(
+  return await db.first<{ content_tex: string }>(
     db
       .prepare(`SELECT m.content_tex FROM chat_messages m JOIN chat_threads t ON t.id = m.thread_id
       WHERE m.id = ? AND t.id = ? AND m.role = 'assistant' AND m.status IN ('done','stopped','incomplete')
@@ -190,7 +190,7 @@ export async function listOwnedThreads(
       : isNonEmpty(beforeId)
         ? [beforeUpdatedAt, beforeId]
         : [beforeUpdatedAt];
-  return db.all<ThreadListRow>(
+  return await db.all<ThreadListRow>(
     db
       .prepare(`SELECT id, ${firstQuestionSql} AS first_question, generated_title, context_limited, updated_at FROM chat_threads
                 WHERE ${sql} ${cursor} ORDER BY updated_at DESC, id DESC LIMIT ?`)
@@ -481,5 +481,5 @@ export async function didPersistRunTopic(
     WHERE id=(SELECT thread_id FROM usage_runs WHERE id=? AND status='running')`)
       .bind(title, Date.now(), runId),
   );
-  return (result.meta.changes ?? 0) > 0;
+  return result.meta.changes > 0;
 }

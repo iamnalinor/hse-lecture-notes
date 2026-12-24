@@ -1,3 +1,4 @@
+import { defined } from "../defined";
 import type { TrackedD1 } from "../db";
 import type {
   AgentReplayEnvelope,
@@ -54,7 +55,7 @@ const message = (role: "assistant" | "developer" | "user", text: string): CodexI
   role,
   content: [{ type: role === "assistant" ? "output_text" : "input_text", text }],
 });
-export const snapshotItems = (s: TurnContextSnapshot) => [
+export const snapshotItems = (s: TurnContextSnapshot): CodexInputItem[] => [
   ...s.contextItems,
   s.userItem,
   ...(s.retrievalItems ?? []),
@@ -75,7 +76,7 @@ export function selectHistoryWindow(
   let logicalMessages = totalMessages;
   let items = [...chosen.flatMap((e) => e.items), ...tail];
   while (chosen.length > 0 && JSON.stringify(items).length > limits.maxHistoryChars) {
-    logicalMessages -= chosen.shift()!.logicalMessages;
+    logicalMessages -= defined(chosen.shift()).logicalMessages;
     items = [...chosen.flatMap((e) => e.items), ...tail];
   }
   return {
@@ -106,12 +107,14 @@ export function encodeEnvelope(envelope: AgentReplayEnvelope): null | string {
 function decodeSnapshot(raw: null | string): null | TurnContextSnapshot {
   try {
     const s = JSON.parse(raw ?? "null") as null | TurnContextSnapshot;
+    // Stored JSON may lack the item whatever the type says.
+    const userItem = (s as null | Partial<TurnContextSnapshot>)?.userItem;
     if (
       s?.version !== 1 ||
       !Array.isArray(s.contextItems) ||
       (s.retrievalItems !== undefined && !Array.isArray(s.retrievalItems)) ||
-      s.userItem?.type !== "message" ||
-      s.userItem.role !== "user"
+      userItem?.type !== "message" ||
+      userItem.role !== "user"
     ) {
       return null;
     }
@@ -122,7 +125,7 @@ function decodeSnapshot(raw: null | string): null | TurnContextSnapshot {
     if (part?.text.startsWith("{") === true) {
       const newline = part.text.indexOf("\n");
       if (newline !== -1) {
-        const state = JSON.parse(part.text.slice(0, newline));
+        const state = JSON.parse(part.text.slice(0, newline)) as Record<string, unknown>;
         if (Object.hasOwn(state, "title")) {
           delete state.title;
           part.text = JSON.stringify(state) + part.text.slice(newline);
@@ -148,7 +151,7 @@ function decodeEnvelope(raw: null | string): AgentReplayEnvelope | null {
     const pending = new Set<string>();
     for (const item of e.items) {
       if (item.type === "function_call") {
-        if (item.call_id === "" || pending.has(item.call_id)) {
+        if (!isNonEmpty(item.call_id) || pending.has(item.call_id)) {
           return null;
         }
         pending.add(item.call_id);
@@ -240,7 +243,7 @@ export async function prepareTurnContext(
       userItem: message("user", userText(args.questionText, args.quote)),
       currentDocOrder: context.currentDocOrder,
     };
-    if (context.outline !== "") {
+    if (isNonEmpty(context.outline)) {
       snapshot.contextItems.push(message("developer", context.outline));
     }
     if (
@@ -252,11 +255,11 @@ export async function prepareTurnContext(
   }
   const chronological = rows
     .filter((r) => retryUser === undefined || r.seq < retryUser.seq)
-    .reverse();
+    .toReversed();
   const pairs: { user: HistoryRow; assistant: HistoryRow; userItems: CodexInputItem[] }[] = [];
   for (let i = 0; i < chronological.length - 1; i++) {
-    const user = chronological[i]!,
-      assistant = chronological[i + 1]!;
+    const user = defined(chronological[i]);
+    const assistant = defined(chronological[i + 1]);
     if (
       user.role === "user" &&
       assistant.role === "assistant" &&
@@ -277,7 +280,7 @@ export async function prepareTurnContext(
   let budget = args.limits.maxHistoryChars - JSON.stringify(snapshotItems(snapshot)).length;
   let firstFitting = pairs.length;
   while (firstFitting > 0) {
-    const pair = pairs[firstFitting - 1]!;
+    const pair = defined(pairs[firstFitting - 1]);
     budget -= JSON.stringify(pair.userItems).length + pair.assistant.content_tex.length;
     if (budget < 0) {
       break;

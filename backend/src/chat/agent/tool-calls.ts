@@ -1,3 +1,4 @@
+import { isNonEmpty } from "../../text";
 import type { ChatStep } from "../../types";
 
 import {
@@ -35,8 +36,10 @@ function preview(raw: string, field: string): string {
 async function waitForTool<T>(signal: AbortSignal, execute: () => Promise<T>): Promise<T> {
   signal.throwIfAborted();
   let onAbort!: () => void;
-  const cancelled = new Promise<never>((_, reject) => {
+  const cancelled = new Promise<never>((_resolve, reject) => {
     onAbort = () => {
+      // The abort reason is passed on unchanged, whatever it is.
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- see above
       reject(signal.reason);
     };
     signal.addEventListener("abort", onAbort, { once: true });
@@ -46,6 +49,16 @@ async function waitForTool<T>(signal: AbortSignal, execute: () => Promise<T>): P
   } finally {
     signal.removeEventListener("abort", onAbort);
   }
+}
+
+function firstPreview(args: string, keys: readonly string[]): string {
+  for (const key of keys) {
+    const value = preview(args, key);
+    if (value !== "") {
+      return value;
+    }
+  }
+  return "";
 }
 
 /** The step shown to the student while the tool runs. */
@@ -58,11 +71,7 @@ function runningStep(call: ToolCall): ChatStep {
   }
   return {
     kind: "read",
-    target:
-      preview(call.arguments, "id") ||
-      preview(call.arguments, "doc_id") ||
-      preview(call.arguments, "prep_id") ||
-      preview(call.arguments, "course"),
+    target: firstPreview(call.arguments, ["id", "doc_id", "prep_id", "course"]),
     state: "running",
   };
 }
@@ -93,11 +102,13 @@ async function handleMetadataCall(c: RoundContext, call: ToolCall): Promise<void
 
 async function runExternalCall(c: RoundContext, call: ToolCall): Promise<void> {
   const { p, s } = c;
-  s.toolCalls++;
-  const index = s.steps.push(runningStep(call)) - 1;
+  Object.assign(s, { toolCalls: s.toolCalls + 1 });
+  const index = s.steps.length;
+  s.steps.push(runningStep(call));
   p.sendFrame({ type: "step", steps: [...s.steps] });
-  const value = await waitForTool(c.signal, async () =>
-    c.runner.execute(call.name, call.arguments),
+  const value = await waitForTool(
+    c.signal,
+    async () => await c.runner.execute(call.name, call.arguments),
   );
   if (value.step.kind === "note") {
     s.steps.splice(index, 1);
@@ -105,7 +116,8 @@ async function runExternalCall(c: RoundContext, call: ToolCall): Promise<void> {
     s.steps[index] = value.step;
   }
   p.sendFrame({ type: "step", steps: [...s.steps] });
-  appendToolOutput(s, call.callId, value.output || JSON.stringify(TOOL_OUTPUT_LIMIT_ERROR));
+  const output = isNonEmpty(value.output) ? value.output : JSON.stringify(TOOL_OUTPUT_LIMIT_ERROR);
+  appendToolOutput(s, call.callId, output);
 }
 
 /**

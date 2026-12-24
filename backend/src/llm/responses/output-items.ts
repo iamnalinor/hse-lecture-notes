@@ -43,10 +43,10 @@ type ParsedOutput = {
 function readFunctionCall(item: Raw, out: ParsedOutput, ids: Set<string>): void {
   if (
     typeof item.call_id !== "string" ||
-    item.call_id === "" ||
+    !isNonEmpty(item.call_id) ||
     ids.has(item.call_id) ||
     typeof item.name !== "string" ||
-    item.name === "" ||
+    !isNonEmpty(item.name) ||
     typeof item.arguments !== "string"
   ) {
     out.violations.push("invalid_function_call");
@@ -103,7 +103,7 @@ function readMessage(item: Raw, out: ParsedOutput, isStrict: boolean): void {
   const messageText = parts.map((p) => p.text).join("");
   // A response carries exactly one answer: later message items (an echo of a
   // service call, a self-correction) are dropped from the text and from replay.
-  if (messageText !== "" && out.text !== "") {
+  if (isNonEmpty(messageText) && isNonEmpty(out.text)) {
     return;
   }
   out.text = messageText;

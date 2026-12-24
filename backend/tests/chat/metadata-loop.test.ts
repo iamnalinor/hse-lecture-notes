@@ -1,3 +1,4 @@
+import { isNonEmpty } from "../../src/text";
 import { expect, spyOn, test } from "bun:test";
 
 import type {
@@ -111,7 +112,7 @@ async function fixture(
         if (r === undefined) {
           throw new Error("unexpected extra request");
         }
-        if (r.text !== "") {
+        if (isNonEmpty(r.text)) {
           req.onDelta(r.text);
         }
         return r;

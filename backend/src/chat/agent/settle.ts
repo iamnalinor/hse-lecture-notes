@@ -14,16 +14,20 @@ export function applyInterruption(
   interruption: { timedOut: boolean; runAborted: boolean },
 ): void {
   if (p.isStoppedByUser()) {
-    s.finalStatus = "stopped";
-    s.metadata = undefined;
-    s.errorCode = "user_stopped";
-    s.errorDetail = null;
+    Object.assign(s, {
+      finalStatus: "stopped",
+      metadata: undefined,
+      errorCode: "user_stopped",
+      errorDetail: null,
+    });
   } else if (interruption.timedOut || p.signal.aborted) {
-    s.finalStatus = "incomplete";
-    s.metadata = undefined;
-    s.errorCode = interruption.timedOut ? "run_timeout" : "upstream_incomplete";
-    // An upstream status seen before the interruption does not explain it.
-    s.errorDetail = null;
+    Object.assign(s, {
+      finalStatus: "incomplete",
+      metadata: undefined,
+      errorCode: interruption.timedOut ? "run_timeout" : "upstream_incomplete",
+      // An upstream status seen before the interruption does not explain it.
+      errorDetail: null,
+    });
   }
   if (interruption.runAborted) {
     for (const step of s.steps) {
@@ -33,7 +37,7 @@ export function applyInterruption(
     }
   }
   if (s.finalStatus !== "done") {
-    s.metadata = undefined;
+    Object.assign(s, { metadata: undefined });
   }
 }
 

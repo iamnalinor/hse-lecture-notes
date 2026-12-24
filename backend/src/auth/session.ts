@@ -31,7 +31,7 @@ export async function resolveBrowserToken(
   secret: string,
   storageToken: null | string | undefined,
 ): Promise<BrowserTokenCheck> {
-  const verified = await verifyBrowserToken(secret, storageToken ?? null);
+  const verified = await verifyBrowserToken(secret, storageToken);
   return verified === null ? { status: "missing" } : { status: "ok", ...verified };
 }
 
@@ -53,14 +53,13 @@ export async function verifyActiveSession(
     nowMs,
   );
   if (
-    payload === null ||
-    payload.typ !== "session_v2" ||
+    payload?.typ !== "session_v2" ||
     payload.browserId !== expectedBrowserId ||
     !Number.isSafeInteger(payload.exp) ||
     !Number.isSafeInteger(payload.tgId) ||
     payload.tgId <= 0 ||
     typeof payload.tgName !== "string" ||
-    payload.tgName.trim() === ""
+    !isNonEmpty(payload.tgName.trim())
   ) {
     return null;
   }
@@ -89,14 +88,14 @@ export async function verifyTurnstileToken(
   remoteIp: string,
   fetchImpl: typeof fetch = fetch,
 ): Promise<TurnstileVerifyResult> {
-  if (token === "" || token.length > 2048) {
+  if (!isNonEmpty(token) || token.length > 2048) {
     return { ok: false, reason: "missing_turnstile_token" };
   }
 
   const form = new URLSearchParams({
     secret: env.TURNSTILE_SECRET_KEY,
     response: token,
-    ...(remoteIp !== "" && { remoteip: remoteIp }),
+    ...(isNonEmpty(remoteIp) && { remoteip: remoteIp }),
   });
 
   const resp = await fetchImpl("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
@@ -133,6 +132,14 @@ export async function verifyTurnstileToken(
     : { ok: true };
 }
 
+async function fetchJwks(jwksUrl: string, fetchImpl: typeof fetch): Promise<JwksDocument> {
+  const resp = await fetchImpl(jwksUrl);
+  if (!resp.ok) {
+    throw new Error(`Failed to fetch Telegram JWKS (${resp.status})`);
+  }
+  return await resp.json();
+}
+
 async function loadTelegramJwks(
   jwksUrl: string,
   fetchImpl: typeof fetch,
@@ -140,14 +147,9 @@ async function loadTelegramJwks(
 ): Promise<JwksDocument> {
   const cached = jwksCache.get(jwksUrl);
   if (cached !== undefined && nowMs - cached.fetchedAt < JWKS_CACHE_TTL_MS) {
-    return cached.doc;
+    return await cached.doc;
   }
-  const doc = fetchImpl(jwksUrl).then(async (resp) => {
-    if (!resp.ok) {
-      throw new Error(`Failed to fetch Telegram JWKS (${resp.status})`);
-    }
-    return (await resp.json()) as JwksDocument;
-  });
+  const doc = fetchJwks(jwksUrl, fetchImpl);
   jwksCache.set(jwksUrl, { doc, fetchedAt: nowMs });
   try {
     return await doc;
@@ -176,15 +178,17 @@ export async function verifyTelegramIdToken(
   fetchImpl: typeof fetch = fetch,
   jwksOverride?: JwksDocument,
 ): Promise<null | { telegramId: number; telegramName: string; expiresAt: number }> {
-  const expectedAud = env.TELEGRAM_CLIENT_ID?.trim();
-  const parsed = decodeJwtUnverified<TelegramIdClaims>(idToken);
+  // A deployment may lack the variable whatever the type says.
+  const { TELEGRAM_CLIENT_ID }: Partial<typeof env> = env;
+  const expectedAud = TELEGRAM_CLIENT_ID?.trim();
+  const parsed = decodeJwtUnverified(idToken);
   // A token payload may be any JSON value, including null.
-  const claims: null | TelegramIdClaims | undefined = parsed?.payload;
+  const claims = parsed?.payload as null | TelegramIdClaims | undefined;
   if (
-    expectedAud === "" ||
-    parsed?.header?.alg !== "RS256" ||
+    !isNonEmpty(expectedAud) ||
     claims === null ||
     claims === undefined ||
+    parsed?.header.alg !== "RS256" ||
     claims.iss !== env.TELEGRAM_ISSUER ||
     typeof claims.exp !== "number" ||
     !Number.isFinite(claims.exp * 1000) ||
@@ -193,22 +197,17 @@ export async function verifyTelegramIdToken(
     return null;
   }
   const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
-  if (
-    !audiences.some(
-      (aud) => (typeof aud === "number" || typeof aud === "string") && String(aud) === expectedAud,
-    )
-  ) {
+  const isForThisClient = audiences.some(
+    (aud) => (typeof aud === "number" || typeof aud === "string") && String(aud) === expectedAud,
+  );
+  if (!isForThisClient) {
     return null;
   }
 
   // Match strictly on numeric claim `id` (NOT `sub`)
   const rawId = claims.id;
-  const telegramId =
-    typeof rawId === "number"
-      ? rawId
-      : typeof rawId === "string" && /^\d+$/.test(rawId)
-        ? Number(rawId)
-        : NaN;
+  const textId = typeof rawId === "string" && /^\d+$/.test(rawId) ? Number(rawId) : NaN;
+  const telegramId = typeof rawId === "number" ? rawId : textId;
   if (!Number.isSafeInteger(telegramId) || telegramId <= 0) {
     return null;
   }
@@ -224,10 +223,11 @@ export async function verifyTelegramIdToken(
     return null;
   }
 
-  const telegramName =
-    (typeof claims.name === "string" && claims.name.trim()) ||
-    (typeof claims.preferred_username === "string" && claims.preferred_username.trim()) ||
-    `User ${telegramId}`;
+  const name = typeof claims.name === "string" ? claims.name.trim() : "";
+  const username =
+    typeof claims.preferred_username === "string" ? claims.preferred_username.trim() : "";
+  const fallbackName = isNonEmpty(username) ? username : `User ${telegramId}`;
+  const telegramName = isNonEmpty(name) ? name : fallbackName;
 
   return { telegramId, telegramName, expiresAt: claims.exp * 1000 };
 }
@@ -281,24 +281,24 @@ export async function handleTelegramLogin(
 
   const exp = Math.floor((nowMs + policy.sessionTtlMs) / 1000);
 
-  const sessionToken = await signHs256Jwt<SessionJwtPayload>(env.ALLOWANCE_JWT_SECRET, {
+  const sessionToken = await signHs256Jwt(env.ALLOWANCE_JWT_SECRET, {
     typ: "session_v2",
     tgId: verified.telegramId,
     tgName: verified.telegramName,
     browserId: btCheck.browserId,
     iat: Math.floor(nowMs / 1000),
     exp,
-  });
+  } satisfies SessionJwtPayload);
 
-  // Claim guest threads, running requests and recent retry keys in one transaction.
-  const tgOwnerKey = `tg:${verified.telegramId}`;
-  const brOwnerKey = `br:${btCheck.browserId}`;
   if (verified.expiresAt <= Date.now()) {
     return {
       status: 401,
       body: { code: "invalid_telegram_token", message: "Expired Telegram ID token" },
     };
   }
+  // Claim guest threads, running requests and recent retry keys in one transaction.
+  const tgOwnerKey = `tg:${verified.telegramId}`;
+  const brOwnerKey = `br:${btCheck.browserId}`;
   await db.batch([
     claimGuestThreadsStatement(db, {
       telegramId: verified.telegramId,

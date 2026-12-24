@@ -1,3 +1,4 @@
+import { isNonEmpty } from "../text";
 import type { TrackedD1 } from "../db";
 import type { BlockInfo, DegradedInfo, QuotaBucket, ServicePolicy } from "../types";
 import type {
@@ -280,7 +281,7 @@ export async function evaluateQuotasAndBudgets(
   const shouldCheckRateLimit = options.checkRateLimit ?? true;
   const isGuest = isGuestAxes(identity);
 
-  if (isGuest && policy.requireLoginWithoutFingerprint && identity.fingerprint === "") {
+  if (isGuest && policy.requireLoginWithoutFingerprint && !isNonEmpty(identity.fingerprint)) {
     const budget = await readBudgetSnapshot(db, nowMs);
     return {
       allowed: false,

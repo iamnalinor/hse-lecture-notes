@@ -32,7 +32,8 @@ export async function handleGetThread(
   url: URL,
   sessionToken: null | string,
 ): Promise<{ status: number; body: Record<string, unknown> }> {
-  const requestedThreadId = url.searchParams.get("threadId")?.trim() || null;
+  const threadIdParam = url.searchParams.get("threadId")?.trim();
+  const requestedThreadId = isNonEmpty(threadIdParam) ? threadIdParam : null;
   const cursorSeq = url.searchParams.get("beforeSeq");
   const beforeSeq = cursorSeq === null ? null : Number(cursorSeq);
   if (
@@ -122,7 +123,7 @@ export async function handleGetThread(
       const rows = msgRes?.results ?? [];
       const messages = rows
         .slice(0, 50)
-        .reverse()
+        .toReversed()
         .map((m) => ({
           id: m.id,
           seq: m.seq,

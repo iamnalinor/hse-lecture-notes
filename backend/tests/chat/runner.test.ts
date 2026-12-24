@@ -105,7 +105,7 @@ test("a stop before the alarm reaches the run as an aborted signal", async () =>
   const starts = stubRun(chat);
 
   const stream = await chat.startMessage(message);
-  await chat.stopMessage();
+  chat.stopMessage();
   await chat.alarm();
   expect(starts).toEqual([true]);
   await stream.cancel();

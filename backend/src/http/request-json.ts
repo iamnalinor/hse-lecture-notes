@@ -1,3 +1,4 @@
+import { isNonEmpty } from "../text";
 export const MAX_CHAT_BODY_BYTES = 40_960;
 
 export async function readBoundedText(
@@ -45,7 +46,7 @@ export async function readBoundedJson(
     return null;
   }
   const { text } = body;
-  if (text.trim() === "") {
+  if (!isNonEmpty(text.trim())) {
     return {};
   }
   try {

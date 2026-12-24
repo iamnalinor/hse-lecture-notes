@@ -1,3 +1,4 @@
+import { isNonEmpty } from "./text";
 /**
 Deterministic Russian Snowball stemmer (identical algorithm to `pipeline/search_index/stemmer.py`).
 Used for FTS5 `lemmas` query normalization without external dependencies.
@@ -64,7 +65,7 @@ export function stemRussianWord(raw: string): string {
 
   const head = match[1]!;
   let rv = match[2]!;
-  if (rv === "") {
+  if (!isNonEmpty(rv)) {
     return word;
   }
 

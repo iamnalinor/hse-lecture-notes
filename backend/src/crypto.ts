@@ -1,3 +1,4 @@
+import { defined } from "./defined";
 import { isNonEmpty } from "./text";
 
 const encoder = new TextEncoder();
@@ -6,9 +7,12 @@ const decoder = new TextDecoder();
 export function bytesToBase64Url(bytes: Uint8Array): string {
   let binary = "";
   for (const byte of bytes) {
-    binary += String.fromCharCode(byte);
+    binary += String.fromCodePoint(byte);
   }
-  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replaceAll(/=+$/g, "");
+  return btoa(binary)
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replaceAll(/={1,2}$/g, "");
 }
 
 export function base64UrlToBytes(input: string): Uint8Array {
@@ -17,7 +21,8 @@ export function base64UrlToBytes(input: string): Uint8Array {
   const binary = atob(padded);
   const out = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i += 1) {
-    out[i] = binary.charCodeAt(i);
+    // `atob` yields only code points below 256, so the fallback is unreachable.
+    out[i] = binary.codePointAt(i) ?? 0;
   }
   return out;
 }
@@ -39,7 +44,7 @@ export async function sha256Hex(input: string): Promise<string> {
 }
 
 async function importHmacKey(secret: string, usages: ("sign" | "verify")[]): Promise<CryptoKey> {
-  return crypto.subtle.importKey(
+  return await crypto.subtle.importKey(
     "raw",
     encoder.encode(secret),
     { name: "HMAC", hash: "SHA-256" },
@@ -95,7 +100,7 @@ export async function verifyBrowserToken(
   secret: string,
   token: null | string | undefined,
 ): Promise<null | { browserId: string; browserToken: string }> {
-  if (!isNonEmpty(token) || typeof token !== "string") {
+  if (!isNonEmpty(token)) {
     return null;
   }
   const dot = token.indexOf(".");
@@ -115,7 +120,7 @@ export async function verifyBrowserToken(
 // HS256 JWT sign & verify
 // =============================================================================
 
-export async function signHs256Jwt<T extends object>(secret: string, payload: T): Promise<string> {
+export async function signHs256Jwt(secret: string, payload: object): Promise<string> {
   const headerB64 = bytesToBase64Url(encoder.encode(JSON.stringify({ alg: "HS256", typ: "JWT" })));
   const payloadB64 = bytesToBase64Url(encoder.encode(JSON.stringify(payload)));
   const signingInput = `${headerB64}.${payloadB64}`;
@@ -128,7 +133,7 @@ export async function verifyHs256Jwt<T extends { exp?: number }>(
   token: null | string | undefined,
   nowMs = Date.now(),
 ): Promise<null | T> {
-  if (!isNonEmpty(token) || typeof token !== "string") {
+  if (!isNonEmpty(token)) {
     return null;
   }
   const parts = token.split(".");
@@ -158,7 +163,10 @@ export async function verifyHs256Jwt<T extends { exp?: number }>(
 
 async function deriveAesKey(rawSecret: string): Promise<CryptoKey> {
   const hash = await crypto.subtle.digest("SHA-256", encoder.encode(rawSecret));
-  return crypto.subtle.importKey("raw", hash, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+  return await crypto.subtle.importKey("raw", hash, { name: "AES-GCM" }, false, [
+    "encrypt",
+    "decrypt",
+  ]);
 }
 
 export async function encryptJsonAesGcm(secret: string, data: unknown): Promise<string> {
@@ -178,8 +186,8 @@ export async function decryptJsonAesGcm<T>(secret: string, encoded: string): Pro
     throw new Error("Invalid encrypted payload format");
   }
   const key = await deriveAesKey(secret);
-  const iv = base64UrlToBytes(parts[1]!);
-  const ciphertext = base64UrlToBytes(parts[2]!);
+  const iv = base64UrlToBytes(defined(parts[1]));
+  const ciphertext = base64UrlToBytes(defined(parts[2]));
   const plaintext = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ciphertext);
   return JSON.parse(decoder.decode(plaintext)) as T;
 }
@@ -198,11 +206,9 @@ export type JwksDocument = {
   keys: JwkKey[];
 };
 
-export function decodeJwtUnverified<T = Record<string, unknown>>(
-  token: string,
-): null | {
+export function decodeJwtUnverified(token: string): null | {
   header: { alg?: string; kid?: string; typ?: string };
-  payload: T;
+  payload: unknown;
   signingInput: string;
   signature: Uint8Array;
 } {
@@ -211,13 +217,13 @@ export function decodeJwtUnverified<T = Record<string, unknown>>(
     return null;
   }
   try {
-    const header = JSON.parse(decoder.decode(base64UrlToBytes(parts[0]!))) as {
+    const header = JSON.parse(decoder.decode(base64UrlToBytes(defined(parts[0])))) as {
       alg?: string;
       kid?: string;
       typ?: string;
     };
-    const payload = JSON.parse(decoder.decode(base64UrlToBytes(parts[1]!))) as T;
-    const signature = base64UrlToBytes(parts[2]!);
+    const payload: unknown = JSON.parse(decoder.decode(base64UrlToBytes(defined(parts[1]))));
+    const signature = base64UrlToBytes(defined(parts[2]));
     return {
       header,
       payload,
@@ -233,8 +239,8 @@ export async function verifyRs256JwtWithJwks<T extends Record<string, unknown>>(
   token: string,
   jwks: JwksDocument,
 ): Promise<null | T> {
-  const parsed = decodeJwtUnverified<T>(token);
-  if (parsed === null || parsed.header.alg !== "RS256") {
+  const parsed = decodeJwtUnverified(token);
+  if (parsed?.header.alg !== "RS256") {
     return null;
   }
 
@@ -261,7 +267,7 @@ export async function verifyRs256JwtWithJwks<T extends Record<string, unknown>>(
         encoder.encode(parsed.signingInput),
       );
       if (isValid) {
-        return parsed.payload;
+        return parsed.payload as T;
       }
     } catch {
       // try next matching key

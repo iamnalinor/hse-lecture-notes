@@ -126,7 +126,7 @@ async function admitSend(
           createLlmProvider(env, db, connection);
         },
       },
-      async () => validateNewSend(db, r),
+      async () => await validateNewSend(db, r),
     );
     return { admit };
   } catch (error) {

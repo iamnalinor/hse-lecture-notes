@@ -109,7 +109,7 @@ export class CodexResponsesProvider implements LlmProvider {
           "User-Agent": "codex_cli_rs/0.114.0 (Linux; x86_64)",
           originator: "codex_cli_rs",
         };
-        if (creds.accountId !== "") {
+        if (isNonEmpty(creds.accountId)) {
           headers["ChatGPT-Account-Id"] = creds.accountId;
         }
 

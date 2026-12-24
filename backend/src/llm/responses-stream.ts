@@ -119,7 +119,7 @@ export async function parseResponsesSseStream(
   );
   let text =
     acc.streamedText || (options.hideText === true ? "" : parsed.text.slice(0, maxResponseChars));
-  if (isNonEmpty(parsed.refusal) && text === "" && options.hideText !== true) {
+  if (isNonEmpty(parsed.refusal) && !isNonEmpty(text) && options.hideText !== true) {
     text = parsed.refusal.slice(0, maxResponseChars);
   }
   return {

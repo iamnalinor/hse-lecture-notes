@@ -122,7 +122,7 @@ export function prepareFtsSearch(
 ): (matchQuery: string) => Promise<SearchBlockRow[]> {
   const filters: string[] = ["course_blocks_fts MATCH ?"];
   const binds: unknown[] = [];
-  if (scope.course !== "" && scope.course !== "all") {
+  if (isNonEmpty(scope.course) && scope.course !== "all") {
     filters.push("b.course = ?");
     binds.push(scope.course);
   }
@@ -157,7 +157,7 @@ export async function findVectorizedBlocksByIds(
   const placeholders = ids.map(() => "?").join(", ");
   const filters: string[] = [];
   const binds: unknown[] = [...ids];
-  if (scope.course !== "" && scope.course !== "all") {
+  if (isNonEmpty(scope.course) && scope.course !== "all") {
     filters.push("course = ?");
     binds.push(scope.course);
   }

@@ -132,7 +132,7 @@ export async function runSearchMaterials(
     blockKind: optionalStringArg(args, "block_kind"),
   };
 
-  if (query === "") {
+  if (!isNonEmpty(query)) {
     return {
       output: JSON.stringify({ results: [] }),
       step: { kind: "search", q: "", state: "done", res: [] },

@@ -1,3 +1,4 @@
+import { isNonEmpty } from "../text";
 import type { ClientChatCommand } from "../types";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -16,7 +17,7 @@ export function parseClientFrame(raw: string): ClientChatCommand {
     throw new Error("Unknown chat command.");
   }
   for (const field of ["allowanceToken", "browserToken", "clientRequestId"]) {
-    if (typeof frame[field] !== "string" || frame[field].trim() === "") {
+    if (typeof frame[field] !== "string" || !isNonEmpty(frame[field].trim())) {
       throw new Error(`Missing or invalid field ${field}.`);
     }
   }
@@ -25,19 +26,19 @@ export function parseClientFrame(raw: string): ClientChatCommand {
   }
   for (const field of ["text", "course", "docId"]) {
     if (typeof frame[field] !== "string") {
-      throw new Error(`Invalid field ${field}.`);
+      throw new TypeError(`Invalid field ${field}.`);
     }
   }
   for (const field of ["threadId", "retryAssistantMessageId", "sessionToken"]) {
-    if (frame[field] != null && typeof frame[field] !== "string") {
+    if (frame[field] !== undefined && frame[field] !== null && typeof frame[field] !== "string") {
       throw new Error(`Invalid field ${field}.`);
     }
   }
-  if (Boolean(frame.docId) && String(frame.course).trim() === "") {
+  if (Boolean(frame.docId) && !isNonEmpty(String(frame.course).trim())) {
     throw new Error("A document ID requires a course.");
   }
   const quote = frame.quote;
-  if (quote != null) {
+  if (quote !== undefined && quote !== null) {
     if (
       !isRecord(quote) ||
       typeof quote.tex !== "string" ||
@@ -48,7 +49,7 @@ export function parseClientFrame(raw: string): ClientChatCommand {
     ) {
       throw new Error("Invalid quote.");
     }
-  } else if (String(frame.text).trim() === "") {
+  } else if (!isNonEmpty(String(frame.text).trim())) {
     throw new Error("Expected a question or quote.");
   }
   return frame as Extract<ClientChatCommand, { type: "send" }>;

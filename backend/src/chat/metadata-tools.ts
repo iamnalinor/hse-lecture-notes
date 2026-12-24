@@ -1,3 +1,5 @@
+import { isNonEmpty } from "../text";
+import { defined } from "../defined";
 import type { CodexFunctionTool } from "../types";
 
 import { shortenThreadTitle } from "./thread-title";
@@ -47,9 +49,12 @@ function parseString(raw: string, field: string): string {
   ) {
     throw new Error("metadata_invalid");
   }
-  const rawValue = (v as Record<string, string>)[field]!;
+  const rawValue = defined((v as Record<string, string>)[field]);
   const value = rawValue.trim();
-  if (value === "" || /[\p{Cc}\p{Cf}]/u.test(rawValue.replaceAll(/[\u{200C}\u{200D}]/gu, ""))) {
+  if (
+    !isNonEmpty(value) ||
+    /[\p{Cc}\p{Cf}]/u.test(rawValue.replaceAll(/[\u{200C}\u{200D}]/gu, ""))
+  ) {
     throw new Error("metadata_invalid");
   }
   return value;
@@ -60,7 +65,7 @@ export function parseTopicArguments(raw: string): string {
 export function parseSuggestionArguments(raw: string): string {
   const value = parseString(raw, "suggestion");
   if (
-    Array.from(value).length > MAX_SUGGESTION_CHARS ||
+    [...value].length > MAX_SUGGESTION_CHARS ||
     /[`$]|\\(?:[a-zA-Z]+|[()[\]])|\[[^\]]+\]\([^)]*\)|(?:^|\s)(?:\*\*|__|\*\S[^*]*\*|_\S[^_]*_)|^(?:#{1,6}\s|[-*+]\s|\d+[.)]\s|>\s)/u.test(
       value,
     )
@@ -76,8 +81,8 @@ writes «х и у это что?» gets «а как найти аргумент?
 changes, and only when the student's message starts with a letter; an abbreviation («НОД») stays.
 */
 export function matchStudentCase(suggestion: string, question: string): string {
-  const [studentFirst = ""] = Array.from(question.trimStart());
-  const [first = "", second = ""] = Array.from(suggestion);
+  const [studentFirst = ""] = [...question.trimStart()];
+  const [first = "", second = ""] = [...suggestion];
   const isLowercaseStudent =
     studentFirst !== studentFirst.toUpperCase() && studentFirst === studentFirst.toLowerCase();
   const isAbbreviation =

@@ -56,6 +56,8 @@ export class ChatRunner extends DurableObject<Env> {
       const failure = classifyError(error);
       sendFrame({ type: "error", code: failure.code, message: failure.message });
     } finally {
+      // Workers logs are the only sink, and this line is read there.
+      // eslint-disable-next-line no-console -- see above
       console.log(
         JSON.stringify({
           event: "chat_run_telemetry",
@@ -72,13 +74,13 @@ export class ChatRunner extends DurableObject<Env> {
     const storage =
       this.env.ARCHIVE_BUCKET === undefined ? null : r2ToArchiveStorage(this.env.ARCHIVE_BUCKET);
     if (storage === null) {
-      return runArchiveBatch(db, null);
+      return await runArchiveBatch(db, null);
     }
     let policy;
     try {
       policy = await loadPolicy(db);
     } catch {
-      return runArchiveBatch(db, storage);
+      return await runArchiveBatch(db, storage);
     }
     const now = Date.now();
     const stats = await runArchiveBatch(db, storage, policy, now, () => {
@@ -172,7 +174,7 @@ export class ChatRunner extends DurableObject<Env> {
     return stream;
   }
 
-  async stopMessage(): Promise<void> {
+  stopMessage(): void {
     this.stopRequested = true;
     this.active?.abort("user_stop");
   }

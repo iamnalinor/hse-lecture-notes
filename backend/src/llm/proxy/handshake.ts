@@ -1,3 +1,4 @@
+import { isNonEmpty } from "../../text";
 import type { BufferedReader } from "./buffered-reader";
 
 import { ProxyConnectError } from "./errors";
@@ -110,7 +111,7 @@ export async function performHttpConnectHandshake(
     `CONNECT ${targetHost}:${targetPort} HTTP/1.1`,
     `Host: ${targetHost}:${targetPort}`,
   ];
-  if (username !== "" || password !== "") {
+  if (isNonEmpty(username) || isNonEmpty(password)) {
     lines.push(`Proxy-Authorization: Basic ${btoa(`${username}:${password}`)}`);
   }
   lines.push("", "");

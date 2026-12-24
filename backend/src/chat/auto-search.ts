@@ -13,8 +13,7 @@ const MIN_QUERY_CHARS = 8;
 /** The query stays a query: the search reads its first words, a long question adds noise. */
 const MAX_QUERY_CHARS = 300;
 
-const cut = (text: string, max: number): string =>
-  Array.from(text).slice(0, Math.max(0, max)).join("");
+const cut = (text: string, max: number): string => [...text].slice(0, Math.max(0, max)).join("");
 
 /**
 The question, with the quote's text in front when the question alone is short («а это почему?»).
@@ -25,7 +24,7 @@ export function autoSearchQuery(question: string, quote: null | QuotePayload): s
   if (quote === null || text.length >= 60) {
     return text;
   }
-  const room = MAX_QUERY_CHARS - Array.from(text).length - 1;
+  const room = MAX_QUERY_CHARS - [...text].length - 1;
   const quoted = cut(quote.tex.trim().replaceAll(/\s+/g, " "), room);
   return quoted === "" ? text : `${quoted} ${text}`;
 }
@@ -90,7 +89,7 @@ export async function insertAutoSearch(
     return [];
   }
   const query = autoSearchQuery(p.questionText, p.quote);
-  if (Array.from(query).length < MIN_QUERY_CHARS) {
+  if ([...query].length < MIN_QUERY_CHARS) {
     return [];
   }
   try {
@@ -118,14 +117,16 @@ export async function insertAutoSearch(
       snapshotJson: JSON.stringify(stored),
       runId: p.runId,
     }).run();
-    if ((saved.meta.changes ?? 0) !== 1) {
+    if (saved.meta.changes !== 1) {
       logEvent("warn", "auto_search_skipped", { runId: p.runId, reason: "not_stored" });
       return [];
     }
-    s.toolCalls++;
+    Object.assign(s, { toolCalls: s.toolCalls + 1 });
     snapshot.retrievalItems = stored.retrievalItems;
     s.input.push(item);
-    prepared.provenance.inputPrefixHash = await sha256Hex(JSON.stringify(s.input));
+    Object.assign(prepared.provenance, {
+      inputPrefixHash: await sha256Hex(JSON.stringify(s.input)),
+    });
     s.steps.push(result.step);
     p.sendFrame({ type: "step", steps: [...s.steps] });
     return refs;

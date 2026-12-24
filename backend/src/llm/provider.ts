@@ -26,10 +26,10 @@ function readConnection(env: Pick<Env, "LLM_CONNECTIONS">, name: string) {
     typeof connection !== "object" ||
     !("baseUrl" in connection) ||
     typeof connection.baseUrl !== "string" ||
-    connection.baseUrl.trim() === "" ||
+    !isNonEmpty(connection.baseUrl.trim()) ||
     !("apiKey" in connection) ||
     typeof connection.apiKey !== "string" ||
-    connection.apiKey.trim() === ""
+    !isNonEmpty(connection.apiKey.trim())
   ) {
     throw new Error("Configured LLM connection is unavailable");
   }

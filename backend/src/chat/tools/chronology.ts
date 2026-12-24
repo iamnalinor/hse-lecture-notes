@@ -1,3 +1,4 @@
+import { isNonEmpty } from "../../text";
 import type { ToolExecutionContext } from "./types";
 
 export type Chronology = "current" | "earlier" | "later_in_course" | "other_course" | "unspecified";
@@ -9,7 +10,7 @@ export function classifyChronology(
   blockDocId: string,
   blockDocOrder: number,
 ): Chronology {
-  if (ctx.currentDocId === "") {
+  if (!isNonEmpty(ctx.currentDocId)) {
     return "unspecified";
   }
   if (blockCourse === "legal") {

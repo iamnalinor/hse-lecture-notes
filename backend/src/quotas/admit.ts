@@ -437,7 +437,7 @@ function admissionIdentifiers(axes: IdentityAxes, owner: Owner): [CountColumn, I
   const identifiers: [CountColumn, IdentityValue][] = [["browser_id", axes.browserId]];
   if (owner.isGuest) {
     identifiers.push(["ip_address", axes.ipAddress]);
-    if (axes.fingerprint !== "") {
+    if (isNonEmpty(axes.fingerprint)) {
       identifiers.push(["fingerprint", axes.fingerprint]);
     }
   } else {

@@ -36,7 +36,7 @@ export async function validateNewSend(db: TrackedD1, r: SendRequest): Promise<vo
   }
   if (
     !isNonEmpty(retryAssistantMessageId) &&
-    r.course !== "" &&
+    isNonEmpty(r.course) &&
     !(await doesCourseContextExist(db, r.course, r.docId))
   ) {
     throw new MessageValidationError(

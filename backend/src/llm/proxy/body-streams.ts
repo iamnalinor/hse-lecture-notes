@@ -1,3 +1,4 @@
+import { isNonEmpty } from "../../text";
 import type { BufferedReader } from "./buffered-reader";
 
 const decoder = new TextDecoder();
@@ -14,7 +15,7 @@ export function createChunkedBodyStream(
         while (true) {
           const sizeLineBytes = await br.readUntil(CRLF, 1024, "body");
           const sizeLine = decoder.decode(sizeLineBytes).split(";", 1)[0]!.trim();
-          if (sizeLine === "") {
+          if (!isNonEmpty(sizeLine)) {
             continue;
           }
           const chunkSize = parseInt(sizeLine, 16);

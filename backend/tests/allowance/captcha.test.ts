@@ -118,21 +118,21 @@ const issue = async (
   );
 
 const sessionFor = async (browserId: string) =>
-  await signHs256Jwt<SessionJwtPayload>(secret, {
+  await signHs256Jwt(secret, {
     typ: "session_v2",
     tgId: student.id,
     tgName: student.name,
     browserId,
     iat: issuedAt,
     exp: issuedAt + 3600,
-  });
+  } satisfies SessionJwtPayload);
 
 const claimsOf = (token: string): CaptchaAllowanceJwtPayload => {
-  const decoded = decodeJwtUnverified<CaptchaAllowanceJwtPayload>(token);
+  const decoded = decodeJwtUnverified(token);
   if (decoded === null) {
     throw new Error(`Undecodable token: ${token}`);
   }
-  return decoded.payload;
+  return decoded.payload as CaptchaAllowanceJwtPayload;
 };
 
 /** The same signature over a payload it was not made for. */

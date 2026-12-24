@@ -7,6 +7,13 @@ import { ProxyConnectError, ResponseEofError } from "../../llm/socks5-fetch";
 import { logEvent } from "../../logger";
 import { estimateUncertainRoundCostMicros } from "../../pricing";
 
+function errorCodeOf(error: unknown): string {
+  if (error instanceof CodexAuthError) {
+    return "oauth_unavailable";
+  }
+  return error instanceof ResponseEofError ? "upstream_eof" : classifyError(error).code;
+}
+
 /**
 Records an exception that ended the turn: charges an estimate for a request whose outcome is
 unknown, picks the error code, and decides whether the partial answer is kept (`incomplete`)
@@ -24,22 +31,20 @@ export function recordTurnFailure(
     !isProxy &&
     !(error instanceof CodexAuthError) &&
     !(error instanceof LlmUpstreamError && error.status < 500);
-  s.uncertain ||= isUnknownRequest;
-  if (isUnknownRequest) {
-    s.cost += estimateUncertainRoundCostMicros(
-      p.route,
-      s.estimatedPromptChars,
-      s.text.length - s.roundStartChars,
-    );
-  }
+  const roundCost = isUnknownRequest
+    ? estimateUncertainRoundCostMicros(
+        p.route,
+        s.estimatedPromptChars,
+        s.text.length - s.roundStartChars,
+      )
+    : 0;
   const upstream = error instanceof LlmUpstreamError ? error : null;
-  s.errorCode =
-    error instanceof CodexAuthError
-      ? "oauth_unavailable"
-      : error instanceof ResponseEofError
-        ? "upstream_eof"
-        : classifyError(error).code;
-  s.errorDetail = upstream === null ? null : `HTTP ${upstream.status}`;
+  Object.assign(s, {
+    uncertain: s.uncertain || isUnknownRequest,
+    cost: s.cost + roundCost,
+    errorCode: errorCodeOf(error),
+    errorDetail: upstream === null ? null : `HTTP ${upstream.status}`,
+  });
   if (!runSignal.aborted) {
     logEvent("error", "agent_run_exception", {
       runId: p.runId,
@@ -50,5 +55,5 @@ export function recordTurnFailure(
       detail: classifyError(error).detail,
     });
   }
-  s.finalStatus = s.text.trim() === "" ? "error" : "incomplete";
+  Object.assign(s, { finalStatus: s.text.trim() === "" ? "error" : "incomplete" });
 }

@@ -130,13 +130,13 @@ async function signCaptchaAllowance(
   },
 ): Promise<{ allowanceExpMs: number; allowanceToken: string }> {
   const allowanceExpMs = issue.nowMs + issue.ttlMs;
-  const allowanceToken = await signHs256Jwt<CaptchaAllowanceJwtPayload>(env.ALLOWANCE_JWT_SECRET, {
+  const allowanceToken = await signHs256Jwt(env.ALLOWANCE_JWT_SECRET, {
     typ: "captcha_allowance",
     browserId: issue.browserId,
     ...(issue.fingerprint !== "" && { fingerprint: issue.fingerprint }),
     iat: Math.floor(issue.nowMs / 1000),
     exp: Math.floor(allowanceExpMs / 1000),
-  });
+  } satisfies CaptchaAllowanceJwtPayload);
   return { allowanceExpMs, allowanceToken };
 }
 

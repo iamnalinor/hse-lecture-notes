@@ -1,3 +1,4 @@
+import { defined } from "../defined";
 import { PUBLIC_ERROR_MESSAGES } from "../http/public-error";
 import { isNonEmpty } from "../text";
 
@@ -14,8 +15,8 @@ export function runErrorMessage(
   const reasons: Record<string, string> = {
     run_timeout: "Истекло время ожидания ответа.",
     upstream_error: "Сервис модели вернул ошибку.",
-    upstream_rate_limited: PUBLIC_ERROR_MESSAGES.upstream_rate_limited!,
-    upstream_quota_exhausted: PUBLIC_ERROR_MESSAGES.upstream_quota_exhausted!,
+    upstream_rate_limited: defined(PUBLIC_ERROR_MESSAGES.upstream_rate_limited),
+    upstream_quota_exhausted: defined(PUBLIC_ERROR_MESSAGES.upstream_quota_exhausted),
     upstream_eof: "Соединение с моделью оборвалось.",
     upstream_incomplete: "Модель не завершила ответ.",
     upstream_empty_answer: "Модель не прислала текст ответа.",
@@ -24,13 +25,13 @@ export function runErrorMessage(
     topic_invalid: "Модель вернула некорректную тему чата.",
     oauth_unavailable: "Авторизация сервиса модели недоступна.",
     internal_error: "Внутренняя ошибка сервера.",
-    storage_quota_exceeded: PUBLIC_ERROR_MESSAGES.storage_quota_exceeded!,
-    storage_unavailable: PUBLIC_ERROR_MESSAGES.storage_unavailable!,
-    search_unavailable: PUBLIC_ERROR_MESSAGES.search_unavailable!,
+    storage_quota_exceeded: defined(PUBLIC_ERROR_MESSAGES.storage_quota_exceeded),
+    storage_unavailable: defined(PUBLIC_ERROR_MESSAGES.storage_unavailable),
+    search_unavailable: defined(PUBLIC_ERROR_MESSAGES.search_unavailable),
   };
-  const isKnown = code !== null && code in reasons;
-  const reason = isKnown ? reasons[code]! : "Ответ не удалось завершить.";
-  const parts = [isNonEmpty(detail) ? reason.replace(/\.$/u, ` (${detail}).`) : reason];
+  const isKnown = code !== null && Object.hasOwn(reasons, code);
+  const reason = isKnown ? defined(reasons[code]) : "Ответ не удалось завершить.";
+  const parts = [isNonEmpty(detail) ? reason.replace(/\.$/u, () => ` (${detail}).`) : reason];
   if (hasText) {
     parts.push("Полученный текст сохранен.");
   }

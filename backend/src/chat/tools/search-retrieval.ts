@@ -31,7 +31,7 @@ export async function searchFts(
 ): Promise<SearchBlockRow[]> {
   const ftsQuery = buildFtsMatchQuery(query);
   const rows: SearchBlockRow[] = [];
-  if (ftsQuery === "") {
+  if (!isNonEmpty(ftsQuery)) {
     return rows;
   }
   try {
@@ -77,7 +77,7 @@ export async function searchVectors(
     const vector = emb?.data?.[0];
     if (vector !== undefined && vector.length > 0) {
       const filter: Record<string, string> = {};
-      if (scope.course !== "" && scope.course !== "all") {
+      if (isNonEmpty(scope.course) && scope.course !== "all") {
         filter.course = scope.course;
       }
       if (isNonEmpty(scope.docKind)) {

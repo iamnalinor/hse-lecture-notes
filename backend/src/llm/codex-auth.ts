@@ -39,21 +39,17 @@ export function extractChatGptAccountId(accessToken: string): null | string {
   if (parsed === null) {
     return null;
   }
-  const authClaim = parsed.payload["https://api.openai.com/auth"] as
-    | Record<string, unknown>
-    | undefined;
+  const payload = parsed.payload as Record<string, unknown>;
+  const authClaim = payload["https://api.openai.com/auth"] as Record<string, unknown> | undefined;
   if (
     (authClaim ?? null) !== null &&
     typeof authClaim?.chatgpt_account_id === "string" &&
-    authClaim.chatgpt_account_id !== ""
+    isNonEmpty(authClaim.chatgpt_account_id)
   ) {
     return authClaim.chatgpt_account_id;
   }
-  if (
-    typeof parsed.payload.chatgpt_account_id === "string" &&
-    parsed.payload.chatgpt_account_id !== ""
-  ) {
-    return parsed.payload.chatgpt_account_id;
+  if (typeof payload.chatgpt_account_id === "string" && payload.chatgpt_account_id !== "") {
+    return payload.chatgpt_account_id;
   }
   return null;
 }
@@ -96,8 +92,8 @@ export async function getValidCodexCredentials(
 
   const shouldRefresh =
     options.forceRefresh ||
-    creds.accessToken === "" ||
-    creds.accountId === "" ||
+    !isNonEmpty(creds.accessToken) ||
+    !isNonEmpty(creds.accountId) ||
     creds.expiresAt <= now() + REFRESH_SKEW_MS;
 
   return shouldRefresh ? refreshWithLease(env, db, row, creds, now, fetchImpl) : creds;

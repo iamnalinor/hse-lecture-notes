@@ -70,7 +70,7 @@ export class SseEventAccumulator {
 
   /** Handles the payload of one `data:` line. */
   process(raw: string): void {
-    if (this.terminal || this.truncated || raw.trim() === "" || raw.trim() === "[DONE]") {
+    if (this.terminal || this.truncated || !isNonEmpty(raw.trim()) || raw.trim() === "[DONE]") {
       return;
     }
     const evt = this.parseEvent(raw);
@@ -135,7 +135,7 @@ export class SseEventAccumulator {
       this.violations.push("unidentified_text");
       return;
     }
-    if (this.streamedText !== "" && source !== this.lastTextItem) {
+    if (isNonEmpty(this.streamedText) && source !== this.lastTextItem) {
       return;
     }
     this.lastTextItem = source;

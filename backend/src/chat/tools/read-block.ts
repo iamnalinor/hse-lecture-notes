@@ -137,7 +137,7 @@ function fitBlockPayload(
 export async function runReadBlock(ctx: ToolExecutionContext, args: ToolArgs): Promise<ToolResult> {
   const requestedId = String(args.id ?? "").trim();
   const shouldIncludeProof = args.include_proof !== false;
-  if (requestedId === "") {
+  if (!isNonEmpty(requestedId)) {
     return {
       output: JSON.stringify({ error: "Missing block id" }),
       step: { kind: "read", target: "", state: "error" },
@@ -168,7 +168,7 @@ export async function runReadBlock(ctx: ToolExecutionContext, args: ToolArgs): P
     incoming_refs: incoming.map(refEntry),
     incoming_total: incomingTotal,
   };
-  const proof = shouldIncludeProof && block.proof_tex !== "" ? block.proof_tex : undefined;
+  const proof = shouldIncludeProof && isNonEmpty(block.proof_tex) ? block.proof_tex : undefined;
   const budget =
     ctx.maxToolOutputChars > OUTPUT_MARGIN
       ? ctx.maxToolOutputChars - OUTPUT_MARGIN

@@ -27,7 +27,7 @@ export const isPlaceholderTitle = (b: Named): boolean =>
 
 /** The title for the model: none when it is a placeholder. */
 export const ownTitle = (b: Named): { title?: string } =>
-  isPlaceholderTitle(b) || b.title === "" ? {} : { title: b.title };
+  isPlaceholderTitle(b) || !isNonEmpty(b.title) ? {} : { title: b.title };
 
 /** Course-wide documents, by `doc_id`: the slug is not for students. */
 const COURSE_DOCS: readonly (readonly [RegExp, (n: string) => string])[] = [
@@ -55,7 +55,7 @@ const placeOf = (docId: string): string => {
 
 /** What the student sees for the block in a tool step: its title, else «Задача, лекция 13». */
 export function readableLabel(b: Named): string {
-  return isPlaceholderTitle(b) || b.title === ""
+  return isPlaceholderTitle(b) || !isNonEmpty(b.title)
     ? `${KIND_NAMES[b.block_kind] ?? b.block_kind}, ${placeOf(b.doc_id)}`
     : b.title;
 }

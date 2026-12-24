@@ -1,3 +1,4 @@
+import { isNonEmpty } from "../../text";
 import type { ChatStep } from "../../types";
 import type { ToolArgs, ToolExecutionContext, ToolResult } from "./types";
 
@@ -14,7 +15,7 @@ function truncateOutput(output: string, limit: number): string {
 /** Arguments arrive as a JSON string; they must be an object. Null when they are not. */
 function parseToolArgs(rawArgs: string): null | ToolArgs {
   try {
-    const parsed: unknown = rawArgs === "" ? {} : JSON.parse(rawArgs);
+    const parsed: unknown = isNonEmpty(rawArgs) ? JSON.parse(rawArgs) : {};
     if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
       throw new Error("not an object");
     }

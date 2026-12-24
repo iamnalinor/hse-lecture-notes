@@ -1,3 +1,4 @@
+import { isNonEmpty } from "../../src/text";
 import { describe, expect, test } from "bun:test";
 
 import { TrackedD1 } from "../../src/db";
@@ -175,8 +176,9 @@ describe("CodexResponsesProvider", () => {
         }),
         fetchImpl: async (_url, init) => {
           keys.push(new Headers(init?.headers).get("Idempotency-Key"));
-          const line =
-            event === "" ? ": keepalive\n" : `data: ${JSON.stringify({ type: event })}\n`;
+          const line = !isNonEmpty(event)
+            ? ": keepalive\n"
+            : `data: ${JSON.stringify({ type: event })}\n`;
           return new Response(
             makeSseStream([keys.length === 1 ? line : 'data: {"type":"response.completed"}\n']),
           );

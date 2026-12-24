@@ -78,7 +78,7 @@ async function hashPayload(
   },
 ): Promise<string> {
   const { quote } = parts;
-  return sha256Hex(
+  return await sha256Hex(
     JSON.stringify({
       threadId: frame.threadId ?? null,
       retryAssistantMessageId: parts.retryAssistantMessageId,
@@ -91,7 +91,7 @@ async function hashPayload(
           : {
               blockId: quote.blockId ?? null,
               messageId: quote.messageId ?? null,
-              label: quote.label ?? null,
+              label: quote.label,
               tex: quote.tex,
             },
     }),
@@ -162,7 +162,8 @@ export async function readSendRequest(
   const docId = frame.docId.trim();
   const clientRequestId = frame.clientRequestId.trim();
   const rawQuote = frame.quote ?? null;
-  const retryAssistantMessageId = frame.retryAssistantMessageId?.trim() || null;
+  const retryId = frame.retryAssistantMessageId?.trim();
+  const retryAssistantMessageId = isNonEmpty(retryId) ? retryId : null;
   const isAssistantQuote =
     !isNonEmpty(retryAssistantMessageId) && rawQuote?.messageId !== undefined;
   if (isAssistantQuote && (isNonEmpty(rawQuote.blockId) || isNonEmpty(rawQuote.sectionId))) {
