@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 
-export type ResourceTone = "judge" | "legal" | "pud";
+import { SHEET } from "./pud-drawings.tsx";
 
-const SHEET = "var(--card)";
+export type ResourceTone = "judge" | "legal" | "pud";
 
 const TextLines = ({ x, y }: { readonly x: number; readonly y: number }) => (
   <path
@@ -49,33 +49,6 @@ const Legal = () => (
   </>
 );
 
-/** The weights of a grade as on a syllabus page: every bar starts where the previous one ends. */
-const WEIGHTS = [
-  { from: 0, to: 40 },
-  { from: 40, to: 62 },
-  { from: 62, to: 84 },
-  { from: 84, to: 132 },
-] as const;
-
-const Pud = () => (
-  <>
-    {WEIGHTS.map(({ from, to }, row) => (
-      <g key={from} transform={`translate(24 ${String(34 + row * 23)})`}>
-        <rect fill="currentColor" height={15} opacity={0.1} rx={4} width={132} />
-        <rect
-          data-lift=""
-          fill={row === WEIGHTS.length - 1 ? "var(--tile-b)" : "var(--tile-a)"}
-          height={15}
-          opacity={0.75}
-          rx={4}
-          width={to - from}
-          x={from}
-        />
-      </g>
-    ))}
-  </>
-);
-
 /** A window of the editor with the prompt of Better Judge and an accepted run. */
 const Judge = () => (
   <>
@@ -118,20 +91,21 @@ const Judge = () => (
   </>
 );
 
-const SCENES: Readonly<Record<ResourceTone, ReactNode>> = {
+const SCENES: Readonly<Record<Exclude<ResourceTone, "pud">, ReactNode>> = {
   judge: <Judge />,
   legal: <Legal />,
-  pud: <Pud />,
 };
 
+type SceneProps = { readonly pud: ReactNode; readonly tone: ResourceTone };
+
 /** A drawing of what is behind the link, cut by the tile's lower edge. */
-export const TileScene = ({ tone }: { readonly tone: ResourceTone }) => (
+export const TileScene = ({ pud, tone }: SceneProps) => (
   <svg
     aria-hidden="true"
     className="pointer-events-none absolute right-10 bottom-0 h-25.5 w-36"
     data-scene=""
     viewBox="0 0 176 124"
   >
-    {SCENES[tone]}
+    {tone === "pud" ? pud : SCENES[tone]}
   </svg>
 );

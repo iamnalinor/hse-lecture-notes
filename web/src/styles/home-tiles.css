@@ -1,86 +1,22 @@
-/*
-Looks of the home page tiles, chosen by `data-look`; `data-tone` gives the two hues. `--tile-tint` is the
-strength: the course cards carry text and a test tile, so they stay several times paler than the links.
-*/
-[data-tone] {
-  --tile-tint: 26%;
-  --tile-a: var(--def);
-  --tile-b: var(--def);
-  --tile-soft-a: color-mix(in oklab, var(--tile-a) var(--tile-tint), transparent);
-  --tile-soft-b: color-mix(in oklab, var(--tile-b) var(--tile-tint), transparent);
-}
+/* The link tiles under the courses on the home page: a hue per `data-tone`, a glow in the corner, a drawing. */
 [data-tone="legal"] {
-  --tile-a: #2f8fd8;
-  --tile-b: #5b6ee0;
+  --tile: #2f8fd8;
 }
 [data-tone="pud"] {
-  --tile-a: #93b01c;
-  --tile-b: #2f9e6b;
+  --tile: #93b01c;
 }
 [data-tone="judge"] {
-  --tile-a: #e07b1a;
-  --tile-b: #d1495b;
+  --tile: #e07b1a;
 }
-:is(
-  [data-tone="algebra"],
-  [data-tone="calculus"],
-  [data-tone="discrete"],
-  [data-tone="aiya"],
-  [data-tone="cpp"]
-) {
-  --tile-tint: 11%;
+[data-tone] {
+  background-image: radial-gradient(
+    110% 150% at 100% 0%,
+    color-mix(in oklab, var(--tile) 26%, transparent),
+    transparent 68%
+  );
 }
-[data-tone="algebra"] {
-  --tile-a: #4a6fd8;
-  --tile-b: #7a5bd0;
-}
-[data-tone="calculus"] {
-  --tile-a: #1f9bb0;
-  --tile-b: #3a77d6;
-}
-[data-tone="discrete"] {
-  --tile-a: #8a5bd0;
-  --tile-b: #c4569f;
-}
-[data-tone="aiya"] {
-  --tile-a: #2f9e6b;
-  --tile-b: #93b01c;
-}
-[data-tone="cpp"] {
-  --tile-a: #2fa0a0;
-  --tile-b: #3f74c9;
-}
-
-[data-look="glow"],
-[data-look="scene"] {
-  background-image: radial-gradient(110% 150% at 100% 0%, var(--tile-soft-a), transparent 68%);
-}
-[data-look="mesh"] {
-  background-image:
-    radial-gradient(70% 130% at 100% 0%, var(--tile-soft-a), transparent 70%),
-    radial-gradient(80% 140% at 62% 115%, var(--tile-soft-b), transparent 70%),
-    radial-gradient(
-      60% 120% at 0% 0%,
-      color-mix(in oklab, var(--tile-soft-a) 45%, transparent),
-      transparent 70%
-    );
-}
-/* The border itself is the gradient: the card covers the padding box, the hues show around it. */
-[data-look="edge"] {
-  border-color: transparent;
-  background-image:
-    linear-gradient(var(--card), var(--card)),
-    linear-gradient(120deg, var(--tile-a), var(--tile-b) 45%, var(--rule) 85%);
-  background-origin: border-box;
-  background-clip: padding-box, border-box;
-}
-/* On a course card the hue goes to the symbol of the subject. */
-[data-look="scene"] [data-symbol] {
-  color: color-mix(in oklab, var(--tile-a) 80%, var(--ink));
-}
-
 [data-scene] {
-  color: color-mix(in oklab, var(--tile-a) 85%, var(--ink));
+  color: color-mix(in oklab, var(--tile) 85%, var(--ink));
 }
 @media (prefers-reduced-motion: no-preference) {
   [data-scene] [data-lift] {
