@@ -239,6 +239,12 @@ test("semantic search filters the Vectorize index before topK", async () => {
       filter: { course: "discrete", doc_kind: "lecture", block_kind: "theorem" },
     },
   ]);
+  // Problems have no vectors: the query would only spend the quota.
+  await tools.execute(
+    "search_materials",
+    JSON.stringify({ query: "форма", doc_kind: "lecture", block_kind: "problem" }),
+  );
+  expect(queries).toHaveLength(1);
 });
 
 test("BM25 ranks title match above proof match, caches repeated tool calls, and validates LaTeX quotes", async () => {

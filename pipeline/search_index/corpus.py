@@ -33,7 +33,6 @@ VECTORIZE_PRIORITY = {
     "corollary": 1,
     "axiom": 1,
     "ticket": 2,
-    "problem": 2,
     "example": 3,
     "section": 4,
     "remark": 5,
@@ -43,6 +42,8 @@ VECTORIZE_PRIORITY = {
 # Lead-ins every lecture has. The chat drops them from the results, see `SERVICE_SECTIONS` in
 # `backend/src/chat/tools/search-retrieval.ts`: the two lists must agree.
 SERVICE_SECTIONS = frozenset({"Контекст", "После прочтения ты сможешь"})
+# Sections that only retell or link blocks which have vectors of their own.
+RECAP_SECTIONS = frozenset({"Итоги", "Что нужно знать"})
 
 Reference = tuple[str, str]  # (from_block_id, to_block_id)
 
@@ -614,19 +615,24 @@ def collect_corpus(
 
 
 def _keep_full_text_only(blocks: list[IndexedBlock]) -> None:
-    """Spend no vectors on service sections and on theory copies of blocks the lectures already have."""
+    """Spend no vectors on blocks that word search or another block's vector already covers.
+
+    These are problems (the chat asks for them with `block_kind`, and `searchVectors` in the backend skips
+    such queries), service and recap sections, and theory and prep copies of blocks the lectures have.
+    """
     in_lectures = {(b.course, b.anchor_id) for b in blocks if b.doc_kind == "lecture"}
     for block in blocks:
         # The anchor of a `ref=` copy is `reg-<label>`, numbered when the page repeats the copy.
         label = block.anchor_id.removeprefix("reg-")
         is_copy = (
-            block.doc_kind == "theory"
+            block.doc_kind in {"theory", "prep"}
             and label != block.anchor_id
             and not in_lectures.isdisjoint(
                 {(block.course, label), (block.course, re.sub(r"-\d+$", "", label))}
             )
         )
-        if is_copy or (block.block_kind == "section" and block.title in SERVICE_SECTIONS):
+        is_recap = block.block_kind == "section" and block.title in SERVICE_SECTIONS | RECAP_SECTIONS
+        if is_copy or is_recap or block.block_kind == "problem":
             block.vectorize_candidate = block.vectorize_eligible = False
 
 

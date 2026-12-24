@@ -152,13 +152,19 @@ def test_partial_sync_preserves_course_ids_proofs_references_and_vector_budget(t
     assert set(subset_refs) <= set(refs)
 
 
-def test_theory_copies_and_service_sections_stay_full_text_only(tmp_path: Path) -> None:
+def test_blocks_covered_elsewhere_stay_full_text_only(tmp_path: Path) -> None:
     (tmp_path / "notes" / "algebra").mkdir(parents=True)
     (tmp_path / "theory").mkdir()
+    (tmp_path / "prep" / "algebra").mkdir(parents=True)
     long_text = "Подробный рассказ о содержании лекции. " * 10
     (tmp_path / "notes" / "algebra" / "lecture.md").write_text(
         f"# Контекст\n\n{long_text}\n\n# Теория\n\n{long_text}\n\n"
-        "::: {.lemma #lem:lec01:a-2}\nЛемма.\n:::\n"
+        "::: {.lemma #lem:lec01:a-2}\nЛемма.\n:::\n\n"
+        f"::: {{.problem #prob:lec01:a}}\nЗадача.\n:::\n\n# Итоги\n\n{long_text}\n"
+    )
+    (tmp_path / "prep" / "algebra" / "kr1.md").write_text(
+        f"# Разбор\n\n{long_text}\n\n## Что нужно знать\n\n{long_text}\n\n"
+        '::: {.lemma ref="lem:lec01:a-2"}\nЛемма.\n:::\n'
     )
     (tmp_path / "theory" / "algebra.md").write_text(
         '::: {.lemma ref="lem:lec01:a-2"}\nЛемма.\n:::\n\n'
@@ -171,8 +177,13 @@ def test_theory_copies_and_service_sections_stay_full_text_only(tmp_path: Path) 
         for b in blocks
         if b.vectorize_candidate
     }
-    assert selected == {("lecture", "Теория"), ("lecture", "lem:lec01:a-2"), ("theory", "reg-lem:lec09:gone")}
-    assert len(blocks) == 6
+    assert selected == {
+        ("lecture", "Теория"),
+        ("lecture", "lem:lec01:a-2"),
+        ("prep", "Разбор"),
+        ("theory", "reg-lem:lec09:gone"),
+    }
+    assert len(blocks) == 11
     assert all(b.vectorize_eligible == b.vectorize_candidate for b in blocks)
 
 

@@ -46,7 +46,8 @@ export const SEARCH_MATERIALS_TOOL: CodexFunctionTool = {
           "clause",
           "legal_section",
         ],
-        description: "Опциональный фильтр по типу блока.",
+        description:
+          "Опциональный фильтр по типу блока. Если нужны задачи, ставь problem: без фильтра их вытесняют теоремы и примеры. Задачи ищутся только по словам, поэтому называй тему или метод.",
       },
     },
     required: ["query"],
