@@ -25,22 +25,22 @@ export const PudHead = ({ page }: { readonly page: PudPage }) => {
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-body font-semibold">
         <ModuleChips modules={page.modules} />
         {kind !== undefined && <span>{kind}</span>}
-        <a
-          className="group/source inline-flex min-h-8 items-center gap-1.5 font-normal text-ink sm:ml-2"
-          href={page.card}
-          rel="noreferrer"
-          target="_blank"
-        >
-          <span className="underline decoration-ink/25 underline-offset-4 transition-colors duration-200 group-hover/source:decoration-ink">
-            курс на hse.ru
-          </span>
-          <span className="text-muted transition-colors duration-200 group-hover/source:text-ink">
-            <ArrowUpRightIcon size={16} />
-          </span>
-        </a>
-        <span className="flex gap-5 sm:ml-auto">
+        <span className="flex flex-wrap items-center gap-x-5 gap-y-2 sm:ml-auto">
           {page.credits > 0 && <span>{credits(page.credits)}</span>}
           {total !== undefined && <span>{total}</span>}
+          <a
+            className="group/source inline-flex min-h-8 items-center gap-1.5 font-normal text-ink"
+            href={page.card}
+            rel="noreferrer"
+            target="_blank"
+          >
+            <span className="underline decoration-ink/25 underline-offset-4 transition-colors duration-200 group-hover/source:decoration-ink">
+              курс на hse.ru
+            </span>
+            <span className="text-muted transition-colors duration-200 group-hover/source:text-ink">
+              <ArrowUpRightIcon size={16} />
+            </span>
+          </a>
         </span>
       </div>
       <div className="mt-5 grid items-start gap-x-14 gap-y-6 lg:grid-cols-[7fr_5fr]">
