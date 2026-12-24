@@ -1,4 +1,3 @@
-import { answering } from "../support/async";
 import { expect, spyOn, test } from "bun:test";
 
 import type { Env } from "../../src/types";
@@ -9,6 +8,7 @@ import { mintBrowserToken, signHs256Jwt } from "../../src/crypto";
 import { TrackedD1 } from "../../src/db";
 import { admitRunAtomic } from "../../src/quotas/admit";
 import { didFinalizeRunAtomically } from "../../src/quotas/finalize";
+import { answering } from "../support/async";
 import { SqliteD1Shim } from "../support/d1";
 import { fakeRateLimits } from "../support/rate-limit";
 
@@ -134,7 +134,9 @@ test("long thread latches low with low reserve while new thread keeps high", asy
   const alerts = shim.sqlite
     .query("SELECT value_json FROM service_config WHERE key='alerts_state'")
     .get() as { value_json: string };
-  expect(JSON.parse(alerts.value_json).lastWeeklyExceededAt).toBe(0);
+  expect(
+    (JSON.parse(alerts.value_json) as { lastWeeklyExceededAt: number }).lastWeeklyExceededAt,
+  ).toBe(0);
   policy.budgets.weeklyGlobalUsdMicros = policyDefaults.budgets.weeklyGlobalUsdMicros;
   const c = await admitRunAtomic(db, policy, {
     ...params,

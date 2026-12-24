@@ -1,4 +1,3 @@
-import { defined } from "../../src/defined";
 import { expect, test } from "bun:test";
 
 import defaults from "../../policy.json";
@@ -7,6 +6,7 @@ import {
   validatePolicyPatch,
   withoutRetiredFields,
 } from "../../scripts/admin-policy";
+import { defined } from "../../src/defined";
 import { SqliteD1Shim } from "../support/d1";
 
 test("policy accepts published routes and rejects invalid counters, ratios and rate cards", () => {
@@ -15,16 +15,16 @@ test("policy accepts published routes and rejects invalid counters, ratios and r
   }).not.toThrow();
   for (const mutate of [
     (p: typeof defaults) => {
-      p.buckets.high.model = "unknown";
+      Object.assign(p.buckets.high, { model: "unknown" });
     },
     (p: typeof defaults) => {
-      p.buckets.low.pricingVersion = 42;
+      Object.assign(p.buckets.low, { pricingVersion: 42 });
     },
     (p: typeof defaults) => {
-      p.buckets.high.limits.student = 2.5;
+      Object.assign(p.buckets.high.limits, { student: 2.5 });
     },
     (p: typeof defaults) => {
-      p.budgets.weeklyWarnRatio = 1.01;
+      Object.assign(p.budgets, { weeklyWarnRatio: 1.01 });
     },
   ]) {
     const policy = structuredClone(defaults);
@@ -65,7 +65,8 @@ test("existing installations update only the old timeout defaults", async () => 
     change.run(JSON.stringify(policy));
     db.sqlite.run(sql);
     db.sqlite.run(sql);
-    expect(JSON.parse(defined(read.get()).value_json)).toEqual({
+    const stored = defined(read.get()).value_json;
+    expect(JSON.parse(stored)).toEqual({
       ...policy,
       maxRunDurationMs: nextMax,
       staleRunTimeoutMs: nextStale,

@@ -1,5 +1,3 @@
-import { answering } from "../support/async";
-import { defined } from "../../src/defined";
 import { expect, test } from "bun:test";
 
 import type { Env } from "../../src/types";
@@ -7,8 +5,12 @@ import type { Env } from "../../src/types";
 import { handleAllowance } from "../../src/allowance/route";
 import { postMessage } from "../../src/chat/send-route";
 import { TrackedD1 } from "../../src/db";
+import { defined } from "../../src/defined";
+import { answering } from "../support/async";
 import { SqliteD1Shim } from "../support/d1";
 import { makeTestEnv } from "../support/env";
+
+type Frame = { type: string; runId: string; replayed: boolean; threadId: string };
 
 test("only a newly admitted HTTP question allocates a ChatRunner", async () => {
   await Promise.resolve();
@@ -64,16 +66,17 @@ test("only a newly admitted HTTP question allocates a ChatRunner", async () => {
   expect(accepted.status).toBe(200);
   expect(allocations).toHaveLength(1);
   // A lost RPC acknowledgement returns the admitted run for polling rather than starting it twice.
-  const first = JSON.parse(defined((await accepted.text()).trim().split("\n", 1)[0]));
+  const accepting = await accepted.text();
+  const first = JSON.parse(defined(accepting.trim().split("\n", 1)[0])) as Frame;
   expect(first).toMatchObject({ type: "meta", replayed: true, runId: allocations[0] });
   const duplicate = await send({});
   const replay = (await duplicate.text())
     .trim()
     .split("\n")
-    .map((line) => JSON.parse(line));
+    .map((line) => JSON.parse(line) as Frame);
   expect(replay.map((f) => [f.type, f.runId, f.replayed])).toEqual([
-    ["meta", allocations[0], true],
-    ["done", allocations[0], true],
+    ["meta", defined(allocations[0]), true],
+    ["done", defined(allocations[0]), true],
   ]);
   expect((await send({ text: "Новый текст со старым идентификатором" })).status).toBe(409);
   expect((await send({ clientRequestId: "second" })).status).toBe(429);

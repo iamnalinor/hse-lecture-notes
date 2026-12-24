@@ -1,4 +1,3 @@
-import { answering } from "../support/async";
 import { afterAll, beforeAll, describe, expect, setSystemTime, test } from "bun:test";
 
 import type { CaptchaAllowanceJwtPayload, Env, SessionJwtPayload } from "../../src/types";
@@ -32,6 +31,7 @@ import {
 import { TrackedD1 } from "../../src/db";
 import { normalizeIpAddress } from "../../src/http/ip-address";
 import { didFinalizeRunAtomically } from "../../src/quotas/finalize";
+import { answering } from "../support/async";
 import { SqliteD1Shim } from "../support/d1";
 import { makeTestEnv } from "../support/env";
 import { fakeRateLimits } from "../support/rate-limit";
@@ -714,5 +714,6 @@ test("Turnstile gets the visitor address, X-Forwarded-For decides nothing and th
     browserId: browser.browserId,
     fingerprint: "",
   });
+  // eslint-disable-next-line sonarjs/no-hardcoded-ip -- the expanded /64 of a documentation-range address
   expect(normalizeIpAddress(ip)).toBe("2001:0db8:abcd:0012::/64");
 });

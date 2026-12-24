@@ -1,4 +1,3 @@
-import { answering } from "../support/async";
 import { afterAll, beforeAll, expect, setSystemTime, test } from "bun:test";
 
 import type { Env } from "../../src/types";
@@ -13,6 +12,7 @@ import { admitRunAtomic } from "../../src/quotas/admit";
 import { evaluateQuotasAndBudgets } from "../../src/quotas/evaluate";
 import { didFinalizeRunAtomically } from "../../src/quotas/finalize";
 import { loadPolicy } from "../../src/quotas/policy";
+import { answering } from "../support/async";
 import { SqliteD1Shim } from "../support/d1";
 import { fakeRateLimits } from "../support/rate-limit";
 

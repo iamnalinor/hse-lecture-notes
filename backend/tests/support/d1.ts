@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { readdirSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import path from "node:path";
 
 import initialPolicy from "../../policy.json";
 import { isNonEmpty } from "../../src/text";
@@ -15,17 +15,21 @@ export class SqliteD1Shim {
   constructor(shouldApplyInitMigration = true) {
     this.sqlite = new Database(":memory:");
     this.sqlite.run("PRAGMA foreign_keys = ON;");
-    if (shouldApplyInitMigration) {
-      const dir = resolve(import.meta.dir, "../../migrations");
-      for (const name of readdirSync(dir)
-        .filter((name) => name.endsWith(".sql"))
-        .sort()) {
-        this.sqlite.run(readFileSync(resolve(dir, name), "utf8"));
-      }
-      this.sqlite
-        .query("INSERT INTO service_config (key, value_json, updated_at) VALUES ('policy', ?, 0)")
-        .run(JSON.stringify(initialPolicy));
+    if (!shouldApplyInitMigration) {
+      return;
     }
+    const dir = path.resolve(import.meta.dir, "../../migrations");
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- the repository's own migrations
+    const migrations = readdirSync(dir)
+      .filter((name) => name.endsWith(".sql"))
+      .toSorted((a, b) => a.localeCompare(b));
+    for (const name of migrations) {
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- the repository's own migrations
+      this.sqlite.run(readFileSync(path.resolve(dir, name), "utf8"));
+    }
+    this.sqlite
+      .query("INSERT INTO service_config (key, value_json, updated_at) VALUES ('policy', ?, 0)")
+      .run(JSON.stringify(initialPolicy));
   }
 
   prepare(query: string): D1PreparedStatement {
@@ -113,7 +117,7 @@ class SqlitePreparedStatement {
         size_after: 0,
         rows_read: 0,
         rows_written: info.changes,
-        last_row_id: Number(info.lastInsertRowid ?? 0),
+        last_row_id: Number(info.lastInsertRowid),
         changed_db: info.changes > 0,
         changes: info.changes,
       },

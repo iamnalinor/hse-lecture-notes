@@ -1,4 +1,3 @@
-import { defined } from "../../src/defined";
 import { afterEach, expect, spyOn, test } from "bun:test";
 
 import type {
@@ -16,6 +15,7 @@ import { autoSearchQuery } from "../../src/chat/auto-search";
 import { prepareTurnContext } from "../../src/chat/history";
 import { AgentToolRunner } from "../../src/chat/tools/runner";
 import { TrackedD1 } from "../../src/db";
+import { defined } from "../../src/defined";
 import { admitRunAtomic } from "../../src/quotas/admit";
 import { SqliteD1Shim } from "../support/d1";
 
@@ -54,10 +54,7 @@ afterEach(() => {
 async function run(
   isAutoSearch: boolean,
   question = "Что такое формула Эйлера?",
-  {
-    quote = null,
-    limits = {},
-  }: { quote?: null | QuotePayload; limits?: Partial<typeof defaults> } = {},
+  { limits = {} }: { limits?: Partial<typeof defaults> } = {},
 ) {
   const shim = new SqliteD1Shim();
   const db = new TrackedD1(shim.asD1());
@@ -72,7 +69,7 @@ async function run(
     course: "",
     docId: "",
     questionText: question,
-    quote,
+    quote: null,
   });
   if (admit.kind !== "admitted") {
     throw new Error(admit.kind);
@@ -106,7 +103,7 @@ async function run(
     degraded: admit.degraded,
     questionCreatedAt: admit.questionCreatedAt,
     questionText: question,
-    quote,
+    quote: null,
     signal: new AbortController().signal,
     isStoppedByUser: () => false,
     sendFrame: (f) => {
@@ -186,8 +183,10 @@ test("a search with no hits adds nothing", async () => {
   const r = await run(true);
   expect(lastText(defined(r.requests[0]).input)).not.toContain("auto_search");
   // Nor does it use up one of the turn's tool calls.
-  const run_ = r.shim.sqlite.query("SELECT tool_calls AS n FROM usage_runs").get() as { n: number };
-  expect(run_.n).toBe(0);
+  const usage = r.shim.sqlite.query("SELECT tool_calls AS n FROM usage_runs").get() as {
+    n: number;
+  };
+  expect(usage.n).toBe(0);
 });
 
 test("the query is the question, with the quote in front when the question is short", () => {
@@ -197,11 +196,11 @@ test("the query is the question, with the quote in front when the question is sh
   );
   const long = "Объясни, пожалуйста, подробно, откуда берется эта формула и как ее доказать";
   expect(autoSearchQuery(long, quote)).toBe(long);
-  expect(Array.from(autoSearchQuery("я".repeat(500), null))).toHaveLength(300);
+  expect([...defined(autoSearchQuery("я".repeat(500), null))]).toHaveLength(300);
   // A long quote is cut, not the question after it.
   const wide = { label: "Пример", tex: "x".repeat(400) };
   const query = autoSearchQuery("а почему так?", wide);
-  expect(Array.from(query)).toHaveLength(300);
+  expect([...query]).toHaveLength(300);
   expect(query).toEndWith(" а почему так?");
 });
 
@@ -216,8 +215,10 @@ test("the student's text cannot close the tag the prompt tells the model to trus
 test("the up-front search counts toward the turn's tool calls", async () => {
   spyOn(AgentToolRunner.prototype, "execute").mockResolvedValue(searchResult);
   const r = await run(true);
-  const run_ = r.shim.sqlite.query("SELECT tool_calls AS n FROM usage_runs").get() as { n: number };
-  expect(run_.n).toBe(1);
+  const usage = r.shim.sqlite.query("SELECT tool_calls AS n FROM usage_runs").get() as {
+    n: number;
+  };
+  expect(usage.n).toBe(1);
 });
 
 test("a preparation page alone is a hit", async () => {
@@ -246,7 +247,8 @@ test("when the snapshot cannot be stored, the model does not see the search eith
     hasSearched = true;
     return searchResult;
   });
-  const prepare = TrackedD1.prototype.prepare;
+  // eslint-disable-next-line @typescript-eslint/unbound-method -- called with the spy's `this` below
+  const { prepare } = TrackedD1.prototype;
   const failing = spyOn(TrackedD1.prototype, "prepare").mockImplementation(function (
     this: TrackedD1,
     sql: string,
@@ -272,7 +274,8 @@ test("when the snapshot write changes no row, the model does not see the search 
     hasSearched = true;
     return searchResult;
   });
-  const prepare = TrackedD1.prototype.prepare;
+  // eslint-disable-next-line @typescript-eslint/unbound-method -- called with the spy's `this` below
+  const { prepare } = TrackedD1.prototype;
   const noop = spyOn(TrackedD1.prototype, "prepare").mockImplementation(function (
     this: TrackedD1,
     sql: string,

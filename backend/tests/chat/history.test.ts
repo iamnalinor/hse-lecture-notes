@@ -1,4 +1,3 @@
-import { defined } from "../../src/defined";
 import { expect, spyOn, test } from "bun:test";
 
 import type { CodexInputItem, TurnContextSnapshot } from "../../src/types";
@@ -6,6 +5,7 @@ import type { CodexInputItem, TurnContextSnapshot } from "../../src/types";
 import { prepareTurnContext, selectHistoryWindow } from "../../src/chat/history";
 import { buildSystemPrompt } from "../../src/chat/page-context";
 import { TrackedD1 } from "../../src/db";
+import { defined } from "../../src/defined";
 import { SqliteD1Shim } from "../support/d1";
 
 const message = (role: "assistant" | "user", text: string): CodexInputItem => ({

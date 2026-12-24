@@ -1,4 +1,3 @@
-import { answering } from "../support/async";
 import { expect, mock, test } from "bun:test";
 
 import type { AcceptedMessage } from "../../src/chat/send-route";
@@ -7,6 +6,7 @@ import type { Env } from "../../src/types";
 import defaults from "../../policy.json";
 import { TrackedD1 } from "../../src/db";
 import { admitRunAtomic } from "../../src/quotas/admit";
+import { answering } from "../support/async";
 import { SqliteD1Shim } from "../support/d1";
 
 void mock.module("cloudflare:workers", () => ({
@@ -17,6 +17,7 @@ void mock.module("cloudflare:workers", () => ({
     ) {}
   },
 }));
+// eslint-disable-next-line @typescript-eslint/naming-convention -- a class from a dynamic import
 const { ChatRunner, DAILY_ARCHIVER } = await import("../../src/chat/runner");
 
 /** The part of `DurableObjectState` the runner uses. */
@@ -66,15 +67,14 @@ type RunMessage = (
   abort: AbortController,
   send: (f: object) => void,
 ) => Promise<void>;
-
 /** Replaces the model run: records each start and the abort state it saw. */
 function stubRun(runner: Runner) {
   const starts: boolean[] = [];
-  (runner as unknown as { runMessage: RunMessage }).runMessage = async (_m, abort, send) => {
-    await Promise.resolve();
+  const runMessage: RunMessage = answering((_m, abort, send) => {
     starts.push(abort.signal.aborted);
     send({ type: "delta", text: "ответ" });
-  };
+  });
+  Object.assign(runner, { runMessage });
   return starts;
 }
 

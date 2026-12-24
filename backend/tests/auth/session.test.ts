@@ -1,4 +1,3 @@
-import { answering } from "../support/async";
 import { describe, expect, test } from "bun:test";
 
 import { verifyCaptchaAllowance } from "../../src/allowance/captcha";
@@ -14,6 +13,7 @@ import { decodeJwtUnverified, mintBrowserToken } from "../../src/crypto";
 import { TrackedD1 } from "../../src/db";
 import { admitRunAtomic } from "../../src/quotas/admit";
 import { loadPolicy } from "../../src/quotas/policy";
+import { answering } from "../support/async";
 import { SqliteD1Shim } from "../support/d1";
 import { makeTestEnv } from "../support/env";
 import { generateRs256TestKeyAndJwt } from "../support/jwt";

@@ -1,5 +1,3 @@
-import { answering } from "../support/async";
-import { defined } from "../../src/defined";
 import { expect, test } from "bun:test";
 import { gunzipSync } from "node:zlib";
 
@@ -7,11 +5,24 @@ import defaults from "../../policy.json";
 import { type ArchiveStoragePort, runArchiveBatch } from "../../src/archive/archiver";
 import { replayQuery } from "../../src/archive/replay";
 import { TrackedD1 } from "../../src/db";
+import { defined } from "../../src/defined";
 import { loadPolicy } from "../../src/quotas/policy";
 import { isNonEmpty } from "../../src/text";
+import { answering } from "../support/async";
 import { SqliteD1Shim } from "../support/d1";
 
 const policy = { ...defaults, archiveEnabled: true };
+/** The fields of an archive object the tests look at. */
+type Archived = {
+  kind: string;
+  thread: { id: string };
+  messages: { seq: number; content_tex: string; prompt_context_json: null | string }[];
+  previousPart: null | string;
+  runs?: { id: string }[];
+};
+
+const readArchive = (raw: Uint8Array) => JSON.parse(gunzipSync(raw).toString().trim()) as Archived;
+
 function archiveFixture(count: number) {
   const shim = new SqliteD1Shim();
   shim.sqlite
@@ -46,7 +57,7 @@ function archiveFixture(count: number) {
 
 test("large archives resume verified pages across invocations and retain D1 on corruption", async () => {
   const { db, objects, storage, remaining } = archiveFixture(113);
-  const read = storage.getBytes;
+  const read = storage.getBytes.bind(storage);
   storage.getBytes = async (key) => (objects.size === 2 ? new Uint8Array([0]) : await read(key));
   await expect(runArchiveBatch(db, storage, policy)).rejects.toThrow("checksum");
   expect(remaining()).toEqual({ n: 113 });
@@ -59,17 +70,18 @@ test("large archives resume verified pages across invocations and retain D1 on c
   }
   expect(remaining()).toEqual({ n: 0 });
 
-  const archive = (raw: Uint8Array) => JSON.parse(gunzipSync(raw).toString().trim());
-  const manifests = [...objects.values()]
-    .map(archive)
+  const manifests = objects
+    .values()
+    .map((raw) => readArchive(raw))
+    .toArray()
     .filter((record) => record.kind === "thread_manifest");
   expect(manifests).toHaveLength(1);
   const manifest = manifests[0];
-  expect(manifest.thread.id).toBe("old");
-  const pages = [manifest.messages];
-  let previous = manifest.previousPart;
-  while (previous) {
-    const part = archive(defined(objects.get(previous)));
+  expect(manifest?.thread.id).toBe("old");
+  const pages = [defined(manifest).messages];
+  let { previousPart: previous } = defined(manifest);
+  while (previous !== null && previous !== undefined) {
+    const part = readArchive(defined(objects.get(previous)));
     expect(part.kind).toBe("thread_part");
     pages.unshift(part.messages);
     previous = part.previousPart;
@@ -86,7 +98,7 @@ test("large archives resume verified pages across invocations and retain D1 on c
 
 test("same-time revision changes before deletion retain a short archive's source", async () => {
   const { shim, db, storage, remaining } = archiveFixture(2);
-  const read = storage.getBytes;
+  const read = storage.getBytes.bind(storage);
   storage.getBytes = async (key) => {
     shim.sqlite
       .query("UPDATE chat_threads SET context_revision=context_revision+1 WHERE id='old'")
@@ -108,7 +120,7 @@ test("a full batch of races without a saved checkpoint does not enqueue an alarm
   for (let n = 0; n < 5; n++) {
     insert.run(`short-${n}`);
   }
-  const read = storage.getBytes;
+  const read = storage.getBytes.bind(storage);
   storage.getBytes = async (key) => {
     shim.sqlite.query("UPDATE chat_threads SET context_revision=context_revision+1").run();
     return await read(key);
@@ -131,16 +143,19 @@ test("concurrent jobs preserve oversized individual messages in a single complet
   ]);
   expect(batches.reduce((sum, entry) => sum + entry.threadsDeleted, 0)).toBe(1);
   expect(remaining()).toEqual({ n: 0 });
-  const records = [...objects.values()].map((bytes) =>
-    JSON.parse(gunzipSync(bytes).toString().trim()),
-  );
+  const records = objects
+    .values()
+    .map((raw) => readArchive(raw))
+    .toArray();
   const manifest = records.filter((record) => record.kind === "thread_manifest");
   expect(manifest).toHaveLength(1);
-  expect(
-    records.map((record) => record.messages.map((message: { seq: number }) => message.seq)),
-  ).toEqual([[1], [2], [3]]);
+  expect(records.map((record) => record.messages.map((message) => message.seq))).toEqual([
+    [1],
+    [2],
+    [3],
+  ]);
   for (const record of records) {
-    expect(record.messages[0].content_tex).toBe(largeText);
+    expect(record.messages[0]?.content_tex).toBe(largeText);
   }
 });
 
@@ -162,7 +177,7 @@ test("replay and archive cutoffs are strict and old attempts live as long as the
   const { db, storage, shim, objects } = archiveFixture(3);
   const sql = shim.sqlite;
   addRuns(shim, 3);
-  sql.exec(`UPDATE usage_runs SET thread_id='missing' WHERE id='2';
+  sql.run(`UPDATE usage_runs SET thread_id='missing' WHERE id='2';
     UPDATE chat_threads SET updated_at=${now - 90 * day};
     UPDATE chat_messages SET updated_at=${now - 7 * day}+seq-2,agent_items_json='private';`);
   expect(await runArchiveBatch(db, storage, policy, now - 1)).toMatchObject({
@@ -297,7 +312,7 @@ test("active threads skipped before replay limit and pending replay skipped befo
   const { db, shim, storage } = replayFixture(55);
   addRuns(shim, 1);
   const sql = shim.sqlite;
-  sql.exec(`UPDATE usage_runs SET status='running';
+  sql.run(`UPDATE usage_runs SET status='running';
     UPDATE chat_threads SET updated_at=1;
     INSERT INTO chat_threads(id,title,browser_id,created_at,updated_at)
       SELECT 't'||seq,'T','b',2,2 FROM chat_messages WHERE seq<=7;
@@ -315,7 +330,7 @@ test("active threads skipped before replay limit and pending replay skipped befo
 test("all attempts resume across pages, fail closed on corruption and restore in order", async () => {
   const { db, storage, objects, shim, remaining } = archiveFixture(18);
   addRuns(shim, 122);
-  const read = storage.getBytes;
+  const read = storage.getBytes.bind(storage);
   storage.getBytes = async (key) => (objects.size === 3 ? null : await read(key));
   await expect(runArchiveBatch(db, storage, policy)).rejects.toThrow("checksum");
   expect(remaining().n).toBe(18);
@@ -329,14 +344,16 @@ test("all attempts resume across pages, fail closed on corruption and restore in
     runsDeleted: 122,
     threadsDeleted: 1,
   });
-  let key = [...objects.keys()].find((k) => k.startsWith("archives/"));
+  let key = objects.keys().find((k) => k.startsWith("archives/"));
   const ids: string[] = [];
   while (isNonEmpty(key)) {
-    const row = JSON.parse(gunzipSync(defined(objects.get(key))).toString());
-    ids.unshift(...row.runs.map((r: { id: string }) => r.id));
-    key = row.previousPart;
+    const row = readArchive(defined(objects.get(key)));
+    ids.unshift(...defined(row.runs).map((r) => r.id));
+    key = row.previousPart ?? undefined;
   }
-  expect(ids).toEqual(Array.from({ length: 122 }, (_, i) => String(i)).sort());
+  expect(ids).toEqual(
+    Array.from({ length: 122 }, (_, i) => String(i)).toSorted((a, b) => a.localeCompare(b)),
+  );
   expect(remaining().n).toBe(0);
   expect(shim.sqlite.query("SELECT count(*) n FROM usage_runs").get()).toEqual({ n: 0 });
 });
@@ -344,7 +361,7 @@ test("all attempts resume across pages, fail closed on corruption and restore in
 test("even same-time run changes invalidate the whole archive", async () => {
   const { db, storage, shim, remaining } = archiveFixture(1);
   addRuns(shim, 2);
-  const read = storage.getBytes;
+  const read = storage.getBytes.bind(storage);
   storage.getBytes = async (key) => {
     shim.sqlite.run("UPDATE usage_runs SET input_tokens=2 WHERE id='1'");
     return await read(key);
@@ -381,7 +398,7 @@ test("a missing first part or a switched bucket prevents deletion and restarts t
     if (hasSwitched) {
       objects.clear();
     } else {
-      objects.delete(defined([...objects.keys()][0]));
+      objects.delete(defined(objects.keys().next().value));
     }
     expect(await runArchiveBatch(db, storage, policy)).toMatchObject({
       chainsReset: 1,

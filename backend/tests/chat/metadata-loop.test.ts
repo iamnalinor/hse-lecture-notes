@@ -1,4 +1,3 @@
-import { defined } from "../../src/defined";
 import { expect, spyOn, test } from "bun:test";
 
 import type {
@@ -15,6 +14,7 @@ import { executeAgentRun } from "../../src/chat/agent-loop";
 import { TURN_TOOLS } from "../../src/chat/agent/tool-calls";
 import { AgentToolRunner } from "../../src/chat/tools/runner";
 import { TrackedD1 } from "../../src/db";
+import { defined } from "../../src/defined";
 import { admitRunAtomic } from "../../src/quotas/admit";
 import { isNonEmpty } from "../../src/text";
 import { SqliteD1Shim } from "../support/d1";
@@ -68,7 +68,7 @@ async function fixture(
   maxRunDurationMs = defaults.maxRunDurationMs,
   options: {
     stop?: AbortController;
-    routes?: ServicePolicy["routes"];
+    routes?: NonNullable<ServicePolicy["routes"]>;
     question?: string;
     generationDeadlineMs?: number;
   } = {},
@@ -160,10 +160,15 @@ test("a run that starts after its generation deadline never calls the model", as
   });
 });
 
-const read = (course = "algebra") => ({
+const readAs = (callId: string) => ({
+  callId,
+  name: "read_document",
+  arguments: '{"course":"algebra"}',
+});
+const read = () => ({
   callId: `read${crypto.randomUUID()}`,
   name: "read_document",
-  arguments: JSON.stringify({ course }),
+  arguments: JSON.stringify({ course: "algebra" }),
 });
 test("the topic comes with the first round's other calls, with no round of its own", async () => {
   const r = await fixture([round("", [topic(), read()]), round("Ответ")]);
@@ -257,13 +262,8 @@ test("unknown calls are hidden, not executed, and keep the answer incomplete", a
 });
 
 test("truncated and exhausted tool outputs remain text and do not crash the run", async () => {
-  const read = (callId: string) => ({
-    callId,
-    name: "read_document",
-    arguments: '{"course":"algebra"}',
-  });
   const r = await fixture(
-    [round("", [read("r1"), read("r2")]), round("Ответ по материалам")],
+    [round("", [readAs("r1"), readAs("r2")]), round("Ответ по материалам")],
     6,
     true,
     20,
@@ -276,19 +276,15 @@ test("truncated and exhausted tool outputs remain text and do not crash the run"
 });
 
 test("oversized optional suggestion is discarded while preserving a complete answer", async () => {
-  const r = await fixture([round("Ответ", [suggest("x".repeat(5000))])], 6, true);
+  const oversized = suggest("x".repeat(5000));
+  const r = await fixture([round("Ответ", [oversized])], 6, true);
   expect(r.message).toMatchObject({ status: "done", suggestion: null, content_tex: "Ответ" });
   expect(r.requests).toHaveLength(1);
 });
 
 test("exhausted material output forces the next answer and stays out of public steps", async () => {
-  const read = (callId: string) => ({
-    callId,
-    name: "read_document",
-    arguments: '{"course":"algebra"}',
-  });
   const r = await fixture(
-    [round("", [read("b1"), read("b2")]), round("Ответ по найденному")],
+    [round("", [readAs("b1"), readAs("b2")]), round("Ответ по найденному")],
     8,
     true,
     20,
@@ -427,11 +423,13 @@ const finalizedRun = (r: Fixture) =>
 
 test("a normal answer keeps the continuation context", async () => {
   const r = await fixture([round("Ответ")], 6, true);
-  expect(JSON.parse(defined(storedReplay(r).json))).toMatchObject({ complete: true });
+  const replay = defined(storedReplay(r).json);
+  expect(JSON.parse(replay)).toMatchObject({ complete: true });
   expect(finalizedRun(r)).toEqual({ status: "done", reserved_cost_micros: 0 });
 });
 
 test.each([
+  // eslint-disable-next-line unicorn/text-encoding-identifier-case -- a label of the test case, not an encoding name
   ["ASCII", "a", 1_000_001],
   // 600k characters stay below the cap as a string length but are 1.2 MB as UTF-8.
   ["Cyrillic", "ж", 600_000],

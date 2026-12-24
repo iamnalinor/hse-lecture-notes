@@ -66,7 +66,9 @@ test("vectorized blocks are looked up by id, not by scanning the course", async 
 test("the id lookup keeps the course, document and block filters", async () => {
   const db = new TrackedD1(seed().asD1());
   const sorted = async (filter: BlockScope) =>
-    (await findVectorizedBlocksByIds(db, ids, filter)).map((row) => row.id).sort();
+    (await findVectorizedBlocksByIds(db, ids, filter))
+      .map((row) => row.id)
+      .toSorted((a, b) => a.localeCompare(b));
   expect(await sorted(scope("matan"))).toEqual(["matan1", "matan2", "matan3", "matan6"]);
   expect(await sorted(scope("all"))).toEqual(["algebra1", "matan1", "matan2", "matan3", "matan6"]);
   expect(await sorted(scope("matan", "lecture"))).toEqual(["matan1", "matan3"]);

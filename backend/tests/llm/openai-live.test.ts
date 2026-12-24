@@ -1,9 +1,14 @@
-import { defined } from "../../src/defined";
+/* eslint-disable sonarjs/no-empty-test-file -- the tests are declared through the `live` alias, skipped without a key */
+import { isNonEmpty } from "../../src/text";
 import { expect, test } from "bun:test";
 
 import type { LlmRoundRequest } from "../../src/types";
 
+import { defined } from "../../src/defined";
 import { OpenAIResponsesProvider } from "../../src/llm/openai-provider";
+/** An environment variable may be set to an empty string, which means unset here. */
+const textOr = (value: string | undefined, fallback: string) =>
+  isNonEmpty(value) ? value : fallback;
 
 // Explicit opt-in: these tests call the real configured endpoint and spend API tokens.
 const live = process.env.OPENAI_LIVE_TESTS === "1" ? test : test.skip;
@@ -13,8 +18,8 @@ const provider = () =>
     OPENAI_BASE_URL: process.env.OPENAI_BASE_URL,
   });
 const request = (overrides: Partial<LlmRoundRequest> = {}): LlmRoundRequest => ({
-  model: process.env.OPENAI_TEST_MODEL || "gpt-6-luna",
-  effort: process.env.OPENAI_TEST_EFFORT || "low",
+  model: textOr(process.env.OPENAI_TEST_MODEL, "gpt-6-luna"),
+  effort: textOr(process.env.OPENAI_TEST_EFFORT, "low"),
   instructions: "Be concise. Follow the user instruction exactly.",
   input: [
     {
@@ -46,6 +51,7 @@ live(
     expect(deltas.join("")).toBe(result.text);
     expect(result.usage?.inputTokens).toBeGreaterThan(0);
     expect(result.usage?.outputTokens).toBeGreaterThan(0);
+    // eslint-disable-next-line no-console -- the live test reports what the paid calls used
     console.log("OpenAI live text usage", result.usage);
   },
   35_000,
@@ -84,7 +90,7 @@ live(
     expect(first.functionCalls).toHaveLength(1);
     const call = defined(first.functionCalls[0]);
     expect(call.name).toBe("read_block");
-    expect(JSON.parse(call.arguments).id).toBe("demo");
+    expect((JSON.parse(call.arguments) as { id: string }).id).toBe("demo");
     const second = await client.runRound(
       request({
         instructions: req.instructions,
@@ -97,6 +103,7 @@ live(
     );
     expect(second.completed).toBe(true);
     expect(second.text.trim()).toBe("Транспонирую");
+    // eslint-disable-next-line no-console -- the live test reports what the paid calls used
     console.log("OpenAI live tool usage", { first: first.usage, second: second.usage });
   },
   65_000,
@@ -172,6 +179,7 @@ live(
     );
     expect(third.completed).toBe(true);
     expect(third.text.trim().length).toBeGreaterThan(0);
+    // eslint-disable-next-line no-console -- the live test reports what the paid calls used
     console.log("OpenAI live metadata usage", {
       model: firstReq.model,
       first: first.usage,

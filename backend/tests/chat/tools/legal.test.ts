@@ -1,7 +1,5 @@
 import { expect, test } from "bun:test";
 
-import type { Env } from "../../../src/types";
-
 import { buildSystemPrompt } from "../../../src/chat/page-context";
 import { isValidCourseQuote } from "../../../src/chat/quote-validation";
 import { AgentToolRunner } from "../../../src/chat/tools/runner";

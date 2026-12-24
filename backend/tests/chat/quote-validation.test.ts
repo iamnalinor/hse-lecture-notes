@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 
+// eslint-disable-next-line import-x/no-relative-packages -- the fixture is shared with the site's tests
 import markdownLinks from "../../../web/tests/support/chat-markdown-links.json";
 import { isValidAssistantQuote, isValidCourseQuote } from "../../src/chat/quote-validation";
 import { TrackedD1 } from "../../src/db";

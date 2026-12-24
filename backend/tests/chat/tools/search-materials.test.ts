@@ -1,5 +1,3 @@
-import { answering } from "../../support/async";
-import { defined } from "../../../src/defined";
 import { expect, test } from "bun:test";
 
 import type { Env } from "../../../src/types";
@@ -8,7 +6,9 @@ import { buildSystemPrompt } from "../../../src/chat/page-context";
 import { isValidCourseQuote, normalizeQuoteText } from "../../../src/chat/quote-validation";
 import { AgentToolRunner } from "../../../src/chat/tools/runner";
 import { TrackedD1 } from "../../../src/db";
+import { defined } from "../../../src/defined";
 import { tokenizeAndStem } from "../../../src/stemmer";
+import { answering } from "../../support/async";
 import { SqliteD1Shim } from "../../support/d1";
 import { makeTestEnv } from "../../support/env";
 
@@ -29,7 +29,7 @@ async function search(
   await Promise.resolve();
   const shim = new SqliteD1Shim();
   const db = new TrackedD1(shim.asD1());
-  rows.forEach((r, i) =>
+  for (const [i, r] of rows.entries()) {
     shim.sqlite
       .query(
         `INSERT INTO course_blocks (id, course, doc_kind, doc_id, doc_order, block_order, block_kind, anchor_id, section_id, title, statement_tex, proof_tex, lemmas, content_hash, vectorized, updated_at)
@@ -45,8 +45,8 @@ async function search(
         tokenizeAndStem(`${r.title} ${r.text}`).join(" "),
         r.hash ?? "h",
         Number(r.confirmed ?? false),
-      ),
-  );
+      );
+  }
   shim.sqlite
     .query(
       "INSERT INTO course_blocks_fts (id, course, doc_kind, block_kind, title, statement_tex, proof_tex, lemmas) SELECT id, course, doc_kind, block_kind, title, statement_tex, proof_tex, lemmas FROM course_blocks",
@@ -55,7 +55,7 @@ async function search(
   const runner = new AgentToolRunner({
     env: {
       DB: shim.asD1(),
-      ...(matches && {
+      ...(matches !== undefined && {
         AI: { run: answering(() => ({ data: [[0.1]] })) },
         VECTORIZE: { query: answering(() => ({ matches })) },
       }),
@@ -75,6 +75,8 @@ async function search(
 }
 
 const long = (title: string) => `${title}: индукция. `.padEnd(900, "текст ");
+
+type Found = { documents: unknown[] };
 
 test("service sections are left out and at most two sections come, with short snippets", async () => {
   const { results } = await search([
@@ -101,10 +103,11 @@ test("service sections are left out and at most two sections come, with short sn
   const titles = results.map((r) => r.title);
   expect(titles).not.toContain("Контекст");
   expect(titles).not.toContain("После прочтения ты сможешь");
-  expect(results.filter((r) => r.block_kind === "section")).toHaveLength(2);
+  const sections = results.filter((r) => r.block_kind === "section");
+  expect(sections).toHaveLength(2);
   expect(titles).toContain("Принцип индукции");
-  for (const r of results.filter((r) => r.block_kind === "section")) {
-    expect(Array.from(defined(r.snippet)).length).toBeLessThanOrEqual(201);
+  for (const r of sections) {
+    expect([...defined(r.snippet)].length).toBeLessThanOrEqual(201);
   }
 });
 
@@ -206,13 +209,15 @@ test("finds a calculus quiz by its page title even when its blocks miss a compou
     "search_materials",
     JSON.stringify({ query: "матан сложные функции квиз", course: "матан" }),
   );
-  expect(JSON.parse(result.output).documents[0]).toMatchObject({
+  expect((JSON.parse(result.output) as Found).documents[0]).toMatchObject({
     url: "/calculus/quiz_o_symbols",
     date: "2026-11-23",
   });
   expect(result.step.links).toEqual(["/calculus/quiz_o_symbols"]);
   const catalog = await runner.execute("read_document", JSON.stringify({ course: "calculus" }));
-  expect(JSON.parse(catalog.output).documents[0]).toStartWith("quiz_o_symbols · prep · 2026-11-23");
+  expect((JSON.parse(catalog.output) as Found).documents[0]).toStartWith(
+    "quiz_o_symbols · prep · 2026-11-23",
+  );
 });
 
 test("semantic search filters the Vectorize index before topK", async () => {

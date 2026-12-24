@@ -1,9 +1,9 @@
-import { answering } from "../support/async";
 import { describe, expect, test } from "bun:test";
 
 import { encryptJsonAesGcm } from "../../src/crypto";
 import { TrackedD1 } from "../../src/db";
 import { CodexAuthError, getValidCodexCredentials } from "../../src/llm/codex-auth";
+import { answering } from "../support/async";
 import { SqliteD1Shim } from "../support/d1";
 import { makeTestEnv } from "../support/env";
 
@@ -48,12 +48,8 @@ describe("codex-auth", () => {
 
     const refreshed = await getValidCodexCredentials(env, db, {
       now: () => 1_000_000,
-      fetchImpl: answering(
-        () =>
-          new Response(
-            JSON.stringify({ access_token: "new_at", refresh_token: "new_rt", expires_in: 3600 }),
-            { status: 200 },
-          ),
+      fetchImpl: answering(() =>
+        Response.json({ access_token: "new_at", refresh_token: "new_rt", expires_in: 3600 }),
       ),
     });
     expect(refreshed.accessToken).toBe("new_at");
@@ -104,11 +100,11 @@ describe("codex-auth", () => {
         forceRefresh: true,
         now: () => 2_000_000,
         fetchImpl: answering((url) => {
-          if (String(url).includes("api.telegram.org")) {
+          if (new Request(url).url.includes("api.telegram.org")) {
             wasAlerted = true;
-            return new Response(JSON.stringify({ ok: true }), { status: 200 });
+            return Response.json({ ok: true });
           }
-          return new Response(JSON.stringify({ error: "invalid_grant" }), { status: 400 });
+          return Response.json({ error: "invalid_grant" }, { status: 400 });
         }),
       }),
     ).rejects.toBeInstanceOf(CodexAuthError);

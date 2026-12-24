@@ -1,10 +1,10 @@
-import { defined } from "../../src/defined";
 import { expect, spyOn, test } from "bun:test";
 
 import type { AdmitRunParams } from "../../src/quotas/types";
 
 import initialPolicy from "../../policy.json";
 import { TrackedD1 } from "../../src/db";
+import { defined } from "../../src/defined";
 import { admitRunAtomic } from "../../src/quotas/admit";
 import { readBudgetSnapshot } from "../../src/quotas/budget-repo";
 import { checkpointRound } from "../../src/quotas/checkpoint";
@@ -101,7 +101,10 @@ for (const limit of ["global", "guest"] as const) {
       throw new Error("expected two runs");
     }
     const checkpoints = await Promise.all([checkpoint(a.runId), checkpoint(b.runId)]);
-    expect(checkpoints.map((c) => c.canContinueToolRounds).sort()).toEqual([false, true]);
+    expect(checkpoints.map((c) => c.canContinueToolRounds).toSorted(byNumber)).toEqual([
+      false,
+      true,
+    ]);
     const winner = checkpoints[0].canContinueToolRounds ? a : b;
     expect((await checkpoint(winner.runId)).updatedReservedMicros).toBe(6500);
     expect(await readBudgetSnapshot(db, now)).toMatchObject({
@@ -116,6 +119,8 @@ for (const limit of ["global", "guest"] as const) {
     });
   });
 }
+
+const byNumber = (a: boolean, b: boolean) => Number(a) - Number(b);
 
 test("failed settlement rolls back all writes and concurrent retries charge once", async () => {
   const { db, shim, admit, finish } = fixture();
@@ -138,7 +143,8 @@ test("failed settlement rolls back all writes and concurrent retries charge once
     globalActual7d: 0,
   });
   shim.sqlite.run("DROP TRIGGER fail_release");
-  expect((await Promise.all([finish(run.runId), finish(run.runId)])).sort()).toEqual([false, true]);
+  const finished = await Promise.all([finish(run.runId), finish(run.runId)]);
+  expect(finished.toSorted(byNumber)).toEqual([false, true]);
   expect(await readBudgetSnapshot(db, now)).toMatchObject({
     globalReserved: 0,
     globalActual7d: 250,

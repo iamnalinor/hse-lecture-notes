@@ -1,4 +1,3 @@
-import { defined } from "../../src/defined";
 import { expect, test } from "bun:test";
 
 import type { Env } from "../../src/types";
@@ -6,6 +5,7 @@ import type { Env } from "../../src/types";
 import { handleGetThread } from "../../src/chat/thread-route";
 import { mintBrowserToken } from "../../src/crypto";
 import { TrackedD1 } from "../../src/db";
+import { defined } from "../../src/defined";
 import { SqliteD1Shim } from "../support/d1";
 
 test("the owner can read earlier messages by sequence and see the first question until a topic exists", async () => {

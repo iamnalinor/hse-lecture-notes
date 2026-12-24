@@ -1,4 +1,4 @@
-import { answering } from "../support/async";
+import { rejection } from "../support/async";
 import { describe, expect, spyOn, test } from "bun:test";
 
 import type { Env } from "../../src/types";
@@ -7,7 +7,11 @@ import { TrackedD1 } from "../../src/db";
 import { CodexResponsesProvider } from "../../src/llm/codex-provider";
 import { OpenAIResponsesProvider } from "../../src/llm/openai-provider";
 import { createLlmProvider, llmProviderIdentity } from "../../src/llm/provider";
+import { answering } from "../support/async";
 import { SqliteD1Shim } from "../support/d1";
+
+const identity = async (env: Partial<Env>, connection?: string) =>
+  await llmProviderIdentity({ LLM_PROVIDER: "openai", ...env }, connection);
 
 describe("provider selection", () => {
   const db = new TrackedD1(new SqliteD1Shim().asD1());
@@ -64,8 +68,6 @@ describe("provider selection", () => {
     }
   });
   test("the replay identity changes with the endpoint", async () => {
-    const identity = async (env: Partial<Env>, connection?: string) =>
-      await llmProviderIdentity({ LLM_PROVIDER: "openai", ...env }, connection);
     const connections = (baseUrl: string) =>
       JSON.stringify({ test: { baseUrl, apiKey: "test-key" } });
     expect(await identity({ LLM_PROVIDER: "codex" })).toBe("codex");
@@ -124,8 +126,8 @@ test("OpenAI forwards strict topic and parallel choice, ignores Codex proxy and 
       }),
     },
   );
-  const error = await provider
-    .runRound({
+  const error = await rejection(
+    provider.runRound({
       model: "m",
       effort: "low",
       instructions: "i",
@@ -137,8 +139,8 @@ test("OpenAI forwards strict topic and parallel choice, ignores Codex proxy and 
       maxResponseChars: 100,
       signal: new AbortController().signal,
       onDelta: () => undefined,
-    })
-    .catch((error_) => error_ as Error);
+    }),
+  );
   expect(body?.prompt_cache_key).toBe("hse-chat");
   expect(error).toBeInstanceOf(Error);
   expect((error as Error).message).toBe("OpenAI API HTTP 400");
@@ -149,6 +151,7 @@ test("OpenAI forwards strict topic and parallel choice, ignores Codex proxy and 
 
 test("OpenAI keeps the raw error out of the message but records a redacted diagnostic", async () => {
   await Promise.resolve();
+  // eslint-disable-next-line @typescript-eslint/naming-convention -- a class from a dynamic import
   const { LlmUpstreamError } = await import("../../src/llm/responses-stream");
   const provider = new OpenAIResponsesProvider(
     { OPENAI_API_KEY: "fake-key" },
@@ -169,8 +172,8 @@ test("OpenAI keeps the raw error out of the message but records a redacted diagn
       ),
     },
   );
-  const error = await provider
-    .runRound({
+  const error = await rejection(
+    provider.runRound({
       model: "m",
       effort: "low",
       instructions: "i",
@@ -180,8 +183,8 @@ test("OpenAI keeps the raw error out of the message but records a redacted diagn
       maxResponseChars: 100,
       signal: new AbortController().signal,
       onDelta: () => undefined,
-    })
-    .catch((error_: unknown) => error_);
+    }),
+  );
   expect(error).toBeInstanceOf(LlmUpstreamError);
   const upstream = error as InstanceType<typeof LlmUpstreamError>;
   expect(upstream.message).toBe("OpenAI API HTTP 429");
@@ -195,6 +198,7 @@ test("OpenAI keeps the raw error out of the message but records a redacted diagn
 
 test("OpenAI reads only the start of an error body that never ends", async () => {
   await Promise.resolve();
+  // eslint-disable-next-line @typescript-eslint/naming-convention -- a class from a dynamic import
   const { LlmUpstreamError } = await import("../../src/llm/responses-stream");
   let wasCancelled = false;
   const endless = new ReadableStream<Uint8Array>({
@@ -211,8 +215,8 @@ test("OpenAI reads only the start of an error body that never ends", async () =>
       fetchImpl: answering(() => new Response(endless, { status: 502 })),
     },
   );
-  const error = await provider
-    .runRound({
+  const error = await rejection(
+    provider.runRound({
       model: "m",
       effort: "low",
       instructions: "i",
@@ -222,8 +226,8 @@ test("OpenAI reads only the start of an error body that never ends", async () =>
       maxResponseChars: 100,
       signal: new AbortController().signal,
       onDelta: () => undefined,
-    })
-    .catch((error_: unknown) => error_);
+    }),
+  );
   expect(error).toBeInstanceOf(LlmUpstreamError);
   const body = (error as InstanceType<typeof LlmUpstreamError>).diagnostics?.body ?? "";
   expect(body).toHaveLength(1000);

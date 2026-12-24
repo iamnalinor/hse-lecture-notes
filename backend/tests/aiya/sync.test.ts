@@ -1,4 +1,3 @@
-import { answering } from "../support/async";
 import { expect, test } from "bun:test";
 
 import type { Group, Status } from "../../src/aiya/source";
@@ -8,6 +7,7 @@ import { parsePage } from "../../src/aiya/contest-solutions/page";
 import { persist, readSnapshot } from "../../src/aiya/store";
 import { synchronize } from "../../src/aiya/sync";
 import { TrackedD1 } from "../../src/db";
+import { answering } from "../support/async";
 import { SqliteD1Shim } from "../support/d1";
 
 const row = `<tr><td class="student">Примеров&nbsp;А.  Б.</td><td>1</td><td class="dot"></td>
@@ -23,7 +23,10 @@ function parse(body: string, modified = "") {
 }
 test("source clock, numeric problem labels, canonical names and verdicts", () => {
   for (const icon of ["ac_0", "ok_2", "rj", "dq"]) {
-    const page = parse(html().replace("ac_0", icon), new Date(generated).toUTCString());
+    const page = parse(
+      html().replace("ac_0", () => icon),
+      new Date(generated).toUTCString(),
+    );
     expect(page.retrieved_at).toBe(generated);
     expect(page.contests).toEqual({
       2401: { "примеров а. б.": { 1: null, 11: icon.slice(0, 2).toUpperCase() as Status } },
@@ -34,9 +37,8 @@ test("source clock, numeric problem labels, canonical names and verdicts", () =>
     parse(html().replace("Обновлено", ""), new Date(generated).toUTCString()).retrieved_at,
   ).toBe(generated);
   const other = row.replace("Примеров", "Другой");
-  expect(JSON.stringify(parse(html("261", row + other)))).toBe(
-    JSON.stringify(parse(html("261", other + row))),
-  );
+  const reordered = html("261", other + row);
+  expect(JSON.stringify(parse(html("261", row + other)))).toBe(JSON.stringify(parse(reordered)));
 });
 test("reject ambiguous identity, corrupt markup, unknown statuses and disagreeing minutes", () => {
   for (const body of [
@@ -137,7 +139,7 @@ test("one retry, partial failure, conditional fetch, removing validators and no-
     shim.asD1(),
     contestSolutions(async (url) => {
       await Promise.resolve();
-      const id = String(url).split("/", 5)[4];
+      const id = new Request(url).url.split("/", 5)[4];
       return id === "261" && attempts++ === 0
         ? new Response(null, { status: 503 })
         : new Response(html(id), { headers: { etag: '"v1"' } });
@@ -150,10 +152,10 @@ test("one retry, partial failure, conditional fetch, removing validators and no-
     contestSolutions(async (url, init) => {
       await Promise.resolve();
       validators.push(new Headers(init?.headers).get("If-None-Match"));
-      if (String(url).endsWith("/261/")) {
+      if (new Request(url).url.endsWith("/261/")) {
         return new Response(null, { status: 429, headers: { "retry-after": "3600" } });
       }
-      if (String(url).endsWith("/262/")) {
+      if (new Request(url).url.endsWith("/262/")) {
         return new Response(html("262"));
       }
       return new Response(null, { status: 304 });
@@ -172,7 +174,7 @@ test("the contest.solutions adapter can read one group without D1", async () => 
   const urls: string[] = [];
   const read = contestSolutions(async (url) => {
     await Promise.resolve();
-    urls.push(String(url));
+    urls.push(new Request(url).url);
     return new Response(html("2610"), { headers: { etag: '"v1"' } });
   });
   const result = await read({ group: "2610", etag: null, deadline: Date.now() + 8000 });
@@ -236,7 +238,7 @@ test("a broken validator triggers a full fetch without losing the previous statu
     shim.asD1(),
     contestSolutions(async (url, init) => {
       await Promise.resolve();
-      const id = String(url).split("/", 5)[4];
+      const id = new Request(url).url.split("/", 5)[4];
       if (id === "261") {
         sent.push(new Headers(init?.headers).get("If-None-Match"));
       }

@@ -1,14 +1,14 @@
-import { answering } from "../support/async";
-import { defined } from "../../src/defined";
 import { describe, expect, test } from "bun:test";
 
 import { TrackedD1 } from "../../src/db";
+import { defined } from "../../src/defined";
 import { CodexResponsesProvider, parseCodexSseStream } from "../../src/llm/codex-provider";
 import { OpenAIResponsesProvider } from "../../src/llm/openai-provider";
 import { ProxyConnectError, ResponseEofError } from "../../src/llm/socks5-fetch";
 import { resolveModelRoute } from "../../src/pricing";
 import { loadPolicy } from "../../src/quotas/policy";
 import { isNonEmpty } from "../../src/text";
+import { answering } from "../support/async";
 import { SqliteD1Shim } from "../support/d1";
 import { makeTestEnv } from "../support/env";
 
@@ -76,7 +76,7 @@ describe("CodexResponsesProvider", () => {
           expiresAt: Date.now() + 3_600_000,
         })),
         fetchImpl: answering((_url, init) => {
-          sentBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+          sentBody = JSON.parse(init?.body as string) as Record<string, unknown>;
           sentHeaders = (init?.headers ?? {}) as Record<string, string>;
           return new Response(
             makeSseStream([
@@ -187,16 +187,17 @@ describe("CodexResponsesProvider", () => {
         })),
         fetchImpl: answering((_url, init) => {
           keys.push(new Headers(init?.headers).get("Idempotency-Key"));
-          const line = !isNonEmpty(event)
-            ? ": keepalive\n"
-            : `data: ${JSON.stringify({ type: event })}\n`;
+          const line = isNonEmpty(event)
+            ? `data: ${JSON.stringify({ type: event })}\n`
+            : ": keepalive\n";
           return new Response(
             makeSseStream([keys.length === 1 ? line : 'data: {"type":"response.completed"}\n']),
           );
         }),
       });
+      const { buckets } = await loadPolicy(db);
       const result = await provider.runRound({
-        ...resolveModelRoute((await loadPolicy(db)).buckets.low),
+        ...resolveModelRoute(buckets.low),
         instructions: "",
         input: [],
         tools: [],
