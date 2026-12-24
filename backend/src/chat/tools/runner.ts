@@ -41,6 +41,18 @@ export class AgentToolRunner {
     this.ctx = ctx;
   }
 
+  private run(name: string, args: ToolArgs, limit: number): Promise<ToolResult> | ToolResult {
+    const handler = findToolHandler(name);
+    // Tools that size their output see the budget this call really has, not the per-call maximum.
+    if (handler !== undefined) {
+      return handler({ ...this.ctx, maxToolOutputChars: limit }, args);
+    }
+    return {
+      output: JSON.stringify({ error: `Unknown tool: ${name}` }),
+      step: { kind: "note", note: `Неизвестный инструмент ${name}`, state: "error" },
+    };
+  }
+
   get isOutputBudgetExhausted(): boolean {
     return this.totalOutputChars >= this.ctx.maxTotalToolOutputChars;
   }
@@ -86,17 +98,5 @@ export class AgentToolRunner {
     const result = await this.run(name, args, limit);
     this.cache.set(cacheKey, result);
     return { ...result, output: capped(result.output), fromCache: false };
-  }
-
-  private run(name: string, args: ToolArgs, limit: number): Promise<ToolResult> | ToolResult {
-    const handler = findToolHandler(name);
-    // Tools that size their output see the budget this call really has, not the per-call maximum.
-    if (handler !== undefined) {
-      return handler({ ...this.ctx, maxToolOutputChars: limit }, args);
-    }
-    return {
-      output: JSON.stringify({ error: `Unknown tool: ${name}` }),
-      step: { kind: "note", note: `Неизвестный инструмент ${name}`, state: "error" },
-    };
   }
 }

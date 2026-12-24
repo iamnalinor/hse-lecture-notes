@@ -38,51 +38,6 @@ export class SseEventAccumulator {
 
   constructor(private readonly options: SseEventOptions) {}
 
-  /** Stops reading: the response is over its size limit or malformed. */
-  truncate(violation?: string): void {
-    if (isNonEmpty(violation)) {
-      this.violations.push(violation);
-    }
-    this.truncated = true;
-    this.options.onTruncateAbort?.();
-  }
-
-  /** Handles the payload of one `data:` line. */
-  process(raw: string): void {
-    if (this.terminal || this.truncated || !isNonEmpty(raw.trim()) || raw.trim() === "[DONE]") {
-      return;
-    }
-    const evt = this.parseEvent(raw);
-    if (evt === null) {
-      return;
-    }
-    const type = typeof evt.type === "string" ? evt.type : "";
-    if (type === "error" || type.startsWith("response.")) {
-      this.sawEvent = true;
-    }
-    const index = typeof evt.output_index === "number" ? evt.output_index : undefined;
-    const item = object(evt.item);
-    if (type === "response.output_item.added" && item !== null) {
-      if (index !== undefined) {
-        this.items.set(index, item);
-      }
-    } else if (
-      index !== undefined &&
-      type === "response.function_call_arguments.delta" &&
-      typeof evt.delta === "string"
-    ) {
-      this.onArgumentsDelta(index, evt.delta);
-    } else if (type === "response.output_text.delta" && typeof evt.delta === "string") {
-      this.onTextDelta(evt, index, evt.delta);
-    } else if (type === "response.output_item.done" && item !== null) {
-      this.doneItems.push(item);
-    } else if (
-      ["response.completed", "response.incomplete", "response.failed", "error"].includes(type)
-    ) {
-      this.onTerminal(evt, type);
-    }
-  }
-
   /** Counts a text delta against the response limit and forwards what fits. */
   private emit(text: string): void {
     if (this.truncated) {
@@ -168,5 +123,50 @@ export class SseEventAccumulator {
 
     this.status = "failed";
     this.completed = false;
+  }
+
+  /** Stops reading: the response is over its size limit or malformed. */
+  truncate(violation?: string): void {
+    if (isNonEmpty(violation)) {
+      this.violations.push(violation);
+    }
+    this.truncated = true;
+    this.options.onTruncateAbort?.();
+  }
+
+  /** Handles the payload of one `data:` line. */
+  process(raw: string): void {
+    if (this.terminal || this.truncated || !isNonEmpty(raw.trim()) || raw.trim() === "[DONE]") {
+      return;
+    }
+    const evt = this.parseEvent(raw);
+    if (evt === null) {
+      return;
+    }
+    const type = typeof evt.type === "string" ? evt.type : "";
+    if (type === "error" || type.startsWith("response.")) {
+      this.sawEvent = true;
+    }
+    const index = typeof evt.output_index === "number" ? evt.output_index : undefined;
+    const item = object(evt.item);
+    if (type === "response.output_item.added" && item !== null) {
+      if (index !== undefined) {
+        this.items.set(index, item);
+      }
+    } else if (
+      index !== undefined &&
+      type === "response.function_call_arguments.delta" &&
+      typeof evt.delta === "string"
+    ) {
+      this.onArgumentsDelta(index, evt.delta);
+    } else if (type === "response.output_text.delta" && typeof evt.delta === "string") {
+      this.onTextDelta(evt, index, evt.delta);
+    } else if (type === "response.output_item.done" && item !== null) {
+      this.doneItems.push(item);
+    } else if (
+      ["response.completed", "response.incomplete", "response.failed", "error"].includes(type)
+    ) {
+      this.onTerminal(evt, type);
+    }
   }
 }

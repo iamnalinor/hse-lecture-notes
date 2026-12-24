@@ -121,4 +121,4 @@ test("validates a browser quote across a rendered reference and the next section
   expect(await isValidCourseQuote(db, "algebra", "polynomials", quote)).toBe(true);
   expect(await isValidCourseQuote(db, "algebra", "other", quote)).toBe(false);
 });
-/* eslint-enable unicorn/no-incorrect-template-string-interpolation */
+/* eslint-enable unicorn/no-incorrect-template-string-interpolation -- end of the LaTeX fixtures */

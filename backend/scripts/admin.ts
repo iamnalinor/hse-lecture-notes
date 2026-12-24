@@ -91,7 +91,6 @@ function getFlag(args: string[], name: string): string | undefined {
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const cmd = args[0];
-  const isRemote = args.includes("--remote");
 
   if (cmd === "--help" || cmd === "-h" || !isNonEmpty(cmd)) {
     console.log(`Commands:
@@ -110,12 +109,13 @@ async function main(): Promise<void> {
     return;
   }
 
-  const now = Date.now();
-
+  const isRemote = args.includes("--remote");
   if (cmd === "init-db") {
     initializeDatabase(isRemote);
     return;
   }
+
+  const now = Date.now();
 
   if (cmd === "set-codex-token") {
     const encryptionKey = process.env.CODEX_CREDENTIALS_ENCRYPTION_KEY;

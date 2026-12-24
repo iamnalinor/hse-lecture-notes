@@ -197,7 +197,8 @@ test("the query is the question, with the quote in front when the question is sh
   const long = "Объясни, пожалуйста, подробно, откуда берется эта формула и как ее доказать";
   expect(autoSearchQuery(long, quote)).toBe(long);
   const endless = "я".repeat(500);
-  expect(codePoints(defined(autoSearchQuery(endless, null)))).toHaveLength(300);
+  const cut = defined(autoSearchQuery(endless, null));
+  expect(codePoints(cut)).toHaveLength(300);
   // A long quote is cut, not the question after it.
   const wide = { label: "Пример", tex: "x".repeat(400) };
   const query = autoSearchQuery("а почему так?", wide);
