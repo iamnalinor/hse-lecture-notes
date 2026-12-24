@@ -28,7 +28,7 @@ type Props = {
   readonly today: string;
 };
 
-const RESOURCE = `group relative flex items-start justify-between gap-2 overflow-hidden rounded-xl border border-rule bg-card px-4 py-3.5 text-ink no-underline transition-colors hover:bg-wash/50 @min-[40rem]:gap-4 @min-[40rem]:px-5.5 @min-[40rem]:py-4.5 ${RESOURCE_TILE}`;
+const RESOURCE = `group relative flex items-start justify-between gap-2 overflow-hidden rounded-xl border border-rule bg-card px-4 py-3.5 text-ink no-underline transition-colors hover:bg-wash/50 @min-[60rem]:gap-4 @min-[60rem]:px-5.5 @min-[44rem]:py-4.5 ${RESOURCE_TILE}`;
 
 type ResourceProps = {
   readonly children: ReactNode;
@@ -39,11 +39,11 @@ type ResourceProps = {
 const ResourceBody = ({ children, title, tone }: ResourceProps) => (
   <>
     <TileScene tone={tone} />
-    <span className="relative min-w-0 @min-[40rem]:max-w-[58%]">
-      <span className="block text-body/tight font-bold @min-[40rem]:text-title3/tight">
+    <span className="relative min-w-0 @min-[60rem]:max-w-[58%]">
+      <span className="block text-body/tight font-bold @min-[60rem]:text-title3/tight">
         {title}
       </span>
-      <span className="mt-1 hidden text-footnote text-pretty text-muted @min-[40rem]:block">
+      <span className="mt-1 hidden text-footnote text-pretty text-muted @min-[44rem]:block">
         {children}
       </span>
     </span>

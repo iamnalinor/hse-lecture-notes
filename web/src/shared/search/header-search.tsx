@@ -261,7 +261,7 @@ const SearchBox = ({ initialSearch, isReady }: BoxProps) => {
 
   return (
     <div
-      className="min-w-0 flex-1 md:flex-none lg:relative"
+      className="min-w-0 flex-1 md:flex-initial lg:relative"
       {...boxHandlers(close, () => {
         dismiss(isPhone);
       })}

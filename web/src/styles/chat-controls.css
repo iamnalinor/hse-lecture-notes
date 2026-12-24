@@ -113,7 +113,8 @@
   height: 100%;
   color: inherit;
 }
-@media (width < 768px) {
+/* Phones go to ejudge from the course page; the Better Judge tile on the home page hides at the same width. */
+@container (width < 48rem) {
   .ai-head-btn[data-contests-link] {
     display: none;
   }

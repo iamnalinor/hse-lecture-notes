@@ -15,7 +15,7 @@ import { ThemeToggle } from "./theme-toggle.tsx";
 import { useHeaderMode, useIsHeld } from "./use-header-mode.ts";
 
 const NOTES_ROW =
-  "relative mx-auto flex min-h-13 max-w-page items-center gap-x-1.5 px-3 py-2 sm:min-h-15 sm:gap-x-4 sm:px-8 md:gap-x-6";
+  "relative mx-auto flex min-h-13 max-w-page items-center gap-x-3 px-3 py-2 sm:min-h-15 sm:gap-x-4 sm:px-8 md:gap-x-6";
 const CONTESTS_ROW =
   "relative grid min-h-13 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2 sm:min-h-15 sm:gap-x-4 sm:px-6 @3xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] @5xl:gap-x-6";
 
@@ -96,7 +96,7 @@ const HeaderRight = ({ isContests }: { readonly isContests: boolean }) => (
     className={
       isContests
         ? "flex items-center gap-x-3 justify-self-end @3xl:col-start-3 @3xl:row-start-1 @5xl:gap-x-5"
-        : "ml-auto flex min-w-0 flex-1 items-center justify-end gap-2 max-[21rem]:flex-none md:flex-none"
+        : "ml-auto flex min-w-0 flex-1 items-center justify-end gap-2 max-[21rem]:flex-none md:flex-initial"
     }
     data-header-right=""
   >
@@ -106,7 +106,7 @@ const HeaderRight = ({ isContests }: { readonly isContests: boolean }) => (
         <div className="contents" ref={headerSlotRef("account")} />
       ) : (
         <div
-          className="flex min-w-0 flex-1 items-center justify-end gap-2 max-[21rem]:flex-none md:flex-none"
+          className="flex min-w-0 flex-1 items-center justify-end gap-2 max-[21rem]:flex-none md:flex-initial"
           data-morph="tools"
         >
           <HeaderSearch />
@@ -139,7 +139,10 @@ export const TopBar = ({ children }: { readonly children?: ReactNode }) => {
       {children}
       {isContests && <div className="contents" ref={headerSlotRef("banner")} />}
       <div className={isContests ? CONTESTS_ROW : NOTES_ROW} data-top-bar-row="">
-        <div className="flex min-w-0 items-center gap-2" data-header-left="">
+        <div
+          className={`flex items-center gap-2 ${isContests ? "min-w-0" : "shrink-0"}`}
+          data-header-left=""
+        >
           <SiteLink isCompact={isContests} />
           {isContests && (
             <>
