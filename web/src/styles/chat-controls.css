@@ -40,7 +40,9 @@
 }
 /* Both TOC layouts are in the first HTML. Choose by available reading width
    before scripts run, including when a docked chat narrows the reader. */
-#content {
+/* `[data-reader]` is the shell's skeleton, which is not the content yet. */
+#content,
+[data-reader] {
   container: reader / inline-size;
 }
 @container reader (width < 1100px) {

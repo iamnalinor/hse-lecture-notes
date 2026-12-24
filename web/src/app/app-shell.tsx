@@ -1,7 +1,8 @@
 import { type ReactNode, Suspense, useLayoutEffect, useState } from "react";
 import { Outlet, ScrollRestoration, useLocation, useNavigation } from "react-router";
 
-import { isContestsPath, isDocumentPath, paths } from "#web/domain/paths.ts";
+import { isContestsPath, paths } from "#web/domain/paths.ts";
+import { skeletonKind } from "#web/domain/skeleton-kind.ts";
 import { CaptchaHost } from "#web/shared/captcha/captcha-host.tsx";
 import { BackBar } from "#web/shared/layout/back-bar.tsx";
 import { SiteFooter } from "#web/shared/layout/site-footer.tsx";
@@ -9,17 +10,18 @@ import { TopBar } from "#web/shared/layout/top-bar.tsx";
 import { UpdateBanner } from "#web/shared/offline/update-banner.tsx";
 import { useUpdateOnNavigation } from "#web/shared/offline/update-on-navigation.ts";
 import { usePageHead } from "#web/shared/ui/canonical-url.ts";
-import { DocSkeleton, PageSkeleton } from "#web/shared/ui/page-skeleton.tsx";
+import { PageSkeleton } from "#web/shared/ui/page-skeleton.tsx";
 
 import { ContestLoading } from "./contest-loading.tsx";
 import { LazyChat } from "./lazy-chat.tsx";
 import { SCROLL_POSITIONS_KEY } from "./scroll-restoration.ts";
 
 const Skeleton = ({ pathname }: { readonly pathname: string }) => {
-  if (isContestsPath(pathname)) {
-    return <ContestLoading pathname={pathname} />;
-  }
-  return isDocumentPath(pathname) ? <DocSkeleton /> : <PageSkeleton />;
+  return isContestsPath(pathname) ? (
+    <ContestLoading pathname={pathname} />
+  ) : (
+    <PageSkeleton kind={skeletonKind(pathname)} />
+  );
 };
 
 /** Painted if the entry route (its code and data) is not ready within `MAX_WAIT_MS` (`mount.ts`): the header works meanwhile. */
@@ -35,7 +37,7 @@ export const ShellFallback = () => {
           <Skeleton pathname={pathname} />
         </ContentFrame>
       ) : (
-        <main className="min-h-dvh flex-1">
+        <main className="min-h-dvh flex-1" data-reader="">
           <Skeleton pathname={pathname} />
         </main>
       )}

@@ -8,6 +8,7 @@ import { paths } from "#web/domain/paths.ts";
 
 import { BUTTON_SECONDARY } from "./button.ts";
 import { DocumentByline } from "./document-byline.tsx";
+import { DOC_ASIDE, DOC_GRID, PAGE_FRAME } from "./page-layout.ts";
 import { PdfLink } from "./pdf-link.tsx";
 
 type Props = {
@@ -84,18 +85,8 @@ export const DocPage = ({
   parentTo,
   pdfDoc,
 }: Props) => (
-  <div
-    className={
-      aside === undefined
-        ? "mx-auto max-w-page px-4 sm:px-8"
-        : "ai-grid mx-auto grid max-w-page justify-center gap-14 px-4 min-[1100px]:grid-cols-[minmax(230px,1fr)_minmax(0,860px)] sm:px-8"
-    }
-  >
-    {aside !== undefined && (
-      <div className="ai-toc sticky top-6 hidden max-h-[calc(100vh-3rem)] self-start overflow-y-auto pt-14 min-[1100px]:block">
-        {aside}
-      </div>
-    )}
+  <div className={aside === undefined ? PAGE_FRAME : DOC_GRID}>
+    {aside !== undefined && <div className={DOC_ASIDE}>{aside}</div>}
     <div className="min-w-0 pb-20">
       <header>
         <nav aria-label="Навигация" className="flex items-center pt-6 lg:pt-12">

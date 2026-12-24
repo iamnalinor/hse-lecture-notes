@@ -4,18 +4,34 @@ const bar = "rounded-md bg-wash motion-safe:animate-pulse";
 const columns =
   "grid grid-cols-[48px_minmax(0,1fr)_auto] md:grid-cols-[56px_minmax(0,1fr)_300px_88px_148px] lg:grid-cols-[72px_minmax(0,1fr)_336px_108px_148px]";
 
+/** The boxes of Better Judge's login form: a heading, two labelled fields, the button and the note. */
 const LoginSkeleton = () => (
   <div
     aria-busy="true"
     aria-label="Загрузка формы входа"
-    className="m-auto w-full max-w-[412px] space-y-5 px-4"
+    className="flex w-full flex-1 items-center px-4 pt-8 pb-24 sm:px-6 sm:pb-32"
     data-contest-entry-login=""
     role="status"
   >
-    <div className={`h-8 w-40 ${bar}`} />
-    <div className={`h-11 ${bar}`} />
-    <div className={`h-11 ${bar}`} />
-    <div className={`h-11 ${bar}`} />
+    <div className="mx-auto flex w-full max-w-[380px] flex-col gap-5">
+      <div className={`mb-3 h-8.5 w-40 ${bar}`} />
+      {["w-14", "w-16"].map((width) => (
+        <div className="flex flex-col gap-1.5" key={width}>
+          <div className="flex h-4.5 items-center">
+            <div className={`h-3 ${width} ${bar}`} />
+          </div>
+          <div className={`h-11.5 ${bar}`} />
+        </div>
+      ))}
+      <div className={`mt-1 h-11.5 ${bar}`} />
+      <div className="mt-1 text-subhead">
+        {["w-full", "w-[94%]", "w-2/5"].map((width) => (
+          <div className="flex h-lh items-center" key={width}>
+            <div className={`h-3 ${width} ${bar}`} />
+          </div>
+        ))}
+      </div>
+    </div>
   </div>
 );
 
