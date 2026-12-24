@@ -147,7 +147,7 @@ $\langle g \rangle$ называется *циклической подгруп�
 
 - $(\Z, +) = \langle 1 \rangle$: каждое целое число — это $n \cdot 1$; и $\langle -1 \rangle = \Z$ тоже — порождающий не единствен.
 - $(\Z_n, +) = \langle \bar 1 \rangle$: $\bar k = k \cdot \bar 1$.
-- При $n \ge 2$ корни $n$-й степени из единицы с умножением: $\varepsilon_k = \varepsilon_1^k$ по формуле Муавра (теорема [-@thm:lec11:moivre]), поэтому это $\langle \varepsilon_1 \rangle$. Это подгруппа $\mathbb{C} \setminus \{0\}$.
+- При $n \ge 2$ корни $n$-й степени из единицы с умножением: $\varepsilon_k = \varepsilon_1^k$ по формуле Муавра (теорема [-@thm:lec11:moivre]), поэтому это $\langle \varepsilon_1 \rangle$. Это подгруппа $\mathbb{C} \setminus \{0\}$; её обозначают $\mathcal{U}_n$.
 - $\{1, -1\} = \langle -1 \rangle$ с умножением, $\{1, i, -1, -i\} = \langle i \rangle$, $A_3 = \langle (1\,2\,3) \rangle$.
 
 ::: {.proposition #prop:lec17:cyclic-abelian title="циклические группы абелевы"}
