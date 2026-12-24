@@ -9,11 +9,14 @@ import { paths } from "#web/domain/paths.ts";
 import { isHighlighted, prepGoal, prepName, prepWhen, upcomingPreps } from "#web/domain/preps.ts";
 import { ArrowUpRightIcon } from "#web/shared/ui/icons.tsx";
 
+import type { Look } from "./look-switch.tsx";
+
 import { HomeFormula } from "./home-formula.tsx";
 
 type Props = {
   readonly course: CourseInfo;
   readonly lectures: readonly LectureEntry[];
+  readonly look: Look;
   readonly preps: readonly PrepEntry[];
   readonly today: string;
 };
@@ -31,16 +34,21 @@ The whole card links to the course: the title link is stretched over it. The car
 rows of the section's grid (subgrid), so the rule under the title, the lecture tile and the test
 tile line up across the cards of a row instead of floating with the title's length.
 */
-export const CourseCard = ({ course, lectures, preps, today }: Props) => {
+export const CourseCard = ({ course, lectures, look, preps, today }: Props) => {
   const last = latestLecture(lectures, today);
   const next = upcomingPreps(preps, today)[0];
   const isAccent = next !== undefined && isHighlighted(next, today);
   return (
-    <article className="group relative row-span-3 grid cursor-pointer grid-rows-subgrid gap-0 overflow-hidden rounded-xl border border-rule bg-card transition-colors hover:bg-wash/50 has-[[data-tile]:hover]:bg-card has-[h3_a:focus-visible]:ring-2 has-[h3_a:focus-visible]:ring-brand">
+    <article
+      className="group relative row-span-3 grid cursor-pointer grid-rows-subgrid gap-0 overflow-hidden rounded-xl border border-rule bg-card transition-colors hover:bg-wash/50 has-[[data-tile]:hover]:bg-card has-[h3_a:focus-visible]:ring-2 has-[h3_a:focus-visible]:ring-brand"
+      data-look={look}
+      data-tone={course.id}
+    >
       <div className="flex flex-col border-b border-rule px-4.5 pt-4 pb-3.5 sm:min-h-32.5 sm:px-5.5 sm:pt-5.5 sm:pb-4.5">
         <span
           aria-hidden="true"
           className="absolute top-3.5 right-4.5 text-title3 text-faint sm:top-4.5 sm:right-5 sm:text-title2"
+          data-symbol=""
         >
           <HomeFormula name={course.id} />
         </span>

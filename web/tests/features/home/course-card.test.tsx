@@ -17,6 +17,7 @@ describe("CourseCard", () => {
       <CourseCard
         course={calculus}
         lectures={[]}
+        look="plain"
         preps={[
           {
             activeUntil: "2026-12-30",
@@ -50,7 +51,13 @@ describe("CourseCard", () => {
       title: "",
     };
     const { unmount } = renderWithApp(
-      <CourseCard course={calculus} lectures={[]} preps={[colloq]} today="2026-10-26" />,
+      <CourseCard
+        course={calculus}
+        lectures={[]}
+        look="plain"
+        preps={[colloq]}
+        today="2026-10-26"
+      />,
       { route: "/" },
     );
     const neutral = screen.getByRole("link", { name: /Подготовка к коллоквиуму 1/u });
@@ -58,7 +65,13 @@ describe("CourseCard", () => {
     expect(neutral).not.toHaveClass("bg-org-fill");
     unmount();
     renderWithApp(
-      <CourseCard course={calculus} lectures={[]} preps={[colloq]} today="2026-12-10" />,
+      <CourseCard
+        course={calculus}
+        lectures={[]}
+        look="plain"
+        preps={[colloq]}
+        today="2026-12-10"
+      />,
       { route: "/" },
     );
     expect(screen.getByRole("link", { name: /Подготовка к коллоквиуму 1/u })).toHaveClass(
