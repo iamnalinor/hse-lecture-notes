@@ -71,10 +71,19 @@ describe("curriculum shaping", () => {
     expect(groupByCategory(SAMPLE).map((group) => group.category.id)).toEqual(["math", "prog"]);
   });
 
-  it("orders a category like a Gantt chart: start, end, hours, name", () => {
+  it("orders a category like a Gantt chart: start, then end", () => {
     const rows = groupByCategory(SAMPLE).flatMap((group) => group.rows.map((row) => row.id));
     // prog: intro-se (modules 1–2), nis (1–3), gap (1–4), cpp (3–4)
     expect(rows).toEqual(["algebra", "intro-se", "nis", "gap", "cpp"]);
+  });
+
+  it("keeps the order of the plan for courses with the same span", () => {
+    const algebra = SAMPLE.disciplines.filter((row) => row.id === "algebra");
+    const disciplines = ["algebra", "calculus", "discrete"].flatMap((id) =>
+      algebra.map((row) => ({ ...row, id, name: id === "calculus" ? "Я" : "А" })),
+    );
+    const rows = groupByCategory({ ...SAMPLE, disciplines }).flatMap((group) => group.rows);
+    expect(rows.map((row) => row.id)).toEqual(["algebra", "calculus", "discrete"]);
   });
 
   it("knows the current module only inside a known span", () => {

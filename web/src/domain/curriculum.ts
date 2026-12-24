@@ -58,16 +58,11 @@ export type CategoryGroup = { readonly category: Category; readonly rows: readon
 
 const firstModule = (row: Discipline): number => row.hours.findIndex((hours) => hours > 0);
 const lastModule = (row: Discipline): number => row.hours.findLastIndex((hours) => hours > 0);
-const totalHours = (row: Discipline): number => row.hours.reduce((sum, hours) => sum + hours, 0);
 
-/** Gantt order inside a category: earlier start, then earlier end, then more hours, then name. */
+/** Gantt order inside a category: earlier start, then earlier end; equal spans keep the order of the plan's file. */
 const bySpan = (a: Discipline, b: Discipline): number => {
-  const keys = [
-    firstModule(a) - firstModule(b),
-    lastModule(a) - lastModule(b),
-    totalHours(b) - totalHours(a),
-  ];
-  return keys.find((key) => key !== 0) ?? a.name.localeCompare(b.name, "ru");
+  const start = firstModule(a) - firstModule(b);
+  return start === 0 ? lastModule(a) - lastModule(b) : start;
 };
 
 /** Disciplines by category (in the order of the categories), each sorted by its time span; an empty category is dropped. */

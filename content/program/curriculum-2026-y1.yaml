@@ -44,6 +44,7 @@ module_spans:
 breaks:
   - { from: "2027-05-02", to: "2027-05-08" }
 
+# Порядок строк важен: дисциплины с одинаковыми модулями сайт показывает в том же порядке.
 disciplines:
   - { id: algebra, name: Алгебра, short: Алгебра, category: math, credits: 8, hours: [28, 28, 44, 44], attestations: [2, 4], lectures: [8, 7, 10, 0] }
   - { id: calculus, name: Математический анализ, short: Матан, category: math, credits: 8, hours: [28, 28, 40, 40], attestations: [2, 4], lectures: [8, 7, 10, 0] }
