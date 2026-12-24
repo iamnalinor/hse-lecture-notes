@@ -376,6 +376,9 @@ active_until: 2026-12-30
 ::: {.definition ref="def:lec01:matrix"}
 :::
 
+::: {.theorem ref="thm:lec01:assoc"}
+:::
+
 ::: {.remark #rem:exam1:proof-matrices title="доказательство"}
 Шаг 1. По определению [-@def:lec01:matrix].
 :::

@@ -127,7 +127,7 @@ def test_html_blocks_and_refs(demo: Path):
     assert 'id="reg-thm:lec01:assoc"' in prep and 'data-number="1.3"' in prep
     assert 'id="reg-thm:lec01:assoc-2"' in prep
     assert 'href="../01_sep03_matrices/#prob:lec01:product"' in prep
-    assert 'href="#prob:kr1:square"' in prep and "«Умножение матриц»" in prep
+    assert 'href="#prob:kr1:square"' in prep and "«1. Умножение матриц»" in " ".join(prep.split())
     assert 'class="nb-answer"' not in prep and "<em>Ответ:</em>" in prep
     pmeta = json.loads((site / "algebra" / "kr1" / "meta.json").read_text(encoding="utf-8"))
     assert pmeta["kind"] == "prep" and pmeta["lecture"] == 0
