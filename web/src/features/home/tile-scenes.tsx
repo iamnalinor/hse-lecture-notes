@@ -155,7 +155,7 @@ const SCENES: Readonly<Record<ResourceTone, ReactNode>> = {
 export const TileScene = ({ tone }: { readonly tone: ResourceTone }) => (
   <svg
     aria-hidden="true"
-    className="pointer-events-none absolute right-10 bottom-0 h-25.5 w-36"
+    className="pointer-events-none absolute right-10 bottom-0 hidden h-25.5 w-36 @min-[40rem]:block"
     data-scene=""
     viewBox="0 0 176 124"
   >

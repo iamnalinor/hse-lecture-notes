@@ -13,7 +13,9 @@ import {
   HOME_COURSES,
   HOME_INTRO,
   HOME_SHEET,
+  JUDGE_TILE,
   PAGE_FRAME,
+  RESOURCE_TILE,
   RESOURCE_TILES,
 } from "./page-layout.ts";
 
@@ -89,9 +91,9 @@ const Home = () => (
         ))}
       </div>
       <div className={RESOURCE_TILES}>
-        {["a", "b", "c"].map((tile) => (
-          <Bar className="h-31 rounded-xl" key={tile} />
-        ))}
+        <Bar className={`rounded-xl ${RESOURCE_TILE}`} />
+        <Bar className={`rounded-xl ${RESOURCE_TILE}`} />
+        <Bar className={`rounded-xl ${RESOURCE_TILE} ${JUDGE_TILE}`} />
       </div>
     </div>
   </Frame>

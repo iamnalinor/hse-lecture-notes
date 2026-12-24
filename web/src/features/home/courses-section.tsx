@@ -10,7 +10,13 @@ import { paths } from "#web/domain/paths.ts";
 import { PUD_TITLE } from "#web/domain/pud.ts";
 import { ContestEntryLink } from "#web/shared/layout/contest-entry-link.tsx";
 import { ArrowUpRightIcon } from "#web/shared/ui/icons.tsx";
-import { COURSE_CARDS, HOME_COURSES, RESOURCE_TILES } from "#web/shared/ui/page-layout.ts";
+import {
+  COURSE_CARDS,
+  HOME_COURSES,
+  JUDGE_TILE,
+  RESOURCE_TILE,
+  RESOURCE_TILES,
+} from "#web/shared/ui/page-layout.ts";
 
 import { CourseCard } from "./course-card.tsx";
 import { SectionTitle } from "./section-title.tsx";
@@ -22,8 +28,7 @@ type Props = {
   readonly today: string;
 };
 
-const RESOURCE =
-  "group relative flex items-start justify-between gap-4 overflow-hidden rounded-xl border border-rule bg-card px-4.5 py-4 text-ink no-underline transition-colors hover:bg-wash/50 min-h-31 sm:px-5.5 sm:py-4.5";
+const RESOURCE = `group relative flex items-start justify-between gap-2 overflow-hidden rounded-xl border border-rule bg-card px-4 py-3.5 text-ink no-underline transition-colors hover:bg-wash/50 @min-[40rem]:gap-4 @min-[40rem]:px-5.5 @min-[40rem]:py-4.5 ${RESOURCE_TILE}`;
 
 type ResourceProps = {
   readonly children: ReactNode;
@@ -34,9 +39,13 @@ type ResourceProps = {
 const ResourceBody = ({ children, title, tone }: ResourceProps) => (
   <>
     <TileScene tone={tone} />
-    <span className="relative max-w-[52%] min-w-0 sm:max-w-[58%]">
-      <span className="block text-title3/tight font-bold">{title}</span>
-      <span className="mt-1 block text-footnote text-pretty text-muted">{children}</span>
+    <span className="relative min-w-0 @min-[40rem]:max-w-[58%]">
+      <span className="block text-body/tight font-bold @min-[40rem]:text-title3/tight">
+        {title}
+      </span>
+      <span className="mt-1 hidden text-footnote text-pretty text-muted @min-[40rem]:block">
+        {children}
+      </span>
     </span>
     <span className="relative shrink-0 text-faint transition-colors group-hover:text-ink">
       <ArrowUpRightIcon size={18} />
@@ -73,7 +82,7 @@ export const CoursesSection = ({ lectures, preps, today }: Props) => (
       <ResourceLink title={PUD_TITLE} to={paths.pudList()} tone="pud">
         Формулы оценок, контрольные и экзамены, содержание курсов
       </ResourceLink>
-      <ContestEntryLink className={RESOURCE} data-tone="judge">
+      <ContestEntryLink className={`${RESOURCE} ${JUDGE_TILE}`} data-tone="judge">
         <ResourceBody title="Better Judge" tone="judge">
           Редизайн ejudge для АиАЯ со встроенным редактором кода
         </ResourceBody>
