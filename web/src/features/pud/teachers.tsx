@@ -26,7 +26,7 @@ const Photo = ({ isLecturer, teacher }: Props) => {
       {teacher.photo !== undefined && !isBroken && (
         <img
           alt=""
-          className="absolute inset-0 size-full object-cover"
+          className="absolute inset-0 size-full object-cover transition-transform duration-300 ease-out group-hover/teacher:scale-108"
           loading="lazy"
           onError={() => {
             setIsBroken(true);
@@ -47,7 +47,9 @@ const Teacher = ({ isLecturer, teacher }: Props) => {
       <Photo isLecturer={isLecturer} teacher={teacher} />
       <span className="min-w-0 wrap-anywhere">
         <span className="block font-semibold">{surname}</span>
-        <span className="block text-muted">{names.join(" ")}</span>
+        <span className="block text-muted transition-colors duration-300 ease-out group-hover/teacher:text-def">
+          {names.join(" ")}
+        </span>
         {isLecturer && <span className="block text-footnote font-semibold">лектор</span>}
       </span>
     </>
@@ -56,7 +58,7 @@ const Teacher = ({ isLecturer, teacher }: Props) => {
     <div className={ROW}>{content}</div>
   ) : (
     <a
-      className={`${ROW} rounded-md text-ink transition-colors hover:text-def`}
+      className={`${ROW} group/teacher rounded-md text-ink transition-colors duration-300 ease-out hover:text-def`}
       href={teacher.url}
       rel="noreferrer"
       target="_blank"
