@@ -184,20 +184,31 @@ export async function findVectorizedBlocksByIds(
   return verified.results;
 }
 
-/** The problems of the documents the given blocks come from, in the order of the notes. */
-export async function listProblemsOfDocuments(
+/**
+ * The problems of the documents the given blocks come from: those of the same sections first, then
+ * the rest, both in the order of the notes.
+ */
+export async function listProblemsNearBlocks(
   db: TrackedD1,
-  blocks: ReadonlyArray<Pick<SearchBlockRow, "course" | "doc_id">>,
+  blockIds: readonly string[],
 ): Promise<SearchBlockRow[]> {
-  const documents = blocks.map(() => "(course = ? AND doc_id = ?)").join(" OR ");
+  // CROSS JOIN keeps the few documents outer: blocks are looked up by index, never scanned.
   const problems = await db.all<SearchBlockRow>(
     db
       .prepare(
-        `SELECT ${SEARCH_COLUMNS} FROM course_blocks
-         WHERE block_kind = 'problem' AND (${documents})
-         ORDER BY course, doc_id, block_order`,
+        `WITH matched AS MATERIALIZED (
+           SELECT course, doc_kind, doc_id, section_id FROM course_blocks
+           WHERE id IN (${blockIds.map(() => "?").join(", ")})
+         ), documents AS MATERIALIZED (
+           SELECT DISTINCT course AS c, doc_kind AS k, doc_id AS d FROM matched
+         )
+         SELECT ${SEARCH_COLUMNS}
+         FROM documents CROSS JOIN course_blocks ON course = c AND doc_id = d AND doc_kind = k
+         WHERE block_kind = 'problem'
+         ORDER BY ((course, doc_id, section_id) IN (SELECT course, doc_id, section_id FROM matched)) IS TRUE DESC,
+           block_order`,
       )
-      .bind(...blocks.flatMap((block) => [block.course, block.doc_id])),
+      .bind(...blockIds),
   );
   return problems.results;
 }
@@ -292,7 +303,7 @@ export function findBlockTextForQuote(
   );
 }
 
-/** Bounded block read (LIMIT 30) of a document, optionally limited to some sections. */
+/** Bounded block read (`MAX_DOCUMENT_BLOCKS`) of a document, optionally limited to some sections. */
 export async function listDocumentBlocks(
   db: TrackedD1,
   course: string,

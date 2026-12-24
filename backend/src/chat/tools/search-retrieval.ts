@@ -1,6 +1,6 @@
 import {
   findVectorizedBlocksByIds,
-  listProblemsOfDocuments,
+  listProblemsNearBlocks,
   listPreparationPages,
   prepareFtsSearch,
   type BlockScope,
@@ -21,7 +21,7 @@ const MERGED_LIMIT = 8;
  * top three (30.11.2026). At most this many come; the reading guides of a lecture never do.
  */
 const MAX_SECTIONS = 2;
-/** Lectures whose problems top up a poor full-text result, see `searchProblemsByTheory`. */
+/** Documents whose problems top up a poor full-text result, see `searchProblemsByTheory`. */
 const MAX_PROBLEM_DOCUMENTS = 3;
 const SERVICE_SECTIONS = new Set(searchPolicy.serviceSections);
 /** Kinds the exporter gives no vectors: a semantic query for them would only spend the quota. */
@@ -44,6 +44,7 @@ export async function searchFts(
       rows.push(...(await search(buildFtsMatchQuery(query, "OR"))));
     }
   } catch {
+    ctx.signal?.throwIfAborted();
     // Malformed FTS query fallback: continue cleanly
   }
   return rows;
@@ -105,6 +106,7 @@ export async function searchVectors(
       }
     }
   } catch {
+    ctx.signal?.throwIfAborted();
     // Automatic fallback to FTS5 if Vectorize or Workers AI quota is exhausted
   }
   return rows;
@@ -112,31 +114,46 @@ export async function searchVectors(
 
 /**
 Problems have no vectors, and a topic («комбинаторика») is often missing from their text. When
-full-text search leaves room, the same query over blocks of every kind names the lectures, and their
-problems fill the rest: one from each lecture in turn, in the order of the notes.
+full-text search leaves room, the same query over blocks of every kind names the documents, and their
+problems fill the rest: one from each document in turn, those of the matching sections first.
 */
 export async function searchProblemsByTheory(
   ctx: ToolExecutionContext,
   query: string,
   scope: BlockScope,
   ftsRows: SearchBlockRow[],
-): Promise<SearchBlockRow[]> {
+): Promise<{ rows: SearchBlockRow[]; usedSemantic: boolean }> {
   const room = MERGED_LIMIT - ftsRows.length;
-  if (scope.blockKind !== "problem" || room <= 0) return [];
+  if (scope.blockKind !== "problem" || room <= 0) return { rows: [], usedSemantic: false };
   const anyKind = { ...scope, blockKind: null };
   const byWords = await searchFts(ctx, query, anyKind);
-  const theory = fuseRankings(byWords, await searchVectors(ctx, query, anyKind, byWords));
-  if (theory.length === 0) return [];
-  const problems = await listProblemsOfDocuments(ctx.db, theory);
+  const byMeaning = await searchVectors(ctx, query, anyKind, byWords);
+  const theory = fuseRankings(byWords, byMeaning);
+  if (theory.length === 0) return { rows: [], usedSemantic: false };
+  let problems: SearchBlockRow[];
+  try {
+    problems = await listProblemsNearBlocks(
+      ctx.db,
+      theory.map((row) => row.id),
+    );
+  } catch {
+    ctx.signal?.throwIfAborted();
+    // The problems found by their own words are still a result
+    return { rows: [], usedSemantic: false };
+  }
   const found = new Set(ftsRows.map((row) => row.id));
-  const documentKey = (row: SearchBlockRow): string => `${row.course}/${row.doc_id}`;
-  const lectures = [...new Set(theory.map(documentKey))]
+  const documentKey = (row: SearchBlockRow): string =>
+    `${row.course}/${row.doc_kind}/${row.doc_id}`;
+  const documents = [...new Set(theory.map(documentKey))]
     .map((key) => problems.filter((row) => documentKey(row) === key && !found.has(row.id)))
     .filter((rows) => rows.length > 0)
     .slice(0, MAX_PROBLEM_DOCUMENTS);
-  return Array.from({ length: room }, (_, i) => lectures.flatMap((rows) => rows.slice(i, i + 1)))
+  const rows = Array.from({ length: room }, (_, i) =>
+    documents.flatMap((candidates) => candidates.slice(i, i + 1)),
+  )
     .flat()
     .slice(0, room);
+  return { rows, usedSemantic: rows.length > 0 && byMeaning.length > 0 };
 }
 
 /** Reciprocal Rank Fusion (RRF) of the two rankings, best first, with sections limited. */

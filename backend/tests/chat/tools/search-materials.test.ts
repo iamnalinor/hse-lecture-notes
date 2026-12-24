@@ -177,50 +177,63 @@ test("semantic search ignores stale and unconfirmed vectors while retaining full
   ]);
 });
 
-test("a topic missing from the problems' text brings the problems of the lectures about it", async () => {
+type NoteBlock = {
+  id: string;
+  doc: string;
+  order: number;
+  kind: string;
+  text: string;
+  section?: string;
+};
+
+/** A search for problems only, over the given blocks; the vector index knows `by-meaning` alone. */
+function problemSearch(blocks: NoteBlock[], options: { semantic?: boolean; failOn?: string } = {}) {
   const shim = new SqliteD1Shim();
   const env = makeTestEnv(shim.asD1());
-  const addBlock = (id: string, docId: string, order: number, kind: string, text: string) => {
+  for (const { id, doc, order, kind, text, section } of blocks) {
     shim.sqlite
       .query(
         `INSERT INTO course_blocks (id, course, doc_kind, doc_id, doc_order, block_order, block_kind, anchor_id, section_id, title, statement_tex, proof_tex, lemmas, content_hash, vectorized, updated_at)
-         VALUES (?, 'discrete', 'lecture', ?, 1, ?, ?, ?, 'sec', ?, ?, '', ?, 'h', ?, 1)`,
+         VALUES (?, 'discrete', 'lecture', ?, 1, ?, ?, ?, ?, ?, ?, '', ?, 'h', ?, 1)`,
       )
       .run(
         id,
-        docId,
+        doc,
         order,
         kind,
         id,
+        section ?? "sec",
         id,
         text,
         tokenizeAndStem(text).join(" "),
-        kind === "problem" ? 0 : 1,
+        Number(kind !== "problem"),
       );
-    shim.sqlite
-      .query(
-        "INSERT INTO course_blocks_fts (id, course, doc_kind, block_kind, title, statement_tex, proof_tex, lemmas) SELECT id, course, doc_kind, block_kind, title, statement_tex, proof_tex, lemmas FROM course_blocks WHERE id = ?",
-      )
-      .run(id);
-  };
-  addBlock("by-words", "20_counting", 1, "definition", "Комбинаторика считает способы.");
-  addBlock("by-meaning", "21_binomials", 1, "theorem", "Число сочетаний.");
-  addBlock("counting-2", "20_counting", 3, "problem", "Сколько слов из трёх букв?");
-  addBlock("counting-1", "20_counting", 2, "problem", "Сколько флагов из трёх полос?");
-  addBlock("binomials-1", "21_binomials", 2, "problem", "Сколько подмножеств из двух элементов?");
-  addBlock("other", "01_logic", 1, "problem", "Проверь тавтологию.");
+  }
+  shim.sqlite
+    .query(
+      "INSERT INTO course_blocks_fts (id, course, doc_kind, block_kind, title, statement_tex, proof_tex, lemmas) SELECT id, course, doc_kind, block_kind, title, statement_tex, proof_tex, lemmas FROM course_blocks",
+    )
+    .run();
   const filters: unknown[] = [];
-  env.AI = { run: async () => ({ data: [[0.1]] }) } as unknown as Ai;
-  env.VECTORIZE = {
-    query: async (_vector: number[], options: { filter: unknown }) => {
-      filters.push(options.filter);
-      return { matches: [{ id: "by-meaning", metadata: { content_hash: "h" } }] };
-    },
-  } as unknown as VectorizeIndex;
+  if (options.semantic !== false) {
+    env.AI = { run: async () => ({ data: [[0.1]] }) } as unknown as Ai;
+    env.VECTORIZE = {
+      query: async (_vector: number[], { filter }: { filter: unknown }) => {
+        filters.push(filter);
+        return { matches: [{ id: "by-meaning", metadata: { content_hash: "h" } }] };
+      },
+    } as unknown as VectorizeIndex;
+  }
+  const db = new TrackedD1(shim.asD1());
+  const prepare = db.prepare.bind(db);
+  db.prepare = (sql) => {
+    if (options.failOn && sql.includes(options.failOn)) throw new Error("D1 is unavailable");
+    return prepare(sql);
+  };
   const find = async (query: string) => {
     const tools = new AgentToolRunner({
       env,
-      db: new TrackedD1(shim.asD1()),
+      db,
       currentCourse: "discrete",
       currentDocId: "",
       currentDocOrder: 0,
@@ -231,21 +244,118 @@ test("a topic missing from the problems' text brings the problems of the lecture
       "search_materials",
       JSON.stringify({ query, block_kind: "problem" }),
     );
-    return (JSON.parse(output) as { results: Array<{ ref: string }> }).results.map(
-      ({ ref }) => ref.split("#")[1],
-    );
+    const { results, usedSemantic } = JSON.parse(output) as {
+      results: Array<{ ref: string }>;
+      usedSemantic: boolean;
+    };
+    return { found: results.map(({ ref }) => ref.split("#")[1]), usedSemantic };
   };
+  return { find, filters };
+}
 
-  expect(await find("комбинаторика")).toEqual(["counting-1", "binomials-1", "counting-2"]);
+const COUNTING: NoteBlock[] = [
+  {
+    id: "by-words",
+    doc: "20_counting",
+    order: 1,
+    kind: "definition",
+    text: "Комбинаторика считает способы.",
+  },
+  { id: "by-meaning", doc: "21_binomials", order: 1, kind: "theorem", text: "Число сочетаний." },
+  {
+    id: "counting-2",
+    doc: "20_counting",
+    order: 3,
+    kind: "problem",
+    text: "Сколько слов из трёх букв?",
+  },
+  {
+    id: "counting-1",
+    doc: "20_counting",
+    order: 2,
+    kind: "problem",
+    text: "Сколько флагов из трёх полос?",
+  },
+  {
+    id: "binomials-1",
+    doc: "21_binomials",
+    order: 2,
+    kind: "problem",
+    text: "Сколько подмножеств из двух элементов?",
+  },
+  { id: "other", doc: "01_logic", order: 1, kind: "problem", text: "Проверь тавтологию." },
+];
+
+test("a topic missing from the problems' text brings the problems of the documents about it", async () => {
+  const { find, filters } = problemSearch(COUNTING);
+  expect(await find("комбинаторика")).toEqual({
+    found: ["counting-1", "binomials-1", "counting-2"],
+    usedSemantic: true,
+  });
   expect(filters).toEqual([{ course: "discrete" }]);
   // A problem that has the words itself stays first and comes once.
-  expect(await find("флагов")).toEqual(["counting-1", "counting-2", "binomials-1"]);
+  const direct = await find("флагов");
+  expect(direct.found).toEqual(["counting-1", "counting-2", "binomials-1"]);
+});
 
-  for (let i = 0; i < 8; i++)
-    addBlock(`flag-${i}`, "02_flags", i, "problem", "Раскрась флагов ряд.");
-  const semanticQueries = filters.length;
-  expect(await find("флагов")).toHaveLength(8);
-  expect(filters).toHaveLength(semanticQueries);
+test("the top-up reports semantic search only when vectors took part", async () => {
+  const { find } = problemSearch(COUNTING, { semantic: false });
+  expect(await find("комбинаторика")).toEqual({
+    found: ["counting-1", "counting-2"],
+    usedSemantic: false,
+  });
+});
+
+test("a full page of direct matches needs no top-up", async () => {
+  const flags = Array.from({ length: 8 }, (_, i) => ({
+    id: `flag-${String(i)}`,
+    doc: "02_flags",
+    order: i,
+    kind: "problem",
+    text: "Раскрась флаги.",
+  }));
+  const { find, filters } = problemSearch(flags);
+  expect((await find("флаги")).found).toHaveLength(8);
+  expect(filters).toEqual([]);
+});
+
+test("in a document on many topics the problems of the matching section come first", async () => {
+  const logic = Array.from({ length: 8 }, (_, i) => ({
+    id: `logic-${String(i)}`,
+    doc: "kr1",
+    order: i,
+    kind: "problem",
+    text: "Построй отрицание.",
+    section: "logic",
+  }));
+  const { find } = problemSearch(
+    [
+      ...logic,
+      {
+        id: "rule",
+        doc: "kr1",
+        order: 8,
+        kind: "definition",
+        text: "Делимость чисел.",
+        section: "div",
+      },
+      {
+        id: "div-1",
+        doc: "kr1",
+        order: 9,
+        kind: "problem",
+        text: "Найди остаток.",
+        section: "div",
+      },
+    ],
+    { semantic: false },
+  );
+  expect((await find("делимость")).found.slice(0, 2)).toEqual(["div-1", "logic-0"]);
+});
+
+test("a failed top-up keeps the problems found by their own words", async () => {
+  const { find } = problemSearch(COUNTING, { failOn: "CROSS JOIN" });
+  expect(await find("флагов")).toEqual({ found: ["counting-1"], usedSemantic: false });
 });
 
 test("finds a calculus quiz by its page title even when its blocks miss a compound query", async () => {

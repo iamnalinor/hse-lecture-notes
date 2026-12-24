@@ -53,7 +53,7 @@ export const SEARCH_MATERIALS_TOOL: CodexFunctionTool = {
           "legal_section",
         ],
         description:
-          "Фильтр по типу блока. Ставь его всегда, когда нужен конкретный тип: задача, пример, определение, теорема. Без фильтра все типы делят одну короткую выдачу, и нужный может в неё не попасть. В query тогда пиши только тему или метод, без слов «задача», «пример».",
+          "Фильтр по типу блока. Ставь его всегда, когда нужен конкретный тип: задача, пример, определение, теорема. Без фильтра все типы делят одну короткую выдачу, и нужный может в неё не попасть. В query тогда пиши только тему или метод, без слов «задача», «пример». Если прямых совпадений среди задач мало, выдача дополняется задачами документов по этой теме: проверь по фрагменту, что задача подходит.",
       },
     },
     required: ["query"],
@@ -154,8 +154,8 @@ export async function runSearchMaterials(
 
   const ftsRows = await searchFts(ctx, query, scope);
   const vecRows = await searchVectors(ctx, query, scope, ftsRows);
-  const problemRows = await searchProblemsByTheory(ctx, query, scope, ftsRows);
-  const rows = [...fuseRankings(ftsRows, vecRows), ...problemRows];
+  const byTheory = await searchProblemsByTheory(ctx, query, scope, ftsRows);
+  const rows = [...fuseRankings(ftsRows, vecRows), ...byTheory.rows];
   const merged = rows.map((row) => formatSearchItem(ctx, row));
 
   ctx.signal?.throwIfAborted();
@@ -174,7 +174,7 @@ export async function runSearchMaterials(
     output: JSON.stringify({
       documents: pages,
       results: merged,
-      usedSemantic: vecRows.length + problemRows.length > 0,
+      usedSemantic: vecRows.length > 0 || byTheory.usedSemantic,
     }),
     step: {
       kind: "search",
