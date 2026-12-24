@@ -45,8 +45,7 @@ export async function searchFts(
 
 /**
  * Optional Vectorize semantic search (graceful fallback to FTS5 on quota/error).
- * Skipped when FTS5 already found a strong exact title match, to save Free quota, and for problems:
- * they have no vectors (`_keep_full_text_only` in `pipeline/search_index/corpus.py`).
+ * Skipped when FTS5 already found a strong exact title match, to save Free quota.
  */
 export async function searchVectors(
   ctx: ToolExecutionContext,
@@ -54,6 +53,7 @@ export async function searchVectors(
   scope: BlockScope,
   ftsRows: SearchBlockRow[],
 ): Promise<SearchBlockRow[]> {
+  // Problems have no vectors: `_keep_full_text_only` in `pipeline/search_index/corpus.py`.
   if (scope.blockKind === "problem") return [];
   const normQ = query.toLowerCase();
   const hasExactTitleMatch = ftsRows.some((r) => r.title.toLowerCase().includes(normQ));
