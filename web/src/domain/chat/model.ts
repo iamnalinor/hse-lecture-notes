@@ -1,7 +1,7 @@
 import { findCourse } from "../courses.ts";
 import { LEGAL_SCOPE } from "../legal.ts";
-import { PUD_SCOPE } from "../pud.ts";
 import { EXTRA_SCOPE } from "../paths.ts";
+import { PUD_SCOPE } from "../pud.ts";
 import { plural } from "../text.ts";
 import { unwrapBlockquotes } from "./blockquote.ts";
 

@@ -1,3 +1,5 @@
+import type { ReactElement, ReactNode } from "react";
+
 import {
   attributesToProps,
   type DOMNode,
@@ -5,7 +7,6 @@ import {
   Element,
   type HTMLReactParserOptions,
 } from "html-react-parser";
-import type { ReactElement, ReactNode } from "react";
 
 import { blockStyle } from "#web/domain/blocks.ts";
 import { isRemarkTag, REMARK_TAGS, type RemarkTag } from "#web/domain/remarks.ts";

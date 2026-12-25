@@ -64,7 +64,7 @@ function dropDuplicateSectionAggregates(blocks: DocumentBlockRow[]): DocumentBlo
 
 /** A syllabus is a few short sections, and a formula or a table cut in the middle is of no use: it stays whole. */
 const statementLimit = (docKind: string): number =>
-  docKind === "program" ? Number.POSITIVE_INFINITY : COMPACT_STATEMENT_LIMIT;
+  docKind === "program" ? Infinity : COMPACT_STATEMENT_LIMIT;
 
 const compactBlock = (b: DocumentBlockRow, limit: number) => {
   const isTruncated = b.statement_tex.length > limit;
