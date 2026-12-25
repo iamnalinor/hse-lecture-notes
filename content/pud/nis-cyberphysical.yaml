@@ -16,27 +16,28 @@ teachers:
 grading:
   - modules: [1, 3]
     elements:
-      - name: Лабораторные
+      - name: ЛР
         weight: 0.2
+        when: { modules: [3, 3] }
         parts:
-          - { name: ЛР-1, when: модуль 3 }
-          - { name: ЛР-2, when: модуль 3 }
-          - { name: ЛР-3, when: модуль 3 }
-          - { name: ЛР-4, when: модуль 3 }
-          - { name: ЛР-5, when: модуль 3 }
+          - { name: ЛР-1 }
+          - { name: ЛР-2 }
+          - { name: ЛР-3 }
+          - { name: ЛР-4 }
+          - { name: ЛР-5 }
       - name: ДЗ
         weight: 0.16
+        when: { modules: [3, 3] }
         parts:
-          - { name: ДЗ-1, when: модуль 3 }
-          - { name: ДЗ-2, when: модуль 3 }
-          - { name: ДЗ-3, when: модуль 3 }
-          - { name: ДЗ-4, when: модуль 3 }
-      - { name: Индивидуальный проект, weight: 0.24, when: модуль 3 }
-      - { name: Групповой проект, weight: 0.4, when: сессия модуля 3, blocking: true }
-final: Итоговая оценка за курс — оценка за модули 1–3.
+          - { name: ДЗ-1 }
+          - { name: ДЗ-2 }
+          - { name: ДЗ-3 }
+          - { name: ДЗ-4 }
+      - { name: Индивидуальный проект, custom: true, weight: 0.24, when: { modules: [3, 3] } }
+      - { name: Групповой проект, custom: true, weight: 0.4, when: { session: 3 }, blocking: true }
 
 rules:
-  - title: Лабораторные и ДЗ
+  - title: ЛР и ДЗ
     items:
       - Логические схемы, схемы на микроконтроллере, траектории инструмента на GCODE и 3D-объекты на OpenSCAD. Проверка и отладка — в Tinkercad, NCViewer и OpenSCAD.
       - Оценка двоичная — работает или не работает.

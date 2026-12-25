@@ -2,8 +2,8 @@
 
 The shape of a file is in `pipeline/schemas/pud.schema.json`; the format and writing rules are in
 `context/prompts/pud.md`. This module adds the rules that relate several fields. Weights are fractions
-(0.27); a weight shared by parts (two ИДЗ averaged into one term) is split evenly unless the parts give their
-own weights, which must add up to it. Totals above 1 are allowed: some formulas carry a bonus.
+(0.27); parts (two ИДЗ averaged into one term) weigh the same. Totals above 1 are allowed: some formulas carry
+a bonus.
 """
 
 import itertools
@@ -18,34 +18,41 @@ DIR = Path("pud")
 SCHEMA = "pud"
 THRESHOLD = 0.35
 EPS = 1e-9
+# Works that many courses have are named alike everywhere; a number and a module may follow: «КР-1», «Семинары (М2)».
+STANDARD_NAME = re.compile(
+    r"(КР|ДЗ|ИДЗ|СР|ЛР|Quiz|Коллоквиум|Семинары|Активность на семинарах|Smart LMS|Онлайн-курс|Проект|Экзамен)"
+    r"(-\d+)?( \(М[1-4]\))?"
+)
 
 
 class PudError(Exception):
     pass
 
 
-def _check_parts(el: dict, where: str) -> list[str]:
-    weights = [p.get("weight") for p in el.get("parts", [])]
-    if all(w is None for w in weights):
+def _check_name(el: dict, where: str) -> list[str]:
+    if STANDARD_NAME.fullmatch(el["name"]):
+        return [f"{where}: {el['name']!r} is a standard name, drop custom"] if el.get("custom") else []
+    return [] if el.get("custom") else [f"{where}: {el['name']!r} is not a standard name, add custom: true"]
+
+
+def _check_when(el: dict, where: str) -> list[str]:
+    if "when" in el or all("when" in part for part in el.get("parts", [{}])):
         return []
-    if any(w is None for w in weights):
-        return [f"{where}: give weights to all parts or to none"]
-    total = round(sum(weights), 6)
-    if abs(total - el["weight"]) > EPS:
-        return [f"{where}: parts add up to {total:g}, not {el['weight']:g}"]
-    return []
+    return [f"{where}: {el['name']!r} needs when, on itself or on every part"]
 
 
 def _check_stage(stage: dict, where: str) -> list[str]:
     elements = stage["elements"]
-    errors = [e for el in elements for e in _check_parts(el, f"{where} {el['name']!r}")]
-    names = [el["name"] for el in elements]
+    errors = [e for el in elements for e in [*_check_name(el, where), *_check_when(el, where)]]
+    names = [el["name"] for el in elements] + (["Экзамен"] if "optional_exam" in stage else [])
     errors += [
         f"{where}: element {n!r} is listed twice" for n in sorted({n for n in names if names.count(n) > 1})
     ]
     total = sum(el["weight"] for el in elements)
     if total < 1 - EPS:
         errors.append(f"{where}: weights add up to {round(total, 6):g}, less than 1")
+    if "optional_exam" in stage and total > 1 + EPS:
+        errors.append(f"{where}: weights of the accumulated grade add up to {round(total, 6):g}, not 1")
     return errors
 
 
@@ -76,21 +83,20 @@ def validate(data: object, file_name: str) -> list[str]:
     errors += _check_spans(data)
     for stage in data.get("grading", []):
         errors += _check_stage(stage, f"grading (modules {stage['modules'][0]}–{stage['modules'][1]})")
+    if "final" in data and len(data.get("grading", [])) < 2:
+        errors.append("final: the course has one grade, nothing to combine")
+    if "final" not in data and len(data.get("grading", [])) > 1:
+        errors.append("final: say how the course grade follows from several stages")
     return errors
 
 
 def _normalize(data: dict) -> dict:
-    """Fill the weights of evenly split parts and the default blocking threshold, put lecturers first."""
+    """Fill the default blocking threshold, put lecturers first."""
     data["teachers"].sort(key=lambda teacher: not teacher.get("lecturer", False))
     for stage in data.get("grading", []):
         for el in stage["elements"]:
-            parts = el.get("parts", [])
-            if parts and "weight" not in parts[0]:
-                for p in parts:
-                    p["weight"] = round(el["weight"] / len(parts), 6)
-            for item in (el, *parts):
-                if item.get("blocking"):
-                    item.setdefault("threshold", THRESHOLD)
+            if el.get("blocking"):
+                el.setdefault("threshold", THRESHOLD)
     return data
 
 

@@ -29,26 +29,47 @@ const PudIndexEntrySchema = z.object({
 export type PudIndexEntry = z.infer<typeof PudIndexEntrySchema>;
 export const PudIndexSchema = z.array(PudIndexEntrySchema);
 
-const ItemFields = {
+const TextSchema = z.string();
+const OptionalTextSchema = TextSchema.optional();
+
+const DatesSchema = z.tuple([TextSchema, TextSchema]);
+/** When a work takes place; `whenLabel` (pud-grading.ts) turns modules and sessions into dates. */
+const WhenSchema = z.union([
+  z.object({ date: TextSchema, time: OptionalTextSchema }),
+  z.object({ dates: DatesSchema }),
+  z.object({ deadline: z.string() }),
+  z.object({ modules: ModulesSchema }),
+  z.object({ session: z.number() }),
+  z.object({ before_session: z.number() }),
+  z.object({ end_of: z.number() }),
+]);
+export type PudWhen = z.infer<typeof WhenSchema>;
+
+const PartSchema = z.object({ name: TextSchema, when: WhenSchema.optional() });
+const ElementSchema = z.object({
   blocking: z.boolean().default(false),
-  date: z.string().optional(),
-  threshold: z.number().optional(),
   name: z.string(),
+  note: z.string().optional(),
+  parts: z.array(PartSchema).default([]),
+  threshold: z.number().optional(),
   weight: z.number(),
-  when: z.string().optional(),
-};
-const PartSchema = z.object(ItemFields);
-const ElementSchema = z.object({ ...ItemFields, parts: z.array(PartSchema).default([]) });
+  when: WhenSchema.optional(),
+});
 export type PudElement = z.infer<typeof ElementSchema>;
 
-const FormulaSchema = z.object({ label: z.string(), tex: z.string(), when: z.string().optional() });
-export type PudFormula = z.infer<typeof FormulaSchema>;
+const OptionalExamSchema = z.object({
+  skip_from: z.number(),
+  skip_grade: z.number().optional(),
+  skip_rounded: z.boolean().default(false),
+  weight: z.number(),
+  when: WhenSchema,
+});
 
 const StageSchema = z.object({
   elements: z.array(ElementSchema),
-  formulas: z.array(FormulaSchema).default([]),
   modules: ModulesSchema,
-  notes: z.array(z.string()).default([]),
+  optional_exam: OptionalExamSchema.optional(),
+  rounding: z.enum(["arithmetic", "floor", "floor_below_4"]).optional(),
 });
 export type PudStage = z.infer<typeof StageSchema>;
 
@@ -65,7 +86,7 @@ export type PudTeacher = z.infer<typeof TeacherSchema>;
 export const PudPageSchema = z.object({
   card: z.string(),
   credits: z.number(),
-  final: z.string().optional(),
+  final: z.enum(["last", "mean_up"]).optional(),
   grading: z.array(StageSchema).default([]),
   group: z.literal("nis").optional(),
   id: z.string(),
@@ -80,13 +101,6 @@ export const PudPageSchema = z.object({
   volume: z.string().optional(),
 });
 export type PudPage = z.infer<typeof PudPageSchema>;
-
-/** `0.105` → `10,5 %`: one decimal at most, a non-breaking space before the sign. */
-export const formatWeight = (weight: number): string =>
-  `${(Math.round(weight * 1000) / 10).toLocaleString("ru-RU")}\u{A0}%`;
-
-export const modulesLabel = ([first, last]: ModuleSpan): string =>
-  first === last ? `Модуль ${String(first)}` : `Модули ${String(first)}–${String(last)}`;
 
 /** A row of the syllabi list: one syllabus, or the research seminars as one choice. */
 export type PudRow =
@@ -147,43 +161,3 @@ export const pudBlocks = (
     }))
     .filter((block) => block.rows.length > 0);
 };
-
-/** `0.105` → `0{,}105`: decimal commas in TeX without the space TeX puts after a comma. */
-const texDecimals = (tex: string): string => tex.replaceAll(/(\d)\.(\d)/gu, "$1{,}$2");
-
-/** The sum of the weights; it may exceed 1, extra credit is allowed. */
-export const totalWeight = (stage: PudStage): number =>
-  stage.elements.reduce((sum, element) => sum + element.weight, 0);
-
-/** The category of the study plan a syllabus belongs to; the research seminars share one discipline. */
-export const pudCategory = (page: PudPage, curriculum: Curriculum | undefined): string => {
-  const id = page.group === "nis" ? NIS_ID : page.id;
-  return curriculum?.disciplines.find((row) => row.id === id)?.category ?? OTHER;
-};
-
-const LONG_NAME = 24;
-
-/** An element's name in TeX; a long one may break between its words, a line of a phone is shorter than it. */
-const texName = (name: string): string => {
-  const words = name.length > LONG_NAME ? name.split(" ") : [name];
-  return words.map((word) => String.raw`\text{${word}}`).join(String.raw`\ \allowbreak`);
-};
-
-/** The formulas of a stage: the written ones, or the weighted sum of its elements. */
-export const stageFormulas = (stage: PudStage): readonly PudFormula[] => {
-  const formulas =
-    stage.formulas.length > 0
-      ? stage.formulas
-      : [
-          {
-            label: "Итог",
-            tex: stage.elements
-              .map((element) => String.raw`${String(element.weight)}\,${texName(element.name)}`)
-              .join(" + "),
-          },
-        ];
-  return formulas.map((formula) => ({ ...formula, tex: texDecimals(formula.tex) }));
-};
-
-export const stageKey = ({ modules }: PudStage): string =>
-  `${String(modules[0])}-${String(modules[1])}`;

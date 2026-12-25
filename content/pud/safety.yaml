@@ -18,15 +18,14 @@ teachers:
 grading:
   - modules: [1, 2]
     elements:
-      - { name: Курс «Учеба без стресса», weight: 0.1, when: модули 1–2 }
-      - { name: ДЗ-1 «Анкетирование», weight: 0.15, when: модули 1–2 }
-      - { name: ДЗ-2 «Цитирование», weight: 0.15, when: модули 1–2 }
-      - { name: ДЗ-3 «Экстра. Треки», weight: 0.25, when: модули 1–2 }
-      - { name: Итоговый тест, weight: 0.35, when: последние 10 дней перед сессией модуля 2 }
-final: Итоговая оценка за курс — оценка за модули 1–2.
+      - { name: Учеба без стресса, custom: true, weight: 0.1, when: { modules: [1, 2] }, note: онлайн-курс }
+      - { name: ДЗ-1, weight: 0.15, when: { modules: [1, 2] }, note: анкетирование }
+      - { name: ДЗ-2, weight: 0.15, when: { modules: [1, 2] }, note: цитирование }
+      - { name: ДЗ-3, weight: 0.25, when: { modules: [1, 2] }, note: «Экстра. Треки» }
+      - { name: Итоговый тест, custom: true, weight: 0.35, when: { before_session: 2 } }
 
 rules:
-  - title: Курс «Учеба без стресса»
+  - title: Учеба без стресса
     items:
       - Пройди курс на Learnonline и прикрепи сертификат о прохождении в PDF.
   - title: Домашние задания

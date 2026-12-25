@@ -15,11 +15,10 @@ teachers: []
 grading:
   - modules: [1, 3]
     elements:
-      - { name: Чекпоинт 1, weight: 0.2, when: модуль 3 }
-      - { name: Чекпоинт 2, weight: 0.2, when: модуль 3 }
-      - { name: Предзащита, weight: 0.2, when: модуль 3 }
-      - { name: Защита, weight: 0.4, when: модуль 3 }
-final: Итоговая оценка за курс — оценка за модули 1–3.
+      - { name: Чекпоинт 1, custom: true, weight: 0.2, when: { modules: [3, 3] } }
+      - { name: Чекпоинт 2, custom: true, weight: 0.2, when: { modules: [3, 3] } }
+      - { name: Предзащита, custom: true, weight: 0.2, when: { modules: [3, 3] } }
+      - { name: Защита, custom: true, weight: 0.4, when: { modules: [3, 3] } }
 
 rules:
   - title: Чекпоинты

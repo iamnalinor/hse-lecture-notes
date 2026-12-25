@@ -22,13 +22,13 @@ teachers:
 grading:
   - modules: [1, 2]
     elements:
-      - { name: КР-1, weight: 0.27, when: модуль 1 }
+      - { name: КР-1, weight: 0.27, when: { modules: [1, 1] } }
       - name: ИДЗ
         weight: 0.12
         parts:
-          - { name: ИДЗ-1, when: модуль 1 }
-          - { name: ИДЗ-2, date: 2026-12-25 }
-      - { name: Экзамен, weight: 0.61, blocking: true }
+          - { name: ИДЗ-1, when: { modules: [1, 1] } }
+          - { name: ИДЗ-2, when: { deadline: 2026-12-25 } }
+      - { name: Экзамен, weight: 0.61, when: { session: 2 }, blocking: true }
 """
 
 
@@ -44,18 +44,23 @@ def errors_of(text: str) -> list[str]:
     return []
 
 
-def test_parts_split_weight_evenly():
-    data = load_text(MINIMAL)
-    idz = data["grading"][0]["elements"][1]
-    assert [p["weight"] for p in idz["parts"]] == [0.06, 0.06]
-    assert idz["parts"][1]["date"] == "2026-12-25"
+def test_optional_exam_makes_the_elements_an_accumulated_grade():
+    exam = "    optional_exam: { weight: 0.7, when: { session: 2 }, skip_from: 4 }\n    elements:"
+    text = MINIMAL.replace("    elements:", exam)
+    assert any("'Экзамен' is listed twice" in e for e in errors_of(text))
+    text = text.replace("name: Экзамен", "name: СР")
+    assert load_text(text)["grading"][0]["optional_exam"]["weight"] == 0.7
+    errors = errors_of(text.replace("weight: 0.61", "weight: 0.71"))
+    assert any("accumulated grade add up to 1.1, not 1" in e for e in errors), errors
 
 
-def test_explicit_part_weights_must_add_up():
-    text = MINIMAL.replace("- { name: ИДЗ-1, when: модуль 1 }", "- { name: ИДЗ-1, weight: 0.1 }").replace(
-        "- { name: ИДЗ-2, date: 2026-12-25 }", "- { name: ИДЗ-2, weight: 0.1 }"
-    )
-    assert any("parts add up to 0.2, not 0.12" in e for e in errors_of(text))
+def test_a_name_off_the_standard_list_is_marked():
+    text = MINIMAL.replace("name: КР-1", "name: Контрольная")
+    assert any("'Контрольная' is not a standard name" in e for e in errors_of(text))
+    assert errors_of(text.replace("name: Контрольная", "name: Контрольная, custom: true")) == []
+    errors = errors_of(MINIMAL.replace("name: КР-1", "name: КР-1, custom: true"))
+    assert any("drop custom" in e for e in errors), errors
+    assert errors_of(MINIMAL.replace("name: КР-1", "name: Семинары (М1)")) == []
 
 
 def test_blocking_threshold_defaults_to_35_percent():
@@ -78,10 +83,14 @@ def test_weights_above_one_are_allowed():
         (("weight: 0.27", "weight: 27"), "weight"),
         (("weight: 0.61", "weight: 0.5"), "weights add up to 0.89, less than 1"),
         (("name: КР-1", "name: Экзамен"), "'Экзамен' is listed twice"),
-        (("date: 2026-12-25", "date: 2025-12-25"), "within the academic year 2026/27"),
+        (("deadline: 2026-12-25", "deadline: 2025-12-25"), "when"),
         (("modules: [1, 4]", "modules: [1, 1]"), "outside the course modules"),
         (("card: https://www.hse.ru/", "card: https://example.com/"), "card"),
-        (("date: 2026-12-25", "date: 25.12.2026"), "date"),
+        (("deadline: 2026-12-25", "deadline: 25.12.2026"), "when"),
+        (("when: { session: 2 }", "when: { session: 5 }"), "when"),
+        (("when: { session: 2 }, ", ""), "'Экзамен' needs when"),
+        ((", when: { deadline: 2026-12-25 }", ""), "'ИДЗ' needs when"),
+        (("  - modules: [1, 2]", "  - modules: [1, 2]\n    rounding: up"), "rounding"),
         (("status: обязательный", "status: сам"), "status"),
         (("title: Алгебра", 'title: НИС "Алгебра"'), "without quotes"),
         (("credits: 8", "credits: 8\ncolor: red"), "'color' was unexpected"),
@@ -100,6 +109,13 @@ def test_stages_go_in_order():
     stage = MINIMAL[MINIMAL.index("  - modules: [1, 2]") :]
     errors = errors_of(MINIMAL + stage.replace("modules: [1, 2]", "modules: [2, 3]"))
     assert any("overlap" in e for e in errors), errors
+
+
+def test_several_stages_say_how_the_course_grade_follows():
+    stage = MINIMAL[MINIMAL.index("  - modules: [1, 2]") :].replace("modules: [1, 2]", "modules: [3, 4]")
+    assert any("final" in e for e in errors_of(MINIMAL + stage))
+    assert errors_of(f"{MINIMAL}{stage}final: mean_up\n") == []
+    assert any("one grade" in e for e in errors_of(f"{MINIMAL}final: last\n"))
 
 
 def test_index_sorts_by_first_module_then_title():
@@ -138,7 +154,7 @@ def test_build_writes_index_and_pages(demo: Path):
         }
     ]
     page = json.loads((out / "algebra.json").read_text(encoding="utf-8"))
-    assert page["grading"][0]["elements"][1]["parts"][0]["weight"] == 0.06
+    assert page["grading"][0]["elements"][1]["parts"][1]["when"] == {"deadline": "2026-12-25"}
 
 
 def test_lint_reports_bad_file(demo: Path):

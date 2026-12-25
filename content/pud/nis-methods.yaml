@@ -15,13 +15,11 @@ teachers:
 
 grading:
   - modules: [1, 3]
+    rounding: arithmetic
     elements:
-      - { name: Научный доклад, weight: 0.4, when: модули 1–3 }
-      - { name: Устный опрос, weight: 0.3, when: модуль 3 }
-      - { name: Отчетное эссе, weight: 0.3, when: модуль 3 }
-    notes:
-      - Итог округляется по правилам математики.
-final: Итоговая оценка за курс — оценка за модули 1–3.
+      - { name: Научный доклад, custom: true, weight: 0.4, when: { modules: [1, 3] } }
+      - { name: Устный опрос, custom: true, weight: 0.3, when: { modules: [3, 3] } }
+      - { name: Отчетное эссе, custom: true, weight: 0.3, when: { modules: [3, 3] } }
 
 sections:
   - title: Процесс промышленной разработки ПО

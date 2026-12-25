@@ -1,94 +1,12 @@
-import {
-  formatWeight,
-  modulesLabel,
-  type PudPage,
-  type PudStage,
-  stageFormulas,
-  stageKey,
-  totalWeight,
-} from "#web/domain/pud.ts";
-import { TexMath } from "#web/shared/reader/tex-math.tsx";
-import { categoryColor } from "#web/shared/ui/category-color.ts";
+import type { PudPage } from "#web/domain/pud.ts";
 
+import { Grading } from "./grading.tsx";
 import { TeacherList } from "./teachers.tsx";
-import { Weights } from "./weights.tsx";
 
 const H2 = "mb-5 text-title2 font-bold tracking-tight text-ink";
 const SECTION = "mt-14 scroll-mt-6";
 /** A label on the left, its text on the right: the one grid of the page. */
 const PAIR = "grid gap-x-6 gap-y-1.5 sm:grid-cols-[13rem_minmax(0,1fr)]";
-
-/** The formulas wrap at their plus signs, so a long sum stays readable on a phone. */
-const StageFormulas = ({ stage }: { readonly stage: PudStage }) => (
-  <dl className="divide-y divide-rule border-t border-rule">
-    {stageFormulas(stage).map((formula) => (
-      <div className={`${PAIR} p-4 sm:px-5`} key={formula.label}>
-        <dt className="text-body font-semibold text-ink">{formula.label}</dt>
-        <dd className="min-w-0">
-          <span className="block text-subhead/8 text-ink sm:text-body/8 [&_.math-inline]:inline-block [&_.math-inline]:max-w-full">
-            <TexMath display={false} tex={formula.tex} />
-          </span>
-          {formula.when !== undefined && (
-            <p className="mt-1 text-subhead text-pretty text-muted">{formula.when}</p>
-          )}
-        </dd>
-      </div>
-    ))}
-  </dl>
-);
-
-const Stage = ({ category, stage }: { readonly category: string; readonly stage: PudStage }) => {
-  const total = totalWeight(stage);
-  const notes =
-    total > 1.001 ? [`Веса в сумме дают ${formatWeight(total)}.`, ...stage.notes] : stage.notes;
-  return (
-    <section
-      aria-label={modulesLabel(stage.modules)}
-      className="overflow-hidden rounded-xl border border-rule bg-card"
-    >
-      <h3 className="flex items-center gap-2.5 border-b border-rule bg-paper px-4 py-3 text-subhead font-semibold text-ink sm:px-5">
-        <span
-          aria-hidden="true"
-          className="size-2.5 rounded-xs"
-          style={{ background: categoryColor(category) }}
-        />
-        {modulesLabel(stage.modules)}
-      </h3>
-      <Weights category={category} stage={stage} />
-      <StageFormulas stage={stage} />
-      {notes.length > 0 && (
-        <ul className="space-y-1 border-t border-rule p-4 text-subhead text-pretty text-muted sm:px-5">
-          {notes.map((note) => (
-            <li key={note}>{note}</li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-};
-
-type Props = { readonly category: string; readonly page: PudPage };
-
-const Grading = ({ category, page }: Props) => {
-  if (page.grading.length === 0) {
-    return null;
-  }
-  return (
-    <section aria-labelledby="grading" className={SECTION}>
-      <h2 className={H2} id="grading">
-        Оценка
-      </h2>
-      <div className="space-y-6">
-        {page.grading.map((stage) => (
-          <Stage category={category} key={stageKey(stage)} stage={stage} />
-        ))}
-      </div>
-      {page.final !== undefined && page.grading.length > 1 && (
-        <p className="mt-5 max-w-[68ch] text-body text-pretty text-ink">{page.final}</p>
-      )}
-    </section>
-  );
-};
 
 const Rules = ({ page }: { readonly page: PudPage }) =>
   page.rules.length > 0 && (
@@ -141,10 +59,9 @@ const Teachers = ({ page }: { readonly page: PudPage }) =>
     </section>
   );
 
-/** The syllabus in the language of the study plan: the weights as bars of the course's colour, the formulas under them. */
-export const PudSections = ({ category, page }: Props) => (
+export const PudSections = ({ page }: { readonly page: PudPage }) => (
   <>
-    <Grading category={category} page={page} />
+    <Grading page={page} />
     <Rules page={page} />
     <Teachers page={page} />
     <Content page={page} />

@@ -16,12 +16,10 @@ teachers:
 
 grading:
   - modules: [1, 3]
+    rounding: floor
     elements:
-      - { name: Активность, weight: 0.3, when: модули 1–3 }
-      - { name: ДЗ, weight: 0.7, when: модули 1–3 }
-    notes:
-      - Дробная часть итога отбрасывается.
-final: Итоговая оценка за курс — оценка за модули 1–3.
+      - { name: Активность, custom: true, weight: 0.3, when: { modules: [1, 3] } }
+      - { name: ДЗ, weight: 0.7, when: { modules: [1, 3] } }
 
 rules:
   - title: Активность

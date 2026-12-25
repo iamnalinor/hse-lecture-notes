@@ -17,11 +17,10 @@ teachers:
 grading:
   - modules: [1, 1]
     elements:
-      - { name: Семинары, weight: 0.6, when: модуль 1 }
-      - { name: Проект, weight: 0.15, when: модуль 1 }
-      - { name: Семинары в СмартЛМС, weight: 0.15, when: модуль 1 }
-      - { name: Экзамен, weight: 0.1, when: сессия модуля 1, blocking: true }
-final: Итоговая оценка за курс — оценка за модуль 1.
+      - { name: Семинары, weight: 0.6, when: { modules: [1, 1] } }
+      - { name: Проект, weight: 0.15, when: { modules: [1, 1] } }
+      - { name: Smart LMS, weight: 0.15, when: { modules: [1, 1] } }
+      - { name: Экзамен, weight: 0.1, when: { session: 1 }, blocking: true }
 
 rules:
   - title: Семинары
@@ -32,7 +31,7 @@ rules:
   - title: Проект
     items:
       - Результат проекта представляешь презентацией, критерии оценки у каждого проекта свои.
-  - title: Семинары в СмартЛМС
+  - title: Smart LMS
     items:
       - Задания по темам раздела «Семинарские занятия в СмартЛМС» и по онлайн-курсу, онлайн, без прокторинга.
       - Нужно выполнить не меньше 80% заданий.

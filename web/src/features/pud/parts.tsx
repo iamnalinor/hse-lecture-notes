@@ -1,5 +1,6 @@
+import type { ModuleSpan } from "#web/domain/pud.ts";
+
 import { MODULES } from "#web/domain/curriculum.ts";
-import { formatWeight, type ModuleSpan } from "#web/domain/pud.ts";
 import { plural } from "#web/domain/text.ts";
 
 export const credits = (n: number): string =>
@@ -26,12 +27,3 @@ export const ModuleChips = ({ modules }: { readonly modules: ModuleSpan }) => (
     )}
   </span>
 );
-
-type Blockable = { blocking: boolean; threshold?: number | undefined };
-
-export const blockingLabel = ({ blocking, threshold }: Blockable): string | undefined => {
-  if (!blocking) {
-    return undefined;
-  }
-  return threshold === undefined ? "блокирующий" : `блокирующий, порог ${formatWeight(threshold)}`;
-};

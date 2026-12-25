@@ -96,7 +96,11 @@
       }
     },
     "final": {
-      "$ref": "#/$defs/text"
+      "description": "How the course grade follows from several stages: the grade of the last one, or their mean rounded in the student's favour. Only with several stages.",
+      "enum": [
+        "last",
+        "mean_up"
+      ]
     },
     "rules": {
       "type": "array",
@@ -171,7 +175,7 @@
       "maximum": 1
     },
     "date": {
-      "description": "Only a date the owner gave, within the academic year 2026/27.",
+      "description": "A date the owner or the lecturer gave, within the academic year 2026/27.",
       "type": "string",
       "format": "date",
       "pattern": "^(2026-(0[89]|1[0-2])|2027-0[1-8])-\\d{2}$"
@@ -186,32 +190,8 @@
         "name": {
           "$ref": "#/$defs/text"
         },
-        "weight": {
-          "$ref": "#/$defs/weight"
-        },
         "when": {
-          "$ref": "#/$defs/text"
-        },
-        "date": {
-          "$ref": "#/$defs/date"
-        },
-        "blocking": {
-          "type": "boolean"
-        },
-        "threshold": {
-          "$ref": "#/$defs/threshold"
-        }
-      },
-      "dependentSchemas": {
-        "threshold": {
-          "required": [
-            "blocking"
-          ],
-          "properties": {
-            "blocking": {
-              "const": true
-            }
-          }
+          "$ref": "#/$defs/when"
         }
       }
     },
@@ -224,16 +204,22 @@
       ],
       "properties": {
         "name": {
+          "description": "A standard name (STANDARD_NAME in pipeline/notes_build/pud.py) or, with custom: true, any other.",
           "$ref": "#/$defs/text"
+        },
+        "custom": {
+          "description": "The name is not a standard one.",
+          "const": true
         },
         "weight": {
           "$ref": "#/$defs/weight"
         },
         "when": {
-          "$ref": "#/$defs/text"
+          "$ref": "#/$defs/when"
         },
-        "date": {
-          "$ref": "#/$defs/date"
+        "note": {
+          "description": "Only what the name does not say and the reader needs.",
+          "$ref": "#/$defs/text"
         },
         "blocking": {
           "type": "boolean"
@@ -242,7 +228,7 @@
           "$ref": "#/$defs/threshold"
         },
         "parts": {
-          "description": "Works averaged into one term. Without weights the term weight is split evenly.",
+          "description": "Works averaged with equal weights into this one. The site does not list them.",
           "type": "array",
           "minItems": 2,
           "items": {
@@ -274,42 +260,22 @@
         "modules": {
           "$ref": "#/$defs/span"
         },
+        "rounding": {
+          "description": "To the nearest integer; the fraction dropped; or dropped only below 4. Without it the syllabus does not say, and the general rule (arithmetic) works.",
+          "enum": [
+            "arithmetic",
+            "floor",
+            "floor_below_4"
+          ]
+        },
+        "optional_exam": {
+          "$ref": "#/$defs/optional_exam"
+        },
         "elements": {
           "type": "array",
           "minItems": 1,
           "items": {
             "$ref": "#/$defs/element"
-          }
-        },
-        "formulas": {
-          "description": "Formulas of the stage in KaTeX when the weights alone do not show the count: alternatives (with the exam or exempt from it), an accumulated grade. Without it the site writes the sum of the weights.",
-          "type": "array",
-          "minItems": 1,
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "label",
-              "tex"
-            ],
-            "properties": {
-              "label": {
-                "$ref": "#/$defs/text"
-              },
-              "tex": {
-                "type": "string",
-                "minLength": 1
-              },
-              "when": {
-                "$ref": "#/$defs/text"
-              }
-            }
-          }
-        },
-        "notes": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/text"
           }
         }
       }
@@ -319,6 +285,141 @@
       "type": "number",
       "exclusiveMinimum": 0,
       "maximum": 1
+    },
+    "dates": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/date"
+      },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "when": {
+      "description": "When the work takes place. The site turns modules and sessions into dates by module_spans of the study plan. before_session is the last 10 days before the session of the module, end_of is the end of the classes of the module.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "modules"
+          ],
+          "properties": {
+            "modules": {
+              "$ref": "#/$defs/span"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "session"
+          ],
+          "properties": {
+            "session": {
+              "$ref": "#/$defs/module"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "before_session"
+          ],
+          "properties": {
+            "before_session": {
+              "$ref": "#/$defs/module"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "end_of"
+          ],
+          "properties": {
+            "end_of": {
+              "$ref": "#/$defs/module"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "date"
+          ],
+          "properties": {
+            "date": {
+              "$ref": "#/$defs/date"
+            },
+            "time": {
+              "type": "string",
+              "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "dates"
+          ],
+          "properties": {
+            "dates": {
+              "$ref": "#/$defs/dates"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "deadline"
+          ],
+          "properties": {
+            "deadline": {
+              "$ref": "#/$defs/date"
+            }
+          }
+        }
+      ]
+    },
+    "optional_exam": {
+      "description": "An exam the student may skip. The elements of the stage then make the accumulated grade (НК), and the grade is (1 - weight) * НК + weight * exam, or НК for those who skip.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "weight",
+        "when",
+        "skip_from"
+      ],
+      "properties": {
+        "weight": {
+          "$ref": "#/$defs/weight"
+        },
+        "when": {
+          "$ref": "#/$defs/when"
+        },
+        "skip_from": {
+          "description": "The least НК that lets skip the exam.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 10
+        },
+        "skip_rounded": {
+          "description": "skip_from is compared with the rounded НК.",
+          "const": true
+        },
+        "skip_grade": {
+          "description": "The grade of those who skip, if it is not НК.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        }
+      }
     }
   }
 }

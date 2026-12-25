@@ -11,32 +11,21 @@ import { renderWithApp } from "../../support/render.tsx";
 const PAGE = PudPageSchema.parse({
   card: "https://www.hse.ru/ba/se/courses/1163594066.html",
   credits: 8,
+  final: "last",
   grading: [
     {
       elements: [
-        { name: "КР-1", weight: 0.27, when: "модуль 1" },
-        {
-          name: "ИДЗ",
-          parts: [
-            { name: "ИДЗ-1", weight: 0.06, when: "модуль 1" },
-            { date: "2026-12-25", name: "ИДЗ-2", weight: 0.06 },
-          ],
-          weight: 0.12,
-        },
-        { name: "Экзамен", weight: 0.61 },
-      ],
-      formulas: [
-        {
-          label: "Автомат",
-          tex: String.raw`\text{КР-1}`,
-          when: "Если КР-1 не ниже 8, экзамен можно не сдавать.",
-        },
+        { name: "КР-1", weight: 0.4, when: { date: "2026-10-24" } },
+        { name: "ДЗ", weight: 0.6, when: { modules: [1, 2] } },
       ],
       modules: [1, 2],
-      notes: ["Итог округляется до целого."],
+      optional_exam: { skip_from: 4, weight: 0.7, when: { session: 2 } },
+      rounding: "arithmetic",
     },
     {
-      elements: [{ blocking: true, name: "Экзамен", threshold: 0.35, weight: 1 }],
+      elements: [
+        { blocking: true, name: "Экзамен", threshold: 0.35, weight: 1, when: { session: 4 } },
+      ],
       modules: [3, 4],
     },
   ],
@@ -83,26 +72,44 @@ const renderPage = (route: string, page = PAGE) =>
     },
   );
 
-/** Rows of the weights: the name with its details and the percent. */
-const weights = (stage: string) => {
-  const [list] = within(screen.getByRole("region", { name: stage })).getAllByRole("list");
-  return [...(list?.children ?? [])].map((row) => row.textContent);
-};
+const rows = () =>
+  within(screen.getByRole("table"))
+    .getAllByRole("row")
+    .slice(1)
+    .map((row) => row.textContent);
+const formulas = () => screen.getAllByRole("math").map((line) => line.getAttribute("aria-label"));
 
 describe("syllabus page", () => {
-  it("shows the weights of every stage at once, with parts, dates and thresholds", () => {
+  it("changes the formula and the works with the exam checkbox, off at first", () => {
     renderPage("/programs/algebra/");
-    expect(weights("Модули 1–2")).toEqual([
-      "КР-1модуль 127\u{A0}%",
-      "ИДЗ12\u{A0}%",
-      "ИДЗ-1модуль 16\u{A0}%",
-      "ИДЗ-225 декабря6\u{A0}%",
-      "Экзамен61\u{A0}%",
+    expect(formulas()).toEqual(["НК = 0,4·КР-1 + 0,6·ДЗ", "Оценка = НК"]);
+    expect(rows()).toEqual(["КР-124\u{A0}октября40\u{A0}%", "ДЗмодули 1–260\u{A0}%"]);
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Иду на экзамен" }));
+    expect(formulas()[1]).toBe("Оценка = 0,3·НК + 0,7·Экзамен");
+    expect(rows()).toEqual([
+      "КР-124\u{A0}октября12\u{A0}%",
+      "ДЗмодули 1–218\u{A0}%",
+      "Экзаменсессия модуля 270\u{A0}%",
     ]);
-    expect(weights("Модули 3–4")).toEqual(["Экзаменблокирующий, порог 35\u{A0}%100\u{A0}%"]);
-    expect(screen.getByText("Автомат")).toBeInTheDocument();
-    expect(screen.getByText("Если КР-1 не ниже 8, экзамен можно не сдавать.")).toBeInTheDocument();
-    expect(screen.queryByText(/Веса в сумме/u)).toBeNull();
+  });
+
+  it("switches semesters and says when the syllabus is silent about rounding", () => {
+    renderPage("/programs/algebra/");
+    expect(screen.queryByText(/В ПУДе не указано/u)).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "2 семестр" }));
+    expect(rows()).toEqual(["Экзаменпорог 3,5сессия модуля 4100\u{A0}%"]);
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.getByRole("link", { name: "общее правило ВШЭ" })).toHaveAttribute(
+      "href",
+      "/legal/popatkus/#p_14",
+    );
+    expect(screen.getByText("Оценка за 2 семестр")).toBeInTheDocument();
+  });
+
+  it("has no semester picker with one stage", () => {
+    renderPage("/programs/algebra/", { ...PAGE, grading: PAGE.grading.slice(0, 1) });
+    expect(screen.queryByRole("radio")).toBeNull();
   });
 
   it("splits the hours of the course only when the syllabus does", () => {
