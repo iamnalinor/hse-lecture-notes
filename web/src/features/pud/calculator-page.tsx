@@ -25,6 +25,7 @@ import {
 } from "#web/domain/pud-grading.ts";
 import { DocumentByline } from "#web/shared/ui/document-byline.tsx";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
+import { LockIcon } from "#web/shared/ui/icons.tsx";
 
 import { BlockingLock } from "./blocking-tag.tsx";
 import { MarkControl } from "./mark-control.tsx";
@@ -117,9 +118,11 @@ const Work = ({
   );
 };
 
+const PASSING = 4;
+
 /** «Неуд», «удовл», «хор», «отл». Red too for a sum that does not become the grade. */
 const colorOf = ({ isFailed, rounded }: CalculatedGrade): string => {
-  if (isFailed || rounded < 4) {
+  if (isFailed || rounded < PASSING) {
     return "text-red";
   }
   if (rounded < 6) {
@@ -130,8 +133,16 @@ const colorOf = ({ isFailed, rounded }: CalculatedGrade): string => {
 
 /** The sum under the column of points. Stays at the bottom of the screen while the works scroll. */
 const Result = ({ grade }: { readonly grade: CalculatedGrade | undefined }) => (
-  <output className="sticky bottom-0 flex min-h-16 items-center justify-between gap-4 border-t-2 border-ink bg-paper py-3">
-    <span className="text-title3 font-semibold text-ink">Итог</span>
+  <output className="sticky bottom-0 flex min-h-19 items-center justify-between gap-4 border-t-2 border-ink bg-paper py-3">
+    <span>
+      <span className="block text-title3 font-semibold text-ink">Итог</span>
+      {grade !== undefined && grade.rounded >= PASSING && grade.hasOpenBlockers && (
+        <span className="flex items-center gap-1 text-footnote text-red">
+          <LockIcon isFilled size={13} />
+          Не закрыты блокеры
+        </span>
+      )}
+    </span>
     <span
       className={`text-title1 font-bold tracking-tight tabular-nums ${grade === undefined ? "text-ink" : colorOf(grade)}`}
     >

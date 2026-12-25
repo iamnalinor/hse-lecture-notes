@@ -59,9 +59,13 @@ describe("grade calculator", () => {
 
   it("fails the semester for a blocking work under its threshold", () => {
     const elements = WORKS.map((work) => ({ ...work, blocking: true, threshold: 0.35 }));
-    expect(gradeOf({ elements }, { ДЗ: 10, КР: 3.4 })).toMatchObject({ isFailed: true });
+    expect(gradeOf({ elements }, { ДЗ: 10, КР: 3.4 })).toMatchObject({
+      hasOpenBlockers: true,
+      isFailed: true,
+    });
     expect(gradeOf({ elements }, { ДЗ: 10, КР: 3.5 })?.isFailed).toBe(false);
-    expect(gradeOf({ elements }, { ДЗ: 10 })?.isFailed).toBe(false);
+    // An empty work counts as a zero.
+    expect(gradeOf({ elements }, { ДЗ: 10 })?.hasOpenBlockers).toBe(true);
   });
 
   it("without the optional exam needs the accumulated grade, rounded where the syllabus says so", () => {

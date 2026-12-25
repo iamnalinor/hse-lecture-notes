@@ -8,8 +8,8 @@ credits: 3
 group: nis
 volume: "114 часов: 48 — семинары, 66 — самостоятельная работа"
 summary: >-
-  Нативная разработка под iOS: язык Swift, фреймворк SwiftUI и Xcode, а также сеть, карты, виджеты,
-  SpriteKit, SceneKit и ARKit.
+  Нативная разработка под iOS на Swift и SwiftUI: интерфейс и навигация, анимация, хранение данных, REST API и
+  бэкенд на Vapor, карты и виджеты, SpriteKit, SceneKit и ARKit.
 teachers:
   - { name: Александров Дмитрий Владимирович, url: "https://www.hse.ru/org/persons/134073109", photo: "https://www.hse.ru/org/persons/cimage/134073109" }
   - { name: Прозорский Михаил Алексеевич, url: "https://www.hse.ru/org/persons/901011666", photo: "https://www.hse.ru/org/persons/cimage/901011666" }

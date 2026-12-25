@@ -8,8 +8,8 @@ credits: 3
 group: nis
 volume: "114 часов: 44 — семинары, 70 — самостоятельная работа"
 summary: >-
-  Основы Microsoft Azure в объеме сертификации Azure Fundamentals (AZ-900): виды облачных сервисов,
-  основные решения и базовая архитектура, плюс DevOps и Agile на практике.
+  Облачные платформы и сервисы Azure в объеме сертификации Azure Fundamentals (AZ-900): serverless, Docker и
+  Kubernetes, архитектура решений. DevOps и CI/CD, Agile, проблемные интервью и презентация проекта.
 teachers: []
 
 grading:

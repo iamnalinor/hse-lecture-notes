@@ -94,31 +94,29 @@ export const pointsOf = ({ max, weight }: MarkField, mark: number): number =>
   cleaned((weight * TOP * mark) / max);
 
 export type CalculatedGrade = {
-  /** The sum is not the grade: a blocking work is under its threshold, or the exam cannot be skipped with it. */
+  /** A blocking work is under its threshold. An empty one is too: it counts as a zero. */
+  readonly hasOpenBlockers: boolean;
+  /** The sum is not the grade: there are open blockers, or the exam cannot be skipped with it. */
   readonly isFailed: boolean;
   readonly rounded: number;
   readonly value: number;
 };
 
-type Counted = { readonly isComplete: boolean; readonly points: number; readonly row: GradeRow };
+type Counted = { readonly points: number; readonly row: GradeRow };
 
-const countRow = (stage: PudStage, row: GradeRow, marks: Marks): Counted => {
-  const points = markFields(stage, row).map((field) => {
-    const mark = marks[field.key];
-    return mark === undefined ? undefined : pointsOf(field, mark);
-  });
-  return {
-    isComplete: points.every((part) => part !== undefined),
-    points: points.reduce<number>((sum, part = 0) => sum + part, 0),
-    row,
-  };
-};
+const countRow = (stage: PudStage, row: GradeRow, marks: Marks): Counted => ({
+  points: markFields(stage, row).reduce(
+    (sum, field) => sum + pointsOf(field, marks[field.key] ?? 0),
+    0,
+  ),
+  row,
+});
 
 /** The mark of a whole work out of 10. */
 const markOf = ({ points, row }: Counted): number => cleaned(points / row.weight);
 
 const isUnderThreshold = (work: Counted): boolean =>
-  work.isComplete && work.row.threshold !== undefined && markOf(work) < work.row.threshold - EPS;
+  work.row.threshold !== undefined && markOf(work) < work.row.threshold - EPS;
 
 const hasMarks = (stage: PudStage, rows: readonly GradeRow[], marks: Marks): boolean =>
   rows.flatMap((row) => markFields(stage, row)).some(({ key }) => marks[key] !== undefined);
@@ -151,8 +149,10 @@ export const calculateGrade = (
   const sum = counted.reduce((total, { points }) => total + points, 0);
   const value = cleaned(Math.min(TOP, sum));
   const settled = isExamTaken ? { isFailed: false, value } : skipExam(stage, value);
+  const hasOpenBlockers = counted.some((work) => isUnderThreshold(work));
   return {
-    isFailed: settled.isFailed || counted.some((work) => isUnderThreshold(work)),
+    hasOpenBlockers,
+    isFailed: settled.isFailed || hasOpenBlockers,
     rounded: ROUND[stage.rounding_mode](settled.value),
     value: settled.value,
   };

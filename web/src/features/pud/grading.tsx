@@ -79,7 +79,7 @@ const Fact = ({ children, label }: { readonly children: ReactNode; readonly labe
 
 const Facts = ({ page, stage }: { readonly page: PudPage; readonly stage: PudStage }) => {
   return (
-    <dl className="grid grow gap-x-6 gap-y-4 sm:auto-cols-fr sm:grid-flow-col">
+    <dl className="grid gap-x-6 gap-y-4 sm:auto-cols-fr sm:grid-flow-col">
       <Fact label="Округление">
         {stage.rounding}
         {stage.rounding_by_default && (
@@ -100,7 +100,7 @@ const Facts = ({ page, stage }: { readonly page: PudPage; readonly stage: PudSta
   );
 };
 
-/** One semester at a time: the formula, then the works behind it. Going to an optional exam changes both. */
+/** One semester at a time: what is picked in the top row changes everything under it. */
 export const Grading = ({ page }: { readonly page: PudPage }) => {
   const picked = usePickedStage(page);
   const { isExamTaken, stage } = picked;
@@ -116,32 +116,28 @@ export const Grading = ({ page }: { readonly page: PudPage }) => {
       aria-labelledby="grading"
       className="mt-14 grid scroll-mt-6 gap-x-14 gap-y-6 lg:grid-cols-2 lg:grid-rows-[auto_auto_1fr]"
     >
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-3 lg:col-span-2">
         <h2 className="text-title2 font-bold tracking-tight text-ink" id="grading">
           Оценка
         </h2>
         <SemesterPicker page={page} picked={picked} />
-        <div className="empty:hidden sm:ml-auto">
-          <ExamCheckbox picked={picked} />
-        </div>
+        <ExamCheckbox picked={picked} />
+        <PudLink
+          className="group ml-auto inline-flex min-h-11 items-center gap-1 text-subhead font-semibold whitespace-nowrap text-def no-underline underline-offset-3 hover:underline"
+          to={paths.pudCalculator(page.id)}
+        >
+          В калькулятор
+          <ChevronIcon size={16} />
+        </PudLink>
       </div>
       <div className="min-w-0">
         <Formula formula={formula} key={stageKey(stage)} />
       </div>
-      <div className="min-w-0 lg:col-start-2 lg:row-span-3 lg:row-start-1">
+      <div className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-2">
         <Works rows={gradeRows(stage, isExamTaken)} />
       </div>
-      <div className="flex flex-col gap-x-6 gap-y-4 sm:flex-row sm:items-start lg:col-start-1 lg:row-start-3">
+      <div className="lg:col-start-1 lg:row-start-3 lg:self-end">
         <Facts page={page} stage={stage} />
-        <PudLink
-          className="group flex min-h-11 shrink-0 items-center justify-between gap-3 rounded-xl border border-rule bg-card px-4 py-3 text-subhead font-semibold whitespace-nowrap text-ink no-underline transition-colors hover:border-ink/30"
-          to={paths.pudCalculator(page.id)}
-        >
-          В калькулятор
-          <span className="text-muted transition-colors group-hover:text-ink">
-            <ChevronIcon size={16} />
-          </span>
-        </PudLink>
       </div>
     </section>
   );

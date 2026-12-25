@@ -111,17 +111,21 @@ describe("grade calculator page", () => {
     expect(field).toHaveValue("7,0");
   });
 
-  it("shows the sum in red for a blocking work under its threshold", () => {
+  it("shows a passing sum in red and says why while a blocking work is under its threshold or empty", () => {
     const grading = PAGE.grading.map((stage) => ({
       ...stage,
       elements: stage.elements.map((work) => ({ ...work, blocking: true, threshold: 0.35 })),
     }));
     renderCalculator({ page: { ...PAGE, grading } });
+    set("ДЗ", "5");
+    expect(result()).toBe("Итог3,0");
     set("ДЗ", "10");
+    expect(result()).toBe("ИтогНе закрыты блокеры6,0");
     set("КР-1", "4");
+    expect(result()).toBe("Итог7,6");
     expect(screen.getByText("7,6")).not.toHaveClass("text-red");
     set("КР-1", "2");
-    expect(result()).toBe("Итог6,8");
+    expect(result()).toBe("ИтогНе закрыты блокеры6,8");
     expect(screen.getByText("6,8")).toHaveClass("text-red");
   });
 

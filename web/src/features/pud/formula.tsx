@@ -18,10 +18,10 @@ const Plus = () => <Tex tex="{}+{}" />;
 const termTex = ({ name, weight }: TermData): string =>
   String.raw`${toTex(weight)}\cdot \text{${name}}`;
 
-/** A blocking work is tinted together with its weight and has a lock. */
+/** A blocking work is tinted with its weight and has a lock. Lower than the line: tints of two lines must not touch. */
 const Term = ({ term }: { readonly term: TermData }) => (
   <span
-    className={`inline-flex items-center gap-1 ${term.isBlocking ? "rounded-lg bg-red/6 px-1.5" : ""}`}
+    className={`inline-flex items-center gap-1 ${term.isBlocking ? "rounded-lg bg-red/6 px-1.5 leading-6 sm:leading-7" : ""}`}
   >
     <Tex tex={termTex(term)} />
     {term.isBlocking && (
