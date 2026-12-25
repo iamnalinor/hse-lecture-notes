@@ -18,9 +18,14 @@ const PUD_DIR = "data/pud/";
 const PUD_FILE = /^data\/pud\/(?<doc>[^/]+)\.json$/u;
 const PUD_INDEX = "index";
 
-const kindOf = (course: string, doc: string): OfflineDocKind => {
+const kindOf = (id: string): OfflineDocKind => {
+  const at = id.lastIndexOf("/");
+  const [course, doc] = [id.slice(0, at), id.slice(at + 1)];
   if (course === LEGAL_SCOPE) {
     return "legal";
+  }
+  if (course === PUD_SCOPE) {
+    return "program";
   }
   if (isPrepId(doc)) {
     return "prep";
@@ -28,27 +33,18 @@ const kindOf = (course: string, doc: string): OfflineDocKind => {
   return isCourseDoc(doc) ? doc : "notes";
 };
 
-const docOf = (file: string): readonly OfflineDoc[] => {
+const NOT_A_DOC = "";
+
+const idOf = (file: string): string => {
   if (file.startsWith(PUD_DIR)) {
-    const id = PUD_FILE.exec(file)?.groups?.["doc"];
-    return id === undefined || id === PUD_INDEX
-      ? []
-      : [{ files: [file], id: `${PUD_SCOPE}/${id}`, kind: "program" }];
+    const pud = PUD_FILE.exec(file)?.groups?.["doc"];
+    return pud === undefined || pud === PUD_INDEX ? NOT_A_DOC : `${PUD_SCOPE}/${pud}`;
   }
   const { course, doc } = DOC_FILE.exec(file)?.groups ?? {};
-  return course === undefined || doc === undefined
-    ? []
-    : [{ files: [file], id: `${course}/${doc}`, kind: kindOf(course, doc) }];
+  return course === undefined || doc === undefined ? NOT_A_DOC : `${course}/${doc}`;
 };
 
-export const offlineDocs = (files: readonly string[]): readonly OfflineDoc[] => {
-  const byId = Map.groupBy(
-    files.flatMap((file) => docOf(file)),
-    ({ id }) => id,
-  );
-  return [...byId.values()].flatMap(([first, ...rest]) =>
-    first === undefined
-      ? []
-      : [{ ...first, files: [...first.files, ...rest.flatMap((part) => part.files)] }],
-  );
-};
+export const offlineDocs = (paths: readonly string[]): readonly OfflineDoc[] =>
+  [...Map.groupBy(paths, idOf)]
+    .filter(([id]) => id !== NOT_A_DOC)
+    .map(([id, files]) => ({ files, id, kind: kindOf(id) }));
