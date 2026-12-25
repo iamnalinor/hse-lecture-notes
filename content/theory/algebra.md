@@ -2409,3 +2409,107 @@ $\R[x]/\langle x^2 + 1 \rangle \cong \mathbb{C}$; класс $a + bx$ перех
 
 *Идея:* поле — конечномерное линейное пространство над своим простым подполем $\cong \Z_p$, и координаты дают биекцию со столбцами $\Z_p^n$.
 :::
+
+# 26. Матрица перехода, подпространства, ранг системы
+
+::: {.definition ref="def:lec26:transition"}
+**Матрица перехода** $T_{\mathfrak a \to \mathfrak b}$ от базиса $\mathfrak a = (a_1, \dots, a_n)$ к базису $\mathfrak b = (b_1, \dots, b_n)$ — матрица, $j$-й столбец которой состоит из координат $b_j$ в базисе $\mathfrak a$; в матричной записи $\mathfrak b = \mathfrak a\, T_{\mathfrak a \to \mathfrak b}$.
+:::
+
+::: {.proposition ref="prop:lec26:nondegenerate"}
+Если $\mathfrak a$ — базис $V$ и $T \in M_n(F)$, то $\mathfrak a T$ — базис тогда и только тогда, когда $\det T \ne 0$. В частности, матрица перехода невырождена.
+
+*Идея:* координатный изоморфизм переводит векторы $\mathfrak a T$ в столбцы $T$, а $n$ столбцов независимы ровно при $\det T \ne 0$.
+:::
+
+::: {.proposition ref="prop:lec26:coordinates"}
+Если $T = T_{\mathfrak a \to \mathfrak b}$, то столбцы координат вектора связаны равенствами $X^{\mathfrak a} = T X^{\mathfrak b}$ и $X^{\mathfrak b} = T^{-1} X^{\mathfrak a}$.
+
+*Идея:* $x = \mathfrak b X^{\mathfrak b} = (\mathfrak a T) X^{\mathfrak b} = \mathfrak a (T X^{\mathfrak b})$, и координаты в базисе $\mathfrak a$ единственны.
+:::
+
+::: {.proposition ref="prop:lec26:inverse"}
+$T_{\mathfrak b \to \mathfrak a} = T_{\mathfrak a \to \mathfrak b}^{-1}$.
+
+*Идея:* умножаем $\mathfrak b = \mathfrak a T$ справа на $T^{-1}$ и пользуемся единственностью матрицы перехода.
+:::
+
+::: {.proposition ref="prop:lec26:composition"}
+$T_{\mathfrak a \to \mathfrak c} = T_{\mathfrak a \to \mathfrak b}\, T_{\mathfrak b \to \mathfrak c}$.
+
+*Идея:* подставляем $\mathfrak b = \mathfrak a T_{\mathfrak a \to \mathfrak b}$ в $\mathfrak c = \mathfrak b T_{\mathfrak b \to \mathfrak c}$.
+:::
+
+::: {.definition ref="def:lec26:subspace"}
+**Линейное подпространство** пространства $V$ — подмножество $L \subseteq V$, которое само является линейным пространством над тем же полем относительно операций $V$.
+:::
+
+::: {.proposition ref="prop:lec26:subspace-criterion"}
+$L \subseteq V$ — подпространство тогда и только тогда, когда выполнены три условия:
+
+1. $L$ непусто;
+2. $x + y \in L$ для всех $x, y \in L$;
+3. $\lambda x \in L$ для всех $x \in L$ и $\lambda \in F$.
+
+*Идея:* аксиомы-равенства наследуются из $V$, а $0 = 0 \cdot x$ и $-x = (-1)x$ лежат в $L$ по замкнутости.
+:::
+
+::: {.definition ref="def:lec26:span"}
+**Линейная оболочка** $\mathcal{L}(a_1, \dots, a_k)$ — множество всех линейных комбинаций $\lambda_1 a_1 + \dots + \lambda_k a_k$, $\lambda_i \in F$; оболочка пустой системы равна $\{0\}$.
+:::
+
+::: {.proposition ref="prop:lec26:span-subspace"}
+$\mathcal{L}(a_1, \dots, a_k)$ — наименьшее подпространство $V$, содержащее $a_1, \dots, a_k$.
+
+*Идея:* сумма комбинаций и произведение комбинации на скаляр — снова комбинации, а подпространство с векторами $a_i$ содержит все их комбинации.
+:::
+
+::: {.proposition ref="prop:lec26:subspace-dim"}
+Если $\dim V = n < \infty$ и $L$ — подпространство $V$, то $\dim L \le n$, причем $\dim L = n$ только при $L = V$.
+
+*Идея:* базис $L$ из $n$ векторов — $n$ независимых векторов $V$, то есть базис $V$.
+:::
+
+::: {.definition ref="def:lec26:system-rank"}
+**Ранг системы векторов** $\operatorname{Rg}(a_1, \dots, a_k)$ — размерность $\mathcal{L}(a_1, \dots, a_k)$.
+:::
+
+::: {.proposition ref="prop:lec26:rank-subsystem"}
+Ранг системы равен наибольшему числу ее линейно независимых векторов, и любая максимальная независимая подсистема — базис линейной оболочки.
+
+*Идея:* каждый вектор системы выражается через максимальную независимую подсистему, поэтому она порождает оболочку.
+:::
+
+::: {.proposition ref="prop:lec26:rank-matrix"}
+Если $\dim V < \infty$ и $A$ — матрица из столбцов координат $a_1, \dots, a_k$ в некотором базисе, то $\operatorname{Rg}(a_1, \dots, a_k) = \operatorname{Rg} A$. Если $r = \operatorname{Rg} A \ge 1$, то $a_{j_1}, \dots, a_{j_r}$ — базис оболочки тогда и только тогда, когда столбцы $A$ с этими номерами — столбцы некоторого базисного минора.
+
+*Идея:* координатный изоморфизм сохраняет линейные зависимости, а ранг матрицы — наибольшее число независимых столбцов.
+:::
+
+::: {.proposition ref="prop:lec26:span-equations"}
+Пусть $U = \mathcal{L}(u_1, \dots, u_k) \subseteq F^n$ и $\dim U = d < n$. Если $c^1, \dots, c^{n-d}$ — ФСР системы $c^T u_i = 0$, $i = 1, \dots, k$, на столбец $c$, то $U$ — пространство решений системы $(c^j)^T x = 0$, $j = 1, \dots, n - d$.
+
+*Идея:* векторы $u_i$ удовлетворяют новой системе по построению, а ее пространство решений имеет ту же размерность $d$.
+:::
+
+::: {.proposition ref="prop:lec26:intersection"}
+Пересечение $H_1 \cap H_2$ подпространств $V$ — подпространство.
+
+*Идея:* $0$ лежит в обоих, и замкнутость проверяется в каждом из них.
+:::
+
+::: {.definition ref="def:lec26:sum"}
+**Сумма подпространств** $H_1 + H_2 = \{x_1 + x_2 : x_1 \in H_1,\ x_2 \in H_2\}$.
+:::
+
+::: {.proposition ref="prop:lec26:sum"}
+1. $H_1 + H_2$ — наименьшее подпространство, содержащее $H_1$ и $H_2$.
+2. Если $H_1 = \mathcal{L}(a_1, \dots, a_k)$ и $H_2 = \mathcal{L}(b_1, \dots, b_m)$, то $H_1 + H_2 = \mathcal{L}(a_1, \dots, a_k, b_1, \dots, b_m)$ и $\dim(H_1 + H_2) = \operatorname{Rg}(a_1, \dots, a_k, b_1, \dots, b_m)$.
+
+*Идея:* сумма двух комбинаций — комбинация всех векторов, а комбинация всех векторов разбивается на часть из $H_1$ и часть из $H_2$.
+:::
+
+::: {.theorem ref="thm:lec26:grassmann" status="без доказательства"}
+Для конечномерных подпространств $H_1$, $H_2$ линейного пространства $V$
+$$\dim(H_1 + H_2) = \dim H_1 + \dim H_2 - \dim(H_1 \cap H_2).$$
+:::
