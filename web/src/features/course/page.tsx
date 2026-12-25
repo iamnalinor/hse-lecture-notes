@@ -49,14 +49,16 @@ export const Component = () => {
                 <span className="font-normal opacity-75">·&nbsp;{dayMonth(current.date)}</span>
               </Link>
             )}
-            <Link className={BUTTON_SECONDARY} to={paths.theory(info.id)}>
-              Теория
-            </Link>
-            {hasSyllabus && (
-              <PudLink className={BUTTON_SECONDARY} to={paths.pud(info.id)}>
-                ПУД
-              </PudLink>
-            )}
+            <div className="flex gap-2">
+              <Link className={BUTTON_SECONDARY} to={paths.theory(info.id)}>
+                Теория
+              </Link>
+              {hasSyllabus && (
+                <PudLink className={BUTTON_SECONDARY} to={paths.pud(info.id)}>
+                  ПУД
+                </PudLink>
+              )}
+            </div>
           </div>
           {info.id === "aiya" && <ContestsLink />}
         </nav>

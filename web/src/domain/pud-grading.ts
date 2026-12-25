@@ -119,7 +119,7 @@ export const gradeFormula = (
 ): GradeFormula => {
   const works = elements.map(({ blocking, name, weight }) => ({
     isBlocking: blocking,
-    name,
+    name: isInPoints ? `${name} (до ${decimal(Number((weight * 10).toFixed(6)))})` : name,
     weight: isInPoints ? undefined : weight,
   }));
   if (exam === undefined) {

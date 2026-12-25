@@ -23,10 +23,10 @@ grading:
   - modules: [1, 2]
     wrap: false
     rounding: arithmetic
-    optional_exam: { weight: 0.7, when: { date: 2026-12-29, time: "14:40" }, skip_from: 4, skip_rounded: true }
+    optional_exam: { weight: 0.7, when: { date: 2026-12-29 }, skip_from: 4, skip_rounded: true }
     elements:
       - { name: КР-1, weight: 0.35, when: { date: 2026-10-24 } }
-      - { name: КР-2, weight: 0.35, when: { end_of: 2 } }
+      - { name: КР-2, weight: 0.35, when: { date: 2026-12-19 } }
       - { name: ДЗ, weight: 0.3, when: { modules: [1, 2] } }
   - modules: [3, 4]
     wrap: false
