@@ -19,12 +19,18 @@ describe("GradesMenu", () => {
     act(() => {
       saveStudent({ group: "БПИ261", name: "Примеров Афанасий Борисович" });
     });
-    expect(screen.getByRole("link", { name: /Мои оценки/u })).toHaveTextContent(
-      "Афанасий Примеров, БПИ261",
-    );
-    expect(screen.getByRole("link", { name: /Мои оценки/u })).not.toHaveAttribute("aria-current");
+    const grades = screen.getByRole("link", { name: /Мои оценки/u });
+    expect(grades).toHaveTextContent("Афанасий Примеров, БПИ261");
+    expect(grades).toHaveAttribute("href", "/grades/");
+    expect(grades).not.toHaveAttribute("aria-current");
     const calculator = screen.getByRole("link", { name: /Калькулятор/u });
     expect(calculator).toHaveAttribute("href", "/grades/calculator/");
     expect(calculator).toHaveAttribute("aria-current", "page");
+    // Forgotten in another tab.
+    localStorage.clear();
+    act(() => {
+      globalThis.dispatchEvent(new StorageEvent("storage", { key: null }));
+    });
+    expect(grades).not.toHaveTextContent("Афанасий");
   });
 });

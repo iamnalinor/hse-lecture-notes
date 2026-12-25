@@ -48,6 +48,7 @@ const fetchGrades = async (
   hooks: TurnstileHooks,
   signal: AbortSignal,
 ): Promise<Grades> => {
+  // Without the signal: `apiJson` has a time limit of its own, and older Safari cannot join two (`AbortSignal.any`).
   const ask = async (token: string): Promise<ApiResult> =>
     await apiJson(
       "/v1/grades",
@@ -55,7 +56,6 @@ const fetchGrades = async (
         body: JSON.stringify({ allowance: token, group, name }),
         headers: { "Content-Type": "application/json" },
         method: "POST",
-        signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
       },
       { shouldSendSession: false },
     );

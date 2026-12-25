@@ -49,6 +49,18 @@ export const saveStudent = (student: Student | undefined): void => {
   emit();
 };
 
+// Changed or forgotten in another tab.
+globalThis.addEventListener("storage", (event) => {
+  if (!(event.key === null || event.key === KEY)) {
+    return;
+  }
+
+  forgetCalculators();
+  store.student = load();
+  store.isLoaded = true;
+  emit();
+});
+
 /** Whose marks this browser shows. The published page knows nobody. */
 export const useStudent = (): Student | undefined =>
   useSyncExternalStore(subscribe, read, () => undefined);
