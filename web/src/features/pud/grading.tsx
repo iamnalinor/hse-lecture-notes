@@ -30,7 +30,7 @@ const TAG =
 const BlockingTag = ({ row }: { readonly row: GradeRow }) => {
   if (row.threshold !== undefined) {
     return (
-      <span className={`${TAG} bg-red/14 text-red-deep`}>
+      <span className={`${TAG} bg-red text-paper`}>
         <LockIcon size={13} />
         <span>
           <span className="max-sm:sr-only">блокирующий, </span>порог {thresholdText(row.threshold)}
@@ -39,7 +39,7 @@ const BlockingTag = ({ row }: { readonly row: GradeRow }) => {
     );
   }
   return row.isExam ? (
-    <span className={`${TAG} bg-ex/20 text-ex-deep`}>
+    <span className={`${TAG} border border-ex/45 text-ex`}>
       <UnlockIcon size={13} />
       неблокирующий
     </span>
@@ -76,13 +76,13 @@ const Row = ({ row }: { readonly row: GradeRow }) => (
 );
 
 const Works = ({ rows }: { readonly rows: readonly GradeRow[] }) => (
-  <table className="mt-6 w-full table-fixed border-collapse">
+  <table className="w-full table-fixed border-collapse">
     <thead>
       <tr className="border-b border-ink">
         <th className={HEAD} scope="col">
           Элемент
         </th>
-        <th className={HEAD} scope="col">
+        <th className={`${HEAD} sm:w-[37%]`} scope="col">
           Когда
         </th>
         <th className={`${HEAD} w-16 text-right`} scope="col">
@@ -105,14 +105,14 @@ const Fact = ({ children, label }: { readonly children: ReactNode; readonly labe
 
 const Facts = ({ page, stage }: { readonly page: PudPage; readonly stage: PudStage }) => {
   return (
-    <dl className="mt-5 grid gap-x-10 gap-y-4 sm:grid-cols-2">
+    <dl className="grid gap-x-10 gap-y-4 sm:grid-cols-2 lg:col-start-1 lg:row-start-2">
       <Fact label="Округление">
         {stage.rounding}
         {stage.rounding_by_default && (
           <>
             {" ("}
             <Link
-              className="underline decoration-current/30 underline-offset-3"
+              className="whitespace-nowrap underline decoration-current/30 underline-offset-3"
               to={paths.legalDoc("popatkus", "p_14")}
             >
               по ПОПАТКУС
@@ -162,9 +162,13 @@ export const Grading = ({ page }: { readonly page: PudPage }) => {
           </div>
         )}
       </div>
-      <Formula formula={formula} key={stageKey(stage)} />
-      <Works rows={gradeRows(stage, isExamTaken)} />
-      <Facts page={page} stage={stage} />
+      <div className="grid gap-x-14 gap-y-6 lg:grid-cols-2 lg:grid-rows-[auto_1fr]">
+        <Formula formula={formula} key={stageKey(stage)} />
+        <div className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <Works rows={gradeRows(stage, isExamTaken)} />
+        </div>
+        <Facts page={page} stage={stage} />
+      </div>
     </section>
   );
 };

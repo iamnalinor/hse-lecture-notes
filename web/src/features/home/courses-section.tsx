@@ -76,11 +76,11 @@ export const CoursesSection = ({ lectures, preps, today }: Props) => (
       ))}
     </div>
     <div className={RESOURCE_TILES}>
-      <ResourceLink title={LEGAL_TITLE} to={paths.legal()} tone="legal">
-        ПОПАТКУС, переводы, академ, стипендии и правила ВШЭ
-      </ResourceLink>
       <ResourceLink title={PUD_TITLE} to={paths.pudList()} tone="pud">
         Формулы оценок, контрольные и экзамены, содержание курсов
+      </ResourceLink>
+      <ResourceLink title={LEGAL_TITLE} to={paths.legal()} tone="legal">
+        ПОПАТКУС, переводы, академ, стипендии и правила ВШЭ
       </ResourceLink>
       <ContestEntryLink className={`${RESOURCE} ${JUDGE_TILE}`} data-tone="judge">
         <ResourceBody title="Better Judge" tone="judge">

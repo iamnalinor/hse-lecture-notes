@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { Fragment, useLayoutEffect, useRef } from "react";
 
 import {
   decimal,
@@ -48,42 +48,28 @@ const watchLine = (line: HTMLElement): (() => void) => {
 
 const Tex = ({ tex }: { readonly tex: string }) => <TexMath display={false} tex={tex} />;
 
-const PLUS = "{}+{}";
+const Plus = () => <Tex tex="{}+{}" />;
 
-type TermProps = {
-  /** What stands before and after the work: the share of the sum in brackets. */
-  readonly after?: string;
-  readonly before?: string;
-  readonly isLast: boolean;
-  readonly term: TermData;
-};
-
-/**
-A blocking work is tinted together with its weight and has a lock. In a column of terms the pluses stand one under
-another, so the last term keeps the place of a plus.
-*/
-const Term = ({ after = "", before = "", isLast, term }: TermProps) => (
-  <span className="flex items-baseline">
-    {before !== "" && <Tex tex={toTex(before)} />}
-    <span
-      className={
-        term.isBlocking ? "inline-flex items-center gap-1 rounded-lg bg-red/6 px-1.5" : undefined
-      }
-    >
-      <Tex tex={String.raw`${toTex(decimal(term.weight))}\cdot \text{${term.name}}`} />
-      {term.isBlocking && (
-        <span className="text-red-deep">
-          <LockIcon size={15} />
-        </span>
-      )}
-    </span>
-    {after !== "" && <Tex tex={toTex(after)} />}
-    <span className={isLast ? "invisible hidden group-data-stacked/line:inline" : undefined}>
-      <Tex tex={PLUS} />
-    </span>
+/** A blocking work is tinted together with its weight and has a lock: next to one the others are padded like it (`isPadded`). */
+const Term = ({ isPadded, term }: { readonly isPadded: boolean; readonly term: TermData }) => (
+  <span
+    className={`inline-flex items-center gap-1 ${isPadded ? "group-data-stacked/line:px-1.5" : ""} ${
+      term.isBlocking ? "rounded-lg bg-red/6 px-1.5" : ""
+    }`}
+  >
+    <Tex tex={String.raw`${toTex(decimal(term.weight))}\cdot \text{${term.name}}`} />
+    {term.isBlocking && (
+      <span className="text-red-deep">
+        <LockIcon size={15} />
+      </span>
+    )}
   </span>
 );
 
+/**
+A line, or a grid of three columns: the sign before the exam, the sign (or the opening bracket) before a work, the work.
+So the pluses stand one under another, and so do the weights.
+*/
 export const Formula = ({ formula }: { readonly formula: GradeFormula }) => {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(
@@ -93,6 +79,7 @@ export const Formula = ({ formula }: { readonly formula: GradeFormula }) => {
   );
   const { around, exam, works } = formula;
   const [before, after] = around;
+  const isPadded = works.some((term) => term.isBlocking);
   return (
     <div
       aria-label={formulaText(formula)}
@@ -104,18 +91,30 @@ export const Formula = ({ formula }: { readonly formula: GradeFormula }) => {
     >
       <span
         aria-hidden="true"
-        className="mx-auto flex w-fit items-baseline group-data-stacked/line:flex-col group-data-stacked/line:items-end group-data-stacked/line:gap-y-1"
+        className="flex w-fit items-baseline group-data-stacked/line:grid group-data-stacked/line:grid-cols-[repeat(3,auto)] group-data-stacked/line:gap-y-1"
       >
         {works.map((term, at) => (
-          <Term
-            after={at === works.length - 1 ? after : ""}
-            before={at === 0 ? before : ""}
-            isLast={exam === undefined && at === works.length - 1}
-            key={term.name}
-            term={term}
-          />
+          <Fragment key={term.name}>
+            <span className="col-start-2 justify-self-end">
+              {at > 0 && <Plus />}
+              {at === 0 && before !== "" && <Tex tex={toTex(before)} />}
+            </span>
+            <span className="flex items-baseline">
+              <Term isPadded={isPadded} term={term} />
+              {at === works.length - 1 && after !== "" && <Tex tex={toTex(after)} />}
+            </span>
+          </Fragment>
         ))}
-        {exam !== undefined && <Term isLast term={exam} />}
+        {exam !== undefined && (
+          <>
+            <span className="col-start-1">
+              <Plus />
+            </span>
+            <span className="col-span-2">
+              <Term isPadded={false} term={exam} />
+            </span>
+          </>
+        )}
       </span>
     </div>
   );
