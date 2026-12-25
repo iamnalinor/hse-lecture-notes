@@ -1,5 +1,6 @@
 import type { HomeworkSync } from "./aiya/runner";
 import type { ChatRunner } from "./chat/runner";
+import type { GradesSync } from "./grades/runner";
 import type { ModelPricing } from "./pricing";
 
 export type FetchLike = (input: Request | string | URL, init?: RequestInit) => Promise<Response>;
@@ -17,12 +18,15 @@ export type MessageStatus = "done" | "error" | "incomplete" | "running" | "stopp
 export type Env = {
   DB: D1Database;
   HOMEWORK_SYNC: DurableObjectNamespace<HomeworkSync>;
+  GRADES_SYNC: DurableObjectNamespace<GradesSync>;
   CHAT_RUNNER: DurableObjectNamespace<ChatRunner>;
   VECTORIZE?: VectorizeIndex;
   AI?: Ai;
   ARCHIVE_BUCKET?: R2Bucket;
   /** Rate limit bindings; limits and their reasons are in `wrangler.jsonc` (`rate-limit/limiter.ts`). */
   ALLOWANCE_RATE_LIMIT_PER_NETWORK: RateLimit;
+  GRADES_RATE_LIMIT_PER_BROWSER: RateLimit;
+  GRADES_RATE_LIMIT_PER_NETWORK: RateLimit;
   RELAY_RATE_LIMIT_PER_BROWSER: RateLimit;
   RELAY_RATE_LIMIT_PER_NETWORK: RateLimit;
 

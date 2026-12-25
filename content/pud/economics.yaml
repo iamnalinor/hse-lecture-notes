@@ -20,13 +20,13 @@ grading:
     wrap: false
     rounding: arithmetic
     elements:
-      - { name: Онлайн-курс, weight: 0.13, when: { modules: [3, 4] } }
+      - { name: Smart LMS, weight: 0.13, when: { modules: [3, 4] } }
       - { name: КР-1, weight: 0.29, when: { modules: [3, 4] }, note: микроэкономика }
       - { name: Семинары, weight: 0.29, when: { modules: [3, 4] } }
       - { name: КР-2, weight: 0.29, when: { end_of: 4 }, note: макроэкономика }
 
 rules:
-  - title: Онлайн-курс
+  - title: Smart LMS
     items:
       - Тесты, онлайн, без прокторинга. Оценка — по сумме баллов за все тесты курса.
   - title: Контрольные работы

@@ -21,7 +21,7 @@ THRESHOLD = 0.35
 EPS = 1e-9
 # Works that many courses have are named alike everywhere; a number and a module may follow: «КР-1», «Семинары (модуль 2)».
 STANDARD_NAME = re.compile(
-    r"(КР|ДЗ|ИДЗ|СР|ЛР|Quiz|Коллоквиум|Семинары|Активность на семинарах|Smart LMS|Онлайн-курс|Проект|Экзамен)"
+    r"(КР|ДЗ|ИДЗ|СР|ЛР|Quiz|Коллоквиум|Семинары|Активность на семинарах|Smart LMS|Проект|Экзамен)"
     r"(-\d+)?( \(модуль [1-4]\))?"
 )
 

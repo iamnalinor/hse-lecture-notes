@@ -1,0 +1,127 @@
+import type { Group, Problems } from "../aiya/source";
+import type { ElementMark, PartMark, StudentMarks } from "./marks";
+
+const MINUTE = 60_000;
+const WEEK = 7 * 24 * 60 * MINUTE;
+const PROBLEMS = 7;
+const SOLVED: ReadonlySet<null | string> = new Set(["AC", "OK", "RJ"]);
+
+/** Homework of the course in order, with due dates, the same for every group (`context/courses/aiya.md`). */
+const CONTESTS: readonly { readonly id: string; readonly due: null | number }[] = [
+  { id: "2401", due: Date.parse("2026-12-12T10:00:00+03:00") },
+  { id: "2402", due: Date.parse("2026-12-19T10:00:00+03:00") },
+  { id: "2403", due: Date.parse("2027-01-16T10:00:00+03:00") },
+  // Due dates of the third module are not announced yet.
+  { id: "2404", due: null },
+  { id: "2405", due: null },
+  { id: "2406", due: null },
+];
+
+/** By this time every group had its first snapshot: what was solved in it was solved at an unknown moment. */
+const OBSERVED_SINCE = Date.parse("2026-12-12T13:05:00Z");
+/** A status reaches us with the page of contest.solutions (every 5 minutes) and our own poll (every 5 minutes). */
+const DELAY = 10 * MINUTE;
+
+/** The first event that made a problem solved. */
+export type SolvedEvent = {
+  readonly group_id: number;
+  readonly contest_id: number;
+  readonly student_name: string;
+  readonly problem_id: number;
+  readonly old_status: null | string;
+  readonly retrieved_at: number;
+};
+
+/** Share of a point for a solution that passed the tests at this moment. */
+function pointsAt(time: number, due: null | number): number {
+  if (due === null || time <= due) {
+    return 1;
+  }
+  return time <= due + WEEK ? 0.75 : 0.5;
+}
+
+const taskKey = (...parts: readonly (number | string)[]) => parts.join("/");
+
+function solvedTimes(events: readonly SolvedEvent[]): ReadonlyMap<string, number> {
+  return new Map(
+    events
+      // Solved already before the first event: the moment is unknown.
+      .filter((event) => !SOLVED.has(event.old_status))
+      .map((event) => [
+        taskKey(event.group_id, event.contest_id, event.student_name, event.problem_id),
+        event.retrieved_at,
+      ]),
+  );
+}
+
+type Points = { readonly low: number; readonly high: number };
+
+function contestPoints(
+  problems: Problems,
+  due: null | number,
+  seenAt: (problem: string) => number | undefined,
+): Points {
+  let low = 0;
+  let high = 0;
+  for (const [problem, status] of Object.entries(problems)) {
+    if (!SOLVED.has(status)) {
+      continue;
+    }
+    const seen = seenAt(problem);
+    low += pointsAt(seen ?? OBSERVED_SINCE, due);
+    high += seen === undefined ? 1 : pointsAt(seen - DELAY, due);
+  }
+  return { high, low };
+}
+
+function studentHomework(
+  contests: Group["contests"],
+  now: number,
+  student: {
+    readonly name: string;
+    readonly seenAt: (contest: string, problem: string) => number | undefined;
+  },
+): ElementMark {
+  let low = 0;
+  let high = 0;
+  const parts = CONTESTS.map(({ due, id }, index): PartMark => {
+    const name = `ДЗ-${index + 1}`;
+    const problems = contests[id]?.[student.name];
+    if (problems === undefined) {
+      return { name };
+    }
+    const points = contestPoints(problems, due, (problem) => student.seenAt(id, problem));
+    low += points.low;
+    high += points.high;
+    return { name, max: PROBLEMS, ...points };
+  });
+  const outOfTen = (points: number) =>
+    Math.round((points / (PROBLEMS * CONTESTS.length)) * 1000) / 100;
+  const isOpen = CONTESTS.some(({ due }) => due === null || now <= due + WEEK);
+  return { high: outOfTen(high), low: outOfTen(low), parts, ...(isOpen && { open: true }) };
+}
+
+/**
+Homework of every student from the statuses the Worker collects. A solution that was already there in the first
+snapshot could be sent on time or late: its points are a range, and so is the mark.
+*/
+export function readHomework(
+  groups: Readonly<Record<string, Group>>,
+  events: readonly SolvedEvent[],
+  now: number,
+): StudentMarks[] {
+  const times = solvedTimes(events);
+  return Object.entries(groups).flatMap(([group, { contests }]) => {
+    const names = new Set(CONTESTS.flatMap(({ id }) => Object.keys(contests[id] ?? {})));
+    return [...names].map((name) => ({
+      group,
+      marks: {
+        ДЗ: studentHomework(contests, now, {
+          name,
+          seenAt: (contest, problem) => times.get(taskKey(group, contest, name, problem)),
+        }),
+      },
+      name: name.replaceAll("ё", "е"),
+    }));
+  });
+}

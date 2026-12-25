@@ -190,7 +190,7 @@ describe("rate limit binding", () => {
     expect(rateLimitHeaders(RATE_LIMIT_PERIOD_SEC).get("Retry-After")).toBe("60");
   });
 
-  test("wrangler.jsonc declares the three limiters the code reads with the agreed numbers", () => {
+  test("wrangler.jsonc declares the limiters the code reads with the agreed numbers", () => {
     const limits = declaredLimits();
     const declared = limits.map(({ name, namespace_id, simple }) => [
       name,
@@ -201,12 +201,14 @@ describe("rate limit binding", () => {
       ["ALLOWANCE_RATE_LIMIT_PER_NETWORK", true, 60],
       ["RELAY_RATE_LIMIT_PER_BROWSER", true, 60],
       ["RELAY_RATE_LIMIT_PER_NETWORK", true, 60],
+      ["GRADES_RATE_LIMIT_PER_BROWSER", true, 60],
+      ["GRADES_RATE_LIMIT_PER_NETWORK", true, 60],
     ]);
     // The numbers live in one place, next to their reasons; the unit tests count by the same ones.
     expect(Object.fromEntries(limits.map(({ name, simple }) => [name, simple.limit]))).toEqual(
       FAKE_LIMITS,
     );
-    expect(new Set(limits.map(({ namespace_id }) => namespace_id)).size).toBe(3);
+    expect(new Set(limits.map(({ namespace_id }) => namespace_id)).size).toBe(limits.length);
   });
 });
 

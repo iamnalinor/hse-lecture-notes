@@ -1,0 +1,175 @@
+import { expect, spyOn, test } from "bun:test";
+
+import type { FetchLike } from "../../src/types";
+
+import { gradeSourcesSql, parseGradeSources } from "../../scripts/admin-grades";
+import { signHs256Jwt } from "../../src/crypto";
+import { TrackedD1 } from "../../src/db";
+import { handleGrades } from "../../src/grades/route";
+import { syncGrades } from "../../src/grades/sync";
+import { answering } from "../support/async";
+import { SqliteD1Shim } from "../support/d1";
+import { makeTestEnv } from "../support/env";
+
+const HOUR = 3_600_000;
+const start = Date.now();
+const headings = "ФИО,ДЗ 1 (оценка),ДЗ 2 (оценка),Экзамен";
+const csv = (rows: string) =>
+  new Response(`${headings}\n${rows}`, { headers: { "Content-Type": "text/csv" } });
+const spreadsheetId = "invented-spreadsheet-id";
+const source = (group: string) => ({
+  gid: Number(group),
+  group,
+  id: `intro-se-${group}`,
+  kind: "intro_se_group",
+  spreadsheetId,
+});
+
+function fixture(groups: readonly string[]) {
+  const shim = new SqliteD1Shim();
+  const sources = parseGradeSources(JSON.stringify(groups.map((group) => source(group))));
+  shim.sqlite.run(gradeSourcesSql(sources));
+  const db = new TrackedD1(shim.asD1());
+  const env = makeTestEnv(shim.asD1());
+  const sync = async (hour: number, answer: (url: string) => Response) => {
+    const fetcher: FetchLike = answering((input) => answer(input as string));
+    await syncGrades(db, { fetcher, now: start + hour * HOUR });
+  };
+  const ask = async (name: string, group: string, isHuman = true) => {
+    const iat = Math.floor(Date.now() / 1000);
+    const claims = { typ: "captcha_allowance", browserId: "grades-browser", iat, exp: iat + 90 };
+    return await handleGrades({
+      body: {
+        allowance: isHuman ? await signHs256Jwt(env.ALLOWANCE_JWT_SECRET, claims) : "",
+        group,
+        name,
+      },
+      db,
+      env,
+      request: new Request("https://worker.test/v1/grades"),
+    });
+  };
+  return { ask, db, shim, sync };
+}
+
+test("a source is read hourly, written only when changed and kept through a failure", async () => {
+  const warnings = spyOn(console, "warn").mockImplementation(() => undefined);
+  const { ask, db, shim, sync } = fixture(["261"]);
+  try {
+    let requests = 0;
+    const answer = (rows: string) => () => {
+      requests += 1;
+      return csv(rows);
+    };
+    const marks = async (name = "Примеров Афанасий") => {
+      const { body } = await ask(name, "261");
+      return (body.courses as Record<string, unknown> | undefined)?.["intro-se"];
+    };
+    await sync(0, answer("Примеров Афанасий,9,,\nТестова Вера,8,,"));
+    await sync(0.5, answer("Примеров Афанасий,1,,"));
+    expect(requests).toBe(1);
+    const first = { marks: { "ДЗ-1": { high: 9, low: 9 } }, updatedAt: start };
+    expect(await marks()).toEqual(first);
+
+    await sync(1, answer("Примеров Афанасий,9,7,\nТестова Вера,8,,"));
+    const written = db.telemetry.rowsWritten;
+    await sync(2, answer("Примеров Афанасий,9,7,\nТестова Вера,8,,"));
+    // Two sources were checked, the sheet and the homework; no marks were touched.
+    expect(db.telemetry.rowsWritten - written).toBe(2);
+
+    await sync(3, () => new Response("<html>Sign in</html>"));
+    await sync(
+      4,
+      () => new Response(`Фамилия\nПримеров`, { headers: { "Content-Type": "text/csv" } }),
+    );
+    expect(await marks()).toMatchObject({
+      marks: { "ДЗ-2": { high: 7, low: 7 } },
+      updatedAt: start + 2 * HOUR,
+    });
+    expect(
+      shim.sqlite.query("SELECT error FROM grade_sources WHERE id='intro-se-261'").values(),
+    ).toEqual([["no column with names"]]);
+
+    await sync(5, answer("Примеров Афанасий,9,7,"));
+    expect(await marks("Тестова Вера")).toBeUndefined();
+    expect(JSON.stringify(warnings.mock.calls)).not.toContain(spreadsheetId);
+  } finally {
+    warnings.mockRestore();
+  }
+});
+
+test("a tick takes a few sources, the longest waiting first", async () => {
+  const groups = Array.from({ length: 10 }, (_, index) => `26${index + 1}`);
+  const { shim, sync } = fixture(groups);
+  const perTick: number[] = [];
+  for (const tick of [0, 1, 2, 3]) {
+    let requests = 0;
+    await sync(tick / 12, () => {
+      requests += 1;
+      return csv("Примеров Афанасий,9,,");
+    });
+    perTick.push(requests);
+  }
+  // The homework is a source too, but it makes no requests.
+  expect(perTick).toEqual([3, 4, 3, 0]);
+  expect(shim.sqlite.query("SELECT count(*) FROM grade_marks").values()).toEqual([[10]]);
+});
+
+test("lookup needs a captcha, the group and an unambiguous name", async () => {
+  const { ask, shim, sync } = fixture(["261", "262"]);
+  shim.sqlite.run(`UPDATE aiya_homework_snapshot SET revision = 1, groups_json = ?`, [
+    JSON.stringify({
+      261: {
+        etag: null,
+        retrieved_at: 1,
+        contests: { 2403: { "примеров а. б.": { 1: "AC" }, "примеров а. в.": { 1: null } } },
+      },
+      263: {
+        etag: null,
+        retrieved_at: 1,
+        contests: { 2403: { "другой о.": { 1: "AC" }, "тестова а. и.": { 1: "AC" } } },
+      },
+    }),
+  ]);
+  await sync(0, (url) =>
+    csv(
+      url.endsWith("261")
+        ? "Примеров Афанасий Борисович,9,,\nПримеров Афанасий Викторович,8,,\nТестова Алёна Игоревна,7,,"
+        : "Другой Олег,5,,\nТестова Арина Ивановна,5,,",
+    ),
+  );
+  const status = async (...args: Parameters<typeof ask>) => (await ask(...args)).status;
+  expect(await status("Тестова Алена", "261", false)).toBe(401);
+  expect(await status("Тестова", "261")).toBe(400);
+  expect(await status("Тестова Алена", "260")).toBe(400);
+  expect(await status("Тестова Алена", "262")).toBe(404);
+  expect(await status("Тестова Ал", "261")).toBe(404);
+  expect(await status("ТЕСТОВА  алена", "261")).toBe(200);
+  expect(await status("Примеров Афанасий", "261")).toBe(409);
+  const { body } = await ask("Примеров Афанасий Борисович", "261");
+  expect(body).toMatchObject({
+    courses: {
+      aiya: { marks: { ДЗ: { high: 0.24, low: 0.24, open: true } } },
+      "intro-se": { marks: { "ДЗ-1": { low: 9 } } },
+    },
+    group: "261",
+  });
+  // Contests list both under another group: the first is the only one in the year, the second has a namesake.
+  expect((await ask("Другой Олег", "262")).body.courses).toHaveProperty("aiya");
+  expect((await ask("Тестова Алена", "261")).body.courses).not.toHaveProperty("aiya");
+  for (let index = 0; index < 3; index += 1) {
+    await ask("Тестова Алена", "261");
+  }
+  expect(await status("Тестова Алена", "261")).toBe(429);
+});
+
+const parse = (patch: object) => () =>
+  parseGradeSources(JSON.stringify([{ ...source("261"), ...patch }]));
+
+test("the list of sources is checked before it becomes SQL", () => {
+  expect(parse({})()).toHaveLength(1);
+  for (const patch of [{ id: "a'b" }, { kind: "other" }, { gid: "0" }, { group: "260" }]) {
+    expect(parse(patch)).toThrow("Invalid grade source #1");
+  }
+  expect(() => parseGradeSources(JSON.stringify([source("261"), source("261")]))).toThrow("repeat");
+});

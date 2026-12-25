@@ -22,7 +22,7 @@ grading:
       - { name: Семинары, weight: 0.6, when: { modules: [1, 1] } }
       - { name: Проект, weight: 0.15, when: { modules: [1, 1] } }
       - { name: Smart LMS, weight: 0.15, when: { modules: [1, 1] } }
-      - { name: Экзамен, weight: 0.1, when: { session: 1 }, blocking: true }
+      - { name: Экзамен, weight: 0.1, when: { date: 2026-10-26 }, blocking: true }
 
 rules:
   - title: Семинары

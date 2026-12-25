@@ -1,0 +1,34 @@
+/** The groups of the year, as the student picks them: «261» … «2610». A sheet may write «БПИ261» or «261.0». */
+export function normalizeGroup(value: string): null | string {
+  const group = value
+    .trim()
+    .replace(/^БПИ-?/iu, "")
+    .replace(/\.0$/u, "");
+  return /^26(?:10|[1-9])$/u.test(group) ? group : null;
+}
+
+/** One spelling of a full name: case, «ё», kinds of dashes and spaces differ between the sheets. */
+export function nameKey(value: string): string {
+  return value
+    .replaceAll(/\([^()]*\)/gu, " ")
+    .toLowerCase()
+    .replaceAll("ё", "е")
+    .replaceAll(/[‐‑‒–—]/gu, "-")
+    .replaceAll("-", " - ")
+    .split(/\s/u)
+    .filter((word) => word !== "")
+    .join(" ")
+    .replaceAll(" - ", "-");
+}
+
+/** A full name rather than a number, a heading or an empty cell. */
+export function isFullName(key: string): boolean {
+  const words = key.split(" ");
+  return words.length >= 2 && words.length <= 5 && words.every((word) => /^[а-я-]+$/u.test(word));
+}
+
+/** «примеров афанасий борисович» → «примеров а. б.», the way contest.solutions writes names. */
+export function withInitials(key: string): string {
+  const [surname = "", ...given] = key.split(" ");
+  return [surname, ...given.map((word) => `${word.slice(0, 1)}.`)].join(" ");
+}

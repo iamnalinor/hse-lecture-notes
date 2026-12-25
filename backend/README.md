@@ -172,6 +172,9 @@ bun run admin set-tier <telegram-id> default --remote
 
 # Inspect live status
 bun run admin status --remote
+
+# Replace the list of sheets with marks (the file stays out of the repository)
+bun run admin set-grade-sources /private/path/grade-sources.json --remote
 ```
 
 After Telegram login, the browser stores a signed site token. The Worker checks its signature, expiry and browser ID. Switching accounts replaces the local token after the new login succeeds.
