@@ -34,7 +34,7 @@ const Row = ({ row }: { readonly row: GradeRow }) => (
       <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
         <span className="text-body font-semibold text-ink">{row.name}</span>
         {row.threshold !== undefined && (
-          <span className="inline-flex h-5.5 items-center gap-1 rounded-md bg-red/7 pr-2 pl-1.5 text-footnote font-semibold whitespace-nowrap text-red-deep">
+          <span className="inline-flex h-5.5 items-center gap-1 rounded-md bg-red/7 pr-2 pl-1.5 text-footnote whitespace-nowrap text-red-deep">
             <LockIcon size={13} />
             порог {decimal(row.threshold)}
           </span>
