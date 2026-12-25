@@ -135,6 +135,13 @@ const hasMarks = (stage: PudStage, rows: readonly GradeRow[], marks: Marks): boo
 
 type Settled = Pick<CalculatedGrade, "examNeededBelow" | "value">;
 
+/** The least accumulated grade that is enough: 3,5 where it is rounded to the 4 the syllabus asks for. */
+const leastFor = (
+  { rounding_mode }: PudStage,
+  { skip_from, skip_rounded }: NonNullable<PudStage["optional_exam"]>,
+): number =>
+  skip_rounded && ROUND[rounding_mode](skip_from - 0.5) >= skip_from ? skip_from - 0.5 : skip_from;
+
 /** What the accumulated grade becomes when the student does not go to the optional exam. */
 const skipExam = (stage: PudStage, value: number): Settled => {
   const { optional_exam: exam } = stage;
@@ -144,7 +151,7 @@ const skipExam = (stage: PudStage, value: number): Settled => {
   const compared = exam.skip_rounded ? ROUND[stage.rounding_mode](value) : value;
   return compared >= exam.skip_from - EPS
     ? { examNeededBelow: undefined, value: exam.skip_grade ?? value }
-    : { examNeededBelow: exam.skip_from, value };
+    : { examNeededBelow: leastFor(stage, exam), value };
 };
 
 /** `undefined` until there is at least one mark. Empty fields count as zeros and leave the grade incomplete. */

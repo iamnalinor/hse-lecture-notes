@@ -31,6 +31,15 @@ import { BlockingLock } from "./blocking-tag.tsx";
 import { MarkControl } from "./mark-control.tsx";
 import { ExamCheckbox, SemesterPicker, usePickedStage } from "./stage-picker.tsx";
 
+/** Works counted in points have maximums of their own: «из 2,9». */
+const Max = ({ field }: { readonly field: MarkField | undefined }) =>
+  field !== undefined &&
+  field.max !== 10 && (
+    <span className="text-footnote font-normal whitespace-nowrap text-muted">
+      из {formatMark(field.max)}
+    </span>
+  );
+
 /** On a phone the slider takes a line of its own under the name and the numbers. */
 const ROW =
   "grid grid-cols-[minmax(0,1fr)_3rem_2.5rem_3rem] items-center gap-x-3 gap-y-1 py-1.5 sm:grid-cols-[minmax(0,1fr)_14rem_3rem_2.5rem_3rem] sm:gap-x-4 sm:py-0";
@@ -63,7 +72,7 @@ const Work = ({
     return (
       <>
         <MarkControl
-          label={label}
+          label={field.max === 10 ? label : `${label}, максимум ${formatMark(field.max)}`}
           mark={mark}
           max={field.max}
           onSet={(next) => {
@@ -84,6 +93,7 @@ const Work = ({
     <span className={`${NAME} text-body font-semibold`}>
       {row.name}
       {row.threshold !== undefined && <BlockingLock threshold={row.threshold} />}
+      {row.parts.length === 0 && <Max field={fields[0]} />}
     </span>
   );
   return row.parts.length > 0 ? (
@@ -92,7 +102,9 @@ const Work = ({
       <ul>
         {row.parts.map((part, at) => (
           <li className={`${ROW} min-h-9`} key={part.name}>
-            <span className={`${NAME} pl-4 text-subhead`}>{part.name}</span>
+            <span className={`${NAME} pl-4 text-subhead`}>
+              {part.name} <Max field={fields[at]} />
+            </span>
             {control(fields[at], part.name)}
           </li>
         ))}
@@ -169,16 +181,16 @@ const Result = ({ grade }: { readonly grade: CalculatedGrade | undefined }) => {
 
 /** The marks set for every semester stay until the page is left. */
 const Calculator = ({ page }: { readonly page: PudPage }) => {
-  const [set, setSet] = useState<Readonly<Record<string, Marks>>>({});
+  const [marksByStage, setMarksByStage] = useState<Readonly<Record<string, Marks>>>({});
   const picked = usePickedStage(page);
   const { isExamTaken, stage } = picked;
   if (stage === undefined) {
     return null;
   }
   const key = stageKey(stage);
-  const marks = set[key] ?? {};
+  const marks = marksByStage[key] ?? {};
   const onSet = (field: string, mark: number | undefined) => {
-    setSet((before) => ({ ...before, [key]: { ...before[key], [field]: mark } }));
+    setMarksByStage((before) => ({ ...before, [key]: { ...before[key], [field]: mark } }));
   };
   return (
     <>
@@ -191,7 +203,7 @@ const Calculator = ({ page }: { readonly page: PudPage }) => {
           <ExamCheckbox picked={picked} />
         </div>
       )}
-      {/* The key: a field keeps a wrong text, and semesters have works with the same names. */}
+      {/* The key: a field keeps the text being typed, and semesters have works with the same names. */}
       <ul className="divide-y divide-rule border-t border-rule" key={key}>
         {gradeRows(stage, isExamTaken).map((row) => (
           <Work key={row.name} marks={marks} onSet={onSet} row={row} stage={stage} />

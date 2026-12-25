@@ -76,6 +76,10 @@ describe("grade calculator", () => {
       examNeededBelow: undefined,
       rounded: 4,
     });
+    const low = { ДЗ: 3.4, КР: 3.4 };
+    expect(gradeOf({ elements: WORKS, optional_exam: exam }, low)?.examNeededBelow).toBe(3.5);
+    const floored = { elements: WORKS, optional_exam: exam, rounding_mode: "floor" };
+    expect(gradeOf(floored, marks)?.examNeededBelow).toBe(4);
     const strict = { ...exam, skip_rounded: false };
     expect(gradeOf({ elements: WORKS, optional_exam: strict }, marks)?.examNeededBelow).toBe(4);
     expect(
