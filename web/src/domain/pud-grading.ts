@@ -86,7 +86,8 @@ export const gradeRows = (
 export type Term = {
   readonly isBlocking: boolean;
   readonly name: string;
-  readonly weight: number;
+  /** None when the mark is already in points of the grade. */
+  readonly weight: number | undefined;
 };
 export type GradeFormula = {
   /** What is written before and after the sum of the works: `0,3 · (` and `)`. */
@@ -113,13 +114,13 @@ const aroundWorks = (
 
 /** The right side of the formula of the grade, in the order of the syllabus. */
 export const gradeFormula = (
-  { elements, optional_exam: exam, wrap }: PudStage,
+  { elements, in_points: isInPoints, optional_exam: exam, wrap }: PudStage,
   isExamTaken: boolean,
 ): GradeFormula => {
   const works = elements.map(({ blocking, name, weight }) => ({
     isBlocking: blocking,
     name,
-    weight,
+    weight: isInPoints ? undefined : weight,
   }));
   const examTerm =
     exam !== undefined && isExamTaken
@@ -137,7 +138,8 @@ export const gradeFormula = (
   return { around: aroundWorks(exam, isExamTaken), exam: examTerm, isWrapped: wrap, works };
 };
 
-const termText = ({ name, weight }: Term): string => `${decimal(weight)} · ${name}`;
+const termText = ({ name, weight }: Term): string =>
+  weight === undefined ? name : `${decimal(weight)} · ${name}`;
 
 /** «0,3 · (0,5 · КР-1 + 0,5 · ДЗ) + 0,7 · Экзамен», for screen readers. */
 export const formulaText = ({ around, exam, works }: GradeFormula): string =>

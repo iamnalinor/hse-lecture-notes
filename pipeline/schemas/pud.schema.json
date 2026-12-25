@@ -273,6 +273,10 @@
           "description": "Every term of the formula on a line of its own: true for a long one. A formula that does not fit the screen wraps anyway.",
           "type": "boolean"
         },
+        "in_points": {
+          "description": "The works are marked in points of the grade, not out of 10: the formula adds the marks as they are, a weight is only the greatest share.",
+          "type": "boolean"
+        },
         "rounding": {
           "description": "To the nearest integer; the fraction dropped; or dropped only below 4. Without it the syllabus does not say, and the general rule (arithmetic) works.",
           "enum": [

@@ -54,6 +54,8 @@ const OptionalExamSchema = z.object({
 
 const StageSchema = z.object({
   elements: z.array(ElementSchema),
+  /** The works are marked in points of the grade: the formula adds the marks without weights. */
+  in_points: z.boolean().default(false),
   modules: ModulesSchema,
   optional_exam: OptionalExamSchema.optional(),
   wrap: z.boolean(),

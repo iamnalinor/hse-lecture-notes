@@ -50,6 +50,11 @@ const Tex = ({ tex }: { readonly tex: string }) => <TexMath display={false} tex=
 
 const Plus = () => <Tex tex="{}+{}" />;
 
+const termTex = ({ name, weight }: TermData): string => {
+  const work = String.raw`\text{${name}}`;
+  return weight === undefined ? work : String.raw`${toTex(decimal(weight))}\cdot ${work}`;
+};
+
 /** A blocking work is tinted together with its weight and has a lock: next to one the others are padded like it (`isPadded`). */
 const Term = ({ isPadded, term }: { readonly isPadded: boolean; readonly term: TermData }) => (
   <span
@@ -57,7 +62,7 @@ const Term = ({ isPadded, term }: { readonly isPadded: boolean; readonly term: T
       term.isBlocking ? "rounded-lg bg-red/6 px-1.5" : ""
     }`}
   >
-    <Tex tex={String.raw`${toTex(decimal(term.weight))}\cdot \text{${term.name}}`} />
+    <Tex tex={termTex(term)} />
     {term.isBlocking && (
       <span className="text-red-deep">
         <LockIcon size={15} />

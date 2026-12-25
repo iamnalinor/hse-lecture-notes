@@ -119,7 +119,10 @@ def _percent(weight: float) -> str:
 
 
 def _formula(stage: dict) -> list[str]:
-    works = " + ".join(f"{_decimal(el['weight'])} · {el['name']}" for el in stage["elements"])
+    is_plain_sum = stage.get("in_points", False)
+    works = " + ".join(
+        el["name"] if is_plain_sum else f"{_decimal(el['weight'])} · {el['name']}" for el in stage["elements"]
+    )
     exam = stage.get("optional_exam")
     if exam is None:
         return [f"Оценка = {works}"]
