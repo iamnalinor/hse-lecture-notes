@@ -15,6 +15,7 @@ title: "Теория: дискретная математика"
 - $\varphi(m)$ считает взаимно простые с $m$ числа среди $0, 1, \dots, m - 1$; $a^{-1}$ и $a^{-k} = (a^{-1})^k$ по модулю $m$ — числа из $\{0, \dots, m - 1\}$, а не дроби.
 - Решение сравнения $ax \equiv c \pmod m$ — число из $\{0, \dots, m - 1\}$, решение системы с одним неизвестным — число из $\{0, \dots, \mu - 1\}$, с несколькими — кортеж таких чисел; $\mu$ — НОК модулей.
 - Композиция отношений читается справа налево: в $Q \circ P$ первым действует $P$.
+- Последовательности нумеруются с нуля, $\vec a = (a_0, a_1, \dots)$, и частичная сумма $\Sigma a_n = a_0 + \dots + a_{n-1}$ не включает $a_n$; в произведении операторов $FG$ первым действует $G$.
 - Функция $f\colon A \to B$ отождествляется со своим графиком $f \subseteq A \times B$; сюръективность понимается «для $B$». Для отношения $R \subseteq A \times B$ «тотально» значит «тотально для $A$», «сюръективно» — «сюръективно для $B$».
 - Жирное $\mathbf{n}$ — множество $\{0, 1, \dots, n - 1\}$, обычное $n$ — число; $\mathbf{2}^X$ — функции из $X$ в $\{0, 1\}$. Мощность $|A|$ определена только для конечных множеств.
 - Биномиальный коэффициент — $C_n^k$ ($n$ внизу), не $\binom{n}{k}$.
@@ -1905,4 +1906,115 @@ $\sum_{v \in V} d^+(v) = \sum_{v \in V} d^-(v) = |E|$.
 В любом турнире есть вершина, из которой в любую другую ведет путь длины не больше $2$; такова любая вершина с наибольшей полустепенью исхода.
 
 *Идея:* если $y$ недостижима за два шага, то $y$ бьет $x$ и всех, кого бьет $x$, и $d^+(y) > d^+(x)$.
+:::
+
+# 28. Операторы на последовательностях
+
+::: {.definition ref="def:lec28:seq"}
+**Последовательность** — функция $\N \to \R$, $\vec a = (a_0, a_1, a_2, \dots)$; $\mathrm{Seq} = \R^{\N}$. Сложение и умножение на число почленные, и $\mathrm{Seq}$ — векторное пространство над $\R$.
+:::
+
+::: {.definition ref="def:lec28:subspace"}
+**Подпространство** — множество $L \subseteq \mathrm{Seq}$, которое содержит $\vec 0$ и замкнуто относительно сложения и умножения на число.
+:::
+
+::: {.definition ref="def:lec28:linear"}
+**Линейный оператор** — функция $F\colon \mathrm{Seq} \to \mathrm{Seq}$ с $F(\alpha \vec a + \beta \vec b) = \alpha F(\vec a) + \beta F(\vec b)$ для всех $\alpha, \beta \in \R$ и $\vec a, \vec b \in \mathrm{Seq}$; множество таких операторов — $\mathcal{L}$. Запись $F a_n$ означает $n$-й член последовательности $F(\vec a)$.
+:::
+
+::: {.definition ref="def:lec28:basic"}
+**Основные операторы:**
+
+1. умножение на число: $\alpha a_n = \alpha \cdot a_n$ ($1$ — тождественный оператор);
+2. сдвиг: $S a_n = a_{n+1}$;
+3. разность: $\Delta a_n = a_{n+1} - a_n$;
+4. частичная сумма: $\Sigma a_n = \sum_{k=0}^{n-1} a_k$, в частности $\Sigma a_0 = 0$;
+5. умножение на номер: $X a_n = n a_n$.
+:::
+
+::: {.lemma ref="lem:lec28:basic-linear"}
+Операторы $\alpha$, $S$, $\Delta$, $\Sigma$, $X$ линейны.
+:::
+
+::: {.definition ref="def:lec28:kernel"}
+**Ядро** линейного оператора — $\ker F = \{\vec a \mid F(\vec a) = \vec 0\}$.
+:::
+
+::: {.lemma ref="lem:lec28:kernel-subspace"}
+Ядро линейного оператора — подпространство.
+:::
+
+::: {.proposition ref="prop:lec28:kernels"}
+$\ker S = \{(c, 0, 0, \dots) \mid c \in \R\}$, $\ker \Delta$ — постоянные последовательности, $\ker \Sigma = \{\vec 0\}$.
+:::
+
+::: {.definition ref="def:lec28:operations"}
+**Сумма и произведение операторов:** $(F + G)(\vec a) = F(\vec a) + G(\vec a)$, $FG = F \circ G$ (первым действует $G$); $F^0 = 1$, $F^{k+1} = F^k F$. Например, $\Delta = S - 1$ и $S^t a_n = a_{n+t}$.
+:::
+
+::: {.lemma ref="lem:lec28:closed"}
+Сумма и произведение линейных операторов линейны.
+:::
+
+::: {.proposition ref="prop:lec28:ring"}
+Для $F, G, H \in \mathcal{L}$:
+
+1. сложение ассоциативно и коммутативно, $F + 0 = F$, $F + (-1)F = 0$;
+2. $(FG)H = F(GH)$, $1 \cdot F = F \cdot 1 = F$;
+3. $(F + G)H = FH + GH$ и $H(F + G) = HF + HG$ (здесь нужна линейность $H$).
+:::
+
+::: {.lemma ref="lem:lec28:scalar"}
+Для $\alpha \in \R$ и $F \in \mathcal{L}$ выполнено $\alpha F = F \alpha$.
+:::
+
+::: {.definition ref="def:lec28:commute"}
+**Перестановочные операторы** — операторы $F$ и $G$ с $FG = GF$. Не все операторы перестановочны: $SX - XS = S$.
+:::
+
+::: {.lemma ref="lem:lec28:commute-powers"}
+Если $F, G \in \mathcal{L}$ и $FG = GF$, то $F^k G^m = G^m F^k$ при всех $k, m \in \N$.
+:::
+
+::: {.lemma ref="lem:lec28:table"}
+Для $c, \alpha \in \R$ и $m \in \N_+$:
+
+1. $\Delta c = 0$;
+2. $\Delta \alpha^n = (\alpha - 1) \alpha^n$;
+3. $\Delta n^{(m)} = m\, n^{(m-1)}$, где $n^{(m)} = n(n - 1) \cdots (n - m + 1)$, $n^{(0)} = 1$.
+:::
+
+::: {.lemma ref="lem:lec28:leibniz"}
+$\Delta(a_n b_n) = a_n \Delta b_n + b_{n+1} \Delta a_n$.
+:::
+
+::: {.theorem ref="thm:lec28:main"}
+Для любой $\vec a$ и $n \in \N$:
+
+1. $\Delta \Sigma a_n = a_n$, то есть $\Delta \Sigma = 1$;
+2. $\Sigma \Delta a_n = a_n - a_0$.
+
+*Идея:* первое — разность двух соседних частичных сумм; второе — индукция по $n$.
+:::
+
+::: {.corollary ref="cor:lec28:summation"}
+Если $\Delta \vec b = \vec a$, то $\sum_{k=0}^{n-1} a_k = b_n - b_0$ и $\sum_{k=m}^{n-1} a_k = b_n - b_m$ при $m \le n$. Все такие $\vec b$ — это $\Sigma \vec a$ плюс постоянная последовательность, и только они. В частности, $\sum_{k=0}^{n-1} k^{(m)} = \frac{n^{(m+1)}}{m + 1}$ при $m \in \N$.
+:::
+
+::: {.theorem ref="thm:lec28:binomial"}
+Если $F, G \in \mathcal{L}$ и $FG = GF$, то для всех $n \in \N$
+$$(F + G)^n = \sum_{k=0}^{n} C_n^k F^k G^{n-k}.$$
+
+*Идея:* индукция по $n$ с тождеством Паскаля, как для чисел; перестановочность нужна, чтобы переставить $G^{n-k}$ и $F$.
+:::
+
+::: {.corollary ref="cor:lec28:binomial-scalar"}
+$(\alpha F + \beta)^n = \sum_{k=0}^{n} C_n^k \alpha^k \beta^{n-k} F^k$ для всех $\alpha, \beta \in \R$, $F \in \mathcal{L}$ и $n \in \N$.
+:::
+
+::: {.corollary ref="cor:lec28:higher"}
+Для $t, n \in \N$
+$$\Delta^t a_n = \sum_{k=0}^{t} (-1)^{t-k} C_t^k a_{n+k}, \qquad a_{n+t} = \sum_{k=0}^{t} C_t^k \Delta^k a_n.$$
+
+*Идея:* $\Delta^t = (S - 1)^t$ и $S^t = (\Delta + 1)^t$ — бином для перестановочных $S$ и $1$.
 :::
