@@ -6,6 +6,7 @@ import { TelegramLoginCancelled, TelegramLoginError } from "#web/api/chat/abort.
 import { BrowserVerificationError, describeAllowanceError } from "#web/api/chat/access.ts";
 import { ensureChatAllowance, loginViaTelegram } from "#web/api/chat/client.ts";
 import {
+  announceLogin,
   readStoredAuth,
   readStoredDegraded,
   saveDegraded,
@@ -122,14 +123,6 @@ export const useChatAuthState = () => {
     maxQuestionChars,
     setQuestionLimit,
     setBlock: applyBlock,
-    applyLogin: (account: ChatUser, nextTier: ChatTier) => {
-      setDegraded(readStoredDegraded());
-      setTier(nextTier);
-      setUser(account);
-      if (user?.id !== account.id || (tier !== nextTier && block?.code === "tier_quota_exceeded")) {
-        applyBlock(null);
-      }
-    },
     setDegraded: applyDegraded,
     setTier,
     setUser,
@@ -142,7 +135,6 @@ type LoginDeps = {
   readonly telegramSdk: "failed" | "loading" | "ready";
   readonly retryTelegram: () => Promise<void>;
   readonly setQuestionLimit: (limit: number | undefined, expiresAt: number) => void;
-  readonly applyLogin: (account: ChatUser, tier: ChatTier) => void;
   readonly turnstileHooks: TurnstileHooks;
 };
 
@@ -231,7 +223,7 @@ export const useTelegramAuthActions = (deps: LoginDeps) => {
       try {
         const res = await loginViaTelegram(deps.turnstileHooks);
         onLogin(res.user);
-        deps.applyLogin(res.user, res.tier);
+        announceLogin();
       } catch (error) {
         setAttempt(
           error instanceof TelegramLoginCancelled

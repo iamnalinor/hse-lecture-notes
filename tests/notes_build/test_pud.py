@@ -219,20 +219,32 @@ def test_the_site_and_the_markdown_count_the_grade_alike():
     counted = iter(json.loads(run.stdout))
     for page in pages:
         sections = {s.anchor: s.text for s in pud_text.sections(page)}
+        weights = []
         for _ in page.get("grading", []):
             site = next(counted)
             assert all(f"ценка = {formula}" in sections["grading"] for formula in site["formulas"]), page[
                 "id"
             ]
-            weights = [weight.replace(pud_text.NBSP, " ") for weight in site["weights"]]
-            assert all(f"| {weight} |" in sections["grading"] for weight in weights), page["id"]
+            weights += [weight.replace(pud_text.NBSP, " ") for weight in site["weights"]]
+        rows = [row for row in sections.get("grading", "").splitlines() if "(по желанию)" not in row]
+        assert re.findall(r"\| ([\d,]+ %) \|$", "\n".join(rows), re.MULTILINE) == weights, page["id"]
 
 
 def test_the_site_reads_the_data_of_every_syllabus(tmp_path: Path):
     """The shape is written twice: by the export in Python and by the schema the page parses it with."""
     pages = pud.load_all(CONTENT)
     data = tmp_path / "pud.json"
-    exported = {"index": pud.index_entries(pages), "pages": [pud_text.site_page(page, {}) for page in pages]}
+    photos = {
+        teacher["photo"]: "/data/pud/photos/1.webp"
+        for page in pages
+        for teacher in page["teachers"]
+        if "photo" in teacher
+    }
+    assert photos
+    exported = {
+        "index": pud.index_entries(pages),
+        "pages": [pud_text.site_page(page, photos) for page in pages],
+    }
     data.write_text(json.dumps(exported), encoding="utf-8")
     script = """
         import { PudIndexSchema, PudPageSchema } from "./web/src/domain/pud.ts";

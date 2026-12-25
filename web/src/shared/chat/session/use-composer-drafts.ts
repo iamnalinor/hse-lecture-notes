@@ -4,7 +4,7 @@ import type { ChatDocContext, ChatMessage, ChatQuote, ChatUser } from "#web/doma
 
 import { readStoredAuth } from "#web/api/chat/storage.ts";
 
-import type { StartedTurn, UnsentQuestion } from "../stream/types.ts";
+import type { Refused, StartedTurn, UnsentQuestion } from "../stream/types.ts";
 
 import { loadDrafts, loadInterrupted, saveDrafts, saveInterrupted } from "./draft-storage.ts";
 import {
@@ -51,7 +51,8 @@ const useDraftStore = (owner: null | number) => {
   }, [store, interrupted]);
   if (store.owner !== owner) {
     const saved = loadDrafts(owner);
-    setLeft(store);
+    // A guest's drafts are saved by now, and a login has taken them.
+    setLeft(store.owner === null ? null : store);
     setStore({ ...saved, revision: saved.revision + 1, isChosen: false, migration: null });
   } else if (
     owner !== null &&
@@ -85,11 +86,11 @@ const questionActions = (change: ChangeStore, key: string) => ({
   dropQuestion: (requestId: string) => {
     change((prev) => dropQuestion(prev, key, requestId));
   },
-  postponeQuestion: (requestId: string) => {
-    change((prev) => postponeQuestion(prev, key, requestId));
+  postponeQuestion: (requestId: string, isResumable: boolean) => {
+    change((prev) => postponeQuestion(prev, key, { requestId, isResumable }));
   },
-  rejectQuestion: (requestId: string, question: UnsentQuestion, reason: string) => {
-    change((prev) => rejectQuestion(prev, key, { requestId, question, reason }));
+  rejectQuestion: (requestId: string, refused: Refused) => {
+    change((prev) => rejectQuestion(prev, key, { ...refused, requestId }));
   },
   returnToComposer: (requestId: string) => {
     change((prev) => returnToComposer(prev, key, requestId));
@@ -171,9 +172,11 @@ const draftForThread = (state: ReturnType<typeof useDraftStore>, threadId: null 
         return;
       }
       const asked = { threadId, revision: store.revision };
-      const own = loadDrafts(account.id);
-      setStore((prev) => (prev.owner === null ? claimGuestDrafts(prev, own, asked) : prev));
+      // From the saved drafts and back: the page's panel may have replaced the loading shell's during the login.
+      const claimed = claimGuestDrafts(loadDrafts(null), loadDrafts(account.id), asked);
+      saveDrafts(claimed);
       saveDrafts(emptyStore(null));
+      setStore((prev) => (prev.owner === null ? claimed : prev));
     },
   };
 };

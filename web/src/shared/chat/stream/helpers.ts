@@ -197,10 +197,11 @@ export const rollbackOptimisticTurn = (
 export const rejectOptimisticTurn = (
   setters: StreamStateSetters,
   args: SendArgs,
-  requestId: string,
+  { requestId, isStopped = false }: { readonly requestId: string; readonly isStopped?: boolean },
 ): void => {
   withdrawTurn(setters, args);
   if (!isRepeat(args)) {
-    setters.postponeQuestion(requestId);
+    // The reader who stopped a question does not expect a login to send it.
+    setters.postponeQuestion(requestId, !isStopped);
   }
 };

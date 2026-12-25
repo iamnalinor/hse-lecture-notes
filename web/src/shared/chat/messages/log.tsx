@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 
-import type { ChatMessage } from "#web/domain/chat/model.ts";
-
+import { canQuotePage, type ChatMessage } from "#web/domain/chat/model.ts";
 import { RotateCwIcon } from "#web/shared/ui/icons.tsx";
 
 import { ChatEmptyView } from "../panel/parts.tsx";
@@ -61,7 +60,7 @@ export const ChatLog = ({
   const chat = useChat();
   if (chat.isThreadLoading) {
     return chat.activeThreadId === null ? (
-      <NewChatSkeleton hasHint={chat.docContext.docId !== ""} />
+      <NewChatSkeleton hasHint={canQuotePage(chat.docContext)} />
     ) : (
       <ChatMessagesSkeleton />
     );

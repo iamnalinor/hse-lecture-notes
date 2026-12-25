@@ -29,7 +29,7 @@ it("shows the rejected question with an unsent label", () => {
       canRetry={false}
       message={{
         ...makeUserMsg("Мой вопрос", null, { course: "", docId: "" }),
-        unsent: { kind: "postponed", isLatest: true },
+        unsent: { kind: "postponed", isResumable: true },
       }}
       onJumpToBlock={vi.fn()}
       onRetry={vi.fn()}

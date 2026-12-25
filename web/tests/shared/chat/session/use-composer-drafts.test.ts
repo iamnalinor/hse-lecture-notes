@@ -103,9 +103,14 @@ it("carries nothing when the old draft is only a quote of an answer", () => {
 
 it("keeps the unsent question and the error with the old thread", () => {
   const hook = withThreadDraft();
-  const refused = ask("Не отправилось", "t1", { kind: "to-edit" });
+  const asked = ask("Не отправилось", "t1", unconfirmed("q"));
   act(() => {
-    hook.result.current.forThread("t1").rejectQuestion("q", refused, "Сбой");
+    const t1 = hook.result.current.forThread("t1");
+    t1.fileQuestion(asked);
+    const refusal = { quote: null, threadId: "t1", reason: "Сбой" };
+    t1.rejectQuestion("q", refusal);
+    // The same request sent twice is refused twice.
+    t1.rejectQuestion("q", refusal);
   });
   act(() => {
     hook.result.current.leaveThread("t1");
@@ -115,7 +120,7 @@ it("keeps the unsent question and the error with the old thread", () => {
   expect(fresh.questions).toEqual([]);
   expect(fresh.draftError).toBeNull();
   const old = hook.result.current.forThread("t1");
-  expect(old.questions).toEqual([refused]);
+  expect(old.questions).toEqual([{ ...asked, unsent: { kind: "to-edit" } }]);
   expect(old.draftError).toBe("Сбой");
   expect(old.text).toBe("");
 });
@@ -232,7 +237,7 @@ it("brings every thread's draft back after the page is loaded again", () => {
   const first = withThreadDraft();
   const states: readonly UnsentState[] = [
     unconfirmed("q"),
-    { kind: "postponed", isLatest: true },
+    { kind: "postponed", isResumable: true },
     { kind: "to-edit" },
   ];
   const questions = states.map((unsent) => ({ ...ask("Не отправилось", "t2", unsent), quote }));
@@ -274,7 +279,7 @@ const askRefused = (view: ReturnType<typeof renderDraftOwner>, text: string) => 
   act(() => {
     const fresh = view.result.current.forThread(null);
     fresh.startTurn({ question: ask(text, null, unconfirmed(text)), repeated: undefined });
-    fresh.postponeQuestion(text);
+    fresh.postponeQuestion(text, true);
   });
 };
 

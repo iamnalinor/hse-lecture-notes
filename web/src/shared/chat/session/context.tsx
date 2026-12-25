@@ -172,7 +172,6 @@ export const ChatProvider = ({
   const tgAuth = useTelegramAuthActions({
     ...widgets,
     setQuestionLimit: auth.setQuestionLimit,
-    applyLogin: auth.applyLogin,
   });
   return (
     <ChatDocSessionProvider

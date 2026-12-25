@@ -1,6 +1,6 @@
 import type { ChatMessage } from "#web/domain/chat/model.ts";
 
-import type { StartedTurn, UnsentQuestion } from "../stream/types.ts";
+import type { Refused, StartedTurn, UnsentQuestion } from "../stream/types.ts";
 
 import { requestIdOf } from "../stream/helpers.ts";
 import {
@@ -32,18 +32,20 @@ export const startTurn = (
     .filter((item) => item.id !== repeated?.id)
     .map((item) =>
       item.unsent.kind === "postponed"
-        ? { ...item, unsent: { ...item.unsent, isLatest: false } }
+        ? { ...item, unsent: { ...item.unsent, isResumable: false } }
         : item,
     );
   return withQuestions(store, key, question === undefined ? others : [...others, question]);
 };
 
+const findRequest = (store: Store, key: string, requestId: string): undefined | UnsentQuestion =>
+  questionsOf(store, key).find((item) => requestIdOf(item) === requestId);
+
 /** Files the question of a request, once however often the request is repeated. */
 export const fileQuestion = (store: Store, key: string, question: UnsentQuestion): Store => {
   const requestId = requestIdOf(question);
-  const questions = questionsOf(store, key);
-  const others = requestId === undefined ? questions : withoutRequest(questions, requestId);
-  return withQuestions(store, key, [...others, question]);
+  const isFiled = requestId !== undefined && findRequest(store, key, requestId) !== undefined;
+  return isFiled ? store : withQuestions(store, key, [...questionsOf(store, key), question]);
 };
 
 export const dropQuestion = (store: Store, key: string, requestId: string): Store =>
@@ -64,13 +66,17 @@ export const confirmFrom = (store: Store, history: readonly ChatMessage[]): Stor
   return next;
 };
 
-export const postponeQuestion = (store: Store, key: string, requestId: string): Store =>
+export const postponeQuestion = (
+  store: Store,
+  key: string,
+  { requestId, isResumable }: { readonly requestId: string; readonly isResumable: boolean },
+): Store =>
   withQuestions(
     store,
     key,
     questionsOf(store, key).map((item) =>
       requestIdOf(item) === requestId
-        ? { ...item, unsent: { kind: "postponed", isLatest: true } }
+        ? { ...item, unsent: { kind: "postponed", isResumable } }
         : item,
     ),
   );
@@ -101,22 +107,19 @@ export const editQuestion = (store: Store, key: string, id: string): Store => {
 };
 
 /**
-The question returns for an edit to the chat it names, which is not always the one it was asked in: to an empty
-composer, else to the chat itself.
+The question returns for an edit to the chat `refused` names: to an empty composer, else to the chat itself.
+A request sent twice may be refused twice; the second refusal finds nothing to return.
 */
 export const rejectQuestion = (
   store: Store,
   key: string,
-  {
-    requestId,
-    question,
-    reason,
-  }: {
-    readonly requestId: string;
-    readonly question: UnsentQuestion;
-    readonly reason: string;
-  },
+  { requestId, quote, threadId, reason }: Refused & { readonly requestId: string },
 ): Store => {
+  const filed = findRequest(store, key, requestId);
+  if (filed === undefined) {
+    return store;
+  }
+  const question: UnsentQuestion = { ...filed, quote, threadId, unsent: { kind: "to-edit" } };
   const home = draftKey(question.threadId);
   const dropped = dropQuestion(store, key, requestId);
   let next = dropped;
@@ -130,7 +133,7 @@ export const rejectQuestion = (
 
 /** Moves the question back into the composer; over what is typed there it stays filed. */
 export const returnToComposer = (store: Store, key: string, requestId: string): Store => {
-  const question = questionsOf(store, key).find((item) => requestIdOf(item) === requestId);
+  const question = findRequest(store, key, requestId);
   return question === undefined || !hasNoInput(draftOf(store, key))
     ? store
     : intoComposer(dropQuestion(store, key, requestId), key, question);

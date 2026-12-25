@@ -136,6 +136,70 @@ it("sends the pending question once after an admission refusal and successful lo
   expect(chat.current.messages[0]?.contentTex).toBe("Мой вопрос");
 });
 
+it("does not send at login a question the reader stopped", async () => {
+  const pending = Promise.withResolvers<typeof allowance>();
+  vi.mocked(ensureChatAllowance).mockReturnValueOnce(pending.promise);
+  const chat = mount();
+  act(() => {
+    chat.current.toggle();
+  });
+  let sending: Promise<void> | undefined;
+  act(() => {
+    sending = chat.current.send("Передумал");
+  });
+  act(() => {
+    chat.current.stop();
+  });
+  await act(async () => {
+    pending.resolve(allowance);
+    await sending;
+  });
+  mockLogin({ ...allowance, tier: "student", user: { id: 1, name: "one" } });
+  await act(() => chat.current.login());
+  expect(chat.current.user?.id).toBe(1);
+  expect(chat.current.messages).toMatchObject([
+    { contentTex: "Передумал", unsent: { kind: "postponed" } },
+  ]);
+  expect(openChatMessageStream).not.toHaveBeenCalled();
+});
+
+it("finishes in the page's chat a login started in the loading shell's", async () => {
+  const done = Promise.withResolvers<undefined>();
+  const signedIn = { ...allowance, tier: "student" as const, user: { id: 1, name: "one" } };
+  vi.mocked(loginViaTelegram).mockImplementationOnce(async () => {
+    await done.promise;
+    seedChatAuth({ ...signedIn, sessionToken: "session" });
+    return signedIn;
+  });
+  const shell = renderHook(() => useChat(), { wrapper: chatWrapper });
+  act(() => {
+    shell.result.current.toggle();
+  });
+  await waitFor(() => {
+    expect(shell.result.current.isLoginBusy).toBe(false);
+  });
+  act(() => {
+    shell.result.current.setDraft("Набрано гостем");
+  });
+  let login: Promise<void> | undefined;
+  act(() => {
+    login = shell.result.current.login();
+  });
+  shell.unmount();
+  const page = renderHook(() => useChat(), { wrapper: chatWrapper });
+  await act(async () => {
+    done.resolve(undefined);
+    await login;
+  });
+  expect(page.result.current.user?.id).toBe(1);
+  expect(page.result.current.draft).toBe("Набрано гостем");
+  act(() => {
+    seedChatAuth({ sessionToken: null, tier: "guest", user: null });
+    globalThis.dispatchEvent(new StorageEvent("storage", { key: "hse_chat_auth" }));
+  });
+  expect(page.result.current.draft).toBe("");
+});
+
 it("shows local browser verification only for a sent message that needs allowance", async () => {
   const pending = Promise.withResolvers<typeof allowance>();
   vi.mocked(ensureChatAllowance).mockImplementationOnce((_hooks, options) => {
@@ -269,9 +333,11 @@ it.each(["allowance", "newer"])(
 
 it("shows the signed-in account while browser verification is pending and after it fails", async () => {
   const account = { id: 4, name: "Читатель" };
-  vi.mocked(loginViaTelegram).mockResolvedValueOnce({ tier: "default", user: account });
+  mockLogin({ tier: "default", user: account });
   const pending = Promise.withResolvers<typeof allowance>();
-  vi.mocked(ensureChatAllowance).mockReturnValueOnce(pending.promise);
+  vi.mocked(ensureChatAllowance)
+    .mockReturnValueOnce(pending.promise)
+    .mockResolvedValueOnce({ ...allowance, tier: "default", user: account });
   const chat = mount();
   act(() => {
     chat.current.toggle();

@@ -23,7 +23,7 @@ const QuoteSchema = z
   .nullable();
 const UnsentSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("unconfirmed"), requestId: z.string() }),
-  z.object({ kind: z.literal("postponed"), isLatest: z.boolean() }),
+  z.object({ kind: z.literal("postponed"), isResumable: z.boolean() }),
   z.object({ kind: z.literal("to-edit") }),
 ]);
 const QuestionSchema = z.object({

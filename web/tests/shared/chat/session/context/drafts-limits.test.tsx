@@ -4,7 +4,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { MemoryRouter, useNavigate } from "react-router";
 import { expect, it, vi } from "vitest";
 
-import { ensureChatAllowance, fetchChatThread, loginViaTelegram } from "#web/api/chat/client.ts";
+import { ensureChatAllowance, fetchChatThread } from "#web/api/chat/client.ts";
 import { readStoredAuth } from "#web/api/chat/storage.ts";
 import { openChatMessageStream } from "#web/api/chat/stream.ts";
 import { postChatLaunch } from "#web/shared/chat/launch-store.ts";
@@ -15,8 +15,16 @@ import { makeAssistantMsg, makeUserMsg, requestIdOf } from "#web/shared/chat/str
 
 import { seedChatAuth } from "../../../../support/chat-auth.ts";
 
-const { allowance, cachedAccess, chatWrapper, lastThread, mount, refuseLatestSend, thread } =
-  await vi.hoisted(async () => await import("../../../../support/chat-session.tsx"));
+const {
+  allowance,
+  cachedAccess,
+  chatWrapper,
+  lastThread,
+  mockLogin,
+  mount,
+  refuseLatestSend,
+  thread,
+} = await vi.hoisted(async () => await import("../../../../support/chat-session.tsx"));
 
 it("keeps the draft when the loading shell's chat is replaced by the page's", () => {
   const wrapper = chatWrapper;
@@ -31,7 +39,7 @@ it("keeps the draft when the loading shell's chat is replaced by the page's", ()
 });
 
 it("keeps the guest draft on login and clears it when switching between accounts", async () => {
-  vi.mocked(loginViaTelegram).mockResolvedValueOnce({
+  mockLogin({
     ...allowance,
     tier: "student",
     user: { id: 1, name: "one" },

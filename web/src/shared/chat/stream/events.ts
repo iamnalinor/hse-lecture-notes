@@ -69,8 +69,11 @@ const returnRefused = (
   { code, message }: Refusal,
 ): void => {
   const quote = isStaleQuote(code, args.quote) ? null : args.quote;
-  const question = makeQuestion({ ...args, quote }, { kind: "to-edit" });
-  setters.rejectQuestion(clientRequestId, question, message);
+  setters.rejectQuestion(clientRequestId, {
+    quote,
+    threadId: args.activeThreadId,
+    reason: message,
+  });
 };
 
 /** The thread is gone, and the reader is already elsewhere: its question can only go to a new chat. */
@@ -81,12 +84,16 @@ const forNewChat = (args: SendArgs): SendArgs => ({
 });
 
 const rejectTurn = (deps: CallbackDeps, refusal: Refusal): void => {
-  const { args, setters } = deps;
+  const { args, clientRequestId, setters } = deps;
   if (isUnconfirmedPlaceholder(args.retryMessage)) {
     setters.setIsStreaming(false);
     setters.setMessages((prev) => prev.slice(0, -2));
   } else {
     withdrawTurn(setters, args);
+    if (args.retryMessage !== undefined) {
+      // The question of an answer from the history has not been filed here: only a filed one can return.
+      setters.fileQuestion(makeQuestion(args, { kind: "unconfirmed", requestId: clientRequestId }));
+    }
   }
   returnRefused(deps, refusal);
 };
@@ -195,7 +202,7 @@ const createStreamCallbacks = (deps: CallbackDeps): ChatStreamCallbacks => {
       if (payload.block !== undefined && payload.block !== null) {
         setters.setBlock(payload.block);
         if (runId === null) {
-          rejectOptimisticTurn(setters, args, deps.clientRequestId);
+          rejectOptimisticTurn(setters, args, { requestId: deps.clientRequestId });
           return;
         }
       }

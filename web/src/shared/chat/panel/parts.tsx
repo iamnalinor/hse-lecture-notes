@@ -1,7 +1,7 @@
 import { type JSX, useMemo, useRef } from "react";
 import { useLocation } from "react-router";
 
-import { threadDisplayTitle } from "#web/domain/chat/model.ts";
+import { canQuotePage, threadDisplayTitle } from "#web/domain/chat/model.ts";
 import { getChatSuggestions } from "#web/domain/chat/suggestion-pools.ts";
 import { currentMarkdownUrl } from "#web/domain/paths.ts";
 import { RotateCwIcon } from "#web/shared/ui/icons.tsx";
@@ -166,7 +166,7 @@ export const ChatPanelHeader = ({
 };
 
 export const ChatEmptyView = (): JSX.Element => {
-  const { docContext, quote, send } = useChat();
+  const { docContext, draft, quote, send } = useChat();
   const { course, docId } = docContext;
   const suggestions = useMemo(() => getChatSuggestions({ course, docId }), [course, docId]);
   let title = "Чат по конспектам";
@@ -179,10 +179,11 @@ export const ChatEmptyView = (): JSX.Element => {
   return (
     <div className="ai-empty ai-enter">
       <h2>{title}</h2>
-      {docContext.docId !== "" && (
+      {canQuotePage(docContext) && (
         <p>Выдели текст в материале, чтобы спросить о нём: он попадет в чат цитатой.</p>
       )}
-      {quote === null && (
+      {/* A suggestion is sent in place of what is in the composer, so it is offered only while that is empty. */}
+      {quote === null && draft === "" && (
         <div className="ai-sugg">
           {suggestions.map((prompt) => (
             <button

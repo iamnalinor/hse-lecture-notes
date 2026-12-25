@@ -287,6 +287,32 @@ it("removes a definitively invalid quote from an archived retry", async () => {
   expect(chat.current.messages).toHaveLength(0);
 });
 
+it.each(["first attempt", "repeat"])(
+  "returns a question refused twice only once (refused first: %s)",
+  async (first) => {
+    const chat = mount();
+    await act(() => chat.current.send("Вопрос"));
+    act(() => {
+      chat.current.newChat();
+    });
+    await act(() => chat.current.retryMessage(chat.current.messages[0]?.id ?? ""));
+    const [original, repeat] = vi.mocked(openChatMessageStream).mock.calls.map((call) => call[2]);
+    const refusal = { code: "question_too_long", message: "Слишком длинный" };
+    const inOrder = [
+      () => original?.onDetachedRejection?.(refusal),
+      () => repeat?.onError(refusal),
+    ];
+    const refusals = first === "repeat" ? inOrder.toReversed() : inOrder;
+    for (const refuse of refusals) {
+      act(() => {
+        refuse();
+      });
+    }
+    expect(chat.current.draft).toBe("Вопрос");
+    expect(chat.current.messages).toHaveLength(0);
+  },
+);
+
 it("keeps an unrelated unconfirmed question visible during another send and preserves a blocked question during its retry", async () => {
   const chat = mount();
   const id = await disconnectRequest(chat, "первая");

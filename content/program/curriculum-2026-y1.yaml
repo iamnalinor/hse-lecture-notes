@@ -54,7 +54,7 @@ disciplines:
   - { id: arch, name: Архитектура ЭВМ и язык ассемблера, short: Архитектура ЭВМ, category: prog, credits: 3, hours: [0, 0, 0, 80], attestations: [4] }
   - { id: intro-prog, name: Введение в программирование, short: Введение в программирование, category: prog, credits: 3, hours: [24, 0, 0, 0], attestations: [1] }
   - { id: intro-se, name: Введение в программную инженерию, short: ВвПИ, category: prog, credits: 4, hours: [18, 18, 0, 0], attestations: [2] }
-  - { id: cpp, name: Основы программирования на С++, short: С++, category: prog, credits: 5, hours: [0, 0, 40, 40], attestations: [4], lectures: [0, 0, 10, 0] }
+  - { id: cpp, name: Основы программирования на C++, short: C++, category: prog, credits: 5, hours: [0, 0, 40, 40], attestations: [4], lectures: [0, 0, 10, 0] }
   # 11 вариантов семинара (по выбору). Часы у семи — 10/14/20 (всего 44), у четырех (Android, iOS, веб,
   # кибербезопасность) — 14/14/20 (48); взяты самые частые. Аттестация — в модуле 3.
   - { id: nis, name: Научно-исследовательский семинар, short: НИС, category: prog, credits: 3, hours: [10, 14, 20, 0], attestations: [3], variants: 11 }

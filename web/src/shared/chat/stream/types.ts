@@ -22,6 +22,9 @@ export type StartedTurn = {
   readonly repeated: undefined | UnsentQuestion;
 };
 
+/** What a refused question goes back with: not always the quote and the chat it was asked with. */
+export type Refused = Pick<UnsentQuestion, "quote" | "threadId"> & { readonly reason: string };
+
 export type StreamStateSetters = AllowanceSetters & {
   /** Takes the limit the server named in a refusal; the allowance itself stands. */
   readonly correctQuestionLimit: (limit: number) => void;
@@ -34,10 +37,10 @@ export type StreamStateSetters = AllowanceSetters & {
   readonly fileQuestion: (question: UnsentQuestion) => void;
   /** The server has the question: the history holds it from now on. */
   readonly dropQuestion: (requestId: string) => void;
-  /** The server turned the question away for now: it waits for a repeat. */
-  readonly postponeQuestion: (requestId: string) => void;
+  /** The question was turned away for now and waits for a repeat, or for a login if it is resumable. */
+  readonly postponeQuestion: (requestId: string, isResumable: boolean) => void;
   /** The server refused the question for good: it returns for an edit, with the reason by the composer. */
-  readonly rejectQuestion: (requestId: string, question: UnsentQuestion, reason: string) => void;
+  readonly rejectQuestion: (requestId: string, refused: Refused) => void;
   /** Returns the question to an empty composer; otherwise it stays filed as unconfirmed. */
   readonly returnToComposer: (requestId: string) => void;
   readonly setPollRunId: (id: null | string) => void;

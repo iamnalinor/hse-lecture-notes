@@ -206,7 +206,10 @@ const finishAccessFailure = (
     deps.callbacks.onError({ code: "allowance_error", message: outcome.message });
   } else {
     deps.connection.clearActive();
-    rejectOptimisticTurn(deps.setters, deps.args, deps.clientRequestId);
+    rejectOptimisticTurn(deps.setters, deps.args, {
+      requestId: deps.clientRequestId,
+      isStopped: deps.connection.cancelledBeforeSendRef.current,
+    });
   }
 };
 

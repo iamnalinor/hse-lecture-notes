@@ -65,8 +65,8 @@ export type ChatMessageStatus = "done" | "error" | "incomplete" | "running" | "s
 
 /** Why a question is not in the history, and so what the reader can do with it. */
 export type UnsentState =
-  /** Refused for now (a limit, a login), to repeat as is. A login repeats the latest one by itself. */
-  | { readonly kind: "postponed"; readonly isLatest: boolean }
+  /** Not sent for now (a limit, a login, the reader's stop), to repeat as is. A login repeats the resumable one by itself. */
+  | { readonly kind: "postponed"; readonly isResumable: boolean }
   /** Refused for good, or a draft set aside: it goes back to the composer. */
   | { readonly kind: "to-edit" }
   /** Sent, but the server has not confirmed it: a repeat under the same id cannot be answered twice. */
@@ -151,6 +151,10 @@ export const parseDocContext = (pathname: string): ChatDocContext => {
   const course = findCourse(slug);
   return course === undefined ? { course: "", docId: "" } : { course: course.id, docId };
 };
+
+/** The text of the page can be selected into the chat. A syllabus is drawn from data: it has no text to quote. */
+export const canQuotePage = ({ course, docId }: ChatDocContext): boolean =>
+  docId !== "" && course !== PUD_SCOPE;
 
 export const formatRemainingDuration = (targetMs: number, nowMs: number): string => {
   const diffMin = Math.max(1, Math.ceil((targetMs - nowMs) / 60_000));

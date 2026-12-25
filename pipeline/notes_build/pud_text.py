@@ -8,6 +8,7 @@ import copy
 import dataclasses
 import datetime as dt
 import json
+import math
 import re
 from collections.abc import Mapping
 
@@ -123,8 +124,13 @@ def _decimal(value: float) -> str:
     return f"{round(value, 6):g}".replace(".", ",")
 
 
+def _tenths(count: float) -> float:
+    """One decimal place, halves up, as `Math.round` of the site does (`web/src/domain/pud-grading.ts`)."""
+    return math.floor(count + 0.5) / 10
+
+
 def _percent(weight: float) -> str:
-    return f"{_decimal(round(weight * 100, 1))} %"
+    return f"{_decimal(_tenths(weight * 1000))} %"
 
 
 def _formula(stage: dict) -> list[str]:
@@ -150,7 +156,11 @@ def _formula(stage: dict) -> list[str]:
 
 def _work_rows(el: dict) -> list[str]:
     details = [
-        *([f"блокирующий, порог {el['threshold'] * 10:.1f}".replace(".", ",")] if el.get("blocking") else []),
+        *(
+            [f"блокирующий, порог {_tenths(el['threshold'] * 100):.1f}".replace(".", ",")]
+            if el.get("blocking")
+            else []
+        ),
         *([el["note"]] if "note" in el else []),
     ]
     name = f"{el['name']} ({'; '.join(details)})" if details else el["name"]

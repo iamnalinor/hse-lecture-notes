@@ -212,7 +212,7 @@ export const claimGuestDrafts = (
     return claimed;
   }
   const latest = questionsOf(guest, key).find(
-    ({ unsent }) => unsent.kind === "postponed" && unsent.isLatest,
+    ({ unsent }) => unsent.kind === "postponed" && unsent.isResumable,
   );
   const resume = hasNoInput(draftOf(guest, key)) ? (latest ?? null) : null;
   return { ...claimed, migration: { threadId: asked.threadId, resume } };

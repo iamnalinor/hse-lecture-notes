@@ -2,7 +2,7 @@ import { type JSX, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation } from "react-router";
 
-import { parseDocContext } from "#web/domain/chat/model.ts";
+import { canQuotePage, parseDocContext } from "#web/domain/chat/model.ts";
 
 import type { ChatLoadFailure } from "./load-failure.ts";
 
@@ -31,7 +31,7 @@ const ShellSkeleton = () => {
   return hasShownThread() ? (
     <ChatMessagesSkeleton />
   ) : (
-    <NewChatSkeleton hasHint={parseDocContext(pathname).docId !== ""} />
+    <NewChatSkeleton hasHint={canQuotePage(parseDocContext(pathname))} />
   );
 };
 
