@@ -44,8 +44,8 @@ export const ShellFallback = () => {
       {!isContests && <SiteFooter />}
       <CaptchaHost />
       {/* The header's chat button works meanwhile, so its panel must be here too. When the page mounts, this
-    panel unmounts: drafts, the open panel and its thread survive (module stores); a question the server has not
-    acknowledged yet does not (context/debt.md). */}
+    panel unmounts: drafts, the open panel and its thread survive (module stores); sending a question the server has
+    not acknowledged yet stops, and it waits in the chat for a repeat (context/debt.md). */}
       <LazyChat />
     </div>
   );

@@ -89,7 +89,6 @@ export const Formula = ({ formula }: { readonly formula: GradeFormula }) => {
       aria-label={formulaText(formula)}
       className="group/line -ml-1.5 overflow-x-auto overflow-y-hidden py-1 pl-1.5 text-body/8 whitespace-nowrap text-ink sm:text-title3/9"
       data-stacked={formula.isWrapped ? "" : undefined}
-      key={formula.isWrapped ? "wrapped" : "measured"}
       ref={ref}
       role="math"
     >

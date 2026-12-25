@@ -56,7 +56,9 @@
       ]
     },
     "volume": {
-      "$ref": "#/$defs/text"
+      "description": "Total hours, then the hours of each part: the site draws them as a bar.",
+      "type": "string",
+      "pattern": "^\\d+ час(а|ов)?(: \\d+ — [^,:]+(, \\d+ — [^,:]+)*)?$"
     },
     "language": {
       "$ref": "#/$defs/text"

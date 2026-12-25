@@ -11,7 +11,7 @@ import { renderWithApp } from "../../support/render.tsx";
 const PAGE = PudPageSchema.parse({
   card: "https://www.hse.ru/ba/se/courses/1163594066.html",
   credits: 8,
-  final: "Оценка за 2 семестр",
+  final: "Равна оценке за 2 семестр",
   grading: [
     {
       elements: [
@@ -109,7 +109,7 @@ describe("syllabus page", () => {
       "href",
       "/legal/popatkus/#p_14",
     );
-    expect(screen.getByText("Оценка за 2 семестр")).toBeInTheDocument();
+    expect(screen.getByText("Равна оценке за 2 семестр")).toBeInTheDocument();
   });
 
   it("opens another course at its own grading, whatever was picked for the first one", () => {

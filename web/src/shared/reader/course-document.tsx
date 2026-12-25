@@ -1,10 +1,15 @@
 import type { ReactNode } from "react";
 
+import { Link } from "react-router";
+
 import type { PdfDoc } from "#web/domain/preps.ts";
 
 import { useDocMeta, useFragment } from "#web/api/queries.ts";
+import { paths } from "#web/domain/paths.ts";
 import { readingMinutes } from "#web/domain/text.ts";
+import { BUTTON_SECONDARY } from "#web/shared/ui/button.ts";
 import { DocPage } from "#web/shared/ui/doc-page.tsx";
+import { PdfLink } from "#web/shared/ui/pdf-link.tsx";
 import { DocToc } from "#web/shared/ui/toc/document.tsx";
 import { TocSheet } from "#web/shared/ui/toc/sheet.tsx";
 
@@ -28,12 +33,14 @@ type Props = {
   readonly variant: "prep" | "theory";
 };
 
+const NO_DOWNLOADS: readonly PdfDoc[] = [];
+
 /** A course-wide document (theory, test preparation): TOC on the side, the fragment, the PDF button. */
 export const CourseDocument = ({
   course,
   courseName,
   docId,
-  downloads,
+  downloads = NO_DOWNLOADS,
   jump,
   pageName,
   slots,
@@ -46,13 +53,29 @@ export const CourseDocument = ({
 
   return (
     <DocPage
+      actions={
+        <>
+          {jump !== undefined && (
+            <Link className={BUTTON_SECONDARY} to={{ hash: jump.hash }}>
+              {jump.label}
+            </Link>
+          )}
+          {downloads.map((doc) => (
+            <PdfLink
+              course={course}
+              docId={doc.docId}
+              key={doc.docId}
+              label={doc.label}
+              variant="button"
+            />
+          ))}
+          <PdfLink course={course} docId={docId} variant="button" />
+        </>
+      }
       aside={<DocToc caption={tocCaption} minutes={readingMinutes(html)} toc={meta.toc} />}
-      course={course}
-      courseName={courseName}
-      downloads={downloads}
-      jump={jump}
       pageName={pageName}
-      pdfDoc={docId}
+      parentName={courseName}
+      parentTo={paths.course(course)}
     >
       <FragmentView
         course={course}

@@ -228,6 +228,40 @@ def test_the_site_and_the_markdown_count_the_grade_alike():
             assert all(f"| {weight} |" in sections["grading"] for weight in weights), page["id"]
 
 
+def test_the_site_reads_the_data_of_every_syllabus(tmp_path: Path):
+    """The shape is written twice: by the export in Python and by the schema the page parses it with."""
+    pages = pud.load_all(CONTENT)
+    data = tmp_path / "pud.json"
+    exported = {"index": pud.index_entries(pages), "pages": [pud_text.site_page(page, {}) for page in pages]}
+    data.write_text(json.dumps(exported), encoding="utf-8")
+    script = """
+        import { PudIndexSchema, PudPageSchema } from "./web/src/domain/pud.ts";
+        const { index, pages } = await Bun.file(process.argv.at(-1)).json();
+        const unread = new Set();
+        const compare = (sent, read) => {
+          for (const [key, value] of Object.entries(sent)) {
+            if (!(key in read)) unread.add(key);
+            else if (typeof value === "object") compare(value, read[key]);
+          }
+        };
+        compare(index, PudIndexSchema.parse(index));
+        compare(pages, pages.map((page) => PudPageSchema.parse(page)));
+        console.log(JSON.stringify([...unread].sort()));
+    """
+    run = subprocess.run(
+        ["bun", "-e", script, str(data)], cwd=ROOT, capture_output=True, text=True, check=False
+    )
+    assert run.returncode == 0, run.stderr
+    # The page needs none of these. A field renamed on one side only would show up here.
+    assert json.loads(run.stdout) == ["aliases", "custom", "format", "skip_rounded"]
+
+
+def test_the_split_of_hours_keeps_the_form_the_site_reads():
+    volume = "volume: 304 часа, 68 — лекции\n"
+    assert any("volume" in e for e in errors_of(MINIMAL + volume))
+    assert errors_of(MINIMAL + 'volume: "304 часа: 68 — лекции, 236 — самостоятельная работа"\n') == []
+
+
 def test_lint_reports_bad_file(demo: Path):
     put(demo, MINIMAL.replace("weight: 0.27", "weight: 0"))
     res = lint(demo)

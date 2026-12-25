@@ -94,12 +94,11 @@ export const Component = () => {
         </a>
       }
       aside={<DocToc caption="Содержание" hasProgress toc={meta.toc} />}
-      course={LEGAL_SCOPE}
-      courseName={LEGAL_CRUMB}
       heading={doc.title}
       hideCurrent
       meta={<MetaParts adopted={adopted} effective={effective} revised={revised} />}
       pageName={doc.shortTitle}
+      parentName={LEGAL_CRUMB}
       parentTo={paths.legal()}
     >
       {doc.status !== "active" && (

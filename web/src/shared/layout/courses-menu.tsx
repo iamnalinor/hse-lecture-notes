@@ -1,15 +1,13 @@
 import { useLocation } from "react-router";
 
 import { COURSES } from "#web/domain/courses.ts";
-import { paths } from "#web/domain/paths.ts";
+import { isInSection, paths } from "#web/domain/paths.ts";
 
 import { NavMenu } from "./nav-menu.tsx";
 
 export const CoursesMenu = () => {
   const { pathname } = useLocation();
-  const active = COURSES.find(
-    (course) => pathname === `/${course.id}` || pathname.startsWith(`/${course.id}/`),
-  );
+  const active = COURSES.find((course) => isInSection(paths.course(course.id), pathname));
   return (
     <NavMenu
       isActive={active !== undefined}

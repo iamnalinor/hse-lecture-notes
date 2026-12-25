@@ -25,9 +25,15 @@ export const paths = {
 export const pdfFile = (course: string, docId: string): string =>
   `${course}_${docId.replaceAll("-", "_")}.pdf`;
 
-/** The path (as the router sees it, without the base) is the contests section or inside it. */
+/**
+The path (as the router sees it, without the base) is the section or inside it. `section` ends with a slash, the
+path may come without one.
+*/
+export const isInSection = (section: string, pathname: string): boolean =>
+  `${pathname}/`.startsWith(section);
+
 export const isContestsPath = (pathname: string): boolean =>
-  pathname === `/${CONTESTS_SEGMENT}` || pathname.startsWith(`/${CONTESTS_SEGMENT}/`);
+  isInSection(paths.contests(), pathname);
 
 /** Lecture, theory, syllabus, prep and extra note pages read a document; the rest are lists. */
 export const isDocumentPath = (pathname: string): boolean => {

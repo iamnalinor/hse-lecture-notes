@@ -94,7 +94,7 @@ def semester(stage: dict) -> str:
 
 def _course_grade(page: dict) -> str:
     if page["final"] == "last":
-        return f"Оценка за {semester(page['grading'][-1])}"
+        return f"Равна оценке за {semester(page['grading'][-1])}"
     return "Среднее двух семестров, округляется в пользу студента"
 
 

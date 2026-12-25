@@ -1,6 +1,6 @@
 """Check that every C and C++ code block in the notes compiles.
 
-uv run pipeline/check_c_cpp.py                  # notes, theory, prep and program pages
+uv run pipeline/check_c_cpp.py                  # notes, extra notes, theory and prep pages
 uv run pipeline/check_c_cpp.py content/notes/aiya/05_dec07_statements.md
 
 A ```c or ```cpp block must be a complete translation unit. Fence attributes (context/markup.md):

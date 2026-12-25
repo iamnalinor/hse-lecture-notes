@@ -24,11 +24,10 @@ export const Component = () => {
 
   return (
     <DocPage
-      course="pud"
-      courseName={PUD_TITLE}
       hero={<PudHead page={page} />}
       hideCurrent
       pageName={page.title}
+      parentName={PUD_TITLE}
       parentTo={paths.pudList()}
     >
       {/* The semester and the exam picked for one course mean nothing for another. */}

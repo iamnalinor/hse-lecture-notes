@@ -6,6 +6,7 @@ export const siteData: Readonly<Record<string, unknown>> = {
   },
   "/data/index.json": {},
   "/data/katex-macros.json": {},
+  "/data/pud/index.json": [],
   "/data/search.json": [],
   "/data/curriculum.json": {
     title: "Учебный план",
