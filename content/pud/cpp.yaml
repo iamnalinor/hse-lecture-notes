@@ -23,7 +23,6 @@ teachers:
 
 grading:
   - modules: [3, 4]
-    wrap: true
     in_points: true
     rounding: arithmetic
     elements:

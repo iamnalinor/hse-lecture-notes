@@ -18,7 +18,6 @@ teachers:
 
 grading:
   - modules: [1, 2]
-    wrap: true
     elements:
       - { name: Учеба без стресса, custom: true, weight: 0.1, when: { modules: [1, 2] }, note: онлайн-курс }
       - { name: ДЗ-1, weight: 0.15, when: { modules: [1, 2] }, note: анкетирование }

@@ -15,7 +15,7 @@ import { PudLink } from "#web/shared/ui/pud-link.tsx";
 
 import { BlockingTag } from "./blocking-tag.tsx";
 import { Formula } from "./formula.tsx";
-import { StagePicker, usePickedStage } from "./stage-picker.tsx";
+import { ExamCheckbox, SemesterPicker, usePickedStage } from "./stage-picker.tsx";
 
 const HEAD = "py-2 text-left text-footnote font-normal text-muted";
 
@@ -78,7 +78,7 @@ const Fact = ({ children, label }: { readonly children: ReactNode; readonly labe
 
 const Facts = ({ page, stage }: { readonly page: PudPage; readonly stage: PudStage }) => {
   return (
-    <dl className="grid gap-x-10 gap-y-4 sm:grid-cols-2">
+    <dl className="grid gap-x-10 gap-y-4 sm:grid-cols-2 lg:col-start-1 lg:row-start-3">
       <Fact label="Округление">
         {stage.rounding}
         {stage.rounding_by_default && (
@@ -115,25 +115,24 @@ export const Grading = ({ page }: { readonly page: PudPage }) => {
       aria-labelledby="grading"
       className="mt-14 grid scroll-mt-6 gap-x-14 gap-y-6 lg:grid-cols-2 lg:grid-rows-[auto_auto_1fr]"
     >
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
         <h2 className="text-title2 font-bold tracking-tight text-ink" id="grading">
           Оценка
         </h2>
-        <StagePicker page={page} picked={picked} />
+        <SemesterPicker page={page} picked={picked} />
+        <PudLink
+          className="inline-flex h-9 items-center rounded-lg border border-ink/30 px-3.5 text-subhead font-semibold whitespace-nowrap text-ink no-underline transition-colors duration-200 hover:border-ink hover:bg-wash"
+          to={paths.pudCalculator(page.id)}
+        >
+          В калькулятор
+        </PudLink>
+        <ExamCheckbox picked={picked} />
       </div>
       <Formula formula={formula} key={stageKey(stage)} />
       <div className="min-w-0 lg:col-start-2 lg:row-span-3 lg:row-start-1">
         <Works rows={gradeRows(stage, isExamTaken)} />
       </div>
-      <div className="space-y-6 lg:col-start-1 lg:row-start-3">
-        <Facts page={page} stage={stage} />
-        <PudLink
-          className="inline-flex h-10 items-center rounded-lg border border-rule bg-card px-4 text-subhead font-semibold text-ink no-underline transition-colors duration-200 hover:bg-wash"
-          to={paths.pudCalculator(page.id)}
-        >
-          Посчитать оценку
-        </PudLink>
-      </div>
+      <Facts page={page} stage={stage} />
     </section>
   );
 };

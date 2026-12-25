@@ -15,7 +15,6 @@ teachers:
 
 grading:
   - modules: [1, 3]
-    wrap: false
     rounding: arithmetic
     elements:
       - { name: Научный доклад, custom: true, weight: 0.4, when: { modules: [1, 3] } }

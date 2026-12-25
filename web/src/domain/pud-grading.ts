@@ -9,10 +9,15 @@ export const formatWeight = (weight: number): string =>
 /** `0.105` → `0,105`, `7.5` → `7,5`. */
 const decimal = (value: number): string => String(value).replace(".", ",");
 
-/** `6.918` → `6,92`. */
-export const formatMark = (mark: number): string => decimal(Math.round(mark * 100) / 100);
-
 const EPS = 1e-9;
+
+/** `6.95` → `6,9`, `10` → `10,0`. Cut, not rounded: 3,46 shown as 3,5 would seem to round to 4. */
+export const formatMark = (mark: number): string =>
+  (Math.floor(mark * 10 + EPS * 10) / 10).toFixed(1).replace(".", ",");
+
+/** `2.025` → `2,03`: two digits, or the column would visibly not add up to the grade. */
+export const formatPoints = (points: number): string =>
+  (Math.round(points * 100 + EPS * 100) / 100).toFixed(2).replace(".", ",");
 
 const EXAM = "Экзамен";
 /** «1 семестр»: a semester is two modules. */
@@ -96,7 +101,6 @@ export type GradeFormula = {
   /** What is written before and after the sum of the works: `0,3 · (` and `)`. */
   readonly around: readonly [string, string];
   readonly exam: Term | undefined;
-  readonly isWrapped: boolean;
   readonly works: readonly Term[];
 };
 
@@ -117,7 +121,7 @@ const aroundWorks = (
 
 /** The right side of the formula of the grade, in the order of the syllabus. */
 export const gradeFormula = (
-  { elements, in_points: isInPoints, optional_exam: exam, wrap }: PudStage,
+  { elements, in_points: isInPoints, optional_exam: exam }: PudStage,
   isExamTaken: boolean,
 ): GradeFormula => {
   const works = elements.map(({ blocking, name, weight }) => ({
@@ -126,15 +130,15 @@ export const gradeFormula = (
     weight: isInPoints ? formatWeight(weight) : decimal(weight),
   }));
   if (exam === undefined) {
-    return { around: NOTHING_AROUND, exam: undefined, isWrapped: wrap, works };
+    return { around: NOTHING_AROUND, exam: undefined, works };
   }
   const examTerm = isExamTaken
     ? { isBlocking: false, name: EXAM, weight: decimal(exam.weight) }
     : undefined;
   // An exam that replaces the works leaves nothing to put in brackets.
   return examTerm !== undefined && exam.weight >= 1 - EPS
-    ? { around: NOTHING_AROUND, exam: undefined, isWrapped: false, works: [examTerm] }
-    : { around: aroundWorks(exam, isExamTaken), exam: examTerm, isWrapped: wrap, works };
+    ? { around: NOTHING_AROUND, exam: undefined, works: [examTerm] }
+    : { around: aroundWorks(exam, isExamTaken), exam: examTerm, works };
 };
 
 const termText = ({ name, weight }: Term): string => `${weight} · ${name}`;

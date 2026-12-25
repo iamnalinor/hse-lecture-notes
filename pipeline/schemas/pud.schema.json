@@ -264,16 +264,11 @@
       "additionalProperties": false,
       "required": [
         "modules",
-        "wrap",
         "elements"
       ],
       "properties": {
         "modules": {
           "$ref": "#/$defs/span"
-        },
-        "wrap": {
-          "description": "Every term of the formula on a line of its own: true for a long one. A formula that does not fit the screen wraps anyway.",
-          "type": "boolean"
         },
         "in_points": {
           "description": "The works are marked in points of the grade, not out of 10: a weight is the greatest share of the grade, and the formula shows it in percent.",

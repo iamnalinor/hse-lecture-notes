@@ -1,8 +1,5 @@
 export const RELOAD_MESSAGE =
   "Часть страницы не загрузилась. Возможно, сайт обновился или прервалась связь";
-/** The static lecture stays readable when its script failed and the resource panel offers the reload. */
-export const READER_WITHOUT_SCRIPT =
-  "Конспект доступен для чтения. Поиск и другие функции заработают после обновления страницы.";
 export const BANNER_ROW =
   "mx-auto flex max-w-page items-center justify-center gap-4 px-4 py-2.5 sm:px-8";
 /** The one action of every banner: an icon keeps the width steady while the spinner runs. */
@@ -18,8 +15,10 @@ export type ResourceDetail =
   | string
   | undefined
   | { readonly source: "runner"; readonly message?: string | undefined };
-export type DiagnosticSink = (details: HTMLDetailsElement | null) => void;
+/** What failed. Only the local run has `details` to show and copy: a page failure goes to the console. */
+export type ResourceNotice = { readonly details?: HTMLDetailsElement };
+export type NoticeSink = (notice: null | ResourceNotice) => void;
 export type BannerControl = {
   readonly hasLoadError: boolean;
-  readonly sink: DiagnosticSink;
+  readonly sink: NoticeSink;
 };

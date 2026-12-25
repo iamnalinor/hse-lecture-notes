@@ -26,20 +26,19 @@ export const usePickedStage = (page: PudPage): PickedStage => {
 
 type Props = { readonly page: PudPage; readonly picked: PickedStage };
 
-export const StagePicker = ({ page, picked }: Props) => (
-  <>
-    {page.grading.length > 1 && (
-      <SegmentedControl
-        label="Семестр"
-        onPick={picked.pick}
-        options={page.grading.map((item) => semesterLabel(item))}
-        picked={picked.at}
-      />
-    )}
-    {picked.stage?.optional_exam !== undefined && (
-      <Checkbox isChecked={picked.isExamTaken} onToggle={picked.setIsExamTaken}>
-        Иду на экзамен
-      </Checkbox>
-    )}
-  </>
-);
+export const SemesterPicker = ({ page, picked }: Props) =>
+  page.grading.length > 1 && (
+    <SegmentedControl
+      label="Семестр"
+      onPick={picked.pick}
+      options={page.grading.map((item) => semesterLabel(item))}
+      picked={picked.at}
+    />
+  );
+
+export const ExamCheckbox = ({ picked }: Pick<Props, "picked">) =>
+  picked.stage?.optional_exam !== undefined && (
+    <Checkbox isChecked={picked.isExamTaken} onToggle={picked.setIsExamTaken}>
+      Иду на экзамен
+    </Checkbox>
+  );

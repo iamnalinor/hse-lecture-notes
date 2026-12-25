@@ -10,6 +10,7 @@ import {
   type BannerControl,
   REFRESH_LABEL,
   RELOAD_MESSAGE,
+  type ResourceNotice,
 } from "./banner-content.ts";
 import { useIsOnline } from "./online-status.ts";
 import { reloadSite } from "./site-reload.ts";
@@ -21,21 +22,22 @@ const reload = () => {
   });
 };
 
-const useDiagnostic = (hasLoadError: boolean) => {
-  const [details, setDetails] = useState<HTMLDetailsElement | null>(null);
+const useResourceNotice = (hasLoadError: boolean) => {
+  const [notice, setNotice] = useState<null | ResourceNotice>(null);
+  const details = notice?.details;
   const slotRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
     // Take over the inline script's fallback, including errors raised before React mounted.
     globalThis.dispatchEvent(
-      new CustomEvent<BannerControl>(BANNER_EVENT, { detail: { sink: setDetails, hasLoadError } }),
+      new CustomEvent<BannerControl>(BANNER_EVENT, { detail: { sink: setNotice, hasLoadError } }),
     );
     return () => {
       globalThis.dispatchEvent(new CustomEvent(BANNER_EVENT));
     };
   }, [hasLoadError]);
   useLayoutEffect(() => {
-    if (details === null) {
+    if (details === undefined) {
       return;
     }
     slotRef.current?.append(details);
@@ -43,7 +45,7 @@ const useDiagnostic = (hasLoadError: boolean) => {
       details.remove();
     };
   }, [details]);
-  return { hasDetails: details !== null, slotRef };
+  return { hasFailure: notice !== null, slotRef };
 };
 
 /** The route could not load its code or styles: say why in one sentence and offer one way out. */
@@ -120,14 +122,14 @@ export const UpdateBanner = ({ hasLoadError = false }: { readonly hasLoadError?:
   const isReady = useHasUpdate();
 
   const ref = useRef<HTMLDivElement>(null);
-  const { hasDetails, slotRef } = useDiagnostic(hasLoadError);
+  const { hasFailure, slotRef } = useResourceNotice(hasLoadError);
   // A failed route explains itself on the page: the banner offers one refresh, without diagnostics.
   let mode: BannerMode | undefined;
   if (hasLoadError) {
     mode = "load-error";
   } else if (isReady) {
     mode = "update";
-  } else if (hasDetails) {
+  } else if (hasFailure) {
     mode = "reload";
   }
   const isVisible = mode !== undefined;

@@ -4,12 +4,12 @@ import {
   BANNER_EVENT,
   BANNER_ROW,
   type BannerControl,
-  READER_WITHOUT_SCRIPT,
   REFRESH_ICON,
   REFRESH_LABEL,
   RELOAD_MESSAGE,
   RESOURCE_EVENT,
   type ResourceDetail,
+  type ResourceNotice,
 } from "../src/shared/offline/banner-content.ts";
 
 const state: {
@@ -99,7 +99,7 @@ const reloadButton = () => {
   return button;
 };
 
-const fallbackPanel = (details: HTMLDetailsElement) => {
+const fallbackPanel = ({ details }: ResourceNotice) => {
   const panel = document.createElement("aside");
   panel.setAttribute("role", "alert");
   panel.dataset["resourceNotice"] = "";
@@ -107,34 +107,39 @@ const fallbackPanel = (details: HTMLDetailsElement) => {
   const row = document.createElement("div");
   row.className = BANNER_ROW;
   row.append(paragraph(RELOAD_MESSAGE), reloadButton());
-  panel.append(row, details);
+  panel.append(row, ...(details === undefined ? [] : [details]));
   return panel;
+};
+
+const currentNotice = (): null | ResourceNotice => {
+  if (state.message === undefined) {
+    return null;
+  }
+  return state.source === "runner" ? { details: diagnosticDetails(state.message) } : {};
 };
 
 const render = (): void => {
   state.notice?.remove();
-  const details = state.message === undefined ? null : diagnosticDetails(state.message);
+  const notice = currentNotice();
   if (state.control !== undefined) {
-    state.control.sink(details);
+    state.control.sink(notice);
     return;
   }
   // The entry script itself may have failed integrity checks. Keep recovery usable without React.
-  if (details === null || document.querySelector("body") === null) {
+  if (notice === null || document.querySelector("body") === null) {
     return;
   }
-  const panel = fallbackPanel(details);
+  const panel = fallbackPanel(notice);
   document.body.prepend(panel);
   state.notice = panel;
-  // The panel offers the reload: the reader's own link would be a second one.
-  const reader = document.querySelector("[data-reader-retry]");
-  if (reader !== null) {
-    reader.textContent = READER_WITHOUT_SCRIPT;
-  }
 };
 
 const show = (message: string | undefined, source: "page" | "runner" = "page"): void => {
   state.message = message;
   state.source = message === undefined ? undefined : source;
+  if (message !== undefined && source === "page") {
+    console.error(message);
+  }
   render();
 };
 

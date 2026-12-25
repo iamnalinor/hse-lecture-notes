@@ -21,7 +21,6 @@ teachers:
 
 grading:
   - modules: [1, 2]
-    wrap: false
     rounding: arithmetic
     optional_exam: { weight: 0.7, when: { date: 2026-12-29 }, skip_from: 4, skip_rounded: true }
     elements:
@@ -29,7 +28,6 @@ grading:
       - { name: КР-2, weight: 0.35, when: { date: 2026-12-19 } }
       - { name: ДЗ, weight: 0.3, when: { modules: [1, 2] } }
   - modules: [3, 4]
-    wrap: false
     rounding: arithmetic
     optional_exam: { weight: 0.7, when: { session: 4 }, skip_from: 4, skip_rounded: true }
     elements:

@@ -30,7 +30,6 @@ const PAGE = PudPageSchema.parse({
       optional_exam: { skip_from: 4, weight: 0.7, when: "сессия модуля 2" },
       rounding: "Арифметическое",
       rounding_by_default: false,
-      wrap: false,
     },
   ],
   teachers: [],
@@ -44,35 +43,80 @@ const SCREEN = (
   </Routes>
 );
 
-const renderCalculator = (index = INDEX) =>
+const renderCalculator = ({ index = INDEX, page = PAGE } = {}) =>
   renderWithApp(SCREEN, {
     data: [
       [pudIndexQuery.queryKey, index],
-      [pudPageQuery("algebra").queryKey, PAGE],
+      [pudPageQuery("algebra").queryKey, page],
     ],
     route: ROUTE,
   });
 
+const slider = (name: string) => screen.getByRole("slider", { name });
+const set = (name: string, value: string) => {
+  fireEvent.change(slider(name), { target: { value } });
+};
+const result = () => screen.getByRole("status").textContent;
+
 describe("grade calculator page", () => {
-  it("counts the grade from the typed marks and keeps them through the exam checkbox", () => {
+  it("counts the grade from the marks and keeps them through the exam checkbox", () => {
     renderCalculator();
-    const type = (name: string, value: string) => {
-      fireEvent.change(screen.getByRole("textbox", { name: `${name}, оценка от 0 до 10` }), {
-        target: { value },
-      });
-    };
-    const result = () => screen.getByRole("status").textContent;
-    expect(result()).toBe("ИтогВпиши свои оценки, и здесь появится итог–");
-    type("КР-1", "7,5");
-    expect(result()).toBe("Пока набраноПустые поля считаются как 03");
-    type("ДЗ", "8");
-    expect(result()).toBe("ИтогДо округления 7,88");
+    expect(result()).toBe("Итог0,0");
+    set("КР-1", "7.4");
+    expect(result()).toBe("Пока набрано2,9");
+    expect(screen.getAllByTitle("Вклад в итог").map((cell) => cell.textContent)).toEqual([
+      "+2,96",
+      "+0,00",
+    ]);
+    set("ДЗ", "8");
+    expect(result()).toBe("ИтогОкруглится до 87,7");
     fireEvent.click(screen.getByRole("checkbox", { name: "Иду на экзамен" }));
-    type("Экзамен", "5");
-    expect(result()).toBe("ИтогДо округления 5,846");
-    type("Экзамен", "11");
-    expect(screen.getByRole("textbox", { name: /^Экзамен/u })).toBeInvalid();
+    set("Экзамен", "5");
+    expect(result()).toBe("ИтогОкруглится до 65,8");
+  });
+
+  it("tells a zero from no mark and takes a mark back", () => {
+    renderCalculator();
+    expect(slider("ДЗ")).toHaveAttribute("aria-valuetext", "нет оценки");
+    fireEvent.click(slider("ДЗ"));
+    expect(slider("ДЗ")).toHaveAttribute("aria-valuetext", "0,0");
     expect(result()).toMatch(/^Пока набрано/u);
+    fireEvent.change(screen.getByRole("textbox", { name: "ДЗ" }), { target: { value: "" } });
+    expect(result()).toMatch(/^Итог/u);
+  });
+
+  it("keeps the slider and the typed number in step", () => {
+    renderCalculator();
+    const field = screen.getByRole("textbox", { name: "КР-1" });
+    const type = (value: string) => {
+      fireEvent.change(field, { target: { value } });
+    };
+    expect(field).toHaveAttribute("placeholder", "0,0");
+    set("ДЗ", "8");
+    expect(screen.getByRole("textbox", { name: "ДЗ" })).toHaveValue("8,0");
+    type("11");
+    expect(field).toBeInvalid();
+    expect(result()).toBe("Пока набрано4,8");
+    type("7,4");
+    type("7,45");
+    expect(field).toHaveValue("7,4");
+    expect(slider("КР-1")).toHaveValue("7.4");
+    expect(result()).toBe("ИтогОкруглится до 87,7");
+    type("7");
+    expect(field).toHaveValue("7");
+    fireEvent.blur(field);
+    expect(field).toHaveValue("7,0");
+  });
+
+  it("fails the semester for a blocking work under its threshold", () => {
+    const grading = PAGE.grading.map((stage) => ({
+      ...stage,
+      elements: stage.elements.map((work) => ({ ...work, blocking: true, threshold: 0.35 })),
+    }));
+    renderCalculator({ page: { ...PAGE, grading } });
+    set("ДЗ", "10");
+    set("КР-1", "2");
+    expect(result()).toBe("ИтогКР-1 ниже порога 3,5неуд");
   });
 
   it("takes no marks in the published page until its script runs", () => {
@@ -85,10 +129,10 @@ describe("grade calculator page", () => {
         <MemoryRouter initialEntries={[ROUTE]}>{SCREEN}</MemoryRouter>
       </QueryClientProvider>,
     );
-    expect(published.querySelectorAll('input[type="text"]:disabled')).toHaveLength(2);
+    expect(published.querySelectorAll(":scope fieldset:disabled input")).toHaveLength(4);
 
     renderCalculator();
-    expect(screen.getByRole("textbox", { name: /^ДЗ/u })).toBeEnabled();
+    expect(screen.getByRole("slider", { name: "ДЗ" })).toBeEnabled();
   });
 
   it("leads back to the syllabus", () => {
@@ -101,9 +145,9 @@ describe("grade calculator page", () => {
 
   it("throws a 404 for a syllabus without a formula", () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    expect(() => renderCalculator(INDEX.map((entry) => ({ ...entry, hasGrading: false })))).toThrow(
-      expect.objectContaining({ status: 404 }),
-    );
+    expect(() =>
+      renderCalculator({ index: INDEX.map((entry) => ({ ...entry, hasGrading: false })) }),
+    ).toThrow(expect.objectContaining({ status: 404 }));
     consoleError.mockRestore();
   });
 });

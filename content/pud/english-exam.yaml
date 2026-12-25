@@ -15,7 +15,6 @@ teachers: []
 
 grading:
   - modules: [4, 4]
-    wrap: false
     elements:
       - { name: Listening, custom: true, weight: 0.25, when: { end_of: 4 } }
       - { name: Reading, custom: true, weight: 0.25, when: { end_of: 4 } }

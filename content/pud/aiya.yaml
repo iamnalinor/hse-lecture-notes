@@ -26,7 +26,6 @@ teachers:
 
 grading:
   - modules: [2, 3]
-    wrap: true
     elements:
       - name: КР
         weight: 0.3

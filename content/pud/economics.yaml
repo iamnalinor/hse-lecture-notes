@@ -17,7 +17,6 @@ teachers:
 
 grading:
   - modules: [3, 4]
-    wrap: false
     rounding: arithmetic
     elements:
       - { name: Smart LMS, weight: 0.13, when: { modules: [3, 4] } }

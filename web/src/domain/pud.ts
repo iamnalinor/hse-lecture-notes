@@ -59,7 +59,6 @@ const StageSchema = z.object({
   in_points: z.boolean().default(false),
   modules: ModulesSchema,
   optional_exam: OptionalExamSchema.optional(),
-  wrap: z.boolean(),
   rounding: z.string(),
   rounding_mode: z.enum(["arithmetic", "floor", "floor_below_4"]).default("arithmetic"),
   /** The syllabus is silent, the general rule of HSE works. */

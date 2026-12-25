@@ -22,7 +22,6 @@ const PAGE = PudPageSchema.parse({
       optional_exam: { skip_from: 4, weight: 0.7, when: "сессия модуля 2" },
       rounding: "Арифметическое",
       rounding_by_default: false,
-      wrap: false,
     },
     {
       elements: [
@@ -31,7 +30,6 @@ const PAGE = PudPageSchema.parse({
       modules: [3, 4],
       rounding: "Арифметическое",
       rounding_by_default: true,
-      wrap: true,
     },
   ],
   id: "algebra",
@@ -101,7 +99,7 @@ describe("syllabus page", () => {
 
   it("leads to the calculator", () => {
     renderPage("/programs/algebra/");
-    expect(screen.getByRole("link", { name: "Посчитать оценку" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "В калькулятор" })).toHaveAttribute(
       "href",
       "/programs/algebra/calculator/",
     );

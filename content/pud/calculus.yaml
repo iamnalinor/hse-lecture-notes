@@ -22,7 +22,6 @@ teachers:
 
 grading:
   - modules: [1, 2]
-    wrap: true
     rounding: arithmetic
     elements:
       - { name: ДЗ, weight: 0.1, when: { modules: [1, 2] } }
@@ -33,7 +32,6 @@ grading:
       - { name: КР-2, weight: 0.2, when: { date: 2026-12-10 }, blocking: true }
       - { name: Активность на семинарах, weight: 0.05, when: { modules: [1, 2] } }
   - modules: [3, 4]
-    wrap: true
     rounding: arithmetic
     elements:
       - { name: ДЗ, weight: 0.1, when: { modules: [3, 4] } }

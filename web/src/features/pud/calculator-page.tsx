@@ -12,11 +12,12 @@ import {
   calculateGrade,
   type MarkField,
   markFields,
-  parseMark,
-  type TypedMarks,
+  type Marks,
+  pointsOf,
 } from "#web/domain/pud-calculator.ts";
 import {
   formatMark,
+  formatPoints,
   formatWeight,
   type GradeRow,
   gradeRows,
@@ -25,175 +26,164 @@ import {
 } from "#web/domain/pud-grading.ts";
 import { DocumentByline } from "#web/shared/ui/document-byline.tsx";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
-import { useBrowserValue } from "#web/shared/ui/use-browser-value.ts";
 
 import { BlockingTag } from "./blocking-tag.tsx";
-import { StagePicker, usePickedStage } from "./stage-picker.tsx";
+import { MarkControl } from "./mark-control.tsx";
+import { ExamCheckbox, SemesterPicker, usePickedStage } from "./stage-picker.tsx";
 
-/** «27 % · 7 ноября». */
-const metaOf = ({ weight, when }: { readonly weight: number; readonly when: string }): string =>
-  [formatWeight(weight), when].filter((part) => part !== "").join(" · ");
+/** On a phone the slider takes a line of its own under the name and the numbers. */
+const ROW =
+  "grid grid-cols-[minmax(0,1fr)_3rem_2.5rem_3rem] items-center gap-x-3 gap-y-1 py-1.5 sm:grid-cols-[minmax(0,1fr)_14rem_3rem_2.5rem_3rem] sm:gap-x-4 sm:py-0";
 
-type MarkInputProps = {
-  readonly field: MarkField;
-  readonly label: string;
-  readonly onType: (key: string, text: string) => void;
-  readonly text: string;
+type Setting = {
+  readonly marks: Marks;
+  readonly onSet: (key: string, mark: number | undefined) => void;
 };
 
-const MarkInput = ({ field, label, onType, text }: MarkInputProps) => {
-  const isWrong = parseMark(text, field.max) === null;
-  // The published page shows the fields before its script runs: a mark typed then would not be counted.
-  const isReady = useBrowserValue(() => true, false);
-  return (
-    <input
-      aria-invalid={isWrong}
-      aria-label={`${label}, оценка от 0 до ${formatMark(field.max)}`}
-      autoComplete="off"
-      className={`h-11 w-18 rounded-lg border bg-card text-center text-title3 font-semibold text-ink tabular-nums transition-colors duration-200 placeholder:text-body placeholder:font-normal placeholder:text-faint ${isWrong ? "border-red text-red-deep" : "border-rule hover:border-muted/60"}`}
-      disabled={!isReady}
-      inputMode="decimal"
-      maxLength={5}
-      onChange={(event) => {
-        onType(field.key, event.target.value);
-      }}
-      placeholder={field.max === 10 ? "–" : `/ ${formatMark(field.max)}`}
-      type="text"
-      value={text}
-    />
-  );
-};
+const Weight = ({ weight }: { readonly weight: number }) => (
+  <span className="text-right text-footnote font-normal whitespace-nowrap text-muted tabular-nums">
+    {formatWeight(weight)}
+  </span>
+);
 
-type Typing = {
-  readonly onType: (key: string, text: string) => void;
-  readonly typed: TypedMarks;
-};
+const NAME = "flex min-w-0 flex-wrap items-baseline gap-x-2 py-1.5 leading-snug text-ink";
 
-const Row = ({
-  onType,
+const Work = ({
+  marks,
+  onSet,
   row,
   stage,
-  typed,
-}: Typing & { readonly row: GradeRow; readonly stage: PudStage }) => {
+}: Setting & { readonly row: GradeRow; readonly stage: PudStage }) => {
   const fields = markFields(stage, row);
-  const [whole] = fields;
-  const input = (field: MarkField | undefined, label: string) =>
-    field !== undefined && (
-      <MarkInput field={field} label={label} onType={onType} text={typed[field.key] ?? ""} />
+  const control = (field: MarkField | undefined, label: string) => {
+    if (field === undefined) {
+      return null;
+    }
+    const mark = marks[field.key];
+    return (
+      <>
+        <MarkControl
+          label={label}
+          mark={mark}
+          max={field.max}
+          onSet={(next) => {
+            onSet(field.key, next);
+          }}
+        />
+        <Weight weight={field.weight} />
+        <span
+          className={`text-right text-subhead tabular-nums ${mark === undefined ? "text-faint" : "text-ink"}`}
+          title="Вклад в итог"
+        >
+          +{formatPoints(pointsOf(field, mark ?? 0))}
+        </span>
+      </>
     );
-  return (
-    <tbody className="border-b border-rule">
-      <tr>
-        <th className="py-3.5 pr-4 text-left font-normal" scope="row">
-          <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-            <span className="text-body font-semibold text-ink">{row.name}</span>
-            <BlockingTag row={row} />
-          </span>
-          <span className="mt-0.5 block text-subhead text-pretty text-muted tabular-nums">
-            {metaOf(row)}
-          </span>
-          {row.note !== undefined && (
-            <span className="block text-subhead text-pretty text-muted">{row.note}</span>
-          )}
-        </th>
-        <td className="w-18">{row.parts.length === 0 && input(whole, row.name)}</td>
-      </tr>
-      {row.parts.map((part, at) => (
-        <tr key={part.name}>
-          <th className="pr-4 pb-3.5 pl-5 text-left font-normal" scope="row">
-            <span className="block text-body text-ink">{part.name}</span>
-            <span className="block text-subhead text-pretty text-muted tabular-nums">
-              {metaOf(part)}
-            </span>
-          </th>
-          <td className="w-18 pb-3.5">{input(fields[at], part.name)}</td>
-        </tr>
-      ))}
-    </tbody>
+  };
+  const head = (
+    <span className={`${NAME} text-body font-semibold`}>
+      {row.name}
+      {row.threshold !== undefined && <BlockingTag row={row} />}
+    </span>
+  );
+  return row.parts.length > 0 ? (
+    <li className="py-1">
+      {head}
+      <ul>
+        {row.parts.map((part, at) => (
+          <li className={`${ROW} min-h-9`} key={part.name}>
+            <span className={`${NAME} pl-4 text-subhead`}>{part.name}</span>
+            {control(fields[at], part.name)}
+          </li>
+        ))}
+      </ul>
+    </li>
+  ) : (
+    <li className={`${ROW} min-h-11`}>
+      {head}
+      {control(fields[0], row.name)}
+    </li>
   );
 };
 
-const resultNote = (grade: CalculatedGrade | undefined): string => {
-  if (grade === undefined) {
-    return "Впиши свои оценки, и здесь появится итог";
-  }
-  if (grade.failed?.threshold !== undefined) {
-    return `${grade.failed.name} ниже порога ${thresholdText(grade.failed.threshold)}, поэтому в итог идет эта оценка`;
-  }
-  if (!grade.isComplete) {
-    return "Пустые поля считаются как 0";
-  }
-  return grade.examNeededBelow === undefined
-    ? `До округления ${formatMark(grade.value)}`
-    : `Чтобы не сдавать экзамен, нужно набрать от ${formatMark(grade.examNeededBelow)}`;
+type Shown = {
+  readonly isBad?: boolean;
+  readonly label: string;
+  readonly mark: string;
+  readonly note?: string | undefined;
 };
 
-/** The rounded grade once every mark is there, before that the sum so far. */
-const resultOf = (
-  grade: CalculatedGrade | undefined,
-): { readonly label: string; readonly mark: string } => {
+const roundingNote = ({ examNeededBelow, rounded }: CalculatedGrade): string =>
+  examNeededBelow === undefined
+    ? `Округлится до ${String(rounded)}`
+    : `Без экзамена нужно от ${formatMark(examNeededBelow)}`;
+
+const shownOf = (grade: CalculatedGrade | undefined): Shown => {
   if (grade === undefined) {
-    return { label: "Итог", mark: "–" };
+    return { label: "Итог", mark: formatMark(0) };
   }
-  return grade.isComplete || grade.failed !== undefined
-    ? { label: "Итог", mark: formatMark(grade.rounded) }
-    : { label: "Пока набрано", mark: formatMark(grade.value) };
+  const { failed, isComplete, rounded, value } = grade;
+  if (failed?.threshold !== undefined) {
+    const note = `${failed.name} ниже порога ${thresholdText(failed.threshold)}`;
+    return { isBad: true, label: "Итог", mark: "неуд", note };
+  }
+  return isComplete
+    ? { isBad: rounded < 4, label: "Итог", mark: formatMark(value), note: roundingNote(grade) }
+    : { label: "Пока набрано", mark: formatMark(value) };
 };
 
+/** The sum under the column of points. Stays at the bottom of the screen while the works scroll. */
 const Result = ({ grade }: { readonly grade: CalculatedGrade | undefined }) => {
-  const { label, mark } = resultOf(grade);
+  const { isBad = false, label, mark, note } = shownOf(grade);
   return (
-    <output className="sticky bottom-3 flex min-h-24 items-center justify-between gap-6 rounded-xl bg-wash px-5 py-4">
-      <span>
-        <span className="block text-title3 font-bold text-ink">{label}</span>
-        <span className="block text-subhead text-pretty text-muted">{resultNote(grade)}</span>
+    <output className="sticky bottom-0 flex min-h-20 items-center justify-between gap-4 border-t-2 border-ink bg-paper py-3">
+      <span className="min-w-0">
+        <span className="block text-title3 font-semibold text-ink">{label}</span>
+        {note !== undefined && (
+          <span className="block text-subhead text-pretty text-muted">{note}</span>
+        )}
       </span>
-      <span className="text-display leading-none font-bold tracking-tight text-ink tabular-nums">
+      <span
+        className={`text-title1 font-bold tracking-tight tabular-nums ${isBad ? "text-red" : "text-ink"}`}
+      >
         {mark}
       </span>
     </output>
   );
 };
 
-type WorksProps = Typing & { readonly isExamTaken: boolean; readonly stage: PudStage };
-
-/** The works of the semester with a field for the mark of each, and the grade they give. */
-const Works = ({ isExamTaken, onType, stage, typed }: WorksProps) => (
-  <>
-    <table className="w-full border-collapse border-t border-rule">
-      <thead className="sr-only">
-        <tr>
-          <th scope="col">Элемент</th>
-          <th scope="col">{stage.in_points ? "Баллы" : "Оценка"}</th>
-        </tr>
-      </thead>
-      {gradeRows(stage, isExamTaken).map((row) => (
-        <Row key={row.name} onType={onType} row={row} stage={stage} typed={typed} />
-      ))}
-    </table>
-    <Result grade={calculateGrade(stage, isExamTaken, typed)} />
-  </>
-);
-
-/** The marks typed in for every semester stay until the page is left. */
+/** The marks set for every semester stay until the page is left. */
 const Calculator = ({ page }: { readonly page: PudPage }) => {
-  const [typed, setTyped] = useState<Readonly<Record<string, TypedMarks>>>({});
+  const [set, setSet] = useState<Readonly<Record<string, Marks>>>({});
   const picked = usePickedStage(page);
   const { isExamTaken, stage } = picked;
   if (stage === undefined) {
     return null;
   }
   const key = stageKey(stage);
-  const type = (field: string, text: string) => {
-    setTyped((before) => ({ ...before, [key]: { ...before[key], [field]: text } }));
+  const marks = set[key] ?? {};
+  const onSet = (field: string, mark: number | undefined) => {
+    setSet((before) => ({ ...before, [key]: { ...before[key], [field]: mark } }));
   };
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-3 empty:hidden">
-        <StagePicker page={page} picked={picked} />
+    <>
+      <div className="my-4 flex flex-wrap items-center justify-between gap-x-5 gap-y-3 sm:mt-5">
+        <h1 className="text-title1 font-bold tracking-tight text-ink">Калькулятор оценки</h1>
+        <SemesterPicker page={page} picked={picked} />
       </div>
-      <Works isExamTaken={isExamTaken} onType={type} stage={stage} typed={typed[key] ?? {}} />
-    </div>
+      {stage.optional_exam !== undefined && (
+        <div className="mb-3 flex">
+          <ExamCheckbox picked={picked} />
+        </div>
+      )}
+      {/* The key: a field keeps a wrong text, and semesters have works with the same names. */}
+      <ul className="divide-y divide-rule border-t border-rule" key={key}>
+        {gradeRows(stage, isExamTaken).map((row) => (
+          <Work key={row.name} marks={marks} onSet={onSet} row={row} stage={stage} />
+        ))}
+      </ul>
+      <Result grade={calculateGrade(stage, isExamTaken, marks)} />
+    </>
   );
 };
 
@@ -207,13 +197,10 @@ export const Component = () => {
   useDocumentTitle(`${page.title} · Калькулятор оценки`);
 
   return (
-    <div className="mx-auto max-w-xl px-4 pb-20">
+    <div className="mx-auto max-w-2xl px-4 pb-6">
       <nav aria-label="Навигация" className="flex items-center pt-6 lg:pt-12">
         <DocumentByline parentName={page.title} parentTo={paths.pud(id)} />
       </nav>
-      <h1 className="mt-4 mb-6 text-title1 font-bold tracking-tight text-balance text-ink sm:mt-5">
-        Калькулятор оценки
-      </h1>
       <Calculator key={page.id} page={page} />
     </div>
   );

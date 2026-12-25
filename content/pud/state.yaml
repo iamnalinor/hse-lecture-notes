@@ -17,7 +17,6 @@ teachers:
 
 grading:
   - modules: [1, 1]
-    wrap: false
     elements:
       - { name: Семинары, weight: 0.6, when: { modules: [1, 1] } }
       - { name: Проект, weight: 0.15, when: { modules: [1, 1] } }

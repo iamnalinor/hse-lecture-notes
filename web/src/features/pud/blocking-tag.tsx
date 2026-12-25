@@ -4,7 +4,7 @@ import { LockIcon, UnlockIcon } from "#web/shared/ui/icons.tsx";
 const TAG =
   "inline-flex items-center gap-1 rounded-md whitespace-nowrap py-0.5 pr-2 pl-1.5 text-footnote";
 
-const BLOCKING_HINT = "Пока не сдашь на порог, оценка за эту работу идет в итог вместо формулы";
+const BLOCKING_HINT = "Ниже порога — неуд за семестр";
 
 /** What a work under the threshold does to the grade: said of blocking works and of every exam. */
 export const BlockingTag = ({ row }: { readonly row: GradeRow }) => {

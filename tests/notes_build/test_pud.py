@@ -22,7 +22,6 @@ teachers:
   - { name: Михайлец Екатерина Викторовна, url: "https://www.hse.ru/org/persons/229698931" }
 grading:
   - modules: [1, 2]
-    wrap: false
     elements:
       - { name: КР-1, weight: 0.27, when: { modules: [1, 1] } }
       - name: ИДЗ
@@ -94,7 +93,6 @@ def test_weights_above_one_are_allowed():
         (("when: { session: 2 }, ", ""), "'Экзамен' needs when"),
         ((", when: { deadline: 2026-12-25 }", ""), "'ИДЗ' needs when"),
         (("  - modules: [1, 2]", "  - modules: [1, 2]\n    rounding: up"), "rounding"),
-        (("    wrap: false\n", ""), "wrap"),
         (("status: обязательный", "status: сам"), "status"),
         (("title: Алгебра", 'title: НИС "Алгебра"'), "without quotes"),
         (("when: { modules: [1, 1] }", "when: { modules: [2, 1] }"), "goes backwards"),
@@ -202,7 +200,7 @@ def test_markdown_has_the_whole_syllabus():
 
 
 def test_marks_in_grade_points_have_weights_in_percent():
-    text = MINIMAL.replace("    wrap: false\n", "    wrap: false\n    in_points: true\n")
+    text = MINIMAL.replace("  - modules: [1, 2]\n", "  - modules: [1, 2]\n    in_points: true\n")
     markdown = pud_text.markdown(load_text(text))
     assert "Оценка = 27 % · КР-1 + 12 % · ИДЗ + 61 % · Экзамен" in markdown
 
