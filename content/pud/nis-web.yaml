@@ -20,16 +20,7 @@ grading:
     optional_exam: { weight: 0.6, when: { session: 3 }, skip_from: 7.5, skip_grade: 8 }
     elements:
       - { name: Семинары, weight: 0.4, when: { modules: [1, 3] } }
-      - name: ДЗ
-        weight: 0.5
-        when: { modules: [1, 3] }
-        parts:
-          - { name: ДЗ-1 }
-          - { name: ДЗ-2 }
-          - { name: ДЗ-3 }
-          - { name: ДЗ-4 }
-          - { name: ДЗ-5 }
-          - { name: ДЗ-6 }
+      - { name: ДЗ, weight: 0.5, when: { modules: [1, 3] } }
       - { name: Доклад, custom: true, weight: 0.1, when: { modules: [2, 3] } }
 
 rules:
