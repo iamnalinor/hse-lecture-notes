@@ -72,8 +72,6 @@ def _modules(first: int, last: int) -> str:
 def when_label(when: dict) -> str:
     """Announced dates as they are, the rest by the module: a guessed date would be read as a real one."""
     match when:
-        case {"date": date, "time": time}:
-            return f"{_day(date)}, {time}"
         case {"date": date}:
             return _day(date)
         case {"dates": [first, last]}:
@@ -134,10 +132,8 @@ def _percent(weight: float) -> str:
 
 
 def _formula(stage: dict) -> list[str]:
-    is_plain_sum = stage.get("in_points", False)
-    works = " + ".join(
-        el["name"] if is_plain_sum else f"{_decimal(el['weight'])} · {el['name']}" for el in stage["elements"]
-    )
+    coefficient = _percent if stage.get("in_points") else _decimal
+    works = " + ".join(f"{coefficient(el['weight'])} · {el['name']}" for el in stage["elements"])
     exam = stage.get("optional_exam")
     if exam is None:
         return [f"Оценка = {works}"]

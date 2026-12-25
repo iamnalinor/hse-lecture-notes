@@ -60,9 +60,9 @@ describe("grading of a syllabus", () => {
     expect(gradeFormula({ ...optional({ weight: 1 }), wrap: true }, true).isWrapped).toBe(false);
   });
 
-  it("adds marks given in points of the grade without weights", () => {
+  it("shows percentage weights for marks given in grade points", () => {
     const stage = stageOf({ elements: WORKS, in_points: true });
-    expect(textOf(stage, false)).toBe("КР-1 + КР-2 + ДЗ");
+    expect(textOf(stage, false)).toBe("35\u{A0}% · КР-1 + 35\u{A0}% · КР-2 + 30\u{A0}% · ДЗ");
     expect(weights(stage, false)).toEqual(["КР-1 35\u{A0}%", "КР-2 35\u{A0}%", "ДЗ 30\u{A0}%"]);
   });
 

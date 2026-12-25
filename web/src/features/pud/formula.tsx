@@ -1,11 +1,6 @@
 import { Fragment, useLayoutEffect, useRef } from "react";
 
-import {
-  decimal,
-  formulaText,
-  type GradeFormula,
-  type Term as TermData,
-} from "#web/domain/pud-grading.ts";
+import { formulaText, type GradeFormula, type Term as TermData } from "#web/domain/pud-grading.ts";
 import { TexMath } from "#web/shared/reader/tex-math.tsx";
 import { LockIcon } from "#web/shared/ui/icons.tsx";
 
@@ -14,6 +9,7 @@ const toTex = (text: string): string =>
   text
     .replaceAll(", если ", String.raw`\text{, если }`)
     .replaceAll(/(?<=\d),(?=\d)/gu, "{,}")
+    .replaceAll("\u{A0}%", String.raw`\,\%`)
     .replaceAll("·", String.raw`\cdot `)
     .replaceAll("≥", String.raw`{}\geqslant `);
 
@@ -50,10 +46,8 @@ const Tex = ({ tex }: { readonly tex: string }) => <TexMath display={false} tex=
 
 const Plus = () => <Tex tex="{}+{}" />;
 
-const termTex = ({ name, weight }: TermData): string => {
-  const work = String.raw`\text{${name}}`;
-  return weight === undefined ? work : String.raw`${toTex(decimal(weight))}\cdot ${work}`;
-};
+const termTex = ({ name, weight }: TermData): string =>
+  String.raw`${toTex(weight)}\cdot \text{${name}}`;
 
 /** A blocking work is tinted together with its weight and has a lock. Stacked, the tint hangs out so that the weights line up. */
 const Term = ({ term }: { readonly term: TermData }) => (
@@ -65,7 +59,7 @@ const Term = ({ term }: { readonly term: TermData }) => (
     <Tex tex={termTex(term)} />
     {term.isBlocking && (
       <span className="text-red-deep">
-        <LockIcon size={15} />
+        <LockIcon isFilled size={15} />
       </span>
     )}
   </span>

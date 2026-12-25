@@ -89,6 +89,7 @@ def test_weights_above_one_are_allowed():
         (("modules: [1, 4]", "modules: [1, 1]"), "outside the course modules"),
         (("card: https://www.hse.ru/", "card: https://example.com/"), "card"),
         (("deadline: 2026-12-25", "deadline: 25.12.2026"), "when"),
+        (("deadline: 2026-12-25", 'date: 2026-12-25, time: "10:00"'), "when"),
         (("when: { session: 2 }", "when: { session: 5 }"), "when"),
         (("when: { session: 2 }, ", ""), "'Экзамен' needs when"),
         ((", when: { deadline: 2026-12-25 }", ""), "'ИДЗ' needs when"),
@@ -176,7 +177,7 @@ def test_build_writes_index_and_pages(demo: Path):
         ({"modules": [1, 3]}, "модули 1–3"),
         ({"session": 2}, "сессия модуля 2"),
         ({"end_of": 3}, "конец модуля 3"),
-        ({"date": "2026-12-25", "time": "10:00"}, "25 декабря, 10:00"),
+        ({"date": "2026-12-25"}, "25 декабря"),
         ({"dates": ["2026-10-22", "2026-10-23"]}, "22–23 октября"),
         ({"dates": ["2026-10-30", "2026-11-02"]}, "30 октября – 2 ноября"),
         ({"deadline": "2026-11-07"}, "до 7 ноября"),
@@ -197,6 +198,12 @@ def test_markdown_has_the_whole_syllabus():
     assert "| СР (блокирующий, порог 3,5) | сессия модуля 2 | 61 % |" in markdown
     assert "| — ИДЗ-2 | до 25 декабря | 6 % |" in markdown
     assert "[по ПОПАТКУС](/legal/popatkus/#p_14)" in markdown
+
+
+def test_marks_in_grade_points_have_weights_in_percent():
+    text = MINIMAL.replace("    wrap: false\n", "    wrap: false\n    in_points: true\n")
+    markdown = pud_text.markdown(load_text(text))
+    assert "Оценка = 27 % · КР-1 + 12 % · ИДЗ + 61 % · Экзамен" in markdown
 
 
 def test_the_site_and_the_markdown_count_the_grade_alike():
@@ -222,9 +229,8 @@ def test_the_site_and_the_markdown_count_the_grade_alike():
         weights = []
         for _ in page.get("grading", []):
             site = next(counted)
-            assert all(f"ценка = {formula}" in sections["grading"] for formula in site["formulas"]), page[
-                "id"
-            ]
+            formulas = [formula.replace(pud_text.NBSP, " ") for formula in site["formulas"]]
+            assert all(f"ценка = {formula}" in sections["grading"] for formula in formulas), page["id"]
             weights += [weight.replace(pud_text.NBSP, " ") for weight in site["weights"]]
         rows = [row for row in sections.get("grading", "").splitlines() if "(по желанию)" not in row]
         assert re.findall(r"\| ([\d,]+ %) \|$", "\n".join(rows), re.MULTILINE) == weights, page["id"]
