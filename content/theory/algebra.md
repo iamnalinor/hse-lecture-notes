@@ -2717,6 +2717,13 @@ $b(x, y) = X^T B_{\mathfrak e} Y$, где $X$, $Y$ — столбцы коорд
 **Линейное отображение** $\varphi\colon V_1 \to V_2$ пространств над полем $F$ — отображение с $\varphi(x + y) = \varphi(x) + \varphi(y)$ и $\varphi(\alpha x) = \alpha \varphi(x)$; вместе эти условия равносильны $\varphi(\alpha x + \beta y) = \alpha \varphi(x) + \beta \varphi(y)$. Множество таких отображений — $\operatorname{Hom}(V_1, V_2)$. Линейное отображение $V \to V$ называется **линейным оператором**.
 :::
 
+::: {.proposition ref="prop:lec29:combinations"}
+Если $\varphi\colon V_1 \to V_2$ линейно, то $\varphi(0) = 0$, $\varphi(-x) = -\varphi(x)$ и для любых $x_1, \ldots, x_k \in V_1$, $\lambda_1, \ldots, \lambda_k \in F$
+$$\varphi\left(\sum_{j=1}^k \lambda_j x_j\right) = \sum_{j=1}^k \lambda_j \varphi(x_j).$$
+
+*Идея:* однородность при скалярах $0$ и $-1$, а для суммы — индукция по $k$.
+:::
+
 ::: {.theorem ref="thm:lec29:basis-images"}
 Если $e_1, \ldots, e_n$ — базис $V_1$, а $w_1, \ldots, w_n \in V_2$ — любые векторы, то существует ровно одно линейное $\varphi\colon V_1 \to V_2$ с $\varphi(e_j) = w_j$.
 
