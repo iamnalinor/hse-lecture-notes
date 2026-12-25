@@ -99,21 +99,22 @@ const stubReveal = () => {
     return { finished: Promise.resolve(), ready: Promise.resolve() };
   });
   Object.defineProperty(document, "startViewTransition", { value: start, configurable: true });
-  const animate = vi.fn(() => ({ finished: Promise.resolve() }));
+  const cancel = vi.fn();
+  const animate = vi.fn(() => ({ cancel, finished: Promise.resolve() }));
   Object.defineProperty(document.documentElement, "animate", {
     value: animate,
     configurable: true,
   });
-  return animate;
+  return { animate, cancel };
 };
 
-const firstAnimation = (animate: ReturnType<typeof stubReveal>) => {
+const firstAnimation = (animate: ReturnType<typeof stubReveal>["animate"]) => {
   const call = animate.mock.calls[0] as unknown as [Keyframe[], KeyframeAnimationOptions];
   return { keyframes: call[0], options: call[1] };
 };
 
 test("to dark, the new theme grows from the button as a soft circle (Telegram Android)", async () => {
-  const animate = stubReveal();
+  const { animate } = stubReveal();
   render(<ThemeToggle />);
   const button = screen.getByRole("button", { name: "Темная тема" });
   vi.spyOn(button, "getBoundingClientRect").mockReturnValue(new DOMRect(100, 20, 40, 40));
@@ -127,10 +128,38 @@ test("to dark, the new theme grows from the button as a soft circle (Telegram An
   expect(document.documentElement.dataset["themeReveal"]).toBeUndefined();
 });
 
+test("the reveal plays with the chat open", async () => {
+  const { animate } = stubReveal();
+  render(
+    <>
+      <ThemeToggle />
+      <aside id="ai-panel" />
+    </>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Темная тема" }));
+  await waitFor(() => {
+    expect(animate).toHaveBeenCalledOnce();
+  });
+});
+
+test("a click right after a reveal switches at once, and no finished animation is left behind", async () => {
+  const { animate, cancel } = stubReveal();
+  render(<ThemeToggle />);
+  fireEvent.click(screen.getByRole("button", { name: "Темная тема" }));
+  const back = await screen.findByRole("button", { name: "Светлая тема" });
+  await waitFor(() => {
+    expect(back).toBeEnabled();
+  });
+  expect(cancel).toHaveBeenCalledOnce();
+  fireEvent.click(back);
+  expect(document.documentElement.dataset["theme"]).toBe("light");
+  expect(animate).toHaveBeenCalledOnce();
+});
+
 test("to light, the old dark snapshot shrinks into the button", async () => {
   document.documentElement.dataset["theme"] = "dark";
   localStorage.setItem("theme", "dark");
-  const animate = stubReveal();
+  const { animate } = stubReveal();
   render(<ThemeToggle />);
   fireEvent.click(screen.getByRole("button", { name: "Светлая тема" }));
   await waitFor(() => {

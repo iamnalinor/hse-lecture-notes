@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { calculateGrade, markFields } from "#web/domain/pud-calculator.ts";
+import { calculateGrade, markFields, typeMark } from "#web/domain/pud-calculator.ts";
 import { gradeRows } from "#web/domain/pud-grading.ts";
 import { PudPageSchema } from "#web/domain/pud.ts";
 
@@ -86,6 +86,36 @@ describe("grade calculator", () => {
   it("gives the fixed grade for skipping the exam", () => {
     const exam = { skip_from: 7.5, skip_grade: 8, weight: 0.6, when: "" };
     expect(gradeOf({ elements: WORKS, optional_exam: exam }, { ДЗ: 10, КР: 10 })?.value).toBe(8);
+  });
+
+  it.each([
+    ["", 10, ""],
+    ["7", 10, "7"],
+    ["7.", 10, "7,"],
+    [" 7.5 ", 10, "7,5"],
+    ["99", 10, "9,9"],
+    ["11", 10, "1,1"],
+    ["10", 10, "10"],
+    ["100", 10, "10,0"],
+    ["105", 10, undefined],
+    ["10,5", 10, undefined],
+    ["6,72", 10, "6,7"],
+    ["9,99", 10, "9,9"],
+    [",", 10, "0,"],
+    [",5", 10, "0,5"],
+    ["0", 10, "0"],
+    ["05", 10, "0,5"],
+    ["07,5", 10, "7,5"],
+    ["1,2,3", 10, undefined],
+    ["-5", 10, undefined],
+    ["1e1", 10, undefined],
+    ["35", 4, "3,5"],
+    ["45", 4, undefined],
+    ["7", 4, undefined],
+    ["5", 0.5, "0,5"],
+    ["7", 0.5, undefined],
+  ])("shows %j typed for a mark up to %d as %j", (text, max, shown) => {
+    expect(typeMark(text, max)).toBe(shown);
   });
 
   it("takes points of the grade as they are", () => {

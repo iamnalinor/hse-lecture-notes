@@ -35,17 +35,14 @@ const Term = ({ term }: { readonly term: TermData }) => (
 /** What stays on one line: a term with its bracket and the plus after it. */
 const PIECE = "inline-flex items-baseline whitespace-nowrap";
 
-/**
-One line, or a few even ones when it does not fit: it breaks only after a plus. Centered over the table, at the left
-edge when the table is beside it.
-*/
+/** One line, or a few even ones when it does not fit: it breaks only after a plus. */
 export const Formula = ({ formula }: { readonly formula: GradeFormula }) => {
   const { around, exam, works } = formula;
   const [before, after] = around;
   return (
     <div
       aria-label={formulaText(formula)}
-      className="overflow-x-auto overflow-y-hidden py-1 text-body/8 text-balance text-ink max-lg:text-center sm:text-title3/9"
+      className="overflow-x-auto overflow-y-hidden py-1 text-center text-body/8 text-balance text-ink sm:text-title3/9"
       role="math"
     >
       <span aria-hidden="true">

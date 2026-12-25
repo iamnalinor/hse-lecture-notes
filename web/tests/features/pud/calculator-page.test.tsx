@@ -65,8 +65,8 @@ describe("grade calculator page", () => {
     set("КР-1", "7.4");
     expect(result()).toBe("Пока набрано2,9");
     expect(screen.getAllByTitle("Вклад в итог").map((cell) => cell.textContent)).toEqual([
-      "+2,96",
-      "+0,00",
+      "2,96",
+      "0,00",
     ]);
     set("ДЗ", "8");
     expect(result()).toBe("ИтогОкруглится до 87,7");
@@ -94,11 +94,14 @@ describe("grade calculator page", () => {
     expect(field).toHaveAttribute("placeholder", "0,0");
     set("ДЗ", "8");
     expect(screen.getByRole("textbox", { name: "ДЗ" })).toHaveValue("8,0");
-    type("11");
-    expect(field).toBeInvalid();
+    type("abc");
+    expect(field).toHaveValue("");
     expect(result()).toBe("Пока набрано4,8");
+    type("99");
+    expect(field).toHaveValue("9,9");
+    expect(slider("КР-1")).toHaveValue("9.9");
     type("7,4");
-    type("7,45");
+    type("7.45");
     expect(field).toHaveValue("7,4");
     expect(slider("КР-1")).toHaveValue("7.4");
     expect(result()).toBe("ИтогОкруглится до 87,7");
@@ -116,7 +119,7 @@ describe("grade calculator page", () => {
     renderCalculator({ page: { ...PAGE, grading } });
     set("ДЗ", "10");
     set("КР-1", "2");
-    expect(result()).toBe("ИтогКР-1 ниже порога 3,5неуд");
+    expect(result()).toBe("ИтогТакой оценки не будет: КР-1 ниже порога 3,56,8");
   });
 
   it("takes no marks in the published page until its script runs", () => {

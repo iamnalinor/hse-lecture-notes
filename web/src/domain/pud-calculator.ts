@@ -34,10 +34,51 @@ export const markFields = (stage: PudStage, row: GradeRow): readonly MarkField[]
       }));
 };
 
-/** `7,5` and `7.5` → 7.5; `undefined` for no number and for one over the maximum. */
-export const parseMark = (text: string, max: number): number | undefined => {
-  const mark = text === "" ? NaN : Number(text.replace(",", "."));
-  return mark <= max + EPS ? mark : undefined;
+/** `7,5` → 7.5, `7,` → 7; `undefined` for an empty field. */
+export const parseMark = (text: string): number | undefined =>
+  text === "" ? undefined : Number(text.replace(",", "."));
+
+type Digits = readonly [whole: string, tenths: string];
+
+/** The first number takes as many digits as fit in the maximum: `99` → `9`, `9`; `105` → `10`, `5`; `07` → `0`, `7`. */
+const splitDigits = (digits: string, max: number): Digits | undefined => {
+  if (digits.startsWith("0")) {
+    return ["0", digits.slice(1)];
+  }
+  const size = Array.from(digits, (_, at) => digits.length - at).find(
+    (length) => Number(digits.slice(0, length)) <= max + EPS,
+  );
+  if (size === undefined) {
+    return max < 1 ? ["0", digits] : undefined;
+  }
+  return [digits.slice(0, size), digits.slice(size)];
+};
+
+const typedDigits = (text: string, max: number): Digits | undefined => {
+  const [before = "", after, ...extra] = text.replaceAll(".", ",").split(",");
+  if (extra.length > 0 || !/^\d*$/u.test(before + (after ?? ""))) {
+    return undefined;
+  }
+  return after === undefined ? splitDigits(before, max) : [String(Number(before)), after];
+};
+
+/**
+What a field shows for a typed or pasted text: a point becomes a comma, and digits that do not fit before the comma go
+after it (`99` → `9,9`). Tenths only. `undefined` for a text that is not a mark up to the maximum.
+*/
+export const typeMark = (text: string, max: number): string | undefined => {
+  const typed = text.trim();
+  if (typed === "") {
+    return "";
+  }
+  const digits = typedDigits(typed, max);
+  if (digits === undefined) {
+    return undefined;
+  }
+  const [whole, tenths] = digits;
+  const hasComma = tenths !== "" || /[.,]/u.test(typed);
+  const shown = hasComma ? `${whole},${tenths.slice(0, 1)}` : whole;
+  return (parseMark(shown) ?? 0) <= max + EPS ? shown : undefined;
 };
 
 const roundHalfUp = (value: number): number => Math.floor(value + 0.5 + EPS);

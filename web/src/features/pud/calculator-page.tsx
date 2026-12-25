@@ -27,7 +27,7 @@ import {
 import { DocumentByline } from "#web/shared/ui/document-byline.tsx";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
 
-import { BlockingTag } from "./blocking-tag.tsx";
+import { BlockingLock } from "./blocking-tag.tsx";
 import { MarkControl } from "./mark-control.tsx";
 import { ExamCheckbox, SemesterPicker, usePickedStage } from "./stage-picker.tsx";
 
@@ -75,7 +75,7 @@ const Work = ({
           className={`text-right text-subhead tabular-nums ${mark === undefined ? "text-faint" : "text-ink"}`}
           title="Вклад в итог"
         >
-          +{formatPoints(pointsOf(field, mark ?? 0))}
+          {formatPoints(pointsOf(field, mark ?? 0))}
         </span>
       </>
     );
@@ -83,7 +83,7 @@ const Work = ({
   const head = (
     <span className={`${NAME} text-body font-semibold`}>
       {row.name}
-      {row.threshold !== undefined && <BlockingTag row={row} />}
+      {row.threshold !== undefined && <BlockingLock threshold={row.threshold} />}
     </span>
   );
   return row.parts.length > 0 ? (
@@ -107,7 +107,9 @@ const Work = ({
 };
 
 type Shown = {
-  readonly isBad?: boolean;
+  readonly color?: string;
+  /** The sum is there, but a blocking work does not let it become the grade. */
+  readonly isBlocked?: boolean;
   readonly label: string;
   readonly mark: string;
   readonly note?: string | undefined;
@@ -118,36 +120,49 @@ const roundingNote = ({ examNeededBelow, rounded }: CalculatedGrade): string =>
     ? `Округлится до ${String(rounded)}`
     : `Без экзамена нужно от ${formatMark(examNeededBelow)}`;
 
+/** «Неуд», «удовл», «хор», «отл». */
+const colorOf = (rounded: number): string => {
+  if (rounded < 4) {
+    return "text-red";
+  }
+  if (rounded < 6) {
+    return "text-org";
+  }
+  return rounded < 8 ? "text-def" : "text-ex";
+};
+
 const shownOf = (grade: CalculatedGrade | undefined): Shown => {
   if (grade === undefined) {
     return { label: "Итог", mark: formatMark(0) };
   }
   const { failed, isComplete, rounded, value } = grade;
+  const label = isComplete ? "Итог" : "Пока набрано";
+  const mark = formatMark(value);
   if (failed?.threshold !== undefined) {
-    const note = `${failed.name} ниже порога ${thresholdText(failed.threshold)}`;
-    return { isBad: true, label: "Итог", mark: "неуд", note };
+    const note = `Такой оценки не будет: ${failed.name} ниже порога ${thresholdText(failed.threshold)}`;
+    return { color: "text-red", isBlocked: true, label, mark, note };
   }
   return isComplete
-    ? { isBad: rounded < 4, label: "Итог", mark: formatMark(value), note: roundingNote(grade) }
-    : { label: "Пока набрано", mark: formatMark(value) };
+    ? { color: colorOf(rounded), label, mark, note: roundingNote(grade) }
+    : { label, mark };
 };
 
 /** The sum under the column of points. Stays at the bottom of the screen while the works scroll. */
 const Result = ({ grade }: { readonly grade: CalculatedGrade | undefined }) => {
-  const { isBad = false, label, mark, note } = shownOf(grade);
+  const { color = "text-ink", isBlocked = false, label, mark, note } = shownOf(grade);
   return (
     <output className="sticky bottom-0 flex min-h-20 items-center justify-between gap-4 border-t-2 border-ink bg-paper py-3">
       <span className="min-w-0">
         <span className="block text-title3 font-semibold text-ink">{label}</span>
         {note !== undefined && (
-          <span className="block text-subhead text-pretty text-muted">{note}</span>
+          <span
+            className={`block text-subhead text-pretty ${isBlocked ? "text-red-deep" : "text-muted"}`}
+          >
+            {note}
+          </span>
         )}
       </span>
-      <span
-        className={`text-title1 font-bold tracking-tight tabular-nums ${isBad ? "text-red" : "text-ink"}`}
-      >
-        {mark}
-      </span>
+      <span className={`text-title1 font-bold tracking-tight tabular-nums ${color}`}>{mark}</span>
     </output>
   );
 };

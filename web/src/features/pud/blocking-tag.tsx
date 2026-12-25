@@ -6,6 +6,17 @@ const TAG =
 
 const BLOCKING_HINT = "Ниже порога — неуд за семестр";
 
+/** The blocking work in the calculator: only the lock, its threshold is in the hint. */
+export const BlockingLock = ({ threshold }: { readonly threshold: number }) => {
+  const hint = `Блокирующий, порог ${thresholdText(threshold)}`;
+  return (
+    <span className="self-center text-red" title={hint}>
+      <LockIcon isFilled size={15} />
+      <span className="sr-only">{hint}</span>
+    </span>
+  );
+};
+
 /** What a work under the threshold does to the grade: said of blocking works and of every exam. */
 export const BlockingTag = ({ row }: { readonly row: GradeRow }) => {
   if (row.threshold !== undefined) {

@@ -120,15 +120,17 @@ export const Grading = ({ page }: { readonly page: PudPage }) => {
           Оценка
         </h2>
         <SemesterPicker page={page} picked={picked} />
+        <ExamCheckbox picked={picked} />
+      </div>
+      <div className="flex min-w-0 flex-col items-center gap-3">
+        <Formula formula={formula} key={stageKey(stage)} />
         <PudLink
-          className="ml-auto inline-flex h-9 items-center rounded-lg border border-ink/12 px-3.5 text-subhead font-semibold whitespace-nowrap text-muted no-underline transition-colors duration-200 hover:border-ink/25 hover:bg-ink/4 hover:text-ink"
+          className="inline-flex h-9 items-center rounded-lg border border-ink/12 px-3.5 text-subhead font-semibold whitespace-nowrap text-muted no-underline transition-colors duration-200 hover:border-ink/25 hover:bg-ink/4 hover:text-ink"
           to={paths.pudCalculator(page.id)}
         >
           В калькулятор
         </PudLink>
-        <ExamCheckbox picked={picked} />
       </div>
-      <Formula formula={formula} key={stageKey(stage)} />
       <div className="min-w-0 lg:col-start-2 lg:row-span-3 lg:row-start-1">
         <Works rows={gradeRows(stage, isExamTaken)} />
       </div>
