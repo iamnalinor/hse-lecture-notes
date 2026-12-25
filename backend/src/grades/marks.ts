@@ -11,6 +11,8 @@ export type ElementMark = Partial<Range> & {
   readonly parts?: readonly PartMark[];
   /** The works are still going on: the mark counts them as zeros and can only grow. */
   readonly open?: true;
+  /** Nobody publishes this mark: it is our guess, and the site must say so next to the number. */
+  readonly guessed?: true;
 };
 
 /** Keyed by the names of the elements in `content/pud/<course>.yaml`. */

@@ -29,14 +29,14 @@ function homework(contests: Record<string, Problems>, events: Partial<SolvedEven
     })),
     at("2026-12-25T12:00:00"),
   );
-  return student?.marks.ДЗ;
+  return student?.marks;
 }
 
 test("solved before the first snapshot: on time when the due date was ahead, otherwise a range", () => {
   const mark = homework({
     2401: { 1: "OK", 2: "RJ", 3: "DQ", 4: null },
     2402: { 1: "AC" },
-  });
+  })?.ДЗ;
   expect(mark?.parts?.slice(0, 3)).toEqual([
     { high: 2, low: 1.5, max: 7, name: "ДЗ-1" },
     { high: 1, low: 1, max: 7, name: "ДЗ-2" },
@@ -46,7 +46,7 @@ test("solved before the first snapshot: on time when the due date was ahead, oth
 });
 
 const points = (time: string, old_status: null | string = null) => {
-  const part = homework({ 2402: { 1: "AC" } }, [{ old_status, retrieved_at: at(time) }])
+  const part = homework({ 2402: { 1: "AC" } }, [{ old_status, retrieved_at: at(time) }])?.ДЗ
     ?.parts?.[1];
   return part !== undefined && "low" in part ? [part.low, part.high] : null;
 };
@@ -58,4 +58,22 @@ test("a seen solution is worth 1, 0.75 or 0.5 by its time, a range within the po
   expect(points("2026-12-27T10:00:00")).toEqual([0.5, 0.5]);
   // Accepted, later reviewed: the event is about the review, the solution was there before.
   expect(points("2026-12-27T10:00:00", "AC")).toEqual([1, 1]);
+});
+
+test("a defended contest is guessed by its accepted problems, the rejected ones do not count", () => {
+  const defense = homework({
+    2401: { 1: "OK", 2: "OK", 3: "OK", 4: "OK", 5: "OK", 6: "RJ", 7: null },
+    2402: { 1: "AC", 2: "AC", 3: "AC", 4: "AC", 5: "AC" },
+  })?.["Защита ДЗ"];
+  expect(defense).toMatchObject({ guessed: true, high: 1.19, low: 1.19, open: true });
+  expect(defense?.parts?.slice(0, 2)).toEqual([
+    { high: 0.71, low: 0.71, max: 1, name: "ДЗ-1" },
+    { name: "ДЗ-2" },
+  ]);
+});
+
+test("without defended contests there is no guess", () => {
+  const defense = homework({ 2401: { 1: "AC" } })?.["Защита ДЗ"];
+  expect(defense).not.toHaveProperty("low");
+  expect(defense).not.toHaveProperty("guessed");
 });

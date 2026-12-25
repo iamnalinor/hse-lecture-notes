@@ -1,5 +1,6 @@
 import type { Group, Problems } from "../aiya/source";
-import type { ElementMark, PartMark, StudentMarks } from "./marks";
+
+import { type ElementMark, exact, type PartMark, type StudentMarks } from "./marks";
 
 const MINUTE = 60_000;
 const WEEK = 7 * 24 * 60 * MINUTE;
@@ -101,6 +102,34 @@ function studentHomework(
   return { high: outOfTen(high), low: outOfTen(low), parts, ...(isOpen && { open: true }) };
 }
 
+/** Teachers set these by hand when a contest is defended: accepted and rejected. */
+const REVIEWED: ReadonlySet<null | string> = new Set(["OK", "RJ"]);
+
+/**
+A guess at the mark for defenses. The statuses show which contests were defended, but not the mark from 0 to 1 a teacher
+gave: it is taken as 1, multiplied by the share of accepted problems. Rejected ones count as zeros.
+*/
+function guessDefense(contests: Group["contests"], name: string): ElementMark {
+  let sum = 0;
+  let defended = 0;
+  const parts = CONTESTS.map(({ id }, index): PartMark => {
+    const work = `ДЗ-${index + 1}`;
+    const statuses = Object.values(contests[id]?.[name] ?? {});
+    if (statuses.every((status) => !REVIEWED.has(status))) {
+      return { name: work };
+    }
+    const share = statuses.filter((status) => status === "OK").length / PROBLEMS;
+    sum += share;
+    defended += 1;
+    return { name: work, max: 1, ...exact(share) };
+  });
+  return {
+    parts,
+    ...(defended > 0 && { ...exact((sum / CONTESTS.length) * 10), guessed: true }),
+    ...(defended < CONTESTS.length && { open: true }),
+  };
+}
+
 /**
 Homework of every student from the statuses the Worker collects. A solution that was already there in the first
 snapshot could be sent on time or late: its points are a range, and so is the mark.
@@ -120,6 +149,7 @@ export function readHomework(
           name,
           seenAt: (contest, problem) => times.get(taskKey(group, contest, name, problem)),
         }),
+        "Защита ДЗ": guessDefense(contests, name),
       },
       name: name.replaceAll("ё", "е"),
     }));
