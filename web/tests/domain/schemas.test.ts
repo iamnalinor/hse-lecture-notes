@@ -134,7 +134,21 @@ describe("build data schemas", () => {
       ticket: [{ one_of: [[part], [{ ...part, kind: "claim" }]] }],
       topics: {},
     });
-    expect(bank.ticket[0]).toStrictEqual({ oneOf: [[part], [{ ...part, kind: "claim" }]] });
+    const parsed = { ...part, joint: false };
+    expect(bank.ticket[0]).toStrictEqual({ oneOf: [[parsed], [{ ...parsed, kind: "claim" }]] });
+  });
+
+  it("reads a bank published before ready variants and walkthroughs", () => {
+    const bank = TicketBankSchema.parse({
+      questions: [{ answer: "", id: "q", kind: "k", refs: [], text: "", topic: "t" }],
+      ticket: [],
+      topics: { t: "T" },
+    });
+    expect(bank).toMatchObject({
+      questions: [{ solution: "" }],
+      samples: [],
+      topicSections: true,
+    });
   });
 
   it("reads the last active day of a test", () => {

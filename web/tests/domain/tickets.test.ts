@@ -2,13 +2,22 @@ import { describe, expect, it } from "vitest";
 
 import type { TicketBank, TicketQuestion } from "#web/domain/schemas.ts";
 
-import { bankTopics, drawTicket, refsWithProof } from "#web/domain/tickets.ts";
+import {
+  bankTopics,
+  drawTicket,
+  questionNumbers,
+  refsWithProof,
+  sampleTicket,
+  similarQuestions,
+  swapQuestion,
+} from "#web/domain/tickets.ts";
 
 const question = (id: string, kind: string, topic: string): TicketQuestion => ({
   answer: "",
   id,
   kind,
   refs: [],
+  solution: "",
   text: `<p>${id}</p>`,
   topic,
 });
@@ -26,10 +35,19 @@ const BANK: TicketBank = {
     question("d4", "definition", "d"),
   ],
   ticket: [
-    { count: 2, kind: "proof", points: "2 балла", proofs: true, title: "Теорема" },
-    { count: 2, kind: "definition", points: "", proofs: false, title: "Формулировка" },
+    { count: 2, joint: false, kind: "proof", points: "2 балла", proofs: true, title: "Теорема" },
+    {
+      count: 2,
+      joint: false,
+      kind: "definition",
+      points: "",
+      proofs: false,
+      title: "Формулировка",
+    },
   ],
+  samples: [],
   topics: { a: "A", b: "B", c: "C", d: "D" },
+  topicSections: true,
 };
 
 /** A seeded generator: the same sequence of «random» numbers on every run. */
@@ -67,11 +85,31 @@ describe("drawTicket", () => {
     }
   });
 
+  it("gives every topic the same chance, however many questions it has", () => {
+    const uneven: TicketBank = {
+      ...BANK,
+      questions: [
+        ...Array.from({ length: 9 }, (_, index) => question(`big${String(index)}`, "proof", "a")),
+        question("small", "proof", "b"),
+      ],
+      ticket: [
+        { count: 1, joint: false, kind: "proof", points: "", proofs: true, title: "Теорема" },
+      ],
+    };
+    const random = seeded(7);
+    const drawn = Array.from({ length: 1000 }, () => ids(uneven, random)[0]);
+    const share = drawn.filter((id) => id === "small").length / drawn.length;
+    expect(share).toBeGreaterThan(0.4);
+    expect(share).toBeLessThan(0.6);
+  });
+
   it("falls back to a repeated topic when the kind has no other", () => {
     const narrow: TicketBank = {
       ...BANK,
       questions: [question("p1", "proof", "a"), question("p2", "proof", "a")],
-      ticket: [{ count: 2, kind: "proof", points: "", proofs: true, title: "Теорема" }],
+      ticket: [
+        { count: 2, joint: false, kind: "proof", points: "", proofs: true, title: "Теорема" },
+      ],
     };
     expect(ids(narrow, seeded(3)).toSorted((a, b) => a.localeCompare(b))).toStrictEqual([
       "p1",
@@ -103,10 +141,33 @@ describe("drawTicket", () => {
         {
           oneOf: [
             [
-              { count: 1, kind: "claim", points: "1 балл", proofs: true, title: "Докажите" },
-              { count: 1, kind: "disprove", points: "1 балл", proofs: true, title: "Опровергните" },
+              {
+                count: 1,
+                joint: false,
+                kind: "claim",
+                points: "1 балл",
+                proofs: true,
+                title: "Докажите",
+              },
+              {
+                count: 1,
+                joint: false,
+                kind: "disprove",
+                points: "1 балл",
+                proofs: true,
+                title: "Опровергните",
+              },
             ],
-            [{ count: 1, kind: "problem", points: "2 балла", proofs: false, title: "Задача" }],
+            [
+              {
+                count: 1,
+                joint: false,
+                kind: "problem",
+                points: "2 балла",
+                proofs: false,
+                title: "Задача",
+              },
+            ],
           ],
         },
       ],
@@ -130,7 +191,7 @@ describe("topic filter", () => {
       questions: [...BANK.questions, question("x1", "extra", "x")],
       ticket: [
         ...BANK.ticket,
-        { count: 1, kind: "extra", points: "", proofs: false, title: "Доп." },
+        { count: 1, joint: false, kind: "extra", points: "", proofs: false, title: "Доп." },
       ],
     };
     const parts = drawTicket(bank, { random: seeded(3), topics: new Set(["a"]) });
@@ -162,8 +223,17 @@ describe("topic filter", () => {
       ticket: [
         {
           oneOf: [
-            [{ count: 1, kind: "task", points: "", proofs: false, title: "Задача" }],
-            [{ count: 2, kind: "short", points: "", proofs: false, title: "Два вопроса" }],
+            [{ count: 1, joint: false, kind: "task", points: "", proofs: false, title: "Задача" }],
+            [
+              {
+                count: 2,
+                joint: false,
+                kind: "short",
+                points: "",
+                proofs: false,
+                title: "Два вопроса",
+              },
+            ],
           ],
         },
       ],
@@ -194,5 +264,46 @@ describe("refsWithProof", () => {
   it("keeps every proof when the page has no outline", () => {
     const refs = [ref("06_x", "thm:lec06:bw"), ref("colloq1", "rem:colloq1:bw-trap")];
     expect([...refsWithProof(refs, "colloq1")]).toEqual(["thm:lec06:bw", "rem:colloq1:bw-trap"]);
+  });
+});
+
+describe("ready variants", () => {
+  const sample = { questions: ["d1", "d2", "p1"], title: "Экзамен 2024/25" };
+
+  it("keeps the order of the variant and joins neighbours of one kind", () => {
+    const parts = sampleTicket(BANK, sample);
+    expect(parts.map((part) => [part.kind, part.questions.map(({ id }) => id)])).toStrictEqual([
+      ["definition", ["d1", "d2"]],
+      ["proof", ["p1"]],
+    ]);
+  });
+
+  it("numbers items of a joint task with letters under one number", () => {
+    const joint: TicketBank = {
+      ...BANK,
+      ticket: [
+        { count: 2, joint: true, kind: "definition", points: "", proofs: false, title: "" },
+        { count: 2, joint: false, kind: "proof", points: "", proofs: true, title: "" },
+      ],
+    };
+    const parts = sampleTicket(joint, { ...sample, questions: ["d1", "d2", "p1", "p3"] });
+    expect(questionNumbers(parts)).toStrictEqual([
+      ["1а", "1б"],
+      ["2", "3"],
+    ]);
+  });
+
+  it("swaps a question for another one of its kind and topic", () => {
+    const parts = sampleTicket(BANK, sample);
+    const p1 = question("p1", "proof", "a");
+    expect(similarQuestions(BANK, parts, p1).map(({ id }) => id)).toStrictEqual(["p2"]);
+    const swapped = swapQuestion(BANK, parts, { question: p1, random: seeded(1) });
+    expect(swapped.flatMap((part) => part.questions.map(({ id }) => id))).toStrictEqual([
+      "d1",
+      "d2",
+      "p2",
+    ]);
+    // d1 is alone in its kind and topic
+    expect(swapQuestion(BANK, parts, { question: question("d1", "definition", "a") })).toBe(parts);
   });
 });

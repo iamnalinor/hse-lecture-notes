@@ -1,3 +1,5 @@
+import type { Label } from "./schemas.ts";
+
 /** Markup removed, for plain-text search. */
 export const stripTags = (html: string): string =>
   html
@@ -79,6 +81,10 @@ export const formatSize = (bytes: number): string =>
     : `${ONE_DECIMAL.format(bytes / MB)} МБ`;
 
 export type TexPart = { readonly kind: "math" | "text"; readonly value: string };
+
+/** «Теорема 4.3 (разложение Лапласа)»; the title may hold `$…$`. */
+export const labelHeading = ({ name, number, title }: Label): string =>
+  [name, number, ...(title === "" ? [] : [`(${title})`])].join(" ");
 
 /** Plain text with inline `$…$` formulas (label titles in `index.json`) split into parts. */
 export const splitTex = (text: string): readonly TexPart[] =>

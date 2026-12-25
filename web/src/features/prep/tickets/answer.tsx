@@ -1,16 +1,16 @@
 import { useQueries } from "@tanstack/react-query";
-import { Link } from "react-router";
 
 import type { TicketRef } from "#web/domain/schemas.ts";
 
 import { fragmentQuery, useLabelIndex } from "#web/api/queries.ts";
-import { paths } from "#web/domain/paths.ts";
 import { refsWithProof } from "#web/domain/tickets.ts";
 import { FragmentView } from "#web/shared/reader/fragment-view.tsx";
 import {
   type AnswerPart,
   extractAnswerPart,
 } from "#web/shared/reader/references/extract-preview.ts";
+
+import { SourceLink } from "./source-link.tsx";
 
 type Props = {
   /** Own short answer (HTML), empty when the blocks say it all. */
@@ -21,37 +21,6 @@ type Props = {
   readonly refs: readonly TicketRef[];
   /** Show the proofs that follow the referenced statements (ticket parts with `proofs: true`). */
   readonly withProofs: boolean;
-};
-
-const LINK = "text-footnote font-semibold text-def no-underline hover:underline";
-
-/** Where a referenced block lives: this page (by anchor) or its lecture. */
-const SourceLink = ({
-  blockRef,
-  course,
-  lecture,
-  name,
-  prepId,
-}: {
-  readonly blockRef: TicketRef;
-  readonly course: string;
-  readonly lecture: number | undefined;
-  readonly name: string;
-  readonly prepId: string;
-}) => {
-  if (blockRef.doc === prepId) {
-    return (
-      <Link className={LINK} to={{ hash: `#${blockRef.id}` }}>
-        {name} ↑
-      </Link>
-    );
-  }
-  return (
-    <Link className={LINK} to={paths.lecture(course, blockRef.doc, blockRef.id)}>
-      {name}
-      {lecture === undefined ? "" : `, лекция ${String(lecture)}`} →
-    </Link>
-  );
 };
 
 /** Render referenced blocks inline after the answer and link to their sources below.

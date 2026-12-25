@@ -2,6 +2,7 @@
 course: calculus
 title: "Подготовка к КР-2: матанализ"
 date: 2026-12-10
+archived: true
 ---
 
 # О контрольной

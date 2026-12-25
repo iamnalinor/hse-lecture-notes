@@ -5,61 +5,15 @@ from pathlib import Path
 import pymupdf
 import pytest
 
-from tests.support import HAS_TEX, build, lint, make_colloq
-
-BANK = r"""
-about: Набор для тренировки.
-ticket:
-  - kind: proof
-    title: Теорема с доказательством
-    points: 2 балла
-    count: 1
-    proofs: true
-  - kind: definition
-    title: Вопрос на формулировку
-    count: 2
-questions:
-  - id: assoc
-    kind: proof
-    topic: product
-    text: Ассоциативность умножения матриц $(AB)C = A(BC)$; см. [-@thm:lec01:assoc].
-    refs: [thm:lec01:assoc, rem:colloq1:order]
-  - id: assoc-proof
-    kind: proof
-    topic: product
-    text: Ассоциативность еще раз.
-    refs: [thm:lec01:assoc]
-  - id: matrix
-    kind: definition
-    topic: product
-    text: Что такое матрица?
-    refs: [def:lec01:matrix]
-  - id: elem
-    kind: definition
-    topic: product
-    text: Элементарное преобразование.
-    answer: >-
-      Свое: $\lambda \ne 0$, как в @rem:colloq1:order.
-    refs: [def:lec02:elem, prob:colloq1:square]
-"""
-
+from tests.support import BANK, HAS_TEX, build, lint, make_colloq
 
 CITE = "Смотри [см. -@thm:lec01:assoc, п. 2] и @rem:colloq1:order --- это важно."
 
 
-GENERATOR = """
-# Генератор билетов {#sec:colloq1:generator}
-
-```{=latex}
-Генератор~--- на сайте: \\url{https://hse.nalinor.dev/algebra/colloq1}.
-```
-"""
-
-
 def make_bank(demo: Path, text: str = BANK) -> Path:
     page = make_colloq(demo)
-    page.write_text(page.read_text(encoding="utf-8") + f"\n{CITE}\n{GENERATOR}", encoding="utf-8")
-    dst = demo / "prep" / "algebra" / "colloq1-bank.yaml"
+    page.write_text(page.read_text(encoding="utf-8") + f"\n{CITE}\n", encoding="utf-8")
+    dst = page.with_name("colloq1-bank.yaml")
     dst.write_text(text, encoding="utf-8")
     return dst
 
@@ -98,6 +52,8 @@ def test_bank_builds(demo: Path):
         "meta.json",
     ]
     courses = json.loads((site / "courses.json").read_text(encoding="utf-8"))
+    assert bank["topic_sections"] is True
+    assert bank["samples"] == [{"title": "Пример билета", "questions": ["assoc", "matrix", "elem"]}]
     assert {p["id"]: p["bank"] for p in courses["preps"]["algebra"]} == {"kr1": False, "colloq1": True}
     frag = (site / "algebra" / "colloq1" / "fragment.html").read_text(encoding="utf-8")
     assert "Что такое матрица" not in frag
@@ -143,6 +99,11 @@ def test_bank_builds(demo: Path):
             "    text: Что такое матрица?",
             "    text: |-\n      Что такое матрица?\n      :::",
             "stray ::: line",
+        ),
+        (
+            "    text: Что такое матрица?",
+            "    text: >-\n      Что такое матрица?\n\n      Приведи пример.",
+            "several paragraphs in a >- block",
         ),
         ("Что такое матрица?", "Что такое # матрица?", "` #` in an unquoted string"),
         (
@@ -198,13 +159,10 @@ def test_lint_bank_generator_section(demo: Path):
     bank = make_bank(demo)
     page = bank.with_name("colloq1.md")
     text = page.read_text(encoding="utf-8")
-    page.write_text(text.replace(GENERATOR, ""), encoding="utf-8")
+    page.write_text(text.replace("{#sec:colloq1:generator}", ""), encoding="utf-8")
     res = lint(demo)
     assert res.returncode != 0
     assert "no section {#sec:colloq1:generator}" in res.stdout, res.stdout
-    page.write_text(text + "\n# Источники\n\n- ПУД.\n", encoding="utf-8")
-    res = lint(demo)
-    assert "is the last on the page" in res.stdout, res.stdout
     page.write_text(text, encoding="utf-8")
     bank.unlink()
     res = lint(demo)
@@ -305,3 +263,48 @@ def test_lint_bank_by_path(demo: Path):
     res = lint(demo, str(bank))
     assert res.returncode != 0
     assert "label def:lec01:nope is neither" in res.stdout
+
+
+OWN_TOPICS = (
+    BANK.replace("samples:", "topics:\n  product: Умножение $AB$\n  spare: Запасная\nsamples:")
+    .replace("    count: 2\n", "    count: 2\n    joint: true\n    solutions: true\n")
+    .replace(
+        "    refs: [def:lec01:matrix]\n",
+        "    refs: [def:lec01:matrix]\n    answer: Таблица чисел.\n    solution: По шагам, см. [-@def:lec01:matrix].\n",
+    )
+    .replace("    refs: [def:lec02:elem", "    solution: Разбор.\n    refs: [def:lec02:elem")
+)
+
+
+def test_bank_with_own_topics_and_solutions(demo: Path):
+    make_bank(demo, OWN_TOPICS)
+    res = lint(demo)
+    assert res.returncode == 0, res.stdout
+    res = build(demo, "--no-pdf", "--only", "prep/algebra/colloq1.md")
+    assert res.returncode == 0, res.stderr
+    bank = json.loads(
+        (demo / "build" / "site-data" / "algebra" / "colloq1" / "bank.json").read_text(encoding="utf-8")
+    )
+    assert bank["topic_sections"] is False
+    assert bank["topics"].keys() == {"product"}  # a topic without questions is left out
+    assert [part["joint"] for part in bank["ticket"]] == [False, True]
+    solutions = {q["id"]: q["solution"] for q in bank["questions"]}
+    assert solutions["assoc"] == ""
+    assert 'data-ref="def:lec01:matrix"' in solutions["matrix"]
+
+
+@pytest.mark.parametrize(
+    "old,new,expected",
+    [
+        ("  product: Умножение $AB$\n", "", "topic='product' is not declared"),
+        ("questions: [assoc, matrix, elem]", "questions: [assoc, nope]", "no question nope"),
+        ("    solution: Разбор.\n", "", "solution"),
+        ("    answer: Таблица чисел.\n", "", "answer"),
+    ],
+)
+def test_lint_bank_with_own_topics_catches(demo: Path, old: str, new: str, expected: str):
+    assert old in OWN_TOPICS
+    make_bank(demo, OWN_TOPICS.replace(old, new, 1))
+    res = lint(demo)
+    assert res.returncode != 0
+    assert expected in res.stdout, res.stdout

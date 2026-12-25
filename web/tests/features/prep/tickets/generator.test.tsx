@@ -15,6 +15,7 @@ const BANK: TicketBank = {
   questions: [
     {
       answer: "",
+      solution: "",
       id: "laplace",
       kind: "proof",
       refs: [
@@ -26,6 +27,7 @@ const BANK: TicketBank = {
     },
     {
       answer: "<p>Свой ответ: транспонирование.</p>",
+      solution: "",
       id: "transpose",
       kind: "definition",
       refs: [{ doc: LECTURE, id: "thm:lec04:laplace" }],
@@ -36,14 +38,77 @@ const BANK: TicketBank = {
   ticket: [
     {
       count: 1,
+      joint: false,
       kind: "proof",
       points: "2 балла",
       proofs: true,
       title: "Теорема с доказательством",
     },
-    { count: 1, kind: "definition", points: "0,5 балла", proofs: false, title: "Формулировка" },
+    {
+      count: 1,
+      joint: false,
+      kind: "definition",
+      points: "0,5 балла",
+      proofs: false,
+      title: "Формулировка",
+    },
   ],
+  samples: [],
   topics: { det: "Определитель", matrix: "Матрицы" },
+  topicSections: true,
+};
+
+/** An exam bank: ready variants, walkthroughs and topics that are not page sections. */
+const EXAM_BANK: TicketBank = {
+  about: "Тренировочные варианты.",
+  questions: [
+    {
+      answer: "<p>Ответ про Виета.</p>",
+      id: "vieta",
+      kind: "definition",
+      refs: [],
+      solution: "",
+      text: "<p>Формулы Виета</p>",
+      topic: "poly",
+    },
+    {
+      answer: "<p>Ответ про моноид.</p>",
+      id: "monoid",
+      kind: "definition",
+      refs: [],
+      solution: "",
+      text: "<p>Моноид</p>",
+      topic: "maps",
+    },
+    {
+      answer: "<p>Идея: столбцы.</p>",
+      id: "slau-2025",
+      kind: "slau",
+      refs: [{ doc: LECTURE, id: "thm:lec04:laplace" }],
+      solution: "<p>Подробный разбор столбцов.</p>",
+      text: "<p>Система 2024/25</p>",
+      topic: "slau",
+    },
+    {
+      answer: "<p>Идея: строки.</p>",
+      id: "slau-2024",
+      kind: "slau",
+      refs: [],
+      solution: "<p>Подробный разбор строк.</p>",
+      text: "<p>Система 2023/24</p>",
+      topic: "slau",
+    },
+  ],
+  samples: [
+    { questions: ["vieta", "monoid", "slau-2025"], title: "Экзамен 2024/25" },
+    { questions: ["slau-2024"], title: "Экзамен 2023/24" },
+  ],
+  ticket: [
+    { count: 2, joint: true, kind: "definition", points: "", proofs: false, title: "Определения" },
+    { count: 1, joint: false, kind: "slau", points: "", proofs: false, title: "Система" },
+  ],
+  topics: { maps: "Отображения", poly: "Многочлены", slau: "СЛАУ" },
+  topicSections: false,
 };
 
 it("renders formulas in topic titles", async () => {
@@ -76,6 +141,7 @@ const FILES: Readonly<Record<string, string>> = {
   [`algebra/${LECTURE}/fragment.html`]: LECTURE_FRAGMENT,
   "algebra/colloq1/bank.json": JSON.stringify(BANK),
   "algebra/colloq1/fragment.html": PREP_FRAGMENT,
+  "algebra/exam1/bank.json": JSON.stringify({ ...EXAM_BANK, topic_sections: false }),
   "algebra/kr1/bank.json": JSON.stringify(BANK),
   "algebra/kr1/fragment.html": "",
 };
@@ -100,11 +166,10 @@ const view = () =>
   });
 
 const newTicket = async () => {
-  const button = await screen.findByRole("button", { name: "Сгенерировать" });
   await vi.waitFor(() => {
-    expect(button).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Сгенерировать" })).toBeEnabled();
   });
-  await userEvent.click(button);
+  await userEvent.click(screen.getByRole("button", { name: "Сгенерировать" }));
 };
 
 describe("TicketGenerator", () => {
@@ -239,5 +304,73 @@ describe("TicketGenerator", () => {
     expect(screen.getByRole("region", { name: "Генератор вариантов" })).toBeInTheDocument();
     await newTicket();
     expect(screen.getByText("Вариант 1: 2 вопроса")).toBeInTheDocument();
+  });
+});
+
+const viewExam = () =>
+  renderWithApp(<TicketGenerator course="algebra" prepId="exam1" />, { route: "/algebra/exam1" });
+
+const question = async (text: RegExp): Promise<HTMLElement> => {
+  const item = (await screen.findAllByRole("listitem")).find((entry) =>
+    text.test(entry.textContent),
+  );
+  if (item === undefined) {
+    throw new Error(`no question ${String(text)}`);
+  }
+  return item;
+};
+
+describe("TicketGenerator with ready variants", () => {
+  it("opens the first variant at once, without moving the reader", async () => {
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    viewExam();
+    expect(await screen.findByRole("heading", { name: "Экзамен 2024/25" })).not.toHaveFocus();
+    expect(scroll).not.toHaveBeenCalled();
+    // two items of one task share its number
+    expect(await question(/Формулы Виета/u)).toHaveTextContent(/^1а/u);
+    expect(await question(/Моноид/u)).toHaveTextContent(/^1б/u);
+    expect(await question(/Система 2024/u)).toHaveTextContent(/^2/u);
+  });
+
+  it("switches to another ready variant and then to generated ones", async () => {
+    viewExam();
+    await userEvent.click(await screen.findByRole("button", { name: "Экзамен 2023/24" }));
+    expect(screen.getByRole("heading", { name: "Экзамен 2023/24" })).toHaveFocus();
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    await newTicket();
+    expect(screen.getByRole("heading", { name: "Вариант 1" })).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+  });
+
+  it("keeps the idea with the result apart from the walkthrough", async () => {
+    viewExam();
+    const slau = await question(/Система 2024/u);
+    await userEvent.click(within(slau).getByRole("button", { name: /^Ответ/u }));
+    expect(within(slau).getByText("Идея: столбцы.")).toBeVisible();
+    expect(within(slau).queryByText("Подробный разбор столбцов.")).toBeNull();
+    await userEvent.click(within(slau).getByRole("button", { name: /^Разбор/u }));
+    expect(within(slau).getByText("Подробный разбор столбцов.")).toBeVisible();
+    expect(await within(slau).findByRole("link", { name: /Теорема 4\.3/u })).toHaveAttribute(
+      "href",
+      `/algebra/${LECTURE}/#thm:lec04:laplace`,
+    );
+  });
+
+  it("offers no walkthrough and no section link where there is none", async () => {
+    viewExam();
+    const vieta = await question(/Формулы Виета/u);
+    expect(within(vieta).queryByRole("button", { name: /^Разбор/u })).toBeNull();
+    expect(screen.queryByRole("link", { name: /К разделу/u })).toBeNull();
+  });
+
+  it("swaps one question for a similar one and leaves the rest open", async () => {
+    viewExam();
+    const vieta = await question(/Формулы Виета/u);
+    await userEvent.click(within(vieta).getByRole("button", { name: /^Ответ/u }));
+    const slau = await question(/Система 2024/u);
+    await userEvent.click(within(slau).getByRole("button", { name: /похож/u }));
+    expect(await question(/Система 2023/u)).toBeInTheDocument();
+    expect(screen.queryByText(/Система 2024/u)).toBeNull();
+    expect(screen.getByText("Ответ про Виета.")).toBeVisible();
   });
 });

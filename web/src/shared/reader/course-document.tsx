@@ -23,6 +23,8 @@ type Props = {
   readonly docId: string;
   /** More PDFs next to the document's own (cheatsheets of a test). */
   readonly downloads?: readonly PdfDoc[];
+  /** Offer the document's own PDF. */
+  readonly hasPdf?: boolean;
   /** Link next to the PDF button to a section of the page. */
   readonly jump?: undefined | { readonly hash: string; readonly label: string };
   readonly pageName: string;
@@ -41,6 +43,7 @@ export const CourseDocument = ({
   courseName,
   docId,
   downloads = NO_DOWNLOADS,
+  hasPdf = true,
   jump,
   pageName,
   slots,
@@ -69,7 +72,7 @@ export const CourseDocument = ({
               variant="button"
             />
           ))}
-          <PdfLink course={course} docId={docId} variant="button" />
+          {hasPdf && <PdfLink course={course} docId={docId} variant="button" />}
         </>
       }
       aside={<DocToc caption={tocCaption} minutes={readingMinutes(html)} toc={meta.toc} />}

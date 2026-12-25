@@ -1,4 +1,4 @@
-import type { TicketBank, TicketQuestion, TicketRef } from "./schemas.ts";
+import type { TicketBank, TicketQuestion, TicketRef, TicketSample } from "./schemas.ts";
 
 /**
 A random ticket from the bank of a preparation page (`content/prep/<course>/<prep>-bank.yaml`): its parts go
@@ -10,6 +10,8 @@ different topics while the bank allows it; otherwise any unused question of the 
 type Random = () => number;
 
 export type TicketPart = {
+  /** The questions are items а), б)… of one numbered task. */
+  readonly joint: boolean;
   readonly kind: string;
   readonly points: string;
   /** Answers show the proofs of the referenced statements. */
@@ -27,9 +29,16 @@ const drawOne = (
   taken: readonly TicketQuestion[],
 ): readonly TicketQuestion[] => {
   const free = questions.filter((question) => question.kind === kind && !taken.includes(question));
-  const usedTopics = new Set(taken.map((question) => question.topic));
-  const fresh = free.filter((question) => !usedTopics.has(question.topic));
-  return fresh.length > 0 ? fresh : free;
+  const outside = (used: readonly TicketQuestion[]): readonly TicketQuestion[] => {
+    const topics = new Set(used.map((question) => question.topic));
+    return free.filter((question) => !topics.has(question.topic));
+  };
+  const fresh = outside(taken);
+  if (fresh.length > 0) {
+    return fresh;
+  }
+  const freshInKind = outside(taken.filter((question) => question.kind === kind));
+  return freshInKind.length > 0 ? freshInKind : free;
 };
 
 type Draw = {
@@ -43,7 +52,13 @@ const drawKind = (draw: Draw, kind: string, count: number): readonly TicketQuest
   if (count <= 0) {
     return [];
   }
-  const next = pick(drawOne(draw.bank.questions, kind, draw.taken), draw.random);
+  const candidates = drawOne(draw.bank.questions, kind, draw.taken);
+  // the topic first, so that a topic with many questions does not crowd out the others
+  const topic = pick([...new Set(candidates.map((question) => question.topic))], draw.random);
+  const next = pick(
+    candidates.filter((question) => question.topic === topic),
+    draw.random,
+  );
   return next === undefined
     ? []
     : [next, ...drawKind({ ...draw, taken: [...draw.taken, next] }, kind, count - 1)];
@@ -69,8 +84,8 @@ const drawParts = (draw: Draw, entries: TicketBank["ticket"]): readonly TicketPa
     // the chosen topics have nothing of this kind: the part is left out, not shown empty
     return tail;
   }
-  const { kind, points, proofs, title } = first;
-  return [{ kind, points, proofs, questions, title }, ...tail];
+  const { count: _, ...format } = first;
+  return [{ ...format, questions }, ...tail];
 };
 
 /**
@@ -88,12 +103,73 @@ export const drawTicket = (
   return drawParts({ bank: { ...bank, questions }, random, taken: [] }, bank.ticket);
 };
 
+const ticketFormat = (bank: TicketBank) =>
+  bank.ticket.flatMap((entry) => ("oneOf" in entry ? entry.oneOf.flat() : entry));
+
 const ticketKinds = (bank: TicketBank): ReadonlySet<string> =>
-  new Set(
-    bank.ticket
-      .flatMap((entry) => ("oneOf" in entry ? entry.oneOf.flat() : entry))
-      .map((part) => part.kind),
+  new Set(ticketFormat(bank).map((part) => part.kind));
+
+/** A ready variant of the bank: its questions in their order, neighbours of one kind in one part. */
+export const sampleTicket = (bank: TicketBank, sample: TicketSample): readonly TicketPart[] => {
+  const questions = sample.questions.flatMap(
+    (id) => bank.questions.find((question) => question.id === id) ?? [],
   );
+  const starts = [...questions.keys()].filter(
+    (index) => questions[index]?.kind !== questions[index - 1]?.kind,
+  );
+  return starts
+    .map((start, index) => questions.slice(start, starts[index + 1] ?? questions.length))
+    .flatMap((part) =>
+      // the build rejects a question of an undeclared kind
+      ticketFormat(bank)
+        .filter(({ kind }) => kind === part[0]?.kind)
+        .map(({ count: _, ...format }) => ({ ...format, questions: part })),
+    );
+};
+
+/** Questions of the same kind and topic that are not in the ticket yet. */
+export const similarQuestions = (
+  bank: TicketBank,
+  parts: readonly TicketPart[],
+  question: TicketQuestion,
+): readonly TicketQuestion[] => {
+  const shown = new Set(parts.flatMap((part) => part.questions.map((entry) => entry.id)));
+  return bank.questions.filter(
+    (entry) =>
+      entry.kind === question.kind && entry.topic === question.topic && !shown.has(entry.id),
+  );
+};
+
+/** The ticket with one question swapped for a random similar one; the same ticket when there is none. */
+export const swapQuestion = (
+  bank: TicketBank,
+  parts: readonly TicketPart[],
+  { question, random = Math.random }: { question: TicketQuestion; random?: Random },
+): readonly TicketPart[] => {
+  const next = pick(similarQuestions(bank, parts, question), random);
+  return next === undefined
+    ? parts
+    : parts.map((part) => ({
+        ...part,
+        questions: part.questions.map((entry) => (entry.id === question.id ? next : entry)),
+      }));
+};
+
+const ITEM_LETTERS = "абвгдежз";
+
+/** Numbers through the whole ticket: a `joint` part takes one number with letters («1а», «1б»). */
+export const questionNumbers = (parts: readonly TicketPart[]): readonly (readonly string[])[] => {
+  const isJoint = (part: TicketPart): boolean => part.joint && part.questions.length > 1;
+  return parts.map((part, partIndex) => {
+    const first =
+      parts
+        .slice(0, partIndex)
+        .reduce((sum, entry) => sum + (isJoint(entry) ? 1 : entry.questions.length), 0) + 1;
+    return part.questions.map((_, index) =>
+      isJoint(part) ? `${String(first)}${ITEM_LETTERS.charAt(index)}` : String(first + index),
+    );
+  });
+};
 
 /**
 Topics a ticket can be drawn from: those with a question of a kind the ticket uses. Page order

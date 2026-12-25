@@ -26,6 +26,8 @@ by default), `dateIsWindow` — show `date–activeUntil` as a range even for a 
 (front matter `highlight_from`, two weeks before `date` by default), `cheatsheets` — print variants of its cheatsheet PDF (`1side`, `2side`), empty when there is none,
 A prep without `date` (an event not announced yet) has none of the three days: see `undatedPreps`.
 `bank` — the page has a ticket bank (`bank.json`, see `TicketBankSchema`) and shows the ticket generator.
+`archived` — no buttons lead to the page (front matter `archived`), it stays reachable by URL and search.
+`pdf: false` — the page has no PDF.
 */
 /** Default accent lead before the event day; the build uses the same (`HIGHLIGHT_DAYS` in `pipeline/notes_build/site_data.py`). */
 const HIGHLIGHT_DAYS = 14;
@@ -33,12 +35,14 @@ const HIGHLIGHT_DAYS = 14;
 const PrepEntrySchema = z
   .object({
     active_until: z.string().nullish(),
+    archived: z.boolean().optional(),
     bank: z.boolean().optional(),
     cheatsheets: z.array(z.string()).default([]),
     date: z.string().nullish(),
     date_is_window: z.boolean().optional(),
     highlight_from: z.string().nullish(),
     id: z.string(),
+    pdf: z.boolean().optional(),
     quiz_number: z.number().nullish(),
     quiz_topic: z.string().nullish(),
     title: z.string(),
@@ -236,12 +240,16 @@ const TicketQuestionSchema = z.object({
   id: z.string(),
   kind: z.string(),
   refs: z.array(TicketRefSchema),
+  /** Full walkthrough behind its own button; then `answer` is the idea with the result, `refs` are theory links. */
+  solution: z.string().default(""),
   text: z.string(),
   topic: z.string(),
 });
 
 const TicketPartSchema = z.object({
   count: z.number(),
+  /** The questions are items а), б)… of one numbered task. */
+  joint: z.boolean().default(false),
   kind: z.string(),
   points: z.string(),
   /** Answers of this kind show the proofs that follow the referenced statements. */
@@ -254,14 +262,23 @@ const TicketChoiceSchema = z
   .object({ one_of: z.array(z.array(TicketPartSchema)).min(2) })
   .transform(({ one_of: oneOf }) => ({ oneOf }));
 
-export const TicketBankSchema = z.object({
-  /** Caption of the generator: what a generated set of questions holds. */
-  about: z.string().default(""),
-  questions: z.array(TicketQuestionSchema),
-  ticket: z.array(z.union([TicketPartSchema, TicketChoiceSchema])),
-  topics: z.record(z.string(), z.string()),
-});
+const TicketSampleSchema = z.object({ questions: z.array(z.string()), title: z.string() });
+
+export const TicketBankSchema = z
+  .object({
+    /** Caption of the generator: what a generated set of questions holds. */
+    about: z.string().default(""),
+    questions: z.array(TicketQuestionSchema),
+    /** Ready variants (question ids); the first is on the page before anything is generated. */
+    samples: z.array(TicketSampleSchema).default([]),
+    ticket: z.array(z.union([TicketPartSchema, TicketChoiceSchema])),
+    /** Topics are also sections of the page (`sec:<prep>:<topic>`), so a question can link to its own. */
+    topic_sections: z.boolean().default(true),
+    topics: z.record(z.string(), z.string()),
+  })
+  .transform(({ topic_sections: topicSections, ...rest }) => ({ ...rest, topicSections }));
 export type TicketBank = z.infer<typeof TicketBankSchema>;
+export type TicketSample = z.infer<typeof TicketSampleSchema>;
 export type TicketQuestion = z.infer<typeof TicketQuestionSchema>;
 export type TicketRef = z.infer<typeof TicketRefSchema>;
 

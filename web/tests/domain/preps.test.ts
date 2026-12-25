@@ -5,8 +5,10 @@ import type { PrepEntry } from "#web/domain/schemas.ts";
 import {
   cheatsheetDocs,
   chronologicalPreps,
+  hasVariants,
   isDated,
   isHighlighted,
+  isListed,
   isPrepId,
   isUpcoming,
   pastPreps,
@@ -39,6 +41,29 @@ describe("test preparation pages", () => {
     ["01_sep04_logic", false],
   ])("isPrepId(%s) → %s", (doc, expected) => {
     expect(isPrepId(doc)).toBe(expected);
+  });
+
+  it("calls a colloquium set a ticket and any other set a variant", () => {
+    expect(["kr1", "exam1", "colloq1"].map((id) => hasVariants(id))).toStrictEqual([
+      true,
+      true,
+      false,
+    ]);
+  });
+
+  it("keeps an archived page out of the lists even before its last day", () => {
+    const exam: PrepEntry = {
+      activeUntil: "2026-12-25",
+      cheatsheets: [],
+      date: "2026-12-25",
+      highlightFrom: "2026-12-11",
+      id: "exam1",
+      title: "",
+    };
+    const archived = { ...exam, archived: true };
+    expect(isListed(exam)).toBe(true);
+    expect(isListed(archived)).toBe(false);
+    expect(upcomingPreps([exam, archived], "2026-12-20")).toStrictEqual([exam]);
   });
 
   it("names a test", () => {
@@ -82,7 +107,7 @@ describe("test preparation pages", () => {
   it("names an exam and formats its session window", () => {
     expect(prepName("exam1")).toBe("Экзамен 1");
     expect(prepGoal("exam1")).toBe("Подготовка к экзамену 1");
-    expect(prepDescription("exam1")).toContain("экзамену");
+    expect(prepDescription("exam1")).toContain("варианты экзамена");
     expect(
       prepWhen({
         activeUntil: "2026-12-30",

@@ -34,10 +34,6 @@ TYPE_OF_PREFIX = {v: k for k, v in PREFIX.items()} | {"fig": "figure", "eq": "eq
 ISO_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 PREP_GONE = re.compile(r"(Вопросы для самопроверки|Самопроверка|Блиц)", re.IGNORECASE)
 EVENT_NAME = {"colloq": "colloquium", "exam": "exam", "quiz": "quiz"}
-# Pages written before the ticket-list scheme of context/prompts/prep.md. Never add new pages here.
-OLD_SCHEME_PAGES = frozenset({"prep/algebra/kr1.md", "prep/calculus/colloq1.md", "prep/calculus/kr1.md"})
-OLD_SCHEME_SECTIONS = ("Что нужно знать", "Прототипы")
-STATEMENTS = {"theorem", "lemma", "proposition", "corollary"}
 FIRST_SECTION = {"colloq": "О коллоквиуме", "exam": "Об экзамене", "quiz": "О квизе"}
 
 
@@ -100,6 +96,12 @@ def _check_quiz_fields(rep: Report, rel: str, meta: Meta, kind: str) -> None:
             )
     elif not _blank(number):
         rep.err(rel, "quiz_number is for quizzes only (prep/<course>/quiz_<slug>.md)")
+
+
+def _check_flags(rep: Report, rel: str, meta: Meta) -> None:
+    for k in ("archived", "pdf"):
+        if k in meta and not isinstance(meta[k], bool):
+            rep.err(rel, f"{k} must be a boolean")
 
 
 def _own_labels(blocks: list[Node]) -> set[str]:
@@ -180,87 +182,49 @@ class _PrepNodeChecker:
             self.rep.err(self.rel, "image files are forbidden: figures only as ```tikz")
 
 
-def _tickets(blocks: list[Node]) -> list[tuple[str, list[Node]]]:
-    """Split section `# Билеты` into (title, blocks) for every `## ` ticket."""
-    tickets: list[tuple[str, list[Node]]] = []
-    in_tickets = False
-    for b in blocks:
-        if is_h1(b):
-            in_tickets = text_of_block(b).strip() == "Билеты"
-        elif in_tickets and b["t"] == "Header" and b["c"][0] == 2:
-            tickets.append((text_of_block(b).strip(), []))
-        elif in_tickets and tickets:
-            tickets[-1][1].append(b)
-    return tickets
+def _bank_has_samples(path: Path) -> bool:
+    try:
+        return bool(ticket_bank.load(ticket_bank.bank_path(path)).get("samples"))
+    except ticket_bank.BankError:
+        return True  # lint_bank reports the broken bank itself
 
 
-def _check_ticket(rep: Report, rel: str, exam: str, title: str, blocks: list[Node]) -> None:
-    has_statement = has_proof = False
-
-    def visit(n: Node) -> None:
-        nonlocal has_statement, has_proof
-        if n["t"] == "Div":
-            ident, classes, attrs = n["c"][0]
-            has_statement |= bool(STATEMENTS.intersection(classes)) and "ref" in dict(attrs)
-            has_proof |= ident.startswith(f"rem:{exam}:proof-")
-
-    walk(blocks, visit)
-    if not has_statement:
-        rep.err(
-            rel, f"ticket `{title}` has no statement: a theorem, lemma, proposition or corollary with ref="
-        )
-    if not has_proof:
-        rep.err(rel, f"ticket `{title}` has no proof: a remark #rem:{exam}:proof-<slug>")
-
-
-def _check_outline(rep: Report, rel: str, blocks: list[Node], exam: str, *, old_scheme: bool) -> None:
+def _check_outline(rep: Report, rel: str, path: Path, blocks: list[Node], exam: str) -> None:
+    """The page scheme of context/prompts/prep.md: the generator follows the facts about the event."""
     kind = prep_kind(exam)
-    h1, h2 = headings(blocks, 1), headings(blocks, 2)
+    h1 = [(text_of_block(b).strip(), b["c"][1][0]) for b in blocks if is_h1(b)]
+    titles = [title for title, _ in h1]
     first = FIRST_SECTION.get(kind, "О контрольной")
-    if not h1 or h1[0] != first:
+    if titles[:1] != [first]:
         rep.err(rel, f"the first section is `# {first}`")
-    for title in h1 + h2:
+    for title in titles + headings(blocks, 2):
         if PREP_GONE.match(title):
             rep.err(rel, f"the prep page has no section `{title}`: it is practiced by the ticket generator")
-    if old_scheme:
+    if kind == "quiz":
+        if "Задачи" not in titles:
+            rep.err(rel, "no section `# Задачи`")
         return
-    for title in OLD_SCHEME_SECTIONS:
-        if title in h2:
-            rep.err(rel, f"subsection `## {title}` belongs to the old scheme, see context/prompts/prep.md")
-    if kind == "colloq" and "Билеты" not in h1:
-        rep.err(rel, "no section `# Билеты`")
-    elif kind == "exam" and "Билеты" not in h1 and "Задачи" not in h1:
-        rep.err(rel, "neither section `# Билеты` nor section `# Задачи`")
-    elif kind not in ("colloq", "exam") and "Задачи" not in h1:
-        rep.err(rel, "no section `# Задачи`")
-    tickets = _tickets(blocks)
-    if "Билеты" in h1 and not tickets:
-        rep.err(rel, "section `# Билеты` has no ticket at level `## `")
-    for title, ticket in tickets:
-        _check_ticket(rep, rel, exam, title, ticket)
-
-
-def _check_generator_section(
-    rep: Report, rel: str, path: Path, exam: str, blocks: list[Node], own: set[str]
-) -> None:
     generator = f"sec:{exam}:{ticket_bank.GENERATOR_SECTION}"
-    has_bank = ticket_bank.bank_path(path).exists()
-    if has_bank and generator not in own:
+    if [ident for _, ident in h1][1:2] != [generator]:
+        rep.err(rel, f"the second section is the generator {{#{generator}}}")
+    if "Материалы" not in titles:
+        rep.err(rel, "no section `# Материалы`")
+    bank = ticket_bank.bank_path(path)
+    if not bank.exists():
+        rep.err(rel, f"no question bank {bank.name}")
+    elif not _bank_has_samples(path):
+        rep.err(rel, f"{bank.name} has no `samples`: the page opens with a ready variant")
+
+
+def _check_generator_has_bank(rep: Report, rel: str, path: Path, exam: str, own: set[str]) -> None:
+    generator = f"sec:{exam}:{ticket_bank.GENERATOR_SECTION}"
+    bank = ticket_bank.bank_path(path)
+    if bank.exists() and generator not in own:
         rep.err(
             rel, f"the page has a ticket bank but no section {{#{generator}}}: nowhere to put the generator"
         )
-    elif has_bank:
-        last_id = [b["c"][1][0] for b in blocks if is_h1(b)][-1]
-        if last_id != generator:
-            rep.warn(
-                rel,
-                f"section {{#{generator}}} is the last on the page; `Источники` and the rest go before it",
-            )
-    elif generator in own:
-        rep.err(
-            rel,
-            f"section {{#{generator}}} without bank {ticket_bank.bank_path(path).name}: it will be empty on the site",
-        )
+    elif generator in own and not bank.exists():
+        rep.err(rel, f"section {{#{generator}}} without bank {bank.name}: it will be empty on the site")
 
 
 def lint_prep(path: Path, rel: str, cfg: dict[str, Any], labels: Labels, rep: Report, *, src: Path) -> None:
@@ -279,6 +243,7 @@ def lint_prep(path: Path, rel: str, cfg: dict[str, Any], labels: Labels, rep: Re
         rep.err(rel, f"prep file name must be {PREP_FILES} (site routes)")
     kind = prep_kind(exam)
     _check_quiz_fields(rep, rel, meta, kind)
+    _check_flags(rep, rel, meta)
     _check_dates(rep, rel, meta, EVENT_NAME.get(kind, "midterm"))
 
     blocks = ast_of(path)["blocks"]
@@ -287,10 +252,10 @@ def lint_prep(path: Path, rel: str, cfg: dict[str, Any], labels: Labels, rep: Re
     walk(blocks, _PrepNodeChecker(rep, rel, exam, course_labels, own).check_node)
     check_texts(rep, rel, blocks)
     check_practice(rep, rel, blocks)
-    old_scheme = path.relative_to(src).as_posix() in OLD_SCHEME_PAGES
-    _check_outline(rep, rel, blocks, exam, old_scheme=old_scheme)
+    if meta.get("archived") is not True:  # archived pages keep the scheme they were written by
+        _check_outline(rep, rel, path, blocks, exam)
     lint_bank(path, course, exam, labels, own, rep, src=src)
-    _check_generator_section(rep, rel, path, exam, blocks, own)
+    _check_generator_has_bank(rep, rel, path, exam, own)
 
 
 class NotesProofs:

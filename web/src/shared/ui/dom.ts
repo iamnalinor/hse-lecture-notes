@@ -12,12 +12,8 @@ export const findMaterialTarget = (hash: string, docId: string): Element | null 
   return exact ?? (id.startsWith(prefix) ? findById(document, id.slice(prefix.length)) : null);
 };
 
-/** Reveal the target’s own exam ticket and every fold that encloses the anchor before scrolling. */
+/** Open every fold that encloses the anchor before scrolling. */
 export const openTargetDetails = (target: Element): void => {
-  const ownTicket = target.querySelector(":scope > details[data-ticket]");
-  if (ownTicket instanceof HTMLDetailsElement) {
-    ownTicket.open = true;
-  }
   for (
     let node = target.closest("details");
     node !== null;

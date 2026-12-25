@@ -42,3 +42,9 @@ it("renders nothing when only past quizzes are left", () => {
   const view = show([dated("quiz_limits", "2026-11-10")]);
   expect(view.container).toBeEmptyDOMElement();
 });
+
+it("hides an archived test but keeps the current ones", () => {
+  show([{ ...dated("kr1", "2026-12-20"), archived: true }, dated("kr2", "2026-12-21")]);
+  expect(screen.getAllByRole("link")).toHaveLength(1);
+  expect(screen.getByRole("link", { name: /КР-2/u })).toBeInTheDocument();
+});

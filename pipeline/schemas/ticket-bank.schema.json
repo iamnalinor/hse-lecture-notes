@@ -10,6 +10,33 @@
       "description": "Caption of the generator on the site.",
       "$ref": "#/$defs/text"
     },
+    "topics": {
+      "description": "Topic titles by slug (may hold $…$), in filter order. Without it, topics are sections {#sec:<exam>:<topic>} of the page.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/slug" },
+      "additionalProperties": { "$ref": "#/$defs/text" }
+    },
+    "samples": {
+      "description": "Ready variants shown before generated ones; the first is open when the page loads.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title", "questions"],
+        "properties": {
+          "title": { "$ref": "#/$defs/text" },
+          "questions": {
+            "description": "Question ids in the order of the variant.",
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "$ref": "#/$defs/slug" }
+          }
+        }
+      }
+    },
     "ticket": {
       "type": "array",
       "minItems": 1,
@@ -48,7 +75,9 @@
         "title": { "description": "How the item is named in the ticket.", "$ref": "#/$defs/text" },
         "count": { "type": "integer", "minimum": 1 },
         "points": { "description": "For example `2 балла`.", "type": "string" },
-        "proofs": { "description": "Answers of this kind need a proof.", "type": "boolean" }
+        "proofs": { "description": "Answers of this kind need a proof.", "type": "boolean" },
+        "joint": { "description": "The questions are items а), б)… of one task.", "type": "boolean" },
+        "solutions": { "description": "Every question of this kind needs its own solution.", "type": "boolean" }
       }
     },
     "question": {
@@ -58,16 +87,18 @@
       "properties": {
         "id": { "$ref": "#/$defs/slug" },
         "kind": { "description": "A kind declared in ticket.", "type": "string" },
-        "topic": { "description": "Section {#sec:<exam>:<topic>} of the page.", "type": "string" },
+        "topic": { "description": "Key of topics, or section {#sec:<exam>:<topic>} of the page.", "type": "string" },
         "text": { "$ref": "#/$defs/text" },
         "refs": {
-          "description": "Labels of blocks that answer the question.",
+          "description": "Labels of blocks that answer the question; next to solution, theory links under it.",
           "type": "array",
           "uniqueItems": true,
           "items": { "type": "string" }
         },
-        "answer": { "$ref": "#/$defs/text" }
+        "answer": { "description": "Next to solution: the idea and the result.", "$ref": "#/$defs/text" },
+        "solution": { "description": "Full walkthrough, opened separately from the answer.", "$ref": "#/$defs/text" }
       },
+      "dependentRequired": { "solution": ["answer"] },
       "if": { "not": { "required": ["answer"] } },
       "then": {
         "description": "Without answer, refs give the answer.",

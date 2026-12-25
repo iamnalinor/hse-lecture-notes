@@ -5,7 +5,6 @@ from pathlib import Path
 import pytest
 
 from notes_build.common import PREP_IDS
-from notes_lint.prep import OLD_SCHEME_PAGES
 from tests.support import HAS_TEX, ROOT, build, lint, make_colloq
 
 
@@ -40,17 +39,6 @@ def test_cheatsheet_unknown_variant(demo: Path):
             "::: solution\nПеремножаем",
             "::: answer\n$2$\n:::\n\n::: solution\nПеремножаем",
             "the ::: answer block is gone",
-        ),
-        ("# О контрольной", "# Про контрольную", "the first section is"),
-        (
-            "## 1. Умножение матриц",
-            "## Вопросы для самопроверки\n\nПочему?\n\n## 1. Умножение матриц",
-            "practiced by the ticket generator",
-        ),
-        (
-            "# Пробный вариант",
-            "# Блиц: формулировки\n\nТекст.\n\n# Пробный вариант",
-            "practiced by the ticket generator",
         ),
         ("::: {.theorem ref=", "::: {.theorem #thm:kr1:x title=", "without ref="),
         ("course: algebra", "course: calculus", "the file is in prep/algebra/"),
@@ -133,33 +121,45 @@ def test_prep_without_date(demo: Path):
 @pytest.mark.parametrize(
     "old,new,expected",
     [
-        ("# Задачи", "# Примеры", "no section `# Задачи`"),
-        ("## 1. Умножение матриц", "## Прототипы", "subsection `## Прототипы` belongs to the old scheme"),
+        ("{#sec:colloq1:generator}", "{#sec:colloq1:tickets}", "second section is the generator"),
+        (
+            "# Генератор билетов",
+            "# Правила\n\nТекст.\n\n# Генератор билетов",
+            "second section is the generator",
+        ),
+        ("# О коллоквиуме", "# Про коллоквиум", "the first section is"),
+        ("## 1. Умножение матриц", "## Вопросы для самопроверки", "practiced by the ticket generator"),
+        ("# Материалы", "# Ссылки", "no section `# Материалы`"),
     ],
 )
-def test_midterm_scheme(demo: Path, old: str, new: str, expected: str):
-    text = (demo / "prep" / "algebra" / "kr1.md").read_text(encoding="utf-8").replace(":kr1:", ":kr2:")
-    page = demo / "prep" / "algebra" / "kr2.md"
-    page.write_text(text, encoding="utf-8")
-    res = lint(demo)
-    assert res.returncode == 0, res.stdout
+def test_generator_scheme(demo: Path, old: str, new: str, expected: str):
+    page = make_colloq(demo)
+    text = page.read_text(encoding="utf-8")
+    assert old in text
     page.write_text(text.replace(old, new, 1), encoding="utf-8")
     res = lint(demo)
     assert res.returncode != 0
     assert expected in res.stdout, res.stdout
 
 
-def test_old_scheme_pages_are_exempt(demo: Path):
-    """The demo kr1.md has the path of a real page from OLD_SCHEME_PAGES."""
+def test_page_needs_a_bank_with_ready_variants(demo: Path):
+    bank = make_colloq(demo).with_name("colloq1-bank.yaml")
+    text = bank.read_text(encoding="utf-8")
+    bank.write_text(text[: text.index("samples:")] + text[text.index("ticket:") :], encoding="utf-8")
+    assert "has no `samples`" in lint(demo).stdout
+    bank.unlink()
+    assert "no question bank colloq1-bank.yaml" in lint(demo).stdout
+
+
+def test_archived_page_keeps_its_old_scheme(demo: Path):
     page = demo / "prep" / "algebra" / "kr1.md"
     text = page.read_text(encoding="utf-8")
-    page.write_text(text.replace("# Задачи\n", "# Темы\n\n## Прототипы\n", 1), encoding="utf-8")
-    res = lint(demo)
-    assert res.returncode == 0, res.stdout
-
-
-def test_old_scheme_pages_exist():
-    assert all((ROOT / "content" / page).is_file() for page in OLD_SCHEME_PAGES)
+    assert "archived: true\n" in text
+    assert lint(demo).returncode == 0
+    page.write_text(text.replace("archived: true\n", ""), encoding="utf-8")
+    assert "second section is the generator" in lint(demo).stdout
+    page.write_text(text.replace("archived: true", "archived: 1"), encoding="utf-8")
+    assert "archived must be a boolean" in lint(demo).stdout
 
 
 def test_colloq_builds(demo: Path):
@@ -188,36 +188,6 @@ def test_colloq_builds(demo: Path):
     assert any(e["doc"] == "colloq1" for e in search)
     index = json.loads((site / "index.json").read_text(encoding="utf-8"))["algebra"]
     assert not any(":colloq1:" in k for k in index)
-
-
-@pytest.mark.parametrize(
-    "old,new,expected",
-    [
-        ("# Билеты", "# Вопросы", "no section `# Билеты`"),
-        ('{.theorem ref="thm:lec01:assoc"}', "{.remark}", "has no statement"),
-        ("#rem:colloq1:proof-assoc", "#rem:colloq1:assoc", "has no proof"),
-    ],
-)
-def test_colloq_scheme(demo: Path, old: str, new: str, expected: str):
-    page = make_colloq(demo)
-    text = page.read_text(encoding="utf-8")
-    assert old in text
-    page.write_text(text.replace(old, new, 1), encoding="utf-8")
-    res = lint(demo)
-    assert res.returncode != 0
-    assert expected in res.stdout, res.stdout
-
-
-def test_prep_tickets_requires_h2(demo: Path):
-    p = demo / "prep" / "algebra" / "exam1.md"
-    p.write_text(
-        '---\ncourse: algebra\ntitle: "Подготовка к экзамену 1"\n---\n\n'
-        "# Об экзамене\n\nТекст.\n\n# Билеты\n\n### 1. Вопрос\n\nОтвет.\n",
-        encoding="utf-8",
-    )
-    res = lint(demo)
-    assert res.returncode != 0
-    assert "section `# Билеты` has no ticket at level `## `" in res.stdout, res.stdout
 
 
 @pytest.mark.parametrize(
@@ -261,6 +231,7 @@ def make_quiz(demo: Path, name: str = "quiz_o_symbols") -> Path:
     src = (demo / "prep" / "algebra" / "kr1.md").read_text(encoding="utf-8")
     text = (
         src.replace(":kr1:", f":{name}:")
+        .replace("archived: true\n", "")
         .replace("# О контрольной", "# О квизе")
         .replace(
             "date: 2026-11-07",
@@ -353,44 +324,22 @@ def test_prep_ids_match_site():
     assert tuple(re.findall(r'"([^"]+)"', m.group(1))) == PREP_IDS
 
 
-def test_exam_prep_lint_and_build(demo: Path):
-    prep_dir = demo / "prep" / "algebra"
-    prep_dir.mkdir(parents=True, exist_ok=True)
-    exam = prep_dir / "exam1.md"
-    exam.write_text(
-        """---
-course: algebra
-title: "Подготовка к экзамену 1: алгебра"
-date: 2026-12-21
-active_until: 2026-12-30
----
-
-# Об экзамене
-
-Письменный экзамен в сессию.
-
-# Билеты
-
-## 1. Матрицы {#sec:exam1:matrices}
-
-::: {.definition ref="def:lec01:matrix"}
-:::
-
-::: {.theorem ref="thm:lec01:assoc"}
-:::
-
-::: {.remark #rem:exam1:proof-matrices title="доказательство"}
-Шаг 1. По определению [-@def:lec01:matrix].
-:::
-""",
+def test_exam_without_pdf_next_to_an_archived_test(demo: Path):
+    page = make_colloq(demo, "exam1")
+    page.write_text(
+        page.read_text(encoding="utf-8")
+        .replace("# О коллоквиуме", "# Об экзамене")
+        .replace("course: algebra\n", "course: algebra\npdf: false\n"),
         encoding="utf-8",
     )
-    res = lint(demo, str(exam))
+    res = lint(demo)
     assert res.returncode == 0, res.stdout
-    res_b = build(demo, "--no-pdf", "--only", "prep/algebra/exam1.md")
-    assert res_b.returncode == 0, res_b.stderr
-    meta = json.loads(
-        (demo / "build" / "site-data" / "algebra" / "exam1" / "meta.json").read_text(encoding="utf-8")
-    )
+    res = build(demo, "--no-pdf")
+    assert res.returncode == 0, res.stderr
+    site = demo / "build" / "site-data"
+    meta = json.loads((site / "algebra" / "exam1" / "meta.json").read_text(encoding="utf-8"))
     assert "Подготовка к экзамену 1" in meta["header_line"]
-    assert "21.12–30.12.2026" in meta["header_line"]
+    assert "9.11–20.11.2026" in meta["header_line"]
+    preps = json.loads((site / "courses.json").read_text(encoding="utf-8"))["preps"]["algebra"]
+    flags = {prep["id"]: (prep.get("archived"), prep.get("pdf")) for prep in preps}
+    assert flags == {"kr1": (True, None), "exam1": (None, False)}

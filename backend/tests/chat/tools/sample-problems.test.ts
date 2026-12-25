@@ -59,6 +59,21 @@ test("a variant takes the ticket's count of each kind", () => {
   expect(problemsOf(out).map((p) => p.kind)).toEqual(["limits", "rules", "rules"]);
 });
 
+test("gives the walkthrough next to the short answer, when the bank has one", () => {
+  const [first] = bank.questions;
+  const withSolution: Bank = {
+    ...bank,
+    questions: [
+      { ...defined(first), solution: '<p>План: <span class="math inline">x=1</span></p>' },
+      { id: "l2", kind: "limits", topic: "lim", text: "<p>Второй</p>", solution: "" },
+    ],
+  };
+  const out = sampleFromBank(withSolution, args({ kind: "limits", count: 2 }), () => 0);
+  const byId = new Map(problemsOf(out).map((problem) => [problem.id, problem]));
+  expect(byId.get("l1")).toMatchObject({ answer: "0", solution: "План: $x=1$" });
+  expect(byId.get("l2")).not.toHaveProperty("solution");
+});
+
 test("filters by kind and topic, skips given ids, caps count", () => {
   const out = sampleFromBank(bank, args({ kind: "limits", exclude_ids: ["l1"], count: 5 }));
   expect(problemsOf(out).map((p) => p.id)).toEqual(["l2"]);

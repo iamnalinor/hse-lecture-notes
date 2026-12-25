@@ -39,6 +39,8 @@ bun add --exact /tmp/better-judge.tgz
 
 Версия опубликованного пакета закреплена в `package.json` и `bun.lock`. `.npmrc` направляет запросы для `@iamnalinor` в GitHub Packages. Для установки из реестра передай через `NODE_AUTH_TOKEN` токен с доступом на чтение пакета. Локальному архиву токен не нужен.
 
+Нет токена (облачная сессия, `bun install` отвечает 401) — `./scripts/install-better-judge.sh` из `web/`: собирает пакет из публичного репозитория на коммите `release` и ставит остальные зависимости по `bun.lock`, не меняя `package.json` и `bun.lock`. Собранный архив остаётся в `~/.cache/better-judge/`.
+
 ### Раздел контестов с локальным eJudge
 
 `bun run dev:contests` поднимает всё сразу: Docker-образ `better-judge-ejudge:3.14.0` (порт 18081), реле (`wrangler dev --local` из `backend/`, порт 8787) и dev-сервер сайта (порт 5173). Остановка: `bun run dev:contests down`. Логи и PID лежат в `web/.cache/contests-stand/`. Вход: `bj-alice` / `test-only-alice`. Turnstile использует тестовые ключи Cloudflare. Адрес eJudge берётся из `VITE_CONTESTS_EJUDGE_ORIGIN`: dev-сервер указывает на него и инстанс, и HSE-адаптер; сборка читает переменную только для адаптера, а инстанс остаётся `https://contest.solutions`, и сборка без переменной не содержит стенда вовсе (проверяет `tests/e2e/contests-build.spec.ts`).

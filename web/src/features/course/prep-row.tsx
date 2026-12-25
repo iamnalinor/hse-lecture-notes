@@ -7,6 +7,7 @@ import {
   chronologicalPreps,
   isDated,
   isHighlighted,
+  isListed,
   isUpcoming,
   prepKind,
   prepName,
@@ -35,13 +36,13 @@ const isPastQuiz = (prep: PrepEntry, today: string): boolean =>
   prepKind(prep.id) === "quiz" && isDated(prep) && !isUpcoming(prep, today);
 
 /**
-Every prep stays on the course page, in the order of the events (owner, 22.11.2026), each styled by
-its state: ahead — with its day, accented near the event; no day yet — neutral; past — quieter, for
-revision before the exam. The home page shows only those ahead with a day. Past quizzes are hidden
-(owner, 30.11.2026); their pages stay reachable by URL and search.
+The preps that are still of use, in the order of the events, each styled by its state: ahead — with
+its day, accented near the event; no day yet — neutral; past but not archived — quieter (an exam with
+retakes). The home page shows only those ahead with a day. Archived preps (owner, 25.12.2026) and past
+quizzes (owner, 30.11.2026) are hidden; their pages stay reachable by URL and search.
 */
 export const PrepRow = ({ course, preps: allPreps, today }: Props) => {
-  const preps = allPreps.filter((prep) => !isPastQuiz(prep, today));
+  const preps = allPreps.filter((prep) => isListed(prep) && !isPastQuiz(prep, today));
   return preps.length === 0 ? null : (
     <div className="mt-4 flex flex-wrap items-center gap-2">
       <h2

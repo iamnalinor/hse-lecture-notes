@@ -17,7 +17,9 @@ from schemas.check import load_yaml, validate
 
 BANK_SUFFIX = "-bank.yaml"
 GENERATOR_SECTION = "generator"
-TEXT_KEYS = {"about", "text", "answer", "title"}
+TEXT_KEYS = {"about", "text", "answer", "solution", "title"}
+# Question fields rendered as Markdown snippets.
+SNIPPET_FIELDS = ("text", "answer", "solution")
 # A reference should fit on a question card, so a whole section is too broad.
 NOT_AN_ANSWER = {"section"}
 MARK_RE = re.compile(r"<!--BANK (\S+)-->")
@@ -68,6 +70,15 @@ def _scalars(node: yaml.Node | None) -> list[yaml.ScalarNode]:
     return []
 
 
+def _folded_paragraphs(text: str) -> list[str]:
+    """Find `>-` blocks with glued paragraphs: YAML folds one blank line into a line break, not a paragraph."""
+    return [
+        f"line {_start_mark(node).line + 1}"
+        for node in _scalars(yaml.compose(text))
+        if node.style == ">" and re.search(r"(?<!\n)\n(?!\n)", node.value.strip())
+    ]
+
+
 def _truncated_by_comment(text: str) -> list[str]:
     """Detect unquoted values that YAML would silently truncate at an inline comment."""
     bad = []
@@ -99,6 +110,7 @@ def load(path: Path) -> Bank:
     try:
         bad = _double_quoted_backslashes(text)
         cut = _truncated_by_comment(text)
+        folded = _folded_paragraphs(text)
         data = load_yaml(text)
     except yaml.YAMLError as e:
         hint = (
@@ -118,6 +130,10 @@ def load(path: Path) -> Bank:
             + ", ".join(cut)
             + "): YAML treats the rest of the line as a comment "
             "and cuts the text: put the string in '…' or write it as a >- block"
+        )
+    if folded:
+        raise BankError(
+            "several paragraphs in a >- block (" + ", ".join(folded) + "): YAML glues them together: use |-"
         )
     if not isinstance(data, dict):
         raise BankError("the bank must be a mapping with keys ticket and questions")
@@ -148,17 +164,38 @@ def _check_refs(where: str, q: Bank, labels: Labels, errors: list[str]) -> None:
             errors.append(f"{where}: {ref} is a section; refs take blocks (definition, theorem, remark…)")
 
 
-def _check_question(q: Bank, exam: str, labels: Labels, kinds: dict[str, int], seen: set[str]) -> list[str]:
+def _check_topic(where: str, topic: str, exam: str, topics: Bank | None, labels: Labels) -> list[str]:
+    if topics is not None:
+        return [] if topic in topics else [f"{where}: topic={topic!r} is not declared in topics"]
+    if labels.own.get(f"sec:{exam}:{topic}") != "section":
+        return [f"{where}: topic={topic!r} — no section {{#sec:{exam}:{topic}}} on the page"]
+    return []
+
+
+def _check_samples(bank: Bank) -> list[str]:
+    known = {q["id"] for q in bank["questions"]}
+    return [
+        f"sample {sample['title']!r}: no question {ref}"
+        for sample in bank.get("samples", [])
+        for ref in sample["questions"]
+        if ref not in known
+    ]
+
+
+def _check_question(
+    q: Bank, exam: str, labels: Labels, parts: dict[str, Bank], topics: Bank | None, seen: set[str]
+) -> list[str]:
     errors: list[str] = []
     where = f"question {q['id']}"
     if q["id"] in seen:
         errors.append(f"{where}: id is repeated")
     seen.add(q["id"])
-    if q["kind"] not in kinds:
-        errors.append(f"{where}: kind {q['kind']!r} is not declared in ticket ({', '.join(kinds)})")
-    topic = q["topic"]
-    if labels.own.get(f"sec:{exam}:{topic}") != "section":
-        errors.append(f"{where}: topic={topic!r} — no section {{#sec:{exam}:{topic}}} on the page")
+    part = parts.get(q["kind"])
+    if part is None:
+        errors.append(f"{where}: kind {q['kind']!r} is not declared in ticket ({', '.join(parts)})")
+    elif part.get("solutions") and "solution" not in q:
+        errors.append(f"{where}: no solution, but kind {q['kind']} has solutions: true")
+    errors += _check_topic(where, q["topic"], exam, topics, labels)
     _check_refs(where, q, labels, errors)
     return errors
 
@@ -191,17 +228,19 @@ def check(bank: Bank, exam: str, labels: Labels) -> tuple[list[str], list[str]]:
     errors = validate("ticket-bank", bank)
     if errors:
         return errors, []
-    kinds: dict[str, int] = {}
+    parts: dict[str, Bank] = {}
     for part in ticket_parts(bank["ticket"]):
-        if part["kind"] in kinds:
+        if part["kind"] in parts:
             errors.append(f"ticket: kind {part['kind']} is already in the ticket: increase count")
-        kinds[part["kind"]] = part["count"]
+        parts[part["kind"]] = part
+    kinds = {kind: part["count"] for kind, part in parts.items()}
     seen: set[str] = set()
     per_kind: dict[str, list[Bank]] = {k: [] for k in kinds}
     for q in bank["questions"]:
-        errors += _check_question(q, exam, labels, kinds, seen)
+        errors += _check_question(q, exam, labels, parts, bank.get("topics"), seen)
         if q["kind"] in kinds:
             per_kind[q["kind"]].append(q)
+    errors += _check_samples(bank)
     coverage_errors, warnings = _check_coverage(kinds, per_kind)
     return errors + coverage_errors, warnings
 
@@ -211,7 +250,7 @@ def snippets_markdown(bank: Bank) -> str:
         f"::: {{#{q['id']}--{field}}}\n{q[field].strip()}\n:::\n"
         for q in bank.get("questions") or []
         if isinstance(q, dict) and isinstance(q.get("id"), str)
-        for field in ("text", "answer")
+        for field in SNIPPET_FIELDS
         if isinstance(q.get(field), str)
     ]
     return "\n".join(parts)
@@ -234,7 +273,7 @@ def snippets_marked(bank: Bank) -> str:
     parts = [
         f"<!--BANK {q['id']}:{field}-->\n\n{q[field].strip()}\n\n{END_MARK}\n"
         for q in bank["questions"]
-        for field in ("text", "answer")
+        for field in SNIPPET_FIELDS
         if isinstance(q.get(field), str)
     ]
     return "\n".join(parts)
@@ -278,6 +317,7 @@ def _part(t: Bank) -> Bank:
         "count": t["count"],
         "points": t.get("points", ""),
         "proofs": bool(t.get("proofs", False)),
+        "joint": bool(t.get("joint", False)),
     }
 
 
@@ -290,7 +330,8 @@ def export(
 ) -> Bank:
     """Export bank.json using the preparation page metadata and pre-rendered snippets."""
     own_ids = {e["id"] for e in own}
-    topics = {
+    own_topics = bank.get("topics")
+    topics = own_topics or {
         e["id"].removeprefix(f"sec:{exam}:"): e["title"]
         for e in own
         if e["type"] == "section" and e["id"].startswith(f"sec:{exam}:")
@@ -302,6 +343,7 @@ def export(
             "topic": q["topic"],
             "text": rendered.get(f"{q['id']}:text", ""),
             "answer": rendered.get(f"{q['id']}:answer", ""),
+            "solution": rendered.get(f"{q['id']}:solution", ""),
             "refs": [
                 {"id": r, "doc": exam if r in own_ids else notes[r]["week_id"]} for r in q.get("refs") or []
             ],
@@ -316,5 +358,8 @@ def export(
             for t in bank["ticket"]
         ],
         "topics": {k: v for k, v in topics.items() if k in used},
+        # Whether a topic is also a section of the page that a question can link to.
+        "topic_sections": own_topics is None,
+        "samples": bank.get("samples", []),
         "questions": questions,
     }

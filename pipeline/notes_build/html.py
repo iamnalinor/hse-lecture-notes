@@ -97,6 +97,10 @@ def build_html(paths: BuildPaths, doc: Doc) -> dict:
     if doc.kind == "prep" and ticket_bank.bank_path(doc.path).exists():
         export_bank(paths, doc, meta, page_dir)
         meta["bank"] = True
+    if doc.meta.get("archived") is True:
+        meta["archived"] = True
+    if not doc.has_pdf:
+        meta["pdf"] = False
     return meta
 
 

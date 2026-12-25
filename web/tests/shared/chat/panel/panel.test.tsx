@@ -349,11 +349,9 @@ it.each(["", "/algebra/exam1"])(
   },
 );
 
-it.each([
-  ["sec:exam1:nonzero-solution", false],
-  ["rem:exam1:proof-nonzero-solution", true],
-] as const)("reveals the exam citation %s before scrolling", (anchor, opensProof) => {
-  const path = "/algebra/exam1";
+it("opens the folds around a cited block before scrolling", () => {
+  const anchor = "rem:lec09:step";
+  const path = "/algebra/09_oct28_fsr";
   HTMLElement.prototype.scrollTo = vi.fn();
   const originalPage = state.docContext;
   const originalMessages = state.messages;
@@ -370,12 +368,12 @@ it.each([
     const view = render(
       <MemoryRouter initialEntries={[path]}>
         <QueryClientProvider client={new QueryClient()}>
-          <section id="sec:exam1:nonzero-solution">
-            <details data-ticket="sec:exam1:nonzero-solution">
-              <summary>Критерий существования ненулевого решения</summary>
+          <section>
+            <details>
+              <summary>Решение</summary>
               <details>
                 <summary>Доказательство</summary>
-                <p id="rem:exam1:proof-nonzero-solution">Шаг доказательства</p>
+                <p id="rem:lec09:step">Шаг доказательства</p>
               </details>
             </details>
           </section>
@@ -394,7 +392,7 @@ it.each([
     target.scrollIntoView = scroll;
     fireEvent.click(screen.getByRole("link", { name: "Источник" }));
     expect(scroll).toHaveBeenCalledOnce();
-    expect(scroll).toHaveReturnedWith([true, opensProof]);
+    expect(scroll).toHaveReturnedWith([true, true]);
   } finally {
     state.docContext = originalPage;
     state.messages = originalMessages;

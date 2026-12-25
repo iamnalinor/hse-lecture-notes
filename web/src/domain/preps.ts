@@ -47,6 +47,9 @@ export const isPrepId = (doc: string): boolean => PREP_ID.test(doc);
 
 export const prepKind = (id: string): PrepKind | undefined => parse(id)?.kind;
 
+/** What the generator draws: a colloquium has tickets, a written test or exam has variants. */
+export const hasVariants = (id: string): boolean => prepKind(id) !== "colloq";
+
 /** Quiz names use the front matter's `quiz_number`. The topic is formatted separately by `prepTopicName`. */
 export const prepName = (id: string, quizNumber?: number): string => {
   const prep = parse(id);
@@ -100,7 +103,7 @@ export const prepDescription = (id: string): string => {
       return "определения, теоремы и доказательства к коллоквиуму";
     }
     case "exam": {
-      return "билеты с доказательствами, определения и задачи к экзамену";
+      return "варианты экзамена с ответами и разборами, генератор вариантов";
     }
     case "quiz": {
       return "типы задач и разобранные примеры к квизу";
@@ -163,12 +166,16 @@ export const prepWhen = (prep: DatedPrep): string => {
 const nextDay = (prep: DatedPrep, today: string): string =>
   prep.date >= today ? prep.date : prep.activeUntil;
 
+/** An archived prep has no button or tile anywhere: only its URL and search lead to it. */
+export const isListed = (prep: PrepEntry): boolean => prep.archived !== true;
+
 /**
 Upcoming preps, the nearest first: a test that falls inside a colloquium's long window comes
 before the colloquium once the window has opened (the home tile shows the first one).
 */
 export const upcomingPreps = (preps: readonly PrepEntry[], today: string): readonly DatedPrep[] =>
   preps
+    .filter((prep) => isListed(prep))
     .filter(isDated)
     .filter((prep) => isUpcoming(prep, today))
     .toSorted((a, b) => nextDay(a, today).localeCompare(nextDay(b, today)));

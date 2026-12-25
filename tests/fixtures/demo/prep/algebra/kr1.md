@@ -2,6 +2,7 @@
 course: algebra
 title: "Подготовка к КР-1: Алгебра"
 date: 2026-11-07
+archived: true
 ---
 
 # О контрольной

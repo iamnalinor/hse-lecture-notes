@@ -11,9 +11,9 @@ import { textArg } from "./args";
 export const BANK_DATA_URL = "https://hse.nalinor.dev/data/";
 /** The banks that exist: course → prep ids. A new `*-bank.yaml` goes here too. */
 export const BANKS: Readonly<Record<string, readonly string[]>> = {
-  algebra: ["kr1", "exam1"],
+  algebra: ["kr1", "exam1", "colloq1"],
   calculus: ["colloq1", "kr2"],
-  discrete: ["kr2"],
+  discrete: ["kr2", "kr3"],
 };
 const MAX_COUNT = 10;
 const DEFAULT_COUNT = 3;
@@ -24,6 +24,8 @@ export type BankQuestion = {
   topic?: string;
   text: string;
   answer?: string;
+  /** Full walkthrough; with it `answer` holds the idea and the result. */
+  solution?: string;
   refs?: (string | { id: string; doc: string })[];
 };
 export type TicketPart = {
@@ -47,12 +49,12 @@ const bankList = (): string =>
 export const SAMPLE_PROBLEMS_TOOL: LlmTool = {
   type: "function",
   name: "sample_problems",
-  description: `Случайные задачи из банка генератора вариантов к КР, коллоквиуму или экзамену (тот же банк, что в «Генераторе вариантов» на странице подготовки). Для «проверь меня», тренировки и пробного варианта. Возвращает условия (LaTeX), ответ или ключевой шаг (answer) и ссылки на разборы (передай строку из refs в read_block как id). mode=variant без kind — по задаче на каждый номер варианта. Банки: ${bankList()}.`,
+  description: `Случайные задачи из банка генератора вариантов к КР, коллоквиуму или экзамену (тот же банк, что в «Генераторе вариантов» на странице подготовки). Для «проверь меня», тренировки и пробного варианта. Возвращает условия (LaTeX), ответ или ключевой шаг (answer), если есть — полный разбор (solution), и ссылки на теорию и разборы (передай строку из refs в read_block как id). mode=variant без kind — по задаче на каждый номер варианта. Банки: ${bankList()}.`,
   parameters: {
     type: "object",
     properties: {
       course: { type: "string", enum: Object.keys(BANKS), description: "Курс банка." },
-      prep_id: { type: "string", description: "ID подготовки: kr1, kr2, colloq1, exam1." },
+      prep_id: { type: "string", description: "ID подготовки: kr1, kr2, kr3, colloq1, exam1." },
       mode: {
         type: "string",
         enum: ["random", "variant"],
@@ -212,11 +214,12 @@ export function sampleFromBank(
       topic: q.topic,
       text: bankHtmlToTex(q.text),
       ...(q.answer !== undefined && { answer: bankHtmlToTex(q.answer) }),
+      ...(isNonEmpty(q.solution) && { solution: bankHtmlToTex(q.solution) }),
       ...(q.refs !== undefined &&
         q.refs.length > 0 && { refs: q.refs.map((ref) => sourceLink(ref)) }),
     })),
     page: `/${a.course}/${a.prepId}`,
-    note: "Дай студенту решить сам: answer и refs не показывай до его попытки, потом сверь и разбери.",
+    note: "Дай студенту решить сам: answer, solution и refs не показывай до его попытки, потом сверь и разбери.",
   };
 }
 

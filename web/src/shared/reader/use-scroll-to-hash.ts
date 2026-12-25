@@ -4,16 +4,9 @@ import { useLocation } from "react-router";
 import { findMaterialTarget, openTargetDetails } from "#web/shared/ui/dom.ts";
 import { flashTarget } from "#web/shared/ui/flash-target.ts";
 
-const visibleTarget = (target: Element): Element => {
-  // A section is too big to light up: flash its heading (or summary of a folded ticket) instead.
-  if (target.tagName !== "SECTION") {
-    return target;
-  }
-  const first = target.firstElementChild;
-  return first?.matches("details[data-ticket]") === true
-    ? (first.querySelector(":scope > summary") ?? first)
-    : (first ?? target);
-};
+/** A section is too big to light up: flash its heading instead. */
+const visibleTarget = (target: Element): Element =>
+  target.tagName === "SECTION" ? (target.firstElementChild ?? target) : target;
 
 /** Offscreen blocks replace their estimated heights in batches as the viewport moves. */
 const alignAfterLayout = (target: Element): (() => void) => {
@@ -45,7 +38,7 @@ const alignAfterLayout = (target: Element): (() => void) => {
   return cancel;
 };
 
-/** After navigation to `#anchor`: open folded proofs and tickets around it, scroll to it, highlight it. */
+/** After navigation to `#anchor`: open the folded blocks around it, scroll to it, highlight it. */
 export const useScrollToHash = (): void => {
   const { hash, key, pathname } = useLocation();
   useEffect(() => {

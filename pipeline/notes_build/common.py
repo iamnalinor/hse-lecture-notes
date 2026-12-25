@@ -115,6 +115,11 @@ class Doc:
         return self.week_id  # prep: week_id = kr1, colloq1…
 
     @property
+    def has_pdf(self) -> bool:
+        """A prep page built around the generator has no PDF: front matter `pdf: false`."""
+        return self.meta.get("pdf") is not False
+
+    @property
     def site_dir(self) -> Path:
         """Directory of the document's page data, relative to `site-data/`."""
         if self.kind == EXTRA_SCOPE:

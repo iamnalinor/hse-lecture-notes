@@ -5,7 +5,7 @@ import { LEGAL_SCOPE } from "./legal.ts";
 import { paths } from "./paths.ts";
 import { isPrepId } from "./preps.ts";
 import { PUD_SCOPE } from "./pud.ts";
-import { splitTex } from "./text.ts";
+import { labelHeading, splitTex } from "./text.ts";
 
 /** A snippet of document text: formulas stay TeX, `mark` is a matched word. */
 export type SnippetPart = { readonly kind: "mark" | "math" | "text"; readonly value: string };
@@ -186,12 +186,11 @@ const numberHits = (
       })
       .map((label): SearchHit => {
         const entry = entries.get(`${course}/${label.weekId}#${label.id}`);
-        const title = label.title === "" ? "" : ` (${label.title})`;
         return {
           anchor: label.id,
           course,
           doc: label.weekId,
-          heading: entry?.heading ?? `${label.name} ${label.number}${title}`,
+          heading: entry?.heading ?? labelHeading(label),
           lecture: label.lecture,
           snippet: entry === undefined || entry.text === "" ? [] : snippetOf(entry.text, words),
         };
