@@ -127,6 +127,13 @@ describe("HeaderSearch", () => {
     expect(screen.queryByRole("listbox")).toBeNull();
   });
 
+  it("keeps the page and says so when the index does not load", async () => {
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockRejectedValue(new TypeError("offline")));
+    await userEvent.type(mount(), "ранг");
+    expect(await screen.findByText(/Не удалось загрузить поиск/u)).toBeInTheDocument();
+    expect(field()).toHaveValue("ранг");
+  });
+
   it("finds a block by its number and opens it on Enter, then folds", async () => {
     await userEvent.type(mount(), "4.3");
     expect(await screen.findByRole("option")).toHaveTextContent("Алгебра · Лекция 4");

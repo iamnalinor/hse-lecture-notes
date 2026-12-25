@@ -68,7 +68,7 @@ const placeOf = (hit: SearchHit, catalog: Catalog | undefined): string => {
 
 export const SearchResults = ({ active, hits, onHover, onPick }: Props) => {
   // already loaded by the page behind the search; without it a quiz is named without its number
-  const catalog = useQuery(catalogQuery).data;
+  const catalog = useQuery({ ...catalogQuery, throwOnError: false }).data;
   return (
     <ul className="p-2" id="search-results" role="listbox">
       {hits.map((hit, index) => (

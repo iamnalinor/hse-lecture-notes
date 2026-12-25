@@ -12,9 +12,11 @@ export const useHits = (
   isWanted: boolean,
 ): { readonly hits: readonly SearchHit[]; readonly status: string; readonly stale: boolean } => {
   const deferredQuery = useDeferredValue(query);
+  // The header is above every error boundary: a failed load must not take the whole page down.
+  const own = { enabled: isWanted, throwOnError: false };
   // A stable `select`: the index is prepared once, not on every render.
-  const index = useQuery({ ...searchIndexQuery, enabled: isWanted, select: prepareIndex });
-  const labels = useQuery({ ...labelIndexQuery, enabled: isWanted });
+  const index = useQuery({ ...searchIndexQuery, ...own, select: prepareIndex });
+  const labels = useQuery({ ...labelIndexQuery, ...own });
   const hits = useMemo(
     () =>
       index.data === undefined || labels.data === undefined
