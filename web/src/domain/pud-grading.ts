@@ -86,8 +86,8 @@ export const gradeRows = (
 export type Term = {
   readonly isBlocking: boolean;
   readonly name: string;
-  /** None when the mark is already in points of the grade. */
-  readonly weight: number | undefined;
+  /** Decimal or percentage coefficient, as written in the formula. */
+  readonly weight: string;
 };
 export type GradeFormula = {
   /** What is written before and after the sum of the works: `0,3 · (` and `)`. */
@@ -119,21 +119,22 @@ export const gradeFormula = (
 ): GradeFormula => {
   const works = elements.map(({ blocking, name, weight }) => ({
     isBlocking: blocking,
-    name: isInPoints ? `${name} (до ${decimal(Number((weight * 10).toFixed(6)))})` : name,
-    weight: isInPoints ? undefined : weight,
+    name,
+    weight: isInPoints ? formatWeight(weight) : decimal(weight),
   }));
   if (exam === undefined) {
     return { around: NOTHING_AROUND, exam: undefined, isWrapped: wrap, works };
   }
-  const examTerm = isExamTaken ? { isBlocking: false, name: EXAM, weight: exam.weight } : undefined;
+  const examTerm = isExamTaken
+    ? { isBlocking: false, name: EXAM, weight: decimal(exam.weight) }
+    : undefined;
   // An exam that replaces the works leaves nothing to put in brackets.
   return examTerm !== undefined && exam.weight >= 1 - EPS
     ? { around: NOTHING_AROUND, exam: undefined, isWrapped: false, works: [examTerm] }
     : { around: aroundWorks(exam, isExamTaken), exam: examTerm, isWrapped: wrap, works };
 };
 
-const termText = ({ name, weight }: Term): string =>
-  weight === undefined ? name : `${decimal(weight)} · ${name}`;
+const termText = ({ name, weight }: Term): string => `${weight} · ${name}`;
 
 /** «0,3 · (0,5 · КР-1 + 0,5 · ДЗ) + 0,7 · Экзамен», for screen readers. */
 export const formulaText = ({ around, exam, works }: GradeFormula): string =>

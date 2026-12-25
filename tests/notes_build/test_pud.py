@@ -200,11 +200,11 @@ def test_markdown_has_the_whole_syllabus():
     assert "[по ПОПАТКУС](/legal/popatkus/#p_14)" in markdown
 
 
-def test_cpp_adds_points_with_each_maximum_shown_once():
+def test_cpp_shows_the_syllabus_weights_as_percentages():
     markdown = pud_text.markdown(pud.load(CONTENT / pud.DIR / "cpp.yaml"))
     assert (
-        "Оценка = ДЗ (модуль 3) (до 1,1) + Коллоквиум (до 2,9) + ДЗ (модуль 4) (до 1,1) "
-        "+ Проект (до 2,9) + Бонусные баллы (до 2)"
+        "Оценка = 11 % · ДЗ (модуль 3) + 29 % · Коллоквиум + 11 % · ДЗ (модуль 4) "
+        "+ 29 % · Проект + 20 % · Бонусные баллы"
     ) in markdown
 
 
@@ -231,9 +231,8 @@ def test_the_site_and_the_markdown_count_the_grade_alike():
         weights = []
         for _ in page.get("grading", []):
             site = next(counted)
-            assert all(f"ценка = {formula}" in sections["grading"] for formula in site["formulas"]), page[
-                "id"
-            ]
+            formulas = [formula.replace(pud_text.NBSP, " ") for formula in site["formulas"]]
+            assert all(f"ценка = {formula}" in sections["grading"] for formula in formulas), page["id"]
             weights += [weight.replace(pud_text.NBSP, " ") for weight in site["weights"]]
         rows = [row for row in sections.get("grading", "").splitlines() if "(по желанию)" not in row]
         assert re.findall(r"\| ([\d,]+ %) \|$", "\n".join(rows), re.MULTILINE) == weights, page["id"]
