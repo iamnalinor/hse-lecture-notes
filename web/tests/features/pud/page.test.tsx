@@ -99,6 +99,27 @@ describe("syllabus page", () => {
     ]);
   });
 
+  it("draws weights in percent and fills the lock of a blocking work", () => {
+    const [stage] = PAGE.grading;
+    if (stage === undefined) {
+      throw new Error("the page has no grading");
+    }
+    const elements = stage.elements.map((el) => ({ ...el, blocking: el.name === "КР-1" }));
+    const graded = { ...stage, elements, in_points: true, optional_exam: undefined };
+    renderPage("/programs/algebra/", { ...PAGE, grading: [graded] });
+    expect(formula()).toBe("40\u{A0}% · КР-1 + 60\u{A0}% · ДЗ");
+
+    // An unescaped percent sign starts a TeX comment: the name of the work would be lost without an error.
+    const drawn = [...screen.getByRole("math").querySelectorAll(".katex-html")].map(
+      (term) => term.textContent,
+    );
+    expect(drawn[0]).toMatch(/40.*%.*КР-1/u);
+    expect(drawn.at(-1)).toMatch(/60.*%.*ДЗ/u);
+    const locks = screen.getByRole("math").querySelectorAll("svg rect");
+    expect(locks).toHaveLength(1);
+    expect(locks[0]).toHaveAttribute("fill", "currentColor");
+  });
+
   it("switches semesters and says when the syllabus is silent about rounding", () => {
     renderPage("/programs/algebra/");
     expect(screen.queryByRole("link", { name: "по ПОПАТКУС" })).toBeNull();

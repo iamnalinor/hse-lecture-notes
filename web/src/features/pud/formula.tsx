@@ -46,10 +46,8 @@ const Tex = ({ tex }: { readonly tex: string }) => <TexMath display={false} tex=
 
 const Plus = () => <Tex tex="{}+{}" />;
 
-const termTex = ({ name, weight }: TermData): string => {
-  const work = String.raw`\text{${name}}`;
-  return String.raw`${toTex(weight)}\cdot ${work}`;
-};
+const termTex = ({ name, weight }: TermData): string =>
+  String.raw`${toTex(weight)}\cdot \text{${name}}`;
 
 /** A blocking work is tinted together with its weight and has a lock. Stacked, the tint hangs out so that the weights line up. */
 const Term = ({ term }: { readonly term: TermData }) => (
@@ -60,8 +58,8 @@ const Term = ({ term }: { readonly term: TermData }) => (
   >
     <Tex tex={termTex(term)} />
     {term.isBlocking && (
-      <span className="text-red-deep [&_rect]:fill-current">
-        <LockIcon size={15} />
+      <span className="text-red-deep">
+        <LockIcon isFilled size={15} />
       </span>
     )}
   </span>

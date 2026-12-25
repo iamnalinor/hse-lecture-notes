@@ -276,7 +276,7 @@
           "type": "boolean"
         },
         "in_points": {
-          "description": "The works are marked in points of the grade, not out of 10: the formula adds the marks as they are, a weight is only the greatest share.",
+          "description": "The works are marked in points of the grade, not out of 10: a weight is the greatest share of the grade, and the formula shows it in percent.",
           "type": "boolean"
         },
         "rounding": {

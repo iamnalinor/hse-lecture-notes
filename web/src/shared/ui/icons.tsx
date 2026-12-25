@@ -87,10 +87,20 @@ export const ChevronLeftIcon = (props: IconProps) => (
   </Svg>
 );
 
-export const LockIcon = (props: IconProps) => (
+export const LockIcon = ({
+  isFilled = false,
+  ...props
+}: IconProps & { readonly isFilled?: boolean }) => (
   <Svg {...props}>
     <path d="M8 11V7.5a4 4 0 0 1 8 0V11" />
-    <rect height="9.5" rx="2" width="13" x="5.5" y="11" />
+    <rect
+      fill={isFilled ? "currentColor" : undefined}
+      height="9.5"
+      rx="2"
+      width="13"
+      x="5.5"
+      y="11"
+    />
   </Svg>
 );
 

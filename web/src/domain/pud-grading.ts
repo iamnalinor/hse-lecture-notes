@@ -7,7 +7,7 @@ export const formatWeight = (weight: number): string =>
   `${(Math.round(weight * 1000) / 10).toLocaleString("ru-RU")}\u{A0}%`;
 
 /** `0.105` → `0,105`, `7.5` → `7,5`. */
-export const decimal = (value: number): string => String(value).replace(".", ",");
+const decimal = (value: number): string => String(value).replace(".", ",");
 
 const EPS = 1e-9;
 

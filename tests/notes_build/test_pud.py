@@ -177,7 +177,7 @@ def test_build_writes_index_and_pages(demo: Path):
         ({"modules": [1, 3]}, "модули 1–3"),
         ({"session": 2}, "сессия модуля 2"),
         ({"end_of": 3}, "конец модуля 3"),
-        ({"date": "2026-12-25", "time": "10:00"}, "25 декабря"),
+        ({"date": "2026-12-25"}, "25 декабря"),
         ({"dates": ["2026-10-22", "2026-10-23"]}, "22–23 октября"),
         ({"dates": ["2026-10-30", "2026-11-02"]}, "30 октября – 2 ноября"),
         ({"deadline": "2026-11-07"}, "до 7 ноября"),
@@ -200,12 +200,10 @@ def test_markdown_has_the_whole_syllabus():
     assert "[по ПОПАТКУС](/legal/popatkus/#p_14)" in markdown
 
 
-def test_cpp_shows_the_syllabus_weights_as_percentages():
-    markdown = pud_text.markdown(pud.load(CONTENT / pud.DIR / "cpp.yaml"))
-    assert (
-        "Оценка = 11 % · ДЗ (модуль 3) + 29 % · Коллоквиум + 11 % · ДЗ (модуль 4) "
-        "+ 29 % · Проект + 20 % · Бонусные баллы"
-    ) in markdown
+def test_marks_in_grade_points_have_weights_in_percent():
+    text = MINIMAL.replace("    wrap: false\n", "    wrap: false\n    in_points: true\n")
+    markdown = pud_text.markdown(load_text(text))
+    assert "Оценка = 27 % · КР-1 + 12 % · ИДЗ + 61 % · Экзамен" in markdown
 
 
 def test_the_site_and_the_markdown_count_the_grade_alike():
