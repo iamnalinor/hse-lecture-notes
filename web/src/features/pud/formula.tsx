@@ -73,7 +73,7 @@ const Term = ({ term }: { readonly term: TermData }) => (
 
 /**
 A line, or a grid of two columns: the opening bracket and the works, each with the plus after it. The exam starts a line
-of its own under the bracket.
+of its own under the bracket. Centered over the table, at the left edge when the table is beside it.
 */
 export const Formula = ({ formula }: { readonly formula: GradeFormula }) => {
   const ref = useRef<HTMLDivElement>(null);
@@ -94,7 +94,7 @@ export const Formula = ({ formula }: { readonly formula: GradeFormula }) => {
     >
       <span
         aria-hidden="true"
-        className="flex w-fit items-baseline group-data-stacked/line:grid group-data-stacked/line:grid-cols-[repeat(2,auto)] group-data-stacked/line:gap-y-1"
+        className="flex w-fit items-baseline group-data-stacked/line:grid group-data-stacked/line:grid-cols-[repeat(2,auto)] group-data-stacked/line:gap-y-1 max-lg:mx-auto"
       >
         {works.map((term, at) => (
           <Fragment key={term.name}>
