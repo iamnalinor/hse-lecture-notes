@@ -108,7 +108,9 @@ test.describe("phone header", () => {
   });
 });
 
-test("a burst of theme activations counts every click and starts only one desktop transition", async ({ page }) => {
+test("a burst of theme activations counts every click and starts only one desktop transition", async ({
+  page,
+}) => {
   const errors: Error[] = [];
   page.on("pageerror", (error) => {
     errors.push(error);
