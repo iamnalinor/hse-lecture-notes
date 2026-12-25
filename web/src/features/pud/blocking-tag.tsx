@@ -23,7 +23,9 @@ export const BlockingTag = ({ row }: { readonly row: GradeRow }) => {
     return (
       <span className={`${TAG} bg-red-soft text-red-deep`} title={BLOCKING_HINT}>
         <LockIcon size={13} />
-        порог {thresholdText(row.threshold)}
+        <span>
+          <span className="sr-only">блокирующий, </span>порог {thresholdText(row.threshold)}
+        </span>
       </span>
     );
   }

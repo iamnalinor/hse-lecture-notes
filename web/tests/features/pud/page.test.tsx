@@ -139,7 +139,7 @@ describe("syllabus page", () => {
     renderPage("/programs/algebra/");
     expect(screen.queryByRole("link", { name: "по ПОПАТКУС" })).toBeNull();
     fireEvent.click(screen.getByRole("radio", { name: "2 семестр" }));
-    expect(rows()).toEqual(["Экзаменпорог 3,5сессия модуля 4100\u{A0}%"]);
+    expect(rows()).toEqual(["Экзаменблокирующий, порог 3,5сессия модуля 4100\u{A0}%"]);
     expect(screen.queryByRole("checkbox")).toBeNull();
     expect(screen.getByRole("link", { name: "по ПОПАТКУС" })).toHaveAttribute(
       "href",
