@@ -1,0 +1,55 @@
+# yaml-language-server: $schema=../../pipeline/schemas/pud.schema.json
+id: intro-prog
+title: Введение в программирование
+aliases: [ВвП, введение в прогу]
+card: https://www.hse.ru/ba/se/courses/1189303714.html
+status: обязательный
+modules: [1, 1]
+credits: 3
+volume: "114 часов: 12 — лекции, 12 — практические занятия, 90 — самостоятельная работа"
+summary: >-
+  Адаптационный курс перед C и NASM: системы счисления и логика, устройство компьютера и роль операционной системы,
+  работа в Linux, сборка программ и основы Git.
+teachers:
+  - { name: Егорова Елизавета Петровна, url: "https://www.hse.ru/org/persons/959492496", photo: "https://www.hse.ru/org/persons/cimage/959492496" }
+  - { name: Калинин Даниил Евгеньевич, url: "https://www.hse.ru/org/persons/1088792026", photo: "https://www.hse.ru/org/persons/cimage/1088792026" }
+  - { name: Кондаков Семен Васильевич, url: "https://www.hse.ru/org/persons/401610876", photo: "https://www.hse.ru/org/persons/cimage/401610876" }
+  - { name: Лесовская Ирина Николаевна, lecturer: true, url: "https://www.hse.ru/org/persons/67828", photo: "https://www.hse.ru/org/persons/cimage/67828" }
+  - { name: Мамедли Мария Рамилевна, url: "https://www.hse.ru/org/persons/510336830", photo: "https://www.hse.ru/org/persons/cimage/510336830" }
+  - { name: Морген Матвей Владиславович, lecturer: true, url: "https://www.hse.ru/org/persons/785385781", photo: "https://www.hse.ru/org/persons/cimage/785385781" }
+  - { name: Радькин Кирилл Алексеевич, url: "https://www.hse.ru/org/persons/1125816148", photo: "https://www.hse.ru/org/persons/cimage/1125816148" }
+  - { name: Сокунов Дмитрий Антонович, url: "https://www.hse.ru/org/persons/1009125924", photo: "https://www.hse.ru/org/persons/cimage/1009125924" }
+  - { name: Щагин Дмитрий Владимирович, url: "https://www.hse.ru/org/persons/1200370696", photo: "https://www.hse.ru/org/persons/cimage/1200370696" }
+
+grading:
+  - modules: [1, 1]
+    wrap: false
+    rounding: arithmetic
+    optional_exam: { weight: 1, when: { session: 1 }, skip_from: 4, skip_rounded: true }
+    elements:
+      - { name: СР, weight: 0.5, when: { modules: [1, 1] } }
+      - { name: ЛР, weight: 0.5, when: { modules: [1, 1] } }
+
+rules:
+  - title: СР, самостоятельная работа
+    items:
+      - Системы счисления и кодирование.
+      - "Проверяется: перевод между системами счисления, прямой, обратный и дополнительный коды, арифметика в них, форматы чисел."
+  - title: ЛР, лабораторная работа
+    items:
+      - Задания по работе с файлами, каталогами и утилитами ОС, развертывание виртуальной машины, Git, устные ответы на вопросы.
+      - Проверяются также понимание структуры памяти и адресации и умение анализировать результаты запуска программ.
+  - title: Экзамен
+    items:
+      - Обязателен, если оценка без него после округления ниже 4 или пропущены работы.
+      - Чтобы повысить оценку, заяви о сдаче через форму в сроки, которые назначит лектор. Тогда в зачет идет оценка за экзамен.
+      - Оценки за СР и ЛР берут с точностью до двух знаков после запятой, округляют только итог.
+  - title: Пересдача
+    items:
+      - Элементы контроля пересдаются в сессию в форме экзамена.
+
+sections:
+  - title: Математические и логические основы работы ЭВМ
+    topics: Системы счисления, двоичная арифметика, алгебра логики и логические схемы, основы алгоритмизации, парадигмы программирования.
+  - title: Архитектура ЭВМ и операционные системы
+    topics: Компоненты компьютера, память и регистры, процессы, роль ОС, стандартные потоки, сборка программ на C и NASM, Git.

@@ -3,6 +3,7 @@ import { useSyncExternalStore } from "react";
 import { isOfflineSupported } from "#web/api/offline-cache.ts";
 
 import { whenPageSettled } from "./background-download.ts";
+import { reloadSite } from "./site-reload.ts";
 
 const UPDATE_CHECK_MS = 60_000;
 const FRESH_REPLY_MS = 1000;
@@ -306,7 +307,9 @@ export const useApplyUpdate = () => {
       switchWorker(() => {
         const remaining = Math.max(0, RELOAD_FEEDBACK_MS - (performance.now() - started));
         setTimeout(() => {
-          globalThis.location.reload();
+          reloadSite(() => {
+            globalThis.location.reload();
+          });
         }, remaining);
       });
     },
@@ -342,7 +345,9 @@ export const didOpenUpdated = async (href: string): Promise<boolean> => {
     return false;
   }
   switchWorker(() => {
-    globalThis.location.assign(href);
+    reloadSite(() => {
+      globalThis.location.assign(href);
+    });
   });
   return true;
 };

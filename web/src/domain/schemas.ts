@@ -142,7 +142,7 @@ export const CatalogSchema = z.object({
   lectures: z.record(z.string(), z.array(LectureEntrySchema)),
   legal: LegalCatalogSchema.default({ documents: [], groups: [] }),
   preps: z.record(z.string(), z.array(PrepEntrySchema)).default({}),
-  /** Courses with a syllabus in `program/<course>.md`. */
+  /** Courses and seminars with a syllabus page, `/programs/<id>/`. */
   programs: z.array(z.string()).default([]),
 });
 
@@ -196,7 +196,7 @@ export const DocMetaSchema = z
     course_name: z.string().optional(),
     date: z.string().optional(),
     date_ru: z.string(),
-    kind: z.enum(["extra", "legal", "notes", "prep", "program", "theory"]),
+    kind: z.enum(["extra", "legal", "notes", "prep", "theory"]),
     lecture: z.number(),
     title: z.string(),
     toc: z.array(TocItemSchema),

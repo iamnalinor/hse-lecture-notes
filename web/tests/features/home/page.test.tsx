@@ -25,31 +25,14 @@ it("opens the home page from the small catalog without requesting the label inde
     </QueryClientProvider>,
   );
   expect(screen.getByRole("heading", { name: /Конспекты лекций/u })).toBeVisible();
-  expect(screen.queryByRole("link", { name: /Правовые документы/u })).not.toBeInTheDocument();
   expect(client.getQueryState(labelIndexQuery.queryKey)).toBeUndefined();
 });
 
-it("links to the legal documents section when legal documents are in the catalog", () => {
+it("links to the legal documents, Better Judge and the syllabi under the courses", () => {
   const client = new QueryClient();
   client.setQueryData(catalogQuery.queryKey, {
     lectures: {},
-    legal: {
-      documents: [
-        {
-          aliases: ["ПОПАТКУС"],
-          externalAppendices: [],
-          group: "study",
-          title: "Положение",
-          scopeNote: "",
-          shortTitle: "ПОПАТКУС",
-          slug: "popatkus",
-          status: "active",
-          summary: "Экзамены и пересдачи",
-          url: "https://www.hse.ru/docs/1",
-        },
-      ],
-      groups: [{ id: "study", title: "Учеба" }],
-    },
+    legal: { documents: [], groups: [] },
     preps: {},
     programs: [],
   });
@@ -62,8 +45,11 @@ it("links to the legal documents section when legal documents are in the catalog
       </MemoryRouter>
     </QueryClientProvider>,
   );
-  expect(screen.getByRole("link", { name: /Правовые документы/u })).toHaveAttribute(
-    "href",
-    "/legal/",
-  );
+  for (const [name, href] of [
+    [/^Правовые документы/u, "/legal/"],
+    [/^Better Judge/u, "/ejudge/"],
+    [/^Планы учебных дисциплин/u, "/programs/"],
+  ] as const) {
+    expect(screen.getByRole("link", { name })).toHaveAttribute("href", href);
+  }
 });

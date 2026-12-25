@@ -32,7 +32,6 @@ export const ownTitle = (b: Named): { title?: string } =>
 /** Course-wide documents, by `doc_id`: the slug is not for students. */
 const COURSE_DOCS: readonly (readonly [RegExp, (n: string) => string])[] = [
   [/^theory$/u, () => "теория курса"],
-  [/^program$/u, () => "программа курса"],
   [/^kr(\d+)$/u, (n) => `подготовка к КР ${n}`],
   [/^colloq(\d+)$/u, (n) => `подготовка к коллоквиуму ${n}`],
   [/^exam(\d*)$/u, () => "подготовка к экзамену"],

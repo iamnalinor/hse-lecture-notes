@@ -453,7 +453,7 @@ def main() -> int:
     ap.add_argument("--strict", action="store_true", help="Treat warnings as errors.")
     ap.add_argument("-j", "--jobs", type=int, default=os.cpu_count() or 2)
     ap.add_argument(
-        "--src", type=Path, default=CONTENT, help="Directory containing notes/, theory/, program/, and prep/."
+        "--src", type=Path, default=CONTENT, help="Directory containing notes/, theory/, and prep/."
     )
     ap.add_argument(
         "--out",

@@ -19,13 +19,17 @@ const SearchResults = lazy(async () => {
   return { default: results.SearchResults };
 });
 
-const isMac = (): boolean => /Mac|iPhone|iPad/u.test(navigator.userAgent);
+const shortcut = (): string => (/Mac|iPhone|iPad/u.test(navigator.userAgent) ? "⌘K" : "Ctrl K");
 
-const SearchShortcut = () => (
-  <kbd className="mr-3 hidden rounded-sm border border-rule px-1.5 py-px text-caption whitespace-nowrap lg:inline">
-    {useBrowserValue(isMac, false) ? "⌘K" : "Ctrl K"}
-  </kbd>
-);
+/** The built page does not know the reader's system: the key appears once it is known instead of changing. */
+const SearchShortcut = () => {
+  const keys = useBrowserValue(shortcut, undefined);
+  return keys === undefined ? null : (
+    <kbd className="mr-3 hidden rounded-sm border border-rule px-1.5 py-px text-caption whitespace-nowrap transition-opacity duration-200 lg:inline starting:opacity-0">
+      {keys}
+    </kbd>
+  );
+};
 
 type FieldProps = {
   readonly active: number;
@@ -50,7 +54,7 @@ export const SearchField = ({
   onQuery,
   query,
 }: FieldProps) => (
-  <label className="hit-44 relative flex h-10 w-full items-center rounded-lg border border-rule bg-card text-faint transition-colors duration-150 focus-within:border-ink/40 focus-within:text-ink md:w-64 lg:w-96">
+  <label className="hit-44 relative flex h-10 w-full items-center rounded-lg border border-rule bg-card text-faint transition-colors duration-150 focus-within:border-ink/40 focus-within:text-ink md:w-64 md:max-w-full lg:w-96">
     {/* The icon is padding, not a flex item: the input takes all the rest of the field, so a query is not clipped at the start. */}
     <span
       className={`pointer-events-none absolute left-2.5 flex ${query === "" ? "" : "max-[26rem]:hidden"}`}

@@ -1,8 +1,7 @@
 import type { ReactNode } from "react";
 
-import { Link, NavLink } from "react-router";
+import { Link } from "react-router";
 
-import { LEGAL_CRUMB } from "#web/domain/legal.ts";
 import { paths } from "#web/domain/paths.ts";
 import { ChatToggleButton } from "#web/shared/chat/panel/toggle-button.tsx";
 import { HeaderSearch } from "#web/shared/search/header-search.tsx";
@@ -10,29 +9,27 @@ import { HeaderSearch } from "#web/shared/search/header-search.tsx";
 import { BjEntryMark, BjMark, BjWordmark, SiteMark } from "./bj-brand.tsx";
 import { ContestEntryLink } from "./contest-entry-link.tsx";
 import { CoursesMenu } from "./courses-menu.tsx";
+import { DocsMenu } from "./docs-menu.tsx";
 import { headerSlotRef, useIsHeaderContestOpen } from "./header-slots.ts";
 import { ThemeToggle } from "./theme-toggle.tsx";
 import { useHeaderMode, useIsHeld } from "./use-header-mode.ts";
 
 const NOTES_ROW =
-  "relative mx-auto flex min-h-13 max-w-[1360px] items-center gap-x-1.5 px-3 py-2 sm:min-h-15 sm:gap-x-4 sm:px-8 md:gap-x-6";
+  "relative mx-auto flex min-h-13 max-w-page items-center gap-x-3 px-3 py-2 sm:min-h-15 sm:gap-x-4 sm:px-8 md:gap-x-6";
 const CONTESTS_ROW =
   "relative grid min-h-13 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2 sm:min-h-15 sm:gap-x-4 sm:px-6 @3xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] @5xl:gap-x-6";
-
-const NAV_LINK =
-  "hit-44 relative flex min-h-10 min-w-10 items-center justify-center rounded-md text-subhead whitespace-nowrap text-muted no-underline transition-colors hover:text-ink focus-visible:-outline-offset-2 aria-[current=page]:bg-wash aria-[current=page]:font-semibold aria-[current=page]:text-ink @3xl:px-3";
 
 const SiteLink = ({ isCompact }: { readonly isCompact: boolean }) => (
   <Link
     aria-label={isCompact ? "Конспекты ПИ ФКН" : undefined}
-    className={`hit-44 relative flex shrink-0 items-center gap-2.5 text-subhead font-bold tracking-[0.01em] text-ink no-underline${isCompact ? " transition-opacity hover:opacity-75" : ""}`}
+    className="hit-44 relative flex shrink-0 items-center gap-2.5 text-subhead font-bold tracking-[0.01em] text-ink no-underline transition-opacity hover:opacity-75"
     title={isCompact ? "Конспекты ПИ ФКН" : undefined}
     to={paths.home()}
   >
     <SiteMark />
     {!isCompact && (
       <span
-        className="sr-only @min-[68rem]:not-sr-only @min-[68rem]:whitespace-nowrap"
+        className="sr-only @min-[78rem]:not-sr-only @min-[78rem]:whitespace-nowrap"
         data-morph="site-name"
       >
         Конспекты ПИ ФКН <span className="font-normal text-faint">2026/27</span>
@@ -49,9 +46,7 @@ const NotesNav = () => (
     data-morph="nav"
   >
     <CoursesMenu />
-    <NavLink className={NAV_LINK} title={LEGAL_CRUMB} to={paths.legal()}>
-      {LEGAL_CRUMB}
-    </NavLink>
+    <DocsMenu />
   </nav>
 );
 
@@ -101,7 +96,7 @@ const HeaderRight = ({ isContests }: { readonly isContests: boolean }) => (
     className={
       isContests
         ? "flex items-center gap-x-3 justify-self-end @3xl:col-start-3 @3xl:row-start-1 @5xl:gap-x-5"
-        : "ml-auto flex min-w-0 flex-1 items-center justify-end gap-2 max-[21rem]:flex-none md:flex-none"
+        : "ml-auto flex min-w-0 flex-1 items-center justify-end gap-2 max-[21rem]:flex-none md:flex-initial"
     }
     data-header-right=""
   >
@@ -111,7 +106,7 @@ const HeaderRight = ({ isContests }: { readonly isContests: boolean }) => (
         <div className="contents" ref={headerSlotRef("account")} />
       ) : (
         <div
-          className="flex min-w-0 flex-1 items-center justify-end gap-2 max-[21rem]:flex-none md:flex-none"
+          className="flex min-w-0 flex-1 items-center justify-end gap-2 max-[21rem]:flex-none md:flex-initial"
           data-morph="tools"
         >
           <HeaderSearch />
@@ -144,7 +139,10 @@ export const TopBar = ({ children }: { readonly children?: ReactNode }) => {
       {children}
       {isContests && <div className="contents" ref={headerSlotRef("banner")} />}
       <div className={isContests ? CONTESTS_ROW : NOTES_ROW} data-top-bar-row="">
-        <div className="flex min-w-0 items-center gap-2" data-header-left="">
+        <div
+          className={`flex items-center gap-2 ${isContests ? "min-w-0" : "shrink-0"}`}
+          data-header-left=""
+        >
           <SiteLink isCompact={isContests} />
           {isContests && (
             <>

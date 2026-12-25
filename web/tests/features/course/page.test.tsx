@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Curriculum } from "#web/domain/curriculum.ts";
 import type { LectureEntry } from "#web/domain/schemas.ts";
 
+import { curriculumQuery } from "#web/api/queries.ts";
 import { Component as CoursePage } from "#web/features/course/page.tsx";
 
 import { SAMPLE } from "../../support/curriculum-fixture.ts";
@@ -46,7 +47,6 @@ const PREPS = [
   { cheatsheets: [], id: "kr3", title: "" },
 ];
 
-/** The calculus page on a given Moscow day. */
 /** The plan of algebra, its lecture counts included, given to the course of the tests. */
 const PLAN: Curriculum = {
   ...SAMPLE,
@@ -55,6 +55,7 @@ const PLAN: Curriculum = {
   ),
 };
 
+/** The calculus page on a given Moscow day. */
 const calculusOn = (
   day: string,
   { curriculum, lectures = LECTURES }: { curriculum?: Curriculum; lectures?: LectureEntry[] } = {},
@@ -72,7 +73,7 @@ const calculusOn = (
         preps: { calculus: PREPS },
         programs: [],
       },
-      ...(curriculum !== undefined && { curriculum }),
+      data: curriculum === undefined ? [] : [[curriculumQuery.queryKey, curriculum]],
     },
   );
 };
@@ -163,13 +164,16 @@ describe("course page", () => {
     expect(heading.nextElementSibling?.tagName).toBe("UL");
   });
 
-  it("links the program page of the course next to the theory", () => {
+  it("links the syllabus of the course next to the theory", () => {
     page(["discrete"]);
-    expect(screen.getByRole("link", { name: "ПУД" })).toHaveAttribute("href", "/discrete/program/");
+    expect(screen.getByRole("link", { name: "ПУД" })).toHaveAttribute(
+      "href",
+      "/programs/discrete/",
+    );
     expect(screen.getByRole("link", { name: "Теория" })).toBeInTheDocument();
   });
 
-  it("has no program link when the course has no such page", () => {
+  it("has no syllabus link when the course has no syllabus", () => {
     page(["algebra"]);
     expect(screen.queryByRole("link", { name: "ПУД" })).toBeNull();
   });
@@ -267,6 +271,8 @@ describe("course page", () => {
         { open: false, text: "Модуль 11 сентября – 25 октября" },
         { open: true, text: "Модуль 2Прошло 1 из 7 лекций" },
       ]);
+      expect(screen.getByText("Прошло 1 из 7 лекций")).toHaveClass("text-ink");
+      expect(screen.getByText("1 сентября – 25 октября")).toHaveClass("text-muted");
       const steps = [...screen.getByTestId("module-progress").children];
       expect(steps.map((step) => step.classList.contains("bg-def"))).toStrictEqual([
         true,

@@ -9,7 +9,7 @@
 ## Входы
 
 - файл страницы и банк `<prep>-bank.yaml`, PDF и PNG страниц (`uv run pipeline/render_pages.py build/pdf/<course>/<prep>.pdf --dpi 80`), страница на сайте с телефона;
-- материалы события (`context/courses/<course>.md`; копии — `sources/<course>/…`), программа дисциплины `content/program/<course>.md`;
+- материалы события (`context/courses/<course>.md`; копии — `sources/<course>/…`), программа дисциплины `content/pud/<course>.yaml`;
 - `context/prompts/prep.md` (что должно быть), `context/markup.md` §11, `context/conventions.md`, `context/style/writing-ru.md`;
 - теория курса `content/theory/<course>.md` — для проверки покрытия; конспекты — чтобы проверить, что `ref=` и `[-@…]` ведут на нужные блоки.
 

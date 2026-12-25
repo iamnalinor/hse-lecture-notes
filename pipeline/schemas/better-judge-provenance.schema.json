@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Pinned Better Judge commits",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["release", "source"],
+  "properties": {
+    "release": {"description": "Release repository commit.", "$ref": "#/$defs/commit"},
+    "source": {"description": "Corresponding source repository commit.", "$ref": "#/$defs/commit"}
+  },
+  "$defs": {"commit": {"type": "string", "pattern": "^[0-9a-f]{40}$"}}
+}

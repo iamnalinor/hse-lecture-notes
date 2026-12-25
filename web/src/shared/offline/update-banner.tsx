@@ -6,16 +6,19 @@ import { Spinner } from "#web/shared/ui/spinner.tsx";
 import {
   BANNER_BUTTON,
   BANNER_EVENT,
+  BANNER_ROW,
   type BannerControl,
-  REFRESH_BUTTON,
+  REFRESH_LABEL,
   RELOAD_MESSAGE,
-  RELOAD_ROW,
 } from "./banner-content.ts";
 import { useIsOnline } from "./online-status.ts";
+import { reloadSite } from "./site-reload.ts";
 import { useApplyUpdate, useHasUpdate } from "./sw-registration.ts";
 
 const reload = () => {
-  globalThis.location.reload();
+  reloadSite(() => {
+    globalThis.location.reload();
+  });
 };
 
 const useDiagnostic = (hasLoadError: boolean) => {
@@ -64,18 +67,27 @@ const RefreshButton = ({
 }) => (
   <button
     aria-busy={isUpdating}
-    className={REFRESH_BUTTON}
+    className={BANNER_BUTTON}
     disabled={isUpdating}
     onClick={onClick}
     tabIndex={isVisible ? 0 : -1}
     type="button"
   >
     {isUpdating ? <Spinner /> : <RotateCwIcon size={14} />}
-    Обновить
+    {REFRESH_LABEL}
   </button>
 );
 
 type BannerMode = "load-error" | "reload" | "update";
+
+const messageOf = (mode: BannerMode, isOnline: boolean, isReady: boolean): string => {
+  if (mode === "load-error") {
+    return loadErrorMessage(isOnline, isReady);
+  }
+  return mode === "reload"
+    ? RELOAD_MESSAGE
+    : "Мы кое-что поменяли. Перезагрузи, чтобы увидеть изменения";
+};
 
 const BannerRow = ({
   isVisible,
@@ -87,50 +99,19 @@ const BannerRow = ({
   const isReady = useHasUpdate();
   const isOnline = useIsOnline();
   const { applyUpdate, isUpdating } = useApplyUpdate();
-  if (mode === "load-error") {
-    return (
-      <div className={RELOAD_ROW}>
-        <span className="min-w-0 leading-snug" role="status">
-          {loadErrorMessage(isOnline, isReady)}
-          {isUpdating && <span className="sr-only"> (загружается новая версия)</span>}
-        </span>
-        {/* With a waiting worker the new version is activated; otherwise the page loads again. */}
-        <RefreshButton
-          isUpdating={isUpdating}
-          isVisible={isVisible}
-          onClick={isReady && isOnline ? applyUpdate : reload}
-        />
-      </div>
-    );
-  }
-  const isReloadMode = mode === "reload";
+  // With a waiting worker the new version is activated; otherwise the page loads again.
+  const isUpdate = mode === "update" || (mode === "load-error" && isReady && isOnline);
   return (
-    <div
-      className={
-        isReloadMode
-          ? RELOAD_ROW
-          : "mx-auto flex max-w-[1360px] items-center justify-center gap-4 px-4 py-2.5 sm:px-8"
-      }
-    >
+    <div className={BANNER_ROW}>
       <span className="min-w-0 leading-snug" role="status">
-        {isReloadMode
-          ? RELOAD_MESSAGE
-          : "Мы кое-что поменяли. Перезагрузи, чтобы увидеть изменения"}
+        {messageOf(mode, isOnline, isReady)}
         {isUpdating && <span className="sr-only"> (загружается новая версия)</span>}
       </span>
-      {isReloadMode ? (
-        // Reserve half of the spinner and gap (14px + 8px) on each side while idle.
-        <button
-          className={BANNER_BUTTON}
-          onClick={reload}
-          tabIndex={isVisible ? 0 : -1}
-          type="button"
-        >
-          Перезагрузить
-        </button>
-      ) : (
-        <RefreshButton isUpdating={isUpdating} isVisible={isVisible} onClick={applyUpdate} />
-      )}
+      <RefreshButton
+        isUpdating={isUpdating}
+        isVisible={isVisible}
+        onClick={isUpdate ? applyUpdate : reload}
+      />
     </div>
   );
 };
@@ -173,7 +154,8 @@ export const UpdateBanner = ({ hasLoadError = false }: { readonly hasLoadError?:
   return (
     <div
       aria-hidden={!isVisible}
-      className={`grid transition-[grid-template-rows] duration-300 ease-out motion-reduce:transition-none ${isVisible ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
+      // `starting:`: a banner that mounts already open (the error page) slides out like any other.
+      className={`grid transition-[grid-template-rows] duration-300 ease-out motion-reduce:transition-none ${isVisible ? "grid-rows-[1fr] starting:grid-rows-[0fr]" : "grid-rows-[0fr]"}`}
       ref={ref}
     >
       <div className="overflow-hidden">

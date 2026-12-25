@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { coursePages } from "../../scripts/site-pages.ts";
+import { coursePages, documentSections } from "../../scripts/site-pages.ts";
 import { findCourse } from "../../src/domain/courses.ts";
+import { PudIndexSchema } from "../../src/domain/pud.ts";
 import { CatalogSchema } from "../../src/domain/schemas.ts";
 
 const course = findCourse("calculus");
@@ -127,5 +128,28 @@ describe("dates of the pages", () => {
     // Without dates from git the course page has no creation date either.
     const [undated] = coursePages(course, { catalog, contents: new Map(), dates });
     expect(undated?.created).toBeUndefined();
+  });
+});
+
+describe("syllabus pages", () => {
+  it("are dated by their data files, the list by the newest and the oldest of them", () => {
+    const entry = { credits: 8, hasGrading: true, modules: [1, 4], status: "обязательный" };
+    const index = PudIndexSchema.parse([
+      { ...entry, id: "algebra", title: "Алгебра" },
+      { ...entry, id: "calculus", title: "Математический анализ" },
+    ]);
+    const [section] = documentSections(
+      CatalogSchema.parse({ lectures: {} }),
+      new Map([
+        ["pud/algebra.yaml", { created: "2026-12-01", modified: "2026-12-05" }],
+        ["pud/calculus.yaml", { created: "2026-12-02", modified: "2026-12-20" }],
+      ]),
+      index,
+    );
+    expect(section?.pages).toMatchObject([
+      { created: "2026-12-01", modified: "2026-12-20", route: "programs" },
+      { modified: "2026-12-05", route: "programs/algebra", source: "pud/algebra.yaml" },
+      { modified: "2026-12-20", route: "programs/calculus" },
+    ]);
   });
 });

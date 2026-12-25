@@ -194,9 +194,9 @@ jobs:
           curl --fail --silent --head "${URL}pdf/calculus_kr1.pdf" >/dev/null
           curl --fail --silent "${URL}calculus/colloq1/" | grep -q '<title>Подготовка к коллоквиуму 1'
           curl --fail --silent --head "${URL}pdf/calculus_colloq1.pdf" >/dev/null
-          curl --fail --silent "${URL}calculus/program/" | grep -q '<title>План учебной дисциплины: математический анализ'
-          curl --fail --silent --head "${URL}pdf/calculus_program.pdf" >/dev/null
-          curl --fail --silent --head "${URL}pdf/discrete_program.pdf" >/dev/null
+          curl --fail --silent "${URL}programs/calculus/" | grep -q '<title>Математический анализ: план учебной дисциплины'
+          # Generated from content/pud/calculus.yaml, not a file of the repository
+          curl --fail --silent "${URL}programs/calculus.md" | grep -q '^# Оценка'
           curl --fail --silent --head "${URL}pdf/discrete_kr1_cheatsheet_1side.pdf" >/dev/null
           curl --fail --silent --head "${URL}pdf/discrete_kr1_cheatsheet_2side.pdf" >/dev/null
           curl --fail --silent "${URL}algebra/theory/" | grep -q '<link rel="canonical" href="https://hse.nalinor.dev/algebra/theory/"'
@@ -204,7 +204,6 @@ jobs:
           curl --fail --silent --head "${URL}og/calculus/kr1.png" >/dev/null
           curl --fail --silent "${URL}aiya/" | grep -q '<meta property="og:image" content="https://hse.nalinor.dev/og/aiya.png"'
           curl --fail --silent --head "${URL}og/aiya.png" >/dev/null
-          curl --fail --silent "${URL}aiya/program/" | grep -q '<title>План учебной дисциплины: алгоритмы и алгоритмические языки'
           curl --fail --silent "${URL}sitemap.xml" | grep -q '<loc>https://hse.nalinor.dev/calculus/kr1/</loc>'
           curl --fail --silent "${URL}robots.txt" | grep -q 'Sitemap: https://hse.nalinor.dev/sitemap.xml'
           curl --fail --silent "${URL}llms.txt" | grep -q '(https://hse.nalinor.dev/algebra/theory.md)'

@@ -27,7 +27,8 @@ FTS_ROWID_MARKER = "fts_rowid_aligned_v1"
 
 _REQUEST_ATTEMPTS = 7
 _SERVER_ERRORS = {500, 502, 503, 504}
-_MUTATION_TIMEOUT_S = 180
+# Vectorize applies a mutation asynchronously and sometimes takes longer than three minutes.
+_MUTATION_TIMEOUT_S = 600
 
 # D1 limits one statement to 100 bound parameters: batch sizes keep every statement under it.
 _DOC_COLUMNS = (

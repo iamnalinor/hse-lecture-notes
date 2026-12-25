@@ -1,56 +1,49 @@
 import { useState } from "react";
 
-import { parseDocContext } from "#web/domain/chat/model.ts";
-
 type SourceVisit = {
+  /** The page the answer was read on. */
   readonly origin: string;
-  readonly destination: string;
+  readonly page: string;
   readonly owner: string;
-  readonly returned: boolean;
+  readonly isReturned: boolean;
 };
 
-/** Keep the originating composer until the reader leaves the source or explicitly chooses another chat. */
+/** The visit lasts while the reader is on the source; opening the panel again there returns to the answer. */
 const currentVisit = (
   visit: null | SourceVisit,
   owner: string,
   isOpen: boolean,
 ): null | SourceVisit => {
-  if (visit?.destination !== globalThis.location.pathname || visit.owner !== owner) {
+  if (visit?.page !== globalThis.location.pathname || visit.owner !== owner) {
     return null;
   }
-  if (isOpen && !visit.returned) {
-    return { ...visit, returned: true };
-  }
-  return visit;
+  return isOpen && !visit.isReturned ? { ...visit, isReturned: true } : visit;
 };
 
-export const useSourceReturn = (
-  pathname: string,
-  owner: string,
-  { isOpen, general }: { readonly isOpen: boolean; readonly general: boolean },
-) => {
+/**
+On a phone a link to the notes in an answer closes the panel. While the reader is on that page, reopening the
+chat returns to the place in the answer they left (`useFollowSource`), and a question there is still about the
+page they came from.
+*/
+export const useSourceReturn = (pathname: string, owner: string, isOpen: boolean) => {
   const [visit, setVisit] = useState<null | SourceVisit>(null);
   const current = currentVisit(visit, owner, isOpen);
   if (visit !== current) {
     setVisit(current);
   }
-  const composerPath = current?.returned === true ? current.origin : pathname;
-  const documentFor = (path: string) => parseDocContext(general ? "/" : path);
   return {
-    docContext: documentFor(pathname),
-    composerDoc: documentFor(composerPath),
-    readerPage: pathname.split("/").filter(Boolean).join("/"),
+    askedFrom: current?.origin ?? pathname,
+    readingSource: current !== null && !current.isReturned,
+    /** The reader chose another chat: its questions are about the page on screen. */
     endVisit: () => {
       setVisit(null);
     },
-    page: composerPath.split("/").filter(Boolean).join("/"),
-    readingSource: current !== null && !current.returned,
     retainForSource: () => {
       setVisit({
         origin: current?.origin ?? pathname,
-        destination: globalThis.location.pathname,
+        page: globalThis.location.pathname,
         owner,
-        returned: false,
+        isReturned: false,
       });
     },
   };

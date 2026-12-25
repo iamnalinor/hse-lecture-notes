@@ -3,7 +3,6 @@ import { Link, useParams } from "react-router";
 import type { CourseInfo } from "#web/domain/courses.ts";
 
 import { useCourse } from "#web/api/use-course.ts";
-import { COURSE_DOC_BUTTONS } from "#web/domain/course-docs.ts";
 import { dayMonth } from "#web/domain/dates.ts";
 import { latestLecture } from "#web/domain/lectures.ts";
 import { paths } from "#web/domain/paths.ts";
@@ -11,6 +10,7 @@ import { BjEntryMark } from "#web/shared/layout/bj-brand.tsx";
 import { ContestEntryLink } from "#web/shared/layout/contest-entry-link.tsx";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY } from "#web/shared/ui/button.ts";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
+import { PudLink } from "#web/shared/ui/pud-link.tsx";
 import { useToday } from "#web/shared/ui/today.ts";
 
 import { LectureModules } from "./lecture-modules.tsx";
@@ -19,14 +19,14 @@ import { CourseSources, TEXT_LINK } from "./sources.tsx";
 
 export const Component = () => {
   const { course: courseId } = useParams();
-  const { hasProgram, info, lectures, preps } = useCourse(courseId);
+  const { hasSyllabus, info, lectures, preps } = useCourse(courseId);
   const today = useToday();
   const current = latestLecture(lectures, today);
   useDocumentTitle(info.name);
 
   return (
-    <div className="mx-auto max-w-[1100px] px-4 sm:px-8">
-      <section className="border-b border-rule py-10 lg:pt-14">
+    <div className="mx-auto max-w-page px-4 sm:px-8">
+      <section className="pt-10 pb-3 lg:pt-14">
         <h1 className="mt-2.5 mb-3.5 text-large leading-none font-bold tracking-tight sm:text-display">
           {info.name}
         </h1>
@@ -52,10 +52,10 @@ export const Component = () => {
             <Link className={BUTTON_SECONDARY} to={paths.theory(info.id)}>
               Теория
             </Link>
-            {hasProgram && (
-              <Link className={BUTTON_SECONDARY} to={paths.program(info.id)}>
-                {COURSE_DOC_BUTTONS.program}
-              </Link>
+            {hasSyllabus && (
+              <PudLink className={BUTTON_SECONDARY} to={paths.pud(info.id)}>
+                ПУД
+              </PudLink>
             )}
           </div>
           {info.id === "aiya" && <ContestsLink />}

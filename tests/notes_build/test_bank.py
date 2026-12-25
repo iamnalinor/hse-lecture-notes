@@ -108,7 +108,7 @@ def test_bank_builds(demo: Path):
     [
         ("refs: [def:lec01:matrix]", "refs: [def:lec01:nope]", "label def:lec01:nope is neither"),
         ("refs: [def:lec01:matrix]", "refs: [sec:colloq1:product]", "is a section; refs take blocks"),
-        ("refs: [def:lec01:matrix]", "refs: []", "no answer"),
+        ("refs: [def:lec01:matrix]", "refs: []", "questions[2].refs: [] should be non-empty"),
         (
             "    kind: definition\n    topic: product\n    text: Что",
             "    kind: blitz\n    topic: product\n    text: Что",
@@ -137,7 +137,7 @@ def test_bank_builds(demo: Path):
         (
             "    text: Что такое матрица?",
             "    text: Что такое матрица?\n    level: 2",
-            "unknown key 'level'",
+            "questions[2]: Additional properties are not allowed ('level' was unexpected)",
         ),
         (
             "    text: Что такое матрица?",
@@ -276,7 +276,7 @@ def test_bank_one_of(demo: Path):
         (
             "      - - kind: extra\n          title: Задача\n          points: 2 балла\n          count: 1\n",
             "",
-            "one_of is a list of two or more variants",
+            "ticket[1].one_of: ",
         ),
         (
             "    kind: extra\n    topic: product",

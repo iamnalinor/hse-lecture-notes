@@ -114,9 +114,7 @@ it("hides the pending question retry while a chat block is active", () => {
   state.messages = [
     {
       ...makeUserMsg("Не подтверждён", null, state.docContext),
-      status: "error",
-      errorMessage: null,
-      pendingRequestId: "pending",
+      unsent: { kind: "unconfirmed", requestId: "pending" },
     },
     makeUserMsg("Другой вопрос", null, state.docContext),
     { ...makeAssistantMsg(state.docContext), status: "done", contentTex: "Ответ" },
@@ -242,7 +240,7 @@ it.each(["Home", "double click"])("restores the CSS default width with %s", (tri
 it.each([
   ["/", false],
   ["/discrete", false],
-  ["/algebra/program", true],
+  ["/programs/algebra", true],
   ["/calculus/kr1", true],
   ["/aiya/04_nov24_integer_operations", true],
 ] as const)("shows the chat and scopes selection on %s", async (path, material) => {

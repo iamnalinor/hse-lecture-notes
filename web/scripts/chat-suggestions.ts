@@ -28,6 +28,9 @@ type CourseFileInput = {
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+/** Site sections with documents of their own, next to the courses. */
+const SECTIONS: ReadonlySet<string> = new Set(["legal", "programs"]);
+
 const isFile = (filePath: string): boolean =>
   statSync(filePath, { throwIfNoEntry: false })?.isFile() === true;
 
@@ -58,7 +61,10 @@ const hasDoc = (root: string, course: string, docId: string): boolean => {
   if (course === "legal") {
     return isFile(path.join(root, "legal", `${docId}.md`));
   }
-  if (docId === "theory" || docId === "program") {
+  if (course === "programs") {
+    return isFile(path.join(root, "pud", `${docId}.yaml`));
+  }
+  if (docId === "theory") {
     return isFile(path.join(root, docId, `${course}.md`));
   }
   return (
@@ -91,7 +97,7 @@ const collectCourseEntries = ({
   root,
 }: CourseFileInput): readonly Entry[] => {
   const course = fileName.slice(0, -".yaml".length);
-  if (course !== "legal" && !courses.has(course)) {
+  if (!SECTIONS.has(course) && !courses.has(course)) {
     throw new Error(`${fileName}: no course notes/${course}/`);
   }
   const courseEntry: Entry = [course, checkList(`${fileName}: course`, data["course"])];

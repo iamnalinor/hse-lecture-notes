@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import {
   barTitle,
   type CategoryGroup,
@@ -9,8 +11,8 @@ import {
   MODULES,
 } from "#web/domain/curriculum.ts";
 import { plural } from "#web/domain/text.ts";
-
-import { barBorder, categoryColor, runBackground } from "./style.ts";
+import { barBorder, categoryColor, runBackground } from "#web/shared/ui/category-color.ts";
+import { PudLink } from "#web/shared/ui/pud-link.tsx";
 
 export type PlanScale = {
   readonly current: number | undefined;
@@ -142,32 +144,65 @@ const Run = (props: {
 /** The full name is in the tooltip; the short one is the label, a long one wraps to two lines. */
 const RowName = ({ row }: { readonly row: Discipline }) => (
   <div className={`${STICKY} flex flex-col justify-center px-3 py-2 sm:px-4`} title={row.name}>
-    <div className="text-footnote/4 font-semibold sm:text-subhead/5">{row.short}</div>
+    <div className="text-footnote/4 font-semibold group-hover/row:text-def sm:text-subhead/5">
+      {row.short}
+    </div>
     <div className="text-caption text-muted">{creditsText(row.credits)}</div>
   </div>
 );
 
-const DisciplineRow = ({ row, scale }: { readonly row: Discipline; readonly scale: PlanScale }) => (
-  <div className={`${GRID} border-b border-rule last:border-0`}>
-    <RowName row={row} />
-    {MODULES.map((module, index) => (
-      <div
-        className={module === scale.current ? "bg-wash" : ""}
-        key={module}
-        style={{ gridColumn: index + 2, gridRow: 1 }}
-      />
-    ))}
-    {hourRuns(row.hours).map((run) => (
-      <Run end={run.end} key={run.start} row={row} scale={scale} start={run.start} />
-    ))}
-  </div>
-);
+const ROW = `${GRID} border-b border-rule last:border-0`;
+
+/** A row with a syllabus leads to it; the chart is hidden from screen readers, the table below links the same. */
+const RowFrame = ({
+  children,
+  href,
+}: {
+  readonly children: ReactNode;
+  readonly href: string | undefined;
+}) =>
+  href === undefined ? (
+    <div className={ROW}>{children}</div>
+  ) : (
+    <PudLink
+      className={`${ROW} group/row text-ink no-underline transition-colors hover:bg-wash/70`}
+      tabIndex={-1}
+      to={href}
+    >
+      {children}
+    </PudLink>
+  );
+
+const DisciplineRow = (props: {
+  readonly href: string | undefined;
+  readonly row: Discipline;
+  readonly scale: PlanScale;
+}) => {
+  const { href, row, scale } = props;
+  return (
+    <RowFrame href={href}>
+      <RowName row={row} />
+      {MODULES.map((module, index) => (
+        <div
+          className={module === scale.current ? "bg-wash" : ""}
+          key={module}
+          style={{ gridColumn: index + 2, gridRow: 1 }}
+        />
+      ))}
+      {hourRuns(row.hours).map((run) => (
+        <Run end={run.end} key={run.start} row={row} scale={scale} start={run.start} />
+      ))}
+    </RowFrame>
+  );
+};
 
 export const GroupRows = ({
   group,
+  linkOf,
   scale,
 }: {
   readonly group: CategoryGroup;
+  readonly linkOf: (id: string) => string | undefined;
   readonly scale: PlanScale;
 }) => (
   <>
@@ -175,7 +210,7 @@ export const GroupRows = ({
       <GroupLabel group={group} />
     </div>
     {group.rows.map((row) => (
-      <DisciplineRow key={row.id} row={row} scale={scale} />
+      <DisciplineRow href={linkOf(row.id)} key={row.id} row={row} scale={scale} />
     ))}
   </>
 );

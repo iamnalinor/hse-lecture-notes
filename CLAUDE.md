@@ -8,13 +8,15 @@ Lecture notes for HSE Faculty of Computer Science, Software Engineering (ПИ Ф
 - rules and per-course context: `context/` (`context/courses/<course>.md` is the source of truth for plan, sources and status of a course);
 - lecture notes: `content/notes/<course>/<week_id>.md`; notes outside the course catalog (no link from the catalog or home page): `content/extra/<course>/<week_id>.md`; course theory: `content/theory/<course>.md`;
 - KR and colloquium preparation: `content/prep/<course>/krN.md`, `colloqN.md` (ticket bank: `colloqN-bank.yaml`);
-- course program page (ПУД): `content/program/<course>.md`;
+- course syllabi (ПУД): data in `content/pud/<id>.yaml`, pages `/programs/<id>/`; the Markdown version, search and chat texts are generated from it (`context/prompts/pud.md`);
 - pipeline: `pipeline/filters/notes.lua` (numbering, blocks, references), `pipeline/templates/` (LaTeX style, templates, macros), `pipeline/` (build, lint); CI: `.github/workflows/notes.yml` shared by PR previews and Pages deployments.
 
 `build/`, `.cache/` and `sources/` are not committed.
 
 ```bash
 ./pipeline/setup.sh && export PATH="$HOME/.TinyTeX/bin/x86_64-linux:$PATH"
+uv run pipeline/check_data.py    # registered YAML and JSON data (optional file paths)
+uv run yamllint --strict $(git ls-files '*.yaml' '*.yml')  # tracked YAML style
 uv run pipeline/lint.py          # note schema (whole repo: ~25 min; pass files to check only those)
 uv run pipeline/build.py         # PDF and site-data in build/ (--only <file> for one note)
 uv run pipeline/check_c_cpp.py   # every ```c and ```cpp block in the notes compiles (also run in CI)
@@ -50,7 +52,7 @@ The frontend is React + Vite + Bun. Read `web/README.md`. After any change in `w
 
 ## Code review
 
-Always use `superpowers:requesting-code-review` and its `code-reviewer.md` template for every code review, including repeat reviews, regardless of the reviewer model. For a full PR review, cover the entire diff from the merge base with the target branch to the current head. Add the reviewer rules from `context/process.md` П5 to the template: the scope is the resulting code, not only the changed lines. Verify each finding against the current code before acting on it.
+Always use `superpowers:requesting-code-review` and its `code-reviewer.md` template for every code review, including repeat reviews, regardless of the reviewer model. The reviewer's prompt is the template text itself, complete, with its placeholders filled in and its output format kept; never write your own brief that only links to the template. Append extra rules or focus points at the end. For a full PR review, cover the entire diff from the merge base with the target branch to the current head. Add the reviewer rules from `context/process.md` П5 to the template: the scope is the resulting code, not only the changed lines. Verify each finding against the current code before acting on it.
 
 ## Git
 

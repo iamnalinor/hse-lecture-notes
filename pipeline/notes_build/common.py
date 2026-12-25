@@ -14,6 +14,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 CONTENT = ROOT / "content"
+CACHE = ROOT / ".cache"
 PIPELINE = ROOT / "pipeline"
 TEMPLATES = PIPELINE / "templates"
 FILTER = PIPELINE / "filters" / "notes.lua"
@@ -87,7 +88,6 @@ def prep_kind(prep_id: str) -> str:
     return m.group("kind") or m.group("quiz")
 
 
-COURSE_DOCS = ("theory", "program")
 # Notes outside the course catalog: built to HTML only and opened on the site by a direct link.
 EXTRA_SCOPE = "extra"
 
@@ -95,7 +95,7 @@ EXTRA_SCOPE = "extra"
 @dataclass
 class Doc:
     path: Path
-    kind: str  # notes | theory | program | prep | legal | extra
+    kind: str  # notes | theory | prep | legal | extra
     course: str
     week_id: str
     meta: dict
@@ -112,8 +112,6 @@ class Doc:
 
     @property
     def out_name(self) -> str:
-        if self.kind in COURSE_DOCS:
-            return self.kind
         return self.week_id  # prep: week_id = kr1, colloq1…
 
     @property
@@ -148,9 +146,6 @@ def discover(src: Path) -> list[Doc]:
     for p in sorted((src / "theory").glob("*.md")):
         meta = read_front_matter(p)
         docs.append(Doc(p, "theory", p.stem, "theory", meta, src))
-    for p in sorted((src / "program").glob("*.md")):
-        meta = read_front_matter(p)
-        docs.append(Doc(p, "program", p.stem, "program", meta, src))
     for p in sorted((src / "prep").glob("*/*.md")):
         if p.stem not in PREP_IDS:
             raise BuildError(f"{p}: prep file must be named {PREP_FILES}")

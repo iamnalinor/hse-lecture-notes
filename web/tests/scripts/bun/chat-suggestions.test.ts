@@ -19,7 +19,14 @@ const fifteen = (prefix: string): string => qs(prefix, 15);
 const withRepo = (run: (repo: string) => void): void => {
   const repo = mkdtempSync(path.join(tmpdir(), "chat-suggestions-"));
   try {
-    for (const dir of ["chat-suggestions", "notes/algebra", "prep/algebra", "theory", "legal"]) {
+    for (const dir of [
+      "chat-suggestions",
+      "notes/algebra",
+      "prep/algebra",
+      "theory",
+      "legal",
+      "pud",
+    ]) {
       // eslint-disable-next-line security/detect-non-literal-fs-filename -- temp fixture directory
       mkdirSync(path.join(repo, dir), { recursive: true });
     }
@@ -27,6 +34,7 @@ const withRepo = (run: (repo: string) => void): void => {
     writeText(path.join(repo, "prep/algebra"), "kr1.md", "x");
     writeText(path.join(repo, "theory"), "algebra.md", "x");
     writeText(path.join(repo, "legal"), "popatkus.md", "x");
+    writeText(path.join(repo, "pud"), "algebra.yaml", "x");
     writeText(path.join(repo, "chat-suggestions"), "home.yaml", `questions:\n${fifteen("home")}`);
     run(repo);
   } finally {
@@ -34,7 +42,7 @@ const withRepo = (run: (repo: string) => void): void => {
   }
 };
 
-test("collects flat keys for home, course, notes, prep, theory, and legal", () => {
+test("collects flat keys for home, course, notes, prep, theory, legal, and syllabi", () => {
   withRepo((repo) => {
     writeText(
       path.join(repo, "chat-suggestions"),
@@ -46,6 +54,11 @@ test("collects flat keys for home, course, notes, prep, theory, and legal", () =
       "legal.yaml",
       `course:\n${fifteen("lg")}docs:\n  popatkus:\n${qs("p", 3).replaceAll("  -", "    -")}`,
     );
+    writeText(
+      path.join(repo, "chat-suggestions"),
+      "programs.yaml",
+      `course:\n${fifteen("s")}docs:\n  algebra:\n${six("a").replaceAll("  -", "    -")}`,
+    );
     const data = collectChatSuggestions(repo);
     expect(Object.keys(data).toSorted((left, right) => left.localeCompare(right))).toEqual([
       "@home",
@@ -55,6 +68,8 @@ test("collects flat keys for home, course, notes, prep, theory, and legal", () =
       "algebra/theory",
       "legal",
       "legal/popatkus",
+      "programs",
+      "programs/algebra",
     ]);
     expect(data["algebra/01_a"]?.[0]).toBe("l 0");
   });
@@ -86,6 +101,11 @@ test("accepts any question count from three upwards", () => {
   withRepo((repo) => {
     writeText(path.join(repo, "chat-suggestions"), "home.yaml", `questions:\n${qs("home", 4)}`);
     writeText(path.join(repo, "chat-suggestions"), "algebra.yaml", `course:\n${qs("c", 9)}`);
+    writeText(
+      path.join(repo, "chat-suggestions"),
+      "programs.yaml",
+      `course:\n${fifteen("s")}docs:\n  algebra:\n${six("a").replaceAll("  -", "    -")}`,
+    );
     const data = collectChatSuggestions(repo);
     expect(data["@home"]).toHaveLength(4);
     expect(data["algebra"]).toHaveLength(9);
@@ -99,6 +119,11 @@ test("counts Unicode code points rather than UTF-16 units for the length limit",
       path.join(repo, "chat-suggestions"),
       "home.yaml",
       `questions:\n  - "${atLimit}"\n  - "q 1"\n  - "q 2"\n`,
+    );
+    writeText(
+      path.join(repo, "chat-suggestions"),
+      "programs.yaml",
+      `course:\n${fifteen("s")}docs:\n  algebra:\n${six("a").replaceAll("  -", "    -")}`,
     );
     const data = collectChatSuggestions(repo);
     expect(data["@home"]?.[0]).toBe(atLimit);

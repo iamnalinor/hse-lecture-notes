@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../pipeline/schemas/chat-suggestions.schema.json
 course:
   - "Я уже знаю C. Что в C++ придется делать иначе, а не просто добавить новое?"
   - "Думал, любая программа на C — это программа на C++. Почему мой код на C не компилируется?"

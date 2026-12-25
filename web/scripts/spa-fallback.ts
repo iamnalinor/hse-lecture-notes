@@ -5,7 +5,7 @@ deep links (`/algebra/04_sep23_determinant_properties/`) work properly:
 - `404.html` is the app shell, so any path still boots the router;
 - every known page also gets its own `<path>/index.html`: the prerendered reader served with 200 and
   with its own title, description, canonical URL and breadcrumbs (`src/domain/seo.ts`), so links,
-  previews and search engines see a real page; lectures, theory, programs, prep and legal documents carry
+  previews and search engines see a real page; lectures, theory, syllabi, prep and legal documents carry
   their rendered text and formulas for clients that do not run scripts.
 
 The same list of pages becomes `sitemap.xml` and `llms.txt` (with `robots.txt` beside them), and every
@@ -16,7 +16,6 @@ import { fileURLToPath } from "node:url";
 
 import { COURSE_DOC_ORDER, type CourseDocId } from "../src/domain/course-docs.ts";
 import { type CourseId, COURSES } from "../src/domain/courses.ts";
-import { LEGAL_TITLE } from "../src/domain/legal.ts";
 import { CatalogSchema } from "../src/domain/schemas.ts";
 import {
   escapeHtml,
@@ -35,16 +34,16 @@ import {
   type SitePage,
   snippet,
 } from "../src/domain/seo.ts";
+import { readExtraDocs, readPudIndex } from "./built-data.ts";
 import { protectFragments, readProtectedShells } from "./content-security-policy.ts";
-import { readExtraDocs } from "./extra-docs.ts";
 import { inlineEntryScript } from "./inline-entry.ts";
 import { commonCovers, documentCovers } from "./og/common.ts";
 import { renderCards } from "./og/render.ts";
 import {
   type CourseContents,
   coursePages,
+  documentSections,
   extraPages,
-  legalPages,
   newest,
   oldest,
   type SourceDates,
@@ -57,7 +56,7 @@ const imageBase = process.env["PREVIEW_URL"];
 const git = (...args: string[]): string =>
   Bun.spawnSync(["git", ...args], { cwd: fileURLToPath(repo) }).stdout.toString();
 
-const CONTENT_DIRS = ["notes", "theory", "prep", "program", "legal", "extra"];
+const CONTENT_DIRS = ["notes", "theory", "prep", "pud", "legal", "extra"];
 
 const changedSource = (change: string) => {
   const [status = "", from = "", to = from] = change.split("\t", 3);
@@ -65,7 +64,7 @@ const changedSource = (change: string) => {
   // Old and new paths together let git pair the move into content/ as a rename; it is not an edit.
   return status === "D" || (file === from && status.startsWith("R")) ? undefined : file;
 };
-/** First and last commit date of every Markdown source, from one `git log` over the content folders. */
+/** First and last commit date of every source, from one `git log` over the content folders. */
 const gitDates = (): Map<string, SourceDates> => {
   const dates = new Map<string, SourceDates>();
   if (git("rev-parse", "--is-shallow-repository").trim() !== "false") {
@@ -195,8 +194,7 @@ const writePageSeo = async (pages: readonly SitePage[]): Promise<number> => {
 /** Any unknown path (a stale link, a renamed lecture): noindex, its own title, no canonical to home. */
 const notFound: SitePage = {
   ...home,
-  description:
-    "Такой страницы нет: возможно, лекцию переименовали. Список всех страниц — в llms.txt.",
+  description: "Такой страницы нет. Список всех страниц — в llms.txt.",
   name: "Страница не найдена",
 };
 const renderNotFound = (): string => {
@@ -273,6 +271,10 @@ const lectureNeighbours = (
 
 /** A page as Markdown: its source with front matter, or for a course page the list of its pages. */
 const markdownOf = async (page: SitePage, children: readonly SitePage[]): Promise<string> => {
+  if (page.source?.startsWith("pud/") === true) {
+    // A syllabus is written as data: the build has made its Markdown.
+    return await Bun.file(new URL(`data/${page.source.replace(/yaml$/u, "md")}`, dist)).text();
+  }
   if (page.source !== undefined) {
     return await Bun.file(new URL(`content/${page.source}`, repo)).text();
   }
@@ -291,14 +293,12 @@ const markdownOf = async (page: SitePage, children: readonly SitePage[]): Promis
 };
 
 const extra = extraPages(await readExtraDocs(dist), sourceDates);
-
-const legalSection = legalPages(catalog, sourceDates);
 const sections: LlmsSection[] = [
   ...COURSES.map((course) => ({
     pages: coursePages(course, { catalog, contents, dates: sourceDates }),
     title: course.name,
   })),
-  ...(legalSection.length > 0 ? [{ pages: legalSection, title: LEGAL_TITLE }] : []),
+  ...documentSections(catalog, sourceDates, await readPudIndex(dist)),
 ];
 const pages = [...sections.flatMap((section) => section.pages), ...extra];
 await renderCards([...commonCovers(dist), ...documentCovers(pages, dist)]);

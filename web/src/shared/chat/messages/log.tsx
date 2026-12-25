@@ -1,13 +1,12 @@
 import { useLayoutEffect, useRef } from "react";
 
-import type { ChatMessage } from "#web/domain/chat/model.ts";
-
+import { canQuotePage, type ChatMessage } from "#web/domain/chat/model.ts";
 import { RotateCwIcon } from "#web/shared/ui/icons.tsx";
 
 import { ChatEmptyView } from "../panel/parts.tsx";
 import { useChat } from "../session/context.tsx";
 import { ChatLoadError, threadLoadFailure } from "../shell/chat-load-error.tsx";
-import { ChatMessagesSkeleton } from "../shell/chat-skeleton.tsx";
+import { ChatMessagesSkeleton, NewChatSkeleton } from "../shell/chat-skeleton.tsx";
 import { ChatMessageView } from "./message-view.tsx";
 
 const EarlierMessagesButton = () => {
@@ -60,7 +59,11 @@ export const ChatLog = ({
 }) => {
   const chat = useChat();
   if (chat.isThreadLoading) {
-    return <ChatMessagesSkeleton />;
+    return chat.activeThreadId === null ? (
+      <NewChatSkeleton hasHint={canQuotePage(chat.docContext)} />
+    ) : (
+      <ChatMessagesSkeleton />
+    );
   }
   if (chat.isThreadFailed) {
     return <ChatLoadError failure={threadLoadFailure()} onRetry={chat.retryThread} />;
@@ -73,7 +76,7 @@ export const ChatLog = ({
   const canRetryAnswer = !chat.isStreaming && chat.messages.at(-2)?.role === "user";
   const canRetryMessage = (message: ChatMessage): boolean =>
     message.role === "user"
-      ? canRetryQuestion && (message === last || typeof message.pendingRequestId === "string")
+      ? canRetryQuestion && message.unsent !== undefined
       : canRetryAnswer && message === last;
   return (
     <>

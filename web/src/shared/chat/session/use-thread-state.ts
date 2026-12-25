@@ -7,6 +7,7 @@ import { readStoredAuth } from "#web/api/chat/storage.ts";
 
 import type { ThreadRequest } from "./thread-request.ts";
 
+import { setShownThread, shownThread } from "./shown-threads.ts";
 import { useEarlierMessages } from "./use-earlier-messages.ts";
 import { useRunStatusPoller } from "./use-run-status.ts";
 import { useThreadHistory } from "./use-thread-history.ts";
@@ -22,24 +23,16 @@ const readThread = async (threadId?: null | string): Promise<null | ThreadRespon
   }
 };
 
-/**
-The thread each account has shown in this page load. The chat mounts twice when the entry page is slow (the
-loading shell, then the page), and what the reader opened meanwhile stays on screen. A visit starts without
-one: the chat opens on a new chat, not on the account's last thread.
-*/
-const shownThreads = new Map<string, null | string>();
-
-/** For tests: each starts on a new chat. */
-export const forgetShownThreads = (): void => {
-  shownThreads.clear();
-};
-
 const hasIdentity = (isConfigured: boolean): boolean =>
   isConfigured && readStoredAuth().browserToken !== null;
 
-const usePageState = (pageKey: string, isConfigured: boolean, isOpen: boolean) => {
+const usePageState = ({
+  pageKey,
+  isConfigured,
+  onHistory,
+}: Pick<ThreadStateOptions, "isConfigured" | "onHistory" | "pageKey">) => {
   const [threadId, setThreadId] = useState<null | string>(() =>
-    hasIdentity(isConfigured) ? (shownThreads.get(pageKey) ?? null) : null,
+    hasIdentity(isConfigured) ? (shownThread(pageKey) ?? null) : null,
   );
   const [messages, setMessages] = useState<readonly ChatMessage[]>([]);
   const [isStreaming, setIsStreaming] = useState(false);
@@ -47,23 +40,15 @@ const usePageState = (pageKey: string, isConfigured: boolean, isOpen: boolean) =
 
   const [isThreadFailed, setIsThreadFailed] = useState(false);
   const [pollRunId, setPollRunId] = useState<null | string>(null);
-  const [currentKey, setCurrentKey] = useState(pageKey);
-  if (!isOpen && !isStreaming && currentKey !== pageKey) {
-    setCurrentKey(pageKey);
-    setThreadId(shownThreads.get(pageKey) ?? null);
-    setMessages([]);
-    setPollRunId(null);
-    setIsThreadLoading(hasIdentity(isConfigured));
-  }
   const setActiveThreadId = useCallback(
     (id: null | string) => {
-      shownThreads.set(currentKey, id);
+      setShownThread(pageKey, id);
       setThreadId(id);
     },
-    [currentKey],
+    [pageKey],
   );
   return {
-    currentKey,
+    onHistory,
     activeThreadId: threadId,
     setActiveThreadId,
     messages,
@@ -81,7 +66,7 @@ const usePageState = (pageKey: string, isConfigured: boolean, isOpen: boolean) =
 
 type PageRestore = {
   preferredThreadId: null | string | undefined;
-  currentKey: string;
+  pageKey: string;
   isOpen: boolean;
   isConfigured: boolean;
   requestRef: React.RefObject<number>;
@@ -90,7 +75,7 @@ type PageRestore = {
 };
 const usePageRestore = (options: PageRestore) => {
   const {
-    currentKey,
+    pageKey,
     isOpen,
     isConfigured,
     requestRef,
@@ -98,17 +83,9 @@ const usePageRestore = (options: PageRestore) => {
     invalidateLoad,
     preferredThreadId,
   } = options;
-  const loadedPageRef = useRef<null | string>(null);
+  const isLoadedRef = useRef(false);
   useEffect(() => {
-    loadedPageRef.current = null;
-  }, [currentKey]);
-  useEffect(() => {
-    if (
-      !isOpen ||
-      !isConfigured ||
-      loadedPageRef.current === currentKey ||
-      readStoredAuth().browserToken === null
-    ) {
+    if (!isOpen || !isConfigured || isLoadedRef.current || readStoredAuth().browserToken === null) {
       return;
     }
     const generation = requestRef.current;
@@ -116,13 +93,15 @@ const usePageRestore = (options: PageRestore) => {
       if (generation !== requestRef.current) {
         return;
       }
-      const isVisitStart = preferredThreadId === undefined && !shownThreads.has(currentKey);
+      const shown = shownThread(pageKey);
+      const isVisitStart = preferredThreadId === undefined && shown === undefined;
       const status = await showThread({
-        id: preferredThreadId ?? shownThreads.get(currentKey) ?? null,
+        // `null` is a choice too: the reader was in a new chat.
+        id: preferredThreadId === undefined ? (shown ?? null) : preferredThreadId,
         isVisitStart,
       });
       if (status === "loaded" && generation + 1 === requestRef.current) {
-        loadedPageRef.current = currentKey;
+        isLoadedRef.current = true;
       }
     };
     queueMicrotask(() => void restore());
@@ -134,8 +113,8 @@ const usePageRestore = (options: PageRestore) => {
         invalidateLoad();
       }
     };
-  }, [currentKey, invalidateLoad, isConfigured, isOpen, preferredThreadId, requestRef, showThread]);
-  useEffect(() => invalidateLoad, [currentKey, invalidateLoad]);
+  }, [invalidateLoad, isConfigured, isOpen, pageKey, preferredThreadId, requestRef, showThread]);
+  useEffect(() => invalidateLoad, [invalidateLoad]);
 };
 
 const runningId = (items: readonly ChatMessage[]) => {
@@ -158,9 +137,10 @@ const useApplyPage = (
   replacePage: ReturnType<typeof useThreadHistory>["replacePage"],
   setCursor: ReturnType<typeof useEarlierMessages>["setCursor"],
 ) => {
-  const { setActiveThreadId, setMessages, setIsStreaming, setPollRunId } = page;
+  const { setActiveThreadId, setMessages, setIsStreaming, setPollRunId, onHistory } = page;
   return useCallback(
     (data: ThreadResponse, request: ThreadRequest) => {
+      onHistory(data.thread?.messages ?? []);
       const { selected, items, run } = selectThread(data, request);
       replacePage({ ...data, thread: selected });
       setActiveThreadId(selected?.id ?? null);
@@ -169,7 +149,15 @@ const useApplyPage = (
       setIsStreaming(run !== null);
       setPollRunId(run);
     },
-    [replacePage, setActiveThreadId, setCursor, setMessages, setIsStreaming, setPollRunId],
+    [
+      onHistory,
+      replacePage,
+      setActiveThreadId,
+      setCursor,
+      setMessages,
+      setIsStreaming,
+      setPollRunId,
+    ],
   );
 };
 
@@ -266,21 +254,22 @@ const useThreadRequests = (
 };
 
 type ThreadStateOptions = {
-  readonly readingSource: boolean;
   readonly isOpen: boolean;
   readonly isConfigured: boolean;
   readonly pageKey: string;
   readonly preferredThreadId: null | string | undefined;
+  /** Every thread the server returns, also one the reader is not shown. */
+  readonly onHistory: (messages: readonly ChatMessage[]) => void;
 };
 export const useThreadState = ({
   isOpen,
   isConfigured,
   pageKey,
   preferredThreadId,
-  readingSource,
+  onHistory,
 }: ThreadStateOptions) => {
   const history = useThreadHistory();
-  const page = usePageState(pageKey, isConfigured, isOpen || readingSource);
+  const page = usePageState({ pageKey, isConfigured, onHistory });
   const earlier = useEarlierMessages(page.setMessages);
   const { requestRef, loadThread, invalidateLoad, startFresh } = useThreadRequests(
     page,
@@ -308,7 +297,7 @@ export const useThreadState = ({
   });
   usePageRestore({
     preferredThreadId,
-    currentKey: page.currentKey,
+    pageKey,
     isOpen: isOpen && !page.isStreaming,
     isConfigured,
     requestRef,

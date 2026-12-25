@@ -7,6 +7,7 @@
 @import "./chat-frame.css";
 @import "./overflow-fade.css";
 @import "./not-found.css";
+@import "./home-tiles.css";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
@@ -158,10 +159,14 @@ stray `text-sm` does nothing instead of adding an eleventh size.
   --radius-md: 8px;
   --radius-lg: 12px;
   --radius-xl: 16px;
+
+  /* The one page width: the header, the footer and every page (`max-w-page`). In documents the contents take
+  17rem of it on the left, the text the rest; without the contents the text takes the full width. */
+  --container-page: 1360px;
 }
 
 @theme inline {
-  --font-sans: "HSE Sans", "Helvetica Neue", arial, sans-serif;
+  --font-sans: "HSE Sans", "HSE Sans Fallback", "Helvetica Neue", arial, sans-serif;
   --color-paper: var(--paper);
   --color-card: var(--card);
   --color-ink: var(--ink);
@@ -178,6 +183,7 @@ stray `text-sm` does nothing instead of adding an eleventh size.
   --color-prob: var(--prob);
   --color-red: var(--red);
   --color-org: var(--org);
+  --color-flash: var(--flash);
   --color-def-soft: var(--def-soft);
   --color-thm-soft: var(--thm-soft);
   --color-ex-soft: var(--ex-soft);
@@ -500,6 +506,11 @@ details[open]::details-content {
   display: none;
   opacity: 0;
   scale: 0.98;
+}
+
+/* Opened from the neighbouring menu: appears once that one has mostly faded, so two never show together. */
+[data-popover][data-switched][data-state="open"] {
+  transition-delay: 100ms, 100ms, 0ms;
 }
 
 @starting-style {

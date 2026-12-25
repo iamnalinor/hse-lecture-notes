@@ -2,10 +2,12 @@ import { alertCopyFailure, selectCopyText, writeClipboard } from "../src/api/wri
 import {
   BANNER_BUTTON,
   BANNER_EVENT,
+  BANNER_ROW,
   type BannerControl,
   READER_WITHOUT_SCRIPT,
+  REFRESH_ICON,
+  REFRESH_LABEL,
   RELOAD_MESSAGE,
-  RELOAD_ROW,
   RESOURCE_EVENT,
   type ResourceDetail,
 } from "../src/shared/offline/banner-content.ts";
@@ -63,11 +65,34 @@ const diagnosticDetails = (diagnostic: string) => {
   return details;
 };
 
+const refreshIcon = (): SVGSVGElement => {
+  const namespace = "http://www.w3.org/2000/svg";
+  const icon = document.createElementNS(namespace, "svg");
+  const attributes = {
+    "aria-hidden": "true",
+    fill: "none",
+    height: "14",
+    stroke: "currentColor",
+    "stroke-linecap": "round",
+    "stroke-linejoin": "round",
+    "stroke-width": "2",
+    viewBox: "0 0 24 24",
+    width: "14",
+  };
+  for (const [name, value] of Object.entries(attributes)) {
+    icon.setAttribute(name, value);
+  }
+  const path = document.createElementNS(namespace, "path");
+  path.setAttribute("d", REFRESH_ICON);
+  icon.append(path);
+  return icon;
+};
+
 const reloadButton = () => {
   const button = document.createElement("button");
   button.type = "button";
   button.className = BANNER_BUTTON;
-  button.textContent = "Перезагрузить";
+  button.append(refreshIcon(), REFRESH_LABEL);
   button.addEventListener("click", () => {
     globalThis.location.reload();
   });
@@ -80,7 +105,7 @@ const fallbackPanel = (details: HTMLDetailsElement) => {
   panel.dataset["resourceNotice"] = "";
   panel.className = "border-b border-rule bg-wash text-subhead text-ink";
   const row = document.createElement("div");
-  row.className = RELOAD_ROW;
+  row.className = BANNER_ROW;
   row.append(paragraph(RELOAD_MESSAGE), reloadButton());
   panel.append(row, details);
   return panel;

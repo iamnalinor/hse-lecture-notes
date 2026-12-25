@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router";
 
 import { canAutoDownload, type ConnectionInfo, isDesktopDevice } from "#web/domain/connection.ts";
 import { hitPath, type SearchHit } from "#web/domain/search.ts";
+import { isTyping } from "#web/shared/ui/is-typing.ts";
 import { useBrowserValue } from "#web/shared/ui/use-browser-value.ts";
 import { useIsMatching } from "#web/shared/ui/use-is-matching.ts";
 
@@ -12,10 +13,6 @@ import { useHits } from "./use-hits.ts";
 
 /** Hits drawn at once: each one may hold formulas, and KaTeX is the slow part of a keystroke. */
 const FIRST_HITS = 12;
-
-const isTyping = (target: EventTarget | null): boolean =>
-  target instanceof HTMLElement &&
-  (target.isContentEditable || ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName));
 
 /** ⌘K / Ctrl+K anywhere, «/» outside of text fields. By key position: the Russian layout too. */
 const isShortcut = (event: KeyboardEvent): boolean => {
@@ -264,7 +261,7 @@ const SearchBox = ({ initialSearch, isReady }: BoxProps) => {
 
   return (
     <div
-      className="min-w-0 flex-1 md:flex-none lg:relative"
+      className="min-w-0 flex-1 md:flex-initial lg:relative"
       {...boxHandlers(close, () => {
         dismiss(isPhone);
       })}

@@ -1,6 +1,6 @@
 import type { CourseId, CourseInfo } from "../src/domain/courses.ts";
 import type { Catalog, LectureEntry, PrepEntry } from "../src/domain/schemas.ts";
-import type { SitePage } from "../src/domain/seo.ts";
+import type { LlmsSection, SitePage } from "../src/domain/seo.ts";
 
 import {
   COURSE_DOC_DESCRIPTIONS,
@@ -11,6 +11,7 @@ import {
 import { LEGAL_CRUMB, LEGAL_DESCRIPTION, LEGAL_SCOPE, LEGAL_TITLE } from "../src/domain/legal.ts";
 import { EXTRA_SCOPE, pdfFile } from "../src/domain/paths.ts";
 import { isPrepId, prepDescription, prepGoal } from "../src/domain/preps.ts";
+import { PUD_DESCRIPTION, PUD_SCOPE, PUD_TITLE, type PudIndexEntry } from "../src/domain/pud.ts";
 
 export type CourseContents = {
   readonly docs: readonly CourseDocId[];
@@ -105,13 +106,7 @@ const courseDocPages = (
     crumbs: [{ name, route: course }],
     description: `${name}: ${COURSE_DOC_DESCRIPTIONS[doc]}`,
     image: course,
-    keywords: pageKeywords(
-      name,
-      short,
-      ...(doc === "program"
-        ? ["план учебной дисциплины", "ПУД", "формула оценки"]
-        : ["теория", "определения и теоремы"]),
-    ),
+    keywords: pageKeywords(name, short, "теория", "определения и теоремы"),
     name: courseDocTitle(name, doc),
     pdf: `pdf/${pdfFile(course, doc)}`,
     route: `${course}/${doc}`,
@@ -181,6 +176,61 @@ export const coursePages = (
   return [{ ...coursePage, created: oldest(children), modified: newest(children) }, ...children];
 };
 
+const pudPage = (entry: PudIndexEntry): SitePage => ({
+  cover: { note: PUD_TITLE, title: entry.title },
+  crumbs: [{ name: PUD_TITLE, route: PUD_SCOPE }],
+  description: [
+    `${entry.title}: ${entry.hasGrading ? "как считается оценка, элементы контроля и их веса, содержание курса" : "кредиты, модули и преподаватели"}.`,
+    entry.summary,
+  ]
+    .filter((part) => part !== undefined)
+    .join(" "),
+  image: "site",
+  keywords: pageKeywords(
+    `ПУД ${entry.title}`,
+    entry.title,
+    "план учебной дисциплины",
+    "формула оценки",
+    ...(entry.group === "nis" ? ["научно-исследовательский семинар", "НИС"] : []),
+  ),
+  name: `${entry.title}: план учебной дисциплины`,
+  pdf: undefined,
+  route: `${PUD_SCOPE}/${entry.id}`,
+  source: `pud/${entry.id}.yaml`,
+});
+
+/** Pages of the course syllabi section, the list first. */
+export const pudPages = (
+  pud: readonly PudIndexEntry[],
+  dates: ReadonlyMap<string, SourceDates>,
+): SitePage[] => {
+  const children = pud.map((entry) => withDates(dates, pudPage(entry)));
+  return children.length === 0
+    ? []
+    : [
+        {
+          cover: { note: "1 курс ПИ ФКН", title: PUD_TITLE },
+          crumbs: [],
+          description: PUD_DESCRIPTION,
+          image: "site",
+          keywords: [
+            "ПУД",
+            "план учебной дисциплины",
+            "формула оценки",
+            "элементы контроля",
+            "ПИ ФКН",
+          ],
+          name: PUD_TITLE,
+          pdf: undefined,
+          route: PUD_SCOPE,
+          source: undefined,
+          created: oldest(children),
+          modified: newest(children),
+        },
+        ...children,
+      ];
+};
+
 /** Pages of the HSE legal documents section, the hub first. */
 export const legalPages = (
   catalog: Catalog,
@@ -221,6 +271,17 @@ export const legalPages = (
     ? []
     : [{ ...hub, created: oldest(children), modified: newest(children) }, ...children];
 };
+
+/** The syllabi and legal documents sections for `llms.txt`, empty ones dropped. */
+export const documentSections = (
+  catalog: Catalog,
+  dates: ReadonlyMap<string, SourceDates>,
+  pud: readonly PudIndexEntry[],
+): LlmsSection[] =>
+  [
+    { pages: pudPages(pud, dates), title: PUD_TITLE },
+    { pages: legalPages(catalog, dates), title: LEGAL_TITLE },
+  ].filter((section) => section.pages.length > 0);
 
 /** A note outside the course catalog (`extra/<course>/<docId>.md`), read from its `meta.json`. */
 export type ExtraDoc = {

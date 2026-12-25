@@ -15,8 +15,9 @@ export const paths = {
     withHash(`/${course}/${weekId}/`, hash),
   legal: (): string => "/legal/",
   legalDoc: (slug: string, hash?: string): string => withHash(`/legal/${slug}/`, hash),
+  pud: (id: string, hash?: string): string => withHash(`/programs/${id}/`, hash),
+  pudList: (hash?: string): string => withHash("/programs/", hash),
   prep: (course: string, id: string, hash?: string): string => withHash(`/${course}/${id}/`, hash),
-  program: (course: string, hash?: string): string => withHash(`/${course}/program/`, hash),
   theory: (course: string, hash?: string): string => withHash(`/${course}/theory/`, hash),
 } as const;
 
@@ -24,11 +25,17 @@ export const paths = {
 export const pdfFile = (course: string, docId: string): string =>
   `${course}_${docId.replaceAll("-", "_")}.pdf`;
 
-/** The path (as the router sees it, without the base) is the contests section or inside it. */
-export const isContestsPath = (pathname: string): boolean =>
-  pathname === `/${CONTESTS_SEGMENT}` || pathname.startsWith(`/${CONTESTS_SEGMENT}/`);
+/**
+The path (as the router sees it, without the base) is the section or inside it. `section` ends with a slash, the
+path may come without one.
+*/
+export const isInSection = (section: string, pathname: string): boolean =>
+  `${pathname}/`.startsWith(section);
 
-/** Lecture, theory, program, prep and extra note pages read a document (TOC + text); the rest are lists. */
+export const isContestsPath = (pathname: string): boolean =>
+  isInSection(paths.contests(), pathname);
+
+/** Lecture, theory, syllabus, prep and extra note pages read a document; the rest are lists. */
 export const isDocumentPath = (pathname: string): boolean => {
   const parts = pathname.split("/").filter((part) => part !== "");
   return parts.length === (parts[0] === EXTRA_SCOPE ? 3 : 2);

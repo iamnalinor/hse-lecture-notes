@@ -12,6 +12,7 @@ import { useLocation } from "react-router";
 import type { TurnstileHooks } from "#web/api/chat/widgets.ts";
 
 import { isChatConfigured } from "#web/api/chat/client.ts";
+import { type ChatDocContext, parseDocContext } from "#web/domain/chat/model.ts";
 
 import type { ChatContextValue } from "./types.ts";
 
@@ -35,6 +36,10 @@ import { useVisibleMessages } from "./use-visible-messages.ts";
 const ChatContext = createContext<ChatContextValue | null>(null);
 
 type SessionProps = {
+  /** The page the reader is on. */
+  readonly docContext: ChatDocContext;
+  /** The context of the next question, unless it quotes another page. */
+  readonly questionContext: ChatDocContext;
   readonly source: ReturnType<typeof useSourceReturn>;
   readonly drafts: ReturnType<typeof useComposerDrafts>;
   readonly tgAuth: ReturnType<typeof useTelegramAuthActions>;
@@ -46,10 +51,19 @@ type SessionProps = {
   readonly setIsOpen: Dispatch<SetStateAction<boolean>>;
 };
 
+const threadLeaver =
+  ({ leaveThread }: SessionProps["drafts"], { endVisit }: SessionProps["source"]) =>
+  (carryFrom?: string): void => {
+    endVisit();
+    leaveThread(carryFrom);
+  };
+
 const useChatSessionValue = ({
   auth,
+  docContext,
   drafts,
   pageKey,
+  questionContext,
   source,
   isOpen,
   setIsOpen,
@@ -58,38 +72,32 @@ const useChatSessionValue = ({
   turnstileOpen,
 }: SessionProps): ChatContextValue => {
   const isConfigured = isChatConfigured();
-
   const thr = useThreadState({
     isOpen,
     isConfigured,
     pageKey,
-    preferredThreadId: drafts.migration?.threadId,
-    readingSource: source.readingSource,
+    ...drafts.thread,
   });
 
   const composer = drafts.forThread(thr.activeThreadId);
-  const { text: draft, setDraft, quote, setQuote, unsent } = composer;
+  const { text: draft, setDraft, quote } = composer;
   useAnswerQuote(composer, thr.messages);
   const stream = useChatStream(streamSetters(auth, composer, thr), turnstileHooks, auth.user?.id);
   const actions = chatSendActions({
-    docContext: source.composerDoc,
+    docContext: composer.quotePage ?? questionContext,
     draft,
-    editUnsent: composer.editUnsent,
+    editQuestion: composer.editQuestion,
     quote,
     stream,
     thr,
-    unconfirmed: composer.unconfirmed,
-    unsent,
+    questions: composer.questions,
     block: auth.block,
     tgAuth,
   });
-  const leaveThread = (isFresh: boolean, from?: string) => {
-    drafts.leaveThread(isFresh, from, source.readerPage);
-  };
-  useChatLaunch((request) => {
-    source.endVisit();
+  const leaveThread = threadLeaver(drafts, source);
+  useChatLaunch(auth.user?.id ?? null, (request) => {
     startNewThread({ detach: stream.detachActive, leaveThread, thr });
-    drafts.forThread(null, source.readerPage).setDraft(request.text);
+    drafts.forThread(null).addText(request.text);
   });
   useLoginResume({
     pending: drafts.migration?.resume ?? null,
@@ -106,13 +114,14 @@ const useChatSessionValue = ({
     messages: useVisibleMessages(composer, thr.messages),
     leaveThread,
     setFreshQuote: (value) => {
-      drafts.forThread(null, source.readerPage).setQuote(value);
+      drafts.forThread(null).addSelection(value, docContext);
     },
     draftError: composer.draftError,
     login: () => tgAuth.login(composer.onLogin),
     detach: stream.detachActive,
     auth,
-    docContext: source.docContext,
+    clearQuote: composer.clearQuote,
+    docContext,
     draft,
     isCheckingBrowser: stream.isCheckingBrowser,
     isConfigured,
@@ -121,7 +130,9 @@ const useChatSessionValue = ({
     ...actions,
     setDraft,
     setIsOpen,
-    setQuote,
+    setQuote: (value) => {
+      composer.setQuote(value, docContext);
+    },
     stop: stream.stopActive,
     tgAuth,
     thr,
@@ -156,20 +167,21 @@ export const ChatProvider = ({
   const widgets = useTurnstile(isOpen);
 
   const owner = String(auth.user?.id ?? "guest");
-  const source = useSourceReturn(location.pathname, owner, { isOpen, general });
-  const drafts = useComposerDrafts(source.page, auth.user);
+  const source = useSourceReturn(location.pathname, owner, isOpen);
+  const drafts = useComposerDrafts(auth.user);
   const tgAuth = useTelegramAuthActions({
     ...widgets,
     setQuestionLimit: auth.setQuestionLimit,
-    applyLogin: auth.applyLogin,
   });
   return (
     <ChatDocSessionProvider
       auth={auth}
+      docContext={parseDocContext(general ? "/" : location.pathname)}
       drafts={drafts}
       isOpen={isOpen}
       key={owner}
       pageKey={owner}
+      questionContext={parseDocContext(general ? "/" : source.askedFrom)}
       setIsOpen={setIsOpen}
       source={source}
       tgAuth={tgAuth}

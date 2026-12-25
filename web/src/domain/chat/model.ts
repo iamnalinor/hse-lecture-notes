@@ -1,6 +1,7 @@
 import { findCourse } from "../courses.ts";
 import { LEGAL_SCOPE } from "../legal.ts";
 import { EXTRA_SCOPE } from "../paths.ts";
+import { PUD_SCOPE } from "../pud.ts";
 import { plural } from "../text.ts";
 import { unwrapBlockquotes } from "./blockquote.ts";
 
@@ -62,6 +63,15 @@ export type ChatStep = {
 
 export type ChatMessageStatus = "done" | "error" | "incomplete" | "running" | "stopped";
 
+/** Why a question is not in the history, and so what the reader can do with it. */
+export type UnsentState =
+  /** Not sent for now (a limit, a login, the reader's stop), to repeat as is. A login repeats the resumable one by itself. */
+  | { readonly kind: "postponed"; readonly isResumable: boolean }
+  /** Refused for good, or a draft set aside: it goes back to the composer. */
+  | { readonly kind: "to-edit" }
+  /** Sent, but the server has not confirmed it: a repeat under the same id cannot be answered twice. */
+  | { readonly kind: "unconfirmed"; readonly requestId: string };
+
 export type ChatMessage = {
   readonly suggestion?: null | string;
   readonly page: ChatDocContext;
@@ -78,6 +88,7 @@ export type ChatMessage = {
   readonly seq: number;
   readonly status: ChatMessageStatus;
   readonly steps: readonly ChatStep[];
+  readonly unsent?: UnsentState;
 };
 
 export type ChatThreadSummary = {
@@ -125,7 +136,7 @@ export type ChatPlateCopy = {
   readonly title: string;
 };
 
-/** Extracts `{ course, docId }` on course and `/legal` routes, else empty context. */
+/** Extracts `{ course, docId }` on course, `/legal` and `/programs` routes, else empty context. */
 export const parseDocContext = (pathname: string): ChatDocContext => {
   const [slug, docId = "", ...rest] = pathname.split("/").filter(Boolean);
   if (slug === EXTRA_SCOPE && rest.length === 1) {
@@ -134,12 +145,16 @@ export const parseDocContext = (pathname: string): ChatDocContext => {
   if (rest.length > 0) {
     return { course: "", docId: "" };
   }
-  if (slug === LEGAL_SCOPE) {
-    return { course: LEGAL_SCOPE, docId };
+  if (slug === LEGAL_SCOPE || slug === PUD_SCOPE) {
+    return { course: slug, docId };
   }
   const course = findCourse(slug);
   return course === undefined ? { course: "", docId: "" } : { course: course.id, docId };
 };
+
+/** The text of the page can be selected into the chat. A syllabus is drawn from data: it has no text to quote. */
+export const canQuotePage = ({ course, docId }: ChatDocContext): boolean =>
+  docId !== "" && course !== PUD_SCOPE;
 
 export const formatRemainingDuration = (targetMs: number, nowMs: number): string => {
   const diffMin = Math.max(1, Math.ceil((targetMs - nowMs) / 60_000));

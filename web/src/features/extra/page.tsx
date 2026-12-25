@@ -25,26 +25,21 @@ export const Component = () => {
     <NoteLayout
       course={scope}
       docId={docId}
-      header={(minutes) => (
+      header={
         <header>
           <p className="pt-6 text-subhead text-pretty text-muted lg:pt-12">
             {meta.courseName ?? course}{" "}
             <span aria-hidden="true" className="px-1 text-faint">
               /&nbsp;
             </span>
-            {/* The number and the date wrap together: a line never starts with the dot. */}
-            <span className="whitespace-nowrap">
-              <span className="font-semibold text-ink">{extraDocLabel(meta.lecture)}</span>
-              <span aria-hidden="true"> · </span>
-              {meta.dateRu}
-            </span>
+            <span className="font-semibold text-ink">{extraDocLabel(meta.lecture)}</span>
           </p>
           <h1 className="my-4 text-headline font-bold tracking-tight text-balance sm:mt-5 sm:text-title1">
             {meta.title}
           </h1>
-          <p className="text-footnote text-muted">~{minutes} мин чтения</p>
+          <p className="text-footnote text-muted">{meta.dateRu}</p>
         </header>
-      )}
+      }
       html={html}
       meta={meta}
     />

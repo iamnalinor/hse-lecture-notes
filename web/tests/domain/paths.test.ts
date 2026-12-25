@@ -12,7 +12,6 @@ describe("isDocumentPath", () => {
     ["/", false],
     ["/algebra", false],
     ["/algebra/theory", true],
-    ["/algebra/program", true],
     ["/algebra/kr1", true],
     ["/calculus/colloq1", true],
     ["/algebra/04_sep23_determinant_properties", true],

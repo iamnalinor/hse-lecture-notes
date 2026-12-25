@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { type CSSProperties, useRef } from "react";
 
-import { curriculumQuery } from "#web/api/queries.ts";
+import { curriculumQuery, pudIndexQuery } from "#web/api/queries.ts";
 import {
   creditSums,
   currentModule,
@@ -14,18 +14,24 @@ import {
   moduleWeeks,
   todayInModule,
 } from "#web/domain/curriculum.ts";
+import { planLink } from "#web/domain/pud.ts";
 
 import { SectionTitle } from "../section-title.tsx";
 import { ModuleEdges, TodayMark } from "./marks.tsx";
 import { GroupRows, HeaderRow, moduleTrack, type PlanScale, TotalRow } from "./rows.tsx";
 import { StudyPlanTable } from "./table.tsx";
 
+const noLink = (): undefined => undefined;
+
 /** The Gantt-like chart of the first-year plan: a bar per discipline and module, shaded by contact hours. */
 export const StudyPlan = ({
   curriculum,
+  linkOf = noLink,
   today,
 }: {
   readonly curriculum: Curriculum;
+  /** Where a discipline's row leads (its syllabus), if anywhere. */
+  readonly linkOf?: (id: string) => string | undefined;
   readonly today: string;
 }) => {
   const groups = groupByCategory(curriculum);
@@ -74,12 +80,12 @@ export const StudyPlan = ({
             <TodayMark ghost today={todayMark} />
             <TotalRow scale={scale} />
             {groups.map((group) => (
-              <GroupRows group={group} key={group.category.id} scale={scale} />
+              <GroupRows group={group} key={group.category.id} linkOf={linkOf} scale={scale} />
             ))}
           </div>
         </div>
       </div>
-      <StudyPlanTable groups={groups} totals={totals} />
+      <StudyPlanTable groups={groups} linkOf={linkOf} totals={totals} />
       <figcaption className="px-4 py-3 text-center text-footnote text-muted">
         Кредиты за год: {sums.shown} по дисциплинам выше ·&nbsp;{sums.withHidden} с учебной
         практикой и физкультурой ·&nbsp;{sums.withEnglish} с английским (факультатив)
@@ -91,12 +97,13 @@ export const StudyPlan = ({
 /** The study plan at the bottom of the home page; absent from older data, then there is no section. */
 export const StudyPlanSection = ({ today }: { readonly today: string }) => {
   const { data } = useQuery(curriculumQuery);
+  const index = useQuery(pudIndexQuery).data ?? [];
   return data === undefined ? null : (
     <section className="border-t border-rule py-10 sm:py-16" id="plan">
       <div className="mb-7">
         <SectionTitle>Учебный план 1 курса</SectionTitle>
       </div>
-      <StudyPlan curriculum={data} today={today} />
+      <StudyPlan curriculum={data} linkOf={(id) => planLink(index, id)} today={today} />
     </section>
   );
 };

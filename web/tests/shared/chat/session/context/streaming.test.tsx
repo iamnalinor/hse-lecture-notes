@@ -18,6 +18,7 @@ const {
   mockLogin,
   mount,
   openAlgebra,
+  restoreAlgebra,
   selectCalculus,
   thread,
   withHistory,
@@ -218,7 +219,7 @@ it("clears browser verification and restores the draft when a pre-stream request
   if (unsent === undefined) {
     throw new Error("Expected an unsent question");
   }
-  expect(unsent).toMatchObject({ contentTex: "draft", status: "error" });
+  expect(unsent).toMatchObject({ contentTex: "draft", unsent: { kind: "postponed" } });
   expect(openChatMessageStream).not.toHaveBeenCalled();
   await act(() => chat.current.retryMessage(unsent.id));
   expect(vi.mocked(openChatMessageStream).mock.calls.at(-1)?.[1].text).toBe("draft");
@@ -448,4 +449,63 @@ it("delivers a detached quote refusal to its original draft alone", async () => 
   expect(chat.current.draft).toBe("про алгебру");
   expect(chat.current.quote).toBeNull();
   expect(chat.current.draftError).toBe("Выдели фрагмент заново.");
+});
+
+it("moves a question to a new chat when its thread is gone and the reader is elsewhere", async () => {
+  const chat = await openAlgebra();
+  await act(() => chat.current.send("про алгебру"));
+  const events = vi.mocked(openChatMessageStream).mock.calls[0]?.[2];
+  vi.mocked(fetchChatThread).mockResolvedValueOnce(withHistory("calculus"));
+  await selectCalculus(chat);
+  act(() => {
+    events?.onDetachedRejection?.({ code: "thread_not_found", message: "Чат не найден." });
+  });
+  expect(chat.current.draft).toBe("");
+  act(() => {
+    chat.current.newChat();
+  });
+  expect(chat.current).toMatchObject({ draft: "про алгебру", draftError: "Чат не найден." });
+});
+
+it.each(["question_too_long", "invalid_context"])(
+  "returns a question refused for good (%s) after the reader left its thread, and says why",
+  async (code) => {
+    const chat = await openAlgebra();
+    await act(() => chat.current.send("слишком длинный"));
+    const events = vi.mocked(openChatMessageStream).mock.calls[0]?.[2];
+    vi.mocked(fetchChatThread).mockResolvedValueOnce(withHistory("calculus"));
+    await selectCalculus(chat);
+    act(() => {
+      events?.onDetachedRejection?.({ code, message: "Сократи вопрос." });
+    });
+    expect(chat.current.draft).toBe("");
+    expect(chat.current.draftError).toBeNull();
+    vi.mocked(fetchChatThread).mockResolvedValueOnce(withHistory("algebra"));
+    await act(async () => {
+      chat.current.selectThread("algebra");
+      await Promise.resolve();
+    });
+    expect(chat.current.draft).toBe("слишком длинный");
+    expect(chat.current.draftError).toBe("Сократи вопрос.");
+    expect(chat.current.messages.filter((m) => m.contentTex === "слишком длинный")).toEqual([]);
+  },
+);
+
+it("shows an unconfirmed question in the history where it was asked", async () => {
+  const chat = await openAlgebra();
+  await act(() => chat.current.send("без ответа сервера"));
+  const page = { course: "", docId: "" };
+  await restoreAlgebra(chat, [
+    { ...makeUserMsg("Раньше", null, page), createdAt: 1 },
+    { ...makeAssistantMsg(page), contentTex: "Ответ", createdAt: 2, status: "done" },
+    { ...makeUserMsg("Позже", null, page), createdAt: Date.now() + 60_000 },
+    { ...makeAssistantMsg(page), contentTex: "Второй ответ", createdAt: 3, status: "done" },
+  ]);
+  expect(chat.current.messages.map((message) => message.contentTex)).toEqual([
+    "Раньше",
+    "Ответ",
+    "без ответа сервера",
+    "Позже",
+    "Второй ответ",
+  ]);
 });

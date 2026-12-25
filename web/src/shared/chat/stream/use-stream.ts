@@ -14,7 +14,13 @@ import type { SendArgs, StreamStateSetters } from "./types.ts";
 
 import { type AllowanceOutcome, fetchAllowanceOutcome } from "./allowance.ts";
 import { buildStreamCallbacks } from "./events.ts";
-import { rejectOptimisticTurn, rollbackOptimisticTurn, startOptimisticTurn } from "./helpers.ts";
+import {
+  isRepeat,
+  rejectOptimisticTurn,
+  requestIdOf,
+  rollbackOptimisticTurn,
+  startOptimisticTurn,
+} from "./helpers.ts";
 
 export type ChatStreamController = {
   readonly detachActive: () => void;
@@ -150,13 +156,13 @@ const startStreamTurn = (
     userId === readStoredAuth().user?.id;
   const isCurrent = (): boolean => isSameTurn() && !cancelledBeforeSendRef.current;
   const clientRequestId =
-    args.retryMessage?.pendingRequestId ?? args.clientRequestId ?? crypto.randomUUID();
+    args.retryMessage?.pendingRequestId ?? requestIdOf(args.repeated) ?? crypto.randomUUID();
   sendingRef.current = true;
   cancelledBeforeSendRef.current = false;
   allowanceAbortRef.current = new AbortController();
-  startOptimisticTurn(setters, args);
+  startOptimisticTurn(setters, args, clientRequestId);
   detachRef.current = () => {
-    rollbackOptimisticTurn(setters, args);
+    rollbackOptimisticTurn(setters, args, clientRequestId);
   };
   return {
     callbacks: buildStreamCallbacks(
@@ -166,6 +172,7 @@ const startStreamTurn = (
     ),
 
     clientRequestId,
+    isRepeat: isRepeat(args),
     isCurrent,
     isSameTurn,
     context: {
@@ -189,6 +196,7 @@ const finishAccessFailure = (
   outcome: AllowanceOutcome,
   deps: {
     readonly args: SendArgs;
+    readonly clientRequestId: string;
     readonly setters: StreamStateSetters;
     readonly connection: ReturnType<typeof useStreamConnection>;
     readonly callbacks: ChatStreamCallbacks;
@@ -198,14 +206,17 @@ const finishAccessFailure = (
     deps.callbacks.onError({ code: "allowance_error", message: outcome.message });
   } else {
     deps.connection.clearActive();
-    rejectOptimisticTurn(deps.setters, deps.args);
+    rejectOptimisticTurn(deps.setters, deps.args, {
+      requestId: deps.clientRequestId,
+      isStopped: deps.connection.cancelledBeforeSendRef.current,
+    });
   }
 };
 
 const checkSendAllowance = async (
   turnstileHooks: TurnstileHooks,
   setters: StreamStateSetters,
-  { args, context }: { args: SendArgs; context: ReturnType<typeof startStreamTurn>["context"] },
+  { clientRequestId, context, isRepeat }: ReturnType<typeof startStreamTurn>,
 ) => {
   const startingAuth = readStoredAuth();
   let isRetained = false;
@@ -215,7 +226,7 @@ const checkSendAllowance = async (
     }
 
     isRetained = true;
-    setters.rememberInterrupted(args);
+    setters.rememberInterrupted(clientRequestId, isRepeat);
   };
   const checkExpiration = () => {
     if (startingAuth.sessionToken === null) {
@@ -260,17 +271,14 @@ export const useChatStream = (
       if (sendingRef.current || readStoredAuth().user?.id !== userId) {
         return;
       }
-      const { callbacks, clientRequestId, isCurrent, isSameTurn, context } = startStreamTurn(
-        args,
-        setters,
-        connection,
-      );
-      const outcome = await checkSendAllowance(turnstileHooks, setters, { args, context });
+      const turn = startStreamTurn(args, setters, connection);
+      const { callbacks, clientRequestId, isCurrent, isSameTurn } = turn;
+      const outcome = await checkSendAllowance(turnstileHooks, setters, turn);
       if (!isSameTurn()) {
         return;
       }
       if (outcome.kind !== "ok" || !isCurrent()) {
-        finishAccessFailure(outcome, { args, setters, connection, callbacks });
+        finishAccessFailure(outcome, { args, clientRequestId, setters, connection, callbacks });
         return;
       }
       // The length limit is the server's to enforce: it checks the policy in force and names it.

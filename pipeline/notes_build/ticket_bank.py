@@ -13,18 +13,15 @@ from typing import Any
 import pypandoc
 import yaml
 
+from schemas.check import load_yaml, validate
+
 BANK_SUFFIX = "-bank.yaml"
-SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
-TOP_KEYS = {"about", "ticket", "questions"}
 GENERATOR_SECTION = "generator"
-TICKET_KEYS = {"kind", "title", "count", "points", "proofs"}
 TEXT_KEYS = {"about", "text", "answer", "title"}
-QUESTION_KEYS = {"id", "kind", "topic", "text", "refs", "answer"}
 # A reference should fit on a question card, so a whole section is too broad.
 NOT_AN_ANSWER = {"section"}
 MARK_RE = re.compile(r"<!--BANK (\S+)-->")
 END_MARK = "<!--BANK-END-->"
-MIN_ONE_OF_OPTIONS = 2
 SIMILAR_TICKETS_FACTOR = 3
 
 Bank = dict[str, Any]
@@ -102,7 +99,7 @@ def load(path: Path) -> Bank:
     try:
         bad = _double_quoted_backslashes(text)
         cut = _truncated_by_comment(text)
-        data = yaml.safe_load(text)
+        data = load_yaml(text)
     except yaml.YAMLError as e:
         hint = (
             " (backslash in double quotes: write the string without quotes or in '…')"
@@ -133,66 +130,17 @@ class Labels:
     own: dict[str, str]  # id → type (section, remark, problem…)
 
 
-def ticket_parts(ticket: list[Any]) -> tuple[list[tuple[str, Any]], list[str]]:
-    """Yield ticket parts with their diagnostic locations, including every one_of alternative."""
-    parts: list[tuple[str, Any]] = []
-    errors: list[str] = []
-    for i, entry in enumerate(ticket, 1):
-        where = f"ticket[{i}]"
-        if isinstance(entry, dict) and "one_of" in entry:
-            options = entry["one_of"]
-            if set(entry) != {"one_of"}:
-                errors.append(f"{where}: an item with one_of must have no other keys")
-            if not isinstance(options, list) or len(options) < MIN_ONE_OF_OPTIONS:
-                errors.append(f"{where}: one_of is a list of two or more variants (each a list of items)")
-                continue
-            for j, option in enumerate(options, 1):
-                if not isinstance(option, list) or not option:
-                    errors.append(f"{where}.one_of[{j}]: a variant is a non-empty list of items")
-                    continue
-                parts += [(f"{where}.one_of[{j}][{k}]", part) for k, part in enumerate(option, 1)]
-        else:
-            parts.append((where, entry))
-    return parts, errors
+def ticket_parts(ticket: list[Bank]) -> list[Bank]:
+    """Ticket items of a schema-valid ticket, including every one_of alternative."""
+    return [
+        part
+        for entry in ticket
+        for part in ([p for option in entry["one_of"] for p in option] if "one_of" in entry else [entry])
+    ]
 
 
-def _check_ticket_part(where: str, entry: Any, kinds: dict[str, int], errors: list[str]) -> None:
-    if not isinstance(entry, dict):
-        errors.append(f"{where}: need a mapping with kind, title, count, points")
-        return
-    errors.extend(f"{where}: unknown key {k!r}" for k in sorted(set(entry) - TICKET_KEYS))
-    kind = entry.get("kind")
-    if not isinstance(kind, str) or not SLUG_RE.match(kind):
-        errors.append(f"{where}: kind is a latin slug (proof, definition…), not {kind!r}")
-        return
-    if kind in kinds:
-        errors.append(f"{where}: kind {kind} is already in the ticket: increase count")
-    count = entry.get("count")
-    if type(count) is not int or count < 1:
-        errors.append(f"{where}: count is an integer ≥ 1, not {count!r}")
-        count = 0
-    kinds[kind] = count
-    if not isinstance(entry.get("title"), str) or not entry["title"].strip():
-        errors.append(f"{where}: no title: it is how the item is named in the ticket")
-    if "points" in entry and not isinstance(entry["points"], str):
-        errors.append(f"{where}: points is a string (`2 балла`), not {entry['points']!r}")
-    if "proofs" in entry and not isinstance(entry["proofs"], bool):
-        errors.append(f"{where}: proofs is true or false, not {entry['proofs']!r}")
-
-
-def _check_question_answer(where: str, q: Bank, labels: Labels, errors: list[str]) -> None:
-    answer = q.get("answer")
-    if answer is not None and (not isinstance(answer, str) or not answer.strip()):
-        errors.append(f"{where}: answer is a non-empty string")
-    refs = q.get("refs", [])
-    if not isinstance(refs, list) or not all(isinstance(r, str) for r in refs):
-        errors.append(f"{where}: refs is a list of labels")
-        refs = []
-    if not refs and answer is None:
-        errors.append(f"{where}: no answer: give refs (block labels) or answer")
-    if len(set(refs)) != len(refs):
-        errors.append(f"{where}: a label in refs is repeated")
-    for ref in refs:
+def _check_refs(where: str, q: Bank, labels: Labels, errors: list[str]) -> None:
+    for ref in q.get("refs", []):
         kind_of = labels.own.get(ref) or (labels.notes.get(ref) or {}).get("type")
         if kind_of is None:
             errors.append(f"{where}: label {ref} is neither in the course notes nor on the page")
@@ -200,32 +148,19 @@ def _check_question_answer(where: str, q: Bank, labels: Labels, errors: list[str
             errors.append(f"{where}: {ref} is a section; refs take blocks (definition, theorem, remark…)")
 
 
-def _check_question(
-    i: int, q: Any, exam: str, labels: Labels, kinds: dict[str, int], seen: set[str], errors: list[str]
-) -> Bank | None:
-    if not isinstance(q, dict):
-        errors.append(f"questions[{i}]: need a mapping")
-        return None
-    qid = q.get("id")
-    where = f"question {qid}" if isinstance(qid, str) else f"questions[{i}]"
-    errors.extend(f"{where}: unknown key {k!r}" for k in sorted(set(q) - QUESTION_KEYS))
-    if not isinstance(qid, str) or not SLUG_RE.match(qid):
-        errors.append(f"{where}: id is a latin slug, not {qid!r}")
-    elif qid in seen:
+def _check_question(q: Bank, exam: str, labels: Labels, kinds: dict[str, int], seen: set[str]) -> list[str]:
+    errors: list[str] = []
+    where = f"question {q['id']}"
+    if q["id"] in seen:
         errors.append(f"{where}: id is repeated")
-    else:
-        seen.add(qid)
-    kind = q.get("kind")
-    declared = kind in kinds
-    if not declared:
-        errors.append(f"{where}: kind {kind!r} is not declared in ticket ({', '.join(kinds)})")
-    topic = q.get("topic")
-    if not isinstance(topic, str) or labels.own.get(f"sec:{exam}:{topic}") != "section":
+    seen.add(q["id"])
+    if q["kind"] not in kinds:
+        errors.append(f"{where}: kind {q['kind']!r} is not declared in ticket ({', '.join(kinds)})")
+    topic = q["topic"]
+    if labels.own.get(f"sec:{exam}:{topic}") != "section":
         errors.append(f"{where}: topic={topic!r} — no section {{#sec:{exam}:{topic}}} on the page")
-    if not isinstance(q.get("text"), str) or not q["text"].strip():
-        errors.append(f"{where}: no text")
-    _check_question_answer(where, q, labels, errors)
-    return q if declared else None
+    _check_refs(where, q, labels, errors)
+    return errors
 
 
 def _check_coverage(kinds: dict[str, int], per_kind: dict[str, list[Bank]]) -> tuple[list[str], list[str]]:
@@ -248,34 +183,25 @@ def _check_coverage(kinds: dict[str, int], per_kind: dict[str, list[Bank]]) -> t
     return errors, warnings
 
 
-def check_schema(bank: Bank, exam: str, labels: Labels) -> tuple[list[str], list[str]]:
-    """Return schema errors and warnings. Markdown snippets are validated separately."""
-    errors: list[str] = []
-    allowed = ", ".join(sorted(TOP_KEYS))
-    errors.extend(f"unknown key {k!r} (allowed: {allowed})" for k in sorted(set(bank) - TOP_KEYS))
-    if "about" in bank and (not isinstance(bank["about"], str) or not bank["about"].strip()):
-        errors.append("about is a non-empty string: the generator caption on the site")
-    ticket = bank.get("ticket")
-    questions = bank.get("questions")
-    if not isinstance(ticket, list) or not ticket:
-        errors.append("ticket is a non-empty list of ticket items: kind, title, count, points")
-        ticket = []
-    if not isinstance(questions, list) or not questions:
-        errors.append("questions is a non-empty list of questions")
-        questions = []
+def check(bank: Bank, exam: str, labels: Labels) -> tuple[list[str], list[str]]:
+    """Return errors and warnings: the shape (ticket-bank.schema.json), then the rules across items and files.
 
+    Markdown snippets are validated separately.
+    """
+    errors = validate("ticket-bank", bank)
+    if errors:
+        return errors, []
     kinds: dict[str, int] = {}
-    parts, part_errors = ticket_parts(ticket)
-    errors += part_errors
-    for where, entry in parts:
-        _check_ticket_part(where, entry, kinds, errors)
-
+    for part in ticket_parts(bank["ticket"]):
+        if part["kind"] in kinds:
+            errors.append(f"ticket: kind {part['kind']} is already in the ticket: increase count")
+        kinds[part["kind"]] = part["count"]
     seen: set[str] = set()
     per_kind: dict[str, list[Bank]] = {k: [] for k in kinds}
-    for i, q in enumerate(questions, 1):
-        checked = _check_question(i, q, exam, labels, kinds, seen, errors)
-        if checked is not None:
-            per_kind[checked["kind"]].append(checked)
+    for q in bank["questions"]:
+        errors += _check_question(q, exam, labels, kinds, seen)
+        if q["kind"] in kinds:
+            per_kind[q["kind"]].append(q)
     coverage_errors, warnings = _check_coverage(kinds, per_kind)
     return errors + coverage_errors, warnings
 
@@ -330,7 +256,7 @@ def missing_proofs(bank: Bank, exam: str, has_proof: Callable[[str], bool]) -> l
 
     An explicit answer, a proof outline, a problem solution, or a lecture proof satisfies the requirement.
     """
-    kinds = {t["kind"] for _, t in ticket_parts(bank["ticket"])[0] if t.get("proofs")}
+    kinds = {t["kind"] for t in ticket_parts(bank["ticket"]) if t.get("proofs")}
     errors = []
     for q in bank["questions"]:
         if q["kind"] not in kinds or q.get("answer"):

@@ -26,10 +26,10 @@ from legal_sync.docx_to_md import ConvertedDocx, convert_docx_bytes, escape_pand
 from legal_sync.fidelity import verify_word_fidelity
 from legal_sync.hse_page import AppendixLink, HsePageInfo, fetch_bytes, parse_hse_page
 from notes_build.common import LEGAL_MARKDOWN
+from notes_build.legal import load_legal_manifest
 
 ROOT = Path(__file__).resolve().parent.parent
 LEGAL_DIR = ROOT / "content" / "legal"
-MANIFEST_PATH = LEGAL_DIR / "manifest.yaml"
 LOCK_PATH = LEGAL_DIR / "lock.json"
 ASSETS_DIR = LEGAL_DIR / "assets"
 TITLE_FORMAT_PATH = LEGAL_DIR / "title-format.json"
@@ -63,8 +63,8 @@ def _generator_hash(entry: dict[str, Any]) -> str:
     return sha256_bytes(json.dumps([entry, inputs], sort_keys=True).encode())
 
 
-def load_manifest(path: Path = MANIFEST_PATH) -> dict[str, Any]:
-    return yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+def load_manifest() -> dict[str, Any]:
+    return load_legal_manifest(LEGAL_DIR.parent)
 
 
 def load_lock(path: Path = LOCK_PATH) -> dict[str, Any]:

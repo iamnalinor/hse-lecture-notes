@@ -8,7 +8,7 @@ import { ensureChatAllowance, fetchChatThread, type ThreadResponse } from "#web/
 import { openChatMessageStream } from "#web/api/chat/stream.ts";
 import { postChatLaunch } from "#web/shared/chat/launch-store.ts";
 import { ChatProvider, useChat } from "#web/shared/chat/session/context.tsx";
-import { forgetShownThreads } from "#web/shared/chat/session/use-thread-state.ts";
+import { forgetShownThreads } from "#web/shared/chat/session/shown-threads.ts";
 import { makeAssistantMsg, makeUserMsg } from "#web/shared/chat/stream/helpers.ts";
 
 import { seedChatAuth } from "../../../../support/chat-auth.ts";

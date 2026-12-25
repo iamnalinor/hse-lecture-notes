@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../../pipeline/schemas/ticket-bank.schema.json
 # Банк вопросов генератора билетов к коллоквиуму 1 (сайт: /calculus/colloq1, раздел «Генератор билетов»).
 # Формат — context/markup.md §11, «Банк билетов». В PDF банк не попадает.
 #

@@ -15,13 +15,13 @@ import {
 import { readStoredAuth, saveDegraded } from "#web/api/chat/storage.ts";
 import { openChatMessageStream } from "#web/api/chat/stream.ts";
 import { ChatProvider, useChat } from "#web/shared/chat/session/context.tsx";
+import { forgetDraftsInMemory } from "#web/shared/chat/session/draft-storage.ts";
 import { makeAssistantMsg } from "#web/shared/chat/stream/helpers.ts";
 
 import { seedChatAuth } from "../../../../support/chat-auth.ts";
 
-const { allowance, mockLogin, mount, noHistory, refuseLatestSend, thread } = await vi.hoisted(
-  async () => await import("../../../../support/chat-session.tsx"),
-);
+const { allowance, chatWrapper, mockLogin, mount, noHistory, refuseLatestSend, thread } =
+  await vi.hoisted(async () => await import("../../../../support/chat-session.tsx"));
 
 it("does not let a detached allowance request overwrite the next chat or its checking status", async () => {
   const pending = Promise.withResolvers<typeof allowance>();
@@ -97,11 +97,17 @@ it("keeps a refused question as unsent and unlocks a quota block at its deadline
   await act(() => chat.current.send("draft"));
   refuseLatestSend({ code: "tier_quota_exceeded", nextAvailableAt: Date.now() + 1000 });
   expect(chat.current.draft).toBe("");
-  expect(chat.current.messages.at(-1)).toMatchObject({ contentTex: "draft", status: "error" });
+  expect(chat.current.messages.at(-1)).toMatchObject({
+    contentTex: "draft",
+    unsent: { kind: "postponed" },
+  });
   expect(chat.current.block?.code).toBe("tier_quota_exceeded");
   await act(() => vi.advanceTimersByTimeAsync(1000));
   expect(chat.current.block).toBeNull();
-  expect(chat.current.messages.at(-1)).toMatchObject({ contentTex: "draft", status: "error" });
+  expect(chat.current.messages.at(-1)).toMatchObject({
+    contentTex: "draft",
+    unsent: { kind: "postponed" },
+  });
 });
 
 it("sends the pending question once after an admission refusal and successful login", async () => {
@@ -115,7 +121,7 @@ it("sends the pending question once after an admission refusal and successful lo
   expect(chat.current.messages[0]).toMatchObject({
     role: "user",
     contentTex: "Мой вопрос",
-    status: "error",
+    unsent: { kind: "postponed" },
   });
   expect(chat.current.isStreaming).toBe(false);
   expect(chat.current.draft).toBe("");
@@ -128,6 +134,70 @@ it("sends the pending question once after an admission refusal and successful lo
   expect(chat.current.draft).toBe("");
   expect(chat.current.messages.filter((m) => m.role === "user")).toHaveLength(1);
   expect(chat.current.messages[0]?.contentTex).toBe("Мой вопрос");
+});
+
+it("does not send at login a question the reader stopped", async () => {
+  const pending = Promise.withResolvers<typeof allowance>();
+  vi.mocked(ensureChatAllowance).mockReturnValueOnce(pending.promise);
+  const chat = mount();
+  act(() => {
+    chat.current.toggle();
+  });
+  let sending: Promise<void> | undefined;
+  act(() => {
+    sending = chat.current.send("Передумал");
+  });
+  act(() => {
+    chat.current.stop();
+  });
+  await act(async () => {
+    pending.resolve(allowance);
+    await sending;
+  });
+  mockLogin({ ...allowance, tier: "student", user: { id: 1, name: "one" } });
+  await act(() => chat.current.login());
+  expect(chat.current.user?.id).toBe(1);
+  expect(chat.current.messages).toMatchObject([
+    { contentTex: "Передумал", unsent: { kind: "postponed" } },
+  ]);
+  expect(openChatMessageStream).not.toHaveBeenCalled();
+});
+
+it("finishes in the page's chat a login started in the loading shell's", async () => {
+  const done = Promise.withResolvers<undefined>();
+  const signedIn = { ...allowance, tier: "student" as const, user: { id: 1, name: "one" } };
+  vi.mocked(loginViaTelegram).mockImplementationOnce(async () => {
+    await done.promise;
+    seedChatAuth({ ...signedIn, sessionToken: "session" });
+    return signedIn;
+  });
+  const shell = renderHook(() => useChat(), { wrapper: chatWrapper });
+  act(() => {
+    shell.result.current.toggle();
+  });
+  await waitFor(() => {
+    expect(shell.result.current.isLoginBusy).toBe(false);
+  });
+  act(() => {
+    shell.result.current.setDraft("Набрано гостем");
+  });
+  let login: Promise<void> | undefined;
+  act(() => {
+    login = shell.result.current.login();
+  });
+  shell.unmount();
+  const page = renderHook(() => useChat(), { wrapper: chatWrapper });
+  await act(async () => {
+    done.resolve(undefined);
+    await login;
+  });
+  expect(page.result.current.user?.id).toBe(1);
+  expect(page.result.current.draft).toBe("Набрано гостем");
+  act(() => {
+    seedChatAuth({ sessionToken: null, tier: "guest", user: null });
+    globalThis.dispatchEvent(new StorageEvent("storage", { key: "hse_chat_auth" }));
+  });
+  expect(page.result.current.draft).toBe("");
 });
 
 it("shows local browser verification only for a sent message that needs allowance", async () => {
@@ -212,7 +282,7 @@ it("resumes a pending question of a new chat after login, away from the account'
   expect(fetchChatRunStatus).not.toHaveBeenCalled();
 });
 
-it("does not resume an old pending question after navigation during login", async () => {
+it("sends the pending question after a login during which the reader moved to another page", async () => {
   const login = Promise.withResolvers<Awaited<ReturnType<typeof loginViaTelegram>>>();
   vi.mocked(loginViaTelegram).mockReturnValueOnce(login.promise);
   const view = renderHook(() => ({ chat: useChat(), go: useNavigate() }), {
@@ -233,10 +303,17 @@ it("does not resume an old pending question after navigation during login", asyn
   });
   await act(() => view.current.go("/algebra"));
   await act(async () => {
-    login.resolve({ ...allowance, tier: "student", user: { id: 7, name: "Student" } });
+    const account = { ...allowance, tier: "student" as const, user: { id: 7, name: "Student" } };
+    seedChatAuth({ ...account, sessionToken: "session" });
+    vi.mocked(ensureChatAllowance).mockResolvedValue(account);
+    login.resolve(account);
     await signingIn;
   });
-  expect(openChatMessageStream).toHaveBeenCalledOnce();
+  expect(openChatMessageStream).toHaveBeenCalledTimes(2);
+  expect(vi.mocked(openChatMessageStream).mock.lastCall?.[1]).toMatchObject({
+    course: "",
+    text: "pending question",
+  });
 });
 
 it.each(["allowance", "newer"])(
@@ -256,9 +333,11 @@ it.each(["allowance", "newer"])(
 
 it("shows the signed-in account while browser verification is pending and after it fails", async () => {
   const account = { id: 4, name: "Читатель" };
-  vi.mocked(loginViaTelegram).mockResolvedValueOnce({ tier: "default", user: account });
+  mockLogin({ tier: "default", user: account });
   const pending = Promise.withResolvers<typeof allowance>();
-  vi.mocked(ensureChatAllowance).mockReturnValueOnce(pending.promise);
+  vi.mocked(ensureChatAllowance)
+    .mockReturnValueOnce(pending.promise)
+    .mockResolvedValueOnce({ ...allowance, tier: "default", user: account });
   const chat = mount();
   act(() => {
     chat.current.toggle();
@@ -499,3 +578,54 @@ it("clears a tier-specific block when the same account receives a new tier", asy
   expect(chat.current.block).toBeNull();
   expect(chat.current.draft).toBe("new draft");
 });
+
+it.each([
+  { draft: "Вопрос гостя", isSiteUpdated: false },
+  { draft: "", isSiteUpdated: false },
+  { draft: "", isSiteUpdated: true },
+])(
+  "stays in the guest's new chat after a login, not in the account's earlier thread (%o)",
+  async ({ draft, isSiteUpdated }) => {
+    const account = { ...allowance, tier: "student" as const, user: { id: 1, name: "one" } };
+    seedChatAuth({ ...account, sessionToken: "session" });
+    vi.mocked(fetchChatThread).mockImplementation((id) => Promise.resolve(thread(id ?? "latest")));
+    const first = renderHook(() => useChat(), { wrapper: chatWrapper });
+    let chat = first.result;
+    await act(async () => {
+      chat.current.toggle();
+      await Promise.resolve();
+    });
+    await act(async () => {
+      chat.current.selectThread("old");
+      await Promise.resolve();
+    });
+    expect(chat.current.activeThreadId).toBe("old");
+    await act(async () => {
+      seedChatAuth({ ...allowance, sessionToken: null });
+      globalThis.dispatchEvent(new Event("hse-chat-session-expired"));
+      await Promise.resolve();
+    });
+    expect(chat.current.user).toBeNull();
+    act(() => {
+      chat.current.newChat();
+      chat.current.setDraft(draft);
+    });
+    if (isSiteUpdated) {
+      first.unmount();
+      forgetDraftsInMemory();
+      chat = mount();
+      await act(async () => {
+        chat.current.toggle();
+        await Promise.resolve();
+      });
+    }
+    mockLogin(account);
+    await act(async () => {
+      await chat.current.login();
+      await Promise.resolve();
+    });
+    expect(chat.current.user?.id).toBe(1);
+    expect(chat.current.activeThreadId).toBeNull();
+    expect(chat.current.draft).toBe(draft);
+  },
+);

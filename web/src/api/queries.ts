@@ -2,6 +2,7 @@ import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
 
 import { CurriculumSchema } from "#web/domain/curriculum.ts";
 import { FRAGMENT_HEAD } from "#web/domain/fragment-policy.ts";
+import { PudIndexSchema, PudPageSchema } from "#web/domain/pud.ts";
 import {
   CatalogSchema,
   DocMetaSchema,
@@ -34,6 +35,22 @@ export const curriculumQuery = queryOptions({
   retry: false,
   throwOnError: false,
 });
+
+/** The list of course syllabi: optional for the pages that only link to it, `/programs/` itself shows a failed load. */
+export const pudIndexQuery = queryOptions({
+  ...STATIC,
+  queryFn: async () => await fetchJson("pud/index.json", PudIndexSchema),
+  queryKey: ["pud"],
+  retry: false,
+  throwOnError: false,
+});
+
+export const pudPageQuery = (id: string) =>
+  queryOptions({
+    ...STATIC,
+    queryFn: async () => await fetchJson(`pud/${id}.json`, PudPageSchema),
+    queryKey: ["pud", id],
+  });
 
 export const labelIndexQuery = queryOptions({
   ...STATIC,
@@ -89,6 +106,7 @@ export const ticketBankQuery = (course: string, prepId: string) =>
   });
 
 export const useCatalog = () => useSuspenseQuery(catalogQuery).data;
+export const usePudPage = (id: string) => useSuspenseQuery(pudPageQuery(id)).data;
 export const useLabelIndex = () => useSuspenseQuery(labelIndexQuery).data;
 export const useMacros = () => useSuspenseQuery(macrosQuery).data;
 export const useDocMeta = (course: string, docId: string) =>

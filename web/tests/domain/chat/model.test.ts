@@ -18,6 +18,10 @@ describe("chat domain helpers", () => {
       course: "extra/vvpi",
       docId: "04_dec16_seminar",
     });
+    expect(parseDocContext("/programs/calculus")).toEqual({
+      course: "programs",
+      docId: "calculus",
+    });
     expect(parseDocContext("/legal/popatkus")).toEqual({ course: "legal", docId: "popatkus" });
     expect(parseDocContext("/legal/popatkus/extra")).toEqual({ course: "", docId: "" });
     expect(parseDocContext("/discrete")).toEqual({ course: "discrete", docId: "" });

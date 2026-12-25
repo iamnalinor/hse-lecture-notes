@@ -66,7 +66,7 @@ describe("TocSheet", () => {
     fireEvent.click(pill());
     const sheet = screen.getByRole("dialog", { hidden: true });
     expect(sheet).toHaveTextContent(/Прочитано \d+%/u);
-    expect(sheet).not.toHaveTextContent("мин осталось");
+    expect(sheet).not.toHaveTextContent("осталось");
   });
 
   it("opens the sheet on the section being read and closes it after a pick", () => {

@@ -9,7 +9,7 @@ Metadata provided by pipeline/build.py:
   notes_index  path to the shared label index used in render mode
   notes_config path to pipeline/templates/courses.json
   week_id      document filename without its extension
-  kind         notes | theory | program | prep | legal | extra
+  kind         notes | theory | prep | legal | extra
   site_url     optional base URL for cross-lecture links in PDFs
 ]]
 
@@ -143,7 +143,7 @@ end
 
 local S = {
   mode = 'render',
-  kind = 'notes',          -- notes | theory | program | prep
+  kind = 'notes',          -- notes | theory | prep
   course = nil,
   lecture = nil,
   week_id = nil,
@@ -594,7 +594,7 @@ local function render(doc)
       local t = block_type(div)
       if t then
         local number = ''
-        if is_numbered_div(div) and S.kind ~= 'program' then number = next_number(c) end
+        if is_numbered_div(div) then number = next_number(c) end
         local tag = div.attributes['tag']
         local parts = header_parts({ tag = tag, title = div.attributes['title'] })
         if tag and tag ~= '' and not TAGS[tag] then
@@ -728,9 +728,6 @@ local function set_template_meta(doc, config)
   meta['date_ru'] = pandoc.MetaString(date_ru(date))
   if S.kind == 'theory' then
     meta['header_line'] = pandoc.MetaString((config.program or '') .. ' · ' .. course_name .. ' · Теория')
-  elseif S.kind == 'program' then
-    meta['header_line'] = pandoc.MetaString((config.program or '') .. ' · ' .. course_name .. ' · План учебной дисциплины')
-    meta['is_program'] = true
   elseif S.kind == 'legal' then
     meta['course_name'] = pandoc.MetaString('Документы ВШЭ')
     local label = meta_str(meta, 'short_title') or meta_str(meta, 'title') or ''
@@ -780,28 +777,6 @@ local function set_template_meta(doc, config)
   return doc
 end
 
--- Keep the syllabus grade formula with its weights table in the PDF using \needspace.
-local function is_formula(b)
-  return b ~= nil and b.t == 'Para' and #b.content == 1 and b.content[1].t == 'Math'
-    and b.content[1].mathtype == 'DisplayMath'
-end
-
-local function keep_formula_with_table(blocks)
-  local out = pandoc.Blocks {}
-  for i, b in ipairs(blocks) do
-    local starts = (is_formula(b) and blocks[i + 1] and blocks[i + 1].t == 'Table'
-        and not (blocks[i - 1] and blocks[i - 1].t == 'Header'))
-      or (b.t == 'Header' and is_formula(blocks[i + 1]) and blocks[i + 2] and blocks[i + 2].t == 'Table')
-    if starts then
-      local at = #out + 1
-      if out[#out] and out[#out].t == 'Header' then at = #out end
-      out:insert(at, pandoc.RawBlock('latex', '\\Needspace*{20\\baselineskip}'))
-    end
-    out:insert(b)
-  end
-  return out
-end
-
 function Pandoc(doc)
   local meta = doc.meta
   S.mode = meta_str(meta, 'notes_mode') or 'render'
@@ -813,8 +788,8 @@ function Pandoc(doc)
   local out_path = meta_str(meta, 'notes_out')
   local config = read_json(meta_str(meta, 'notes_config') or 'pipeline/templates/courses.json') or {}
 
-  if S.kind == 'theory' or S.kind == 'program' or S.kind == 'legal' then
-    -- Theory references lecture labels; syllabi and legal docs have no local labels to collect.
+  if S.kind == 'theory' or S.kind == 'legal' then
+    -- Theory references lecture labels; legal docs have no local labels to collect.
     S.lecture = '0'
   else
     -- Prep documents collect local labels without a lecture number or a course index entry.
@@ -852,7 +827,6 @@ function Pandoc(doc)
   doc = render(doc)
   if FORMAT_HTML then doc = doc:walk { Inlines = glue_punctuation } end
   doc = set_template_meta(doc, config)
-  if FORMAT_LATEX and S.kind == 'program' then doc.blocks = keep_formula_with_table(doc.blocks) end
 
   if FORMAT_HTML and out_path then
     local labels = {}

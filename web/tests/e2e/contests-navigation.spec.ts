@@ -12,19 +12,15 @@ test("the contest header closes chat and restores the notes header on Back", asy
   await mockChat(page);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
-  const skipLink = page.locator('a[href="#content"]');
-  await expect(skipLink).toHaveCount(1);
   await page.getByTitle("Чат с ИИ").click();
   await expect(page.getByRole("textbox", { name: "Сообщение в чат" })).toBeVisible();
   const launch = page.locator("[data-contests-link]");
   await launch.press("Enter");
   await expect(page.locator("header[data-header-mode=contests]")).toBeVisible();
-  await expect(skipLink).toHaveCount(0);
   await expect(page.locator("html")).not.toHaveClass(/ai-open/u);
   await expect(page.locator("[data-morph-ghosts]")).toHaveCount(0);
   await page.goBack();
   await expect(launch).toBeVisible();
-  await expect(skipLink).toHaveCount(1);
 });
 
 async function mockContestHeader(
@@ -432,6 +428,20 @@ test("the login footnote opens the eJudge section of the current HSE README", as
   );
 });
 
+test("the login form says whose account to use between the title and the fields", async ({
+  page,
+}) => {
+  await mockSiteData(page);
+  await page.goto("/ejudge/login");
+  const [title, hint, login] = await Promise.all([
+    page.getByRole("heading", { name: "Вход в ejudge" }).boundingBox(),
+    page.getByText("Используй свои данные от contest.solutions").boundingBox(),
+    page.getByLabel("Логин").boundingBox(),
+  ]);
+  expect(hint?.y).toBeGreaterThan(title?.y ?? Infinity);
+  expect(hint?.y).toBeLessThan(login?.y ?? 0);
+});
+
 test("the site mark leaves eJudge before the optional study plan arrives", async ({ page }) => {
   await mockSiteData(page);
   const plan = Promise.withResolvers<boolean>();
@@ -492,17 +502,18 @@ if (env["FRONTEND_UPDATE_FIXTURE"] === "1") {
       await expect(diagnostic).toContainText(
         /["«]native\.json["»] — запрос файла завершился с HTTP 404/u,
       );
-      await expect(page.getByRole("button", { name: "Перезагрузить" })).toBeVisible();
+      await expect(page.getByText("Часть страницы не загрузилась")).toBeVisible();
+      await expect(update).toBeVisible();
 
       expect((await page.request.post("/__fixture/deploy-b")).status()).toBe(204);
       await page.evaluate(async () => {
         const registration = await globalThis.navigator.serviceWorker.ready;
         await registration.update();
       });
-      await expect(update).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByText("Мы кое-что поменяли")).toBeVisible({ timeout: 15_000 });
       await run.click();
       await expect(diagnostic).toContainText("HTTP 404");
-      await expect(page.getByRole("button", { name: "Перезагрузить" })).toHaveCount(0);
+      await expect(update).toHaveCount(1);
       await expect(diagnostic).not.toContainText("test response");
       await diagnostic.locator("summary").click();
       await diagnostic.getByRole("button", { name: "Скопировать диагностику" }).click();

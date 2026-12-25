@@ -53,12 +53,16 @@ for (const width of WIDTHS) {
   });
 }
 
-test("the home page omits the counters and the separate eJudge card", async ({ page }) => {
+test("the home page omits the counters and links to the sections under the courses", async ({
+  page,
+}) => {
   await mockSiteData(page);
   await page.goto("/");
   await expect(page.locator("#courses")).toBeVisible();
   await expect(page.locator("main section").first().locator("dl")).toHaveCount(0);
-  await expect(page.locator('#courses a[href*="/ejudge"]')).toHaveCount(0);
+  for (const path of ["/legal/", "/ejudge/", "/programs/"]) {
+    await expect(page.locator(`#courses a[href="${path}"]`)).toBeVisible();
+  }
 });
 
 test("the header search at 390 px shows the start of a long query", async ({ page }) => {

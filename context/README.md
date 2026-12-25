@@ -17,10 +17,10 @@
 | Синхронизация конспектов: перевести прогнозы прошедших лекций в конспекты по лекции | `prompts/normalize.md` → `workflow.md` |
 | Добавить лекцию в план, поменять дату | `workflow.md` §1 и §10 |
 | Обновить теорию курса | `prompts/theory.md` → `markup.md` §10 |
-| Подготовка к КР, коллоквиуму, экзамену, квизу | `debt.md` (что не доделано) → `prompts/prep.md` → `markup.md` §11 → `courses/<course>.md` (контрольные, «Что следует из ПУД») → `content/program/<course>.md` |
+| Подготовка к КР, коллоквиуму, экзамену, квизу | `debt.md` (что не доделано) → `prompts/prep.md` → `markup.md` §11 → `courses/<course>.md` (контрольные, «Что следует из ПУД») → `content/pud/<course>.yaml` |
 | Отревьюить подготовку | `prompts/facts.md` → `prompts/prep-review.md` → `prompts/prep.md` |
 | Читлист к КР | `prompts/cheatsheet.md` → `courses/<course>.md` → `content/prep/<course>/krN.md` |
-| Страница «План учебной дисциплины» | `prompts/program.md` → `markup.md` §12 |
+| ПУД, «План учебной дисциплины» (`content/pud/<id>.yaml` → `/programs/<id>/`) | `prompts/pud.md` |
 | Отревьюить любую другую страницу | `prompts/facts.md` → промпт этой страницы → `style/writing-ru.md` |
 | Работать над сайтом и ревьюить его | `web/README.md` → `site.md` → `style/design.md` |
 | Работать с разделом ejudge, интеграцией Better Judge и реле | [ejudge.md](ejudge.md) |
@@ -61,10 +61,11 @@
 
 | Файл | Что внутри |
 | --- | --- |
-| `prompts/theory.md`, `prompts/prep.md`, `prompts/prep-review.md`, `prompts/cheatsheet.md`, `prompts/program.md` | теория курса, подготовка к КР и коллоквиуму, её ревью, читлист, ПУД |
+| `prompts/theory.md`, `prompts/prep.md`, `prompts/prep-review.md`, `prompts/cheatsheet.md`, `prompts/pud.md` | теория курса, подготовка к КР и коллоквиуму, её ревью, читлист, ПУД |
 | `site.md` | требования к сайту и формат данных сборки |
 | [frontend-integrity.md](frontend-integrity.md) | аттестация выпуска, проверка GitHub Pages, DNS и TLS, расписание и локальные тесты |
 | `../content/chat-suggestions/README.md` | стартовые вопросы чата в YAML и их проверка |
+| `../pipeline/schemas/` | JSON Schema для YAML и JSON с данными, настройками приложения и тестовыми примерами. В `registry.py` указаны пути к данным и причины исключений. Связи между полями и файлами проверяют загрузчики |
 
 ## Инструменты (из корня репозитория)
 
@@ -72,6 +73,8 @@
 ./pipeline/setup.sh                       # TinyTeX + пакеты + uv sync
 export PATH="$HOME/.TinyTeX/bin/x86_64-linux:$PATH"
 ./pipeline/fetch-sources.sh               # публичные источники → sources/
+uv run pipeline/check_data.py [файлы]     # проверка YAML и JSON по реестру схем
+uv run yamllint --strict $(git ls-files '*.yaml' '*.yml')  # стиль YAML
 uv run pipeline/lint.py [файлы]           # проверка схемы и запретов
 uv run pipeline/build.py [--only glob]    # PDF + HTML + индекс в build/
 uv run pipeline/render_pages.py <pdf>     # страницы PDF → PNG для просмотра

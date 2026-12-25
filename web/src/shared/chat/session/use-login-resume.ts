@@ -6,6 +6,8 @@ import type { SendArgs, UnsentQuestion } from "../stream/types.ts";
 import type { useChatAuthState } from "./use-state.ts";
 import type { useThreadState } from "./use-thread-state.ts";
 
+import { repeatArgs } from "../stream/helpers.ts";
+
 type Options = {
   readonly pending: null | UnsentQuestion;
   readonly ready: boolean;
@@ -36,13 +38,7 @@ export const useLoginResume = ({
     if (quote !== null || draft.trim() !== "" || activeThreadId !== pending.threadId) {
       return;
     }
-    void send({
-      activeThreadId: pending.threadId,
-      docContext: pending.page,
-      keepDraft: true,
-      text: pending.contentTex,
-      quote: pending.quote,
-    });
+    void send(repeatArgs(pending));
   }, [activeThreadId, clear, draft, pending, quote, ready, send]);
 };
 

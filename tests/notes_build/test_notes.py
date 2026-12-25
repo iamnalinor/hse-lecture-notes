@@ -282,7 +282,7 @@ def test_shallow_pdf_keeps_the_callers_epoch(dated_demo: Path, monkeypatch: pyte
 def test_pdf_builds(dated_demo: Path):
     res = build(dated_demo, "--no-html", "--strict")
     assert res.returncode == 0, res.stderr + res.stdout
-    for name in ("01_sep03_matrices", "02_sep09_gauss", "theory", "program", "kr1"):
+    for name in ("01_sep03_matrices", "02_sep09_gauss", "theory", "kr1"):
         assert (dated_demo / "build" / "pdf" / "algebra" / f"{name}.pdf").stat().st_size > 10_000
     assert (dated_demo / "build" / "pdf" / "algebra" / "kr1-cheatsheet-1side.pdf").stat().st_size > 1_000
     for pdf in (dated_demo / "build" / "pdf" / "algebra").glob("*.pdf"):

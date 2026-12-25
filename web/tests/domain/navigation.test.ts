@@ -26,7 +26,7 @@ describe("documentBackLabel", () => {
       "Алгебра, лекция 3",
     );
     expect(documentBackLabel("/calculus/kr2", "/calculus/theory")).toBe("Матан, КР 2");
-    expect(documentBackLabel("/discrete/theory", "/algebra/program")).toBe("Дискра, теория");
+    expect(documentBackLabel("/discrete/theory", "/algebra/theory")).toBe("Дискра, теория");
   });
 
   it("stays silent for lists and the home page", () => {

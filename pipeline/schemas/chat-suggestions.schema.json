@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Starter questions of the site chat: content/chat-suggestions/<page>.yaml",
+  "description": "home.yaml has only questions; <course>.yaml and legal.yaml have course and optional docs. Which key a file needs and whether a page in docs exists is checked by web/scripts/chat-suggestions.ts.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "questions": { "$ref": "#/$defs/questions" },
+    "course": { "$ref": "#/$defs/questions" },
+    "docs": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z0-9_]+$" },
+      "additionalProperties": { "$ref": "#/$defs/questions" }
+    }
+  },
+  "$defs": {
+    "questions": {
+      "description": "The site shows three random questions, so a pool has at least three, all different.",
+      "type": "array",
+      "minItems": 3,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 110,
+        "pattern": "^\\S(.*\\S)?$"
+      }
+    }
+  }
+}

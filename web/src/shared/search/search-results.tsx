@@ -9,6 +9,7 @@ import { findCourse } from "#web/domain/courses.ts";
 import { findLegalDoc, LEGAL_CRUMB, LEGAL_SCOPE } from "#web/domain/legal.ts";
 import { extraDocLabel } from "#web/domain/paths.ts";
 import { isPrepId, prepGoal, prepTopicName } from "#web/domain/preps.ts";
+import { PUD_SCOPE } from "#web/domain/pud.ts";
 import { hitPath, type SearchHit, type SnippetPart } from "#web/domain/search.ts";
 import { TexMath } from "#web/shared/reader/tex-math.tsx";
 import { TexText } from "#web/shared/reader/tex-text.tsx";
@@ -57,6 +58,9 @@ const placeOf = (hit: SearchHit, catalog: Catalog | undefined): string => {
   if (hit.course === LEGAL_SCOPE) {
     const title = findLegalDoc(catalog?.legal, hit.doc)?.shortTitle ?? hit.doc;
     return `${LEGAL_CRUMB} ·\u{A0}${title}`;
+  }
+  if (hit.course === PUD_SCOPE) {
+    return `ПУД ·\u{A0}${hit.courseName ?? hit.doc}`;
   }
   const course = hit.courseName ?? findCourse(hit.course)?.short ?? hit.course;
   return `${course} ·\u{A0}${docLabel(hit, catalog)}`;

@@ -1,6 +1,8 @@
 import re
 from html.parser import HTMLParser
 
+from notes_build import pud_text
+
 BLOCK_TAGS = {"p", "div", "li", "section", "br", "td", "th", "tr", "figcaption", "summary", "blockquote"}
 SEARCH_SKIP = {"nb-answers", "nb-solution"}
 VOID_TAGS = {"br", "img", "hr", "input"}
@@ -149,3 +151,20 @@ def legal_search_entries(
     ]
     entries.extend(search_entries("legal", slug, 0, fragment))
     return entries
+
+
+def syllabus_search_entries(page: dict) -> list[dict]:
+    """One entry per section of a syllabus page, found by the short names of the course as well."""
+    return [
+        {
+            "course": pud_text.SCOPE,
+            "doc": page["id"],
+            "lecture": 0,
+            "anchor": section.anchor,
+            "heading": page["title"] if section.anchor == "about" else section.heading,
+            "text": squash([" ".join([pud_text.keywords(page), page["title"]])]),
+            "excerpt": pud_text.plain(section.text),
+            "course_name": page["title"],
+        }
+        for section in pud_text.sections(page)
+    ]

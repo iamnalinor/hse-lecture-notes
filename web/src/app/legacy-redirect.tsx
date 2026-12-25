@@ -1,8 +1,9 @@
 import { useEffect } from "react";
-import { useParams } from "react-router";
+import { Navigate, useParams } from "react-router";
 
 import { notFound, useCourse } from "#web/api/use-course.ts";
 import { resolveLecture } from "#web/domain/lectures.ts";
+import { paths } from "#web/domain/paths.ts";
 import { pdfUrl } from "#web/shared/ui/pdf-link.tsx";
 
 const LECTURE_PDF = /^(?<course>[a-z]+)_(?<doc>\d{2}_[a-z0-9_]+)\.pdf$/u;
@@ -25,4 +26,10 @@ export const LegacyPdfRedirect = () => {
     }
   }, [info.id, target]);
   return target === undefined ? notFound() : null;
+};
+
+/** The syllabus of a course used to be its document, `/<course>/program/`. */
+export const LegacyProgramRedirect = () => {
+  const { hasSyllabus, info } = useCourse(useParams()["course"]);
+  return hasSyllabus ? <Navigate replace to={paths.pud(info.id)} /> : notFound();
 };

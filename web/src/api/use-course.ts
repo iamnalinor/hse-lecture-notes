@@ -5,7 +5,7 @@ import { type CourseInfo, findCourse } from "#web/domain/courses.ts";
 import { useCatalog } from "./queries.ts";
 
 export type CourseData = {
-  readonly hasProgram: boolean;
+  readonly hasSyllabus: boolean;
   readonly info: CourseInfo;
   readonly lectures: readonly LectureEntry[];
   readonly preps: readonly PrepEntry[];
@@ -24,7 +24,7 @@ export const useCourse = (id: string | undefined): CourseData => {
   return info === undefined
     ? notFound()
     : {
-        hasProgram: catalog.programs.includes(info.id),
+        hasSyllabus: catalog.programs.includes(info.id),
         info,
         // The build lists only courses that already have a lecture.
         lectures: catalog.lectures[info.id] ?? [],

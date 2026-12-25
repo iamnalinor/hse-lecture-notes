@@ -77,6 +77,10 @@ export const SLOGANS: readonly Slogan[] = [
     ["Наконец-то\n", false],
     ["красивый ejudge", true],
   ],
+  [
+    ["Формула оценки ", false],
+    ["за три клика", true],
+  ],
 ];
 
 export type Word = {

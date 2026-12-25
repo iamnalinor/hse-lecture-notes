@@ -274,6 +274,52 @@ html.ai-open .ai-panel {
 .ai-sk-text .ai-sk-line:last-child {
   width: 58%;
 }
+/* The boxes of `.ai-empty` (`chat.css`), which arrives with the chat code. */
+.ai-sk-new {
+  padding-top: 8px;
+}
+.ai-sk-title {
+  width: 56%;
+  height: 20px;
+  margin: 3px 0 11px;
+}
+.ai-sk-hint {
+  margin: 4px 0 28px;
+}
+.ai-sk-sugg {
+  border-top: 1px solid var(--rule);
+}
+.ai-sk-sugg > div {
+  display: grid;
+  gap: 10px;
+  align-content: center;
+  box-sizing: border-box;
+  height: 69px;
+  padding: 0 4px;
+  border-bottom: 1px solid var(--rule);
+}
+.ai-sk-sugg .ai-sk-line {
+  width: 86%;
+}
+.ai-sk-sugg .ai-sk-line:last-child {
+  width: 48%;
+}
+.ai-sk-label {
+  width: 70%;
+  height: 12px;
+  margin: 35px 0 9px;
+}
+.ai-sk-field {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+}
+.ai-sk-field .ai-sk-line {
+  width: 60%;
+}
 .ai-sk-composer {
   height: 50px;
   background: var(--card);

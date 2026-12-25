@@ -764,7 +764,11 @@ for (const [isExposed, readable] of [
     // Until the wait is over, another attempt would only run Turnstile to be refused again.
     await input.fill("Еще вопрос");
     await input.press("Enter");
-    await expect(page.getByText(RATE_LIMIT_TEXT)).toHaveCount(2);
+    // The first question gives way to the second but stays in the chat, ready to be repeated.
+    const first = page.locator(".ai-user").filter({ hasText: "Объясни правило" });
+    await expect(first.getByRole("button", { name: "Повторить" })).toBeVisible();
+    await expect(page.locator(".ai-user").filter({ hasText: "Еще вопрос" })).toBeVisible();
+    await expect(page.getByText(RATE_LIMIT_TEXT)).toHaveCount(1);
     expect(counter.checks).toBe(probes + 1);
     expect(await turnstileRenders(page)).toBe(renders);
     expect(mock.sent).toHaveLength(0);
@@ -992,4 +996,44 @@ test("«Ничего не нашлось» offers the chat: a new thread with th
   await expect(input).toHaveValue("несуществующий термин");
   await expect(page.locator(".ai-user")).toHaveCount(0);
   expect(mock.sent).toHaveLength(0);
+});
+
+test("a draft stays in the open chat on every page and after a reload", async ({ page }) => {
+  await mockTwoLectures(page);
+  await page.goto("/algebra/01_test");
+  await page.getByTitle("Чат с ИИ").click();
+  const input = page.getByRole("textbox", { name: "Сообщение в чат" });
+  await input.fill("Недописанный вопрос");
+  for (const name of ["Алгебра", "Конспекты ПИ ФКН 2026/27"]) {
+    await page.getByRole("link", { name }).first().click();
+    await expect(input).toHaveValue("Недописанный вопрос");
+  }
+  await page.reload();
+  await expect(page.locator("[data-page]")).toBeVisible();
+  // The browser's own reload is a new visit: the panel is closed, but nothing typed is lost.
+  await expect(page.getByTitle("Чат с ИИ")).toHaveAttribute("aria-expanded", "false");
+  await page.getByTitle("Чат с ИИ").click();
+  await expect(input).toHaveValue("Недописанный вопрос");
+});
+
+test("a new version of the site brings back the open panel, its conversation and the draft", async ({
+  page,
+}) => {
+  await mockChat(page);
+  await page.goto("/");
+  await expect(page.locator("[data-page]")).toBeVisible();
+  const input = await openSavedChat(page);
+  await expect(page.getByText(userQuestion)).toBeVisible();
+  await input.fill("Недописанный вопрос");
+  // What `reloadSite` leaves before it loads the new version; the switch of the worker has its own tests.
+  await page.evaluate(() => {
+    globalThis.sessionStorage.setItem("hse_site_reload", "true");
+  });
+  await page.reload();
+  await expect(input).toBeVisible();
+  await expect(page.getByText(userQuestion)).toBeVisible();
+  await expect(input).toHaveValue("Недописанный вопрос");
+  await page.reload();
+  await expect(page.locator("[data-page]")).toBeVisible();
+  await expect(page.getByTitle("Чат с ИИ")).toHaveAttribute("aria-expanded", "false");
 });

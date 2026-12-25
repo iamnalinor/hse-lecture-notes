@@ -12,13 +12,14 @@ import {
   searchPreparationPages,
   searchProblemsByTheory,
   searchVectors,
+  sectionLimit,
 } from "./search-retrieval";
 
 export const SEARCH_MATERIALS_TOOL: CodexFunctionTool = {
   type: "function",
   name: "search_materials",
   description:
-    "Гибридный поиск (FTS5 + семантика) по определениям, теоремам, леммам, задачам, примерам, разделам конспектов и официальным документам ВШЭ (course='legal'). Для квизов и других проверочных работ также ищет страницы подготовки по каталогу. Возвращает подходящие блоки: ref (адрес /курс/документ#метка — это и ссылка для ответа, и id для read_block), тип, заголовок, фрагмент и метку chronology. Разделов конспектов в выдаче не больше двух.",
+    "Гибридный поиск (FTS5 + семантика) по определениям, теоремам, леммам, задачам, примерам, разделам конспектов и официальным документам ВШЭ (course='legal') и ПУДам, планам учебных дисциплин (course='programs'). Для квизов и других проверочных работ также ищет страницы подготовки по каталогу. Возвращает подходящие блоки: ref (адрес /курс/документ#метка — это и ссылка для ответа, и id для read_block), тип, заголовок, фрагмент и метку chronology. Разделов конспектов в выдаче не больше двух.",
   parameters: {
     type: "object",
     properties: {
@@ -29,7 +30,7 @@ export const SEARCH_MATERIALS_TOOL: CodexFunctionTool = {
       course: {
         type: "string",
         description:
-          "Алгебра — algebra, матанализ (матан) — calculus, дискретная математика — discrete, алгоритмы — aiya, C++ — cpp, официальные документы ВШЭ — legal, конспект вне курсов — extra/<курс> (например, extra/vvpi), all — все материалы.",
+          "Алгебра — algebra, матанализ (матан) — calculus, дискретная математика — discrete, алгоритмы — aiya, C++ — cpp, официальные документы ВШЭ — legal, ПУДы всех курсов (формула оценки, сроки и веса работ, преподаватели) — programs, конспект вне курсов — extra/<курс> (например, extra/vvpi), all — все материалы.",
       },
       doc_kind: {
         type: "string",
@@ -157,7 +158,7 @@ export async function runSearchMaterials(
   const ftsRows = await searchFts(ctx, query, scope);
   const vecRows = await searchVectors(ctx, query, scope, ftsRows);
   const byTheory = await searchProblemsByTheory(ctx, query, scope, ftsRows);
-  const rows = [...fuseRankings(ftsRows, vecRows), ...byTheory.rows];
+  const rows = [...fuseRankings(ftsRows, vecRows, sectionLimit(scope)), ...byTheory.rows];
   const merged = rows.map((row) => formatSearchItem(ctx, row));
 
   ctx.signal?.throwIfAborted();

@@ -1,0 +1,47 @@
+# yaml-language-server: $schema=../../pipeline/schemas/pud.schema.json
+id: nis-ios
+title: Введение в iOS-разработку на SwiftUI
+card: https://www.hse.ru/ba/se/courses/1163596064.html
+status: по выбору
+modules: [1, 3]
+credits: 3
+group: nis
+volume: "114 часов: 48 — семинары, 66 — самостоятельная работа"
+summary: >-
+  Нативная разработка под iOS: язык Swift, фреймворк SwiftUI и Xcode, а также сеть, карты, виджеты,
+  SpriteKit, SceneKit и ARKit.
+teachers:
+  - { name: Александров Дмитрий Владимирович, url: "https://www.hse.ru/org/persons/134073109", photo: "https://www.hse.ru/org/persons/cimage/134073109" }
+  - { name: Прозорский Михаил Алексеевич, url: "https://www.hse.ru/org/persons/901011666", photo: "https://www.hse.ru/org/persons/cimage/901011666" }
+
+grading:
+  - modules: [1, 3]
+    wrap: false
+    rounding: floor
+    elements:
+      - { name: Активность, custom: true, weight: 0.3, when: { modules: [1, 3] } }
+      - { name: ДЗ, weight: 0.7, when: { modules: [1, 3] } }
+
+rules:
+  - title: Активность
+    items:
+      - Практические работы в компьютерном классе, участие в хакатонах со Swift и публикация своего приложения на Swift в App Store за время курса.
+      - Оценивается, насколько приложение корректно реализует задание.
+  - title: ДЗ
+    items:
+      - Домашние задания и итоговый проект, индивидуальный или командный.
+      - Оцениваются детальность проработки, реализация нужных функций и сдача в срок.
+
+sections:
+  - title: Введение в iOS-разработку. IDE Xcode и структура проекта. Знакомство с языком программирования Swift
+  - title: Создание UI-интерфейсов с использованием SwiftUI. Архитектура и жизненный цикл iOS-приложения
+  - title: Проектирование многооконных пользовательских интерфейсов. Работа с различными интерфейсными элементами. Навигация по экранам
+  - title: Использование анимации, Canvas в SwiftUI на примерах
+  - title: Основы персистентности в iOS-разработке
+  - title: Архитектурный стиль REST API. Основы разработки бэкенда на Swift и Vapor
+  - title: Основы сетевого взаимодействия. Создание iOS-клиента для взаимодействия с сервером
+  - title: Определение геолокации пользователя и работа с картами на примерах
+  - title: Создание виджетов iOS-приложения
+  - title: Основы использования движка SpriteKit
+  - title: Знакомство с фреймворком SceneKit
+  - title: Погружение в среду разработки ARKit

@@ -91,18 +91,18 @@ describe("seo", () => {
   });
 
   it("serves document pictures from the preview while keeping production canonical URLs", () => {
-    const program: SitePage = {
+    const theory: SitePage = {
       ...lecture,
-      cover: { note: "Алгебра", title: "План учебной дисциплины" },
-      name: "План учебной дисциплины: алгебра",
-      route: "algebra/program",
+      cover: { note: "Алгебра", title: "Теория" },
+      name: "Алгебра: теория",
+      route: "algebra/theory",
     };
-    const tags = headTags(program, "https://hse-preview.nalinor.dev/pr-1/");
+    const tags = headTags(theory, "https://hse-preview.nalinor.dev/pr-1/");
     expect(tags).toContain(
-      '<meta property="og:image" content="https://hse-preview.nalinor.dev/pr-1/og/algebra/program.png" />',
+      '<meta property="og:image" content="https://hse-preview.nalinor.dev/pr-1/og/algebra/theory.png" />',
     );
     expect(tags).toContain(
-      '<link rel="canonical" href="https://hse.nalinor.dev/algebra/program/" />',
+      '<link rel="canonical" href="https://hse.nalinor.dev/algebra/theory/" />',
     );
   });
 

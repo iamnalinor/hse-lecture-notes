@@ -1,7 +1,8 @@
 import { type ReactNode, Suspense, useLayoutEffect, useState } from "react";
 import { Outlet, ScrollRestoration, useLocation, useNavigation } from "react-router";
 
-import { isContestsPath, isDocumentPath, paths } from "#web/domain/paths.ts";
+import { isContestsPath, paths } from "#web/domain/paths.ts";
+import { skeletonKind } from "#web/domain/skeleton-kind.ts";
 import { CaptchaHost } from "#web/shared/captcha/captcha-host.tsx";
 import { BackBar } from "#web/shared/layout/back-bar.tsx";
 import { SiteFooter } from "#web/shared/layout/site-footer.tsx";
@@ -9,17 +10,18 @@ import { TopBar } from "#web/shared/layout/top-bar.tsx";
 import { UpdateBanner } from "#web/shared/offline/update-banner.tsx";
 import { useUpdateOnNavigation } from "#web/shared/offline/update-on-navigation.ts";
 import { usePageHead } from "#web/shared/ui/canonical-url.ts";
-import { DocSkeleton, PageSkeleton } from "#web/shared/ui/page-skeleton.tsx";
+import { PageSkeleton } from "#web/shared/ui/page-skeleton.tsx";
 
 import { ContestLoading } from "./contest-loading.tsx";
 import { LazyChat } from "./lazy-chat.tsx";
 import { SCROLL_POSITIONS_KEY } from "./scroll-restoration.ts";
 
 const Skeleton = ({ pathname }: { readonly pathname: string }) => {
-  if (isContestsPath(pathname)) {
-    return <ContestLoading pathname={pathname} />;
-  }
-  return isDocumentPath(pathname) ? <DocSkeleton /> : <PageSkeleton isHome={pathname === "/"} />;
+  return isContestsPath(pathname) ? (
+    <ContestLoading pathname={pathname} />
+  ) : (
+    <PageSkeleton kind={skeletonKind(pathname)} />
+  );
 };
 
 /** Painted if the entry route (its code and data) is not ready within `MAX_WAIT_MS` (`mount.ts`): the header works meanwhile. */
@@ -35,14 +37,15 @@ export const ShellFallback = () => {
           <Skeleton pathname={pathname} />
         </ContentFrame>
       ) : (
-        <main className="min-h-dvh flex-1">
+        <main className="min-h-dvh flex-1" data-reader="">
           <Skeleton pathname={pathname} />
         </main>
       )}
       {!isContests && <SiteFooter />}
       <CaptchaHost />
       {/* The header's chat button works meanwhile, so its panel must be here too. When the page mounts, this
-    panel unmounts: drafts survive (module store), but an open panel or a running answer does not (context/debt.md). */}
+    panel unmounts: drafts, the open panel and its thread survive (module stores); sending a question the server has
+    not acknowledged yet stops, and it waits in the chat for a repeat (context/debt.md). */}
       <LazyChat />
     </div>
   );
@@ -107,21 +110,6 @@ export const AppShell = () => {
 
   return (
     <div className="flex min-h-screen flex-col bg-paper text-ink">
-      {!isContests && (
-        <a
-          className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-md focus:bg-card focus:px-3 focus:py-2 focus:text-ink"
-          href="#content"
-          onClick={(event) => {
-            // A plain `#content` would be taken by the router as a path change.
-            event.preventDefault();
-            const content = document.querySelector<HTMLElement>("#content");
-            content?.focus();
-            content?.scrollIntoView();
-          }}
-        >
-          К содержимому
-        </a>
-      )}
       <TopBar>
         <UpdateBanner />
       </TopBar>

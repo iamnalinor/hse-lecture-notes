@@ -1,17 +1,30 @@
+import type { ReactNode } from "react";
+
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { useNavigate } from "react-router";
+import { MemoryRouter, useNavigate } from "react-router";
 import { expect, it, vi } from "vitest";
 
-import { ensureChatAllowance, fetchChatThread, loginViaTelegram } from "#web/api/chat/client.ts";
+import { ensureChatAllowance, fetchChatThread } from "#web/api/chat/client.ts";
 import { readStoredAuth } from "#web/api/chat/storage.ts";
 import { openChatMessageStream } from "#web/api/chat/stream.ts";
-import { useChat } from "#web/shared/chat/session/context.tsx";
-import { makeAssistantMsg, makeUserMsg } from "#web/shared/chat/stream/helpers.ts";
+import { postChatLaunch } from "#web/shared/chat/launch-store.ts";
+import { ChatProvider, useChat } from "#web/shared/chat/session/context.tsx";
+import { forgetDraftsInMemory } from "#web/shared/chat/session/draft-storage.ts";
+import { forgetShownThreads } from "#web/shared/chat/session/shown-threads.ts";
+import { makeAssistantMsg, makeUserMsg, requestIdOf } from "#web/shared/chat/stream/helpers.ts";
 
 import { seedChatAuth } from "../../../../support/chat-auth.ts";
 
-const { allowance, cachedAccess, chatWrapper, lastThread, mount, refuseLatestSend, thread } =
-  await vi.hoisted(async () => await import("../../../../support/chat-session.tsx"));
+const {
+  allowance,
+  cachedAccess,
+  chatWrapper,
+  lastThread,
+  mockLogin,
+  mount,
+  refuseLatestSend,
+  thread,
+} = await vi.hoisted(async () => await import("../../../../support/chat-session.tsx"));
 
 it("keeps the draft when the loading shell's chat is replaced by the page's", () => {
   const wrapper = chatWrapper;
@@ -26,7 +39,7 @@ it("keeps the draft when the loading shell's chat is replaced by the page's", ()
 });
 
 it("keeps the guest draft on login and clears it when switching between accounts", async () => {
-  vi.mocked(loginViaTelegram).mockResolvedValueOnce({
+  mockLogin({
     ...allowance,
     tier: "student",
     user: { id: 1, name: "one" },
@@ -71,7 +84,7 @@ it.each(["", "Новый черновик"])(
     );
     expect(chat.current.draft).toBe(newDraft === "" ? "Исходный вопрос" : newDraft);
     expect(chat.current.isStreaming).toBe(false);
-    expect(chat.current.messages.at(-1)?.errorMessage).toBe("Контекст слишком большой");
+    expect(chat.current.draftError).toBe("Контекст слишком большой");
   },
 );
 
@@ -348,6 +361,199 @@ it("keeps the issued limit until the next allowance and preserves a rejected dra
   });
 });
 
+const mountOnLecture = () =>
+  renderHook(() => ({ chat: useChat(), go: useNavigate() }), {
+    wrapper: ({ children }: { readonly children: ReactNode }) => (
+      <MemoryRouter initialEntries={["/algebra/a"]}>
+        <ChatProvider>{children}</ChatProvider>
+      </MemoryRouter>
+    ),
+  }).result;
+
+it("keeps the draft and its quote on every page and sends the quote with the page it is from", async () => {
+  const view = mountOnLecture();
+  const quote = { blockId: "def-1", label: "Определение", tex: "Фрагмент" };
+  act(() => {
+    view.current.chat.toggle();
+    view.current.chat.openWithQuote(quote);
+    view.current.chat.setDraft("Почему так?");
+  });
+  await act(() => view.current.go("/calculus/b"));
+  expect(view.current.chat).toMatchObject({ draft: "Почему так?", isOpen: true, quote });
+  await act(() => view.current.go("/"));
+  expect(view.current.chat.draft).toBe("Почему так?");
+  await act(() => view.current.chat.send());
+  expect(vi.mocked(openChatMessageStream).mock.lastCall?.[1]).toMatchObject({
+    course: "algebra",
+    docId: "a",
+    quote,
+    text: "Почему так?",
+  });
+  expect(view.current.chat).toMatchObject({ draft: "", quote: null });
+});
+
+it("sends a question without a quote with the page the reader is on", async () => {
+  const view = mountOnLecture();
+  act(() => {
+    view.current.chat.setDraft("О чем лекция?");
+  });
+  await act(() => view.current.go("/calculus/b"));
+  await act(() => view.current.chat.send());
+  expect(vi.mocked(openChatMessageStream).mock.lastCall?.[1]).toMatchObject({
+    course: "calculus",
+    docId: "b",
+  });
+});
+
+it.each([
+  { chat: "the same chat", docId: "a", isNew: false },
+  { chat: "a new chat", docId: "b", isNew: true },
+])("asks from an opened source about $docId in $chat", async ({ docId, isNew }) => {
+  const view = mountOnLecture();
+  act(() => {
+    view.current.chat.toggle();
+  });
+  // The panel closes from the handler of the page it navigated away from.
+  const { closeForSource } = view.current.chat;
+  await act(() => view.current.go("/algebra/b"));
+  // The hook reads the address bar, which the memory router leaves alone.
+  globalThis.history.replaceState(null, "", "/algebra/b");
+  act(() => {
+    closeForSource();
+  });
+  act(() => {
+    view.current.chat.toggle();
+  });
+  if (isNew) {
+    act(() => {
+      view.current.chat.newChat();
+    });
+  }
+  await act(() => view.current.chat.send("Уточнение"));
+  globalThis.history.replaceState(null, "", "/");
+  expect(vi.mocked(openChatMessageStream).mock.lastCall?.[1]).toMatchObject({ docId });
+});
+
+it("adds a selection from the closed panel and a search query to what is already typed", () => {
+  const view = mountOnLecture();
+  const quote = { label: "Лекция", tex: "Фрагмент" };
+  act(() => {
+    view.current.chat.setDraft("Набрал и закрыл");
+  });
+  act(() => {
+    view.current.chat.openWithQuote(quote);
+  });
+  expect(view.current.chat).toMatchObject({ draft: "Набрал и закрыл", quote });
+  act(() => {
+    postChatLaunch("определитель");
+  });
+  expect(view.current.chat).toMatchObject({ draft: "Набрал и закрыл\nопределитель", quote });
+});
+
+it("sets a question about one quote aside when the closed panel gets another", async () => {
+  const chat = mount();
+  const first = { label: "Лекция", tex: "Первый фрагмент" };
+  const second = { label: "Лекция", tex: "Второй фрагмент" };
+  act(() => {
+    chat.current.openWithQuote({ label: "Лекция", tex: "Без вопроса" });
+  });
+  act(() => {
+    chat.current.close();
+  });
+  act(() => {
+    chat.current.openWithQuote(first);
+  });
+  expect(chat.current.messages).toHaveLength(0);
+  act(() => {
+    chat.current.setDraft("Вопрос о первом");
+  });
+  for (const quote of [first, second]) {
+    act(() => {
+      chat.current.close();
+    });
+    act(() => {
+      chat.current.openWithQuote(quote);
+    });
+    expect(chat.current.quote).toEqual(quote);
+    expect(chat.current.draft).toBe(quote === first ? "Вопрос о первом" : "");
+  }
+  const [aside] = chat.current.messages;
+  expect(aside).toMatchObject({ contentTex: "Вопрос о первом", quote: first });
+  await act(() => chat.current.retryMessage(aside?.id ?? ""));
+  expect(chat.current).toMatchObject({ draft: "Вопрос о первом", quote: first });
+  expect(openChatMessageStream).not.toHaveBeenCalled();
+});
+
+it("sets a question aside when another page has the same phrase", async () => {
+  const view = mountOnLecture();
+  const quote = { label: "Лекция", sectionId: "контекст", tex: "точки разрыва" };
+  act(() => {
+    view.current.chat.openWithQuote(quote);
+  });
+  act(() => {
+    view.current.chat.setDraft("Вопрос о лекции a");
+  });
+  act(() => {
+    view.current.chat.close();
+  });
+  await act(() => view.current.go("/algebra/b"));
+  act(() => {
+    view.current.chat.openWithQuote(quote);
+  });
+  expect(view.current.chat).toMatchObject({ draft: "", quote });
+  const [aside] = view.current.chat.messages;
+  await act(() => view.current.chat.retryMessage(aside?.id ?? ""));
+  await act(() => view.current.chat.send());
+  expect(vi.mocked(openChatMessageStream).mock.lastCall?.[1]).toMatchObject({
+    docId: "a",
+    quote,
+    text: "Вопрос о лекции a",
+  });
+});
+
+it("repeats a question under its id when the server may have accepted it already", async () => {
+  const chat = mount();
+  await act(() => chat.current.send("Вопрос"));
+  act(() => {
+    chat.current.newChat();
+  });
+  await act(() => chat.current.retryMessage(chat.current.messages[0]?.id ?? ""));
+  act(() => {
+    vi.mocked(openChatMessageStream).mock.lastCall?.[2].onError({
+      code: "client_request_conflict",
+      message: "Вопрос уже отправлен.",
+    });
+  });
+  expect(chat.current.draft).toBe("");
+  expect(chat.current.messages.at(-1)?.errorMessage).toBe("Вопрос уже отправлен.");
+  await act(() => chat.current.retryMessage(chat.current.messages.at(-1)?.id ?? ""));
+  const ids = vi.mocked(openChatMessageStream).mock.calls.map(([, sent]) => sent.clientRequestId);
+  expect(ids).toHaveLength(3);
+  expect(new Set(ids).size).toBe(1);
+});
+
+it.each([
+  { code: "invalid_context", messageId: undefined, isKept: false },
+  { code: "invalid_context", messageId: "answer", isKept: true },
+  { code: "thread_not_found", messageId: undefined, isKept: true },
+])("returns the question when a repeat cannot succeed: %o", async ({ code, messageId, isKept }) => {
+  const chat = mount();
+  const quote = { label: "Цитата", tex: "Фрагмент", ...(messageId !== undefined && { messageId }) };
+  act(() => {
+    chat.current.openWithQuote(quote);
+  });
+  await act(() => chat.current.send("Вопрос"));
+  act(() => {
+    vi.mocked(openChatMessageStream).mock.lastCall?.[2].onError({ code, message: "Не найдено." });
+  });
+  expect(chat.current).toMatchObject({
+    draft: "Вопрос",
+    draftError: "Не найдено.",
+    messages: [],
+    quote: isKept ? quote : null,
+  });
+});
+
 it.each([false, true])(
   "attaches a source quote to its own page with the panel open=%s",
   async (isOpen) => {
@@ -488,3 +694,113 @@ it.each([
     expect(chat.current.draftError !== null).toBe(text === "Исчез");
   },
 );
+
+it("keeps a question when the tab is loaded again before the server confirmed it", async () => {
+  vi.mocked(ensureChatAllowance).mockReturnValueOnce(Promise.withResolvers<never>().promise);
+  const first = renderHook(() => useChat(), { wrapper: chatWrapper });
+  await act(async () => {
+    void first.result.current.send("Вопрос до ответа сервера");
+    await Promise.resolve();
+  });
+  expect(first.result.current.draft).toBe("");
+  expect(first.result.current.messages).toHaveLength(2);
+  first.unmount();
+  forgetDraftsInMemory();
+
+  const chat = mount();
+  const [question] = chat.current.messages;
+  expect(question?.contentTex).toBe("Вопрос до ответа сервера");
+  await act(() => chat.current.retryMessage(question?.id ?? ""));
+  expect(vi.mocked(openChatMessageStream).mock.lastCall?.[1]).toMatchObject({
+    clientRequestId: requestIdOf(question),
+    text: "Вопрос до ответа сервера",
+  });
+});
+
+it("keeps a refused question when the reader sends another one", async () => {
+  const chat = mount();
+  await act(() => chat.current.send("Первый"));
+  refuseLatestSend({ code: "auth_required" });
+  act(() => {
+    chat.current.clearBlock();
+  });
+  await act(() => chat.current.send("Второй"));
+  expect(vi.mocked(openChatMessageStream).mock.lastCall?.[1].text).toBe("Второй");
+  refuseLatestSend({ code: "auth_required" });
+  expect(chat.current.messages.map((message) => message.contentTex)).toEqual(["Первый", "Второй"]);
+});
+
+it("keeps a question on its way when the reader has typed another and opens a new chat", async () => {
+  vi.mocked(ensureChatAllowance).mockReturnValueOnce(Promise.withResolvers<never>().promise);
+  const chat = mount();
+  await act(async () => {
+    void chat.current.send("Первый");
+    await Promise.resolve();
+  });
+  act(() => {
+    chat.current.setDraft("Второй");
+  });
+  act(() => {
+    chat.current.newChat();
+  });
+  expect(chat.current.draft).toBe("Второй");
+  expect(chat.current.messages.map((message) => message.contentTex)).toEqual(["Первый"]);
+});
+
+it("offers to edit a question refused for good while the reader typed the next one", async () => {
+  const chat = mount();
+  await act(() => chat.current.send("Слишком длинный"));
+  act(() => {
+    chat.current.setDraft("Следующий");
+  });
+  act(() => {
+    vi.mocked(openChatMessageStream).mock.lastCall?.[2].onError({
+      code: "question_too_long",
+      message: "Вопрос слишком длинный.",
+    });
+  });
+  expect(chat.current.draft).toBe("Следующий");
+  expect(chat.current.draftError).toBe("Вопрос слишком длинный.");
+  expect(chat.current.messages).toHaveLength(1);
+  const [refused] = chat.current.messages;
+  expect(refused).toMatchObject({
+    contentTex: "Слишком длинный",
+    unsent: { kind: "to-edit" },
+  });
+  await act(() => chat.current.retryMessage(refused?.id ?? ""));
+  expect(openChatMessageStream).toHaveBeenCalledOnce();
+  expect(chat.current.draft).toBe("Слишком длинный");
+  expect(chat.current.messages.map((message) => message.contentTex)).toEqual(["Следующий"]);
+});
+
+it("drops an unconfirmed question once the account's last thread holds it, also when a new chat opens", async () => {
+  seedChatAuth({ browserToken: "browser" });
+  const first = renderHook(() => useChat(), { wrapper: chatWrapper });
+  await act(async () => {
+    first.result.current.toggle();
+    await Promise.resolve();
+  });
+  await act(() => first.result.current.send("Уже отвечен"));
+  act(() => {
+    first.result.current.close();
+  });
+  const id = vi.mocked(openChatMessageStream).mock.lastCall?.[1].clientRequestId ?? "";
+  first.unmount();
+  forgetDraftsInMemory();
+  forgetShownThreads();
+
+  const page = { course: "", docId: "" };
+  const question = { ...makeUserMsg("Уже отвечен", null, page), clientRequestId: id };
+  const answer = { ...makeAssistantMsg(page), status: "done" as const };
+  vi.mocked(fetchChatThread).mockResolvedValue(thread("answered", [question, answer]));
+  const chat = mount();
+  expect(chat.current.messages).toHaveLength(1);
+  await act(async () => {
+    chat.current.toggle();
+    await Promise.resolve();
+  });
+  await waitFor(() => {
+    expect(chat.current.messages).toHaveLength(0);
+  });
+  expect(chat.current.activeThreadId).toBeNull();
+});

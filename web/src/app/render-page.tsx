@@ -11,6 +11,7 @@ import { appRoutes } from "#web/app/router.tsx";
 import { paths } from "#web/domain/paths.ts";
 import { ContestEntrySkeleton } from "#web/features/contests/entry-loading.tsx";
 import { ChatShellFrame } from "#web/shared/chat/shell/chat-shell-frame.tsx";
+import { NewChatSkeleton } from "#web/shared/chat/shell/chat-skeleton.tsx";
 import { TopBar } from "#web/shared/layout/top-bar.tsx";
 import { Popover } from "#web/shared/search/search-parts.tsx";
 import { SearchSkeleton } from "#web/shared/search/search-skeleton.tsx";
@@ -19,7 +20,9 @@ export const entryTemplates = renderToStaticMarkup(
   <>
     {isChatConfigured() && (
       <template id="entry-chat">
-        <ChatShellFrame />
+        <ChatShellFrame>
+          <NewChatSkeleton />
+        </ChatShellFrame>
       </template>
     )}
     <template id="entry-search">

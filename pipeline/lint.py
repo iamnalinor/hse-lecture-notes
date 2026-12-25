@@ -15,13 +15,13 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build import build_index
-from notes_build import curriculum, ticket_bank
+from notes_build import curriculum, pud, ticket_bank
 from notes_build.common import CONFIG, CONTENT, BuildError, BuildPaths, Doc, discover, discover_extra
 from notes_build.legal import lint_legal
 from notes_lint.common import Report
 from notes_lint.notes import lint_notes
 from notes_lint.prep import lint_prep
-from notes_lint.reference import lint_program, lint_theory
+from notes_lint.reference import lint_theory
 
 
 def extra_config(cfg: dict[str, Any], doc: Doc) -> dict[str, Any]:
@@ -65,8 +65,6 @@ def main() -> int:
             lint_notes(d.path, d.rel, cfg, labels, rep)
         elif d.kind == "prep":
             lint_prep(d.path, d.rel, cfg, labels, rep, src=paths.src)
-        elif d.kind == "program":
-            lint_program(d.path, d.rel, cfg, labels, rep)
         else:
             lint_theory(d.path, d.rel, labels, rep)
 
@@ -77,11 +75,18 @@ def main() -> int:
                 rep.err(p.relative_to(paths.src).as_posix(), f"ticket bank without page {page.name}")
 
     plan = paths.src / curriculum.FILE
-    if not wanted and plan.exists():
+    if plan.exists() and (not wanted or plan.resolve() in wanted):
         try:
             curriculum.export(plan)
         except curriculum.CurriculumError as e:
             rep.err(curriculum.FILE.as_posix(), str(e))
+
+    for path in sorted((paths.src / pud.DIR).glob("*.yaml")):
+        if not wanted or path.resolve() in wanted:
+            try:
+                pud.load(path)
+            except pud.PudError as e:
+                rep.err(f"{pud.DIR.as_posix()}/{path.name}", str(e))
 
     lint_legal(paths.src, rep, wanted or None)
 

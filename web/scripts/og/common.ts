@@ -42,7 +42,7 @@ export const commonCovers = (output: URL): { card: Card; output: URL }[] => {
   return [...cards].map(([id, card]) => ({ card, output: new URL(ogImagePath(id), output) }));
 };
 
-/** Covers of individual document pages (lectures, theory, program, preps). */
+/** Covers of individual document pages (lectures, theory, syllabi, preps). */
 export const documentCovers = (
   pages: readonly SitePage[],
   output: URL,

@@ -112,11 +112,9 @@ const UserMessageView = ({
       <div className="ai-bubble">
         <InlineTeX text={message.contentTex} />
       </div>
-      {message.status === "error" && (
+      {message.unsent !== undefined && (
         <div className="ai-unsent" role="status">
-          {typeof message.pendingRequestId === "string"
-            ? "Отправка не подтверждена"
-            : "Не отправлено"}
+          {message.unsent.kind === "unconfirmed" ? "Отправка не подтверждена" : "Не отправлено"}
           {canRetry && (
             <button
               className="ai-unsent-retry"
@@ -125,13 +123,13 @@ const UserMessageView = ({
               }}
               type="button"
             >
-              {message.errorMessage === null ? (
+              {message.unsent.kind === "to-edit" ? (
+                "Редактировать"
+              ) : (
                 <span className="inline-flex items-center gap-1">
                   <RotateCwIcon />
                   Повторить
                 </span>
-              ) : (
-                "Редактировать"
               )}
             </button>
           )}

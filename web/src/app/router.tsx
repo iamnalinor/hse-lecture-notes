@@ -18,6 +18,8 @@ import {
   fragmentQuery,
   labelIndexQuery,
   macrosQuery,
+  pudIndexQuery,
+  pudPageQuery,
   useCatalog,
 } from "#web/api/queries.ts";
 import { findCourse } from "#web/domain/courses.ts";
@@ -28,7 +30,7 @@ import { PREP_IDS } from "#web/domain/preps.ts";
 import { contestScreens, preloadContestScreens } from "#web/features/contests/routes.ts";
 
 import { AppShell, ShellFallback } from "./app-shell.tsx";
-import { LegacyPdfRedirect } from "./legacy-redirect.tsx";
+import { LegacyPdfRedirect, LegacyProgramRedirect } from "./legacy-redirect.tsx";
 import { RouteError } from "./route-error.tsx";
 
 type Page = () => Promise<{ readonly Component: React.ComponentType }>;
@@ -41,7 +43,8 @@ const PAGES = {
   legal: async () => await import("#web/features/legal/page.tsx"),
   legalDoc: async () => await import("#web/features/legal/doc-page.tsx"),
   prep: async () => await import("#web/features/prep/page.tsx"),
-  program: async () => await import("#web/features/program/page.tsx"),
+  pud: async () => await import("#web/features/pud/page.tsx"),
+  pudList: async () => await import("#web/features/pud/list-page.tsx"),
   theory: async () => await import("#web/features/theory/page.tsx"),
 } satisfies Record<string, Page>;
 
@@ -129,7 +132,7 @@ const pageData = (queryClient: QueryClient) => {
     /** The study plan knows the dates of the modules the lectures are grouped by. */
     course: async () =>
       await settle(queryClient.query(labelIndexQuery), queryClient.query(curriculumQuery)),
-    /** Course-wide documents: `theory`, `program` and the preps, named by the last path segment. */
+    /** Course-wide documents: `theory` and the preps, named by the last path segment. */
     courseDoc: async ({ params, request }: LoaderFunctionArgs) => {
       const course = courseId(params);
       const docId = new URL(request.url).pathname.split("/").findLast((part) => part !== "");
@@ -147,7 +150,22 @@ const pageData = (queryClient: QueryClient) => {
       const current = import.meta.env.SSR
         ? ""
         : location.pathname.slice(import.meta.env.BASE_URL.length - 1);
-      return isContestsPath(current) ? null : await settle(queryClient.query(curriculumQuery));
+      return isContestsPath(current)
+        ? null
+        : await settle(queryClient.query(curriculumQuery), queryClient.query(pudIndexQuery));
+    },
+    pudList: async () =>
+      await settle(queryClient.query(pudIndexQuery), queryClient.query(curriculumQuery)),
+    pud: async ({ params }: LoaderFunctionArgs) => {
+      const id = params["pudId"];
+      return id === undefined
+        ? null
+        : await settle(
+            queryClient.query(pudIndexQuery),
+            queryClient.query(pudPageQuery(id)),
+            // The dates of the modules choose the semester to open.
+            queryClient.query(curriculumQuery),
+          );
     },
     legalDoc: async ({ params }: LoaderFunctionArgs) => {
       const slug = params["docId"];
@@ -197,11 +215,13 @@ export const appRoutes = (queryClient: QueryClient): RouteObject[] => {
         { index: true, lazy: async () => await PAGES.home(), loader: data.home },
         contestsRoute(),
         page("legal", PAGES.legal),
+        page("programs", PAGES.pudList, data.pudList),
+        page("programs/:pudId", PAGES.pud, data.pud),
         page("legal/:docId", PAGES.legalDoc, data.legalDoc),
         page(`${EXTRA_SCOPE}/:course/:docId`, PAGES.extra, data.extra),
         page(":course", PAGES.course, data.course),
         page(":course/theory", PAGES.theory, data.courseDoc),
-        page(":course/program", PAGES.program, data.courseDoc),
+        { Component: LegacyProgramRedirect, path: ":course/program" },
         { Component: LegacyPdfRedirect, path: "pdf/:file" },
         ...PREP_IDS.map((id) => page(`:course/${id}`, PAGES.prep, data.courseDoc)),
         page(":course/:weekId", PAGES.lecture, data.lecture),

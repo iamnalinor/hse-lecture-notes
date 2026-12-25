@@ -10,10 +10,12 @@ export const streamSetters = (
 ): StreamStateSetters => {
   return {
     rememberInterrupted: composer.rememberInterrupted,
-    updateUnconfirmed: composer.updateUnconfirmed,
-    restoreRejectedDraft: composer.restoreRejectedDraft,
-    rejectQuote: composer.rejectQuote,
-    setUnsent: composer.setUnsent,
+    startTurn: composer.startTurn,
+    fileQuestion: composer.fileQuestion,
+    dropQuestion: composer.dropQuestion,
+    postponeQuestion: composer.postponeQuestion,
+    rejectQuestion: composer.rejectQuestion,
+    returnToComposer: composer.returnToComposer,
     setPollRunId: thr.setPollRunId,
     setActiveThreadId: (id) => {
       if (id !== null) {
@@ -28,7 +30,7 @@ export const streamSetters = (
     setDraft: composer.setDraft,
     setIsStreaming: thr.setIsStreaming,
     setMessages: thr.setMessages,
-    setQuote: composer.setQuote,
+    clearQuote: composer.clearQuote,
     setThreads: thr.setThreads,
     setTier: auth.setTier,
     setUser: auth.setUser,

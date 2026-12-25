@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Abbreviations in legal document titles",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["pattern", "replacement"],
+  "properties": {
+    "pattern": {
+      "description": "Case-insensitive regular expression shared by Python and the site.",
+      "type": "string",
+      "minLength": 1,
+      "format": "regex"
+    },
+    "replacement": {"type": "string", "pattern": "\\S"}
+  }
+}

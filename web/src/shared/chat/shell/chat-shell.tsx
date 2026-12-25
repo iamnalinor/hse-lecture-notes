@@ -1,15 +1,20 @@
 import { type JSX, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { useLocation } from "react-router";
+
+import { canQuotePage, parseDocContext } from "#web/domain/chat/model.ts";
 
 import type { ChatLoadFailure } from "./load-failure.ts";
 
 import { setChatOpen } from "../open-state.ts";
 import { focusHeaderChatButton, useMobileFocus } from "../panel/use-mobile-focus.ts";
 import { loadChatRuntime } from "../runtime-loader.ts";
+import { hasShownThread } from "../session/shown-threads.ts";
 import { restoreStoredChatWidth } from "../stored-width.ts";
 import { useRootOpenClassSync } from "../use-root-open-class.ts";
 import { ChatLoadError } from "./chat-load-error.tsx";
 import { ChatShellFrame } from "./chat-shell-frame.tsx";
+import { ChatMessagesSkeleton, NewChatSkeleton } from "./chat-skeleton.tsx";
 
 const isPhone = (): boolean => globalThis.matchMedia("(max-width: 720px)").matches;
 
@@ -18,6 +23,16 @@ const close = (): void => {
   if (!isPhone()) {
     focusHeaderChatButton();
   }
+};
+
+/** What the panel is about to show: a thread that comes back after an update of the site, or a new chat. */
+const ShellSkeleton = () => {
+  const { pathname } = useLocation();
+  return hasShownThread() ? (
+    <ChatMessagesSkeleton />
+  ) : (
+    <NewChatSkeleton hasHint={canQuotePage(parseDocContext(pathname))} />
+  );
 };
 
 /**
@@ -46,8 +61,10 @@ export const ChatShell = ({
     };
   }, []);
   return createPortal(
-    <ChatShellFrame onClose={close} panelRef={setPanel}>
-      {failure === null ? undefined : (
+    <ChatShellFrame isBusy={failure === null} onClose={close} panelRef={setPanel}>
+      {failure === null ? (
+        <ShellSkeleton />
+      ) : (
         <ChatLoadError
           failure={failure}
           onRetry={() => {

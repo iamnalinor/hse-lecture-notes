@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Synced legal documents by manifest slug",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["documents"],
+  "properties": {
+    "documents": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "patternProperties": {"^[a-z][a-z0-9_]*$": {"$ref": "#/$defs/record"}}
+    }
+  },
+  "$defs": {
+    "record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "url",
+        "official_title",
+        "download_url",
+        "docx_sha256",
+        "generator_sha256",
+        "markdown_sha256",
+        "included_appendices_sha256",
+        "adopted_date",
+        "effective_date",
+        "last_amendment_date",
+        "status",
+        "scope_note",
+        "amendments",
+        "external_appendices"
+      ],
+      "properties": {
+        "url": {"type": "string", "pattern": "^https://www\\.hse\\.ru/docs/[0-9]+\\.html$"},
+        "official_title": {"type": "string", "pattern": "\\S"},
+        "download_url": {"$ref": "#/$defs/download"},
+        "docx_sha256": {"$ref": "#/$defs/sha256"},
+        "generator_sha256": {
+          "description": "Digest of conversion inputs used to detect stale Markdown.",
+          "$ref": "#/$defs/sha256"
+        },
+        "markdown_sha256": {"$ref": "#/$defs/sha256"},
+        "included_appendices_sha256": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 0,
+          "patternProperties": {"^[1-9][0-9]*$": {"$ref": "#/$defs/sha256"}}
+        },
+        "adopted_date": {"$ref": "#/$defs/date"},
+        "effective_date": {"$ref": "#/$defs/date"},
+        "last_amendment_date": {"$ref": "#/$defs/date"},
+        "status": {"enum": ["active", "expired"]},
+        "scope_note": {"type": "string"},
+        "amendments": {
+          "type": "array",
+          "minItems": 0,
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/amendment"}
+        },
+        "external_appendices": {
+          "type": "array",
+          "minItems": 0,
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/appendix"}
+        }
+      }
+    },
+    "date": {
+      "description": "ISO date or null when unavailable on the source page.",
+      "type": ["string", "null"],
+      "format": "date"
+    },
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "download": {"type": "string", "pattern": "^https://www\\.hse\\.ru/data/.+"},
+    "amendment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["date", "number", "title", "url"],
+      "properties": {
+        "date": {"type": ["string", "null"], "format": "date"},
+        "number": {"type": ["string", "null"], "pattern": "\\S"},
+        "title": {"type": "string", "pattern": "\\S"},
+        "url": {"$ref": "#/$defs/download"}
+      }
+    },
+    "appendix": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["number", "title", "url", "size"],
+      "properties": {
+        "number": {"type": ["integer", "null"], "minimum": 1},
+        "title": {"type": "string", "pattern": "\\S"},
+        "url": {"$ref": "#/$defs/download"},
+        "size": {
+          "description": "File type and size as displayed on the document page.",
+          "type": "string"
+        }
+      }
+    }
+  }
+}

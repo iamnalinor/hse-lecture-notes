@@ -6,11 +6,11 @@ import type { SendArgs, StreamStateSetters } from "./types.ts";
 import {
   applyMetaMessageIds,
   isUnconfirmedPlaceholder,
-  makeUserMsg,
+  makeQuestion,
   patchLastAssistant,
   rejectOptimisticTurn,
   resetRetryAssistant,
-  rollbackOptimisticTurn,
+  withdrawTurn,
 } from "./helpers.ts";
 
 const guardStreamCallbacks = (
@@ -43,28 +43,59 @@ type CallbackDeps = {
   readonly setters: StreamStateSetters;
 };
 
-const restoreInvalidQuote = (
+/**
+The same request would be refused again: the reader has to change the question or take it elsewhere. A refusal
+that a reload or waiting lifts (`invalid_frame`, a quota) is not here, nor is `client_request_conflict`: the
+server may have the question already, and only a repeat under the same id cannot ask it twice.
+*/
+const FINAL_REFUSALS: ReadonlySet<string> = new Set([
+  "context_too_large",
+  "invalid_context",
+  "invalid_quote",
+  "payload_too_large",
+  "question_too_long",
+  "thread_not_found",
+]);
+
+type Refusal = { readonly code: string; readonly message: string };
+
+/** A quote of a page the server no longer has is as stale as one no longer on its page. */
+const isStaleQuote = (code: string, quote: SendArgs["quote"]): boolean =>
+  code === "invalid_quote" || (code === "invalid_context" && quote?.messageId === undefined);
+
+/** The question goes back to its own thread for an edit, with the reason; a stale quote does not. */
+const returnRefused = (
   { setters, args, clientRequestId }: CallbackDeps,
-  message: string,
+  { code, message }: Refusal,
 ): void => {
-  setters.updateUnconfirmed(clientRequestId);
-  setters.rejectQuote({
-    ...makeUserMsg(args.text, null, args.docContext),
+  const quote = isStaleQuote(code, args.quote) ? null : args.quote;
+  setters.rejectQuestion(clientRequestId, {
+    quote,
     threadId: args.activeThreadId,
-    status: "error",
-    errorMessage: message,
+    reason: message,
   });
 };
 
-const rejectInvalidQuote = (deps: CallbackDeps, message: string): void => {
-  const { args, setters } = deps;
+/** The thread is gone, and the reader is already elsewhere: its question can only go to a new chat. */
+const forNewChat = (args: SendArgs): SendArgs => ({
+  ...args,
+  activeThreadId: null,
+  quote: args.quote?.messageId === undefined ? args.quote : null,
+});
+
+const rejectTurn = (deps: CallbackDeps, refusal: Refusal): void => {
+  const { args, clientRequestId, setters } = deps;
   if (isUnconfirmedPlaceholder(args.retryMessage)) {
     setters.setIsStreaming(false);
     setters.setMessages((prev) => prev.slice(0, -2));
   } else {
-    rollbackOptimisticTurn(setters, args, { restoreDraft: false });
+    withdrawTurn(setters, args);
+    if (args.retryMessage !== undefined) {
+      // The question of an answer from the history has not been filed here: only a filed one can return.
+      setters.fileQuestion(makeQuestion(args, { kind: "unconfirmed", requestId: clientRequestId }));
+    }
   }
-  restoreInvalidQuote(deps, message);
+  returnRefused(deps, refusal);
 };
 
 const failTurn = (
@@ -73,18 +104,12 @@ const failTurn = (
   error: Parameters<ChatStreamCallbacks["onError"]>[0],
 ): void => {
   const { setters, args } = deps;
-  if (
-    runId === null &&
-    ["context_too_large", "question_too_long", "payload_too_large"].includes(error.code)
-  ) {
-    setters.restoreRejectedDraft(args.text, args.quote);
-  }
-  if (runId === null && error.code === "invalid_quote") {
-    rejectInvalidQuote(deps, error.message);
+  if (runId === null && FINAL_REFUSALS.has(error.code)) {
+    rejectTurn(deps, error);
     return;
   }
   if (runId === null && args.retryMessage !== undefined) {
-    rollbackOptimisticTurn(setters, args);
+    withdrawTurn(setters, args);
     setters.setMessages((prev) =>
       patchLastAssistant(prev, (msg) => ({ ...msg, errorMessage: error.message })),
     );
@@ -98,12 +123,7 @@ const failTurn = (
 
 const markUnconfirmed = ({ setters, args, clientRequestId }: CallbackDeps): void => {
   if (typeof args.retryMessage?.runId !== "string") {
-    setters.updateUnconfirmed(clientRequestId, {
-      ...makeUserMsg(args.text, args.quote, args.docContext),
-      status: "error",
-      pendingRequestId: clientRequestId,
-      threadId: args.activeThreadId,
-    });
+    setters.fileQuestion(makeQuestion(args, { kind: "unconfirmed", requestId: clientRequestId }));
   }
   setters.setIsStreaming(false);
   setters.setMessages((prev) =>
@@ -182,7 +202,7 @@ const createStreamCallbacks = (deps: CallbackDeps): ChatStreamCallbacks => {
       if (payload.block !== undefined && payload.block !== null) {
         setters.setBlock(payload.block);
         if (runId === null) {
-          rejectOptimisticTurn(setters, args);
+          rejectOptimisticTurn(setters, args, { requestId: deps.clientRequestId });
           return;
         }
       }
@@ -191,7 +211,7 @@ const createStreamCallbacks = (deps: CallbackDeps): ChatStreamCallbacks => {
     onMeta: (payload) => {
       const isFirstMeta = runId === null;
       runId = payload.runId;
-      setters.updateUnconfirmed(deps.clientRequestId);
+      setters.dropQuestion(deps.clientRequestId);
       setters.setActiveThreadId(payload.threadId);
       if (payload.replayed !== true) {
         setters.setDegraded(payload.degraded);
@@ -233,11 +253,12 @@ export const buildStreamCallbacks = (
   onDetachedRejection: (error) => {
     if (
       !isOwner() ||
-      error.code !== "invalid_quote" ||
+      !FINAL_REFUSALS.has(error.code) ||
       typeof deps.args.retryMessage?.runId === "string"
     ) {
       return;
     }
-    restoreInvalidQuote(deps, error.message);
+    const args = error.code === "thread_not_found" ? forNewChat(deps.args) : deps.args;
+    returnRefused({ ...deps, args }, error);
   },
 });

@@ -8,7 +8,7 @@ export const TEXT_LINK =
 
 /** What the notes of the course were written from: one block for the whole course, not per note. */
 export const CourseSources = ({ course }: { readonly course: CourseId }) => (
-  <section aria-labelledby="sources" className="border-t border-rule py-9 pb-20">
+  <section aria-labelledby="sources" className="pt-3 pb-20">
     <h2 className="mb-3 text-title3 font-semibold" id="sources">
       Источники
     </h2>

@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HSE legal documents synced from hse.ru: content/legal/manifest.yaml",
+  "description": "Unique slugs, reserved route segments and references to groups are checked by pipeline/notes_build/legal.py.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["groups", "documents"],
+  "properties": {
+    "groups": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "title"],
+        "properties": {
+          "id": { "$ref": "#/$defs/slug" },
+          "title": { "$ref": "#/$defs/text" }
+        }
+      }
+    },
+    "documents": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["slug", "group", "short_title", "url"],
+        "properties": {
+          "slug": { "$ref": "#/$defs/slug" },
+          "group": { "$ref": "#/$defs/slug" },
+          "short_title": { "$ref": "#/$defs/text" },
+          "summary": { "$ref": "#/$defs/text" },
+          "url": { "type": "string", "pattern": "^https://www\\.hse\\.ru/docs/[0-9]+\\.html$" },
+          "include_appendices": {
+            "description": "Appendix numbers on the hse.ru page that are converted into the document.",
+            "type": "array",
+            "uniqueItems": true,
+            "items": { "type": "integer", "minimum": 1 }
+          },
+          "aliases": {
+            "description": "Search terms for the chat.",
+            "type": "array",
+            "uniqueItems": true,
+            "items": { "$ref": "#/$defs/text" }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "slug": { "description": "Lowercase snake_case.", "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+    "text": { "type": "string", "pattern": "\\S" }
+  }
+}

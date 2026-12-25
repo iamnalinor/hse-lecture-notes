@@ -1,0 +1,28 @@
+/* The link tiles under the courses on the home page: a hue per `data-tone`, a glow in the corner, a drawing. */
+[data-tone="legal"] {
+  --tile: #2f8fd8;
+}
+[data-tone="pud"] {
+  --tile: #93b01c;
+}
+[data-tone="judge"] {
+  --tile: #e07b1a;
+}
+[data-tone] {
+  background-image: radial-gradient(
+    110% 150% at 100% 0%,
+    color-mix(in oklab, var(--tile) 26%, transparent),
+    transparent 68%
+  );
+}
+[data-scene] {
+  color: color-mix(in oklab, var(--tile) 85%, var(--ink));
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-scene] [data-lift] {
+    transition: translate 0.35s var(--ease-out);
+  }
+  .group:hover [data-scene] [data-lift] {
+    translate: 0 -5px;
+  }
+}

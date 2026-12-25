@@ -17,7 +17,7 @@ import { readStoredAuth } from "#web/api/chat/storage.ts";
 import { openChatMessageStream } from "#web/api/chat/stream.ts";
 import { CaptchaHost } from "#web/shared/captcha/captcha-host.tsx";
 import { ChatProvider, useChat } from "#web/shared/chat/session/context.tsx";
-import { forgetShownThreads } from "#web/shared/chat/session/use-thread-state.ts";
+import { forgetShownThreads } from "#web/shared/chat/session/shown-threads.ts";
 import { makeAssistantMsg, makeUserMsg } from "#web/shared/chat/stream/helpers.ts";
 
 import { seedChatAuth } from "./chat-auth.ts";

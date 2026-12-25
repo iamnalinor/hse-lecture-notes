@@ -1,9 +1,10 @@
 """Lecture notes → documents, blocks and cross-references for the chat search index.
 
-Covers the four doc_kind categories:
+Covers these doc_kind categories:
   notes/<course>/*.md  -> 'lecture'      theory/<course>.md  -> 'theory'
-  prep/<course>/*.md   -> 'prep'         program/<course>.md -> 'program'
+  prep/<course>/*.md   -> 'prep'         legal/<slug>.md     -> 'legal' of the course `legal`
   extra/<course>/*.md  -> 'lecture' of the course `extra/<course>`, the path of its page
+  pud/<id>.yaml        -> 'program' of the course `programs`: the Markdown made of the syllabus, word search only
 """
 
 import dataclasses
@@ -18,6 +19,9 @@ from typing import Any
 
 import pypandoc
 import yaml
+
+from notes_build import pud, pud_text
+from notes_build.legal import load_legal_manifest
 
 from .stemmer import tokenize_and_stem
 
@@ -164,13 +168,12 @@ _SOURCE_LAYOUT: list[tuple[str, str, str, Callable[[Path], tuple[str, str]]]] = 
     ("notes", "*/*.md", "lecture", lambda p: (p.parent.name, p.stem)),
     ("theory", "*.md", "theory", lambda p: (p.stem, "theory")),
     ("prep", "*/*.md", "prep", lambda p: (p.parent.name, p.stem)),
-    ("program", "*.md", "program", lambda p: (p.stem, "program")),
     ("extra", "*/*.md", "lecture", lambda p: (f"extra/{p.parent.name}", p.stem)),
 ]
 
 
 def discover_source_files(root: Path, only_course: str | None = None) -> list[tuple[Path, str, str, str]]:
-    """(path, doc_kind, course, doc_id) for every document under notes/, theory/, prep/, program/ and extra/."""
+    """(path, doc_kind, course, doc_id) for every document under notes/, theory/, prep/ and extra/."""
     files = []
     for folder, pattern, doc_kind, course_and_id in _SOURCE_LAYOUT:
         for path in sorted((root / folder).glob(pattern)):
@@ -420,10 +423,7 @@ def _clean_legal_text(text: str) -> str:
 
 
 def _discover_legal_files(root: Path) -> list[tuple[Path, dict[str, Any], int]]:
-    manifest_path = root / "legal" / "manifest.yaml"
-    if not manifest_path.exists():
-        return []
-    manifest = yaml.safe_load(manifest_path.read_text(encoding="utf-8")) or {}
+    manifest = load_legal_manifest(root)
     found: list[tuple[Path, dict[str, Any], int]] = []
     for order_idx, entry in enumerate(manifest.get("documents", []), start=1):
         slug = str(entry["slug"])
@@ -565,6 +565,54 @@ def parse_legal_document(
     return doc, blocks
 
 
+def syllabus_document(page: dict[str, Any], order_index: int) -> tuple[IndexedDocument, list[IndexedBlock]]:
+    """A syllabus with a block per section of its page, `/programs/<id>/#<anchor>`.
+
+    Its words (the course, «формула», «КР-1») are exact, so word search finds it and it takes no vectors.
+    """
+    course, doc_id, title = pud_text.SCOPE, page["id"], page["title"]
+    sections = pud_text.sections(page)
+    blocks = []
+    for order, section in enumerate(sections, start=1):
+        block_id = f"{course}:{doc_id}#{section.anchor}"
+        block_title = f"{title}: {section.heading.lower()}"
+        blocks.append(
+            IndexedBlock(
+                id=block_id,
+                course=course,
+                doc_kind="program",
+                doc_id=doc_id,
+                doc_order=order_index,
+                block_order=order,
+                block_kind="section",
+                anchor_id=section.anchor,
+                section_id=section.anchor,
+                title=block_title,
+                statement_tex=section.text,
+                proof_tex="",
+                lemmas=_lemmas(block_title, pud_text.keywords(page), section.text),
+                content_hash=_content_hash(block_id, block_title, section.text),
+                vectorize_candidate=False,
+                vectorize_eligible=False,
+            )
+        )
+    outline = [{"id": s.anchor, "title": s.heading, "level": 1} for s in sections]
+    full_title, body = pud_text.full_title(page), pud_text.body(page)
+    doc = IndexedDocument(
+        id=f"{course}:program:{doc_id}",
+        course=course,
+        doc_kind="program",
+        doc_id=doc_id,
+        order_index=order_index,
+        title=full_title,
+        date=None,
+        outline=outline,
+        body_tex=body,
+        content_hash=sha256_hex(json.dumps([full_title, None, order_index, outline, body])),
+    )
+    return doc, blocks
+
+
 def collect_corpus(
     root: Path,
     only_course: str | None = None,
@@ -587,11 +635,14 @@ def collect_corpus(
             all_blocks.append(block)
         pending_refs.extend((course, doc_id, source_ids[src], dst) for src, dst in refs)
 
-    for path, entry, order_index in _discover_legal_files(root):
-        doc, blocks = parse_legal_document(path, entry, order_index)
+    standalone = [
+        *(parse_legal_document(*found) for found in _discover_legal_files(root)),
+        *(syllabus_document(page, order) for order, page in enumerate(pud.load_all(root), start=1)),
+    ]
+    for doc, blocks in standalone:
         docs.append(doc)
         for block in blocks:
-            canonical = "block:" + sha256_hex(json.dumps(["legal", doc.doc_id, block.id]))
+            canonical = "block:" + sha256_hex(json.dumps([doc.course, doc.doc_id, block.id]))
             block.id = canonical
             all_blocks.append(block)
 

@@ -255,7 +255,14 @@ export const saveDegraded = (degraded: ChatDegraded): void => {
   );
 };
 
-/** Subscribes to cross-tab `localStorage` changes so tabs stay synchronized on tokens/auth. */
+const LOGIN_EVENT = "hse-chat-login";
+
+/** `storage` events reach only other tabs: this tells every chat of this one, whichever started the login. */
+export const announceLogin = (): void => {
+  globalThis.window.dispatchEvent(new Event(LOGIN_EVENT));
+};
+
+/** Subscribes to changes of the stored account made by other tabs, by a login or by an expired session. */
 export const subscribeAuthStorage = (onChange: () => void): (() => void) => {
   const watched = new Set([KEY_AUTH, KEY_BROWSER, KEY_SESSION, KEY_USER, KEY_TIER]);
   const listener = (event: StorageEvent): void => {
@@ -264,9 +271,11 @@ export const subscribeAuthStorage = (onChange: () => void): (() => void) => {
     }
   };
   globalThis.window.addEventListener("storage", listener);
+  globalThis.window.addEventListener(LOGIN_EVENT, onChange);
   globalThis.window.addEventListener("hse-chat-session-expired", onChange);
   return () => {
     globalThis.window.removeEventListener("storage", listener);
+    globalThis.window.removeEventListener(LOGIN_EVENT, onChange);
     globalThis.window.removeEventListener("hse-chat-session-expired", onChange);
   };
 };

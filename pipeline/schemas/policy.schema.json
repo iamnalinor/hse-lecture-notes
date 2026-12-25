@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Default chat service policy",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "rateLimitPerMinute",
+    "maxQuestionChars",
+    "maxQuoteChars",
+    "maxBodyBytes",
+    "maxHistoryChars",
+    "maxToolRounds",
+    "maxToolCalls",
+    "maxToolOutputChars",
+    "maxTotalToolOutputChars",
+    "maxResponseChars",
+    "maxRunDurationMs",
+    "staleRunTimeoutMs",
+    "allowanceTtlMs",
+    "sessionTtlMs",
+    "archiveAfterDays",
+    "agentReplayAfterDays",
+    "archiveMaxBatches",
+    "threadsPageSize",
+    "archiveEnabled",
+    "requireLoginWithoutFingerprint",
+    "budgets",
+    "buckets"
+  ],
+  "properties": {
+    "rateLimitPerMinute": {"$ref": "#/$defs/limit"},
+    "maxQuestionChars": {"$ref": "#/$defs/limit", "minimum": 1},
+    "maxQuoteChars": {"$ref": "#/$defs/limit"},
+    "maxBodyBytes": {"$ref": "#/$defs/limit"},
+    "maxHistoryChars": {"$ref": "#/$defs/limit"},
+    "maxToolRounds": {"$ref": "#/$defs/limit"},
+    "maxToolCalls": {"$ref": "#/$defs/limit"},
+    "maxToolOutputChars": {"$ref": "#/$defs/limit"},
+    "maxTotalToolOutputChars": {"$ref": "#/$defs/limit"},
+    "maxResponseChars": {"$ref": "#/$defs/limit"},
+    "maxRunDurationMs": {"$ref": "#/$defs/limit"},
+    "staleRunTimeoutMs": {"$ref": "#/$defs/limit"},
+    "allowanceTtlMs": {"$ref": "#/$defs/limit"},
+    "sessionTtlMs": {"$ref": "#/$defs/limit"},
+    "archiveAfterDays": {"$ref": "#/$defs/limit"},
+    "agentReplayAfterDays": {"$ref": "#/$defs/limit"},
+    "archiveMaxBatches": {"$ref": "#/$defs/limit"},
+    "threadsPageSize": {"$ref": "#/$defs/limit"},
+    "archiveEnabled": {"type": "boolean"},
+    "requireLoginWithoutFingerprint": {"type": "boolean"},
+    "budgets": {
+      "description": "Amounts in millionths of a US dollar and the fraction that triggers a weekly warning.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "weeklyGlobalUsdMicros",
+        "dailyGuestUsdMicros",
+        "reserveHighMicros",
+        "reserveLowMicros",
+        "weeklyWarnRatio"
+      ],
+      "properties": {
+        "weeklyGlobalUsdMicros": {"$ref": "#/$defs/limit"},
+        "dailyGuestUsdMicros": {"$ref": "#/$defs/limit"},
+        "reserveHighMicros": {"$ref": "#/$defs/limit"},
+        "reserveLowMicros": {"$ref": "#/$defs/limit"},
+        "weeklyWarnRatio": {"type": "number", "minimum": 0, "maximum": 1}
+      }
+    },
+    "buckets": {
+      "description": "Default model routes and quota limits by user tier.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["high", "low"],
+      "properties": {
+        "high": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["model", "effort", "pricingVersion", "limits"],
+          "properties": {
+            "model": {"type": "string", "pattern": "^\\S+$"},
+            "effort": {"enum": ["none", "minimal", "low", "medium", "high", "xhigh"]},
+            "pricingVersion": {"type": "integer", "minimum": 1},
+            "limits": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["student", "extended"],
+              "properties": {
+                "student": {"$ref": "#/$defs/limit"},
+                "extended": {"$ref": "#/$defs/limit"}
+              }
+            }
+          }
+        },
+        "low": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["model", "effort", "pricingVersion", "limits"],
+          "properties": {
+            "model": {"type": "string", "pattern": "^\\S+$"},
+            "effort": {"enum": ["none", "minimal", "low", "medium", "high", "xhigh"]},
+            "pricingVersion": {"type": "integer", "minimum": 1},
+            "limits": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["guest", "default", "student", "extended"],
+              "properties": {
+                "guest": {"$ref": "#/$defs/limit"},
+                "default": {"$ref": "#/$defs/limit"},
+                "student": {"$ref": "#/$defs/limit"},
+                "extended": {"$ref": "#/$defs/limit"}
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "limit": {
+      "description": "Nonnegative JavaScript safe integer.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    }
+  }
+}

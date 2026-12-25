@@ -1,0 +1,34 @@
+import { fireEvent, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+
+import { DocsMenu } from "#web/shared/layout/docs-menu.tsx";
+
+import { renderWithApp } from "../../support/render.tsx";
+
+describe("DocsMenu", () => {
+  it("links to the syllabi first, then to the legal documents", () => {
+    renderWithApp(<DocsMenu />, { route: "/" });
+    fireEvent.click(screen.getByRole("button", { name: "Документы" }));
+    expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([
+      "/programs/",
+      "/legal/",
+    ]);
+    expect(screen.getByRole("link", { name: /Планы учебных дисциплин/u })).toHaveAttribute(
+      "href",
+      "/programs/",
+    );
+    expect(screen.getByRole("link", { name: /Правовые документы/u })).toHaveAttribute(
+      "href",
+      "/legal/",
+    );
+  });
+
+  it.each(["/programs/algebra/", "/programs"])("names and marks the syllabi on %s", (route) => {
+    renderWithApp(<DocsMenu />, { route });
+    fireEvent.click(screen.getByRole("button", { name: "ПУДы" }));
+    expect(screen.getByRole("link", { name: /Планы учебных дисциплин/u })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
+});

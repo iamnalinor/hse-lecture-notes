@@ -1,3 +1,5 @@
+import { REFRESH_ICON } from "#web/shared/offline/banner-content.ts";
+
 type IconProps = { readonly size?: number };
 
 const Svg = ({ children, size = 18 }: IconProps & { readonly children: React.ReactNode }) => (
@@ -55,12 +57,7 @@ export const MenuIcon = (props: IconProps) => (
 /** Lucide rotate-cw (ISC). */
 export const RotateCwIcon = ({ size = 16 }: IconProps) => (
   <Svg size={size}>
-    <path
-      d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8M21 3v5h-5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      strokeWidth="2"
-    />
+    <path d={REFRESH_ICON} strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" />
   </Svg>
 );
 
@@ -87,6 +84,20 @@ export const ChevronIcon = (props: IconProps) => (
 export const ChevronLeftIcon = (props: IconProps) => (
   <Svg {...props}>
     <path d="m15 6-6 6 6 6" />
+  </Svg>
+);
+
+export const LockIcon = (props: IconProps) => (
+  <Svg {...props}>
+    <path d="M8 11V7.5a4 4 0 0 1 8 0V11" />
+    <rect height="9.5" rx="2" width="13" x="5.5" y="11" />
+  </Svg>
+);
+
+export const UnlockIcon = (props: IconProps) => (
+  <Svg {...props}>
+    <path d="M8 11V7.5a4 4 0 0 1 7.75-1.4" />
+    <rect height="9.5" rx="2" width="13" x="5.5" y="11" />
   </Svg>
 );
 

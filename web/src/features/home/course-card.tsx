@@ -7,7 +7,6 @@ import { shortDate } from "#web/domain/dates.ts";
 import { latestLecture } from "#web/domain/lectures.ts";
 import { paths } from "#web/domain/paths.ts";
 import { isHighlighted, prepGoal, prepName, prepWhen, upcomingPreps } from "#web/domain/preps.ts";
-import { plural } from "#web/domain/text.ts";
 import { ArrowUpRightIcon } from "#web/shared/ui/icons.tsx";
 
 import { HomeFormula } from "./home-formula.tsx";
@@ -45,8 +44,7 @@ export const CourseCard = ({ course, lectures, preps, today }: Props) => {
         >
           <HomeFormula name={course.id} />
         </span>
-        <span className="text-footnote text-muted">{course.weekday}</span>
-        <h3 className="mt-1.5 mb-1 max-w-55 text-title3/tight font-bold sm:mt-2.5 sm:mb-1.5 sm:text-title2/tight">
+        <h3 className="mb-1 max-w-55 text-title3/tight font-bold sm:mb-1.5 sm:text-title2/tight">
           <Link
             className="text-ink no-underline after:absolute after:inset-0 after:content-['']"
             to={paths.course(course.id)}
@@ -55,10 +53,7 @@ export const CourseCard = ({ course, lectures, preps, today }: Props) => {
           </Link>
         </h3>
         <span className="mt-auto flex items-center justify-between gap-3 text-footnote text-muted">
-          <span>
-            {course.lecturer} ·&nbsp;{lectures.length}{" "}
-            {plural(lectures.length, ["лекция", "лекции", "лекций"])}
-          </span>
+          <span>{course.lecturer}</span>
           <span className="text-faint transition-colors group-hover:text-ink group-has-[[data-tile]:hover]:text-faint">
             <ArrowUpRightIcon size={18} />
           </span>

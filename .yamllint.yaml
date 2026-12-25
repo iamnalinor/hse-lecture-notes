@@ -1,0 +1,11 @@
+extends: default
+ignore-from-file: .gitignore
+rules:
+  comments: {min-spaces-from-content: 1}
+  document-start: disable
+  line-length: disable
+  braces: {max-spaces-inside: 1}
+  truthy:
+    level: error
+    # GitHub Actions uses the unquoted key "on".
+    check-keys: false

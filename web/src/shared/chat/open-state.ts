@@ -1,7 +1,15 @@
 import { useSyncExternalStore } from "react";
+import { z } from "zod";
+
+import { readScreen, writeScreen } from "#web/shared/offline/site-reload.ts";
+
+const OPEN_KEY = "chat_open";
 
 const listeners = new Set<() => void>();
-const state = { isOpen: false, openedAt: -Infinity };
+const state = {
+  isOpen: readScreen(OPEN_KEY, z.boolean()) === true,
+  openedAt: -Infinity,
+};
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
   return () => {
@@ -15,6 +23,7 @@ export const setChatOpen = (isNextOpen: ((wasOpen: boolean) => boolean) | boolea
   if (!wasOpen && state.isOpen) {
     state.openedAt = performance.now();
   }
+  writeScreen(OPEN_KEY, state.isOpen);
   for (const listener of listeners) {
     listener();
   }

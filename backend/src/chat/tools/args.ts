@@ -14,6 +14,9 @@ function courseCode(value: string): string {
   if (/^(?:legal|docs|hse|документ[а-я]*|доки|попаткус|вшэ|норматив[а-я]*)$/u.test(name)) {
     return "legal";
   }
+  if (/^(?:programs?|syllab(?:us|i)|пуды?|план[а-я]* учебн[а-я]* дисциплин[а-я]*)$/u.test(name)) {
+    return "programs";
+  }
   return name;
 }
 

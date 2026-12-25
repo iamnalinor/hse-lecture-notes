@@ -1,10 +1,28 @@
 import { useEffect, useSyncExternalStore } from "react";
+import { z } from "zod";
 
-/** A request from outside the chat (the search): open a new thread with `text` as an unsent draft. */
-export type ChatLaunch = { readonly id: number; readonly text: string };
+import { readStoredAuth } from "#web/api/chat/storage.ts";
+import { readScreen, writeScreen } from "#web/shared/offline/site-reload.ts";
+
+/**
+A request from outside the chat (the search): open a new thread with `text` as an unsent draft. `owner` is the
+account that asked: another one, signed in from a different tab meanwhile, must not get the text.
+*/
+export type ChatLaunch = {
+  readonly id: number;
+  readonly owner: null | number;
+  readonly text: string;
+};
+
+const PENDING_KEY = "chat_launch";
+/** The chat code of an outdated page may be gone: the request then waits for the reload that brings the new one. */
+const saved = readScreen(PENDING_KEY, z.object({ owner: z.number().nullable(), text: z.string() }));
 
 const listeners = new Set<() => void>();
-const state: { counter: number; pending: ChatLaunch | null } = { counter: 0, pending: null };
+const state: { counter: number; pending: ChatLaunch | null } = {
+  counter: 0,
+  pending: saved === undefined ? null : { id: 0, ...saved },
+};
 
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
@@ -16,24 +34,27 @@ const subscribe = (listener: () => void) => {
 /** Leaves a request for the session; it may not be mounted yet (the chat code downloads on the call). */
 export const postChatLaunch = (text: string): void => {
   state.counter += 1;
-  state.pending = { id: state.counter, text };
+  const owner = readStoredAuth().user?.id ?? null;
+  state.pending = { id: state.counter, owner, text };
+  writeScreen(PENDING_KEY, { owner, text });
   for (const listener of listeners) {
     listener();
   }
 };
 
-/** The session calls `apply` once for every request, however late it mounts. */
-export const useChatLaunch = (apply: (request: ChatLaunch) => void): void => {
+/** The session of `owner` calls `apply` once for every request, however late it mounts. */
+export const useChatLaunch = (owner: null | number, apply: (request: ChatLaunch) => void): void => {
   const request = useSyncExternalStore(
     subscribe,
     () => state.pending,
     () => null,
   );
   useEffect(() => {
-    if (request === null || state.pending?.id !== request.id) {
+    if (request?.owner !== owner || state.pending?.id !== request.id) {
       return;
     }
     state.pending = null;
+    writeScreen(PENDING_KEY, undefined);
     apply(request);
-  }, [apply, request]);
+  }, [apply, owner, request]);
 };

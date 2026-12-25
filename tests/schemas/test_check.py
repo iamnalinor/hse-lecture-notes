@@ -1,0 +1,45 @@
+import json
+
+import pytest
+
+from schemas import check
+
+
+@pytest.fixture
+def schema(tmp_path, monkeypatch):
+    (tmp_path / "demo.schema.json").write_text(
+        json.dumps(
+            {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "object",
+                "additionalProperties": False,
+                "properties": {
+                    "date": {"type": "string", "format": "date", "description": "YYYY-MM-DD"},
+                    "items": {"type": "array", "items": {"type": "integer"}},
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(check, "DIR", tmp_path)
+    check._validator.cache_clear()
+    yield
+    check._validator.cache_clear()
+
+
+def test_dates_stay_strings():
+    assert check.load_yaml("date: 2026-12-25") == {"date": "2026-12-25"}
+
+
+@pytest.mark.usefixtures("schema")
+def test_errors_name_the_path():
+    data = check.load_yaml("date: 2026-13-45\nitems: [1, x]\ncolor: red")
+    errors = check.validate("demo", data)
+    assert "items[1]: 'x' is not of type 'integer'" in errors
+    assert any(e.startswith("date: ") and e.endswith("(YYYY-MM-DD)") for e in errors)
+    assert any(e.startswith("file: ") and "'color'" in e for e in errors)
+
+
+@pytest.mark.usefixtures("schema")
+def test_valid_data_has_no_errors():
+    assert check.validate("demo", {"date": "2026-12-25", "items": [1, 2]}) == []
