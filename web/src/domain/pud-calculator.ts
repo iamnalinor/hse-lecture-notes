@@ -148,10 +148,9 @@ export const calculateGrade = (
     return undefined;
   }
   const counted = rows.map((row) => countRow(stage, row, marks));
-  const isComplete = counted.every((work) => work.isComplete);
   const sum = counted.reduce((total, { points }) => total + points, 0);
   const value = cleaned(Math.min(TOP, sum));
-  const settled = isComplete && !isExamTaken ? skipExam(stage, value) : { isFailed: false, value };
+  const settled = isExamTaken ? { isFailed: false, value } : skipExam(stage, value);
   return {
     isFailed: settled.isFailed || counted.some((work) => isUnderThreshold(work)),
     rounded: ROUND[stage.rounding_mode](settled.value),

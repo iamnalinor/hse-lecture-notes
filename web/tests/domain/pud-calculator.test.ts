@@ -87,6 +87,11 @@ describe("grade calculator", () => {
   it("gives the fixed grade for skipping the exam", () => {
     const exam = { skip_from: 7.5, skip_grade: 8, weight: 0.6, when: "" };
     expect(gradeOf({ elements: WORKS, optional_exam: exam }, { ДЗ: 10, КР: 10 })?.value).toBe(8);
+    // An empty work is a zero here too: 6 is not enough without the exam.
+    expect(gradeOf({ elements: WORKS, optional_exam: exam }, { ДЗ: 10 })).toMatchObject({
+      isFailed: true,
+      value: 6,
+    });
   });
 
   it.each([
