@@ -5,6 +5,7 @@ import { Link } from "react-router";
 import type { LectureEntry, PrepEntry } from "#web/domain/schemas.ts";
 
 import { COURSES } from "#web/domain/courses.ts";
+import { GRADES_TITLE } from "#web/domain/grades.ts";
 import { LEGAL_TITLE } from "#web/domain/legal.ts";
 import { paths } from "#web/domain/paths.ts";
 import { PUD_TITLE } from "#web/domain/pud.ts";
@@ -12,6 +13,7 @@ import { ContestEntryLink } from "#web/shared/layout/contest-entry-link.tsx";
 import { ArrowUpRightIcon } from "#web/shared/ui/icons.tsx";
 import {
   COURSE_CARDS,
+  GRADES_TILE,
   HOME_COURSES,
   JUDGE_TILE,
   RESOURCE_TILE,
@@ -53,8 +55,12 @@ const ResourceBody = ({ children, title, tone }: ResourceProps) => (
   </>
 );
 
-const ResourceLink = ({ to, ...body }: ResourceProps & { readonly to: string }) => (
-  <Link className={RESOURCE} data-tone={body.tone} to={to}>
+const ResourceLink = ({
+  className = "",
+  to,
+  ...body
+}: ResourceProps & { readonly className?: string; readonly to: string }) => (
+  <Link className={`${RESOURCE} ${className}`} data-tone={body.tone} to={to}>
     <ResourceBody {...body} />
   </Link>
 );
@@ -76,6 +82,9 @@ export const CoursesSection = ({ lectures, preps, today }: Props) => (
       ))}
     </div>
     <div className={RESOURCE_TILES}>
+      <ResourceLink className={GRADES_TILE} title={GRADES_TITLE} to={paths.grades()} tone="grades">
+        Баллы за каждую работу и калькулятор итога
+      </ResourceLink>
       <ResourceLink title={PUD_TITLE} to={paths.pudList()} tone="pud">
         Формулы оценок, контрольные и экзамены, содержание курсов
       </ResourceLink>

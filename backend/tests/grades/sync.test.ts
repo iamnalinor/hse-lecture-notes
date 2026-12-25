@@ -11,6 +11,11 @@ import { answering } from "../support/async";
 import { SqliteD1Shim } from "../support/d1";
 import { makeTestEnv } from "../support/env";
 
+type Shown = { readonly id: string; readonly elements: readonly { readonly name: string }[] };
+const coursesOf = ({ body }: { readonly body: Record<string, unknown> }): readonly Shown[] =>
+  (body.courses ?? []) as readonly Shown[];
+const idsOf = (answer: { readonly body: Record<string, unknown> }): string[] =>
+  coursesOf(answer).map(({ id }) => id);
 const HOUR = 3_600_000;
 const start = Date.now();
 const headings = "ФИО,ДЗ 1 (оценка),ДЗ 2 (оценка),Экзамен";
@@ -61,15 +66,18 @@ test("a source is read hourly, written only when changed and kept through a fail
       requests += 1;
       return csv(rows);
     };
-    const marks = async (name = "Примеров Афанасий") => {
-      const { body } = await ask(name, "261");
-      return (body.courses as Record<string, unknown> | undefined)?.["intro-se"];
-    };
+    const marks = async (name = "Примеров Афанасий") => coursesOf(await ask(name, "261"))[0];
     await sync(0, answer("Примеров Афанасий,9,,\nТестова Вера,8,,"));
     await sync(0.5, answer("Примеров Афанасий,1,,"));
     expect(requests).toBe(1);
-    const first = { marks: { "ДЗ-1": { high: 9, low: 9 } }, updatedAt: start };
-    expect(await marks()).toEqual(first);
+    expect((await marks()) as unknown).toEqual({
+      calculator: { isExamTaken: false, marks: { "ДЗ-1": 9 }, modules: [1, 2] },
+      elements: [{ high: 9, low: 9, name: "ДЗ-1" }, { name: "ДЗ-2" }, { name: "Экзамен" }],
+      hasTotal: true,
+      id: "intro-se",
+      title: "Введение в программную инженерию",
+      updatedAt: start,
+    });
 
     await sync(1, answer("Примеров Афанасий,9,7,\nТестова Вера,8,,"));
     const written = db.telemetry.rowsWritten;
@@ -82,8 +90,8 @@ test("a source is read hourly, written only when changed and kept through a fail
       4,
       () => new Response(`Фамилия\nПримеров`, { headers: { "Content-Type": "text/csv" } }),
     );
-    expect(await marks()).toMatchObject({
-      marks: { "ДЗ-2": { high: 7, low: 7 } },
+    expect((await marks()) as unknown).toMatchObject({
+      calculator: { marks: { "ДЗ-1": 9, "ДЗ-2": 7 } },
       updatedAt: start + 2 * HOUR,
     });
     expect(
@@ -158,15 +166,19 @@ test("lookup needs a captcha, the group and an unambiguous name", async () => {
   expect(await status("Примеров Афанасий", "261")).toBe(409);
   const { body } = await ask("Примеров Афанасий Борисович", "261");
   expect(body).toMatchObject({
-    courses: {
-      aiya: { marks: { ДЗ: { high: 0.24, low: 0.24, open: true } } },
-      "intro-se": { marks: { "ДЗ-1": { low: 9 } } },
-    },
-    group: "261",
+    courses: [
+      { calculator: { marks: { "ДЗ-1": 9 } }, id: "intro-se" },
+      {
+        elements: [{ high: 0.24, low: 0.24, name: "ДЗ", open: true }, { name: "Защита ДЗ" }],
+        hasTotal: false,
+        id: "aiya",
+      },
+    ],
+    group: "БПИ261",
   });
   // Contests list both under another group: the first is the only one in the year, the second has a namesake.
-  expect((await ask("Другой Олег", "262")).body.courses).toHaveProperty("aiya");
-  expect((await ask("Тестова Алена", "261")).body.courses).not.toHaveProperty("aiya");
+  expect(idsOf(await ask("Другой Олег", "262"))).toContain("aiya");
+  expect(idsOf(await ask("Тестова Алена", "261"))).not.toContain("aiya");
   for (let index = 0; index < 3; index += 1) {
     await ask("Тестова Алена", "261");
   }
@@ -194,7 +206,7 @@ test("homework of a student without a patronymic, dated by the first event of a 
   }
   await sync(0, () => csv("Примеров Афанасий -,9,,"));
   const { body } = await ask("Примеров Афанасий", "261");
-  expect(body).toHaveProperty("courses.aiya.marks.ДЗ.parts.0", {
+  expect(body).toHaveProperty("courses.1.elements.0.parts.0", {
     high: 1.5,
     low: 1.25,
     max: 7,
@@ -229,13 +241,12 @@ test("marks of other people are never given", async () => {
   // The surname and the initials fit, the name does not.
   expect((await ask("Примеров Антон Богданович", "261")).status).toBe(404);
   // Two people of the group share the initials the contests know.
-  expect((await ask("Тезкин Антон Борисович", "261")).body.courses).not.toHaveProperty("aiya");
+  expect(idsOf(await ask("Тезкин Антон Борисович", "261"))).not.toContain("aiya");
   // Contests list one «Общая В.» in 261: she is not the one of 262.
-  expect((await ask("Общая Вера", "262")).body.courses).not.toHaveProperty("aiya");
+  expect(idsOf(await ask("Общая Вера", "262"))).not.toContain("aiya");
   // A full namesake from another group with marks in a course the first one has none in.
   shim.sqlite.run("UPDATE grade_sources SET kind = 'calculus_group' WHERE id = 'intro-se-262'");
-  const courses = async (group: string) =>
-    Object.keys((await ask("Общая Вера", group)).body.courses as object);
+  const courses = async (group: string) => idsOf(await ask("Общая Вера", group));
   expect(await courses("261")).toEqual(["intro-se", "aiya"]);
   expect(await courses("262")).toEqual(["calculus"]);
 });
@@ -261,8 +272,7 @@ test("marks of full namesakes are given to neither of them", async () => {
     );
     expect((await ask("Примеров Афанасий Борисович", "261")).status).toBe(409);
   }
-  const courses = async (name: string) =>
-    Object.keys((await ask(name, "261")).body.courses as object);
+  const courses = async (name: string) => idsOf(await ask(name, "261"));
   expect(await courses("Общая Анна")).toEqual(["intro-se", "aiya"]);
   // Two people of the contest have the same initials; a dot stands for a patronymic, as a dash does.
   expect(await courses("Один Лев")).toEqual(["intro-se"]);
@@ -282,8 +292,8 @@ test("of two sheets of a course the one read last wins, with a group or without"
     shim.sqlite.run(set, [ungrouped, "intro-se-262"]);
     return (await ask("Примеров Афанасий", "261")).body;
   };
-  expect(await readAt(2, 1)).toHaveProperty("courses.intro-se.updatedAt", 2);
-  expect(await readAt(1, 2)).toHaveProperty("courses.intro-se.updatedAt", 2);
+  expect(await readAt(2, 1)).toHaveProperty("courses.0.updatedAt", 2);
+  expect(await readAt(1, 2)).toHaveProperty("courses.0.updatedAt", 2);
 });
 
 test("a changed source loses its marks at once, an unchanged one keeps them", async () => {

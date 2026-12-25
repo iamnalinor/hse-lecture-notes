@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
 import { useParams } from "react-router";
 
-import type { PudPage, PudStage } from "#web/domain/pud.ts";
+import type { PudIndexEntry, PudPage, PudStage } from "#web/domain/pud.ts";
 
 import { pudIndexQuery, usePudPage } from "#web/api/queries.ts";
 import { notFound } from "#web/api/use-course.ts";
+import { GRADES_SECTION } from "#web/domain/grades.ts";
 import { paths } from "#web/domain/paths.ts";
 import {
   type CalculatedGrade,
@@ -23,13 +23,15 @@ import {
   gradeRows,
   stageKey,
 } from "#web/domain/pud-grading.ts";
+import { BlockingLock } from "#web/shared/grading/blocking-tag.tsx";
+import { useKeptMarks } from "#web/shared/grading/kept.ts";
+import { ExamCheckbox, SemesterPicker, usePickedStage } from "#web/shared/grading/stage-picker.tsx";
 import { DocumentByline } from "#web/shared/ui/document-byline.tsx";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
-import { LockIcon } from "#web/shared/ui/icons.tsx";
+import { PudLink } from "#web/shared/ui/pud-link.tsx";
 
-import { BlockingLock } from "./blocking-tag.tsx";
+import { CoursePicker } from "./course-picker.tsx";
 import { MarkControl } from "./mark-control.tsx";
-import { ExamCheckbox, SemesterPicker, usePickedStage } from "./stage-picker.tsx";
 
 /** Works counted in points have maximums of their own: «из 2,9». */
 const Max = ({ field }: { readonly field: MarkField | undefined }) =>
@@ -118,11 +120,9 @@ const Work = ({
   );
 };
 
-const PASSING = 4;
-
 /** «Неуд», «удовл», «хор», «отл». Red too for a sum that does not become the grade. */
 const colorOf = ({ isFailed, rounded }: CalculatedGrade): string => {
-  if (isFailed || rounded < PASSING) {
+  if (isFailed || rounded < 4) {
     return "text-red";
   }
   if (rounded < 6) {
@@ -133,16 +133,8 @@ const colorOf = ({ isFailed, rounded }: CalculatedGrade): string => {
 
 /** The sum under the column of points. Stays at the bottom of the screen while the works scroll. */
 const Result = ({ grade }: { readonly grade: CalculatedGrade | undefined }) => (
-  <output className="sticky bottom-0 flex min-h-19 items-center justify-between gap-4 border-t-2 border-ink bg-paper py-3">
-    <span>
-      <span className="block text-title3 font-semibold text-ink">Итог</span>
-      {grade !== undefined && grade.rounded >= PASSING && grade.hasOpenBlockers && (
-        <span className="flex items-center gap-1 text-footnote text-red">
-          <LockIcon isFilled size={13} />
-          Не закрыты блокеры
-        </span>
-      )}
-    </span>
+  <output className="sticky bottom-0 flex min-h-16 items-center justify-between gap-4 border-t-2 border-ink bg-paper py-3">
+    <span className="text-title3 font-semibold text-ink">Итог</span>
     <span
       className={`text-title1 font-bold tracking-tight tabular-nums ${grade === undefined ? "text-ink" : colorOf(grade)}`}
     >
@@ -151,9 +143,14 @@ const Result = ({ grade }: { readonly grade: CalculatedGrade | undefined }) => (
   </output>
 );
 
-/** The marks set for every semester stay until the page is left. */
-const Calculator = ({ page }: { readonly page: PudPage }) => {
-  const [marksByStage, setMarksByStage] = useState<Readonly<Record<string, Marks>>>({});
+const Calculator = ({
+  courses,
+  page,
+}: {
+  readonly courses: readonly PudIndexEntry[];
+  readonly page: PudPage;
+}) => {
+  const [marksByStage, setMarksByStage] = useKeptMarks(page.id);
   const picked = usePickedStage(page);
   const { isExamTaken, stage } = picked;
   if (stage === undefined) {
@@ -162,19 +159,24 @@ const Calculator = ({ page }: { readonly page: PudPage }) => {
   const key = stageKey(stage);
   const marks = marksByStage[key] ?? {};
   const onSet = (field: string, mark: number | undefined) => {
-    setMarksByStage((before) => ({ ...before, [key]: { ...before[key], [field]: mark } }));
+    setMarksByStage({ ...marksByStage, [key]: { ...marks, [field]: mark } });
   };
   return (
     <>
-      <div className="my-4 flex flex-wrap items-center justify-between gap-x-5 gap-y-3 sm:mt-5">
+      <div className="mt-4 flex items-baseline justify-between gap-4 sm:mt-5">
         <h1 className="text-title1 font-bold tracking-tight text-ink">Калькулятор оценки</h1>
-        <SemesterPicker page={page} picked={picked} />
+        <PudLink
+          className="hit-44 relative text-subhead text-muted underline decoration-rule underline-offset-4 hover:text-ink"
+          to={paths.pud(page.id)}
+        >
+          ПУД
+        </PudLink>
       </div>
-      {stage.optional_exam !== undefined && (
-        <div className="mb-3 flex sm:justify-end">
-          <ExamCheckbox picked={picked} />
-        </div>
-      )}
+      <div className="my-4 flex flex-wrap items-center gap-3">
+        <CoursePicker courses={courses} pickedId={page.id} />
+        <SemesterPicker page={page} picked={picked} />
+        <ExamCheckbox picked={picked} />
+      </div>
       {/* The key: a field keeps the text being typed, and semesters have works with the same names. */}
       <ul className="divide-y divide-rule border-t border-rule" key={key}>
         {gradeRows(stage, isExamTaken).map((row) => (
@@ -198,9 +200,13 @@ export const Component = () => {
   return (
     <div className="mx-auto max-w-2xl px-4 pb-6">
       <nav aria-label="Навигация" className="flex items-center pt-6 lg:pt-12">
-        <DocumentByline parentName={page.title} parentTo={paths.pud(id)} />
+        <DocumentByline parentName={GRADES_SECTION} parentTo={paths.grades()} />
       </nav>
-      <Calculator key={page.id} page={page} />
+      <Calculator
+        courses={index?.filter((entry) => entry.hasGrading) ?? []}
+        key={page.id}
+        page={page}
+      />
     </div>
   );
 };

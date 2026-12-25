@@ -24,7 +24,7 @@ const EXAM = "Экзамен";
 export const semesterLabel = ({ modules }: PudStage): string =>
   `${String(Math.ceil(modules[1] / 2))} семестр`;
 
-export const stageKey = ({ modules }: PudStage): string => modules.join("-");
+export const stageKey = ({ modules }: Pick<PudStage, "modules">): string => modules.join("-");
 
 /** The stage to open in this module: the last one that has begun, else the first. */
 export const currentStage = (stages: readonly PudStage[], module: number | undefined): number =>

@@ -94,21 +94,27 @@ export const pointsOf = ({ max, weight }: MarkField, mark: number): number =>
   cleaned((weight * TOP * mark) / max);
 
 export type CalculatedGrade = {
-  /** A blocking work is under its threshold. An empty one is too: it counts as a zero. */
-  readonly hasOpenBlockers: boolean;
-  /** The sum is not the grade: there are open blockers, or the exam cannot be skipped with it. */
+  /**
+  The sum is not the grade: a blocking work is under its threshold (an empty one is too: it counts as a zero), or the
+  exam cannot be skipped with it.
+  */
   readonly isFailed: boolean;
   readonly rounded: number;
   readonly value: number;
 };
 
+/** What the marks of these works add to the grade. */
+export const sumPoints = (stage: PudStage, rows: readonly GradeRow[], marks: Marks): number =>
+  cleaned(
+    rows
+      .flatMap((row) => markFields(stage, row))
+      .reduce((sum, field) => sum + pointsOf(field, marks[field.key] ?? 0), 0),
+  );
+
 type Counted = { readonly points: number; readonly row: GradeRow };
 
 const countRow = (stage: PudStage, row: GradeRow, marks: Marks): Counted => ({
-  points: markFields(stage, row).reduce(
-    (sum, field) => sum + pointsOf(field, marks[field.key] ?? 0),
-    0,
-  ),
+  points: sumPoints(stage, [row], marks),
   row,
 });
 
@@ -149,10 +155,8 @@ export const calculateGrade = (
   const sum = counted.reduce((total, { points }) => total + points, 0);
   const value = cleaned(Math.min(TOP, sum));
   const settled = isExamTaken ? { isFailed: false, value } : skipExam(stage, value);
-  const hasOpenBlockers = counted.some((work) => isUnderThreshold(work));
   return {
-    hasOpenBlockers,
-    isFailed: settled.isFailed || hasOpenBlockers,
+    isFailed: settled.isFailed || counted.some((work) => isUnderThreshold(work)),
     rounded: ROUND[stage.rounding_mode](settled.value),
     value: settled.value,
   };

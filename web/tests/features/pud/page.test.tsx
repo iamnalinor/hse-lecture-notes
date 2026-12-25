@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { pudIndexQuery, pudPageQuery } from "#web/api/queries.ts";
 import { PudIndexSchema, PudPageSchema } from "#web/domain/pud.ts";
-import { Component as CalculatorPage } from "#web/features/pud/calculator-page.tsx";
+import { Component as CalculatorPage } from "#web/features/grades/calculator-page.tsx";
 import { Component as PudPage } from "#web/features/pud/page.tsx";
 
 import { renderWithApp } from "../../support/render.tsx";
@@ -66,7 +66,7 @@ const renderPage = (route: string, page = PAGE) =>
   renderWithApp(
     <Routes>
       <Route element={<PudPage />} path="programs/:pudId" />
-      <Route element={<CalculatorPage />} path="programs/:pudId/calculator" />
+      <Route element={<CalculatorPage />} path="grades/calculator/:pudId" />
     </Routes>,
     {
       data: [

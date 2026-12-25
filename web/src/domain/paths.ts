@@ -7,16 +7,22 @@ export const CONTESTS_SEGMENT = "ejudge";
 /** Notes outside the course catalog live under this segment (`/extra/<course>/<docId>/`) and are not listed anywhere. */
 export const EXTRA_SCOPE = "extra";
 
+/** Marks of a student and the calculator. */
+export const GRADES_SCOPE = "grades";
+
 export const paths = {
+  /** Without a course it offers to choose one. */
+  calculator: (pudId?: string): string =>
+    pudId === undefined ? `/${GRADES_SCOPE}/calculator/` : `/${GRADES_SCOPE}/calculator/${pudId}/`,
   contests: (): string => `/${CONTESTS_SEGMENT}/`,
   course: (course: string): string => `/${course}/`,
+  grades: (): string => `/${GRADES_SCOPE}/`,
   home: (): string => "/",
   lecture: (course: string, weekId: string, hash?: string): string =>
     withHash(`/${course}/${weekId}/`, hash),
   legal: (): string => "/legal/",
   legalDoc: (slug: string, hash?: string): string => withHash(`/legal/${slug}/`, hash),
   pud: (id: string, hash?: string): string => withHash(`/programs/${id}/`, hash),
-  pudCalculator: (id: string): string => `/programs/${id}/calculator/`,
   pudList: (hash?: string): string => withHash("/programs/", hash),
   prep: (course: string, id: string, hash?: string): string => withHash(`/${course}/${id}/`, hash),
   theory: (course: string, hash?: string): string => withHash(`/${course}/theory/`, hash),
@@ -39,7 +45,7 @@ export const isContestsPath = (pathname: string): boolean =>
 /** Lecture, theory, syllabus, prep and extra note pages read a document; the rest are lists. */
 export const isDocumentPath = (pathname: string): boolean => {
   const parts = pathname.split("/").filter((part) => part !== "");
-  return parts.length === (parts[0] === EXTRA_SCOPE ? 3 : 2);
+  return parts[0] !== GRADES_SCOPE && parts.length === (parts[0] === EXTRA_SCOPE ? 3 : 2);
 };
 
 /** The number of a note outside the catalog: the only one so far is a seminar. */

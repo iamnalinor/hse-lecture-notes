@@ -139,7 +139,7 @@ describe("syllabus pages", () => {
       { ...entry, id: "calculus", title: "Математический анализ" },
       { ...entry, hasGrading: false, id: "russian", title: "Русский язык" },
     ]);
-    const [section] = documentSections(
+    const sections = documentSections(
       CatalogSchema.parse({ lectures: {} }),
       new Map([
         ["pud/algebra.yaml", { created: "2026-12-01", modified: "2026-12-05" }],
@@ -147,14 +147,18 @@ describe("syllabus pages", () => {
       ]),
       index,
     );
-    expect(section?.pages).toMatchObject([
+    expect(sections[0]?.pages).toMatchObject([
       { created: "2026-12-01", modified: "2026-12-20", route: "programs" },
       { modified: "2026-12-05", route: "programs/algebra", source: "pud/algebra.yaml" },
-      { route: "programs/algebra/calculator", source: undefined },
       { modified: "2026-12-20", route: "programs/calculus" },
-      { route: "programs/calculus/calculator" },
-      // without grading rules there is nothing to calculate
       { route: "programs/russian" },
+    ]);
+    // Without grading rules there is nothing to calculate.
+    expect(sections.at(-1)?.pages.map((page) => page.route)).toEqual([
+      "grades",
+      "grades/calculator",
+      "grades/calculator/algebra",
+      "grades/calculator/calculus",
     ]);
   });
 });

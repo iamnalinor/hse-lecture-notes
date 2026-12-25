@@ -11,12 +11,12 @@ import {
   gradeRows,
   stageKey,
 } from "#web/domain/pud-grading.ts";
+import { BlockingTag } from "#web/shared/grading/blocking-tag.tsx";
+import { ExamCheckbox, SemesterPicker, usePickedStage } from "#web/shared/grading/stage-picker.tsx";
 import { CalculatorIcon } from "#web/shared/ui/icons.tsx";
 import { PudLink } from "#web/shared/ui/pud-link.tsx";
 
-import { BlockingTag } from "./blocking-tag.tsx";
 import { Formula } from "./formula.tsx";
-import { ExamCheckbox, SemesterPicker, usePickedStage } from "./stage-picker.tsx";
 
 const HEAD = "py-2 text-left text-footnote font-normal text-muted";
 
@@ -124,7 +124,7 @@ export const Grading = ({ page }: { readonly page: PudPage }) => {
         <ExamCheckbox picked={picked} />
         <PudLink
           className="hit-44 inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand-mark pr-3.5 pl-2.5 text-subhead font-semibold whitespace-nowrap text-white no-underline transition-[filter] hover:brightness-90"
-          to={paths.pudCalculator(page.id)}
+          to={paths.calculator(page.id)}
         >
           <CalculatorIcon size={17} />В калькулятор
         </PudLink>

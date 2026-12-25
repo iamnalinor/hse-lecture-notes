@@ -2,11 +2,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, screen } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter, Route, Routes } from "react-router";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { pudIndexQuery, pudPageQuery } from "#web/api/queries.ts";
 import { PudIndexSchema, PudPageSchema } from "#web/domain/pud.ts";
-import { Component as CalculatorPage } from "#web/features/pud/calculator-page.tsx";
+import { Component as CalculatorPage } from "#web/features/grades/calculator-page.tsx";
 
 import { renderWithApp } from "../../support/render.tsx";
 
@@ -36,10 +36,10 @@ const PAGE = PudPageSchema.parse({
 });
 
 const INDEX = PudIndexSchema.parse([{ ...COURSE, hasGrading: true }]);
-const ROUTE = "/programs/algebra/calculator/";
+const ROUTE = "/grades/calculator/algebra/";
 const SCREEN = (
   <Routes>
-    <Route element={<CalculatorPage />} path="programs/:pudId/calculator" />
+    <Route element={<CalculatorPage />} path="grades/calculator/:pudId" />
   </Routes>
 );
 
@@ -56,9 +56,16 @@ const slider = (name: string) => screen.getByRole("slider", { name });
 const set = (name: string, value: string) => {
   fireEvent.change(slider(name), { target: { value } });
 };
+const pickCourse = (value: string) => {
+  fireEvent.change(screen.getByRole("combobox", { name: "Курс" }), { target: { value } });
+};
 const result = () => screen.getByRole("status").textContent;
 
 describe("grade calculator page", () => {
+  beforeEach(() => {
+    sessionStorage.clear();
+  });
+
   it("counts the grade from the marks and keeps them through the exam checkbox", () => {
     renderCalculator();
     expect(result()).toBe("Итог0,0");
@@ -111,7 +118,7 @@ describe("grade calculator page", () => {
     expect(field).toHaveValue("7,0");
   });
 
-  it("shows a passing sum in red and says why while a blocking work is under its threshold or empty", () => {
+  it("shows a passing sum in red while a blocking work is under its threshold or empty", () => {
     const grading = PAGE.grading.map((stage) => ({
       ...stage,
       elements: stage.elements.map((work) => ({ ...work, blocking: true, threshold: 0.35 })),
@@ -120,12 +127,12 @@ describe("grade calculator page", () => {
     set("ДЗ", "5");
     expect(result()).toBe("Итог3,0");
     set("ДЗ", "10");
-    expect(result()).toBe("ИтогНе закрыты блокеры6,0");
+    expect(result()).toBe("Итог6,0");
     set("КР-1", "4");
     expect(result()).toBe("Итог7,6");
     expect(screen.getByText("7,6")).not.toHaveClass("text-red");
     set("КР-1", "2");
-    expect(result()).toBe("ИтогНе закрыты блокеры6,8");
+    expect(result()).toBe("Итог6,8");
     expect(screen.getByText("6,8")).toHaveClass("text-red");
   });
 
@@ -147,10 +154,29 @@ describe("grade calculator page", () => {
 
   it("leads back to the syllabus", () => {
     renderCalculator();
-    expect(screen.getByRole("link", { name: "Алгебра" })).toHaveAttribute(
-      "href",
-      "/programs/algebra/",
-    );
+    expect(screen.getByRole("link", { name: "ПУД" })).toHaveAttribute("href", "/programs/algebra/");
+  });
+
+  it("keeps the marks of a course while another one is open", () => {
+    const calculus = { ...COURSE, id: "calculus", title: "Математический анализ" };
+    renderWithApp(SCREEN, {
+      data: [
+        [
+          pudIndexQuery.queryKey,
+          PudIndexSchema.parse(
+            [COURSE, calculus].map((course) => ({ ...course, hasGrading: true })),
+          ),
+        ],
+        [pudPageQuery("algebra").queryKey, PAGE],
+        [pudPageQuery("calculus").queryKey, { ...PAGE, ...calculus }],
+      ],
+      route: ROUTE,
+    });
+    set("ДЗ", "10");
+    pickCourse("calculus");
+    expect(result()).toBe("Итог0,0");
+    pickCourse("algebra");
+    expect(result()).toBe("Итог6,0");
   });
 
   it("throws a 404 for a syllabus without a formula", () => {

@@ -8,10 +8,12 @@ import {
   type CourseDocId,
   courseDocTitle,
 } from "../src/domain/course-docs.ts";
+import { GRADES_SECTION } from "../src/domain/grades.ts";
 import { LEGAL_CRUMB, LEGAL_DESCRIPTION, LEGAL_SCOPE, LEGAL_TITLE } from "../src/domain/legal.ts";
 import { EXTRA_SCOPE, pdfFile } from "../src/domain/paths.ts";
 import { isPrepId, prepDescription, prepGoal } from "../src/domain/preps.ts";
 import { PUD_DESCRIPTION, PUD_SCOPE, PUD_TITLE, type PudIndexEntry } from "../src/domain/pud.ts";
+import { gradesPages } from "./grades-pages.ts";
 
 export type CourseContents = {
   readonly docs: readonly CourseDocId[];
@@ -199,29 +201,12 @@ const pudPage = (entry: PudIndexEntry): SitePage => ({
   source: `pud/${entry.id}.yaml`,
 });
 
-const calculatorPage = (entry: PudIndexEntry): SitePage => ({
-  crumbs: [
-    { name: PUD_TITLE, route: PUD_SCOPE },
-    { name: entry.title, route: `${PUD_SCOPE}/${entry.id}` },
-  ],
-  description: `${entry.title}: посчитать итоговую оценку по оценкам за элементы контроля.`,
-  image: "site",
-  keywords: pageKeywords("калькулятор оценки", entry.title, "формула оценки", "ПИ ФКН"),
-  name: `${entry.title}: калькулятор оценки`,
-  pdf: undefined,
-  route: `${PUD_SCOPE}/${entry.id}/calculator`,
-  source: undefined,
-});
-
 /** Pages of the course syllabi section, the list first. */
 export const pudPages = (
   pud: readonly PudIndexEntry[],
   dates: ReadonlyMap<string, SourceDates>,
 ): SitePage[] => {
-  const children = pud.flatMap((entry) => [
-    withDates(dates, pudPage(entry)),
-    ...(entry.hasGrading ? [calculatorPage(entry)] : []),
-  ]);
+  const children = pud.map((entry) => withDates(dates, pudPage(entry)));
   return children.length === 0
     ? []
     : [
@@ -298,6 +283,7 @@ export const documentSections = (
   [
     { pages: pudPages(pud, dates), title: PUD_TITLE },
     { pages: legalPages(catalog, dates), title: LEGAL_TITLE },
+    { pages: gradesPages(pud), title: GRADES_SECTION },
   ].filter((section) => section.pages.length > 0);
 
 /** A note outside the course catalog (`extra/<course>/<docId>.md`), read from its `meta.json`. */

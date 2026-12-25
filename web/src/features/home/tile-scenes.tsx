@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-export type ResourceTone = "judge" | "legal" | "pud";
+export type ResourceTone = "grades" | "judge" | "legal" | "pud";
 
 /** The sheet of the drawings: the background of the tile, whatever the theme. */
 const SHEET = "var(--card)";
@@ -145,7 +145,33 @@ const Judge = () => (
   </>
 );
 
+const WORKS = [
+  { mark: 8, y: 48 },
+  { mark: 10, y: 69 },
+  { mark: 6, y: 90 },
+] as const;
+
+/** A sheet of marks: a bar for every work and the sum on a badge. */
+const Grades = () => (
+  <>
+    <Card />
+    {WORKS.map(({ mark, y }) => (
+      <g key={y} stroke="currentColor" strokeLinecap="round" strokeWidth={7}>
+        <path d={`M46 ${String(y)}h72`} opacity={0.16} />
+        <path d={`M46 ${String(y)}h${String(mark * 7.2)}`} opacity={0.6} />
+      </g>
+    ))}
+    <g data-lift="">
+      <circle cx={146} cy={76} fill="currentColor" r={19} />
+      <text fill={SHEET} fontSize={20} fontWeight={700} textAnchor="middle" x={146} y={83}>
+        8
+      </text>
+    </g>
+  </>
+);
+
 const SCENES: Readonly<Record<ResourceTone, ReactNode>> = {
+  grades: <Grades />,
   judge: <Judge />,
   legal: <Legal />,
   pud: <Plan />,

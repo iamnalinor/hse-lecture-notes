@@ -10,6 +10,7 @@ import { BjEntryMark, BjMark, BjWordmark, SiteMark } from "./bj-brand.tsx";
 import { ContestEntryLink } from "./contest-entry-link.tsx";
 import { CoursesMenu } from "./courses-menu.tsx";
 import { DocsMenu } from "./docs-menu.tsx";
+import { GradesMenu } from "./grades-menu.tsx";
 import { headerSlotRef, useIsHeaderContestOpen } from "./header-slots.ts";
 import { ThemeToggle } from "./theme-toggle.tsx";
 import { useHeaderMode, useIsHeld } from "./use-header-mode.ts";
@@ -47,6 +48,7 @@ const NotesNav = () => (
   >
     <CoursesMenu />
     <DocsMenu />
+    <GradesMenu />
   </nav>
 );
 

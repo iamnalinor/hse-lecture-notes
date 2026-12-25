@@ -7,6 +7,7 @@ import { clientIp } from "../http/ip-address";
 import { RATE_LIMITED_MESSAGE } from "../http/public-error";
 import { rateLimitHeaders } from "../rate-limit/limiter";
 import { checkVisitorLimits } from "../rate-limit/visitor-limits";
+import { showCourses, type StoredCourse } from "./courses";
 import { isSheetKind, LAYOUTS } from "./layouts";
 import { isFullName, nameKey, normalizeGroup, withInitials } from "./student";
 import { HOMEWORK_KIND } from "./sync";
@@ -139,7 +140,7 @@ async function readStudent(
     (row) => isShared(row) || (row.student_group !== "" && row.student_group !== group),
   );
   return [
-    // One list in the order of reading: `coursesOf` relies on it.
+    // One list in the order of reading: `storedCourses` relies on it.
     ...rows.filter(
       (row) => row.student_group === group || (row.student_group === "" && !hasNamesake),
     ),
@@ -148,15 +149,15 @@ async function readStudent(
 }
 
 /** Two sheets may cover one course: the one read last wins. */
-function coursesOf(rows: readonly Row[]): Record<string, unknown> {
-  const courses: Record<string, { marks: CourseMarks; updatedAt: number }> = {};
+function storedCourses(rows: readonly Row[]): ReadonlyMap<string, StoredCourse> {
+  const courses = new Map<string, StoredCourse>();
   for (const row of rows) {
     const course = courseOf(row.kind);
     if (course !== null) {
-      courses[course] = {
+      courses.set(course, {
         marks: JSON.parse(row.marks_json) as CourseMarks,
         updatedAt: row.succeeded_at,
-      };
+      });
     }
   }
   return courses;
@@ -207,7 +208,10 @@ export async function handleGrades(call: GradesCall): Promise<GradesResult> {
   if (group === null || !isFullName(key)) {
     return {
       status: 400,
-      body: { code: "invalid_student", message: "Введи фамилию и имя полностью и выбери группу." },
+      body: {
+        code: "invalid_student",
+        message: "Введи фамилию и имя полностью и группу, например БПИ261.",
+      },
     };
   }
   const refusal = await checkLimits(call, allowance.browserId);
@@ -224,5 +228,7 @@ export async function handleGrades(call: GradesCall): Promise<GradesResult> {
       },
     };
   }
-  return rows.length === 0 ? NOT_FOUND : { status: 200, body: { courses: coursesOf(rows), group } };
+  return rows.length === 0
+    ? NOT_FOUND
+    : { status: 200, body: { courses: showCourses(storedCourses(rows)), group: `БПИ${group}` } };
 }

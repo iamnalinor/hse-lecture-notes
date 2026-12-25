@@ -1,0 +1,212 @@
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { Route, Routes } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { pudIndexQuery, pudPageQuery } from "#web/api/queries.ts";
+import { PudIndexSchema, PudPageSchema } from "#web/domain/pud.ts";
+import { Component as CalculatorPage } from "#web/features/grades/calculator-page.tsx";
+import { Component as GradesPage } from "#web/features/grades/page.tsx";
+import { saveStudent } from "#web/shared/grading/student.ts";
+
+import { renderWithApp } from "../../support/render.tsx";
+
+const allowance = vi.hoisted(() => vi.fn<(hooks: unknown, options: object) => Promise<object>>());
+vi.mock(import("#web/api/chat/access.ts"), async (original) => ({
+  ...(await original()),
+  ensureChatAllowance: allowance as never,
+}));
+
+const PUD = {
+  credits: 8,
+  id: "algebra",
+  modules: [1, 4],
+  status: "обязательный",
+  title: "Алгебра",
+};
+const PAGE = PudPageSchema.parse({
+  ...PUD,
+  card: "https://www.hse.ru/ba/se/courses/1163594066.html",
+  grading: [
+    {
+      elements: [
+        { name: "КР-1", weight: 0.4 },
+        { name: "ИДЗ", parts: [{ name: "ИДЗ-1" }, { name: "ИДЗ-2" }], weight: 0.2 },
+        { name: "Экзамен", weight: 0.4 },
+      ],
+      modules: [1, 2],
+      rounding: "Арифметическое",
+      rounding_by_default: false,
+    },
+  ],
+  teachers: [],
+});
+
+const ANSWER = {
+  courses: [
+    {
+      calculator: {
+        isExamTaken: false,
+        marks: { "ИДЗ/ИДЗ-1": 9, "КР-1": 7.5 },
+        modules: [1, 2],
+      },
+      elements: [
+        { high: 7.5, low: 7.5, name: "КР-1" },
+        { name: "ИДЗ", parts: [{ high: 9, low: 9, max: 10, name: "ИДЗ-1" }, { name: "ИДЗ-2" }] },
+        { name: "Экзамен" },
+      ],
+      hasTotal: true,
+      id: "algebra",
+      title: "Алгебра",
+      updatedAt: Date.parse("2026-12-26T10:00:00Z"),
+    },
+    {
+      calculator: { isExamTaken: false, marks: { ДЗ: 2.5 }, modules: [2, 3] },
+      elements: [
+        {
+          high: 3,
+          low: 2.5,
+          name: "ДЗ",
+          open: true,
+          parts: [{ high: 7, low: 5.25, max: 7, name: "ДЗ-1" }],
+        },
+        { guessed: true, high: 1.5, low: 1.5, name: "Защита ДЗ", note: "Предположение" },
+      ],
+      hasTotal: false,
+      id: "aiya",
+      title: "АиАЯ",
+      updatedAt: Date.parse("2026-12-26T10:00:00Z"),
+    },
+  ],
+  group: "БПИ261",
+};
+
+const answers = vi.fn<typeof fetch>();
+const respond = (status: number, body: object) => {
+  answers.mockResolvedValueOnce(Response.json(body, { status }));
+};
+const sent = (at: number): unknown => JSON.parse(answers.mock.calls[at]?.[1]?.body as string);
+
+const renderGrades = () =>
+  renderWithApp(
+    <Routes>
+      <Route element={<GradesPage />} path="grades" />
+      <Route element={<CalculatorPage />} path="grades/calculator/:pudId" />
+    </Routes>,
+    {
+      data: [
+        [pudIndexQuery.queryKey, PudIndexSchema.parse([{ ...PUD, hasGrading: true }])],
+        [pudPageQuery("algebra").queryKey, PAGE],
+        [pudPageQuery("aiya").queryKey, { ...PAGE, grading: [], id: "aiya" }],
+      ],
+      route: "/grades/",
+    },
+  );
+
+const submit = (name: string, group: string) => {
+  fireEvent.change(screen.getByRole("textbox", { name: "Фамилия, имя и отчество" }), {
+    target: { value: name },
+  });
+  fireEvent.change(screen.getByRole("textbox", { name: "Группа" }), { target: { value: group } });
+  fireEvent.click(screen.getByRole("button", { name: "Показать оценки" }));
+};
+
+const rowsOf = (course: string) =>
+  within(screen.getByRole("region", { name: course }))
+    .getAllByRole("row")
+    .map((row) => row.textContent);
+
+describe("grades page", () => {
+  beforeEach(() => {
+    vi.stubEnv("VITE_CHAT_API_URL", "https://api.test");
+    vi.stubGlobal("fetch", answers);
+    allowance.mockResolvedValue({ allowanceToken: "first" });
+  });
+  afterEach(() => {
+    answers.mockReset();
+    allowance.mockReset();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    sessionStorage.clear();
+    act(() => {
+      saveStudent(undefined);
+    });
+  });
+
+  it("asks for the student once and shows every mark with what it adds", async () => {
+    respond(200, ANSWER);
+    const first = renderGrades();
+    submit(" примеров  афанасий борисович", "бпи-261");
+    expect(await screen.findByText("Афанасий Примеров, БПИ261")).toBeVisible();
+    expect(await screen.findByRole("region", { name: "Алгебра" })).toBeVisible();
+    expect(sent(0)).toEqual({
+      allowance: "first",
+      group: "БПИ261",
+      name: "Примеров Афанасий Борисович",
+    });
+    expect(rowsOf("Алгебра")).toEqual([
+      "РаботаОценкаВесВклад",
+      "КР-17,540\u{A0}%3,00",
+      "ИДЗ–20\u{A0}%0,90",
+      "ИДЗ-19ИДЗ-2нет",
+      "Экзамен–40\u{A0}%–",
+      "Накоплено3,90",
+    ]);
+    // Guesses do not add up to a grade.
+    expect(rowsOf("АиАЯ")).toEqual([
+      "РаботаОценка",
+      "ДЗпока 2,5–3",
+      "ДЗ-15,25–7из 7",
+      "Защита ДЗ≈\u{A0}1,5",
+      "Предположение",
+    ]);
+    expect(screen.getByRole("link", { name: "@grades_hse_bot" })).toHaveAttribute(
+      "href",
+      "https://t.me/grades_hse_bot",
+    );
+    first.unmount();
+
+    respond(200, ANSWER);
+    renderGrades();
+    expect(await screen.findByRole("region", { name: "Алгебра" })).toBeVisible();
+  });
+
+  it("opens the calculator with the marks filled in", async () => {
+    saveStudent({ group: "БПИ261", name: "Примеров Афанасий" });
+    respond(200, ANSWER);
+    renderGrades();
+    const algebra = await screen.findByRole("region", { name: "Алгебра" });
+    fireEvent.click(within(algebra).getByRole("link", { name: "В калькулятор" }));
+    expect(screen.getByRole("textbox", { name: "КР-1" })).toHaveValue("7,5");
+    expect(screen.getByRole("textbox", { name: "ИДЗ-1" })).toHaveValue("9,0");
+    expect(screen.getByRole("textbox", { name: "Экзамен" })).toHaveValue("");
+    expect(screen.getByRole("status")).toHaveTextContent("Итог3,9");
+  });
+
+  it("asks again with a new allowance when the old one is refused", async () => {
+    saveStudent({ group: "БПИ261", name: "Примеров Афанасий" });
+    allowance.mockResolvedValueOnce({ allowanceToken: "old" });
+    respond(401, { code: "allowance_expired" });
+    respond(200, ANSWER);
+    renderGrades();
+    expect(await screen.findByRole("region", { name: "Алгебра" })).toBeVisible();
+    expect(allowance.mock.calls[1]?.[1]).toMatchObject({ refreshFor: "old" });
+    expect(sent(1)).toMatchObject({ allowance: "first" });
+  });
+
+  it("returns to the form for an unknown student and offers a retry for a failure", async () => {
+    respond(404, { code: "student_not_found", message: "Не нашли такого студента" });
+    renderGrades();
+    submit("Другой Олег", "261");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Не нашли такого студента");
+    expect(screen.getByRole("textbox", { name: "Группа" })).toHaveValue("БПИ261");
+
+    respond(500, {});
+    submit("Примеров Афанасий", "БПИ261");
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent("HTTP 500");
+    });
+    respond(200, ANSWER);
+    fireEvent.click(screen.getByRole("button", { name: "Повторить" }));
+    expect(await screen.findByRole("region", { name: "Алгебра" })).toBeVisible();
+  });
+});

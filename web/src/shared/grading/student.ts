@@ -1,0 +1,51 @@
+import { useSyncExternalStore } from "react";
+
+import { type Student, StudentSchema } from "#web/domain/grades.ts";
+import { createListeners } from "#web/shared/listeners.ts";
+
+const KEY = "hse_grades_student";
+
+const { emit, subscribe } = createListeners();
+
+const load = (): Student | undefined => {
+  try {
+    const raw = localStorage.getItem(KEY);
+    return raw === null ? undefined : StudentSchema.parse(JSON.parse(raw));
+  } catch {
+    // Private mode or a broken value: the student is asked again.
+    return undefined;
+  }
+};
+
+const store: { student: Student | undefined; isLoaded: boolean } = {
+  isLoaded: false,
+  student: undefined,
+};
+
+const read = (): Student | undefined => {
+  if (!store.isLoaded) {
+    store.student = load();
+    store.isLoaded = true;
+  }
+  return store.student;
+};
+
+/** `undefined` forgets the student. */
+export const saveStudent = (student: Student | undefined): void => {
+  store.student = student;
+  store.isLoaded = true;
+  try {
+    if (student === undefined) {
+      localStorage.removeItem(KEY);
+    } else {
+      localStorage.setItem(KEY, JSON.stringify(student));
+    }
+  } catch {
+    // Private mode: the student is known until the page is closed.
+  }
+  emit();
+};
+
+/** Whose marks this browser shows. The published page knows nobody. */
+export const useStudent = (): Student | undefined =>
+  useSyncExternalStore(subscribe, read, () => undefined);

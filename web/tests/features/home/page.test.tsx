@@ -46,6 +46,7 @@ it("links to the legal documents, Better Judge and the syllabi under the courses
     </QueryClientProvider>,
   );
   for (const [name, href] of [
+    [/^Мои оценки/u, "/grades/"],
     [/^Правовые документы/u, "/legal/"],
     [/^Better Judge/u, "/ejudge/"],
     [/^Планы учебных дисциплин/u, "/programs/"],
