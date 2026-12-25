@@ -2750,19 +2750,34 @@ $[\varphi(x)]^{\mathfrak f} = A_{\mathfrak e \mathfrak f} X^{\mathfrak e}$. Пр
 :::
 
 ::: {.proposition ref="prop:lec29:subspaces"}
-$\operatorname{Ker} \varphi$ и $\operatorname{Im} \varphi$ — подпространства $V_1$ и $V_2$, $\operatorname{Im} \varphi = \mathcal L(\varphi(e_1), \ldots, \varphi(e_n))$. В координатах ядро — решения $A X = 0$, базис образа дают базисные столбцы $A$, и $\dim \operatorname{Im} \varphi = \operatorname{Rg} A$ при любых базисах. $\varphi$ инъективно $\iff$ $\operatorname{Ker} \varphi = \{0\}$.
+Ядро и образ линейного отображения $\varphi\colon V_1 \to V_2$ — подпространства $V_1$ и $V_2$ соответственно. Отображение инъективно тогда и только тогда, когда $\operatorname{Ker} \varphi = \{0\}$.
+
+Если $e_1, \ldots, e_n$ — базис $V_1$, то $\operatorname{Im} \varphi = \mathcal L(\varphi(e_1), \ldots, \varphi(e_n))$. Если конечномерно и $V_2$, то для матрицы $A$ отображения в выбранных базисах:
+
+1. ядро в координатах — пространство решений $A X = 0$, его размерность $n - \operatorname{Rg} A$; при $\operatorname{Rg} A < n$ базис дает ФСР, при $\operatorname{Rg} A = n$ ядро нулевое и его базис пустой;
+2. $\dim \operatorname{Im} \varphi = \operatorname{Rg} A$ при любых базисах; при положительном ранге координаты базиса образа дают базисные столбцы $A$, при нулевом базис пустой.
 
 *Идея:* замкнутость относительно линейных комбинаций следует из линейности $\varphi$.
 :::
 
 ::: {.theorem ref="thm:lec29:rank-nullity"}
-Если $V_1$ конечномерно, то $\dim \operatorname{Ker} \varphi + \dim \operatorname{Im} \varphi = \dim V_1$. Прямой суммы $\operatorname{Ker} \varphi \oplus \operatorname{Im} \varphi$ для оператора при этом может не быть (дифференцирование на $\R_n[x]$, $n \ge 1$).
+Если $V_1$ конечномерно, то $\dim \operatorname{Ker} \varphi + \dim \operatorname{Im} \varphi = \dim V_1$. Для оператора ядро и образ при этом не обязательно образуют прямую сумму.
 
 *Идея:* дополнить базис ядра $e_1, \ldots, e_k$ до базиса $V_1$; образы добавленных векторов $\varphi(e_{k+1}), \ldots, \varphi(e_n)$ — базис образа.
 :::
 
-::: {.corollary ref="cor:lec29:injective-surjective"}
-Для оператора на конечномерном $V$ с матрицей $A$ равносильны: $\varphi$ инъективен, $\varphi$ сюръективен, $\det A \ne 0$. Без конечномерности неверно: дифференцирование на $\R[x]$ сюръективно, но не инъективно.
+::: {.corollary ref="cor:lec29:normal-form"}
+Пусть $V_1$, $V_2$ конечномерны, $\varphi\colon V_1 \to V_2$ линейно и $r = \dim \operatorname{Im} \varphi$. В некоторых базисах $V_1$ и $V_2$ матрица отображения имеет вид $\begin{pmatrix} E_r & 0 \\ 0 & 0 \end{pmatrix}$.
 
-*Идея:* $\operatorname{Ker} \varphi = \{0\} \iff \dim \operatorname{Im} \varphi = \dim V \iff \operatorname{Rg} A = n$.
+*Идея:* поставить дополнение базиса ядра в начало базиса $V_1$, а образы этих векторов — в начало базиса $V_2$.
+:::
+
+::: {.corollary ref="cor:lec29:injective-surjective"}
+Пусть $1 \le \dim V = n < \infty$, $\varphi\colon V \to V$ — линейный оператор с матрицей $A$. Равносильны следующие условия:
+
+1. $\varphi$ инъективен;
+2. $\varphi$ сюръективен;
+3. $\det A \ne 0$.
+
+*Идея:* $\operatorname{Ker} \varphi = \{0\} \iff \dim \operatorname{Im} \varphi = n \iff \operatorname{Rg} A = n$, а единственный минор порядка $n$ — это $\det A$.
 :::
