@@ -22,7 +22,6 @@ import {
   type GradeRow,
   gradeRows,
   stageKey,
-  thresholdText,
 } from "#web/domain/pud-grading.ts";
 import { DocumentByline } from "#web/shared/ui/document-byline.tsx";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
@@ -118,23 +117,9 @@ const Work = ({
   );
 };
 
-type Shown = {
-  readonly color?: string;
-  /** The sum is there, but a blocking work does not let it become the grade. */
-  readonly isBlocked?: boolean;
-  readonly label: string;
-  readonly mark: string;
-  readonly note?: string | undefined;
-};
-
-const roundingNote = ({ examNeededBelow, rounded }: CalculatedGrade): string =>
-  examNeededBelow === undefined
-    ? `Округлится до ${String(rounded)}`
-    : `Без экзамена нужно от ${formatMark(examNeededBelow)}`;
-
-/** «Неуд», «удовл», «хор», «отл». */
-const colorOf = (rounded: number): string => {
-  if (rounded < 4) {
+/** «Неуд», «удовл», «хор», «отл». Red too for a sum that does not become the grade. */
+const colorOf = ({ isFailed, rounded }: CalculatedGrade): string => {
+  if (isFailed || rounded < 4) {
     return "text-red";
   }
   if (rounded < 6) {
@@ -143,41 +128,17 @@ const colorOf = (rounded: number): string => {
   return rounded < 8 ? "text-def" : "text-ex";
 };
 
-const shownOf = (grade: CalculatedGrade | undefined): Shown => {
-  if (grade === undefined) {
-    return { label: "Итог", mark: formatMark(0) };
-  }
-  const { failed, isComplete, rounded, value } = grade;
-  const label = isComplete ? "Итог" : "Пока набрано";
-  const mark = formatMark(value);
-  if (failed?.threshold !== undefined) {
-    const note = `Такой оценки не будет: ${failed.name} ниже порога ${thresholdText(failed.threshold)}`;
-    return { color: "text-red", isBlocked: true, label, mark, note };
-  }
-  return isComplete
-    ? { color: colorOf(rounded), label, mark, note: roundingNote(grade) }
-    : { label, mark };
-};
-
 /** The sum under the column of points. Stays at the bottom of the screen while the works scroll. */
-const Result = ({ grade }: { readonly grade: CalculatedGrade | undefined }) => {
-  const { color = "text-ink", isBlocked = false, label, mark, note } = shownOf(grade);
-  return (
-    <output className="sticky bottom-0 flex min-h-20 items-center justify-between gap-4 border-t-2 border-ink bg-paper py-3">
-      <span className="min-w-0">
-        <span className="block text-title3 font-semibold text-ink">{label}</span>
-        {note !== undefined && (
-          <span
-            className={`block text-subhead text-pretty ${isBlocked ? "text-red-deep" : "text-muted"}`}
-          >
-            {note}
-          </span>
-        )}
-      </span>
-      <span className={`text-title1 font-bold tracking-tight tabular-nums ${color}`}>{mark}</span>
-    </output>
-  );
-};
+const Result = ({ grade }: { readonly grade: CalculatedGrade | undefined }) => (
+  <output className="sticky bottom-0 flex min-h-16 items-center justify-between gap-4 border-t-2 border-ink bg-paper py-3">
+    <span className="text-title3 font-semibold text-ink">Итог</span>
+    <span
+      className={`text-title1 font-bold tracking-tight tabular-nums ${grade === undefined ? "text-ink" : colorOf(grade)}`}
+    >
+      {formatMark(grade?.value ?? 0)}
+    </span>
+  </output>
+);
 
 /** The marks set for every semester stay until the page is left. */
 const Calculator = ({ page }: { readonly page: PudPage }) => {

@@ -63,16 +63,16 @@ describe("grade calculator page", () => {
     renderCalculator();
     expect(result()).toBe("Итог0,0");
     set("КР-1", "7.4");
-    expect(result()).toBe("Пока набрано2,9");
+    expect(result()).toBe("Итог2,9");
     expect(screen.getAllByTitle("Вклад в итог").map((cell) => cell.textContent)).toEqual([
       "2,96",
       "0,00",
     ]);
     set("ДЗ", "8");
-    expect(result()).toBe("ИтогОкруглится до 87,7");
+    expect(result()).toBe("Итог7,7");
     fireEvent.click(screen.getByRole("checkbox", { name: "Иду на экзамен" }));
     set("Экзамен", "5");
-    expect(result()).toBe("ИтогОкруглится до 65,8");
+    expect(result()).toBe("Итог5,8");
   });
 
   it("tells a zero from no mark and takes a mark back", () => {
@@ -80,9 +80,9 @@ describe("grade calculator page", () => {
     expect(slider("ДЗ")).toHaveAttribute("aria-valuetext", "нет оценки");
     fireEvent.click(slider("ДЗ"));
     expect(slider("ДЗ")).toHaveAttribute("aria-valuetext", "0,0");
-    expect(result()).toMatch(/^Пока набрано/u);
+    expect(result()).toBe("Итог0,0");
     fireEvent.change(screen.getByRole("textbox", { name: "ДЗ" }), { target: { value: "" } });
-    expect(result()).toMatch(/^Итог/u);
+    expect(result()).toBe("Итог0,0");
   });
 
   it("keeps the slider and the typed number in step", () => {
@@ -96,7 +96,7 @@ describe("grade calculator page", () => {
     expect(screen.getByRole("textbox", { name: "ДЗ" })).toHaveValue("8,0");
     type("abc");
     expect(field).toHaveValue("");
-    expect(result()).toBe("Пока набрано4,8");
+    expect(result()).toBe("Итог4,8");
     type("99");
     expect(field).toHaveValue("9,9");
     expect(slider("КР-1")).toHaveValue("9.9");
@@ -104,22 +104,25 @@ describe("grade calculator page", () => {
     type("7.45");
     expect(field).toHaveValue("7,4");
     expect(slider("КР-1")).toHaveValue("7.4");
-    expect(result()).toBe("ИтогОкруглится до 87,7");
+    expect(result()).toBe("Итог7,7");
     type("7");
     expect(field).toHaveValue("7");
     fireEvent.blur(field);
     expect(field).toHaveValue("7,0");
   });
 
-  it("fails the semester for a blocking work under its threshold", () => {
+  it("shows the sum in red for a blocking work under its threshold", () => {
     const grading = PAGE.grading.map((stage) => ({
       ...stage,
       elements: stage.elements.map((work) => ({ ...work, blocking: true, threshold: 0.35 })),
     }));
     renderCalculator({ page: { ...PAGE, grading } });
     set("ДЗ", "10");
+    set("КР-1", "4");
+    expect(screen.getByText("7,6")).not.toHaveClass("text-red");
     set("КР-1", "2");
-    expect(result()).toBe("ИтогТакой оценки не будет: КР-1 ниже порога 3,56,8");
+    expect(result()).toBe("Итог6,8");
+    expect(screen.getByText("6,8")).toHaveClass("text-red");
   });
 
   it("takes no marks in the published page until its script runs", () => {

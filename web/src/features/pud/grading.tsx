@@ -11,6 +11,7 @@ import {
   gradeRows,
   stageKey,
 } from "#web/domain/pud-grading.ts";
+import { ChevronIcon } from "#web/shared/ui/icons.tsx";
 import { PudLink } from "#web/shared/ui/pud-link.tsx";
 
 import { BlockingTag } from "./blocking-tag.tsx";
@@ -78,7 +79,7 @@ const Fact = ({ children, label }: { readonly children: ReactNode; readonly labe
 
 const Facts = ({ page, stage }: { readonly page: PudPage; readonly stage: PudStage }) => {
   return (
-    <dl className="grid gap-x-10 gap-y-4 sm:grid-cols-2 lg:col-start-1 lg:row-start-3">
+    <dl className="grid grow gap-x-6 gap-y-4 sm:auto-cols-fr sm:grid-flow-col">
       <Fact label="Округление">
         {stage.rounding}
         {stage.rounding_by_default && (
@@ -124,19 +125,24 @@ export const Grading = ({ page }: { readonly page: PudPage }) => {
           <ExamCheckbox picked={picked} />
         </div>
       </div>
-      <div className="flex min-w-0 flex-col items-center gap-1">
+      <div className="min-w-0">
         <Formula formula={formula} key={stageKey(stage)} />
-        <PudLink
-          className="inline-flex min-h-11 items-center text-subhead whitespace-nowrap text-muted underline decoration-current/30 underline-offset-4 transition-colors duration-200 hover:text-ink hover:decoration-current"
-          to={paths.pudCalculator(page.id)}
-        >
-          В калькулятор
-        </PudLink>
       </div>
       <div className="min-w-0 lg:col-start-2 lg:row-span-3 lg:row-start-1">
         <Works rows={gradeRows(stage, isExamTaken)} />
       </div>
-      <Facts page={page} stage={stage} />
+      <div className="flex flex-col gap-x-6 gap-y-4 sm:flex-row sm:items-start lg:col-start-1 lg:row-start-3">
+        <Facts page={page} stage={stage} />
+        <PudLink
+          className="group flex min-h-11 shrink-0 items-center justify-between gap-3 rounded-xl border border-rule bg-card px-4 py-3 text-subhead font-semibold whitespace-nowrap text-ink no-underline transition-colors hover:border-ink/30"
+          to={paths.pudCalculator(page.id)}
+        >
+          В калькулятор
+          <span className="text-muted transition-colors group-hover:text-ink">
+            <ChevronIcon size={16} />
+          </span>
+        </PudLink>
+      </div>
     </section>
   );
 };

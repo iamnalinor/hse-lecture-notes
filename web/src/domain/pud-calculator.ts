@@ -94,11 +94,8 @@ export const pointsOf = ({ max, weight }: MarkField, mark: number): number =>
   cleaned((weight * TOP * mark) / max);
 
 export type CalculatedGrade = {
-  /** The blocking work under its threshold: the semester is failed whatever the sum is. */
-  readonly failed: GradeRow | undefined;
-  readonly isComplete: boolean;
-  /** Not enough for the grade without the exam: the least accumulated grade it takes. */
-  readonly examNeededBelow: number | undefined;
+  /** The sum is not the grade: a blocking work is under its threshold, or the exam cannot be skipped with it. */
+  readonly isFailed: boolean;
   readonly rounded: number;
   readonly value: number;
 };
@@ -120,41 +117,27 @@ const countRow = (stage: PudStage, row: GradeRow, marks: Marks): Counted => {
 /** The mark of a whole work out of 10. */
 const markOf = ({ points, row }: Counted): number => cleaned(points / row.weight);
 
-const lowestFailed = (counted: readonly Counted[]): Counted | undefined =>
-  counted
-    .filter(
-      (work) =>
-        work.isComplete &&
-        work.row.threshold !== undefined &&
-        markOf(work) < work.row.threshold - EPS,
-    )
-    .toSorted((a, b) => markOf(a) - markOf(b))[0];
+const isUnderThreshold = (work: Counted): boolean =>
+  work.isComplete && work.row.threshold !== undefined && markOf(work) < work.row.threshold - EPS;
 
 const hasMarks = (stage: PudStage, rows: readonly GradeRow[], marks: Marks): boolean =>
   rows.flatMap((row) => markFields(stage, row)).some(({ key }) => marks[key] !== undefined);
 
-type Settled = Pick<CalculatedGrade, "examNeededBelow" | "value">;
-
-/** The least accumulated grade that is enough: 3,5 where it is rounded to the 4 the syllabus asks for. */
-const leastFor = (
-  { rounding_mode }: PudStage,
-  { skip_from, skip_rounded }: NonNullable<PudStage["optional_exam"]>,
-): number =>
-  skip_rounded && ROUND[rounding_mode](skip_from - 0.5) >= skip_from ? skip_from - 0.5 : skip_from;
+type Settled = Pick<CalculatedGrade, "isFailed" | "value">;
 
 /** What the accumulated grade becomes when the student does not go to the optional exam. */
 const skipExam = (stage: PudStage, value: number): Settled => {
   const { optional_exam: exam } = stage;
   if (exam === undefined) {
-    return { examNeededBelow: undefined, value };
+    return { isFailed: false, value };
   }
   const compared = exam.skip_rounded ? ROUND[stage.rounding_mode](value) : value;
   return compared >= exam.skip_from - EPS
-    ? { examNeededBelow: undefined, value: exam.skip_grade ?? value }
-    : { examNeededBelow: leastFor(stage, exam), value };
+    ? { isFailed: false, value: exam.skip_grade ?? value }
+    : { isFailed: true, value };
 };
 
-/** `undefined` until there is at least one mark. Empty fields count as zeros and leave the grade incomplete. */
+/** `undefined` until there is at least one mark. Empty fields count as zeros. */
 export const calculateGrade = (
   stage: PudStage,
   isExamTaken: boolean,
@@ -166,15 +149,12 @@ export const calculateGrade = (
   }
   const counted = rows.map((row) => countRow(stage, row, marks));
   const isComplete = counted.every((work) => work.isComplete);
-  const failed = lowestFailed(counted);
   const sum = counted.reduce((total, { points }) => total + points, 0);
   const value = cleaned(Math.min(TOP, sum));
-  const settled =
-    isComplete && !isExamTaken ? skipExam(stage, value) : { examNeededBelow: undefined, value };
+  const settled = isComplete && !isExamTaken ? skipExam(stage, value) : { isFailed: false, value };
   return {
-    ...settled,
-    failed: failed?.row,
-    isComplete,
+    isFailed: settled.isFailed || counted.some((work) => isUnderThreshold(work)),
     rounded: ROUND[stage.rounding_mode](settled.value),
+    value: settled.value,
   };
 };

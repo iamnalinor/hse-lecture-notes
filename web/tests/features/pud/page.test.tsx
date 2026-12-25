@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { pudIndexQuery, pudPageQuery } from "#web/api/queries.ts";
 import { PudIndexSchema, PudPageSchema } from "#web/domain/pud.ts";
+import { Component as CalculatorPage } from "#web/features/pud/calculator-page.tsx";
 import { Component as PudPage } from "#web/features/pud/page.tsx";
 
 import { renderWithApp } from "../../support/render.tsx";
@@ -65,6 +66,7 @@ const renderPage = (route: string, page = PAGE) =>
   renderWithApp(
     <Routes>
       <Route element={<PudPage />} path="programs/:pudId" />
+      <Route element={<CalculatorPage />} path="programs/:pudId/calculator" />
     </Routes>,
     {
       data: [
@@ -97,12 +99,19 @@ describe("syllabus page", () => {
     ]);
   });
 
-  it("leads to the calculator", () => {
+  it("leads to the calculator, which opens at the picked semester and exam", () => {
+    const first = renderPage("/programs/algebra/");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Иду на экзамен" }));
+    fireEvent.click(screen.getByRole("link", { name: "В калькулятор" }));
+    expect(screen.getByRole("heading", { name: "Калькулятор оценки" })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Иду на экзамен" })).toBeChecked();
+    fireEvent.click(screen.getByRole("radio", { name: "2 семестр" }));
+    first.unmount();
+
     renderPage("/programs/algebra/");
-    expect(screen.getByRole("link", { name: "В калькулятор" })).toHaveAttribute(
-      "href",
-      "/programs/algebra/calculator/",
-    );
+    expect(screen.getByRole("radio", { name: "2 семестр" })).toBeChecked();
+    fireEvent.click(screen.getByRole("radio", { name: "1 семестр" }));
+    expect(screen.getByRole("checkbox", { name: "Иду на экзамен" })).toBeChecked();
   });
 
   it("draws weights in percent and fills the lock of a blocking work", () => {

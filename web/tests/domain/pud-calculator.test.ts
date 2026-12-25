@@ -31,10 +31,7 @@ const gradeOf = (stage: object, marks: Record<string, number>, isExamTaken = fal
 describe("grade calculator", () => {
   it("gives nothing without marks and counts empty fields as zeros", () => {
     expect(gradeOf({ elements: WORKS }, {})).toBeUndefined();
-    expect(gradeOf({ elements: WORKS }, { КР: 5 })).toMatchObject({
-      isComplete: false,
-      value: 2,
-    });
+    expect(gradeOf({ elements: WORKS }, { КР: 5 })).toMatchObject({ isFailed: false, value: 2 });
   });
 
   it.each([
@@ -60,28 +57,28 @@ describe("grade calculator", () => {
     expect(gradeOf({ elements }, { Бонус: 10, "КР/КР-1": 10, "КР/КР-2": 10 })?.value).toBe(10);
   });
 
-  it("fails the semester for the lowest blocking work under its threshold", () => {
+  it("fails the semester for a blocking work under its threshold", () => {
     const elements = WORKS.map((work) => ({ ...work, blocking: true, threshold: 0.35 }));
-    expect(gradeOf({ elements }, { ДЗ: 10, КР: 3.4 })).toMatchObject({
-      failed: { name: "КР" },
-    });
-    expect(gradeOf({ elements }, { ДЗ: 10, КР: 3.5 })?.failed).toBeUndefined();
-    expect(gradeOf({ elements }, { ДЗ: 10 })?.failed).toBeUndefined();
+    expect(gradeOf({ elements }, { ДЗ: 10, КР: 3.4 })).toMatchObject({ isFailed: true });
+    expect(gradeOf({ elements }, { ДЗ: 10, КР: 3.5 })?.isFailed).toBe(false);
+    expect(gradeOf({ elements }, { ДЗ: 10 })?.isFailed).toBe(false);
   });
 
   it("without the optional exam needs the accumulated grade, rounded where the syllabus says so", () => {
     const exam = { skip_from: 4, skip_rounded: true, weight: 0.7, when: "" };
     const marks = { ДЗ: 3.6, КР: 3.6 };
     expect(gradeOf({ elements: WORKS, optional_exam: exam }, marks)).toMatchObject({
-      examNeededBelow: undefined,
+      isFailed: false,
       rounded: 4,
     });
     const low = { ДЗ: 3.4, КР: 3.4 };
-    expect(gradeOf({ elements: WORKS, optional_exam: exam }, low)?.examNeededBelow).toBe(3.5);
+    expect(gradeOf({ elements: WORKS, optional_exam: exam }, low)?.isFailed).toBe(true);
+    const fixed = { elements: WORKS, optional_exam: { ...exam, skip_from: 7.5 } };
+    expect(gradeOf(fixed, marks)?.isFailed).toBe(true);
     const floored = { elements: WORKS, optional_exam: exam, rounding_mode: "floor" };
-    expect(gradeOf(floored, marks)?.examNeededBelow).toBe(4);
+    expect(gradeOf(floored, marks)?.isFailed).toBe(true);
     const strict = { ...exam, skip_rounded: false };
-    expect(gradeOf({ elements: WORKS, optional_exam: strict }, marks)?.examNeededBelow).toBe(4);
+    expect(gradeOf({ elements: WORKS, optional_exam: strict }, marks)?.isFailed).toBe(true);
     expect(
       gradeOf({ elements: WORKS, optional_exam: exam }, { ...marks, Экзамен: 8 }, true)?.value,
     ).toBeCloseTo(6.68);
