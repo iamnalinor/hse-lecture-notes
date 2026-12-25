@@ -191,7 +191,13 @@ def test_only_theory_is_listed_with_answers(demo: Path):
     # a statement with its proof is still a single answer; a result next to a walkthrough is a problem
     bank.write_text(text.replace(own, "refs: [def:lec02:elem]"), encoding="utf-8")
     assert lint(demo).returncode == 0
-    bank.write_text(text.replace(own, "solution: По шагам."), encoding="utf-8")
+    problem = text.replace(own, "solution: По шагам.")
+    bank.write_text(problem, encoding="utf-8")
+    assert "kind definition mixes" in lint(demo).stdout
+    other = "refs: [def:lec01:matrix]"
+    assert other in problem
+    problems = problem.replace(other, "answer: Таблица чисел.\n    solution: По шагам.")
+    bank.write_text(problems, encoding="utf-8")
     assert "no kind `definition` with a single answer" in lint(demo).stdout
 
 
