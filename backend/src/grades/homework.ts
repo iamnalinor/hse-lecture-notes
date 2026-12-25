@@ -55,6 +55,16 @@ const withKeys = (contests: Group["contests"]): Group["contests"] =>
     ]),
   );
 
+/** Names that become the same key within one contest: different people, unlike two spellings in two contests. */
+function sharedKeys(contests: Group["contests"]): ReadonlySet<string> {
+  return new Set(
+    Object.values(contests).flatMap((students) => {
+      const keys = Object.keys(students).map((name) => initialsKey(name));
+      return keys.filter((key, index) => keys.indexOf(key) !== index);
+    }),
+  );
+}
+
 function solvedTimes(events: readonly SolvedEvent[]): ReadonlyMap<string, number> {
   return new Map(
     events.map((event) => [
@@ -157,16 +167,19 @@ export function readHomework(
   const times = solvedTimes(events);
   return Object.entries(groups).flatMap(([group, { contests: listed }]) => {
     const contests = withKeys(listed);
+    const shared = sharedKeys(listed);
     const names = new Set(CONTESTS.flatMap(({ id }) => Object.keys(contests[id] ?? {})));
     return [...names].map((name) => ({
       group,
-      marks: {
-        ДЗ: studentHomework(contests, now, {
-          name,
-          seenAt: (contest, problem) => times.get(taskKey(group, contest, name, problem)),
-        }),
-        "Защита ДЗ": guessDefense(contests, name),
-      },
+      marks: shared.has(name)
+        ? null
+        : {
+            ДЗ: studentHomework(contests, now, {
+              name,
+              seenAt: (contest, problem) => times.get(taskKey(group, contest, name, problem)),
+            }),
+            "Защита ДЗ": guessDefense(contests, name),
+          },
       name,
     }));
   });

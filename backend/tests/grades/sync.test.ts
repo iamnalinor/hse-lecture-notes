@@ -240,6 +240,52 @@ test("marks of other people are never given", async () => {
   expect(await courses("262")).toEqual(["calculus"]);
 });
 
+test("marks of full namesakes are given to neither of them", async () => {
+  const { ask, shim, sync } = fixture(["261", "262"]);
+  const rows = ["Примеров Афанасий Борисович,9,,", "Примеров Афанасий Борисович,3,,"];
+  const others = "Тестова Вера Ивановна,7,,\nОбщая Анна Ильинична,6,,\nОдин Лев .,5,,";
+  const contests = {
+    2403: {
+      "общая а. и.": { 1: "AC" },
+      "один л. -.": { 1: "AC" },
+      "один л. .": { 1: null },
+      "тестова в. и.": { 1: "AC" },
+    },
+  };
+  shim.sqlite.run(`UPDATE aiya_homework_snapshot SET revision = 1, groups_json = ?`, [
+    JSON.stringify({ 261: { contests, etag: null, retrieved_at: 1 } }),
+  ]);
+  for (const [hour, order] of [rows, rows.toReversed()].entries()) {
+    await sync(hour, (url) =>
+      csv(url.endsWith("261") ? `${order.join("\n")}\n${others}` : "Другой Олег,5,,"),
+    );
+    expect((await ask("Примеров Афанасий Борисович", "261")).status).toBe(409);
+  }
+  const courses = async (name: string) =>
+    Object.keys((await ask(name, "261")).body.courses as object);
+  expect(await courses("Общая Анна")).toEqual(["intro-se", "aiya"]);
+  // Two people of the contest have the same initials; a dot stands for a patronymic, as a dash does.
+  expect(await courses("Один Лев")).toEqual(["intro-se"]);
+  // The homework may belong to somebody a sheet lists without a group.
+  shim.sqlite.run(`INSERT INTO grade_marks (name, source_id, student_group, marks_json)
+    VALUES ('тестова валерия игоревна', 'intro-se-262', '', '{}')`);
+  expect(await courses("Тестова Вера")).toEqual(["intro-se"]);
+});
+
+test("of two sheets of a course the one read last wins, with a group or without", async () => {
+  const { ask, shim, sync } = fixture(["261", "262"]);
+  await sync(0, () => csv("Примеров Афанасий,9,,"));
+  shim.sqlite.run("UPDATE grade_marks SET student_group = '' WHERE source_id = 'intro-se-262'");
+  const readAt = async (grouped: number, ungrouped: number) => {
+    const set = "UPDATE grade_sources SET succeeded_at = ? WHERE id = ?";
+    shim.sqlite.run(set, [grouped, "intro-se-261"]);
+    shim.sqlite.run(set, [ungrouped, "intro-se-262"]);
+    return (await ask("Примеров Афанасий", "261")).body;
+  };
+  expect(await readAt(2, 1)).toHaveProperty("courses.intro-se.updatedAt", 2);
+  expect(await readAt(1, 2)).toHaveProperty("courses.intro-se.updatedAt", 2);
+});
+
 test("a changed source loses its marks at once, an unchanged one keeps them", async () => {
   const { shim, sync } = fixture(["261", "262"]);
   await sync(0, () => csv("Примеров Афанасий,9,,"));

@@ -19,8 +19,8 @@ export function nameKey(value: string): string {
       .split(/\s/u)
       .filter((word) => word !== "")
       .join(" ")
-      // Sheets put a dash for a patronymic a student does not have.
-      .replace(/ -$/u, "")
+      // Sheets put a dash or a dot for a patronymic a student does not have.
+      .replace(/ (?:[-.] )?[-.]$/u, "")
       .replaceAll(" - ", "-")
   );
 }

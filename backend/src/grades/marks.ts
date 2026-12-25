@@ -21,8 +21,19 @@ export type CourseMarks = Record<string, ElementMark>;
 export type StudentMarks = {
   readonly name: string;
   readonly group: null | string;
-  readonly marks: CourseMarks;
+  /** `null` when the source lists several people under this name: nobody can tell whose marks are whose. */
+  readonly marks: CourseMarks | null;
 };
+
+/** One entry for a name and a group. The marks of full namesakes are dropped, but not the fact that there are several. */
+export function mergeNamesakes(students: readonly StudentMarks[]): StudentMarks[] {
+  const merged = new Map<string, StudentMarks>();
+  for (const student of students) {
+    const key = `${student.name}/${student.group ?? ""}`;
+    merged.set(key, merged.has(key) ? { ...student, marks: null } : student);
+  }
+  return merged.values().toArray();
+}
 
 export function exact(value: number): Range {
   // The nudge: 1.005 * 100 is 100.49999999999999.

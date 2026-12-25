@@ -1,6 +1,5 @@
 import type { TrackedD1 } from "../db";
 import type { FetchLike } from "../types";
-import type { StudentMarks } from "./marks";
 
 import { readSnapshot } from "../aiya/store";
 import { sha256Hex } from "../crypto";
@@ -9,10 +8,11 @@ import { CsvError, parseCsv } from "./csv";
 import { fetchSheet, SourceError } from "./google-sheet";
 import { readHomework, type SolvedEvent } from "./homework";
 import { isSheetKind, LAYOUTS } from "./layouts";
+import { mergeNamesakes, type StudentMarks } from "./marks";
 import { readSheet, SheetLayoutError } from "./sheet";
 
 /** Raise it when the way sheets are read changes: every source is then read again at its next check. */
-const READER_VERSION = 5;
+const READER_VERSION = 6;
 /** An hour between checks of a source, less the jitter of the five-minute cron. */
 const INTERVAL_MS = 57 * 60_000;
 /**
@@ -56,7 +56,7 @@ async function sheetContent(fetcher: FetchLike, source: Source): Promise<Content
     throw new SourceError("misconfigured");
   }
   const text = await fetchSheet(fetcher, { gid, spreadsheetId });
-  return { read: () => readSheet(parseCsv(text), LAYOUTS[kind], group), text };
+  return { read: () => mergeNamesakes(readSheet(parseCsv(text), LAYOUTS[kind], group)), text };
 }
 
 /**
@@ -69,8 +69,9 @@ const currentSql = `SELECT id FROM grade_sources
 const configOf = ({ gid, kind, spreadsheet_id: sheet, student_group: group }: Source): string =>
   JSON.stringify([kind, sheet, gid, group]);
 
+// `marks_json` is the JSON `null` for a name several people share.
 const rowsSql = `SELECT value->>'name' AS name, coalesce(value->>'group', '') AS student_group,
-  value->>'marks' AS marks_json FROM json_each(?3)`;
+  value->'marks' AS marks_json FROM json_each(?3)`;
 
 /** One transaction: rows of students who left the sheet go, the others are written only when they changed. */
 function saveStatements(

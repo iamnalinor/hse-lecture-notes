@@ -62,20 +62,23 @@ async function readRows(db: TrackedD1, where: string, values: readonly string[])
       .prepare(
         `SELECT m.name, m.student_group, m.marks_json, s.kind, s.succeeded_at
           FROM grade_marks m JOIN grade_sources s ON s.id = m.source_id WHERE ${where}
-          ORDER BY s.succeeded_at`,
+          ORDER BY s.succeeded_at, s.id`,
       )
       .bind(...values),
   );
   return results;
 }
 
+/** The source lists several people under this name (`mergeNamesakes`). */
+const isShared = (row: Row): boolean => row.marks_json === "null";
+
 const inGroup = (rows: readonly Row[], group: string): Row[] =>
   rows.filter((row) => row.student_group === group);
 
 /**
 Homework of a student the sheets know by the full name. Contests write initials only, so the row is theirs when nobody
-else fits it: in the group, or in the whole year when contests list the student under another group. There a full
-namesake is somebody else too.
+else fits it: in the group and among those without one, or in the whole year when contests list the student under
+another group. There a full namesake is somebody else too.
 */
 async function readHomeworkRows(db: TrackedD1, name: string, group: string): Promise<Row[]> {
   const key = withInitials(name);
@@ -90,16 +93,21 @@ async function readHomeworkRows(db: TrackedD1, name: string, group: string): Pro
     `${surname}!`,
     HOMEWORK_KIND,
   ]);
-  const candidates = own.length > 0 ? inGroup(relatives, group) : relatives;
+  const candidates =
+    own.length > 0
+      ? relatives.filter((row) => row.student_group === group || row.student_group === "")
+      : relatives;
   const isSomeoneElse = candidates.some(
     (row) =>
       withInitials(row.name) === key &&
-      (row.name !== name || (row.student_group !== "" && row.student_group !== group)),
+      (row.name !== name ||
+        isShared(row) ||
+        (row.student_group !== "" && row.student_group !== group)),
   );
   if (isSomeoneElse) {
     return [];
   }
-  return own.length > 0 ? own : rows;
+  return (own.length > 0 ? own : rows).filter((row) => !isShared(row));
 }
 
 /**
@@ -117,8 +125,9 @@ async function readStudent(
     "s.kind <> ?1 AND (m.name = ?2 OR (m.name > ?3 AND m.name < ?4))",
     [HOMEWORK_KIND, key, `${key} `, `${key}!`],
   );
-  const names = new Set(inGroup(found, group).map((row) => row.name));
-  if (names.size > 1) {
+  const listed = inGroup(found, group);
+  const names = new Set(listed.map((row) => row.name));
+  if (names.size > 1 || listed.some((row) => isShared(row))) {
     return "ambiguous";
   }
   const [name] = names;
@@ -126,10 +135,14 @@ async function readStudent(
     return [];
   }
   const rows = found.filter((row) => row.name === name);
-  const hasNamesake = rows.some((row) => row.student_group !== "" && row.student_group !== group);
+  const hasNamesake = rows.some(
+    (row) => isShared(row) || (row.student_group !== "" && row.student_group !== group),
+  );
   return [
-    ...inGroup(rows, group),
-    ...(hasNamesake ? [] : inGroup(rows, "")),
+    // One list in the order of reading: `coursesOf` relies on it.
+    ...rows.filter(
+      (row) => row.student_group === group || (row.student_group === "" && !hasNamesake),
+    ),
     ...(await readHomeworkRows(db, name, group)),
   ];
 }
@@ -205,7 +218,10 @@ export async function handleGrades(call: GradesCall): Promise<GradesResult> {
   if (rows === "ambiguous") {
     return {
       status: 409,
-      body: { code: "ambiguous_name", message: "В группе есть полный тезка. Добавь отчество." },
+      body: {
+        code: "ambiguous_name",
+        message: "В группе есть полный тезка. Попробуй добавить отчество.",
+      },
     };
   }
   return rows.length === 0 ? NOT_FOUND : { status: 200, body: { courses: coursesOf(rows), group } };

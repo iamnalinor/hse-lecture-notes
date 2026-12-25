@@ -73,7 +73,7 @@ test("a dash or a dot for a missing patronymic is dropped, and the times are sti
       at("2026-12-28T12:00:00"),
     );
     expect(student?.name).toBe("примеров е.");
-    expect(student?.marks.ДЗ?.parts?.[1]).toMatchObject({ high: 0.5, low: 0.5 });
+    expect(student?.marks?.ДЗ?.parts?.[1]).toMatchObject({ high: 0.5, low: 0.5 });
   }
 });
 
