@@ -2710,3 +2710,59 @@ $b(x, y) = X^T B_{\mathfrak e} Y$, где $X$, $Y$ — столбцы коорд
 
 *Идея:* критерий Сильвестра для $-q$: угловые миноры матрицы $-A$ равны $(-1)^k \Delta_k$.
 :::
+
+# 29. Линейные отображения, матрица отображения, ядро и образ
+
+::: {.definition ref="def:lec29:linear-map"}
+**Линейное отображение** $\varphi\colon V_1 \to V_2$ пространств над полем $F$ — отображение с $\varphi(x + y) = \varphi(x) + \varphi(y)$ и $\varphi(\alpha x) = \alpha \varphi(x)$; вместе эти условия равносильны $\varphi(\alpha x + \beta y) = \alpha \varphi(x) + \beta \varphi(y)$. Множество таких отображений — $\operatorname{Hom}(V_1, V_2)$. Линейное отображение $V \to V$ называется **линейным оператором**.
+:::
+
+::: {.theorem ref="thm:lec29:basis-images"}
+Если $e_1, \ldots, e_n$ — базис $V_1$, а $w_1, \ldots, w_n \in V_2$ — любые векторы, то существует ровно одно линейное $\varphi\colon V_1 \to V_2$ с $\varphi(e_j) = w_j$.
+
+*Идея:* обязательно $\varphi(x_1 e_1 + \ldots + x_n e_n) = x_1 w_1 + \ldots + x_n w_n$, и эта формула линейна, потому что координаты линейно зависят от вектора.
+:::
+
+::: {.definition ref="def:lec29:map-matrix"}
+**Матрица линейного отображения** $\varphi\colon V_1 \to V_2$ в паре базисов $\mathfrak e = (e_1, \ldots, e_n)$, $\mathfrak f = (f_1, \ldots, f_m)$ — матрица $A_{\mathfrak e \mathfrak f} \in M_{m \times n}(F)$, $j$-й столбец которой — координаты $\varphi(e_j)$ в базисе $\mathfrak f$: $(\varphi(e_1), \ldots, \varphi(e_n)) = \mathfrak f A_{\mathfrak e \mathfrak f}$. Матрица оператора в базисе $\mathfrak e$ — $A_{\mathfrak e} = A_{\mathfrak e \mathfrak e}$.
+:::
+
+::: {.theorem ref="thm:lec29:coordinates"}
+$[\varphi(x)]^{\mathfrak f} = A_{\mathfrak e \mathfrak f} X^{\mathfrak e}$. При фиксированных базисах $\varphi \mapsto A_{\mathfrak e \mathfrak f}$ — биекция $\operatorname{Hom}(V_1, V_2) \to M_{m \times n}(F)$. Оператор, переводящий базис $a_1, \ldots, a_n$ в $b_1, \ldots, b_n$, имеет матрицу $A = B C^{-1}$, где столбцы $C$, $B$ — координаты $a_j$, $b_j$.
+
+*Идея:* разложить $\varphi(x) = \sum_j x_j \varphi(e_j)$ по базису $\mathfrak f$; условие $\varphi(a_j) = b_j$ при всех $j$ — это $A C = B$.
+:::
+
+::: {.theorem ref="thm:lec29:operator-change"}
+Если $T = T_{\mathfrak e \to \mathfrak e'}$, то матрица оператора в новом базисе $A_{\mathfrak e'} = T^{-1} A_{\mathfrak e} T$ (у квадратичной формы — $T^T A T$).
+
+*Идея:* подставить $X = T X'$, $Y = T Y'$ в $Y = A X$ и воспользоваться единственностью матрицы.
+:::
+
+::: {.theorem ref="thm:lec29:map-change"}
+Если $T_1 = T_{\mathfrak e \to \mathfrak e'}$ в $V_1$ и $T_2 = T_{\mathfrak f \to \mathfrak f'}$ в $V_2$, то $A_{\mathfrak e' \mathfrak f'} = T_2^{-1} A_{\mathfrak e \mathfrak f} T_1$.
+
+*Идея:* та же подстановка, но замена координат в $V_1$ и в $V_2$ своя.
+:::
+
+::: {.definition ref="def:lec29:kernel-image"}
+**Ядро** $\operatorname{Ker} \varphi = \{x \in V_1 \mid \varphi(x) = 0\}$, **образ** $\operatorname{Im} \varphi = \varphi(V_1) \subseteq V_2$.
+:::
+
+::: {.proposition ref="prop:lec29:subspaces"}
+$\operatorname{Ker} \varphi$ и $\operatorname{Im} \varphi$ — подпространства $V_1$ и $V_2$, $\operatorname{Im} \varphi = \mathcal L(\varphi(e_1), \ldots, \varphi(e_n))$. В координатах ядро — решения $A X = 0$, базис образа дают базисные столбцы $A$, и $\dim \operatorname{Im} \varphi = \operatorname{Rg} A$ при любых базисах. $\varphi$ инъективно $\iff$ $\operatorname{Ker} \varphi = \{0\}$.
+
+*Идея:* замкнутость относительно линейных комбинаций следует из линейности $\varphi$.
+:::
+
+::: {.theorem ref="thm:lec29:rank-nullity"}
+Если $V_1$ конечномерно, то $\dim \operatorname{Ker} \varphi + \dim \operatorname{Im} \varphi = \dim V_1$. Прямой суммы $\operatorname{Ker} \varphi \oplus \operatorname{Im} \varphi$ для оператора при этом может не быть (дифференцирование на $\R_n[x]$, $n \ge 1$).
+
+*Идея:* дополнить базис ядра $e_1, \ldots, e_k$ до базиса $V_1$; образы добавленных векторов $\varphi(e_{k+1}), \ldots, \varphi(e_n)$ — базис образа.
+:::
+
+::: {.corollary ref="cor:lec29:injective-surjective"}
+Для оператора на конечномерном $V$ с матрицей $A$ равносильны: $\varphi$ инъективен, $\varphi$ сюръективен, $\det A \ne 0$. Без конечномерности неверно: дифференцирование на $\R[x]$ сюръективно, но не инъективно.
+
+*Идея:* $\operatorname{Ker} \varphi = \{0\} \iff \dim \operatorname{Im} \varphi = \dim V \iff \operatorname{Rg} A = n$.
+:::
