@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Protocol
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from notes_build import ticket_bank
+from notes_build import prep_event, ticket_bank
 from notes_build.common import (
     CHEATSHEET_PAGES,
     CONTENT,
@@ -289,6 +289,7 @@ def build_pdf(paths: BuildPaths, doc: Doc) -> list[str]:
             "notes_mode=render",
             "-M",
             f"notes_index={paths.index_file}",
+            *prep_event.pandoc_args(prep_event.of_doc(doc)),
         ],
     )
     pdf_out, stamp = pdf_outputs(paths, doc)

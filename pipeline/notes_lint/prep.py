@@ -3,7 +3,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from notes_build import ticket_bank
+from notes_build import prep_event, pud_text, ticket_bank
 from notes_build.common import MARKDOWN, PREP_FILES, PREP_IDS, prep_kind, read_front_matter
 
 from .common import (
@@ -60,13 +60,51 @@ def _parse_dates(rep: Report, rel: str, meta: Meta) -> dict[str, dt.date]:
     return dates
 
 
+def _event_days(rep: Report, rel: str, meta: Meta, kind: str, src: Path, course: str) -> Meta:
+    """The front matter with the days of the syllabus, the only place where the day of an event is written."""
+    if kind == "quiz":
+        if "event" in meta:
+            rep.err(
+                rel, "a quiz has no work of its own in the syllabus: set date and active_until, not event"
+            )
+        return meta
+    for k in ("date", "active_until"):
+        if k in meta:
+            rep.err(rel, f"{k} is for quizzes only: the days come from content/pud/{course}.yaml by event")
+    days = {k: v for k, v in meta.items() if k not in ("date", "active_until")}
+    if "event" not in meta:
+        rep.err(rel, "front matter has no event: { semester: <number>, work: <name in the syllabus> }")
+        return days
+    try:
+        event = prep_event.load(src, course, meta["event"])
+    except prep_event.EventError as e:
+        rep.err(rel, str(e))
+        return days
+    return days if event.first is None else {**days, "date": event.first, "active_until": event.last}
+
+
+DAY_IN_TEXT = re.compile(rf"(\d{{1,2}})\s+({'|'.join(pud_text.MONTHS)})")
+
+
+def _check_days_in_text(rep: Report, rel: str, meta: Meta, blocks: list[Node]) -> None:
+    """The first section says when the event is: its days are the ones of the syllabus."""
+    first, last = meta.get("date"), meta.get("active_until")
+    known = {day[5:] for day in (first, last) if isinstance(day, str)}
+    ends = [i for i, b in enumerate(blocks) if is_h1(b)][1:2]
+    for block in blocks[: ends[0] if ends else None]:
+        for m in DAY_IN_TEXT.finditer(text_of_block(block)):
+            if f"{pud_text.MONTHS.index(m[2]) + 1:02}-{int(m[1]):02}" not in known:
+                rep.err(rel, f"the first section names «{m[0]}», the syllabus says {_days(first, last)}")
+
+
+def _days(first: object, last: object) -> str:
+    if first is None:
+        return "no day yet"
+    return f"{first}" if first == last else f"{first} – {last}"
+
+
 def _check_dates(rep: Report, rel: str, meta: Meta, event: str) -> None:
     dates = _parse_dates(rep, rel, meta)
-    window = meta.get("date_is_window")
-    if window is not None and not isinstance(window, bool):
-        rep.err(rel, "date_is_window must be a boolean")
-    if window is True and not {"date", "active_until"} <= dates.keys():
-        rep.err(rel, "date_is_window requires date and active_until")
     if _blank(meta.get("date")):
         for k in ("active_until", "highlight_from"):
             if not _blank(meta.get(k)):
@@ -234,7 +272,8 @@ def lint_prep(path: Path, rel: str, cfg: dict[str, Any], labels: Labels, rep: Re
     kind = prep_kind(exam)
     _check_quiz_fields(rep, rel, meta, kind)
     _check_flags(rep, rel, meta)
-    _check_dates(rep, rel, meta, EVENT_NAME.get(kind, "midterm"))
+    days = _event_days(rep, rel, meta, kind, src, course)
+    _check_dates(rep, rel, days, EVENT_NAME.get(kind, "midterm"))
 
     blocks = ast_of(path)["blocks"]
     own = _own_labels(blocks)
@@ -245,6 +284,8 @@ def lint_prep(path: Path, rel: str, cfg: dict[str, Any], labels: Labels, rep: Re
     bank = lint_bank(path, course, exam, labels, own, rep, src=src)
     if meta.get("archived") is not True:  # archived pages keep the scheme they were written by
         _check_outline(rep, rel, meta, blocks, exam)
+        if kind != "quiz":
+            _check_days_in_text(rep, rel, days, blocks)
         if bank is not None and not bank.get("samples"):
             rep.err(rel, "the bank has no `samples`: the page opens with a ready variant")
     _check_generator_has_bank(rep, rel, path, exam, own)

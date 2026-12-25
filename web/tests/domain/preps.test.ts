@@ -4,7 +4,6 @@ import type { PrepEntry } from "#web/domain/schemas.ts";
 
 import {
   cheatsheetDocs,
-  chronologicalPreps,
   hasVariants,
   isDated,
   isHighlighted,
@@ -70,18 +69,10 @@ describe("test preparation pages", () => {
     expect(prepDescription("kr2")).toBe("темы, методы и задачи к контрольной");
   });
 
-  it("shows a week when the day of a test is unknown", () => {
-    expect(
-      prepWhen({
-        activeUntil: "2026-12-18",
-        cheatsheets: [],
-        date: "2026-12-14",
-        dateIsWindow: true,
-        highlightFrom: "2026-11-30",
-        id: "kr2",
-        title: "",
-      }),
-    ).toBe("14.12–18.12");
+  it("shows the time from the syllabus until the day is announced", () => {
+    const undated = { cheatsheets: [], id: "colloq1", title: "" };
+    expect(prepWhen({ ...undated, when: "модуль 3" })).toBe("модуль 3");
+    expect(prepWhen(undated)).toBeUndefined();
   });
 
   it("names a colloquium without «КР»", () => {
@@ -157,7 +148,7 @@ describe("test preparation pages", () => {
     expect(upcomingPreps(preps, "2026-12-11").map((prep) => prep.id)).toStrictEqual(["colloq1"]);
   });
 
-  it("dates a colloquium by its window and a test by its day", () => {
+  it("dates an event by all of its days", () => {
     expect(
       prepWhen({
         activeUntil: "2026-12-30",
@@ -177,7 +168,7 @@ describe("test preparation pages", () => {
         id: "kr1",
         title: "",
       }),
-    ).toBe("22.10");
+    ).toBe("22.10–23.10");
     // a quiz announced for a week, without the day: the whole week
     expect(
       prepWhen({
@@ -304,21 +295,5 @@ describe("test preparation pages", () => {
     expect(isHighlighted(undated, "2026-11-20")).toBe(false);
     expect(upcomingPreps(preps, "2026-10-01").map((prep) => prep.id)).toStrictEqual(["kr1"]);
     expect(isDated(undated)).toBe(false);
-  });
-});
-
-const at = (id: string, date?: string): PrepEntry =>
-  date === undefined
-    ? { cheatsheets: [], id, title: id }
-    : { activeUntil: date, cheatsheets: [], date, highlightFrom: date, id, title: id };
-
-describe("chronologicalPreps", () => {
-  it("orders by day, the undated after the dated", () => {
-    const ids = chronologicalPreps([
-      at("kr3"),
-      at("kr2", "2026-12-10"),
-      at("kr1", "2026-10-24"),
-    ]).map((prep) => prep.id);
-    expect(ids).toStrictEqual(["kr1", "kr2", "kr3"]);
   });
 });

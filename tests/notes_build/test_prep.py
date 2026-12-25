@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from notes_build.common import PREP_IDS
+from notes_build.site_data import prep_entries
 from tests.support import HAS_TEX, ROOT, build, lint, make_colloq
 
 
@@ -42,39 +43,26 @@ def test_cheatsheet_unknown_variant(demo: Path):
         ),
         ("::: {.theorem ref=", "::: {.theorem #thm:kr1:x title=", "without ref="),
         ("course: algebra", "course: calculus", "the file is in prep/algebra/"),
-        ("date: 2026-11-07", 'date: "7 ноября"', "is not in YYYY-MM-DD format"),
+        ("work: КР-1 }", "work: КР-1 }\ndate: 2026-11-07", "date is for quizzes only"),
+        ("event: { semester: 1, work: КР-1 }\n", "", "front matter has no event"),
+        ("semester: 1, work: КР-1", "work: КР-1", "must be { semester: <number>, work:"),
         (
-            "date: 2026-11-07",
-            "date: 2026-11-07\nactive_until: 8.11.2026",
-            "active_until='8.11.2026' is not in",
+            "work: КР-1 }",
+            "work: КР-2 }",
+            "no work 'КР-2' in semester 1 of pud/algebra.yaml (there are: КР-1,",
         ),
-        ("date: 2026-11-07", "date: 2026-11-07\nactive_until: 2026-11-06", "earlier than the midterm date"),
+        ("semester: 1", "semester: 2", "(there are: none)"),
+        ("work: КР-1 }", "work: ИДЗ }", "a deadline, not the time of an event (до 25\u00a0декабря)"),
+        ("work: КР-1 }", "work: КР-1 }\nhighlight_from: 1.11.2026", "highlight_from='1.11.2026' is not in"),
         (
-            "date: 2026-11-07",
-            "date: 2026-11-07\nactive_until: 20261108",
-            "active_until=20261108 is not in",
-        ),
-        (
-            "date: 2026-11-07",
-            "date: 2026-11-07\nactive_until: 2026-11-08 18:00:00",
-            "is not in YYYY-MM-DD format",
-        ),
-        (
-            "date: 2026-11-07",
-            "date: 2026-11-07\nhighlight_from: 1.11.2026",
-            "highlight_from='1.11.2026' is not in",
-        ),
-        (
-            "date: 2026-11-07",
-            "date: 2026-11-07\nhighlight_from: 2026-11-08",
+            "work: КР-1 }",
+            "work: КР-1 }\nhighlight_from: 2026-11-08",
             "later than the last day of the midterm 2026-11-07",
         ),
-        ("date: 2026-11-07", "highlight_from: 2026-11-01", "highlight_from without date"),
-        ("date: 2026-11-07", 'date: 2026-11-07\ndate_is_window: "yes"', "date_is_window must be a boolean"),
         (
-            "date: 2026-11-07",
-            "date: 2026-11-07\ndate_is_window: true",
-            "date_is_window requires date and active_until",
+            "work: КР-1 }",
+            "work: Коллоквиум-2 }\nhighlight_from: 2026-11-01",
+            "highlight_from without date",
         ),
     ],
 )
@@ -88,34 +76,67 @@ def test_lint_prep_catches(demo: Path, old: str, new: str, expected: str):
     assert expected in res.stdout, res.stdout
 
 
-@pytest.mark.skipif(not HAS_TEX, reason="нужен TeX для TikZ → SVG")
-def test_prep_active_until(demo: Path):
-    p = demo / "prep" / "algebra" / "kr1.md"
-    p.write_text(
-        p.read_text(encoding="utf-8").replace(
-            "date: 2026-11-07\n", "date: 2026-11-07\nactive_until: 2026-11-08\n", 1
-        ),
-        encoding="utf-8",
-    )
-    assert lint(demo).returncode == 0
-    res = build(demo, "--no-pdf")
-    assert res.returncode == 0, res.stderr
-    courses = json.loads((demo / "build" / "site-data" / "courses.json").read_text(encoding="utf-8"))
-    assert courses["preps"]["algebra"][0]["active_until"] == "2026-11-08"
-    assert courses["preps"]["algebra"][0]["highlight_from"] == "2026-10-24"
+def set_exam_time(demo: Path, when: str) -> None:
+    syllabus = demo / "pud" / "algebra.yaml"
+    text = syllabus.read_text(encoding="utf-8")
+    assert "{ date: 2026-11-07 }" in text
+    syllabus.write_text(text.replace("{ date: 2026-11-07 }", when), encoding="utf-8")
 
 
 @pytest.mark.skipif(not HAS_TEX, reason="нужен TeX для TikZ → SVG")
-def test_prep_without_date(demo: Path):
-    p = demo / "prep" / "algebra" / "kr1.md"
-    p.write_text(p.read_text(encoding="utf-8").replace("date: 2026-11-07\n", "", 1), encoding="utf-8")
+@pytest.mark.parametrize(
+    "when,days,label",
+    [
+        ("{ dates: [2026-11-07, 2026-11-08] }", ("2026-11-07", "2026-11-08", "2026-10-24"), None),
+        ("{ end_of: 1 }", (None, None, None), "конец модуля 1"),
+    ],
+)
+def test_prep_takes_its_days_from_the_syllabus(
+    demo: Path, when: str, days: tuple[str | None, ...], label: str | None
+):
+    set_exam_time(demo, when)
     res = lint(demo)
     assert res.returncode == 0, res.stdout
     res = build(demo, "--no-pdf")
     assert res.returncode == 0, res.stderr
     courses = json.loads((demo / "build" / "site-data" / "courses.json").read_text(encoding="utf-8"))
     prep = courses["preps"]["algebra"][0]
-    assert prep["date"] is None and prep["active_until"] is None and prep["highlight_from"] is None
+    assert (prep["date"], prep["active_until"], prep["highlight_from"]) == days
+    assert prep.get("when") == label
+
+
+def test_build_fails_on_an_unknown_event(demo: Path):
+    page = demo / "prep" / "algebra" / "kr1.md"
+    page.write_text(page.read_text(encoding="utf-8").replace("КР-1 }", "КР-9 }"), encoding="utf-8")
+    res = build(demo, "--no-pdf", "--only", "prep/algebra/kr1.md")
+    assert res.returncode != 0
+    assert "prep/algebra/kr1.md: event: no work 'КР-9'" in res.stderr
+
+
+@pytest.mark.parametrize("day,ok", [("9 ноября", True), ("20 ноября", True), ("10 декабря", False)])
+def test_lint_compares_days_in_the_text_with_the_syllabus(demo: Path, day: str, ok: bool):
+    page = make_colloq(demo)
+    text = page.read_text(encoding="utf-8")
+    page.write_text(text.replace("Восемь вопросов", f"Коллоквиум {day}. Восемь вопросов"), encoding="utf-8")
+    res = lint(demo)
+    assert (res.returncode == 0) is ok, res.stdout
+    if not ok:
+        assert "names «10 декабря», the syllabus says 2026-11-09 – 2026-11-20" in res.stdout
+
+
+def test_preps_go_in_the_order_of_events():
+    def prep(name: str, **fields: object) -> dict:
+        return {"kind": "prep", "course": "algebra", "week_id": name, **fields}
+
+    metas = [
+        prep("exam2", when="сессия модуля 4", event_order=(4, 2)),
+        prep("kr2", date="2026-12-19"),
+        prep("colloq2", when="модуль 4", event_order=(4, 0)),
+        prep("kr3", when="конец модуля 3", event_order=(3, 1)),
+        prep("kr1", date="2026-10-24"),
+    ]
+    order = [p["id"] for p in prep_entries(ROOT, metas)["algebra"]]
+    assert order == ["kr1", "kr2", "kr3", "colloq2", "exam2"]
 
 
 @pytest.mark.parametrize(
@@ -196,7 +217,6 @@ def test_colloq_builds(demo: Path):
     [
         ("#prob:colloq1:square", "#prob:kr1:square", "in colloq1.md labels look like type:colloq1:slug"),
         ("# О коллоквиуме", "# О контрольной", "the first section is `# О коллоквиуме`"),
-        ("active_until: 2026-11-20", "active_until: 2026-11-08", "earlier than the colloquium date"),
         (
             "highlight_from: 2026-11-16",
             "highlight_from: 2026-11-21",
@@ -238,7 +258,7 @@ def make_quiz(demo: Path, name: str = "quiz_o_symbols") -> Path:
         .replace("archived: true\n", "")
         .replace("# О контрольной", "# О квизе")
         .replace(
-            "date: 2026-11-07",
+            "event: { semester: 1, work: КР-1 }",
             'quiz_number: 4\nquiz_topic: "О-символика"\ndate: 2026-11-23\nactive_until: 2026-11-27\nhighlight_from: 2026-11-20',
         )
     )
@@ -259,7 +279,7 @@ def test_quiz_number_required_for_quiz_only(demo: Path):
     path.write_text(ok, encoding="utf-8")
     kr = demo / "prep" / "algebra" / "kr1.md"
     kr.write_text(
-        kr.read_text(encoding="utf-8").replace("date: 2026-11-07", "quiz_number: 4\ndate: 2026-11-07"),
+        kr.read_text(encoding="utf-8").replace("event:", "quiz_number: 4\nevent:"),
         encoding="utf-8",
     )
     res = lint(demo)
@@ -294,6 +314,15 @@ def test_quiz_builds(demo: Path):
         ("#prob:quiz_o_symbols:square", "#prob:kr1:square", "labels look like type:quiz_o_symbols:slug"),
         ("# О квизе", "# О контрольной", "the first section is `# О квизе`"),
         ('quiz_topic: "О-символика"\n', "", "front matter has no quiz_topic"),
+        ("date: 2026-11-23", 'date: "23 ноября"', "is not in YYYY-MM-DD format"),
+        ("date: 2026-11-23", "date: 2026-11-28", "earlier than the quiz date"),
+        ("active_until: 2026-11-27", "active_until: 20261127", "active_until=20261127 is not in"),
+        (
+            "active_until: 2026-11-27",
+            "active_until: 2026-11-27 18:00:00",
+            "is not in YYYY-MM-DD format",
+        ),
+        ("date: 2026-11-23", "event: { semester: 1, work: КР-1 }", "a quiz has no work of its own"),
     ],
 )
 def test_lint_quiz_catches(demo: Path, old: str, new: str, expected: str):
@@ -309,7 +338,7 @@ def test_lint_quiz_catches(demo: Path, old: str, new: str, expected: str):
 def test_quiz_topic_only_on_quiz(demo: Path):
     p = demo / "prep" / "algebra" / "kr1.md"
     text = p.read_text(encoding="utf-8")
-    p.write_text(text.replace("date:", 'quiz_topic: "x"\ndate:', 1), encoding="utf-8")
+    p.write_text(text.replace("event:", 'quiz_topic: "x"\nevent:', 1), encoding="utf-8")
     res = lint(demo)
     assert res.returncode != 0
     assert "quiz_topic is for quizzes only" in res.stdout, res.stdout

@@ -1,7 +1,7 @@
 ---
 course: algebra
 title: "Подготовка к экзамену 1: алгебра"
-date: 2026-12-25
+event: { semester: 1, work: Экзамен }
 pdf: false
 ---
 

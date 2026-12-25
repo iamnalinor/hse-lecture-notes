@@ -1,0 +1,20 @@
+id: algebra
+title: Алгебра
+card: https://www.hse.ru/ba/se/courses/1163594066.html
+status: обязательный
+modules: [1, 4]
+credits: 8
+teachers:
+  - { name: Михайлец Екатерина Викторовна, url: "https://www.hse.ru/org/persons/229698931" }
+grading:
+  - modules: [1, 2]
+    wrap: false
+    elements:
+      - { name: КР-1, weight: 0.3, when: { date: 2026-11-07 } }
+      - name: Коллоквиум
+        weight: 0.3
+        when: { dates: [2026-11-09, 2026-11-20] }
+        parts:
+          - { name: Коллоквиум-1 }
+          - { name: Коллоквиум-2, when: { session: 2 } }
+      - { name: ИДЗ, weight: 0.4, when: { deadline: 2026-12-25 } }

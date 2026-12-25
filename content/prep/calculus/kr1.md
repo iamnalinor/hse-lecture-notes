@@ -1,8 +1,7 @@
 ---
 course: calculus
 title: "Подготовка к КР-1: матанализ"
-date: 2026-10-22
-active_until: 2026-10-23  # вторая половина потока пишет 23 октября
+event: { semester: 1, work: КР-1 }
 archived: true
 ---
 

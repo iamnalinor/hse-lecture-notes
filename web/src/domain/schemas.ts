@@ -21,11 +21,12 @@ export type LectureEntry = z.infer<typeof LectureEntrySchema>;
 A page that prepares for a test, a colloquium or a quiz (`content/prep/<course>/krN.md`, `colloqN.md`,
 `quiz_<slug>.md`): `id` is `kr1`, `colloq1`, `quiz_o_symbols`…, `quizNumber` and `topic` — the number and topic
 of a quiz (front matter `quiz_number`, `quiz_topic`, only quizzes have them), `date` is the test day (for a colloquium — the first day of its window),
-`activeUntil` — the last day the test is shown as upcoming (front matter `active_until`, the test day
-by default), `dateIsWindow` — show `date–activeUntil` as a range even for a test whose exact day is not set yet (front matter `date_is_window`), `highlightFrom` — the first day the prep is drawn in the accent colour, through `activeUntil`
+`activeUntil` — its last day, the last one it is shown as upcoming, `highlightFrom` — the first day the prep is drawn in the accent colour, through `activeUntil`
 (front matter `highlight_from`, two weeks before `date` by default), `cheatsheets` — print variants of its cheatsheet PDF (`1side`, `2side`), empty when there is none,
-A prep without `date` (an event not announced yet) has none of the three days: it is listed on
-the course page, neutral and without a day, never on the home page.
+The days come from the course syllabus (`content/pud/<course>.yaml`), a quiz has them in its front matter.
+A prep without `date` (the day is not announced yet) has none of the three days, but `when` — the time in
+the words of the syllabus («модуль 3»): it is listed on the course page, neutral, never on the home page.
+The build lists the preps of a course in the order of their events.
 `bank` — the page has a ticket bank (`bank.json`, see `TicketBankSchema`) and shows the ticket generator.
 `archived` — no buttons lead to the page (front matter `archived`), it stays reachable by URL and search.
 `pdf: false` — the page has no PDF.
@@ -40,19 +41,18 @@ const PrepEntrySchema = z
     bank: z.boolean().optional(),
     cheatsheets: z.array(z.string()).default([]),
     date: z.string().nullish(),
-    date_is_window: z.boolean().optional(),
     highlight_from: z.string().nullish(),
     id: z.string(),
     pdf: z.boolean().optional(),
     quiz_number: z.number().nullish(),
     quiz_topic: z.string().nullish(),
     title: z.string(),
+    when: z.string().optional(),
   })
   .transform(
     ({
       active_until: activeUntil,
       date,
-      date_is_window: dateIsWindow,
       highlight_from: highlightFrom,
       quiz_number: quizNumber,
       quiz_topic: quizTopic,
@@ -60,11 +60,9 @@ const PrepEntrySchema = z
     }) => {
       const named = {
         ...rest,
-        ...(dateIsWindow === true && { dateIsWindow }),
         ...(!(quizNumber === null || quizNumber === undefined) && { quizNumber }),
         ...(!(quizTopic === null || quizTopic === undefined) && { topic: quizTopic }),
       };
-      // No `date`: the event is not announced yet, the page is there to study from in advance.
       return date === null || date === undefined
         ? named
         : {

@@ -143,6 +143,7 @@ def test_html_blocks_and_refs(demo: Path):
                 "highlight_from": "2026-10-24",
                 "cheatsheets": ["1side"],
                 "bank": False,
+                "archived": True,
             }
         ]
     }

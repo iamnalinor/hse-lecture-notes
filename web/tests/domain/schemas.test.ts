@@ -164,9 +164,10 @@ describe("build data schemas", () => {
   it("reads a prep without a date: no active or accent days", () => {
     const catalog = CatalogSchema.parse({
       lectures: {},
-      preps: { discrete: [{ date: null, id: "kr2", title: "" }] },
+      preps: { discrete: [{ date: null, id: "kr2", title: "", when: "модуль 2" }] },
     });
     const prep = catalog.preps["discrete"]?.[0] ?? {};
+    expect(prep).toMatchObject({ when: "модуль 2" });
     expect("date" in prep || "activeUntil" in prep || "highlightFrom" in prep).toBe(false);
   });
 

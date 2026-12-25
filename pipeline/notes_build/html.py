@@ -6,7 +6,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from . import ticket_bank
+from . import prep_event, ticket_bank
 from .common import (
     CACHE,
     MARKDOWN,
@@ -70,6 +70,7 @@ def build_html(paths: BuildPaths, doc: Doc) -> dict:
         shutil.rmtree(page_dir)
     page_dir.mkdir(parents=True)
     sidecar = page_dir / "meta.json"
+    event = prep_event.of_doc(doc)
     run_pandoc(
         doc,
         "html5",
@@ -83,9 +84,13 @@ def build_html(paths: BuildPaths, doc: Doc) -> dict:
             f"notes_index={paths.index_file}",
             "-M",
             f"notes_out={sidecar}",
+            *prep_event.pandoc_args(event),
         ],
     )
     meta = json.loads(sidecar.read_text(encoding="utf-8"))
+    if event is not None:
+        meta["when"] = event.label
+        meta["event_order"] = event.order
     figures = meta.get("figures") or []
     if figures:
         (page_dir / "fig").mkdir()

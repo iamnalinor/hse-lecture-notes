@@ -116,8 +116,7 @@ export const prepDescription = (id: string): string => {
 };
 
 /**
-A test is upcoming through its `activeUntil` day inclusive (front matter `active_until`; the test day
-unless set — a stream that writes on two consecutive days sets the second one), then it hides itself:
+A test is upcoming through its `activeUntil` day inclusive (the last day of the event), then it hides itself:
 no tile on the home page, no button on the course page.
 */
 export const isUpcoming = (prep: PrepEntry, today: string): boolean =>
@@ -148,18 +147,16 @@ export const cheatsheetDocs = (prep: PrepEntry): readonly PdfDoc[] =>
   }));
 
 /**
-When a prep is shown: a test — its day (`02.11`), even if a stream writes it on two days, unless
-`date_is_window` marks an unfixed date range (`14.12–18.12`); a colloquium with a window — the whole
-window (`02.11–30.12`), so that in December the tile does not read like a past day; a quiz announced
-for a week without the day — that week (`23.11–27.11`).
+When the event is, as short as a button needs: its day (`02.11`), all of its days (`09.11–21.11`), or, while
+no day is announced, the words of the syllabus («модуль 3»); `undefined` when the build knows nothing.
 */
-export const prepWhen = (prep: DatedPrep): string => {
-  const kind = parse(prep.id)?.kind;
-  const isWindow =
-    prep.dateIsWindow === true || kind === "colloq" || kind === "exam" || kind === "quiz";
-  return isWindow && prep.activeUntil !== prep.date
-    ? `${shortDate(prep.date)}–${shortDate(prep.activeUntil)}`
-    : shortDate(prep.date);
+export const prepWhen = (prep: PrepEntry): string | undefined => {
+  if (!isDated(prep)) {
+    return prep.when;
+  }
+  return prep.activeUntil === prep.date
+    ? shortDate(prep.date)
+    : `${shortDate(prep.date)}–${shortDate(prep.activeUntil)}`;
 };
 
 /** The next day that matters: the first day while it is ahead, then the last active day. */
@@ -179,21 +176,3 @@ export const upcomingPreps = (preps: readonly PrepEntry[], today: string): reado
     .filter(isDated)
     .filter((prep) => isUpcoming(prep, today))
     .toSorted((a, b) => nextDay(a, today).localeCompare(nextDay(b, today)));
-
-/**
-All preps of a course in the order of their events, whatever their state: by day, and those without
-a day yet (their event is still ahead) after the dated ones, by id. The course page shows them so,
-each styled by its state.
-*/
-export const chronologicalPreps = (preps: readonly PrepEntry[]): readonly PrepEntry[] => {
-  // undated ones after every date, then by id; code-unit order, not locale (which puts «~» first)
-  const key = (prep: PrepEntry): readonly [number, string] =>
-    isDated(prep) ? [0, prep.date] : [1, prep.id];
-  return preps.toSorted((a, b) => {
-    const [ka, kb] = [key(a), key(b)];
-    if (ka[0] !== kb[0]) {
-      return ka[0] - kb[0];
-    }
-    return ka[1] < kb[1] ? -1 : Number(ka[1] > kb[1]);
-  });
-};

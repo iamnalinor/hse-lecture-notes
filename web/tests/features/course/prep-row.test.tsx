@@ -48,3 +48,14 @@ it("hides an archived test but keeps the current ones", () => {
   expect(screen.getAllByRole("link")).toHaveLength(1);
   expect(screen.getByRole("link", { name: /КР-2/u })).toBeInTheDocument();
 });
+
+it("names the module while the day is not announced", () => {
+  show([
+    dated("kr2", "2026-12-19"),
+    { cheatsheets: [], id: "colloq1", title: "", when: "модуль 3" },
+  ]);
+  expect(screen.getAllByRole("link").map((link) => link.textContent)).toStrictEqual([
+    "КР-2 ·\u{A0}19.12",
+    "Коллоквиум 1 ·\u{A0}модуль 3",
+  ]);
+});

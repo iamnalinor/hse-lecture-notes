@@ -1,6 +1,7 @@
 ---
 course: discrete
 title: "Подготовка к КР-3: дискретная математика"
+event: { semester: 2, work: КР-3 }
 pdf: false
 ---
 

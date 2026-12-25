@@ -4,7 +4,6 @@ import type { PrepEntry } from "#web/domain/schemas.ts";
 
 import { paths } from "#web/domain/paths.ts";
 import {
-  chronologicalPreps,
   isDated,
   isHighlighted,
   isListed,
@@ -35,9 +34,13 @@ const style = (prep: PrepEntry, today: string): string => {
 const isPastQuiz = (prep: PrepEntry, today: string): boolean =>
   prepKind(prep.id) === "quiz" && isDated(prep) && !isUpcoming(prep, today);
 
+/** The time of an event ahead; a past one needs none. */
+const when = (prep: PrepEntry, today: string): string | undefined =>
+  isDated(prep) && !isUpcoming(prep, today) ? undefined : prepWhen(prep);
+
 /**
 The preps that are still of use, in the order of the events, each styled by its state: ahead — with
-its day, accented near the event; no day yet — neutral; past but not archived — quieter (an exam with
+its day, accented near the event; no day yet — neutral, with the module from the syllabus; past but not archived — quieter (an exam with
 retakes). The home page shows only those ahead with a day. Archived preps (owner, 25.12.2026) and past
 quizzes (owner, 30.11.2026) are hidden; their pages stay reachable by URL and search.
 */
@@ -52,11 +55,11 @@ export const PrepRow = ({ course, preps: allPreps, today }: Props) => {
         Подготовка
       </h2>
       <nav aria-labelledby="course-preps" className="flex flex-wrap items-center gap-2">
-        {chronologicalPreps(preps).map((prep) => (
+        {preps.map((prep) => (
           <Link className={style(prep, today)} key={prep.id} to={paths.prep(course, prep.id)}>
             {prepName(prep.id, prep.quizNumber)}
-            {isDated(prep) && isUpcoming(prep, today) && (
-              <span className="font-normal"> ·&nbsp;{prepWhen(prep)}</span>
+            {when(prep, today) !== undefined && (
+              <span className="font-normal"> ·&nbsp;{when(prep, today)}</span>
             )}
           </Link>
         ))}

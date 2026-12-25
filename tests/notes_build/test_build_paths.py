@@ -68,7 +68,7 @@ def test_build_all_uses_its_own_source_and_output(demo: Path, tmp_path: Path) ->
     courses = json.loads((site / "courses.json").read_text(encoding="utf-8"))
     assert courses["lectures"]["algebra"][1]["title"] == title
     assert courses["preps"]["algebra"][0]["cheatsheets"]
-    assert courses["programs"] == []
+    assert courses["programs"] == ["algebra"]
     assert not (other / "build").exists()
 
 

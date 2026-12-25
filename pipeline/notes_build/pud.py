@@ -19,6 +19,7 @@ DIR = Path("pud")
 SCHEMA = "pud"
 THRESHOLD = 0.35
 EPS = 1e-9
+EXAM = "Экзамен"  # also the name of `optional_exam`
 # Works that many courses have are named alike everywhere; a number and a module may follow: «КР-1», «Quiz 1»,
 # «Семинары (модуль 2)». Only an abbreviation takes its number with a hyphen.
 STANDARD_NAME = re.compile(
@@ -48,7 +49,7 @@ def _check_stage(stage: dict, where: str) -> list[str]:
     elements = stage["elements"]
     errors = [e for el in elements for e in [*_check_name(el, where), *_check_when(el, where)]]
     errors += _check_times(stage, where)
-    names = [el["name"] for el in elements] + (["Экзамен"] if "optional_exam" in stage else [])
+    names = [el["name"] for el in elements] + ([EXAM] if "optional_exam" in stage else [])
     errors += [
         f"{where}: element {n!r} is listed twice" for n in sorted({n for n in names if names.count(n) > 1})
     ]
@@ -67,6 +68,17 @@ def dated_works(stage: dict) -> Iterator[dict]:
         yield from el.get("parts", [])
     if "optional_exam" in stage:
         yield stage["optional_exam"]
+
+
+def work_times(stage: dict) -> Iterator[tuple[str, dict]]:
+    """Every work of a stage with its time; a part without a time of its own goes with the whole work."""
+    for el in stage["elements"]:
+        if "when" in el:
+            yield el["name"], el["when"]
+        for part in el.get("parts", []):
+            yield part["name"], part.get("when") or el["when"]
+    if "optional_exam" in stage:
+        yield EXAM, stage["optional_exam"]["when"]
 
 
 def _check_times(stage: dict, where: str) -> list[str]:
