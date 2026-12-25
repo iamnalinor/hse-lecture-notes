@@ -69,10 +69,6 @@ async function requestModelRound(
     promptCacheKey: CHAT_PROMPT_CACHE_KEY,
     maxResponseChars: Math.max(0, policy.maxResponseChars - s.text.length),
     signal: c.signal,
-    onUnconfirmedRetry: () => {
-      s.uncertain = true;
-      s.cost += estimateUncertainRoundCostMicros(route, s.estimatedPromptChars, 0);
-    },
     onDelta: appendText,
   });
   s.pendingRequest = false;

@@ -1,4 +1,4 @@
-import type { CodexFunctionTool } from "../../types";
+import type { LlmTool } from "../../types";
 import type { ToolArgs, ToolExecutionContext, ToolResult } from "./types";
 
 import {
@@ -12,7 +12,7 @@ import { isNonEmpty } from "../../text";
 import { courseArg, optionalStringArg } from "./args";
 import { classifyChronology } from "./chronology";
 
-export const READ_DOCUMENT_TOOL: CodexFunctionTool = {
+export const READ_DOCUMENT_TOOL: LlmTool = {
   type: "function",
   name: "read_document",
   description:

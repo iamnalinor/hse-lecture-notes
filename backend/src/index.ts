@@ -109,9 +109,21 @@ function configurationError(env: Env): null | string {
       return `Required Worker secret ${name} is missing or empty`;
     }
   }
-  return env.LLM_PROVIDER?.trim() === "openai" && !isNonEmpty(env.OPENAI_API_KEY?.trim())
-    ? "Required Worker secret OPENAI_API_KEY is missing or empty"
-    : null;
+  return providerKeyError(env);
+}
+
+/** The default provider needs its key; an unknown `LLM_PROVIDER` is reported when it is used. */
+function providerKeyError(env: Env): null | string {
+  const provider = env.LLM_PROVIDER?.trim() ?? "";
+  const names: Partial<Record<string, "ANTHROPIC_API_KEY" | "OPENAI_API_KEY">> = {
+    "": "OPENAI_API_KEY",
+    openai: "OPENAI_API_KEY",
+    anthropic: "ANTHROPIC_API_KEY",
+  };
+  const name = names[provider];
+  return name === undefined || isNonEmpty(env[name]?.trim())
+    ? null
+    : `Required Worker secret ${name} is missing or empty`;
 }
 
 function logLevelFor(status: number): "error" | "info" | "warn" {

@@ -65,25 +65,30 @@ Each bucket has a default model, effort and pricing version. An optional `routes
 
 ## LLM provider selection
 
-`LlmProvider` has two implementations: Codex OAuth and the standard OpenAI **Responses API** with API-key authentication. Set `LLM_PROVIDER` to select the default provider. When it is unset, the default is Codex.
+`LlmProvider` has two implementations, both with API-key authentication: the OpenAI **Responses API** and the Anthropic **Messages API**. `LLM_PROVIDER` is `openai` (also when unset) or `anthropic`. Set these Worker environment variables/secrets (or put them in `backend/.env` for local `wrangler dev`; `.env` is ignored by Git):
 
-For OpenAI, set these Worker environment variables/secrets (or put them in `backend/.env` for local `wrangler dev`; `.env` is ignored by Git):
+| Provider    | Secret              | Optional base URL    | Default base URL            | Appended path  |
+| ----------- | ------------------- | -------------------- | --------------------------- | -------------- |
+| `openai`    | `OPENAI_API_KEY`    | `OPENAI_BASE_URL`    | `https://api.openai.com/v1` | `/responses`   |
+| `anthropic` | `ANTHROPIC_API_KEY` | `ANTHROPIC_BASE_URL` | `https://api.anthropic.com` | `/v1/messages` |
 
-```dotenv
-LLM_PROVIDER=openai
-OPENAI_API_KEY=your-api-key
-OPENAI_BASE_URL=https://api.openai.com/v1
-```
+A custom base URL may carry a path prefix and trailing slashes. It must use HTTPS except for loopback hosts (local mocks), and redirects are not followed. An OpenAI-compatible endpoint must support the Responses API, SSE streaming and function calling; a gateway that only implements `/chat/completions` is insufficient. HTTP and stream failures are surfaced without automatic retries of possibly billable requests.
 
-`OPENAI_API_KEY` is a secret. `OPENAI_BASE_URL` is optional and defaults to `https://api.openai.com/v1`; the provider appends `/responses`, preserving custom path prefixes and accepting trailing slashes. A custom endpoint must support the Responses API, SSE streaming and function calling; a gateway that only implements `/chat/completions` is insufficient. Plain HTTP is accepted only for loopback hosts (local mocks). OpenAI requests use direct fetch and do not use `CODEX_PROXY_URL`, OAuth refresh tokens or Codex-specific headers.
-
-To select a different Responses connection for a route, set its optional `connection` field to an alias from the `LLM_CONNECTIONS` Worker secret. The secret is a JSON object keyed by alias. Each value has a `baseUrl` and an `apiKey`. D1 can switch between configured connections. Create or update the alias in the Worker secret to use a different URL or rotate a key.
+To select a different connection for a route, set its optional `connection` field to an alias from the `LLM_CONNECTIONS` Worker secret. The secret is a JSON object keyed by alias. Each value has a `baseUrl`, an `apiKey` and an optional `protocol` (`openai`, the default, or `anthropic`). D1 can switch between configured connections. Create or update the alias in the Worker secret to use a different URL or rotate a key.
 
 The endpoint must accept the configured model, reasoning effort, streaming and tool calls, including `tool_choice: "none"`: when a turn runs out of rounds, tool calls or output budget, the last round disables tools and keeps the full tool list, so the request prefix stays cached.
 
-Both providers share Responses stream parsing, token accounting, tool calls, output limits and cancellation. OpenAI sends `store: false`, replays encrypted reasoning between tool rounds, and preserves optional tool arguments with `strict: false`. HTTP and stream failures are surfaced without automatic retries of possibly billable requests. To switch back, set `LLM_PROVIDER=codex` or remove it.
+The history, the tool calls, the token accounting, output limits and cancellation are shared: the loop and the storage use the Responses item format, and the Anthropic provider converts at its boundary. Reasoning is replayed only to the endpoint that produced it. OpenAI sends `store: false`, replays encrypted reasoning between tool rounds, and preserves optional tool arguments with `strict: false`.
 
-Protocol reference: [OpenAI Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create).
+Protocol references: [OpenAI Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create), [Anthropic Messages API](https://platform.claude.com/docs/en/api/messages).
+
+### Anthropic specifics
+
+- Models with adaptive thinking and effort only (Claude 4.6 and later). The efforts `none` and `minimal` are sent as `low`.
+- A route with an Anthropic model needs its own `pricing`: `src/pricing.ts` has no Anthropic tariffs. Cached input and cache writes (5-minute TTL) are reported by the API and accounted like OpenAI's.
+- Thinking blocks are sent back only within the current question, between tool rounds. Earlier turns go without them, so a changed system prompt or a trimmed history cannot invalidate a stored block.
+- `claude-opus-5-6`, `claude-sonnet-5-6` and `claude-sonnet-5-5` return longer text written before a tool call as thinking, which the chat does not show. An answer followed by a `suggest_reply` call may then be lost: check this with the live endpoint before putting one of these models in the policy.
+- A refusal is reported as such; the server-side `fallbacks` parameter is not sent, because a fallback model is billed at another tariff.
 
 ## Setup & Deployment
 
@@ -97,9 +102,7 @@ bun --env-file=../.env run scripts/admin.ts init-db --remote
 # Configure the runtime secrets
 bunx wrangler secret put ALLOWANCE_JWT_SECRET
 bunx wrangler secret put BROWSER_TOKEN_SECRET
-bunx wrangler secret put CODEX_CREDENTIALS_ENCRYPTION_KEY
-bunx wrangler secret put CODEX_PROXY_URL
-bunx wrangler secret put OPENAI_API_KEY
+bunx wrangler secret put OPENAI_API_KEY # or ANTHROPIC_API_KEY, see "LLM provider selection"
 bunx wrangler secret put TURNSTILE_SECRET_KEY
 bunx wrangler secret put TELEGRAM_BOT_TOKEN
 bunx wrangler secret put TELEGRAM_CLIENT_ID
@@ -159,10 +162,6 @@ atomic D1 deletion. Failed or racing attempts may leave unused objects in R2.
 ## Managing D1 State (No Admin HTTP Endpoints)
 
 ```bash
-# Seed or rotate encrypted Codex OAuth refresh_token
-CODEX_CREDENTIALS_ENCRYPTION_KEY=... CODEX_INITIAL_REFRESH_TOKEN=... \
-  bun run admin set-codex-token --remote
-
 # Update service policy JSON
 bun run admin set-policy /private/path/policy.json --remote
 

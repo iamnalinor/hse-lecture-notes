@@ -2,38 +2,41 @@ import { describe, expect, spyOn, test } from "bun:test";
 
 import type { Env } from "../../src/types";
 
-import { TrackedD1 } from "../../src/db";
-import { CodexResponsesProvider } from "../../src/llm/codex-provider";
+import { sha256Hex } from "../../src/crypto";
+import { AnthropicMessagesProvider } from "../../src/llm/anthropic-provider";
 import { OpenAIResponsesProvider } from "../../src/llm/openai-provider";
 import { createLlmProvider, llmProviderIdentity } from "../../src/llm/provider";
 import { answering, rejection } from "../support/async";
-import { SqliteD1Shim } from "../support/d1";
 
 const identity = async (env: Partial<Env>, connection?: string) =>
   await llmProviderIdentity({ LLM_PROVIDER: "openai", ...env }, connection);
 
 describe("provider selection", () => {
-  const db = new TrackedD1(new SqliteD1Shim().asD1());
-  test.each([undefined, "", "codex"])("Codex default (%s)", (value) => {
-    expect(createLlmProvider({ LLM_PROVIDER: value } as Env, db)).toBeInstanceOf(
-      CodexResponsesProvider,
+  test.each([undefined, "", "openai"])("OpenAI by default (%s)", (value) => {
+    expect(createLlmProvider({ LLM_PROVIDER: value, OPENAI_API_KEY: "key" })).toBeInstanceOf(
+      OpenAIResponsesProvider,
     );
   });
-  test("env switches to OpenAI without Codex credentials or DB access", () => {
+  test("env switches to Anthropic", () => {
     expect(
-      createLlmProvider(
-        { LLM_PROVIDER: "openai", OPENAI_API_KEY: "key" } as Env,
-        undefined as unknown as TrackedD1,
-      ),
-    ).toBeInstanceOf(OpenAIResponsesProvider);
+      createLlmProvider({ LLM_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "key" }),
+    ).toBeInstanceOf(AnthropicMessagesProvider);
   });
-  test("API key alone never switches provider", () => {
-    expect(createLlmProvider({ OPENAI_API_KEY: "key" } as Env, db)).toBeInstanceOf(
-      CodexResponsesProvider,
-    );
+  test.each(["typo", "codex"])("unknown provider is rejected (%s)", (value) => {
+    expect(() => createLlmProvider({ LLM_PROVIDER: value })).toThrow("LLM_PROVIDER");
   });
-  test("unknown provider is rejected", () => {
-    expect(() => createLlmProvider({ LLM_PROVIDER: "typo" } as Env, db)).toThrow("LLM_PROVIDER");
+  test("a connection names its protocol, OpenAI when it does not", () => {
+    const entry = { baseUrl: "https://a.example", apiKey: "key" };
+    const env = {
+      LLM_CONNECTIONS: JSON.stringify({
+        plain: entry,
+        claude: { ...entry, protocol: "anthropic" },
+        wrong: { ...entry, protocol: "other" },
+      }),
+    } as Env;
+    expect(createLlmProvider(env, "plain")).toBeInstanceOf(OpenAIResponsesProvider);
+    expect(createLlmProvider(env, "claude")).toBeInstanceOf(AnthropicMessagesProvider);
+    expect(() => createLlmProvider(env, "wrong")).toThrow("LLM connection");
   });
   test("a named connection uses its own URL and key", async () => {
     const env = {
@@ -46,7 +49,7 @@ describe("provider selection", () => {
     const fetch = spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 400 }));
     try {
       await expect(
-        createLlmProvider(env, db, "test").runRound({
+        createLlmProvider(env, "test").runRound({
           model: "model",
           effort: "medium",
           instructions: "instruction",
@@ -61,7 +64,7 @@ describe("provider selection", () => {
       expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).get("Authorization")).toBe(
         "Bearer test-key",
       );
-      expect(() => createLlmProvider(env, db, "missing")).toThrow();
+      expect(() => createLlmProvider(env, "missing")).toThrow();
     } finally {
       fetch.mockRestore();
     }
@@ -69,7 +72,9 @@ describe("provider selection", () => {
   test("the replay identity changes with the endpoint", async () => {
     const connections = (baseUrl: string) =>
       JSON.stringify({ test: { baseUrl, apiKey: "test-key" } });
-    expect(await identity({ LLM_PROVIDER: "codex" })).toBe("codex");
+    // Stored reasoning is replayed only under the same identity, so this value must not drift.
+    expect(await identity({})).toBe(`openai:${await sha256Hex(JSON.stringify([null, ""]))}`);
+    expect(await identity({ LLM_PROVIDER: "anthropic" })).not.toBe(await identity({}));
     expect(await identity({ OPENAI_BASE_URL: "https://a.example/v1" })).not.toBe(
       await identity({ OPENAI_BASE_URL: "https://b.example/v1" }),
     );
@@ -112,12 +117,12 @@ describe("OpenAI configuration", () => {
   });
 });
 
-test("OpenAI forwards strict topic and parallel choice, ignores Codex proxy and hides raw errors", async () => {
+test("OpenAI forwards strict topic and parallel choice, hides raw errors", async () => {
   await Promise.resolve();
   const { buildMetadataTools } = await import("../../src/chat/metadata-tools");
   let body: Record<string, unknown> | undefined;
   const provider = new OpenAIResponsesProvider(
-    { OPENAI_API_KEY: "fake-key", CODEX_PROXY_URL: "socks5://unreachable.invalid" } as Env,
+    { OPENAI_API_KEY: "fake-key" },
     {
       fetchImpl: answering((_url, init) => {
         body = JSON.parse(init?.body as string) as Record<string, unknown>;
@@ -151,7 +156,7 @@ test("OpenAI forwards strict topic and parallel choice, ignores Codex proxy and 
 test("OpenAI keeps the raw error out of the message but records a redacted diagnostic", async () => {
   await Promise.resolve();
   // eslint-disable-next-line @typescript-eslint/naming-convention -- a class from a dynamic import
-  const { LlmUpstreamError } = await import("../../src/llm/responses-stream");
+  const { LlmUpstreamError } = await import("../../src/llm/errors");
   const provider = new OpenAIResponsesProvider(
     { OPENAI_API_KEY: "fake-key" },
     {
@@ -198,7 +203,7 @@ test("OpenAI keeps the raw error out of the message but records a redacted diagn
 test("OpenAI reads only the start of an error body that never ends", async () => {
   await Promise.resolve();
   // eslint-disable-next-line @typescript-eslint/naming-convention -- a class from a dynamic import
-  const { LlmUpstreamError } = await import("../../src/llm/responses-stream");
+  const { LlmUpstreamError } = await import("../../src/llm/errors");
   let wasCancelled = false;
   const endless = new ReadableStream<Uint8Array>({
     start(controller) {

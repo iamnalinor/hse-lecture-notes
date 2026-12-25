@@ -2,8 +2,8 @@ import { expect, spyOn, test } from "bun:test";
 
 import type {
   ChatStreamFrame,
-  CodexInputItem,
   Env,
+  LlmInputItem,
   LlmRoundRequest,
   LlmRoundResult,
   ServicePolicy,
@@ -46,10 +46,10 @@ const round = (
             type: "message",
             role: "assistant",
             content: [{ type: "output_text", text }],
-          } as CodexInputItem,
+          } as LlmInputItem,
         ]),
     ...calls.map(
-      (c): CodexInputItem => ({
+      (c): LlmInputItem => ({
         type: "function_call",
         call_id: c.callId,
         name: c.name,

@@ -64,7 +64,7 @@ function recoveryResponse(admit: Admitted | Duplicate, tier: Tier) {
 }
 
 function blockStatus(code: string): number {
-  if (code === "service_unavailable" || code === "oauth_unavailable") {
+  if (code === "service_unavailable") {
     return 503;
   }
   return code === "auth_required" ? 403 : 429;
@@ -125,7 +125,7 @@ async function admitSend(
         questionText: r.questionText,
         quote: r.quote,
         validateConnection: (connection) => {
-          createLlmProvider(env, db, connection);
+          createLlmProvider(env, connection);
         },
       },
       async () => {

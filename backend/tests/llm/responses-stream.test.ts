@@ -55,7 +55,6 @@ async function run(
       seen.push(d);
     },
     undefined,
-    "openai",
     { enforceProtocol: true, hideText: shouldHideText },
   );
   return { result, seen: seen.join("") };

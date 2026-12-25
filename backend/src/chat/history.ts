@@ -1,7 +1,7 @@
 import type { TrackedD1 } from "../db";
 import type {
   AgentReplayEnvelope,
-  CodexInputItem,
+  LlmInputItem,
   QuotePayload,
   ReplayProvenance,
   ServicePolicy,
@@ -20,10 +20,10 @@ import {
 
 export type HistoryExchange = {
   logicalMessages: number;
-  items: CodexInputItem[];
+  items: LlmInputItem[];
 };
 export type HistoryWindow = {
-  items: CodexInputItem[];
+  items: LlmInputItem[];
   logicalMessages: number;
   serializedChars: number;
   limitReached: boolean;
@@ -50,12 +50,12 @@ export class ContextSizeError extends Error {
     super("context_too_large");
   }
 }
-const message = (role: "assistant" | "developer" | "user", text: string): CodexInputItem => ({
+const message = (role: "assistant" | "developer" | "user", text: string): LlmInputItem => ({
   type: "message",
   role,
   content: [{ type: role === "assistant" ? "output_text" : "input_text", text }],
 });
-export const snapshotItems = (s: TurnContextSnapshot): CodexInputItem[] => [
+export const snapshotItems = (s: TurnContextSnapshot): LlmInputItem[] => [
   ...s.contextItems,
   s.userItem,
   ...(s.retrievalItems ?? []),
@@ -259,7 +259,7 @@ export async function prepareTurnContext(
   const chronological = rows
     .filter((r) => retryUser === undefined || r.seq < retryUser.seq)
     .toReversed();
-  const pairs: { user: HistoryRow; assistant: HistoryRow; userItems: CodexInputItem[] }[] = [];
+  const pairs: { user: HistoryRow; assistant: HistoryRow; userItems: LlmInputItem[] }[] = [];
   for (let i = 0; i < chronological.length - 1; i++) {
     const user = defined(chronological[i]);
     const assistant = defined(chronological[i + 1]);
@@ -296,7 +296,7 @@ export async function prepareTurnContext(
   // invalidates an old hash and falls back the entire exchange, never a lone item.
   async function build(picked: typeof pairs): Promise<HistoryExchange[]> {
     const exchanges: HistoryExchange[] = [];
-    const prefix: CodexInputItem[] = [];
+    const prefix: LlmInputItem[] = [];
     for (const { assistant, userItems } of picked) {
       const envelope =
         assistant.status === "done" ? decodeEnvelope(assistant.agent_items_json) : null;

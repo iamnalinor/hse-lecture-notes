@@ -1,85 +1,10 @@
 import type { LlmRoundResult } from "../types";
 
-import { settled } from "../promises";
 import { isNonEmpty } from "../text";
+import { ResponseEofError } from "./errors";
 import { parseOutput } from "./responses/output-items";
 import { SseEventAccumulator } from "./responses/sse-events";
-import { ResponseEofError } from "./socks5-fetch";
-
-/** What the provider said about a failed request; for server logs only, never shown to users. */
-export type UpstreamDiagnostics = {
-  readonly body?: string;
-  readonly headers?: Record<string, string>;
-};
-
-export class LlmUpstreamError extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: string,
-    message: string,
-    readonly diagnostics?: UpstreamDiagnostics,
-  ) {
-    super(message);
-  }
-}
-
-const MAX_EVENT_BUFFER_CHARS = 1_000_000;
-
-/**
-Reads the stream line by line into `acc` until the terminal event, truncation or end of stream.
-A transport failure after the first event is reported (true) instead of thrown, so the partial
-response can still be settled.
-*/
-async function readEvents(
-  reader: ReadableStreamDefaultReader<Uint8Array>,
-  acc: SseEventAccumulator,
-): Promise<{ transportFailed: boolean }> {
-  const decoder = new TextDecoder();
-  let buffer = "";
-  let hasTransportFailed = false;
-  while (!acc.terminal && !acc.truncated) {
-    let next: ReadableStreamReadResult<Uint8Array>;
-    try {
-      next = await reader.read();
-    } catch {
-      if (!acc.sawEvent) {
-        throw new ResponseEofError("before_event");
-      }
-      hasTransportFailed = true;
-      break;
-    }
-    if (next.done) {
-      break;
-    }
-    buffer += decoder.decode(next.value, { stream: true });
-    if (buffer.length > MAX_EVENT_BUFFER_CHARS) {
-      acc.truncate("event_too_large");
-      break;
-    }
-    let i = buffer.indexOf("\n");
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- `acc.process` changes these flags, which narrowing cannot see
-    while (i >= 0 && !acc.terminal && !acc.truncated) {
-      const line = buffer.slice(0, i).replace(/\r$/u, "");
-      buffer = buffer.slice(i + 1);
-      if (line.startsWith("event: response.")) {
-        Object.assign(acc, { sawEvent: true });
-      }
-      if (line.startsWith("data:")) {
-        acc.process(line.slice(5));
-      }
-      i = buffer.indexOf("\n");
-    }
-  }
-  buffer += decoder.decode();
-  if (!acc.terminal && !acc.truncated) {
-    for (const line of buffer.split(/\r?\n/u)) {
-      if (line.startsWith("data:")) {
-        acc.process(line.slice(5));
-      }
-    }
-  }
-  return { transportFailed: hasTransportFailed };
-}
+import { readSse } from "./sse-reader";
 
 /** Item-aware SSE gate; full terminal output is validated independently of deltas. */
 export async function parseResponsesSseStream(
@@ -87,7 +12,6 @@ export async function parseResponsesSseStream(
   maxResponseChars: number,
   onDelta: (delta: string) => void,
   onTruncateAbort?: () => void,
-  _upstream: "codex" | "openai" = "codex",
   options: { enforceProtocol?: boolean; hideText?: boolean } = {},
 ): Promise<LlmRoundResult> {
   const reader = body.getReader();
@@ -100,14 +24,9 @@ export async function parseResponsesSseStream(
     hideText: options.hideText ?? false,
   });
 
-  let hasTransportFailed: boolean;
-  try {
-    ({ transportFailed: hasTransportFailed } = await readEvents(reader, acc));
-  } finally {
-    await settled(reader.cancel());
-  }
+  const { transportFailed: hasTransportFailed } = await readSse(reader, acc);
   if (!acc.sawEvent) {
-    throw new ResponseEofError("before_event");
+    throw new ResponseEofError();
   }
 
   const parsed = parseOutput(acc.finalOutput ?? acc.doneItems, isStrict);

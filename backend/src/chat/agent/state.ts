@@ -3,9 +3,9 @@ import type { ModelRoute } from "../../pricing";
 import type {
   ChatStep,
   ChatStreamFrame,
-  CodexInputItem,
   DegradedInfo,
   Env,
+  LlmInputItem,
   LlmProvider,
   LlmRoundResult,
   QuotaBucket,
@@ -54,9 +54,9 @@ export type AgentLoopParams = {
 export type TurnState = {
   steps: ChatStep[];
   /** Items produced by this turn (model output and tool outputs), stored for replay. */
-  newItems: CodexInputItem[];
+  newItems: LlmInputItem[];
   /** The request input: history plus `newItems`. */
-  input: CodexInputItem[];
+  input: LlmInputItem[];
   /** The visible answer streamed so far. */
   text: string;
   cost: number;
@@ -121,7 +121,7 @@ export type RoundContext = {
 
 /** Appends a tool output to the next request and to the items stored for replay. */
 export function appendToolOutput(s: TurnState, callId: string, rawOutput: string): void {
-  const item: CodexInputItem = {
+  const item: LlmInputItem = {
     type: "function_call_output",
     call_id: callId,
     output: rawOutput,

@@ -1,5 +1,5 @@
 import { defined } from "../defined";
-import { LlmUpstreamError } from "../llm/responses-stream";
+import { LlmUpstreamError } from "../llm/errors";
 
 /** What a client may see about a failure: a stable code, a Russian explanation and a short safe detail. */
 export type PublicError = {

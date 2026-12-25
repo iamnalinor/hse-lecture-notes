@@ -1,6 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
 
-import type { CodexInputItem, TurnContextSnapshot } from "../../src/types";
+import type { LlmInputItem, TurnContextSnapshot } from "../../src/types";
 
 import { prepareTurnContext, selectHistoryWindow } from "../../src/chat/history";
 import { buildSystemPrompt } from "../../src/chat/page-context";
@@ -8,7 +8,7 @@ import { TrackedD1 } from "../../src/db";
 import { defined } from "../../src/defined";
 import { SqliteD1Shim } from "../support/d1";
 
-const message = (role: "assistant" | "user", text: string): CodexInputItem => ({
+const message = (role: "assistant" | "user", text: string): LlmInputItem => ({
   type: "message",
   role,
   content: [{ type: role === "user" ? "input_text" : "output_text", text }],
@@ -119,7 +119,7 @@ test("replays compatible reasoning and full tool pairs, falls back whole exchang
   if (first.kind !== "admitted") {
     throw new Error(first.kind);
   }
-  const items: CodexInputItem[] = [
+  const items: LlmInputItem[] = [
     { type: "reasoning", encrypted_content: "OPAQUE" },
     {
       type: "function_call",

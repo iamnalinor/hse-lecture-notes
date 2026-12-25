@@ -158,41 +158,6 @@ export async function verifyHs256Jwt<T extends { exp?: number }>(
 }
 
 // =============================================================================
-// AES-256-GCM encryption for codex_credentials in D1
-// =============================================================================
-
-async function deriveAesKey(rawSecret: string): Promise<CryptoKey> {
-  const hash = await crypto.subtle.digest("SHA-256", encoder.encode(rawSecret));
-  return await crypto.subtle.importKey("raw", hash, { name: "AES-GCM" }, false, [
-    "encrypt",
-    "decrypt",
-  ]);
-}
-
-export async function encryptJsonAesGcm(secret: string, data: unknown): Promise<string> {
-  const key = await deriveAesKey(secret);
-  const iv = new Uint8Array(12);
-  crypto.getRandomValues(iv);
-  const plaintext = encoder.encode(JSON.stringify(data));
-  const ciphertext = new Uint8Array(
-    await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, plaintext),
-  );
-  return `v1.${bytesToBase64Url(iv)}.${bytesToBase64Url(ciphertext)}`;
-}
-
-export async function decryptJsonAesGcm<T>(secret: string, encoded: string): Promise<T> {
-  const parts = encoded.split(".");
-  if (parts.length !== 3 || parts[0] !== "v1") {
-    throw new Error("Invalid encrypted payload format");
-  }
-  const key = await deriveAesKey(secret);
-  const iv = base64UrlToBytes(defined(parts[1]));
-  const ciphertext = base64UrlToBytes(defined(parts[2]));
-  const plaintext = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ciphertext);
-  return JSON.parse(decoder.decode(plaintext)) as T;
-}
-
-// =============================================================================
 // RS256 JWKS verification (Telegram OIDC id_token)
 // =============================================================================
 

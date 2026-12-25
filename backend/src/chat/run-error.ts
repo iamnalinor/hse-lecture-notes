@@ -23,7 +23,6 @@ export function runErrorMessage(
     response_protocol_invalid: "Модель вернула ответ в неожиданном формате.",
     topic_required: "Модель не установила тему чата.",
     topic_invalid: "Модель вернула некорректную тему чата.",
-    oauth_unavailable: "Авторизация сервиса модели недоступна.",
     internal_error: "Внутренняя ошибка сервера.",
     storage_quota_exceeded: defined(PUBLIC_ERROR_MESSAGES.storage_quota_exceeded),
     storage_unavailable: defined(PUBLIC_ERROR_MESSAGES.storage_unavailable),

@@ -125,6 +125,13 @@ export class SseEventAccumulator {
     this.completed = false;
   }
 
+  /** An `event:` line alone already shows that the model started responding. */
+  onEventName(name: string): void {
+    if (name.startsWith("response.")) {
+      this.sawEvent = true;
+    }
+  }
+
   /** Stops reading: the response is over its size limit or malformed. */
   truncate(violation?: string): void {
     if (isNonEmpty(violation)) {

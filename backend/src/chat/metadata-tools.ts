@@ -1,4 +1,4 @@
-import type { CodexFunctionTool } from "../types";
+import type { LlmTool } from "../types";
 
 import { defined } from "../defined";
 import { codePoints, isNonEmpty } from "../text";
@@ -7,8 +7,8 @@ import { shortenThreadTitle } from "./thread-title";
 export const MAX_METADATA_ARGUMENTS_CHARS = 4096;
 export const MAX_SUGGESTION_CHARS = 80;
 export const METADATA_TOOL_NAMES = new Set(["set_topic", "suggest_reply"]);
-export function buildMetadataTools(): CodexFunctionTool[] {
-  const tool = (name: string, field: string, description: string): CodexFunctionTool => ({
+export function buildMetadataTools(): LlmTool[] {
+  const tool = (name: string, field: string, description: string): LlmTool => ({
     type: "function",
     name,
     strict: true,

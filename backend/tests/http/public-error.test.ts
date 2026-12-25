@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import { runErrorMessage } from "../../src/chat/run-error";
 import { classifyError } from "../../src/http/public-error";
-import { LlmUpstreamError } from "../../src/llm/responses-stream";
+import { LlmUpstreamError } from "../../src/llm/errors";
 
 test("the D1 daily limit is named, not hidden behind a generic 500 (2026-11-25)", () => {
   const err = new Error(
@@ -23,7 +23,7 @@ test("other storage, search and model failures get their own codes and safe deta
     "search_unavailable",
   );
   const upstream = classifyError(
-    new LlmUpstreamError(429, "insufficient_quota", "secret payload body"),
+    new LlmUpstreamError(429, "insufficient_quota", { message: "secret payload body" }),
   );
   expect(upstream).toMatchObject({
     status: 502,
@@ -37,11 +37,15 @@ test("other storage, search and model failures get their own codes and safe deta
 });
 
 test("a provider rate limit and an exhausted provider balance have their own public codes", () => {
-  expect(classifyError(new LlmUpstreamError(429, "openai_rate_limited", "x"))).toMatchObject({
+  expect(
+    classifyError(new LlmUpstreamError(429, "openai_rate_limited", { message: "x" })),
+  ).toMatchObject({
     code: "upstream_rate_limited",
     detail: "HTTP 429 openai_rate_limited",
   });
-  expect(classifyError(new LlmUpstreamError(429, "openai_insufficient_quota", "x"))).toMatchObject({
+  expect(
+    classifyError(new LlmUpstreamError(429, "openai_insufficient_quota", { message: "x" })),
+  ).toMatchObject({
     code: "upstream_quota_exhausted",
   });
   expect(runErrorMessage("upstream_quota_exhausted", false, "HTTP 429")).toBe(

@@ -2,8 +2,8 @@ import { afterEach, expect, spyOn, test } from "bun:test";
 
 import type {
   ChatStreamFrame,
-  CodexInputItem,
   Env,
+  LlmInputItem,
   LlmRoundRequest,
   LlmRoundResult,
 } from "../../src/types";
@@ -30,7 +30,7 @@ const searchResult = {
   fromCache: false,
 };
 
-const reasoning: CodexInputItem = { type: "reasoning", id: "rs_1", encrypted_content: "opaque" };
+const reasoning: LlmInputItem = { type: "reasoning", id: "rs_1", encrypted_content: "opaque" };
 const answer = (text: string): LlmRoundResult => ({
   completed: true,
   status: "completed",
@@ -112,7 +112,7 @@ async function run(
   return { shim, db, admit, frames, requests };
 }
 
-const lastText = (items: readonly CodexInputItem[]) => {
+const lastText = (items: readonly LlmInputItem[]) => {
   const last = items.at(-1);
   return last?.type === "message" ? (last.content[0]?.text ?? "") : "";
 };
@@ -139,7 +139,7 @@ test("the next turn replays the search byte for byte, with the stored model outp
   const stored = r.shim.sqlite
     .query("SELECT prompt_context_json AS json FROM chat_messages WHERE role='user'")
     .get() as { json: string };
-  const { retrievalItems } = JSON.parse(stored.json) as { retrievalItems: CodexInputItem[] };
+  const { retrievalItems } = JSON.parse(stored.json) as { retrievalItems: LlmInputItem[] };
   expect(retrievalItems).toHaveLength(1);
   expect(retrievalItems[0]).toEqual(defined(r.requests[0]).input.at(-1));
 

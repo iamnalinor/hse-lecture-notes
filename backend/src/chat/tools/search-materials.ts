@@ -1,4 +1,4 @@
-import type { CodexFunctionTool } from "../../types";
+import type { LlmTool } from "../../types";
 import type { ToolArgs, ToolExecutionContext, ToolResult } from "./types";
 
 import { type BlockScope, findBlockByExactId, type SearchBlockRow } from "../../course-repo";
@@ -15,7 +15,7 @@ import {
   sectionLimit,
 } from "./search-retrieval";
 
-export const SEARCH_MATERIALS_TOOL: CodexFunctionTool = {
+export const SEARCH_MATERIALS_TOOL: LlmTool = {
   type: "function",
   name: "search_materials",
   description:

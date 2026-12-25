@@ -1,11 +1,10 @@
 #!/usr/bin/env bun
 import { spawnSync } from "node:child_process";
 /**
-Local admin CLI for managing D1 configuration & encrypted Codex credentials
+Local admin CLI for managing D1 configuration
 directly via Wrangler / CLOUDFLARE_API_TOKEN (no public admin HTTP endpoints).
 Usage:
   bun run scripts/admin.ts init-db [--remote]
-  bun run scripts/admin.ts set-codex-token [--remote] [--account-id <id>]
   bun run scripts/admin.ts set-policy <path-to-policy.json> [--remote]
   bun run scripts/admin.ts sync-telegram-accounts <path-to-ids.txt> [--remote]
   bun run scripts/admin.ts set-tier <telegram-id> <default|student|extended> [--remote]
@@ -14,11 +13,9 @@ Usage:
 */
 import { readFileSync } from "node:fs";
 
-import type { CodexCredentialsPayload } from "../src/llm/codex-auth";
 import type { ServicePolicy } from "../src/types";
 
 import initialPolicy from "../policy.json";
-import { encryptJsonAesGcm } from "../src/crypto";
 import { isNonEmpty } from "../src/text";
 import { gradeSourcesSql, parseGradeSources } from "./admin-grades";
 import { validatePolicy, validatePolicyPatch, withoutRetiredFields } from "./admin-policy";
@@ -90,7 +87,7 @@ function getFlag(args: string[], name: string): string | undefined {
   return idx === -1 ? undefined : args[idx + 1];
 }
 
-async function main(): Promise<void> {
+function main(): void {
   const args = process.argv.slice(2);
   const cmd = args[0];
 
@@ -98,8 +95,6 @@ async function main(): Promise<void> {
     console.log(`Commands:
   init-db [--remote]
     Applies the schema and initializes missing service policy.
-  set-codex-token [--remote] [--account-id <id>]
-    Reads CODEX_CREDENTIALS_ENCRYPTION_KEY and CODEX_INITIAL_REFRESH_TOKEN from env.
   set-policy <policy.json> [--remote]
     Merges and writes service_config['policy'].
   sync-telegram-accounts <ids.txt> [--remote]
@@ -109,7 +104,7 @@ async function main(): Promise<void> {
   set-grade-sources <sources.json> [--remote]
     Replaces the list of sheets with marks. Keep the file out of the repository.
   status [--remote]
-    Shows credential status, policy timestamps, and assigned tier counts.`);
+    Shows policy timestamps and assigned tier counts.`);
     return;
   }
 
@@ -120,40 +115,6 @@ async function main(): Promise<void> {
   }
 
   const now = Date.now();
-
-  if (cmd === "set-codex-token") {
-    const encryptionKey = process.env.CODEX_CREDENTIALS_ENCRYPTION_KEY;
-    if (!isNonEmpty(encryptionKey)) {
-      console.error("Missing env CODEX_CREDENTIALS_ENCRYPTION_KEY");
-      process.exit(1);
-    }
-    // Read from the environment only: a CLI flag would leak the secret into process arguments and shell history.
-    const refreshToken = (process.env.CODEX_INITIAL_REFRESH_TOKEN ?? "").trim();
-    if (!isNonEmpty(refreshToken)) {
-      console.error("Missing env CODEX_INITIAL_REFRESH_TOKEN");
-      process.exit(1);
-    }
-    const accountId = getFlag(args, "--account-id") ?? process.env.CODEX_ACCOUNT_ID ?? "";
-    const payload: CodexCredentialsPayload = {
-      accessToken: "",
-      refreshToken,
-      accountId: accountId.trim(),
-      expiresAt: 0,
-    };
-    const encrypted = await encryptJsonAesGcm(encryptionKey, payload);
-    const sql = `INSERT INTO codex_credentials (id, version, encrypted_payload, status, lease_owner, lease_until, updated_at)
-VALUES (1, 1, ${sqlString(encrypted)}, 'ok', NULL, 0, ${now})
-ON CONFLICT(id) DO UPDATE SET
-  version = codex_credentials.version + 1,
-  encrypted_payload = excluded.encrypted_payload,
-  status = 'ok',
-  lease_owner = NULL,
-  lease_until = 0,
-  updated_at = excluded.updated_at;`;
-    runD1Sql(sql, isRemote);
-    console.log("Encrypted codex_credentials updated successfully.");
-    return;
-  }
 
   if (cmd === "set-policy") {
     const file = args[1];
@@ -225,8 +186,7 @@ ON CONFLICT(id) DO UPDATE SET
   }
 
   if (cmd === "status") {
-    const sql = `SELECT id, version, status, lease_until, updated_at FROM codex_credentials;
-SELECT tier, COUNT(*) AS accounts FROM telegram_account_tiers GROUP BY tier;
+    const sql = `SELECT tier, COUNT(*) AS accounts FROM telegram_account_tiers GROUP BY tier;
 SELECT global_reserved_micros, guest_reserved_micros FROM budget_reserves WHERE id = 1;
 SELECT key, updated_at FROM service_config;
 SELECT id, checked_at, succeeded_at, error FROM grade_sources;`;
@@ -239,7 +199,7 @@ SELECT id, checked_at, succeeded_at, error FROM grade_sources;`;
 }
 
 try {
-  await main();
+  main();
 } catch (error) {
   console.error(error);
   process.exit(1);
