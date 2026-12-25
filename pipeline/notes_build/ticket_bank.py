@@ -219,6 +219,25 @@ def _check_coverage(kinds: dict[str, int], per_kind: dict[str, list[Bank]]) -> t
     return errors, warnings
 
 
+def _is_problem(q: Bank) -> bool:
+    """A problem has a short result and a walkthrough; theory has one answer. The site tells them apart alike."""
+    return "answer" in q and "solution" in q
+
+
+def _check_answer_forms(per_kind: dict[str, list[Bank]]) -> list[str]:
+    """A kind holds either problems or theory: a stray question is most likely one that lost a field."""
+    errors = []
+    for kind, questions in per_kind.items():
+        problems = [q["id"] for q in questions if _is_problem(q)]
+        theory = [q["id"] for q in questions if not _is_problem(q)]
+        if problems and theory:
+            errors.append(
+                f"kind {kind} mixes questions with answer and solution ({', '.join(problems)}) "
+                f"and questions without this pair ({', '.join(theory)})"
+            )
+    return errors
+
+
 def check(bank: Bank, exam: str, labels: Labels) -> tuple[list[str], list[str]]:
     """Return errors and warnings: the shape (ticket-bank.schema.json), then the rules across items and files.
 
@@ -240,7 +259,7 @@ def check(bank: Bank, exam: str, labels: Labels) -> tuple[list[str], list[str]]:
         if q["kind"] in kinds:
             per_kind[q["kind"]].append(q)
     coverage_errors, warnings = _check_coverage(kinds, per_kind)
-    return errors + coverage_errors, warnings
+    return errors + _check_answer_forms(per_kind) + coverage_errors, warnings
 
 
 def snippets_markdown(bank: Bank) -> str:
@@ -297,7 +316,7 @@ def split_rendered(page_html: str) -> dict[str, str]:
 
 def theory_kinds(bank: Bank) -> list[str]:
     """Kinds learnt by heart: their questions have one answer, not a short result next to a walkthrough."""
-    solved = {q["kind"] for q in bank["questions"] if "answer" in q and "solution" in q}
+    solved = {q["kind"] for q in bank["questions"] if _is_problem(q)}
     return [part["kind"] for part in ticket_parts(bank["ticket"]) if part["kind"] not in solved]
 
 

@@ -28,7 +28,7 @@ export type BankQuestion = {
   answer?: string;
   /** Comment to the blocks in `refs`. */
   note?: string;
-  /** Full walkthrough; with it `answer` holds the idea and the result. */
+  /** Full walkthrough of a problem, next to the result in `answer`; of theory, the statement with its proof. */
   solution?: string;
   refs?: (string | { id: string; doc: string })[];
 };

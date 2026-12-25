@@ -30,3 +30,19 @@ export const RESOURCE_TILES =
   "mt-5 grid grid-cols-2 gap-3 @min-[44rem]:grid-cols-6 @min-[44rem]:gap-5 @min-[44rem]:*:col-span-2 @min-[44rem]:*:nth-[n+4]:col-span-3";
 export const RESOURCE_TILE = "min-h-23.5 @min-[44rem]:min-h-31";
 export const JUDGE_TILE = "@max-[44rem]:hidden";
+
+/**
+A course page. A phone and a tablet have one flow, in the order of the markup. From `lg` it is two columns: on the left the
+header, the button and the lectures, on the right the course, its materials, the preps and the sources. The
+rows let the columns run independently: the header spans the row of the short «О курсе», and what the right
+column has beyond the button goes to the last, `1fr` row. The order of the markup, and so of the focus, fits
+both, except for the sources: they close the page in one flow and the column in the other, so there are two
+of them, one of which is always hidden.
+*/
+export const COURSE_LAYOUT =
+  "flex flex-wrap items-start gap-2 pt-10 pb-20 lg:grid lg:grid-cols-[minmax(0,1fr)_19.5rem] lg:grid-rows-[auto_auto_auto_1fr] lg:gap-x-12 lg:gap-y-0 lg:pt-14 xl:gap-x-16";
+export const COURSE_HEADER = "w-full lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:pb-6";
+export const COURSE_ABOUT = "mt-3.5 mb-4 w-full lg:col-start-2 lg:row-start-1 lg:mt-2.5 lg:mb-0";
+export const COURSE_START = "lg:col-start-1 lg:row-start-3 lg:justify-self-start";
+export const COURSE_ASIDE = "max-lg:contents lg:col-start-2 lg:row-span-3 lg:row-start-2 lg:pt-8";
+export const COURSE_LECTURES = "w-full min-w-0 pt-10 lg:col-start-1 lg:row-start-4 lg:pt-12";

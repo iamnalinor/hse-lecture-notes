@@ -12,8 +12,9 @@ import { QuestionList } from "./tickets/question-list.tsx";
 
 /**
 A prep page (`content/prep/<course>/<prep>.md`): the facts of the event, the generator, materials,
-the theory questions with answers. The generator is mounted in the section `sec:<prep>:generator` and the list
-of a kind in `sec:<prep>:all-<kind>` when the page has a bank (`<prep>-bank.yaml` → `bank` in the catalog). A quiz has problem types instead; archived pages keep their older layouts.
+the theory questions with answers. When the page has a bank (`<prep>-bank.yaml` → `bank` in the catalog), the
+generator is mounted in the section `sec:<prep>:generator` and the list of a kind in `sec:<prep>:all-<kind>`.
+A quiz has problem types instead; archived pages keep their older layouts.
 */
 export const Component = () => {
   const { info, preps } = useCourse(useParams()["course"]);
@@ -36,9 +37,9 @@ export const Component = () => {
       [`sec:${prep.id}:generator`, <TicketGenerator key="generator" {...props} />],
       ...toc
         .filter(({ id: section }) => section.startsWith(list))
-        .map(({ id: section }): [string, ReactNode] => [
+        .map(({ id: section, text }): [string, ReactNode] => [
           section,
-          <QuestionList key={section} kind={section.slice(list.length)} {...props} />,
+          <QuestionList key={section} kind={section.slice(list.length)} title={text} {...props} />,
         ]),
     ]);
   }, [hasBank, info.id, prep.id, toc]);

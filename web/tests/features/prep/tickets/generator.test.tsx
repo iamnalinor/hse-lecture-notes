@@ -367,9 +367,12 @@ describe("TicketGenerator with problems and theory", () => {
 });
 
 const list = () =>
-  renderWithApp(<QuestionList course="algebra" kind="definition" prepId="exam1" />, {
-    route: "/algebra/exam1",
-  });
+  renderWithApp(
+    <QuestionList course="algebra" kind="definition" prepId="exam1" title="Вопросы" />,
+    {
+      route: "/algebra/exam1",
+    },
+  );
 
 describe("QuestionList", () => {
   it("reads as questions with answers under their topics", async () => {
@@ -387,12 +390,12 @@ describe("QuestionList", () => {
 
   it("hides the answers for a self-check and opens them one by one", async () => {
     list();
-    await userEvent.click(await screen.findByRole("button", { name: "Скрыть ответы" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Скрыть ответы: Вопросы" }));
     expect(screen.queryByText("Ответ про моноид.")).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Ответ на вопрос 2" }));
+    await userEvent.click(screen.getByRole("button", { name: "Ответ на вопрос 2 (Вопросы)" }));
     expect(screen.getByText("Ответ про моноид.")).toBeVisible();
     expect(screen.queryByText("Ответ про Виета.")).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Показать ответы" }));
+    await userEvent.click(screen.getByRole("button", { name: "Показать ответы: Вопросы" }));
     expect(await screen.findByText("Ответ про Виета.")).toBeVisible();
   });
 
@@ -400,7 +403,7 @@ describe("QuestionList", () => {
     const bank = { ...EXAM_BANK, topic_sections: false };
     const proof = { ...EXAM_BANK.questions[2], answer: "", solution: "<p>Доказательство.</p>" };
     vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ ...bank, questions: [proof] }));
-    renderWithApp(<QuestionList course="algebra" kind="slau" prepId="exam1" />, {
+    renderWithApp(<QuestionList course="algebra" kind="slau" prepId="exam1" title="Вопросы" />, {
       route: "/algebra/exam1",
     });
     expect(await screen.findByText("Доказательство.")).toBeVisible();

@@ -263,10 +263,13 @@ def _check_generator_has_bank(rep: Report, rel: str, path: Path, exam: str, own:
         rep.err(rel, f"section {{#{generator}}} without bank {bank.name}: it will be empty on the site")
 
 
-def _check_question_lists(rep: Report, rel: str, exam: str, own: set[str], bank: ticket_bank.Bank) -> None:
+def _check_question_lists(
+    rep: Report, rel: str, exam: str, blocks: list[Node], bank: ticket_bank.Bank
+) -> None:
     """Theory is read as a list of questions with answers, so each of its kinds has a section for one."""
     prefix = f"sec:{exam}:{ticket_bank.LIST_PREFIX}"
-    listed = {ident.removeprefix(prefix) for ident in own if ident.startswith(prefix)}
+    sections = [b["c"][1][0] for b in blocks if b["t"] == "Header"]
+    listed = {ident.removeprefix(prefix) for ident in sections if ident.startswith(prefix)}
     theory = set(ticket_bank.theory_kinds(bank))
     for kind in sorted(theory - listed):
         rep.err(rel, f"no section {{#{prefix}{kind}}}: the list of all `{kind}` questions with answers")
@@ -306,7 +309,7 @@ def lint_prep(path: Path, rel: str, cfg: dict[str, Any], labels: Labels, rep: Re
         if kind != "quiz":
             _check_days_in_text(rep, rel, days, blocks)
         if bank is not None:
-            _check_question_lists(rep, rel, exam, own, bank)
+            _check_question_lists(rep, rel, exam, blocks, bank)
     _check_generator_has_bank(rep, rel, path, exam, own)
 
 

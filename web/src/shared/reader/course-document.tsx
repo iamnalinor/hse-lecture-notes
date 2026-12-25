@@ -47,6 +47,8 @@ export const CourseDocument = ({
   const meta = useDocMeta(course, docId);
   const html = useFragment(course, docId);
   useScrollToHash();
+  // The fragment does not hold what is mounted in the slots, so an estimate from it would be far too short.
+  const minutes = slots === undefined || slots.size === 0 ? readingMinutes(html) : undefined;
 
   return (
     <DocPage
@@ -64,7 +66,7 @@ export const CourseDocument = ({
           {hasPdf && <PdfLink course={course} docId={docId} variant="button" />}
         </>
       }
-      aside={<DocToc caption={tocCaption} minutes={readingMinutes(html)} toc={meta.toc} />}
+      aside={<DocToc caption={tocCaption} hasProgress minutes={minutes} toc={meta.toc} />}
       pageName={pageName}
       parentName={courseName}
       parentTo={paths.course(course)}
@@ -77,7 +79,7 @@ export const CourseDocument = ({
         slots={slots}
         variant={variant}
       />
-      <TocSheet caption={tocCaption} minutes={readingMinutes(html)} toc={meta.toc} />
+      <TocSheet caption={tocCaption} hasProgress minutes={minutes} toc={meta.toc} />
     </DocPage>
   );
 };

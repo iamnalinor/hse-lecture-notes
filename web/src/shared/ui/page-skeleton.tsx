@@ -7,7 +7,13 @@ import type { ReactNode } from "react";
 import type { SkeletonKind } from "#web/domain/skeleton-kind.ts";
 
 import {
+  COURSE_ABOUT,
+  COURSE_ASIDE,
   COURSE_CARDS,
+  COURSE_HEADER,
+  COURSE_LAYOUT,
+  COURSE_LECTURES,
+  COURSE_START,
   DOC_ASIDE,
   DOC_GRID,
   HOME_COURSES,
@@ -101,53 +107,66 @@ const Home = () => (
   </Frame>
 );
 
+const AsideHeading = () => (
+  <div className="mb-2 max-lg:hidden">
+    <Line type="text-title3" width="w-32" />
+  </div>
+);
+
 const Course = () => (
   <Frame className={PAGE_FRAME}>
-    <div className="pt-10 pb-3 lg:pt-14">
-      <div className="mt-2.5 mb-3.5 text-large leading-none sm:text-display">
-        <Bar className="h-lh w-64 max-w-full" />
-      </div>
-      <div className={LEAD}>
-        <Line type="" width="w-full" />
-        <Line type="" width="w-[97%]" />
-        <Line type="" width="w-[92%]" />
-        <div className="sm:hidden">
-          <Text type="" widths={["w-full", "w-[95%]", "w-1/2"]} />
+    <div className={COURSE_LAYOUT}>
+      <div className={COURSE_HEADER}>
+        <div className="mt-2.5 mb-3.5 text-large leading-none sm:text-display">
+          <Bar className="h-lh w-64 max-w-full" />
+        </div>
+        <div className={LEAD}>
+          <Line type="" width="w-full" />
+          <Line type="" width="w-[97%]" />
+          <Line type="" width="w-[92%]" />
+          <div className="sm:hidden">
+            <Text type="" widths={["w-full", "w-[95%]", "w-1/2"]} />
+          </div>
         </div>
       </div>
-      <div className="mt-5.5">
+      <div className={COURSE_ABOUT}>
+        <AsideHeading />
         <Line type="text-subhead" width="w-72" />
       </div>
-      <div className="mt-6 flex flex-wrap gap-2">
-        <Buttons widths={["w-60", "w-20", "w-16"]} />
-      </div>
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        <div className="mr-1 basis-full sm:basis-auto">
-          <Line type="text-footnote" width="w-20" />
+      <Bar className={`h-9 w-60 sm:h-10 ${COURSE_START}`} />
+      <div className={COURSE_ASIDE}>
+        <AsideHeading />
+        <div className="flex gap-2">
+          <Buttons widths={["w-20 lg:w-auto lg:flex-1", "w-16 lg:w-auto lg:flex-1"]} />
         </div>
-        <Buttons widths={["w-16", "w-36"]} />
-      </div>
-    </div>
-    <div className="py-9">
-      <div className="mb-4">
-        <Line type="text-title3" width="w-20" />
-      </div>
-      <div className="divide-y divide-rule border-y border-rule">
-        {["w-20", "w-24"].map((width) => (
-          <div className="flex h-17 flex-col justify-center px-2 sm:px-3" key={width}>
-            <Line type="text-body" width={width} />
-            <Line type="text-footnote" width="w-36" />
+        <div className="mt-2 flex w-full flex-wrap items-center gap-2 lg:mt-8">
+          <div className="mr-1 basis-full sm:basis-auto lg:basis-full">
+            <Line type="text-footnote lg:text-title3" width="w-20 lg:w-32" />
           </div>
-        ))}
-        {["w-3/5", "w-1/2", "w-2/3", "w-2/5"].map((width) => (
-          <div className="flex h-26 items-center gap-6 px-2 sm:h-15 sm:px-3" key={width}>
-            <Bar className="h-4 w-5 shrink-0" />
-            <div className="min-w-0 flex-1">
-              <Line type="text-body" width={`w-full sm:${width}`} />
+          <Buttons widths={["w-16 lg:w-full", "w-36 lg:w-full"]} />
+        </div>
+      </div>
+      <div className={COURSE_LECTURES}>
+        <div className="mb-4">
+          <Line type="text-title3" width="w-20" />
+        </div>
+        <div className="divide-y divide-rule border-y border-rule">
+          {["w-20", "w-24"].map((width) => (
+            <div className="flex h-17 flex-col justify-center px-2 sm:px-3" key={width}>
+              <Line type="text-body" width={width} />
+              <Line type="text-footnote" width="w-36" />
             </div>
-            <Bar className="h-4 w-10 shrink-0" />
-          </div>
-        ))}
+          ))}
+          {["w-3/5", "w-1/2", "w-2/3", "w-2/5"].map((width) => (
+            <div className="flex h-26 items-center gap-6 px-2 sm:h-15 sm:px-3" key={width}>
+              <Bar className="h-4 w-5 shrink-0" />
+              <div className="min-w-0 flex-1">
+                <Line type="text-body" width={`w-full sm:${width}`} />
+              </div>
+              <Bar className="h-4 w-10 shrink-0" />
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   </Frame>

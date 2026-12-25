@@ -39,7 +39,8 @@ def test_bank_builds(demo: Path):
     assert 'class="math inline">(AB)C = A(BC)</span>' in squash_html(q["assoc"]["text"])
     assert 'data-ref="thm:lec01:assoc"' in q["assoc"]["text"]
     assert 'href="../01_sep03_matrices/#thm:lec01:assoc"' in q["assoc"]["text"]
-    assert "1.3</a>" in q["assoc"]["text"]  # no lecture next to the number on a prep page
+    assert "1.3</a>" in q["assoc"]["text"]
+    assert "лекция" not in q["assoc"]["text"]  # the number already starts with it
     assert q["assoc"]["answer"] == ""
     assert 'href="#rem:colloq1:order"' in q["elem"]["answer"]
     assert "Замечание\u00a02<" in q["elem"]["answer"]
@@ -309,6 +310,7 @@ def test_bank_with_own_topics_and_solutions(demo: Path):
     [
         ("  product: Умножение $AB$\n", "", "topic='product' is not declared"),
         ("    solution: Разбор.\n", "", "solution"),
+        ("    answer: Таблица чисел.\n", "", "without this pair (matrix"),
         ("Умножение $AB$", "Умножение # матриц", "YAML treats the rest of the line as a comment"),
         ("Умножение $AB$", "Умножение $AB", "topic-product: title"),
         ("    refs: [def:lec01:matrix]\n", "    refs: [prob:colloq1:square]\n", "link to lectures"),

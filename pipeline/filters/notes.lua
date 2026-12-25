@@ -282,7 +282,7 @@ end
 local function ref_text(entry, suppress, same_lecture)
   local text
   -- On the site a prep page links to lectures all the time: a link needs neither quotes nor the lecture.
-  local bare = S.kind == 'prep' and FORMAT_HTML
+  local bare = S.kind == 'prep' and FORMAT_HTML and not same_lecture
   if entry.type == 'section' then
     text = bare and entry.title or '«' .. entry.title .. '»'
   elseif entry.type == 'equation' then

@@ -1,6 +1,23 @@
 import { findById } from "#web/shared/ui/dom.ts";
 
 const MAX_BLOCKS = 3;
+const MAX_PARSED = 32;
+
+const parsed = new Map<string, Document>();
+
+/** A list of answers takes dozens of blocks from one lecture. The documents are shared: clone, never change them. */
+const parseFragment = (fragment: string): Document => {
+  const known = parsed.get(fragment);
+  if (known !== undefined) {
+    return known;
+  }
+  const document = new DOMParser().parseFromString(fragment, "text/html");
+  if (parsed.size >= MAX_PARSED) {
+    parsed.clear();
+  }
+  parsed.set(fragment, document);
+  return document;
+};
 
 /** A figure: the picture and its caption; the number is already in the card header. */
 const figurePreview = (figure: Element): string => {
@@ -15,7 +32,7 @@ const figurePreview = (figure: Element): string => {
 
 /** The statement of a block (or caption / formula) as HTML for a hover card. */
 export const extractPreview = (fragment: string, id: string): string | undefined => {
-  const element = findById(new DOMParser().parseFromString(fragment, "text/html"), id);
+  const element = findById(parseFragment(fragment), id);
   if (element === null) {
     return undefined;
   }
@@ -116,7 +133,7 @@ export const extractAnswerPart = (
   id: string,
   shouldAttachProof = false,
 ): AnswerPart | undefined => {
-  const element = findById(new DOMParser().parseFromString(fragment, "text/html"), id);
+  const element = findById(parseFragment(fragment), id);
   if (element === null) {
     return undefined;
   }

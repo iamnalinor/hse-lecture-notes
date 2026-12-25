@@ -3,7 +3,7 @@ import type { z } from "zod";
 
 import { QueryClient, QueryClientProvider, type QueryKey } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { type Location, MemoryRouter } from "react-router";
 
 import type { CatalogSchema, LabelIndex } from "#web/domain/schemas.ts";
 
@@ -40,7 +40,7 @@ export const renderWithApp = (
     catalog,
     data = [],
   }: {
-    route?: string;
+    route?: Partial<Location> | string;
     catalog?: z.infer<typeof CatalogSchema>;
     /** More query results to put in the cache, as `[queryKey, data]`. */
     data?: readonly (readonly [QueryKey, unknown])[];

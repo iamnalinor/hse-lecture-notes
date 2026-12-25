@@ -37,7 +37,9 @@ describe("useScrollToHash", () => {
 
   it("does not open a folded proof when jumping to a regular lecture section heading", () => {
     Element.prototype.scrollIntoView = vi.fn();
-    renderWithApp(<Probe />, { route: "/algebra/02#sec:lec02:gauss" });
+    renderWithApp(<Probe />, {
+      route: { hash: "#sec:lec02:gauss", key: "sec:lec02:gauss", pathname: "/algebra/02" },
+    });
 
     const section = document.querySelector('[id="sec:lec02:gauss"]');
     const proof = section?.querySelector<HTMLDetailsElement>("details");
@@ -48,7 +50,9 @@ describe("useScrollToHash", () => {
 
   it("still opens a folded proof when jumping to an anchor inside it", () => {
     Element.prototype.scrollIntoView = vi.fn();
-    renderWithApp(<Probe />, { route: "/algebra/02#proof:lec02:step" });
+    renderWithApp(<Probe />, {
+      route: { hash: "#proof:lec02:step", key: "proof:lec02:step", pathname: "/algebra/02" },
+    });
 
     const proof = document
       .querySelector('[id="sec:lec02:gauss"]')
