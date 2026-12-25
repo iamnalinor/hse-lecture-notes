@@ -44,6 +44,7 @@ const PAGES = {
   legalDoc: async () => await import("#web/features/legal/doc-page.tsx"),
   prep: async () => await import("#web/features/prep/page.tsx"),
   pud: async () => await import("#web/features/pud/page.tsx"),
+  pudCalculator: async () => await import("#web/features/pud/calculator-page.tsx"),
   pudList: async () => await import("#web/features/pud/list-page.tsx"),
   theory: async () => await import("#web/features/theory/page.tsx"),
 } satisfies Record<string, Page>;
@@ -217,6 +218,7 @@ export const appRoutes = (queryClient: QueryClient): RouteObject[] => {
         page("legal", PAGES.legal),
         page("programs", PAGES.pudList, data.pudList),
         page("programs/:pudId", PAGES.pud, data.pud),
+        page("programs/:pudId/calculator", PAGES.pudCalculator, data.pud),
         page("legal/:docId", PAGES.legalDoc, data.legalDoc),
         page(`${EXTRA_SCOPE}/:course/:docId`, PAGES.extra, data.extra),
         page(":course", PAGES.course, data.course),

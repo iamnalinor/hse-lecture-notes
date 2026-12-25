@@ -1,0 +1,45 @@
+import { useState } from "react";
+
+import type { PudPage, PudStage } from "#web/domain/pud.ts";
+
+import { currentStage, semesterLabel } from "#web/domain/pud-grading.ts";
+import { Checkbox } from "#web/shared/ui/checkbox.tsx";
+import { SegmentedControl } from "#web/shared/ui/segmented-control.tsx";
+import { useModuleNow } from "#web/shared/ui/use-module-now.ts";
+
+type PickedStage = {
+  readonly at: number;
+  readonly isExamTaken: boolean;
+  readonly pick: (at: number) => void;
+  readonly setIsExamTaken: (isTaken: boolean) => void;
+  readonly stage: PudStage | undefined;
+};
+
+/** The semester the reader looks at, the current one at first, and whether they go to its optional exam. */
+export const usePickedStage = (page: PudPage): PickedStage => {
+  const [picked, setPicked] = useState<number>();
+  const [isExamTaken, setIsExamTaken] = useState(false);
+  const now = useModuleNow();
+  const at = picked ?? currentStage(page.grading, now?.span.module);
+  return { at, isExamTaken, pick: setPicked, setIsExamTaken, stage: page.grading[at] };
+};
+
+type Props = { readonly page: PudPage; readonly picked: PickedStage };
+
+export const StagePicker = ({ page, picked }: Props) => (
+  <>
+    {page.grading.length > 1 && (
+      <SegmentedControl
+        label="Семестр"
+        onPick={picked.pick}
+        options={page.grading.map((item) => semesterLabel(item))}
+        picked={picked.at}
+      />
+    )}
+    {picked.stage?.optional_exam !== undefined && (
+      <Checkbox isChecked={picked.isExamTaken} onToggle={picked.setIsExamTaken}>
+        Иду на экзамен
+      </Checkbox>
+    )}
+  </>
+);

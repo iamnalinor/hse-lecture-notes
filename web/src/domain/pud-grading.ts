@@ -9,6 +9,9 @@ export const formatWeight = (weight: number): string =>
 /** `0.105` → `0,105`, `7.5` → `7,5`. */
 const decimal = (value: number): string => String(value).replace(".", ",");
 
+/** `6.918` → `6,92`. */
+export const formatMark = (mark: number): string => decimal(Math.round(mark * 100) / 100);
+
 const EPS = 1e-9;
 
 const EXAM = "Экзамен";

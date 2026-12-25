@@ -47,6 +47,8 @@ export type PudElement = z.infer<typeof ElementSchema>;
 const OptionalExamSchema = z.object({
   skip_from: z.number(),
   skip_grade: z.number().optional(),
+  /** The accumulated grade is rounded before it is compared with `skip_from`. */
+  skip_rounded: z.boolean().default(false),
   weight: z.number(),
   when: WhenSchema,
 });
@@ -59,6 +61,7 @@ const StageSchema = z.object({
   optional_exam: OptionalExamSchema.optional(),
   wrap: z.boolean(),
   rounding: z.string(),
+  rounding_mode: z.enum(["arithmetic", "floor", "floor_below_4"]).default("arithmetic"),
   /** The syllabus is silent, the general rule of HSE works. */
   rounding_by_default: z.boolean(),
 });

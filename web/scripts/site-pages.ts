@@ -199,12 +199,29 @@ const pudPage = (entry: PudIndexEntry): SitePage => ({
   source: `pud/${entry.id}.yaml`,
 });
 
+const calculatorPage = (entry: PudIndexEntry): SitePage => ({
+  crumbs: [
+    { name: PUD_TITLE, route: PUD_SCOPE },
+    { name: entry.title, route: `${PUD_SCOPE}/${entry.id}` },
+  ],
+  description: `${entry.title}: посчитать итоговую оценку по оценкам за элементы контроля.`,
+  image: "site",
+  keywords: pageKeywords("калькулятор оценки", entry.title, "формула оценки", "ПИ ФКН"),
+  name: `${entry.title}: калькулятор оценки`,
+  pdf: undefined,
+  route: `${PUD_SCOPE}/${entry.id}/calculator`,
+  source: undefined,
+});
+
 /** Pages of the course syllabi section, the list first. */
 export const pudPages = (
   pud: readonly PudIndexEntry[],
   dates: ReadonlyMap<string, SourceDates>,
 ): SitePage[] => {
-  const children = pud.map((entry) => withDates(dates, pudPage(entry)));
+  const children = pud.flatMap((entry) => [
+    withDates(dates, pudPage(entry)),
+    ...(entry.hasGrading ? [calculatorPage(entry)] : []),
+  ]);
   return children.length === 0
     ? []
     : [

@@ -99,6 +99,14 @@ describe("syllabus page", () => {
     ]);
   });
 
+  it("leads to the calculator", () => {
+    renderPage("/programs/algebra/");
+    expect(screen.getByRole("link", { name: "Посчитать оценку" })).toHaveAttribute(
+      "href",
+      "/programs/algebra/calculator/",
+    );
+  });
+
   it("draws weights in percent and fills the lock of a blocking work", () => {
     const [stage] = PAGE.grading;
     if (stage === undefined) {

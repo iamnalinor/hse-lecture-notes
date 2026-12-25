@@ -149,7 +149,9 @@ describe("syllabus pages", () => {
     expect(section?.pages).toMatchObject([
       { created: "2026-12-01", modified: "2026-12-20", route: "programs" },
       { modified: "2026-12-05", route: "programs/algebra", source: "pud/algebra.yaml" },
+      { route: "programs/algebra/calculator", source: undefined },
       { modified: "2026-12-20", route: "programs/calculus" },
+      { route: "programs/calculus/calculator" },
     ]);
   });
 });

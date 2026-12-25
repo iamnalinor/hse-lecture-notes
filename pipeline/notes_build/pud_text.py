@@ -100,12 +100,15 @@ def _course_grade(page: dict) -> str:
 def site_page(page: dict, photo_paths: Mapping[str, str]) -> dict:
     """The page data of the site: times, rounding and the course grade are already words.
 
+    `rounding_mode` keeps the rounding for the calculator.
+
     `photo_paths` maps the address of a teacher's photo to its copy on the site; a photo without one is left out.
     """
     data = copy.deepcopy(page)
     for stage in data.get("grading", []):
         stage["rounding_by_default"] = "rounding" not in stage
-        stage["rounding"] = ROUNDING[stage.get("rounding", DEFAULT_ROUNDING)]
+        stage["rounding_mode"] = stage.get("rounding", DEFAULT_ROUNDING)
+        stage["rounding"] = ROUNDING[stage["rounding_mode"]]
         for work in dated_works(stage):
             if "when" in work:
                 work["when"] = when_label(work["when"])

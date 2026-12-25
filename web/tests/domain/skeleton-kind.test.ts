@@ -10,6 +10,7 @@ describe("skeletonKind", () => {
     ["/programs/", "list"],
     ["/legal/", "list"],
     ["/programs/algebra/", "page"],
+    ["/programs/algebra/calculator/", "page"],
     ["/legal/transfer/", "document"],
     ["/algebra/theory/", "document"],
     ["/algebra/kr1/", "document"],

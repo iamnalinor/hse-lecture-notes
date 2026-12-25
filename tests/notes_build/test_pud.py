@@ -160,6 +160,7 @@ def test_build_writes_index_and_pages(demo: Path):
     ]
     page = json.loads((out / "algebra.json").read_text(encoding="utf-8"))
     assert page["grading"][0]["elements"][1]["parts"][1]["when"] == "до 25\u00a0декабря"
+    assert page["grading"][0]["rounding_mode"] == "arithmetic"
     assert page["grading"][0]["rounding_by_default"]
     text = (out / "algebra.md").read_text(encoding="utf-8")
     assert text.startswith('---\ntitle: "Алгебра: план учебной дисциплины"\n')
