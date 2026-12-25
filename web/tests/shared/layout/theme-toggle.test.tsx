@@ -146,14 +146,38 @@ test("a click right after a reveal switches at once, and no finished animation i
   const { animate, cancel } = stubReveal();
   render(<ThemeToggle />);
   fireEvent.click(screen.getByRole("button", { name: "Темная тема" }));
-  const back = await screen.findByRole("button", { name: "Светлая тема" });
   await waitFor(() => {
-    expect(back).toBeEnabled();
+    expect(cancel).toHaveBeenCalledOnce();
   });
-  expect(cancel).toHaveBeenCalledOnce();
-  fireEvent.click(back);
+  fireEvent.click(screen.getByRole("button", { name: "Светлая тема" }));
   expect(document.documentElement.dataset["theme"]).toBe("light");
   expect(animate).toHaveBeenCalledOnce();
+});
+
+test("a click during a reveal cuts it short, and the late update keeps the last choice", () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  const skipTransition = vi.fn();
+  const unfinished = new Promise<never>(() => undefined);
+  const start = vi.fn((_update: () => void) => ({
+    finished: unfinished,
+    ready: unfinished,
+    skipTransition,
+  }));
+  Object.defineProperty(document, "startViewTransition", { value: start, configurable: true });
+  render(<ThemeToggle />);
+  const button = screen.getByRole("button");
+  fireEvent.click(button);
+  fireEvent.click(button);
+  expect(skipTransition).toHaveBeenCalledOnce();
+  expect(document.documentElement.dataset["theme"]).toBe("light");
+  start.mock.calls[0]?.[0]();
+  expect(document.documentElement.dataset["theme"]).toBe("light");
+  // the snapshot covers the button: the browser sends the click to the root
+  fireEvent.click(document.documentElement, { clientX: 500, clientY: 500 });
+  expect(document.documentElement.dataset["theme"]).toBe("light");
+  fireEvent.click(document.documentElement, { clientX: 0, clientY: 0 });
+  expect(document.documentElement.dataset["theme"]).toBe("dark");
+  expect(start).toHaveBeenCalledOnce();
 });
 
 test("to light, the old dark snapshot shrinks into the button", async () => {
