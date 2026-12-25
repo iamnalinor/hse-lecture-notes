@@ -272,7 +272,7 @@ def test_the_site_reads_the_data_of_every_syllabus(tmp_path: Path):
     )
     assert run.returncode == 0, run.stderr
     # The page needs none of these. A field renamed on one side only would show up here.
-    assert json.loads(run.stdout) == ["aliases", "custom", "format", "skip_rounded"]
+    assert json.loads(run.stdout) == ["aliases", "custom", "format"]
 
 
 def test_the_split_of_hours_keeps_the_form_the_site_reads():
