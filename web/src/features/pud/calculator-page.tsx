@@ -146,7 +146,7 @@ const Result = ({ grade }: { readonly grade: CalculatedGrade | undefined }) => {
         <span className="block text-body font-semibold text-ink">{label}</span>
         <span className="block text-subhead text-pretty text-muted">{resultNote(grade)}</span>
       </span>
-      <span className="w-16 text-center text-large font-bold text-ink tabular-nums">{mark}</span>
+      <span className="text-right text-large font-bold text-ink tabular-nums">{mark}</span>
     </output>
   );
 };
