@@ -29,22 +29,10 @@ const PudIndexEntrySchema = z.object({
 export type PudIndexEntry = z.infer<typeof PudIndexEntrySchema>;
 export const PudIndexSchema = z.array(PudIndexEntrySchema);
 
-const TextSchema = z.string();
-const OptionalTextSchema = TextSchema.optional();
+/** When a work takes place, in words of the build: a date only when it is announced. */
+const WhenSchema = z.string();
 
-const DatesSchema = z.tuple([TextSchema, TextSchema]);
-/** When a work takes place: a date only when it is announced. */
-const WhenSchema = z.union([
-  z.object({ date: TextSchema, time: OptionalTextSchema }),
-  z.object({ dates: DatesSchema }),
-  z.object({ deadline: z.string() }),
-  z.object({ modules: ModulesSchema }),
-  z.object({ session: z.number() }),
-  z.object({ end_of: z.number() }),
-]);
-export type PudWhen = z.infer<typeof WhenSchema>;
-
-const PartSchema = z.object({ name: TextSchema, when: WhenSchema.optional() });
+const PartSchema = z.object({ name: z.string(), when: WhenSchema.optional() });
 const ElementSchema = z.object({
   blocking: z.boolean().default(false),
   name: z.string(),
@@ -69,7 +57,9 @@ const StageSchema = z.object({
   modules: ModulesSchema,
   optional_exam: OptionalExamSchema.optional(),
   wrap: z.boolean(),
-  rounding: z.enum(["arithmetic", "floor", "floor_below_4"]).optional(),
+  rounding: z.string(),
+  /** The syllabus is silent, the general rule of HSE works. */
+  rounding_by_default: z.boolean(),
 });
 export type PudStage = z.infer<typeof StageSchema>;
 
@@ -86,7 +76,8 @@ export type PudTeacher = z.infer<typeof TeacherSchema>;
 export const PudPageSchema = z.object({
   card: z.string(),
   credits: z.number(),
-  final: z.enum(["last", "mean_up"]).optional(),
+  /** How the course grade follows from several stages. */
+  final: z.string().optional(),
   grading: z.array(StageSchema).default([]),
   group: z.literal("nis").optional(),
   id: z.string(),

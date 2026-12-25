@@ -14,7 +14,7 @@ import { useScrollToHash } from "./use-scroll-to-hash.ts";
 type Props = {
   readonly course: string;
   readonly courseName: string;
-  /** `theory`, `program`, `kr1`, `colloq1`… — the document directory and the PDF name. */
+  /** `theory`, `kr1`, `colloq1`… — the document directory and the PDF name. */
   readonly docId: string;
   /** More PDFs next to the document's own (cheatsheets of a test). */
   readonly downloads?: readonly PdfDoc[];
@@ -25,10 +25,10 @@ type Props = {
   readonly tocCaption?: string;
   /** Content mounted at the end of a section, by its id: the ticket generator in `sec:colloq1:generator`. */
   readonly slots?: ReadonlyMap<string, ReactNode>;
-  readonly variant: "prep" | "program" | "theory";
+  readonly variant: "prep" | "theory";
 };
 
-/** A course-wide document (theory, program, test preparation): TOC on the side, the fragment, the PDF button. */
+/** A course-wide document (theory, test preparation): TOC on the side, the fragment, the PDF button. */
 export const CourseDocument = ({
   course,
   courseName,

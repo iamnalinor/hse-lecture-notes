@@ -21,7 +21,7 @@ from notes_build.legal import lint_legal
 from notes_lint.common import Report
 from notes_lint.notes import lint_notes
 from notes_lint.prep import lint_prep
-from notes_lint.reference import lint_program, lint_theory
+from notes_lint.reference import lint_theory
 
 
 def extra_config(cfg: dict[str, Any], doc: Doc) -> dict[str, Any]:
@@ -65,8 +65,6 @@ def main() -> int:
             lint_notes(d.path, d.rel, cfg, labels, rep)
         elif d.kind == "prep":
             lint_prep(d.path, d.rel, cfg, labels, rep, src=paths.src)
-        elif d.kind == "program":
-            lint_program(d.path, d.rel, cfg, labels, rep)
         else:
             lint_theory(d.path, d.rel, labels, rep)
 

@@ -14,7 +14,7 @@ export function classifyChronology(
   if (!isNonEmpty(ctx.currentDocId)) {
     return "unspecified";
   }
-  if (blockCourse === "legal") {
+  if (blockCourse === "legal" || blockCourse === "programs") {
     return blockDocId === ctx.currentDocId ? "current" : "unspecified";
   }
   if (blockCourse !== ctx.currentCourse) {

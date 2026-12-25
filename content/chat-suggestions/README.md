@@ -1,16 +1,17 @@
 # content/chat-suggestions/ — стартовые вопросы чата
 
-Кнопки-подсказки в пустом чате сайта. Сейчас на главной и страницах курсов по 15 вопросов, на остальных страницах (`docs`: лекции, подготовка, теория, программа) обычно по 6, у правовых документов от 3. Сайт показывает 3 случайных, выбор делается заново при смене страницы. Страницы без записи получают три фиксированных универсальных вопроса (`web/src/domain/chat/suggestion-pools.ts`).
+Кнопки-подсказки в пустом чате сайта. Сейчас на главной и страницах курсов по 15 вопросов, на остальных страницах (`docs`: лекции, подготовка, теория, ПУДы) обычно по 6, у правовых документов от 3. Сайт показывает 3 случайных, выбор делается заново при смене страницы. Страницы без записи получают три фиксированных универсальных вопроса (`web/src/domain/chat/suggestion-pools.ts`).
 
 ## Раскладка
 
 | Файл | Что внутри |
 | --- | --- |
 | `legal.yaml` | `course` — вопросы для страницы `legal`, `docs` — slug из `content/legal/<slug>.md` |
+| `programs.yaml` | `course` — вопросы для списка ПУДов `/programs/`, `docs` — id из `content/pud/<id>.yaml` |
 | `home.yaml` | `questions` — главная страница |
 | `<course>.yaml` | `course` — страница курса; `docs` — словарь `id страницы → вопросы` |
 
-Id страницы — имя файла без `.md`: лекция `01_sep03_matrices`, подготовка `kr1`, `exam1`, `colloq1`, `quiz_limits`, а также `theory` и `program`; для `legal.yaml` — slug документа, например `popatkus`. Файл есть в `content/notes/<course>/`, `content/prep/<course>/`, `content/theory/<course>.md`, `content/program/<course>.md` или `content/legal/<slug>.md`.
+Id страницы — имя файла без `.md`: лекция `01_sep03_matrices`, подготовка `kr1`, `exam1`, `colloq1`, `quiz_limits`, а также `theory`; для `legal.yaml` — slug документа, например `popatkus`, для `programs.yaml` — id ПУДа, например `calculus`. Файл есть в `content/notes/<course>/`, `content/prep/<course>/`, `content/theory/<course>.md`, `content/legal/<slug>.md` или `content/pud/<id>.yaml`.
 
 В `legal.yaml` ключи `docs` совпадают с именами документов в `content/legal/<slug>.md`.
 

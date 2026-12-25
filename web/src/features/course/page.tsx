@@ -3,7 +3,6 @@ import { Link, useParams } from "react-router";
 import type { CourseInfo } from "#web/domain/courses.ts";
 
 import { useCourse } from "#web/api/use-course.ts";
-import { COURSE_DOC_BUTTONS } from "#web/domain/course-docs.ts";
 import { dayMonth } from "#web/domain/dates.ts";
 import { latestLecture } from "#web/domain/lectures.ts";
 import { paths } from "#web/domain/paths.ts";
@@ -19,7 +18,7 @@ import { CourseSources, TEXT_LINK } from "./sources.tsx";
 
 export const Component = () => {
   const { course: courseId } = useParams();
-  const { hasProgram, info, lectures, preps } = useCourse(courseId);
+  const { hasSyllabus, info, lectures, preps } = useCourse(courseId);
   const today = useToday();
   const current = latestLecture(lectures, today);
   useDocumentTitle(info.name);
@@ -52,9 +51,9 @@ export const Component = () => {
             <Link className={BUTTON_SECONDARY} to={paths.theory(info.id)}>
               Теория
             </Link>
-            {hasProgram && (
-              <Link className={BUTTON_SECONDARY} to={paths.program(info.id)}>
-                {COURSE_DOC_BUTTONS.program}
+            {hasSyllabus && (
+              <Link className={BUTTON_SECONDARY} to={paths.pud(info.id)}>
+                ПУД
               </Link>
             )}
           </div>

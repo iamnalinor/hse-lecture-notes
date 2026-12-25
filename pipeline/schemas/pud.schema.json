@@ -24,6 +24,14 @@
       "type": "string",
       "pattern": "^[^\"«»]*\\S[^\"«»]*$"
     },
+    "aliases": {
+      "description": "Short names students use, for the search of the site and the chat.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/text"
+      }
+    },
     "card": {
       "description": "Course card on hse.ru.",
       "type": "string",

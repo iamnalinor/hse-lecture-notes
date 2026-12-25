@@ -480,3 +480,14 @@ def test_rate_limited_post_is_retried_after_waiting(monkeypatch):
     monkeypatch.setattr(time, "sleep", sleeps.append)
     assert client.d1_query("SELECT 1 AS n") == [{"n": 1}]
     assert len(calls) == 3 and all(s >= 15 for s in sleeps)
+
+
+def test_syllabi_are_found_by_words_and_take_no_vectors() -> None:
+    docs, blocks, _ = corpus.collect_corpus(ROOT / "content")
+    calculus = next(d for d in docs if d.course == "programs" and d.doc_id == "calculus")
+    assert calculus.doc_kind == "program"
+    syllabi = [b for b in blocks if b.course == "programs"]
+    assert not any(b.vectorize_eligible or b.vectorize_candidate for b in syllabi)
+    grading = next(b for b in syllabi if b.doc_id == "calculus" and b.anchor_id == "grading")
+    assert "КР-1" in grading.statement_tex
+    assert set(stemmer.tokenize_and_stem("матан ПУД")) <= set(grading.lemmas.split())

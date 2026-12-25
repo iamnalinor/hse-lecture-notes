@@ -41,10 +41,11 @@ const INDEX: readonly SearchEntry[] = [
     text: "Минор порядка $k$.",
   },
   {
-    anchor: "автомат",
-    course: "discrete",
-    doc: "program",
-    heading: "Автомат",
+    anchor: "grading",
+    course: "programs",
+    course_name: "Дискретная математика",
+    doc: "discrete",
+    heading: "Оценка",
     lecture: 0,
     text: "Накопленная оценка не меньше 4.",
   },
@@ -170,12 +171,12 @@ describe("HeaderSearch", () => {
     expect(screen.getByText("Минор", { selector: "mark" })).toBeInTheDocument();
   });
 
-  it("opens the program, test and colloquium pages from a hit", async () => {
+  it("opens the syllabus, test and colloquium pages from a hit", async () => {
     const input = mount();
-    await userEvent.type(input, "автомат");
-    expect(await screen.findByRole("option")).toHaveTextContent("Дискра · План учебной дисциплины");
+    await userEvent.type(input, "накопленная");
+    expect(await screen.findByRole("option")).toHaveTextContent("ПУД · Дискретная математика");
     await userEvent.keyboard("{Enter}");
-    expect(screen.getByTestId("location")).toHaveTextContent("/discrete/program/#автомат");
+    expect(screen.getByTestId("location")).toHaveTextContent("/programs/discrete/#grading");
     await userEvent.type(input, "крамеру");
     expect(await screen.findByRole("option")).toHaveTextContent("Алгебра · Подготовка к КР-1");
     await userEvent.keyboard("{Enter}");

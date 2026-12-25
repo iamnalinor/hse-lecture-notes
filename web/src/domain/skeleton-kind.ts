@@ -4,7 +4,7 @@ import { PREP_IDS } from "./preps.ts";
 
 export type SkeletonKind = "course" | "document" | "home" | "lecture" | "list" | "page";
 
-const COURSE_DOCUMENTS: ReadonlySet<string> = new Set(["program", "theory", ...PREP_IDS]);
+const COURSE_DOCUMENTS: ReadonlySet<string> = new Set(["theory", ...PREP_IDS]);
 
 /**
 The layout a page outside the contests section will have, told by its path alone, before its code and

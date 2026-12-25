@@ -18,7 +18,7 @@ export const PudHead = ({ page }: { readonly page: PudPage }) => {
   const { parts, total } = parseVolume(page.volume);
   const kind = kindOf(page);
   return (
-    <div className="border-b border-rule pb-7 wrap-anywhere text-ink">
+    <div className="scroll-mt-6 border-b border-rule pb-7 wrap-anywhere text-ink" id="about">
       <h1 className="my-4 text-title1 font-bold tracking-tight text-balance sm:mt-5 sm:text-large">
         {page.title}
       </h1>

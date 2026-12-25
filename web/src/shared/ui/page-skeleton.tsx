@@ -230,7 +230,7 @@ const Prose = () => (
   </div>
 );
 
-/** Theory, program, test preparation and legal documents. */
+/** Theory, test preparation and legal documents. */
 const Document = () => (
   <Frame className={DOC_GRID}>
     <Contents />

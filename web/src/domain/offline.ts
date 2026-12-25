@@ -3,11 +3,11 @@ Paths are relative to the site base. The cached response's hash must match `file
 The worker downloads `precache` on install and caches `docs` as needed.
 Older manifests omit the gzip `sizes` used for download progress. */
 
-export type OfflineDocKind = "legal" | "notes" | "prep" | "program" | "theory";
+export type OfflineDocKind = "legal" | "notes" | "prep" | "theory";
 
 export type OfflineDoc = {
   readonly files: readonly string[];
-  /** `<course>/<week_id>`, `<course>/theory`, `<course>/program`, `<course>/kr1`. */
+  /** `<course>/<week_id>`, `<course>/theory`, `<course>/kr1`. */
   readonly id: string;
   readonly kind: OfflineDocKind;
 };

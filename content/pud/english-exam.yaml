@@ -1,6 +1,7 @@
 # yaml-language-server: $schema=../../pipeline/schemas/pud.schema.json
 id: english-exam
 title: Внутренний экзамен по английскому языку
+aliases: [английский, англ]
 card: https://www.hse.ru/ba/se/courses/1163577443.html
 status: обязательный
 modules: [4, 4]

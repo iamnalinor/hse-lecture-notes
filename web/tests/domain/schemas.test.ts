@@ -37,16 +37,13 @@ describe("build data schemas", () => {
     });
     expect(catalog.lectures["algebra"]?.[0]?.weekId).toBe("01_x");
     expect(catalog.preps).toStrictEqual({});
-    // data of an older build has no program pages
+    // data of an older build has no syllabi
     expect(catalog.programs).toStrictEqual([]);
   });
 
-  it("knows which courses have the program page", () => {
+  it("knows which courses have a syllabus", () => {
     const catalog = CatalogSchema.parse({ lectures: {}, programs: ["algebra", "discrete"] });
     expect(catalog.programs).toStrictEqual(["algebra", "discrete"]);
-    expect(
-      DocMetaSchema.parse({ date_ru: "", kind: "program", lecture: 0, title: "П", toc: [] }).kind,
-    ).toBe("program");
   });
 
   it("reads test preparation pages of a course", () => {

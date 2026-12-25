@@ -1,6 +1,4 @@
-import type { ModuleSpan, PudElement, PudPage, PudStage, PudWhen } from "./pud.ts";
-
-import { dayMonth as dayMonthText } from "./dates.ts";
+import type { PudElement, PudStage } from "./pud.ts";
 
 /** How a stage of a syllabus is graded: its formula, its works with their real weights and times. */
 
@@ -27,48 +25,6 @@ export const currentStage = (stages: readonly PudStage[], module: number | undef
     stages.findLastIndex(({ modules }) => module !== undefined && modules[0] <= module),
   );
 
-/** The day never parts from its month in a narrow column. */
-const dayMonth = (iso: string): string => dayMonthText(iso).replace(" ", "\u{A0}");
-
-/** «21–30 декабря», «1 сентября – 20 декабря». */
-const dateRange = (from: string, to: string): string => {
-  if (from === to) {
-    return dayMonth(from);
-  }
-  return from.slice(0, 7) === to.slice(0, 7)
-    ? `${String(Number(from.slice(8)))}–${dayMonth(to)}`
-    : `${dayMonth(from)} – ${dayMonth(to)}`;
-};
-
-/** Two modules of one semester are named by it. */
-const modulesText = ([first, last]: ModuleSpan): string => {
-  if (first === last) {
-    return `модуль ${String(first)}`;
-  }
-  return first % 2 === 1 && last === first + 1
-    ? "в течение семестра"
-    : `модули ${String(first)}–${String(last)}`;
-};
-
-/** Announced dates as they are, the rest by the module: a guessed date would be read as a real one. */
-export const whenLabel = (when: PudWhen): string => {
-  if ("date" in when) {
-    return when.time === undefined ? dayMonth(when.date) : `${dayMonth(when.date)}, ${when.time}`;
-  }
-  if ("dates" in when) {
-    return dateRange(...when.dates);
-  }
-  if ("deadline" in when) {
-    return `до ${dayMonth(when.deadline)}`;
-  }
-  if ("modules" in when) {
-    return modulesText(when.modules);
-  }
-  return "session" in when
-    ? `сессия модуля ${String(when.session)}`
-    : `конец модуля ${String(when.end_of)}`;
-};
-
 /** Averaged works weigh the same; when all of them have dates, the dates of the whole say nothing new. */
 type RowPart = { readonly name: string; readonly weight: number; readonly when: string };
 export type GradeRow = RowPart & {
@@ -91,7 +47,6 @@ export const gradeRows = (
   isExamTaken: boolean,
 ): readonly GradeRow[] => {
   const share = exam !== undefined && isExamTaken ? 1 - exam.weight : 1;
-  const text = (when: PudWhen | undefined): string => (when === undefined ? "" : whenLabel(when));
   const rows = elements.map((element): GradeRow => {
     const { name, note, parts } = element;
     const weight = element.weight * share;
@@ -103,11 +58,11 @@ export const gradeRows = (
       parts: parts.map((part) => ({
         name: part.name,
         weight: weight / parts.length,
-        when: text(part.when),
+        when: part.when ?? "",
       })),
       threshold: thresholdOf(element),
       weight,
-      when: isDatedByParts ? "" : text(element.when),
+      when: isDatedByParts ? "" : (element.when ?? ""),
     };
   });
   return [
@@ -121,7 +76,7 @@ export const gradeRows = (
             parts: [],
             threshold: undefined,
             weight: exam.weight,
-            when: text(exam.when),
+            when: exam.when,
           },
         ]
       : []),
@@ -190,23 +145,3 @@ export const formulaText = ({ around, exam, works }: GradeFormula): string =>
     `${around[0]}${works.map((term) => termText(term)).join(" + ")}${around[1]}`,
     ...(exam === undefined ? [] : [termText(exam)]),
   ].join(" + ");
-
-const ROUNDING = {
-  arithmetic: "Арифметическое",
-  floor: "Вниз, дробная часть отбрасывается",
-  floor_below_4: "Ниже 4,0 вниз, от 4,0 арифметическое",
-};
-
-/** HSE rounds arithmetically when a syllabus does not say how (`/legal/popatkus/#p_14`). */
-export const roundingLabel = ({ rounding = "arithmetic" }: PudStage): string => ROUNDING[rounding];
-
-/** How the course grade follows from the semesters. */
-export const courseGrade = ({ final, grading }: PudPage): string | undefined => {
-  const last = grading.at(-1);
-  if (final === undefined || last === undefined) {
-    return undefined;
-  }
-  return final === "last"
-    ? `Оценка за ${semesterLabel(last)}`
-    : "Среднее двух семестров, округляется в пользу студента";
-};

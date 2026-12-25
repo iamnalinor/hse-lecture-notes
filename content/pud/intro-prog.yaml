@@ -1,6 +1,7 @@
 # yaml-language-server: $schema=../../pipeline/schemas/pud.schema.json
 id: intro-prog
 title: Введение в программирование
+aliases: [ВвП, введение в прогу]
 card: https://www.hse.ru/ba/se/courses/1189303714.html
 status: обязательный
 modules: [1, 1]

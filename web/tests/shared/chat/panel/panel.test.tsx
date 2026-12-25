@@ -242,7 +242,7 @@ it.each(["Home", "double click"])("restores the CSS default width with %s", (tri
 it.each([
   ["/", false],
   ["/discrete", false],
-  ["/algebra/program", true],
+  ["/programs/algebra", true],
   ["/calculus/kr1", true],
   ["/aiya/04_nov24_integer_operations", true],
 ] as const)("shows the chat and scopes selection on %s", async (path, material) => {

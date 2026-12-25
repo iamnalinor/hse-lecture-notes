@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from notes_build import photos, pud
+from notes_build import photos, pud, pud_text
 from notes_build.common import CONTENT, BuildPaths
 from notes_build.site_data import export_pud
 from tests.support import build, lint
@@ -156,7 +156,45 @@ def test_build_writes_index_and_pages(demo: Path):
         }
     ]
     page = json.loads((out / "algebra.json").read_text(encoding="utf-8"))
-    assert page["grading"][0]["elements"][1]["parts"][1]["when"] == {"deadline": "2026-12-25"}
+    assert page["grading"][0]["elements"][1]["parts"][1]["when"] == "до 25\u00a0декабря"
+    assert page["grading"][0]["rounding_by_default"]
+    text = (out / "algebra.md").read_text(encoding="utf-8")
+    assert text.startswith('---\ntitle: "Алгебра: план учебной дисциплины"\n')
+    hits = json.loads((out.parent / "search.json").read_text(encoding="utf-8"))
+    hit = next(h for h in hits if h["course"] == "programs" and h["anchor"] == "grading")
+    assert (hit["doc"], hit["course_name"]) == ("algebra", "Алгебра")
+    assert "0,27 · КР-1" in hit["excerpt"]
+
+
+@pytest.mark.parametrize(
+    ("when", "label"),
+    [
+        ({"modules": [1, 2]}, "в течение семестра"),
+        ({"modules": [3, 3]}, "модуль 3"),
+        ({"modules": [1, 3]}, "модули 1–3"),
+        ({"session": 2}, "сессия модуля 2"),
+        ({"end_of": 3}, "конец модуля 3"),
+        ({"date": "2026-12-25", "time": "10:00"}, "25 декабря, 10:00"),
+        ({"dates": ["2026-10-22", "2026-10-23"]}, "22–23 октября"),
+        ({"dates": ["2026-10-30", "2026-11-02"]}, "30 октября – 2 ноября"),
+        ({"deadline": "2026-11-07"}, "до 7 ноября"),
+    ],
+)
+def test_when_label_writes_dates_only_when_they_are_announced(when: dict, label: str):
+    assert pud_text.when_label(when).replace("\u00a0", " ") == label
+
+
+def test_markdown_has_the_whole_syllabus():
+    exam = "    optional_exam: { weight: 0.7, when: { session: 2 }, skip_from: 4 }\n    elements:"
+    text = MINIMAL.replace("    elements:", exam).replace("name: Экзамен", "name: СР")
+    works = "0,27 · КР-1 + 0,12 · ИДЗ + 0,61 · СР"
+    markdown = pud_text.markdown(load_text(text))
+    assert "# Оценка {#grading}" in markdown
+    assert f"Без экзамена: оценка = {works}. Экзамен можно не сдавать, если это не ниже 4." in markdown
+    assert f"С экзаменом: оценка = 0,3 · ({works}) + 0,7 · Экзамен." in markdown
+    assert "| СР (блокирующий, порог 3,5) | сессия модуля 2 | 61 % |" in markdown
+    assert "| — ИДЗ-2 | до 25 декабря | 6 % |" in markdown
+    assert "[по ПОПАТКУС](/legal/popatkus/#p_14)" in markdown
 
 
 def test_lint_reports_bad_file(demo: Path):
@@ -206,14 +244,14 @@ def test_photos_are_served_with_the_site(tmp_path: Path, monkeypatch: pytest.Mon
     (src / pud.DIR / "algebra.yaml").write_text(text, encoding="utf-8")
 
     paths = BuildPaths.from_dirs(src)
-    export_pud(paths)
+    export_pud(paths, pud.load_all(src))
     out = paths.site / "pud"
     page = json.loads((out / "algebra.json").read_text(encoding="utf-8"))
     assert [t.get("photo") for t in page["teachers"]] == ["pud/photos/1.jpg", None, None]
     assert (out / "photos" / "1.jpg").read_bytes() == b"\xff\xd8\xff photo"
 
     fetched.clear()
-    export_pud(paths)
+    export_pud(paths, pud.load_all(src))
     assert f"{url}/1" not in fetched
 
 

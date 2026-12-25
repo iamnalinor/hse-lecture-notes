@@ -11,7 +11,6 @@ describe("offlineDocKind", () => {
     ["kr1", "prep"],
     ["colloq1", "prep"],
     ["theory", "theory"],
-    ["program", "program"],
     ["04_sep23_determinant_properties", "notes"],
   ])("%s → %s", (doc, kind) => {
     expect(offlineDocKind(doc)).toBe(kind);

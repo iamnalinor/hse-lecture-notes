@@ -30,7 +30,7 @@ import { PREP_IDS } from "#web/domain/preps.ts";
 import { contestScreens, preloadContestScreens } from "#web/features/contests/routes.ts";
 
 import { AppShell, ShellFallback } from "./app-shell.tsx";
-import { LegacyPdfRedirect } from "./legacy-redirect.tsx";
+import { LegacyPdfRedirect, LegacyProgramRedirect } from "./legacy-redirect.tsx";
 import { RouteError } from "./route-error.tsx";
 
 type Page = () => Promise<{ readonly Component: React.ComponentType }>;
@@ -43,7 +43,6 @@ const PAGES = {
   legal: async () => await import("#web/features/legal/page.tsx"),
   legalDoc: async () => await import("#web/features/legal/doc-page.tsx"),
   prep: async () => await import("#web/features/prep/page.tsx"),
-  program: async () => await import("#web/features/program/page.tsx"),
   pud: async () => await import("#web/features/pud/page.tsx"),
   pudList: async () => await import("#web/features/pud/list-page.tsx"),
   theory: async () => await import("#web/features/theory/page.tsx"),
@@ -133,7 +132,7 @@ const pageData = (queryClient: QueryClient) => {
     /** The study plan knows the dates of the modules the lectures are grouped by. */
     course: async () =>
       await settle(queryClient.query(labelIndexQuery), queryClient.query(curriculumQuery)),
-    /** Course-wide documents: `theory`, `program` and the preps, named by the last path segment. */
+    /** Course-wide documents: `theory` and the preps, named by the last path segment. */
     courseDoc: async ({ params, request }: LoaderFunctionArgs) => {
       const course = courseId(params);
       const docId = new URL(request.url).pathname.split("/").findLast((part) => part !== "");
@@ -220,7 +219,7 @@ export const appRoutes = (queryClient: QueryClient): RouteObject[] => {
         page(`${EXTRA_SCOPE}/:course/:docId`, PAGES.extra, data.extra),
         page(":course", PAGES.course, data.course),
         page(":course/theory", PAGES.theory, data.courseDoc),
-        page(":course/program", PAGES.program, data.courseDoc),
+        { Component: LegacyProgramRedirect, path: ":course/program" },
         { Component: LegacyPdfRedirect, path: "pdf/:file" },
         ...PREP_IDS.map((id) => page(`:course/${id}`, PAGES.prep, data.courseDoc)),
         page(":course/:weekId", PAGES.lecture, data.lecture),

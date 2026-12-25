@@ -1,5 +1,6 @@
 import { findCourse } from "../courses.ts";
 import { LEGAL_SCOPE } from "../legal.ts";
+import { PUD_SCOPE } from "../pud.ts";
 import { EXTRA_SCOPE } from "../paths.ts";
 import { plural } from "../text.ts";
 import { unwrapBlockquotes } from "./blockquote.ts";
@@ -125,7 +126,7 @@ export type ChatPlateCopy = {
   readonly title: string;
 };
 
-/** Extracts `{ course, docId }` on course and `/legal` routes, else empty context. */
+/** Extracts `{ course, docId }` on course, `/legal` and `/programs` routes, else empty context. */
 export const parseDocContext = (pathname: string): ChatDocContext => {
   const [slug, docId = "", ...rest] = pathname.split("/").filter(Boolean);
   if (slug === EXTRA_SCOPE && rest.length === 1) {
@@ -134,8 +135,8 @@ export const parseDocContext = (pathname: string): ChatDocContext => {
   if (rest.length > 0) {
     return { course: "", docId: "" };
   }
-  if (slug === LEGAL_SCOPE) {
-    return { course: LEGAL_SCOPE, docId };
+  if (slug === LEGAL_SCOPE || slug === PUD_SCOPE) {
+    return { course: slug, docId };
   }
   const course = findCourse(slug);
   return course === undefined ? { course: "", docId: "" } : { course: course.id, docId };

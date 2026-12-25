@@ -106,13 +106,7 @@ const courseDocPages = (
     crumbs: [{ name, route: course }],
     description: `${name}: ${COURSE_DOC_DESCRIPTIONS[doc]}`,
     image: course,
-    keywords: pageKeywords(
-      name,
-      short,
-      ...(doc === "program"
-        ? ["план учебной дисциплины", "ПУД", "формула оценки"]
-        : ["теория", "определения и теоремы"]),
-    ),
+    keywords: pageKeywords(name, short, "теория", "определения и теоремы"),
     name: courseDocTitle(name, doc),
     pdf: `pdf/${pdfFile(course, doc)}`,
     route: `${course}/${doc}`,
@@ -202,12 +196,16 @@ const pudPage = (entry: PudIndexEntry): SitePage => ({
   name: `${entry.title}: план учебной дисциплины`,
   pdf: undefined,
   route: `${PUD_SCOPE}/${entry.id}`,
-  source: undefined,
+  source: `pud/${entry.id}.yaml`,
 });
 
 /** Pages of the course syllabi section, the list first. */
-export const pudPages = (pud: readonly PudIndexEntry[]): SitePage[] =>
-  pud.length === 0
+export const pudPages = (
+  pud: readonly PudIndexEntry[],
+  dates: ReadonlyMap<string, SourceDates>,
+): SitePage[] => {
+  const children = pud.map((entry) => withDates(dates, pudPage(entry)));
+  return children.length === 0
     ? []
     : [
         {
@@ -226,9 +224,12 @@ export const pudPages = (pud: readonly PudIndexEntry[]): SitePage[] =>
           pdf: undefined,
           route: PUD_SCOPE,
           source: undefined,
+          created: oldest(children),
+          modified: newest(children),
         },
-        ...pud.map((entry) => pudPage(entry)),
+        ...children,
       ];
+};
 
 /** Pages of the HSE legal documents section, the hub first. */
 export const legalPages = (
@@ -278,7 +279,7 @@ export const documentSections = (
   pud: readonly PudIndexEntry[],
 ): LlmsSection[] =>
   [
-    { pages: pudPages(pud), title: PUD_TITLE },
+    { pages: pudPages(pud, dates), title: PUD_TITLE },
     { pages: legalPages(catalog, dates), title: LEGAL_TITLE },
   ].filter((section) => section.pages.length > 0);
 

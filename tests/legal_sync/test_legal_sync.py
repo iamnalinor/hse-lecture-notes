@@ -366,7 +366,7 @@ def test_search_catalog_includes_legal_clause_anchors(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     catalog = {"documents": [{"slug": "popatkus", "short_title": "ПОПАТКУС", "title": "Положение"}]}
-    hub, clause, footnotes = search_index(tmp_path, [], catalog)
+    hub, clause, footnotes = search_index(tmp_path, [], [], catalog)
     assert hub["course"] == clause["course"] == "legal"
     assert (clause["anchor"], clause["text"]) == ("p_4_12", "Пересдача")
     assert (footnotes["anchor"], footnotes["heading"]) == ("footnotes", "Сноски")
@@ -520,6 +520,6 @@ def test_legal_title_is_normalized_at_sync_and_shared_by_both_indexes(tmp_path: 
     fragment = legal / "transfer" / "fragment.html"
     fragment.parent.mkdir()
     fragment.write_text("<p>Текст документа</p>", encoding="utf-8")
-    result = search_index(tmp_path, [], catalog)[0]
+    result = search_index(tmp_path, [], [], catalog)[0]
     assert result["text"] == official
     assert result["excerpt"] == expected

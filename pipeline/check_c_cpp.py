@@ -22,7 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CONTENT = ROOT / "content"
-DIRS = ("notes", "extra", "theory", "prep", "program")
+DIRS = ("notes", "extra", "theory", "prep")
 
 
 def includes(*headers: str) -> str:

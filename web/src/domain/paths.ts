@@ -18,7 +18,6 @@ export const paths = {
   pud: (id: string, hash?: string): string => withHash(`/programs/${id}/`, hash),
   pudList: (hash?: string): string => withHash("/programs/", hash),
   prep: (course: string, id: string, hash?: string): string => withHash(`/${course}/${id}/`, hash),
-  program: (course: string, hash?: string): string => withHash(`/${course}/program/`, hash),
   theory: (course: string, hash?: string): string => withHash(`/${course}/theory/`, hash),
 } as const;
 
@@ -30,7 +29,7 @@ export const pdfFile = (course: string, docId: string): string =>
 export const isContestsPath = (pathname: string): boolean =>
   pathname === `/${CONTESTS_SEGMENT}` || pathname.startsWith(`/${CONTESTS_SEGMENT}/`);
 
-/** Lecture, theory, program, prep and extra note pages read a document (TOC + text); the rest are lists. */
+/** Lecture, theory, syllabus, prep and extra note pages read a document; the rest are lists. */
 export const isDocumentPath = (pathname: string): boolean => {
   const parts = pathname.split("/").filter((part) => part !== "");
   return parts.length === (parts[0] === EXTRA_SCOPE ? 3 : 2);

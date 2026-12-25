@@ -3,9 +3,9 @@ import html
 import json
 from pathlib import Path
 
-from search_index.site import legal_search_entries, search_entries
+from search_index.site import legal_search_entries, search_entries, syllabus_search_entries
 
-from . import curriculum, photos, pud
+from . import curriculum, photos, pud, pud_text
 from .common import (
     CONFIG,
     EXTRA_SCOPE,
@@ -38,11 +38,14 @@ def export_curriculum(paths: BuildPaths) -> None:
         raise BuildError(f"{curriculum.FILE.as_posix()}: {e}") from e
 
 
-def export_pud(paths: BuildPaths) -> None:
+def load_syllabi(paths: BuildPaths) -> list[dict]:
     try:
-        pages = pud.load_all(paths.src)
+        return pud.load_all(paths.src)
     except pud.PudError as e:
         raise BuildError(str(e)) from e
+
+
+def export_pud(paths: BuildPaths, pages: list[dict]) -> None:
     if not pages:
         return
     out = paths.site / "pud"
@@ -55,7 +58,8 @@ def export_pud(paths: BuildPaths) -> None:
         if name is not None:
             teacher["photo"] = f"pud/photos/{name}"
     for page in pages:
-        write_json(out / f"{page['id']}.json", page)
+        write_json(out / f"{page['id']}.json", pud_text.site_page(page))
+        (out / f"{page['id']}.md").write_text(pud_text.markdown(page), encoding="utf-8")
 
 
 def prep_entries(src: Path, metas: list[dict]) -> dict[str, list[dict]]:
@@ -79,7 +83,9 @@ def prep_entries(src: Path, metas: list[dict]) -> dict[str, list[dict]]:
     return preps
 
 
-def search_index(site: Path, metas: list[dict], legal_catalog: dict | None = None) -> list[dict]:
+def search_index(
+    site: Path, metas: list[dict], syllabi: list[dict], legal_catalog: dict | None = None
+) -> list[dict]:
     entries = []
     for m in sorted(metas, key=lambda m: (m["course"], m["kind"], m["lecture"], m["week_id"])):
         # An extra note's page lives under `extra/<course>/`, which is also its course in a hit's path.
@@ -88,6 +94,8 @@ def search_index(site: Path, metas: list[dict], legal_catalog: dict | None = Non
         fragment = (site / course / m["week_id"] / "fragment.html").read_text(encoding="utf-8")
         found = search_entries(course, m["week_id"], m["lecture"], fragment)
         entries += [e | {"course_name": m["course_name"]} for e in found] if extra else found
+    for page in syllabi:
+        entries += syllabus_search_entries(page)
     for doc in (legal_catalog or {}).get("documents", []):
         frag_path = site / LEGAL_SCOPE / doc["slug"] / "fragment.html"
         if frag_path.exists():
@@ -112,8 +120,6 @@ def review_links(site: Path, index: dict, preps: dict[str, list[dict]]) -> list[
         )
         if (site / course / "theory").exists():
             links.append(f'<li><a href="{course}/theory/">Теория</a></li>')
-        if (site / course / "program").exists():
-            links.append(f'<li><a href="{course}/program/">План учебной дисциплины</a></li>')
         links.extend(
             f'<li><a href="{course}/{p["id"]}/">{html.escape(p["title"] or "")}</a></li>'
             for p in preps.get(course, [])
@@ -128,6 +134,7 @@ def write_site_data(
     paths.site.mkdir(parents=True, exist_ok=True)
     write_json(paths.site / "index.json", index["labels"])
     preps = prep_entries(paths.src, metas)
+    syllabi = load_syllabi(paths)
     legal_catalog = legal_catalog_data(paths.src)
     write_json(
         paths.site / "courses.json",
@@ -135,16 +142,16 @@ def write_site_data(
             "config": json.loads(CONFIG.read_text(encoding="utf-8")),
             "lectures": index["lectures"],
             "preps": preps,
-            "programs": sorted(m["course"] for m in metas if m.get("kind") == "program"),
+            "programs": [page["id"] for page in syllabi],
             "legal": legal_catalog,
         },
     )
     write_json(paths.site / "katex-macros.json", katex_macros())
     export_curriculum(paths)
-    export_pud(paths)
+    export_pud(paths, syllabi)
     (paths.site / "search.json").write_text(
         json.dumps(
-            search_index(paths.site, metas, legal_catalog if legal_metas is not None else None),
+            search_index(paths.site, metas, syllabi, legal_catalog if legal_metas is not None else None),
             ensure_ascii=False,
         ),
         encoding="utf-8",

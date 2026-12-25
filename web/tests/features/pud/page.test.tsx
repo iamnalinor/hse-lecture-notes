@@ -11,23 +11,26 @@ import { renderWithApp } from "../../support/render.tsx";
 const PAGE = PudPageSchema.parse({
   card: "https://www.hse.ru/ba/se/courses/1163594066.html",
   credits: 8,
-  final: "last",
+  final: "Оценка за 2 семестр",
   grading: [
     {
       elements: [
-        { name: "КР-1", weight: 0.4, when: { date: "2026-10-24" } },
-        { name: "ДЗ", weight: 0.6, when: { modules: [1, 2] } },
+        { name: "КР-1", weight: 0.4, when: "24 октября" },
+        { name: "ДЗ", weight: 0.6, when: "в течение семестра" },
       ],
       modules: [1, 2],
-      optional_exam: { skip_from: 4, weight: 0.7, when: { session: 2 } },
-      rounding: "arithmetic",
+      optional_exam: { skip_from: 4, weight: 0.7, when: "сессия модуля 2" },
+      rounding: "Арифметическое",
+      rounding_by_default: false,
       wrap: false,
     },
     {
       elements: [
-        { blocking: true, name: "Экзамен", threshold: 0.35, weight: 1, when: { session: 4 } },
+        { blocking: true, name: "Экзамен", threshold: 0.35, weight: 1, when: "сессия модуля 4" },
       ],
       modules: [3, 4],
+      rounding: "Арифметическое",
+      rounding_by_default: true,
       wrap: true,
     },
   ],
@@ -85,12 +88,12 @@ describe("syllabus page", () => {
   it("changes the formula and the works with the exam checkbox, off at first", () => {
     renderPage("/programs/algebra/");
     expect(formula()).toBe("1 · (0,4 · КР-1 + 0,6 · ДЗ)");
-    expect(rows()).toEqual(["КР-124\u{A0}октября40\u{A0}%", "ДЗв течение семестра60\u{A0}%"]);
+    expect(rows()).toEqual(["КР-124 октября40\u{A0}%", "ДЗв течение семестра60\u{A0}%"]);
 
     fireEvent.click(screen.getByRole("checkbox", { name: "Иду на экзамен" }));
     expect(formula()).toBe("0,3 · (0,4 · КР-1 + 0,6 · ДЗ) + 0,7 · Экзамен");
     expect(rows()).toEqual([
-      "КР-124\u{A0}октября12\u{A0}%",
+      "КР-124 октября12\u{A0}%",
       "ДЗв течение семестра18\u{A0}%",
       "Экзаменнеблокирующийсессия модуля 270\u{A0}%",
     ]);

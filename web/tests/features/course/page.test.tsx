@@ -164,13 +164,16 @@ describe("course page", () => {
     expect(heading.nextElementSibling?.tagName).toBe("UL");
   });
 
-  it("links the program page of the course next to the theory", () => {
+  it("links the syllabus of the course next to the theory", () => {
     page(["discrete"]);
-    expect(screen.getByRole("link", { name: "ПУД" })).toHaveAttribute("href", "/discrete/program/");
+    expect(screen.getByRole("link", { name: "ПУД" })).toHaveAttribute(
+      "href",
+      "/programs/discrete/",
+    );
     expect(screen.getByRole("link", { name: "Теория" })).toBeInTheDocument();
   });
 
-  it("has no program link when the course has no such page", () => {
+  it("has no syllabus link when the course has no syllabus", () => {
     page(["algebra"]);
     expect(screen.queryByRole("link", { name: "ПУД" })).toBeNull();
   });

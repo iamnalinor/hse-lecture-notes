@@ -12,7 +12,6 @@ describe("skeletonKind", () => {
     ["/programs/algebra/", "page"],
     ["/legal/transfer/", "document"],
     ["/algebra/theory/", "document"],
-    ["/algebra/program/", "document"],
     ["/algebra/kr1/", "document"],
     ["/algebra/15-mappings/", "lecture"],
     ["/extra/aiya/01-seminar/", "lecture"],

@@ -4,6 +4,7 @@ import { isCourseDoc } from "./course-docs.ts";
 import { LEGAL_SCOPE } from "./legal.ts";
 import { paths } from "./paths.ts";
 import { isPrepId } from "./preps.ts";
+import { PUD_SCOPE } from "./pud.ts";
 import { splitTex } from "./text.ts";
 
 /** A snippet of document text: formulas stay TeX, `mark` is a matched word. */
@@ -222,6 +223,9 @@ export const search = (
 export const hitPath = (hit: SearchHit): string => {
   if (hit.course === LEGAL_SCOPE) {
     return paths.legalDoc(hit.doc, hit.anchor === "" ? undefined : hit.anchor);
+  }
+  if (hit.course === PUD_SCOPE) {
+    return paths.pud(hit.doc, hit.anchor);
   }
   if (isCourseDoc(hit.doc)) {
     return paths[hit.doc](hit.course, hit.anchor);

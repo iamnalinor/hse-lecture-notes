@@ -1,6 +1,7 @@
 # yaml-language-server: $schema=../../pipeline/schemas/pud.schema.json
 id: state
 title: Основы российской государственности
+aliases: [ОРГ]
 card: https://www.hse.ru/ba/se/courses/1163577483.html
 status: обязательный
 modules: [1, 1]

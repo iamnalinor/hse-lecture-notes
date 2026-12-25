@@ -5,13 +5,11 @@ import type { PudPage, PudStage } from "#web/domain/pud.ts";
 
 import { paths } from "#web/domain/paths.ts";
 import {
-  courseGrade,
   currentStage,
   formatWeight,
   gradeFormula,
   type GradeRow,
   gradeRows,
-  roundingLabel,
   semesterLabel,
   stageKey,
   thresholdText,
@@ -25,7 +23,8 @@ import { Formula } from "./formula.tsx";
 
 const HEAD = "py-2 text-left text-footnote font-normal text-muted";
 
-const TAG = "inline-flex items-center gap-1 rounded-md py-0.5 pr-2 pl-1.5 text-footnote";
+const TAG =
+  "inline-flex items-center gap-1 rounded-md whitespace-nowrap py-0.5 pr-2 pl-1.5 text-footnote";
 
 /** What a work under the threshold does to the grade: said of blocking works and of every exam. */
 const BlockingTag = ({ row }: { readonly row: GradeRow }) => {
@@ -33,7 +32,9 @@ const BlockingTag = ({ row }: { readonly row: GradeRow }) => {
     return (
       <span className={`${TAG} bg-red/7 text-red-deep`}>
         <LockIcon size={13} />
-        блокирующий, порог {thresholdText(row.threshold)}
+        <span>
+          <span className="max-sm:sr-only">блокирующий, </span>порог {thresholdText(row.threshold)}
+        </span>
       </span>
     );
   }
@@ -103,12 +104,11 @@ const Fact = ({ children, label }: { readonly children: ReactNode; readonly labe
 );
 
 const Facts = ({ page, stage }: { readonly page: PudPage; readonly stage: PudStage }) => {
-  const course = courseGrade(page);
   return (
     <dl className="mt-5 grid gap-x-10 gap-y-4 sm:grid-cols-2">
       <Fact label="Округление">
-        {roundingLabel(stage)}
-        {stage.rounding === undefined && (
+        {stage.rounding}
+        {stage.rounding_by_default && (
           <span className="block text-muted">
             <Link
               className="underline decoration-current/30 underline-offset-3 hover:text-ink"
@@ -119,7 +119,7 @@ const Facts = ({ page, stage }: { readonly page: PudPage; readonly stage: PudSta
           </span>
         )}
       </Fact>
-      {course !== undefined && <Fact label="Оценка за курс">{course}</Fact>}
+      {page.final !== undefined && <Fact label="Оценка за курс">{page.final}</Fact>}
     </dl>
   );
 };

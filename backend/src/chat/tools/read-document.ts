@@ -16,16 +16,20 @@ export const READ_DOCUMENT_TOOL: CodexFunctionTool = {
   type: "function",
   name: "read_document",
   description:
-    "Прочитать документ (лекцию, теорию, подготовку, официальный документ ВШЭ). Короткий документ приходит целиком. У длинного — оглавление: разделы и метки блоков без текста; затем читай нужный раздел с section_id или блок/пункт через read_block. Без doc_id — список документов курса или раздела legal.",
+    "Прочитать документ (лекцию, теорию, подготовку, ПУД, официальный документ ВШЭ). Короткий документ приходит целиком. У длинного — оглавление: разделы и метки блоков без текста; затем читай нужный раздел с section_id или блок/пункт через read_block. Без doc_id — список документов курса или раздела legal, programs.",
   parameters: {
     type: "object",
     properties: {
       course: {
         type: "string",
         description:
-          "Код курса или раздела: calculus — математический анализ (матан), algebra — алгебра, discrete — дискретная математика, aiya — алгоритмы, cpp — C++, legal — официальные документы ВШЭ; конспект вне курсов — extra/<курс> из его ref (например, extra/vvpi).",
+          "Код курса или раздела: calculus — математический анализ (матан), algebra — алгебра, discrete — дискретная математика, aiya — алгоритмы, cpp — C++, legal — официальные документы ВШЭ, programs — ПУДы (планы учебных дисциплин) всех курсов; конспект вне курсов — extra/<курс> из его ref (например, extra/vvpi).",
       },
-      doc_id: { type: "string", description: "ID документа (например, 07_oct16_primes_fta)." },
+      doc_id: {
+        type: "string",
+        description:
+          "ID документа (например, 07_oct16_primes_fta). В programs — код курса (calculus).",
+      },
       section_id: { type: "string", description: "Опциональный ID раздела внутри документа." },
     },
     required: ["course"],
@@ -58,14 +62,18 @@ function dropDuplicateSectionAggregates(blocks: DocumentBlockRow[]): DocumentBlo
   );
 }
 
-const compactBlock = (b: DocumentBlockRow) => {
-  const isTruncated = b.statement_tex.length > COMPACT_STATEMENT_LIMIT;
+/** A syllabus is a few short sections, and a formula or a table cut in the middle is of no use: it stays whole. */
+const statementLimit = (docKind: string): number =>
+  docKind === "program" ? Number.POSITIVE_INFINITY : COMPACT_STATEMENT_LIMIT;
+
+const compactBlock = (b: DocumentBlockRow, limit: number) => {
+  const isTruncated = b.statement_tex.length > limit;
   return {
     anchor_id: b.anchor_id,
     block_kind: b.block_kind,
     title: b.title,
     statement_tex: isTruncated
-      ? `${b.statement_tex.slice(0, COMPACT_STATEMENT_LIMIT - 1).trimEnd()}…`
+      ? `${b.statement_tex.slice(0, limit - 1).trimEnd()}…`
       : b.statement_tex,
     ...(isTruncated && { truncated: true }),
   };
@@ -141,7 +149,12 @@ function tableOfContents(
 A section too long for one result: whole blocks while they fit, the rest named in `omitted` while
 the names fit, and only counted in `more_omitted` after that.
 */
-function sectionInParts(header: object, blocks: DocumentBlockRow[], budget: number): string {
+function sectionInParts(
+  header: { doc_kind: string },
+  blocks: DocumentBlockRow[],
+  budget: number,
+): string {
+  const limit = statementLimit(header.doc_kind);
   const result = {
     ...header,
     blocks: [] as ReturnType<typeof compactBlock>[],
@@ -152,7 +165,7 @@ function sectionInParts(header: object, blocks: DocumentBlockRow[], budget: numb
   };
   for (const b of blocks) {
     const isOmitting = result.omitted.length > 0 || result.more_omitted > 0;
-    if (!isOmitting && didPushIfFits(result, result.blocks, compactBlock(b), budget)) {
+    if (!isOmitting && didPushIfFits(result, result.blocks, compactBlock(b, limit), budget)) {
       continue;
     }
     const omitted = { anchor_id: b.anchor_id, block_kind: b.block_kind, title: b.title };
@@ -237,7 +250,7 @@ export async function runReadDocument(
   const whole = JSON.stringify({
     ...header,
     outline,
-    blocks: blocks.map((block) => compactBlock(block)),
+    blocks: blocks.map((block) => compactBlock(block, statementLimit(doc.doc_kind))),
   });
   let output = whole;
   if (whole.length > budget) {

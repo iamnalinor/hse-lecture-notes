@@ -15,12 +15,12 @@ import yaml
 
 from schemas.check import load_yaml, validate
 
-from .common import COURSE_DOCS, PREP_IDS, BuildError, BuildPaths, Doc, read_front_matter, run_pandoc
+from .common import PREP_IDS, BuildError, BuildPaths, Doc, read_front_matter, run_pandoc
 from .html import write_preview
 
 LEGAL_SCOPE = "legal"
 MANIFEST = f"{LEGAL_SCOPE}/manifest.yaml"
-_RESERVED_SLUGS = {*COURSE_DOCS, *PREP_IDS, "glossary", "registry"}
+_RESERVED_SLUGS = {"theory", *PREP_IDS, "glossary", "registry"}
 _ANCHOR_RE = re.compile(r"\{#([a-zA-Z0-9_]+)\b|::: \{\.(?:clause|legal-table) #([a-zA-Z0-9_]+)\b")
 
 # The source Markdown keeps printed addresses. In the reader, link the exact adjacent phrase.

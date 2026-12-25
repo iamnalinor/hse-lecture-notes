@@ -177,10 +177,15 @@ export async function searchProblemsByTheory(
   return { rows, usedSemantic: rows.length > 0 && byMeaning.length > 0 };
 }
 
+/** A syllabus consists of sections only, so a search among syllabi must not limit them. */
+export const sectionLimit = (scope: BlockScope): number =>
+  scope.course === "programs" || scope.docKind === "program" ? MERGED_LIMIT : MAX_SECTIONS;
+
 /** Reciprocal Rank Fusion (RRF) of the two rankings, best first, with sections limited. */
 export function fuseRankings(
   ftsRows: SearchBlockRow[],
   vecRows: SearchBlockRow[],
+  maxSections = MAX_SECTIONS,
 ): SearchBlockRow[] {
   const scoreById = new Map<string, { score: number; row: SearchBlockRow }>();
   for (const rows of [ftsRows, vecRows]) {
@@ -200,7 +205,7 @@ export function fuseRankings(
       if (row.block_kind !== "section") {
         return true;
       }
-      if (SERVICE_SECTIONS.has(row.title) || sections >= MAX_SECTIONS) {
+      if (SERVICE_SECTIONS.has(row.title) || sections >= maxSections) {
         return false;
       }
       sections++;

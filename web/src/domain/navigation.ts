@@ -23,7 +23,6 @@ const DOC_KINDS: readonly (readonly [RegExp, (n: string) => string])[] = [
   [/^colloq(\d+)$/u, (n) => `коллоквиум ${n}`],
   [/^exam(\d+)$/u, (n) => `экзамен ${n}`],
   [/^theory$/u, () => "теория"],
-  [/^program$/u, () => "программа"],
   [/^quiz_/u, () => "квиз"],
 ];
 

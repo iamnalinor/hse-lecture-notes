@@ -5,7 +5,7 @@ import {
   Element,
   type HTMLReactParserOptions,
 } from "html-react-parser";
-import { createElement, type ReactElement, type ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import { blockStyle } from "#web/domain/blocks.ts";
 import { isRemarkTag, REMARK_TAGS, type RemarkTag } from "#web/domain/remarks.ts";
@@ -17,7 +17,6 @@ import { adjacentElement, childWithClass, hasClass, textOf } from "./dom-utils.t
 import { ProblemFooter } from "./problem-footer.tsx";
 import { Proof, Qed } from "./proof.tsx";
 import { RefLink } from "./references/link.tsx";
-import { columnLabel, headerLabels } from "./table-labels.ts";
 import { TexMath } from "./tex-math.tsx";
 import { renderTicketSection } from "./ticket-list.tsx";
 
@@ -27,12 +26,8 @@ export type TransformOptions = {
   readonly sectionNumbers: ReadonlyMap<string, string>;
   /** React content appended to a section, by its id (the ticket generator of a colloquium page). */
   readonly slots: ReadonlyMap<string, ReactNode>;
-  /**
-  The theory page is a flat list of headings, notes have parts and numbered sections. On the program
-  page wide tables turn into cards on a phone, a label-and-value table stacks its rows (`table-cards`,
-  `table-pairs` in `prose.css`).
-  */
-  readonly variant: "legal" | "notes" | "prep" | "program" | "theory";
+  /** The theory page is a flat list of headings, notes have parts and numbered sections. */
+  readonly variant: "legal" | "notes" | "prep" | "theory";
 };
 
 type Replace = NonNullable<HTMLReactParserOptions["replace"]>;
@@ -192,73 +187,11 @@ const image: Handler = (node, options) => {
   ) : undefined;
 };
 
-/** A table of three or more columns does not fit a phone: it is read as a stack of cards. */
-const CARD_COLUMNS = 3;
-
-const tableClass = (isCards: boolean, isPairs: boolean): string => {
-  if (isCards) {
-    return "table-cards my-5 overflow-x-auto";
-  }
-  return isPairs ? "table-pairs my-5 overflow-x-auto" : "my-5 overflow-x-auto";
-};
-
-const table: Handler = (node, options, replace) => {
-  const isProgram = options.variant === "program";
-  const columns = isProgram ? headerLabels(node).length : 0;
-  const isCards = columns >= CARD_COLUMNS;
-  // Course overview tables use a label and value per row with no header.
-  const isPairs = isProgram && columns === 0;
-  const className = tableClass(isCards, isPairs);
-  return (
-    <div className={className}>
-      <table {...attributesToProps(node.attribs)} role={isProgram ? "table" : undefined}>
-        {children(node, replace)}
-      </table>
-    </div>
-  );
-};
-
-/**
-Cards restyle a program table with `display: block`, which drops its implicit table semantics in
-some browsers: the roles are spelled out, so a screen reader still reads rows and column headers.
-*/
-const TABLE_ROLES: Readonly<Record<string, string>> = {
-  tbody: "rowgroup",
-  th: "columnheader",
-  thead: "rowgroup",
-  tr: "row",
-};
-
-const tablePart: Handler = (node, options, replace) =>
-  options.variant === "program"
-    ? createElement(
-        node.name,
-        { ...attributesToProps(node.attribs), role: TABLE_ROLES[node.name] },
-        children(node, replace),
-      )
-    : undefined;
-
-const SHORT_CELL_CHARS = 24;
-
-/**
-On the program page every cell carries its column name: a card shows it next to a short value
-and above a long one.
-*/
-const cell: Handler = (node, options, replace) => {
-  if (options.variant !== "program") {
-    return;
-  }
-  return (
-    <td
-      {...attributesToProps(node.attribs)}
-      data-inline={textOf(node).trim().length <= SHORT_CELL_CHARS ? "true" : undefined}
-      data-label={columnLabel(node)}
-      role="cell"
-    >
-      {children(node, replace)}
-    </td>
-  );
-};
+const table: Handler = (node, _options, replace) => (
+  <div className="my-5 overflow-x-auto">
+    <table {...attributesToProps(node.attribs)}>{children(node, replace)}</table>
+  </div>
+);
 
 const section: Handler = (node, options, replace) => {
   const slot = options.slots.get(node.attribs["id"] ?? "");
@@ -320,11 +253,6 @@ const byTag: Readonly<Record<string, Handler>> = {
   img: image,
   section,
   table,
-  tbody: tablePart,
-  td: cell,
-  th: tablePart,
-  thead: tablePart,
-  tr: tablePart,
 };
 
 const byClass: readonly (readonly [string, Handler])[] = [
