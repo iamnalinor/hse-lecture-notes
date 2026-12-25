@@ -24,7 +24,8 @@ of a quiz (front matter `quiz_number`, `quiz_topic`, only quizzes have them), `d
 `activeUntil` — the last day the test is shown as upcoming (front matter `active_until`, the test day
 by default), `dateIsWindow` — show `date–activeUntil` as a range even for a test whose exact day is not set yet (front matter `date_is_window`), `highlightFrom` — the first day the prep is drawn in the accent colour, through `activeUntil`
 (front matter `highlight_from`, two weeks before `date` by default), `cheatsheets` — print variants of its cheatsheet PDF (`1side`, `2side`), empty when there is none,
-A prep without `date` (an event not announced yet) has none of the three days: see `undatedPreps`.
+A prep without `date` (an event not announced yet) has none of the three days: it is listed on
+the course page, neutral and without a day, never on the home page.
 `bank` — the page has a ticket bank (`bank.json`, see `TicketBankSchema`) and shows the ticket generator.
 `archived` — no buttons lead to the page (front matter `archived`), it stays reachable by URL and search.
 `pdf: false` — the page has no PDF.
@@ -239,6 +240,8 @@ const TicketQuestionSchema = z.object({
   answer: z.string(),
   id: z.string(),
   kind: z.string(),
+  /** Comment to the statement in `refs`, shown after it: an example, a common mistake. */
+  note: z.string().default(""),
   refs: z.array(TicketRefSchema),
   /** Full walkthrough behind its own button; then `answer` is the idea with the result, `refs` are theory links. */
   solution: z.string().default(""),

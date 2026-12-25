@@ -182,14 +182,7 @@ class _PrepNodeChecker:
             self.rep.err(self.rel, "image files are forbidden: figures only as ```tikz")
 
 
-def _bank_has_samples(path: Path) -> bool:
-    try:
-        return bool(ticket_bank.load(ticket_bank.bank_path(path)).get("samples"))
-    except ticket_bank.BankError:
-        return True  # lint_bank reports the broken bank itself
-
-
-def _check_outline(rep: Report, rel: str, path: Path, blocks: list[Node], exam: str) -> None:
+def _check_outline(rep: Report, rel: str, meta: Meta, blocks: list[Node], exam: str) -> None:
     """The page scheme of context/prompts/prep.md: the generator follows the facts about the event."""
     kind = prep_kind(exam)
     h1 = [(text_of_block(b).strip(), b["c"][1][0]) for b in blocks if is_h1(b)]
@@ -209,11 +202,8 @@ def _check_outline(rep: Report, rel: str, path: Path, blocks: list[Node], exam: 
         rep.err(rel, f"the second section is the generator {{#{generator}}}")
     if "Материалы" not in titles:
         rep.err(rel, "no section `# Материалы`")
-    bank = ticket_bank.bank_path(path)
-    if not bank.exists():
-        rep.err(rel, f"no question bank {bank.name}")
-    elif not _bank_has_samples(path):
-        rep.err(rel, f"{bank.name} has no `samples`: the page opens with a ready variant")
+    if meta.get("pdf") is not False:
+        rep.err(rel, "a page with the generator needs `pdf: false`: the PDF would have an empty section")
 
 
 def _check_generator_has_bank(rep: Report, rel: str, path: Path, exam: str, own: set[str]) -> None:
@@ -252,9 +242,11 @@ def lint_prep(path: Path, rel: str, cfg: dict[str, Any], labels: Labels, rep: Re
     walk(blocks, _PrepNodeChecker(rep, rel, exam, course_labels, own).check_node)
     check_texts(rep, rel, blocks)
     check_practice(rep, rel, blocks)
+    bank = lint_bank(path, course, exam, labels, own, rep, src=src)
     if meta.get("archived") is not True:  # archived pages keep the scheme they were written by
-        _check_outline(rep, rel, path, blocks, exam)
-    lint_bank(path, course, exam, labels, own, rep, src=src)
+        _check_outline(rep, rel, meta, blocks, exam)
+        if bank is not None and not bank.get("samples"):
+            rep.err(rel, "the bank has no `samples`: the page opens with a ready variant")
     _check_generator_has_bank(rep, rel, path, exam, own)
 
 
@@ -319,16 +311,17 @@ def _check_bank_snippet(rep: Report, where: str, snippet: Node, known: dict[str,
 
 def lint_bank(
     path: Path, course: str, exam: str, labels: Labels, own: set[str], rep: Report, *, src: Path
-) -> None:
+) -> ticket_bank.Bank | None:
+    """Return the bank, or None when it is missing or not readable (the latter is reported)."""
     bank_file = ticket_bank.bank_path(path)
     if not bank_file.exists():
-        return
+        return None
     rel = bank_file.relative_to(src).as_posix()
     try:
         bank = ticket_bank.load(bank_file)
     except ticket_bank.BankError as e:
         rep.err(rel, str(e))
-        return
+        return None
     own_types = {i: TYPE_OF_PREFIX[i.split(":")[0]] for i in own if PREP_LABEL_RE.match(i)}
     course_labels = labels.get(course, {})
     errors, warnings = ticket_bank.check(bank, exam, ticket_bank.Labels(course_labels, own_types))
@@ -347,3 +340,4 @@ def lint_bank(
         if snippet["t"] == "Div":
             where = f"{rel} ({snippet['c'][0][0].replace('--', ': ')})"
             _check_bank_snippet(rep, where, snippet, known)
+    return bank

@@ -1,0 +1,1678 @@
+# yaml-language-server: $schema=../../../pipeline/schemas/ticket-bank.schema.json
+about: Тренировочные варианты собраны из задач того же уровня; задачи на КР-3 будут другие.
+
+topics:
+  set-identities: Тождества и уравнения со множествами
+  pairs-powerset: Пары, булеан и аксиома основания
+  images: Образы и композиции отношений
+  functions: Функциональность, инъекции, биекции
+  power-arithmetic: Равномощность по арифметике степеней
+  countable-continuum: Счетно или континуум
+  infinite-constructions: Конструкции с бесконечными множествами
+  words: Слова, размещения, принцип Дирихле
+  combinations: Сочетания, шары и перегородки
+  inclusion-exclusion: Включения-исключения
+  orders: Порядки
+  equivalences: Эквивалентности и классы
+  graph-degrees: 'Графы: степени и связность'
+  graph-isomorphism: Изоморфизм графов
+
+samples:
+  - title: КР-3 2025/26
+    questions: [si-cancel-2526, fn-cap-2526, fn-member-2526, pa-rr-2526, cc-good3-2526, ic-remove-2526]
+  - title: КР-3 2024/25
+    questions: [pp-transitive-2425, pp-square-2425, si-equation-z-2425, im-image-diff-2425, cc-sumfree-2425, cb-even-2425, or-chain-2425]
+
+ticket:
+  - {kind: sets, title: Множества, count: 1, solutions: true}
+  - {kind: relations, title: Отношения и функции, count: 1, solutions: true}
+  - {kind: cardinality, title: Мощность, count: 2, solutions: true}
+  - {kind: counting, title: Комбинаторика, count: 1, solutions: true}
+  - {kind: structures, title: 'Порядки, эквивалентности, графы', count: 1, solutions: true}
+
+questions:
+  # ------------------------------------------------------------------ тождества и уравнения
+  - id: si-cancel-2526
+    kind: sets
+    topic: set-identities
+    text: |-
+      Про множества $A$, $B$, $C$ известно, что $A \cup C = B \cup C$ и $A \cap C = B \cap C$. Следует ли отсюда, что $A = B$?
+    answer: |-
+      *Идея:* разрезать $A$ на часть внутри $C$ и часть вне $C$ и выразить обе части через данные множества.
+
+      *Ответ:* да, следует: $A = (A \cap C) \cup \bigl((A \cup C) \setminus C\bigr)$, и то же для $B$.
+    solution: |-
+      Это задача «обязательно ли»: либо доказываем тождеством для любых множеств, либо ищем контрпример. Перебор по таблице принадлежности ([-@sec:lec14:algebra]) подсказывает, что контрпримера нет: если $x \in C$, то принадлежность $x$ множеству $A$ видна по $A \cap C$, а если $x \notin C$ — по $A \cup C$.
+
+      Возьмем универсум $U = A \cup B \cup C$, дополнения — до $U$. По тождествам алгебры множеств (теорема [-@thm:lec14:identities]: $A = A \cap U$, $U = C \cup \bar C$, дистрибутивность)
+
+      $$A = A \cap (C \cup \bar C) = (A \cap C) \cup (A \cap \bar C).$$
+
+      Вторую часть выразим через $A \cup C$. Так как $C \cap \bar C = \varnothing$, по дистрибутивности
+
+      $$A \cap \bar C = (A \cap \bar C) \cup (C \cap \bar C) = (A \cup C) \cap \bar C.$$
+
+      Подставим условие: $A \cap C = B \cap C$ и $(A \cup C) \cap \bar C = (B \cup C) \cap \bar C = B \cap \bar C$ (та же выкладка для $B$). Значит,
+
+      $$A = (A \cap C) \cup (A \cap \bar C) = (B \cap C) \cup (B \cap \bar C) = B.$$
+
+      Ни одного из двух условий по отдельности не хватает: при $A = \varnothing$, $B = C = \{1\}$ равны объединения, при $A = C = \varnothing$, $B = \{1\}$ равны пересечения, а $A \ne B$ в обоих случаях.
+    refs: [thm:lec14:identities, lem:lec14:diff-complement, def:lec14:complement]
+
+  - id: si-equation-z-2425
+    kind: sets
+    topic: set-identities
+    text: |-
+      Множество $X$ удовлетворяет двум равенствам: $\Z \setminus X = X \setminus \Q$ и $X \setminus \Z = \N \setminus X$. Найди $X$ явно.
+    answer: |-
+      *Идея:* в каждом равенстве одна часть лежит внутри $X$, а другая — вне $X$, поэтому обе пусты.
+
+      *Ответ:* $X = \Z$.
+    solution: |-
+      Уравнение на множество решаем так: из условий выводим, каким $X$ обязано быть, а потом проверяем, что найденное множество подходит.
+
+      *Первое равенство.* Правая часть $X \setminus \Q$ лежит в $X$, а левая $\Z \setminus X$ с $X$ не пересекается. Если $n \in \Z \setminus X$, то $n \in X \setminus \Q \subseteq X$, хотя $n \notin X$, — противоречие. Значит, $\Z \setminus X = \varnothing$, то есть $\Z \subseteq X$.
+
+      *Второе равенство.* Теперь левая часть $X \setminus \Z$ лежит в $X$, а правая $\N \setminus X$ с $X$ не пересекается. Тем же рассуждением $X \setminus \Z = \varnothing$, то есть $X \subseteq \Z$.
+
+      По двум включениям (замечание [-@rem:lec13:two-inclusions]) $X = \Z$.
+
+      *Проверка.* $\Z \setminus \Z = \varnothing$ и $\Z \setminus \Q = \varnothing$, так как $\Z \subseteq \Q$; $\Z \setminus \Z = \varnothing$ и $\N \setminus \Z = \varnothing$, так как $\N \subseteq \Z$. Оба равенства выполнены.
+    refs: [def:lec14:operations, lem:lec14:basic-incl, rem:lec13:two-inclusions]
+
+  - id: si-diff-cancel
+    kind: sets
+    topic: set-identities
+    text: |-
+      Пусть $A \setminus C = B \setminus C$ и $C \setminus A = C \setminus B$. Обязательно ли $A = B$?
+    answer: |-
+      *Идея:* второе равенство означает $A \cap C = B \cap C$; дальше $A$ собирается из частей внутри и вне $C$.
+
+      *Ответ:* обязательно.
+    solution: |-
+      План: свести второе условие к равенству пересечений, а затем разрезать $A$ на часть внутри $C$ и часть вне $C$.
+
+      *Шаг 1.* Для любых множеств $C \cap A = C \setminus (C \setminus A)$: элемент $x \in C$ лежит в правой части, когда неверно «$x \notin A$», то есть когда $x \in A$. Поэтому из $C \setminus A = C \setminus B$ получаем
+
+      $$A \cap C = C \setminus (C \setminus A) = C \setminus (C \setminus B) = B \cap C.$$
+
+      *Шаг 2.* Каждое множество — объединение своей части в $C$ и части вне $C$: $A = (A \cap C) \cup (A \setminus C)$ (дистрибутивность и $C \cup \bar C = U$, теорема [-@thm:lec14:identities], лемма [-@lem:lec14:diff-complement]). Обе части у $A$ и $B$ совпадают по условию и шагу 1, поэтому $A = B$.
+
+      *Проверка таблицей.* Если $x \in C$, то $x \in A \iff x \in A \cap C \iff x \in B \cap C \iff x \in B$; если $x \notin C$, то так же через $A \setminus C$ и $B \setminus C$.
+    refs: [thm:lec14:identities, lem:lec14:diff-complement, ex:lec14:identity]
+
+  - id: si-union-only
+    kind: sets
+    topic: set-identities
+    text: |-
+      Обязательно ли $A = B$, если $A \cup C = B \cup C$ и $A \setminus C \subseteq B$?
+    answer: |-
+      *Идея:* условия ничего не говорят о том, какие элементы $C$ лежат в $A$ и $B$.
+
+      *Ответ:* не обязательно: $A = \varnothing$, $B = C = \{1\}$.
+    solution: |-
+      Это «обязательно ли» с отрицательным ответом: нужен конкретный контрпример и проверка всех условий.
+
+      Второе условие ничего не добавляет: если $x \in A \setminus C$, то $x \in A \cup C = B \cup C$ и $x \notin C$, поэтому $x \in B$.
+
+      Таблица принадлежности ([-@sec:lec14:algebra]) показывает, где искать: строка «$x \in C$, $x \notin A$, $x \in B$» не нарушает ни одного условия. Возьмем $U = \{1\}$ и положим $x = 1$: $A = \varnothing$, $B = C = \{1\}$.
+
+      Проверка: $A \cup C = \{1\} = B \cup C$; $A \setminus C = \varnothing \subseteq B$. Но $A \ne B$.
+
+      Если же добавить условие $A \cap C = B \cap C$, равенство $A = B$ становится верным: из $A \cup C = B \cup C$ следует $A \setminus C = B \setminus C$, поэтому $A = (A \cap C) \cup (A \setminus C) = (B \cap C) \cup (B \setminus C) = B$.
+    refs: [thm:lec14:identities, ex:lec14:identity]
+
+  - id: si-equation-2n
+    kind: sets
+    topic: set-identities
+    text: |-
+      Найди все множества $X$, для которых $X \cap \N = 2\N$ и $X \cup \N = \Z$. Здесь $2\N$ — множество четных натуральных чисел.
+    answer: |-
+      *Идея:* $X = (X \cap \N) \cup (X \setminus \N)$, а $X \setminus \N = (X \cup \N) \setminus \N$.
+
+      *Ответ:* единственное такое множество — $X = 2\N \cup (\Z \setminus \N)$, четные натуральные числа и все отрицательные целые.
+    solution: |-
+      План: разрезать $X$ по $\N$ и выразить обе части из условий, затем проверить ответ.
+
+      *Шаг 1.* Для любого $X$ имеем $X = (X \cap \N) \cup (X \setminus \N)$: элемент $X$ либо лежит в $\N$, либо нет (тождества [-@thm:lec14:identities] вместе с леммой [-@lem:lec14:diff-complement]).
+
+      *Шаг 2.* $X \setminus \N = (X \cup \N) \setminus \N$: элемент вне $\N$ лежит в $X \cup \N$ тогда и только тогда, когда он лежит в $X$. По второму условию $X \setminus \N = \Z \setminus \N$.
+
+      *Шаг 3.* По первому условию $X \cap \N = 2\N$. Значит, $X = 2\N \cup (\Z \setminus \N)$ — других решений нет.
+
+      *Проверка.* $X \cap \N = 2\N$, так как отрицательные числа в $\N$ не лежат. $X \cup \N = \N \cup (\Z \setminus \N) = \Z$.
+    refs: [thm:lec14:identities, lem:lec14:diff-complement, def:lec14:operations]
+
+  # ------------------------------------------------------------------ пары, булеан, основание
+  - id: pp-transitive-2425
+    kind: sets
+    topic: pairs-powerset
+    text: |-
+      Существует ли непустое множество $A$, для которого $A \subseteq \mathcal{P}(A)$?
+    answer: |-
+      *Идея:* условие значит «каждый элемент $A$ — его подмножество»; пустое множество — подмножество чего угодно.
+
+      *Ответ:* существует, например $A = \{\varnothing\}$.
+    solution: |-
+      Переведем условие на язык элементов: $A \subseteq \mathcal{P}(A)$ значит, что для каждого $x \in A$ верно $x \in \mathcal{P}(A)$, то есть $x \subseteq A$ (аксиома [-@ax:lec14:powerset]). Нужно множество, каждый элемент которого одновременно его подмножество.
+
+      Самый простой кандидат — множество, единственный элемент которого пуст: $A = \{\varnothing\}$. Его единственный элемент $x = \varnothing$, и $\varnothing \subseteq A$ по лемме [-@lem:lec13:empty]. Значит, $x \in \mathcal{P}(A)$, и $A \subseteq \mathcal{P}(A)$. При этом $A \ne \varnothing$.
+
+      Явно: $\mathcal{P}(\{\varnothing\}) = \{\varnothing, \{\varnothing\}\} \supseteq \{\varnothing\}$. Не каждое множество так устроено: при $A = \{\{\varnothing\}\}$ включения нет (замечание [-@rem:lec14:powerset-corner]).
+    refs: [ax:lec14:powerset, lem:lec13:empty, rem:lec14:powerset-corner]
+
+  - id: pp-square-2425
+    kind: sets
+    topic: pairs-powerset
+    text: |-
+      Может ли для какого-нибудь множества $A$ выполняться $\mathcal{P}(A) \subseteq A \times A$?
+    answer: |-
+      *Идея:* $\varnothing \in \mathcal{P}(A)$ всегда, а упорядоченная пара — непустое множество.
+
+      *Ответ:* не может.
+    solution: |-
+      Доказываем от противного: предполагаем включение и находим элемент $\mathcal{P}(A)$, который не может быть парой.
+
+      Пусть $\mathcal{P}(A) \subseteq A \times A$. Пустое множество — подмножество любого (лемма [-@lem:lec13:empty]), поэтому $\varnothing \in \mathcal{P}(A)$, и по предположению $\varnothing \in A \times A$. По определению декартова произведения ([-@def:lec15:product]) $\varnothing = (x, y)$ для некоторых $x, y \in A$.
+
+      Но по определению пары $(x, y) = \{\{x\}, \{x, y\}\}$ (определение [-@def:lec15:pair]), и $\{x\} \in (x, y) = \varnothing$ — в пустом множестве оказался элемент. Противоречие.
+
+      Ответ не зависит от $A$: даже при $A = \varnothing$ имеем $\mathcal{P}(\varnothing) = \{\varnothing\}$, а $\varnothing \times \varnothing = \varnothing$.
+    refs: [def:lec15:pair, def:lec15:product, lem:lec13:empty]
+
+  - id: pp-power-in-self
+    kind: sets
+    topic: pairs-powerset
+    text: |-
+      Существует ли множество $A$, для которого $\mathcal{P}(A) \subseteq A$?
+    answer: |-
+      *Идея:* $A \in \mathcal{P}(A)$, поэтому включение дало бы $A \in A$.
+
+      *Ответ:* не существует.
+    solution: |-
+      План: найти конкретный элемент $\mathcal{P}(A)$, попадание которого в $A$ противоречит аксиомам.
+
+      Так как $A \subseteq A$ (лемма [-@lem:lec13:subset]), имеем $A \in \mathcal{P}(A)$ по аксиоме [-@ax:lec14:powerset]. Если $\mathcal{P}(A) \subseteq A$, то $A \in A$. Это противоречит утверждению [-@prop:lec13:not-self]: из аксиомы основания никакое множество не элемент самого себя.
+
+      Так тоже можно: включение $\mathcal{P}(A) \subseteq A$ дает вложение $\mathcal{P}(A) \lesssim A$ (тождественная функция), а это запрещено следствием [-@cor:lec19:powerset-not-embed] из теоремы Кантора.
+    refs: [ax:lec14:powerset, prop:lec13:not-self, ax:lec13:foundation]
+
+  - id: pp-pair-cycle
+    kind: sets
+    topic: pairs-powerset
+    text: |-
+      Существуют ли множества $a$ и $b$, для которых $(a, b) \in b$?
+    answer: |-
+      *Идея:* $b \in \{a, b\} \in (a, b) \in b$ — цикл из трех множеств, запрещенный аксиомой основания.
+
+      *Ответ:* не существуют.
+    solution: |-
+      Вопросы о том, может ли множество быть элементом того, из чего оно само построено, решаются аксиомой основания: ищем цепочку принадлежностей, которая замыкается в цикл.
+
+      По определению пары $(a, b) = \{\{a\}, \{a, b\}\}$ (определение [-@def:lec15:pair]). Значит, $\{a, b\} \in (a, b)$ и $b \in \{a, b\}$. Если еще $(a, b) \in b$, получаем
+
+      $$b \in \{a, b\} \in (a, b) \in b.$$
+
+      Положим $x_{3k} = b$, $x_{3k + 1} = (a, b)$, $x_{3k + 2} = \{a, b\}$. Тогда $x_{n + 1} \in x_n$ при всех $n$: $(a, b) \in b$, $\{a, b\} \in (a, b)$, $b \in \{a, b\}$, и снова по кругу. Это бесконечная убывающая цепочка, запрещенная аксиомой [-@ax:lec13:foundation]. Так же доказывается утверждение [-@prop:lec13:no-cycle] для цикла из двух множеств.
+    refs: [ax:lec13:foundation, prop:lec13:no-cycle, def:lec15:pair]
+
+  - id: pp-power-diff
+    kind: sets
+    topic: pairs-powerset
+    text: |-
+      Верно ли для любых множеств $A$ и $B$, что $\mathcal{P}(A \setminus B) = \mathcal{P}(A) \setminus \mathcal{P}(B)$?
+    answer: |-
+      *Идея:* $\varnothing$ лежит в левой части всегда, а в правой — никогда.
+
+      *Ответ:* неверно ни для каких $A$, $B$: $\varnothing \in \mathcal{P}(A \setminus B)$, но $\varnothing \notin \mathcal{P}(A) \setminus \mathcal{P}(B)$.
+    solution: |-
+      Чтобы опровергнуть равенство множеств, достаточно одного элемента, который лежит в одной части и не лежит в другой.
+
+      Пустое множество — подмножество любого множества (лемма [-@lem:lec13:empty]). Поэтому $\varnothing \subseteq A \setminus B$, то есть $\varnothing \in \mathcal{P}(A \setminus B)$. С другой стороны, $\varnothing \subseteq B$, то есть $\varnothing \in \mathcal{P}(B)$, и $\varnothing$ выкинут из правой части.
+
+      Пример: $A = \{1, 2\}$, $B = \{2\}$. Слева $\mathcal{P}(\{1\}) = \{\varnothing, \{1\}\}$, справа $\{\varnothing, \{1\}, \{2\}, \{1, 2\}\} \setminus \{\varnothing, \{2\}\} = \{\{1\}, \{1, 2\}\}$. Части различаются не только пустым множеством: $\{1, 2\}$ лежит справа, но не слева.
+
+      Верно только включение $\mathcal{P}(A \setminus B) \setminus \{\varnothing\} \subseteq \mathcal{P}(A) \setminus \mathcal{P}(B)$: непустое $X \subseteq A \setminus B$ — подмножество $A$, но не подмножество $B$, так как ни один его элемент не лежит в $B$.
+    refs: [ax:lec14:powerset, lem:lec13:empty, rem:lec14:powerset-corner]
+
+  # ------------------------------------------------------------------ образы и композиции
+  - id: im-image-diff-2425
+    kind: relations
+    topic: images
+    text: |-
+      Пусть $R \subseteq A \times B$. Обязательно ли $R[X] \setminus R[Y] \subseteq R[X \setminus Y]$ для любых множеств $X$, $Y$?
+    answer: |-
+      *Идея:* если $b$ «видно» из $X$, но не видно ни из одной точки $Y$, то точка $X$, из которой его видно, лежит вне $Y$.
+
+      *Ответ:* обязательно.
+    solution: |-
+      Включение доказываем по элементам: берем $b$ из левой части и раскрываем определения образа (определение [-@def:lec16:image]: $b \in R[X] \iff \exists a\, (a \in X \wedge aRb)$).
+
+      Пусть $b \in R[X] \setminus R[Y]$. Тогда:
+
+      - есть $a \in X$ с $aRb$, так как $b \in R[X]$;
+
+      - ни для какого $a' \in Y$ не выполнено $a'Rb$, так как $b \notin R[Y]$.
+
+      Возьмем точку $a$ из первого пункта. Если бы $a \in Y$, то по второму пункту $\neg\, aRb$, а мы знаем $aRb$. Значит, $a \notin Y$, то есть $a \in X \setminus Y$ и $aRb$. По определению образа $b \in R[X \setminus Y]$.
+
+      Обратное включение неверно: при $R = \{(0, 2), (1, 2)\}$, $X = \{0\}$, $Y = \{1\}$ получаем $R[X \setminus Y] = \{2\}$, а $R[X] \setminus R[Y] = \varnothing$.
+    refs: [def:lec16:image, prop:lec16:image-props, ex:lec16:image-cap]
+
+  - id: im-diff-reverse
+    kind: relations
+    topic: images
+    text: |-
+      Верно ли, что $R[X \setminus Y] \subseteq R[X] \setminus R[Y]$ для всех множеств $X$, $Y$, если:
+
+      - (а) $R$ — любое отношение;
+
+      - (б) $R$ инъективно?
+    answer: |-
+      *Идея:* две стрелки из $X \setminus Y$ и из $Y$ могут сходиться в одну точку; инъективность это запрещает.
+
+      *Ответ:*
+
+      - (а) не обязательно: $R = \{(0, 2), (1, 2)\}$, $X = \{0\}$, $Y = \{1\}$;
+
+      - (б) верно.
+    solution: |-
+      (а) Ищем контрпример: нужна точка $b$, в которую ведут стрелки и из $X \setminus Y$, и из $Y$. Возьмем «склейку» двух стрелок, как в примере [-@ex:lec16:image-cap]: $R = \{(0, 2), (1, 2)\}$, $X = \{0\}$, $Y = \{1\}$. Тогда $R[X \setminus Y] = R[\{0\}] = \{2\}$, но $R[X] \setminus R[Y] = \{2\} \setminus \{2\} = \varnothing$.
+
+      (б) Пусть $R$ инъективно (определение [-@def:lec17:functional-injective]) и $b \in R[X \setminus Y]$: есть $a \in X \setminus Y$ с $aRb$. Тогда $b \in R[X]$. Если бы $b \in R[Y]$, нашлось бы $a' \in Y$ с $a'Rb$; по инъективности $a' = a$, но $a \notin Y$. Значит, $b \notin R[Y]$ и $b \in R[X] \setminus R[Y]$.
+
+      Обратное включение $R[X] \setminus R[Y] \subseteq R[X \setminus Y]$ верно для любого $R$: стрелка в $b \notin R[Y]$ из точки $X$ не может начинаться в $Y$. Поэтому для инъективного $R$ получаем равенство $R[X \setminus Y] = R[X] \setminus R[Y]$.
+    refs: [def:lec16:image, ex:lec16:image-cap, def:lec17:functional-injective, prop:lec17:cap]
+
+  - id: im-preimage-image
+    kind: relations
+    topic: images
+    text: |-
+      Верно ли, что $R[R^{-1}[Y]] \subseteq Y$ для любого множества $Y$, если:
+
+      - (а) $R$ — любое отношение;
+
+      - (б) $R$ функционально?
+    answer: |-
+      *Идея:* путь «назад по $R$, потом вперед по $R$» может уйти в другую точку, если из одной точки выходят две стрелки.
+
+      *Ответ:*
+
+      - (а) не обязательно: $R = \{(0, 1), (0, 2)\}$, $Y = \{1\}$;
+
+      - (б) верно.
+    solution: |-
+      Распишем определения (определение [-@def:lec16:image]): $a \in R^{-1}[Y] \iff \exists y\, (y \in Y \wedge aRy)$, и $b \in R[R^{-1}[Y]] \iff \exists a\, (a \in R^{-1}[Y] \wedge aRb)$. Итак, $b$ лежит в левой части, если есть $a$ и $y \in Y$ со стрелками $a \to y$ и $a \to b$.
+
+      (а) Нужны две стрелки из одной точки: $R = \{(0, 1), (0, 2)\}$, $Y = \{1\}$. Тогда $R^{-1}[Y] = \{0\}$ и $R[\{0\}] = \{1, 2\} \not\subseteq \{1\}$.
+
+      (б) Пусть $R$ функционально и $b \in R[R^{-1}[Y]]$: есть $a$ и $y \in Y$ с $aRy$ и $aRb$. По функциональности (определение [-@def:lec17:functional-injective]) $b = y \in Y$.
+
+      Двойственное утверждение — прообраз образа — разобрано в утверждении [-@prop:lec17:preimage-image].
+    refs: [def:lec16:image, def:lec17:functional-injective, prop:lec17:preimage-image]
+
+  - id: im-left-cap
+    kind: relations
+    topic: images
+    text: |-
+      Обязательно ли $P \circ (Q \cap R) \subseteq (P \circ Q) \cap (P \circ R)$ для любых отношений $P$, $Q$, $R$?
+    answer: |-
+      *Идея:* путь «по стрелке $Q \cap R$, затем по $P$» годится и как путь через $Q$, и как путь через $R$.
+
+      *Ответ:* обязательно.
+    solution: |-
+      Включение отношений проверяем на парах. Композиция читается справа налево: $(a, c) \in P \circ Q \iff \exists b\, (aQb \wedge bPc)$ (определение [-@def:lec16:composition], замечание [-@rem:lec16:order]).
+
+      Пусть $(a, c) \in P \circ (Q \cap R)$. Тогда есть $b$ с $a (Q \cap R) b$ и $bPc$, то есть $aQb$, $aRb$ и $bPc$.
+
+      - Из $aQb$ и $bPc$ получаем $(a, c) \in P \circ Q$.
+
+      - Из $aRb$ и $bPc$ получаем $(a, c) \in P \circ R$.
+
+      Значит, $(a, c) \in (P \circ Q) \cap (P \circ R)$.
+
+      Обратное включение неверно, как и при пересечении слева (пример [-@ex:lec16:cap-strict]): из $0$ в $3$ могут вести путь через $1$ по $Q$ и путь через $2$ по $R$, а общей промежуточной точки нет. Пример: $Q = \{(0, 1)\}$, $R = \{(0, 2)\}$, $P = \{(1, 3), (2, 3)\}$.
+    refs: [def:lec16:composition, lem:lec16:distrib, ex:lec16:cap-strict]
+
+  - id: im-lt-gt
+    kind: relations
+    topic: images
+    text: |-
+      На $\N$ найди явно отношения ${<} \circ {>}$ и ${>} \circ {<}$.
+    answer: |-
+      *Идея:* в ${<} \circ {>}$ сначала спускаемся, потом поднимаемся: нужна точка ниже и $a$, и $c$.
+
+      *Ответ:* ${<} \circ {>} = \N_+ \times \N_+$; ${>} \circ {<} = \N \times \N$.
+    solution: |-
+      Композиция читается справа налево: в $Q \circ P$ сначала стрелка $P$, затем $Q$ (замечание [-@rem:lec16:order]). Поэтому
+
+      $$(a, c) \in {<} \circ {>} \iff \exists b\, (a > b \wedge b < c).$$
+
+      Нужно число $b$, меньшее и $a$, и $c$. Если $a \ge 1$ и $c \ge 1$, подходит $b = 0$. Если $a = 0$ или $c = 0$, такого $b \in \N$ нет. Значит, ${<} \circ {>} = \{(a, c) \mid a \ge 1,\ c \ge 1\} = \N_+ \times \N_+$.
+
+      Для второй композиции $(a, c) \in {>} \circ {<} \iff \exists b\, (a < b \wedge b > c)$. Число $b = a + c + 1$ больше и $a$, и $c$ при любых $a, c \in \N$. Значит, ${>} \circ {<} = \N \times \N$.
+
+      Частая ошибка — прочитать композицию слева направо: тогда ответы меняются местами.
+    refs: [def:lec16:composition, rem:lec16:order, ex:lec16:le-lt]
+
+  # ------------------------------------------------------------------ функциональность
+  - id: fn-cap-2526
+    kind: relations
+    topic: functions
+    text: |-
+      Отношения $P$, $Q$ и $R$ функциональны. Обязательно ли функционально отношение $\bigl(R^{-1} \circ (P^{-1} \cap Q^{-1})\bigr)^{-1}$?
+    answer: |-
+      *Идея:* упростить выражение по правилам обращения; получится композиция функциональных отношений.
+
+      *Ответ:* обязательно: это отношение равно $(P \cap Q) \circ R$.
+    solution: |-
+      План: избавиться от обращений по правилам, затем воспользоваться тем, что функциональность сохраняется композицией.
+
+      *Упрощение.* По теореме об обращении композиции [-@thm:lec16:converse-comp] $(Y \circ X)^{-1} = X^{-1} \circ Y^{-1}$, а по лемме [-@lem:lec16:converse-props] $(X^{-1})^{-1} = X$ и $(X \cap Y)^{-1} = X^{-1} \cap Y^{-1}$. Поэтому
+
+      $$\bigl(R^{-1} \circ (P^{-1} \cap Q^{-1})\bigr)^{-1} = (P^{-1} \cap Q^{-1})^{-1} \circ (R^{-1})^{-1} = (P \cap Q) \circ R.$$
+
+      *Пересечение функционально.* Пусть $x (P \cap Q) y$ и $x (P \cap Q) z$. Тогда $xPy$ и $xPz$, и по функциональности $P$ получаем $y = z$. Так же функционально любое подмножество функционального отношения.
+
+      *Композиция.* $R$ и $P \cap Q$ функциональны, поэтому функциональна и их композиция (лемма [-@lem:lec17:composition], пункт 1).
+    refs: [thm:lec16:converse-comp, lem:lec16:converse-props, lem:lec17:composition]
+
+  - id: fn-member-2526
+    kind: relations
+    topic: functions
+    text: |-
+      Существуют ли множества $f$, $A$, $B$, для которых $f\colon A \to B$ и при этом $f \in A$?
+    answer: |-
+      *Идея:* по тотальности в $f$ есть пара $(f, b)$, и получается цикл $f \in \{f\} \in (f, b) \in f$.
+
+      *Ответ:* не существуют.
+    solution: |-
+      Функция — множество пар (определение [-@def:lec17:function]), поэтому вопрос о том, может ли она быть элементом своей области определения, решает аксиома основания.
+
+      Пусть $f\colon A \to B$ и $f \in A$. Функция тотальна для $A$, поэтому для точки $f \in A$ есть $b$ с $(f, b) \in f$. По определению пары $(f, b) = \{\{f\}, \{f, b\}\}$ (определение [-@def:lec15:pair]), так что
+
+      $$f \in \{f\} \in (f, b) \in f.$$
+
+      Повторяя эту тройку, получаем бесконечную цепочку $\dots \in f \in \{f\} \in (f, b) \in f$: при $x_{3k} = f$, $x_{3k + 1} = (f, b)$, $x_{3k + 2} = \{f\}$ имеем $x_{n + 1} \in x_n$ при всех $n$. Это запрещено аксиомой [-@ax:lec13:foundation].
+
+      Тотальность здесь существенна: пустое отношение $f = \varnothing$ функционально и лежит в $A = \{\varnothing\}$, но функцией из $A$ не является.
+    refs: [def:lec17:function, def:lec15:pair, ax:lec13:foundation]
+
+  - id: fn-square
+    kind: relations
+    topic: functions
+    text: |-
+      Отношение $R \circ R$ функционально. Обязательно ли функционально $R$?
+    answer: |-
+      *Идея:* расщепление в первой стрелке может не продолжиться второй стрелкой.
+
+      *Ответ:* не обязательно: $R = \{(0, 1), (0, 2)\}$, тогда $R \circ R = \varnothing$.
+    solution: |-
+      Утверждение «из свойства композиции следует свойство множителя» обычно неверно (замечание [-@rem:lec17:composition-converse]), поэтому ищем контрпример.
+
+      Нужно, чтобы $R$ имело расщепление (две стрелки из одной точки в разные), но пути длины $2$ не расщеплялись. Проще всего, чтобы путей длины $2$ не было совсем. Возьмем $R = \{(0, 1), (0, 2)\}$: оно не функционально, так как $0R1$ и $0R2$.
+
+      Из точек $1$ и $2$ стрелок нет, поэтому $(a, c) \in R \circ R$ означало бы $aRb$ и $bRc$, а $b \in \{1, 2\}$. Таких $c$ нет: $R \circ R = \varnothing$. Пустое отношение функционально: посылка в определении [-@def:lec17:functional-injective] никогда не выполнена.
+    refs: [def:lec17:functional-injective, lem:lec17:composition, rem:lec17:composition-converse]
+
+  - id: fn-union-diff
+    kind: relations
+    topic: functions
+    text: |-
+      Отношения $P$ и $Q$ функциональны. Обязательно ли функциональны отношения:
+
+      - (а) $P \setminus Q$;
+
+      - (б) $P \cup Q$?
+    answer: |-
+      *Идея:* подмножество функционального отношения функционально; объединение может создать расщепление.
+
+      *Ответ:*
+
+      - (а) обязательно;
+
+      - (б) не обязательно: $P = \{(0, 1)\}$, $Q = \{(0, 2)\}$.
+    solution: |-
+      (а) $P \setminus Q \subseteq P$. Если $x (P \setminus Q) y$ и $x (P \setminus Q) z$, то $xPy$ и $xPz$, и $y = z$ по функциональности $P$ (определение [-@def:lec17:functional-injective]). Здесь не важно, что $Q$ функционально: годится любое подмножество функционального отношения.
+
+      (б) Функциональность нарушается, если $P$ и $Q$ сопоставляют одной точке разные значения. При $P = \{(0, 1)\}$, $Q = \{(0, 2)\}$ оба отношения функциональны, а в $P \cup Q = \{(0, 1), (0, 2)\}$ из $0$ выходят стрелки в $1$ и в $2$.
+
+      Объединение функционально, если на общей части области определения $P$ и $Q$ совпадают — так склеиваются функции (задача [-@prob:lec17:union]).
+    refs: [def:lec17:functional-injective, prob:lec17:union]
+
+  - id: fn-z2
+    kind: relations
+    topic: functions
+    text: |-
+      Является ли биекцией функция $f\colon \Z^2 \to \Z^2$, $f(x, y) = (2x + y,\ x + y)$? Если да, найди обратную.
+    answer: |-
+      *Идея:* решить систему $2x + y = u$, $x + y = v$ в целых числах.
+
+      *Ответ:* да, $f^{-1}(u, v) = (u - v,\ 2v - u)$.
+    solution: |-
+      Биекцию удобно доказывать, предъявив функцию $g$ с $g \circ f = \mathrm{id}$ и $f \circ g = \mathrm{id}$ (задача [-@prob:lec17:two-sided]). Найдем $g$, решив систему относительно $x$, $y$:
+
+      $$2x + y = u, \qquad x + y = v.$$
+
+      Вычитая, получаем $x = u - v$, затем $y = v - x = 2v - u$. При целых $u$, $v$ оба числа целые, поэтому $g(u, v) = (u - v,\ 2v - u)$ — функция $\Z^2 \to \Z^2$.
+
+      Проверка:
+
+      $$g(f(x, y)) = \bigl((2x + y) - (x + y),\ 2(x + y) - (2x + y)\bigr) = (x, y),$$
+
+      $$f(g(u, v)) = \bigl(2(u - v) + (2v - u),\ (u - v) + (2v - u)\bigr) = (u, v).$$
+
+      Значит, $f$ — биекция и $f^{-1} = g$. Коэффициенты обратной должны быть целыми: для $(x, y) \mapsto (x + y, x - y)$ решение системы содержит деление на $2$, и эта функция на $\Z^2$ не сюръективна (задача [-@prob:lec17:linear]).
+    refs: [def:lec17:bijection, prob:lec17:two-sided, cor:lec17:bijection-inverse]
+
+  # ------------------------------------------------------------------ арифметика мощностей
+  - id: pa-rr-2526
+    kind: cardinality
+    topic: power-arithmetic
+    text: |-
+      Верно ли, что
+
+      $$\R^{\N \times \R} \sim (\mathbf{5}^{\Q})^{\R^{\Q}} \times (\Z \times \Z)^{\R}?$$
+
+      Здесь $\mathbf{5} = \{0, 1, 2, 3, 4\}$.
+    answer: |-
+      *Идея:* свести основания и показатели к эталонам $\N$ и $\R$ и пользоваться арифметикой множеств.
+
+      *Ответ:* верно, обе части равномощны $\R^{\R}$.
+    solution: |-
+      План: каждое основание и каждый показатель заменить на $\N$ или $\R$ (по пункту 1 теоремы [-@thm:lec18:arithmetic] это не меняет мощности), затем свести к $\R^{\R}$.
+
+      *Левая часть.* $\R \lesssim \N \times \R$ через $x \mapsto (0, x)$, а $\N \times \R \subseteq \R \times \R \sim \R$ (пример [-@ex:lec19:plane]). По теореме Кантора — Шрёдера — Бернштейна [-@thm:lec19:csb] $\N \times \R \sim \R$, и $\R^{\N \times \R} \sim \R^{\R}$.
+
+      *Показатель $\R^{\Q}$.* $\Q \sim \N$ (пример [-@ex:lec19:q-countable]) и $\R \sim \mathbf{2}^\N$ (замечание [-@rem:lec19:continuum]), поэтому
+
+      $$\R^{\Q} \sim (\mathbf{2}^{\N})^{\N} \sim \mathbf{2}^{\N \times \N} \sim \mathbf{2}^{\N} \sim \R$$
+
+      (пункт 5 и $\N \times \N \sim \N$, пример [-@ex:lec18:n2]).
+
+      *Основание $\mathbf{5}^{\Q}$.* $\mathbf{5}^{\Q} \sim \mathbf{5}^{\N}$, и $\mathbf{2}^{\N} \subseteq \mathbf{5}^{\N} \subseteq \N^{\N} \sim \R$ (пример [-@ex:lec19:nn]). По теореме [-@thm:lec19:csb] $\mathbf{5}^{\Q} \sim \R$, и первый множитель $\sim \R^{\R}$.
+
+      *Второй множитель.* $\Z \times \Z \sim \N \times \N \sim \N$, поэтому $(\Z \times \Z)^{\R} \sim \N^{\R}$.
+
+      *Итог.* По пункту 4 (прочитанному справа налево) $\R^{\R} \times \N^{\R} \sim (\R \times \N)^{\R}$, а $\R \times \N \sim \N \times \R \sim \R$. Значит, правая часть $\sim \R^{\R}$, как и левая.
+    refs: [thm:lec18:arithmetic, thm:lec19:csb, ex:lec19:plane, ex:lec19:nn]
+
+  - id: pa-n-r
+    kind: cardinality
+    topic: power-arithmetic
+    text: |-
+      Верно ли, что $\N^{\R} \sim \mathcal{P}(\R)$?
+    answer: |-
+      *Идея:* $\mathcal{P}(\R) \sim \mathbf{2}^{\R} \subseteq \N^{\R}$, а сверху $\N^{\R} \subseteq \R^{\R} \sim (\mathbf{2}^{\N})^{\R} \sim \mathbf{2}^{\R \times \N} \sim \mathbf{2}^{\R}$.
+
+      *Ответ:* верно.
+    solution: |-
+      Нужны две инъекции, после чего применяем теорему Кантора — Шрёдера — Бернштейна [-@thm:lec19:csb].
+
+      *Снизу.* $\mathcal{P}(\R) \sim \mathbf{2}^{\R}$ (лемма [-@lem:lec19:powerset]), и $\mathbf{2}^{\R} \subseteq \N^{\R}$: функция в $\{0, 1\}$ — это функция в $\N$. Значит, $\mathcal{P}(\R) \lesssim \N^{\R}$.
+
+      *Сверху.* $\N^{\R} \subseteq \R^{\R}$, и по теореме [-@thm:lec18:arithmetic] (пункты 1 и 5)
+
+      $$\R^{\R} \sim (\mathbf{2}^{\N})^{\R} \sim \mathbf{2}^{\R \times \N} \sim \mathbf{2}^{\R} \sim \mathcal{P}(\R).$$
+
+      Здесь $\R \times \N \sim \R$: $\R \lesssim \R \times \N$ через $x \mapsto (x, 0)$ и $\R \times \N \subseteq \R \times \R \sim \R$ (пример [-@ex:lec19:plane]). Значит, $\N^{\R} \lesssim \mathcal{P}(\R)$.
+
+      По теореме [-@thm:lec19:csb] $\N^{\R} \sim \mathcal{P}(\R)$. По пути получилось и $\R^{\R} \sim \mathcal{P}(\R)$.
+    refs: [thm:lec18:arithmetic, lem:lec19:powerset, thm:lec19:csb]
+
+  - id: pa-two-r-n
+    kind: cardinality
+    topic: power-arithmetic
+    text: |-
+      Верно ли, что $\mathbf{2}^{\R} \times \N \sim \R^{\R}$?
+    answer: |-
+      *Идея:* $\R^{\R} \sim \mathbf{2}^{\R}$, а $\mathbf{2}^{\R} \times \N$ зажато между $\mathbf{2}^{\R}$ и $\R^{\R} \times \R^{\R} \sim (\R \times \R)^{\R}$.
+
+      *Ответ:* верно.
+    solution: |-
+      План: показать, что обе части равномощны $\mathbf{2}^{\R}$.
+
+      *Правая часть.* Сначала $\R \times \N \sim \R$: $\R \lesssim \R \times \N$ через $x \mapsto (x, 0)$, а $\R \times \N \subseteq \R \times \R \sim \R$ (пример [-@ex:lec19:plane]); остается применить теорему [-@thm:lec19:csb]. Поэтому $\R^{\R} \sim (\mathbf{2}^{\N})^{\R} \sim \mathbf{2}^{\R \times \N} \sim \mathbf{2}^{\R}$ (теорема [-@thm:lec18:arithmetic], пункты 1 и 5).
+
+      *Левая часть, снизу.* $\mathbf{2}^{\R} \lesssim \mathbf{2}^{\R} \times \N$ через $g \mapsto (g, 0)$.
+
+      *Левая часть, сверху.* $\mathbf{2}^{\R} \subseteq \R^{\R}$, а $\N \subseteq \R \lesssim \R^{\R}$ (числу $t$ сопоставим постоянную функцию со значением $t$). Вкладывая покомпонентно, $(g, n) \mapsto (g, \text{постоянная } n)$, и пользуясь пунктом 4 теоремы [-@thm:lec18:arithmetic], получаем
+
+      $$\mathbf{2}^{\R} \times \N \lesssim \R^{\R} \times \R^{\R} \sim (\R \times \R)^{\R} \sim \R^{\R} \sim \mathbf{2}^{\R}.$$
+
+      По теореме [-@thm:lec19:csb] $\mathbf{2}^{\R} \times \N \sim \mathbf{2}^{\R} \sim \R^{\R}$.
+    refs: [thm:lec18:arithmetic, thm:lec19:csb, ex:lec19:plane]
+
+  - id: pa-rq-false
+    kind: cardinality
+    topic: power-arithmetic
+    text: |-
+      Верно ли, что $\R^{\Q} \sim \mathcal{P}(\R)$?
+    answer: |-
+      *Идея:* показатель счетный, поэтому $\R^{\Q} \sim \R^{\N} \sim \R$, а $\R \nsim \mathcal{P}(\R)$ по теореме Кантора.
+
+      *Ответ:* неверно.
+    solution: |-
+      Перед тем как доказывать равномощность, посчитай обе части: здесь показатель счетный, и левая часть «маленькая».
+
+      *Левая часть.* $\Q \sim \N$ (пример [-@ex:lec19:q-countable]), поэтому $\R^{\Q} \sim \R^{\N}$ (теорема [-@thm:lec18:arithmetic], пункт 1). Далее
+
+      $$\R^{\N} \sim (\mathbf{2}^{\N})^{\N} \sim \mathbf{2}^{\N \times \N} \sim \mathbf{2}^{\N} \sim \R$$
+
+      по пунктам 1 и 5 и равномощности $\N \times \N \sim \N$ (пример [-@ex:lec18:n2]).
+
+      *Сравнение.* Если бы $\R^{\Q} \sim \mathcal{P}(\R)$, то по транзитивности $\R \sim \mathcal{P}(\R)$, что противоречит теореме Кантора [-@thm:lec18:cantor].
+
+      Частая ошибка — считать, что любая «степень с вещественным основанием» больше $\R$: мощность растет от показателя, а счетный показатель континуум не увеличивает.
+    refs: [thm:lec18:arithmetic, thm:lec18:cantor, ex:lec19:q-countable]
+
+  # ------------------------------------------------------------------ счетно или континуум
+  - id: cc-good3-2526
+    kind: cardinality
+    topic: countable-continuum
+    text: |-
+      Последовательность $(a_n)_{n \in \N}$ элементов $\mathbf{3} = \{0, 1, 2\}$ назовем хорошей, если $a_n \ne a_{n + 1}$ при всех $n \in \N$. Счетно ли множество хороших последовательностей?
+    answer: |-
+      *Идея:* хорошие последовательности с нулями на четных местах и произвольными $1$, $2$ на нечетных уже образуют континуум.
+
+      *Ответ:* несчетно.
+    solution: |-
+      Чтобы доказать несчетность, достаточно вложить в множество что-то континуальное: тогда при счетности получилось бы $\R \lesssim \N$.
+
+      Пусть $X$ — последовательности из $\mathbf{3}^{\N}$, у которых на четных местах стоят нули, а на нечетных — только $1$ и $2$, например $0, 1, 0, 2, 0, 2, 0, 1, \dots$ Соседние члены в них различны (один из них $0$, другой нет), поэтому все они хорошие.
+
+      Функция $f\colon X \to \{1, 2\}^{\N}$, $f(a) = (a_1, a_3, a_5, \dots)$, — биекция: она инъективна, так как две последовательности из $X$ могут различаться только на нечетных местах, и сюръективна, так как любую последовательность из единиц и двоек можно «разредить» нулями. А $\{1, 2\}^{\N} \sim \mathbf{2}^{\N}$ (теорема [-@thm:lec18:arithmetic], пункт 1). Итак, $\mathbf{2}^{\N} \sim X \lesssim G$, где $G$ — все хорошие последовательности.
+
+      Если бы $G$ было счетно, то $\mathcal{P}(\N) \sim \mathbf{2}^{\N} \lesssim G \sim \N$, что противоречит следствию [-@cor:lec19:powerset-not-embed]. Сверху $G \subseteq \mathbf{3}^{\N} \subseteq \N^{\N} \sim \R$ (пример [-@ex:lec19:nn]), так что по теореме [-@thm:lec19:csb] хороших последовательностей ровно континуум.
+    refs: [thm:lec18:arithmetic, cor:lec19:powerset-not-embed, lem:lec19:powerset, rem:lec19:continuum]
+
+  - id: cc-sumfree-2425
+    kind: cardinality
+    topic: countable-continuum
+    text: |-
+      Последовательность натуральных чисел $(a_n)_{n \in \N}$ назовем хорошей, если ни при каких $n, m \in \N$ число $a_n + a_m$ не является членом этой последовательности. Докажи, что хороших последовательностей континуум.
+    answer: |-
+      *Идея:* сумма двух нечетных чисел четна; все последовательности из чисел $1$ и $3$ хорошие.
+
+      *Конструкция:* $\{1, 3\}^{\N} \subseteq G \subseteq \N^{\N}$, и обе границы равномощны $\R$.
+    solution: |-
+      «Докажи, что континуум» — это две инъекции: снизу из $\mathbf{2}^{\N}$ (или $\R$) и сверху в $\R$, затем теорема Кантора — Шрёдера — Бернштейна [-@thm:lec19:csb].
+
+      *Снизу.* Если все члены последовательности нечетны, то сумма любых двух членов четна и потому не равна ни одному члену. Значит, каждая последовательность из $\{1, 3\}^{\N}$ хорошая. По пункту 1 теоремы [-@thm:lec18:arithmetic] $\{1, 3\}^{\N} \sim \mathbf{2}^{\N}$ (биекция $1 \mapsto 0$, $3 \mapsto 1$ переносится на последовательности). Итак, $\mathbf{2}^{\N} \lesssim G$, где $G$ — множество хороших последовательностей.
+
+      *Сверху.* $G \subseteq \N^{\N} \sim \R$ (пример [-@ex:lec19:nn]).
+
+      По теореме [-@thm:lec19:csb] $G \sim \mathbf{2}^{\N} \sim \R$ (замечание [-@rem:lec19:continuum]).
+
+      Верхнюю оценку часто забывают: «континуум» значит «равномощно $\R$», а не только «несчетно».
+    refs: [thm:lec18:arithmetic, ex:lec19:nn, thm:lec19:csb, rem:lec19:continuum]
+
+  - id: cc-polynomials
+    kind: cardinality
+    topic: countable-continuum
+    text: |-
+      Счетно ли множество всех многочленов с целыми коэффициентами?
+    answer: |-
+      *Идея:* ненулевой многочлен $a_0 + a_1 x + \dots + a_d x^d$ с $a_d \ne 0$ кодируется числом $p_0^{h(a_0) + 1} \cdots p_d^{h(a_d) + 1}$, где $p_i$ — простые, $h\colon \Z \to \N$ — биекция, а нулевому отвечает $1$; по основной теореме арифметики код однозначно расшифровывается.
+
+      *Ответ:* счетно.
+    solution: |-
+      Счетность доказываем двумя инъекциями: $\N$ в множество и множество в $\N$ (теорема [-@thm:lec19:csb]).
+
+      *Снизу.* Константы $0, 1, 2, \dots$ — различные многочлены, так что $\N \lesssim \Z[x]$.
+
+      *Сверху.* Пусть $h\colon \Z \to \N$ — биекция из примера [-@ex:lec18:z], и $p_0 = 2$, $p_1 = 3$, $p_2 = 5$, … — простые числа по возрастанию (их бесконечно много, теорема [-@thm:lec07:infinite]). Ненулевой многочлен $a_0 + a_1 x + \dots + a_d x^d$ с $a_d \ne 0$ записывается однозначно, и ему сопоставим
+
+      $$F(a_0 + \dots + a_d x^d) = p_0^{h(a_0) + 1} p_1^{h(a_1) + 1} \cdots p_d^{h(a_d) + 1},$$
+
+      а нулевому многочлену — число $1$.
+
+      $F$ инъективна: по основной теореме арифметики [-@thm:lec07:fta] степени простых в числе определены однозначно (определение [-@def:lec07:deg]). Пусть $N = F(a_0 + \dots + a_d x^d)$. В $N$ входят ровно простые $p_0, \dots, p_d$ (каждое в степени не меньше $1$), поэтому степень многочлена $d$ — это номер наибольшего простого, входящего в $N$. Коэффициенты восстанавливаются как $a_i = h^{-1}(\deg(p_i, N) - 1)$. Единица отвечает только нулевому многочлену.
+
+      Итак, $\N \lesssim \Z[x] \lesssim \N$, и по теореме [-@thm:lec19:csb] $\Z[x] \sim \N$.
+    refs: [thm:lec19:csb, thm:lec07:fta, ex:lec18:z, def:lec19:countable]
+
+  - id: cc-eventually-constant
+    kind: cardinality
+    topic: countable-continuum
+    text: |-
+      Последовательность натуральных чисел $(a_n)_{n \in \N}$ назовем почти постоянной, если она постоянна начиная с некоторого места: есть $N$, для которого $a_n = a_N$ при всех $n \ge N$. Счетно ли множество почти постоянных последовательностей?
+    answer: |-
+      *Идея:* почти постоянная последовательность задается конечным набором $a_0, \dots, a_N$, где $N$ — наименьший номер, с которого она постоянна; такой набор кодируется числом $p_0^{a_0 + 1} \cdots p_N^{a_N + 1}$, и по основной теореме арифметики код однозначно расшифровывается.
+
+      *Ответ:* счетно.
+    solution: |-
+      Счетность доказываем двумя инъекциями: $\N$ в множество и множество в $\N$ (теорема [-@thm:lec19:csb]). Обозначим через $S$ множество почти постоянных последовательностей.
+
+      *Снизу.* Постоянные последовательности $(k, k, k, \dots)$, $k \in \N$, почти постоянны и попарно различны, так что $\N \lesssim S$.
+
+      *Сверху.* Для $a \in S$ номера $N$, с которых $a$ постоянна, образуют непустое множество натуральных чисел; пусть $N(a)$ — наименьший из них. Пусть $p_0 = 2$, $p_1 = 3$, $p_2 = 5$, … — простые числа по возрастанию (их бесконечно много, теорема [-@thm:lec07:infinite]). Положим
+
+      $$F(a) = p_0^{a_0 + 1} p_1^{a_1 + 1} \cdots p_N^{a_N + 1}, \qquad N = N(a).$$
+
+      Наименьший номер берем, чтобы значение $F(a)$ было определено однозначно.
+
+      $F$ инъективна. Пусть $M = F(a)$. По основной теореме арифметики [-@thm:lec07:fta] степени простых в $M$ определены однозначно (определение [-@def:lec07:deg]). В $M$ входят ровно простые $p_0, \dots, p_N$ (каждое в степени не меньше $1$), поэтому $N$ — номер наибольшего простого, входящего в $M$. Члены $a_i = \deg(p_i, M) - 1$ при $i \le N$, а все дальнейшие равны $a_N$. Значит, по $M$ последовательность восстанавливается, и разные последовательности дают разные числа.
+
+      Итак, $\N \lesssim S \lesssim \N$, и по теореме [-@thm:lec19:csb] $S \sim \N$.
+
+      Здесь каждая последовательность задается конечным набором чисел. У произвольной последовательности такого описания нет, и все последовательности натуральных чисел образуют уже континуум: $\N^{\N} \sim \R$ (пример [-@ex:lec19:nn]).
+    refs: [thm:lec19:csb, thm:lec07:fta, def:lec07:deg, ex:lec19:nn]
+
+  - id: cc-monotone
+    kind: cardinality
+    topic: countable-continuum
+    text: |-
+      Счетно ли множество всех неубывающих последовательностей натуральных чисел?
+    answer: |-
+      *Идея:* последовательность из нулей и единиц переходит в последовательность своих частичных сумм — она неубывающая, и по ней исходная восстанавливается.
+
+      *Ответ:* несчетно (это континуум).
+    solution: |-
+      Несчетность доказываем вложением $\mathbf{2}^{\N}$; верхняя граница — $\N^{\N} \sim \R$.
+
+      Сопоставим $b = (b_0, b_1, \dots) \in \mathbf{2}^{\N}$ последовательность частичных сумм
+
+      $$s_n = b_0 + b_1 + \dots + b_n.$$
+
+      Она неубывающая: $s_{n + 1} - s_n = b_{n + 1} \ge 0$.
+
+      Отображение $b \mapsto s$ инъективно: по $s$ исходная последовательность восстанавливается как $b_0 = s_0$, $b_{n + 1} = s_{n + 1} - s_n$, поэтому разные $b$ дают разные $s$.
+
+      Итак, $\mathbf{2}^{\N} \lesssim M \subseteq \N^{\N} \sim \R$, где $M$ — неубывающие последовательности (пример [-@ex:lec19:nn]). По теореме [-@thm:lec19:csb] $M \sim \R$. Если бы $M$ было счетно, получилось бы $\mathcal{P}(\N) \lesssim \N$, что противоречит следствию [-@cor:lec19:powerset-not-embed].
+
+      Для сравнения: строго убывающих бесконечных последовательностей натуральных чисел нет вовсе.
+    refs: [lem:lec19:powerset, cor:lec19:powerset-not-embed, ex:lec19:nn, thm:lec19:csb]
+
+  - id: cc-bounded
+    kind: cardinality
+    topic: countable-continuum
+    text: |-
+      Счетно ли множество всех функций $f\colon \N \to \N$, для которых $f(n) \le n$ при всех $n$?
+    answer: |-
+      *Идея:* при $n \ge 1$ значение $f(n)$ можно выбирать из $\{0, 1\}$ произвольно — это уже $\mathbf{2}^{\N}$.
+
+      *Ответ:* несчетно (это континуум).
+    solution: |-
+      План: вложить $\mathbf{2}^{\N}$ в данное множество $F$ и сослаться на теорему Кантора.
+
+      Для $b \in \mathbf{2}^{\N}$ положим $f_b(0) = 0$ и $f_b(n) = b_{n - 1}$ при $n \ge 1$. Тогда $f_b(0) = 0 \le 0$ и $f_b(n) \le 1 \le n$ при $n \ge 1$, то есть $f_b \in F$.
+
+      Если $b \ne b'$, то $b_k \ne b'_k$ для некоторого $k$, и $f_b(k + 1) \ne f_{b'}(k + 1)$; значит, $b \mapsto f_b$ — инъекция $\mathbf{2}^{\N} \to F$.
+
+      Если бы $F$ было счетно, то $\mathcal{P}(\N) \sim \mathbf{2}^{\N} \lesssim F \sim \N$, что противоречит следствию [-@cor:lec19:powerset-not-embed]. Сверху $F \subseteq \N^{\N} \sim \R$ (пример [-@ex:lec19:nn]), так что по теореме [-@thm:lec19:csb] $F \sim \R$.
+
+      Ошибка, которую здесь делают: «значений у каждой функции конечное число, значит, функций счетно». Конечность выбора в каждой точке не спасает: точек бесконечно много.
+    refs: [lem:lec19:powerset, cor:lec19:powerset-not-embed, ex:lec19:nn]
+
+  # ------------------------------------------------------------------ конструкции
+  - id: ic-remove-2526
+    kind: cardinality
+    topic: infinite-constructions
+    text: |-
+      Пусть множество $A$ бесконечно. Обязательно ли в нём найдется счетное подмножество $B$, для которого $A \setminus B \sim A$?
+    answer: |-
+      *Идея:* взять счетное $C \subseteq A$, разбить его на две счетные половины $B$ и $D$ и спрятать $C$ в $D$.
+
+      *Ответ:* обязательно.
+    solution: |-
+      План: найти в $A$ счетную часть, разрезать её пополам и склеить биекцию из тождественной на остальном и биекции $D \to C$.
+
+      *Шаг 1.* $A$ бесконечно, поэтому в нём есть счетное подмножество $C$ (следствие [-@cor:lec20:infinite-iff]); пусть $C \sim_f \N$.
+
+      *Шаг 2.* Положим $B = \{x \in C \mid f(x) \text{ четно}\}$ и $D = \{x \in C \mid f(x) \text{ нечетно}\}$. Тогда $B \cup D = C$, $B \cap D = \varnothing$, и оба множества счетны: $f$ — биекция $B$ на четные числа и $D$ на нечетные, а каждое из этих множеств равномощно $\N$ ($n \mapsto 2n$ и $n \mapsto 2n + 1$). Значит, $D \sim C$; пусть $g\colon D \to C$ — биекция.
+
+      *Шаг 3.* $A \setminus B = (A \setminus C) \cup D$ и $A = (A \setminus C) \cup C$, куски не пересекаются. Склейка $\mathrm{id}_{A \setminus C} \cup g$ — биекция $A \setminus B \to A$ (утверждение [-@prop:lec18:glue]).
+
+      Счетное $B$ найдено, и $A \setminus B \sim A$.
+    refs: [cor:lec20:infinite-iff, prop:lec18:glue, ex:lec20:absorb]
+
+  - id: ic-finite-remove
+    kind: cardinality
+    topic: infinite-constructions
+    text: |-
+      Пусть $A$ бесконечно, а $B \subseteq A$ конечно. Обязательно ли $A \setminus B \sim A$?
+    answer: |-
+      *Идея:* $A \setminus B$ бесконечно, и добавление к бесконечному множеству конечного не меняет мощности.
+
+      *Ответ:* обязательно.
+    solution: |-
+      План: применить пример [-@ex:lec20:absorb] («бесконечное поглощает не более чем счетное») к множеству $A \setminus B$.
+
+      *Шаг 1.* $A \setminus B$ бесконечно. Иначе $A = (A \setminus B) \cup B$ — объединение двух непересекающихся конечных множеств — было бы конечно по правилу суммы (теорема [-@thm:lec20:sum]).
+
+      *Шаг 2.* По примеру [-@ex:lec20:absorb] для бесконечного $A \setminus B$ и конечного $B$
+
+      $$A = (A \setminus B) \cup B \sim A \setminus B.$$
+
+      Это обобщает замечание [-@rem:lec20:dedekind] об удалении одной точки. Для конечного $A$ утверждение неверно: $|A \setminus B| < |A|$ при $B \ne \varnothing$.
+    refs: [ex:lec20:absorb, thm:lec20:sum, rem:lec20:dedekind]
+
+  - id: ic-irrationals
+    kind: cardinality
+    topic: infinite-constructions
+    text: |-
+      Докажи, что множество иррациональных чисел $\R \setminus \Q$ равномощно $\R$.
+    answer: |-
+      *Идея:* $\R \setminus \Q$ бесконечно (иначе $\R$ было бы счетным), а добавление счетного $\Q$ мощность бесконечного не меняет.
+
+      *Конструкция:* $\R = (\R \setminus \Q) \cup \Q \sim \R \setminus \Q$ по примеру о поглощении.
+    solution: |-
+      Явную биекцию строить неудобно, поэтому применяем пример [-@ex:lec20:absorb]: если $X$ бесконечно, а $Y$ конечно или счетно, то $X \cup Y \sim X$.
+
+      *Шаг 1.* $X = \R \setminus \Q$ бесконечно. Если бы оно было конечно, то $\R = X \cup \Q$ было бы счетным как объединение счетного $\Q$ (пример [-@ex:lec19:q-countable]) и конечного множества (пример [-@ex:lec20:union-countable]). Но $\R$ несчетно (теорема Кантора [-@thm:lec18:cantor] вместе с $\R \sim \mathcal{P}(\N)$).
+
+      *Шаг 2.* $\Q$ счетно, поэтому по примеру [-@ex:lec20:absorb]
+
+      $$\R = (\R \setminus \Q) \cup \Q \sim \R \setminus \Q.$$
+
+      Тот же довод в общем виде — задача [-@prob:lec20:remove]: если $A \setminus B$ бесконечно, а $B$ конечно или счетно, то $A \setminus B \sim A$.
+    refs: [ex:lec20:absorb, prob:lec20:remove, ex:lec20:union-countable, ex:lec19:q-countable]
+
+  - id: ic-difference
+    kind: cardinality
+    topic: infinite-constructions
+    text: |-
+      Пусть $C \subseteq A$, $D \subseteq B$, $A \sim B$ и $C \sim D$. Обязательно ли $A \setminus C \sim B \setminus D$?
+    answer: |-
+      *Идея:* у бесконечных множеств «вычитание» не определено размерами: из $\N$ можно убрать равномощную ему часть по-разному.
+
+      *Ответ:* не обязательно: $A = B = C = \N$, $D = 2\N$.
+    solution: |-
+      Для конечных множеств утверждение верно ($|A \setminus C| = |A| - |C|$ по правилу суммы), поэтому контрпример ищем среди бесконечных.
+
+      Возьмем $A = B = \N$, $C = \N$, $D = 2\N$ — четные числа. Условия выполнены: $A \sim B$ тождественно, $C = \N \sim 2\N = D$ через $n \mapsto 2n$ (замечание [-@rem:lec18:part-whole]).
+
+      Но $A \setminus C = \varnothing$, а $B \setminus D$ — нечетные числа, непустое множество. Пустое множество равномощно только пустому (замечание [-@rem:lec18:empty]), поэтому $A \setminus C \nsim B \setminus D$.
+
+      Объединение ведет себя похоже: если не требовать вложенности $C \subseteq A$, $D \subseteq B$, то из $A \sim B$ и $C \sim D$ не следует $A \cup C \sim B \cup D$ (замечание [-@rem:lec18:glue-pitfall]).
+    refs: [rem:lec18:part-whole, rem:lec18:empty, rem:lec18:glue-pitfall]
+
+  - id: ic-partition
+    kind: cardinality
+    topic: infinite-constructions
+    text: |-
+      Докажи, что $\R$ можно разбить на континуум попарно непересекающихся подмножеств, каждое из которых равномощно $\R$.
+    answer: |-
+      *Идея:* плоскость $\R \times \R$ разбивается на вертикальные прямые $\{x\} \times \R$; перенесем это разбиение на $\R$ биекцией $\R \times \R \to \R$.
+
+      *Конструкция:* $S_x = \varphi[\{x\} \times \R]$, где $\varphi\colon \R \times \R \to \R$ — биекция.
+    solution: |-
+      Задача о разбиении решается переносом готовой картинки: на плоскости нужное разбиение видно сразу, а плоскость равномощна прямой.
+
+      *Шаг 1.* Пусть $\varphi\colon \R \times \R \to \R$ — биекция (пример [-@ex:lec19:plane]). Для $x \in \R$ положим $S_x = \varphi[\{x\} \times \R]$.
+
+      *Шаг 2.* Каждое $S_x$ равномощно $\R$: $\{x\} \times \R \sim \R$ через $(x, y) \mapsto y$, а инъекция переводит множество в равномощный ему образ (утверждение [-@prop:lec18:onto-image]). В частности, $S_x \ne \varnothing$.
+
+      *Шаг 3.* Множества $S_x$ попарно не пересекаются: при $x \ne x'$ прямые $\{x\} \times \R$ и $\{x'\} \times \R$ не пересекаются, а $\varphi$ инъективна. Их объединение — весь $\R$: каждое $t \in \R$ равно $\varphi(x, y)$ для некоторой пары, и $t \in S_x$.
+
+      *Шаг 4.* Частей континуум: $x \mapsto S_x$ — биекция $\R$ на множество частей (разным $x$ отвечают непустые непересекающиеся, значит различные множества).
+    refs: [ex:lec19:plane, prop:lec18:onto-image, def:lec24:partition]
+
+  # ------------------------------------------------------------------ слова и размещения
+  - id: w-no-adjacent
+    kind: counting
+    topic: words
+    text: |-
+      Сколько существует слов длины $n \ge 1$ в алфавите из $4$ букв, в которых никакие две соседние буквы не совпадают?
+    answer: |-
+      *Идея:* первую букву выбираем $4$ способами, каждую следующую — $3$ способами, независимо от предыдущих выборов.
+
+      *Ответ:* $4 \cdot 3^{n - 1}$.
+    solution: |-
+      Это подсчет по шагам, где число вариантов на шаге не зависит от сделанных ранее выборов: правило зависимого произведения (следствие [-@cor:lec22:dependent-const]).
+
+      Строим слово слева направо. Первая буква — любая из $4$. Каждая следующая должна отличаться от предыдущей, а с остальными ограничений нет, поэтому для неё ровно $3$ варианта, какими бы ни были предыдущие буквы.
+
+      Индукцией по $n$: слов длины $1$ ровно $4$; каждое допустимое слово длины $n$ продолжается ровно $3$ способами, и все допустимые слова длины $n + 1$ так получаются. По следствию [-@cor:lec22:dependent-const] слов длины $n + 1$ втрое больше. Итого $4 \cdot 3^{n - 1}$.
+
+      Проверка при $n = 2$: всех пар $16$, пар с совпадением $4$, остается $12 = 4 \cdot 3$.
+    refs: [thm:lec22:dependent, cor:lec22:dependent-const, rem:lec22:product-misuse]
+
+  - id: w-at-least-a
+    kind: counting
+    topic: words
+    text: |-
+      Сколько слов длины $n$ в алфавите $\{a, b, c\}$ содержат хотя бы одну букву $a$?
+    answer: |-
+      *Идея:* дополнение: из всех слов вычесть слова без $a$.
+
+      *Ответ:* $3^n - 2^n$.
+    solution: |-
+      «Хотя бы один» почти всегда считают через дополнение: слова без буквы $a$ сосчитать проще.
+
+      Слово длины $n$ — функция из $\mathbf{n}$ в алфавит, поэтому всех слов $3^n$ (следствие [-@cor:lec20:functions]). Слова без $a$ — функции из $\mathbf{n}$ в $\{b, c\}$, их $2^n$.
+
+      Слова с буквой $a$ и без неё не пересекаются и вместе дают все слова, поэтому по правилу суммы (теорема [-@thm:lec20:sum]) искомое число равно $3^n - 2^n$.
+
+      Проверка при $n = 2$: $9 - 4 = 5$ — это $aa$, $ab$, $ac$, $ba$, $ca$.
+
+      Ошибка «выбрать место для $a$ ($n$ способов), остальное любое ($3^{n - 1}$)» дает $n \cdot 3^{n - 1}$: слова с несколькими буквами $a$ посчитаны несколько раз.
+    refs: [cor:lec20:functions, thm:lec20:sum, rem:lec22:product-misuse]
+
+  - id: w-relations
+    kind: counting
+    topic: words
+    text: |-
+      Пусть $|A| = n$. Сколько существует отношений $R \subseteq A \times A$:
+
+      - (а) симметричных;
+
+      - (б) рефлексивных и симметричных?
+    answer: |-
+      *Идея:* симметричное отношение задается тем, какие «неупорядоченные пары» $\{x, y\}$ (включая $x = y$) в нем есть.
+
+      *Ответ:*
+
+      - (а) $2^{n(n + 1)/2}$;
+
+      - (б) $2^{n(n - 1)/2}$.
+    solution: |-
+      Отношение — подмножество $A \times A$, и считать удобно, разбив $A \times A$ на независимые «блоки решений».
+
+      (а) Пары $(x, y)$ и $(y, x)$ при $x \ne y$ в симметричное отношение входят только вместе (определение [-@def:lec23:properties]), а пара $(x, x)$ — независимо от остальных. Значит, симметричное отношение задается подмножеством множества блоков: $n$ блоков $\{(x, x)\}$ и $C_n^2$ блоков $\{(x, y), (y, x)\}$. Всего блоков $n + C_n^2 = \frac{n(n + 1)}{2}$, и по следствию [-@cor:lec20:powerset] отношений $2^{n(n + 1)/2}$.
+
+      (б) Рефлексивность требует, чтобы все $n$ петель были в отношении, выбора нет. Остаются $C_n^2$ блоков из двух пар: $2^{C_n^2} = 2^{n(n - 1)/2}$ отношений.
+
+      Проверка при $n = 2$, $A = \{0, 1\}$: блоков три ($\{(0, 0)\}$, $\{(1, 1)\}$, $\{(0, 1), (1, 0)\}$), симметричных отношений $8$; рефлексивных среди них $2$: $\mathrm{id}_A$ и $A^2$.
+    refs: [def:lec23:properties, cor:lec20:powerset, lem:lec21:binom-formula]
+
+  - id: w-inj-order
+    kind: counting
+    topic: words
+    text: |-
+      Сколько существует инъекций $f\colon \mathbf{4} \to \mathbf{7}$, для которых $f(0) < f(1)$?
+    answer: |-
+      *Идея:* инъекций $A_7^4$, и у ровно половины из них $f(0) < f(1)$ — обмен значений $f(0)$ и $f(1)$ меняет знак неравенства.
+
+      *Ответ:* $420$.
+    solution: |-
+      Первый способ — по шагам. Сначала выбираем двухэлементное множество $\{f(0), f(1)\} \subseteq \mathbf{7}$: $C_7^2 = 21$ способ, и условие $f(0) < f(1)$ однозначно указывает, какое из двух чисел — $f(0)$. Затем $f(2)$ — любое из оставшихся $5$ чисел, $f(3)$ — из $4$. Число вариантов на каждом шаге не зависит от предыдущих выборов, поэтому по следствию [-@cor:lec22:dependent-const] получаем $21 \cdot 5 \cdot 4 = 420$.
+
+      Второй способ — симметрия. Всех инъекций $A_7^4 = 7 \cdot 6 \cdot 5 \cdot 4 = 840$ (определение [-@def:lec21:arrangement]). Обмен значений в точках $0$ и $1$ — биекция между инъекциями с $f(0) < f(1)$ и с $f(0) > f(1)$, а равенства у инъекции не бывает. Значит, искомых ровно половина: $420$.
+    refs: [def:lec21:arrangement, lem:lec21:inj-count, cor:lec22:dependent-const]
+
+  - id: w-pigeonhole-11
+    kind: counting
+    topic: words
+    text: |-
+      Из чисел $1, 2, \dots, 10$ выбрали шесть различных. Докажи, что среди выбранных есть два числа с суммой $11$.
+    answer: |-
+      *Идея:* разбить $1, \dots, 10$ на пять пар с суммой $11$; шесть чисел нельзя разложить по пяти парам так, чтобы в каждой оказалось не больше одного.
+
+      *Конструкция:* ящики — пары $\{1, 10\}$, $\{2, 9\}$, $\{3, 8\}$, $\{4, 7\}$, $\{5, 6\}$, предметы — выбранные числа.
+    solution: |-
+      Утверждение вида «среди любых $m$ найдутся два с нужным свойством» доказывают принципом Дирихле (теорема [-@thm:lec20:pigeonhole]): функция из $m$-элементного множества в $n$-элементное при $m > n$ не инъективна (замечание [-@rem:lec20:transfer]). Нужно выбрать ящики так, чтобы два предмета в одном ящике давали искомую пару.
+
+      *Ящики.* Числа $1, \dots, 10$ разбиваются на пять пар с суммой $11$:
+
+      $$\{1, 10\}, \quad \{2, 9\}, \quad \{3, 8\}, \quad \{4, 7\}, \quad \{5, 6\}.$$
+
+      Каждое число лежит ровно в одной паре: напарник числа $k$ — это $11 - k$, и $11 - k \ne k$, так как $11$ нечетно.
+
+      *Функция.* Сопоставим каждому из шести выбранных чисел его пару. Это функция из шестиэлементного множества в пятиэлементное, и по принципу Дирихле она не инъективна: два различных выбранных числа попали в одну пару. Различные числа одной пары — это $k$ и $11 - k$, их сумма $11$.
+
+      Шесть — наименьшее число, при котором это верно: среди пяти чисел $1, 2, 3, 4, 5$, взятых по одному из каждой пары, двух с суммой $11$ нет.
+    refs: [thm:lec20:pigeonhole, rem:lec20:transfer, prob:lec20:coprime]
+
+  # ------------------------------------------------------------------ сочетания
+  - id: cb-even-2425
+    kind: counting
+    topic: combinations
+    text: |-
+      Сколько существует последовательностей длины $n \ge 5$ из цифр $0, 1, \dots, 9$, в которых все четные цифры идут в порядке строгого возрастания (слева направо)? Число слагаемых в ответе не должно зависеть от $n$.
+    answer: |-
+      *Идея:* разбить по числу $k$ четных цифр ($0 \le k \le 5$): места для них, набор четных цифр (порядок задан) и нечетные цифры на остальных местах.
+
+      *Ответ:* $\sum_{k = 0}^{5} C_n^k \, C_5^k \, 5^{n - k}$.
+    solution: |-
+      Четные цифры строго возрастают, поэтому они попарно различны и их от $0$ до $5$ (всего четных цифр пять: $0, 2, 4, 6, 8$). Разобьем последовательности на шесть непересекающихся групп $X_k$ по числу $k$ четных цифр и сложим по правилу суммы (теорема [-@thm:lec20:sum]).
+
+      Последовательность из $X_k$ однозначно задается тремя выборами:
+
+      - множество из $k$ мест под четные цифры — $C_n^k$ способов;
+
+      - множество из $k$ четных цифр — $C_5^k$ способов; расставлять их не нужно, порядок по возрастанию один;
+
+      - нечетная цифра на каждом из остальных $n - k$ мест — функция в пятиэлементное множество $\{1, 3, 5, 7, 9\}$, $5^{n - k}$ способов (следствие [-@cor:lec20:functions]).
+
+      Каждый выбор не влияет на число вариантов следующих (какие бы места ни достались нечетным, их всегда $n - k$), поэтому по правилу зависимого произведения (следствие [-@cor:lec22:dependent-const]) $|X_k| = C_n^k C_5^k 5^{n - k}$. Сумма по $k = 0, \dots, 5$ — шесть слагаемых при любом $n \ge 5$.
+
+      Формула верна и при малых $n$, это удобно для проверки. При $n = 2$: $25 + 2 \cdot 5 \cdot 5 + 1 \cdot 10 \cdot 1 = 85$; прямой подсчет — из $100$ пар цифр плохи только пары двух четных цифр не по возрастанию, их $25 - 10 = 15$.
+    refs: [thm:lec20:sum, cor:lec22:dependent-const, def:lec21:binomial, cor:lec20:functions]
+
+  - id: cb-odd-distinct
+    kind: counting
+    topic: combinations
+    text: |-
+      Сколько существует последовательностей длины $n \ge 5$ из цифр $0, 1, \dots, 9$, в которых все нечетные цифры попарно различны? Число слагаемых в ответе не должно зависеть от $n$.
+    answer: |-
+      *Идея:* разбить по числу $k$ нечетных цифр ($0 \le k \le 5$); теперь важен и порядок нечетных цифр, поэтому вместо $C_5^k$ стоит $A_5^k$.
+
+      *Ответ:* $\sum_{k = 0}^{5} C_n^k \, A_5^k \, 5^{n - k}$.
+    solution: |-
+      Нечетных цифр всего пять, и в последовательности они не повторяются, поэтому их число $k$ — от $0$ до $5$. Сложим по $k$ (правило суммы, теорема [-@thm:lec20:sum]).
+
+      При фиксированном $k$ последовательность задается так:
+
+      - места нечетных цифр — $k$-элементное подмножество $n$ мест, $C_n^k$ способов;
+
+      - нечетные цифры на этих местах слева направо — кортеж из $k$ попарно различных элементов $\{1, 3, 5, 7, 9\}$, то есть размещение: $A_5^k$ способов (определение [-@def:lec21:arrangement]);
+
+      - четные цифры на остальных $n - k$ местах — любые, $5^{n - k}$ способов.
+
+      Число вариантов каждого выбора не зависит от предыдущих, поэтому слагаемое равно $C_n^k A_5^k 5^{n - k}$ (следствие [-@cor:lec22:dependent-const]).
+
+      Сравни с задачей, где четные цифры идут по возрастанию: там порядок выбранных цифр задан условием и стоит $C_5^k$, здесь порядок любой и стоит $A_5^k = k! \, C_5^k$.
+    refs: [def:lec21:arrangement, def:lec21:binomial, cor:lec22:dependent-const]
+
+  - id: cb-equation
+    kind: counting
+    topic: combinations
+    text: |-
+      Сколько решений в натуральных числах (с нулем) имеет уравнение $x_1 + x_2 + x_3 + x_4 = 16$, если $x_1 \ge 3$ и $x_4 \ge 2$?
+    answer: |-
+      *Идея:* замена $y_1 = x_1 - 3$, $y_4 = x_4 - 2$ сводит задачу к шарам и перегородкам без ограничений.
+
+      *Ответ:* $C_{14}^3 = 364$.
+    solution: |-
+      Нижние ограничения снимаются заменой: из $x_1$ заранее «отдаем» $3$, из $x_4$ — $2$.
+
+      Положим $y_1 = x_1 - 3$, $y_2 = x_2$, $y_3 = x_3$, $y_4 = x_4 - 2$. Это биекция между решениями исходной задачи и решениями уравнения
+
+      $$y_1 + y_2 + y_3 + y_4 = 11$$
+
+      в натуральных числах: условия $x_1 \ge 3$, $x_4 \ge 2$ равносильны $y_1, y_4 \ge 0$, а обратная замена восстанавливает $x$.
+
+      По методу шаров и перегородок (пример [-@ex:lec21:stars-bars]) у уравнения с $m = 4$ неизвестными и суммой $11$ ровно $C_{11 + 3}^{3} = C_{14}^3 = \frac{14 \cdot 13 \cdot 12}{6} = 364$ решения: $11$ шаров и $3$ перегородки.
+
+      Частая ошибка — забыть уменьшить сумму после замены и считать $C_{19}^3$.
+    refs: [ex:lec21:stars-bars, ex:lec21:positive, rem:lec21:stars-pitfall]
+
+  - id: cb-nondecreasing
+    kind: counting
+    topic: combinations
+    text: |-
+      Сколько существует неубывающих последовательностей длины $5$ из цифр $1, 2, \dots, 9$?
+    answer: |-
+      *Идея:* неубывающая последовательность однозначно задается тем, сколько раз в ней стоит каждая цифра, — это сочетание с повторениями.
+
+      *Ответ:* $C_{13}^5 = 1287$.
+    solution: |-
+      План: построить биекцию с решениями уравнения и применить шары и перегородки.
+
+      Сопоставим последовательности кортеж $(c_1, \dots, c_9)$, где $c_i$ — сколько раз в ней встречается цифра $i$. Тогда $c_1 + \dots + c_9 = 5$, $c_i \in \N$.
+
+      Это биекция: по кортежу неубывающая последовательность восстанавливается однозначно — сначала $c_1$ единиц, затем $c_2$ двоек и так далее; любой кортеж с суммой $5$ дает последовательность длины $5$.
+
+      По примеру [-@ex:lec21:stars-bars] решений $C_{5 + 9 - 1}^{9 - 1} = C_{13}^8 = C_{13}^5 = 1287$ (симметрия, лемма [-@lem:lec21:symmetry]).
+
+      Проверка на маленьком случае: неубывающих последовательностей длины $2$ из цифр $1, 2$ три ($11$, $12$, $22$), и $C_3^2 = 3$.
+    refs: [ex:lec21:stars-bars, ex:lec21:multisets, lem:lec21:symmetry]
+
+  - id: cb-sum-k
+    kind: counting
+    topic: combinations
+    text: |-
+      Найди явное выражение для суммы $\sum_{k = 0}^{n} k \, C_n^k$ при $n \ge 1$.
+    answer: |-
+      *Идея:* сосчитать двумя способами пары «подмножество $\mathbf{n}$, отмеченный элемент в нём».
+
+      *Ответ:* $n \cdot 2^{n - 1}$.
+    solution: |-
+      Комбинаторное тождество доказывают подсчетом одного множества двумя способами. Пусть $S$ — пары $(X, x)$, где $X \subseteq \mathbf{n}$ и $x \in X$ («команда и её капитан»).
+
+      *Способ 1: сначала $X$.* Если $|X| = k$, то капитана можно выбрать $k$ способами. Подмножеств размера $k$ ровно $C_n^k$, и по правилу зависимого произведения (теорема [-@thm:lec22:dependent]) $|S| = \sum_{k = 0}^{n} k \, C_n^k$.
+
+      *Способ 2: сначала $x$.* Капитан — любой из $n$ элементов. Остальные члены команды — любое подмножество $\mathbf{n} \setminus \{x\}$, их $2^{n - 1}$ (следствие [-@cor:lec20:powerset]). Число вариантов не зависит от $x$, поэтому $|S| = n \cdot 2^{n - 1}$ (следствие [-@cor:lec22:dependent-const]).
+
+      Проверка при $n = 3$: $0 + 3 + 2 \cdot 3 + 3 = 12 = 3 \cdot 4$.
+    refs: [thm:lec22:dependent, cor:lec20:powerset, ex:lec21:sums]
+
+  - id: cb-anagram
+    kind: counting
+    topic: combinations
+    text: |-
+      Сколько различных слов можно получить, переставляя буквы слова МАТЕМАТИКА?
+    answer: |-
+      *Идея:* слово задается тем, на каких позициях стоит каждая буква; в слове $10$ букв, из них А — три раза, М и Т — по два раза.
+
+      *Ответ:* $\frac{10!}{3!\,2!\,2!} = 151200$.
+    solution: |-
+      Это перестановки с повторяющимися буквами, и считаются они мультиномиальным коэффициентом (определение [-@def:lec22:multinomial]).
+
+      В слове МАТЕМАТИКА $10$ позиций: А встречается $3$ раза, М и Т — по $2$ раза, Е, И, К — по одному разу; $3 + 2 + 2 + 1 + 1 + 1 = 10$.
+
+      Слово задается шестеркой множеств позиций $(A_{\text{А}}, A_{\text{М}}, A_{\text{Т}}, A_{\text{Е}}, A_{\text{И}}, A_{\text{К}})$: где стоят А, где М и так далее. Эти множества попарно не пересекаются, покрывают все $10$ позиций и имеют размеры $3, 2, 2, 1, 1, 1$; обратно, любая такая шестерка дает слово. По утверждению [-@prop:lec22:multinomial-count] слов
+
+      $$P(10; 3, 2, 2, 1, 1, 1) = \frac{10!}{3!\,2!\,2!\,1!\,1!\,1!} = \frac{3628800}{24} = 151200.$$
+
+      *Проверка по шагам.* Позиции для А выбираем $C_{10}^3 = 120$ способами, для М из оставшихся семи — $C_7^2 = 21$, для Т из пяти — $C_5^2 = 10$, а Е, И, К расставляем на три последние позиции $3! = 6$ способами. Число вариантов на каждом шаге не зависит от предыдущих выборов (следствие [-@cor:lec22:dependent-const]), и $120 \cdot 21 \cdot 10 \cdot 6 = 151200$.
+
+      Ответ $10!$ завышен: перестановка одинаковых букв между собой дает то же слово (пример [-@ex:lec22:anagram]).
+    refs: [def:lec22:multinomial, prop:lec22:multinomial-count, ex:lec22:anagram]
+
+  # ------------------------------------------------------------------ включения-исключения
+  - id: ie-surj
+    kind: counting
+    topic: inclusion-exclusion
+    text: |-
+      Сколько существует слов длины $6$ в алфавите $\{a, b, c, d\}$, в которых встречается каждая из четырех букв?
+    answer: |-
+      *Идея:* это сюръекции $\mathbf{6} \to \mathbf{4}$; «плохое» свойство — «буква не встречается».
+
+      *Ответ:* $4^6 - 4 \cdot 3^6 + 6 \cdot 2^6 - 4 \cdot 1^6 = 1560$.
+    solution: |-
+      Слово длины $6$ — функция из $\mathbf{6}$ в алфавит; слова со всеми буквами — сюръекции. Считаем их включениями-исключениями через дополнение (симметричный случай, следствие [-@cor:lec22:symmetric]).
+
+      Плохое свойство $A_\ell$ — «буква $\ell$ не встречается». Слова, в которых не встречаются $s$ заданных букв, — функции в оставшиеся $4 - s$ букв, их $(4 - s)^6$; наборов из $s$ букв $C_4^s$. По формуле [-@eq:lec22:symmetric]
+
+      $$4^6 - C_4^1 3^6 + C_4^2 2^6 - C_4^3 1^6 + C_4^4 0^6 = 4096 - 2916 + 384 - 4 + 0 = 1560.$$
+
+      Это частный случай формулы для $|\mathrm{Sur}(\mathbf{m}, \mathbf{n})|$ из примера [-@ex:lec22:surjections].
+
+      Неверный путь: «поставить по одной каждой букве ($A_6^4$ способов), остальные два места — любые ($4^2$)»: одно слово получается несколькими способами.
+    refs: [ex:lec22:surjections, cor:lec22:symmetric, thm:lec22:incl-excl]
+
+  - id: ie-numbers
+    kind: counting
+    topic: inclusion-exclusion
+    text: |-
+      Сколько чисел от $1$ до $1000$ не делятся ни на $2$, ни на $3$, ни на $7$?
+    answer: |-
+      *Идея:* включения-исключения по трем свойствам «делится на $p$»; кратных $d$ среди $1, \dots, 1000$ ровно $\lfloor 1000/d \rfloor$.
+
+      *Ответ:* $286$.
+    solution: |-
+      Пусть $A_2$, $A_3$, $A_7$ — числа от $1$ до $1000$, делящиеся на $2$, $3$, $7$. Нужно $1000 - |A_2 \cup A_3 \cup A_7|$.
+
+      Число делится и на $2$, и на $3$ тогда и только тогда, когда оно делится на $6$ (числа взаимно просты); так же для остальных пересечений. Кратных $d$ среди $1, \dots, 1000$ ровно $\lfloor 1000 / d \rfloor$ (по делению с остатком):
+
+      - $|A_2| = 500$, $|A_3| = 333$, $|A_7| = 142$;
+
+      - $|A_2 \cap A_3| = 166$, $|A_2 \cap A_7| = 71$, $|A_3 \cap A_7| = 47$;
+
+      - $|A_2 \cap A_3 \cap A_7| = \lfloor 1000/42 \rfloor = 23$.
+
+      По формуле включений-исключений (теорема [-@thm:lec22:incl-excl])
+
+      $$|A_2 \cup A_3 \cup A_7| = 975 - 284 + 23 = 714,$$
+
+      и ответ $1000 - 714 = 286$.
+
+      Не забудь тройное пересечение (замечание [-@rem:lec22:forgot-triple]): без него получилось бы $309$.
+    refs: [thm:lec22:incl-excl, rem:lec22:forgot-triple]
+
+  - id: ie-fixed-two
+    kind: counting
+    topic: inclusion-exclusion
+    text: |-
+      Сколько перестановок множества $\mathbf{6}$ имеют ровно две неподвижные точки?
+    answer: |-
+      *Идея:* выбрать две неподвижные точки, а остальные четыре переставить без неподвижных точек (беспорядок).
+
+      *Ответ:* $C_6^2 \cdot D_4 = 15 \cdot 9 = 135$.
+    solution: |-
+      План: разбить подсчет на выбор множества неподвижных точек и беспорядок на остальных.
+
+      Перестановка с ровно двумя неподвижными точками задается парой: множеством $F$ из двух неподвижных точек ($C_6^2 = 15$ способов) и перестановкой остальных четырех точек, у которой нет неподвижных точек. Обратно, любая такая пара дает перестановку с ровно двумя неподвижными точками.
+
+      Число беспорядков на четырехэлементном множестве (пример [-@ex:lec22:derangements]; важен только размер, лемма [-@lem:lec21:only-size]):
+
+      $$D_4 = 4! \Bigl(1 - 1 + \frac{1}{2} - \frac{1}{6} + \frac{1}{24}\Bigr) = 24 - 24 + 12 - 4 + 1 = 9.$$
+
+      Число вариантов беспорядка не зависит от выбора $F$, поэтому ответ $15 \cdot 9 = 135$ (следствие [-@cor:lec22:dependent-const]).
+
+      Ошибка «выбрать две точки и переставить остальные как угодно» ($15 \cdot 4! = 360$) считает и перестановки с тремя и более неподвижными точками, причем по нескольку раз.
+    refs: [ex:lec22:derangements, cor:lec22:dependent-const, def:lec21:binomial]
+
+  - id: ie-couples
+    kind: counting
+    topic: inclusion-exclusion
+    text: |-
+      Четыре супружеские пары садятся на $8$ стульев, стоящих в ряд. Сколько рассадок, при которых никакие супруги не сидят рядом?
+    answer: |-
+      *Идея:* плохое свойство — «$i$-я пара сидит рядом»; если $k$ заданных пар сидят рядом, склеиваем каждую в один «блок».
+
+      *Ответ:* $\sum_{k = 0}^{4} (-1)^k C_4^k \, 2^k (8 - k)! = 13824$.
+    solution: |-
+      Все рассадки — перестановки $8$ человек, их $8! = 40320$. Плохое свойство $A_i$ — «супруги $i$-й пары сидят рядом»; нужно число рассадок вне $A_1 \cup \dots \cup A_4$, симметричный случай (следствие [-@cor:lec22:symmetric]).
+
+      *Сколько рассадок, где $k$ заданных пар сидят рядом.* Склеим каждую из этих пар в один блок. Получим $8 - k$ объектов, которые рассаживаются $(8 - k)!$ способами, и внутри каждого блока супругов можно поменять местами: $2^k$ способов. Склейка — биекция с такими рассадками, поэтому их $2^k (8 - k)!$, независимо от того, какие $k$ пар выбраны.
+
+      По формуле [-@eq:lec22:symmetric]
+
+      $$8! - 4 \cdot 2 \cdot 7! + 6 \cdot 4 \cdot 6! - 4 \cdot 8 \cdot 5! + 1 \cdot 16 \cdot 4! = 40320 - 40320 + 17280 - 3840 + 384 = 13824.$$
+
+      Подсказка для проверки: первые два слагаемых всегда сокращаются ($2n \cdot (2n - 1)! = (2n)!$), так что ответ держится на остальных.
+    refs: [cor:lec22:symmetric, thm:lec22:incl-excl, lem:lec21:perm-count]
+
+  - id: ie-abc
+    kind: counting
+    topic: inclusion-exclusion
+    text: |-
+      Сколько существует слов длины $n$ в алфавите $\{a, b, c, d, e\}$, в которых каждая из букв $a$, $b$, $c$ встречается хотя бы раз? Число слагаемых в ответе не должно зависеть от $n$.
+    answer: |-
+      *Идея:* три плохих свойства «нет буквы $a$», «нет $b$», «нет $c$»; слов без $s$ заданных букв $(5 - s)^n$.
+
+      *Ответ:* $5^n - 3 \cdot 4^n + 3 \cdot 3^n - 2^n$.
+    solution: |-
+      Все слова — функции из $\mathbf{n}$ в пятибуквенный алфавит, их $5^n$ (следствие [-@cor:lec20:functions]). Пусть $A_a$, $A_b$, $A_c$ — слова без буквы $a$, $b$, $c$ соответственно. Нужно $5^n - |A_a \cup A_b \cup A_c|$.
+
+      Слова без $s$ заданных букв из $\{a, b, c\}$ — функции в оставшиеся $5 - s$ букв, их $(5 - s)^n$, и это число зависит только от $s$. По следствию [-@cor:lec22:symmetric] с тремя плохими свойствами
+
+      $$C_3^0 5^n - C_3^1 4^n + C_3^2 3^n - C_3^3 2^n = 5^n - 3 \cdot 4^n + 3 \cdot 3^n - 2^n.$$
+
+      Слагаемых четыре при любом $n$. Проверка: при $n = 2$ слов со всеми тремя буквами нет, и $25 - 48 + 27 - 4 = 0$; при $n = 3$ это перестановки $a, b, c$: $125 - 192 + 81 - 8 = 6$.
+    refs: [cor:lec22:symmetric, thm:lec22:incl-excl, cor:lec20:functions]
+
+  # ------------------------------------------------------------------ порядки
+  - id: or-chain-2425
+    kind: structures
+    topic: orders
+    text: |-
+      Докажи, что существует множество $X \subseteq \mathcal{P}(\Q)$, равномощное $\R$, в котором любые два элемента сравнимы по включению: $A \subseteq B$ или $B \subseteq A$.
+    answer: |-
+      *Идея:* сопоставить каждому $\alpha \in \R$ множество рациональных чисел левее $\alpha$; это континуальная цепь в $(\mathcal{P}(\Q), \subsetneq)$.
+
+      *Конструкция:* $X_\alpha = \{q \in \Q \mid q < \alpha\}$, $X = \{X_\alpha \mid \alpha \in \R\}$.
+    solution: |-
+      Нужна цепь (определение [-@def:lec23:chain]) в ч.у.м. $(\mathcal{P}(\Q), \subsetneq)$ мощности континуум. Счетную построить легко — $\{q \in \Q \mid q < n\}$, $n \in \N$; та же идея с вещественными порогами дает континуум.
+
+      Для $\alpha \in \R$ положим $X_\alpha = \{q \in \Q \mid q < \alpha\}$ и $X = \{X_\alpha \mid \alpha \in \R\}$.
+
+      *Сравнимость.* Для любых $\alpha, \beta$ верно $\alpha \le \beta$ или $\beta \le \alpha$. Если $\alpha \le \beta$, то из $q < \alpha$ следует $q < \beta$, и $X_\alpha \subseteq X_\beta$; иначе так же $X_\beta \subseteq X_\alpha$.
+
+      *Мощность.* Отображение $\alpha \mapsto X_\alpha$ инъективно: если $\alpha < \beta$, то между ними есть рациональное число $q$ (свойство вещественных чисел из курса анализа), и $q \in X_\beta \setminus X_\alpha$. Значит, оно биекция $\R$ на $X$ (утверждение [-@prop:lec18:onto-image]), и $X \sim \R$.
+
+      Биекция $\Q \sim \N$ переносит эту цепь в $\mathcal{P}(\N)$: там тоже есть цепь мощности континуум.
+    refs: [def:lec23:chain, prop:lec18:onto-image]
+
+  - id: or-antichain
+    kind: structures
+    topic: orders
+    text: |-
+      Докажи, что в $(\mathcal{P}(\N), \subsetneq)$ есть антицепь мощности континуум.
+    answer: |-
+      *Идея:* последовательности $b \in \mathbf{2}^{\N}$ сопоставить множество, которое из каждой пары $\{2n, 2n + 1\}$ берет ровно одно число по значению $b_n$.
+
+      *Конструкция:* $A_b = \{2n + b_n \mid n \in \N\}$.
+    solution: |-
+      Антицепь — множество попарно несравнимых элементов (определение [-@def:lec23:chain]). План: построить инъекцию $\mathbf{2}^{\N} \to \mathcal{P}(\N)$, образы которой попарно несравнимы по включению.
+
+      Для $b \in \mathbf{2}^{\N}$ положим $A_b = \{2n + b_n \mid n \in \N\}$: из каждой пары $\{2n, 2n + 1\}$ берется ровно одно число — четное при $b_n = 0$ и нечетное при $b_n = 1$.
+
+      *Несравнимость.* Пусть $b \ne c$, то есть $b_n \ne c_n$ для некоторого $n$. Тогда $2n + b_n \in A_b$, но $2n + b_n \notin A_c$: из пары $\{2n, 2n + 1\}$ в $A_c$ лежит только $2n + c_n$. Значит, $A_b \not\subseteq A_c$; симметрично $A_c \not\subseteq A_b$. В частности, $A_b \ne A_c$.
+
+      *Мощность.* $b \mapsto A_b$ — инъекция, поэтому антицепь $\{A_b \mid b \in \mathbf{2}^{\N}\}$ равномощна $\mathbf{2}^{\N} \sim \R$ (утверждение [-@prop:lec18:onto-image], замечание [-@rem:lec19:continuum]).
+
+      Подсказка, почему простые идеи не работают: все бесконечные множества четных чисел — не антицепь, ведь $\{0, 2, 4, \dots\} \supseteq \{0, 4, 8, \dots\}$.
+    refs: [def:lec23:chain, prop:lec18:onto-image, rem:lec19:continuum]
+
+  - id: or-count3
+    kind: structures
+    topic: orders
+    text: |-
+      Сколько существует строгих порядков на множестве $\{1, 2, 3\}$?
+    answer: |-
+      *Идея:* разобрать порядки по форме диаграммы Хассе и в каждой форме сосчитать способы расставить метки.
+
+      *Ответ:* $19$.
+    solution: |-
+      Строгий порядок — иррефлексивное транзитивное отношение (определение [-@def:lec23:strict]). Порядки удобно классифицировать по форме диаграммы Хассе (точки — элементы, меньшие ниже; отрезок соединяет $x$ с $y$, если $x < y$ и между ними никого нет: рис. [-@fig:lec23:hasse]) и в каждой форме считать расстановки меток $1, 2, 3$.
+
+      - Пустой порядок (все элементы несравнимы): $1$.
+
+      - Одна сравнимая пара $x < y$, третий элемент несравним с ними: упорядоченная пара различных элементов, $A_3^2 = 6$.
+
+      - Линейный порядок $x < y < z$: перестановка, $3! = 6$.
+
+      - Один наименьший элемент и два несравнимых над ним: выбор наименьшего, $3$.
+
+      - Два несравнимых элемента и один наибольший над ними: выбор наибольшего, $3$.
+
+      Других форм нет. Пусть сравнимых пар хотя бы две. На трех элементах у двух пар есть общий элемент $y$.
+
+      - Если $y$ в одной паре больший, а в другой меньший, это $x < y < z$, и по транзитивности $x < z$: порядок линейный.
+
+      - Если $y$ меньший в обеих парах, то два других элемента либо несравнимы (четвертая форма), либо сравнимы, и тогда порядок снова линейный.
+
+      - Если $y$ больший в обеих парах — так же, получается пятая форма или линейный порядок.
+
+      Итого $1 + 6 + 6 + 3 + 3 = 19$ (правило суммы).
+    refs: [def:lec23:strict, fig:lec23:hasse, def:lec23:linear]
+
+  - id: or-divisors-360
+    kind: structures
+    topic: orders
+    text: |-
+      Пусть $D$ — множество всех делителей числа $360$, кроме $1$ и $360$, с порядком делимости ($a < b$, если $a \mid b$ и $a \ne b$). Найди:
+
+      - (а) все минимальные и все максимальные элементы $D$;
+
+      - (б) наименьший и наибольший элементы, если они есть.
+    answer: |-
+      *Идея:* минимальные — делители без собственных делителей в $D$, то есть простые; максимальные — частные $360/p$.
+
+      *Ответ:*
+
+      - (а) минимальные $2$, $3$, $5$; максимальные $72$, $120$, $180$;
+
+      - (б) ни наименьшего, ни наибольшего нет.
+    solution: |-
+      $360 = 2^3 \cdot 3^2 \cdot 5$. Элемент $D$ минимален, если в $D$ нет его собственного делителя (определение [-@def:lec23:maximal]), и максимален, если в $D$ нет его собственного кратного.
+
+      (а) Делитель $d \in D$ без собственных делителей, отличных от $1$, — простое число. Простые делители $360$: $2$, $3$, $5$; все они в $D$. Составное $d$ не минимально: его простой делитель $p$ лежит в $D$ и $p < d$.
+
+      Двойственно, $d$ максимален тогда и только тогда, когда $360/d$ — простое число. Если $360/d = p$ простое, то собственное кратное $dk$ ($k > 1$), делящее $360$, имеет $k \mid p$, то есть $dk = 360 \notin D$. Если $360/d = pq$ с простым $p$ и $q > 1$, то $dp \in D$ — собственное кратное $d$. Получаем $360/2 = 180$, $360/3 = 120$, $360/5 = 72$.
+
+      (б) Наименьший элемент был бы единственным минимальным (лемма [-@lem:lec23:greatest-unique]), а минимальных три. Так же нет наибольшего.
+
+      Не путай «максимальный» с «наибольшим числом»: $72 < 120$ как числа, но $72 \nmid 120$, и оба максимальны.
+    refs: [def:lec23:maximal, def:lec23:greatest, lem:lec23:greatest-unique]
+
+  - id: or-iso-30
+    kind: structures
+    topic: orders
+    text: |-
+      Изоморфны ли частично упорядоченному множеству $(\mathcal{P}(\{a, b, c\}), \subsetneq)$:
+
+      - (а) множество делителей числа $30$ со строгой делимостью;
+
+      - (б) множество делителей числа $24$ со строгой делимостью?
+    answer: |-
+      *Идея:* делитель $30 = 2 \cdot 3 \cdot 5$ — это множество простых, которые в него входят; у $24$ есть цепь из пяти элементов, а в $\mathcal{P}(\{a, b, c\})$ — только из четырех.
+
+      *Ответ:*
+
+      - (а) изоморфно;
+
+      - (б) не изоморфно.
+    solution: |-
+      Изоморфизм доказываем, предъявив биекцию, сохраняющую порядок в обе стороны (определение [-@def:lec23:isomorphism]); опровергаем — свойством, которое сохраняет любой изоморфизм.
+
+      (а) Делители $30$ — произведения подмножеств $\{2, 3, 5\}$. Положим $\alpha(X) = \prod_{p \in \varphi[X]} p$, где $\varphi$ — переименование $a \mapsto 2$, $b \mapsto 3$, $c \mapsto 5$ (пустое произведение равно $1$). Это биекция на восемь делителей $30$, так как разложение на простые единственно (теорема [-@thm:lec07:fta]). И $X \subsetneq Y \iff \alpha(X) \mid \alpha(Y)$, $\alpha(X) \ne \alpha(Y)$: делимость произведений различных простых означает включение множеств множителей.
+
+      (б) В множестве делителей $24$ есть цепь $1 \mid 2 \mid 4 \mid 8 \mid 24$ из пяти элементов. Изоморфизм переводит цепь в цепь того же размера: он биективен и сохраняет сравнимость в обе стороны. А в $\mathcal{P}(\{a, b, c\})$ цепь содержит не больше четырех множеств: размеры её элементов попарно различны и лежат в $\{0, 1, 2, 3\}$.
+
+      Обрати внимание, что число элементов здесь одинаково (восемь), поэтому опровергнуть изоморфизм подсчетом нельзя.
+    refs: [def:lec23:isomorphism, lem:lec23:iso-preserves, prob:lec23:iso]
+
+  - id: or-dilworth-72
+    kind: structures
+    topic: orders
+    text: |-
+      Множество делителей числа $72$ упорядочено делимостью. На какое наименьшее число частей его можно разбить, если каждая часть должна быть:
+
+      - (а) цепью;
+
+      - (б) антицепью?
+    answer: |-
+      *Идея:* наименьшее число цепей равно наибольшей длине антицепи (теорема Дилуорса), наименьшее число антицепей — наибольшей длине цепи (теорема Мирского); антицепи удобно искать среди делителей $2^a 3^b$ с одной и той же суммой $a + b$.
+
+      *Ответ:*
+
+      - (а) $3$;
+
+      - (б) $6$.
+    solution: |-
+      $72 = 2^3 \cdot 3^2$, поэтому делители — числа $2^a 3^b$ с $0 \le a \le 3$, $0 \le b \le 2$, их $12$, и $2^a 3^b \mid 2^c 3^d$ тогда и только тогда, когда $a \le c$ и $b \le d$ (основная теорема арифметики [-@thm:lec07:fta]). Наименьшее число частей находим, как всегда в таких задачах: оценка снизу и разбиение, на котором она достигается.
+
+      (а) *Оценка.* $\{8, 12, 18\} = \{2^3, 2^2 \cdot 3, 2 \cdot 3^2\}$ — антицепь: из любых двух этих чисел у одного больше показатель двойки, а у другого — тройки. Два элемента антицепи не лежат в одной цепи, поэтому в любом разбиении на цепи не меньше трех частей (лемма [-@lem:lec24:antichain-le]).
+
+      *Разбиение.* $\{1, 2, 4, 8\}$, $\{3, 6, 12, 24\}$, $\{9, 18, 36, 72\}$ — цепи (каждое число делит следующее); они не пересекаются и содержат все $12$ делителей. Значит, ответ $3$, и по теореме Дилуорса во второй форме (следствие [-@cor:lec24:dilworth-minmax]) антицепей длиннее трех здесь нет.
+
+      (б) *Оценка.* $1 \mid 2 \mid 4 \mid 8 \mid 24 \mid 72$ — цепь из шести элементов. Два элемента цепи сравнимы и не лежат в одной антицепи, поэтому антицепей в разбиении не меньше шести (как в доказательстве теоремы Мирского [-@thm:lec24:mirsky]).
+
+      *Разбиение.* Сгруппируем делители по «этажу» $a + b$:
+
+      $$\{1\}, \quad \{2, 3\}, \quad \{4, 6, 9\}, \quad \{8, 12, 18\}, \quad \{24, 36\}, \quad \{72\}.$$
+
+      Числа одного этажа попарно несравнимы: если $a + b = c + d$ и $a < c$, то $b > d$. Получилось шесть антицепей, и ответ $6$.
+
+      В (а) оценку дает самая длинная антицепь, в (б) — самая длинная цепь; перепутать их значит получить $6$ и $3$ вместо $3$ и $6$.
+    refs: [lem:lec24:antichain-le, cor:lec24:dilworth-minmax, thm:lec24:mirsky, prob:lec24:dilworth-36]
+
+  # ------------------------------------------------------------------ эквивалентности
+  - id: eq-composition
+    kind: structures
+    topic: equivalences
+    text: |-
+      Пусть $E$ и $F$ — эквивалентности на множестве $A$. Обязательно ли $E \circ F$ — эквивалентность?
+    answer: |-
+      *Идея:* рефлексивность сохраняется, а симметричность ломается: путь «по $F$, потом по $E$» в обратную сторону идет «по $E$, потом по $F$».
+
+      *Ответ:* не обязательно: на $\{0, 1, 2\}$ с классами $E$: $\{0, 1\}, \{2\}$ и $F$: $\{0\}, \{1, 2\}$ получаем $(2, 0) \in E \circ F$, но $(0, 2) \notin E \circ F$.
+    solution: |-
+      Ищем контрпример с наименьшим числом элементов: на двух элементах эквивалентностей всего две, и их композиции — снова эквивалентности, поэтому берем три.
+
+      Пусть $A = \{0, 1, 2\}$, у $E$ классы $\{0, 1\}$ и $\{2\}$, у $F$ — $\{0\}$ и $\{1, 2\}$. В композиции $E \circ F$ сначала шаг по $F$, затем по $E$ (определение [-@def:lec16:composition]):
+
+      $$(x, z) \in E \circ F \iff \exists y\, (xFy \wedge yEz).$$
+
+      - $(2, 0) \in E \circ F$: $2F1$ и $1E0$.
+
+      - $(0, 2) \notin E \circ F$: из $0$ по $F$ можно попасть только в $0$, а из $0$ по $E$ — только в $0$ или $1$.
+
+      Значит, $E \circ F$ не симметрично и не является эквивалентностью. Рефлексивность при этом сохраняется ($xFx$, $xEx$).
+    refs: [def:lec24:equivalence, def:lec16:composition, def:lec23:properties]
+
+  - id: eq-image-classes
+    kind: structures
+    topic: equivalences
+    text: |-
+      На множестве всех функций $f\colon \mathbf{3} \to \mathbf{3}$ задано отношение: $f \approx g$, если $f[\mathbf{3}] = g[\mathbf{3}]$ (одинаковые множества значений). Это эквивалентность. Найди:
+
+      - (а) число классов эквивалентности;
+
+      - (б) число элементов в классе функции, множество значений которой равно $\{0, 1\}$.
+    answer: |-
+      *Идея:* $\approx$ — ядро функции $f \mapsto f[\mathbf{3}]$; классы отвечают возможным множествам значений, а класс $\{0, 1\}$ — сюръекциям на $\{0, 1\}$.
+
+      *Ответ:*
+
+      - (а) $7$;
+
+      - (б) $6$.
+    solution: |-
+      Отношение $\approx$ — ядро функции $\Phi(f) = f[\mathbf{3}]$ (определение [-@def:lec24:kernel]), поэтому оно эквивалентность: равенство значений рефлексивно, симметрично и транзитивно. Классов столько же, сколько значений принимает $\Phi$ (утверждение [-@prop:lec24:projection]: $A/\ker \Phi \sim \Phi[A]$).
+
+      (а) Множество значений функции из непустого $\mathbf{3}$ — непустое подмножество $\mathbf{3}$, и любое непустое $Y \subseteq \mathbf{3}$ им является (у $Y$ не больше трех элементов, их можно перечислить значениями в $0, 1, 2$ с повторами). Непустых подмножеств $2^3 - 1 = 7$.
+
+      (б) Класс множества $\{0, 1\}$ — функции, которые принимают оба значения $0$, $1$ и только их, то есть сюръекции $\mathbf{3} \to \{0, 1\}$. Всех функций в $\{0, 1\}$ $2^3 = 8$, из них две постоянные, остается $6$.
+
+      Проверка суммой по классам (утверждение [-@prop:lec24:sum-classes]): три класса одноэлементных множеств значений по $1$ функции, три двухэлементных по $6$, один класс $\{0, 1, 2\}$ из $3! = 6$ биекций: $3 + 18 + 6 = 27 = 3^3$.
+    refs: [def:lec24:kernel, prop:lec24:projection, prop:lec24:sum-classes]
+
+  - id: eq-squares-mod5
+    kind: structures
+    topic: equivalences
+    text: |-
+      На $\Z$ задано отношение $x \mathrel{E} y \iff x^2 \equiv y^2 \pmod 5$. Докажи, что это эквивалентность, и опиши её классы.
+    answer: |-
+      *Идея:* $E$ — ядро функции «остаток $x^2$ при делении на $5$»; квадраты по модулю $5$ дают остатки $0$, $1$, $4$.
+
+      *Ответ:* три класса: числа $\equiv 0$; числа $\equiv \pm 1$; числа $\equiv \pm 2 \pmod 5$.
+    solution: |-
+      Отношение вида «$f(x) = f(y)$» всегда эквивалентность, потому что равенство значений рефлексивно, симметрично и транзитивно; это ядро функции $f$ (определение [-@def:lec24:kernel]). Здесь $f(x)$ — остаток от деления $x^2$ на $5$, и $x^2 \equiv y^2 \pmod 5 \iff f(x) = f(y)$ (лемма [-@lem:lec06:same-rem]).
+
+      Классы — множества чисел с одинаковым значением $f$. Значение $f(x)$ зависит только от остатка $x$ по модулю $5$ (арифметика сравнений, лемма [-@lem:lec06:arith]), поэтому переберем остатки:
+
+      $$0^2 = 0, \quad 1^2 = 1, \quad 2^2 = 4, \quad 3^2 = 9 \equiv 4, \quad 4^2 = 16 \equiv 1 \pmod 5.$$
+
+      Значит, $f$ принимает три значения, и классов три:
+
+      - $\{x \mid x \equiv 0 \pmod 5\}$;
+
+      - $\{x \mid x \equiv 1 \text{ или } x \equiv 4 \pmod 5\}$;
+
+      - $\{x \mid x \equiv 2 \text{ или } x \equiv 3 \pmod 5\}$.
+    refs: [def:lec24:kernel, def:lec24:class, lem:lec06:arith]
+
+  - id: eq-count4
+    kind: structures
+    topic: equivalences
+    text: |-
+      Сколько существует эквивалентностей на четырехэлементном множестве:
+
+      - (а) всего;
+
+      - (б) ровно с двумя классами?
+    answer: |-
+      *Идея:* эквивалентности взаимно однозначно соответствуют разбиениям; всего их $B_4$, а разбиения на две части — это выбор одной части без учета порядка.
+
+      *Ответ:*
+
+      - (а) $B_4 = 15$;
+
+      - (б) $7$.
+    solution: |-
+      Эквивалентность на $A$ однозначно задается разбиением $A$ на классы, и наоборот (теорема [-@thm:lec24:eq-partitions]), поэтому считаем разбиения $\{0, 1, 2, 3\}$.
+
+      (а) По рекуррентной формуле [-@eq:lec24:bell] $B_{n + 1} = \sum_k C_n^k B_k$ при $B_0 = B_1 = 1$, $B_2 = 2$, $B_3 = 5$:
+
+      $$B_4 = C_3^0 B_0 + C_3^1 B_1 + C_3^2 B_2 + C_3^3 B_3 = 1 + 3 + 6 + 5 = 15.$$
+
+      (б) Разбиение на две части задается частью, содержащей элемент $0$: это любое подмножество, содержащее $0$, кроме всего множества (вторая часть должна быть непустой). Подмножеств, содержащих $0$, $2^3 = 8$, без всего множества — $7$.
+
+      Проверка разбором по размерам частей: $3 + 1$ — четыре способа (выбор одиночки), $2 + 2$ — три способа (пара с $0$). Ошибка «$C_4^2 = 6$ для $2 + 2$» считает каждое разбиение дважды: части не нумерованы.
+    refs: [thm:lec24:eq-partitions, thm:lec24:bell, def:lec24:bell]
+
+  - id: eq-square-product
+    kind: structures
+    topic: equivalences
+    text: |-
+      На $\N_+$ задано отношение: $a \mathrel{R} b$, если $ab$ — квадрат натурального числа. Является ли $R$ эквивалентностью?
+    answer: |-
+      *Идея:* число — квадрат тогда и только тогда, когда все простые входят в него в четных степенях; транзитивность — из $ab \cdot bc = ac \cdot b^2$.
+
+      *Ответ:* да.
+    solution: |-
+      Проверяем три свойства эквивалентности (определение [-@def:lec24:equivalence]). Опора — основная теорема арифметики: $n \ge 1$ — квадрат тогда и только тогда, когда степень $\deg(p, n)$ каждого простого $p$ четна (определение [-@def:lec07:deg]). У квадрата $k^2$ степени равны $2\deg(p, k)$; обратно, если $n = \prod p_i^{2b_i}$, то $n = \bigl(\prod p_i^{b_i}\bigr)^2$. Степень произведения равна сумме степеней (замечание [-@rem:lec07:deg-product]).
+
+      *Рефлексивность:* $a \cdot a = a^2$.
+
+      *Симметричность:* $ab = ba$.
+
+      *Транзитивность.* Пусть $ab$ и $bc$ — квадраты. Тогда $ab \cdot bc = ac \cdot b^2$, и для каждого простого $p$
+
+      $$\deg(p, ac) = \deg(p, ab) + \deg(p, bc) - 2\deg(p, b).$$
+
+      Справа сумма четных чисел, поэтому $\deg(p, ac)$ четна при всех $p$, и $ac$ — квадрат.
+
+      Классы — числа с одинаковым «бесквадратным остатком»: например, класс числа $2$ — это $\{2, 8, 18, 32, \dots\} = \{2k^2 \mid k \in \N_+\}$.
+    refs: [def:lec24:equivalence, thm:lec07:fta, def:lec07:deg, rem:lec07:deg-product]
+
+  # ------------------------------------------------------------------ графы: степени и связность
+  - id: gd-sequence
+    kind: structures
+    topic: graph-degrees
+    text: |-
+      Существует ли граф со степенной последовательностью $(4, 4, 3, 2, 1)$?
+    answer: |-
+      *Идея:* две вершины степени $4$ в графе на пяти вершинах смежны со всеми, и тогда у каждой вершины степень не меньше $2$.
+
+      *Ответ:* не существует.
+    solution: |-
+      Сначала проверяем необходимое условие из леммы о рукопожатиях [-@lem:lec25:handshake]: сумма степеней $4 + 4 + 3 + 2 + 1 = 14$ четна, так что оно не помогает. Ищем другое противоречие.
+
+      В графе на пяти вершинах степень $4$ означает, что вершина смежна со всеми остальными. Пусть $u$, $v$ — две вершины степени $4$. Тогда любая третья вершина $w$ смежна и с $u$, и с $v$, то есть $d(w) \ge 2$.
+
+      Но в последовательности есть вершина степени $1$ — противоречие.
+
+      Тот же прием — в примере [-@ex:lec25:degree-seq]: вершина степени $n - 1$ смежна со всеми, и это ограничивает остальные степени. Четность суммы степеней — только необходимое условие.
+    refs: [lem:lec25:handshake, def:lec25:degree, ex:lec25:degree-seq]
+
+  - id: gd-remove-edges
+    kind: structures
+    topic: graph-degrees
+    text: |-
+      В связном графе $10$ вершин и $20$ ребер. Какое наибольшее число ребер можно удалить так, чтобы граф остался связным?
+    answer: |-
+      *Идея:* в связном графе с $n$ вершинами не меньше $n - 1$ ребер, а удаляя рёбра, лежащие на циклах, можно дойти ровно до $n - 1$.
+
+      *Ответ:* $11$.
+    solution: |-
+      Ответ «наибольшее» требует двух частей: оценки сверху и примера, что оценка достигается.
+
+      *Оценка.* После удалений граф на $10$ вершинах связен, поэтому в нём не меньше $10 - 1 = 9$ ребер (лемма [-@lem:lec25:connected-edges]). Значит, удалить можно не больше $20 - 9 = 11$ ребер.
+
+      *Достижимость.* Будем удалять по одному ребру, лежащему на каком-нибудь цикле; по лемме [-@lem:lec25:edge-removal] граф остается связным. Процесс конечен. Когда он остановится, ни одно ребро не лежит на цикле, то есть удаление любого ребра делает граф несвязным: граф минимально связен. По лемме [-@lem:lec25:min-connected-edges] в нём ровно $9$ ребер, значит, удалено ровно $11$.
+
+      Ответ не зависит от того, как устроен исходный граф: важны только числа вершин и ребер.
+    refs: [lem:lec25:connected-edges, lem:lec25:edge-removal, lem:lec25:min-connected-edges]
+
+  - id: gd-complement
+    kind: structures
+    topic: graph-degrees
+    text: |-
+      Граф $G$ несвязен. Обязательно ли связно его дополнение $\overline{G}$?
+    answer: |-
+      *Идея:* вершины из разных компонент $G$ смежны в $\overline{G}$; вершины из одной компоненты соединяются через вершину из другой.
+
+      *Ответ:* обязательно.
+    solution: |-
+      Нужно доказать, что любые две вершины $u$, $v$ соединены путем в $\overline{G}$ (определение [-@def:lec25:component]). Вспомним, что в $\overline{G}$ смежны ровно те различные вершины, которые не смежны в $G$ (определение [-@def:lec25:complement]), а между разными компонентами $G$ ребер нет.
+
+      *Случай 1: $u$ и $v$ в разных компонентах $G$.* Они не смежны в $G$, значит, смежны в $\overline{G}$.
+
+      *Случай 2: $u$ и $v$ в одной компоненте.* Так как $G$ несвязен, есть вершина $w$ в другой компоненте. По случаю 1 $w$ смежна в $\overline{G}$ и с $u$, и с $v$, и $u\,w\,v$ — путь в $\overline{G}$.
+
+      В обоих случаях $u$ и $v$ соединены, и $\overline{G}$ связен. Обратное неверно: $C_5$ и его дополнение оба связны.
+    refs: [def:lec25:complement, def:lec25:component, lem:lec25:conn-equiv]
+
+  - id: gd-odd-pair
+    kind: structures
+    topic: graph-degrees
+    text: |-
+      В графе ровно две вершины нечетной степени. Докажи, что они лежат в одной компоненте связности.
+    answer: |-
+      *Идея:* в каждой компоненте, как в отдельном графе, число вершин нечетной степени четно, поэтому одна такая вершина в компоненте остаться не может.
+    solution: |-
+      Пусть $u$, $v$ — две вершины нечетной степени, и предположим, что они в разных компонентах. Рассмотрим компоненту $K$, содержащую $u$, как отдельный граф — подграф, порожденный классом $K$ (определение [-@def:lec25:component]).
+
+      Степень вершины $x \in K$ в этом подграфе та же, что в $G$: все соседи $x$ лежат в её компоненте, так как смежные вершины соединены путем длины $1$.
+
+      Значит, в графе $K$ ровно одна вершина нечетной степени — $u$ ($v \notin K$). Это противоречит следствию [-@cor:lec25:odd]: в любом графе число вершин нечетной степени четно.
+
+      Отсюда: если в графе ровно две вершины нечетной степени, между ними есть путь.
+    refs: [cor:lec25:odd, lem:lec25:handshake, def:lec25:component]
+
+  - id: gd-components
+    kind: structures
+    topic: graph-degrees
+    text: |-
+      В графе $20$ вершин и $15$ ребер. Какое наименьшее число компонент связности может у него быть?
+    answer: |-
+      *Идея:* в компоненте из $n_i$ вершин не меньше $n_i - 1$ ребер; суммирование дает $m \ge n - k$.
+
+      *Ответ:* $5$.
+    solution: |-
+      «Наименьшее» — это оценка снизу и пример.
+
+      *Оценка.* Пусть компонент $k$, в $i$-й из них $n_i$ вершин и $m_i$ ребер; $\sum n_i = 20$, $\sum m_i = 15$, так как ребер между компонентами нет. Каждая компонента — связный граф, поэтому $m_i \ge n_i - 1$ (лемма [-@lem:lec25:connected-edges]). Складывая, получаем
+
+      $$15 = \sum m_i \ge \sum (n_i - 1) = 20 - k,$$
+
+      откуда $k \ge 5$.
+
+      *Пример.* Путь $P_{16}$ ($16$ вершин, $15$ ребер) и четыре изолированные вершины: $20$ вершин, $15$ ребер, $5$ компонент.
+
+      В общем виде: у $(n, m)$-графа не меньше $n - m$ компонент связности.
+    refs: [lem:lec25:connected-edges, def:lec25:component, cor:lec25:components-removal]
+
+  # ------------------------------------------------------------------ изоморфизм графов
+  - id: gi-count4
+    kind: structures
+    topic: graph-isomorphism
+    text: |-
+      Сколько существует попарно неизоморфных графов на $4$ вершинах?
+    answer: |-
+      *Идея:* разобрать по числу ребер $m = 0, \dots, 6$ и учесть, что графы с $m$ и $6 - m$ ребрами соответствуют друг другу через дополнение.
+
+      *Ответ:* $11$.
+    solution: |-
+      Число ребер — инвариант изоморфизма (лемма [-@lem:lec25:invariants]), поэтому считаем отдельно для каждого $m$. Изоморфизм сохраняет и смежность, и несмежность, поэтому $G \cong H$ тогда и только тогда, когда $\overline G \cong \overline H$ (определение [-@def:lec25:iso]). Дополнение меняет $m$ на $6 - m$ (утверждение [-@prop:lec25:complement-size]) и обратимо ($\overline{\overline G} = G$), так что неизоморфных графов с $m$ и с $6 - m$ ребрами поровну, и достаточно $m \le 3$.
+
+      Обозначения (рис. [-@fig:lec25:standard]): $O_n$ — граф без ребер, $P_n$ — путь на $n$ вершинах, $K_n$ — полный граф, $\sqcup$ — объединение без общих вершин.
+
+      - $m = 0$: $O_4$ — один граф.
+
+      - $m = 1$: одно ребро — один граф.
+
+      - $m = 2$: рёбра с общей вершиной ($P_3 \sqcup K_1$) или без ($P_2 \sqcup P_2$) — два графа; степенные последовательности $(2, 1, 1, 0)$ и $(1, 1, 1, 1)$ различны.
+
+      - $m = 3$: сумма степеней $6$. Если есть вершина степени $3$, она смежна со всеми — это «звезда» $(3, 1, 1, 1)$. Иначе степени не больше $2$: последовательность $(2, 2, 2, 0)$ дает треугольник с изолированной вершиной, а $(2, 2, 1, 1)$ — путь $P_4$ (две вершины степени $2$ смежны, иначе обе были бы смежны с обеими вершинами степени $1$). Три графа.
+
+      - $m = 4, 5, 6$: дополнения к случаям $m = 2, 1, 0$ — два, один и один граф.
+
+      Итого $1 + 1 + 2 + 3 + 2 + 1 + 1 = 11$.
+    refs: [lem:lec25:invariants, prop:lec25:complement-size, def:lec25:iso]
+
+  - id: gi-selfcompl6
+    kind: structures
+    topic: graph-isomorphism
+    text: |-
+      Граф называется самодополнительным, если он изоморфен своему дополнению. Существует ли самодополнительный граф:
+
+      - (а) на $6$ вершинах;
+
+      - (б) на $4$ вершинах?
+    answer: |-
+      *Идея:* у самодополнительного $(n, m)$-графа $m = C_n^2 - m$, то есть $C_n^2$ четно.
+
+      *Ответ:*
+
+      - (а) не существует: $C_6^2 = 15$ нечетно;
+
+      - (б) существует: $P_4$.
+    solution: |-
+      Изоморфные графы имеют одинаковый размер (лемма [-@lem:lec25:invariants]), а у дополнения $(n, m)$-графа $C_n^2 - m$ ребер (утверждение [-@prop:lec25:complement-size]). Значит, у самодополнительного графа $m = C_n^2 - m$, и $C_n^2 = 2m$ четно.
+
+      (а) $C_6^2 = 15$ нечетно, поэтому самодополнительного графа на $6$ вершинах нет.
+
+      (б) $C_4^2 = 6$, нужен граф с тремя ребрами. Возьмем путь $P_4$: вершины $1, 2, 3, 4$, рёбра $12$, $23$, $34$. Его дополнение — рёбра $13$, $14$, $24$, то есть путь $3\,1\,4\,2$. Изоморфизм $P_4 \to \overline{P_4}$: $1 \mapsto 3$, $2 \mapsto 1$, $3 \mapsto 4$, $4 \mapsto 2$; рёбра $12, 23, 34$ переходят в $31, 14, 42$ — ровно рёбра дополнения.
+
+      Четность $C_n^2$ — только необходимое условие; при $n = 5$ пример дает $C_5$.
+    refs: [prop:lec25:complement-size, lem:lec25:invariants, prob:lec25:self-complementary]
+
+  - id: gi-chords
+    kind: structures
+    topic: graph-isomorphism
+    text: |-
+      Графы $G$ и $H$ построены на вершинах $0, 1, \dots, 5$ из цикла $C_6$ с ребрами $01, 12, 23, 34, 45, 50$: в $G$ добавлено ребро $03$, в $H$ — ребро $02$. Изоморфны ли $G$ и $H$?
+    answer: |-
+      *Идея:* степенные последовательности одинаковы, но в $H$ есть треугольник $0\,1\,2$, а в $G$ треугольников нет.
+
+      *Ответ:* не изоморфны.
+    solution: |-
+      Сначала сравниваем простые инварианты (лемма [-@lem:lec25:invariants]): у обоих графов $6$ вершин, $7$ ребер и степенная последовательность $(3, 3, 2, 2, 2, 2)$. Они не различают графы, поэтому ищем другое свойство, сохраняемое изоморфизмом (замечание [-@rem:lec25:same-degrees]).
+
+      *Треугольники.* Изоморфизм сохраняет смежность в обе стороны (определение [-@def:lec25:iso]), поэтому три попарно смежные вершины переходят в три попарно смежные. Значит, если в $H$ есть треугольник, а в $G$ нет, графы не изоморфны.
+
+      В $H$ вершины $0$, $1$, $2$ попарно смежны: рёбра $01$, $12$, $02$.
+
+      В $G$ треугольника нет. Рёбра цикла $C_6$ сами треугольников не дают; треугольник должен содержать хорду $03$ и вершину, смежную и с $0$, и с $3$. Соседи $0$ — это $1, 5, 3$, соседи $3$ — это $2, 4, 0$; общих нет.
+    refs: [lem:lec25:invariants, def:lec25:iso, rem:lec25:same-degrees]
+
+  - id: gi-prism
+    kind: structures
+    topic: graph-isomorphism
+    text: |-
+      Треугольная призма — граф на вершинах $a_1, a_2, a_3, b_1, b_2, b_3$ с ребрами двух треугольников $a_1 a_2 a_3$, $b_1 b_2 b_3$ и ребрами $a_1 b_1$, $a_2 b_2$, $a_3 b_3$. Изоморфна ли призма дополнению цикла $C_6$?
+    answer: |-
+      *Идея:* в дополнении $C_6$ на вершинах $0, \dots, 5$ есть треугольники $0\,2\,4$ и $1\,3\,5$ и рёбра $03$, $14$, $25$.
+
+      *Ответ:* изоморфна: $0 \mapsto a_1$, $2 \mapsto a_2$, $4 \mapsto a_3$, $3 \mapsto b_1$, $5 \mapsto b_2$, $1 \mapsto b_3$.
+    solution: |-
+      Для доказательства изоморфизма нужно выписать дополнение явно и предъявить биекцию, переводящую рёбра в рёбра.
+
+      *Дополнение.* В $C_6$ на вершинах $0, \dots, 5$ смежны $i$ и $i \pm 1 \pmod 6$. В $\overline{C_6}$ смежны остальные пары (определение [-@def:lec25:complement]): $i$ и $i \pm 2$, а также $i$ и $i + 3$. Получаем рёбра $02, 24, 40$; $13, 35, 51$; $03, 14, 25$ — всего $9 = C_6^2 - 6$ (утверждение [-@prop:lec25:complement-size]).
+
+      *Изоморфизм.* Положим $\varphi(0) = a_1$, $\varphi(2) = a_2$, $\varphi(4) = a_3$, $\varphi(3) = b_1$, $\varphi(5) = b_2$, $\varphi(1) = b_3$. Рёбра переходят так:
+
+      - треугольник $0\,2\,4$ — в треугольник $a_1 a_2 a_3$;
+
+      - треугольник $3\,5\,1$ — в треугольник $b_1 b_2 b_3$;
+
+      - рёбра $03$, $25$, $41$ — в $a_1 b_1$, $a_2 b_2$, $a_3 b_3$.
+
+      Все девять ребер $\overline{C_6}$ перешли в девять ребер призмы, и ребер у графов поровну, поэтому несмежные вершины переходят в несмежные: $\varphi$ — изоморфизм (определение [-@def:lec25:iso]).
+    refs: [def:lec25:complement, def:lec25:iso, prop:lec25:complement-size]
+
+  - id: gi-labeled-c5
+    kind: structures
+    topic: graph-isomorphism
+    text: |-
+      Сколько существует графов на множестве вершин $\{1, 2, 3, 4, 5\}$, изоморфных циклу $C_5$?
+    answer: |-
+      *Идея:* такой граф — это циклический порядок обхода пяти вершин; запись начинаем с вершины $1$ и учитываем два направления обхода.
+
+      *Ответ:* $12$.
+    solution: |-
+      Граф, изоморфный $C_5$, на этих вершинах задается обходом цикла $1\,v_2\,v_3\,v_4\,v_5\,1$, где $v_2, \dots, v_5$ — перестановка чисел $2, 3, 4, 5$: так перечисляются его рёбра. Начинать запись с вершины $1$ можно всегда, поэтому каждый такой граф получается из некоторой перестановки.
+
+      Перестановок $4! = 24$ (лемма [-@lem:lec21:perm-count]). Один и тот же граф получается ровно из двух записей: обход в одну сторону и в другую ($1\,v_2\,v_3\,v_4\,v_5$ и $1\,v_5\,v_4\,v_3\,v_2$ дают одни и те же рёбра). Других совпадений нет: по графу соседи вершины $1$ — это $v_2$ и $v_5$, и, выбрав одного из них как $v_2$, обход восстанавливается однозначно. Все классы — по два элемента, поэтому графов $24 / 2 = 12$ (утверждение [-@prop:lec24:sum-classes]).
+
+      Для сравнения: всего графов на этих вершинах с пятью ребрами $C_{10}^5 = 252$ — изоморфных $C_5$ среди них малая часть.
+    refs: [def:lec25:iso, lem:lec21:perm-count, prop:lec24:sum-classes]

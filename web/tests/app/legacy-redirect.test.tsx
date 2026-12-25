@@ -21,7 +21,9 @@ const openOld = (entry: string) => {
       ],
     },
     legal: { documents: [], groups: [] },
-    preps: {},
+    preps: {
+      algebra: [{ cheatsheets: [], id: "exam1", pdf: false, title: "Подготовка к экзамену 1" }],
+    },
     programs: ["algebra"],
   });
   const router = createMemoryRouter(
@@ -37,6 +39,7 @@ const openOld = (entry: string) => {
         path: ":course/program",
       },
       { element: <p>ПУД алгебры</p>, path: "programs/algebra" },
+      { element: <p>страница подготовки</p>, path: "algebra/exam1" },
     ],
     { initialEntries: [entry] },
   );
@@ -50,6 +53,11 @@ const openOld = (entry: string) => {
 describe("LegacyPdfRedirect", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it("opens the prep page itself when it has no PDF any more", async () => {
+    openOld("/pdf/algebra_exam1.pdf");
+    expect(await screen.findByText("страница подготовки")).toBeInTheDocument();
   });
 
   it("sends an old lecture PDF link to the file of the lecture with the same number", async () => {

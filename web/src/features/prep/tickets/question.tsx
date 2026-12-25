@@ -43,6 +43,7 @@ const Spoilers = ({
         <TicketAnswer
           answer={question.answer}
           course={course}
+          note={question.note}
           prepId={prepId}
           refs={hasSolution ? [] : question.refs}
           withProofs={proofs}
@@ -68,11 +69,15 @@ export const TicketQuestion = ({ onSwap, topicTitle, ...rest }: Props) => {
     <li className="grid grid-cols-[2rem_minmax(0,1fr)] gap-x-1 border-t border-rule py-4 first:border-t-0">
       <span className="pt-px text-body font-bold text-muted tabular-nums">{number}.</span>
       <div>
-        <div className="[&_.prose-notes>p:first-child]:mt-0 [&_.prose-notes>p:last-child]:mb-0">
+        <div
+          className="[&_.prose-notes>p:first-child]:mt-0 [&_.prose-notes>p:last-child]:mb-0"
+          key={question.id}
+        >
           <FragmentView course={course} docId={prepId} html={question.text} lecture={undefined} />
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-          <Spoilers {...rest} />
+          {/* Another question starts with its answers closed. */}
+          <Spoilers key={`${question.id}-spoilers`} {...rest} />
           {onSwap !== undefined && (
             <button
               aria-label={`Другая похожая задача вместо вопроса ${number}`}

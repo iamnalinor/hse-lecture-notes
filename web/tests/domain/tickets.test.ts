@@ -5,10 +5,10 @@ import type { TicketBank, TicketQuestion } from "#web/domain/schemas.ts";
 import {
   bankTopics,
   drawTicket,
+  nextSimilar,
   questionNumbers,
   refsWithProof,
   sampleTicket,
-  similarQuestions,
   swapQuestion,
 } from "#web/domain/tickets.ts";
 
@@ -16,6 +16,7 @@ const question = (id: string, kind: string, topic: string): TicketQuestion => ({
   answer: "",
   id,
   kind,
+  note: "",
   refs: [],
   solution: "",
   text: `<p>${id}</p>`,
@@ -296,14 +297,14 @@ describe("ready variants", () => {
   it("swaps a question for another one of its kind and topic", () => {
     const parts = sampleTicket(BANK, sample);
     const p1 = question("p1", "proof", "a");
-    expect(similarQuestions(BANK, parts, p1).map(({ id }) => id)).toStrictEqual(["p2"]);
-    const swapped = swapQuestion(BANK, parts, { question: p1, random: seeded(1) });
+    expect(nextSimilar(BANK, parts, p1)?.id).toBe("p2");
+    const swapped = swapQuestion(BANK, parts, p1);
     expect(swapped.flatMap((part) => part.questions.map(({ id }) => id))).toStrictEqual([
       "d1",
       "d2",
       "p2",
     ]);
     // d1 is alone in its kind and topic
-    expect(swapQuestion(BANK, parts, { question: question("d1", "definition", "a") })).toBe(parts);
+    expect(swapQuestion(BANK, parts, question("d1", "definition", "a"))).toBe(parts);
   });
 });

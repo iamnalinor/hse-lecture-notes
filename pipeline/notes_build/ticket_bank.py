@@ -17,9 +17,9 @@ from schemas.check import load_yaml, validate
 
 BANK_SUFFIX = "-bank.yaml"
 GENERATOR_SECTION = "generator"
-TEXT_KEYS = {"about", "text", "answer", "solution", "title"}
+TEXT_KEYS = {"about", "text", "answer", "note", "solution", "title"}
 # Question fields rendered as Markdown snippets.
-SNIPPET_FIELDS = ("text", "answer", "solution")
+SNIPPET_FIELDS = ("text", "answer", "note", "solution")
 # A reference should fit on a question card, so a whole section is too broad.
 NOT_AN_ANSWER = {"section"}
 MARK_RE = re.compile(r"<!--BANK (\S+)-->")
@@ -83,7 +83,7 @@ def _truncated_by_comment(text: str) -> list[str]:
     """Detect unquoted values that YAML would silently truncate at an inline comment."""
     bad = []
 
-    def walk(node: yaml.Node) -> None:
+    def walk(node: yaml.Node, *, is_text: bool = False) -> None:
         if isinstance(node, yaml.SequenceNode):
             for x in node.value:
                 walk(x)
@@ -91,7 +91,7 @@ def _truncated_by_comment(text: str) -> list[str]:
             for k, v in node.value:
                 if (
                     isinstance(k, yaml.ScalarNode)
-                    and k.value in TEXT_KEYS
+                    and (is_text or k.value in TEXT_KEYS)
                     and isinstance(v, yaml.ScalarNode)
                     and v.style is None
                 ):
@@ -99,7 +99,8 @@ def _truncated_by_comment(text: str) -> list[str]:
                     rest = text[end.index :].split("\n", 1)[0]
                     if rest.lstrip().startswith("#"):
                         bad.append(f"line {end.line + 1}")
-                walk(v)
+                # the values of `topics` are titles under arbitrary keys
+                walk(v, is_text=isinstance(k, yaml.ScalarNode) and k.value == "topics")
 
     walk(yaml.compose(text))
     return bad
@@ -174,7 +175,11 @@ def _check_topic(where: str, topic: str, exam: str, topics: Bank | None, labels:
 
 def _check_samples(bank: Bank) -> list[str]:
     known = {q["id"] for q in bank["questions"]}
-    return [
+    titles = [sample["title"] for sample in bank.get("samples", [])]
+    repeated = [
+        f"sample {title!r} is repeated" for title in sorted({t for t in titles if titles.count(t) > 1})
+    ]
+    return repeated + [
         f"sample {sample['title']!r}: no question {ref}"
         for sample in bank.get("samples", [])
         for ref in sample["questions"]
@@ -196,6 +201,12 @@ def _check_question(
     elif part.get("solutions") and "solution" not in q:
         errors.append(f"{where}: no solution, but kind {q['kind']} has solutions: true")
     errors += _check_topic(where, q["topic"], exam, topics, labels)
+    if "solution" in q:
+        errors += [
+            f"{where}: {ref} is on this page, and refs next to solution link to lectures"
+            for ref in q.get("refs", [])
+            if ref in labels.own
+        ]
     _check_refs(where, q, labels, errors)
     return errors
 
@@ -253,6 +264,11 @@ def snippets_markdown(bank: Bank) -> str:
         for field in SNIPPET_FIELDS
         if isinstance(q.get(field), str)
     ]
+    titles = [
+        *((f"topic-{slug}", title) for slug, title in (bank.get("topics") or {}).items()),
+        *((f"sample-{i}", s["title"]) for i, s in enumerate(bank.get("samples") or [], 1)),
+    ]
+    parts += [f"::: {{#{ident}--title}}\n{title.strip()}\n:::\n" for ident, title in titles]
     return "\n".join(parts)
 
 
@@ -343,6 +359,7 @@ def export(
             "topic": q["topic"],
             "text": rendered.get(f"{q['id']}:text", ""),
             "answer": rendered.get(f"{q['id']}:answer", ""),
+            "note": rendered.get(f"{q['id']}:note", ""),
             "solution": rendered.get(f"{q['id']}:solution", ""),
             "refs": [
                 {"id": r, "doc": exam if r in own_ids else notes[r]["week_id"]} for r in q.get("refs") or []

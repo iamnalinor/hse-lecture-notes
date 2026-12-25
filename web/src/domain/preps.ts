@@ -22,7 +22,7 @@ export const PREP_IDS = [
 
 type DatedPrep = Extract<PrepEntry, { readonly date: string }>;
 
-/** A prep with a day; one without (`undatedPreps`) never names a day anywhere on the site. */
+/** A prep with a day; one without never names a day anywhere on the site. */
 export const isDated = (prep: PrepEntry): prep is DatedPrep => "date" in prep;
 
 const PREP_ID = /^(?:(?<kind>kr|colloq|exam)(?<number>\d+)|quiz_[a-z0-9][a-z0-9_]*)$/u;
@@ -180,13 +180,6 @@ export const upcomingPreps = (preps: readonly PrepEntry[], today: string): reado
     .filter((prep) => isUpcoming(prep, today))
     .toSorted((a, b) => nextDay(a, today).localeCompare(nextDay(b, today)));
 
-/** Preps whose last active day has passed, in the order they happened: kept on the course page for revision. */
-export const pastPreps = (preps: readonly PrepEntry[], today: string): readonly DatedPrep[] =>
-  preps
-    .filter(isDated)
-    .filter((prep) => !isUpcoming(prep, today))
-    .toSorted((a, b) => a.date.localeCompare(b.date));
-
 /**
 All preps of a course in the order of their events, whatever their state: by day, and those without
 a day yet (their event is still ahead) after the dated ones, by id. The course page shows them so,
@@ -204,10 +197,3 @@ export const chronologicalPreps = (preps: readonly PrepEntry[]): readonly PrepEn
     return ka[1] < kb[1] ? -1 : Number(ka[1] > kb[1]);
   });
 };
-
-/**
-Preps of events not announced yet (no `date`): shown on the course page, neutral and without a day,
-so one can start early; never on the home page and never in the accent colour.
-*/
-export const undatedPreps = (preps: readonly PrepEntry[]): readonly PrepEntry[] =>
-  preps.filter((prep) => !isDated(prep));

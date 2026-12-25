@@ -172,7 +172,9 @@ def test_lint_bank_generator_section(demo: Path):
 
 @pytest.mark.skipif(not HAS_TEX, reason="нужен TeX")
 def test_bank_questions_stay_out_of_pdf(demo: Path):
-    make_bank(demo)
+    page = make_bank(demo).with_name("colloq1.md")
+    archived = page.read_text(encoding="utf-8").replace("pdf: false", "archived: true")
+    page.write_text(archived, encoding="utf-8")  # only archived pages with a bank still have a PDF
     res = build(demo, "--only", "prep/algebra/colloq1.md")
     assert res.returncode == 0, res.stderr
     tex = (demo / "build" / "tex" / "algebra" / "colloq1.tex").read_text(encoding="utf-8")
@@ -272,7 +274,8 @@ OWN_TOPICS = (
         "    refs: [def:lec01:matrix]\n",
         "    refs: [def:lec01:matrix]\n    answer: Таблица чисел.\n    solution: По шагам, см. [-@def:lec01:matrix].\n",
     )
-    .replace("    refs: [def:lec02:elem", "    solution: Разбор.\n    refs: [def:lec02:elem")
+    .replace("rem:colloq1:order]\n", "rem:colloq1:order]\n    note: Пример $E$.\n")
+    .replace("refs: [def:lec02:elem, prob:colloq1:square]", "solution: Разбор.\n    refs: [def:lec02:elem]")
 )
 
 
@@ -290,6 +293,7 @@ def test_bank_with_own_topics_and_solutions(demo: Path):
     assert [part["joint"] for part in bank["ticket"]] == [False, True]
     solutions = {q["id"]: q["solution"] for q in bank["questions"]}
     assert solutions["assoc"] == ""
+    assert 'class="math inline"' in next(q["note"] for q in bank["questions"] if q["id"] == "assoc")
     assert 'data-ref="def:lec01:matrix"' in solutions["matrix"]
 
 
@@ -300,6 +304,15 @@ def test_bank_with_own_topics_and_solutions(demo: Path):
         ("questions: [assoc, matrix, elem]", "questions: [assoc, nope]", "no question nope"),
         ("    solution: Разбор.\n", "", "solution"),
         ("    answer: Таблица чисел.\n", "", "answer"),
+        ("Умножение $AB$", "Умножение # матриц", "YAML treats the rest of the line as a comment"),
+        ("Умножение $AB$", "Умножение $AB", "topic-product: title"),
+        ("    refs: [def:lec01:matrix]\n", "    refs: [prob:colloq1:square]\n", "link to lectures"),
+        (
+            "samples:\n",
+            "samples:\n  - title: Пример билета\n    questions: [matrix]\n",
+            "'Пример билета' is repeated",
+        ),
+        ("    solution: Разбор.\n", "    solution: Разбор.\n    note: Пример.\n", "note"),
     ],
 )
 def test_lint_bank_with_own_topics_catches(demo: Path, old: str, new: str, expected: str):

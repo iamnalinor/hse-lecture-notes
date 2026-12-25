@@ -96,9 +96,14 @@
           "items": { "type": "string" }
         },
         "answer": { "description": "Next to solution: the idea and the result.", "$ref": "#/$defs/text" },
+        "note": {
+          "description": "Shown after the refs blocks: an example or a common mistake for the statement above it.",
+          "$ref": "#/$defs/text"
+        },
         "solution": { "description": "Full walkthrough, opened separately from the answer.", "$ref": "#/$defs/text" }
       },
-      "dependentRequired": { "solution": ["answer"] },
+      "dependentRequired": { "solution": ["answer"], "note": ["refs"] },
+      "not": { "description": "With solution, refs are links, not blocks.", "required": ["note", "solution"] },
       "if": { "not": { "required": ["answer"] } },
       "then": {
         "description": "Without answer, refs give the answer.",

@@ -18,6 +18,7 @@ const BANK: TicketBank = {
       solution: "",
       id: "laplace",
       kind: "proof",
+      note: "",
       refs: [
         { doc: LECTURE, id: "thm:lec04:laplace" },
         { doc: "colloq1", id: "rem:colloq1:proof-laplace" },
@@ -30,6 +31,7 @@ const BANK: TicketBank = {
       solution: "",
       id: "transpose",
       kind: "definition",
+      note: "",
       refs: [{ doc: LECTURE, id: "thm:lec04:laplace" }],
       text: "<p>Что такое транспонирование?</p>",
       topic: "matrix",
@@ -66,7 +68,8 @@ const EXAM_BANK: TicketBank = {
       answer: "<p>Ответ про Виета.</p>",
       id: "vieta",
       kind: "definition",
-      refs: [],
+      note: "<p>Пример: сумма корней.</p>",
+      refs: [{ doc: LECTURE, id: "thm:lec04:laplace" }],
       solution: "",
       text: "<p>Формулы Виета</p>",
       topic: "poly",
@@ -75,6 +78,7 @@ const EXAM_BANK: TicketBank = {
       answer: "<p>Ответ про моноид.</p>",
       id: "monoid",
       kind: "definition",
+      note: "",
       refs: [],
       solution: "",
       text: "<p>Моноид</p>",
@@ -84,6 +88,7 @@ const EXAM_BANK: TicketBank = {
       answer: "<p>Идея: столбцы.</p>",
       id: "slau-2025",
       kind: "slau",
+      note: "",
       refs: [{ doc: LECTURE, id: "thm:lec04:laplace" }],
       solution: "<p>Подробный разбор столбцов.</p>",
       text: "<p>Система 2024/25</p>",
@@ -93,6 +98,7 @@ const EXAM_BANK: TicketBank = {
       answer: "<p>Идея: строки.</p>",
       id: "slau-2024",
       kind: "slau",
+      note: "",
       refs: [],
       solution: "<p>Подробный разбор строк.</p>",
       text: "<p>Система 2023/24</p>",
@@ -356,6 +362,15 @@ describe("TicketGenerator with ready variants", () => {
     );
   });
 
+  it("shows the statement from the lecture before the note to it", async () => {
+    viewExam();
+    const vieta = await question(/Формулы Виета/u);
+    await userEvent.click(within(vieta).getByRole("button", { name: /^Ответ/u }));
+    const note = await within(vieta).findByText("Пример: сумма корней.");
+    const statement = within(vieta).getByText(/Определитель равен сумме/u);
+    expect(statement.compareDocumentPosition(note)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it("offers no walkthrough and no section link where there is none", async () => {
     viewExam();
     const vieta = await question(/Формулы Виета/u);
@@ -368,7 +383,16 @@ describe("TicketGenerator with ready variants", () => {
     const vieta = await question(/Формулы Виета/u);
     await userEvent.click(within(vieta).getByRole("button", { name: /^Ответ/u }));
     const slau = await question(/Система 2024/u);
-    await userEvent.click(within(slau).getByRole("button", { name: /похож/u }));
+    const swap = within(slau).getByRole("button", { name: /похож/u });
+    await userEvent.click(swap);
+    expect(swap).toHaveFocus();
+    // a real paper with another problem is not that paper any more
+    expect(screen.getByRole("heading", { name: "Экзамен 2024/25, с заменами" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Экзамен 2024/25" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(screen.getByText("Вопрос 2 заменен")).toBeInTheDocument();
     expect(await question(/Система 2023/u)).toBeInTheDocument();
     expect(screen.queryByText(/Система 2024/u)).toBeNull();
     expect(screen.getByText("Ответ про Виета.")).toBeVisible();

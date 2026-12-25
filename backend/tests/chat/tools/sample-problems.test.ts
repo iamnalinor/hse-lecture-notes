@@ -1,9 +1,11 @@
 import { expect, test } from "bun:test";
 
+import policy from "../../../policy.json";
 import { AgentToolRunner } from "../../../src/chat/tools/runner";
 import {
   type Bank,
   bankHtmlToTex,
+  BANKS,
   parseSampleArgs,
   runSampleProblems,
   sampleFromBank,
@@ -59,19 +61,42 @@ test("a variant takes the ticket's count of each kind", () => {
   expect(problemsOf(out).map((p) => p.kind)).toEqual(["limits", "rules", "rules"]);
 });
 
-test("gives the walkthrough next to the short answer, when the bank has one", () => {
-  const [first] = bank.questions;
-  const withSolution: Bank = {
-    ...bank,
-    questions: [
-      { ...defined(first), solution: '<p>План: <span class="math inline">x=1</span></p>' },
-      { id: "l2", kind: "limits", topic: "lim", text: "<p>Второй</p>", solution: "" },
-    ],
+const long = (id: string) => ({
+  id,
+  kind: "rules",
+  text: `<p>${id}</p>`,
+  answer: "<p>0</p>",
+  solution: `<p>${"Шаг. ".repeat(500)}</p>`,
+});
+
+test("keeps a whole variant within the output limit and gives walkthroughs by id", async () => {
+  const exam: Bank = {
+    ticket: [{ kind: "rules", title: "Производные", count: 8 }],
+    questions: Array.from({ length: 8 }, (_, index) => long(`q${String(index)}`)),
   };
-  const out = sampleFromBank(withSolution, args({ kind: "limits", count: 2 }), () => 0);
-  const byId = new Map(problemsOf(out).map((problem) => [problem.id, problem]));
-  expect(byId.get("l1")).toMatchObject({ answer: "0", solution: "План: $x=1$" });
-  expect(byId.get("l2")).not.toHaveProperty("solution");
+  const fetcher = answering(() => Response.json(exam)) as unknown as typeof fetch;
+  const call = { course: "calculus", prep_id: "kr2" };
+  const variant = await runSampleProblems({ ...call, mode: "variant" }, fetcher);
+  expect(variant.output.length).toBeLessThan(policy.maxToolOutputChars);
+  expect((JSON.parse(variant.output) as Sample).problems).toHaveLength(8);
+  expect(variant.output).toContain('"has_solution":true');
+
+  const byId = await runSampleProblems({ ...call, ids: ["q2", "q5", "q6", "q7"] }, fetcher);
+  expect(byId.output.length).toBeLessThan(policy.maxToolOutputChars);
+  expect(
+    (JSON.parse(byId.output) as { problems: { id: string }[] }).problems.map((p) => p.id),
+  ).toEqual(["q2", "q5", "q6"]);
+  expect(byId.output).toContain("Шаг. Шаг.");
+  expect(sampleFromBank(exam, args({ ids: ["nope"] }))).toHaveProperty("error");
+});
+
+test("lists exactly the banks of the repository", async () => {
+  const root = new URL("../../../../content/prep/", import.meta.url).pathname;
+  const files = await Array.fromAsync(new Bun.Glob("*/*-bank.yaml").scan({ cwd: root }));
+  const listed = Object.entries(BANKS).flatMap(([course, ids]) =>
+    ids.map((id) => `${course}/${id}-bank.yaml`),
+  );
+  expect(new Set(files)).toEqual(new Set(listed));
 });
 
 test("filters by kind and topic, skips given ids, caps count", () => {

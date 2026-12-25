@@ -127,26 +127,30 @@ export const sampleTicket = (bank: TicketBank, sample: TicketSample): readonly T
     );
 };
 
-/** Questions of the same kind and topic that are not in the ticket yet. */
-export const similarQuestions = (
+/**
+What «Другая похожая» puts in place of a question: the next one of the same kind and topic in the order of
+the bank, from the start after the last, so repeated clicks go through all of them. Those on screen are skipped.
+*/
+export const nextSimilar = (
   bank: TicketBank,
   parts: readonly TicketPart[],
   question: TicketQuestion,
-): readonly TicketQuestion[] => {
+): TicketQuestion | undefined => {
   const shown = new Set(parts.flatMap((part) => part.questions.map((entry) => entry.id)));
-  return bank.questions.filter(
+  const start = bank.questions.findIndex((entry) => entry.id === question.id) + 1;
+  return [...bank.questions.slice(start), ...bank.questions.slice(0, start)].find(
     (entry) =>
       entry.kind === question.kind && entry.topic === question.topic && !shown.has(entry.id),
   );
 };
 
-/** The ticket with one question swapped for a random similar one; the same ticket when there is none. */
+/** The ticket with one question swapped for the next similar one; the same ticket when there is none. */
 export const swapQuestion = (
   bank: TicketBank,
   parts: readonly TicketPart[],
-  { question, random = Math.random }: { question: TicketQuestion; random?: Random },
+  question: TicketQuestion,
 ): readonly TicketPart[] => {
-  const next = pick(similarQuestions(bank, parts, question), random);
+  const next = nextSimilar(bank, parts, question);
   return next === undefined
     ? parts
     : parts.map((part) => ({

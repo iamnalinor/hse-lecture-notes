@@ -11,14 +11,12 @@ import {
   isListed,
   isPrepId,
   isUpcoming,
-  pastPreps,
   PREP_IDS,
   prepDescription,
   prepGoal,
   prepName,
   prepTopicName,
   prepWhen,
-  undatedPreps,
   upcomingPreps,
 } from "#web/domain/preps.ts";
 
@@ -305,8 +303,6 @@ describe("test preparation pages", () => {
     expect(isUpcoming(undated, "2026-11-20")).toBe(false);
     expect(isHighlighted(undated, "2026-11-20")).toBe(false);
     expect(upcomingPreps(preps, "2026-10-01").map((prep) => prep.id)).toStrictEqual(["kr1"]);
-    expect(pastPreps(preps, "2026-11-20").map((prep) => prep.id)).toStrictEqual(["kr1"]);
-    expect(undatedPreps(preps).map((prep) => prep.id)).toStrictEqual(["kr2"]);
     expect(isDated(undated)).toBe(false);
   });
 });

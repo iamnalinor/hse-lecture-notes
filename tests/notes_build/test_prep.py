@@ -130,6 +130,7 @@ def test_prep_without_date(demo: Path):
         ("# О коллоквиуме", "# Про коллоквиум", "the first section is"),
         ("## 1. Умножение матриц", "## Вопросы для самопроверки", "practiced by the ticket generator"),
         ("# Материалы", "# Ссылки", "no section `# Материалы`"),
+        ("pdf: false\n", "", "needs `pdf: false`"),
     ],
 )
 def test_generator_scheme(demo: Path, old: str, new: str, expected: str):
@@ -148,7 +149,7 @@ def test_page_needs_a_bank_with_ready_variants(demo: Path):
     bank.write_text(text[: text.index("samples:")] + text[text.index("ticket:") :], encoding="utf-8")
     assert "has no `samples`" in lint(demo).stdout
     bank.unlink()
-    assert "no question bank colloq1-bank.yaml" in lint(demo).stdout
+    assert "without bank colloq1-bank.yaml" in lint(demo).stdout
 
 
 def test_archived_page_keeps_its_old_scheme(demo: Path):
@@ -220,8 +221,11 @@ def test_prep_unknown_name(demo: Path, name: str):
 
 
 @pytest.mark.skipif(not HAS_TEX, reason="нужен TeX")
-def test_colloq_pdf(demo: Path):
-    make_colloq(demo)
+def test_archived_colloq_pdf(demo: Path):
+    page = make_colloq(demo)
+    page.write_text(
+        page.read_text(encoding="utf-8").replace("pdf: false", "archived: true"), encoding="utf-8"
+    )
     res = build(demo, "--no-html", "--only", "prep/algebra/colloq1.md")
     assert res.returncode == 0, res.stderr
     assert (demo / "build" / "pdf" / "algebra" / "colloq1.pdf").stat().st_size > 1_000
@@ -327,9 +331,7 @@ def test_prep_ids_match_site():
 def test_exam_without_pdf_next_to_an_archived_test(demo: Path):
     page = make_colloq(demo, "exam1")
     page.write_text(
-        page.read_text(encoding="utf-8")
-        .replace("# О коллоквиуме", "# Об экзамене")
-        .replace("course: algebra\n", "course: algebra\npdf: false\n"),
+        page.read_text(encoding="utf-8").replace("# О коллоквиуме", "# Об экзамене"),
         encoding="utf-8",
     )
     res = lint(demo)

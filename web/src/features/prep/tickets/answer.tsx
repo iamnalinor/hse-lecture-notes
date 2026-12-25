@@ -16,6 +16,8 @@ type Props = {
   /** Own short answer (HTML), empty when the blocks say it all. */
   readonly answer: string;
   readonly course: string;
+  /** Comment to the blocks (HTML), empty when there is none. */
+  readonly note: string;
   /** The page the generator is on: its own blocks are linked by anchor. */
   readonly prepId: string;
   readonly refs: readonly TicketRef[];
@@ -23,9 +25,9 @@ type Props = {
   readonly withProofs: boolean;
 };
 
-/** Render referenced blocks inline after the answer and link to their sources below.
+/** Render the answer, the referenced blocks and the note to them, and link to their sources below.
 Omit a lecture proof when the prep page provides its own outline in `refsWithProof`. */
-export const TicketAnswer = ({ answer, course, prepId, refs, withProofs }: Props) => {
+export const TicketAnswer = ({ answer, course, note, prepId, refs, withProofs }: Props) => {
   const labels = useLabelIndex()[course];
   const proved = refsWithProof(refs, prepId);
   const parts = useQueries({
@@ -57,6 +59,9 @@ export const TicketAnswer = ({ answer, course, prepId, refs, withProofs }: Props
           variant="notes"
         />
       ))}
+      {note !== "" && (
+        <FragmentView course={course} docId={prepId} html={note} lecture={undefined} />
+      )}
       {found.length < refs.length && (
         <p className="text-body text-muted">Часть ответа не удалось загрузить.</p>
       )}

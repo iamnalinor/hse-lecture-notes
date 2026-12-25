@@ -9,9 +9,9 @@ import { plural } from "#web/domain/text.ts";
 import {
   bankTopics,
   drawTicket,
+  nextSimilar,
   questionNumbers,
   sampleTicket,
-  similarQuestions,
   swapQuestion,
   type TicketPart,
 } from "#web/domain/tickets.ts";
@@ -26,16 +26,20 @@ type Props = { readonly course: string; readonly prepId: string };
 /**
 The ticket on screen. `serial` counts what the reader opened and remounts the questions, so every new
 ticket starts with answers closed; 0 is the sample shown on load, which must not scroll the page.
-`generated` numbers the drawn tickets.
+`generated` numbers the drawn tickets. `sample` is the ready variant on screen while it is untouched:
+with a question swapped it is not that real paper any more, and neither its title nor its button may say so.
 */
 type Shown = {
+  /** Read out for screen readers; empty for the sample shown on load. */
+  readonly announcement: string;
   readonly generated: number;
   readonly parts: readonly TicketPart[];
+  readonly sample: TicketSample | undefined;
   readonly serial: number;
   readonly title: string;
 };
 
-const announce = ({ parts, title }: Shown): string => {
+const announce = ({ parts, title }: Pick<Shown, "parts" | "title">): string => {
   const count = parts.flatMap((part) => part.questions).length;
   return `${title}: ${String(count)} ${plural(count, ["вопрос", "вопроса", "вопросов"])}`;
 };
@@ -44,7 +48,14 @@ const firstSample = (bank: TicketBank): Shown | undefined => {
   const sample = bank.samples[0];
   return sample === undefined
     ? undefined
-    : { generated: 0, parts: sampleTicket(bank, sample), serial: 0, title: sample.title };
+    : {
+        announcement: "",
+        generated: 0,
+        parts: sampleTicket(bank, sample),
+        sample,
+        serial: 0,
+        title: sample.title,
+      };
 };
 
 /** The bank's own caption (`about`): what a generated set holds; then how many questions there are. */
@@ -77,7 +88,7 @@ const Ticket = ({
   shown,
 }: Props & {
   readonly bank: TicketBank;
-  readonly onSwap: (question: Question) => void;
+  readonly onSwap: (question: Question, number: string) => void;
   readonly shown: Shown;
 }) => {
   const headingRef = useRevealOnDraw(shown.serial);
@@ -99,14 +110,15 @@ const Ticket = ({
             {part.questions.map((question, offset) => (
               <TicketQuestion
                 course={course}
-                key={`${String(shown.serial)}-${question.id}`}
+                // The place in the ticket, not the question: a swap must keep the focus on its button.
+                key={`${String(shown.serial)}-${String(offset)}`}
                 number={numbers[index]?.[offset] ?? ""}
                 onSwap={
-                  similarQuestions(bank, shown.parts, question).length > 0
-                    ? () => {
-                        onSwap(question);
+                  nextSimilar(bank, shown.parts, question) === undefined
+                    ? undefined
+                    : () => {
+                        onSwap(question, numbers[index]?.[offset] ?? "");
                       }
-                    : undefined
                 }
                 prepId={prepId}
                 proofs={part.proofs}
@@ -124,16 +136,15 @@ const Ticket = ({
 type SamplesProps = {
   readonly onOpen: (sample: TicketSample) => void;
   readonly samples: readonly TicketSample[];
-  /** Title of the ticket on screen. */
-  readonly title: string | undefined;
+  readonly shown: TicketSample | undefined;
 };
 
 /** Ready variants next to «Сгенерировать»: the one on screen is marked. */
-const Samples = ({ onOpen, samples, title }: SamplesProps) => (
+const Samples = ({ onOpen, samples, shown }: SamplesProps) => (
   <div aria-label="Готовые варианты" className="mt-4 flex flex-wrap gap-2" role="group">
     {samples.map((sample) => (
       <button
-        aria-pressed={sample.title === title}
+        aria-pressed={sample === shown}
         className={`${BUTTON_SECONDARY} aria-pressed:border-ink/40 aria-pressed:bg-wash`}
         key={sample.title}
         onClick={() => {
@@ -175,36 +186,45 @@ const useTicket = (bank: TicketBank, prepId: string) => {
   const initial = useMemo(() => firstSample(bank), [bank]);
   const shown = opened ?? initial;
   const { generated, serial } = shown ?? { generated: 0, serial: 0 };
-  const show = (next: Pick<Shown, "parts" | "title"> & { generated?: number }): void => {
-    setOpened({ generated, serial: serial + 1, ...next });
+  const show = (
+    next: Pick<Shown, "parts" | "sample" | "title"> & { readonly generated?: number },
+  ): void => {
+    setOpened({ announcement: announce(next), generated, serial: serial + 1, ...next });
   };
   return {
-    /** Read out for screen readers; the sample shown on load is not announced. */
-    announcement: opened === undefined ? "" : announce(opened),
     draw: (topics: ReadonlySet<string>): void => {
       const number = generated + 1;
       const noun = hasVariants(prepId) ? "Вариант" : "Билет";
       show({
         generated: number,
         parts: drawTicket(bank, { topics }),
+        sample: undefined,
         title: `${noun} ${String(number)}`,
       });
     },
     openSample: (sample: TicketSample): void => {
-      show({ parts: sampleTicket(bank, sample), title: sample.title });
+      show({ parts: sampleTicket(bank, sample), sample, title: sample.title });
     },
     shown,
     /** Keeps `serial`: the other questions stay open as they are. */
-    swap: (question: Question): void => {
-      if (shown !== undefined) {
-        setOpened({ ...shown, parts: swapQuestion(bank, shown.parts, { question }) });
+    swap: (question: Question, number: string): void => {
+      if (shown === undefined) {
+        return;
       }
+      const { sample, title } = shown;
+      setOpened({
+        ...shown,
+        announcement: `Вопрос ${number} заменен`,
+        parts: swapQuestion(bank, shown.parts, question),
+        sample: undefined,
+        title: sample === undefined ? title : `${title}, с заменами`,
+      });
     },
   };
 };
 
 const LoadedGenerator = ({ bank, course, prepId }: Props & { readonly bank: TicketBank }) => {
-  const { announcement, draw, openSample, shown, swap } = useTicket(bank, prepId);
+  const { draw, openSample, shown, swap } = useTicket(bank, prepId);
   const topics = useMemo(() => bankTopics(bank), [bank]);
   const [chosen, choose] = useChosenTopics(course, prepId, topics);
   const isEmpty = chosen.size === 0;
@@ -220,7 +240,7 @@ const LoadedGenerator = ({ bank, course, prepId }: Props & { readonly bank: Tick
         />
       </div>
       {bank.samples.length > 1 && (
-        <Samples onOpen={openSample} samples={bank.samples} title={shown?.title} />
+        <Samples onOpen={openSample} samples={bank.samples} shown={shown?.sample} />
       )}
       {topics.length > 1 && (
         <TopicFilter chosen={chosen} names={bank.topics} onChange={choose} topics={topics} />
@@ -231,7 +251,10 @@ const LoadedGenerator = ({ bank, course, prepId }: Props & { readonly bank: Tick
         </p>
       )}
       <p aria-live="polite" className="sr-only">
-        {announcement}
+        {/* A new node each time: the same words twice in a row are read out twice. */}
+        <span key={shown?.parts.flatMap((part) => part.questions.map(({ id }) => id)).join(" ")}>
+          {shown?.announcement}
+        </span>
       </p>
       {shown !== undefined && (
         <Ticket bank={bank} course={course} onSwap={swap} prepId={prepId} shown={shown} />

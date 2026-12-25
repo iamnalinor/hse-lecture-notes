@@ -94,7 +94,7 @@ def make_colloq(demo: Path, name: str = "colloq1") -> Path:
     src = (demo / "prep" / "algebra" / "kr1.md").read_text(encoding="utf-8")
     text = (
         src.replace(":kr1:", f":{name}:")
-        .replace("archived: true\n", "")
+        .replace("archived: true\n", "pdf: false\n")
         .replace("# О контрольной", "# О коллоквиуме")
         .replace("Подготовка к КР-1", "Подготовка к коллоквиуму 1")
         .replace(

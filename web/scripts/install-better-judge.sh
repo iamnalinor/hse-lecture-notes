@@ -35,5 +35,5 @@ cd "$web"
 manifests="$(mktemp -d)"
 cp package.json bun.lock "$manifests"
 trap 'cp "$manifests/package.json" "$manifests/bun.lock" "$web"; rm -rf "$manifests"' EXIT
-bun remove @iamnalinor/better-judge >/dev/null 2>&1 || true
+bun remove @iamnalinor/better-judge >/dev/null || true
 bun add --exact "$archive"
