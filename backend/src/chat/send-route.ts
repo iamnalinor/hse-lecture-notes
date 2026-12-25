@@ -3,6 +3,7 @@ import type { AdmitRunResult } from "../quotas/types";
 import type { ChatStreamFrame, Env, ServicePolicy, Tier } from "../types";
 
 import { classifyError } from "../http/public-error";
+import { LlmConfigError } from "../llm/errors";
 import { createLlmProvider } from "../llm/provider";
 import { logEvent, maskId } from "../logger";
 import { admitRunAtomic } from "../quotas/admit";
@@ -96,20 +97,6 @@ function admissionRefusalResponse(
   });
 }
 
-/**
-Only a question needs a model key, and only the key of its route's connection, so this is checked
-here and not for every request of the Worker.
-*/
-function assertProviderConfigured(env: Env, connection: string | undefined): void {
-  try {
-    createLlmProvider(env, connection);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "The model connection is unavailable";
-    logEvent("error", "configuration_error", { message });
-    throw new MessageValidationError(messageError(503, "configuration_error", message));
-  }
-}
-
 /** Reserves quota and records the question; validation failures and context overflow become responses. */
 async function admitSend(
   env: Env,
@@ -138,8 +125,10 @@ async function admitSend(
         docId: r.docId,
         questionText: r.questionText,
         quote: r.quote,
+        // Only a question needs a model key, and only the key of its route's connection, so this
+        // is checked here and not for every request of the Worker.
         validateConnection: (connection) => {
-          assertProviderConfigured(env, connection);
+          createLlmProvider(env, connection);
         },
       },
       async () => {
@@ -150,6 +139,10 @@ async function admitSend(
   } catch (error) {
     if (error instanceof MessageValidationError) {
       return { response: error.response };
+    }
+    if (error instanceof LlmConfigError) {
+      logEvent("error", "configuration_error", { message: error.message });
+      return { response: messageError(503, "configuration_error", error.message) };
     }
     if (error instanceof ContextSizeError) {
       return {

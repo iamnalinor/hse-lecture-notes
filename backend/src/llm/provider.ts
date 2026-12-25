@@ -3,6 +3,7 @@ import type { Env, LlmProvider } from "../types";
 import { sha256Hex } from "../crypto";
 import { isNonEmpty } from "../text";
 import { AnthropicMessagesProvider } from "./anthropic-provider";
+import { LlmConfigError } from "./errors";
 import { OpenAIResponsesProvider } from "./openai-provider";
 
 type Protocol = "anthropic" | "openai";
@@ -35,7 +36,7 @@ function defaultProtocol(env: Pick<Env, "LLM_PROVIDER">): Protocol {
     return "openai";
   }
   if (!isProtocol(configured)) {
-    throw new Error("LLM_PROVIDER must be openai or anthropic");
+    throw new LlmConfigError("LLM_PROVIDER must be openai or anthropic");
   }
   return configured;
 }
@@ -50,7 +51,7 @@ function readConnection(env: Pick<Env, "LLM_CONNECTIONS">, name: string): Endpoi
     const raw = env.LLM_CONNECTIONS;
     connections = JSON.parse(isNonEmpty(raw) ? raw : "{}") as null | Record<string, unknown>;
   } catch {
-    throw new Error("Invalid LLM connection configuration");
+    throw new LlmConfigError("Invalid LLM connection configuration");
   }
   const connection =
     connections !== null && typeof connections === "object" && Object.hasOwn(connections, name)
@@ -64,7 +65,7 @@ function readConnection(env: Pick<Env, "LLM_CONNECTIONS">, name: string): Endpoi
     !isNonEmpty(baseUrl.trim()) ||
     !isNonEmpty(apiKey.trim())
   ) {
-    throw new Error("Configured LLM connection is unavailable");
+    throw new LlmConfigError("Configured LLM connection is unavailable");
   }
   return { protocol, connection: name, apiKey, baseUrl: baseUrl.trim() };
 }

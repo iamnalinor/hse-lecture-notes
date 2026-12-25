@@ -15,13 +15,17 @@ export type SseSink = {
   truncate(violation: string): void;
 };
 
+function feedData(sink: SseSink, line: string): void {
+  if (line.startsWith("data:")) {
+    sink.process(line.slice(5));
+  }
+}
+
 function feedLine(sink: SseSink, line: string): void {
   if (line.startsWith("event: ")) {
     sink.onEventName?.(line.slice("event: ".length));
   }
-  if (line.startsWith("data:")) {
-    sink.process(line.slice(5));
-  }
+  feedData(sink, line);
 }
 
 const isDone = (sink: SseSink): boolean => sink.terminal || sink.truncated;
@@ -53,13 +57,16 @@ async function nextChunk(
   }
 }
 
-/** The last line may come without a newline. */
+/**
+The last line may come without a newline. Only its data counts: a cut-off `event:` line does not
+show that the model started responding.
+*/
 function feedRest(sink: SseSink, rest: string): void {
   if (isDone(sink)) {
     return;
   }
   for (const line of rest.split(/\r?\n/u)) {
-    feedLine(sink, line);
+    feedData(sink, line);
   }
 }
 

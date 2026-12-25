@@ -2,7 +2,7 @@ import type { FetchLike, LlmRoundRequest } from "../types";
 
 import { settled } from "../promises";
 import { isNonEmpty } from "../text";
-import { LlmUpstreamError, type UpstreamDiagnostics } from "./errors";
+import { LlmConfigError, LlmUpstreamError, type UpstreamDiagnostics } from "./errors";
 
 /*
 The rules every API-key provider shares: the key goes only to an HTTPS endpoint from our own
@@ -19,7 +19,7 @@ function parseUrl(name: string, value: string): URL {
   try {
     return new URL(value);
   } catch {
-    throw new Error(`${name} must be an absolute HTTP(S) URL`);
+    throw new LlmConfigError(`${name} must be an absolute HTTP(S) URL`);
   }
 }
 
@@ -33,11 +33,13 @@ export function apiBaseUrl(name: string, configured: string | undefined, fallbac
   const baseUrl = isNonEmpty(trimmed) ? trimmed : fallback;
   const parsed = parseUrl(name, baseUrl);
   if (!["https:", "http:"].includes(parsed.protocol) || hasExtraParts(parsed, baseUrl)) {
-    throw new Error(`${name} must be an HTTP(S) URL without credentials, query or fragment`);
+    throw new LlmConfigError(
+      `${name} must be an HTTP(S) URL without credentials, query or fragment`,
+    );
   }
   const isLoopback = ["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname);
   if (!isLoopback && parsed.protocol === "http:") {
-    throw new Error(`${name} must use HTTPS except for loopback hosts`);
+    throw new LlmConfigError(`${name} must use HTTPS except for loopback hosts`);
   }
   // eslint-disable-next-line sonarjs/super-linear-regex -- the URL comes from our own configuration
   return parsed.href.replace(/\/+$/, "");

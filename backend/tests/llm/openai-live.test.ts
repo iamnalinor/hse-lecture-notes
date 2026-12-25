@@ -114,10 +114,11 @@ live(
     const { buildMetadataTools, parseTopicArguments, parseSuggestionArguments } = await import(
       "../../src/chat/metadata-tools"
     );
-    const { METADATA_PROMPT } = await import("../../src/chat/system-prompt");
+    const { metadataPrompt } = await import("../../src/chat/system-prompt");
+    const prompt = metadataPrompt();
     const tools = buildMetadataTools();
     const firstReq = request({
-      instructions: `${METADATA_PROMPT}\n\nСейчас вызови только set_topic, без текста.`,
+      instructions: `${prompt}\n\nСейчас вызови только set_topic, без текста.`,
       input: [
         {
           type: "message",
@@ -145,7 +146,7 @@ live(
       },
     ];
     const second = await provider().runRound(
-      request({ instructions: METADATA_PROMPT, input, tools, toolChoice: "auto" }),
+      request({ instructions: prompt, input, tools, toolChoice: "auto" }),
     );
     expect(second.completed).toBe(true);
     expect(second.text.trim().length).toBeGreaterThan(0);
@@ -157,7 +158,7 @@ live(
     }
     const third = await provider().runRound(
       request({
-        instructions: METADATA_PROMPT,
+        instructions: prompt,
         tools,
         toolChoice: "none",
         input: [

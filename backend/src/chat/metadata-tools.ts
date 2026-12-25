@@ -1,13 +1,15 @@
-import type { LlmTool } from "../types";
+import type { LlmTool, ServiceCallOrder } from "../types";
 
 import { defined } from "../defined";
 import { codePoints, isNonEmpty } from "../text";
+import { CALL_ORDER_WORDING } from "./call-order";
 import { shortenThreadTitle } from "./thread-title";
 
 export const MAX_METADATA_ARGUMENTS_CHARS = 4096;
 export const MAX_SUGGESTION_CHARS = 80;
 export const METADATA_TOOL_NAMES = new Set(["set_topic", "suggest_reply"]);
-export function buildMetadataTools(): LlmTool[] {
+export function buildMetadataTools(order: ServiceCallOrder = "beside-answer"): LlmTool[] {
+  const wording = CALL_ORDER_WORDING[order];
   const tool = (name: string, field: string, description: string): LlmTool => ({
     type: "function",
     name,
@@ -26,12 +28,12 @@ export function buildMetadataTools(): LlmTool[] {
     tool(
       "set_topic",
       "title",
-      "Установи короткую тему чата в первом ответе, вместе с другими вызовами или с текстом ответа. Далее вызывай только при существенной смене цели. Тема — 2–4 слова, обычно до 30 символов, как название раздела: «Ранг матрицы», «Признак Коши». Без разметки.",
+      `Установи короткую тему чата в первом ответе, ${wording.topicTool}. Далее вызывай только при существенной смене цели. Тема — 2–4 слова, обычно до 30 символов, как название раздела: «Ранг матрицы», «Признак Коши». Без разметки.`,
     ),
     tool(
       "suggest_reply",
       "suggestion",
-      "Предскажи конкретную следующую реплику студента после этого ответа. Вызов обязателен в каждом ходе, в любом раунде; сохраняется последний вызов. Пиши в манере студента: регистр, длина, разговорность и язык как в его репликах. Одна строка до 80 символов, без разметки.",
+      `Предскажи конкретную следующую реплику студента после этого ответа. Вызов обязателен в каждом ходе, ${wording.suggestionTool}; сохраняется последний вызов. Пиши в манере студента: регистр, длина, разговорность и язык как в его репликах. Одна строка до 80 символов, без разметки.`,
     ),
   ];
 }

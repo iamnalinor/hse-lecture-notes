@@ -4,6 +4,7 @@ import { isNonEmpty } from "../text";
 import { toMessagesBody } from "./anthropic/request";
 import { parseMessagesSseStream } from "./anthropic/stream";
 import { apiBaseUrl, defaultFetch, streamModelRequest } from "./api-request";
+import { LlmConfigError } from "./errors";
 
 type AnthropicEnv = Pick<Env, "ANTHROPIC_API_KEY" | "ANTHROPIC_BASE_URL">;
 
@@ -27,11 +28,12 @@ export class AnthropicMessagesProvider implements LlmProvider {
   private readonly apiKey: string;
   private readonly messagesUrl: string;
   private readonly fetchImpl: FetchLike;
+  readonly serviceCallOrder = "before-answer";
 
   constructor(env: AnthropicEnv, options: { fetchImpl?: FetchLike } = {}) {
     this.apiKey = env.ANTHROPIC_API_KEY?.trim() ?? "";
     if (!isNonEmpty(this.apiKey)) {
-      throw new Error("ANTHROPIC_API_KEY is required when LLM_PROVIDER=anthropic");
+      throw new LlmConfigError("ANTHROPIC_API_KEY is required when LLM_PROVIDER=anthropic");
     }
     const baseUrl = apiBaseUrl(
       "ANTHROPIC_BASE_URL",

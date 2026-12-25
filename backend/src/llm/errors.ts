@@ -18,6 +18,9 @@ export class LlmUpstreamError extends Error {
   }
 }
 
+/** The deployment's model settings cannot serve a request: a missing key, URL or connection. */
+export class LlmConfigError extends Error {}
+
 /** The stream ended before the model started responding, so there is nothing to settle. */
 export class ResponseEofError extends Error {
   constructor() {

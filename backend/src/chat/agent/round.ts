@@ -1,4 +1,4 @@
-import type { LlmRoundRequest, LlmRoundResult } from "../../types";
+import type { LlmRoundRequest, LlmRoundResult, LlmTool } from "../../types";
 import type { RoundContext } from "./state";
 
 import { logEvent } from "../../logger";
@@ -6,7 +6,7 @@ import { computeRoundCostMicros, estimateUncertainRoundCostMicros } from "../../
 import { checkpointRound } from "../../quotas/checkpoint";
 import { isNonEmpty } from "../../text";
 import { METADATA_TOOL_NAMES } from "../metadata-tools";
-import { handleAnswerRoundCalls, TOOL_NAMES, TURN_TOOLS } from "./tool-calls";
+import { handleAnswerRoundCalls, TOOL_NAMES } from "./tool-calls";
 
 /** `continue`: run the next round; `stop`: the turn is over (the reason is in the turn state). */
 export type RoundOutcome = "continue" | "stop";
@@ -18,8 +18,11 @@ the rate at which one key spills over to other machines.
 const CHAT_PROMPT_CACHE_KEY = "hse-chat";
 
 /** Every round offers the whole tool list: the request prefix stays the same, so it stays cached. */
-function toolSelection(isForced: boolean): Pick<LlmRoundRequest, "toolChoice" | "tools"> {
-  return { tools: TURN_TOOLS, toolChoice: isForced ? "none" : "auto" };
+function toolSelection(
+  tools: LlmTool[],
+  isForced: boolean,
+): Pick<LlmRoundRequest, "toolChoice" | "tools"> {
+  return { tools, toolChoice: isForced ? "none" : "auto" };
 }
 
 /** What to add so that the next round's text starts a new paragraph. */
@@ -64,7 +67,7 @@ async function requestModelRound(
     effort: route.effort,
     instructions: c.instructions,
     input: s.input,
-    ...toolSelection(isForced),
+    ...toolSelection(c.tools, isForced),
     parallelToolCalls: true,
     promptCacheKey: CHAT_PROMPT_CACHE_KEY,
     maxResponseChars: Math.max(0, policy.maxResponseChars - s.text.length),
@@ -138,7 +141,7 @@ function responseError(c: RoundContext, result: LlmRoundResult, isForced: boolea
 /**
 A round that answers: runs its tool calls. The round is the final answer when it has text, no
 document tool calls and the provider is not waiting for the results to go on. A round without any
-calls and without text is an empty answer, unless it only closes a turn that already has its text.
+calls that is not the final answer is an empty one; the text shown before it stays unfinished.
 */
 async function handleAnswerRound(
   c: RoundContext,
@@ -147,12 +150,10 @@ async function handleAnswerRound(
 ): Promise<RoundOutcome> {
   const { s } = c;
   const calls = result.functionCalls;
-  const hasText = Boolean(roundText.trim());
-  const hasExternalCalls = calls.some((call) => TOOL_NAMES.has(call.name));
-  const isAnswer = hasText
-    ? !hasExternalCalls && result.awaitsToolResults !== true
-    : calls.length === 0 && s.answerPending;
-  s.answerPending = !hasExternalCalls && (hasText || s.answerPending);
+  const isAnswer =
+    Boolean(roundText.trim()) &&
+    calls.every((call) => !TOOL_NAMES.has(call.name)) &&
+    result.awaitsToolResults !== true;
   await handleAnswerRoundCalls(c, calls);
   if (isAnswer && !c.signal.aborted) {
     s.finalStatus = "done";

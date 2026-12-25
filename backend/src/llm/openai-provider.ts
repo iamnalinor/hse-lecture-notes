@@ -2,6 +2,7 @@ import type { Env, FetchLike, LlmProvider, LlmRoundRequest, LlmRoundResult } fro
 
 import { isNonEmpty } from "../text";
 import { apiBaseUrl, defaultFetch, streamModelRequest } from "./api-request";
+import { LlmConfigError } from "./errors";
 import { parseResponsesSseStream } from "./responses-stream";
 
 type OpenAIEnv = Pick<Env, "OPENAI_API_KEY" | "OPENAI_BASE_URL">;
@@ -22,7 +23,7 @@ export class OpenAIResponsesProvider implements LlmProvider {
   constructor(env: OpenAIEnv, options: { fetchImpl?: FetchLike } = {}) {
     this.apiKey = env.OPENAI_API_KEY?.trim() ?? "";
     if (!isNonEmpty(this.apiKey)) {
-      throw new Error("OPENAI_API_KEY is required when LLM_PROVIDER=openai");
+      throw new LlmConfigError("OPENAI_API_KEY is required when LLM_PROVIDER=openai");
     }
     const baseUrl = apiBaseUrl("OPENAI_BASE_URL", env.OPENAI_BASE_URL, "https://api.openai.com/v1");
     this.responsesUrl = `${baseUrl}/responses`;

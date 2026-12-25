@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 
+import { ResponseEofError } from "../../src/llm/errors";
 import { parseResponsesSseStream } from "../../src/llm/responses-stream";
+import { rejection } from "../support/async";
 
 const msg = (text: string) => ({
   type: "message",
@@ -137,4 +139,22 @@ test("oversized optional suggestion does not invalidate the answer, streamed or 
     expect(result.protocolViolations).toEqual([]);
     expect(seen).toBe("Ответ");
   }
+});
+
+const streamOf = (raw: string): ReadableStream<Uint8Array> =>
+  new ReadableStream({
+    start(c) {
+      c.enqueue(new TextEncoder().encode(raw));
+      c.close();
+    },
+  });
+const ignore = () => {
+  // The answer text is not under test.
+};
+
+test("an event name cut off without a newline does not count as a started response", async () => {
+  const cut = parseResponsesSseStream(streamOf("event: response.created"), 100, ignore);
+  expect(await rejection(cut)).toBeInstanceOf(ResponseEofError);
+  const whole = await parseResponsesSseStream(streamOf("event: response.created\n"), 100, ignore);
+  expect(whole.completed).toBe(false);
 });

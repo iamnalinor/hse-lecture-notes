@@ -458,6 +458,27 @@ describe("chat with the captcha allowance", () => {
     expect(accepted.status).toBe(200);
   });
 
+  test.each([
+    ["a connection without a key", '{"claude":{"baseUrl":"https://a.example"}}'],
+    ["an unknown connection", "{}"],
+    ["broken connection JSON", "{"],
+  ])("%s is a configuration error that admits nothing", async (_name, connections) => {
+    const fx = fixture();
+    fx.env.LLM_CONNECTIONS = connections;
+    fx.shim.sqlite.run(
+      "UPDATE service_config SET value_json = json_set(value_json, '$.buckets.low.connection', 'claude', '$.buckets.high.connection', 'claude') WHERE key = 'policy'",
+    );
+    const response = await send(fx, frameOf(await issue(fx)));
+    expect(response.status).toBe(503);
+    expect(await errorOf(response)).toMatchObject({ code: "configuration_error" });
+    for (const table of ["usage_runs", "chat_messages"]) {
+      expect(fx.shim.sqlite.query(`SELECT COUNT(*) AS n FROM ${table}`).get()).toEqual({ n: 0 });
+    }
+    expect(
+      fx.shim.sqlite.query("SELECT global_reserved_micros AS n FROM budget_reserves").get(),
+    ).toEqual({ n: 0 });
+  });
+
   test("rate-limits the next question at admission even after a fresh allowance", async () => {
     const fx = fixture();
     fx.shim.sqlite.run(

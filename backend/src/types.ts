@@ -286,7 +286,12 @@ export type LlmRoundResult = {
   usage: null | RoundTokenUsage;
 };
 
+/** When a provider wants the service calls of a turn: beside the answer's text or before it. */
+export type ServiceCallOrder = "before-answer" | "beside-answer";
+
 export type LlmProvider = {
+  /** `beside-answer` when unset. */
+  readonly serviceCallOrder?: ServiceCallOrder;
   runRound(req: LlmRoundRequest): Promise<LlmRoundResult>;
 };
 
