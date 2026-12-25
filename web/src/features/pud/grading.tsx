@@ -107,7 +107,7 @@ const Fact = ({ children, label }: { readonly children: ReactNode; readonly labe
 
 const Facts = ({ page, stage }: { readonly page: PudPage; readonly stage: PudStage }) => {
   return (
-    <dl className="grid gap-x-10 gap-y-4 sm:grid-cols-2 lg:col-start-1 lg:row-start-2">
+    <dl className="grid gap-x-10 gap-y-4 sm:grid-cols-2 lg:col-start-1 lg:row-start-3">
       <Fact label="Округление">
         {stage.rounding}
         {stage.rounding_by_default && (
@@ -143,8 +143,11 @@ export const Grading = ({ page }: { readonly page: PudPage }) => {
     return null;
   }
   return (
-    <section aria-labelledby="grading" className="mt-14 scroll-mt-6">
-      <div className="mb-5 flex flex-wrap items-center gap-x-5 gap-y-3">
+    <section
+      aria-labelledby="grading"
+      className="mt-14 grid scroll-mt-6 gap-x-14 gap-y-6 lg:grid-cols-2 lg:grid-rows-[auto_auto_1fr]"
+    >
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
         <h2 className="text-title2 font-bold tracking-tight text-ink" id="grading">
           Оценка
         </h2>
@@ -164,13 +167,11 @@ export const Grading = ({ page }: { readonly page: PudPage }) => {
           </div>
         )}
       </div>
-      <div className="grid gap-x-14 gap-y-6 lg:grid-cols-2 lg:grid-rows-[auto_1fr]">
-        <Formula formula={formula} key={stageKey(stage)} />
-        <div className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-          <Works rows={gradeRows(stage, isExamTaken)} />
-        </div>
-        <Facts page={page} stage={stage} />
+      <Formula formula={formula} key={stageKey(stage)} />
+      <div className="min-w-0 lg:col-start-2 lg:row-span-3 lg:row-start-1">
+        <Works rows={gradeRows(stage, isExamTaken)} />
       </div>
+      <Facts page={page} stage={stage} />
     </section>
   );
 };
