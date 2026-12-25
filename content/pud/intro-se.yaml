@@ -15,6 +15,7 @@ teachers:
 
 grading:
   - modules: [1, 2]
+    wrap: false
     elements:
       - { name: ДЗ-1, weight: 0.4, when: { modules: [1, 1] } }
       - { name: ДЗ-2, weight: 0.2, when: { modules: [2, 2] } }

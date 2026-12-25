@@ -17,12 +17,13 @@ teachers:
 
 grading:
   - modules: [1, 2]
+    wrap: true
     elements:
       - { name: Учеба без стресса, custom: true, weight: 0.1, when: { modules: [1, 2] }, note: онлайн-курс }
       - { name: ДЗ-1, weight: 0.15, when: { modules: [1, 2] }, note: анкетирование }
       - { name: ДЗ-2, weight: 0.15, when: { modules: [1, 2] }, note: цитирование }
       - { name: ДЗ-3, weight: 0.25, when: { modules: [1, 2] }, note: «Экстра. Треки» }
-      - { name: Итоговый тест, custom: true, weight: 0.35, when: { before_session: 2 } }
+      - { name: Итоговый тест, custom: true, weight: 0.35, when: { end_of: 2 } }
 
 rules:
   - title: Учеба без стресса

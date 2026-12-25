@@ -20,24 +20,27 @@ teachers:
 
 grading:
   - modules: [1, 2]
+    wrap: false
     rounding: arithmetic
     optional_exam: { weight: 0.7, when: { date: 2026-12-29, time: "14:40" }, skip_from: 4, skip_rounded: true }
     elements:
       - { name: КР-1, weight: 0.35, when: { date: 2026-10-24 } }
-      - { name: КР-2, weight: 0.35, when: { before_session: 2 } }
+      - { name: КР-2, weight: 0.35, when: { end_of: 2 } }
       - { name: ДЗ, weight: 0.3, when: { modules: [1, 2] } }
   - modules: [3, 4]
+    wrap: false
     rounding: arithmetic
     optional_exam: { weight: 0.7, when: { session: 4 }, skip_from: 4, skip_rounded: true }
     elements:
       - { name: КР-3, weight: 0.35, when: { end_of: 3 } }
-      - { name: КР-4, weight: 0.35, when: { before_session: 4 } }
+      - { name: КР-4, weight: 0.35, when: { end_of: 4 } }
       - { name: ДЗ, weight: 0.3, when: { modules: [3, 4] } }
 final: last
 
 rules:
   - title: Контрольные работы и экзамен
     items:
+      - Экзамен можно не сдавать, если накопленная оценка (НК) после округления не ниже 4.
       - Письменные. КР-2 и КР-4 пишут в последние 10 дней перед сессией.
       - "Каждая задача оценивается от 0 до 1 балла, дробно. Оценка — 10 · (сумма баллов) / (число задач), без округления."
   - title: Домашние задания

@@ -16,6 +16,7 @@ teachers:
 
 grading:
   - modules: [1, 3]
+    wrap: false
     elements:
       - { name: Семинары, weight: 0.5, when: { modules: [3, 3] }, note: посещаемость и активность }
       - { name: Проект, weight: 0.5, when: { session: 3 } }

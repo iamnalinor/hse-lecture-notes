@@ -15,6 +15,7 @@ teachers:
 
 grading:
   - modules: [1, 3]
+    wrap: true
     elements:
       - name: ЛР
         weight: 0.2

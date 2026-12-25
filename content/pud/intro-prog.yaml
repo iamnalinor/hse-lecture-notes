@@ -22,6 +22,7 @@ teachers:
 
 grading:
   - modules: [1, 1]
+    wrap: false
     rounding: arithmetic
     optional_exam: { weight: 1, when: { session: 1 }, skip_from: 4 }
     elements:

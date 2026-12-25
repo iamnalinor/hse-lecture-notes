@@ -21,6 +21,7 @@ teachers:
   - { name: Михайлец Екатерина Викторовна, url: "https://www.hse.ru/org/persons/229698931" }
 grading:
   - modules: [1, 2]
+    wrap: false
     elements:
       - { name: КР-1, weight: 0.27, when: { modules: [1, 1] } }
       - name: ИДЗ
@@ -60,7 +61,7 @@ def test_a_name_off_the_standard_list_is_marked():
     assert errors_of(text.replace("name: Контрольная", "name: Контрольная, custom: true")) == []
     errors = errors_of(MINIMAL.replace("name: КР-1", "name: КР-1, custom: true"))
     assert any("drop custom" in e for e in errors), errors
-    assert errors_of(MINIMAL.replace("name: КР-1", "name: Семинары (М1)")) == []
+    assert errors_of(MINIMAL.replace("name: КР-1", "name: Семинары (модуль 1)")) == []
 
 
 def test_blocking_threshold_defaults_to_35_percent():
@@ -91,6 +92,7 @@ def test_weights_above_one_are_allowed():
         (("when: { session: 2 }, ", ""), "'Экзамен' needs when"),
         ((", when: { deadline: 2026-12-25 }", ""), "'ИДЗ' needs when"),
         (("  - modules: [1, 2]", "  - modules: [1, 2]\n    rounding: up"), "rounding"),
+        (("    wrap: false\n", ""), "wrap"),
         (("status: обязательный", "status: сам"), "status"),
         (("title: Алгебра", 'title: НИС "Алгебра"'), "without quotes"),
         (("credits: 8", "credits: 8\ncolor: red"), "'color' was unexpected"),

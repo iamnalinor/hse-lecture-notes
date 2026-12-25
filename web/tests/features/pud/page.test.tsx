@@ -21,12 +21,14 @@ const PAGE = PudPageSchema.parse({
       modules: [1, 2],
       optional_exam: { skip_from: 4, weight: 0.7, when: { session: 2 } },
       rounding: "arithmetic",
+      wrap: false,
     },
     {
       elements: [
         { blocking: true, name: "Экзамен", threshold: 0.35, weight: 1, when: { session: 4 } },
       ],
       modules: [3, 4],
+      wrap: true,
     },
   ],
   id: "algebra",
@@ -77,30 +79,30 @@ const rows = () =>
     .getAllByRole("row")
     .slice(1)
     .map((row) => row.textContent);
-const formulas = () => screen.getAllByRole("math").map((line) => line.getAttribute("aria-label"));
+const formula = () => screen.getByRole("math").getAttribute("aria-label");
 
 describe("syllabus page", () => {
   it("changes the formula and the works with the exam checkbox, off at first", () => {
     renderPage("/programs/algebra/");
-    expect(formulas()).toEqual(["НК = 0,4·КР-1 + 0,6·ДЗ", "Оценка = НК"]);
-    expect(rows()).toEqual(["КР-124\u{A0}октября40\u{A0}%", "ДЗмодули 1–260\u{A0}%"]);
+    expect(formula()).toBe("1 · (0,4 · КР-1 + 0,6 · ДЗ)");
+    expect(rows()).toEqual(["КР-124\u{A0}октября40\u{A0}%", "ДЗв течение семестра60\u{A0}%"]);
 
     fireEvent.click(screen.getByRole("checkbox", { name: "Иду на экзамен" }));
-    expect(formulas()[1]).toBe("Оценка = 0,3·НК + 0,7·Экзамен");
+    expect(formula()).toBe("0,3 · (0,4 · КР-1 + 0,6 · ДЗ) + 0,7 · Экзамен");
     expect(rows()).toEqual([
       "КР-124\u{A0}октября12\u{A0}%",
-      "ДЗмодули 1–218\u{A0}%",
-      "Экзаменсессия модуля 270\u{A0}%",
+      "ДЗв течение семестра18\u{A0}%",
+      "Экзаменнеблокирующийсессия модуля 270\u{A0}%",
     ]);
   });
 
   it("switches semesters and says when the syllabus is silent about rounding", () => {
     renderPage("/programs/algebra/");
-    expect(screen.queryByText(/В ПУДе не указано/u)).toBeNull();
+    expect(screen.queryByRole("link", { name: "По ПОПАТКУС" })).toBeNull();
     fireEvent.click(screen.getByRole("radio", { name: "2 семестр" }));
-    expect(rows()).toEqual(["Экзаменпорог 3,5сессия модуля 4100\u{A0}%"]);
+    expect(rows()).toEqual(["Экзаменблокирующий, порог 3,5сессия модуля 4100\u{A0}%"]);
     expect(screen.queryByRole("checkbox")).toBeNull();
-    expect(screen.getByRole("link", { name: "общее правило ВШЭ" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "По ПОПАТКУС" })).toHaveAttribute(
       "href",
       "/legal/popatkus/#p_14",
     );

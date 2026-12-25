@@ -1,9 +1,8 @@
-import type { Curriculum } from "./curriculum.ts";
 import type { ModuleSpan, PudElement, PudPage, PudStage, PudWhen } from "./pud.ts";
 
-import { addDays, dayMonth as dayMonthText } from "./dates.ts";
+import { dayMonth as dayMonthText } from "./dates.ts";
 
-/** How a stage of a syllabus is graded: its formula, its works with their real weights and dates. */
+/** How a stage of a syllabus is graded: its formula, its works with their real weights and times. */
 
 /** `0.105` → `10,5 %`: one decimal at most, a non-breaking space before the sign. */
 export const formatWeight = (weight: number): string =>
@@ -15,29 +14,18 @@ export const decimal = (value: number): string => String(value).replace(".", ","
 const EPS = 1e-9;
 
 const EXAM = "Экзамен";
-const ACCUMULATED = "НК";
-const GRADE = "Оценка";
-
 /** «1 семестр»: a semester is two modules. */
 export const semesterLabel = ({ modules }: PudStage): string =>
   `${String(Math.ceil(modules[1] / 2))} семестр`;
 
 export const stageKey = ({ modules }: PudStage): string => modules.join("-");
 
-type Spans = Curriculum["moduleSpans"];
-
-/** The stage to open: the one under way today, by the end of its last session; after them all the last. */
-export const currentStage = (
-  stages: readonly PudStage[],
-  spans: Spans | undefined,
-  today: string,
-): number => {
-  const at = stages.findIndex(({ modules }) => {
-    const end = spans?.find((span) => span.module === modules[1])?.to;
-    return end === undefined || today <= end;
-  });
-  return at === -1 ? stages.length - 1 : at;
-};
+/** The stage to open in this module: the last one that has begun, else the first. */
+export const currentStage = (stages: readonly PudStage[], module: number | undefined): number =>
+  Math.max(
+    0,
+    stages.findLastIndex(({ modules }) => module !== undefined && modules[0] <= module),
+  );
 
 /** The day never parts from its month in a narrow column. */
 const dayMonth = (iso: string): string => dayMonthText(iso).replace(" ", "\u{A0}");
@@ -52,102 +40,88 @@ const dateRange = (from: string, to: string): string => {
     : `${dayMonth(from)} – ${dayMonth(to)}`;
 };
 
-const modulesText = ([first, last]: ModuleSpan): string =>
-  first === last ? `модуль ${String(first)}` : `модули ${String(first)}–${String(last)}`;
-
-/** Works «before the session» take place in its last ten days of classes. */
-const BEFORE_SESSION_DAYS = 10;
-
-const spanLabel = (
-  when: Exclude<PudWhen, { date: string } | { dates: unknown } | { deadline: string }>,
-  spans: Spans | undefined,
-): string => {
-  const find = (module: number) => spans?.find((span) => span.module === module);
-  if ("modules" in when) {
-    const [first, last] = [find(when.modules[0]), find(when.modules[1])];
-    return first === undefined || last === undefined
-      ? modulesText(when.modules)
-      : dateRange(first.from, last.study_to);
+/** Two modules of one semester are named by it. */
+const modulesText = ([first, last]: ModuleSpan): string => {
+  if (first === last) {
+    return `модуль ${String(first)}`;
   }
-  if ("session" in when) {
-    const span = find(when.session);
-    return span === undefined
-      ? `сессия модуля ${String(when.session)}`
-      : dateRange(addDays(span.study_to, 1), span.to);
-  }
-  if ("before_session" in when) {
-    const span = find(when.before_session);
-    return span === undefined
-      ? `последние ${String(BEFORE_SESSION_DAYS)} дней перед сессией модуля ${String(when.before_session)}`
-      : dateRange(addDays(span.study_to, 1 - BEFORE_SESSION_DAYS), span.study_to);
-  }
-  const span = find(when.end_of);
-  return span === undefined
-    ? `конец модуля ${String(when.end_of)}`
-    : `конец модуля, до ${dayMonth(span.study_to)}`;
+  return first % 2 === 1 && last === first + 1
+    ? "в течение семестра"
+    : `модули ${String(first)}–${String(last)}`;
 };
 
-/** Modules and sessions become dates of the study plan; without the plan they stay modules. */
-export const whenLabel = (when: PudWhen, spans: Spans | undefined): string => {
+/** Announced dates as they are, the rest by the module: a guessed date would be read as a real one. */
+export const whenLabel = (when: PudWhen): string => {
   if ("date" in when) {
     return when.time === undefined ? dayMonth(when.date) : `${dayMonth(when.date)}, ${when.time}`;
   }
   if ("dates" in when) {
     return dateRange(...when.dates);
   }
-  return "deadline" in when ? `до ${dayMonth(when.deadline)}` : spanLabel(when, spans);
+  if ("deadline" in when) {
+    return `до ${dayMonth(when.deadline)}`;
+  }
+  if ("modules" in when) {
+    return modulesText(when.modules);
+  }
+  return "session" in when
+    ? `сессия модуля ${String(when.session)}`
+    : `конец модуля ${String(when.end_of)}`;
 };
 
-const elementWhen = ({ parts, when }: PudElement, spans: Spans | undefined): string => {
-  const own = when === undefined ? parts.map((part) => part.when) : [when];
-  const labels = own.filter((item) => item !== undefined).map((item) => whenLabel(item, spans));
-  return [...new Set(labels)].join(", ");
-};
-
-/** «среднее двух работ» */
-const COUNTS = ["двух", "трех", "четырех", "пяти", "шести", "семи", "восьми"];
-const elementNote = ({ note, parts }: PudElement): string | undefined => {
-  const count = COUNTS[parts.length - 2];
-  return note ?? (count === undefined ? undefined : `среднее ${count} работ`);
-};
-
-export type GradeRow = {
-  readonly name: string;
+/** Averaged works weigh the same; when all of them have dates, the dates of the whole say nothing new. */
+type RowPart = { readonly name: string; readonly weight: number; readonly when: string };
+export type GradeRow = RowPart & {
+  readonly isExam: boolean;
   readonly note: string | undefined;
+  readonly parts: readonly RowPart[];
   /** The least mark of a blocking work, out of 10. */
   readonly threshold: number | undefined;
-  /** The share in the grade itself. */
-  readonly weight: number;
-  readonly when: string;
 };
+
+/** `3` → `3,0`: a threshold always has one decimal. */
+export const thresholdText = (value: number): string => value.toFixed(1).replace(".", ",");
 
 const thresholdOf = ({ blocking, threshold }: PudElement): number | undefined =>
   blocking && threshold !== undefined ? Math.round(threshold * 100) / 10 : undefined;
 
-/** The works that make the grade; with an optional exam НК is opened up, its works get their share of the grade. */
+/** The works that make the grade, each with its share of the grade itself. */
 export const gradeRows = (
   { elements, optional_exam: exam }: PudStage,
   isExamTaken: boolean,
-  spans: Spans | undefined,
 ): readonly GradeRow[] => {
   const share = exam !== undefined && isExamTaken ? 1 - exam.weight : 1;
-  const rows = elements.map((element) => ({
-    name: element.name,
-    note: elementNote(element),
-    threshold: thresholdOf(element),
-    weight: element.weight * share,
-    when: elementWhen(element, spans),
-  }));
+  const text = (when: PudWhen | undefined): string => (when === undefined ? "" : whenLabel(when));
+  const rows = elements.map((element): GradeRow => {
+    const { name, note, parts } = element;
+    const weight = element.weight * share;
+    const isDatedByParts = parts.length > 0 && parts.every((part) => part.when !== undefined);
+    return {
+      isExam: name.startsWith(EXAM),
+      name,
+      note,
+      parts: parts.map((part) => ({
+        name: part.name,
+        weight: weight / parts.length,
+        when: text(part.when),
+      })),
+      threshold: thresholdOf(element),
+      weight,
+      when: isDatedByParts ? "" : text(element.when),
+    };
+  });
   return [
     ...(share > EPS ? rows : []),
     ...(exam !== undefined && isExamTaken
       ? [
           {
+            isExam: true,
             name: EXAM,
             note: undefined,
+            parts: [],
             threshold: undefined,
             weight: exam.weight,
-            when: whenLabel(exam.when, spans),
+            when: text(exam.when),
           },
         ]
       : []),
@@ -156,65 +130,71 @@ export const gradeRows = (
 
 export type Term = {
   readonly isBlocking: boolean;
-  /** A work, НК, or a fixed grade. */
   readonly name: string;
-  /** Not written when the term is the whole grade. */
-  readonly weight: number | undefined;
+  readonly weight: number;
 };
-export type GradeFormula = { readonly name: string; readonly terms: readonly Term[] };
+export type GradeFormula = {
+  /** What is written before and after the sum of the works: `0,3 · (` and `)`. */
+  readonly around: readonly [string, string];
+  readonly exam: Term | undefined;
+  readonly isWrapped: boolean;
+  readonly works: readonly Term[];
+};
 
-const plain = (name: string, weight?: number): Term => ({ isBlocking: false, name, weight });
+const NOTHING_AROUND = ["", ""] as const;
 
-/** The formulas in the order they are counted: НК first, if the grade needs it. */
-export const gradeFormulas = (
-  { elements, optional_exam: exam }: PudStage,
+/** The works before an optional exam stand in brackets with their share; a fixed grade is given for reaching a mark. */
+const aroundWorks = (
+  exam: NonNullable<PudStage["optional_exam"]>,
   isExamTaken: boolean,
-): readonly GradeFormula[] => {
-  const sum = elements.map(({ blocking, name, weight }) => ({
+): GradeFormula["around"] => {
+  if (isExamTaken) {
+    return [`${decimal(Number((1 - exam.weight).toFixed(6)))} · (`, ")"];
+  }
+  return exam.skip_grade === undefined
+    ? ["1 · (", ")"]
+    : [`${decimal(exam.skip_grade)}, если `, ` ≥ ${decimal(exam.skip_from)}`];
+};
+
+/** The right side of the formula of the grade, in the order of the syllabus. */
+export const gradeFormula = (
+  { elements, optional_exam: exam, wrap }: PudStage,
+  isExamTaken: boolean,
+): GradeFormula => {
+  const works = elements.map(({ blocking, name, weight }) => ({
     isBlocking: blocking,
     name,
     weight,
   }));
-  if (exam === undefined) {
-    return [{ name: GRADE, terms: sum }];
+  const examTerm =
+    exam !== undefined && isExamTaken
+      ? { isBlocking: false, name: EXAM, weight: exam.weight }
+      : undefined;
+  // An exam that replaces the works leaves nothing to put in brackets.
+  if (exam === undefined || exam.weight >= 1 - EPS) {
+    return {
+      around: NOTHING_AROUND,
+      exam: undefined,
+      isWrapped: wrap && examTerm === undefined,
+      works: examTerm === undefined ? works : [examTerm],
+    };
   }
-  if (exam.weight >= 1 - EPS) {
-    return [{ name: GRADE, terms: isExamTaken ? [plain(EXAM)] : sum }];
-  }
-  const skipped = exam.skip_grade === undefined ? ACCUMULATED : String(exam.skip_grade);
-  return [
-    { name: ACCUMULATED, terms: sum },
-    {
-      name: GRADE,
-      terms: isExamTaken
-        ? [plain(ACCUMULATED, Number((1 - exam.weight).toFixed(6))), plain(EXAM, exam.weight)]
-        : [plain(skipped)],
-    },
-  ];
+  return { around: aroundWorks(exam, isExamTaken), exam: examTerm, isWrapped: wrap, works };
 };
 
-/** «Оценка = 0,3·НК + 0,7·Экзамен», for screen readers. */
-export const formulaText = ({ name, terms }: GradeFormula): string =>
-  `${name} = ${terms
-    .map((term) => (term.weight === undefined ? term.name : `${decimal(term.weight)}·${term.name}`))
-    .join(" + ")}`;
+const termText = ({ name, weight }: Term): string => `${decimal(weight)} · ${name}`;
 
-/** Who may skip the exam; `undefined` when nobody may. */
-export const skipCondition = ({ optional_exam: exam }: PudStage): string | undefined => {
-  if (exam === undefined) {
-    return undefined;
-  }
-  const isWhole = exam.weight >= 1 - EPS;
-  const grade = isWhole ? "оценка без него" : ACCUMULATED;
-  const rounded = exam.skip_rounded ? " после округления" : "";
-  const condition = `Экзамен можно не сдавать, если ${grade}${rounded} не ниже ${decimal(exam.skip_from)}.`;
-  return isWhole ? condition : `НК — накопленная оценка. ${condition}`;
-};
+/** «0,3 · (0,5 · КР-1 + 0,5 · ДЗ) + 0,7 · Экзамен», for screen readers. */
+export const formulaText = ({ around, exam, works }: GradeFormula): string =>
+  [
+    `${around[0]}${works.map((term) => termText(term)).join(" + ")}${around[1]}`,
+    ...(exam === undefined ? [] : [termText(exam)]),
+  ].join(" + ");
 
 const ROUNDING = {
   arithmetic: "Арифметическое",
   floor: "Вниз, дробная часть отбрасывается",
-  floor_below_4: "Ниже 4 вниз, от 4 арифметическое",
+  floor_below_4: "Ниже 4,0 вниз, от 4,0 арифметическое",
 };
 
 /** HSE rounds arithmetically when a syllabus does not say how (`/legal/popatkus/#p_14`). */

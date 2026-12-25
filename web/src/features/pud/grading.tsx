@@ -1,54 +1,77 @@
-import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useMemo, useState } from "react";
 import { Link } from "react-router";
 
 import type { PudPage, PudStage } from "#web/domain/pud.ts";
 
-import { curriculumQuery } from "#web/api/queries.ts";
 import { paths } from "#web/domain/paths.ts";
 import {
   courseGrade,
   currentStage,
-  decimal,
   formatWeight,
-  gradeFormulas,
+  gradeFormula,
   type GradeRow,
   gradeRows,
   roundingLabel,
   semesterLabel,
-  skipCondition,
   stageKey,
+  thresholdText,
 } from "#web/domain/pud-grading.ts";
 import { Checkbox } from "#web/shared/ui/checkbox.tsx";
-import { LockIcon } from "#web/shared/ui/icons.tsx";
+import { LockIcon, UnlockIcon } from "#web/shared/ui/icons.tsx";
 import { SegmentedControl } from "#web/shared/ui/segmented-control.tsx";
-import { useToday } from "#web/shared/ui/today.ts";
+import { useModuleNow } from "#web/shared/ui/use-module-now.ts";
 
 import { Formula } from "./formula.tsx";
 
 const HEAD = "py-2 text-left text-footnote font-normal text-muted";
 
-const Row = ({ row }: { readonly row: GradeRow }) => (
-  <tr className="border-b border-rule align-baseline">
-    <th className="py-3 pr-4 text-left font-normal" scope="row">
-      <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-        <span className="text-body font-semibold text-ink">{row.name}</span>
-        {row.threshold !== undefined && (
-          <span className="inline-flex h-5.5 items-center gap-1 rounded-md bg-red/7 pr-2 pl-1.5 text-footnote whitespace-nowrap text-red-deep">
-            <LockIcon size={13} />
-            порог {decimal(row.threshold)}
-          </span>
-        )}
+const TAG = "inline-flex items-center gap-1 rounded-md py-0.5 pr-2 pl-1.5 text-footnote";
+
+/** What a work under the threshold does to the grade: said of blocking works and of every exam. */
+const BlockingTag = ({ row }: { readonly row: GradeRow }) => {
+  if (row.threshold !== undefined) {
+    return (
+      <span className={`${TAG} bg-red/7 text-red-deep`}>
+        <LockIcon size={13} />
+        блокирующий, порог {thresholdText(row.threshold)}
       </span>
-      {row.note !== undefined && (
-        <span className="block text-subhead text-pretty text-muted">{row.note}</span>
-      )}
-    </th>
-    <td className="py-3 pr-4 text-subhead text-pretty text-muted tabular-nums">{row.when}</td>
-    <td className="py-3 text-right text-body font-semibold whitespace-nowrap text-ink tabular-nums">
-      {formatWeight(row.weight)}
-    </td>
-  </tr>
+    );
+  }
+  return row.isExam ? (
+    <span className={`${TAG} bg-ex/10 text-ex-deep`}>
+      <UnlockIcon size={13} />
+      неблокирующий
+    </span>
+  ) : null;
+};
+
+const Row = ({ row }: { readonly row: GradeRow }) => (
+  <tbody className="border-b border-rule">
+    <tr className="align-baseline">
+      <th className="py-3 pr-4 text-left font-normal" scope="row">
+        <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          <span className="text-body font-semibold text-ink">{row.name}</span>
+          <BlockingTag row={row} />
+        </span>
+        {row.note !== undefined && (
+          <span className="block text-subhead text-pretty text-muted">{row.note}</span>
+        )}
+      </th>
+      <td className="py-3 pr-4 text-subhead text-pretty text-muted tabular-nums">{row.when}</td>
+      <td className="py-3 text-right text-body font-semibold whitespace-nowrap text-ink tabular-nums">
+        {formatWeight(row.weight)}
+      </td>
+    </tr>
+    {row.parts.map((part) => (
+      <tr className="align-baseline text-subhead text-muted tabular-nums" key={part.name}>
+        <th className="pr-4 pb-2.5 pl-5 text-left font-normal" scope="row">
+          {part.name}
+        </th>
+        <td className="pr-4 pb-2.5 text-pretty">{part.when}</td>
+        <td className="pb-2.5 text-right whitespace-nowrap">{formatWeight(part.weight)}</td>
+      </tr>
+    ))}
+  </tbody>
 );
 
 const Works = ({ rows }: { readonly rows: readonly GradeRow[] }) => (
@@ -66,11 +89,9 @@ const Works = ({ rows }: { readonly rows: readonly GradeRow[] }) => (
         </th>
       </tr>
     </thead>
-    <tbody>
-      {rows.map((row) => (
-        <Row key={row.name} row={row} />
-      ))}
-    </tbody>
+    {rows.map((row) => (
+      <Row key={row.name} row={row} />
+    ))}
   </table>
 );
 
@@ -89,12 +110,11 @@ const Facts = ({ page, stage }: { readonly page: PudPage; readonly stage: PudSta
         {roundingLabel(stage)}
         {stage.rounding === undefined && (
           <span className="block text-muted">
-            В ПУДе не указано, действует{" "}
             <Link
               className="underline decoration-current/30 underline-offset-3 hover:text-ink"
               to={paths.legalDoc("popatkus", "p_14")}
             >
-              общее правило ВШЭ
+              По ПОПАТКУС
             </Link>
           </span>
         )}
@@ -108,18 +128,16 @@ const Facts = ({ page, stage }: { readonly page: PudPage; readonly stage: PudSta
 export const Grading = ({ page }: { readonly page: PudPage }) => {
   const [picked, setPicked] = useState<number>();
   const [isExamTaken, setIsExamTaken] = useState(false);
-  const spans = useQuery(curriculumQuery).data?.moduleSpans;
-  const today = useToday();
-  const at = picked ?? currentStage(page.grading, spans, today);
+  const now = useModuleNow();
+  const at = picked ?? currentStage(page.grading, now?.span.module);
   const stage = page.grading[at];
-  const formulas = useMemo(
-    () => (stage === undefined ? [] : gradeFormulas(stage, isExamTaken)),
+  const formula = useMemo(
+    () => (stage === undefined ? undefined : gradeFormula(stage, isExamTaken)),
     [stage, isExamTaken],
   );
-  if (stage === undefined) {
+  if (stage === undefined || formula === undefined) {
     return null;
   }
-  const condition = skipCondition(stage);
   return (
     <section aria-labelledby="grading" className="mt-14 scroll-mt-6">
       <div className="mb-5 flex flex-wrap items-center gap-x-5 gap-y-3">
@@ -142,15 +160,8 @@ export const Grading = ({ page }: { readonly page: PudPage }) => {
           </div>
         )}
       </div>
-      <div className="space-y-2" key={stageKey(stage)}>
-        {formulas.map((formula) => (
-          <Formula formula={formula} key={formula.name} />
-        ))}
-      </div>
-      {condition !== undefined && (
-        <p className="mt-2 text-subhead text-pretty text-muted">{condition}</p>
-      )}
-      <Works rows={gradeRows(stage, isExamTaken, spans)} />
+      <Formula formula={formula} key={stageKey(stage)} />
+      <Works rows={gradeRows(stage, isExamTaken)} />
       <Facts page={page} stage={stage} />
     </section>
   );

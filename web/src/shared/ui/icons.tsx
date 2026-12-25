@@ -94,6 +94,13 @@ export const LockIcon = (props: IconProps) => (
   </Svg>
 );
 
+export const UnlockIcon = (props: IconProps) => (
+  <Svg {...props}>
+    <path d="M8 11V7.5a4 4 0 0 1 7.75-1.4" />
+    <rect height="9.5" rx="2" width="13" x="5.5" y="11" />
+  </Svg>
+);
+
 /** «Checked»: a tick. */
 export const CheckIcon = (props: IconProps) => (
   <Svg {...props}>

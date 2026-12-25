@@ -254,11 +254,16 @@
       "additionalProperties": false,
       "required": [
         "modules",
+        "wrap",
         "elements"
       ],
       "properties": {
         "modules": {
           "$ref": "#/$defs/span"
+        },
+        "wrap": {
+          "description": "Every term of the formula on a line of its own: true for a long one. A formula that does not fit the screen wraps anyway.",
+          "type": "boolean"
         },
         "rounding": {
           "description": "To the nearest integer; the fraction dropped; or dropped only below 4. Without it the syllabus does not say, and the general rule (arithmetic) works.",
@@ -295,7 +300,7 @@
       "maxItems": 2
     },
     "when": {
-      "description": "When the work takes place. The site turns modules and sessions into dates by module_spans of the study plan. before_session is the last 10 days before the session of the module, end_of is the end of the classes of the module.",
+      "description": "When the work takes place. A date only when it is announced; otherwise the modules, the end of a module or its session.",
       "oneOf": [
         {
           "type": "object",
@@ -317,18 +322,6 @@
           ],
           "properties": {
             "session": {
-              "$ref": "#/$defs/module"
-            }
-          }
-        },
-        {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "before_session"
-          ],
-          "properties": {
-            "before_session": {
               "$ref": "#/$defs/module"
             }
           }

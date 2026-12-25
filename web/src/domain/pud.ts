@@ -33,14 +33,13 @@ const TextSchema = z.string();
 const OptionalTextSchema = TextSchema.optional();
 
 const DatesSchema = z.tuple([TextSchema, TextSchema]);
-/** When a work takes place; `whenLabel` (pud-grading.ts) turns modules and sessions into dates. */
+/** When a work takes place: a date only when it is announced. */
 const WhenSchema = z.union([
   z.object({ date: TextSchema, time: OptionalTextSchema }),
   z.object({ dates: DatesSchema }),
   z.object({ deadline: z.string() }),
   z.object({ modules: ModulesSchema }),
   z.object({ session: z.number() }),
-  z.object({ before_session: z.number() }),
   z.object({ end_of: z.number() }),
 ]);
 export type PudWhen = z.infer<typeof WhenSchema>;
@@ -69,6 +68,7 @@ const StageSchema = z.object({
   elements: z.array(ElementSchema),
   modules: ModulesSchema,
   optional_exam: OptionalExamSchema.optional(),
+  wrap: z.boolean(),
   rounding: z.enum(["arithmetic", "floor", "floor_below_4"]).optional(),
 });
 export type PudStage = z.infer<typeof StageSchema>;

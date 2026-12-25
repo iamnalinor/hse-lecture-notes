@@ -21,6 +21,7 @@ teachers:
 
 grading:
   - modules: [1, 2]
+    wrap: true
     rounding: arithmetic
     elements:
       - { name: ДЗ, weight: 0.1, when: { modules: [1, 2] } }
@@ -31,6 +32,7 @@ grading:
       - { name: КР-2, weight: 0.2, when: { date: 2026-12-10 }, blocking: true }
       - { name: Активность на семинарах, weight: 0.05, when: { modules: [1, 2] } }
   - modules: [3, 4]
+    wrap: true
     rounding: arithmetic
     elements:
       - { name: ДЗ, weight: 0.1, when: { modules: [3, 4] } }
@@ -38,8 +40,8 @@ grading:
       - { name: Доп. листки, custom: true, weight: 0.1, when: { modules: [3, 4] } }
       - { name: КР-1, weight: 0.1, when: { modules: [3, 4] }, blocking: true }
       - { name: КР-2, weight: 0.15, when: { modules: [3, 4] }, blocking: true }
-      - { name: Коллоквиум, weight: 0.3, when: { session: 4 }, blocking: true }
-      - { name: КР-3, weight: 0.15, when: { session: 4 }, blocking: true }
+      - { name: Коллоквиум, weight: 0.3, when: { modules: [3, 4] }, blocking: true }
+      - { name: КР-3, weight: 0.15, when: { end_of: 4 }, blocking: true }
       - { name: Активность на семинарах, weight: 0.05, when: { modules: [3, 4] } }
 final: mean_up
 

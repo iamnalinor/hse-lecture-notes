@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { moduleNow, ModuleSpanSchema } from "./module-now.ts";
 import { plural } from "./text.ts";
 
 /** The first-year study plan (`program/curriculum-2026-y1.yaml` → `curriculum.json`): contact hours per module. */
@@ -29,18 +30,6 @@ export type Discipline = z.infer<typeof DisciplineSchema>;
 const ExcludedSchema = z
   .object({ credits: z.number(), in_plan_total: z.boolean(), name: z.string() })
   .transform(({ in_plan_total: inPlanTotal, ...rest }) => ({ ...rest, inPlanTotal }));
-
-/**
-`from`…`to`: the module with its session (the current-module highlight); `study_to`: the last teaching day;
-`weeks`: teaching days (`from`…`study_to` without the breaks) / 7, to 0.1 — the module's length for hours per week.
-*/
-const ModuleSpanSchema = z.object({
-  from: z.string(),
-  module: z.number(),
-  study_to: z.string(),
-  to: z.string(),
-  weeks: z.number().positive(),
-});
 
 export const CurriculumSchema = z
   .object({
@@ -121,15 +110,17 @@ export const intensity = (load: number, max: number): number =>
   max <= 0 || load <= 0 ? 0 : MIN_INTENSITY + (1 - MIN_INTENSITY) * Math.min(1, load / max);
 
 /** The module that is under way today, if the repository knows its dates (`module_spans`). */
-export const currentModule = (curriculum: Curriculum, today: string): number | undefined =>
-  curriculum.moduleSpans.find((span) => span.from <= today && today <= span.to)?.module;
+export const currentModule = (curriculum: Curriculum, today: string): number | undefined => {
+  const now = moduleNow(curriculum.moduleSpans, today);
+  return now?.isUnderWay === true ? now.span.module : undefined;
+};
 
 export type ModuleLectures<T> = {
   /** The first day of the module. */
   readonly from: string;
   /** Classes or the session of this module are under way today. */
   readonly isCurrent: boolean;
-  /** The module to read now: the last one that has begun (also through the holidays after it), else the first. */
+  /** The module to read now (`moduleNow`); without lectures in it, the last one before it that has them. */
   readonly isOpen: boolean;
   readonly lectures: readonly T[];
   readonly module: number;
@@ -154,10 +145,12 @@ export const groupByModule = <T extends { readonly date: string }>(
       span,
     }))
     .filter((group) => group.lectures.length > 0);
-  const open = groups.findLast(({ span }) => span.from <= today) ?? groups[0];
+  const now = moduleNow(spans, today);
+  const open =
+    groups.findLast(({ span }) => now !== undefined && span.from <= now.span.from) ?? groups[0];
   return groups.map((group) => ({
     from: group.span.from,
-    isCurrent: group.span.from <= today && today <= group.span.to,
+    isCurrent: now?.isUnderWay === true && group.span === now.span,
     isOpen: group === open,
     lectures: group.lectures,
     module: group.span.module,
@@ -196,10 +189,11 @@ export const todayInModule = (
   curriculum: Curriculum,
   today: string,
 ): undefined | { readonly fraction: number; readonly module: number } => {
-  const span = curriculum.moduleSpans.find((item) => item.from <= today && today <= item.to);
-  if (span === undefined) {
+  const now = moduleNow(curriculum.moduleSpans, today);
+  if (now?.isUnderWay !== true) {
     return undefined;
   }
+  const { span } = now;
   const start = dayNumber(span.from);
   // The middle of today: the mark stands inside its day, not at its edge.
   const fraction = (dayNumber(today) + 0.5 - start) / (dayNumber(span.to) + 1 - start);

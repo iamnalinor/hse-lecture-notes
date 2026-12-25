@@ -17,12 +17,13 @@ teachers:
 
 grading:
   - modules: [3, 4]
+    wrap: false
     rounding: arithmetic
     elements:
       - { name: Онлайн-курс, weight: 0.13, when: { modules: [3, 4] } }
       - { name: КР-1, weight: 0.29, when: { modules: [3, 4] }, note: микроэкономика }
       - { name: Семинары, weight: 0.29, when: { modules: [3, 4] } }
-      - { name: КР-2, weight: 0.29, when: { before_session: 4 }, note: макроэкономика }
+      - { name: КР-2, weight: 0.29, when: { end_of: 4 }, note: макроэкономика }
 
 rules:
   - title: Онлайн-курс

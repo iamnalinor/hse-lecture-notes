@@ -21,9 +21,10 @@ teachers:
 
 grading:
   - modules: [1, 2]
+    wrap: false
     rounding: arithmetic
     elements:
-      - { name: КР-1, weight: 0.27, when: { date: 2026-11-07 } }
+      - { name: КР-1, weight: 0.27, when: { date: 2026-11-07, time: "18:10" } }
       - name: ИДЗ
         weight: 0.12
         parts:
@@ -32,6 +33,7 @@ grading:
       - { name: Семинары, weight: 0.16, when: { modules: [1, 2] } }
       - { name: Экзамен, weight: 0.45, when: { date: 2026-12-25, time: "10:00" } }
   - modules: [3, 4]
+    wrap: true
     rounding: arithmetic
     elements:
       - { name: КР-3, weight: 0.21, when: { modules: [3, 3] } }

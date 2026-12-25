@@ -22,11 +22,12 @@ teachers:
 
 grading:
   - modules: [3, 4]
+    wrap: true
     rounding: arithmetic
     elements:
-      - { name: ДЗ (М3), weight: 0.11, when: { modules: [3, 3] } }
+      - { name: ДЗ (модуль 3), weight: 0.11, when: { modules: [3, 3] } }
       - { name: Коллоквиум, weight: 0.29, when: { end_of: 3 } }
-      - { name: ДЗ (М4), weight: 0.11, when: { modules: [4, 4] } }
+      - { name: ДЗ (модуль 4), weight: 0.11, when: { modules: [4, 4] } }
       - { name: Проект, weight: 0.29, when: { modules: [3, 4] } }
       - { name: Бонусные баллы, custom: true, weight: 0.2, when: { modules: [3, 4] } }
 
