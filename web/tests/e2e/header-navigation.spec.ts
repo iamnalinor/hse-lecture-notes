@@ -108,7 +108,7 @@ test.describe("phone header", () => {
   });
 });
 
-test("a burst of theme activations starts only one desktop transition", async ({ page }) => {
+test("a burst of theme activations counts every click and starts only one desktop transition", async ({ page }) => {
   const errors: Error[] = [];
   page.on("pageerror", (error) => {
     errors.push(error);
@@ -117,7 +117,8 @@ test("a burst of theme activations starts only one desktop transition", async ({
   await mockSiteData(page);
   await page.goto("/");
   await page.getByRole("button", { name: "Темная тема" }).evaluate((button) => {
-    for (let i = 0; i < 12; i++) {
+    // an odd number: the theme ends up changed only when no click is lost
+    for (let i = 0; i < 11; i++) {
       button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     }
   });
