@@ -442,6 +442,22 @@ describe("captcha allowance", () => {
 });
 
 describe("chat with the captcha allowance", () => {
+  test("a question needs the key of its own route only: a named connection is enough", async () => {
+    const fx = fixture();
+    delete fx.env.OPENAI_API_KEY;
+    const issued = await issue(fx);
+    const unconfigured = await send(fx, frameOf(issued));
+    expect(await unconfigured.json()).toMatchObject({ code: "configuration_error" });
+    fx.env.LLM_CONNECTIONS = JSON.stringify({
+      claude: { protocol: "anthropic", baseUrl: "https://a.example", apiKey: "key" },
+    });
+    fx.shim.sqlite.run(
+      "UPDATE service_config SET value_json = json_set(value_json, '$.buckets.low.connection', 'claude') WHERE key = 'policy'",
+    );
+    const accepted = await send(fx, frameOf(issued));
+    expect(accepted.status).toBe(200);
+  });
+
   test("rate-limits the next question at admission even after a fresh allowance", async () => {
     const fx = fixture();
     fx.shim.sqlite.run(

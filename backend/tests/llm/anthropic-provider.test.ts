@@ -5,6 +5,7 @@ import type { LlmInputItem, LlmRoundRequest } from "../../src/types";
 import { AnthropicMessagesProvider } from "../../src/llm/anthropic-provider";
 import { toMessagesBody } from "../../src/llm/anthropic/request";
 import { LlmUpstreamError, ResponseEofError } from "../../src/llm/errors";
+import { block, sse, start, stop, text, toolUse } from "../support/anthropic";
 import { answering, rejection } from "../support/async";
 
 type Raw = Record<string, unknown>;
@@ -20,37 +21,6 @@ const request = (overrides: Partial<LlmRoundRequest> = {}): LlmRoundRequest => (
   onDelta: () => undefined,
   ...overrides,
 });
-
-const sse = (events: Raw[]): string =>
-  events.map((e) => `event: ${e.type as string}\ndata: ${JSON.stringify(e)}\n\n`).join("");
-
-const INPUT_USAGE: Raw = { input_tokens: 10, output_tokens: 1 };
-
-const start = (usage = INPUT_USAGE): Raw => ({
-  type: "message_start",
-  message: { id: "msg_1", usage },
-});
-
-const block = (index: number, content: Raw, ...deltas: Raw[]): Raw[] => [
-  { type: "content_block_start", index, content_block: content },
-  ...deltas.map((delta) => ({ type: "content_block_delta", index, delta })),
-  { type: "content_block_stop", index },
-];
-
-const text = (index: number, value: string): Raw[] =>
-  block(index, { type: "text", text: "" }, { type: "text_delta", text: value });
-
-const toolUse = (index: number, call: { id: string; name: string }, json = ""): Raw[] =>
-  block(
-    index,
-    { type: "tool_use", ...call, input: {} },
-    { type: "input_json_delta", partial_json: json },
-  );
-
-const stop = (reason: string): Raw[] => [
-  { type: "message_delta", delta: { stop_reason: reason }, usage: { output_tokens: 7 } },
-  { type: "message_stop" },
-];
 
 const providerFor = (answer: () => Response) =>
   new AnthropicMessagesProvider(
@@ -136,9 +106,8 @@ describe("Anthropic request", () => {
     ]);
     expect(JSON.stringify(body)).not.toContain("prompt_cache");
     expect(
-      toMessagesBody(request({ tools: [tool], toolChoice: "required", parallelToolCalls: false }))
-        .tool_choice,
-    ).toEqual({ type: "any", disable_parallel_tool_use: true });
+      toMessagesBody(request({ tools: [tool], parallelToolCalls: false })).tool_choice,
+    ).toEqual({ type: "auto", disable_parallel_tool_use: true });
   });
 
   test("groups parallel calls and their results and keeps thinking of the current turn", () => {
@@ -224,6 +193,7 @@ describe("Anthropic stream", () => {
     expect(result).toMatchObject({
       completed: true,
       status: "completed",
+      awaitsToolResults: true,
       text: "Looking.",
       truncated: false,
       responseId: "msg_1",
@@ -241,6 +211,19 @@ describe("Anthropic stream", () => {
       { type: "message", role: "assistant", content: [{ type: "output_text", text: "Looking." }] },
     ]);
   });
+
+  test.each([undefined, {}, { output_tokens: -1 }])(
+    "only the final output count makes usage known (%p)",
+    async (usage) => {
+      const result = await run([
+        start(),
+        ...text(0, "a"),
+        { type: "message_delta", delta: { stop_reason: "end_turn" }, usage },
+        { type: "message_stop" },
+      ]);
+      expect(result).toMatchObject({ completed: true, usage: null });
+    },
+  );
 
   test("reports a refusal without inventing text", async () => {
     const result = await run([start(), ...stop("refusal")]);
@@ -322,5 +305,19 @@ describe("Anthropic failures", () => {
     expect(upstream.code).toBe(code);
     expect(upstream.message).toBe(`Anthropic API HTTP ${status}`);
     expect(upstream.diagnostics?.body).toBe(`${body} ***`);
+  });
+
+  test("masks the key in kept headers and matches their names exactly", async () => {
+    const headers = {
+      "request-id": "req fake-key",
+      "retry-after": "5",
+      "retry-after-echo": "x",
+    };
+    const provider = providerFor(() => new Response("", { status: 500, headers }));
+    const error = await rejection(provider.runRound(request()));
+    expect((error as LlmUpstreamError).diagnostics?.headers).toEqual({
+      "request-id": "req ***",
+      "retry-after": "5",
+    });
   });
 });

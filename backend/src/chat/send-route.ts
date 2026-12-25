@@ -97,6 +97,20 @@ function admissionRefusalResponse(
 }
 
 /** Reserves quota and records the question; validation failures and context overflow become responses. */
+/**
+Only a question needs a model key, and only the key of its route's connection, so this is checked
+here and not for every request of the Worker.
+*/
+function assertProviderConfigured(env: Env, connection: string | undefined): void {
+  try {
+    createLlmProvider(env, connection);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "The model connection is unavailable";
+    logEvent("error", "configuration_error", { message });
+    throw new MessageValidationError(messageError(503, "configuration_error", message));
+  }
+}
+
 async function admitSend(
   env: Env,
   db: TrackedD1,
@@ -125,7 +139,7 @@ async function admitSend(
         questionText: r.questionText,
         quote: r.quote,
         validateConnection: (connection) => {
-          createLlmProvider(env, connection);
+          assertProviderConfigured(env, connection);
         },
       },
       async () => {

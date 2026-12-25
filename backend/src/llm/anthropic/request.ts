@@ -4,10 +4,18 @@ The reverse direction is `stream.ts`.
 */
 import type { LlmInputItem, LlmRoundRequest } from "../../types";
 
+import { METADATA_TOOL_NAMES } from "../../chat/metadata-tools";
 import { isNonEmpty } from "../../text";
 
 /** The largest answer plus thinking of one round; `maxResponseChars` bounds the visible text. */
 const MAX_OUTPUT_TOKENS = 32_000;
+
+/**
+Claude may return text written before a tool call as hidden thinking, so the service calls have to
+come first. Added here: the shared prompt, which OpenAI caches, stays as it is.
+*/
+const SERVICE_CALLS_FIRST =
+  "Порядок служебных вызовов: set_topic и suggest_reply делай до ответа, не рядом с его текстом. Сначала вызов, а после его результата — весь ответ целиком. Ничего из того, что должен увидеть студент, не пиши перед вызовом инструмента.";
 
 type Block = Record<string, unknown>;
 type Message = { role: "assistant" | "user"; content: Block[] };
@@ -93,15 +101,20 @@ export function toMessages(input: readonly LlmInputItem[]): Message[] {
 }
 
 function toToolChoice(req: LlmRoundRequest): Block {
-  const choice = req.toolChoice ?? "auto";
-  if (choice === "none") {
-    return { type: "none" };
-  }
-  const single = req.parallelToolCalls === false && { disable_parallel_tool_use: true };
-  if (typeof choice === "object") {
-    return { type: "tool", name: choice.name, ...single };
-  }
-  return { type: choice === "required" ? "any" : "auto", ...single };
+  const type = req.toolChoice ?? "auto";
+  const isSingle = type === "auto" && req.parallelToolCalls === false;
+  return { type, ...(isSingle && { disable_parallel_tool_use: true }) };
+}
+
+/** The breakpoint sits on the last block: tools and the system prompt are shared by every thread. */
+function systemBlocks(req: LlmRoundRequest): Block[] {
+  const hasServiceTools = req.tools.some((tool) => METADATA_TOOL_NAMES.has(tool.name));
+  const texts = [req.instructions, ...(hasServiceTools ? [SERVICE_CALLS_FIRST] : [])];
+  return texts.map((text, index) => ({
+    type: "text",
+    text,
+    ...(index === texts.length - 1 && { cache_control: { type: "ephemeral" } }),
+  }));
 }
 
 /** The policy's efforts include OpenAI's `none` and `minimal`; the nearest here is `low`. */
@@ -118,7 +131,7 @@ export function toMessagesBody(req: LlmRoundRequest): Block {
     // Two cache breakpoints: the static prefix (tools, then system) shared by every thread, and
     // the end of the conversation, which the next round and the next question read back.
     cache_control: { type: "ephemeral" },
-    system: [{ type: "text", text: req.instructions, cache_control: { type: "ephemeral" } }],
+    system: systemBlocks(req),
     // `strict` is not sent: its schema subset rejects keywords the tools use (`maxLength`).
     ...(req.tools.length > 0 && {
       tools: req.tools.map(({ name, description, parameters }) => ({

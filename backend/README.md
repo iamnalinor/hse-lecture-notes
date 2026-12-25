@@ -87,7 +87,7 @@ Protocol references: [OpenAI Responses API](https://developers.openai.com/api/re
 - Models with adaptive thinking and effort only (Claude 4.6 and later). The efforts `none` and `minimal` are sent as `low`.
 - A route with an Anthropic model needs its own `pricing`: `src/pricing.ts` has no Anthropic tariffs. Cached input and cache writes (5-minute TTL) are reported by the API and accounted like OpenAI's.
 - Thinking blocks are sent back only within the current question, between tool rounds. Earlier turns go without them, so a changed system prompt or a trimmed history cannot invalidate a stored block.
-- `claude-opus-5-6`, `claude-sonnet-5-6` and `claude-sonnet-5-5` return longer text written before a tool call as thinking, which the chat does not show. An answer followed by a `suggest_reply` call may then be lost: check this with the live endpoint before putting one of these models in the policy.
+- `claude-opus-5-6`, `claude-sonnet-5-6` and `claude-sonnet-5-5` return longer text written before a tool call as thinking, which the chat does not show. So the provider asks for the service calls before the answer, and after a response that stopped for tool results the loop asks for the rest even when only `set_topic` or `suggest_reply` was called. Text the model still writes before a call may stay hidden: check this with the live endpoint before putting one of these models in the policy.
 - A refusal is reported as such; the server-side `fallbacks` parameter is not sent, because a fallback model is billed at another tariff.
 
 ## Setup & Deployment

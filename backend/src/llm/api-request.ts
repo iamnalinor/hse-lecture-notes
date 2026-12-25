@@ -13,7 +13,7 @@ billable request is never retried.
 const MAX_DIAGNOSTIC_BODY_CHARS = 1000;
 // Rate-limit and request-id headers say which limit was hit and let the provider trace the request.
 const DIAGNOSTIC_HEADER =
-  /^(?:retry-after|x-ratelimit-|anthropic-ratelimit-|x-request-id$|request-id$)/u;
+  /^(?:retry-after$|x-ratelimit-|anthropic-ratelimit-|x-request-id$|request-id$)/u;
 
 function parseUrl(name: string, value: string): URL {
   try {
@@ -70,7 +70,9 @@ async function readPrefix(body: null | ReadableStream<Uint8Array>, limit: number
 /** Keeps the start of an error response and its limit headers, with the API key masked. */
 async function readDiagnostics(response: Response, apiKey: string): Promise<UpstreamDiagnostics> {
   const headers = Object.fromEntries(
-    [...response.headers].filter(([name]) => DIAGNOSTIC_HEADER.test(name)),
+    [...response.headers]
+      .filter(([name]) => DIAGNOSTIC_HEADER.test(name))
+      .map(([name, value]) => [name, value.replaceAll(apiKey, "***")]),
   );
   // Read past the limit by the key's length so a key cut at the boundary is still masked.
   const raw = await readPrefix(response.body, MAX_DIAGNOSTIC_BODY_CHARS + apiKey.length);

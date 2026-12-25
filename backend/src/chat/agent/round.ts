@@ -136,17 +136,23 @@ function responseError(c: RoundContext, result: LlmRoundResult, isForced: boolea
 }
 
 /**
-A round that answers: runs its tool calls. The round is the final answer when it has text and
-no document tool calls; a round without any calls and without text is an empty answer.
+A round that answers: runs its tool calls. The round is the final answer when it has text, no
+document tool calls and the provider is not waiting for the results to go on. A round without any
+calls and without text is an empty answer, unless it only closes a turn that already has its text.
 */
 async function handleAnswerRound(
   c: RoundContext,
-  calls: LlmRoundResult["functionCalls"],
+  result: LlmRoundResult,
   roundText: string,
 ): Promise<RoundOutcome> {
   const { s } = c;
-  const externalCalls = calls.filter((call) => TOOL_NAMES.has(call.name));
-  const isAnswer = Boolean(roundText.trim()) && externalCalls.length === 0;
+  const calls = result.functionCalls;
+  const hasText = Boolean(roundText.trim());
+  const hasExternalCalls = calls.some((call) => TOOL_NAMES.has(call.name));
+  const isAnswer = hasText
+    ? !hasExternalCalls && result.awaitsToolResults !== true
+    : calls.length === 0 && s.answerPending;
+  s.answerPending = !hasExternalCalls && (hasText || s.answerPending);
   await handleAnswerRoundCalls(c, calls);
   if (isAnswer && !c.signal.aborted) {
     s.finalStatus = "done";
@@ -202,7 +208,7 @@ export async function playRound(c: RoundContext, n: number): Promise<RoundOutcom
   s.input.push(...result.outputItems);
   s.newItems.push(...result.outputItems);
 
-  const outcome = await handleAnswerRound(c, calls, roundText);
+  const outcome = await handleAnswerRound(c, result, roundText);
   if (outcome === "stop" || n === p.policy.maxToolRounds || c.signal.aborted) {
     return "stop";
   }

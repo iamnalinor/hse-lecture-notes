@@ -109,7 +109,7 @@ live(
 );
 
 live(
-  "OpenAI live: forced topic then optional suggestion and encrypted replay",
+  "OpenAI live: topic first, then optional suggestion and encrypted replay",
   async () => {
     const { buildMetadataTools, parseTopicArguments, parseSuggestionArguments } = await import(
       "../../src/chat/metadata-tools"
@@ -117,7 +117,7 @@ live(
     const { METADATA_PROMPT } = await import("../../src/chat/system-prompt");
     const tools = buildMetadataTools();
     const firstReq = request({
-      instructions: METADATA_PROMPT,
+      instructions: `${METADATA_PROMPT}\n\nСейчас вызови только set_topic, без текста.`,
       input: [
         {
           type: "message",
@@ -126,7 +126,7 @@ live(
         },
       ],
       tools,
-      toolChoice: { type: "function", name: "set_topic" },
+      toolChoice: "auto",
       hideText: true,
       parallelToolCalls: true,
     });

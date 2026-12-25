@@ -4,6 +4,7 @@ import type {
   ChatStreamFrame,
   Env,
   LlmInputItem,
+  LlmProvider,
   LlmRoundRequest,
   LlmRoundResult,
   ServicePolicy,
@@ -15,8 +16,11 @@ import { TURN_TOOLS } from "../../src/chat/agent/tool-calls";
 import { AgentToolRunner } from "../../src/chat/tools/runner";
 import { TrackedD1 } from "../../src/db";
 import { defined } from "../../src/defined";
+import { AnthropicMessagesProvider } from "../../src/llm/anthropic-provider";
 import { admitRunAtomic } from "../../src/quotas/admit";
 import { isNonEmpty } from "../../src/text";
+import { block, sse, start, stop, text, toolUse } from "../support/anthropic";
+import { answering } from "../support/async";
 import { SqliteD1Shim } from "../support/d1";
 
 const topic = (title = "Тема") => ({
@@ -71,6 +75,7 @@ async function fixture(
     routes?: NonNullable<ServicePolicy["routes"]>;
     question?: string;
     generationDeadlineMs?: number;
+    provider?: LlmProvider;
   } = {},
 ) {
   const shim = new SqliteD1Shim(),
@@ -106,7 +111,7 @@ async function fixture(
   await executeAgentRun({
     env,
     db,
-    provider: {
+    provider: options.provider ?? {
       async runRound(req) {
         await Promise.resolve();
         requests.push(req);
@@ -443,3 +448,61 @@ test.each([
     expect(finalizedRun(r)).toEqual({ status: "done", reserved_cost_micros: 0 });
   },
 );
+
+const signedThinking = (index: number) =>
+  block(
+    index,
+    { type: "thinking", thinking: "", signature: "" },
+    { type: "signature_delta", signature: `sig${index}` },
+  );
+
+/** A short visible note, hidden progress and the suggestion: the API waits for the tool result. */
+const NOTE_AND_SUGGESTION = [
+  start(),
+  ...signedThinking(0),
+  ...text(1, "Разберем по шагам."),
+  ...signedThinking(2),
+  ...toolUse(3, { id: "toolu_1", name: "suggest_reply" }, '{"suggestion":"А дальше?"}'),
+  ...stop("tool_use"),
+];
+
+/** The loop with the real Anthropic parser; each response of the API is a list of events. */
+async function anthropicFixture(responses: ReturnType<typeof start>[][]) {
+  const bodies: string[] = [];
+  const provider = new AnthropicMessagesProvider(
+    { ANTHROPIC_API_KEY: "fake-key" },
+    {
+      fetchImpl: answering((_url, init) => {
+        bodies.push(init?.body as string);
+        return new Response(sse(responses.shift() ?? []));
+      }),
+    },
+  );
+  const run = await fixture([], 6, true, undefined, undefined, { provider });
+  const usage = run.shim.sqlite
+    .query("SELECT input_tokens, output_tokens, actual_cost_micros FROM usage_runs")
+    .get() as Record<string, number>;
+  return { ...run, bodies, usage };
+}
+
+test("a note before suggest_reply is not the answer: Claude is asked for the rest", async () => {
+  const r = await anthropicFixture([
+    NOTE_AND_SUGGESTION,
+    [start(), ...text(0, "Ответ: 4."), ...stop("end_turn")],
+  ]);
+  expect(r.bodies).toHaveLength(2);
+  expect(r.bodies[1]).toContain('"signature":"sig2"');
+  expect(r.bodies[1]).toContain('"tool_use_id":"toolu_1"');
+  expect(r.message).toMatchObject({
+    status: "done",
+    content_tex: "Разберем по шагам.\n\nОтвет: 4.",
+    suggestion: "А дальше?",
+  });
+  expect(r.usage).toMatchObject({ input_tokens: 20, output_tokens: 14 });
+  expect(r.usage.actual_cost_micros).toBeGreaterThan(0);
+});
+
+test("an empty closing response leaves the text written before the service call as the answer", async () => {
+  const r = await anthropicFixture([NOTE_AND_SUGGESTION, [start(), ...stop("end_turn")]]);
+  expect(r.message).toMatchObject({ status: "done", content_tex: "Разберем по шагам." });
+});

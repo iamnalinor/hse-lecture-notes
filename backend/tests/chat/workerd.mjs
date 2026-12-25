@@ -210,6 +210,17 @@ try {
   options.bindings.TELEGRAM_CLIENT_ID = "local-client";
   await mf.setOptions(convertV4MiniflareOptions(options));
   assert.equal((await request("/v1/health")).status, 200);
+  // A deployment may hold named connections only: nothing but a question needs a model key.
+  const defaultKey = options.bindings.OPENAI_API_KEY;
+  delete options.bindings.OPENAI_API_KEY;
+  options.bindings.LLM_CONNECTIONS = JSON.stringify({
+    claude: { protocol: "anthropic", baseUrl: "https://provider.test", apiKey: "local-fixture" },
+  });
+  await mf.setOptions(convertV4MiniflareOptions(options));
+  assert.equal((await request("/v1/health")).status, 200);
+  delete options.bindings.LLM_CONNECTIONS;
+  options.bindings.OPENAI_API_KEY = defaultKey;
+  await mf.setOptions(convertV4MiniflareOptions(options));
   const db = await mf.getD1Database("DB");
   const directory = await readdir("migrations");
   const migrations = directory.filter((n) => n.endsWith(".sql")).toSorted(byText);

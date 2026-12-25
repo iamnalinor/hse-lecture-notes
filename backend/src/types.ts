@@ -227,7 +227,7 @@ export type LlmRoundRequest = {
   input: LlmInputItem[];
   tools: LlmTool[];
   maxResponseChars: number;
-  toolChoice?: "auto" | "none" | "required" | { type: "function"; name: string };
+  toolChoice?: "auto" | "none";
   parallelToolCalls?: boolean;
   /**
   Routes requests that share a long prefix to the same cache (`prompt_cache_key` in Responses). Without it the
@@ -269,6 +269,8 @@ export type LlmRoundResult = {
   responseId?: string;
   protocolViolations?: string[];
   refusal?: string;
+  /** The provider expects the tool results and may continue the answer after them. */
+  awaitsToolResults?: boolean;
 
   completed: boolean;
   status: string;

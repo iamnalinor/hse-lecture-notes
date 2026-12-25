@@ -102,13 +102,17 @@ class MessageAccumulator implements SseSink {
     this.onBlockDelta(block, delta);
   }
 
+  /** Its `output_tokens` is a preliminary count: only `message_delta` has the final one. */
+  private onMessageStart(message: null | Raw): void {
+    this.responseId = typeof message?.id === "string" ? message.id : undefined;
+    const { output_tokens: _preliminary, ...usage } = object(message?.usage) ?? {};
+    this.usage = usage;
+  }
+
   private onMessageEvent(evt: Raw, type: string): void {
     switch (type) {
       case "message_start": {
-        const message = object(evt.message);
-        this.responseId = typeof message?.id === "string" ? message.id : undefined;
-        this.usage = { ...object(message?.usage) };
-
+        this.onMessageStart(object(evt.message));
         break;
       }
       case "message_delta": {
@@ -192,6 +196,7 @@ class MessageAccumulator implements SseSink {
       status,
       text: this.streamedText,
       truncated: this.truncated,
+      awaitsToolResults: this.stopReason === "tool_use",
       observedOutputChars: this.observedOutputChars,
       outputItems: content.outputItems,
       functionCalls: content.functionCalls,

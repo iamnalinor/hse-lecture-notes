@@ -74,6 +74,8 @@ export type TurnState = {
   uncertain: boolean;
   estimatedPromptChars: number;
   metadata: TurnSuggestion | undefined;
+  /** The provider was still to continue after visible text and service calls: the text may be all. */
+  answerPending: boolean;
   canContinue: boolean;
   finalStatus: Exclude<RunStatus, "running">;
   errorCode: null | string;
@@ -101,6 +103,7 @@ export function createTurnState(p: AgentLoopParams): TurnState {
     uncertain: false,
     estimatedPromptChars: 0,
     metadata: undefined,
+    answerPending: false,
     canContinue: true,
     finalStatus: "incomplete",
     errorCode: null,
