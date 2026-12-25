@@ -11,7 +11,7 @@ import {
   gradeRows,
   stageKey,
 } from "#web/domain/pud-grading.ts";
-import { ChevronIcon } from "#web/shared/ui/icons.tsx";
+import { CalculatorIcon } from "#web/shared/ui/icons.tsx";
 import { PudLink } from "#web/shared/ui/pud-link.tsx";
 
 import { BlockingTag } from "./blocking-tag.tsx";
@@ -123,11 +123,10 @@ export const Grading = ({ page }: { readonly page: PudPage }) => {
         <SemesterPicker page={page} picked={picked} />
         <ExamCheckbox picked={picked} />
         <PudLink
-          className="hit-44 inline-flex h-9 items-center gap-1 rounded-lg bg-brand-mark pr-2.5 pl-3.5 text-subhead font-semibold whitespace-nowrap text-white no-underline transition-[filter] hover:brightness-90"
+          className="hit-44 inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand-mark pr-3.5 pl-2.5 text-subhead font-semibold whitespace-nowrap text-white no-underline transition-[filter] hover:brightness-90"
           to={paths.pudCalculator(page.id)}
         >
-          В калькулятор
-          <ChevronIcon size={16} />
+          <CalculatorIcon size={17} />В калькулятор
         </PudLink>
       </div>
       <div className="min-w-0">
