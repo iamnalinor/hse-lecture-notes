@@ -87,6 +87,7 @@ def make_doc(
         path=src,
         kind=kind,
         has_pdf=has_pdf,
+        meta={},
     )
 
 
