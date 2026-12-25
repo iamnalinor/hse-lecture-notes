@@ -9,11 +9,9 @@ import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
 import { TicketGenerator } from "./tickets/generator.tsx";
 
 /**
-Preparation for a test (`content/prep/<course>/krN.md`: topics, methods, problems with hidden answers), a
-colloquium (`colloqN.md`: definitions, theorems, proof outlines) or a quiz (`quiz_<slug>.md`: a few
-problem types, numbered by `quiz_number`, topic `quiz_topic`). A page with a ticket bank
-(`colloqN-bank.yaml` → `bank` in the catalog) hosts the ticket generator in its section
-`sec:<prep>:generator` (in the PDF that section is a link to the site).
+A prep page (`content/prep/<course>/<prep>.md`): the facts of the event, the generator, materials. The
+generator is mounted in the section `sec:<prep>:generator` when the page has a bank (`<prep>-bank.yaml` →
+`bank` in the catalog). A quiz has problem types instead; archived pages keep their older layouts.
 */
 export const Component = () => {
   const { info, preps } = useCourse(useParams()["course"]);

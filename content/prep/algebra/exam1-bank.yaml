@@ -39,7 +39,7 @@ ticket:
   - {kind: complex, title: Комплексные числа, count: 2, solutions: true}
   - {kind: polynomial, title: Многочлены, count: 1, solutions: true}
   - {kind: geometry, title: Аналитическая геометрия, count: 2, solutions: true}
-  - {kind: proof, title: Вопрос с доказательством, count: 1, solutions: true, proofs: true}
+  - {kind: proof, title: Вопрос с доказательством, count: 1, solutions: true}
 
 questions:
   # ------------------------------------------------------------------ definitions: items 1–36 of the list

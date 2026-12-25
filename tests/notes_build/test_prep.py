@@ -113,7 +113,16 @@ def test_build_fails_on_an_unknown_event(demo: Path):
     assert "prep/algebra/kr1.md: event: no work 'КР-9'" in res.stderr
 
 
-@pytest.mark.parametrize("day,ok", [("9 ноября", True), ("20 ноября", True), ("10 декабря", False)])
+@pytest.mark.parametrize(
+    "day,ok",
+    [
+        ("9–14 и 16–20 ноября", True),
+        ("20 ноября", True),
+        ("20 ноября, пересдача 20 января", True),
+        ("8–20 ноября", False),
+        ("10 декабря", False),
+    ],
+)
 def test_lint_compares_days_in_the_text_with_the_syllabus(demo: Path, day: str, ok: bool):
     page = make_colloq(demo)
     text = page.read_text(encoding="utf-8")
@@ -121,7 +130,7 @@ def test_lint_compares_days_in_the_text_with_the_syllabus(demo: Path, day: str, 
     res = lint(demo)
     assert (res.returncode == 0) is ok, res.stdout
     if not ok:
-        assert "names «10 декабря», the syllabus says 2026-11-09 – 2026-11-20" in res.stdout
+        assert f"names «{day}», the syllabus says 2026-11-09 – 2026-11-20" in res.stdout
 
 
 def test_preps_go_in_the_order_of_events():

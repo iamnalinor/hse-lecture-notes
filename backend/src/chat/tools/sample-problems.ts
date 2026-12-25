@@ -164,7 +164,7 @@ export function parseSampleArgs(args: Record<string, unknown>): SampleArgs | { e
     kind: text("kind"),
     topic: text("topic"),
     count,
-    ids: idsOf("ids").slice(0, MAX_IDS),
+    ids: idsOf("ids"),
     exclude: new Set(idsOf("exclude_ids")),
   };
 }
@@ -174,6 +174,8 @@ export type BankSample =
   | {
       about: string | undefined;
       left_after_filters: number;
+      /** Requested ids without a problem here: over `MAX_IDS` per call, or not in the bank. */
+      ids_left_out?: { id: string; reason: "limit" | "unknown" }[];
       problems: Record<string, unknown>[];
       page: string;
       note: string;
@@ -221,9 +223,12 @@ export function sampleFromBank(
     return { error: `Unknown problem type: ${a.kind}`, kinds };
   }
   const isById = a.ids.length > 0;
+  const known = a.ids.filter((id) => bank.questions.some((q) => q.id === id));
+  const asked = new Set(known.slice(0, MAX_IDS));
+  const left = a.ids.filter((id) => !asked.has(id));
   const pool = bank.questions.filter((q) =>
     isById
-      ? a.ids.includes(q.id)
+      ? asked.has(q.id)
       : !a.exclude.has(q.id) &&
         (a.kind === undefined || q.kind === a.kind) &&
         (a.topic === undefined || q.topic === a.topic),
@@ -237,6 +242,12 @@ export function sampleFromBank(
   return {
     about: bank.about,
     left_after_filters: pool.length - picked.length,
+    ...(left.length > 0 && {
+      ids_left_out: left.map((id) => ({
+        id,
+        reason: known.includes(id) ? ("limit" as const) : ("unknown" as const),
+      })),
+    }),
     problems: picked.map((q) => ({
       id: q.id,
       kind: q.kind,

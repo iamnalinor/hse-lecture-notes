@@ -20,7 +20,8 @@ export const TicketSolution = ({ course, prepId, question }: Props) => {
     .map((ref) => ({ label: labels?.[ref.id], ref }))
     .filter((item): item is { label: Label; ref: TicketRef } => item.label !== undefined);
   return (
-    <div className="mt-2">
+    // The rule parts it from an answer opened above.
+    <div className="mt-2 border-t border-rule pt-4">
       <FragmentView course={course} docId={prepId} html={question.solution} lecture={undefined} />
       {theory.length > 0 && (
         <div className="mb-5 flex flex-wrap items-baseline gap-x-4 gap-y-1">

@@ -116,8 +116,8 @@ export const prepDescription = (id: string): string => {
 };
 
 /**
-A test is upcoming through its `activeUntil` day inclusive (the last day of the event), then it hides itself:
-no tile on the home page, no button on the course page.
+A test is upcoming through its `activeUntil` day inclusive (the last day of the event). After it the home page has
+no tile; the course page keeps a quieter button, except for a quiz (`prep-row.tsx`).
 */
 export const isUpcoming = (prep: PrepEntry, today: string): boolean =>
   isDated(prep) && prep.activeUntil >= today;

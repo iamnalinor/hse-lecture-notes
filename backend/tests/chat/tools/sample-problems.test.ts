@@ -81,12 +81,18 @@ test("keeps a whole variant within the output limit and gives walkthroughs by id
   expect((JSON.parse(variant.output) as Sample).problems).toHaveLength(8);
   expect(variant.output).toContain('"has_solution":true');
 
-  const byId = await runSampleProblems({ ...call, ids: ["q2", "q5", "q6", "q7"] }, fetcher);
+  const byId = await runSampleProblems({ ...call, ids: ["nope", "q2", "q5", "q6", "q7"] }, fetcher);
   expect(byId.output.length).toBeLessThan(policy.maxToolOutputChars);
   expect(
     (JSON.parse(byId.output) as { problems: { id: string }[] }).problems.map((p) => p.id),
   ).toEqual(["q2", "q5", "q6"]);
   expect(byId.output).toContain("Шаг. Шаг.");
+  expect(JSON.parse(byId.output)).toMatchObject({
+    ids_left_out: [
+      { id: "nope", reason: "unknown" },
+      { id: "q7", reason: "limit" },
+    ],
+  });
   expect(sampleFromBank(exam, args({ ids: ["nope"] }))).toHaveProperty("error");
 });
 

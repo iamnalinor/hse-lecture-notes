@@ -78,6 +78,16 @@
         "proofs": { "description": "Answers of this kind need a proof.", "type": "boolean" },
         "joint": { "description": "The questions are items а), б)… of one task.", "type": "boolean" },
         "solutions": { "description": "Every question of this kind needs its own solution.", "type": "boolean" }
+      },
+      "not": {
+        "description": "Next to a solution refs are links, so there are no blocks to take proofs from.",
+        "required": ["proofs", "solutions"],
+        "properties": { "proofs": { "const": true }, "solutions": { "const": true } }
+      },
+      "if": { "required": ["joint"], "properties": { "joint": { "const": true } } },
+      "then": {
+        "description": "Items are lettered а–з.",
+        "properties": { "count": { "maximum": 8 } }
       }
     },
     "question": {

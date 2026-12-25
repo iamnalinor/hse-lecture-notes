@@ -22,18 +22,17 @@ class Event:
     first: str | None
     last: str | None
     label: str
-    order: tuple[
-        int, int
-    ]  # an undated event among the undated ones: its module, then the place in the module
+    # Place among the undated events: the module, then the place in it.
+    order: tuple[int, int] | None = None
 
 
 def _event(when: dict) -> Event:
     label = pud_text.when_label(when)
     match when:
         case {"date": day}:
-            return Event(day, day, label, (0, 0))
+            return Event(day, day, label)
         case {"dates": [first, last]}:
-            return Event(first, last, label, (0, 0))
+            return Event(first, last, label)
         case {"modules": [_, module]}:
             return Event(None, None, label, (module, 0))
         case {"end_of": module}:

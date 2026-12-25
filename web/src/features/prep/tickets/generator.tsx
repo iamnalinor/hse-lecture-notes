@@ -106,7 +106,7 @@ const Ticket = ({
               <span className="text-footnote font-normal text-muted">{part.points}</span>
             )}
           </h4>
-          <ol className="m-0 list-none p-0">
+          <ol className="m-0! list-none p-0!">
             {part.questions.map((question, offset) => (
               <TicketQuestion
                 course={course}
@@ -239,7 +239,7 @@ const LoadedGenerator = ({ bank, course, prepId }: Props & { readonly bank: Tick
           }}
         />
       </div>
-      {bank.samples.length > 1 && (
+      {bank.samples.length > 0 && (
         <Samples onOpen={openSample} samples={bank.samples} shown={shown?.sample} />
       )}
       {topics.length > 1 && (
@@ -269,7 +269,6 @@ export const TicketGenerator = ({ course, prepId }: Props) => {
     <div
       aria-label={hasVariants(prepId) ? "Генератор вариантов" : "Генератор билетов"}
       className="mt-5 rounded-lg border border-rule bg-card px-4 py-5 sm:px-6"
-      id="ticket-generator"
       role="region"
     >
       {bank === undefined ? (

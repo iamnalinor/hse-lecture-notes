@@ -66,7 +66,7 @@ const Spoilers = ({
 export const TicketQuestion = ({ onSwap, topicTitle, ...rest }: Props) => {
   const { course, number, prepId, question } = rest;
   return (
-    <li className="grid grid-cols-[2rem_minmax(0,1fr)] gap-x-1 border-t border-rule py-4 first:border-t-0">
+    <li className="my-0! grid grid-cols-[2rem_minmax(0,1fr)] gap-x-1 border-t border-rule py-4 first:border-t-0">
       <span className="pt-px text-body font-bold text-muted tabular-nums">{number}.</span>
       <div>
         <div

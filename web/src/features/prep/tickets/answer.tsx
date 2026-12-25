@@ -30,19 +30,26 @@ Omit a lecture proof when the prep page provides its own outline in `refsWithPro
 export const TicketAnswer = ({ answer, course, note, prepId, refs, withProofs }: Props) => {
   const labels = useLabelIndex()[course];
   const proved = refsWithProof(refs, prepId);
-  const parts = useQueries({
-    queries: refs.map((ref) => ({
-      ...fragmentQuery(course, ref.doc),
+  // One query per document: several blocks often come from the same lecture.
+  const documents = useQueries({
+    queries: [...new Set(refs.map((ref) => ref.doc))].map((doc) => ({
+      ...fragmentQuery(course, doc),
       select: (fragment: string) =>
-        extractAnswerPart(fragment, ref.id, withProofs && proved.has(ref.id)),
+        refs
+          .filter((ref) => ref.doc === doc)
+          .map((ref) => ({
+            part: extractAnswerPart(fragment, ref.id, withProofs && proved.has(ref.id)),
+            ref,
+          })),
     })),
   });
 
-  if (parts.some((part) => part.isPending)) {
+  if (documents.some((document) => document.isPending)) {
     return <p className="mt-2 text-body text-muted">Загрузка…</p>;
   }
+  const extracted = documents.flatMap((document) => document.data ?? []);
   const found = refs
-    .map((ref, index) => ({ part: parts[index]?.data, ref }))
+    .map((ref) => ({ part: extracted.find((item) => item.ref.id === ref.id)?.part, ref }))
     .filter((item): item is { part: AnswerPart; ref: TicketRef } => item.part !== undefined);
   return (
     <div className="mt-2">
