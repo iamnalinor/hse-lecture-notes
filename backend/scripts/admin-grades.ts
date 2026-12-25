@@ -29,14 +29,15 @@ function isGradeSource(value: unknown): value is GradeSource {
     isSheetKind(source.kind) &&
     isMatch(source.spreadsheetId, /^[\w-]{20,}$/u) &&
     Number.isSafeInteger(source.gid) &&
+    Number(source.gid) >= 0 &&
     (source.group === undefined || isGroup(source.group))
   );
 }
 
 export function parseGradeSources(content: string): GradeSource[] {
   const sources: unknown = JSON.parse(content);
-  if (!Array.isArray(sources) || sources.length === 0) {
-    throw new Error("Expected a non-empty JSON array of grade sources");
+  if (!Array.isArray(sources)) {
+    throw new TypeError("Expected a JSON array of grade sources");
   }
   const checked = sources.map((source: unknown, index) => {
     if (!isGradeSource(source)) {
@@ -52,6 +53,9 @@ export function parseGradeSources(content: string): GradeSource[] {
 
 /** Marks of a removed or changed source go with it: they may be of another course. It is read at the next tick. */
 export function gradeSourcesSql(sources: readonly GradeSource[]): string {
+  if (sources.length === 0) {
+    return `DELETE FROM grade_sources WHERE kind <> '${HOMEWORK_KIND}';`;
+  }
   // Every field passed `isGradeSource`, so no value holds a quote.
   const rows = sources.map(({ gid, group, id, kind, spreadsheetId }) => {
     const groupValue = group === undefined ? "NULL" : `'${group}'`;

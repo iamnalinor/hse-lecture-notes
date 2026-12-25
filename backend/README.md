@@ -43,6 +43,8 @@ Workers rate limit bindings (`ratelimits` in `wrangler.jsonc`) track requests pe
 | `ALLOWANCE_RATE_LIMIT_PER_NETWORK` | `POST /v1/allowance`, by network  | 5 / minute  | Applied before calling Turnstile.                  |
 | `RELAY_RATE_LIMIT_PER_BROWSER`     | Relay connections, by `browserId` | 10 / minute | Bounds connections opened with one allowance.      |
 | `RELAY_RATE_LIMIT_PER_NETWORK`     | Relay connections, by network     | 60 / minute | Bounds connections across browsers on one network. |
+| `GRADES_RATE_LIMIT_PER_BROWSER`    | Grade lookups, by `browserId`     | 10 / minute | A student looks up one name, not a list.           |
+| `GRADES_RATE_LIMIT_PER_NETWORK`    | Grade lookups, by network         | 60 / minute | A class may share the address of the university.   |
 
 `networkKey` (`src/rate-limit/network-key.ts`) groups requests by network: one IPv4 address (`v4:a.b.c.d`), one IPv6 `/48`, and an IPv4-mapped IPv6 address as the IPv4 address it carries. An address that cannot be parsed shares the key `unknown` and is limited together. The address is always the request's own `CF-Connecting-IP` (`clientIp` in `src/http/ip-address.ts`); `X-Forwarded-For` decides nothing. `checkVisitorLimits` (`src/rate-limit/visitor-limits.ts`), shared by the relay and the grades, applies the browser counter first, so one browser's refusal leaves the budget of everyone behind the same NAT untouched. To change a number, change `wrangler.jsonc`: its `namespace_id` is a positive integer unique in the account, and bindings that share one share counters.
 

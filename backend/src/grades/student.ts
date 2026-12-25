@@ -9,22 +9,29 @@ export function normalizeGroup(value: string): null | string {
 
 /** One spelling of a full name: case, «ё», kinds of dashes and spaces differ between the sheets. */
 export function nameKey(value: string): string {
-  return value
-    .replaceAll(/\([^()]*\)/gu, " ")
-    .toLowerCase()
-    .replaceAll("ё", "е")
-    .replaceAll(/[‐‑‒–—]/gu, "-")
-    .replaceAll("-", " - ")
-    .split(/\s/u)
-    .filter((word) => word !== "")
-    .join(" ")
-    .replaceAll(" - ", "-");
+  return (
+    value
+      .replaceAll(/\([^()]*\)/gu, " ")
+      .toLowerCase()
+      .replaceAll("ё", "е")
+      .replaceAll(/[‐‑‒–—]/gu, "-")
+      .replaceAll("-", " - ")
+      .split(/\s/u)
+      .filter((word) => word !== "")
+      .join(" ")
+      // Sheets put a dash for a patronymic a student does not have.
+      .replace(/ -$/u, "")
+      .replaceAll(" - ", "-")
+  );
 }
+
+/** Letters, or several of them joined by hyphens. */
+const isWord = (word: string): boolean => word.split("-").every((part) => /^[а-я]+$/u.test(part));
 
 /** A full name rather than a number, a heading or an empty cell. */
 export function isFullName(key: string): boolean {
   const words = key.split(" ");
-  return words.length >= 2 && words.length <= 5 && words.every((word) => /^[а-я-]+$/u.test(word));
+  return words.length >= 2 && words.length <= 5 && words.every((word) => isWord(word));
 }
 
 /** «примеров афанасий борисович» → «примеров а. б.», the way contest.solutions writes names. */

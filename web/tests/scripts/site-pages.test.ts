@@ -137,6 +137,7 @@ describe("syllabus pages", () => {
     const index = PudIndexSchema.parse([
       { ...entry, id: "algebra", title: "Алгебра" },
       { ...entry, id: "calculus", title: "Математический анализ" },
+      { ...entry, hasGrading: false, id: "russian", title: "Русский язык" },
     ]);
     const [section] = documentSections(
       CatalogSchema.parse({ lectures: {} }),
@@ -152,6 +153,8 @@ describe("syllabus pages", () => {
       { route: "programs/algebra/calculator", source: undefined },
       { modified: "2026-12-20", route: "programs/calculus" },
       { route: "programs/calculus/calculator" },
+      // without grading rules there is nothing to calculate
+      { route: "programs/russian" },
     ]);
   });
 });

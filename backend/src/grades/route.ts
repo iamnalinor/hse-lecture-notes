@@ -61,7 +61,8 @@ async function readRows(db: TrackedD1, where: string, values: readonly string[])
     db
       .prepare(
         `SELECT m.name, m.student_group, m.marks_json, s.kind, s.succeeded_at
-          FROM grade_marks m JOIN grade_sources s ON s.id = m.source_id WHERE ${where}`,
+          FROM grade_marks m JOIN grade_sources s ON s.id = m.source_id WHERE ${where}
+          ORDER BY s.succeeded_at`,
       )
       .bind(...values),
   );
@@ -133,6 +134,7 @@ async function readStudent(
   ];
 }
 
+/** Two sheets may cover one course: the one read last wins. */
 function coursesOf(rows: readonly Row[]): Record<string, unknown> {
   const courses: Record<string, { marks: CourseMarks; updatedAt: number }> = {};
   for (const row of rows) {

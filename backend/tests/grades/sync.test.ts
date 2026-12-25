@@ -217,9 +217,10 @@ test("a changed source loses its marks at once, an unchanged one keeps them", as
   const changed = [source("261"), { ...source("262"), kind: "calculus_group" }];
   const sources = parseGradeSources(JSON.stringify(changed));
   shim.sqlite.run(gradeSourcesSql(sources));
-  expect(shim.sqlite.query("SELECT source_id FROM grade_marks").values()).toEqual([
-    ["intro-se-261"],
-  ]);
+  const marked = () => shim.sqlite.query("SELECT source_id FROM grade_marks").values();
+  expect(marked()).toEqual([["intro-se-261"]]);
+  shim.sqlite.run(gradeSourcesSql(parseGradeSources("[]")));
+  expect(marked()).toEqual([]);
 });
 
 test("a sheet read for a source that was replaced meanwhile is thrown away", async () => {
@@ -255,6 +256,7 @@ test("the list of sources is checked before it becomes SQL", () => {
     { id: "aiya-homework" },
     { kind: "other" },
     { gid: "0" },
+    { gid: -1 },
     { group: "260" },
   ]) {
     expect(parse(patch)).toThrow("Invalid grade source #1");

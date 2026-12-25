@@ -102,8 +102,14 @@ function studentHomework(
   return { high: outOfTen(high), low: outOfTen(low), parts, ...(isOpen && { open: true }) };
 }
 
-/** Teachers set these by hand when a contest is defended: accepted and rejected. */
+/** Teachers set these by hand: accepted and rejected. */
 const REVIEWED: ReadonlySet<null | string> = new Set(["OK", "RJ"]);
+
+/**
+A contest is defended as a whole, and only with this many solved problems. Fewer marks are a review of single problems:
+in December 2026 almost half of the students with any marks in a contest had one to four.
+*/
+const DEFENSE_PROBLEMS = 5;
 
 /**
 A guess at the mark for defenses. The statuses show which contests were defended, but not the mark from 0 to 1 a teacher
@@ -115,7 +121,7 @@ function guessDefense(contests: Group["contests"], name: string): ElementMark {
   const parts = CONTESTS.map(({ id }, index): PartMark => {
     const work = `ДЗ-${index + 1}`;
     const statuses = Object.values(contests[id]?.[name] ?? {});
-    if (statuses.every((status) => !REVIEWED.has(status))) {
+    if (statuses.filter((status) => REVIEWED.has(status)).length < DEFENSE_PROBLEMS) {
       return { name: work };
     }
     const share = statuses.filter((status) => status === "OK").length / PROBLEMS;

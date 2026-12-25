@@ -72,6 +72,11 @@ test("a defended contest is guessed by its accepted problems, the rejected ones 
   ]);
 });
 
+test("a few reviewed problems are not a defense", () => {
+  const reviewed: Problems = { 1: "OK", 2: "OK", 3: "OK", 4: "RJ", 5: "AC" };
+  expect(homework({ 2401: reviewed })?.["Защита ДЗ"]).not.toHaveProperty("guessed");
+});
+
 test("without defended contests there is no guess", () => {
   const defense = homework({ 2401: { 1: "AC" } })?.["Защита ДЗ"];
   expect(defense).not.toHaveProperty("low");

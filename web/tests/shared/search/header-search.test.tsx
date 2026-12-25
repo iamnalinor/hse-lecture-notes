@@ -153,10 +153,11 @@ describe("HeaderSearch", () => {
   it("keeps the page when the results themselves fail to draw", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     results.isBroken = true;
-    await userEvent.type(mount(), "4.3");
+    await userEvent.type(mount(), "ряд");
     expect(await screen.findByRole("alert")).toHaveTextContent("Не удалось показать результаты");
     expect(screen.getByRole("button", { name: "Обновить" })).toBeInTheDocument();
-    expect(field()).toHaveValue("4.3");
+    expect(screen.queryByRole("button", { name: /Показать еще/u })).toBeNull();
+    expect(field()).toHaveValue("ряд");
   });
 
   it("finds a block by its number and opens it on Enter, then folds", async () => {

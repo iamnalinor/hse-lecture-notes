@@ -25,6 +25,7 @@ export type StudentMarks = {
 };
 
 export function exact(value: number): Range {
-  const mark = Math.round(value * 100) / 100;
+  // The nudge: 1.005 * 100 is 100.49999999999999.
+  const mark = Math.round(value * 100 + 1e-9) / 100;
   return { high: mark, low: mark };
 }

@@ -49,17 +49,22 @@ function readHead(rows: readonly (readonly string[])[]): Head {
   };
 }
 
-function findColumns(headings: readonly string[], layout: ElementLayout): ElementColumns {
-  const { element, parts, total } = layout;
-  // The same heading may repeat further right, among absences and retakes: the first one is the mark.
-  const at = total === undefined ? -1 : headings.findIndex((heading) => total.test(heading));
-  const found: Column[] = [];
-  for (const [index, heading] of headings.entries()) {
+/** A heading may repeat further right, among absences and retakes: here and below the first one is the mark. */
+function findParts(headings: readonly string[], parts: ElementLayout["parts"]): Column[] {
+  const found = new Map<string, Column>();
+  for (const [at, heading] of headings.entries()) {
     const number = parts?.heading.exec(heading)?.[1];
-    if (parts !== undefined && number !== undefined) {
-      found.push({ at: index, name: `${parts.name}-${number}` });
+    if (parts !== undefined && number !== undefined && !found.has(number)) {
+      found.set(number, { at, name: `${parts.name}-${number}` });
     }
   }
+  return found.values().toArray();
+}
+
+function findColumns(headings: readonly string[], layout: ElementLayout): ElementColumns {
+  const { element, total } = layout;
+  const at = total === undefined ? -1 : headings.findIndex((heading) => total.test(heading));
+  const found = findParts(headings, layout.parts);
   if (at === -1 && found.length === 0) {
     throw new SheetLayoutError(`no column for ${element}`);
   }

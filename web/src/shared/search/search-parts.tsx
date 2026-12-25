@@ -199,16 +199,16 @@ export const SearchPanel = ({
             onPick={onPick}
           />
         </Suspense>
+        {hits.length > limit && (
+          <button
+            className="mx-2 mb-2 block min-h-11 w-[calc(100%-1rem)] cursor-pointer rounded-lg text-subhead text-muted hover:bg-wash hover:text-ink"
+            onClick={onMore}
+            type="button"
+          >
+            Показать еще {hits.length - limit}
+          </button>
+        )}
       </FailureBoundary>
-    )}
-    {hits.length > limit && (
-      <button
-        className="mx-2 mb-2 block min-h-11 w-[calc(100%-1rem)] cursor-pointer rounded-lg text-subhead text-muted hover:bg-wash hover:text-ink"
-        onClick={onMore}
-        type="button"
-      >
-        Показать еще {hits.length - limit}
-      </button>
     )}
   </div>
 );

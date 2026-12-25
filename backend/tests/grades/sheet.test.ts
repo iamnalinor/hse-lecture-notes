@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { parseCsv } from "../../src/grades/csv";
 import { LAYOUTS } from "../../src/grades/layouts";
 import { readSheet, SheetLayoutError } from "../../src/grades/sheet";
-import { nameKey, normalizeGroup, withInitials } from "../../src/grades/student";
+import { isFullName, nameKey, normalizeGroup, withInitials } from "../../src/grades/student";
 
 test("CSV cells keep commas, quotes and line breaks inside quotes", () => {
   expect(parseCsv('a,"b, ""c""\r\nd",\r\n,,1\r\n')).toEqual([
@@ -17,6 +17,10 @@ test("CSV cells keep commas, quotes and line breaks inside quotes", () => {
 test("names and groups get one spelling", () => {
   expect(nameKey("  Примерова-Тестова  Алёна (ст.) ")).toBe("примерова-тестова алена");
   expect(nameKey("Примерова – Тестова Алена")).toBe("примерова-тестова алена");
+  expect(nameKey("Примеров Афанасий -")).toBe("примеров афанасий");
+  expect(
+    ["примеров афанасий", "примеров", "- -", "примеров -"].map((key) => isFullName(key)),
+  ).toEqual([true, false, false, false]);
   expect(withInitials("примеров афанасий борисович")).toBe("примеров а. б.");
   expect(["БПИ261", "261.0", "2610", " 269 "].map((group) => normalizeGroup(group))).toEqual([
     "261",
