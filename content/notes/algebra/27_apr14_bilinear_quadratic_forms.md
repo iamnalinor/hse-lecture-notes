@@ -227,7 +227,7 @@ $$T^{-1} B_{\mathfrak e} T = \begin{pmatrix} -2 & -4 \\ 3 & 7 \end{pmatrix},$$
 
 ### Симметрические и кососимметрические формы
 
-::: {.definition #def:lec27:symmetric-form title="симметрическая и кососимметрическая формы"}
+::: {.definition #def:lec27:symmetric-form title="симметричность формы"}
 Билинейная форма $b$ на $V$ называется:
 
 - *симметрической*, если $b(x, y) = b(y, x)$ для всех $x, y \in V$;
