@@ -294,10 +294,12 @@ test("SRI blocks a substituted entry stylesheet", async ({ page }) => {
       body: "html { --substituted-css: yes; }",
     });
   });
-  await page.goto(site);
-  await expect(page.locator("[data-resource-diagnostic]")).toContainText(
-    /\/assets\/index-.*\.css/u,
+  const reported = page.waitForEvent("console", (entry) =>
+    /^Failed to load «.*\/assets\/index-.*\.css»/u.test(entry.text()),
   );
+  await page.goto(site);
+  await reported;
+  await expect(page.getByRole("button", { name: "Обновить", exact: true })).toBeVisible();
   expect(
     await page
       .locator("html")
@@ -318,14 +320,15 @@ test("the import map blocks a substituted lazy module", async ({ page, browserNa
       body: 'document.documentElement.dataset.lazySubstituted = "yes"; export const Component = () => null;',
     });
   });
+  const reason =
+    browserName === "webkit" ? "Dynamic module integrity check failed" : "dynamic import failed";
+  const reported = page.waitForEvent("console", (entry) => entry.text().includes(reason));
   await page.goto(site);
   await intercepted;
-  await expect(page.locator("[data-resource-diagnostic]")).toContainText(
-    browserName === "webkit" ? "Dynamic module integrity check failed" : "dynamic import failed",
-  );
+  await reported;
   await expect(page.locator("html")).not.toHaveAttribute("data-lazy-substituted", "yes");
   // The page names what failed; the banner offers one refresh and no diagnostics.
-  await expect(page.locator("[data-resource-diagnostic]")).toBeHidden();
+  await expect(page.locator("[data-resource-diagnostic]")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Не получилось открыть страницу" })).toBeVisible();
   await expect(page.getByText("Не удалось загрузить код страницы.")).toBeVisible();
   const refresh = page.getByRole("button", { name: "Обновить", exact: true });
