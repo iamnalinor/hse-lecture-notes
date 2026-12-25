@@ -96,7 +96,6 @@ function admissionRefusalResponse(
   });
 }
 
-/** Reserves quota and records the question; validation failures and context overflow become responses. */
 /**
 Only a question needs a model key, and only the key of its route's connection, so this is checked
 here and not for every request of the Worker.
@@ -111,6 +110,7 @@ function assertProviderConfigured(env: Env, connection: string | undefined): voi
   }
 }
 
+/** Reserves quota and records the question; validation failures and context overflow become responses. */
 async function admitSend(
   env: Env,
   db: TrackedD1,
