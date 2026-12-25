@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   courseGrade,
   currentStage,
-  extraWeight,
   formatWeight,
   formulaText,
   gradeFormulas,
@@ -139,8 +138,6 @@ describe("grading of a syllabus", () => {
     });
     expect(exam?.threshold).toBe(3.5);
     expect(skipCondition(stage)).toBeUndefined();
-    expect(extraWeight(stage)).toBeCloseTo(1.05);
-    expect(extraWeight(optional({}))).toBeUndefined();
   });
 
   it("opens the semester under way", () => {

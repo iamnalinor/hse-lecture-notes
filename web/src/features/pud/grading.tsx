@@ -10,7 +10,6 @@ import {
   courseGrade,
   currentStage,
   decimal,
-  extraWeight,
   formatWeight,
   gradeFormulas,
   type GradeRow,
@@ -84,9 +83,8 @@ const Fact = ({ children, label }: { readonly children: ReactNode; readonly labe
 
 const Facts = ({ page, stage }: { readonly page: PudPage; readonly stage: PudStage }) => {
   const course = courseGrade(page);
-  const extra = extraWeight(stage);
   return (
-    <dl className="mt-5 grid gap-x-10 gap-y-4 sm:grid-cols-3">
+    <dl className="mt-5 grid gap-x-10 gap-y-4 sm:grid-cols-2">
       <Fact label="Округление">
         {roundingLabel(stage)}
         {stage.rounding === undefined && (
@@ -102,9 +100,6 @@ const Facts = ({ page, stage }: { readonly page: PudPage; readonly stage: PudSta
         )}
       </Fact>
       {course !== undefined && <Fact label="Оценка за курс">{course}</Fact>}
-      {extra !== undefined && (
-        <Fact label="Сумма весов">{formatWeight(extra)}, но оценка не выше 10</Fact>
-      )}
     </dl>
   );
 };

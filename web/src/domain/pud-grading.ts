@@ -220,12 +220,6 @@ const ROUNDING = {
 /** HSE rounds arithmetically when a syllabus does not say how (`/legal/popatkus/#p_14`). */
 export const roundingLabel = ({ rounding = "arithmetic" }: PudStage): string => ROUNDING[rounding];
 
-/** Extra credit: the weights add up to more than the whole grade. */
-export const extraWeight = ({ elements }: PudStage): number | undefined => {
-  const total = elements.reduce((sum, { weight }) => sum + weight, 0);
-  return total > 1 + EPS ? total : undefined;
-};
-
 /** How the course grade follows from the semesters. */
 export const courseGrade = ({ final, grading }: PudPage): string | undefined => {
   const last = grading.at(-1);

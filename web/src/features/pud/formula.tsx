@@ -39,23 +39,24 @@ const watchLine = (line: HTMLElement): (() => void) => {
   };
 };
 
-const Term = ({ isLast, term }: { readonly isLast: boolean; readonly term: TermData }) => (
-  <span className="flex items-baseline">
-    {term.weight !== undefined && (
-      <TexMath display={false} tex={String.raw`${texNumber(term.weight)}\cdot{}`} />
-    )}
-    <span
-      className={
-        term.isBlocking
-          ? "mx-0.5 rounded-md bg-red/7 px-1.5 text-red-deep ring-1 ring-red/20 ring-inset"
-          : "mx-0.5"
-      }
-    >
-      <TexMath display={false} tex={String.raw`\text{${term.name}}`} />
+/** A blocking work is tinted together with its weight. */
+const Term = ({ isLast, term }: { readonly isLast: boolean; readonly term: TermData }) => {
+  const weight = term.weight === undefined ? "" : String.raw`${texNumber(term.weight)}\cdot `;
+  return (
+    <span className="flex items-baseline">
+      <span
+        className={
+          term.isBlocking
+            ? "rounded-md bg-red/6 px-1.5 text-red-deep group-data-stacked/line:-ml-1.5"
+            : ""
+        }
+      >
+        <TexMath display={false} tex={String.raw`${weight}\text{${term.name}}`} />
+      </span>
+      {!isLast && <TexMath display={false} tex={String.raw`\;+`} />}
     </span>
-    {!isLast && <TexMath display={false} tex={String.raw`\;+`} />}
-  </span>
-);
+  );
+};
 
 export const Formula = ({ formula }: { readonly formula: GradeFormula }) => {
   const ref = useRef<HTMLDivElement>(null);
