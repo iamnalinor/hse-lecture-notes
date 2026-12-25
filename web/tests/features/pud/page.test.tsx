@@ -113,9 +113,9 @@ describe("syllabus page", () => {
     const drawn = [...screen.getByRole("math").querySelectorAll(".katex-html")].map(
       (term) => term.textContent,
     );
-    expect(drawn[0]).toMatch(/40.*%.*КР-1/u);
-    expect(drawn.at(-1)).toMatch(/60.*%.*ДЗ/u);
-    const locks = screen.getByRole("math").querySelectorAll("svg rect");
+    expect(drawn[0]).toBe("40%⋅КР-1");
+    expect(drawn.at(-1)).toBe("60%⋅ДЗ");
+    const locks = screen.getByRole("math").querySelectorAll("rect");
     expect(locks).toHaveLength(1);
     expect(locks[0]).toHaveAttribute("fill", "currentColor");
   });
