@@ -11,7 +11,7 @@ test("CSV cells keep commas, quotes and line breaks inside quotes", () => {
     ["", "", "1"],
   ]);
   expect(parseCsv("a,b")).toEqual([["a", "b"]]);
-  expect(parseCsv("a,\n\nb")).toEqual([["a", ""], [""], ["b"]]);
+  expect(parseCsv("a\n\nb")).toEqual([["a"], [""], ["b"]]);
 });
 
 test("names and groups get one spelling", () => {

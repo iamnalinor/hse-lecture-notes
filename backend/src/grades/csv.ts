@@ -22,17 +22,19 @@ function readQuoted(text: string, start: number): { cell: string; end: number } 
 
 /** The cell that starts at `at` and the position of the separator after it. */
 function readCell(text: string, at: number): { cell: string; end: number } {
-  const quoted = text[at] === '"' ? readQuoted(text, at) : null;
+  const isQuoted = text[at] === '"';
+  const { cell, end: from } = isQuoted ? readQuoted(text, at) : { cell: "", end: at };
   const separator = /[,\n]/gu;
-  separator.lastIndex = quoted?.end ?? at;
+  separator.lastIndex = from;
   const end = separator.exec(text)?.index ?? text.length;
-  if (quoted !== null && text.slice(quoted.end, end).trim() !== "") {
-    throw new CsvError("text after a closing quote");
+  const rest = text.slice(from, end).trim();
+  if (isQuoted ? rest !== "" : rest.includes('"')) {
+    throw new CsvError("a quote out of place");
   }
-  return { cell: (quoted?.cell ?? text.slice(at, end)).trim(), end };
+  return { cell: isQuoted ? cell.trim() : rest, end };
 }
 
-/** Rows of a CSV file as Google Sheets exports it: quoted cells may hold commas, quotes and line breaks. */
+/** Rows of a CSV file as Google Sheets exports it: all of one width, quoted cells may hold commas, quotes and line breaks. */
 export function parseCsv(source: string): string[][] {
   const text = source.replaceAll("\r\n", "\n");
   const rows: string[][] = [];
@@ -46,6 +48,9 @@ export function parseCsv(source: string): string[][] {
       continue;
     }
 
+    if (row.length !== (rows[0] ?? row).length) {
+      throw new CsvError("rows of different width");
+    }
     rows.push(row);
     row = [];
   }

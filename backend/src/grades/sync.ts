@@ -12,7 +12,7 @@ import { isSheetKind, LAYOUTS } from "./layouts";
 import { readSheet, SheetLayoutError } from "./sheet";
 
 /** Raise it when the way sheets are read changes: every source is then read again at its next check. */
-const READER_VERSION = 2;
+const READER_VERSION = 3;
 /** An hour between checks of a source, less the jitter of the five-minute cron. */
 const INTERVAL_MS = 57 * 60_000;
 /**
@@ -55,8 +55,18 @@ async function sheetContent(fetcher: FetchLike, source: Source): Promise<Content
   return { read: () => readSheet(parseCsv(text), LAYOUTS[kind], group), text };
 }
 
+/**
+The source as it was when its check began. The admin may replace it while the sheet is loading: what was read is then
+of another sheet, and nothing of it is written.
+*/
+const currentSql = `SELECT id FROM grade_sources
+  WHERE id = ?1 AND json_array(kind, spreadsheet_id, gid, student_group) = ?2`;
+
+const configOf = ({ gid, kind, spreadsheet_id: sheet, student_group: group }: Source): string =>
+  JSON.stringify([kind, sheet, gid, group]);
+
 const rowsSql = `SELECT value->>'name' AS name, coalesce(value->>'group', '') AS student_group,
-  value->>'marks' AS marks_json FROM json_each(?2)`;
+  value->>'marks' AS marks_json FROM json_each(?3)`;
 
 /** One transaction: rows of students who left the sheet go, the others are written only when they changed. */
 function saveStatements(
@@ -68,18 +78,18 @@ function saveStatements(
   return [
     db
       .prepare(
-        `DELETE FROM grade_marks WHERE source_id = ?1
+        `DELETE FROM grade_marks WHERE source_id IN (${currentSql})
           AND (name, student_group) NOT IN (SELECT name, student_group FROM (${rowsSql}))`,
       )
-      .bind(source.id, json),
+      .bind(source.id, configOf(source), json),
     db
       .prepare(
         `INSERT INTO grade_marks (name, source_id, student_group, marks_json)
-          SELECT name, ?1, student_group, marks_json FROM (${rowsSql}) WHERE true
+          SELECT name, ?1, student_group, marks_json FROM (${rowsSql}) WHERE EXISTS (${currentSql})
           ON CONFLICT DO UPDATE SET marks_json = excluded.marks_json
           WHERE marks_json <> excluded.marks_json`,
       )
-      .bind(source.id, json),
+      .bind(source.id, configOf(source), json),
   ];
 }
 
@@ -106,17 +116,17 @@ async function syncSource(
       ...save,
       db
         .prepare(
-          `UPDATE grade_sources SET version = ?, checked_at = ?, succeeded_at = ?, error = NULL WHERE id = ?`,
+          `UPDATE grade_sources SET version = ?3, checked_at = ?4, succeeded_at = ?4, error = NULL WHERE id IN (${currentSql})`,
         )
-        .bind(version, now, now, source.id),
+        .bind(source.id, configOf(source), version, now),
     ]);
     return null;
   } catch (error) {
     const reason = failureReason(error);
     await db.run(
       db
-        .prepare("UPDATE grade_sources SET checked_at = ?, error = ? WHERE id = ?")
-        .bind(now, reason, source.id),
+        .prepare(`UPDATE grade_sources SET checked_at = ?3, error = ?4 WHERE id IN (${currentSql})`)
+        .bind(source.id, configOf(source), now, reason),
     );
     return reason;
   }

@@ -73,7 +73,8 @@ const inGroup = (rows: readonly Row[], group: string): Row[] =>
 
 /**
 Homework of a student the sheets know by the full name. Contests write initials only, so the row is theirs when nobody
-else fits it: in the group, or in the whole year when contests list the student under another group.
+else fits it: in the group, or in the whole year when contests list the student under another group. There a full
+namesake is somebody else too.
 */
 async function readHomeworkRows(db: TrackedD1, name: string, group: string): Promise<Row[]> {
   const key = withInitials(name);
@@ -90,7 +91,9 @@ async function readHomeworkRows(db: TrackedD1, name: string, group: string): Pro
   ]);
   const candidates = own.length > 0 ? inGroup(relatives, group) : relatives;
   const isSomeoneElse = candidates.some(
-    (row) => row.name !== name && withInitials(row.name) === key,
+    (row) =>
+      withInitials(row.name) === key &&
+      (row.name !== name || (row.student_group !== "" && row.student_group !== group)),
   );
   if (isSomeoneElse) {
     return [];

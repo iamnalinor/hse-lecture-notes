@@ -94,7 +94,13 @@ test("a source is read hourly, written only when changed and kept through a fail
     await sync(6, answer('"Примеров" Афанасий,9,7,\nТестова Вера,8,,'));
     expect(await marks("Тестова Вера")).toMatchObject({ updatedAt: start + 2 * HOUR });
 
-    await sync(7, answer("Примеров Афанасий,9,7,"));
+    // Cut off in the middle of a row, and a quote inside a cell.
+    await sync(6.96, answer("Тестова Вера,8,,\nПримеров Афанасий,9"));
+    await sync(7.92, answer('Примеров Афанасий,9",7,\nТестова Вера,8,,'));
+    expect(await marks("Тестова Вера")).toMatchObject({ updatedAt: start + 2 * HOUR });
+    expect(await marks()).toMatchObject({ updatedAt: start + 2 * HOUR });
+
+    await sync(9, answer("Примеров Афанасий,9,7,"));
     expect(await marks("Тестова Вера")).toBeUndefined();
     expect(JSON.stringify(warnings.mock.calls)).not.toContain(spreadsheetId);
   } finally {
@@ -174,7 +180,13 @@ test("marks of other people are never given", async () => {
       261: {
         etag: null,
         retrieved_at: 1,
-        contests: { 2403: { "примеров а. б.": { 1: "AC" }, "тезкин а. б.": { 1: "AC" } } },
+        contests: {
+          2403: {
+            "общая в.": { 1: "AC" },
+            "примеров а. б.": { 1: "AC" },
+            "тезкин а. б.": { 1: "AC" },
+          },
+        },
       },
     }),
   ]);
@@ -189,11 +201,13 @@ test("marks of other people are never given", async () => {
   expect((await ask("Примеров Антон Богданович", "261")).status).toBe(404);
   // Two people of the group share the initials the contests know.
   expect((await ask("Тезкин Антон Борисович", "261")).body.courses).not.toHaveProperty("aiya");
+  // Contests list one «Общая В.» in 261: she is not the one of 262.
+  expect((await ask("Общая Вера", "262")).body.courses).not.toHaveProperty("aiya");
   // A full namesake from another group with marks in a course the first one has none in.
   shim.sqlite.run("UPDATE grade_sources SET kind = 'calculus_group' WHERE id = 'intro-se-262'");
   const courses = async (group: string) =>
     Object.keys((await ask("Общая Вера", group)).body.courses as object);
-  expect(await courses("261")).toEqual(["intro-se"]);
+  expect(await courses("261")).toEqual(["intro-se", "aiya"]);
   expect(await courses("262")).toEqual(["calculus"]);
 });
 
@@ -206,6 +220,29 @@ test("a changed source loses its marks at once, an unchanged one keeps them", as
   expect(shim.sqlite.query("SELECT source_id FROM grade_marks").values()).toEqual([
     ["intro-se-261"],
   ]);
+});
+
+test("a sheet read for a source that was replaced meanwhile is thrown away", async () => {
+  const { shim, sync } = fixture(["261"]);
+  const replace = (patch: object) => {
+    const sources = parseGradeSources(JSON.stringify([{ ...source("261"), ...patch }]));
+    shim.sqlite.run(gradeSourcesSql(sources));
+  };
+  const state = () =>
+    shim.sqlite
+      .query("SELECT version, checked_at, error FROM grade_sources WHERE id = 'intro-se-261'")
+      .values();
+  await sync(0, () => {
+    replace({ kind: "calculus_group" });
+    return csv("Примеров Афанасий,9,,");
+  });
+  expect(shim.sqlite.query("SELECT count(*) FROM grade_marks").values()).toEqual([[0]]);
+  expect(state()).toEqual([[null, 0, null]]);
+  await sync(1, () => {
+    replace({ gid: 5 });
+    return new Response("<html>Sign in</html>");
+  });
+  expect(state()).toEqual([[null, 0, null]]);
 });
 
 const parse = (patch: object) => () =>
