@@ -372,7 +372,7 @@ test("the contest breadcrumb fades only a clipped name", async ({ page }) => {
   await expect(box).toHaveCSS("mask-image", "none");
 });
 
-test("the course contest link follows the materials without right alignment or overflow", async ({
+test("the course contest link follows the materials, in one flow and in the side column", async ({
   page,
 }) => {
   await mockSiteData(page);
@@ -389,11 +389,11 @@ test("the course contest link follows the materials without right alignment or o
   await page.clock.setFixedTime(new Date("2026-12-13T12:00:00Z"));
   await page.goto("/aiya/");
   const header = page.locator("header [data-contests-link]");
-  const nav = page.getByRole("navigation", { name: "Материалы курса" });
+  const nav = page.getByRole("navigation", { name: "Материалы" });
   const button = nav.getByRole("link", { name: "Перейти в ejudge", exact: true });
   const programme = nav.getByRole("link", { name: "ПУД", exact: true });
   await expect(button).toHaveAttribute("href", "/ejudge/");
-  for (const width of [320, 390, 1280]) {
+  for (const width of [320, 390, 768, 1280]) {
     await page.setViewportSize({ width, height: 844 });
     const [bounds, programmeBounds, navBounds] = await Promise.all([
       button.boundingBox(),
@@ -403,7 +403,6 @@ test("the course contest link follows the materials without right alignment or o
     if (bounds === null || programmeBounds === null || navBounds === null) {
       throw new Error("Missing course materials");
     }
-    expect(bounds.width).toBeLessThan(navBounds.width);
     expect(await page.evaluate(() => globalThis.document.documentElement.scrollWidth)).toBe(width);
     if (width < 640) {
       await expect(header).toBeHidden();
@@ -411,8 +410,14 @@ test("the course contest link follows the materials without right alignment or o
       expect(bounds.y).toBeGreaterThan(programmeBounds.y);
     } else {
       await expect(header).toBeVisible();
-      expect(bounds.y).toBe(programmeBounds.y);
-      expect(bounds.x - (programmeBounds.x + programmeBounds.width)).toBeCloseTo(8, 0);
+      if (width < 1024) {
+        expect(bounds.y).toBe(programmeBounds.y);
+        expect(bounds.x - (programmeBounds.x + programmeBounds.width)).toBeCloseTo(8, 0);
+      } else {
+        // the side column: a row of its own under «Теория» and «ПУД»
+        expect(bounds.x).toBe(navBounds.x);
+        expect(bounds.y).toBeGreaterThan(programmeBounds.y);
+      }
       const markPath = await header.locator("svg path").getAttribute("d");
       await expect(button.locator("svg path")).toHaveAttribute("d", markPath ?? "");
     }
