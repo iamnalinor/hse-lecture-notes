@@ -7,9 +7,9 @@ import { useBrowserValue } from "#web/shared/ui/use-browser-value.ts";
 const TRACK =
   "order-last col-span-full h-6 w-full rounded-full sm:order-none sm:col-span-1 cursor-pointer touch-pan-y appearance-none bg-linear-to-r from-def from-(length:--fill) to-rule to-(length:--fill) bg-size-[100%_4px] bg-center bg-no-repeat";
 const WEBKIT_THUMB =
-  "[&::-webkit-slider-thumb]:size-5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-(--thumb) [&::-webkit-slider-thumb]:bg-card [&::-webkit-slider-thumb]:transition-transform [&::-webkit-slider-thumb]:duration-150 active:[&::-webkit-slider-thumb]:scale-115";
+  "[&::-webkit-slider-thumb]:size-5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-[1.5px] [&::-webkit-slider-thumb]:border-(--thumb) [&::-webkit-slider-thumb]:bg-card [&::-webkit-slider-thumb]:transition-transform [&::-webkit-slider-thumb]:duration-150 active:[&::-webkit-slider-thumb]:scale-115";
 const MOZ_THUMB =
-  "[&::-moz-range-thumb]:box-border [&::-moz-range-thumb]:size-5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-(--thumb) [&::-moz-range-thumb]:bg-card";
+  "[&::-moz-range-thumb]:box-border [&::-moz-range-thumb]:size-5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-[1.5px] [&::-moz-range-thumb]:border-(--thumb) [&::-moz-range-thumb]:bg-card";
 
 type Props = {
   readonly label: string;

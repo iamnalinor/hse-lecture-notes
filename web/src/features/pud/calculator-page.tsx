@@ -199,7 +199,7 @@ const Calculator = ({ page }: { readonly page: PudPage }) => {
         <SemesterPicker page={page} picked={picked} />
       </div>
       {stage.optional_exam !== undefined && (
-        <div className="mb-3 flex">
+        <div className="mb-3 flex sm:justify-end">
           <ExamCheckbox picked={picked} />
         </div>
       )}
