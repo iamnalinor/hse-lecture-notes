@@ -364,12 +364,12 @@ $$\operatorname{Ker} f = \{g \in G_1 \mid f(g) = e_2\} \subseteq G_1$$
 ```
 
 ::: {.example #ex:lec19:kernels}
-Ядра гомоморфизмов из лекции 16:
+Ядра знакомых гомоморфизмов:
 
 - $\operatorname{Ker} \det = SL_n(\R)$ — матрицы с определителем $1$;
 - $\operatorname{Ker} \sgn = A_n$ — четные подстановки;
 - для $\Z \to \Z_n$, $a \mapsto \bar a$, ядро — $n\Z$: $\bar a = \bar 0$ ровно тогда, когда $n$ делит $a$;
-- для $f(t) = \cos t + i \sin t$ ядро — $2\pi\Z = \{2\pi k \mid k \in \Z\}$: $f(t) = 1$ при $t = 2\pi k$;
+- для $f\colon (\R, +) \to (\mathbb{C} \setminus \{0\}, \cdot)$, $f(t) = \cos t + i \sin t$, ядро — $2\pi\Z = \{2\pi k \mid k \in \Z\}$: $f(t) = 1$ при $t = 2\pi k$;
 - $\operatorname{Ker} \ln = \{1\}$: $\ln a = 0$ только при $a = 1$.
 :::
 

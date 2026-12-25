@@ -88,7 +88,7 @@ questions:
     topic: complex-roots
     text: Как найти комплексные корни $n$-й степени из комплексного числа? Сделай эскиз, на котором отмечены исходное число и все корни из него.
     note: |-
-      Эскиз: исходное число $w = \rho(\cos \psi + i \sin \psi)$ лежит на окружности радиуса $\rho$ на луче с углом $\psi$. Все корни лежат на окружности радиуса $\sqrt[n]{\rho}$ с центром в нуле: первый на луче с углом $\frac{\psi}{n}$, следующие получаются поворотом на $\frac{2\pi}{n}$. При $n \ge 3$ корни — вершины правильного $n$-угольника, при $n = 2$ — две противоположные точки $\pm z_0$. Из нуля корень один: $z = 0$.
+      Эскиз: исходное число $w = \rho(\cos \psi + i \sin \psi)$ лежит на окружности радиуса $\rho$ на луче с углом $\psi$. Все корни лежат на окружности радиуса $\sqrt[n]{\rho}$ с центром в нуле: первый на луче с углом $\frac{\psi}{n}$, следующие получаются поворотом на $\frac{2\pi}{n}$. При $n \ge 3$ корни — вершины правильного $n$-угольника, при $n = 2$ — две противоположные точки $\pm z_0$. Из нуля корень один: $z = 0$. На рисунке $\rho = 1$, $n = 4$, поэтому $w$ и корни лежат на одной окружности; при $\rho \ne 1$ окружности разные.
     refs: [def:lec11:root, thm:lec11:roots, fig:lec11:roots-arg]
 
   - id: def-fta-bezout
@@ -157,7 +157,9 @@ questions:
     kind: definition
     topic: vectors
     text: Выпиши формулу векторного произведения в координатах в ортонормированном базисе.
-    refs: [thm:lec13:cross-coords, rem:lec13:right-onb-only]
+    note: |-
+      Базис должен быть правым: в левом ортонормированном базисе $[\vec i, \vec j] = -\vec k$, и знак всей формулы меняется (замечание [-@rem:lec13:right-onb-only]).
+    refs: [thm:lec13:cross-coords]
 
   - id: def-collinear
     kind: definition
@@ -176,7 +178,7 @@ questions:
     topic: vectors
     text: Как вычислить объем тетраэдра с помощью смешанного произведения?
     note: |-
-      Для тетраэдра $ABCD$ берем три ребра из одной вершины: $V = \frac16 \bigl|\langle \overrightarrow{AB}, \overrightarrow{AC}, \overrightarrow{AD} \rangle\bigr|$ (пункт 3 следствия).
+      Для тетраэдра $ABCD$ берем три ребра из одной вершины: $V = \frac16 \bigl|\langle \overrightarrow{AB}, \overrightarrow{AC}, \overrightarrow{AD} \rangle\bigr|$ (пункт 3).
     refs: [cor:lec13:coplanar]
 
   - id: def-mixed-coords
@@ -209,6 +211,8 @@ questions:
     kind: definition
     topic: planes-lines
     text: Сформулируй теорему о том, что задает любое линейное уравнение на координаты точки в трехмерном пространстве.
+    answer: |-
+      Координаты точек берутся в прямоугольной декартовой системе координат (ПДСК).
     refs: [thm:lec14:plane-equation]
 
   - id: def-normal
@@ -244,6 +248,8 @@ questions:
     kind: definition
     topic: planes-lines
     text: Сформулируй критерий принадлежности двух прямых одной плоскости.
+    answer: |-
+      Пусть прямая $L_1$ проходит через точку $M_1$ с направляющим вектором $\vec s_1$, а прямая $L_2$ — через точку $M_2$ с направляющим вектором $\vec s_2$.
     refs: [thm:lec14:two-lines]
 
   - id: def-maps
@@ -1764,7 +1770,7 @@ questions:
 
       *Доказательство.*
 
-      *Опора — правило умножения* (теорема [-@thm:lec11:trig-mult]): $r_1(\cos \varphi_1 + i \sin \varphi_1) \cdot r_2(\cos \varphi_2 + i \sin \varphi_2) = r_1 r_2\bigl(\cos(\varphi_1 + \varphi_2) + i \sin(\varphi_1 + \varphi_2)\bigr)$. Раскроем скобки с $i^2 = -1$:
+      Сначала выведем *правило умножения* (теорема [-@thm:lec11:trig-mult]): $r_1(\cos \varphi_1 + i \sin \varphi_1) \cdot r_2(\cos \varphi_2 + i \sin \varphi_2) = r_1 r_2\bigl(\cos(\varphi_1 + \varphi_2) + i \sin(\varphi_1 + \varphi_2)\bigr)$. Раскроем скобки с $i^2 = -1$:
       $$(\cos \varphi_1 + i \sin \varphi_1)(\cos \varphi_2 + i \sin \varphi_2) = (\cos \varphi_1 \cos \varphi_2 - \sin \varphi_1 \sin \varphi_2) + i(\cos \varphi_1 \sin \varphi_2 + \sin \varphi_1 \cos \varphi_2),$$
       а это по формулам косинуса и синуса суммы $\cos(\varphi_1 + \varphi_2) + i \sin(\varphi_1 + \varphi_2)$.
 
@@ -1774,7 +1780,7 @@ questions:
       $$z^{k+1} = z^k \cdot z = r^k \cdot r\bigl(\cos(k\varphi + \varphi) + i \sin(k\varphi + \varphi)\bigr) = r^{k+1}\bigl(\cos(k + 1)\varphi + i \sin(k + 1)\varphi\bigr).$$
       По принципу математической индукции формула верна для всех $n \ge 1$.
 
-      *Целые $n \le 0$ при $z \ne 0$.* $z^0 = 1 = r^0(\cos 0 + i \sin 0)$. По правилу деления $z^{-1} = \frac1r\bigl(\cos(-\varphi) + i \sin(-\varphi)\bigr)$; применяя доказанное к $z^{-1}$, получаем $z^{-m} = (z^{-1})^m = r^{-m}\bigl(\cos(-m\varphi) + i \sin(-m\varphi)\bigr)$.
+      *Целые $n \le 0$ при $z \ne 0$.* $z^0 = 1 = r^0(\cos 0 + i \sin 0)$. По правилу умножения $z \cdot \frac1r\bigl(\cos(-\varphi) + i \sin(-\varphi)\bigr) = \cos 0 + i \sin 0 = 1$, поэтому $z^{-1} = \frac1r\bigl(\cos(-\varphi) + i \sin(-\varphi)\bigr)$; применяя доказанное к $z^{-1}$, при целом $m \ge 1$ получаем $z^{-m} = (z^{-1})^m = r^{-m}\bigl(\cos(-m\varphi) + i \sin(-m\varphi)\bigr)$.
     refs: [thm:lec11:moivre, thm:lec11:trig-mult]
 
   - id: proof-roots
