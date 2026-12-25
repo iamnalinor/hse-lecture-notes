@@ -123,7 +123,7 @@ export const Grading = ({ page }: { readonly page: PudPage }) => {
         <SemesterPicker page={page} picked={picked} />
         <ExamCheckbox picked={picked} />
         <PudLink
-          className="group ml-auto inline-flex min-h-11 items-center gap-1 text-subhead font-semibold whitespace-nowrap text-def no-underline underline-offset-3 hover:underline"
+          className="hit-44 inline-flex h-9 items-center gap-1 rounded-lg bg-brand-mark pr-2.5 pl-3.5 text-subhead font-semibold whitespace-nowrap text-white no-underline transition-[filter] hover:brightness-90"
           to={paths.pudCalculator(page.id)}
         >
           В калькулятор
