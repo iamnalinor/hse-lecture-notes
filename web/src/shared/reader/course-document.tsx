@@ -1,13 +1,10 @@
 import type { ReactNode } from "react";
 
-import { Link } from "react-router";
-
 import type { PdfDoc } from "#web/domain/preps.ts";
 
 import { useDocMeta, useFragment } from "#web/api/queries.ts";
 import { paths } from "#web/domain/paths.ts";
 import { readingMinutes } from "#web/domain/text.ts";
-import { BUTTON_SECONDARY } from "#web/shared/ui/button.ts";
 import { DocPage } from "#web/shared/ui/doc-page.tsx";
 import { PdfLink } from "#web/shared/ui/pdf-link.tsx";
 import { DocToc } from "#web/shared/ui/toc/document.tsx";
@@ -25,8 +22,6 @@ type Props = {
   readonly downloads?: readonly PdfDoc[];
   /** Offer the document's own PDF. */
   readonly hasPdf?: boolean;
-  /** Link next to the PDF button to a section of the page. */
-  readonly jump?: undefined | { readonly hash: string; readonly label: string };
   readonly pageName: string;
   /** Short title for the table of contents when it sits beside the breadcrumb. */
   readonly tocCaption?: string;
@@ -44,7 +39,6 @@ export const CourseDocument = ({
   docId,
   downloads = NO_DOWNLOADS,
   hasPdf = true,
-  jump,
   pageName,
   slots,
   tocCaption = pageName,
@@ -58,11 +52,6 @@ export const CourseDocument = ({
     <DocPage
       actions={
         <>
-          {jump !== undefined && (
-            <Link className={BUTTON_SECONDARY} to={{ hash: jump.hash }}>
-              {jump.label}
-            </Link>
-          )}
           {downloads.map((doc) => (
             <PdfLink
               course={course}

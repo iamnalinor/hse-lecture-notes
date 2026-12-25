@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { useLocation, useParams } from "react-router";
 
 import { notFound, useCourse } from "#web/api/use-course.ts";
-import { cheatsheetDocs, hasVariants, prepGoal, prepName } from "#web/domain/preps.ts";
+import { cheatsheetDocs, prepGoal, prepName } from "#web/domain/preps.ts";
 import { CourseDocument } from "#web/shared/reader/course-document.tsx";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
 
@@ -47,14 +47,6 @@ export const Component = () => {
       docId={prep.id}
       downloads={cheatsheetDocs(prep)}
       hasPdf={prep.pdf !== false}
-      jump={
-        hasBank
-          ? {
-              hash: "ticket-generator",
-              label: hasVariants(prep.id) ? "К генератору вариантов" : "К генератору билетов",
-            }
-          : undefined
-      }
       pageName={prepGoal(prep.id, prep.quizNumber)}
       slots={slots}
       tocCaption={name}
