@@ -108,7 +108,12 @@ for (const hash of ["", "#sec:exam1:all-definition"]) {
     const question = page.getByRole("listitem").filter({ hasText: "Вопрос proof 50" });
     // A wheel first: the reader takes over from the anchor.
     await page.mouse.wheel(0, 100);
-    await question.scrollIntoViewIfNeeded();
+    // By the topic first: inside a list whose layout is skipped offscreen, WebKit scrolls to a wrong place.
+    const topic = page.getByRole("heading", { exact: true, name: "Тема 13" }).last();
+    await topic.evaluate((heading) => {
+      heading.scrollIntoView({ block: "start" });
+    });
+    await expect(question).toBeInViewport();
     const top = async () => (await question.boundingBox())?.y ?? NaN;
     // Measured at the click itself: offscreen blocks may still be settling before it.
     await question.evaluate((item) => {

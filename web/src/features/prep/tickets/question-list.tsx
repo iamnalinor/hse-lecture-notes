@@ -121,7 +121,8 @@ const LoadedList = ({ bank, ...props }: Props & { readonly bank: TicketBank }) =
   useReturnToQuestion(listKey(props), ref);
   const toggle = isHidden ? "Показать ответы" : "Скрыть ответы";
   return (
-    <div className="mt-4" ref={ref}>
+    // The topics skip their offscreen layout one by one (`prose.css`); skipped whole, the list would be 150 px tall.
+    <div className="mt-4 [content-visibility:visible]!" ref={ref}>
       <button
         aria-label={`${toggle}: ${props.title}`}
         className={BUTTON_SECONDARY}
