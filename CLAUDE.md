@@ -52,7 +52,7 @@ The frontend is React + Vite + Bun. Read `web/README.md`. After any change in `w
 
 ## Code review
 
-Always use `superpowers:requesting-code-review` and its `code-reviewer.md` template for every code review, including repeat reviews, regardless of the reviewer model. For a full PR review, cover the entire diff from the merge base with the target branch to the current head. Add the reviewer rules from `context/process.md` П5 to the template: the scope is the resulting code, not only the changed lines. Verify each finding against the current code before acting on it.
+Always use `superpowers:requesting-code-review` and its `code-reviewer.md` template for every code review, including repeat reviews, regardless of the reviewer model. The reviewer's prompt is the template text itself, complete, with its placeholders filled in and its output format kept; never write your own brief that only links to the template. Append extra rules or focus points at the end. For a full PR review, cover the entire diff from the merge base with the target branch to the current head. Add the reviewer rules from `context/process.md` П5 to the template: the scope is the resulting code, not only the changed lines. Verify each finding against the current code before acting on it.
 
 ## Git
 
