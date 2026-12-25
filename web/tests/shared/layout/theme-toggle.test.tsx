@@ -155,7 +155,7 @@ test("a click right after a reveal switches at once, and no finished animation i
 });
 
 test("a click during a reveal cuts it short, and the late update keeps the last choice", async () => {
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  stubReveal();
   const skipTransition = vi.fn();
   const { promise, resolve } = Promise.withResolvers<undefined>();
   const start = vi.fn((_update: () => void) => ({

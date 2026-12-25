@@ -53,7 +53,7 @@ export const usePickedStage = (page: PudPage): PickedStage => {
     isExamTaken: picked.withExam.includes(key),
     pick: (next) => {
       const item = page.grading[next];
-      setPicked({ ...picked, semester: item && stageKey(item) });
+      setPicked({ ...picked, semester: item === undefined ? undefined : stageKey(item) });
     },
     setIsExamTaken: (isTaken) => {
       const others = picked.withExam.filter((other) => other !== key);

@@ -21,7 +21,6 @@ function homework(contests: Record<string, Problems>, events: Partial<SolvedEven
     events.map((event) => ({
       contest_id: 2402,
       group_id: 261,
-      old_status: null,
       problem_id: 1,
       retrieved_at: 0,
       student_name: NAME,
@@ -45,9 +44,8 @@ test("solved before the first snapshot: on time when the due date was ahead, oth
   expect(mark).toMatchObject({ high: 0.71, low: 0.6, open: true });
 });
 
-const points = (time: string, old_status: null | string = null) => {
-  const part = homework({ 2402: { 1: "AC" } }, [{ old_status, retrieved_at: at(time) }])?.ДЗ
-    ?.parts?.[1];
+const points = (time: string) => {
+  const part = homework({ 2402: { 1: "AC" } }, [{ retrieved_at: at(time) }])?.ДЗ?.parts?.[1];
   return part !== undefined && "low" in part ? [part.low, part.high] : null;
 };
 
@@ -56,8 +54,27 @@ test("a seen solution is worth 1, 0.75 or 0.5 by its time, a range within the po
   expect(points("2026-12-19T10:05:00")).toEqual([0.75, 1]);
   expect(points("2026-12-20T10:00:00")).toEqual([0.75, 0.75]);
   expect(points("2026-12-27T10:00:00")).toEqual([0.5, 0.5]);
-  // Accepted, later reviewed: the event is about the review, the solution was there before.
-  expect(points("2026-12-27T10:00:00", "AC")).toEqual([1, 1]);
+});
+
+test("a dash or a dot for a missing patronymic is dropped, and the times are still found", () => {
+  for (const name of ["примеров ё. -.", "примеров ё. .", "примеров ё."]) {
+    const contests = { 2402: { [name]: { 1: "AC" as const } } };
+    const [student] = readHomework(
+      { 261: { contests, etag: null, retrieved_at: 1 } },
+      [
+        {
+          contest_id: 2402,
+          group_id: 261,
+          problem_id: 1,
+          retrieved_at: at("2026-12-27T10:00:00"),
+          student_name: name,
+        },
+      ],
+      at("2026-12-28T12:00:00"),
+    );
+    expect(student?.name).toBe("примеров е.");
+    expect(student?.marks.ДЗ?.parts?.[1]).toMatchObject({ high: 0.5, low: 0.5 });
+  }
 });
 
 test("a defended contest is guessed by its accepted problems, the rejected ones do not count", () => {

@@ -12,7 +12,7 @@ import { isSheetKind, LAYOUTS } from "./layouts";
 import { readSheet, SheetLayoutError } from "./sheet";
 
 /** Raise it when the way sheets are read changes: every source is then read again at its next check. */
-const READER_VERSION = 4;
+const READER_VERSION = 5;
 /** An hour between checks of a source, less the jitter of the five-minute cron. */
 const INTERVAL_MS = 57 * 60_000;
 /**
@@ -34,9 +34,13 @@ type Source = {
 
 type Content = { readonly text: string; readonly read: () => StudentMarks[] };
 
-// The time of the first event that made a problem solved; SQLite takes the other columns from the row of `min`.
-const solvedSql = `SELECT group_id, contest_id, student_name, problem_id, old_status, min(retrieved_at) AS retrieved_at
-  FROM aiya_homework_status_events WHERE new_status IN ('AC','OK','RJ')
+// When a problem was solved for the first time. One already solved at its first event has no known moment, even when it
+// was disqualified and accepted again later.
+const solvedSql = `SELECT group_id, contest_id, student_name, problem_id, min(retrieved_at) AS retrieved_at
+  FROM (SELECT *, first_value(old_status) OVER (
+      PARTITION BY group_id, contest_id, student_name, problem_id ORDER BY retrieved_at, id
+    ) AS initial_status FROM aiya_homework_status_events)
+  WHERE new_status IN ('AC','OK','RJ') AND coalesce(initial_status, '') NOT IN ('AC','OK','RJ')
   GROUP BY group_id, contest_id, student_name, problem_id`;
 
 async function homeworkContent(db: TrackedD1, now: number): Promise<Content> {

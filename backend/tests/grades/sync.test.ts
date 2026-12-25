@@ -173,6 +173,35 @@ test("lookup needs a captcha, the group and an unambiguous name", async () => {
   expect(await status("Тестова Алена", "261")).toBe(429);
 });
 
+test("homework of a student without a patronymic, dated by the first event of a problem", async () => {
+  const { ask, shim, sync } = fixture(["261"]);
+  const contests = { 2401: { "примеров а. -.": { 1: "AC", 2: "AC" } } };
+  shim.sqlite.run(`UPDATE aiya_homework_snapshot SET revision = 1, groups_json = ?`, [
+    JSON.stringify({ 261: { contests, etag: null, retrieved_at: 1 } }),
+  ]);
+  for (const [problem, before, after, day] of [
+    [1, null, "AC", 22],
+    // Solved before anything was seen: accepting it again does not tell when.
+    [2, "AC", "DQ", 21],
+    [2, "DQ", "AC", 23],
+  ] as const) {
+    shim.sqlite.run(
+      `INSERT INTO aiya_homework_status_events
+        (group_id, contest_id, student_name, problem_id, old_status, new_status, retrieved_at)
+        VALUES (261, 2401, 'примеров а. -.', ?, ?, ?, ?)`,
+      [problem, before, after, Date.parse(`2026-12-${String(day)}T12:00:00Z`)],
+    );
+  }
+  await sync(0, () => csv("Примеров Афанасий -,9,,"));
+  const { body } = await ask("Примеров Афанасий", "261");
+  expect(body).toHaveProperty("courses.aiya.marks.ДЗ.parts.0", {
+    high: 1.5,
+    low: 1.25,
+    max: 7,
+    name: "ДЗ-1",
+  });
+});
+
 test("marks of other people are never given", async () => {
   const { ask, shim, sync } = fixture(["261", "262"]);
   shim.sqlite.run(`UPDATE aiya_homework_snapshot SET revision = 1, groups_json = ?`, [

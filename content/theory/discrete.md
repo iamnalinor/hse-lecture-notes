@@ -1979,7 +1979,7 @@ $\ker S = \{(c, 0, 0, \dots) \mid c \in \R\}$, $\ker \Delta$ — постоян�
 ::: {.lemma ref="lem:lec28:table"}
 Для $c, \alpha \in \R$ и $m \in \N_+$:
 
-1. $\Delta c = 0$;
+1. $\Delta c = 0$, где слева $c$ — постоянная последовательность;
 2. $\Delta \alpha^n = (\alpha - 1) \alpha^n$;
 3. $\Delta n^{(m)} = m\, n^{(m-1)}$, где $n^{(m)} = n(n - 1) \cdots (n - m + 1)$, $n^{(0)} = 1$.
 :::

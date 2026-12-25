@@ -5,6 +5,7 @@ import type { SearchHit } from "#web/domain/search.ts";
 import { isChatConfigured } from "#web/api/chat/http.ts";
 import { SparklesIcon } from "#web/shared/chat/icons.tsx";
 import { askInNewChat } from "#web/shared/chat/launch.ts";
+import { reloadSite } from "#web/shared/offline/site-reload.ts";
 import { FailureBoundary } from "#web/shared/ui/failure-boundary.tsx";
 import { CloseIcon, SearchIcon } from "#web/shared/ui/icons.tsx";
 import { useBrowserValue } from "#web/shared/ui/use-browser-value.ts";
@@ -146,7 +147,9 @@ const ResultsFailure = () => (
     <button
       className="min-h-11 cursor-pointer rounded-lg border border-rule bg-card px-3.5 font-semibold text-ink hover:bg-wash"
       onClick={() => {
-        globalThis.location.reload();
+        reloadSite(() => {
+          globalThis.location.reload();
+        });
       }}
       type="button"
     >

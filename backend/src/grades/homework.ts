@@ -23,13 +23,12 @@ const OBSERVED_SINCE = Date.parse("2026-12-12T13:05:00Z");
 /** A status reaches us with the page of contest.solutions (every 5 minutes) and our own poll (every 5 minutes). */
 const DELAY = 10 * MINUTE;
 
-/** The first event that made a problem solved. */
+/** When a problem was first seen solved; none for one that was solved before anything was seen. */
 export type SolvedEvent = {
   readonly group_id: number;
   readonly contest_id: number;
   readonly student_name: string;
   readonly problem_id: number;
-  readonly old_status: null | string;
   readonly retrieved_at: number;
 };
 
@@ -43,15 +42,25 @@ function pointsAt(time: number, due: null | number): number {
 
 const taskKey = (...parts: readonly (number | string)[]) => parts.join("/");
 
+/** «примеров а. -.» or «примеров а. .» for a student without a patronymic → «примеров а.», as `withInitials` gives. */
+const initialsKey = (name: string): string => name.replaceAll("ё", "е").replace(/ [-.]+$/u, "");
+
+const withKeys = (contests: Group["contests"]): Group["contests"] =>
+  Object.fromEntries(
+    Object.entries(contests).map(([id, students]) => [
+      id,
+      Object.fromEntries(
+        Object.entries(students).map(([name, problems]) => [initialsKey(name), problems]),
+      ),
+    ]),
+  );
+
 function solvedTimes(events: readonly SolvedEvent[]): ReadonlyMap<string, number> {
   return new Map(
-    events
-      // Solved already before the first event: the moment is unknown.
-      .filter((event) => !SOLVED.has(event.old_status))
-      .map((event) => [
-        taskKey(event.group_id, event.contest_id, event.student_name, event.problem_id),
-        event.retrieved_at,
-      ]),
+    events.map((event) => [
+      taskKey(event.group_id, event.contest_id, initialsKey(event.student_name), event.problem_id),
+      event.retrieved_at,
+    ]),
   );
 }
 
@@ -146,7 +155,8 @@ export function readHomework(
   now: number,
 ): StudentMarks[] {
   const times = solvedTimes(events);
-  return Object.entries(groups).flatMap(([group, { contests }]) => {
+  return Object.entries(groups).flatMap(([group, { contests: listed }]) => {
+    const contests = withKeys(listed);
     const names = new Set(CONTESTS.flatMap(({ id }) => Object.keys(contests[id] ?? {})));
     return [...names].map((name) => ({
       group,
@@ -157,7 +167,7 @@ export function readHomework(
         }),
         "Защита ДЗ": guessDefense(contests, name),
       },
-      name: name.replaceAll("ё", "е"),
+      name,
     }));
   });
 }
