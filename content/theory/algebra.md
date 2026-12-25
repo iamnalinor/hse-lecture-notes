@@ -2354,7 +2354,7 @@ $\R[x]/\langle x^2 + 1 \rangle \cong \mathbb{C}$; класс $a + bx$ перех
 3. $(-1) x = -x$;
 4. из $\lambda x = 0$ следует $\lambda = 0$ или $x = 0$.
 
-*Идея:* $0 \cdot x = (0 + 0)x = 0 \cdot x + 0 \cdot x$; в п. 4 умножаем на $\lambda^{-1}$.
+*Идея:* $0 \cdot x = (0 + 0)x = 0 \cdot x + 0 \cdot x$; в п. 4 при $\lambda \ne 0$ умножаем на $\lambda^{-1}$.
 :::
 
 ::: {.definition ref="def:lec25:dependent"}
