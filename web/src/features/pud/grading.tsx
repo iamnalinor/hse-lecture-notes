@@ -32,7 +32,7 @@ const BLOCKING_HINT = "Пока не сдашь на порог, оценка з
 const BlockingTag = ({ row }: { readonly row: GradeRow }) => {
   if (row.threshold !== undefined) {
     return (
-      <span className={`${TAG} bg-red text-paper`} title={BLOCKING_HINT}>
+      <span className={`${TAG} bg-red-soft text-red-deep`} title={BLOCKING_HINT}>
         <LockIcon size={13} />
         <span>
           <span className="max-sm:sr-only">блокирующий, </span>порог {thresholdText(row.threshold)}
@@ -151,20 +151,18 @@ export const Grading = ({ page }: { readonly page: PudPage }) => {
         <h2 className="text-title2 font-bold tracking-tight text-ink" id="grading">
           Оценка
         </h2>
+        {page.grading.length > 1 && (
+          <SegmentedControl
+            label="Семестр"
+            onPick={setPicked}
+            options={page.grading.map((item) => semesterLabel(item))}
+            picked={at}
+          />
+        )}
         {stage.optional_exam !== undefined && (
           <Checkbox isChecked={isExamTaken} onToggle={setIsExamTaken}>
             Иду на экзамен
           </Checkbox>
-        )}
-        {page.grading.length > 1 && (
-          <div className="sm:ml-auto">
-            <SegmentedControl
-              label="Семестр"
-              onPick={setPicked}
-              options={page.grading.map((item) => semesterLabel(item))}
-              picked={at}
-            />
-          </div>
         )}
       </div>
       <Formula formula={formula} key={stageKey(stage)} />
