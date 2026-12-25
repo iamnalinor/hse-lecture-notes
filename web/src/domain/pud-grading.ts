@@ -98,7 +98,7 @@ export type GradeFormula = {
 
 const NOTHING_AROUND = ["", ""] as const;
 
-/** The works before an optional exam stand in brackets with their share; a fixed grade is given for reaching a mark. */
+/** With an optional exam the works stand in brackets with their share. Without it they are the grade, or bring a fixed one. */
 const aroundWorks = (
   exam: NonNullable<PudStage["optional_exam"]>,
   isExamTaken: boolean,
@@ -107,7 +107,7 @@ const aroundWorks = (
     return [`${decimal(Number((1 - exam.weight).toFixed(6)))} · (`, ")"];
   }
   return exam.skip_grade === undefined
-    ? ["1 · (", ")"]
+    ? NOTHING_AROUND
     : [`${decimal(exam.skip_grade)}, если `, ` ≥ ${decimal(exam.skip_from)}`];
 };
 

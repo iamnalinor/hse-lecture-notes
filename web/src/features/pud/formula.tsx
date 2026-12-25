@@ -48,30 +48,41 @@ const watchLine = (line: HTMLElement): (() => void) => {
 
 const Tex = ({ tex }: { readonly tex: string }) => <TexMath display={false} tex={tex} />;
 
-/** A blocking work is tinted together with its weight and has a lock. */
-const Term = ({ after, term }: { readonly after: string; readonly term: TermData }) => (
+const PLUS = "{}+{}";
+
+type TermProps = {
+  /** What stands before and after the work: the share of the sum in brackets. */
+  readonly after?: string;
+  readonly before?: string;
+  readonly isLast: boolean;
+  readonly term: TermData;
+};
+
+/**
+A blocking work is tinted together with its weight and has a lock. In a column of terms the pluses stand one under
+another, so the last term keeps the place of a plus.
+*/
+const Term = ({ after = "", before = "", isLast, term }: TermProps) => (
   <span className="flex items-baseline">
+    {before !== "" && <Tex tex={toTex(before)} />}
     <span
       className={
-        term.isBlocking
-          ? "inline-flex items-center gap-1 rounded-lg bg-red/6 px-1.5 group-data-stacked/line:-ml-1.5"
-          : ""
+        term.isBlocking ? "inline-flex items-center gap-1 rounded-lg bg-red/6 px-1.5" : undefined
       }
     >
       <Tex tex={String.raw`${toTex(decimal(term.weight))}\cdot \text{${term.name}}`} />
       {term.isBlocking && (
         <span className="text-red-deep">
-          <LockIcon size={18} />
+          <LockIcon size={15} />
         </span>
       )}
     </span>
-    {after !== "" && <Tex tex={after} />}
+    {after !== "" && <Tex tex={toTex(after)} />}
+    <span className={isLast ? "invisible hidden group-data-stacked/line:inline" : undefined}>
+      <Tex tex={PLUS} />
+    </span>
   </span>
 );
-
-const PLUS = "{}+{}";
-const LINES =
-  "flex items-baseline group-data-stacked/line:flex-col group-data-stacked/line:items-start group-data-stacked/line:gap-y-1";
 
 export const Formula = ({ formula }: { readonly formula: GradeFormula }) => {
   const ref = useRef<HTMLDivElement>(null);
@@ -82,26 +93,29 @@ export const Formula = ({ formula }: { readonly formula: GradeFormula }) => {
   );
   const { around, exam, works } = formula;
   const [before, after] = around;
-  const end = `${toTex(after)}${exam === undefined ? "" : PLUS}`;
   return (
     <div
       aria-label={formulaText(formula)}
-      className="group/line -mx-1.5 overflow-x-auto overflow-y-hidden px-1.5 py-1 text-title3/9 whitespace-nowrap text-ink sm:text-[28px]/12"
+      className="group/line overflow-x-auto overflow-y-hidden py-1 text-body/8 whitespace-nowrap text-ink sm:text-title3/9"
       data-stacked={formula.isWrapped ? "" : undefined}
       key={formula.isWrapped ? "wrapped" : "measured"}
       ref={ref}
       role="math"
     >
-      <span aria-hidden="true" className={LINES}>
-        <span className="flex items-baseline">
-          {before !== "" && <Tex tex={toTex(before)} />}
-          <span className={LINES}>
-            {works.map((term, at) => (
-              <Term after={at === works.length - 1 ? end : PLUS} key={term.name} term={term} />
-            ))}
-          </span>
-        </span>
-        {exam !== undefined && <Term after="" term={exam} />}
+      <span
+        aria-hidden="true"
+        className="mx-auto flex w-fit items-baseline group-data-stacked/line:flex-col group-data-stacked/line:items-end group-data-stacked/line:gap-y-1"
+      >
+        {works.map((term, at) => (
+          <Term
+            after={at === works.length - 1 ? after : ""}
+            before={at === 0 ? before : ""}
+            isLast={exam === undefined && at === works.length - 1}
+            key={term.name}
+            term={term}
+          />
+        ))}
+        {exam !== undefined && <Term isLast term={exam} />}
       </span>
     </div>
   );

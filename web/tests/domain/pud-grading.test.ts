@@ -62,9 +62,9 @@ describe("grading of a syllabus", () => {
 
   it("puts the works before an optional exam in brackets with their share", () => {
     const stage = optional({ skip_rounded: true });
-    const works = "(0,35 · КР-1 + 0,35 · КР-2 + 0,3 · ДЗ)";
-    expect(textOf(stage, false)).toBe(`1 · ${works}`);
-    expect(textOf(stage, true)).toBe(`0,3 · ${works} + 0,7 · Экзамен`);
+    const works = "0,35 · КР-1 + 0,35 · КР-2 + 0,3 · ДЗ";
+    expect(textOf(stage, false)).toBe(works);
+    expect(textOf(stage, true)).toBe(`0,3 · (${works}) + 0,7 · Экзамен`);
     expect(weights(stage, false)).toEqual(["КР-1 35\u{A0}%", "КР-2 35\u{A0}%", "ДЗ 30\u{A0}%"]);
     expect(weights(stage, true)).toEqual([
       "КР-1 10,5\u{A0}%",

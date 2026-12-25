@@ -30,7 +30,7 @@ const TAG =
 const BlockingTag = ({ row }: { readonly row: GradeRow }) => {
   if (row.threshold !== undefined) {
     return (
-      <span className={`${TAG} bg-red/7 text-red-deep`}>
+      <span className={`${TAG} bg-red/14 text-red-deep`}>
         <LockIcon size={13} />
         <span>
           <span className="max-sm:sr-only">блокирующий, </span>порог {thresholdText(row.threshold)}
@@ -39,7 +39,7 @@ const BlockingTag = ({ row }: { readonly row: GradeRow }) => {
     );
   }
   return row.isExam ? (
-    <span className={`${TAG} bg-ex/10 text-ex-deep`}>
+    <span className={`${TAG} bg-ex/20 text-ex-deep`}>
       <UnlockIcon size={13} />
       неблокирующий
     </span>
@@ -109,14 +109,16 @@ const Facts = ({ page, stage }: { readonly page: PudPage; readonly stage: PudSta
       <Fact label="Округление">
         {stage.rounding}
         {stage.rounding_by_default && (
-          <span className="block text-muted">
+          <>
+            {" ("}
             <Link
-              className="underline decoration-current/30 underline-offset-3 hover:text-ink"
+              className="underline decoration-current/30 underline-offset-3"
               to={paths.legalDoc("popatkus", "p_14")}
             >
-              По ПОПАТКУС
+              по ПОПАТКУС
             </Link>
-          </span>
+            )
+          </>
         )}
       </Fact>
       {page.final !== undefined && <Fact label="Оценка за курс">{page.final}</Fact>}

@@ -87,7 +87,7 @@ const formula = () => screen.getByRole("math").getAttribute("aria-label");
 describe("syllabus page", () => {
   it("changes the formula and the works with the exam checkbox, off at first", () => {
     renderPage("/programs/algebra/");
-    expect(formula()).toBe("1 · (0,4 · КР-1 + 0,6 · ДЗ)");
+    expect(formula()).toBe("0,4 · КР-1 + 0,6 · ДЗ");
     expect(rows()).toEqual(["КР-124 октября40\u{A0}%", "ДЗв течение семестра60\u{A0}%"]);
 
     fireEvent.click(screen.getByRole("checkbox", { name: "Иду на экзамен" }));
@@ -101,11 +101,11 @@ describe("syllabus page", () => {
 
   it("switches semesters and says when the syllabus is silent about rounding", () => {
     renderPage("/programs/algebra/");
-    expect(screen.queryByRole("link", { name: "По ПОПАТКУС" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "по ПОПАТКУС" })).toBeNull();
     fireEvent.click(screen.getByRole("radio", { name: "2 семестр" }));
     expect(rows()).toEqual(["Экзаменблокирующий, порог 3,5сессия модуля 4100\u{A0}%"]);
     expect(screen.queryByRole("checkbox")).toBeNull();
-    expect(screen.getByRole("link", { name: "По ПОПАТКУС" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "по ПОПАТКУС" })).toHaveAttribute(
       "href",
       "/legal/popatkus/#p_14",
     );
