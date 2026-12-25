@@ -8,7 +8,7 @@ import { clientIp } from "../http/ip-address";
 import { logEvent } from "../logger";
 import { rateLimitHeaders } from "../rate-limit/limiter";
 import { networkKey } from "../rate-limit/network-key";
-import { checkWsLimits } from "../rate-limit/ws-limits";
+import { checkVisitorLimits } from "../rate-limit/visitor-limits";
 import { RELAY_PATH_PREFIX, relayTarget } from "./target";
 
 type RelayEnv = Pick<
@@ -73,7 +73,13 @@ export async function handleRelay(
       return refuse(401, "allowance");
     }
     const ip = clientIp(request);
-    const limit = await checkWsLimits(env, { browserId: allowance.browserId, ip });
+    const limit = await checkVisitorLimits(
+      {
+        perBrowser: env.RELAY_RATE_LIMIT_PER_BROWSER,
+        perNetwork: env.RELAY_RATE_LIMIT_PER_NETWORK,
+      },
+      { browserId: allowance.browserId, ip },
+    );
     if (!limit.allowed) {
       return refuse(429, limit.scope ?? "rate_limit", rateLimitHeaders(limit.retryAfterSec));
     }

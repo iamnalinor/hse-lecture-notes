@@ -5,8 +5,8 @@ import type { CourseMarks } from "./marks";
 import { verifyCaptchaAllowance } from "../allowance/captcha";
 import { clientIp } from "../http/ip-address";
 import { RATE_LIMITED_MESSAGE } from "../http/public-error";
-import { consumeRateLimit, rateLimitHeaders } from "../rate-limit/limiter";
-import { networkKey } from "../rate-limit/network-key";
+import { rateLimitHeaders } from "../rate-limit/limiter";
+import { checkVisitorLimits } from "../rate-limit/visitor-limits";
 import { isSheetKind, LAYOUTS } from "./layouts";
 import { isFullName, nameKey, normalizeGroup, withInitials } from "./student";
 import { HOMEWORK_KIND } from "./sync";
@@ -138,13 +138,16 @@ async function checkLimits(
   { env, request }: GradesCall,
   browserId: string,
 ): Promise<GradesResult | null> {
-  for (const [binding, key] of [
-    [env.GRADES_RATE_LIMIT_PER_BROWSER, browserId],
-    [env.GRADES_RATE_LIMIT_PER_NETWORK, networkKey(clientIp(request))],
-  ] as const) {
-    const limit = await consumeRateLimit(binding, key);
-    if (!limit.allowed) {
-      return {
+  const limit = await checkVisitorLimits(
+    {
+      perBrowser: env.GRADES_RATE_LIMIT_PER_BROWSER,
+      perNetwork: env.GRADES_RATE_LIMIT_PER_NETWORK,
+    },
+    { browserId, ip: clientIp(request) },
+  );
+  return limit.allowed
+    ? null
+    : {
         status: 429,
         body: {
           code: "rate_limited",
@@ -153,9 +156,6 @@ async function checkLimits(
         },
         headers: rateLimitHeaders(limit.retryAfterSec),
       };
-    }
-  }
-  return null;
 }
 
 /**
