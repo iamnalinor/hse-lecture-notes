@@ -271,7 +271,7 @@ export const MacrosSchema = z.record(z.string(), z.string());
 const OfflineDocSchema = z.object({
   files: z.array(z.string()),
   id: z.string(),
-  kind: z.enum(["legal", "notes", "prep", "theory"]),
+  kind: z.enum(["legal", "notes", "prep", "program", "theory"]),
 });
 
 export const OfflineManifestSchema = z.object({

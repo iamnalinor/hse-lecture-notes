@@ -36,7 +36,7 @@ export const curriculumQuery = queryOptions({
   throwOnError: false,
 });
 
-/** The list of course syllabi in the documents section: optional, a failed load hides the list. */
+/** The list of course syllabi: optional for the pages that only link to it, `/programs/` itself shows a failed load. */
 export const pudIndexQuery = queryOptions({
   ...STATIC,
   queryFn: async () => await fetchJson("pud/index.json", PudIndexSchema),

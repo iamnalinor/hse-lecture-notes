@@ -1,5 +1,5 @@
 import { fireEvent, screen, within } from "@testing-library/react";
-import { Route, Routes } from "react-router";
+import { Link, Route, Routes } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 
 import { pudIndexQuery, pudPageQuery } from "#web/api/queries.ts";
@@ -110,6 +110,31 @@ describe("syllabus page", () => {
       "/legal/popatkus/#p_14",
     );
     expect(screen.getByText("Оценка за 2 семестр")).toBeInTheDocument();
+  });
+
+  it("opens another course at its own grading, whatever was picked for the first one", () => {
+    const other = { ...PAGE, grading: PAGE.grading.slice(0, 1), id: "cpp", title: "C++" };
+    renderWithApp(
+      <>
+        <Link to="/programs/cpp/">C++</Link>
+        <Routes>
+          <Route element={<PudPage />} path="programs/:pudId" />
+        </Routes>
+      </>,
+      {
+        data: [
+          [pudIndexQuery.queryKey, [...INDEX, { ...INDEX[0], id: "cpp" }]],
+          [pudPageQuery("algebra").queryKey, PAGE],
+          [pudPageQuery("cpp").queryKey, other],
+        ],
+        route: "/programs/algebra/",
+      },
+    );
+    fireEvent.click(screen.getByRole("checkbox", { name: "Иду на экзамен" }));
+    fireEvent.click(screen.getByRole("radio", { name: "2 семестр" }));
+    fireEvent.click(screen.getByRole("link", { name: "C++" }));
+    expect(screen.getByRole("checkbox", { name: "Иду на экзамен" })).not.toBeChecked();
+    expect(formula()).toBe("0,4 · КР-1 + 0,6 · ДЗ");
   });
 
   it("has no semester picker with one stage", () => {

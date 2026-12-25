@@ -5,14 +5,16 @@ import {
   archiveUnsent,
   changeDraft,
   type Draft,
+  draftKey,
   draftOf,
   hasNoInput,
   quotePageOf,
+  setAside,
   type Store,
 } from "./draft-store.ts";
 
 /** Swaps the unsent question with what is in the composer. */
-const editUnsent = (current: Draft): Draft => {
+const editUnsent = (current: Draft, key: string): Draft => {
   const { unsent } = current;
   if (unsent === null) {
     return current;
@@ -22,14 +24,7 @@ const editUnsent = (current: Draft): Draft => {
     quote: unsent.quote,
     quotePage: quotePageOf(unsent.quote, unsent.page),
     draftError: null,
-    unsent: hasNoInput(current)
-      ? null
-      : {
-          ...unsent,
-          contentTex: current.text,
-          quote: current.quote,
-          page: current.quotePage ?? unsent.page,
-        },
+    unsent: hasNoInput(current) ? null : setAside(current, key),
   };
 };
 
@@ -37,14 +32,14 @@ const editUnsent = (current: Draft): Draft => {
 export const editQuestion = (store: Store, key: string, id: string): Store => {
   const draft = draftOf(store, key);
   if (draft.unsent?.id === id) {
-    return changeDraft(store, key, editUnsent(draft));
+    return changeDraft(store, key, editUnsent(draft, key));
   }
   const question = store.unconfirmed.get(key)?.find((item) => item.id === id);
   const requestId = question?.pendingRequestId;
   if (question === undefined || typeof requestId !== "string") {
     return store;
   }
-  const { unsent: replaced, ...composer } = editUnsent({ ...draft, unsent: question });
+  const { unsent: replaced, ...composer } = editUnsent({ ...draft, unsent: question }, key);
   return changeDraft(
     addUnconfirmed(store, key, { requestId, message: replaced ?? undefined }),
     key,
@@ -77,7 +72,9 @@ export const refuseTurn = (
   return changeDraft(next, key, { ...draftOf(next, key), unsent: message });
 };
 
-export const rejectQuestion = (store: Store, key: string, message: UnsentQuestion): Store => {
+/** The question returns to the chat it names, which is not always the one it was asked in. */
+export const rejectQuestion = (store: Store, message: UnsentQuestion): Store => {
+  const key = draftKey(message.threadId);
   const current = draftOf(store, key);
   const draftError = message.errorMessage;
   if (hasNoInput(current)) {

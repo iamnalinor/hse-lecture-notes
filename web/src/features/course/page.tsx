@@ -10,6 +10,7 @@ import { BjEntryMark } from "#web/shared/layout/bj-brand.tsx";
 import { ContestEntryLink } from "#web/shared/layout/contest-entry-link.tsx";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY } from "#web/shared/ui/button.ts";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
+import { PudLink } from "#web/shared/ui/pud-link.tsx";
 import { useToday } from "#web/shared/ui/today.ts";
 
 import { LectureModules } from "./lecture-modules.tsx";
@@ -52,9 +53,9 @@ export const Component = () => {
               Теория
             </Link>
             {hasSyllabus && (
-              <Link className={BUTTON_SECONDARY} to={paths.pud(info.id)}>
+              <PudLink className={BUTTON_SECONDARY} to={paths.pud(info.id)}>
                 ПУД
-              </Link>
+              </PudLink>
             )}
           </div>
           {info.id === "aiya" && <ContestsLink />}

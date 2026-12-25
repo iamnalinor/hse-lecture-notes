@@ -150,7 +150,9 @@ const pageData = (queryClient: QueryClient) => {
       const current = import.meta.env.SSR
         ? ""
         : location.pathname.slice(import.meta.env.BASE_URL.length - 1);
-      return isContestsPath(current) ? null : await settle(queryClient.query(curriculumQuery));
+      return isContestsPath(current)
+        ? null
+        : await settle(queryClient.query(curriculumQuery), queryClient.query(pudIndexQuery));
     },
     pudList: async () =>
       await settle(queryClient.query(pudIndexQuery), queryClient.query(curriculumQuery)),
@@ -161,7 +163,7 @@ const pageData = (queryClient: QueryClient) => {
         : await settle(
             queryClient.query(pudIndexQuery),
             queryClient.query(pudPageQuery(id)),
-            // The colour of the course is its block of the study plan.
+            // The dates of the modules choose the semester to open.
             queryClient.query(curriculumQuery),
           );
     },

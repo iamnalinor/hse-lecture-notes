@@ -173,23 +173,28 @@ const mergeDrafts = (current: Draft, added: Draft): Draft => ({
 export const addText = (current: Draft, text: string): Draft =>
   mergeDrafts({ ...current, draftError: null }, { ...emptyDraft, text });
 
-/** A composer holds one quote: of two drafts that both have one, the older is set aside to edit later. */
-const mergeInto = (store: Store, key: string, added: Draft): Store => {
-  const current = draftOf(store, key);
-  if (current.quote === null || added.quote === null) {
-    return changeDraft(store, key, mergeDrafts(current, added));
-  }
-  const page = current.quotePage ?? { course: "", docId: "" };
-  const question = makeUserMsg(current.text, current.quote, page);
-  const message: UnsentQuestion = {
+/** The input of a composer as a question of its own, to edit later: nothing of it has been sent. */
+export const setAside = (draft: Draft, key: string): UnsentQuestion => {
+  const page = draft.quotePage ?? { course: "", docId: "" };
+  const question = makeUserMsg(draft.text, draft.quote, page);
+  return {
     ...question,
     errorMessage: "Черновик отложен.",
     pendingRequestId: question.id,
     status: "error",
     threadId: key === "" ? null : key,
   };
+};
+
+/** A composer holds one quote: of two drafts that both have one, the older is set aside to edit later. */
+const mergeInto = (store: Store, key: string, added: Draft): Store => {
+  const current = draftOf(store, key);
+  if (current.quote === null || added.quote === null) {
+    return changeDraft(store, key, mergeDrafts(current, added));
+  }
+  const message = setAside(current, key);
   return changeDraft(
-    addUnconfirmed(store, key, { requestId: question.id, message }),
+    addUnconfirmed(store, key, { requestId: message.id, message }),
     key,
     mergeDrafts({ ...current, text: "", quote: null, quotePage: null }, added),
   );

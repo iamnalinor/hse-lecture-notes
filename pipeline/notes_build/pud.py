@@ -8,6 +8,7 @@ a bonus.
 
 import itertools
 import re
+from collections.abc import Iterator
 from pathlib import Path
 
 import yaml
@@ -44,6 +45,7 @@ def _check_when(el: dict, where: str) -> list[str]:
 def _check_stage(stage: dict, where: str) -> list[str]:
     elements = stage["elements"]
     errors = [e for el in elements for e in [*_check_name(el, where), *_check_when(el, where)]]
+    errors += _check_times(stage, where)
     names = [el["name"] for el in elements] + (["Экзамен"] if "optional_exam" in stage else [])
     errors += [
         f"{where}: element {n!r} is listed twice" for n in sorted({n for n in names if names.count(n) > 1})
@@ -54,6 +56,25 @@ def _check_stage(stage: dict, where: str) -> list[str]:
     if "optional_exam" in stage and total > 1 + EPS:
         errors.append(f"{where}: weights of the accumulated grade add up to {round(total, 6):g}, not 1")
     return errors
+
+
+def dated_works(stage: dict) -> Iterator[dict]:
+    """Everything in a stage that may have a time of its own: works, their parts, the optional exam."""
+    for el in stage["elements"]:
+        yield el
+        yield from el.get("parts", [])
+    if "optional_exam" in stage:
+        yield stage["optional_exam"]
+
+
+def _check_times(stage: dict, where: str) -> list[str]:
+    spans = [
+        span
+        for work in dated_works(stage)
+        for key in ("modules", "dates")
+        if (span := work.get("when", {}).get(key)) is not None
+    ]
+    return [f"{where}: when {a}–{b} goes backwards" for a, b in spans if a > b]
 
 
 def _check_spans(data: dict) -> list[str]:

@@ -9,6 +9,9 @@ import dataclasses
 import datetime as dt
 import json
 import re
+from collections.abc import Mapping
+
+from .pud import dated_works
 
 SCOPE = "programs"  # the first segment of a page's path, `/programs/<id>/`
 NBSP = "\u00a0"
@@ -95,18 +98,24 @@ def _course_grade(page: dict) -> str:
     return "Среднее двух семестров, округляется в пользу студента"
 
 
-def site_page(page: dict) -> dict:
-    """The page data of the site: times, rounding and the course grade are already words."""
+def site_page(page: dict, photo_paths: Mapping[str, str]) -> dict:
+    """The page data of the site: times, rounding and the course grade are already words.
+
+    `photo_paths` maps the address of a teacher's photo to its copy on the site; a photo without one is left out.
+    """
     data = copy.deepcopy(page)
     for stage in data.get("grading", []):
         stage["rounding_by_default"] = "rounding" not in stage
         stage["rounding"] = ROUNDING[stage.get("rounding", DEFAULT_ROUNDING)]
-        works = [*stage["elements"], *([stage["optional_exam"]] if "optional_exam" in stage else [])]
-        for work in [*works, *(part for el in stage["elements"] for part in el.get("parts", []))]:
+        for work in dated_works(stage):
             if "when" in work:
                 work["when"] = when_label(work["when"])
     if "final" in data:
         data["final"] = _course_grade(page)
+    for teacher in data["teachers"]:
+        photo = photo_paths.get(teacher.pop("photo", ""))
+        if photo is not None:
+            teacher["photo"] = photo
     return data
 
 
@@ -228,7 +237,7 @@ def sections(page: dict) -> list[Section]:
     if page.get("rules"):
         found.append(Section("rules", "Как сдавать", _rules(page)))
     if page.get("sections"):
-        found.append(Section("content", "Содержание", _content(page)))
+        found.append(Section("topics", "Содержание", _content(page)))
     return [dataclasses.replace(section, text=section.text.replace(NBSP, " ")) for section in found]
 
 

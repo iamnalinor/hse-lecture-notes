@@ -30,6 +30,10 @@ const SERVICE_SECTIONS = new Set(searchPolicy.serviceSections);
 /** Kinds the exporter gives no vectors: a semantic query for them would only spend the quota. */
 const FULL_TEXT_ONLY_KINDS = new Set(searchPolicy.fullTextOnlyKinds);
 
+/** Syllabi are found by words alone: the exporter gives them no vectors (`syllabus_document`). */
+const isSyllabusScope = ({ course, docKind }: BlockScope): boolean =>
+  course === "programs" || docKind === "program";
+
 /** FTS5 search; a malformed query yields no rows. Retries with OR when AND matches nothing. */
 export async function searchFts(
   ctx: ToolExecutionContext,
@@ -65,7 +69,10 @@ export async function searchVectors(
   scope: BlockScope,
   ftsRows: SearchBlockRow[],
 ): Promise<SearchBlockRow[]> {
-  if (isNonEmpty(scope.blockKind) && FULL_TEXT_ONLY_KINDS.has(scope.blockKind)) {
+  if (
+    isSyllabusScope(scope) ||
+    (isNonEmpty(scope.blockKind) && FULL_TEXT_ONLY_KINDS.has(scope.blockKind))
+  ) {
     return [];
   }
   const normQ = query.toLowerCase();
@@ -179,7 +186,7 @@ export async function searchProblemsByTheory(
 
 /** A syllabus consists of sections only, so a search among syllabi must not limit them. */
 export const sectionLimit = (scope: BlockScope): number =>
-  scope.course === "programs" || scope.docKind === "program" ? MERGED_LIMIT : MAX_SECTIONS;
+  isSyllabusScope(scope) ? MERGED_LIMIT : MAX_SECTIONS;
 
 /** Reciprocal Rank Fusion (RRF) of the two rankings, best first, with sections limited. */
 export function fuseRankings(

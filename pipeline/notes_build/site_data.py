@@ -51,14 +51,10 @@ def export_pud(paths: BuildPaths, pages: list[dict]) -> None:
     out = paths.site / "pud"
     out.mkdir(parents=True, exist_ok=True)
     write_json(out / "index.json", pud.index_entries(pages))
-    teachers = [teacher for page in pages for teacher in page["teachers"] if "photo" in teacher]
-    names = photos.export((teacher["photo"] for teacher in teachers), out / "photos")
-    for teacher in teachers:
-        name = names.get(teacher.pop("photo"))
-        if name is not None:
-            teacher["photo"] = f"pud/photos/{name}"
+    urls = {t["photo"] for page in pages for t in page["teachers"] if "photo" in t}
+    photo_paths = {url: f"pud/photos/{name}" for url, name in photos.export(urls, out / "photos").items()}
     for page in pages:
-        write_json(out / f"{page['id']}.json", pud_text.site_page(page))
+        write_json(out / f"{page['id']}.json", pud_text.site_page(page, photo_paths))
         (out / f"{page['id']}.md").write_text(pud_text.markdown(page), encoding="utf-8")
 
 

@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { useLocation } from "react-router";
 
 import { curriculumQuery, pudIndexQuery } from "#web/api/queries.ts";
@@ -88,8 +88,9 @@ const Block = ({ block }: { readonly block: PudBlock }) => (
 );
 
 export const Component = () => {
-  const index = useQuery(pudIndexQuery).data ?? [];
-  const curriculum = useQuery(curriculumQuery).data;
+  // Here the list is the page: unlike on the home page, a failed load is an error to show.
+  const { data: index } = useSuspenseQuery(pudIndexQuery);
+  const { data: curriculum } = useSuspenseQuery(curriculumQuery);
   useDocumentTitle(PUD_TITLE);
 
   return (
@@ -97,13 +98,11 @@ export const Component = () => {
       <h1 className="mb-10 text-large leading-[1.12] font-bold tracking-tight sm:text-display">
         {PUD_TITLE}
       </h1>
-      {curriculum !== undefined && (
-        <div className="space-y-10">
-          {pudBlocks(index, curriculum).map((block) => (
-            <Block block={block} key={block.id} />
-          ))}
-        </div>
-      )}
+      <div className="space-y-10">
+        {pudBlocks(index, curriculum).map((block) => (
+          <Block block={block} key={block.id} />
+        ))}
+      </div>
     </div>
   );
 };

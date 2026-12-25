@@ -6,10 +6,13 @@ import { PUD_SHORT, PUD_TITLE } from "#web/domain/pud.ts";
 
 import { NavMenu } from "./nav-menu.tsx";
 
+/** `section` ends with a slash; the address may come without it. */
+const isIn = (section: string, pathname: string): boolean => `${pathname}/`.startsWith(section);
+
 export const DocsMenu = () => {
   const { pathname } = useLocation();
-  const isPud = pathname.startsWith(paths.pudList());
-  const isLegal = pathname.startsWith(paths.legal());
+  const isPud = isIn(paths.pudList(), pathname);
+  const isLegal = isIn(paths.legal(), pathname);
   return (
     <NavMenu
       isActive={isPud || isLegal}

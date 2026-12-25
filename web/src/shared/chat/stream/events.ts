@@ -79,6 +79,13 @@ const returnRefused = (
   });
 };
 
+/** The thread is gone, and the reader is already elsewhere: its question can only go to a new chat. */
+const forNewChat = (args: SendArgs): SendArgs => ({
+  ...args,
+  activeThreadId: null,
+  quote: args.quote?.messageId === undefined ? args.quote : null,
+});
+
 const rejectTurn = (deps: CallbackDeps, refusal: Refusal): void => {
   const { args, setters } = deps;
   if (isUnconfirmedPlaceholder(args.retryMessage)) {
@@ -250,6 +257,7 @@ export const buildStreamCallbacks = (
     ) {
       return;
     }
-    returnRefused(deps, error);
+    const args = error.code === "thread_not_found" ? forNewChat(deps.args) : deps.args;
+    returnRefused({ ...deps, args }, error);
   },
 });

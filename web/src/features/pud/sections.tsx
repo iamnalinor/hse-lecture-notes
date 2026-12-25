@@ -32,8 +32,8 @@ const Rules = ({ page }: { readonly page: PudPage }) =>
 /** One look for every syllabus: some give only the names of the sections, others also what is in them. */
 const Content = ({ page }: { readonly page: PudPage }) =>
   page.sections.length > 0 && (
-    <section aria-labelledby="content" className={SECTION}>
-      <h2 className={H2} id="content">
+    <section aria-labelledby="topics" className={SECTION}>
+      <h2 className={H2} id="topics">
         Содержание
       </h2>
       <ol className="list-decimal gap-x-14 pl-7 text-subhead text-pretty text-ink marker:text-muted marker:tabular-nums sm:columns-2">

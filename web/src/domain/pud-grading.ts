@@ -122,20 +122,14 @@ export const gradeFormula = (
     name,
     weight: isInPoints ? undefined : weight,
   }));
-  const examTerm =
-    exam !== undefined && isExamTaken
-      ? { isBlocking: false, name: EXAM, weight: exam.weight }
-      : undefined;
-  // An exam that replaces the works leaves nothing to put in brackets.
-  if (exam === undefined || exam.weight >= 1 - EPS) {
-    return {
-      around: NOTHING_AROUND,
-      exam: undefined,
-      isWrapped: wrap && examTerm === undefined,
-      works: examTerm === undefined ? works : [examTerm],
-    };
+  if (exam === undefined) {
+    return { around: NOTHING_AROUND, exam: undefined, isWrapped: wrap, works };
   }
-  return { around: aroundWorks(exam, isExamTaken), exam: examTerm, isWrapped: wrap, works };
+  const examTerm = isExamTaken ? { isBlocking: false, name: EXAM, weight: exam.weight } : undefined;
+  // An exam that replaces the works leaves nothing to put in brackets.
+  return examTerm !== undefined && exam.weight >= 1 - EPS
+    ? { around: NOTHING_AROUND, exam: undefined, isWrapped: false, works: [examTerm] }
+    : { around: aroundWorks(exam, isExamTaken), exam: examTerm, isWrapped: wrap, works };
 };
 
 const termText = ({ name, weight }: Term): string =>

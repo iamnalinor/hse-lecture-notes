@@ -82,7 +82,7 @@ const questionActions = (change: ChangeStore, key: string) => ({
     change((prev) => refuseTurn(prev, key, { requestId, message }));
   },
   rejectQuestion: (message: UnsentQuestion) => {
-    change((prev) => rejectQuestion(prev, key, message));
+    change((prev) => rejectQuestion(prev, message));
   },
   restoreRejectedDraft: ({ text, quote, docContext }: SendArgs, requestId: string) => {
     change((prev) => returnToComposer(prev, key, { requestId, text, quote, docContext }));

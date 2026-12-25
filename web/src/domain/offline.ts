@@ -3,11 +3,11 @@ Paths are relative to the site base. The cached response's hash must match `file
 The worker downloads `precache` on install and caches `docs` as needed.
 Older manifests omit the gzip `sizes` used for download progress. */
 
-export type OfflineDocKind = "legal" | "notes" | "prep" | "theory";
+export type OfflineDocKind = "legal" | "notes" | "prep" | "program" | "theory";
 
 export type OfflineDoc = {
   readonly files: readonly string[];
-  /** `<course>/<week_id>`, `<course>/theory`, `<course>/kr1`. */
+  /** The path of its page: `<course>/<week_id>`, `<course>/theory`, `<course>/kr1`, `programs/<course>`. */
   readonly id: string;
   readonly kind: OfflineDocKind;
 };
@@ -26,6 +26,7 @@ const SHARED_DATA = new Set([
   "data/index.json",
   "data/katex-macros.json",
   "data/page-seo.json",
+  "data/pud/index.json",
 ]);
 // Browsers that run service workers all take woff2: the woff/ttf fallbacks of KaTeX are not precached.
 const PRECACHED_ASSET = /^assets\/.+\.(?:css|js|woff2)$/u;

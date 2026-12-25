@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=../../pipeline/schemas/pud.schema.json
 id: cpp
-title: Основы программирования на С++
+title: Основы программирования на C++
 aliases: [C++, cpp, плюсы]
 card: https://www.hse.ru/ba/se/courses/1163594210.html
 status: обязательный

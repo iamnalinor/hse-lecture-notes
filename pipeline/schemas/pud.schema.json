@@ -236,7 +236,7 @@
           "$ref": "#/$defs/threshold"
         },
         "parts": {
-          "description": "Works averaged with equal weights into this one. The site does not list them.",
+          "description": "Works averaged with equal weights into this one. The site lists them under it.",
           "type": "array",
           "minItems": 2,
           "items": {

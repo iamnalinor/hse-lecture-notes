@@ -67,7 +67,7 @@ describe("grading of a syllabus", () => {
   });
 
   it("puts the works before an optional exam in brackets with their share", () => {
-    const stage = optional({ skip_rounded: true });
+    const stage = optional({});
     const works = "0,35 · КР-1 + 0,35 · КР-2 + 0,3 · ДЗ";
     expect(textOf(stage, false)).toBe(works);
     expect(textOf(stage, true)).toBe(`0,3 · (${works}) + 0,7 · Экзамен`);
@@ -91,6 +91,9 @@ describe("grading of a syllabus", () => {
     const stage = optional({ skip_from: 7.5, skip_grade: 8, weight: 0.6 });
     expect(textOf(stage, false)).toBe("8, если 0,35 · КР-1 + 0,35 · КР-2 + 0,3 · ДЗ ≥ 7,5");
     expect(textOf(stage, true)).toContain("0,4 · (");
+    // Also when the exam would replace the works.
+    const replaced = optional({ skip_from: 7.5, skip_grade: 8, weight: 1 });
+    expect(textOf(replaced, false)).toBe(textOf(stage, false));
   });
 
   it("lists averaged works under their sum, each with its date and share", () => {

@@ -23,8 +23,8 @@ describe("DocsMenu", () => {
     );
   });
 
-  it("names the syllabi on the button and marks them as current on a syllabus page", () => {
-    renderWithApp(<DocsMenu />, { route: "/programs/algebra/" });
+  it.each(["/programs/algebra/", "/programs"])("names and marks the syllabi on %s", (route) => {
+    renderWithApp(<DocsMenu />, { route });
     fireEvent.click(screen.getByRole("button", { name: "ПУДы" }));
     expect(screen.getByRole("link", { name: /Планы учебных дисциплин/u })).toHaveAttribute(
       "aria-current",

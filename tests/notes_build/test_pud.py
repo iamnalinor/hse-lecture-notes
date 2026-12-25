@@ -1,12 +1,13 @@
 import json
 import os
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
 
 from notes_build import photos, pud, pud_text
-from notes_build.common import CONTENT, BuildPaths
+from notes_build.common import CONTENT, ROOT, BuildPaths
 from notes_build.site_data import export_pud
 from tests.support import build, lint
 
@@ -95,6 +96,7 @@ def test_weights_above_one_are_allowed():
         (("    wrap: false\n", ""), "wrap"),
         (("status: обязательный", "status: сам"), "status"),
         (("title: Алгебра", 'title: НИС "Алгебра"'), "without quotes"),
+        (("when: { modules: [1, 1] }", "when: { modules: [2, 1] }"), "goes backwards"),
         (("credits: 8", "credits: 8\ncolor: red"), "'color' was unexpected"),
         (("id: algebra", "id: calculus"), "file name"),
         (("weight: 0.27,", "weight: 0.27, threshold: 0.4,"), "'blocking' is a required property"),
@@ -195,6 +197,35 @@ def test_markdown_has_the_whole_syllabus():
     assert "| СР (блокирующий, порог 3,5) | сессия модуля 2 | 61 % |" in markdown
     assert "| — ИДЗ-2 | до 25 декабря | 6 % |" in markdown
     assert "[по ПОПАТКУС](/legal/popatkus/#p_14)" in markdown
+
+
+def test_the_site_and_the_markdown_count_the_grade_alike():
+    """The formula is built twice: in Python for the Markdown and the chat, in TypeScript for the page."""
+    pages = pud.load_all(CONTENT)
+    stages = [
+        {**stage, "elements": [{"parts": [], **el} for el in stage["elements"]]}
+        for page in pages
+        for stage in pud_text.site_page(page, {}).get("grading", [])
+    ]
+    script = f"""
+        import {{ formatWeight, formulaText, gradeFormula, gradeRows }} from "./web/src/domain/pud-grading.ts";
+        const stages = {json.dumps(stages, ensure_ascii=False)};
+        console.log(JSON.stringify(stages.map((stage) => ({{
+          formulas: [false, true].map((isTaken) => formulaText(gradeFormula(stage, isTaken))),
+          weights: gradeRows(stage, false).flatMap((row) => [row, ...row.parts].map((r) => formatWeight(r.weight))),
+        }}))));
+    """
+    run = subprocess.run(["bun", "-e", script], cwd=ROOT, capture_output=True, text=True, check=True)
+    counted = iter(json.loads(run.stdout))
+    for page in pages:
+        sections = {s.anchor: s.text for s in pud_text.sections(page)}
+        for _ in page.get("grading", []):
+            site = next(counted)
+            assert all(f"ценка = {formula}" in sections["grading"] for formula in site["formulas"]), page[
+                "id"
+            ]
+            weights = [weight.replace(pud_text.NBSP, " ") for weight in site["weights"]]
+            assert all(f"| {weight} |" in sections["grading"] for weight in weights), page["id"]
 
 
 def test_lint_reports_bad_file(demo: Path):

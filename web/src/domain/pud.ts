@@ -47,7 +47,6 @@ export type PudElement = z.infer<typeof ElementSchema>;
 const OptionalExamSchema = z.object({
   skip_from: z.number(),
   skip_grade: z.number().optional(),
-  skip_rounded: z.boolean().default(false),
   weight: z.number(),
   when: WhenSchema,
 });

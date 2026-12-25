@@ -451,6 +451,22 @@ it("delivers a detached quote refusal to its original draft alone", async () => 
   expect(chat.current.draftError).toBe("Выдели фрагмент заново.");
 });
 
+it("moves a question to a new chat when its thread is gone and the reader is elsewhere", async () => {
+  const chat = await openAlgebra();
+  await act(() => chat.current.send("про алгебру"));
+  const events = vi.mocked(openChatMessageStream).mock.calls[0]?.[2];
+  vi.mocked(fetchChatThread).mockResolvedValueOnce(withHistory("calculus"));
+  await selectCalculus(chat);
+  act(() => {
+    events?.onDetachedRejection?.({ code: "thread_not_found", message: "Чат не найден." });
+  });
+  expect(chat.current.draft).toBe("");
+  act(() => {
+    chat.current.newChat();
+  });
+  expect(chat.current).toMatchObject({ draft: "про алгебру", draftError: "Чат не найден." });
+});
+
 it.each(["question_too_long", "invalid_context"])(
   "returns a question refused for good (%s) after the reader left its thread, and says why",
   async (code) => {

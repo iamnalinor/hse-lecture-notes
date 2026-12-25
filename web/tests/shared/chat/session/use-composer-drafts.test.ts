@@ -360,6 +360,8 @@ it("sets the account's quoted draft aside when the guest's one has a quote too, 
   });
   const edited = view.result.current.forThread(null);
   expect(edited).toMatchObject({ text: "вопрос A", quote: { tex: "цитата A" }, quotePage: page });
+  // What was in the composer is a question of its own, not the edited one with another text.
+  expect(edited.unconfirmed[0]?.id).not.toBe(aside?.id);
   expect(edited.unconfirmed).toMatchObject([
     { contentTex: "вопрос B", quote: { tex: "цитата B" } },
   ]);

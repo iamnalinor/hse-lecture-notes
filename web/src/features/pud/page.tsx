@@ -31,7 +31,8 @@ export const Component = () => {
       pageName={page.title}
       parentTo={paths.pudList()}
     >
-      <PudSections page={page} />
+      {/* The semester and the exam picked for one course mean nothing for another. */}
+      <PudSections key={page.id} page={page} />
     </DocPage>
   );
 };

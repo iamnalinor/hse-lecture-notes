@@ -1,7 +1,7 @@
 /**
 After `vite build`: hashes everything in dist/, writes `dist/offline-manifest.json` and bundles the
 service worker (`sw/service-worker.ts` → `dist/sw.js`) with the manifest's version inlined.
-Lecture notes, theory, the course program, glossaries and preps become documents that are cached on first open; the shell and
+Lecture notes, theory, syllabi, legal documents and preps become documents that are cached on first open; the shell and
 the shared data (catalog, label index, macros) are precached. PDFs stay network-only.
 */
 import { readdir } from "node:fs/promises";
@@ -9,13 +9,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
-import { offlineDocKind } from "../src/domain/offline-kind.ts";
+import { offlineDocs } from "../src/domain/offline-docs.ts";
 import {
   contentHash,
   isPrecached,
   MANIFEST_PATH,
-  type OfflineDoc,
-  type OfflineDocKind,
   type OfflineManifest,
 } from "../src/domain/offline.ts";
 import { formatSize } from "../src/domain/text.ts";
@@ -34,10 +32,6 @@ const SKIPPED = new Set([
   "version.json",
   MANIFEST_PATH,
 ]);
-// data/<course>/<doc>/… (a lecture, the theory, the program, a prep); a note outside the catalog
-// lives in data/extra/<course>/<doc>/, and `extra/<course>` is its course, as in its page path.
-const DOC_FILE = /^data\/(?<course>extra\/[^/]+|[^/]+)\/(?<doc>[^/]+)\/.+$/u;
-
 const encode = (text: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(text);
 
 const allFiles = async (): Promise<string[]> => {
@@ -52,25 +46,11 @@ const allFiles = async (): Promise<string[]> => {
         !SKIPPED.has(file) &&
         !file.startsWith("bj/") &&
         !file.startsWith("pdf/") &&
-        !file.startsWith("og/"),
+        !file.startsWith("og/") &&
+        // Copied to the addresses of the pages by spa-fallback.ts.
+        !/^data\/pud\/.+\.md$/u.test(file),
     )
     .toSorted((a, b) => a.localeCompare(b));
-};
-
-const docsOf = (paths: readonly string[]): OfflineDoc[] => {
-  const byId = new Map<string, { files: string[]; kind: OfflineDocKind }>();
-  for (const file of paths) {
-    const groups = DOC_FILE.exec(file)?.groups;
-    const doc = groups?.["doc"];
-    if (doc === undefined || groups?.["course"] === undefined) {
-      continue;
-    }
-    const id = `${groups["course"]}/${doc}`;
-    const entry = byId.get(id) ?? { files: [], kind: offlineDocKind(doc, groups["course"]) };
-    entry.files.push(file);
-    byId.set(id, entry);
-  }
-  return [...byId].map(([id, { files, kind }]) => ({ files, id, kind }));
 };
 
 const paths = await allFiles();
@@ -93,7 +73,7 @@ const hashes = await Promise.all(contents.map(async (bytes) => await contentHash
 const files: Record<string, string> = Object.fromEntries(
   paths.map((file, index): [string, string] => [file, hashes[index] ?? ""]),
 );
-const docs = docsOf(paths);
+const docs = offlineDocs(paths);
 const docFiles = new Set(docs.flatMap((doc) => doc.files));
 // Pages serves gzip, so the download estimate uses the compressed size.
 const sizes: Record<string, number> = Object.fromEntries(
