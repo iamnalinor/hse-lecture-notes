@@ -42,6 +42,9 @@ CONVERTER_INPUTS = [
 ]
 
 
+CONVERTER_CHANGED = "manifest or converter updated"
+
+
 @dataclasses.dataclass
 class SyncChange:
     slug: str
@@ -141,6 +144,12 @@ def build_legal_markdown(
     return "\n\n".join(p.strip() for p in parts if p.strip()) + "\n"
 
 
+def _generated_files(slug: str) -> dict[str, bytes]:
+    """What the site publishes for a document: its Markdown and images."""
+    paths = [LEGAL_DIR / f"{slug}.md", *(ASSETS_DIR / slug).glob("*")]
+    return {str(path): path.read_bytes() for path in paths if path.exists()}
+
+
 def _write_assets(slug: str, convs: list[ConvertedDocx]) -> None:
     all_assets = {a.filename: a.data for c in convs for a in c.assets}
     target_dir = ASSETS_DIR / slug
@@ -223,7 +232,7 @@ def sync_one(
         if prev_lock.get("status") != page.status:
             changed_reasons.append(f"status changed to {page.status}")
         if prev_lock.get("generator_sha256") != new_record["generator_sha256"]:
-            changed_reasons.append("manifest or converter updated")
+            changed_reasons.append(CONVERTER_CHANGED)
         status_and_hashes = {"status", "docx_sha256", "included_appendices_sha256", "generator_sha256"}
         if any(
             prev_lock.get(key) != value for key, value in new_record.items() if key not in status_and_hashes
@@ -237,6 +246,7 @@ def sync_one(
 
     needs_write = force or bool(changed_reasons)
     if update and needs_write:
+        previous_files = _generated_files(slug)
         main_conv = convert_docx_bytes(main_bytes, id_prefix="", fn_prefix="fn")
         app_convs: list[tuple[AppendixLink, ConvertedDocx]] = []
         for app, raw in app_bytes_list:
@@ -274,6 +284,11 @@ def sync_one(
         md_path.write_bytes(md_bytes)
         new_record["markdown_sha256"] = sha256_bytes(md_bytes)
         _write_assets(slug, [main_conv, *(c for _, c in app_convs)])
+        is_same = _generated_files(slug) == previous_files
+        if prev_lock is not None and changed_reasons == [CONVERTER_CHANGED] and is_same and not force:
+            # A new converter with the same result: keep the old lock record, or a pull request opens for nothing.
+            # The document is converted and verified again on every run until something real changes.
+            return prev_lock, None
 
     change = (
         SyncChange(

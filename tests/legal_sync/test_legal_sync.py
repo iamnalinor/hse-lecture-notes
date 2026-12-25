@@ -486,6 +486,47 @@ def test_sync_legal_isolates_per_document_errors(tmp_path: Path, monkeypatch) ->
     assert "`content/legal/good.md`" in report
 
 
+def test_new_converter_with_the_same_result_changes_nothing(tmp_path: Path, monkeypatch) -> None:
+    page = '<h1>Положение</h1><p>Вступил в силу: 01.09.2025</p><a href="/data/xf/1/doc.docx">Скачать</a>'
+    word = {"text": "Первый пункт."}
+
+    def fetch(url: str) -> bytes:
+        if url.endswith(".docx"):
+            return _make_docx(f"<w:p><w:r><w:t>{word['text']}</w:t></w:r></w:p>")
+        return f"<html><body>{page}</body></html>".encode()
+
+    monkeypatch.setattr(sync_legal, "fetch_bytes", fetch)
+    monkeypatch.setattr(sync_legal, "LEGAL_DIR", tmp_path)
+    monkeypatch.setattr(sync_legal, "ASSETS_DIR", tmp_path / "assets")
+    entry = {
+        "slug": "rules",
+        "short_title": "Правила",
+        "group": "study",
+        "url": "https://www.hse.ru/docs/1.html",
+    }
+
+    def sync(lock, *, converter: str):
+        monkeypatch.setattr(sync_legal, "_generator_hash", lambda _: converter)
+        return sync_legal.sync_one(entry, lock, update=True, force=False)
+
+    lock, change = sync(None, converter="old")
+    assert change is not None
+    assert sync(lock, converter="new") == (lock, None)
+
+    # A converter that writes something else is a change.
+    build = sync_legal.build_legal_markdown
+    monkeypatch.setattr(sync_legal, "build_legal_markdown", lambda *args: build(*args) + "\nЕще строка.\n")
+    _, change = sync(lock, converter="new")
+    assert change is not None and change.reason == sync_legal.CONVERTER_CHANGED
+    monkeypatch.setattr(sync_legal, "build_legal_markdown", build)
+
+    # So is a new source document; its record takes the new converter too.
+    word["text"] = "Другой пункт."
+    record, change = sync(lock, converter="new")
+    assert change is not None and "main .docx updated" in change.reason
+    assert record["generator_sha256"] == "new"
+
+
 def test_legal_title_is_normalized_at_sync_and_shared_by_both_indexes(tmp_path: Path) -> None:
     official = (
         "Правила перевода студентов Национального исследовательского университета «Высшая школа экономики» "
