@@ -114,9 +114,7 @@ it("hides the pending question retry while a chat block is active", () => {
   state.messages = [
     {
       ...makeUserMsg("Не подтверждён", null, state.docContext),
-      status: "error",
-      errorMessage: null,
-      pendingRequestId: "pending",
+      unsent: { kind: "unconfirmed", requestId: "pending" },
     },
     makeUserMsg("Другой вопрос", null, state.docContext),
     { ...makeAssistantMsg(state.docContext), status: "done", contentTex: "Ответ" },

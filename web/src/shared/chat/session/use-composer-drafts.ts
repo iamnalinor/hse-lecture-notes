@@ -4,29 +4,31 @@ import type { ChatDocContext, ChatMessage, ChatQuote, ChatUser } from "#web/doma
 
 import { readStoredAuth } from "#web/api/chat/storage.ts";
 
-import type { SendArgs, StartedTurn, UnsentQuestion } from "../stream/types.ts";
+import type { StartedTurn, UnsentQuestion } from "../stream/types.ts";
 
 import { loadDrafts, loadInterrupted, saveDrafts, saveInterrupted } from "./draft-storage.ts";
 import {
   addSelection,
   addText,
-  addUnconfirmed,
   assignedInputKey,
   assignThread,
   changeDraft,
   claimGuestDrafts,
-  confirmFrom,
   type Draft,
   draftKey,
   draftOf,
   emptyStore,
   leaveThread,
+  questionsOf,
   quotePageOf,
   type Store,
 } from "./draft-store.ts";
 import {
+  confirmFrom,
+  dropQuestion,
   editQuestion,
-  refuseTurn,
+  fileQuestion,
+  postponeQuestion,
   rejectQuestion,
   returnInterrupted,
   returnToComposer,
@@ -73,25 +75,27 @@ const useDraftStore = (owner: null | number) => {
 
 type ChangeStore = (apply: (current: Store) => Store) => void;
 
-/** What happens to a question between the composer and the server. */
 const questionActions = (change: ChangeStore, key: string) => ({
   startTurn: (turn: StartedTurn) => {
     change((prev) => startTurn(prev, key, turn));
   },
-  refuseTurn: (requestId: string, message: UnsentQuestion) => {
-    change((prev) => refuseTurn(prev, key, { requestId, message }));
+  fileQuestion: (question: UnsentQuestion) => {
+    change((prev) => fileQuestion(prev, key, question));
   },
-  rejectQuestion: (message: UnsentQuestion) => {
-    change((prev) => rejectQuestion(prev, message));
+  dropQuestion: (requestId: string) => {
+    change((prev) => dropQuestion(prev, key, requestId));
   },
-  restoreRejectedDraft: ({ text, quote, docContext }: SendArgs, requestId: string) => {
-    change((prev) => returnToComposer(prev, key, { requestId, text, quote, docContext }));
+  postponeQuestion: (requestId: string) => {
+    change((prev) => postponeQuestion(prev, key, requestId));
+  },
+  rejectQuestion: (requestId: string, question: UnsentQuestion, reason: string) => {
+    change((prev) => rejectQuestion(prev, key, { requestId, question, reason }));
+  },
+  returnToComposer: (requestId: string) => {
+    change((prev) => returnToComposer(prev, key, requestId));
   },
   editQuestion: (id: string) => {
     change((prev) => editQuestion(prev, key, id));
-  },
-  updateUnconfirmed: (requestId: string, message?: UnsentQuestion) => {
-    change((prev) => addUnconfirmed(prev, key, { requestId, message }));
   },
 });
 
@@ -119,7 +123,7 @@ const draftForThread = (state: ReturnType<typeof useDraftStore>, threadId: null 
         setInterrupted({ owner, key, requestId, isRepeat });
       }
     },
-    unconfirmed: store.unconfirmed.get(key) ?? [],
+    questions: questionsOf(store, key),
     invalidateAnswerQuote: (quote: ChatQuote) => {
       update((current) =>
         current.quote === quote

@@ -1,118 +1,139 @@
-import type { SendArgs, StartedTurn, UnsentQuestion } from "../stream/types.ts";
+import type { ChatMessage } from "#web/domain/chat/model.ts";
 
+import type { StartedTurn, UnsentQuestion } from "../stream/types.ts";
+
+import { requestIdOf } from "../stream/helpers.ts";
 import {
-  addUnconfirmed,
-  archiveUnsent,
   changeDraft,
-  type Draft,
   draftKey,
   draftOf,
   hasNoInput,
+  questionsOf,
   quotePageOf,
   setAside,
   type Store,
+  withQuestions,
 } from "./draft-store.ts";
 
-/** Swaps the unsent question with what is in the composer. */
-const editUnsent = (current: Draft, key: string): Draft => {
-  const { unsent } = current;
-  if (unsent === null) {
-    return current;
-  }
-  return {
-    text: unsent.contentTex,
-    quote: unsent.quote,
-    quotePage: quotePageOf(unsent.quote, unsent.page),
-    draftError: null,
-    unsent: hasNoInput(current) ? null : setAside(current, key),
-  };
-};
+/** What happens to a question between the composer and the server. */
 
-/** Takes the question `id` into the composer; what was typed there takes its place. */
-export const editQuestion = (store: Store, key: string, id: string): Store => {
-  const draft = draftOf(store, key);
-  if (draft.unsent?.id === id) {
-    return changeDraft(store, key, editUnsent(draft, key));
-  }
-  const question = store.unconfirmed.get(key)?.find((item) => item.id === id);
-  const requestId = question?.pendingRequestId;
-  if (question === undefined || typeof requestId !== "string") {
-    return store;
-  }
-  const { unsent: replaced, ...composer } = editUnsent({ ...draft, unsent: question }, key);
-  return changeDraft(
-    addUnconfirmed(store, key, { requestId, message: replaced ?? undefined }),
-    key,
-    { ...composer, unsent: draft.unsent },
-  );
-};
+const withoutRequest = (
+  questions: readonly UnsentQuestion[],
+  requestId: string,
+): readonly UnsentQuestion[] => questions.filter((item) => requestIdOf(item) !== requestId);
 
-export const startTurn = (store: Store, key: string, turn: StartedTurn): Store => {
-  const draft = draftOf(store, key);
-  let next = store;
-  // With an error message the question waits for an edit, not for a repeat: it stays by the composer.
-  if (draft.unsent?.errorMessage === null && turn.unsent !== "keep") {
-    next =
-      turn.unsent === "sent"
-        ? changeDraft(store, key, { ...draft, unsent: null })
-        : archiveUnsent(store, key);
-  }
-  const requestId = turn.question?.pendingRequestId;
-  return typeof requestId === "string"
-    ? addUnconfirmed(next, key, { requestId, message: turn.question })
-    : next;
-};
-
-export const refuseTurn = (
+/** The question on its way joins the chat; the one it repeats gives up its place. */
+export const startTurn = (
   store: Store,
   key: string,
-  { requestId, message }: { readonly requestId: string; readonly message: UnsentQuestion },
+  { question, repeated }: StartedTurn,
 ): Store => {
-  const next = archiveUnsent(addUnconfirmed(store, key, { requestId }), key);
-  return changeDraft(next, key, { ...draftOf(next, key), unsent: message });
+  const others = questionsOf(store, key)
+    .filter((item) => item.id !== repeated?.id)
+    .map((item) =>
+      item.unsent.kind === "postponed"
+        ? { ...item, unsent: { ...item.unsent, isLatest: false } }
+        : item,
+    );
+  return withQuestions(store, key, question === undefined ? others : [...others, question]);
 };
 
-/** The question returns to the chat it names, which is not always the one it was asked in. */
-export const rejectQuestion = (store: Store, message: UnsentQuestion): Store => {
-  const key = draftKey(message.threadId);
-  const current = draftOf(store, key);
-  const draftError = message.errorMessage;
-  if (hasNoInput(current)) {
-    return changeDraft(store, key, {
-      ...current,
-      text: message.contentTex,
-      quote: message.quote,
-      quotePage: quotePageOf(message.quote, message.page),
-      draftError,
+/** Files the question of a request, once however often the request is repeated. */
+export const fileQuestion = (store: Store, key: string, question: UnsentQuestion): Store => {
+  const requestId = requestIdOf(question);
+  const questions = questionsOf(store, key);
+  const others = requestId === undefined ? questions : withoutRequest(questions, requestId);
+  return withQuestions(store, key, [...others, question]);
+};
+
+export const dropQuestion = (store: Store, key: string, requestId: string): Store =>
+  withQuestions(store, key, withoutRequest(questionsOf(store, key), requestId));
+
+/** The history holds these questions: they are confirmed, whichever chat they were sent from. */
+export const confirmFrom = (store: Store, history: readonly ChatMessage[]): Store => {
+  const confirmed = new Set(history.map((message) => message.clientRequestId));
+  let next = store;
+  for (const [key, questions] of store.questions) {
+    const left = questions.filter((item) => {
+      const requestId = requestIdOf(item);
+      return requestId === undefined || !confirmed.has(requestId);
     });
+    // An unchanged store does not render again: this runs with every piece of an answer.
+    next = left.length < questions.length ? withQuestions(next, key, left) : next;
   }
-  if (message.contentTex === "" && message.quote === null) {
-    return changeDraft(store, key, { ...current, draftError });
-  }
-  const next = archiveUnsent(store, key);
-  return changeDraft(next, key, { ...draftOf(next, key), unsent: message, draftError });
+  return next;
 };
 
-/** Moves the question back into the composer; over what is typed there it stays filed. */
-export const returnToComposer = (
+export const postponeQuestion = (store: Store, key: string, requestId: string): Store =>
+  withQuestions(
+    store,
+    key,
+    questionsOf(store, key).map((item) =>
+      requestIdOf(item) === requestId
+        ? { ...item, unsent: { kind: "postponed", isLatest: true } }
+        : item,
+    ),
+  );
+
+const intoComposer = (
+  store: Store,
+  key: string,
+  { contentTex, quote, page }: UnsentQuestion,
+): Store =>
+  changeDraft(store, key, {
+    text: contentTex,
+    quote,
+    quotePage: quotePageOf(quote, page),
+    draftError: null,
+  });
+
+/** Takes the question `id` into the composer; what was typed there is set aside. */
+export const editQuestion = (store: Store, key: string, id: string): Store => {
+  const questions = questionsOf(store, key);
+  const question = questions.find((item) => item.id === id);
+  if (question === undefined) {
+    return store;
+  }
+  const draft = draftOf(store, key);
+  const others = questions.filter((item) => item !== question);
+  const left = hasNoInput(draft) ? others : [...others, setAside(draft, key)];
+  return intoComposer(withQuestions(store, key, left), key, question);
+};
+
+/**
+The question returns for an edit to the chat it names, which is not always the one it was asked in: to an empty
+composer, else to the chat itself.
+*/
+export const rejectQuestion = (
   store: Store,
   key: string,
   {
     requestId,
-    text,
-    quote,
-    docContext,
-  }: Pick<SendArgs, "docContext" | "quote" | "text"> & { readonly requestId: string },
+    question,
+    reason,
+  }: {
+    readonly requestId: string;
+    readonly question: UnsentQuestion;
+    readonly reason: string;
+  },
 ): Store => {
-  const current = draftOf(store, key);
-  return hasNoInput(current)
-    ? changeDraft(addUnconfirmed(store, key, { requestId }), key, {
-        ...current,
-        text,
-        quote,
-        quotePage: quotePageOf(quote, docContext),
-      })
-    : store;
+  const home = draftKey(question.threadId);
+  const dropped = dropQuestion(store, key, requestId);
+  let next = dropped;
+  if (hasNoInput(draftOf(dropped, home))) {
+    next = intoComposer(dropped, home, question);
+  } else if (question.contentTex !== "" || question.quote !== null) {
+    next = fileQuestion(dropped, home, question);
+  }
+  return changeDraft(next, home, { ...draftOf(next, home), draftError: reason });
+};
+
+/** Moves the question back into the composer; over what is typed there it stays filed. */
+export const returnToComposer = (store: Store, key: string, requestId: string): Store => {
+  const question = questionsOf(store, key).find((item) => requestIdOf(item) === requestId);
+  return question === undefined || !hasNoInput(draftOf(store, key))
+    ? store
+    : intoComposer(dropQuestion(store, key, requestId), key, question);
 };
 
 export type Interrupted = {
@@ -126,14 +147,4 @@ export type Interrupted = {
 export const returnInterrupted = (
   store: Store,
   { key, requestId, isRepeat }: Interrupted,
-): Store => {
-  const question = store.unconfirmed.get(key)?.find((item) => item.pendingRequestId === requestId);
-  return question === undefined || isRepeat
-    ? store
-    : returnToComposer(store, key, {
-        requestId,
-        text: question.contentTex,
-        quote: question.quote,
-        docContext: question.page,
-      });
-};
+): Store => (isRepeat ? store : returnToComposer(store, key, requestId));

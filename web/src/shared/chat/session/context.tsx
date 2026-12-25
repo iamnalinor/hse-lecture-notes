@@ -80,7 +80,7 @@ const useChatSessionValue = ({
   });
 
   const composer = drafts.forThread(thr.activeThreadId);
-  const { text: draft, setDraft, quote, unsent } = composer;
+  const { text: draft, setDraft, quote } = composer;
   useAnswerQuote(composer, thr.messages);
   const stream = useChatStream(streamSetters(auth, composer, thr), turnstileHooks, auth.user?.id);
   const actions = chatSendActions({
@@ -90,8 +90,7 @@ const useChatSessionValue = ({
     quote,
     stream,
     thr,
-    unconfirmed: composer.unconfirmed,
-    unsent,
+    questions: composer.questions,
     block: auth.block,
     tgAuth,
   });

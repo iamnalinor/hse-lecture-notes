@@ -7,7 +7,7 @@ import { expect, it, vi } from "vitest";
 import { ensureChatAllowance, fetchChatThread } from "#web/api/chat/client.ts";
 import { openChatMessageStream } from "#web/api/chat/stream.ts";
 import { ChatProvider, useChat } from "#web/shared/chat/session/context.tsx";
-import { makeAssistantMsg, makeUserMsg } from "#web/shared/chat/stream/helpers.ts";
+import { makeAssistantMsg, makeUserMsg, requestIdOf } from "#web/shared/chat/stream/helpers.ts";
 
 import { seedChatAuth } from "../../../../support/chat-auth.ts";
 
@@ -153,7 +153,7 @@ it("shows a late rejection in the open chat after the reader moved to another pa
   );
   expect(view.current.chat.messages[0]).toMatchObject({
     contentTex: "Вопрос к A",
-    status: "error",
+    unsent: { kind: "postponed" },
   });
 });
 
@@ -239,7 +239,7 @@ it("recovers an existing thread's unconfirmed question after switching away", as
   const pending = chat.current.messages.find(
     (message) => message.contentTex === "неподтвержденный вопрос",
   );
-  expect(pending?.pendingRequestId).toBe(id);
+  expect(requestIdOf(pending)).toBe(id);
   await act(() => chat.current.retryMessage(pending?.id ?? ""));
   expect(vi.mocked(openChatMessageStream).mock.calls.at(-1)?.[1]).toMatchObject({
     threadId: "algebra",
@@ -258,7 +258,7 @@ it("retains a pending request when history contains the same text under a differ
     clientRequestId: "unrelated",
   };
   await restoreAlgebra(chat, [saved]);
-  expect(chat.current.messages.map((m) => m.pendingRequestId)).toContain(id);
+  expect(chat.current.messages.map((m) => requestIdOf(m))).toContain(id);
   await restoreAlgebra(chat, [{ ...saved, clientRequestId: id }]);
   expect(chat.current.messages).toHaveLength(1);
   await restoreAlgebra(chat);
@@ -304,9 +304,11 @@ it("keeps an unrelated unconfirmed question visible during another send and pres
   act(() => {
     chat.current.clearBlock();
   });
-  const pending = chat.current.messages.find((m) => m.pendingRequestId === id);
+  const pending = chat.current.messages.find((m) => requestIdOf(m) === id);
   await act(() => chat.current.retryMessage(pending?.id ?? ""));
-  expect(chat.current.messages.find((m) => m.contentTex === "вторая")?.status).toBe("error");
+  expect(chat.current.messages.find((m) => m.contentTex === "вторая")?.unsent?.kind).toBe(
+    "postponed",
+  );
   expect(chat.current.messages.filter((m) => m.contentTex === "первая")).toHaveLength(1);
 });
 
@@ -324,7 +326,7 @@ it("reconciles an idempotent retry with the saved pair from legacy history at it
   };
   const later = { ...question, id: "later", contentTex: "следующий вопрос" };
   await restoreAlgebra(chat, [question, answer, later]);
-  const pending = chat.current.messages.find((message) => message.pendingRequestId === id);
+  const pending = chat.current.messages.find((message) => requestIdOf(message) === id);
   await act(() => chat.current.retryMessage(pending?.id ?? ""));
   act(() =>
     vi

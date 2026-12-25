@@ -1,12 +1,12 @@
 import { act, renderHook } from "@testing-library/react";
 import { expect, it } from "vitest";
 
-import type { ChatQuote, ChatUser } from "#web/domain/chat/model.ts";
+import type { ChatQuote, ChatUser, UnsentState } from "#web/domain/chat/model.ts";
 import type { UnsentQuestion } from "#web/shared/chat/stream/types.ts";
 
 import { forgetDraftsInMemory } from "#web/shared/chat/session/draft-storage.ts";
 import { useComposerDrafts } from "#web/shared/chat/session/use-composer-drafts.ts";
-import { makeUserMsg } from "#web/shared/chat/stream/helpers.ts";
+import { makeQuestion, makeUserMsg } from "#web/shared/chat/stream/helpers.ts";
 
 import { seedChatAuth } from "../../../support/chat-auth.ts";
 
@@ -37,12 +37,9 @@ const answerQuote: ChatQuote = {
   messageId: "a1",
   tex: "Фрагмент ответа",
 };
-const unsentQuestion = {
-  contentTex: "Не отправилось",
-  quote: null,
-  errorMessage: "Сбой",
-  threadId: "t1",
-} as UnsentQuestion;
+const ask = (text: string, threadId: null | string, unsent: UnsentState): UnsentQuestion =>
+  makeQuestion({ activeThreadId: threadId, docContext: page, quote: null, text }, unsent);
+const unconfirmed = (requestId: string): UnsentState => ({ kind: "unconfirmed", requestId });
 
 const withThreadDraft = () => {
   const hook = renderHook(() => useComposerDrafts(account));
@@ -63,7 +60,7 @@ it("moves the text and quote of the thread on screen into the new chat", () => {
   expect(fresh.text).toBe("Почему так?");
   expect(fresh.quote).toEqual(quote);
   expect(fresh.draftError).toBeNull();
-  expect(fresh.unsent).toBeNull();
+  expect(fresh.questions).toEqual([]);
 });
 
 it("removes the draft of the old thread after carrying it", () => {
@@ -106,18 +103,19 @@ it("carries nothing when the old draft is only a quote of an answer", () => {
 
 it("keeps the unsent question and the error with the old thread", () => {
   const hook = withThreadDraft();
+  const refused = ask("Не отправилось", "t1", { kind: "to-edit" });
   act(() => {
-    hook.result.current.forThread("t1").rejectQuestion(unsentQuestion);
+    hook.result.current.forThread("t1").rejectQuestion("q", refused, "Сбой");
   });
   act(() => {
     hook.result.current.leaveThread("t1");
   });
   const fresh = hook.result.current.forThread(null);
   expect(fresh.text).toBe("Почему так?");
-  expect(fresh.unsent).toBeNull();
+  expect(fresh.questions).toEqual([]);
   expect(fresh.draftError).toBeNull();
   const old = hook.result.current.forThread("t1");
-  expect(old.unsent).toEqual(unsentQuestion);
+  expect(old.questions).toEqual([refused]);
   expect(old.draftError).toBe("Сбой");
   expect(old.text).toBe("");
 });
@@ -151,20 +149,20 @@ it("preserves each guest thread's unconfirmed requests on explicit login only", 
   const hook = renderHook(({ user }) => useComposerDrafts(user), {
     initialProps: { user: null as ChatUser | null },
   });
-  const pending = { ...unsentQuestion, pendingRequestId: "q", errorMessage: null };
-  const other = { ...pending, threadId: "other", pendingRequestId: "q-other" };
+  const pending = ask("Не отправилось", "t1", unconfirmed("q"));
+  const other = ask("Не отправилось", "other", unconfirmed("q-other"));
   act(() => {
-    hook.result.current.forThread("t1").updateUnconfirmed("q", pending);
-    hook.result.current.forThread("other").updateUnconfirmed("q-other", other);
+    hook.result.current.forThread("t1").fileQuestion(pending);
+    hook.result.current.forThread("other").fileQuestion(other);
   });
   act(() => {
     hook.result.current.forThread("t1").onLogin(account);
     hook.rerender({ user: account });
   });
-  expect(hook.result.current.forThread("t1").unconfirmed).toEqual([pending]);
-  expect(hook.result.current.forThread("other").unconfirmed).toEqual([other]);
+  expect(hook.result.current.forThread("t1").questions).toEqual([pending]);
+  expect(hook.result.current.forThread("other").questions).toEqual([other]);
   hook.rerender({ user: { id: 2, name: "Другой" } });
-  expect(hook.result.current.forThread("t1").unconfirmed).toEqual([]);
+  expect(hook.result.current.forThread("t1").questions).toEqual([]);
 });
 
 const renderDraftOwner = (initialUser: ChatUser | null) =>
@@ -180,8 +178,8 @@ it.each([false, true])(
     act(() => {
       const t1 = first.result.current.forThread("t1");
       t1.startTurn({
-        question: { ...makeUserMsg("секрет", null, page), pendingRequestId: "q", threadId: "t1" },
-        unsent: "archive",
+        question: ask("секрет", "t1", unconfirmed("q")),
+        repeated: undefined,
       });
       t1.rememberInterrupted("q", false);
     });
@@ -197,15 +195,15 @@ it.each([false, true])(
     seedChatAuth({ user: account, sessionToken: "renewed" });
     next.rerender({ user: account });
     expect(next.result.current.forThread("t1").text).toBe("секрет");
-    expect(next.result.current.forThread("t1").unconfirmed).toEqual([]);
+    expect(next.result.current.forThread("t1").questions).toEqual([]);
   },
 );
 
 it("claims guest requests across a thread switch during explicit login without resuming the prior draft", () => {
   const view = renderDraftOwner(null);
-  const pending = { ...unsentQuestion, pendingRequestId: "q", errorMessage: null };
+  const pending = ask("Не отправилось", "t1", unconfirmed("q"));
   act(() => {
-    view.result.current.forThread("t1").updateUnconfirmed("q", pending);
+    view.result.current.forThread("t1").fileQuestion(pending);
     view.result.current.forThread("t1").setDraft("черновик до перехода");
   });
   const completeLogin = view.result.current.forThread("t1").onLogin;
@@ -218,33 +216,31 @@ it("claims guest requests across a thread switch during explicit login without r
   });
   expect(view.result.current.migration).toBeNull();
   expect(view.result.current.forThread("t1").text).toBe("черновик до перехода");
-  expect(view.result.current.forThread("t1").unconfirmed).toEqual([pending]);
+  expect(view.result.current.forThread("t1").questions).toEqual([pending]);
 });
 
 it("does not claim pending guest questions on a passive account change", () => {
   const view = renderDraftOwner(null);
   act(() => {
-    view.result.current
-      .forThread("t1")
-      .updateUnconfirmed("q", { ...unsentQuestion, pendingRequestId: "q" });
+    view.result.current.forThread("t1").fileQuestion(ask("Не отправилось", "t1", unconfirmed("q")));
   });
   view.rerender({ user: account });
-  expect(view.result.current.forThread("t1").unconfirmed).toEqual([]);
+  expect(view.result.current.forThread("t1").questions).toEqual([]);
 });
 
 it("brings every thread's draft back after the page is loaded again", () => {
   const first = withThreadDraft();
-  const question: UnsentQuestion = {
-    ...makeUserMsg("Не отправилось", quote, page),
-    errorMessage: "Сбой",
-    status: "error",
-    threadId: "t2",
-  };
-  const pending = { ...question, errorMessage: null, pendingRequestId: "q" };
+  const states: readonly UnsentState[] = [
+    unconfirmed("q"),
+    { kind: "postponed", isLatest: true },
+    { kind: "to-edit" },
+  ];
+  const questions = states.map((unsent) => ({ ...ask("Не отправилось", "t2", unsent), quote }));
   act(() => {
     first.result.current.forThread(null).setDraft("Новый вопрос");
-    first.result.current.forThread("t2").refuseTurn("refused", question);
-    first.result.current.forThread("t2").updateUnconfirmed("q", pending);
+    for (const question of questions) {
+      first.result.current.forThread("t2").fileQuestion(question);
+    }
   });
   first.unmount();
   forgetDraftsInMemory();
@@ -252,7 +248,7 @@ it("brings every thread's draft back after the page is loaded again", () => {
   const { forThread } = renderDraftOwner(account).result.current;
   expect(forThread("t1")).toMatchObject({ quote, quotePage: page, text: "Почему так?" });
   expect(forThread(null).text).toBe("Новый вопрос");
-  expect(forThread("t2")).toMatchObject({ unconfirmed: [pending], unsent: question });
+  expect(forThread("t2").questions).toEqual(questions);
 });
 
 it("starts with no drafts when the saved ones are unreadable", () => {
@@ -273,50 +269,73 @@ it("returns the drafts of an account whose session expired, and shows them to no
   expect(view.result.current.forThread("t1").text).toBe("секрет");
 });
 
-const newChatQuestion = (id: string): UnsentQuestion => ({
-  ...makeUserMsg(id, null, page),
-  id,
-  status: "error",
-  threadId: null,
-});
+/** Asks in the new chat; the server refuses for now. */
+const askRefused = (view: ReturnType<typeof renderDraftOwner>, text: string) => {
+  act(() => {
+    const fresh = view.result.current.forThread(null);
+    fresh.startTurn({ question: ask(text, null, unconfirmed(text)), repeated: undefined });
+    fresh.postponeQuestion(text);
+  });
+};
 
-it("keeps both the account's and the guest's questions when their chats meet at login", () => {
+it("keeps both the account's and the guest's questions at login and repeats only the guest's latest", () => {
   const view = renderDraftOwner(account);
-  const ask = (name: string) => {
-    act(() => {
-      const fresh = view.result.current.forThread(null);
-      const pending = { ...newChatQuestion(`${name}-pending`), pendingRequestId: `${name}-q` };
-      fresh.updateUnconfirmed(`${name}-q`, pending);
-      fresh.refuseTurn("r", newChatQuestion(`${name}-unsent`));
-    });
-  };
-  ask("account");
+  askRefused(view, "account");
   view.rerender({ user: null });
-  ask("guest");
+  askRefused(view, "guest");
+  askRefused(view, "guest-latest");
   act(() => {
     view.result.current.forThread(null).onLogin(account);
     view.rerender({ user: account });
   });
-  const { unconfirmed, unsent } = view.result.current.forThread(null);
-  expect(unsent?.contentTex).toBe("guest-unsent");
-  expect(new Set(unconfirmed.map((question) => question.contentTex))).toEqual(
-    new Set(["account-pending", "account-unsent", "guest-pending"]),
-  );
+  expect(view.result.current.forThread(null).questions.map((item) => item.contentTex)).toEqual([
+    "account",
+    "guest",
+    "guest-latest",
+  ]);
+  expect(view.result.current.migration?.resume?.contentTex).toBe("guest-latest");
+});
+
+it("does not repeat at login a question the reader asked another one after", () => {
+  const view = renderDraftOwner(null);
+  askRefused(view, "прежний");
+  act(() => {
+    const fresh = view.result.current.forThread(null);
+    fresh.startTurn({ question: ask("новый", null, unconfirmed("q")), repeated: undefined });
+    fresh.dropQuestion("q");
+  });
+  act(() => {
+    view.result.current.forThread(null).onLogin(account);
+    view.rerender({ user: account });
+  });
+  expect(view.result.current.migration).toMatchObject({ resume: null });
+  expect(view.result.current.forThread(null).questions).toHaveLength(1);
+});
+
+it("moves the questions the server never took to the chat it named, and leaves an unconfirmed one", () => {
+  const view = renderDraftOwner(account);
+  askRefused(view, "отложен");
+  act(() => {
+    const fresh = view.result.current.forThread(null);
+    fresh.fileQuestion(ask("без ответа", null, unconfirmed("q")));
+    fresh.assignThread("t9");
+  });
+  const { forThread } = view.result.current;
+  expect(forThread("t9").questions).toMatchObject([{ contentTex: "отложен", threadId: "t9" }]);
+  expect(forThread(null).questions).toMatchObject([{ contentTex: "без ответа", threadId: null }]);
 });
 
 it("drops a question the history confirms, whichever chat it was sent from", () => {
   const view = renderDraftOwner(account);
   act(() => {
-    view.result.current
-      .forThread(null)
-      .updateUnconfirmed("q", { ...unsentQuestion, pendingRequestId: "q" });
+    view.result.current.forThread(null).fileQuestion(ask("Не отправилось", null, unconfirmed("q")));
   });
   act(() => {
     view.result.current
       .forThread("t1")
       .confirmFrom([{ ...makeUserMsg("", null, page), clientRequestId: "q" }]);
   });
-  expect(view.result.current.forThread(null).unconfirmed).toEqual([]);
+  expect(view.result.current.forThread(null).questions).toEqual([]);
 });
 
 it("leaves a repeated question under its id: the server may have answered the first attempt", () => {
@@ -324,15 +343,17 @@ it("leaves a repeated question under its id: the server may have answered the fi
   const view = renderDraftOwner(account);
   act(() => {
     const t1 = view.result.current.forThread("t1");
-    t1.updateUnconfirmed("q", { ...newChatQuestion("вопрос"), pendingRequestId: "q" });
+    t1.fileQuestion(ask("вопрос", "t1", unconfirmed("q")));
     t1.rememberInterrupted("q", true);
   });
   view.rerender({ user: null });
   seedChatAuth({ user: account, sessionToken: "renewed" });
   view.rerender({ user: account });
-  const { text, unconfirmed } = view.result.current.forThread("t1");
+  const { text, questions } = view.result.current.forThread("t1");
   expect(text).toBe("");
-  expect(unconfirmed).toMatchObject([{ contentTex: "вопрос", pendingRequestId: "q" }]);
+  expect(questions).toMatchObject([
+    { contentTex: "вопрос", unsent: { kind: "unconfirmed", requestId: "q" } },
+  ]);
 });
 
 it("sets the account's quoted draft aside when the guest's one has a quote too, and can edit it", () => {
@@ -353,7 +374,7 @@ it("sets the account's quoted draft aside when the guest's one has a quote too, 
   });
   const merged = view.result.current.forThread(null);
   expect(merged).toMatchObject({ text: "вопрос B", quote: { tex: "цитата B" } });
-  const [aside] = merged.unconfirmed;
+  const [aside] = merged.questions;
   expect(aside).toMatchObject({ contentTex: "вопрос A", quote: { tex: "цитата A" } });
   act(() => {
     merged.editQuestion(aside?.id ?? "");
@@ -361,8 +382,6 @@ it("sets the account's quoted draft aside when the guest's one has a quote too, 
   const edited = view.result.current.forThread(null);
   expect(edited).toMatchObject({ text: "вопрос A", quote: { tex: "цитата A" }, quotePage: page });
   // What was in the composer is a question of its own, not the edited one with another text.
-  expect(edited.unconfirmed[0]?.id).not.toBe(aside?.id);
-  expect(edited.unconfirmed).toMatchObject([
-    { contentTex: "вопрос B", quote: { tex: "цитата B" } },
-  ]);
+  expect(edited.questions[0]?.id).not.toBe(aside?.id);
+  expect(edited.questions).toMatchObject([{ contentTex: "вопрос B", quote: { tex: "цитата B" } }]);
 });

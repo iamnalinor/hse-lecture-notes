@@ -4,6 +4,8 @@ import type { ChatMessage } from "#web/domain/chat/model.ts";
 
 import type { useComposerDrafts } from "./use-composer-drafts.ts";
 
+import { requestIdOf } from "../stream/helpers.ts";
+
 type Composer = ReturnType<ReturnType<typeof useComposerDrafts>["forThread"]>;
 
 /** Each question stands where it was asked, never between another question and its answer. */
@@ -21,20 +23,20 @@ export const useVisibleMessages = (
   composer: Composer,
   messages: readonly ChatMessage[],
 ): readonly ChatMessage[] => {
-  const { unconfirmed, unsent, confirmFrom } = composer;
+  const { questions, confirmFrom } = composer;
   useEffect(() => {
     confirmFrom(messages);
   }, [confirmFrom, messages]);
-  const pendingMessages = unconfirmed.filter((pending) =>
-    messages.every(
-      (message) =>
-        message.pendingRequestId !== pending.pendingRequestId &&
-        message.clientRequestId !== pending.pendingRequestId,
-    ),
-  );
   let visible = messages;
-  for (const question of pendingMessages) {
-    visible = insertByTime(visible, question);
+  for (const question of questions) {
+    const requestId = requestIdOf(question);
+    const isShown =
+      requestId !== undefined &&
+      messages.some(
+        (message) =>
+          message.pendingRequestId === requestId || message.clientRequestId === requestId,
+      );
+    visible = isShown ? visible : insertByTime(visible, question);
   }
-  return unsent === null ? visible : [...visible, unsent];
+  return visible;
 };

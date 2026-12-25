@@ -14,7 +14,13 @@ import type { SendArgs, StreamStateSetters } from "./types.ts";
 
 import { type AllowanceOutcome, fetchAllowanceOutcome } from "./allowance.ts";
 import { buildStreamCallbacks } from "./events.ts";
-import { rejectOptimisticTurn, rollbackOptimisticTurn, startOptimisticTurn } from "./helpers.ts";
+import {
+  isRepeat,
+  rejectOptimisticTurn,
+  requestIdOf,
+  rollbackOptimisticTurn,
+  startOptimisticTurn,
+} from "./helpers.ts";
 
 export type ChatStreamController = {
   readonly detachActive: () => void;
@@ -150,7 +156,7 @@ const startStreamTurn = (
     userId === readStoredAuth().user?.id;
   const isCurrent = (): boolean => isSameTurn() && !cancelledBeforeSendRef.current;
   const clientRequestId =
-    args.retryMessage?.pendingRequestId ?? args.clientRequestId ?? crypto.randomUUID();
+    args.retryMessage?.pendingRequestId ?? requestIdOf(args.repeated) ?? crypto.randomUUID();
   sendingRef.current = true;
   cancelledBeforeSendRef.current = false;
   allowanceAbortRef.current = new AbortController();
@@ -166,7 +172,7 @@ const startStreamTurn = (
     ),
 
     clientRequestId,
-    isRepeat: args.clientRequestId !== undefined || args.retryMessage !== undefined,
+    isRepeat: isRepeat(args),
     isCurrent,
     isSameTurn,
     context: {

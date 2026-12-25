@@ -5,9 +5,10 @@ import type { ChatStreamController } from "../stream/use-stream.ts";
 import type { useTelegramAuthActions } from "./use-state.ts";
 import type { useThreadState } from "./use-thread-state.ts";
 
+import { repeatArgs } from "../stream/helpers.ts";
+
 type SendHookDeps = {
-  readonly unconfirmed: readonly UnsentQuestion[];
-  readonly unsent: null | UnsentQuestion;
+  readonly questions: readonly UnsentQuestion[];
   readonly block: ChatBlock | null;
   readonly tgAuth: ReturnType<typeof useTelegramAuthActions>;
   readonly docContext: ChatDocContext;
@@ -55,8 +56,7 @@ export const chatSendActions = ({
   quote,
   stream,
   thr,
-  unconfirmed,
-  unsent,
+  questions,
   editQuestion,
   block,
   tgAuth,
@@ -75,29 +75,20 @@ export const chatSendActions = ({
 
   return {
     retryMessage: async (id: string) => {
-      const pending = unconfirmed.find((message) => message.id === id) ?? unsent;
-      if (pending?.id !== id) {
+      const question = questions.find((item) => item.id === id);
+      if (question === undefined) {
         await retryAnswer(id, thr, stream);
         return;
       }
-      if (block !== null || pending.threadId !== thr.activeThreadId || isBusy(thr)) {
+      if (block !== null || question.threadId !== thr.activeThreadId || isBusy(thr)) {
         return;
       }
-      if (pending.errorMessage !== null) {
+      if (question.unsent.kind === "to-edit") {
         editQuestion(id);
         return;
       }
       tgAuth.clearVerificationError();
-      await stream.sendQuestion({
-        ...(typeof pending.pendingRequestId === "string" && {
-          clientRequestId: pending.pendingRequestId,
-        }),
-        activeThreadId: pending.threadId,
-        docContext: pending.page,
-        quote: pending.quote,
-        text: pending.contentTex,
-        keepDraft: true,
-      });
+      await stream.sendQuestion(repeatArgs(question));
     },
     send: async (text?: string) => {
       tgAuth.clearVerificationError();

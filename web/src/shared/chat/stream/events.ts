@@ -6,11 +6,10 @@ import type { SendArgs, StreamStateSetters } from "./types.ts";
 import {
   applyMetaMessageIds,
   isUnconfirmedPlaceholder,
-  makeUserMsg,
+  makeQuestion,
   patchLastAssistant,
   rejectOptimisticTurn,
   resetRetryAssistant,
-  unconfirmedQuestion,
   withdrawTurn,
 } from "./helpers.ts";
 
@@ -70,13 +69,8 @@ const returnRefused = (
   { code, message }: Refusal,
 ): void => {
   const quote = isStaleQuote(code, args.quote) ? null : args.quote;
-  setters.updateUnconfirmed(clientRequestId);
-  setters.rejectQuestion({
-    ...makeUserMsg(args.text, quote, args.docContext),
-    threadId: args.activeThreadId,
-    status: "error",
-    errorMessage: message,
-  });
+  const question = makeQuestion({ ...args, quote }, { kind: "to-edit" });
+  setters.rejectQuestion(clientRequestId, question, message);
 };
 
 /** The thread is gone, and the reader is already elsewhere: its question can only go to a new chat. */
@@ -122,7 +116,7 @@ const failTurn = (
 
 const markUnconfirmed = ({ setters, args, clientRequestId }: CallbackDeps): void => {
   if (typeof args.retryMessage?.runId !== "string") {
-    setters.updateUnconfirmed(clientRequestId, unconfirmedQuestion(args, clientRequestId));
+    setters.fileQuestion(makeQuestion(args, { kind: "unconfirmed", requestId: clientRequestId }));
   }
   setters.setIsStreaming(false);
   setters.setMessages((prev) =>
@@ -210,7 +204,7 @@ const createStreamCallbacks = (deps: CallbackDeps): ChatStreamCallbacks => {
     onMeta: (payload) => {
       const isFirstMeta = runId === null;
       runId = payload.runId;
-      setters.updateUnconfirmed(deps.clientRequestId);
+      setters.dropQuestion(deps.clientRequestId);
       setters.setActiveThreadId(payload.threadId);
       if (payload.replayed !== true) {
         setters.setDegraded(payload.degraded);

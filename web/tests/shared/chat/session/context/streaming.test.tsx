@@ -219,7 +219,7 @@ it("clears browser verification and restores the draft when a pre-stream request
   if (unsent === undefined) {
     throw new Error("Expected an unsent question");
   }
-  expect(unsent).toMatchObject({ contentTex: "draft", status: "error" });
+  expect(unsent).toMatchObject({ contentTex: "draft", unsent: { kind: "postponed" } });
   expect(openChatMessageStream).not.toHaveBeenCalled();
   await act(() => chat.current.retryMessage(unsent.id));
   expect(vi.mocked(openChatMessageStream).mock.calls.at(-1)?.[1].text).toBe("draft");

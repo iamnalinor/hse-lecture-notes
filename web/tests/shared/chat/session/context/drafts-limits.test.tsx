@@ -11,7 +11,7 @@ import { postChatLaunch } from "#web/shared/chat/launch-store.ts";
 import { ChatProvider, useChat } from "#web/shared/chat/session/context.tsx";
 import { forgetDraftsInMemory } from "#web/shared/chat/session/draft-storage.ts";
 import { forgetShownThreads } from "#web/shared/chat/session/shown-threads.ts";
-import { makeAssistantMsg, makeUserMsg } from "#web/shared/chat/stream/helpers.ts";
+import { makeAssistantMsg, makeUserMsg, requestIdOf } from "#web/shared/chat/stream/helpers.ts";
 
 import { seedChatAuth } from "../../../../support/chat-auth.ts";
 
@@ -704,7 +704,7 @@ it("keeps a question when the tab is loaded again before the server confirmed it
   expect(question?.contentTex).toBe("Вопрос до ответа сервера");
   await act(() => chat.current.retryMessage(question?.id ?? ""));
   expect(vi.mocked(openChatMessageStream).mock.lastCall?.[1]).toMatchObject({
-    clientRequestId: question?.pendingRequestId,
+    clientRequestId: requestIdOf(question),
     text: "Вопрос до ответа сервера",
   });
 });
@@ -757,7 +757,7 @@ it("offers to edit a question refused for good while the reader typed the next o
   const [refused] = chat.current.messages;
   expect(refused).toMatchObject({
     contentTex: "Слишком длинный",
-    errorMessage: "Вопрос слишком длинный.",
+    unsent: { kind: "to-edit" },
   });
   await act(() => chat.current.retryMessage(refused?.id ?? ""));
   expect(openChatMessageStream).toHaveBeenCalledOnce();

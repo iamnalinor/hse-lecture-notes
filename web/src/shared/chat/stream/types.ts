@@ -5,17 +5,21 @@ import type {
   ChatMessage,
   ChatQuote,
   ChatThreadSummary,
+  UnsentState,
 } from "#web/domain/chat/model.ts";
 
 import type { AllowanceSetters } from "./allowance.ts";
 
-export type UnsentQuestion = ChatMessage & { readonly threadId: null | string };
+export type UnsentQuestion = ChatMessage & {
+  readonly threadId: null | string;
+  readonly unsent: UnsentState;
+};
 
 export type StartedTurn = {
   /** Absent for a retry of an answer: its question is in the history or filed already. */
   readonly question: undefined | UnsentQuestion;
-  /** What happens to the unsent question: it is the one sent now, a different one is sent, or neither. */
-  readonly unsent: "archive" | "keep" | "sent";
+  /** The unsent question sent again. */
+  readonly repeated: undefined | UnsentQuestion;
 };
 
 export type StreamStateSetters = AllowanceSetters & {
@@ -27,13 +31,15 @@ export type StreamStateSetters = AllowanceSetters & {
   readonly rememberInterrupted: (requestId: string, isRepeat: boolean) => void;
   /** Files the question before it leaves the composer, so no failure or page load can lose it. */
   readonly startTurn: (turn: StartedTurn) => void;
-  /** The server turned the question away for now: it waits as the unsent one. */
-  readonly refuseTurn: (requestId: string, message: UnsentQuestion) => void;
-  readonly updateUnconfirmed: (requestId: string, message?: UnsentQuestion) => void;
+  readonly fileQuestion: (question: UnsentQuestion) => void;
+  /** The server has the question: the history holds it from now on. */
+  readonly dropQuestion: (requestId: string) => void;
+  /** The server turned the question away for now: it waits for a repeat. */
+  readonly postponeQuestion: (requestId: string) => void;
   /** The server refused the question for good: it returns for an edit, with the reason by the composer. */
-  readonly rejectQuestion: (message: UnsentQuestion) => void;
+  readonly rejectQuestion: (requestId: string, question: UnsentQuestion, reason: string) => void;
   /** Returns the question to an empty composer; otherwise it stays filed as unconfirmed. */
-  readonly restoreRejectedDraft: (args: SendArgs, requestId: string) => void;
+  readonly returnToComposer: (requestId: string) => void;
   readonly setPollRunId: (id: null | string) => void;
   readonly setActiveThreadId: (id: null | string) => void;
   readonly setDraft: (text: string) => void;
@@ -46,11 +52,11 @@ export type StreamStateSetters = AllowanceSetters & {
 };
 
 export type SendArgs = {
-  readonly clientRequestId?: string;
-  readonly keepDraft?: boolean;
   readonly activeThreadId: null | string;
   readonly docContext: ChatDocContext;
   readonly quote: ChatQuote | null;
+  /** The unsent question to send again: the composer is left alone. */
+  readonly repeated?: UnsentQuestion;
   readonly retryMessage?: ChatMessage;
   readonly text: string;
 };

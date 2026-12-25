@@ -63,6 +63,15 @@ export type ChatStep = {
 
 export type ChatMessageStatus = "done" | "error" | "incomplete" | "running" | "stopped";
 
+/** Why a question is not in the history, and so what the reader can do with it. */
+export type UnsentState =
+  /** Refused for now (a limit, a login), to repeat as is. A login repeats the latest one by itself. */
+  | { readonly kind: "postponed"; readonly isLatest: boolean }
+  /** Refused for good, or a draft set aside: it goes back to the composer. */
+  | { readonly kind: "to-edit" }
+  /** Sent, but the server has not confirmed it: a repeat under the same id cannot be answered twice. */
+  | { readonly kind: "unconfirmed"; readonly requestId: string };
+
 export type ChatMessage = {
   readonly suggestion?: null | string;
   readonly page: ChatDocContext;
@@ -79,6 +88,7 @@ export type ChatMessage = {
   readonly seq: number;
   readonly status: ChatMessageStatus;
   readonly steps: readonly ChatStep[];
+  readonly unsent?: UnsentState;
 };
 
 export type ChatThreadSummary = {

@@ -7,7 +7,7 @@ import type { UnsentQuestion } from "../stream/types.ts";
 import type { Interrupted } from "./question-store.ts";
 
 import { makeUserMsg } from "../stream/helpers.ts";
-import { type Draft, emptyStore, type Store } from "./draft-store.ts";
+import { emptyStore, type Store } from "./draft-store.ts";
 
 const PageSchema = z.object({ course: z.string(), docId: z.string() });
 const optionalText = z.string().exactOptional();
@@ -21,34 +21,36 @@ const QuoteSchema = z
     tex: z.string(),
   })
   .nullable();
+const UnsentSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("unconfirmed"), requestId: z.string() }),
+  z.object({ kind: z.literal("postponed"), isLatest: z.boolean() }),
+  z.object({ kind: z.literal("to-edit") }),
+]);
 const QuestionSchema = z.object({
   contentTex: z.string(),
   createdAt: z.number(),
-  errorMessage: nullableText,
   id: z.string(),
   page: PageSchema,
-  pendingRequestId: nullableText.exactOptional(),
   quote: QuoteSchema,
   threadId: nullableText,
+  unsent: UnsentSchema,
 });
 const DraftSchema = z.object({
   draftError: nullableText,
   quote: QuoteSchema,
   quotePage: PageSchema.nullable(),
   text: z.string(),
-  unsent: QuestionSchema.nullable(),
 });
 const DraftEntry = z.tuple([z.string(), DraftSchema]);
-const UnconfirmedEntry = z.tuple([z.string(), z.array(QuestionSchema)]);
+const QuestionsEntry = z.tuple([z.string(), z.array(QuestionSchema)]);
 const StoreSchema = z.object({
   drafts: z.array(DraftEntry),
-  unconfirmed: z.array(UnconfirmedEntry),
+  questions: z.array(QuestionsEntry),
 });
 
 const toQuestion = (saved: z.infer<typeof QuestionSchema>): UnsentQuestion => ({
   ...makeUserMsg(saved.contentTex, saved.quote, saved.page),
   ...saved,
-  status: "error",
 });
 
 const storageKey = (owner: null | number): string => `hse_chat_drafts:${String(owner ?? "guest")}`;
@@ -67,14 +69,9 @@ const readSaved = (owner: null | number): Store => {
   }
   return {
     ...empty,
-    drafts: new Map(
-      saved.drafts.map(([key, draft]): [string, Draft] => [
-        key,
-        { ...draft, unsent: draft.unsent === null ? null : toQuestion(draft.unsent) },
-      ]),
-    ),
-    unconfirmed: new Map(
-      saved.unconfirmed.map(([key, questions]) => [key, questions.map((item) => toQuestion(item))]),
+    drafts: new Map(saved.drafts),
+    questions: new Map(
+      saved.questions.map(([key, questions]) => [key, questions.map((item) => toQuestion(item))]),
     ),
   };
 };
@@ -90,10 +87,10 @@ export const loadDrafts = (owner: null | number): Store => stores.get(owner) ?? 
 export const saveDrafts = (store: Store): void => {
   stores.set(store.owner, store);
   writeScreen(chosenName(store.owner), store.isChosen ? true : undefined);
-  const isEmpty = store.drafts.size === 0 && store.unconfirmed.size === 0;
+  const isEmpty = store.drafts.size === 0 && store.questions.size === 0;
   writeSession(
     storageKey(store.owner),
-    isEmpty ? undefined : { drafts: [...store.drafts], unconfirmed: [...store.unconfirmed] },
+    isEmpty ? undefined : { drafts: [...store.drafts], questions: [...store.questions] },
   );
 };
 

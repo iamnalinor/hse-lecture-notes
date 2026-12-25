@@ -1,4 +1,9 @@
-import type { ChatDocContext, ChatMessage, ChatQuote } from "#web/domain/chat/model.ts";
+import type {
+  ChatDocContext,
+  ChatMessage,
+  ChatQuote,
+  UnsentState,
+} from "#web/domain/chat/model.ts";
 
 import type { SendArgs, StreamStateSetters, UnsentQuestion } from "./types.ts";
 
@@ -106,23 +111,28 @@ export const isUnconfirmedPlaceholder = (message: ChatMessage | undefined): bool
   message.runId === null &&
   typeof message.pendingRequestId === "string";
 
-/** A question the server has not confirmed; a retry under the same id cannot be answered twice. */
-export const unconfirmedQuestion = (args: SendArgs, requestId: string): UnsentQuestion => ({
+type QuestionInput = Pick<SendArgs, "activeThreadId" | "docContext" | "quote" | "text">;
+
+export const makeQuestion = (args: QuestionInput, unsent: UnsentState): UnsentQuestion => ({
   ...makeUserMsg(args.text, args.quote, args.docContext),
-  status: "error",
-  pendingRequestId: requestId,
   threadId: args.activeThreadId,
+  unsent,
 });
 
-const unsentAfterStart = (args: SendArgs): "archive" | "keep" | "sent" => {
-  if (
-    args.clientRequestId !== undefined ||
-    typeof args.retryMessage?.pendingRequestId === "string"
-  ) {
-    return "keep";
-  }
-  return args.keepDraft === true ? "sent" : "archive";
-};
+export const requestIdOf = (question: ChatMessage | undefined): string | undefined =>
+  question?.unsent?.kind === "unconfirmed" ? question.unsent.requestId : undefined;
+
+export const repeatArgs = (question: UnsentQuestion): SendArgs => ({
+  activeThreadId: question.threadId,
+  docContext: question.page,
+  quote: question.quote,
+  repeated: question,
+  text: question.contentTex,
+});
+
+/** The server may have the question from an earlier attempt. */
+export const isRepeat = ({ repeated, retryMessage }: SendArgs): boolean =>
+  retryMessage !== undefined || requestIdOf(repeated) !== undefined;
 
 export const startOptimisticTurn = (
   setters: StreamStateSetters,
@@ -130,8 +140,11 @@ export const startOptimisticTurn = (
   requestId: string,
 ): void => {
   setters.startTurn({
-    question: args.retryMessage === undefined ? unconfirmedQuestion(args, requestId) : undefined,
-    unsent: unsentAfterStart(args),
+    question:
+      args.retryMessage === undefined
+        ? makeQuestion(args, { kind: "unconfirmed", requestId })
+        : undefined,
+    repeated: args.repeated,
   });
   setters.setBlock(null);
   setters.setIsStreaming(true);
@@ -140,7 +153,7 @@ export const startOptimisticTurn = (
     // a retry that fails again early must not flash the running state.
     return;
   }
-  if (args.keepDraft !== true) {
+  if (args.repeated === undefined) {
     setters.setDraft("");
     setters.clearQuote();
   }
@@ -175,8 +188,8 @@ export const rollbackOptimisticTurn = (
 ): void => {
   withdrawTurn(setters, args);
   // A repeated request may have reached the server the first time: it stays filed under its id.
-  if (args.retryMessage === undefined && args.clientRequestId === undefined) {
-    setters.restoreRejectedDraft(args, requestId);
+  if (!isRepeat(args)) {
+    setters.returnToComposer(requestId);
   }
 };
 
@@ -187,11 +200,7 @@ export const rejectOptimisticTurn = (
   requestId: string,
 ): void => {
   withdrawTurn(setters, args);
-  if (args.retryMessage === undefined && args.clientRequestId === undefined) {
-    setters.refuseTurn(requestId, {
-      ...makeUserMsg(args.text, args.quote, args.docContext),
-      status: "error",
-      threadId: args.activeThreadId,
-    });
+  if (!isRepeat(args)) {
+    setters.postponeQuestion(requestId);
   }
 };

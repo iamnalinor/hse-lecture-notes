@@ -97,11 +97,17 @@ it("keeps a refused question as unsent and unlocks a quota block at its deadline
   await act(() => chat.current.send("draft"));
   refuseLatestSend({ code: "tier_quota_exceeded", nextAvailableAt: Date.now() + 1000 });
   expect(chat.current.draft).toBe("");
-  expect(chat.current.messages.at(-1)).toMatchObject({ contentTex: "draft", status: "error" });
+  expect(chat.current.messages.at(-1)).toMatchObject({
+    contentTex: "draft",
+    unsent: { kind: "postponed" },
+  });
   expect(chat.current.block?.code).toBe("tier_quota_exceeded");
   await act(() => vi.advanceTimersByTimeAsync(1000));
   expect(chat.current.block).toBeNull();
-  expect(chat.current.messages.at(-1)).toMatchObject({ contentTex: "draft", status: "error" });
+  expect(chat.current.messages.at(-1)).toMatchObject({
+    contentTex: "draft",
+    unsent: { kind: "postponed" },
+  });
 });
 
 it("sends the pending question once after an admission refusal and successful login", async () => {
@@ -115,7 +121,7 @@ it("sends the pending question once after an admission refusal and successful lo
   expect(chat.current.messages[0]).toMatchObject({
     role: "user",
     contentTex: "Мой вопрос",
-    status: "error",
+    unsent: { kind: "postponed" },
   });
   expect(chat.current.isStreaming).toBe(false);
   expect(chat.current.draft).toBe("");

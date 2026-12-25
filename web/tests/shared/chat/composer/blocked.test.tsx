@@ -27,7 +27,10 @@ it("shows the rejected question with an unsent label", () => {
   renderWithApp(
     <ChatMessageView
       canRetry={false}
-      message={{ ...makeUserMsg("Мой вопрос", null, { course: "", docId: "" }), status: "error" }}
+      message={{
+        ...makeUserMsg("Мой вопрос", null, { course: "", docId: "" }),
+        unsent: { kind: "postponed", isLatest: true },
+      }}
       onJumpToBlock={vi.fn()}
       onRetry={vi.fn()}
     />,
