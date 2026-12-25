@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import type { PudStage } from "./pud.ts";
 
-import { type Marks, sumPoints } from "./pud-calculator.ts";
+import { type Marks, sumPoints, totalPoints } from "./pud-calculator.ts";
 import { type GradeRow, gradeRows } from "./pud-grading.ts";
 
 /**
@@ -114,6 +114,6 @@ export const accumulate = (
         },
       ]),
     ),
-    sum: sumPoints(stage, rows, marks),
+    sum: totalPoints(stage, rows, marks),
   };
 };

@@ -1,3 +1,4 @@
+import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,6 +7,7 @@ import { pudIndexQuery, pudPageQuery } from "#web/api/queries.ts";
 import { PudIndexSchema, PudPageSchema } from "#web/domain/pud.ts";
 import { Component as CalculatorPage } from "#web/features/grades/calculator-page.tsx";
 import { Component as GradesPage } from "#web/features/grades/page.tsx";
+import { fillCalculator } from "#web/shared/grading/kept.ts";
 import { saveStudent } from "#web/shared/grading/student.ts";
 
 import { renderWithApp } from "../../support/render.tsx";
@@ -86,7 +88,7 @@ const respond = (status: number, body: object) => {
 };
 const sent = (at: number): unknown => JSON.parse(answers.mock.calls[at]?.[1]?.body as string);
 
-const renderGrades = () =>
+const renderGrades = (route = "/grades/") =>
   renderWithApp(
     <Routes>
       <Route element={<GradesPage />} path="grades" />
@@ -98,7 +100,7 @@ const renderGrades = () =>
         [pudPageQuery("algebra").queryKey, PAGE],
         [pudPageQuery("aiya").queryKey, { ...PAGE, grading: [], id: "aiya" }],
       ],
-      route: "/grades/",
+      route,
     },
   );
 
@@ -126,7 +128,6 @@ describe("grades page", () => {
     allowance.mockReset();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
-    sessionStorage.clear();
     act(() => {
       saveStudent(undefined);
     });
@@ -175,11 +176,52 @@ describe("grades page", () => {
     respond(200, ANSWER);
     renderGrades();
     const algebra = await screen.findByRole("region", { name: "Алгебра" });
-    fireEvent.click(within(algebra).getByRole("link", { name: "В калькулятор" }));
+    fireEvent.click(within(algebra).getByRole("link", { name: /^В калькулятор/u }));
     expect(screen.getByRole("textbox", { name: "КР-1" })).toHaveValue("7,5");
     expect(screen.getByRole("textbox", { name: "ИДЗ-1" })).toHaveValue("9,0");
     expect(screen.getByRole("textbox", { name: "Экзамен" })).toHaveValue("");
     expect(screen.getByRole("status")).toHaveTextContent("Итог3,9");
+  });
+
+  it("takes the marks and the exam from the sheets again, and forgets them with the student", async () => {
+    saveStudent({ group: "БПИ261", name: "Примеров Афанасий" });
+    fillCalculator("algebra", { isExamTaken: true, marks: { "КР-1": 2 }, stage: "1-2" });
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("quota");
+    });
+    const [algebra, aiya] = ANSWER.courses;
+    const marks = { "КР-1": 8.25 };
+    respond(200, {
+      ...ANSWER,
+      courses: [{ ...algebra, calculator: { ...algebra?.calculator, marks } }, aiya],
+    });
+    const first = renderGrades();
+    fireEvent.click(await screen.findByRole("link", { name: "В калькулятор: Алгебра" }));
+    expect(screen.getByRole("textbox", { name: "КР-1" })).toHaveValue("8,25");
+    first.unmount();
+    setItem.mockRestore();
+
+    respond(200, ANSWER);
+    const second = renderGrades();
+    fireEvent.click(await screen.findByRole("button", { name: "Изменить" }));
+    fireEvent.click(screen.getByRole("button", { name: "Забыть меня" }));
+    expect(screen.getByRole("textbox", { name: "Группа" })).toHaveValue("");
+    expect(localStorage.getItem("hse_grades_student")).toBeNull();
+    second.unmount();
+    renderGrades("/grades/calculator/algebra/");
+    expect(screen.getByRole("textbox", { name: "КР-1" })).toHaveValue("");
+  });
+
+  it("says that there is no network", async () => {
+    saveStudent({ group: "БПИ261", name: "Примеров Афанасий" });
+    onlineManager.setOnline(false);
+    renderGrades();
+    expect(await screen.findByText(/^Нет сети/u)).toBeVisible();
+    respond(200, ANSWER);
+    act(() => {
+      onlineManager.setOnline(true);
+    });
+    expect(await screen.findByRole("region", { name: "Алгебра" })).toBeVisible();
   });
 
   it("asks again with a new allowance when the old one is refused", async () => {

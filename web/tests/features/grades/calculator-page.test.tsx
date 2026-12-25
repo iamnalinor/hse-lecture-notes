@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { pudIndexQuery, pudPageQuery } from "#web/api/queries.ts";
 import { PudIndexSchema, PudPageSchema } from "#web/domain/pud.ts";
 import { Component as CalculatorPage } from "#web/features/grades/calculator-page.tsx";
+import { forgetCalculators } from "#web/shared/grading/kept.ts";
 
 import { renderWithApp } from "../../support/render.tsx";
 
@@ -60,17 +61,19 @@ const pickCourse = (value: string) => {
   fireEvent.change(screen.getByRole("combobox", { name: "Курс" }), { target: { value } });
 };
 const result = () => screen.getByRole("status").textContent;
+/** Said to screen readers; for the rest the sum is red. */
+const failed = (sum: string) => `${sum}, не засчитывается`;
 
 describe("grade calculator page", () => {
   beforeEach(() => {
-    sessionStorage.clear();
+    forgetCalculators();
   });
 
   it("counts the grade from the marks and keeps them through the exam checkbox", () => {
     renderCalculator();
     expect(result()).toBe("Итог0,0");
     set("КР-1", "7.4");
-    expect(result()).toBe("Итог2,9");
+    expect(result()).toBe(failed("Итог2,9"));
     expect(screen.getAllByTitle("Вклад в итог").map((cell) => cell.textContent)).toEqual([
       "2,96",
       "0,00",
@@ -87,7 +90,7 @@ describe("grade calculator page", () => {
     expect(slider("ДЗ")).toHaveAttribute("aria-valuetext", "нет оценки");
     fireEvent.click(slider("ДЗ"));
     expect(slider("ДЗ")).toHaveAttribute("aria-valuetext", "0,0");
-    expect(result()).toBe("Итог0,0");
+    expect(result()).toBe(failed("Итог0,0"));
     fireEvent.change(screen.getByRole("textbox", { name: "ДЗ" }), { target: { value: "" } });
     expect(result()).toBe("Итог0,0");
   });
@@ -125,14 +128,14 @@ describe("grade calculator page", () => {
     }));
     renderCalculator({ page: { ...PAGE, grading } });
     set("ДЗ", "5");
-    expect(result()).toBe("Итог3,0");
+    expect(result()).toBe(failed("Итог3,0"));
     set("ДЗ", "10");
-    expect(result()).toBe("Итог6,0");
+    expect(result()).toBe(failed("Итог6,0"));
     set("КР-1", "4");
     expect(result()).toBe("Итог7,6");
     expect(screen.getByText("7,6")).not.toHaveClass("text-red");
     set("КР-1", "2");
-    expect(result()).toBe("Итог6,8");
+    expect(result()).toBe(failed("Итог6,8"));
     expect(screen.getByText("6,8")).toHaveClass("text-red");
   });
 
@@ -146,7 +149,9 @@ describe("grade calculator page", () => {
         <MemoryRouter initialEntries={[ROUTE]}>{SCREEN}</MemoryRouter>
       </QueryClientProvider>,
     );
-    expect(published.querySelectorAll(":scope fieldset:disabled input")).toHaveLength(4);
+    expect(published.querySelectorAll(":scope fieldset:disabled :is(input, select)")).toHaveLength(
+      6,
+    );
 
     renderCalculator();
     expect(screen.getByRole("slider", { name: "ДЗ" })).toBeEnabled();

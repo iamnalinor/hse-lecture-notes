@@ -1,7 +1,7 @@
 import { type CSSProperties, useState } from "react";
 
 import { parseMark, typeMark } from "#web/domain/pud-calculator.ts";
-import { formatMark } from "#web/domain/pud-grading.ts";
+import { formatFieldMark, formatMark } from "#web/domain/pud-grading.ts";
 import { useBrowserValue } from "#web/shared/ui/use-browser-value.ts";
 
 const TRACK =
@@ -27,7 +27,7 @@ const Slider = ({ label, mark, max, onSet }: Props) => {
   return (
     <input
       aria-label={label}
-      aria-valuetext={mark === undefined ? "нет оценки" : formatMark(mark)}
+      aria-valuetext={mark === undefined ? "нет оценки" : formatFieldMark(mark)}
       className={`${TRACK} ${WEBKIT_THUMB} ${MOZ_THUMB}`}
       max={max}
       min={0}
@@ -47,7 +47,7 @@ const Slider = ({ label, mark, max, onSet }: Props) => {
 };
 
 /**
-One mark, set by a slider or typed beside it, in tenths. No mark is not a zero: it is grey, and an emptied field takes
+One mark, set by a slider or typed beside it, in tenths; one from a sheet may have hundredths. No mark is not a zero: it is grey, and an emptied field takes
 the mark back. The field takes nothing but marks up to the maximum and puts the comma itself.
 */
 export const MarkControl = ({ label, mark, max, onSet }: Props) => {
@@ -88,7 +88,7 @@ export const MarkControl = ({ label, mark, max, onSet }: Props) => {
         }}
         placeholder={formatMark(0)}
         type="text"
-        value={draft ?? (mark === undefined ? "" : formatMark(mark))}
+        value={draft ?? (mark === undefined ? "" : formatFieldMark(mark))}
       />
     </fieldset>
   );

@@ -1,7 +1,7 @@
 import { type InputHTMLAttributes, useState } from "react";
 
 import { type Student, tidyGroup, tidyName } from "#web/domain/grades.ts";
-import { BUTTON_PRIMARY, BUTTON_SECONDARY } from "#web/shared/ui/button.ts";
+import { BUTTON_PRIMARY, BUTTON_SECONDARY, LINK_BUTTON } from "#web/shared/ui/button.ts";
 
 const Field = ({
   label,
@@ -23,11 +23,12 @@ type Props = {
   readonly error: string | undefined;
   /** Back to the marks of the student shown before. */
   readonly onCancel: (() => void) | undefined;
+  readonly onForget: (() => void) | undefined;
   readonly onSubmit: (student: Student) => void;
   readonly student: Student | undefined;
 };
 
-export const StudentForm = ({ error, onCancel, onSubmit, student }: Props) => {
+export const StudentForm = ({ error, onCancel, onForget, onSubmit, student }: Props) => {
   const [name, setName] = useState(student?.name ?? "");
   const [group, setGroup] = useState(student?.group ?? "");
   return (
@@ -64,13 +65,18 @@ export const StudentForm = ({ error, onCancel, onSubmit, student }: Props) => {
           {error}
         </p>
       )}
-      <div className="flex gap-2.5">
+      <div className="flex flex-wrap items-center gap-2.5">
         <button className={BUTTON_PRIMARY} type="submit">
           Показать оценки
         </button>
         {onCancel !== undefined && (
           <button className={BUTTON_SECONDARY} onClick={onCancel} type="button">
             Отмена
+          </button>
+        )}
+        {onForget !== undefined && (
+          <button className={LINK_BUTTON} onClick={onForget} type="button">
+            Забыть меня
           </button>
         )}
       </div>

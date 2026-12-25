@@ -1,14 +1,14 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
 
 import { isChatConfigured } from "#web/api/chat/http.ts";
 import { GradesError, gradesQuery } from "#web/api/grades.ts";
-import { GRADES_TITLE, type Student, studentLabel } from "#web/domain/grades.ts";
+import { type Grades, GRADES_TITLE, type Student, studentLabel } from "#web/domain/grades.ts";
 import { paths } from "#web/domain/paths.ts";
 import { captchaHooks } from "#web/shared/captcha/captcha-hooks.ts";
 import { saveStudent, useStudent } from "#web/shared/grading/student.ts";
-import { BUTTON_SECONDARY } from "#web/shared/ui/button.ts";
+import { BUTTON_SECONDARY, LINK_BUTTON } from "#web/shared/ui/button.ts";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
 import { CalculatorIcon } from "#web/shared/ui/icons.tsx";
 import { Spinner } from "#web/shared/ui/spinner.tsx";
@@ -33,9 +33,6 @@ const BotLink = () => (
   </p>
 );
 
-const LINK_BUTTON =
-  "hit-44 relative cursor-pointer text-subhead text-muted underline decoration-rule underline-offset-4 hover:text-ink";
-
 const Failure = ({ error, onRetry }: { readonly error: Error; readonly onRetry: () => void }) => (
   <div className="mb-8 space-y-3" role="alert">
     <p className="text-body text-red">Не удалось загрузить оценки. {error.message}</p>
@@ -45,30 +42,49 @@ const Failure = ({ error, onRetry }: { readonly error: Error; readonly onRetry: 
   </div>
 );
 
-const Courses = ({ student }: { readonly student: Student }) => {
-  const { data, error, isFetching, refetch } = useQuery(gradesQuery(student, captchaHooks));
-  return (
-    <>
-      {data === undefined && isFetching && (
-        <p className="flex items-center gap-2.5 text-body text-muted" role="status">
-          <Spinner /> Загружаем оценки
-        </p>
-      )}
-      {error !== null && !isFetching && <Failure error={error} onRetry={() => void refetch()} />}
-      <div className="space-y-12">
-        {data?.courses.map((course) => (
-          <CourseGrades course={course} key={course.id} />
-        ))}
-      </div>
-    </>
-  );
+type Answer = UseQueryResult<Grades>;
+
+/** What there is instead of the marks. */
+const Waiting = ({ error, isFetching, isPaused, refetch }: Answer) => {
+  if (isFetching) {
+    return (
+      <p className="flex items-center gap-2.5 text-body text-muted" role="status">
+        <Spinner /> Загружаем оценки
+      </p>
+    );
+  }
+  if (isPaused) {
+    return (
+      <p className="text-body text-muted" role="status">
+        Нет сети. Загрузим оценки, когда она появится.
+      </p>
+    );
+  }
+  return error === null ? null : <Failure error={error} onRetry={() => void refetch()} />;
 };
+
+const Courses = ({ courses }: Grades) =>
+  courses.length === 0 ? (
+    <p className="text-body text-muted">Оценок пока нет.</p>
+  ) : (
+    <div className="space-y-12">
+      {courses.map((course) => (
+        <CourseGrades course={course} key={course.id} />
+      ))}
+    </div>
+  );
 
 const StudentGrades = ({ student }: { readonly student: Student }) => {
   const [isEditing, setIsEditing] = useState(false);
-  const { error, refetch } = useQuery(gradesQuery(student, captchaHooks));
+  const client = useQueryClient();
+  const answer = useQuery(gradesQuery(student, captchaHooks));
+  const { error, refetch } = answer;
   const stopEditing = () => {
     setIsEditing(false);
+  };
+  const replaceStudent = (next: Student | undefined) => {
+    client.removeQueries({ queryKey: gradesQuery(student, captchaHooks).queryKey });
+    saveStudent(next);
   };
   const isUnknown = error instanceof GradesError && error.isAboutStudent;
   if (isEditing || isUnknown) {
@@ -76,12 +92,15 @@ const StudentGrades = ({ student }: { readonly student: Student }) => {
       <StudentForm
         error={isUnknown ? error.message : undefined}
         onCancel={isUnknown ? undefined : stopEditing}
+        onForget={() => {
+          replaceStudent(undefined);
+        }}
         onSubmit={(next) => {
           stopEditing();
           if (next.name === student.name && next.group === student.group) {
             void refetch();
           } else {
-            saveStudent(next);
+            replaceStudent(next);
           }
         }}
         student={student}
@@ -102,7 +121,7 @@ const StudentGrades = ({ student }: { readonly student: Student }) => {
           Изменить
         </button>
       </p>
-      <Courses student={student} />
+      {answer.data === undefined ? <Waiting {...answer} /> : <Courses {...answer.data} />}
     </>
   );
 };
@@ -116,6 +135,7 @@ const Content = () => {
     <StudentForm
       error={undefined}
       onCancel={undefined}
+      onForget={undefined}
       onSubmit={saveStudent}
       student={undefined}
     />

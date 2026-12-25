@@ -29,6 +29,7 @@ import { ExamCheckbox, SemesterPicker, usePickedStage } from "#web/shared/gradin
 import { DocumentByline } from "#web/shared/ui/document-byline.tsx";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
 import { PudLink } from "#web/shared/ui/pud-link.tsx";
+import { useBrowserValue } from "#web/shared/ui/use-browser-value.ts";
 
 import { CoursePicker } from "./course-picker.tsx";
 import { MarkControl } from "./mark-control.tsx";
@@ -139,6 +140,7 @@ const Result = ({ grade }: { readonly grade: CalculatedGrade | undefined }) => (
       className={`text-title1 font-bold tracking-tight tabular-nums ${grade === undefined ? "text-ink" : colorOf(grade)}`}
     >
       {formatMark(grade?.value ?? 0)}
+      {grade?.isFailed === true && <span className="sr-only">, не засчитывается</span>}
     </span>
   </output>
 );
@@ -152,6 +154,7 @@ const Calculator = ({
 }) => {
   const [marksByStage, setMarksByStage] = useKeptMarks(page.id);
   const picked = usePickedStage(page);
+  const isReady = useBrowserValue(() => true, false);
   const { isExamTaken, stage } = picked;
   if (stage === undefined) {
     return null;
@@ -172,11 +175,12 @@ const Calculator = ({
           ПУД
         </PudLink>
       </div>
-      <div className="my-4 flex flex-wrap items-center gap-3">
+      {/* Before the script runs a choice would change nothing. */}
+      <fieldset className="my-4 flex min-w-0 flex-wrap items-center gap-3" disabled={!isReady}>
         <CoursePicker courses={courses} pickedId={page.id} />
         <SemesterPicker page={page} picked={picked} />
         <ExamCheckbox picked={picked} />
-      </div>
+      </fieldset>
       {/* The key: a field keeps the text being typed, and semesters have works with the same names. */}
       <ul className="divide-y divide-rule border-t border-rule" key={key}>
         {gradeRows(stage, isExamTaken).map((row) => (

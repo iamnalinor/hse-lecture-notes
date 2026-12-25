@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { accumulate } from "#web/domain/grades.ts";
 import { calculateGrade, markFields, typeMark } from "#web/domain/pud-calculator.ts";
 import { gradeRows } from "#web/domain/pud-grading.ts";
 import { PudPageSchema } from "#web/domain/pud.ts";
@@ -55,6 +56,12 @@ describe("grade calculator", () => {
     const marks = { Бонус: 0, "КР/КР-1": 6, "КР/КР-2": 9 };
     expect(gradeOf({ elements }, marks)?.value).toBe(7.5);
     expect(gradeOf({ elements }, { Бонус: 10, "КР/КР-1": 10, "КР/КР-2": 10 })?.value).toBe(10);
+  });
+
+  it("does not accumulate more than the top grade", () => {
+    const stage = stageOf({ elements: [...WORKS, { name: "Бонус", weight: 0.05 }] });
+    const marks = { Бонус: 10, ДЗ: 10, КР: 10 };
+    expect(accumulate(stage, { isExamTaken: false, marks, modules: [1, 2] }).sum).toBe(10);
   });
 
   it("fails the semester for a blocking work under its threshold", () => {

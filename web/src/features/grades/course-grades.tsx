@@ -12,7 +12,7 @@ import {
 import { paths } from "#web/domain/paths.ts";
 import { formatPoints, formatWeight, stageKey } from "#web/domain/pud-grading.ts";
 import { fillCalculator } from "#web/shared/grading/kept.ts";
-import { BUTTON_SECONDARY } from "#web/shared/ui/button.ts";
+import { BUTTON_SECONDARY, LINK_BUTTON } from "#web/shared/ui/button.ts";
 import { CalculatorIcon } from "#web/shared/ui/icons.tsx";
 
 const Parts = ({ parts }: Pick<GradedElement, "parts">) => (
@@ -115,8 +115,13 @@ const UPDATED = new Intl.DateTimeFormat("ru-RU", {
   timeZone: "Europe/Moscow",
 });
 
-const CalculatorLink = ({ course: { calculator, id } }: { readonly course: GradedCourse }) => (
+const CalculatorLink = ({
+  course: { calculator, id, title },
+}: {
+  readonly course: GradedCourse;
+}) => (
   <Link
+    aria-label={`В калькулятор: ${title}`}
     className={BUTTON_SECONDARY}
     onClick={() => {
       const { isExamTaken, marks, modules } = calculator;
@@ -128,9 +133,22 @@ const CalculatorLink = ({ course: { calculator, id } }: { readonly course: Grade
   </Link>
 );
 
+const NoWeights = ({ onRetry }: { readonly onRetry: () => void }) => (
+  <p className="mt-2 text-subhead text-muted" role="alert">
+    Не удалось загрузить веса работ, поэтому накопленной оценки нет.{" "}
+    <button className={LINK_BUTTON} onClick={onRetry} type="button">
+      Повторить
+    </button>
+  </p>
+);
+
 export const CourseGrades = ({ course }: { readonly course: GradedCourse }) => {
   // The formula is on the site already. Without it the marks are shown alone.
-  const pud = useQuery({ ...pudPageQuery(course.id), throwOnError: false }).data;
+  const {
+    data: pud,
+    isError,
+    refetch,
+  } = useQuery({ ...pudPageQuery(course.id), enabled: course.hasTotal, throwOnError: false });
   const stage = pud?.grading.find(
     (item) => stageKey(item) === stageKey({ modules: course.calculator.modules }),
   );
@@ -194,6 +212,7 @@ export const CourseGrades = ({ course }: { readonly course: GradedCourse }) => {
           </tfoot>
         )}
       </table>
+      {isError && <NoWeights onRetry={() => void refetch()} />}
       <p className="mt-1 text-footnote text-muted">Обновлено {UPDATED.format(course.updatedAt)}</p>
     </section>
   );

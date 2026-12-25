@@ -3,6 +3,8 @@ import { useSyncExternalStore } from "react";
 import { type Student, StudentSchema } from "#web/domain/grades.ts";
 import { createListeners } from "#web/shared/listeners.ts";
 
+import { forgetCalculators } from "./kept.ts";
+
 const KEY = "hse_grades_student";
 
 const { emit, subscribe } = createListeners();
@@ -30,8 +32,9 @@ const read = (): Student | undefined => {
   return store.student;
 };
 
-/** `undefined` forgets the student. */
+/** `undefined` forgets the student. The calculator forgets the marks of the previous one. */
 export const saveStudent = (student: Student | undefined): void => {
+  forgetCalculators();
   store.student = student;
   store.isLoaded = true;
   try {

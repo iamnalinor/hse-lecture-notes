@@ -15,6 +15,12 @@ const EPS = 1e-9;
 export const formatMark = (mark: number): string =>
   (Math.floor(mark * 10 + EPS * 10) / 10).toFixed(1).replace(".", ",");
 
+/** The mark in its field: `8` → `8,0`, and a mark of a sheet keeps its hundredths, `8.25` → `8,25`. */
+export const formatFieldMark = (mark: number): string =>
+  Number.isSafeInteger(Math.round(mark * 1e6) / 1e5)
+    ? formatMark(mark)
+    : mark.toFixed(2).replace(".", ",");
+
 /** `2.025` → `2,03`: two digits, or the column would visibly not add up to the grade. */
 export const formatPoints = (points: number): string =>
   (Math.round(points * 100 + EPS * 100) / 100).toFixed(2).replace(".", ",");

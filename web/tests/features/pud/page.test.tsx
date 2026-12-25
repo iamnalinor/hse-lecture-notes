@@ -1,11 +1,12 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 import { Link, Route, Routes } from "react-router";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { pudIndexQuery, pudPageQuery } from "#web/api/queries.ts";
 import { PudIndexSchema, PudPageSchema } from "#web/domain/pud.ts";
 import { Component as CalculatorPage } from "#web/features/grades/calculator-page.tsx";
 import { Component as PudPage } from "#web/features/pud/page.tsx";
+import { forgetCalculators } from "#web/shared/grading/kept.ts";
 
 import { renderWithApp } from "../../support/render.tsx";
 
@@ -85,6 +86,10 @@ const rows = () =>
 const formula = () => screen.getByRole("math").getAttribute("aria-label");
 
 describe("syllabus page", () => {
+  beforeEach(() => {
+    forgetCalculators();
+  });
+
   it("changes the formula and the works with the exam checkbox, off at first", () => {
     renderPage("/programs/algebra/");
     expect(formula()).toBe("0,4 · КР-1 + 0,6 · ДЗ");
