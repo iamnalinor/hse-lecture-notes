@@ -6,9 +6,9 @@ import {
   bankTopics,
   drawTicket,
   nextSimilar,
+  questionGroups,
   questionNumbers,
   refsWithProof,
-  sampleTicket,
   swapQuestion,
 } from "#web/domain/tickets.ts";
 
@@ -46,10 +46,11 @@ const BANK: TicketBank = {
       title: "Формулировка",
     },
   ],
-  samples: [],
   topics: { a: "A", b: "B", c: "C", d: "D" },
   topicSections: true,
 };
+
+const BANK_PART = { joint: false, points: "", proofs: false, title: "" };
 
 /** A seeded generator: the same sequence of «random» numbers on every run. */
 const seeded = (seed: number) => {
@@ -268,43 +269,42 @@ describe("refsWithProof", () => {
   });
 });
 
-describe("ready variants", () => {
-  const sample = { questions: ["d1", "d2", "p1"], title: "Экзамен 2024/25" };
-
-  it("keeps the order of the variant and joins neighbours of one kind", () => {
-    const parts = sampleTicket(BANK, sample);
-    expect(parts.map((part) => [part.kind, part.questions.map(({ id }) => id)])).toStrictEqual([
-      ["definition", ["d1", "d2"]],
-      ["proof", ["p1"]],
-    ]);
-  });
+describe("numbers and swaps", () => {
+  const [proofs, definitions] = drawTicket(BANK, { random: () => 0 });
 
   it("numbers items of a joint task with letters under one number", () => {
-    const joint: TicketBank = {
-      ...BANK,
-      ticket: [
-        { count: 2, joint: true, kind: "definition", points: "", proofs: false, title: "" },
-        { count: 2, joint: false, kind: "proof", points: "", proofs: true, title: "" },
-      ],
-    };
-    const parts = sampleTicket(joint, { ...sample, questions: ["d1", "d2", "p1", "p3"] });
-    expect(questionNumbers(parts)).toStrictEqual([
+    const parts = [definitions, proofs].flatMap((part) => part ?? []);
+    expect(
+      questionNumbers(parts.map((part) => ({ ...part, joint: part.kind === "definition" }))),
+    ).toStrictEqual([
       ["1а", "1б"],
       ["2", "3"],
     ]);
   });
 
   it("swaps a question for another one of its kind and topic", () => {
-    const parts = sampleTicket(BANK, sample);
+    const d1 = question("d1", "definition", "a");
     const p1 = question("p1", "proof", "a");
+    const parts = [
+      { ...BANK_PART, kind: "definition", questions: [d1] },
+      { ...BANK_PART, kind: "proof", questions: [p1] },
+    ];
     expect(nextSimilar(BANK, parts, p1)?.id).toBe("p2");
     const swapped = swapQuestion(BANK, parts, p1);
     expect(swapped.flatMap((part) => part.questions.map(({ id }) => id))).toStrictEqual([
       "d1",
-      "d2",
       "p2",
     ]);
     // d1 is alone in its kind and topic
-    expect(swapQuestion(BANK, parts, question("d1", "definition", "a"))).toBe(parts);
+    expect(swapQuestion(BANK, parts, d1)).toBe(parts);
   });
+});
+
+it("lists every question of a kind, split by topic", () => {
+  const groups = questionGroups(BANK, "proof");
+  expect(groups.map(({ questions, topic }) => [topic, ...questions.map(({ id }) => id)])).toEqual([
+    ["a", "p1", "p2"],
+    ["b", "p3"],
+    ["c", "p4"],
+  ]);
 });

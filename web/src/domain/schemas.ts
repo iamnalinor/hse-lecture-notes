@@ -241,7 +241,7 @@ const TicketQuestionSchema = z.object({
   /** Comment to the statement in `refs`, shown after it: an example, a common mistake. */
   note: z.string().default(""),
   refs: z.array(TicketRefSchema),
-  /** Full walkthrough behind its own button; then `answer` is the idea with the result, `refs` are theory links. */
+  /** Full walkthrough; `answer` is then the idea with the result, or empty in theory: this is the answer. `refs` are links. */
   solution: z.string().default(""),
   text: z.string(),
   topic: z.string(),
@@ -263,15 +263,11 @@ const TicketChoiceSchema = z
   .object({ one_of: z.array(z.array(TicketPartSchema)).min(2) })
   .transform(({ one_of: oneOf }) => ({ oneOf }));
 
-const TicketSampleSchema = z.object({ questions: z.array(z.string()), title: z.string() });
-
 export const TicketBankSchema = z
   .object({
     /** Caption of the generator: what a generated set of questions holds. */
     about: z.string().default(""),
     questions: z.array(TicketQuestionSchema),
-    /** Ready variants (question ids); the first is on the page before anything is generated. */
-    samples: z.array(TicketSampleSchema).default([]),
     ticket: z.array(z.union([TicketPartSchema, TicketChoiceSchema])),
     /** Topics are also sections of the page (`sec:<prep>:<topic>`), so a question can link to its own. */
     topic_sections: z.boolean().default(true),
@@ -279,7 +275,6 @@ export const TicketBankSchema = z
   })
   .transform(({ topic_sections: topicSections, ...rest }) => ({ ...rest, topicSections }));
 export type TicketBank = z.infer<typeof TicketBankSchema>;
-export type TicketSample = z.infer<typeof TicketSampleSchema>;
 export type TicketQuestion = z.infer<typeof TicketQuestionSchema>;
 export type TicketRef = z.infer<typeof TicketRefSchema>;
 

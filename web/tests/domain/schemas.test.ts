@@ -146,7 +146,6 @@ describe("build data schemas", () => {
     });
     expect(bank).toMatchObject({
       questions: [{ solution: "" }],
-      samples: [],
       topicSections: true,
     });
   });

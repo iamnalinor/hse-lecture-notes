@@ -5,8 +5,6 @@
 # Every numeric answer is recomputed independently with sympy.
 # Multi-line texts are literal blocks |-: backslashes stay, lists and $$…$$ paragraphs keep their lines.
 
-about: Готовые варианты — экзамены прошлых лет, новые собираются по их строению.
-
 topics:
   slau: СЛАУ и ФСР
   complex-eq: Уравнения и системы над $\mathbb{C}$
@@ -18,20 +16,6 @@ topics:
   planes-lines: Прямые и плоскости
   symmetry: Проекции, симметрия, биссектрисы
   mappings: Отображения и операции
-
-samples:
-  - title: Экзамен 2024/25
-    questions:
-      [def-vieta, def-operations, slau-fsr-columns-a, complex-system-param, complex-roots-chain-a, poly-min-degree-a,
-       geom-volume-point-a, geom-tetra-bisector, proof-nonhomogeneous]
-  - title: Экзамен 2023/24
-    questions:
-      [def-nonzero, def-mixed-coords, slau-fsr-columns-b, complex-roots-chain-b, complex-max-distance-a,
-       poly-factor-geometric, geom-area-point, geom-bisector-line-plane-a, proof-nonhomogeneous]
-  - title: Экзамен прошлых лет
-    questions:
-      [def-trig-mult, def-semigroup, slau-fsr-rows, complex-roots-quadrant, complex-max-distance-b, poly-min-degree-b,
-       geom-volume-point-a, geom-bisector-line-plane-b, proof-dot-coords]
 
 ticket:
   - {kind: definition, title: Определения, count: 2, joint: true}
@@ -1735,11 +1719,11 @@ questions:
     kind: proof
     topic: slau
     text: Сформулируй и докажи критерий существования ненулевых решений однородной квадратной СЛАУ (как следствие теоремы о существовании ФСР).
-    answer: |-
-      *Формулировка:* при $A \in M_n(\R)$ система $Ax = 0$ имеет ненулевое решение тогда и только тогда, когда $\det A = 0$.
-
-      *Идея:* если $\det A \ne 0$, решение единственно (Крамер), и это ноль; если $\det A = 0$, то $\operatorname{Rg} A < n$, ФСР существует, и её столбцы ненулевые.
     solution: |-
+      *Формулировка.* При $A \in M_n(\R)$ система $Ax = 0$ имеет ненулевое решение тогда и только тогда, когда $\det A = 0$.
+
+      *Доказательство.*
+
       *Необходимость.* Пусть $\det A \ne 0$. Тогда система $Ax = 0$ имеет единственное решение (утверждение [-@prop:lec06:unique-solution]). Нулевой столбец — решение всегда, значит, других нет. Поэтому если ненулевое решение есть, то $\det A = 0$.
 
       *Достаточность.* Пусть $\det A = 0$. Единственный минор порядка $n$ — сам $\det A$ — равен нулю, поэтому $r = \operatorname{Rg} A < n$.
@@ -1755,12 +1739,10 @@ questions:
     kind: proof
     topic: slau
     text: Сформулируй и докажи теорему о структуре общего решения неоднородной СЛАУ (теорема для однородной системы считается известной).
-    answer: |-
-      *Формулировка:* пусть $Ax = b$ совместна, $\tilde x$ — её частное решение, $r = \operatorname{Rg} A < n$, $\Phi_1, \dots, \Phi_{n-r}$ — ФСР системы $Ax = 0$. Тогда любое решение имеет вид $x = \tilde x + c_1 \Phi_1 + \dots + c_{n-r} \Phi_{n-r}$, и любой такой столбец — решение. При $r = n$ решение единственно.
-
-      *Идея:* разность двух решений $Ax = b$ — решение $Ax = 0$, а решения однородной системы — комбинации ФСР.
     solution: |-
-      Опираемся на свойства решений (утверждение [-@prop:lec08:solution-properties]): сумма решений однородной системы и кратное решения — решения однородной; решение неоднородной плюс решение однородной — решение неоднородной; разность двух решений неоднородной — решение однородной.
+      *Формулировка.* Пусть $Ax = b$ совместна, $\tilde x$ — её частное решение, $r = \operatorname{Rg} A < n$, $\Phi_1, \dots, \Phi_{n-r}$ — ФСР системы $Ax = 0$. Тогда любое решение имеет вид $x = \tilde x + c_1 \Phi_1 + \dots + c_{n-r} \Phi_{n-r}$, и любой такой столбец — решение. При $r = n$ решение единственно.
+
+      *Доказательство.* Опираемся на свойства решений (утверждение [-@prop:lec08:solution-properties]): сумма решений однородной системы и кратное решения — решения однородной; решение неоднородной плюс решение однородной — решение неоднородной; разность двух решений неоднородной — решение однородной.
 
       *Любое решение имеет нужный вид.* Пусть $Ax = b$. Тогда по дистрибутивности $A(x - \tilde x) = Ax - A\tilde x = b - b = 0$: столбец $y = x - \tilde x$ — решение $Ax = 0$.
 
@@ -1777,11 +1759,11 @@ questions:
     kind: proof
     topic: complex-roots
     text: Выпиши формулу Муавра и докажи её.
-    answer: |-
-      *Формулировка:* если $z = r(\cos \varphi + i \sin \varphi)$, то $z^n = r^n(\cos n\varphi + i \sin n\varphi)$ для всех целых $n \ge 1$, а при $z \ne 0$ — для всех целых $n$.
-
-      *Идея:* индукция по $n$; шаг — правило умножения в тригонометрической форме. Отрицательные степени — через $z^{-1}$.
     solution: |-
+      *Формулировка.* Если $z = r(\cos \varphi + i \sin \varphi)$, то $z^n = r^n(\cos n\varphi + i \sin n\varphi)$ для всех целых $n \ge 1$, а при $z \ne 0$ — для всех целых $n$.
+
+      *Доказательство.*
+
       *Опора — правило умножения* (теорема [-@thm:lec11:trig-mult]): $r_1(\cos \varphi_1 + i \sin \varphi_1) \cdot r_2(\cos \varphi_2 + i \sin \varphi_2) = r_1 r_2\bigl(\cos(\varphi_1 + \varphi_2) + i \sin(\varphi_1 + \varphi_2)\bigr)$. Раскроем скобки с $i^2 = -1$:
       $$(\cos \varphi_1 + i \sin \varphi_1)(\cos \varphi_2 + i \sin \varphi_2) = (\cos \varphi_1 \cos \varphi_2 - \sin \varphi_1 \sin \varphi_2) + i(\cos \varphi_1 \sin \varphi_2 + \sin \varphi_1 \cos \varphi_2),$$
       а это по формулам косинуса и синуса суммы $\cos(\varphi_1 + \varphi_2) + i \sin(\varphi_1 + \varphi_2)$.
@@ -1799,11 +1781,11 @@ questions:
     kind: proof
     topic: complex-roots
     text: Выпиши формулу для комплексных корней $n$-й степени из комплексного числа и приведи её вывод.
-    answer: |-
-      *Формулировка:* если $n \ge 1$ целое и $w = \rho(\cos \psi + i \sin \psi) \ne 0$, то у $w$ ровно $n$ корней $n$-й степени: $z_k = \sqrt[n]{\rho}\left(\cos \frac{\psi + 2\pi k}{n} + i \sin \frac{\psi + 2\pi k}{n}\right)$, $k = 0, 1, \dots, n - 1$, где $\sqrt[n]{\rho}$ — арифметический корень.
-
-      *Идея:* записать $z$ в тригонометрической форме, применить формулу Муавра и приравнять модули и аргументы (аргументы — с точностью до $2\pi k$); затем выяснить, при каких $k$ корни совпадают.
     solution: |-
+      *Формулировка.* Если $n \ge 1$ целое и $w = \rho(\cos \psi + i \sin \psi) \ne 0$, то у $w$ ровно $n$ корней $n$-й степени: $z_k = \sqrt[n]{\rho}\left(\cos \frac{\psi + 2\pi k}{n} + i \sin \frac{\psi + 2\pi k}{n}\right)$, $k = 0, 1, \dots, n - 1$, где $\sqrt[n]{\rho}$ — арифметический корень.
+
+      *Доказательство.*
+
       *Шаг 1: все корни.* $z = 0$ корнем не является: $0^n = 0 \ne w$. Пусть $z = r(\cos \varphi + i \sin \varphi)$, $r > 0$. По формуле Муавра [-@thm:lec11:moivre] $z^n = r^n(\cos n\varphi + i \sin n\varphi)$.
 
       Числа в тригонометрической форме равны тогда и только тогда, когда равны модули, а аргументы отличаются на $2\pi k$, $k \in \Z$ (формула [-@eq:lec11:trig-equal]). Значит, $z^n = w$ равносильно
@@ -1823,11 +1805,11 @@ questions:
     kind: proof
     topic: vectors
     text: Выпиши формулу скалярного произведения векторов, заданных координатами в произвольном базисе трехмерного пространства, и приведи её вывод.
-    answer: |-
-      *Формулировка:* если $x$, $y$ — столбцы координат $\vec x$, $\vec y$ в базисе $\vec e_1, \vec e_2, \vec e_3$, а $\Gamma$ — матрица Грама, $[\Gamma]_{ij} = (\vec e_i, \vec e_j)$, то $(\vec x, \vec y) = \sum_{i, j = 1}^{3} (\vec e_i, \vec e_j) x_i y_j = x^T \Gamma y$.
-
-      *Идея:* разложить оба вектора по базису и раскрыть скобки по линейности скалярного произведения в каждом аргументе.
     solution: |-
+      *Формулировка.* Если $x$, $y$ — столбцы координат $\vec x$, $\vec y$ в базисе $\vec e_1, \vec e_2, \vec e_3$, а $\Gamma$ — матрица Грама, $[\Gamma]_{ij} = (\vec e_i, \vec e_j)$, то $(\vec x, \vec y) = \sum_{i, j = 1}^{3} (\vec e_i, \vec e_j) x_i y_j = x^T \Gamma y$.
+
+      *Доказательство.*
+
       *Шаг 1.* По определению координат (теорема [-@thm:lec12:coordinates]) $\vec x = \sum_{i=1}^{3} x_i \vec e_i$, $\vec y = \sum_{j=1}^{3} y_j \vec e_j$.
 
       *Шаг 2: линейность по второму аргументу.* Аксиома линейности (определение [-@def:lec12:dot]) дана для первого аргумента; для второго она следует из симметричности:
@@ -1845,12 +1827,12 @@ questions:
     kind: proof
     topic: vectors
     text: Выпиши формулу векторного произведения в правом ортонормированном базисе трехмерного пространства и приведи её вывод.
-    answer: |-
-      *Формулировка:* в правом ОНБ $\vec i, \vec j, \vec k$ для $\vec a = (a_1, a_2, a_3)$, $\vec b = (b_1, b_2, b_3)$:
+    solution: |-
+      *Формулировка.* В правом ОНБ $\vec i, \vec j, \vec k$ для $\vec a = (a_1, a_2, a_3)$, $\vec b = (b_1, b_2, b_3)$:
       $$[\vec a, \vec b] = (a_2 b_3 - a_3 b_2,\; a_3 b_1 - a_1 b_3,\; a_1 b_2 - a_2 b_1) = \begin{vmatrix} \vec i & \vec j & \vec k \\ a_1 & a_2 & a_3 \\ b_1 & b_2 & b_3 \end{vmatrix}.$$
 
-      *Идея:* найти по определению попарные произведения базисных векторов, затем раскрыть $[\vec a, \vec b]$ по линейности.
-    solution: |-
+      *Доказательство.*
+
       *Шаг 1: произведения базисных векторов.* $[\vec i, \vec j]$ имеет длину $1 \cdot 1 \cdot \sin \frac{\pi}{2} = 1$ и перпендикулярен $\vec i$ и $\vec j$, то есть равен $\pm \vec k$ (определение [-@def:lec13:cross]). Тройка $\vec i, \vec j, [\vec i, \vec j]$ должна быть правой, а $\vec i, \vec j, \vec k$ правая по условию — значит, $[\vec i, \vec j] = \vec k$.
 
       Циклические перестановки правой тройки правые, поэтому так же $[\vec j, \vec k] = \vec i$, $[\vec k, \vec i] = \vec j$. По антикоммутативности (утверждение [-@prop:lec13:anticommutative]) $[\vec j, \vec i] = -\vec k$, $[\vec k, \vec j] = -\vec i$, $[\vec i, \vec k] = -\vec j$, и $[\vec i, \vec i] = [\vec j, \vec j] = [\vec k, \vec k] = \vec 0$ (коллинеарные векторы).
@@ -1866,12 +1848,10 @@ questions:
     kind: proof
     topic: vectors
     text: Сформулируй и докажи утверждение о связи смешанного произведения и объема.
-    answer: |-
-      *Формулировка:* если $\vec a, \vec b, \vec c$ компланарны, то $\langle \vec a, \vec b, \vec c \rangle = 0$; иначе $|\langle \vec a, \vec b, \vec c \rangle| = V$ — объем параллелепипеда на этих векторах, причем знак «$+$» у правой тройки и «$-$» у левой.
-
-      *Идея:* $\langle \vec a, \vec b, \vec c \rangle = ([\vec a, \vec b], \vec c)$; длина $[\vec a, \vec b]$ — площадь основания, проекция $\vec c$ на $[\vec a, \vec b]$ — высота со знаком.
     solution: |-
-      По определению [-@def:lec13:mixed] $\langle \vec a, \vec b, \vec c \rangle = (\vec n, \vec c)$, где $\vec n = [\vec a, \vec b]$.
+      *Формулировка.* Если $\vec a, \vec b, \vec c$ компланарны, то $\langle \vec a, \vec b, \vec c \rangle = 0$; иначе $|\langle \vec a, \vec b, \vec c \rangle| = V$ — объем параллелепипеда на этих векторах, причем знак «$+$» у правой тройки и «$-$» у левой.
+
+      *Доказательство.* По определению [-@def:lec13:mixed] $\langle \vec a, \vec b, \vec c \rangle = (\vec n, \vec c)$, где $\vec n = [\vec a, \vec b]$.
 
       *Компланарные векторы.* Если $\vec a \parallel \vec b$, то $\vec n = \vec 0$ (утверждение [-@prop:lec13:collinear]) и произведение равно нулю. Иначе $\vec n$ перпендикулярен плоскости векторов $\vec a, \vec b$, а $\vec c$ ей параллелен, поэтому $(\vec n, \vec c) = 0$.
 
@@ -1888,11 +1868,11 @@ questions:
     kind: proof
     topic: planes-lines
     text: Докажи, что любое линейное уравнение на координаты точки в трехмерном пространстве задает плоскость и что любая плоскость задается линейным уравнением.
-    answer: |-
-      *Формулировка:* в ПДСК любая плоскость задается уравнением $Ax + By + Cz + D = 0$ с $A^2 + B^2 + C^2 > 0$ (и $(A, B, C)$ — её нормаль); обратно, любое такое уравнение задает плоскость с нормалью $(A, B, C)$.
-
-      *Идея:* точка $M$ лежит в плоскости через $M_0$ с нормалью $\vec n$ ровно тогда, когда $(\vec n, \overrightarrow{M_0 M}) = 0$; в ОНБ это линейное уравнение. Обратно — найти одну точку $M_0$ и вычесть.
     solution: |-
+      *Формулировка.* В ПДСК любая плоскость задается уравнением $Ax + By + Cz + D = 0$ с $A^2 + B^2 + C^2 > 0$ (и $(A, B, C)$ — её нормаль); обратно, любое такое уравнение задает плоскость с нормалью $(A, B, C)$.
+
+      *Доказательство.*
+
       *Плоскость $\Rightarrow$ уравнение.* Пусть $\pi$ — плоскость, $M_0(x_0, y_0, z_0) \in \pi$, $\vec n = (A, B, C) \ne \vec 0$ — её нормаль (определение [-@def:lec14:normal]), так что $A^2 + B^2 + C^2 > 0$.
 
       $M(x, y, z) \in \pi$ тогда и только тогда, когда $\overrightarrow{M_0 M} \perp \vec n$. В ПДСК базис ортонормированный, и скалярное произведение считается по координатам (следствие [-@cor:lec12:onb]):

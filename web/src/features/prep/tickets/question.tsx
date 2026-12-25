@@ -23,48 +23,61 @@ type Props = {
   readonly topicTitle: string | undefined;
 };
 
-/** A question with its own walkthrough has two spoilers: check yourself first, then see how it is done. */
-const Spoilers = ({
-  course,
-  number,
-  prepId,
-  proofs,
-  question,
-}: Omit<Props, "onSwap" | "topicTitle">) => {
-  const hasSolution = question.solution !== "";
-  return (
-    <>
+type SpoilersProps = Omit<Props, "onSwap" | "topicTitle">;
+
+/** The one answer of a question: its text with links, or the blocks of the lectures. */
+export const FullAnswer = ({ course, prepId, proofs, question }: Omit<SpoilersProps, "number">) =>
+  question.solution === "" ? (
+    <TicketAnswer
+      answer={question.answer}
+      course={course}
+      note={question.note}
+      prepId={prepId}
+      refs={question.refs}
+      withProofs={proofs}
+    />
+  ) : (
+    <TicketSolution course={course} prepId={prepId} question={question} />
+  );
+
+/** A problem has a short result to check yourself and then a walkthrough. */
+const isProblem = (question: Question): boolean =>
+  question.answer !== "" && question.solution !== "";
+
+/** Theory has one answer; a problem has two spoilers: check yourself first, then see how it is done. */
+const Spoilers = ({ course, number, prepId, proofs, question }: SpoilersProps) => (
+  <>
+    <Reveal accessibleName={`Ответ на вопрос ${number}`} closedLabel="Ответ" lazy openLabel="Ответ">
+      {isProblem(question) ? (
+        <div className="mt-2">
+          <FragmentView course={course} docId={prepId} html={question.answer} lecture={undefined} />
+        </div>
+      ) : (
+        <FullAnswer course={course} prepId={prepId} proofs={proofs} question={question} />
+      )}
+    </Reveal>
+    {isProblem(question) && (
       <Reveal
-        accessibleName={`Ответ на вопрос ${number}`}
-        closedLabel="Ответ"
+        accessibleName={`Разбор вопроса ${number}`}
+        closedLabel="Разбор"
         lazy
-        openLabel="Ответ"
+        openLabel="Разбор"
       >
-        <TicketAnswer
-          answer={question.answer}
+        {/* The rule parts it from an answer opened above. */}
+        <TicketSolution
+          className="mt-2 border-t border-rule pt-4"
           course={course}
-          note={question.note}
           prepId={prepId}
-          refs={hasSolution ? [] : question.refs}
-          withProofs={proofs}
+          question={question}
         />
       </Reveal>
-      {hasSolution && (
-        <Reveal
-          accessibleName={`Разбор вопроса ${number}`}
-          closedLabel="Разбор"
-          lazy
-          openLabel="Разбор"
-        >
-          <TicketSolution course={course} prepId={prepId} question={question} />
-        </Reveal>
-      )}
-    </>
-  );
-};
+    )}
+  </>
+);
 
 export const TicketQuestion = ({ onSwap, topicTitle, ...rest }: Props) => {
   const { course, number, prepId, question } = rest;
+  const swapLabel = isProblem(question) ? "Заменить задачу" : "Заменить вопрос";
   return (
     <li className="my-0! grid grid-cols-[2rem_minmax(0,1fr)] gap-x-1 border-t border-rule py-4 first:border-t-0">
       <span className="pt-px text-body font-bold text-muted tabular-nums">{number}.</span>
@@ -80,12 +93,12 @@ export const TicketQuestion = ({ onSwap, topicTitle, ...rest }: Props) => {
           <Spoilers key={`${question.id}-spoilers`} {...rest} />
           {onSwap !== undefined && (
             <button
-              aria-label={`Другая похожая задача вместо вопроса ${number}`}
+              aria-label={`${swapLabel}: номер ${number}`}
               className="min-h-9 cursor-pointer text-footnote text-muted hover:text-ink"
               onClick={onSwap}
               type="button"
             >
-              Другая похожая
+              {swapLabel}
             </button>
           )}
           {topicTitle !== undefined && (

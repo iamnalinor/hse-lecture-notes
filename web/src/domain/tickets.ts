@@ -1,4 +1,4 @@
-import type { TicketBank, TicketQuestion, TicketRef, TicketSample } from "./schemas.ts";
+import type { TicketBank, TicketQuestion, TicketRef } from "./schemas.ts";
 
 /**
 A random ticket from the bank of a preparation page (`content/prep/<course>/<prep>-bank.yaml`): its parts go
@@ -109,26 +109,8 @@ const ticketFormat = (bank: TicketBank) =>
 const ticketKinds = (bank: TicketBank): ReadonlySet<string> =>
   new Set(ticketFormat(bank).map((part) => part.kind));
 
-/** A ready variant of the bank: its questions in their order, neighbours of one kind in one part. */
-export const sampleTicket = (bank: TicketBank, sample: TicketSample): readonly TicketPart[] => {
-  const questions = sample.questions.flatMap(
-    (id) => bank.questions.find((question) => question.id === id) ?? [],
-  );
-  const starts = [...questions.keys()].filter(
-    (index) => questions[index]?.kind !== questions[index - 1]?.kind,
-  );
-  return starts
-    .map((start, index) => questions.slice(start, starts[index + 1] ?? questions.length))
-    .flatMap((part) =>
-      // the build rejects a question of an undeclared kind
-      ticketFormat(bank)
-        .filter(({ kind }) => kind === part[0]?.kind)
-        .map(({ count: _, ...format }) => ({ ...format, questions: part })),
-    );
-};
-
 /**
-What «Другая похожая» puts in place of a question: the next one of the same kind and topic in the order of
+What «Заменить задачу» puts in place of a question: the next one of the same kind and topic in the order of
 the bank, from the start after the last, so repeated clicks go through all of them. Those on screen are skipped.
 */
 export const nextSimilar = (
@@ -190,6 +172,24 @@ export const bankTopics = (bank: TicketBank): readonly string[] => {
     ...[...used].filter((topic) => !listed.includes(topic)),
   ];
 };
+
+type QuestionGroup = { readonly questions: readonly TicketQuestion[]; readonly topic: string };
+
+/** Every question of a kind in the order of the bank, split where the topic changes. */
+export const questionGroups = (bank: TicketBank, kind: string): readonly QuestionGroup[] => {
+  const questions = bank.questions.filter((question) => question.kind === kind);
+  const starts = [...questions.keys()].filter(
+    (index) => questions[index]?.topic !== questions[index - 1]?.topic,
+  );
+  return starts.map((start, index) => ({
+    questions: questions.slice(start, starts[index + 1] ?? questions.length),
+    topic: questions[start]?.topic ?? "",
+  }));
+};
+
+/** Whether the answers of this kind show the proofs of the referenced statements. */
+export const hasProofs = (bank: TicketBank, kind: string): boolean =>
+  ticketFormat(bank).some((part) => part.kind === kind && part.proofs);
 
 /** References to proof outlines on the prep page itself use `rem:<prep>:proof-…`. */
 const isOwnOutline = (ref: TicketRef, prepId: string): boolean =>

@@ -17,26 +17,6 @@
       "propertyNames": { "$ref": "#/$defs/slug" },
       "additionalProperties": { "$ref": "#/$defs/text" }
     },
-    "samples": {
-      "description": "Ready variants shown before generated ones; the first is open when the page loads.",
-      "type": "array",
-      "minItems": 1,
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["title", "questions"],
-        "properties": {
-          "title": { "$ref": "#/$defs/text" },
-          "questions": {
-            "description": "Question ids in the order of the variant.",
-            "type": "array",
-            "minItems": 1,
-            "uniqueItems": true,
-            "items": { "$ref": "#/$defs/slug" }
-          }
-        }
-      }
-    },
     "ticket": {
       "type": "array",
       "minItems": 1,
@@ -105,18 +85,18 @@
           "uniqueItems": true,
           "items": { "type": "string" }
         },
-        "answer": { "description": "Next to solution: the idea and the result.", "$ref": "#/$defs/text" },
+        "answer": { "description": "Next to solution: the idea and the result, for a self-check.", "$ref": "#/$defs/text" },
         "note": {
           "description": "Shown after the refs blocks: an example or a common mistake for the statement above it.",
           "$ref": "#/$defs/text"
         },
-        "solution": { "description": "Full walkthrough, opened separately from the answer.", "$ref": "#/$defs/text" }
+        "solution": { "description": "Full walkthrough next to answer; without answer (theory) it is the answer itself: the statement with its proof.", "$ref": "#/$defs/text" }
       },
-      "dependentRequired": { "solution": ["answer"], "note": ["refs"] },
+      "dependentRequired": { "note": ["refs"] },
       "not": { "description": "With solution, refs are links, not blocks.", "required": ["note", "solution"] },
-      "if": { "not": { "required": ["answer"] } },
+      "if": { "not": { "anyOf": [{ "required": ["answer"] }, { "required": ["solution"] }] } },
       "then": {
-        "description": "Without answer, refs give the answer.",
+        "description": "Without a text of its own, refs give the answer.",
         "required": ["refs"],
         "properties": { "refs": { "minItems": 1 } }
       }

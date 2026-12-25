@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TicketBank } from "#web/domain/schemas.ts";
 
 import { TicketGenerator } from "#web/features/prep/tickets/generator.tsx";
+import { QuestionList } from "#web/features/prep/tickets/question-list.tsx";
 
 import { renderWithApp } from "../../../support/render.tsx";
 
@@ -55,12 +56,11 @@ const BANK: TicketBank = {
       title: "Формулировка",
     },
   ],
-  samples: [],
   topics: { det: "Определитель", matrix: "Матрицы" },
   topicSections: true,
 };
 
-/** An exam bank: ready variants, walkthroughs and topics that are not page sections. */
+/** An exam bank: theory, problems with walkthroughs and topics that are not page sections. */
 const EXAM_BANK: TicketBank = {
   about: "Тренировочные варианты.",
   questions: [
@@ -104,10 +104,6 @@ const EXAM_BANK: TicketBank = {
       text: "<p>Система 2023/24</p>",
       topic: "slau",
     },
-  ],
-  samples: [
-    { questions: ["vieta", "monoid", "slau-2025"], title: "Экзамен 2024/25" },
-    { questions: ["slau-2024"], title: "Экзамен 2023/24" },
   ],
   ticket: [
     { count: 2, joint: true, kind: "definition", points: "", proofs: false, title: "Определения" },
@@ -182,7 +178,7 @@ describe("TicketGenerator", () => {
   it("draws a ticket only on «Сгенерировать», in the format of the bank", async () => {
     view();
     expect(
-      await screen.findByText("Набор для тренировки: теорема и формулировка. В банке 2 вопроса."),
+      await screen.findByText("Набор для тренировки: теорема и формулировка."),
     ).toBeInTheDocument();
     expect(screen.queryByRole("listitem")).toBeNull();
 
@@ -269,7 +265,7 @@ describe("TicketGenerator", () => {
     expect(within(proof).queryByText("Теорема 4.3")).toBeNull();
     expect(proof.querySelector(".nb")).toBeNull();
     expect(
-      within(proof).getByRole("link", { name: "Теорема 4.3 (разложение Лапласа), лекция 4 →" }),
+      within(proof).getByRole("link", { name: "Теорема 4.3 (разложение Лапласа) →" }),
     ).toHaveAttribute("href", `/algebra/${LECTURE}/#thm:lec04:laplace`);
     expect(
       within(proof).getByRole("link", { name: "Замечание 7 (ход доказательства) ↑" }),
@@ -326,85 +322,91 @@ const question = async (text: RegExp): Promise<HTMLElement> => {
   return item;
 };
 
-describe("TicketGenerator with ready variants", () => {
-  it("opens the first variant at once, without moving the reader", async () => {
-    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+describe("TicketGenerator with problems and theory", () => {
+  it("shows the short result of a problem apart from the walkthrough", async () => {
     viewExam();
-    expect(await screen.findByRole("heading", { name: "Экзамен 2024/25" })).not.toHaveFocus();
-    expect(scroll).not.toHaveBeenCalled();
-    // two items of one task share its number
-    expect(await question(/Формулы Виета/u)).toHaveTextContent(/^1а/u);
-    expect(await question(/Моноид/u)).toHaveTextContent(/^1б/u);
-    expect(await question(/Система 2024/u)).toHaveTextContent(/^2/u);
-  });
-
-  it("switches to another ready variant and then to generated ones", async () => {
-    viewExam();
-    await userEvent.click(await screen.findByRole("button", { name: "Экзамен 2023/24" }));
-    expect(screen.getByRole("heading", { name: "Экзамен 2023/24" })).toHaveFocus();
-    expect(screen.getAllByRole("listitem")).toHaveLength(1);
     await newTicket();
-    expect(screen.getByRole("heading", { name: "Вариант 1" })).toBeInTheDocument();
-    expect(screen.getAllByRole("listitem")).toHaveLength(3);
-  });
-
-  it("announces a ready variant again when it is opened again", async () => {
-    viewExam();
-    const button = await screen.findByRole("button", { name: "Экзамен 2023/24" });
-    const announcement = () => screen.getByText(/Экзамен 2023\/24/u, { selector: "[aria-live] *" });
-    await userEvent.click(button);
-    const first = announcement();
-    await userEvent.click(button);
-    expect(announcement()).not.toBe(first);
-  });
-
-  it("keeps the idea with the result apart from the walkthrough", async () => {
-    viewExam();
-    const slau = await question(/Система 2024/u);
+    // two items of one task share its number
+    expect(await question(/Моноид/u)).toHaveTextContent(/^1[аб]/u);
+    const slau = await question(/Система/u);
+    expect(slau).toHaveTextContent(/^2/u);
     await userEvent.click(within(slau).getByRole("button", { name: /^Ответ/u }));
-    expect(within(slau).getByText("Идея: столбцы.")).toBeVisible();
-    expect(within(slau).queryByText("Подробный разбор столбцов.")).toBeNull();
+    expect(within(slau).getByText(/Идея:/u)).toBeVisible();
+    expect(within(slau).queryByText(/Подробный разбор/u)).toBeNull();
     await userEvent.click(within(slau).getByRole("button", { name: /^Разбор/u }));
-    expect(within(slau).getByText("Подробный разбор столбцов.")).toBeVisible();
-    expect(await within(slau).findByRole("link", { name: /Теорема 4\.3/u })).toHaveAttribute(
-      "href",
-      `/algebra/${LECTURE}/#thm:lec04:laplace`,
-    );
+    expect(within(slau).getByText(/Подробный разбор/u)).toBeVisible();
   });
 
-  it("shows the statement from the lecture before the note to it", async () => {
+  it("gives theory one answer: the statement from the lecture, then the note to it", async () => {
     viewExam();
+    await newTicket();
     const vieta = await question(/Формулы Виета/u);
+    expect(within(vieta).queryByRole("button", { name: /^Разбор/u })).toBeNull();
+    expect(screen.queryByRole("link", { name: /К разделу/u })).toBeNull();
     await userEvent.click(within(vieta).getByRole("button", { name: /^Ответ/u }));
     const note = await within(vieta).findByText("Пример: сумма корней.");
     const statement = within(vieta).getByText(/Определитель равен сумме/u);
     expect(statement.compareDocumentPosition(note)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
-  it("offers no walkthrough and no section link where there is none", async () => {
-    viewExam();
-    const vieta = await question(/Формулы Виета/u);
-    expect(within(vieta).queryByRole("button", { name: /^Разбор/u })).toBeNull();
-    expect(screen.queryByRole("link", { name: /К разделу/u })).toBeNull();
-  });
-
   it("swaps one question for a similar one and leaves the rest open", async () => {
     viewExam();
+    await newTicket();
     const vieta = await question(/Формулы Виета/u);
     await userEvent.click(within(vieta).getByRole("button", { name: /^Ответ/u }));
-    const slau = await question(/Система 2024/u);
-    const swap = within(slau).getByRole("button", { name: /похож/u });
+    const slau = await question(/Система/u);
+    const isFirst = slau.textContent.includes("2024/25");
+    const swap = within(slau).getByRole("button", { name: /^Заменить задачу/u });
     await userEvent.click(swap);
     expect(swap).toHaveFocus();
-    // a real paper with another problem is not that paper any more
-    expect(screen.getByRole("heading", { name: "Экзамен 2024/25, с заменами" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Экзамен 2024/25" })).toHaveAttribute(
-      "aria-pressed",
-      "false",
-    );
     expect(screen.getByText("Вопрос 2 заменен")).toBeInTheDocument();
-    expect(await question(/Система 2023/u)).toBeInTheDocument();
-    expect(screen.queryByText(/Система 2024/u)).toBeNull();
-    expect(screen.getByText("Ответ про Виета.")).toBeVisible();
+    expect(await question(isFirst ? /Система 2023/u : /Система 2024/u)).toBeInTheDocument();
+    expect(await screen.findByText("Ответ про Виета.")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Вариант 1" })).toBeVisible();
+  });
+});
+
+const list = () =>
+  renderWithApp(<QuestionList course="algebra" kind="definition" prepId="exam1" />, {
+    route: "/algebra/exam1",
+  });
+
+describe("QuestionList", () => {
+  it("reads as questions with answers under their topics", async () => {
+    list();
+    expect(await screen.findByText("Ответ про моноид.")).toBeVisible();
+    expect(await screen.findByText("Пример: сумма корней.")).toBeVisible();
+    expect(screen.getAllByRole("heading").map((heading) => heading.textContent)).toStrictEqual([
+      "Многочлены",
+      "Отображения",
+    ]);
+    // the numbers go through the topics, and the problems of the bank stay out
+    expect(await question(/Моноид/u)).toHaveTextContent(/^2\./u);
+    expect(screen.queryByText(/Система/u)).toBeNull();
+  });
+
+  it("hides the answers for a self-check and opens them one by one", async () => {
+    list();
+    await userEvent.click(await screen.findByRole("button", { name: "Скрыть ответы" }));
+    expect(screen.queryByText("Ответ про моноид.")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Ответ на вопрос 2" }));
+    expect(screen.getByText("Ответ про моноид.")).toBeVisible();
+    expect(screen.queryByText("Ответ про Виета.")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Показать ответы" }));
+    expect(await screen.findByText("Ответ про Виета.")).toBeVisible();
+  });
+
+  it("gives a statement with its proof as one answer, with links to the lectures", async () => {
+    const bank = { ...EXAM_BANK, topic_sections: false };
+    const proof = { ...EXAM_BANK.questions[2], answer: "", solution: "<p>Доказательство.</p>" };
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ ...bank, questions: [proof] }));
+    renderWithApp(<QuestionList course="algebra" kind="slau" prepId="exam1" />, {
+      route: "/algebra/exam1",
+    });
+    expect(await screen.findByText("Доказательство.")).toBeVisible();
+    expect(screen.getByRole("link", { name: /^Теорема 4\.3[^,]*→$/u })).toHaveAttribute(
+      "href",
+      `/algebra/${LECTURE}/#thm:lec04:laplace`,
+    );
   });
 });

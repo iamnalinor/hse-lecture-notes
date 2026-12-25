@@ -17,12 +17,6 @@ topics:
   graph-degrees: 'Графы: степени и связность'
   graph-isomorphism: Изоморфизм графов
 
-samples:
-  - title: КР-3 2025/26
-    questions: [si-cancel-2526, fn-cap-2526, fn-member-2526, pa-rr-2526, cc-good3-2526, ic-remove-2526]
-  - title: КР-3 2024/25
-    questions: [pp-transitive-2425, pp-square-2425, si-equation-z-2425, im-image-diff-2425, cc-sumfree-2425, cb-even-2425, or-chain-2425]
-
 ticket:
   - {kind: sets, title: Множества, count: 1, solutions: true}
   - {kind: relations, title: Отношения и функции, count: 1, solutions: true}

@@ -248,8 +248,6 @@ def _check_outline(rep: Report, rel: str, meta: Meta, blocks: list[Node], exam: 
     generator = f"sec:{exam}:{ticket_bank.GENERATOR_SECTION}"
     if [ident for _, ident in h1][1:2] != [generator]:
         rep.err(rel, f"the second section is the generator {{#{generator}}}")
-    if "Материалы" not in titles:
-        rep.err(rel, "no section `# Материалы`")
     if meta.get("pdf") is not False:
         rep.err(rel, "a page with the generator needs `pdf: false`: the PDF would have an empty section")
 
@@ -263,6 +261,17 @@ def _check_generator_has_bank(rep: Report, rel: str, path: Path, exam: str, own:
         )
     elif generator in own and not bank.exists():
         rep.err(rel, f"section {{#{generator}}} without bank {bank.name}: it will be empty on the site")
+
+
+def _check_question_lists(rep: Report, rel: str, exam: str, own: set[str], bank: ticket_bank.Bank) -> None:
+    """Theory is read as a list of questions with answers, so each of its kinds has a section for one."""
+    prefix = f"sec:{exam}:{ticket_bank.LIST_PREFIX}"
+    listed = {ident.removeprefix(prefix) for ident in own if ident.startswith(prefix)}
+    theory = set(ticket_bank.theory_kinds(bank))
+    for kind in sorted(theory - listed):
+        rep.err(rel, f"no section {{#{prefix}{kind}}}: the list of all `{kind}` questions with answers")
+    for kind in sorted(listed - theory):
+        rep.err(rel, f"section {{#{prefix}{kind}}}: the bank has no kind `{kind}` with a single answer")
 
 
 def lint_prep(path: Path, rel: str, cfg: dict[str, Any], labels: Labels, rep: Report, *, src: Path) -> None:
@@ -296,8 +305,8 @@ def lint_prep(path: Path, rel: str, cfg: dict[str, Any], labels: Labels, rep: Re
         _check_outline(rep, rel, meta, blocks, exam)
         if kind != "quiz":
             _check_days_in_text(rep, rel, days, blocks)
-        if bank is not None and not bank.get("samples"):
-            rep.err(rel, "the bank has no `samples`: the page opens with a ready variant")
+        if bank is not None:
+            _check_question_lists(rep, rel, exam, own, bank)
     _check_generator_has_bank(rep, rel, path, exam, own)
 
 
@@ -363,7 +372,7 @@ def _check_bank_snippet(rep: Report, where: str, snippet: Node, known: dict[str,
 def lint_bank(
     path: Path, course: str, exam: str, labels: Labels, own: set[str], rep: Report, *, src: Path
 ) -> ticket_bank.Bank | None:
-    """Return the bank, or None when it is missing or not readable (the latter is reported)."""
+    """Return the bank, or None when it is missing or broken (the latter is reported)."""
     bank_file = ticket_bank.bank_path(path)
     if not bank_file.exists():
         return None
@@ -391,4 +400,4 @@ def lint_bank(
         if snippet["t"] == "Div":
             where = f"{rel} ({snippet['c'][0][0].replace('--', ': ')})"
             _check_bank_snippet(rep, where, snippet, known)
-    return bank
+    return None if errors else bank

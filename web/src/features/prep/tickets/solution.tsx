@@ -8,20 +8,20 @@ import { TexText } from "#web/shared/reader/tex-text.tsx";
 import { SourceLink } from "./source-link.tsx";
 
 type Props = {
+  readonly className?: string;
   readonly course: string;
   readonly prepId: string;
   readonly question: TicketQuestion;
 };
 
-/** The walkthrough of a problem; the theory behind it is linked under the text, not repeated in full. */
-export const TicketSolution = ({ course, prepId, question }: Props) => {
+/** The walkthrough of a problem or a statement with its proof; the theory behind it is linked under the text, not repeated in full. */
+export const TicketSolution = ({ className = "", course, prepId, question }: Props) => {
   const labels = useLabelIndex()[course];
   const theory = question.refs
     .map((ref) => ({ label: labels?.[ref.id], ref }))
     .filter((item): item is { label: Label; ref: TicketRef } => item.label !== undefined);
   return (
-    // The rule parts it from an answer opened above.
-    <div className="mt-2 border-t border-rule pt-4">
+    <div className={className}>
       <FragmentView course={course} docId={prepId} html={question.solution} lecture={undefined} />
       {theory.length > 0 && (
         <div className="mb-5 flex flex-wrap items-baseline gap-x-4 gap-y-1">
@@ -31,7 +31,6 @@ export const TicketSolution = ({ course, prepId, question }: Props) => {
               blockRef={ref}
               course={course}
               key={ref.id}
-              lecture={label.lecture}
               name={<TexText text={labelHeading(label)} />}
               prepId={prepId}
             />

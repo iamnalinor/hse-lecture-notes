@@ -17,6 +17,8 @@ from schemas.check import load_yaml, validate
 
 BANK_SUFFIX = "-bank.yaml"
 GENERATOR_SECTION = "generator"
+# `sec:<exam>:all-<kind>`: the site lists there every question of the kind with its answer.
+LIST_PREFIX = "all-"
 TEXT_KEYS = {"about", "text", "answer", "note", "solution", "title"}
 # Question fields rendered as Markdown snippets.
 SNIPPET_FIELDS = ("text", "answer", "note", "solution")
@@ -173,20 +175,6 @@ def _check_topic(where: str, topic: str, exam: str, topics: Bank | None, labels:
     return []
 
 
-def _check_samples(bank: Bank) -> list[str]:
-    known = {q["id"] for q in bank["questions"]}
-    titles = [sample["title"] for sample in bank.get("samples", [])]
-    repeated = [
-        f"sample {title!r} is repeated" for title in sorted({t for t in titles if titles.count(t) > 1})
-    ]
-    return repeated + [
-        f"sample {sample['title']!r}: no question {ref}"
-        for sample in bank.get("samples", [])
-        for ref in sample["questions"]
-        if ref not in known
-    ]
-
-
 def _check_question(
     q: Bank, exam: str, labels: Labels, parts: dict[str, Bank], topics: Bank | None, seen: set[str]
 ) -> list[str]:
@@ -251,7 +239,6 @@ def check(bank: Bank, exam: str, labels: Labels) -> tuple[list[str], list[str]]:
         errors += _check_question(q, exam, labels, parts, bank.get("topics"), seen)
         if q["kind"] in kinds:
             per_kind[q["kind"]].append(q)
-    errors += _check_samples(bank)
     coverage_errors, warnings = _check_coverage(kinds, per_kind)
     return errors + coverage_errors, warnings
 
@@ -265,18 +252,10 @@ def snippets_markdown(bank: Bank) -> str:
         if isinstance(q.get(field), str)
     ]
     # The linter comes here with a bank that failed its schema too: it reports the errors, not a traceback.
-    topics, samples = bank.get("topics"), bank.get("samples")
-    titles = [
-        *((f"topic-{slug}", title) for slug, title in (topics.items() if isinstance(topics, dict) else ())),
-        *(
-            (f"sample-{i}", s.get("title"))
-            for i, s in enumerate(samples if isinstance(samples, list) else (), 1)
-            if isinstance(s, dict)
-        ),
-    ]
+    topics = bank.get("topics")
     parts += [
-        f"::: {{#{ident}--title}}\n{title.strip()}\n:::\n"
-        for ident, title in titles
+        f"::: {{#topic-{slug}--title}}\n{title.strip()}\n:::\n"
+        for slug, title in (topics.items() if isinstance(topics, dict) else ())
         if isinstance(title, str)
     ]
     return "\n".join(parts)
@@ -316,6 +295,12 @@ def split_rendered(page_html: str) -> dict[str, str]:
     return out
 
 
+def theory_kinds(bank: Bank) -> list[str]:
+    """Kinds learnt by heart: their questions have one answer, not a short result next to a walkthrough."""
+    solved = {q["kind"] for q in bank["questions"] if "answer" in q and "solution" in q}
+    return [part["kind"] for part in ticket_parts(bank["ticket"]) if part["kind"] not in solved]
+
+
 def missing_proofs(bank: Bank, exam: str, has_proof: Callable[[str], bool]) -> list[str]:
     """Report questions whose ticket category requires a proof but whose answer lacks one.
 
@@ -324,7 +309,7 @@ def missing_proofs(bank: Bank, exam: str, has_proof: Callable[[str], bool]) -> l
     kinds = {t["kind"] for t in ticket_parts(bank["ticket"]) if t.get("proofs")}
     errors = []
     for q in bank["questions"]:
-        if q["kind"] not in kinds or q.get("answer"):
+        if q["kind"] not in kinds or q.get("answer") or q.get("solution"):
             continue
         refs = q.get("refs") or []
         if any(r.startswith((f"rem:{exam}:proof-", "prob:")) or has_proof(r) for r in refs):
@@ -387,6 +372,5 @@ def export(
         "topics": {k: v for k, v in topics.items() if k in used},
         # Whether a topic is also a section of the page that a question can link to.
         "topic_sections": own_topics is None,
-        "samples": bank.get("samples", []),
         "questions": questions,
     }

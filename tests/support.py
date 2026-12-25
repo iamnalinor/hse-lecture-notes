@@ -29,9 +29,6 @@ def lint(src: Path, *extra: str) -> subprocess.CompletedProcess[str]:
 
 BANK = r"""
 about: Набор для тренировки.
-samples:
-  - title: Пример билета
-    questions: [assoc, matrix, elem]
 ticket:
   - kind: proof
     title: Теорема с доказательством
@@ -74,6 +71,14 @@ GENERATOR = """
 ```
 """
 
+QUESTIONS = """
+# Вопросы и ответы
+
+## Теоремы {#sec:NAME:all-proof}
+
+## Формулировки {#sec:NAME:all-definition}
+"""
+
 MATERIALS = """
 # Материалы
 
@@ -101,7 +106,7 @@ def make_colloq(demo: Path, name: str = "colloq1") -> Path:
             "work: КР-1 }",
             "work: Коллоквиум-1 }\nhighlight_from: 2026-11-16",
         )
-        .replace("\n# Задачи\n", (GENERATOR + MATERIALS).replace("NAME", name))
+        .replace("\n# Задачи\n", (GENERATOR + QUESTIONS + MATERIALS).replace("NAME", name))
     )
     dst = demo / "prep" / "algebra" / f"{name}.md"
     dst.write_text(text, encoding="utf-8")

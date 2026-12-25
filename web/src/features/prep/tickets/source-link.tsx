@@ -12,13 +12,11 @@ const LINK = "text-footnote font-semibold text-def no-underline hover:underline"
 export const SourceLink = ({
   blockRef,
   course,
-  lecture,
   name,
   prepId,
 }: {
   readonly blockRef: TicketRef;
   readonly course: string;
-  readonly lecture: number | undefined;
   readonly name: ReactNode;
   readonly prepId: string;
 }) => {
@@ -31,8 +29,7 @@ export const SourceLink = ({
   }
   return (
     <Link className={LINK} to={paths.lecture(course, blockRef.doc, blockRef.id)}>
-      {name}
-      {lecture === undefined ? "" : `, лекция ${String(lecture)}`} →
+      {name} →
     </Link>
   );
 };

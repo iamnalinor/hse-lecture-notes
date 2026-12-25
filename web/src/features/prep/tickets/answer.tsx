@@ -79,7 +79,6 @@ export const TicketAnswer = ({ answer, course, note, prepId, refs, withProofs }:
               blockRef={ref}
               course={course}
               key={ref.id}
-              lecture={labels?.[ref.id]?.lecture}
               name={part.name}
               prepId={prepId}
             />

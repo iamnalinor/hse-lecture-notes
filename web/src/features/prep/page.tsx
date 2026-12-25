@@ -1,17 +1,19 @@
-import { useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 import { useLocation, useParams } from "react-router";
 
+import { useDocMeta } from "#web/api/queries.ts";
 import { notFound, useCourse } from "#web/api/use-course.ts";
 import { cheatsheetDocs, prepGoal, prepName } from "#web/domain/preps.ts";
 import { CourseDocument } from "#web/shared/reader/course-document.tsx";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
 
 import { TicketGenerator } from "./tickets/generator.tsx";
+import { QuestionList } from "./tickets/question-list.tsx";
 
 /**
-A prep page (`content/prep/<course>/<prep>.md`): the facts of the event, the generator, materials. The
-generator is mounted in the section `sec:<prep>:generator` when the page has a bank (`<prep>-bank.yaml` →
-`bank` in the catalog). A quiz has problem types instead; archived pages keep their older layouts.
+A prep page (`content/prep/<course>/<prep>.md`): the facts of the event, the generator, materials,
+the theory questions with answers. The generator is mounted in the section `sec:<prep>:generator` and the list
+of a kind in `sec:<prep>:all-<kind>` when the page has a bank (`<prep>-bank.yaml` → `bank` in the catalog). A quiz has problem types instead; archived pages keep their older layouts.
 */
 export const Component = () => {
   const { info, preps } = useCourse(useParams()["course"]);
@@ -23,20 +25,23 @@ export const Component = () => {
   const name = prepName(prep.id, prep.quizNumber);
   useDocumentTitle(prep.title); // same title as the page shell (`spa-fallback.ts`)
   const hasBank = prep.bank === true;
-  const slots = useMemo(
-    () =>
-      new Map(
-        hasBank
-          ? [
-              [
-                `sec:${prep.id}:generator`,
-                <TicketGenerator course={info.id} key="generator" prepId={prep.id} />,
-              ],
-            ]
-          : [],
-      ),
-    [hasBank, info.id, prep.id],
-  );
+  const { toc } = useDocMeta(info.id, prep.id);
+  const slots = useMemo((): ReadonlyMap<string, ReactNode> => {
+    if (!hasBank) {
+      return new Map();
+    }
+    const props = { course: info.id, prepId: prep.id };
+    const list = `sec:${prep.id}:all-`;
+    return new Map([
+      [`sec:${prep.id}:generator`, <TicketGenerator key="generator" {...props} />],
+      ...toc
+        .filter(({ id: section }) => section.startsWith(list))
+        .map(({ id: section }): [string, ReactNode] => [
+          section,
+          <QuestionList key={section} kind={section.slice(list.length)} {...props} />,
+        ]),
+    ]);
+  }, [hasBank, info.id, prep.id, toc]);
 
   return (
     <CourseDocument

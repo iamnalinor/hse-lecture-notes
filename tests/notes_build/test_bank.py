@@ -39,7 +39,7 @@ def test_bank_builds(demo: Path):
     assert 'class="math inline">(AB)C = A(BC)</span>' in squash_html(q["assoc"]["text"])
     assert 'data-ref="thm:lec01:assoc"' in q["assoc"]["text"]
     assert 'href="../01_sep03_matrices/#thm:lec01:assoc"' in q["assoc"]["text"]
-    assert "1.3 (лекция\u00a01)" in q["assoc"]["text"]
+    assert "1.3</a>" in q["assoc"]["text"]  # no lecture next to the number on a prep page
     assert q["assoc"]["answer"] == ""
     assert 'href="#rem:colloq1:order"' in q["elem"]["answer"]
     assert "Замечание\u00a02<" in q["elem"]["answer"]
@@ -53,7 +53,6 @@ def test_bank_builds(demo: Path):
     ]
     courses = json.loads((site / "courses.json").read_text(encoding="utf-8"))
     assert bank["topic_sections"] is True
-    assert bank["samples"] == [{"title": "Пример билета", "questions": ["assoc", "matrix", "elem"]}]
     assert {p["id"]: p["bank"] for p in courses["preps"]["algebra"]} == {"kr1": False, "colloq1": True}
     frag = (site / "algebra" / "colloq1" / "fragment.html").read_text(encoding="utf-8")
     assert "Что такое матрица" not in frag
@@ -110,11 +109,6 @@ def test_bank_builds(demo: Path):
             "refs: [thm:lec01:assoc]\n",
             "refs: [def:lec01:matrix]\n",
             "question assoc-proof: the answer has no proof",
-        ),
-        (
-            "  - title: Пример билета\n    questions:",
-            "  - questions:",
-            "samples[0]: 'title' is a required property",
         ),
     ],
 )
@@ -216,6 +210,7 @@ questions:
     topic: product
     text: Трудная задача.
     answer: Ответ.
+    solution: По шагам.
 """,
 )
 
@@ -273,7 +268,7 @@ def test_lint_bank_by_path(demo: Path):
 
 
 OWN_TOPICS = (
-    BANK.replace("samples:", "topics:\n  product: Умножение $AB$\n  spare: Запасная\nsamples:")
+    BANK.replace("ticket:", "topics:\n  product: Умножение $AB$\n  spare: Запасная\nticket:")
     .replace("    count: 2\n", "    count: 2\n    joint: true\n    solutions: true\n")
     .replace(
         "    refs: [def:lec01:matrix]\n",
@@ -284,8 +279,15 @@ OWN_TOPICS = (
 )
 
 
+def make_problem_bank(demo: Path, text: str) -> None:
+    """Kind `definition` holds problems here: a result and a walkthrough, so the page does not list them."""
+    page = make_bank(demo, text).with_name("colloq1.md")
+    source = page.read_text(encoding="utf-8")
+    page.write_text(source.replace("## Формулировки {#sec:colloq1:all-definition}", ""), encoding="utf-8")
+
+
 def test_bank_with_own_topics_and_solutions(demo: Path):
-    make_bank(demo, OWN_TOPICS)
+    make_problem_bank(demo, OWN_TOPICS)
     res = lint(demo)
     assert res.returncode == 0, res.stdout
     res = build(demo, "--no-pdf", "--only", "prep/algebra/colloq1.md")
@@ -306,23 +308,16 @@ def test_bank_with_own_topics_and_solutions(demo: Path):
     "old,new,expected",
     [
         ("  product: Умножение $AB$\n", "", "topic='product' is not declared"),
-        ("questions: [assoc, matrix, elem]", "questions: [assoc, nope]", "no question nope"),
         ("    solution: Разбор.\n", "", "solution"),
-        ("    answer: Таблица чисел.\n", "", "answer"),
         ("Умножение $AB$", "Умножение # матриц", "YAML treats the rest of the line as a comment"),
         ("Умножение $AB$", "Умножение $AB", "topic-product: title"),
         ("    refs: [def:lec01:matrix]\n", "    refs: [prob:colloq1:square]\n", "link to lectures"),
-        (
-            "samples:\n",
-            "samples:\n  - title: Пример билета\n    questions: [matrix]\n",
-            "'Пример билета' is repeated",
-        ),
         ("    solution: Разбор.\n", "    solution: Разбор.\n    note: Пример.\n", "note"),
     ],
 )
 def test_lint_bank_with_own_topics_catches(demo: Path, old: str, new: str, expected: str):
     assert old in OWN_TOPICS
-    make_bank(demo, OWN_TOPICS.replace(old, new, 1))
+    make_problem_bank(demo, OWN_TOPICS.replace(old, new, 1))
     res = lint(demo)
     assert res.returncode != 0
     assert expected in res.stdout, res.stdout

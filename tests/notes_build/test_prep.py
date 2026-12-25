@@ -163,7 +163,12 @@ def test_preps_go_in_the_order_of_events():
         ),
         ("# О коллоквиуме", "# Про коллоквиум", "the first section is"),
         ("## 1. Умножение матриц", "## Вопросы для самопроверки", "practiced by the ticket generator"),
-        ("# Материалы", "# Ссылки", "no section `# Материалы`"),
+        ("## Теоремы {#sec:colloq1:all-proof}", "", "no section {#sec:colloq1:all-proof}"),
+        (
+            "{#sec:colloq1:all-proof}",
+            "{#sec:colloq1:all-proof}\n\n## Блоки {#sec:colloq1:all-x}",
+            "no kind `x`",
+        ),
         ("pdf: false\n", "", "needs `pdf: false`"),
     ],
 )
@@ -177,12 +182,21 @@ def test_generator_scheme(demo: Path, old: str, new: str, expected: str):
     assert expected in res.stdout, res.stdout
 
 
-def test_page_needs_a_bank_with_ready_variants(demo: Path):
-    bank = make_colloq(demo).with_name("colloq1-bank.yaml")
+def test_only_theory_is_listed_with_answers(demo: Path):
+    page = make_colloq(demo)
+    bank = page.with_name("colloq1-bank.yaml")
     text = bank.read_text(encoding="utf-8")
-    bank.write_text(text[: text.index("samples:")] + text[text.index("ticket:") :], encoding="utf-8")
-    assert "has no `samples`" in lint(demo).stdout
-    bank.unlink()
+    own = "refs: [def:lec02:elem, prob:colloq1:square]"
+    assert own in text
+    # a statement with its proof is still a single answer; a result next to a walkthrough is a problem
+    bank.write_text(text.replace(own, "refs: [def:lec02:elem]"), encoding="utf-8")
+    assert lint(demo).returncode == 0
+    bank.write_text(text.replace(own, "solution: По шагам."), encoding="utf-8")
+    assert "no kind `definition` with a single answer" in lint(demo).stdout
+
+
+def test_page_needs_a_bank(demo: Path):
+    make_colloq(demo).with_name("colloq1-bank.yaml").unlink()
     assert "without bank colloq1-bank.yaml" in lint(demo).stdout
 
 
