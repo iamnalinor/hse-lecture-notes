@@ -14,6 +14,7 @@ import {
   markFields,
   type Marks,
   pointsOf,
+  withMark,
 } from "#web/domain/pud-calculator.ts";
 import {
   formatMark,
@@ -26,6 +27,7 @@ import {
 import { BlockingLock } from "#web/shared/grading/blocking-tag.tsx";
 import { useKeptMarks } from "#web/shared/grading/kept.ts";
 import { ExamCheckbox, SemesterPicker, usePickedStage } from "#web/shared/grading/stage-picker.tsx";
+import { LINK_BUTTON } from "#web/shared/ui/button.ts";
 import { DocumentByline } from "#web/shared/ui/document-byline.tsx";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
 import { PudLink } from "#web/shared/ui/pud-link.tsx";
@@ -162,16 +164,13 @@ const Calculator = ({
   const key = stageKey(stage);
   const marks = marksByStage[key] ?? {};
   const onSet = (field: string, mark: number | undefined) => {
-    setMarksByStage({ ...marksByStage, [key]: { ...marks, [field]: mark } });
+    setMarksByStage({ ...marksByStage, [key]: withMark(marks, field, mark) });
   };
   return (
     <>
       <div className="mt-4 flex items-baseline justify-between gap-4 sm:mt-5">
         <h1 className="text-title1 font-bold tracking-tight text-ink">Калькулятор оценки</h1>
-        <PudLink
-          className="hit-44 relative text-subhead text-muted underline decoration-rule underline-offset-4 hover:text-ink"
-          to={paths.pud(page.id)}
-        >
+        <PudLink className={LINK_BUTTON} to={paths.pud(page.id)}>
           ПУД
         </PudLink>
       </div>

@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 import { type Student, StudentSchema } from "#web/domain/grades.ts";
 import { createListeners } from "#web/shared/listeners.ts";
 
-import { forgetCalculators } from "./kept.ts";
+import { followStudent, forgetCalculators } from "./kept.ts";
 
 const KEY = "hse_grades_student";
 
@@ -55,7 +55,7 @@ globalThis.addEventListener("storage", (event) => {
     return;
   }
 
-  forgetCalculators();
+  followStudent();
   store.student = load();
   store.isLoaded = true;
   emit();

@@ -133,9 +133,9 @@ const CalculatorLink = ({
   </Link>
 );
 
-const NoWeights = ({ onRetry }: { readonly onRetry: () => void }) => (
+const NoWeights = ({ error, onRetry }: { readonly error: Error; readonly onRetry: () => void }) => (
   <p className="mt-2 text-subhead text-muted" role="alert">
-    Не удалось загрузить веса работ, поэтому накопленной оценки нет.{" "}
+    Не удалось загрузить веса работ, поэтому накопленной оценки нет. {error.message}{" "}
     <button className={LINK_BUTTON} onClick={onRetry} type="button">
       Повторить
     </button>
@@ -146,7 +146,7 @@ export const CourseGrades = ({ course }: { readonly course: GradedCourse }) => {
   // The formula is on the site already. Without it the marks are shown alone.
   const {
     data: pud,
-    isError,
+    error,
     refetch,
   } = useQuery({ ...pudPageQuery(course.id), enabled: course.hasTotal, throwOnError: false });
   const stage = pud?.grading.find(
@@ -212,7 +212,9 @@ export const CourseGrades = ({ course }: { readonly course: GradedCourse }) => {
           </tfoot>
         )}
       </table>
-      {isError && <NoWeights onRetry={() => void refetch()} />}
+      {error !== null && grade === undefined && (
+        <NoWeights error={error} onRetry={() => void refetch()} />
+      )}
       <p className="mt-1 text-footnote text-muted">Обновлено {UPDATED.format(course.updatedAt)}</p>
     </section>
   );

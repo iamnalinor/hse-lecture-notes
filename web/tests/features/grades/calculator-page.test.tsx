@@ -182,6 +182,12 @@ describe("grade calculator page", () => {
     expect(result()).toBe("Итог0,0");
     pickCourse("algebra");
     expect(result()).toBe("Итог6,0");
+    // A mark taken back stays taken back.
+    fireEvent.change(screen.getByRole("textbox", { name: "ДЗ" }), { target: { value: "" } });
+    pickCourse("calculus");
+    pickCourse("algebra");
+    expect(result()).toBe("Итог0,0");
+    expect(slider("ДЗ")).toHaveAttribute("aria-valuetext", "нет оценки");
   });
 
   it("throws a 404 for a syllabus without a formula", () => {

@@ -111,9 +111,18 @@ export const sumPoints = (stage: PudStage, rows: readonly GradeRow[], marks: Mar
       .reduce((sum, field) => sum + pointsOf(field, marks[field.key] ?? 0), 0),
   );
 
-/** The marks as a grade: works with a bonus may add up to more than the top. */
+/** Works with a bonus may add up to more than the top. */
+const capped = (points: number): number => Math.min(TOP, cleaned(points));
+
+/** The marks as a grade. */
 export const totalPoints = (stage: PudStage, rows: readonly GradeRow[], marks: Marks): number =>
-  Math.min(TOP, sumPoints(stage, rows, marks));
+  capped(sumPoints(stage, rows, marks));
+
+/** `undefined` takes the mark back: its key goes too. */
+export const withMark = (marks: Marks, key: string, mark: number | undefined): Marks => {
+  const others = Object.fromEntries(Object.entries(marks).filter(([other]) => other !== key));
+  return mark === undefined ? others : { ...others, [key]: mark };
+};
 
 type Counted = { readonly points: number; readonly row: GradeRow };
 
@@ -156,7 +165,7 @@ export const calculateGrade = (
     return undefined;
   }
   const counted = rows.map((row) => countRow(stage, row, marks));
-  const value = totalPoints(stage, rows, marks);
+  const value = capped(counted.reduce((sum, { points }) => sum + points, 0));
   const settled = isExamTaken ? { isFailed: false, value } : skipExam(stage, value);
   return {
     isFailed: settled.isFailed || counted.some((work) => isUnderThreshold(work)),

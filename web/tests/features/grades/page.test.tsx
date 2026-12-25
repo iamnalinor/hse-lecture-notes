@@ -88,7 +88,7 @@ const respond = (status: number, body: object) => {
 };
 const sent = (at: number): unknown => JSON.parse(answers.mock.calls[at]?.[1]?.body as string);
 
-const renderGrades = (route = "/grades/") =>
+const renderGrades = ({ page = PAGE, route = "/grades/" } = {}) =>
   renderWithApp(
     <Routes>
       <Route element={<GradesPage />} path="grades" />
@@ -97,7 +97,7 @@ const renderGrades = (route = "/grades/") =>
     {
       data: [
         [pudIndexQuery.queryKey, PudIndexSchema.parse([{ ...PUD, hasGrading: true }])],
-        [pudPageQuery("algebra").queryKey, PAGE],
+        [pudPageQuery("algebra").queryKey, page],
         [pudPageQuery("aiya").queryKey, { ...PAGE, grading: [], id: "aiya" }],
       ],
       route,
@@ -116,6 +116,9 @@ const rowsOf = (course: string) =>
   within(screen.getByRole("region", { name: course }))
     .getAllByRole("row")
     .map((row) => row.textContent);
+
+const exam = () => screen.getByRole("checkbox", { name: "Иду на экзамен" });
+const work = () => screen.getByRole("textbox", { name: "КР-1" });
 
 describe("grades page", () => {
   beforeEach(() => {
@@ -208,8 +211,72 @@ describe("grades page", () => {
     expect(screen.getByRole("textbox", { name: "Группа" })).toHaveValue("");
     expect(localStorage.getItem("hse_grades_student")).toBeNull();
     second.unmount();
-    renderGrades("/grades/calculator/algebra/");
+    renderGrades({ route: "/grades/calculator/algebra/" });
     expect(screen.getByRole("textbox", { name: "КР-1" })).toHaveValue("");
+  });
+
+  it("sets the optional exam and the marks as in the sheets after they were changed by hand", async () => {
+    const page = {
+      ...PAGE,
+      grading: PAGE.grading.map((stage) => ({
+        ...stage,
+        elements: stage.elements.slice(0, 2),
+        optional_exam: { skip_from: 4, skip_rounded: false, weight: 0.4, when: "сессия" },
+      })),
+    };
+    saveStudent({ group: "БПИ261", name: "Примеров Афанасий" });
+    const open = async (isExamTaken: boolean) => {
+      const [algebra] = ANSWER.courses;
+      const calculator = { ...algebra?.calculator, isExamTaken };
+      respond(200, { ...ANSWER, courses: [{ ...algebra, calculator }] });
+      const view = renderGrades({ page });
+      fireEvent.click(await screen.findByRole("link", { name: "В калькулятор: Алгебра" }));
+      return view;
+    };
+
+    const first = await open(false);
+    expect(exam()).not.toBeChecked();
+    fireEvent.click(exam());
+    fireEvent.change(work(), { target: { value: "" } });
+    first.unmount();
+
+    const second = await open(false);
+    expect(exam()).not.toBeChecked();
+    expect(work()).toHaveValue("7,5");
+    second.unmount();
+
+    await open(true);
+    expect(exam()).toBeChecked();
+  });
+
+  it("empties an open calculator when another tab changes the student", async () => {
+    saveStudent({ group: "БПИ261", name: "Примеров Афанасий" });
+    respond(200, ANSWER);
+    renderGrades();
+    fireEvent.click(await screen.findByRole("link", { name: "В калькулятор: Алгебра" }));
+    expect(screen.getByRole("textbox", { name: "КР-1" })).toHaveValue("7,5");
+    act(() => {
+      globalThis.dispatchEvent(new StorageEvent("storage", { key: "hse_grades_student" }));
+    });
+    expect(screen.getByRole("textbox", { name: "КР-1" })).toHaveValue("");
+  });
+
+  it("keeps the old marks and offers a retry when an update fails", async () => {
+    saveStudent({ group: "БПИ261", name: "Примеров Афанасий" });
+    respond(200, ANSWER);
+    renderGrades();
+    await screen.findByRole("region", { name: "Алгебра" });
+    respond(500, {});
+    fireEvent.click(screen.getByRole("button", { name: "Изменить" }));
+    fireEvent.click(screen.getByRole("button", { name: "Показать оценки" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/прежние.*HTTP 500/u);
+    expect(screen.getByRole("region", { name: "Алгебра" })).toBeVisible();
+    respond(200, ANSWER);
+    fireEvent.click(screen.getByRole("button", { name: "Повторить" }));
+    await waitFor(() => {
+      expect(answers).toHaveBeenCalledTimes(3);
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("says that there is no network", async () => {

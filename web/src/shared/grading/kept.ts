@@ -1,10 +1,10 @@
-import { useMemo, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { z } from "zod";
 
 import type { Marks } from "#web/domain/pud-calculator.ts";
 
+import { createListeners } from "#web/shared/listeners.ts";
 import { forgetScreen, readScreen, writeScreen } from "#web/shared/offline/site-reload.ts";
-import { useBrowserValue } from "#web/shared/ui/use-browser-value.ts";
 
 /** What is picked and typed for a course, kept between its pages until the site is loaded again. */
 
@@ -21,44 +21,75 @@ const MarksSchema = z.record(z.string(), z.record(z.string(), z.number()));
 type MarksByStage = Readonly<Record<string, Marks>>;
 const NO_MARKS: MarksByStage = {};
 
-const PICK = "pud_stage:";
-const MARKS = "pud_marks:";
-const pickName = (id: string): string => PICK + id;
-const marksName = (id: string): string => MARKS + id;
+/**
+Changes with the student. After a reload the kept values are taken only if they were written under the same mark:
+another tab may have changed the student meanwhile.
+*/
+const OWNER_KEY = "hse_grades_owner";
+const OWNER = "pud_owner";
+
+const loadOwner = (): string => {
+  try {
+    return localStorage.getItem(OWNER_KEY) ?? "";
+  } catch {
+    // Private mode: no other tab can change the student either.
+    return "";
+  }
+};
+const visit = { owner: loadOwner() };
+
+const { emit, subscribe } = createListeners();
 
 /** The storage may refuse to write: the pages of one visit pass the values through memory. */
-const memory = new Map<string, unknown>();
-
-const read = <T>(name: string, schema: z.ZodType<T>): T | undefined =>
-  memory.has(name) ? schema.parse(memory.get(name)) : readScreen(name, schema);
-
-const write = (name: string, value: unknown): void => {
-  memory.set(name, value);
-  writeScreen(name, value);
-};
-
-/** The published page has nothing kept: it is read after the hydration. */
-const useKept = <T>(
-  name: string,
-  schema: z.ZodType<T>,
-  empty: T,
-): readonly [T, (next: T) => void] => {
-  const isReady = useBrowserValue(() => true, false);
-  const kept = useMemo(() => (isReady ? read(name, schema) : undefined), [isReady, name, schema]);
-  const [changed, setChanged] = useState<T>();
-  return [
-    changed ?? kept ?? empty,
+const createKept = <T>(prefix: string, schema: z.ZodType<T>, empty: T) => {
+  const memory = new Map<string, T>();
+  const read = (id: string): T => {
+    const known = memory.get(id);
+    if (known !== undefined) {
+      return known;
+    }
+    const kept = readScreen(prefix + id, schema) ?? empty;
+    memory.set(id, kept);
+    return kept;
+  };
+  const write = (id: string, next: T): void => {
+    memory.set(id, next);
+    writeScreen(OWNER, visit.owner);
+    writeScreen(prefix + id, next);
+    emit();
+  };
+  /** The published page has nothing kept: it is read after the hydration. */
+  const useKept = (id: string): readonly [T, (next: T) => void] => [
+    useSyncExternalStore(
+      subscribe,
+      () => read(id),
+      () => empty,
+    ),
     (next) => {
-      setChanged(next);
-      write(name, next);
+      write(id, next);
     },
   ];
+  const forget = (): void => {
+    memory.clear();
+    // Also what this visit never read: the courses are not known here.
+    forgetScreen((name) => name.startsWith(prefix));
+  };
+  return { forget, read, useKept, write };
 };
 
-export const useKeptPick = (id: string) => useKept(pickName(id), PickSchema, NO_PICK);
+const picks = createKept("pud_stage:", PickSchema, NO_PICK);
+const marksOf = createKept("pud_marks:", MarksSchema, NO_MARKS);
 
-export const useKeptMarks = (id: string) =>
-  useKept<MarksByStage>(marksName(id), MarksSchema, NO_MARKS);
+const forgetAll = (): void => {
+  picks.forget();
+  marksOf.forget();
+};
+if ((readScreen(OWNER, z.string()) ?? "") !== visit.owner) {
+  forgetAll();
+}
+
+export const useKeptPick = picks.useKept;
+export const useKeptMarks = marksOf.useKept;
 
 /** The calculator of the course opens at this semester with these marks. Other semesters stay as they were. */
 export const fillCalculator = (
@@ -69,15 +100,24 @@ export const fillCalculator = (
     stage,
   }: { readonly isExamTaken: boolean; readonly marks: Marks; readonly stage: string },
 ): void => {
-  const { withExam } = read(pickName(id), PickSchema) ?? NO_PICK;
-  const others = withExam.filter((other) => other !== stage);
-  write(pickName(id), { semester: stage, withExam: isExamTaken ? [...others, stage] : others });
-  write(marksName(id), { ...read(marksName(id), MarksSchema), [stage]: marks });
+  const others = picks.read(id).withExam.filter((other) => other !== stage);
+  picks.write(id, { semester: stage, withExam: isExamTaken ? [...others, stage] : others });
+  marksOf.write(id, { ...marksOf.read(id), [stage]: marks });
 };
 
-/** Another student must not see the marks of the previous one in the calculator. */
+/** The student was changed in another tab, which has already marked it. */
+export const followStudent = (): void => {
+  visit.owner = loadOwner();
+  forgetAll();
+  emit();
+};
+
+/** Another student must not see the marks of the previous one in the calculator, in any tab. */
 export const forgetCalculators = (): void => {
-  // Also what this visit read from the storage and never changed: the names are not known here.
-  forgetScreen((name) => name.startsWith(PICK) || name.startsWith(MARKS));
-  memory.clear();
+  try {
+    localStorage.setItem(OWNER_KEY, String(Date.now()));
+  } catch {
+    // Private mode: this tab forgets them anyway.
+  }
+  followStudent();
 };

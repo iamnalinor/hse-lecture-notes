@@ -33,9 +33,17 @@ const BotLink = () => (
   </p>
 );
 
-const Failure = ({ error, onRetry }: { readonly error: Error; readonly onRetry: () => void }) => (
+type FailureProps = {
+  readonly error: Error;
+  readonly onRetry: () => void;
+  readonly what: string;
+};
+
+const Failure = ({ error, onRetry, what }: FailureProps) => (
   <div className="mb-8 space-y-3" role="alert">
-    <p className="text-body text-red">Не удалось загрузить оценки. {error.message}</p>
+    <p className="text-body text-red">
+      {what} {error.message}
+    </p>
     <button className={BUTTON_SECONDARY} onClick={onRetry} type="button">
       Повторить
     </button>
@@ -60,7 +68,9 @@ const Waiting = ({ error, isFetching, isPaused, refetch }: Answer) => {
       </p>
     );
   }
-  return error === null ? null : <Failure error={error} onRetry={() => void refetch()} />;
+  return error === null ? null : (
+    <Failure error={error} onRetry={() => void refetch()} what="Не удалось загрузить оценки." />
+  );
 };
 
 const Courses = ({ courses }: Grades) =>
@@ -121,6 +131,13 @@ const StudentGrades = ({ student }: { readonly student: Student }) => {
           Изменить
         </button>
       </p>
+      {answer.data !== undefined && error !== null && !answer.isFetching && (
+        <Failure
+          error={error}
+          onRetry={() => void refetch()}
+          what="Не удалось обновить оценки, ниже прежние."
+        />
+      )}
       {answer.data === undefined ? <Waiting {...answer} /> : <Courses {...answer.data} />}
     </>
   );
