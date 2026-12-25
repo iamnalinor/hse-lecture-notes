@@ -1,5 +1,7 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, screen } from "@testing-library/react";
-import { Route, Routes } from "react-router";
+import { renderToString } from "react-dom/server";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 
 import { pudIndexQuery, pudPageQuery } from "#web/api/queries.ts";
@@ -34,19 +36,22 @@ const PAGE = PudPageSchema.parse({
   teachers: [],
 });
 
-const renderCalculator = (hasGrading = true) =>
-  renderWithApp(
-    <Routes>
-      <Route element={<CalculatorPage />} path="programs/:pudId/calculator" />
-    </Routes>,
-    {
-      data: [
-        [pudIndexQuery.queryKey, PudIndexSchema.parse([{ ...COURSE, hasGrading }])],
-        [pudPageQuery("algebra").queryKey, PAGE],
-      ],
-      route: "/programs/algebra/calculator/",
-    },
-  );
+const INDEX = PudIndexSchema.parse([{ ...COURSE, hasGrading: true }]);
+const ROUTE = "/programs/algebra/calculator/";
+const SCREEN = (
+  <Routes>
+    <Route element={<CalculatorPage />} path="programs/:pudId/calculator" />
+  </Routes>
+);
+
+const renderCalculator = (index = INDEX) =>
+  renderWithApp(SCREEN, {
+    data: [
+      [pudIndexQuery.queryKey, index],
+      [pudPageQuery("algebra").queryKey, PAGE],
+    ],
+    route: ROUTE,
+  });
 
 describe("grade calculator page", () => {
   it("counts the grade from the typed marks and keeps them through the exam checkbox", () => {
@@ -70,6 +75,22 @@ describe("grade calculator page", () => {
     expect(result()).toMatch(/^Пока набрано/u);
   });
 
+  it("takes no marks in the published page until its script runs", () => {
+    const client = new QueryClient();
+    client.setQueryData(pudIndexQuery.queryKey, INDEX);
+    client.setQueryData(pudPageQuery("algebra").queryKey, PAGE);
+    const published = document.createElement("div");
+    published.innerHTML = renderToString(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={[ROUTE]}>{SCREEN}</MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(published.querySelectorAll('input[type="text"]:disabled')).toHaveLength(2);
+
+    renderCalculator();
+    expect(screen.getByRole("textbox", { name: /^ДЗ/u })).toBeEnabled();
+  });
+
   it("leads back to the syllabus", () => {
     renderCalculator();
     expect(screen.getByRole("link", { name: "Алгебра" })).toHaveAttribute(
@@ -80,7 +101,9 @@ describe("grade calculator page", () => {
 
   it("throws a 404 for a syllabus without a formula", () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    expect(() => renderCalculator(false)).toThrow(expect.objectContaining({ status: 404 }));
+    expect(() => renderCalculator(INDEX.map((entry) => ({ ...entry, hasGrading: false })))).toThrow(
+      expect.objectContaining({ status: 404 }),
+    );
     consoleError.mockRestore();
   });
 });
