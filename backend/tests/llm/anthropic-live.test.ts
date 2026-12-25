@@ -71,6 +71,8 @@ live(
     expect(call?.name).toBe("get_number");
     const second = await provider().runRound({
       ...base,
+      // The first round has used up part of its own timeout.
+      signal: AbortSignal.timeout(30_000),
       input: [
         ...base.input,
         ...first.outputItems,

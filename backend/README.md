@@ -102,7 +102,8 @@ bun --env-file=../.env run scripts/admin.ts init-db --remote
 # Configure the runtime secrets
 bunx wrangler secret put ALLOWANCE_JWT_SECRET
 bunx wrangler secret put BROWSER_TOKEN_SECRET
-bunx wrangler secret put OPENAI_API_KEY # or ANTHROPIC_API_KEY, see "LLM provider selection"
+bunx wrangler secret put OPENAI_API_KEY # required by `secrets.required` in wrangler.jsonc
+bunx wrangler secret put ANTHROPIC_API_KEY # only for Anthropic, see "LLM provider selection"
 bunx wrangler secret put TURNSTILE_SECRET_KEY
 bunx wrangler secret put TELEGRAM_BOT_TOKEN
 bunx wrangler secret put TELEGRAM_CLIENT_ID
