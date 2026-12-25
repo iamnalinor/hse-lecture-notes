@@ -1,23 +1,13 @@
 import { useSyncExternalStore } from "react";
 
-import { type Student, StudentSchema } from "#web/domain/grades.ts";
+import type { Student } from "#web/domain/grades.ts";
+
 import { createListeners } from "#web/shared/listeners.ts";
 
-import { followStudent, forgetCalculators } from "./kept.ts";
-
-const KEY = "hse_grades_student";
+import { forgetCalculators } from "./kept.ts";
+import { loadStudent, STUDENT_KEY, writeStudent } from "./student-record.ts";
 
 const { emit, subscribe } = createListeners();
-
-const load = (): Student | undefined => {
-  try {
-    const raw = localStorage.getItem(KEY);
-    return raw === null ? undefined : StudentSchema.parse(JSON.parse(raw));
-  } catch {
-    // Private mode or a broken value: the student is asked again.
-    return undefined;
-  }
-};
 
 const store: { student: Student | undefined; isLoaded: boolean } = {
   isLoaded: false,
@@ -26,39 +16,33 @@ const store: { student: Student | undefined; isLoaded: boolean } = {
 
 const read = (): Student | undefined => {
   if (!store.isLoaded) {
-    store.student = load();
+    store.student = loadStudent().student;
     store.isLoaded = true;
   }
   return store.student;
 };
 
-/** `undefined` forgets the student. The calculator forgets the marks of the previous one. */
-export const saveStudent = (student: Student | undefined): void => {
-  forgetCalculators();
+/** The calculator forgets the marks of the previous student. */
+const change = (student: Student | undefined, owner: string | undefined): void => {
+  forgetCalculators(owner);
   store.student = student;
   store.isLoaded = true;
-  try {
-    if (student === undefined) {
-      localStorage.removeItem(KEY);
-    } else {
-      localStorage.setItem(KEY, JSON.stringify(student));
-    }
-  } catch {
-    // Private mode: the student is known until the page is closed.
-  }
   emit();
+};
+
+/** `undefined` forgets the student. In private mode the student is known until the page is closed. */
+export const saveStudent = (student: Student | undefined): void => {
+  change(student, writeStudent(student));
 };
 
 // Changed or forgotten in another tab.
 globalThis.addEventListener("storage", (event) => {
-  if (!(event.key === null || event.key === KEY)) {
+  if (!(event.key === null || event.key === STUDENT_KEY)) {
     return;
   }
 
-  followStudent();
-  store.student = load();
-  store.isLoaded = true;
-  emit();
+  const { owner, student } = loadStudent();
+  change(student, owner);
 });
 
 /** Whose marks this browser shows. The published page knows nobody. */

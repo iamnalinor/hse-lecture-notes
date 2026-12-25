@@ -28,9 +28,30 @@ describe("kept marks after the site reloads itself", () => {
     expect(sessionStorage.getItem(MARKS)).toBe('{"1-2":{"КР-1":7}}');
   });
 
-  it("are gone when another tab has changed the student", async () => {
-    localStorage.setItem("hse_grades_owner", "changed");
+  it("are gone when another tab has forgotten the student", async () => {
+    localStorage.removeItem("hse_grades_student");
     await reload();
+    expect(sessionStorage.getItem(MARKS)).toBeNull();
+  });
+
+  it("are gone when another tab has changed the student", async () => {
+    localStorage.setItem(
+      "hse_grades_student",
+      JSON.stringify({ group: "БПИ261", name: "Другой Олег", since: "1" }),
+    );
+    await reload();
+    expect(sessionStorage.getItem(MARKS)).toBeNull();
+  });
+
+  it("are not written for a student the storage refused", async () => {
+    const { fillCalculator, saveStudent } = await reload();
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
+      throw new Error("quota");
+    });
+    saveStudent({ group: "БПИ261", name: "Другой Олег" });
+    setItem.mockRestore();
+    fillCalculator("algebra", { isExamTaken: false, marks: { "КР-1": 3 }, stage: "1-2" });
+    expect(localStorage.getItem("hse_grades_student")).toBeNull();
     expect(sessionStorage.getItem(MARKS)).toBeNull();
   });
 });

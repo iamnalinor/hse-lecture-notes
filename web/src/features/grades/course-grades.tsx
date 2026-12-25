@@ -133,14 +133,18 @@ const CalculatorLink = ({
   </Link>
 );
 
-const NoWeights = ({ error, onRetry }: { readonly error: Error; readonly onRetry: () => void }) => (
-  <p className="mt-2 text-subhead text-muted" role="alert">
-    Не удалось загрузить веса работ, поэтому накопленной оценки нет. {error.message}{" "}
-    <button className={LINK_BUTTON} onClick={onRetry} type="button">
-      Повторить
-    </button>
-  </p>
-);
+type NoWeightsProps = { readonly error: Error | null; readonly onRetry: () => void };
+
+/** Instead of the accumulated grade; nothing while the formula is being loaded. */
+const NoWeights = ({ error, onRetry }: NoWeightsProps) =>
+  error !== null && (
+    <p className="mt-2 text-subhead text-muted" role="alert">
+      Не удалось загрузить веса работ, поэтому накопленной оценки нет. {error.message}{" "}
+      <button className={LINK_BUTTON} onClick={onRetry} type="button">
+        Повторить
+      </button>
+    </p>
+  );
 
 export const CourseGrades = ({ course }: { readonly course: GradedCourse }) => {
   // The formula is on the site already. Without it the marks are shown alone.
@@ -212,7 +216,7 @@ export const CourseGrades = ({ course }: { readonly course: GradedCourse }) => {
           </tfoot>
         )}
       </table>
-      {error !== null && grade === undefined && (
+      {course.hasTotal && grade === undefined && (
         <NoWeights error={error} onRetry={() => void refetch()} />
       )}
       <p className="mt-1 text-footnote text-muted">Обновлено {UPDATED.format(course.updatedAt)}</p>

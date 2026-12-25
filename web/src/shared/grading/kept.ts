@@ -6,6 +6,8 @@ import type { Marks } from "#web/domain/pud-calculator.ts";
 import { createListeners } from "#web/shared/listeners.ts";
 import { forgetScreen, readScreen, writeScreen } from "#web/shared/offline/site-reload.ts";
 
+import { loadStudent, NOBODY } from "./student-record.ts";
+
 /** What is picked and typed for a course, kept between its pages until the site is loaded again. */
 
 const PickSchema = z.object({
@@ -21,22 +23,12 @@ const MarksSchema = z.record(z.string(), z.record(z.string(), z.number()));
 type MarksByStage = Readonly<Record<string, Marks>>;
 const NO_MARKS: MarksByStage = {};
 
-/**
-Changes with the student. After a reload the kept values are taken only if they were written under the same mark:
-another tab may have changed the student meanwhile.
-*/
-const OWNER_KEY = "hse_grades_owner";
+/** Whose values are kept here. After a reload they are taken only for the same owner: another tab may have changed the student. */
 const OWNER = "pud_owner";
-
-const loadOwner = (): string => {
-  try {
-    return localStorage.getItem(OWNER_KEY) ?? "";
-  } catch {
-    // Private mode: no other tab can change the student either.
-    return "";
-  }
+const visit: { generation: number; owner: string | undefined } = {
+  generation: 0,
+  owner: loadStudent().owner,
 };
-const visit = { owner: loadOwner() };
 
 const { emit, subscribe } = createListeners();
 
@@ -54,8 +46,10 @@ const createKept = <T>(prefix: string, schema: z.ZodType<T>, empty: T) => {
   };
   const write = (id: string, next: T): void => {
     memory.set(id, next);
-    writeScreen(OWNER, visit.owner);
-    writeScreen(prefix + id, next);
+    if (visit.owner !== undefined) {
+      writeScreen(OWNER, visit.owner);
+      writeScreen(prefix + id, next);
+    }
     emit();
   };
   /** The published page has nothing kept: it is read after the hydration. */
@@ -84,7 +78,7 @@ const forgetAll = (): void => {
   picks.forget();
   marksOf.forget();
 };
-if ((readScreen(OWNER, z.string()) ?? "") !== visit.owner) {
+if ((readScreen(OWNER, z.string()) ?? NOBODY) !== visit.owner) {
   forgetAll();
 }
 
@@ -105,19 +99,18 @@ export const fillCalculator = (
   marksOf.write(id, { ...marksOf.read(id), [stage]: marks });
 };
 
-/** The student was changed in another tab, which has already marked it. */
-export const followStudent = (): void => {
-  visit.owner = loadOwner();
+/** Another student must not see the marks of the previous one. Values of an `undefined` owner do not outlive the page. */
+export const forgetCalculators = (owner: string | undefined): void => {
+  visit.generation += 1;
+  visit.owner = owner;
   forgetAll();
   emit();
 };
 
-/** Another student must not see the marks of the previous one in the calculator, in any tab. */
-export const forgetCalculators = (): void => {
-  try {
-    localStorage.setItem(OWNER_KEY, String(Date.now()));
-  } catch {
-    // Private mode: this tab forgets them anyway.
-  }
-  followStudent();
-};
+/** Changes when the calculators are forgotten: what is being typed goes too. */
+export const useKeptGeneration = (): number =>
+  useSyncExternalStore(
+    subscribe,
+    () => visit.generation,
+    () => 0,
+  );

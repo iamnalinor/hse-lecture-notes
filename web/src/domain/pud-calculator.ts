@@ -120,8 +120,9 @@ export const totalPoints = (stage: PudStage, rows: readonly GradeRow[], marks: M
 
 /** `undefined` takes the mark back: its key goes too. */
 export const withMark = (marks: Marks, key: string, mark: number | undefined): Marks => {
-  const others = Object.fromEntries(Object.entries(marks).filter(([other]) => other !== key));
-  return mark === undefined ? others : { ...others, [key]: mark };
+  return mark === undefined
+    ? Object.fromEntries(Object.entries(marks).filter(([other]) => other !== key))
+    : { ...marks, [key]: mark };
 };
 
 type Counted = { readonly points: number; readonly row: GradeRow };

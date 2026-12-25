@@ -254,7 +254,9 @@ describe("grades page", () => {
     respond(200, ANSWER);
     renderGrades();
     fireEvent.click(await screen.findByRole("link", { name: "В калькулятор: Алгебра" }));
-    expect(screen.getByRole("textbox", { name: "КР-1" })).toHaveValue("7,5");
+    expect(work()).toHaveValue("7,5");
+    // Still being typed.
+    fireEvent.change(work(), { target: { value: "8,5" } });
     act(() => {
       globalThis.dispatchEvent(new StorageEvent("storage", { key: "hse_grades_student" }));
     });

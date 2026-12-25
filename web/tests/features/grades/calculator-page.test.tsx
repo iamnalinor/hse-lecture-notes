@@ -66,7 +66,7 @@ const failed = (sum: string) => `${sum}, не засчитывается`;
 
 describe("grade calculator page", () => {
   beforeEach(() => {
-    forgetCalculators();
+    forgetCalculators("");
   });
 
   it("counts the grade from the marks and keeps them through the exam checkbox", () => {

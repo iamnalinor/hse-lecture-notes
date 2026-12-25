@@ -87,7 +87,7 @@ const formula = () => screen.getByRole("math").getAttribute("aria-label");
 
 describe("syllabus page", () => {
   beforeEach(() => {
-    forgetCalculators();
+    forgetCalculators("");
   });
 
   it("changes the formula and the works with the exam checkbox, off at first", () => {
