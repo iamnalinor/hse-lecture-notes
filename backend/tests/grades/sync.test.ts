@@ -90,7 +90,11 @@ test("a source is read hourly, written only when changed and kept through a fail
       shim.sqlite.query("SELECT error FROM grade_sources WHERE id='intro-se-261'").values(),
     ).toEqual([["no column with names"]]);
 
-    await sync(5, answer("Примеров Афанасий,9,7,"));
+    await sync(5, answer('"Примеров Афанасий,9,7,\nТестова Вера,8,,'));
+    await sync(6, answer('"Примеров" Афанасий,9,7,\nТестова Вера,8,,'));
+    expect(await marks("Тестова Вера")).toMatchObject({ updatedAt: start + 2 * HOUR });
+
+    await sync(7, answer("Примеров Афанасий,9,7,"));
     expect(await marks("Тестова Вера")).toBeUndefined();
     expect(JSON.stringify(warnings.mock.calls)).not.toContain(spreadsheetId);
   } finally {
@@ -163,12 +167,59 @@ test("lookup needs a captcha, the group and an unambiguous name", async () => {
   expect(await status("Тестова Алена", "261")).toBe(429);
 });
 
+test("marks of other people are never given", async () => {
+  const { ask, shim, sync } = fixture(["261", "262"]);
+  shim.sqlite.run(`UPDATE aiya_homework_snapshot SET revision = 1, groups_json = ?`, [
+    JSON.stringify({
+      261: {
+        etag: null,
+        retrieved_at: 1,
+        contests: { 2403: { "примеров а. б.": { 1: "AC" }, "тезкин а. б.": { 1: "AC" } } },
+      },
+    }),
+  ]);
+  await sync(0, (url) =>
+    csv(
+      url.endsWith("261")
+        ? "Примеров Афанасий Борисович,9,,\nТезкин Антон Борисович,8,,\nТезкин Андрей Богданович,8,,\nОбщая Вера,7,,"
+        : "Общая Вера,5,,\nДругой Олег,5,,",
+    ),
+  );
+  // The surname and the initials fit, the name does not.
+  expect((await ask("Примеров Антон Богданович", "261")).status).toBe(404);
+  // Two people of the group share the initials the contests know.
+  expect((await ask("Тезкин Антон Борисович", "261")).body.courses).not.toHaveProperty("aiya");
+  // A full namesake from another group with marks in a course the first one has none in.
+  shim.sqlite.run("UPDATE grade_sources SET kind = 'calculus_group' WHERE id = 'intro-se-262'");
+  const courses = async (group: string) =>
+    Object.keys((await ask("Общая Вера", group)).body.courses as object);
+  expect(await courses("261")).toEqual(["intro-se"]);
+  expect(await courses("262")).toEqual(["calculus"]);
+});
+
+test("a changed source loses its marks at once, an unchanged one keeps them", async () => {
+  const { shim, sync } = fixture(["261", "262"]);
+  await sync(0, () => csv("Примеров Афанасий,9,,"));
+  const changed = [source("261"), { ...source("262"), kind: "calculus_group" }];
+  const sources = parseGradeSources(JSON.stringify(changed));
+  shim.sqlite.run(gradeSourcesSql(sources));
+  expect(shim.sqlite.query("SELECT source_id FROM grade_marks").values()).toEqual([
+    ["intro-se-261"],
+  ]);
+});
+
 const parse = (patch: object) => () =>
   parseGradeSources(JSON.stringify([{ ...source("261"), ...patch }]));
 
 test("the list of sources is checked before it becomes SQL", () => {
   expect(parse({})()).toHaveLength(1);
-  for (const patch of [{ id: "a'b" }, { kind: "other" }, { gid: "0" }, { group: "260" }]) {
+  for (const patch of [
+    { id: "a'b" },
+    { id: "aiya-homework" },
+    { kind: "other" },
+    { gid: "0" },
+    { group: "260" },
+  ]) {
     expect(parse(patch)).toThrow("Invalid grade source #1");
   }
   expect(() => parseGradeSources(JSON.stringify([source("261"), source("261")]))).toThrow("repeat");

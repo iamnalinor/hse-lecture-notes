@@ -1,3 +1,6 @@
+/** A file cut off or damaged on the way: half of it must not replace the last good marks. */
+export class CsvError extends Error {}
+
 /** The quoted cell that opens at `start`: its text and the position after the closing quote. */
 function readQuoted(text: string, start: number): { cell: string; end: number } {
   let from = start + 1;
@@ -5,7 +8,7 @@ function readQuoted(text: string, start: number): { cell: string; end: number } 
   for (;;) {
     const quote = text.indexOf('"', from);
     if (quote === -1) {
-      return { cell: cell + text.slice(from), end: text.length };
+      throw new CsvError("unclosed quote");
     }
     cell += text.slice(from, quote);
     if (text[quote + 1] !== '"') {
@@ -23,6 +26,9 @@ function readCell(text: string, at: number): { cell: string; end: number } {
   const separator = /[,\n]/gu;
   separator.lastIndex = quoted?.end ?? at;
   const end = separator.exec(text)?.index ?? text.length;
+  if (quoted !== null && text.slice(quoted.end, end).trim() !== "") {
+    throw new CsvError("text after a closing quote");
+  }
   return { cell: (quoted?.cell ?? text.slice(at, end)).trim(), end };
 }
 

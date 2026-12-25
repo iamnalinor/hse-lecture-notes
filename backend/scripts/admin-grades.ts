@@ -2,6 +2,9 @@ import { isSheetKind, type SheetKind } from "../src/grades/layouts";
 import { normalizeGroup } from "../src/grades/student";
 import { HOMEWORK_KIND } from "../src/grades/sync";
 
+/** The homework source, made by the migration. */
+const HOMEWORK_SOURCE_ID = "aiya-homework";
+
 export type GradeSource = {
   readonly id: string;
   readonly kind: SheetKind;
@@ -21,6 +24,7 @@ function isGradeSource(value: unknown): value is GradeSource {
   const source = (value ?? {}) as Partial<Record<keyof GradeSource, unknown>>;
   return (
     isMatch(source.id, /^[a-z\d-]+$/u) &&
+    source.id !== HOMEWORK_SOURCE_ID &&
     typeof source.kind === "string" &&
     isSheetKind(source.kind) &&
     isMatch(source.spreadsheetId, /^[\w-]{20,}$/u) &&
@@ -46,16 +50,16 @@ export function parseGradeSources(content: string): GradeSource[] {
   return checked;
 }
 
-/** Marks of a removed source go with it; a changed one is read again at the next tick. */
+/** Marks of a removed or changed source go with it: they may be of another course. It is read at the next tick. */
 export function gradeSourcesSql(sources: readonly GradeSource[]): string {
   // Every field passed `isGradeSource`, so no value holds a quote.
   const rows = sources.map(({ gid, group, id, kind, spreadsheetId }) => {
     const groupValue = group === undefined ? "NULL" : `'${group}'`;
     return `('${id}','${kind}','${spreadsheetId}',${gid},${groupValue})`;
   });
-  const ids = sources.map(({ id }) => `'${id}'`).join(",");
-  return `DELETE FROM grade_sources WHERE kind <> '${HOMEWORK_KIND}' AND id NOT IN (${ids});
+  return `DELETE FROM grade_sources WHERE kind <> '${HOMEWORK_KIND}'
+  AND (id, kind, spreadsheet_id, gid, coalesce(student_group, '')) NOT IN (
+    SELECT column1, column2, column3, column4, coalesce(column5, '') FROM (VALUES ${rows.join(",")}));
 INSERT INTO grade_sources (id, kind, spreadsheet_id, gid, student_group) VALUES ${rows.join(",")}
-ON CONFLICT(id) DO UPDATE SET kind = excluded.kind, spreadsheet_id = excluded.spreadsheet_id,
-  gid = excluded.gid, student_group = excluded.student_group, version = NULL, checked_at = 0;`;
+ON CONFLICT(id) DO UPDATE SET version = NULL, checked_at = 0;`;
 }

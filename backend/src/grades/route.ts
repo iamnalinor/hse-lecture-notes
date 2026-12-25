@@ -68,61 +68,71 @@ async function readRows(db: TrackedD1, where: string, values: readonly string[])
   return results;
 }
 
+const inGroup = (rows: readonly Row[], group: string): Row[] =>
+  rows.filter((row) => row.student_group === group);
+
 /**
-Homework of the student. Contests list some students under another group than the sheets do: such a row is taken only
-when nobody else in the year has the same surname and initials.
+Homework of a student the sheets know by the full name. Contests write initials only, so the row is theirs when nobody
+else fits it: in the group, or in the whole year when contests list the student under another group.
 */
 async function readHomeworkRows(db: TrackedD1, name: string, group: string): Promise<Row[]> {
   const key = withInitials(name);
+  const [surname = ""] = name.split(" ", 1);
   const rows = await readRows(db, "m.name = ?1 AND s.kind = ?2", [key, HOMEWORK_KIND]);
   const own = rows.filter((row) => row.student_group === group);
-  if (own.length > 0 || rows.length !== 1) {
-    return own;
+  if (own.length === 0 && rows.length !== 1) {
+    return [];
   }
-  const [surname = ""] = name.split(" ", 1);
   const relatives = await readRows(db, "m.name > ?1 AND m.name < ?2 AND s.kind <> ?3", [
     `${surname} `,
     `${surname}!`,
     HOMEWORK_KIND,
   ]);
-  const names = new Set(
-    relatives.map((row) => row.name).filter((other) => withInitials(other) === key),
+  const candidates = own.length > 0 ? inGroup(relatives, group) : relatives;
+  const isSomeoneElse = candidates.some(
+    (row) => row.name !== name && withInitials(row.name) === key,
   );
-  return names.size === 1 && names.has(name) ? rows : [];
+  if (isSomeoneElse) {
+    return [];
+  }
+  return own.length > 0 ? own : rows;
 }
 
-/** Rows of the student: found in the group by at least one sheet, whatever group the others put them in. */
+/**
+Rows of the student the sheets list in this group. A row of another group may be a namesake's and is never given; one
+without a group is, when no other group has the name.
+*/
 async function readStudent(
   db: TrackedD1,
   key: string,
   group: string,
 ): Promise<"ambiguous" | Row[]> {
   // The patronymic may be left out: «примеров афанасий» finds every «примеров афанасий …».
-  const rows = await readRows(db, "m.name = ?1 OR (m.name > ?2 AND m.name < ?3)", [
-    key,
-    `${key} `,
-    `${key}!`,
-  ]);
-  const names = new Set(rows.filter((row) => row.student_group === group).map((row) => row.name));
+  const found = await readRows(
+    db,
+    "s.kind <> ?1 AND (m.name = ?2 OR (m.name > ?3 AND m.name < ?4))",
+    [HOMEWORK_KIND, key, `${key} `, `${key}!`],
+  );
+  const names = new Set(inGroup(found, group).map((row) => row.name));
   if (names.size > 1) {
     return "ambiguous";
   }
   const [name] = names;
   if (name === undefined) {
-    // Only contests may know the student; then the group must be exactly theirs.
-    const homework = await readHomeworkRows(db, key, group);
-    return homework.filter((row) => row.student_group === group);
+    return [];
   }
-  return [...rows.filter((row) => row.name === name), ...(await readHomeworkRows(db, name, group))];
+  const rows = found.filter((row) => row.name === name);
+  const hasNamesake = rows.some((row) => row.student_group !== "" && row.student_group !== group);
+  return [
+    ...inGroup(rows, group),
+    ...(hasNamesake ? [] : inGroup(rows, "")),
+    ...(await readHomeworkRows(db, name, group)),
+  ];
 }
 
-function coursesOf(rows: readonly Row[], group: string): Record<string, unknown> {
+function coursesOf(rows: readonly Row[]): Record<string, unknown> {
   const courses: Record<string, { marks: CourseMarks; updatedAt: number }> = {};
-  // The row of the asked group goes last and wins over a namesake from another one.
-  const ordered = rows.toSorted(
-    (a, b) => Number(a.student_group === group) - Number(b.student_group === group),
-  );
-  for (const row of ordered) {
+  for (const row of rows) {
     const course = courseOf(row.kind);
     if (course !== null) {
       courses[course] = {
@@ -193,7 +203,5 @@ export async function handleGrades(call: GradesCall): Promise<GradesResult> {
       body: { code: "ambiguous_name", message: "В группе есть полный тезка. Добавь отчество." },
     };
   }
-  return rows.length === 0
-    ? NOT_FOUND
-    : { status: 200, body: { courses: coursesOf(rows, group), group } };
+  return rows.length === 0 ? NOT_FOUND : { status: 200, body: { courses: coursesOf(rows), group } };
 }

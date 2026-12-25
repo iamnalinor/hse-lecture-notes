@@ -5,14 +5,14 @@ import type { StudentMarks } from "./marks";
 import { readSnapshot } from "../aiya/store";
 import { sha256Hex } from "../crypto";
 import { logEvent } from "../logger";
-import { parseCsv } from "./csv";
+import { CsvError, parseCsv } from "./csv";
 import { fetchSheet, SourceError } from "./google-sheet";
 import { readHomework, type SolvedEvent } from "./homework";
 import { isSheetKind, LAYOUTS } from "./layouts";
 import { readSheet, SheetLayoutError } from "./sheet";
 
 /** Raise it when the way sheets are read changes: every source is then read again at its next check. */
-const READER_VERSION = 1;
+const READER_VERSION = 2;
 /** An hour between checks of a source, less the jitter of the five-minute cron. */
 const INTERVAL_MS = 57 * 60_000;
 /**
@@ -84,7 +84,9 @@ function saveStatements(
 }
 
 function failureReason(error: unknown): string {
-  return error instanceof SourceError || error instanceof SheetLayoutError
+  return error instanceof SourceError ||
+    error instanceof SheetLayoutError ||
+    error instanceof CsvError
     ? error.message
     : "internal";
 }
