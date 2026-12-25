@@ -154,13 +154,13 @@ test("a click right after a reveal switches at once, and no finished animation i
   expect(animate).toHaveBeenCalledOnce();
 });
 
-test("a click during a reveal cuts it short, and the late update keeps the last choice", () => {
+test("a click during a reveal cuts it short, and the late update keeps the last choice", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
   const skipTransition = vi.fn();
-  const unfinished = new Promise<never>(() => undefined);
+  const { promise, resolve } = Promise.withResolvers<undefined>();
   const start = vi.fn((_update: () => void) => ({
-    finished: unfinished,
-    ready: unfinished,
+    finished: promise,
+    ready: promise,
     skipTransition,
   }));
   Object.defineProperty(document, "startViewTransition", { value: start, configurable: true });
@@ -173,11 +173,18 @@ test("a click during a reveal cuts it short, and the late update keeps the last 
   start.mock.calls[0]?.[0]();
   expect(document.documentElement.dataset["theme"]).toBe("light");
   // the snapshot covers the button: the browser sends the click to the root
-  fireEvent.click(document.documentElement, { clientX: 500, clientY: 500 });
+  vi.spyOn(button, "getBoundingClientRect").mockReturnValue(new DOMRect(100, 10, 40, 40));
+  fireEvent.click(document.documentElement, { clientX: 97, clientY: 30 });
   expect(document.documentElement.dataset["theme"]).toBe("light");
-  fireEvent.click(document.documentElement, { clientX: 0, clientY: 0 });
+  fireEvent.click(document.documentElement, { clientX: 98, clientY: 30 });
   expect(document.documentElement.dataset["theme"]).toBe("dark");
   expect(start).toHaveBeenCalledOnce();
+  resolve(undefined);
+  await waitFor(() => {
+    expect(document.documentElement.dataset["themeReveal"]).toBeUndefined();
+  });
+  fireEvent.click(document.documentElement, { clientX: 98, clientY: 30 });
+  expect(document.documentElement.dataset["theme"]).toBe("dark");
 });
 
 test("to light, the old dark snapshot shrinks into the button", async () => {

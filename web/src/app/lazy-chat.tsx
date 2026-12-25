@@ -1,4 +1,4 @@
-import { Component, type ReactNode, useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { useLocation } from "react-router";
 
 import { isChatConfigured } from "#web/api/chat/http.ts";
@@ -6,17 +6,7 @@ import { isContestsPath, isDocumentPath } from "#web/domain/paths.ts";
 import { setChatOpen, useIsChatOpen } from "#web/shared/chat/open-state.ts";
 import { loadChatRuntime, useChatRuntimeLoad } from "#web/shared/chat/runtime-loader.ts";
 import { ChatShell } from "#web/shared/chat/shell/chat-shell.tsx";
-
-/** The chat is optional: a crash inside it must not take the notes page down with it. */
-class ChatBoundary extends Component<{ readonly children: ReactNode }, { failed: boolean }> {
-  static getDerivedStateFromError(): { failed: boolean } {
-    return { failed: true };
-  }
-  override state = { failed: false };
-  override render(): ReactNode {
-    return this.state.failed ? null : this.props.children;
-  }
-}
+import { FailureBoundary } from "#web/shared/ui/failure-boundary.tsx";
 
 /** Starts the download once the chat is wanted, and again when the network returns after a failure. */
 const useRuntimeDownload = (isWanted: boolean, isFailed: boolean): void => {
@@ -67,9 +57,9 @@ export const LazyChat = ({ general = false }: { readonly general?: boolean }) =>
   }
   if (load.status === "ready") {
     return (
-      <ChatBoundary>
+      <FailureBoundary fallback={null}>
         <load.Runtime general={general} />
-      </ChatBoundary>
+      </FailureBoundary>
     );
   }
   return isOpen ? <ChatShell failure={load.status === "failed" ? load.failure : null} /> : null;

@@ -82,12 +82,19 @@ const playReveal = async (
   delete document.documentElement.dataset["themeReveal"];
 };
 
+/** `hit-44` takes clicks this far outside of the button. */
+const HIT_MARGIN = 2;
+
 /** While the snapshot lies over the page, a click on the button lands on the root: hand it over. */
 const passClicksTo = (button: HTMLElement): (() => void) => {
   const root = document.documentElement;
   const onClick = ({ clientX, clientY, target }: MouseEvent): void => {
     const { bottom, left, right, top } = button.getBoundingClientRect();
-    const isInside = clientX >= left && clientX <= right && clientY >= top && clientY <= bottom;
+    const isInside =
+      clientX >= left - HIT_MARGIN &&
+      clientX <= right + HIT_MARGIN &&
+      clientY >= top - HIT_MARGIN &&
+      clientY <= bottom + HIT_MARGIN;
     if (target === root && isInside) {
       button.click();
     }

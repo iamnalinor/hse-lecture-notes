@@ -6,7 +6,7 @@ import { prepareIndex, search, type SearchHit } from "#web/domain/search.ts";
 
 import { LOADING, NOT_FOUND } from "./search-parts.tsx";
 
-/** The index (a few megabytes) is fetched only once the field is touched. */
+/** The index (a few megabytes) is fetched once wanted: the field is touched, or the connection is free (`usePrefetchWhenFree`). */
 export const useHits = (
   query: string,
   isWanted: boolean,
