@@ -84,20 +84,27 @@ def _event_days(rep: Report, rel: str, meta: Meta, kind: str, src: Path, course:
 
 
 DAY_IN_TEXT = re.compile(rf"(?:(\d{{1,2}})\s*[–-]\s*)?(\d{{1,2}})\s+({'|'.join(pud_text.MONTHS)})")
-RETAKE = re.compile(r"пересдач", re.IGNORECASE)  # its days are not in the syllabus
+# The days after the word, to the end of the clause, are of the retake: they are not in the syllabus.
+RETAKE = re.compile(r"пересдач[^.;\n]*", re.IGNORECASE)
 
 
 def _check_days_in_text(rep: Report, rel: str, meta: Meta, blocks: list[Node]) -> None:
     """The first section says when the event is: every day named there is a day of the syllabus."""
     first, last = meta.get("date"), meta.get("active_until")
-    span = (first[5:], last[5:]) if isinstance(first, str) and isinstance(last, str) else None
     ends = [i for i, b in enumerate(blocks) if is_h1(b)][1:2]
-    paragraphs = [p for b in blocks[: ends[0] if ends else None] for p in text_of_block(b).split("\n")]
-    for m in (m for p in paragraphs if not RETAKE.search(p) for m in DAY_IN_TEXT.finditer(p)):
+    text = "\n".join(text_of_block(b) for b in blocks[: ends[0] if ends else None])
+    for m in DAY_IN_TEXT.finditer(RETAKE.sub("", text)):
         month = pud_text.MONTHS.index(m[3]) + 1
         days = [f"{month:02}-{int(day):02}" for day in (m[1], m[2]) if day]
-        if span is None or not all(span[0] <= day <= span[1] for day in days):
+        if not all(_is_within(day, first, last) for day in days):
             rep.err(rel, f"the first section names «{m[0]}», the syllabus says {_days(first, last)}")
+
+
+def _is_within(day: str, first: object, last: object) -> bool:
+    """`day` is MM-DD: an event may run over the New Year."""
+    if not isinstance(first, str) or not isinstance(last, str):
+        return False
+    return any(first <= f"{year}-{day}" <= last for year in (first[:4], last[:4]))
 
 
 def _days(first: object, last: object) -> str:

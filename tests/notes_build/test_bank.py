@@ -111,6 +111,11 @@ def test_bank_builds(demo: Path):
             "refs: [def:lec01:matrix]\n",
             "question assoc-proof: the answer has no proof",
         ),
+        (
+            "  - title: Пример билета\n    questions:",
+            "  - questions:",
+            "samples[0]: 'title' is a required property",
+        ),
     ],
 )
 def test_lint_bank_catches(demo: Path, old: str, new: str, expected: str):

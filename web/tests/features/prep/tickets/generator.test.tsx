@@ -348,6 +348,16 @@ describe("TicketGenerator with ready variants", () => {
     expect(screen.getAllByRole("listitem")).toHaveLength(3);
   });
 
+  it("announces a ready variant again when it is opened again", async () => {
+    viewExam();
+    const button = await screen.findByRole("button", { name: "Экзамен 2023/24" });
+    const announcement = () => screen.getByText(/Экзамен 2023\/24/u, { selector: "[aria-live] *" });
+    await userEvent.click(button);
+    const first = announcement();
+    await userEvent.click(button);
+    expect(announcement()).not.toBe(first);
+  });
+
   it("keeps the idea with the result apart from the walkthrough", async () => {
     viewExam();
     const slau = await question(/Система 2024/u);

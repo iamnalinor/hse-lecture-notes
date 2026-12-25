@@ -81,7 +81,7 @@ test("keeps a whole variant within the output limit and gives walkthroughs by id
   expect((JSON.parse(variant.output) as Sample).problems).toHaveLength(8);
   expect(variant.output).toContain('"has_solution":true');
 
-  const byId = await runSampleProblems({ ...call, ids: ["nope", "q2", "q5", "q6", "q7"] }, fetcher);
+  const byId = await runSampleProblems({ ...call, kind: "nope", ids: ["nope", "q2", "q2", "q5", "q6", "q7"] }, fetcher);
   expect(byId.output.length).toBeLessThan(policy.maxToolOutputChars);
   expect(
     (JSON.parse(byId.output) as { problems: { id: string }[] }).problems.map((p) => p.id),
@@ -97,7 +97,7 @@ test("keeps a whole variant within the output limit and gives walkthroughs by id
 });
 
 test("lists exactly the banks of the repository", async () => {
-  const root = new URL("../../../../content/prep/", import.meta.url).pathname;
+  const root = Bun.fileURLToPath(new URL("../../../../content/prep/", import.meta.url));
   const files = await Array.fromAsync(new Bun.Glob("*/*-bank.yaml").scan({ cwd: root }));
   const listed = Object.entries(BANKS).flatMap(([course, ids]) =>
     ids.map((id) => `${course}/${id}-bank.yaml`),

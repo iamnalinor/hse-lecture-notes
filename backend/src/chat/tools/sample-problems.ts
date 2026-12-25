@@ -164,7 +164,7 @@ export function parseSampleArgs(args: Record<string, unknown>): SampleArgs | { e
     kind: text("kind"),
     topic: text("topic"),
     count,
-    ids: idsOf("ids"),
+    ids: [...new Set(idsOf("ids"))],
     exclude: new Set(idsOf("exclude_ids")),
   };
 }
@@ -219,10 +219,10 @@ export function sampleFromBank(
 ): BankSample {
   const allParts = bank.ticket.flatMap((t) => ("one_of" in t ? t.one_of.flat() : [t]));
   const kinds = allParts.map((t) => ({ kind: t.kind, title: t.title }));
-  if (a.kind !== undefined && kinds.every((k) => k.kind !== a.kind)) {
+  const isById = a.ids.length > 0;
+  if (!isById && a.kind !== undefined && kinds.every((k) => k.kind !== a.kind)) {
     return { error: `Unknown problem type: ${a.kind}`, kinds };
   }
-  const isById = a.ids.length > 0;
   const known = a.ids.filter((id) => bank.questions.some((q) => q.id === id));
   const asked = new Set(known.slice(0, MAX_IDS));
   const left = a.ids.filter((id) => !asked.has(id));

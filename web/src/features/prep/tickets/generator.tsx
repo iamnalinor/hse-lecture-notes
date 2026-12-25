@@ -252,7 +252,12 @@ const LoadedGenerator = ({ bank, course, prepId }: Props & { readonly bank: Tick
       )}
       <p aria-live="polite" className="sr-only">
         {/* A new node each time: the same words twice in a row are read out twice. */}
-        <span key={shown?.parts.flatMap((part) => part.questions.map(({ id }) => id)).join(" ")}>
+        <span
+          key={[
+            shown?.serial,
+            ...(shown?.parts.flatMap((part) => part.questions.map(({ id }) => id)) ?? []),
+          ].join(" ")}
+        >
           {shown?.announcement}
         </span>
       </p>

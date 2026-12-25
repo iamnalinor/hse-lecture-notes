@@ -7,6 +7,8 @@ set -euo pipefail
 web="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 release="$(bun --print 'require(process.argv[1]).release' "$web/better-judge-provenance.json")"
 cache="${BETTER_JUDGE_CACHE:-$HOME/.cache/better-judge}"
+mkdir -p "$cache"
+cache="$(cd "$cache" && pwd)" # the build changes directories: a relative path would move with it
 source="$cache/$release"
 archive="$source.tgz"
 

@@ -264,11 +264,21 @@ def snippets_markdown(bank: Bank) -> str:
         for field in SNIPPET_FIELDS
         if isinstance(q.get(field), str)
     ]
+    # The linter comes here with a bank that failed its schema too: it reports the errors, not a traceback.
+    topics, samples = bank.get("topics"), bank.get("samples")
     titles = [
-        *((f"topic-{slug}", title) for slug, title in (bank.get("topics") or {}).items()),
-        *((f"sample-{i}", s["title"]) for i, s in enumerate(bank.get("samples") or [], 1)),
+        *((f"topic-{slug}", title) for slug, title in (topics.items() if isinstance(topics, dict) else ())),
+        *(
+            (f"sample-{i}", s.get("title"))
+            for i, s in enumerate(samples if isinstance(samples, list) else (), 1)
+            if isinstance(s, dict)
+        ),
     ]
-    parts += [f"::: {{#{ident}--title}}\n{title.strip()}\n:::\n" for ident, title in titles]
+    parts += [
+        f"::: {{#{ident}--title}}\n{title.strip()}\n:::\n"
+        for ident, title in titles
+        if isinstance(title, str)
+    ]
     return "\n".join(parts)
 
 

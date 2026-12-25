@@ -120,6 +120,7 @@ def test_build_fails_on_an_unknown_event(demo: Path):
         ("20 ноября", True),
         ("20 ноября, пересдача 20 января", True),
         ("8–20 ноября", False),
+        ("10 декабря, пересдача 20 января", False),
         ("10 декабря", False),
     ],
 )
@@ -130,7 +131,7 @@ def test_lint_compares_days_in_the_text_with_the_syllabus(demo: Path, day: str, 
     res = lint(demo)
     assert (res.returncode == 0) is ok, res.stdout
     if not ok:
-        assert f"names «{day}», the syllabus says 2026-11-09 – 2026-11-20" in res.stdout
+        assert f"names «{day.split(',', maxsplit=1)[0]}», the syllabus says 2026-11-09 – 2026-11-20" in res.stdout
 
 
 def test_preps_go_in_the_order_of_events():
