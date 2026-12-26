@@ -25,8 +25,9 @@ export function nameKey(value: string): string {
   );
 }
 
-/** Letters, or several of them joined by hyphens. */
-const isWord = (word: string): boolean => word.split("-").every((part) => /^[а-я]+$/u.test(part));
+/** Cyrillic letters, not only Russian ones («і», «ї»), or several such words joined by hyphens. */
+const isWord = (word: string): boolean =>
+  word.split("-").every((part) => /^\p{Script=Cyrillic}+$/u.test(part));
 
 /** A full name rather than a number, a heading, an empty cell or a surname with initials. */
 export function isFullName(key: string): boolean {

@@ -124,6 +124,19 @@ describe("marks of the calculators", () => {
     expect(other.result.current.semester).toBeUndefined();
   });
 
+  it("go when the page comes back from the back-forward cache to another student", async () => {
+    const site = await visit();
+    const student = renderHook(() => site.useStudent());
+    const { result } = renderHook(() => site.useKeptMarks("algebra"));
+    expect(result.current[0]).toEqual({ "1-2": { "КР-1": 7.25 } });
+    changeStudentElsewhere();
+    act(() => {
+      globalThis.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    });
+    expect(student.result.current?.name).toBe("Другой Олег");
+    expect(result.current[0]).toEqual({});
+  });
+
   it("typed before the student introduced themselves stay", async () => {
     localStorage.clear();
     const site = await visit();

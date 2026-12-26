@@ -50,6 +50,15 @@ globalThis.addEventListener("storage", ({ key }) => {
   }
 });
 
+// A page restored from the back-forward cache has slept through the changes made in other tabs.
+globalThis.addEventListener("pageshow", ({ persisted }) => {
+  if (!persisted) {
+    return;
+  }
+  reloadCalculators();
+  remember(loadStudent().student);
+});
+
 /** Whose marks this browser shows. The published page knows nobody. */
 export const useStudent = (): Student | undefined =>
   useSyncExternalStore(subscribe, read, () => undefined);
