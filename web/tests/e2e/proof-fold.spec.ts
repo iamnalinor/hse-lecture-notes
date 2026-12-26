@@ -99,9 +99,9 @@ test("folding and unfolding a proof never narrows the paragraphs after it", asyn
   );
   // The folds were seen mid-way, not as one jump from open to folded. A browser that cannot animate
   // to `auto` (Firefox) folds the proof at once.
-  const isAnimated = await page.evaluate(() =>
-    globalThis.CSS.supports("interpolate-size", "allow-keywords"),
-  );
+  const isAnimated = await page
+    .locator("html")
+    .evaluate((node) => "interpolateSize" in getComputedStyle(node));
   expect(
     samples.some((sample) => sample.proof > foldedHeight + 1 && sample.proof < openHeight - 1),
   ).toBe(isAnimated);
