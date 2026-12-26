@@ -13,9 +13,14 @@ describe("GradesMenu", () => {
     });
   });
 
+  it("is named after the section on the page of the marks", () => {
+    renderWithApp(<GradesMenu />, { route: "/grades/" });
+    expect(screen.getByRole("button", { name: "Оценки" })).toBeVisible();
+  });
+
   it("links to the marks, naming the remembered student, and to the calculator", () => {
     renderWithApp(<GradesMenu />, { route: "/grades/calculator/algebra/" });
-    fireEvent.click(screen.getByRole("button", { name: "Оценки" }));
+    fireEvent.click(screen.getByRole("button", { name: "Калькулятор" }));
     act(() => {
       saveStudent({ group: "БПИ261", name: "Примеров Афанасий Борисович" });
     });

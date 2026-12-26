@@ -35,7 +35,7 @@ export const GradesMenu = () => {
           to: paths.calculator(),
         },
       ]}
-      label={GRADES_SECTION}
+      label={isCalculator ? CALCULATOR_TITLE : GRADES_SECTION}
     />
   );
 };
