@@ -2598,7 +2598,7 @@ $b(x, y) = X^T B_{\mathfrak e} Y$, где $X$, $Y$ — столбцы коорд
 ::: {.proposition ref="prop:lec27:quadratic-unique"}
 Если $A$, $A'$ симметрические и $X^T A X = X^T A' X$ для всех $X \in \R^n$, то $A = A'$.
 
-*Идея:* для $D = A - A'$ подставляем $X = E_i$ и $X = E_i + E_j$.
+*Идея:* для $D = A - A'$ подставляем $X = E_i$ и $X = E_i + E_j$, где $E_i$ — столбец с единицей на $i$-м месте и нулями на остальных.
 :::
 
 ::: {.proposition ref="prop:lec27:polar"}

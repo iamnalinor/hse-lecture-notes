@@ -12,8 +12,6 @@ type Props = {
   readonly picked: Pick<PudIndexEntry, "id" | "title">;
 };
 
-const WIDE = "(min-width: 640px)";
-
 /**
 The course is the title of the calculator: a tap on it opens the other courses. On a laptop they drop under the
 title, on a phone they rise as a sheet from the bottom, within reach of the thumb.
@@ -23,7 +21,8 @@ export const CoursePicker = ({ courses, picked }: Props) => {
   const { data: curriculum } = useQuery({ ...curriculumQuery, throwOnError: false });
   const dialogRef = useRef<HTMLDialogElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const [place, setPlace] = useState<CSSProperties | undefined>(undefined);
+  // Read only by the menu of a wide screen: a phone turned while the list is open keeps its sheet in place.
+  const [place, setPlace] = useState<CSSProperties & Record<`--${string}`, string>>({});
   const [isOpen, setIsOpen] = useState(false);
   // Once opened the list stays: without it the dialog would collapse while it fades out.
   const [hasList, setHasList] = useState(false);
@@ -48,13 +47,12 @@ export const CoursePicker = ({ courses, picked }: Props) => {
           className="group -mx-2 inline-flex max-w-[calc(100%+1rem)] cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-title1 font-bold tracking-tight text-ink transition-colors duration-150 hover:bg-wash"
           onClick={() => {
             const box = buttonRef.current?.getBoundingClientRect();
-            setPlace(
-              box !== undefined &&
-                typeof globalThis.matchMedia === "function" &&
-                matchMedia(WIDE).matches
-                ? { left: box.left - 5, margin: 0, top: box.bottom + 6 }
-                : undefined,
-            );
+            if (box !== undefined) {
+              setPlace({
+                "--menu-left": `${String(box.left - 5)}px`,
+                "--menu-top": `${String(box.bottom + 6)}px`,
+              });
+            }
             setIsOpen(true);
             setHasList(true);
             dialogRef.current?.showModal();
@@ -71,7 +69,7 @@ export const CoursePicker = ({ courses, picked }: Props) => {
       {/* The padding is on the inner box: a click on the dialog element itself is the backdrop. */}
       <dialog
         aria-label="Курсы"
-        className="overflow-y-auto overscroll-contain border border-rule bg-card p-0 text-ink shadow-[0_12px_32px_-16px_rgba(0,0,0,0.35)] max-sm:mx-0 max-sm:mt-auto max-sm:mb-0 max-sm:max-h-[78dvh] max-sm:w-full max-sm:max-w-none max-sm:rounded-t-xl max-sm:border-x-0 max-sm:border-b-0 sm:max-h-[calc(100dvh-13rem)] sm:w-96 sm:rounded-xl"
+        className="overflow-y-auto overscroll-contain border border-rule bg-card p-0 text-ink shadow-[0_12px_32px_-16px_rgba(0,0,0,0.35)] max-sm:mx-0 max-sm:mt-auto max-sm:mb-0 max-sm:max-h-[78dvh] max-sm:w-full max-sm:max-w-none max-sm:rounded-t-xl max-sm:border-x-0 max-sm:border-b-0 sm:top-(--menu-top) sm:left-(--menu-left) sm:m-0 sm:max-h-[calc(100dvh-13rem)] sm:w-96 sm:rounded-xl"
         data-sheet="menu"
         id={dialogId}
         onClick={(event) => {

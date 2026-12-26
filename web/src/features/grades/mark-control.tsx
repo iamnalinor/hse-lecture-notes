@@ -5,7 +5,7 @@ import { formatFieldMark, formatMark } from "#web/domain/pud-grading.ts";
 import { useBrowserValue } from "#web/shared/ui/use-browser-value.ts";
 
 const TRACK =
-  "order-last col-span-full h-6 w-full rounded-full sm:order-none sm:col-span-1 cursor-pointer touch-pan-y appearance-none bg-linear-to-r from-def from-(length:--fill) to-rule to-(length:--fill) bg-size-[100%_4px] bg-center bg-no-repeat";
+  "order-last col-span-full h-6 pointer-coarse:-mt-1 pointer-coarse:-mb-2 pointer-coarse:h-11 w-full rounded-full sm:order-none sm:col-span-1 cursor-pointer touch-pan-y appearance-none bg-linear-to-r from-def from-(length:--fill) to-rule to-(length:--fill) bg-size-[100%_4px] bg-center bg-no-repeat";
 const WEBKIT_THUMB =
   "[&::-webkit-slider-thumb]:size-5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-[1.5px] [&::-webkit-slider-thumb]:border-(--thumb) [&::-webkit-slider-thumb]:bg-card [&::-webkit-slider-thumb]:transition-transform [&::-webkit-slider-thumb]:duration-150 active:[&::-webkit-slider-thumb]:scale-115";
 const MOZ_THUMB =
@@ -71,7 +71,7 @@ export const MarkControl = ({ label, mark, max, onSet }: Props) => {
       <input
         aria-label={label}
         autoComplete="off"
-        className="h-8 w-full rounded-md border border-rule bg-card text-center text-body font-semibold text-ink tabular-nums transition-colors duration-200 placeholder:text-faint hover:border-muted/60"
+        className="h-8 w-full rounded-md border border-rule bg-card text-center text-body font-semibold text-ink tabular-nums transition-colors duration-200 placeholder:text-faint hover:border-muted/60 pointer-coarse:h-11"
         inputMode="decimal"
         onBlur={() => {
           setDraft(undefined);

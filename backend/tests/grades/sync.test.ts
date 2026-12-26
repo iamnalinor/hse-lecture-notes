@@ -304,7 +304,7 @@ test("marks of full namesakes are given to neither of them", async () => {
 
 test("of two sheets of a course the one read last wins, with a group or without", async () => {
   const { ask, shim, sync } = fixture(["261", "262"]);
-  await sync(0, () => csv("Примеров Афанасий,9,,"));
+  await sync(0, (url) => csv(`Примеров Афанасий,${url.endsWith("261") ? "9" : "5"},,`));
   shim.sqlite.run("UPDATE grade_marks SET student_group = '' WHERE source_id = 'intro-se-262'");
   const readAt = async (grouped: number, ungrouped: number) => {
     const set = "UPDATE grade_sources SET succeeded_at = ? WHERE id = ?";
@@ -312,8 +312,12 @@ test("of two sheets of a course the one read last wins, with a group or without"
     shim.sqlite.run(set, [ungrouped, "intro-se-262"]);
     return (await ask("Примеров Афанасий", "261")).body;
   };
-  expect(await readAt(2, 1)).toHaveProperty("courses.0.updatedAt", 2);
-  expect(await readAt(1, 2)).toHaveProperty("courses.0.updatedAt", 2);
+  const grouped = await readAt(2, 1);
+  expect(grouped).toHaveProperty("courses.0.updatedAt", 2);
+  expect(grouped).toHaveProperty("courses.0.elements.0.high", 9);
+  const ungrouped = await readAt(1, 2);
+  expect(ungrouped).toHaveProperty("courses.0.updatedAt", 2);
+  expect(ungrouped).toHaveProperty("courses.0.elements.0.high", 5);
 });
 
 const discreteSheets = (url: string) =>

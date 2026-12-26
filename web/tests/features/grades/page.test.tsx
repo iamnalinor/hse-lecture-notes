@@ -205,6 +205,7 @@ describe("grades page", () => {
       expect(button).toHaveAttribute("aria-disabled", "true");
     });
     expect(button).toHaveAttribute("aria-busy", "true");
+    fireEvent.click(button);
     expect(screen.getByRole("textbox", { name: "Фамилия, имя и отчество" })).toBeVisible();
     expect(screen.queryByText(/Загружаем/u)).toBeNull();
     expect(localStorage.getItem("hse_grades_student")).toBeNull();

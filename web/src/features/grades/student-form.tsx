@@ -148,6 +148,8 @@ export const StudentForm = ({ error, isFocused, onSubmit, student }: Props) => {
           onChange={(event) => {
             setName(event.target.value);
           }}
+          // Spaces alone are not a name.
+          pattern=".*\S.*"
           placeholder="Иванов Иван Иванович"
           readOnly={isPending}
           ref={nameRef}

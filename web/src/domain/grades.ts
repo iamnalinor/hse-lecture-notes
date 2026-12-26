@@ -100,15 +100,14 @@ export const gradeText = (mark: number): string => {
   });
 };
 
-/** «7,5», «5,25–7,0» for bounds; `undefined` while there is no mark. */
+/** «7,5», «5,25–7,0» for bounds that look different; `undefined` while there is no mark. */
 export const markText = (
   { high, low }: Pick<GradedElement, "high" | "low">,
   format: (mark: number) => string,
 ): string | undefined => {
-  if (low === undefined || high === undefined) {
-    return undefined;
-  }
-  return low === high ? format(low) : `${format(low)}–${format(high)}`;
+  return low === undefined || high === undefined
+    ? undefined
+    : [...new Set([format(low), format(high)])].join("–");
 };
 
 /** Points of a grade; the ends differ while a mark in them is a range. */
