@@ -206,3 +206,14 @@ export const reloadCalculators = (): void => {
   state.isAhead = false;
   emit();
 };
+
+/**
+The page is back from the back-forward cache, where it heard nothing of other tabs. What only this page knows stays: the
+student the storage refused, unless another tab has remembered one, and the marks it had no room for.
+*/
+export const isChangedElsewhere = (): boolean => {
+  const { owner, student } = loadStudent();
+  return state.owner === undefined
+    ? student !== undefined
+    : owner !== state.owner || !state.isAhead;
+};
