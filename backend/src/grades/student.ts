@@ -28,10 +28,15 @@ export function nameKey(value: string): string {
 /** Letters, or several of them joined by hyphens. */
 const isWord = (word: string): boolean => word.split("-").every((part) => /^[а-я]+$/u.test(part));
 
-/** A full name rather than a number, a heading or an empty cell. */
+/** A full name rather than a number, a heading, an empty cell or a surname with initials. */
 export function isFullName(key: string): boolean {
   const words = key.split(" ");
-  return words.length >= 2 && words.length <= 5 && words.every((word) => isWord(word));
+  return (
+    words.length >= 2 &&
+    words.length <= 5 &&
+    words.every((word) => isWord(word)) &&
+    words[1]?.length !== 1
+  );
 }
 
 /** The surname and the given name: all that the forms ask for. */

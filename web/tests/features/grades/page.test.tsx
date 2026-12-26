@@ -455,6 +455,30 @@ describe("grades page", () => {
     expect(screen.queryByRole("button", { name: "Повторить" })).toBeNull();
   });
 
+  it("offers a new version of the site on the first sign-in too", async () => {
+    respond(200, { courses: [{ id: "algebra" }], group: "БПИ261" });
+    renderGrades();
+    submit("Примеров Афанасий", "БПИ261");
+    expect(await screen.findByRole("button", { name: "Обновить" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Показать оценки" })).toBeNull();
+    expect(localStorage.getItem("hse_grades_student")).toBeNull();
+  });
+
+  it("asks for the marks anew after another tab has signed out", async () => {
+    saveStudent({ group: "БПИ261", name: "Примеров Афанасий" });
+    respond(200, ANSWER);
+    renderGrades();
+    await updated();
+    act(() => {
+      localStorage.clear();
+      globalThis.dispatchEvent(new StorageEvent("storage", { key: "hse_grades_student" }));
+    });
+    respond(404, { code: "student_not_found", message: "Не нашли такого студента в этой группе." });
+    submit("Примеров Афанасий", "БПИ261");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Не нашли такого студента");
+    expect(answers).toHaveBeenCalledTimes(2);
+  });
+
   it("shows the marks of the last visit at once, with the oldest update, while new ones load", async () => {
     saveStudent({ group: "БПИ261", name: "Примеров Афанасий" });
     const [algebra, aiya] = ANSWER.courses;

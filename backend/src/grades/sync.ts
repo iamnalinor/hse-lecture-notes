@@ -13,7 +13,7 @@ import { readSheet, SheetLayoutError } from "./sheet";
 import { isWorkKind, readWorks } from "./works";
 
 /** Raise it when the way sheets are read changes: every source is then read again at its next check. */
-const READER_VERSION = 13;
+const READER_VERSION = 14;
 /** An hour between checks of a source, less the jitter of the five-minute cron. */
 const INTERVAL_MS = 57 * 60_000;
 /**
@@ -36,8 +36,8 @@ type Source = {
 type Content = { readonly text: string; readonly read: () => StudentMarks[] };
 
 // When a problem was solved for the first time. One already solved at its first event has no known moment, even when it
-// was disqualified and accepted again later.
-const solvedSql = `SELECT group_id, contest_id, student_name, problem_id, min(retrieved_at) AS retrieved_at
+// was disqualified and accepted again later. `previous_at` is of the row with the least time, as SQLite promises for `min`.
+const solvedSql = `SELECT group_id, contest_id, student_name, problem_id, min(retrieved_at) AS retrieved_at, previous_at
   FROM (SELECT *, first_value(old_status) OVER (
       PARTITION BY group_id, contest_id, student_name, problem_id ORDER BY retrieved_at, id
     ) AS initial_status FROM aiya_homework_status_events)

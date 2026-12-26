@@ -5,7 +5,14 @@ import type { StoredPart } from "../../src/grades/work-parts";
 import { BONUS } from "../../src/grades/algebra-homework";
 import { parseCsv } from "../../src/grades/csv";
 import { SheetLayoutError } from "../../src/grades/sheet";
-import { NOBODY, readWorks, withWorks, WORK_SHEETS, type WorkKind } from "../../src/grades/works";
+import {
+  hasEverySheet,
+  NOBODY,
+  readWorks,
+  withWorks,
+  WORK_SHEETS,
+  type WorkKind,
+} from "../../src/grades/works";
 
 const TOTAL = { high: 8, low: 8 };
 const DISCRETE = Object.keys(WORK_SHEETS).filter((kind) => kind.startsWith("discrete"));
@@ -24,7 +31,7 @@ test("discrete: plain problems of all the works make 8 points of the element, th
   const of = (student: number) => read.flatMap((students) => students[student] ?? []);
   const mark = withWorks("discrete", TOTAL, of(0).toReversed());
   expect(mark).toMatchObject(TOTAL);
-  expect(mark?.parts?.map(({ name }) => name)).toEqual([
+  expect(mark.parts?.map(({ name }) => name)).toEqual([
     "ДЗ-1А",
     "ДЗ-1Б",
     "ДЗ-1В",
@@ -32,20 +39,22 @@ test("discrete: plain problems of all the works make 8 points of the element, th
     "ДЗ-2Б",
     "ДЗ-2В",
   ]);
-  const [work] = mark?.parts ?? [];
+  const [work] = mark.parts ?? [];
   expect(work).toMatchObject({ high: 2.5, low: 2.5, max: 3 });
   // 12 plain problems and 6 hard ones in all.
   expect(work?.worth).toBeCloseTo((8 * 2) / 12 + 2 / 6);
   expect(work?.earned?.low).toBeCloseTo((8 * 1.5) / 12 + 2 / 6);
   // Nothing in the row but the sums of formulas: not a zero.
-  expect(withWorks("discrete", TOTAL, of(1))?.parts?.[0]).not.toHaveProperty("low");
+  expect(withWorks("discrete", TOTAL, of(1)).parts?.[0]).not.toHaveProperty("low");
 });
 
-test("discrete: without one of the sheets the weights are unknown, so there are no works", () => {
-  const parts = DISCRETE.slice(1).flatMap(
-    (kind) => partsOf(HOMEWORK, { element: "ДЗ", kind })[0] ?? [],
-  );
-  expect(withWorks("discrete", TOTAL, parts)).toEqual(TOTAL);
+test("without one of the sheets of a course the weights are unknown", () => {
+  const kinds = Object.keys(WORK_SHEETS);
+  const withoutOne = new Set(DISCRETE.slice(1));
+  expect(hasEverySheet("discrete", new Set(DISCRETE))).toBe(true);
+  expect(hasEverySheet("discrete", withoutOne)).toBe(false);
+  expect(hasEverySheet("algebra", new Set(kinds))).toBe(true);
+  expect(hasEverySheet("algebra", new Set(DISCRETE))).toBe(false);
 });
 
 const seminars = (numbers: readonly number[], rows: string) =>
@@ -75,7 +84,7 @@ test("algebra: a homework weighs by the best result of the group, late problems 
     ],
   });
   // A bonus does not lift a module over 10.
-  expect(withWorks("algebra", same(5), seminarsOf(FIRST, 1, 1))?.parts?.at(-1)).toEqual({
+  expect(withWorks("algebra", same(5), seminarsOf(FIRST, 1, 1)).parts?.at(-1)).toEqual({
     earned: same(0),
     ...same(0),
     name: BONUS,
@@ -117,7 +126,7 @@ test("algebra: homework sent but not checked is a range, late problems count 0.7
     high: 6,
     low: 5,
   });
-  expect(mark?.parts?.map(({ name }) => name)).toEqual(["ДЗ-1", "ДЗ-2", "ДЗ-9", "ДЗ-11", BONUS]);
+  expect(mark.parts?.map(({ name }) => name)).toEqual(["ДЗ-1", "ДЗ-2", "ДЗ-9", "ДЗ-11", BONUS]);
 });
 
 const sentTwice = (first: string, second: string, solved = ["Решено,Решено,", "Решено,Решено,"]) =>
@@ -127,12 +136,69 @@ const sentTwice = (first: string, second: string, solved = ["Решено,Реш
     "примеров афанасий",
   );
 
+test("algebra: the fifteenth homework is not counted this semester", () => {
+  const rows = "Примеров Афанасий,,5,,,5,,0";
+  expect(seminarsOf(seminars([14, 15], rows), 2).map(({ name }) => name)).toEqual(["ДЗ-14", BONUS]);
+});
+
+test("algebra: a module gives half of the element at most, the points of the other are not lifted", () => {
+  // 13 points of 10: late problems over the best result of the others.
+  const first = seminars([1], "Примеров Афанасий,,10,5,0\nТестова Вера,,10,,0");
+  const second = seminars([9], "Примеров Афанасий,,5,,0\nТестова Вера,,10,,0");
+  const missed = sentTo(form("24.11.2026 10:00:00,Тестова Вера,Решено,,,1,10,"), NOBODY);
+  const parts = [...seminarsOf(first, 1), ...seminarsOf(second, 2), ...missed];
+  // 5 + 5 × 5 / 20, not 6.75 + 1.25.
+  expect(withWorks("algebra", undefined, parts)).toMatchObject(same(6));
+});
+
+test("algebra: the bonus of a range has its ends in order", () => {
+  const first = seminars([1], "Примеров Афанасий,,10,,0\nТестова Вера,,10,,0");
+  const second = seminars([9], "Примеров Афанасий,,10,,2\nТестова Вера,,10,,0");
+  const sent = sentTo(
+    form("24.11.2026 10:00:00,Примеров Афанасий,Решено,,,1,0,"),
+    "примеров афанасий",
+  );
+  const parts = [...seminarsOf(first, 1), ...seminarsOf(second, 2), ...sent];
+  expect(withWorks("algebra", undefined, parts).parts?.at(-1)).toMatchObject({
+    // Two problems of twelve are still to be checked: the less they give, the more room for the bonus.
+    high: expect.closeTo(5 - 50 / 12) as number,
+    low: expect.closeTo(5 - 55 / 12) as number,
+  });
+});
+
+test("algebra: the best result is of all the answers of a student sent on time", () => {
+  const csv = form(`20.11.2026 10:00:00,Примеров Афанасий,Решено,,,1,1,
+21.11.2026 10:00:00,Примеров Афанасий,,Решено,,1,1,
+21.11.2026 10:00:00,Тестова Вера,Решено,,,1,1,`);
+  expect(sentTo(csv, "тестова вера")).toMatchObject([{ ...same(1), max: 2 }]);
+});
+
+test("algebra: a problem sent again late keeps the point it had on time", () => {
+  const csv = form(`20.11.2026 10:00:00,Примеров Афанасий,Решено,,,1,1,
+26.11.2026 10:00:00,Примеров Афанасий,Решено,Решено,,2,2,`);
+  expect(sentTo(csv, "примеров афанасий")).toMatchObject([same(1.7)]);
+});
+
+test("algebra: an answer without a readable time is an error, not an answer on time", () => {
+  expect(() => sentTo(form("вчера,Примеров Афанасий,Решено,,,1,1,"), NOBODY)).toThrow("time");
+});
+
 test("algebra: homework in pieces adds up, sent again as a whole it does not", () => {
   expect(sentTwice("1", '"0,5"', ["Решено,,", ",Решено,"])).toMatchObject([same(1.5)]);
   expect(sentTwice('"0,5"', "1", ["Решено,,", "Решено,,"])).toMatchObject([same(1)]);
   // The extra problem is a bonus, and counts once too.
   expect(sentTwice('"1,5"', "1", ["Решено,,Решено", ",Решено,"])).toMatchObject([same(2.5)]);
-  expect(sentTwice('"1,5"', "2", ["Решено,,Решено", ",Решено,Решено"])).toMatchObject([same(2.5)]);
+  // Which of the problems of the first answer has the half is not written.
+  expect(sentTwice('"1,5"', "2", ["Решено,,Решено", ",Решено,Решено"])).toMatchObject([
+    {
+      cases: [
+        { mark: 3, when: "Если зачли разные задачи" },
+        { mark: 2.5, when: "Если зачли одни и те же" },
+      ],
+      high: 3,
+      low: 2.5,
+    },
+  ]);
   expect(sentTwice('"1,5"', "2")).toMatchObject([same(2)]);
 });
 

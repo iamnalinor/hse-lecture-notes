@@ -25,8 +25,9 @@ export const formatMark = (mark: number): string => cut(mark, 1);
 /** A sum that is still to be rounded to a grade, and the points it is made of: `6.499` → `6,49`, `6.5` → `6,50`. */
 export const formatTotal = (sum: number): string => cut(sum, 2);
 
-/** The mark in its field: `8` → `8,0`, and hundredths are shown when there are any, `8.25` → `8,25`. */
-export const formatFieldMark = (mark: number): string => cut(mark, 2).replace(/0$/u, "");
+/** The mark in its field: `0` → `0`, `8` → `8,0`, and hundredths are shown when there are any, `8.25` → `8,25`. */
+export const formatFieldMark = (mark: number): string =>
+  mark === 0 ? "0" : cut(mark, 2).replace(/0$/u, "");
 
 const EXAM = "Экзамен";
 /** «1 семестр»: a semester is two modules. */

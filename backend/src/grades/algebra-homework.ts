@@ -6,6 +6,8 @@ const MODULES = 2;
 const TOP = 10;
 /** The teacher takes this share of the problems handed in late. */
 const LATE = 0.7;
+/** The formula of the first semester counts the homework up to this one. */
+const LAST_HOMEWORK = 14;
 export const BONUS = "Бонусы";
 
 /** A module in the teacher's sheet: for every homework the solved problems, on time and late, and the bonuses. */
@@ -16,7 +18,7 @@ export function readSeminars(
 ): (entry: Entry) => readonly StoredPart[] {
   const works = headings
     .map((heading, at) => ({ at, number: /^ДЗ ?-?(\d+)$/iu.exec(heading)?.[1] }))
-    .filter(({ number }) => number !== undefined)
+    .filter(({ number }) => number !== undefined && Number(number) <= LAST_HOMEWORK)
     .map(({ at, number }) => {
       // The lowest row of headings: the columns of a homework stand under its merged name.
       const own = (rows[0] ?? []).slice(at, at + 3);
@@ -61,7 +63,12 @@ const pad = (digits: string): string => digits.padStart(2, "0");
 function readTime(cell = ""): number {
   const [, day = "", month = "", year = "", hour = "", rest = ""] =
     /^(\d{1,2})\.(\d{1,2})\.(\d{4}) (\d{1,2}):(\d\d:\d\d)$/u.exec(cell) ?? [];
-  return Date.parse(`${year}-${pad(month)}-${pad(day)}T${pad(hour)}:${rest}+03:00`);
+  const time = Date.parse(`${year}-${pad(month)}-${pad(day)}T${pad(hour)}:${rest}+03:00`);
+  if (Number.isNaN(time)) {
+    // Nobody can tell whether such an answer is late.
+    throw new SheetLayoutError("time of an answer");
+  }
+  return time;
 }
 
 type Sent = {
@@ -72,41 +79,78 @@ type Sent = {
   readonly mark: null | number;
 };
 
-/** Everything the student says is solved is accepted, or nothing is. */
-function uncheckedPoints(sent: readonly Sent[]): Range {
+const rateOf = ({ isLate }: Sent): number => (isLate ? LATE : 1);
+
+/** A point for every problem: one sent again counts once, at its best rate. */
+function pointsForAll(
+  answers: readonly { readonly rate: number; readonly tasks: readonly number[] }[],
+) {
   const rates = new Map<number, number>();
-  for (const { claimed, isLate } of sent) {
-    for (const task of claimed) {
-      rates.set(task, Math.max(rates.get(task) ?? 0, isLate ? LATE : 1));
+  for (const { rate, tasks } of answers) {
+    for (const task of tasks) {
+      rates.set(task, Math.max(rates.get(task) ?? 0, rate));
     }
   }
-  return { high: sum(rates.values().toArray()), low: 0 };
+  return sum(rates.values().toArray());
 }
 
-/** A homework may be sent in pieces, or sent again: a problem in several answers counts once. */
-function checkedPoints(sent: readonly Sent[]): number {
-  const points = sent.map(({ isLate, mark }) => (mark ?? 0) * (isLate ? LATE : 1));
-  const claims = sent.flatMap(({ claimed, extra }) => [...claimed, ...extra]);
-  const repeated = claims.length - new Set(claims).size;
-  return Math.max(...points, sum(points) - repeated);
+const claimedIn = (sent: readonly Sent[]) =>
+  sent.map((answer) => ({ rate: rateOf(answer), tasks: answer.claimed }));
+const solvedIn = (sent: readonly Sent[]) =>
+  sent.map((answer) => ({
+    rate: rateOf(answer),
+    tasks: [...answer.claimed, ...answer.extra],
+  }));
+
+/** The least the answers give together when the first of them counts in full. */
+function leastPoints([first, ...others]: readonly Sent[]): number {
+  if (first === undefined) {
+    return 0;
+  }
+  const seen = new Set([...first.claimed, ...first.extra]);
+  let points = (first.mark ?? 0) * rateOf(first);
+  for (const answer of others) {
+    const tasks = [...answer.claimed, ...answer.extra];
+    // The points may be for the problems sent before; only what is over them is surely new.
+    const repeated = tasks.filter((task) => seen.has(task)).length;
+    points += Math.max(0, (answer.mark ?? 0) - repeated) * rateOf(answer);
+    for (const task of tasks) {
+      seen.add(task);
+    }
+  }
+  return points;
+}
+
+/**
+A homework may be sent in pieces, or sent again. The teacher writes only the points of an answer, not which problems
+they are for: when the answers repeat a problem and not everything is accepted, the sum is known up to a range.
+*/
+function checkedPoints(sent: readonly Sent[]): Range {
+  const orders = sent.map((first) => [first, ...sent.filter((answer) => answer !== first)]);
+  const low = Math.max(0, ...orders.map((order) => leastPoints(order)));
+  const all = sum(sent.map((answer) => (answer.mark ?? 0) * rateOf(answer)));
+  const most = pointsForAll(solvedIn(sent));
+  return { high: Math.max(low, Math.min(all, most)), low };
 }
 
 /** The points already given, and with them everything that still waits for the teacher. */
 function pointsOf(sent: readonly Sent[]): Range {
   const checked = sent.filter(({ mark }) => mark !== null);
-  if (checked.length === 0) {
-    return uncheckedPoints(sent);
-  }
-  const low = checkedPoints(checked);
-  const waiting = uncheckedPoints(sent.filter(({ mark }) => mark === null)).high;
-  // A problem sent again counts once.
-  return { high: Math.max(low, Math.min(low + waiting, uncheckedPoints(sent).high)), low };
+  const waiting = sent.filter(({ mark }) => mark === null);
+  const { high, low } = checkedPoints(checked);
+  // Extra problems are a bonus: they are not promised before they are checked.
+  const claimed = claimedIn(waiting);
+  const most = pointsForAll([...claimed, ...solvedIn(checked)]);
+  const all = high + pointsForAll(claimed);
+  return { high: Math.max(high, Math.min(all, most)), low };
 }
 
 /** The best result handed in on time; all the problems while some of those are still being checked. */
-function bestOf(all: readonly Sent[], tasks: number): number {
-  const marks = all.filter(({ isLate }) => !isLate).map(({ mark }) => mark);
-  return marks.includes(null) ? tasks : Math.max(0, ...marks.map((mark) => mark ?? 0));
+function bestOf(students: readonly (readonly Sent[])[], tasks: number): number {
+  const onTime = students.map((sent) => sent.filter(({ isLate }) => !isLate));
+  const best = Math.max(0, ...onTime.map((sent) => pointsOf(sent).high));
+  const isWaiting = onTime.some((sent) => sent.some(({ mark }) => mark === null));
+  return isWaiting ? Math.max(tasks, best) : best;
 }
 
 const UNCHECKED = {
@@ -136,7 +180,13 @@ function answerReader(headings: readonly string[], due: string) {
   return { read, tasks: problems.filter((at) => !isExtra(at)).length };
 }
 
-function casesOf({ high, low }: Range): MarkCase[] {
+function casesOf(sent: readonly Sent[], { high, low }: Range): MarkCase[] {
+  if (sent.every(({ mark }) => mark !== null)) {
+    return [
+      { mark: high, when: "Если зачли разные задачи" },
+      { mark: low, when: "Если зачли одни и те же" },
+    ];
+  }
   return [
     { mark: high, when: UNCHECKED.all },
     { mark: low, when: low > 0 ? UNCHECKED.noMore : UNCHECKED.none },
@@ -157,7 +207,7 @@ export function readSubmissions(
   for (const entry of entries) {
     byName.set(entry.name, [...(byName.get(entry.name) ?? []), read(entry)]);
   }
-  const best = bestOf(byName.values().toArray().flat(), tasks);
+  const best = bestOf(byName.values().toArray(), tasks);
   if (best === 0) {
     // Nobody handed it in on time: the teacher's sheet does not count such homework.
     return () => [];
@@ -169,7 +219,7 @@ export function readSubmissions(
     }
     const points = pointsOf(sent);
     const work = { best, isNew: true, module, points } as const;
-    const cases = points.low < points.high && { cases: casesOf(points) };
+    const cases = points.low < points.high && { cases: casesOf(sent, points) };
     return [{ max: best, name, work, ...points, ...cases }];
   };
 }
@@ -186,7 +236,12 @@ const addRanges = (all: readonly Range[]): Range => ({
   low: sum(all.map(({ low }) => low)),
 });
 
-type Weighed = { readonly parts: readonly PartMark[]; readonly bonus: Range };
+type Weighed = {
+  readonly bonus: Range;
+  readonly parts: readonly PartMark[];
+  /** Points of the module for the element. */
+  readonly total: Range;
+};
 
 /** 10 × solved / the sum of the best results of the group, plus bonuses, 10 at most. */
 function weighModule(stored: readonly StoredPart[]): Weighed {
@@ -199,8 +254,15 @@ function weighModule(stored: readonly StoredPart[]): Weighed {
   }));
   const earned = addRanges(parts.flatMap((part) => part.earned ?? []));
   const added = (stored.find(({ name }) => name === BONUS)?.work?.points.low ?? 0) / MODULES;
-  const cut = (points: number): number => Math.min(added, Math.max(0, TOP / MODULES - points));
-  return { bonus: { high: cut(earned.high), low: cut(earned.low) }, parts };
+  const top = TOP / MODULES;
+  const cut = (points: number): number => Math.min(added, Math.max(0, top - points));
+  // With more points for the homework there may be less room for the bonus.
+  const bonus = [cut(earned.high), cut(earned.low)];
+  return {
+    bonus: { high: Math.max(...bonus), low: Math.min(...bonus) },
+    parts,
+    total: { high: Math.min(top, earned.high + added), low: Math.min(top, earned.low + added) },
+  };
 }
 
 /** As the teacher rounds the mean of the modules, without the noise of binary fractions. */
@@ -235,7 +297,7 @@ export function weighAlgebraHomework(
   );
   const bonus = addRanges(modules.map((item) => item.bonus));
   const parts = modules.flatMap((item) => item.parts);
-  const whole = addRanges([bonus, ...parts.flatMap(({ earned }) => earned ?? [])]);
+  const whole = addRanges(modules.map(({ total }) => total));
   const hasNew = works.some(({ work }) => work?.isNew === true);
   const range = { high: rounded(whole.high), low: rounded(whole.low) };
   return {

@@ -96,7 +96,7 @@ describe("grade calculator page", () => {
     renderCalculator();
     expect(slider("ДЗ")).toHaveAttribute("aria-valuetext", "нет оценки");
     fireEvent.click(slider("ДЗ"));
-    expect(slider("ДЗ")).toHaveAttribute("aria-valuetext", "0,0");
+    expect(slider("ДЗ")).toHaveAttribute("aria-valuetext", "0");
     expect(result()).toBe(failed("Итог0,00"));
     fireEvent.change(screen.getByRole("textbox", { name: "ДЗ" }), { target: { value: "" } });
     expect(result()).toBe("Итог0,00");

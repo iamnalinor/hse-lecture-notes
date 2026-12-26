@@ -42,8 +42,14 @@ const createState = () => {
   const { owner } = loadStudent();
   return { courses: load(owner), owner };
 };
-/** The owner is `undefined` when the storage refused the student: then nothing outlives the page. */
-const state: { courses: Courses; owner: string | undefined } = createState();
+type State = {
+  courses: Courses;
+  /** The storage has no room for the last change: what it holds is older than `courses`. */
+  isAhead: boolean;
+  /** `undefined` when the storage refused the student: then nothing outlives the page. */
+  owner: string | undefined;
+};
+const state: State = { ...createState(), isAhead: false };
 
 /** Another tab may have changed the student a moment ago: its record is not ours to overwrite. */
 const isOwnerKnown = (): boolean =>
@@ -58,8 +64,10 @@ const save = (): void => {
       CALCULATORS_KEY,
       JSON.stringify({ courses: state.courses, owner: state.owner }),
     );
+    state.isAhead = false;
   } catch {
     // The pages of this visit still have the values in memory.
+    state.isAhead = true;
   }
 };
 
@@ -67,7 +75,8 @@ const courseOf = (id: string): Course => state.courses[id] ?? NO_COURSE;
 
 const change = (id: string, update: (kept: Course) => Partial<Course>): void => {
   // A tab kept by the browser for «Назад» hears nothing of the marks set elsewhere: the change is made to what is stored now.
-  const courses = { ...state.courses, ...(isOwnerKnown() && load(state.owner)) };
+  const isStored = isOwnerKnown() && !state.isAhead;
+  const courses = { ...state.courses, ...(isStored && load(state.owner)) };
   const kept = courses[id] ?? NO_COURSE;
   state.courses = { ...courses, [id]: { ...kept, ...update(kept) } };
   save();
@@ -170,6 +179,7 @@ export const fillCalculator = (
 export const forgetCalculators = (owner: string | undefined): void => {
   state.owner = owner;
   state.courses = {};
+  state.isAhead = false;
   forgetSemesters();
   try {
     localStorage.removeItem(CALCULATORS_KEY);
@@ -193,5 +203,6 @@ export const reloadCalculators = (): void => {
   }
   state.owner = owner;
   state.courses = load(owner);
+  state.isAhead = false;
   emit();
 };

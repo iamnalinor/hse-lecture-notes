@@ -29,8 +29,16 @@ export type SolvedEvent = {
   readonly contest_id: number;
   readonly student_name: string;
   readonly problem_id: number;
+  /** When the page that had it solved was made. */
   readonly retrieved_at: number;
+  /** When the page before that one was made; 0 without such a page, `null` when it was not recorded. */
+  readonly previous_at: null | number;
 };
+
+/** A problem was solved after the first moment and not later than the second. */
+type Interval = { readonly after: number; readonly by: number };
+/** Solved in the first page there is. */
+const UNKNOWN: Interval = { after: 0, by: OBSERVED_SINCE };
 
 /** Share of a point for a solution by its delay, and how the site calls it. */
 const ON_TIME = 1;
@@ -75,13 +83,24 @@ function sharedKeys(contests: Group["contests"]): ReadonlySet<string> {
   );
 }
 
-function solvedTimes(events: readonly SolvedEvent[]): ReadonlyMap<string, number> {
-  return new Map(
-    events.map((event) => [
-      taskKey(event.group_id, event.contest_id, initialsKey(event.student_name), event.problem_id),
-      event.retrieved_at,
-    ]),
-  );
+function solvedTimes(events: readonly SolvedEvent[]): ReadonlyMap<string, Interval> {
+  const times = new Map<string, Interval>();
+  for (const event of events) {
+    const key = taskKey(
+      event.group_id,
+      event.contest_id,
+      initialsKey(event.student_name),
+      event.problem_id,
+    );
+    const by = event.retrieved_at;
+    // Some polls fail: the page before may be much older than the usual delay.
+    const after = Math.min(event.previous_at ?? by, by - DELAY);
+    // The name may have changed its spelling since: the first sight of the solution counts.
+    if (by < (times.get(key)?.by ?? Infinity)) {
+      times.set(key, { after, by });
+    }
+  }
+  return times;
 }
 
 /** By `DELAYS`: what the problems give if those handed in at an unknown moment had this delay. */
@@ -112,14 +131,14 @@ function rangeOf(points: Points): MarkRange {
 function contestPoints(
   problems: Problems,
   due: null | number,
-  seenAt: (problem: string) => number | undefined,
+  solvedIn: (problem: string) => Interval,
 ): Points {
   const solved = Object.entries(problems).filter(([, status]) => SOLVED.has(status));
   return addUp(
     solved.map(([problem]) => {
-      const seen = seenAt(problem);
-      const low = due === null ? LATER : pointsAt(seen ?? OBSERVED_SINCE, due);
-      const high = due === null || seen === undefined ? ON_TIME : pointsAt(seen - DELAY, due);
+      const { after, by } = solvedIn(problem);
+      const low = due === null ? LATER : pointsAt(by, due);
+      const high = due === null ? ON_TIME : pointsAt(after, due);
       return DELAYS.map(({ rate }) => Math.min(high, Math.max(low, rate)));
     }),
   );
@@ -129,7 +148,7 @@ function studentHomework(
   contests: Group["contests"],
   student: {
     readonly name: string;
-    readonly seenAt: (contest: string, problem: string) => number | undefined;
+    readonly solvedIn: (contest: string, problem: string) => Interval;
   },
 ): ElementMark {
   const all: Points[] = [];
@@ -139,7 +158,7 @@ function studentHomework(
     if (problems === undefined) {
       return { name };
     }
-    const points = contestPoints(problems, due, (problem) => student.seenAt(id, problem));
+    const points = contestPoints(problems, due, (problem) => student.solvedIn(id, problem));
     all.push(points);
     return { name, max: PROBLEMS, ...rangeOf(points) };
   });
@@ -200,7 +219,8 @@ export function readHomework(
         : {
             ДЗ: studentHomework(contests, {
               name,
-              seenAt: (contest, problem) => times.get(taskKey(group, contest, name, problem)),
+              solvedIn: (contest, problem) =>
+                times.get(taskKey(group, contest, name, problem)) ?? UNKNOWN,
             }),
             "Защита ДЗ": guessDefense(contests, name),
           },

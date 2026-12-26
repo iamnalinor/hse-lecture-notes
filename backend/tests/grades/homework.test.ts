@@ -21,6 +21,7 @@ function homework(contests: Record<string, Problems>, events: Partial<SolvedEven
     events.map((event) => ({
       contest_id: 2402,
       group_id: 261,
+      previous_at: null,
       problem_id: 1,
       retrieved_at: 0,
       student_name: NAME,
@@ -67,8 +68,9 @@ test("solved before the first snapshot: on time when the due date was ahead, oth
   expect(mark?.cases?.map((item) => item.mark)).toEqual([40 / 42, 32.5 / 42, 30 / 42]);
 });
 
-const points = (time: string) => {
-  const part = homework({ 2402: { 1: "AC" } }, [{ retrieved_at: at(time) }])?.ДЗ?.parts?.[1];
+const points = (time: string, previous: null | number = null) => {
+  const event = { previous_at: previous, retrieved_at: at(time) };
+  const part = homework({ 2402: { 1: "AC" } }, [event])?.ДЗ?.parts?.[1];
   return part?.low === undefined ? null : [part.low, part.high];
 };
 
@@ -79,6 +81,13 @@ test("a seen solution is worth 1, 0.75 or 0.5 by its time, a range within the po
   expect(points("2026-12-27T10:00:00")).toEqual([0.5, 0.5]);
 });
 
+test("after failed polls a solution could have been sent since the last page there was", () => {
+  expect(points("2026-12-20T10:00:00", at("2026-12-20T09:55:00"))).toEqual([0.75, 0.75]);
+  expect(points("2026-12-20T10:00:00", at("2026-12-19T09:00:00"))).toEqual([0.75, 1]);
+  // The student was in no page before.
+  expect(points("2026-12-27T10:00:00", 0)).toEqual([0.5, 1]);
+});
+
 test("a dash or a dot for a missing patronymic is dropped, and the times are still found", () => {
   for (const name of ["примеров ё. -.", "примеров ё. .", "примеров ё."]) {
     const contests = { 2402: { [name]: { 1: "AC" as const } } };
@@ -86,6 +95,7 @@ test("a dash or a dot for a missing patronymic is dropped, and the times are sti
       {
         contest_id: 2402,
         group_id: 261,
+        previous_at: null,
         problem_id: 1,
         retrieved_at: at("2026-12-27T10:00:00"),
         student_name: name,

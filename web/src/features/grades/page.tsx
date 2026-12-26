@@ -2,7 +2,7 @@ import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-q
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { isChatConfigured } from "#web/api/chat/http.ts";
-import { GradesError, gradesQuery } from "#web/api/grades.ts";
+import { GradesError, gradesOfOthers, gradesQuery, OutdatedSiteError } from "#web/api/grades.ts";
 import {
   type Grades,
   GRADES_TITLE,
@@ -182,18 +182,38 @@ const SignIn = ({ error, isFocused = false, student: initial }: SignInProps) => 
   const remembered = useStudent();
   // Signing out while the marks are on their way must not end with the student remembered again.
   const mountedRef = useRef(false);
+  const [outdated, setOutdated] = useState<OutdatedSiteError>();
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
     };
   }, []);
+  if (outdated !== undefined) {
+    // Nothing typed in the form would help.
+    return (
+      <Failure
+        error={outdated}
+        hasMarks={false}
+        onRetry={() => {
+          setOutdated(undefined);
+        }}
+      />
+    );
+  }
   return (
     <StudentForm
       error={error}
       isFocused={isFocused}
       onSubmit={async (student) => {
-        await client.query(gradesQuery(student, captchaHooks));
+        try {
+          await client.query(gradesQuery(student, captchaHooks));
+        } catch (error_) {
+          if (error_ instanceof OutdatedSiteError) {
+            setOutdated(error_);
+          }
+          throw error_;
+        }
         // Saving anew would empty the calculator.
         const isKnown = remembered?.name === student.name && remembered.group === student.group;
         if (!isKnown && mountedRef.current) {
@@ -256,6 +276,9 @@ const Content = () => {
   const client = useQueryClient();
   const student = useStudent();
   const [signedOut, setSignedOut] = useState<Student>();
+  useEffect(() => {
+    client.removeQueries(gradesOfOthers(student));
+  }, [client, student]);
   if (!isChatConfigured()) {
     return (
       <Entry>
@@ -275,7 +298,6 @@ const Content = () => {
       key={`${student.name}/${student.group}`}
       onSignOut={() => {
         setSignedOut(student);
-        client.removeQueries({ queryKey: gradesQuery(student, captchaHooks).queryKey });
         saveStudent(undefined);
       }}
       student={student}

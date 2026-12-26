@@ -13,6 +13,7 @@ import { isSheetKind, LAYOUTS } from "./layouts";
 import { isFullName, nameKey, normalizeGroup, shortName, withInitials } from "./student";
 import { HOMEWORK_KIND } from "./sync";
 import {
+  hasEverySheet,
   isWorkKind,
   NOBODY,
   SHORT_NAME_KINDS,
@@ -44,7 +45,7 @@ type Row = {
   readonly kind: string;
   readonly student_group: string;
   readonly marks_json: string;
-  readonly succeeded_at: number;
+  readonly updated_at: number;
 };
 
 const MAX_NAME_CHARS = 200;
@@ -66,11 +67,16 @@ function courseOf(kind: string): null | string {
   return isSheetKind(kind) ? LAYOUTS[kind].course : null;
 }
 
+/** Homework is as fresh as the page it was read from: the site may have been out of reach for days. */
+const UPDATED_AT = `CASE s.kind WHEN '${HOMEWORK_KIND}' THEN min(s.succeeded_at, coalesce((
+    SELECT json_extract(value, '$.retrieved_at') FROM aiya_homework_snapshot, json_each(groups_json)
+    WHERE key = m.student_group), s.succeeded_at)) ELSE s.succeeded_at END`;
+
 async function readRows(db: TrackedD1, where: string, values: readonly string[]): Promise<Row[]> {
   const { results } = await db.all<Row>(
     db
       .prepare(
-        `SELECT m.name, m.student_group, m.marks_json, s.kind, s.succeeded_at
+        `SELECT m.name, m.student_group, m.marks_json, s.kind, ${UPDATED_AT} AS updated_at
           FROM grade_marks m JOIN grade_sources s ON s.id = m.source_id WHERE ${where}
           ORDER BY s.succeeded_at, s.id`,
       )
@@ -93,14 +99,15 @@ const inGroup = (rows: readonly Row[], group: string): Row[] =>
 /**
 Homework of a student the sheets know by the full name. Contests write initials only, so the row is theirs when nobody
 else fits it: in the group and among those without one, or in the whole year when contests list the student under
-another group. There a full namesake is somebody else too.
+another group. There a full namesake is somebody else too, and the initials must be both: a surname with one letter is
+too little to take marks from another group.
 */
 async function readHomeworkRows(db: TrackedD1, name: string, group: string): Promise<Row[]> {
   const key = withInitials(name);
   const [surname = ""] = name.split(" ", 1);
   const rows = await readRows(db, "m.name = ?1 AND s.kind = ?2", [key, HOMEWORK_KIND]);
   const own = rows.filter((row) => row.student_group === group);
-  if (own.length === 0 && rows.length !== 1) {
+  if (own.length === 0 && (rows.length !== 1 || key.split(" ").length < 3)) {
     return [];
   }
   const relatives = await readRows(db, `m.name > ?1 AND m.name < ?2 AND ${ONLY_FULL_NAMES}`, [
@@ -187,6 +194,7 @@ const marksOf = (row: Row): CourseMarks => JSON.parse(row.marks_json) as CourseM
 
 type CourseWorks = {
   readonly kind: WorkKind;
+  readonly kinds: ReadonlySet<string>;
   /** Of the sheet read longest ago. */
   readonly updatedAt: number;
   readonly works: StoredPart[];
@@ -200,28 +208,25 @@ function worksByCourse(rows: readonly Row[]): ReadonlyMap<string, CourseWorks> {
     }
     const { course, element } = WORK_SHEETS[row.kind];
     // The rows come in the order of reading: the first one is the oldest.
-    const { updatedAt = row.succeeded_at, works = [] } = found.get(course) ?? {};
+    const { kinds = [], updatedAt = row.updated_at, works = [] } = found.get(course) ?? {};
     works.push(...(marksOf(row)[element]?.parts ?? []));
-    found.set(course, { kind: row.kind, updatedAt, works });
+    found.set(course, { kind: row.kind, kinds: new Set([...kinds, row.kind]), updatedAt, works });
   }
   return found;
 }
 
 /** Works from sheets of their own, for the element of the course they belong to. */
 function addWorks(courses: Map<string, StoredCourse>, rows: readonly Row[]): void {
-  for (const [id, { kind, updatedAt, works }] of worksByCourse(rows)) {
+  for (const [id, { kind, kinds, updatedAt, works }] of worksByCourse(rows)) {
     const course = courses.get(id);
     const { element } = WORK_SHEETS[kind];
-    if (course === undefined) {
+    if (course === undefined || !hasEverySheet(id, kinds)) {
       continue;
     }
-    const mark = withWorks(id, course.marks[element], works);
-    if (mark !== undefined) {
-      courses.set(id, {
-        marks: { ...course.marks, [element]: mark },
-        updatedAt: Math.min(course.updatedAt, updatedAt),
-      });
-    }
+    courses.set(id, {
+      marks: { ...course.marks, [element]: withWorks(id, course.marks[element], works) },
+      updatedAt: Math.min(course.updatedAt, updatedAt),
+    });
   }
 }
 
@@ -233,7 +238,7 @@ function storedCourses(rows: readonly Row[]): ReadonlyMap<string, StoredCourse> 
     if (course !== null) {
       courses.set(course, {
         marks: marksOf(row),
-        updatedAt: row.succeeded_at,
+        updatedAt: row.updated_at,
       });
     }
   }

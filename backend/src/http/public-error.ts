@@ -11,8 +11,8 @@ export type PublicError = {
 
 export const PUBLIC_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   storage_quota_exceeded:
-    "Хранилище чата исчерпало дневной лимит Cloudflare D1. Он сбрасывается в 03:00 по Москве.",
-  storage_unavailable: "Хранилище чата временно недоступно.",
+    "Хранилище сайта исчерпало дневной лимит Cloudflare D1. Он сбрасывается в 03:00 по Москве.",
+  storage_unavailable: "Хранилище сайта временно недоступно.",
   search_unavailable: "Поиск по материалам временно недоступен.",
   upstream_error: "Сервис модели вернул ошибку.",
   upstream_rate_limited: "Провайдер модели отклонил запрос: превышен лимит запросов.",

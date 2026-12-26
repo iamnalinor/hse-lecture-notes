@@ -512,14 +512,14 @@ it("shows the server's explanation, code and detail instead of a bare status (D1
       {
         code: "storage_quota_exceeded",
         detail: "D1_ERROR: daily row read limit",
-        message: "Хранилище чата исчерпало дневной лимит Cloudflare D1.",
+        message: "Хранилище сайта исчерпало дневной лимит Cloudflare D1.",
       },
       { status: 503 },
     ),
   );
   const error = await captureRejection(ensureChatAllowance(hooks));
   expect(error.message).toBe(
-    "Хранилище чата исчерпало дневной лимит Cloudflare D1. (storage_quota_exceeded, HTTP 503: D1_ERROR: daily row read limit)",
+    "Хранилище сайта исчерпало дневной лимит Cloudflare D1. (storage_quota_exceeded, HTTP 503: D1_ERROR: daily row read limit)",
   );
 });
 

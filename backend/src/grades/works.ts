@@ -89,21 +89,20 @@ export function readWorks(
   return store([nobody, ...students], readSubmissions(head, entries, sheet.submissions));
 }
 
-const DISCRETE_WORKS = Object.values(WORK_SHEETS).filter(({ course }) => course === "discrete");
+/** Without one of the sheets the weights of the works in the others would be wrong. */
+export const hasEverySheet = (course: string, kinds: ReadonlySet<string>): boolean =>
+  Object.entries(WORK_SHEETS).every(([kind, sheet]) => sheet.course !== course || kinds.has(kind));
+
 const NAMES = new Intl.Collator("ru", { numeric: true });
 
-/** The mark of the totals with the works the other sheets have for it. */
+/** The mark of the totals with the works of all the other sheets of the course. */
 export function withWorks(
   course: string,
   mark: ElementMark | undefined,
   works: readonly StoredPart[],
-): ElementMark | undefined {
+): ElementMark {
   const sorted = works.toSorted((a, b) => NAMES.compare(a.name, b.name));
-  if (course === "algebra") {
-    return weighAlgebraHomework(mark, sorted);
-  }
-  // With a sheet not read yet the weights of the others would be wrong.
-  return sorted.length === DISCRETE_WORKS.length
-    ? { ...mark, parts: weighDiscreteHomework(sorted) }
-    : mark;
+  return course === "algebra"
+    ? weighAlgebraHomework(mark, sorted)
+    : { ...mark, parts: weighDiscreteHomework(sorted) };
 }

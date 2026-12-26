@@ -53,6 +53,8 @@ const CourseList = ({ courses, pickedId, totals }: ListProps) => (
               aria-current={isPicked ? "true" : undefined}
               className={`group flex min-h-16 items-center gap-4 py-3 text-ink no-underline transition-colors duration-150 hover:bg-wash/60 lg:min-h-14 lg:px-3 lg:py-2.5 ${isPicked ? "lg:bg-wash lg:hover:bg-wash" : ""}`}
               data-course={course.id}
+              // The course opens beside the list, or in its place: `useFocusOnSwitch` brings the phone to its top.
+              preventScrollReset
               to={{ search: `?${COURSE_PARAM}=${encodeURIComponent(course.id)}` }}
             >
               <span className="min-w-0 flex-1 text-body/snug font-semibold text-pretty">
@@ -74,6 +76,7 @@ const BackToList = () => (
   <Link
     className="hit-44 relative mb-4 -ml-1 inline-flex h-10 items-center gap-2 pr-2 pl-1 text-subhead font-semibold text-muted no-underline hover:text-ink lg:hidden"
     data-back
+    preventScrollReset
     to={{ search: "" }}
   >
     <ArrowLeftIcon size={18} />

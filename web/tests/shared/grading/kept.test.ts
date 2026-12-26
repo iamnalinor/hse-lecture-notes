@@ -143,4 +143,24 @@ describe("marks of the calculators", () => {
     expect(localStorage.getItem(STUDENT)).toBeNull();
     expect(localStorage.getItem(KEY)).toBeNull();
   });
+
+  it("stay on the page when the storage has no room for a change", async () => {
+    const site = await visit();
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("quota");
+    });
+    const { result } = renderHook(() => site.useKeptMarks("algebra"));
+    act(() => {
+      result.current[1]("1-2", "КР-1", 8);
+    });
+    act(() => {
+      result.current[1]("1-2", "КР-2", 9);
+    });
+    expect(result.current[0]).toEqual({ "1-2": { "КР-1": 8, "КР-2": 9 } });
+    setItem.mockRestore();
+    act(() => {
+      result.current[1]("1-2", "КР-2", 10);
+    });
+    expect(marksOn(await visit())).toEqual({ "1-2": { "КР-1": 8, "КР-2": 10 } });
+  });
 });

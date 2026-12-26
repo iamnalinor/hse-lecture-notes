@@ -1,4 +1,4 @@
-import { queryOptions } from "@tanstack/react-query";
+import { type QueryFilters, queryOptions } from "@tanstack/react-query";
 
 import { type Grades, GradesSchema, type Student } from "#web/domain/grades.ts";
 
@@ -81,11 +81,21 @@ const fetchGrades = async (
   return grades.data;
 };
 
+const GRADES = "grades";
+
+/** Marks of everybody but this student: they have left, here or in another tab. */
+export const gradesOfOthers = (student: Student | undefined): QueryFilters => ({
+  predicate: ({ queryKey }) => {
+    const [scope, name, group] = queryKey;
+    return scope === GRADES && (name !== student?.name || group !== student?.group);
+  },
+});
+
 /** The sheets are read hourly: within a visit the answer is asked for again only after a while. */
 export const gradesQuery = (student: Student, hooks: TurnstileHooks) =>
   queryOptions({
     queryFn: async ({ signal }) => await fetchGrades(student, hooks, signal),
-    queryKey: ["grades", student.name, student.group],
+    queryKey: [GRADES, student.name, student.group],
     refetchOnWindowFocus: false,
     retry: false,
     staleTime: 10 * 60_000,

@@ -152,7 +152,13 @@ test("lookup needs a captcha, the group and an unambiguous name", async () => {
       263: {
         etag: null,
         retrieved_at: 1,
-        contests: { 2403: { "другой о.": { 1: "AC" }, "тестова а. и.": { 1: "AC" } } },
+        contests: {
+          2403: {
+            "другой о.": { 1: "AC" },
+            "другой о. о.": { 1: "AC" },
+            "тестова а. и.": { 1: "AC" },
+          },
+        },
       },
     }),
   ]);
@@ -160,7 +166,7 @@ test("lookup needs a captcha, the group and an unambiguous name", async () => {
     csv(
       url.endsWith("261")
         ? "Примеров Афанасий Борисович,9,,\nПримеров Афанасий Викторович,8,,\nТестова Алёна Игоревна,7,,"
-        : "Другой Олег,5,,\nТестова Арина Ивановна,5,,",
+        : "Другой Олег Олегович,5,,\nДругой Олег,5,,\nТестова Арина Ивановна,5,,",
     ),
   );
   const status = async (...args: Parameters<typeof ask>) => (await ask(...args)).status;
@@ -192,8 +198,8 @@ test("lookup needs a captcha, the group and an unambiguous name", async () => {
     ],
     group: "БПИ261",
   });
-  // Contests list both under another group: the first is the only one in the year, the second has a namesake.
-  expect(idsOf(await ask("Другой Олег", "262"))).toContain("aiya");
+  // Contests list them under another group: the first is the only one in the year, the second has a namesake.
+  expect(idsOf(await ask("Другой Олег Олегович", "262"))).toContain("aiya");
   expect(idsOf(await ask("Тестова Алена", "261"))).not.toContain("aiya");
   for (let index = 0; index < 3; index += 1) {
     await ask("Тестова Алена", "261");
@@ -232,6 +238,24 @@ test("homework of a student without a patronymic, dated by the first event of a 
     max: 7,
     name: "ДЗ-1",
   });
+});
+
+test("homework is as fresh as the page it was read from", async () => {
+  const { ask, shim, sync } = fixture(["261"]);
+  const made = start - 5 * HOUR;
+  const contests = { 2403: { "примеров а.": { 1: "AC" } } };
+  const snapshot = (at: number) =>
+    shim.sqlite.run(`UPDATE aiya_homework_snapshot SET revision = 1, groups_json = ?`, [
+      JSON.stringify({ 261: { contests, etag: null, retrieved_at: at } }),
+    ]);
+  snapshot(made);
+  await sync(0, () => csv("Примеров Афанасий,9,,"));
+  const answer = async () => (await ask("Примеров Афанасий", "261")).body;
+  expect(await answer()).toHaveProperty("courses.0.updatedAt", start);
+  expect(await answer()).toHaveProperty("courses.1.updatedAt", made);
+  // A newer page is not in the marks yet.
+  snapshot(start + HOUR);
+  expect(await answer()).toHaveProperty("courses.1.updatedAt", start);
 });
 
 test("marks of other people are never given", async () => {
@@ -348,7 +372,8 @@ test("works from sheets of their own go under the mark of the sheet of totals", 
 
 test("homework of a form is found by the short name, unless two people of the group share it", async () => {
   const { ask, shim, sync } = fixture([]);
-  const kinds = ["algebra_totals", "algebra_homework_11"];
+  const forms = [11, 12, 13, 14].map((number) => `algebra_homework_${number}`);
+  const kinds = ["algebra_totals", ...forms, "algebra_seminars_1", "algebra_seminars_2"];
   const sources = kinds.map((kind, gid) => ({
     gid,
     group: "261",
@@ -362,24 +387,31 @@ test("homework of a form is found by the short name, unless two people of the gr
   const sent = ["Примеров Афанасий", "Общая Анна"].map(
     (name) => `24.11.2026 10:00:00,${name},Решено`,
   );
-  await sync(0, (url) =>
-    sheet(
-      isTotals(url)
-        ? ["ФИО,Семинары итог,ИДЗ 1,ИДЗ 2,КР 1,Экзамен", ...totals]
-        : ['Отметка времени,"Фамилия, имя",№ 1', ...sent],
-    ),
-  );
+  const answer = (url: string) => {
+    if (isTotals(url)) {
+      return sheet(["ФИО,Семинары итог,ИДЗ 1,ИДЗ 2,КР 1,Экзамен", ...totals]);
+    }
+    const isForm = Number(new URL(url).searchParams.get("gid")) <= forms.length;
+    const marked = names.map((name) => `${name},1,,`);
+    return sheet(
+      isForm
+        ? ['Отметка времени,"Фамилия, имя",№ 1', ...sent]
+        : ["ФИО,,,", ",ДЗ-1,,", ",Число задач,Сдано позже,", ...marked],
+    );
+  };
+  await sync(0, answer);
   const seminars = async (name: string) =>
     coursesOf(await ask(name, "261"))[0]?.elements.find((item) => item.name === "Семинары");
-  expect(await seminars("Примеров Афанасий Борисович")).toMatchObject({ high: 5, low: 0 });
-  expect(await seminars("Примеров Афанасий")).toMatchObject({ high: 5, low: 0 });
-  expect(await seminars("Тестова Вера")).toMatchObject({ high: 0, low: 0 });
-  expect((await seminars("Общая Анна А")) as unknown).toEqual({
-    high: 8,
-    low: 8,
-    name: "Семинары",
-    note: expect.any(String) as string,
-  });
+  // Some sheets are not read yet: only the mark of the teacher is known.
+  expect(await seminars("Примеров Афанасий")).toMatchObject({ high: 8, low: 8 });
+  expect(await seminars("Примеров Афанасий")).not.toHaveProperty("parts");
+  await sync(1 / 12, answer);
+  expect(await seminars("Примеров Афанасий Борисович")).toMatchObject({ high: 10, low: 6 });
+  expect(await seminars("Примеров Афанасий")).toMatchObject({ high: 10, low: 6 });
+  expect(await seminars("Тестова Вера")).toMatchObject({ high: 6, low: 6 });
+  // The answer may be of either of them, so nobody gets it.
+  expect(await seminars("Общая Анна А")).toMatchObject({ high: 8, low: 8 });
+  expect(await seminars("Общая Анна А")).not.toHaveProperty("parts");
   // The row for everybody who did not send it is nobody's marks.
   expect((await ask("", "261")).status).toBe(400);
 });
