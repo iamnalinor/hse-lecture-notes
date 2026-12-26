@@ -20,6 +20,10 @@ export const PUBLIC_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   internal_error: "Внутренняя ошибка сервера.",
 };
 
+/** Which setting is wrong goes to the log only. */
+export const CONFIGURATION_ERROR_MESSAGE =
+  "Сервис временно недоступен из-за ошибки настройки сервера.";
+
 /** A request refused by a rate limit binding (`rate-limit/limiter.ts`); `Retry-After` names the wait. */
 export const RATE_LIMITED_MESSAGE = "Слишком много запросов с этого адреса за минуту.";
 

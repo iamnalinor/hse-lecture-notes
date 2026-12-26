@@ -205,7 +205,7 @@ try {
     assert.equal(unavailable.status, 503);
     const failure = await unavailable.json();
     assert.equal(failure.code, "configuration_error");
-    assert.match(failure.message, /TELEGRAM_CLIENT_ID/);
+    assert.doesNotMatch(failure.message, /TELEGRAM_CLIENT_ID/);
   }
   options.bindings.TELEGRAM_CLIENT_ID = "local-client";
   await mf.setOptions(convertV4MiniflareOptions(options));

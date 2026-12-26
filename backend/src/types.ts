@@ -234,7 +234,6 @@ export type LlmRoundRequest = {
   static prefix (instructions and tools, ~3k tokens) was never cached across requests (production, 24–26.11.2026).
   */
   promptCacheKey?: string;
-  hideText?: boolean;
   signal: AbortSignal;
   onDelta: (delta: string) => void;
 };

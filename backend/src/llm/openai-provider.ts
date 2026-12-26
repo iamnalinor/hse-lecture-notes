@@ -59,7 +59,6 @@ export class OpenAIResponsesProvider implements LlmProvider {
       async (body, abort) =>
         await parseResponsesSseStream(body, req.maxResponseChars, req.onDelta, abort, {
           enforceProtocol: req.toolChoice !== undefined,
-          hideText: req.hideText,
         }),
     );
   }

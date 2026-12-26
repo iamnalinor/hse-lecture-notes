@@ -12,7 +12,7 @@ export async function parseResponsesSseStream(
   maxResponseChars: number,
   onDelta: (delta: string) => void,
   onTruncateAbort?: () => void,
-  options: { enforceProtocol?: boolean; hideText?: boolean } = {},
+  options: { enforceProtocol?: boolean } = {},
 ): Promise<LlmRoundResult> {
   const reader = body.getReader();
   const isStrict = options.enforceProtocol ?? false;
@@ -21,7 +21,6 @@ export async function parseResponsesSseStream(
     onDelta,
     onTruncateAbort,
     strict: isStrict,
-    hideText: options.hideText ?? false,
   });
 
   const { transportFailed: hasTransportFailed } = await readSse(reader, acc);
@@ -38,9 +37,10 @@ export async function parseResponsesSseStream(
     acc.observedOutputChars,
     Math.min(parsed.text.length, maxResponseChars),
   );
-  const fallbackText = options.hideText === true ? "" : parsed.text.slice(0, maxResponseChars);
-  let text = isNonEmpty(acc.streamedText) ? acc.streamedText : fallbackText;
-  if (isNonEmpty(parsed.refusal) && !isNonEmpty(text) && options.hideText !== true) {
+  let text = isNonEmpty(acc.streamedText)
+    ? acc.streamedText
+    : parsed.text.slice(0, maxResponseChars);
+  if (isNonEmpty(parsed.refusal) && !isNonEmpty(text)) {
     text = parsed.refusal.slice(0, maxResponseChars);
   }
   return {

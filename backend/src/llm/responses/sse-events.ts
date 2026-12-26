@@ -10,8 +10,6 @@ export type SseEventOptions = {
   onTruncateAbort?: () => void;
   /** Protocol checks on text deltas (every delta must belong to an assistant message). */
   strict: boolean;
-  /** Text of the round is not shown (the topic round). */
-  hideText: boolean;
 };
 
 /**
@@ -43,16 +41,15 @@ export class SseEventAccumulator {
     if (this.truncated) {
       return;
     }
-    const { maxResponseChars, onDelta, hideText } = this.options;
+    const { maxResponseChars, onDelta } = this.options;
     const remaining = maxResponseChars - this.observedOutputChars;
     this.observedOutputChars += Math.min(text.length, Math.max(0, remaining));
     if (text.length > remaining) {
-      if (!hideText) {
-        this.streamedText += text.slice(0, Math.max(0, remaining));
-        onDelta(text.slice(0, Math.max(0, remaining)));
-      }
+      const fitting = text.slice(0, Math.max(0, remaining));
+      this.streamedText += fitting;
+      onDelta(fitting);
       this.truncate();
-    } else if (!hideText) {
+    } else {
       this.streamedText += text;
       onDelta(text);
     }

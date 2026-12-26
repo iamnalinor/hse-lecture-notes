@@ -19,6 +19,7 @@ export function runErrorMessage(
     upstream_quota_exhausted: defined(PUBLIC_ERROR_MESSAGES.upstream_quota_exhausted),
     upstream_eof: "Соединение с моделью оборвалось.",
     upstream_incomplete: "Модель не завершила ответ.",
+    upstream_refusal: "Модель отказалась отвечать на этот вопрос.",
     upstream_empty_answer: "Модель не прислала текст ответа.",
     response_protocol_invalid: "Модель вернула ответ в неожиданном формате.",
     topic_required: "Модель не установила тему чата.",

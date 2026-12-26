@@ -27,7 +27,7 @@ function toolSelection(
 
 /** What to add so that the next round's text starts a new paragraph. */
 function paragraphBreakAfter(text: string): string {
-  if (text.endsWith("\n\n")) {
+  if (text === "" || text.endsWith("\n\n")) {
     return "";
   }
   return text.endsWith("\n") ? "\n" : "\n\n";
@@ -44,16 +44,14 @@ async function requestModelRound(
   const { p, s } = c;
   const { route, policy } = p;
   let roundText = "";
+  const separator = paragraphBreakAfter(s.text);
   const appendText = (delta: string) => {
     if (!isNonEmpty(delta)) {
       return;
     }
-    if (!isNonEmpty(roundText) && isNonEmpty(s.text)) {
-      const separator = paragraphBreakAfter(s.text);
+    if (!isNonEmpty(roundText) && isNonEmpty(separator)) {
       s.text += separator;
-      if (isNonEmpty(separator)) {
-        p.sendFrame({ type: "delta", text: separator });
-      }
+      p.sendFrame({ type: "delta", text: separator });
     }
     roundText += delta;
     s.text += delta;
@@ -70,7 +68,7 @@ async function requestModelRound(
     ...toolSelection(c.tools, isForced),
     parallelToolCalls: true,
     promptCacheKey: CHAT_PROMPT_CACHE_KEY,
-    maxResponseChars: Math.max(0, policy.maxResponseChars - s.text.length),
+    maxResponseChars: Math.max(0, policy.maxResponseChars - s.text.length - separator.length),
     signal: c.signal,
     onDelta: appendText,
   });
@@ -120,7 +118,10 @@ function recordRoundUsage(
 
 /** The error code when the response cannot be used, else null. */
 function responseError(c: RoundContext, result: LlmRoundResult, isForced: boolean): null | string {
-  if (!result.completed || result.truncated || isNonEmpty(result.refusal)) {
+  if (isNonEmpty(result.refusal)) {
+    return "upstream_refusal";
+  }
+  if (!result.completed || result.truncated) {
     return "upstream_incomplete";
   }
   const calls = result.functionCalls;

@@ -30,22 +30,14 @@ function textBlocks(item: LlmInputItem & { type: "message" }): Turn[] {
     }));
 }
 
-function parseArguments(raw: string): unknown {
-  try {
-    return JSON.parse(raw) as unknown;
-  } catch {
-    // Only a response that was cut off or refused holds broken arguments.
-    return {};
-  }
-}
-
 function itemBlocks(item: LlmInputItem): Turn[] {
   switch (item.type) {
     case "message": {
       return textBlocks(item);
     }
     case "function_call": {
-      const input = parseArguments(item.arguments);
+      // `stream.ts` lets only calls with an object as arguments into the history.
+      const input = JSON.parse(item.arguments) as unknown;
       return [
         {
           role: "assistant",

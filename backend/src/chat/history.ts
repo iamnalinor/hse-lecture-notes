@@ -271,12 +271,16 @@ export async function prepareTurnContext(
     ) {
       continue;
     }
+    i++;
+    // With a refused question in its context the model keeps refusing the ones after it.
+    if (assistant.is_refused === 1) {
+      continue;
+    }
     pairs.push({
       user,
       assistant,
       userItems: snapshotItems(decodeSnapshot(user.prompt_context_json) ?? legacySnapshot(user)),
     });
-    i++;
   }
   // Hashing and serializing every exchange costs the square of the thread length, so drop
   // up front the exchanges that cannot fit in any window. The size is a lower bound for both

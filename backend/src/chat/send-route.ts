@@ -2,7 +2,7 @@ import type { TrackedD1 } from "../db";
 import type { AdmitRunResult } from "../quotas/types";
 import type { ChatStreamFrame, Env, ServicePolicy, Tier } from "../types";
 
-import { classifyError } from "../http/public-error";
+import { classifyError, CONFIGURATION_ERROR_MESSAGE } from "../http/public-error";
 import { LlmConfigError } from "../llm/errors";
 import { createLlmProvider } from "../llm/provider";
 import { logEvent, maskId } from "../logger";
@@ -142,7 +142,7 @@ async function admitSend(
     }
     if (error instanceof LlmConfigError) {
       logEvent("error", "configuration_error", { message: error.message });
-      return { response: messageError(503, "configuration_error", error.message) };
+      return { response: messageError(503, "configuration_error", CONFIGURATION_ERROR_MESSAGE) };
     }
     if (error instanceof ContextSizeError) {
       return {

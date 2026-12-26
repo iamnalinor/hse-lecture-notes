@@ -85,7 +85,7 @@ function resolveEndpoint(env: EndpointEnv, connection?: string): Endpoint {
     : { protocol, connection: null, apiKey: env.OPENAI_API_KEY, baseUrl: env.OPENAI_BASE_URL };
 }
 
-/** Replayed reasoning is opaque to everyone but the endpoint and key that produced it. */
+/** Replayed reasoning is opaque to everyone but the endpoint that produced it. A rotated key keeps the identity. */
 export async function llmProviderIdentity(env: EndpointEnv, connection?: string): Promise<string> {
   const endpoint = resolveEndpoint(env, connection);
   const baseUrl = endpoint.baseUrl?.trim() ?? "";

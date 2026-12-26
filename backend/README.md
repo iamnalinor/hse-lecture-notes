@@ -41,9 +41,9 @@ Workers rate limit bindings (`ratelimits` in `wrangler.jsonc`) track requests pe
 
 | Binding                            | Counts                            | Limit       | Why                                                |
 | ---------------------------------- | --------------------------------- | ----------- | -------------------------------------------------- |
-| `ALLOWANCE_RATE_LIMIT_PER_NETWORK` | `POST /v1/allowance`, by network  | 5 / minute  | Applied before calling Turnstile.                  |
-| `RELAY_RATE_LIMIT_PER_BROWSER`     | Relay connections, by `browserId` | 10 / minute | Bounds connections opened with one allowance.      |
-| `RELAY_RATE_LIMIT_PER_NETWORK`     | Relay connections, by network     | 60 / minute | Bounds connections across browsers on one network. |
+| `ALLOWANCE_RATE_LIMIT_PER_NETWORK` | `POST /v1/allowance`, by network  | 15 / minute | Applied before calling Turnstile.                  |
+| `RELAY_RATE_LIMIT_PER_BROWSER`     | Relay connections, by `browserId` | 30 / minute | Bounds connections opened with one allowance.      |
+| `RELAY_RATE_LIMIT_PER_NETWORK`     | Relay connections, by network     | 150 / min.  | Bounds connections across browsers on one network. |
 | `GRADES_RATE_LIMIT_PER_BROWSER`    | Grade lookups, by `browserId`     | 10 / minute | A student looks up one name, not a list.           |
 | `GRADES_RATE_LIMIT_PER_NETWORK`    | Grade lookups, by network         | 60 / minute | A class may share the address of the university.   |
 
@@ -88,12 +88,12 @@ Protocol references: [OpenAI Responses API](https://developers.openai.com/api/re
 
 ### Anthropic specifics
 
-- Models with adaptive thinking and effort only (Claude 4.6 and later). The efforts `none` and `minimal` are sent as `low`.
+- Models with adaptive thinking and effort only (Claude 4.6 and later). The efforts `none` and `minimal` are sent as `low`; Claude Opus 4.6 and Claude Sonnet 4.6 do not accept `xhigh`.
 - A route with an Anthropic model needs its own `pricing`: `src/pricing.ts` has no Anthropic tariffs. Cached input and cache writes (5-minute TTL) are reported by the API and accounted like OpenAI's.
 - Thinking blocks of every turn are sent back unchanged: without them the prefix would change at the previous answer, and the next question would pay again for the tool results already cached. A turn is replayed whole only after the exact items that preceded it, and otherwise falls back to its visible text (`src/chat/history.ts`). `prefix_mismatch_behavior: "drop_block"` covers what the items do not show, a changed system prompt or tool description: the API drops the old blocks instead of refusing the thread.
 - The last round without tools (`tool_choice: "none"`) reads only the tools and the system prompt from the cache; the API caches messages separately for each `tool_choice`. It happens only when a turn runs into its limits.
 - `claude-opus-5-6`, `claude-sonnet-5-6` and `claude-sonnet-5-5` return longer text written before a tool call as thinking, which the chat does not show. So for Claude the prompt and the metadata tool descriptions ask for the service calls before the answer (`src/chat/call-order.ts`), and after a response that stopped for tool results the loop asks for the rest even when only `set_topic` or `suggest_reply` was called. If that continuation is empty, the text already shown stays as an incomplete answer (`upstream_empty_answer`). Text the model still writes before a call may stay hidden: check this with the live endpoint before putting one of these models in the policy.
-- A refusal is reported as such; the server-side `fallbacks` parameter is not sent, because a fallback model is billed at another tariff.
+- A refusal ends the turn with `upstream_refusal`, and its question and partial answer stay out of the context of the next ones: Claude keeps refusing while they are there. The server-side `fallbacks` parameter is not sent, because a fallback model is billed at another tariff.
 
 ## Setup & Deployment
 

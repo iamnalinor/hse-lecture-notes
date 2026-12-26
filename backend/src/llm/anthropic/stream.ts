@@ -14,8 +14,6 @@ export type StreamOptions = {
   maxResponseChars: number;
   onDelta: (delta: string) => void;
   onTruncateAbort: () => void;
-  /** Text of the round is not shown. */
-  hideText: boolean;
 };
 
 /** One content block as its start event and deltas build it. */
@@ -62,13 +60,11 @@ class MessageAccumulator implements SseSink {
 
   /** Counts a text delta against the response limit and forwards what fits. */
   private emit(delta: string): string {
-    const { maxResponseChars, onDelta, hideText } = this.options;
+    const { maxResponseChars, onDelta } = this.options;
     const fitting = delta.slice(0, Math.max(0, maxResponseChars - this.observedOutputChars));
     this.observedOutputChars += fitting.length;
-    if (!hideText) {
-      this.streamedText += fitting;
-      onDelta(fitting);
-    }
+    this.streamedText += fitting;
+    onDelta(fitting);
     if (fitting.length < delta.length) {
       this.truncate();
     }
@@ -189,6 +185,13 @@ class MessageAccumulator implements SseSink {
   result(hasTransportFailed: boolean): LlmRoundResult {
     const content = toOutput(this.blocks.values().toArray(), this.violations);
     const status = this.status();
+    if (
+      status === "completed" &&
+      content.functionCalls.length > 0 &&
+      this.stopReason !== "tool_use"
+    ) {
+      this.violations.push("unexpected_function_call");
+    }
     const refusal =
       this.stopReason === "refusal" ? textOr(this.stopDetails?.explanation, "refusal") : undefined;
     return {
@@ -211,6 +214,15 @@ class MessageAccumulator implements SseSink {
 
 type Output = Pick<LlmRoundResult, "functionCalls" | "outputItems">;
 
+function isJsonObject(json: string): boolean {
+  try {
+    return object(JSON.parse(json)) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/** The API takes a call back only with an object as its input, so any other one must not reach the history. */
 function addToolUse(block: ContentBlock, out: Output, violations: string[]): void {
   const { id, name } = block.start;
   if (typeof id !== "string" || typeof name !== "string" || !isNonEmpty(id) || !isNonEmpty(name)) {
@@ -218,6 +230,9 @@ function addToolUse(block: ContentBlock, out: Output, violations: string[]): voi
     return;
   }
   const json = isNonEmpty(block.json) ? block.json : "{}";
+  if (!isJsonObject(json)) {
+    violations.push("invalid_function_arguments");
+  }
   out.outputItems.push({ type: "function_call", call_id: id, name, arguments: json });
   out.functionCalls.push({
     callId: id,

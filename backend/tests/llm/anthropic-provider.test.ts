@@ -290,12 +290,19 @@ describe("Anthropic stream", () => {
     });
   });
 
-  test("hides the text of a hidden round", async () => {
-    const result = await run([start(), ...text(0, "secret"), ...stop("end_turn")], {
-      hideText: true,
-    });
-    expect(result.text).toBe("");
-    expect(result.observedOutputChars).toBe(6);
+  test.each(["null", "[]", "1", "{bad"])(
+    "flags a call whose arguments are not an object (%s)",
+    async (json) => {
+      const events = [start(), ...toolUse(0, { id: "toolu_1", name: "read" }, json)];
+      const result = await run([...events, ...stop("tool_use")]);
+      expect(result.protocolViolations).toEqual(["invalid_function_arguments"]);
+    },
+  );
+
+  test("flags a call in a response that did not stop for it", async () => {
+    const events = [start(), ...toolUse(0, { id: "toolu_1", name: "read" }, "{}")];
+    const result = await run([...events, ...stop("end_turn")]);
+    expect(result.protocolViolations).toEqual(["unexpected_function_call"]);
   });
 
   test("an error event fails a started response", async () => {

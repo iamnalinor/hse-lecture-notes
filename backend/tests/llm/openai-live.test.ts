@@ -128,13 +128,11 @@ live(
       ],
       tools,
       toolChoice: "auto",
-      hideText: true,
       parallelToolCalls: true,
     });
     const first = await provider().runRound(firstReq);
     expect(first.completed).toBe(true);
     expect(first.functionCalls).toHaveLength(1);
-    expect(first.text).toBe("");
     expect(parseTopicArguments(defined(first.functionCalls[0]).arguments)).toBeTruthy();
     const input = [
       ...firstReq.input,

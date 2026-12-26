@@ -15,12 +15,7 @@ const topic = {
   name: "set_topic",
   arguments: '{"title":"Тема"}',
 };
-async function run(
-  output: unknown[],
-  extra: unknown[] = [],
-  status = "completed",
-  shouldHideText = false,
-) {
+async function run(output: unknown[], extra: unknown[] = [], status = "completed") {
   const events = [
     {
       type: "response.output_item.added",
@@ -57,7 +52,7 @@ async function run(
       seen.push(d);
     },
     undefined,
-    { enforceProtocol: true, hideText: shouldHideText },
+    { enforceProtocol: true },
   );
   return { result, seen: seen.join("") };
 }
@@ -76,13 +71,6 @@ test("only the first text message is the answer: later messages are cut from str
   expect(seen).toBe("Ответ");
   expect(result.text).toBe("Ответ");
   expect(JSON.stringify(result.outputItems)).not.toContain("Исправляю");
-  expect(result.protocolViolations).toEqual([]);
-});
-test("initial topic service stage hides all text without rejecting a valid call", async () => {
-  const { result, seen } = await run([msg("Ответ"), topic], [], "completed", true);
-  expect(result.completed).toBe(true);
-  expect(result.text).toBe("");
-  expect(seen).toBe("");
   expect(result.protocolViolations).toEqual([]);
 });
 test("text and metadata preserve order and usage", async () => {
@@ -106,15 +94,13 @@ for (const invalid of [
   });
 }
 
-test("hidden service text is bounded even when it is never shown", async () => {
+test("text over the response limit is cut and leaves the round incomplete", async () => {
   const { result, seen } = await run(
     [msg("x".repeat(24_001)), topic],
     [{ type: "response.output_text.delta", output_index: 0, delta: "x".repeat(24_001) }],
-    "completed",
-    true,
   );
-  expect(seen).toBe("");
-  expect(result.text).toBe("");
+  expect(seen).toHaveLength(24_000);
+  expect(result.text).toBe(seen);
   expect(result.truncated).toBe(true);
   expect(result.completed).toBe(false);
   expect(result.observedOutputChars).toBe(24_000);

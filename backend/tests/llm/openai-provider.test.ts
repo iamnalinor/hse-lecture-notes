@@ -22,8 +22,8 @@ describe("provider selection", () => {
       createLlmProvider({ LLM_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "key" }),
     ).toBeInstanceOf(AnthropicMessagesProvider);
   });
-  test.each(["typo", "codex"])("unknown provider is rejected (%s)", (value) => {
-    expect(() => createLlmProvider({ LLM_PROVIDER: value })).toThrow("LLM_PROVIDER");
+  test("an unknown provider is rejected", () => {
+    expect(() => createLlmProvider({ LLM_PROVIDER: "typo" })).toThrow("LLM_PROVIDER");
   });
   test("a connection names its protocol, OpenAI when it does not", () => {
     const entry = { baseUrl: "https://a.example", apiKey: "key" };

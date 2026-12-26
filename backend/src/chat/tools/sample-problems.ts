@@ -131,7 +131,7 @@ export type SampleArgs = {
 export function parseSampleArgs(args: Record<string, unknown>): SampleArgs | { error: string } {
   const course = textArg(args, "course").trim();
   const prepId = textArg(args, "prep_id").trim();
-  if (BANKS[course]?.includes(prepId) !== true) {
+  if (!Object.hasOwn(BANKS, course) || BANKS[course]?.includes(prepId) !== true) {
     return { error: `Unknown problem bank ${course}/${prepId}. Available banks: ${bankList()}` };
   }
   const rawCount = Number(args.count ?? DEFAULT_COUNT);

@@ -66,7 +66,6 @@ export class AnthropicMessagesProvider implements LlmProvider {
           maxResponseChars: req.maxResponseChars,
           onDelta: req.onDelta,
           onTruncateAbort: abort,
-          hideText: req.hideText ?? false,
         }),
     );
   }

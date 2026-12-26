@@ -79,9 +79,12 @@ async function fixture(
     question?: string;
     generationDeadlineMs?: number;
     provider?: LlmProvider;
+    env?: Partial<Env>;
+    /** Asks the question in the thread of an earlier fixture. */
+    after?: { shim: SqliteD1Shim; threadId: string };
   } = {},
 ) {
-  const shim = new SqliteD1Shim(),
+  const shim = options.after?.shim ?? new SqliteD1Shim(),
     db = new TrackedD1(shim.asD1()),
     policy = {
       ...structuredClone(defaults),
@@ -91,13 +94,13 @@ async function fixture(
       maxTotalToolOutputChars: maxOutputChars,
       routes: options.routes,
     };
-  const env = { DB: shim.asD1(), LLM_PROVIDER: "openai" } as Env;
+  const env = { DB: shim.asD1(), LLM_PROVIDER: "openai", ...options.env } as Env;
   const admit = await admitRunAtomic(db, policy, {
     env,
     axes: { tier: "guest", telegramId: null, browserId: "b", ipAddress: "i", fingerprint: "" },
-    clientRequestId: "r",
+    clientRequestId: crypto.randomUUID(),
     payloadHash: "h",
-    threadId: null,
+    threadId: options.after?.threadId ?? null,
     course: "",
     docId: "",
     questionText: options.question ?? "Вопрос",
@@ -152,9 +155,11 @@ async function fixture(
     },
   });
   const message = shim.sqlite
-    .query("SELECT status,content_tex,suggestion FROM chat_messages WHERE role='assistant'")
+    .query(
+      "SELECT status,content_tex,suggestion FROM chat_messages WHERE role='assistant' ORDER BY seq DESC",
+    )
     .get();
-  return { shim, frames, requests, message };
+  return { shim, threadId: admit.threadId, frames, requests, message };
 }
 
 test("a run that starts after its generation deadline never calls the model", async () => {
@@ -183,7 +188,6 @@ test("the topic comes with the first round's other calls, with no round of its o
   expect(r.requests).toHaveLength(2);
   expect(r.requests[0]?.toolChoice).toBe("auto");
   expect(r.requests[0]?.tools.map(({ name }) => name)).toEqual(turnTools().map(({ name }) => name));
-  expect(r.requests[0]?.hideText).toBeFalsy();
   expect(r.message).toMatchObject({ status: "done", content_tex: "Ответ" });
   expect(r.frames.findIndex((f) => f.type === "title")).toBeLessThan(
     r.frames.findIndex((f) => f.type === "delta"),
@@ -494,12 +498,15 @@ const CLAUDE_ROUTES = Object.fromEntries(
 const usageOf = (shim: SqliteD1Shim) =>
   shim.sqlite
     .query(
-      "SELECT status, error_code, input_tokens, output_tokens, actual_cost_micros FROM usage_runs",
+      "SELECT status, error_code, input_tokens, output_tokens, actual_cost_micros FROM usage_runs ORDER BY rowid DESC",
     )
     .get() as Record<string, number | string>;
 
 /** The loop with the real Anthropic parser; each response of the API is a list of events. */
-async function anthropicFixture(responses: ReturnType<typeof start>[][]) {
+async function anthropicFixture(
+  responses: ReturnType<typeof start>[][],
+  options: Pick<NonNullable<Parameters<typeof fixture>[5]>, "after" | "routes"> = {},
+) {
   const bodies: string[] = [];
   const provider = new AnthropicMessagesProvider(
     { ANTHROPIC_API_KEY: "fake-key" },
@@ -512,7 +519,9 @@ async function anthropicFixture(responses: ReturnType<typeof start>[][]) {
   );
   const run = await fixture([], 6, true, undefined, undefined, {
     provider,
+    env: { LLM_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "fake-key" },
     routes: CLAUDE_ROUTES,
+    ...options,
   });
   return { ...run, bodies, usage: usageOf(run.shim) };
 }
@@ -599,6 +608,69 @@ test("an empty continuation of OpenAI leaves the text before it as an unfinished
     error_code: "upstream_empty_answer",
     actual_cost_micros: 10,
   });
+});
+
+const messagesOf = (body: string | undefined) =>
+  (JSON.parse(defined(body)) as { messages: { role: string; content: unknown[] }[] }).messages;
+const ANSWER = [start(), ...signedThinking(0), ...text(1, "Ответ: 4."), ...stop("end_turn")];
+
+test("the next question to Claude repeats the stored turn exactly, thinking included", async () => {
+  const first = await anthropicFixture([
+    [
+      start(),
+      ...signedThinking(0),
+      ...block(1, { type: "redacted_thinking", data: "hidden" }),
+      ...toolUse(2, { id: "toolu_1", name: "read_document" }, '{"course":"algebra"}'),
+      ...toolUse(3, { id: "toolu_2", name: "read_document" }, '{"course":"calculus"}'),
+      ...stop("tool_use"),
+    ],
+    ANSWER,
+  ]);
+  const second = await anthropicFixture([ANSWER], { after: first });
+  const cached = messagesOf(first.bodies[1]);
+  const sent = messagesOf(second.bodies[0]);
+  expect(sent.slice(0, cached.length)).toEqual(cached);
+  expect(JSON.stringify(cached)).toContain('"data":"hidden"');
+  expect(sent[cached.length]).toEqual({
+    role: "assistant",
+    content: [
+      { type: "thinking", thinking: "", signature: "sig0" },
+      { type: "text", text: "Ответ: 4." },
+    ],
+  });
+
+  // Another model cannot read the thinking: it gets the visible text of both answers.
+  const routes = structuredClone(CLAUDE_ROUTES);
+  for (const { guest } of Object.values(routes)) {
+    guest.model = "claude-opus-5-6";
+  }
+  const third = await anthropicFixture([ANSWER], { after: first, routes });
+  expect(third.bodies[0]).not.toContain("signature");
+  expect(third.bodies[0]).not.toContain("tool_use");
+  expect(messagesOf(third.bodies[0]).filter(({ role }) => role === "assistant")).toEqual(
+    Array.from({ length: 2 }, () => ({
+      role: "assistant",
+      content: [{ type: "text", text: "Ответ: 4." }],
+    })),
+  );
+});
+
+test("a refused question stays visible but out of the context of the next one", async () => {
+  const refused = await anthropicFixture([
+    [start(), ...text(0, "Начало отказа"), ...stop("refusal")],
+  ]);
+  expect(refused.usage).toMatchObject({ status: "incomplete", error_code: "upstream_refusal" });
+  expect(refused.message).toMatchObject({ status: "incomplete", content_tex: "Начало отказа" });
+  const next = await anthropicFixture([ANSWER], { after: refused });
+  expect(next.message).toMatchObject({ status: "done" });
+  expect(messagesOf(next.bodies[0]).map(({ role }) => role)).toEqual(["user"]);
+  expect(next.bodies[0]).not.toContain("Начало отказа");
+});
+
+test("the paragraph break between rounds counts against the response limit", async () => {
+  const r = await fixture([round("Раз", [read()]), round("Два")]);
+  const [first, second] = r.requests.map(({ maxResponseChars }) => maxResponseChars);
+  expect(defined(first) - defined(second)).toBe("Раз\n\n".length);
 });
 
 /**
