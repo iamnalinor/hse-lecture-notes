@@ -35,17 +35,25 @@ def _make_docx(
     rels_xml: str | None = None,
 ) -> bytes:
     buf = io.BytesIO()
+    # ZipInfo pins the entry time: with the current time, equal documents would differ between calls.
     with zipfile.ZipFile(buf, "w") as z:
-        z.writestr("word/document.xml", f"<w:document {W_DECL}><w:body>{body_xml}</w:body></w:document>")
+        z.writestr(
+            zipfile.ZipInfo("word/document.xml"),
+            f"<w:document {W_DECL}><w:body>{body_xml}</w:body></w:document>",
+        )
         if numbering_xml:
-            z.writestr("word/numbering.xml", f"<w:numbering {W_DECL}>{numbering_xml}</w:numbering>")
+            z.writestr(
+                zipfile.ZipInfo("word/numbering.xml"), f"<w:numbering {W_DECL}>{numbering_xml}</w:numbering>"
+            )
         if styles_xml:
-            z.writestr("word/styles.xml", f"<w:styles {W_DECL}>{styles_xml}</w:styles>")
+            z.writestr(zipfile.ZipInfo("word/styles.xml"), f"<w:styles {W_DECL}>{styles_xml}</w:styles>")
         if footnotes_xml:
-            z.writestr("word/footnotes.xml", f"<w:footnotes {W_DECL}>{footnotes_xml}</w:footnotes>")
+            z.writestr(
+                zipfile.ZipInfo("word/footnotes.xml"), f"<w:footnotes {W_DECL}>{footnotes_xml}</w:footnotes>"
+            )
         if rels_xml:
             z.writestr(
-                "word/_rels/document.xml.rels",
+                zipfile.ZipInfo("word/_rels/document.xml.rels"),
                 f'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{rels_xml}</Relationships>',
             )
     return buf.getvalue()
