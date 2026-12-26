@@ -144,6 +144,7 @@ describe("grades page", () => {
   afterEach(() => {
     answers.mockReset();
     allowance.mockReset();
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
     act(() => {
@@ -197,7 +198,7 @@ describe("grades page", () => {
       within(list)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Алгебранакоплено 3,90", "АиАЯ–без суммы"]);
+    ).toEqual(["Алгебранакоплено 3,90", "АиАЯ"]);
     expect(rowsOf("Алгебра")).toEqual([
       "РаботаОценкаВесВклад",
       "КР-17,540\u{A0}%3,00",
@@ -273,9 +274,13 @@ describe("grades page", () => {
 
     respond(200, ANSWER);
     const second = renderGrades();
-    fireEvent.click(await screen.findByRole("button", { name: "Изменить" }));
-    fireEvent.click(screen.getByRole("button", { name: "Забыть меня" }));
-    expect(screen.getByRole("combobox", { name: "Группа" })).toHaveValue("");
+    fireEvent.click(await screen.findByRole("button", { name: "Выйти" }));
+    // The form keeps the student at hand, the browser does not.
+    expect(screen.getByRole("textbox", { name: "Фамилия, имя и отчество" })).toHaveValue(
+      "Примеров Афанасий",
+    );
+    expect(screen.getByRole("combobox", { name: "Группа" })).toHaveValue("БПИ261");
+    expect(screen.queryByText("Афанасий Примеров, БПИ261")).toBeNull();
     expect(localStorage.getItem("hse_grades_student")).toBeNull();
     second.unmount();
     renderGrades({ route: "/grades/calculator/algebra/" });
@@ -346,15 +351,13 @@ describe("grades page", () => {
     renderGrades();
     await screen.findByRole("region", { name: "Алгебра" });
     respond(500, {});
-    fireEvent.click(screen.getByRole("button", { name: "Изменить" }));
-    fireEvent.click(screen.getByRole("button", { name: "Показать оценки" }));
-    // The failure is told by the form, which keeps what was typed.
-    expect(await screen.findByRole("alert")).toHaveTextContent("HTTP 500");
-    expect(screen.getByRole("textbox", { name: "Фамилия, имя и отчество" })).toHaveValue(
-      "Примеров Афанасий",
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Отмена" }));
-    expect(screen.getByRole("alert")).toHaveTextContent(/прежние.*HTTP 500/u);
+    // The network is back long after the marks were read.
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 3_600_000);
+    act(() => {
+      onlineManager.setOnline(false);
+      onlineManager.setOnline(true);
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(/прежние.*HTTP 500/u);
     expect(screen.getByRole("region", { name: "Алгебра" })).toBeVisible();
     respond(200, ANSWER);
     fireEvent.click(screen.getByRole("button", { name: "Повторить" }));
@@ -416,6 +419,6 @@ describe("grades page", () => {
     renderGrades();
     expect(await screen.findByRole("alert")).toHaveTextContent("Не нашли такого студента");
     expect(screen.getByRole("combobox", { name: "Группа" })).toHaveValue("БПИ2610");
-    expect(screen.queryByRole("button", { name: "Отмена" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Выйти" })).toBeNull();
   });
 });

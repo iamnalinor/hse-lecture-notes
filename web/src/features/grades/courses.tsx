@@ -25,10 +25,16 @@ const Sum = ({ total }: { readonly total: CourseTotal | undefined }) => {
       <span aria-hidden="true" className="h-4 w-10 rounded-md bg-wash motion-safe:animate-pulse" />
     );
   }
+  // A course that has no total by design says nothing here.
+  const isBroken = total !== undefined && total.error !== null;
   return (
     <span className="text-title3 text-faint">
-      <span aria-hidden="true">–</span>
-      <span className="sr-only">без суммы</span>
+      {isBroken && (
+        <>
+          <span aria-hidden="true">–</span>
+          <span className="sr-only">без суммы</span>
+        </>
+      )}
     </span>
   );
 };

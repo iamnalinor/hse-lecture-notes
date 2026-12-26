@@ -1,14 +1,15 @@
 import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { isChatConfigured } from "#web/api/chat/http.ts";
 import { GradesError, gradesQuery } from "#web/api/grades.ts";
 import { type Grades, GRADES_TITLE, type Student, studentLabel } from "#web/domain/grades.ts";
 import { captchaHooks } from "#web/shared/captcha/captcha-hooks.ts";
+import { TelegramIcon } from "#web/shared/chat/icons.tsx";
 import { saveStudent, useStudent } from "#web/shared/grading/student.ts";
-import { BUTTON_SECONDARY, LINK_BUTTON } from "#web/shared/ui/button.ts";
+import { BUTTON_SECONDARY } from "#web/shared/ui/button.ts";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
-import { TelegramIcon } from "#web/shared/ui/icons.tsx";
+import { SignOutIcon } from "#web/shared/ui/icons.tsx";
 import { useBrowserValue } from "#web/shared/ui/use-browser-value.ts";
 
 import { Courses } from "./courses.tsx";
@@ -18,13 +19,11 @@ const BOT = "grades_hse_bot";
 
 const BotLink = () => (
   <p className="mt-3 flex items-center gap-2 text-subhead text-muted">
-    <span className="shrink-0 text-def">
-      <TelegramIcon size={18} />
-    </span>
+    <TelegramIcon className="size-4 shrink-0 text-ink" />
     <span>
       Следи за новыми оценками в{" "}
       <a
-        className="font-semibold text-def no-underline hover:underline"
+        className="font-semibold text-ink no-underline hover:underline"
         href={`https://t.me/${BOT}`}
         rel="noreferrer"
         target="_blank"
@@ -98,92 +97,87 @@ const Waiting = ({ error, isFetching, isPaused, refetch }: Answer) => {
   );
 };
 
-const StudentBar = ({
-  onEdit,
+const Greeting = ({
+  onSignOut,
   student,
 }: {
-  readonly onEdit: () => void;
+  readonly onSignOut: () => void;
   readonly student: Student;
 }) => (
-  <p className="mb-6 flex flex-wrap items-baseline gap-x-4 gap-y-1 lg:mb-8">
-    <span className="text-body font-semibold text-ink">{studentLabel(student)}</span>
-    <button className={LINK_BUTTON} onClick={onEdit} type="button">
-      Изменить
+  <p className="flex items-center gap-1 text-body font-semibold text-ink sm:-mr-2 sm:pt-3">
+    {studentLabel(student)}
+    <button
+      aria-label="Выйти"
+      className="hit-44 relative flex size-9 cursor-pointer items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-wash hover:text-ink"
+      onClick={onSignOut}
+      title="Выйти"
+      type="button"
+    >
+      <SignOutIcon size={19} />
     </button>
   </p>
 );
 
-type EditProps = {
-  readonly error: string | undefined;
-  readonly onCancel: (() => void) | undefined;
-  readonly onDone: () => void;
-  readonly student: Student;
+const Page = ({
+  children,
+  greeting,
+}: {
+  readonly children?: ReactNode;
+  readonly greeting?: ReactNode;
+}) => (
+  <div className="mx-auto max-w-5xl px-4 py-6 sm:px-8 sm:pb-10 lg:pt-12">
+    <header className="mb-10 flex flex-wrap items-start justify-between gap-x-8 gap-y-5">
+      <div>
+        <h1 className="text-large leading-[1.12] font-bold tracking-tight sm:text-display">
+          {GRADES_TITLE}
+        </h1>
+        <BotLink />
+      </div>
+      {greeting}
+    </header>
+    <div className="min-h-96">{children}</div>
+  </div>
+);
+
+type SignInProps = {
+  readonly error?: string;
+  /** What the fields start with. */
+  readonly student: Student | undefined;
 };
 
-/** The form over the marks: the same student asks again, another one replaces them once found. */
-const EditStudent = ({ error, onCancel, onDone, student }: EditProps) => {
+/** The student is remembered only when the sheets know them: a typo stays in the form. */
+const SignIn = ({ error, student: initial }: SignInProps) => {
   const client = useQueryClient();
-  const query = gradesQuery(student, captchaHooks);
+  const remembered = useStudent();
   return (
     <StudentForm
       error={error}
-      onCancel={onCancel}
-      onForget={() => {
-        client.removeQueries({ queryKey: query.queryKey });
-        saveStudent(undefined);
-      }}
-      onSubmit={async (next) => {
-        if (next.name === student.name && next.group === student.group) {
-          await client.query({ ...query, staleTime: 0 });
-          onDone();
-          return;
+      onSubmit={async (student) => {
+        await client.query(gradesQuery(student, captchaHooks));
+        // Saving anew would empty the calculator.
+        if (remembered?.name !== student.name || remembered.group !== student.group) {
+          saveStudent(student);
         }
-        await client.query(gradesQuery(next, captchaHooks));
-        client.removeQueries({ queryKey: query.queryKey });
-        saveStudent(next);
       }}
-      student={student}
+      student={initial}
     />
   );
 };
 
-const StudentGrades = ({ student }: { readonly student: Student }) => {
-  const [isEditing, setIsEditing] = useState(false);
+type StudentGradesProps = { readonly onSignOut: () => void; readonly student: Student };
+
+const StudentGrades = ({ onSignOut, student }: StudentGradesProps) => {
   const answer = useQuery(gradesQuery(student, captchaHooks));
   const { data, error, isFetching, refetch } = answer;
-  const stopEditing = () => {
-    setIsEditing(false);
-  };
   if (error instanceof GradesError && error.isAboutStudent) {
     return (
-      <EditStudent
-        error={error.message}
-        key="unknown"
-        onCancel={undefined}
-        onDone={stopEditing}
-        student={student}
-      />
-    );
-  }
-  if (isEditing) {
-    return (
-      <EditStudent
-        error={undefined}
-        key="editing"
-        onCancel={stopEditing}
-        onDone={stopEditing}
-        student={student}
-      />
+      <Page>
+        <SignIn error={error.message} student={student} />
+      </Page>
     );
   }
   return (
-    <>
-      <StudentBar
-        onEdit={() => {
-          setIsEditing(true);
-        }}
-        student={student}
-      />
+    <Page greeting={<Greeting onSignOut={onSignOut} student={student} />}>
       {data !== undefined && error !== null && !isFetching && (
         <Failure
           error={error}
@@ -192,36 +186,38 @@ const StudentGrades = ({ student }: { readonly student: Student }) => {
         />
       )}
       {data === undefined ? <Waiting {...answer} /> : <Courses courses={data.courses} />}
-    </>
-  );
-};
-
-/** The student is remembered only when the sheets know them: a typo stays in the form. */
-const SignIn = () => {
-  const client = useQueryClient();
-  return (
-    <StudentForm
-      error={undefined}
-      onCancel={undefined}
-      onForget={undefined}
-      onSubmit={async (student) => {
-        await client.query(gradesQuery(student, captchaHooks));
-        saveStudent(student);
-      }}
-      student={undefined}
-    />
+    </Page>
   );
 };
 
 const Content = () => {
+  const client = useQueryClient();
   const student = useStudent();
+  const [signedOut, setSignedOut] = useState<Student>();
   if (!isChatConfigured()) {
-    return <p className="text-body text-muted">В этой сборке сайта не задан адрес API.</p>;
+    return (
+      <Page>
+        <p className="text-body text-muted">В этой сборке сайта не задан адрес API.</p>
+      </Page>
+    );
   }
-  return student === undefined ? (
-    <SignIn />
-  ) : (
-    <StudentGrades key={`${student.name}/${student.group}`} student={student} />
+  if (student === undefined) {
+    return (
+      <Page>
+        <SignIn student={signedOut} />
+      </Page>
+    );
+  }
+  return (
+    <StudentGrades
+      key={`${student.name}/${student.group}`}
+      onSignOut={() => {
+        setSignedOut(student);
+        client.removeQueries({ queryKey: gradesQuery(student, captchaHooks).queryKey });
+        saveStudent(undefined);
+      }}
+      student={student}
+    />
   );
 };
 
@@ -229,16 +225,5 @@ export const Component = () => {
   // The published page does not know whether this browser remembers a student.
   const isReady = useBrowserValue(() => true, false);
   useDocumentTitle(GRADES_TITLE);
-
-  return (
-    <div className="mx-auto max-w-5xl px-4 py-6 sm:px-8 sm:pb-10 lg:pt-12">
-      <header className="mb-10">
-        <h1 className="text-large leading-[1.12] font-bold tracking-tight sm:text-display">
-          {GRADES_TITLE}
-        </h1>
-        <BotLink />
-      </header>
-      <div className="min-h-96">{isReady && <Content />}</div>
-    </div>
-  );
+  return isReady ? <Content /> : <Page />;
 };

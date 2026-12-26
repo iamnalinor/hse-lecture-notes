@@ -2,7 +2,6 @@ import { onlineManager } from "@tanstack/react-query";
 import { type ReactNode, useId, useState, useSyncExternalStore } from "react";
 
 import { GROUPS, type Student, tidyName } from "#web/domain/grades.ts";
-import { LINK_BUTTON } from "#web/shared/ui/button.ts";
 import { ChevronIcon } from "#web/shared/ui/icons.tsx";
 import { Spinner } from "#web/shared/ui/spinner.tsx";
 
@@ -73,11 +72,9 @@ const SubmitButton = ({ isPending }: { readonly isPending: boolean }) => (
 type Props = {
   /** Shown before the first try: the remembered student is not in the sheets any more. */
   readonly error: string | undefined;
-  /** Back to the marks of the student shown before. */
-  readonly onCancel: (() => void) | undefined;
-  readonly onForget: (() => void) | undefined;
   /** Resolves when the marks are there; a rejection is shown under the button. */
   readonly onSubmit: (student: Student) => Promise<void>;
+  /** What the fields start with. */
   readonly student: Student | undefined;
 };
 
@@ -111,23 +108,7 @@ const useSubmission = (
   return { failure, isPending, submit };
 };
 
-const Actions = ({ onCancel, onForget }: Pick<Props, "onCancel" | "onForget">) =>
-  (onCancel !== undefined || onForget !== undefined) && (
-    <div className="flex items-center justify-between gap-4 pt-1">
-      {onCancel !== undefined && (
-        <button className={LINK_BUTTON} onClick={onCancel} type="button">
-          Отмена
-        </button>
-      )}
-      {onForget !== undefined && (
-        <button className={LINK_BUTTON} onClick={onForget} type="button">
-          Забыть меня
-        </button>
-      )}
-    </div>
-  );
-
-export const StudentForm = ({ error, onCancel, onForget, onSubmit, student }: Props) => {
+export const StudentForm = ({ error, onSubmit, student }: Props) => {
   const [name, setName] = useState(student?.name ?? "");
   const [group, setGroup] = useState(student?.group ?? "");
   const { failure, isPending, submit } = useSubmission(onSubmit, error);
@@ -172,7 +153,6 @@ export const StudentForm = ({ error, onCancel, onForget, onSubmit, student }: Pr
           {message}
         </p>
       )}
-      <Actions onCancel={onCancel} onForget={onForget} />
     </form>
   );
 };

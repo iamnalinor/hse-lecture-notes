@@ -9,8 +9,8 @@ export type ElementLayout = {
   readonly total?: RegExp;
   /** The heading of the column with 1 for those who take this exam: only they have the mark, even a zero. */
   readonly taken?: RegExp;
-  /** Headings of the works inside; the first group is the number of the work. */
-  readonly parts?: { readonly heading: RegExp; readonly name: string };
+  /** Headings of the works inside; the first group is the number of the work, which follows the prefix in its name. */
+  readonly parts?: { readonly heading: RegExp; readonly prefix: string };
 };
 
 export type Layout = {
@@ -23,11 +23,11 @@ export const LAYOUTS = {
     course: "algebra",
     elements: [
       { element: "КР-1", total: /^КР ?-?1$/iu },
-      { element: "ИДЗ", parts: { heading: /^ИДЗ ?-?(\d+)$/iu, name: "ИДЗ" } },
+      { element: "ИДЗ", parts: { heading: /^ИДЗ ?-?(\d+)$/iu, prefix: "ИДЗ-" } },
       {
         element: "Семинары",
         total: /^Семинары итог/iu,
-        parts: { heading: /^Семинары (\d) модуль$/iu, name: "Модуль" },
+        parts: { heading: /^Семинары (\d) модуль$/iu, prefix: "Модуль " },
       },
       { element: "Экзамен", total: /^Экзамен$/iu },
     ],
@@ -35,16 +35,16 @@ export const LAYOUTS = {
   calculus_group: {
     course: "calculus",
     elements: [
-      { element: "ДЗ", total: /^ДЗ$/iu, parts: { heading: /^ДЗ ?-?(\d+)$/iu, name: "ДЗ" } },
+      { element: "ДЗ", total: /^ДЗ$/iu, parts: { heading: /^ДЗ ?-?(\d+)$/iu, prefix: "ДЗ-" } },
       {
         element: "Quiz",
         total: /^Квизы$/iu,
-        parts: { heading: /^Квиз ?-?(\d+)$/iu, name: "Quiz" },
+        parts: { heading: /^Квиз ?-?(\d+)$/iu, prefix: "Quiz-" },
       },
       {
         element: "Доп. листки",
         total: /^Доп\.? листы$/iu,
-        parts: { heading: /^Доп\.? лист ?-?(\d+)$/iu, name: "Листок" },
+        parts: { heading: /^Доп\.? лист ?-?(\d+)$/iu, prefix: "Листок " },
       },
       { element: "КР-1", total: /^КР ?-?1$/iu },
       { element: "КР-2", total: /^КР ?-?2$/iu },

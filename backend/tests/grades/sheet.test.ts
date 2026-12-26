@@ -82,7 +82,7 @@ test("two rows of headings: the lower one names the columns and the first repeat
     Семинары: {
       high: 4,
       low: 4,
-      parts: [{ high: 8, low: 8, max: 10, name: "Модуль-1" }, { name: "Модуль-2" }],
+      parts: [{ high: 8, low: 8, max: 10, name: "Модуль 1" }, { name: "Модуль 2" }],
     },
   });
 });

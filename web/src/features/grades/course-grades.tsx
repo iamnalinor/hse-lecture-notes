@@ -2,7 +2,7 @@ import { Link } from "react-router";
 
 import { exactMark, type GradedCourse, type GradedElement, markText } from "#web/domain/grades.ts";
 import { paths } from "#web/domain/paths.ts";
-import { formatPoints, formatTotal, formatWeight, stageKey } from "#web/domain/pud-grading.ts";
+import { formatTotal, formatWeight, stageKey } from "#web/domain/pud-grading.ts";
 import { fillCalculator } from "#web/shared/grading/kept.ts";
 import { BUTTON_SECONDARY, LINK_BUTTON } from "#web/shared/ui/button.ts";
 import { CalculatorIcon } from "#web/shared/ui/icons.tsx";
@@ -76,7 +76,7 @@ const ElementRows = ({ element, share }: ElementProps) => {
               {share !== undefined && formatWeight(share.weight)}
             </td>
             <td className={`${NUMBER} py-3 text-body text-ink`}>
-              {points === undefined ? DASH : formatPoints(points)}
+              {points === undefined ? DASH : formatTotal(points)}
             </td>
           </>
         )}

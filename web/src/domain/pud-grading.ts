@@ -20,16 +20,12 @@ const cut = (value: number, digits: 1 | 2): string => {
 /** `6.95` → `6,9`, `10` → `10,0`. */
 export const formatMark = (mark: number): string => cut(mark, 1);
 
-/** A sum that is still to be rounded to a grade: `6.499` → `6,49`, `6.5` → `6,50`. */
+/** A sum that is still to be rounded to a grade, and the points it is made of: `6.499` → `6,49`, `6.5` → `6,50`. */
 export const formatTotal = (sum: number): string => cut(sum, 2);
 
 /** The mark in its field: `8` → `8,0`, and hundredths are shown when there are any, `8.25` → `8,25`. */
 export const formatFieldMark = (mark: number): string =>
   Number.isSafeInteger(Math.round(mark * 1e6) / 1e5) ? formatMark(mark) : cut(mark, 2);
-
-/** `2.025` → `2,03`: two digits, or the column would visibly not add up to the grade. */
-export const formatPoints = (points: number): string =>
-  (Math.round(points * 100 + EPS * 100) / 100).toFixed(2).replace(".", ",");
 
 const EXAM = "Экзамен";
 /** «1 семестр»: a semester is two modules. */

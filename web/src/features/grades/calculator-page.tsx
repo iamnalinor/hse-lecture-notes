@@ -18,7 +18,6 @@ import {
 } from "#web/domain/pud-calculator.ts";
 import {
   formatFieldMark,
-  formatPoints,
   formatTotal,
   formatWeight,
   type GradeRow,
@@ -90,7 +89,7 @@ const Work = ({
           className={`text-right text-subhead tabular-nums ${mark === undefined ? "text-faint" : "text-ink"}`}
           title="Вклад в итог"
         >
-          {formatPoints(pointsOf(field, mark ?? 0))}
+          {formatTotal(pointsOf(field, mark ?? 0))}
         </span>
       </>
     );

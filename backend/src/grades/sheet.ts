@@ -62,7 +62,7 @@ function findParts(headings: readonly string[], parts: ElementLayout["parts"]): 
   for (const [at, heading] of headings.entries()) {
     const number = parts?.heading.exec(heading)?.[1];
     if (parts !== undefined && number !== undefined && !found.has(number)) {
-      found.set(number, { at, name: `${parts.name}-${number}` });
+      found.set(number, { at, name: `${parts.prefix}${number}` });
     }
   }
   return found.values().toArray();
