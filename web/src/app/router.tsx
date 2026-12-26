@@ -29,6 +29,7 @@ import { findLegalDoc, LEGAL_SCOPE } from "#web/domain/legal.ts";
 import { CONTESTS_SEGMENT, EXTRA_SCOPE, isContestsPath, paths } from "#web/domain/paths.ts";
 import { PREP_IDS } from "#web/domain/preps.ts";
 import { contestScreens, preloadContestScreens } from "#web/features/contests/routes.ts";
+import { sitePathname } from "#web/shared/site-pathname.ts";
 
 import { AppShell, ShellFallback } from "./app-shell.tsx";
 import { LegacyPdfRedirect, LegacyProgramRedirect } from "./legacy-redirect.tsx";
@@ -162,9 +163,7 @@ const pageData = (queryClient: QueryClient) => {
     home: async () => {
       // The study plan is optional and its section already owns the query. A delayed
       // response must not hold the user on a contest URL after they click the site mark.
-      const current = import.meta.env.SSR
-        ? ""
-        : location.pathname.slice(import.meta.env.BASE_URL.length - 1);
+      const current = import.meta.env.SSR ? "" : sitePathname(location.pathname);
       return isContestsPath(current)
         ? null
         : await settle(queryClient.query(curriculumQuery), queryClient.query(pudIndexQuery));

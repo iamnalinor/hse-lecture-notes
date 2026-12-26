@@ -12,6 +12,7 @@ import {
 import { matchPath, UNSAFE_LocationContext, useOutlet } from "react-router";
 
 import { paths } from "#web/domain/paths.ts";
+import { useHasChanged } from "#web/shared/ui/use-has-changed.ts";
 
 import { contestIdOf } from "./header-controls.tsx";
 
@@ -73,21 +74,12 @@ const useSourceScreen = (current: Screen, isStandings: boolean) => {
   return { previous, release };
 };
 
-const useHasNavigated = (locationKey: string): boolean => {
-  const [entryKey] = useState(locationKey);
-  const [hasNavigated, setHasNavigated] = useState(false);
-  if (!hasNavigated && locationKey !== entryKey) {
-    setHasNavigated(true);
-  }
-  return hasNavigated;
-};
-
 export const StandingsOutlet = () => {
   const location = useContext(UNSAFE_LocationContext);
   const user = useAccountUser();
   const outlet = useOutlet();
   const current = useMemo(() => ({ location, outlet, user }), [location, outlet, user]);
-  const hasNavigated = useHasNavigated(location.location.key);
+  const hasNavigated = useHasChanged(location.location.key);
   const isStandings = matchPath(STANDINGS_PATH, location.location.pathname) !== null;
   const { previous, release } = useSourceScreen(current, isStandings);
   const displayed = isStandings ? previous : current;

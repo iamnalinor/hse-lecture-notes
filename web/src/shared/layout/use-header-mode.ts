@@ -1,5 +1,5 @@
 import { type RefObject, useLayoutEffect, useRef, useState } from "react";
-import { useLocation, useNavigation } from "react-router";
+import { useLocation } from "react-router";
 
 import { isContestsPath } from "#web/domain/paths.ts";
 import { useSectionIcon } from "#web/shared/ui/section-icon.ts";
@@ -7,6 +7,7 @@ import { useSectionIcon } from "#web/shared/ui/section-icon.ts";
 import { markMorphStart, markSectionSince } from "./header-morph.ts";
 import { playHeader } from "./header-play.ts";
 import { captureHeader } from "./header-shot.ts";
+import { usePendingPathname } from "./use-pending-pathname.ts";
 
 export type HeaderMode = "contests" | "notes";
 
@@ -15,9 +16,9 @@ Where the header is going: a click on a link to or from the contests section cha
 navigation's target), not when the section's code and data have arrived.
 */
 const useTargetMode = (): HeaderMode => {
-  const location = useLocation();
-  const navigation = useNavigation();
-  return isContestsPath((navigation.location ?? location).pathname) ? "contests" : "notes";
+  const { pathname } = useLocation();
+  const pending = usePendingPathname();
+  return isContestsPath(pending ?? pathname) ? "contests" : "notes";
 };
 
 /** True while `isOn` is true and for `ms` after it turns false. */

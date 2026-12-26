@@ -287,6 +287,8 @@ test("only an overlong inline formula scrolls on a phone", async ({ page }) => {
   const short = page.locator("#short-formula .math-inline");
   await expect(short).toHaveCSS("overflow-x", "visible");
   await expect(short).not.toHaveAttribute("tabindex");
+  // On the baseline of its line: centred on it, a single letter sinks below the text.
+  await expect(short).toHaveCSS("vertical-align", "baseline");
 });
 
 test("a wide formula in an opened solution can scroll on a phone", async ({ page }) => {

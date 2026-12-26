@@ -117,7 +117,7 @@ const Course = () => (
       <div className={COURSE_ASIDE}>
         <AsideHeading />
         <div className="flex gap-2">
-          <Buttons widths={["w-20 lg:w-auto lg:flex-1", "w-16 lg:w-auto lg:flex-1"]} />
+          <Buttons widths={["w-20", "w-16"]} />
         </div>
         <div className="mt-2 flex w-full flex-wrap items-center gap-2 lg:mt-8">
           <div className="mr-1 basis-full sm:basis-auto lg:basis-full">

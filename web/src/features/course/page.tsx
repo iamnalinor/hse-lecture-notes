@@ -109,11 +109,11 @@ function Materials({
       </h2>
       <div className="flex flex-wrap gap-2">
         <div className="flex gap-2 max-sm:basis-full lg:basis-full">
-          <Link className={`${BUTTON_SECONDARY} lg:flex-1`} to={paths.theory(info.id)}>
+          <Link className={BUTTON_SECONDARY} to={paths.theory(info.id)}>
             Теория
           </Link>
           {hasSyllabus && (
-            <PudLink className={`${BUTTON_SECONDARY} lg:flex-1`} to={paths.pud(info.id)}>
+            <PudLink className={BUTTON_SECONDARY} to={paths.pud(info.id)}>
               ПУД
             </PudLink>
           )}
@@ -127,7 +127,7 @@ function Materials({
 /** Way into the contests section from the course the contests belong to. */
 function ContestsLink() {
   return (
-    <ContestEntryLink className={`${BUTTON_SECONDARY} lg:flex-1`}>
+    <ContestEntryLink className={BUTTON_SECONDARY}>
       <BjEntryMark />
       Перейти в ejudge
     </ContestEntryLink>

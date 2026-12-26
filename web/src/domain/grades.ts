@@ -12,7 +12,7 @@ Worker (`backend/src/grades/courses.ts`): the site draws the answer.
 
 export const GRADES_TITLE = "Мои оценки";
 export const CALCULATOR_TITLE = "Калькулятор";
-/** The section in the header. */
+/** The section in the header; on the calculator the header names the calculator. */
 export const GRADES_SECTION = "Оценки";
 export const GRADES_DESCRIPTION =
   "Оценки 1 курса ПИ ФКН по ФИО и группе: баллы за каждую работу и накопленная оценка по курсам.";

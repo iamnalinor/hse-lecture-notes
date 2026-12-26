@@ -205,7 +205,6 @@ describe("rate limit binding", () => {
       ["ALLOWANCE_RATE_LIMIT_PER_NETWORK", true, 60],
       ["RELAY_RATE_LIMIT_PER_BROWSER", true, 60],
       ["RELAY_RATE_LIMIT_PER_NETWORK", true, 60],
-      ["GRADES_RATE_LIMIT_PER_BROWSER", true, 60],
       ["GRADES_RATE_LIMIT_PER_NETWORK", true, 60],
     ]);
     // The numbers live in one place, next to their reasons; the unit tests count by the same ones.

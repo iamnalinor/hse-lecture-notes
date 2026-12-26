@@ -31,6 +31,7 @@ import { DocumentByline } from "#web/shared/ui/document-byline.tsx";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
 import { PudLink } from "#web/shared/ui/pud-link.tsx";
 import { useBrowserValue } from "#web/shared/ui/use-browser-value.ts";
+import { useHasChanged } from "#web/shared/ui/use-has-changed.ts";
 
 import { CoursePicker } from "./course-picker.tsx";
 import { MarkControl } from "./mark-control.tsx";
@@ -146,7 +147,7 @@ const Result = ({ grade }: { readonly grade: CalculatedGrade | undefined }) => (
   </output>
 );
 
-/** Everything that belongs to one course: remounted with it, so no mark or typed text leaks into another. */
+/** Everything that belongs to one course: remounted with it (the keyed wrapper), so no mark or typed text leaks into another. */
 const Calculator = ({ page }: { readonly page: PudPage }) => {
   const [marksByStage, setMark] = useKeptMarks(page.id);
   const picked = usePickedStage(page);
@@ -185,6 +186,7 @@ export const Component = () => {
     notFound();
   }
   const page = usePudPage(id);
+  const isSwitched = useHasChanged(page.id);
   useDocumentTitle(`${page.title} · Калькулятор оценки`);
 
   return (
@@ -194,12 +196,18 @@ export const Component = () => {
       </nav>
       {/* The heading stays when the course changes: the picker keeps the focus. */}
       <div className="mt-4 flex items-center justify-between gap-4 sm:mt-5">
-        <CoursePicker courses={index?.filter((entry) => entry.hasGrading) ?? []} picked={page} />
+        <CoursePicker
+          courses={index?.filter((entry) => entry.hasGrading) ?? []}
+          isSwitched={isSwitched}
+          picked={page}
+        />
         <PudLink className={`${BUTTON_SECONDARY} shrink-0`} to={paths.pud(page.id)}>
           ПУД
         </PudLink>
       </div>
-      <Calculator key={page.id} page={page} />
+      <div data-fade-in={isSwitched ? "" : undefined} key={page.id}>
+        <Calculator page={page} />
+      </div>
     </div>
   );
 };
