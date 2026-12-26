@@ -12,9 +12,10 @@ import { loadStudent } from "./student-record.ts";
 
 export const CALCULATORS_KEY = "hse_grades_calculators";
 
+const MarksSchema = z.record(z.string(), z.number());
 const CourseSchema = z.object({
   /** By semester (`stageKey`), then by `markKey`. */
-  marks: z.record(z.string(), z.record(z.string(), z.number())),
+  marks: z.record(z.string(), MarksSchema),
   /** The semesters whose optional exam the reader goes to. */
   withExam: z.array(z.string()),
 });
@@ -143,6 +144,9 @@ export const forgetCalculators = (owner: string | undefined): void => {
   state.generation += 1;
   state.owner = owner;
   state.courses = {};
+  for (const id of semesters.keys()) {
+    pickSemester(id, undefined);
+  }
   try {
     localStorage.removeItem(CALCULATORS_KEY);
   } catch {
