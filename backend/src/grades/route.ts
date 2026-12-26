@@ -5,7 +5,7 @@ import type { StoredPart } from "./work-parts";
 
 import { verifyCaptchaAllowance } from "../allowance/captcha";
 import { clientIp } from "../http/ip-address";
-import { RATE_LIMITED_MESSAGE } from "../http/public-error";
+import { BROWSER_RATE_LIMITED_MESSAGE, RATE_LIMITED_MESSAGE } from "../http/public-error";
 import { rateLimitHeaders } from "../rate-limit/limiter";
 import { checkVisitorLimits } from "../rate-limit/visitor-limits";
 import { showCourses, type StoredCourse } from "./courses";
@@ -263,7 +263,7 @@ async function checkLimits(
         status: 429,
         body: {
           code: "rate_limited",
-          message: RATE_LIMITED_MESSAGE,
+          message: limit.scope === "browser" ? BROWSER_RATE_LIMITED_MESSAGE : RATE_LIMITED_MESSAGE,
           retryAfterSec: limit.retryAfterSec,
         },
         headers: rateLimitHeaders(limit.retryAfterSec),

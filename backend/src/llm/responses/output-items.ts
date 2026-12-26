@@ -2,10 +2,8 @@ import type { LlmInputItem, LlmRoundResult, RoundTokenUsage } from "../../types"
 
 import { MAX_METADATA_ARGUMENTS_CHARS } from "../../chat/metadata-tools";
 import { isNonEmpty } from "../../text";
+import { object, type Raw } from "../json";
 
-export type Raw = Record<string, unknown>;
-export const object = (v: unknown): null | Raw =>
-  v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Raw) : null;
 export function extractUsage(response: null | Raw): null | RoundTokenUsage {
   const u = object(response?.usage),
     details = object(u?.input_tokens_details);

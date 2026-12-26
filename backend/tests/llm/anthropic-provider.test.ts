@@ -169,6 +169,11 @@ describe("Anthropic request", () => {
     ]);
   });
 
+  test("leaves out text without a visible character: the API would refuse it", () => {
+    const body = toMessagesBody(request({ input: [say("user", "a"), say("assistant", " \n")] }));
+    expect(body.messages).toEqual([{ role: "user", content: [{ type: "text", text: "a" }] }]);
+  });
+
   test("the next question only adds to the messages that are already cached", () => {
     const turn = [
       say("developer", "page"),
@@ -263,6 +268,34 @@ describe("Anthropic stream", () => {
     expect(result.outputItems.map((item) => item.type)).toEqual(["message"]);
   });
 
+  test("counts the thinking blocks the API dropped; the last list counts", async () => {
+    const dropped = { type: "thinking_dropped", reason: "prefix_binding_mismatch" };
+    const allowed = { type: "thinking_mismatch_allowed", reason: "prefix_binding_mismatch" };
+    const opening = {
+      type: "message_start",
+      message: { id: "msg_1", input_transformations: [dropped, allowed, dropped] },
+    };
+    const first = await run([opening, ...text(0, "a"), ...stop("end_turn")]);
+    expect(first.droppedThinkingBlocks).toBe(2);
+    const fallback = { type: "message_delta", delta: {}, input_transformations: [dropped] };
+    const second = await run([opening, ...text(0, "a"), fallback, ...stop("end_turn")]);
+    expect(second.droppedThinkingBlocks).toBe(1);
+  });
+
+  test("a later message_delta without a stop reason keeps the one already named", async () => {
+    const [named = {}, end = {}] = stop("end_turn");
+    const usage = { output_tokens: 9 };
+    const result = await run([
+      start(),
+      ...text(0, "a"),
+      named,
+      { type: "message_delta", delta: {}, usage },
+      end,
+    ]);
+    expect(result.completed).toBe(true);
+    expect(result.usage?.outputTokens).toBe(9);
+  });
+
   test("reports a refusal without inventing text", async () => {
     const result = await run([start(), ...stop("refusal")]);
     expect(result).toMatchObject({ completed: false, text: "", refusal: "refusal" });
@@ -277,9 +310,18 @@ describe("Anthropic stream", () => {
   );
 
   test("cuts text at the limit, aborts and leaves usage unknown", async () => {
-    const result = await run([start(), ...text(0, "abcdef"), ...stop("end_turn")], {
-      maxResponseChars: 3,
-    });
+    let signal: AbortSignal | null | undefined;
+    const provider = new AnthropicMessagesProvider(
+      { ANTHROPIC_API_KEY: "fake-key" },
+      {
+        fetchImpl: answering((_url, init) => {
+          ({ signal } = init ?? {});
+          return new Response(sse([start(), ...text(0, "abcdef"), ...stop("end_turn")]));
+        }),
+      },
+    );
+    const result = await provider.runRound(request({ maxResponseChars: 3 }));
+    expect(signal?.aborted).toBe(true);
     expect(result).toMatchObject({
       completed: false,
       status: "truncated",

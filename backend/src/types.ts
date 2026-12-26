@@ -210,6 +210,8 @@ export type LlmInputItem =
       id?: string;
       summary?: unknown;
       encrypted_content?: string;
+      /** The thinking block of an Anthropic model as the API returned it. */
+      block?: Record<string, unknown>;
       [key: string]: unknown;
     };
 
@@ -268,6 +270,8 @@ export type LlmRoundResult = {
   responseId?: string;
   protocolViolations?: string[];
   refusal?: string;
+  /** Thinking blocks of the history the API left out, for example because the text before them had changed. */
+  droppedThinkingBlocks?: number;
   /** The provider expects the tool results and may continue the answer after them. */
   awaitsToolResults?: boolean;
 

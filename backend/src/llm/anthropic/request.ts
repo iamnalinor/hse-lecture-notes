@@ -19,11 +19,11 @@ items travel in the student's role, so the student's own text must not carry tha
 */
 const defang = (text: string): string => text.replaceAll(/<(?=\/?auto_search)/giu, "&lt;");
 
-/** Empty text blocks are rejected by the API, so they are left out. */
+/** Text blocks without a visible character are rejected by the API, so they are left out. */
 function textBlocks(item: LlmInputItem & { type: "message" }): Turn[] {
   const role = item.role === "assistant" ? "assistant" : "user";
   return item.content
-    .filter((part) => isNonEmpty(part.text))
+    .filter((part) => isNonEmpty(part.text.trim()))
     .map((part) => ({
       role,
       block: { type: "text", text: item.role === "user" ? defang(part.text) : part.text },
@@ -51,7 +51,7 @@ function itemBlocks(item: LlmInputItem): Turn[] {
     }
     case "reasoning": {
       const { block } = item;
-      return block === undefined ? [] : [{ role: "assistant", block: block as Block }];
+      return block === undefined ? [] : [{ role: "assistant", block }];
     }
   }
 }

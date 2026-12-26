@@ -2,7 +2,8 @@ import type { RoundTokenUsage } from "../../types";
 
 import { MAX_METADATA_ARGUMENTS_CHARS } from "../../chat/metadata-tools";
 import { isNonEmpty } from "../../text";
-import { extractUsage, object, type Raw } from "./output-items";
+import { object, type Raw } from "../json";
+import { extractUsage } from "./output-items";
 
 export type SseEventOptions = {
   maxResponseChars: number;

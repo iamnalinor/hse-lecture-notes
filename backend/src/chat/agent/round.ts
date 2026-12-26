@@ -103,7 +103,8 @@ function recordRoundUsage(
     s.cacheWriteTokens += result.usage.cacheWriteTokens;
     s.outputTokens += result.usage.outputTokens;
   }
-  logEvent(result.completed ? "info" : "warn", "llm_round", {
+  const droppedThinkingBlocks = result.droppedThinkingBlocks ?? 0;
+  logEvent(droppedThinkingBlocks === 0 && result.completed ? "info" : "warn", "llm_round", {
     runId: p.runId,
     provider: c.prepared.provenance.provider,
     round: n,
@@ -113,6 +114,7 @@ function recordRoundUsage(
     completed: result.completed,
     status: result.status,
     usage: result.usage,
+    droppedThinkingBlocks,
   });
 }
 

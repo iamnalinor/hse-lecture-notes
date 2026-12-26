@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
 
-import type { LlmRoundRequest } from "../../src/types";
+import type { LlmInputItem, LlmRoundRequest, LlmRoundResult } from "../../src/types";
 
+import { turnTools } from "../../src/chat/agent/tool-calls";
+import { metadataPrompt } from "../../src/chat/system-prompt";
 import { AnthropicMessagesProvider } from "../../src/llm/anthropic-provider";
 import { isNonEmpty } from "../../src/text";
 
@@ -83,4 +85,56 @@ live(
     expect(second.text).toContain("1729");
   },
   70_000,
+);
+
+const ask = (text: string): LlmInputItem => ({
+  type: "message",
+  role: "user",
+  content: [{ type: "input_text", text }],
+});
+/** The items of a round and an accepted result for each of its calls. */
+const replay = ({ outputItems, functionCalls }: LlmRoundResult): LlmInputItem[] => [
+  ...outputItems,
+  ...functionCalls.map(
+    ({ callId }): LlmInputItem => ({
+      type: "function_call_output",
+      call_id: callId,
+      output: '{"ok":true}',
+    }),
+  ),
+];
+
+live(
+  "Anthropic live: the topic before the answer, the rest after it, then a question that keeps the thinking",
+  async () => {
+    const base = {
+      instructions: metadataPrompt("before-answer"),
+      tools: turnTools("before-answer"),
+    };
+    const input = [ask("Почему 2+2=4? Ответь коротко, конспекты не читай.")];
+    const rounds: LlmRoundResult[] = [];
+    // The service calls may take one round or two; the answer comes after them.
+    do {
+      const round = await provider().runRound(
+        request({ ...base, input: [...input], signal: AbortSignal.timeout(30_000) }),
+      );
+      rounds.push(round);
+      input.push(...replay(round));
+    } while (rounds.at(-1)?.awaitsToolResults === true && rounds.length < 4);
+    expect(rounds.flatMap((r) => r.functionCalls).map(({ name }) => name)).toContain("set_topic");
+    expect(rounds.at(-1)?.text.trim()).not.toBe("");
+    const next = await provider().runRound(
+      request({
+        ...base,
+        input: [...input, ask("А 3+3? Ответь коротко.")],
+        signal: AbortSignal.timeout(30_000),
+      }),
+    );
+    for (const round of [...rounds, next]) {
+      expect(round.completed).toBe(true);
+      expect(round.protocolViolations).toEqual([]);
+      expect(round.droppedThinkingBlocks).toBe(0);
+    }
+  },
+  160_000,
 );

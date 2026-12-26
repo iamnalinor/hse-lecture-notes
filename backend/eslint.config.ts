@@ -61,7 +61,7 @@ const SIZE_DEBT: Record<string, string[]> = {
     "src/quotas/evaluate.ts",
     "src/quotas/finalize.ts",
     "src/stemmer.ts",
-    "tests/chat/metadata-loop.test.ts",
+    "tests/support/agent-loop.ts",
   ],
   "max-depth": [
     "src/chat/history.ts",
@@ -117,9 +117,9 @@ const SIZE_DEBT: Record<string, string[]> = {
     "src/quotas/budget-repo.ts",
     "src/quotas/evaluate.ts",
     "src/quotas/usage-repo.ts",
-    "tests/chat/metadata-loop.test.ts",
     "tests/chat/tools/read-block.test.ts",
     "tests/llm/responses-stream.test.ts",
+    "tests/support/agent-loop.ts",
   ],
   "max-statements": [
     "scripts/admin.ts",

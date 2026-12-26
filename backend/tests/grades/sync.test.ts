@@ -5,6 +5,7 @@ import type { FetchLike } from "../../src/types";
 import { gradeSourcesSql, parseGradeSources } from "../../scripts/admin-grades";
 import { signHs256Jwt } from "../../src/crypto";
 import { TrackedD1 } from "../../src/db";
+import { alertStaleSources } from "../../src/grades/alert";
 import { handleGrades } from "../../src/grades/route";
 import { syncGrades } from "../../src/grades/sync";
 import { answering } from "../support/async";
@@ -453,6 +454,38 @@ test("a sheet read for a source that was replaced meanwhile is thrown away", asy
 
 const parse = (patch: object) => () =>
   parseGradeSources(JSON.stringify([{ ...source("261"), ...patch }]));
+
+test("the owner hears of a source that keeps failing, not of a single failure", async () => {
+  const { db, sync } = fixture(["261"]);
+  const sent: string[] = [];
+  const env = { OWNER_TELEGRAM_ID: "42", TELEGRAM_BOT_TOKEN: "test" };
+  const check = async (hour: number) => {
+    const fetcher: FetchLike = answering((_input, init) => {
+      sent.push(init?.body as string);
+      return Response.json({ ok: true });
+    });
+    await alertStaleSources(env, db, { fetcher, now: start + hour * HOUR });
+  };
+  await sync(0, () => csv("Примеров Афанасий,9,,"));
+  await sync(1, () => new Response("<html>Sign in</html>"));
+  await check(1);
+  expect(sent).toEqual([]);
+  await sync(3, () => new Response("<html>Sign in</html>"));
+  await check(3);
+  await check(4);
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toContain("intro-se-261");
+  expect(sent[0]).not.toContain(spreadsheetId);
+  await sync(5, () => csv("Примеров Афанасий,9,,"));
+  await check(12);
+  expect(sent).toHaveLength(1);
+});
+
+test("a letter that Russian does not have is part of a name", async () => {
+  const { ask, sync } = fixture(["261"]);
+  await sync(0, () => csv("Іваненко Їжак,9,,"));
+  expect(idsOf(await ask("Іваненко Їжак", "261"))).toContain("intro-se");
+});
 
 test("the list of sources is checked before it becomes SQL", () => {
   expect(parse({})()).toHaveLength(1);

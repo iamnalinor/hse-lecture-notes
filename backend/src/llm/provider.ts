@@ -65,7 +65,7 @@ function readConnection(env: Pick<Env, "LLM_CONNECTIONS">, name: string): Endpoi
     !isNonEmpty(baseUrl.trim()) ||
     !isNonEmpty(apiKey.trim())
   ) {
-    throw new LlmConfigError("Configured LLM connection is unavailable");
+    throw new LlmConfigError(`LLM connection "${name}" is unavailable`);
   }
   return { protocol, connection: name, apiKey, baseUrl: baseUrl.trim() };
 }
