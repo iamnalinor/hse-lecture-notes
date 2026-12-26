@@ -105,8 +105,8 @@ export function toMessagesBody(req: LlmRoundRequest): Block {
     model: req.model,
     max_tokens: MAX_OUTPUT_TOKENS,
     stream: true,
-    // A thinking block is bound to the prefix and the account that produced it. After a new system prompt or key
-    // the API drops the old blocks; by default it would refuse every further question of the thread.
+    // A thinking block is bound to the prefix that produced it. After a new system prompt or tool description the
+    // API drops the old blocks; otherwise it could refuse every further question of the thread.
     thinking: { type: "adaptive", block_binding: { prefix_mismatch_behavior: "drop_block" } },
     output_config: { effort: toEffort(req.effort) },
     // Two cache breakpoints: the static prefix (tools, then system) shared by every thread, and

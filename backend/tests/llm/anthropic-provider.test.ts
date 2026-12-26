@@ -256,6 +256,13 @@ describe("Anthropic stream", () => {
     },
   );
 
+  test("leaves out thinking without a signature: the API would refuse it in every later request", async () => {
+    const unsigned = block(0, { type: "thinking", thinking: "", signature: "" });
+    const result = await run([start(), ...unsigned, ...text(1, "a"), ...stop("end_turn")]);
+    expect(result.completed).toBe(true);
+    expect(result.outputItems.map((item) => item.type)).toEqual(["message"]);
+  });
+
   test("reports a refusal without inventing text", async () => {
     const result = await run([start(), ...stop("refusal")]);
     expect(result).toMatchObject({ completed: false, text: "", refusal: "refusal" });

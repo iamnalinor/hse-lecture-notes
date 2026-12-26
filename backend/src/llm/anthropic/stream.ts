@@ -226,21 +226,24 @@ function addToolUse(block: ContentBlock, out: Output, violations: string[]): voi
   });
 }
 
-/** Keeps a thinking block as the API will want it back. */
-function thinkingItem(block: ContentBlock): LlmInputItem {
-  const { start, text, signature } = block;
-  return {
-    type: "reasoning",
-    block:
-      start.type === "redacted_thinking" ? start : { type: "thinking", thinking: text, signature },
-  };
+/**
+Keeps a thinking block as the API will want it back. One without a signature is left out: every later request of the
+thread would be refused with it.
+*/
+function thinkingItems({ start, text, signature }: ContentBlock): LlmInputItem[] {
+  if (start.type === "redacted_thinking") {
+    return [{ type: "reasoning", block: start }];
+  }
+  return isNonEmpty(signature)
+    ? [{ type: "reasoning", block: { type: "thinking", thinking: text, signature } }]
+    : [];
 }
 
 function addBlock(block: ContentBlock, out: Output, violations: string[]): void {
   switch (block.start.type) {
     case "thinking":
     case "redacted_thinking": {
-      out.outputItems.push(thinkingItem(block));
+      out.outputItems.push(...thinkingItems(block));
       break;
     }
     case "text": {
