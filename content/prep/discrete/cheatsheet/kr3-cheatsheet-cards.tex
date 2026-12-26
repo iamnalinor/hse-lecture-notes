@@ -172,7 +172,7 @@
     \node[draw=cardborder,rounded corners=0.45mm] (p) at (2.65,0) {$(a,b)$};
     \draw[->] (x) -- node[above,yshift=-1.3pt]{$\in$} (s);
     \draw[->] (s) -- node[above,yshift=-1.3pt]{$\in$} (p);
-    \draw[->,dashed] (p) to[bend left=12] node[below,yshift=0.3pt]{\sffamily\bfseries цикл $\times$ (основание!)} (x);
+    \draw[->,dashed] (p.south) to[bend left=14] node[below,yshift=0.3pt]{\sffamily\bfseries цикл $\times$ (основание!)} (x.south);
   \end{tikzpicture}\hfill\null\par\vspace{0.1pt}
   \trap $\Pow(A)\subseteq A\times A$ и $\Pow(A)\subseteq A$ невозможны ($\varnothing$ не пара; $A\in A$); $A\subseteq\Pow(A)$ бывает ($A=\{\varnothing\}$).
 \end{card}
@@ -185,7 +185,7 @@
   \subfirst{База:} $R\subseteq A\times B$, $xRy\LRa (x,y)\in R$; $\dom R$, $\rng R$; $\id_A=\{(x,x)\mid x\in A\}$; $R^{-1}=\{(b,a)\mid aRb\}$; $\overline{R}=(A\times B)\setminus R$ ($A,B\ne\varnothing \Ra R^{-1}\ne\overline{R}$).
   \sub{Обращение:} $(R^{-1})^{-1}=R$, $(P\cup Q)^{-1}=P^{-1}\cup Q^{-1}$, $(P\cap Q)^{-1}=P^{-1}\cap Q^{-1}$, $(\overline{P})^{-1}=\overline{P^{-1}}$, \textbf{$(Q\circ P)^{-1}=P^{-1}\circ Q^{-1}$} (порядок!).
   \sub{Композиция (справа):} $(a,c)\in Q{\circ}P\LRa\exists b\,(aPb\wedge bQc)$.\hfill
-  \begin{tikzpicture}[baseline=-2pt, >={Stealth[length=3pt,width=2.6pt]}, every node/.style={font=\fontsize{5.8}{6.1}\selectfont, inner sep=0.6pt}]
+  \begin{tikzpicture}[baseline=-2pt, >={Stealth[length=3pt,width=2.6pt]}, every node/.style={font=\fontsize{6.2}{6.5}\selectfont, inner sep=0.6pt}]
     \node (a) at (0,0) {$a$}; \node (b) at (0.72,0) {$b$}; \node (c) at (1.44,0) {$c$};
     \draw[->] (a) -- node[above,yshift=-0.4pt]{$P$} (b);
     \draw[->] (b) -- node[above,yshift=-0.4pt]{$Q$} (c);
@@ -236,7 +236,7 @@
       {\sffamily\bfseries Счетные ($k{\ge}1$)\\$\N \sim \Z \sim \Q \sim \N^k$};
     \node[right=0.4mm of cnt, inner sep=0.2pt] (s2) {$\lnsim$};
     \node[draw=cardborder,rounded corners=0.5mm,fill=subtlebg,inner xsep=0.85mm,inner ysep=0.35mm, right=0.4mm of s2] (con)
-      {\sffamily\bfseries Континуум ($m{\ge}2$)\\$\R \sim \bn{2}^\N \sim \Pow(\N) \sim \N^\N \sim \R^\N \sim \R^k \sim \bn{m}^\N$};
+      {\sffamily\bfseries Континуум ($m{\ge}2$)\\$\R \sim \bn{2}^\N \sim \Pow(\N) \sim \N^\N \sim \R^\N \sim \R^m \sim \bn{m}^\N$};
     \node[right=0.4mm of con, inner sep=0.2pt] (s3) {$\lnsim$};
     \node[draw=cardborder,rounded corners=0.5mm,fill=white,inner xsep=0.85mm,inner ysep=0.35mm, right=0.4mm of s3] (sup)
       {\sffamily\bfseries Выше $\R$\\$\Pow(\R) \sim \bn{2}^\R \sim \N^\R \sim \R^\R$};
@@ -267,7 +267,7 @@
 % --- BAND 4: TICKET 4 — COMBINATORICS (58% + 42%) ---
 \noindent%
 \begin{card}[4 схемы · шары и перегородки]{\wTwoA}{p1r4}{5А}{Комбинаторика: правила, выбор, шары и перегородки}
-  \subfirst{Правила:} сумма ($A\cap B=\varnothing$: $|A|+|B|$); произв. ($|A||B|$); \textbf{завис. произв.:} $|S[\{x\}]|=f(x) \Ra |S|=\sum_{x\in P} f(x)$ ($f\equiv k\Ra |P|k$); дополн. («$\ge 1$» $=$ все $-$ 0).
+  \subfirst{Правила:} сумма ($A\cap B=\varnothing$: $|A|+|B|$); произв. ($|A||B|$); \textbf{завис. произв.} ($S\subseteq P\times Q$): $|S[\{x\}]|=f(x) \Ra |S|=\sum_{x\in P} f(x)$; дополн. («$\ge 1$» $=$ все $-$ 0).
   \textbf{Дирихле:} $m>n\Ra$ нет инъекции $\bn{m}\to\bn{n}$ и сюръекции $\bn{n}\to\bn{m}$; при $|A|=|B|$ конечн.: инъекция $\LRa$ сюръекция.
   \par\vspace{0.35pt}\noindent
   \begin{tabularx}{\linewidth}{@{}l >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
@@ -284,7 +284,7 @@
   \begin{tikzpicture}[baseline=-1.9pt, scale=0.70]
     \foreach \x in {0, 0.28, 0.92, 1.20, 1.48, 1.98} {\fill[badgebg] (\x,0) circle (1.85pt);}
     \foreach \x in {0.49, 0.71, 1.73} {\draw[line width=0.68pt] (\x,-0.13) -- (\x,0.13);}
-    \node[font=\sffamily\fontsize{5.8}{6.1}\selectfont, right] at (2.10,0) {$(2,0,3,1)$};
+    \node[font=\sffamily\fontsize{6.2}{6.5}\selectfont, right] at (2.10,0) {$(2,0,3,1)$};
   \end{tikzpicture}
   \par\vspace{0.1pt}
   Границы $x_i\ge c_i$: замена $y_i=x_i-c_i\ge 0$, сумма $n-\sum c_i$ ($<0$: 0). Неубыв. ($m$ из $n$): $C_{n+m-1}^m$.
@@ -333,7 +333,7 @@
     \textbf{Эрдёш–Секереш:} $|A|>nm\Ra$ ац. $n{+}1$ или цепь $m{+}1$.
   \end{minipage}\hfill
   \begin{minipage}[c]{0.38\linewidth}\centering
-    \begin{tikzpicture}[scale=0.41, every node/.style={font=\fontsize{5.8}{6.1}\selectfont, inner sep=0.7pt}]
+    \begin{tikzpicture}[scale=0.41, every node/.style={font=\fontsize{6.2}{6.5}\selectfont, inner sep=0.7pt}]
       \node (n1) at (0,0) {$1$};
       \node (n2) at (-0.8,0.78) {$2$};
       \node (n3) at (0.8,0.78) {$3$};
@@ -370,7 +370,7 @@
   \sub{Дополнение $\overline{G}$:} $m(\overline{G})=C_n^2-m$, $d_{\overline{G}}(v)=n-1-d_G(v)$. Самодоп.: $C_n^2$ четно ($n\equiv 0,1\pmod 4$). Несвязный $G\Ra\overline{G}$ связен!
   \sub{Связность и деревья} ($k$ комп.): $m\ge n-k$ ($k\ge n-m$); связный $\Ra m\ge n-1$. Ребро на цикле: $k$ то же; \textbf{мост}: $k+1$.
   \textbf{Дерево} $\LRa$ связн.$+$ацикл. $\LRa$ миним. связн. $\LRa$ связн., $m=n-1$ $\LRa$ единств. простой путь. При $n\ge 2$: $\ge 2$ листьев; лес: $m=n-k$; связн. $\Ra$ есть остов.
-  \sub{Изоморфизм:} биекция, сохр. смежн. $\LRa\overline{G}\cong\overline{H}$. \textbf{Инварианты:} $n, m$, степ. послед., комп., $K_3$/циклы, двудольн. Меченых $C_n$: $(n{-}1)!/2$.
+  \sub{Изоморфизм:} биекция, сохр. смежн. $\LRa\overline{G}\cong\overline{H}$. \textbf{Инварианты:} $n, m$, степени, комп., $K_3$/циклы, двудольн. Меченых $C_n$ ($n{\ge}3$): $(n{-}1)!/2$.
   \sub{Двудольный ($n\ge 2$):} $\LRa$ нет нечетных (простых) циклов $\LRa$ 2-раскраска ($2^k$ способов). $\sum_{V_1} d=\sum_{V_2} d=m$.
   \par\vspace{0.25pt}
   \noindent\begin{minipage}[c]{0.72\linewidth}\RaggedRight
@@ -469,7 +469,7 @@
     \item $\N^\N \sim \R$: $\bn{2}^\N \subseteq \N^\N \lesssim (\bn{2}^\N)^\N \sim \bn{2}^{\N^2} \sim \bn{2}^\N$, далее КШБ.
   \end{itemize}
   \sub{Теорема Кантора ($A \nsim \Pow(A)$):} пусть $\varphi\colon A \to \Pow(A)$ — сюръекция. Положи $X = \{a \in A \mid a \notin \varphi(a)\}$. Если $X = \varphi(a_0)$, то $a_0 \in X \LRa a_0 \notin \varphi(a_0) = X$ — противоречие.
-  \sub{Кодирование конечных наборов (счетность):} $F(a_0,\dots,a_d) = p_0^{a_0+1}\cdots p_d^{a_d+1}$ ($+1$, чтобы $a_i=0$ не теряло $p_i$!). По ОТА $d$ — номер наибольшего простого в коде, $a_i = \deg(p_i, N)-1$. Для $\Z$-коэфф. примени биекцию $h\colon \Z\to\N$; для $0$-многочлена — код $1$.
+  \sub{Кодирование конечных наборов (счетность):} $F(a_0,\dots,a_d) = p_0^{a_0+1}\cdots p_d^{a_d+1}$ ($+1$, чтобы $a_i=0$ не теряло $p_i$!). По ОТА $d$ — номер наибольшего простого в коде, $a_i = \deg(p_i, N)-1$. Для $\Z$-коэфф. ($a_d\ne0$): $h\colon \Z\to\N$; для $0$-многочлена — код $1$.
   \sub{Континуальные конструкции:}
   \begin{itemize}
     \item \emph{Цепь мощности $\R$ в $(\Pow(\Q), \subsetneq)$:} $X_\alpha = \{q\in\Q \mid q < \alpha\}$ ($\alpha\in\R$). Сравнимы по $\alpha\le\beta$; при $\alpha<\beta$ между ними есть $q\in\Q \Ra X_\alpha \ne X_\beta$. (Через $\Q\sim\N$ — в $\Pow(\N)$.)
@@ -528,28 +528,28 @@
 \begin{card}[№ 6]{\wThirdC}{p2r3}{П3}{Порядки и графы}
   \subfirst{1. Строгих порядков на $\{1,2,3\}$:} 5 форм Хассе:
   \par\vspace{1pt}\noindent\hfill%
-  \begin{tikzpicture}[scale=0.36, every node/.style={circle,fill=badgebg,inner sep=1.05pt}]
+  \begin{tikzpicture}[scale=0.34, every node/.style={circle,fill=badgebg,inner sep=1.05pt}]
     \node at (0,0.6){}; \node at (0.68,0.6){}; \node at (1.36,0.6){};
-    \node[rectangle,draw=none,fill=none,inner sep=0.4pt,font=\sffamily\fontsize{5.6}{6}\selectfont] at (0.68,-0.75){$1$};
+    \node[rectangle,draw=none,fill=none,inner sep=0.4pt,font=\sffamily\fontsize{6.5}{7}\selectfont] at (0.68,-0.7){$1$};
     \begin{scope}[xshift=2.7cm]
       \node (a) at (0,0){}; \node (b) at (0,1.15){}; \node at (0.8,0.58){};
       \draw[line width=0.6pt] (a)--(b);
-      \node[rectangle,draw=none,fill=none,inner sep=0.4pt,font=\sffamily\fontsize{5.6}{6}\selectfont] at (0.35,-0.75){$A_3^2{=}6$};
+      \node[rectangle,draw=none,fill=none,inner sep=0.4pt,font=\sffamily\fontsize{6.5}{7}\selectfont] at (0.35,-0.7){$A_3^2{=}6$};
     \end{scope}
     \begin{scope}[xshift=5.5cm]
       \node (a) at (0,0){}; \node (b) at (0,0.6){}; \node (c) at (0,1.2){};
       \draw[line width=0.6pt] (a)--(b)--(c);
-      \node[rectangle,draw=none,fill=none,inner sep=0.4pt,font=\sffamily\fontsize{5.6}{6}\selectfont] at (0,-0.75){$3!{=}6$};
+      \node[rectangle,draw=none,fill=none,inner sep=0.4pt,font=\sffamily\fontsize{6.5}{7}\selectfont] at (0,-0.7){$3!{=}6$};
     \end{scope}
     \begin{scope}[xshift=7.3cm]
       \node (a) at (0.52,0){}; \node (b) at (0,1.1){}; \node (c) at (1.04,1.1){};
       \draw[line width=0.6pt] (a)--(b) (a)--(c);
-      \node[rectangle,draw=none,fill=none,inner sep=0.4pt,font=\sffamily\fontsize{5.6}{6}\selectfont] at (0.52,-0.75){$3$};
+      \node[rectangle,draw=none,fill=none,inner sep=0.4pt,font=\sffamily\fontsize{6.5}{7}\selectfont] at (0.52,-0.7){$3$};
     \end{scope}
     \begin{scope}[xshift=9.7cm]
       \node (a) at (0.52,1.1){}; \node (b) at (0,0){}; \node (c) at (1.04,0){};
       \draw[line width=0.6pt] (a)--(b) (a)--(c);
-      \node[rectangle,draw=none,fill=none,inner sep=0.4pt,font=\sffamily\fontsize{5.6}{6}\selectfont] at (0.52,-0.75){$3$};
+      \node[rectangle,draw=none,fill=none,inner sep=0.4pt,font=\sffamily\fontsize{6.5}{7}\selectfont] at (0.52,-0.7){$3$};
     \end{scope}
   \end{tikzpicture}\hfill\null\par\vspace{0.3pt}
   Итого $1+6+6+3+3 = \mathbf{19}$ строгих (и столько же нестрогих).
@@ -557,24 +557,24 @@
   \sub{3. Изоморфизм ч.у.м.:} делит. $30=2{\cdot}3{\cdot}5 \cong \Pow(\{a,b,c\})$ (подмн. простых); делит. $24 \not\cong$ (есть цепь $1|2|4|8|24$ длины $5 > 4$).
   \sub{4. Равные степени, но $G \not\cong H$:}
   \par\vspace{0.8pt}{\centering%
-  \begin{tikzpicture}[scale=0.35, every node/.style={circle,fill=badgebg,inner sep=1.0pt}]
+  \begin{tikzpicture}[scale=0.33, every node/.style={circle,fill=badgebg,inner sep=1.0pt}]
     \foreach \i in {0,...,5} {\node (g\i) at ({60*\i}:0.96) {};}
     \draw[line width=0.55pt] (g0)--(g1)--(g2)--(g3)--(g4)--(g5)--(g0);
     \draw[line width=0.95pt] (g0)--(g3);
-    \node[rectangle,draw=none,fill=none,inner sep=0.4pt,font=\sffamily\fontsize{5.4}{5.8}\selectfont] at (0,-1.55){нет $K_3$};
+    \node[rectangle,draw=none,fill=none,inner sep=0.4pt,font=\sffamily\fontsize{6.4}{6.8}\selectfont] at (0,-1.45){нет $K_3$};
     \node[rectangle,draw=none,fill=none,inner sep=0.4pt,font=\sffamily\bfseries\fontsize{6.4}{6.8}\selectfont] at (1.65,0){$\not\cong$};
     \begin{scope}[xshift=3.3cm]
       \foreach \i in {0,...,5} {\node (h\i) at ({60*\i}:0.96) {};}
       \draw[line width=0.55pt] (h0)--(h1)--(h2)--(h3)--(h4)--(h5)--(h0);
       \draw[line width=0.95pt] (h0)--(h2);
-      \node[rectangle,draw=none,fill=none,inner sep=0.4pt,font=\sffamily\fontsize{5.4}{5.8}\selectfont] at (0,-1.55){есть $K_3$};
+      \node[rectangle,draw=none,fill=none,inner sep=0.4pt,font=\sffamily\fontsize{6.4}{6.8}\selectfont] at (0,-1.45){есть $K_3$};
     \end{scope}
-    \begin{scope}[xshift=7.3cm]
-      \node (a1) at (-0.95,0.55){}; \node (a2) at (-0.95,-0.55){}; \node (a3) at (-0.15,0){};
+    \begin{scope}[xshift=8.9cm]
+      \node (a1) at (-0.95,0.55){}; \node (a2) at (-0.95,-0.55){}; \node (a3) at (-0.3,0){};
       \draw[line width=0.55pt] (a1)--(a2)--(a3)--(a1);
-      \node (b1) at (1.05,0.55){}; \node (b2) at (1.05,-0.55){}; \node (b3) at (0.25,0){};
+      \node (b1) at (1.05,0.55){}; \node (b2) at (1.05,-0.55){}; \node (b3) at (0.4,0){};
       \draw[line width=0.55pt] (b1)--(b2)--(b3)--(b1);
-      \node[rectangle,draw=none,fill=none,inner sep=0.4pt,font=\sffamily\fontsize{5.4}{5.8}\selectfont] at (0.05,-1.55){$K_3\sqcup K_3$ (2 комп.)};
+      \node[rectangle,draw=none,fill=none,inner sep=0.4pt,font=\sffamily\fontsize{6.4}{6.8}\selectfont] at (0.05,-1.45){$K_3\sqcup K_3$ (2 комп.)};
     \end{scope}
   \end{tikzpicture}\par}\vspace{0.3pt}
   \sub{5. Графы на 4 верш.:} $m\le 3$: $1+1+2+3=7$, дополнения $+2+1+1 = \mathbf{11}$. Меченых $C_5$: $4!/2 = \mathbf{12}$.
