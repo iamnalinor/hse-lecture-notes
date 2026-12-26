@@ -132,6 +132,11 @@ def test_build_fails_on_an_unknown_event(demo: Path):
         ("20 ноября", True),
         ("20 ноября, пересдача 20 января", True),
         ("8–20 ноября", False),
+        ("8–14 и 16–20 ноября", False),
+        ("с 9 по 14 ноября", True),
+        ("с 8 по 14 ноября", False),
+        ("8, 9 и 20 ноября", False),
+        ("Контрольная 3, 20 ноября", True),
         ("10 декабря, пересдача 20 января", False),
         ("10 декабря", False),
         ("20 ноября 2026", True),
@@ -148,10 +153,8 @@ def test_lint_compares_days_in_the_text_with_the_syllabus(demo: Path, day: str, 
     res = lint(demo)
     assert (res.returncode == 0) is ok, res.stdout
     if not ok:
-        assert (
-            f"names «{day.split(',', maxsplit=1)[0]}», the syllabus says 2026-11-09 – 2026-11-20"
-            in res.stdout
-        )
+        named = day.removeprefix("с ").split(", пересдача", maxsplit=1)[0]
+        assert f"names «{named}», the syllabus says 2026-11-09 – 2026-11-20" in res.stdout
 
 
 def test_lint_reads_the_day_of_the_event_after_the_retake(demo: Path):
@@ -210,7 +213,7 @@ def test_preps_go_in_the_order_of_events():
         ),
         ("# О коллоквиуме", "# Про коллоквиум", "the last section is"),
         ("# Теория {#sec:colloq1:theory}", "# Теория", "is outside the section {#sec:colloq1:theory}"),
-        ("## 1. Умножение матриц", "## Вопросы для самопроверки", "practiced by the ticket generator"),
+        ("## 1. Умножение матриц", "## Вопросы для самопроверки", "practiced by the variant generator"),
         ("## Теоремы {#sec:colloq1:all-proof}", "", "no section {#sec:colloq1:all-proof}"),
         (
             "{#sec:colloq1:all-proof}",

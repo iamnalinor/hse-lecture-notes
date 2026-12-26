@@ -43,7 +43,7 @@ const pageKind = (first: string, second: string | undefined, preps: Preps): Skel
 /**
 The layout a page outside the contests section will have, told before its code and data arrive by its path and, once
 the catalog is here, the preps of its course: a `document` has contents on the side, a `page` is a document without
-them, a `prep` starts with the ticket generator.
+them, a `prep` starts with the variant generator.
 */
 export const skeletonKind = (pathname: string, preps: Preps = {}): SkeletonKind => {
   const [first, second, third] = pathname.split("/").filter((part) => part !== "");

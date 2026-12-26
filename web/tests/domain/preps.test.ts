@@ -58,6 +58,7 @@ describe("test preparation pages", () => {
     expect(prepName("kr2")).toBe("КР-2");
     expect(prepGoal("kr2")).toBe("Подготовка к КР-2");
     expect(prepDescription("kr2")).toBe("темы, методы и задачи к контрольной");
+    expect(prepDescription("kr3", true)).toContain("генератор вариантов");
   });
 
   it("shows the time from the syllabus until the day is announced", () => {

@@ -92,8 +92,11 @@ def _event_days(rep: Report, rel: str, meta: Meta, kind: str, src: Path, course:
     return days if event.first is None else {**days, "date": event.first, "active_until": event.last}
 
 
+_DAYS = r"\d{1,2}(?:\s*[–-]\s*\d{1,2})?"
+# A comma belongs to the days only before «и»: in «Контрольная 3, 20 ноября» it does not.
 DAY_IN_TEXT = re.compile(
-    rf"(?:(?P<start>\d{{1,2}})\s*[–-]\s*)?(?P<end>\d{{1,2}})\s+(?P<name>{'|'.join(pud_text.MONTHS)})"
+    rf"(?<![\w.,–-])(?P<days>(?:(?:{_DAYS}\s*,\s*)*{_DAYS}\s+(?:и|или|по)\s+)?{_DAYS})"
+    rf"\s+(?P<name>{'|'.join(pud_text.MONTHS)})"
     r"(?:\s+(?P<year>\d{4}))?|\b(?P<numeric>\d{1,2}\.\d{1,2}\.\d{4})\b"
 )
 RETAKE = re.compile(r"пересдач[^.,;\n\d]*$", re.IGNORECASE)
@@ -116,7 +119,7 @@ def _named_days(m: re.Match[str]) -> list[str]:
         return [f"{year}-{month:02}-{day:02}"]
     prefix = f"{m['year']}-" if m["year"] else ""
     month = pud_text.MONTHS.index(m["name"]) + 1
-    return [f"{prefix}{month:02}-{int(day):02}" for day in (m["start"], m["end"]) if day]
+    return [f"{prefix}{month:02}-{int(day):02}" for day in re.findall(r"\d+", m["days"])]
 
 
 def _check_days_in_text(rep: Report, rel: str, meta: Meta, blocks: list[Node]) -> None:
@@ -269,7 +272,7 @@ def _check_outline(rep: Report, rel: str, meta: Meta, blocks: list[Node], exam: 
     titles = [title for title, _ in h1]
     for title in titles + headings(blocks, 2):
         if PREP_GONE.match(title):
-            rep.err(rel, f"the prep page has no section `{title}`: it is practiced by the ticket generator")
+            rep.err(rel, f"the prep page has no section `{title}`: it is practiced by the variant generator")
     about = EVENT_SECTION.get(kind, "О контрольной")
     if kind == "quiz":
         if titles[:1] != [about]:

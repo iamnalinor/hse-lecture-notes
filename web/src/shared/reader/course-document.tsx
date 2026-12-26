@@ -30,7 +30,7 @@ type Props = {
   readonly pageName: string;
   /** Short title for the table of contents when it sits beside the breadcrumb. */
   readonly tocCaption?: string;
-  /** Content mounted at the end of a section, by its id: the ticket generator in `sec:colloq1:generator`. */
+  /** Content mounted at the end of a section, by its id: the variant generator in `sec:colloq1:generator`. */
   readonly slots?: ReadonlyMap<string, ReactNode>;
   /** Switches the tabs, beside the title. */
   readonly switcher?: ReactNode;

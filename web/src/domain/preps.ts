@@ -94,7 +94,7 @@ export const prepTopicName = (name: string, topic?: string): string =>
   topic === undefined || topic === "" ? name : `${name} (${topic})`;
 
 /** Meta description of the page shell (`spa-fallback.ts`), after the course name. */
-export const prepDescription = (id: string): string => {
+export const prepDescription = (id: string, hasBank = false): string => {
   switch (parse(id)?.kind) {
     case "colloq": {
       return "определения, теоремы и доказательства к коллоквиуму";
@@ -107,7 +107,9 @@ export const prepDescription = (id: string): string => {
     }
     case "kr":
     case undefined: {
-      return "темы, методы и задачи к контрольной";
+      return hasBank
+        ? "генератор вариантов контрольной с ответами и разборами"
+        : "темы, методы и задачи к контрольной";
     }
   }
 };

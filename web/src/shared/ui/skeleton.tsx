@@ -58,7 +58,7 @@ export const QuestionsSkeleton = () => (
 
 export const GENERATOR_CARD = "mt-5 rounded-lg border border-rule bg-card px-4 py-5 sm:px-6";
 
-/** The ticket generator before its bank arrives. */
+/** The variant generator before its bank arrives. */
 export const GeneratorSkeleton = () => (
   <div aria-label="Загрузка вопросов" className={GENERATOR_CARD} role="status">
     <div className="mb-6 flex flex-wrap justify-between gap-3">

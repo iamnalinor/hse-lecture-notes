@@ -223,7 +223,7 @@
 
 \vspace{\rowsep}
 
-% --- BAND 3: TICKET 3 — CARDINALITY (2 tasks!) (58% + 42%) ---
+% --- BAND 3: TICKETS 3–4 — CARDINALITY (2 tasks!) (58% + 42%) ---
 \noindent%
 \begin{card}[КШБ · степени]{\wTwoA}{p1r3}{3–4А}{Шкала мощностей, КШБ и арифметика степеней}
   \subfirst{Знаки:} $A\sim B$ (биекция), $A\lesssim B$ (инъекция), $A\lnsim B$ ($A\lesssim B \wedge A\nsim B$); $|A|$ — \emph{лишь} конечн.!
@@ -264,7 +264,7 @@
 
 \vspace{\rowsep}
 
-% --- BAND 4: TICKET 4 — COMBINATORICS (58% + 42%) ---
+% --- BAND 4: TICKET 5 — COMBINATORICS (58% + 42%) ---
 \noindent%
 \begin{card}[4 схемы · шары и перегородки]{\wTwoA}{p1r4}{5А}{Комбинаторика: правила, выбор, шары и перегородки}
   \subfirst{Правила:} сумма ($A\cap B=\varnothing$: $|A|+|B|$); произв. ($|A||B|$); \textbf{завис. произв.} ($S\subseteq P\times Q$): $|S[\{x\}]|=f(x) \Ra |S|=\sum_{x\in P} f(x)$; дополн. («$\ge 1$» $=$ все $-$ 0).
@@ -318,7 +318,7 @@
 
 \vspace{\rowsep}
 
-% --- BAND 5: TICKET 5 — ORDERS, EQUIVALENCES, GRAPHS (34.8% + 21.1% + 44.1%) ---
+% --- BAND 5: TICKET 6 — ORDERS, EQUIVALENCES, GRAPHS (34.8% + 21.1% + 44.1%) ---
 \noindent%
 \begin{card}[Хассе · Дилуорс · Мирский]{\wThreeA}{p1r5}{6А}{Порядки и ч.у.м.}
   \subfirst{Свойства $R{\subseteq}A^2$:} рефл. $\id_A{\subseteq}R$; иррефл. $\id_A{\cap}R{=}\varnothing$; симм. $R{=}R^{-1}$; антисимм. $R{\cap}R^{-1}{\subseteq}\id_A$; транз. $R{\circ}R{\subseteq}R$.
@@ -365,30 +365,25 @@
   На $2$ класса ($n\ge 1$): $2^{n-1}-1$.
   \trap $E\circ F$ может не быть симм.!
 \end{card}\hspace{\cgap}%
-\begin{card}[деревья · Холл]{\wThreeC}{p1r5}{6В}{Графы, деревья, двудольность, Холл}
+\begin{card}[степени · связность]{\wThreeC}{p1r5}{6В}{Графы и изоморфизм}
   \subfirst{Граф} $(V,E)$: $n=|V|\ge 1$, $m=|E|/2\le C_n^2$, без петель. \textbf{Рукопожатия:} $\sum d(v)=2m\Ra$ нечетных вершин четно (в \emph{каждой} комп.!).
   \sub{Дополнение $\overline{G}$:} $m(\overline{G})=C_n^2-m$, $d_{\overline{G}}(v)=n-1-d_G(v)$. Самодоп.: $C_n^2$ четно ($n\equiv 0,1\pmod 4$). Несвязный $G\Ra\overline{G}$ связен!
   \sub{Связность и деревья} ($k$ комп.): $m\ge n-k$ ($k\ge n-m$); связный $\Ra m\ge n-1$. Ребро на цикле: $k$ то же; \textbf{мост}: $k+1$.
   \textbf{Дерево} $\LRa$ связн.$+$ацикл. $\LRa$ миним. связн. $\LRa$ связн., $m=n-1$ $\LRa$ единств. простой путь. При $n\ge 2$: $\ge 2$ листьев; лес: $m=n-k$; связн. $\Ra$ есть остов.
-  \sub{Изоморфизм:} биекция, сохр. смежн. $\LRa\overline{G}\cong\overline{H}$. \textbf{Инварианты:} $n, m$, степени, комп., $K_3$/циклы, двудольн. Меченых $C_n$ ($n{\ge}3$): $(n{-}1)!/2$.
-  \sub{Двудольный ($n\ge 2$):} $\LRa$ нет нечетных (простых) циклов $\LRa$ 2-раскраска ($2^k$ способов). $\sum_{V_1} d=\sum_{V_2} d=m$.
+  \sub{Изоморфизм:} биекция, сохр. смежн. $\LRa\overline{G}\cong\overline{H}$. \textbf{Инварианты:} $n, m$, степени, комп., $K_3$/циклы. Меченых $C_n$ ($n{\ge}3$): $(n{-}1)!/2$.
+  \sub{Есть ли граф с такими степенями?} $\sum d$ четна, $d\le n-1$. Вершина ст. $n-1$ смежна со всеми: убери ее, остальным $d-1$, проверь снова.
   \par\vspace{0.25pt}
   \noindent\begin{minipage}[c]{0.72\linewidth}\RaggedRight
-    \subfirst{Паросочетания и орграфы:}
-    \textbf{Холл} (двуд. $W,U$): паросоч. для $W\LRa\forall S\subseteq W\,|E[S]|\ge|S|$ (трансв.: $|\bigcup_{i\in S} X_i|\ge|S|$).
-    \textbf{Кёниг:} $\mu(G)\le c(G)$; для \emph{двуд.} $\mu(G)=c(G)$.
-    \textbf{Орграф:} петли можно, $\sum d^+=\sum d^-=|E|$, циклы $\ge 1$. \textbf{Турнир:} $\max d^+$ — король (путь $\le 2$).
+    \subfirst{Сколько ребер убрать} из связного: до остова, $m-(n-1)$. Наименьшее число комп. при данных $n, m$: $\max(1,\,n-m)$.
+    \sub{Изоморфны?} Сравни инварианты $G,H$ и $\overline{G},\overline{H}$. Отличие $\Ra$ нет. Для «да» предъяви биекцию и проверь все ребра.
   \end{minipage}\hfill
   \begin{minipage}[c]{0.26\linewidth}\centering
-    \begin{tikzpicture}[scale=0.36, every node/.style={circle,fill=badgebg,inner sep=0.95pt}]
+    \begin{tikzpicture}[scale=0.5, every node/.style={circle,fill=badgebg,inner sep=0.95pt}]
       \node (a) at (0,1.15) {}; \node (b) at (1.02,1.15) {};
       \node (c) at (2.04,1.15) {}; \node (d) at (3.06,1.15) {};
       \draw[line width=0.75pt] (a)--(b)--(c)--(d);
       \draw[dashed,line width=0.5pt] (a) to[bend left=24] (c) (b) to[bend right=22] (d) (a) to[bend right=26] (d);
       \node[rectangle,draw=none,fill=none,inner sep=0.4pt,font=\sffamily\fontsize{6.2}{6.5}\selectfont,color=mutedtext] at (1.53,0.12) {$P_4\cong\overline{P_4}$};
-      \node (t1) at (0.58,-1.05) {}; \node (t2) at (2.48,-1.05) {}; \node (t3) at (1.53,-0.42) {};
-      \draw[line width=0.6pt] (t1)--(t2)--(t3)--(t1);
-      \node[rectangle,draw=none,fill=none,inner sep=0.4pt,font=\sffamily\fontsize{6.2}{6.5}\selectfont,color=mutedtext] at (1.53,-1.48) {$K_3$: $\mu{=}1<c{=}2$};
     \end{tikzpicture}
   \end{minipage}
   \trap Длина пути — число \emph{ребер} (цепи в ч.у.м. — \emph{элементов}). Вершина ст. $n-1$ смежна со всеми!
@@ -429,7 +424,7 @@
     $E, F$ эквив. $\Ra E \circ F$ эквив. & Нет & на $\{0,1,2\}$: $E$: $\{0,1\},\{2\}$; $F$: $\{0\},\{1,2\}$: $(2,0)\in E\circ F \not\ni (0,2)$ \\
     Граф со степ. $(4,4,3,2,1)$ & Нет & две вершины ст. 4 смежны со всеми $\Ra$ все $d \ge 2$ \\
     Равные степ. послед. $\Ra G \cong H$ & Нет & $K_3 \sqcup K_3$ и $C_6$ (связность); $C_6{+}03$ и $C_6{+}02$ ($K_3$) \\
-    Жадное паросочетание наибольшее & Нет & путь $P_4$: ребро $23$ нельзя расширить, но $\mu(P_4)=2$ \\ \hline
+    $G$ и $\overline{G}$ оба несвязны & Нет & вершины из разных комп. $G$ смежны в $\overline{G}$, из одной — через вершину другой \\ \hline
   \end{tabularx}
 \end{card}\hspace{\cgap}%
 \begin{card}[логика · инд. · ОТА]{\wForty}{p2r1}{0}{Опора из 1-го семестра}
@@ -442,7 +437,7 @@
     \item $\exists x(P\wedge Q) \Ra \exists x P \wedge \exists x Q$ только в одну сторону!
   \end{itemize}
   \sub{Индукция:}
-  \textbf{ПМИ} ($P(0)$ и $P(n)\Ra P(n+1)$), \textbf{ПСИ} ($\forall k<n\,P(k) \Ra P(n)$ — Дилуорс, Холл, графы), \textbf{ПНЧ} (минимум непустого $S\subseteq\N$).
+  \textbf{ПМИ} ($P(0)$ и $P(n)\Ra P(n+1)$), \textbf{ПСИ} ($\forall k<n\,P(k) \Ra P(n)$ — Дилуорс, графы), \textbf{ПНЧ} (минимум непустого $S\subseteq\N$).
   \sub{Делимость и ОТА:}
   \begin{itemize}
     \item $a = bq + r$, $0 \le r < |b|$; кратных $d$ в $1\dots N$: $\lfloor N/d \rfloor$.
@@ -478,17 +473,17 @@
     \item \emph{Поглощение ($A$ беск., $B\lesssim\N$):} возьми счетное $C\subseteq A$, $C\cup(B\setminus A) \sim \N \sim C$, склей с $\id_{A\setminus C}$.
   \end{itemize}
 \end{card}\hspace{\cgap}%
-\begin{card}[Дилуорс · Мирский · Холл · Кёниг]{\wHalf}{p2r2}{Д2}{Схемы доказательств: порядки и графы}
+\begin{card}[Дилуорс · Мирский · графы]{\wHalf}{p2r2}{Д2}{Схемы доказательств: порядки и графы}
   \subfirst{Мирский ($\min\text{ац.} = \max\text{цепь}$):} индукция по max длине цепи $k$. Сними антицепь $M = \min A$: каждая цепь длины $k$ начинается в $M$, значит в $A\setminus M$ цепи длины $\le k-1$.
   \sub{Дилуорс ($\min\text{цепей} = \max\text{ац.} = d$):} ПСИ по $|A|$. Удали $m \le M$ (мин. и макс. эл.). Если в $A\setminus\{m,M\}$ макс. антицепь $< d$, готово. Если есть антицепь $D$ размера $d$: разрежь $A$ на $A^- = \{x \mid \exists u\in D\, x\le u\}$ и $A^+ = \{x \mid \exists u\in D\, u\le x\}$ ($A^- \cap A^+ = D$, оба $< |A|$); разбей по ПСИ на $d$ цепей и склей в точках $D$!
   \sub{Эрдёш–Секереш:} для различных $a_1,\dots,a_N$ введи $(i,a_i) \prec (j,a_j) \LRa i<j \wedge a_i<a_j$. Цепи — возрастающие подпосл., антицепи — убывающие. По Дилуорсу: $N > nm \Ra$ антицепь $n+1$ или цепь $m+1$.
   \sub{Связный граф ($m \ge n - 1$):} индукция по $m$. Удали $xy$: если на цикле, $G-xy$ связен ($m-1 \ge n-1$); если мост, 2 компоненты $n_1, n_2$: $(m_1+m_2+1) \ge (n_1-1)+(n_2-1)+1 = n-1$.
-  \sub{Критерий двудольности:} ($\Ra$) цвета чередуются $\Ra$ цикл четный. ($\Leftarrow$) в каждой компоненте фиксируй $v_0$, цвет — четность $d(v_0, x)$ (в $O_n$ перекрась одну вершину). Ребро $xy$ внутри доли: кратчайшие пути из $v_0$ до $x, y$ сходятся в последней общей вершине $w$ $\Ra$ простой нечетный цикл!
-  \sub{Холл (ПСИ по $|W|$):}
-  \emph{Случай 1:} $\forall \varnothing \ne S \subsetneq W\ |E[S]| > |S|$ — бери любое ребро $xy$, удали $x, y$: запас $\ge 1$ сохраняет Холла!
-  \emph{Случай 2:} $\exists\,\varnothing\ne S_0\subsetneq W$, $|E[S_0]|=|S_0|$ — сочетай $S_0$ с $E[S_0]$, а $W\setminus S_0$ с $U\setminus E[S_0]$ (иначе для $S'$ с нарушением $S_0\cup S'$ нарушит Холла).
-  \sub{Кёниг ($\mu = c$ в двуд.):} мин. покрытие $C$; $C\cap W$ сочетается с $U\setminus C$ (иначе $S\subseteq C\cap W$ заменяется на меньшее $E[S]\cap(U\setminus C)$), и $C\cap U$ с $W\setminus C$ $\Ra$ паросочетание размера $|C|$.
-  \sub{Король турнира:} возьми $x$ с $\max d^+(x)$. Если до $y$ нет пути длины $\le 2$, то $y$ бьет $x$ и все $N^+(x)$ $\Ra d^+(y) \ge d^+(x)+1$, противоречие.
+  \sub{Компоненты ($m\ge n-k$):} в компоненте $m_i\ge n_i-1$, сложи по всем $k$. Пример: $n=20$, $m=15\Ra k\ge 5$; равенство дает лес.
+  \sub{Сколько ребер убрать:} связный, $n=10$, $m=20$. Пока есть цикл, убирай его ребро; останется дерево с $9$ ребрами. Меньше $9$ нельзя $\Ra 20-9=11$.
+  \sub{Две нечетные вершины — в одной компоненте:} компонента — тоже граф, в ней сумма степеней четна $\Ra$ нечетных вершин четное число, одна остаться не может.
+  \sub{$G$ несвязен $\Ra\overline{G}$ связен:} $x,y$ из разных компонент $G$ смежны в $\overline{G}$; для $x,y$ из одной возьми $z$ из другой: путь $x,z,y$.
+  \sub{Самодополнительный граф:} $m=C_n^2-m\Ra C_n^2$ четно. $n=6$: $C_6^2=15$ — нет. $n=4$: $P_4$ с ребрами $01,12,23$, дополнение — путь $1,3,0,2$.
+  \sub{Призма $\cong\overline{C_6}$:} в $\overline{C_6}$ треугольники $024$, $135$ и ребра $03,14,25$. Биекция: $0,2,4\mapsto a_1,a_2,a_3$; $3,5,1\mapsto b_1,b_2,b_3$.
 \end{card}
 
 \vspace{\rowsep}

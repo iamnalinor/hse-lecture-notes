@@ -8,7 +8,7 @@ type Props = {
   readonly children: ReactNode;
   readonly closedLabel: string;
   readonly defaultOpen?: boolean;
-  /** Mount the content only once opened (it loads data: the ticket generator's answers). */
+  /** Mount the content only once opened (it loads data: the variant generator's answers). */
   readonly lazy?: boolean;
   readonly onToggle?: (isOpen: boolean) => void;
   readonly openLabel: string;

@@ -117,10 +117,10 @@ const courseDocPages = (
 
 /** The preparation pages of a course, undated. */
 const prepPages = ({ course, name, short }: InCourse, preps: readonly PrepEntry[]): SitePage[] =>
-  preps.map(({ id, pdf: hasPdf, quizNumber, title, topic }) => ({
+  preps.map(({ bank: hasBank, id, pdf: hasPdf, quizNumber, title, topic }) => ({
     cover: { note: name, title: isPrepId(id) && !id.startsWith("quiz_") ? prepGoal(id) : title },
     crumbs: [{ name, route: course }],
-    description: `${name}: ${prepDescription(id)}`,
+    description: `${name}: ${prepDescription(id, hasBank)}`,
     image: course,
     keywords: pageKeywords(
       name,

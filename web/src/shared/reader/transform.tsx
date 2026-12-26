@@ -31,7 +31,7 @@ export type TransformOptions = {
   /** Where `fig/<hash>.svg` of this document lives. */
   readonly assetBase: string;
   readonly sectionNumbers: ReadonlyMap<string, string>;
-  /** React content appended to a section, by its id (the ticket generator of a colloquium page). */
+  /** React content appended to a section, by its id (the variant generator or the question lists of a prep page). */
   readonly slots: ReadonlyMap<string, ReactNode>;
   readonly view?: SectionView | undefined;
   /** The theory page is a flat list of headings, notes have parts and numbered sections. */

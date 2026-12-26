@@ -27,7 +27,7 @@ The days come from the course syllabus (`content/pud/<course>.yaml`), a quiz has
 A prep without `date` (the day is not announced yet) has none of the three days, but `when` — the time in
 the words of the syllabus («модуль 3»): it is listed on the course page, neutral, never on the home page.
 The build lists the preps of a course in the order of their events.
-`bank` — the page has a ticket bank (`bank.json`, see `TicketBankSchema`) and shows the ticket generator.
+`bank` — the page has a ticket bank (`bank.json`, see `TicketBankSchema`) and shows the variant generator.
 `archived` — no buttons lead to the page (front matter `archived`), it stays reachable by URL and search.
 `pdf: false` — the page has no PDF.
 */
