@@ -149,7 +149,7 @@ export const pudBlocks = (
   const seminars = {
     entries: index.filter((entry) => entry.group === "nis"),
     id: NIS_ID,
-    title: "Научно-исследовательский семинар",
+    title: "Научно-исследовательские семинары",
   };
   return [...blocks, seminars].filter((block) => block.entries.length > 0);
 };
