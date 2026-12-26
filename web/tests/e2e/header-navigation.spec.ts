@@ -274,6 +274,8 @@ test("only an overlong inline formula scrolls on a phone", async ({ page }) => {
   await openLecture(page);
   const formula = page.locator("#eq\\:inner .math-inline");
   await formula.scrollIntoViewIfNeeded();
+  // Offscreen formulas are measured once they are near the screen, a frame after the scroll.
+  await expect(formula).toHaveAttribute("tabindex", "0");
   const scroll = await formula.evaluate((el) => {
     el.scrollTo({ left: el.scrollWidth, behavior: "instant" });
     return { formula: el.scrollLeft, page: document.documentElement.scrollLeft };

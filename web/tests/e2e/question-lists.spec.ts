@@ -6,23 +6,33 @@ const TOPICS = 24;
 const QUESTIONS = 4;
 const LECTURE = "01_test";
 
+const LISTS = [
+  { id: "sec:exam1:all-definition", level: 2, text: "Определения" },
+  { id: "sec:exam1:all-proof", level: 2, text: "Доказательства" },
+] as const;
 const SECTIONS = [
-  { id: "sec:exam1:all-definition", level: 1, text: "Определения" },
-  { id: "sec:exam1:all-proof", level: 1, text: "Доказательства" },
+  { id: "sec:exam1:generator", level: 1, text: "Генератор вариантов" },
+  { id: "sec:exam1:theory", level: 1, text: "Теория" },
+  ...LISTS,
+  { id: "sec:exam1:about", level: 1, text: "Об экзамене" },
 ] as const;
 
-const section = ({ id, text }: { readonly id: string; readonly text: string }): string =>
-  `<section id="${id}"><h1>${text}</h1></section>`;
+const FRAGMENT = `<section id="sec:exam1:generator"><h1>Генератор вариантов</h1></section>
+<section id="sec:exam1:theory"><h1>Теория</h1>${LISTS.map(
+  ({ id, text }) => `<section id="${id}"><h2>${text}</h2></section>`,
+).join("")}</section>
+<section id="sec:exam1:about"><h1>Об экзамене</h1><p>25 декабря.</p></section>`;
+
+const WIDE_FORMULA = `<p><span class="math inline">${"x + ".repeat(80)}1</span></p>`;
 
 const questions = (kind: string) =>
   Array.from({ length: TOPICS * QUESTIONS }, (_, index) => ({
     answer: "",
     id: `${kind}-${String(index)}`,
     kind,
-    note: "",
-    refs: [{ doc: LECTURE, id: "thm:lec01:main" }],
-    solution: "<p>Строка ответа.</p>".repeat(6),
-    text: `<p>Вопрос ${kind} ${String(index + 1)}</p>`,
+    refs: [],
+    solution: `${"<p>Строка ответа.</p>".repeat(6)}<p><a href="#" data-ref="thm:lec01:main">Теорема 1.1</a></p>`,
+    text: `<p>Вопрос ${kind} ${String(index + 1)}</p>${index === 49 ? WIDE_FORMULA : ""}`,
     topic: `t${String(Math.floor(index / QUESTIONS))}`,
   }));
 
@@ -64,11 +74,7 @@ const openExam = async (page: Page, hash: string): Promise<void> => {
       route.fulfill({ body: html, contentType: "text/html" }),
     );
   };
-  await document(
-    "exam1",
-    { kind: "prep", toc: SECTIONS },
-    SECTIONS.map((item) => section(item)).join(""),
-  );
+  await document("exam1", { kind: "prep", toc: SECTIONS }, FRAGMENT);
   await document(
     LECTURE,
     { kind: "notes", lecture: 1 },
@@ -99,7 +105,7 @@ test("a link to the second list stays on it while the first one grows", async ({
   await expect(page.getByRole("heading", { name: "Доказательства" })).toBeInViewport();
 });
 
-for (const hash of ["", "#sec:exam1:all-definition"]) {
+for (const hash of ["#sec:exam1:theory", "#sec:exam1:all-definition"]) {
   test(`«Назад» from a lecture returns to the same question (opened at «${hash}»)`, async ({
     page,
   }) => {
@@ -108,10 +114,10 @@ for (const hash of ["", "#sec:exam1:all-definition"]) {
     const question = page.getByRole("listitem").filter({ hasText: "Вопрос proof 50" });
     // A wheel first: the reader takes over from the anchor.
     await page.mouse.wheel(0, 100);
-    // By the topic first: inside a list whose layout is skipped offscreen, WebKit scrolls to a wrong place.
-    const topic = page.getByRole("heading", { exact: true, name: "Тема 13" }).last();
-    await topic.evaluate((heading) => {
-      heading.scrollIntoView({ block: "start" });
+    // By its chunk first: inside a list whose layout is skipped offscreen, WebKit scrolls to a wrong place.
+    const chunk = page.locator('ol[start="49"]').last();
+    await chunk.evaluate((list) => {
+      list.scrollIntoView({ block: "start" });
     });
     await expect(question).toBeInViewport();
     const top = async () => (await question.boundingBox())?.y ?? NaN;
@@ -131,3 +137,36 @@ for (const hash of ["", "#sec:exam1:all-definition"]) {
     await expect.poll(async () => Math.abs((await top()) - before)).toBeLessThan(5);
   });
 }
+
+test("the tabs keep a generated variant and stay in the address", async ({ page }) => {
+  await openExam(page, "");
+  await expect(page.getByRole("heading", { name: "Об экзамене" })).toBeVisible();
+  await page.getByRole("button", { name: "Сгенерировать" }).click();
+  const variant = page.getByRole("heading", { name: "Вариант 1" });
+  await expect(variant).toBeVisible();
+
+  await page.locator("label").filter({ hasText: "Теория" }).click();
+  await expect(page).toHaveURL(/#sec:exam1:theory$/u);
+  await expect(page.getByText("Вопрос definition 1", { exact: true })).toBeVisible();
+  await expect(variant).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Об экзамене" })).toBeHidden();
+  await page.locator("label").filter({ hasText: "Генератор вариантов" }).click();
+  await expect(variant).toBeVisible();
+
+  await page.getByRole("radio", { name: "Генератор вариантов" }).press("ArrowRight");
+  await expect(variant).toBeHidden();
+  await page.reload();
+  await expect(page.getByRole("radio", { name: "Теория" })).toBeChecked();
+});
+
+test("a wide formula far below the screen gets a tab stop once it is near", async ({ page }) => {
+  await page.setViewportSize({ height: 800, width: 390 });
+  await openExam(page, "#sec:exam1:theory");
+  await expect(lastQuestion(page)).toBeAttached({ timeout: 15_000 });
+  await page.mouse.wheel(0, 100);
+  const chunk = page.locator('ol[start="49"]').last();
+  await chunk.evaluate((list) => {
+    list.scrollIntoView({ block: "start" });
+  });
+  await expect(chunk.locator(".math-inline")).toHaveAttribute("tabindex", "0");
+});

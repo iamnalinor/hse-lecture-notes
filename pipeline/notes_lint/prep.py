@@ -34,7 +34,7 @@ TYPE_OF_PREFIX = {v: k for k, v in PREFIX.items()} | {"fig": "figure", "eq": "eq
 ISO_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 PREP_GONE = re.compile(r"(Вопросы для самопроверки|Самопроверка|Блиц)", re.IGNORECASE)
 EVENT_NAME = {"colloq": "colloquium", "exam": "exam", "quiz": "quiz"}
-FIRST_SECTION = {"colloq": "О коллоквиуме", "exam": "Об экзамене", "quiz": "О квизе"}
+EVENT_SECTION = {"colloq": "О коллоквиуме", "exam": "Об экзамене", "quiz": "О квизе"}
 
 
 def _blank(value: object) -> bool:
@@ -89,15 +89,15 @@ RETAKE = re.compile(r"пересдач[^.;\n]*", re.IGNORECASE)
 
 
 def _check_days_in_text(rep: Report, rel: str, meta: Meta, blocks: list[Node]) -> None:
-    """The first section says when the event is: every day named there is a day of the syllabus."""
+    """The last section says when the event is: every day named there is a day of the syllabus."""
     first, last = meta.get("date"), meta.get("active_until")
-    ends = [i for i, b in enumerate(blocks) if is_h1(b)][1:2]
-    text = "\n".join(text_of_block(b) for b in blocks[: ends[0] if ends else None])
+    starts = [i for i, b in enumerate(blocks) if is_h1(b)][-1:]
+    text = "\n".join(text_of_block(b) for b in blocks[starts[0] if starts else 0 :])
     for m in DAY_IN_TEXT.finditer(RETAKE.sub("", text)):
         month = pud_text.MONTHS.index(m[3]) + 1
         days = [f"{month:02}-{int(day):02}" for day in (m[1], m[2]) if day]
         if not all(_is_within(day, first, last) for day in days):
-            rep.err(rel, f"the first section names «{m[0]}», the syllabus says {_days(first, last)}")
+            rep.err(rel, f"the last section names «{m[0]}», the syllabus says {_days(first, last)}")
 
 
 def _is_within(day: str, first: object, last: object) -> bool:
@@ -231,23 +231,25 @@ class _PrepNodeChecker:
 
 
 def _check_outline(rep: Report, rel: str, meta: Meta, blocks: list[Node], exam: str) -> None:
-    """The page scheme of context/prompts/prep.md: the generator follows the facts about the event."""
+    """The page scheme of context/prompts/prep.md: the generator opens the page, the facts of the event close it."""
     kind = prep_kind(exam)
     h1 = [(text_of_block(b).strip(), b["c"][1][0]) for b in blocks if is_h1(b)]
     titles = [title for title, _ in h1]
-    first = FIRST_SECTION.get(kind, "О контрольной")
-    if titles[:1] != [first]:
-        rep.err(rel, f"the first section is `# {first}`")
     for title in titles + headings(blocks, 2):
         if PREP_GONE.match(title):
             rep.err(rel, f"the prep page has no section `{title}`: it is practiced by the ticket generator")
+    about = EVENT_SECTION.get(kind, "О контрольной")
     if kind == "quiz":
+        if titles[:1] != [about]:
+            rep.err(rel, f"the first section is `# {about}`")
         if "Задачи" not in titles:
             rep.err(rel, "no section `# Задачи`")
         return
     generator = f"sec:{exam}:{ticket_bank.GENERATOR_SECTION}"
-    if [ident for _, ident in h1][1:2] != [generator]:
-        rep.err(rel, f"the second section is the generator {{#{generator}}}")
+    if [ident for _, ident in h1][:1] != [generator]:
+        rep.err(rel, f"the first section is the generator {{#{generator}}}")
+    if titles[-1:] != [about]:
+        rep.err(rel, f"the last section is `# {about}`")
     if meta.get("pdf") is not False:
         rep.err(rel, "a page with the generator needs `pdf: false`: the PDF would have an empty section")
 
@@ -266,11 +268,21 @@ def _check_generator_has_bank(rep: Report, rel: str, path: Path, exam: str, own:
 def _check_question_lists(
     rep: Report, rel: str, exam: str, blocks: list[Node], bank: ticket_bank.Bank
 ) -> None:
-    """Theory is read as a list of questions with answers, so each of its kinds has a section for one."""
+    """Theory is a tab of its own: one section with a list of questions and answers for each of its kinds."""
     prefix = f"sec:{exam}:{ticket_bank.LIST_PREFIX}"
-    sections = [b["c"][1][0] for b in blocks if b["t"] == "Header"]
-    listed = {ident.removeprefix(prefix) for ident in sections if ident.startswith(prefix)}
+    tab = f"sec:{exam}:{ticket_bank.THEORY_SECTION}"
+    parents: dict[str, str] = {}
+    section = ""
+    for b in blocks:
+        if b["t"] == "Header":
+            ident = b["c"][1][0]
+            section = ident if b["c"][0] == 1 else section
+            if ident.startswith(prefix):
+                parents[ident.removeprefix(prefix)] = section
+    listed = set(parents)
     theory = set(ticket_bank.theory_kinds(bank))
+    for kind in sorted(kind for kind, parent in parents.items() if parent != tab):
+        rep.err(rel, f"section {{#{prefix}{kind}}} is outside the section {{#{tab}}}")
     for kind in sorted(theory - listed):
         rep.err(rel, f"no section {{#{prefix}{kind}}}: the list of all `{kind}` questions with answers")
     for kind in sorted(listed - theory):

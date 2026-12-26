@@ -64,7 +64,7 @@ questions:
 """
 
 GENERATOR = """
-# Генератор билетов {#sec:NAME:generator}
+# Генератор вариантов {#sec:NAME:generator}
 
 ```{=latex}
 Генератор~--- на сайте: \\url{https://hse.nalinor.dev/algebra/NAME}.
@@ -72,7 +72,7 @@ GENERATOR = """
 """
 
 QUESTIONS = """
-# Вопросы и ответы
+# Теория {#sec:NAME:theory}
 
 ## Теоремы {#sec:NAME:all-proof}
 
@@ -108,6 +108,9 @@ def make_colloq(demo: Path, name: str = "colloq1") -> Path:
         )
         .replace("\n# Задачи\n", (GENERATOR + QUESTIONS + MATERIALS).replace("NAME", name))
     )
+    head, about, rest = text.partition("# О коллоквиуме\n")
+    facts, generator, rest = rest.partition("# Генератор вариантов")
+    text = f"{head}{generator}{rest.rstrip()}\n\n{about}{facts.rstrip()}\n"  # the facts of the event close the page
     dst = demo / "prep" / "algebra" / f"{name}.md"
     dst.write_text(text, encoding="utf-8")
     dst.with_name(f"{name}-bank.yaml").write_text(BANK.replace(":colloq1:", f":{name}:"), encoding="utf-8")

@@ -4,7 +4,6 @@ import type { PrepEntry } from "#web/domain/schemas.ts";
 
 import {
   cheatsheetDocs,
-  hasVariants,
   isDated,
   isHighlighted,
   isListed,
@@ -38,14 +37,6 @@ describe("test preparation pages", () => {
     ["01_sep04_logic", false],
   ])("isPrepId(%s) → %s", (doc, expected) => {
     expect(isPrepId(doc)).toBe(expected);
-  });
-
-  it("calls a colloquium set a ticket and any other set a variant", () => {
-    expect(["kr1", "exam1", "colloq1"].map((id) => hasVariants(id))).toStrictEqual([
-      true,
-      true,
-      false,
-    ]);
   });
 
   it("keeps an archived page out of the lists even before its last day", () => {

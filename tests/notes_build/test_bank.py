@@ -275,9 +275,44 @@ OWN_TOPICS = (
         "    refs: [def:lec01:matrix]\n",
         "    refs: [def:lec01:matrix]\n    answer: Таблица чисел.\n    solution: По шагам, см. [-@def:lec01:matrix].\n",
     )
-    .replace("rem:colloq1:order]\n", "rem:colloq1:order]\n    note: Пример $E$.\n")
     .replace("refs: [def:lec02:elem, prob:colloq1:square]", "solution: Разбор.\n    refs: [def:lec02:elem]")
 )
+
+
+LISTS = """lists:
+  definition:
+    - {title: Модуль 1, questions: [elem, matrix]}
+    - {title: Модуль 2, questions: [matrix]}
+questions:
+"""
+
+
+def test_official_lists_are_exported_in_their_order(demo: Path):
+    make_bank(demo, BANK.replace("questions:\n", LISTS, 1))
+    res = lint(demo)
+    assert res.returncode == 0, res.stdout
+    res = build(demo, "--no-pdf", "--only", "prep/algebra/colloq1.md")
+    assert res.returncode == 0, res.stderr
+    bank = json.loads(
+        (demo / "build" / "site-data" / "algebra" / "colloq1" / "bank.json").read_text(encoding="utf-8")
+    )
+    assert [part["questions"] for part in bank["lists"]["definition"]] == [["elem", "matrix"], ["matrix"]]
+
+
+@pytest.mark.parametrize(
+    "old,new,expected",
+    [
+        ("[elem, matrix]", "[matrix]", "question elem: not in the official lists of kind definition"),
+        ("[elem, matrix]", "[elem, matrix, assoc]", "lists: definition has no question assoc"),
+        ("  definition:\n    - {", "  theorem:\n    - {", "lists: kind 'theorem' is not declared in ticket"),
+    ],
+)
+def test_lint_keeps_the_bank_within_the_official_lists(demo: Path, old: str, new: str, expected: str):
+    assert old in LISTS
+    make_bank(demo, BANK.replace("questions:\n", LISTS.replace(old, new, 1), 1))
+    res = lint(demo)
+    assert res.returncode != 0
+    assert expected in res.stdout, res.stdout
 
 
 def make_problem_bank(demo: Path, text: str) -> None:
@@ -301,7 +336,6 @@ def test_bank_with_own_topics_and_solutions(demo: Path):
     assert [part["joint"] for part in bank["ticket"]] == [False, True]
     solutions = {q["id"]: q["solution"] for q in bank["questions"]}
     assert solutions["assoc"] == ""
-    assert 'class="math inline"' in next(q["note"] for q in bank["questions"] if q["id"] == "assoc")
     assert 'data-ref="def:lec01:matrix"' in solutions["matrix"]
 
 
@@ -314,7 +348,6 @@ def test_bank_with_own_topics_and_solutions(demo: Path):
         ("Умножение $AB$", "Умножение # матриц", "YAML treats the rest of the line as a comment"),
         ("Умножение $AB$", "Умножение $AB", "topic-product: title"),
         ("    refs: [def:lec01:matrix]\n", "    refs: [prob:colloq1:square]\n", "link to lectures"),
-        ("    solution: Разбор.\n", "    solution: Разбор.\n    note: Пример.\n", "note"),
     ],
 )
 def test_lint_bank_with_own_topics_catches(demo: Path, old: str, new: str, expected: str):

@@ -1,20 +1,61 @@
-import { type ReactNode, useMemo } from "react";
-import { useLocation, useParams } from "react-router";
+import { type ReactNode, useMemo, useState } from "react";
+import { useLocation, useNavigate, useParams } from "react-router";
 
 import { useDocMeta } from "#web/api/queries.ts";
 import { notFound, useCourse } from "#web/api/use-course.ts";
+import { hasTabs, openTab, type PrepTab, tabHash, tabOfHash } from "#web/domain/prep-tabs.ts";
 import { cheatsheetDocs, prepGoal, prepName } from "#web/domain/preps.ts";
 import { CourseDocument } from "#web/shared/reader/course-document.tsx";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
+import { SegmentedControl } from "#web/shared/ui/segmented-control.tsx";
 
 import { TicketGenerator } from "./tickets/generator.tsx";
 import { QuestionList } from "./tickets/question-list.tsx";
 
+const TABS = ["variants", "theory"] as const satisfies readonly PrepTab[];
+const TAB_NAMES = { theory: "Теория", variants: "Генератор вариантов" } as const;
+
+const TabSwitcher = ({ prepId, tab }: { readonly prepId: string; readonly tab: PrepTab }) => {
+  const navigate = useNavigate();
+  return (
+    <div className="mt-6 mb-5 sm:w-fit">
+      <SegmentedControl
+        label="Раздел подготовки"
+        onPick={(at) => {
+          void navigate(
+            { hash: tabHash(TABS[at] ?? "variants", prepId) },
+            // Synchronous: as a transition, the switch would wait for the theory list to finish growing.
+            { flushSync: true, preventScrollReset: true, replace: true },
+          );
+        }}
+        options={TABS.map((name) => TAB_NAMES[name])}
+        picked={TABS.indexOf(tab)}
+      />
+    </div>
+  );
+};
+
+/** The open tab, and whether the theory has been opened: it is long, so it is not drawn before that. */
+const useTabs = (prepId: string) => {
+  const { toc } = useDocMeta(useCourse(useParams()["course"]).info.id, prepId);
+  const { hash } = useLocation();
+  const tab = tabOfHash(toc, prepId, hash);
+  const [isTheorySeen, setIsTheorySeen] = useState(tab === "theory");
+  if (tab === "theory" && !isTheorySeen) {
+    setIsTheorySeen(true);
+  }
+  const open = useMemo(
+    () => (hasTabs(toc, prepId) ? openTab(toc, prepId, tab) : undefined),
+    [prepId, tab, toc],
+  );
+  return { isTheorySeen, open, tab, toc };
+};
+
 /**
-A prep page (`content/prep/<course>/<prep>.md`): the facts of the event, the generator, materials,
-the theory questions with answers. When the page has a bank (`<prep>-bank.yaml` → `bank` in the catalog), the
-generator is mounted in the section `sec:<prep>:generator` and the list of a kind in `sec:<prep>:all-<kind>`.
-A quiz has problem types instead; archived pages keep their older layouts.
+A prep page (`content/prep/<course>/<prep>.md`): the generator, the materials and the facts of the event, and, in
+the second tab, the official theory questions with answers. When the page has a bank (`<prep>-bank.yaml` → `bank`
+in the catalog), the generator is mounted in the section `sec:<prep>:generator` and the list of a kind in
+`sec:<prep>:all-<kind>`. A quiz has problem types instead; archived pages keep their older layouts.
 */
 export const Component = () => {
   const { info, preps } = useCourse(useParams()["course"]);
@@ -26,23 +67,22 @@ export const Component = () => {
   const name = prepName(prep.id, prep.quizNumber);
   useDocumentTitle(prep.title); // same title as the page shell (`spa-fallback.ts`)
   const hasBank = prep.bank === true;
-  const { toc } = useDocMeta(info.id, prep.id);
+  const { isTheorySeen, open, tab, toc } = useTabs(prep.id);
   const slots = useMemo((): ReadonlyMap<string, ReactNode> => {
     if (!hasBank) {
       return new Map();
     }
     const props = { course: info.id, prepId: prep.id };
     const list = `sec:${prep.id}:all-`;
+    const lists = isTheorySeen ? toc.filter(({ id: section }) => section.startsWith(list)) : [];
     return new Map([
       [`sec:${prep.id}:generator`, <TicketGenerator key="generator" {...props} />],
-      ...toc
-        .filter(({ id: section }) => section.startsWith(list))
-        .map(({ id: section, text }): [string, ReactNode] => [
-          section,
-          <QuestionList key={section} kind={section.slice(list.length)} title={text} {...props} />,
-        ]),
+      ...lists.map(({ id: section }): [string, ReactNode] => [
+        section,
+        <QuestionList key={section} kind={section.slice(list.length)} {...props} />,
+      ]),
     ]);
-  }, [hasBank, info.id, prep.id, toc]);
+  }, [hasBank, info.id, isTheorySeen, prep.id, toc]);
 
   return (
     <CourseDocument
@@ -53,6 +93,8 @@ export const Component = () => {
       hasPdf={prep.pdf !== false}
       pageName={prepGoal(prep.id, prep.quizNumber)}
       slots={slots}
+      switcher={open !== undefined && <TabSwitcher prepId={prep.id} tab={tab} />}
+      tab={open}
       tocCaption={name}
       variant="prep"
     />

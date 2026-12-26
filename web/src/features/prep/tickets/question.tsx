@@ -57,19 +57,20 @@ export const QuestionRow = ({
   </li>
 );
 
-/** The one answer of a question: its text with links, or the blocks of the lectures. */
+/** The one answer of a theory question: its own text or the blocks of the lectures. */
 export const FullAnswer = ({ course, prepId, proofs, question }: Omit<SpoilersProps, "number">) =>
   question.solution === "" ? (
     <TicketAnswer
       answer={question.answer}
       course={course}
-      note={question.note}
       prepId={prepId}
       refs={question.refs}
       withProofs={proofs}
     />
   ) : (
-    <TicketSolution course={course} prepId={prepId} question={question} />
+    <div className="mt-2">
+      <FragmentView course={course} docId={prepId} html={question.solution} lecture={undefined} />
+    </div>
   );
 
 /** A problem has a short result to check yourself and then a walkthrough. */
@@ -96,12 +97,9 @@ const Spoilers = ({ course, number, prepId, proofs, question }: SpoilersProps) =
         openLabel="Разбор"
       >
         {/* The rule parts it from an answer opened above. */}
-        <TicketSolution
-          className="mt-2 border-t border-rule pt-4"
-          course={course}
-          prepId={prepId}
-          question={question}
-        />
+        <div className="mt-2 border-t border-rule pt-4">
+          <TicketSolution course={course} prepId={prepId} question={question} />
+        </div>
       </Reveal>
     )}
   </>

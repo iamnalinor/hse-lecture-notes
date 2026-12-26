@@ -26,8 +26,6 @@ export type BankQuestion = {
   topic?: string;
   text: string;
   answer?: string;
-  /** Comment to the blocks in `refs`. */
-  note?: string;
   /** Full walkthrough of a problem, next to the result in `answer`; of theory, the statement with its proof. */
   solution?: string;
   refs?: (string | { id: string; doc: string })[];
@@ -255,14 +253,13 @@ export function sampleFromBank(
       topic: q.topic,
       text: bankHtmlToTex(q.text),
       ...(q.answer !== undefined && { answer: bankHtmlToTex(q.answer) }),
-      ...(isNonEmpty(q.note) && { note: bankHtmlToTex(q.note) }),
       ...(isNonEmpty(q.solution) &&
         (isById ? { solution: bankHtmlToTex(q.solution) } : { has_solution: true })),
       ...(q.refs !== undefined &&
         q.refs.length > 0 && { refs: q.refs.map((ref) => sourceLink(a.course, ref)) }),
     })),
     page: `/${a.course}/${a.prepId}`,
-    note: "Дай студенту решить сам: answer, note, solution и refs не показывай до его попытки, потом сверь и разбери.",
+    note: "Дай студенту решить сам: answer, solution и refs не показывай до его попытки, потом сверь и разбери.",
   };
 }
 

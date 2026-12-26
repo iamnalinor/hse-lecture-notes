@@ -6,7 +6,7 @@ import {
   bankTopics,
   drawTicket,
   nextSimilar,
-  questionGroups,
+  officialLists,
   questionNumbers,
   refsWithProof,
   swapQuestion,
@@ -16,7 +16,6 @@ const question = (id: string, kind: string, topic: string): TicketQuestion => ({
   answer: "",
   id,
   kind,
-  note: "",
   refs: [],
   solution: "",
   text: `<p>${id}</p>`,
@@ -24,6 +23,7 @@ const question = (id: string, kind: string, topic: string): TicketQuestion => ({
 });
 
 const BANK: TicketBank = {
+  lists: {},
   about: "",
   questions: [
     question("p1", "proof", "a"),
@@ -300,11 +300,25 @@ describe("numbers and swaps", () => {
   });
 });
 
-it("lists every question of a kind, split by topic", () => {
-  const groups = questionGroups(BANK, "proof");
-  expect(groups.map(({ questions, topic }) => [topic, ...questions.map(({ id }) => id)])).toEqual([
-    ["a", "p1", "p2"],
-    ["b", "p3"],
-    ["c", "p4"],
+const listIds = (bank: TicketBank) =>
+  officialLists(bank, "proof").map(({ questions, title }) => [
+    title,
+    ...questions.map(({ id }) => id),
   ]);
+
+describe("officialLists", () => {
+  it("is one list in the order of the bank by default", () => {
+    expect(listIds(BANK)).toStrictEqual([["", "p1", "p2", "p3", "p4"]]);
+  });
+
+  it("follows the official order; a question may stand in two lists", () => {
+    const proof = [
+      { questions: ["p3", "p1", "p2"], title: "Модуль 1" },
+      { questions: ["p1", "p4"], title: "Модуль 2" },
+    ];
+    expect(listIds({ ...BANK, lists: { proof } })).toStrictEqual([
+      ["Модуль 1", "p3", "p1", "p2"],
+      ["Модуль 2", "p1", "p4"],
+    ]);
+  });
 });

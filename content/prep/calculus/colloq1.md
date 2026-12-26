@@ -1037,7 +1037,7 @@ $$\left(1 + \frac{4}{x - 1}\right)^{x} = \left(1 + \frac4t\right)^{t} \cdot \lef
 
 Еще задачи: [-@prob:lec08:definition], [-@prob:lec08:infinity], [-@prob:lec08:e-limits].
 
-# Генератор билетов {#sec:colloq1:generator}
+# Генератор вариантов {#sec:colloq1:generator}
 
 ```{=latex}
 Генератор случайных билетов в формате коллоквиума, с ответами,~--- на сайте: \url{https://hse.nalinor.dev/calculus/colloq1}.

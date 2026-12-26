@@ -25,7 +25,7 @@ const part = (id: string, shouldAttachProof = false) =>
 
 describe("extractAnswerPart", () => {
   it("gives a problem's solution with its answer, not its statement", () => {
-    const html = part("prob:colloq1:sup")?.html ?? "";
+    const html = part("prob:colloq1:sup") ?? "";
     expect(extractPreview(FRAGMENT, "prob:colloq1:sup")).not.toContain("Решение.");
     expect(html).toContain("<em>Ответ:</em> 1.");
     expect(html).toContain("Решение.");
@@ -34,19 +34,14 @@ describe("extractAnswerPart", () => {
   });
 
   it("drops the card: only the content of the block, without ids", () => {
-    const html = part("thm:lec06:bw")?.html ?? "";
+    const html = part("thm:lec06:bw") ?? "";
     expect(html).toBe("<p>Б.</p><p>В.</p>");
     expect(extractPreview(FRAGMENT, "thm:lec06:bw")).toContain("В.");
   });
 
-  it("names the block as its card does, on one line", () => {
-    expect(part("thm:lec06:bw")?.name).toBe("Теорема 6.1 (Больцано–Вейерштрасс)");
-    expect(part("eq:lec06:x")?.name).toBe("Формула (6.2)");
-  });
-
   it("attaches the proof that follows a statement only when asked", () => {
-    expect(part("thm:lec06:bw")?.html).not.toContain("Делим пополам");
-    const html = part("thm:lec06:bw", true)?.html ?? "";
+    expect(part("thm:lec06:bw")).not.toContain("Делим пополам");
+    const html = part("thm:lec06:bw", true) ?? "";
     expect(html).toContain("Делим пополам");
     expect(html).toContain("Второй пункт.");
     expect(html).not.toContain("nb-proof");
@@ -56,11 +51,11 @@ describe("extractAnswerPart", () => {
   });
 
   it("does not take a proof across another block", () => {
-    expect(part("prob:colloq1:sup", true)?.html).not.toContain("Делим пополам");
+    expect(part("prob:colloq1:sup", true)).not.toContain("Делим пополам");
   });
 
   it("takes a formula whole, without its id", () => {
-    expect(part("eq:lec06:x")?.html).toBe('<span class="nb-eq" data-number="6.2">x = 1</span>');
+    expect(part("eq:lec06:x")).toBe('<span class="nb-eq" data-number="6.2">x = 1</span>');
   });
 
   it("returns nothing for an unknown label", () => {

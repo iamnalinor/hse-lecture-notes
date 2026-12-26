@@ -19,9 +19,11 @@ BANK_SUFFIX = "-bank.yaml"
 GENERATOR_SECTION = "generator"
 # `sec:<exam>:all-<kind>`: the site lists there every question of the kind with its answer.
 LIST_PREFIX = "all-"
-TEXT_KEYS = {"about", "text", "answer", "note", "solution", "title"}
+# The section around those lists: the site shows it as the second tab of the page.
+THEORY_SECTION = "theory"
+TEXT_KEYS = {"about", "text", "answer", "solution", "title"}
 # Question fields rendered as Markdown snippets.
-SNIPPET_FIELDS = ("text", "answer", "note", "solution")
+SNIPPET_FIELDS = ("text", "answer", "solution")
 # A reference should fit on a question card, so a whole section is too broad.
 NOT_AN_ANSWER = {"section"}
 MARK_RE = re.compile(r"<!--BANK (\S+)-->")
@@ -238,6 +240,22 @@ def _check_answer_forms(per_kind: dict[str, list[Bank]]) -> list[str]:
     return errors
 
 
+def _check_lists(bank: Bank, per_kind: dict[str, list[Bank]]) -> list[str]:
+    """The official lists hold exactly the theory of the bank: the generator never asks anything outside them."""
+    errors = []
+    for kind, lists in bank.get("lists", {}).items():
+        if kind not in per_kind:
+            errors.append(f"lists: kind {kind!r} is not declared in ticket")
+            continue
+        listed = [i for part in lists for i in part["questions"]]
+        known = [q["id"] for q in per_kind[kind]]
+        errors += [f"lists: {kind} has no question {i}" for i in dict.fromkeys(listed) if i not in known]
+        errors += [
+            f"question {i}: not in the official lists of kind {kind}" for i in known if i not in listed
+        ]
+    return errors
+
+
 def check(bank: Bank, exam: str, labels: Labels) -> tuple[list[str], list[str]]:
     """Return errors and warnings: the shape (ticket-bank.schema.json), then the rules across items and files.
 
@@ -259,7 +277,8 @@ def check(bank: Bank, exam: str, labels: Labels) -> tuple[list[str], list[str]]:
         if q["kind"] in kinds:
             per_kind[q["kind"]].append(q)
     coverage_errors, warnings = _check_coverage(kinds, per_kind)
-    return errors + _check_answer_forms(per_kind) + coverage_errors, warnings
+    errors += _check_lists(bank, per_kind) + _check_answer_forms(per_kind)
+    return errors + coverage_errors, warnings
 
 
 def snippets_markdown(bank: Bank) -> str:
@@ -373,7 +392,6 @@ def export(
             "topic": q["topic"],
             "text": rendered.get(f"{q['id']}:text", ""),
             "answer": rendered.get(f"{q['id']}:answer", ""),
-            "note": rendered.get(f"{q['id']}:note", ""),
             "solution": rendered.get(f"{q['id']}:solution", ""),
             "refs": [
                 {"id": r, "doc": exam if r in own_ids else notes[r]["week_id"]} for r in q.get("refs") or []
@@ -391,5 +409,6 @@ def export(
         "topics": {k: v for k, v in topics.items() if k in used},
         # Whether a topic is also a section of the page that a question can link to.
         "topic_sections": own_topics is None,
+        "lists": bank.get("lists", {}),
         "questions": questions,
     }

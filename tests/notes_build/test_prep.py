@@ -155,13 +155,14 @@ def test_preps_go_in_the_order_of_events():
 @pytest.mark.parametrize(
     "old,new,expected",
     [
-        ("{#sec:colloq1:generator}", "{#sec:colloq1:tickets}", "second section is the generator"),
+        ("{#sec:colloq1:generator}", "{#sec:colloq1:tickets}", "first section is the generator"),
         (
-            "# Генератор билетов",
-            "# Правила\n\nТекст.\n\n# Генератор билетов",
-            "second section is the generator",
+            "# Генератор вариантов",
+            "# Правила\n\nТекст.\n\n# Генератор вариантов",
+            "first section is the generator",
         ),
-        ("# О коллоквиуме", "# Про коллоквиум", "the first section is"),
+        ("# О коллоквиуме", "# Про коллоквиум", "the last section is"),
+        ("# Теория {#sec:colloq1:theory}", "# Теория", "is outside the section {#sec:colloq1:theory}"),
         ("## 1. Умножение матриц", "## Вопросы для самопроверки", "practiced by the ticket generator"),
         ("## Теоремы {#sec:colloq1:all-proof}", "", "no section {#sec:colloq1:all-proof}"),
         (
@@ -212,7 +213,7 @@ def test_archived_page_keeps_its_old_scheme(demo: Path):
     assert "archived: true\n" in text
     assert lint(demo).returncode == 0
     page.write_text(text.replace("archived: true\n", ""), encoding="utf-8")
-    assert "second section is the generator" in lint(demo).stdout
+    assert "first section is the generator" in lint(demo).stdout
     page.write_text(text.replace("archived: true", "archived: 1"), encoding="utf-8")
     assert "archived must be a boolean" in lint(demo).stdout
 
@@ -249,7 +250,7 @@ def test_colloq_builds(demo: Path):
     "old,new,expected",
     [
         ("#prob:colloq1:square", "#prob:kr1:square", "in colloq1.md labels look like type:colloq1:slug"),
-        ("# О коллоквиуме", "# О контрольной", "the first section is `# О коллоквиуме`"),
+        ("# О коллоквиуме", "# О контрольной", "the last section is `# О коллоквиуме`"),
         (
             "highlight_from: 2026-11-16",
             "highlight_from: 2026-11-21",

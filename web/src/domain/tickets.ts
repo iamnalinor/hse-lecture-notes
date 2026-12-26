@@ -173,18 +173,22 @@ export const bankTopics = (bank: TicketBank): readonly string[] => {
   ];
 };
 
-type QuestionGroup = { readonly questions: readonly TicketQuestion[]; readonly topic: string };
+type OfficialList = {
+  readonly questions: readonly TicketQuestion[];
+  /** Empty when the kind has a single list. */
+  readonly title: string;
+};
 
-/** Every question of a kind in the order of the bank, split where the topic changes. */
-export const questionGroups = (bank: TicketBank, kind: string): readonly QuestionGroup[] => {
+/** Theory questions of a kind as the teacher lists them: the place in a list is the official number. */
+export const officialLists = (bank: TicketBank, kind: string): readonly OfficialList[] => {
   const questions = bank.questions.filter((question) => question.kind === kind);
-  const starts = [...questions.keys()].filter(
-    (index) => questions[index]?.topic !== questions[index - 1]?.topic,
+  const byId = new Map(questions.map((question) => [question.id, question]));
+  return (
+    bank.lists[kind]?.map((list) => ({
+      questions: list.questions.flatMap((id) => byId.get(id) ?? []),
+      title: list.title,
+    })) ?? [{ questions, title: "" }]
   );
-  return starts.map((start, index) => ({
-    questions: questions.slice(start, starts[index + 1] ?? questions.length),
-    topic: questions[start]?.topic ?? "",
-  }));
 };
 
 /** Whether the answers of this kind show the proofs of the referenced statements. */

@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { TicketQuestion as Question, TicketBank } from "#web/domain/schemas.ts";
 
 import { ticketBankQuery } from "#web/api/queries.ts";
-import { hasVariants } from "#web/domain/preps.ts";
 import { plural } from "#web/domain/text.ts";
 import {
   bankTopics,
@@ -130,14 +129,14 @@ const HEADER = "flex flex-wrap items-center justify-between gap-x-6 gap-y-3";
 const CAPTION = "m-0 min-w-0 flex-1 basis-64 text-body text-muted";
 
 /** Nothing is on screen until the reader generates a ticket. */
-const useTicket = (bank: TicketBank, prepId: string) => {
+const useTicket = (bank: TicketBank) => {
   const [shown, setShown] = useState<Shown | undefined>(undefined);
   return {
     draw: (topics: ReadonlySet<string>): void => {
       const serial = (shown?.serial ?? 0) + 1;
       const next = {
         parts: drawTicket(bank, { topics }),
-        title: `${hasVariants(prepId) ? "Вариант" : "Билет"} ${String(serial)}`,
+        title: `Вариант ${String(serial)}`,
       };
       setShown({ ...next, announcement: announce(next), serial });
     },
@@ -156,7 +155,7 @@ const useTicket = (bank: TicketBank, prepId: string) => {
 };
 
 const LoadedGenerator = ({ bank, course, prepId }: Props & { readonly bank: TicketBank }) => {
-  const { draw, shown, swap } = useTicket(bank, prepId);
+  const { draw, shown, swap } = useTicket(bank);
   const topics = useMemo(() => bankTopics(bank), [bank]);
   const [chosen, choose] = useChosenTopics(course, prepId, topics);
   const isEmpty = chosen.size === 0;
@@ -201,7 +200,7 @@ export const TicketGenerator = ({ course, prepId }: Props) => {
   const { data: bank, isError } = useQuery(ticketBankQuery(course, prepId));
   return (
     <div
-      aria-label={hasVariants(prepId) ? "Генератор вариантов" : "Генератор билетов"}
+      aria-label="Генератор вариантов"
       className="mt-5 rounded-lg border border-rule bg-card px-4 py-5 sm:px-6"
       role="region"
     >

@@ -238,8 +238,6 @@ const TicketQuestionSchema = z.object({
   answer: z.string(),
   id: z.string(),
   kind: z.string(),
-  /** Comment to the statement in `refs`, shown after it: an example, a common mistake. */
-  note: z.string().default(""),
   refs: z.array(TicketRefSchema),
   /** Full walkthrough; `answer` is then the idea with the result, or empty in theory: this is the answer. `refs` are links. */
   solution: z.string().default(""),
@@ -258,6 +256,9 @@ const TicketPartSchema = z.object({
   title: z.string(),
 });
 
+/** A part of an official list of theory questions: the place in it is the official number. */
+const QuestionListSchema = z.object({ questions: z.array(z.string()), title: z.string() });
+
 /** A ticket item with variants (`one_of` in the bank): the generator takes one of them at random. */
 const TicketChoiceSchema = z
   .object({ one_of: z.array(z.array(TicketPartSchema)).min(2) })
@@ -267,6 +268,8 @@ export const TicketBankSchema = z
   .object({
     /** Caption of the generator: what a generated set of questions holds. */
     about: z.string().default(""),
+    /** Official lists of a theory kind; without them the kind is one list in the order of `questions`. */
+    lists: z.record(z.string(), z.array(QuestionListSchema)).default({}),
     questions: z.array(TicketQuestionSchema),
     ticket: z.array(z.union([TicketPartSchema, TicketChoiceSchema])),
     /** Topics are also sections of the page (`sec:<prep>:<topic>`), so a question can link to its own. */

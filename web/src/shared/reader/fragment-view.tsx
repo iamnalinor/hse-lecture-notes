@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { dataUrl } from "#web/api/data-client.ts";
 
 import { ReaderContext, type ReaderContextValue } from "./reader-context.ts";
-import { createReplacer, type TransformOptions } from "./transform.tsx";
+import { createReplacer, type SectionView, type TransformOptions } from "./transform.tsx";
 
 type Props = {
   readonly course: string;
@@ -17,6 +17,7 @@ type Props = {
   /** Content mounted at the end of a section, by the section's id. */
   readonly slots?: TransformOptions["slots"] | undefined;
   readonly variant?: TransformOptions["variant"];
+  readonly view?: SectionView | undefined;
 };
 
 const NO_NUMBERS: ReadonlyMap<string, string> = new Map();
@@ -32,6 +33,7 @@ export const FragmentView = ({
   sectionNumbers = NO_NUMBERS,
   slots = NO_SLOTS,
   variant = "notes",
+  view,
 }: Props) => {
   const content = useMemo(
     () =>
@@ -41,9 +43,10 @@ export const FragmentView = ({
           sectionNumbers,
           slots,
           variant,
+          view,
         }),
       }),
-    [course, docId, html, sectionNumbers, slots, variant],
+    [course, docId, html, sectionNumbers, slots, variant, view],
   );
 
   const context = useMemo<ReaderContextValue>(

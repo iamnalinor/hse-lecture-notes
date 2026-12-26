@@ -47,9 +47,6 @@ export const isPrepId = (doc: string): boolean => PREP_ID.test(doc);
 
 export const prepKind = (id: string): PrepKind | undefined => parse(id)?.kind;
 
-/** What the generator draws: a colloquium has tickets, a written test or exam has variants. */
-export const hasVariants = (id: string): boolean => prepKind(id) !== "colloq";
-
 /** Quiz names use the front matter's `quiz_number`. The topic is formatted separately by `prepTopicName`. */
 export const prepName = (id: string, quizNumber?: number): string => {
   const prep = parse(id);

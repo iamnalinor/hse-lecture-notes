@@ -37,6 +37,31 @@
         "else": { "$ref": "#/$defs/part" }
       }
     },
+    "lists": {
+      "description": "Official lists of theory questions by kind: their order and numbers on the site. Without it, a kind is one list in the order of questions.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/slug" },
+      "additionalProperties": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["title", "questions"],
+          "properties": {
+            "title": { "description": "For example `Модуль 1`.", "$ref": "#/$defs/text" },
+            "questions": {
+              "description": "Question ids: the place in the list is the official number. A question may be in two lists.",
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "$ref": "#/$defs/slug" }
+            }
+          }
+        }
+      }
+    },
     "questions": {
       "type": "array",
       "minItems": 1,
@@ -85,15 +110,9 @@
           "uniqueItems": true,
           "items": { "type": "string" }
         },
-        "answer": { "description": "Next to solution: the idea and the result, for a self-check.", "$ref": "#/$defs/text" },
-        "note": {
-          "description": "Shown after the refs blocks: an example or a common mistake for the statement above it.",
-          "$ref": "#/$defs/text"
-        },
+        "answer": { "description": "Theory: the whole short answer. Next to solution: the idea and the result, for a self-check.", "$ref": "#/$defs/text" },
         "solution": { "description": "Full walkthrough next to answer; without answer (theory) it is the answer itself: the statement with its proof.", "$ref": "#/$defs/text" }
       },
-      "dependentRequired": { "note": ["refs"] },
-      "not": { "description": "With solution, refs are links, not blocks.", "required": ["note", "solution"] },
       "if": { "not": { "anyOf": [{ "required": ["answer"] }, { "required": ["solution"] }] } },
       "then": {
         "description": "Without a text of its own, refs give the answer.",
