@@ -21,6 +21,11 @@ export class GradesError extends Error {
   }
 }
 
+/** The Worker answers in a form this version of the site does not know: the tab was opened before an update. */
+export class OutdatedSiteError extends Error {
+  override readonly name = "OutdatedSiteError";
+}
+
 const allowance = async (
   hooks: TurnstileHooks,
   signal: AbortSignal,
@@ -66,7 +71,14 @@ const fetchGrades = async (
   if (!answer.ok) {
     throw new GradesError(describeApiFailure(answer), STUDENT_STATUSES.has(answer.status));
   }
-  return GradesSchema.parse(answer.data);
+  const grades = GradesSchema.safeParse(answer.data);
+  if (!grades.success) {
+    // The reader is told what to do; which fields are wrong is for developers.
+    throw new OutdatedSiteError("Сайт обновился, а эта вкладка открыта на старой версии", {
+      cause: grades.error,
+    });
+  }
+  return grades.data;
 };
 
 /** The sheets are read hourly: within a visit the answer is asked for again only after a while. */

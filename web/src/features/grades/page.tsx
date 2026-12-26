@@ -14,13 +14,13 @@ import { captchaHooks } from "#web/shared/captcha/captcha-hooks.ts";
 import { TelegramIcon } from "#web/shared/chat/icons.tsx";
 import { keepGrades, loadGrades } from "#web/shared/grading/student-record.ts";
 import { saveStudent, useStudent } from "#web/shared/grading/student.ts";
-import { BUTTON_SECONDARY } from "#web/shared/ui/button.ts";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
 import { PencilIcon, SignOutIcon } from "#web/shared/ui/icons.tsx";
 import { Spinner } from "#web/shared/ui/spinner.tsx";
 import { useBrowserValue } from "#web/shared/ui/use-browser-value.ts";
 
 import { Courses } from "./courses.tsx";
+import { Failure } from "./failure.tsx";
 import { StudentForm } from "./student-form.tsx";
 
 const BOT = "grades_hse_bot";
@@ -37,23 +37,6 @@ const BotLink = () => (
       <TelegramIcon className="mr-1 ml-0.5 inline-block size-4 align-[-0.15em]" />@{BOT}
     </a>
   </p>
-);
-
-type FailureProps = {
-  readonly error: Error;
-  readonly onRetry: () => void;
-  readonly what: string;
-};
-
-const Failure = ({ error, onRetry, what }: FailureProps) => (
-  <div className="mb-8 flex flex-wrap items-center gap-x-4 gap-y-3" role="alert">
-    <p className="text-subhead text-pretty text-red">
-      {what} {error.message}
-    </p>
-    <button className={BUTTON_SECONDARY} onClick={onRetry} type="button">
-      Повторить
-    </button>
-  </div>
 );
 
 const BAR = "rounded-md bg-wash motion-safe:animate-pulse";
@@ -86,9 +69,7 @@ type Answer = UseQueryResult<Grades>;
 /** What there is instead of the marks on a return visit. */
 const Waiting = ({ error, isFetching, isPaused, refetch }: Answer) => {
   if (error !== null && !isFetching) {
-    return (
-      <Failure error={error} onRetry={() => void refetch()} what="Не удалось загрузить оценки." />
-    );
+    return <Failure error={error} hasMarks={false} onRetry={() => void refetch()} />;
   }
   return (
     <>
@@ -264,11 +245,7 @@ const StudentGrades = ({ onSignOut, student }: StudentGradesProps) => {
       }
     >
       {data !== undefined && error !== null && !isFetching && (
-        <Failure
-          error={error}
-          onRetry={() => void refetch()}
-          what="Не удалось обновить оценки, ниже прежние."
-        />
+        <Failure error={error} hasMarks onRetry={() => void refetch()} />
       )}
       {data === undefined ? <Waiting {...answer} /> : <Courses courses={data.courses} />}
     </Page>

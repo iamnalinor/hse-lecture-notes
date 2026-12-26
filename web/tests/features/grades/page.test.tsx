@@ -445,6 +445,16 @@ describe("grades page", () => {
     });
   });
 
+  it("offers a new version of the site when the answer has another form, without the details", async () => {
+    saveStudent({ group: "БПИ261", name: "Примеров Афанасий" });
+    respond(200, { courses: [{ id: "algebra" }], group: "БПИ261" });
+    renderGrades();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /^Не удалось загрузить оценкиСайт обновился, а эта вкладка открыта на старой версииОбновить$/u,
+    );
+    expect(screen.queryByRole("button", { name: "Повторить" })).toBeNull();
+  });
+
   it("shows the marks of the last visit at once, with the oldest update, while new ones load", async () => {
     saveStudent({ group: "БПИ261", name: "Примеров Афанасий" });
     const [algebra, aiya] = ANSWER.courses;
