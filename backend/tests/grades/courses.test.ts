@@ -3,7 +3,8 @@ import { expect, test } from "bun:test";
 import { COURSES, showCourses } from "../../src/grades/courses";
 import { type Layout, LAYOUTS } from "../../src/grades/layouts";
 
-const syllabus = async (id: string) => {
+/** The semester of the syllabus the rule of the course is for. */
+const syllabusStage = async (id: string, modules: readonly number[]) => {
   type Stage = {
     readonly modules: readonly number[];
     readonly elements: readonly {
@@ -13,7 +14,8 @@ const syllabus = async (id: string) => {
     readonly optional_exam?: object;
   };
   const file = Bun.file(new URL(`../../../content/pud/${id}.yaml`, import.meta.url));
-  return Bun.YAML.parse(await file.text()) as { readonly grading: readonly Stage[] };
+  const { grading } = Bun.YAML.parse(await file.text()) as { readonly grading: readonly Stage[] };
+  return grading.find((item) => Bun.deepEquals(item.modules, modules));
 };
 
 const stored = (id: string, marks: object) =>
@@ -29,8 +31,7 @@ test("every element read from the sheets has a rule", () => {
 
 test("every element has the name the syllabus gives it, or its mark would not count", async () => {
   for (const { elements, id, modules } of COURSES) {
-    const { grading } = await syllabus(id);
-    const stage = grading.find((item) => Bun.deepEquals(item.modules, modules));
+    const stage = await syllabusStage(id, modules);
     const names = new Set(stage?.elements.map(({ name }) => name));
     for (const { byParts, name, optional } of elements) {
       const isKnown = optional === true ? stage?.optional_exam !== undefined : names.has(name);
@@ -43,18 +44,18 @@ test("every element has the name the syllabus gives it, or its mark would not co
 
 test("works the syllabus averages have the names the sheets give them", async () => {
   const layouts: readonly Layout[] = Object.values(LAYOUTS);
-  for (const { elements, id, modules } of COURSES) {
-    const { grading } = await syllabus(id);
-    const stage = grading.find((item) => Bun.deepEquals(item.modules, modules));
-    const read = layouts.find(({ course }) => course === id)?.elements;
-    for (const { name } of elements.filter(({ byParts }) => byParts === true)) {
-      const prefix = read?.find(({ element }) => element === name)?.parts?.prefix;
-      const works = stage?.elements.find((element) => element.name === name)?.parts;
-      expect([id, works?.map((work) => work.name)]).toEqual([
-        id,
-        works?.map((_, index) => `${prefix}${index + 1}`),
-      ]);
-    }
+  const averaged = COURSES.flatMap(({ elements, id, modules }) =>
+    elements.flatMap(({ byParts, name }) => (byParts === true ? { id, modules, name } : [])),
+  );
+  expect(averaged).not.toEqual([]);
+  for (const { id, modules, name } of averaged) {
+    const stage = await syllabusStage(id, modules);
+    const works = stage?.elements.find((element) => element.name === name)?.parts ?? [];
+    const layout = layouts.find(({ course }) => course === id);
+    const prefix = layout?.elements.find(({ element }) => element === name)?.parts?.prefix;
+    expect(works.map((work) => work.name)).toEqual(
+      works.map((_, index) => `${prefix}${index + 1}`),
+    );
   }
 });
 
