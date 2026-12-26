@@ -22,6 +22,7 @@ export const PUBLIC_ERROR_MESSAGES: Readonly<Record<string, string>> = {
 
 /** A request refused by a rate limit binding (`rate-limit/limiter.ts`); `Retry-After` names the wait. */
 export const RATE_LIMITED_MESSAGE = "Слишком много запросов с этого адреса за минуту.";
+export const BROWSER_RATE_LIMITED_MESSAGE = "Слишком много запросов из этого браузера за минуту.";
 
 const text = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 /** Cloudflare's own storage messages hold no user data; cut them short all the same. */
