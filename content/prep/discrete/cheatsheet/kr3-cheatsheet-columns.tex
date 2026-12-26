@@ -101,11 +101,11 @@ $(P\cup Q)\circ R=(P\circ R)\cup(Q\circ R)$; для $\cap$ — только $\su
 \rec{«Биекция ли $f\colon\Z^2\to\Z^2$?»} Реши $f(x,y)=(u,v)$; если решение целое и единственно — биекция, $f^{-1}$ — это решение.
 
 \sect{№3–4}{Мощность}
-\sub{Эталоны.} Счетные ($\sim\N$): $\N,\Z,\Q,\N^k$ ($k\ge1$), $\N\times\bn 2$, любое бесконечное $A\subseteq\N$, конечные наборы чисел. Континуум ($\sim\R$): $\bn 2^\N\sim\Pw(\N)\sim\N^\N\sim\R^\N\sim\R^2\sim\R\setminus\Q\sim\bn k^\N$ ($k\ge2$). Выше: $\bn 2^\R\sim\Pw(\R)\sim\N^\R\sim\R^\R$. Цепочка $\N\lnsim\R\lnsim\bn 2^\R\lnsim\bn 2^{\bn 2^\R}$.
+\sub{Эталоны.} Счетные ($\sim\N$): $\N,\Z,\Q,\N^k$ ($k\ge1$), $\N\times\bn 2$, любое бесконечное $A\subseteq\N$, конечные наборы из $\N$. Континуум ($\sim\R$): $\bn 2^\N\sim\Pw(\N)\sim\N^\N\sim\R^\N\sim\R^2\sim\R\setminus\Q\sim\bn k^\N$ ($k\ge2$). Выше: $\bn 2^\R\sim\Pw(\R)\sim\N^\R\sim\R^\R$. Цепочка $\N\lnsim\R\lnsim\bn 2^\R\lnsim\bn 2^{\bn 2^\R}$.
 \sub{Арифметика множеств.} $A\sim B\Ra A\times C\sim B\times C$, $A^C\sim B^C$, $C^A\sim C^B$; $A\times B\sim B\times A$; $(A\times B)^C\sim A^C\times B^C$; $(C^B)^A\sim C^{A\times B}$; $A^n\sim A^{\bn n}$; $\Pw(X)\sim\bn 2^X$.
 \textbf{Кантор:} $A\nsim\Pw(A)$. \textbf{КШБ:} $A\lesssim B$ и $B\lesssim A$ $\Ra A\sim B$. $A\subseteq B\Ra A\lesssim B$.
 \rec{«Верно ли $\sim$ для выражений со степенями?»} 1) Замени основания и показатели эталонами. 2) Сверни $(C^B)^A\to C^{A\times B}$. 3) Показатель: для $X\in\{\N,\R\}$ $\N\times X\sim X\times X\sim X$. 4) Основание: при $2\le|C|$, $C\lesssim\R$, бесконечном $X\in\{\N,\R\}$: $C^X\sim\bn 2^X$ ($\bn 2^X\lesssim C^X\lesssim\R^X\sim\bn 2^{\N\times X}\sim\bn 2^X$). 5) Произведение зажми: $D\lesssim D\times E\lesssim D\times D$. Итог: обе части $\sim$ одному эталону — да; разным — нет (Кантор). \trap $\R^\Q\sim\R^\N\sim\R$, а не $\bn 2^\R$.
-\rec{«Счетно ли множество $G$ последовательностей/объектов?»} \textbf{Счетно}, если объект задается \emph{конечным} набором чисел: код $p_0^{a_0+1}\cdots p_k^{a_k+1}$ (простые, ОТА) — инъекция в $\N$; плюс $\N\lesssim G$, КШБ. \textbf{Континуум}, если бесконечно много независимых выборов из $\ge2$ вариантов: $\bn 2^\N\lesssim G\lesssim\N^\N$ (или $\R^\N$), КШБ $\Ra G\sim\R$, «несчетно».
+\rec{«Счетно ли множество $G$ последовательностей/объектов?»} \textbf{Счетно}, если объект задается \emph{конечным} набором чисел из $\N$: код $p_0^{a_0+1}\cdots p_k^{a_k+1}$ (простые, ОТА) — инъекция в $\N$; плюс $\N\lesssim G$, КШБ. \textbf{Континуум}, если бесконечно много независимых выборов из $\ge2$ вариантов: $\bn 2^\N\lesssim G\lesssim\N^\N$ (или $\R^\N$), КШБ $\Ra G\sim\R$, «несчетно».
 \rec{«Бесконечное $A$: верно ли $A\setminus B\sim A$, разбить, вложить…»} Факты: $A$ бесконечно $\iff\N\lesssim A$ $\iff$ есть счетное $C\subseteq A$. $A$ бесконечно, $B$ не более чем счетно $\Ra A\cup B\sim A$. Склейка: $A\cap C=B\cap D=\varnothing$, $A\sim_f B$, $C\sim_g D$ $\Ra A\cup C\sim_{f\cup g}B\cup D$. Прием: выдели счетное $C\subseteq A$, внутри $C$ — биекция с $\N$ (чет/нечет), вне $C$ — $\id$. \trap «Вычитание» не определено: $\N\setminus\N=\varnothing$, $\N\setminus2\N$ счетно.
 
 \sect{№5}{Комбинаторика}
@@ -186,7 +186,7 @@ $|\Sur(\bn m,\bn n)|=\sum_{s=0}^n(-1)^sC_n^s(n-s)^m$; беспорядки $D_n=
 \sub{Континуальная цепь в $(\Pw(\Q),\subsetneq)$:} $X_\alpha=\{q\in\Q\mid q<\alpha\}$, $\alpha\in\R$; при $\alpha<\beta$ между ними есть рациональное, так что $X_\alpha\subsetneq X_\beta$.
 \sub{Континуальная антицепь в $(\Pw(\N),\subsetneq)$:} $b\in\bn2^\N\mapsto A_b=\{2n+b_n\mid n\in\N\}$ — из каждой пары $\{2n,2n+1\}$ ровно одно число.
 \sub{Хорошие последовательности (сумма двух членов — не член):} все из $\{1,3\}$ — сумма нечетных четна; $\{1,3\}^\N\subseteq G\subseteq\N^\N$.
-\sub{Многочлены с целыми коэф.} счетны: $a_0+\dots+a_dx^d\mapsto p_0^{h(a_0)+1}\cdots p_d^{h(a_d)+1}$, $h\colon\Z\to\N$ биекция.
+\sub{Многочлены с целыми коэф.} счетны: $0\mapsto1$; при $a_d\ne0$ $a_0+\dots+a_dx^d\mapsto p_0^{h(a_0)+1}\cdots p_d^{h(a_d)+1}$, $h\colon\Z\to\N$ биекция.
 \sub{$f(n)\le n$ при всех $n$:} при $n\ge1$ $f(n)\in\{0,1\}$ свободно — уже $\bn2^\N$; континуум.
 \sub{$\N^\R\sim\Pw(\R)$:} $\bn2^\R\subseteq\N^\R\subseteq\R^\R\sim\bn2^{\N\times\R}\sim\bn2^\R$.
 \sub{$\R\setminus\Q\sim\R$:} $\R\setminus\Q$ бесконечно, $\R=(\R\setminus\Q)\cup\Q\sim\R\setminus\Q$ (поглощение).
