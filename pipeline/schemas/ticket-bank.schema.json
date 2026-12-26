@@ -111,13 +111,24 @@
           "items": { "type": "string" }
         },
         "answer": { "description": "Theory: the whole short answer. Next to solution: the idea and the result, for a self-check.", "$ref": "#/$defs/text" },
+        "answer_from": {
+          "description": "`<exam>/<question id>`: take answer, solution and refs from another bank of the course that asks the same.",
+          "type": "string",
+          "pattern": "^[a-z0-9_]+/[a-z0-9][a-z0-9-]*$"
+        },
         "solution": { "description": "Full walkthrough next to answer; without answer (theory) it is the answer itself: the statement with its proof.", "$ref": "#/$defs/text" }
       },
-      "if": { "not": { "anyOf": [{ "required": ["answer"] }, { "required": ["solution"] }] } },
+      "if": { "not": { "anyOf": [{ "required": ["answer"] }, { "required": ["solution"] }, { "required": ["answer_from"] }] } },
       "then": {
         "description": "Without a text of its own, refs give the answer.",
         "required": ["refs"],
         "properties": { "refs": { "minItems": 1 } }
+      },
+      "dependentSchemas": {
+        "answer_from": {
+          "description": "The other bank gives the whole answer.",
+          "properties": { "answer": false, "solution": false, "refs": false }
+        }
       }
     }
   }

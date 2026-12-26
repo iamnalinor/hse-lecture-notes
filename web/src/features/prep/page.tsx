@@ -3,11 +3,20 @@ import { useLocation, useNavigate, useParams } from "react-router";
 
 import { useDocMeta } from "#web/api/queries.ts";
 import { notFound, useCourse } from "#web/api/use-course.ts";
-import { hasTabs, openTab, type PrepTab, tabHash, tabOfHash } from "#web/domain/prep-tabs.ts";
+import {
+  generatorId,
+  hasTabs,
+  openTab,
+  type PrepTab,
+  questionLists,
+  tabHash,
+  tabOfHash,
+} from "#web/domain/prep-tabs.ts";
 import { cheatsheetDocs, prepGoal, prepName } from "#web/domain/preps.ts";
 import { CourseDocument } from "#web/shared/reader/course-document.tsx";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
 import { SegmentedControl } from "#web/shared/ui/segmented-control.tsx";
+import { useBrowserValue } from "#web/shared/ui/use-browser-value.ts";
 
 import { TicketGenerator } from "./tickets/generator.tsx";
 import { QuestionList } from "./tickets/question-list.tsx";
@@ -18,7 +27,7 @@ const TAB_NAMES = { theory: "Теория", variants: "Генератор вар
 const TabSwitcher = ({ prepId, tab }: { readonly prepId: string; readonly tab: PrepTab }) => {
   const navigate = useNavigate();
   return (
-    <div className="mt-6 mb-5 sm:w-fit">
+    <div className="mt-6 mb-5 sm:w-fit print:hidden">
       <SegmentedControl
         label="Раздел подготовки"
         onPick={(at) => {
@@ -39,7 +48,12 @@ const TabSwitcher = ({ prepId, tab }: { readonly prepId: string; readonly tab: P
 const useTabs = (prepId: string) => {
   const { toc } = useDocMeta(useCourse(useParams()["course"]).info.id, prepId);
   const { hash } = useLocation();
-  const tab = tabOfHash(toc, prepId, hash);
+  // The prerendered page knows no hash: hydrate its first tab, then open the one in the address.
+  const tab = tabOfHash(
+    toc,
+    prepId,
+    useBrowserValue(() => hash, ""),
+  );
   const [isTheorySeen, setIsTheorySeen] = useState(tab === "theory");
   if (tab === "theory" && !isTheorySeen) {
     setIsTheorySeen(true);
@@ -73,13 +87,12 @@ export const Component = () => {
       return new Map();
     }
     const props = { course: info.id, prepId: prep.id };
-    const list = `sec:${prep.id}:all-`;
-    const lists = isTheorySeen ? toc.filter(({ id: section }) => section.startsWith(list)) : [];
+    const lists = isTheorySeen ? [...questionLists(toc, prep.id)] : [];
     return new Map([
-      [`sec:${prep.id}:generator`, <TicketGenerator key="generator" {...props} />],
-      ...lists.map(({ id: section }): [string, ReactNode] => [
+      [generatorId(prep.id), <TicketGenerator key="generator" {...props} />],
+      ...lists.map(([section, kind]): [string, ReactNode] => [
         section,
-        <QuestionList key={section} kind={section.slice(list.length)} {...props} />,
+        <QuestionList key={section} kind={kind} {...props} />,
       ]),
     ]);
   }, [hasBank, info.id, isTheorySeen, prep.id, toc]);

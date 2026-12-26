@@ -2,16 +2,31 @@ import type { TocItem } from "./schemas.ts";
 
 import { hashTarget } from "./hash.ts";
 
-/** A page with theory questions has two tabs: `sec:<prep>:theory` and everything else. */
+/** A page with lists of theory questions has two tabs: `sec:<prep>:theory` and everything else. */
 export type PrepTab = "theory" | "variants";
 
 const theoryId = (prepId: string): string => `sec:${prepId}:theory`;
+export const generatorId = (prepId: string): string => `sec:${prepId}:generator`;
 
-/** The theory section and its subsections, in page order; empty when the page has none. */
+/** Kinds of theory questions whose lists are on the page, by the id of their section `sec:<prep>:all-<kind>`. */
+export const questionLists = (
+  toc: readonly TocItem[],
+  prepId: string,
+): ReadonlyMap<string, string> => {
+  const prefix = `sec:${prepId}:all-`;
+  return new Map(
+    toc.flatMap(({ id }) => (id.startsWith(prefix) ? [[id, id.slice(prefix.length)]] : [])),
+  );
+};
+
+/**
+The theory section and its subsections, in page order; empty when the page has no lists of questions.
+Archived pages have a section with the same id, but their own text in it: they stay in one piece.
+*/
 const theoryOf = (toc: readonly TocItem[], prepId: string): readonly TocItem[] => {
   const start = toc.findIndex((item) => item.id === theoryId(prepId));
   const top = toc[start];
-  if (top === undefined) {
+  if (top === undefined || questionLists(toc, prepId).size === 0) {
     return [];
   }
   const end = toc.findIndex((item, index) => index > start && item.level <= top.level);
@@ -34,7 +49,7 @@ export const tabHash = (tab: PrepTab, prepId: string): string =>
 export const openTab = (toc: readonly TocItem[], prepId: string, tab: PrepTab) => {
   const theory = theoryOf(toc, prepId);
   const variants = toc.filter((item) => !theory.includes(item));
-  const untitled = new Set([theoryId(prepId), `sec:${prepId}:generator`]);
+  const untitled = new Set([theoryId(prepId), generatorId(prepId)]);
   const [shown, hidden] = tab === "theory" ? [theory, variants] : [variants, theory];
   return {
     toc: shown

@@ -19,6 +19,12 @@ describe("tabs of a prep page", () => {
     expect(hasTabs([item("generator"), item("about")], "exam1")).toBe(false);
   });
 
+  it("do not split an archived page whose theory section holds a text of its own", () => {
+    const toc = [item("about"), item("theory"), item("th-defs", 2), item("generator")];
+    expect(hasTabs(toc, "exam1")).toBe(false);
+    expect(tabOfHash(toc, "exam1", "#sec:exam1:th-defs")).toBe("variants");
+  });
+
   it("open by the address: a link to a section opens the tab it is in", () => {
     const tab = (slug: string) => tabOfHash(TOC, "exam1", `#sec:exam1:${slug}`);
     expect(["theory", "all-proof", "generator", "about"].map((slug) => tab(slug))).toStrictEqual([

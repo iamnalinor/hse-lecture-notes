@@ -200,6 +200,11 @@ def test_only_theory_is_listed_with_answers(demo: Path):
     problems = problem.replace(other, "answer: Таблица чисел.\n    solution: По шагам.")
     bank.write_text(problems, encoding="utf-8")
     assert "no kind `definition` with a single answer" in lint(demo).stdout
+    bank.write_text(
+        re.sub(r"(    refs: \[(?:thm|def).*\n)", "    answer: Итог.\n    solution: По шагам.\n", problems),
+        encoding="utf-8",
+    )
+    assert "the bank has no theory questions to list there" in lint(demo).stdout
 
 
 def test_page_needs_a_bank(demo: Path):

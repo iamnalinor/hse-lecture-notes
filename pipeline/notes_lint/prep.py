@@ -272,15 +272,18 @@ def _check_question_lists(
     prefix = f"sec:{exam}:{ticket_bank.LIST_PREFIX}"
     tab = f"sec:{exam}:{ticket_bank.THEORY_SECTION}"
     parents: dict[str, str] = {}
-    section = ""
+    sections: list[str] = []
     for b in blocks:
         if b["t"] == "Header":
             ident = b["c"][1][0]
-            section = ident if b["c"][0] == 1 else section
+            if b["c"][0] == 1:
+                sections.append(ident)
             if ident.startswith(prefix):
-                parents[ident.removeprefix(prefix)] = section
+                parents[ident.removeprefix(prefix)] = sections[-1] if sections else ""
     listed = set(parents)
     theory = set(ticket_bank.theory_kinds(bank))
+    if tab in sections and not theory:
+        rep.err(rel, f"section {{#{tab}}}: the bank has no theory questions to list there")
     for kind in sorted(kind for kind, parent in parents.items() if parent != tab):
         rep.err(rel, f"section {{#{prefix}{kind}}} is outside the section {{#{tab}}}")
     for kind in sorted(theory - listed):

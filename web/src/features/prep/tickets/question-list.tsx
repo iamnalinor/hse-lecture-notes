@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { memo, startTransition, useEffect, useMemo, useRef, useState } from "react";
+import { NavigationType, useNavigationType } from "react-router";
 
 import type { TicketBank, TicketQuestion } from "#web/domain/schemas.ts";
 
@@ -72,7 +73,8 @@ const mountedChunks = new Map<string, number>();
 const LoadedList = ({ bank, course, kind, prepId }: Props & { readonly bank: TicketBank }) => {
   const chunks = useMemo(() => chunksOf(bank, kind), [bank, kind]);
   const list = `${course}/${prepId}/${kind}`;
-  const [mounted, setMounted] = useState(() => mountedChunks.get(list) ?? 1);
+  const isTraversal = useNavigationType() === NavigationType.Pop;
+  const [mounted, setMounted] = useState(() => (isTraversal ? mountedChunks.get(list) : 1) ?? 1);
   useEffect(() => {
     mountedChunks.set(list, mounted);
     if (mounted < chunks.length) {

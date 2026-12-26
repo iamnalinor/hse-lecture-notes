@@ -363,7 +363,31 @@ $$r^n = \rho, \qquad n\varphi = \psi + 2\pi k, \quad k \in \Z.$$
 А при $0 \le m < k \le n - 1$ разность $k - m$ лежит между $1$ и $n - 1$ и на $n$ не делится, поэтому $z_0, \dots, z_{n-1}$ попарно различны.
 :::
 
-*Геометрия.* Все корни имеют модуль $\sqrt[n]{\rho}$ и лежат на окружности этого радиуса. Аргумент первого, $z_0$, равен $\frac{\psi}{n}$, а каждый следующий получается из предыдущего поворотом на $\frac{2\pi}{n}$. Значит, при $n \ge 3$ корни — вершины правильного $n$-угольника, вписанного в окружность радиуса $\sqrt[n]{\rho}$ (рис. [-@fig:lec11:roots]); при $n = 2$ — две противоположные точки $\pm z_0$.
+*Геометрия.* Все корни имеют модуль $\sqrt[n]{\rho}$ и лежат на окружности этого радиуса. Аргумент первого, $z_0$, равен $\frac{\psi}{n}$, а каждый следующий получается из предыдущего поворотом на $\frac{2\pi}{n}$. Значит, при $n \ge 3$ корни — вершины правильного $n$-угольника, вписанного в окружность радиуса $\sqrt[n]{\rho}$ (рис. [-@fig:lec11:roots-scheme]); при $n = 2$ — две противоположные точки $\pm z_0$.
+
+```{.tikz #fig:lec11:roots-scheme caption="Корни третьей степени из $w = \\rho(\\cos \\psi + i \\sin \\psi)$ при $\\rho = 2$, $\\psi = \\frac{\\pi}{3}$: число $w$ лежит на окружности радиуса $\\rho$, корни $z_0, z_1, z_2$ — на окружности радиуса $\\sqrt[3]{\\rho}$; $z_0$ на луче с углом $\\frac{\\psi}{3}$, соседние корни отличаются поворотом на $\\frac{2\\pi}{3}$"}
+\begin{tikzpicture}[scale=1.3]
+  \draw[->] (-2.3,0) -- (2.5,0) node[below] {$\operatorname{Re}$};
+  \draw[->] (0,-2.3) -- (0,2.4) node[left] {$\operatorname{Im}$};
+  \draw[nbgray, dashed] (0,0) circle[radius=2];
+  \draw[nbgray] (0,0) circle[radius=1.26];
+  \draw[thick, nbblue] (20:1.26) -- (140:1.26) -- (260:1.26) -- cycle;
+  \draw[aux] (0,0) -- (60:2);
+  \draw[aux] (0,0) -- (20:1.7);
+  \node[dot, nbred] at (60:2) {};
+  \node[above right, nbred] at (60:2) {$w$};
+  \foreach \a in {20, 140, 260} \node[dot, nbblue] at (\a:1.26) {};
+  \node[below right, inner sep=1.5pt, nbblue] at (20:1.26) {$z_0$};
+  \node[above left, nbblue] at (140:1.26) {$z_1$};
+  \node[below left, nbblue] at (260:1.26) {$z_2$};
+  \draw[nbred, ->] (0.45,0) arc[start angle=0, end angle=60, radius=0.45];
+  \node[nbred] at (30:0.64) {$\psi$};
+  \draw[nbblue, ->] (1.62,0) arc[start angle=0, end angle=20, radius=1.62];
+  \node[nbblue, anchor=west] at (10:1.66) {$\frac{\psi}{3}$};
+  \node[left] at (-1.26,-0.25) {$\sqrt[3]{\rho}$};
+  \node[below left] at (-1.41,-1.41) {$\rho$};
+\end{tikzpicture}
+```
 
 ::: {.example #ex:lec11:cube-roots}
 Найдем все корни уравнения $z^3 = 8i$.

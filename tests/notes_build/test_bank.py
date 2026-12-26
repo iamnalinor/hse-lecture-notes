@@ -5,6 +5,7 @@ from pathlib import Path
 import pymupdf
 import pytest
 
+from notes_build import ticket_bank
 from tests.support import BANK, HAS_TEX, build, lint, make_colloq
 
 CITE = "Смотри [см. -@thm:lec01:assoc, п. 2] и @rem:colloq1:order --- это важно."
@@ -315,6 +316,41 @@ def test_lint_keeps_the_bank_within_the_official_lists(demo: Path, old: str, new
     assert expected in res.stdout, res.stdout
 
 
+SHARED = BANK.replace("    refs: [def:lec01:matrix]\n", "    answer_from: exam2/table\n")
+OTHER_BANK = """questions:
+  - {id: table, answer: Общий ответ., refs: [def:lec01:matrix]}
+  - {id: copy, answer_from: exam3/table}
+"""
+
+
+def test_answer_from_takes_the_answer_of_another_bank(demo: Path):
+    assert BANK != SHARED
+    path = make_bank(demo, SHARED)
+    path.with_name("exam2-bank.yaml").write_text(OTHER_BANK, encoding="utf-8")
+    question = next(q for q in ticket_bank.load(path)["questions"] if q["id"] == "matrix")
+    assert question["answer"] == "Общий ответ."
+    assert question["refs"] == ["def:lec01:matrix"]
+    assert "Что такое матрица" in question["text"]
+    assert "answer_from" not in question
+
+
+@pytest.mark.parametrize(
+    "source,expected",
+    [
+        ("exam9/table", "no bank exam9-bank.yaml"),
+        ("colloq1/elem", "no bank colloq1-bank.yaml"),
+        ("exam2/nothing", "no such question with its own answer"),
+        ("exam2/copy", "no such question with its own answer"),
+    ],
+)
+def test_lint_catches_a_wrong_answer_from(demo: Path, source: str, expected: str):
+    path = make_bank(demo, SHARED.replace("exam2/table", source))
+    path.with_name("exam2-bank.yaml").write_text(OTHER_BANK, encoding="utf-8")
+    res = lint(demo)
+    assert res.returncode != 0
+    assert expected in res.stdout, res.stdout
+
+
 def make_problem_bank(demo: Path, text: str) -> None:
     """Kind `definition` holds problems here: a result and a walkthrough, so the page does not list them."""
     page = make_bank(demo, text).with_name("colloq1.md")
@@ -348,6 +384,7 @@ def test_bank_with_own_topics_and_solutions(demo: Path):
         ("Умножение $AB$", "Умножение # матриц", "YAML treats the rest of the line as a comment"),
         ("Умножение $AB$", "Умножение $AB", "topic-product: title"),
         ("    refs: [def:lec01:matrix]\n", "    refs: [prob:colloq1:square]\n", "link to lectures"),
+        ("questions:\n", LISTS, "only theory has official lists"),
     ],
 )
 def test_lint_bank_with_own_topics_catches(demo: Path, old: str, new: str, expected: str):

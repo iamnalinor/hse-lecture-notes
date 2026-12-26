@@ -110,7 +110,44 @@ def _truncated_by_comment(text: str) -> list[str]:
     return bad
 
 
+def _with_shared_answers(bank: Bank, path: Path) -> Bank:
+    """Put the answers that `answer_from` names into the bank, so that a text shared by two exams is written once."""
+    questions = bank.get("questions")
+    if not isinstance(questions, list):
+        return bank
+    others: dict[str, dict[str, Bank]] = {}
+
+    def resolve(q: Any) -> Any:
+        source = q.get("answer_from") if isinstance(q, dict) else None
+        if not isinstance(source, str):
+            return q
+        exam, _, question = source.partition("/")
+        if exam not in others:
+            other = path.with_name(exam + BANK_SUFFIX)
+            if other.name == path.name or not other.exists():
+                raise BankError(
+                    f"question {q.get('id')}: answer_from {source}: no bank {other.name} next to this one"
+                )
+            others[exam] = {
+                x["id"]: x for x in _read(other).get("questions") or [] if isinstance(x, dict) and "id" in x
+            }
+        origin = others[exam].get(question)
+        if origin is None or "answer_from" in origin:
+            raise BankError(
+                f"question {q.get('id')}: answer_from {source}: no such question with its own answer"
+            )
+        own = {k: v for k, v in q.items() if k != "answer_from"}
+        return own | {k: origin[k] for k in ("answer", "solution", "refs") if k in origin}
+
+    return bank | {"questions": [resolve(q) for q in questions]}
+
+
 def load(path: Path) -> Bank:
+    """Read a bank with its shared answers in place; the shape is checked later, by `check`."""
+    return _with_shared_answers(_read(path), path)
+
+
+def _read(path: Path) -> Bank:
     text = path.read_text(encoding="utf-8")
     try:
         bad = _double_quoted_backslashes(text)
@@ -247,6 +284,8 @@ def _check_lists(bank: Bank, per_kind: dict[str, list[Bank]]) -> list[str]:
         if kind not in per_kind:
             errors.append(f"lists: kind {kind!r} is not declared in ticket")
             continue
+        if any(_is_problem(q) for q in per_kind[kind]):
+            errors.append(f"lists: {kind} holds problems, and only theory has official lists")
         listed = [i for part in lists for i in part["questions"]]
         known = [q["id"] for q in per_kind[kind]]
         errors += [f"lists: {kind} has no question {i}" for i in dict.fromkeys(listed) if i not in known]
