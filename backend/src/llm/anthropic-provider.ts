@@ -1,7 +1,7 @@
 import type { Env, FetchLike, LlmProvider, LlmRoundRequest, LlmRoundResult } from "../types";
 
 import { isNonEmpty } from "../text";
-import { toMessagesBody } from "./anthropic/request";
+import { THINKING_BINDING_BETA, toMessagesBody } from "./anthropic/request";
 import { parseMessagesSseStream } from "./anthropic/stream";
 import { apiBaseUrl, defaultFetch, streamModelRequest } from "./api-request";
 import { LlmConfigError } from "./errors";
@@ -51,7 +51,11 @@ export class AnthropicMessagesProvider implements LlmProvider {
         label: "Anthropic",
         url: this.messagesUrl,
         apiKey: this.apiKey,
-        headers: { "x-api-key": this.apiKey, "anthropic-version": API_VERSION },
+        headers: {
+          "x-api-key": this.apiKey,
+          "anthropic-version": API_VERSION,
+          "anthropic-beta": THINKING_BINDING_BETA,
+        },
         body: toMessagesBody(req),
         failureCode,
         emptyBodyCode: "anthropic_empty_body",

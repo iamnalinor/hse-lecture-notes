@@ -39,7 +39,7 @@ function parseArguments(raw: string): unknown {
   }
 }
 
-function itemBlocks(item: LlmInputItem, hasThinking: boolean): Turn[] {
+function itemBlocks(item: LlmInputItem): Turn[] {
   switch (item.type) {
     case "message": {
       return textBlocks(item);
@@ -59,9 +59,7 @@ function itemBlocks(item: LlmInputItem, hasThinking: boolean): Turn[] {
     }
     case "reasoning": {
       const { block } = item;
-      return hasThinking && block !== undefined
-        ? [{ role: "assistant", block: block as Block }]
-        : [];
+      return block === undefined ? [] : [{ role: "assistant", block: block as Block }];
     }
   }
 }
@@ -70,17 +68,14 @@ function itemBlocks(item: LlmInputItem, hasThinking: boolean): Turn[] {
 Consecutive blocks of one role form one message, so parallel calls share an assistant message and
 their results the next user message.
 
-Thinking is sent back only within the current turn (after the student's last message), where a tool
-result needs it. A thinking block is valid only after the exact prefix that produced it, and earlier
-turns change under it (trimmed history, a new system prompt after a deploy); leaving out all of an
-earlier turn's thinking is always accepted.
+Thinking of every turn is sent back unchanged: leaving out an earlier turn's thinking would change the
+prefix, and the next question would pay again for all the tool results that turn has cached. The history
+replays a turn's items only after the exact prefix that produced them (`chat/history.ts`).
 */
 export function toMessages(input: readonly LlmInputItem[]): Message[] {
-  const turnStart = input.findLastIndex((item) => item.type === "message" && item.role === "user");
   const messages: Message[] = [];
-  for (const [index, item] of input.entries()) {
-    const turns = itemBlocks(item, index > turnStart);
-    for (const { role, block } of turns) {
+  for (const item of input) {
+    for (const { role, block } of itemBlocks(item)) {
       const last = messages.at(-1);
       if (last?.role === role) {
         last.content.push(block);
@@ -102,12 +97,17 @@ function toToolChoice(req: LlmRoundRequest): Block {
 const toEffort = (effort: string): string =>
   effort === "none" || effort === "minimal" ? "low" : effort;
 
+/** The beta that accepts `thinking.block_binding`. */
+export const THINKING_BINDING_BETA = "thinking-binding-controls-2026-08-01";
+
 export function toMessagesBody(req: LlmRoundRequest): Block {
   return {
     model: req.model,
     max_tokens: MAX_OUTPUT_TOKENS,
     stream: true,
-    thinking: { type: "adaptive" },
+    // A thinking block is bound to the prefix and the account that produced it. After a new system prompt or key
+    // the API drops the old blocks; by default it would refuse every further question of the thread.
+    thinking: { type: "adaptive", block_binding: { prefix_mismatch_behavior: "drop_block" } },
     output_config: { effort: toEffort(req.effort) },
     // Two cache breakpoints: the static prefix (tools, then system) shared by every thread, and
     // the end of the conversation, which the next round and the next question read back.

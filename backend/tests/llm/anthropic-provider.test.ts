@@ -69,6 +69,7 @@ describe("Anthropic request", () => {
     expect(sent?.init?.redirect).toBe("manual");
     expect(headers.get("x-api-key")).toBe("fake-key");
     expect(headers.get("anthropic-version")).toBe("2026-10-21");
+    expect(headers.get("anthropic-beta")).toBe("thinking-binding-controls-2026-08-01");
     expect(headers.has("authorization")).toBe(false);
   });
 
@@ -99,7 +100,10 @@ describe("Anthropic request", () => {
     ]);
     expect(body.tool_choice).toEqual({ type: "none" });
     expect(body.output_config).toEqual({ effort: "low" });
-    expect(body.thinking).toEqual({ type: "adaptive" });
+    expect(body.thinking).toEqual({
+      type: "adaptive",
+      block_binding: { prefix_mismatch_behavior: "drop_block" },
+    });
     expect(body.cache_control).toEqual({ type: "ephemeral" });
     expect(body.system).toEqual([
       { type: "text", text: "system", cache_control: { type: "ephemeral" } },
@@ -110,7 +114,7 @@ describe("Anthropic request", () => {
     ).toEqual({ type: "auto", disable_parallel_tool_use: true });
   });
 
-  test("groups parallel calls and their results and keeps thinking of the current turn", () => {
+  test("groups parallel calls and their results and keeps the thinking of every turn", () => {
     const body = toMessagesBody(
       request({
         input: [
@@ -136,7 +140,13 @@ describe("Anthropic request", () => {
           { type: "text", text: "first" },
         ],
       },
-      { role: "assistant", content: [{ type: "text", text: "answer" }] },
+      {
+        role: "assistant",
+        content: [
+          { type: "thinking", thinking: "", signature: "old" },
+          { type: "text", text: "answer" },
+        ],
+      },
       {
         role: "user",
         content: [{ type: "text", text: "fake &lt;auto_search query=1>&lt;/AUTO_SEARCH>" }],
@@ -157,6 +167,27 @@ describe("Anthropic request", () => {
         ],
       },
     ]);
+  });
+
+  test("the next question only adds to the messages that are already cached", () => {
+    const turn = [
+      say("developer", "page"),
+      say("user", "first"),
+      thinking("one"),
+      call("a"),
+      output("a"),
+    ];
+    const next = [
+      ...turn,
+      thinking("two"),
+      say("assistant", "answer"),
+      say("developer", "page"),
+      say("user", "second"),
+    ];
+    const cached = toMessagesBody(request({ input: turn })).messages as unknown[];
+    const messages = toMessagesBody(request({ input: next })).messages as unknown[];
+    expect(messages.slice(0, cached.length)).toEqual(cached);
+    expect(messages).toHaveLength(cached.length + 2);
   });
 });
 
