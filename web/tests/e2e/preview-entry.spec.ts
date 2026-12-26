@@ -248,9 +248,20 @@ test("the service worker serves the catalog entry HTML on reload", async ({ page
   await page.goto(CATALOG);
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
   await page.goto(CATALOG, { waitUntil: "commit" });
+  // Playwright cannot read a compressed service worker response in Firefox, so watch the parsed HTML.
+  await page.addInitScript(() => {
+    const doc = globalThis.document;
+    new MutationObserver((_records, observer) => {
+      if (doc.querySelector("[data-judge-catalog-shell]") === null) {
+        return;
+      }
+      doc.documentElement.dataset["testCatalogShell"] = "";
+      observer.disconnect();
+    }).observe(doc, { childList: true, subtree: true });
+  });
   const response = await page.reload({ waitUntil: "commit" });
   expect(response?.fromServiceWorker()).toBe(true);
-  expect(await response?.text()).toContain('data-judge-catalog-shell=""');
+  await expect(page.locator("html")).toHaveAttribute("data-test-catalog-shell", "");
 });
 
 test("uses a real 404 online and reopens the lecture by index.html offline", async ({
