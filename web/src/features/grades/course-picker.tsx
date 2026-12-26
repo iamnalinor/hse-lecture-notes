@@ -33,7 +33,7 @@ const useMenu = () => {
     const box = buttonRef.current?.getBoundingClientRect();
     if (box !== undefined) {
       setPlace({
-        "--menu-left": `${String(box.left - 5)}px`,
+        "--menu-left": `${String(box.left - 9)}px`,
         "--menu-top": `${String(box.bottom + 6)}px`,
       });
     }
@@ -83,10 +83,11 @@ export const CoursePicker = ({ courses, picked }: Props) => {
           </span>
         </button>
       </h1>
-      {/* The padding is on the inner box: a click on the dialog element itself is the backdrop. */}
+      {/* The padding is on the inner box: a click on the dialog element itself is the backdrop. A scrollbar would push
+          the rows off the middle. */}
       <dialog
         aria-label="Курсы"
-        className="overflow-y-auto overscroll-contain border border-rule bg-card p-0 text-ink shadow-[0_12px_32px_-16px_rgba(0,0,0,0.35)] max-sm:mx-0 max-sm:mt-auto max-sm:mb-0 max-sm:max-h-[78dvh] max-sm:w-full max-sm:max-w-none max-sm:rounded-t-xl max-sm:border-x-0 max-sm:border-b-0 sm:top-(--menu-top) sm:left-(--menu-left) sm:m-0 sm:max-h-[calc(100dvh-13rem)] sm:w-96 sm:rounded-xl"
+        className="scrollbar-none overflow-y-auto overscroll-contain border border-rule bg-card p-0 text-ink shadow-[0_12px_32px_-16px_rgba(0,0,0,0.35)] max-sm:mx-0 max-sm:mt-auto max-sm:mb-0 max-sm:max-h-[78dvh] max-sm:w-full max-sm:max-w-none max-sm:rounded-t-xl max-sm:border-x-0 max-sm:border-b-0 sm:top-(--menu-top) sm:left-(--menu-left) sm:m-0 sm:max-h-[calc(100dvh-13rem)] sm:w-96 sm:rounded-xl"
         data-sheet="menu"
         id={dialogId}
         onClick={(event) => {
@@ -98,7 +99,7 @@ export const CoursePicker = ({ courses, picked }: Props) => {
         ref={dialogRef}
         style={place}
       >
-        <div className="px-1 pt-0.5 pb-[max(0.125rem,env(safe-area-inset-bottom))] max-sm:px-2 max-sm:pt-2">
+        <div className="px-2 pt-0.5 pb-[max(0.125rem,env(safe-area-inset-bottom))] max-sm:pt-2">
           {hasList && (
             <CourseDirectory
               blocks={pudBlocks(courses, curriculum)}
