@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 
 import { pageSeoQuery } from "#web/api/queries.ts";
 import { AppShell } from "#web/app/app-shell.tsx";
@@ -11,6 +11,10 @@ vi.mock("#web/shared/layout/site-footer.tsx", () => ({ SiteFooter: () => null })
 vi.mock("#web/shared/layout/back-bar.tsx", () => ({ BackBar: () => null }));
 vi.mock("#web/shared/offline/update-banner.tsx", () => ({ UpdateBanner: () => null }));
 vi.mock("#web/app/lazy-chat.tsx", () => ({ LazyChat: () => null }));
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 it("does not fade in the entry page, which is already on screen, but fades in the next one", async () => {
   const router = createMemoryRouter(
@@ -35,6 +39,78 @@ it("does not fade in the entry page, which is already on screen, but fades in th
   expect(view.container.querySelector("[data-page]")).toHaveAttribute("data-page", "");
   await act(() => router.navigate("/"));
   expect(view.container.querySelector("[data-page]")).toHaveAttribute("data-page", "");
+});
+
+it("fades between the list of calculators and a course, but keeps the page when the course changes", async () => {
+  const router = createMemoryRouter(
+    [
+      {
+        element: <AppShell />,
+        children: [
+          { path: "/grades/calculator/", element: <p>courses</p> },
+          { path: "/grades/calculator/:pudId/", element: <p>calculator</p> },
+        ],
+      },
+    ],
+    { initialEntries: ["/grades/calculator/"] },
+  );
+  const view = render(
+    <QueryClientProvider client={new QueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  const shown = () => view.container.querySelector("[data-page]");
+  const list = shown();
+  await act(() => router.navigate("/grades/calculator/algebra/"));
+  const calculator = shown();
+  expect(calculator).not.toBe(list);
+  expect(calculator).toHaveAttribute("data-page", "");
+  await act(() => router.navigate("/grades/calculator/calculus/"));
+  expect(shown()).toBe(calculator);
+  await act(() => router.navigate("/grades/calculator/"));
+  expect(shown()).not.toBe(calculator);
+});
+
+it("keeps the calculator while the next course loads on a site under a path prefix", async () => {
+  vi.stubEnv("BASE_URL", "/pr-1/");
+  const course = Promise.withResolvers<null>();
+  const router = createMemoryRouter(
+    [
+      {
+        element: <AppShell />,
+        children: [
+          {
+            path: "/grades/calculator/:pudId/",
+            element: <p>calculator</p>,
+            loader: async ({ params }) =>
+              params["pudId"] === "calculus" ? await course.promise : null,
+          },
+        ],
+      },
+    ],
+    {
+      basename: "/pr-1/",
+      hydrationData: { loaderData: { "0-0": null } },
+      initialEntries: ["/pr-1/grades/calculator/algebra/"],
+    },
+  );
+  const view = render(
+    <QueryClientProvider client={new QueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  const calculator = view.container.querySelector("[data-page]");
+  expect(calculator).not.toBeNull();
+  act(() => {
+    void router.navigate("/grades/calculator/calculus/");
+  });
+  expect(router.state.navigation.state).toBe("loading");
+  expect(view.container.querySelector("[data-page]")).toBe(calculator);
+  await act(async () => {
+    course.resolve(null);
+    await course.promise;
+  });
+  expect(view.container.querySelector("[data-page]")).toBe(calculator);
 });
 
 const readSearchMetadata = () => [

@@ -23,6 +23,8 @@ import { TexMath } from "./tex-math.tsx";
 /** Sections of the open tab, when a page is split into tabs: the rest stay mounted, but hidden. */
 export type SectionView = {
   readonly hidden: ReadonlySet<string>;
+  /** The reader has switched tabs: the sections of the open one fade in. */
+  readonly isSwitched?: boolean;
   /** Sections named by the tab itself: no visible heading, and a link to one opens the tab from its top. */
   readonly untitled: ReadonlySet<string>;
 };
@@ -208,6 +210,7 @@ const section: Handler = (node, options, replace) => {
   return (
     <section
       className="scroll-mt-6"
+      data-fade-in={options.view?.isSwitched === true ? "tab" : undefined}
       data-section-number={number}
       hidden={options.view?.hidden.has(id)}
       id={options.view?.untitled.has(id) === true ? undefined : node.attribs["id"]}

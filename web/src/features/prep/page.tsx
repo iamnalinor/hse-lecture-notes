@@ -18,6 +18,7 @@ import { CourseDocument, Downloads } from "#web/shared/reader/course-document.ts
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
 import { SegmentedControl } from "#web/shared/ui/segmented-control.tsx";
 import { useBrowserValue } from "#web/shared/ui/use-browser-value.ts";
+import { useHasChanged } from "#web/shared/ui/use-has-changed.ts";
 
 import { TicketGenerator } from "./tickets/generator.tsx";
 import { QuestionList } from "./tickets/question-list.tsx";
@@ -59,9 +60,10 @@ const useTabs = (prepId: string) => {
   if (tab === "theory" && !isTheorySeen) {
     setIsTheorySeen(true);
   }
+  const isSwitched = useHasChanged(tab);
   const view = useMemo(
-    () => (hasTabs(toc, prepId) ? tabView(toc, prepId, tab) : undefined),
-    [prepId, tab, toc],
+    () => (hasTabs(toc, prepId) ? { ...tabView(toc, prepId, tab), isSwitched } : undefined),
+    [isSwitched, prepId, tab, toc],
   );
   return { isTheorySeen, tab, toc, view };
 };

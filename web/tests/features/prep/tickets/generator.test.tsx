@@ -1,6 +1,6 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { TicketBank } from "#web/domain/schemas.ts";
 
@@ -195,8 +195,11 @@ describe("TicketGenerator", () => {
 
   it("replaces the ticket in place: no scrolling, the focus stays on the button", async () => {
     const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
-    view();
+    const { container } = view();
+    await screen.findAllByRole("listitem");
+    expect(container.querySelector("[data-fade-in]")).toBeNull();
     await newTicket();
+    expect(container.querySelector("[data-fade-in]")).not.toBeNull();
     expect(screen.getByRole("button", { name: "Сгенерировать" })).toHaveFocus();
     expect(scroll).not.toHaveBeenCalled();
   });
@@ -418,7 +421,14 @@ describe("TicketGenerator with problems and theory", () => {
     await userEvent.click(swap);
     expect(swap).toHaveFocus();
     expect(screen.getByText("Вопрос 2 заменен")).toBeInTheDocument();
-    expect(await question(isFirst ? /Система 2023/u : /Система 2024/u)).toBeInTheDocument();
+    const swapped = await question(isFirst ? /Система 2023/u : /Система 2024/u);
+    const text = swapped.querySelector("[data-fade-in]");
+    assert(text !== null);
+    // jsdom has no `animation` style, so React listens to the prefixed event.
+    fireEvent(text, new Event("webkitAnimationEnd", { bubbles: true }));
+    // Under a hidden tab the mark would start the fade again.
+    expect(text).not.toHaveAttribute("data-fade-in");
+    expect(vieta.querySelector("[data-fade-in]")).toBeNull();
     expect(await screen.findByText("Ответ про Виета.")).toBeVisible();
   });
 });
@@ -445,6 +455,12 @@ const keepRowsWaiting = (): void => {
     },
   );
 };
+
+it("says why the bank of questions did not load", async () => {
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("", { status: 503 }));
+  renderWithApp(<TicketGenerator course="algebra" prepId="exam1" />, { route: "/algebra/exam1" });
+  expect(await screen.findByRole("alert")).toHaveTextContent(/HTTP 503/u);
+});
 
 describe("QuestionList", () => {
   it("has the words of the lecture blocks in a row that is not typeset yet", async () => {
