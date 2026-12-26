@@ -73,6 +73,16 @@ describe("marks of the calculators", () => {
     expect(localStorage.getItem(KEY)).toBe(before);
   });
 
+  it("do not overwrite another course changed in a tab this one has not heard of", async () => {
+    const stale = await visit();
+    const other = await visit();
+    other.fillCalculator("calculus", FILLED);
+    stale.fillCalculator("algebra", { ...FILLED, marks: { "КР-1": 9 } });
+    const { result } = renderHook(() => stale.useKeptMarks("calculus"));
+    expect(result.current[0]).toEqual({ "1-2": { "КР-1": 7.25 } });
+    expect(marksOn(await visit())).toEqual({ "1-2": { "КР-1": 9 } });
+  });
+
   it("follow a change made in another tab", async () => {
     const site = await visit();
     const { result } = renderHook(() => site.useKeptMarks("algebra"));

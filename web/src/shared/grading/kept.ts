@@ -67,7 +67,9 @@ const save = (): void => {
 const courseOf = (id: string): Course => state.courses[id] ?? NO_COURSE;
 
 const change = (id: string, part: Partial<Course>): void => {
-  state.courses = { ...state.courses, [id]: { ...courseOf(id), ...part } };
+  // A tab kept by the browser for «Назад» hears nothing of the marks set elsewhere: the other courses are read anew.
+  const others = isOwnerKnown() ? load(state.owner) : {};
+  state.courses = { ...state.courses, ...others, [id]: { ...courseOf(id), ...part } };
   save();
   emit();
 };
