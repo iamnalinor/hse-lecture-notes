@@ -7,37 +7,19 @@ import type { ChatStep, LlmTool } from "../../types";
 
 import { isNonEmpty } from "../../text";
 import { textArg } from "./args";
+import { type Bank, type BankQuestion, type Drawn, drawProblems } from "./problem-bank";
 
 export const BANK_DATA_URL = "https://hse.nalinor.dev/data/";
 /** The banks that exist: course → prep ids. A new `*-bank.yaml` goes here too. */
 export const BANKS: Readonly<Record<string, readonly string[]>> = {
-  algebra: ["kr1", "exam1"],
+  algebra: ["kr1", "exam1", "colloq1"],
   calculus: ["colloq1", "kr2"],
-  discrete: ["kr2"],
+  discrete: ["kr2", "kr3"],
 };
 const MAX_COUNT = 10;
 const DEFAULT_COUNT = 3;
-
-export type BankQuestion = {
-  id: string;
-  kind: string;
-  topic?: string;
-  text: string;
-  answer?: string;
-  refs?: (string | { id: string; doc: string })[];
-};
-export type TicketPart = {
-  kind: string;
-  title: string;
-  count: number;
-};
-/** A ticket item is a part, or `one_of`: alternative lists of parts, of which one is taken. */
-export type TicketItem = TicketPart | { one_of: TicketPart[][] };
-export type Bank = {
-  about?: string;
-  ticket: TicketItem[];
-  questions: BankQuestion[];
-};
+/** Walkthroughs are long: a few fit into one tool output, a whole variant does not. */
+const MAX_IDS = 3;
 
 const bankList = (): string =>
   Object.entries(BANKS)
@@ -47,12 +29,15 @@ const bankList = (): string =>
 export const SAMPLE_PROBLEMS_TOOL: LlmTool = {
   type: "function",
   name: "sample_problems",
-  description: `Случайные задачи из банка генератора вариантов к КР, коллоквиуму или экзамену (тот же банк, что в «Генераторе вариантов» на странице подготовки). Для «проверь меня», тренировки и пробного варианта. Возвращает условия (LaTeX), ответ или ключевой шаг (answer) и ссылки на разборы (передай строку из refs в read_block как id). mode=variant без kind — по задаче на каждый номер варианта. Банки: ${bankList()}.`,
+  description: `Случайные задачи из банка генератора вариантов к КР, коллоквиуму или экзамену (тот же банк, что в «Генераторе вариантов» на странице подготовки). Для «проверь меня», тренировки и пробного варианта. Возвращает условия (LaTeX), ответ или ключевой шаг (answer), ссылки на теорию и разборы (передай строку из refs в read_block как id). has_solution: у задачи есть полный разбор — запроси его отдельным вызовом с ids, когда он понадобится. mode=variant без kind — целый вариант; number — номер задачи в нем, «1а» и «1б» — пункты одной задачи. Банки: ${bankList()}.`,
   parameters: {
     type: "object",
     properties: {
       course: { type: "string", enum: Object.keys(BANKS), description: "Курс банка." },
-      prep_id: { type: "string", description: "ID подготовки: kr1, kr2, colloq1, exam1." },
+      prep_id: {
+        type: "string",
+        description: `ID подготовки: ${[...new Set(Object.values(BANKS).flat())].join(", ")}.`,
+      },
       mode: {
         type: "string",
         enum: ["random", "variant"],
@@ -68,6 +53,11 @@ export const SAMPLE_PROBLEMS_TOOL: LlmTool = {
       count: {
         type: "integer",
         description: `Сколько задач для mode=random, 1–${String(MAX_COUNT)} (по умолчанию ${String(DEFAULT_COUNT)}).`,
+      },
+      ids: {
+        type: "array",
+        items: { type: "string" },
+        description: `Задачи по id (до ${String(MAX_IDS)}) с полным разбором (solution); остальные фильтры не действуют.`,
       },
       exclude_ids: {
         type: "array",
@@ -110,14 +100,6 @@ export function bankHtmlToTex(html: string): string {
   );
 }
 
-/** Random order: sort by a random key per item (fine for a few hundred problems). */
-function shuffled<T>(items: readonly T[], random: () => number): T[] {
-  return items
-    .map((item) => ({ item, key: random() }))
-    .toSorted((a, b) => a.key - b.key)
-    .map(({ item }) => item);
-}
-
 export type SampleArgs = {
   course: string;
   prepId: string;
@@ -125,6 +107,8 @@ export type SampleArgs = {
   kind?: string;
   topic?: string;
   count: number;
+  /** These problems, with walkthroughs; empty — a sample. */
+  ids: readonly string[];
   exclude: ReadonlySet<string>;
 };
 
@@ -140,7 +124,7 @@ export function parseSampleArgs(args: Record<string, unknown>): SampleArgs | { e
     : DEFAULT_COUNT;
   const text = (key: string): string | undefined =>
     typeof args[key] === "string" && args[key] !== "" ? args[key] : undefined;
-  const exclude = new Set(Array.isArray(args.exclude_ids) ? args.exclude_ids.map(String) : []);
+  const idsOf = (key: string): string[] => (Array.isArray(args[key]) ? args[key].map(String) : []);
   return {
     course,
     prepId,
@@ -148,20 +132,29 @@ export function parseSampleArgs(args: Record<string, unknown>): SampleArgs | { e
     kind: text("kind"),
     topic: text("topic"),
     count,
-    exclude,
+    ids: [...new Set(idsOf("ids"))],
+    exclude: new Set(idsOf("exclude_ids")),
   };
 }
 
 /** Picks problems; pure, so tests pass their own `random`. */
 export type BankSample =
+  | { error: string; kinds: { kind: string; title: string }[]; problems?: never }
   | {
-      about: string | undefined;
       left_after_filters: number;
+      /** Requested ids without a problem here: over `MAX_IDS` per call, or not in the bank. */
+      ids_left_out?: { id: string; reason: "limit" | "unknown" }[];
       problems: Record<string, unknown>[];
       page: string;
       note: string;
-    }
-  | { error: string; kinds: { kind: string; title: string }[]; problems?: never };
+    };
+
+const sourceLink = (course: string, ref: NonNullable<BankQuestion["refs"]>[number]): string => {
+  if (typeof ref === "string") {
+    return ref.startsWith("block:") ? ref : `/${course}#${ref}`;
+  }
+  return `/${course}/${ref.doc}#${ref.id}`;
+};
 
 export function sampleFromBank(
   bank: Bank,
@@ -170,53 +163,51 @@ export function sampleFromBank(
 ): BankSample {
   const allParts = bank.ticket.flatMap((t) => ("one_of" in t ? t.one_of.flat() : [t]));
   const kinds = allParts.map((t) => ({ kind: t.kind, title: t.title }));
-  if (a.kind !== undefined && kinds.every((k) => k.kind !== a.kind)) {
+  const isById = a.ids.length > 0;
+  if (!isById && a.kind !== undefined && kinds.every((k) => k.kind !== a.kind)) {
     return { error: `Unknown problem type: ${a.kind}`, kinds };
   }
-  const pool = bank.questions.filter(
-    (q) =>
-      !a.exclude.has(q.id) &&
-      (a.kind === undefined || q.kind === a.kind) &&
-      (a.topic === undefined || q.topic === a.topic),
+  const known = a.ids.filter((id) => bank.questions.some((q) => q.id === id));
+  const asked = new Set(known.slice(0, MAX_IDS));
+  const left = a.ids.filter((id) => !asked.has(id));
+  const pool = bank.questions.filter((q) =>
+    isById
+      ? asked.has(q.id)
+      : !a.exclude.has(q.id) &&
+        (a.kind === undefined || q.kind === a.kind) &&
+        (a.topic === undefined || q.topic === a.topic),
   );
-  const picked =
-    a.mode === "variant" && a.kind === undefined
-      ? bank.ticket
-          .flatMap((t) =>
-            "one_of" in t
-              ? (t.one_of[Math.min(Math.floor(random() * t.one_of.length), t.one_of.length - 1)] ??
-                [])
-              : [t],
-          )
-          .flatMap((t) =>
-            shuffled(
-              pool.filter((q) => q.kind === t.kind),
-              random,
-            ).slice(0, t.count),
-          )
-      : shuffled(pool, random).slice(0, a.count);
+  if (isById && pool.length === 0) {
+    return { error: `No problems with ids: ${a.ids.join(", ")}`, kinds };
+  }
+  const isVariant = a.mode === "variant" && a.kind === undefined;
+  const picked: Drawn[] = isById
+    ? pool.map((question) => ({ question }))
+    : drawProblems(bank, pool, { count: a.count, isVariant, random });
   const titles = new Map(allParts.map((t) => [t.kind, t.title]));
-  const sourceLink = (ref: NonNullable<BankQuestion["refs"]>[number]): string => {
-    if (typeof ref === "string") {
-      return ref.startsWith("block:") ? ref : `/${a.course}#${ref}`;
-    }
-    return `/${a.course}/${ref.doc}#${ref.id}`;
-  };
   return {
-    about: bank.about,
     left_after_filters: pool.length - picked.length,
-    problems: picked.map((q) => ({
+    ...(left.length > 0 && {
+      ids_left_out: left.map((id) => ({
+        id,
+        reason: known.includes(id) ? ("limit" as const) : ("unknown" as const),
+      })),
+    }),
+    problems: picked.map(({ number, question: q }) => ({
       id: q.id,
+      ...(number !== undefined && { number }),
       kind: q.kind,
       kind_title: titles.get(q.kind),
       topic: q.topic,
       text: bankHtmlToTex(q.text),
       ...(q.answer !== undefined && { answer: bankHtmlToTex(q.answer) }),
+      ...(isNonEmpty(q.solution) &&
+        (isById ? { solution: bankHtmlToTex(q.solution) } : { has_solution: true })),
       ...(q.refs !== undefined &&
-        q.refs.length > 0 && { refs: q.refs.map((ref) => sourceLink(ref)) }),
+        q.refs.length > 0 && { refs: q.refs.map((ref) => sourceLink(a.course, ref)) }),
     })),
     page: `/${a.course}/${a.prepId}`,
-    note: "Дай студенту решить сам: answer и refs не показывай до его попытки, потом сверь и разбери.",
+    note: "Дай студенту решить сам: answer, solution и refs не показывай до его попытки, потом сверь и разбери.",
   };
 }
 

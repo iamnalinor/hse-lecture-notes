@@ -1,3 +1,5 @@
+import type { Label } from "./schemas.ts";
+
 /** Markup removed, for plain-text search. */
 export const stripTags = (html: string): string =>
   html
@@ -20,8 +22,8 @@ const INLINE_FORMULA_WORDS = 2;
 const DISPLAY_FORMULA_WORDS = 10;
 
 /** `<span class="math inline|display">TeX source</span>`: the source is escaped text, so it holds no tags. */
-const INLINE_MATH_RE = /<span class="math inline">[^<]*<\/span>/gu;
-const DISPLAY_MATH_RE = /<span class="math display">[^<]*<\/span>/gu;
+const INLINE_MATH_RE = /<span\s+class="math inline">[^<]*<\/span>/gu;
+const DISPLAY_MATH_RE = /<span\s+class="math display">[^<]*<\/span>/gu;
 const BLOCK_TAGS = new Set(
   "p li ul ol h1 h2 h3 h4 h5 h6 div br tr td th dd dt dl section figure figcaption blockquote pre details summary".split(
     " ",
@@ -79,6 +81,10 @@ export const formatSize = (bytes: number): string =>
     : `${ONE_DECIMAL.format(bytes / MB)} МБ`;
 
 export type TexPart = { readonly kind: "math" | "text"; readonly value: string };
+
+/** «Теорема 4.3 (разложение Лапласа)»; the title may hold `$…$`. */
+export const labelHeading = ({ name, number, title }: Label): string =>
+  [name, number, ...(title === "" ? [] : [`(${title})`])].join(" ");
 
 /** Plain text with inline `$…$` formulas (label titles in `index.json`) split into parts. */
 export const splitTex = (text: string): readonly TexPart[] =>

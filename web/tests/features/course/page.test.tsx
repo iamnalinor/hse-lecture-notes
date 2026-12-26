@@ -83,6 +83,16 @@ const navLinks = (name: string) =>
     .getAllByRole("link")
     .map((link) => link.textContent);
 
+/** The page has two such blocks, for the side column and for the end of a phone's page: CSS shows one. */
+const sourcesBlock = () => {
+  const [block, ...rest] = screen.getAllByRole("region", { name: "Источники" });
+  if (block === undefined) {
+    throw new Error("no sources");
+  }
+  expect(rest.map((other) => other.textContent)).toStrictEqual([block.textContent]);
+  return within(block);
+};
+
 const page = (programs: readonly string[]) => {
   renderWithApp(
     <Routes>
@@ -160,7 +170,7 @@ describe("course page", () => {
 
   it("lists course sources directly beneath their heading", () => {
     page([]);
-    const heading = screen.getByRole("heading", { name: "Источники" });
+    const heading = sourcesBlock().getByRole("heading", { name: "Источники" });
     expect(heading.nextElementSibling?.tagName).toBe("UL");
   });
 
@@ -184,10 +194,12 @@ describe("course page", () => {
       "href",
       "/calculus/08_oct23_continuity/",
     );
-    expect(navLinks("Материалы курса")).toStrictEqual([
+    const buttons = screen.getAllByRole("link", { name: /Читать лекцию|Теория/u });
+    expect(buttons.map((link) => link.textContent)).toStrictEqual([
       "Читать лекцию 8 ·\u{A0}23 октября",
       "Теория",
     ]);
+    expect(navLinks("Материалы")).toStrictEqual(["Теория"]);
   });
 
   it("lists the preps in the order of their events, each styled by its state", () => {
@@ -220,7 +232,7 @@ describe("course page", () => {
 
   it("lists the sources of the course, the public ones linked", () => {
     page([]);
-    const sources = within(screen.getByRole("region", { name: "Источники" }));
+    const sources = sourcesBlock();
     expect(sources.getByRole("link", { name: "Elements of Discrete Mathematics" })).toHaveAttribute(
       "href",
       "https://drive.google.com/file/d/1YFYHP3oHlv6zPI6d0k96Intjyu0qZpus/view",
@@ -230,7 +242,7 @@ describe("course page", () => {
 
   it("links no closed chat among the sources", () => {
     calculusOn("2026-10-26");
-    const links = within(screen.getByRole("region", { name: "Источники" })).getAllByRole("link");
+    const links = sourcesBlock().getAllByRole("link");
     expect(
       links.map((link) => link.getAttribute("href") ?? "").filter((href) => href.includes("t.me/")),
     ).toStrictEqual([]);

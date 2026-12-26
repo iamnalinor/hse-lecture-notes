@@ -11,14 +11,6 @@ const Probe = () => {
       <section id="об-экзамене">
         <h1>Об экзамене</h1>
       </section>
-      <section id="sec:exam1:laplace">
-        <details data-ticket="sec:exam1:laplace">
-          <summary>1. Разложение Лапласа</summary>
-          <div>
-            <p id="rem:exam1:proof-laplace">Доказательство.</p>
-          </div>
-        </details>
-      </section>
       <section id="sec:lec02:gauss">
         <h2>Метод Гаусса</h2>
         <details>
@@ -43,29 +35,11 @@ describe("useScrollToHash", () => {
     expect(scroll).toHaveBeenCalled();
   });
 
-  it("opens a ticket section's own details when jumping to the section anchor", () => {
-    Element.prototype.scrollIntoView = vi.fn();
-    renderWithApp(<Probe />, { route: "/algebra/exam1#sec:exam1:laplace" });
-
-    const details = document.querySelector("details[data-ticket]");
-    const summary = details?.querySelector("summary");
-    expect((details as HTMLDetailsElement | null)?.open).toBe(true);
-    expect(summary).toHaveClass("flash");
-  });
-
-  it("opens an enclosing details when jumping to an anchor inside a folded ticket", () => {
-    Element.prototype.scrollIntoView = vi.fn();
-    renderWithApp(<Probe />, { route: "/algebra/exam1#rem:exam1:proof-laplace" });
-
-    const details = document.querySelector("details[data-ticket]");
-    const target = document.querySelector('[id="rem:exam1:proof-laplace"]');
-    expect((details as HTMLDetailsElement | null)?.open).toBe(true);
-    expect(target).toHaveClass("flash");
-  });
-
   it("does not open a folded proof when jumping to a regular lecture section heading", () => {
     Element.prototype.scrollIntoView = vi.fn();
-    renderWithApp(<Probe />, { route: "/algebra/02#sec:lec02:gauss" });
+    renderWithApp(<Probe />, {
+      route: { hash: "#sec:lec02:gauss", key: "sec:lec02:gauss", pathname: "/algebra/02" },
+    });
 
     const section = document.querySelector('[id="sec:lec02:gauss"]');
     const proof = section?.querySelector<HTMLDetailsElement>("details");
@@ -76,7 +50,9 @@ describe("useScrollToHash", () => {
 
   it("still opens a folded proof when jumping to an anchor inside it", () => {
     Element.prototype.scrollIntoView = vi.fn();
-    renderWithApp(<Probe />, { route: "/algebra/02#proof:lec02:step" });
+    renderWithApp(<Probe />, {
+      route: { hash: "#proof:lec02:step", key: "proof:lec02:step", pathname: "/algebra/02" },
+    });
 
     const proof = document
       .querySelector('[id="sec:lec02:gauss"]')

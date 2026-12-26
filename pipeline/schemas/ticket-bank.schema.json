@@ -6,9 +6,31 @@
   "additionalProperties": false,
   "required": ["ticket", "questions"],
   "properties": {
-    "about": {
-      "description": "Caption of the generator on the site.",
-      "$ref": "#/$defs/text"
+    "topics": {
+      "description": "Topic titles by slug (may hold $…$), in filter order. Without it, topics are sections {#sec:<exam>:<topic>} of the page.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/slug" },
+      "additionalProperties": { "$ref": "#/$defs/text" }
+    },
+    "topic_groups": {
+      "description": "Topics by the parts of the course: the filter shows these groups first. Every topic is in exactly one group.",
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title", "topics"],
+        "properties": {
+          "title": { "description": "Two or three words, plain text.", "$ref": "#/$defs/text" },
+          "topics": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "$ref": "#/$defs/slug" }
+          }
+        }
+      }
     },
     "ticket": {
       "type": "array",
@@ -30,6 +52,31 @@
         "else": { "$ref": "#/$defs/part" }
       }
     },
+    "lists": {
+      "description": "Official lists of theory questions by kind: their order and numbers on the site. Without it, a kind is one list in the order of questions.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/slug" },
+      "additionalProperties": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["title", "questions"],
+          "properties": {
+            "title": { "description": "For example `Модуль 1`.", "$ref": "#/$defs/text" },
+            "questions": {
+              "description": "Question ids: the place in the list is the official number. A question may be in two lists.",
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "$ref": "#/$defs/slug" }
+            }
+          }
+        }
+      }
+    },
     "questions": {
       "type": "array",
       "minItems": 1,
@@ -48,7 +95,19 @@
         "title": { "description": "How the item is named in the ticket.", "$ref": "#/$defs/text" },
         "count": { "type": "integer", "minimum": 1 },
         "points": { "description": "For example `2 балла`.", "type": "string" },
-        "proofs": { "description": "Answers of this kind need a proof.", "type": "boolean" }
+        "proofs": { "description": "Answers of this kind need a proof.", "type": "boolean" },
+        "joint": { "description": "The questions are items а), б)… of one task.", "type": "boolean" },
+        "solutions": { "description": "Every question of this kind needs its own solution.", "type": "boolean" }
+      },
+      "not": {
+        "description": "Next to a solution refs are links, so there are no blocks to take proofs from.",
+        "required": ["proofs", "solutions"],
+        "properties": { "proofs": { "const": true }, "solutions": { "const": true } }
+      },
+      "if": { "required": ["joint"], "properties": { "joint": { "const": true } } },
+      "then": {
+        "description": "Items are lettered а–з.",
+        "properties": { "count": { "maximum": 8 } }
       }
     },
     "question": {
@@ -58,21 +117,33 @@
       "properties": {
         "id": { "$ref": "#/$defs/slug" },
         "kind": { "description": "A kind declared in ticket.", "type": "string" },
-        "topic": { "description": "Section {#sec:<exam>:<topic>} of the page.", "type": "string" },
+        "topic": { "description": "Key of topics, or section {#sec:<exam>:<topic>} of the page.", "type": "string" },
         "text": { "$ref": "#/$defs/text" },
         "refs": {
-          "description": "Labels of blocks that answer the question.",
+          "description": "Labels of blocks that answer the question; next to solution, theory links under it.",
           "type": "array",
           "uniqueItems": true,
           "items": { "type": "string" }
         },
-        "answer": { "$ref": "#/$defs/text" }
+        "answer": { "description": "Theory: the whole short answer. Next to solution: the idea and the result, for a self-check.", "$ref": "#/$defs/text" },
+        "answer_from": {
+          "description": "`<exam>/<question id>`: take answer, solution and refs from another bank of the course that asks the same.",
+          "type": "string",
+          "pattern": "^[a-z0-9_]+/[a-z0-9][a-z0-9-]*$"
+        },
+        "solution": { "description": "Full walkthrough next to answer; without answer (theory) it is the answer itself: the statement with its proof.", "$ref": "#/$defs/text" }
       },
-      "if": { "not": { "required": ["answer"] } },
+      "if": { "not": { "anyOf": [{ "required": ["answer"] }, { "required": ["solution"] }, { "required": ["answer_from"] }] } },
       "then": {
-        "description": "Without answer, refs give the answer.",
+        "description": "Without a text of its own, refs give the answer.",
         "required": ["refs"],
         "properties": { "refs": { "minItems": 1 } }
+      },
+      "dependentSchemas": {
+        "answer_from": {
+          "description": "The other bank gives the whole answer.",
+          "properties": { "answer": false, "solution": false, "refs": false }
+        }
       }
     }
   }

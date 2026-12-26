@@ -12,7 +12,7 @@ import math
 import re
 from collections.abc import Mapping
 
-from .pud import dated_works
+from .pud import EXAM, dated_works
 
 SCOPE = "programs"  # the first segment of a page's path, `/programs/<id>/`
 NBSP = "\u00a0"
@@ -30,7 +30,6 @@ MONTHS = [
     "ноября",
     "декабря",
 ]
-EXAM = "Экзамен"
 ROUNDING = {
     "arithmetic": "Арифметическое",
     "floor": "Вниз, дробная часть отбрасывается",
@@ -87,8 +86,12 @@ def when_label(when: dict) -> str:
     raise ValueError(f"unknown time of a work: {when}")
 
 
+def semester_number(stage: dict) -> int:
+    return (stage["modules"][1] + 1) // 2
+
+
 def semester(stage: dict) -> str:
-    return f"{(stage['modules'][1] + 1) // 2} семестр"
+    return f"{semester_number(stage)} семестр"
 
 
 def _course_grade(page: dict) -> str:

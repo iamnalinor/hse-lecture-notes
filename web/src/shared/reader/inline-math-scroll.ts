@@ -1,7 +1,7 @@
 const watched = new Set<HTMLElement>();
-const shared: { observer?: ResizeObserver } = {};
+const shared: { observer?: ResizeObserver; waiting?: IntersectionObserver } = {};
 
-const updateTabStop = (element: HTMLElement): void => {
+const measure = (element: HTMLElement): void => {
   const width = element.getBoundingClientRect().width;
   const typeset = element.querySelector(".katex-html") ?? element.firstElementChild;
   // scrollWidth includes ink that protrudes past the formula's layout box, even for a single glyph.
@@ -11,6 +11,35 @@ const updateTabStop = (element: HTMLElement): void => {
     return;
   }
   element.setAttribute("tabindex", "0");
+};
+
+/**
+Offscreen chunks of a page skip their layout (`content-visibility`, prose.css). To measure a formula there, the
+browser would lay out its whole chunk, so such formulas wait here until they come to the screen.
+*/
+const waitForScreen = (element: HTMLElement): void => {
+  shared.waiting ??= new IntersectionObserver((entries, observer) => {
+    for (const { isIntersecting, target } of entries) {
+      if (!(isIntersecting && target instanceof HTMLElement)) {
+        continue;
+      }
+
+      observer.unobserve(target);
+      measure(target);
+    }
+  });
+  shared.waiting.observe(element);
+};
+
+const isLayoutSkipped = (element: HTMLElement): boolean =>
+  "checkVisibility" in element && !element.checkVisibility({ contentVisibilityAuto: true });
+
+const updateTabStop = (element: HTMLElement): void => {
+  if (isLayoutSkipped(element)) {
+    waitForScreen(element);
+  } else {
+    measure(element);
+  }
 };
 
 const start = (): ResizeObserver => {
@@ -47,6 +76,7 @@ export const watchInlineMathScroll = (element: HTMLElement): (() => void) => {
   return () => {
     watched.delete(element);
     observer.unobserve(element);
+    shared.waiting?.unobserve(element);
     element.removeAttribute("tabindex");
   };
 };

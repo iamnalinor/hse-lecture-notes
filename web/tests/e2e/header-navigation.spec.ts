@@ -273,7 +273,11 @@ test("only an overlong inline formula scrolls on a phone", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 760 });
   await openLecture(page);
   const formula = page.locator("#eq\\:inner .math-inline");
-  await formula.scrollIntoViewIfNeeded();
+  // In WebKit, Playwright does not scroll to an element inside a block whose layout is skipped, so scroll to the block.
+  await page.locator("#eq\\:inner").scrollIntoViewIfNeeded();
+  await expect(formula).toBeInViewport();
+  // Offscreen formulas are measured once they are near the screen, a frame after the scroll.
+  await expect(formula).toHaveAttribute("tabindex", "0");
   const scroll = await formula.evaluate((el) => {
     el.scrollTo({ left: el.scrollWidth, behavior: "instant" });
     return { formula: el.scrollLeft, page: document.documentElement.scrollLeft };

@@ -4,19 +4,17 @@ import type { PrepEntry } from "#web/domain/schemas.ts";
 
 import {
   cheatsheetDocs,
-  chronologicalPreps,
   isDated,
   isHighlighted,
+  isListed,
   isPrepId,
   isUpcoming,
-  pastPreps,
   PREP_IDS,
   prepDescription,
   prepGoal,
   prepName,
   prepTopicName,
   prepWhen,
-  undatedPreps,
   upcomingPreps,
 } from "#web/domain/preps.ts";
 
@@ -41,24 +39,32 @@ describe("test preparation pages", () => {
     expect(isPrepId(doc)).toBe(expected);
   });
 
+  it("keeps an archived page out of the lists even before its last day", () => {
+    const exam: PrepEntry = {
+      activeUntil: "2026-12-25",
+      cheatsheets: [],
+      date: "2026-12-25",
+      highlightFrom: "2026-12-11",
+      id: "exam1",
+      title: "",
+    };
+    const archived = { ...exam, archived: true };
+    expect(isListed(exam)).toBe(true);
+    expect(isListed(archived)).toBe(false);
+    expect(upcomingPreps([exam, archived], "2026-12-20")).toStrictEqual([exam]);
+  });
+
   it("names a test", () => {
     expect(prepName("kr2")).toBe("КР-2");
     expect(prepGoal("kr2")).toBe("Подготовка к КР-2");
     expect(prepDescription("kr2")).toBe("темы, методы и задачи к контрольной");
+    expect(prepDescription("kr3", true)).toContain("генератор вариантов");
   });
 
-  it("shows a week when the day of a test is unknown", () => {
-    expect(
-      prepWhen({
-        activeUntil: "2026-12-18",
-        cheatsheets: [],
-        date: "2026-12-14",
-        dateIsWindow: true,
-        highlightFrom: "2026-11-30",
-        id: "kr2",
-        title: "",
-      }),
-    ).toBe("14.12–18.12");
+  it("shows the time from the syllabus until the day is announced", () => {
+    const undated = { cheatsheets: [], id: "colloq1", title: "" };
+    expect(prepWhen({ ...undated, when: "модуль 3" })).toBe("модуль 3");
+    expect(prepWhen(undated)).toBeUndefined();
   });
 
   it("names a colloquium without «КР»", () => {
@@ -82,7 +88,7 @@ describe("test preparation pages", () => {
   it("names an exam and formats its session window", () => {
     expect(prepName("exam1")).toBe("Экзамен 1");
     expect(prepGoal("exam1")).toBe("Подготовка к экзамену 1");
-    expect(prepDescription("exam1")).toContain("экзамену");
+    expect(prepDescription("exam1")).toContain("варианты экзамена");
     expect(
       prepWhen({
         activeUntil: "2026-12-30",
@@ -134,7 +140,7 @@ describe("test preparation pages", () => {
     expect(upcomingPreps(preps, "2026-12-11").map((prep) => prep.id)).toStrictEqual(["colloq1"]);
   });
 
-  it("dates a colloquium by its window and a test by its day", () => {
+  it("dates an event by all of its days", () => {
     expect(
       prepWhen({
         activeUntil: "2026-12-30",
@@ -154,7 +160,7 @@ describe("test preparation pages", () => {
         id: "kr1",
         title: "",
       }),
-    ).toBe("22.10");
+    ).toBe("22.10–23.10");
     // a quiz announced for a week, without the day: the whole week
     expect(
       prepWhen({
@@ -230,8 +236,24 @@ describe("test preparation pages", () => {
       title: "",
     };
     expect(cheatsheetDocs(prep)).toStrictEqual([
-      { docId: "kr1-cheatsheet-1side", label: "Шпаргалка, 1 сторона" },
-      { docId: "kr1-cheatsheet-2side", label: "Шпаргалка, 2 стороны" },
+      { docId: "kr1-cheatsheet-1side", label: "Чит-лист, 1 сторона" },
+      { docId: "kr1-cheatsheet-2side", label: "Чит-лист, 2 стороны" },
+    ]);
+  });
+
+  it("names the layouts of a two-page cheatsheet", () => {
+    const prep = {
+      activeUntil: "2027-04-24",
+      cheatsheets: ["cards", "columns", "table"],
+      date: "2027-04-24",
+      highlightFrom: "2027-04-01",
+      id: "kr3",
+      title: "",
+    };
+    expect(cheatsheetDocs(prep)).toStrictEqual([
+      { docId: "kr3-cheatsheet-cards", label: "Карточки" },
+      { docId: "kr3-cheatsheet-columns", label: "Колонки" },
+      { docId: "kr3-cheatsheet-table", label: "Таблица" },
     ]);
   });
 
@@ -280,24 +302,6 @@ describe("test preparation pages", () => {
     expect(isUpcoming(undated, "2026-11-20")).toBe(false);
     expect(isHighlighted(undated, "2026-11-20")).toBe(false);
     expect(upcomingPreps(preps, "2026-10-01").map((prep) => prep.id)).toStrictEqual(["kr1"]);
-    expect(pastPreps(preps, "2026-11-20").map((prep) => prep.id)).toStrictEqual(["kr1"]);
-    expect(undatedPreps(preps).map((prep) => prep.id)).toStrictEqual(["kr2"]);
     expect(isDated(undated)).toBe(false);
-  });
-});
-
-const at = (id: string, date?: string): PrepEntry =>
-  date === undefined
-    ? { cheatsheets: [], id, title: id }
-    : { activeUntil: date, cheatsheets: [], date, highlightFrom: date, id, title: id };
-
-describe("chronologicalPreps", () => {
-  it("orders by day, the undated after the dated", () => {
-    const ids = chronologicalPreps([
-      at("kr3"),
-      at("kr2", "2026-12-10"),
-      at("kr1", "2026-10-24"),
-    ]).map((prep) => prep.id);
-    expect(ids).toStrictEqual(["kr1", "kr2", "kr3"]);
   });
 });

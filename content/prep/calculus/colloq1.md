@@ -1,9 +1,8 @@
 ---
 course: calculus
 title: "Подготовка к коллоквиуму 1: матанализ"
-date: 2026-11-09          # первый день коллоквиума (9–14 и 16–21 ноября, по группам)
-active_until: 2026-11-21  # последний день коллоквиума (16–21 ноября — вторая неделя)
-highlight_from: 2026-10-26  # выделять цветом за две недели до коллоквиума
+event: { semester: 1, work: Коллоквиум }
+archived: true
 ---
 
 # О коллоквиуме
@@ -1038,8 +1037,8 @@ $$\left(1 + \frac{4}{x - 1}\right)^{x} = \left(1 + \frac4t\right)^{t} \cdot \lef
 
 Еще задачи: [-@prob:lec08:definition], [-@prob:lec08:infinity], [-@prob:lec08:e-limits].
 
-# Генератор билетов {#sec:colloq1:generator}
+# Генератор вариантов {#sec:colloq1:generator}
 
 ```{=latex}
-Генератор случайных билетов в формате коллоквиума, с ответами,~--- на сайте: \url{https://hse.nalinor.dev/calculus/colloq1}.
+Генератор случайных вариантов в формате коллоквиума, с ответами,~--- на сайте: \url{https://hse.nalinor.dev/calculus/colloq1}.
 ```

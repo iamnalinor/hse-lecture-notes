@@ -45,6 +45,11 @@
   font-weight: 700;
 }
 
+/* Every theory answer has a term, and bold ones shout over the text. The generator asks the same questions: one weight in both. */
+[data-question] .prose-notes strong {
+  font-weight: 600;
+}
+
 .prose-notes a:not(.ref) {
   text-underline-offset: 3px;
 }

@@ -8,8 +8,9 @@ type Props = {
   readonly children: ReactNode;
   readonly closedLabel: string;
   readonly defaultOpen?: boolean;
-  /** Mount the content only once opened (it loads data: the ticket generator's answers). */
+  /** Mount the content only once opened (it loads data: the variant generator's answers). */
   readonly lazy?: boolean;
+  readonly onToggle?: (isOpen: boolean) => void;
   readonly openLabel: string;
 };
 
@@ -20,6 +21,7 @@ export const Reveal = ({
   closedLabel,
   defaultOpen = false,
   lazy = false,
+  onToggle,
   openLabel,
 }: Props) => {
   const [open, setOpen] = useState(defaultOpen);
@@ -32,7 +34,8 @@ export const Reveal = ({
         aria-label={accessibleName}
         className="group/reveal inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md border border-rule bg-card px-3.5 text-footnote font-semibold text-ink transition-colors duration-150 hover:bg-wash"
         onClick={() => {
-          setOpen((value) => !value);
+          setOpen(!open);
+          onToggle?.(!open);
         }}
         type="button"
       >

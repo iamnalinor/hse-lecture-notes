@@ -281,8 +281,10 @@ end
 
 local function ref_text(entry, suppress, same_lecture)
   local text
+  -- On the site a prep page links to lectures all the time: a link needs neither quotes nor the lecture.
+  local bare = S.kind == 'prep' and FORMAT_HTML and not same_lecture
   if entry.type == 'section' then
-    text = '«' .. entry.title .. '»'
+    text = bare and entry.title or '«' .. entry.title .. '»'
   elseif entry.type == 'equation' then
     text = '(' .. entry.number .. ')'
   elseif suppress then
@@ -290,7 +292,7 @@ local function ref_text(entry, suppress, same_lecture)
   else
     text = entry.name .. '\u{00A0}' .. entry.number
   end
-  if not same_lecture and entry.lecture then
+  if not same_lecture and entry.lecture and not bare then
     text = text .. ' (лекция\u{00A0}' .. int_str(entry.lecture) .. ')'
   end
   return text
@@ -736,11 +738,7 @@ local function set_template_meta(doc, config)
     -- Use a compact date range so it fits on one line in the footer.
     local when = date_ru(date)
     local last_day = meta_str(meta, 'active_until')
-    local windowed = meta_str(meta, 'date_is_window') == 'true'
-      or (S.week_id or ''):match('^colloq')
-      or (S.week_id or ''):match('^exam')
-      or (S.week_id or ''):match('^quiz_')
-    if windowed and last_day and date and last_day ~= date then
+    if last_day and date and last_day ~= date then
       local y1, m1, d1 = date:match('^(%d+)-(%d+)-(%d+)$')
       local y2, m2, d2 = last_day:match('^(%d+)-(%d+)-(%d+)$')
       if y1 and y2 then
@@ -839,7 +837,6 @@ function Pandoc(doc)
       kind = S.kind, lecture = tonumber(S.lecture), week_id = S.week_id,
       title = meta_str(meta, 'title'), date = meta_str(meta, 'date'),
       active_until = meta_str(meta, 'active_until'),
-      date_is_window = meta_str(meta, 'date_is_window') == 'true' or nil,
       highlight_from = meta_str(meta, 'highlight_from'),
       quiz_topic = meta_str(meta, 'quiz_topic'),
       quiz_number = tonumber(meta_str(meta, 'quiz_number')),

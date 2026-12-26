@@ -1,7 +1,8 @@
 ---
 course: calculus
 title: "Подготовка к КР-2: матанализ"
-date: 2026-12-10
+event: { semester: 1, work: КР-2 }
+archived: true
 ---
 
 # О контрольной

@@ -19,14 +19,21 @@ import { ProblemFooter } from "./problem-footer.tsx";
 import { Proof, Qed } from "./proof.tsx";
 import { RefLink } from "./references/link.tsx";
 import { TexMath } from "./tex-math.tsx";
-import { renderTicketSection } from "./ticket-list.tsx";
+
+/** Sections of the open tab, when a page is split into tabs: the rest stay mounted, but hidden. */
+export type SectionView = {
+  readonly hidden: ReadonlySet<string>;
+  /** Sections named by the tab itself: no visible heading, and a link to one opens the tab from its top. */
+  readonly untitled: ReadonlySet<string>;
+};
 
 export type TransformOptions = {
   /** Where `fig/<hash>.svg` of this document lives. */
   readonly assetBase: string;
   readonly sectionNumbers: ReadonlyMap<string, string>;
-  /** React content appended to a section, by its id (the ticket generator of a colloquium page). */
+  /** React content appended to a section, by its id (the variant generator or the question lists of a prep page). */
   readonly slots: ReadonlyMap<string, ReactNode>;
+  readonly view?: SectionView | undefined;
   /** The theory page is a flat list of headings, notes have parts and numbered sections. */
   readonly variant: "legal" | "notes" | "prep" | "theory";
 };
@@ -195,15 +202,16 @@ const table: Handler = (node, _options, replace) => (
 );
 
 const section: Handler = (node, options, replace) => {
-  const slot = options.slots.get(node.attribs["id"] ?? "");
-  const compactTickets =
-    options.variant === "prep" ? renderTicketSection(node, replace, slot) : undefined;
-  if (compactTickets !== undefined) {
-    return compactTickets;
-  }
-  const number = options.sectionNumbers.get(node.attribs["id"] ?? "");
+  const id = node.attribs["id"] ?? "";
+  const slot = options.slots.get(id);
+  const number = options.sectionNumbers.get(id);
   return (
-    <section className="scroll-mt-6" data-section-number={number} id={node.attribs["id"]}>
+    <section
+      className="scroll-mt-6"
+      data-section-number={number}
+      hidden={options.view?.hidden.has(id)}
+      id={options.view?.untitled.has(id) === true ? undefined : node.attribs["id"]}
+    >
       {children(node, replace)}
       {slot}
     </section>
@@ -217,7 +225,7 @@ const legalHeading: Handler = (node, _options, replace) =>
     <h3 className={TOPIC_HEADING}>{children(node, replace)}</h3>
   );
 
-const heading: Handler = (node, options, replace) => {
+const titledHeading: Handler = (node, options, replace) => {
   if (options.variant === "legal") {
     return legalHeading(node, options, replace);
   }
@@ -244,6 +252,15 @@ const heading: Handler = (node, options, replace) => {
     <h4 className={`mt-8 mb-2 font-bold ${options.variant === "notes" ? "" : "text-title3"}`}>
       {children(node, replace)}
     </h4>
+  );
+};
+
+const heading: Handler = (node, options, replace) => {
+  const parentId = node.parent instanceof Element ? node.parent.attribs["id"] : undefined;
+  return options.view?.untitled.has(parentId ?? "") === true ? (
+    <h2 className="sr-only">{children(node, replace)}</h2>
+  ) : (
+    titledHeading(node, options, replace)
   );
 };
 

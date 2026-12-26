@@ -1,7 +1,8 @@
 ---
 course: discrete
 title: "Подготовка к КР-1: дискретная математика"
-date: 2026-10-24
+event: { semester: 1, work: КР-1 }
+archived: true
 ---
 
 # О контрольной

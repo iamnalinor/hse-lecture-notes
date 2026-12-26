@@ -1,0 +1,242 @@
+% KR-3 cheat sheet, discrete mathematics: one PDF, exactly two A4 pages.
+% Page 1 is self-contained (theory + methods); page 2 holds details.
+\documentclass[10pt]{article}
+\usepackage{fix-cm}
+\usepackage[a4paper,margin=6mm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{fontspec}
+\setmainfont{cmunrm.otf}[BoldFont=cmunbx.otf,ItalicFont=cmunti.otf,BoldItalicFont=cmunbi.otf]
+\setsansfont{cmunss.otf}[BoldFont=cmunsx.otf,ItalicFont=cmunsi.otf,BoldItalicFont=cmunso.otf]
+\usepackage[russian]{babel}
+\usepackage{multicol}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{array}
+\usepackage{ragged2e}
+
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0pt}
+\setlength{\columnsep}{2.2mm}
+\setlength{\columnseprule}{0.25pt}
+\setlength{\multicolsep}{0pt}
+\raggedcolumns
+\sloppy
+\AtBeginDocument{\RaggedRight}
+\emergencystretch=2em
+\setlength{\abovedisplayskip}{1pt}\setlength{\belowdisplayskip}{1pt}
+\setlength{\abovedisplayshortskip}{0pt}\setlength{\belowdisplayshortskip}{1pt}
+\setlength{\tabcolsep}{1.6pt}
+\renewcommand{\arraystretch}{1.0}
+\setlength{\arraycolsep}{1.5pt}
+\thinmuskip=2mu \medmuskip=2.5mu plus 1mu minus 1mu \thickmuskip=3mu plus 1mu
+
+\newcommand{\sheetsize}{\fontsize{8.6}{9.5}\selectfont}
+\newcommand{\backsize}{\fontsize{9}{9.9}\selectfont}
+\newcommand{\tabsize}{\fontsize{7.8}{8.6}\selectfont}
+\DeclareMathSizes{8.6}{8.6}{6.3}{5}
+\DeclareMathSizes{9}{9}{6.5}{5.2}
+\DeclareMathSizes{7.8}{7.8}{5.7}{4.6}
+
+\setlist{nosep,leftmargin=*,labelsep=2pt,itemsep=0pt,parsep=0pt,topsep=0pt,partopsep=0pt}
+
+% Section bar: ticket number and topic.
+\newcommand{\sect}[2]{\par\addvspace{1.8pt}\noindent
+  {\setlength{\fboxsep}{1.1pt}\colorbox{black!14}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\sffamily\bfseries
+  #1\enspace\textperiodcentered\enspace #2}}}%
+  \par\nobreak\vspace{0.6pt}\nobreak}
+% Plain bar for page 2 blocks.
+\newcommand{\bsect}[1]{\par\addvspace{1.8pt}\noindent
+  {\setlength{\fboxsep}{1.1pt}\colorbox{black!14}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\sffamily\bfseries #1}}}%
+  \par\nobreak\vspace{0.6pt}\nobreak}
+\newcommand{\sub}[1]{\par\addvspace{0.6pt}\noindent\textbf{#1}\enspace}
+% Recognition line: "the problem looks like this" -> what to do.
+\newcommand{\rec}[1]{\par\addvspace{0.8pt}\noindent$\triangleright$\,\textsf{\textbf{#1}}\enspace}
+% One trap marker for the whole sheet.
+\newcommand{\trap}{{\setlength{\fboxsep}{0.4pt}\setlength{\fboxrule}{0.4pt}\fbox{\textbf{\,!\,}}}\ }
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\Q}{\mathbb{Q}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Pw}{\mathcal{P}}
+\newcommand{\Ra}{\Rightarrow}
+\newcommand{\bn}[1]{\mathbf{#1}}
+\newcommand{\id}{\mathrm{id}}
+\newcommand{\Sur}{\mathrm{Sur}}
+\newcommand{\topline}[1]{\noindent{\sffamily\bfseries Дискретная математика (ПИ ФКН ВШЭ) · КР-3 · #1}\par\vspace{1pt}}
+
+\begin{document}
+\sheetsize
+% ======================================================================
+\topline{стр.~1: теория и способы решения\hfill $\triangleright$ вид задачи $\to$ что делать\quad \trap ловушка}
+\begin{multicols}{4}
+
+\sect{0}{Как отвечать}
+$0\in\N$, $\N_+=\N\setminus\{0\}$; $\bn n=\{0,\dots,n-1\}$ (жирное — множество), $\bn 2^X$ — функции $X\to\{0,1\}$, $X^2=X\times X$.
+\rec{«Обязательно ли / всегда ли / следует ли?»} \textbf{Да} — доказательство для \emph{произвольных} объектов: возьми произвольный элемент левой части и дойди до правой (для $=$ — оба включения). \textbf{Нет} — \emph{один конкретный} контрпример: $\varnothing$, $\{0\}$, $\{0,1\}$, отношения из 1–2 пар на $\{0,1,2\}$, $\N$ и $2\N$. Обе части в контрпримере вычисли явно.
+
+\sect{№1}{Множества}
+\sub{Тождества} ($A,B,C\subseteq U$, $\bar A=U\setminus A$): $A\setminus B=A\cap\bar B$;
+$A\cap(B\cup C)=(A\cap B)\cup(A\cap C)$, $A\cup(B\cap C)=(A\cup B)\cap(A\cup C)$;
+$\overline{A\cup B}=\bar A\cap\bar B$, $\overline{A\cap B}=\bar A\cup\bar B$;
+$A\setminus(B\cup C)=(A\setminus B)\cap(A\setminus C)$, $A\setminus(B\cap C)=(A\setminus B)\cup(A\setminus C)$;
+$A\cup\bar A=U$, $A\cap\bar A=\varnothing$, $\bar{\bar A}=A$;
+$A\subseteq B\iff A\cap B=A\iff A\cup B=B$.\\
+\textbf{Разрезание:} $A=(A\cap C)\cup(A\setminus C)$, \ $A\setminus C=(A\cup C)\setminus C$.\\
+\trap $(A\cup B)\setminus B=A\setminus B\ne A$ в общем случае.
+\rec{«Из равенств с $C$ следует ли $A=B$?»} Таблица принадлежности: перебери строки $[x\in A],[x\in B],[x\in C]\in\{0,1\}$. Строка, где условия верны, а $[x\in A]\ne[x\in B]$, — контрпример (один элемент $x=1$). Строки нет — собери $A$ разрезанием через данные выражения. Знай: $A\cup C$ и $A\cap C$ вместе определяют $A$; по отдельности — нет.
+\rec{«Найди $X$: $P\setminus X=X\setminus Q$…»} Часть внутри $X$ равна части вне $X$ $\Ra$ обе пусты. $X=(X\cap\N)\cup(X\setminus\N)$, $X\setminus\N=(X\cup\N)\setminus\N$. Итог — два включения $+$ проверка подстановкой.
+\sub{Пары, булеан, основание.} $(a,b)=\{\{a\},\{a,b\}\}\ne\varnothing$; $(a,b)=(c,d)\iff a=c\wedge b=d$; $a,b\in X\Ra(a,b)\in\Pw(\Pw(X))$. Всегда $\varnothing\in\Pw(A)$, $A\in\Pw(A)$; $\Pw(\varnothing)=\{\varnothing\}$; $|\Pw(A)|=2^{|A|}$. \textbf{Аксиома основания:} нет цепочек $\dots\in x_2\in x_1\in x_0$ $\Ra$ $x\notin x$, нет циклов $x\in y\in x$, $x\in y\in z\in x$.
+\rec{«Существует ли $A$: $A\subseteq\Pw(A)$, $\Pw(A)\subseteq A$, $(a,b)\in b$…?»} Да — пробуй $\varnothing$, $\{\varnothing\}$, $\{\varnothing,\{\varnothing\}\}$. Нет — найди цикл по $\in$: $b\in\{a,b\}\in(a,b)\in b$; $\Pw(A)\subseteq A\Ra A\in A$; $\varnothing\in\Pw(A)$, но $\varnothing$ — не пара.
+
+\sect{№2}{Отношения и функции}
+\sub{Композиция справа налево:} $(a,c)\in Q\circ P\iff\exists b\,(aPb\wedge bQc)$ — \emph{сначала} $P$. $(Q\circ P)^{-1}=P^{-1}\circ Q^{-1}$; $(P\cup Q)^{-1}=P^{-1}\cup Q^{-1}$, то же для $\cap$; $(P^{-1})^{-1}=P$; $R\circ(Q\circ P)=(R\circ Q)\circ P$.
+$(P\cup Q)\circ R=(P\circ R)\cup(Q\circ R)$; для $\cap$ — только $\subseteq$ (с обеих сторон).
+\sub{Образ} $R[X]=\{b\mid\exists a\in X\ aRb\}$, прообраз $R^{-1}[Y]$. $R[X\cup Y]=R[X]\cup R[Y]$; $X\subseteq Y\Ra R[X]\subseteq R[Y]$; $R[X\cap Y]\subseteq R[X]\cap R[Y]$; $R[X]\setminus R[Y]\subseteq R[X\setminus Y]$ — всегда; при \textbf{инъективном} $R$ оба становятся $=$. $(R\circ Q)[X]=R[Q[X]]$. $R[R^{-1}[Y]]\subseteq Y$ при \textbf{функциональном} $R$; $X\subseteq R^{-1}[R[X]]$ при \textbf{тотальном} на $X$.
+\sub{Свойства.} Функционально: $xRy\wedge xRz\Ra y=z$; инъективно: $yRx\wedge zRx\Ra y=z$; тотально для $A$: $\forall x\in A\,\exists y\ xRy$; сюръективно для $B$: $\forall y\in B\,\exists x\ xRy$. $f\colon A\to B$ — функционально, тотально для $A$, $f\subseteq A\times B$. $R$ функц.\ $\iff R^{-1}$ инъект. Подмножество функц.\ (инъект.) функц.\ (инъект.) — значит, $P\cap Q$, $P\setminus Q$; $P\cup Q$ — нет. Композиция функц.\ функц., инъект.\ инъект.; \trap обратное неверно: $R\circ R$ функц.\ при $R=\{(0,1),(0,2)\}$.
+\rec{«Верно ли $\subseteq$ для образов/композиций?»} Возьми элемент слева, распиши $\exists$, дойди до правой части. Контрпримеры: две стрелки \emph{в} точку $\{(0,2),(1,2)\}$ (ломает инъективность), \emph{из} точки $\{(0,1),(0,2)\}$ (ломает функциональность).
+\rec{«Упрости $(\dots)^{-1}$»} Раскрой обращение по правилам, затем свойства композиции.
+\rec{«Найди ${<}\circ{>}$ на $\N$»} Сначала $>$, потом $<$: нужен $b$ с $b<a$ и $b<c$ $\Ra$ $\N_+\times\N_+$.
+\rec{«Биекция ли $f\colon\Z^2\to\Z^2$?»} Реши $f(x,y)=(u,v)$; если решение целое и единственно — биекция, $f^{-1}$ — это решение.
+
+\sect{№3–4}{Мощность}
+\sub{Эталоны.} Счетные ($\sim\N$): $\N,\Z,\Q,\N^k$ ($k\ge1$), $\N\times\bn 2$, любое бесконечное $A\subseteq\N$, конечные наборы из $\N$. Континуум ($\sim\R$): $\bn 2^\N\sim\Pw(\N)\sim\N^\N\sim\R^\N\sim\R^2\sim\R\setminus\Q\sim\bn k^\N$ ($k\ge2$). Выше: $\bn 2^\R\sim\Pw(\R)\sim\N^\R\sim\R^\R$. Цепочка $\N\lnsim\R\lnsim\bn 2^\R\lnsim\bn 2^{\bn 2^\R}$.
+\sub{Арифметика множеств.} $A\sim B\Ra A\times C\sim B\times C$, $A^C\sim B^C$, $C^A\sim C^B$; $A\times B\sim B\times A$; $(A\times B)^C\sim A^C\times B^C$; $(C^B)^A\sim C^{A\times B}$; $A^n\sim A^{\bn n}$; $\Pw(X)\sim\bn 2^X$.
+\textbf{Кантор:} $A\nsim\Pw(A)$. \textbf{КШБ:} $A\lesssim B$ и $B\lesssim A$ $\Ra A\sim B$. $A\subseteq B\Ra A\lesssim B$.
+\rec{«Верно ли $\sim$ для выражений со степенями?»} 1) Замени основания и показатели эталонами. 2) Сверни $(C^B)^A\to C^{A\times B}$. 3) Показатель: для $X\in\{\N,\R\}$ $\N\times X\sim X\times X\sim X$. 4) Основание: при $\bn2\lesssim C\lesssim\R$, $X\in\{\N,\R\}$: $C^X\sim\bn 2^X$ ($\bn 2^X\lesssim C^X\lesssim\R^X\sim\bn 2^{\N\times X}\sim\bn 2^X$). 5) При $\varnothing\ne E\lesssim D$, $D\times D\sim D$ зажми: $D\lesssim D\times E\lesssim D\times D\sim D$. Итог: обе части $\sim$ одному эталону — да; разным — нет (Кантор). \trap $\R^\Q\sim\R^\N\sim\R$, а не $\bn 2^\R$.
+\rec{«Счетно ли множество $G$ последовательностей/объектов?»} \textbf{Счетно}, если объект задается \emph{конечным} набором чисел из $\N$: код $p_0^{a_0+1}\cdots p_k^{a_k+1}$ (простые, ОТА) — инъекция в $\N$; плюс $\N\lesssim G$, КШБ. \textbf{Континуум} — докажи \emph{обе} оценки: снизу $\bn 2^\N\lesssim G$ (независимые биты), сверху $G\lesssim\N^\N$ (или $\R^\N$); КШБ $\Ra G\sim\R$, «несчетно».
+\rec{«Бесконечное $A$: верно ли $A\setminus B\sim A$, разбить, вложить…»} Факты: $A$ бесконечно $\iff\N\lesssim A$ $\iff$ есть счетное $C\subseteq A$. $A$ бесконечно, $B$ не более чем счетно $\Ra A\cup B\sim A$. Склейка: $A\cap C=B\cap D=\varnothing$, $A\sim_f B$, $C\sim_g D$ $\Ra A\cup C\sim_{f\cup g}B\cup D$. Прием: выдели счетное $C\subseteq A$, внутри $C$ — биекция с $\N$ (чет/нечет), вне $C$ — $\id$. \trap «Вычитание» не определено: $\N\setminus\N=\varnothing$, $\N\setminus2\N$ счетно.
+\rec{«Построй континуальную цепь, антицепь, разбиение»} Цепь в $\Pw(\Q)$: $\{q\in\Q\mid q<t\}$, $t\in\R$. Антицепь в $\Pw(\N)$: $\{2i+b_i\mid i\in\N\}$, $b\in\bn2^\N$. $\R$ на части $\sim\R$: прямые $\{t\}\times\R$ под биекцией $\R^2\to\R$.
+
+\sect{№5}{Комбинаторика}
+\sub{Выбрать $m$ раз из $n$:}\\[0.5pt]
+{\centering\tabsize\setlength{\tabcolsep}{1pt}\begin{tabular}{@{}l|c|c@{}}
+&без повт.&с повт.\\\hline
+с порядком&$A_n^m=\frac{n!}{(n-m)!}$&$n^m$\\
+без порядка&$C_n^m$&$C_{n+m-1}^m$
+\end{tabular}\par}
+$C_n^m=\frac{n!}{m!\,(n-m)!}$ при $m\le n$, $A_n^m=C_n^m=0$ при $m>n$; с повт.\ без порядка $n\ge1$; $C_n^k=C_n^{n-k}$; $C_{n+1}^{k+1}=C_n^{k+1}+C_n^k$; $0!=1$.
+$(a+b)^n=\sum_{k=0}^nC_n^ka^kb^{n-k}$; $\sum C_n^k=2^n$; $\sum kC_n^k=n2^{n-1}$.
+$|B^A|=|B|^{|A|}$, $|\Pw(A)|=2^{|A|}$, перестановок $n!$.
+\textbf{Шары и перегородки:} $x_1+\dots+x_k=n$ в $\N$ ($k\ge1$): $C_{n+k-1}^{k-1}$; при $x_i\ge c_i$: $y_i=x_i-c_i$ ($n<\sum c_i$: $0$); в $\N_+$: $C_{n-1}^{k-1}$ ($n\ge k$). Неубывающих последовательностей длины $m$ из $n$ значений: $C_{n+m-1}^m$. Слова с буквами кратностей $a_1,\dots,a_k$: $P(n;a_1,\dots,a_k)=\frac{n!}{a_1!\cdots a_k!}$. Отношений на $n$-множестве $2^{n^2}$, симметричных $2^{n(n+1)/2}$, рефл.\ и симм.\ $2^{n(n-1)/2}$.
+\rec{«Сколько…» — алгоритм} 1) Модель: что считаем (функции, инъекции, подмножества, мультимножества, слова). 2) Шаги независимы — произведение; число вариантов шага зависит от прошлых — сумма по случаям. 3) «Хотя бы один» — все минус ни одного. 4) «Число слагаемых не зависит от $n$» — сумма по $k$ особых элементов: $C_n^k$ мест $\times$ их набор $\times$ остальные $(\cdot)^{n-k}$. 5) Проверь при малом $n$ перебором.
+\rec{«Докажи, что найдутся два…»} Дирихле: $m>n$ предметов в $n$ ящиков $\Ra$ в каком-то ящике $\ge2$. Ящики строй сам (пары с суммой $11$, остатки).
+\sub{Включения-исключения} ($A_I=\bigcap_{i\in I}A_i$). $|A\cup B\cup C|=|A|+|B|+|C|-|A\cap B|-|A\cap C|-|B\cap C|+|A\cap B\cap C|$; \ $|A_1\cup\dots\cup A_n|=\sum_{k=1}^n(-1)^{k-1}\sum_{|I|=k}|A_I|$.
+\textbf{Симметричный случай} $|A_I|=a_k$ при $|I|=k$: вне всех $A_i$ ровно $\sum_{k=0}^n(-1)^kC_n^ka_k$, $a_0=|X|$.
+$|\Sur(\bn m,\bn n)|=\sum_{s=0}^n(-1)^sC_n^s(n-s)^m$; беспорядки $D_n=n!\sum_{s=0}^n\frac{(-1)^s}{s!}$: $D_1..D_6=0,1,2,9,44,265$; ровно $r\le n$ неподвижных точек: $C_n^rD_{n-r}$.
+\rec{«…ни одного / каждая буква встречается / никакие не рядом»} 1) Назови плохие свойства $A_i$. 2) Найди $|A_I|$ при $|I|=k$ (кратных $d$ среди $1..N$: $\lfloor N/d\rfloor$; «$k$ пар рядом» — склей в блоки). 3) Подставь в формулу. \trap Не забудь тройные пересечения.
+
+\sect{№6}{Порядки, эквивалентности, графы}
+\sub{Порядок} (по умолчанию \textbf{строгий}): иррефлексивен и транзитивен ($\Ra$ асимметричен). Нестрогий: рефл., антисимм., транз.; $\le\;={<}\cup\id$. Делимость $a<b\iff a\mid b,\ a\ne b$.
+\textbf{Максимальный} в $B$: нет $y\in B$ с $x<y$ ($\max B$ — \emph{множество}); \textbf{наибольший}: $y\le x$ для всех $y\in B$ (единствен). В конечном ч.у.м.\ единственный максимальный — наибольший. Линейный: любые два сравнимы. Цепь — все попарно сравнимы, антицепь — никакие два различных; \textbf{длина = число элементов}.
+\textbf{Дилуорс:} в конечном ч.у.м.\ наим.\ число цепей в разбиении $=$ наиб.\ длина антицепи. \textbf{Мирский:} наим.\ число антицепей $=$ наиб.\ длина цепи.
+Изоморфизм $\alpha$: биекция, $x<y\iff\alpha(x)<\alpha(y)$; сохраняет число элементов, мин./макс., длины цепей и антицепей, линейность.
+\rec{Делители $n=p_1^{a_1}\cdots p_k^{a_k}$} Делителей $\prod(a_i+1)$; минимальные (без $1$) — простые $p_i$; максимальные (без $n$) — $n/p_i$; самая длинная цепь $a_1+\dots+a_k+1$. Антицепь — делители с одной суммой показателей; предъяви столько же цепей — по Дилуорсу это минимум. Делители бесквадратного $p_1\cdots p_k$ $\cong(\Pw(\bn k),\subsetneq)$.
+\sub{Эквивалентность:} рефл., симм., транз. Класс $[x]_E$; классы не пересекаются и покрывают $A$; эквивалентности $\leftrightarrow$ разбиения. \textbf{Ядро} $x\ker f\,y\iff f(x)=f(y)$ — всегда эквивалентность, классы $\leftrightarrow$ значения: $A/\ker f\sim f[A]$.
+Эквивалентностей на $n$-множестве $B_n$: $1,1,2,5,15,52,203$ ($n=0..6$), $B_{n+1}=\sum_{k=0}^nC_n^kB_k$; с 2 классами $2^{n-1}-1$ ($n\ge1$).
+\rec{«Эквивалентность ли? Опиши классы»} Запиши как ядро $f$ (остаток $x^2$ по модулю, множество значений, \dots) — свойства бесплатно, классы — прообразы значений. Иначе три свойства; нет — один контрпример. \trap $E\circ F$ не обязательно эквивалентность. \trap $|A|=k|A/E|$, если \emph{все} классы по $k$.
+\sub{Графы.} Граф $(V,E)$: $V$ конечно, непусто, без петель и кратных ребер. $\sum d(v)=2m$ $\Ra$ нечетных вершин четно; при $n\ge1$ $(n,m)$-граф есть $\iff m\le C_n^2$; $\overline G$: $C_n^2-m$ ребер, $\bar d(v)=n-1-d(v)$. Связный $\Ra m\ge n-1$; $k$ компонент $\Ra m\ge n-k$; связный с $m=n-1$ — дерево. Удаление ребра на цикле сохраняет связность. $G$ несвязен $\Ra\overline G$ связен.
+\rec{«Есть ли граф со степенями $(\dots)$?»} Сумма четна; $d\le n-1$; вершина степени $n-1$ смежна со всеми (при $n>1$ нет степени $0$, и у остальных степень $\ge$ числа таких вершин).
+\rec{«Сколько ребер удалить / мин.\ число компонент»} $m\ge n-k$ и достижимо: оставь остовные деревья.
+\rec{«Изоморфны ли?»} Да — предъяви биекцию вершин и проверь \emph{все} ребра. Нет — различающийся инвариант: $n$, $m$, степенная последовательность, компоненты, треугольники и циклы длины $k$, дополнение. \trap Одинаковые степени не гарантируют изоморфизма. Меченых $C_n$: $\frac{(n-1)!}2$ ($n\ge3$). Неизоморфных на 4 вершинах $11$. Самодополнительный $\Ra C_n^2$ четно.
+
+\end{multicols}
+% ======================================================================
+\newpage
+\backsize
+\topline{стр.~2: схемы доказательств, разобранные примеры, контрпримеры, ловушки}
+\begin{multicols}{4}
+
+\bsect{Схемы доказательств}
+\sub{Включение для любых множеств.} «Пусть $x\in$ левой части. Тогда … Значит, $x\in$ правой». Для $=$ — и обратно. Для отношений элемент — пара $(a,c)$.
+\sub{$R[X]\setminus R[Y]\subseteq R[X\setminus Y]$.} $b\in R[X]$: есть $a\in X$, $aRb$. Если $a\in Y$, то $b\in R[Y]$ — нельзя. Значит, $a\in X\setminus Y$.
+\sub{$(R^{-1}\circ(P^{-1}\cap Q^{-1}))^{-1}$} $=(P^{-1}\cap Q^{-1})^{-1}\circ R=(P\cap Q)\circ R$; при функц.\ $P$, $R$ функц.\ и $P\cap Q\subseteq P$, и композиция.
+\sub{Кантор $A\nsim\Pw(A)$.} Пусть $\varphi\colon A\to\Pw(A)$. $X=\{x\in A\mid x\notin\varphi(x)\}$. Если $X=\varphi(a)$, то $a\in X\iff a\notin X$. Значит, $\varphi$ не сюръекция.
+\sub{КШБ на практике.} Две инъекции вместо биекции: «$A\subseteq B$» или очевидная формула в одну сторону, вложение в эталон $\sim A$ — в другую.
+\sub{$\Q$ счетно.} $q=\frac mn$ несократимая, $n>0$: $q\mapsto(m,n)\in\Z\times\N_+\sim\N$; $\N\subseteq\Q$; КШБ. \trap Без «несократимая» правило не функция ($\frac12=\frac24$).
+\sub{Поглощение: $A$ бесконечно, $B$ не более чем счетно $\Ra A\cup B\sim A$.} Счетное $B'\subseteq A$; $C=B'\cup(B\setminus A)$ счетно, $f\colon C\to B'$ биекция; $g=f$ на $C$, $\id$ на $A\setminus B'$.
+\sub{$A$ бесконечно $\Ra$ есть счетное $B\subseteq A$, $A\setminus B\sim A$.} Счетное $C\subseteq A$, $C=B\cup D$, обе счетны (образы чет/нечет). $A\setminus B=(A\setminus C)\cup D\sim A$ — поглощение $B$.
+\sub{Разбить $\R$ на континуум частей $\sim\R$.} Биекция $\varphi\colon\R^2\to\R$; части $\varphi[\{x\}\times\R]$.
+\sub{Дилуорс в задаче.} Нижняя оценка: антицепь из $k$ элементов — любые две ее точки в разных цепях, значит, цепей $\ge k$. Верхняя: предъяви разбиение на $k$ цепей. Мирский так же: цепь длины $k$ — антицепей $\ge k$; разбиение на антицепи — по «уровням» (длина самой длинной цепи, кончающейся в $x$).
+\sub{Степени.} В каждой компоненте, как в графе, число нечетных вершин четно $\Ra$ если их в графе ровно две, они в одной компоненте.
+\sub{$m\ge n-k$.} Компонента из $n_i$ вершин связна, $\ge n_i-1$ ребер; сумма по $k$ компонентам.
+\sub{$G$ несвязен $\Ra\overline G$ связен.} $x,y$ из разных компонент $G$ — смежны в $\overline G$; из одной — путь $x\,z\,y$ через $z$ из другой.
+
+\bsect{Разобранные мини-примеры}
+\sub{$A\cup C=B\cup C$, $A\cap C=B\cap C\Ra A=B$.} $A=(A\cap C)\cup((A\cup C)\cap\bar C)=(B\cap C)\cup((B\cup C)\cap\bar C)=B$. Одного условия мало: $A=\varnothing$, $B=C=\{1\}$ (равны $\cup$); $A=C=\varnothing$, $B=\{1\}$ (равны $\cap$).
+\sub{$\R^{\N\times\R}\sim(\bn 5^\Q)^{\R^\Q}\times(\Z\times\Z)^\R$?} Слева $\R^\R$. Справа $\R^\Q\sim\R$, $(\bn5^\Q)^\R\sim\bn5^{\Q\times\R}\sim\bn5^\R\sim\bn2^\R$; $(\Z^2)^\R\sim\N^\R\sim\bn2^\R$; $\bn2^\R\times\bn2^\R\sim(\bn2\times\bn2)^\R\sim\bn2^\R$. Слева $\R^\R\sim\bn2^{\N\times\R}\sim\bn2^\R$. Да.
+\sub{Последовательности из $\bn 3$, соседи различны.} На четных местах $0$, на нечетных $1$ или $2$ — уже $\bn2^\N$; всё $\subseteq\bn3^\N\sim\R$. Континуум.
+\sub{Неубывающие последовательности в $\N$} — континуум: $b\in\bn2^\N\mapsto$ частичные суммы (восстанавливается разностями). \textbf{Почти постоянные} — счетны: задаются $a_0,\dots,a_N$.
+\sub{$x_1+x_2+x_3+x_4=16$, $x_1\ge3$, $x_4\ge2$:} $y$-сумма $11$, $C_{14}^3=364$.
+\sub{Длина $n$, цифры $0..9$, четные строго возрастают:} $k$ четных: $C_n^k$ мест, $C_5^k$ наборов (порядок задан), $5^{n-k}$ нечетных: $\sum_{k=0}^5C_n^kC_5^k5^{n-k}$. Если нечетные попарно различны: $C_5^k\to A_5^k$.
+\sub{МАТЕМАТИКА:} $10$ букв, А$\times3$, М$\times2$, Т$\times2$: $\frac{10!}{3!\,2!\,2!}=151200$.
+\sub{Инъекции $\bn4\to\bn7$ с $f(0)<f(1)$:} половина от $A_7^4=840$, т.е.\ $420$ (обмен $f(0)\leftrightarrow f(1)$).
+\sub{Слова длины 6 из $\{a,b,c,d\}$ со всеми буквами:} $4^6-4\cdot3^6+6\cdot2^6-4=1560$.
+\sub{$1..1000$, не делятся на $2,3,7$:} $1000-(500+333+142)+(166+71+47)-23=286$.
+\sub{4 пары на 8 стульев в ряд, супруги не рядом:} $k$ пар склеены: $C_4^k\,2^k(8-k)!$; $\sum(-1)^k\cdots=13824$.
+\sub{Строгих порядков на $\{1,2,3\}$ — 19:} пустой $1$; одна пара $6$; цепь $a<b<c$: $6$; «$\vee$» ($a<b$, $a<c$): $3$; «$\wedge$»: $3$.
+\sub{Делители $72=2^33^2$ по делимости:} цепь $1,2,4,8,24,72$ — 6 элементов $\Ra$ 6 антицепей (слои $a+b=0..5$). Антицепь $\{8,12,18\}$ $\Ra$ $\ge3$ цепей; три цепи: $\{1,2,4,8,24,72\}$, $\{3,6,12,36\}$, $\{9,18\}$. Ответ $3$ и $6$.
+\sub{$f\colon\bn3\to\bn3$, $f\approx g\iff f[\bn3]=g[\bn3]$:} классов — непустых подмножеств $\bn3$, $7$; класс $\{0,1\}$ — сюръекции на $\{0,1\}$: $2^3-2=6$.
+\sub{$x^2\equiv y^2\pmod5$:} ядро $x\mapsto x^2\bmod5$; классы $x\equiv0$; $\pm1$; $\pm2$.
+\sub{Графы на 4 вершинах} по числу ребер $m=0..6$: $1,1,2,3,2,1,1$ — всего $11$ (графы с $m$ и $6-m$ ребрами — дополнения).
+\sub{Графов на $\{1,..,5\}$, изоморфных $C_5$:} обход с вершины $1$, $4!$ порядков, каждый цикл дважды: $12$; общий случай $C_n$: $\frac{(n-1)!}{2}$.
+\sub{$C_6+$ ребро $03$ против $C_6+$ ребро $02$:} степени одинаковы, но во втором треугольник $0\,1\,2$ — не изоморфны.
+
+\bsect{Конструкции для «докажи»}
+\sub{Континуальная цепь в $(\Pw(\Q),\subsetneq)$:} $X_\alpha=\{q\in\Q\mid q<\alpha\}$, $\alpha\in\R$; при $\alpha<\beta$ между ними есть рациональное, так что $X_\alpha\subsetneq X_\beta$.
+\sub{Континуальная антицепь в $(\Pw(\N),\subsetneq)$:} $b\in\bn2^\N\mapsto A_b=\{2n+b_n\mid n\in\N\}$ — из каждой пары $\{2n,2n+1\}$ ровно одно число.
+\sub{Хорошие последовательности (сумма двух членов — не член):} все из $\{1,3\}$ — сумма нечетных четна; $\{1,3\}^\N\subseteq G\subseteq\N^\N$.
+\sub{Многочлены с целыми коэф.} счетны: $0\mapsto1$; при $a_d\ne0$: $a_0+\dots+a_dx^d\mapsto p_0^{h(a_0)+1}\cdots p_d^{h(a_d)+1}$, $h\colon\Z\to\N$ биекция.
+\sub{$f(n)\le n$ при всех $n$:} при $n\ge1$ $f(n)\in\{0,1\}$ свободно — уже $\bn2^\N$; континуум.
+\sub{$\N^\R\sim\Pw(\R)$:} $\bn2^\R\subseteq\N^\R\subseteq\R^\R\sim\bn2^{\N\times\R}\sim\bn2^\R$.
+\sub{$\R\setminus\Q\sim\R$:} $\R\setminus\Q$ бесконечно, $\R=(\R\setminus\Q)\cup\Q\sim\R\setminus\Q$ (поглощение).
+\sub{$ab$ — квадрат — эквивалентность на $\N_+$:} транзитивность из $ab\cdot bc=ac\cdot b^2$: все простые в $ac$ в четных степенях.
+\sub{$(4,4,3,2,1)$ не граф:} две вершины степени $4$ из $5$ смежны со всеми $\Ra$ все степени $\ge2$.
+\sub{Отношения на $n$-множестве:} симметричное задано набором $\{x,y\}$ (с $x=y$): $C_n^2+n=\frac{n(n+1)}2$ двоичных выборов.
+\sub{$\sum kC_n^k=n2^{n-1}$:} пары (подмножество, отмеченный элемент в нём): сначала элемент ($n$), потом остальное ($2^{n-1}$).
+\sub{$\mathrm{div}(30)\cong\Pw(\{a,b,c\})$:} делитель $\mapsto$ его простые; $\mathrm{div}(24)$ — нет: цепь $1,2,4,8,24$ из 5, в $\Pw(\bn3)$ — не длиннее 4.
+\sub{Самодополнительные:} $P_4$ ($\overline{P_4}\cong P_4$), $C_5$; на 6 вершинах нет: $C_6^2=15$ нечетно.
+\sub{Призма $\cong\overline{C_6}$:} в $\overline{C_6}$ треугольники $0\,2\,4$, $1\,3\,5$ и рёбра $03$, $14$, $25$.
+
+\bsect{Опора из первой половины курса}
+\sub{ОТА:} каждое $n\ge2$ — произведение простых, единственно с точностью до порядка $\Ra$ код $p_0^{a_0+1}\cdots p_k^{a_k+1}$ инъективен (сдвиг $+1$, чтобы нули не терялись).
+\sub{Деление с остатком:} $(n,i)\mapsto 2n+i$ — биекция $\N\times\bn2\to\N$; так же $\N\times\bn k\sim\N$ при $k\ge1$.
+\sub{Делимость в подсчетах:} делится на $a$ и на $b$ $\iff$ делится на $\operatorname{lcm}(a,b)$; для простых $p\ne q$ — на $pq$. $\varphi(m)=m\prod_{p\mid m}(1-\frac1p)$ — тот же подсчет включениями-исключениями.
+\sub{Сравнения:} $x\equiv y\pmod m\iff m\mid x-y$; квадраты по модулю $5$: $0,1,4,4,1$ для $x\equiv0,1,2,3,4$.
+\sub{Свойства отношений} ($R\subseteq A^2$): рефл.\ $\iff\id_A\subseteq R$; иррефл.\ $\iff\id_A\cap R=\varnothing$; симм.\ $\iff R=R^{-1}$; антисимм.\ $\iff R\cap R^{-1}\subseteq\id_A$; транз.\ $\iff R\circ R\subseteq R$. Пересечение транзитивных транзитивно.
+\sub{$\bigcup$} спускается на один уровень: элементы $\bigcup A$ — элементы элементов $A$.
+
+\bsect{Контрпримеры-заготовки}
+\begin{itemize}[label=–]
+\item $R=\{(0,1),(0,2)\}$: не функц.; $R\circ R=\varnothing$; $R[R^{-1}[\{1\}]]=\{1,2\}\not\subseteq\{1\}$.
+\item $R=\{(0,2),(1,2)\}$, $X=\{0\}$, $Y=\{1\}$: $R[X\setminus Y]=\{2\}$, $R[X]\setminus R[Y]=\varnothing$.
+\item $P=\{(0,1)\}$, $Q=\{(0,2)\}$: функц., $P\cup Q$ — нет.
+\item $P=\{(0,1)\}$, $Q=\{(1,2)\}$ транзитивны, $P\cup Q$ — нет.
+\item $E$: $\{0,1\},\{2\}$; $F$: $\{0\},\{1,2\}$: $(2,0)\in E\circ F$, $(0,2)\notin E\circ F$.
+\item $\{(0,0)\}$ на $\{0,1\}$ симм.\ и транз., но не рефл.
+\item $R=\{(1,2)\}$: $R\circ R^{-1}=\{(2,2)\}\ne\id_{\{1,2\}}$.
+\item $A=B=C=\N$, $D=2\N$: $A\sim B$, $C\sim D$, но $A\setminus C\nsim B\setminus D$.
+\item $C_6$ и два треугольника: все степени $2$, не изоморфны.
+\item $\N\cup\{a\}$, $a$ несравним: единственный максимальный $a$, но не наибольший.
+\end{itemize}
+
+\bsect{Ловушки}
+\trap $Q\circ P$ — сначала $P$; в алгебре у перестановок наоборот.\\
+\trap $R^{-1}$ — обращение стрелок, не дополнение: $\overline{<}={\ge}$, ${<}^{-1}={>}$.\\
+\trap $R[\{a\}]$ — образ элемента; $f^{-1}[Y]$ есть у любой $f$, $f^{-1}(y)$ — у инъекции при $y\in\mathrm{rng}\,f$.\\
+\trap $|A|$ — только для конечных; про бесконечные пиши $\sim$, $\lesssim$.\\
+\trap Несюръективная инъекция $A\to B$ не доказывает $A\lnsim B$ ($n\mapsto n+1$ на $\N$).\\
+\trap Счетное $=$ равномощное $\N$; конечное не счетное. «Несчетно» — доказать $\R\lesssim G$ или $\bn2^\N\lesssim G$.\\
+\trap Шары и перегородки — для \emph{одинаковых} шаров; $5$ разных книг на $3$ полки: $3^5$.\\
+\trap Позиция $+$ остальное «любое» пересчитывает: «хотя бы одна $7$» в коде из 4 цифр — $10^4-9^4=3439$, не $4\cdot10^3$.\\
+\trap $P(6;2,2,2)=90$ — нумерованные пары; ненумерованных $90/3!=15$.\\
+\trap Делить на размер класса только при равных классах: слов длины 2 из $a,b$ с точностью до перестановки $3$, не $2$.\\
+\trap Антисимметричное $\ne$ несимметричное; $\id_A$ и $\varnothing$ симметричны и антисимметричны.\\
+\trap Рефлексивность не следует из симм.\ $+$ транз.\ (элемент без пары).\\
+\trap Максимальных может быть много; наибольшего может не быть ($D$ без $1$ и $n$).\\
+\trap Разбиение на цепи жадно не строй: ч.у.м.\ «N» ($a<c$, $b<c$, $b<d$), взяв $\{b,c\}$, получишь 3 цепи вместо 2.\\
+\trap В графе путь длины $k$ — $k$ ребер; длина цепи в ч.у.м.\ — число элементов.\\
+\trap $C_n$ только при $n\ge3$; граф непуст.
+
+\end{multicols}
+\end{document}

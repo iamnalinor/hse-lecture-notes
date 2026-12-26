@@ -1,17 +1,17 @@
 import type { ReactNode } from "react";
 
-import { Link } from "react-router";
-
 import type { PdfDoc } from "#web/domain/preps.ts";
 
 import { useDocMeta, useFragment } from "#web/api/queries.ts";
 import { paths } from "#web/domain/paths.ts";
 import { readingMinutes } from "#web/domain/text.ts";
-import { BUTTON_SECONDARY } from "#web/shared/ui/button.ts";
 import { DocPage } from "#web/shared/ui/doc-page.tsx";
+import { PREP_COLUMN } from "#web/shared/ui/page-layout.ts";
 import { PdfLink } from "#web/shared/ui/pdf-link.tsx";
 import { DocToc } from "#web/shared/ui/toc/document.tsx";
 import { TocSheet } from "#web/shared/ui/toc/sheet.tsx";
+
+import type { SectionView } from "./transform.tsx";
 
 import { FragmentView } from "./fragment-view.tsx";
 import { useScrollToHash } from "./use-scroll-to-hash.ts";
@@ -23,56 +23,84 @@ type Props = {
   readonly docId: string;
   /** More PDFs next to the document's own (cheatsheets of a test). */
   readonly downloads?: readonly PdfDoc[];
-  /** Link next to the PDF button to a section of the page. */
-  readonly jump?: undefined | { readonly hash: string; readonly label: string };
+  /** The table of contents, on the side or in a sheet. */
+  readonly hasContents?: boolean;
+  /** Offer the document's own PDF. */
+  readonly hasPdf?: boolean;
   readonly pageName: string;
   /** Short title for the table of contents when it sits beside the breadcrumb. */
   readonly tocCaption?: string;
-  /** Content mounted at the end of a section, by its id: the ticket generator in `sec:colloq1:generator`. */
+  /** Content mounted at the end of a section, by its id: the variant generator in `sec:colloq1:generator`. */
   readonly slots?: ReadonlyMap<string, ReactNode>;
+  /** Switches the tabs, beside the title. */
+  readonly switcher?: ReactNode;
   readonly variant: "prep" | "theory";
+  /** What the open tab shows, on a page split into tabs. */
+  readonly view?: SectionView | undefined;
 };
 
 const NO_DOWNLOADS: readonly PdfDoc[] = [];
 
-/** A course-wide document (theory, test preparation): TOC on the side, the fragment, the PDF button. */
-export const CourseDocument = ({
+type FilesProps = Pick<Props, "course" | "docId"> & {
+  readonly downloads: readonly PdfDoc[];
+  readonly hasPdf: boolean;
+};
+
+/** Buttons that download the PDFs of a document. */
+export const Downloads = ({
   course,
-  courseName,
+  docs,
+}: Pick<Props, "course"> & { readonly docs: readonly PdfDoc[] }) =>
+  docs.map((doc) => (
+    <PdfLink course={course} docId={doc.docId} key={doc.docId} label={doc.label} variant="button" />
+  ));
+
+const Files = ({ course, docId, downloads, hasPdf }: FilesProps) => (
+  <>
+    <Downloads course={course} docs={downloads} />
+    {hasPdf && <PdfLink course={course} docId={docId} variant="button" />}
+  </>
+);
+
+/** The side column and the sheet of a phone, or neither. */
+const useContents = ({
+  course,
   docId,
-  downloads = NO_DOWNLOADS,
-  jump,
+  hasContents = true,
   pageName,
   slots,
   tocCaption = pageName,
-  variant,
 }: Props) => {
-  const meta = useDocMeta(course, docId);
+  const { toc } = useDocMeta(course, docId);
   const html = useFragment(course, docId);
+  if (!hasContents) {
+    return;
+  }
+  // The fragment does not hold what is mounted in the slots, so an estimate from it would be far too short.
+  const minutes = slots === undefined || slots.size === 0 ? readingMinutes(html) : undefined;
+  return {
+    aside: <DocToc caption={tocCaption} hasProgress minutes={minutes} toc={toc} />,
+    sheet: <TocSheet caption={tocCaption} hasProgress minutes={minutes} toc={toc} />,
+  };
+};
+
+/** A course-wide document (theory, test preparation): TOC on the side, the fragment, the PDF button. */
+export const CourseDocument = (props: Props) => {
+  const { course, courseName, docId, downloads = NO_DOWNLOADS, hasPdf = true, pageName } = props;
+  const html = useFragment(course, docId);
+  const contents = useContents(props);
   useScrollToHash();
 
   return (
     <DocPage
       actions={
-        <>
-          {jump !== undefined && (
-            <Link className={BUTTON_SECONDARY} to={{ hash: jump.hash }}>
-              {jump.label}
-            </Link>
-          )}
-          {downloads.map((doc) => (
-            <PdfLink
-              course={course}
-              docId={doc.docId}
-              key={doc.docId}
-              label={doc.label}
-              variant="button"
-            />
-          ))}
-          <PdfLink course={course} docId={docId} variant="button" />
-        </>
+        hasPdf || downloads.length > 0 ? (
+          <Files course={course} docId={docId} downloads={downloads} hasPdf={hasPdf} />
+        ) : undefined
       }
-      aside={<DocToc caption={tocCaption} minutes={readingMinutes(html)} toc={meta.toc} />}
+      aside={contents?.aside}
+      besideHeading={props.switcher}
+      className={contents === undefined ? PREP_COLUMN : undefined}
       pageName={pageName}
       parentName={courseName}
       parentTo={paths.course(course)}
@@ -82,10 +110,11 @@ export const CourseDocument = ({
         docId={docId}
         html={html}
         lecture={undefined}
-        slots={slots}
-        variant={variant}
+        slots={props.slots}
+        variant={props.variant}
+        view={props.view}
       />
-      <TocSheet caption={tocCaption} minutes={readingMinutes(html)} toc={meta.toc} />
+      {contents?.sheet}
     </DocPage>
   );
 };

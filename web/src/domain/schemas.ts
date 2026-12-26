@@ -21,11 +21,15 @@ export type LectureEntry = z.infer<typeof LectureEntrySchema>;
 A page that prepares for a test, a colloquium or a quiz (`content/prep/<course>/krN.md`, `colloqN.md`,
 `quiz_<slug>.md`): `id` is `kr1`, `colloq1`, `quiz_o_symbols`…, `quizNumber` and `topic` — the number and topic
 of a quiz (front matter `quiz_number`, `quiz_topic`, only quizzes have them), `date` is the test day (for a colloquium — the first day of its window),
-`activeUntil` — the last day the test is shown as upcoming (front matter `active_until`, the test day
-by default), `dateIsWindow` — show `date–activeUntil` as a range even for a test whose exact day is not set yet (front matter `date_is_window`), `highlightFrom` — the first day the prep is drawn in the accent colour, through `activeUntil`
-(front matter `highlight_from`, two weeks before `date` by default), `cheatsheets` — print variants of its cheatsheet PDF (`1side`, `2side`), empty when there is none,
-A prep without `date` (an event not announced yet) has none of the three days: see `undatedPreps`.
-`bank` — the page has a ticket bank (`bank.json`, see `TicketBankSchema`) and shows the ticket generator.
+`activeUntil` — its last day, the last one it is shown as upcoming, `highlightFrom` — the first day the prep is drawn in the accent colour, through `activeUntil`
+(front matter `highlight_from`, two weeks before `date` by default), `cheatsheets` — variants of its cheatsheet PDF (print variants `1side`, `2side`, layouts `columns`, `cards`, `table`), empty when there is none,
+The days come from the course syllabus (`content/pud/<course>.yaml`), a quiz has them in its front matter.
+A prep without `date` (the day is not announced yet) has none of the three days, but `when` — the time in
+the words of the syllabus («модуль 3»): it is listed on the course page, neutral, never on the home page.
+The build lists the preps of a course in the order of their events.
+`bank` — the page has a ticket bank (`bank.json`, see `TicketBankSchema`) and shows the variant generator.
+`archived` — no buttons lead to the page (front matter `archived`), it stays reachable by URL and search.
+`pdf: false` — the page has no PDF.
 */
 /** Default accent lead before the event day; the build uses the same (`HIGHLIGHT_DAYS` in `pipeline/notes_build/site_data.py`). */
 const HIGHLIGHT_DAYS = 14;
@@ -33,21 +37,22 @@ const HIGHLIGHT_DAYS = 14;
 const PrepEntrySchema = z
   .object({
     active_until: z.string().nullish(),
+    archived: z.boolean().optional(),
     bank: z.boolean().optional(),
     cheatsheets: z.array(z.string()).default([]),
     date: z.string().nullish(),
-    date_is_window: z.boolean().optional(),
     highlight_from: z.string().nullish(),
     id: z.string(),
+    pdf: z.boolean().optional(),
     quiz_number: z.number().nullish(),
     quiz_topic: z.string().nullish(),
     title: z.string(),
+    when: z.string().optional(),
   })
   .transform(
     ({
       active_until: activeUntil,
       date,
-      date_is_window: dateIsWindow,
       highlight_from: highlightFrom,
       quiz_number: quizNumber,
       quiz_topic: quizTopic,
@@ -55,11 +60,9 @@ const PrepEntrySchema = z
     }) => {
       const named = {
         ...rest,
-        ...(dateIsWindow === true && { dateIsWindow }),
         ...(!(quizNumber === null || quizNumber === undefined) && { quizNumber }),
         ...(!(quizTopic === null || quizTopic === undefined) && { topic: quizTopic }),
       };
-      // No `date`: the event is not announced yet, the page is there to study from in advance.
       return date === null || date === undefined
         ? named
         : {
@@ -236,12 +239,16 @@ const TicketQuestionSchema = z.object({
   id: z.string(),
   kind: z.string(),
   refs: z.array(TicketRefSchema),
+  /** Full walkthrough; `answer` is then the idea with the result, or empty in theory: this is the answer. `refs` are links. */
+  solution: z.string().default(""),
   text: z.string(),
   topic: z.string(),
 });
 
 const TicketPartSchema = z.object({
   count: z.number(),
+  /** The questions are items а), б)… of one numbered task. */
+  joint: z.boolean().default(false),
   kind: z.string(),
   points: z.string(),
   /** Answers of this kind show the proofs that follow the referenced statements. */
@@ -249,18 +256,33 @@ const TicketPartSchema = z.object({
   title: z.string(),
 });
 
+/** A part of an official list of theory questions: the place in it is the official number. */
+const QuestionListSchema = z.object({ questions: z.array(z.string()), title: z.string() });
+
 /** A ticket item with variants (`one_of` in the bank): the generator takes one of them at random. */
 const TicketChoiceSchema = z
   .object({ one_of: z.array(z.array(TicketPartSchema)).min(2) })
   .transform(({ one_of: oneOf }) => ({ oneOf }));
 
-export const TicketBankSchema = z.object({
-  /** Caption of the generator: what a generated set of questions holds. */
-  about: z.string().default(""),
-  questions: z.array(TicketQuestionSchema),
-  ticket: z.array(z.union([TicketPartSchema, TicketChoiceSchema])),
-  topics: z.record(z.string(), z.string()),
-});
+const TopicGroupSchema = z.object({ title: z.string(), topics: z.array(z.string()) });
+
+export const TicketBankSchema = z
+  .object({
+    /** Official lists of a theory kind; without them the kind is one list in the order of `questions`. */
+    lists: z.record(z.string(), z.array(QuestionListSchema)).default({}),
+    questions: z.array(TicketQuestionSchema),
+    ticket: z.array(z.union([TicketPartSchema, TicketChoiceSchema])),
+    /** Topics by the parts of the course; without them the filter is one flat list. */
+    topic_groups: z.array(TopicGroupSchema).default([]),
+    /** Topics are also sections of the page (`sec:<prep>:<topic>`), so a question can link to its own. */
+    topic_sections: z.boolean().default(true),
+    topics: z.record(z.string(), z.string()),
+  })
+  .transform(({ topic_groups: topicGroups, topic_sections: topicSections, ...rest }) => ({
+    ...rest,
+    topicGroups,
+    topicSections,
+  }));
 export type TicketBank = z.infer<typeof TicketBankSchema>;
 export type TicketQuestion = z.infer<typeof TicketQuestionSchema>;
 export type TicketRef = z.infer<typeof TicketRefSchema>;

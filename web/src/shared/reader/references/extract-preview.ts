@@ -1,6 +1,23 @@
 import { findById } from "#web/shared/ui/dom.ts";
 
 const MAX_BLOCKS = 3;
+const MAX_PARSED = 32;
+
+const parsed = new Map<string, Document>();
+
+/** A list of answers takes dozens of blocks from one lecture. The documents are shared: clone, never change them. */
+const parseFragment = (fragment: string): Document => {
+  const known = parsed.get(fragment);
+  if (known !== undefined) {
+    return known;
+  }
+  const document = new DOMParser().parseFromString(fragment, "text/html");
+  if (parsed.size >= MAX_PARSED) {
+    parsed.clear();
+  }
+  parsed.set(fragment, document);
+  return document;
+};
 
 /** A figure: the picture and its caption; the number is already in the card header. */
 const figurePreview = (figure: Element): string => {
@@ -15,7 +32,7 @@ const figurePreview = (figure: Element): string => {
 
 /** The statement of a block (or caption / formula) as HTML for a hover card. */
 export const extractPreview = (fragment: string, id: string): string | undefined => {
-  const element = findById(new DOMParser().parseFromString(fragment, "text/html"), id);
+  const element = findById(parseFragment(fragment), id);
   if (element === null) {
     return undefined;
   }
@@ -78,27 +95,11 @@ const attachedTo = (element: Element): readonly Element[] => {
   return parts;
 };
 
-/** One referenced block of a ticket answer, written as plain text: no card, no folding. */
-export type AnswerPart = {
-  /** The block's content: the statement (and its proof), a problem's answer and solution. */
-  readonly html: string;
-  readonly name: string;
-};
-
 const contentOf = (parts: readonly Element[]): string =>
   parts
     .flatMap((part) => [...part.children])
     .map((child) => withoutIds(child))
     .join("");
-
-const nameOf = (element: Element): string => {
-  const name = element.querySelector(":scope > .nb-head .nb-name")?.textContent;
-  if (name !== undefined) {
-    return name.replaceAll(/\s+/gu, " ").trim();
-  }
-  const { number } = (element as HTMLElement).dataset;
-  return number === undefined ? "В конспекте" : `Формула (${number})`;
-};
 
 const bodyOf = (element: Element): readonly Element[] => {
   const body = element.querySelector(":scope > .nb-body");
@@ -115,19 +116,18 @@ export const extractAnswerPart = (
   fragment: string,
   id: string,
   shouldAttachProof = false,
-): AnswerPart | undefined => {
-  const element = findById(new DOMParser().parseFromString(fragment, "text/html"), id);
+): string | undefined => {
+  const element = findById(parseFragment(fragment), id);
   if (element === null) {
     return undefined;
   }
-  const name = nameOf(element);
   if (!element.classList.contains("nb")) {
-    return { html: withoutIds(element), name };
+    return withoutIds(element);
   }
   const attached = attachedTo(element);
   if (element.classList.contains("nb-problem") && attached.length > 0) {
-    return { html: contentOf(attached), name };
+    return contentOf(attached);
   }
   const proof = shouldAttachProof ? proofOf(element) : [];
-  return { html: contentOf([...bodyOf(element), ...proof]), name };
+  return contentOf([...bodyOf(element), ...proof]);
 };

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { LabelIndex, SearchEntry } from "#web/domain/schemas.ts";
 
-import { prepareIndex, queryTerms, search, snippetOf } from "#web/domain/search.ts";
+import { hitPath, prepareIndex, queryTerms, search, snippetOf } from "#web/domain/search.ts";
 
 const entry = (anchor: string, heading: string, text: string): SearchEntry => ({
   anchor,
@@ -174,4 +174,20 @@ it("finds the legal document by either title and displays the canonical one", ()
     expect(hit?.doc).toBe("withdrawal");
     expect(hit?.snippet.map((part) => part.value).join("")).toBe(title);
   }
+});
+
+describe("hitPath", () => {
+  it("opens a prep page found as a whole without an anchor", () => {
+    const quiz = prepareIndex([
+      {
+        ...entry("", "Подготовка к квизу 5: подсчет пределов", "Математический анализ матан"),
+        course: "calculus",
+        doc: "quiz_limits",
+        excerpt: "",
+      },
+    ]);
+    const [hit] = search(quiz, {}, "квиз 5 матан");
+    expect(hit === undefined ? undefined : hitPath(hit)).toBe("/calculus/quiz_limits/");
+    expect(hit?.snippet).toStrictEqual([]);
+  });
 });

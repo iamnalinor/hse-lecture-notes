@@ -3,7 +3,12 @@ import html
 import json
 from pathlib import Path
 
-from search_index.site import legal_search_entries, search_entries, syllabus_search_entries
+from search_index.site import (
+    legal_search_entries,
+    prep_search_entry,
+    search_entries,
+    syllabus_search_entries,
+)
 
 from . import curriculum, photos, pud, pud_text
 from .common import (
@@ -58,24 +63,32 @@ def export_pud(paths: BuildPaths, pages: list[dict]) -> None:
         (out / f"{page['id']}.md").write_text(pud_text.markdown(page), encoding="utf-8")
 
 
+def _event_order(m: dict) -> tuple:
+    """Events in time: by day, then those without a day yet by their place in the year."""
+    if m.get("date"):
+        return (0, m["date"], m["week_id"])
+    return (1, *(m.get("event_order") or (0, 0)), m["week_id"])
+
+
 def prep_entries(src: Path, metas: list[dict]) -> dict[str, list[dict]]:
     preps: dict[str, list[dict]] = {}
-    for m in sorted(metas, key=lambda m: (m.get("date") or "", m["week_id"])):
-        if m.get("kind") == "prep":
-            preps.setdefault(m["course"], []).append(
-                {
-                    "id": m["week_id"],
-                    "title": m.get("title"),
-                    "date": m.get("date"),
-                    "active_until": m.get("active_until") or m.get("date"),
-                    "highlight_from": m.get("highlight_from") or highlight_default(m.get("date")),
-                    "cheatsheets": [c.variant for c in find_cheatsheets(src, m["course"], m["week_id"])],
-                    "bank": bool(m.get("bank")),
-                }
-                | ({"date_is_window": True} if m.get("date_is_window") else {})
-                | ({"quiz_topic": m["quiz_topic"]} if m.get("quiz_topic") else {})
-                | ({"quiz_number": int(m["quiz_number"])} if m.get("quiz_number") else {})
-            )
+    for m in sorted((m for m in metas if m.get("kind") == "prep"), key=_event_order):
+        preps.setdefault(m["course"], []).append(
+            {
+                "id": m["week_id"],
+                "title": m.get("title"),
+                "date": m.get("date"),
+                "active_until": m.get("active_until") or m.get("date"),
+                "highlight_from": m.get("highlight_from") or highlight_default(m.get("date")),
+                "cheatsheets": [c.variant for c in find_cheatsheets(src, m["course"], m["week_id"])],
+                "bank": bool(m.get("bank")),
+            }
+            | ({"archived": True} if m.get("archived") else {})
+            | ({"when": m["when"]} if m.get("when") and not m.get("date") else {})
+            | ({"pdf": False} if m.get("pdf") is False else {})
+            | ({"quiz_topic": m["quiz_topic"]} if m.get("quiz_topic") else {})
+            | ({"quiz_number": int(m["quiz_number"])} if m.get("quiz_number") else {})
+        )
     return preps
 
 
@@ -83,12 +96,15 @@ def search_index(
     site: Path, metas: list[dict], syllabi: list[dict], legal_catalog: dict | None = None
 ) -> list[dict]:
     entries = []
+    syllabus_of = {page["id"]: page for page in syllabi}
     for m in sorted(metas, key=lambda m: (m["course"], m["kind"], m["lecture"], m["week_id"])):
         # An extra note's page lives under `extra/<course>/`, which is also its course in a hit's path.
         extra = m["kind"] == EXTRA_SCOPE
         course = f"{EXTRA_SCOPE}/{m['course']}" if extra else m["course"]
         fragment = (site / course / m["week_id"] / "fragment.html").read_text(encoding="utf-8")
         found = search_entries(course, m["week_id"], m["lecture"], fragment)
+        if m["kind"] == "prep":
+            entries.append(prep_search_entry(m, syllabus_of.get(m["course"])))
         entries += [e | {"course_name": m["course_name"]} for e in found] if extra else found
     for page in syllabi:
         entries += syllabus_search_entries(page)

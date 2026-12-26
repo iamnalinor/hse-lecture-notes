@@ -10,6 +10,8 @@ different topics while the bank allows it; otherwise any unused question of the 
 type Random = () => number;
 
 export type TicketPart = {
+  /** The questions are items а), б)… of one numbered task. */
+  readonly joint: boolean;
   readonly kind: string;
   readonly points: string;
   /** Answers show the proofs of the referenced statements. */
@@ -27,9 +29,16 @@ const drawOne = (
   taken: readonly TicketQuestion[],
 ): readonly TicketQuestion[] => {
   const free = questions.filter((question) => question.kind === kind && !taken.includes(question));
-  const usedTopics = new Set(taken.map((question) => question.topic));
-  const fresh = free.filter((question) => !usedTopics.has(question.topic));
-  return fresh.length > 0 ? fresh : free;
+  const outside = (used: readonly TicketQuestion[]): readonly TicketQuestion[] => {
+    const topics = new Set(used.map((question) => question.topic));
+    return free.filter((question) => !topics.has(question.topic));
+  };
+  const fresh = outside(taken);
+  if (fresh.length > 0) {
+    return fresh;
+  }
+  const freshInKind = outside(taken.filter((question) => question.kind === kind));
+  return freshInKind.length > 0 ? freshInKind : free;
 };
 
 type Draw = {
@@ -43,7 +52,13 @@ const drawKind = (draw: Draw, kind: string, count: number): readonly TicketQuest
   if (count <= 0) {
     return [];
   }
-  const next = pick(drawOne(draw.bank.questions, kind, draw.taken), draw.random);
+  const candidates = drawOne(draw.bank.questions, kind, draw.taken);
+  // the topic first, so that a topic with many questions does not crowd out the others
+  const topic = pick([...new Set(candidates.map((question) => question.topic))], draw.random);
+  const next = pick(
+    candidates.filter((question) => question.topic === topic),
+    draw.random,
+  );
   return next === undefined
     ? []
     : [next, ...drawKind({ ...draw, taken: [...draw.taken, next] }, kind, count - 1)];
@@ -69,8 +84,8 @@ const drawParts = (draw: Draw, entries: TicketBank["ticket"]): readonly TicketPa
     // the chosen topics have nothing of this kind: the part is left out, not shown empty
     return tail;
   }
-  const { kind, points, proofs, title } = first;
-  return [{ kind, points, proofs, questions, title }, ...tail];
+  const { count: _, ...format } = first;
+  return [{ ...format, questions }, ...tail];
 };
 
 /**
@@ -88,12 +103,59 @@ export const drawTicket = (
   return drawParts({ bank: { ...bank, questions }, random, taken: [] }, bank.ticket);
 };
 
+const ticketFormat = (bank: TicketBank) =>
+  bank.ticket.flatMap((entry) => ("oneOf" in entry ? entry.oneOf.flat() : entry));
+
 const ticketKinds = (bank: TicketBank): ReadonlySet<string> =>
-  new Set(
-    bank.ticket
-      .flatMap((entry) => ("oneOf" in entry ? entry.oneOf.flat() : entry))
-      .map((part) => part.kind),
+  new Set(ticketFormat(bank).map((part) => part.kind));
+
+/**
+What «Заменить задачу» puts in place of a question: the next one of the same kind and topic in the order of
+the bank, from the start after the last, so repeated clicks go through all of them. Those on screen are skipped.
+*/
+export const nextSimilar = (
+  bank: TicketBank,
+  parts: readonly TicketPart[],
+  question: TicketQuestion,
+): TicketQuestion | undefined => {
+  const shown = new Set(parts.flatMap((part) => part.questions.map((entry) => entry.id)));
+  const start = bank.questions.findIndex((entry) => entry.id === question.id) + 1;
+  return [...bank.questions.slice(start), ...bank.questions.slice(0, start)].find(
+    (entry) =>
+      entry.kind === question.kind && entry.topic === question.topic && !shown.has(entry.id),
   );
+};
+
+/** The ticket with one question swapped for the next similar one; the same ticket when there is none. */
+export const swapQuestion = (
+  bank: TicketBank,
+  parts: readonly TicketPart[],
+  question: TicketQuestion,
+): readonly TicketPart[] => {
+  const next = nextSimilar(bank, parts, question);
+  return next === undefined
+    ? parts
+    : parts.map((part) => ({
+        ...part,
+        questions: part.questions.map((entry) => (entry.id === question.id ? next : entry)),
+      }));
+};
+
+const ITEM_LETTERS = "абвгдежз";
+
+/** Numbers through the whole ticket: a `joint` part takes one number with letters («1а», «1б»). */
+export const questionNumbers = (parts: readonly TicketPart[]): readonly (readonly string[])[] => {
+  const isJoint = (part: TicketPart): boolean => part.joint && part.questions.length > 1;
+  return parts.map((part, partIndex) => {
+    const first =
+      parts
+        .slice(0, partIndex)
+        .reduce((sum, entry) => sum + (isJoint(entry) ? 1 : entry.questions.length), 0) + 1;
+    return part.questions.map((_, index) =>
+      isJoint(part) ? `${String(first)}${ITEM_LETTERS.charAt(index)}` : String(first + index),
+    );
+  });
+};
 
 /**
 Topics a ticket can be drawn from: those with a question of a kind the ticket uses. Page order
@@ -110,6 +172,28 @@ export const bankTopics = (bank: TicketBank): readonly string[] => {
     ...[...used].filter((topic) => !listed.includes(topic)),
   ];
 };
+
+type OfficialList = {
+  readonly questions: readonly TicketQuestion[];
+  /** Empty when the kind has a single list. */
+  readonly title: string;
+};
+
+/** Theory questions of a kind as the teacher lists them: the place in a list is the official number. */
+export const officialLists = (bank: TicketBank, kind: string): readonly OfficialList[] => {
+  const questions = bank.questions.filter((question) => question.kind === kind);
+  const byId = new Map(questions.map((question) => [question.id, question]));
+  return (
+    bank.lists[kind]?.map((list) => ({
+      questions: list.questions.flatMap((id) => byId.get(id) ?? []),
+      title: list.title,
+    })) ?? [{ questions, title: "" }]
+  );
+};
+
+/** Whether the answers of this kind show the proofs of the referenced statements. */
+export const hasProofs = (bank: TicketBank, kind: string): boolean =>
+  ticketFormat(bank).some((part) => part.kind === kind && part.proofs);
 
 /** References to proof outlines on the prep page itself use `rem:<prep>:proof-…`. */
 const isOwnOutline = (ref: TicketRef, prepId: string): boolean =>

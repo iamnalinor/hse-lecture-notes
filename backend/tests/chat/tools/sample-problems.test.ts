@@ -1,9 +1,12 @@
 import { expect, test } from "bun:test";
 
+import type { Bank } from "../../../src/chat/tools/problem-bank";
+
+import policy from "../../../policy.json";
 import { AgentToolRunner } from "../../../src/chat/tools/runner";
 import {
-  type Bank,
   bankHtmlToTex,
+  BANKS,
   parseSampleArgs,
   runSampleProblems,
   sampleFromBank,
@@ -14,7 +17,6 @@ import { answering } from "../../support/async";
 import { SqliteD1Shim } from "../../support/d1";
 
 const bank: Bank = {
-  about: "Тренировочные варианты",
   ticket: [
     { kind: "limits", title: "Пределы", count: 1 },
     { kind: "rules", title: "Производные", count: 2 },
@@ -57,6 +59,79 @@ test("converts bank HTML to TeX text", () => {
 test("a variant takes the ticket's count of each kind", () => {
   const out = sampleFromBank(bank, args({ mode: "variant" }), () => 0);
   expect(problemsOf(out).map((p) => p.kind)).toEqual(["limits", "rules", "rules"]);
+});
+
+const question = (id: string, kind: string, topic: string) => ({ id, kind, topic, text: id });
+
+test("a variant takes different topics while the bank has them, and never a question twice", () => {
+  const mixed: Bank = {
+    ticket: [
+      { kind: "a", title: "А", count: 2 },
+      { kind: "b", title: "Б", count: 1 },
+      { kind: "a", title: "А", count: 2 },
+    ],
+    questions: [
+      ...["a1", "a2", "a3"].map((id) => question(id, "a", "big")),
+      question("a4", "a", "small"),
+      question("b1", "b", "big"),
+      question("b2", "b", "other"),
+    ],
+  };
+  for (const value of [0, 0.3, 0.6, 0.99]) {
+    const ids = problemsOf(sampleFromBank(mixed, args({ mode: "variant" }), () => value)).map(
+      (p) => p.id,
+    );
+    expect(ids.slice(0, 2)).toContain("a4");
+    expect(ids[2]).toBe("b2");
+    expect(new Set(ids).size).toBe(5);
+  }
+});
+
+const long = (id: string) => ({
+  id,
+  kind: "rules",
+  text: `<p>${id}</p>`,
+  answer: "<p>0</p>",
+  solution: `<p>${"Шаг. ".repeat(500)}</p>`,
+});
+
+test("keeps a whole variant within the output limit and gives walkthroughs by id", async () => {
+  const exam: Bank = {
+    ticket: [{ kind: "rules", title: "Производные", count: 8 }],
+    questions: Array.from({ length: 8 }, (_, index) => long(`q${String(index)}`)),
+  };
+  const fetcher = answering(() => Response.json(exam)) as unknown as typeof fetch;
+  const call = { course: "calculus", prep_id: "kr2" };
+  const variant = await runSampleProblems({ ...call, mode: "variant" }, fetcher);
+  expect(variant.output.length).toBeLessThan(policy.maxToolOutputChars);
+  expect((JSON.parse(variant.output) as Sample).problems).toHaveLength(8);
+  expect(variant.output).toContain('"has_solution":true');
+
+  const byId = await runSampleProblems(
+    { ...call, kind: "nope", ids: ["nope", "q2", "q2", "q5", "q6", "q7"] },
+    fetcher,
+  );
+  expect(byId.output.length).toBeLessThan(policy.maxToolOutputChars);
+  expect(
+    (JSON.parse(byId.output) as { problems: { id: string }[] }).problems.map((p) => p.id),
+  ).toEqual(["q2", "q5", "q6"]);
+  expect(byId.output).toContain("Шаг. Шаг.");
+  expect(JSON.parse(byId.output)).toMatchObject({
+    ids_left_out: [
+      { id: "nope", reason: "unknown" },
+      { id: "q7", reason: "limit" },
+    ],
+  });
+  expect(sampleFromBank(exam, args({ ids: ["nope"] }))).toHaveProperty("error");
+});
+
+test("lists exactly the banks of the repository", async () => {
+  const root = Bun.fileURLToPath(new URL("../../../../content/prep/", import.meta.url));
+  const files = await Array.fromAsync(new Bun.Glob("*/*-bank.yaml").scan({ cwd: root }));
+  const listed = Object.entries(BANKS).flatMap(([course, ids]) =>
+    ids.map((id) => `${course}/${id}-bank.yaml`),
+  );
+  expect(new Set(files)).toEqual(new Set(listed));
 });
 
 test("filters by kind and topic, skips given ids, caps count", () => {
@@ -103,6 +178,25 @@ test("a variant picks one alternative of a one_of ticket item", () => {
   expect(problemsOf(first).map((p) => p.kind)).toEqual(["limits"]);
   const second = sampleFromBank(withChoice, args({ mode: "variant" }), () => 0.9);
   expect(problemsOf(second).map((p) => p.kind)).toEqual(["rules", "rules"]);
+});
+
+test("numbers a variant as the site does and skips an alternative without questions", () => {
+  const exam: Bank = {
+    ticket: [
+      { kind: "rules", title: "Производные", count: 2, joint: true },
+      {
+        one_of: [
+          [{ kind: "empty", title: "Нет в банке", count: 1 }],
+          [{ kind: "limits", title: "Пределы", count: 2 }],
+        ],
+      },
+    ],
+    questions: bank.questions,
+  };
+  const out = sampleFromBank(exam, args({ mode: "variant" }), () => 0);
+  expect(problemsOf(out).map((p) => p.number)).toEqual(["1а", "1б", "2", "3"]);
+  const random = sampleFromBank(exam, args({}), () => 0);
+  expect(problemsOf(random).every((p) => p.number === undefined)).toBe(true);
 });
 
 test("reads the sampled source from the named lecture on home and in another course", async () => {

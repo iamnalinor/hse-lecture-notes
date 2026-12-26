@@ -96,7 +96,7 @@ export const fragmentQuery = (course: string, docId: string) =>
     queryKey: ["fragment", course, docId],
   });
 
-/** The ticket generator's bank of a preparation page; loaded when the generator is shown. */
+/** The variant generator's bank of a preparation page; loaded when the generator is shown. */
 export const ticketBankQuery = (course: string, prepId: string) =>
   queryOptions({
     ...STATIC,

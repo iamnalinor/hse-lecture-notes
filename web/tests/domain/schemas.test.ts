@@ -134,7 +134,20 @@ describe("build data schemas", () => {
       ticket: [{ one_of: [[part], [{ ...part, kind: "claim" }]] }],
       topics: {},
     });
-    expect(bank.ticket[0]).toStrictEqual({ oneOf: [[part], [{ ...part, kind: "claim" }]] });
+    const parsed = { ...part, joint: false };
+    expect(bank.ticket[0]).toStrictEqual({ oneOf: [[parsed], [{ ...parsed, kind: "claim" }]] });
+  });
+
+  it("reads a bank published before ready variants and walkthroughs", () => {
+    const bank = TicketBankSchema.parse({
+      questions: [{ answer: "", id: "q", kind: "k", refs: [], text: "", topic: "t" }],
+      ticket: [],
+      topics: { t: "T" },
+    });
+    expect(bank).toMatchObject({
+      questions: [{ solution: "" }],
+      topicSections: true,
+    });
   });
 
   it("reads the last active day of a test", () => {
@@ -150,9 +163,10 @@ describe("build data schemas", () => {
   it("reads a prep without a date: no active or accent days", () => {
     const catalog = CatalogSchema.parse({
       lectures: {},
-      preps: { discrete: [{ date: null, id: "kr2", title: "" }] },
+      preps: { discrete: [{ date: null, id: "kr2", title: "", when: "модуль 2" }] },
     });
     const prep = catalog.preps["discrete"]?.[0] ?? {};
+    expect(prep).toMatchObject({ when: "модуль 2" });
     expect("date" in prep || "activeUntil" in prep || "highlightFrom" in prep).toBe(false);
   });
 

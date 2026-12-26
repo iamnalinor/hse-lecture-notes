@@ -18,7 +18,10 @@ vi.mock("#web/shared/reader/course-document.tsx", () => ({
 
 it.each(["kr2", "exam1", "colloq1", "quiz_limits", "theory"])(
   "omits the small caption from %s",
-  (id) => {
+  async (id) => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json({ date_ru: "", kind: "prep", lecture: 0, title: "Подготовка", toc: [] }),
+    );
     renderWithApp(
       <Routes>
         <Route element={<TheoryPage />} path="/:course/theory" />
@@ -34,7 +37,7 @@ it.each(["kr2", "exam1", "colloq1", "quiz_limits", "theory"])(
         },
       },
     );
-    const title = screen.getByRole("heading");
+    const title = await screen.findByRole("heading");
     expect(title.parentElement?.textContent).toBe(title.textContent);
   },
 );

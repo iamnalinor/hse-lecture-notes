@@ -27,7 +27,7 @@
 
 - **Этап 6** (качество: разделить склеенные задачи, итоги, доказательства, разрезанные звонком) — отложен владельцем 22.11.2026, без команды не начинать. Потом этап 8 — итоговое ревью удобства.
 - **Р33, сомнительные случаи** (30.11.2026; явные случаи всех курсов уже разбиты на пункты, решение владельца — сомнительные отложить). Блоки, где несколько вопросов, но это может быть и один вопрос с шагами: решить по каждому, делить ли на (а), (б). Проверка — `uv run pipeline/lint.py` и `build.py --strict` по курсу.
-  - алгебра: `prob:` lec03:slau-free, reverse; lec06:cramer-param; lec07:dependence-param, rank-one, add-row; lec08:columns-param, kc-param; lec09:param-square; lec11:fourth-roots, roots-arg; lec12:multiplicity, integer-roots, known-root, x6, vieta-param; lec14:plane-two-vectors, general-to-param, coplanar-lines; lec15:fractions; `ex:` lec06:product-inverse, lec11:product, lec12:x4-plus-4, decompose, lec13:cross, lec14:three-points; prep exam1: 692, 543, 557, 629 (строки на 30.11), kr1: 170, 707, 809, th-minor;
+  - алгебра: `prob:` lec03:slau-free, reverse; lec06:cramer-param; lec07:dependence-param, rank-one, add-row; lec08:columns-param, kc-param; lec09:param-square; lec11:fourth-roots, roots-arg; lec12:multiplicity, integer-roots, known-root, x6, vieta-param; lec14:plane-two-vectors, general-to-param, coplanar-lines; lec15:fractions; `ex:` lec06:product-inverse, lec11:product, lec12:x4-plus-4, decompose, lec13:cross, lec14:three-points; prep kr1: 170, 707, 809, th-minor;
   - матан: lec14:parametric, lec10:piecewise, lec05:sup-sequence, lec07:x2-25, sqrt-def, lec08:composite-conditions, lec11:arc-identity, lec12:critical, lec17:recurrence, lec02:squares-bounded; prep colloq1 268, 867, kr2 132, 269, 280;
   - дискра: lec15:union-union, lec01:taut-simple, satisfiable, lec02:domain, lec06:divides, congruence, transfer, lec07:two-squares, primes-4k3, lec08:coprime, distributive, shift, gcd-product, lec09:totient, lec12:cubes63, lec17:four-finite, lec19:indicators, lec25:dense-connected; prep kr2:count, kr1:psi-q;
   - АиАЯ: lec05:countdown, lec04:init, increments, signed-unsigned, short-circuit-side; lec03 737, 572, lec04 997, 1111, lec05 319 (строки на 30.11).
@@ -49,6 +49,10 @@
 
 ## Подготовка к КР и экзаменам
 
-Схема — «список билетов и что знать к каждому» (`context/prompts/prep.md`). Даты не угадывать: есть в ПУД (`content/pud/<course>.yaml`, `context/courses/<course>.md`) — ставить, нет — не ставить. Новые страницы без даты — неактивные (на странице курса, без плитки на главной).
+Схема — страница вокруг генератора вариантов (`context/prompts/prep.md`; образец — `content/prep/algebra/exam1.md` и его банк). Даты не угадывать: дни на кнопках берутся из ПУДа (`content/pud/<course>.yaml`) по полю `event`; пока там модуль, страница есть на странице курса, без плитки на главной.
+
+- **Алгебра, коллоквиум 1** — собран по спискам 2025/26. Выйдут списки и дата 2026/27 — сверить состав, записать дату в `content/pud/algebra.yaml`, убрать из «О коллоквиуме» фразу о прошлогодних списках, дать ссылки в «Материалах».
+- **Дискра, КР-3** — собрана по вариантам 2024/25 и 2025/26 и по ПУД. То же, когда объявят состав и дату; лекции 16–25 пока прогнозные — после сверки с лекциями проверить ссылки банка.
+- **Алгебра, экзамен 1** — страница открыта на время пересдач. Когда пересдачи пройдут — `archived: true`.
 
 - **АиАЯ** — страницы по мере объявления КР и экзамена.

@@ -1,20 +1,23 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { TicketBank } from "#web/domain/schemas.ts";
 
+import { ticketBankQuery } from "#web/api/queries.ts";
 import { TicketGenerator } from "#web/features/prep/tickets/generator.tsx";
+import { QuestionList } from "#web/features/prep/tickets/question-list.tsx";
 
 import { renderWithApp } from "../../../support/render.tsx";
 
 const LECTURE = "04_sep23_determinant_properties";
 
 const BANK: TicketBank = {
-  about: "Набор для тренировки: теорема и формулировка.",
+  lists: {},
   questions: [
     {
       answer: "",
+      solution: "",
       id: "laplace",
       kind: "proof",
       refs: [
@@ -26,6 +29,7 @@ const BANK: TicketBank = {
     },
     {
       answer: "<p>Свой ответ: транспонирование.</p>",
+      solution: "",
       id: "transpose",
       kind: "definition",
       refs: [{ doc: LECTURE, id: "thm:lec04:laplace" }],
@@ -36,14 +40,78 @@ const BANK: TicketBank = {
   ticket: [
     {
       count: 1,
+      joint: false,
       kind: "proof",
       points: "2 балла",
       proofs: true,
       title: "Теорема с доказательством",
     },
-    { count: 1, kind: "definition", points: "0,5 балла", proofs: false, title: "Формулировка" },
+    {
+      count: 1,
+      joint: false,
+      kind: "definition",
+      points: "0,5 балла",
+      proofs: false,
+      title: "Формулировка",
+    },
   ],
   topics: { det: "Определитель", matrix: "Матрицы" },
+  topicGroups: [],
+  topicSections: true,
+};
+
+/** An exam bank: theory, problems with walkthroughs and topics that are not page sections. */
+const EXAM_BANK: TicketBank = {
+  lists: {},
+  questions: [
+    {
+      answer: "<p>Ответ про Виета.</p>",
+      id: "vieta",
+      kind: "definition",
+      refs: [{ doc: LECTURE, id: "thm:lec04:laplace" }],
+      solution: "",
+      text: "<p>Формулы Виета</p>",
+      topic: "poly",
+    },
+    {
+      answer: "<p>Ответ про моноид.</p>",
+      id: "monoid",
+      kind: "definition",
+      refs: [],
+      solution: "",
+      text: "<p>Моноид</p>",
+      topic: "maps",
+    },
+    {
+      answer: "<p>Идея: столбцы.</p>",
+      id: "slau-2025",
+      kind: "slau",
+      refs: [{ doc: LECTURE, id: "thm:lec04:laplace" }],
+      solution: "<p>Подробный разбор столбцов.</p>",
+      text: "<p>Система 2024/25</p>",
+      topic: "slau",
+    },
+    {
+      answer: "<p>Идея: строки.</p>",
+      id: "slau-2024",
+      kind: "slau",
+      refs: [],
+      solution: "<p>Подробный разбор строк.</p>",
+      text: "<p>Система 2023/24</p>",
+      topic: "slau",
+    },
+  ],
+  ticket: [
+    { count: 2, joint: true, kind: "definition", points: "", proofs: false, title: "Определения" },
+    { count: 1, joint: false, kind: "slau", points: "", proofs: false, title: "Система" },
+  ],
+  topics: { maps: "Отображения", poly: "Многочлены", slau: "СЛАУ" },
+  topicGroups: [],
+  topicSections: false,
+};
+
+const openTopics = async (name: string) => {
+  await userEvent.click(await screen.findByRole("button", { name }));
 };
 
 it("renders formulas in topic titles", async () => {
@@ -52,7 +120,7 @@ it("renders formulas in topic titles", async () => {
   renderWithApp(<TicketGenerator course="algebra" prepId="colloq1" />, {
     route: "/algebra/colloq1",
   });
-  expect(await screen.findByText("Темы: все 2")).toBeInTheDocument();
+  await openTopics("Темы: все 2");
   expect(
     screen.getByRole("button", { name: /Определитель/u }).querySelector(".katex"),
   ).not.toBeNull();
@@ -76,13 +144,18 @@ const FILES: Readonly<Record<string, string>> = {
   [`algebra/${LECTURE}/fragment.html`]: LECTURE_FRAGMENT,
   "algebra/colloq1/bank.json": JSON.stringify(BANK),
   "algebra/colloq1/fragment.html": PREP_FRAGMENT,
+  "algebra/exam1/bank.json": JSON.stringify({ ...EXAM_BANK, topic_sections: false }),
   "algebra/kr1/bank.json": JSON.stringify(BANK),
   "algebra/kr1/fragment.html": "",
 };
 
+/** Files of one test. */
+const FILES_OVERRIDE = new Map<string, string>();
+
 beforeEach(() => {
   vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
-    const body = FILES[(input as string).replace(/^.*\/data\//u, "")];
+    const name = (input as string).replace(/^.*\/data\//u, "");
+    const body = FILES_OVERRIDE.get(name) ?? FILES[name];
     return Promise.resolve(
       body === undefined ? new Response("", { status: 404 }) : new Response(body),
     );
@@ -90,7 +163,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  FILES_OVERRIDE.clear();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   localStorage.clear();
 });
 
@@ -99,24 +174,17 @@ const view = () =>
     route: "/algebra/colloq1",
   });
 
+const listTexts = () => screen.getAllByRole("listitem").map((item) => item.textContent);
+
 const newTicket = async () => {
-  const button = await screen.findByRole("button", { name: "Сгенерировать" });
-  await vi.waitFor(() => {
-    expect(button).toBeEnabled();
-  });
-  await userEvent.click(button);
+  await userEvent.click(await screen.findByRole("button", { name: "Сгенерировать" }));
 };
 
 describe("TicketGenerator", () => {
-  it("draws a ticket only on «Сгенерировать», in the format of the bank", async () => {
+  it("opens with a ticket in the format of the bank, after a placeholder", async () => {
     view();
-    expect(
-      await screen.findByText("Набор для тренировки: теорема и формулировка. В банке 2 вопроса."),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole("listitem")).toBeNull();
-
-    await newTicket();
-    const items = screen.getAllByRole("listitem");
+    expect(screen.getByRole("status", { name: "Загрузка вопросов" })).toBeInTheDocument();
+    const items = await screen.findAllByRole("listitem");
     expect(items).toHaveLength(2);
     expect(items[0]).toHaveTextContent(/^1\.Теорема/u);
     expect(items[1]).toHaveTextContent(/^2\.Что такое транспонирование/u);
@@ -125,29 +193,68 @@ describe("TicketGenerator", () => {
     expect(document.querySelector(".katex")).not.toBeNull();
   });
 
-  it("scrolls the new ticket into view and moves focus to its heading", async () => {
+  it("replaces the ticket in place: no scrolling, the focus stays on the button", async () => {
     const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
     view();
     await newTicket();
-    const heading = screen.getByRole("heading", { name: "Билет 1" });
-    expect(heading).toHaveFocus();
-    expect(scroll).toHaveBeenLastCalledWith({ behavior: "smooth", block: "start" });
-    await newTicket();
-    expect(screen.getByRole("heading", { name: "Билет 2" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Сгенерировать" })).toHaveFocus();
+    expect(scroll).not.toHaveBeenCalled();
   });
 
-  it("scrolls without animation under prefers-reduced-motion", async () => {
-    vi.stubGlobal("matchMedia", () => ({ matches: true }));
-    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
-    view();
+  it("shows the same ticket after a visit to another page", () => {
+    const [vieta] = EXAM_BANK.questions;
+    if (vieta === undefined) {
+      throw new Error("no question");
+    }
+    const bank: TicketBank = {
+      ...EXAM_BANK,
+      questions: Array.from({ length: 200 }, (_, index) => ({
+        ...vieta,
+        id: `q${String(index)}`,
+        text: `<p>Вопрос ${String(index)}</p>`,
+      })),
+    };
+    const visit = () =>
+      renderWithApp(<TicketGenerator course="algebra" prepId="exam1" />, {
+        data: [[ticketBankQuery("algebra", "exam1").queryKey, bank]],
+        route: "/algebra/exam1",
+      });
+    const { unmount } = visit();
+    const before = listTexts();
+    unmount();
+    visit();
+    expect(listTexts()).toStrictEqual(before);
+  });
+
+  it("keeps the opened answers for the way back and closes them in a new ticket", async () => {
+    const data = [[ticketBankQuery("algebra", "exam1").queryKey, EXAM_BANK]] as const;
+    const visit = () =>
+      renderWithApp(<TicketGenerator course="algebra" prepId="exam1" />, {
+        data,
+        route: "/algebra/exam1",
+      });
+    const first = visit();
+    await userEvent.click(screen.getByRole("button", { name: "Разбор вопроса 2" }));
+    first.unmount();
+    visit();
+    expect(screen.getByRole("button", { name: "Разбор вопроса 2" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Ответ на вопрос 2" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
     await newTicket();
-    expect(scroll).toHaveBeenLastCalledWith({ behavior: "instant", block: "start" });
-    vi.unstubAllGlobals();
+    expect(screen.getByRole("button", { name: "Разбор вопроса 2" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
   });
 
   it("draws only from the chosen topics, and «Сбросить все» leaves nothing to draw", async () => {
-    view();
-    expect(await screen.findByText("Темы: все 2")).toBeInTheDocument();
+    const first = view();
+    await openTopics("Темы: все 2");
     await userEvent.click(screen.getByRole("button", { name: "Определитель" }));
     expect(screen.getByRole("button", { name: "Определитель" })).toHaveAttribute(
       "aria-pressed",
@@ -162,11 +269,41 @@ describe("TicketGenerator", () => {
     expect(screen.getByRole("button", { name: "Сгенерировать" })).toHaveAccessibleDescription(
       "Выбери хотя бы одну тему.",
     );
+    first.unmount();
+    view();
+    await openTopics("Темы: 0 из 2");
+    expect(screen.queryByRole("listitem")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Определитель" }));
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+  });
+
+  it("turns a group of topics on and off, and shows a part of it", async () => {
+    serve({
+      topic_groups: [
+        { title: "Алгебра", topics: ["poly", "slau"] },
+        { title: "Отображения и операции", topics: ["maps"] },
+      ],
+    });
+    viewExam();
+    const group = await screen.findByRole("button", { name: "Алгебра" });
+    expect(group).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(group);
+    expect(group).toHaveAttribute("aria-pressed", "false");
+    await newTicket();
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    expect(await question(/Моноид/u)).toBeVisible();
+
+    await openTopics("По темам");
+    await userEvent.click(screen.getByRole("button", { name: "СЛАУ" }));
+    expect(screen.getByRole("button", { name: "Алгебра 1 из 2" })).toHaveAttribute(
+      "aria-pressed",
+      "mixed",
+    );
   });
 
   it("keeps the chosen topics after a reload", async () => {
     const first = view();
-    expect(await screen.findByText("Темы: все 2")).toBeInTheDocument();
+    await openTopics("Темы: все 2");
     await userEvent.click(screen.getByRole("button", { name: "Матрицы" }));
     first.unmount();
     view();
@@ -182,7 +319,7 @@ describe("TicketGenerator", () => {
     );
   });
 
-  it("writes the answer out as one text, with the sources as links under it", async () => {
+  it("writes the answer out as one text", async () => {
     view();
     await newTicket();
     const [proof] = screen.getAllByRole("listitem");
@@ -194,15 +331,10 @@ describe("TicketGenerator", () => {
     await userEvent.click(within(proof).getByRole("button", { name: "Ответ на вопрос 1" }));
     expect(await within(proof).findByText("Определитель равен сумме по строке.")).toBeVisible();
     expect(within(proof).getByText("Индукция по порядку.")).toBeVisible();
-    // no cards: the blocks' headers are not drawn, only named in the links
-    expect(within(proof).queryByText("Теорема 4.3")).toBeNull();
+    // no cards and no links to the sources
+    expect(within(proof).queryByText(/Теорема 4\.3/u)).toBeNull();
     expect(proof.querySelector(".nb")).toBeNull();
-    expect(
-      within(proof).getByRole("link", { name: "Теорема 4.3 (разложение Лапласа), лекция 4 →" }),
-    ).toHaveAttribute("href", `/algebra/${LECTURE}/#thm:lec04:laplace`);
-    expect(
-      within(proof).getByRole("link", { name: "Замечание 7 (ход доказательства) ↑" }),
-    ).toHaveAttribute("href", "/algebra/colloq1#rem:colloq1:proof-laplace");
+    expect(within(proof).queryByRole("link", { name: /Замечание 7/u })).toBeNull();
     expect(document.querySelector('[id="thm:lec04:laplace"]')).toBeNull();
     // the page outlines the proof, so the lecture's own proof is not shown a second time
     expect(within(proof).queryByText(/Индукция по n/u)).toBeNull();
@@ -231,13 +363,154 @@ describe("TicketGenerator", () => {
     for (const button of buttons) {
       expect(button).toHaveAttribute("aria-expanded", "false");
     }
-    expect(screen.getByText("Билет 2: 2 вопроса")).toBeInTheDocument();
+    expect(screen.getByText("Новый вариант: 2 вопроса")).toBeInTheDocument();
+  });
+});
+
+const viewExam = () =>
+  renderWithApp(<TicketGenerator course="algebra" prepId="exam1" />, { route: "/algebra/exam1" });
+
+const question = async (text: RegExp): Promise<HTMLElement> => {
+  const item = (await screen.findAllByRole("listitem")).find((entry) =>
+    text.test(entry.textContent),
+  );
+  if (item === undefined) {
+    throw new Error(`no question ${String(text)}`);
+  }
+  return item;
+};
+
+describe("TicketGenerator with problems and theory", () => {
+  it("shows the short result of a problem apart from the walkthrough", async () => {
+    viewExam();
+    await newTicket();
+    // two items of one task share its number
+    expect(await question(/Моноид/u)).toHaveTextContent(/^1[аб]/u);
+    const slau = await question(/Система/u);
+    expect(slau).toHaveTextContent(/^2/u);
+    await userEvent.click(within(slau).getByRole("button", { name: /^Ответ/u }));
+    expect(within(slau).getByText(/Идея:/u)).toBeVisible();
+    expect(within(slau).queryByText(/Подробный разбор/u)).toBeNull();
+    await userEvent.click(within(slau).getByRole("button", { name: /^Разбор/u }));
+    expect(within(slau).getByText(/Подробный разбор/u)).toBeVisible();
   });
 
-  it("on a test page draws variants, not tickets", async () => {
-    renderWithApp(<TicketGenerator course="algebra" prepId="kr1" />, { route: "/algebra/kr1" });
-    expect(screen.getByRole("region", { name: "Генератор вариантов" })).toBeInTheDocument();
+  it("gives theory one answer: its own text, then the statement from the lecture", async () => {
+    viewExam();
     await newTicket();
-    expect(screen.getByText("Вариант 1: 2 вопроса")).toBeInTheDocument();
+    const vieta = await question(/Формулы Виета/u);
+    expect(within(vieta).queryByRole("button", { name: /^Разбор/u })).toBeNull();
+    expect(screen.queryByRole("link", { name: /К разделу/u })).toBeNull();
+    await userEvent.click(within(vieta).getByRole("button", { name: /^Ответ/u }));
+    const statement = await within(vieta).findByText(/Определитель равен сумме/u);
+    const own = within(vieta).getByText("Ответ про Виета.");
+    expect(own.compareDocumentPosition(statement)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it("swaps one question for a similar one and leaves the rest open", async () => {
+    viewExam();
+    await newTicket();
+    const vieta = await question(/Формулы Виета/u);
+    await userEvent.click(within(vieta).getByRole("button", { name: /^Ответ/u }));
+    const slau = await question(/Система/u);
+    const isFirst = slau.textContent.includes("2024/25");
+    const swap = within(slau).getByRole("button", { name: /^Заменить задачу/u });
+    await userEvent.click(swap);
+    expect(swap).toHaveFocus();
+    expect(screen.getByText("Вопрос 2 заменен")).toBeInTheDocument();
+    expect(await question(isFirst ? /Система 2023/u : /Система 2024/u)).toBeInTheDocument();
+    expect(await screen.findByText("Ответ про Виета.")).toBeVisible();
+  });
+});
+
+const list = (kind = "definition") =>
+  renderWithApp(<QuestionList course="algebra" kind={kind} prepId="exam1" />, {
+    route: "/algebra/exam1",
+  });
+
+const serve = (bank: object): void => {
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    Response.json({ ...EXAM_BANK, topic_sections: false, ...bank }),
+  );
+};
+
+/** Rows wait for an observer that never reports them near the screen. */
+const keepRowsWaiting = (): void => {
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      disconnect = vi.fn<() => void>();
+      observe = vi.fn<() => void>();
+      unobserve = vi.fn<() => void>();
+    },
+  );
+};
+
+describe("QuestionList", () => {
+  it("has the words of the lecture blocks in a row that is not typeset yet", async () => {
+    keepRowsWaiting();
+    const [vieta] = EXAM_BANK.questions;
+    const questions = Array.from({ length: 4 }, (_, index) => ({
+      ...vieta,
+      answer: "",
+      id: `q${String(index)}`,
+    }));
+    FILES_OVERRIDE.set(
+      "algebra/exam1/bank.json",
+      JSON.stringify({ ...EXAM_BANK, questions, topic_sections: false }),
+    );
+    list();
+    const rows = await screen.findAllByRole("listitem");
+    expect(rows[3]).toHaveAttribute("aria-busy", "true");
+    await waitFor(() => {
+      expect(rows[3]).toHaveTextContent("Определитель равен сумме по строке.");
+    });
+  });
+
+  it("typesets every row where the browser cannot watch them", async () => {
+    vi.stubGlobal("IntersectionObserver", undefined);
+    const [vieta] = EXAM_BANK.questions;
+    const questions = Array.from({ length: 6 }, (_, index) => ({
+      ...vieta,
+      id: `q${String(index)}`,
+    }));
+    FILES_OVERRIDE.set(
+      "algebra/exam1/bank.json",
+      JSON.stringify({ ...EXAM_BANK, questions, topic_sections: false }),
+    );
+    list();
+    const rows = await screen.findAllByRole("listitem");
+    expect(rows.filter((row) => row.ariaBusy === "true")).toHaveLength(0);
+    expect(rows).toHaveLength(6);
+  });
+
+  it("reads as questions with open answers, without the problems of the bank", async () => {
+    list();
+    expect(await screen.findByText("Ответ про моноид.")).toBeVisible();
+    expect(await question(/Моноид/u)).toHaveTextContent(/^2\./u);
+    expect(screen.queryByText(/Система/u)).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("keeps the order and the numbers of the official lists", async () => {
+    const definition = [
+      { questions: ["monoid", "vieta"], title: "Модуль 1" },
+      { questions: ["vieta"], title: "Модуль 2" },
+    ];
+    serve({ lists: { definition } });
+    list();
+    expect(await screen.findByRole("heading", { name: "Модуль 2" })).toBeVisible();
+    expect(
+      screen.getAllByRole("listitem").map((item) => /^\d\.\D{5}/u.exec(item.textContent)?.[0]),
+    ).toStrictEqual(["1.Монои", "2.Форму", "1.Форму"]);
+  });
+
+  it("gives a statement with its proof as one answer, without links under it", async () => {
+    serve({
+      questions: [{ ...EXAM_BANK.questions[2], answer: "", solution: "<p>Доказательство.</p>" }],
+    });
+    list("slau");
+    expect(await screen.findByText("Доказательство.")).toBeVisible();
+    expect(screen.queryByRole("link")).toBeNull();
   });
 });

@@ -76,9 +76,18 @@ def fake_tex(monkeypatch: pytest.MonkeyPatch, toolchain: Toolchain) -> list[Path
     return calls
 
 
-def make_doc(src: Path, name: str = "14_dec09", kind: str = "notes") -> SimpleNamespace:
+def make_doc(
+    src: Path, name: str = "14_dec09", kind: str = "notes", *, has_pdf: bool = True
+) -> SimpleNamespace:
     return SimpleNamespace(
-        course="algebra", out_name=name, week_id=name, rel=f"{kind}/algebra/{name}.md", path=src, kind=kind
+        course="algebra",
+        out_name=name,
+        week_id=name,
+        rel=f"{kind}/algebra/{name}.md",
+        path=src,
+        kind=kind,
+        has_pdf=has_pdf,
+        meta={},
     )
 
 
@@ -221,6 +230,18 @@ def test_strict_fails_the_same_way_when_every_pdf_comes_from_the_cache(
     assert runs[0][0] == 1
     assert runs[1] == runs[0]
     assert sum("overfull" in line for line in runs[0][1]) == 3
+
+
+def test_a_document_without_a_pdf_is_not_built_and_loses_its_old_pdf(
+    tmp_path: Path, fake_tex: list[Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = BuildPaths.from_dirs(tmp_path)
+    run_main(monkeypatch, tmp_path, [make_doc(tmp_path, "exam1", kind="prep")])
+    assert [p.name for p in paths.pdf.glob("*/*.pdf")] == ["exam1.pdf"]
+
+    run_main(monkeypatch, tmp_path, [make_doc(tmp_path, "exam1", kind="prep", has_pdf=False)])
+    assert list(paths.pdf.glob("*/*.pdf")) == []
+    assert len(fake_tex) == 1
 
 
 def test_a_full_build_prunes_pdfs_of_removed_documents(

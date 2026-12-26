@@ -7,6 +7,7 @@ import type { Label } from "#web/domain/schemas.ts";
 
 import { fragmentQuery } from "#web/api/queries.ts";
 import { blockStyle } from "#web/domain/blocks.ts";
+import { TextSkeleton } from "#web/shared/ui/skeleton.tsx";
 
 import { useReaderContext } from "../reader-context.ts";
 import { TexText } from "../tex-text.tsx";
@@ -79,11 +80,7 @@ export const RefPreviewCard = ({ cardProps, onGo, refCallback, style, target }: 
         )}
       </div>
       <div className="prose-notes ref-preview max-h-72 overflow-hidden px-4 pt-1.5 pb-1 text-body/normal">
-        {html === undefined ? (
-          <p className="text-muted">Загрузка…</p>
-        ) : (
-          renderPreview(html, target.weekId)
-        )}
+        {html === undefined ? <TextSkeleton /> : renderPreview(html, target.weekId)}
       </div>
       <div className="flex justify-between border-t border-rule px-4 py-2 text-caption text-muted">
         <span>Лекция {target.lecture}</span>

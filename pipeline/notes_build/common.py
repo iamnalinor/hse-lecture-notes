@@ -115,6 +115,11 @@ class Doc:
         return self.week_id  # prep: week_id = kr1, colloq1…
 
     @property
+    def has_pdf(self) -> bool:
+        """A prep page built around the generator has no PDF: front matter `pdf: false`."""
+        return self.meta.get("pdf") is not False
+
+    @property
     def site_dir(self) -> Path:
         """Directory of the document's page data, relative to `site-data/`."""
         if self.kind == EXTRA_SCOPE:
@@ -287,7 +292,8 @@ def run_pandoc(doc: Doc, to: str, out: Path, extra: list[str]) -> None:
         raise BuildError(f"pandoc failed on {doc.rel} ({to})")
 
 
-CHEATSHEET_PAGES = {"1side": 1, "2side": 2}
+# The print variants, then the layouts of a two-page sheet whose first page is enough on its own.
+CHEATSHEET_PAGES = {"1side": 1, "2side": 2, "columns": 2, "cards": 2, "table": 2}
 
 
 @dataclass
@@ -295,7 +301,7 @@ class Cheatsheet:
     path: Path
     course: str
     prep: str  # kr1, kr2…
-    variant: str  # 1side | 2side
+    variant: str  # a key of CHEATSHEET_PAGES
     src: Path
 
     @property

@@ -99,6 +99,24 @@ describe("page keywords", () => {
   });
 });
 
+describe("PDF links of the pages", () => {
+  it("skip a preparation that has no PDF", () => {
+    const catalog = CatalogSchema.parse({
+      lectures: {},
+      preps: {
+        calculus: [
+          { id: "kr1", title: "Подготовка к КР-1" },
+          { id: "exam1", pdf: false, title: "Подготовка к экзамену 1" },
+        ],
+      },
+    });
+    const [, kr, exam] = coursePages(course, { catalog, contents: new Map(), dates });
+    expect(kr?.pdf).toBe("pdf/calculus_kr1.pdf");
+    expect(exam).toBeDefined();
+    expect(exam?.pdf).toBeUndefined();
+  });
+});
+
 describe("dates of the pages", () => {
   it("date the course page from its pages: created with the oldest, modified with the newest", () => {
     const catalog = CatalogSchema.parse({

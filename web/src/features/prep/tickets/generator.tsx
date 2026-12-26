@@ -1,89 +1,88 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import type { TicketBank } from "#web/domain/schemas.ts";
+import type { TicketQuestion as Question, TicketBank } from "#web/domain/schemas.ts";
 
 import { ticketBankQuery } from "#web/api/queries.ts";
 import { plural } from "#web/domain/text.ts";
-import { bankTopics, drawTicket, type TicketPart } from "#web/domain/tickets.ts";
+import {
+  bankTopics,
+  drawTicket,
+  nextSimilar,
+  questionNumbers,
+  swapQuestion,
+  type TicketPart,
+} from "#web/domain/tickets.ts";
 import { BUTTON_PRIMARY } from "#web/shared/ui/button.ts";
+import { GENERATOR_CARD, GeneratorSkeleton } from "#web/shared/ui/skeleton.tsx";
+import { useBrowserValue } from "#web/shared/ui/use-browser-value.ts";
 
+import { forgetSpoilers } from "./open-spoilers.ts";
 import { TicketQuestion } from "./question.tsx";
 import { TopicFilter } from "./topic-filter.tsx";
 import { useChosenTopics } from "./use-chosen-topics.ts";
+import { useReturnToQuestion } from "./use-return-to-question.ts";
 
 type Props = { readonly course: string; readonly prepId: string };
 
-/** A drawn ticket; `serial` remounts the questions, so every new ticket starts with answers closed. */
-type Drawn = { readonly parts: readonly TicketPart[]; readonly serial: number };
-
-/** A test (`krN`) has variants, a colloquium has tickets. */
-const isTest = (prepId: string): boolean => prepId.startsWith("kr");
-
-const announce = (drawn: Drawn, prepId: string): string => {
-  const count = drawn.parts.flatMap((part) => part.questions).length;
-  const noun = isTest(prepId) ? "Вариант" : "Билет";
-  return `${noun} ${String(drawn.serial)}: ${String(count)} ${plural(count, ["вопрос", "вопроса", "вопросов"])}`;
+/**
+The ticket on screen. `serial` numbers the drawn tickets and remounts the questions, so every new ticket
+starts with answers closed.
+*/
+type Shown = {
+  /** Read out for screen readers. */
+  readonly announcement: string;
+  readonly parts: readonly TicketPart[];
+  readonly serial: number;
 };
 
-/** The bank's own caption (`about`): what a generated set holds; then how many questions there are. */
-const describe = (bank: TicketBank | undefined): string => {
-  if (bank === undefined) {
-    return "Загрузка вопросов…";
-  }
-  const size = bank.questions.length;
-  const total = `В банке ${String(size)} ${plural(size, ["вопрос", "вопроса", "вопросов"])}.`;
-  return bank.about === "" ? total : `${bank.about} ${total}`;
-};
-
-/** Brings a freshly drawn ticket into view and moves focus to its heading (instant under `prefers-reduced-motion`). */
-const useRevealOnDraw = (serial: number) => {
-  const headingRef = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    const element = headingRef.current;
-    if (element === null) {
-      return;
-    }
-    const isReduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    element.focus({ preventScroll: true });
-    element.scrollIntoView({ behavior: isReduced ? "instant" : "smooth", block: "start" });
-  }, [serial]);
-  return headingRef;
+const announce = (parts: readonly TicketPart[]): string => {
+  const count = parts.flatMap((part) => part.questions).length;
+  return `Новый вариант: ${String(count)} ${plural(count, ["вопрос", "вопроса", "вопросов"])}`;
 };
 
 const Ticket = ({
   bank,
   course,
-  drawn,
+  onSwap,
   prepId,
-}: Props & { readonly bank: TicketBank; readonly drawn: Drawn }) => {
-  const headingRef = useRevealOnDraw(drawn.serial);
-  /** Questions are numbered through the whole ticket: the first of a part follows the previous parts. */
-  const first = (index: number): number =>
-    drawn.parts.slice(0, index).flatMap((part) => part.questions).length + 1;
+  shown,
+}: Props & {
+  readonly bank: TicketBank;
+  readonly onSwap: (question: Question, number: string) => void;
+  readonly shown: Shown;
+}) => {
+  const numbers = questionNumbers(shown.parts);
+  const ref = useRef<HTMLDivElement>(null);
+  useReturnToQuestion(`${course}/${prepId}/ticket`, ref);
   return (
-    <div className="mt-5">
-      <h3 className="m-0 mb-3 text-title3 font-bold outline-none" ref={headingRef} tabIndex={-1}>
-        {`${isTest(prepId) ? "Вариант" : "Билет"} ${String(drawn.serial)}`}
-      </h3>
-      {drawn.parts.map((part, index) => (
-        <section className="mt-4 first:mt-0" key={`${String(drawn.serial)}-${part.kind}`}>
-          <h4 className="flex flex-wrap items-baseline gap-x-2.5 border-b border-rule pb-1.5 text-subhead font-semibold">
+    <div className="mt-6" ref={ref}>
+      {shown.parts.map((part, index) => (
+        <section className="mt-4 first:mt-0" key={`${String(shown.serial)}-${String(index)}`}>
+          <h3 className="m-0 flex flex-wrap items-baseline gap-x-2.5 border-b border-rule pb-1.5 text-subhead font-semibold">
             <span>{part.title}</span>
             {part.points !== "" && (
               <span className="text-footnote font-normal text-muted">{part.points}</span>
             )}
-          </h4>
-          <ol className="m-0 list-none p-0">
+          </h3>
+          <ol className="m-0! list-none p-0!">
             {part.questions.map((question, offset) => (
               <TicketQuestion
                 course={course}
-                key={`${String(drawn.serial)}-${question.id}`}
-                number={first(index) + offset}
+                // The place in the ticket, not the question: a swap must keep the focus on its button.
+                key={`${String(shown.serial)}-${String(offset)}`}
+                number={numbers[index]?.[offset] ?? ""}
+                onSwap={
+                  nextSimilar(bank, shown.parts, question) === undefined
+                    ? undefined
+                    : () => {
+                        onSwap(question, numbers[index]?.[offset] ?? "");
+                      }
+                }
                 prepId={prepId}
                 proofs={part.proofs}
                 question={question}
-                topicTitle={bank.topics[question.topic]}
+                topicTitle={bank.topicSections ? bank.topics[question.topic] : undefined}
               />
             ))}
           </ol>
@@ -93,18 +92,18 @@ const Ticket = ({
   );
 };
 
-/** Disabled until the bank loads, and while no topic is chosen (the hint under it says why). */
+/** Disabled while no topic is chosen (the hint under it says why). */
 const GenerateButton = ({
   isEmpty,
   onDraw,
 }: {
   readonly isEmpty: boolean;
-  readonly onDraw: (() => void) | undefined;
+  readonly onDraw: () => void;
 }) => (
   <button
     aria-describedby={isEmpty ? "ticket-topics-empty" : undefined}
-    className={`${BUTTON_PRIMARY} min-h-11`}
-    disabled={onDraw === undefined || isEmpty}
+    className={`${BUTTON_PRIMARY} min-h-11 justify-center max-sm:w-full`}
+    disabled={isEmpty}
     onClick={onDraw}
     type="button"
   >
@@ -112,54 +111,95 @@ const GenerateButton = ({
   </button>
 );
 
-export const TicketGenerator = ({ course, prepId }: Props) => {
-  const { data: bank, isError } = useQuery(ticketBankQuery(course, prepId));
-  const [drawn, setDrawn] = useState<Drawn | undefined>(undefined);
-  const topics = useMemo(() => (bank === undefined ? [] : bankTopics(bank)), [bank]);
-  const [chosen, choose] = useChosenTopics(course, prepId, topics);
-  const isEmpty = chosen.size === 0;
+/** The last ticket of a bank, so that «Назад» from a lecture shows the one whose link was followed. */
+const lastShown = new WeakMap<TicketBank, Shown>();
 
+/** The page opens with a ticket; «Сгенерировать» replaces it in place, without moving the page. */
+const useTicket = (bank: TicketBank, topics: ReadonlySet<string>) => {
+  const [shown, setShown] = useState<Shown>(
+    () =>
+      lastShown.get(bank) ?? { announcement: "", parts: drawTicket(bank, { topics }), serial: 0 },
+  );
+  useEffect(() => {
+    lastShown.set(bank, shown);
+  }, [bank, shown]);
+  return {
+    draw: (from: ReadonlySet<string>): void => {
+      const parts = drawTicket(bank, { topics: from });
+      forgetSpoilers(shown.parts.flatMap((part) => part.questions));
+      setShown({ announcement: announce(parts), parts, serial: shown.serial + 1 });
+    },
+    shown,
+    /** Keeps `serial`: the other questions stay open as they are. */
+    swap: (question: Question, number: string): void => {
+      forgetSpoilers([question]);
+      setShown({
+        ...shown,
+        announcement: `Вопрос ${number} заменен`,
+        parts: swapQuestion(bank, shown.parts, question),
+      });
+    },
+  };
+};
+
+const LoadedGenerator = ({ bank, course, prepId }: Props & { readonly bank: TicketBank }) => {
+  const topics = useMemo(() => bankTopics(bank), [bank]);
+  const [chosen, choose] = useChosenTopics(course, prepId, topics);
+  const { draw, shown, swap } = useTicket(bank, chosen);
+  const isEmpty = chosen.size === 0;
   return (
-    <div
-      aria-label={isTest(prepId) ? "Генератор вариантов" : "Генератор билетов"}
-      className="mt-5 rounded-lg border border-rule bg-card px-4 py-5 sm:px-6"
-      id="ticket-generator"
-      role="region"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        <div className="min-w-0 flex-1 basis-64">
-          <p className="m-0 text-body text-muted">
-            {isError ? "Не удалось загрузить банк вопросов." : describe(bank)}
-          </p>
-        </div>
+    <div aria-label="Генератор вариантов" className={GENERATOR_CARD} role="region">
+      <TopicFilter
+        chosen={chosen}
+        groups={bank.topicGroups}
+        names={bank.topics}
+        onChange={(next) => {
+          choose(next);
+          // Nothing to keep on an empty screen: the first topic brings a ticket by itself.
+          if (shown.parts.length === 0 && next.size > 0) {
+            draw(next);
+          }
+        }}
+        topics={topics}
+      >
         <GenerateButton
           isEmpty={isEmpty}
-          onDraw={
-            bank === undefined
-              ? undefined
-              : () => {
-                  setDrawn((previous) => ({
-                    parts: drawTicket(bank, { topics: chosen }),
-                    serial: (previous?.serial ?? 0) + 1,
-                  }));
-                }
-          }
+          onDraw={() => {
+            draw(chosen);
+          }}
         />
-      </div>
-      {bank !== undefined && topics.length > 1 && (
-        <TopicFilter chosen={chosen} names={bank.topics} onChange={choose} topics={topics} />
-      )}
+      </TopicFilter>
       {isEmpty && (
         <p className="mt-2 mb-0 text-subhead text-muted" id="ticket-topics-empty">
           Выбери хотя бы одну тему.
         </p>
       )}
       <p aria-live="polite" className="sr-only">
-        {drawn === undefined ? "" : announce(drawn, prepId)}
+        {/* A new node each time: the same words twice in a row are read out twice. */}
+        <span
+          key={[
+            shown.serial,
+            ...shown.parts.flatMap((part) => part.questions.map(({ id }) => id)),
+          ].join(" ")}
+        >
+          {shown.announcement}
+        </span>
       </p>
-      {bank !== undefined && drawn !== undefined && (
-        <Ticket bank={bank} course={course} drawn={drawn} prepId={prepId} />
-      )}
+      <Ticket bank={bank} course={course} onSwap={swap} prepId={prepId} shown={shown} />
     </div>
+  );
+};
+
+export const TicketGenerator = ({ course, prepId }: Props) => {
+  const { data: bank, isError } = useQuery(ticketBankQuery(course, prepId));
+  // The prerendered page has the skeleton: a random ticket would not match it during hydration.
+  const isHydrated = useBrowserValue(() => true, false);
+  if (bank !== undefined && isHydrated) {
+    return <LoadedGenerator bank={bank} course={course} prepId={prepId} />;
+  }
+  return isError ? (
+    <p className={`${GENERATOR_CARD} text-body text-muted`}>Не удалось загрузить банк вопросов.</p>
+  ) : (
+    <GeneratorSkeleton />
   );
 };

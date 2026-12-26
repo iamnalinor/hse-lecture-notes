@@ -1,0 +1,1641 @@
+# yaml-language-server: $schema=../../../pipeline/schemas/ticket-bank.schema.json
+
+ticket:
+  - kind: definition
+    title: Определения и формулировки
+    points: до 2 баллов
+    count: 5
+  - kind: proof
+    title: Вопросы с доказательством
+    points: до 8 баллов
+    count: 2
+    solutions: true
+
+topics:
+  m1-matrices: Матрицы и метод Гаусса
+  m1-determinant: Подстановки и определитель
+  m1-inverse: Правило Крамера и обратная матрица
+  m1-rank: Миноры и ранг
+  m1-dependence: Линейная зависимость и теорема о базисном миноре
+  m1-rank-theorems: Теорема о ранге, окаймляющие миноры, критерии
+  m2-fsr: Совместность СЛАУ и ФСР
+  m2-general: Общее решение СЛАУ
+  m2-complex: 'Комплексные числа: формы, Муавр, корни'
+  m2-poly: Многочлены над $\mathbb{C}$ и $\R$
+  m2-vectors: Скалярное, векторное и смешанное произведения
+  m2-planes: ПДСК, плоскости и прямые
+  m2-maps: Отображения и бинарные операции
+  m3-groups: Группы и подгруппы
+  m3-homs: Гомоморфизмы, изоморфизмы, ядро
+  m3-cyclic: Порядок элемента и циклические группы
+  m3-lagrange: Смежные классы, теоремы Лагранжа и Кэли
+  m3-normal: Нормальные подгруппы и факторгруппы
+  m3-center: Автоморфизмы и центр
+
+topic_groups:
+  - title: Матрицы и ранг
+    topics: [m1-matrices, m1-determinant, m1-inverse, m1-rank, m1-dependence, m1-rank-theorems]
+  - title: СЛАУ
+    topics: [m2-fsr, m2-general]
+  - title: Комплексные числа и многочлены
+    topics: [m2-complex, m2-poly]
+  - title: Векторы и плоскости
+    topics: [m2-vectors, m2-planes]
+  - title: Группы и отображения
+    topics: [m2-maps, m3-groups, m3-homs, m3-cyclic, m3-lagrange, m3-normal, m3-center]
+
+# Official lists: question order and numbering follow the lecturer's lists.
+lists:
+  definition:
+    - title: Модуль 1
+      questions:
+        - m1-def-product
+        - m1-def-echelon
+        - m1-def-elementary
+        - m1-def-gauss
+        - m1-def-permutation
+        - m1-def-sign
+        - m1-def-det-formula
+        - m1-def-cofactor
+        - m1-def-laplace
+        - m1-def-fake
+        - m1-def-cramer
+        - m1-def-adjugate
+        - m1-def-inverse
+        - m1-def-inverse-formula
+        - m1-def-product-inverse
+        - m1-def-minor
+        - m1-def-basis-minor
+        - m1-def-rank
+        - m1-def-lin-comb
+        - m1-def-dependent-rows
+        - m1-def-independent-columns
+        - m1-def-dependence-criterion
+        - m1-def-basis-minor-theorem
+        - m1-def-rank-theorem
+        - m1-def-nondegenerate
+        - m1-def-kronecker-capelli
+    - title: Модуль 2
+      questions:
+        - m2-def-fsr
+        - m2-def-nonzero-criterion
+        - m2-def-general-homogeneous
+        - m2-def-general-nonhomogeneous
+        - m2-def-complex-forms
+        - m2-def-mod-arg
+        - m2-def-trig-mult
+        - m2-def-conjugate-division
+        - m2-def-moivre
+        - m2-def-roots
+        - m2-def-fta-bezout
+        - m2-def-euler
+        - m2-def-vieta3
+        - m2-def-irreducible
+        - m2-def-conjugate-root
+        - m2-def-factor-c
+        - m2-def-dot-any-basis
+        - m2-def-cross
+        - m2-def-cross-props
+        - m2-def-cross-coords
+        - m2-def-collinear
+        - m2-def-mixed
+        - m2-def-tetra
+        - m2-def-mixed-coords
+        - m2-def-coplanar
+        - m2-def-cartesian
+        - m2-def-surface
+        - m2-def-plane-equation
+        - m2-def-normal
+        - m2-def-intercepts
+        - m2-def-line-equations
+        - m2-def-lines-coplanar
+        - m2-def-injection
+        - m2-def-operation
+        - m2-def-semigroup-monoid
+        - m2-def-group
+    - title: Модуль 3. Теория групп
+      questions:
+        - m2-def-operation
+        - m2-def-semigroup-monoid
+        - m2-def-group
+        - m3-def-symmetric
+        - m3-def-gl-sl
+        - m3-def-abelian
+        - m3-def-subgroup
+        - m3-def-homomorphism
+        - m3-def-isomorphism
+        - m3-def-hom-props
+        - m3-def-element-order
+        - m3-def-cayley-table
+        - m3-def-cyclic
+        - m3-def-cyclic-count
+        - m3-def-kernel
+        - m3-def-direct-product
+        - m3-def-dihedral-alternating
+        - m3-def-order-generator
+        - m3-def-subgroups-z
+        - m3-def-left-coset
+        - m3-def-normal
+        - m3-def-index
+        - m3-def-lagrange
+        - m3-def-lagrange-corollaries
+        - m3-def-cayley-theorem
+        - m3-def-normal-conjugation
+        - m3-def-quotient
+        - m3-def-natural
+        - m3-def-normal-kernel
+        - m3-def-hom-theorem
+        - m3-def-automorphism
+        - m3-def-center
+        - m3-def-quotient-center
+  proof:
+    - title: Модуль 1
+      questions:
+        - m1-proof-transpose-product
+        - m1-proof-skew-zero
+        - m1-proof-axioms
+        - m1-proof-inverse-criterion
+        - m1-proof-det-product
+        - m1-proof-cramer
+        - m1-proof-dependence-criterion
+        - m1-proof-basis-minor
+        - m1-proof-rank-theorem
+        - m1-proof-bordering
+        - m1-proof-rank-transpose
+        - m1-proof-nondegenerate
+    - title: Модуль 2
+      questions:
+        - m2-proof-kronecker-capelli
+        - m2-proof-fsr-existence
+        - m2-proof-nonzero-solution
+        - m2-proof-general-homogeneous
+        - m2-proof-general-nonhomogeneous
+        - m2-proof-moivre
+        - m2-proof-roots
+        - m2-proof-dot-coords
+        - m2-proof-cross-coords
+        - m2-proof-volume
+        - m2-proof-plane-equation
+    - title: Модуль 3. Теория групп
+      questions:
+        - m3-proof-order-generator
+        - m3-proof-injectivity
+        - m3-proof-subgroups-z
+        - m3-proof-lagrange
+        - m3-proof-cayley
+        - m3-proof-normal-conjugation
+        - m3-proof-normal-kernel
+        - m3-proof-hom-theorem
+        - m3-proof-center-normal
+        - m3-proof-quotient-center
+questions:
+  # --- Module 1: matrices, determinants, rank ---
+  - id: m1-def-product
+    kind: definition
+    topic: m1-matrices
+    text: Дай определение умножения матриц. Коммутативна ли эта операция? Объясни.
+    answer: |-
+      Пусть $A \in M_{m \times n}(\R)$, $B \in M_{n \times k}(\R)$: число столбцов $A$ равно числу строк $B$. **Произведение** $AB$ — матрица $C \in M_{m \times k}(\R)$ с элементами
+
+      $$c_{ij} = \sum_{r=1}^{n} a_{ir} b_{rj}, \qquad i = \overline{1, m},\ j = \overline{1, k}.$$
+
+      Умножение не коммутативно. $BA$ определено только при $k = m$, и тогда $AB$ и $BA$ разного размера, если $m \ne n$. Даже для квадратных матриц одного порядка бывает $AB \ne BA$: при $A = \begin{pmatrix} 1 & 1 \\ 0 & 0 \end{pmatrix}$, $B = \begin{pmatrix} 0 & 0 \\ 1 & 1 \end{pmatrix}$ получается $AB = A$, а $BA = B$.
+
+  - id: m1-def-echelon
+    kind: definition
+    topic: m1-matrices
+    text: Дай определения ступенчатого вида матрицы и канонического (улучшенного ступенчатого) вида матрицы.
+    answer: |-
+      **Ведущий элемент** ненулевой строки — её первый слева ненулевой элемент.
+
+      Матрица имеет **ступенчатый вид**, если номера столбцов ведущих элементов ненулевых строк строго возрастают сверху вниз, а все нулевые строки стоят внизу.
+
+      Матрица имеет **канонический** (улучшенный ступенчатый) **вид**, если она ступенчатая, все ведущие элементы равны $1$ и в столбце каждого ведущего элемента остальные элементы равны $0$.
+
+  - id: m1-def-elementary
+    kind: definition
+    topic: m1-matrices
+    text: Перечисли элементарные преобразования строк матрицы.
+    answer: |-
+      **Элементарные преобразования строк** — операции трех типов:
+
+      1. перестановка двух строк;
+      2. умножение строки на число $\lambda \ne 0$;
+      3. прибавление к $i$-й строке $k$-й строки, умноженной на число $\lambda$, где $k \ne i$.
+
+  - id: m1-def-gauss
+    kind: definition
+    topic: m1-matrices
+    text: Сформулируй теорему о методе Гаусса (алгоритм приводить не нужно).
+    refs: [thm:lec02:gauss]
+
+  - id: m1-def-permutation
+    kind: definition
+    topic: m1-determinant
+    text: Дай определения перестановки и подстановки.
+    answer: |-
+      **Перестановка** чисел $1, \dots, n$ — их расположение в некотором порядке $(\alpha_1, \dots, \alpha_n)$, в котором каждое из чисел $1, \dots, n$ встречается ровно один раз.
+
+      **Подстановка** длины $n$ — взаимно однозначное отображение $\sigma$ множества $\{1, \dots, n\}$ в себя. Её записывают двумя строками, под каждым числом — его образ:
+
+      $$\sigma = \begin{pmatrix} 1 & 2 & \dots & n \\ \sigma(1) & \sigma(2) & \dots & \sigma(n) \end{pmatrix}.$$
+
+  - id: m1-def-sign
+    kind: definition
+    topic: m1-determinant
+    text: Дай определения знака и четности подстановки.
+    answer: |-
+      **Инверсия** в перестановке $(\alpha_1, \dots, \alpha_n)$ — пара номеров $i < j$ с $\alpha_i > \alpha_j$: большее число стоит левее меньшего.
+
+      **Знак** подстановки $\sigma$ — число $\sgn \sigma = (-1)^N$, где $N$ — число инверсий в нижней строке $(\sigma(1), \dots, \sigma(n))$ при верхней строке $1, \dots, n$. Подстановка **четная**, если $\sgn \sigma = 1$, и **нечетная**, если $\sgn \sigma = -1$.
+
+  - id: m1-def-det-formula
+    kind: definition
+    topic: m1-determinant
+    text: Выпиши общую формулу для вычисления определителя произвольного порядка с помощью подстановок.
+    answer: |-
+      **Определитель** квадратной матрицы $A \in M_n(\R)$ — число
+
+      $$\det A = \sum_{\sigma \in S_n} \sgn \sigma \cdot a_{1 \sigma(1)} a_{2 \sigma(2)} \cdots a_{n \sigma(n)},$$
+
+      где $S_n$ — множество всех $n!$ подстановок длины $n$, $\sgn \sigma$ — знак подстановки.
+
+  - id: m1-def-cofactor
+    kind: definition
+    topic: m1-determinant
+    text: Что такое алгебраическое дополнение?
+    answer: |-
+      Пусть $A \in M_n(\R)$, $n \ge 2$. **Алгебраическое дополнение** к элементу $a_{ij}$ — число
+
+      $$A_{ij} = (-1)^{i+j} M_{ij},$$
+
+      где $M_{ij}$ (дополняющий минор) — определитель матрицы порядка $n - 1$, полученной из $A$ вычеркиванием $i$-й строки и $j$-го столбца.
+
+  - id: m1-def-laplace
+    kind: definition
+    topic: m1-determinant
+    text: Выпиши формулы для разложения определителя по строке и по столбцу.
+    answer: |-
+      Пусть $A \in M_n(\R)$, $n \ge 2$, $A_{ij} = (-1)^{i+j} M_{ij}$ — алгебраическое дополнение к $a_{ij}$.
+
+      Разложение по $i$-й строке, при любом фиксированном $i$:
+
+      $$\det A = \sum_{j=1}^{n} a_{ij} A_{ij} = a_{i1} A_{i1} + \dots + a_{in} A_{in}.$$
+
+      Разложение по $j$-му столбцу, при любом фиксированном $j$:
+
+      $$\det A = \sum_{i=1}^{n} a_{ij} A_{ij} = a_{1j} A_{1j} + \dots + a_{nj} A_{nj}.$$
+
+  - id: m1-def-fake
+    kind: definition
+    topic: m1-determinant
+    text: Что такое фальшивое разложение?
+    answer: |-
+      **Фальшивое разложение**: сумма произведений элементов одной строки на алгебраические дополнения соответствующих элементов *другой* строки равна нулю; то же для столбцов. Для $A \in M_n(\R)$:
+
+      $$\sum_{j=1}^{n} a_{ij} A_{kj} = 0 \quad \text{при } i \ne k,$$
+
+      $$\sum_{i=1}^{n} a_{ij} A_{ik} = 0 \quad \text{при } j \ne k.$$
+
+  - id: m1-def-cramer
+    kind: definition
+    topic: m1-inverse
+    text: Выпиши формулы Крамера для квадратной матрицы произвольного порядка. Когда с их помощью можно найти решение СЛАУ?
+    answer: |-
+      Пусть $A \in M_n(\R)$ и $\det A \ne 0$. Тогда система $Ax = b$ имеет единственное решение, и оно находится по **формулам Крамера**:
+
+      $$x_i = \frac{\Delta_i}{\det A}, \qquad i = 1, \dots, n,$$
+
+      где $\Delta_i$ — определитель матрицы $A$, в которой $i$-й столбец заменен столбцом правых частей $b$.
+
+      Формулы применимы, только когда матрица системы квадратная и невырожденная ($\det A \ne 0$).
+
+  - id: m1-def-adjugate
+    kind: definition
+    topic: m1-inverse
+    text: Дай определение союзной матрицы.
+    answer: |-
+      **Союзная** (присоединенная) матрица к $A \in M_n(\R)$ — матрица $\tilde A$, транспонированная к матрице из алгебраических дополнений элементов $A$:
+
+      $$[\tilde A]_{ij} = A_{ji},$$
+
+      где $A_{ji} = (-1)^{i+j} M_{ji}$, $M_{ji}$ — определитель матрицы без $j$-й строки и $i$-го столбца.
+
+  - id: m1-def-inverse
+    kind: definition
+    topic: m1-inverse
+    text: Дай определение обратной матрицы. Сформулируй критерий её существования.
+    answer: |-
+      Пусть $A \in M_n(\R)$. Матрица $B$ — **обратная** к $A$, если $AB = BA = E$; обозначение $A^{-1}$.
+
+      Обратная к $A$ существует тогда и только тогда, когда $A$ невырожденная: $\det A \ne 0$.
+
+  - id: m1-def-inverse-formula
+    kind: definition
+    topic: m1-inverse
+    text: Выпиши формулу для нахождения обратной матрицы.
+    answer: |-
+      Если $A \in M_n(\R)$ и $\det A \ne 0$, то
+
+      $$A^{-1} = \frac{1}{\det A} \tilde A,$$
+
+      где $\tilde A$ — союзная матрица: $[\tilde A]_{ij} = A_{ji}$, $A_{ji}$ — алгебраическое дополнение к элементу $a_{ji}$.
+
+  - id: m1-def-product-inverse
+    kind: definition
+    topic: m1-inverse
+    text: Выпиши формулу для матрицы, обратной к произведению двух матриц.
+    answer: |-
+      Если $A, B \in M_n(\R)$ обратимы, то $AB$ обратима и
+
+      $$(AB)^{-1} = B^{-1} A^{-1}$$
+
+      — порядок множителей меняется.
+
+  - id: m1-def-minor
+    kind: definition
+    topic: m1-rank
+    text: Дай определение минора.
+    answer: >-
+      Пусть $A \in M_{m \times n}(\R)$, $1 \le k \le \min(m, n)$. Выберем $k$ строк с номерами $i_1 < \dots < i_k$ и $k$
+      столбцов с номерами $j_1 < \dots < j_k$. **Минор $k$-го порядка** $M^{j_1 \dots j_k}_{i_1 \dots i_k}$ — определитель
+      матрицы порядка $k$ из элементов на пересечении выбранных строк и столбцов (порядок сохраняется).
+
+  - id: m1-def-basis-minor
+    kind: definition
+    topic: m1-rank
+    text: Дай определение базисного минора. Какие строки называются базисными?
+    answer: |-
+      **Базисный минор** матрицы $A$ — любой её отличный от нуля минор порядка $\operatorname{Rg} A$ (ранг — наибольший порядок ненулевого минора).
+
+      **Базисные строки** (столбцы) — строки (столбцы), попавшие в фиксированный базисный минор.
+
+  - id: m1-def-rank
+    kind: definition
+    topic: m1-rank
+    text: Дай определение ранга матрицы.
+    answer: >-
+      **Ранг** матрицы $A$ — наибольший порядок её минора, отличного от нуля (минор порядка $k$ — определитель из
+      элементов на пересечении каких-то $k$ строк и $k$ столбцов). Ранг нулевой матрицы равен $0$. Обозначение:
+      $\operatorname{Rg} A$.
+
+  - id: m1-def-lin-comb
+    kind: definition
+    topic: m1-dependence
+    text: Дай определение линейной комбинации строк. Что такое нетривиальная линейная комбинация?
+    answer: |-
+      **Линейная комбинация** строк $A_1, \dots, A_s$ с коэффициентами $\lambda_1, \dots, \lambda_s \in \R$ — строка $\lambda_1 A_1 + \dots + \lambda_s A_s$.
+
+      Она **нетривиальная**, если не все $\lambda_i$ равны нулю, и тривиальная, если все $\lambda_i = 0$.
+
+  - id: m1-def-dependent-rows
+    kind: definition
+    topic: m1-dependence
+    text: Дай определение линейной зависимости строк матрицы.
+    answer: |-
+      Строки $A_1, \dots, A_s$ **линейно зависимы**, если существуют $\lambda_1, \dots, \lambda_s \in \R$, не все равные нулю, такие что
+
+      $$\lambda_1 A_1 + \dots + \lambda_s A_s = 0,$$
+
+      то есть некоторая нетривиальная линейная комбинация этих строк равна нулевой строке.
+
+  - id: m1-def-independent-columns
+    kind: definition
+    topic: m1-dependence
+    text: Дай определение линейно независимых столбцов матрицы.
+    answer: |-
+      Столбцы $A_1, \dots, A_s$ **линейно независимы**, если равенство
+
+      $$\lambda_1 A_1 + \dots + \lambda_s A_s = 0$$
+
+      возможно только при $\lambda_1 = \dots = \lambda_s = 0$: нулевому столбцу равна только тривиальная линейная комбинация.
+
+  - id: m1-def-dependence-criterion
+    kind: definition
+    topic: m1-dependence
+    text: Сформулируй критерий линейной зависимости.
+    answer: >-
+      Строки (столбцы) $A_1, \dots, A_s$, $s \ge 2$, **линейно зависимы** тогда и только тогда, когда хотя бы одна из них
+      (не обязательно каждая) является линейной комбинацией остальных.
+
+  - id: m1-def-basis-minor-theorem
+    kind: definition
+    topic: m1-dependence
+    text: Сформулируй теорему о базисном миноре.
+    answer: |-
+      Пусть $\operatorname{Rg} A = r \ge 1$ и $M$ — фиксированный базисный минор $A$ (ненулевой минор порядка $r$). Тогда
+
+      1. базисные строки (столбцы), то есть вошедшие в $M$, линейно независимы;
+      2. каждая строка (столбец), не входящая в $M$, — линейная комбинация базисных строк (столбцов).
+
+  - id: m1-def-rank-theorem
+    kind: definition
+    topic: m1-rank-theorems
+    text: Сформулируй теорему о ранге матрицы.
+    refs: [thm:lec08:rank]
+
+  - id: m1-def-nondegenerate
+    kind: definition
+    topic: m1-rank-theorems
+    text: Сформулируй критерий невырожденности квадратной матрицы.
+    refs: [thm:lec08:nondegenerate]
+
+  - id: m1-def-kronecker-capelli
+    kind: definition
+    topic: m1-rank-theorems
+    text: Сформулируй теорему Кронекера–Капелли.
+    answer: |-
+      Система $Ax = b$ **совместна** (имеет хотя бы одно решение) тогда и только тогда, когда ранг матрицы системы равен рангу расширенной матрицы $(A \mid b)$ — матрицы $A$ с дописанным справа столбцом $b$:
+
+      $$\operatorname{Rg} A = \operatorname{Rg} (A \mid b).$$
+
+  - id: m1-proof-transpose-product
+    kind: proof
+    topic: m1-matrices
+    text: Что происходит с произведением матриц при транспонировании? Обоснуй ответ.
+    solution: |-
+      *Формулировка.* Для $A \in M_{m \times n}(\R)$, $B \in M_{n \times k}(\R)$ выполнено $(AB)^T = B^T A^T$: порядок сомножителей
+      меняется на обратный.
+
+      *Доказательство.* Обе части — матрицы размера $k \times m$: $AB$ имеет размер $m \times k$, а $B^T$ размера
+      $k \times n$ умножается на $A^T$ размера $n \times m$. Для любых $i = \overline{1, k}$, $j = \overline{1, m}$:
+
+      $$\begin{aligned} [(AB)^T]_{ij} &= [AB]_{ji} = \sum_{r=1}^{n} a_{jr} b_{ri} = \sum_{r=1}^{n} b_{ri} a_{jr} \\ &= \sum_{r=1}^{n} [B^T]_{ir} [A^T]_{rj} = [B^T A^T]_{ij}. \end{aligned}$$
+
+      Здесь использованы определения транспонирования и произведения и коммутативность умножения *чисел* $a_{jr}$, $b_{ri}$
+      (сами матрицы не переставляются); размеры и все элементы совпали, значит, $(AB)^T = B^T A^T$.
+    refs: [thm:lec02:transpose-props, def:lec02:transpose, def:lec01:product]
+
+  - id: m1-proof-skew-zero
+    kind: proof
+    topic: m1-determinant
+    text: >-
+      Сформулируй и докажи утверждение: для функции, линейной по каждому аргументу, кососимметричность равносильна обнулению на паре
+      совпадающих аргументов.
+    solution: |-
+      *Формулировка.* Пусть $f(A_1, \dots, A_n)$ — функция столбцов квадратной матрицы, линейная по каждому аргументу при
+      фиксированных остальных (полилинейная). Тогда равносильны условия:
+
+      (1) $f$ кососимметрична: при перестановке любых двух аргументов меняет знак;
+
+      (2) $f = 0$, если какие-то два аргумента совпадают.
+
+      *Доказательство.* Все аргументы, кроме двух рассматриваемых, фиксируем и пишем $f(u, v)$.
+
+      *(1) $\Rightarrow$ (2).* Пусть $u = v$. Перестановка двух равных аргументов не меняет значения, а по (1) меняет
+      знак: $f(u, u) = -f(u, u)$, откуда $f(u, u) = 0$.
+
+      *(2) $\Rightarrow$ (1).* Возьмем любые $u$, $v$. По (2) $f(u + v, u + v) = 0$. Раскроем по линейности сначала по
+      первому аргументу, потом по второму:
+
+      $$0 = f(u + v, u + v) = f(u, u + v) + f(v, u + v) = f(u, u) + f(u, v) + f(v, u) + f(v, v).$$
+
+      По (2) $f(u, u) = f(v, v) = 0$, остается $f(u, v) + f(v, u) = 0$, то есть $f(v, u) = -f(u, v)$.
+    refs: [prop:lec05:skew-zero, def:lec05:multilinear]
+
+  - id: m1-proof-axioms
+    kind: proof
+    topic: m1-determinant
+    text: >-
+      Какие три условия достаточно наложить на функцию от столбцов матрицы, чтобы она обязательно была
+      определителем? Обоснуй ответ для матриц второго порядка.
+    solution: |-
+      *Формулировка.* Пусть $f\colon M_n(\R) \to \R$ — функция столбцов матрицы и
+
+      (1) $f$ линейна по каждому столбцу при фиксированных остальных;
+
+      (2) $f$ кососимметрична: меняет знак при перестановке любых двух столбцов;
+
+      (3) $f(E) = 1$.
+
+      Тогда $f(A) = \det A$ для любой $A \in M_n(\R)$.
+
+      *Доказательство для $n = 2$.* Пусть $e_1 = (1, 0)^T$, $e_2 = (0, 1)^T$ — столбцы $E$. Столбцы $A$ раскладываются
+      по ним: $A_1 = a_{11} e_1 + a_{21} e_2$, $A_2 = a_{12} e_1 + a_{22} e_2$. По (1) раскроем $f$ сначала по первому
+      столбцу, потом по второму:
+
+      $$\begin{aligned} f(A_1, A_2) &= a_{11} f(e_1, A_2) + a_{21} f(e_2, A_2) \\ &= a_{11} a_{12} f(e_1, e_1) + a_{11} a_{22} f(e_1, e_2) + a_{21} a_{12} f(e_2, e_1) + a_{21} a_{22} f(e_2, e_2). \end{aligned}$$
+
+      Перестановка двух одинаковых столбцов не меняет значения, а по (2) меняет знак, поэтому
+      $f(e_1, e_1) = f(e_2, e_2) = 0$. По (2) $f(e_2, e_1) = -f(e_1, e_2)$, а по (3) $f(e_1, e_2) = f(E) = 1$. Итого
+      $f(A) = a_{11} a_{22} - a_{12} a_{21} = \det A$.
+    refs: [def:lec05:axiomatic, thm:lec05:multilinear, rem:lec05:axioms-needed]
+
+  - id: m1-proof-det-product
+    kind: proof
+    topic: m1-determinant
+    text: Чему равен определитель произведения двух квадратных матриц? Обоснуй ответ.
+    solution: |-
+      *Формулировка.* Для любых $A, B \in M_n(\R)$ выполнено $\det(AB) = \det A \cdot \det B$.
+
+      *Доказательство.* Зафиксируем $A$ и рассмотрим функцию столбцов $B_1, \dots, B_n$ матрицы $B$:
+      $f_A(B) = \det(AB)$. Элемент $(i, j)$ матрицы $AB$ — $i$-я строка $A$ на $j$-й столбец $B$, поэтому $j$-й столбец
+      $AB$ равен $AB_j$:
+
+      $$f_A(B) = \det(AB_1, \dots, AB_n).$$
+
+      *Полилинейность.* Если $B_j = \alpha B_j' + \beta B_j''$, то $AB_j = \alpha AB_j' + \beta AB_j''$ (дистрибутивность и
+      вынесение числа из произведения), а $\det$ линеен по $j$-му столбцу. Значит, $f_A$ линейна по $B_j$.
+
+      *Кососимметричность.* Если $B_j = B_k$ при $j \ne k$, то $AB_j = AB_k$: у $AB$ два одинаковых столбца, и
+      $f_A(B) = 0$. Для полилинейной функции обнуление на совпадающих аргументах равносильно кососимметричности
+      (утверждение [-@prop:lec05:skew-zero]).
+
+      Полилинейная кососимметрическая функция равна $f(B) = \det B \cdot f(E)$ (теорема [-@thm:lec05:multilinear]).
+      Поэтому $f_A(B) = \det B \cdot f_A(E)$, а $f_A(E) = \det(AE) = \det A$. Итого $\det(AB) = \det A \cdot \det B$.
+    refs: [thm:lec05:product, thm:lec05:multilinear, prop:lec05:skew-zero]
+
+  - id: m1-proof-inverse-criterion
+    kind: proof
+    topic: m1-inverse
+    text: >-
+      Сформулируй и докажи критерий существования обратной матрицы. Свойства определителя считаются известными.
+    solution: |-
+      *Формулировка.* Матрица $A \in M_n(\R)$ обратима (существует $A^{-1}$ с $AA^{-1} = A^{-1}A = E$) тогда и только тогда, когда
+      $\det A \ne 0$. При этом $A^{-1} = \frac{1}{\det A} \tilde A$, где $\tilde A$ — союзная матрица, транспонированная
+      матрица алгебраических дополнений: $[\tilde A]_{rj} = A_{jr}$.
+
+      *Доказательство.* *Необходимость.* Пусть $A^{-1}$ существует. Возьмем определитель от обеих частей $AA^{-1} = E$:
+      по свойствам $\det(XY) = \det X \det Y$ и $\det E = 1$ получаем $\det A \cdot \det A^{-1} = 1$, поэтому
+      $\det A \ne 0$.
+
+      *Тождество $A \tilde A = \tilde A A = \det A \cdot E$* (верно для любой $A$). По определению произведения
+
+      $$[A \tilde A]_{ij} = \sum_{r=1}^{n} a_{ir} [\tilde A]_{rj} = \sum_{r=1}^{n} a_{ir} A_{jr}$$
+
+      — элементы $i$-й строки $A$, умноженные на алгебраические дополнения $j$-й строки. При $i = j$ это разложение
+      $\det A$ по $i$-й строке, при $i \ne j$ — фальшивое разложение, равное $0$. Для $\tilde A A$ так же:
+      $[\tilde A A]_{ij} = \sum_r A_{ri} a_{rj}$ — разложение и фальшивое разложение по столбцам. При $n = 1$ по
+      соглашению $\tilde A = (1)$, и $a \cdot 1 = 1 \cdot a = \det A$.
+
+      *Достаточность.* Пусть $\det A \ne 0$. Положим $B = \frac{1}{\det A} \tilde A$. По тождеству
+      $AB = \frac{1}{\det A} A \tilde A = E$ и $BA = \frac{1}{\det A} \tilde A A = E$, то есть $B$ — обратная. Обратная
+      матрица единственна, поэтому $A^{-1} = \frac{1}{\det A} \tilde A$.
+    refs: [thm:lec06:criterion, prop:lec06:adjugate-identity, def:lec06:adjugate]
+
+  - id: m1-proof-cramer
+    kind: proof
+    topic: m1-inverse
+    text: Выпиши формулы Крамера для квадратной матрицы произвольного порядка и докажи их.
+    solution: |-
+      *Формулировка.* Пусть $A \in M_n(\R)$, $\det A \ne 0$, $b \in M_{n \times 1}(\R)$, и $\Delta_i$ — определитель матрицы $A$, в
+      которой $i$-й столбец заменен столбцом правых частей $b$. Тогда система $Ax = b$ имеет единственное решение, и
+
+      $$x_i = \frac{\Delta_i}{\det A}, \qquad i = 1, \dots, n.$$
+
+      *Доказательство.* *Любое решение имеет такой вид.* Пусть $A_1, \dots, A_n$ — столбцы $A$, а $x$ — решение.
+      Произведение матрицы на столбец — линейная комбинация её столбцов, поэтому $b = x_1 A_1 + \dots + x_n A_n$.
+      Подставим это в $i$-й столбец $\Delta_i$ и раскроем по линейности определителя по столбцу:
+
+      $$\Delta_i = \det\Bigl(A_1, \dots, \sum_{k=1}^{n} x_k A_k, \dots, A_n\Bigr) = \sum_{k=1}^{n} x_k \det(A_1, \dots, \underbrace{A_k}_{i\text{-е место}}, \dots, A_n).$$
+
+      При $k \ne i$ столбец $A_k$ стоит и на $k$-м месте, и на $i$-м: два одинаковых столбца, определитель равен $0$.
+      Остается слагаемое $k = i$ с самой матрицей $A$: $\Delta_i = x_i \det A$. Так как $\det A \ne 0$,
+      $x_i = \Delta_i / \det A$; значит, решений не больше одного.
+
+      *Решение существует.* При $\det A \ne 0$ существует $A^{-1}$ (теорема [-@thm:lec06:criterion]), и $x = A^{-1} b$ —
+      решение: $A(A^{-1} b) = (AA^{-1}) b = b$.
+    refs: [thm:lec06:cramer, prop:lec06:unique-solution, def:lec06:vector-form]
+
+  - id: m1-proof-dependence-criterion
+    kind: proof
+    topic: m1-dependence
+    text: Сформулируй и докажи критерий линейной зависимости.
+    solution: |-
+      *Формулировка.* Строки (столбцы) $A_1, \dots, A_s$, $s \ge 2$, линейно зависимы тогда и только тогда, когда хотя бы одна из них —
+      линейная комбинация остальных.
+
+      *Доказательство.* Строки линейно зависимы, если некоторая их нетривиальная (не все коэффициенты нулевые)
+      линейная комбинация равна нулевой строке.
+
+      *Необходимость.* Пусть $\lambda_1 A_1 + \dots + \lambda_s A_s = 0$ и не все $\lambda_i$ равны нулю; перенумеруем
+      строки так, чтобы $\lambda_1 \ne 0$. Перенесем остальные слагаемые вправо и разделим на $\lambda_1$:
+
+      $$A_1 = -\frac{\lambda_2}{\lambda_1} A_2 - \dots - \frac{\lambda_s}{\lambda_1} A_s.$$
+
+      *Достаточность.* Пусть, например, $A_1 = \beta_2 A_2 + \dots + \beta_s A_s$. Тогда
+
+      $$1 \cdot A_1 - \beta_2 A_2 - \dots - \beta_s A_s = 0,$$
+
+      и эта комбинация нетривиальна: коэффициент при $A_1$ равен $1 \ne 0$. Значит, строки зависимы.
+    refs: [thm:lec07:criterion, def:lec07:dependent, def:lec07:lin-comb]
+
+  - id: m1-proof-basis-minor
+    kind: proof
+    topic: m1-dependence
+    text: Сформулируй и докажи теорему о базисном миноре.
+    solution: |-
+      *Формулировка.* Пусть $\operatorname{Rg} A = r \ge 1$ и $M$ — фиксированный базисный минор матрицы $A$ (ненулевой минор порядка
+      $r$). Тогда:
+
+      (1) базисные строки (столбцы), то есть вошедшие в $M$, линейно независимы;
+
+      (2) каждая строка (столбец), не входящая в $M$, — линейная комбинация базисных строк (столбцов).
+
+      *Доказательство.* Докажем для строк. Для столбцов — перейти к $A^T$: $\operatorname{Rg} A^T = \operatorname{Rg} A$,
+      транспонированный минор $M$ — базисный минор $A^T$, а столбцы $A$ — строки $A^T$.
+
+      *Пункт 1.* Пусть базисные строки зависимы. При $r = 1$ это значит, что единственная базисная строка нулевая, но
+      в ней стоит $M \ne 0$. При $r \ge 2$ по критерию линейной зависимости одна из них — линейная комбинация
+      остальных. Равенство строк выполняется покоординатно, в том числе в столбцах $M$, поэтому в матрице минора одна
+      строка — комбинация остальных, и $M = 0$ (определитель с такой строкой равен нулю). Противоречие.
+
+      *Пункт 2.* Без ограничения общности $M$ стоит в левом верхнем углу: $M = M^{1 \dots r}_{1 \dots r}$. Перестановки
+      строк и столбцов меняют миноры разве что по знаку, поэтому ранг сохраняется и $M \ne 0$; перестановка столбцов
+      одинаково переставляет координаты всех строк и не портит равенств между строками. Если $r = m$, строк вне $M$
+      нет. Иначе возьмем строку $A_k$, $k > r$, и любой столбец $j = 1, \dots, n$. Допишем к $M$ снизу кусок строки
+      $k$, а справа кусок столбца $j$:
+
+      $$\Delta_j = \begin{vmatrix} a_{11} & \dots & a_{1r} & a_{1j} \\ \vdots & & \vdots & \vdots \\ a_{r1} & \dots & a_{rr} & a_{rj} \\ a_{k1} & \dots & a_{kr} & a_{kj} \end{vmatrix} = 0.$$
+
+      При $j \le r$ в $\Delta_j$ два одинаковых столбца. При $j > r$ это минор $A$ порядка $r + 1 > \operatorname{Rg} A$.
+
+      Разложим $\Delta_j$ по последнему столбцу: $0 = a_{1j} B_1 + \dots + a_{rj} B_r + a_{kj} M$, где $B_t$ —
+      алгебраические дополнения, а дополнение углового элемента равно $(-1)^{2(r+1)} M = M$. После вычеркивания
+      последнего столбца остаются столбцы $1, \dots, r$, поэтому $B_1, \dots, B_r$ от $j$ не зависят. Делим на
+      $M \ne 0$:
+
+      $$a_{kj} = \lambda_1 a_{1j} + \dots + \lambda_r a_{rj}, \qquad \lambda_t = -\frac{B_t}{M},$$
+
+      с одними и теми же $\lambda_t$ для всех $j$. Это покоординатная запись $A_k = \lambda_1 A_1 + \dots + \lambda_r A_r$.
+    refs: [thm:lec07:basis-minor, def:lec07:basis-minor, thm:lec07:criterion, thm:lec05:laplace]
+
+  - id: m1-proof-rank-theorem
+    kind: proof
+    topic: m1-rank-theorems
+    text: Сформулируй и докажи теорему о ранге матрицы (теорема о базисном миноре считается известной).
+    solution: |-
+      *Формулировка.* Ранг матрицы равен наибольшему числу её линейно независимых строк и равен наибольшему числу её линейно
+      независимых столбцов.
+
+      *Доказательство.* Докажем для строк; для столбцов — применить к $A^T$: $\operatorname{Rg} A^T = \operatorname{Rg} A$,
+      а столбцы $A$ — строки $A^T$. Пусть $r = \operatorname{Rg} A$, $k$ — наибольшее число линейно независимых строк.
+
+      *Случай $A = O$.* Здесь $r = 0$. Любой непустой набор строк содержит нулевую строку и зависим, независим только
+      пустой набор, поэтому $k = 0$. Дальше $A \ne O$, $r \ge 1$.
+
+      *$k \ge r$.* Строки базисного минора — $r$ линейно независимых строк по п. 1 теоремы о базисном миноре
+      [-@thm:lec07:basis-minor].
+
+      *$k \le r$.* Возьмем $k$ линейно независимых строк $A$ и составим из них матрицу $A'$ размера $k \times n$.
+      Миноров порядка больше $k$ у неё нет, поэтому $s = \operatorname{Rg} A' \le k$. Пусть $s < k$. Если $s = 0$,
+      строки $A'$ нулевые и зависимы. Если $s \ge 1$, у $A'$ есть $k - s > 0$ небазисных строк; по п. 2 теоремы о
+      базисном миноре такая строка — линейная комбинация базисных, а значит, и всех остальных строк $A'$ (остальным
+      коэффициенты $0$), и по критерию линейной зависимости строки $A'$ зависимы. Оба случая противоречат выбору строк.
+
+      Значит, $\operatorname{Rg} A' = k$, и у $A'$ есть ненулевой минор порядка $k$. Его строки — строки $A$, поэтому
+      это ненулевой минор $A$ порядка $k$, и $r \ge k$.
+    refs: [thm:lec08:rank, thm:lec07:basis-minor, thm:lec07:criterion]
+
+  - id: m1-proof-bordering
+    kind: proof
+    topic: m1-rank-theorems
+    text: Сформулируй и докажи теорему об окаймляющих минорах.
+    solution: |-
+      *Формулировка.* Пусть у матрицы $A \in M_{m \times n}(\R)$ есть минор $M \ne 0$ порядка $r$, и все окаймляющие его миноры (порядка
+      $r + 1$, содержащие $M$: к его строкам и столбцам добавлены одна строка и один столбец) равны нулю или их нет.
+      Тогда $\operatorname{Rg} A = r$, и $M$ — базисный минор.
+
+      *Доказательство.* Без ограничения общности $M$ стоит в строках $A_1, \dots, A_r$ и столбцах $1, \dots, r$:
+      перестановки строк и столбцов меняют миноры разве что по знаку, поэтому сохраняют $M \ne 0$, равенство нулю
+      окаймляющих миноров и ранг.
+
+      *Строки ниже $M$ выражаются через строки $M$.* Если $r = m$, таких строк нет. Иначе возьмем строку $A_k$, $k > r$,
+      и любой столбец $j = 1, \dots, n$. Допишем к $M$ снизу кусок строки $k$, справа кусок столбца $j$ и получим
+      определитель $\Delta_j$ порядка $r + 1$. Он равен нулю при всех $j$: при $j \le r$ в нём два одинаковых столбца,
+      при $j > r$ это минор, окаймляющий $M$. Разложим $\Delta_j$ по последнему столбцу:
+
+      $$0 = \Delta_j = a_{1j} B_1 + \dots + a_{rj} B_r + a_{kj} M,$$
+
+      где $B_1, \dots, B_r$ — алгебраические дополнения элементов $a_{1j}, \dots, a_{rj}$, а дополнение углового элемента
+      $a_{kj}$ равно $(-1)^{2(r+1)} M = M$. После вычеркивания последнего столбца остаются столбцы $1, \dots, r$,
+      поэтому $B_1, \dots, B_r$ от $j$ не зависят. Делим на $M \ne 0$:
+
+      $$a_{kj} = \lambda_1 a_{1j} + \dots + \lambda_r a_{rj}, \qquad \lambda_t = -\frac{B_t}{M},$$
+
+      с одними и теми же $\lambda_t$ для всех $j$, то есть $A_k = \lambda_1 A_1 + \dots + \lambda_r A_r$.
+
+      *Зануление.* Заменим каждую строку $A_k$, $k > r$, на $A_k - \lambda_1 A_1 - \dots - \lambda_r A_r$. Это
+      элементарные преобразования третьего типа, они не меняют ранг (теорема [-@thm:lec07:elementary]). Получится
+      матрица $A'$, в которой под строками $A_1, \dots, A_r$ стоят нулевые строки. Любой её минор порядка больше $r$
+      содержит нулевую строку и равен нулю, а минор $M \ne 0$ остался. Значит,
+      $\operatorname{Rg} A = \operatorname{Rg} A' = r$, и $M$ — базисный минор.
+    refs: [thm:lec08:bordering, def:lec08:bordering, thm:lec05:laplace, thm:lec07:elementary]
+
+  - id: m1-proof-rank-transpose
+    kind: proof
+    topic: m1-rank
+    text: Как связан ранг транспонированной матрицы с рангом исходной матрицы? Обоснуй ответ.
+    solution: |-
+      *Формулировка.* Для любой матрицы $\operatorname{Rg} A^T = \operatorname{Rg} A$ (ранг — наибольший порядок ненулевого минора).
+
+      *Доказательство.* *Неравенство $\operatorname{Rg} A^T \ge \operatorname{Rg} A$ для любой $A$.* Пусть
+      $r = \operatorname{Rg} A$. При $r = 0$ неравенство верно. При $r \ge 1$ возьмем базисный минор
+      $M^{j_1 \dots j_r}_{i_1 \dots i_r} \ne 0$ на строках $i_1, \dots, i_r$ и столбцах $j_1, \dots, j_r$. В $A^T$ на
+      пересечении строк $j_1, \dots, j_r$ и столбцов $i_1, \dots, i_r$ стоит транспонированная подматрица. Определитель
+      при транспонировании не меняется, поэтому этот минор $A^T$ равен $M^{j_1 \dots j_r}_{i_1 \dots i_r} \ne 0$, и
+      $\operatorname{Rg} A^T \ge r$.
+
+      *Обратное неравенство.* Применим доказанное к $A^T$: $\operatorname{Rg} (A^T)^T \ge \operatorname{Rg} A^T$. Так как
+      $(A^T)^T = A$, получаем $\operatorname{Rg} A \ge \operatorname{Rg} A^T$. Из двух неравенств
+      $\operatorname{Rg} A^T = \operatorname{Rg} A$.
+    refs: [prop:lec07:transpose, prop:lec04:transpose, def:lec07:rank]
+
+  - id: m1-proof-nondegenerate
+    kind: proof
+    topic: m1-rank-theorems
+    text: >-
+      Сформулируй и докажи следствие теоремы о базисном миноре для квадратных матриц (критерий
+      невырожденности).
+    solution: |-
+      *Формулировка.* Для квадратной матрицы $A \in M_n(\R)$ равносильны условия:
+
+      (1) $\det A \ne 0$;
+
+      (2) $\operatorname{Rg} A = n$;
+
+      (3) строки $A$ линейно независимы;
+
+      (4) столбцы $A$ линейно независимы.
+
+      *Доказательство.* Докажем $1 \Rightarrow 2 \Rightarrow 3 \Rightarrow 1$, а затем $1 \Leftrightarrow 4$.
+
+      *1 $\Rightarrow$ 2.* Миноров порядка больше $n$ нет, а единственный минор порядка $n$ — это $\det A \ne 0$. По
+      определению ранга $\operatorname{Rg} A = n$.
+
+      *2 $\Rightarrow$ 3.* Базисный минор — $\det A$, и все $n$ строк базисные. По п. 1 теоремы о базисном миноре
+      [-@thm:lec07:basis-minor] они линейно независимы.
+
+      *3 $\Rightarrow$ 1.* От противного: строки независимы, но $\det A = 0$. Тогда единственный минор порядка $n$
+      нулевой, и $r = \operatorname{Rg} A < n$. Если $r = 0$, то $A = O$, и строки зависимы. Если $r \ge 1$, есть
+      небазисная строка; по п. 2 теоремы о базисном миноре она — линейная комбинация базисных, а значит, и всех
+      остальных строк (остальным коэффициенты $0$). По критерию линейной зависимости строки зависимы. Противоречие.
+
+      *1 $\Leftrightarrow$ 4.* Столбцы $A$ — строки $A^T$, и $\det A^T = \det A$; применим $1 \Leftrightarrow 3$ к $A^T$.
+    refs: [thm:lec08:nondegenerate, thm:lec07:basis-minor, thm:lec07:criterion]
+
+  # --- Module 2: linear systems, complex numbers, polynomials, geometry ---
+  - id: m2-def-fsr
+    kind: definition
+    topic: m2-fsr
+    text: Дай определение фундаментальной системы решений (ФСР) однородной СЛАУ.
+    answer_from: exam1/def-fsr
+
+  - id: m2-def-nonzero-criterion
+    kind: definition
+    topic: m2-fsr
+    text: Сформулируй критерий существования ненулевого решения однородной СЛАУ с квадратной матрицей.
+    answer_from: exam1/def-nonzero
+
+  - id: m2-def-general-homogeneous
+    kind: definition
+    topic: m2-general
+    text: Сформулируй теорему о структуре общего решения однородной СЛАУ.
+    answer_from: exam1/def-homogeneous
+
+  - id: m2-def-general-nonhomogeneous
+    kind: definition
+    topic: m2-general
+    text: Сформулируй теорему о структуре общего решения неоднородной СЛАУ.
+    answer_from: exam1/def-nonhomogeneous
+
+  - id: m2-def-complex-forms
+    kind: definition
+    topic: m2-complex
+    text: Что такое алгебраическая и тригонометрическая формы записи комплексного числа?
+    answer_from: exam1/def-complex-forms
+
+  - id: m2-def-mod-arg
+    kind: definition
+    topic: m2-complex
+    text: Дай определения модуля и аргумента комплексного числа. Что такое главное значение аргумента?
+    answer_from: exam1/def-mod-arg
+
+  - id: m2-def-trig-mult
+    kind: definition
+    topic: m2-complex
+    text: Что происходит с модулями и аргументами комплексных чисел при умножении и при делении?
+    answer_from: exam1/def-trig-mult
+
+  - id: m2-def-conjugate-division
+    kind: definition
+    topic: m2-complex
+    text: Что такое комплексное сопряжение? Как делить комплексные числа в алгебраической форме?
+    answer_from: exam1/def-conjugate
+
+  - id: m2-def-moivre
+    kind: definition
+    topic: m2-complex
+    text: Выпиши формулу Муавра.
+    answer_from: exam1/def-moivre
+
+  - id: m2-def-roots
+    kind: definition
+    topic: m2-complex
+    text: Как найти комплексные корни $n$-й степени из комплексного числа? Сделай эскиз, на котором отмечены исходное число и все корни из него.
+    answer_from: exam1/def-roots
+
+  - id: m2-def-fta-bezout
+    kind: definition
+    topic: m2-poly
+    text: Сформулируй основную теорему алгебры. Сформулируй теорему Безу.
+    answer_from: exam1/def-fta-bezout
+
+  - id: m2-def-euler
+    kind: definition
+    topic: m2-complex
+    text: Выпиши формулу Эйлера. Выпиши выражения синуса и косинуса через экспоненту.
+    answer_from: exam1/def-euler
+
+  - id: m2-def-vieta3
+    kind: definition
+    topic: m2-poly
+    text: Выпиши формулы Виета для многочлена третьей степени.
+    answer_from: exam1/def-vieta
+
+  - id: m2-def-irreducible
+    kind: definition
+    topic: m2-poly
+    text: Какие многочлены называются неприводимыми?
+    answer_from: exam1/def-irreducible
+
+  - id: m2-def-conjugate-root
+    kind: definition
+    topic: m2-poly
+    text: Каким свойством обладают комплексные корни многочлена с вещественными коэффициентами? Приведи пример.
+    answer_from: exam1/def-conjugate-roots
+
+  - id: m2-def-factor-c
+    kind: definition
+    topic: m2-poly
+    text: Сформулируй утверждение о разложении многочленов на неприводимые множители над полем комплексных чисел.
+    answer_from: exam1/def-factor-c
+
+  - id: m2-def-dot-any-basis
+    kind: definition
+    topic: m2-vectors
+    text: Выпиши формулу скалярного произведения векторов, заданных координатами в произвольном (не обязательно ортонормированном) базисе.
+    answer_from: exam1/def-dot-basis
+
+  - id: m2-def-cross
+    kind: definition
+    topic: m2-vectors
+    text: Дай определение векторного произведения векторов в трехмерном пространстве.
+    answer_from: exam1/def-cross
+
+  - id: m2-def-cross-props
+    kind: definition
+    topic: m2-vectors
+    text: Сформулируй три алгебраических свойства векторного произведения.
+    answer_from: exam1/def-cross-props
+
+  - id: m2-def-cross-coords
+    kind: definition
+    topic: m2-vectors
+    text: Выпиши формулу векторного произведения в координатах, заданных в ортонормированном базисе.
+    answer_from: exam1/def-cross-coords
+
+  - id: m2-def-collinear
+    kind: definition
+    topic: m2-vectors
+    text: Сформулируй критерий коллинеарности двух векторов с помощью векторного произведения.
+    answer_from: exam1/def-collinear
+
+  - id: m2-def-mixed
+    kind: definition
+    topic: m2-vectors
+    text: Дай определение смешанного произведения векторов. Как оно связано с объемом?
+    answer_from: exam1/def-mixed
+
+  - id: m2-def-tetra
+    kind: definition
+    topic: m2-vectors
+    text: Как вычислить объем тетраэдра с помощью смешанного произведения?
+    answer_from: exam1/def-tetra-volume
+
+  - id: m2-def-mixed-coords
+    kind: definition
+    topic: m2-vectors
+    text: Выпиши формулу смешанного произведения в координатах, заданных в ортонормированном базисе.
+    answer_from: exam1/def-mixed-coords
+
+  - id: m2-def-coplanar
+    kind: definition
+    topic: m2-vectors
+    text: Сформулируй критерий компланарности трех векторов с помощью смешанного произведения.
+    answer_from: exam1/def-coplanar
+
+  - id: m2-def-cartesian
+    kind: definition
+    topic: m2-planes
+    text: Дай определение прямоугольной декартовой системы координат.
+    answer_from: exam1/def-cartesian
+
+  - id: m2-def-surface
+    kind: definition
+    topic: m2-planes
+    text: Что такое уравнение поверхности и его геометрический образ?
+    answer_from: exam1/def-surface
+
+  - id: m2-def-plane-equation
+    kind: definition
+    topic: m2-planes
+    text: Сформулируй теорему о том, что задает любое линейное уравнение на координаты точки в трехмерном пространстве.
+    answer_from: exam1/def-plane-equation
+
+  - id: m2-def-normal
+    kind: definition
+    topic: m2-planes
+    text: Что такое нормальный вектор плоскости?
+    answer_from: exam1/def-normal
+
+  - id: m2-def-intercepts
+    kind: definition
+    topic: m2-planes
+    text: Выпиши уравнение плоскости в отрезках. Каков геометрический смысл входящих в него параметров?
+    answer_from: exam1/def-intercepts
+
+  - id: m2-def-line-equations
+    kind: definition
+    topic: m2-planes
+    text: Выпиши общие уравнения прямой, векторное уравнение прямой, параметрические и канонические уравнения прямой.
+    answer_from: exam1/def-line-equations
+
+  - id: m2-def-lines-coplanar
+    kind: definition
+    topic: m2-planes
+    text: Сформулируй критерий принадлежности двух прямых одной плоскости.
+    answer_from: exam1/def-two-lines
+
+  - id: m2-def-injection
+    kind: definition
+    topic: m2-maps
+    text: Какое отображение называется инъективным? Сюръективным? Биективным? Приведи примеры.
+    answer_from: exam1/def-maps
+
+  - id: m2-def-operation
+    kind: definition
+    topic: m2-maps
+    text: Какие бинарные операции называются ассоциативными, а какие коммутативными?
+    answer_from: exam1/def-operations
+
+  - id: m2-def-semigroup-monoid
+    kind: definition
+    topic: m2-maps
+    text: Дай определения полугруппы и моноида. Приведи примеры.
+    answer_from: exam1/def-semigroup
+
+  - id: m2-def-group
+    kind: definition
+    topic: m2-maps
+    text: Сформулируй определение группы. Приведи пример.
+    answer_from: exam1/def-group
+
+  - id: m2-proof-kronecker-capelli
+    kind: proof
+    topic: m2-fsr
+    text: Сформулируй теорему Кронекера–Капелли и докажи её.
+    solution: |-
+      *Формулировка.* Система $Ax = b$, $A \in M_{m \times n}(\R)$, совместна тогда и только тогда, когда $\operatorname{Rg} A = \operatorname{Rg}(A \mid b)$.
+
+      *Доказательство.* По векторной записи $Ax = b$ равносильно $x_1 A^{(1)} + \dots + x_n A^{(n)} = b$, где $A^{(j)}$ — столбцы $A$.
+
+      Если $r = \operatorname{Rg} A = 0$, то $A = O$ и $Ax = 0$ при любом $x$: система совместна ровно при $b = 0$, то есть при $\operatorname{Rg}(O \mid b) = 0$.
+
+      Пусть $r \ge 1$. Без ограничения общности базисный минор $M$ матрицы $A$ стоит в левом верхнем углу: перестановка столбцов — перенумерация неизвестных, перестановка строк — перестановка уравнений, ранги и совместность от этого не меняются. Базисные столбцы — $A^{(1)}, \dots, A^{(r)}$.
+
+      *Необходимость.* Пусть $x^0$ — решение, $b = x^0_1 A^{(1)} + \dots + x^0_n A^{(n)}$. По теореме о базисном миноре [-@thm:lec07:basis-minor] каждый столбец $A^{(j)}$, $j > r$, — линейная комбинация $A^{(1)}, \dots, A^{(r)}$. Подставив эти выражения и приведя подобные, получаем, что $b$ — линейная комбинация $A^{(1)}, \dots, A^{(r)}$.
+
+      Минор $M$ — ненулевой минор порядка $r$ и матрицы $(A \mid b)$. Окаймляющий его минор добавляет одну строку и один столбец: $A^{(j)}$ с $j > r$ или $b$. Этот столбец — комбинация столбцов $A^{(1)}, \dots, A^{(r)}$, которые все входят в минор, поэтому внутри минора он — линейная комбинация остальных его столбцов, и по свойству определителя минор равен нулю. По теореме об окаймляющих минорах [-@thm:lec08:bordering] $\operatorname{Rg}(A \mid b) = r = \operatorname{Rg} A$.
+
+      *Достаточность.* Пусть $\operatorname{Rg}(A \mid b) = r$. Тогда $M$ — ненулевой минор $(A \mid b)$ порядка $\operatorname{Rg}(A \mid b)$, то есть её базисный минор. Столбец $b$ в него не входит, и по теореме о базисном миноре $b = \lambda_1 A^{(1)} + \dots + \lambda_r A^{(r)}$. По векторной записи $x^0 = (\lambda_1, \dots, \lambda_r, 0, \dots, 0)^T$ — решение, и система совместна.
+    refs: [thm:lec08:kronecker-capelli, thm:lec07:basis-minor, thm:lec08:bordering]
+
+  - id: m2-proof-fsr-existence
+    kind: proof
+    topic: m2-fsr
+    text: Дай определение фундаментальной системы решений (ФСР) однородной СЛАУ. Докажи теорему о существовании ФСР.
+    solution: |-
+      *Определение.* Пусть $A \in M_{m \times n}(\R)$, $r = \operatorname{Rg} A < n$. **Фундаментальная система решений** (ФСР) однородной системы $Ax = 0$ — любой набор из $n - r$ линейно независимых столбцов, каждый из которых — решение $Ax = 0$ ($n$ — число неизвестных).
+
+      *Формулировка.* Если $A \in M_{m \times n}(\R)$ и $r = \operatorname{Rg} A < n$, то у системы $Ax = 0$ есть $n - r$ линейно независимых решений, то есть ФСР существует.
+
+      *Доказательство.* Если $r = 0$, то $A = O$, решение — любой столбец, и подходят столбцы $e_1, \dots, e_n$ матрицы $E$. Пусть $r \ge 1$. Без ограничения общности базисный минор $M$ стоит в левом верхнем углу $A$: перестановка столбцов — перенумерация неизвестных, перестановка строк — перестановка уравнений.
+
+      1. По теореме о базисном миноре [-@thm:lec07:basis-minor] строки $A_{r+1}, \dots, A_m$ — линейные комбинации $A_1, \dots, A_r$. Вычтем из каждой её комбинацию: это элементарные преобразования строк, они не меняют множество решений, а последние $m - r$ уравнений становятся уравнениями $0 = 0$. Остается система из первых $r$ уравнений.
+      2. Назовем $x_1, \dots, x_r$ главными переменными, $x_{r+1}, \dots, x_n$ — свободными и перенесем свободные вправо:
+
+         $$a_{i1} x_1 + \dots + a_{ir} x_r = -a_{i,r+1} x_{r+1} - \dots - a_{in} x_n, \qquad i = 1, \dots, r.$$
+
+         При любых значениях свободных это квадратная система относительно главных с определителем $M \ne 0$, и по правилу Крамера у неё единственное решение. Значит, свободные можно задать любыми, а главные по ним определяются однозначно.
+      3. Пусть $k = n - r$. Для $j = 1, \dots, k$ положим $x_{r+j} = 1$, остальные свободные равны $0$, и найдем главные. Получим столбец $\Phi_j$ — решение системы из шага 2, а значит, и равносильной ей $Ax = 0$.
+      4. Пусть $\alpha_1 \Phi_1 + \dots + \alpha_k \Phi_k = 0$. Компонента с номером $r + j$ этой комбинации равна $\alpha_j$: единица в этой строке только у $\Phi_j$, у остальных там $0$. Поэтому все $\alpha_j = 0$, и $\Phi_1, \dots, \Phi_k$ — $n - r$ линейно независимых решений, то есть ФСР.
+    refs: [def:lec09:fsr, thm:lec09:fsr-existence, def:lec09:normal-fsr]
+
+  - id: m2-proof-nonzero-solution
+    kind: proof
+    topic: m2-fsr
+    text: Сформулируй и докажи критерий существования ненулевых решений однородной СЛАУ с квадратной матрицей (как следствие теоремы о существовании ФСР).
+    answer_from: exam1/proof-nonzero
+
+  - id: m2-proof-general-homogeneous
+    kind: proof
+    topic: m2-general
+    text: Докажи теорему о структуре общего решения однородной СЛАУ, то есть что любое решение однородной СЛАУ — линейная комбинация решений ФСР.
+    solution: |-
+      *Формулировка.* Пусть $A \in M_{m \times n}(\R)$, $r = \operatorname{Rg} A < n$ и $\Phi_1, \dots, \Phi_k$ ($k = n - r$) — ФСР системы $Ax = 0$. Тогда любое решение этой системы имеет вид $x = c_1 \Phi_1 + \dots + c_k \Phi_k$, $c_j \in \R$, и обратно, любая такая комбинация — решение.
+
+      *Доказательство.* *Обратное утверждение:* $A(c_1 \Phi_1 + \dots + c_k \Phi_k) = c_1 A\Phi_1 + \dots + c_k A\Phi_k = 0$.
+
+      *Прямое.* Пусть $x$ — решение. Составим матрицу $D = (x \; \Phi_1 \; \dots \; \Phi_k)$ размера $n \times (k + 1)$ со строками $D_1, \dots, D_n$ и докажем, что $\operatorname{Rg} D = k$.
+
+      1. $\operatorname{Rg} D \ge k$: столбцы $\Phi_1, \dots, \Phi_k$ линейно независимы, а ранг равен наибольшему числу линейно независимых столбцов.
+      2. $\operatorname{Rg} D \le k$. При $r = 0$ у $D$ всего $n = k$ строк. Пусть $r \ge 1$ и базисный минор $A$ стоит в левом верхнем углу (перенумерация неизвестных переставляет строки $D$, ранг от этого не меняется). Как в доказательстве существования ФСР, строки $A_{r+1}, \dots, A_m$ — комбинации первых $r$ строк, поэтому $Ax = 0$ равносильна системе $B (x_1, \dots, x_r)^T = -C (x_{r+1}, \dots, x_n)^T$ из первых $r$ уравнений, где $B$ — матрица базисного минора, $\det B \ne 0$, а $C$ — коэффициенты этих уравнений при свободных переменных. Умножив слева на $B^{-1}$, получаем
+
+         $$x_i = \alpha_{i,r+1} x_{r+1} + \dots + \alpha_{in} x_n, \qquad i = 1, \dots, r,$$
+
+         с коэффициентами $\alpha_{ij}$, одинаковыми для всех решений. Все столбцы $D$ — решения, поэтому $D_i = \alpha_{i,r+1} D_{r+1} + \dots + \alpha_{in} D_n$ при $i \le r$. Вычтем из каждой $D_i$, $i \le r$, эту комбинацию — элементарные преобразования ранг не меняют. Первые $r$ строк станут нулевыми, ненулевых останется не больше $n - r = k$, и любой минор порядка больше $k$ содержит нулевую строку, то есть равен нулю. Значит, $\operatorname{Rg} D \le k$.
+      3. Итак, $\operatorname{Rg} D = k$. Ранг $(\Phi_1 \; \dots \; \Phi_k)$ равен $k$, поэтому у этих столбцов есть ненулевой минор порядка $k$. Это минор и матрицы $D$, его порядок равен $\operatorname{Rg} D$, значит, он базисный. Столбец $x$ в него не входит, и по теореме о базисном миноре [-@thm:lec07:basis-minor] $x = c_1 \Phi_1 + \dots + c_k \Phi_k$.
+    refs: [thm:lec10:homogeneous, prop:lec08:solution-properties, thm:lec07:basis-minor]
+
+  - id: m2-proof-general-nonhomogeneous
+    kind: proof
+    topic: m2-general
+    text: Сформулируй теорему о структуре общего решения неоднородной СЛАУ и докажи её (теорема о структуре общего решения однородной СЛАУ считается известной).
+    answer_from: exam1/proof-nonhomogeneous
+
+  - id: m2-proof-moivre
+    kind: proof
+    topic: m2-complex
+    text: Выпиши формулу Муавра и докажи её.
+    answer_from: exam1/proof-moivre
+
+  - id: m2-proof-roots
+    kind: proof
+    topic: m2-complex
+    text: Выпиши формулу для нахождения комплексных корней $n$-й степени из комплексного числа и приведи её вывод.
+    answer_from: exam1/proof-roots
+
+  - id: m2-proof-dot-coords
+    kind: proof
+    topic: m2-vectors
+    text: Выпиши формулу скалярного произведения векторов, заданных координатами в произвольном базисе трехмерного пространства, и приведи её вывод.
+    answer_from: exam1/proof-dot-coords
+
+  - id: m2-proof-cross-coords
+    kind: proof
+    topic: m2-vectors
+    text: Выпиши формулу векторного произведения в правом ортонормированном базисе трехмерного пространства и приведи её вывод.
+    answer_from: exam1/proof-cross-coords
+
+  - id: m2-proof-volume
+    kind: proof
+    topic: m2-vectors
+    text: Сформулируй и докажи утверждение о связи смешанного произведения и объема.
+    answer_from: exam1/proof-volume
+
+  - id: m2-proof-plane-equation
+    kind: proof
+    topic: m2-planes
+    text: Докажи, что любое линейное уравнение на координаты точки в трехмерном пространстве задает плоскость и что любая плоскость определяется линейным уравнением.
+    answer_from: exam1/proof-plane-equation
+
+  # --- Module 3: groups ---
+
+  - id: m3-def-symmetric
+    kind: definition
+    topic: m3-groups
+    text: Что такое симметрическая группа? Укажи число элементов в ней.
+    answer: >-
+      **Симметрическая группа** $S_n$ — множество всех подстановок длины $n$ (биекций $\{1, \dots, n\} \to \{1, \dots,
+      n\}$) с операцией умножения подстановок. В ней $|S_n| = n!$ элементов.
+
+  - id: m3-def-gl-sl
+    kind: definition
+    topic: m3-groups
+    text: Что такое общая линейная и специальная линейная группы?
+    answer: |-
+      **Общая линейная группа** $GL_n(\R) = \{A \in M_n(\R) \mid \det A \ne 0\}$ — невырожденные матрицы порядка $n$ с операцией умножения матриц.
+
+      **Специальная линейная группа** $SL_n(\R) = \{A \in M_n(\R) \mid \det A = 1\}$ — её подгруппа из матриц с определителем $1$.
+
+  - id: m3-def-abelian
+    kind: definition
+    topic: m3-groups
+    text: Сформулируй определение абелевой группы. Приведи пример.
+    answer: >-
+      Группа $(G, *)$ **абелева** (коммутативная), если её операция коммутативна: $a * b = b * a$ для всех $a, b \in G$.
+      Пример: $(\Z, +)$.
+
+  - id: m3-def-subgroup
+    kind: definition
+    topic: m3-groups
+    text: Дай определение подгруппы. Приведи пример группы и её подгруппы.
+    answer: |-
+      Подмножество $H \subseteq G$ группы $(G, *)$ — **подгруппа** ($H \le G$), если
+
+      1. $e \in H$;
+      2. $h_1 * h_2 \in H$ для всех $h_1, h_2 \in H$;
+      3. $h^{-1} \in H$ для всех $h \in H$.
+
+      Пример: $2\Z = \{2m \mid m \in \Z\}$ — подгруппа $(\Z, +)$.
+
+  - id: m3-def-homomorphism
+    kind: definition
+    topic: m3-homs
+    text: Дай определение гомоморфизма групп. Приведи пример.
+    answer: |-
+      Пусть $(G_1, *)$ и $(G_2, \star)$ — группы. Отображение $f\colon G_1 \to G_2$ — **гомоморфизм**, если
+
+      $$f(a * b) = f(a) \star f(b) \quad \text{для всех } a, b \in G_1.$$
+
+      Пример: $\det\colon GL_n(\R) \to (\R \setminus \{0\}, \cdot)$, так как $\det(AB) = \det A \cdot \det B$.
+
+  - id: m3-def-isomorphism
+    kind: definition
+    topic: m3-homs
+    text: Дай определение изоморфизма групп. Приведи пример.
+    answer: |-
+      **Изоморфизм** групп — биективный гомоморфизм $f\colon G_1 \to G_2$, то есть биекция с $f(a * b) = f(a) \star f(b)$ для всех $a, b \in G_1$. Группы **изоморфны** ($G_1 \cong G_2$), если существует изоморфизм $G_1 \to G_2$.
+
+      Пример: $\ln\colon (\R_{>0}, \cdot) \to (\R, +)$: $\ln(ab) = \ln a + \ln b$, обратное отображение — $e^x$.
+
+  - id: m3-def-hom-props
+    kind: definition
+    topic: m3-homs
+    text: Сформулируй два свойства гомоморфизма. Приведи пример гомоморфизма.
+    answer: |-
+      Пусть $f\colon G_1 \to G_2$ — гомоморфизм групп ($f(ab) = f(a) f(b)$), $e_1$ и $e_2$ — их нейтральные элементы. Тогда
+
+      1. $f(e_1) = e_2$;
+      2. $f(g^{-1}) = f(g)^{-1}$ для любого $g \in G_1$.
+
+      Пример: $\det\colon GL_n(\R) \to (\R \setminus \{0\}, \cdot)$; для него это $\det E = 1$ и $\det A^{-1} = \frac{1}{\det A}$.
+
+  - id: m3-def-kernel
+    kind: definition
+    topic: m3-homs
+    text: Что такое ядро гомоморфизма групп? Приведи пример.
+    answer: |-
+      **Ядро** гомоморфизма $f\colon G_1 \to G_2$ — множество элементов $G_1$, которые переходят в нейтральный элемент $e_2$ группы $G_2$:
+
+      $$\operatorname{Ker} f = \{g \in G_1 \mid f(g) = e_2\}.$$
+
+      Пример: у $\det\colon GL_n(\R) \to (\R \setminus \{0\}, \cdot)$ ядро — $SL_n(\R)$, матрицы с определителем $1$.
+
+  - id: m3-def-element-order
+    kind: definition
+    topic: m3-cyclic
+    text: Дай определение порядка элемента.
+    answer: >-
+      Пусть $a$ — элемент группы $G$. Если $a^q = e$ для некоторого целого $q \ge 1$, то наименьшее такое $q$ —
+      **порядок** элемента $a$, $\operatorname{ord} a$. Если $a^q \ne e$ при всех целых $q \ge 1$, то $a$ — элемент
+      бесконечного порядка, $\operatorname{ord} a = \infty$.
+
+  - id: m3-def-cayley-table
+    kind: definition
+    topic: m3-groups
+    text: Дай определение таблицы Кэли.
+    answer: >-
+      **Таблица Кэли** конечной группы $G = \{g_1, \dots, g_n\}$ — таблица $n \times n$, в которой на пересечении строки
+      $g_i$ и столбца $g_j$ стоит произведение $g_i g_j$ (множитель из строки — левый).
+
+  - id: m3-def-cyclic
+    kind: definition
+    topic: m3-cyclic
+    text: Сформулируй определение циклической группы. Приведи пример.
+    answer: |-
+      Группа $G$ **циклическая**, если $G = \langle a \rangle = \{a^n \mid n \in \Z\}$ для некоторого $a \in G$, то есть каждый элемент $G$ — степень $a$. Такой $a$ — **порождающий** элемент.
+
+      Пример: $(\Z, +) = \langle 1 \rangle$.
+
+  - id: m3-def-cyclic-count
+    kind: definition
+    topic: m3-cyclic
+    text: Сколько существует, с точностью до изоморфизма, циклических групп данного порядка?
+    answer: >-
+      Одна: любые две циклические группы одного порядка изоморфны. Бесконечная циклическая группа изоморфна $(\Z, +)$,
+      циклическая группа порядка $n$ изоморфна $(\Z_n, +)$ — группе вычетов по модулю $n$.
+
+  - id: m3-def-direct-product
+    kind: definition
+    topic: m3-lagrange
+    text: Что такое прямое произведение групп?
+    answer: |-
+      Пусть $(G_1, \circ)$ и $(G_2, *)$ — группы. **Прямое произведение** $G_1 \times G_2$ — множество пар $\{(x, y) \mid x \in G_1, y \in G_2\}$ с покоординатной операцией
+
+      $$(x_1, y_1) \star (x_2, y_2) = (x_1 \circ x_2,\ y_1 * y_2).$$
+
+      Это группа: нейтральный элемент — $(e_1, e_2)$, обратный к $(x, y)$ — $(x^{-1}, y^{-1})$.
+
+  - id: m3-def-dihedral-alternating
+    kind: definition
+    topic: m3-groups
+    text: Что такое группа диэдра? Что такое знакопеременная группа? Укажи число элементов в них.
+    answer: |-
+      **Группа диэдра** $D_n$ ($n \ge 3$) — все симметрии правильного $n$-угольника (движения плоскости, переводящие его в себя) с операцией последовательного выполнения. $|D_n| = 2n$: $n$ поворотов и $n$ осевых симметрий.
+
+      **Знакопеременная группа** $A_n$ — подгруппа $S_n$ из всех четных подстановок. $|A_n| = \frac{n!}{2}$ при $n \ge 2$.
+
+  - id: m3-def-order-generator
+    kind: definition
+    topic: m3-cyclic
+    text: Сформулируй утверждение о связи порядка элемента, порождающего циклическую группу, с порядком группы.
+    answer: |-
+      Для любого элемента $g$ группы $G$ порядок элемента равен числу элементов порожденной им циклической подгруппы $\langle g \rangle = \{g^k \mid k \in \Z\}$:
+
+      $$\operatorname{ord} g = |\langle g \rangle|.$$
+
+      Поэтому если $G = \langle g \rangle$, то $|G| = \operatorname{ord} g$.
+
+  - id: m3-def-subgroups-z
+    kind: definition
+    topic: m3-cyclic
+    text: Сформулируй утверждение о том, какими могут быть подгруппы группы целых чисел по сложению.
+    answer: |-
+      Подгруппы $(\Z, +)$ — это ровно множества
+
+      $$k\Z = \{km \mid m \in \Z\}, \qquad k \ge 0 \text{ — целое}.$$
+
+  - id: m3-def-left-coset
+    kind: definition
+    topic: m3-lagrange
+    text: Дай определение левого смежного класса по некоторой подгруппе.
+    answer: |-
+      Пусть $H$ — подгруппа группы $G$, $g \in G$. **Левый смежный класс** элемента $g$ по $H$ — множество
+
+      $$gH = \{gh \mid h \in H\}.$$
+
+  - id: m3-def-normal
+    kind: definition
+    topic: m3-normal
+    text: Дай определение нормальной подгруппы.
+    answer: >-
+      Подгруппа $H$ группы $G$ **нормальная** ($H \lhd G$), если $gH = Hg$ для каждого $g \in G$, где $gH = \{gh \mid h
+      \in H\}$ и $Hg = \{hg \mid h \in H\}$ — левый и правый смежные классы. Это равенство множеств, а не $gh = hg$ для
+      каждого $h$.
+
+  - id: m3-def-index
+    kind: definition
+    topic: m3-lagrange
+    text: Что такое индекс подгруппы?
+    answer: >-
+      **Индекс** подгруппы $H$ в группе $G$ — число левых смежных классов $gH = \{gh \mid h \in H\}$ группы $G$ по $H$.
+      Обозначение: $[G : H]$.
+
+  - id: m3-def-lagrange
+    kind: definition
+    topic: m3-lagrange
+    text: Сформулируй теорему Лагранжа.
+    answer: |-
+      Пусть $G$ — конечная группа, $H$ — её подгруппа. Тогда
+
+      $$|G| = |H| \cdot [G : H],$$
+
+      где $[G : H]$ — индекс, число левых смежных классов $G$ по $H$. В частности, порядок подгруппы делит порядок группы.
+
+  - id: m3-def-lagrange-corollaries
+    kind: definition
+    topic: m3-lagrange
+    text: Сформулируй три следствия из теоремы Лагранжа.
+    answer: |-
+      1. Если $G$ — конечная группа, то порядок любого её элемента $g$ (наименьшее $k \ge 1$ с $g^k = e$) делит $|G|$.
+      2. Если $G$ — конечная группа, то $g^{|G|} = e$ для любого $g \in G$.
+      3. Группа простого порядка $p$ циклическая, и её порождает любой элемент $g \ne e$.
+
+  - id: m3-def-cayley-theorem
+    kind: definition
+    topic: m3-lagrange
+    text: Сформулируй теорему Кэли.
+    refs: [thm:lec18:cayley]
+
+  - id: m3-def-normal-conjugation
+    kind: definition
+    topic: m3-normal
+    text: Сформулируй критерий нормальности подгруппы, использующий сопряжение.
+    answer: |-
+      Подгруппа $H \le G$ **нормальна** ($gH = Hg$ для всех $g \in G$) тогда и только тогда, когда
+
+      $$ghg^{-1} \in H \quad \text{для всех } g \in G,\ h \in H.$$
+
+      Равносильно: $gHg^{-1} = H$ для всех $g \in G$, где $gHg^{-1} = \{ghg^{-1} \mid h \in H\}$.
+
+  - id: m3-def-quotient
+    kind: definition
+    topic: m3-normal
+    text: Дай определение факторгруппы.
+    answer: |-
+      Пусть $H \lhd G$ — нормальная подгруппа. **Факторгруппа** $G/H$ — множество смежных классов $gH$ группы $G$ по $H$ с операцией
+
+      $$(g_1 H)(g_2 H) = (g_1 g_2) H.$$
+
+  - id: m3-def-natural
+    kind: definition
+    topic: m3-normal
+    text: Что такое естественный гомоморфизм?
+    answer: >-
+      Пусть $H \lhd G$. **Естественный гомоморфизм** — отображение $\varepsilon\colon G \to G/H$, $\varepsilon(g) = gH$,
+      которое сопоставляет элементу его смежный класс. Это эпиморфизм (сюръективный гомоморфизм), и $\operatorname{Ker} \varepsilon = H$.
+
+  - id: m3-def-normal-kernel
+    kind: definition
+    topic: m3-normal
+    text: Сформулируй критерий нормальности подгруппы, использующий понятие ядра гомоморфизма.
+    answer: >-
+      Подгруппа $H \le G$ нормальна тогда и только тогда, когда $H = \operatorname{Ker} f$ для некоторого гомоморфизма $f$
+      из $G$ в какую-нибудь группу. Ядро $\operatorname{Ker} f$ — элементы $G$, которые $f$ переводит в нейтральный
+      элемент.
+
+  - id: m3-def-hom-theorem
+    kind: definition
+    topic: m3-normal
+    text: Сформулируй теорему о гомоморфизме групп. Приведи пример.
+    answer: |-
+      Пусть $f\colon G_1 \to G_2$ — гомоморфизм групп. Тогда
+
+      $$G_1 / \operatorname{Ker} f \cong \operatorname{Im} f,$$
+
+      и изоморфизм задается правилом $\tau(g \operatorname{Ker} f) = f(g)$. Здесь $\operatorname{Ker} f = \{g \in G_1 \mid f(g) = e_2\}$ — ядро, $\operatorname{Im} f = f(G_1)$ — образ.
+
+      Пример: $\Z \to \Z_n$, $a \mapsto \bar a$, — эпиморфизм с ядром $n\Z$, поэтому $\Z / n\Z \cong \Z_n$.
+
+  - id: m3-def-automorphism
+    kind: definition
+    topic: m3-center
+    text: Сформулируй определение автоморфизма и внутреннего автоморфизма.
+    answer: |-
+      **Автоморфизм** группы $G$ — изоморфизм $G \to G$.
+
+      **Внутренний автоморфизм** — отображение $I_a\colon G \to G$, $I_a(g) = aga^{-1}$, для фиксированного $a \in G$ (сопряжение при помощи $a$).
+
+  - id: m3-def-center
+    kind: definition
+    topic: m3-center
+    text: Что такое центр группы? Приведи пример.
+    answer: |-
+      **Центр** группы $G$ — множество элементов, перестановочных со всеми элементами группы:
+
+      $$Z(G) = \{a \in G \mid ab = ba \text{ для всех } b \in G\}.$$
+
+      Пример: $Z(S_n) = \{\Id\}$ при $n \ge 3$.
+
+  - id: m3-def-quotient-center
+    kind: definition
+    topic: m3-center
+    text: Что можно сказать про факторгруппу группы по её центру?
+    answer: |-
+      Факторгруппа по центру $Z(G)$ изоморфна группе внутренних автоморфизмов $\operatorname{Inn}(G) = \{I_a \mid a \in G\}$, $I_a(g) = aga^{-1}$:
+
+      $$G / Z(G) \cong \operatorname{Inn}(G), \qquad a Z(G) \mapsto I_a.$$
+
+  - id: m3-proof-order-generator
+    kind: proof
+    topic: m3-cyclic
+    text: Сформулируй и докажи утверждение о связи порядка элемента, порождающего циклическую группу, с порядком группы.
+    solution: |-
+      *Формулировка.* Если $G = \langle g \rangle$ — циклическая группа с порождающим $g$, то $|G| = \operatorname{ord} g$. Точнее, для
+      любого элемента $g$ группы $|\langle g \rangle| = \operatorname{ord} g$: если $\operatorname{ord} g = m$, то
+      $\langle g \rangle = \{e, g, \dots, g^{m - 1}\}$ и эти $m$ элементов различны; если
+      $\operatorname{ord} g = \infty$, то все степени $g^n$, $n \in \Z$, различны.
+
+      Здесь $\langle g \rangle = \{g^n \mid n \in \Z\}$, а $\operatorname{ord} g$ — наименьшее $q \ge 1$ с $g^q = e$
+      ($\infty$, если такого нет).
+
+      *Доказательство.* Пользуемся правилами $g^k g^l = g^{k + l}$ и $(g^k)^q = g^{kq}$ для целых показателей. Если
+      $g^k = g^s$ при $k > s$, то после умножения на $g^{-s}$ получаем $g^{k - s} = e$, где $k - s \ge 1$.
+
+      *$\operatorname{ord} g = \infty$.* Тогда $g^q \ne e$ при всех $q \ge 1$, поэтому никакие две степени не совпадают, и
+      $\langle g \rangle$ бесконечна.
+
+      *$\operatorname{ord} g = m$.* Показатель любой степени $g^k$ разделим с остатком: $k = qm + r$,
+      $0 \le r \le m - 1$ (и при отрицательном $k$). Тогда $g^k = (g^m)^q g^r = g^r$, то есть $\langle g \rangle = \{e, g, \dots, g^{m - 1}\}$. Эти
+      элементы различны: если $g^k = g^s$ при $0 \le s < k \le m - 1$, то $g^{k - s} = e$ при $0 < k - s < m$, что
+      противоречит минимальности $m$. Итак, $|\langle g \rangle| = m$.
+    refs: [thm:lec17:order-cyclic, cor:lec17:generator, prop:lec17:divides]
+
+  - id: m3-proof-injectivity
+    kind: proof
+    topic: m3-homs
+    text: Докажи, что гомоморфизм групп инъективен тогда и только тогда, когда его ядро тривиально.
+    solution: |-
+      *Формулировка.* Гомоморфизм $f\colon G_1 \to G_2$ инъективен тогда и только тогда, когда его ядро
+      $\operatorname{Ker} f = \{g \in G_1 \mid f(g) = e_2\}$ тривиально: $\operatorname{Ker} f = \{e_1\}$; здесь $e_1$,
+      $e_2$ — нейтральные элементы $G_1$, $G_2$.
+
+      *Доказательство.* Используем свойства гомоморфизма: $f(e_1) = e_2$ и $f(g^{-1}) = f(g)^{-1}$.
+
+      *Необходимость.* Пусть $f$ инъективен. $e_1 \in \operatorname{Ker} f$, так как $f(e_1) = e_2$. Если
+      $g \in \operatorname{Ker} f$, то $f(g) = e_2 = f(e_1)$, и по инъективности $g = e_1$.
+
+      *Достаточность.* Пусть $\operatorname{Ker} f = \{e_1\}$ и $f(x_1) = f(x_2)$. Умножим слева на $f(x_1)^{-1}$:
+
+      $$e_2 = f(x_1)^{-1} f(x_2) = f(x_1^{-1}) f(x_2) = f(x_1^{-1} x_2).$$
+
+      Значит, $x_1^{-1} x_2 \in \operatorname{Ker} f = \{e_1\}$, то есть $x_1^{-1} x_2 = e_1$ и $x_2 = x_1$.
+    refs: [thm:lec19:injectivity, prop:lec19:hom-props, def:lec19:kernel]
+
+  - id: m3-proof-subgroups-z
+    kind: proof
+    topic: m3-cyclic
+    text: Сформулируй и докажи утверждение о том, какими могут быть подгруппы группы целых чисел по сложению.
+    solution: |-
+      *Формулировка.* Любая подгруппа $H$ группы $(\Z, +)$ имеет вид $k\Z = \{km \mid m \in \Z\}$ для единственного целого $k \ge 0$:
+      $k = 0$ при $H = \{0\}$, иначе $k$ — наименьшее положительное число в $H$. Обратно, каждое $k\Z$ — подгруппа.
+
+      *Доказательство.* $k\Z$ — подгруппа: $0 \in k\Z$ и $km_1 - km_2 = k(m_1 - m_2) \in k\Z$ (критерий подгруппы).
+
+      Пусть $H \le \Z$. Если $H = \{0\}$, то $H = 0\Z$. Иначе в $H$ есть $a \ne 0$, а с ним и $-a$, поэтому в $H$ есть
+      положительные числа; пусть $k$ — наименьшее из них.
+
+      *$k\Z \subseteq H$.* Так как $k \in H$, в $H$ лежат все кратные $km$, $m \in \Z$: это циклическая подгруппа
+      $\langle k \rangle = k\Z$.
+
+      *$H \subseteq k\Z$.* Пусть $a \in H$. Разделим с остатком: $a = qk + r$, $0 \le r < k$. Тогда $r = a - qk$ —
+      разность элементов $H$ ($qk \in k\Z \subseteq H$), то есть $r \in H$. Если $r > 0$, то $r$ — положительное число в
+      $H$, меньшее $k$, что противоречит выбору $k$. Значит, $r = 0$ и $a = qk \in k\Z$.
+
+      *Единственность $k$.* При $k \ge 1$ наименьшее положительное число в $k\Z$ — само $k$, а в $0\Z = \{0\}$
+      положительных чисел нет, поэтому разные $k \ge 0$ дают разные подгруппы.
+    refs: [thm:lec17:subgroups-z, prop:lec17:cyclic-subgroup, ex:lec16:subgroups]
+
+  - id: m3-proof-lagrange
+    kind: proof
+    topic: m3-lagrange
+    text: Сформулируй и докажи теорему Лагранжа (включая две леммы).
+    solution: |-
+      *Формулировка.* Пусть $H \le G$, $gH = \{gh \mid h \in H\}$ — левый смежный класс, $[G : H]$ — число различных левых классов.
+
+      - Лемма 1: классы $g_1 H$ и $g_2 H$ либо совпадают, либо не пересекаются.
+
+      - Лемма 2: отображение $h \mapsto gh$ — биекция $H \to gH$; при конечной $H$ выполнено $|gH| = |H|$.
+
+      - Теорема Лагранжа: если $G$ конечна, то $|G| = |H| \cdot [G : H]$; в частности, $|H|$ делит $|G|$.
+
+      *Доказательство.* *Лемма 1.* Пусть классы пересекаются: $g_1 h_1 = g_2 h_2$ для некоторых $h_1, h_2 \in H$. Тогда
+      $g_2 = g_1 h_1 h_2^{-1}$, и любой элемент $g_2 h \in g_2 H$ равен $g_1 (h_1 h_2^{-1} h)$, где
+      $h_1 h_2^{-1} h \in H$, так как $H$ — подгруппа. Значит, $g_2 H \subseteq g_1 H$. Так же из
+      $g_1 = g_2 h_2 h_1^{-1}$ получаем $g_1 H \subseteq g_2 H$, и классы совпадают.
+
+      *Лемма 2.* Сюръективность — по определению $gH$. Инъективность: из $g h_1 = g h_2$ умножением слева на $g^{-1}$
+      получаем $h_1 = h_2$.
+
+      *Теорема.* Каждый $g \in G$ лежит в классе $gH$ ($g = ge$, $e \in H$), поэтому $G$ — объединение левых классов. По
+      лемме 1 различные классы не пересекаются, по лемме 2 в каждом $|H|$ элементов, а различных классов $[G : H]$.
+      Значит, $|G| = |H| \cdot [G : H]$.
+    refs: [lem:lec18:cosets-disjoint, lem:lec18:coset-size, thm:lec18:lagrange, def:lec18:index]
+
+  - id: m3-proof-cayley
+    kind: proof
+    topic: m3-lagrange
+    text: Сформулируй и докажи теорему Кэли.
+    solution: |-
+      *Формулировка.* Любая конечная группа порядка $n$ изоморфна некоторой подгруппе группы подстановок $S_n$.
+
+      *Доказательство.* Пусть $G = \{g_1, \dots, g_n\}$. Подстановки умножаем слева направо: $\sigma\tau$ — сначала
+      $\sigma$, потом $\tau$.
+
+      *Правый сдвиг задает подстановку.* Для $a \in G$ положим $R_a(g) = ga$. Это биекция $G \to G$ с обратной
+      $R_{a^{-1}}$: $(ga)a^{-1} = g$ и $(ga^{-1})a = g$. Значит, $R_a$ переставляет $g_1, \dots, g_n$ и задает
+      подстановку $\sigma_a \in S_n$ по правилу $R_a(g_i) = g_{\sigma_a(i)}$.
+
+      *$\sigma_a \sigma_b = \sigma_{ab}$.* В произведении $\sigma_a \sigma_b$ номер $i$ переходит в номер элемента
+      $R_b(R_a(g_i)) = (g_i a) b = g_i (ab) = R_{ab}(g_i)$, то есть в $\sigma_{ab}(i)$.
+
+      *$H = \{\sigma_a \mid a \in G\}$ — подгруппа $S_n$.* $\sigma_e = \Id$, так как $R_e(g) = g$. Поэтому
+      $\sigma_b \sigma_{b^{-1}} = \sigma_e = \Id$, то есть $\sigma_b^{-1} = \sigma_{b^{-1}}$, и
+      $\sigma_a \sigma_b^{-1} = \sigma_{ab^{-1}} \in H$. По критерию подгруппы $H \le S_n$.
+
+      *Изоморфизм.* Отображение $\varphi(a) = \sigma_a$, $G \to H$, — гомоморфизм, так как
+      $\sigma_{ab} = \sigma_a \sigma_b$, и сюръекция по определению $H$. Оно инъективно: если $\sigma_a = \sigma_b$, то
+      $R_a(e) = R_b(e)$, то есть $a = b$. Значит, $\varphi$ — изоморфизм $G$ на $H \le S_n$.
+    refs: [thm:lec18:cayley, thm:lec16:criterion, rem:lec18:left-shifts]
+
+  - id: m3-proof-normal-conjugation
+    kind: proof
+    topic: m3-normal
+    text: Сформулируй и докажи критерий нормальности подгруппы, использующий сопряжение.
+    solution: |-
+      *Формулировка.* Для подгруппы $H \le G$ равносильны условия:
+
+      1. $H \lhd G$, то есть $gH = Hg$ для всех $g \in G$;
+
+      2. $ghg^{-1} \in H$ для всех $g \in G$, $h \in H$, то есть $gHg^{-1} \subseteq H$;
+
+      3. $gHg^{-1} = H$ для всех $g \in G$.
+
+      Здесь $gHg^{-1} = \{ghg^{-1} \mid h \in H\}$.
+
+      *Доказательство.* *1 $\Rightarrow$ 2.* Пусть $g \in G$, $h \in H$. Тогда $gh \in gH = Hg$, то есть $gh = h'g$ для
+      некоторого $h' \in H$. Умножив справа на $g^{-1}$, получаем $ghg^{-1} = h' \in H$.
+
+      *2 $\Rightarrow$ 3.* Включение $gHg^{-1} \subseteq H$ дано, докажем $H \subseteq gHg^{-1}$. Пусть $h \in H$. По
+      условию 2 для элемента $g^{-1}$ имеем $\tilde h = g^{-1} h g \in H$, и
+
+      $$h = g (g^{-1} h g) g^{-1} = g \tilde h g^{-1} \in gHg^{-1}.$$
+
+      *3 $\Rightarrow$ 1.* Пусть $x = gh \in gH$. Тогда $x = (ghg^{-1}) g$, где $ghg^{-1} \in gHg^{-1} = H$, поэтому
+      $x \in Hg$. Обратно, пусть $x = hg \in Hg$. По условию 3 $h \in gHg^{-1}$, то есть $h = g h' g^{-1}$ для некоторого
+      $h' \in H$, и $x = g h' g^{-1} g = g h' \in gH$. Значит, $gH = Hg$.
+    refs: [thm:lec20:normal-criterion, def:lec19:normal, def:lec20:conjugate]
+
+  - id: m3-proof-normal-kernel
+    kind: proof
+    topic: m3-normal
+    text: Сформулируй и докажи критерий нормальности подгруппы, использующий понятие ядра гомоморфизма.
+    solution: |-
+      *Формулировка.* Подгруппа $H \le G$ нормальна тогда и только тогда, когда $H = \operatorname{Ker} f$ для некоторого гомоморфизма
+      $f$ из $G$ в какую-нибудь группу.
+
+      *Доказательство.* *Ядро нормально.* Пусть $f\colon G \to G_2$ — гомоморфизм, $e_2$ — нейтральный элемент $G_2$,
+      $K = \operatorname{Ker} f$. Ядро — подгруппа: $e \in K$, и для $a, b \in K$ имеем
+      $f(ab^{-1}) = f(a) f(b)^{-1} = e_2$. Для $g, x \in G$, используя $f(g^{-1}x) = f(g)^{-1} f(x)$ и
+      $f(xg^{-1}) = f(x) f(g)^{-1}$:
+
+      $$x \in gK \;\Leftrightarrow\; g^{-1} x \in K \;\Leftrightarrow\; f(x) = f(g), \qquad x \in Kg \;\Leftrightarrow\; x g^{-1} \in K \;\Leftrightarrow\; f(x) = f(g).$$
+
+      Значит, $gK = Kg$ для всех $g$, и $K \lhd G$.
+
+      *Нормальная подгруппа — ядро.* Пусть $H \lhd G$. Умножение классов $(g_1 H)(g_2 H) = (g_1 g_2) H$ корректно:
+      если $g_1' = g_1 h_1$, $g_2' = g_2 h_2$, то $h_1 g_2 \in Hg_2 = g_2 H$, то есть $h_1 g_2 = g_2 h_3$, и
+      $g_1' g_2' = g_1 g_2 (h_3 h_2) \in (g_1 g_2) H$, поэтому $(g_1' g_2') H = (g_1 g_2) H$. С этим умножением $G/H$ —
+      группа с нейтральным элементом $eH = H$ и обратным $(gH)^{-1} = g^{-1} H$; ассоциативность переходит из $G$.
+
+      Естественное отображение $\varepsilon\colon G \to G/H$, $\varepsilon(g) = gH$, — гомоморфизм:
+      $\varepsilon(g_1 g_2) = (g_1 g_2) H = (g_1 H)(g_2 H)$. Его ядро: $\varepsilon(g) = H \Leftrightarrow gH = eH
+      \Leftrightarrow g \in H$. Значит, $H = \operatorname{Ker} \varepsilon$.
+    refs: [cor:lec20:normal-kernel, prop:lec20:fibers, prop:lec20:natural, thm:lec19:quotient-correct]
+
+  - id: m3-proof-hom-theorem
+    kind: proof
+    topic: m3-normal
+    text: Сформулируй и докажи теорему о гомоморфизме групп.
+    solution: |-
+      *Формулировка.* Если $f\colon G_1 \to G_2$ — гомоморфизм групп, то $G_1 / \operatorname{Ker} f \cong \operatorname{Im} f$, и
+      изоморфизм задается правилом $\tau(g \operatorname{Ker} f) = f(g)$.
+
+      *Доказательство.* Пусть $e_1$, $e_2$ — нейтральные элементы $G_1$, $G_2$ и $K = \operatorname{Ker} f = \{g \in G_1 \mid f(g) = e_2\}$.
+      Гомоморфизм сохраняет нейтральный и обратный: $f(e_1) = e_2$, $f(g^{-1}) = f(g)^{-1}$. Ядро — подгруппа: $e_1 \in K$,
+      и для $a, b \in K$ имеем $f(ab^{-1}) = f(a) f(b)^{-1} = e_2$, то есть $ab^{-1} \in K$ (критерий подгруппы). Ядро
+      нормально: для $k \in K$, $g \in G_1$ имеем $f(gkg^{-1}) = f(g) e_2 f(g)^{-1} = e_2$, то есть $gKg^{-1} \subseteq K$. Поэтому факторгруппа $G_1 / K$ с
+      умножением $(g_1 K)(g_2 K) = (g_1 g_2) K$ определена. Образ $\operatorname{Im} f$ — подгруппа $G_2$:
+      $f(a) f(b)^{-1} = f(ab^{-1}) \in \operatorname{Im} f$. Еще понадобится: $g' \in gK \Leftrightarrow g^{-1} g' \in K
+      \Leftrightarrow f(g)^{-1} f(g') = e_2 \Leftrightarrow f(g') = f(g)$.
+
+      *Корректность.* Если $gK = g'K$, то $g' \in gK$, и $f(g') = f(g)$: значение $\tau$ не зависит от представителя.
+
+      *Гомоморфизм.* По определению умножения классов
+
+      $$\tau\bigl((g_1 K)(g_2 K)\bigr) = \tau\bigl((g_1 g_2) K\bigr) = f(g_1 g_2) = f(g_1) f(g_2) = \tau(g_1 K) \, \tau(g_2 K).$$
+
+      *Сюръективность.* Каждый элемент $\operatorname{Im} f$ имеет вид $f(g) = \tau(gK)$.
+
+      *Инъективность.* Если $\tau(g_1 K) = \tau(g_2 K)$, то $f(g_2) = f(g_1)$, поэтому $g_2 \in g_1 K$ и
+      $g_1 K = g_2 K$.
+
+      Итак, $\tau$ — изоморфизм $G_1 / K \to \operatorname{Im} f$.
+    refs: [thm:lec20:hom-theorem, prop:lec20:kernel-normal, prop:lec20:fibers, prop:lec19:image-subgroup]
+
+  - id: m3-proof-center-normal
+    kind: proof
+    topic: m3-center
+    text: Докажи, что центр группы является её нормальной подгруппой.
+    solution: |-
+      *Формулировка.* Центр $Z(G) = \{a \in G \mid ab = ba \text{ для всех } b \in G\}$ — нормальная подгруппа $G$.
+
+      *Доказательство.* *Подгруппа.* $e \in Z(G)$, так как $eg = g = ge$. Пусть $a, b \in Z(G)$, $g \in G$. Из
+      $bg = gb$ умножением на $b^{-1}$ слева и справа получаем $g b^{-1} = b^{-1} g$. Тогда
+
+      $$(ab^{-1}) g = a (g b^{-1}) = (ag) b^{-1} = (ga) b^{-1} = g (ab^{-1}),$$
+
+      то есть $ab^{-1} \in Z(G)$, и по критерию подгруппы $Z(G) \le G$.
+
+      *Нормальность.* Для $z \in Z(G)$ и $g \in G$ имеем $gzg^{-1} = zgg^{-1} = z \in Z(G)$. По критерию нормальности
+      через сопряжение [-@thm:lec20:normal-criterion] $Z(G) \lhd G$.
+    refs: [prop:lec21:center-normal, def:lec21:center, thm:lec20:normal-criterion]
+
+  - id: m3-proof-quotient-center
+    kind: proof
+    topic: m3-center
+    text: Сформулируй и докажи утверждение о том, чему изоморфна факторгруппа группы по её центру.
+    solution: |-
+      *Формулировка.* Для любой группы $G$ выполнено $G / Z(G) \cong \operatorname{Inn}(G)$, где
+      $\operatorname{Inn}(G) = \{I_a \mid a \in G\}$ — группа внутренних автоморфизмов $I_a(g) = aga^{-1}$ (с композицией);
+      изоморфизм переводит класс $a Z(G)$ в $I_a$.
+
+      *Доказательство.* *$I_a$ — автоморфизм, и $I_a \circ I_b = I_{ab}$.* $I_a$ — гомоморфизм:
+      $I_a(g_1 g_2) = a g_1 g_2 a^{-1} = (a g_1 a^{-1})(a g_2 a^{-1})$. Композиция:
+      $(I_a \circ I_b)(g) = a(bgb^{-1})a^{-1} = (ab) g (ab)^{-1} = I_{ab}(g)$. Отсюда
+      $I_a \circ I_{a^{-1}} = I_{a^{-1}} \circ I_a = I_e = \Id_G$, так что $I_a$ биективен.
+
+      Рассмотрим $\varphi\colon G \to \operatorname{Aut}(G)$, $\varphi(a) = I_a$.
+
+      *Гомоморфизм:* $\varphi(ab) = I_{ab} = I_a \circ I_b = \varphi(a) \circ \varphi(b)$.
+
+      *Образ:* $\operatorname{Im} \varphi = \{I_a \mid a \in G\} = \operatorname{Inn}(G)$.
+
+      *Ядро:* $a \in \operatorname{Ker} \varphi \Leftrightarrow I_a = \Id_G \Leftrightarrow aga^{-1} = g$ для всех
+      $g \Leftrightarrow ag = ga$ для всех $g \Leftrightarrow a \in Z(G)$.
+
+      По теореме о гомоморфизме [-@thm:lec20:hom-theorem] $G / \operatorname{Ker} \varphi \cong \operatorname{Im} \varphi$,
+      то есть $G / Z(G) \cong \operatorname{Inn}(G)$, и изоморфизм переводит $a Z(G)$ в $\varphi(a) = I_a$.
+    refs: [thm:lec21:inn-center, prop:lec21:inner, thm:lec20:hom-theorem]

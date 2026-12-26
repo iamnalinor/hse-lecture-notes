@@ -1,7 +1,8 @@
 ---
 course: algebra
 title: "Подготовка к КР-1: алгебра"
-date: 2026-11-07
+event: { semester: 1, work: КР-1 }
+archived: true
 ---
 
 # О контрольной

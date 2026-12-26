@@ -6,12 +6,12 @@ import { type Source, SOURCES } from "#web/domain/sources.ts";
 export const TEXT_LINK =
   "font-semibold text-ink underline decoration-ink/30 underline-offset-2 [text-decoration-skip-ink:none] hover:decoration-ink";
 
+type Props = { readonly className: string; readonly course: CourseId };
+
 /** What the notes of the course were written from: one block for the whole course, not per note. */
-export const CourseSources = ({ course }: { readonly course: CourseId }) => (
-  <section aria-labelledby="sources" className="pt-3 pb-20">
-    <h2 className="mb-3 text-title3 font-semibold" id="sources">
-      Источники
-    </h2>
+export const CourseSources = ({ className, course }: Props) => (
+  <section aria-label="Источники" className={className}>
+    <h2 className="mb-3 text-title3 font-semibold">Источники</h2>
     <ul className="flex max-w-200 flex-col gap-2 text-subhead/snug">
       {SOURCES[course].map((source) => (
         <li key={source.title}>

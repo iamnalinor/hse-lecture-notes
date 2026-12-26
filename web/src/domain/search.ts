@@ -5,7 +5,7 @@ import { LEGAL_SCOPE } from "./legal.ts";
 import { paths } from "./paths.ts";
 import { isPrepId } from "./preps.ts";
 import { PUD_SCOPE } from "./pud.ts";
-import { splitTex } from "./text.ts";
+import { labelHeading, splitTex } from "./text.ts";
 
 /** A snippet of document text: formulas stay TeX, `mark` is a matched word. */
 export type SnippetPart = { readonly kind: "mark" | "math" | "text"; readonly value: string };
@@ -186,12 +186,11 @@ const numberHits = (
       })
       .map((label): SearchHit => {
         const entry = entries.get(`${course}/${label.weekId}#${label.id}`);
-        const title = label.title === "" ? "" : ` (${label.title})`;
         return {
           anchor: label.id,
           course,
           doc: label.weekId,
-          heading: entry?.heading ?? `${label.name} ${label.number}${title}`,
+          heading: entry?.heading ?? labelHeading(label),
           lecture: label.lecture,
           snippet: entry === undefined || entry.text === "" ? [] : snippetOf(entry.text, words),
         };
@@ -221,16 +220,18 @@ export const search = (
 };
 
 export const hitPath = (hit: SearchHit): string => {
+  // A legal document or a prep page as a whole has no anchor.
+  const anchor = hit.anchor === "" ? undefined : hit.anchor;
   if (hit.course === LEGAL_SCOPE) {
-    return paths.legalDoc(hit.doc, hit.anchor === "" ? undefined : hit.anchor);
+    return paths.legalDoc(hit.doc, anchor);
   }
   if (hit.course === PUD_SCOPE) {
-    return paths.pud(hit.doc, hit.anchor);
+    return paths.pud(hit.doc, anchor);
   }
   if (isCourseDoc(hit.doc)) {
-    return paths[hit.doc](hit.course, hit.anchor);
+    return paths[hit.doc](hit.course, anchor);
   }
   return isPrepId(hit.doc)
-    ? paths.prep(hit.course, hit.doc, hit.anchor)
-    : paths.lecture(hit.course, hit.doc, hit.anchor);
+    ? paths.prep(hit.course, hit.doc, anchor)
+    : paths.lecture(hit.course, hit.doc, anchor);
 };

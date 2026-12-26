@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Protocol
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from notes_build import ticket_bank
+from notes_build import prep_event, ticket_bank
 from notes_build.common import (
     CHEATSHEET_PAGES,
     CONTENT,
@@ -289,6 +289,7 @@ def build_pdf(paths: BuildPaths, doc: Doc) -> list[str]:
             "notes_mode=render",
             "-M",
             f"notes_index={paths.index_file}",
+            *prep_event.pandoc_args(prep_event.of_doc(doc)),
         ],
     )
     pdf_out, stamp = pdf_outputs(paths, doc)
@@ -414,18 +415,19 @@ def build_all(args: argparse.Namespace, failures: list[str]) -> list[str]:
         extra_targets = extra_docs
     warnings: list[str] = []
     if not args.no_pdf:
+        pdf_targets = [d for d in targets if d.has_pdf]
         toolchain_digest()  # once, before the worker threads would each compute it
         sheets = [
             c for d in targets if d.kind == "prep" for c in find_cheatsheets(paths.src, d.course, d.week_id)
         ]
-        for doc_warnings in run_parallel("PDF", partial(build_pdf, paths), targets, args.jobs, failures):
+        for doc_warnings in run_parallel("PDF", partial(build_pdf, paths), pdf_targets, args.jobs, failures):
             warnings += doc_warnings
         for doc_warnings in run_parallel(
             "PDF", partial(build_cheatsheet, paths), sheets, args.jobs, failures
         ):
             warnings += doc_warnings
         if not args.only:
-            keep = {p.resolve() for d in targets for p in pdf_outputs(paths, d)}
+            keep = {p.resolve() for d in pdf_targets for p in pdf_outputs(paths, d)}
             keep |= {p.resolve() for c in sheets for p in cheatsheet_outputs(paths, c)}
             for p in prune_outputs(paths, keep):
                 print(f"PDF  rm  {p.relative_to(paths.out)}")
