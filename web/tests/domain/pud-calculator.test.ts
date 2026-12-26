@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { accumulate } from "#web/domain/grades.ts";
 import { calculateGrade, markFields, typeMark } from "#web/domain/pud-calculator.ts";
-import { gradeRows } from "#web/domain/pud-grading.ts";
+import { formatTotal, gradeRows } from "#web/domain/pud-grading.ts";
 import { PudPageSchema } from "#web/domain/pud.ts";
 
 const stageOf = (stage: object) => {
@@ -92,6 +92,18 @@ describe("grade calculator", () => {
     ).toBeCloseTo(6.68);
   });
 
+  it.each([
+    [{ ДЗ: 6.49, КР: 6.49 }, 6, "6,49"],
+    // 6.496: two digits must not turn it into a 6,50, which becomes 7.
+    [{ ДЗ: 6.5, КР: 6.49 }, 6, "6,49"],
+    [{ ДЗ: 6.5, КР: 6.5 }, 7, "6,50"],
+    [{ ДЗ: 5.5, КР: 8 }, 7, "6,50"],
+  ])("does not promise a grade that %j does not give", (marks, rounded, shown) => {
+    const grade = gradeOf({ elements: WORKS }, marks);
+    expect(grade?.rounded).toBe(rounded);
+    expect(formatTotal(grade?.value ?? 0)).toBe(shown);
+  });
+
   it("gives the fixed grade for skipping the exam", () => {
     const exam = { skip_from: 7.5, skip_grade: 8, weight: 0.6, when: "" };
     expect(gradeOf({ elements: WORKS, optional_exam: exam }, { ДЗ: 10, КР: 10 })?.value).toBe(8);
@@ -113,8 +125,10 @@ describe("grade calculator", () => {
     ["100", 10, "10,0"],
     ["105", 10, undefined],
     ["10,5", 10, undefined],
-    ["6,72", 10, "6,7"],
-    ["9,99", 10, "9,9"],
+    ["6,72", 10, "6,72"],
+    ["9,999", 10, "9,99"],
+    ["825", 10, "8,25"],
+    ["10,01", 10, undefined],
     [",", 10, "0,"],
     [",5", 10, "0,5"],
     ["0", 10, "0"],

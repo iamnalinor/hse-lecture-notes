@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   currentStage,
+  formatFieldMark,
+  formatTotal,
   formatWeight,
   formulaText,
   gradeFormula,
@@ -53,6 +55,16 @@ describe("grading of a syllabus", () => {
     expect(formatWeight(0.27)).toBe("27\u{A0}%");
     expect(formatWeight(0.105)).toBe("10,5\u{A0}%");
     expect(formatWeight(1 / 3)).toBe("33,3\u{A0}%");
+  });
+
+  it("cuts what is still to be rounded", () => {
+    expect([6.496, 6.5, 0.1 + 0.2, 10].map((sum) => formatTotal(sum))).toEqual([
+      "6,49",
+      "6,50",
+      "0,30",
+      "10,00",
+    ]);
+    expect([8, 8.25, 6.496].map((mark) => formatFieldMark(mark))).toEqual(["8,0", "8,25", "6,49"]);
   });
 
   it("shows percentage weights for marks given in grade points", () => {

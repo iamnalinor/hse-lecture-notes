@@ -11,15 +11,21 @@ const decimal = (value: number): string => String(value).replace(".", ",");
 
 const EPS = 1e-9;
 
-/** `6.95` → `6,9`, `10` → `10,0`. Cut, not rounded: 3,46 shown as 3,5 would seem to round to 4. */
-export const formatMark = (mark: number): string =>
-  (Math.floor(mark * 10 + EPS * 10) / 10).toFixed(1).replace(".", ",");
+/** Cut, not rounded: 6,496 shown as 6,50 would seem to become 7. */
+const cut = (value: number, digits: 1 | 2): string => {
+  const scale = 10 ** digits;
+  return (Math.floor((value + EPS) * scale) / scale).toFixed(digits).replace(".", ",");
+};
 
-/** The mark in its field: `8` → `8,0`, and a mark of a sheet keeps its hundredths, `8.25` → `8,25`. */
+/** `6.95` → `6,9`, `10` → `10,0`. */
+export const formatMark = (mark: number): string => cut(mark, 1);
+
+/** A sum that is still to be rounded to a grade: `6.499` → `6,49`, `6.5` → `6,50`. */
+export const formatTotal = (sum: number): string => cut(sum, 2);
+
+/** The mark in its field: `8` → `8,0`, and hundredths are shown when there are any, `8.25` → `8,25`. */
 export const formatFieldMark = (mark: number): string =>
-  Number.isSafeInteger(Math.round(mark * 1e6) / 1e5)
-    ? formatMark(mark)
-    : mark.toFixed(2).replace(".", ",");
+  Number.isSafeInteger(Math.round(mark * 1e6) / 1e5) ? formatMark(mark) : cut(mark, 2);
 
 /** `2.025` → `2,03`: two digits, or the column would visibly not add up to the grade. */
 export const formatPoints = (points: number): string =>

@@ -47,7 +47,7 @@ const Slider = ({ label, mark, max, onSet }: Props) => {
 };
 
 /**
-One mark, set by a slider or typed beside it, in tenths; one from a sheet may have hundredths. No mark is not a zero: it is grey, and an emptied field takes
+One mark, set by a slider in tenths or typed beside it, up to hundredths. No mark is not a zero: it is grey, and an emptied field takes
 the mark back. The field takes nothing but marks up to the maximum and puts the comma itself.
 */
 export const MarkControl = ({ label, mark, max, onSet }: Props) => {

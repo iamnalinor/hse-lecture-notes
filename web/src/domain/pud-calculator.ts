@@ -38,7 +38,7 @@ export const markFields = (stage: PudStage, row: GradeRow): readonly MarkField[]
 export const parseMark = (text: string): number | undefined =>
   text === "" ? undefined : Number(text.replace(",", "."));
 
-type Digits = readonly [whole: string, tenths: string];
+type Digits = readonly [whole: string, decimals: string];
 
 /** The first number takes as many digits as fit in the maximum: `99` → `9`, `9`; `105` → `10`, `5`; `07` → `0`, `7`. */
 const splitDigits = (digits: string, max: number): Digits | undefined => {
@@ -64,7 +64,7 @@ const typedDigits = (text: string, max: number): Digits | undefined => {
 
 /**
 What a field shows for a typed or pasted text: a point becomes a comma, and digits that do not fit before the comma go
-after it (`99` → `9,9`). Tenths only. `undefined` for a text that is not a mark up to the maximum.
+after it (`99` → `9,9`, `825` → `8,25`). Up to hundredths. `undefined` for a text that is not a mark up to the maximum.
 */
 export const typeMark = (text: string, max: number): string | undefined => {
   const typed = text.trim();
@@ -75,9 +75,9 @@ export const typeMark = (text: string, max: number): string | undefined => {
   if (digits === undefined) {
     return undefined;
   }
-  const [whole, tenths] = digits;
-  const hasComma = tenths !== "" || /[.,]/u.test(typed);
-  const shown = hasComma ? `${whole},${tenths.slice(0, 1)}` : whole;
+  const [whole, decimals] = digits;
+  const hasComma = decimals !== "" || /[.,]/u.test(typed);
+  const shown = hasComma ? `${whole},${decimals.slice(0, 2)}` : whole;
   return (parseMark(shown) ?? 0) <= max + EPS ? shown : undefined;
 };
 
