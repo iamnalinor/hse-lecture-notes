@@ -7,6 +7,7 @@ import type { TicketQuestion as Question } from "#web/domain/schemas.ts";
 import { FragmentView } from "#web/shared/reader/fragment-view.tsx";
 import { Reveal } from "#web/shared/reader/reveal.tsx";
 import { TexText } from "#web/shared/reader/tex-text.tsx";
+import { fadeOnce } from "#web/shared/ui/fade-once.ts";
 import { useHasChanged } from "#web/shared/ui/use-has-changed.ts";
 
 import { TicketAnswer } from "./answer.tsx";
@@ -55,8 +56,8 @@ export const QuestionRow = ({
       <div>
         <div
           className={`[&_.prose-notes>p:first-child]:mt-0 [&_.prose-notes>p:last-child]:mb-0 ${className}`}
-          data-fade-in={isSwapped ? "" : undefined}
           key={question.id}
+          {...fadeOnce(isSwapped)}
         >
           <FragmentView course={course} docId={prepId} html={question.text} lecture={undefined} />
         </div>

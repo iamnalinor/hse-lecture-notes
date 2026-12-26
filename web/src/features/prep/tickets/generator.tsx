@@ -14,10 +14,12 @@ import {
   type TicketPart,
 } from "#web/domain/tickets.ts";
 import { BUTTON_PRIMARY } from "#web/shared/ui/button.ts";
+import { fadeOnce } from "#web/shared/ui/fade-once.ts";
 import { GENERATOR_CARD, GeneratorSkeleton } from "#web/shared/ui/skeleton.tsx";
 import { useBrowserValue } from "#web/shared/ui/use-browser-value.ts";
 import { useHasChanged } from "#web/shared/ui/use-has-changed.ts";
 
+import { BankFailure } from "./bank-failure.tsx";
 import { forgetSpoilers } from "./open-spoilers.ts";
 import { TicketQuestion } from "./question.tsx";
 import { TopicFilter } from "./topic-filter.tsx";
@@ -62,8 +64,8 @@ const Ticket = ({
       {shown.parts.map((part, index) => (
         <section
           className="mt-4 first:mt-0"
-          data-fade-in={isRedrawn ? "" : undefined}
           key={`${String(shown.serial)}-${String(index)}`}
+          {...fadeOnce(isRedrawn)}
         >
           <h3 className="m-0 flex flex-wrap items-baseline gap-x-2.5 border-b border-rule pb-1.5 text-subhead font-semibold">
             <span>{part.title}</span>
@@ -197,15 +199,15 @@ const LoadedGenerator = ({ bank, course, prepId }: Props & { readonly bank: Tick
 };
 
 export const TicketGenerator = ({ course, prepId }: Props) => {
-  const { data: bank, isError } = useQuery(ticketBankQuery(course, prepId));
+  const { data: bank, error } = useQuery(ticketBankQuery(course, prepId));
   // The prerendered page has the skeleton: a random ticket would not match it during hydration.
   const isHydrated = useBrowserValue(() => true, false);
   if (bank !== undefined && isHydrated) {
     return <LoadedGenerator bank={bank} course={course} prepId={prepId} />;
   }
-  return isError ? (
-    <p className={`${GENERATOR_CARD} text-body text-muted`}>Не удалось загрузить банк вопросов.</p>
-  ) : (
+  return error === null ? (
     <GeneratorSkeleton />
+  ) : (
+    <BankFailure className={GENERATOR_CARD} error={error} />
   );
 };

@@ -8,6 +8,7 @@ import { plainParagraphs } from "#web/domain/plain-text.ts";
 import { hasProofs, officialLists } from "#web/domain/tickets.ts";
 import { QuestionsSkeleton, TextSkeleton } from "#web/shared/ui/skeleton.tsx";
 
+import { BankFailure } from "./bank-failure.tsx";
 import { FullAnswer, QUESTION_NUMBER, QUESTION_ROW, QuestionRow } from "./question.tsx";
 import { useAnswerBlocks } from "./use-answer-blocks.ts";
 import { useDrawnRows } from "./use-drawn-rows.ts";
@@ -171,13 +172,9 @@ const LoadedList = ({ bank, course, kind, prepId }: Props & { readonly bank: Tic
 
 /** Every question of a theory kind with its answer, in the order and with the numbers of the official list. */
 export const QuestionList = (props: Props) => {
-  const { data: bank, isError } = useQuery(ticketBankQuery(props.course, props.prepId));
+  const { data: bank, error } = useQuery(ticketBankQuery(props.course, props.prepId));
   if (bank !== undefined) {
     return <LoadedList bank={bank} {...props} />;
   }
-  return isError ? (
-    <p className="text-body text-muted">Не удалось загрузить вопросы.</p>
-  ) : (
-    <QuestionsSkeleton />
-  );
+  return error === null ? <QuestionsSkeleton /> : <BankFailure error={error} />;
 };

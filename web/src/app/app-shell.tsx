@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, Suspense, useLayoutEffect } from "react";
-import { Outlet, ScrollRestoration, useLocation, useNavigation } from "react-router";
+import { Outlet, ScrollRestoration, useLocation } from "react-router";
 
 import { catalogQuery } from "#web/api/queries.ts";
 import { isContestsPath, isCourseCalculatorPath, isInSection, paths } from "#web/domain/paths.ts";
@@ -9,6 +9,7 @@ import { CaptchaHost } from "#web/shared/captcha/captcha-host.tsx";
 import { BackBar } from "#web/shared/layout/back-bar.tsx";
 import { SiteFooter } from "#web/shared/layout/site-footer.tsx";
 import { TopBar } from "#web/shared/layout/top-bar.tsx";
+import { usePendingPathname } from "#web/shared/layout/use-pending-pathname.ts";
 import { UpdateBanner } from "#web/shared/offline/update-banner.tsx";
 import { useUpdateOnNavigation } from "#web/shared/offline/update-on-navigation.ts";
 import { usePageHead } from "#web/shared/ui/canonical-url.ts";
@@ -96,8 +97,7 @@ const screenOf = (pathname: string): string => {
 
 export const AppShell = () => {
   const location = useLocation();
-  const navigation = useNavigation();
-  const pending = navigation.location?.pathname;
+  const pending = usePendingPathname();
   const isContests = isContestsPath(location.pathname);
   // Inside the section the old screen stays until the next one is ready: no empty page between two screens.
   const isSwitching = shouldShowSkeleton(pending, location.pathname);
