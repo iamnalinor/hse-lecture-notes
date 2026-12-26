@@ -3,6 +3,19 @@ import { expect, test } from "bun:test";
 import { COURSES, showCourses } from "../../src/grades/courses";
 import { LAYOUTS } from "../../src/grades/layouts";
 
+const syllabus = async (id: string) => {
+  type Stage = {
+    readonly modules: readonly number[];
+    readonly elements: readonly {
+      readonly name: string;
+      readonly parts?: readonly { name: string }[];
+    }[];
+    readonly optional_exam?: object;
+  };
+  const file = Bun.file(new URL(`../../../content/pud/${id}.yaml`, import.meta.url));
+  return Bun.YAML.parse(await file.text()) as { readonly grading: readonly Stage[] };
+};
+
 const stored = (id: string, marks: object) =>
   new Map([[id, { marks: { ...marks }, updatedAt: 1 }]]);
 const mark = (value: number) => ({ high: value, low: value });
@@ -11,6 +24,20 @@ test("every element read from the sheets has a rule", () => {
   for (const { course, elements } of Object.values(LAYOUTS)) {
     const names = COURSES.find(({ id }) => id === course)?.elements.map(({ name }) => name);
     expect(elements.filter(({ element }) => names?.includes(element) !== true)).toEqual([]);
+  }
+});
+
+test("every element has the name the syllabus gives it, or its mark would not count", async () => {
+  for (const { elements, id, modules } of COURSES) {
+    const { grading } = await syllabus(id);
+    const stage = grading.find((item) => Bun.deepEquals(item.modules, modules));
+    const names = new Set(stage?.elements.map(({ name }) => name));
+    for (const { byParts, name, optional } of elements) {
+      const isKnown = optional === true ? stage?.optional_exam !== undefined : names.has(name);
+      expect([id, name, isKnown]).toEqual([id, name, true]);
+      const element = stage?.elements.find((item) => item.name === name);
+      expect([id, name, element?.parts !== undefined]).toEqual([id, name, byParts === true]);
+    }
   }
 });
 
@@ -29,10 +56,12 @@ test("an exam one may skip is shown only with a mark", () => {
   expect(taken?.calculator).toMatchObject({ isExamTaken: true, marks: { Экзамен: 7 } });
 });
 
-test("a guess is never added up, and of a range the calculator takes the lower bound", () => {
+test("a guess is never added up nor given to the calculator, and of a range the calculator takes the lower bound", () => {
   const homework = { high: 3, low: 2.5, open: true };
-  const [course] = showCourses(stored("aiya", { ДЗ: homework }));
-  expect(course).toMatchObject({ calculator: { marks: { ДЗ: 2.5 } }, hasTotal: false });
+  const guess = { ...mark(1), guessed: true };
+  const [course] = showCourses(stored("aiya", { ДЗ: homework, "Защита ДЗ": guess }));
+  expect(course).toMatchObject({ hasTotal: false });
+  expect(course?.calculator.marks).toEqual({ ДЗ: 2.5 });
   expect(course?.note).toContain("предположение");
   expect(showCourses(stored("unknown", {}))).toEqual([]);
 });

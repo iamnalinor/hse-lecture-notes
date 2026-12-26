@@ -21,7 +21,8 @@ export type MarkField = {
 export const markKey = (work: string, part?: string): string =>
   part === undefined ? work : `${work}/${part}`;
 
-const cleaned = (value: number): number => Math.round(value * 1e6) / 1e6;
+/** Drops the noise of binary fractions and nothing more: marks of the sheets have many digits. */
+const cleaned = (value: number): number => Math.round(value * 1e9) / 1e9;
 
 export const markFields = (stage: PudStage, row: GradeRow): readonly MarkField[] => {
   const maxOf = (weight: number): number => (stage.in_points ? cleaned(weight * TOP) : TOP);
@@ -100,6 +101,7 @@ export type CalculatedGrade = {
   */
   readonly isFailed: boolean;
   readonly rounded: number;
+  /** The sum, or the mark that replaces it when a failed work is the whole grade. */
   readonly value: number;
 };
 
@@ -141,16 +143,20 @@ const isUnderThreshold = (work: Counted): boolean =>
 const hasMarks = (stage: PudStage, rows: readonly GradeRow[], marks: Marks): boolean =>
   rows.flatMap((row) => markFields(stage, row)).some(({ key }) => marks[key] !== undefined);
 
+const isMissed = (stage: PudStage, row: GradeRow, marks: Marks): boolean =>
+  markFields(stage, row).some(({ key }) => marks[key] === undefined);
+
 type Settled = Pick<CalculatedGrade, "isFailed" | "value">;
 
 /** What the accumulated grade becomes when the student does not go to the optional exam. */
-const skipExam = (stage: PudStage, value: number): Settled => {
+const skipExam = (stage: PudStage, value: number, hasMissed: boolean): Settled => {
   const { optional_exam: exam } = stage;
   if (exam === undefined) {
     return { isFailed: false, value };
   }
   const compared = exam.skip_rounded ? ROUND[stage.rounding_mode](value) : value;
-  return compared >= exam.skip_from - EPS
+  const isExamDue = hasMissed && exam.skip_needs_all;
+  return !isExamDue && compared >= exam.skip_from - EPS
     ? { isFailed: false, value: exam.skip_grade ?? value }
     : { isFailed: true, value };
 };
@@ -167,7 +173,16 @@ export const calculateGrade = (
   }
   const counted = rows.map((row) => countRow(stage, row, marks));
   const value = capped(counted.reduce((sum, { points }) => sum + points, 0));
-  const settled = isExamTaken ? { isFailed: false, value } : skipExam(stage, value);
+  const failedGrade = counted.find(
+    (work) =>
+      work.row.isGradeWhenFailed && isUnderThreshold(work) && !isMissed(stage, work.row, marks),
+  );
+  if (failedGrade !== undefined) {
+    const mark = markOf(failedGrade);
+    return { isFailed: true, rounded: ROUND[stage.rounding_mode](mark), value: mark };
+  }
+  const hasMissed = rows.some((row) => isMissed(stage, row, marks));
+  const settled = isExamTaken ? { isFailed: false, value } : skipExam(stage, value, hasMissed);
   return {
     isFailed: settled.isFailed || counted.some((work) => isUnderThreshold(work)),
     rounded: ROUND[stage.rounding_mode](settled.value),

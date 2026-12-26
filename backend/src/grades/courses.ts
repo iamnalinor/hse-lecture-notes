@@ -100,7 +100,7 @@ type ShownCourse = {
   readonly calculator: {
     readonly modules: readonly [number, number];
     readonly isExamTaken: boolean;
-    /** By element, or by `element/part`. Of a range the lower bound: a promise that will not shrink. */
+    /** By element, or by `element/part`. Of a range the lower bound, of a guess nothing: a promise that will not shrink. */
     readonly marks: Readonly<Record<string, number>>;
   };
 };
@@ -118,7 +118,7 @@ function calculatorMarks(
 ): Readonly<Record<string, number>> {
   const fields = rules.flatMap(({ byParts, name }) => {
     const mark = marks[name];
-    if (mark === undefined) {
+    if (mark === undefined || mark.guessed === true) {
       return [];
     }
     return byParts === true

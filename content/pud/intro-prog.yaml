@@ -24,7 +24,7 @@ teachers:
 grading:
   - modules: [1, 1]
     rounding: arithmetic
-    optional_exam: { weight: 1, when: { date: 2026-10-29 }, skip_from: 4, skip_rounded: true }
+    optional_exam: { weight: 1, when: { date: 2026-10-29 }, skip_from: 4, skip_rounded: true, skip_needs_all: true }
     elements:
       - { name: СР, weight: 0.5, when: { modules: [1, 1] } }
       - { name: ЛР, weight: 0.5, when: { modules: [1, 1] } }

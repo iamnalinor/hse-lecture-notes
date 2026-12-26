@@ -150,6 +150,8 @@ def _formula(stage: dict) -> list[str]:
     taken = f"{_decimal(exam['weight'])} · {EXAM}"
     if share > 1e-9:
         taken = f"{_decimal(share)} · ({works}) + {taken}"
+    if exam.get("skip_needs_all"):
+        skipped += " и нет пропущенных работ"
     return [f"Без экзамена: оценка = {skipped}.", f"С экзаменом: оценка = {taken}."]
 
 
@@ -160,6 +162,7 @@ def _work_rows(el: dict) -> list[str]:
             if el.get("blocking")
             else []
         ),
+        *(["ниже порога ставят оценку за эту работу"] if el.get("fail_is_grade") else []),
         *([el["note"]] if "note" in el else []),
     ]
     name = f"{el['name']} ({'; '.join(details)})" if details else el["name"]

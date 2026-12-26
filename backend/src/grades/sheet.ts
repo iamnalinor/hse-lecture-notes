@@ -14,6 +14,7 @@ type Column = { readonly at: number; readonly name: string };
 type ElementColumns = {
   readonly element: string;
   readonly total: number | undefined;
+  readonly taken: number | undefined;
   readonly parts: readonly Column[];
 };
 type Head = {
@@ -49,6 +50,12 @@ function readHead(rows: readonly (readonly string[])[]): Head {
   };
 }
 
+/** Marks are out of 10: «75» is a slip of the pen for «7,5», not a mark. */
+function readMark(cell: string | undefined): null | number {
+  const mark = readNumber(cell);
+  return mark !== null && mark >= 0 && mark <= 10 ? mark : null;
+}
+
 /** A heading may repeat further right, among absences and retakes: here and below the first one is the mark. */
 function findParts(headings: readonly string[], parts: ElementLayout["parts"]): Column[] {
   const found = new Map<string, Column>();
@@ -62,13 +69,21 @@ function findParts(headings: readonly string[], parts: ElementLayout["parts"]): 
 }
 
 function findColumns(headings: readonly string[], layout: ElementLayout): ElementColumns {
-  const { element, total } = layout;
-  const at = total === undefined ? -1 : headings.findIndex((heading) => total.test(heading));
-  const found = findParts(headings, layout.parts);
-  if (at === -1 && found.length === 0) {
+  const { element } = layout;
+  // Without the column the element would silently count as a zero.
+  const find = (heading: RegExp | undefined): number | undefined => {
+    const at = heading === undefined ? undefined : headings.findIndex((text) => heading.test(text));
+    if (at === -1) {
+      throw new SheetLayoutError(`no column for ${element}`);
+    }
+    return at;
+  };
+  const total = find(layout.total);
+  const parts = findParts(headings, layout.parts);
+  if (total === undefined && parts.length === 0) {
     throw new SheetLayoutError(`no column for ${element}`);
   }
-  return { element, parts: found, total: at === -1 ? undefined : at };
+  return { element, parts, taken: find(layout.taken), total };
 }
 
 /** A column where nobody has anything but zeros is a formula or a blank for a work nobody has been marked for. */
@@ -86,9 +101,18 @@ function markedColumns(rows: readonly (readonly string[])[]): ReadonlySet<number
 
 function readElement(
   columns: ElementColumns,
-  read: (at: number) => null | number,
+  row: readonly string[],
+  marked: ReadonlySet<number>,
 ): ElementMark | null {
-  const total = columns.total === undefined ? null : read(columns.total);
+  const { taken } = columns;
+  const read = (at: number | undefined): null | number => {
+    if (at === undefined) {
+      return null;
+    }
+    const isMarked = taken === undefined ? marked.has(at) : readNumber(row[taken]) === 1;
+    return isMarked ? readMark(row[at]) : null;
+  };
+  const total = read(columns.total);
   const parts = columns.parts.map(({ at, name }) => {
     const mark = read(at);
     return mark === null ? { name } : { name, max: 10, ...exact(mark) };
@@ -122,11 +146,12 @@ function readEntries({ groupAt, nameAt, rows }: Head, sheetGroup: null | string)
 
 function readMarks(
   columns: readonly ElementColumns[],
-  read: (at: number) => null | number,
+  row: readonly string[],
+  marked: ReadonlySet<number>,
 ): CourseMarks {
   const marks: CourseMarks = {};
   for (const column of columns) {
-    const mark = readElement(column, read);
+    const mark = readElement(column, row, marked);
     if (mark !== null) {
       marks[column.element] = mark;
     }
@@ -149,7 +174,7 @@ export function readSheet(
   const marked = markedColumns(entries.map(({ row }) => row));
   return entries.map(({ group, name, row }) => ({
     group,
-    marks: readMarks(columns, (at) => (marked.has(at) ? readNumber(row[at]) : null)),
+    marks: readMarks(columns, row, marked),
     name,
   }));
 }

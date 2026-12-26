@@ -35,8 +35,8 @@ export function mergeNamesakes(students: readonly StudentMarks[]): StudentMarks[
   return merged.values().toArray();
 }
 
+/** Not rounded to what is shown: three marks of 6.495 taken as 6.5 would promise a better grade. */
 export function exact(value: number): Range {
-  // The nudge: 1.005 * 100 is 100.49999999999999.
-  const mark = Math.round(value * 100 + 1e-9) / 100;
+  const mark = Math.round(value * 1e6) / 1e6;
   return { high: mark, low: mark };
 }

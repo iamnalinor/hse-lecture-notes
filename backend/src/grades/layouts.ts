@@ -5,8 +5,10 @@ differently, and a new homework or quiz gets a column of its own.
 export type ElementLayout = {
   /** Name of the element in the syllabus. */
   readonly element: string;
-  /** The heading of the mark itself. */
+  /** The heading of the mark itself. A sheet without it is not read. */
   readonly total?: RegExp;
+  /** The heading of the column with 1 for those who take this exam: only they have the mark, even a zero. */
+  readonly taken?: RegExp;
   /** Headings of the works inside; the first group is the number of the work. */
   readonly parts?: { readonly heading: RegExp; readonly name: string };
 };
@@ -56,7 +58,7 @@ export const LAYOUTS = {
       { element: "КР-1", total: /^КР ?-?1$/iu },
       { element: "КР-2", total: /^КР ?-?2$/iu },
       { element: "ДЗ", total: /^ДЗ ?2$/iu },
-      { element: "Экзамен", total: /^ИК ?2$/iu },
+      { element: "Экзамен", taken: /^Студент СДАЕТ экзамен$/iu, total: /^ИК ?2$/iu },
     ],
   },
   intro_se_group: {

@@ -72,6 +72,33 @@ describe("grade calculator", () => {
     expect(gradeOf({ elements }, { ДЗ: 10 })?.isFailed).toBe(true);
   });
 
+  it("takes the mark of the failed exam for the grade where the syllabus says so", () => {
+    const exam = { blocking: true, fail_is_grade: true, name: "Экзамен", threshold: 0.3 };
+    const elements = [
+      { name: "ДЗ", weight: 0.6 },
+      { ...exam, weight: 0.4 },
+    ];
+    const failed = { isFailed: true, rounded: 2, value: 2 };
+    expect(gradeOf({ elements }, { ДЗ: 10, Экзамен: 2 })).toEqual(failed);
+    expect(gradeOf({ elements }, { ДЗ: 10, Экзамен: 3 })).toMatchObject({ value: 7.2 });
+    // The exam is still ahead: the sum so far, which is not a grade yet.
+    expect(gradeOf({ elements }, { ДЗ: 10 })).toMatchObject({ isFailed: true, value: 6 });
+  });
+
+  it("does not let skip the exam with a missed work where the syllabus says so", () => {
+    const exam = { skip_from: 4, skip_needs_all: true, weight: 1, when: "" };
+    const stage = { elements: WORKS, optional_exam: exam };
+    expect(gradeOf(stage, { ДЗ: 10 })).toMatchObject({ isFailed: true, value: 6 });
+    expect(gradeOf(stage, { ДЗ: 10, КР: 0 })?.isFailed).toBe(false);
+    expect(gradeOf(stage, { Экзамен: 8 }, true)).toMatchObject({ isFailed: false, value: 8 });
+  });
+
+  it("does not round long marks of the sheets up to the next grade", () => {
+    const grade = gradeOf({ elements: WORKS }, { ДЗ: 6.499999, КР: 6.499999 });
+    expect(grade?.rounded).toBe(6);
+    expect(formatTotal(grade?.value ?? 0)).toBe("6,49");
+  });
+
   it("without the optional exam needs the accumulated grade, rounded where the syllabus says so", () => {
     const exam = { skip_from: 4, skip_rounded: true, weight: 0.7, when: "" };
     const marks = { ДЗ: 3.6, КР: 3.6 };

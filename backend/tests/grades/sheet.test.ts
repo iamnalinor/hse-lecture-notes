@@ -87,10 +87,34 @@ test("two rows of headings: the lower one names the columns and the first repeat
   });
 });
 
+const DISCRETE = 'Группа,Студент,КР1,КР2,ДЗ2,"Студент\nСДАЕТ экзамен",ИК2';
+
+test("the exam has a mark, even a zero, only for those the sheet says take it", () => {
+  const students = readSheet(
+    parseCsv(
+      `${DISCRETE}\n261,Примеров Афанасий,5,6,7,1,0\n,Тестова Вера,5,6,7,0,0\n,Другой Олег,5,6,7,1,`,
+    ),
+    LAYOUTS.discrete_totals,
+    null,
+  );
+  expect(students.map(({ marks }) => marks?.["Экзамен"])).toEqual([
+    { high: 0, low: 0 },
+    undefined,
+    undefined,
+  ]);
+});
+
+test("marks keep their digits, and a number out of the scale is not a mark", () => {
+  const [student] = calculus("Примеров Афанасий,,,6.4949,,75,-1,,,,,,");
+  expect(student?.marks).toEqual({
+    ДЗ: { high: 6.4949, low: 6.4949, parts: [{ name: "ДЗ-1" }, { name: "ДЗ-2" }] },
+  });
+});
+
 test("the group stands only in the first row of its students", () => {
   const students = readSheet(
     parseCsv(
-      "Группа,Студент,КР1,КР2,ДЗ2,ИК2\n261,Примеров Афанасий,5,6,7,\n,Тестова Вера,5,6,7,\nПрочие,Другой Олег,5,6,7,",
+      `${DISCRETE}\n261,Примеров Афанасий,5,6,7,0,\n,Тестова Вера,5,6,7,0,\nПрочие,Другой Олег,5,6,7,0,`,
     ),
     LAYOUTS.discrete_totals,
     null,
@@ -104,6 +128,10 @@ test("a missing column or an empty sheet is an error, not empty marks", () => {
   const headings = "ФИО,ДЗ 1 (тема),ДЗ 1 (оценка),ДЗ 2 (оценка),Экзамен";
   expect(read("Имя,Оценка\nа,1")).toThrow(SheetLayoutError);
   expect(read("ФИО,ДЗ 1 (оценка),Экзамен\nПримеров Афанасий,1,1")).toThrow("no column for ДЗ-2");
+  // A renamed total: the works alone would leave the element out of the grade.
+  expect(() =>
+    readSheet(parseCsv("ФИО,ДЗ-1,ДЗ итог\nПримеров Афанасий,9,9"), LAYOUTS.calculus_group, "261"),
+  ).toThrow("no column for ДЗ");
   expect(read(headings)).toThrow("no students");
   expect(read(`${headings}\nПримеров Афанасий,тема,9,,`)()).toHaveLength(1);
 });

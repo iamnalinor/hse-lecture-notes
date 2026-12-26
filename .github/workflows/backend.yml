@@ -7,6 +7,7 @@ on:
     branches: [main]
     paths:
       - "backend/**"
+      - "content/pud/**"
       - "web/src/domain/hash.ts"
       - "web/src/shared/chat/messages/**"
       - "web/tests/support/chat-markdown-links.json"
@@ -16,6 +17,7 @@ on:
       # Worker timeout detection is tested against the verification job's execution limit.
       - ".github/workflows/verify-frontend-deploy.yml"
       - "backend/**"
+      - "content/pud/**"
       - "web/src/domain/hash.ts"
       - "web/src/shared/chat/messages/**"
       - "web/tests/support/chat-markdown-links.json"

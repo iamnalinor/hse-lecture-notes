@@ -49,6 +49,8 @@ export const currentStage = (stages: readonly PudStage[], module: number | undef
 type RowPart = { readonly name: string; readonly weight: number; readonly when: string };
 export type GradeRow = RowPart & {
   readonly isExam: boolean;
+  /** Under the threshold its mark is the whole grade. */
+  readonly isGradeWhenFailed: boolean;
   readonly note: string | undefined;
   readonly parts: readonly RowPart[];
   /** The least mark of a blocking work, out of 10. */
@@ -73,6 +75,7 @@ export const gradeRows = (
     const isDatedByParts = parts.length > 0 && parts.every((part) => part.when !== undefined);
     return {
       isExam: name.startsWith(EXAM),
+      isGradeWhenFailed: element.fail_is_grade,
       name,
       note,
       parts: parts.map((part) => ({
@@ -91,6 +94,7 @@ export const gradeRows = (
       ? [
           {
             isExam: true,
+            isGradeWhenFailed: false,
             name: EXAM,
             note: undefined,
             parts: [],

@@ -35,13 +35,16 @@ test("solved before the first snapshot: on time when the due date was ahead, oth
   const mark = homework({
     2401: { 1: "OK", 2: "RJ", 3: "DQ", 4: null },
     2402: { 1: "AC" },
+    // Its due date is not known.
+    2404: { 1: "AC" },
   })?.ДЗ;
-  expect(mark?.parts?.slice(0, 3)).toEqual([
+  expect(mark?.parts?.slice(0, 4)).toEqual([
     { high: 2, low: 1.5, max: 7, name: "ДЗ-1" },
     { high: 1, low: 1, max: 7, name: "ДЗ-2" },
     { name: "ДЗ-3" },
+    { high: 1, low: 0.5, max: 7, name: "ДЗ-4" },
   ]);
-  expect(mark).toMatchObject({ high: 0.71, low: 0.6, open: true });
+  expect(mark).toMatchObject({ high: 0.95, low: 0.71, open: true });
 });
 
 const points = (time: string) => {
@@ -82,9 +85,9 @@ test("a defended contest is guessed by its accepted problems, the rejected ones 
     2401: { 1: "OK", 2: "OK", 3: "OK", 4: "OK", 5: "OK", 6: "RJ", 7: null },
     2402: { 1: "AC", 2: "AC", 3: "AC", 4: "AC", 5: "AC" },
   })?.["Защита ДЗ"];
-  expect(defense).toMatchObject({ guessed: true, high: 1.19, low: 1.19, open: true });
+  expect(defense).toMatchObject({ guessed: true, high: 1.190476, low: 1.190476, open: true });
   expect(defense?.parts?.slice(0, 2)).toEqual([
-    { high: 0.71, low: 0.71, max: 1, name: "ДЗ-1" },
+    { high: 0.714286, low: 0.714286, max: 1, name: "ДЗ-1" },
     { name: "ДЗ-2" },
   ]);
 });

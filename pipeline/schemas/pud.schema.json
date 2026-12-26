@@ -237,6 +237,10 @@
         "threshold": {
           "$ref": "#/$defs/threshold"
         },
+        "fail_is_grade": {
+          "description": "Under the threshold the grade of the stage is the mark of this work.",
+          "const": true
+        },
         "parts": {
           "description": "Works averaged with equal weights into this one. The site lists them under it.",
           "type": "array",
@@ -247,6 +251,11 @@
         }
       },
       "dependentSchemas": {
+        "fail_is_grade": {
+          "required": [
+            "threshold"
+          ]
+        },
         "threshold": {
           "required": [
             "blocking"
@@ -409,6 +418,10 @@
         },
         "skip_rounded": {
           "description": "skip_from is compared with the rounded НК.",
+          "const": true
+        },
+        "skip_needs_all": {
+          "description": "Those who missed a work cannot skip the exam.",
           "const": true
         },
         "skip_grade": {

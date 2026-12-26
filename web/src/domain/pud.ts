@@ -35,6 +35,8 @@ const WhenSchema = z.string();
 const PartSchema = z.object({ name: z.string(), when: WhenSchema.optional() });
 const ElementSchema = z.object({
   blocking: z.boolean().default(false),
+  /** Under the threshold the grade is the mark of this work. */
+  fail_is_grade: z.boolean().default(false),
   name: z.string(),
   note: z.string().optional(),
   parts: z.array(PartSchema).default([]),
@@ -47,6 +49,8 @@ export type PudElement = z.infer<typeof ElementSchema>;
 const OptionalExamSchema = z.object({
   skip_from: z.number(),
   skip_grade: z.number().optional(),
+  /** Those who missed a work cannot skip the exam. */
+  skip_needs_all: z.boolean().default(false),
   /** The accumulated grade is rounded before it is compared with `skip_from`. */
   skip_rounded: z.boolean().default(false),
   weight: z.number(),

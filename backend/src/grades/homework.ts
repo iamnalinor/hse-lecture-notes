@@ -33,8 +33,8 @@ export type SolvedEvent = {
 };
 
 /** Share of a point for a solution that passed the tests at this moment. */
-function pointsAt(time: number, due: null | number): number {
-  if (due === null || time <= due) {
+function pointsAt(time: number, due: number): number {
+  if (time <= due) {
     return 1;
   }
   return time <= due + WEEK ? 0.75 : 0.5;
@@ -85,6 +85,11 @@ function contestPoints(
   let high = 0;
   for (const [problem, status] of Object.entries(problems)) {
     if (!SOLVED.has(status)) {
+      continue;
+    }
+    if (due === null) {
+      low += 0.5;
+      high += 1;
       continue;
     }
     const seen = seenAt(problem);

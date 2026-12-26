@@ -12,7 +12,7 @@ import { mergeNamesakes, type StudentMarks } from "./marks";
 import { readSheet, SheetLayoutError } from "./sheet";
 
 /** Raise it when the way sheets are read changes: every source is then read again at its next check. */
-const READER_VERSION = 6;
+const READER_VERSION = 7;
 /** An hour between checks of a source, less the jitter of the five-minute cron. */
 const INTERVAL_MS = 57 * 60_000;
 /**
