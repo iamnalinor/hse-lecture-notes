@@ -4,7 +4,7 @@ import type { Student } from "#web/domain/grades.ts";
 
 import { createListeners } from "#web/shared/listeners.ts";
 
-import { forgetCalculators } from "./kept.ts";
+import { CALCULATORS_KEY, forgetCalculators, giveCalculators, reloadCalculators } from "./kept.ts";
 import { loadStudent, STUDENT_KEY, writeStudent } from "./student-record.ts";
 
 const { emit, subscribe } = createListeners();
@@ -22,9 +22,7 @@ const read = (): Student | undefined => {
   return store.student;
 };
 
-/** The calculator forgets the marks of the previous student. */
-const change = (student: Student | undefined, owner: string | undefined): void => {
-  forgetCalculators(owner);
+const remember = (student: Student | undefined): void => {
   store.student = student;
   store.isLoaded = true;
   emit();
@@ -32,17 +30,24 @@ const change = (student: Student | undefined, owner: string | undefined): void =
 
 /** `undefined` forgets the student. In private mode the student is known until the page is closed. */
 export const saveStudent = (student: Student | undefined): void => {
-  change(student, writeStudent(student));
+  const isFirst = read() === undefined && student !== undefined;
+  const owner = writeStudent(student);
+  if (isFirst) {
+    giveCalculators(owner);
+  } else {
+    forgetCalculators(owner);
+  }
+  remember(student);
 };
 
-// Changed or forgotten in another tab.
-globalThis.addEventListener("storage", (event) => {
-  if (!(event.key === null || event.key === STUDENT_KEY)) {
-    return;
+// Changed in another tab. `null`: the whole storage was cleared.
+globalThis.addEventListener("storage", ({ key }) => {
+  if (key === null || key === STUDENT_KEY || key === CALCULATORS_KEY) {
+    reloadCalculators();
   }
-
-  const { owner, student } = loadStudent();
-  change(student, owner);
+  if (key === null || key === STUDENT_KEY) {
+    remember(loadStudent().student);
+  }
 });
 
 /** Whose marks this browser shows. The published page knows nobody. */

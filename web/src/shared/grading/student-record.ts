@@ -8,7 +8,7 @@ export const STUDENT_KEY = "hse_grades_student";
 const RecordSchema = StudentSchema.extend({ since: z.string().default("0") });
 
 /** The owner of what is kept while no student is remembered. */
-export const NOBODY = "";
+const NOBODY = "";
 
 type Remembered = { readonly owner: string; readonly student: Student | undefined };
 

@@ -24,10 +24,10 @@ const wasMarked = (): boolean => {
 /** False on a visit and on the browser's own reload. Read once: the mark must not outlive this page load. */
 export const isAfterSiteReload = wasMarked();
 
-export const forgetScreen = (isForgotten: (name: string) => boolean = () => true): void => {
+const forgetScreen = (): void => {
   try {
     for (const key of Object.keys(sessionStorage)) {
-      if (key.startsWith(SCREEN_PREFIX) && isForgotten(key.slice(SCREEN_PREFIX.length))) {
+      if (key.startsWith(SCREEN_PREFIX)) {
         sessionStorage.removeItem(key);
       }
     }

@@ -4,86 +4,121 @@ import { z } from "zod";
 import type { Marks } from "#web/domain/pud-calculator.ts";
 
 import { createListeners } from "#web/shared/listeners.ts";
-import { forgetScreen, readScreen, writeScreen } from "#web/shared/offline/site-reload.ts";
+import { readScreen, writeScreen } from "#web/shared/offline/site-reload.ts";
 
-import { loadStudent, NOBODY } from "./student-record.ts";
+import { loadStudent } from "./student-record.ts";
 
-/** What is picked and typed for a course, kept between its pages until the site is loaded again. */
+/** What is typed in the calculators, remembered by the browser, and the semester picked for a course in this visit. */
 
-const PickSchema = z.object({
-  semester: z.string().optional(),
+export const CALCULATORS_KEY = "hse_grades_calculators";
+
+const CourseSchema = z.object({
+  /** By semester (`stageKey`), then by `markKey`. */
+  marks: z.record(z.string(), z.record(z.string(), z.number())),
   /** The semesters whose optional exam the reader goes to. */
   withExam: z.array(z.string()),
 });
-type Pick = z.infer<typeof PickSchema>;
-const NO_PICK: Pick = { withExam: [] };
+type Course = z.infer<typeof CourseSchema>;
+type Courses = Readonly<Partial<Record<string, Course>>>;
+const NO_COURSE: Course = { marks: {}, withExam: [] };
 
-/** By semester (`stageKey`), then by `markKey`. */
-const MarksSchema = z.record(z.string(), z.record(z.string(), z.number()));
-type MarksByStage = Readonly<Record<string, Marks>>;
-const NO_MARKS: MarksByStage = {};
+/** One record with its owner: marks of one student are never taken for another's. */
+const RecordSchema = z.object({ courses: z.record(z.string(), CourseSchema), owner: z.string() });
 
-/** Whose values are kept here. After a reload they are taken only for the same owner: another tab may have changed the student. */
-const OWNER = "pud_owner";
-const visit: { generation: number; owner: string | undefined } = {
-  generation: 0,
-  owner: loadStudent().owner,
+const load = (owner: string | undefined): Courses => {
+  try {
+    const raw = localStorage.getItem(CALCULATORS_KEY) ?? "";
+    const record = RecordSchema.parse(JSON.parse(raw));
+    return record.owner === owner ? record.courses : {};
+  } catch {
+    // Nothing is kept, private mode or a broken value.
+    return {};
+  }
 };
 
 const { emit, subscribe } = createListeners();
 
-/** The storage may refuse to write: the pages of one visit pass the values through memory. */
-const createKept = <T>(prefix: string, schema: z.ZodType<T>, empty: T) => {
-  const memory = new Map<string, T>();
-  const read = (id: string): T => {
-    const known = memory.get(id);
-    if (known !== undefined) {
-      return known;
-    }
-    const kept = readScreen(prefix + id, schema) ?? empty;
-    memory.set(id, kept);
-    return kept;
-  };
-  const write = (id: string, next: T): void => {
-    memory.set(id, next);
-    if (visit.owner !== undefined) {
-      writeScreen(OWNER, visit.owner);
-      writeScreen(prefix + id, next);
-    }
-    emit();
-  };
-  /** The published page has nothing kept: it is read after the hydration. */
-  const useKept = (id: string): readonly [T, (next: T) => void] => [
-    useSyncExternalStore(
-      subscribe,
-      () => read(id),
-      () => empty,
-    ),
+const createState = () => {
+  const { owner } = loadStudent();
+  return { courses: load(owner), generation: 0, owner };
+};
+/** The owner is `undefined` when the storage refused the student: then nothing outlives the page. */
+const state: { courses: Courses; generation: number; owner: string | undefined } = createState();
+
+/** Another tab may have changed the student a moment ago: its record is not ours to overwrite. */
+const isOwnerKnown = (): boolean =>
+  state.owner !== undefined && state.owner === loadStudent().owner;
+
+const save = (): void => {
+  if (!isOwnerKnown()) {
+    return;
+  }
+  try {
+    localStorage.setItem(
+      CALCULATORS_KEY,
+      JSON.stringify({ courses: state.courses, owner: state.owner }),
+    );
+  } catch {
+    // The pages of this visit still have the values in memory.
+  }
+};
+
+const courseOf = (id: string): Course => state.courses[id] ?? NO_COURSE;
+
+const change = (id: string, part: Partial<Course>): void => {
+  state.courses = { ...state.courses, [id]: { ...courseOf(id), ...part } };
+  save();
+  emit();
+};
+
+/** The published page has nothing kept: it is read after the hydration. */
+const useCourse = (id: string): Course =>
+  useSyncExternalStore(
+    subscribe,
+    () => courseOf(id),
+    () => NO_COURSE,
+  );
+
+/** Not remembered for longer than a visit: in spring a course must not open at the autumn semester. */
+const SEMESTER = "pud_semester:";
+const semesters = new Map<string, string | undefined>();
+const readSemester = (id: string): string | undefined => {
+  if (!semesters.has(id)) {
+    semesters.set(id, readScreen(SEMESTER + id, z.string()));
+  }
+  return semesters.get(id);
+};
+const pickSemester = (id: string, semester: string | undefined): void => {
+  semesters.set(id, semester);
+  writeScreen(SEMESTER + id, semester);
+};
+
+type Pick = Readonly<{ semester?: string | undefined; withExam: readonly string[] }>;
+
+export const useKeptPick = (id: string): readonly [Pick, (next: Pick) => void] => {
+  const { withExam } = useCourse(id);
+  const semester = useSyncExternalStore(
+    subscribe,
+    () => readSemester(id),
+    () => undefined,
+  );
+  return [
+    { semester, withExam },
     (next) => {
-      write(id, next);
+      pickSemester(id, next.semester);
+      change(id, { withExam: [...next.withExam] });
     },
   ];
-  const forget = (): void => {
-    memory.clear();
-    // Also what this visit never read: the courses are not known here.
-    forgetScreen((name) => name.startsWith(prefix));
-  };
-  return { forget, read, useKept, write };
 };
 
-const picks = createKept("pud_stage:", PickSchema, NO_PICK);
-const marksOf = createKept("pud_marks:", MarksSchema, NO_MARKS);
+type MarksByStage = Readonly<Record<string, Marks>>;
 
-const forgetAll = (): void => {
-  picks.forget();
-  marksOf.forget();
-};
-if ((readScreen(OWNER, z.string()) ?? NOBODY) !== visit.owner) {
-  forgetAll();
-}
-
-export const useKeptPick = picks.useKept;
-export const useKeptMarks = marksOf.useKept;
+export const useKeptMarks = (id: string): readonly [MarksByStage, (next: MarksByStage) => void] => [
+  useCourse(id).marks,
+  (next) => {
+    change(id, { marks: CourseSchema.shape.marks.parse(next) });
+  },
+];
 
 /** The calculator of the course opens at this semester with these marks. Other semesters stay as they were. */
 export const fillCalculator = (
@@ -94,16 +129,42 @@ export const fillCalculator = (
     stage,
   }: { readonly isExamTaken: boolean; readonly marks: Marks; readonly stage: string },
 ): void => {
-  const others = picks.read(id).withExam.filter((other) => other !== stage);
-  picks.write(id, { semester: stage, withExam: isExamTaken ? [...others, stage] : others });
-  marksOf.write(id, { ...marksOf.read(id), [stage]: marks });
+  const kept = courseOf(id);
+  const others = kept.withExam.filter((other) => other !== stage);
+  pickSemester(id, stage);
+  change(id, {
+    marks: CourseSchema.shape.marks.parse({ ...kept.marks, [stage]: marks }),
+    withExam: isExamTaken ? [...others, stage] : others,
+  });
 };
 
-/** Another student must not see the marks of the previous one. Values of an `undefined` owner do not outlive the page. */
+/** Another student must not see the marks of the previous one. */
 export const forgetCalculators = (owner: string | undefined): void => {
-  visit.generation += 1;
-  visit.owner = owner;
-  forgetAll();
+  state.generation += 1;
+  state.owner = owner;
+  state.courses = {};
+  try {
+    localStorage.removeItem(CALCULATORS_KEY);
+  } catch {
+    // Nothing could be kept either.
+  }
+  emit();
+};
+
+/** What was typed before the student introduced themselves is theirs. */
+export const giveCalculators = (owner: string | undefined): void => {
+  state.owner = owner;
+  save();
+};
+
+/** Another tab has changed the student or the marks. */
+export const reloadCalculators = (): void => {
+  const { owner } = loadStudent();
+  if (owner !== state.owner) {
+    state.generation += 1;
+    state.owner = owner;
+  }
+  state.courses = load(owner);
   emit();
 };
 
@@ -111,6 +172,6 @@ export const forgetCalculators = (owner: string | undefined): void => {
 export const useKeptGeneration = (): number =>
   useSyncExternalStore(
     subscribe,
-    () => visit.generation,
+    () => state.generation,
     () => 0,
   );

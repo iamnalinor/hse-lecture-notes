@@ -1,57 +1,105 @@
+import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const MARKS = "hse_screen:pud_marks:algebra";
+const KEY = "hse_grades_calculators";
+const STUDENT = "hse_grades_student";
+const PRIMEROV = { group: "БПИ261", name: "Примеров Афанасий" };
+const FILLED = { isExamTaken: true, marks: { "КР-1": 7.25 }, stage: "1-2" };
 
-/** The next page of the tab after the site has loaded itself again. */
-const reload = async () => {
-  sessionStorage.setItem("hse_site_reload", "true");
+/** The next visit: nothing is left in memory. */
+const visit = async () => {
+  sessionStorage.clear();
   vi.resetModules();
   return {
     ...(await import("#web/shared/grading/kept.ts")),
     ...(await import("#web/shared/grading/student.ts")),
   };
 };
+type Site = Awaited<ReturnType<typeof visit>>;
 
-describe("kept marks after the site reloads itself", () => {
+const marksOn = (site: Site) => renderHook(() => site.useKeptMarks("algebra")).result.current[0];
+const pickOn = (site: Site) => renderHook(() => site.useKeptPick("algebra")).result.current[0];
+
+const changeStudentElsewhere = () => {
+  localStorage.setItem(STUDENT, JSON.stringify({ ...PRIMEROV, name: "Другой Олег", since: "1" }));
+};
+
+describe("marks of the calculators", () => {
   beforeEach(async () => {
-    const { fillCalculator, saveStudent } = await reload();
-    saveStudent({ group: "БПИ261", name: "Примеров Афанасий" });
-    fillCalculator("algebra", { isExamTaken: false, marks: { "КР-1": 7 }, stage: "1-2" });
+    localStorage.clear();
+    const { fillCalculator, saveStudent } = await visit();
+    saveStudent(PRIMEROV);
+    fillCalculator("algebra", FILLED);
   });
   afterEach(() => {
     localStorage.clear();
     sessionStorage.clear();
   });
 
-  it("stay with the same student", async () => {
-    await reload();
-    expect(sessionStorage.getItem(MARKS)).toBe('{"1-2":{"КР-1":7}}');
+  it("are there on the next visit, and the semester is the current one again", async () => {
+    const site = await visit();
+    expect(marksOn(site)).toEqual({ "1-2": { "КР-1": 7.25 } });
+    expect(pickOn(site)).toEqual({ semester: undefined, withExam: ["1-2"] });
   });
 
-  it("are gone when another tab has forgotten the student", async () => {
-    localStorage.removeItem("hse_grades_student");
-    await reload();
-    expect(sessionStorage.getItem(MARKS)).toBeNull();
+  it("are replaced by the marks of the sheets, other courses and semesters stay", async () => {
+    const site = await visit();
+    site.fillCalculator("calculus", FILLED);
+    site.fillCalculator("algebra", { ...FILLED, stage: "3-4" });
+    site.fillCalculator("algebra", { isExamTaken: false, marks: { "КР-1": 8 }, stage: "1-2" });
+    const next = await visit();
+    expect(marksOn(next)).toEqual({ "1-2": { "КР-1": 8 }, "3-4": { "КР-1": 7.25 } });
+    expect(pickOn(next).withExam).toEqual(["3-4"]);
+    expect(localStorage.getItem(KEY)).toContain("calculus");
   });
 
-  it("are gone when another tab has changed the student", async () => {
-    localStorage.setItem(
-      "hse_grades_student",
-      JSON.stringify({ group: "БПИ261", name: "Другой Олег", since: "1" }),
-    );
-    await reload();
-    expect(sessionStorage.getItem(MARKS)).toBeNull();
+  it("are gone with the student", async () => {
+    const { saveStudent } = await visit();
+    saveStudent(undefined);
+    expect(localStorage.getItem(KEY)).toBeNull();
+    expect(marksOn(await visit())).toEqual({});
+  });
+
+  it("are not shown to a student set by another tab", async () => {
+    changeStudentElsewhere();
+    expect(marksOn(await visit())).toEqual({});
+  });
+
+  it("do not overwrite the record when another tab has just changed the student", async () => {
+    const { fillCalculator } = await visit();
+    const before = localStorage.getItem(KEY);
+    changeStudentElsewhere();
+    fillCalculator("algebra", { ...FILLED, marks: { "КР-1": 1 } });
+    expect(localStorage.getItem(KEY)).toBe(before);
+  });
+
+  it("follow a change made in another tab", async () => {
+    const site = await visit();
+    const { result } = renderHook(() => site.useKeptMarks("algebra"));
+    localStorage.setItem(KEY, (localStorage.getItem(KEY) ?? "").replace("7.25", "9"));
+    act(() => {
+      globalThis.dispatchEvent(new StorageEvent("storage", { key: KEY }));
+    });
+    expect(result.current[0]).toEqual({ "1-2": { "КР-1": 9 } });
+  });
+
+  it("typed before the student introduced themselves stay", async () => {
+    localStorage.clear();
+    const site = await visit();
+    site.fillCalculator("algebra", FILLED);
+    site.saveStudent(PRIMEROV);
+    expect(marksOn(await visit())).toEqual({ "1-2": { "КР-1": 7.25 } });
   });
 
   it("are not written for a student the storage refused", async () => {
-    const { fillCalculator, saveStudent } = await reload();
+    const { fillCalculator, saveStudent } = await visit();
     const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
       throw new Error("quota");
     });
-    saveStudent({ group: "БПИ261", name: "Другой Олег" });
+    saveStudent({ ...PRIMEROV, name: "Другой Олег" });
     setItem.mockRestore();
-    fillCalculator("algebra", { isExamTaken: false, marks: { "КР-1": 3 }, stage: "1-2" });
-    expect(localStorage.getItem("hse_grades_student")).toBeNull();
-    expect(sessionStorage.getItem(MARKS)).toBeNull();
+    fillCalculator("algebra", FILLED);
+    expect(localStorage.getItem(STUDENT)).toBeNull();
+    expect(localStorage.getItem(KEY)).toBeNull();
   });
 });
