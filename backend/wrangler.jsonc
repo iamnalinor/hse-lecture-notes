@@ -49,7 +49,7 @@
       // eJudge relay connections by network key.
       "name": "RELAY_RATE_LIMIT_PER_NETWORK",
       "namespace_id": "2070003",
-      "simple": { "limit": 150, "period": 60 }
+      "simple": { "limit": 60, "period": 60 }
     },
     {
       // POST /v1/grades by network key: a visit takes one lookup, and a limit is not raised for a shared address.
