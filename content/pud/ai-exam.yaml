@@ -15,7 +15,6 @@ teachers:
 
 grading:
   - modules: [3, 3]
-    wrap: false
     rounding: floor_below_4
     elements:
       - { name: Тестовая часть, custom: true, weight: 0.4, when: { modules: [3, 3] } }

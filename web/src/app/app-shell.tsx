@@ -1,7 +1,7 @@
 import { type ReactNode, Suspense, useLayoutEffect, useState } from "react";
 import { Outlet, ScrollRestoration, useLocation, useNavigation } from "react-router";
 
-import { isContestsPath, paths } from "#web/domain/paths.ts";
+import { isContestsPath, isCourseCalculatorPath, isInSection, paths } from "#web/domain/paths.ts";
 import { skeletonKind } from "#web/domain/skeleton-kind.ts";
 import { CaptchaHost } from "#web/shared/captcha/captcha-host.tsx";
 import { BackBar } from "#web/shared/layout/back-bar.tsx";
@@ -52,13 +52,14 @@ export const ShellFallback = () => {
 };
 
 /**
-True until the first route change. The entry page is React's first paint (`mountWhenReady`), so fading it in
-from transparent would blink the whole page once after load.
+True until the first change of screen (`screenOf`). The entry page is React's first paint (`mountWhenReady`), so
+fading it in from transparent would blink the whole page once after load; a route change inside the same screen
+(another course in the calculator) keeps the mounted page and must not fade it either.
 */
-const useIsEntryPage = (pathname: string): boolean => {
-  const [entry] = useState(pathname);
+const useIsEntryPage = (screen: string): boolean => {
+  const [entry] = useState(screen);
   const [hasLeft, setHasLeft] = useState(false);
-  if (!hasLeft && pathname !== entry) {
+  if (!hasLeft && screen !== entry) {
     setHasLeft(true);
   }
   return !hasLeft;
@@ -82,13 +83,25 @@ export const ContentFrame = ({
 
 /**
 The skeleton appears the moment a link is clicked: while the route code loads (`navigation`) and,
-via a Suspense boundary keyed by the path, while the page's data loads — the old page never
-lingers on screen.
+via a Suspense boundary keyed by the screen, while the page's data loads. Inside the contests and the grades
+sections the old screen stays until the next one is ready: no empty page between two screens of one section.
 */
 const shouldShowSkeleton = (pending: string | undefined, current: string): pending is string =>
   pending !== undefined &&
   pending !== current &&
-  !(isContestsPath(current) && isContestsPath(pending));
+  !(isContestsPath(current) && isContestsPath(pending)) &&
+  !(isInSection(paths.grades(), current) && isInSection(paths.grades(), pending));
+
+/**
+What the Suspense boundary is keyed by: a new key mounts a new page. The calculators of all courses are one screen,
+so switching the course changes only the works, and the heading with its picker and focus stays.
+*/
+const screenOf = (pathname: string): string => {
+  if (isContestsPath(pathname)) {
+    return "ejudge";
+  }
+  return isCourseCalculatorPath(pathname) ? paths.calculator() : pathname;
+};
 
 export const AppShell = () => {
   const location = useLocation();
@@ -97,7 +110,7 @@ export const AppShell = () => {
   const isContests = isContestsPath(location.pathname);
   // Inside the section the old screen stays until the next one is ready: no empty page between two screens.
   const isSwitching = shouldShowSkeleton(pending, location.pathname);
-  const isEntryPage = useIsEntryPage(location.pathname);
+  const isEntryPage = useIsEntryPage(screenOf(location.pathname));
   const page = isEntryPage ? "entry" : "";
   useLayoutEffect(() => {
     const path = location.pathname.replace(/\/$/u, "");
@@ -120,7 +133,7 @@ export const AppShell = () => {
         ) : (
           <Suspense
             fallback={<Skeleton pathname={location.pathname} />}
-            key={isContests ? "ejudge" : location.pathname}
+            key={screenOf(location.pathname)}
           >
             <div
               className={isContests ? "flex flex-1 flex-col" : undefined}

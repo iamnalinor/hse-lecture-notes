@@ -1,4 +1,10 @@
 /* The link tiles under the courses on the home page: a hue per `data-tone`, a glow in the corner, a drawing. */
+[data-tone="calculator"] {
+  --tile: #8a63d2;
+}
+[data-tone="grades"] {
+  --tile: #c2553a;
+}
 [data-tone="legal"] {
   --tile: #2f8fd8;
 }

@@ -1,7 +1,5 @@
-import { autoUpdate, flip, offset, shift, useFloating } from "@floating-ui/react-dom";
-import { useEffect, useId, useLayoutEffect, useState } from "react";
-
 import { syncedHint, type SyncedPart } from "#web/domain/synced.ts";
+import { Hint } from "#web/shared/ui/hint.tsx";
 import { CheckIcon } from "#web/shared/ui/icons.tsx";
 
 type Props = {
@@ -40,87 +38,15 @@ export const SyncedTitle = ({ synced, title }: Props) => {
   );
 };
 
-/**
-The tick with a tooltip on hover. It sits above the stretched row link (`relative z-10`), or the link
-would take the hover; the tooltip is `fixed`, so the table's scroll box does not cut it off.
-*/
 const SyncedTick = ({ synced }: { readonly synced: readonly SyncedPart[] }) => {
-  const [shownBy, setShownBy] = useState<"click" | "hover" | null>(null);
-  const isOpen = shownBy !== null;
-  const tipId = useId();
-  const [tick, setTick] = useState<HTMLElement | null>(null);
-  const [tip, setTip] = useState<HTMLElement | null>(null);
-  const { floatingStyles, update } = useFloating({
-    elements: { floating: tip, reference: tick },
-    middleware: [offset(8), flip(), shift({ padding: 8 })],
-    open: isOpen,
-    placement: "top",
-    strategy: "fixed",
-  });
-  useLayoutEffect(() => {
-    return isOpen && tick !== null && tip !== null ? autoUpdate(tick, tip, update) : undefined;
-  }, [isOpen, tick, tip, update]);
-  useEffect(() => {
-    if (!isOpen) {
-      return;
-    }
-    const outside = (event: PointerEvent) => {
-      if (event.target instanceof Node && tick?.contains(event.target) === false) {
-        setShownBy(null);
-      }
-    };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setShownBy(null);
-      }
-    };
-    document.addEventListener("pointerdown", outside);
-    document.addEventListener("keydown", escape);
-    return () => {
-      document.removeEventListener("pointerdown", outside);
-      document.removeEventListener("keydown", escape);
-    };
-  }, [isOpen, tick]);
+  const hint = syncedHint(synced) ?? "";
   return (
-    <>
-      <button
-        aria-controls={tipId}
-        aria-expanded={isOpen}
-        aria-label={syncedHint(synced) ?? undefined}
-        className="relative z-10 ml-1.5 inline-flex cursor-pointer items-center justify-center align-middle text-ex after:absolute after:-inset-2"
-        onBlur={() => {
-          setShownBy(null);
-        }}
-        onClick={() => {
-          setShownBy(shownBy === "click" ? null : "click");
-        }}
-        onPointerEnter={(event) => {
-          if (shownBy === null && event.pointerType === "mouse") {
-            setShownBy("hover");
-          }
-        }}
-        onPointerLeave={() => {
-          if (shownBy === "hover") {
-            setShownBy(null);
-          }
-        }}
-        ref={setTick}
-        type="button"
-      >
-        <CheckIcon size={14} />
-      </button>
-      <span
-        aria-hidden={!isOpen}
-        className="pointer-events-none z-50 max-w-64 rounded-lg bg-ink px-3 py-2 text-left text-footnote/snug font-normal whitespace-normal text-paper shadow-lg"
-        data-popover=""
-        data-state={isOpen ? "open" : "closed"}
-        id={tipId}
-        ref={setTip}
-        role="tooltip"
-        style={floatingStyles}
-      >
-        {syncedHint(synced)}
-      </span>
-    </>
+    <Hint
+      className="ml-1.5 inline-flex items-center justify-center align-middle text-ex after:absolute after:-inset-2"
+      label={hint}
+      tip={hint}
+    >
+      <CheckIcon size={14} />
+    </Hint>
   );
 };

@@ -16,7 +16,6 @@ teachers:
 
 grading:
   - modules: [1, 3]
-    wrap: true
     rounding: arithmetic
     elements:
       - { name: Контрольные вопросы, custom: true, weight: 0.3, when: { modules: [3, 3] } }

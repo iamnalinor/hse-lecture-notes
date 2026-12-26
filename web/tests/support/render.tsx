@@ -46,7 +46,9 @@ export const renderWithApp = (
     data?: readonly (readonly [QueryKey, unknown])[];
   } = {},
 ) => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, throwOnError: true } },
+  });
   client.setQueryData(macrosQuery.queryKey, {
     "\\R": String.raw`\mathbb{R}`,
     "\\rw": String.raw`\overline{\underline{\raisebox{0.12em}{$\smash[t]{\kern0.07em\mathsf{#1}\kern0.07em}$}}\rule{0pt}{0.7em}}`,

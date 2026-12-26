@@ -25,15 +25,19 @@ export const fakeRateLimit = (limitPerPeriod: number): FakeRateLimit => {
 /** The numbers declared in `wrangler.jsonc`; `tests/rate-limit/limiter.test.ts` checks the two agree. */
 export const FAKE_LIMITS = {
   ALLOWANCE_RATE_LIMIT_PER_NETWORK: 15,
+  GRADES_RATE_LIMIT_PER_BROWSER: 10,
+  GRADES_RATE_LIMIT_PER_NETWORK: 60,
   RELAY_RATE_LIMIT_PER_BROWSER: 30,
   RELAY_RATE_LIMIT_PER_NETWORK: 150,
 } as const;
 
 type RateLimitEnv = Record<keyof typeof FAKE_LIMITS, RateLimit>;
 
-/** The three bindings of `wrangler.jsonc`, typed exactly as `Env` has them. */
+/** The bindings of `wrangler.jsonc`, typed exactly as `Env` has them. */
 export const fakeRateLimits = (): RateLimitEnv => ({
   ALLOWANCE_RATE_LIMIT_PER_NETWORK: fakeRateLimit(FAKE_LIMITS.ALLOWANCE_RATE_LIMIT_PER_NETWORK),
+  GRADES_RATE_LIMIT_PER_BROWSER: fakeRateLimit(FAKE_LIMITS.GRADES_RATE_LIMIT_PER_BROWSER),
+  GRADES_RATE_LIMIT_PER_NETWORK: fakeRateLimit(FAKE_LIMITS.GRADES_RATE_LIMIT_PER_NETWORK),
   RELAY_RATE_LIMIT_PER_BROWSER: fakeRateLimit(FAKE_LIMITS.RELAY_RATE_LIMIT_PER_BROWSER),
   RELAY_RATE_LIMIT_PER_NETWORK: fakeRateLimit(FAKE_LIMITS.RELAY_RATE_LIMIT_PER_NETWORK),
 });

@@ -6,6 +6,7 @@ import { useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SearchEntry } from "#web/domain/schemas.ts";
+import type * as SearchResultsModule from "#web/shared/search/search-results.tsx";
 
 import { HeaderSearch } from "#web/shared/search/header-search.tsx";
 
@@ -19,6 +20,19 @@ vi.mock("react", async (importOriginal) => {
     useDeferredValue: (value: string) => {
       const current = react.useDeferredValue(value);
       return deferredQuery.value ?? current;
+    },
+  };
+});
+
+const results = vi.hoisted(() => ({ isBroken: false }));
+vi.mock("#web/shared/search/search-results.tsx", async (importOriginal) => {
+  const original = await importOriginal<typeof SearchResultsModule>();
+  return {
+    SearchResults: (props: React.ComponentProps<typeof original.SearchResults>) => {
+      if (results.isBroken) {
+        throw new Error("the formulas did not load");
+      }
+      return original.SearchResults(props);
     },
   };
 });
@@ -115,6 +129,8 @@ beforeEach(() => {
 
 afterEach(() => {
   deferredQuery.value = undefined;
+  results.isBroken = false;
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   globalThis.history.replaceState(null, "", "/");
 });
@@ -125,6 +141,23 @@ describe("HeaderSearch", () => {
     expect(field()).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { hidden: true })).toBeNull();
     expect(screen.queryByRole("listbox")).toBeNull();
+  });
+
+  it("keeps the page and says so when the index does not load", async () => {
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockRejectedValue(new TypeError("offline")));
+    await userEvent.type(mount(), "ранг");
+    expect(await screen.findByText(/Не удалось загрузить поиск/u)).toBeInTheDocument();
+    expect(field()).toHaveValue("ранг");
+  });
+
+  it("keeps the page when the results themselves fail to draw", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    results.isBroken = true;
+    await userEvent.type(mount(), "ряд");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Не удалось показать результаты");
+    expect(screen.getByRole("button", { name: "Обновить" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Показать еще/u })).toBeNull();
+    expect(field()).toHaveValue("ряд");
   });
 
   it("finds a block by its number and opens it on Enter, then folds", async () => {

@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   currentStage,
+  formatFieldMark,
+  formatTotal,
   formatWeight,
   formulaText,
   gradeFormula,
@@ -10,7 +12,7 @@ import {
 } from "#web/domain/pud-grading.ts";
 import { PudPageSchema } from "#web/domain/pud.ts";
 
-const BASE = { rounding: "Арифметическое", rounding_by_default: false, wrap: false };
+const BASE = { rounding: "Арифметическое", rounding_by_default: false };
 
 const parse = (...grading: readonly object[]) =>
   PudPageSchema.parse({
@@ -55,9 +57,19 @@ describe("grading of a syllabus", () => {
     expect(formatWeight(1 / 3)).toBe("33,3\u{A0}%");
   });
 
-  it("wraps the works where the syllabus says so, but not a lone exam", () => {
-    expect(gradeFormula({ ...optional({}), wrap: true }, true).isWrapped).toBe(true);
-    expect(gradeFormula({ ...optional({ weight: 1 }), wrap: true }, true).isWrapped).toBe(false);
+  it("cuts what is still to be rounded", () => {
+    expect([6.496, 6.5, 0.1 + 0.2, 10].map((sum) => formatTotal(sum))).toEqual([
+      "6,49",
+      "6,50",
+      "0,30",
+      "10,00",
+    ]);
+    expect([8, 8.25, 6.496, 6.499999996].map((mark) => formatFieldMark(mark))).toEqual([
+      "8,0",
+      "8,25",
+      "6,49",
+      "6,49",
+    ]);
   });
 
   it("shows percentage weights for marks given in grade points", () => {

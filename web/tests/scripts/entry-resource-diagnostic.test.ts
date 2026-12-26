@@ -3,7 +3,8 @@ import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import {
   BANNER_EVENT,
   type BannerControl,
-  READER_WITHOUT_SCRIPT,
+  REFRESH_LABEL,
+  RELOAD_MESSAGE,
   RESOURCE_EVENT,
   type ResourceDetail,
 } from "#web/shared/offline/banner-content.ts";
@@ -24,6 +25,8 @@ const detach = () => {
   globalThis.dispatchEvent(new CustomEvent(BANNER_EVENT));
 };
 
+const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
 beforeAll(async () => {
   await import("../../scripts/entry-resource-diagnostic.ts");
 });
@@ -37,7 +40,7 @@ afterEach(() => {
 it("clears a failed local run when leaving the workspace", () => {
   const sink = attach();
   emit({ message: "Failed to load local runner asset. HTTP 404", source: "runner" });
-  expect(sink.mock.lastCall?.[0]?.textContent).toContain("HTTP 404");
+  expect(sink.mock.lastCall?.[0]?.details?.textContent).toContain("HTTP 404");
 
   emit({ source: "runner" });
   expect(sink.mock.lastCall?.[0]).toBeNull();
@@ -47,41 +50,34 @@ it("keeps a page resource failure when only the local run is cleared", () => {
   const sink = attach();
   emit("Failed to load «/assets/index.css».");
   emit({ source: "runner" });
-  expect(sink.mock.lastCall?.[0]?.textContent).toContain("/assets/index.css");
+  expect(sink.mock.lastCall?.[0]).toEqual({});
 });
 
-it("leaves one reload on a static lecture whose script failed", () => {
-  const reader = document.createElement("p");
-  reader.dataset["readerRetry"] = "";
-  reader.append("Конспект доступен для чтения. Чтобы включить поиск и другие функции, ");
-  const link = document.createElement("a");
-  link.textContent = "обновите страницу";
-  reader.append(link);
-  document.body.append(reader);
-
+it("offers one reload on a page whose script failed, and leaves the reason to the console", () => {
   emit("Failed to load «/assets/index.js».");
 
-  expect(document.querySelector("[data-resource-notice]")).not.toBeNull();
-  expect(reader.querySelector("a")).toBeNull();
-  expect(reader.textContent).toBe(READER_WITHOUT_SCRIPT);
+  const notice = document.querySelector("[data-resource-notice]");
+  expect(notice).toHaveTextContent(`${RELOAD_MESSAGE}${REFRESH_LABEL}`, {
+    normalizeWhitespace: false,
+  });
+  expect(notice?.querySelector("details")).toBeNull();
+  expect(consoleError).toHaveBeenLastCalledWith("Failed to load «/assets/index.js».");
 });
 
-it("reads the file name from Firefox's dynamic import error", () => {
-  const sink = attach();
+const failImport = (message: string) => {
   const event = new Event("vite:preloadError");
-  Object.assign(event, {
-    payload: new TypeError(
-      `error loading dynamically imported module: ${location.origin}/assets/page-x.js`,
-    ),
-  });
+  Object.assign(event, { payload: new TypeError(message) });
   globalThis.dispatchEvent(event);
-  expect(sink.mock.lastCall?.[0]?.textContent).toContain("«/assets/page-x.js»");
+};
+
+it("reads the file name from Firefox's dynamic import error", () => {
+  failImport(`error loading dynamically imported module: ${location.origin}/assets/page-x.js`);
+  expect(consoleError).toHaveBeenLastCalledWith(expect.stringContaining("«/assets/page-x.js»"));
 });
 
 it("explains WebKit's integrity failure without guessing a file name", () => {
-  const sink = attach();
-  const event = new Event("vite:preloadError");
-  Object.assign(event, { payload: new TypeError("Cannot load script due to integrity mismatch") });
-  globalThis.dispatchEvent(event);
-  expect(sink.mock.lastCall?.[0]?.textContent).toContain("Dynamic module integrity check failed");
+  failImport("Cannot load script due to integrity mismatch");
+  expect(consoleError).toHaveBeenLastCalledWith(
+    expect.stringContaining("Dynamic module integrity check failed"),
+  );
 });

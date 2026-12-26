@@ -108,7 +108,9 @@ test.describe("phone header", () => {
   });
 });
 
-test("a burst of theme activations starts only one desktop transition", async ({ page }) => {
+test("a burst of theme activations counts every click and starts only one desktop transition", async ({
+  page,
+}) => {
   const errors: Error[] = [];
   page.on("pageerror", (error) => {
     errors.push(error);
@@ -117,16 +119,35 @@ test("a burst of theme activations starts only one desktop transition", async ({
   await mockSiteData(page);
   await page.goto("/");
   await page.getByRole("button", { name: "Темная тема" }).evaluate((button) => {
+    // an even number: the theme ends up the same, and one counted click alone would change it
     for (let i = 0; i < 12; i++) {
       button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     }
   });
   await expect(page.locator("html")).toHaveAttribute("data-test-transitions", "1");
-  const light = page.getByRole("button", { name: "Светлая тема" });
-  await expect(light).toBeEnabled();
-  await light.click();
-  await expect(page.getByRole("button", { name: "Темная тема" })).toBeEnabled();
+  await expect(page.locator("html")).not.toHaveAttribute("data-theme-reveal");
+  await page.getByRole("button", { name: "Темная тема" }).click();
+  await expect(page.getByRole("button", { name: "Светлая тема" })).toBeEnabled();
   expect(errors).toEqual([]);
+});
+
+test("a click through the snapshot of a running theme transition counts", async ({ page }) => {
+  await countViewTransitions(page);
+  await mockSiteData(page);
+  await page.goto("/");
+  const box = await page.getByRole("button", { name: "Темная тема" }).boundingBox();
+  if (box === null) {
+    throw new Error("The theme button is not visible");
+  }
+  // `locator.click` would wait for the snapshot to go: only the coordinates reach the page under it.
+  const click = async () => {
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  };
+  await click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page.locator("html")).toHaveAttribute("data-test-transitions", "1");
+  await click();
+  await expect(page.getByRole("button", { name: "Темная тема" })).toBeEnabled();
 });
 
 test("neighbor arrows and cards open lectures without a return bar", async ({ page }) => {

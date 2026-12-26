@@ -14,7 +14,11 @@ import {
   rateLimitHeaders,
 } from "../../src/rate-limit/limiter";
 import { networkKey, UNKNOWN_NETWORK_KEY } from "../../src/rate-limit/network-key";
-import { checkWsLimits, type WsLimitVerdict } from "../../src/rate-limit/ws-limits";
+import {
+  checkVisitorLimits,
+  type VisitorSubject,
+  type VisitorVerdict,
+} from "../../src/rate-limit/visitor-limits";
 import { SqliteD1Shim } from "../support/d1";
 import {
   FAKE_LIMITS,
@@ -190,7 +194,7 @@ describe("rate limit binding", () => {
     expect(rateLimitHeaders(RATE_LIMIT_PERIOD_SEC).get("Retry-After")).toBe("60");
   });
 
-  test("wrangler.jsonc declares the three limiters the code reads with the agreed numbers", () => {
+  test("wrangler.jsonc declares the limiters the code reads with the agreed numbers", () => {
     const limits = declaredLimits();
     const declared = limits.map(({ name, namespace_id, simple }) => [
       name,
@@ -201,23 +205,34 @@ describe("rate limit binding", () => {
       ["ALLOWANCE_RATE_LIMIT_PER_NETWORK", true, 60],
       ["RELAY_RATE_LIMIT_PER_BROWSER", true, 60],
       ["RELAY_RATE_LIMIT_PER_NETWORK", true, 60],
+      ["GRADES_RATE_LIMIT_PER_BROWSER", true, 60],
+      ["GRADES_RATE_LIMIT_PER_NETWORK", true, 60],
     ]);
     // The numbers live in one place, next to their reasons; the unit tests count by the same ones.
     expect(Object.fromEntries(limits.map(({ name, simple }) => [name, simple.limit]))).toEqual(
       FAKE_LIMITS,
     );
-    expect(new Set(limits.map(({ namespace_id }) => namespace_id)).size).toBe(3);
+    expect(new Set(limits.map(({ namespace_id }) => namespace_id)).size).toBe(limits.length);
   });
 });
+
+const checkRelay = async (
+  env: Pick<Env, "RELAY_RATE_LIMIT_PER_BROWSER" | "RELAY_RATE_LIMIT_PER_NETWORK">,
+  subject: VisitorSubject,
+): Promise<VisitorVerdict> =>
+  await checkVisitorLimits(
+    { perBrowser: env.RELAY_RATE_LIMIT_PER_BROWSER, perNetwork: env.RELAY_RATE_LIMIT_PER_NETWORK },
+    subject,
+  );
 
 describe("relay limits", () => {
   test("a connection past the per-browser limit is refused before it spends the network budget", async () => {
     const env = relayLimits();
     const browser = { browserId: "browser-00000001", ip: "203.0.113.7" };
     for (let connection = 0; connection < FAKE_LIMITS.RELAY_RATE_LIMIT_PER_BROWSER; connection++) {
-      expect(await checkWsLimits(env, browser)).toEqual({ allowed: true });
+      expect(await checkRelay(env, browser)).toEqual({ allowed: true });
     }
-    expect(await checkWsLimits(env, browser)).toEqual({
+    expect(await checkRelay(env, browser)).toEqual({
       allowed: false,
       retryAfterSec: RATE_LIMIT_PERIOD_SEC,
       scope: "browser",
@@ -227,7 +242,7 @@ describe("relay limits", () => {
     );
     // Another browser behind the same address is not affected by its neighbour's refusal.
     const neighbour = { ...browser, browserId: "browser-00000002" };
-    expect(await checkWsLimits(env, neighbour)).toEqual({ allowed: true });
+    expect(await checkRelay(env, neighbour)).toEqual({ allowed: true });
   });
 
   test("multiple browsers behind one address are limited together exactly at the network limit", async () => {
@@ -240,7 +255,7 @@ describe("relay limits", () => {
         connection < FAKE_LIMITS.RELAY_RATE_LIMIT_PER_BROWSER;
         connection++
       ) {
-        const verdict = await checkWsLimits(env, { browserId: `browser-${browser}`, ip });
+        const verdict = await checkRelay(env, { browserId: `browser-${browser}`, ip });
         if (verdict.allowed) {
           admitted++;
         }
@@ -248,25 +263,25 @@ describe("relay limits", () => {
     }
     expect(admitted).toBe(FAKE_LIMITS.RELAY_RATE_LIMIT_PER_NETWORK);
     // A fresh browser, and another host of the same /48, are still refused by the network.
-    const refused: WsLimitVerdict = {
+    const refused: VisitorVerdict = {
       allowed: false,
       retryAfterSec: RATE_LIMIT_PERIOD_SEC,
       scope: "network",
     };
-    expect(await checkWsLimits(env, { browserId: "browser-fresh", ip })).toEqual(refused);
+    expect(await checkRelay(env, { browserId: "browser-fresh", ip })).toEqual(refused);
     expect(
-      await checkWsLimits(env, { browserId: "browser-fresh", ip: "2001:db8:abcd:ffff::9" }),
+      await checkRelay(env, { browserId: "browser-fresh", ip: "2001:db8:abcd:ffff::9" }),
     ).toEqual(refused);
     expect(env.RELAY_RATE_LIMIT_PER_BROWSER.taken("browser-fresh")).toBe(2);
     const otherNetwork = { browserId: "browser-fresh", ip: "2001:db8:abce::1" };
-    expect(await checkWsLimits(env, otherNetwork)).toEqual({ allowed: true });
+    expect(await checkRelay(env, otherNetwork)).toEqual({ allowed: true });
   });
 
   test("an address that cannot be parsed shares one limited counter", async () => {
     const env = relayLimits();
     const unparsable: (null | string | undefined)[] = ["garbage", "", null, undefined];
     for (const [index, ip] of unparsable.entries()) {
-      expect(await checkWsLimits(env, { browserId: `browser-${index}`, ip })).toEqual({
+      expect(await checkRelay(env, { browserId: `browser-${index}`, ip })).toEqual({
         allowed: true,
       });
     }
@@ -281,7 +296,7 @@ describe("relay limits", () => {
     >;
     let failure: unknown = null;
     try {
-      await checkWsLimits(env, { browserId: "browser-00000001", ip: "203.0.113.7" });
+      await checkRelay(env, { browserId: "browser-00000001", ip: "203.0.113.7" });
     } catch (error) {
       failure = error;
     }

@@ -9,14 +9,32 @@ export const formatWeight = (weight: number): string =>
 /** `0.105` → `0,105`, `7.5` → `7,5`. */
 const decimal = (value: number): string => String(value).replace(".", ",");
 
-const EPS = 1e-9;
+const EPS = 1e-11;
+
+/** Cut, not rounded: 6.496 shown as 6,50 would seem to become 7. */
+export const cutTo = (value: number, digits: 1 | 2): number => {
+  const scale = 10 ** digits;
+  return Math.floor((value + EPS) * scale) / scale;
+};
+const cut = (value: number, digits: 1 | 2): string =>
+  cutTo(value, digits).toFixed(digits).replace(".", ",");
+
+/** `6.95` → `6,9`, `10` → `10,0`. */
+export const formatMark = (mark: number): string => cut(mark, 1);
+
+/** A sum that is still to be rounded to a grade, and the points it is made of: `6.499` → `6,49`, `6.5` → `6,50`. */
+export const formatTotal = (sum: number): string => cut(sum, 2);
+
+/** The mark in its field: `0` → `0`, `8` → `8,0`, and hundredths are shown when there are any, `8.25` → `8,25`. */
+export const formatFieldMark = (mark: number): string =>
+  mark === 0 ? "0" : cut(mark, 2).replace(/0$/u, "");
 
 const EXAM = "Экзамен";
 /** «1 семестр»: a semester is two modules. */
 export const semesterLabel = ({ modules }: PudStage): string =>
   `${String(Math.ceil(modules[1] / 2))} семестр`;
 
-export const stageKey = ({ modules }: PudStage): string => modules.join("-");
+export const stageKey = ({ modules }: Pick<PudStage, "modules">): string => modules.join("-");
 
 /** The stage to open in this module: the last one that has begun, else the first. */
 export const currentStage = (stages: readonly PudStage[], module: number | undefined): number =>
@@ -29,6 +47,8 @@ export const currentStage = (stages: readonly PudStage[], module: number | undef
 type RowPart = { readonly name: string; readonly weight: number; readonly when: string };
 export type GradeRow = RowPart & {
   readonly isExam: boolean;
+  /** Under the threshold its mark is the whole grade. */
+  readonly isGradeWhenFailed: boolean;
   readonly note: string | undefined;
   readonly parts: readonly RowPart[];
   /** The least mark of a blocking work, out of 10. */
@@ -53,6 +73,7 @@ export const gradeRows = (
     const isDatedByParts = parts.length > 0 && parts.every((part) => part.when !== undefined);
     return {
       isExam: name.startsWith(EXAM),
+      isGradeWhenFailed: element.fail_is_grade,
       name,
       note,
       parts: parts.map((part) => ({
@@ -71,6 +92,7 @@ export const gradeRows = (
       ? [
           {
             isExam: true,
+            isGradeWhenFailed: false,
             name: EXAM,
             note: undefined,
             parts: [],
@@ -93,7 +115,6 @@ export type GradeFormula = {
   /** What is written before and after the sum of the works: `0,3 · (` and `)`. */
   readonly around: readonly [string, string];
   readonly exam: Term | undefined;
-  readonly isWrapped: boolean;
   readonly works: readonly Term[];
 };
 
@@ -114,7 +135,7 @@ const aroundWorks = (
 
 /** The right side of the formula of the grade, in the order of the syllabus. */
 export const gradeFormula = (
-  { elements, in_points: isInPoints, optional_exam: exam, wrap }: PudStage,
+  { elements, in_points: isInPoints, optional_exam: exam }: PudStage,
   isExamTaken: boolean,
 ): GradeFormula => {
   const works = elements.map(({ blocking, name, weight }) => ({
@@ -123,15 +144,15 @@ export const gradeFormula = (
     weight: isInPoints ? formatWeight(weight) : decimal(weight),
   }));
   if (exam === undefined) {
-    return { around: NOTHING_AROUND, exam: undefined, isWrapped: wrap, works };
+    return { around: NOTHING_AROUND, exam: undefined, works };
   }
   const examTerm = isExamTaken
     ? { isBlocking: false, name: EXAM, weight: decimal(exam.weight) }
     : undefined;
   // An exam that replaces the works leaves nothing to put in brackets.
   return examTerm !== undefined && exam.weight >= 1 - EPS
-    ? { around: NOTHING_AROUND, exam: undefined, isWrapped: false, works: [examTerm] }
-    : { around: aroundWorks(exam, isExamTaken), exam: examTerm, isWrapped: wrap, works };
+    ? { around: NOTHING_AROUND, exam: undefined, works: [examTerm] }
+    : { around: aroundWorks(exam, isExamTaken), exam: examTerm, works };
 };
 
 const termText = ({ name, weight }: Term): string => `${weight} · ${name}`;

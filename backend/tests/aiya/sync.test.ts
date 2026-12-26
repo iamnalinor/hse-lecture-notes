@@ -62,11 +62,16 @@ function fixture() {
   async function write(page: Group) {
     return await persist(db, await readSnapshot(db), { pages: { 261: page }, deadline: Infinity });
   }
+  const previous = () =>
+    shim.sqlite
+      .query("SELECT previous_at FROM aiya_homework_status_events ORDER BY id")
+      .values()
+      .flat();
   const events = () =>
     shim.sqlite
       .query("SELECT old_status,new_status FROM aiya_homework_status_events ORDER BY id")
       .values();
-  return { shim, db, write, events };
+  return { shim, db, write, events, previous };
 }
 function group(step: number, status: Status, name = "а"): Group {
   return {
@@ -75,8 +80,8 @@ function group(step: number, status: Status, name = "а"): Group {
     contests: { 2401: { [name]: { 11: status } } },
   };
 }
-test("only changed statuses in the intersection of successive groups produce events", async () => {
-  const { write, events, db } = fixture();
+test("changed statuses produce events with the time of the page before, a new student with none", async () => {
+  const { write, events, db, previous } = fixture();
   for (const [i, s] of ([null, "AC", "RJ", "AC", "OK", null] as const).entries()) {
     await write(group(i, s));
   }
@@ -91,7 +96,11 @@ test("only changed statuses in the intersection of successive groups produce eve
     ["RJ", "AC"],
     ["AC", "OK"],
     ["OK", null],
+    // Not in the page before: nobody knows for how long the status has been there.
+    [null, "DQ"],
+    [null, "RJ"],
   ]);
+  expect(previous()).toEqual([...[0, 1, 2, 3, 4].map((i) => group(i, null).retrieved_at), 0, 0]);
 });
 test("stale writer recalculates transition, missing snapshot and failed insert cannot advance state", async () => {
   const { db, write, shim, events } = fixture();

@@ -8,10 +8,12 @@ import {
   type CourseDocId,
   courseDocTitle,
 } from "../src/domain/course-docs.ts";
+import { GRADES_SECTION } from "../src/domain/grades.ts";
 import { LEGAL_CRUMB, LEGAL_DESCRIPTION, LEGAL_SCOPE, LEGAL_TITLE } from "../src/domain/legal.ts";
 import { EXTRA_SCOPE, pdfFile } from "../src/domain/paths.ts";
 import { isPrepId, prepDescription, prepGoal } from "../src/domain/preps.ts";
 import { PUD_DESCRIPTION, PUD_SCOPE, PUD_TITLE, type PudIndexEntry } from "../src/domain/pud.ts";
+import { gradesPages } from "./grades-pages.ts";
 
 export type CourseContents = {
   readonly docs: readonly CourseDocId[];
@@ -281,6 +283,7 @@ export const documentSections = (
   [
     { pages: pudPages(pud, dates), title: PUD_TITLE },
     { pages: legalPages(catalog, dates), title: LEGAL_TITLE },
+    { pages: gradesPages(pud), title: GRADES_SECTION },
   ].filter((section) => section.pages.length > 0);
 
 /** A note outside the course catalog (`extra/<course>/<docId>.md`), read from its `meta.json`. */

@@ -94,6 +94,8 @@ const Home = () => (
         <Bar className={`rounded-xl ${RESOURCE_TILE}`} />
         <Bar className={`rounded-xl ${RESOURCE_TILE}`} />
         <Bar className={`rounded-xl ${RESOURCE_TILE} ${JUDGE_TILE}`} />
+        <Bar className={`rounded-xl ${RESOURCE_TILE}`} />
+        <Bar className={`rounded-xl ${RESOURCE_TILE}`} />
       </div>
     </div>
   </Frame>

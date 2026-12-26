@@ -172,7 +172,7 @@ const MessageError = ({
       {isRetrying === true ? (
         <button aria-busy="true" className="ai-btn ai-btn-2" disabled type="button">
           <span aria-hidden="true" className="ai-spin" />
-          Повторяем…
+          Повторить
         </button>
       ) : (
         canRetry && <RetryAnswerButton isFailure onRetry={onRetry} />

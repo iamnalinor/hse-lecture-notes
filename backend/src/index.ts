@@ -13,6 +13,7 @@ import { defined } from "./defined";
 import { openRelay } from "./ejudge-relay/pump";
 import { handleRelay } from "./ejudge-relay/route";
 import { RELAY_PATH_PREFIX } from "./ejudge-relay/target";
+import { handleGrades } from "./grades/route";
 import { corsOrigin, jsonResponse, withCorsHeaders } from "./http/cors";
 import { classifyError } from "./http/public-error";
 import { readBoundedJson } from "./http/request-json";
@@ -125,6 +126,8 @@ export default {
     if (controller.cron === HOMEWORK_CRON) {
       const ns = env.HOMEWORK_SYNC;
       ctx.waitUntil(ns.get(ns.idFromName("aiya")).poll(controller.scheduledTime));
+      const grades = env.GRADES_SYNC;
+      ctx.waitUntil(grades.get(grades.idFromName("all")).poll());
       ctx.waitUntil(scheduleVerification(env, fetch));
       return;
     }
@@ -277,6 +280,15 @@ export default {
         return finish(res.status, res.body, res.headers);
       }
 
+      if (url.pathname === "/v1/grades" && request.method === "POST") {
+        const body = await readBoundedJson(request);
+        if (body === null) {
+          return finish(400, { code: "invalid_json", message: "Invalid JSON body" });
+        }
+        const res = await handleGrades({ body, db, env, request });
+        return finish(res.status, res.body, res.headers);
+      }
+
       if (url.pathname === "/v1/thread" && request.method === "GET") {
         const res = await handleGetThread(env, db, request, url, extractSessionToken(request));
         return finish(res.status, res.body);
@@ -320,3 +332,4 @@ export default {
 
 export { HomeworkSync } from "./aiya/runner";
 export { ChatRunner } from "./chat/runner";
+export { GradesSync } from "./grades/runner";

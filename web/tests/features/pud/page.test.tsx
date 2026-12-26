@@ -1,10 +1,12 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 import { Link, Route, Routes } from "react-router";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { pudIndexQuery, pudPageQuery } from "#web/api/queries.ts";
 import { PudIndexSchema, PudPageSchema } from "#web/domain/pud.ts";
+import { Component as CalculatorPage } from "#web/features/grades/calculator-page.tsx";
 import { Component as PudPage } from "#web/features/pud/page.tsx";
+import { forgetCalculators } from "#web/shared/grading/kept.ts";
 
 import { renderWithApp } from "../../support/render.tsx";
 
@@ -22,7 +24,6 @@ const PAGE = PudPageSchema.parse({
       optional_exam: { skip_from: 4, weight: 0.7, when: "сессия модуля 2" },
       rounding: "Арифметическое",
       rounding_by_default: false,
-      wrap: false,
     },
     {
       elements: [
@@ -31,7 +32,6 @@ const PAGE = PudPageSchema.parse({
       modules: [3, 4],
       rounding: "Арифметическое",
       rounding_by_default: true,
-      wrap: true,
     },
   ],
   id: "algebra",
@@ -67,6 +67,7 @@ const renderPage = (route: string, page = PAGE) =>
   renderWithApp(
     <Routes>
       <Route element={<PudPage />} path="programs/:pudId" />
+      <Route element={<CalculatorPage />} path="grades/calculator/:pudId" />
     </Routes>,
     {
       data: [
@@ -85,6 +86,10 @@ const rows = () =>
 const formula = () => screen.getByRole("math").getAttribute("aria-label");
 
 describe("syllabus page", () => {
+  beforeEach(() => {
+    forgetCalculators("");
+  });
+
   it("changes the formula and the works with the exam checkbox, off at first", () => {
     renderPage("/programs/algebra/");
     expect(formula()).toBe("0,4 · КР-1 + 0,6 · ДЗ");
@@ -97,6 +102,33 @@ describe("syllabus page", () => {
       "ДЗв течение семестра18\u{A0}%",
       "Экзаменнеблокирующийсессия модуля 270\u{A0}%",
     ]);
+  });
+
+  it("adds the weights up when bonuses lift them over the whole", () => {
+    const [stage] = PAGE.grading;
+    const bonus = PudPageSchema.parse({
+      ...PAGE,
+      grading: [
+        { ...stage, elements: [...(stage?.elements ?? []), { name: "Бонус", weight: 0.05 }] },
+      ],
+    });
+    renderPage("/programs/algebra/", bonus);
+    expect(rows().at(-1)).toBe("Сумма105\u{A0}%");
+  });
+
+  it("leads to the calculator, which opens at the picked semester and exam", () => {
+    const first = renderPage("/programs/algebra/");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Иду на экзамен" }));
+    fireEvent.click(screen.getByRole("link", { name: "В калькулятор" }));
+    expect(screen.getByRole("button", { name: "Курс: Алгебра" })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Иду на экзамен" })).toBeChecked();
+    fireEvent.click(screen.getByRole("radio", { name: "2 семестр" }));
+    first.unmount();
+
+    renderPage("/programs/algebra/");
+    expect(screen.getByRole("radio", { name: "2 семестр" })).toBeChecked();
+    fireEvent.click(screen.getByRole("radio", { name: "1 семестр" }));
+    expect(screen.getByRole("checkbox", { name: "Иду на экзамен" })).toBeChecked();
   });
 
   it("draws weights in percent and fills the lock of a blocking work", () => {

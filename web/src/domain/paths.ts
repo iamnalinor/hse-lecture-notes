@@ -7,9 +7,16 @@ export const CONTESTS_SEGMENT = "ejudge";
 /** Notes outside the course catalog live under this segment (`/extra/<course>/<docId>/`) and are not listed anywhere. */
 export const EXTRA_SCOPE = "extra";
 
+/** Marks of a student and the calculator. */
+export const GRADES_SCOPE = "grades";
+
 export const paths = {
+  /** Without a course it offers to choose one. */
+  calculator: (pudId?: string): string =>
+    pudId === undefined ? `/${GRADES_SCOPE}/calculator/` : `/${GRADES_SCOPE}/calculator/${pudId}/`,
   contests: (): string => `/${CONTESTS_SEGMENT}/`,
   course: (course: string): string => `/${course}/`,
+  grades: (): string => `/${GRADES_SCOPE}/`,
   home: (): string => "/",
   lecture: (course: string, weekId: string, hash?: string): string =>
     withHash(`/${course}/${weekId}/`, hash),
@@ -35,10 +42,16 @@ export const isInSection = (section: string, pathname: string): boolean =>
 export const isContestsPath = (pathname: string): boolean =>
   isInSection(paths.contests(), pathname);
 
+/** The calculator of one course: `/grades/calculator/<id>/`. */
+export const isCourseCalculatorPath = (pathname: string): boolean => {
+  const parts = pathname.split("/").filter((part) => part !== "");
+  return parts.length === 3 && parts[0] === GRADES_SCOPE && parts[1] === "calculator";
+};
+
 /** Lecture, theory, syllabus, prep and extra note pages read a document; the rest are lists. */
 export const isDocumentPath = (pathname: string): boolean => {
   const parts = pathname.split("/").filter((part) => part !== "");
-  return parts.length === (parts[0] === EXTRA_SCOPE ? 3 : 2);
+  return parts[0] !== GRADES_SCOPE && parts.length === (parts[0] === EXTRA_SCOPE ? 3 : 2);
 };
 
 /** The number of a note outside the catalog: the only one so far is a seminar. */

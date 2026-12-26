@@ -36,8 +36,11 @@ import { RouteError } from "./route-error.tsx";
 type Page = () => Promise<{ readonly Component: React.ComponentType }>;
 
 const PAGES = {
+  calculator: async () => await import("#web/features/grades/calculator-page.tsx"),
+  calculatorCourses: async () => await import("#web/features/grades/calculator-courses-page.tsx"),
   course: async () => await import("#web/features/course/page.tsx"),
   extra: async () => await import("#web/features/extra/page.tsx"),
+  grades: async () => await import("#web/features/grades/page.tsx"),
   home: async () => await import("#web/features/home/page.tsx"),
   lecture: async () => await import("#web/features/lecture/page.tsx"),
   legal: async () => await import("#web/features/legal/page.tsx"),
@@ -217,6 +220,9 @@ export const appRoutes = (queryClient: QueryClient): RouteObject[] => {
         page("legal", PAGES.legal),
         page("programs", PAGES.pudList, data.pudList),
         page("programs/:pudId", PAGES.pud, data.pud),
+        page("grades", PAGES.grades),
+        page("grades/calculator", PAGES.calculatorCourses, data.pudList),
+        page("grades/calculator/:pudId", PAGES.calculator, data.pud),
         page("legal/:docId", PAGES.legalDoc, data.legalDoc),
         page(`${EXTRA_SCOPE}/:course/:docId`, PAGES.extra, data.extra),
         page(":course", PAGES.course, data.course),

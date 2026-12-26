@@ -1,52 +1,24 @@
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useMemo } from "react";
 import { Link } from "react-router";
 
 import type { PudPage, PudStage } from "#web/domain/pud.ts";
 
 import { paths } from "#web/domain/paths.ts";
 import {
-  currentStage,
   formatWeight,
   gradeFormula,
   type GradeRow,
   gradeRows,
-  semesterLabel,
   stageKey,
-  thresholdText,
 } from "#web/domain/pud-grading.ts";
-import { Checkbox } from "#web/shared/ui/checkbox.tsx";
-import { LockIcon, UnlockIcon } from "#web/shared/ui/icons.tsx";
-import { SegmentedControl } from "#web/shared/ui/segmented-control.tsx";
-import { useModuleNow } from "#web/shared/ui/use-module-now.ts";
+import { BlockingTag } from "#web/shared/grading/blocking-tag.tsx";
+import { ExamCheckbox, SemesterPicker, usePickedStage } from "#web/shared/grading/stage-picker.tsx";
+import { CalculatorIcon } from "#web/shared/ui/icons.tsx";
+import { PudLink } from "#web/shared/ui/pud-link.tsx";
 
 import { Formula } from "./formula.tsx";
 
 const HEAD = "py-2 text-left text-footnote font-normal text-muted";
-
-const TAG =
-  "inline-flex items-center gap-1 rounded-md whitespace-nowrap py-0.5 pr-2 pl-1.5 text-footnote";
-
-const BLOCKING_HINT = "Пока не сдашь на порог, оценка за эту работу идет в итог вместо формулы";
-
-/** What a work under the threshold does to the grade: said of blocking works and of every exam. */
-const BlockingTag = ({ row }: { readonly row: GradeRow }) => {
-  if (row.threshold !== undefined) {
-    return (
-      <span className={`${TAG} bg-red-soft text-red-deep`} title={BLOCKING_HINT}>
-        <LockIcon size={13} />
-        <span>
-          <span className="max-sm:sr-only">блокирующий, </span>порог {thresholdText(row.threshold)}
-        </span>
-      </span>
-    );
-  }
-  return row.isExam ? (
-    <span className={`${TAG} border border-ex/45 text-ex`}>
-      <UnlockIcon size={13} />
-      неблокирующий
-    </span>
-  ) : null;
-};
 
 const Row = ({ row }: { readonly row: GradeRow }) => (
   <tbody className="border-b border-rule">
@@ -77,26 +49,40 @@ const Row = ({ row }: { readonly row: GradeRow }) => (
   </tbody>
 );
 
-const Works = ({ rows }: { readonly rows: readonly GradeRow[] }) => (
-  <table className="w-full table-fixed border-collapse">
-    <thead>
-      <tr className="border-b border-ink">
-        <th className={HEAD} scope="col">
-          Элемент
-        </th>
-        <th className={`${HEAD} sm:w-[37%]`} scope="col">
-          Когда
-        </th>
-        <th className={`${HEAD} w-16 text-right`} scope="col">
-          Вес
-        </th>
-      </tr>
-    </thead>
-    {rows.map((row) => (
-      <Row key={row.name} row={row} />
-    ))}
-  </table>
-);
+const Works = ({ rows }: { readonly rows: readonly GradeRow[] }) => {
+  const sum = rows.reduce((total, row) => total + row.weight, 0);
+  return (
+    <table className="w-full table-fixed border-collapse">
+      <thead>
+        <tr className="border-b border-ink">
+          <th className={HEAD} scope="col">
+            Элемент
+          </th>
+          <th className={`${HEAD} sm:w-[37%]`} scope="col">
+            Когда
+          </th>
+          <th className={`${HEAD} w-16 text-right`} scope="col">
+            Вес
+          </th>
+        </tr>
+      </thead>
+      {rows.map((row) => (
+        <Row key={row.name} row={row} />
+      ))}
+      {/* Works with a bonus: the weights do not add up to the whole. */}
+      {Math.abs(sum - 1) > 1e-9 && (
+        <tfoot>
+          <tr className="align-baseline text-subhead text-muted tabular-nums">
+            <th className="pt-3 text-left font-normal" colSpan={2} scope="row">
+              Сумма
+            </th>
+            <td className="pt-3 text-right whitespace-nowrap">{formatWeight(sum)}</td>
+          </tr>
+        </tfoot>
+      )}
+    </table>
+  );
+};
 
 const Fact = ({ children, label }: { readonly children: ReactNode; readonly label: string }) => (
   <div>
@@ -107,7 +93,7 @@ const Fact = ({ children, label }: { readonly children: ReactNode; readonly labe
 
 const Facts = ({ page, stage }: { readonly page: PudPage; readonly stage: PudStage }) => {
   return (
-    <dl className="grid gap-x-10 gap-y-4 sm:grid-cols-2 lg:col-start-1 lg:row-start-3">
+    <dl className="grid gap-x-6 gap-y-4 sm:auto-cols-fr sm:grid-flow-col">
       <Fact label="Округление">
         {stage.rounding}
         {stage.rounding_by_default && (
@@ -128,13 +114,10 @@ const Facts = ({ page, stage }: { readonly page: PudPage; readonly stage: PudSta
   );
 };
 
-/** One semester at a time: the formula, then the works behind it. Going to an optional exam changes both. */
+/** One semester at a time: what is picked in the top row changes everything under it. */
 export const Grading = ({ page }: { readonly page: PudPage }) => {
-  const [picked, setPicked] = useState<number>();
-  const [isExamTaken, setIsExamTaken] = useState(false);
-  const now = useModuleNow();
-  const at = picked ?? currentStage(page.grading, now?.span.module);
-  const stage = page.grading[at];
+  const picked = usePickedStage(page);
+  const { isExamTaken, stage } = picked;
   const formula = useMemo(
     () => (stage === undefined ? undefined : gradeFormula(stage, isExamTaken)),
     [stage, isExamTaken],
@@ -147,29 +130,28 @@ export const Grading = ({ page }: { readonly page: PudPage }) => {
       aria-labelledby="grading"
       className="mt-14 grid scroll-mt-6 gap-x-14 gap-y-6 lg:grid-cols-2 lg:grid-rows-[auto_auto_1fr]"
     >
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-3 lg:col-span-2">
         <h2 className="text-title2 font-bold tracking-tight text-ink" id="grading">
           Оценка
         </h2>
-        {page.grading.length > 1 && (
-          <SegmentedControl
-            label="Семестр"
-            onPick={setPicked}
-            options={page.grading.map((item) => semesterLabel(item))}
-            picked={at}
-          />
-        )}
-        {stage.optional_exam !== undefined && (
-          <Checkbox isChecked={isExamTaken} onToggle={setIsExamTaken}>
-            Иду на экзамен
-          </Checkbox>
-        )}
+        <SemesterPicker page={page} picked={picked} />
+        <ExamCheckbox picked={picked} />
+        <PudLink
+          className="hit-44 relative inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand-mark pr-3.5 pl-2.5 text-subhead font-semibold whitespace-nowrap text-white no-underline transition-[filter] after:-inset-1 hover:brightness-90 lg:ml-auto"
+          to={paths.calculator(page.id)}
+        >
+          <CalculatorIcon size={17} />В калькулятор
+        </PudLink>
       </div>
-      <Formula formula={formula} key={stageKey(stage)} />
-      <div className="min-w-0 lg:col-start-2 lg:row-span-3 lg:row-start-1">
+      <div className="min-w-0">
+        <Formula formula={formula} key={stageKey(stage)} />
+      </div>
+      <div className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-2">
         <Works rows={gradeRows(stage, isExamTaken)} />
       </div>
-      <Facts page={page} stage={stage} />
+      <div className="lg:col-start-1 lg:row-start-3 lg:self-end">
+        <Facts page={page} stage={stage} />
+      </div>
     </section>
   );
 };

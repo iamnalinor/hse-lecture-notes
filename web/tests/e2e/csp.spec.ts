@@ -5,7 +5,6 @@ import { fileURLToPath } from "node:url";
 
 import type * as LocalRun from "./support/local-run.ts";
 
-import { observeClipboard, readClipboard } from "./support/clipboard.ts";
 import { mockSiteData } from "./support/site-data.ts";
 
 declare global {
@@ -206,27 +205,27 @@ test("the 404 fallback blocks an untrusted inline script", async ({ page }) => {
   await expect(page.locator("html")).not.toHaveAttribute("data-injected");
 });
 
-test("SRI blocks a substituted entry script and leaves a copyable diagnostic", async ({ page }) => {
-  await observeClipboard(page);
+test("SRI blocks a substituted entry script and names it in the console", async ({ page }) => {
   await page.route(/\/assets\/index-[\w-]+\.js$/u, async (route) => {
     await route.fulfill({
       contentType: "application/javascript",
       body: 'document.documentElement.dataset.entrySubstituted = "yes"',
     });
   });
+  const reported = page.waitForEvent("console", (entry) =>
+    /^Failed to load «.*\/assets\/index-/u.test(entry.text()),
+  );
   await page.goto(site);
-  const diagnostic = page.locator("[data-resource-diagnostic]");
-  await expect(diagnostic).toContainText(/Failed to load «.*\/assets\/index-/u);
+  await reported;
   await expect(page.getByRole("button", { name: "Обновить", exact: true })).toBeVisible();
+  await expect(page.locator("[data-resource-diagnostic]")).toHaveCount(0);
   await expect(page.locator("html")).not.toHaveAttribute("data-entry-substituted", "yes");
-  await diagnostic.locator("summary").click();
-  await diagnostic.getByRole("button", { name: "Скопировать диагностику" }).click();
-  await expect(diagnostic).toContainText("Диагностика скопирована");
-  expect(await readClipboard(page)).toBe(await diagnostic.locator("p").textContent());
 });
 
 for (const mode of ["unavailable", "denied"] as const) {
-  test(`SRI diagnostic stays manually copyable when the clipboard is ${mode}`, async ({ page }) => {
+  test(`a runner diagnostic stays manually copyable when the clipboard is ${mode}`, async ({
+    page,
+  }) => {
     await page.addInitScript((scenario) => {
       Object.defineProperty(globalThis.navigator, "clipboard", {
         value:
@@ -250,10 +249,15 @@ for (const mode of ["unavailable", "denied"] as const) {
       });
     });
     await page.goto(site);
+    await expect(page.getByRole("button", { name: "Обновить", exact: true })).toBeVisible();
+    // The page has no React here: only the inline script shows what a local run reports.
+    await page.evaluate(`dispatchEvent(new CustomEvent("hln:resource-diagnostic", {
+      detail: { message: "Failed to load local runner asset. HTTP 404", source: "runner" },
+    }))`);
 
     const diagnostic = page.locator("[data-resource-diagnostic]");
     const original = diagnostic.locator("p");
-    await expect(original).toContainText(/Failed to load «.*\/assets\/index-/u);
+    await expect(original).toContainText("HTTP 404");
     const originalText = await original.textContent();
     await expect(page.locator("html")).not.toHaveAttribute("data-entry-substituted", "yes");
     // Measure the open disclosure, not an intermediate frame of its height transition.
@@ -290,10 +294,12 @@ test("SRI blocks a substituted entry stylesheet", async ({ page }) => {
       body: "html { --substituted-css: yes; }",
     });
   });
-  await page.goto(site);
-  await expect(page.locator("[data-resource-diagnostic]")).toContainText(
-    /\/assets\/index-.*\.css/u,
+  const reported = page.waitForEvent("console", (entry) =>
+    /^Failed to load «.*\/assets\/index-.*\.css»/u.test(entry.text()),
   );
+  await page.goto(site);
+  await reported;
+  await expect(page.getByRole("button", { name: "Обновить", exact: true })).toBeVisible();
   expect(
     await page
       .locator("html")
@@ -314,14 +320,15 @@ test("the import map blocks a substituted lazy module", async ({ page, browserNa
       body: 'document.documentElement.dataset.lazySubstituted = "yes"; export const Component = () => null;',
     });
   });
+  const reason =
+    browserName === "webkit" ? "Dynamic module integrity check failed" : "dynamic import failed";
+  const reported = page.waitForEvent("console", (entry) => entry.text().includes(reason));
   await page.goto(site);
   await intercepted;
-  await expect(page.locator("[data-resource-diagnostic]")).toContainText(
-    browserName === "webkit" ? "Dynamic module integrity check failed" : "dynamic import failed",
-  );
+  await reported;
   await expect(page.locator("html")).not.toHaveAttribute("data-lazy-substituted", "yes");
   // The page names what failed; the banner offers one refresh and no diagnostics.
-  await expect(page.locator("[data-resource-diagnostic]")).toBeHidden();
+  await expect(page.locator("[data-resource-diagnostic]")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Не получилось открыть страницу" })).toBeVisible();
   await expect(page.getByText("Не удалось загрузить код страницы.")).toBeVisible();
   const refresh = page.getByRole("button", { name: "Обновить", exact: true });

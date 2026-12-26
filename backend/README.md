@@ -7,6 +7,7 @@ Address: `https://hse-api.nalinor.dev` (custom domain in the `nalinor.dev` zone,
 ## Architecture
 
 - **HTTP Worker (`src/index.ts`)**: `/v1/health`, `/v1/auth/telegram`, `/v1/allowance`, `/v1/thread`, `/v1/runs/:runId/status`.
+- **Student grades (`src/grades/`)**: `POST /v1/grades` takes a full name and a group and answers with the courses of that student. What the site shows (the courses and their order, elements, notes, whether there is a total, the marks the calculator starts with) is decided by the rules in `src/grades/courses.ts`; a change of these rules needs a deploy of the Worker alone. The accumulated totals are computed by the site from the syllabus (`content/pud/`), so a change of a formula needs a deploy of the site. The addresses of the grade sheets are in D1, never in the repository. The five-minute cron wakes the `GradesSync` Durable Object, which checks each source about once an hour, a few per tick. A source that fails keeps its last good marks; after three hours without a successful check the owner gets a Telegram alert.
 - **Streaming chat**: `POST /v1/messages` accepts one JSON send command. The HTTP Worker verifies the browser, the allowance and the session, validates the question against the policy in force and atomically checks quota and idempotency before creating a `ChatRunner`. Rejections return a non-2xx JSON error. A rate-limited message gets the same wait in `Retry-After` and `retryAfterSec`. An admitted response streams newline-delimited JSON (`application/x-ndjson`). Existing pages using WebSocket receive an update notice.
 - **SQLite-backed Durable Object (`ChatRunner`)**: Each admitted run has a named object that owns generation for up to 90 seconds. An alarm starts model requests in a separate Cloudflare invocation from the visitor's HTTP request. Detaching the HTTP stream leaves generation running. `POST /v1/runs/:runId/stop` checks the same browser/session ownership as the status endpoint and explicitly stops the provider. A duplicate client request returns the existing run for recovery.
 - **D1 (`hse-lecture-notes`)**: schema in `migrations/` (hourly O(1) budget buckets, quotas, threads, messages, FTS5 course materials).
@@ -43,8 +44,10 @@ Workers rate limit bindings (`ratelimits` in `wrangler.jsonc`) track requests pe
 | `ALLOWANCE_RATE_LIMIT_PER_NETWORK` | `POST /v1/allowance`, by network  | 5 / minute  | Applied before calling Turnstile.                  |
 | `RELAY_RATE_LIMIT_PER_BROWSER`     | Relay connections, by `browserId` | 10 / minute | Bounds connections opened with one allowance.      |
 | `RELAY_RATE_LIMIT_PER_NETWORK`     | Relay connections, by network     | 60 / minute | Bounds connections across browsers on one network. |
+| `GRADES_RATE_LIMIT_PER_BROWSER`    | Grade lookups, by `browserId`     | 10 / minute | A student looks up one name, not a list.           |
+| `GRADES_RATE_LIMIT_PER_NETWORK`    | Grade lookups, by network         | 60 / minute | A class may share the address of the university.   |
 
-`networkKey` (`src/rate-limit/network-key.ts`) groups requests by network: one IPv4 address (`v4:a.b.c.d`), one IPv6 `/48`, and an IPv4-mapped IPv6 address as the IPv4 address it carries. An address that cannot be parsed shares the key `unknown` and is limited together. The address is always the request's own `CF-Connecting-IP` (`clientIp` in `src/http/ip-address.ts`); `X-Forwarded-For` decides nothing. `checkWsLimits` (`src/rate-limit/ws-limits.ts`) applies the browser counter first, so one browser's refusal leaves the budget of everyone behind the same NAT untouched. To change a number, change `wrangler.jsonc`: its `namespace_id` is a positive integer unique in the account, and bindings that share one share counters.
+`networkKey` (`src/rate-limit/network-key.ts`) groups requests by network: one IPv4 address (`v4:a.b.c.d`), one IPv6 `/48`, and an IPv4-mapped IPv6 address as the IPv4 address it carries. An address that cannot be parsed shares the key `unknown` and is limited together. The address is always the request's own `CF-Connecting-IP` (`clientIp` in `src/http/ip-address.ts`); `X-Forwarded-For` decides nothing. `checkVisitorLimits` (`src/rate-limit/visitor-limits.ts`), shared by the relay and the grades, applies the browser counter first, so one browser's refusal leaves the budget of everyone behind the same NAT untouched. To change a number, change `wrangler.jsonc`: its `namespace_id` is a positive integer unique in the account, and bindings that share one share counters.
 
 ### eJudge WebSocket relay
 
@@ -172,6 +175,9 @@ bun run admin set-tier <telegram-id> default --remote
 
 # Inspect live status
 bun run admin status --remote
+
+# Replace the list of sheets with marks (the file stays out of the repository)
+bun run admin set-grade-sources /private/path/grade-sources.json --remote
 ```
 
 After Telegram login, the browser stores a signed site token. The Worker checks its signature, expiry and browser ID. Switching accounts replaces the local token after the new login succeeds.

@@ -22,7 +22,6 @@ teachers:
   - { name: Михайлец Екатерина Викторовна, url: "https://www.hse.ru/org/persons/229698931" }
 grading:
   - modules: [1, 2]
-    wrap: false
     elements:
       - { name: КР-1, weight: 0.27, when: { modules: [1, 1] } }
       - name: ИДЗ
@@ -63,6 +62,16 @@ def test_a_name_off_the_standard_list_is_marked():
     errors = errors_of(MINIMAL.replace("name: КР-1", "name: КР-1, custom: true"))
     assert any("drop custom" in e for e in errors), errors
     assert errors_of(MINIMAL.replace("name: КР-1", "name: Семинары (модуль 1)")) == []
+    # Only an abbreviation takes its number with a hyphen.
+    assert errors_of(MINIMAL.replace("name: КР-1", "name: Quiz 1")) == []
+    assert any("not a standard name" in e for e in errors_of(MINIMAL.replace("name: КР-1", "name: Quiz-1")))
+
+
+def test_a_failed_work_may_be_the_grade_only_with_a_threshold():
+    text = MINIMAL.replace("blocking: true }", "blocking: true, threshold: 0.3, fail_is_grade: true }")
+    assert load_text(text)["grading"][0]["elements"][2]["fail_is_grade"] is True
+    with pytest.raises(pud.PudError, match="threshold"):
+        load_text(MINIMAL.replace("blocking: true }", "blocking: true, fail_is_grade: true }"))
 
 
 def test_blocking_threshold_defaults_to_35_percent():
@@ -94,7 +103,6 @@ def test_weights_above_one_are_allowed():
         (("when: { session: 2 }, ", ""), "'Экзамен' needs when"),
         ((", when: { deadline: 2026-12-25 }", ""), "'ИДЗ' needs when"),
         (("  - modules: [1, 2]", "  - modules: [1, 2]\n    rounding: up"), "rounding"),
-        (("    wrap: false\n", ""), "wrap"),
         (("status: обязательный", "status: сам"), "status"),
         (("title: Алгебра", 'title: НИС "Алгебра"'), "without quotes"),
         (("when: { modules: [1, 1] }", "when: { modules: [2, 1] }"), "goes backwards"),
@@ -160,6 +168,7 @@ def test_build_writes_index_and_pages(demo: Path):
     ]
     page = json.loads((out / "algebra.json").read_text(encoding="utf-8"))
     assert page["grading"][0]["elements"][1]["parts"][1]["when"] == "до 25\u00a0декабря"
+    assert page["grading"][0]["rounding_mode"] == "arithmetic"
     assert page["grading"][0]["rounding_by_default"]
     text = (out / "algebra.md").read_text(encoding="utf-8")
     assert text.startswith('---\ntitle: "Алгебра: план учебной дисциплины"\n')
@@ -201,7 +210,7 @@ def test_markdown_has_the_whole_syllabus():
 
 
 def test_marks_in_grade_points_have_weights_in_percent():
-    text = MINIMAL.replace("    wrap: false\n", "    wrap: false\n    in_points: true\n")
+    text = MINIMAL.replace("  - modules: [1, 2]\n", "  - modules: [1, 2]\n    in_points: true\n")
     markdown = pud_text.markdown(load_text(text))
     assert "Оценка = 27 % · КР-1 + 12 % · ИДЗ + 61 % · Экзамен" in markdown
 
@@ -271,7 +280,7 @@ def test_the_site_reads_the_data_of_every_syllabus(tmp_path: Path):
     )
     assert run.returncode == 0, run.stderr
     # The page needs none of these. A field renamed on one side only would show up here.
-    assert json.loads(run.stdout) == ["aliases", "custom", "format", "skip_rounded"]
+    assert json.loads(run.stdout) == ["aliases", "custom", "format"]
 
 
 def test_the_split_of_hours_keeps_the_form_the_site_reads():

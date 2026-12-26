@@ -11,8 +11,8 @@ export type PublicError = {
 
 export const PUBLIC_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   storage_quota_exceeded:
-    "Хранилище чата исчерпало дневной лимит Cloudflare D1. Он сбрасывается в 03:00 по Москве.",
-  storage_unavailable: "Хранилище чата временно недоступно.",
+    "Хранилище сайта исчерпало дневной лимит Cloudflare D1. Он сбрасывается в 03:00 по Москве.",
+  storage_unavailable: "Хранилище сайта временно недоступно.",
   search_unavailable: "Поиск по материалам временно недоступен.",
   upstream_error: "Сервис модели вернул ошибку.",
   upstream_rate_limited: "Провайдер модели отклонил запрос: превышен лимит запросов.",
@@ -22,6 +22,7 @@ export const PUBLIC_ERROR_MESSAGES: Readonly<Record<string, string>> = {
 
 /** A request refused by a rate limit binding (`rate-limit/limiter.ts`); `Retry-After` names the wait. */
 export const RATE_LIMITED_MESSAGE = "Слишком много запросов с этого адреса за минуту.";
+export const BROWSER_RATE_LIMITED_MESSAGE = "Слишком много запросов из этого браузера за минуту.";
 
 const text = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 /** Cloudflare's own storage messages hold no user data; cut them short all the same. */

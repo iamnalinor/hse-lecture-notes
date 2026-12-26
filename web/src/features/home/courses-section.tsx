@@ -5,6 +5,7 @@ import { Link } from "react-router";
 import type { LectureEntry, PrepEntry } from "#web/domain/schemas.ts";
 
 import { COURSES } from "#web/domain/courses.ts";
+import { CALCULATOR_TITLE, GRADES_TITLE } from "#web/domain/grades.ts";
 import { LEGAL_TITLE } from "#web/domain/legal.ts";
 import { paths } from "#web/domain/paths.ts";
 import { PUD_TITLE } from "#web/domain/pud.ts";
@@ -87,6 +88,12 @@ export const CoursesSection = ({ lectures, preps, today }: Props) => (
           Редизайн ejudge для АиАЯ со встроенным редактором кода
         </ResourceBody>
       </ContestEntryLink>
+      <ResourceLink title={CALCULATOR_TITLE} to={paths.calculator()} tone="calculator">
+        Какой выйдет итог по любому курсу при разных оценках
+      </ResourceLink>
+      <ResourceLink title={GRADES_TITLE} to={paths.grades()} tone="grades">
+        Баллы за каждую работу и накопленная оценка
+      </ResourceLink>
     </div>
   </section>
 );

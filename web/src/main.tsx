@@ -4,7 +4,7 @@ import { createRoot, hydrateRoot } from "react-dom/client";
 import { RouterProvider } from "react-router/dom";
 
 import { curriculumQuery } from "#web/api/queries.ts";
-import { READER_WITHOUT_SCRIPT } from "#web/shared/offline/banner-content.ts";
+import { RESOURCE_EVENT, type ResourceDetail } from "#web/shared/offline/banner-content.ts";
 import { registerServiceWorker } from "#web/shared/offline/sw-registration.ts";
 
 import { mountWhenReady } from "./app/mount.ts";
@@ -29,22 +29,16 @@ if (!canHydrate && Object.hasOwn(root.dataset, "route")) {
   delete root.dataset["route"];
 }
 
-const showRetry = (container: HTMLElement): void => {
-  const notice = document.createElement("p");
-  notice.setAttribute("role", "status");
-  notice.dataset["readerRetry"] = "";
-  // The resource panel above already offers a reload: one way out is enough.
-  if (document.querySelector("[data-resource-notice]") === null) {
-    notice.append("Конспект доступен для чтения. Чтобы включить поиск и другие функции, ");
-    const retry = document.createElement("a");
-    retry.href = location.href;
-    retry.textContent = "обновите страницу";
-    notice.append(retry, ".");
-  } else {
-    notice.append(READER_WITHOUT_SCRIPT);
-  }
+/** The published page stays readable: the inline script puts the banner with a reload above it. */
+const showRetry = (): void => {
   globalThis.dispatchEvent(new Event("reader-failed"));
-  container.prepend(notice);
+  if (document.querySelector("[data-resource-notice]") === null) {
+    globalThis.dispatchEvent(
+      new CustomEvent<ResourceDetail>(RESOURCE_EVENT, {
+        detail: "Failed to load the data of the page.",
+      }),
+    );
+  }
 };
 
 const queryClient = createQueryClient();
@@ -74,7 +68,7 @@ mountWhenReady(
             root.querySelector(".math-display, .math-inline") !== null),
       });
       if (router.state.errors !== null || failed.length > 0) {
-        showRetry(root);
+        showRetry();
         return;
       }
       rememberEntryScroll(router);

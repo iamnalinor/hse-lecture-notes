@@ -68,25 +68,22 @@ describe("syllabi list page", () => {
       "block-math",
       "block-prog",
       "block-other",
+      "block-nis",
     ]);
-    const [math, prog, other] = blocks;
+    const [math, prog, other, nis] = blocks;
+    const linksOf = (block: HTMLElement | undefined) =>
+      within(block ?? document.body)
+        .getAllByRole("link")
+        .map((link) => link.getAttribute("href"));
     expect(within(math ?? document.body).getByRole("link", { name: /Алгебра/u })).toHaveAttribute(
       "href",
       "/programs/algebra/",
     );
     expect(within(math ?? document.body).getByText("4 кредита · 304 часа")).toBeInTheDocument();
-    expect(within(prog ?? document.body).getByText("1 из 2")).toBeInTheDocument();
-    // The seminars close their block even though they start before C++.
-    expect(
-      within(prog ?? document.body)
-        .getAllByRole("listitem")
-        .filter((item) => item.parentElement?.parentElement === prog)
-        .map((item) => item.id),
-    ).toEqual(["", "nis"]);
-    expect(
-      within(other ?? document.body)
-        .getAllByRole("link")
-        .map((link) => link.getAttribute("href")),
-    ).toEqual(["/programs/history/", "/programs/ai-exam/"]);
+    expect(linksOf(prog)).toEqual(["/programs/cpp/"]);
+    expect(linksOf(other)).toEqual(["/programs/history/", "/programs/ai-exam/"]);
+    // The study plan on the home page links to this block.
+    expect(nis).toHaveAttribute("id", "nis");
+    expect(linksOf(nis)).toEqual(["/programs/nis-web/", "/programs/nis-ios/"]);
   });
 });

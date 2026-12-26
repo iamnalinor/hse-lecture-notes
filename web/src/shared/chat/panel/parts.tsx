@@ -89,6 +89,7 @@ const LoginButton = () => {
   const icon = chat.telegramLoadFailed ? <RotateCwIcon /> : <TelegramIcon />;
   return (
     <button
+      aria-busy={chat.isLoginBusy}
       className="ai-text-btn"
       disabled={chat.isLoginBusy}
       onClick={() => {

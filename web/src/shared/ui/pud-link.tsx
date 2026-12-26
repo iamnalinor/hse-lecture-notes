@@ -6,10 +6,11 @@ import { pudPageQuery } from "#web/api/queries.ts";
 
 type Props = Omit<LinkProps, "to"> & { readonly to: string };
 
-const loadAhead = async (client: QueryClient, id: string): Promise<void> => {
+const loadAhead = async (client: QueryClient, id: string, hasPhotos: boolean): Promise<void> => {
   try {
     const { teachers } = await client.query(pudPageQuery(id));
-    for (const { photo } of teachers) {
+    const shown = hasPhotos ? teachers : [];
+    for (const { photo } of shown) {
       if (photo !== undefined) {
         new Image().src = dataUrl(photo);
       }
@@ -19,14 +20,15 @@ const loadAhead = async (client: QueryClient, id: string): Promise<void> => {
   }
 };
 
-/** A link to a syllabus: its data and the teachers' photos start loading when the pointer or the focus comes. */
+/** A link to a syllabus or its calculator: its data and the teachers' photos start loading when the pointer or the focus comes. */
 export const PudLink = ({ to, ...props }: Props) => {
   const client = useQueryClient();
   const prefetch = () => {
-    // The list of syllabi has nothing to load ahead.
-    const id = /^\/programs\/([^/#]+)\//u.exec(to)?.[1];
+    // The lists of syllabi and of calculators have nothing to load ahead.
+    const [, section, id] = /^\/(programs|grades\/calculator)\/([^/#]+)\//u.exec(to) ?? [];
     if (id !== undefined) {
-      void loadAhead(client, id);
+      // The calculator shows no teachers.
+      void loadAhead(client, id, section === "programs");
     }
   };
   return (

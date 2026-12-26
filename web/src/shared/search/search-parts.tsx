@@ -5,6 +5,8 @@ import type { SearchHit } from "#web/domain/search.ts";
 import { isChatConfigured } from "#web/api/chat/http.ts";
 import { SparklesIcon } from "#web/shared/chat/icons.tsx";
 import { askInNewChat } from "#web/shared/chat/launch.ts";
+import { reloadSite } from "#web/shared/offline/site-reload.ts";
+import { FailureBoundary } from "#web/shared/ui/failure-boundary.tsx";
 import { CloseIcon, SearchIcon } from "#web/shared/ui/icons.tsx";
 import { useBrowserValue } from "#web/shared/ui/use-browser-value.ts";
 
@@ -138,6 +140,24 @@ export const Popover = ({ children, isOpen }: PopoverProps) => {
   );
 };
 
+/** The list or its formulas did not load. The query is in the address, so a reload brings the search back. */
+const ResultsFailure = () => (
+  <div className="flex flex-col items-center gap-3 p-5 text-subhead text-muted">
+    <p role="alert">Не удалось показать результаты</p>
+    <button
+      className="min-h-11 cursor-pointer rounded-lg border border-rule bg-card px-3.5 font-semibold text-ink hover:bg-wash"
+      onClick={() => {
+        reloadSite(() => {
+          globalThis.location.reload();
+        });
+      }}
+      type="button"
+    >
+      Обновить
+    </button>
+  </div>
+);
+
 export const SearchPanel = ({
   active,
   hits,
@@ -173,23 +193,25 @@ export const SearchPanel = ({
       </div>
     )}
     {hits.length > 0 && (
-      <Suspense fallback={null}>
-        <SearchResults
-          active={active}
-          hits={hits.slice(0, limit)}
-          onHover={onHover}
-          onPick={onPick}
-        />
-      </Suspense>
-    )}
-    {hits.length > limit && (
-      <button
-        className="mx-2 mb-2 block min-h-11 w-[calc(100%-1rem)] cursor-pointer rounded-lg text-subhead text-muted hover:bg-wash hover:text-ink"
-        onClick={onMore}
-        type="button"
-      >
-        Показать еще {hits.length - limit}
-      </button>
+      <FailureBoundary fallback={<ResultsFailure />}>
+        <Suspense fallback={null}>
+          <SearchResults
+            active={active}
+            hits={hits.slice(0, limit)}
+            onHover={onHover}
+            onPick={onPick}
+          />
+        </Suspense>
+        {hits.length > limit && (
+          <button
+            className="mx-2 mb-2 block min-h-11 w-[calc(100%-1rem)] cursor-pointer rounded-lg text-subhead text-muted hover:bg-wash hover:text-ink"
+            onClick={onMore}
+            type="button"
+          >
+            Показать еще {hits.length - limit}
+          </button>
+        )}
+      </FailureBoundary>
     )}
   </div>
 );

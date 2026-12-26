@@ -5,7 +5,10 @@ import { type Group, GROUPS, isHomeworkId, safeEtag, type Status } from "./sourc
 
 type Groups = Record<string, Group>;
 type Snapshot = { revision: number; groups: Groups; size?: number };
-type Change = [string, string, string, string, Status, Status, number];
+/** Group, contest, student, problem, the old status and the new one, the times of the page and of the one before it. */
+type Change = [string, string, string, string, Status, Status, number, number];
+/** There was no page before with this student: what they had solved by now was solved at an unknown moment. */
+const NEVER_SEEN = 0;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return (
@@ -78,24 +81,22 @@ function changes(group: string, old: Group, page: Group): Change[] {
   const events: Change[] = [];
   for (const [contest, students] of Object.entries(page.contests)) {
     for (const [student, tasks] of Object.entries(students)) {
-      const previous = old.contests[contest]?.[student];
-      if (previous === undefined) {
-        continue;
-      }
-      appendChanges([group, contest, student], previous, tasks);
+      appendChanges([group, contest, student], old.contests[contest]?.[student], tasks);
     }
   }
   return events;
   function appendChanges(
     prefix: [string, string, string],
-    previous: Record<string, Status>,
+    previous: Record<string, Status> | undefined,
     tasks: Record<string, Status>,
   ) {
     for (const [problem, after] of Object.entries(tasks)) {
-      const before = previous[problem];
-      if (before !== undefined && before !== after) {
-        events.push([...prefix, problem, before, after, page.retrieved_at]);
+      const before = previous?.[problem];
+      if ((before ?? null) === after) {
+        continue;
       }
+      const previousAt = before === undefined ? NEVER_SEEN : old.retrieved_at;
+      events.push([...prefix, problem, before ?? null, after, page.retrieved_at, previousAt]);
     }
   }
 }
@@ -131,8 +132,8 @@ const saveSql = `INSERT INTO aiya_homework_snapshot (id, revision, groups_json)
                  THEN ? + 1 ELSE -1 END, ?)
   ON CONFLICT(id) DO UPDATE SET revision=excluded.revision, groups_json=excluded.groups_json`;
 const eventsSql = `INSERT INTO aiya_homework_status_events
-  (group_id,contest_id,student_name,problem_id,old_status,new_status,retrieved_at)
-  SELECT value->>0,value->>1,value->>2,value->>3,value->>4,value->>5,value->>6 FROM json_each(?)`;
+  (group_id,contest_id,student_name,problem_id,old_status,new_status,retrieved_at,previous_at)
+  SELECT value->>0,value->>1,value->>2,value->>3,value->>4,value->>5,value->>6,value->>7 FROM json_each(?)`;
 
 function merge(snapshot: Snapshot, pages: Groups) {
   const groups = { ...snapshot.groups };

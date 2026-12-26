@@ -9,6 +9,7 @@ Usage:
   bun run scripts/admin.ts set-policy <path-to-policy.json> [--remote]
   bun run scripts/admin.ts sync-telegram-accounts <path-to-ids.txt> [--remote]
   bun run scripts/admin.ts set-tier <telegram-id> <default|student|extended> [--remote]
+  bun run scripts/admin.ts set-grade-sources <path-to-sources.json> [--remote]
   bun run scripts/admin.ts status [--remote]
 */
 import { readFileSync } from "node:fs";
@@ -19,6 +20,7 @@ import type { ServicePolicy } from "../src/types";
 import initialPolicy from "../policy.json";
 import { encryptJsonAesGcm } from "../src/crypto";
 import { isNonEmpty } from "../src/text";
+import { gradeSourcesSql, parseGradeSources } from "./admin-grades";
 import { validatePolicy, validatePolicyPatch, withoutRetiredFields } from "./admin-policy";
 import { assignmentSql, parseTelegramIds, rosterSql } from "./admin-tiers";
 
@@ -104,6 +106,8 @@ async function main(): Promise<void> {
     Syncs student roster assignments; preserves manual assignments.
   set-tier <telegram-id> <default|student|extended> [--note <note>] [--remote]
     Assigns a tier; default removes the override.
+  set-grade-sources <sources.json> [--remote]
+    Replaces the list of sheets with marks. Keep the file out of the repository.
   status [--remote]
     Shows credential status, policy timestamps, and assigned tier counts.`);
     return;
@@ -208,11 +212,24 @@ ON CONFLICT(id) DO UPDATE SET
     return;
   }
 
+  if (cmd === "set-grade-sources") {
+    const file = args[1];
+    if (!isNonEmpty(file) || file.startsWith("--")) {
+      console.error("Usage: set-grade-sources <sources.json> [--remote]");
+      process.exit(1);
+    }
+    const sources = parseGradeSources(readFileSync(file, "utf8"));
+    runD1Sql(gradeSourcesSql(sources), isRemote);
+    console.log(`Saved ${sources.length} grade sources.`);
+    return;
+  }
+
   if (cmd === "status") {
     const sql = `SELECT id, version, status, lease_until, updated_at FROM codex_credentials;
 SELECT tier, COUNT(*) AS accounts FROM telegram_account_tiers GROUP BY tier;
 SELECT global_reserved_micros, guest_reserved_micros FROM budget_reserves WHERE id = 1;
-SELECT key, updated_at FROM service_config;`;
+SELECT key, updated_at FROM service_config;
+SELECT id, checked_at, succeeded_at, error FROM grade_sources;`;
     runD1Sql(sql, isRemote);
     return;
   }

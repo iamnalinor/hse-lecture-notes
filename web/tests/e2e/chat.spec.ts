@@ -697,9 +697,8 @@ test("a fresh allowance still shows the chat admission refusal and its countdown
   expect(await turnstileRenders(page)).toBe(1);
 });
 
-/** What the chat shows for a rate-limited browser check: the server's reason, the status, the wait. */
-const RATE_LIMIT_TEXT =
-  /Слишком много запросов с этого адреса за минуту\. \(rate_limited, HTTP 429, повтори через \d+ с\)/u;
+/** What the chat shows for a rate-limited browser check: the server's reason and the wait. */
+const RATE_LIMIT_TEXT = /Слишком много запросов с этого адреса за минуту\. Повтори через \d+ с\./u;
 
 /**
 The Worker's 429 for a rate-limited browser check, counted. `Retry-After` is not CORS-safelisted:
