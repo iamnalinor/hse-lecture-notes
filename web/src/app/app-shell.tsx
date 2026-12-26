@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, Suspense, useLayoutEffect, useState } from "react";
+import { type ReactNode, Suspense, useLayoutEffect } from "react";
 import { Outlet, ScrollRestoration, useLocation, useNavigation } from "react-router";
 
 import { catalogQuery } from "#web/api/queries.ts";
@@ -13,6 +13,7 @@ import { UpdateBanner } from "#web/shared/offline/update-banner.tsx";
 import { useUpdateOnNavigation } from "#web/shared/offline/update-on-navigation.ts";
 import { usePageHead } from "#web/shared/ui/canonical-url.ts";
 import { PageSkeleton } from "#web/shared/ui/page-skeleton.tsx";
+import { useHasChanged } from "#web/shared/ui/use-has-changed.ts";
 
 import { ContestLoading } from "./contest-loading.tsx";
 import { LazyChat } from "./lazy-chat.tsx";
@@ -54,20 +55,6 @@ export const ShellFallback = () => {
   );
 };
 
-/**
-True until the first change of screen (`screenOf`). The entry page is React's first paint (`mountWhenReady`), so
-fading it in from transparent would blink the whole page once after load; a route change inside the same screen
-(another course in the calculator) keeps the mounted page and must not fade it either.
-*/
-const useIsEntryPage = (screen: string): boolean => {
-  const [entry] = useState(screen);
-  const [hasLeft, setHasLeft] = useState(false);
-  if (!hasLeft && screen !== entry) {
-    setHasLeft(true);
-  }
-  return !hasLeft;
-};
-
 export const ContentFrame = ({
   as: Tag,
   children,
@@ -97,13 +84,14 @@ const shouldShowSkeleton = (pending: string | undefined, current: string): pendi
 
 /**
 What the Suspense boundary is keyed by: a new key mounts a new page. The calculators of all courses are one screen,
-so switching the course changes only the works, and the heading with its picker and focus stays.
+so switching the course changes only the works, and the heading with its picker and focus stays. The list of courses
+at `/grades/calculator/` is another screen.
 */
 const screenOf = (pathname: string): string => {
   if (isContestsPath(pathname)) {
     return "ejudge";
   }
-  return isCourseCalculatorPath(pathname) ? paths.calculator() : pathname;
+  return isCourseCalculatorPath(pathname) ? "course-calculator" : pathname;
 };
 
 export const AppShell = () => {
@@ -113,8 +101,8 @@ export const AppShell = () => {
   const isContests = isContestsPath(location.pathname);
   // Inside the section the old screen stays until the next one is ready: no empty page between two screens.
   const isSwitching = shouldShowSkeleton(pending, location.pathname);
-  const isEntryPage = useIsEntryPage(screenOf(location.pathname));
-  const page = isEntryPage ? "entry" : "";
+  // The entry page is React's first paint (`mountWhenReady`): fading it in would blink the whole page after load.
+  const page = useHasChanged(screenOf(location.pathname)) ? "" : "entry";
   useLayoutEffect(() => {
     const path = location.pathname.replace(/\/$/u, "");
     if (path !== paths.contests().slice(0, -1) && path !== `${paths.contests()}login`) {

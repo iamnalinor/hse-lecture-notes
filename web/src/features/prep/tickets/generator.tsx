@@ -16,6 +16,7 @@ import {
 import { BUTTON_PRIMARY } from "#web/shared/ui/button.ts";
 import { GENERATOR_CARD, GeneratorSkeleton } from "#web/shared/ui/skeleton.tsx";
 import { useBrowserValue } from "#web/shared/ui/use-browser-value.ts";
+import { useHasChanged } from "#web/shared/ui/use-has-changed.ts";
 
 import { forgetSpoilers } from "./open-spoilers.ts";
 import { TicketQuestion } from "./question.tsx";
@@ -53,12 +54,17 @@ const Ticket = ({
   readonly shown: Shown;
 }) => {
   const numbers = questionNumbers(shown.parts);
+  const isRedrawn = useHasChanged(String(shown.serial));
   const ref = useRef<HTMLDivElement>(null);
   useReturnToQuestion(`${course}/${prepId}/ticket`, ref);
   return (
     <div className="mt-6" ref={ref}>
       {shown.parts.map((part, index) => (
-        <section className="mt-4 first:mt-0" key={`${String(shown.serial)}-${String(index)}`}>
+        <section
+          className="mt-4 first:mt-0"
+          data-fade-in={isRedrawn ? "" : undefined}
+          key={`${String(shown.serial)}-${String(index)}`}
+        >
           <h3 className="m-0 flex flex-wrap items-baseline gap-x-2.5 border-b border-rule pb-1.5 text-subhead font-semibold">
             <span>{part.title}</span>
             {part.points !== "" && (

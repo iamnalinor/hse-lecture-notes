@@ -190,12 +190,13 @@ a long proof clipped it there.
 :is(.prose-notes, .ai-answer, .ai-quote-txt) .math-inline {
   display: inline-block;
   max-inline-size: 100%;
-  vertical-align: middle;
   white-space: nowrap;
 }
 
+/* A scroll box has no baseline of its text: `baseline` would stand its bottom edge on the line. */
 .math-inline[tabindex="0"] {
   overflow: auto hidden;
+  vertical-align: middle;
 }
 
 .math-inline:focus-visible {

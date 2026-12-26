@@ -588,7 +588,8 @@ details[open]::details-content {
 }
 
 /* A page appears with a short fade (the keyed wrapper in `app-shell.tsx`); not the entry page, which is
-   already on screen when React mounts (`useIsEntryPage`). */
+   already on screen when React mounts (`useHasChanged`). `data-fade-in` is the same for a part of a page that is
+   replaced while the rest stays: another course in the calculator, another tab or variant of a prep. */
 @keyframes page-in {
   from {
     opacity: 0;
@@ -603,8 +604,14 @@ details[open]::details-content {
   }
 }
 
-[data-page=""] {
+[data-page=""],
+[data-fade-in] {
   animation: page-in 180ms ease-out;
+}
+
+/* A section inside a section of the tab: the outer one fades both. */
+[data-fade-in="tab"] [data-fade-in="tab"] {
+  animation: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

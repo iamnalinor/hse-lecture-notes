@@ -7,6 +7,7 @@ import type { TicketQuestion as Question } from "#web/domain/schemas.ts";
 import { FragmentView } from "#web/shared/reader/fragment-view.tsx";
 import { Reveal } from "#web/shared/reader/reveal.tsx";
 import { TexText } from "#web/shared/reader/tex-text.tsx";
+import { useHasChanged } from "#web/shared/ui/use-has-changed.ts";
 
 import { TicketAnswer } from "./answer.tsx";
 import { isSpoilerOpen, rememberSpoiler } from "./open-spoilers.ts";
@@ -46,20 +47,24 @@ export const QuestionRow = ({
   /** Classes of the question text. */
   readonly className?: string;
   readonly rowRef?: Ref<HTMLLIElement> | undefined;
-}) => (
-  <li className={QUESTION_ROW} data-question={question.id} ref={rowRef}>
-    <span className={QUESTION_NUMBER}>{number}.</span>
-    <div>
-      <div
-        className={`[&_.prose-notes>p:first-child]:mt-0 [&_.prose-notes>p:last-child]:mb-0 ${className}`}
-        key={question.id}
-      >
-        <FragmentView course={course} docId={prepId} html={question.text} lecture={undefined} />
+}) => {
+  const isSwapped = useHasChanged(question.id);
+  return (
+    <li className={QUESTION_ROW} data-question={question.id} ref={rowRef}>
+      <span className={QUESTION_NUMBER}>{number}.</span>
+      <div>
+        <div
+          className={`[&_.prose-notes>p:first-child]:mt-0 [&_.prose-notes>p:last-child]:mb-0 ${className}`}
+          data-fade-in={isSwapped ? "" : undefined}
+          key={question.id}
+        >
+          <FragmentView course={course} docId={prepId} html={question.text} lecture={undefined} />
+        </div>
+        {children}
       </div>
-      {children}
-    </div>
-  </li>
-);
+    </li>
+  );
+};
 
 /** The one answer of a theory question: its own text or the blocks of the lectures. */
 export const FullAnswer = ({ course, prepId, proofs, question }: Omit<SpoilersProps, "number">) =>

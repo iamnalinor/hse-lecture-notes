@@ -37,6 +37,36 @@ it("does not fade in the entry page, which is already on screen, but fades in th
   expect(view.container.querySelector("[data-page]")).toHaveAttribute("data-page", "");
 });
 
+it("fades between the list of calculators and a course, but keeps the page when the course changes", async () => {
+  const router = createMemoryRouter(
+    [
+      {
+        element: <AppShell />,
+        children: [
+          { path: "/grades/calculator/", element: <p>courses</p> },
+          { path: "/grades/calculator/:pudId/", element: <p>calculator</p> },
+        ],
+      },
+    ],
+    { initialEntries: ["/grades/calculator/"] },
+  );
+  const view = render(
+    <QueryClientProvider client={new QueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  const shown = () => view.container.querySelector("[data-page]");
+  const list = shown();
+  await act(() => router.navigate("/grades/calculator/algebra/"));
+  const calculator = shown();
+  expect(calculator).not.toBe(list);
+  expect(calculator).toHaveAttribute("data-page", "");
+  await act(() => router.navigate("/grades/calculator/calculus/"));
+  expect(shown()).toBe(calculator);
+  await act(() => router.navigate("/grades/calculator/"));
+  expect(shown()).not.toBe(calculator);
+});
+
 const readSearchMetadata = () => [
   document.head.querySelector('meta[name="article:published_time"]')?.getAttribute("content"),
   document.head.querySelector('meta[property="article:published_time"]')?.getAttribute("content"),

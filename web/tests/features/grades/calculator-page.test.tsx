@@ -71,6 +71,8 @@ const result = () => screen.getByRole("status").textContent;
 /** Said to screen readers; for the rest the sum is red. */
 const failed = (sum: string) => `${sum}, не засчитывается`;
 
+const fading = () => [...document.querySelectorAll("[data-fade-in]")];
+
 describe("grade calculator page", () => {
   beforeEach(() => {
     forgetCalculators("");
@@ -185,9 +187,16 @@ describe("grade calculator page", () => {
       route: ROUTE,
     });
     set("ДЗ", "10");
+    expect(fading()).toEqual([]);
     pickCourse("Математический анализ");
     expect(result()).toBe("Итог0,00");
+    const [title, works] = fading();
+    expect(title).toHaveTextContent("Математический анализ");
+    expect(works).toContainElement(slider("ДЗ"));
     pickCourse("Алгебра");
+    // New elements, so the animation runs again.
+    expect(fading()).toHaveLength(2);
+    expect(fading()).not.toContain(works);
     expect(result()).toBe("Итог6,00");
     // A mark taken back stays taken back.
     fireEvent.change(screen.getByRole("textbox", { name: "ДЗ" }), { target: { value: "" } });

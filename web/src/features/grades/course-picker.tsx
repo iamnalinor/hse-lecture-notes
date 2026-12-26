@@ -9,6 +9,8 @@ import { CourseDirectory } from "./course-directory.tsx";
 
 type Props = {
   readonly courses: readonly PudIndexEntry[];
+  /** Another course has been picked since the page opened: its title fades in. */
+  readonly isSwitched: boolean;
   readonly picked: Pick<PudIndexEntry, "id" | "title">;
 };
 
@@ -58,7 +60,7 @@ const useMenu = () => {
 The course is the title of the calculator: a tap on it opens the other courses. On a laptop they drop under the
 title, on a phone they rise as a sheet from the bottom, within reach of the thumb.
 */
-export const CoursePicker = ({ courses, picked }: Props) => {
+export const CoursePicker = ({ courses, isSwitched, picked }: Props) => {
   // Without the study plan the courses are listed in one block.
   const { data: curriculum } = useQuery({ ...curriculumQuery, throwOnError: false });
   const { buttonRef, close, dialogRef, hasList, isOpen, onClosed, open, pick, place } = useMenu();
@@ -76,7 +78,9 @@ export const CoursePicker = ({ courses, picked }: Props) => {
           ref={buttonRef}
           type="button"
         >
-          <span className="min-w-0">{picked.title}</span>
+          <span className="min-w-0" data-fade-in={isSwitched ? "" : undefined} key={picked.id}>
+            {picked.title}
+          </span>
           {/* The chevron does not flip: the button stays pressed while its list is open, as a native select. */}
           <span className="shrink-0 rotate-90 text-muted group-hover:text-ink group-aria-expanded:text-ink">
             <ChevronIcon size={22} />

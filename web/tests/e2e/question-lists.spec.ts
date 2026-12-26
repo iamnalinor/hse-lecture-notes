@@ -145,10 +145,14 @@ test("the tabs keep a generated variant and stay in the address", async ({ page 
   // The variant is there at once; the heading of its part stands for it.
   const variant = page.getByRole("heading", { name: "definition", exact: true });
   await expect(variant).toBeVisible();
+  // What is on screen from the start does not fade in; the opened tab does.
+  const fading = page.locator('[data-fade-in="tab"]:visible');
+  await expect(fading).toHaveCount(0);
 
   await page.locator("label").filter({ hasText: "Теория" }).click();
   await expect(page).toHaveURL(/#sec:exam1:theory$/u);
   await expect(page.getByText("Вопрос definition 1", { exact: true })).toBeVisible();
+  await expect(fading.first()).toHaveCSS("animation-name", "page-in");
   await expect(variant).toBeHidden();
   await expect(page.getByRole("heading", { name: "Об экзамене" })).toBeHidden();
   await page.locator("label").filter({ hasText: "Генератор вариантов" }).click();

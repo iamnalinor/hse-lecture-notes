@@ -195,8 +195,11 @@ describe("TicketGenerator", () => {
 
   it("replaces the ticket in place: no scrolling, the focus stays on the button", async () => {
     const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
-    view();
+    const { container } = view();
+    await screen.findAllByRole("listitem");
+    expect(container.querySelector("[data-fade-in]")).toBeNull();
     await newTicket();
+    expect(container.querySelector("[data-fade-in]")).not.toBeNull();
     expect(screen.getByRole("button", { name: "Сгенерировать" })).toHaveFocus();
     expect(scroll).not.toHaveBeenCalled();
   });
