@@ -120,8 +120,7 @@ function studentHomework(
     high += points.high;
     return { name, max: PROBLEMS, ...points };
   });
-  const outOfTen = (points: number) =>
-    Math.round((points / (PROBLEMS * CONTESTS.length)) * 1000) / 100;
+  const outOfTen = (points: number) => (points * 10) / (PROBLEMS * CONTESTS.length);
   const isOpen = CONTESTS.some(({ due }) => due === null || now <= due + WEEK);
   return { high: outOfTen(high), low: outOfTen(low), parts, ...(isOpen && { open: true }) };
 }

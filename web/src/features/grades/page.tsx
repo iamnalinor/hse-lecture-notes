@@ -18,12 +18,12 @@ import { StudentForm } from "./student-form.tsx";
 const BOT = "grades_hse_bot";
 
 const BotLink = () => (
-  <p className="mt-3 flex items-center gap-2 text-subhead text-muted">
-    <TelegramIcon className="size-4 shrink-0 text-ink" />
+  <p className="mt-3 flex items-center gap-2 text-subhead text-ink">
+    <TelegramIcon className="size-4 shrink-0" />
     <span>
       Следи за новыми оценками в{" "}
       <a
-        className="font-semibold text-ink no-underline hover:underline"
+        className="font-semibold text-inherit no-underline hover:underline"
         href={`https://t.me/${BOT}`}
         rel="noreferrer"
         target="_blank"
@@ -141,17 +141,20 @@ const Page = ({
 
 type SignInProps = {
   readonly error?: string;
+  /** After signing out: the button that had the focus is gone. */
+  readonly isFocused?: boolean;
   /** What the fields start with. */
   readonly student: Student | undefined;
 };
 
 /** The student is remembered only when the sheets know them: a typo stays in the form. */
-const SignIn = ({ error, student: initial }: SignInProps) => {
+const SignIn = ({ error, isFocused = false, student: initial }: SignInProps) => {
   const client = useQueryClient();
   const remembered = useStudent();
   return (
     <StudentForm
       error={error}
+      isFocused={isFocused}
       onSubmit={async (student) => {
         await client.query(gradesQuery(student, captchaHooks));
         // Saving anew would empty the calculator.
@@ -169,15 +172,16 @@ type StudentGradesProps = { readonly onSignOut: () => void; readonly student: St
 const StudentGrades = ({ onSignOut, student }: StudentGradesProps) => {
   const answer = useQuery(gradesQuery(student, captchaHooks));
   const { data, error, isFetching, refetch } = answer;
+  const greeting = <Greeting onSignOut={onSignOut} student={student} />;
   if (error instanceof GradesError && error.isAboutStudent) {
     return (
-      <Page>
+      <Page greeting={greeting}>
         <SignIn error={error.message} student={student} />
       </Page>
     );
   }
   return (
-    <Page greeting={<Greeting onSignOut={onSignOut} student={student} />}>
+    <Page greeting={greeting}>
       {data !== undefined && error !== null && !isFetching && (
         <Failure
           error={error}
@@ -204,7 +208,7 @@ const Content = () => {
   if (student === undefined) {
     return (
       <Page>
-        <SignIn student={signedOut} />
+        <SignIn isFocused={signedOut !== undefined} student={signedOut} />
       </Page>
     );
   }

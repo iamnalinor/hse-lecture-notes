@@ -169,7 +169,7 @@ test("lookup needs a captcha, the group and an unambiguous name", async () => {
     courses: [
       { calculator: { marks: { "ДЗ-1": 9 } }, id: "intro-se" },
       {
-        elements: [{ high: 0.24, low: 0.24, name: "ДЗ", open: true }, { name: "Защита ДЗ" }],
+        elements: [{ high: 10 / 42, low: 10 / 42, name: "ДЗ", open: true }, { name: "Защита ДЗ" }],
         hasTotal: false,
         id: "aiya",
       },

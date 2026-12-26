@@ -9,13 +9,15 @@ export const formatWeight = (weight: number): string =>
 /** `0.105` → `0,105`, `7.5` → `7,5`. */
 const decimal = (value: number): string => String(value).replace(".", ",");
 
-const EPS = 1e-9;
+const EPS = 1e-11;
 
-/** Cut, not rounded: 6,496 shown as 6,50 would seem to become 7. */
-const cut = (value: number, digits: 1 | 2): string => {
+/** Cut, not rounded: 6.496 shown as 6,50 would seem to become 7. */
+export const cutTo = (value: number, digits: 1 | 2): number => {
   const scale = 10 ** digits;
-  return (Math.floor((value + EPS) * scale) / scale).toFixed(digits).replace(".", ",");
+  return Math.floor((value + EPS) * scale) / scale;
 };
+const cut = (value: number, digits: 1 | 2): string =>
+  cutTo(value, digits).toFixed(digits).replace(".", ",");
 
 /** `6.95` → `6,9`, `10` → `10,0`. */
 export const formatMark = (mark: number): string => cut(mark, 1);

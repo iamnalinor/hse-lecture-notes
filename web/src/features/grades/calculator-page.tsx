@@ -25,7 +25,7 @@ import {
   stageKey,
 } from "#web/domain/pud-grading.ts";
 import { BlockingLock } from "#web/shared/grading/blocking-tag.tsx";
-import { useKeptGeneration, useKeptMarks } from "#web/shared/grading/kept.ts";
+import { useKeptMarks } from "#web/shared/grading/kept.ts";
 import { ExamCheckbox, SemesterPicker, usePickedStage } from "#web/shared/grading/stage-picker.tsx";
 import { LINK_BUTTON } from "#web/shared/ui/button.ts";
 import { DocumentByline } from "#web/shared/ui/document-byline.tsx";
@@ -150,7 +150,6 @@ const Result = ({ grade }: { readonly grade: CalculatedGrade | undefined }) => (
 /** Everything that belongs to one course: remounted with it, so no mark or typed text leaks into another. */
 const Calculator = ({ page }: { readonly page: PudPage }) => {
   const [marksByStage, setMarksByStage] = useKeptMarks(page.id);
-  const generation = useKeptGeneration();
   const picked = usePickedStage(page);
   const isReady = useBrowserValue(() => true, false);
   const { isExamTaken, stage } = picked;
@@ -170,10 +169,7 @@ const Calculator = ({ page }: { readonly page: PudPage }) => {
         <ExamCheckbox picked={picked} />
       </fieldset>
       {/* The key: a field keeps the text being typed, and semesters have works with the same names. */}
-      <ul
-        className="divide-y divide-rule border-t border-rule"
-        key={`${key}/${String(generation)}`}
-      >
+      <ul className="divide-y divide-rule border-t border-rule" key={key}>
         {gradeRows(stage, isExamTaken).map((row) => (
           <Work key={row.name} marks={marks} onSet={onSet} row={row} stage={stage} />
         ))}

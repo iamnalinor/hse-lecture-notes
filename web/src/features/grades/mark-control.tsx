@@ -47,14 +47,16 @@ const Slider = ({ label, mark, max, onSet }: Props) => {
 };
 
 /**
-One mark, set by a slider in tenths or typed beside it, up to hundredths. No mark is not a zero: it is grey, and an emptied field takes
-the mark back. The field takes nothing but marks up to the maximum and puts the comma itself.
+One mark, set by a slider in tenths or typed beside it, up to hundredths. No mark is not a zero: it is grey, and an
+emptied field takes the mark back. The field takes nothing but marks up to the maximum and puts the comma itself.
 */
 export const MarkControl = ({ label, mark, max, onSet }: Props) => {
   // The published page shows the controls before its script runs: a mark set then would not be counted.
   const isReady = useBrowserValue(() => true, false);
-  // Kept only while it is typed: `7,` must not turn into `7,0` under the cursor.
+  // Kept only while it is typed: `7,` must not turn into `7,0` under the cursor. A mark changed elsewhere is not it.
   const [draft, setDraft] = useState<string>();
+  const isTyped = draft !== undefined && parseMark(draft) === mark;
+  const settled = mark === undefined ? "" : formatFieldMark(mark);
   return (
     <fieldset className="contents" disabled={!isReady}>
       <Slider
@@ -88,7 +90,7 @@ export const MarkControl = ({ label, mark, max, onSet }: Props) => {
         }}
         placeholder={formatMark(0)}
         type="text"
-        value={draft ?? (mark === undefined ? "" : formatFieldMark(mark))}
+        value={isTyped ? draft : settled}
       />
     </fieldset>
   );

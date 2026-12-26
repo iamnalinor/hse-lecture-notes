@@ -41,10 +41,10 @@ const { emit, subscribe } = createListeners();
 
 const createState = () => {
   const { owner } = loadStudent();
-  return { courses: load(owner), generation: 0, owner };
+  return { courses: load(owner), owner };
 };
 /** The owner is `undefined` when the storage refused the student: then nothing outlives the page. */
-const state: { courses: Courses; generation: number; owner: string | undefined } = createState();
+const state: { courses: Courses; owner: string | undefined } = createState();
 
 /** Another tab may have changed the student a moment ago: its record is not ours to overwrite. */
 const isOwnerKnown = (): boolean =>
@@ -141,7 +141,6 @@ export const fillCalculator = (
 
 /** Another student must not see the marks of the previous one. */
 export const forgetCalculators = (owner: string | undefined): void => {
-  state.generation += 1;
   state.owner = owner;
   state.courses = {};
   for (const id of semesters.keys()) {
@@ -164,18 +163,7 @@ export const giveCalculators = (owner: string | undefined): void => {
 /** Another tab has changed the student or the marks. */
 export const reloadCalculators = (): void => {
   const { owner } = loadStudent();
-  if (owner !== state.owner) {
-    state.generation += 1;
-    state.owner = owner;
-  }
+  state.owner = owner;
   state.courses = load(owner);
   emit();
 };
-
-/** Changes when the calculators are forgotten: what is being typed goes too. */
-export const useKeptGeneration = (): number =>
-  useSyncExternalStore(
-    subscribe,
-    () => state.generation,
-    () => 0,
-  );

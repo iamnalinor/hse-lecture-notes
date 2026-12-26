@@ -16,7 +16,12 @@ type Props = {
 const flat = (courses: readonly PudIndexEntry[]): readonly PudBlock[] => [
   {
     id: "all",
-    rows: courses.map((entry) => ({ entry, kind: "course" })),
+    rows: [
+      ...courses
+        .filter((entry) => entry.group !== "nis")
+        .map((entry) => ({ entry, kind: "course" as const })),
+      { entries: courses.filter((entry) => entry.group === "nis"), kind: "seminars" },
+    ],
     title: "",
   },
 ];

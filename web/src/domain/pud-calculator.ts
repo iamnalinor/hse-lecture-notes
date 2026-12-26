@@ -4,7 +4,8 @@ import { type GradeRow, gradeRows } from "./pud-grading.ts";
 
 /** The grade of a stage from the marks a student sets. */
 
-const EPS = 1e-9;
+/** Above the noise of binary fractions, below any digit of a mark. */
+const EPS = 1e-11;
 const TOP = 10;
 
 /** The marks set so far, by `markKey`. */
@@ -21,8 +22,8 @@ export type MarkField = {
 export const markKey = (work: string, part?: string): string =>
   part === undefined ? work : `${work}/${part}`;
 
-/** Drops the noise of binary fractions and nothing more: marks of the sheets have many digits. */
-const cleaned = (value: number): number => Math.round(value * 1e9) / 1e9;
+/** Drops the noise of binary fractions and nothing more. */
+const cleaned = (value: number): number => Math.round(value * 1e12) / 1e12;
 
 export const markFields = (stage: PudStage, row: GradeRow): readonly MarkField[] => {
   const maxOf = (weight: number): number => (stage.in_points ? cleaned(weight * TOP) : TOP);

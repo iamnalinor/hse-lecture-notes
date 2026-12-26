@@ -94,7 +94,7 @@ describe("grade calculator", () => {
   });
 
   it("does not round long marks of the sheets up to the next grade", () => {
-    const grade = gradeOf({ elements: WORKS }, { ДЗ: 6.499999, КР: 6.499999 });
+    const grade = gradeOf({ elements: WORKS }, { ДЗ: 6.499999996, КР: 6.499999996 });
     expect(grade?.rounded).toBe(6);
     expect(formatTotal(grade?.value ?? 0)).toBe("6,49");
   });

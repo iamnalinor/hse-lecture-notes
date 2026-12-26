@@ -54,6 +54,9 @@ type SeminarsProps = Omit<CourseProps, "entry"> & { readonly seminars: readonly 
 /** Research seminars are opened rarely: folded, so the courses stay in sight. */
 const Seminars = ({ seminars, ...rest }: SeminarsProps) => {
   const isPicked = seminars.some((entry) => entry.id === rest.pickedId);
+  if (seminars.length === 0) {
+    return null;
+  }
   return (
     <details className="group/seminars" open={isPicked}>
       <summary

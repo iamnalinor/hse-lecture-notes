@@ -91,7 +91,7 @@ function markedColumns(rows: readonly (readonly string[])[]): ReadonlySet<number
   const marked = new Set<number>();
   for (const row of rows) {
     for (const [at, cell] of row.entries()) {
-      if ((readNumber(cell) ?? 0) !== 0) {
+      if ((readMark(cell) ?? 0) !== 0) {
         marked.add(at);
       }
     }

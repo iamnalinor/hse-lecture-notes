@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { PudStage } from "./pud.ts";
 
 import { type Marks, sumPoints, totalPoints } from "./pud-calculator.ts";
-import { type GradeRow, gradeRows } from "./pud-grading.ts";
+import { cutTo, type GradeRow, gradeRows } from "./pud-grading.ts";
 
 /**
 Marks of a student as `POST /v1/grades` gives them. Which courses, elements and notes there are is decided by the
@@ -73,8 +73,7 @@ export const studentLabel = ({ group, name }: Student): string => {
 
 /** `8.25` → `8,25`, `10` → `10`, `6.499` → `6,49`: as in the sheet, up to two digits, cut rather than rounded. */
 export const exactMark = (mark: number): string =>
-  // The epsilon keeps `0.29 * 100 = 28.999…` at 29 hundredths.
-  (Math.trunc(mark * 100 + 1e-6) / 100).toLocaleString("ru-RU", { maximumFractionDigits: 2 });
+  cutTo(mark, 2).toLocaleString("ru-RU", { maximumFractionDigits: 2 });
 
 /** «7,5», «5,25–7» for bounds; `undefined` while there is no mark. */
 export const markText = ({

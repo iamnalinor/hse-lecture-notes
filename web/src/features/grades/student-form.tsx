@@ -1,5 +1,5 @@
 import { onlineManager } from "@tanstack/react-query";
-import { type ReactNode, useId, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 
 import { GROUPS, type Student, tidyName } from "#web/domain/grades.ts";
 import { ChevronIcon } from "#web/shared/ui/icons.tsx";
@@ -72,6 +72,7 @@ const SubmitButton = ({ isPending }: { readonly isPending: boolean }) => (
 type Props = {
   /** Shown before the first try: the remembered student is not in the sheets any more. */
   readonly error: string | undefined;
+  readonly isFocused: boolean;
   /** Resolves when the marks are there; a rejection is shown under the button. */
   readonly onSubmit: (student: Student) => Promise<void>;
   /** What the fields start with. */
@@ -108,12 +109,18 @@ const useSubmission = (
   return { failure, isPending, submit };
 };
 
-export const StudentForm = ({ error, onSubmit, student }: Props) => {
+export const StudentForm = ({ error, isFocused, onSubmit, student }: Props) => {
   const [name, setName] = useState(student?.name ?? "");
   const [group, setGroup] = useState(student?.group ?? "");
   const { failure, isPending, submit } = useSubmission(onSubmit, error);
   const isOnline = useIsOnline();
   const errorId = useId();
+  const nameRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (isFocused) {
+      nameRef.current?.focus();
+    }
+  }, [isFocused]);
   const message =
     isPending && !isOnline ? "Нет сети. Покажем оценки, когда она появится." : failure;
   return (
@@ -136,6 +143,7 @@ export const StudentForm = ({ error, onSubmit, student }: Props) => {
           }}
           placeholder="Иванов Иван Иванович"
           readOnly={isPending}
+          ref={nameRef}
           required
           spellCheck={false}
           type="text"

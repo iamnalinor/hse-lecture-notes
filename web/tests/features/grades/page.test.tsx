@@ -210,6 +210,8 @@ describe("grades page", () => {
     ]);
     // Guesses do not add up to a grade.
     openCourse("АиАЯ");
+    // Without styles the page is a phone's: the list is gone with the link.
+    expect(screen.getByRole("link", { name: "Все курсы" })).toHaveFocus();
     expect(rowsOf("АиАЯ")).toEqual([
       "РаботаОценка",
       "ДЗпока 2,5–3",
@@ -345,6 +347,22 @@ describe("grades page", () => {
     expect(screen.getByRole("textbox", { name: "КР-1" })).toHaveValue("");
   });
 
+  it("shows a mark changed in another tab even in the field being typed in", async () => {
+    saveStudent({ group: "БПИ261", name: "Примеров Афанасий" });
+    respond(200, ANSWER);
+    renderGrades();
+    fireEvent.click(await screen.findByRole("link", { name: "В калькулятор: Алгебра" }));
+    fireEvent.change(work(), { target: { value: "8," } });
+    expect(work()).toHaveValue("8,");
+    act(() => {
+      const key = "hse_grades_calculators";
+      const kept = localStorage.getItem(key) ?? "";
+      localStorage.setItem(key, kept.replace('"КР-1":8', '"КР-1":9'));
+      globalThis.dispatchEvent(new StorageEvent("storage", { key }));
+    });
+    expect(work()).toHaveValue("9,0");
+  });
+
   it("keeps the old marks and offers a retry when an update fails", async () => {
     saveStudent({ group: "БПИ261", name: "Примеров Афанасий" });
     respond(200, ANSWER);
@@ -419,6 +437,9 @@ describe("grades page", () => {
     renderGrades();
     expect(await screen.findByRole("alert")).toHaveTextContent("Не нашли такого студента");
     expect(screen.getByRole("combobox", { name: "Группа" })).toHaveValue("БПИ2610");
-    expect(screen.queryByRole("button", { name: "Выйти" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Выйти" }));
+    expect(localStorage.getItem("hse_grades_student")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("textbox", { name: "Фамилия, имя и отчество" })).toHaveFocus();
   });
 });

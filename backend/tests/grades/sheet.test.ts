@@ -105,10 +105,15 @@ test("the exam has a mark, even a zero, only for those the sheet says take it", 
 });
 
 test("marks keep their digits, and a number out of the scale is not a mark", () => {
-  const [student] = calculus("Примеров Афанасий,,,6.4949,,75,-1,,,,,,");
+  const [student] = calculus("Примеров Афанасий,,,6.49999996,,75,-1,,,,,,");
   expect(student?.marks).toEqual({
-    ДЗ: { high: 6.4949, low: 6.4949, parts: [{ name: "ДЗ-1" }, { name: "ДЗ-2" }] },
+    ДЗ: { high: 6.49999996, low: 6.49999996, parts: [{ name: "ДЗ-1" }, { name: "ДЗ-2" }] },
   });
+});
+
+test("a slip of the pen does not turn the zeros of a formula into marks", () => {
+  const [first] = calculus("Примеров Афанасий,,,,,,0,,,,,,\nТестова Вера,,,,,,75,,,,,,");
+  expect(first?.marks).toEqual({});
 });
 
 test("the group stands only in the first row of its students", () => {
