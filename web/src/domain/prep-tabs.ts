@@ -45,17 +45,12 @@ export const tabOfHash = (toc: readonly TocItem[], prepId: string, hash: string)
 export const tabHash = (tab: PrepTab, prepId: string): string =>
   tab === "theory" ? `#${theoryId(prepId)}` : "";
 
-/** What a tab shows: its table of contents, and the sections of the page to hide. The tab's own section has no title. */
-export const openTab = (toc: readonly TocItem[], prepId: string, tab: PrepTab) => {
+/** The sections of the other tab, to hide, and the sections that the tabs already name. */
+export const tabView = (toc: readonly TocItem[], prepId: string, tab: PrepTab) => {
   const theory = theoryOf(toc, prepId);
-  const variants = toc.filter((item) => !theory.includes(item));
-  const untitled = new Set([theoryId(prepId), generatorId(prepId)]);
-  const [shown, hidden] = tab === "theory" ? [theory, variants] : [variants, theory];
+  const hidden = tab === "theory" ? toc.filter((item) => !theory.includes(item)) : theory;
   return {
-    toc: shown
-      .filter((item) => !untitled.has(item.id))
-      // The tab stands for the theory section, so the subsections are the top level of its contents.
-      .map((item) => (tab === "theory" ? { ...item, level: item.level - 1 } : item)),
-    view: { hidden: new Set(hidden.map((item) => item.id)), untitled },
+    hidden: new Set(hidden.map((item) => item.id)),
+    untitled: new Set([theoryId(prepId), generatorId(prepId)]),
   };
 };

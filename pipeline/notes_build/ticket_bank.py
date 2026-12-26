@@ -21,7 +21,7 @@ GENERATOR_SECTION = "generator"
 LIST_PREFIX = "all-"
 # The section around those lists: the site shows it as the second tab of the page.
 THEORY_SECTION = "theory"
-TEXT_KEYS = {"about", "text", "answer", "solution", "title"}
+TEXT_KEYS = {"text", "answer", "solution", "title"}
 # What `answer_from` takes from the other bank.
 ANSWER_KEYS = ("answer", "solution", "refs")
 # Question fields rendered as Markdown snippets.
@@ -281,6 +281,19 @@ def _check_answer_forms(per_kind: dict[str, list[Bank]]) -> list[str]:
     return errors
 
 
+def _check_topic_groups(bank: Bank) -> list[str]:
+    """Every topic is in exactly one group: the filter shows only what the groups hold."""
+    if "topic_groups" not in bank:
+        return []
+    grouped = [topic for group in bank["topic_groups"] for topic in group["topics"]]
+    topics = bank.get("topics", {})
+    return [
+        *(f"topic_groups: {t} is not declared in topics" for t in dict.fromkeys(grouped) if t not in topics),
+        *(f"topic_groups: {t} is in several groups" for t in dict.fromkeys(grouped) if grouped.count(t) > 1),
+        *(f"topic_groups: topic {t} is in no group" for t in topics if t not in grouped),
+    ]
+
+
 def _check_lists(bank: Bank, per_kind: dict[str, list[Bank]]) -> list[str]:
     """The official lists hold exactly the theory of the bank: the generator never asks anything outside them."""
     errors = []
@@ -320,7 +333,7 @@ def check(bank: Bank, exam: str, labels: Labels) -> tuple[list[str], list[str]]:
         if q["kind"] in kinds:
             per_kind[q["kind"]].append(q)
     coverage_errors, warnings = _check_coverage(kinds, per_kind)
-    errors += _check_lists(bank, per_kind) + _check_answer_forms(per_kind)
+    errors += _check_topic_groups(bank) + _check_lists(bank, per_kind) + _check_answer_forms(per_kind)
     return errors + coverage_errors, warnings
 
 
@@ -444,12 +457,12 @@ def export(
     ]
     used = {q["topic"] for q in questions}
     return {
-        "about": " ".join(str(bank.get("about") or "").split()),
         "ticket": [
             {"one_of": [[_part(p) for p in option] for option in t["one_of"]]} if "one_of" in t else _part(t)
             for t in bank["ticket"]
         ],
         "topics": {k: v for k, v in topics.items() if k in used},
+        "topic_groups": bank.get("topic_groups", []),
         # Whether a topic is also a section of the page that a question can link to.
         "topic_sections": own_topics is None,
         "lists": bank.get("lists", {}),

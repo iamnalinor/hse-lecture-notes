@@ -24,7 +24,6 @@ const question = (id: string, kind: string, topic: string): TicketQuestion => ({
 
 const BANK: TicketBank = {
   lists: {},
-  about: "",
   questions: [
     question("p1", "proof", "a"),
     question("p2", "proof", "a"),
@@ -47,6 +46,7 @@ const BANK: TicketBank = {
     },
   ],
   topics: { a: "A", b: "B", c: "C", d: "D" },
+  topicGroups: [],
   topicSections: true,
 };
 

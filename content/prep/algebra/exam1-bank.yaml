@@ -17,6 +17,16 @@ topics:
   symmetry: Проекции, симметрия, биссектрисы
   mappings: Отображения и операции
 
+topic_groups:
+  - title: СЛАУ
+    topics: [slau]
+  - title: Комплексные числа и многочлены
+    topics: [complex-eq, complex-roots, complex-modulus, poly]
+  - title: Векторы и плоскости
+    topics: [vectors, cross-equation, planes-lines, symmetry]
+  - title: Отображения и операции
+    topics: [mappings]
+
 ticket:
   - {kind: definition, title: Определения, count: 2, joint: true}
   - {kind: slau, title: Системы линейных уравнений, count: 1, solutions: true}

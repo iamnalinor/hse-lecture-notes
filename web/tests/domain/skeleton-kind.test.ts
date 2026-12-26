@@ -15,7 +15,8 @@ describe("skeletonKind", () => {
     ["/grades/calculator/algebra/", "page"],
     ["/legal/transfer/", "document"],
     ["/algebra/theory/", "document"],
-    ["/algebra/kr1/", "document"],
+    ["/algebra/kr1/", "prep"],
+    ["/calculus/quiz_limits/", "document"],
     ["/algebra/15-mappings/", "lecture"],
     ["/extra/aiya/01-seminar/", "lecture"],
   ])("picks the layout of %s", (pathname, expected) => {

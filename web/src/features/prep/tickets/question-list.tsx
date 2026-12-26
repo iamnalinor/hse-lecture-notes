@@ -1,13 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
-import { memo, startTransition, useEffect, useMemo, useRef, useState } from "react";
-import { NavigationType, useNavigationType } from "react-router";
+import { memo, useMemo, useRef } from "react";
 
 import type { TicketBank, TicketQuestion } from "#web/domain/schemas.ts";
 
 import { ticketBankQuery } from "#web/api/queries.ts";
+import { plainParagraphs } from "#web/domain/plain-text.ts";
 import { hasProofs, officialLists } from "#web/domain/tickets.ts";
+import { QuestionsSkeleton } from "#web/shared/ui/skeleton.tsx";
 
-import { FullAnswer, QuestionRow } from "./question.tsx";
+import { FullAnswer, QUESTION_NUMBER, QUESTION_ROW, QuestionRow } from "./question.tsx";
+import { useDrawnRows } from "./use-drawn-rows.ts";
 import { useReturnToQuestion } from "./use-return-to-question.ts";
 
 type Props = {
@@ -16,86 +18,98 @@ type Props = {
   readonly prepId: string;
 };
 
-type ChunkProps = Omit<Props, "kind"> & {
-  readonly firstNumber: number;
+type RowProps = Omit<Props, "kind"> & {
+  /** Its height as plain text, once it is typeset. */
+  readonly height: number | undefined;
+  readonly isTypeset: boolean;
+  readonly number: number;
   readonly proofs: boolean;
-  readonly questions: readonly TicketQuestion[];
-  /** Title of the official list that starts here. */
-  readonly title: string;
+  readonly question: TicketQuestion;
+  readonly row: number;
+  readonly watch: (row: HTMLElement | null) => (() => void) | undefined;
 };
 
-/** A few questions in a row: the unit that is mounted at once and skips its offscreen layout (`prose.css`). */
-const CHUNK = 6;
+/** These rows are typeset at once: they are on the first screen when the tab opens. */
+const FIRST_ROWS = 3;
 
-const chunksOf = (bank: TicketBank, kind: string) =>
-  officialLists(bank, kind).flatMap(({ questions, title }, list) =>
-    Array.from({ length: Math.ceil(questions.length / CHUNK) }, (_, index) => ({
-      firstNumber: index * CHUNK + 1,
-      key: `${String(list)}-${String(index)}`,
-      questions: questions.slice(index * CHUNK, (index + 1) * CHUNK),
-      title: index === 0 ? title : "",
-    })),
-  );
+const PlainText = ({ html }: { readonly html: string }) =>
+  plainParagraphs(html).map((text, index) => (
+    // eslint-disable-next-line @eslint-react/no-array-index-key -- paragraphs of a fixed text
+    <p className="whitespace-pre-line" key={index}>
+      <span className="rounded-sm bg-wash box-decoration-clone text-transparent">{text}</span>
+    </p>
+  ));
 
-/** Memoized, because the list grows chunk by chunk. */
-const Chunk = memo(({ course, firstNumber, prepId, proofs, questions, title }: ChunkProps) => (
-  <section>
-    {title !== "" && (
-      <h4 className="mt-9 mb-0 border-b border-rule pb-1.5 text-subhead font-semibold text-muted">
-        {title}
-      </h4>
-    )}
-    <ol
-      className={`m-0! list-none p-0! ${firstNumber === 1 ? "" : "border-t border-rule"}`}
-      start={firstNumber}
-    >
-      {questions.map((question, offset) => (
-        <QuestionRow
-          className="font-semibold"
-          course={course}
-          key={question.id}
-          number={String(firstNumber + offset)}
-          prepId={prepId}
-          question={question}
-        >
-          <FullAnswer course={course} prepId={prepId} proofs={proofs} question={question} />
-        </QuestionRow>
-      ))}
-    </ol>
-  </section>
-));
-Chunk.displayName = "Chunk";
+/** Memoized, because the list renders again whenever some rows are typeset. */
+const Row = memo(
+  ({ course, height, isTypeset, number, prepId, proofs, question, row, watch }: RowProps) =>
+    isTypeset ? (
+      <QuestionRow
+        className="font-semibold"
+        course={course}
+        height={height}
+        number={String(number)}
+        prepId={prepId}
+        question={question}
+      >
+        <FullAnswer course={course} prepId={prepId} proofs={proofs} question={question} />
+      </QuestionRow>
+    ) : (
+      <li className={QUESTION_ROW} data-question={question.id} data-row={row} ref={watch}>
+        <span className={QUESTION_NUMBER}>{number}.</span>
+        <div className="prose-notes">
+          <PlainText html={question.text} />
+          <PlainText html={question.solution === "" ? question.answer : question.solution} />
+        </div>
+      </li>
+    ),
+);
+Row.displayName = "Row";
 
-/** How many chunks of each list were mounted, so that «Назад» from a lecture draws them at once. */
-const mountedChunks = new Map<string, number>();
+const rowsOf = (bank: TicketBank, kind: string) => {
+  const lists = officialLists(bank, kind);
+  return lists.map(({ questions, title }, index) => ({
+    firstRow: lists.slice(0, index).reduce((sum, list) => sum + list.questions.length, 0),
+    questions,
+    title,
+  }));
+};
 
-/** Mounts the chunks one after another in transitions: a hundred answers at once would freeze a phone. */
 const LoadedList = ({ bank, course, kind, prepId }: Props & { readonly bank: TicketBank }) => {
-  const chunks = useMemo(() => chunksOf(bank, kind), [bank, kind]);
-  const list = `${course}/${prepId}/${kind}`;
-  const isTraversal = useNavigationType() === NavigationType.Pop;
-  const [mounted, setMounted] = useState(() => (isTraversal ? mountedChunks.get(list) : 1) ?? 1);
-  useEffect(() => {
-    mountedChunks.set(list, mounted);
-    if (mounted < chunks.length) {
-      startTransition(() => {
-        setMounted(mounted + 1);
-      });
-    }
-  }, [chunks.length, list, mounted]);
+  const lists = useMemo(() => rowsOf(bank, kind), [bank, kind]);
+  const isProofs = hasProofs(bank, kind);
+  const { drawn, isPrinted, watch } = useDrawnRows();
   const ref = useRef<HTMLDivElement>(null);
-  useReturnToQuestion(list, ref);
+  useReturnToQuestion(`${course}/${prepId}/${kind}`, ref);
   return (
-    // The chunks skip their offscreen layout one by one; skipped whole, the list would be 150 px tall.
+    // The rows skip their offscreen layout one by one; skipped whole, the list would be 150 px tall.
     <div className="[content-visibility:visible]!" ref={ref}>
-      {chunks.slice(0, mounted).map(({ key, ...chunk }) => (
-        <Chunk
-          course={course}
-          key={key}
-          prepId={prepId}
-          proofs={hasProofs(bank, kind)}
-          {...chunk}
-        />
+      {lists.map(({ firstRow, questions, title }) => (
+        <div key={firstRow}>
+          {title !== "" && (
+            <h4 className="mt-9 mb-0 border-b border-rule pb-1.5 text-subhead font-semibold text-muted">
+              {title}
+            </h4>
+          )}
+          <ol className="m-0! list-none p-0!">
+            {questions.map((question, index) => (
+              <Row
+                course={course}
+                height={drawn.get(firstRow + index)}
+                isTypeset={
+                  isPrinted || firstRow + index < FIRST_ROWS || drawn.has(firstRow + index)
+                }
+                key={question.id}
+                number={index + 1}
+                prepId={prepId}
+                proofs={isProofs}
+                question={question}
+                row={firstRow + index}
+                watch={watch}
+              />
+            ))}
+          </ol>
+        </div>
       ))}
     </div>
   );
@@ -104,11 +118,12 @@ const LoadedList = ({ bank, course, kind, prepId }: Props & { readonly bank: Tic
 /** Every question of a theory kind with its answer, in the order and with the numbers of the official list. */
 export const QuestionList = (props: Props) => {
   const { data: bank, isError } = useQuery(ticketBankQuery(props.course, props.prepId));
-  return bank === undefined ? (
-    <p className="text-body text-muted">
-      {isError ? "Не удалось загрузить вопросы." : "Загрузка вопросов…"}
-    </p>
+  if (bank !== undefined) {
+    return <LoadedList bank={bank} {...props} />;
+  }
+  return isError ? (
+    <p className="text-body text-muted">Не удалось загрузить вопросы.</p>
   ) : (
-    <LoadedList bank={bank} {...props} />
+    <QuestionsSkeleton />
   );
 };

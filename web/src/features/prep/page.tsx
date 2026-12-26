@@ -6,11 +6,11 @@ import { notFound, useCourse } from "#web/api/use-course.ts";
 import {
   generatorId,
   hasTabs,
-  openTab,
   type PrepTab,
   questionLists,
   tabHash,
   tabOfHash,
+  tabView,
 } from "#web/domain/prep-tabs.ts";
 import { cheatsheetDocs, prepGoal, prepName } from "#web/domain/preps.ts";
 import { CourseDocument } from "#web/shared/reader/course-document.tsx";
@@ -27,7 +27,7 @@ const TAB_NAMES = { theory: "Теория", variants: "Генератор вар
 const TabSwitcher = ({ prepId, tab }: { readonly prepId: string; readonly tab: PrepTab }) => {
   const navigate = useNavigate();
   return (
-    <div className="mt-6 mb-5 sm:w-fit print:hidden">
+    <div className="w-full sm:w-fit print:hidden">
       <SegmentedControl
         label="Раздел подготовки"
         onPick={(at) => {
@@ -58,11 +58,11 @@ const useTabs = (prepId: string) => {
   if (tab === "theory" && !isTheorySeen) {
     setIsTheorySeen(true);
   }
-  const open = useMemo(
-    () => (hasTabs(toc, prepId) ? openTab(toc, prepId, tab) : undefined),
+  const view = useMemo(
+    () => (hasTabs(toc, prepId) ? tabView(toc, prepId, tab) : undefined),
     [prepId, tab, toc],
   );
-  return { isTheorySeen, open, tab, toc };
+  return { isTheorySeen, tab, toc, view };
 };
 
 /**
@@ -81,7 +81,7 @@ export const Component = () => {
   const name = prepName(prep.id, prep.quizNumber);
   useDocumentTitle(prep.title); // same title as the page shell (`spa-fallback.ts`)
   const hasBank = prep.bank === true;
-  const { isTheorySeen, open, tab, toc } = useTabs(prep.id);
+  const { isTheorySeen, tab, toc, view } = useTabs(prep.id);
   const slots = useMemo((): ReadonlyMap<string, ReactNode> => {
     if (!hasBank) {
       return new Map();
@@ -103,13 +103,15 @@ export const Component = () => {
       courseName={info.name}
       docId={prep.id}
       downloads={cheatsheetDocs(prep)}
+      // Archived pages are long texts; the rest are a generator and lists, short enough without contents.
+      hasContents={!hasBank || prep.archived === true}
       hasPdf={prep.pdf !== false}
       pageName={prepGoal(prep.id, prep.quizNumber)}
       slots={slots}
-      switcher={open !== undefined && <TabSwitcher prepId={prep.id} tab={tab} />}
-      tab={open}
+      switcher={view !== undefined && <TabSwitcher prepId={prep.id} tab={tab} />}
       tocCaption={name}
       variant="prep"
+      view={view}
     />
   );
 };

@@ -2,6 +2,9 @@
 
 export const PAGE_FRAME = "mx-auto max-w-page px-4 sm:px-8";
 
+/** A test preparation has no contents on the side: one column of a readable width. */
+export const PREP_COLUMN = "mx-auto min-w-0 max-w-[55.5rem]";
+
 /** A document with contents on the side; `.ai-grid` and `.ai-toc` fold it when the reader is narrow. */
 export const DOC_GRID =
   "ai-grid mx-auto grid max-w-page gap-14 px-4 min-[1100px]:grid-cols-[17rem_minmax(0,1fr)] sm:px-8";

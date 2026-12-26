@@ -1,6 +1,4 @@
 # yaml-language-server: $schema=../../../pipeline/schemas/ticket-bank.schema.json
-about: Тренировочные варианты собраны из задач того же уровня; задачи на КР-3 будут другие.
-
 topics:
   set-identities: Тождества и уравнения со множествами
   pairs-powerset: Пары, булеан и аксиома основания
@@ -16,6 +14,16 @@ topics:
   equivalences: Эквивалентности и классы
   graph-degrees: 'Графы: степени и связность'
   graph-isomorphism: Изоморфизм графов
+
+topic_groups:
+  - title: Множества и отношения
+    topics: [set-identities, pairs-powerset, images, functions]
+  - title: Мощность
+    topics: [power-arithmetic, countable-continuum, infinite-constructions]
+  - title: Комбинаторика
+    topics: [words, combinations, inclusion-exclusion]
+  - title: Порядки и графы
+    topics: [orders, equivalences, graph-degrees, graph-isomorphism]
 
 ticket:
   - {kind: sets, title: Множества, count: 1, solutions: true}

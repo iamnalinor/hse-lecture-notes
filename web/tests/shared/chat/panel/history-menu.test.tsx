@@ -27,7 +27,7 @@ it("loads older chats near the bottom and offers a manual retry on failure", () 
   expect(history.loadMore).toHaveBeenCalledTimes(1);
   history.isLoadingMore = true;
   view.rerender(header());
-  expect(screen.getByRole("status")).toHaveTextContent("Загружаем чаты");
+  expect(screen.getByRole("status", { name: "Загружаем чаты" })).toBeInTheDocument();
   history.isLoadingMore = false;
   history.moreError = true;
   view.rerender(header());

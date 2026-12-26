@@ -96,7 +96,7 @@ const openExam = async (page: Page, hash: string): Promise<void> => {
   await page.goto(`/algebra/exam1${hash}`);
 };
 
-/** The lists are long, so they are drawn part by part: wait for the last question. */
+/** The last question is on the page at once, as plain text until it is near the screen. */
 const lastQuestion = (page: Page) => page.getByText(`Вопрос proof ${String(TOPICS * QUESTIONS)}`);
 
 test("a link to the second list stays on it while the first one grows", async ({ page }) => {
@@ -114,12 +114,13 @@ for (const hash of ["#sec:exam1:theory", "#sec:exam1:all-definition"]) {
     const question = page.getByRole("listitem").filter({ hasText: "Вопрос proof 50" });
     // A wheel first: the reader takes over from the anchor.
     await page.mouse.wheel(0, 100);
-    // By its chunk first: inside a list whose layout is skipped offscreen, WebKit scrolls to a wrong place.
-    const chunk = page.locator('ol[start="49"]').last();
-    await chunk.evaluate((list) => {
-      list.scrollIntoView({ block: "start" });
+    await question.evaluate((row) => {
+      row.scrollIntoView({ block: "start" });
     });
     await expect(question).toBeInViewport();
+    // Typesetting replaces the row: the listener below needs the final one.
+    const link = question.getByRole("link", { name: /Теорема 1\.1/u });
+    await expect(link).toBeVisible();
     const top = async () => (await question.boundingBox())?.y ?? NaN;
     // Measured at the click itself: offscreen blocks may still be settling before it.
     await question.evaluate((item) => {
@@ -128,7 +129,7 @@ for (const hash of ["#sec:exam1:theory", "#sec:exam1:all-definition"]) {
       };
       item.addEventListener("click", remember, { capture: true });
     });
-    await question.getByRole("link", { name: /Теорема 1\.1/u }).click();
+    await link.click();
     await expect(page).toHaveURL(/01_test/u);
     await expect(question).toHaveCount(0);
     const before = Number(await page.locator("html").getAttribute("data-before"));
@@ -141,8 +142,8 @@ for (const hash of ["#sec:exam1:theory", "#sec:exam1:all-definition"]) {
 test("the tabs keep a generated variant and stay in the address", async ({ page }) => {
   await openExam(page, "");
   await expect(page.getByRole("heading", { name: "Об экзамене" })).toBeVisible();
-  await page.getByRole("button", { name: "Сгенерировать" }).click();
-  const variant = page.getByRole("heading", { name: "Вариант 1" });
+  // The variant is there at once; the heading of its part stands for it.
+  const variant = page.getByRole("heading", { name: "definition", exact: true });
   await expect(variant).toBeVisible();
 
   await page.locator("label").filter({ hasText: "Теория" }).click();
@@ -164,9 +165,27 @@ test("a wide formula far below the screen gets a tab stop once it is near", asyn
   await openExam(page, "#sec:exam1:theory");
   await expect(lastQuestion(page)).toBeAttached({ timeout: 15_000 });
   await page.mouse.wheel(0, 100);
-  const chunk = page.locator('ol[start="49"]').last();
-  await chunk.evaluate((list) => {
-    list.scrollIntoView({ block: "start" });
+  const row = page.getByRole("listitem").filter({ hasText: "Вопрос proof 50" });
+  await row.evaluate((element) => {
+    element.scrollIntoView({ block: "start" });
   });
-  await expect(chunk.locator(".math-inline")).toHaveAttribute("tabindex", "0");
+  await expect(row.locator(".math-inline")).toHaveAttribute("tabindex", "0");
+});
+
+test("formulas far below the screen wait, and a new variant does not move the page", async ({
+  page,
+}) => {
+  await openExam(page, "");
+  const generate = page.getByRole("button", { name: "Сгенерировать" });
+  await generate.click();
+  expect(await page.evaluate(() => globalThis.scrollY)).toBe(0);
+
+  await page.locator("label").filter({ hasText: "Теория" }).click();
+  await expect(lastQuestion(page)).toBeAttached();
+  const wide = page.getByRole("listitem").filter({ hasText: "Вопрос definition 50" });
+  await expect(wide.locator(".katex")).toHaveCount(0);
+  await wide.evaluate((element) => {
+    element.scrollIntoView();
+  });
+  await expect(wide.locator(".katex").first()).toBeVisible();
 });

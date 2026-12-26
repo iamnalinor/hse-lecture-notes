@@ -28,7 +28,6 @@ def lint(src: Path, *extra: str) -> subprocess.CompletedProcess[str]:
 
 
 BANK = r"""
-about: Набор для тренировки.
 ticket:
   - kind: proof
     title: Теорема с доказательством

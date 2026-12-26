@@ -20,9 +20,10 @@ import {
   macrosQuery,
   pudIndexQuery,
   pudPageQuery,
+  ticketBankQuery,
   useCatalog,
 } from "#web/api/queries.ts";
-import { findCourse } from "#web/domain/courses.ts";
+import { type CourseId, findCourse } from "#web/domain/courses.ts";
 import { resolveLecture } from "#web/domain/lectures.ts";
 import { findLegalDoc, LEGAL_SCOPE } from "#web/domain/legal.ts";
 import { CONTESTS_SEGMENT, EXTRA_SCOPE, isContestsPath, paths } from "#web/domain/paths.ts";
@@ -131,6 +132,15 @@ const pageData = (queryClient: QueryClient) => {
       queryClient.query(labelIndexQuery),
     );
 
+  /** The bank of a prep page; the prerendered page has a skeleton in its place (`generator.tsx`). */
+  const bank = async (course: CourseId, docId: string): Promise<void> => {
+    const [catalog] = await Promise.allSettled([queryClient.query(catalogQuery)]);
+    const preps = catalog.status === "fulfilled" ? catalog.value.preps[course] : undefined;
+    if (!import.meta.env.SSR && preps?.find((prep) => prep.id === docId)?.bank === true) {
+      await queryClient.query(ticketBankQuery(course, docId));
+    }
+  };
+
   return {
     /** The study plan knows the dates of the modules the lectures are grouped by. */
     course: async () =>
@@ -139,7 +149,9 @@ const pageData = (queryClient: QueryClient) => {
     courseDoc: async ({ params, request }: LoaderFunctionArgs) => {
       const course = courseId(params);
       const docId = new URL(request.url).pathname.split("/").findLast((part) => part !== "");
-      return course === undefined || docId === undefined ? null : await doc(course, docId);
+      return course === undefined || docId === undefined
+        ? null
+        : await settle(doc(course, docId), bank(course, docId));
     },
     extra: async ({ params }: LoaderFunctionArgs) => {
       const { course, docId } = params;

@@ -27,11 +27,16 @@ type Props = {
 
 type SpoilersProps = Omit<Props, "onSwap" | "topicTitle">;
 
+export const QUESTION_ROW =
+  "my-0! grid grid-cols-[2rem_minmax(0,1fr)] gap-x-1 border-t border-rule py-4 first:border-t-0";
+export const QUESTION_NUMBER = "pt-px text-body font-semibold text-muted tabular-nums";
+
 /** The numbered question itself; under it a ticket has spoilers, a list has the answer. */
 export const QuestionRow = ({
   children,
   className = "",
   course,
+  height,
   number,
   prepId,
   question,
@@ -39,12 +44,19 @@ export const QuestionRow = ({
   readonly children: ReactNode;
   /** Classes of the question text. */
   readonly className?: string;
+  /** In a long list: the row skips its layout offscreen, and this is its height until the first one. */
+  readonly height?: number | undefined;
 }) => (
   <li
-    className="my-0! grid grid-cols-[2rem_minmax(0,1fr)] gap-x-1 border-t border-rule py-4 first:border-t-0"
+    className={QUESTION_ROW}
     data-question={question.id}
+    style={
+      height === undefined
+        ? undefined
+        : { containIntrinsicHeight: `auto ${String(height)}px`, contentVisibility: "auto" }
+    }
   >
-    <span className="pt-px text-body font-bold text-muted tabular-nums">{number}.</span>
+    <span className={QUESTION_NUMBER}>{number}.</span>
     <div>
       <div
         className={`[&_.prose-notes>p:first-child]:mt-0 [&_.prose-notes>p:last-child]:mb-0 ${className}`}

@@ -6,6 +6,7 @@ import { getChatSuggestions } from "#web/domain/chat/suggestion-pools.ts";
 import { currentMarkdownUrl } from "#web/domain/paths.ts";
 import { RotateCwIcon } from "#web/shared/ui/icons.tsx";
 import { OverflowFade } from "#web/shared/ui/overflow-fade.tsx";
+import { Text } from "#web/shared/ui/skeleton.tsx";
 
 import { useCopyFeedback } from "../copy-feedback.tsx";
 import {
@@ -64,8 +65,8 @@ const HistoryMenu = ({
         </button>
       ))}
       {chat.isLoadingMore && (
-        <div className="ai-hist-loading" role="status">
-          <span aria-hidden="true" className="ai-spin" /> Загружаем чаты…
+        <div aria-label="Загружаем чаты" className="px-3 py-2" role="status">
+          <Text type="text-subhead/loose" widths={["w-4/5", "w-3/5", "w-[70%]"]} />
         </div>
       )}
       {chat.moreError && (

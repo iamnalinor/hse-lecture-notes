@@ -21,31 +21,11 @@ import {
   HOME_SHEET,
   JUDGE_TILE,
   PAGE_FRAME,
+  PREP_COLUMN,
   RESOURCE_TILE,
   RESOURCE_TILES,
 } from "./page-layout.ts";
-
-const BAR = "rounded-md bg-wash motion-safe:animate-pulse";
-
-const Bar = ({ className }: { readonly className: string }) => (
-  <div className={`${BAR} ${className}`} />
-);
-
-/** One line of text: as tall as a line of `type`, with a bar as wide as `width`. */
-const Line = ({ type, width }: { readonly type: string; readonly width: string }) => (
-  <div className={`flex h-lh min-w-0 flex-1 items-center ${type}`}>
-    <Bar className={`h-[0.7em] max-w-full ${width}`} />
-  </div>
-);
-
-/** Lines of one text; every width is a key, so they differ. */
-const Text = ({ type, widths }: { readonly type: string; readonly widths: readonly string[] }) => (
-  <div>
-    {widths.map((width) => (
-      <Line key={width} type={type} width={width} />
-    ))}
-  </div>
-);
+import { Bar, GeneratorSkeleton, Line, Text } from "./skeleton.tsx";
 
 const Buttons = ({ widths }: { readonly widths: readonly string[] }) =>
   widths.map((width) => <Bar className={`h-9 sm:h-10 ${width}`} key={width} />);
@@ -285,6 +265,20 @@ const Lecture = () => (
   </Frame>
 );
 
+/** A test preparation: one column, the tabs beside the title, then the generator. */
+const Prep = () => (
+  <Frame className={PAGE_FRAME}>
+    <div className={`${PREP_COLUMN} pb-20`}>
+      <Crumbs />
+      <div className="my-4 flex flex-wrap items-center gap-x-6 gap-y-4 sm:mt-5">
+        <Line type={`${TITLE} min-w-72`} width="w-96" />
+        <Bar className="h-9 w-full sm:w-86" />
+      </div>
+      <GeneratorSkeleton />
+    </div>
+  </Frame>
+);
+
 /** A syllabus, without contents: the title, the line of facts, the summary next to the hours, the grading. */
 const Page = () => (
   <Frame className={PAGE_FRAME}>
@@ -317,6 +311,7 @@ const SKELETONS: Readonly<Record<SkeletonKind, () => ReactNode>> = {
   lecture: Lecture,
   list: List,
   page: Page,
+  prep: Prep,
 };
 
 export const PageSkeleton = ({ kind }: { readonly kind: SkeletonKind }) => {

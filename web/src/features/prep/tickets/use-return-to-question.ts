@@ -16,20 +16,9 @@ const rowsOf = (list: Element | null): readonly Element[] => [
 const questionOf = (link: Element | null): HTMLElement | null =>
   link?.closest<HTMLElement>("[data-question]") ?? null;
 
-/** Inside a block that skips its offscreen layout a position is a guess, and Safari never corrects it. */
-const layOut = (question: Element, list: Element): void => {
-  for (
-    let block = question.parentElement;
-    block !== null && block !== list;
-    block = block.parentElement
-  ) {
-    block.style.contentVisibility = "visible";
-  }
-};
-
 /**
 «Назад» from a lecture shows the question whose link was followed, at the same height. The scroll offset the
-router restores is not enough: the list is long, and its heights are estimates until its parts are drawn.
+router restores is not enough: the list is long, and its heights are estimates until its rows are typeset.
 */
 export const useReturnToQuestion = (list: string, ref: RefObject<HTMLElement | null>): void => {
   const { key } = useLocation();
@@ -57,12 +46,12 @@ export const useReturnToQuestion = (list: string, ref: RefObject<HTMLElement | n
       return;
     }
     return keepInPlace(() => {
-      const element = ref.current;
-      const question = rowsOf(element)[place.at];
-      if (element === null || question === undefined) {
+      const question = rowsOf(ref.current)[place.at];
+      if (!(question instanceof HTMLElement)) {
         return false;
       }
-      layOut(question, element);
+      // A row that skips its offscreen layout has a guessed height, and Safari never corrects it.
+      question.style.contentVisibility = "visible";
       const shift = question.getBoundingClientRect().top - place.top;
       const isShifted = Math.abs(shift) > 1;
       if (isShifted) {

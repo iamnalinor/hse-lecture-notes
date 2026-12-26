@@ -112,15 +112,6 @@
     background-color 120ms ease-out,
     color 120ms ease-out;
 }
-.ai-hist-loading {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  color: var(--muted);
-  font-size: 13px;
-}
-
 .ai-hist-item:hover {
   background: var(--wash);
   color: var(--ink);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { hasTabs, openTab, tabHash, tabOfHash } from "#web/domain/prep-tabs.ts";
+import { hasTabs, tabHash, tabOfHash, tabView } from "#web/domain/prep-tabs.ts";
 
 const item = (slug: string, level = 1) => ({ id: `sec:exam1:${slug}`, level, text: slug });
 const TOC = [
@@ -12,6 +12,8 @@ const TOC = [
   item("about"),
 ];
 const slugs = (ids: Iterable<string>) => [...ids].map((id) => id.replace("sec:exam1:", ""));
+
+const hidden = (tab: "theory" | "variants") => slugs(tabView(TOC, "exam1", tab).hidden);
 
 describe("tabs of a prep page", () => {
   it("are there only with theory questions", () => {
@@ -39,12 +41,7 @@ describe("tabs of a prep page", () => {
   });
 
   it("hide the sections of the other tab", () => {
-    const theory = openTab(TOC, "exam1", "theory");
-    expect(slugs(theory.toc.map(({ id }) => id))).toStrictEqual(["all-definition", "all-proof"]);
-    expect(theory.toc.map(({ level }) => level)).toStrictEqual([1, 1]);
-    expect(slugs(theory.view.hidden)).toStrictEqual(["generator", "materials", "about"]);
-    const variants = openTab(TOC, "exam1", "variants");
-    expect(slugs(variants.toc.map(({ id }) => id))).toStrictEqual(["materials", "about"]);
-    expect(slugs(variants.view.hidden)).toStrictEqual(["theory", "all-definition", "all-proof"]);
+    expect(hidden("theory")).toStrictEqual(["generator", "materials", "about"]);
+    expect(hidden("variants")).toStrictEqual(["theory", "all-definition", "all-proof"]);
   });
 });

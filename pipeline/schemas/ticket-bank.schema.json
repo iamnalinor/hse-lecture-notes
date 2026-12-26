@@ -6,16 +6,31 @@
   "additionalProperties": false,
   "required": ["ticket", "questions"],
   "properties": {
-    "about": {
-      "description": "Caption of the generator on the site.",
-      "$ref": "#/$defs/text"
-    },
     "topics": {
       "description": "Topic titles by slug (may hold $…$), in filter order. Without it, topics are sections {#sec:<exam>:<topic>} of the page.",
       "type": "object",
       "minProperties": 1,
       "propertyNames": { "$ref": "#/$defs/slug" },
       "additionalProperties": { "$ref": "#/$defs/text" }
+    },
+    "topic_groups": {
+      "description": "Topics by the parts of the course: the filter shows these groups first. Every topic is in exactly one group.",
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title", "topics"],
+        "properties": {
+          "title": { "description": "Two or three words, plain text.", "$ref": "#/$defs/text" },
+          "topics": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "$ref": "#/$defs/slug" }
+          }
+        }
+      }
     },
     "ticket": {
       "type": "array",

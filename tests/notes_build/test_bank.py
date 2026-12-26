@@ -46,7 +46,7 @@ def test_bank_builds(demo: Path):
     assert 'href="#rem:colloq1:order"' in q["elem"]["answer"]
     assert "Замечание\u00a02<" in q["elem"]["answer"]
     assert bank["ticket"][0]["proofs"] is True and bank["ticket"][1]["proofs"] is False
-    assert bank["about"] == "Набор для тренировки."
+    assert bank["topic_groups"] == []
     assert sorted(p.name for p in (site / "algebra" / "colloq1").iterdir()) == [
         "bank.json",
         "fragment.html",
@@ -278,6 +278,31 @@ OWN_TOPICS = (
     )
     .replace("refs: [def:lec02:elem, prob:colloq1:square]", "solution: Разбор.\n    refs: [def:lec02:elem]")
 )
+
+
+GROUPS = """topic_groups:
+  - {title: Матрицы, topics: [product]}
+  - {title: Разное, topics: [spare]}
+ticket:"""
+
+
+@pytest.mark.parametrize(
+    "old,new,expected",
+    [
+        ("[spare]", "[spare]", ""),
+        ("[spare]", "[spare, product]", "topic_groups: product is in several groups"),
+        ("[spare]", "[nope]", "topic_groups: nope is not declared in topics"),
+        ("[spare]", "[nope]", "topic_groups: topic spare is in no group"),
+    ],
+)
+def test_every_topic_is_in_one_group(demo: Path, old: str, new: str, expected: str):
+    path = make_bank(demo, OWN_TOPICS.replace("ticket:", GROUPS.replace(old, new), 1))
+    bank = ticket_bank.load(path)
+    labels = ticket_bank.Labels(
+        notes={r: {"type": "definition"} for q in bank["questions"] for r in q.get("refs", [])}, own={}
+    )
+    errors, _ = ticket_bank.check(bank, "colloq1", labels)
+    assert expected in errors if expected else errors == []
 
 
 LISTS = """lists:

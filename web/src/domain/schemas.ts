@@ -264,19 +264,25 @@ const TicketChoiceSchema = z
   .object({ one_of: z.array(z.array(TicketPartSchema)).min(2) })
   .transform(({ one_of: oneOf }) => ({ oneOf }));
 
+const TopicGroupSchema = z.object({ title: z.string(), topics: z.array(z.string()) });
+
 export const TicketBankSchema = z
   .object({
-    /** Caption of the generator: what a generated set of questions holds. */
-    about: z.string().default(""),
     /** Official lists of a theory kind; without them the kind is one list in the order of `questions`. */
     lists: z.record(z.string(), z.array(QuestionListSchema)).default({}),
     questions: z.array(TicketQuestionSchema),
     ticket: z.array(z.union([TicketPartSchema, TicketChoiceSchema])),
+    /** Topics by the parts of the course; without them the filter is one flat list. */
+    topic_groups: z.array(TopicGroupSchema).default([]),
     /** Topics are also sections of the page (`sec:<prep>:<topic>`), so a question can link to its own. */
     topic_sections: z.boolean().default(true),
     topics: z.record(z.string(), z.string()),
   })
-  .transform(({ topic_sections: topicSections, ...rest }) => ({ ...rest, topicSections }));
+  .transform(({ topic_groups: topicGroups, topic_sections: topicSections, ...rest }) => ({
+    ...rest,
+    topicGroups,
+    topicSections,
+  }));
 export type TicketBank = z.infer<typeof TicketBankSchema>;
 export type TicketQuestion = z.infer<typeof TicketQuestionSchema>;
 export type TicketRef = z.infer<typeof TicketRefSchema>;

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { TicketBank } from "#web/domain/schemas.ts";
 
+import { ticketBankQuery } from "#web/api/queries.ts";
 import { TicketGenerator } from "#web/features/prep/tickets/generator.tsx";
 import { QuestionList } from "#web/features/prep/tickets/question-list.tsx";
 
@@ -12,7 +13,6 @@ import { renderWithApp } from "../../../support/render.tsx";
 const LECTURE = "04_sep23_determinant_properties";
 
 const BANK: TicketBank = {
-  about: "Набор для тренировки: теорема и формулировка.",
   lists: {},
   questions: [
     {
@@ -56,12 +56,12 @@ const BANK: TicketBank = {
     },
   ],
   topics: { det: "Определитель", matrix: "Матрицы" },
+  topicGroups: [],
   topicSections: true,
 };
 
 /** An exam bank: theory, problems with walkthroughs and topics that are not page sections. */
 const EXAM_BANK: TicketBank = {
-  about: "Тренировочные варианты.",
   lists: {},
   questions: [
     {
@@ -106,7 +106,12 @@ const EXAM_BANK: TicketBank = {
     { count: 1, joint: false, kind: "slau", points: "", proofs: false, title: "Система" },
   ],
   topics: { maps: "Отображения", poly: "Многочлены", slau: "СЛАУ" },
+  topicGroups: [],
   topicSections: false,
+};
+
+const openTopics = async (name: string) => {
+  await userEvent.click(await screen.findByRole("button", { name }));
 };
 
 it("renders formulas in topic titles", async () => {
@@ -115,7 +120,7 @@ it("renders formulas in topic titles", async () => {
   renderWithApp(<TicketGenerator course="algebra" prepId="colloq1" />, {
     route: "/algebra/colloq1",
   });
-  expect(await screen.findByText("Темы: все 2")).toBeInTheDocument();
+  await openTopics("Темы: все 2");
   expect(
     screen.getByRole("button", { name: /Определитель/u }).querySelector(".katex"),
   ).not.toBeNull();
@@ -163,23 +168,17 @@ const view = () =>
     route: "/algebra/colloq1",
   });
 
+const listTexts = () => screen.getAllByRole("listitem").map((item) => item.textContent);
+
 const newTicket = async () => {
-  await vi.waitFor(() => {
-    expect(screen.getByRole("button", { name: "Сгенерировать" })).toBeEnabled();
-  });
-  await userEvent.click(screen.getByRole("button", { name: "Сгенерировать" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Сгенерировать" }));
 };
 
 describe("TicketGenerator", () => {
-  it("draws a ticket only on «Сгенерировать», in the format of the bank", async () => {
+  it("opens with a ticket in the format of the bank, after a placeholder", async () => {
     view();
-    expect(
-      await screen.findByText("Набор для тренировки: теорема и формулировка."),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole("listitem")).toBeNull();
-
-    await newTicket();
-    const items = screen.getAllByRole("listitem");
+    expect(screen.getByRole("status", { name: "Загрузка вопросов" })).toBeInTheDocument();
+    const items = await screen.findAllByRole("listitem");
     expect(items).toHaveLength(2);
     expect(items[0]).toHaveTextContent(/^1\.Теорема/u);
     expect(items[1]).toHaveTextContent(/^2\.Что такое транспонирование/u);
@@ -188,29 +187,43 @@ describe("TicketGenerator", () => {
     expect(document.querySelector(".katex")).not.toBeNull();
   });
 
-  it("scrolls the new ticket into view and moves focus to its heading", async () => {
+  it("replaces the ticket in place: no scrolling, the focus stays on the button", async () => {
     const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
     view();
     await newTicket();
-    const heading = screen.getByRole("heading", { name: "Вариант 1" });
-    expect(heading).toHaveFocus();
-    expect(scroll).toHaveBeenLastCalledWith({ behavior: "smooth", block: "start" });
-    await newTicket();
-    expect(screen.getByRole("heading", { name: "Вариант 2" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Сгенерировать" })).toHaveFocus();
+    expect(scroll).not.toHaveBeenCalled();
   });
 
-  it("scrolls without animation under prefers-reduced-motion", async () => {
-    vi.stubGlobal("matchMedia", () => ({ matches: true }));
-    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
-    view();
+  it("shows the same ticket after a visit to another page", async () => {
+    const [vieta] = EXAM_BANK.questions;
+    if (vieta === undefined) {
+      throw new Error("no question");
+    }
+    const bank: TicketBank = {
+      ...EXAM_BANK,
+      questions: Array.from({ length: 200 }, (_, index) => ({
+        ...vieta,
+        id: `q${String(index)}`,
+        text: `<p>Вопрос ${String(index)}</p>`,
+      })),
+    };
+    const visit = () =>
+      renderWithApp(<TicketGenerator course="algebra" prepId="exam1" />, {
+        data: [[ticketBankQuery("algebra", "exam1").queryKey, bank]],
+        route: "/algebra/exam1",
+      });
+    const { unmount } = visit();
     await newTicket();
-    expect(scroll).toHaveBeenLastCalledWith({ behavior: "instant", block: "start" });
-    vi.unstubAllGlobals();
+    const before = listTexts();
+    unmount();
+    visit();
+    expect(listTexts()).toStrictEqual(before);
   });
 
   it("draws only from the chosen topics, and «Сбросить все» leaves nothing to draw", async () => {
     view();
-    expect(await screen.findByText("Темы: все 2")).toBeInTheDocument();
+    await openTopics("Темы: все 2");
     await userEvent.click(screen.getByRole("button", { name: "Определитель" }));
     expect(screen.getByRole("button", { name: "Определитель" })).toHaveAttribute(
       "aria-pressed",
@@ -227,9 +240,33 @@ describe("TicketGenerator", () => {
     );
   });
 
+  it("turns a group of topics on and off, and shows a part of it", async () => {
+    serve({
+      topic_groups: [
+        { title: "Алгебра", topics: ["poly", "slau"] },
+        { title: "Отображения и операции", topics: ["maps"] },
+      ],
+    });
+    viewExam();
+    const group = await screen.findByRole("button", { name: "Алгебра" });
+    expect(group).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(group);
+    expect(group).toHaveAttribute("aria-pressed", "false");
+    await newTicket();
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    expect(await question(/Моноид/u)).toBeVisible();
+
+    await openTopics("По темам");
+    await userEvent.click(screen.getByRole("button", { name: "СЛАУ" }));
+    expect(screen.getByRole("button", { name: "Алгебра 1 из 2" })).toHaveAttribute(
+      "aria-pressed",
+      "mixed",
+    );
+  });
+
   it("keeps the chosen topics after a reload", async () => {
     const first = view();
-    expect(await screen.findByText("Темы: все 2")).toBeInTheDocument();
+    await openTopics("Темы: все 2");
     await userEvent.click(screen.getByRole("button", { name: "Матрицы" }));
     first.unmount();
     view();
@@ -289,7 +326,7 @@ describe("TicketGenerator", () => {
     for (const button of buttons) {
       expect(button).toHaveAttribute("aria-expanded", "false");
     }
-    expect(screen.getByText("Вариант 2: 2 вопроса")).toBeInTheDocument();
+    expect(screen.getByText("Новый вариант: 2 вопроса")).toBeInTheDocument();
   });
 });
 
@@ -346,7 +383,6 @@ describe("TicketGenerator with problems and theory", () => {
     expect(screen.getByText("Вопрос 2 заменен")).toBeInTheDocument();
     expect(await question(isFirst ? /Система 2023/u : /Система 2024/u)).toBeInTheDocument();
     expect(await screen.findByText("Ответ про Виета.")).toBeVisible();
-    expect(screen.getByRole("heading", { name: "Вариант 1" })).toBeVisible();
   });
 });
 

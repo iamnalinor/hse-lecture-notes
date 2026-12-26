@@ -32,6 +32,18 @@ topics:
   m3-normal: Нормальные подгруппы и факторгруппы
   m3-center: Автоморфизмы и центр
 
+topic_groups:
+  - title: Матрицы и ранг
+    topics: [m1-matrices, m1-determinant, m1-inverse, m1-rank, m1-dependence, m1-rank-theorems]
+  - title: СЛАУ
+    topics: [m2-fsr, m2-general]
+  - title: Комплексные числа и многочлены
+    topics: [m2-complex, m2-poly]
+  - title: Векторы и плоскости
+    topics: [m2-vectors, m2-planes]
+  - title: Группы и отображения
+    topics: [m2-maps, m3-groups, m3-homs, m3-cyclic, m3-lagrange, m3-normal, m3-center]
+
 # Official lists: question order and numbering follow the lecturer's lists.
 lists:
   definition:

@@ -6,6 +6,7 @@ import { fragmentQuery, useLabelIndex } from "#web/api/queries.ts";
 import { refsWithProof } from "#web/domain/tickets.ts";
 import { FragmentView } from "#web/shared/reader/fragment-view.tsx";
 import { extractAnswerPart } from "#web/shared/reader/references/extract-preview.ts";
+import { TextSkeleton } from "#web/shared/ui/skeleton.tsx";
 
 type Props = {
   /** Own short answer (HTML), empty when the blocks say it all. */
@@ -38,7 +39,11 @@ export const TicketAnswer = ({ answer, course, prepId, refs, withProofs }: Props
   });
 
   if (documents.some((document) => document.isPending)) {
-    return <p className="mt-2 text-body text-muted">Загрузка…</p>;
+    return (
+      <div className="mt-2">
+        <TextSkeleton />
+      </div>
+    );
   }
   const extracted = documents.flatMap((document) => document.data ?? []);
   const found = refs
