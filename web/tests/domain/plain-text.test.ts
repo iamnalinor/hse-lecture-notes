@@ -5,7 +5,8 @@ import { plainParagraphs } from "#web/domain/plain-text.ts";
 it("keeps the words of a fragment and drops its markup and formulas", () => {
   const html = String.raw`<p>Пусть <span class="math inline">A &lt; B</span> &amp; <strong>ранг</strong>.</p>
 <ul><li>первый;</li><li></li></ul>
-<p><span class="math display">\det A</span></p>`;
+<p><span
+class="math display">\det A</span></p>`;
   const [first, ...rest] = plainParagraphs(html);
   expect(first?.replaceAll("\u{A0}", "")).toBe("Пусть  & ранг.");
   expect(rest[0]).toBe("первый;");

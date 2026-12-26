@@ -7,6 +7,7 @@ import type { ChatStep, LlmTool } from "../../types";
 
 import { isNonEmpty } from "../../text";
 import { textArg } from "./args";
+import { type Bank, type BankQuestion, type Drawn, drawProblems } from "./problem-bank";
 
 export const BANK_DATA_URL = "https://hse.nalinor.dev/data/";
 /** The banks that exist: course → prep ids. A new `*-bank.yaml` goes here too. */
@@ -20,29 +21,6 @@ const DEFAULT_COUNT = 3;
 /** Walkthroughs are long: a few fit into one tool output, a whole variant does not. */
 const MAX_IDS = 3;
 
-export type BankQuestion = {
-  id: string;
-  kind: string;
-  topic?: string;
-  text: string;
-  answer?: string;
-  /** Full walkthrough of a problem, next to the result in `answer`; of theory, the statement with its proof. */
-  solution?: string;
-  refs?: (string | { id: string; doc: string })[];
-};
-export type TicketPart = {
-  kind: string;
-  title: string;
-  count: number;
-};
-/** A ticket item is a part, or `one_of`: alternative lists of parts, of which one is taken. */
-export type TicketItem = TicketPart | { one_of: TicketPart[][] };
-export type Bank = {
-  about?: string;
-  ticket: TicketItem[];
-  questions: BankQuestion[];
-};
-
 const bankList = (): string =>
   Object.entries(BANKS)
     .map(([course, ids]) => ids.map((id) => `${course}/${id}`).join(", "))
@@ -51,7 +29,7 @@ const bankList = (): string =>
 export const SAMPLE_PROBLEMS_TOOL: LlmTool = {
   type: "function",
   name: "sample_problems",
-  description: `Случайные задачи из банка генератора вариантов к КР, коллоквиуму или экзамену (тот же банк, что в «Генераторе вариантов» на странице подготовки). Для «проверь меня», тренировки и пробного варианта. Возвращает условия (LaTeX), ответ или ключевой шаг (answer), ссылки на теорию и разборы (передай строку из refs в read_block как id). has_solution: у задачи есть полный разбор — запроси его отдельным вызовом с ids, когда он понадобится. mode=variant без kind — по задаче на каждый номер варианта. Банки: ${bankList()}.`,
+  description: `Случайные задачи из банка генератора вариантов к КР, коллоквиуму или экзамену (тот же банк, что в «Генераторе вариантов» на странице подготовки). Для «проверь меня», тренировки и пробного варианта. Возвращает условия (LaTeX), ответ или ключевой шаг (answer), ссылки на теорию и разборы (передай строку из refs в read_block как id). has_solution: у задачи есть полный разбор — запроси его отдельным вызовом с ids, когда он понадобится. mode=variant без kind — целый вариант; number — номер задачи в нем, «1а» и «1б» — пункты одной задачи. Банки: ${bankList()}.`,
   parameters: {
     type: "object",
     properties: {
@@ -122,14 +100,6 @@ export function bankHtmlToTex(html: string): string {
   );
 }
 
-/** Random order: sort by a random key per item (fine for a few hundred problems). */
-function shuffled<T>(items: readonly T[], random: () => number): T[] {
-  return items
-    .map((item) => ({ item, key: random() }))
-    .toSorted((a, b) => a.key - b.key)
-    .map(({ item }) => item);
-}
-
 export type SampleArgs = {
   course: string;
   prepId: string;
@@ -169,39 +139,15 @@ export function parseSampleArgs(args: Record<string, unknown>): SampleArgs | { e
 
 /** Picks problems; pure, so tests pass their own `random`. */
 export type BankSample =
+  | { error: string; kinds: { kind: string; title: string }[]; problems?: never }
   | {
-      about: string | undefined;
       left_after_filters: number;
       /** Requested ids without a problem here: over `MAX_IDS` per call, or not in the bank. */
       ids_left_out?: { id: string; reason: "limit" | "unknown" }[];
       problems: Record<string, unknown>[];
       page: string;
       note: string;
-    }
-  | { error: string; kinds: { kind: string; title: string }[]; problems?: never };
-
-/** A random set: `count` problems, or the ticket's own number of each kind. */
-function drawProblems(
-  bank: Bank,
-  pool: readonly BankQuestion[],
-  { count, isVariant, random }: { count: number; isVariant: boolean; random: () => number },
-): BankQuestion[] {
-  return isVariant
-    ? bank.ticket
-        .flatMap((t) =>
-          "one_of" in t
-            ? (t.one_of[Math.min(Math.floor(random() * t.one_of.length), t.one_of.length - 1)] ??
-              [])
-            : [t],
-        )
-        .flatMap((t) =>
-          shuffled(
-            pool.filter((q) => q.kind === t.kind),
-            random,
-          ).slice(0, t.count),
-        )
-    : shuffled(pool, random).slice(0, count);
-}
+    };
 
 const sourceLink = (course: string, ref: NonNullable<BankQuestion["refs"]>[number]): string => {
   if (typeof ref === "string") {
@@ -235,10 +181,11 @@ export function sampleFromBank(
     return { error: `No problems with ids: ${a.ids.join(", ")}`, kinds };
   }
   const isVariant = a.mode === "variant" && a.kind === undefined;
-  const picked = isById ? pool : drawProblems(bank, pool, { count: a.count, isVariant, random });
+  const picked: Drawn[] = isById
+    ? pool.map((question) => ({ question }))
+    : drawProblems(bank, pool, { count: a.count, isVariant, random });
   const titles = new Map(allParts.map((t) => [t.kind, t.title]));
   return {
-    about: bank.about,
     left_after_filters: pool.length - picked.length,
     ...(left.length > 0 && {
       ids_left_out: left.map((id) => ({
@@ -246,8 +193,9 @@ export function sampleFromBank(
         reason: known.includes(id) ? ("limit" as const) : ("unknown" as const),
       })),
     }),
-    problems: picked.map((q) => ({
+    problems: picked.map(({ number, question: q }) => ({
       id: q.id,
+      ...(number !== undefined && { number }),
       kind: q.kind,
       kind_title: titles.get(q.kind),
       topic: q.topic,

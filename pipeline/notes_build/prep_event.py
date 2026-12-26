@@ -58,12 +58,16 @@ def load(src: Path, course: str, ref: object) -> Event:
         page = pud.load(path)
     except pud.PudError as e:
         raise EventError(f"event: {e}") from e
-    times = {
-        name: when
-        for stage in page.get("grading", [])
-        if pud_text.semester_number(stage) == ref["semester"]
-        for name, when in pud.work_times(stage)
-    }
+    times: dict[str, dict] = {}
+    for stage in page.get("grading", []):
+        if pud_text.semester_number(stage) != ref["semester"]:
+            continue
+        for name, when in pud.work_times(stage):
+            if times.setdefault(name, when) != when and name == ref["work"]:
+                raise EventError(
+                    f"event: {pud.DIR.as_posix()}/{path.name} has several works {name!r} "
+                    f"in semester {ref['semester']} at different times"
+                )
     if ref["work"] not in times:
         known = ", ".join(times) or "none"
         raise EventError(

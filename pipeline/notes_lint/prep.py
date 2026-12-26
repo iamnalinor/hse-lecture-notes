@@ -1,5 +1,6 @@
 import datetime as dt
 import re
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -83,9 +84,31 @@ def _event_days(rep: Report, rel: str, meta: Meta, kind: str, src: Path, course:
     return days if event.first is None else {**days, "date": event.first, "active_until": event.last}
 
 
-DAY_IN_TEXT = re.compile(rf"(?:(\d{{1,2}})\s*[–-]\s*)?(\d{{1,2}})\s+({'|'.join(pud_text.MONTHS)})")
-# The days after the word, to the end of the clause, are of the retake: they are not in the syllabus.
-RETAKE = re.compile(r"пересдач[^.;\n]*", re.IGNORECASE)
+DAY_IN_TEXT = re.compile(
+    rf"(?:(?P<start>\d{{1,2}})\s*[–-]\s*)?(?P<end>\d{{1,2}})\s+(?P<name>{'|'.join(pud_text.MONTHS)})"
+    r"(?:\s+(?P<year>\d{4}))?|\b(?P<numeric>\d{1,2}\.\d{1,2}\.\d{4})\b"
+)
+RETAKE = re.compile(r"пересдач[^.,;\n\d]*$", re.IGNORECASE)
+
+
+def _days_of_event(text: str) -> Iterator[re.Match[str]]:
+    """The days named in the text except those right after «пересдача»: the syllabus does not have them."""
+    is_retake, end = False, 0
+    for m in DAY_IN_TEXT.finditer(text):
+        goes_on = is_retake and text[end : m.start()].strip() in ("и", "или")
+        is_retake, end = goes_on or RETAKE.search(text[: m.start()]) is not None, m.end()
+        if not is_retake:
+            yield m
+
+
+def _named_days(m: re.Match[str]) -> list[str]:
+    """ISO days, without the year where the text does not give it."""
+    if m["numeric"]:
+        day, month, year = map(int, m["numeric"].split("."))
+        return [f"{year}-{month:02}-{day:02}"]
+    prefix = f"{m['year']}-" if m["year"] else ""
+    month = pud_text.MONTHS.index(m["name"]) + 1
+    return [f"{prefix}{month:02}-{int(day):02}" for day in (m["start"], m["end"]) if day]
 
 
 def _check_days_in_text(rep: Report, rel: str, meta: Meta, blocks: list[Node]) -> None:
@@ -93,17 +116,17 @@ def _check_days_in_text(rep: Report, rel: str, meta: Meta, blocks: list[Node]) -
     first, last = meta.get("date"), meta.get("active_until")
     starts = [i for i, b in enumerate(blocks) if is_h1(b)][-1:]
     text = "\n".join(text_of_block(b) for b in blocks[starts[0] if starts else 0 :])
-    for m in DAY_IN_TEXT.finditer(RETAKE.sub("", text)):
-        month = pud_text.MONTHS.index(m[3]) + 1
-        days = [f"{month:02}-{int(day):02}" for day in (m[1], m[2]) if day]
-        if not all(_is_within(day, first, last) for day in days):
+    for m in _days_of_event(text):
+        if not all(_is_within(day, first, last) for day in _named_days(m)):
             rep.err(rel, f"the last section names «{m[0]}», the syllabus says {_days(first, last)}")
 
 
 def _is_within(day: str, first: object, last: object) -> bool:
-    """`day` is MM-DD: an event may run over the New Year."""
+    """`day` is YYYY-MM-DD, or MM-DD of any year: an event may run over the New Year."""
     if not isinstance(first, str) or not isinstance(last, str):
         return False
+    if ISO_DATE_RE.fullmatch(day):
+        return first <= day <= last
     return any(first <= f"{year}-{day}" <= last for year in (first[:4], last[:4]))
 
 

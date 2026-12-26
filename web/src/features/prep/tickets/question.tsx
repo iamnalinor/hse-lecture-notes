@@ -9,6 +9,7 @@ import { Reveal } from "#web/shared/reader/reveal.tsx";
 import { TexText } from "#web/shared/reader/tex-text.tsx";
 
 import { TicketAnswer } from "./answer.tsx";
+import { isSpoilerOpen, rememberSpoiler } from "./open-spoilers.ts";
 import { TicketSolution } from "./solution.tsx";
 
 type Props = {
@@ -83,7 +84,16 @@ const isProblem = (question: Question): boolean =>
 /** Theory has one answer; a problem has two spoilers: check yourself first, then see how it is done. */
 const Spoilers = ({ course, number, prepId, proofs, question }: SpoilersProps) => (
   <>
-    <Reveal accessibleName={`Ответ на вопрос ${number}`} closedLabel="Ответ" lazy openLabel="Ответ">
+    <Reveal
+      accessibleName={`Ответ на вопрос ${number}`}
+      closedLabel="Ответ"
+      defaultOpen={isSpoilerOpen(question, "answer")}
+      lazy
+      onToggle={(isOpen) => {
+        rememberSpoiler(question, "answer", isOpen);
+      }}
+      openLabel="Ответ"
+    >
       {isProblem(question) ? (
         <div className="mt-2">
           <FragmentView course={course} docId={prepId} html={question.answer} lecture={undefined} />
@@ -96,7 +106,11 @@ const Spoilers = ({ course, number, prepId, proofs, question }: SpoilersProps) =
       <Reveal
         accessibleName={`Разбор вопроса ${number}`}
         closedLabel="Разбор"
+        defaultOpen={isSpoilerOpen(question, "solution")}
         lazy
+        onToggle={(isOpen) => {
+          rememberSpoiler(question, "solution", isOpen);
+        }}
         openLabel="Разбор"
       >
         {/* The rule parts it from an answer opened above. */}

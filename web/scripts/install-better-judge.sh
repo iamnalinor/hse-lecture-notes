@@ -6,14 +6,18 @@ set -euo pipefail
 
 web="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 release="$(bun --print 'require(process.argv[1]).release' "$web/better-judge-provenance.json")"
+if [[ ! "$release" =~ ^[0-9a-f]{40}$ ]]; then
+  echo "better-judge-provenance.json: the release is not a commit hash: $release" >&2
+  exit 1
+fi
 cache="${BETTER_JUDGE_CACHE:-$HOME/.cache/better-judge}"
 mkdir -p "$cache"
 cache="$(cd "$cache" && pwd)" # the build changes directories: a relative path would move with it
-source="$cache/$release"
-archive="$source.tgz"
+archive="$cache/$release.tgz"
 
 if [[ ! -f "$archive" ]]; then
-  rm -rf "$source"
+  source="$(mktemp -d "$cache/build.XXXXXX")"
+  trap 'rm -rf "$source"' EXIT
   git init --quiet "$source"
   export GIT_LFS_SKIP_SMUDGE=1
   git -C "$source" fetch --quiet --depth=1 https://github.com/iamnalinor/better-judge.git "$release"
@@ -30,6 +34,8 @@ if [[ ! -f "$archive" ]]; then
   '
   bun pm pack --quiet --ignore-scripts --filename "$archive.tmp"
   mv "$archive.tmp" "$archive"
+  cd "$web"
+  rm -rf "$source"
 fi
 
 cd "$web"

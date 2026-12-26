@@ -220,16 +220,18 @@ export const search = (
 };
 
 export const hitPath = (hit: SearchHit): string => {
+  // A legal document or a prep page as a whole has no anchor.
+  const anchor = hit.anchor === "" ? undefined : hit.anchor;
   if (hit.course === LEGAL_SCOPE) {
-    return paths.legalDoc(hit.doc, hit.anchor === "" ? undefined : hit.anchor);
+    return paths.legalDoc(hit.doc, anchor);
   }
   if (hit.course === PUD_SCOPE) {
-    return paths.pud(hit.doc, hit.anchor);
+    return paths.pud(hit.doc, anchor);
   }
   if (isCourseDoc(hit.doc)) {
-    return paths[hit.doc](hit.course, hit.anchor);
+    return paths[hit.doc](hit.course, anchor);
   }
   return isPrepId(hit.doc)
-    ? paths.prep(hit.course, hit.doc, hit.anchor)
-    : paths.lecture(hit.course, hit.doc, hit.anchor);
+    ? paths.prep(hit.course, hit.doc, anchor)
+    : paths.lecture(hit.course, hit.doc, anchor);
 };

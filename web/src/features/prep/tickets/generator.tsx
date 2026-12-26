@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { TicketQuestion as Question, TicketBank } from "#web/domain/schemas.ts";
 
@@ -17,9 +17,11 @@ import { BUTTON_PRIMARY } from "#web/shared/ui/button.ts";
 import { GENERATOR_CARD, GeneratorSkeleton } from "#web/shared/ui/skeleton.tsx";
 import { useBrowserValue } from "#web/shared/ui/use-browser-value.ts";
 
+import { forgetSpoilers } from "./open-spoilers.ts";
 import { TicketQuestion } from "./question.tsx";
 import { TopicFilter } from "./topic-filter.tsx";
 import { useChosenTopics } from "./use-chosen-topics.ts";
+import { useReturnToQuestion } from "./use-return-to-question.ts";
 
 type Props = { readonly course: string; readonly prepId: string };
 
@@ -51,8 +53,10 @@ const Ticket = ({
   readonly shown: Shown;
 }) => {
   const numbers = questionNumbers(shown.parts);
+  const ref = useRef<HTMLDivElement>(null);
+  useReturnToQuestion(`${course}/${prepId}/ticket`, ref);
   return (
-    <div className="mt-6">
+    <div className="mt-6" ref={ref}>
       {shown.parts.map((part, index) => (
         <section className="mt-4 first:mt-0" key={`${String(shown.serial)}-${String(index)}`}>
           <h3 className="m-0 flex flex-wrap items-baseline gap-x-2.5 border-b border-rule pb-1.5 text-subhead font-semibold">
@@ -122,11 +126,13 @@ const useTicket = (bank: TicketBank, topics: ReadonlySet<string>) => {
   return {
     draw: (from: ReadonlySet<string>): void => {
       const parts = drawTicket(bank, { topics: from });
+      forgetSpoilers(shown.parts.flatMap((part) => part.questions));
       setShown({ announcement: announce(parts), parts, serial: shown.serial + 1 });
     },
     shown,
     /** Keeps `serial`: the other questions stay open as they are. */
     swap: (question: Question, number: string): void => {
+      forgetSpoilers([question]);
       setShown({
         ...shown,
         announcement: `Вопрос ${number} заменен`,

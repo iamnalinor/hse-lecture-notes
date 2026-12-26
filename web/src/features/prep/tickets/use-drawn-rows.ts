@@ -90,12 +90,13 @@ row waits as plain text until it is near the screen, and stays typeset after tha
 */
 export const useDrawnRows = () => {
   const [drawn, setDrawn] = useState<ReadonlySet<number>>(() => new Set());
-  const [isPrinted, setIsPrinted] = useState(false);
+  // A browser that cannot tell which rows are near the screen gets all of them.
+  const [isWhole, setIsWhole] = useState(() => typeof IntersectionObserver === "undefined");
   const queueRef = useRef<ReturnType<typeof typesetQueue> | undefined>(undefined);
 
   /** For a row that is still plain text. */
   const watch = useCallback((row: HTMLElement | null) => {
-    if (row === null || typeof IntersectionObserver === "undefined") {
+    if (row === null) {
       return;
     }
     const queue = (queueRef.current ??= typesetQueue((target) => {
@@ -111,7 +112,7 @@ export const useDrawnRows = () => {
     const print = (): void => {
       // eslint-disable-next-line @eslint-react/dom-no-flush-sync -- the browser takes the page for printing as soon as this handler returns
       flushSync(() => {
-        setIsPrinted(true);
+        setIsWhole(true);
       });
     };
     globalThis.addEventListener("beforeprint", print);
@@ -120,5 +121,5 @@ export const useDrawnRows = () => {
     };
   }, []);
 
-  return { drawn, isPrinted, watch };
+  return { drawn, isWhole, watch };
 };

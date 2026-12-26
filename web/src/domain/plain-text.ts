@@ -1,6 +1,6 @@
 const BLOCK_END = /<\/(?:li|p)>/u;
-const DISPLAY_MATH = /<span class="math display">[^<]*<\/span>/gu;
-const INLINE_MATH = /<span class="math inline">[^<]*<\/span>/gu;
+const DISPLAY_MATH = /<span\s+class="math display">[^<]*<\/span>/gu;
+const INLINE_MATH = /<span\s+class="math inline">[^<]*<\/span>/gu;
 const ENTITIES: Readonly<Record<string, string>> = {
   "&amp;": "&",
   "&gt;": ">",

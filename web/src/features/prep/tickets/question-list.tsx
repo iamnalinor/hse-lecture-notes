@@ -1,14 +1,15 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { memo, useEffect, useMemo, useRef } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { memo, useMemo, useRef } from "react";
 
 import type { TicketBank, TicketQuestion } from "#web/domain/schemas.ts";
 
-import { fragmentQuery, ticketBankQuery } from "#web/api/queries.ts";
+import { ticketBankQuery } from "#web/api/queries.ts";
 import { plainParagraphs } from "#web/domain/plain-text.ts";
 import { hasProofs, officialLists } from "#web/domain/tickets.ts";
 import { QuestionsSkeleton, TextSkeleton } from "#web/shared/ui/skeleton.tsx";
 
 import { FullAnswer, QUESTION_NUMBER, QUESTION_ROW, QuestionRow } from "./question.tsx";
+import { useAnswerBlocks } from "./use-answer-blocks.ts";
 import { useDrawnRows } from "./use-drawn-rows.ts";
 import { useReturnToQuestion } from "./use-return-to-question.ts";
 
@@ -37,6 +38,30 @@ const PlainText = ({ html }: { readonly html: string }) =>
       <span className="rounded-sm bg-wash box-decoration-clone text-transparent">{text}</span>
     </p>
   ));
+
+/**
+The answer of a waiting row, so that a page search finds its words. It also loads the lectures that answers are cut
+from: at hand before a row is typeset, and all of them before printing.
+*/
+const WaitingAnswer = ({
+  course,
+  prepId,
+  proofs,
+  question,
+}: Pick<RowProps, "course" | "prepId" | "proofs" | "question">) => {
+  const { blocks, isPending } = useAnswerBlocks({
+    course,
+    prepId,
+    refs: question.refs,
+    withProofs: proofs,
+  });
+  return (
+    <>
+      <PlainText html={question.answer} />
+      {isPending ? <TextSkeleton /> : <PlainText html={blocks.map(({ html }) => html).join("")} />}
+    </>
+  );
+};
 
 const pixels = (length: string): number => Number(length.replace("px", ""));
 
@@ -87,8 +112,11 @@ const Row = memo(({ course, isTypeset, number, prepId, proofs, question, row, wa
       <span className={QUESTION_NUMBER}>{number}.</span>
       <div className="prose-notes">
         <PlainText html={question.text} />
-        <PlainText html={question.solution === "" ? question.answer : question.solution} />
-        {question.solution === "" && question.refs.length > 0 && <TextSkeleton />}
+        {question.solution === "" ? (
+          <WaitingAnswer course={course} prepId={prepId} proofs={proofs} question={question} />
+        ) : (
+          <PlainText html={question.solution} />
+        )}
       </div>
     </li>
   ),
@@ -104,24 +132,10 @@ const rowsOf = (bank: TicketBank, kind: string) => {
   }));
 };
 
-/** The lectures that answers are cut from: at hand before a row is typeset, and all of them before printing. */
-const usePrefetchedAnswers = (bank: TicketBank, course: string, kind: string): void => {
-  const queryClient = useQueryClient();
-  useEffect(() => {
-    const refs = bank.questions
-      .filter((question) => question.kind === kind && question.solution === "")
-      .flatMap((question) => question.refs);
-    const docs = [...new Set(refs.map((ref) => ref.doc))];
-    // A failed one is reported by the answer that needs it.
-    void Promise.allSettled(docs.map((doc) => queryClient.query(fragmentQuery(course, doc))));
-  }, [bank, course, kind, queryClient]);
-};
-
 const LoadedList = ({ bank, course, kind, prepId }: Props & { readonly bank: TicketBank }) => {
   const lists = useMemo(() => rowsOf(bank, kind), [bank, kind]);
   const isProofs = hasProofs(bank, kind);
-  const { drawn, isPrinted, watch } = useDrawnRows();
-  usePrefetchedAnswers(bank, course, kind);
+  const { drawn, isWhole, watch } = useDrawnRows();
   const ref = useRef<HTMLDivElement>(null);
   useReturnToQuestion(`${course}/${prepId}/${kind}`, ref);
   return (
@@ -138,9 +152,7 @@ const LoadedList = ({ bank, course, kind, prepId }: Props & { readonly bank: Tic
             {questions.map((question, index) => (
               <Row
                 course={course}
-                isTypeset={
-                  isPrinted || firstRow + index < FIRST_ROWS || drawn.has(firstRow + index)
-                }
+                isTypeset={isWhole || firstRow + index < FIRST_ROWS || drawn.has(firstRow + index)}
                 key={question.id}
                 number={index + 1}
                 prepId={prepId}

@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -149,9 +149,13 @@ const FILES: Readonly<Record<string, string>> = {
   "algebra/kr1/fragment.html": "",
 };
 
+/** Files of one test. */
+const FILES_OVERRIDE = new Map<string, string>();
+
 beforeEach(() => {
   vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
-    const body = FILES[(input as string).replace(/^.*\/data\//u, "")];
+    const name = (input as string).replace(/^.*\/data\//u, "");
+    const body = FILES_OVERRIDE.get(name) ?? FILES[name];
     return Promise.resolve(
       body === undefined ? new Response("", { status: 404 }) : new Response(body),
     );
@@ -159,7 +163,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  FILES_OVERRIDE.clear();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   localStorage.clear();
 });
 
@@ -218,6 +224,32 @@ describe("TicketGenerator", () => {
     unmount();
     visit();
     expect(listTexts()).toStrictEqual(before);
+  });
+
+  it("keeps the opened answers for the way back and closes them in a new ticket", async () => {
+    const data = [[ticketBankQuery("algebra", "exam1").queryKey, EXAM_BANK]] as const;
+    const visit = () =>
+      renderWithApp(<TicketGenerator course="algebra" prepId="exam1" />, {
+        data,
+        route: "/algebra/exam1",
+      });
+    const first = visit();
+    await userEvent.click(screen.getByRole("button", { name: "Разбор вопроса 2" }));
+    first.unmount();
+    visit();
+    expect(screen.getByRole("button", { name: "Разбор вопроса 2" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Ответ на вопрос 2" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    await newTicket();
+    expect(screen.getByRole("button", { name: "Разбор вопроса 2" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
   });
 
   it("draws only from the chosen topics, and «Сбросить все» leaves nothing to draw", async () => {
@@ -402,7 +434,56 @@ const serve = (bank: object): void => {
   );
 };
 
+/** Rows wait for an observer that never reports them near the screen. */
+const keepRowsWaiting = (): void => {
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      disconnect = vi.fn<() => void>();
+      observe = vi.fn<() => void>();
+      unobserve = vi.fn<() => void>();
+    },
+  );
+};
+
 describe("QuestionList", () => {
+  it("has the words of the lecture blocks in a row that is not typeset yet", async () => {
+    keepRowsWaiting();
+    const [vieta] = EXAM_BANK.questions;
+    const questions = Array.from({ length: 4 }, (_, index) => ({
+      ...vieta,
+      answer: "",
+      id: `q${String(index)}`,
+    }));
+    FILES_OVERRIDE.set(
+      "algebra/exam1/bank.json",
+      JSON.stringify({ ...EXAM_BANK, questions, topic_sections: false }),
+    );
+    list();
+    const rows = await screen.findAllByRole("listitem");
+    expect(rows[3]).toHaveAttribute("aria-busy", "true");
+    await waitFor(() => {
+      expect(rows[3]).toHaveTextContent("Определитель равен сумме по строке.");
+    });
+  });
+
+  it("typesets every row where the browser cannot watch them", async () => {
+    vi.stubGlobal("IntersectionObserver", undefined);
+    const [vieta] = EXAM_BANK.questions;
+    const questions = Array.from({ length: 6 }, (_, index) => ({
+      ...vieta,
+      id: `q${String(index)}`,
+    }));
+    FILES_OVERRIDE.set(
+      "algebra/exam1/bank.json",
+      JSON.stringify({ ...EXAM_BANK, questions, topic_sections: false }),
+    );
+    list();
+    const rows = await screen.findAllByRole("listitem");
+    expect(rows.filter((row) => row.ariaBusy === "true")).toHaveLength(0);
+    expect(rows).toHaveLength(6);
+  });
+
   it("reads as questions with open answers, without the problems of the bank", async () => {
     list();
     expect(await screen.findByText("Ответ про моноид.")).toBeVisible();

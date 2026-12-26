@@ -4,8 +4,10 @@ from pathlib import Path
 
 import pytest
 
+from notes_build import prep_event
 from notes_build.common import PREP_IDS
 from notes_build.site_data import prep_entries
+from search_index.site import prep_search_entry
 from tests.support import HAS_TEX, ROOT, build, lint, make_colloq
 
 
@@ -122,6 +124,11 @@ def test_build_fails_on_an_unknown_event(demo: Path):
         ("8–20 ноября", False),
         ("10 декабря, пересдача 20 января", False),
         ("10 декабря", False),
+        ("20 ноября 2026", True),
+        ("20 ноября 2025", False),
+        ("20.11.2026", True),
+        ("21.11.2026", False),
+        ("20 ноября, пересдача 20 января и 3 февраля", True),
     ],
 )
 def test_lint_compares_days_in_the_text_with_the_syllabus(demo: Path, day: str, ok: bool):
@@ -135,6 +142,35 @@ def test_lint_compares_days_in_the_text_with_the_syllabus(demo: Path, day: str, 
             f"names «{day.split(',', maxsplit=1)[0]}», the syllabus says 2026-11-09 – 2026-11-20"
             in res.stdout
         )
+
+
+def test_lint_reads_the_day_of_the_event_after_the_retake(demo: Path):
+    page = make_colloq(demo)
+    text = page.read_text(encoding="utf-8")
+    days = "Пересдача 20 января, сам коллоквиум 10 декабря."
+    page.write_text(text.replace("Восемь вопросов", f"{days} Восемь вопросов"), encoding="utf-8")
+    assert "names «10 декабря»" in lint(demo).stdout
+
+
+def test_event_with_two_times_is_ambiguous(demo: Path, monkeypatch: pytest.MonkeyPatch):
+    times = [("КР-1", {"date": "2026-11-07"}), ("КР-1", {"date": "2026-11-14"}), ("КР-2", {"end_of": 2})]
+    monkeypatch.setattr(prep_event.pud, "work_times", lambda _stage: iter(times))
+    with pytest.raises(prep_event.EventError, match="several works 'КР-1'"):
+        prep_event.load(demo, "algebra", {"semester": 1, "work": "КР-1"})
+    assert prep_event.load(demo, "algebra", {"semester": 1, "work": "КР-2"}).first is None
+
+
+def test_a_page_is_found_by_its_event_and_course():
+    meta = {
+        "course": "calculus",
+        "week_id": "quiz_limits",
+        "lecture": 0,
+        "title": "Подготовка к квизу 5: подсчет пределов",
+        "quiz_topic": "подсчет пределов",
+    }
+    entry = prep_search_entry(meta, {"title": "Математический анализ", "aliases": ["матан"]})
+    assert (entry["doc"], entry["anchor"], entry["heading"]) == ("quiz_limits", "", meta["title"])
+    assert entry["text"] == "Математический анализ матан подсчет пределов"
 
 
 def test_preps_go_in_the_order_of_events():
@@ -246,7 +282,7 @@ def test_colloq_builds(demo: Path):
     assert colloq["highlight_from"] == "2026-11-16"
     assert colloq["cheatsheets"] == []
     search = json.loads((site / "search.json").read_text(encoding="utf-8"))
-    assert any(e["doc"] == "colloq1" for e in search)
+    assert next(e["heading"] for e in search if e["doc"] == "colloq1") == meta["title"]
     index = json.loads((site / "index.json").read_text(encoding="utf-8"))["algebra"]
     assert not any(":colloq1:" in k for k in index)
 

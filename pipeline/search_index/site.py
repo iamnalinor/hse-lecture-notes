@@ -153,6 +153,20 @@ def legal_search_entries(
     return entries
 
 
+def prep_search_entry(meta: dict, syllabus: dict | None) -> dict:
+    """The page itself: its sections do not have the name of the event or of the course in their text."""
+    course = [syllabus["title"], *syllabus.get("aliases", [])] if syllabus else []
+    return {
+        "course": meta["course"],
+        "doc": meta["week_id"],
+        "lecture": meta["lecture"],
+        "anchor": "",
+        "heading": meta["title"],
+        "text": " ".join([*course, meta.get("quiz_topic") or ""]).strip(),
+        "excerpt": "",
+    }
+
+
 def syllabus_search_entries(page: dict) -> list[dict]:
     """One entry per section of a syllabus page, found by the short names of the course as well."""
     return [

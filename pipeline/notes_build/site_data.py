@@ -3,7 +3,12 @@ import html
 import json
 from pathlib import Path
 
-from search_index.site import legal_search_entries, search_entries, syllabus_search_entries
+from search_index.site import (
+    legal_search_entries,
+    prep_search_entry,
+    search_entries,
+    syllabus_search_entries,
+)
 
 from . import curriculum, photos, pud, pud_text
 from .common import (
@@ -91,12 +96,15 @@ def search_index(
     site: Path, metas: list[dict], syllabi: list[dict], legal_catalog: dict | None = None
 ) -> list[dict]:
     entries = []
+    syllabus_of = {page["id"]: page for page in syllabi}
     for m in sorted(metas, key=lambda m: (m["course"], m["kind"], m["lecture"], m["week_id"])):
         # An extra note's page lives under `extra/<course>/`, which is also its course in a hit's path.
         extra = m["kind"] == EXTRA_SCOPE
         course = f"{EXTRA_SCOPE}/{m['course']}" if extra else m["course"]
         fragment = (site / course / m["week_id"] / "fragment.html").read_text(encoding="utf-8")
         found = search_entries(course, m["week_id"], m["lecture"], fragment)
+        if m["kind"] == "prep":
+            entries.append(prep_search_entry(m, syllabus_of.get(m["course"])))
         entries += [e | {"course_name": m["course_name"]} for e in found] if extra else found
     for page in syllabi:
         entries += syllabus_search_entries(page)
