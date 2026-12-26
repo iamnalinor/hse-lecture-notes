@@ -232,6 +232,16 @@ describe("grades page", () => {
     expect(screen.queryByRole("region", { name: "Алгебра" })).toBeNull();
   });
 
+  it("calls the mark unfinished while a work of the syllabus is missing among as many works in the sheet", async () => {
+    saveStudent({ group: "БПИ261", name: "Примеров Афанасий" });
+    const [algebra] = ANSWER.courses;
+    const parts = ["ИДЗ-1", "ИДЗ-3"].map((name) => ({ high: 9, low: 9, max: 10, name }));
+    respond(200, { ...ANSWER, courses: [{ ...algebra, elements: [{ name: "ИДЗ", parts }] }] });
+    renderGrades();
+    expect(await screen.findByRole("region", { name: "Алгебра" })).toBeVisible();
+    expect(rowsOf("Алгебра")).toContain("ИДЗпока 4,520\u{A0}%0,90");
+  });
+
   it("cuts an accumulated sum instead of rounding it up to a grade it is not", async () => {
     saveStudent({ group: "БПИ261", name: "Примеров Афанасий" });
     const [algebra] = ANSWER.courses;

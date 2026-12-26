@@ -43,8 +43,10 @@ const averageOf = (element: GradedElement, share: ElementShare | undefined): Gra
         high: share.points / share.weight,
         low: share.points / share.weight,
         open:
-          share.partWeights.size > element.parts.length ||
-          element.parts.some((part) => part.low === undefined),
+          element.parts.some((part) => part.low === undefined) ||
+          [...share.partWeights.keys()].some((name) =>
+            element.parts.every((part) => part.name !== name),
+          ),
       };
 
 const Mark = ({ element }: { readonly element: GradedElement }) => {
