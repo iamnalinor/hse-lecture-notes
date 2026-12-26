@@ -16,6 +16,7 @@ export const plainParagraphs = (html: string): readonly string[] =>
       block
         .replaceAll(DISPLAY_MATH, "\n\u{A0}\n\u{A0}\n")
         .replaceAll(INLINE_MATH, "\u{A0}".repeat(6))
+        .replaceAll(/<br\s*\/?>\n?/gu, "\n")
         .replaceAll(/<[^<>]+>/gu, "")
         .replaceAll(/&(?:amp|gt|lt|quot);/gu, (entity) => ENTITIES[entity] ?? entity)
         .replace(/^\n+/u, "")

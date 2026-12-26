@@ -112,6 +112,7 @@ describe("PDF links of the pages", () => {
     });
     const [, kr, exam] = coursePages(course, { catalog, contents: new Map(), dates });
     expect(kr?.pdf).toBe("pdf/calculus_kr1.pdf");
+    expect(exam).toBeDefined();
     expect(exam?.pdf).toBeUndefined();
   });
 });

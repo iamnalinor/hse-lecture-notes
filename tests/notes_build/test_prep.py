@@ -192,6 +192,7 @@ def test_preps_go_in_the_order_of_events():
     "old,new,expected",
     [
         ("{#sec:colloq1:generator}", "{#sec:colloq1:tickets}", "first section is the generator"),
+        ("# Генератор вариантов", "# Билеты", "first section is the generator"),
         (
             "# Генератор вариантов",
             "# Правила\n\nТекст.\n\n# Генератор вариантов",
@@ -433,9 +434,18 @@ def test_prep_ids_match_site():
 
 
 def test_exam_without_pdf_next_to_an_archived_test(demo: Path):
+    pud = demo / "pud" / "algebra.yaml"
+    idz = "- { name: ИДЗ, weight: 0.4, when: { deadline: 2026-12-25 } }"
+    exam = "- { name: Экзамен, weight: 0.2, when: { date: 2026-12-28 } }"
+    text = pud.read_text(encoding="utf-8")
+    assert idz in text
+    pud.write_text(text.replace(idz, f"{idz.replace('0.4', '0.2')}\n      {exam}"), encoding="utf-8")
     page = make_colloq(demo, "exam1")
     page.write_text(
-        page.read_text(encoding="utf-8").replace("# О коллоквиуме", "# Об экзамене"),
+        page.read_text(encoding="utf-8")
+        .replace("# О коллоквиуме", "# Об экзамене")
+        .replace("Подготовка к коллоквиуму 1", "Подготовка к экзамену 1")
+        .replace("work: Коллоквиум 1", "work: Экзамен"),
         encoding="utf-8",
     )
     res = lint(demo)
@@ -445,7 +455,7 @@ def test_exam_without_pdf_next_to_an_archived_test(demo: Path):
     site = demo / "build" / "site-data"
     meta = json.loads((site / "algebra" / "exam1" / "meta.json").read_text(encoding="utf-8"))
     assert "Подготовка к экзамену 1" in meta["header_line"]
-    assert "9.11–20.11.2026" in meta["header_line"]
+    assert "28 декабря 2026" in meta["header_line"]
     preps = json.loads((site / "courses.json").read_text(encoding="utf-8"))["preps"]["algebra"]
     flags = {prep["id"]: (prep.get("archived"), prep.get("pdf")) for prep in preps}
     assert flags == {"kr1": (True, None), "exam1": (None, False)}

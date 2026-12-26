@@ -54,6 +54,31 @@ function numbered(parts: readonly { isJoint: boolean; questions: BankQuestion[] 
   });
 }
 
+const pick = <T>(items: readonly T[], random: () => number): T | undefined =>
+  items[Math.min(Math.floor(random() * items.length), items.length - 1)];
+
+/**
+Unused questions of a kind, as the generator of the site picks them (`web/src/domain/tickets.ts`): from topics new
+to the ticket, else new to this kind, else any.
+*/
+function candidates(
+  pool: readonly BankQuestion[],
+  kind: string,
+  taken: readonly BankQuestion[],
+): BankQuestion[] {
+  const free = pool.filter((q) => q.kind === kind && !taken.includes(q));
+  const outside = (used: readonly BankQuestion[]): BankQuestion[] => {
+    const topics = new Set(used.map((q) => q.topic));
+    return free.filter((q) => !topics.has(q.topic));
+  };
+  const fresh = outside(taken);
+  if (fresh.length > 0) {
+    return fresh;
+  }
+  const freshInKind = outside(taken.filter((q) => q.kind === kind));
+  return freshInKind.length > 0 ? freshInKind : free;
+}
+
 /** A whole ticket: its own number of each kind; of alternatives, one that has questions in the pool. */
 function drawVariant(bank: Bank, pool: readonly BankQuestion[], random: () => number): Drawn[] {
   const ofKind = (kind: string): BankQuestion[] => pool.filter((q) => q.kind === kind);
@@ -62,13 +87,28 @@ function drawVariant(bank: Bank, pool: readonly BankQuestion[], random: () => nu
       return [item];
     }
     const live = item.one_of.filter((option) => option.some((t) => ofKind(t.kind).length > 0));
-    return live[Math.min(Math.floor(random() * live.length), live.length - 1)] ?? [];
+    return pick(live, random) ?? [];
   });
+  const taken: BankQuestion[] = [];
   return numbered(
-    parts.map((t) => ({
-      isJoint: t.joint === true,
-      questions: shuffled(ofKind(t.kind), random).slice(0, t.count),
-    })),
+    parts.map((t) => {
+      const questions: BankQuestion[] = [];
+      while (questions.length < t.count) {
+        const free = candidates(pool, t.kind, taken);
+        // The topic first, so that a topic with many questions does not crowd out the others.
+        const topic = pick([...new Set(free.map((q) => q.topic))], random);
+        const next = pick(
+          free.filter((q) => q.topic === topic),
+          random,
+        );
+        if (next === undefined) {
+          break;
+        }
+        questions.push(next);
+        taken.push(next);
+      }
+      return { isJoint: t.joint === true, questions };
+    }),
   );
 }
 

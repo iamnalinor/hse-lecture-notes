@@ -15,3 +15,9 @@ class="math display">\det A</span></p>`;
   expect(rest).toHaveLength(2);
   expect(rest[1]).toContain("\u{A0}");
 });
+
+it("keeps the words on both sides of a line break apart", () => {
+  expect(plainParagraphs("<p>первая<br />\nвторая<br>третья</p>")).toEqual([
+    "первая\nвторая\nтретья",
+  ]);
+});

@@ -269,8 +269,8 @@ def _check_outline(rep: Report, rel: str, meta: Meta, blocks: list[Node], exam: 
             rep.err(rel, "no section `# Задачи`")
         return
     generator = f"sec:{exam}:{ticket_bank.GENERATOR_SECTION}"
-    if [ident for _, ident in h1][:1] != [generator]:
-        rep.err(rel, f"the first section is the generator {{#{generator}}}")
+    if h1[:1] != [("Генератор вариантов", generator)]:
+        rep.err(rel, f"the first section is the generator `# Генератор вариантов {{#{generator}}}`")
     if titles[-1:] != [about]:
         rep.err(rel, f"the last section is `# {about}`")
     if meta.get("pdf") is not False:
