@@ -18,19 +18,17 @@ import { StudentForm } from "./student-form.tsx";
 const BOT = "grades_hse_bot";
 
 const BotLink = () => (
-  <p className="mt-3 flex items-center gap-2 text-subhead text-ink">
-    <TelegramIcon className="size-4 shrink-0" />
-    <span>
-      Следи за новыми оценками в{" "}
-      <a
-        className="font-semibold text-inherit no-underline hover:underline"
-        href={`https://t.me/${BOT}`}
-        rel="noreferrer"
-        target="_blank"
-      >
-        @{BOT}
-      </a>
-    </span>
+  <p className="text-subhead text-ink">
+    Следи за новыми оценками в{" "}
+    <a
+      className="font-semibold whitespace-nowrap text-inherit no-underline hover:underline"
+      href={`https://t.me/${BOT}`}
+      rel="noreferrer"
+      target="_blank"
+    >
+      @{BOT}
+      <TelegramIcon className="ml-1.5 inline-block size-4 align-[-0.15em]" />
+    </a>
   </p>
 );
 
@@ -97,33 +95,24 @@ const Waiting = ({ error, isFetching, isPaused, refetch }: Answer) => {
   );
 };
 
-const Greeting = ({
-  onSignOut,
-  student,
-}: {
-  readonly onSignOut: () => void;
-  readonly student: Student;
-}) => (
-  <p className="flex items-center gap-1 text-body font-semibold text-ink sm:-mr-2 sm:pt-3">
-    {studentLabel(student)}
-    <button
-      aria-label="Выйти"
-      className="hit-44 relative flex size-9 cursor-pointer items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-wash hover:text-ink"
-      onClick={onSignOut}
-      title="Выйти"
-      type="button"
-    >
-      <SignOutIcon size={19} />
-    </button>
-  </p>
+const SignOutButton = ({ onSignOut }: { readonly onSignOut: () => void }) => (
+  <button
+    aria-label="Выйти"
+    className="hit-44 relative flex size-9 cursor-pointer items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-wash hover:text-ink"
+    onClick={onSignOut}
+    title="Выйти"
+    type="button"
+  >
+    <SignOutIcon size={19} />
+  </button>
 );
 
 const Page = ({
   children,
   greeting,
 }: {
-  readonly children?: ReactNode;
-  readonly greeting?: ReactNode;
+  readonly children: ReactNode;
+  readonly greeting: ReactNode;
 }) => (
   <div className="mx-auto max-w-5xl px-4 py-6 sm:px-8 sm:pb-10 lg:pt-12">
     <header className="mb-10 flex flex-wrap items-start justify-between gap-x-8 gap-y-5">
@@ -131,11 +120,33 @@ const Page = ({
         <h1 className="text-large leading-[1.12] font-bold tracking-tight sm:text-display">
           {GRADES_TITLE}
         </h1>
-        <BotLink />
+        <div className="mt-3">
+          <BotLink />
+        </div>
       </div>
       {greeting}
     </header>
     <div className="min-h-96">{children}</div>
+  </div>
+);
+
+/** One narrow column in the middle of the screen, like the sign-in of the contests. */
+const Entry = ({
+  action,
+  children,
+}: {
+  readonly action?: ReactNode;
+  readonly children: ReactNode;
+}) => (
+  <div className="flex min-h-[calc(100dvh-var(--top-bar-height))] items-center px-4 pt-8 pb-24 sm:px-6 sm:pb-32">
+    <div className="mx-auto w-full max-w-95">
+      <div className="mb-3 flex items-center justify-between gap-4">
+        <h1 className="text-headline font-bold tracking-[-0.01em] text-ink">{GRADES_TITLE}</h1>
+        {action}
+      </div>
+      <BotLink />
+      <div className="mt-8">{children}</div>
+    </div>
   </div>
 );
 
@@ -172,16 +183,22 @@ type StudentGradesProps = { readonly onSignOut: () => void; readonly student: St
 const StudentGrades = ({ onSignOut, student }: StudentGradesProps) => {
   const answer = useQuery(gradesQuery(student, captchaHooks));
   const { data, error, isFetching, refetch } = answer;
-  const greeting = <Greeting onSignOut={onSignOut} student={student} />;
   if (error instanceof GradesError && error.isAboutStudent) {
     return (
-      <Page greeting={greeting}>
+      <Entry action={<SignOutButton onSignOut={onSignOut} />}>
         <SignIn error={error.message} student={student} />
-      </Page>
+      </Entry>
     );
   }
   return (
-    <Page greeting={greeting}>
+    <Page
+      greeting={
+        <p className="flex items-center gap-1 text-body font-semibold text-ink sm:-mr-2 sm:pt-3">
+          {studentLabel(student)}
+          <SignOutButton onSignOut={onSignOut} />
+        </p>
+      }
+    >
       {data !== undefined && error !== null && !isFetching && (
         <Failure
           error={error}
@@ -200,16 +217,16 @@ const Content = () => {
   const [signedOut, setSignedOut] = useState<Student>();
   if (!isChatConfigured()) {
     return (
-      <Page>
+      <Entry>
         <p className="text-body text-muted">В этой сборке сайта не задан адрес API.</p>
-      </Page>
+      </Entry>
     );
   }
   if (student === undefined) {
     return (
-      <Page>
+      <Entry>
         <SignIn isFocused={signedOut !== undefined} student={signedOut} />
-      </Page>
+      </Entry>
     );
   }
   return (
@@ -226,8 +243,9 @@ const Content = () => {
 };
 
 export const Component = () => {
-  // The published page does not know whether this browser remembers a student.
+  // The published page does not know whether this browser remembers a student: the heading would jump
+  // between the sign-in in the middle and the marks at the top, so nothing is drawn until it is known.
   const isReady = useBrowserValue(() => true, false);
   useDocumentTitle(GRADES_TITLE);
-  return isReady ? <Content /> : <Page />;
+  return isReady ? <Content /> : <h1 className="sr-only">{GRADES_TITLE}</h1>;
 };

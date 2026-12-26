@@ -112,7 +112,9 @@ const useFocusOnSwitch = (askedId: string | undefined) => {
       return;
     }
     if (askedId === undefined) {
-      ref.current?.querySelector<HTMLElement>(`[data-course="${CSS.escape(previous ?? "")}"]`)?.focus();
+      ref.current
+        ?.querySelector<HTMLElement>(`[data-course="${CSS.escape(previous ?? "")}"]`)
+        ?.focus();
     } else {
       back.focus();
     }

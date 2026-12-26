@@ -6,11 +6,11 @@ import { ChevronIcon } from "#web/shared/ui/icons.tsx";
 import { Spinner } from "#web/shared/ui/spinner.tsx";
 
 const CONTROL =
-  "h-12 w-full rounded-lg border border-rule bg-card px-3.5 text-body transition-colors duration-150 hover:border-muted/60 disabled:opacity-60";
+  "h-11.5 w-full rounded-md border border-rule bg-card px-3.5 text-body transition-colors duration-150 hover:border-muted/60 disabled:opacity-60";
 
 const Field = ({ children, label }: { readonly children: ReactNode; readonly label: string }) => (
   <label className="block">
-    <span className="mb-1.5 block text-subhead text-muted">{label}</span>
+    <span className="mb-1.5 block text-footnote font-semibold text-muted">{label}</span>
     {children}
   </label>
 );
@@ -36,7 +36,7 @@ const GroupSelect = ({
       value={group}
     >
       <option disabled value="">
-        БПИ26…
+        Выбери группу
       </option>
       {(group === "" || GROUPS.includes(group) ? GROUPS : [...GROUPS, group]).map((item) => (
         <option className="text-ink" key={item} value={item}>
@@ -61,7 +61,7 @@ const useIsOnline = (): boolean =>
 const SubmitButton = ({ isPending }: { readonly isPending: boolean }) => (
   <button
     aria-disabled={isPending}
-    className={`relative flex h-12 w-full cursor-pointer items-center justify-center gap-2.5 rounded-lg text-body font-semibold transition-[background-color,transform] duration-250 ease-out motion-reduce:transition-none ${isPending ? "cursor-progress bg-def text-paper" : "bg-ink text-paper hover:bg-ink/85 active:scale-[0.99]"}`}
+    className={`relative flex h-11.5 w-full cursor-pointer items-center justify-center gap-2.5 rounded-md text-subhead font-semibold transition-[background-color,transform] duration-250 ease-out motion-reduce:transition-none ${isPending ? "cursor-progress bg-def text-paper" : "bg-ink text-paper hover:bg-ink/85 active:scale-[0.99]"}`}
     type="submit"
   >
     {isPending && <Spinner />}
@@ -127,7 +127,7 @@ export const StudentForm = ({ error, isFocused, onSubmit, student }: Props) => {
     <form
       aria-busy={isPending}
       aria-describedby={message === undefined ? undefined : errorId}
-      className="max-w-sm space-y-4"
+      className="space-y-5"
       onSubmit={(event) => {
         event.preventDefault();
         void submit({ group, name: tidyName(name) });
@@ -153,7 +153,7 @@ export const StudentForm = ({ error, isFocused, onSubmit, student }: Props) => {
       <Field label="Группа">
         <GroupSelect group={group} isDisabled={isPending} onPick={setGroup} />
       </Field>
-      <div className="pt-2">
+      <div className="pt-1">
         <SubmitButton isPending={isPending} />
       </div>
       {message !== undefined && (
