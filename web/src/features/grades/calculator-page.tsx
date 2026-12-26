@@ -14,7 +14,6 @@ import {
   markFields,
   type Marks,
   pointsOf,
-  withMark,
 } from "#web/domain/pud-calculator.ts";
 import {
   formatFieldMark,
@@ -149,7 +148,7 @@ const Result = ({ grade }: { readonly grade: CalculatedGrade | undefined }) => (
 
 /** Everything that belongs to one course: remounted with it, so no mark or typed text leaks into another. */
 const Calculator = ({ page }: { readonly page: PudPage }) => {
-  const [marksByStage, setMarksByStage] = useKeptMarks(page.id);
+  const [marksByStage, setMark] = useKeptMarks(page.id);
   const picked = usePickedStage(page);
   const isReady = useBrowserValue(() => true, false);
   const { isExamTaken, stage } = picked;
@@ -159,7 +158,7 @@ const Calculator = ({ page }: { readonly page: PudPage }) => {
   const key = stageKey(stage);
   const marks = marksByStage[key] ?? {};
   const onSet = (field: string, mark: number | undefined) => {
-    setMarksByStage({ ...marksByStage, [key]: withMark(marks, field, mark) });
+    setMark(key, field, mark);
   };
   return (
     <>

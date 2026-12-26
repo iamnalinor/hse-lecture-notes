@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { accumulate } from "#web/domain/grades.ts";
+import { accumulate, partShare } from "#web/domain/grades.ts";
 import { calculateGrade, markFields, typeMark } from "#web/domain/pud-calculator.ts";
 import { formatTotal, gradeRows } from "#web/domain/pud-grading.ts";
 import { PudPageSchema } from "#web/domain/pud.ts";
@@ -70,6 +70,32 @@ describe("grade calculator", () => {
     const marks = { Бонус: 0, "КР/КР-1": 6, "КР/КР-2": 9 };
     expect(gradeOf({ elements }, marks)?.value).toBe(7.5);
     expect(gradeOf({ elements }, { Бонус: 10, "КР/КР-1": 10, "КР/КР-2": 10 })?.value).toBe(10);
+  });
+
+  it("weighs a work by the syllabus while the sheet has fewer of them", () => {
+    const parts = [{ name: "ИДЗ-1" }, { name: "ИДЗ-2" }];
+    const stage = stageOf({
+      elements: [
+        { name: "ИДЗ", parts, weight: 0.12 },
+        { name: "Quiz", weight: 0.88 },
+      ],
+    });
+    const { byElement } = accumulate(stage, {
+      isExamTaken: false,
+      marks: { "ИДЗ/ИДЗ-1": 10 },
+      modules: [1, 2],
+    });
+    const shareOf = (name: string, works: string[]) => {
+      const share = byElement.get(name);
+      const marked = works.map((work) => ({ high: 10, low: 10, name: work }));
+      const [first] = marked;
+      return share === undefined || first === undefined
+        ? undefined
+        : partShare({ guessed: false, name, open: false, parts: marked }, first, share);
+    };
+    expect(shareOf("ИДЗ", ["ИДЗ-1"])).toEqual({ points: 0.6, weight: 0.06 });
+    // The syllabus does not list the quizzes: they are counted in the sheet.
+    expect(shareOf("Quiz", ["Quiz 1", "Quiz 2"])).toEqual({ points: 4.4, weight: 0.44 });
   });
 
   it("does not accumulate more than the top grade", () => {

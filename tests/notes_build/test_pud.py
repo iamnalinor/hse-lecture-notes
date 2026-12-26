@@ -62,6 +62,9 @@ def test_a_name_off_the_standard_list_is_marked():
     errors = errors_of(MINIMAL.replace("name: КР-1", "name: КР-1, custom: true"))
     assert any("drop custom" in e for e in errors), errors
     assert errors_of(MINIMAL.replace("name: КР-1", "name: Семинары (модуль 1)")) == []
+    # Only an abbreviation takes its number with a hyphen.
+    assert errors_of(MINIMAL.replace("name: КР-1", "name: Quiz 1")) == []
+    assert any("not a standard name" in e for e in errors_of(MINIMAL.replace("name: КР-1", "name: Quiz-1")))
 
 
 def test_a_failed_work_may_be_the_grade_only_with_a_threshold():

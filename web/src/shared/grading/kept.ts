@@ -1,8 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { z } from "zod";
 
-import type { Marks } from "#web/domain/pud-calculator.ts";
-
+import { type Marks, withMark } from "#web/domain/pud-calculator.ts";
 import { createListeners } from "#web/shared/listeners.ts";
 import { forgetScreen, readScreen, writeScreen } from "#web/shared/offline/site-reload.ts";
 
@@ -66,10 +65,11 @@ const save = (): void => {
 
 const courseOf = (id: string): Course => state.courses[id] ?? NO_COURSE;
 
-const change = (id: string, part: Partial<Course>): void => {
-  // A tab kept by the browser for «Назад» hears nothing of the marks set elsewhere: the other courses are read anew.
-  const others = isOwnerKnown() ? load(state.owner) : {};
-  state.courses = { ...state.courses, ...others, [id]: { ...courseOf(id), ...part } };
+const change = (id: string, update: (kept: Course) => Partial<Course>): void => {
+  // A tab kept by the browser for «Назад» hears nothing of the marks set elsewhere: the change is made to what is stored now.
+  const courses = { ...state.courses, ...(isOwnerKnown() && load(state.owner)) };
+  const kept = courses[id] ?? NO_COURSE;
+  state.courses = { ...courses, [id]: { ...kept, ...update(kept) } };
   save();
   emit();
 };
@@ -100,30 +100,53 @@ const forgetSemesters = (): void => {
   forgetScreen(SEMESTER);
 };
 
-type Pick = Readonly<{ semester?: string | undefined; withExam: readonly string[] }>;
+const takeExam = (withExam: readonly string[], stage: string, isTaken: boolean): string[] => {
+  const others = withExam.filter((other) => other !== stage);
+  return isTaken ? [...others, stage] : others;
+};
 
-export const useKeptPick = (id: string): readonly [Pick, (next: Pick) => void] => {
+type KeptPick = Readonly<{
+  pickSemester: (semester: string | undefined) => void;
+  semester: string | undefined;
+  setIsExamTaken: (stage: string, isTaken: boolean) => void;
+  withExam: readonly string[];
+}>;
+
+export const useKeptPick = (id: string): KeptPick => {
   const { withExam } = useCourse(id);
   const semester = useSyncExternalStore(
     subscribe,
     () => readSemester(id),
     () => undefined,
   );
-  return [
-    { semester, withExam },
-    (next) => {
-      pickSemester(id, next.semester);
-      change(id, { withExam: [...next.withExam] });
+  return {
+    pickSemester: (next) => {
+      pickSemester(id, next);
+      emit();
     },
-  ];
+    semester,
+    setIsExamTaken: (stage, isTaken) => {
+      change(id, (kept) => ({ withExam: takeExam(kept.withExam, stage, isTaken) }));
+    },
+    withExam,
+  };
 };
 
 type MarksByStage = Readonly<Record<string, Marks>>;
 
-export const useKeptMarks = (id: string): readonly [MarksByStage, (next: MarksByStage) => void] => [
+type SetMark = (stage: string, key: string, mark: number | undefined) => void;
+
+const withStage = (kept: Course, stage: string, marks: Marks): Course["marks"] => ({
+  ...kept.marks,
+  [stage]: MarksSchema.parse(marks),
+});
+
+export const useKeptMarks = (id: string): readonly [MarksByStage, SetMark] => [
   useCourse(id).marks,
-  (next) => {
-    change(id, { marks: CourseSchema.shape.marks.parse(next) });
+  (stage, key, mark) => {
+    change(id, (kept) => ({
+      marks: withStage(kept, stage, withMark(kept.marks[stage] ?? {}, key, mark)),
+    }));
   },
 ];
 
@@ -136,13 +159,11 @@ export const fillCalculator = (
     stage,
   }: { readonly isExamTaken: boolean; readonly marks: Marks; readonly stage: string },
 ): void => {
-  const kept = courseOf(id);
-  const others = kept.withExam.filter((other) => other !== stage);
   pickSemester(id, stage);
-  change(id, {
-    marks: CourseSchema.shape.marks.parse({ ...kept.marks, [stage]: marks }),
-    withExam: isExamTaken ? [...others, stage] : others,
-  });
+  change(id, (kept) => ({
+    marks: withStage(kept, stage, marks),
+    withExam: takeExam(kept.withExam, stage, isExamTaken),
+  }));
 };
 
 /** Another student must not see the marks of the previous one. */

@@ -18,7 +18,7 @@ const visit = async () => {
 type Site = Awaited<ReturnType<typeof visit>>;
 
 const marksOn = (site: Site) => renderHook(() => site.useKeptMarks("algebra")).result.current[0];
-const pickOn = (site: Site) => renderHook(() => site.useKeptPick("algebra")).result.current[0];
+const pickOn = (site: Site) => renderHook(() => site.useKeptPick("algebra")).result.current;
 
 const changeStudentElsewhere = () => {
   localStorage.setItem(STUDENT, JSON.stringify({ ...PRIMEROV, name: "Другой Олег", since: "1" }));
@@ -39,7 +39,7 @@ describe("marks of the calculators", () => {
   it("are there on the next visit, and the semester is the current one again", async () => {
     const site = await visit();
     expect(marksOn(site)).toEqual({ "1-2": { "КР-1": 7.25 } });
-    expect(pickOn(site)).toEqual({ semester: undefined, withExam: ["1-2"] });
+    expect(pickOn(site)).toMatchObject({ semester: undefined, withExam: ["1-2"] });
   });
 
   it("are replaced by the marks of the sheets, other courses and semesters stay", async () => {
@@ -83,6 +83,21 @@ describe("marks of the calculators", () => {
     expect(marksOn(await visit())).toEqual({ "1-2": { "КР-1": 9 } });
   });
 
+  it("do not overwrite another semester or mark of the same course changed in such a tab", async () => {
+    const stale = await visit();
+    const other = await visit();
+    other.fillCalculator("algebra", { ...FILLED, stage: "3-4" });
+    const elsewhere = renderHook(() => other.useKeptMarks("algebra"));
+    const here = renderHook(() => stale.useKeptMarks("algebra"));
+    act(() => {
+      elsewhere.result.current[1]("1-2", "ИДЗ", 5);
+      here.result.current[1]("1-2", "КР-1", 9);
+    });
+    const next = await visit();
+    expect(marksOn(next)).toEqual({ "1-2": { ИДЗ: 5, "КР-1": 9 }, "3-4": { "КР-1": 7.25 } });
+    expect(pickOn(next).withExam).toEqual(["1-2", "3-4"]);
+  });
+
   it("follow a change made in another tab", async () => {
     const site = await visit();
     const { result } = renderHook(() => site.useKeptMarks("algebra"));
@@ -99,14 +114,14 @@ describe("marks of the calculators", () => {
     // Picked before the site reloaded itself: this page has not read it yet.
     sessionStorage.setItem("hse_screen:pud_semester:calculus", JSON.stringify("1-2"));
     const { result } = renderHook(() => site.useKeptPick("algebra"));
-    expect(result.current[0].semester).toBe("1-2");
+    expect(result.current.semester).toBe("1-2");
     changeStudentElsewhere();
     act(() => {
       globalThis.dispatchEvent(new StorageEvent("storage", { key: STUDENT }));
     });
-    expect(result.current[0]).toEqual({ semester: undefined, withExam: [] });
+    expect(result.current).toMatchObject({ semester: undefined, withExam: [] });
     const other = renderHook(() => site.useKeptPick("calculus"));
-    expect(other.result.current[0].semester).toBeUndefined();
+    expect(other.result.current.semester).toBeUndefined();
   });
 
   it("typed before the student introduced themselves stay", async () => {

@@ -17,22 +17,21 @@ type PickedStage = {
 
 /** The semester the reader looks at, the current one at first, and whether they go to its optional exam: each has its own. */
 export const usePickedStage = (page: PudPage): PickedStage => {
-  const [picked, setPicked] = useKeptPick(page.id);
+  const kept = useKeptPick(page.id);
   const now = useModuleNow();
-  const pickedAt = page.grading.findIndex((item) => stageKey(item) === picked.semester);
+  const pickedAt = page.grading.findIndex((item) => stageKey(item) === kept.semester);
   const at = pickedAt === -1 ? currentStage(page.grading, now?.span.module) : pickedAt;
   const stage = page.grading[at];
   const key = stage === undefined ? "" : stageKey(stage);
   return {
     at,
-    isExamTaken: picked.withExam.includes(key),
+    isExamTaken: kept.withExam.includes(key),
     pick: (next) => {
       const item = page.grading[next];
-      setPicked({ ...picked, semester: item === undefined ? undefined : stageKey(item) });
+      kept.pickSemester(item === undefined ? undefined : stageKey(item));
     },
     setIsExamTaken: (isTaken) => {
-      const others = picked.withExam.filter((other) => other !== key);
-      setPicked({ ...picked, withExam: isTaken ? [...others, key] : others });
+      kept.setIsExamTaken(key, isTaken);
     },
     stage,
   };

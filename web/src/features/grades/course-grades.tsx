@@ -2,6 +2,7 @@ import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
 
 import {
+  type ElementShare,
   exactMark,
   type GradedCourse,
   type GradedElement,
@@ -34,14 +35,16 @@ const PartMark = ({ part }: { readonly part: GradedElement["parts"][number] }) =
 };
 
 /** The sheet may have marks of the works alone: their average is the mark so far, the missing ones count as zeros. */
-const averageOf = (element: GradedElement, share: Share | undefined): GradedElement =>
+const averageOf = (element: GradedElement, share: ElementShare | undefined): GradedElement =>
   element.low !== undefined || share?.points === undefined
     ? element
     : {
         ...element,
         high: share.points / share.weight,
         low: share.points / share.weight,
-        open: element.parts.some((part) => part.low === undefined),
+        open:
+          share.partWeights.size > element.parts.length ||
+          element.parts.some((part) => part.low === undefined),
       };
 
 const Mark = ({ element }: { readonly element: GradedElement }) => {
@@ -128,7 +131,7 @@ const FoldButton = ({ isOpen, name, onToggle }: NameProps) => (
 type ElementProps = {
   readonly element: GradedElement;
   /** `none`: the course has no weights to show. */
-  readonly share: "none" | Share | undefined;
+  readonly share: "none" | ElementShare | undefined;
 };
 
 /** One line; its works, with a weight and points of their own, unfold under it. */

@@ -89,18 +89,23 @@ export const markText = ({
 /** What a work adds to the grade; no points while it has no mark. */
 export type Share = { readonly points: number | undefined; readonly weight: number };
 
+export type ElementShare = Share & {
+  /** The works the syllabus lists inside the element, those not in the sheet yet too. */
+  readonly partWeights: ReadonlyMap<string, number>;
+};
+
 export type AccumulatedGrade = {
-  readonly byElement: ReadonlyMap<string, Share>;
+  readonly byElement: ReadonlyMap<string, ElementShare>;
   readonly sum: number;
 };
 
-/** The works inside an element weigh the same: in every sheet the element is their average. */
+/** A work the syllabus does not list weighs the same as the others: in every sheet the element is their average. */
 export const partShare = (
   { parts }: GradedElement,
-  { low, max = 10 }: GradedElement["parts"][number],
-  whole: Share,
+  { low, max = 10, name }: GradedElement["parts"][number],
+  whole: ElementShare,
 ): Share => {
-  const weight = whole.weight / parts.length;
+  const weight = whole.partWeights.get(name) ?? whole.weight / parts.length;
   return { points: low === undefined ? undefined : pointsOf({ max, weight }, low), weight };
 };
 
@@ -118,6 +123,7 @@ export const accumulate = (
       rows.map((row) => [
         row.name,
         {
+          partWeights: new Map(row.parts.map((part) => [part.name, part.weight])),
           points: hasMark(row, marks) ? sumPoints(stage, [row], marks) : undefined,
           weight: row.weight,
         },
