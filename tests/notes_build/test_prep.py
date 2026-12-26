@@ -243,6 +243,11 @@ def test_cheat_sheets_have_a_section_before_the_generator(demo: Path):
     assert res.returncode == 0, res.stdout
     page.write_text(text, encoding="utf-8")
     assert "has cheat sheets but the page has no section" in lint(demo).stdout
+    (sheets / "colloq1-cheatsheet-1side.tex").rename(sheets / "colloq1-cheatsheet-a5.tex")
+    res = lint(demo)
+    assert res.returncode != 0
+    assert "cheatsheet variant must be" in res.stdout
+    assert "1 errors" in res.stdout, res.stdout  # reported with the file, and the run goes on to its summary
 
 
 def test_only_theory_is_listed_with_answers(demo: Path):

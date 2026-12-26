@@ -5,7 +5,15 @@ from pathlib import Path
 from typing import Any
 
 from notes_build import prep_event, pud_text, ticket_bank
-from notes_build.common import MARKDOWN, PREP_FILES, PREP_IDS, find_cheatsheets, prep_kind, read_front_matter
+from notes_build.common import (
+    MARKDOWN,
+    PREP_FILES,
+    PREP_IDS,
+    BuildError,
+    find_cheatsheets,
+    prep_kind,
+    read_front_matter,
+)
 
 from .common import (
     EQ_LABEL_RE,
@@ -294,7 +302,11 @@ def _check_generator_has_bank(rep: Report, rel: str, path: Path, exam: str, own:
 def _check_cheatsheets(rep: Report, rel: str, src: Path, course: str, exam: str, own: set[str]) -> None:
     """The buttons of the cheat sheets need their section, and the section needs the sheets."""
     section = f"sec:{exam}:{ticket_bank.CHEATSHEETS_SECTION}"
-    sheets = find_cheatsheets(src, course, exam)
+    try:
+        sheets = find_cheatsheets(src, course, exam)
+    except BuildError as e:
+        rep.err(rel, str(e))
+        return
     if sheets and section not in own:
         rep.err(rel, f"the test has cheat sheets but the page has no section `# Чит-листы {{#{section}}}`")
     elif section in own and not sheets:
