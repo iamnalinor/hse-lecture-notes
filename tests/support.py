@@ -103,7 +103,7 @@ def make_colloq(demo: Path, name: str = "colloq1") -> Path:
         .replace("Подготовка к КР-1", "Подготовка к коллоквиуму 1")
         .replace(
             "work: КР-1 }",
-            "work: Коллоквиум-1 }\nhighlight_from: 2026-11-16",
+            "work: Коллоквиум 1 }\nhighlight_from: 2026-11-16",
         )
         .replace("\n# Задачи\n", (GENERATOR + QUESTIONS + MATERIALS).replace("NAME", name))
     )

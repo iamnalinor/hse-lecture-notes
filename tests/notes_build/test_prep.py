@@ -61,7 +61,7 @@ def test_cheatsheet_unknown_variant(demo: Path):
         ),
         (
             "work: КР-1 }",
-            "work: Коллоквиум-2 }\nhighlight_from: 2026-11-01",
+            "work: Коллоквиум 2 }\nhighlight_from: 2026-11-01",
             "highlight_from without date",
         ),
     ],

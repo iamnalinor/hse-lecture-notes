@@ -1,7 +1,7 @@
 ---
 course: algebra
 title: "Подготовка к коллоквиуму 1: алгебра"
-event: { semester: 2, work: Коллоквиум-1 }
+event: { semester: 2, work: Коллоквиум 1 }
 pdf: false
 ---
 
