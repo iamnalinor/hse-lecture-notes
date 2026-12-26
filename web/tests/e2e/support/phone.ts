@@ -8,9 +8,9 @@ export const phone = (viewport: ViewportSize) => ({
   hasTouch: true,
   isMobile: async (
     { browserName }: Pick<PlaywrightWorkerArgs, "browserName">,
-    use: (isMobile: boolean) => Promise<void>,
+    provide: (isMobile: boolean) => Promise<void>,
   ) => {
-    await use(hasMobileEmulation(browserName));
+    await provide(hasMobileEmulation(browserName));
   },
   viewport,
 });
