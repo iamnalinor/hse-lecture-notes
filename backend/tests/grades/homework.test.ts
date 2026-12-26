@@ -40,9 +40,9 @@ test("solved before the first snapshot: on time when the due date was ahead, oth
   expect(mark?.parts?.slice(0, 4)).toEqual([
     {
       cases: [
-        { mark: 2, when: "Сдано до дедлайна" },
+        { mark: 2, when: "Если сдал до дедлайна" },
         // The first snapshot came six hours after the due date: no solution in it is a week late.
-        { mark: 1.5, when: "Опоздание до недели" },
+        { mark: 1.5, when: "Если сдал со штрафом 0.75x" },
       ],
       high: 2,
       low: 1.5,
@@ -53,9 +53,9 @@ test("solved before the first snapshot: on time when the due date was ahead, oth
     { name: "ДЗ-3" },
     {
       cases: [
-        { mark: 1, when: "Сдано до дедлайна" },
-        { mark: 0.75, when: "Опоздание до недели" },
-        { mark: 0.5, when: "Опоздание больше недели" },
+        { mark: 1, when: "Если сдал до дедлайна" },
+        { mark: 0.75, when: "Если сдал со штрафом 0.75x" },
+        { mark: 0.5, when: "Если сдал со штрафом 0.5x" },
       ],
       high: 1,
       low: 0.5,
@@ -64,7 +64,7 @@ test("solved before the first snapshot: on time when the due date was ahead, oth
     },
   ]);
   expect(mark).toMatchObject({ high: 40 / 42, low: 30 / 42 });
-  expect(mark?.cases?.map((item) => item.mark)).toEqual([40 / 42, 32.5 / 42, 30 / 42]);
+  expect(mark).not.toHaveProperty("cases");
 });
 
 const points = (time: string) => {

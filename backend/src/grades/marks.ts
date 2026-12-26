@@ -1,7 +1,7 @@
 /** A mark, or points out of `max`. It is approximate when the bounds differ. */
 export type Range = { readonly low: number; readonly high: number };
 
-/** One of the marks a range stands for, and what it depends on: «Сдано до дедлайна» → 7. */
+/** One of the marks a range stands for, and what it depends on: «Если сдал до дедлайна» → 7. */
 export type MarkCase = { readonly when: string; readonly mark: number };
 
 /** One work inside an element. Without bounds there is no mark yet, which is not a zero. */

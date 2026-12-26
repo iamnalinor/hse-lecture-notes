@@ -37,9 +37,9 @@ const ON_TIME = 1;
 const WITHIN_A_WEEK = 0.75;
 const LATER = 0.5;
 const DELAYS = [
-  { rate: ON_TIME, when: "Сдано до дедлайна" },
-  { rate: WITHIN_A_WEEK, when: "Опоздание до недели" },
-  { rate: LATER, when: "Опоздание больше недели" },
+  { rate: ON_TIME, when: "Если сдал до дедлайна" },
+  { rate: WITHIN_A_WEEK, when: "Если сдал со штрафом 0.75x" },
+  { rate: LATER, when: "Если сдал со штрафом 0.5x" },
 ] as const;
 
 /** Share of a point for a solution that passed the tests at this moment. */
@@ -144,7 +144,9 @@ function studentHomework(
     return { name, max: PROBLEMS, ...rangeOf(points) };
   });
   const outOfTen = addUp(all).map((sum) => (sum * 10) / (PROBLEMS * CONTESTS.length));
-  return { ...rangeOf(outOfTen), parts };
+  // Each homework says itself what its range depends on: the delays of different ones are not related.
+  const { high, low } = rangeOf(outOfTen);
+  return { high, low, parts };
 }
 
 /** Teachers set these by hand: accepted and rejected. */

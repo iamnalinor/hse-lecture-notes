@@ -220,8 +220,8 @@ test("homework of a student without a patronymic, dated by the first event of a 
   const { body } = await ask("Примеров Афанасий", "261");
   expect(body).toHaveProperty("courses.1.elements.1.parts.0", {
     cases: [
-      { mark: 1.5, when: "Сдано до дедлайна" },
-      { mark: 1.25, when: "Опоздание до недели" },
+      { mark: 1.5, when: "Если сдал до дедлайна" },
+      { mark: 1.25, when: "Если сдал со штрафом 0.75x" },
     ],
     high: 1.5,
     low: 1.25,

@@ -82,18 +82,14 @@ const ANSWER = {
       elements: [
         { name: "КР", unknown: true },
         {
-          cases: [
-            { mark: 3, when: "Сдано до дедлайна" },
-            { mark: 2.5, when: "Опоздание до недели" },
-          ],
           high: 3,
           low: 2.5,
           name: "ДЗ",
           parts: [
             {
               cases: [
-                { mark: 7, when: "Сдано до дедлайна" },
-                { mark: 5.25, when: "Опоздание до недели" },
+                { mark: 7, when: "Если сдал до дедлайна" },
+                { mark: 5.25, when: "Если сдал со штрафом 0.75x" },
               ],
               high: 7,
               low: 5.25,
@@ -259,9 +255,11 @@ describe("grades page", () => {
     expect(row("Накоплено")).toBe("Накоплено≈\u{A0}0,80–0,90");
     // The mark depends on when it was handed in: the dotted line says how.
     const mark = screen.getByRole("button", { name: "5,25–7" });
-    expect(mark).toHaveAccessibleDescription("Сдано до дедлайна 7 Опоздание до недели 5,25");
+    expect(mark).toHaveAccessibleDescription(
+      "Если сдал до дедлайна 7 Если сдал со штрафом 0.75x 5,25",
+    );
     fireEvent.click(mark);
-    expect(screen.getByRole("tooltip")).toHaveTextContent("Опоздание до недели 5,25");
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Если сдал со штрафом 0.75x 5,25");
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByRole("tooltip")).toBeNull();
     expect(screen.queryByRole("region", { name: "Алгебра" })).toBeNull();
