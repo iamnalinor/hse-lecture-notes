@@ -1,43 +1,104 @@
-import { useNavigate } from "react-router";
+import { useQuery } from "@tanstack/react-query";
+import { type CSSProperties, useEffect, useId, useRef, useState } from "react";
 
-import type { PudIndexEntry } from "#web/domain/pud.ts";
-
-import { paths } from "#web/domain/paths.ts";
+import { curriculumQuery } from "#web/api/queries.ts";
+import { type PudBlock, pudBlocks, type PudIndexEntry } from "#web/domain/pud.ts";
 import { ChevronIcon } from "#web/shared/ui/icons.tsx";
 
-type Props = { readonly courses: readonly PudIndexEntry[]; readonly pickedId: string };
+import { CourseDirectory } from "./course-directory.tsx";
 
-const Options = ({ courses }: Pick<Props, "courses">) =>
-  courses.map(({ id, title }) => (
-    <option key={id} value={id}>
-      {title}
-    </option>
-  ));
+type Props = {
+  readonly courses: readonly PudIndexEntry[];
+  readonly picked: Pick<PudIndexEntry, "id" | "title">;
+};
 
-/** A native list: twenty courses scroll in it better than in our own menu, on a phone above all. */
-export const CoursePicker = ({ courses, pickedId }: Props) => {
-  const navigate = useNavigate();
-  const seminars = courses.filter(({ group }) => group === "nis");
+/** Until the study plan is there, the courses in one list. */
+const flat = (courses: readonly PudIndexEntry[]): readonly PudBlock[] => [
+  {
+    id: "all",
+    rows: courses.map((entry) => ({ entry, kind: "course" })),
+    title: "",
+  },
+];
+
+const WIDE = "(min-width: 640px)";
+
+/**
+The course is the title of the calculator: a tap on it opens the other courses. On a laptop they drop under the
+title, on a phone they rise as a sheet from the bottom, within reach of the thumb.
+*/
+export const CoursePicker = ({ courses, picked }: Props) => {
+  // Without the study plan the courses are listed in one block.
+  const { data: curriculum } = useQuery({ ...curriculumQuery, throwOnError: false });
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const [place, setPlace] = useState<CSSProperties | undefined>(undefined);
+  const [isOpen, setIsOpen] = useState(false);
+  const dialogId = useId();
+
+  // Focus goes to the open course, as in a native list.
+  useEffect(() => {
+    if (isOpen) {
+      dialogRef.current?.querySelector<HTMLElement>('[aria-current="page"]')?.focus();
+    }
+  }, [isOpen]);
+
+  const close = () => dialogRef.current?.close();
   return (
-    <span className="relative flex min-w-0 grow basis-60">
-      <select
-        aria-label="Курс"
-        className="h-9 w-full min-w-0 cursor-pointer appearance-none truncate rounded-lg border border-rule bg-card pr-9 pl-3 text-subhead font-semibold text-ink transition-colors duration-200 hover:bg-wash pointer-coarse:h-11"
-        onChange={(event) => {
-          void navigate(paths.calculator(event.target.value), { replace: true });
+    <>
+      <button
+        aria-controls={dialogId}
+        aria-expanded={isOpen}
+        aria-haspopup="dialog"
+        aria-label={`Курс: ${picked.title}`}
+        className="group -mx-2 inline-flex max-w-[calc(100%+1rem)] cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-title1 font-bold tracking-tight text-ink transition-colors duration-150 hover:bg-wash"
+        onClick={() => {
+          const box = buttonRef.current?.getBoundingClientRect();
+          setPlace(
+            box !== undefined &&
+              typeof globalThis.matchMedia === "function" &&
+              matchMedia(WIDE).matches
+              ? { left: box.left, margin: 0, top: box.bottom + 6 }
+              : undefined,
+          );
+          setIsOpen(true);
+          dialogRef.current?.showModal();
         }}
-        value={pickedId}
+        ref={buttonRef}
+        type="button"
       >
-        <Options courses={courses.filter(({ group }) => group !== "nis")} />
-        {seminars.length > 0 && (
-          <optgroup label="НИС">
-            <Options courses={seminars} />
-          </optgroup>
-        )}
-      </select>
-      <span className="pointer-events-none absolute inset-y-0 right-2.5 flex rotate-90 items-center text-muted">
-        <ChevronIcon size={16} />
-      </span>
-    </span>
+        <span className="min-w-0">{picked.title}</span>
+        <span className="shrink-0 rotate-90 text-muted transition-transform duration-200 group-hover:text-ink group-aria-expanded:-rotate-90 motion-reduce:transition-none">
+          <ChevronIcon size={22} />
+        </span>
+      </button>
+      {/* The padding is on the inner box: a click on the dialog element itself is the backdrop. */}
+      <dialog
+        aria-label="Курсы"
+        className="overflow-y-auto overscroll-contain border border-rule bg-card p-0 text-ink shadow-[0_12px_32px_-16px_rgba(0,0,0,0.35)] backdrop:bg-black/25 max-sm:mx-0 max-sm:mt-auto max-sm:mb-0 max-sm:max-h-[78dvh] max-sm:w-full max-sm:max-w-none max-sm:rounded-t-xl max-sm:border-x-0 max-sm:border-b-0 sm:max-h-[min(36rem,calc(100dvh-8rem))] sm:w-96 sm:rounded-xl sm:backdrop:bg-black/5"
+        id={dialogId}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) {
+            close();
+          }
+        }}
+        onClose={() => {
+          setIsOpen(false);
+        }}
+        ref={dialogRef}
+        style={place}
+      >
+        <div className="p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] max-sm:pt-4">
+          {isOpen && (
+            <CourseDirectory
+              blocks={curriculum === undefined ? flat(courses) : pudBlocks(courses, curriculum)}
+              onPick={close}
+              pickedId={picked.id}
+              place="menu"
+            />
+          )}
+        </div>
+      </dialog>
+    </>
   );
 };

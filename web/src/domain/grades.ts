@@ -52,11 +52,11 @@ export type GradedElement = GradedCourse["elements"][number];
 export const StudentSchema = z.object({ group: z.string(), name: z.string() });
 export type Student = z.infer<typeof StudentSchema>;
 
-/** «бпи-261», «261» → «БПИ261». Whether there is such a group is for the Worker to say. */
-export const tidyGroup = (text: string): string => {
-  const group = text.toUpperCase().replaceAll(/[\s-]/gu, "");
-  return /^\d/u.test(group) ? `БПИ${group}` : group;
-};
+/** The groups of the first year: БПИ261 … БПИ2610, without a hyphen as in the sheets. */
+export const GROUPS: readonly string[] = Array.from(
+  { length: 10 },
+  (_, at) => `БПИ26${String(at + 1)}`,
+);
 
 export const tidyName = (text: string): string =>
   text
@@ -71,9 +71,10 @@ export const studentLabel = ({ group, name }: Student): string => {
   return `${given} ${surname}, ${group}`;
 };
 
-/** `8.25` → `8,25`, `10` → `10`: as in the sheet, up to two digits. */
-const exactMark = (mark: number): string =>
-  mark.toLocaleString("ru-RU", { maximumFractionDigits: 2 });
+/** `8.25` → `8,25`, `10` → `10`, `6.499` → `6,49`: as in the sheet, up to two digits, cut rather than rounded. */
+export const exactMark = (mark: number): string =>
+  // The epsilon keeps `0.29 * 100 = 28.999…` at 29 hundredths.
+  (Math.trunc(mark * 100 + 1e-6) / 100).toLocaleString("ru-RU", { maximumFractionDigits: 2 });
 
 /** «7,5», «5,25–7» for bounds; `undefined` while there is no mark. */
 export const markText = ({

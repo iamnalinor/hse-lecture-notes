@@ -108,7 +108,7 @@ describe("syllabus page", () => {
     const first = renderPage("/programs/algebra/");
     fireEvent.click(screen.getByRole("checkbox", { name: "Иду на экзамен" }));
     fireEvent.click(screen.getByRole("link", { name: "В калькулятор" }));
-    expect(screen.getByRole("heading", { name: "Калькулятор оценки" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Курс: Алгебра" })).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Иду на экзамен" })).toBeChecked();
     fireEvent.click(screen.getByRole("radio", { name: "2 семестр" }));
     first.unmount();

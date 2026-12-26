@@ -82,6 +82,13 @@ const ANSWER = {
   group: "БПИ261",
 };
 
+const algebraMarks = (exam: number) => ({
+  "ИДЗ/ИДЗ-1": 10,
+  "ИДЗ/ИДЗ-2": 10,
+  "КР-1": 10,
+  Экзамен: exam,
+});
+
 const answers = vi.fn<typeof fetch>();
 const respond = (status: number, body: object) => {
   answers.mockResolvedValueOnce(Response.json(body, { status }));
@@ -108,8 +115,16 @@ const submit = (name: string, group: string) => {
   fireEvent.change(screen.getByRole("textbox", { name: "Фамилия, имя и отчество" }), {
     target: { value: name },
   });
-  fireEvent.change(screen.getByRole("textbox", { name: "Группа" }), { target: { value: group } });
+  fireEvent.change(screen.getByRole("combobox", { name: "Группа" }), { target: { value: group } });
   fireEvent.click(screen.getByRole("button", { name: "Показать оценки" }));
+};
+
+const openCourse = (title: string) => {
+  fireEvent.click(
+    within(screen.getByRole("navigation", { name: "Курсы" })).getByRole("link", {
+      name: (name) => name.startsWith(title),
+    }),
+  );
 };
 
 const rowsOf = (course: string) =>
@@ -136,42 +151,94 @@ describe("grades page", () => {
     });
   });
 
-  it("asks for the student once and shows every mark with what it adds", async () => {
-    respond(200, ANSWER);
+  it("keeps the form with a busy button until the marks come, and remembers the student then", async () => {
+    const answer = Promise.withResolvers<Response>();
+    answers.mockReturnValueOnce(answer.promise);
     const first = renderGrades();
-    submit(" примеров  афанасий борисович", "бпи-261");
-    expect(await screen.findByText("Афанасий Примеров, БПИ261")).toBeVisible();
-    expect(await screen.findByRole("region", { name: "Алгебра" })).toBeVisible();
-    expect(sent(0)).toEqual({
-      allowance: "first",
-      group: "БПИ261",
-      name: "Примеров Афанасий Борисович",
-    });
-    expect(rowsOf("Алгебра")).toEqual([
-      "РаботаОценкаВесВклад",
-      "КР-17,540\u{A0}%3,00",
-      "ИДЗ–20\u{A0}%0,90",
-      "ИДЗ-19ИДЗ-2нет",
-      "Экзамен–40\u{A0}%–",
-      "Накоплено3,90",
-    ]);
-    // Guesses do not add up to a grade.
-    expect(rowsOf("АиАЯ")).toEqual([
-      "РаботаОценка",
-      "ДЗпока 2,5–3",
-      "ДЗ-15,25–7из 7",
-      "Защита ДЗ≈\u{A0}1,5",
-      "Предположение",
-    ]);
     expect(screen.getByRole("link", { name: "@grades_hse_bot" })).toHaveAttribute(
       "href",
       "https://t.me/grades_hse_bot",
     );
+    expect(screen.getByRole("combobox", { name: "Группа" })).toHaveValue("");
+    submit(" примеров  афанасий борисович", "БПИ261");
+    expect(await screen.findByRole("button", { name: "Ищем оценки" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    expect(screen.getByRole("textbox", { name: "Фамилия, имя и отчество" })).toBeVisible();
+    expect(screen.queryByText(/Загружаем/u)).toBeNull();
+    expect(localStorage.getItem("hse_grades_student")).toBeNull();
+    await waitFor(() => {
+      expect(sent(0)).toEqual({
+        allowance: "first",
+        group: "БПИ261",
+        name: "Примеров Афанасий Борисович",
+      });
+    });
+    await act(async () => {
+      answer.resolve(Response.json(ANSWER));
+      await Promise.resolve();
+    });
+    expect(await screen.findByText("Афанасий Примеров, БПИ261")).toBeVisible();
+    expect(answers).toHaveBeenCalledTimes(1);
     first.unmount();
 
     respond(200, ANSWER);
     renderGrades();
     expect(await screen.findByRole("region", { name: "Алгебра" })).toBeVisible();
+  });
+
+  it("lists the courses with their sums and shows one course with every mark and what it adds", async () => {
+    saveStudent({ group: "БПИ261", name: "Примеров Афанасий" });
+    respond(200, ANSWER);
+    renderGrades();
+    const list = await screen.findByRole("navigation", { name: "Курсы" });
+    expect(
+      within(list)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["Алгебранакоплено 3,90", "АиАЯ–без суммы"]);
+    expect(rowsOf("Алгебра")).toEqual([
+      "РаботаОценкаВесВклад",
+      "КР-17,540\u{A0}%3,00",
+      "ИДЗ20\u{A0}%0,90",
+      "ИДЗ-19",
+      "ИДЗ-2–",
+      "Экзамен–40\u{A0}%–",
+      "Накоплено3,90",
+    ]);
+    // Guesses do not add up to a grade.
+    openCourse("АиАЯ");
+    expect(rowsOf("АиАЯ")).toEqual([
+      "РаботаОценка",
+      "ДЗпока 2,5–3",
+      "ДЗ-15,25–7 из 7",
+      "Защита ДЗПредположение≈\u{A0}1,5",
+    ]);
+    expect(screen.queryByRole("region", { name: "Алгебра" })).toBeNull();
+  });
+
+  it("cuts an accumulated sum instead of rounding it up to a grade it is not", async () => {
+    saveStudent({ group: "БПИ261", name: "Примеров Афанасий" });
+    const [algebra] = ANSWER.courses;
+    respond(200, {
+      ...ANSWER,
+      courses: [
+        { ...algebra, calculator: { ...algebra?.calculator, marks: algebraMarks(1.2475) } },
+      ],
+    });
+    const first = renderGrades();
+    expect(await screen.findByText("6,49")).toBeVisible();
+    first.unmount();
+    act(() => {
+      saveStudent({ group: "БПИ262", name: "Примеров Афанасий" });
+    });
+    respond(200, {
+      ...ANSWER,
+      courses: [{ ...algebra, calculator: { ...algebra?.calculator, marks: algebraMarks(1.25) } }],
+    });
+    renderGrades();
+    expect(await screen.findByText("6,50")).toBeVisible();
   });
 
   it("opens the calculator with the marks filled in", async () => {
@@ -183,7 +250,7 @@ describe("grades page", () => {
     expect(screen.getByRole("textbox", { name: "КР-1" })).toHaveValue("7,5");
     expect(screen.getByRole("textbox", { name: "ИДЗ-1" })).toHaveValue("9,0");
     expect(screen.getByRole("textbox", { name: "Экзамен" })).toHaveValue("");
-    expect(screen.getByRole("status")).toHaveTextContent("Итог3,9");
+    expect(screen.getByRole("status")).toHaveTextContent("Итог3,90");
   });
 
   it("takes the marks and the exam from the sheets again, and forgets them with the student", async () => {
@@ -208,7 +275,7 @@ describe("grades page", () => {
     const second = renderGrades();
     fireEvent.click(await screen.findByRole("button", { name: "Изменить" }));
     fireEvent.click(screen.getByRole("button", { name: "Забыть меня" }));
-    expect(screen.getByRole("textbox", { name: "Группа" })).toHaveValue("");
+    expect(screen.getByRole("combobox", { name: "Группа" })).toHaveValue("");
     expect(localStorage.getItem("hse_grades_student")).toBeNull();
     second.unmount();
     renderGrades({ route: "/grades/calculator/algebra/" });
@@ -258,6 +325,10 @@ describe("grades page", () => {
     // Still being typed.
     fireEvent.change(work(), { target: { value: "8,5" } });
     act(() => {
+      localStorage.setItem(
+        "hse_grades_student",
+        JSON.stringify({ group: "БПИ262", name: "Другой Олег", since: "1" }),
+      );
       globalThis.dispatchEvent(new StorageEvent("storage", { key: "hse_grades_student" }));
     });
     expect(screen.getByRole("textbox", { name: "КР-1" })).toHaveValue("");
@@ -271,14 +342,22 @@ describe("grades page", () => {
     respond(500, {});
     fireEvent.click(screen.getByRole("button", { name: "Изменить" }));
     fireEvent.click(screen.getByRole("button", { name: "Показать оценки" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(/прежние.*HTTP 500/u);
+    // The failure is told by the form, which keeps what was typed.
+    expect(await screen.findByRole("alert")).toHaveTextContent("HTTP 500");
+    expect(screen.getByRole("textbox", { name: "Фамилия, имя и отчество" })).toHaveValue(
+      "Примеров Афанасий",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Отмена" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/прежние.*HTTP 500/u);
     expect(screen.getByRole("region", { name: "Алгебра" })).toBeVisible();
     respond(200, ANSWER);
     fireEvent.click(screen.getByRole("button", { name: "Повторить" }));
     await waitFor(() => {
       expect(answers).toHaveBeenCalledTimes(3);
     });
-    expect(screen.queryByRole("alert")).toBeNull();
+    await waitFor(() => {
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
   });
 
   it("says that there is no network", async () => {
@@ -304,12 +383,16 @@ describe("grades page", () => {
     expect(sent(1)).toMatchObject({ allowance: "first" });
   });
 
-  it("returns to the form for an unknown student and offers a retry for a failure", async () => {
+  it("keeps an unknown student in the form, unremembered, with the reason beside it", async () => {
     respond(404, { code: "student_not_found", message: "Не нашли такого студента" });
     renderGrades();
-    submit("Другой Олег", "261");
+    submit("Другой Олег", "БПИ263");
     expect(await screen.findByRole("alert")).toHaveTextContent("Не нашли такого студента");
-    expect(screen.getByRole("textbox", { name: "Группа" })).toHaveValue("БПИ261");
+    expect(screen.getByRole("textbox", { name: "Фамилия, имя и отчество" })).toHaveValue(
+      "Другой Олег",
+    );
+    expect(screen.getByRole("combobox", { name: "Группа" })).toHaveValue("БПИ263");
+    expect(localStorage.getItem("hse_grades_student")).toBeNull();
 
     respond(500, {});
     submit("Примеров Афанасий", "БПИ261");
@@ -317,7 +400,16 @@ describe("grades page", () => {
       expect(screen.getByRole("alert")).toHaveTextContent("HTTP 500");
     });
     respond(200, ANSWER);
-    fireEvent.click(screen.getByRole("button", { name: "Повторить" }));
+    fireEvent.click(screen.getByRole("button", { name: "Показать оценки" }));
     expect(await screen.findByRole("region", { name: "Алгебра" })).toBeVisible();
+  });
+
+  it("returns to the form when the sheets no longer know a remembered student", async () => {
+    saveStudent({ group: "БПИ2610", name: "Примеров Афанасий" });
+    respond(404, { code: "student_not_found", message: "Не нашли такого студента" });
+    renderGrades();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Не нашли такого студента");
+    expect(screen.getByRole("combobox", { name: "Группа" })).toHaveValue("БПИ2610");
+    expect(screen.queryByRole("button", { name: "Отмена" })).toBeNull();
   });
 });

@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { Suspense } from "react";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -57,8 +58,14 @@ const slider = (name: string) => screen.getByRole("slider", { name });
 const set = (name: string, value: string) => {
   fireEvent.change(slider(name), { target: { value } });
 };
-const pickCourse = (value: string) => {
-  fireEvent.change(screen.getByRole("combobox", { name: "Курс" }), { target: { value } });
+const typeMark = (name: string, value: string) => {
+  fireEvent.change(screen.getByRole("textbox", { name }), { target: { value } });
+};
+const pickCourse = (title: string) => {
+  fireEvent.click(screen.getByRole("button", { name: /^Курс:/u }));
+  fireEvent.click(
+    within(screen.getByRole("dialog", { name: "Курсы" })).getByRole("link", { name: title }),
+  );
 };
 const result = () => screen.getByRole("status").textContent;
 /** Said to screen readers; for the rest the sum is red. */
@@ -71,18 +78,18 @@ describe("grade calculator page", () => {
 
   it("counts the grade from the marks and keeps them through the exam checkbox", () => {
     renderCalculator();
-    expect(result()).toBe("Итог0,0");
+    expect(result()).toBe("Итог0,00");
     set("КР-1", "7.4");
-    expect(result()).toBe(failed("Итог2,9"));
+    expect(result()).toBe(failed("Итог2,96"));
     expect(screen.getAllByTitle("Вклад в итог").map((cell) => cell.textContent)).toEqual([
       "2,96",
       "0,00",
     ]);
     set("ДЗ", "8");
-    expect(result()).toBe("Итог7,7");
+    expect(result()).toBe("Итог7,76");
     fireEvent.click(screen.getByRole("checkbox", { name: "Иду на экзамен" }));
     set("Экзамен", "5");
-    expect(result()).toBe("Итог5,8");
+    expect(result()).toBe("Итог5,82");
   });
 
   it("tells a zero from no mark and takes a mark back", () => {
@@ -90,9 +97,9 @@ describe("grade calculator page", () => {
     expect(slider("ДЗ")).toHaveAttribute("aria-valuetext", "нет оценки");
     fireEvent.click(slider("ДЗ"));
     expect(slider("ДЗ")).toHaveAttribute("aria-valuetext", "0,0");
-    expect(result()).toBe(failed("Итог0,0"));
+    expect(result()).toBe(failed("Итог0,00"));
     fireEvent.change(screen.getByRole("textbox", { name: "ДЗ" }), { target: { value: "" } });
-    expect(result()).toBe("Итог0,0");
+    expect(result()).toBe("Итог0,00");
   });
 
   it("keeps the slider and the typed number in step", () => {
@@ -106,15 +113,17 @@ describe("grade calculator page", () => {
     expect(screen.getByRole("textbox", { name: "ДЗ" })).toHaveValue("8,0");
     type("abc");
     expect(field).toHaveValue("");
-    expect(result()).toBe("Итог4,8");
+    expect(result()).toBe("Итог4,80");
     type("99");
     expect(field).toHaveValue("9,9");
     expect(slider("КР-1")).toHaveValue("9.9");
     type("7,4");
-    type("7.45");
-    expect(field).toHaveValue("7,4");
     expect(slider("КР-1")).toHaveValue("7.4");
-    expect(result()).toBe("Итог7,7");
+    expect(result()).toBe("Итог7,76");
+    // Hundredths are taken in full, thousandths are not.
+    type("7.456");
+    expect(field).toHaveValue("7,45");
+    expect(result()).toBe("Итог7,78");
     type("7");
     expect(field).toHaveValue("7");
     fireEvent.blur(field);
@@ -128,15 +137,15 @@ describe("grade calculator page", () => {
     }));
     renderCalculator({ page: { ...PAGE, grading } });
     set("ДЗ", "5");
-    expect(result()).toBe(failed("Итог3,0"));
+    expect(result()).toBe(failed("Итог3,00"));
     set("ДЗ", "10");
-    expect(result()).toBe(failed("Итог6,0"));
+    expect(result()).toBe(failed("Итог6,00"));
     set("КР-1", "4");
-    expect(result()).toBe("Итог7,6");
-    expect(screen.getByText("7,6")).not.toHaveClass("text-red");
+    expect(result()).toBe("Итог7,60");
+    expect(screen.getByText("7,60")).not.toHaveClass("text-red");
     set("КР-1", "2");
-    expect(result()).toBe(failed("Итог6,8"));
-    expect(screen.getByText("6,8")).toHaveClass("text-red");
+    expect(result()).toBe(failed("Итог6,80"));
+    expect(screen.getByText("6,80")).toHaveClass("text-red");
   });
 
   it("takes no marks in the published page until its script runs", () => {
@@ -149,9 +158,7 @@ describe("grade calculator page", () => {
         <MemoryRouter initialEntries={[ROUTE]}>{SCREEN}</MemoryRouter>
       </QueryClientProvider>,
     );
-    expect(published.querySelectorAll(":scope fieldset:disabled :is(input, select)")).toHaveLength(
-      6,
-    );
+    expect(published.querySelectorAll(":scope fieldset:disabled input")).toHaveLength(5);
 
     renderCalculator();
     expect(screen.getByRole("slider", { name: "ДЗ" })).toBeEnabled();
@@ -178,16 +185,69 @@ describe("grade calculator page", () => {
       route: ROUTE,
     });
     set("ДЗ", "10");
-    pickCourse("calculus");
-    expect(result()).toBe("Итог0,0");
-    pickCourse("algebra");
-    expect(result()).toBe("Итог6,0");
+    pickCourse("Математический анализ");
+    expect(result()).toBe("Итог0,00");
+    pickCourse("Алгебра");
+    expect(result()).toBe("Итог6,00");
     // A mark taken back stays taken back.
     fireEvent.change(screen.getByRole("textbox", { name: "ДЗ" }), { target: { value: "" } });
-    pickCourse("calculus");
-    pickCourse("algebra");
-    expect(result()).toBe("Итог0,0");
+    pickCourse("Математический анализ");
+    pickCourse("Алгебра");
+    expect(result()).toBe("Итог0,00");
     expect(slider("ДЗ")).toHaveAttribute("aria-valuetext", "нет оценки");
+  });
+
+  it("never shows a sum it would not round to: 6,49 is not 6,50", () => {
+    renderCalculator();
+    typeMark("КР-1", "10");
+    typeMark("ДЗ", "4,16");
+    expect(result()).toBe("Итог6,49");
+    typeMark("ДЗ", "4,17");
+    expect(result()).toBe("Итог6,50");
+  });
+
+  it("keeps the calculator on screen while the next course loads, then shows only its works", async () => {
+    const calculus = { ...COURSE, id: "calculus", title: "Математический анализ" };
+    const answer = Promise.withResolvers<undefined>();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async () => {
+        await answer.promise;
+        return Response.json({ ...PAGE, ...calculus });
+      }),
+    );
+    renderWithApp(<Suspense fallback={<p>Скелет</p>}>{SCREEN}</Suspense>, {
+      data: [
+        [
+          pudIndexQuery.queryKey,
+          PudIndexSchema.parse(
+            [COURSE, calculus].map((course) => ({ ...course, hasGrading: true })),
+          ),
+        ],
+        [pudPageQuery("algebra").queryKey, PAGE],
+      ],
+      route: ROUTE,
+    });
+    set("ДЗ", "10");
+    const picker = screen.getByRole("button", { name: /^Курс:/u });
+    pickCourse("Математический анализ");
+    // The old course stays, without a skeleton, until the new one is there.
+    expect(screen.queryByText("Скелет")).toBeNull();
+    expect(picker).toHaveTextContent("Алгебра");
+    expect(result()).toBe("Итог6,00");
+    await act(async () => {
+      answer.resolve(undefined);
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /^Курс:/u })).toHaveTextContent(
+        "Математический анализ",
+      );
+    });
+    expect(screen.getByRole("button", { name: /^Курс:/u })).toBe(picker);
+    // The marks of algebra stay with algebra.
+    expect(result()).toBe("Итог0,00");
+    vi.unstubAllGlobals();
   });
 
   it("throws a 404 for a syllabus without a formula", () => {

@@ -42,6 +42,12 @@ export const isInSection = (section: string, pathname: string): boolean =>
 export const isContestsPath = (pathname: string): boolean =>
   isInSection(paths.contests(), pathname);
 
+/** The calculator of one course: `/grades/calculator/<id>/`. */
+export const isCourseCalculatorPath = (pathname: string): boolean => {
+  const parts = pathname.split("/").filter((part) => part !== "");
+  return parts.length === 3 && parts[0] === GRADES_SCOPE && parts[1] === "calculator";
+};
+
 /** Lecture, theory, syllabus, prep and extra note pages read a document; the rest are lists. */
 export const isDocumentPath = (pathname: string): boolean => {
   const parts = pathname.split("/").filter((part) => part !== "");

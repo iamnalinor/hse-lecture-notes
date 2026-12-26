@@ -1,7 +1,7 @@
 import { type ReactNode, Suspense, useLayoutEffect, useState } from "react";
 import { Outlet, ScrollRestoration, useLocation, useNavigation } from "react-router";
 
-import { isContestsPath, paths } from "#web/domain/paths.ts";
+import { isContestsPath, isCourseCalculatorPath, isInSection, paths } from "#web/domain/paths.ts";
 import { skeletonKind } from "#web/domain/skeleton-kind.ts";
 import { CaptchaHost } from "#web/shared/captcha/captcha-host.tsx";
 import { BackBar } from "#web/shared/layout/back-bar.tsx";
@@ -82,13 +82,25 @@ export const ContentFrame = ({
 
 /**
 The skeleton appears the moment a link is clicked: while the route code loads (`navigation`) and,
-via a Suspense boundary keyed by the path, while the page's data loads — the old page never
-lingers on screen.
+via a Suspense boundary keyed by the screen, while the page's data loads. Inside the contests and the grades
+sections the old screen stays until the next one is ready: no empty page between two screens of one section.
 */
 const shouldShowSkeleton = (pending: string | undefined, current: string): pending is string =>
   pending !== undefined &&
   pending !== current &&
-  !(isContestsPath(current) && isContestsPath(pending));
+  !(isContestsPath(current) && isContestsPath(pending)) &&
+  !(isInSection(paths.grades(), current) && isInSection(paths.grades(), pending));
+
+/**
+What the Suspense boundary is keyed by: a new key mounts a new page. The calculators of all courses are one screen,
+so switching the course changes only the works, and the heading with its picker and focus stays.
+*/
+const screenOf = (pathname: string): string => {
+  if (isContestsPath(pathname)) {
+    return "ejudge";
+  }
+  return isCourseCalculatorPath(pathname) ? paths.calculator() : pathname;
+};
 
 export const AppShell = () => {
   const location = useLocation();
@@ -120,7 +132,7 @@ export const AppShell = () => {
         ) : (
           <Suspense
             fallback={<Skeleton pathname={location.pathname} />}
-            key={isContests ? "ejudge" : location.pathname}
+            key={screenOf(location.pathname)}
           >
             <div
               className={isContests ? "flex flex-1 flex-col" : undefined}

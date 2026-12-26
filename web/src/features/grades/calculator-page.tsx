@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router";
 
-import type { PudIndexEntry, PudPage, PudStage } from "#web/domain/pud.ts";
+import type { PudPage, PudStage } from "#web/domain/pud.ts";
 
 import { pudIndexQuery, usePudPage } from "#web/api/queries.ts";
 import { notFound } from "#web/api/use-course.ts";
-import { GRADES_SECTION } from "#web/domain/grades.ts";
+import { CALCULATOR_TITLE } from "#web/domain/grades.ts";
 import { paths } from "#web/domain/paths.ts";
 import {
   type CalculatedGrade,
@@ -17,8 +17,9 @@ import {
   withMark,
 } from "#web/domain/pud-calculator.ts";
 import {
-  formatMark,
+  formatFieldMark,
   formatPoints,
+  formatTotal,
   formatWeight,
   type GradeRow,
   gradeRows,
@@ -41,13 +42,13 @@ const Max = ({ field }: { readonly field: MarkField | undefined }) =>
   field !== undefined &&
   field.max !== 10 && (
     <span className="text-footnote font-normal whitespace-nowrap text-muted">
-      из {formatMark(field.max)}
+      из {formatFieldMark(field.max)}
     </span>
   );
 
 /** On a phone the slider takes a line of its own under the name and the numbers. */
 const ROW =
-  "grid grid-cols-[minmax(0,1fr)_3rem_2.5rem_3rem] items-center gap-x-3 gap-y-1 py-1.5 sm:grid-cols-[minmax(0,1fr)_14rem_3rem_2.5rem_3rem] sm:gap-x-4 sm:py-0";
+  "grid grid-cols-[minmax(0,1fr)_3.75rem_2.5rem_3rem] items-center gap-x-3 gap-y-1 py-1.5 sm:grid-cols-[minmax(0,1fr)_14rem_3.75rem_2.5rem_3rem] sm:gap-x-4 sm:py-0";
 
 type Setting = {
   readonly marks: Marks;
@@ -77,7 +78,7 @@ const Work = ({
     return (
       <>
         <MarkControl
-          label={field.max === 10 ? label : `${label}, максимум ${formatMark(field.max)}`}
+          label={field.max === 10 ? label : `${label}, максимум ${formatFieldMark(field.max)}`}
           mark={mark}
           max={field.max}
           onSet={(next) => {
@@ -141,19 +142,14 @@ const Result = ({ grade }: { readonly grade: CalculatedGrade | undefined }) => (
     <span
       className={`text-title1 font-bold tracking-tight tabular-nums ${grade === undefined ? "text-ink" : colorOf(grade)}`}
     >
-      {formatMark(grade?.value ?? 0)}
+      {formatTotal(grade?.value ?? 0)}
       {grade?.isFailed === true && <span className="sr-only">, не засчитывается</span>}
     </span>
   </output>
 );
 
-const Calculator = ({
-  courses,
-  page,
-}: {
-  readonly courses: readonly PudIndexEntry[];
-  readonly page: PudPage;
-}) => {
+/** Everything that belongs to one course: remounted with it, so no mark or typed text leaks into another. */
+const Calculator = ({ page }: { readonly page: PudPage }) => {
   const [marksByStage, setMarksByStage] = useKeptMarks(page.id);
   const generation = useKeptGeneration();
   const picked = usePickedStage(page);
@@ -169,15 +165,8 @@ const Calculator = ({
   };
   return (
     <>
-      <div className="mt-4 flex items-baseline justify-between gap-4 sm:mt-5">
-        <h1 className="text-title1 font-bold tracking-tight text-ink">Калькулятор оценки</h1>
-        <PudLink className={LINK_BUTTON} to={paths.pud(page.id)}>
-          ПУД
-        </PudLink>
-      </div>
       {/* Before the script runs a choice would change nothing. */}
       <fieldset className="my-4 flex min-w-0 flex-wrap items-center gap-3" disabled={!isReady}>
-        <CoursePicker courses={courses} pickedId={page.id} />
         <SemesterPicker page={page} picked={picked} />
         <ExamCheckbox picked={picked} />
       </fieldset>
@@ -207,13 +196,18 @@ export const Component = () => {
   return (
     <div className="mx-auto max-w-2xl px-4 pb-6">
       <nav aria-label="Навигация" className="flex items-center pt-6 lg:pt-12">
-        <DocumentByline parentName={GRADES_SECTION} parentTo={paths.grades()} />
+        <DocumentByline parentName={CALCULATOR_TITLE} parentTo={paths.calculator()} />
       </nav>
-      <Calculator
-        courses={index?.filter((entry) => entry.hasGrading) ?? []}
-        key={page.id}
-        page={page}
-      />
+      {/* The heading stays when the course changes: the picker keeps the focus. */}
+      <div className="mt-4 flex items-center justify-between gap-4 sm:mt-5">
+        <h1 className="flex min-w-0">
+          <CoursePicker courses={index?.filter((entry) => entry.hasGrading) ?? []} picked={page} />
+        </h1>
+        <PudLink className={`${LINK_BUTTON} shrink-0`} to={paths.pud(page.id)}>
+          ПУД
+        </PudLink>
+      </div>
+      <Calculator key={page.id} page={page} />
     </div>
   );
 };
