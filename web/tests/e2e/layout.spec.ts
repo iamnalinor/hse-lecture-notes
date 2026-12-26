@@ -3,6 +3,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { SLOGANS } from "#web/domain/slogans.ts";
 
 import { mockChat } from "./support/chat.ts";
+import { phone } from "./support/phone.ts";
 import { addScrollPanel } from "./support/scroll-panel.ts";
 import { mockSiteData } from "./support/site-data.ts";
 
@@ -289,7 +290,7 @@ test("the desktop introduction starts at the top and keeps its layout while the 
 });
 
 test.describe("overlay scrollbars", () => {
-  test.use({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } });
+  test.use(phone({ width: 390, height: 844 }));
 
   test("the page and nested panels keep the browser's overlay scrollbar", async ({ page }) => {
     await mockSiteData(page);

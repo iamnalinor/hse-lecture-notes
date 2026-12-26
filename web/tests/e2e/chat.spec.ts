@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { mockChat, openSavedChat, suggestion, userQuestion } from "./support/chat.ts";
+import { phone } from "./support/phone.ts";
 import { mockSiteData } from "./support/site-data.ts";
 import { installFakeVisualViewport, setKeyboardHeight } from "./support/visual-viewport.ts";
 
@@ -146,7 +147,7 @@ test("opens WolframAlpha from the answer in a new tab", async ({ page }) => {
 });
 
 test.describe("touch composer", () => {
-  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+  test.use(phone({ width: 390, height: 844 }));
   test("the composer rises with the on-screen keyboard and returns when it closes", async ({
     page,
   }) => {

@@ -2,6 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 import { env } from "node:process";
 
 import { browsers } from "../support/browsers.ts";
+import { hasMobileEmulation } from "../support/phone.ts";
 
 const authState = (project: "DESKTOP" | "MOBILE") => {
   const storageState = env[`E2E_STORAGE_STATE_${project}`];
@@ -25,18 +26,19 @@ export default defineConfig({
   projects: [
     ...browsers.flatMap(({ name, use }) => [
       {
-        name: name === "chromium" ? "desktop" : "webkit-desktop",
+        name: name === "chromium" ? "desktop" : `${name}-desktop`,
         testMatch: "site.spec.ts",
         use: { ...use, ...authState("DESKTOP"), viewport: { width: 1280, height: 900 } },
       },
       {
-        name: name === "chromium" ? "mobile" : "webkit-mobile",
+        name: name === "chromium" ? "mobile" : `${name}-mobile`,
         testMatch: "site.spec.ts",
         use: {
           ...use,
           ...devices["iPhone 13"],
           ...authState("MOBILE"),
           defaultBrowserType: use.defaultBrowserType,
+          isMobile: hasMobileEmulation(name),
         },
       },
     ]),

@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import { mockChat } from "./support/chat.ts";
 import { observeClipboard, readClipboard } from "./support/clipboard.ts";
+import { phone } from "./support/phone.ts";
 import { mockSiteData } from "./support/site-data.ts";
 
 const intro = "Да. Напиши менеджеру программы примерно так:";
@@ -13,12 +14,11 @@ const response = `${intro}\n\n> ${excerpt}\n\n${outro}`;
 
 for (const size of ["desktop", "phone"] as const) {
   test.describe(size, () => {
-    const isMobile = size === "phone";
-    test.use({
-      hasTouch: isMobile,
-      isMobile,
-      viewport: isMobile ? { width: 390, height: 844 } : { width: 1280, height: 800 },
-    });
+    test.use(
+      size === "phone"
+        ? phone({ width: 390, height: 844 })
+        : { viewport: { width: 1280, height: 800 } },
+    );
 
     for (const theme of ["light", "dark"] as const) {
       test(`formats an answer's blockquote in the ${theme} theme`, async ({ page }) => {

@@ -110,7 +110,7 @@ jobs:
       - run: bun run build
 
   e2e:
-    name: Browser E2E (shard ${{ matrix.shard }}/3)
+    name: Browser E2E (shard ${{ matrix.shard }}/5)
     needs: changes
     if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
@@ -118,7 +118,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5]
     defaults:
       run:
         working-directory: web
@@ -133,8 +133,8 @@ jobs:
           VITE_CHAT_API_URL: https://chat.example.test
           VITE_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
           VITE_TELEGRAM_CLIENT_ID: "1"
-      - run: bun run test:e2e -- --shard=${{ matrix.shard }}/3
-      - name: Keep the editor draft across two deployments in both browsers
+      - run: bun run test:e2e -- --shard=${{ matrix.shard }}/5
+      - name: Keep the editor draft across two deployments in every browser
         if: matrix.shard == 1
         env:
           # Changing a compiled setting gives the second build a different entry and worker.
