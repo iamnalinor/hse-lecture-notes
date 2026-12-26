@@ -61,8 +61,9 @@ test("a variant takes the ticket's count of each kind", () => {
   expect(problemsOf(out).map((p) => p.kind)).toEqual(["limits", "rules", "rules"]);
 });
 
+const question = (id: string, kind: string, topic: string) => ({ id, kind, topic, text: id });
+
 test("a variant takes different topics while the bank has them, and never a question twice", () => {
-  const question = (id: string, kind: string, topic: string) => ({ id, kind, topic, text: id });
   const mixed: Bank = {
     ticket: [
       { kind: "a", title: "А", count: 2 },
