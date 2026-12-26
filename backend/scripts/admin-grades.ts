@@ -1,7 +1,7 @@
 import { isSheetKind, type SheetKind } from "../src/grades/layouts";
 import { normalizeGroup } from "../src/grades/student";
 import { HOMEWORK_KIND } from "../src/grades/sync";
-import { isWorkKind, type WorkKind } from "../src/grades/works";
+import { isWorkKind, SHORT_NAME_KINDS, type WorkKind } from "../src/grades/works";
 
 /** The homework source, made by the migration. */
 const HOMEWORK_SOURCE_ID = "aiya-homework";
@@ -24,6 +24,9 @@ const isGroup = (value: unknown): boolean =>
 const isReadKind = (value: unknown): boolean =>
   typeof value === "string" && (isSheetKind(value) || isWorkKind(value));
 
+/** A form does not name the group, and those who sent nothing are known only by it. */
+const requiresGroup = (kind: unknown): boolean => SHORT_NAME_KINDS.some((form) => form === kind);
+
 function isGradeSource(value: unknown): value is GradeSource {
   const source = (value ?? {}) as Partial<Record<keyof GradeSource, unknown>>;
   return (
@@ -33,7 +36,7 @@ function isGradeSource(value: unknown): value is GradeSource {
     isMatch(source.spreadsheetId, /^[\w-]{20,}$/u) &&
     Number.isSafeInteger(source.gid) &&
     Number(source.gid) >= 0 &&
-    (source.group === undefined || isGroup(source.group))
+    (source.group === undefined ? !requiresGroup(source.kind) : isGroup(source.group))
   );
 }
 

@@ -427,5 +427,8 @@ test("the list of sources is checked before it becomes SQL", () => {
   ]) {
     expect(parse(patch)).toThrow("Invalid grade source #1");
   }
+  // Those who sent nothing are known only by the group of the form.
+  expect(parse({ group: undefined })()).toHaveLength(1);
+  expect(parse({ group: undefined, kind: "algebra_homework_11" })).toThrow("#1");
   expect(() => parseGradeSources(JSON.stringify([source("261"), source("261")]))).toThrow("repeat");
 });

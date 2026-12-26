@@ -89,15 +89,31 @@ function uncheckedPoints(sent: readonly Sent[]): Range {
   return { high: sum(rates.values().toArray()), low: 0 };
 }
 
-const isChecked = (sent: readonly Sent[]): boolean => sent.some(({ mark }) => mark !== null);
+/** The points already given, and with them everything that still waits for the teacher. */
+function pointsOf(sent: readonly Sent[], tasks: number): Range {
+  const checked = sent.filter(({ mark }) => mark !== null);
+  if (checked.length === 0) {
+    return uncheckedPoints(sent);
+  }
+  const low = checkedPoints(checked, tasks);
+  const waiting = uncheckedPoints(sent.filter(({ mark }) => mark === null)).high;
+  // A problem sent again counts once.
+  return { high: Math.max(low, Math.min(low + waiting, uncheckedPoints(sent).high)), low };
+}
 
-/** The best result handed in on time; all the problems while the homework is still being checked. */
-const bestOf = (all: readonly (readonly Sent[])[], tasks: number): number =>
-  all.every((sent) => isChecked(sent))
-    ? Math.max(...all.flatMap((sent) => sent.map(({ isLate, mark }) => (isLate ? 0 : (mark ?? 0)))))
-    : tasks;
+/** The best result handed in on time; all the problems while some of those are still being checked. */
+function bestOf(all: readonly Sent[], tasks: number): number {
+  const marks = all.filter(({ isLate }) => !isLate).map(({ mark }) => mark);
+  return marks.length === 0 || marks.includes(null)
+    ? tasks
+    : Math.max(...marks.map((mark) => mark ?? 0));
+}
 
-const UNCHECKED = { all: "Если все зачтут", none: "Если ничего не зачтут" } as const;
+const UNCHECKED = {
+  all: "Если все зачтут",
+  none: "Если ничего не зачтут",
+  noMore: "Если больше ничего не зачтут",
+} as const;
 
 /**
 Answers of the form a homework is sent with: when, which problems and, once it is checked, the points. Read for the
@@ -127,18 +143,16 @@ export function readSubmissions(
     const sent = { claimed, isLate: readTime(row[timeAt]) > dueAt, mark };
     byName.set(student, [...(byName.get(student) ?? []), sent]);
   }
-  const best = bestOf(byName.values().toArray(), tasks.length);
+  const best = bestOf(byName.values().toArray().flat(), tasks.length);
   return ({ name: student }) => {
     const sent = byName.get(student);
     if (sent === undefined) {
       return [{ name, work: { best, isNew: true, module, points: exact(0) } }];
     }
-    const points = isChecked(sent)
-      ? exact(checkedPoints(sent, tasks.length))
-      : uncheckedPoints(sent);
+    const points = pointsOf(sent, tasks.length);
     const cases = [
       { mark: points.high, when: UNCHECKED.all },
-      { mark: points.low, when: UNCHECKED.none },
+      { mark: points.low, when: points.low > 0 ? UNCHECKED.noMore : UNCHECKED.none },
     ];
     return [
       {

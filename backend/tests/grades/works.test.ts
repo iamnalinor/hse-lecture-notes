@@ -132,6 +132,26 @@ test("algebra: homework in pieces adds up, sent again as a whole it does not", (
   expect(sentTwice('"1,5"', "2")).toMatchObject([same(2)]);
 });
 
+test("algebra: a piece not checked yet makes a range over the points already given", () => {
+  const csv = form(`24.11.2026 10:00:00,Примеров Афанасий,Решено,,,1,1,
+25.11.2026 10:00:00,Примеров Афанасий,,Решено,,1,0,
+24.11.2026 10:00:00,Тестова Вера,Решено,,,1,1,`);
+  expect(sentTo(csv, "примеров афанасий")).toMatchObject([
+    {
+      cases: [
+        { mark: 1.7, when: "Если все зачтут" },
+        { mark: 1, when: "Если больше ничего не зачтут" },
+      ],
+      high: 1.7,
+      low: 1,
+      // What is late does not change the best result on time.
+      max: 1,
+    },
+  ]);
+  // The same problems sent again count once.
+  expect(sentTwice("1", "0")).toMatchObject([{ high: 2, low: 1 }]);
+});
+
 test("algebra: the teacher's sheet wins over the form, and new homework the student did not send counts", () => {
   const known = {
     name: "ДЗ-9",
