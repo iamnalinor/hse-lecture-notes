@@ -83,6 +83,22 @@ describe("marks of the calculators", () => {
     expect(result.current[0]).toEqual({ "1-2": { "КР-1": 9 } });
   });
 
+  it("go with the semester when another tab changes the student", async () => {
+    const site = await visit();
+    site.fillCalculator("algebra", FILLED);
+    // Picked before the site reloaded itself: this page has not read it yet.
+    sessionStorage.setItem("hse_screen:pud_semester:calculus", JSON.stringify("1-2"));
+    const { result } = renderHook(() => site.useKeptPick("algebra"));
+    expect(result.current[0].semester).toBe("1-2");
+    changeStudentElsewhere();
+    act(() => {
+      globalThis.dispatchEvent(new StorageEvent("storage", { key: STUDENT }));
+    });
+    expect(result.current[0]).toEqual({ semester: undefined, withExam: [] });
+    const other = renderHook(() => site.useKeptPick("calculus"));
+    expect(other.result.current[0].semester).toBeUndefined();
+  });
+
   it("typed before the student introduced themselves stay", async () => {
     localStorage.clear();
     const site = await visit();

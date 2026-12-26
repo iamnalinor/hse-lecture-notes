@@ -26,8 +26,7 @@ export const formatMark = (mark: number): string => cut(mark, 1);
 export const formatTotal = (sum: number): string => cut(sum, 2);
 
 /** The mark in its field: `8` → `8,0`, and hundredths are shown when there are any, `8.25` → `8,25`. */
-export const formatFieldMark = (mark: number): string =>
-  Number.isSafeInteger(Math.round(mark * 1e6) / 1e5) ? formatMark(mark) : cut(mark, 2);
+export const formatFieldMark = (mark: number): string => cut(mark, 2).replace(/0$/u, "");
 
 const EXAM = "Экзамен";
 /** «1 семестр»: a semester is two modules. */

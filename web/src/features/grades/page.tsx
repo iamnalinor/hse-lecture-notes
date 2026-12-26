@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { isChatConfigured } from "#web/api/chat/http.ts";
 import { GradesError, gradesQuery } from "#web/api/grades.ts";
@@ -64,7 +64,7 @@ const Skeleton = () => (
     </div>
     <div className="hidden space-y-4 lg:block">
       <div className={`${BAR} mb-6 h-7 w-56`} />
-      {["w-28", "w-20", "w-36", "w-24", "w-32", "w-20"].map((width) => (
+      {["w-28", "w-20", "w-36", "w-24", "w-32", "w-16"].map((width) => (
         <div className="flex h-9 items-center justify-between gap-4" key={width}>
           <div className={`${BAR} h-4 ${width}`} />
           <div className={`${BAR} h-4 w-40`} />
@@ -162,6 +162,14 @@ type SignInProps = {
 const SignIn = ({ error, isFocused = false, student: initial }: SignInProps) => {
   const client = useQueryClient();
   const remembered = useStudent();
+  // Signing out while the marks are on their way must not end with the student remembered again.
+  const mountedRef = useRef(false);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   return (
     <StudentForm
       error={error}
@@ -169,7 +177,8 @@ const SignIn = ({ error, isFocused = false, student: initial }: SignInProps) => 
       onSubmit={async (student) => {
         await client.query(gradesQuery(student, captchaHooks));
         // Saving anew would empty the calculator.
-        if (remembered?.name !== student.name || remembered.group !== student.group) {
+        const isKnown = remembered?.name === student.name && remembered.group === student.group;
+        if (!isKnown && mountedRef.current) {
           saveStudent(student);
         }
       }}

@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { Marks } from "#web/domain/pud-calculator.ts";
 
 import { createListeners } from "#web/shared/listeners.ts";
-import { readScreen, writeScreen } from "#web/shared/offline/site-reload.ts";
+import { forgetScreen, readScreen, writeScreen } from "#web/shared/offline/site-reload.ts";
 
 import { loadStudent } from "./student-record.ts";
 
@@ -93,6 +93,10 @@ const pickSemester = (id: string, semester: string | undefined): void => {
   semesters.set(id, semester);
   writeScreen(SEMESTER + id, semester);
 };
+const forgetSemesters = (): void => {
+  semesters.clear();
+  forgetScreen(SEMESTER);
+};
 
 type Pick = Readonly<{ semester?: string | undefined; withExam: readonly string[] }>;
 
@@ -143,9 +147,7 @@ export const fillCalculator = (
 export const forgetCalculators = (owner: string | undefined): void => {
   state.owner = owner;
   state.courses = {};
-  for (const id of semesters.keys()) {
-    pickSemester(id, undefined);
-  }
+  forgetSemesters();
   try {
     localStorage.removeItem(CALCULATORS_KEY);
   } catch {
@@ -163,6 +165,9 @@ export const giveCalculators = (owner: string | undefined): void => {
 /** Another tab has changed the student or the marks. */
 export const reloadCalculators = (): void => {
   const { owner } = loadStudent();
+  if (owner !== state.owner) {
+    forgetSemesters();
+  }
   state.owner = owner;
   state.courses = load(owner);
   emit();

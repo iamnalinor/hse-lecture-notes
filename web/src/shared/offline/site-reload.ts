@@ -24,10 +24,11 @@ const wasMarked = (): boolean => {
 /** False on a visit and on the browser's own reload. Read once: the mark must not outlive this page load. */
 export const isAfterSiteReload = wasMarked();
 
-const forgetScreen = (): void => {
+/** Drops what was kept under the names that start like this, all of it by default. */
+export const forgetScreen = (names = ""): void => {
   try {
     for (const key of Object.keys(sessionStorage)) {
-      if (key.startsWith(SCREEN_PREFIX)) {
+      if (key.startsWith(SCREEN_PREFIX + names)) {
         sessionStorage.removeItem(key);
       }
     }

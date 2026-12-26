@@ -36,7 +36,7 @@ export const useTotals = (courses: readonly GradedCourse[]): ReadonlyMap<string,
       return [
         course.id,
         {
-          error: answer?.error ?? null,
+          error: course.hasTotal ? (answer?.error ?? null) : null,
           grade:
             stage !== undefined && course.hasTotal
               ? accumulate(stage, course.calculator)

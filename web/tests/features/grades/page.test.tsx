@@ -442,4 +442,26 @@ describe("grades page", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByRole("textbox", { name: "Фамилия, имя и отчество" })).toHaveFocus();
   });
+
+  it("does not remember a student whose marks come after signing out", async () => {
+    saveStudent({ group: "БПИ2610", name: "Примеров Афанасий" });
+    respond(404, { code: "student_not_found", message: "Не нашли такого студента" });
+    renderGrades();
+    await screen.findByRole("alert");
+    const answer = Promise.withResolvers<Response>();
+    answers.mockReturnValueOnce(answer.promise);
+    submit("Примеров Афанасий", "БПИ261");
+    await waitFor(() => {
+      expect(answers).toHaveBeenCalledTimes(2);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Выйти" }));
+    await act(async () => {
+      answer.resolve(Response.json(ANSWER));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 20);
+      });
+    });
+    expect(localStorage.getItem("hse_grades_student")).toBeNull();
+    expect(screen.getByRole("button", { name: "Показать оценки" })).toBeVisible();
+  });
 });

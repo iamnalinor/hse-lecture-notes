@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
 import { COURSES, showCourses } from "../../src/grades/courses";
-import { LAYOUTS } from "../../src/grades/layouts";
+import { type Layout, LAYOUTS } from "../../src/grades/layouts";
 
 const syllabus = async (id: string) => {
   type Stage = {
@@ -37,6 +37,23 @@ test("every element has the name the syllabus gives it, or its mark would not co
       expect([id, name, isKnown]).toEqual([id, name, true]);
       const element = stage?.elements.find((item) => item.name === name);
       expect([id, name, element?.parts !== undefined]).toEqual([id, name, byParts === true]);
+    }
+  }
+});
+
+test("works the syllabus averages have the names the sheets give them", async () => {
+  const layouts: readonly Layout[] = Object.values(LAYOUTS);
+  for (const { elements, id, modules } of COURSES) {
+    const { grading } = await syllabus(id);
+    const stage = grading.find((item) => Bun.deepEquals(item.modules, modules));
+    const read = layouts.find(({ course }) => course === id)?.elements;
+    for (const { name } of elements.filter(({ byParts }) => byParts === true)) {
+      const prefix = read?.find(({ element }) => element === name)?.parts?.prefix;
+      const works = stage?.elements.find((element) => element.name === name)?.parts;
+      expect([id, works?.map((work) => work.name)]).toEqual([
+        id,
+        works?.map((_, index) => `${prefix}${index + 1}`),
+      ]);
     }
   }
 });

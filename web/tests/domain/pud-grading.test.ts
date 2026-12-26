@@ -64,7 +64,12 @@ describe("grading of a syllabus", () => {
       "0,30",
       "10,00",
     ]);
-    expect([8, 8.25, 6.496].map((mark) => formatFieldMark(mark))).toEqual(["8,0", "8,25", "6,49"]);
+    expect([8, 8.25, 6.496, 6.499999996].map((mark) => formatFieldMark(mark))).toEqual([
+      "8,0",
+      "8,25",
+      "6,49",
+      "6,49",
+    ]);
   });
 
   it("shows percentage weights for marks given in grade points", () => {

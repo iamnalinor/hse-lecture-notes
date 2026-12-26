@@ -208,12 +208,19 @@ describe("grade calculator page", () => {
 
   it("keeps the calculator on screen while the next course loads, then shows only its works", async () => {
     const calculus = { ...COURSE, id: "calculus", title: "Математический анализ" };
+    const grading = PAGE.grading.map((stage) => ({
+      ...stage,
+      elements: [
+        { name: "Коллоквиум", weight: 0.4 },
+        { name: "ДЗ", weight: 0.6 },
+      ],
+    }));
     const answer = Promise.withResolvers<undefined>();
     vi.stubGlobal(
       "fetch",
       vi.fn<typeof fetch>(async () => {
         await answer.promise;
-        return Response.json({ ...PAGE, ...calculus });
+        return Response.json({ ...PAGE, ...calculus, grading });
       }),
     );
     renderWithApp(<Suspense fallback={<p>Скелет</p>}>{SCREEN}</Suspense>, {
@@ -245,6 +252,8 @@ describe("grade calculator page", () => {
       );
     });
     expect(screen.getByRole("button", { name: /^Курс:/u })).toBe(picker);
+    expect(slider("Коллоквиум")).toBeVisible();
+    expect(screen.queryByRole("slider", { name: "КР-1" })).toBeNull();
     // The marks of algebra stay with algebra.
     expect(result()).toBe("Итог0,00");
     vi.unstubAllGlobals();

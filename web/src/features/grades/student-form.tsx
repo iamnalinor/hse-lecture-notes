@@ -127,7 +127,7 @@ export const StudentForm = ({ error, isFocused, onSubmit, student }: Props) => {
     <form
       aria-busy={isPending}
       aria-describedby={message === undefined ? undefined : errorId}
-      className="space-y-5"
+      className="relative space-y-5"
       onSubmit={(event) => {
         event.preventDefault();
         void submit({ group, name: tidyName(name) });
@@ -157,7 +157,12 @@ export const StudentForm = ({ error, isFocused, onSubmit, student }: Props) => {
         <SubmitButton isPending={isPending} />
       </div>
       {message !== undefined && (
-        <p className="text-subhead text-pretty text-red" id={errorId} role="alert">
+        // Out of the flow: the centred form must not move when the message comes and goes.
+        <p
+          className="absolute inset-x-0 top-full pt-4 text-subhead text-pretty text-red"
+          id={errorId}
+          role="alert"
+        >
           {message}
         </p>
       )}

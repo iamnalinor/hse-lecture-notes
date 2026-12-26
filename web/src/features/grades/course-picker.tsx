@@ -51,32 +51,34 @@ export const CoursePicker = ({ courses, picked }: Props) => {
   const close = () => dialogRef.current?.close();
   return (
     <>
-      <button
-        aria-controls={dialogId}
-        aria-expanded={isOpen}
-        aria-haspopup="dialog"
-        aria-label={`Курс: ${picked.title}`}
-        className="group -mx-2 inline-flex max-w-[calc(100%+1rem)] cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-title1 font-bold tracking-tight text-ink transition-colors duration-150 hover:bg-wash"
-        onClick={() => {
-          const box = buttonRef.current?.getBoundingClientRect();
-          setPlace(
-            box !== undefined &&
-              typeof globalThis.matchMedia === "function" &&
-              matchMedia(WIDE).matches
-              ? { left: box.left, margin: 0, top: box.bottom + 6 }
-              : undefined,
-          );
-          setIsOpen(true);
-          dialogRef.current?.showModal();
-        }}
-        ref={buttonRef}
-        type="button"
-      >
-        <span className="min-w-0">{picked.title}</span>
-        <span className="shrink-0 rotate-90 text-muted transition-transform duration-200 group-hover:text-ink group-aria-expanded:-rotate-90 motion-reduce:transition-none">
-          <ChevronIcon size={22} />
-        </span>
-      </button>
+      <h1 className="flex min-w-0">
+        <button
+          aria-controls={dialogId}
+          aria-expanded={isOpen}
+          aria-haspopup="dialog"
+          aria-label={`Курс: ${picked.title}`}
+          className="group -mx-2 inline-flex max-w-[calc(100%+1rem)] cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-title1 font-bold tracking-tight text-ink transition-colors duration-150 hover:bg-wash"
+          onClick={() => {
+            const box = buttonRef.current?.getBoundingClientRect();
+            setPlace(
+              box !== undefined &&
+                typeof globalThis.matchMedia === "function" &&
+                matchMedia(WIDE).matches
+                ? { left: box.left, margin: 0, top: box.bottom + 6 }
+                : undefined,
+            );
+            setIsOpen(true);
+            dialogRef.current?.showModal();
+          }}
+          ref={buttonRef}
+          type="button"
+        >
+          <span className="min-w-0">{picked.title}</span>
+          <span className="shrink-0 rotate-90 text-muted transition-transform duration-200 group-hover:text-ink group-aria-expanded:-rotate-90 motion-reduce:transition-none">
+            <ChevronIcon size={22} />
+          </span>
+        </button>
+      </h1>
       {/* The padding is on the inner box: a click on the dialog element itself is the backdrop. */}
       <dialog
         aria-label="Курсы"

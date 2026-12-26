@@ -195,9 +195,7 @@ export const Component = () => {
       </nav>
       {/* The heading stays when the course changes: the picker keeps the focus. */}
       <div className="mt-4 flex items-center justify-between gap-4 sm:mt-5">
-        <h1 className="flex min-w-0">
-          <CoursePicker courses={index?.filter((entry) => entry.hasGrading) ?? []} picked={page} />
-        </h1>
+        <CoursePicker courses={index?.filter((entry) => entry.hasGrading) ?? []} picked={page} />
         <PudLink className={`${LINK_BUTTON} shrink-0`} to={paths.pud(page.id)}>
           ПУД
         </PudLink>
