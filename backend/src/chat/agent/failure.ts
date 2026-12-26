@@ -1,16 +1,11 @@
 import type { AgentLoopParams, TurnState } from "./state";
 
 import { classifyError } from "../../http/public-error";
-import { CodexAuthError } from "../../llm/codex-auth";
-import { LlmUpstreamError } from "../../llm/responses-stream";
-import { ProxyConnectError, ResponseEofError } from "../../llm/socks5-fetch";
+import { LlmUpstreamError, ResponseEofError } from "../../llm/errors";
 import { logEvent } from "../../logger";
 import { estimateUncertainRoundCostMicros } from "../../pricing";
 
 function errorCodeOf(error: unknown): string {
-  if (error instanceof CodexAuthError) {
-    return "oauth_unavailable";
-  }
   return error instanceof ResponseEofError ? "upstream_eof" : classifyError(error).code;
 }
 
@@ -25,12 +20,8 @@ export function recordTurnFailure(
   error: unknown,
   runSignal: AbortSignal,
 ): void {
-  const isProxy = error instanceof ProxyConnectError;
   const isUnknownRequest =
-    s.pendingRequest &&
-    !isProxy &&
-    !(error instanceof CodexAuthError) &&
-    !(error instanceof LlmUpstreamError && error.status < 500);
+    s.pendingRequest && !(error instanceof LlmUpstreamError && error.status < 500);
   const roundCost = isUnknownRequest
     ? estimateUncertainRoundCostMicros(
         p.route,

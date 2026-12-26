@@ -22,7 +22,6 @@ export const block = z.object({
     "concurrent_run",
     "global_budget_exceeded",
     "guest_budget_exceeded",
-    "oauth_unavailable",
     "rate_limited",
     "service_unavailable",
     "tier_quota_exceeded",

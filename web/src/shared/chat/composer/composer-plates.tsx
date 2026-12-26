@@ -21,7 +21,6 @@ export const resolveBottomMode = (block: ChatBlock | null): BottomMode => {
   }
   if (
     block.code === "service_unavailable" ||
-    block.code === "oauth_unavailable" ||
     block.code === "global_budget_exceeded" ||
     block.code === "concurrent_run"
   ) {

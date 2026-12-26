@@ -3,9 +3,10 @@ import { recordTurnFailure } from "./agent/failure";
 import { playRound } from "./agent/round";
 import { applyInterruption, settleRun } from "./agent/settle";
 import { type AgentLoopParams, createTurnState, type RoundContext } from "./agent/state";
+import { turnTools } from "./agent/tool-calls";
 import { insertAutoSearch, logAutoSearchOutcome } from "./auto-search";
 import { type PreparedTurnContext, prepareTurnContext } from "./history";
-import { METADATA_PROMPT, SYSTEM_PROMPT } from "./system-prompt";
+import { metadataPrompt, SYSTEM_PROMPT } from "./system-prompt";
 import { AgentToolRunner } from "./tools/runner";
 
 /**
@@ -60,7 +61,8 @@ export async function executeAgentRun(p: AgentLoopParams): Promise<void> {
       s,
       signal: abort.signal,
       prepared,
-      instructions: `${SYSTEM_PROMPT}\n\n${METADATA_PROMPT}`,
+      instructions: `${SYSTEM_PROMPT}\n\n${metadataPrompt(p.provider.serviceCallOrder)}`,
+      tools: turnTools(p.provider.serviceCallOrder),
       runner: new AgentToolRunner({
         signal: abort.signal,
         env: p.env,

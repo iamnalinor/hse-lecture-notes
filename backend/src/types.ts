@@ -33,22 +33,19 @@ export type Env = {
   // Vars
   LLM_PROVIDER?: string;
   OPENAI_BASE_URL?: string;
+  ANTHROPIC_BASE_URL?: string;
   ALLOWED_ORIGINS: string;
   EJUDGE_RELAY_TARGETS?: string;
   TURNSTILE_EXPECTED_HOSTNAMES: string;
-  CODEX_OAUTH_CLIENT_ID: string;
-  CODEX_RESPONSES_URL: string;
-  CODEX_TOKEN_URL: string;
   TELEGRAM_JWKS_URL: string;
   TELEGRAM_ISSUER: string;
 
   // Secrets
   OPENAI_API_KEY?: string;
+  ANTHROPIC_API_KEY?: string;
   LLM_CONNECTIONS?: string;
   ALLOWANCE_JWT_SECRET: string;
   BROWSER_TOKEN_SECRET: string;
-  CODEX_CREDENTIALS_ENCRYPTION_KEY: string;
-  CODEX_PROXY_URL?: string;
   TURNSTILE_SECRET_KEY: string;
   TELEGRAM_BOT_TOKEN?: string;
   TELEGRAM_CLIENT_ID: string;
@@ -145,7 +142,6 @@ export type BlockInfo = {
     | "concurrent_run"
     | "global_budget_exceeded"
     | "guest_budget_exceeded"
-    | "oauth_unavailable"
     | "rate_limited"
     | "service_unavailable"
     | "tier_quota_exceeded";
@@ -177,10 +173,11 @@ export type CaptchaAllowanceJwtPayload = {
 };
 
 // =============================================================================
-// Codex Responses API types
+// Model conversation: items and tools in the OpenAI Responses format, which is also what is stored.
+// Other providers convert at their own boundary (`llm/`).
 // =============================================================================
 
-export type CodexFunctionTool = {
+export type LlmTool = {
   type: "function";
   name: string;
   description: string;
@@ -188,7 +185,7 @@ export type CodexFunctionTool = {
   strict?: boolean;
 };
 
-export type CodexInputItem =
+export type LlmInputItem =
   | {
       type: "function_call";
       id?: string;
@@ -213,6 +210,8 @@ export type CodexInputItem =
       id?: string;
       summary?: unknown;
       encrypted_content?: string;
+      /** The thinking block of an Anthropic model as the API returned it. */
+      block?: Record<string, unknown>;
       [key: string]: unknown;
     };
 
@@ -227,20 +226,18 @@ export type LlmRoundRequest = {
   effort: string;
   model: ModelId;
   instructions: string;
-  input: CodexInputItem[];
-  tools: CodexFunctionTool[];
+  input: LlmInputItem[];
+  tools: LlmTool[];
   maxResponseChars: number;
-  toolChoice?: "auto" | "none" | "required" | { type: "function"; name: string };
+  toolChoice?: "auto" | "none";
   parallelToolCalls?: boolean;
   /**
   Routes requests that share a long prefix to the same cache (`prompt_cache_key` in Responses). Without it the
   static prefix (instructions and tools, ~3k tokens) was never cached across requests (production, 24–26.11.2026).
   */
   promptCacheKey?: string;
-  hideText?: boolean;
   signal: AbortSignal;
   onDelta: (delta: string) => void;
-  onUnconfirmedRetry?: () => void;
 };
 
 export type TurnSuggestion = {
@@ -248,10 +245,10 @@ export type TurnSuggestion = {
 };
 export type TurnContextSnapshot = {
   version: 1;
-  contextItems: CodexInputItem[];
-  userItem: CodexInputItem;
+  contextItems: LlmInputItem[];
+  userItem: LlmInputItem;
   /** The automatic search for this question, after it (`chat/auto-search.ts`). Absent when none ran. */
-  retrievalItems?: CodexInputItem[];
+  retrievalItems?: LlmInputItem[];
   currentDocOrder: number;
 };
 export type ReplayProvenance = {
@@ -266,19 +263,23 @@ export type AgentReplayEnvelope = {
   version: 1;
   complete: boolean;
   provenance: null | ReplayProvenance;
-  items: CodexInputItem[];
+  items: LlmInputItem[];
 };
 export type LlmRoundResult = {
   observedOutputChars?: number;
   responseId?: string;
   protocolViolations?: string[];
   refusal?: string;
+  /** Thinking blocks of the history the API left out, for example because the text before them had changed. */
+  droppedThinkingBlocks?: number;
+  /** The provider expects the tool results and may continue the answer after them. */
+  awaitsToolResults?: boolean;
 
   completed: boolean;
   status: string;
   text: string;
   truncated: boolean;
-  outputItems: CodexInputItem[];
+  outputItems: LlmInputItem[];
   functionCalls: {
     id?: string;
     callId: string;
@@ -288,7 +289,12 @@ export type LlmRoundResult = {
   usage: null | RoundTokenUsage;
 };
 
+/** When a provider wants the service calls of a turn: beside the answer's text or before it. */
+export type ServiceCallOrder = "before-answer" | "beside-answer";
+
 export type LlmProvider = {
+  /** `beside-answer` when unset. */
+  readonly serviceCallOrder?: ServiceCallOrder;
   runRound(req: LlmRoundRequest): Promise<LlmRoundResult>;
 };
 

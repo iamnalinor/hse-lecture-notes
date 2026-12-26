@@ -20,7 +20,6 @@ export type ChatBlockCode =
   | "concurrent_run"
   | "global_budget_exceeded"
   | "guest_budget_exceeded"
-  | "oauth_unavailable"
   | "rate_limited"
   | "service_unavailable"
   | "tier_quota_exceeded";
@@ -320,7 +319,6 @@ export const blockPlateCopy = (block: ChatBlock, tier: ChatTier, nowMs: number):
         title: "Ответ еще готовится",
       };
     }
-    case "oauth_unavailable":
     case "service_unavailable": {
       return {
         body: "ИИ-сервис сейчас недоступен. Черновик сохранен — попробуй чуть позже.",

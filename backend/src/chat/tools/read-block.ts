@@ -1,4 +1,4 @@
-import type { CodexFunctionTool } from "../../types";
+import type { LlmTool } from "../../types";
 import type { ToolArgs, ToolExecutionContext, ToolResult } from "./types";
 
 import { type BlockRefRow, findBlockIdByAnchor, readBlockWithRefs } from "../../course-repo";
@@ -7,7 +7,7 @@ import { textArg } from "./args";
 import { ownTitle, readableLabel } from "./block-label";
 import { classifyChronology } from "./chronology";
 
-export const READ_BLOCK_TOOL: CodexFunctionTool = {
+export const READ_BLOCK_TOOL: LlmTool = {
   type: "function",
   name: "read_block",
   description:

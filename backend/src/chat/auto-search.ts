@@ -1,4 +1,4 @@
-import type { CodexInputItem, QuotePayload } from "../types";
+import type { LlmInputItem, QuotePayload } from "../types";
 import type { AgentLoopParams, TurnState } from "./agent/state";
 import type { PreparedTurnContext } from "./history";
 import type { AgentToolRunner } from "./tools/runner";
@@ -57,7 +57,7 @@ const tagValue = (query: string): string =>
 The search as the system's own input, not the student's: `SYSTEM_PROMPT` names the tag and says how far to trust it.
 Placed after the question, so it reads as the answer to it.
 */
-function retrievalItem(query: string, output: string): CodexInputItem {
+function retrievalItem(query: string, output: string): LlmInputItem {
   return {
     type: "message",
     role: "developer",

@@ -41,9 +41,9 @@ Workers rate limit bindings (`ratelimits` in `wrangler.jsonc`) track requests pe
 
 | Binding                            | Counts                            | Limit       | Why                                                |
 | ---------------------------------- | --------------------------------- | ----------- | -------------------------------------------------- |
-| `ALLOWANCE_RATE_LIMIT_PER_NETWORK` | `POST /v1/allowance`, by network  | 5 / minute  | Applied before calling Turnstile.                  |
-| `RELAY_RATE_LIMIT_PER_BROWSER`     | Relay connections, by `browserId` | 10 / minute | Bounds connections opened with one allowance.      |
-| `RELAY_RATE_LIMIT_PER_NETWORK`     | Relay connections, by network     | 60 / minute | Bounds connections across browsers on one network. |
+| `ALLOWANCE_RATE_LIMIT_PER_NETWORK` | `POST /v1/allowance`, by network  | 15 / minute | Applied before calling Turnstile.                  |
+| `RELAY_RATE_LIMIT_PER_BROWSER`     | Relay connections, by `browserId` | 30 / minute | Bounds connections opened with one allowance.      |
+| `RELAY_RATE_LIMIT_PER_NETWORK`     | Relay connections, by network     | 150 / min.  | Bounds connections across browsers on one network. |
 | `GRADES_RATE_LIMIT_PER_BROWSER`    | Grade lookups, by `browserId`     | 10 / minute | A student looks up one name, not a list.           |
 | `GRADES_RATE_LIMIT_PER_NETWORK`    | Grade lookups, by network         | 60 / minute | A class may share the address of the university.   |
 
@@ -65,25 +65,37 @@ Each bucket has a default model, effort and pricing version. An optional `routes
 
 ## LLM provider selection
 
-`LlmProvider` has two implementations: Codex OAuth and the standard OpenAI **Responses API** with API-key authentication. Set `LLM_PROVIDER` to select the default provider. When it is unset, the default is Codex.
+`LlmProvider` has two implementations, both with API-key authentication: the OpenAI **Responses API** and the Anthropic **Messages API**. `LLM_PROVIDER` is `openai` (also when unset) or `anthropic`. Set these Worker environment variables/secrets:
 
-For OpenAI, set these Worker environment variables/secrets (or put them in `backend/.env` for local `wrangler dev`; `.env` is ignored by Git):
+| Provider    | Secret              | Optional base URL    | Default base URL            | Appended path  |
+| ----------- | ------------------- | -------------------- | --------------------------- | -------------- |
+| `openai`    | `OPENAI_API_KEY`    | `OPENAI_BASE_URL`    | `https://api.openai.com/v1` | `/responses`   |
+| `anthropic` | `ANTHROPIC_API_KEY` | `ANTHROPIC_BASE_URL` | `https://api.anthropic.com` | `/v1/messages` |
 
-```dotenv
-LLM_PROVIDER=openai
-OPENAI_API_KEY=your-api-key
-OPENAI_BASE_URL=https://api.openai.com/v1
-```
+`wrangler.jsonc` lists `secrets.required`, so local `wrangler dev` takes from `backend/.env` or `.dev.vars` (both ignored by Git) only the names in `vars` or in that list: `LLM_PROVIDER`, `OPENAI_BASE_URL` and `OPENAI_API_KEY` work there, `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL` and `LLM_CONNECTIONS` are dropped. Pass those as flags, for example `bunx wrangler dev --var LLM_PROVIDER:anthropic --var ANTHROPIC_API_KEY:"$ANTHROPIC_API_KEY"`. A flag value is visible in the local process list, so use a development key.
 
-`OPENAI_API_KEY` is a secret. `OPENAI_BASE_URL` is optional and defaults to `https://api.openai.com/v1`; the provider appends `/responses`, preserving custom path prefixes and accepting trailing slashes. A custom endpoint must support the Responses API, SSE streaming and function calling; a gateway that only implements `/chat/completions` is insufficient. Plain HTTP is accepted only for loopback hosts (local mocks). OpenAI requests use direct fetch and do not use `CODEX_PROXY_URL`, OAuth refresh tokens or Codex-specific headers.
+A deploy fails while a secret of `secrets.required` is unset, so an Anthropic-only deployment has to list `ANTHROPIC_API_KEY` there instead of `OPENAI_API_KEY`.
 
-To select a different Responses connection for a route, set its optional `connection` field to an alias from the `LLM_CONNECTIONS` Worker secret. The secret is a JSON object keyed by alias. Each value has a `baseUrl` and an `apiKey`. D1 can switch between configured connections. Create or update the alias in the Worker secret to use a different URL or rotate a key.
+A custom base URL may carry a path prefix and trailing slashes. It must use HTTPS except for loopback hosts (local mocks), and redirects are not followed. An OpenAI-compatible endpoint must support the Responses API, SSE streaming and function calling; a gateway that only implements `/chat/completions` is insufficient. HTTP and stream failures are surfaced without automatic retries of possibly billable requests.
 
-The endpoint must accept the configured model, reasoning effort, streaming and tool calls, including `tool_choice: "none"`: when a turn runs out of rounds, tool calls or output budget, the last round disables tools and keeps the full tool list, so the request prefix stays cached.
+To select a different connection for a route, set its optional `connection` field to an alias from the `LLM_CONNECTIONS` Worker secret. The secret is a JSON object keyed by alias. Each value has a `baseUrl`, an `apiKey` and an optional `protocol` (`openai`, the default, or `anthropic`). D1 can switch between configured connections. Create or update the alias in the Worker secret to use a different URL or rotate a key.
 
-Both providers share Responses stream parsing, token accounting, tool calls, output limits and cancellation. OpenAI sends `store: false`, replays encrypted reasoning between tool rounds, and preserves optional tool arguments with `strict: false`. HTTP and stream failures are surfaced without automatic retries of possibly billable requests. To switch back, set `LLM_PROVIDER=codex` or remove it.
+The endpoint must accept the configured model, reasoning effort, streaming and tool calls, including `tool_choice: "none"`: when a turn runs out of rounds, tool calls or output budget, the last round disables tools and keeps the full tool list.
 
-Protocol reference: [OpenAI Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create).
+The history, the tool calls, the token accounting, output limits and cancellation are shared: the loop and the storage use the Responses item format, and the Anthropic provider converts at its boundary. Reasoning is replayed only to the endpoint that produced it. OpenAI sends `store: false`, replays encrypted reasoning between tool rounds, and preserves optional tool arguments with `strict: false`.
+
+Protocol references: [OpenAI Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create), [Anthropic Messages API](https://platform.claude.com/docs/en/api/messages).
+
+### Anthropic specifics
+
+- Models with adaptive thinking and effort only (Claude 4.6 and later). The efforts `none` and `minimal` are sent as `low`; Claude Opus 4.6 and Claude Sonnet 4.6 do not accept `xhigh`.
+- A route with an Anthropic model needs its own `pricing`: `src/pricing.ts` has no Anthropic tariffs. Its `minUncertainRoundMicros` should cover a round of thinking: when a stream breaks off, the estimate sees only the visible text. Cached input and cache writes (5-minute TTL) are reported by the API and accounted like OpenAI's.
+- Thinking blocks of every turn are sent back unchanged: without them the prefix would change at the previous answer, and the next question would pay again for the tool results already cached. A turn is replayed whole only after the exact items that preceded it, and otherwise falls back to its visible text (`src/chat/history.ts`). `prefix_mismatch_behavior: "drop_block"` covers what the items do not show, a changed system prompt or tool description: the API drops the old blocks instead of refusing the thread. Each `llm_round` log line has their number in `droppedThinkingBlocks` and is a warning when it is not zero: a drop is expected once after such a change, a steady stream of them means the code itself changes the prefix.
+- A custom endpoint must also accept `thinking.block_binding` with its beta header `thinking-binding-controls-2026-08-01`, `output_config.effort` and the top-level `cache_control`.
+- Before a Claude model goes into the policy, run `ANTHROPIC_LIVE_TESTS=1 bun test tests/llm/anthropic-live.test.ts` with a real key and with that model in `ANTHROPIC_TEST_MODEL`.
+- The last round without tools (`tool_choice: "none"`) reads only the tools and the system prompt from the cache; the API caches messages separately for each `tool_choice`. It happens only when a turn runs into its limits.
+- `claude-opus-5-6`, `claude-sonnet-5-6` and `claude-sonnet-5-5` return longer text written before a tool call as thinking, which the chat does not show. So for Claude the prompt and the metadata tool descriptions ask for the service calls before the answer (`src/chat/call-order.ts`), and after a response that stopped for tool results the loop asks for the rest even when only `set_topic` or `suggest_reply` was called. If that continuation is empty, the text already shown stays as an incomplete answer (`upstream_empty_answer`). Text the model still writes before a call may stay hidden: check this with the live endpoint before putting one of these models in the policy.
+- A refusal ends the turn with `upstream_refusal`, and its question and partial answer stay out of the context of the next ones: Claude keeps refusing while they are there. The server-side `fallbacks` parameter is not sent, because a fallback model is billed at another tariff.
 
 ## Setup & Deployment
 
@@ -97,9 +109,8 @@ bun --env-file=../.env run scripts/admin.ts init-db --remote
 # Configure the runtime secrets
 bunx wrangler secret put ALLOWANCE_JWT_SECRET
 bunx wrangler secret put BROWSER_TOKEN_SECRET
-bunx wrangler secret put CODEX_CREDENTIALS_ENCRYPTION_KEY
-bunx wrangler secret put CODEX_PROXY_URL
-bunx wrangler secret put OPENAI_API_KEY
+bunx wrangler secret put OPENAI_API_KEY # required by `secrets.required` in wrangler.jsonc
+bunx wrangler secret put ANTHROPIC_API_KEY # only for Anthropic, see "LLM provider selection"
 bunx wrangler secret put TURNSTILE_SECRET_KEY
 bunx wrangler secret put TELEGRAM_BOT_TOKEN
 bunx wrangler secret put TELEGRAM_CLIENT_ID
@@ -159,10 +170,6 @@ atomic D1 deletion. Failed or racing attempts may leave unused objects in R2.
 ## Managing D1 State (No Admin HTTP Endpoints)
 
 ```bash
-# Seed or rotate encrypted Codex OAuth refresh_token
-CODEX_CREDENTIALS_ENCRYPTION_KEY=... CODEX_INITIAL_REFRESH_TOKEN=... \
-  bun run admin set-codex-token --remote
-
 # Update service policy JSON
 bun run admin set-policy /private/path/policy.json --remote
 
@@ -196,15 +203,18 @@ bun test
 # Uses the key and optional OPENAI_BASE_URL from the ignored root .env.
 env -u OPENAI_API_KEY -u OPENAI_BASE_URL OPENAI_LIVE_TESTS=1 \
   bun --env-file=../.env test tests/llm/openai-live.test.ts
+# The same for Anthropic, with ANTHROPIC_API_KEY and optional ANTHROPIC_BASE_URL.
+env -u ANTHROPIC_API_KEY -u ANTHROPIC_BASE_URL ANTHROPIC_LIVE_TESTS=1 \
+  bun --env-file=../.env test tests/llm/anthropic-live.test.ts
 ```
 
 The command clears inherited key/base URL values before loading the file, because Bun preserves existing environment variables over `.env` values.
 
-Live tests default to `gpt-6-luna` with low reasoning effort. Override `OPENAI_TEST_MODEL` and `OPENAI_TEST_EFFORT` for a model supported by the endpoint. They are skipped in the ordinary suite and never switch the active Worker provider.
+Live tests default to `gpt-6-luna` and `claude-haiku-5-5` with low reasoning effort. Override `OPENAI_TEST_MODEL` and `OPENAI_TEST_EFFORT`, or `ANTHROPIC_TEST_MODEL` and `ANTHROPIC_TEST_EFFORT`, for a model supported by the endpoint. They are skipped in the ordinary suite and never switch the active Worker provider.
 
 ## Turn metadata and bounded context
 
-A new chat's topic comes from a hidden strict `set_topic({title})` call that the model makes in its first round, together with its other calls or beside the answer text; there is no separate topic round. The title is persisted and published at once. Until then, and if the model never calls it, the thread shows its first question as the title, and the next turn asks for a topic again (`title_required`). Later topic changes are optional and are published immediately. A saved title survives a subsequent stop or incomplete answer. All metadata calls, arguments, acknowledgements and validation errors remain private.
+A new chat's topic comes from a hidden `set_topic({title})` call that the model makes in its first round. With OpenAI the tool is `strict` and the call may come together with other calls or beside the answer text, so there is no separate topic round; Claude is asked to make it before the answer text and gets no `strict`. The title is persisted and published at once. Until then, and if the model never calls it, the thread shows its first question as the title, and the next turn asks for a topic again (`title_required`). Later topic changes are optional and are published immediately. A saved title survives a subsequent stop or incomplete answer. All metadata calls, arguments, acknowledgements and validation errors remain private.
 
 `suggest_reply({suggestion})` predicts the student's next message from the recent dialogue and the finished answer. The Worker accepts it in any round of the turn; the last valid call wins, an invalid one leaves the previous suggestion, and it is kept only when the turn ends with an answer. Its first letter follows the case of the student's message. The prompt and the tool description require it in every turn. The Worker does not enforce it: an answer without a suggestion still completes, for example when tool calls are disabled for the final response. It uses plain text and is capped at 80 Unicode code points. Tab inserts it without sending. Touch displays it as the placeholder.
 
@@ -214,7 +224,7 @@ The model receives a whole-exchange suffix of at most 50,000 JavaScript characte
 
 System instructions and tool definitions remain stable. The immutable snapshot of each question stores navigation/catalog/time/title context next to that question. The window is bounded only by its serialized size (`maxHistoryChars`), whole exchanges at a time, oldest first; there is no limit on the number of messages. Complete compatible reasoning/tool exchanges replay within the window; changed or unverified provider/model/effort/prefix compatibility falls back the entire historical exchange to its original question snapshot and visible answer, preserving the stored original.
 
-With `autoSearch: true` in the policy (off when absent), the run searches the materials with the question (`search_materials`, the quote in front when the question is under 60 characters, cut first when the query passes 300; nothing when the query is under 8 characters) before the first round, as one of the turn's `maxToolCalls`. When there are hits (blocks or preparation pages), a developer message `<auto_search query="…">…</auto_search>` follows the question; the query is a JSON string with `<` and `>` escaped, so the student's text cannot close the tag. The system prompt says only the system sets that tag, that its results may be trusted like the model's own call, and that the query is user input. The item joins the question's stored snapshot (`retrievalItems`), stored before the model sees it, so later turns and retries replay it byte for byte; a result that would make the question outgrow `maxHistoryChars` is left out. The student sees it as an ordinary search step. Logs: `auto_search` (hits, size) and `auto_search_outcome` (`modelSearches`: further searches by the model; `cited`: whether the answer text contains a hit's ref or page URL, linked or not). Every request carries `prompt_cache_key: "hse-chat"`: without it, production showed no cached tokens in the first round of any thread (24–26.11.2026).
+With `autoSearch: true` in the policy (off when absent), the run searches the materials with the question (`search_materials`, the quote in front when the question is under 60 characters, cut first when the query passes 300; nothing when the query is under 8 characters) before the first round, as one of the turn's `maxToolCalls`. When there are hits (blocks or preparation pages), a developer message `<auto_search query="…">…</auto_search>` follows the question; the query is a JSON string with `<` and `>` escaped, so the student's text cannot close the tag. The system prompt says only the system sets that tag, that its results may be trusted like the model's own call, and that the query is user input. The item joins the question's stored snapshot (`retrievalItems`), stored before the model sees it, so later turns and retries replay it byte for byte; a result that would make the question outgrow `maxHistoryChars` is left out. The student sees it as an ordinary search step. Logs: `auto_search` (hits, size) and `auto_search_outcome` (`modelSearches`: further searches by the model; `cited`: whether the answer text contains a hit's ref or page URL, linked or not). Every OpenAI request carries `prompt_cache_key: "hse-chat"`: without it, production showed no cached tokens in the first round of any thread (24–26.11.2026).
 
 Bootstrap defaults and production policy target a $15 rolling seven-day global budget, warning at $12; actual plus reserved spend gates admission. Standard tariffs for Terra and Luna were rechecked on 2026-11-24 against [official pricing](https://developers.openai.com/api/docs/pricing.md); pricing version 1 remains valid. Cache savings use returned usage, not an assumed cache hit rate.
 

@@ -15,7 +15,7 @@ import { handleRelay } from "./ejudge-relay/route";
 import { RELAY_PATH_PREFIX } from "./ejudge-relay/target";
 import { handleGrades } from "./grades/route";
 import { corsOrigin, jsonResponse, withCorsHeaders } from "./http/cors";
-import { classifyError } from "./http/public-error";
+import { classifyError, CONFIGURATION_ERROR_MESSAGE } from "./http/public-error";
 import { readBoundedJson } from "./http/request-json";
 import { logEvent } from "./logger";
 import { scheduleVerification } from "./ops/frontend-verification";
@@ -109,9 +109,7 @@ function configurationError(env: Env): null | string {
       return `Required Worker secret ${name} is missing or empty`;
     }
   }
-  return env.LLM_PROVIDER?.trim() === "openai" && !isNonEmpty(env.OPENAI_API_KEY?.trim())
-    ? "Required Worker secret OPENAI_API_KEY is missing or empty"
-    : null;
+  return null;
 }
 
 function logLevelFor(status: number): "error" | "info" | "warn" {
@@ -153,7 +151,11 @@ export default {
       logEvent("error", "configuration_error", { message: error });
       return jsonResponse(
         503,
-        { ...chatError, code: "configuration_error", message: error },
+        {
+          ...chatError,
+          code: "configuration_error",
+          message: CONFIGURATION_ERROR_MESSAGE,
+        },
         { allowedOrigin: corsOrigin(request, env) },
       );
     }

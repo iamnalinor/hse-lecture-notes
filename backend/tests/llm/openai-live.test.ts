@@ -109,15 +109,16 @@ live(
 );
 
 live(
-  "OpenAI live: forced topic then optional suggestion and encrypted replay",
+  "OpenAI live: topic first, then optional suggestion and encrypted replay",
   async () => {
     const { buildMetadataTools, parseTopicArguments, parseSuggestionArguments } = await import(
       "../../src/chat/metadata-tools"
     );
-    const { METADATA_PROMPT } = await import("../../src/chat/system-prompt");
+    const { metadataPrompt } = await import("../../src/chat/system-prompt");
+    const prompt = metadataPrompt();
     const tools = buildMetadataTools();
     const firstReq = request({
-      instructions: METADATA_PROMPT,
+      instructions: `${prompt}\n\nСейчас вызови только set_topic, без текста.`,
       input: [
         {
           type: "message",
@@ -126,14 +127,12 @@ live(
         },
       ],
       tools,
-      toolChoice: { type: "function", name: "set_topic" },
-      hideText: true,
+      toolChoice: "auto",
       parallelToolCalls: true,
     });
     const first = await provider().runRound(firstReq);
     expect(first.completed).toBe(true);
     expect(first.functionCalls).toHaveLength(1);
-    expect(first.text).toBe("");
     expect(parseTopicArguments(defined(first.functionCalls[0]).arguments)).toBeTruthy();
     const input = [
       ...firstReq.input,
@@ -145,7 +144,7 @@ live(
       },
     ];
     const second = await provider().runRound(
-      request({ instructions: METADATA_PROMPT, input, tools, toolChoice: "auto" }),
+      request({ instructions: prompt, input, tools, toolChoice: "auto" }),
     );
     expect(second.completed).toBe(true);
     expect(second.text.trim().length).toBeGreaterThan(0);
@@ -157,7 +156,7 @@ live(
     }
     const third = await provider().runRound(
       request({
-        instructions: METADATA_PROMPT,
+        instructions: prompt,
         tools,
         toolChoice: "none",
         input: [

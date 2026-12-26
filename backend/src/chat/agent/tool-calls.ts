@@ -1,4 +1,4 @@
-import type { ChatStep } from "../../types";
+import type { ChatStep, LlmTool, ServiceCallOrder } from "../../types";
 
 import { isNonEmpty } from "../../text";
 import {
@@ -15,7 +15,10 @@ import { appendToolJson, appendToolOutput, type RoundContext, type ToolCall } fr
 export const TOOL_NAMES = new Set(AGENT_TOOLS.map((t) => t.name));
 
 /** Every tool offered to the model in a turn: document tools and the metadata tools. */
-export const TURN_TOOLS = [...AGENT_TOOLS, ...buildMetadataTools()];
+export const turnTools = (order?: ServiceCallOrder): LlmTool[] => [
+  ...AGENT_TOOLS,
+  ...buildMetadataTools(order),
+];
 
 const TOOL_OUTPUT_LIMIT_ERROR = {
   error: "tool_output_limit",

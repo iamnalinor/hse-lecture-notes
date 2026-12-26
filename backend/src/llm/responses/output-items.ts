@@ -1,11 +1,9 @@
-import type { CodexInputItem, LlmRoundResult, RoundTokenUsage } from "../../types";
+import type { LlmInputItem, LlmRoundResult, RoundTokenUsage } from "../../types";
 
 import { MAX_METADATA_ARGUMENTS_CHARS } from "../../chat/metadata-tools";
 import { isNonEmpty } from "../../text";
+import { object, type Raw } from "../json";
 
-export type Raw = Record<string, unknown>;
-export const object = (v: unknown): null | Raw =>
-  v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Raw) : null;
 export function extractUsage(response: null | Raw): null | RoundTokenUsage {
   const u = object(response?.usage),
     details = object(u?.input_tokens_details);
@@ -39,7 +37,7 @@ export function extractUsage(response: null | Raw): null | RoundTokenUsage {
   };
 }
 type ParsedOutput = {
-  outputItems: CodexInputItem[];
+  outputItems: LlmInputItem[];
   functionCalls: LlmRoundResult["functionCalls"];
   violations: string[];
   text: string;
@@ -125,7 +123,7 @@ function readMessage(item: Raw, out: ParsedOutput, isStrict: boolean): void {
 function readItem(item: Raw, out: ParsedOutput, ids: Set<string>, isStrict: boolean): void {
   switch (item.type) {
     case "reasoning": {
-      out.outputItems.push(item as CodexInputItem);
+      out.outputItems.push(item as LlmInputItem);
       break;
     }
     case "function_call": {

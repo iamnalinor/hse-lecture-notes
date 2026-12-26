@@ -125,6 +125,8 @@ export type HistoryRow = {
   created_at: number;
   course: string;
   doc_id: string;
+  /** The model refused to answer (1 or 0); a later answer to the same question clears it. */
+  is_refused: number;
 };
 
 export function selectContextVersionStatement(
@@ -146,9 +148,11 @@ export function selectHistoryRowsStatement(
   return db
     .prepare(`SELECT id,seq,role,status,content_tex,quote_json,prompt_context_json,
       CASE WHEN length(agent_items_json) <= ? THEN agent_items_json ELSE NULL END AS agent_items_json,
-      created_at,course,doc_id FROM chat_messages
+      created_at,course,doc_id,
+      status <> 'done' AND id IN (SELECT assistant_message_id FROM usage_runs
+        WHERE thread_id = ? AND error_code = 'upstream_refusal') AS is_refused FROM chat_messages
       WHERE thread_id = ? ORDER BY seq DESC LIMIT ?`)
-    .bind(args.maxEnvelopeChars, args.threadId, args.limit);
+    .bind(args.maxEnvelopeChars, args.threadId, args.threadId, args.limit);
 }
 
 // ---------------------------------------------------------------------------

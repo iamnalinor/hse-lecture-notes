@@ -1,23 +1,11 @@
 import { expect, spyOn, test } from "bun:test";
 
-import type {
-  ChatStreamFrame,
-  CodexInputItem,
-  Env,
-  LlmRoundRequest,
-  LlmRoundResult,
-  ServicePolicy,
-} from "../../src/types";
+import type { LlmInputItem, LlmRoundResult } from "../../src/types";
 
-import defaults from "../../policy.json";
-import { executeAgentRun } from "../../src/chat/agent-loop";
-import { TURN_TOOLS } from "../../src/chat/agent/tool-calls";
+import { turnTools } from "../../src/chat/agent/tool-calls";
 import { AgentToolRunner } from "../../src/chat/tools/runner";
-import { TrackedD1 } from "../../src/db";
 import { defined } from "../../src/defined";
-import { admitRunAtomic } from "../../src/quotas/admit";
-import { isNonEmpty } from "../../src/text";
-import { SqliteD1Shim } from "../support/d1";
+import { fixture } from "../support/agent-loop";
 
 const topic = (title = "Тема") => ({
   callId: `t${crypto.randomUUID()}`,
@@ -46,10 +34,10 @@ const round = (
             type: "message",
             role: "assistant",
             content: [{ type: "output_text", text }],
-          } as CodexInputItem,
+          } as LlmInputItem,
         ]),
     ...calls.map(
-      (c): CodexInputItem => ({
+      (c): LlmInputItem => ({
         type: "function_call",
         call_id: c.callId,
         name: c.name,
@@ -60,94 +48,6 @@ const round = (
   functionCalls: calls,
   usage: { inputTokens: 10, cachedTokens: 0, cacheWriteTokens: 0, outputTokens: 5 },
 });
-async function fixture(
-  rounds: LlmRoundResult[],
-  maxRounds = 6,
-  hasTitle = false,
-  maxOutputChars = defaults.maxToolOutputChars,
-  maxRunDurationMs = defaults.maxRunDurationMs,
-  options: {
-    stop?: AbortController;
-    routes?: NonNullable<ServicePolicy["routes"]>;
-    question?: string;
-    generationDeadlineMs?: number;
-  } = {},
-) {
-  const shim = new SqliteD1Shim(),
-    db = new TrackedD1(shim.asD1()),
-    policy = {
-      ...structuredClone(defaults),
-      maxToolRounds: maxRounds,
-      maxRunDurationMs,
-      maxToolOutputChars: maxOutputChars,
-      maxTotalToolOutputChars: maxOutputChars,
-      routes: options.routes,
-    };
-  const env = { DB: shim.asD1(), LLM_PROVIDER: "openai" } as Env;
-  const admit = await admitRunAtomic(db, policy, {
-    env,
-    axes: { tier: "guest", telegramId: null, browserId: "b", ipAddress: "i", fingerprint: "" },
-    clientRequestId: "r",
-    payloadHash: "h",
-    threadId: null,
-    course: "",
-    docId: "",
-    questionText: options.question ?? "Вопрос",
-    quote: null,
-  });
-  if (admit.kind !== "admitted") {
-    throw new Error(admit.kind);
-  }
-  if (hasTitle) {
-    shim.sqlite.query("UPDATE chat_threads SET generated_title='Existing'").run();
-  }
-  const frames: ChatStreamFrame[] = [],
-    requests: LlmRoundRequest[] = [];
-  await executeAgentRun({
-    env,
-    db,
-    provider: {
-      async runRound(req) {
-        await Promise.resolve();
-        requests.push(req);
-        const r = rounds.shift();
-        if (r === undefined) {
-          throw new Error("unexpected extra request");
-        }
-        if (isNonEmpty(r.text)) {
-          req.onDelta(r.text);
-        }
-        return r;
-      },
-    },
-    policy,
-    generationDeadlineMs: options.generationDeadlineMs ?? admit.generationDeadlineMs,
-    runId: admit.runId,
-    threadId: admit.threadId,
-    preparedContext: admit.preparedContext,
-    generatedTitle: hasTitle ? "Existing" : admit.generatedTitle,
-    contextLimited: admit.contextLimited,
-    course: "",
-    docId: "",
-    tier: "guest",
-    bucket: admit.bucket,
-    route: admit.route,
-    initialReserveMicros: admit.reserveMicros,
-    degraded: admit.degraded,
-    questionCreatedAt: admit.questionCreatedAt,
-    questionText: options.question ?? "Вопрос",
-    quote: null,
-    signal: options.stop?.signal ?? new AbortController().signal,
-    isStoppedByUser: () => Boolean(options.stop?.signal.aborted),
-    sendFrame: (f) => {
-      frames.push(f);
-    },
-  });
-  const message = shim.sqlite
-    .query("SELECT status,content_tex,suggestion FROM chat_messages WHERE role='assistant'")
-    .get();
-  return { shim, frames, requests, message };
-}
 
 test("a run that starts after its generation deadline never calls the model", async () => {
   const { requests, shim } = await fixture([], 6, false, undefined, undefined, {
@@ -174,8 +74,7 @@ test("the topic comes with the first round's other calls, with no round of its o
   const r = await fixture([round("", [topic(), read()]), round("Ответ")]);
   expect(r.requests).toHaveLength(2);
   expect(r.requests[0]?.toolChoice).toBe("auto");
-  expect(r.requests[0]?.tools.map(({ name }) => name)).toEqual(TURN_TOOLS.map(({ name }) => name));
-  expect(r.requests[0]?.hideText).toBeFalsy();
+  expect(r.requests[0]?.tools.map(({ name }) => name)).toEqual(turnTools().map(({ name }) => name));
   expect(r.message).toMatchObject({ status: "done", content_tex: "Ответ" });
   expect(r.frames.findIndex((f) => f.type === "title")).toBeLessThan(
     r.frames.findIndex((f) => f.type === "delta"),
@@ -443,3 +342,9 @@ test.each([
     expect(finalizedRun(r)).toEqual({ status: "done", reserved_cost_micros: 0 });
   },
 );
+
+test("the paragraph break between rounds counts against the response limit", async () => {
+  const r = await fixture([round("Раз", [read()]), round("Два")]);
+  const [first, second] = r.requests.map(({ maxResponseChars }) => maxResponseChars);
+  expect(defined(first) - defined(second)).toBe("Раз\n\n".length);
+});

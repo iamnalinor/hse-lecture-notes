@@ -27,7 +27,7 @@ export class ChatRunner extends DurableObject<Env> {
   ): Promise<void> {
     const db = new TrackedD1(this.env.DB);
     try {
-      const provider = createLlmProvider(this.env, db, admit.route.connection);
+      const provider = createLlmProvider(this.env, admit.route.connection);
       await executeAgentRun({
         env: this.env,
         db,

@@ -3,7 +3,7 @@
 built into `data/<course>/<id>/bank.json` on the site). The Worker reads the published JSON, so a bank
 reaches the chat as soon as Pages deploys it: no D1 or Vectorize sync.
 */
-import type { ChatStep, CodexFunctionTool } from "../../types";
+import type { ChatStep, LlmTool } from "../../types";
 
 import { isNonEmpty } from "../../text";
 import { textArg } from "./args";
@@ -44,7 +44,7 @@ const bankList = (): string =>
     .map(([course, ids]) => ids.map((id) => `${course}/${id}`).join(", "))
     .join(", ");
 
-export const SAMPLE_PROBLEMS_TOOL: CodexFunctionTool = {
+export const SAMPLE_PROBLEMS_TOOL: LlmTool = {
   type: "function",
   name: "sample_problems",
   description: `Случайные задачи из банка генератора вариантов к КР, коллоквиуму или экзамену (тот же банк, что в «Генераторе вариантов» на странице подготовки). Для «проверь меня», тренировки и пробного варианта. Возвращает условия (LaTeX), ответ или ключевой шаг (answer) и ссылки на разборы (передай строку из refs в read_block как id). mode=variant без kind — по задаче на каждый номер варианта. Банки: ${bankList()}.`,
@@ -131,7 +131,7 @@ export type SampleArgs = {
 export function parseSampleArgs(args: Record<string, unknown>): SampleArgs | { error: string } {
   const course = textArg(args, "course").trim();
   const prepId = textArg(args, "prep_id").trim();
-  if (BANKS[course]?.includes(prepId) !== true) {
+  if (!Object.hasOwn(BANKS, course) || BANKS[course]?.includes(prepId) !== true) {
     return { error: `Unknown problem bank ${course}/${prepId}. Available banks: ${bankList()}` };
   }
   const rawCount = Number(args.count ?? DEFAULT_COUNT);

@@ -84,17 +84,14 @@ function fixture(): Fixture {
     },
     ALLOWED_ORIGINS: "https://hse.nalinor.dev",
     TURNSTILE_EXPECTED_HOSTNAMES: "hse.nalinor.dev",
-    CODEX_OAUTH_CLIENT_ID: "app_test",
-    CODEX_RESPONSES_URL: "https://chatgpt.com/backend-api/codex/responses",
-    CODEX_TOKEN_URL: "https://auth.openai.com/oauth/token",
     TELEGRAM_JWKS_URL: "https://oauth.telegram.org/.well-known/jwks.json",
     TELEGRAM_ISSUER: "https://oauth.telegram.org",
     ALLOWANCE_JWT_SECRET: secret,
     BROWSER_TOKEN_SECRET: secret,
-    CODEX_CREDENTIALS_ENCRYPTION_KEY: "test_codex_enc_secret_32_bytes_minimum_ok",
     TURNSTILE_SECRET_KEY: "test_turnstile_secret",
     TELEGRAM_BOT_TOKEN: "123456:test_bot_token",
     TELEGRAM_CLIENT_ID: "123456",
+    OPENAI_API_KEY: "test_openai_key",
     OWNER_TELEGRAM_ID: "999001",
     ...fakeRateLimits(),
   } as unknown as Env;
@@ -445,6 +442,43 @@ describe("captcha allowance", () => {
 });
 
 describe("chat with the captcha allowance", () => {
+  test("a question needs the key of its own route only: a named connection is enough", async () => {
+    const fx = fixture();
+    delete fx.env.OPENAI_API_KEY;
+    const issued = await issue(fx);
+    const unconfigured = await send(fx, frameOf(issued));
+    expect(await unconfigured.json()).toMatchObject({ code: "configuration_error" });
+    fx.env.LLM_CONNECTIONS = JSON.stringify({
+      claude: { protocol: "anthropic", baseUrl: "https://a.example", apiKey: "key" },
+    });
+    fx.shim.sqlite.run(
+      "UPDATE service_config SET value_json = json_set(value_json, '$.buckets.low.connection', 'claude') WHERE key = 'policy'",
+    );
+    const accepted = await send(fx, frameOf(issued));
+    expect(accepted.status).toBe(200);
+  });
+
+  test.each([
+    ["a connection without a key", '{"claude":{"baseUrl":"https://a.example"}}'],
+    ["an unknown connection", "{}"],
+    ["broken connection JSON", "{"],
+  ])("%s is a configuration error that admits nothing", async (_name, connections) => {
+    const fx = fixture();
+    fx.env.LLM_CONNECTIONS = connections;
+    fx.shim.sqlite.run(
+      "UPDATE service_config SET value_json = json_set(value_json, '$.buckets.low.connection', 'claude', '$.buckets.high.connection', 'claude') WHERE key = 'policy'",
+    );
+    const response = await send(fx, frameOf(await issue(fx)));
+    expect(response.status).toBe(503);
+    expect(await errorOf(response)).toMatchObject({ code: "configuration_error" });
+    for (const table of ["usage_runs", "chat_messages"]) {
+      expect(fx.shim.sqlite.query(`SELECT COUNT(*) AS n FROM ${table}`).get()).toEqual({ n: 0 });
+    }
+    expect(
+      fx.shim.sqlite.query("SELECT global_reserved_micros AS n FROM budget_reserves").get(),
+    ).toEqual({ n: 0 });
+  });
+
   test("rate-limits the next question at admission even after a fresh allowance", async () => {
     const fx = fixture();
     fx.shim.sqlite.run(
