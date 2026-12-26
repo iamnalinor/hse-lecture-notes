@@ -184,6 +184,9 @@ test("formulas far below the screen wait, and a new variant does not move the pa
   await expect(lastQuestion(page)).toBeAttached();
   const wide = page.getByRole("listitem").filter({ hasText: "Вопрос definition 50" });
   await expect(wide.locator(".katex")).toHaveCount(0);
+  const title = await page.getByRole("heading", { level: 1 }).boundingBox();
+  const tabs = await page.getByRole("radiogroup").boundingBox();
+  expect(Math.abs((title?.y ?? 0) - (tabs?.y ?? 0))).toBeLessThan(10);
   await wide.evaluate((element) => {
     element.scrollIntoView();
   });

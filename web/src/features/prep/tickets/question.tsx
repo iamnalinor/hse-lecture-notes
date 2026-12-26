@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 
 import { Link } from "react-router";
 
@@ -36,7 +36,7 @@ export const QuestionRow = ({
   children,
   className = "",
   course,
-  height,
+  rowRef,
   number,
   prepId,
   question,
@@ -44,18 +44,9 @@ export const QuestionRow = ({
   readonly children: ReactNode;
   /** Classes of the question text. */
   readonly className?: string;
-  /** In a long list: the row skips its layout offscreen, and this is its height until the first one. */
-  readonly height?: number | undefined;
+  readonly rowRef?: Ref<HTMLLIElement> | undefined;
 }) => (
-  <li
-    className={QUESTION_ROW}
-    data-question={question.id}
-    style={
-      height === undefined
-        ? undefined
-        : { containIntrinsicHeight: `auto ${String(height)}px`, contentVisibility: "auto" }
-    }
-  >
+  <li className={QUESTION_ROW} data-question={question.id} ref={rowRef}>
     <span className={QUESTION_NUMBER}>{number}.</span>
     <div>
       <div

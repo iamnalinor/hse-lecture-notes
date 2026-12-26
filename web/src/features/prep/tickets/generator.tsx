@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import type { TicketQuestion as Question, TicketBank } from "#web/domain/schemas.ts";
 
@@ -116,19 +116,18 @@ const useTicket = (bank: TicketBank, topics: ReadonlySet<string>) => {
     () =>
       lastShown.get(bank) ?? { announcement: "", parts: drawTicket(bank, { topics }), serial: 0 },
   );
-  const show = (next: Shown): void => {
-    lastShown.set(bank, next);
-    setShown(next);
-  };
+  useEffect(() => {
+    lastShown.set(bank, shown);
+  }, [bank, shown]);
   return {
-    draw: (): void => {
-      const parts = drawTicket(bank, { topics });
-      show({ announcement: announce(parts), parts, serial: shown.serial + 1 });
+    draw: (from: ReadonlySet<string>): void => {
+      const parts = drawTicket(bank, { topics: from });
+      setShown({ announcement: announce(parts), parts, serial: shown.serial + 1 });
     },
     shown,
     /** Keeps `serial`: the other questions stay open as they are. */
     swap: (question: Question, number: string): void => {
-      show({
+      setShown({
         ...shown,
         announcement: `Вопрос ${number} заменен`,
         parts: swapQuestion(bank, shown.parts, question),
@@ -148,10 +147,21 @@ const LoadedGenerator = ({ bank, course, prepId }: Props & { readonly bank: Tick
         chosen={chosen}
         groups={bank.topicGroups}
         names={bank.topics}
-        onChange={choose}
+        onChange={(next) => {
+          choose(next);
+          // Nothing to keep on an empty screen: the first topic brings a ticket by itself.
+          if (shown.parts.length === 0 && next.size > 0) {
+            draw(next);
+          }
+        }}
         topics={topics}
       >
-        <GenerateButton isEmpty={isEmpty} onDraw={draw} />
+        <GenerateButton
+          isEmpty={isEmpty}
+          onDraw={() => {
+            draw(chosen);
+          }}
+        />
       </TopicFilter>
       {isEmpty && (
         <p className="mt-2 mb-0 text-subhead text-muted" id="ticket-topics-empty">

@@ -26,7 +26,7 @@ export const SegmentedControl = ({ label, onPick, options, picked }: Props) => {
       />
       {options.map((option, at) => (
         <label
-          className={`relative flex h-8 cursor-pointer items-center justify-center rounded-md px-4 text-subhead font-semibold whitespace-nowrap transition-colors duration-200 select-none has-focus-visible:outline-2 has-focus-visible:outline-def ${at === picked ? "text-ink" : "text-muted hover:text-ink"}`}
+          className={`relative flex h-8 cursor-pointer items-center justify-center rounded-md px-3 text-subhead font-semibold whitespace-nowrap transition-colors duration-200 select-none has-focus-visible:outline-2 has-focus-visible:outline-def max-[22rem]:px-1 max-[22rem]:text-footnote ${at === picked ? "text-ink" : "text-muted hover:text-ink"}`}
           key={option}
         >
           <input

@@ -270,9 +270,9 @@ const Prep = () => (
   <Frame className={PAGE_FRAME}>
     <div className={`${PREP_COLUMN} pb-20`}>
       <Crumbs />
-      <div className="my-4 flex flex-wrap items-center gap-x-6 gap-y-4 sm:mt-5">
+      <div className="my-4 flex flex-wrap items-center gap-4 sm:mt-5">
         <Line type={`${TITLE} min-w-72`} width="w-96" />
-        <Bar className="h-9 w-full sm:w-86" />
+        <Bar className="h-9 w-full sm:w-82" />
       </div>
       <GeneratorSkeleton />
     </div>

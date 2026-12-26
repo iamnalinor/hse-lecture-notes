@@ -195,7 +195,7 @@ describe("TicketGenerator", () => {
     expect(scroll).not.toHaveBeenCalled();
   });
 
-  it("shows the same ticket after a visit to another page", async () => {
+  it("shows the same ticket after a visit to another page", () => {
     const [vieta] = EXAM_BANK.questions;
     if (vieta === undefined) {
       throw new Error("no question");
@@ -214,7 +214,6 @@ describe("TicketGenerator", () => {
         route: "/algebra/exam1",
       });
     const { unmount } = visit();
-    await newTicket();
     const before = listTexts();
     unmount();
     visit();
@@ -222,7 +221,7 @@ describe("TicketGenerator", () => {
   });
 
   it("draws only from the chosen topics, and «Сбросить все» leaves nothing to draw", async () => {
-    view();
+    const first = view();
     await openTopics("Темы: все 2");
     await userEvent.click(screen.getByRole("button", { name: "Определитель" }));
     expect(screen.getByRole("button", { name: "Определитель" })).toHaveAttribute(
@@ -238,6 +237,12 @@ describe("TicketGenerator", () => {
     expect(screen.getByRole("button", { name: "Сгенерировать" })).toHaveAccessibleDescription(
       "Выбери хотя бы одну тему.",
     );
+    first.unmount();
+    view();
+    await openTopics("Темы: 0 из 2");
+    expect(screen.queryByRole("listitem")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Определитель" }));
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
   });
 
   it("turns a group of topics on and off, and shows a part of it", async () => {

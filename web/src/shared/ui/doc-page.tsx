@@ -27,10 +27,10 @@ type Props = {
 
 /** The metadata and the files of the document above a rule; a page without them has no rule either. */
 const InfoRow = ({ actions, meta }: Pick<Props, "actions" | "meta">) =>
-  (meta !== undefined || (actions !== undefined && actions !== false)) && (
+  (meta !== undefined || actions !== undefined) && (
     <div className="flex items-center gap-4 border-b border-rule pb-6 text-footnote text-muted">
       {meta !== undefined && <div className="min-w-0 flex-1">{meta}</div>}
-      {actions !== undefined && actions !== false && (
+      {actions !== undefined && (
         <span className="ml-auto flex flex-wrap justify-end gap-2.5">{actions}</span>
       )}
     </div>
@@ -64,7 +64,7 @@ export const DocPage = ({
         </nav>
         {hero ?? (
           <>
-            <div className="my-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-4 sm:mt-5">
+            <div className="my-4 flex flex-wrap items-center justify-between gap-4 sm:mt-5">
               <h1 className="m-0 text-headline font-bold tracking-tight text-balance sm:text-title1">
                 {heading ?? `${pageName}: ${parentName.toLowerCase()}`}
               </h1>

@@ -93,9 +93,9 @@ export const CourseDocument = (props: Props) => {
   return (
     <DocPage
       actions={
-        (hasPdf || downloads.length > 0) && (
+        hasPdf || downloads.length > 0 ? (
           <Files course={course} docId={docId} downloads={downloads} hasPdf={hasPdf} />
-        )
+        ) : undefined
       }
       aside={contents?.aside}
       besideHeading={props.switcher}

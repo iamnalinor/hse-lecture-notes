@@ -85,12 +85,11 @@ const typesetQueue = (typeset: (row: HTMLElement) => void) => {
 };
 
 /**
-Which rows of a long list have their formulas typeset, with their heights as plain text: the browser's first guess
-for a row it skips. Formulas are nearly all of the cost of a list (a hundred answers are 75 thousand elements), so a
+Which rows of a long list have their formulas typeset. Formulas are nearly all of the cost of a list (a hundred answers are 75 thousand elements), so a
 row waits as plain text until it is near the screen, and stays typeset after that. Printing needs all of them.
 */
 export const useDrawnRows = () => {
-  const [drawn, setDrawn] = useState<ReadonlyMap<number, number>>(() => new Map());
+  const [drawn, setDrawn] = useState<ReadonlySet<number>>(() => new Set());
   const [isPrinted, setIsPrinted] = useState(false);
   const queueRef = useRef<ReturnType<typeof typesetQueue> | undefined>(undefined);
 
@@ -100,8 +99,7 @@ export const useDrawnRows = () => {
       return;
     }
     const queue = (queueRef.current ??= typesetQueue((target) => {
-      const height = Math.round(target.getBoundingClientRect().height);
-      setDrawn((before) => new Map([...before, [Number(target.dataset["row"]), height]]));
+      setDrawn((before) => new Set([...before, Number(target.dataset["row"])]));
     }));
     queue.watch(row);
     return () => {

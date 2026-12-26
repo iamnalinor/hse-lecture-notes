@@ -8,7 +8,7 @@ const MAX_FRAMES = 60;
 /**
 Keeps the page aligned until the reader takes over: frame by frame until nothing moves, then again at every
 change of its height. Offscreen blocks replace their estimated heights as the viewport moves, and the question
-lists of a prep page grow for seconds. `didMove` aligns the page and says whether it had to scroll. Returns the
+rows of a prep page change height once typeset. `didMove` aligns the page and says whether it had to scroll. Returns the
 function that stops it.
 */
 export const keepInPlace = (didMove: () => boolean): (() => void) => {
