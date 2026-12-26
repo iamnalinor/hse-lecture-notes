@@ -106,7 +106,7 @@ type ShownCourse = {
   readonly calculator: {
     readonly modules: readonly [number, number];
     readonly isExamTaken: boolean;
-    /** By element, or by `element/part`. Of a range the lower bound. */
+    /** By element, or by `element/part`. Of a range the upper bound. */
     readonly marks: Readonly<Record<string, number>>;
   };
 };
@@ -134,8 +134,8 @@ function calculatorMarks(
       return [];
     }
     return byParts === true
-      ? (mark.parts ?? []).map((part) => [`${name}/${part.name}`, part.low] as const)
-      : [[name, mark.low] as const];
+      ? (mark.parts ?? []).map((part) => [`${name}/${part.name}`, part.high] as const)
+      : [[name, mark.high] as const];
   });
   return Object.fromEntries(
     fields.filter((field): field is [string, number] => field[1] !== undefined),

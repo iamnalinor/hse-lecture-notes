@@ -159,8 +159,8 @@ export const partShare = (
 const hasMark = (row: GradeRow, marks: Marks): boolean =>
   Object.keys(marks).some((key) => key === row.name || key.startsWith(`${row.name}/`));
 
-/** The calculator is given the lower ends; the same marks with the upper ones. */
-const highestMarks = ({ calculator, elements }: Pick<GradedCourse, "calculator" | "elements">) => {
+/** The calculator is given the upper ends; the same marks with the lower ones. */
+const lowestMarks = ({ calculator, elements }: Pick<GradedCourse, "calculator" | "elements">) => {
   const ranges = new Map<string, Pick<GradedPart, "high" | "low">>([
     ...elements.map((element) => [element.name, element] as const),
     ...elements.flatMap(({ name, parts }) =>
@@ -170,7 +170,7 @@ const highestMarks = ({ calculator, elements }: Pick<GradedCourse, "calculator" 
   return Object.fromEntries(
     Object.entries(calculator.marks).map(([key, mark]) => {
       const range = ranges.get(key);
-      return [key, range?.low === mark ? (range.high ?? mark) : mark];
+      return [key, range?.high === mark ? (range.low ?? mark) : mark];
     }),
   );
 };
@@ -181,11 +181,11 @@ export const accumulate = (
   course: Pick<GradedCourse, "calculator" | "elements">,
 ): AccumulatedGrade => {
   const { isExamTaken, marks } = course.calculator;
-  const highest = highestMarks(course);
+  const lowest = lowestMarks(course);
   const rows = gradeRows(stage, isExamTaken);
   const rangeOf = (count: (marks: Marks) => number): Points => ({
-    high: count(highest),
-    low: count(marks),
+    high: count(marks),
+    low: count(lowest),
   });
   return {
     byElement: new Map(

@@ -132,7 +132,7 @@ describe("grade calculator", () => {
     });
     const calculator = {
       isExamTaken: false,
-      marks: { ДЗ: 6, КР: 5 },
+      marks: { ДЗ: 8, КР: 5 },
       modules: [1, 2] as [number, number],
     };
     const grade = accumulate(stage, { calculator, elements: [homework] });

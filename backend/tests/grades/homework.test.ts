@@ -64,7 +64,7 @@ test("solved before the first snapshot: on time when the due date was ahead, oth
     },
   ]);
   expect(mark).toMatchObject({ high: 40 / 42, low: 30 / 42 });
-  expect(mark).not.toHaveProperty("cases");
+  expect(mark?.cases?.map((item) => item.mark)).toEqual([40 / 42, 32.5 / 42, 30 / 42]);
 });
 
 const points = (time: string) => {

@@ -144,9 +144,7 @@ function studentHomework(
     return { name, max: PROBLEMS, ...rangeOf(points) };
   });
   const outOfTen = addUp(all).map((sum) => (sum * 10) / (PROBLEMS * CONTESTS.length));
-  // Each homework says itself what its range depends on: the delays of different ones are not related.
-  const { high, low } = rangeOf(outOfTen);
-  return { high, low, parts };
+  return { ...rangeOf(outOfTen), parts };
 }
 
 /** Teachers set these by hand: accepted and rejected. */

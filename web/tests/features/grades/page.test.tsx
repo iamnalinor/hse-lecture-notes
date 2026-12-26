@@ -78,10 +78,14 @@ const ANSWER = {
       updatedAt: Date.parse("2026-12-26T10:00:00Z"),
     },
     {
-      calculator: { isExamTaken: false, marks: { ДЗ: 2.5, "Защита ДЗ": 1.5 }, modules: [2, 3] },
+      calculator: { isExamTaken: false, marks: { ДЗ: 3, "Защита ДЗ": 1.5 }, modules: [2, 3] },
       elements: [
         { name: "КР", unknown: true },
         {
+          cases: [
+            { mark: 3, when: "Если сдал до дедлайна" },
+            { mark: 2.5, when: "Если сдал со штрафом 0.75x" },
+          ],
           high: 3,
           low: 2.5,
           name: "ДЗ",
