@@ -609,7 +609,8 @@ details[open]::details-content {
   animation: page-in 180ms ease-out;
 }
 
-/* A section inside a section of the tab: the outer one fades both. */
+/* Leaving `hidden` starts the animation anew, so every switch of tabs fades. A section inside a section of the tab:
+   the outer one fades both. */
 [data-fade-in="tab"] [data-fade-in="tab"] {
   animation: none;
 }
