@@ -341,6 +341,7 @@ def test_answer_from_takes_the_answer_of_another_bank(demo: Path):
         ("colloq1/elem", "no bank colloq1-bank.yaml"),
         ("exam2/nothing", "no such question with its own answer"),
         ("exam2/copy", "no such question with its own answer"),
+        ("exam2/table\n    answer: Свой ответ.", "answer_from together with its own answer"),
     ],
 )
 def test_lint_catches_a_wrong_answer_from(demo: Path, source: str, expected: str):

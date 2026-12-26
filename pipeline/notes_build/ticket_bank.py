@@ -22,6 +22,8 @@ LIST_PREFIX = "all-"
 # The section around those lists: the site shows it as the second tab of the page.
 THEORY_SECTION = "theory"
 TEXT_KEYS = {"about", "text", "answer", "solution", "title"}
+# What `answer_from` takes from the other bank.
+ANSWER_KEYS = ("answer", "solution", "refs")
 # Question fields rendered as Markdown snippets.
 SNIPPET_FIELDS = ("text", "answer", "solution")
 # A reference should fit on a question card, so a whole section is too broad.
@@ -121,6 +123,8 @@ def _with_shared_answers(bank: Bank, path: Path) -> Bank:
         source = q.get("answer_from") if isinstance(q, dict) else None
         if not isinstance(source, str):
             return q
+        if extra := [k for k in ANSWER_KEYS if k in q]:
+            raise BankError(f"question {q.get('id')}: answer_from together with its own {', '.join(extra)}")
         exam, _, question = source.partition("/")
         if exam not in others:
             other = path.with_name(exam + BANK_SUFFIX)
@@ -137,7 +141,7 @@ def _with_shared_answers(bank: Bank, path: Path) -> Bank:
                 f"question {q.get('id')}: answer_from {source}: no such question with its own answer"
             )
         own = {k: v for k, v in q.items() if k != "answer_from"}
-        return own | {k: origin[k] for k in ("answer", "solution", "refs") if k in origin}
+        return own | {k: origin[k] for k in ANSWER_KEYS if k in origin}
 
     return bank | {"questions": [resolve(q) for q in questions]}
 
