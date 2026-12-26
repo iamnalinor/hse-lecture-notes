@@ -14,7 +14,7 @@ export type VisitorVerdict = RateLimitVerdict & {
   readonly scope?: "browser" | "network";
 };
 
-/** The bindings of one route: every route has its own pair, so that one does not spend the budget of another. */
+/** The pair of bindings of one route. */
 type VisitorLimits = {
   readonly perBrowser: RateLimit;
   readonly perNetwork: RateLimit;
@@ -22,7 +22,7 @@ type VisitorLimits = {
 
 /**
 Two-level limit of a route behind the captcha allowance: the eJudge relay calls it before creating a
-`WebSocketPair`, the grades before reading the database. The browser counter goes first: it is the
+`WebSocketPair`. The browser counter goes first: it is the
 precise one, so one misbehaving browser is refused before it spends the budget of everyone behind the
 same NAT, and its refusals leave that budget untouched. The network is the address of this request,
 never one stored in the allowance: a phone changes addresses while its allowance is still valid.

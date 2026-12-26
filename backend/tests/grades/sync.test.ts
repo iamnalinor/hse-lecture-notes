@@ -3,7 +3,6 @@ import { expect, spyOn, test } from "bun:test";
 import type { FetchLike } from "../../src/types";
 
 import { gradeSourcesSql, parseGradeSources } from "../../scripts/admin-grades";
-import { signHs256Jwt } from "../../src/crypto";
 import { TrackedD1 } from "../../src/db";
 import { alertStaleSources } from "../../src/grades/alert";
 import { handleGrades } from "../../src/grades/route";
@@ -11,6 +10,7 @@ import { syncGrades } from "../../src/grades/sync";
 import { answering } from "../support/async";
 import { SqliteD1Shim } from "../support/d1";
 import { makeTestEnv } from "../support/env";
+import { FAKE_LIMITS } from "../support/rate-limit";
 
 type Shown = { readonly id: string; readonly elements: readonly { readonly name: string }[] };
 const coursesOf = ({ body }: { readonly body: Record<string, unknown> }): readonly Shown[] =>
@@ -49,20 +49,15 @@ function fixture(groups: readonly string[]) {
     const fetcher: FetchLike = answering((input) => answer(input as string));
     await syncGrades(db, { fetcher, now: start + hour * HOUR });
   };
-  const ask = async (name: string, group: string, isHuman = true) => {
-    const iat = Math.floor(Date.now() / 1000);
-    const claims = { typ: "captcha_allowance", browserId: "grades-browser", iat, exp: iat + 90 };
-    return await handleGrades({
-      body: {
-        allowance: isHuman ? await signHs256Jwt(env.ALLOWANCE_JWT_SECRET, claims) : "",
-        group,
-        name,
-      },
+  const ask = async (name: string, group: string, ip = "203.0.113.7") =>
+    await handleGrades({
+      body: { group, name },
       db,
       env,
-      request: new Request("https://worker.test/v1/grades"),
+      request: new Request("https://worker.test/v1/grades", {
+        headers: { "CF-Connecting-IP": ip },
+      }),
     });
-  };
   return { ask, db, shim, sync };
 }
 
@@ -141,7 +136,18 @@ test("a tick takes a few sources, the longest waiting first", async () => {
   expect(shim.sqlite.query("SELECT count(*) FROM grade_marks").values()).toEqual([[10]]);
 });
 
-test("lookup needs a captcha, the group and an unambiguous name", async () => {
+test("lookups are limited by network", async () => {
+  const { ask } = fixture(["261"]);
+  for (let lookup = 0; lookup < FAKE_LIMITS.GRADES_RATE_LIMIT_PER_NETWORK; lookup++) {
+    expect((await ask("Тестова Вера", "261")).status).toBe(404);
+  }
+  const refused = await ask("Тестова Вера", "261");
+  expect(refused).toMatchObject({ body: { code: "rate_limited", retryAfterSec: 60 }, status: 429 });
+  expect(refused.headers?.get("Retry-After")).toBe("60");
+  expect((await ask("Тестова Вера", "261", "198.51.100.9")).status).toBe(404);
+});
+
+test("lookup needs the group and an unambiguous name", async () => {
   const { ask, shim, sync } = fixture(["261", "262"]);
   shim.sqlite.run(`UPDATE aiya_homework_snapshot SET revision = 1, groups_json = ?`, [
     JSON.stringify({
@@ -171,7 +177,6 @@ test("lookup needs a captcha, the group and an unambiguous name", async () => {
     ),
   );
   const status = async (...args: Parameters<typeof ask>) => (await ask(...args)).status;
-  expect(await status("Тестова Алена", "261", false)).toBe(401);
   expect(await status("Тестова", "261")).toBe(400);
   expect(await status("Тестова Алена", "260")).toBe(400);
   expect(await status("Тестова Алена", "262")).toBe(404);

@@ -101,15 +101,18 @@ it("keeps the calculator while the next course loads on a site under a path pref
   );
   const calculator = view.container.querySelector("[data-page]");
   expect(calculator).not.toBeNull();
+  let navigation: Promise<void> | undefined;
   act(() => {
-    void router.navigate("/grades/calculator/calculus/");
+    navigation = router.navigate("/grades/calculator/calculus/");
   });
   expect(router.state.navigation.state).toBe("loading");
   expect(view.container.querySelector("[data-page]")).toBe(calculator);
   await act(async () => {
     course.resolve(null);
-    await course.promise;
+    await navigation;
   });
+  expect(router.state.navigation.state).toBe("idle");
+  expect(router.state.location.pathname).toBe("/pr-1/grades/calculator/calculus/");
   expect(view.container.querySelector("[data-page]")).toBe(calculator);
 });
 

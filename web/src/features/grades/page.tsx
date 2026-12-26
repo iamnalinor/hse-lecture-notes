@@ -10,7 +10,6 @@ import {
   studentLabel,
   updatedAt,
 } from "#web/domain/grades.ts";
-import { captchaHooks } from "#web/shared/captcha/captcha-hooks.ts";
 import { TelegramIcon } from "#web/shared/chat/icons.tsx";
 import { keepGrades, loadGrades } from "#web/shared/grading/student-record.ts";
 import { saveStudent, useStudent } from "#web/shared/grading/student.ts";
@@ -207,7 +206,7 @@ const SignIn = ({ error, isFocused = false, student: initial }: SignInProps) => 
       isFocused={isFocused}
       onSubmit={async (student) => {
         try {
-          await client.query(gradesQuery(student, captchaHooks));
+          await client.query(gradesQuery(student));
         } catch (error_) {
           if (error_ instanceof OutdatedSiteError) {
             setOutdated(error_);
@@ -229,7 +228,7 @@ type StudentGradesProps = { readonly onSignOut: () => void; readonly student: St
 
 const StudentGrades = ({ onSignOut, student }: StudentGradesProps) => {
   const answer = useQuery({
-    ...gradesQuery(student, captchaHooks),
+    ...gradesQuery(student),
     // The marks of the last visit are shown at once and are old from the start: every visit asks for new ones.
     initialData: () => loadGrades(student),
     initialDataUpdatedAt: 0,

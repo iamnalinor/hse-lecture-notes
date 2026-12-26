@@ -3,11 +3,10 @@ import type { Env } from "../types";
 import type { CourseMarks } from "./marks";
 import type { StoredPart } from "./work-parts";
 
-import { verifyCaptchaAllowance } from "../allowance/captcha";
 import { clientIp } from "../http/ip-address";
-import { BROWSER_RATE_LIMITED_MESSAGE, RATE_LIMITED_MESSAGE } from "../http/public-error";
-import { rateLimitHeaders } from "../rate-limit/limiter";
-import { checkVisitorLimits } from "../rate-limit/visitor-limits";
+import { RATE_LIMITED_MESSAGE } from "../http/public-error";
+import { consumeRateLimit, rateLimitHeaders } from "../rate-limit/limiter";
+import { networkKey } from "../rate-limit/network-key";
 import { showCourses, type StoredCourse } from "./courses";
 import { isSheetKind, LAYOUTS } from "./layouts";
 import { isFullName, nameKey, normalizeGroup, shortName, withInitials } from "./student";
@@ -22,10 +21,7 @@ import {
   type WorkKind,
 } from "./works";
 
-export type GradesEnv = Pick<
-  Env,
-  "ALLOWANCE_JWT_SECRET" | "GRADES_RATE_LIMIT_PER_BROWSER" | "GRADES_RATE_LIMIT_PER_NETWORK"
->;
+export type GradesEnv = Pick<Env, "GRADES_RATE_LIMIT_PER_NETWORK">;
 
 export type GradesCall = {
   readonly body: Record<string, unknown>;
@@ -246,16 +242,10 @@ function storedCourses(rows: readonly Row[]): ReadonlyMap<string, StoredCourse> 
   return courses;
 }
 
-async function checkLimits(
-  { env, request }: GradesCall,
-  browserId: string,
-): Promise<GradesResult | null> {
-  const limit = await checkVisitorLimits(
-    {
-      perBrowser: env.GRADES_RATE_LIMIT_PER_BROWSER,
-      perNetwork: env.GRADES_RATE_LIMIT_PER_NETWORK,
-    },
-    { browserId, ip: clientIp(request) },
+async function checkLimit({ env, request }: GradesCall): Promise<GradesResult | null> {
+  const limit = await consumeRateLimit(
+    env.GRADES_RATE_LIMIT_PER_NETWORK,
+    networkKey(clientIp(request)),
   );
   return limit.allowed
     ? null
@@ -263,7 +253,7 @@ async function checkLimits(
         status: 429,
         body: {
           code: "rate_limited",
-          message: limit.scope === "browser" ? BROWSER_RATE_LIMITED_MESSAGE : RATE_LIMITED_MESSAGE,
+          message: RATE_LIMITED_MESSAGE,
           retryAfterSec: limit.retryAfterSec,
         },
         headers: rateLimitHeaders(limit.retryAfterSec),
@@ -271,21 +261,11 @@ async function checkLimits(
 }
 
 /**
-POST /v1/grades: marks by full name and group. There is no password behind it, so a captcha and the limits only keep
-the whole year from being read out by a script. Neither the name nor the answer is logged.
+POST /v1/grades: marks by full name and group. There is no password behind it, and the limit by network only
+slows down a script that reads out the whole year. Neither the name nor the answer is logged.
 */
 export async function handleGrades(call: GradesCall): Promise<GradesResult> {
-  const { body, db, env } = call;
-  const allowance = await verifyCaptchaAllowance(env, text(body.allowance));
-  if (allowance === null) {
-    return {
-      status: 401,
-      body: {
-        code: "allowance_expired",
-        message: "Подтверди, что ты не робот, и попробуй еще раз.",
-      },
-    };
-  }
+  const { body, db } = call;
   const key = nameKey(text(body.name).slice(0, MAX_NAME_CHARS));
   const group = normalizeGroup(text(body.group));
   if (group === null || !isFullName(key)) {
@@ -297,7 +277,7 @@ export async function handleGrades(call: GradesCall): Promise<GradesResult> {
       },
     };
   }
-  const refusal = await checkLimits(call, allowance.browserId);
+  const refusal = await checkLimit(call);
   if (refusal !== null) {
     return refusal;
   }

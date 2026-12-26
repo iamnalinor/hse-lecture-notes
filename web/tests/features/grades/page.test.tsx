@@ -12,12 +12,6 @@ import { saveStudent } from "#web/shared/grading/student.ts";
 
 import { renderWithApp } from "../../support/render.tsx";
 
-const allowance = vi.hoisted(() => vi.fn<(hooks: unknown, options: object) => Promise<object>>());
-vi.mock(import("#web/api/chat/access.ts"), async (original) => ({
-  ...(await original()),
-  ensureChatAllowance: allowance as never,
-}));
-
 const PUD = {
   credits: 8,
   id: "algebra",
@@ -177,11 +171,9 @@ describe("grades page", () => {
   beforeEach(() => {
     vi.stubEnv("VITE_CHAT_API_URL", "https://api.test");
     vi.stubGlobal("fetch", answers);
-    allowance.mockResolvedValue({ allowanceToken: "first" });
   });
   afterEach(() => {
     answers.mockReset();
-    allowance.mockReset();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
@@ -211,7 +203,6 @@ describe("grades page", () => {
     expect(localStorage.getItem("hse_grades_student")).toBeNull();
     await waitFor(() => {
       expect(sent(0)).toEqual({
-        allowance: "first",
         group: "БПИ261",
         name: "Примеров Афанасий Борисович",
       });
@@ -513,17 +504,6 @@ describe("grades page", () => {
       onlineManager.setOnline(true);
     });
     expect(await screen.findByRole("region", { name: "Алгебра" })).toBeVisible();
-  });
-
-  it("asks again with a new allowance when the old one is refused", async () => {
-    saveStudent({ group: "БПИ261", name: "Примеров Афанасий" });
-    allowance.mockResolvedValueOnce({ allowanceToken: "old" });
-    respond(401, { code: "allowance_expired" });
-    respond(200, ANSWER);
-    renderGrades();
-    expect(await screen.findByRole("region", { name: "Алгебра" })).toBeVisible();
-    expect(allowance.mock.calls[1]?.[1]).toMatchObject({ refreshFor: "old" });
-    expect(sent(1)).toMatchObject({ allowance: "first" });
   });
 
   it("keeps an unknown student in the form, unremembered, with the reason beside it", async () => {
