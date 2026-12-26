@@ -46,17 +46,18 @@ type FilesProps = Pick<Props, "course" | "docId"> & {
   readonly hasPdf: boolean;
 };
 
+/** Buttons that download the PDFs of a document. */
+export const Downloads = ({
+  course,
+  docs,
+}: Pick<Props, "course"> & { readonly docs: readonly PdfDoc[] }) =>
+  docs.map((doc) => (
+    <PdfLink course={course} docId={doc.docId} key={doc.docId} label={doc.label} variant="button" />
+  ));
+
 const Files = ({ course, docId, downloads, hasPdf }: FilesProps) => (
   <>
-    {downloads.map((doc) => (
-      <PdfLink
-        course={course}
-        docId={doc.docId}
-        key={doc.docId}
-        label={doc.label}
-        variant="button"
-      />
-    ))}
+    <Downloads course={course} docs={downloads} />
     {hasPdf && <PdfLink course={course} docId={docId} variant="button" />}
   </>
 );

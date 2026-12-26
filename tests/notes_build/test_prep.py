@@ -230,6 +230,21 @@ def test_generator_scheme(demo: Path, old: str, new: str, expected: str):
     assert expected in res.stdout, res.stdout
 
 
+def test_cheat_sheets_have_a_section_before_the_generator(demo: Path):
+    page = make_colloq(demo)
+    text = page.read_text(encoding="utf-8")
+    generator = "# Генератор вариантов"
+    section = "# Чит-листы {#sec:colloq1:cheatsheets}\n\nМожно распечатать обе страницы.\n\n"
+    page.write_text(text.replace(generator, section + generator, 1), encoding="utf-8")
+    assert "without cheat sheets" in lint(demo).stdout
+    sheets = page.parent / "cheatsheet"
+    (sheets / "kr1-cheatsheet-1side.tex").rename(sheets / "colloq1-cheatsheet-1side.tex")
+    res = lint(demo)
+    assert res.returncode == 0, res.stdout
+    page.write_text(text, encoding="utf-8")
+    assert "has cheat sheets but the page has no section" in lint(demo).stdout
+
+
 def test_only_theory_is_listed_with_answers(demo: Path):
     page = make_colloq(demo)
     bank = page.with_name("colloq1-bank.yaml")

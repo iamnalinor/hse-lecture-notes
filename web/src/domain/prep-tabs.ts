@@ -7,6 +7,7 @@ export type PrepTab = "theory" | "variants";
 
 const theoryId = (prepId: string): string => `sec:${prepId}:theory`;
 export const generatorId = (prepId: string): string => `sec:${prepId}:generator`;
+export const cheatsheetsId = (prepId: string): string => `sec:${prepId}:cheatsheets`;
 
 /** Kinds of theory questions whose lists are on the page, by the id of their section `sec:<prep>:all-<kind>`. */
 export const questionLists = (

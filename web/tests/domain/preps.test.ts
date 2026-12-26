@@ -235,8 +235,8 @@ describe("test preparation pages", () => {
       title: "",
     };
     expect(cheatsheetDocs(prep)).toStrictEqual([
-      { docId: "kr1-cheatsheet-1side", label: "Шпаргалка, 1 сторона" },
-      { docId: "kr1-cheatsheet-2side", label: "Шпаргалка, 2 стороны" },
+      { docId: "kr1-cheatsheet-1side", label: "Чит-лист, 1 сторона" },
+      { docId: "kr1-cheatsheet-2side", label: "Чит-лист, 2 стороны" },
     ]);
   });
 
@@ -250,9 +250,9 @@ describe("test preparation pages", () => {
       title: "",
     };
     expect(cheatsheetDocs(prep)).toStrictEqual([
-      { docId: "kr3-cheatsheet-cards", label: "Шпаргалка: карточки" },
-      { docId: "kr3-cheatsheet-columns", label: "Шпаргалка: колонки" },
-      { docId: "kr3-cheatsheet-table", label: "Шпаргалка: таблица" },
+      { docId: "kr3-cheatsheet-cards", label: "Карточки" },
+      { docId: "kr3-cheatsheet-columns", label: "Колонки" },
+      { docId: "kr3-cheatsheet-table", label: "Таблица" },
     ]);
   });
 

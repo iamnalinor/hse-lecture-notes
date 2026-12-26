@@ -17,6 +17,8 @@ from schemas.check import load_yaml, validate
 
 BANK_SUFFIX = "-bank.yaml"
 GENERATOR_SECTION = "generator"
+# The site mounts the download buttons of the cheat sheets here.
+CHEATSHEETS_SECTION = "cheatsheets"
 # `sec:<exam>:all-<kind>`: the site lists there every question of the kind with its answer.
 LIST_PREFIX = "all-"
 # The section around those lists: the site shows it as the second tab of the page.

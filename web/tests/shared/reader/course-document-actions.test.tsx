@@ -15,8 +15,8 @@ it("offers the PDFs of the cheatsheets next to the document's own PDF", () => {
       courseName="Дискретная математика"
       docId="kr1"
       downloads={[
-        { docId: "kr1-cheatsheet-1side", label: "Шпаргалка, 1 сторона" },
-        { docId: "kr1-cheatsheet-2side", label: "Шпаргалка, 2 стороны" },
+        { docId: "kr1-cheatsheet-1side", label: "Чит-лист, 1 сторона" },
+        { docId: "kr1-cheatsheet-2side", label: "Чит-лист, 2 стороны" },
       ]}
       pageName="Подготовка к КР-1"
       variant="prep"
@@ -29,8 +29,8 @@ it("offers the PDFs of the cheatsheets next to the document's own PDF", () => {
       ],
     },
   );
-  expect(linkTo("Шпаргалка, 1 сторона")).toBe("/pdf/discrete_kr1_cheatsheet_1side.pdf");
-  expect(linkTo("Шпаргалка, 2 стороны")).toBe("/pdf/discrete_kr1_cheatsheet_2side.pdf");
+  expect(linkTo("Чит-лист, 1 сторона")).toBe("/pdf/discrete_kr1_cheatsheet_1side.pdf");
+  expect(linkTo("Чит-лист, 2 стороны")).toBe("/pdf/discrete_kr1_cheatsheet_2side.pdf");
   expect(linkTo("PDF")).toBe("/pdf/discrete_kr1.pdf");
 });
 

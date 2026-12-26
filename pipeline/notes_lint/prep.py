@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from notes_build import prep_event, pud_text, ticket_bank
-from notes_build.common import MARKDOWN, PREP_FILES, PREP_IDS, prep_kind, read_front_matter
+from notes_build.common import MARKDOWN, PREP_FILES, PREP_IDS, find_cheatsheets, prep_kind, read_front_matter
 
 from .common import (
     EQ_LABEL_RE,
@@ -254,7 +254,8 @@ class _PrepNodeChecker:
 
 
 def _check_outline(rep: Report, rel: str, meta: Meta, blocks: list[Node], exam: str) -> None:
-    """The page scheme of context/prompts/prep.md: the generator opens the page, the facts of the event close it."""
+    """The page scheme of context/prompts/prep.md: the generator opens the page (only the cheat sheets
+    may precede it), the facts of the event close it."""
     kind = prep_kind(exam)
     h1 = [(text_of_block(b).strip(), b["c"][1][0]) for b in blocks if is_h1(b)]
     titles = [title for title, _ in h1]
@@ -269,6 +270,8 @@ def _check_outline(rep: Report, rel: str, meta: Meta, blocks: list[Node], exam: 
             rep.err(rel, "no section `# Задачи`")
         return
     generator = f"sec:{exam}:{ticket_bank.GENERATOR_SECTION}"
+    if h1[:1] == [("Чит-листы", f"sec:{exam}:{ticket_bank.CHEATSHEETS_SECTION}")]:
+        h1 = h1[1:]
     if h1[:1] != [("Генератор вариантов", generator)]:
         rep.err(rel, f"the first section is the generator `# Генератор вариантов {{#{generator}}}`")
     if titles[-1:] != [about]:
@@ -286,6 +289,16 @@ def _check_generator_has_bank(rep: Report, rel: str, path: Path, exam: str, own:
         )
     elif generator in own and not bank.exists():
         rep.err(rel, f"section {{#{generator}}} without bank {bank.name}: it will be empty on the site")
+
+
+def _check_cheatsheets(rep: Report, rel: str, src: Path, course: str, exam: str, own: set[str]) -> None:
+    """The buttons of the cheat sheets need their section, and the section needs the sheets."""
+    section = f"sec:{exam}:{ticket_bank.CHEATSHEETS_SECTION}"
+    sheets = find_cheatsheets(src, course, exam)
+    if sheets and section not in own:
+        rep.err(rel, f"the test has cheat sheets but the page has no section `# Чит-листы {{#{section}}}`")
+    elif section in own and not sheets:
+        rep.err(rel, f"section {{#{section}}} without cheat sheets: it will have no buttons on the site")
 
 
 def _check_question_lists(
@@ -344,6 +357,7 @@ def lint_prep(path: Path, rel: str, cfg: dict[str, Any], labels: Labels, rep: Re
     bank = lint_bank(path, course, exam, labels, own, rep, src=src)
     if meta.get("archived") is not True:  # archived pages keep the scheme they were written by
         _check_outline(rep, rel, meta, blocks, exam)
+        _check_cheatsheets(rep, rel, src, course, exam, own)
         if kind != "quiz":
             _check_days_in_text(rep, rel, days, blocks)
         if bank is not None:
