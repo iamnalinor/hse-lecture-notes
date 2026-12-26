@@ -82,7 +82,7 @@ test("a source is read hourly, written only when changed and kept through a fail
       calculator: { isExamTaken: false, marks: { "ДЗ-1": 9 }, modules: [1, 2] },
       elements: [{ high: 9, low: 9, name: "ДЗ-1" }, { name: "ДЗ-2" }, { name: "Экзамен" }],
       id: "intro-se",
-      title: "Введение в программную инженерию",
+      title: "ВвПИ",
       updatedAt: start,
     });
 

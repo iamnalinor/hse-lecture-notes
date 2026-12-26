@@ -67,7 +67,7 @@ export const COURSES: readonly CourseRule[] = [
     elements: [{ name: "ДЗ-1" }, { name: "ДЗ-2" }, { name: EXAM }],
     id: "intro-se",
     modules: [1, 2],
-    title: "Введение в программную инженерию",
+    title: "ВвПИ",
   },
   {
     elements: [
@@ -83,7 +83,7 @@ export const COURSES: readonly CourseRule[] = [
     id: "aiya",
     modules: [2, 3],
     note: "ДЗ и защиты считаем сами по статусам задач в контестах, это не оценки преподавателя.",
-    title: "Алгоритмы и алгоритмические языки",
+    title: "АиАЯ",
   },
 ];
 
