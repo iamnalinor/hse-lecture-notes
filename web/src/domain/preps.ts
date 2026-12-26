@@ -131,12 +131,15 @@ export const isHighlighted = (prep: PrepEntry, today: string): boolean =>
 const CHEATSHEET_LABELS: Readonly<Record<string, string>> = {
   "1side": "Шпаргалка, 1 сторона",
   "2side": "Шпаргалка, 2 стороны",
+  cards: "Шпаргалка: карточки",
+  columns: "Шпаргалка: колонки",
+  table: "Шпаргалка: таблица",
 };
 
 /** A downloadable PDF next to a document: `docId` names the file (`pdf/<course>_<docId>.pdf`). */
 export type PdfDoc = { readonly docId: string; readonly label: string };
 
-/** Cheatsheet PDFs of a test (`content/prep/<course>/cheatsheet/krN-cheatsheet-<variant>.tex`), one per print variant. */
+/** Cheatsheet PDFs of a test (`content/prep/<course>/cheatsheet/krN-cheatsheet-<variant>.tex`), one per print variant or layout. */
 export const cheatsheetDocs = (prep: PrepEntry): readonly PdfDoc[] =>
   prep.cheatsheets.map((variant) => ({
     docId: `${prep.id}-cheatsheet-${variant}`,

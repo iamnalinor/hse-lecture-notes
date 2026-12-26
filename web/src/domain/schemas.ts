@@ -22,7 +22,7 @@ A page that prepares for a test, a colloquium or a quiz (`content/prep/<course>/
 `quiz_<slug>.md`): `id` is `kr1`, `colloq1`, `quiz_o_symbols`…, `quizNumber` and `topic` — the number and topic
 of a quiz (front matter `quiz_number`, `quiz_topic`, only quizzes have them), `date` is the test day (for a colloquium — the first day of its window),
 `activeUntil` — its last day, the last one it is shown as upcoming, `highlightFrom` — the first day the prep is drawn in the accent colour, through `activeUntil`
-(front matter `highlight_from`, two weeks before `date` by default), `cheatsheets` — print variants of its cheatsheet PDF (`1side`, `2side`), empty when there is none,
+(front matter `highlight_from`, two weeks before `date` by default), `cheatsheets` — variants of its cheatsheet PDF (print variants `1side`, `2side`, layouts `columns`, `cards`, `table`), empty when there is none,
 The days come from the course syllabus (`content/pud/<course>.yaml`), a quiz has them in its front matter.
 A prep without `date` (the day is not announced yet) has none of the three days, but `when` — the time in
 the words of the syllabus («модуль 3»): it is listed on the course page, neutral, never on the home page.

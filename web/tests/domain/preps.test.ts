@@ -240,6 +240,22 @@ describe("test preparation pages", () => {
     ]);
   });
 
+  it("names the layouts of a two-page cheatsheet", () => {
+    const prep = {
+      activeUntil: "2027-04-24",
+      cheatsheets: ["cards", "columns", "table"],
+      date: "2027-04-24",
+      highlightFrom: "2027-04-01",
+      id: "kr3",
+      title: "",
+    };
+    expect(cheatsheetDocs(prep)).toStrictEqual([
+      { docId: "kr3-cheatsheet-cards", label: "Шпаргалка: карточки" },
+      { docId: "kr3-cheatsheet-columns", label: "Шпаргалка: колонки" },
+      { docId: "kr3-cheatsheet-table", label: "Шпаргалка: таблица" },
+    ]);
+  });
+
   it("has no cheatsheet links when the build found none", () => {
     expect(
       cheatsheetDocs({
