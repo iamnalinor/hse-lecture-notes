@@ -10,7 +10,6 @@ export type AlertKey =
   | "lastFrontendFailureAt"
   | "lastGradeSourceErrorAt"
   | "lastGuestExceededAt"
-  | "lastOauthErrorAt"
   | "lastWeeklyExceededAt"
   | "lastWeeklyWarnAt";
 
