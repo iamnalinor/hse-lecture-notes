@@ -67,16 +67,10 @@ function readTime(cell = ""): number {
 type Sent = {
   readonly isLate: boolean;
   readonly claimed: readonly number[];
+  /** Extra problems («23.2 а)*»): a bonus on top of the homework. */
+  readonly extra: readonly number[];
   readonly mark: null | number;
 };
-
-/** A homework may be sent in pieces, or sent again with everything in it: more than there is means the latter. */
-function checkedPoints(sent: readonly Sent[], tasks: number): number {
-  const marks = sent.map(({ isLate, mark }) => ({ isLate, mark: mark ?? 0 }));
-  const isInPieces = sum(marks.map(({ mark }) => mark)) <= tasks;
-  const points = marks.map(({ isLate, mark }) => mark * (isLate ? LATE : 1));
-  return isInPieces ? sum(points) : Math.max(...points);
-}
 
 /** Everything the student says is solved is accepted, or nothing is. */
 function uncheckedPoints(sent: readonly Sent[]): Range {
@@ -89,13 +83,21 @@ function uncheckedPoints(sent: readonly Sent[]): Range {
   return { high: sum(rates.values().toArray()), low: 0 };
 }
 
+/** A homework may be sent in pieces, or sent again: a problem in several answers counts once. */
+function checkedPoints(sent: readonly Sent[]): number {
+  const points = sent.map(({ isLate, mark }) => (mark ?? 0) * (isLate ? LATE : 1));
+  const claims = sent.flatMap(({ claimed, extra }) => [...claimed, ...extra]);
+  const repeated = claims.length - new Set(claims).size;
+  return Math.max(...points, sum(points) - repeated);
+}
+
 /** The points already given, and with them everything that still waits for the teacher. */
-function pointsOf(sent: readonly Sent[], tasks: number): Range {
+function pointsOf(sent: readonly Sent[]): Range {
   const checked = sent.filter(({ mark }) => mark !== null);
   if (checked.length === 0) {
     return uncheckedPoints(sent);
   }
-  const low = checkedPoints(checked, tasks);
+  const low = checkedPoints(checked);
   const waiting = uncheckedPoints(sent.filter(({ mark }) => mark === null)).high;
   // A problem sent again counts once.
   return { high: Math.max(low, Math.min(low + waiting, uncheckedPoints(sent).high)), low };
@@ -104,9 +106,7 @@ function pointsOf(sent: readonly Sent[], tasks: number): Range {
 /** The best result handed in on time; all the problems while some of those are still being checked. */
 function bestOf(all: readonly Sent[], tasks: number): number {
   const marks = all.filter(({ isLate }) => !isLate).map(({ mark }) => mark);
-  return marks.length === 0 || marks.includes(null)
-    ? tasks
-    : Math.max(...marks.map((mark) => mark ?? 0));
+  return marks.includes(null) ? tasks : Math.max(0, ...marks.map((mark) => mark ?? 0));
 }
 
 const UNCHECKED = {
@@ -115,54 +115,62 @@ const UNCHECKED = {
   noMore: "Если больше ничего не зачтут",
 } as const;
 
-/**
-Answers of the form a homework is sent with: when, which problems and, once it is checked, the points. Read for the
-homework the teacher's sheet does not have yet.
-*/
+/** Reads an answer of the form: when, which problems and, once it is checked, the points. */
+function answerReader(headings: readonly string[], due?: string) {
+  const timeAt = columnOf(headings, /^Отметка времени$/iu);
+  const markAt = headings.findIndex((heading) => /^Число баллов/iu.test(heading));
+  const problems = headings.flatMap((heading, at) => (/^(?:№|Задача)/iu.test(heading) ? at : []));
+  const isExtra = (at: number): boolean => headings[at]?.includes("*") === true;
+  const dueAt = due === undefined ? Infinity : Date.parse(due);
+  const read = ({ row }: Entry): Sent => {
+    const points = readNumber(row[markAt]) ?? 0;
+    const solved = problems.filter((at) => (row[at] ?? "") !== "");
+    return {
+      claimed: solved.filter((at) => !isExtra(at)),
+      extra: solved.filter((at) => isExtra(at)),
+      isLate: readTime(row[timeAt]) > dueAt,
+      // A formula shows a zero until the first problem is checked.
+      mark: points === 0 ? null : points,
+    };
+  };
+  return { read, tasks: problems.filter((at) => !isExtra(at)).length };
+}
+
+function casesOf({ high, low }: Range): MarkCase[] {
+  return [
+    { mark: high, when: UNCHECKED.all },
+    { mark: low, when: low > 0 ? UNCHECKED.noMore : UNCHECKED.none },
+  ];
+}
+
+/** The homework the teacher's sheet does not have yet, from the answers of the form it is sent with. */
 export function readSubmissions(
   { headings }: Head,
   entries: readonly Entry[],
   { due, module, name }: Submissions,
 ): (entry: Entry) => readonly StoredPart[] {
-  const timeAt = columnOf(headings, /^Отметка времени$/iu);
-  const markAt = headings.findIndex((heading) => /^Число баллов/iu.test(heading));
-  // An extra problem («23.2 а)*») is a bonus.
-  const tasks = headings.flatMap((heading, at) =>
-    /^(?:№|Задача)/iu.test(heading) && !heading.includes("*") ? at : [],
-  );
-  if (tasks.length === 0) {
+  const { read, tasks } = answerReader(headings, due);
+  if (tasks === 0) {
     throw new SheetLayoutError("no problems");
   }
-  const dueAt = due === undefined ? Infinity : Date.parse(due);
   const byName = new Map<string, Sent[]>();
-  for (const { name: student, row } of entries) {
-    const points = readNumber(row[markAt]) ?? 0;
-    // A formula shows a zero until the first problem is checked.
-    const mark = points === 0 ? null : points;
-    const claimed = tasks.filter((at) => (row[at] ?? "") !== "");
-    const sent = { claimed, isLate: readTime(row[timeAt]) > dueAt, mark };
-    byName.set(student, [...(byName.get(student) ?? []), sent]);
+  for (const entry of entries) {
+    byName.set(entry.name, [...(byName.get(entry.name) ?? []), read(entry)]);
   }
-  const best = bestOf(byName.values().toArray().flat(), tasks.length);
+  const best = bestOf(byName.values().toArray().flat(), tasks);
+  if (best === 0) {
+    // Nobody handed it in on time: the teacher's sheet does not count such homework.
+    return () => [];
+  }
   return ({ name: student }) => {
     const sent = byName.get(student);
     if (sent === undefined) {
       return [{ name, work: { best, isNew: true, module, points: exact(0) } }];
     }
-    const points = pointsOf(sent, tasks.length);
-    const cases = [
-      { mark: points.high, when: UNCHECKED.all },
-      { mark: points.low, when: points.low > 0 ? UNCHECKED.noMore : UNCHECKED.none },
-    ];
-    return [
-      {
-        max: best,
-        name,
-        work: { best, isNew: true, module, points },
-        ...points,
-        ...(points.low < points.high && { cases }),
-      },
-    ];
+    const points = pointsOf(sent);
+    const work = { best, isNew: true, module, points } as const;
+    const cases = points.low < points.high && { cases: casesOf(points) };
+    return [{ max: best, name, work, ...points, ...cases }];
   };
 }
 

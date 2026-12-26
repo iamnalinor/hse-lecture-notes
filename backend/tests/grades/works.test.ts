@@ -120,15 +120,19 @@ test("algebra: homework sent but not checked is a range, late problems count 0.7
   expect(mark?.parts?.map(({ name }) => name)).toEqual(["ДЗ-1", "ДЗ-2", "ДЗ-9", "ДЗ-11", BONUS]);
 });
 
-const sentTwice = (first: string, second: string) =>
+const sentTwice = (first: string, second: string, solved = ["Решено,Решено,", "Решено,Решено,"]) =>
   sentTo(
-    form(`20.11.2026 10:00:00,Примеров Афанасий,Решено,Решено,,2,${first},
-21.11.2026 10:00:00,Примеров Афанасий,Решено,Решено,,2,${second},`),
+    form(`20.11.2026 10:00:00,Примеров Афанасий,${solved[0]},2,${first},
+21.11.2026 10:00:00,Примеров Афанасий,${solved[1]},2,${second},`),
     "примеров афанасий",
   );
 
 test("algebra: homework in pieces adds up, sent again as a whole it does not", () => {
-  expect(sentTwice("1", '"0,5"')).toMatchObject([same(1.5)]);
+  expect(sentTwice("1", '"0,5"', ["Решено,,", ",Решено,"])).toMatchObject([same(1.5)]);
+  expect(sentTwice('"0,5"', "1", ["Решено,,", "Решено,,"])).toMatchObject([same(1)]);
+  // The extra problem is a bonus, and counts once too.
+  expect(sentTwice('"1,5"', "1", ["Решено,,Решено", ",Решено,"])).toMatchObject([same(2.5)]);
+  expect(sentTwice('"1,5"', "2", ["Решено,,Решено", ",Решено,Решено"])).toMatchObject([same(2.5)]);
   expect(sentTwice('"1,5"', "2")).toMatchObject([same(2)]);
 });
 
@@ -150,6 +154,12 @@ test("algebra: a piece not checked yet makes a range over the points already giv
   ]);
   // The same problems sent again count once.
   expect(sentTwice("1", "0")).toMatchObject([{ high: 2, low: 1 }]);
+});
+
+test("algebra: homework nobody handed in on time does not count", () => {
+  const csv = form("26.11.2026 10:00:00,Примеров Афанасий,Решено,,,1,1,");
+  expect(sentTo(csv, "примеров афанасий")).toEqual([]);
+  expect(sentTo(csv, NOBODY)).toEqual([]);
 });
 
 test("algebra: the teacher's sheet wins over the form, and new homework the student did not send counts", () => {
