@@ -12,13 +12,8 @@ type Props = {
   readonly picked: Pick<PudIndexEntry, "id" | "title">;
 };
 
-/**
-The course is the title of the calculator: a tap on it opens the other courses. On a laptop they drop under the
-title, on a phone they rise as a sheet from the bottom, within reach of the thumb.
-*/
-export const CoursePicker = ({ courses, picked }: Props) => {
-  // Without the study plan the courses are listed in one block.
-  const { data: curriculum } = useQuery({ ...curriculumQuery, throwOnError: false });
+/** The menu's dialog: where it opens, whether it is open, and how it closes. */
+const useMenu = () => {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   // Read only by the menu of a wide screen: a phone turned while the list is open keeps its sheet in place.
@@ -26,7 +21,6 @@ export const CoursePicker = ({ courses, picked }: Props) => {
   const [isOpen, setIsOpen] = useState(false);
   // Once opened the list stays: without it the dialog would collapse while it fades out.
   const [hasList, setHasList] = useState(false);
-  const dialogId = useId();
 
   // Focus goes to the open course, as in a native list.
   useEffect(() => {
@@ -35,7 +29,40 @@ export const CoursePicker = ({ courses, picked }: Props) => {
     }
   }, [isOpen]);
 
+  const open = () => {
+    const box = buttonRef.current?.getBoundingClientRect();
+    if (box !== undefined) {
+      setPlace({
+        "--menu-left": `${String(box.left - 5)}px`,
+        "--menu-top": `${String(box.bottom + 6)}px`,
+      });
+    }
+    setIsOpen(true);
+    setHasList(true);
+    dialogRef.current?.removeAttribute("data-picked");
+    dialogRef.current?.showModal();
+  };
   const close = () => dialogRef.current?.close();
+  // Read by the styles on the spot, before `close()` starts the exit: a pick closes the menu without a fade.
+  const pick = () => {
+    dialogRef.current?.setAttribute("data-picked", "");
+    close();
+  };
+  const onClosed = () => {
+    setIsOpen(false);
+  };
+  return { buttonRef, close, dialogRef, hasList, isOpen, onClosed, open, pick, place };
+};
+
+/**
+The course is the title of the calculator: a tap on it opens the other courses. On a laptop they drop under the
+title, on a phone they rise as a sheet from the bottom, within reach of the thumb.
+*/
+export const CoursePicker = ({ courses, picked }: Props) => {
+  // Without the study plan the courses are listed in one block.
+  const { data: curriculum } = useQuery({ ...curriculumQuery, throwOnError: false });
+  const { buttonRef, close, dialogRef, hasList, isOpen, onClosed, open, pick, place } = useMenu();
+  const dialogId = useId();
   return (
     <>
       <h1 className="flex min-w-0">
@@ -44,24 +71,14 @@ export const CoursePicker = ({ courses, picked }: Props) => {
           aria-expanded={isOpen}
           aria-haspopup="dialog"
           aria-label={`Курс: ${picked.title}`}
-          className="group -mx-2 inline-flex max-w-[calc(100%+1rem)] cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-title1 font-bold tracking-tight text-ink transition-colors duration-150 hover:bg-wash"
-          onClick={() => {
-            const box = buttonRef.current?.getBoundingClientRect();
-            if (box !== undefined) {
-              setPlace({
-                "--menu-left": `${String(box.left - 5)}px`,
-                "--menu-top": `${String(box.bottom + 6)}px`,
-              });
-            }
-            setIsOpen(true);
-            setHasList(true);
-            dialogRef.current?.showModal();
-          }}
+          className="group -mx-2 inline-flex max-w-[calc(100%+1rem)] cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-title1 font-bold tracking-tight text-ink transition-colors duration-150 hover:bg-wash aria-expanded:bg-wash"
+          onClick={open}
           ref={buttonRef}
           type="button"
         >
           <span className="min-w-0">{picked.title}</span>
-          <span className="shrink-0 rotate-90 text-muted transition-transform duration-200 group-hover:text-ink group-aria-expanded:-rotate-90 motion-reduce:transition-none">
+          {/* The chevron does not flip: the button stays pressed while its list is open, as a native select. */}
+          <span className="shrink-0 rotate-90 text-muted group-hover:text-ink group-aria-expanded:text-ink">
             <ChevronIcon size={22} />
           </span>
         </button>
@@ -77,9 +94,7 @@ export const CoursePicker = ({ courses, picked }: Props) => {
             close();
           }
         }}
-        onClose={() => {
-          setIsOpen(false);
-        }}
+        onClose={onClosed}
         ref={dialogRef}
         style={place}
       >
@@ -87,7 +102,7 @@ export const CoursePicker = ({ courses, picked }: Props) => {
           {hasList && (
             <CourseDirectory
               blocks={pudBlocks(courses, curriculum)}
-              onPick={close}
+              onPick={pick}
               pickedId={picked.id}
               place="menu"
             />

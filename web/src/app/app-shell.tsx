@@ -52,13 +52,14 @@ export const ShellFallback = () => {
 };
 
 /**
-True until the first route change. The entry page is React's first paint (`mountWhenReady`), so fading it in
-from transparent would blink the whole page once after load.
+True until the first change of screen (`screenOf`). The entry page is React's first paint (`mountWhenReady`), so
+fading it in from transparent would blink the whole page once after load; a route change inside the same screen
+(another course in the calculator) keeps the mounted page and must not fade it either.
 */
-const useIsEntryPage = (pathname: string): boolean => {
-  const [entry] = useState(pathname);
+const useIsEntryPage = (screen: string): boolean => {
+  const [entry] = useState(screen);
   const [hasLeft, setHasLeft] = useState(false);
-  if (!hasLeft && pathname !== entry) {
+  if (!hasLeft && screen !== entry) {
     setHasLeft(true);
   }
   return !hasLeft;
@@ -109,7 +110,7 @@ export const AppShell = () => {
   const isContests = isContestsPath(location.pathname);
   // Inside the section the old screen stays until the next one is ready: no empty page between two screens.
   const isSwitching = shouldShowSkeleton(pending, location.pathname);
-  const isEntryPage = useIsEntryPage(location.pathname);
+  const isEntryPage = useIsEntryPage(screenOf(location.pathname));
   const page = isEntryPage ? "entry" : "";
   useLayoutEffect(() => {
     const path = location.pathname.replace(/\/$/u, "");
