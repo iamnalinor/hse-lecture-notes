@@ -40,7 +40,24 @@ test("fills the second search line with the next word before fading at the edge"
   const long = results.locator('[data-fade-lines="2"]').filter({ hasText: "со сравнением" });
   const short = results.locator('[data-fade-lines="2"]').filter({ hasNotText: "со сравнением" });
   const tail = long.locator("[data-fade-tail]");
-  await expect(tail).toHaveAttribute("data-fade-word", "сравнением");
+  await expect(tail).toHaveAttribute("data-fade-word");
+  // Browsers wrap the lines differently: read the word after the last visible one from the page itself.
+  const nextWord = await long.evaluate((box) => {
+    const { bottom } = box.getBoundingClientRect();
+    const lineHeight = Number(getComputedStyle(box).lineHeight.replace("px", ""));
+    const tailLeft = box.querySelector("[data-fade-tail]")?.getBoundingClientRect().left ?? 0;
+    // The tail starts a space after the last visible word: step back over the space, into the word.
+    const caret = document.caretPositionFromPoint(tailLeft - 6, bottom - lineHeight / 2);
+    if (caret === null) {
+      throw new Error("No text at the end of the second line");
+    }
+    const hidden = document.createRange();
+    hidden.selectNodeContents(box);
+    hidden.setStart(caret.offsetNode, caret.offset);
+    return /\s(\S+)/u.exec(hidden.toString())?.[1] ?? "";
+  });
+  expect(nextWord).not.toBe("");
+  await expect(tail).toHaveAttribute("data-fade-word", nextWord);
   await expect(tail).toHaveAttribute("aria-hidden", "true");
   await expect(long.locator("mark").first()).toHaveText("Алгоритм");
   expect(await long.textContent()).toBe(synopsis);

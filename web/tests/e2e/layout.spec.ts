@@ -165,7 +165,7 @@ test("the phone hero fits the slogans and leaves 40px above Courses", async ({ p
         rows: (heading?.getBoundingClientRect().height ?? 0) / lines,
       };
     });
-    expect(dimensions.gap).toBe(40);
+    expect(dimensions.gap).toBeCloseTo(40, 2);
     expect(dimensions.overflow).toBe(false);
     expect(Math.round(dimensions.rows)).toBe(3);
   }
@@ -292,7 +292,10 @@ test("the desktop introduction starts at the top and keeps its layout while the 
 test.describe("overlay scrollbars", () => {
   test.use(phone({ width: 390, height: 844 }));
 
-  test("the page and nested panels keep the browser's overlay scrollbar", async ({ page }) => {
+  test("the page and nested panels keep the browser's overlay scrollbar", async ({
+    browserName,
+    page,
+  }) => {
     await mockSiteData(page);
     await page.goto("/");
     await expect(page.locator("#courses")).toBeVisible();
@@ -302,9 +305,11 @@ test.describe("overlay scrollbars", () => {
     expect(await root.evaluate((node) => innerWidth - node.clientWidth)).toBe(0);
     const panel = await addScrollPanel(page);
     expect(await panel.evaluate((node) => node.clientWidth)).toBe(200);
+    expect(await panel.evaluate((node) => getComputedStyle(node).scrollbarWidth)).toBe("auto");
+    // Firefox has no such pseudo-element and reports an empty width.
     expect(
       await panel.evaluate((node) => getComputedStyle(node, "::-webkit-scrollbar").width),
-    ).toBe("auto");
+    ).toBe(browserName === "firefox" ? "" : "auto");
     await panel.evaluate((node) => {
       node.scrollTo(0, 100);
     });

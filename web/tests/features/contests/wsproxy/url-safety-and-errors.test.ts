@@ -132,6 +132,16 @@ describe("error classification and secret redaction", () => {
       reason: "curl_18",
     });
 
+    // Firefox reports a body broken mid-way as an AbortError nobody asked for.
+    const brokenBody = new DOMException("The operation was aborted.", "AbortError");
+    expect(classifyWorkerError(brokenBody, null)).toEqual({
+      errorKind: "offline",
+      retryable: true,
+      curlCode: null,
+      reason: "transport_error",
+    });
+    expect(classifyWorkerError(brokenBody, "abort")).toMatchObject({ errorKind: "abort" });
+
     const aborted = errorFromWorkerFrame({
       errorKind: "abort",
       retryable: false,

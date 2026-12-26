@@ -32,7 +32,8 @@ export const ChatCodeBlock = ({ code, lang }: Props): JSX.Element => {
       </div>
       <pre>
         <code ref={codeRef}>
-          <ChatCodeHighlight code={code} codeRef={codeRef} lang={lang} />
+          {/* Firefox copies a selected `\r\n` as two line breaks. */}
+          <ChatCodeHighlight code={code.replaceAll("\r\n", "\n")} codeRef={codeRef} lang={lang} />
         </code>
       </pre>
     </div>

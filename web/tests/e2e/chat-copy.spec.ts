@@ -78,7 +78,9 @@ test("alerts without changing the existing code or answer copy payload", async (
     expect(message).not.toContain(code);
     await expect(page.locator("html")).toHaveAttribute("data-copy-fixture", text);
     if (selector === ".ai-code") {
-      expect(await page.evaluate(() => globalThis.getSelection()?.toString())).toBe(code);
+      expect(await page.evaluate(() => globalThis.getSelection()?.toString())).toBe(
+        code.replaceAll("\r", ""),
+      );
     }
     const after = await region.evaluate((element: HTMLElement) => element.offsetHeight);
     expect(after).toBe(before);

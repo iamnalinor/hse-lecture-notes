@@ -82,9 +82,7 @@ export const classifyWorkerError = (
   if (curlCode !== null) {
     return classifyCurlCode(curlCode);
   }
-  if (isAbortError(error) || (error instanceof Error && error.message.includes("aborted"))) {
-    return { errorKind: "abort", retryable: false, curlCode: null, reason: "aborted" };
-  }
+  // Firefox replaces the error of a broken response body with an AbortError: only `cancelReason` tells a cancellation.
   return { errorKind: "offline", retryable: true, curlCode: null, reason: "transport_error" };
 };
 
