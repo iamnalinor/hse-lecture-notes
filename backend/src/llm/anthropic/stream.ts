@@ -6,7 +6,7 @@ import type { LlmInputItem, LlmRoundResult } from "../../types";
 import { MAX_METADATA_ARGUMENTS_CHARS } from "../../chat/metadata-tools";
 import { isNonEmpty } from "../../text";
 import { ResponseEofError } from "../errors";
-import { object, type Raw } from "../responses/output-items";
+import { object, type Raw } from "../json";
 import { readSse, type SseSink } from "../sse-reader";
 import { toRoundUsage } from "./usage";
 
@@ -48,6 +48,7 @@ class MessageAccumulator implements SseSink {
   private stopReason = "";
   private stopDetails: null | Raw = null;
   private responseId: string | undefined;
+  private droppedThinkingBlocks = 0;
   private streamedText = "";
   private observedOutputChars = 0;
   private readonly violations: string[] = [];
@@ -98,11 +99,21 @@ class MessageAccumulator implements SseSink {
     this.onBlockDelta(block, delta);
   }
 
+  /** `drop_block` hides a changed prefix from the thread; this list of the beta is the only trace of it. */
+  private readTransformations(raw: unknown): void {
+    if (Array.isArray(raw)) {
+      this.droppedThinkingBlocks = raw.filter(
+        (entry) => object(entry)?.type === "thinking_dropped",
+      ).length;
+    }
+  }
+
   /** Its `output_tokens` is a preliminary count: only `message_delta` has the final one. */
   private onMessageStart(message: null | Raw): void {
     this.responseId = typeof message?.id === "string" ? message.id : undefined;
     const { output_tokens: _preliminary, ...usage } = object(message?.usage) ?? {};
     this.usage = usage;
+    this.readTransformations(message?.input_transformations);
   }
 
   private onMessageEvent(evt: Raw, type: string): void {
@@ -113,9 +124,12 @@ class MessageAccumulator implements SseSink {
       }
       case "message_delta": {
         const delta = object(evt.delta);
-        this.stopReason = asString(delta?.stop_reason);
-        this.stopDetails = object(delta?.stop_details);
+        // A stream may have several of these events, and only one of them names the stop reason.
+        this.stopReason = textOr(delta?.stop_reason, this.stopReason);
+        this.stopDetails = object(delta?.stop_details) ?? this.stopDetails;
         Object.assign(this.usage, object(evt.usage));
+        // After a server-side fallback the list here replaces the first one.
+        this.readTransformations(evt.input_transformations);
 
         break;
       }
@@ -201,6 +215,7 @@ class MessageAccumulator implements SseSink {
       truncated: this.truncated,
       awaitsToolResults: this.stopReason === "tool_use",
       observedOutputChars: this.observedOutputChars,
+      droppedThinkingBlocks: this.droppedThinkingBlocks,
       outputItems: content.outputItems,
       functionCalls: content.functionCalls,
       // The counts are final only once `message_delta` has named the stop reason.
