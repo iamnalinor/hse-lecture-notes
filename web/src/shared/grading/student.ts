@@ -4,7 +4,13 @@ import type { Student } from "#web/domain/grades.ts";
 
 import { createListeners } from "#web/shared/listeners.ts";
 
-import { CALCULATORS_KEY, forgetCalculators, giveCalculators, reloadCalculators } from "./kept.ts";
+import {
+  CALCULATORS_KEY,
+  forgetCalculators,
+  giveCalculators,
+  isChangedElsewhere,
+  reloadCalculators,
+} from "./kept.ts";
 import { loadStudent, STUDENT_KEY, writeStudent } from "./student-record.ts";
 
 const { emit, subscribe } = createListeners();
@@ -52,7 +58,7 @@ globalThis.addEventListener("storage", ({ key }) => {
 
 // A page restored from the back-forward cache has slept through the changes made in other tabs.
 globalThis.addEventListener("pageshow", ({ persisted }) => {
-  if (!persisted) {
+  if (!persisted || !isChangedElsewhere()) {
     return;
   }
   reloadCalculators();

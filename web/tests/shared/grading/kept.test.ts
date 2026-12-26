@@ -137,6 +137,22 @@ describe("marks of the calculators", () => {
     expect(result.current[0]).toEqual({});
   });
 
+  it("stay after the back-forward cache when the storage has refused the student", async () => {
+    const site = await visit();
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("quota");
+    });
+    site.saveStudent({ ...PRIMEROV, name: "Другой Олег" });
+    site.fillCalculator("algebra", FILLED);
+    setItem.mockRestore();
+    const student = renderHook(() => site.useStudent());
+    act(() => {
+      globalThis.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    });
+    expect(student.result.current?.name).toBe("Другой Олег");
+    expect(marksOn(site)).toEqual({ "1-2": { "КР-1": 7.25 } });
+  });
+
   it("typed before the student introduced themselves stay", async () => {
     localStorage.clear();
     const site = await visit();
