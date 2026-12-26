@@ -310,9 +310,18 @@ describe("Anthropic stream", () => {
   );
 
   test("cuts text at the limit, aborts and leaves usage unknown", async () => {
-    const result = await run([start(), ...text(0, "abcdef"), ...stop("end_turn")], {
-      maxResponseChars: 3,
-    });
+    let signal: AbortSignal | null | undefined;
+    const provider = new AnthropicMessagesProvider(
+      { ANTHROPIC_API_KEY: "fake-key" },
+      {
+        fetchImpl: answering((_url, init) => {
+          ({ signal } = init ?? {});
+          return new Response(sse([start(), ...text(0, "abcdef"), ...stop("end_turn")]));
+        }),
+      },
+    );
+    const result = await provider.runRound(request({ maxResponseChars: 3 }));
+    expect(signal?.aborted).toBe(true);
     expect(result).toMatchObject({
       completed: false,
       status: "truncated",
