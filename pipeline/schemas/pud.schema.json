@@ -291,6 +291,10 @@
             "floor_below_4"
           ]
         },
+        "sum_rounded_up": {
+          "description": "The teacher's sheet rounds the weighted sum up to hundredths before the grade is rounded: 6.491 becomes 6.5 and then 7.",
+          "type": "boolean"
+        },
         "optional_exam": {
           "$ref": "#/$defs/optional_exam"
         },

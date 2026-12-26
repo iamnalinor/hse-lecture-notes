@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import type { PudStage } from "./pud.ts";
 
-import { type Marks, sumPoints, totalPoints } from "./pud-calculator.ts";
+import { type Marks, pointsOf, sumPoints, totalPoints } from "./pud-calculator.ts";
 import { cutTo, type GradeRow, gradeRows } from "./pud-grading.ts";
 
 /**
@@ -86,13 +86,22 @@ export const markText = ({
   return low === high ? exactMark(low) : `${exactMark(low)}–${exactMark(high)}`;
 };
 
+/** What a work adds to the grade; no points while it has no mark. */
+export type Share = { readonly points: number | undefined; readonly weight: number };
+
 export type AccumulatedGrade = {
-  /** What an element adds to the grade, by its name. */
-  readonly byElement: ReadonlyMap<
-    string,
-    { readonly points: number | undefined; readonly weight: number }
-  >;
+  readonly byElement: ReadonlyMap<string, Share>;
   readonly sum: number;
+};
+
+/** The works inside an element weigh the same: in every sheet the element is their average. */
+export const partShare = (
+  { parts }: GradedElement,
+  { low, max = 10 }: GradedElement["parts"][number],
+  whole: Share,
+): Share => {
+  const weight = whole.weight / parts.length;
+  return { points: low === undefined ? undefined : pointsOf({ max, weight }, low), weight };
 };
 
 const hasMark = (row: GradeRow, marks: Marks): boolean =>

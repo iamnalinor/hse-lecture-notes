@@ -137,10 +137,21 @@ export const CalculatorIcon = (props: IconProps) => (
   </Svg>
 );
 
-/** After Lucide user-round-x (ISC), with a larger cross: the student leaves this browser. */
+/** Lucide pencil (ISC). */
+export const PencilIcon = (props: IconProps) => (
+  <Svg {...props}>
+    <path
+      d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5zM15 5l4 4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </Svg>
+);
+
+/** Lucide user-round (ISC), crossed out: the student leaves this browser. */
 export const SignOutIcon = (props: IconProps) => (
   <Svg {...props}>
-    <circle cx="10" cy="8" r="5" />
-    <path d="M2 21a8 8 0 0 1 11-7.4M15.5 15.5l6 6M21.5 15.5l-6 6" strokeLinecap="round" />
+    <circle cx="12" cy="8" r="5" />
+    <path d="M20 21a8 8 0 0 0-16 0M3 3l18 18" strokeLinecap="round" />
   </Svg>
 );

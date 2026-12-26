@@ -9,7 +9,7 @@ import { TelegramIcon } from "#web/shared/chat/icons.tsx";
 import { saveStudent, useStudent } from "#web/shared/grading/student.ts";
 import { BUTTON_SECONDARY } from "#web/shared/ui/button.ts";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
-import { SignOutIcon } from "#web/shared/ui/icons.tsx";
+import { PencilIcon, SignOutIcon } from "#web/shared/ui/icons.tsx";
 import { useBrowserValue } from "#web/shared/ui/use-browser-value.ts";
 
 import { Courses } from "./courses.tsx";
@@ -95,15 +95,21 @@ const Waiting = ({ error, isFetching, isPaused, refetch }: Answer) => {
   );
 };
 
-const SignOutButton = ({ onSignOut }: { readonly onSignOut: () => void }) => (
+type SignOutProps = {
+  readonly icon: ReactNode;
+  readonly label: string;
+  readonly onSignOut: () => void;
+};
+
+const SignOutButton = ({ icon, label, onSignOut }: SignOutProps) => (
   <button
-    aria-label="Выйти"
+    aria-label={label}
     className="hit-44 relative flex size-9 cursor-pointer items-center justify-center rounded-lg text-muted transition-colors duration-150 hover:bg-wash hover:text-ink"
     onClick={onSignOut}
-    title="Выйти"
+    title={label}
     type="button"
   >
-    <SignOutIcon size={19} />
+    {icon}
   </button>
 );
 
@@ -194,7 +200,12 @@ const StudentGrades = ({ onSignOut, student }: StudentGradesProps) => {
   const { data, error, isFetching, refetch } = answer;
   if (error instanceof GradesError && error.isAboutStudent) {
     return (
-      <Entry action={<SignOutButton onSignOut={onSignOut} />}>
+      // The fields can be changed right here, so the button only forgets the student.
+      <Entry
+        action={
+          <SignOutButton icon={<SignOutIcon size={19} />} label="Выйти" onSignOut={onSignOut} />
+        }
+      >
         <SignIn error={error.message} student={student} />
       </Entry>
     );
@@ -204,7 +215,7 @@ const StudentGrades = ({ onSignOut, student }: StudentGradesProps) => {
       greeting={
         <p className="flex items-center gap-1 text-body font-semibold text-ink sm:-mr-2 sm:pt-3">
           {studentLabel(student)}
-          <SignOutButton onSignOut={onSignOut} />
+          <SignOutButton icon={<PencilIcon size={17} />} label="Изменить" onSignOut={onSignOut} />
         </p>
       }
     >

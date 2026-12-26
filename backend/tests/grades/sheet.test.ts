@@ -57,7 +57,7 @@ test("columns are found by headings, a decimal comma is read and an empty cell i
         low: 3.75,
         parts: [{ high: 7.5, low: 7.5, max: 10, name: "ДЗ-1" }, { name: "ДЗ-2" }],
       },
-      Quiz: { high: 0, low: 0, parts: [{ high: 0, low: 0, max: 10, name: "Quiz-1" }] },
+      Quiz: { high: 0, low: 0, parts: [{ high: 0, low: 0, max: 10, name: "Quiz 1" }] },
       "КР-1": { high: 5, low: 5 },
       Коллоквиум: { high: 6, low: 6 },
     },

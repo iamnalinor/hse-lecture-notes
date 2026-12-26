@@ -33,7 +33,7 @@ export const COURSES: readonly CourseRule[] = [
     elements: [
       { name: "КР-1" },
       { byParts: true, name: "ИДЗ" },
-      { name: "Семинары" },
+      { name: "Семинары", note: "Среднее за модули преподаватель округляет до целого." },
       { name: EXAM },
     ],
     id: "algebra",

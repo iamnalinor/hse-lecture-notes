@@ -67,6 +67,8 @@ const StageSchema = z.object({
   rounding_mode: z.enum(["arithmetic", "floor", "floor_below_4"]).default("arithmetic"),
   /** The syllabus is silent, the general rule of HSE works. */
   rounding_by_default: z.boolean(),
+  /** The teacher's sheet rounds the sum up to hundredths before the grade is rounded. */
+  sum_rounded_up: z.boolean().default(false),
 });
 export type PudStage = z.infer<typeof StageSchema>;
 
@@ -100,19 +102,15 @@ export const PudPageSchema = z.object({
 });
 export type PudPage = z.infer<typeof PudPageSchema>;
 
-/** A row of the syllabi list: one syllabus, or the research seminars as one choice. */
-export type PudRow =
-  | { readonly entries: readonly PudIndexEntry[]; readonly kind: "seminars" }
-  | { readonly entry: PudIndexEntry; readonly kind: "course" };
-
-/** A block of the syllabi list: a category of the study plan. */
+/** A block of the list of syllabi: a category of the study plan or the research seminars. */
 export type PudBlock = {
+  readonly entries: readonly PudIndexEntry[];
   readonly id: string;
-  readonly rows: readonly PudRow[];
   readonly title: string;
 };
 
-const NIS_ID = "nis";
+/** The block of the research seminars; the study plan names them by the same id. */
+export const NIS_ID = "nis";
 const OTHER = "other";
 
 /** Where a row of the study plan leads: its syllabus, the seminars on the syllabi list; none without a syllabus. */
@@ -127,35 +125,31 @@ export const planLink = (index: readonly PudIndexEntry[], id: string): string | 
 
 /**
 The list of syllabi in the blocks and the order of the study plan on the home page: a syllabus goes where its
-discipline is, the research seminars as one row at the end of their block, anything off the plan at the end of the rest.
+discipline is, anything off the plan at the end of the rest. The research seminars, a long list to choose one
+from, come after everything else. Without the plan the courses are one block without a title.
 */
 export const pudBlocks = (
   index: readonly PudIndexEntry[],
-  curriculum: Curriculum,
+  curriculum: Curriculum | undefined,
 ): readonly PudBlock[] => {
-  const rowOf = (id: string): PudRow | undefined => {
-    if (id === NIS_ID) {
-      const entries = index.filter((entry) => entry.group === "nis");
-      return entries.length > 0 ? { entries, kind: "seminars" } : undefined;
-    }
-    const entry = index.find((item) => item.id === id && item.group !== "nis");
-    return entry === undefined ? undefined : { entry, kind: "course" };
+  const courses = index.filter((entry) => entry.group !== "nis");
+  const planned = new Set(curriculum?.disciplines.map((row) => row.id));
+  const offPlan = courses.filter((entry) => !planned.has(entry.id));
+  const blocks =
+    curriculum === undefined
+      ? [{ entries: courses, id: "all", title: "" }]
+      : groupByCategory(curriculum).map(({ category, rows }) => ({
+          entries: [
+            ...rows.flatMap((row) => courses.filter((entry) => entry.id === row.id)),
+            ...(category.id === OTHER ? offPlan : []),
+          ],
+          id: category.id,
+          title: category.name,
+        }));
+  const seminars = {
+    entries: index.filter((entry) => entry.group === "nis"),
+    id: NIS_ID,
+    title: "Научно-исследовательский семинар",
   };
-  const planned = new Set(curriculum.disciplines.map((row) => row.id));
-  const offPlan: PudRow[] = index
-    .filter((entry) => entry.group !== "nis" && !planned.has(entry.id))
-    .map((entry) => ({ entry, kind: "course" }));
-  return groupByCategory(curriculum)
-    .map(({ category, rows }) => ({
-      id: category.id,
-      rows: [
-        ...rows
-          .map((row) => rowOf(row.id))
-          .filter((row) => row !== undefined)
-          .toSorted((a, b) => Number(a.kind === "seminars") - Number(b.kind === "seminars")),
-        ...(category.id === OTHER ? offPlan : []),
-      ],
-      title: category.name,
-    }))
-    .filter((block) => block.rows.length > 0);
+  return [...blocks, seminars].filter((block) => block.entries.length > 0);
 };

@@ -1,28 +1,33 @@
-import type { PudBlock, PudIndexEntry } from "#web/domain/pud.ts";
-
 import { paths } from "#web/domain/paths.ts";
+import { NIS_ID, type PudBlock, type PudIndexEntry } from "#web/domain/pud.ts";
 import { CheckIcon, ChevronIcon } from "#web/shared/ui/icons.tsx";
 import { PudLink } from "#web/shared/ui/pud-link.tsx";
 
 /** Where the courses are listed: the main page of the calculator or the picker inside it. */
 type Place = "menu" | "page";
 
-/** A row of the list: a link to a course or the fold of the seminars. */
 const ROW = {
-  menu: "min-h-11 rounded-md px-3 py-2 hover:bg-wash",
+  menu: "min-h-9 rounded-md px-3 py-1.5 hover:bg-wash pointer-coarse:min-h-11",
   page: "min-h-14 border-b border-rule py-2.5 hover:text-def",
 } as const;
 
 const TITLE = { menu: "text-subhead", page: "text-body/snug font-semibold" } as const;
 
-type CourseProps = {
-  readonly entry: PudIndexEntry;
-  readonly onPick: (() => void) | undefined;
-  readonly pickedId: string | undefined;
+const HEADING = {
+  menu: "px-3 pt-1 text-footnote font-semibold text-muted",
+  page: "mb-1 text-title3 font-bold tracking-tight text-ink",
+} as const;
+
+const LIST = { menu: "", page: "grid gap-x-10 sm:grid-cols-2 lg:grid-cols-3" } as const;
+
+type Listed = {
+  /** Closes the picker. */
+  readonly onPick?: (() => void) | undefined;
+  readonly pickedId?: string | undefined;
   readonly place: Place;
 };
 
-const Course = ({ entry, onPick, pickedId, place }: CourseProps) => {
+const Course = ({ entry, onPick, pickedId, place }: Listed & { readonly entry: PudIndexEntry }) => {
   const isPicked = entry.id === pickedId;
   return (
     <PudLink
@@ -49,84 +54,28 @@ const Course = ({ entry, onPick, pickedId, place }: CourseProps) => {
   );
 };
 
-type SeminarsProps = Omit<CourseProps, "entry"> & { readonly seminars: readonly PudIndexEntry[] };
+type Props = Listed & { readonly blocks: readonly PudBlock[] };
 
-/** Research seminars are opened rarely: folded, so the courses stay in sight. */
-const Seminars = ({ seminars, ...rest }: SeminarsProps) => {
-  const isPicked = seminars.some((entry) => entry.id === rest.pickedId);
-  if (seminars.length === 0) {
-    return null;
-  }
+/** The courses with a formula in the blocks of the study plan, the research seminars last. */
+export const CourseDirectory = ({ blocks, ...listed }: Props) => {
+  const { place } = listed;
   return (
-    <details className="group/seminars" open={isPicked}>
-      <summary
-        className={`flex cursor-pointer list-none items-center gap-3 text-ink transition-colors duration-150 select-none [&::-webkit-details-marker]:hidden ${ROW[rest.place]}`}
-      >
-        <span className={`min-w-0 flex-1 ${TITLE[rest.place]}`}>
-          НИС <span className="font-normal text-muted tabular-nums">{seminars.length}</span>
-        </span>
-        <span className="shrink-0 rotate-90 text-faint transition-transform duration-200 ease-out group-open/seminars:-rotate-90 motion-reduce:transition-none">
-          <ChevronIcon size={18} />
-        </span>
-      </summary>
-      <ul className={rest.place === "page" ? "grid gap-x-10 pl-5 sm:grid-cols-2 sm:pl-8" : "pl-3"}>
-        {seminars.map((entry) => (
-          <li key={entry.id}>
-            <Course entry={entry} {...rest} />
-          </li>
-        ))}
-      </ul>
-    </details>
+    <div className={place === "page" ? "space-y-10" : "divide-y divide-rule *:py-1.5"}>
+      {blocks.map(({ entries, id, title }) => (
+        <section aria-label={title === "" ? undefined : title} key={id}>
+          {/* The menu is short: a line between the blocks of the plan is enough, only the seminars need a name. */}
+          {title !== "" && (place === "page" || id === NIS_ID) && (
+            <h2 className={HEADING[place]}>{title}</h2>
+          )}
+          <ul className={LIST[place]}>
+            {entries.map((entry) => (
+              <li key={entry.id}>
+                <Course entry={entry} {...listed} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
   );
 };
-
-type Props = {
-  readonly blocks: readonly PudBlock[];
-  /** Closes the picker. */
-  readonly onPick?: (() => void) | undefined;
-  readonly pickedId?: string | undefined;
-  readonly place: Place;
-};
-
-/** The courses with a formula in the blocks of the study plan; research seminars folded at the end of theirs. */
-export const CourseDirectory = ({ blocks, onPick, pickedId, place }: Props) => (
-  <div className={place === "page" ? "space-y-10" : "space-y-4"}>
-    {blocks.map((block) => (
-      <section
-        aria-labelledby={block.title === "" ? undefined : `${place}-courses-${block.id}`}
-        key={block.id}
-      >
-        {block.title !== "" && (
-          <h2
-            className={
-              place === "page"
-                ? "mb-1 text-title3 font-bold tracking-tight text-ink"
-                : "px-3 pb-1 text-footnote font-semibold text-muted"
-            }
-            id={`${place}-courses-${block.id}`}
-          >
-            {block.title}
-          </h2>
-        )}
-        <ul className={place === "page" ? "grid gap-x-10 sm:grid-cols-2 lg:grid-cols-3" : ""}>
-          {block.rows.map((row) =>
-            row.kind === "course" ? (
-              <li key={row.entry.id}>
-                <Course entry={row.entry} onPick={onPick} pickedId={pickedId} place={place} />
-              </li>
-            ) : (
-              <li className="col-span-full" key="nis">
-                <Seminars
-                  onPick={onPick}
-                  pickedId={pickedId}
-                  place={place}
-                  seminars={row.entries}
-                />
-              </li>
-            ),
-          )}
-        </ul>
-      </section>
-    ))}
-  </div>
-);

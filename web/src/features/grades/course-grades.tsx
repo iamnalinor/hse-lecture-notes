@@ -1,25 +1,54 @@
+import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
 
-import { exactMark, type GradedCourse, type GradedElement, markText } from "#web/domain/grades.ts";
+import {
+  exactMark,
+  type GradedCourse,
+  type GradedElement,
+  markText,
+  partShare,
+  type Share,
+} from "#web/domain/grades.ts";
 import { paths } from "#web/domain/paths.ts";
 import { formatTotal, formatWeight, stageKey } from "#web/domain/pud-grading.ts";
 import { fillCalculator } from "#web/shared/grading/kept.ts";
 import { BUTTON_SECONDARY, LINK_BUTTON } from "#web/shared/ui/button.ts";
-import { CalculatorIcon } from "#web/shared/ui/icons.tsx";
+import { CalculatorIcon, ChevronIcon } from "#web/shared/ui/icons.tsx";
 
-import type { CourseTotal, Share } from "./totals.ts";
+import type { CourseTotal } from "./totals.ts";
 
 const HEAD = "py-2 text-footnote font-normal text-muted";
 const NUMBER = "pl-3 text-right whitespace-nowrap tabular-nums sm:pl-5";
 const DASH = <span className="text-faint">–</span>;
 
+const PartMark = ({ part }: { readonly part: GradedElement["parts"][number] }) => {
+  const mark = markText(part);
+  return mark === undefined ? (
+    DASH
+  ) : (
+    <>
+      <span className="text-ink">{mark}</span>
+      {part.max !== undefined && part.max !== 10 && ` из ${exactMark(part.max)}`}
+    </>
+  );
+};
+
+/** The sheet may have marks of the works alone: their average is the mark so far, the missing ones count as zeros. */
+const averageOf = (element: GradedElement, share: Share | undefined): GradedElement =>
+  element.low !== undefined || share?.points === undefined
+    ? element
+    : {
+        ...element,
+        high: share.points / share.weight,
+        low: share.points / share.weight,
+        open: element.parts.some((part) => part.low === undefined),
+      };
+
 const Mark = ({ element }: { readonly element: GradedElement }) => {
   const mark = markText(element);
-  if (mark === undefined) {
-    // An element made of parts has its marks in their rows.
-    return element.parts.length > 0 ? null : DASH;
-  }
-  return (
+  return mark === undefined ? (
+    DASH
+  ) : (
     <>
       {element.open && <span className="text-footnote font-normal text-muted">пока </span>}
       {element.guessed && "≈\u{A0}"}
@@ -28,61 +57,125 @@ const Mark = ({ element }: { readonly element: GradedElement }) => {
   );
 };
 
-/** A mark inside an element: a homework, a part of a test. */
-const PartRow = ({ part }: { readonly part: GradedElement["parts"][number] }) => {
-  const mark = markText(part);
-  return (
-    <tr className="align-baseline text-subhead text-muted tabular-nums">
-      <th className="pb-2.5 pl-5 text-left font-normal" scope="row">
-        {part.name}
-      </th>
-      <td className={`${NUMBER} pb-2.5`}>
-        {mark === undefined ? (
-          DASH
-        ) : (
-          <>
-            <span className="text-ink">{mark}</span>
-            {part.max !== undefined && part.max !== 10 && ` из ${exactMark(part.max)}`}
-          </>
-        )}
-      </td>
-    </tr>
-  );
+/** A cell of a row that folds: a table row has no height of its own to animate, what is in its cells has. */
+const Fold = ({ children, isOpen }: { readonly children: ReactNode; readonly isOpen: boolean }) => (
+  <div
+    className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none ${isOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr] opacity-0"}`}
+  >
+    <div className="min-h-0 overflow-hidden">
+      <div className="pb-2.5">{children}</div>
+    </div>
+  </div>
+);
+
+type PartProps = {
+  readonly isOpen: boolean;
+  readonly part: GradedElement["parts"][number];
+  /** `undefined`: the course has no weights to show. */
+  readonly share: Share | undefined;
 };
+
+/** A work inside an element: a homework, a quiz. */
+const PartRow = ({ isOpen, part, share }: PartProps) => (
+  <tr aria-hidden={!isOpen} className="align-baseline text-subhead text-muted tabular-nums">
+    <th className="pl-5 text-left font-normal" scope="row">
+      <Fold isOpen={isOpen}>{part.name}</Fold>
+    </th>
+    <td className={NUMBER}>
+      <Fold isOpen={isOpen}>
+        <PartMark part={part} />
+      </Fold>
+    </td>
+    {share !== undefined && (
+      <>
+        <td className={NUMBER}>
+          <Fold isOpen={isOpen}>{formatWeight(share.weight)}</Fold>
+        </td>
+        <td className={NUMBER}>
+          <Fold isOpen={isOpen}>
+            {share.points === undefined ? DASH : formatTotal(share.points)}
+          </Fold>
+        </td>
+      </>
+    )}
+  </tr>
+);
+
+const NAME = "text-body font-semibold text-ink";
+
+type NameProps = {
+  readonly isOpen: boolean;
+  readonly name: string;
+  readonly onToggle: () => void;
+};
+
+const FoldButton = ({ isOpen, name, onToggle }: NameProps) => (
+  <button
+    aria-expanded={isOpen}
+    className={`group -my-3 flex w-full cursor-pointer items-center gap-1.5 py-3 text-left ${NAME}`}
+    onClick={onToggle}
+    type="button"
+  >
+    {name}
+    <span
+      className={`shrink-0 text-faint transition-transform duration-200 group-hover:text-ink motion-reduce:transition-none ${isOpen ? "rotate-90" : ""}`}
+    >
+      <ChevronIcon size={16} />
+    </span>
+  </button>
+);
 
 type ElementProps = {
   readonly element: GradedElement;
-  /** `undefined`: the course has no weights to show. */
-  readonly share: "none" | Share;
+  /** `none`: the course has no weights to show. */
+  readonly share: "none" | Share | undefined;
 };
 
+/** One line; its works, with a weight and points of their own, unfold under it. */
 const ElementRows = ({ element, share }: ElementProps) => {
-  const points = share === "none" ? undefined : share?.points;
+  const [isOpen, setIsOpen] = useState(false);
+  const whole = share === "none" ? undefined : share;
+  const isFolding = element.parts.length > 0;
   return (
     <tbody className="border-b border-rule">
       <tr className="align-baseline">
         <th className="py-3 text-left font-normal" scope="row">
-          <span className="block text-body font-semibold text-ink">{element.name}</span>
-          {element.note !== undefined && (
+          {isFolding ? (
+            <FoldButton
+              isOpen={isOpen}
+              name={element.name}
+              onToggle={() => {
+                setIsOpen(!isOpen);
+              }}
+            />
+          ) : (
+            <span className={`block ${NAME}`}>{element.name}</span>
+          )}
+          {element.note !== undefined && (isOpen || !isFolding) && (
             <span className="mt-0.5 block text-subhead text-pretty text-muted">{element.note}</span>
           )}
         </th>
         <td className={`${NUMBER} py-3 text-body font-semibold text-ink`}>
-          <Mark element={element} />
+          <Mark element={averageOf(element, whole)} />
         </td>
         {share !== "none" && (
           <>
             <td className={`${NUMBER} py-3 text-subhead text-muted`}>
-              {share !== undefined && formatWeight(share.weight)}
+              {whole !== undefined && formatWeight(whole.weight)}
             </td>
             <td className={`${NUMBER} py-3 text-body text-ink`}>
-              {points === undefined ? DASH : formatTotal(points)}
+              {whole?.points === undefined ? DASH : formatTotal(whole.points)}
             </td>
           </>
         )}
       </tr>
       {element.parts.map((part) => (
-        <PartRow key={part.name} part={part} />
+        <PartRow
+          isOpen={isOpen}
+          key={part.name}
+          part={part}
+          share={whole === undefined ? undefined : partShare(element, part, whole)}
+        />
       ))}
     </tbody>
   );
@@ -169,7 +262,7 @@ export const CourseGrades = ({ course, total }: Props) => {
         {course.elements.map((element) => (
           <ElementRows
             element={element}
-            key={element.name}
+            key={`${course.id}/${element.name}`}
             share={grade === undefined ? "none" : grade.byElement.get(element.name)}
           />
         ))}

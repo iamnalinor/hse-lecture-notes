@@ -41,8 +41,8 @@ grading:
         weight: 0.28
         when: { modules: [3, 4] }
         parts:
-          - { name: Коллоквиум-1, when: { modules: [3, 3] } }
-          - { name: Коллоквиум-2, when: { modules: [4, 4] } }
+          - { name: Коллоквиум 1, when: { modules: [3, 3] } }
+          - { name: Коллоквиум 2, when: { modules: [4, 4] } }
       - name: ИДЗ
         weight: 0.08
         when: { modules: [3, 4] }

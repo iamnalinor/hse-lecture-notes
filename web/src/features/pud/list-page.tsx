@@ -1,12 +1,10 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { useLocation } from "react-router";
 
 import { curriculumQuery, pudIndexQuery } from "#web/api/queries.ts";
 import { paths } from "#web/domain/paths.ts";
 import { PUD_TITLE, type PudBlock, pudBlocks, type PudIndexEntry } from "#web/domain/pud.ts";
 import { plural } from "#web/domain/text.ts";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
-import { ChevronIcon } from "#web/shared/ui/icons.tsx";
 import { PudLink } from "#web/shared/ui/pud-link.tsx";
 
 import { credits, ModuleChips } from "./parts.tsx";
@@ -38,51 +36,17 @@ const CourseRow = ({ entry }: { readonly entry: PudIndexEntry }) => (
   </PudLink>
 );
 
-const SeminarsRow = ({ seminars }: { readonly seminars: readonly PudIndexEntry[] }) => {
-  const { hash } = useLocation();
-  return (
-    <details className="group/disclosure" open={hash === "#nis"}>
-      <summary
-        className={`${ROW} cursor-pointer list-none transition-colors select-none hover:bg-wash/60 [&::-webkit-details-marker]:hidden`}
-      >
-        <span className="min-w-0 flex-1">
-          <span className="block text-body font-semibold text-ink">
-            Научно-исследовательский семинар
-          </span>
-          <span className="block text-footnote text-muted">1 из {String(seminars.length)}</span>
-        </span>
-        <span className="shrink-0 rotate-90 text-muted transition-transform duration-200 ease-out group-open/disclosure:-rotate-90 group-hover/disclosure:text-ink">
-          <ChevronIcon size={18} />
-        </span>
-      </summary>
-      <ul className="divide-y divide-rule/70 border-t border-rule/70 pl-5 sm:pl-8">
-        {seminars.map((entry) => (
-          <li key={entry.id}>
-            <CourseRow entry={entry} />
-          </li>
-        ))}
-      </ul>
-    </details>
-  );
-};
-
 const Block = ({ block }: { readonly block: PudBlock }) => (
-  <section aria-labelledby={`block-${block.id}`}>
+  <section aria-labelledby={`block-${block.id}`} id={block.id}>
     <h2 className="mb-3 text-title3 font-bold tracking-tight text-ink" id={`block-${block.id}`}>
       {block.title}
     </h2>
     <ul className={`${BOX} divide-y divide-rule`}>
-      {block.rows.map((row) =>
-        row.kind === "course" ? (
-          <li key={row.entry.id}>
-            <CourseRow entry={row.entry} />
-          </li>
-        ) : (
-          <li id="nis" key="nis">
-            <SeminarsRow seminars={row.entries} />
-          </li>
-        ),
-      )}
+      {block.entries.map((entry) => (
+        <li key={entry.id}>
+          <CourseRow entry={entry} />
+        </li>
+      ))}
     </ul>
   </section>
 );

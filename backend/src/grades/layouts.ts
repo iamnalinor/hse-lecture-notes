@@ -39,7 +39,7 @@ export const LAYOUTS = {
       {
         element: "Quiz",
         total: /^Квизы$/iu,
-        parts: { heading: /^Квиз ?-?(\d+)$/iu, prefix: "Quiz-" },
+        parts: { heading: /^Квиз ?-?(\d+)$/iu, prefix: "Quiz " },
       },
       {
         element: "Доп. листки",

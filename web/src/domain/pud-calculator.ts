@@ -92,8 +92,10 @@ const ROUND: Readonly<Record<PudStage["rounding_mode"], (value: number) => numbe
 };
 
 /** What a mark adds to the grade. */
-export const pointsOf = ({ max, weight }: MarkField, mark: number): number =>
-  cleaned((weight * TOP * mark) / max);
+export const pointsOf = (
+  { max, weight }: Pick<MarkField, "max" | "weight">,
+  mark: number,
+): number => cleaned((weight * TOP * mark) / max);
 
 export type CalculatedGrade = {
   /**
@@ -114,12 +116,16 @@ export const sumPoints = (stage: PudStage, rows: readonly GradeRow[], marks: Mar
       .reduce((sum, field) => sum + pointsOf(field, marks[field.key] ?? 0), 0),
   );
 
-/** Works with a bonus may add up to more than the top. */
-const capped = (points: number): number => Math.min(TOP, cleaned(points));
+/** The sum as the teacher's sheet has it. Works with a bonus may add up to more than the top. */
+const settledSum = (stage: PudStage, points: number): number =>
+  Math.min(
+    TOP,
+    stage.sum_rounded_up ? Math.ceil(cleaned(points) * 100 - 1e-9) / 100 : cleaned(points),
+  );
 
 /** The marks as a grade. */
 export const totalPoints = (stage: PudStage, rows: readonly GradeRow[], marks: Marks): number =>
-  capped(sumPoints(stage, rows, marks));
+  settledSum(stage, sumPoints(stage, rows, marks));
 
 /** `undefined` takes the mark back: its key goes too. */
 export const withMark = (marks: Marks, key: string, mark: number | undefined): Marks => {
@@ -173,7 +179,7 @@ export const calculateGrade = (
     return undefined;
   }
   const counted = rows.map((row) => countRow(stage, row, marks));
-  const value = capped(counted.reduce((sum, { points }) => sum + points, 0));
+  const value = totalPoints(stage, rows, marks);
   const failedGrade = counted.find(
     (work) =>
       work.row.isGradeWhenFailed && isUnderThreshold(work) && !isMissed(stage, work.row, marks),

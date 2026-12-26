@@ -24,6 +24,8 @@ teachers:
 grading:
   - modules: [1, 2]
     rounding: arithmetic
+    # Не из ПУДа: так считает ведомость курса, 26.12.2026
+    sum_rounded_up: true
     elements:
       - { name: ДЗ, weight: 0.1, when: { modules: [1, 2] } }
       - { name: Quiz, weight: 0.1, when: { modules: [1, 2] } }

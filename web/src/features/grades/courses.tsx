@@ -51,14 +51,14 @@ const CourseList = ({ courses, pickedId, totals }: ListProps) => (
     <p aria-hidden="true" className="flex justify-end pb-2 text-footnote text-muted lg:pr-3">
       Накоплено
     </p>
-    <ul className="divide-y divide-rule border-y border-ink/80 lg:divide-y-0 lg:border-b-0 lg:pt-1.5">
+    <ul className="divide-y divide-rule border-y border-t-ink/80 border-b-rule">
       {courses.map((course) => {
         const isPicked = course.id === pickedId;
         return (
           <li key={course.id}>
             <Link
               aria-current={isPicked ? "true" : undefined}
-              className={`group flex min-h-16 items-center gap-4 py-3 text-ink no-underline transition-colors duration-150 hover:bg-wash/60 lg:min-h-14 lg:rounded-lg lg:px-3 lg:py-2.5 ${isPicked ? "lg:bg-wash lg:hover:bg-wash" : ""}`}
+              className={`group flex min-h-16 items-center gap-4 py-3 text-ink no-underline transition-colors duration-150 hover:bg-wash/60 lg:min-h-14 lg:px-3 lg:py-2.5 ${isPicked ? "lg:bg-wash lg:hover:bg-wash" : ""}`}
               data-course={course.id}
               to={{ search: `?${COURSE_PARAM}=${encodeURIComponent(course.id)}` }}
             >

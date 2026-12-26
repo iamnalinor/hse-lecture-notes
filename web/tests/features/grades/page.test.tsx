@@ -199,19 +199,30 @@ describe("grades page", () => {
         .getAllByRole("link")
         .map((link) => link.textContent),
     ).toEqual(["Алгебранакоплено 3,90", "АиАЯ"]);
-    expect(rowsOf("Алгебра")).toEqual([
+    const folded = [
       "РаботаОценкаВесВклад",
       "КР-17,540\u{A0}%3,00",
-      "ИДЗ20\u{A0}%0,90",
-      "ИДЗ-19",
-      "ИДЗ-2–",
+      "ИДЗпока 4,520\u{A0}%0,90",
       "Экзамен–40\u{A0}%–",
       "Накоплено3,90",
+    ];
+    expect(rowsOf("Алгебра")).toEqual(folded);
+    const toggle = screen.getByRole("button", { name: "ИДЗ" });
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(rowsOf("Алгебра")).toEqual([
+      ...folded.slice(0, 3),
+      "ИДЗ-1910\u{A0}%0,90",
+      "ИДЗ-2–10\u{A0}%–",
+      ...folded.slice(3),
     ]);
+    fireEvent.click(toggle);
+    expect(rowsOf("Алгебра")).toEqual(folded);
     // Guesses do not add up to a grade.
     openCourse("АиАЯ");
     // Without styles the page is a phone's: the list is gone with the link.
     expect(screen.getByRole("link", { name: "Все курсы" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "ДЗ" }));
     expect(rowsOf("АиАЯ")).toEqual([
       "РаботаОценка",
       "ДЗпока 2,5–3",
@@ -276,7 +287,7 @@ describe("grades page", () => {
 
     respond(200, ANSWER);
     const second = renderGrades();
-    fireEvent.click(await screen.findByRole("button", { name: "Выйти" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Изменить" }));
     // The form keeps the student at hand, the browser does not.
     expect(screen.getByRole("textbox", { name: "Фамилия, имя и отчество" })).toHaveValue(
       "Примеров Афанасий",

@@ -4,8 +4,6 @@ import { pudPageQuery } from "#web/api/queries.ts";
 import { accumulate, type AccumulatedGrade, type GradedCourse } from "#web/domain/grades.ts";
 import { stageKey } from "#web/domain/pud-grading.ts";
 
-export type Share = ReturnType<AccumulatedGrade["byElement"]["get"]>;
-
 export type CourseTotal = {
   /** The formula did not load: the marks are shown alone. */
   readonly error: Error | null;

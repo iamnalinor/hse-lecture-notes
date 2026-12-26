@@ -47,6 +47,20 @@ describe("grade calculator", () => {
     );
   });
 
+  it("rounds the sum up to hundredths first when the sheet of the course does, for both pages", () => {
+    const elements = [{ name: "КР", weight: 1 }];
+    const sheetRule = { elements, sum_rounded_up: true };
+    expect(gradeOf({ elements }, { КР: 6.491 })).toMatchObject({ rounded: 6, value: 6.491 });
+    expect(gradeOf(sheetRule, { КР: 6.491 })).toMatchObject({ rounded: 7, value: 6.5 });
+    expect(gradeOf(sheetRule, { КР: 6.49 })).toMatchObject({ rounded: 6, value: 6.49 });
+    const calculator = {
+      isExamTaken: false,
+      marks: { КР: 6.491 },
+      modules: [1, 2] as [number, number],
+    };
+    expect(accumulate(stageOf(sheetRule), calculator).sum).toBe(6.5);
+  });
+
   it("averages parts, and a bonus does not lift the grade over 10", () => {
     const parts = [{ name: "КР-1" }, { name: "КР-2" }];
     const elements = [
