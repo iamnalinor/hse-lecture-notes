@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-export type ResourceTone = "grades" | "judge" | "legal" | "pud";
+export type ResourceTone = "calculator" | "grades" | "judge" | "legal" | "pud";
 
 /** The sheet of the drawings: the background of the tile, whatever the theme. */
 const SHEET = "var(--card)";
@@ -170,7 +170,44 @@ const Grades = () => (
   </>
 );
 
+const KEY_ROWS = [72, 91, 110] as const;
+const KEY_COLUMNS = [42, 72, 102, 132] as const;
+
+/** A calculator: the total on its display and the keys, the last column of them in color. */
+const Calculator = () => (
+  <>
+    <Card />
+    <rect fill="currentColor" height={24} opacity={0.16} rx={5} width={116} x={42} y={40} />
+    <text
+      data-lift=""
+      fill="currentColor"
+      fontSize={17}
+      fontWeight={700}
+      textAnchor="end"
+      x={151}
+      y={58}
+    >
+      8,4
+    </text>
+    {KEY_ROWS.map((y) =>
+      KEY_COLUMNS.map((x) => (
+        <rect
+          fill="currentColor"
+          height={13}
+          key={`${String(x)}-${String(y)}`}
+          opacity={x === 132 ? 1 : 0.3}
+          rx={4}
+          width={26}
+          x={x}
+          y={y}
+        />
+      )),
+    )}
+  </>
+);
+
 const SCENES: Readonly<Record<ResourceTone, ReactNode>> = {
+  calculator: <Calculator />,
   grades: <Grades />,
   judge: <Judge />,
   legal: <Legal />,

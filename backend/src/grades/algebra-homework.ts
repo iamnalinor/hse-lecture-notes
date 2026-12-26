@@ -51,8 +51,8 @@ export function readSeminars(
 export type Submissions = {
   readonly name: string;
   readonly module: number;
-  /** Three at night before the seminar; absent when it was not announced. */
-  readonly due?: string;
+  /** Three at night before the seminar. */
+  readonly due: string;
 };
 
 const pad = (digits: string): string => digits.padStart(2, "0");
@@ -116,12 +116,12 @@ const UNCHECKED = {
 } as const;
 
 /** Reads an answer of the form: when, which problems and, once it is checked, the points. */
-function answerReader(headings: readonly string[], due?: string) {
+function answerReader(headings: readonly string[], due: string) {
   const timeAt = columnOf(headings, /^Отметка времени$/iu);
   const markAt = headings.findIndex((heading) => /^Число баллов/iu.test(heading));
   const problems = headings.flatMap((heading, at) => (/^(?:№|Задача)/iu.test(heading) ? at : []));
   const isExtra = (at: number): boolean => headings[at]?.includes("*") === true;
-  const dueAt = due === undefined ? Infinity : Date.parse(due);
+  const dueAt = Date.parse(due);
   const read = ({ row }: Entry): Sent => {
     const points = readNumber(row[markAt]) ?? 0;
     const solved = problems.filter((at) => (row[at] ?? "") !== "");

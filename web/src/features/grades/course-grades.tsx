@@ -7,6 +7,7 @@ import {
   type GradedCourse,
   type GradedElement,
   type GradedPart,
+  gradeText,
   markText,
   partShare,
   pointsText,
@@ -26,11 +27,15 @@ const NUMBER = "pl-3 text-right whitespace-nowrap tabular-nums sm:pl-5";
 const UNKNOWN = <span className="text-footnote font-normal text-muted">нет данных</span>;
 const DASH = <span className="text-faint">–</span>;
 
-type MarkProps = { readonly mark: Pick<GradedElement, "cases" | "high" | "low"> };
+type MarkProps = {
+  /** Points out of something other than ten are a count. */
+  readonly format?: (mark: number) => string;
+  readonly mark: Pick<GradedElement, "cases" | "high" | "low">;
+};
 
 /** A mark that depends on something is underlined with dots and says on what. */
-const MarkValue = ({ mark }: MarkProps) => {
-  const text = markText(mark);
+const MarkValue = ({ format = gradeText, mark }: MarkProps) => {
+  const text = markText(mark, format);
   return text === undefined || mark.cases.length === 0 ? (
     (text ?? DASH)
   ) : (
@@ -42,7 +47,7 @@ const MarkValue = ({ mark }: MarkProps) => {
             <Fragment key={item.when}>
               <span>{item.when}</span>{" "}
               <span className="text-right font-semibold whitespace-nowrap tabular-nums">
-                {exactMark(item.mark)}
+                {format(item.mark)}
               </span>{" "}
             </Fragment>
           ))}
@@ -57,7 +62,7 @@ const MarkValue = ({ mark }: MarkProps) => {
 const PartMark = ({ part }: { readonly part: GradedPart }) => (
   <>
     <span className="text-ink">
-      <MarkValue mark={part} />
+      <MarkValue format={part.max === 10 ? gradeText : exactMark} mark={part} />
     </span>
     {part.low !== undefined &&
       part.max !== undefined &&
@@ -125,7 +130,8 @@ const PartRow = ({ isOpen, isUnknown, part, share }: PartProps) => (
       <>
         <td className={NUMBER}>
           <PartFold isOpen={isOpen}>
-            {share.weight !== undefined && formatWeight(share.weight)}
+            {/* Without a line of text the row would be aligned by the bottom of the empty cell and grow. */}
+            {share.weight === undefined ? "\u{A0}" : formatWeight(share.weight)}
           </PartFold>
         </td>
         <td className={NUMBER}>

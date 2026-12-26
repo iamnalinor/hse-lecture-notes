@@ -91,15 +91,24 @@ export const studentLabel = ({ group, name }: Student): string => {
 export const exactMark = (mark: number): string =>
   cutTo(mark, 2).toLocaleString("ru-RU", { maximumFractionDigits: 2 });
 
-/** «7,5», «5,25–7» for bounds; `undefined` while there is no mark. */
-export const markText = ({
-  high,
-  low,
-}: Pick<GradedElement, "high" | "low">): string | undefined => {
+/** A mark out of ten has a digit after the comma, `4` → `4,0`; only a zero is just a zero. */
+export const gradeText = (mark: number): string => {
+  const cut = cutTo(mark, 2);
+  return cut.toLocaleString("ru-RU", {
+    maximumFractionDigits: 2,
+    minimumFractionDigits: cut === 0 ? 0 : 1,
+  });
+};
+
+/** «7,5», «5,25–7,0» for bounds; `undefined` while there is no mark. */
+export const markText = (
+  { high, low }: Pick<GradedElement, "high" | "low">,
+  format: (mark: number) => string,
+): string | undefined => {
   if (low === undefined || high === undefined) {
     return undefined;
   }
-  return low === high ? exactMark(low) : `${exactMark(low)}–${exactMark(high)}`;
+  return low === high ? format(low) : `${format(low)}–${format(high)}`;
 };
 
 /** Points of a grade; the ends differ while a mark in them is a range. */

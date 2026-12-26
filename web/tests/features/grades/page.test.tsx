@@ -251,7 +251,7 @@ describe("grades page", () => {
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(rowsOf("Алгебра")).toEqual([
       ...folded.slice(0, 3),
-      "ИДЗ-1910\u{A0}%0,90",
+      "ИДЗ-19,010\u{A0}%0,90",
       "ИДЗ-2–10\u{A0}%–",
       ...folded.slice(3),
     ]);

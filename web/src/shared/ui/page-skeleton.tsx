@@ -10,7 +10,6 @@ import {
   COURSE_CARDS,
   DOC_ASIDE,
   DOC_GRID,
-  GRADES_TILE,
   HOME_COURSES,
   HOME_INTRO,
   HOME_SHEET,
@@ -92,10 +91,11 @@ const Home = () => (
         ))}
       </div>
       <div className={RESOURCE_TILES}>
-        <Bar className={`rounded-xl ${RESOURCE_TILE} ${GRADES_TILE}`} />
         <Bar className={`rounded-xl ${RESOURCE_TILE}`} />
         <Bar className={`rounded-xl ${RESOURCE_TILE}`} />
         <Bar className={`rounded-xl ${RESOURCE_TILE} ${JUDGE_TILE}`} />
+        <Bar className={`rounded-xl ${RESOURCE_TILE}`} />
+        <Bar className={`rounded-xl ${RESOURCE_TILE}`} />
       </div>
     </div>
   </Frame>

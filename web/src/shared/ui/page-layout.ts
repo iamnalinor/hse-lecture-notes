@@ -23,10 +23,10 @@ export const COURSE_CARDS =
   "grid gap-5 @min-[40rem]:grid-cols-6 @min-[40rem]:*:col-span-3 @min-[40rem]:*:last:col-span-6 @min-[60rem]:*:col-span-2 @min-[60rem]:*:nth-[n+4]:col-span-3";
 
 /**
-The link tiles under the courses: the grades across two others on phones, two by two from 44rem. At that width the
-header is 48rem wide (`chat-controls.css`) and shows its ejudge button: the button and the tile come and go together.
+The link tiles under the courses: two in a row on phones, three and then two from 44rem. At that width the header is
+48rem wide (`chat-controls.css`) and shows its ejudge button: the button and the tile come and go together.
 */
-export const RESOURCE_TILES = "mt-5 grid grid-cols-2 gap-3 @min-[44rem]:gap-5";
+export const RESOURCE_TILES =
+  "mt-5 grid grid-cols-2 gap-3 @min-[44rem]:grid-cols-6 @min-[44rem]:gap-5 @min-[44rem]:*:col-span-2 @min-[44rem]:*:nth-[n+4]:col-span-3";
 export const RESOURCE_TILE = "min-h-23.5 @min-[44rem]:min-h-31";
-export const GRADES_TILE = "@max-[44rem]:col-span-2";
 export const JUDGE_TILE = "@max-[44rem]:hidden";

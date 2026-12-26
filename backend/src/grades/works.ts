@@ -22,11 +22,11 @@ const discreteHomework = (homework: string) =>
   ({ course: "discrete", element: "ДЗ", homework }) as const;
 const algebraSeminars = (seminars: number) =>
   ({ course: "algebra", element: "Семинары", seminars }) as const;
-const algebraHomework = (number: number, due?: string) =>
+const algebraHomework = (number: number, due: string) =>
   ({
     course: "algebra",
     element: "Семинары",
-    submissions: { module: 2, name: `ДЗ-${number}`, ...(due !== undefined && { due }) },
+    submissions: { module: 2, name: `ДЗ-${number}`, due },
   }) as const;
 
 export const WORK_SHEETS = {
@@ -34,7 +34,6 @@ export const WORK_SHEETS = {
   algebra_homework_12: algebraHomework(12, "2026-12-02T03:00:00+03:00"),
   algebra_homework_13: algebraHomework(13, "2026-12-09T03:00:00+03:00"),
   algebra_homework_14: algebraHomework(14, "2026-12-16T03:00:00+03:00"),
-  algebra_homework_15: algebraHomework(15),
   algebra_seminars_1: algebraSeminars(1),
   algebra_seminars_2: algebraSeminars(2),
   discrete_homework_1a: discreteHomework("ДЗ-1А"),
