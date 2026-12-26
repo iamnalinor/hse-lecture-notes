@@ -26,7 +26,7 @@ import {
 import { BlockingLock } from "#web/shared/grading/blocking-tag.tsx";
 import { useKeptMarks } from "#web/shared/grading/kept.ts";
 import { ExamCheckbox, SemesterPicker, usePickedStage } from "#web/shared/grading/stage-picker.tsx";
-import { LINK_BUTTON } from "#web/shared/ui/button.ts";
+import { BUTTON_SECONDARY } from "#web/shared/ui/button.ts";
 import { DocumentByline } from "#web/shared/ui/document-byline.tsx";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
 import { PudLink } from "#web/shared/ui/pud-link.tsx";
@@ -195,7 +195,7 @@ export const Component = () => {
       {/* The heading stays when the course changes: the picker keeps the focus. */}
       <div className="mt-4 flex items-center justify-between gap-4 sm:mt-5">
         <CoursePicker courses={index?.filter((entry) => entry.hasGrading) ?? []} picked={page} />
-        <PudLink className={`${LINK_BUTTON} shrink-0`} to={paths.pud(page.id)}>
+        <PudLink className={`${BUTTON_SECONDARY} shrink-0`} to={paths.pud(page.id)}>
           ПУД
         </PudLink>
       </div>

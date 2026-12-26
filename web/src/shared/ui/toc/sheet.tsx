@@ -88,7 +88,7 @@ const Sheet = (props: SheetProps) => {
       <dialog
         aria-label="Оглавление"
         className="mx-0 mt-auto mb-0 max-h-[78vh] w-full max-w-none overflow-y-auto overscroll-contain rounded-t-xl border-t border-rule bg-card p-0 text-ink backdrop:bg-black/30 [&_li_a]:flex [&_li_a]:min-h-11 [&_li_a]:items-center [&_li_a]:py-2 [&_li_a]:text-subhead"
-        data-toc-sheet=""
+        data-sheet=""
         id={sheetId}
         onClick={(event) => {
           if (event.target === event.currentTarget) {

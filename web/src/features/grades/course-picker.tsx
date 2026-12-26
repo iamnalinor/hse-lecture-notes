@@ -25,6 +25,8 @@ export const CoursePicker = ({ courses, picked }: Props) => {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const [place, setPlace] = useState<CSSProperties | undefined>(undefined);
   const [isOpen, setIsOpen] = useState(false);
+  // Once opened the list stays: without it the dialog would collapse while it fades out.
+  const [hasList, setHasList] = useState(false);
   const dialogId = useId();
 
   // Focus goes to the open course, as in a native list.
@@ -54,6 +56,7 @@ export const CoursePicker = ({ courses, picked }: Props) => {
                 : undefined,
             );
             setIsOpen(true);
+            setHasList(true);
             dialogRef.current?.showModal();
           }}
           ref={buttonRef}
@@ -68,7 +71,8 @@ export const CoursePicker = ({ courses, picked }: Props) => {
       {/* The padding is on the inner box: a click on the dialog element itself is the backdrop. */}
       <dialog
         aria-label="Курсы"
-        className="overflow-y-auto overscroll-contain border border-rule bg-card p-0 text-ink shadow-[0_12px_32px_-16px_rgba(0,0,0,0.35)] backdrop:bg-black/25 max-sm:mx-0 max-sm:mt-auto max-sm:mb-0 max-sm:max-h-[78dvh] max-sm:w-full max-sm:max-w-none max-sm:rounded-t-xl max-sm:border-x-0 max-sm:border-b-0 sm:max-h-[calc(100dvh-13rem)] sm:w-96 sm:rounded-xl sm:backdrop:bg-black/5"
+        className="overflow-y-auto overscroll-contain border border-rule bg-card p-0 text-ink shadow-[0_12px_32px_-16px_rgba(0,0,0,0.35)] max-sm:mx-0 max-sm:mt-auto max-sm:mb-0 max-sm:max-h-[78dvh] max-sm:w-full max-sm:max-w-none max-sm:rounded-t-xl max-sm:border-x-0 max-sm:border-b-0 sm:max-h-[calc(100dvh-13rem)] sm:w-96 sm:rounded-xl"
+        data-sheet="menu"
         id={dialogId}
         onClick={(event) => {
           if (event.target === event.currentTarget) {
@@ -82,7 +86,7 @@ export const CoursePicker = ({ courses, picked }: Props) => {
         style={place}
       >
         <div className="px-1 pt-0.5 pb-[max(0.125rem,env(safe-area-inset-bottom))] max-sm:px-2 max-sm:pt-2">
-          {isOpen && (
+          {hasList && (
             <CourseDirectory
               blocks={pudBlocks(courses, curriculum)}
               onPick={close}
