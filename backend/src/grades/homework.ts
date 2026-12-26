@@ -1,6 +1,6 @@
 import type { Group, Problems } from "../aiya/source";
 
-import { type ElementMark, exact, type PartMark, type StudentMarks } from "./marks";
+import { type ElementMark, exact, type MarkCase, type PartMark, type StudentMarks } from "./marks";
 
 const MINUTE = 60_000;
 const WEEK = 7 * 24 * 60 * MINUTE;
@@ -32,12 +32,22 @@ export type SolvedEvent = {
   readonly retrieved_at: number;
 };
 
+/** Share of a point for a solution by its delay, and how the site calls it. */
+const ON_TIME = 1;
+const WITHIN_A_WEEK = 0.75;
+const LATER = 0.5;
+const DELAYS = [
+  { rate: ON_TIME, when: "Сдано до дедлайна" },
+  { rate: WITHIN_A_WEEK, when: "Опоздание до недели" },
+  { rate: LATER, when: "Опоздание больше недели" },
+] as const;
+
 /** Share of a point for a solution that passed the tests at this moment. */
 function pointsAt(time: number, due: number): number {
   if (time <= due) {
-    return 1;
+    return ON_TIME;
   }
-  return time <= due + WEEK ? 0.75 : 0.5;
+  return time <= due + WEEK ? WITHIN_A_WEEK : LATER;
 }
 
 const taskKey = (...parts: readonly (number | string)[]) => parts.join("/");
@@ -74,41 +84,55 @@ function solvedTimes(events: readonly SolvedEvent[]): ReadonlyMap<string, number
   );
 }
 
-type Points = { readonly low: number; readonly high: number };
+/** By `DELAYS`: what the problems give if those handed in at an unknown moment had this delay. */
+type Points = readonly number[];
+
+const NO_POINTS: Points = DELAYS.map(() => 0);
+
+const addUp = (all: readonly Points[]): Points =>
+  NO_POINTS.map((_, at) => all.reduce((sum, points) => sum + (points[at] ?? 0), 0));
+
+type MarkRange = {
+  readonly high: number;
+  readonly low: number;
+  readonly cases?: readonly MarkCase[];
+};
+
+/** The bounds, and what decides between them. */
+function rangeOf(points: Points): MarkRange {
+  const cases = DELAYS.flatMap(({ when }, at): MarkCase[] => {
+    const mark = points[at] ?? 0;
+    // A longer delay that changes nothing: the solution is known to be there by then.
+    return at > 0 && mark === points[at - 1] ? [] : [{ mark, when }];
+  });
+  const [high = 0, low = 0] = [points.at(0), points.at(-1)];
+  return { high, low, ...(cases.length > 1 && { cases }) };
+}
 
 function contestPoints(
   problems: Problems,
   due: null | number,
   seenAt: (problem: string) => number | undefined,
 ): Points {
-  let low = 0;
-  let high = 0;
-  for (const [problem, status] of Object.entries(problems)) {
-    if (!SOLVED.has(status)) {
-      continue;
-    }
-    if (due === null) {
-      low += 0.5;
-      high += 1;
-      continue;
-    }
-    const seen = seenAt(problem);
-    low += pointsAt(seen ?? OBSERVED_SINCE, due);
-    high += seen === undefined ? 1 : pointsAt(seen - DELAY, due);
-  }
-  return { high, low };
+  const solved = Object.entries(problems).filter(([, status]) => SOLVED.has(status));
+  return addUp(
+    solved.map(([problem]) => {
+      const seen = seenAt(problem);
+      const low = due === null ? LATER : pointsAt(seen ?? OBSERVED_SINCE, due);
+      const high = due === null || seen === undefined ? ON_TIME : pointsAt(seen - DELAY, due);
+      return DELAYS.map(({ rate }) => Math.min(high, Math.max(low, rate)));
+    }),
+  );
 }
 
 function studentHomework(
   contests: Group["contests"],
-  now: number,
   student: {
     readonly name: string;
     readonly seenAt: (contest: string, problem: string) => number | undefined;
   },
 ): ElementMark {
-  let low = 0;
-  let high = 0;
+  const all: Points[] = [];
   const parts = CONTESTS.map(({ due, id }, index): PartMark => {
     const name = `ДЗ-${index + 1}`;
     const problems = contests[id]?.[student.name];
@@ -116,13 +140,11 @@ function studentHomework(
       return { name };
     }
     const points = contestPoints(problems, due, (problem) => student.seenAt(id, problem));
-    low += points.low;
-    high += points.high;
-    return { name, max: PROBLEMS, ...points };
+    all.push(points);
+    return { name, max: PROBLEMS, ...rangeOf(points) };
   });
-  const outOfTen = (points: number) => (points * 10) / (PROBLEMS * CONTESTS.length);
-  const isOpen = CONTESTS.some(({ due }) => due === null || now <= due + WEEK);
-  return { high: outOfTen(high), low: outOfTen(low), parts, ...(isOpen && { open: true }) };
+  const outOfTen = addUp(all).map((sum) => (sum * 10) / (PROBLEMS * CONTESTS.length));
+  return { ...rangeOf(outOfTen), parts };
 }
 
 /** Teachers set these by hand: accepted and rejected. */
@@ -155,7 +177,6 @@ function guessDefense(contests: Group["contests"], name: string): ElementMark {
   return {
     parts,
     ...(defended > 0 && { ...exact((sum / CONTESTS.length) * 10), guessed: true }),
-    ...(defended < CONTESTS.length && { open: true }),
   };
 }
 
@@ -166,7 +187,6 @@ snapshot could be sent on time or late: its points are a range, and so is the ma
 export function readHomework(
   groups: Readonly<Record<string, Group>>,
   events: readonly SolvedEvent[],
-  now: number,
 ): StudentMarks[] {
   const times = solvedTimes(events);
   return Object.entries(groups).flatMap(([group, { contests: listed }]) => {
@@ -178,7 +198,7 @@ export function readHomework(
       marks: shared.has(name)
         ? null
         : {
-            ДЗ: studentHomework(contests, now, {
+            ДЗ: studentHomework(contests, {
               name,
               seenAt: (contest, problem) => times.get(taskKey(group, contest, name, problem)),
             }),

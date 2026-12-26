@@ -57,15 +57,22 @@ const useIsOnline = (): boolean =>
     () => true,
   );
 
-/** The button is the loading state: it changes colour in place, so nothing under it moves. */
+/** Д76. Out of the flow, the spinner does not move the label; without `disabled` the button keeps the focus. */
 const SubmitButton = ({ isPending }: { readonly isPending: boolean }) => (
   <button
+    aria-busy={isPending}
     aria-disabled={isPending}
-    className={`relative flex h-11.5 w-full cursor-pointer items-center justify-center gap-2.5 rounded-md text-subhead font-semibold transition-[background-color,transform] duration-250 ease-out motion-reduce:transition-none ${isPending ? "cursor-progress bg-def text-paper" : "bg-ink text-paper hover:bg-ink/85 active:scale-[0.99]"}`}
+    className={`flex h-11.5 w-full items-center justify-center rounded-md text-subhead font-semibold transition-[background-color,color,transform] duration-200 ease-out motion-reduce:transition-none ${isPending ? "bg-rule text-muted" : "bg-ink text-paper hover:bg-ink/85 active:scale-[0.99]"}`}
     type="submit"
   >
-    {isPending && <Spinner />}
-    {isPending ? "Ищем оценки" : "Показать оценки"}
+    <span className="relative">
+      {isPending && (
+        <span className="absolute inset-y-0 right-full mr-2.5 flex items-center">
+          <Spinner />
+        </span>
+      )}
+      Показать оценки
+    </span>
   </button>
 );
 

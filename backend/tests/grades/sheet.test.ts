@@ -79,11 +79,8 @@ test("two rows of headings: the lower one names the columns and the first repeat
   expect(students[0]?.marks).toEqual({
     "КР-1": { high: 7, low: 7 },
     ИДЗ: { parts: [{ high: 9, low: 9, max: 10, name: "ИДЗ-1" }, { name: "ИДЗ-2" }] },
-    Семинары: {
-      high: 4,
-      low: 4,
-      parts: [{ high: 8, low: 8, max: 10, name: "Модуль 1" }, { name: "Модуль 2" }],
-    },
+    // What is inside comes from sheets of its own.
+    Семинары: { high: 4, low: 4 },
   });
 });
 

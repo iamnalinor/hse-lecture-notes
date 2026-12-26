@@ -67,7 +67,8 @@
 }
 .ai-text-btn:disabled {
   cursor: default;
-  opacity: 0.7;
+  background: none;
+  color: var(--muted);
 }
 .ai-text-btn svg {
   width: 16px;
@@ -76,8 +77,6 @@
 .ai-text-btn .ai-spin {
   width: 12px;
   height: 12px;
-  border-color: color-mix(in srgb, var(--def) 30%, transparent);
-  border-top-color: var(--def);
 }
 
 /* Thread history */
@@ -757,8 +756,8 @@
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  border: 1.5px solid var(--rule);
-  border-top-color: var(--ink);
+  border: 1.5px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-top-color: currentColor;
   animation: ai-spin 700ms linear infinite;
 }
 @keyframes ai-spin {
@@ -879,16 +878,6 @@
   color: var(--faint);
   overflow-wrap: anywhere;
   user-select: all;
-}
-
-.ai-btn .ai-spin {
-  border-color: color-mix(in srgb, var(--paper) 35%, transparent);
-  border-top-color: var(--paper);
-}
-/* the secondary button is card-on-ink, so its spinner follows the text, not the primary fill */
-.ai-btn-2 .ai-spin {
-  border-color: color-mix(in srgb, var(--ink) 25%, transparent);
-  border-top-color: var(--ink);
 }
 
 /* Composer and status messages */

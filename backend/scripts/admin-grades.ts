@@ -1,13 +1,14 @@
 import { isSheetKind, type SheetKind } from "../src/grades/layouts";
 import { normalizeGroup } from "../src/grades/student";
 import { HOMEWORK_KIND } from "../src/grades/sync";
+import { isWorkKind, type WorkKind } from "../src/grades/works";
 
 /** The homework source, made by the migration. */
 const HOMEWORK_SOURCE_ID = "aiya-homework";
 
 export type GradeSource = {
   readonly id: string;
-  readonly kind: SheetKind;
+  readonly kind: SheetKind | WorkKind;
   readonly spreadsheetId: string;
   readonly gid: number;
   /** The group of a sheet with one group; absent when the sheet names groups itself. */
@@ -20,13 +21,15 @@ const isMatch = (value: unknown, pattern: RegExp): boolean =>
 const isGroup = (value: unknown): boolean =>
   typeof value === "string" && normalizeGroup(value) === value;
 
+const isReadKind = (value: unknown): boolean =>
+  typeof value === "string" && (isSheetKind(value) || isWorkKind(value));
+
 function isGradeSource(value: unknown): value is GradeSource {
   const source = (value ?? {}) as Partial<Record<keyof GradeSource, unknown>>;
   return (
     isMatch(source.id, /^[a-z\d-]+$/u) &&
     source.id !== HOMEWORK_SOURCE_ID &&
-    typeof source.kind === "string" &&
-    isSheetKind(source.kind) &&
+    isReadKind(source.kind) &&
     isMatch(source.spreadsheetId, /^[\w-]{20,}$/u) &&
     Number.isSafeInteger(source.gid) &&
     Number(source.gid) >= 0 &&

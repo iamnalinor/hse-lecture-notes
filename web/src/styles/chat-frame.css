@@ -159,8 +159,10 @@ html.ai-open .ai-panel {
 .ai-btn:hover {
   background: color-mix(in srgb, var(--ink) 85%, var(--paper));
 }
+/* Д76: every disabled .ai-btn is waiting for its own action */
 .ai-btn:disabled {
-  opacity: 0.7;
+  background: var(--rule);
+  color: var(--muted);
   cursor: default;
 }
 .ai-btn svg {

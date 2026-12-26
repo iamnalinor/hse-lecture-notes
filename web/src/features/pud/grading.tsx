@@ -49,26 +49,40 @@ const Row = ({ row }: { readonly row: GradeRow }) => (
   </tbody>
 );
 
-const Works = ({ rows }: { readonly rows: readonly GradeRow[] }) => (
-  <table className="w-full table-fixed border-collapse">
-    <thead>
-      <tr className="border-b border-ink">
-        <th className={HEAD} scope="col">
-          Элемент
-        </th>
-        <th className={`${HEAD} sm:w-[37%]`} scope="col">
-          Когда
-        </th>
-        <th className={`${HEAD} w-16 text-right`} scope="col">
-          Вес
-        </th>
-      </tr>
-    </thead>
-    {rows.map((row) => (
-      <Row key={row.name} row={row} />
-    ))}
-  </table>
-);
+const Works = ({ rows }: { readonly rows: readonly GradeRow[] }) => {
+  const sum = rows.reduce((total, row) => total + row.weight, 0);
+  return (
+    <table className="w-full table-fixed border-collapse">
+      <thead>
+        <tr className="border-b border-ink">
+          <th className={HEAD} scope="col">
+            Элемент
+          </th>
+          <th className={`${HEAD} sm:w-[37%]`} scope="col">
+            Когда
+          </th>
+          <th className={`${HEAD} w-16 text-right`} scope="col">
+            Вес
+          </th>
+        </tr>
+      </thead>
+      {rows.map((row) => (
+        <Row key={row.name} row={row} />
+      ))}
+      {/* Works with a bonus: the weights do not add up to the whole. */}
+      {Math.abs(sum - 1) > 1e-9 && (
+        <tfoot>
+          <tr className="align-baseline text-subhead text-muted tabular-nums">
+            <th className="pt-3 text-left font-normal" colSpan={2} scope="row">
+              Сумма
+            </th>
+            <td className="pt-3 text-right whitespace-nowrap">{formatWeight(sum)}</td>
+          </tr>
+        </tfoot>
+      )}
+    </table>
+  );
+};
 
 const Fact = ({ children, label }: { readonly children: ReactNode; readonly label: string }) => (
   <div>

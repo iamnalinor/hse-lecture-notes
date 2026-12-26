@@ -34,6 +34,9 @@ export function isFullName(key: string): boolean {
   return words.length >= 2 && words.length <= 5 && words.every((word) => isWord(word));
 }
 
+/** The surname and the given name: all that the forms ask for. */
+export const shortName = (key: string): string => key.split(" ", 2).join(" ");
+
 /** «примеров афанасий борисович» → «примеров а. б.», the way contest.solutions writes names. */
 export function withInitials(key: string): string {
   const [surname = "", ...given] = key.split(" ");

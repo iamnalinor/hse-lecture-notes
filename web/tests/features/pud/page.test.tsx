@@ -104,6 +104,18 @@ describe("syllabus page", () => {
     ]);
   });
 
+  it("adds the weights up when bonuses lift them over the whole", () => {
+    const [stage] = PAGE.grading;
+    const bonus = PudPageSchema.parse({
+      ...PAGE,
+      grading: [
+        { ...stage, elements: [...(stage?.elements ?? []), { name: "Бонус", weight: 0.05 }] },
+      ],
+    });
+    renderPage("/programs/algebra/", bonus);
+    expect(rows().at(-1)).toBe("Сумма105\u{A0}%");
+  });
+
   it("leads to the calculator, which opens at the picked semester and exam", () => {
     const first = renderPage("/programs/algebra/");
     fireEvent.click(screen.getByRole("checkbox", { name: "Иду на экзамен" }));

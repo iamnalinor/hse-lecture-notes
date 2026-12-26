@@ -21,6 +21,9 @@ const start = Date.now();
 const headings = "ФИО,ДЗ 1 (оценка),ДЗ 2 (оценка),Экзамен";
 const csv = (rows: string) =>
   new Response(`${headings}\n${rows}`, { headers: { "Content-Type": "text/csv" } });
+const isTotals = (url: string): boolean => new URL(url).searchParams.get("gid") === "0";
+const sheet = (rows: readonly string[]) =>
+  new Response(rows.join("\n"), { headers: { "Content-Type": "text/csv" } });
 const spreadsheetId = "invented-spreadsheet-id";
 const source = (group: string) => ({
   gid: Number(group),
@@ -29,6 +32,11 @@ const source = (group: string) => ({
   kind: "intro_se_group",
   spreadsheetId,
 });
+
+const load = (shim: SqliteD1Shim, sources: readonly object[]): void => {
+  const checked = parseGradeSources(JSON.stringify(sources));
+  shim.sqlite.run(gradeSourcesSql(checked));
+};
 
 function fixture(groups: readonly string[]) {
   const shim = new SqliteD1Shim();
@@ -73,7 +81,6 @@ test("a source is read hourly, written only when changed and kept through a fail
     expect((await marks()) as unknown).toEqual({
       calculator: { isExamTaken: false, marks: { "ДЗ-1": 9 }, modules: [1, 2] },
       elements: [{ high: 9, low: 9, name: "ДЗ-1" }, { name: "ДЗ-2" }, { name: "Экзамен" }],
-      hasTotal: true,
       id: "intro-se",
       title: "Введение в программную инженерию",
       updatedAt: start,
@@ -169,8 +176,13 @@ test("lookup needs a captcha, the group and an unambiguous name", async () => {
     courses: [
       { calculator: { marks: { "ДЗ-1": 9 } }, id: "intro-se" },
       {
-        elements: [{ high: 10 / 42, low: 10 / 42, name: "ДЗ", open: true }, { name: "Защита ДЗ" }],
-        hasTotal: false,
+        elements: [
+          { name: "КР", unknown: true },
+          { high: 10 / 42, low: 10 / 42, name: "ДЗ" },
+          { name: "Защита ДЗ" },
+          { name: "Активность на семинарах", unknown: true },
+          { name: "Экзамен", unknown: true },
+        ],
         id: "aiya",
       },
     ],
@@ -206,7 +218,11 @@ test("homework of a student without a patronymic, dated by the first event of a 
   }
   await sync(0, () => csv("Примеров Афанасий -,9,,"));
   const { body } = await ask("Примеров Афанасий", "261");
-  expect(body).toHaveProperty("courses.1.elements.0.parts.0", {
+  expect(body).toHaveProperty("courses.1.elements.1.parts.0", {
+    cases: [
+      { mark: 1.5, when: "Сдано до дедлайна" },
+      { mark: 1.25, when: "Опоздание до недели" },
+    ],
     high: 1.5,
     low: 1.25,
     max: 7,
@@ -296,6 +312,70 @@ test("of two sheets of a course the one read last wins, with a group or without"
   expect(await readAt(1, 2)).toHaveProperty("courses.0.updatedAt", 2);
 });
 
+const discreteSheets = (url: string) =>
+  sheet(
+    isTotals(url)
+      ? [
+          'Группа,Студент,КР1,КР2,ДЗ2,"Студент\nСДАЕТ экзамен",ИК2',
+          "261,Примеров Афанасий,5,6,7,0,",
+        ]
+      : [
+          "Группа,ФИО,Действительная группа,1а,2*,Защита: штраф,Балл,Балл*",
+          "261,Примеров Афанасий,261,1,,,1,0",
+        ],
+  );
+
+test("works from sheets of their own go under the mark of the sheet of totals", async () => {
+  const { ask, shim, sync } = fixture([]);
+  const works = ["1a", "1b", "1c", "2a", "2b", "2c"].map((id) => `discrete_homework_${id}`);
+  const kinds = ["discrete_totals", ...works];
+  const sources = kinds.map((kind, gid) => ({ gid, id: `s${gid}`, kind, spreadsheetId }));
+  load(shim, sources);
+  await sync(0, discreteSheets);
+  await sync(1 / 12, discreteSheets);
+  const [course] = coursesOf(await ask("Примеров Афанасий", "261"));
+  expect(course?.elements.at(-1)).toMatchObject({ high: 7, low: 7, name: "ДЗ" });
+  expect(course?.elements.at(-1)).toHaveProperty("parts.5.name", "ДЗ-2В");
+});
+
+test("homework of a form is found by the short name, unless two people of the group share it", async () => {
+  const { ask, shim, sync } = fixture([]);
+  const kinds = ["algebra_totals", "algebra_homework_11"];
+  const sources = kinds.map((kind, gid) => ({
+    gid,
+    group: "261",
+    id: `s${gid}`,
+    kind,
+    spreadsheetId,
+  }));
+  load(shim, sources);
+  const names = ["Примеров Афанасий Борисович", "Тестова Вера А", "Общая Анна А", "Общая Анна Б"];
+  const totals = names.map((name) => `${name},8,,,,`);
+  const sent = ["Примеров Афанасий", "Общая Анна"].map(
+    (name) => `24.11.2026 10:00:00,${name},Решено`,
+  );
+  await sync(0, (url) =>
+    sheet(
+      isTotals(url)
+        ? ["ФИО,Семинары итог,ИДЗ 1,ИДЗ 2,КР 1,Экзамен", ...totals]
+        : ['Отметка времени,"Фамилия, имя",№ 1', ...sent],
+    ),
+  );
+  const seminars = async (name: string) =>
+    coursesOf(await ask(name, "261"))[0]?.elements.find((item) => item.name === "Семинары");
+  expect(await seminars("Примеров Афанасий Борисович")).toMatchObject({ high: 5, low: 0 });
+  expect(await seminars("Примеров Афанасий")).toMatchObject({ high: 5, low: 0 });
+  expect(await seminars("Тестова Вера")).toMatchObject({ high: 0, low: 0 });
+  expect((await seminars("Общая Анна А")) as unknown).toEqual({
+    high: 8,
+    low: 8,
+    name: "Семинары",
+    note: expect.any(String) as string,
+  });
+  // The row for everybody who did not send it is nobody's marks.
+  expect((await ask("", "261")).status).toBe(400);
+});
+
 test("a changed source loses its marks at once, an unchanged one keeps them", async () => {
   const { shim, sync } = fixture(["261", "262"]);
   await sync(0, () => csv("Примеров Афанасий,9,,"));
@@ -336,6 +416,7 @@ const parse = (patch: object) => () =>
 
 test("the list of sources is checked before it becomes SQL", () => {
   expect(parse({})()).toHaveLength(1);
+  expect(parse({ kind: "algebra_seminars_1" })()).toHaveLength(1);
   for (const patch of [
     { id: "a'b" },
     { id: "aiya-homework" },

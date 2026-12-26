@@ -101,17 +101,10 @@ const TelegramLoginLabel = ({
   readonly failed: boolean;
   readonly loading: boolean;
 }) => {
-  if (loading) {
-    return (
-      <>
-        <span className="ai-spin" />
-        Ждем Telegram…
-      </>
-    );
-  }
+  const icon = failed ? <RotateCwIcon /> : <TelegramIcon />;
   return (
     <>
-      {failed ? <RotateCwIcon /> : <TelegramIcon />}
+      {loading ? <span aria-hidden="true" className="ai-spin" /> : icon}
       {failed ? "Повторить загрузку Telegram" : "Войти через Telegram"}
     </>
   );
@@ -157,6 +150,7 @@ export const BottomPlate = ({
         <GuestLimit block={block} />
         <div className="ai-plate-actions">
           <button
+            aria-busy={isLoginBusy}
             className="ai-btn"
             disabled={isLoginBusy}
             onClick={() => {

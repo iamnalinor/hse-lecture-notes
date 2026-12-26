@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { accumulate, partShare } from "#web/domain/grades.ts";
+import { accumulate, type GradedElement, type GradedPart, partShare } from "#web/domain/grades.ts";
 import { calculateGrade, markFields, typeMark } from "#web/domain/pud-calculator.ts";
 import { formatTotal, gradeRows } from "#web/domain/pud-grading.ts";
 import { PudPageSchema } from "#web/domain/pud.ts";
@@ -21,6 +21,19 @@ const stageOf = (stage: object) => {
   }
   return parsed;
 };
+
+const same = (value: number) => ({ high: value, low: value });
+const partOf = (part: Partial<GradedPart> & { readonly name: string }): GradedPart => ({
+  cases: [],
+  ...part,
+});
+const elementOf = (element: Partial<GradedElement> & { readonly name: string }): GradedElement => ({
+  cases: [],
+  guessed: false,
+  parts: [],
+  unknown: false,
+  ...element,
+});
 
 const WORKS = [
   { name: "КР", weight: 0.4 },
@@ -58,7 +71,7 @@ describe("grade calculator", () => {
       marks: { КР: 6.491 },
       modules: [1, 2] as [number, number],
     };
-    expect(accumulate(stageOf(sheetRule), calculator).sum).toBe(6.5);
+    expect(accumulate(stageOf(sheetRule), { calculator, elements: [] }).sum).toEqual(same(6.5));
   });
 
   it("averages parts, and a bonus does not lift the grade over 10", () => {
@@ -80,28 +93,62 @@ describe("grade calculator", () => {
         { name: "Quiz", weight: 0.88 },
       ],
     });
-    const { byElement } = accumulate(stage, {
+    const calculator = {
       isExamTaken: false,
       marks: { "ИДЗ/ИДЗ-1": 10 },
-      modules: [1, 2],
-    });
+      modules: [1, 2] as [number, number],
+    };
+    const { byElement } = accumulate(stage, { calculator, elements: [] });
     const shareOf = (name: string, works: string[]) => {
       const share = byElement.get(name);
-      const marked = works.map((work) => ({ high: 10, low: 10, name: work }));
+      const marked = works.map((work) => partOf({ ...same(10), name: work }));
       const [first] = marked;
       return share === undefined || first === undefined
         ? undefined
-        : partShare({ guessed: false, name, open: false, parts: marked }, first, share);
+        : partShare(elementOf({ name, parts: marked }), first, share);
     };
-    expect(shareOf("ИДЗ", ["ИДЗ-1"])).toEqual({ points: 0.6, weight: 0.06 });
+    expect(shareOf("ИДЗ", ["ИДЗ-1"])).toEqual({ points: same(0.6), weight: 0.06 });
     // The syllabus does not list the quizzes: they are counted in the sheet.
-    expect(shareOf("Quiz", ["Quiz 1", "Quiz 2"])).toEqual({ points: 4.4, weight: 0.44 });
+    expect(shareOf("Quiz", ["Quiz 1", "Quiz 2"])).toEqual({ points: same(4.4), weight: 0.44 });
   });
 
   it("does not accumulate more than the top grade", () => {
     const stage = stageOf({ elements: [...WORKS, { name: "Бонус", weight: 0.05 }] });
     const marks = { Бонус: 10, ДЗ: 10, КР: 10 };
-    expect(accumulate(stage, { isExamTaken: false, marks, modules: [1, 2] }).sum).toBe(10);
+    const calculator = { isExamTaken: false, marks, modules: [1, 2] as [number, number] };
+    expect(accumulate(stage, { calculator, elements: [] }).sum).toEqual(same(10));
+  });
+
+  it("carries ranges and guesses into the sum, and takes the weight a work comes with", () => {
+    const stage = stageOf({ elements: [...WORKS] });
+    const work = partOf({ earned: { high: 2, low: 1 }, high: 7, low: 3.5, name: "ДЗ-1", worth: 4 });
+    const bonus = partOf({ earned: same(0.5), ...same(1), name: "Бонусы" });
+    const homework = elementOf({
+      guessed: true,
+      high: 8,
+      low: 6,
+      name: "ДЗ",
+      parts: [work, bonus],
+    });
+    const calculator = {
+      isExamTaken: false,
+      marks: { ДЗ: 6, КР: 5 },
+      modules: [1, 2] as [number, number],
+    };
+    const grade = accumulate(stage, { calculator, elements: [homework] });
+    const share = grade.byElement.get("ДЗ");
+    const weight = share?.weight ?? 0;
+    expect(share?.points?.low).toBeCloseTo(6 * weight);
+    expect(share?.points?.high).toBeCloseTo(8 * weight);
+    expect(grade.sum.high - grade.sum.low).toBeCloseTo(2 * weight);
+    expect(grade.isGuessed).toBe(true);
+    const shareOf = (part: typeof work) =>
+      share === undefined ? undefined : partShare(homework, part, share);
+    expect(shareOf(work)).toEqual({
+      points: { high: 2 * weight, low: weight },
+      weight: (weight * 4) / 10,
+    });
+    expect(shareOf(bonus)).toEqual({ points: same(0.5 * weight), weight: undefined });
   });
 
   it("fails the semester for a blocking work under its threshold", () => {

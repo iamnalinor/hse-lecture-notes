@@ -1,16 +1,26 @@
 /** A mark, or points out of `max`. It is approximate when the bounds differ. */
-type Range = { readonly low: number; readonly high: number };
+export type Range = { readonly low: number; readonly high: number };
+
+/** One of the marks a range stands for, and what it depends on: «Сдано до дедлайна» → 7. */
+export type MarkCase = { readonly when: string; readonly mark: number };
 
 /** One work inside an element. Without bounds there is no mark yet, which is not a zero. */
-export type PartMark =
-  | (Range & { readonly name: string; readonly max: number })
-  | { readonly name: string };
+export type PartMark = Partial<Range> & {
+  readonly name: string;
+  readonly max?: number;
+  readonly cases?: readonly MarkCase[];
+  /**
+  What the work gives to the element and what it can give at most, in points of the element (out of 10). Without
+  them the element is the average of its works.
+  */
+  readonly earned?: Range;
+  readonly worth?: number;
+};
 
 /** An element of a syllabus, out of 10. */
 export type ElementMark = Partial<Range> & {
   readonly parts?: readonly PartMark[];
-  /** The works are still going on: the mark counts them as zeros and can only grow. */
-  readonly open?: true;
+  readonly cases?: readonly MarkCase[];
   /** Nobody publishes this mark: it is our guess, and the site must say so next to the number. */
   readonly guessed?: true;
 };

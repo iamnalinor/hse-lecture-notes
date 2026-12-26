@@ -10,9 +10,10 @@ import { readHomework, type SolvedEvent } from "./homework";
 import { isSheetKind, LAYOUTS } from "./layouts";
 import { mergeNamesakes, type StudentMarks } from "./marks";
 import { readSheet, SheetLayoutError } from "./sheet";
+import { isWorkKind, readWorks } from "./works";
 
 /** Raise it when the way sheets are read changes: every source is then read again at its next check. */
-const READER_VERSION = 10;
+const READER_VERSION = 11;
 /** An hour between checks of a source, less the jitter of the five-minute cron. */
 const INTERVAL_MS = 57 * 60_000;
 /**
@@ -43,20 +44,26 @@ const solvedSql = `SELECT group_id, contest_id, student_name, problem_id, min(re
   WHERE new_status IN ('AC','OK','RJ') AND coalesce(initial_status, '') NOT IN ('AC','OK','RJ')
   GROUP BY group_id, contest_id, student_name, problem_id`;
 
-async function homeworkContent(db: TrackedD1, now: number): Promise<Content> {
+async function homeworkContent(db: TrackedD1): Promise<Content> {
   const { groups } = await readSnapshot(db);
   const events = await db.all<SolvedEvent>(db.prepare(solvedSql));
-  const students = readHomework(groups, events.results, now);
+  const students = readHomework(groups, events.results);
   return { read: () => students, text: JSON.stringify(students) };
 }
 
 async function sheetContent(fetcher: FetchLike, source: Source): Promise<Content> {
   const { gid, kind, spreadsheet_id: spreadsheetId, student_group: group } = source;
-  if (spreadsheetId === null || gid === null || !isSheetKind(kind)) {
+  if (spreadsheetId === null || gid === null || !(isSheetKind(kind) || isWorkKind(kind))) {
     throw new SourceError("misconfigured");
   }
   const text = await fetchSheet(fetcher, { gid, spreadsheetId });
-  return { read: () => mergeNamesakes(readSheet(parseCsv(text), LAYOUTS[kind], group)), text };
+  const read = (): StudentMarks[] => {
+    const cells = parseCsv(text);
+    return isWorkKind(kind)
+      ? readWorks(cells, kind, group)
+      : readSheet(cells, LAYOUTS[kind], group);
+  };
+  return { read: () => mergeNamesakes(read()), text };
 }
 
 /**
@@ -113,7 +120,7 @@ async function syncSource(
 ): Promise<null | string> {
   try {
     const content = await (source.kind === HOMEWORK_KIND
-      ? homeworkContent(db, now)
+      ? homeworkContent(db)
       : sheetContent(fetcher, source));
     const version = `${READER_VERSION}:${await sha256Hex(content.text)}`;
     const save = version === source.version ? [] : saveStatements(db, source, content.read());

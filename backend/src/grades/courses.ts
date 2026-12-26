@@ -1,4 +1,4 @@
-import type { CourseMarks, ElementMark, PartMark } from "./marks";
+import type { CourseMarks, ElementMark } from "./marks";
 
 /**
 What the site shows of the marks: the courses in order, their elements, the notes next to them and the marks the
@@ -12,6 +12,8 @@ type ElementRule = {
   readonly byParts?: true;
   /** An exam one may skip: shown, and checked in the calculator, only with a mark. */
   readonly optional?: true;
+  /** No source has these marks: the site says so instead of a dash, which means "not marked yet". */
+  readonly unknown?: true;
 };
 
 type CourseRule = {
@@ -22,8 +24,6 @@ type CourseRule = {
   readonly modules: readonly [number, number];
   readonly elements: readonly ElementRule[];
   readonly note?: string;
-  /** The marks are too rough to add up to a grade. */
-  readonly noTotal?: true;
 };
 
 const EXAM = "Экзамен";
@@ -33,7 +33,10 @@ export const COURSES: readonly CourseRule[] = [
     elements: [
       { name: "КР-1" },
       { byParts: true, name: "ИДЗ" },
-      { name: "Семинары", note: "Среднее за модули преподаватель округляет до целого." },
+      {
+        name: "Семинары",
+        note: "Среднее за модули преподаватель округляет до целого, вклад работ показан до округления.",
+      },
       { name: EXAM },
     ],
     id: "algebra",
@@ -68,26 +71,29 @@ export const COURSES: readonly CourseRule[] = [
   },
   {
     elements: [
-      {
-        name: "ДЗ",
-        note: "Баллы за решенные задачи контестов. Если не знаем, успел ли ты до дедлайна, показываем границы.",
-      },
+      { byParts: true, name: "КР", unknown: true },
+      { name: "ДЗ" },
       {
         name: "Защита ДЗ",
-        note: "Видим, какие контесты защищены, но не оценку за защиту: считаем ее полной, а задачи с RJ не засчитываем.",
+        note: "Это предположение: за каждый защищенный контест берем долю задач со статусом OK. Преподаватель может поставить меньше.",
       },
+      { name: "Активность на семинарах", unknown: true },
+      { name: EXAM, unknown: true },
     ],
     id: "aiya",
     modules: [2, 3],
-    note: "Это наше предположение по статусам задач в контестах, а не оценки преподавателя.",
-    noTotal: true,
+    note: "ДЗ и защиты считаем сами по статусам задач в контестах, это не оценки преподавателя.",
     title: "Алгоритмы и алгоритмические языки",
   },
 ];
 
 export type StoredCourse = { readonly marks: CourseMarks; readonly updatedAt: number };
 
-type ShownElement = ElementMark & { readonly name: string; readonly note?: string };
+type ShownElement = ElementMark & {
+  readonly name: string;
+  readonly note?: string;
+  readonly unknown?: true;
+};
 
 type ShownCourse = {
   readonly id: string;
@@ -95,22 +101,20 @@ type ShownCourse = {
   readonly note?: string;
   readonly updatedAt: number;
   readonly elements: readonly ShownElement[];
-  /** The site adds the marks up by the formula of the syllabus. */
-  readonly hasTotal: boolean;
   readonly calculator: {
     readonly modules: readonly [number, number];
     readonly isExamTaken: boolean;
-    /** By element, or by `element/part`. Of a range the lower bound, of a guess nothing: a promise that will not shrink. */
+    /** By element, or by `element/part`. Of a range the lower bound. */
     readonly marks: Readonly<Record<string, number>>;
   };
 };
 
-function showElement({ name, note }: ElementRule, mark: ElementMark | undefined): ShownElement {
-  return { ...mark, name, ...(note !== undefined && { note }) };
+function showElement(
+  { name, note, unknown }: ElementRule,
+  mark: ElementMark | undefined,
+): ShownElement {
+  return { ...mark, name, ...(note !== undefined && { note }), ...(unknown && { unknown }) };
 }
-
-const markOf = (work: ElementMark | PartMark): number | undefined =>
-  "low" in work ? work.low : undefined;
 
 function calculatorMarks(
   rules: readonly ElementRule[],
@@ -118,12 +122,12 @@ function calculatorMarks(
 ): Readonly<Record<string, number>> {
   const fields = rules.flatMap(({ byParts, name }) => {
     const mark = marks[name];
-    if (mark === undefined || mark.guessed === true) {
+    if (mark === undefined) {
       return [];
     }
     return byParts === true
-      ? (mark.parts ?? []).map((part) => [`${name}/${part.name}`, markOf(part)] as const)
-      : [[name, markOf(mark)] as const];
+      ? (mark.parts ?? []).map((part) => [`${name}/${part.name}`, part.low] as const)
+      : [[name, mark.low] as const];
   });
   return Object.fromEntries(
     fields.filter((field): field is [string, number] => field[1] !== undefined),
@@ -132,7 +136,7 @@ function calculatorMarks(
 
 export function showCourses(stored: ReadonlyMap<string, StoredCourse>): ShownCourse[] {
   const courses: ShownCourse[] = [];
-  for (const { elements, id, modules, note, noTotal, title } of COURSES) {
+  for (const { elements, id, modules, note, title } of COURSES) {
     const course = stored.get(id);
     if (course === undefined) {
       continue;
@@ -148,7 +152,6 @@ export function showCourses(stored: ReadonlyMap<string, StoredCourse>): ShownCou
         modules,
       },
       elements: shown.map((rule) => showElement(rule, marks[rule.name])),
-      hasTotal: noTotal !== true,
       id,
       ...(note !== undefined && { note }),
       title,

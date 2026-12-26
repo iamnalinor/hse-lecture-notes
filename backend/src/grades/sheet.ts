@@ -3,7 +3,7 @@ import type { ElementLayout, Layout } from "./layouts";
 import { type CourseMarks, type ElementMark, exact, type StudentMarks } from "./marks";
 import { isFullName, nameKey, normalizeGroup } from "./student";
 
-const NAME_HEADING = /^(?:ФИО|Студент)$/iu;
+const NAME_HEADING = /^(?:ФИО|Студент|Фамилия, имя)$/iu;
 const GROUP_HEADING = /^Группа$/iu;
 /** Headings stand at the top, at most under a couple of service rows. */
 const HEADING_ROWS = 5;
@@ -17,7 +17,7 @@ type ElementColumns = {
   readonly taken: number | undefined;
   readonly parts: readonly Column[];
 };
-type Head = {
+export type Head = {
   readonly nameAt: number;
   readonly groupAt: number;
   readonly headings: readonly string[];
@@ -30,7 +30,7 @@ export function readNumber(cell: string | undefined): null | number {
   return Number.isFinite(value) ? value : null;
 }
 
-function readHead(rows: readonly (readonly string[])[]): Head {
+export function readHead(rows: readonly (readonly string[])[]): Head {
   const top = rows
     .slice(0, HEADING_ROWS)
     .findIndex((row) => row.some((cell) => NAME_HEADING.test(cell)));
@@ -122,14 +122,14 @@ function readElement(
     : { ...(total !== null && exact(total)), ...(parts.length > 0 && { parts }) };
 }
 
-type Entry = {
+export type Entry = {
   readonly group: null | string;
   readonly name: string;
   readonly row: readonly string[];
 };
 
 /** Rows with a student. The group stands only in the first row of its students. */
-function readEntries({ groupAt, nameAt, rows }: Head, sheetGroup: null | string): Entry[] {
+export function readEntries({ groupAt, nameAt, rows }: Head, sheetGroup: null | string): Entry[] {
   const entries: Entry[] = [];
   let group = sheetGroup;
   for (const row of rows) {

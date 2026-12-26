@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { Fragment, type ReactNode, useState } from "react";
 import { Link } from "react-router";
 
 import {
@@ -6,14 +6,17 @@ import {
   exactMark,
   type GradedCourse,
   type GradedElement,
+  type GradedPart,
   markText,
   partShare,
+  pointsText,
   type Share,
 } from "#web/domain/grades.ts";
 import { paths } from "#web/domain/paths.ts";
-import { formatTotal, formatWeight, stageKey } from "#web/domain/pud-grading.ts";
+import { formatWeight, stageKey } from "#web/domain/pud-grading.ts";
 import { fillCalculator } from "#web/shared/grading/kept.ts";
 import { BUTTON_SECONDARY, LINK_BUTTON } from "#web/shared/ui/button.ts";
+import { Hint } from "#web/shared/ui/hint.tsx";
 import { CalculatorIcon, ChevronIcon } from "#web/shared/ui/icons.tsx";
 
 import type { CourseTotal } from "./totals.ts";
@@ -22,52 +25,73 @@ const HEAD = "py-2 text-footnote font-normal text-muted";
 const NUMBER = "pl-3 text-right whitespace-nowrap tabular-nums sm:pl-5";
 const DASH = <span className="text-faint">–</span>;
 
-const PartMark = ({ part }: { readonly part: GradedElement["parts"][number] }) => {
-  const mark = markText(part);
-  return mark === undefined ? (
-    DASH
+type MarkProps = { readonly mark: Pick<GradedElement, "cases" | "high" | "low"> };
+
+/** A mark that depends on something is underlined with dots and says on what. */
+const MarkValue = ({ mark }: MarkProps) => {
+  const text = markText(mark);
+  return text === undefined || mark.cases.length === 0 ? (
+    (text ?? DASH)
   ) : (
-    <>
-      <span className="text-ink">{mark}</span>
-      {part.max !== undefined && part.max !== 10 && ` из ${exactMark(part.max)}`}
-    </>
+    <Hint
+      className="underline decoration-muted decoration-dotted decoration-2 underline-offset-4 after:absolute after:-inset-2"
+      tip={
+        <span className="grid grid-cols-[auto_auto] gap-x-4 gap-y-1">
+          {mark.cases.map((item) => (
+            <Fragment key={item.when}>
+              <span>{item.when}</span>{" "}
+              <span className="text-right font-semibold whitespace-nowrap tabular-nums">
+                {exactMark(item.mark)}
+              </span>{" "}
+            </Fragment>
+          ))}
+        </span>
+      }
+    >
+      {text}
+    </Hint>
   );
 };
 
-/** The sheet may have marks of the works alone: their average is the mark so far, the missing ones count as zeros. */
+const PartMark = ({ part }: { readonly part: GradedPart }) => (
+  <>
+    <span className="text-ink">
+      <MarkValue mark={part} />
+    </span>
+    {part.low !== undefined &&
+      part.max !== undefined &&
+      part.max !== 10 &&
+      ` из ${exactMark(part.max)}`}
+  </>
+);
+
+/** The sheet may have marks of the works alone: their average is the mark, the missing ones count as zeros. */
 const averageOf = (element: GradedElement, share: ElementShare | undefined): GradedElement =>
   element.low !== undefined || share?.points === undefined
     ? element
     : {
         ...element,
-        high: share.points / share.weight,
-        low: share.points / share.weight,
-        open:
-          element.parts.some((part) => part.low === undefined) ||
-          [...share.partWeights.keys()].some((name) =>
-            element.parts.every((part) => part.name !== name),
-          ),
+        high: share.points.high / share.weight,
+        low: share.points.low / share.weight,
       };
 
-const Mark = ({ element }: { readonly element: GradedElement }) => {
-  const mark = markText(element);
-  return mark === undefined ? (
-    DASH
+const Mark = ({ element }: { readonly element: GradedElement }) =>
+  element.unknown ? (
+    <span className="text-footnote font-normal text-muted">нет данных</span>
   ) : (
     <>
-      {element.open && <span className="text-footnote font-normal text-muted">пока </span>}
-      {element.guessed && "≈\u{A0}"}
-      {mark}
+      {element.guessed && element.low !== undefined && "≈\u{A0}"}
+      <MarkValue mark={element} />
     </>
   );
-};
 
 /** A cell of a row that folds: a table row has no height of its own to animate, what is in its cells has. */
 const Fold = ({ children, isOpen }: { readonly children: ReactNode; readonly isOpen: boolean }) => (
   <div
     className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none ${isOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr] opacity-0"}`}
+    inert={!isOpen}
   >
-    <div className="min-h-0 overflow-hidden">
+    <div className="min-h-0 overflow-y-clip">
       <div className="pb-2.5">{children}</div>
     </div>
   </div>
@@ -75,7 +99,7 @@ const Fold = ({ children, isOpen }: { readonly children: ReactNode; readonly isO
 
 type PartProps = {
   readonly isOpen: boolean;
-  readonly part: GradedElement["parts"][number];
+  readonly part: GradedPart;
   /** `undefined`: the course has no weights to show. */
   readonly share: Share | undefined;
 };
@@ -94,11 +118,11 @@ const PartRow = ({ isOpen, part, share }: PartProps) => (
     {share !== undefined && (
       <>
         <td className={NUMBER}>
-          <Fold isOpen={isOpen}>{formatWeight(share.weight)}</Fold>
+          <Fold isOpen={isOpen}>{share.weight !== undefined && formatWeight(share.weight)}</Fold>
         </td>
         <td className={NUMBER}>
           <Fold isOpen={isOpen}>
-            {share.points === undefined ? DASH : formatTotal(share.points)}
+            {share.points === undefined ? DASH : pointsText(share.points)}
           </Fold>
         </td>
       </>
@@ -169,7 +193,7 @@ const ElementRows = ({ element, share }: ElementProps) => {
               {whole !== undefined && formatWeight(whole.weight)}
             </td>
             <td className={`${NUMBER} py-3 text-body text-ink`}>
-              {whole?.points === undefined ? DASH : formatTotal(whole.points)}
+              {whole?.points === undefined ? DASH : pointsText(whole.points)}
             </td>
           </>
         )}
@@ -246,7 +270,7 @@ export const CourseGrades = ({ course, total }: Props) => {
       >
         <thead>
           <tr className="border-b border-ink/80">
-            <th className={`${HEAD} text-left`} scope="col">
+            <th className={`${HEAD} text-left max-sm:w-full`} scope="col">
               Работа
             </th>
             <th className={`${HEAD} pl-3 text-right sm:pl-5`} scope="col">
@@ -274,21 +298,18 @@ export const CourseGrades = ({ course, total }: Props) => {
         {grade !== undefined && (
           <tfoot className="border-t border-ink/80">
             <tr className="align-baseline">
-              <th
-                className="pt-3 text-left text-body font-semibold text-ink"
-                colSpan={3}
-                scope="row"
-              >
+              <th className="pt-3 text-left text-body font-semibold text-ink" scope="row">
                 Накоплено
               </th>
-              <td className={`${NUMBER} pt-3 text-title3 font-bold text-ink`}>
-                {formatTotal(grade.sum)}
+              <td className={`${NUMBER} pt-3 text-title3 font-bold text-ink`} colSpan={3}>
+                {grade.isGuessed && "≈\u{A0}"}
+                {pointsText(grade.sum)}
               </td>
             </tr>
           </tfoot>
         )}
       </table>
-      {course.hasTotal && grade === undefined && <NoWeights total={total} />}
+      {grade === undefined && <NoWeights total={total} />}
       <p className="mt-6 text-footnote text-muted">Обновлено {UPDATED.format(course.updatedAt)}</p>
     </section>
   );

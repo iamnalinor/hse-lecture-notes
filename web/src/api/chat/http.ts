@@ -115,9 +115,19 @@ export const apiJson = async (
 };
 
 /**
-The server's own explanation of a failed call: message, then code, HTTP status and detail. A body
-without a message (a proxy page, an old Worker) still names the status, so nothing is a bare "500".
-A rate limit adds the time the server asks to wait.
+The request itself was refused and the server's message says why: nobody learns more from «HTTP 404» beside «Не нашли
+такого студента». Other failures are not the reader's, and the code and the status help to report them.
+*/
+const EXPLAINED: ReadonlySet<number> = new Set([400, 404, 409, 429]);
+
+/** The seconds a rate limit asks to wait, 0 when it names none. */
+const waitOf = ({ retryAfterSec, status }: Pick<ApiResult, "retryAfterSec" | "status">): number =>
+  status === 429 ? (retryAfterSec ?? 0) : 0;
+
+/**
+The server's own explanation of a failed call: message, then code, HTTP status and detail where they add something. A
+body without a message (a proxy page, an old Worker) still names the status, so nothing is a bare "500". A rate limit
+adds the time the server asks to wait.
 */
 export const describeApiFailure = (res: {
   readonly data: unknown;
@@ -133,13 +143,17 @@ export const describeApiFailure = (res: {
   const code = text("code");
   const detail = text("detail");
   const status = `HTTP ${String(res.status)}`;
-  const wait =
-    res.status === 429 && res.retryAfterSec !== null && res.retryAfterSec > 0
-      ? `повтори через ${String(res.retryAfterSec)} с`
-      : undefined;
-  const meta = [code, detail === undefined ? status : `${status}: ${detail}`, wait]
+  const waitSec = waitOf(res);
+  const message = text("message");
+  if (message !== undefined && detail === undefined && EXPLAINED.has(res.status)) {
+    return waitSec > 0 ? `${message} Повтори через ${String(waitSec)} с.` : message;
+  }
+  const meta = [
+    code,
+    detail === undefined ? status : `${status}: ${detail}`,
+    waitSec > 0 ? `повтори через ${String(waitSec)} с` : undefined,
+  ]
     .filter((part) => part !== undefined)
     .join(", ");
-  const message = text("message");
   return message === undefined ? `Сервер ответил ошибкой (${meta})` : `${message} (${meta})`;
 };

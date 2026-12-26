@@ -24,11 +24,7 @@ export const LAYOUTS = {
     elements: [
       { element: "КР-1", total: /^КР ?-?1$/iu },
       { element: "ИДЗ", parts: { heading: /^ИДЗ ?-?(\d+)$/iu, prefix: "ИДЗ-" } },
-      {
-        element: "Семинары",
-        total: /^Семинары итог/iu,
-        parts: { heading: /^Семинары (\d) модуль$/iu, prefix: "Модуль " },
-      },
+      { element: "Семинары", total: /^Семинары итог/iu },
       { element: "Экзамен", total: /^Экзамен$/iu },
     ],
   },

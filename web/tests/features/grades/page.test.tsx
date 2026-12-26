@@ -43,6 +43,23 @@ const PAGE = PudPageSchema.parse({
   teachers: [],
 });
 
+const AIYA_PAGE = PudPageSchema.parse({
+  ...PAGE,
+  grading: [
+    {
+      elements: [
+        { name: "КР", weight: 0.6 },
+        { name: "ДЗ", weight: 0.2 },
+        { name: "Защита ДЗ", weight: 0.2 },
+      ],
+      modules: [2, 3],
+      rounding: "Арифметическое",
+      rounding_by_default: false,
+    },
+  ],
+  id: "aiya",
+});
+
 const ANSWER = {
   courses: [
     {
@@ -56,24 +73,37 @@ const ANSWER = {
         { name: "ИДЗ", parts: [{ high: 9, low: 9, max: 10, name: "ИДЗ-1" }, { name: "ИДЗ-2" }] },
         { name: "Экзамен" },
       ],
-      hasTotal: true,
       id: "algebra",
       title: "Алгебра",
       updatedAt: Date.parse("2026-12-26T10:00:00Z"),
     },
     {
-      calculator: { isExamTaken: false, marks: { ДЗ: 2.5 }, modules: [2, 3] },
+      calculator: { isExamTaken: false, marks: { ДЗ: 2.5, "Защита ДЗ": 1.5 }, modules: [2, 3] },
       elements: [
+        { name: "КР", unknown: true },
         {
+          cases: [
+            { mark: 3, when: "Сдано до дедлайна" },
+            { mark: 2.5, when: "Опоздание до недели" },
+          ],
           high: 3,
           low: 2.5,
           name: "ДЗ",
-          open: true,
-          parts: [{ high: 7, low: 5.25, max: 7, name: "ДЗ-1" }],
+          parts: [
+            {
+              cases: [
+                { mark: 7, when: "Сдано до дедлайна" },
+                { mark: 5.25, when: "Опоздание до недели" },
+              ],
+              high: 7,
+              low: 5.25,
+              max: 7,
+              name: "ДЗ-1",
+            },
+          ],
         },
         { guessed: true, high: 1.5, low: 1.5, name: "Защита ДЗ", note: "Предположение" },
       ],
-      hasTotal: false,
       id: "aiya",
       title: "АиАЯ",
       updatedAt: Date.parse("2026-12-26T10:00:00Z"),
@@ -105,7 +135,7 @@ const renderGrades = ({ page = PAGE, route = "/grades/" } = {}) =>
       data: [
         [pudIndexQuery.queryKey, PudIndexSchema.parse([{ ...PUD, hasGrading: true }])],
         [pudPageQuery("algebra").queryKey, page],
-        [pudPageQuery("aiya").queryKey, { ...PAGE, grading: [], id: "aiya" }],
+        [pudPageQuery("aiya").queryKey, AIYA_PAGE],
       ],
       route,
     },
@@ -162,10 +192,11 @@ describe("grades page", () => {
     );
     expect(screen.getByRole("combobox", { name: "Группа" })).toHaveValue("");
     submit(" примеров  афанасий борисович", "БПИ261");
-    expect(await screen.findByRole("button", { name: "Ищем оценки" })).toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
+    const button = screen.getByRole("button", { name: "Показать оценки" });
+    await waitFor(() => {
+      expect(button).toHaveAttribute("aria-disabled", "true");
+    });
+    expect(button).toHaveAttribute("aria-busy", "true");
     expect(screen.getByRole("textbox", { name: "Фамилия, имя и отчество" })).toBeVisible();
     expect(screen.queryByText(/Загружаем/u)).toBeNull();
     expect(localStorage.getItem("hse_grades_student")).toBeNull();
@@ -198,11 +229,11 @@ describe("grades page", () => {
       within(list)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Алгебранакоплено 3,90", "АиАЯ"]);
+    ).toEqual(["Алгебранакоплено 3,90", "АиАЯнакоплено ≈\u{A0}0,80–0,90"]);
     const folded = [
       "РаботаОценкаВесВклад",
       "КР-17,540\u{A0}%3,00",
-      "ИДЗпока 4,520\u{A0}%0,90",
+      "ИДЗ4,520\u{A0}%0,90",
       "Экзамен–40\u{A0}%–",
       "Накоплено3,90",
     ];
@@ -218,28 +249,22 @@ describe("grades page", () => {
     ]);
     fireEvent.click(toggle);
     expect(rowsOf("Алгебра")).toEqual(folded);
-    // Guesses do not add up to a grade.
     openCourse("АиАЯ");
     // Without styles the page is a phone's: the list is gone with the link.
     expect(screen.getByRole("link", { name: "Все курсы" })).toHaveFocus();
     fireEvent.click(screen.getByRole("button", { name: "ДЗ" }));
-    expect(rowsOf("АиАЯ")).toEqual([
-      "РаботаОценка",
-      "ДЗпока 2,5–3",
-      "ДЗ-15,25–7 из 7",
-      "Защита ДЗПредположение≈\u{A0}1,5",
-    ]);
+    const row = (name: string) => rowsOf("АиАЯ").find((text) => text.startsWith(name));
+    expect(row("КР")).toBe("КРнет данных60\u{A0}%–");
+    expect(row("Защита")).toBe("Защита ДЗПредположение≈\u{A0}1,520\u{A0}%0,30");
+    expect(row("Накоплено")).toBe("Накоплено≈\u{A0}0,80–0,90");
+    // The mark depends on when it was handed in: the dotted line says how.
+    const mark = screen.getByRole("button", { name: "5,25–7" });
+    expect(mark).toHaveAccessibleDescription("Сдано до дедлайна 7 Опоздание до недели 5,25");
+    fireEvent.click(mark);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Опоздание до недели 5,25");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("tooltip")).toBeNull();
     expect(screen.queryByRole("region", { name: "Алгебра" })).toBeNull();
-  });
-
-  it("calls the mark unfinished while a work of the syllabus is missing among as many works in the sheet", async () => {
-    saveStudent({ group: "БПИ261", name: "Примеров Афанасий" });
-    const [algebra] = ANSWER.courses;
-    const parts = ["ИДЗ-1", "ИДЗ-3"].map((name) => ({ high: 9, low: 9, max: 10, name }));
-    respond(200, { ...ANSWER, courses: [{ ...algebra, elements: [{ name: "ИДЗ", parts }] }] });
-    renderGrades();
-    expect(await screen.findByRole("region", { name: "Алгебра" })).toBeVisible();
-    expect(rowsOf("Алгебра")).toContain("ИДЗпока 4,520\u{A0}%0,90");
   });
 
   it("cuts an accumulated sum instead of rounding it up to a grade it is not", async () => {
@@ -432,10 +457,13 @@ describe("grades page", () => {
   });
 
   it("keeps an unknown student in the form, unremembered, with the reason beside it", async () => {
-    respond(404, { code: "student_not_found", message: "Не нашли такого студента" });
+    respond(404, { code: "student_not_found", message: "Не нашли такого студента в этой группе." });
     renderGrades();
     submit("Другой Олег", "БПИ263");
-    expect(await screen.findByRole("alert")).toHaveTextContent("Не нашли такого студента");
+    // Neither a code nor a status: they say nothing new.
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /^Не нашли такого студента в этой группе\.$/u,
+    );
     expect(screen.getByRole("textbox", { name: "Фамилия, имя и отчество" })).toHaveValue(
       "Другой Олег",
     );
@@ -454,9 +482,11 @@ describe("grades page", () => {
 
   it("returns to the form when the sheets no longer know a remembered student", async () => {
     saveStudent({ group: "БПИ2610", name: "Примеров Афанасий" });
-    respond(404, { code: "student_not_found", message: "Не нашли такого студента" });
+    respond(404, { code: "student_not_found", message: "Не нашли такого студента в этой группе." });
     renderGrades();
-    expect(await screen.findByRole("alert")).toHaveTextContent("Не нашли такого студента");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Не нашли такого студента в этой группе.",
+    );
     expect(screen.getByRole("combobox", { name: "Группа" })).toHaveValue("БПИ2610");
     fireEvent.click(screen.getByRole("button", { name: "Выйти" }));
     expect(localStorage.getItem("hse_grades_student")).toBeNull();
@@ -466,7 +496,7 @@ describe("grades page", () => {
 
   it("does not remember a student whose marks come after signing out", async () => {
     saveStudent({ group: "БПИ2610", name: "Примеров Афанасий" });
-    respond(404, { code: "student_not_found", message: "Не нашли такого студента" });
+    respond(404, { code: "student_not_found", message: "Не нашли такого студента в этой группе." });
     renderGrades();
     await screen.findByRole("alert");
     const answer = Promise.withResolvers<Response>();

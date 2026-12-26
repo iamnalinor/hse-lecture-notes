@@ -11,7 +11,7 @@ const ROW = {
   page: "min-h-14 border-b border-rule py-2.5 hover:text-def",
 } as const;
 
-const TITLE = { menu: "text-subhead", page: "text-body/snug font-semibold" } as const;
+const TITLE = { menu: "text-subhead", page: "text-body/snug" } as const;
 
 const HEADING = {
   menu: "px-3 pt-1 text-footnote font-semibold text-muted",

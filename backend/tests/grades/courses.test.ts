@@ -45,7 +45,9 @@ test("every element has the name the syllabus gives it, or its mark would not co
 test("works the syllabus averages have the names the sheets give them", async () => {
   const layouts: readonly Layout[] = Object.values(LAYOUTS);
   const averaged = COURSES.flatMap(({ elements, id, modules }) =>
-    elements.flatMap(({ byParts, name }) => (byParts === true ? { id, modules, name } : [])),
+    elements.flatMap(({ byParts, name, unknown }) =>
+      byParts === true && unknown !== true ? { id, modules, name } : [],
+    ),
   );
   expect(averaged).not.toEqual([]);
   for (const { id, modules, name } of averaged) {
@@ -74,12 +76,15 @@ test("an exam one may skip is shown only with a mark", () => {
   expect(taken?.calculator).toMatchObject({ isExamTaken: true, marks: { Экзамен: 7 } });
 });
 
-test("a guess is never added up nor given to the calculator, and of a range the calculator takes the lower bound", () => {
-  const homework = { high: 3, low: 2.5, open: true };
+test("the calculator takes a guess and the lower bound of a range, and works no source has are called unknown", () => {
+  const homework = { high: 3, low: 2.5 };
   const guess = { ...mark(1), guessed: true };
   const [course] = showCourses(stored("aiya", { ДЗ: homework, "Защита ДЗ": guess }));
-  expect(course).toMatchObject({ hasTotal: false });
-  expect(course?.calculator.marks).toEqual({ ДЗ: 2.5 });
-  expect(course?.note).toContain("предположение");
+  expect(course?.calculator.marks).toEqual({ ДЗ: 2.5, "Защита ДЗ": 1 });
+  expect(course?.elements.filter(({ unknown }) => unknown).map(({ name }) => name)).toEqual([
+    "КР",
+    "Активность на семинарах",
+    "Экзамен",
+  ]);
   expect(showCourses(stored("unknown", {}))).toEqual([]);
 });

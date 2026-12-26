@@ -26,8 +26,7 @@ const BotLink = () => (
       rel="noreferrer"
       target="_blank"
     >
-      @{BOT}
-      <TelegramIcon className="ml-1.5 inline-block size-4 align-[-0.15em]" />
+      <TelegramIcon className="mr-1 ml-0.5 inline-block size-4 align-[-0.15em]" />@{BOT}
     </a>
   </p>
 );

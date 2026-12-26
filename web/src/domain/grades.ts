@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { PudStage } from "./pud.ts";
 
 import { type Marks, pointsOf, sumPoints, totalPoints } from "./pud-calculator.ts";
-import { cutTo, type GradeRow, gradeRows } from "./pud-grading.ts";
+import { cutTo, formatTotal, type GradeRow, gradeRows } from "./pud-grading.ts";
 
 /**
 Marks of a student as `POST /v1/grades` gives them. Which courses, elements and notes there are is decided by the
@@ -21,13 +21,25 @@ export const CALCULATOR_DESCRIPTION =
 
 const BoundSchema = z.number().optional();
 const RangeSchema = z.object({ high: BoundSchema, low: BoundSchema });
-const PartSchema = RangeSchema.extend({ max: z.number().optional(), name: z.string() });
+/** One of the marks a range is between, and when it is that one. */
+const CaseSchema = z.object({ mark: z.number(), when: z.string() });
+const PartSchema = RangeSchema.extend({
+  cases: z.array(CaseSchema).default([]),
+  /** Points out of the 10 of the element, for works that do not weigh the same. */
+  earned: z.object({ high: z.number(), low: z.number() }).optional(),
+  max: z.number().optional(),
+  name: z.string(),
+  /** The most it can earn; a bonus has none. */
+  worth: z.number().optional(),
+});
 const ElementSchema = RangeSchema.extend({
+  cases: z.array(CaseSchema).default([]),
   guessed: z.boolean().default(false),
   name: z.string(),
   note: z.string().optional(),
-  open: z.boolean().default(false),
   parts: z.array(PartSchema).default([]),
+  /** The sheets never have it: no mark is not the same as «not graded yet». */
+  unknown: z.boolean().default(false),
 });
 const CalculatorSchema = z.object({
   isExamTaken: z.boolean(),
@@ -37,7 +49,6 @@ const CalculatorSchema = z.object({
 const CourseSchema = z.object({
   calculator: CalculatorSchema,
   elements: z.array(ElementSchema),
-  hasTotal: z.boolean(),
   id: z.string(),
   note: z.string().optional(),
   title: z.string(),
@@ -48,6 +59,7 @@ export const GradesSchema = z.object({ courses: z.array(CourseSchema), group: z.
 export type Grades = z.infer<typeof GradesSchema>;
 export type GradedCourse = Grades["courses"][number];
 export type GradedElement = GradedCourse["elements"][number];
+export type GradedPart = GradedElement["parts"][number];
 
 export const StudentSchema = z.object({ group: z.string(), name: z.string() });
 export type Student = z.infer<typeof StudentSchema>;
@@ -86,49 +98,105 @@ export const markText = ({
   return low === high ? exactMark(low) : `${exactMark(low)}–${exactMark(high)}`;
 };
 
-/** What a work adds to the grade; no points while it has no mark. */
-export type Share = { readonly points: number | undefined; readonly weight: number };
+/** Points of a grade; the ends differ while a mark in them is a range. */
+export type Points = { readonly high: number; readonly low: number };
+
+/** «3,90», «3,10–3,40»: ends that look the same are one number. */
+export const pointsText = ({ high, low }: Points): string => {
+  const ends = new Set([formatTotal(low), formatTotal(high)]);
+  return [...ends].join("–");
+};
+
+/** What a work adds to the grade; no points while it has no mark, no weight for a bonus. */
+export type Share = {
+  readonly points: Points | undefined;
+  readonly weight: number | undefined;
+};
 
 export type ElementShare = Share & {
+  readonly weight: number;
   /** The works the syllabus lists inside the element, those not in the sheet yet too. */
   readonly partWeights: ReadonlyMap<string, number>;
 };
 
 export type AccumulatedGrade = {
   readonly byElement: ReadonlyMap<string, ElementShare>;
-  readonly sum: number;
+  /** A mark in it is a guess. */
+  readonly isGuessed: boolean;
+  readonly sum: Points;
 };
 
-/** A work the syllabus does not list weighs the same as the others: in every sheet the element is their average. */
+/** Without a weight of its own a work weighs as in the syllabus, or the same as the others. */
 export const partShare = (
   { parts }: GradedElement,
-  { low, max = 10, name }: GradedElement["parts"][number],
+  { earned, high, low, max = 10, name, worth }: GradedPart,
   whole: ElementShare,
 ): Share => {
+  if (earned !== undefined || worth !== undefined) {
+    return {
+      points:
+        earned === undefined
+          ? undefined
+          : { high: earned.high * whole.weight, low: earned.low * whole.weight },
+      weight: worth === undefined ? undefined : (whole.weight * worth) / 10,
+    };
+  }
   const weight = whole.partWeights.get(name) ?? whole.weight / parts.length;
-  return { points: low === undefined ? undefined : pointsOf({ max, weight }, low), weight };
+  const pointsFor = (mark: number) => pointsOf({ max, weight }, mark);
+  return {
+    points:
+      low === undefined || high === undefined
+        ? undefined
+        : { high: pointsFor(high), low: pointsFor(low) },
+    weight,
+  };
 };
 
 const hasMark = (row: GradeRow, marks: Marks): boolean =>
   Object.keys(marks).some((key) => key === row.name || key.startsWith(`${row.name}/`));
 
+/** The calculator is given the lower ends; the same marks with the upper ones. */
+const highestMarks = ({ calculator, elements }: Pick<GradedCourse, "calculator" | "elements">) => {
+  const ranges = new Map<string, Pick<GradedPart, "high" | "low">>([
+    ...elements.map((element) => [element.name, element] as const),
+    ...elements.flatMap(({ name, parts }) =>
+      parts.map((part) => [`${name}/${part.name}`, part] as const),
+    ),
+  ]);
+  return Object.fromEntries(
+    Object.entries(calculator.marks).map(([key, mark]) => {
+      const range = ranges.get(key);
+      return [key, range?.low === mark ? (range.high ?? mark) : mark];
+    }),
+  );
+};
+
 /** The marks by the formula of the syllabus. */
 export const accumulate = (
   stage: PudStage,
-  { isExamTaken, marks }: GradedCourse["calculator"],
+  course: Pick<GradedCourse, "calculator" | "elements">,
 ): AccumulatedGrade => {
+  const { isExamTaken, marks } = course.calculator;
+  const highest = highestMarks(course);
   const rows = gradeRows(stage, isExamTaken);
+  const rangeOf = (count: (marks: Marks) => number): Points => ({
+    high: count(highest),
+    low: count(marks),
+  });
   return {
     byElement: new Map(
       rows.map((row) => [
         row.name,
         {
           partWeights: new Map(row.parts.map((part) => [part.name, part.weight])),
-          points: hasMark(row, marks) ? sumPoints(stage, [row], marks) : undefined,
+          points: hasMark(row, marks)
+            ? rangeOf((counted) => sumPoints(stage, [row], counted))
+            : undefined,
           weight: row.weight,
         },
       ]),
     ),
-    sum: totalPoints(stage, rows, marks),
+    isGuessed: course.elements.some(({ guessed, low }) => guessed && low !== undefined),
+    sum: rangeOf((counted) => totalPoints(stage, rows, counted)),
   };
 };

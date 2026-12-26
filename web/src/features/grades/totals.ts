@@ -13,15 +13,11 @@ export type CourseTotal = {
   readonly retry: () => void;
 };
 
-/**
-The accumulated grade of every course, counted once for the list and the open course. The formulas are on the site
-already; a course without a total (guesses only) asks for none.
-*/
+/** The accumulated grade of every course, counted once for the list and the open course. */
 export const useTotals = (courses: readonly GradedCourse[]): ReadonlyMap<string, CourseTotal> => {
   const answers = useQueries({
     queries: courses.map((course) => ({
       ...pudPageQuery(course.id),
-      enabled: course.hasTotal,
       throwOnError: false,
     })),
   });
@@ -34,12 +30,9 @@ export const useTotals = (courses: readonly GradedCourse[]): ReadonlyMap<string,
       return [
         course.id,
         {
-          error: course.hasTotal ? (answer?.error ?? null) : null,
-          grade:
-            stage !== undefined && course.hasTotal
-              ? accumulate(stage, course.calculator)
-              : undefined,
-          isLoading: course.hasTotal && answer?.isPending === true,
+          error: answer?.error ?? null,
+          grade: stage === undefined ? undefined : accumulate(stage, course),
+          isLoading: answer?.isPending === true,
           retry: () => void answer?.refetch(),
         },
       ];

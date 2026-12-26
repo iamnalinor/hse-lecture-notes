@@ -1,9 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Link, useSearchParams } from "react-router";
 
-import type { GradedCourse } from "#web/domain/grades.ts";
-
-import { formatTotal } from "#web/domain/pud-grading.ts";
+import { type GradedCourse, pointsText } from "#web/domain/grades.ts";
 import { ArrowLeftIcon, ChevronIcon } from "#web/shared/ui/icons.tsx";
 
 import { CourseGrades } from "./course-grades.tsx";
@@ -15,9 +13,10 @@ const COURSE_PARAM = "course";
 const Sum = ({ total }: { readonly total: CourseTotal | undefined }) => {
   if (total?.grade !== undefined) {
     return (
-      <span className="text-title3 font-semibold text-ink tabular-nums">
+      <span className="text-title3 font-semibold whitespace-nowrap text-ink tabular-nums">
         <span className="sr-only">накоплено </span>
-        {formatTotal(total.grade.sum)}
+        {total.grade.isGuessed && "≈\u{A0}"}
+        {pointsText(total.grade.sum)}
       </span>
     );
   }
@@ -26,16 +25,10 @@ const Sum = ({ total }: { readonly total: CourseTotal | undefined }) => {
       <span aria-hidden="true" className="h-4 w-10 rounded-md bg-wash motion-safe:animate-pulse" />
     );
   }
-  // A course that has no total by design says nothing here.
-  const isBroken = total !== undefined && total.error !== null;
   return (
     <span className="text-title3 text-faint">
-      {isBroken && (
-        <>
-          <span aria-hidden="true">–</span>
-          <span className="sr-only">без суммы</span>
-        </>
-      )}
+      <span aria-hidden="true">–</span>
+      <span className="sr-only">без суммы</span>
     </span>
   );
 };

@@ -26,7 +26,6 @@ function homework(contests: Record<string, Problems>, events: Partial<SolvedEven
       student_name: NAME,
       ...event,
     })),
-    at("2026-12-25T12:00:00"),
   );
   return student?.marks;
 }
@@ -39,17 +38,38 @@ test("solved before the first snapshot: on time when the due date was ahead, oth
     2404: { 1: "AC" },
   })?.ДЗ;
   expect(mark?.parts?.slice(0, 4)).toEqual([
-    { high: 2, low: 1.5, max: 7, name: "ДЗ-1" },
+    {
+      cases: [
+        { mark: 2, when: "Сдано до дедлайна" },
+        // The first snapshot came six hours after the due date: no solution in it is a week late.
+        { mark: 1.5, when: "Опоздание до недели" },
+      ],
+      high: 2,
+      low: 1.5,
+      max: 7,
+      name: "ДЗ-1",
+    },
     { high: 1, low: 1, max: 7, name: "ДЗ-2" },
     { name: "ДЗ-3" },
-    { high: 1, low: 0.5, max: 7, name: "ДЗ-4" },
+    {
+      cases: [
+        { mark: 1, when: "Сдано до дедлайна" },
+        { mark: 0.75, when: "Опоздание до недели" },
+        { mark: 0.5, when: "Опоздание больше недели" },
+      ],
+      high: 1,
+      low: 0.5,
+      max: 7,
+      name: "ДЗ-4",
+    },
   ]);
-  expect(mark).toMatchObject({ high: 40 / 42, low: 30 / 42, open: true });
+  expect(mark).toMatchObject({ high: 40 / 42, low: 30 / 42 });
+  expect(mark?.cases?.map((item) => item.mark)).toEqual([40 / 42, 32.5 / 42, 30 / 42]);
 });
 
 const points = (time: string) => {
   const part = homework({ 2402: { 1: "AC" } }, [{ retrieved_at: at(time) }])?.ДЗ?.parts?.[1];
-  return part !== undefined && "low" in part ? [part.low, part.high] : null;
+  return part?.low === undefined ? null : [part.low, part.high];
 };
 
 test("a seen solution is worth 1, 0.75 or 0.5 by its time, a range within the polling delay", () => {
@@ -62,19 +82,15 @@ test("a seen solution is worth 1, 0.75 or 0.5 by its time, a range within the po
 test("a dash or a dot for a missing patronymic is dropped, and the times are still found", () => {
   for (const name of ["примеров ё. -.", "примеров ё. .", "примеров ё."]) {
     const contests = { 2402: { [name]: { 1: "AC" as const } } };
-    const [student] = readHomework(
-      { 261: { contests, etag: null, retrieved_at: 1 } },
-      [
-        {
-          contest_id: 2402,
-          group_id: 261,
-          problem_id: 1,
-          retrieved_at: at("2026-12-27T10:00:00"),
-          student_name: name,
-        },
-      ],
-      at("2026-12-28T12:00:00"),
-    );
+    const [student] = readHomework({ 261: { contests, etag: null, retrieved_at: 1 } }, [
+      {
+        contest_id: 2402,
+        group_id: 261,
+        problem_id: 1,
+        retrieved_at: at("2026-12-27T10:00:00"),
+        student_name: name,
+      },
+    ]);
     expect(student?.name).toBe("примеров е.");
     expect(student?.marks?.ДЗ?.parts?.[1]).toMatchObject({ high: 0.5, low: 0.5 });
   }
@@ -89,7 +105,6 @@ test("a defended contest is guessed by its accepted problems, the rejected ones 
     guessed: true,
     high: (5 / 7 / 6) * 10,
     low: (5 / 7 / 6) * 10,
-    open: true,
   });
   expect(defense?.parts?.slice(0, 2)).toEqual([
     { high: 5 / 7, low: 5 / 7, max: 1, name: "ДЗ-1" },

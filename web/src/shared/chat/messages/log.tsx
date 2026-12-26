@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from "react";
 
 import { canQuotePage, type ChatMessage } from "#web/domain/chat/model.ts";
 import { RotateCwIcon } from "#web/shared/ui/icons.tsx";
+import { Spinner } from "#web/shared/ui/spinner.tsx";
 
 import { ChatEmptyView } from "../panel/parts.tsx";
 import { useChat } from "../session/context.tsx";
@@ -29,7 +30,8 @@ const EarlierMessagesButton = () => {
   }
   return (
     <button
-      className="mx-auto block underline"
+      aria-busy={chat.earlierStatus === "loading"}
+      className="relative mx-auto block underline disabled:text-muted"
       disabled={chat.earlierStatus === "loading"}
       onClick={(event) => {
         const element = event.currentTarget.parentElement?.querySelector(".ai-msg");
@@ -46,7 +48,14 @@ const EarlierMessagesButton = () => {
           Повторить загрузку предыдущих сообщений
         </span>
       ) : (
-        "Показать предыдущие сообщения"
+        <>
+          {chat.earlierStatus === "loading" && (
+            <span className="absolute inset-y-0 right-full mr-2 flex items-center">
+              <Spinner />
+            </span>
+          )}
+          Показать предыдущие сообщения
+        </>
       )}
     </button>
   );

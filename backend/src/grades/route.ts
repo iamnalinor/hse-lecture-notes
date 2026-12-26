@@ -1,6 +1,7 @@
 import type { TrackedD1 } from "../db";
 import type { Env } from "../types";
 import type { CourseMarks } from "./marks";
+import type { StoredPart } from "./work-parts";
 
 import { verifyCaptchaAllowance } from "../allowance/captcha";
 import { clientIp } from "../http/ip-address";
@@ -9,8 +10,16 @@ import { rateLimitHeaders } from "../rate-limit/limiter";
 import { checkVisitorLimits } from "../rate-limit/visitor-limits";
 import { showCourses, type StoredCourse } from "./courses";
 import { isSheetKind, LAYOUTS } from "./layouts";
-import { isFullName, nameKey, normalizeGroup, withInitials } from "./student";
+import { isFullName, nameKey, normalizeGroup, shortName, withInitials } from "./student";
 import { HOMEWORK_KIND } from "./sync";
+import {
+  isWorkKind,
+  NOBODY,
+  SHORT_NAME_KINDS,
+  withWorks,
+  WORK_SHEETS,
+  type WorkKind,
+} from "./works";
 
 export type GradesEnv = Pick<
   Env,
@@ -44,7 +53,7 @@ const NOT_FOUND: GradesResult = {
   status: 404,
   body: {
     code: "student_not_found",
-    message: "Не нашли такого студента в этой группе. Проверь ФИО и группу.",
+    message: "Не нашли такого студента в этой группе.",
   },
 };
 
@@ -70,6 +79,11 @@ async function readRows(db: TrackedD1, where: string, values: readonly string[])
   return results;
 }
 
+const listOf = (kinds: readonly string[]): string => kinds.map((kind) => `'${kind}'`).join(", ");
+const ONLY_FORMS = `s.kind IN (${listOf(SHORT_NAME_KINDS)})`;
+/** Contests write initials and forms leave out the patronymic: these sheets name people in full. */
+const ONLY_FULL_NAMES = `s.kind NOT IN (${listOf([HOMEWORK_KIND, ...SHORT_NAME_KINDS])})`;
+
 /** The source lists several people under this name (`mergeNamesakes`). */
 const isShared = (row: Row): boolean => row.marks_json === "null";
 
@@ -89,10 +103,9 @@ async function readHomeworkRows(db: TrackedD1, name: string, group: string): Pro
   if (own.length === 0 && rows.length !== 1) {
     return [];
   }
-  const relatives = await readRows(db, "m.name > ?1 AND m.name < ?2 AND s.kind <> ?3", [
+  const relatives = await readRows(db, `m.name > ?1 AND m.name < ?2 AND ${ONLY_FULL_NAMES}`, [
     `${surname} `,
     `${surname}!`,
-    HOMEWORK_KIND,
   ]);
   const candidates =
     own.length > 0
@@ -111,6 +124,27 @@ async function readHomeworkRows(db: TrackedD1, name: string, group: string): Pro
   return (own.length > 0 ? own : rows).filter((row) => !isShared(row));
 }
 
+/** Homework sent with a form. When two people of the group share the short name, nobody can tell whose it is. */
+async function readFormRows(db: TrackedD1, name: string, group: string): Promise<Row[]> {
+  const short = shortName(name);
+  const inThisGroup = "m.student_group = ?1";
+  const people = await readRows(
+    db,
+    `${inThisGroup} AND ${ONLY_FULL_NAMES} AND (m.name = ?2 OR (m.name > ?3 AND m.name < ?4))`,
+    [group, short, `${short} `, `${short}!`],
+  );
+  if (new Set(people.map((row) => row.name)).size > 1) {
+    return [];
+  }
+  const rows = await readRows(db, `${inThisGroup} AND ${ONLY_FORMS} AND m.name IN (?2, ?3)`, [
+    group,
+    NOBODY,
+    short,
+  ]);
+  const own = new Set(rows.filter((row) => row.name === short).map(({ kind }) => kind));
+  return rows.filter((row) => row.name === short || !own.has(row.kind));
+}
+
 /**
 Rows of the student the sheets list in this group. A row of another group may be a namesake's and is never given; one
 without a group is, when no other group has the name.
@@ -123,8 +157,8 @@ async function readStudent(
   // The patronymic may be left out: «примеров афанасий» finds every «примеров афанасий …».
   const found = await readRows(
     db,
-    "s.kind <> ?1 AND (m.name = ?2 OR (m.name > ?3 AND m.name < ?4))",
-    [HOMEWORK_KIND, key, `${key} `, `${key}!`],
+    `${ONLY_FULL_NAMES} AND (m.name = ?1 OR (m.name > ?2 AND m.name < ?3))`,
+    [key, `${key} `, `${key}!`],
   );
   const listed = inGroup(found, group);
   const names = new Set(listed.map((row) => row.name));
@@ -145,7 +179,41 @@ async function readStudent(
       (row) => row.student_group === group || (row.student_group === "" && !hasNamesake),
     ),
     ...(await readHomeworkRows(db, name, group)),
+    ...(await readFormRows(db, name, group)),
   ];
+}
+
+const marksOf = (row: Row): CourseMarks => JSON.parse(row.marks_json) as CourseMarks;
+
+type CourseWorks = { readonly kind: WorkKind; readonly works: StoredPart[] };
+
+function worksByCourse(rows: readonly Row[]): ReadonlyMap<string, CourseWorks> {
+  const found = new Map<string, CourseWorks>();
+  for (const row of rows) {
+    if (!isWorkKind(row.kind)) {
+      continue;
+    }
+    const { course, element } = WORK_SHEETS[row.kind];
+    const works = found.get(course)?.works ?? [];
+    works.push(...(marksOf(row)[element]?.parts ?? []));
+    found.set(course, { kind: row.kind, works });
+  }
+  return found;
+}
+
+/** Works from sheets of their own, for the element of the course they belong to. */
+function addWorks(courses: Map<string, StoredCourse>, rows: readonly Row[]): void {
+  for (const [id, { kind, works }] of worksByCourse(rows)) {
+    const course = courses.get(id);
+    const { element } = WORK_SHEETS[kind];
+    if (course === undefined) {
+      continue;
+    }
+    const mark = withWorks(id, course.marks[element], works);
+    if (mark !== undefined) {
+      courses.set(id, { ...course, marks: { ...course.marks, [element]: mark } });
+    }
+  }
 }
 
 /** Two sheets may cover one course: the one read last wins. */
@@ -155,11 +223,12 @@ function storedCourses(rows: readonly Row[]): ReadonlyMap<string, StoredCourse> 
     const course = courseOf(row.kind);
     if (course !== null) {
       courses.set(course, {
-        marks: JSON.parse(row.marks_json) as CourseMarks,
+        marks: marksOf(row),
         updatedAt: row.succeeded_at,
       });
     }
   }
+  addWorks(courses, rows);
   return courses;
 }
 
