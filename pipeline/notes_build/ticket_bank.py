@@ -286,9 +286,9 @@ def _check_topic_groups(bank: Bank) -> list[str]:
     if "topic_groups" not in bank:
         return []
     grouped = [topic for group in bank["topic_groups"] for topic in group["topics"]]
-    topics = bank.get("topics", {})
+    topics = bank.get("topics") or {q["topic"]: q for q in bank["questions"]}
     return [
-        *(f"topic_groups: {t} is not declared in topics" for t in dict.fromkeys(grouped) if t not in topics),
+        *(f"topic_groups: {t} is not a topic of the bank" for t in dict.fromkeys(grouped) if t not in topics),
         *(f"topic_groups: {t} is in several groups" for t in dict.fromkeys(grouped) if grouped.count(t) > 1),
         *(f"topic_groups: topic {t} is in no group" for t in topics if t not in grouped),
     ]

@@ -291,12 +291,16 @@ ticket:"""
     [
         ("[spare]", "[spare]", ""),
         ("[spare]", "[spare, product]", "topic_groups: product is in several groups"),
-        ("[spare]", "[nope]", "topic_groups: nope is not declared in topics"),
-        ("[spare]", "[nope]", "topic_groups: topic spare is in no group"),
+        ("[spare]", "[spare, nope]", "topic_groups: nope is not a topic of the bank"),
+        (
+            "  spare: Запасная\n",
+            "  spare: Запасная\n  lone: Одна\n",
+            "topic_groups: topic lone is in no group",
+        ),
     ],
 )
 def test_every_topic_is_in_one_group(demo: Path, old: str, new: str, expected: str):
-    path = make_bank(demo, OWN_TOPICS.replace("ticket:", GROUPS.replace(old, new), 1))
+    path = make_bank(demo, OWN_TOPICS.replace("ticket:", GROUPS, 1).replace(old, new))
     bank = ticket_bank.load(path)
     labels = ticket_bank.Labels(
         notes={r: {"type": "definition"} for q in bank["questions"] for r in q.get("refs", [])}, own={}

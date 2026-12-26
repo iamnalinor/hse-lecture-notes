@@ -265,19 +265,22 @@ const Lecture = () => (
   </Frame>
 );
 
-/** A test preparation: one column, the tabs beside the title, then the generator. */
-const Prep = () => (
+/** A test preparation: one column, the title with the tabs of a page that has them, then the generator. */
+const PrepPage = ({ hasTabs }: { readonly hasTabs: boolean }) => (
   <Frame className={PAGE_FRAME}>
     <div className={`${PREP_COLUMN} pb-20`}>
       <Crumbs />
       <div className="my-4 flex flex-wrap items-center gap-4 sm:mt-5">
         <Line type={`${TITLE} min-w-72`} width="w-96" />
-        <Bar className="h-9 w-full sm:w-82" />
+        {hasTabs && <Bar className="h-9 w-full sm:w-82" />}
       </div>
       <GeneratorSkeleton />
     </div>
   </Frame>
 );
+
+const Prep = () => <PrepPage hasTabs={false} />;
+const PrepWithTabs = () => <PrepPage hasTabs />;
 
 /** A syllabus, without contents: the title, the line of facts, the summary next to the hours, the grading. */
 const Page = () => (
@@ -312,6 +315,7 @@ const SKELETONS: Readonly<Record<SkeletonKind, () => ReactNode>> = {
   list: List,
   page: Page,
   prep: Prep,
+  "prep-tabs": PrepWithTabs,
 };
 
 export const PageSkeleton = ({ kind }: { readonly kind: SkeletonKind }) => {

@@ -10,4 +10,7 @@ it("keeps the words of a fragment and drops its markup and formulas", () => {
   expect(first?.replaceAll("\u{A0}", "")).toBe("Пусть  & ранг.");
   expect(rest[0]).toBe("первый;");
   expect(rest.join("")).not.toMatch(/det|</u);
+  // The formula of the last paragraph keeps its place.
+  expect(rest).toHaveLength(2);
+  expect(rest[1]).toContain("\u{A0}");
 });

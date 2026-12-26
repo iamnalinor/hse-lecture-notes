@@ -45,7 +45,7 @@
   font-weight: 700;
 }
 
-/* In a list of definitions every row has a term: bold, they shout over the text. */
+/* Every theory answer has a term, and bold ones shout over the text. The generator asks the same questions: one weight in both. */
 [data-question] .prose-notes strong {
   font-weight: 600;
 }

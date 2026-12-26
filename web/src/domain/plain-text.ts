@@ -19,6 +19,7 @@ export const plainParagraphs = (html: string): readonly string[] =>
         .replaceAll(/<[^<>]+>/gu, "")
         .replaceAll(/&(?:amp|gt|lt|quot);/gu, (entity) => ENTITIES[entity] ?? entity)
         .replace(/^\n+/u, "")
-        .trimEnd(),
+        // Not `trimEnd`: the no-break spaces at the end hold the place of formulas.
+        .replace(/(?<![\n\r\t ])[\n\r\t ]+$/u, ""),
     )
     .filter((text) => text !== "");

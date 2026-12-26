@@ -268,7 +268,7 @@ topics:                        # темы по порядку: slug → назв
   vectors: Векторы, площади и объемы
 topic_groups:                  # необязательно: темы по главам, каждая ровно в одной группе
   - {title: СЛАУ и многочлены, topics: [slau, poly]}
-  - {title: Геометрия, topics: [vectors]}
+  - {title: Векторы и геометрия, topics: [vectors]}
 ticket:                        # номера по порядку
   - {kind: definition, title: Определения, count: 2, joint: true}       # joint: вопросы — пункты а), б) одного номера
   - {kind: slau, title: Система уравнений, count: 1, solutions: true}   # solutions: у каждого вопроса есть solution

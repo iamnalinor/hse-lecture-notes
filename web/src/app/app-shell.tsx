@@ -1,6 +1,8 @@
+import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, Suspense, useLayoutEffect, useState } from "react";
 import { Outlet, ScrollRestoration, useLocation, useNavigation } from "react-router";
 
+import { catalogQuery } from "#web/api/queries.ts";
 import { isContestsPath, isCourseCalculatorPath, isInSection, paths } from "#web/domain/paths.ts";
 import { skeletonKind } from "#web/domain/skeleton-kind.ts";
 import { CaptchaHost } from "#web/shared/captcha/captcha-host.tsx";
@@ -17,10 +19,11 @@ import { LazyChat } from "./lazy-chat.tsx";
 import { SCROLL_POSITIONS_KEY } from "./scroll-restoration.ts";
 
 const Skeleton = ({ pathname }: { readonly pathname: string }) => {
+  const catalog = useQuery(catalogQuery).data;
   return isContestsPath(pathname) ? (
     <ContestLoading pathname={pathname} />
   ) : (
-    <PageSkeleton kind={skeletonKind(pathname)} />
+    <PageSkeleton kind={skeletonKind(pathname, catalog?.preps)} />
   );
 };
 

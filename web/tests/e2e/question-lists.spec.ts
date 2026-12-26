@@ -177,8 +177,28 @@ test("formulas far below the screen wait, and a new variant does not move the pa
 }) => {
   await openExam(page, "");
   const generate = page.getByRole("button", { name: "Сгенерировать" });
-  await generate.click();
-  expect(await page.evaluate(() => globalThis.scrollY)).toBe(0);
+  // The page scrolls once its variant is here.
+  await expect(page.getByRole("listitem").first()).toBeVisible();
+  const desktop = page.viewportSize();
+  await page.setViewportSize({ height: 400, width: 1280 });
+  await page.evaluate(() => {
+    globalThis.scrollTo(0, 60);
+  });
+  // Not `click`: it would itself scroll to a button under the sticky header.
+  await generate.dispatchEvent("click");
+  // A scroll to the variant, were there one, would start by the next frames.
+  const tops = await page.evaluate(async () => {
+    const seen: number[] = [];
+    for (let frame = 0; frame < 20; frame += 1) {
+      await new Promise((resolve) => {
+        globalThis.requestAnimationFrame(resolve);
+      });
+      seen.push(globalThis.scrollY);
+    }
+    return seen;
+  });
+  expect(new Set(tops)).toStrictEqual(new Set([60]));
+  await page.setViewportSize(desktop ?? { height: 720, width: 1280 });
 
   await page.locator("label").filter({ hasText: "Теория" }).click();
   await expect(lastQuestion(page)).toBeAttached();
