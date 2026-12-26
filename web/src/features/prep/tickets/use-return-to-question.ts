@@ -3,10 +3,15 @@ import { NavigationType, useLocation, useNavigationType } from "react-router";
 
 import { keepInPlace } from "#web/shared/reader/keep-in-place.ts";
 
-type Place = { readonly list: string; readonly question: string; readonly top: number };
+/** `at` is the row in the list: a question that is in two official lists has two rows with one id. */
+type Place = { readonly at: number; readonly list: string; readonly top: number };
 
 /** Where the reader followed a link from, by the key of the history entry. */
 const places = new Map<string, Place>();
+
+const rowsOf = (list: Element | null): readonly Element[] => [
+  ...(list?.querySelectorAll("[data-question]") ?? []),
+];
 
 const questionOf = (link: Element | null): HTMLElement | null =>
   link?.closest<HTMLElement>("[data-question]") ?? null;
@@ -34,10 +39,11 @@ export const useReturnToQuestion = (list: string, ref: RefObject<HTMLElement | n
     const element = ref.current;
     const remember = ({ target }: MouseEvent): void => {
       const question = questionOf(target instanceof Element ? target.closest("a") : null);
-      const id = question?.dataset["question"];
-      if (question !== null && id !== undefined) {
-        places.set(key, { list, question: id, top: question.getBoundingClientRect().top });
+      if (question === null) {
+        return;
       }
+      const at = rowsOf(element).indexOf(question);
+      places.set(key, { at, list, top: question.getBoundingClientRect().top });
     };
     element?.addEventListener("click", remember, { capture: true });
     return () => {
@@ -52,8 +58,8 @@ export const useReturnToQuestion = (list: string, ref: RefObject<HTMLElement | n
     }
     return keepInPlace(() => {
       const element = ref.current;
-      const question = element?.querySelector(`[data-question="${CSS.escape(place.question)}"]`);
-      if (element === null || question === null || question === undefined) {
+      const question = rowsOf(element)[place.at];
+      if (element === null || question === undefined) {
         return false;
       }
       layOut(question, element);
