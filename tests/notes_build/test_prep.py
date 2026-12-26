@@ -23,6 +23,16 @@ def test_cheatsheet_page_count(demo: Path):
     assert "2 pages, but variant 1side must be exactly 1" in res.stderr
 
 
+@pytest.mark.skipif(not HAS_TEX, reason="нужен TeX")
+@pytest.mark.parametrize("layout", ["cards", "columns", "table"])
+def test_cheatsheet_layout_needs_two_pages(demo: Path, layout: str):
+    cheatsheet = demo / "prep" / "algebra" / "cheatsheet"
+    (cheatsheet / "kr1-cheatsheet-1side.tex").rename(cheatsheet / f"kr1-cheatsheet-{layout}.tex")
+    res = build(demo, "--no-html", "--only", "prep/algebra/kr1.md")
+    assert res.returncode != 0
+    assert f"1 pages, but variant {layout} must be exactly 2" in res.stderr
+
+
 def test_cheatsheet_unknown_variant(demo: Path):
     cheatsheet = demo / "prep" / "algebra" / "cheatsheet"
     (cheatsheet / "kr1-cheatsheet-1side.tex").rename(cheatsheet / "kr1-cheatsheet-a5.tex")

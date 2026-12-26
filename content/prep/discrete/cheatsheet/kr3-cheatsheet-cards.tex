@@ -55,7 +55,7 @@
 \newlength{\rowsep}
 \setlength{\rowsep}{1.5mm}
 
-% 2-card bands: total = 200.0 - 1.35 = 198.65mm
+% 2-card bands: the widths and one \cgap fill \textwidth
 \newcommand{\wTwoA}{114.65mm}   % ~57.7%
 \newcommand{\wTwoB}{84.0mm}     % ~42.3%
 \newcommand{\wTwoRelA}{102.65mm}% ~51.7%
@@ -63,7 +63,7 @@
 \newcommand{\wHalf}{99.32mm}    % 50.0%
 \newcommand{\wSixty}{120.65mm}  % ~60.7%
 \newcommand{\wForty}{78.0mm}    % ~39.3%
-% 3-card bands: total = 200.0 - 2.70 = 197.30mm
+% 3-card bands: the widths and two \cgap fill \textwidth
 \newcommand{\wThreeA}{68.6mm}   % ~34.8%
 \newcommand{\wThreeB}{41.7mm}   % ~21.1%
 \newcommand{\wThreeC}{87.0mm}   % ~44.1%
@@ -158,7 +158,7 @@
   \sub{Включение:} $A\subseteq B\LRa A\cap B=A\LRa A\cup B=B\LRa A\setminus B=\varnothing$; $A=B\LRa A\subseteq B\wedge B\subseteq A$.
   \sub{Разрезание:} $A=(A\cap C)\cup(A\setminus C)$, $A\setminus C=(A\cup C)\setminus C=(A\cup C)\cap\bar C$, $A\cap C=C\setminus(C\setminus A)$.
   \sub{Как решать:} \textbf{«Обязательно ли $A=B$?»} — таблица принадлежности ($2^k$ строк): верно $\Ra$ разрезай по $C$ / тождества; неверно $\Ra U=\{1\}$ из нарушающей строки, проверь.
-  \textbf{Уравнение на $X$:} ищи «часть $\subseteq X$ $=$ часть вне $X$» $\Ra$ обе $=\varnothing \Ra M\subseteq X\subseteq M$; \emph{проверь $X$ подстановкой!}
+  \textbf{Уравнение на $X$:} ищи «часть $\subseteq X$ $=$ часть вне $X$» $\Ra$ обе пусты $\Ra$ включения для $X$; \emph{проверь подстановкой!}
 \end{card}\hspace{\cgap}%
 \begin{card}[Куратовский · основание]{\wTwoB}{p1r1}{1Б}{Пары, булеан и основание}
   \subfirst{Булеан и семейства:} $x\in\Pow(A)\LRa x\subseteq A$; $\varnothing, A\in\Pow(A)$; $\Pow(\varnothing)=\{\varnothing\}\ne\varnothing$. $x\in\bigcup A \LRa \exists\alpha\in A\,(x\in\alpha)$ ($1$ ур.!); $\bigcap\varnothing$ не опред.
@@ -182,7 +182,7 @@
 % --- BAND 2: TICKET 2 — RELATIONS & FUNCTIONS (52% + 48%) ---
 \noindent%
 \begin{card}[композиция · образы]{\wTwoRelA}{p1r2}{2А}{Бинарные отношения, композиция, образы}
-  \subfirst{База:} $R\subseteq A\times B$, $xRy\LRa (x,y)\in R$; $\dom R$, $\rng R$, поле $\dom R\cup\rng R$; $\id_A=\{(x,x)\}$; $R^{-1}=\{(b,a)\mid aRb\}$; $\overline{R}=(A\times B)\setminus R$ ($A,B\ne\varnothing \Ra R^{-1}\ne\overline{R}$).
+  \subfirst{База:} $R\subseteq A\times B$, $xRy\LRa (x,y)\in R$; $\dom R$, $\rng R$; $\id_A=\{(x,x)\mid x\in A\}$; $R^{-1}=\{(b,a)\mid aRb\}$; $\overline{R}=(A\times B)\setminus R$ ($A,B\ne\varnothing \Ra R^{-1}\ne\overline{R}$).
   \sub{Обращение:} $(R^{-1})^{-1}=R$, $(P\cup Q)^{-1}=P^{-1}\cup Q^{-1}$, $(P\cap Q)^{-1}=P^{-1}\cap Q^{-1}$, $(\overline{P})^{-1}=\overline{P^{-1}}$, \textbf{$(Q\circ P)^{-1}=P^{-1}\circ Q^{-1}$} (порядок!).
   \sub{Композиция (справа):} $(a,c)\in Q{\circ}P\LRa\exists b\,(aPb\wedge bQc)$.\hfill
   \begin{tikzpicture}[baseline=-2pt, >={Stealth[length=3pt,width=2.6pt]}, every node/.style={font=\fontsize{5.8}{6.1}\selectfont, inner sep=0.6pt}]
@@ -201,7 +201,7 @@
     $R[X\cup Y]=R[X]\cup R[Y]$ & всегда; $X\subseteq Y\Ra R[X]\subseteq R[Y]$, $R[\varnothing]=\varnothing$ \\
     $R[X\cap Y]\subseteq R[X]\cap R[Y]$ & всегда; \textbf{$=$ при инъект. $R$} ($R^{-1}$: функц.) \\
     $R[X]\setminus R[Y]\subseteq R[X\setminus Y]$ & всегда; \textbf{$=$ при инъект. $R$} \\
-    $X\subseteq R^{-1}[R[X]]$; $R[R^{-1}[Y]]\subseteq Y$ & 1-е: \textbf{тотальн.} $R$; 2-е: \textbf{функц.} $R$ \\ \hline
+    $X\subseteq R^{-1}[R[X]]$; $R[R^{-1}[Y]]\subseteq Y$ & 1-е: $R$ \textbf{тотальн.} на $X$; 2-е: \textbf{функц.} $R$ \\ \hline
   \end{tabularx}
   \trap $R^{-1}[\cdot]$ функции сохраняет $\cup,\cap,\setminus$; образ $R[\cdot]$ без инъект. — лишь $\cup$!
 \end{card}\hspace{\cgap}%
@@ -215,8 +215,8 @@
     Сюръект. ($B$) & $\ge 1$ в $b\in B$ & $\id_B \subseteq R \circ R^{-1}$ & тотально ($B$) \\ \hline
   \end{tabularx}
   \sub{Функция $f\colon A\to B$:} функц.$+$тотальн. для $A$ ($\dom f=A$, $\rng f\subseteq B$, $B$ не задано). $B^A$ — функции ($B^\varnothing=\{\varnothing\}$, $\varnothing^A=\varnothing$ при $A\ne\varnothing$); $(g{\circ}f)(a)=g(f(a))$.
-  \sub{Сохранение:} \textbf{композиция $Q\circ P$} сохраняет все 4 свойства; \textbf{подмножество} ($P\cap Q$, $P\setminus Q$) — функц. и инъект. $P\cup Q$ ломает функц. (верно, если совп. на $\dom P\cap\dom Q$).
-  \sub{Биекция:} инъект.$+$сюръект. $\LRa R^{-1}$ биекция $\LRa R^{-1}{\circ}R{=}\id_A, R{\circ}R^{-1}{=}\id_B$.
+  \sub{Сохранение:} \textbf{композиция} ($P\subseteq A{\times}B$, $Q\subseteq B{\times}C$) — все 4 свойства; \textbf{подмножество} ($P\cap Q$, $P\setminus Q$) — функц. и инъект. $P\cup Q$ ломает функц. (верно, если совп. на $\dom P\cap\dom Q$).
+  \sub{Биекция:} все 4 свойства $\LRa R^{-1}$ биекция $\LRa R^{-1}{\circ}R{=}\id_A, R{\circ}R^{-1}{=}\id_B$.
   \sub{Алгоритм:} \textbf{1)} Выражения с $R^{-1},\circ,\cap$ упрости обращением. \textbf{2)} Биекция $f\colon A\to B$: реши $f(x)=y$, проверь $x\in A$ (на $\Z^2$ — целые!) и $g{\circ}f{=}\id_A$, $f{\circ}g{=}\id_B$.
   \trap Функц. $R\circ R \not\Ra$ функц. $R$ ($R=\{(0,1),(0,2)\}$). Нет $f\colon A\to B$ с $f\in A$ ($f\in\{f\}\in(f,b)\in f$).
 \end{card}
@@ -246,18 +246,20 @@
   \mathline{A\times B\sim B\times A, \quad (A\times B)\times C\sim A\times(B\times C), \quad (A\times B)^C\sim A^C\times B^C, \quad (C^B)^A\sim C^{A\times B}.}
   \sub{Алгоритм:} \textbf{1)} Замени базы/показатели на $\bn{k},\N,\R$. \textbf{2)} Сверни $(C^B)^A\sim C^{A\times B}$, $A^C\times B^C\sim(A\times B)^C$. \textbf{3)} Зажми двумя включениями $\Ra$ КШБ.
   \trap Мощность растит \emph{показатель}: $\R^\Q\sim(\bn{2}^\N)^\N\sim\bn{2}^{\N^2}\sim\R$, а \emph{не} $\Pow(\R)$!
+  \sub{Построить:} цепь в $\Pow(\Q)$: $\{q\in\Q\mid q<t\}$, $t\in\R$; антицепь в $\Pow(\N)$: $\{2i+b_i\mid i\in\N\}$, $b\in\bn{2}^\N$.
 \end{card}\hspace{\cgap}%
 \begin{card}[классификация · конструкции]{\wTwoB}{p1r3}{3–4Б}{Счетно / континуум и бесконечные}
   \subfirst{Бесконечные:} $A$ беск. $\LRa \N\lesssim A$ (есть счетное $C\subseteq A$); $A\lesssim B$, $B$ счетно $\Ra A\lesssim\N$.
-  \textbf{Поглощение:} $A$ беск., $B\lesssim\N \Ra A\cup B\sim A$; если $A\setminus B$ беск., то $A\setminus B\sim A$ ($\R\setminus\Q\sim\R$).
+  \textbf{Поглощение} ($B\lesssim\N$): $A$ беск. $\Ra A\cup B\sim A$; $A\setminus B$ беск. $\Ra A\setminus B\sim A$ ($\R\setminus\Q\sim\R$).
   \textbf{Склейка:} $A\cap C=\varnothing$, $B\cap D=\varnothing$, $A\sim B$, $C\sim D \Ra A\cup C\sim B\cup D$.
   \sub{Алгоритм «Счетно или континуум?»:}
   \begin{enumerate}
-    \item \textbf{Счетно} (задано \emph{конечным} набором): $\N\lesssim X$ $+$ инъекция $X\to\N$ — \textbf{код ОТА} $(a_0,\dots,a_d)\mapsto p_0^{a_0+1}\cdots p_d^{a_d+1} \Ra$ КШБ.
-    \item \textbf{Континуум} (\emph{бесконечный} выбор): \textbf{обе границы!} $\bn{2}^\N\lesssim X$ (2 варианта в $\infty$ точках) \textbf{и} $X\subseteq\N^\N\sim\R$ (или $\R^\N$) $\Ra$ КШБ.
+    \item \textbf{Счетно} (задано \emph{конечным} набором из $\N$): $\N\lesssim X$ $+$ инъекция $X\to\N$ — \textbf{код ОТА} $(a_0,\dots,a_d)\mapsto p_0^{a_0+1}\cdots p_d^{a_d+1} \Ra$ КШБ.
+    \item \textbf{Континуум} (\emph{обе} границы!): $\bn{2}^\N\lesssim X$ (независимые биты на $\N$) \textbf{и} $X\subseteq\N^\N\sim\R$ (или $\R^\N$) $\Ra$ КШБ.
   \end{enumerate}
   \sub{Удалить счетное $B\subseteq A$:} счетное $C\subseteq A$ подели на 2 счетные половины $B, D$, склей $\id_{A\setminus C}\cup(D\to C)$.
-  \trap Конечный выбор в $\infty$ точках — континуум! $A\sim B, C\sim D \not\Ra A\setminus C\sim B\setminus D$ ($\N\setminus\N$ vs $\N\setminus 2\N$).
+  \sub{Разбить $\R$ на части $\sim\R$:} прямые $\{t\}\times\R$ под биекцией $\R^2\to\R$.
+  \trap $A\sim B, C\sim D \not\Ra A\setminus C\sim B\setminus D$ ($\N\setminus\N$ vs $\N\setminus 2\N$).
 \end{card}
 
 \vspace{\rowsep}
@@ -275,17 +277,18 @@
     \textbf{С повторами} & $n^m = |\bn{n}^{\bn{m}}|$ (слова, функции) & $C_{n+m-1}^m$ (сочет. с повт.) \\ \hline
   \end{tabularx}
   \par\vspace{0.15pt}
-  {\fontsize{6.25}{6.7}\selectfont $A_n^m=|\Inj(\bn{m},\bn{n})|$, $C_n^m=|\Pow_m(\bn{n})|$; $m>n\Ra 0$. Перест.: $n!$; $0!=0^0=1$. $|\Pow(A)|=2^{|A|}$, $|B^A|=|B|^{|A|}$.}
+  {$A_n^m=|\Inj(\bn{m},\bn{n})|$, $C_n^m=|\Pow_m(\bn{n})|$. Без повт. при $m>n$: 0; сочет. с повт.: $n\ge1$. $0!=0^0=1$.}
   \sub{Бином / тождества:} $C_n^k=C_n^{n-k}$; $C_{n+1}^{k+1}=C_n^{k+1}{+}C_n^k$; $(a+b)^n=\sum_{k=0}^n C_n^k a^k b^{n-k}$; $\sum C_n^k=2^n$; $\sum(-1)^k C_n^k=0$ ($n\ge 1$); $\sum k C_n^k=n 2^{n-1}$.
   \sub{Анаграммы ($\sum a_i=n$):} $P(n; a_1,\dots,a_k)=\frac{n!}{a_1!\cdots a_k!}$ (нум. части; $r$ равных ненум.: $/r!$).
-  \sub{Шары и перег.:} $x_1{+}\dots{+}x_k = n$ в $\N$ ($x_i{\ge}0$) $\Ra$ \textbf{$C_{n+k-1}^{k-1}$}.\hfill
+  \sub{Шары и перег.:} $x_1{+}\dots{+}x_k = n$ в $\N$ ($k\ge1$) $\Ra$ \textbf{$C_{n+k-1}^{k-1}$}.\hfill
   \begin{tikzpicture}[baseline=-1.9pt, scale=0.70]
     \foreach \x in {0, 0.28, 0.92, 1.20, 1.48, 1.98} {\fill[badgebg] (\x,0) circle (1.85pt);}
     \foreach \x in {0.49, 0.71, 1.73} {\draw[line width=0.68pt] (\x,-0.13) -- (\x,0.13);}
     \node[font=\sffamily\fontsize{5.8}{6.1}\selectfont, right] at (2.10,0) {$(2,0,3,1)$};
   \end{tikzpicture}
   \par\vspace{0.1pt}
-  Границы $x_i\ge c_i$: замена $y_i=x_i-c_i\ge 0$, сумма $n-\sum c_i$. Неубыв. ($m$ из $n$ видов): $C_{n+m-1}^m$.
+  Границы $x_i\ge c_i$: замена $y_i=x_i-c_i\ge 0$, сумма $n-\sum c_i$ ($<0$: 0). Неубыв. ($m$ из $n$): $C_{n+m-1}^m$.
+  \sub{Особые цифры в слове длины $n$:} $k$ четных строго возрастают, прочие нечетные: $\sum_{k=0}^5 C_n^k C_5^k 5^{n-k}$; особые различны в любом порядке: $C_5^k\to A_5^k$.
   \trap Симм. отношений на $n$ эл.: $2^{n(n+1)/2}$; рефл. и симм.: $2^{n(n-1)/2}$.
 \end{card}\hspace{\cgap}%
 \begin{card}[сюръекции · беспорядки]{\wTwoB}{p1r4}{5Б}{Включения-исключения (ВИ)}
@@ -297,7 +300,8 @@
   \sub{Готовые формулы:}
   \begin{itemize}
     \item \textbf{Сюръекции $\bn{m}\to\bn{n}$:} $|\Sur(\bn{m},\bn{n})| = \sum_{s=0}^n (-1)^s C_n^s (n-s)^m$.
-    \item \textbf{Беспорядки:} $D_n = n! \sum_{s=0}^n \frac{(-1)^s}{s!}$; ровно $r$ неподв.: $C_n^r D_{n-r}$.
+    \item \textbf{Беспорядки:} $D_n = n! \sum_{s=0}^n \frac{(-1)^s}{s!}$; $r\le n$ неподв.: $C_n^r D_{n-r}$.
+    \item \textbf{$r$ пар, партнеры не рядом:} склей $k$: $a_k=2^k(2r-k)!$.
   \end{itemize}
   \par\vspace{0.35pt}\noindent\hfill%
   \begin{tabular}{c|ccccccc}
@@ -319,7 +323,7 @@
 \begin{card}[Хассе · Дилуорс · Мирский]{\wThreeA}{p1r5}{6А}{Порядки и ч.у.м.}
   \subfirst{Свойства $R{\subseteq}A^2$:} рефл. $\id_A{\subseteq}R$; иррефл. $\id_A{\cap}R{=}\varnothing$; симм. $R{=}R^{-1}$; антисимм. $R{\cap}R^{-1}{\subseteq}\id_A$; транз. $R{\circ}R{\subseteq}R$.
   \sub{Порядки:} \textbf{строгий} ($<$): иррефл.$+$транз.; \textbf{нестрогий} ($\le$): рефл.$+$антисимм.$+$транз. Биекция $P\leftrightarrow P\cup\id_A$. Линейный: $\forall x,y\,(x\le y\vee y\le x)$.
-  \sub{Элементы / грани:} $\max B$ ($\neg\exists y\in B\,x<y$) $\ne$ \textbf{наиб.} ($\forall y\in B\,y\le x$, единств.). $B^\triangle, B^\triangledown$; $\sup B=\min B^\triangle$, $\inf B=\max B^\triangledown$; решетка: $\exists\sup,\inf$ пар.
+  \sub{Элементы / грани:} $\max B$ ($\neg\exists y\in B\,x<y$) $\ne$ \textbf{наиб.} ($\forall y\in B\,y\le x$, единств.). $\sup B$ — наим. в $B^\triangle$, $\inf B$ — наиб. в $B^\triangledown$; решетка: $\exists\sup,\inf$ пар.
   \par\vspace{0.3pt}
   \noindent\begin{minipage}[c]{0.60\linewidth}\RaggedRight
     \subfirst{Цепь / антицепь:} попарно сравн. / несравн.; \textbf{длина = число эл.!}\\
@@ -339,7 +343,7 @@
       \draw[line width=0.5pt] (n1)--(n3)--(n6)--(n12) (n2)--(n6);
       \draw[line width=1.05pt] (n1)--(n2)--(n4)--(n12);
       \draw[dashed,rounded corners=1.6pt] (-1.78,1.3) rectangle (0.62,1.96);
-      \node[font=\sffamily\fontsize{5.2}{5.5}\selectfont,color=mutedtext] at (-0.3,-0.52) {делит. 12: ц.\,4, ац.\,2};
+      \node[font=\sffamily\fontsize{6.2}{6.5}\selectfont,color=mutedtext] at (-0.3,-0.52) {делит. 12: ц.\,4, ац.\,2};
     \end{tikzpicture}
   \end{minipage}
   \sub{Изоморфизм:} биекция $x<y\LRa \alpha(x)<\alpha(y)$; сохр. линейность, цепи, $\max/\min$, $\sup/\inf$.
@@ -365,8 +369,8 @@
   \subfirst{Граф} $(V,E)$: $n=|V|\ge 1$, $m=|E|/2\le C_n^2$, без петель. \textbf{Рукопожатия:} $\sum d(v)=2m\Ra$ нечетных вершин четно (в \emph{каждой} комп.!).
   \sub{Дополнение $\overline{G}$:} $m(\overline{G})=C_n^2-m$, $d_{\overline{G}}(v)=n-1-d_G(v)$. Самодоп.: $C_n^2$ четно ($n\equiv 0,1\pmod 4$). Несвязный $G\Ra\overline{G}$ связен!
   \sub{Связность и деревья} ($k$ комп.): $m\ge n-k$ ($k\ge n-m$); связный $\Ra m\ge n-1$. Ребро на цикле: $k$ то же; \textbf{мост}: $k+1$.
-  \textbf{Дерево} $\LRa$ связн.$+$ацикл. $\LRa$ миним. связн. $\LRa$ связн., $m=n-1$ $\LRa$ единств. простой путь. При $n\ge 2$: $\ge 2$ листьев; лес: $m=n-k$; есть остов. дерево.
-  \sub{Изоморфизм:} биекция, сохр. смежн. $\LRa\overline{G}\cong\overline{H}$. \textbf{Инварианты:} $n, m$, степ. послед., комп., $K_3$/циклы, двудольность.
+  \textbf{Дерево} $\LRa$ связн.$+$ацикл. $\LRa$ миним. связн. $\LRa$ связн., $m=n-1$ $\LRa$ единств. простой путь. При $n\ge 2$: $\ge 2$ листьев; лес: $m=n-k$; связн. $\Ra$ есть остов.
+  \sub{Изоморфизм:} биекция, сохр. смежн. $\LRa\overline{G}\cong\overline{H}$. \textbf{Инварианты:} $n, m$, степ. послед., комп., $K_3$/циклы, двудольн. Меченых $C_n$: $(n{-}1)!/2$.
   \sub{Двудольный ($n\ge 2$):} $\LRa$ нет нечетных (простых) циклов $\LRa$ 2-раскраска ($2^k$ способов). $\sum_{V_1} d=\sum_{V_2} d=m$.
   \par\vspace{0.25pt}
   \noindent\begin{minipage}[c]{0.72\linewidth}\RaggedRight
@@ -381,10 +385,10 @@
       \node (c) at (2.04,1.15) {}; \node (d) at (3.06,1.15) {};
       \draw[line width=0.75pt] (a)--(b)--(c)--(d);
       \draw[dashed,line width=0.5pt] (a) to[bend left=24] (c) (b) to[bend right=22] (d) (a) to[bend right=26] (d);
-      \node[rectangle,draw=none,fill=none,inner sep=0.4pt,font=\sffamily\fontsize{5.1}{5.4}\selectfont,color=mutedtext] at (1.53,0.12) {$P_4\cong\overline{P_4}$};
+      \node[rectangle,draw=none,fill=none,inner sep=0.4pt,font=\sffamily\fontsize{6.2}{6.5}\selectfont,color=mutedtext] at (1.53,0.12) {$P_4\cong\overline{P_4}$};
       \node (t1) at (0.58,-1.05) {}; \node (t2) at (2.48,-1.05) {}; \node (t3) at (1.53,-0.42) {};
       \draw[line width=0.6pt] (t1)--(t2)--(t3)--(t1);
-      \node[rectangle,draw=none,fill=none,inner sep=0.4pt,font=\sffamily\fontsize{5.1}{5.4}\selectfont,color=mutedtext] at (1.53,-1.48) {$K_3$: $\mu{=}1<c{=}2$};
+      \node[rectangle,draw=none,fill=none,inner sep=0.4pt,font=\sffamily\fontsize{6.2}{6.5}\selectfont,color=mutedtext] at (1.53,-1.48) {$K_3$: $\mu{=}1<c{=}2$};
     \end{tikzpicture}
   \end{minipage}
   \trap Длина пути — число \emph{ребер} (цепи в ч.у.м. — \emph{элементов}). Вершина ст. $n-1$ смежна со всеми!
@@ -408,7 +412,7 @@
 \begin{card}[ответ на «Обязательно ли?» / «Существует ли?»]{\wSixty}{p2r1}{К}{Арсенал контрпримеров и ловушек}
   \noindent\begin{tabularx}{\linewidth}{@{}p{44mm} c >{\raggedright\arraybackslash}X@{}}
     \hline
-    \rowcolor{tablehead}\sffamily\bfseries Утверждение / вопрос & \sffamily\bfseries Да/Нет & \sffamily\bfseries Минимальный контрпример или причина \\ \hline
+    \rowcolor{tablehead}\sffamily\bfseries Утверждение / вопрос & \sffamily\bfseries Да/Нет & \sffamily\bfseries Контрпример или причина \\ \hline
     $A \cup C = B \cup C \Ra A = B$ & Нет & $A=\varnothing,\ B=C=\{1\}$ (нужно еще $A\cap C=B\cap C$) \\
     $\Pow(A \setminus B) = \Pow(A) \setminus \Pow(B)$ & Нет & $\varnothing \in \Pow(A\setminus B)$, но $\varnothing \notin \Pow(A)\setminus\Pow(B)$ (всегда!) \\
     $\Pow(A) \subseteq A \times A$ или $\Pow(A) \subseteq A$ & Нет & $\varnothing$ не пара $(x,y)$; $A \in \Pow(A) \Ra A\in A$ (основание) \\
@@ -462,7 +466,7 @@
     \item $\N^2 \sim \N$: $(a,b) \mapsto 2^a(2b+1)-1$ (ОТА!) или диагональ $\frac{(a+b)(a+b+1)}{2} + a$.
     \item $\Q \sim \N$: несократимая $p/q$ ($q>0$) $\mapsto (p,q) \in \Z\times\N_+ \sim \N^2 \sim \N$; снизу $\N \subseteq \Q$, далее КШБ.
     \item $\R^2 \sim \R$: $\R^2 \sim (\bn{2}^\N)^2 \sim \bn{2}^{\N \times \bn{2}} \sim \bn{2}^\N \sim \R$ (чередование битов).
-    \item $\N^\N \sim \R$: $\bn{2}^\N \subseteq \N^\N \subseteq (\bn{2}^\N)^\N \sim \bn{2}^{\N^2} \sim \bn{2}^\N$, далее КШБ.
+    \item $\N^\N \sim \R$: $\bn{2}^\N \subseteq \N^\N \lesssim (\bn{2}^\N)^\N \sim \bn{2}^{\N^2} \sim \bn{2}^\N$, далее КШБ.
   \end{itemize}
   \sub{Теорема Кантора ($A \nsim \Pow(A)$):} пусть $\varphi\colon A \to \Pow(A)$ — сюръекция. Положи $X = \{a \in A \mid a \notin \varphi(a)\}$. Если $X = \varphi(a_0)$, то $a_0 \in X \LRa a_0 \notin \varphi(a_0) = X$ — противоречие.
   \sub{Кодирование конечных наборов (счетность):} $F(a_0,\dots,a_d) = p_0^{a_0+1}\cdots p_d^{a_d+1}$ ($+1$, чтобы $a_i=0$ не теряло $p_i$!). По ОТА $d$ — номер наибольшего простого в коде, $a_i = \deg(p_i, N)-1$. Для $\Z$-коэфф. примени биекцию $h\colon \Z\to\N$; для $0$-многочлена — код $1$.
@@ -471,18 +475,18 @@
     \item \emph{Цепь мощности $\R$ в $(\Pow(\Q), \subsetneq)$:} $X_\alpha = \{q\in\Q \mid q < \alpha\}$ ($\alpha\in\R$). Сравнимы по $\alpha\le\beta$; при $\alpha<\beta$ между ними есть $q\in\Q \Ra X_\alpha \ne X_\beta$. (Через $\Q\sim\N$ — в $\Pow(\N)$.)
     \item \emph{Антицепь мощности $\R$ в $(\Pow(\N), \subsetneq)$:} для $b\in\bn{2}^\N$ положи $A_b = \{2n+b_n \mid n\in\N\}$. При $b_n \ne c_n$ из пары $\{2n,2n+1\}$ берутся разные числа $\Ra$ несравнимы.
     \item \emph{Разбиение $\R$ на $\R$ копий $\R$:} перенеси прямые $\{x\}\times\R$ биекцией $\varphi\colon \R^2\to\R$: $S_x = \varphi[\{x\}\times\R]$.
-    \item \emph{Поглощение ($A$ беск., $B\lesssim\N$):} возьми счетное $C\subseteq A$, $C\cup B \sim \N \sim C$, склей с $\id_{A\setminus C}$.
+    \item \emph{Поглощение ($A$ беск., $B\lesssim\N$):} возьми счетное $C\subseteq A$, $C\cup(B\setminus A) \sim \N \sim C$, склей с $\id_{A\setminus C}$.
   \end{itemize}
 \end{card}\hspace{\cgap}%
 \begin{card}[Дилуорс · Мирский · Холл · Кёниг]{\wHalf}{p2r2}{Д2}{Схемы доказательств: порядки и графы}
   \subfirst{Мирский ($\min\text{ац.} = \max\text{цепь}$):} индукция по max длине цепи $k$. Сними антицепь $M = \min A$: каждая цепь длины $k$ начинается в $M$, значит в $A\setminus M$ цепи длины $\le k-1$.
   \sub{Дилуорс ($\min\text{цепей} = \max\text{ац.} = d$):} ПСИ по $|A|$. Удали $m \le M$ (мин. и макс. эл.). Если в $A\setminus\{m,M\}$ макс. антицепь $< d$, готово. Если есть антицепь $D$ размера $d$: разрежь $A$ на $A^- = \{x \mid \exists u\in D\, x\le u\}$ и $A^+ = \{x \mid \exists u\in D\, u\le x\}$ ($A^- \cap A^+ = D$, оба $< |A|$); разбей по ПСИ на $d$ цепей и склей в точках $D$!
-  \sub{Эрдёш–Секереш:} на $(1,a_1),\dots,(N,a_N)$ введи $(i,a_i) \prec (j,a_j) \LRa i<j \wedge a_i<a_j$. Цепи — возрастающие подпосл., антицепи — убывающие. По Дилуорсу: $N > nm \Ra$ антицепь $n+1$ или цепь $m+1$.
+  \sub{Эрдёш–Секереш:} для различных $a_1,\dots,a_N$ введи $(i,a_i) \prec (j,a_j) \LRa i<j \wedge a_i<a_j$. Цепи — возрастающие подпосл., антицепи — убывающие. По Дилуорсу: $N > nm \Ra$ антицепь $n+1$ или цепь $m+1$.
   \sub{Связный граф ($m \ge n - 1$):} индукция по $m$. Удали $xy$: если на цикле, $G-xy$ связен ($m-1 \ge n-1$); если мост, 2 компоненты $n_1, n_2$: $(m_1+m_2+1) \ge (n_1-1)+(n_2-1)+1 = n-1$.
-  \sub{Критерий двудольности:} ($\Ra$) цвета чередуются $\Ra$ цикл четный. ($\Leftarrow$) в каждой компоненте фиксируй $v_0$, доли — четность расстояния $d(v_0, x)$. Ребро $xy$ внутри доли: кратчайшие пути из $v_0$ до $x, y$ сходятся в последней общей вершине $w$ $\Ra$ простой нечетный цикл!
+  \sub{Критерий двудольности:} ($\Ra$) цвета чередуются $\Ra$ цикл четный. ($\Leftarrow$) в каждой компоненте фиксируй $v_0$, цвет — четность $d(v_0, x)$ (в $O_n$ перекрась одну вершину). Ребро $xy$ внутри доли: кратчайшие пути из $v_0$ до $x, y$ сходятся в последней общей вершине $w$ $\Ra$ простой нечетный цикл!
   \sub{Холл (ПСИ по $|W|$):}
   \emph{Случай 1:} $\forall \varnothing \ne S \subsetneq W\ |E[S]| > |S|$ — бери любое ребро $xy$, удали $x, y$: запас $\ge 1$ сохраняет Холла!
-  \emph{Случай 2:} $\exists S_0\ |E[S_0]|=|S_0|$ — сочетай $S_0$ с $E[S_0]$, а $W\setminus S_0$ с $U\setminus E[S_0]$ (иначе для $S'$ с нарушением $S_0\cup S'$ нарушит Холла).
+  \emph{Случай 2:} $\exists\,\varnothing\ne S_0\subsetneq W$, $|E[S_0]|=|S_0|$ — сочетай $S_0$ с $E[S_0]$, а $W\setminus S_0$ с $U\setminus E[S_0]$ (иначе для $S'$ с нарушением $S_0\cup S'$ нарушит Холла).
   \sub{Кёниг ($\mu = c$ в двуд.):} мин. покрытие $C$; $C\cap W$ сочетается с $U\setminus C$ (иначе $S\subseteq C\cap W$ заменяется на меньшее $E[S]\cap(U\setminus C)$), и $C\cap U$ с $W\setminus C$ $\Ra$ паросочетание размера $|C|$.
   \sub{Король турнира:} возьми $x$ с $\max d^+(x)$. Если до $y$ нет пути длины $\le 2$, то $y$ бьет $x$ и все $N^+(x)$ $\Ra d^+(y) \ge d^+(x)+1$, противоречие.
 \end{card}
@@ -519,7 +523,7 @@
   $6! - 3\cdot 2\cdot 5! + 3\cdot 4\cdot 4! - 1\cdot 8\cdot 3! = 720 - 720 + 288 - 48 = 240$.
   \sub{6. ВИ (делимость):} чисел $1\dots 120$, не делящихся на $2, 3, 5$:
   $120 - (60{+}40{+}24) + (20{+}12{+}8) - 4 = 32$ ($= \varphi(120)$!).
-  \sub{7. Дирихле:} среди $6$ чисел из $1..10$ есть пара с суммой $11$: ящики — $5$ пар $\{1,10\},\dots,\{5,6\}$.
+  \sub{7. Дирихле:} среди $6$ разных чисел из $1..10$ есть пара с суммой $11$: ящики — $5$ пар $\{1,10\},\dots,\{5,6\}$.
 \end{card}\hspace{\cgap}%
 \begin{card}[№ 6]{\wThirdC}{p2r3}{П3}{Порядки и графы}
   \subfirst{1. Строгих порядков на $\{1,2,3\}$:} 5 форм Хассе:
