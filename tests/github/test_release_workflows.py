@@ -1,4 +1,5 @@
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -111,9 +112,17 @@ def test_web_jobs_report_their_own_results():
         assert job.get("continue-on-error", "false") == "false"
 
 
-def test_browser_e2e_runs_in_shards():
-    steps = workflow("web.yml")["jobs"]["e2e"]["steps"]
-    assert "--shard=" in " ".join(step.get("run", "") for step in steps)
+def test_browser_e2e_runs_every_project_in_shards():
+    jobs = workflow("web.yml")["jobs"]
+    commands = {name: " ".join(step.get("run", "") for step in job["steps"]) for name, job in jobs.items()}
+    matrix = jobs["e2e"]["strategy"]["matrix"]
+    browsers = (WORKFLOWS.parents[1] / "web/tests/e2e/support/browsers.ts").read_text()
+    assert set(matrix["browser"]) == set(re.findall(r'\bname: "(\w+)"', browsers))
+    assert (
+        f"--project=${{{{ matrix.browser }}}} --shard=${{{{ matrix.shard }}}}/{len(matrix['shard'])}"
+        in commands["e2e"]
+    )
+    assert "--project=node" in commands["checks"]
 
 
 def git(repo: Path, *args: str) -> str:

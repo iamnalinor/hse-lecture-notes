@@ -108,9 +108,11 @@ jobs:
       - run: bun run test
       - run: bun test tests/scripts/integrity/ tests/scripts/bun/
       - run: bun run build
+      - name: Check the built files
+        run: bun run test:e2e -- --project=node
 
   e2e:
-    name: Browser E2E (shard ${{ matrix.shard }}/5)
+    name: Browser E2E (${{ matrix.browser }}, shard ${{ matrix.shard }}/3)
     needs: changes
     if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
@@ -118,7 +120,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        browser: [chromium, webkit, firefox]
+        shard: [1, 2, 3]
     defaults:
       run:
         working-directory: web
@@ -126,6 +129,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-web
       - uses: ./.github/actions/setup-playwright
+        with:
+          browsers: ${{ matrix.browser }}
       # No VITE_CONTESTS_EJUDGE_ORIGIN here: the contests suite builds with the stand origin and the
       # bundle checks below hold the line that a build never carries a local eJudge address.
       - run: bun run build
@@ -133,8 +138,8 @@ jobs:
           VITE_CHAT_API_URL: https://chat.example.test
           VITE_TURNSTILE_SITE_KEY: 1x00000000000000000000AA
           VITE_TELEGRAM_CLIENT_ID: "1"
-      - run: bun run test:e2e -- --shard=${{ matrix.shard }}/5
-      - name: Keep the editor draft across two deployments in every browser
+      - run: bun run test:e2e -- --project=${{ matrix.browser }} --shard=${{ matrix.shard }}/3
+      - name: Keep the editor draft across two deployments
         if: matrix.shard == 1
         env:
           # Changing a compiled setting gives the second build a different entry and worker.
@@ -149,11 +154,11 @@ jobs:
           bun scripts/integrity/serve-builds.ts "$RUNNER_TEMP/first-build" dist &
           server=$!
           trap 'kill "$server"' EXIT
-          bun run test:e2e -- contests-navigation.spec.ts -g 'two static deployments'
+          bun run test:e2e -- --project=${{ matrix.browser }} contests-navigation.spec.ts -g 'two static deployments'
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: browser-e2e-report-${{ matrix.shard }}
+          name: browser-e2e-report-${{ matrix.browser }}-${{ matrix.shard }}
           path: |
             web/playwright-report/
             web/test-results/
