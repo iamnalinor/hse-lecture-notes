@@ -118,7 +118,8 @@ test("folding and unfolding a proof never narrows the paragraphs after it", asyn
   );
   expect(narrowed).toEqual([]);
   const rewrapped = samples.filter((sample) =>
-    sample.heights.some((height, index) => height !== first.heights[index]),
+    // Firefox rounds a height by the position of its box; a re-wrap changes it by a whole line.
+    sample.heights.some((height, index) => Math.abs(height - (first.heights[index] ?? 0)) >= 0.5),
   );
   expect(rewrapped).toEqual([]);
 });

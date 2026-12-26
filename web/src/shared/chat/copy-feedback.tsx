@@ -29,7 +29,8 @@ export const useCopyFeedback = (text: string, resource: string) => {
     }
     if (failure !== null) {
       alertCopyFailure(resource, failure);
-      if (source?.textContent === text) {
+      // Code blocks show `\r\n` as `\n`.
+      if (source?.textContent === text.replaceAll("\r\n", "\n")) {
         selectCopyText(source);
       }
       return;

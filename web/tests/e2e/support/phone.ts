@@ -1,4 +1,4 @@
-import type { PlaywrightWorkerArgs, ViewportSize } from "@playwright/test";
+import type { PlaywrightWorkerOptions, ViewportSize } from "@playwright/test";
 
 /** Playwright's Firefox has touch but no mobile emulation: a context with `isMobile` does not open. */
 export const hasMobileEmulation = (browserName: string): boolean => browserName !== "firefox";
@@ -7,7 +7,7 @@ export const hasMobileEmulation = (browserName: string): boolean => browserName 
 export const phone = (viewport: ViewportSize) => ({
   hasTouch: true,
   isMobile: async (
-    { browserName }: Pick<PlaywrightWorkerArgs, "browserName">,
+    { browserName }: Pick<PlaywrightWorkerOptions, "browserName">,
     provide: (isMobile: boolean) => Promise<void>,
   ) => {
     await provide(hasMobileEmulation(browserName));

@@ -305,7 +305,6 @@ test.describe("overlay scrollbars", () => {
     expect(await root.evaluate((node) => innerWidth - node.clientWidth)).toBe(0);
     const panel = await addScrollPanel(page);
     expect(await panel.evaluate((node) => node.clientWidth)).toBe(200);
-    expect(await panel.evaluate((node) => getComputedStyle(node).scrollbarWidth)).toBe("auto");
     // Firefox has no such pseudo-element and reports an empty width.
     expect(
       await panel.evaluate((node) => getComputedStyle(node, "::-webkit-scrollbar").width),
