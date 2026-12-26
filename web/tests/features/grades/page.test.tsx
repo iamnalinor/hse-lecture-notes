@@ -158,6 +158,14 @@ const rowsOf = (course: string) =>
     .getAllByRole("row")
     .map((row) => row.textContent);
 
+/** The marks of the last visit are replaced with new ones. */
+const updated = async () => {
+  await waitFor(() => {
+    expect(screen.getByText(/^Обновлено/u)).toBeVisible();
+    expect(screen.queryByText("Обновляем оценки")).toBeNull();
+  });
+};
+
 const exam = () => screen.getByRole("checkbox", { name: "Иду на экзамен" });
 const work = () => screen.getByRole("textbox", { name: "КР-1" });
 
@@ -354,6 +362,7 @@ describe("grades page", () => {
       const calculator = { ...algebra?.calculator, isExamTaken };
       respond(200, { ...ANSWER, courses: [{ ...algebra, calculator }] });
       const view = renderGrades({ page });
+      await updated();
       fireEvent.click(await screen.findByRole("link", { name: "В калькулятор: Алгебра" }));
       return view;
     };
@@ -429,6 +438,30 @@ describe("grades page", () => {
     await waitFor(() => {
       expect(screen.queryByRole("alert")).toBeNull();
     });
+  });
+
+  it("shows the marks of the last visit at once, with the oldest update, while new ones load", async () => {
+    saveStudent({ group: "БПИ261", name: "Примеров Афанасий" });
+    const [algebra, aiya] = ANSWER.courses;
+    const older = { ...aiya, updatedAt: Date.parse("2026-12-26T09:05:00Z") };
+    respond(200, { ...ANSWER, courses: [algebra, older] });
+    const first = renderGrades();
+    await updated();
+    first.unmount();
+
+    const answer = Promise.withResolvers<Response>();
+    answers.mockReturnValueOnce(answer.promise);
+    renderGrades();
+    expect(screen.getByRole("region", { name: "Алгебра" })).toBeVisible();
+    expect(screen.getByText(/^Обновлено 26 декабря.*12:05$/u)).toBeVisible();
+    expect(screen.getByText("Обновляем оценки")).toBeInTheDocument();
+    answer.resolve(Response.json(ANSWER));
+    expect(await screen.findByText(/^Обновлено 26 декабря.*13:00$/u)).toBeVisible();
+    await updated();
+    act(() => {
+      saveStudent({ group: "БПИ262", name: "Примеров Афанасий" });
+    });
+    expect(localStorage.getItem("hse_grades_marks")).toBeNull();
   });
 
   it("says that there is no network", async () => {

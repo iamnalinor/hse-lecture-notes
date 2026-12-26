@@ -12,6 +12,8 @@ type ElementRule = {
   readonly byParts?: true;
   /** An exam one may skip: shown, and checked in the calculator, only with a mark. */
   readonly optional?: true;
+  /** The works of an element without marks: the others bring theirs with the marks. */
+  readonly parts?: readonly string[];
   /** No source has these marks: the site says so instead of a dash, which means "not marked yet". */
   readonly unknown?: true;
 };
@@ -71,11 +73,11 @@ export const COURSES: readonly CourseRule[] = [
   },
   {
     elements: [
-      { byParts: true, name: "КР", unknown: true },
+      { byParts: true, name: "КР", parts: ["КР-1", "КР-2", "КР-3"], unknown: true },
       { name: "ДЗ" },
       {
         name: "Защита ДЗ",
-        note: "Это предположение: за каждый защищенный контест берем долю задач со статусом OK. Преподаватель может поставить меньше.",
+        note: "Это предположение: считаем задачи со статусом OK. Преподаватель может поставить меньше.",
       },
       { name: "Активность на семинарах", unknown: true },
       { name: EXAM, unknown: true },
@@ -110,10 +112,16 @@ type ShownCourse = {
 };
 
 function showElement(
-  { name, note, unknown }: ElementRule,
+  { name, note, parts, unknown }: ElementRule,
   mark: ElementMark | undefined,
 ): ShownElement {
-  return { ...mark, name, ...(note !== undefined && { note }), ...(unknown && { unknown }) };
+  return {
+    ...(parts !== undefined && { parts: parts.map((part) => ({ name: part })) }),
+    ...mark,
+    name,
+    ...(note !== undefined && { note }),
+    ...(unknown && { unknown }),
+  };
 }
 
 function calculatorMarks(

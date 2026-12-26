@@ -61,6 +61,10 @@ export type GradedCourse = Grades["courses"][number];
 export type GradedElement = GradedCourse["elements"][number];
 export type GradedPart = GradedElement["parts"][number];
 
+/** Each sheet is read at a time of its own: the marks are as fresh as the one read longest ago. */
+export const updatedAt = ({ courses }: Grades): number | undefined =>
+  courses.length === 0 ? undefined : Math.min(...courses.map((course) => course.updatedAt));
+
 export const StudentSchema = z.object({ group: z.string(), name: z.string() });
 export type Student = z.infer<typeof StudentSchema>;
 

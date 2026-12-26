@@ -23,6 +23,7 @@ import type { CourseTotal } from "./totals.ts";
 
 const HEAD = "py-2 text-footnote font-normal text-muted";
 const NUMBER = "pl-3 text-right whitespace-nowrap tabular-nums sm:pl-5";
+const UNKNOWN = <span className="text-footnote font-normal text-muted">нет данных</span>;
 const DASH = <span className="text-faint">–</span>;
 
 type MarkProps = { readonly mark: Pick<GradedElement, "cases" | "high" | "low"> };
@@ -77,7 +78,7 @@ const averageOf = (element: GradedElement, share: ElementShare | undefined): Gra
 
 const Mark = ({ element }: { readonly element: GradedElement }) =>
   element.unknown ? (
-    <span className="text-footnote font-normal text-muted">нет данных</span>
+    UNKNOWN
   ) : (
     <>
       {element.guessed && element.low !== undefined && "≈\u{A0}"}
@@ -85,45 +86,52 @@ const Mark = ({ element }: { readonly element: GradedElement }) =>
     </>
   );
 
-/** A cell of a row that folds: a table row has no height of its own to animate, what is in its cells has. */
-const Fold = ({ children, isOpen }: { readonly children: ReactNode; readonly isOpen: boolean }) => (
+type FoldProps = { readonly children: ReactNode; readonly isOpen: boolean };
+
+/** What folds in a cell: a table row has no height of its own to animate, what is in its cells has. */
+const Fold = ({ children, isOpen }: FoldProps) => (
   <div
     className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none ${isOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr] opacity-0"}`}
     inert={!isOpen}
   >
-    <div className="min-h-0 overflow-y-clip">
-      <div className="pb-2.5">{children}</div>
-    </div>
+    <div className="min-h-0 overflow-y-clip">{children}</div>
   </div>
+);
+
+const PartFold = ({ children, isOpen }: FoldProps) => (
+  <Fold isOpen={isOpen}>
+    <div className="pb-2.5">{children}</div>
+  </Fold>
 );
 
 type PartProps = {
   readonly isOpen: boolean;
+  readonly isUnknown: boolean;
   readonly part: GradedPart;
   /** `undefined`: the course has no weights to show. */
   readonly share: Share | undefined;
 };
 
 /** A work inside an element: a homework, a quiz. */
-const PartRow = ({ isOpen, part, share }: PartProps) => (
+const PartRow = ({ isOpen, isUnknown, part, share }: PartProps) => (
   <tr aria-hidden={!isOpen} className="align-baseline text-subhead text-muted tabular-nums">
     <th className="pl-5 text-left font-normal" scope="row">
-      <Fold isOpen={isOpen}>{part.name}</Fold>
+      <PartFold isOpen={isOpen}>{part.name}</PartFold>
     </th>
     <td className={NUMBER}>
-      <Fold isOpen={isOpen}>
-        <PartMark part={part} />
-      </Fold>
+      <PartFold isOpen={isOpen}>{isUnknown ? UNKNOWN : <PartMark part={part} />}</PartFold>
     </td>
     {share !== undefined && (
       <>
         <td className={NUMBER}>
-          <Fold isOpen={isOpen}>{share.weight !== undefined && formatWeight(share.weight)}</Fold>
+          <PartFold isOpen={isOpen}>
+            {share.weight !== undefined && formatWeight(share.weight)}
+          </PartFold>
         </td>
         <td className={NUMBER}>
-          <Fold isOpen={isOpen}>
+          <PartFold isOpen={isOpen}>
             {share.points === undefined ? DASH : pointsText(share.points)}
-          </Fold>
+          </PartFold>
         </td>
       </>
     )}
@@ -180,8 +188,10 @@ const ElementRows = ({ element, share }: ElementProps) => {
           ) : (
             <span className={`block ${NAME}`}>{element.name}</span>
           )}
-          {element.note !== undefined && (isOpen || !isFolding) && (
-            <span className="mt-0.5 block text-subhead text-pretty text-muted">{element.note}</span>
+          {element.note !== undefined && (
+            <Fold isOpen={isOpen || !isFolding}>
+              <p className="pt-0.5 text-subhead text-pretty text-muted">{element.note}</p>
+            </Fold>
           )}
         </th>
         <td className={`${NUMBER} py-3 text-body font-semibold text-ink`}>
@@ -201,6 +211,7 @@ const ElementRows = ({ element, share }: ElementProps) => {
       {element.parts.map((part) => (
         <PartRow
           isOpen={isOpen}
+          isUnknown={element.unknown}
           key={part.name}
           part={part}
           share={whole === undefined ? undefined : partShare(element, part, whole)}
@@ -209,14 +220,6 @@ const ElementRows = ({ element, share }: ElementProps) => {
     </tbody>
   );
 };
-
-const UPDATED = new Intl.DateTimeFormat("ru-RU", {
-  day: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-  month: "long",
-  timeZone: "Europe/Moscow",
-});
 
 const CalculatorLink = ({
   course: { calculator, id, title },
@@ -270,7 +273,8 @@ export const CourseGrades = ({ course, total }: Props) => {
       >
         <thead>
           <tr className="border-b border-ink/80">
-            <th className={`${HEAD} text-left max-sm:w-full`} scope="col">
+            {/* Takes all the width left, so that a note unfolding in it does not move the numbers. */}
+            <th className={`${HEAD} w-full text-left`} scope="col">
               Работа
             </th>
             <th className={`${HEAD} pl-3 text-right sm:pl-5`} scope="col">
@@ -310,7 +314,6 @@ export const CourseGrades = ({ course, total }: Props) => {
         )}
       </table>
       {grade === undefined && <NoWeights total={total} />}
-      <p className="mt-6 text-footnote text-muted">Обновлено {UPDATED.format(course.updatedAt)}</p>
     </section>
   );
 };

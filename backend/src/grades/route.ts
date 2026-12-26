@@ -185,7 +185,12 @@ async function readStudent(
 
 const marksOf = (row: Row): CourseMarks => JSON.parse(row.marks_json) as CourseMarks;
 
-type CourseWorks = { readonly kind: WorkKind; readonly works: StoredPart[] };
+type CourseWorks = {
+  readonly kind: WorkKind;
+  /** Of the sheet read longest ago. */
+  readonly updatedAt: number;
+  readonly works: StoredPart[];
+};
 
 function worksByCourse(rows: readonly Row[]): ReadonlyMap<string, CourseWorks> {
   const found = new Map<string, CourseWorks>();
@@ -194,16 +199,17 @@ function worksByCourse(rows: readonly Row[]): ReadonlyMap<string, CourseWorks> {
       continue;
     }
     const { course, element } = WORK_SHEETS[row.kind];
-    const works = found.get(course)?.works ?? [];
+    // The rows come in the order of reading: the first one is the oldest.
+    const { updatedAt = row.succeeded_at, works = [] } = found.get(course) ?? {};
     works.push(...(marksOf(row)[element]?.parts ?? []));
-    found.set(course, { kind: row.kind, works });
+    found.set(course, { kind: row.kind, updatedAt, works });
   }
   return found;
 }
 
 /** Works from sheets of their own, for the element of the course they belong to. */
 function addWorks(courses: Map<string, StoredCourse>, rows: readonly Row[]): void {
-  for (const [id, { kind, works }] of worksByCourse(rows)) {
+  for (const [id, { kind, updatedAt, works }] of worksByCourse(rows)) {
     const course = courses.get(id);
     const { element } = WORK_SHEETS[kind];
     if (course === undefined) {
@@ -211,7 +217,10 @@ function addWorks(courses: Map<string, StoredCourse>, rows: readonly Row[]): voi
     }
     const mark = withWorks(id, course.marks[element], works);
     if (mark !== undefined) {
-      courses.set(id, { ...course, marks: { ...course.marks, [element]: mark } });
+      courses.set(id, {
+        marks: { ...course.marks, [element]: mark },
+        updatedAt: Math.min(course.updatedAt, updatedAt),
+      });
     }
   }
 }

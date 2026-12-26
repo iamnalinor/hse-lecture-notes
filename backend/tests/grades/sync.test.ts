@@ -177,7 +177,11 @@ test("lookup needs a captcha, the group and an unambiguous name", async () => {
       { calculator: { marks: { "ДЗ-1": 9 } }, id: "intro-se" },
       {
         elements: [
-          { name: "КР", unknown: true },
+          {
+            name: "КР",
+            parts: [{ name: "КР-1" }, { name: "КР-2" }, { name: "КР-3" }],
+            unknown: true,
+          },
           { high: 10 / 42, low: 10 / 42, name: "ДЗ" },
           { name: "Защита ДЗ" },
           { name: "Активность на семинарах", unknown: true },

@@ -3,13 +3,21 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { isChatConfigured } from "#web/api/chat/http.ts";
 import { GradesError, gradesQuery } from "#web/api/grades.ts";
-import { type Grades, GRADES_TITLE, type Student, studentLabel } from "#web/domain/grades.ts";
+import {
+  type Grades,
+  GRADES_TITLE,
+  type Student,
+  studentLabel,
+  updatedAt,
+} from "#web/domain/grades.ts";
 import { captchaHooks } from "#web/shared/captcha/captcha-hooks.ts";
 import { TelegramIcon } from "#web/shared/chat/icons.tsx";
+import { keepGrades, loadGrades } from "#web/shared/grading/student-record.ts";
 import { saveStudent, useStudent } from "#web/shared/grading/student.ts";
 import { BUTTON_SECONDARY } from "#web/shared/ui/button.ts";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
 import { PencilIcon, SignOutIcon } from "#web/shared/ui/icons.tsx";
+import { Spinner } from "#web/shared/ui/spinner.tsx";
 import { useBrowserValue } from "#web/shared/ui/use-browser-value.ts";
 
 import { Courses } from "./courses.tsx";
@@ -83,14 +91,38 @@ const Waiting = ({ error, isFetching, isPaused, refetch }: Answer) => {
     );
   }
   return (
-    <div role="status">
-      {isPaused ? (
-        <p className="text-subhead text-muted">Нет сети. Загрузим оценки, когда она появится.</p>
-      ) : (
-        <span className="sr-only">Загружаем оценки</span>
+    <>
+      {isPaused && (
+        <p className="text-subhead text-muted" role="status">
+          Нет сети. Загрузим оценки, когда она появится.
+        </p>
       )}
       <Skeleton />
-    </div>
+    </>
+  );
+};
+
+const UPDATED = new Intl.DateTimeFormat("ru-RU", {
+  day: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  month: "long",
+  timeZone: "Europe/Moscow",
+});
+
+/** How fresh the marks are, and whether newer ones are on their way. The line keeps its height without a word. */
+const Freshness = ({ data, isFetching }: Pick<Answer, "data" | "isFetching">) => {
+  const at = data === undefined ? undefined : updatedAt(data);
+  return (
+    <p className="flex min-h-5 items-center gap-2 text-footnote text-muted">
+      {at === undefined
+        ? isFetching && <span aria-hidden="true">Загружаем</span>
+        : `Обновлено ${UPDATED.format(at)}`}
+      {isFetching && <Spinner />}
+      <span className="sr-only" role="status">
+        {isFetching && (data === undefined ? "Загружаем оценки" : "Обновляем оценки")}
+      </span>
+    </p>
   );
 };
 
@@ -195,8 +227,18 @@ const SignIn = ({ error, isFocused = false, student: initial }: SignInProps) => 
 type StudentGradesProps = { readonly onSignOut: () => void; readonly student: Student };
 
 const StudentGrades = ({ onSignOut, student }: StudentGradesProps) => {
-  const answer = useQuery(gradesQuery(student, captchaHooks));
+  const answer = useQuery({
+    ...gradesQuery(student, captchaHooks),
+    // The marks of the last visit are shown at once and are old from the start: every visit asks for new ones.
+    initialData: () => loadGrades(student),
+    initialDataUpdatedAt: 0,
+  });
   const { data, error, isFetching, refetch } = answer;
+  useEffect(() => {
+    if (data !== undefined) {
+      keepGrades(student, data);
+    }
+  }, [data, student]);
   if (error instanceof GradesError && error.isAboutStudent) {
     return (
       // The fields can be changed right here, so the button only forgets the student.
@@ -212,10 +254,13 @@ const StudentGrades = ({ onSignOut, student }: StudentGradesProps) => {
   return (
     <Page
       greeting={
-        <p className="flex items-center gap-1 text-body font-semibold text-ink sm:-mr-2 sm:pt-3">
-          {studentLabel(student)}
-          <SignOutButton icon={<PencilIcon size={17} />} label="Изменить" onSignOut={onSignOut} />
-        </p>
+        <div className="sm:pt-3">
+          <p className="flex items-center gap-1 text-body font-semibold text-ink sm:-mr-2">
+            {studentLabel(student)}
+            <SignOutButton icon={<PencilIcon size={17} />} label="Изменить" onSignOut={onSignOut} />
+          </p>
+          <Freshness data={data} isFetching={isFetching} />
+        </div>
       }
     >
       {data !== undefined && error !== null && !isFetching && (
