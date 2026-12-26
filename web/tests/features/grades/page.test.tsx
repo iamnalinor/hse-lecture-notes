@@ -288,7 +288,13 @@ describe("grades page", () => {
       grading: PAGE.grading.map((stage) => ({
         ...stage,
         elements: stage.elements.slice(0, 2),
-        optional_exam: { skip_from: 4, skip_rounded: false, weight: 0.4, when: "сессия" },
+        optional_exam: {
+          skip_from: 4,
+          skip_needs_all: false,
+          skip_rounded: false,
+          weight: 0.4,
+          when: "сессия",
+        },
       })),
     };
     saveStudent({ group: "БПИ261", name: "Примеров Афанасий" });
