@@ -1,17 +1,18 @@
 import { paths } from "#web/domain/paths.ts";
 import { NIS_ID, type PudBlock, type PudIndexEntry } from "#web/domain/pud.ts";
 import { CheckIcon, ChevronIcon } from "#web/shared/ui/icons.tsx";
+import { MENU_ROW, MENU_ROW_PICKED } from "#web/shared/ui/menu-dialog.tsx";
 import { PudLink } from "#web/shared/ui/pud-link.tsx";
 
 /** Where the courses are listed: the main page of the calculator or the picker inside it. */
 type Place = "menu" | "page";
 
 const ROW = {
-  menu: "min-h-9 rounded-md px-3 py-1.5 hover:bg-wash pointer-coarse:min-h-11",
-  page: "min-h-14 border-b border-rule py-2.5 hover:text-def",
+  menu: MENU_ROW,
+  page: "flex min-h-14 items-center gap-3 border-b border-rule py-2.5 text-ink transition-colors duration-150 hover:text-def",
 } as const;
 
-const TITLE = { menu: "text-subhead", page: "text-body/snug" } as const;
+const TITLE = { menu: "", page: "text-body/snug" } as const;
 
 const HEADING = {
   menu: "px-3 pt-1 text-footnote font-semibold text-muted",
@@ -32,7 +33,7 @@ const Course = ({ entry, onPick, pickedId, place }: Listed & { readonly entry: P
   return (
     <PudLink
       aria-current={isPicked ? "page" : undefined}
-      className={`group flex items-center gap-3 text-ink no-underline transition-colors duration-150 ${ROW[place]} ${isPicked ? "bg-wash font-semibold" : ""}`}
+      className={`group no-underline ${ROW[place]} ${isPicked ? MENU_ROW_PICKED : ""}`}
       onClick={onPick}
       preventScrollReset={place === "menu"}
       replace={place === "menu"}

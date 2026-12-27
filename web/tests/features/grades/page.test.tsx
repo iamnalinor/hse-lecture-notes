@@ -135,11 +135,18 @@ const renderGrades = ({ page = PAGE, route = "/grades/" } = {}) =>
     },
   );
 
+const groupField = () => screen.getByRole("combobox", { name: "Группа" });
+
+const press = (key: string) => {
+  fireEvent.keyDown(document.activeElement ?? document.body, { key });
+};
+
 const submit = (name: string, group: string) => {
   fireEvent.change(screen.getByRole("textbox", { name: "Фамилия, имя и отчество" }), {
     target: { value: name },
   });
-  fireEvent.change(screen.getByRole("combobox", { name: "Группа" }), { target: { value: group } });
+  fireEvent.click(groupField());
+  fireEvent.click(screen.getByRole("option", { name: group }));
   fireEvent.click(screen.getByRole("button", { name: "Показать оценки" }));
 };
 
@@ -190,7 +197,7 @@ describe("grades page", () => {
       "href",
       "https://t.me/grades_hse_bot",
     );
-    expect(screen.getByRole("combobox", { name: "Группа" })).toHaveValue("");
+    expect(groupField()).toHaveTextContent("Выбери группу");
     submit(" примеров  афанасий борисович", "БПИ261");
     const button = screen.getByRole("button", { name: "Показать оценки" });
     await waitFor(() => {
@@ -329,7 +336,7 @@ describe("grades page", () => {
     expect(screen.getByRole("textbox", { name: "Фамилия, имя и отчество" })).toHaveValue(
       "Примеров Афанасий",
     );
-    expect(screen.getByRole("combobox", { name: "Группа" })).toHaveValue("БПИ261");
+    expect(groupField()).toHaveTextContent("БПИ261");
     expect(screen.queryByText("Афанасий Примеров, БПИ261")).toBeNull();
     expect(localStorage.getItem("hse_grades_student")).toBeNull();
     second.unmount();
@@ -506,6 +513,48 @@ describe("grades page", () => {
     expect(await screen.findByRole("region", { name: "Алгебра" })).toBeVisible();
   });
 
+  it("asks for the group instead of sending the form without it", () => {
+    renderGrades();
+    fireEvent.change(screen.getByRole("textbox", { name: "Фамилия, имя и отчество" }), {
+      target: { value: "Примеров Афанасий" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Показать оценки" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Выбери группу.");
+    expect(groupField()).toHaveFocus();
+    expect(answers).not.toHaveBeenCalled();
+    fireEvent.click(groupField());
+    fireEvent.click(screen.getByRole("option", { name: "БПИ262" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(groupField()).toHaveTextContent("БПИ262");
+  });
+
+  it("picks the group with the keyboard, by the arrows and by the last digits", () => {
+    renderGrades();
+    groupField().focus();
+    press("ArrowDown");
+    expect(screen.getByRole("option", { name: "БПИ261" })).toHaveFocus();
+    press("ArrowDown");
+    expect(screen.getByRole("option", { name: "БПИ262" })).toHaveFocus();
+    press("End");
+    expect(screen.getByRole("option", { name: "БПИ2610" })).toHaveFocus();
+    press("1");
+    press("0");
+    expect(screen.getByRole("option", { name: "БПИ2610" })).toHaveFocus();
+    // Another key starts the search anew: «107» would find nothing.
+    press("Home");
+    press("7");
+    expect(screen.getByRole("option", { name: "БПИ267" })).toHaveFocus();
+    press("Enter");
+    expect(groupField()).toHaveTextContent("БПИ267");
+    // Reopening after picking with the mouse starts the typed search anew.
+    fireEvent.click(screen.getByText("Группа"));
+    press("1");
+    fireEvent.click(screen.getByRole("option", { name: "БПИ261" }));
+    fireEvent.click(groupField());
+    press("5");
+    expect(screen.getByRole("option", { name: "БПИ265" })).toHaveFocus();
+  });
+
   it("keeps an unknown student in the form, unremembered, with the reason beside it", async () => {
     respond(404, { code: "student_not_found", message: "Не нашли такого студента в этой группе." });
     renderGrades();
@@ -517,7 +566,7 @@ describe("grades page", () => {
     expect(screen.getByRole("textbox", { name: "Фамилия, имя и отчество" })).toHaveValue(
       "Другой Олег",
     );
-    expect(screen.getByRole("combobox", { name: "Группа" })).toHaveValue("БПИ263");
+    expect(groupField()).toHaveTextContent("БПИ263");
     expect(localStorage.getItem("hse_grades_student")).toBeNull();
 
     respond(500, {});
@@ -537,7 +586,7 @@ describe("grades page", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Не нашли такого студента в этой группе.",
     );
-    expect(screen.getByRole("combobox", { name: "Группа" })).toHaveValue("БПИ2610");
+    expect(groupField()).toHaveTextContent("БПИ2610");
     fireEvent.click(screen.getByRole("button", { name: "Выйти" }));
     expect(localStorage.getItem("hse_grades_student")).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();

@@ -491,7 +491,7 @@ details[open]::details-content {
   }
 }
 
-/* The courses of the calculator. A sheet on a phone: it rises along the curve of a native sheet and drops away
+/* The menu of `menu-dialog.tsx`. A sheet on a phone: it rises along the curve of a native sheet and drops away
    faster than it came. The transition of a state is the one it is entered with, so the exit timing sits on the
    closed state and a menu reopened while it closes turns back from where it is. */
 [data-sheet="menu"] {
@@ -512,15 +512,15 @@ details[open]::details-content {
   transition-duration: 340ms;
 }
 
-/* On a wide screen a menu that grows out of the title. It turns opaque in the first frames, so the page never shows
-   through the list; the page itself is not dimmed. A pick closes it at once: the new course is the answer, a fade
+/* On a wide screen a menu that grows out of its button. It turns opaque in the first frames, so the page never shows
+   through the list; the page itself is not dimmed. A pick closes it at once: the new choice is the answer, a fade
    would only blur it. Escape and a click outside let it fade. */
 @media (width >= 40rem) {
   [data-sheet="menu"] {
     opacity: 0;
     scale: 0.98;
     translate: 0 0;
-    transform-origin: 1rem 0;
+    transform-origin: 1rem var(--menu-origin, 0);
     transition:
       opacity 120ms ease-in,
       scale 120ms ease-in,

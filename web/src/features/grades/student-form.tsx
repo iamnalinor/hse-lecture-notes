@@ -1,54 +1,65 @@
 import { onlineManager } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import {
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { GROUPS, type Student, tidyName } from "#web/domain/grades.ts";
-import { ChevronIcon } from "#web/shared/ui/icons.tsx";
+import { Select } from "#web/shared/ui/select.tsx";
 import { Spinner } from "#web/shared/ui/spinner.tsx";
 
 const CONTROL =
   "h-11.5 w-full rounded-md border border-rule bg-card px-3.5 text-body transition-colors duration-150 hover:border-muted/60 disabled:opacity-60";
 
+const LABEL = "mb-1.5 block text-footnote font-semibold text-muted";
+
 const Field = ({ children, label }: { readonly children: ReactNode; readonly label: string }) => (
   <label className="block">
-    <span className="mb-1.5 block text-footnote font-semibold text-muted">{label}</span>
+    <span className={LABEL}>{label}</span>
     {children}
   </label>
 );
 
-/** A native list: on a phone it opens the system wheel. A remembered group off the list still works. */
-const GroupSelect = ({
-  group,
-  isDisabled,
-  onPick,
-}: {
+type GroupProps = {
+  /** The message about the group, when it is missed. */
+  readonly errorId: string | undefined;
   readonly group: string;
   readonly isDisabled: boolean;
   readonly onPick: (group: string) => void;
-}) => (
-  <span className="relative block">
-    <select
-      className={`${CONTROL} cursor-pointer appearance-none pr-10 ${group === "" ? "text-faint" : "text-ink"}`}
-      disabled={isDisabled}
-      onChange={(event) => {
-        onPick(event.target.value);
-      }}
-      required
-      value={group}
-    >
-      <option disabled value="">
-        Выбери группу
-      </option>
-      {(group === "" || GROUPS.includes(group) ? GROUPS : [...GROUPS, group]).map((item) => (
-        <option className="text-ink" key={item} value={item}>
-          {item}
-        </option>
-      ))}
-    </select>
-    <span className="pointer-events-none absolute inset-y-0 right-3.5 flex rotate-90 items-center text-muted">
-      <ChevronIcon size={16} />
-    </span>
-  </span>
-);
+  readonly ref: Ref<Pick<HTMLElement, "focus">>;
+};
+
+const GroupField = ({ errorId, group, isDisabled, onPick, ref }: GroupProps) => {
+  const fieldId = useId();
+  const labelId = useId();
+  return (
+    <div>
+      <label className={LABEL} htmlFor={fieldId} id={labelId}>
+        Группа
+      </label>
+      <Select
+        className={CONTROL}
+        describedBy={errorId}
+        id={fieldId}
+        isDisabled={isDisabled}
+        isInvalid={errorId !== undefined}
+        label="Группа"
+        labelId={labelId}
+        onPick={onPick}
+        // A remembered group off the list still works.
+        options={group === "" || GROUPS.includes(group) ? GROUPS : [...GROUPS, group]}
+        placeholder="Выбери группу"
+        ref={ref}
+        value={group}
+      />
+    </div>
+  );
+};
 
 const useIsOnline = (): boolean =>
   useSyncExternalStore(
@@ -116,9 +127,41 @@ const useSubmission = (
   return { failure, isPending, submit };
 };
 
+/** The browser checks only the name: the list of groups is not a form control for it. */
+const useGroup = (initial: string) => {
+  const [group, setGroup] = useState(initial);
+  const [isMissed, setIsMissed] = useState(false);
+  const fieldRef = useRef<Pick<HTMLElement, "focus">>(null);
+  const pick = (picked: string) => {
+    setGroup(picked);
+    setIsMissed(false);
+  };
+  /** Asks for the group when it is missed. */
+  const hasGroup = (): boolean => {
+    if (group === "") {
+      setIsMissed(true);
+      fieldRef.current?.focus();
+    }
+    return group !== "";
+  };
+  return { fieldRef, group, hasGroup, isMissed, pick };
+};
+
+/** What stands under the button. */
+const formMessage = (
+  isWaitingForNetwork: boolean,
+  isGroupMissed: boolean,
+  failure: string | undefined,
+): string | undefined => {
+  if (isWaitingForNetwork) {
+    return "Нет сети. Покажем оценки, когда она появится.";
+  }
+  return isGroupMissed ? "Выбери группу." : failure;
+};
+
 export const StudentForm = ({ error, isFocused, onSubmit, student }: Props) => {
   const [name, setName] = useState(student?.name ?? "");
-  const [group, setGroup] = useState(student?.group ?? "");
+  const { fieldRef, group, hasGroup, isMissed, pick } = useGroup(student?.group ?? "");
   const { failure, isPending, submit } = useSubmission(onSubmit, error);
   const isOnline = useIsOnline();
   const errorId = useId();
@@ -128,8 +171,7 @@ export const StudentForm = ({ error, isFocused, onSubmit, student }: Props) => {
       nameRef.current?.focus();
     }
   }, [isFocused]);
-  const message =
-    isPending && !isOnline ? "Нет сети. Покажем оценки, когда она появится." : failure;
+  const message = formMessage(isPending && !isOnline, isMissed, failure);
   return (
     <form
       aria-busy={isPending}
@@ -137,7 +179,9 @@ export const StudentForm = ({ error, isFocused, onSubmit, student }: Props) => {
       className="relative space-y-5"
       onSubmit={(event) => {
         event.preventDefault();
-        void submit({ group, name: tidyName(name) });
+        if (hasGroup()) {
+          void submit({ group, name: tidyName(name) });
+        }
       }}
     >
       <Field label="Фамилия, имя и отчество">
@@ -159,9 +203,13 @@ export const StudentForm = ({ error, isFocused, onSubmit, student }: Props) => {
           value={name}
         />
       </Field>
-      <Field label="Группа">
-        <GroupSelect group={group} isDisabled={isPending} onPick={setGroup} />
-      </Field>
+      <GroupField
+        errorId={isMissed ? errorId : undefined}
+        group={group}
+        isDisabled={isPending}
+        onPick={pick}
+        ref={fieldRef}
+      />
       <div className="pt-1">
         <SubmitButton isPending={isPending} />
       </div>
