@@ -97,10 +97,14 @@ test("folding and unfolding a proof never narrows the paragraphs after it", asyn
   const samples = await page.evaluate(
     () => (globalThis as unknown as { foldSamples: readonly Sample[] }).foldSamples,
   );
-  // The folds were seen mid-way, not as one jump from open to folded.
+  // The folds were seen mid-way, not as one jump from open to folded. A browser that cannot animate
+  // to `auto` (Firefox) folds the proof at once.
+  const isAnimated = await page
+    .locator("html")
+    .evaluate((node) => "interpolateSize" in getComputedStyle(node));
   expect(
     samples.some((sample) => sample.proof > foldedHeight + 1 && sample.proof < openHeight - 1),
-  ).toBe(true);
+  ).toBe(isAnimated);
   // Every block of the notes is a formatting context (`content-visibility: auto`): a float escaping
   // the folding proof would push the paragraphs aside for a few frames and re-wrap their lines.
   const [first] = samples;
@@ -114,7 +118,8 @@ test("folding and unfolding a proof never narrows the paragraphs after it", asyn
   );
   expect(narrowed).toEqual([]);
   const rewrapped = samples.filter((sample) =>
-    sample.heights.some((height, index) => height !== first.heights[index]),
+    // Firefox rounds a height by the position of its box; a re-wrap changes it by a whole line.
+    sample.heights.some((height, index) => Math.abs(height - (first.heights[index] ?? 0)) >= 0.5),
   );
   expect(rewrapped).toEqual([]);
 });

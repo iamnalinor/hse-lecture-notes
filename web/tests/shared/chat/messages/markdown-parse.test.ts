@@ -254,3 +254,9 @@ it("leaves greater-than signs in comparisons, math and code", () => {
     { kind: "code", lang: "sh", value: ">output" },
   ]);
 });
+
+it("removes only the line ending before a closing code fence", () => {
+  expect(parseChatBlocks("```js\r\na\r\nb\r\n```")).toEqual([
+    { kind: "code", lang: "js", value: "a\r\nb" },
+  ]);
+});

@@ -68,8 +68,15 @@ test("bj-alice signs in, opens a seeded task and gets the OK verdict without a r
   const isMac = await page.evaluate(() => globalThis.navigator.userAgent.includes("Macintosh"));
   await page.keyboard.press(isMac ? "Meta+a" : "Control+a");
   const solution = makeSolutionC();
-  await page.keyboard.insertText(solution);
-  await expect(editor.locator(".view-line")).toHaveText(solution.split("\n"));
+  const lines = solution.split("\n");
+  // Line by line, as a person types: Firefox splits a multi-line insert into several input events.
+  for (const [index, line] of lines.entries()) {
+    if (index > 0) {
+      await page.keyboard.press("Enter");
+    }
+    await page.keyboard.insertText(line);
+  }
+  await expect(editor.locator(".view-line")).toHaveText(lines);
 
   await page.getByRole("button", { name: "Отправить", exact: true }).click();
 

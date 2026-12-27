@@ -11,7 +11,7 @@ bun run assets:curl  # копирует штатные libcurl.mjs, libcurl.wasm
 bun dev              # http://localhost:5173
 bun run lint:low-memory # полный lint с ограниченным heap Node для тесного dev-окружения
 bun run lint         # format → eslint → tsc → knip → jscpd → dependency-cruiser; единственная точка входа, чинит сам
-bun run test:e2e     # Playwright: Chromium и WebKit, управляемые HTTP/WS и внешние сервисы
+bun run test:e2e     # Playwright: Chromium, WebKit и Firefox, управляемые HTTP/WS и внешние сервисы
 bun run test         # vitest + testing-library (не `bun test`: это встроенный раннер Bun)
 bun run build        # dist/ (+ 404.html и копии оболочки по страницам для GitHub Pages, sw.js и offline-manifest.json)
 ```
@@ -43,7 +43,7 @@ bun add --exact /tmp/better-judge.tgz
 
 ### Раздел контестов с локальным eJudge
 
-`bun run dev:contests` поднимает всё сразу: Docker-образ `better-judge-ejudge:3.14.0` (порт 18081), реле (`wrangler dev --local` из `backend/`, порт 8787) и dev-сервер сайта (порт 5173). Остановка: `bun run dev:contests down`. Логи и PID лежат в `web/.cache/contests-stand/`. Вход: `bj-alice` / `test-only-alice`. Turnstile использует тестовые ключи Cloudflare. Адрес eJudge берётся из `VITE_CONTESTS_EJUDGE_ORIGIN`: dev-сервер указывает на него и инстанс, и HSE-адаптер; сборка читает переменную только для адаптера, а инстанс остаётся `https://contest.solutions`, и сборка без переменной не содержит стенда вовсе (проверяет `tests/e2e/contests-build.spec.ts`).
+`bun run dev:contests` поднимает всё сразу: Docker-образ `better-judge-ejudge:3.14.0` (порт 18081), реле (`wrangler dev --local` из `backend/`, порт 8787) и dev-сервер сайта (порт 5173). Остановка: `bun run dev:contests down`. Логи и PID лежат в `web/.cache/contests-stand/`. Вход: `bj-alice` / `test-only-alice`. Turnstile использует тестовые ключи Cloudflare. Адрес eJudge берётся из `VITE_CONTESTS_EJUDGE_ORIGIN`: dev-сервер указывает на него и инстанс, и HSE-адаптер; сборка читает переменную только для адаптера, а инстанс остаётся `https://contest.solutions`, и сборка без переменной не содержит стенда вовсе (проверяет `tests/e2e/contests-build.node.spec.ts`).
 
 Кнопка `ejudge` между чатом и переключателем темы открывает список контестов. Выбери BJ Full, BJ Minimal или BJ Closed. Нажми ∞, чтобы вернуться к конспектам.
 
@@ -55,9 +55,9 @@ bun add --exact /tmp/better-judge.tgz
 
 ## Тесты и конфигурация
 
-`tests/` повторяет дерево `src/`: unit- и интеграционные тесты лежат отдельно от исходников, общие фикстуры — в `tests/support/`. `tests/e2e/` запускается отдельной командой `bun run test:e2e`; перед первым запуском — `bunx playwright install chromium webkit`. В CI браузерный набор делится на три шарда (`--shard`, задание `e2e` в `web.yml`). GitHub показывает результат каждого шарда отдельно. Workflow `web.yml` запускается на каждом PR. Задание `changes` сравнивает ветку с базой и пропускает тяжелые проверки, если в `web/`, `backend/` и связанных файлах нет изменений. Сбой сохраняет HTML-отчет и trace в GitHub Actions artifacts; локальные `playwright-report/` и `test-results/` не коммитятся.
+`tests/` повторяет дерево `src/`: unit- и интеграционные тесты лежат отдельно от исходников, общие фикстуры — в `tests/support/`. `tests/e2e/` запускается отдельной командой `bun run test:e2e`; перед первым запуском — `bunx playwright install chromium webkit firefox`. В CI браузерный набор запускается отдельно для каждого браузера, по три шарда на браузер (`--project` и `--shard`, задание `e2e` в `web.yml`). GitHub показывает результат каждого шарда отдельно. Workflow `web.yml` запускается на каждом PR. Задание `changes` сравнивает ветку с базой и пропускает тяжелые проверки, если в `web/`, `backend/` и связанных файлах нет изменений. Сбой сохраняет HTML-отчет и trace в GitHub Actions artifacts; локальные `playwright-report/` и `test-results/` не коммитятся.
 
-Все браузерные сценарии по умолчанию запускаются в Chromium и WebKit, включая предпросмотр сборки и стенд eJudge. Проверки файлов сборки (`*.node.spec.ts`) выполняются один раз. Проверки постоянной полосы прокрутки (`*.chromium.spec.ts`) требуют флагов Chromium. Браузерные тесты проходят настоящий UI и проверяют отправку вопроса по HTTP, поток NDJSON и отдельную команду остановки с управляемыми заглушками внешних сервисов. Каталог, индекс, макросы и учебный план приходят из явных HTTP-фикстур: локальные сгенерированные данные не используются, предварительная сборка конспектов не нужна. Они не доказывают работу production Turnstile/Telegram/OpenAI; работу с OpenAI отдельно проверяют opt-in live-тесты backend.
+Все браузерные сценарии по умолчанию запускаются в Chromium, WebKit и Firefox, включая предпросмотр сборки и стенд eJudge. Проверки файлов сборки (`*.node.spec.ts`) выполняются один раз, в CI — в задании `checks`. Проверки постоянной полосы прокрутки (`*.chromium.spec.ts`) требуют флагов Chromium. Телефонные сценарии во всех трёх браузерах используют `isMobile`, сенсорный ввод и размер экрана телефона. Браузерные тесты проходят настоящий UI и проверяют отправку вопроса по HTTP, поток NDJSON и отдельную команду остановки с управляемыми заглушками внешних сервисов. Каталог, индекс, макросы и учебный план приходят из явных HTTP-фикстур: локальные сгенерированные данные не используются, предварительная сборка конспектов не нужна. Они не доказывают работу production Turnstile/Telegram/OpenAI; работу с OpenAI отдельно проверяют opt-in live-тесты backend.
 
 Production-сборка и превью в PR берут `VITE_CHAT_API_URL`, `VITE_TURNSTILE_SITE_KEY`, `VITE_TELEGRAM_CLIENT_ID` из закоммиченного `deploy.env`, а не из настроек репозитория: всё, что попадает в бандл и CSP, должно приходить из коммита. `scripts/validate-chat-config.ts` проверяет, что файл загружен. Локально значения задаются окружением или игнорируемым env-файлом.
 

@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { mockChat } from "./support/chat.ts";
+import { CONTEST_WORKER_URL } from "./support/contest-worker.ts";
 import { mockSiteData } from "./support/site-data.ts";
 
 test.use({ serviceWorkers: "block" });
@@ -55,12 +56,10 @@ for (const viewport of [
       await runs.promise;
       await route.fulfill({ status: 204 });
     });
-    await page.route(
-      /(?:\/wsproxy\/worker\.ts|\/assets\/bj\/worker-[^/]+\.js)(?:\?|$)/u,
-      async (route) => {
-        await route.fulfill({
-          contentType: "application/javascript",
-          body: `
+    await page.route(CONTEST_WORKER_URL, async (route) => {
+      await route.fulfill({
+        contentType: "application/javascript",
+        body: `
           const contests = [77, 102, 103, 104].map(id => ({ id, name: "Fixture contest " + id }));
           self.onmessage = async ({ data }) => {
             if (data.type === "init") self.postMessage({ type: "ready" });
@@ -91,9 +90,8 @@ for (const viewport of [
             self.postMessage({ type: "response", id: data.id, status: 200, url: data.url, headers, body: new TextEncoder().encode(text).buffer });
           };
         `,
-        });
-      },
-    );
+      });
+    });
 
     await page.goto("/aiya/");
     const entry =

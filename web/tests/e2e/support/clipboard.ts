@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 /**
-WebKit does not grant clipboard-read through Playwright. Keep the native write
+Only Chromium grants clipboard-read through Playwright. Keep the native write
 (including user activation and rejection) and record only successful payloads.
 Install before navigation, so scripts that bind writeText also use the probe.
 */

@@ -34,7 +34,7 @@ export default defineConfig({
         "**/contests-live/**",
         "**/*.node.spec.ts",
         ...(isUseDevServer ? ["**/preview-*.spec.ts"] : []),
-        ...(browser.name === "webkit" ? ["**/*.chromium.spec.ts"] : []),
+        ...(browser.name === "chromium" ? [] : ["**/*.chromium.spec.ts"]),
       ],
     })),
     { name: "node", testMatch: "**/*.node.spec.ts" },

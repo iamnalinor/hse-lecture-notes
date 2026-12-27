@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import type * as SwRegistration from "#web/shared/offline/sw-registration.ts";
 
-import { pageSeoQuery } from "#web/api/queries.ts";
+import { catalogQuery, pageSeoQuery } from "#web/api/queries.ts";
 import { createQueryClient } from "#web/app/query-client.ts";
 import { RouteError } from "#web/app/route-error.tsx";
 import { appRoutes } from "#web/app/router.tsx";
@@ -69,7 +69,7 @@ const DATA = new Map<string, unknown>([
 ]);
 
 /** Serves the data files from `DATA` (404 for the rest); `failing` answers 500. */
-const stubData = (failing?: string) => {
+const stubData = (failing?: string, curriculum?: Promise<Response>) => {
   const respond = (url: string): Response => {
     const parts = url.split("/");
     const name = parts.at(-1) ?? "";
@@ -82,7 +82,11 @@ const stubData = (failing?: string) => {
     }
     return typeof data === "string" ? new Response(data) : Response.json(data);
   };
-  const fetch = vi.fn((url: string) => Promise.resolve(respond(url)));
+  const fetch = vi.fn((url: string) =>
+    curriculum !== undefined && url.endsWith("curriculum.json")
+      ? curriculum
+      : Promise.resolve(respond(url)),
+  );
   vi.stubGlobal("fetch", fetch);
   return fetch;
 };
@@ -221,7 +225,8 @@ it("opens the home page without a Suspense fallback: the shared data is loaded b
 });
 
 it("shows the error page when the catalog cannot be loaded", async () => {
-  stubData("courses.json");
+  const curriculum = Promise.withResolvers<Response>();
+  stubData("courses.json", curriculum.promise);
   const client = createQueryClient();
   const router = createMemoryRouter(appRoutes(client), { initialEntries: ["/"] });
   render(
@@ -229,6 +234,15 @@ it("shows the error page when the catalog cannot be loaded", async () => {
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
+  // The route is still loading when the skeleton observes the failed catalog query.
+  await waitFor(
+    () => {
+      expect(client.getQueryState(catalogQuery.queryKey)?.status).toBe("error");
+    },
+    { timeout: 4000 },
+  );
+  expect(screen.getByRole("status", { name: "Загрузка" })).toBeInTheDocument();
+  curriculum.resolve(new Response("", { status: 404 }));
   expect(
     await screen.findByText("Не получилось открыть страницу", {}, { timeout: 4000 }),
   ).toBeInTheDocument();

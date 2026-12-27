@@ -63,7 +63,7 @@ test("alerts without changing the existing code or answer copy payload", async (
   await page.getByRole("button", { name: "Отправить", exact: true }).click();
   await mock.received;
   const code = 'const tag = "<b>";\r\n  log(tag);';
-  mock.complete(undefined, `**Пример**\n\n\`\`\`js\n${code}\n\`\`\``);
+  mock.complete(undefined, `**Пример**\n\n\`\`\`js\r\n${code}\r\n\`\`\``);
 
   for (const [label, selector, text] of [
     ["Скопировать код", ".ai-code", code],
@@ -78,7 +78,9 @@ test("alerts without changing the existing code or answer copy payload", async (
     expect(message).not.toContain(code);
     await expect(page.locator("html")).toHaveAttribute("data-copy-fixture", text);
     if (selector === ".ai-code") {
-      expect(await page.evaluate(() => globalThis.getSelection()?.toString())).toBe(code);
+      expect(await page.evaluate(() => globalThis.getSelection()?.toString())).toBe(
+        code.replaceAll("\r", ""),
+      );
     }
     const after = await region.evaluate((element: HTMLElement) => element.offsetHeight);
     expect(after).toBe(before);

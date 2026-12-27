@@ -25,12 +25,12 @@ export default defineConfig({
   projects: [
     ...browsers.flatMap(({ name, use }) => [
       {
-        name: name === "chromium" ? "desktop" : "webkit-desktop",
+        name: name === "chromium" ? "desktop" : `${name}-desktop`,
         testMatch: "site.spec.ts",
         use: { ...use, ...authState("DESKTOP"), viewport: { width: 1280, height: 900 } },
       },
       {
-        name: name === "chromium" ? "mobile" : "webkit-mobile",
+        name: name === "chromium" ? "mobile" : `${name}-mobile`,
         testMatch: "site.spec.ts",
         use: {
           ...use,
