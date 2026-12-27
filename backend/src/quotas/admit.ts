@@ -231,7 +231,6 @@ async function tryAdmitRun(
     threadId: thread.threadId,
     threadTitle: thread.threadTitle,
     generatedTitle: thread.generatedTitle,
-    requestTitle: !isNonEmpty(thread.generatedTitle),
     userMessageId: questionPlan.userMessageId,
     assistantMessageId: questionPlan.assistantMessageId,
     bucket: evalRes.bucket,

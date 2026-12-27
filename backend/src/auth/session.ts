@@ -11,16 +11,18 @@ import {
   verifyHs256Jwt,
   verifyRs256JwtWithJwks,
 } from "../crypto";
+import { BROWSER_TOKEN_MESSAGE } from "../http/public-error";
 import { MAX_CHAT_BODY_BYTES } from "../http/request-json";
 import { loadPolicy } from "../quotas/policy";
 import { claimRunningGuestRunsStatement, moveRecentRunOwnerStatement } from "../quotas/usage-repo";
 import { isNonEmpty } from "../text";
+import { telegramKeysFor } from "./telegram-jwks";
 import { loadAccountTier } from "./tiers";
 
+const LOGIN_FAILED_MESSAGE = "Telegram не подтвердил вход. Попробуй войти еще раз.";
 const MIGRATION_IDEMPOTENCY_WINDOW_MS = 10 * 60_000;
 
-const jwksCache = new Map<string, { doc: Promise<JwksDocument>; fetchedAt: number }>();
-const JWKS_CACHE_TTL_MS = 10 * 60_000;
+const TURNSTILE_TIMEOUT_MS = 10_000;
 
 export type BrowserTokenCheck =
   | { status: "missing" }
@@ -98,21 +100,26 @@ export async function verifyTurnstileToken(
     ...(isNonEmpty(remoteIp) && { remoteip: remoteIp }),
   });
 
-  const resp = await fetchImpl("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: form.toString(),
-  });
-
-  if (!resp.ok) {
-    return { ok: false, reason: `siteverify_http_${resp.status}` };
-  }
-
-  const data: {
+  let data: {
     success?: boolean;
     hostname?: string;
     "error-codes"?: string[];
-  } = await resp.json();
+  };
+  try {
+    const resp = await fetchImpl("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: form.toString(),
+      signal: AbortSignal.timeout(TURNSTILE_TIMEOUT_MS),
+    });
+    if (!resp.ok) {
+      return { ok: false, reason: `siteverify_http_${resp.status}` };
+    }
+    data = await resp.json();
+  } catch {
+    // A timeout, a broken connection or a body that is not JSON.
+    return { ok: false, reason: "siteverify_unavailable" };
+  }
 
   if (data.success !== true) {
     return { ok: false, reason: (data["error-codes"] ?? ["turnstile_failed"]).join(",") };
@@ -130,35 +137,6 @@ export async function verifyTurnstileToken(
     !allowedHosts.has(data.hostname.toLowerCase())
     ? { ok: false, reason: `unexpected_hostname:${data.hostname}` }
     : { ok: true };
-}
-
-async function fetchJwks(jwksUrl: string, fetchImpl: typeof fetch): Promise<JwksDocument> {
-  const resp = await fetchImpl(jwksUrl);
-  if (!resp.ok) {
-    throw new Error(`Failed to fetch Telegram JWKS (${resp.status})`);
-  }
-  return await resp.json();
-}
-
-async function loadTelegramJwks(
-  jwksUrl: string,
-  fetchImpl: typeof fetch,
-  nowMs: number,
-): Promise<JwksDocument> {
-  const cached = jwksCache.get(jwksUrl);
-  if (cached !== undefined && nowMs - cached.fetchedAt < JWKS_CACHE_TTL_MS) {
-    return await cached.doc;
-  }
-  const doc = fetchJwks(jwksUrl, fetchImpl);
-  jwksCache.set(jwksUrl, { doc, fetchedAt: nowMs });
-  try {
-    return await doc;
-  } catch (error) {
-    if (jwksCache.get(jwksUrl)?.doc === doc) {
-      jwksCache.delete(jwksUrl);
-    }
-    throw error;
-  }
 }
 
 export type TelegramIdClaims = {
@@ -217,7 +195,9 @@ export async function verifyTelegramIdToken(
   }
 
   // Reject malformed claims locally. Only a verified signature can authorize login.
-  const jwks = jwksOverride ?? (await loadTelegramJwks(env.TELEGRAM_JWKS_URL, fetchImpl, nowMs));
+  const jwks =
+    jwksOverride ??
+    (await telegramKeysFor(parsed.header.kid, env.TELEGRAM_JWKS_URL, fetchImpl, nowMs));
   if ((await verifyRs256JwtWithJwks<TelegramIdClaims>(idToken, jwks)) === null) {
     return null;
   }
@@ -225,7 +205,7 @@ export async function verifyTelegramIdToken(
   const name = typeof claims.name === "string" ? claims.name.trim() : "";
   const username =
     typeof claims.preferred_username === "string" ? claims.preferred_username.trim() : "";
-  const fallbackName = isNonEmpty(username) ? username : `User ${telegramId}`;
+  const fallbackName = isNonEmpty(username) ? username : `Пользователь ${telegramId}`;
   const telegramName = isNonEmpty(name) ? name : fallbackName;
 
   return { telegramId, telegramName, expiresAt: claims.exp * 1000 };
@@ -250,14 +230,14 @@ export async function handleTelegramLogin(
   if (btCheck.status === "missing") {
     return {
       status: 401,
-      body: { code: "browser_token_required", message: "Browser token required" },
+      body: { code: "browser_token_required", message: BROWSER_TOKEN_MESSAGE },
     };
   }
 
   if (!isNonEmpty(body.telegramIdToken) || typeof body.telegramIdToken !== "string") {
     return {
       status: 400,
-      body: { code: "missing_telegram_token", message: "telegramIdToken required" },
+      body: { code: "missing_telegram_token", message: LOGIN_FAILED_MESSAGE },
     };
   }
 
@@ -271,7 +251,7 @@ export async function handleTelegramLogin(
   if (verified === null) {
     return {
       status: 401,
-      body: { code: "invalid_telegram_token", message: "Invalid Telegram ID token" },
+      body: { code: "invalid_telegram_token", message: LOGIN_FAILED_MESSAGE },
     };
   }
 
@@ -292,7 +272,7 @@ export async function handleTelegramLogin(
   if (verified.expiresAt <= Date.now()) {
     return {
       status: 401,
-      body: { code: "invalid_telegram_token", message: "Expired Telegram ID token" },
+      body: { code: "invalid_telegram_token", message: LOGIN_FAILED_MESSAGE },
     };
   }
   // Claim guest threads, running requests and recent retry keys in one transaction.

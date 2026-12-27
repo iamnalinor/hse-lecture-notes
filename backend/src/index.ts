@@ -15,7 +15,12 @@ import { handleRelay } from "./ejudge-relay/route";
 import { RELAY_PATH_PREFIX } from "./ejudge-relay/target";
 import { handleGrades } from "./grades/route";
 import { corsOrigin, jsonResponse, withCorsHeaders } from "./http/cors";
-import { classifyError, CONFIGURATION_ERROR_MESSAGE } from "./http/public-error";
+import {
+  BROWSER_TOKEN_MESSAGE,
+  classifyError,
+  CONFIGURATION_ERROR_MESSAGE,
+  INVALID_JSON_MESSAGE,
+} from "./http/public-error";
 import { readBoundedJson } from "./http/request-json";
 import { logEvent } from "./logger";
 import { scheduleVerification } from "./ops/frontend-verification";
@@ -23,6 +28,8 @@ import { settled } from "./promises";
 import { readRunAfterExpiry } from "./quotas/finalize";
 import { readRunStatus } from "./quotas/usage-repo";
 import { isNonEmpty } from "./text";
+
+const RUN_NOT_FOUND_MESSAGE = "Этот ответ не найден. Обнови страницу.";
 
 function extractSessionToken(request: Request): null | string {
   const headerTok = request.headers.get("X-Session-Token");
@@ -50,14 +57,14 @@ async function handleRunRequest(
   );
 
   if (btCheck.status === "missing") {
-    return { status: 401, body: { code: "unauthorized", message: "Browser token required" } };
+    return { status: 401, body: { code: "unauthorized", message: BROWSER_TOKEN_MESSAGE } };
   }
   const session = await verifyActiveSession(env, extractSessionToken(request), btCheck.browserId);
 
   const run = await readRunStatus(db, runId);
 
   if (run === null) {
-    return { status: 404, body: { code: "run_not_found", message: "Run not found" } };
+    return { status: 404, body: { code: "run_not_found", message: RUN_NOT_FOUND_MESSAGE } };
   }
 
   const isRunOwner =
@@ -66,7 +73,7 @@ async function handleRunRequest(
       : run.telegram_id === session?.telegramId;
 
   if (!isRunOwner) {
-    return { status: 403, body: { code: "forbidden", message: "Not owner of run" } };
+    return { status: 403, body: { code: "forbidden", message: RUN_NOT_FOUND_MESSAGE } };
   }
 
   if (action === "stop") {
@@ -82,7 +89,7 @@ async function handleRunRequest(
       ? await readRunAfterExpiry(db, run, nowMs)
       : run;
   if (current === null) {
-    return { status: 404, body: { code: "run_not_found", message: "Run not found" } };
+    return { status: 404, body: { code: "run_not_found", message: RUN_NOT_FOUND_MESSAGE } };
   }
 
   return {
@@ -254,7 +261,7 @@ export default {
       if (url.pathname === "/v1/auth/telegram" && request.method === "POST") {
         const body = await readBoundedJson(request);
         if (body === null) {
-          return finish(400, { code: "invalid_json", message: "Invalid JSON body" });
+          return finish(400, { code: "invalid_json", message: INVALID_JSON_MESSAGE });
         }
         const res = await handleTelegramLogin(env, db, request, body);
         return finish(res.status, res.body);
@@ -263,7 +270,7 @@ export default {
       if (url.pathname === "/v1/allowance" && request.method === "POST") {
         const body = await readBoundedJson(request);
         if (body === null) {
-          return finish(400, { code: "invalid_json", message: "Invalid JSON body" });
+          return finish(400, { code: "invalid_json", message: INVALID_JSON_MESSAGE });
         }
         const text = (field: unknown): string | undefined =>
           typeof field === "string" ? field : undefined;
@@ -285,7 +292,7 @@ export default {
       if (url.pathname === "/v1/grades" && request.method === "POST") {
         const body = await readBoundedJson(request);
         if (body === null) {
-          return finish(400, { code: "invalid_json", message: "Invalid JSON body" });
+          return finish(400, { code: "invalid_json", message: INVALID_JSON_MESSAGE });
         }
         const res = await handleGrades({ body, db, env, request });
         return finish(res.status, res.body, res.headers);

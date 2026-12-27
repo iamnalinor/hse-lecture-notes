@@ -43,12 +43,22 @@ export async function fixture(
       routes: options.routes,
     };
   const env = { DB: shim.asD1(), LLM_PROVIDER: "openai", ...options.env } as Env;
+  let threadId = options.after?.threadId ?? null;
+  if (hasTitle && threadId === null) {
+    // Before the admission, which tells the model whether the thread needs a title.
+    threadId = "thr_titled";
+    shim.sqlite.run(
+      `INSERT INTO chat_threads (id, title, generated_title, browser_id, created_at, updated_at)
+       VALUES (?, '', 'Existing', 'b', 1, 1)`,
+      [threadId],
+    );
+  }
   const admit = await admitRunAtomic(db, policy, {
     env,
     axes: { tier: "guest", telegramId: null, browserId: "b", ipAddress: "i", fingerprint: "" },
     clientRequestId: crypto.randomUUID(),
     payloadHash: "h",
-    threadId: options.after?.threadId ?? null,
+    threadId,
     course: "",
     docId: "",
     questionText: options.question ?? "Вопрос",
@@ -56,9 +66,6 @@ export async function fixture(
   });
   if (admit.kind !== "admitted") {
     throw new Error(admit.kind);
-  }
-  if (hasTitle) {
-    shim.sqlite.query("UPDATE chat_threads SET generated_title='Existing'").run();
   }
   const frames: ChatStreamFrame[] = [],
     requests: LlmRoundRequest[] = [];
@@ -84,7 +91,7 @@ export async function fixture(
     runId: admit.runId,
     threadId: admit.threadId,
     preparedContext: admit.preparedContext,
-    generatedTitle: hasTitle ? "Existing" : admit.generatedTitle,
+    generatedTitle: admit.generatedTitle,
     contextLimited: admit.contextLimited,
     course: "",
     docId: "",

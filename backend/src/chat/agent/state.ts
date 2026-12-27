@@ -31,7 +31,6 @@ export type AgentLoopParams = {
   /** The question's row: the automatic search stores its result in the question's prompt snapshot. */
   userMessageId?: string;
   threadId: string;
-  requestTitle?: boolean;
   generatedTitle?: null | string;
   preparedContext?: PreparedTurnContext;
   contextLimited?: boolean;

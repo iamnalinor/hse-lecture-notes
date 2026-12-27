@@ -3,7 +3,6 @@ import { expect, spyOn, test } from "bun:test";
 import type { LlmInputItem, TurnContextSnapshot } from "../../src/types";
 
 import { prepareTurnContext, selectHistoryWindow } from "../../src/chat/history";
-import { buildSystemPrompt } from "../../src/chat/page-context";
 import { TrackedD1 } from "../../src/db";
 import { defined } from "../../src/defined";
 import { SqliteD1Shim } from "../support/d1";
@@ -63,12 +62,6 @@ test("exact character threshold latches low and oversized question is rejected",
   expect(selectHistoryWindow([], current, { maxHistoryChars: n }).limitReached).toBe(true);
   expect(() => selectHistoryWindow([], current, { maxHistoryChars: n - 1 })).toThrow(
     "context_too_large",
-  );
-});
-test("system instructions remain identical across navigation", async () => {
-  const db = new TrackedD1(new SqliteD1Shim().asD1());
-  expect((await buildSystemPrompt(db, "", "")).instructions).toBe(
-    (await buildSystemPrompt(db, "math", "doc")).instructions,
   );
 });
 test("preparation freezes context and preserves original snapshot on retry", async () => {

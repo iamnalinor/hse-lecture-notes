@@ -127,7 +127,6 @@ export type AdmitRunResult =
       userMessageId: string;
       assistantMessageId: string;
       bucket: QuotaBucket;
-      requestTitle: boolean;
       route: ModelRoute;
       reserveMicros: number;
       degraded: DegradedInfo;

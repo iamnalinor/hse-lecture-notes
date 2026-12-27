@@ -11,7 +11,7 @@ import type {
 import { sha256Hex } from "../crypto";
 import { defined } from "../defined";
 import { isNonEmpty } from "../text";
-import { buildSystemPrompt } from "./page-context";
+import { buildPageContext } from "./page-context";
 import {
   type HistoryRow,
   selectContextVersionStatement,
@@ -234,7 +234,7 @@ export async function prepareTurnContext(
       ? null
       : (decodeSnapshot(retryUser.prompt_context_json) ?? legacySnapshot(retryUser));
   if (snapshot === null) {
-    const context = await buildSystemPrompt(db, args.course, args.docId);
+    const context = await buildPageContext(db, args.course, args.docId);
     const state = {
       page: `/${[args.course, args.docId].filter(Boolean).join("/")}`,
       question_time: new Date(args.createdAt).toISOString(),

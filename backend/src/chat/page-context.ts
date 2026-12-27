@@ -2,7 +2,6 @@ import type { TrackedD1 } from "../db";
 
 import { listCourseDocuments } from "../course-repo";
 import { isNonEmpty } from "../text";
-import { SYSTEM_PROMPT } from "./system-prompt";
 
 /** Sections of the site that hold documents of all courses. */
 const OUTLINE_HEADERS: Readonly<Record<string, string>> = {
@@ -10,16 +9,14 @@ const OUTLINE_HEADERS: Readonly<Record<string, string>> = {
   programs: "ПЛАНЫ УЧЕБНЫХ ДИСЦИПЛИН, ПУДЫ (programs)",
 };
 
-export async function buildSystemPrompt(
+export async function buildPageContext(
   db: TrackedD1,
   course: string,
   docId: string,
 ): Promise<{
-  instructions: string;
   context: string;
   outline: string;
   currentDocOrder: number;
-  currentDocTitle: string;
 }> {
   const documents = course === "" ? [] : await listCourseDocuments(db, course);
 
@@ -59,10 +56,8 @@ export async function buildSystemPrompt(
   }
 
   return {
-    instructions: SYSTEM_PROMPT,
     context: pageContext,
     outline: outlineSection,
     currentDocOrder,
-    currentDocTitle,
   };
 }

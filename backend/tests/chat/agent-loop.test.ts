@@ -169,7 +169,6 @@ test.each([true, false])(
       env,
       db,
       provider: fakeProvider,
-      requestTitle: adm.requestTitle,
       questionCreatedAt: adm.questionCreatedAt,
       // Admitted at a fixed past time: the deadline counts from the real clock.
       generationDeadlineMs: Date.now() + policy.maxRunDurationMs,

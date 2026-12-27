@@ -6,10 +6,11 @@ import {
   handleTelegramLogin,
   resolveBrowserToken,
   verifyTelegramIdToken,
+  verifyTurnstileToken,
 } from "../../src/auth/session";
 import { resolveChatIdentity } from "../../src/chat/identity";
 import { handleGetThread } from "../../src/chat/thread-route";
-import { decodeJwtUnverified, mintBrowserToken } from "../../src/crypto";
+import { decodeJwtUnverified, type JwksDocument, mintBrowserToken } from "../../src/crypto";
 import { TrackedD1 } from "../../src/db";
 import { admitRunAtomic } from "../../src/quotas/admit";
 import { loadPolicy } from "../../src/quotas/policy";
@@ -356,5 +357,49 @@ describe("Session & Telegram login", () => {
     expect(fetches).toBe(1);
     expect((await verifyTelegramIdToken(env, jwt, now + 600_000, fetchKeys))?.telegramId).toBe(42);
     expect(fetches).toBe(2);
+  });
+
+  test("a key Telegram has just rotated in is fetched before the cached list expires, once a minute", async () => {
+    const env = {
+      ...makeTestEnv(new SqliteD1Shim().asD1()),
+      TELEGRAM_JWKS_URL: "https://telegram.test/rotated",
+    };
+    const now = Date.now();
+    const { jwt, jwks } = await generateRs256TestKeyAndJwt({
+      iss: env.TELEGRAM_ISSUER,
+      aud: env.TELEGRAM_CLIENT_ID,
+      exp: now / 1000 + 3600,
+      id: 42,
+    });
+    const old = { keys: jwks.keys.map((key) => ({ ...key, kid: "old" })) };
+    let served: JwksDocument = old;
+    let fetches = 0;
+    const fetchKeys = (async (_url: string, init?: RequestInit) => {
+      await Promise.resolve();
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
+      fetches++;
+      return Response.json(served);
+    }) as unknown as typeof fetch;
+    const login = async (after: number) =>
+      await verifyTelegramIdToken(env, jwt, now + after, fetchKeys);
+    expect(await login(0)).toBeNull();
+    served = jwks;
+    expect(await login(59_999)).toBeNull();
+    expect(fetches).toBe(1);
+    const all = await Promise.all([login(60_000), login(60_000)]);
+    expect(all.map((user) => user?.telegramId)).toEqual([42, 42]);
+    expect(fetches).toBe(2);
+  });
+
+  test("Turnstile that does not answer is a refusal with a reason, not an exception", async () => {
+    const env = makeTestEnv(new SqliteD1Shim().asD1());
+    const broken = (async () => {
+      await Promise.resolve();
+      throw new DOMException("The operation timed out.", "TimeoutError");
+    }) as unknown as typeof fetch;
+    expect(await verifyTurnstileToken(env, "token", "203.0.113.7", broken)).toEqual({
+      ok: false,
+      reason: "siteverify_unavailable",
+    });
   });
 });

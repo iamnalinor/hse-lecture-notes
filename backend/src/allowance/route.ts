@@ -81,7 +81,7 @@ async function verifyHumanBrowser(context: {
       status: 403,
       body: {
         code: "turnstile_failed",
-        message: "Turnstile verification failed",
+        message: "Проверка, что ты не робот, не прошла. Попробуй еще раз.",
         reason: turnstile.reason,
       },
     };

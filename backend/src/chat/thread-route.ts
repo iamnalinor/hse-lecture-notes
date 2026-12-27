@@ -2,6 +2,7 @@ import type { TrackedD1 } from "../db";
 import type { Env } from "../types";
 
 import { resolveBrowserToken, verifyActiveSession } from "../auth/session";
+import { BROWSER_TOKEN_MESSAGE, SESSION_EXPIRED_MESSAGE } from "../http/public-error";
 import { loadPolicy } from "../quotas/policy";
 import { isNonEmpty } from "../text";
 import {
@@ -20,6 +21,16 @@ function safeJsonParse(raw: string): unknown {
   }
 }
 
+/** A page cursor from the URL: a positive integer, null when it is absent, NaN when it is malformed. */
+function readCursor(url: URL, name: string): null | number {
+  const raw = url.searchParams.get(name);
+  if (raw === null) {
+    return null;
+  }
+  const value = /^\d+$/.test(raw) ? Number(raw) : NaN;
+  return Number.isSafeInteger(value) && value > 0 ? value : NaN;
+}
+
 /**
 GET /v1/thread?threadId=...&beforeUpdatedAt=...
 The signed browser token identifies guests and binds signed-in requests to their session.
@@ -34,28 +45,18 @@ export async function handleGetThread(
 ): Promise<{ status: number; body: Record<string, unknown> }> {
   const threadIdParam = url.searchParams.get("threadId")?.trim();
   const requestedThreadId = isNonEmpty(threadIdParam) ? threadIdParam : null;
-  const cursorSeq = url.searchParams.get("beforeSeq");
-  const beforeSeq = cursorSeq === null ? null : Number(cursorSeq);
+  const beforeSeq = readCursor(url, "beforeSeq");
+  const beforeUpdatedAt = readCursor(url, "beforeUpdatedAt");
   if (
-    cursorSeq !== null &&
-    (!isNonEmpty(requestedThreadId) ||
-      !/^\d+$/.test(cursorSeq) ||
-      !Number.isSafeInteger(beforeSeq) ||
-      Number(beforeSeq) < 1)
+    Number.isNaN(beforeSeq) ||
+    Number.isNaN(beforeUpdatedAt) ||
+    (beforeSeq !== null && requestedThreadId === null)
   ) {
     return {
       status: 400,
-      body: {
-        code: "invalid_cursor",
-        message: "Expected a positive message sequence and threadId",
-      },
+      body: { code: "invalid_cursor", message: "Не удалось загрузить историю. Обнови страницу." },
     };
   }
-  const beforeUpdatedAtRaw = url.searchParams.get("beforeUpdatedAt");
-  const beforeUpdatedAt =
-    isNonEmpty(beforeUpdatedAtRaw) && /^\d+$/.test(beforeUpdatedAtRaw)
-      ? Number(beforeUpdatedAtRaw)
-      : null;
 
   const btCheck = await resolveBrowserToken(
     env.BROWSER_TOKEN_SECRET,
@@ -63,12 +64,12 @@ export async function handleGetThread(
   );
 
   if (btCheck.status === "missing") {
-    return { status: 401, body: { code: "unauthorized", message: "Browser token required" } };
+    return { status: 401, body: { code: "unauthorized", message: BROWSER_TOKEN_MESSAGE } };
   }
   const session = await verifyActiveSession(env, sessionToken, btCheck.browserId);
 
   if (sessionToken !== null && session === null) {
-    return { status: 401, body: { code: "session_expired", message: "Session expired" } };
+    return { status: 401, body: { code: "session_expired", message: SESSION_EXPIRED_MESSAGE } };
   }
 
   const policy = await loadPolicy(db);

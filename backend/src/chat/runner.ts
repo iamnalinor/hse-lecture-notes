@@ -35,7 +35,6 @@ export class ChatRunner extends DurableObject<Env> {
         policy,
         tier,
         ...admit.question,
-        requestTitle: admit.requestTitle,
         generatedTitle: admit.generatedTitle,
         preparedContext: admit.preparedContext,
         contextLimited: admit.contextLimited,

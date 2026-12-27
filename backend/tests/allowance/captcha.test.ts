@@ -652,7 +652,7 @@ describe("chat with the captcha allowance", () => {
     expect(noTurnstile.status).toBe(403);
     expect(noTurnstile.body).toEqual({
       code: "turnstile_failed",
-      message: "Turnstile verification failed",
+      message: "Проверка, что ты не робот, не прошла. Попробуй еще раз.",
       reason: "invalid-input-response",
     });
     expect(noTurnstile.headers).toBeUndefined();

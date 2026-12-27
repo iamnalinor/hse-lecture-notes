@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { buildSystemPrompt } from "../../../src/chat/page-context";
+import { buildPageContext } from "../../../src/chat/page-context";
 import { isValidCourseQuote } from "../../../src/chat/quote-validation";
 import { AgentToolRunner } from "../../../src/chat/tools/runner";
 import { TrackedD1 } from "../../../src/db";
@@ -92,13 +92,13 @@ test("search_materials, read_document and read_block resolve legal clauses with 
   expect(blockOut.statement_tex).toContain("комиссией");
 });
 
-test("buildSystemPrompt and quote validation work cleanly on /legal pages", async () => {
+test("buildPageContext and quote validation work cleanly on /legal pages", async () => {
   const db = seedLegal();
-  const hubPrompt = await buildSystemPrompt(db, "legal", "");
+  const hubPrompt = await buildPageContext(db, "legal", "");
   expect(hubPrompt.outline).toContain("popatkus");
   expect(hubPrompt.outline).toContain("withdrawal");
 
-  const docPrompt = await buildSystemPrompt(db, "legal", "popatkus");
+  const docPrompt = await buildPageContext(db, "legal", "popatkus");
   expect(docPrompt.context).toContain("legal/popatkus");
   expect(docPrompt.context).not.toContain("later_in_course");
 

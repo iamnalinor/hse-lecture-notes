@@ -64,7 +64,8 @@ async function requestModelRound(
     model: route.model,
     effort: route.effort,
     instructions: c.instructions,
-    input: s.input,
+    // The turn keeps adding to its input; the request keeps what it was sent with.
+    input: [...s.input],
     ...toolSelection(c.tools, isForced),
     parallelToolCalls: true,
     promptCacheKey: CHAT_PROMPT_CACHE_KEY,

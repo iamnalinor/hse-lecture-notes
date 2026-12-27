@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import type { Env } from "../../../src/types";
 
-import { buildSystemPrompt } from "../../../src/chat/page-context";
+import { buildPageContext } from "../../../src/chat/page-context";
 import { isValidCourseQuote, normalizeQuoteText } from "../../../src/chat/quote-validation";
 import { AgentToolRunner } from "../../../src/chat/tools/runner";
 import { TrackedD1 } from "../../../src/db";
@@ -486,10 +486,10 @@ test("BM25 ranks title match above proof match, caches repeated tool calls, and 
   ]);
 
   const calls = db.telemetry.dbCalls;
-  const home = await buildSystemPrompt(db, "", "");
+  const home = await buildPageContext(db, "", "");
   expect(home.context).toContain("Курс и документ не выбраны");
   expect(db.telemetry.dbCalls).toBe(calls);
-  const course = await buildSystemPrompt(db, "discrete", "");
+  const course = await buildPageContext(db, "discrete", "");
   expect(course.context).toContain("на странице курса discrete");
   expect(course.outline).toContain("Простые числа и ОТА");
   expect(course.outline).not.toContain("МЫ ЗДЕСЬ");

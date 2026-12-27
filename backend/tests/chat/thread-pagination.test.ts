@@ -54,6 +54,22 @@ test("the owner can read earlier messages by sequence and see the first question
   expect((await read("&beforeSeq=5", stranger.browserToken)).thread).toBeNull();
 });
 
+test("a malformed history cursor is refused, not taken for the first page", async () => {
+  const env = { DB: new SqliteD1Shim().asD1(), BROWSER_TOKEN_SECRET: "test-browser" } as Env;
+  const { browserToken } = await mintBrowserToken(env.BROWSER_TOKEN_SECRET);
+  const statusOf = async (query: string) => {
+    const url = new URL(`https://example.test/v1/thread?${query}`);
+    const request = new Request(url, { headers: { "X-Browser-Token": browserToken } });
+    return (await handleGetThread(env, new TrackedD1(env.DB), request, url, null)).status;
+  };
+  for (const value of ["abc", "0", "", "1.5", "9007199254740992", "9".repeat(400)]) {
+    expect(await statusOf(`beforeUpdatedAt=${value}`)).toBe(400);
+    expect(await statusOf(`threadId=t&beforeSeq=${value}`)).toBe(400);
+  }
+  expect(await statusOf("beforeSeq=5")).toBe(400);
+  expect(await statusOf("beforeUpdatedAt=9007199254740991")).toBe(200);
+});
+
 test("an invalid supplied account session cannot return a guest history", async () => {
   const env = { DB: new SqliteD1Shim().asD1(), BROWSER_TOKEN_SECRET: "test-browser" } as Env;
   const { browserToken } = await mintBrowserToken(env.BROWSER_TOKEN_SECRET);
