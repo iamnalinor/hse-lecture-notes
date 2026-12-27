@@ -47,3 +47,22 @@ def test_extra_and_legal_docs_do_not_require_course_names_entry(
     doc = Doc(path=tmp_path / "doc.md", kind=kind, course="unlisted", week_id="01", meta={}, src=tmp_path)
     common.run_pandoc(doc, "html", tmp_path / "out.html", [])
     assert captured and not any(arg.startswith("course_name=") for arg in captured[0])
+
+
+def test_reclassified_extra_note_under_extra_dir_does_not_require_course_names_entry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """The linter replaces kind='extra' with kind='notes' to collect labels; extra courses stay exempt."""
+    monkeypatch.setattr(common, "NAMES", {})
+    monkeypatch.setattr(common, "updated_date", lambda _path: None)
+    captured: list[list[str]] = []
+
+    class Done:
+        returncode = 0
+        stderr = ""
+
+    monkeypatch.setattr(common.subprocess, "run", lambda cmd, **_kwargs: captured.append(cmd) or Done())
+    extra_path = tmp_path / common.EXTRA_SCOPE / "vvpi" / "01_extra.md"
+    doc = Doc(path=extra_path, kind="notes", course="vvpi", week_id="01_extra", meta={}, src=tmp_path)
+    common.run_pandoc(doc, "html", tmp_path / "out.html", [])
+    assert captured and not any(arg.startswith("course_name=") for arg in captured[0])

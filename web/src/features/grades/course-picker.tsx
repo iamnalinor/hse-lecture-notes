@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useId } from "react";
 
 import { curriculumQuery } from "#web/api/queries.ts";
 import { pudBlocks, type PudIndexEntry } from "#web/domain/pud.ts";
@@ -25,8 +25,6 @@ export const CoursePicker = ({ courses, isSwitched, picked }: Props) => {
     "title",
     '[aria-current="page"]',
   );
-  // Once opened the list stays: without it the dialog would collapse while it fades out.
-  const [hasList, setHasList] = useState(false);
   const dialogId = useId();
   return (
     <>
@@ -37,10 +35,7 @@ export const CoursePicker = ({ courses, isSwitched, picked }: Props) => {
           aria-haspopup="dialog"
           aria-label={`Курс: ${picked.title}`}
           className="group -mx-2 inline-flex max-w-[calc(100%+1rem)] cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-title1 font-bold tracking-tight text-ink transition-colors duration-150 hover:bg-wash aria-expanded:bg-wash"
-          onClick={() => {
-            setHasList(true);
-            open();
-          }}
+          onClick={open}
           ref={buttonRef}
           type="button"
         >
@@ -60,14 +55,12 @@ export const CoursePicker = ({ courses, isSwitched, picked }: Props) => {
         onClosed={onClosed}
         place={place}
       >
-        {hasList && (
-          <CourseDirectory
-            blocks={pudBlocks(courses, curriculum)}
-            onPick={pick}
-            pickedId={picked.id}
-            place="menu"
-          />
-        )}
+        <CourseDirectory
+          blocks={pudBlocks(courses, curriculum)}
+          onPick={pick}
+          pickedId={picked.id}
+          place="menu"
+        />
       </MenuDialog>
     </>
   );

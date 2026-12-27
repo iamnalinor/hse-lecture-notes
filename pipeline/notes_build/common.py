@@ -292,7 +292,9 @@ def catalog_name(course: str) -> str:
 def run_pandoc(doc: Doc, to: str, out: Path, extra: list[str]) -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
     course_meta = (
-        ["-M", f"course_name={catalog_name(doc.course)}"] if doc.kind not in (EXTRA_SCOPE, "legal") else []
+        ["-M", f"course_name={catalog_name(doc.course)}"]
+        if doc.kind not in (EXTRA_SCOPE, "legal") and not doc.path.is_relative_to(doc.src / EXTRA_SCOPE)
+        else []
     )
     cmd = [
         PANDOC,
