@@ -9,7 +9,7 @@ dependencies = [
     "pillow>=13.0.0",
     "pymupdf>=2.2",
     "pypandoc-binary>=1.17",
-    "pyyaml>=6.0.4",
+    "pyyaml>=6.0.5",
 ]
 
 [dependency-groups]
