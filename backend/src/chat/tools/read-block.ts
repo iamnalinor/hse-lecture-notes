@@ -4,9 +4,8 @@ import type { ToolArgs, ToolExecutionContext, ToolResult } from "./types";
 import { type BlockRefRow, findBlockIdByAnchor, readBlockWithRefs } from "../../course-repo";
 import { isNonEmpty } from "../../text";
 import { textArg } from "./args";
-import { idIfShared, ownTitle, readableLabel } from "./block-label";
+import { readableLabel as defaultLabel, isPlaceholderTitle, ownTitle } from "./block-label";
 import { classifyChronology } from "./chronology";
-import { fitText } from "./output-budget";
 
 export const READ_BLOCK_TOOL: LlmTool = {
   type: "function",
@@ -161,4 +160,63 @@ export async function runReadBlock(ctx: ToolExecutionContext, args: ToolArgs): P
     output: fitBlockPayload(base, block.statement_tex, proof, ctx.maxToolOutputChars, hint),
     step: { kind: "read", target: readableLabel(block), state: "done" },
   };
+}
+
+/**
+The unique id, for a block whose `ref` may lead to another one: a block without a label of its own has the
+anchor of its section, and so do the prose of the section and its further parts.
+*/
+export const idIfShared = (b: {
+  readonly anchor_id: null | string;
+  readonly id: string;
+  readonly section_id: null | string;
+}): { id?: string } =>
+  !isNonEmpty(b.anchor_id) || b.anchor_id === b.section_id ? { id: b.id } : {};
+
+/**
+Tools size their JSON to `ToolExecutionContext.maxToolOutputChars`: a result cut by the runner would
+not be valid JSON, and the step would report hits the model never saw.
+*/
+
+/** The longest prefix of `items` whose JSON fits; with none left, `render([], …)` even if it is too long. */
+export function fitItems<T>(
+  items: readonly T[],
+  budget: number,
+  render: (kept: readonly T[], omitted: number) => object,
+): { kept: readonly T[]; output: string } {
+  for (let count = items.length; ; count--) {
+    const kept = items.slice(0, count);
+    const output = JSON.stringify(render(kept, items.length - count));
+    if (count === 0 || output.length <= budget) {
+      return { kept, output };
+    }
+  }
+}
+
+/** The JSON with the longest prefix of `text` that fits, marked with an ellipsis; without text if none does. */
+export function fitText(makeJson: (value: string) => string, text: string, budget: number): string {
+  let lo = 0;
+  let hi = text.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    const candidate = `${text.slice(0, mid).trimEnd()}…`;
+    if (makeJson(candidate).length <= budget) {
+      lo = mid;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return makeJson(lo > 0 ? `${text.slice(0, lo).trimEnd()}…` : "");
+}
+
+export function readableLabel(block: Parameters<typeof defaultLabel>[0]): string {
+  if (isPlaceholderTitle(block)) {
+    if (block.block_kind === "equation") {
+      return "Формула";
+    }
+    if (block.block_kind === "figure") {
+      return "Рисунок";
+    }
+  }
+  return defaultLabel(block);
 }

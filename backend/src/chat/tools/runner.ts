@@ -3,6 +3,7 @@ import type { ToolArgs, ToolExecutionContext, ToolResult } from "./types";
 
 import { isNonEmpty } from "../../text";
 import { findToolHandler } from "./registry";
+import { runSampleProblems, SAMPLE_PROBLEMS_TOOL } from "./sample-problems";
 
 /** With less than this left for the turn no tool can say anything useful: the budget counts as spent. */
 const MIN_OUTPUT_CHARS = 200;
@@ -39,6 +40,10 @@ export class AgentToolRunner {
   }
 
   private run(name: string, args: ToolArgs, limit: number): Promise<ToolResult> | ToolResult {
+    // The registry adapter for the bank only forwards the model arguments.
+    if (name === SAMPLE_PROBLEMS_TOOL.name) {
+      return runSampleProblems(args, fetch, limit);
+    }
     const handler = findToolHandler(name);
     // Tools that size their output see the budget this call really has, not the per-call maximum.
     if (handler !== undefined) {

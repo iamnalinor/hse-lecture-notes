@@ -4,9 +4,9 @@ import type { ToolArgs, ToolExecutionContext, ToolResult } from "./types";
 import { type BlockScope, findBlockByExactId, type SearchBlockRow } from "../../course-repo";
 import { codePoints, isNonEmpty } from "../../text";
 import { courseArg, optionalStringArg, textArg } from "./args";
-import { idIfShared, ownTitle, readableLabel } from "./block-label";
+import { ownTitle } from "./block-label";
 import { classifyChronology } from "./chronology";
-import { fitItems } from "./output-budget";
+import { fitItems, idIfShared, readableLabel } from "./read-block";
 import {
   fuseRankings,
   searchFts,

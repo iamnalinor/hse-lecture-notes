@@ -18,8 +18,6 @@ const KIND_NAMES: Readonly<Record<string, string>> = {
   proposition: "Утверждение",
   remark: "Замечание",
   section: "Раздел",
-  equation: "Формула",
-  figure: "Рисунок",
   theorem: "Теорема",
   ticket: "Билет",
 };
@@ -30,17 +28,6 @@ export const isPlaceholderTitle = (b: Named): boolean =>
 /** The title for the model: none when it is a placeholder. */
 export const ownTitle = (b: Named): { title?: string } =>
   isPlaceholderTitle(b) || !isNonEmpty(b.title) ? {} : { title: b.title };
-
-/**
-The unique id, for a block whose `ref` may lead to another one: a block without a label of its own has the
-anchor of its section, and so do the prose of the section and its further parts.
-*/
-export const idIfShared = (b: {
-  readonly anchor_id: null | string;
-  readonly id: string;
-  readonly section_id: null | string;
-}): { id?: string } =>
-  !isNonEmpty(b.anchor_id) || b.anchor_id === b.section_id ? { id: b.id } : {};
 
 /** Course-wide documents, by `doc_id`: the slug is not for students. */
 const COURSE_DOCS: readonly (readonly [RegExp, (n: string) => string])[] = [

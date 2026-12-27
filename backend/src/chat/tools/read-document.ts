@@ -11,7 +11,7 @@ import { defined } from "../../defined";
 import { isNonEmpty } from "../../text";
 import { courseArg, optionalStringArg } from "./args";
 import { classifyChronology } from "./chronology";
-import { fitItems } from "./output-budget";
+import { fitItems } from "./read-block";
 
 export const READ_DOCUMENT_TOOL: LlmTool = {
   type: "function",
