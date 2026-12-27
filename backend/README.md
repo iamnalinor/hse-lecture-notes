@@ -20,7 +20,7 @@ Address: `https://hse-api.nalinor.dev` (custom domain in the `nalinor.dev` zone,
 `POST /v1/allowance` is gated by Cloudflare Turnstile and answers with:
 
 - **`browserToken`**: the signed id of this browser, kept by the site in `localStorage`. It owns guest threads and runs.
-- **`allowanceToken`** (`typ: "captcha_allowance"`): proof that this browser passed Turnstile, valid for `policy.allowanceTtlMs` (30 minutes). It carries `browserId`, `iat`, `exp` and the browser fingerprint `fingerprint` that the chat's guest quotas count on. It names no account and stores no address.
+- **`allowanceToken`** (`typ: "captcha_allowance"`): proof that this browser passed Turnstile, valid for 30 minutes. It carries `browserId`, `iat`, `exp` and the browser fingerprint `fingerprint` that the chat's guest quotas count on. It names no account and stores no address.
 - **The account of this response** (`tier`, `user`): read from the `sessionToken` at that moment. Only the response describes the account, never the allowance.
 - **The question length hint** (`maxQuestionChars`): read from the policy. Chat quota and degraded state come from `/v1/messages`.
 

@@ -299,7 +299,7 @@ describe("captcha allowance", () => {
     });
   });
 
-  test("reads only the policy when issuing a guest allowance", async () => {
+  test("ignores the retired TTL even when issuing a legacy guest allowance", async () => {
     const fx = fixture();
     fx.shim.sqlite.run(
       "UPDATE service_config SET value_json = json_set(value_json, '$.allowanceTtlMs', 120000) WHERE key = 'policy'",
@@ -307,8 +307,8 @@ describe("captcha allowance", () => {
     const issued = await issue(fx);
     expect(issued.status).toBe(200);
     expect(fx.db.telemetry.snapshot()).toMatchObject({ sql_statements: 1, rows_written: 0 });
-    expect(issued.body.allowanceExpiresAt).toBe(now + 120_000);
-    expect(issued.headers?.get("Set-Cookie")).toEndWith("Max-Age=120");
+    expect(issued.body.allowanceExpiresAt).toBe(now + 1_800_000);
+    expect(issued.headers?.get("Set-Cookie")).toEndWith("Max-Age=1800");
     expect(issued.body).not.toHaveProperty("block");
     expect(issued.body).not.toHaveProperty("degraded");
   });

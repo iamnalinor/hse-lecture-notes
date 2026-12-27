@@ -128,7 +128,7 @@ test("the automatic search is switched by an optional boolean in the policy", ()
   }).toThrow();
 });
 
-test.each(["maxBodyBytes", "maxHistoryChars", "allowanceTtlMs", "sessionTtlMs"])(
+test.each(["maxBodyBytes", "maxHistoryChars", "sessionTtlMs"])(
   "%s must hold a usable request or lifetime",
   (field) => {
     expect(() => {
@@ -153,4 +153,13 @@ test("init-db refuses invalid defaults before invoking Wrangler", () => {
   );
   expect(result.exitCode).toBe(1);
   expect(result.stderr.toString()).toContain("policy.maxBodyBytes");
+});
+
+test("accepts an old policy export and drops its retired allowance lifetime", () => {
+  const exported = { ...defaults, allowanceTtlMs: 120000 };
+  validatePolicyPatch(exported);
+  expect(withoutRetiredFields(exported)).not.toHaveProperty("allowanceTtlMs");
+  expect(() => {
+    validatePolicyPatch({ allowanceTtlMs: 1, typo: true });
+  }).toThrow("typo");
 });

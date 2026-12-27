@@ -17,6 +17,8 @@ import { consumeRateLimit, rateLimitHeaders } from "../rate-limit/limiter";
 import { networkKey } from "../rate-limit/network-key";
 import { allowanceCookie } from "./cookie";
 
+const ALLOWANCE_TTL_MS = 30 * 60_000;
+
 export type AllowanceRequestBody = {
   turnstileToken?: string;
   sessionToken?: string;
@@ -198,7 +200,7 @@ export async function handleAllowance(
     browserId: human.browserId,
     fingerprint,
     nowMs,
-    ttlMs: policy.allowanceTtlMs,
+    ttlMs: ALLOWANCE_TTL_MS,
   });
   return issuedResponse(
     {
@@ -206,7 +208,7 @@ export async function handleAllowance(
       account,
       browserToken: human.browserToken,
       maxQuestionChars: policyQuestionLimit(policy.maxQuestionChars),
-      ttlMs: policy.allowanceTtlMs,
+      ttlMs: ALLOWANCE_TTL_MS,
     },
     request,
   );

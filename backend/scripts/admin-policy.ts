@@ -50,7 +50,6 @@ export const MINIMUMS: Readonly<Record<string, number>> = {
   maxRunDurationMs: 1000,
   staleRunTimeoutMs: 1000,
   // `exp` counts whole seconds: a shorter life is over at the moment it is issued.
-  allowanceTtlMs: 1000,
   sessionTtlMs: 1000,
   threadsPageSize: 1,
 };
@@ -143,9 +142,9 @@ function validatePriorityBuckets(value: unknown): void {
 /**
 Fields the Worker no longer reads but a stored policy may still hold. `set-policy` drops them from
 the merged policy, so a later patch validates (`maxHistoryMessages`: removed 30.11.2026, the
-history window is bounded by size alone).
+history window is bounded by size alone; `allowanceTtlMs`: fixed in code since 27.12.2026).
 */
-const RETIRED_FIELDS = new Set(["maxHistoryMessages"]);
+const RETIRED_FIELDS = new Set(["maxHistoryMessages", "allowanceTtlMs"]);
 
 export function withoutRetiredFields<T extends object>(policy: T): T {
   return Object.fromEntries(
@@ -170,7 +169,10 @@ export function mergePatch(target: unknown, patch: unknown): unknown {
 }
 
 export function validatePolicyPatch(value: unknown): void {
-  validateObject(value, defaults, { path: "policy", isPatch: true });
+  validateObject(isObject(value) ? withoutRetiredFields(value) : value, defaults, {
+    path: "policy",
+    isPatch: true,
+  });
 }
 
 function validateRoute(route: BucketModel): void {
