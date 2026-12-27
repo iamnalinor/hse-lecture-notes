@@ -178,7 +178,9 @@ describe("HeaderSearch", () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     results.isBroken = true;
     await userEvent.type(mount(), "ряд");
-    expect(await screen.findByRole("alert")).toHaveTextContent("Не удалось показать результаты");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Не удалось показать результаты (the formulas did not load)",
+    );
     expect(screen.getByRole("button", { name: "Обновить" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Показать еще/u })).toBeNull();
     expect(field()).toHaveValue("ряд");

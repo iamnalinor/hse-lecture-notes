@@ -57,7 +57,7 @@ export const LazyChat = ({ general = false }: { readonly general?: boolean }) =>
   }
   if (load.status === "ready") {
     return (
-      <FailureBoundary fallback={null}>
+      <FailureBoundary fallback={() => null}>
         <load.Runtime general={general} />
       </FailureBoundary>
     );
