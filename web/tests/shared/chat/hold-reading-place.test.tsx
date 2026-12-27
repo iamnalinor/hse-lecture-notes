@@ -87,3 +87,18 @@ it("leaves the page alone on a phone, where the panel covers it", async () => {
   await frame();
   expect(scrollBy).not.toHaveBeenCalled();
 });
+
+it("holds the paragraph again on close after the reader has moved", async () => {
+  setChatOpen(true);
+  render(<Page />);
+  await frame();
+  await frame();
+  globalThis.dispatchEvent(new Event("pointerdown"));
+  act(() => {
+    setChatOpen(false);
+  });
+  page.top = 80;
+  await frame();
+  await frame();
+  expect(page.top).toBe(300);
+});

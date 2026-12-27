@@ -14,9 +14,11 @@ export const useRootOpenClassSync = (isOpen: boolean): void => {
 
   useEffect(() => {
     const root = document.documentElement;
-    if (isOpen) {
+    if (root.classList.contains("ai-open") !== isOpen) {
       holdReadingPlace();
-      root.classList.add("ai-open");
+      root.classList.toggle("ai-open", isOpen);
+    }
+    if (isOpen) {
       if (
         globalThis.window.matchMedia("(max-width: 720px)").matches &&
         savedScrollYRef.current === null
@@ -25,7 +27,6 @@ export const useRootOpenClassSync = (isOpen: boolean): void => {
       }
       return;
     }
-    root.classList.remove("ai-open");
     if (savedScrollYRef.current === null) {
       return;
     }
