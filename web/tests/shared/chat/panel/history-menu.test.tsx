@@ -9,7 +9,7 @@ const history = {
   hasMore: true,
   isLoadingMore: false,
   loadMore: vi.fn(),
-  moreError: false,
+  moreError: null as null | string,
   messages: [{ id: "answer" }],
   threads: [{ id: "1", title: "Матрицы" }],
 };
@@ -29,10 +29,11 @@ it("loads older chats near the bottom and offers a manual retry on failure", () 
   view.rerender(header());
   expect(screen.getByRole("status", { name: "Загружаем чаты" })).toBeInTheDocument();
   history.isLoadingMore = false;
-  history.moreError = true;
+  history.moreError = "HTTP 503";
   view.rerender(header());
   fireEvent.scroll(menu);
   expect(history.loadMore).toHaveBeenCalledTimes(1);
+  expect(screen.getByText("HTTP 503")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Повторить загрузку" }));
   expect(history.loadMore).toHaveBeenCalledTimes(2);
 });

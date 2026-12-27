@@ -21,7 +21,7 @@ afterEach(() => {
 const skeletonAt = (path: string) => {
   render(
     <MemoryRouter initialEntries={[path]}>
-      <ChatShell failure={null} />
+      <ChatShell load={{ status: "loading" }} />
     </MemoryRouter>,
   );
   const skeleton = screen.getByRole("status");

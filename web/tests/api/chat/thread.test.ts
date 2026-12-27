@@ -34,8 +34,23 @@ it("ends an expired session on a history read", async () => {
     "fetch",
     vi.fn().mockResolvedValue(Response.json({ code: "session_expired" }, { status: 401 })),
   );
-  expect(await fetchChatThread("chosen")).toBeNull();
+  await expect(fetchChatThread("chosen")).rejects.toThrow("session_expired");
   expect(readStoredAuth().sessionToken).toBeNull();
+});
+
+it.each([
+  [404, { code: "thread_not_found", message: "Беседа не найдена." }, "Беседа не найдена."],
+  [500, {}, "HTTP 500"],
+])("says why the server refused to give a thread: %s", async (status, body, reason) => {
+  seedChatAuth(identity);
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(body, { status })));
+  await expect(fetchChatThread("chosen")).rejects.toThrow(reason);
+});
+
+it("rejects a thread in an unknown format instead of passing it for a missing one", async () => {
+  seedChatAuth(identity);
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ threads: "none" })));
+  await expect(fetchChatThread("chosen")).rejects.toMatchObject({ name: "ZodError" });
 });
 
 it("discards a response after a different account signs in without retrying its thread ID", async () => {

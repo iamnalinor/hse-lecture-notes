@@ -41,7 +41,7 @@ const HistoryMenu = ({
         if (
           chat.hasMore &&
           !chat.isLoadingMore &&
-          !chat.moreError &&
+          chat.moreError === null &&
           scrollHeight - scrollTop - clientHeight <= 48
         ) {
           void chat.loadMore();
@@ -69,17 +69,22 @@ const HistoryMenu = ({
           <Text type="text-subhead/loose" widths={["w-4/5", "w-3/5", "w-[70%]"]} />
         </div>
       )}
-      {chat.moreError && (
-        <button
-          className="ai-hist-item ai-hist-retry"
-          onClick={() => {
-            void chat.loadMore();
-          }}
-          type="button"
-        >
-          <RotateCwIcon />
-          Повторить загрузку
-        </button>
+      {chat.moreError !== null && (
+        <>
+          <button
+            className="ai-hist-item ai-hist-retry"
+            onClick={() => {
+              void chat.loadMore();
+            }}
+            type="button"
+          >
+            <RotateCwIcon />
+            Повторить загрузку
+          </button>
+          <p className="ai-error-detail px-3 pb-2 wrap-anywhere" role="status">
+            {chat.moreError}
+          </p>
+        </>
       )}
     </div>
   );

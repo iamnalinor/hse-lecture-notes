@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 
 import { canQuotePage, type ChatMessage } from "#web/domain/chat/model.ts";
+import { failureDetail } from "#web/domain/failure.ts";
 import { RotateCwIcon } from "#web/shared/ui/icons.tsx";
 import { Spinner } from "#web/shared/ui/spinner.tsx";
 
@@ -29,35 +30,42 @@ const EarlierMessagesButton = () => {
     return null;
   }
   return (
-    <button
-      aria-busy={chat.earlierStatus === "loading"}
-      className="relative mx-auto block underline disabled:text-muted"
-      disabled={chat.earlierStatus === "loading"}
-      onClick={(event) => {
-        const element = event.currentTarget.parentElement?.querySelector(".ai-msg");
-        if (element !== undefined && element !== null) {
-          anchorRef.current = { element, top: element.getBoundingClientRect().top };
-        }
-        void chat.loadEarlier();
-      }}
-      type="button"
-    >
-      {chat.earlierStatus === "error" ? (
-        <span className="inline-flex max-w-full items-center gap-1">
-          <RotateCwIcon />
-          Повторить загрузку предыдущих сообщений
-        </span>
-      ) : (
-        <>
-          {chat.earlierStatus === "loading" && (
-            <span className="absolute inset-y-0 right-full mr-2 flex items-center">
-              <Spinner />
-            </span>
-          )}
-          Показать предыдущие сообщения
-        </>
+    <div className="text-center">
+      <button
+        aria-busy={chat.earlierStatus === "loading"}
+        className="relative mx-auto block underline disabled:text-muted"
+        disabled={chat.earlierStatus === "loading"}
+        onClick={(event) => {
+          const element = event.currentTarget.closest(".ai-log")?.querySelector(".ai-msg");
+          if (element !== undefined && element !== null) {
+            anchorRef.current = { element, top: element.getBoundingClientRect().top };
+          }
+          void chat.loadEarlier();
+        }}
+        type="button"
+      >
+        {chat.earlierStatus === "error" ? (
+          <span className="inline-flex max-w-full items-center gap-1">
+            <RotateCwIcon />
+            Повторить загрузку предыдущих сообщений
+          </span>
+        ) : (
+          <>
+            {chat.earlierStatus === "loading" && (
+              <span className="absolute inset-y-0 right-full mr-2 flex items-center">
+                <Spinner />
+              </span>
+            )}
+            Показать предыдущие сообщения
+          </>
+        )}
+      </button>
+      {chat.earlierStatus === "error" && (
+        <p className="ai-error-detail wrap-anywhere" role="status">
+          {chat.earlierError}
+        </p>
       )}
-    </button>
+    </div>
   );
 };
 
@@ -74,8 +82,14 @@ export const ChatLog = ({
       <ChatMessagesSkeleton />
     );
   }
-  if (chat.isThreadFailed) {
-    return <ChatLoadError failure={threadLoadFailure()} onRetry={chat.retryThread} />;
+  if (chat.threadFailure !== null) {
+    return (
+      <ChatLoadError
+        detail={failureDetail(chat.threadFailure)}
+        failure={threadLoadFailure(chat.threadFailure)}
+        onRetry={chat.retryThread}
+      />
+    );
   }
   if (chat.messages.length === 0) {
     return <ChatEmptyView />;

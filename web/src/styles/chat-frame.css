@@ -355,11 +355,15 @@ html.ai-open .ai-panel {
   font-weight: 600;
 }
 .ai-load-error p {
-  margin: 4px 0 18px;
+  margin: 4px 0 0;
   color: var(--muted);
   font-size: 13px;
   line-height: 19px;
   text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.ai-load-error .ai-btn {
+  margin-top: 18px;
 }
 
 @media (prefers-reduced-motion: reduce) {

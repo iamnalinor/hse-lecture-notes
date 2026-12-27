@@ -1,67 +1,32 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
 import type { ChatMessage } from "#web/domain/chat/model.ts";
 
 import { fetchChatThread, type ThreadResponse } from "#web/api/chat/client.ts";
 import { readStoredAuth } from "#web/api/chat/storage.ts";
+import { asError } from "#web/domain/failure.ts";
 
 import type { ThreadRequest } from "./thread-request.ts";
 
-import { setShownThread, shownThread } from "./shown-threads.ts";
+import { shownThread } from "./shown-threads.ts";
+import { useApplyPage } from "./use-apply-page.ts";
 import { useEarlierMessages } from "./use-earlier-messages.ts";
+import { type PageState, usePageState } from "./use-page-state.ts";
 import { useRunStatusPoller } from "./use-run-status.ts";
 import { useThreadHistory } from "./use-thread-history.ts";
 
-/** `superseded`: a newer load took over, so this one's outcome is not the reader's concern. */
-export type ThreadLoadResult = "loaded" | "superseded" | "unavailable";
+/**
+`superseded`: a newer load took over, so this one's outcome is not the reader's concern. An `Error` is why the
+thread did not load.
+*/
+export type ThreadLoadResult = "loaded" | "superseded" | Error;
 
-const readThread = async (threadId?: null | string): Promise<null | ThreadResponse> => {
+const readThread = async (threadId?: null | string): Promise<Error | ThreadResponse> => {
   try {
-    return await fetchChatThread(threadId);
-  } catch {
-    return null;
+    return (await fetchChatThread(threadId)) ?? new Error("Chat session changed");
+  } catch (error) {
+    return asError(error);
   }
-};
-
-const hasIdentity = (isConfigured: boolean): boolean =>
-  isConfigured && readStoredAuth().browserToken !== null;
-
-const usePageState = ({
-  pageKey,
-  isConfigured,
-  onHistory,
-}: Pick<ThreadStateOptions, "isConfigured" | "onHistory" | "pageKey">) => {
-  const [threadId, setThreadId] = useState<null | string>(() =>
-    hasIdentity(isConfigured) ? (shownThread(pageKey) ?? null) : null,
-  );
-  const [messages, setMessages] = useState<readonly ChatMessage[]>([]);
-  const [isStreaming, setIsStreaming] = useState(false);
-  const [isThreadLoading, setIsThreadLoading] = useState(() => hasIdentity(isConfigured));
-
-  const [isThreadFailed, setIsThreadFailed] = useState(false);
-  const [pollRunId, setPollRunId] = useState<null | string>(null);
-  const setActiveThreadId = useCallback(
-    (id: null | string) => {
-      setShownThread(pageKey, id);
-      setThreadId(id);
-    },
-    [pageKey],
-  );
-  return {
-    onHistory,
-    activeThreadId: threadId,
-    setActiveThreadId,
-    messages,
-    setMessages,
-    isStreaming,
-    setIsStreaming,
-    pollRunId,
-    setPollRunId,
-    isThreadLoading,
-    setIsThreadLoading,
-    isThreadFailed,
-    setIsThreadFailed,
-  };
 };
 
 type PageRestore = {
@@ -117,50 +82,6 @@ const usePageRestore = (options: PageRestore) => {
   useEffect(() => invalidateLoad, [invalidateLoad]);
 };
 
-const runningId = (items: readonly ChatMessage[]) => {
-  const last = items.at(-1);
-  return last?.role === "assistant" && last.status === "running" ? last.runId : null;
-};
-
-const selectThread = (data: ThreadResponse, { id, isVisitStart }: ThreadRequest) => {
-  const latest = data.thread;
-  const latestRun = latest === null ? null : runningId(latest.messages);
-  const isAnswering = isVisitStart && id === null && latestRun !== null;
-  const selected = latest !== null && (isAnswering || latest.id === id) ? latest : null;
-  const items = selected?.messages ?? [];
-  return { selected, items, run: runningId(items) };
-};
-
-/** Puts a loaded page on screen: the thread, its history list and whether a run is still going. */
-const useApplyPage = (
-  page: ReturnType<typeof usePageState>,
-  replacePage: ReturnType<typeof useThreadHistory>["replacePage"],
-  setCursor: ReturnType<typeof useEarlierMessages>["setCursor"],
-) => {
-  const { setActiveThreadId, setMessages, setIsStreaming, setPollRunId, onHistory } = page;
-  return useCallback(
-    (data: ThreadResponse, request: ThreadRequest) => {
-      onHistory(data.thread?.messages ?? []);
-      const { selected, items, run } = selectThread(data, request);
-      replacePage({ ...data, thread: selected });
-      setActiveThreadId(selected?.id ?? null);
-      setMessages(items);
-      setCursor(selected?.beforeSeq ?? null);
-      setIsStreaming(run !== null);
-      setPollRunId(run);
-    },
-    [
-      onHistory,
-      replacePage,
-      setActiveThreadId,
-      setCursor,
-      setMessages,
-      setIsStreaming,
-      setPollRunId,
-    ],
-  );
-};
-
 /**
 A load the reader waits for: it is a skeleton while under way and a retryable failure when it ends
 unavailable. Opening a thread from history leaves the current one at once: its messages, run and
@@ -169,21 +90,21 @@ so the new thread, even one that fails to load, never inherits a stream that is 
 */
 const useThreadView = (
   loadThread: (request: ThreadRequest) => Promise<ThreadLoadResult>,
-  page: ReturnType<typeof usePageState>,
+  page: PageState,
   setCursor: ReturnType<typeof useEarlierMessages>["setCursor"],
 ) => {
-  const { setActiveThreadId, setMessages, setIsStreaming, setPollRunId, setIsThreadFailed } = page;
+  const { setActiveThreadId, setMessages, setIsStreaming, setPollRunId, setThreadFailure } = page;
   const requestedRef = useRef<ThreadRequest>({ id: null, isVisitStart: false });
   const showThread = useCallback(
     async (request: ThreadRequest): Promise<ThreadLoadResult> => {
       requestedRef.current = request;
       const result = await loadThread(request);
       if (result !== "superseded") {
-        setIsThreadFailed(result === "unavailable");
+        setThreadFailure(result === "loaded" ? null : result);
       }
       return result;
     },
-    [loadThread, setIsThreadFailed],
+    [loadThread, setThreadFailure],
   );
   const retryThread = useCallback(() => {
     void showThread(requestedRef.current);
@@ -203,12 +124,12 @@ const useThreadView = (
 };
 
 const useThreadRequests = (
-  page: ReturnType<typeof usePageState>,
+  page: PageState,
   history: ReturnType<typeof useThreadHistory>,
   earlier: ReturnType<typeof useEarlierMessages>,
 ) => {
   const { setCursor, cancelEarlier } = earlier;
-  const { setIsThreadLoading, setIsThreadFailed } = page;
+  const { setIsThreadLoading, setThreadFailure } = page;
   const requestRef = useRef(0);
   const listOnlyRequestRef = useRef<null | number>(null);
   const { mergeList } = history;
@@ -216,19 +137,19 @@ const useThreadRequests = (
     requestRef.current += 1;
     cancelEarlier();
     setIsThreadLoading(false);
-    setIsThreadFailed(false);
-  }, [cancelEarlier, setIsThreadFailed, setIsThreadLoading]);
-  const applyPage = useApplyPage(page, history.replacePage, setCursor);
+    setThreadFailure(null);
+  }, [cancelEarlier, setIsThreadLoading, setThreadFailure]);
+  const applyPage = useApplyPage(page, history, setCursor);
   const loadThread = useCallback(
     async (target: ThreadRequest, isBackground = false): Promise<ThreadLoadResult> => {
       const request = ++requestRef.current;
       cancelEarlier();
       setIsThreadLoading(!isBackground);
-      setIsThreadFailed(false);
+      setThreadFailure(null);
       const data = await readThread(target.id);
       if (request !== requestRef.current) {
         if (
-          data !== null &&
+          !(data instanceof Error) &&
           listOnlyRequestRef.current === request &&
           requestRef.current === request + 1
         ) {
@@ -237,13 +158,13 @@ const useThreadRequests = (
         return "superseded";
       }
       setIsThreadLoading(false);
-      if (data === null) {
-        return "unavailable";
+      if (data instanceof Error) {
+        return data;
       }
-      applyPage(data, target);
+      applyPage(data, target, isBackground);
       return "loaded";
     },
-    [applyPage, cancelEarlier, mergeList, setIsThreadFailed, setIsThreadLoading],
+    [applyPage, cancelEarlier, mergeList, setIsThreadLoading, setThreadFailure],
   );
   const startFresh = () => {
     listOnlyRequestRef.current = requestRef.current;
@@ -313,6 +234,7 @@ export const useThreadState = ({
     canStop: page.isStreaming && page.pollRunId === null,
     invalidateLoad: startFresh,
     earlierStatus: earlier.status,
+    earlierError: earlier.error,
     hasEarlier: page.activeThreadId !== null && earlier.cursor !== null,
     loadEarlier: () => earlier.load(page.activeThreadId),
   };

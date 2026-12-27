@@ -4,11 +4,9 @@ import { useLocation } from "react-router";
 
 import { canQuotePage, parseDocContext } from "#web/domain/chat/model.ts";
 
-import type { ChatLoadFailure } from "./load-failure.ts";
-
 import { setChatOpen } from "../open-state.ts";
 import { focusHeaderChatButton, useMobileFocus } from "../panel/use-mobile-focus.ts";
-import { loadChatRuntime } from "../runtime-loader.ts";
+import { type ChatRuntimeLoad, loadChatRuntime } from "../runtime-loader.ts";
 import { hasShownThread } from "../session/shown-threads.ts";
 import { restoreStoredChatWidth } from "../stored-width.ts";
 import { useRootOpenClassSync } from "../use-root-open-class.ts";
@@ -38,12 +36,12 @@ const ShellSkeleton = () => {
 /**
 The panel in the main bundle: it opens on the click while the chat code downloads, in the frame
 (`chat-frame.css`) the real panel uses, so the real one takes its place without a jump.
-`failure` is `null` while the download is under way.
+`load` is not `failed` while the download is under way.
 */
 export const ChatShell = ({
-  failure,
+  load,
 }: {
-  readonly failure: ChatLoadFailure | null;
+  readonly load: Exclude<ChatRuntimeLoad, { readonly status: "ready" }>;
 }): JSX.Element => {
   const [panel, setPanel] = useState<HTMLElement | null>(null);
   useRootOpenClassSync(true);
@@ -61,17 +59,18 @@ export const ChatShell = ({
     };
   }, []);
   return createPortal(
-    <ChatShellFrame isBusy={failure === null} onClose={close} panelRef={setPanel}>
-      {failure === null ? (
-        <ShellSkeleton />
-      ) : (
+    <ChatShellFrame isBusy={load.status !== "failed"} onClose={close} panelRef={setPanel}>
+      {load.status === "failed" ? (
         <ChatLoadError
-          failure={failure}
+          detail={load.detail}
+          failure={load.failure}
           onRetry={() => {
             loadChatRuntime();
             panel?.focus();
           }}
         />
+      ) : (
+        <ShellSkeleton />
       )}
     </ChatShellFrame>,
     document.body,

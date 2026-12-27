@@ -80,9 +80,13 @@ const readHistoryPage = async (
       allowanceExpiresAt: 0,
     });
   }
-  return res.ok ? (threadResponse.safeParse(res.data).data ?? null) : null;
+  if (!res.ok) {
+    throw new Error(describeApiFailure(res));
+  }
+  return threadResponse.parse(res.data);
 };
 
+/** `null`: there is no account to read for, or another one signed in meanwhile. A failed read throws. */
 export const fetchChatThread = async (
   threadId?: null | string,
   before?: HistoryCursor,

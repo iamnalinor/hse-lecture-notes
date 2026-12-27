@@ -51,6 +51,7 @@ vi.mock("#web/shared/chat/session/context.tsx", () => ({
     threads: [],
     user: { id: 1, name: "Albert" },
     degraded: { active: false },
+    threadFailure: null,
   }),
 }));
 vi.mock("#web/shared/chat/composer/composer.tsx", () => ({ ChatComposer: () => null }));

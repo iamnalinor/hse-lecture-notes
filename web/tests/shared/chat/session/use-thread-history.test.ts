@@ -60,3 +60,45 @@ it("orders merged history by recency and retains newer local summaries", () => {
   expect(result.current.threads).toEqual([local, streamed, refreshed, newer, older]);
   expect(result.current.hasMore).toBe(true);
 });
+
+it("keeps the opened pages and their cursor when the first page is read again", async () => {
+  vi.mocked(fetchChatThread).mockReset();
+  const first = summary("first", 20);
+  const older = summary("older", 10);
+  const { result } = renderHook(useThreadHistory);
+  act(() => {
+    result.current.replacePage(page([first], true));
+  });
+  vi.mocked(fetchChatThread).mockResolvedValueOnce(page([older], true));
+  await act(() => result.current.loadMore());
+  const refreshed = summary("first", 20, "Новый заголовок");
+  act(() => {
+    result.current.refreshPage(page([refreshed], true));
+  });
+  expect(result.current.threads).toEqual([refreshed, older]);
+  vi.mocked(fetchChatThread).mockResolvedValueOnce(page([], false));
+  await act(() => result.current.loadMore());
+  expect(fetchChatThread).toHaveBeenLastCalledWith(null, older);
+});
+
+it("takes the context limit of the open thread from the thread itself", () => {
+  const { result } = renderHook(useThreadHistory);
+  const listed = { ...summary("open", 20), contextLimited: false };
+  act(() => {
+    result.current.replacePage({
+      ...page([listed], false),
+      thread: { ...listed, contextLimited: true, createdAt: 1, messages: [] },
+    });
+  });
+  expect(result.current.threads).toEqual([{ ...listed, contextLimited: true }]);
+});
+
+it("names the reason the next page did not load", async () => {
+  const { result } = renderHook(useThreadHistory);
+  act(() => {
+    result.current.replacePage(page([summary("first", 20)], true));
+  });
+  vi.mocked(fetchChatThread).mockRejectedValueOnce(new Error("HTTP 503"));
+  await act(() => result.current.loadMore());
+  expect(result.current.moreError).toBe("HTTP 503");
+});

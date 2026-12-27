@@ -62,5 +62,5 @@ export const LazyChat = ({ general = false }: { readonly general?: boolean }) =>
       </FailureBoundary>
     );
   }
-  return isOpen ? <ChatShell failure={load.status === "failed" ? load.failure : null} /> : null;
+  return isOpen ? <ChatShell load={load} /> : null;
 };

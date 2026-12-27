@@ -7,6 +7,7 @@ import {
   isOfflineSupported,
   readCachedHashes,
 } from "#web/api/offline-cache.ts";
+import { failureDetail } from "#web/domain/failure.ts";
 import { countSavedDocs, type OfflineCount } from "#web/domain/offline.ts";
 
 import { whenOnOwnWorker } from "./sw-registration.ts";
@@ -91,8 +92,10 @@ const downloadState = (
     return { ...progress, kind: "running", source: "user" };
   }
   if (mutation.status === "error") {
-    const message = mutation.error instanceof Error ? mutation.error.message : "";
-    return { kind: "failed", message: message === "" ? "Не получилось скачать" : message };
+    return {
+      kind: "failed",
+      message: `Не получилось скачать материалы (${failureDetail(mutation.error)})`,
+    };
   }
   return background === undefined
     ? { kind: "idle" }

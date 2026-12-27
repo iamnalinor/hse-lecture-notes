@@ -36,6 +36,8 @@ export type ChatContextValue = {
   readonly isStreaming: boolean;
   /** The thread on screen did not load: no messages, nothing to send into, only a retry or a way out. */
   readonly isThreadFailed: boolean;
+  /** Why it did not. */
+  readonly threadFailure: Error | null;
   readonly isThreadLoading: boolean;
   readonly login: () => Promise<void>;
   readonly messages: readonly ChatMessage[];
@@ -50,12 +52,15 @@ export type ChatContextValue = {
   readonly setDraft: (value: string) => void;
   readonly stop: () => void;
   readonly switchAccount: () => Promise<void>;
+  /** The technical reason of the last failure, meant for `earlierStatus: "error"`. */
+  readonly earlierError: null | string;
   readonly earlierStatus: "error" | "idle" | "loading";
   readonly hasEarlier: boolean;
   readonly loadEarlier: () => Promise<void>;
   readonly loadMore: () => Promise<void>;
   readonly hasMore: boolean;
-  readonly moreError: boolean;
+  /** The technical reason the next page of the history did not load. */
+  readonly moreError: null | string;
   readonly isLoadingMore: boolean;
   readonly threads: readonly ChatThreadSummary[];
   readonly tier: ChatTier;

@@ -164,7 +164,7 @@ const MessageError = ({
         <div>
           Не удалось получить ответ
           <div className="ai-error-detail">
-            {message.errorMessage ?? "Запрос не удалось завершить."}
+            {message.errorMessage ?? "Сервер не передал причину"}
           </div>
           {ids !== null && <div className="ai-error-ids">{ids}</div>}
         </div>

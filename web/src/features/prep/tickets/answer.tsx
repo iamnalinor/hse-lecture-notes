@@ -20,7 +20,7 @@ type Props = {
 /** Render the answer, then the content of the referenced blocks. */
 export const TicketAnswer = ({ answer, course, prepId, refs, withProofs }: Props) => {
   const labels = useLabelIndex()[course];
-  const { blocks, isPending } = useAnswerBlocks({ course, prepId, refs, withProofs });
+  const { blocks, failure, isPending } = useAnswerBlocks({ course, prepId, refs, withProofs });
 
   if (isPending) {
     return (
@@ -44,8 +44,10 @@ export const TicketAnswer = ({ answer, course, prepId, refs, withProofs }: Props
           variant="notes"
         />
       ))}
-      {blocks.length < refs.length && (
-        <p className="text-body text-muted">Часть ответа не удалось загрузить.</p>
+      {failure !== null && (
+        <p className="text-body wrap-anywhere text-muted">
+          Часть ответа не удалось загрузить: {failure}
+        </p>
       )}
     </div>
   );

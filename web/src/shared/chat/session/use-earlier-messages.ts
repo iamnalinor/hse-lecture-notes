@@ -3,6 +3,7 @@ import { type Dispatch, type SetStateAction, useCallback, useRef, useState } fro
 import type { ChatMessage } from "#web/domain/chat/model.ts";
 
 import { fetchChatThread } from "#web/api/chat/client.ts";
+import { failureDetail } from "#web/domain/failure.ts";
 
 type Messages = readonly ChatMessage[];
 
@@ -13,8 +14,11 @@ const mergeEarlier = (older: Messages, current: Messages): Messages => {
 
 const readEarlier = async (threadId: string, cursor: number) => {
   const response = await fetchChatThread(threadId, undefined, cursor);
-  if (response?.thread?.id !== threadId) {
-    throw new Error("History unavailable");
+  if (response === null) {
+    throw new Error("Chat session changed");
+  }
+  if (response.thread?.id !== threadId) {
+    throw new Error("The server did not return this chat");
   }
   return response.thread;
 };
@@ -22,11 +26,17 @@ const readEarlier = async (threadId: string, cursor: number) => {
 export const useEarlierMessages = (setMessages: Dispatch<SetStateAction<Messages>>) => {
   const [cursor, setCursor] = useState<null | number>(null);
   const [status, setStatus] = useState<"error" | "idle" | "loading">("idle");
+  const [error, setError] = useState<null | string>(null);
   const pendingRef = useRef<null | symbol>(null);
   const cancelEarlier = useCallback(() => {
     pendingRef.current = null;
     setStatus("idle");
   }, []);
+  const fail = (reason: unknown): void => {
+    cancelEarlier();
+    setError(failureDetail(reason));
+    setStatus("error");
+  };
   const load = async (threadId: null | string) => {
     if (threadId === null || cursor === null || pendingRef.current !== null) {
       return;
@@ -42,12 +52,11 @@ export const useEarlierMessages = (setMessages: Dispatch<SetStateAction<Messages
       setMessages((current) => mergeEarlier(thread.messages, current));
       setCursor(thread.beforeSeq ?? null);
       cancelEarlier();
-    } catch {
+    } catch (error) {
       if (pendingRef.current === request) {
-        cancelEarlier();
-        setStatus("error");
+        fail(error);
       }
     }
   };
-  return { cursor, setCursor, status, cancelEarlier, load };
+  return { cursor, setCursor, status, error, cancelEarlier, load };
 };

@@ -3,6 +3,7 @@ import { useQueries } from "@tanstack/react-query";
 import type { TicketRef } from "#web/domain/schemas.ts";
 
 import { fragmentQuery } from "#web/api/queries.ts";
+import { failureDetail } from "#web/domain/failure.ts";
 import { refsWithProof } from "#web/domain/tickets.ts";
 import { extractAnswerPart } from "#web/shared/reader/references/extract-preview.ts";
 
@@ -17,7 +18,7 @@ type Answer = {
 
 /**
 The content of the blocks that answer a question, cut from their lectures; a block that could not be loaded is
-left out. A lecture proof is omitted when the prep page provides its own outline (`refsWithProof`).
+left out, and `failure` says why. A lecture proof is omitted when the prep page provides its own outline (`refsWithProof`).
 */
 export const useAnswerBlocks = ({ course, prepId, refs, withProofs }: Answer) => {
   const proved = refsWithProof(refs, prepId);
@@ -36,7 +37,14 @@ export const useAnswerBlocks = ({ course, prepId, refs, withProofs }: Answer) =>
     })),
   });
   const extracted = documents.flatMap((document) => document.data ?? []);
+  const found = new Set(
+    extracted.filter((item) => item.html !== undefined).map((item) => item.ref.id),
+  );
+  const missing = refs.filter((ref) => !found.has(ref.id)).map((ref) => ref.id);
+  const error = documents.find((document) => document.error !== null)?.error ?? null;
+  const absent = missing.length === 0 ? null : `в конспекте нет блока ${missing.join(", ")}`;
   return {
+    failure: error === null ? absent : failureDetail(error),
     blocks: refs
       .map((ref) => ({ html: extracted.find((item) => item.ref.id === ref.id)?.html, ref }))
       .filter((item): item is { html: string; ref: TicketRef } => item.html !== undefined),
