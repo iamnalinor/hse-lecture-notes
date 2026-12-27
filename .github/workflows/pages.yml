@@ -213,7 +213,7 @@ jobs:
           curl --fail --silent --head "${URL}pdf/calculus_kr1.pdf" >/dev/null
           curl --fail --silent "${URL}calculus/colloq1/" | grep -q '<title>Подготовка к коллоквиуму 1'
           curl --fail --silent --head "${URL}pdf/calculus_colloq1.pdf" >/dev/null
-          curl --fail --silent "${URL}programs/calculus/" | grep -q '<title>Математический анализ: план учебной дисциплины'
+          curl --fail --silent "${URL}programs/calculus/" | grep -q '<title>Математический анализ: программа учебной дисциплины'
           # Generated from content/pud/calculus.yaml, not a file of the repository
           curl --fail --silent "${URL}programs/calculus.md" | grep -q '^# Оценка'
           curl --fail --silent --head "${URL}pdf/discrete_kr1_cheatsheet_1side.pdf" >/dev/null

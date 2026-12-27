@@ -13,7 +13,7 @@ describe("DocsMenu", () => {
       "/programs/",
       "/legal/",
     ]);
-    expect(screen.getByRole("link", { name: /Планы учебных дисциплин/u })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /Программы учебных дисциплин/u })).toHaveAttribute(
       "href",
       "/programs/",
     );
@@ -26,7 +26,7 @@ describe("DocsMenu", () => {
   it.each(["/programs/algebra/", "/programs"])("names and marks the syllabi on %s", (route) => {
     renderWithApp(<DocsMenu />, { route });
     fireEvent.click(screen.getByRole("button", { name: "ПУДы" }));
-    expect(screen.getByRole("link", { name: /Планы учебных дисциплин/u })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /Программы учебных дисциплин/u })).toHaveAttribute(
       "aria-current",
       "page",
     );

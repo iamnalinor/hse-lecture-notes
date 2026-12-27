@@ -20,7 +20,7 @@
 | Подготовка к КР, коллоквиуму, экзамену, квизу | `debt.md` (что не доделано) → `prompts/prep.md` → `markup.md` §11 → `courses/<course>.md` (контрольные, «Что следует из ПУД») → `content/pud/<course>.yaml` |
 | Отревьюить подготовку | `prompts/facts.md` → `prompts/prep-review.md` → `prompts/prep.md` |
 | Читлист к КР | `prompts/cheatsheet.md` → `courses/<course>.md` → `content/prep/<course>/krN.md` |
-| ПУД, «План учебной дисциплины» (`content/pud/<id>.yaml` → `/programs/<id>/`) | `prompts/pud.md` |
+| ПУД, «Программа учебной дисциплины» (`content/pud/<id>.yaml` → `/programs/<id>/`) | `prompts/pud.md` |
 | Правовые документы (`content/legal/`: тексты обновляет `pipeline/sync_legal.py`, вручную не правятся) | `site.md` → `style/writing-ru.md` |
 | Отревьюить любую другую страницу | `prompts/facts.md` → промпт этой страницы → `style/writing-ru.md` |
 | Работать над сайтом и ревьюить его | `web/README.md` → `site.md` → `style/design.md` |

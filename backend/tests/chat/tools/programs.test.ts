@@ -22,7 +22,7 @@ function seedSyllabus(): TrackedD1 {
   shim.sqlite
     .query(
       `INSERT INTO course_documents (id, course, doc_kind, doc_id, order_index, title, date, outline_json, body_tex, content_hash, updated_at)
-       VALUES ('programs:program:calculus', 'programs', 'program', 'calculus', 1, 'Математический анализ: план учебной дисциплины', NULL, ?, '', 'h', 1)`,
+       VALUES ('programs:program:calculus', 'programs', 'program', 'calculus', 1, 'Математический анализ: программа учебной дисциплины', NULL, ?, '', 'h', 1)`,
     )
     .run(JSON.stringify(outline));
   for (const [index, [anchor, heading, text]] of SECTIONS.entries()) {

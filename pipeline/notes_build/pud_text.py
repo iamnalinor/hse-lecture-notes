@@ -217,7 +217,7 @@ def _about(page: dict) -> str:
     credits = page["credits"]
     word = "кредит" if credits == 1 else "кредита" if 2 <= credits <= 4 else "кредитов"
     facts = [
-        "План учебной дисциплины (ПУД), 1 курс ПИ ФКН ВШЭ, 2026/27",
+        "Программа учебной дисциплины (ПУД), 1 курс ПИ ФКН ВШЭ, 2026/27",
         kind,
         f"модуль {first}" if first == last else f"модули {first}–{last}",
         *([f"{credits} {word}"] if credits else []),
@@ -264,7 +264,7 @@ def sections(page: dict) -> list[Section]:
 def keywords(page: dict) -> str:
     """The words a student looks the course up by, apart from its title."""
     seminar = ["НИС"] if page.get("group") == "nis" else []
-    return " ".join([*page.get("aliases", []), *seminar, "ПУД план учебной дисциплины"])
+    return " ".join([*page.get("aliases", []), *seminar, "ПУД программа учебной дисциплины"])
 
 
 def plain(text: str) -> str:
@@ -275,7 +275,7 @@ def plain(text: str) -> str:
 
 
 def full_title(page: dict) -> str:
-    return f"{page['title']}: план учебной дисциплины"
+    return f"{page['title']}: программа учебной дисциплины"
 
 
 def body(page: dict) -> str:

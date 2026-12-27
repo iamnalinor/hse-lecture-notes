@@ -329,7 +329,7 @@ export const llmsTxt = (summary: string, sections: readonly LlmsSection[]): stri
     "Сайт — одностраничное приложение; HTML каждой страницы содержит и её текст (формулы — LaTeX), но точнее всего Markdown:",
     "добавь `.md` к адресу любой страницы без последнего слеша (`/algebra/theory/` → `/algebra/theory.md`). Исходники:",
     `весь репозиторий — ${REPO_URL}, конспекты лекций — \`content/notes/<курс>/<week_id>.md\`, теория курса — \`content/theory/<курс>.md\`,`,
-    "план учебной дисциплины — `content/pud/<курс>.yaml`, подготовка к контрольным и коллоквиумам — `content/prep/<курс>/<id>.md`,",
+    "программа учебной дисциплины — `content/pud/<курс>.yaml`, подготовка к контрольным и коллоквиумам — `content/prep/<курс>/<id>.md`,",
     "другие конспекты — `content/extra/<курс>/<week_id>.md`.",
     "Формулы — LaTeX, блоки (определения, теоремы, задачи) — fenced divs Pandoc с метками вида `{#thm:lec04:laplace}`.",
     ...sections.flatMap(({ pages, title }) => [

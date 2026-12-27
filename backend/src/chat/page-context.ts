@@ -6,7 +6,7 @@ import { isNonEmpty } from "../text";
 /** Sections of the site that hold documents of all courses. */
 const OUTLINE_HEADERS: Readonly<Record<string, string>> = {
   legal: "ДОКУМЕНТЫ ВШЭ (legal)",
-  programs: "ПЛАНЫ УЧЕБНЫХ ДИСЦИПЛИН, ПУДЫ (programs)",
+  programs: "ПРОГРАММЫ УЧЕБНЫХ ДИСЦИПЛИН, ПУДЫ (programs)",
 };
 
 export async function buildPageContext(
@@ -48,7 +48,7 @@ export async function buildPageContext(
     pageContext = `Студент открыл ПУД «${currentDocTitle}» (programs/${docId}). Об оценке, сроках, правилах сдачи и содержании курса отвечай по этому ПУДу: read_document с course='programs' и doc_id='${docId}'. Материалы самого курса, если они есть на сайте, ищи отдельно с course='${docId}'.`;
   } else if (course === "programs") {
     pageContext =
-      "Студент открыл раздел «Планы учебных дисциплин» (programs) со списком ПУДов. Конкретный ПУД не выбран. Если непонятно, о каком курсе речь, уточни. Материалы курсов ищи отдельно, с кодом курса в course.";
+      "Студент открыл раздел «Программы учебных дисциплин» (programs) со списком ПУДов. Конкретный ПУД не выбран. Если непонятно, о каком курсе речь, уточни. Материалы курсов ищи отдельно, с кодом курса в course.";
   } else if (isNonEmpty(docId)) {
     pageContext = `Студент открыл документ «${currentDocTitle}» (${course}/${docId}). Отдавай приоритет текущей и более ранним лекциям. Если блок помечен later_in_course, предупреди, что это будет позже в курсе.`;
   } else if (isNonEmpty(course)) {

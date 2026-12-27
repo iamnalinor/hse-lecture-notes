@@ -206,7 +206,7 @@ def test_build_writes_index_and_pages(demo: Path):
     assert page["grading"][0]["rounding_mode"] == "arithmetic"
     assert page["grading"][0]["rounding_by_default"]
     text = (out / "algebra.md").read_text(encoding="utf-8")
-    assert text.startswith('---\ntitle: "Алгебра: план учебной дисциплины"\n')
+    assert text.startswith('---\ntitle: "Алгебра: программа учебной дисциплины"\n')
     hits = json.loads((out.parent / "search.json").read_text(encoding="utf-8"))
     hit = next(h for h in hits if h["course"] == "programs" and h["anchor"] == "grading")
     assert (hit["doc"], hit["course_name"]) == ("algebra", "Алгебра")

@@ -24,7 +24,7 @@ export const READ_DOCUMENT_TOOL: LlmTool = {
       course: {
         type: "string",
         description:
-          "Код курса или раздела: calculus — математический анализ (матан), algebra — алгебра, discrete — дискретная математика, aiya — алгоритмы, cpp — C++, legal — официальные документы ВШЭ, programs — ПУДы (планы учебных дисциплин) всех курсов; конспект вне курсов — extra/<курс> из его ref (например, extra/vvpi).",
+          "Код курса или раздела: calculus — математический анализ (матан), algebra — алгебра, discrete — дискретная математика, aiya — алгоритмы, cpp — C++, legal — официальные документы ВШЭ, programs — ПУДы (программы учебных дисциплин) всех курсов; конспект вне курсов — extra/<курс> из его ref (например, extra/vvpi).",
       },
       doc_id: {
         type: "string",

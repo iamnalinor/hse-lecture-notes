@@ -191,11 +191,11 @@ const pudPage = (entry: PudIndexEntry): SitePage => ({
   keywords: pageKeywords(
     `ПУД ${entry.title}`,
     entry.title,
-    "план учебной дисциплины",
+    "программа учебной дисциплины",
     "формула оценки",
     ...(entry.group === "nis" ? ["научно-исследовательский семинар", "НИС"] : []),
   ),
-  name: `${entry.title}: план учебной дисциплины`,
+  name: `${entry.title}: программа учебной дисциплины`,
   pdf: undefined,
   route: `${PUD_SCOPE}/${entry.id}`,
   source: `pud/${entry.id}.yaml`,
@@ -217,7 +217,7 @@ export const pudPages = (
           image: "site",
           keywords: [
             "ПУД",
-            "план учебной дисциплины",
+            "программа учебной дисциплины",
             "формула оценки",
             "элементы контроля",
             "ПИ ФКН",
