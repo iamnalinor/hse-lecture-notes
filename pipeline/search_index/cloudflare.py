@@ -19,16 +19,24 @@ from .corpus import IndexedBlock, IndexedDocument, Reference, sha256_hex
 CHUNKING_VERSION = 2
 EMBEDDING_MODEL = "@cf/baai/bge-m3"
 EMBEDDING_DIMENSIONS = 1024
+# What a stored vector was made of. Raise the number when `_vector_text` changes: the next full sync embeds
+# every block again. An index without the marker has format 1 of the model named in its `index_meta`.
+VECTOR_FORMAT = f"{EMBEDDING_MODEL}/1"
 # Vectorize get_by_ids rejects more ids per request (error 40007).
 VECTORIZE_GET_MAX_IDS = 20
 # Vectors per embedding call and Vectorize mutation: fewer mutations, fewer confirmation polls.
 VECTOR_BATCH = 50
 FTS_ROWID_MARKER = "fts_rowid_aligned_v1"
+VECTOR_FORMAT_MARKER = "vector_format"
+# A sync that would delete more blocks than this (and a fifth of the index) is a wrong source, not an edit.
+MASS_DELETION_BLOCKS = 50
+MASS_DELETION_SHARE = 0.2
 
 _REQUEST_ATTEMPTS = 7
 _SERVER_ERRORS = {500, 502, 503, 504}
 # Vectorize applies a mutation asynchronously and sometimes takes longer than three minutes.
 _MUTATION_TIMEOUT_S = 600
+_ERROR_DETAIL_CHARS = 500
 
 # D1 limits one statement to 100 bound parameters: batch sizes keep every statement under it.
 _DOC_COLUMNS = (
@@ -56,6 +64,10 @@ class UnconfirmedMutationError(RuntimeError):
     pass
 
 
+class MassDeletionError(RuntimeError):
+    pass
+
+
 class IndexBackend(Protocol):
     """What the sync needs from Cloudflare: `CloudflareClient`, or an in-memory fake in tests."""
 
@@ -78,6 +90,16 @@ def _batches[T](items: Sequence[T], size: int) -> Iterator[Sequence[T]]:
 
 def _now_ms() -> int:
     return int(time.time() * 1000)
+
+
+class _NoRedirects(urllib.request.HTTPRedirectHandler):
+    """urllib repeats the Authorization header on a redirect, whatever the new host is: fail instead."""
+
+    def redirect_request(self, *_args: Any, **_kwargs: Any) -> None:
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirects)
 
 
 class CloudflareClient:
@@ -104,17 +126,19 @@ class CloudflareClient:
         )
         for attempt in range(_REQUEST_ATTEMPTS):
             try:
-                with urllib.request.urlopen(req, timeout=60) as resp:
+                with _OPENER.open(req, timeout=60) as resp:
                     result = json.loads(resp.read().decode("utf-8"))
             except urllib.error.HTTPError as exc:
                 delay = self._retry_delay(method, exc, attempt)
                 if delay is None:
-                    detail = exc.read().decode("utf-8", errors="replace")
+                    detail = exc.read().decode("utf-8", errors="replace")[:_ERROR_DETAIL_CHARS]
                     raise RuntimeError(f"Cloudflare API {method} {path} HTTP {exc.code}: {detail}") from exc
                 time.sleep(delay)
             else:
                 if not result.get("success"):
-                    raise RuntimeError(f"Cloudflare API {method} {path}: {result.get('errors')}")
+                    raise RuntimeError(
+                        f"Cloudflare API {method} {path}: {str(result.get('errors'))[:_ERROR_DETAIL_CHARS]}"
+                    )
                 return result
         raise AssertionError("unreachable: the last attempt either returns or raises")
 
@@ -138,8 +162,11 @@ class CloudflareClient:
         if params:
             payload["params"] = params
         res = self._req("POST", f"/d1/database/{self.d1_id}/query", payload)
-        first = (res.get("result") or [{}])[0]
-        return first.get("results") or []
+        # One statement gives one result. Without its confirmation a lost write would look like an empty read.
+        results = res.get("result")
+        if not isinstance(results, list) or len(results) != 1 or results[0].get("success") is not True:
+            raise RuntimeError(f"D1 did not confirm the statement: {str(res)[:_ERROR_DETAIL_CHARS]}")
+        return results[0].get("results") or []
 
     def embed_texts(self, texts: list[str]) -> list[list[float]]:
         res = self._req("POST", f"/ai/run/{EMBEDDING_MODEL}", {"text": texts})
@@ -239,8 +266,12 @@ def record_vector_mutation(cf: IndexBackend, pending: PendingMutation) -> None:
     finish_vector_mutation(cf, pending)
 
 
+def _vector_text(block: IndexedBlock) -> str:
+    return f"{block.title}\n{block.statement_tex[:1200]}"
+
+
 def submit_vector_blocks(cf: IndexBackend, chunk: Sequence[IndexedBlock]) -> None:
-    embeddings = cf.embed_texts([f"{b.title}\n{b.statement_tex[:1200]}" for b in chunk])
+    embeddings = cf.embed_texts([_vector_text(b) for b in chunk])
     vectors = [
         {
             "id": b.id,
@@ -273,6 +304,12 @@ def _ensure_fts_rowid_alignment(cf: IndexBackend) -> None:
     cf.d1_query(f"{_UPSERT_CONFIG}(?, 'true', ?)", [FTS_ROWID_MARKER, _now_ms()])
 
 
+def _invalidate_blocks(cf: IndexBackend, ids: Sequence[str]) -> None:
+    """Forget the hashes before anything of these blocks changes: whatever text the next run has for them,
+    it finds no match and writes the block, its FTS row and its references again."""
+    cf.d1_query(f"UPDATE course_blocks SET content_hash = '' WHERE id IN ({_marks(len(ids))})", list(ids))
+
+
 def _fts_delete_by_block_ids(cf: IndexBackend, ids: Sequence[str]) -> None:
     # FTS rows share course_blocks.rowid: delete by rowid (an UNINDEXED id filter
     # scans the whole FTS table and burned the D1 free-tier read quota).
@@ -296,12 +333,14 @@ class IndexSync:
         skip_vectorize: bool,
         only_course: str | None,
         global_blocks: list[IndexedBlock] | None,
+        allow_mass_deletion: bool,
     ) -> None:
         # The text sync is course-local. Vector capacity is shared by all courses.
         if only_course and global_blocks is None and not skip_vectorize:
             raise ValueError("Partial vector sync needs the global selection")
         self.cf, self.docs, self.blocks, self.refs = cf, docs, blocks, refs
         self.skip_vectorize, self.only_course, self.global_blocks = skip_vectorize, only_course, global_blocks
+        self.allow_mass_deletion = allow_mass_deletion
         self.now_ms = _now_ms()
         self.stats = {
             "docs_upserted": 0,
@@ -316,12 +355,16 @@ class IndexSync:
         }
 
     def run(self) -> dict[str, int]:
-        _ensure_fts_rowid_alignment(self.cf)
+        if not self.skip_vectorize:
+            self._ensure_vector_format()
         existing_docs, existing_blocks = self._existing_hashes()
+        removed_blocks = sorted(set(existing_blocks) - {b.id for b in self.blocks})
+        self._check_deletions(len(removed_blocks), len(existing_blocks))
+        _ensure_fts_rowid_alignment(self.cf)
         self._sync_documents(existing_docs)
         changed, needing_vec = self._classify_blocks(existing_blocks)
         self._upsert_blocks(changed)
-        self._delete_blocks(sorted(set(existing_blocks) - {b.id for b in self.blocks}))
+        self._delete_blocks(removed_blocks)
         self._update_references({b.id for b in changed})
         self._publish_block_hashes(changed)
         if not self.skip_vectorize:
@@ -333,6 +376,39 @@ class IndexSync:
         if not (self.skip_vectorize or self.only_course):
             self._publish_index_version()
         return self.stats
+
+    def _check_deletions(self, removed: int, existing: int) -> None:
+        if self.allow_mass_deletion or removed <= max(MASS_DELETION_BLOCKS, existing * MASS_DELETION_SHARE):
+            return
+        raise MassDeletionError(
+            f"The sync would delete {removed} of {existing} indexed blocks. Check the source directory; "
+            "if the deletion is intended, pass --allow-mass-deletion"
+        )
+
+    def _ensure_vector_format(self) -> None:
+        """Mark every vector for replacement when the index holds vectors of another model or format."""
+        rows = {
+            row["key"]: json.loads(row["value_json"])
+            for row in self.cf.d1_query(
+                "SELECT key, value_json FROM service_config WHERE key IN (?, 'index_meta')",
+                [VECTOR_FORMAT_MARKER],
+            )
+        }
+        legacy_model = rows.get("index_meta", {}).get("embeddingModel", EMBEDDING_MODEL)
+        stored = rows.get(VECTOR_FORMAT_MARKER, f"{legacy_model}/1")
+        if stored != VECTOR_FORMAT:
+            if self.only_course:
+                raise RuntimeError(
+                    f"The index holds vectors of {stored}, not {VECTOR_FORMAT}: run a full sync, "
+                    "without --only-course"
+                )
+            # Settle the journal first: a late confirmation would mark an old vector as current.
+            self._recover_pending_mutation([])
+            self.cf.d1_query("UPDATE course_blocks SET vectorized = 0 WHERE vectorized = 1")
+        if VECTOR_FORMAT_MARKER not in rows or stored != VECTOR_FORMAT:
+            self.cf.d1_query(
+                f"{_UPSERT_CONFIG}(?, ?, ?)", [VECTOR_FORMAT_MARKER, json.dumps(VECTOR_FORMAT), self.now_ms]
+            )
 
     def _existing_hashes(self) -> tuple[dict[str, str], dict[str, tuple[str, int]]]:
         scope, params = ("", []) if not self.only_course else (" WHERE course = ?", [self.only_course])
@@ -414,6 +490,7 @@ class IndexSync:
                     ]
                 )
             ids = [b.id for b in chunk]
+            _invalidate_blocks(self.cf, ids)
             _fts_delete_by_block_ids(self.cf, ids)
             self.cf.d1_query(
                 f"""INSERT INTO course_blocks
@@ -437,6 +514,7 @@ class IndexSync:
         for chunk in _batches(removed_ids, _BLOCK_DELETE_BATCH):
             ids = list(chunk)
             marks = _marks(len(ids))
+            _invalidate_blocks(self.cf, ids)
             _fts_delete_by_block_ids(self.cf, ids)
             self.cf.d1_query(
                 f"DELETE FROM block_references WHERE from_block_id IN ({marks}) OR to_block_id IN ({marks})",
@@ -563,6 +641,7 @@ def sync_to_cloudflare(
     skip_vectorize: bool = False,
     only_course: str | None = None,
     global_blocks: list[IndexedBlock] | None = None,
+    allow_mass_deletion: bool = False,
 ) -> dict[str, int]:
     return IndexSync(
         cf,
@@ -572,4 +651,5 @@ def sync_to_cloudflare(
         skip_vectorize=skip_vectorize,
         only_course=only_course,
         global_blocks=global_blocks,
+        allow_mass_deletion=allow_mass_deletion,
     ).run()

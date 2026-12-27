@@ -6,6 +6,11 @@ on:
     types: [completed]
     branches: [main]
   workflow_dispatch:
+    inputs:
+      allow_mass_deletion:
+        description: Sync even if more than 50 blocks and a fifth of the index disappear from the content
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -54,7 +59,9 @@ jobs:
           bun run scripts/admin.ts init-db --remote
       - name: Sync the index
         timeout-minutes: 120
-        run: uv run python pipeline/export_search_index.py --sync-remote
+        env:
+          MASS_DELETION: ${{ inputs.allow_mass_deletion && '--allow-mass-deletion' || '' }}
+        run: uv run python pipeline/export_search_index.py --sync-remote $MASS_DELETION
       - name: Report stale chat search index
         if: failure()
         run: |

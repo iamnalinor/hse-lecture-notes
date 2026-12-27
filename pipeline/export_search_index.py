@@ -9,7 +9,7 @@ Features:
 
 Usage:
   python3 pipeline/export_search_index.py --dry-run
-  python3 pipeline/export_search_index.py --sync-remote [--skip-vectorize] [--only-course discrete]
+  python3 pipeline/export_search_index.py --sync-remote [--skip-vectorize] [--only-course discrete] [--allow-mass-deletion]
 """
 
 import argparse
@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 
 from search_index.cloudflare import EMBEDDING_DIMENSIONS, CloudflareClient, sync_to_cloudflare
-from search_index.corpus import VECTORIZE_FREE_MAX_VECTORS, collect_corpus, scope_corpus
+from search_index.corpus import VECTORIZE_FREE_MAX_VECTORS, collect_corpus, missing_sources, scope_corpus
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_D1_ID = "3516cc7d-e847-4266-8764-95c43dd0881c"
@@ -40,6 +40,11 @@ def _parse_args() -> argparse.Namespace:
         action="store_true",
         help="Exit before sync if the global corpus exceeds the semantic search limit.",
     )
+    parser.add_argument(
+        "--allow-mass-deletion",
+        action="store_true",
+        help="Sync even if more than 50 blocks and a fifth of the index disappear from the source.",
+    )
     parser.add_argument("--output-json", type=Path, default=None)
     return parser.parse_args()
 
@@ -57,6 +62,8 @@ def _cloudflare_client() -> CloudflareClient:
 
 def main() -> None:
     args = _parse_args()
+    if args.sync_remote and not args.dry_run and (missing := missing_sources(args.root)):
+        sys.exit(f"{args.root} is not a full copy of the content: {'; '.join(missing)}")
 
     corpus = collect_corpus(args.root, max_vectorize=VECTORIZE_FREE_MAX_VECTORS)
     docs, blocks, refs = scope_corpus(*corpus, args.only_course)
@@ -109,6 +116,7 @@ def main() -> None:
             global_blocks=corpus[1],
             skip_vectorize=args.skip_vectorize,
             only_course=args.only_course,
+            allow_mass_deletion=args.allow_mass_deletion,
         )
         print("Sync stats:", json.dumps(stats, ensure_ascii=False, indent=2))
 

@@ -96,7 +96,19 @@ _FRONT_MATTER_RE = re.compile(r"^---\n(.*?)\n(?:---|\.\.\.)\n(.*)$", re.DOTALL)
 _HEADING_RE = re.compile(r"^(#{1,3})\s+(.+?)(?:\s+\{#([a-zA-Z0-9_:-]+)\})?\s*$")
 _DIV_OPEN_RE = re.compile(r"^(:{3,})\s*(?:\{(.*)\}|([\w-]+))\s*$")
 _DIV_CLOSE_RE = re.compile(r"^(:{3,})\s*$")
-_REF_LINK_RE = re.compile(r"(?:\[-?@([a-zA-Z]+:[a-zA-Z0-9_:-]+)\]|\[[^\]]+\]\(#([a-zA-Z0-9_:-]+)\))")
+# A Pandoc citation in any of its forms (`[-@id]`, `[@a; @b]`, a bare `@id`) or a Markdown link `[text](#id)`.
+_REF_LINK_RE = re.compile(
+    r"(?<![\w@./\\])@([a-zA-Z]+:[a-zA-Z0-9_:-]*[a-zA-Z0-9_])|\[[^\]]+\]\(#([a-zA-Z0-9_:-]+)\)"
+)
+_CODE_FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")
+_INLINE_CODE_RE = re.compile(r"(`+)(?!`).+?(?<!`)\1(?!`)")
+# What a reference can name besides a block: a labelled figure and a labelled formula.
+_FIGURE_RE = re.compile(
+    r"^(?P<fence>`{3,})[ \t]*\{(?P<attrs>[^\n]*#(?P<id>fig:[\w:-]+)[^\n]*)\}[ \t]*\n.*?^(?P=fence)[ \t]*$",
+    re.DOTALL | re.MULTILINE,
+)
+_CAPTION_RE = re.compile(r'caption="((?:[^"\\]|\\.)*)"')
+_EQUATION_RE = re.compile(r"\$\$(?P<tex>(?:(?!\$\$).)+)\$\$\s*\{#(?P<id>eq:[\w:-]+)\}", re.DOTALL)
 _REG_REF_RE = re.compile(r"""(?:^|\s)ref=["']?([\w:-]+)""")
 _PANDOC_MARKDOWN = "markdown+tex_math_dollars+fenced_divs+citations-implicit_figures"
 
@@ -115,7 +127,8 @@ _BLOCK_KINDS = {
 _PROOF_CLASSES = {"proof", "solution"}
 _PROOF_OWNERS = {"theorem", "lemma", "proposition", "corollary", "problem"}
 _MIN_SECTION_CHARS = 60  # shorter prose is not worth a search block
-_MAX_FIELD_CHARS = 4000
+_MAX_SECTION_CHARS = 4000  # longer prose is split between several blocks
+_MAX_LEMMAS_CHARS = 4000
 
 
 def sha256_hex(text: str) -> str:
@@ -127,7 +140,7 @@ def _content_hash(*parts: str) -> str:
 
 
 def _lemmas(*texts: str) -> str:
-    return " ".join(dict.fromkeys(tokenize_and_stem(" ".join(texts))))[:_MAX_FIELD_CHARS]
+    return " ".join(dict.fromkeys(tokenize_and_stem(" ".join(texts))))[:_MAX_LEMMAS_CHARS]
 
 
 def _parse_div_attrs(attr_str: str) -> tuple[str | None, str | None, str]:
@@ -139,6 +152,51 @@ def _parse_div_attrs(attr_str: str) -> tuple[str | None, str | None, str]:
         id_match.group(1) if id_match else None,
         title_match.group(1).strip() if title_match else "",
     )
+
+
+def _code_lines(lines: list[str]) -> list[bool]:
+    """Which lines belong to fenced code, where `#` and `:::` are not Markdown."""
+    marks = []
+    fence = ""
+    for line in lines:
+        m = _CODE_FENCE_RE.match(line)
+        if fence:
+            marks.append(True)
+            if m and m[1].startswith(fence) and not m[2].strip():
+                fence = ""
+        else:
+            fence = m[1] if m and "`" not in m[2] else ""
+            marks.append(bool(fence))
+    return marks
+
+
+def _without_fences(text: str) -> str:
+    """The text without fenced code; the fences stay, a caption of a figure is on one and can cite blocks."""
+    lines = text.splitlines()
+    kept = (
+        line
+        for line, is_code in zip(lines, _code_lines(lines), strict=True)
+        if not is_code or _CODE_FENCE_RE.match(line)
+    )
+    return "\n".join(kept)
+
+
+def _split_prose(text: str, limit: int) -> list[str]:
+    """Parts of at most `limit` characters cut between paragraphs; a longer paragraph or code block stays whole."""
+    lines = text.splitlines()
+    paragraphs: list[list[str]] = [[]]
+    for line, is_code in zip(lines, _code_lines(lines), strict=True):
+        if line.strip() or is_code:
+            paragraphs[-1].append(line)
+        elif paragraphs[-1]:
+            paragraphs.append([])
+    parts: list[str] = []
+    for paragraph in ("\n".join(p) for p in paragraphs if p):
+        if parts and len(parts[-1]) + 2 + len(paragraph) <= limit:
+            parts[-1] += f"\n\n{paragraph}"
+        else:
+            parts.append(paragraph)
+    return parts
 
 
 def _heading_ids(lines: list[str], pattern: re.Pattern[str] = _HEADING_RE) -> list[str]:
@@ -209,20 +267,29 @@ class _DocumentParser:
         self._reg_counts: dict[str, int] = {}
 
     def scan(self, lines: list[str]) -> None:
-        heading_ids = iter(_heading_ids(lines))
-        for line in lines:
+        code = _code_lines(lines)
+        heading_ids = iter(_heading_ids([ln for ln, is_code in zip(lines, code, strict=True) if not is_code]))
+        for line, is_code in zip(lines, code, strict=True):
+            if is_code:
+                self._add_line(line)
+                continue
             heading_id = next(heading_ids) if _HEADING_RE.match(line) else None
             if open_m := _DIV_OPEN_RE.match(line):
                 self._open_div(open_m)
             elif _DIV_CLOSE_RE.match(line) and self._div_stack:
                 self._close_div()
-            elif self._div_stack:
-                self._div_stack[-1].statement_lines.append(line)
-            elif heading_m := _HEADING_RE.match(line):
+            elif (heading_m := _HEADING_RE.match(line)) and not self._div_stack:
                 self._start_section(heading_m, heading_id)
-            elif self._section_title is not None:
-                self._section_lines.append(line)
+            else:
+                self._add_line(line)
         self._flush_section()
+        self._add_labelled_parts()
+
+    def _add_line(self, line: str) -> None:
+        if self._div_stack:
+            self._div_stack[-1].statement_lines.append(line)
+        else:
+            self._section_lines.append(line)
 
     def _new_block(self, **fields: Any) -> None:
         self._block_order += 1
@@ -245,23 +312,31 @@ class _DocumentParser:
         self._section_id, self._section_title, self._section_lines = heading_id, title, []
 
     def _flush_section(self) -> None:
+        """Prose of the section as blocks with its anchor: one, or several numbered parts of a long section."""
         if not self._section_title:
             return
         prose = "\n".join(self._section_lines).strip()
-        if len(prose) < _MIN_SECTION_CHARS:
+        has_label = _FIGURE_RE.search(prose) or _EQUATION_RE.search(prose)
+        if len(prose) < _MIN_SECTION_CHARS and not has_label:
             return
         anchor = self._section_id or f"sec:{self.doc_id}:{self._block_order + 1}"
-        block_id = f"{self.course}:{self.doc_id}#{anchor}"
-        self._new_block(
-            id=block_id,
-            block_kind="section",
-            anchor_id=anchor,
-            title=self._section_title,
-            statement_tex=prose[:_MAX_FIELD_CHARS],
-            proof_tex="",
-            lemmas=_lemmas(self._section_title, prose),
-            content_hash=_content_hash(block_id, self._section_title, prose),
-        )
+        parts = _split_prose(prose, _MAX_SECTION_CHARS) if len(prose) > _MAX_SECTION_CHARS else [prose]
+        for number, part in enumerate(parts, start=1):
+            block_id = f"{self.course}:{self.doc_id}#{anchor}" + (f"~{number}" if number > 1 else "")
+            title = self._section_title
+            # The search recognizes service sections by their exact title.
+            if len(parts) > 1 and title not in FULL_TEXT_ONLY_SECTIONS:
+                title = f"{title} (часть {number} из {len(parts)})"
+            self._new_block(
+                id=block_id,
+                block_kind="section",
+                anchor_id=anchor,
+                title=title,
+                statement_tex=part,
+                proof_tex="",
+                lemmas=_lemmas(title, part),
+                content_hash=_content_hash(block_id, title, part),
+            )
 
     def _open_div(self, match: re.Match[str]) -> None:
         attrs = match.group(2) or ""
@@ -278,20 +353,28 @@ class _DocumentParser:
         statement = "\n".join(div.statement_lines).strip()
         proof = "\n".join(div.proof_lines).strip()
         if div.cls in _PROOF_CLASSES:
-            self._attach_proof("\n".join(p for p in [statement, proof] if p).strip())
+            self._attach_proof("\n".join(p for p in [statement, proof] if p).strip(), div.title)
         elif div.cls in _BLOCK_KINDS and (statement or div.title):
             self._add_div_block(div, statement, proof)
         elif self._div_stack:
             # Unknown inner div (e.g., callout): fold its text into the parent
             self._div_stack[-1].statement_lines.append(statement)
+        else:
+            text = "\n\n".join(part for part in [div.title, statement, proof] if part)
+            self._section_lines.append(f"\n{text}\n")
 
-    def _attach_proof(self, proof: str) -> None:
-        """A nested proof belongs to the enclosing div; a top-level one to the block just before it."""
+    def _attach_proof(self, proof: str, title: str) -> None:
+        """A nested proof belongs to the enclosing div; a top-level one to the block its title names
+        («теоремы [-@thm:x]»), else to the block just before it, else to the prose of the section."""
         if self._div_stack:
             self._div_stack[-1].proof_lines.append(proof)
             return
-        prev = self.blocks[-1] if self.blocks else None
-        if prev is None or prev.block_kind not in _PROOF_OWNERS:
+        named = {m[1] for m in _REF_LINK_RE.finditer(title)}
+        prev = next((b for b in self.blocks if b.anchor_id in named), None)
+        if prev is None and self.blocks and self.blocks[-1].block_kind in _PROOF_OWNERS:
+            prev = self.blocks[-1]
+        if prev is None:
+            self._section_lines.append(f"\n{proof}\n")
             return
         prev.proof_tex = f"{prev.proof_tex}\n\n{proof}".strip() if prev.proof_tex else proof
         prev.lemmas = _lemmas(prev.title, prev.statement_tex, prev.proof_tex)
@@ -315,6 +398,38 @@ class _DocumentParser:
             copy_of=div.ref,
         )
 
+    def _add_labelled_parts(self) -> None:
+        """Labelled figures and formulas as blocks of their own, so that a reference to them can be read.
+
+        They repeat a part of the enclosing block, so they come after all the others, get no vector, and the
+        chat neither searches among them nor lists them (`LABELLED_PARTS` in `backend/src/course-repo.ts`).
+        """
+        for owner in list(self.blocks):
+            self._section_id = owner.section_id
+            text = f"{owner.statement_tex}\n\n{owner.proof_tex}"
+            for m in _FIGURE_RE.finditer(text):
+                caption = _CAPTION_RE.search(m["attrs"])
+                title = re.sub(r"\\(.)", r"\1", caption[1]) if caption else ""
+                self._add_labelled_part(owner, "figure", m["id"], title, m[0])
+            for m in _EQUATION_RE.finditer(_without_fences(text)):
+                self._add_labelled_part(owner, "equation", m["id"], "", m["tex"].strip())
+
+    def _add_labelled_part(self, owner: IndexedBlock, kind: str, label: str, title: str, tex: str) -> None:
+        title = title or f"{kind} ({self.doc_id})"
+        self.source_refs.append((label, owner.id))
+        self._new_block(
+            id=label,
+            block_kind=kind,
+            anchor_id=label,
+            title=title,
+            statement_tex=tex,
+            proof_tex="",
+            lemmas="",
+            content_hash=_content_hash(label, title, tex),
+            vectorize_candidate=False,
+            vectorize_eligible=False,
+        )
+
 
 def _split_front_matter(raw: str) -> tuple[dict[str, Any], str]:
     m = _FRONT_MATTER_RE.match(raw)
@@ -335,10 +450,11 @@ def _dedupe_block_ids(blocks: list[IndexedBlock]) -> None:
 
 
 def _cross_references(blocks: list[IndexedBlock], source_refs: list[Reference]) -> list[Reference]:
-    """Pandoc `[-@id]` / `[@id]` and Markdown `[text](#id)` links inside block texts, plus `ref=` copies."""
+    """Pandoc `[-@id]` / `@id` and Markdown `[text](#id)` links inside block texts, plus `ref=` copies."""
     refs = set(source_refs)
     for b in blocks:
-        for m in _REF_LINK_RE.finditer(f"{b.statement_tex}\n{b.proof_tex}"):
+        prose = _INLINE_CODE_RE.sub("", _without_fences(f"{b.statement_tex}\n\n{b.proof_tex}"))
+        for m in _REF_LINK_RE.finditer(prose):
             target = m.group(1) or m.group(2)
             if target and target != b.id:
                 refs.add((b.id, target))
@@ -420,6 +536,24 @@ def _clean_legal_text(text: str) -> str:
     cleaned = _LEGAL_HTML_TABLE_RE.sub(_html_table_to_text, text)
     cleaned = _LEGAL_HTML_INLINE_TAG_RE.sub("", cleaned)
     return cleaned.strip()
+
+
+def missing_sources(root: Path) -> list[str]:
+    """What a full checkout of `content/` has and this directory lacks: syncing it would delete good blocks."""
+    missing = [
+        f"no {folder}/{pattern}"
+        for folder, pattern in [
+            ("notes", "*/*.md"),
+            ("theory", "*.md"),
+            ("prep", "*/*.md"),
+            ("pud", "*.yaml"),
+        ]
+        if not any((root / folder).glob(pattern))
+    ]
+    legal = [f"legal/{entry['slug']}.md" for entry in load_legal_manifest(root).get("documents") or []]
+    if not legal:
+        missing.append("no documents in legal/manifest.yaml")
+    return missing + [f"no {path}, listed in the manifest" for path in legal if not (root / path).is_file()]
 
 
 def _discover_legal_files(root: Path) -> list[tuple[Path, dict[str, Any], int]]:
@@ -621,7 +755,9 @@ def collect_corpus(
     docs: list[IndexedDocument] = []
     all_blocks: list[IndexedBlock] = []
     targets: dict[tuple[str, str], list[IndexedBlock]] = {}  # (course, anchor) -> blocks
-    pending_refs: list[tuple[str, str, str, str]] = []  # (course, doc_id, from_id, to_anchor)
+    pending_refs: list[
+        tuple[str, dict[str, str], str, str]
+    ] = []  # (course, ids by local id, from_id, target)
     for path, doc_kind, course, doc_id in discover_source_files(root):
         doc, blocks, refs = parse_markdown_document(path, doc_kind, course, doc_id)
         docs.append(doc)
@@ -633,7 +769,7 @@ def collect_corpus(
             block.id = canonical
             targets.setdefault((course, block.anchor_id), []).append(block)
             all_blocks.append(block)
-        pending_refs.extend((course, doc_id, source_ids[src], dst) for src, dst in refs)
+        pending_refs.extend((course, source_ids, source_ids[src], dst) for src, dst in refs)
 
     standalone = [
         *(parse_legal_document(*found) for found in _discover_legal_files(root)),
@@ -648,16 +784,26 @@ def collect_corpus(
 
     all_refs: list[Reference] = []
     outgoing: dict[str, list[str]] = {}
-    for course, doc_id, src, anchor in pending_refs:
-        candidates = targets.get((course, anchor), [])
-        local = [b for b in candidates if b.doc_id == doc_id] or candidates
-        if len(local) == 1:
-            all_refs.append((src, local[0].id))
-            outgoing.setdefault(src, []).append(local[0].id)
+    for course, local_ids, src, target in pending_refs:
+        dst = local_ids.get(target) or _anchor_owner(
+            targets.get((course, target), []), set(local_ids.values())
+        )
+        if dst and dst != src:
+            all_refs.append((src, dst))
+            outgoing.setdefault(src, []).append(dst)
     for block in all_blocks:
         block.content_hash = _stored_hash(block, outgoing.get(block.id, []))
     _select_for_vectors(all_blocks, max_vectorize)
     return scope_corpus(docs, all_blocks, sorted(set(all_refs)), only_course)
+
+
+def _anchor_owner(candidates: list[IndexedBlock], local_ids: set[str]) -> str | None:
+    """The block an anchor names, in the same document if it is there. Unnamed blocks and further parts of
+    a section carry the anchor of the section: its first block of prose stands for all of them."""
+    found = [b for b in candidates if b.id in local_ids] or candidates
+    if len({(b.doc_kind, b.doc_id) for b in found}) != 1:
+        return None
+    return min(found, key=lambda b: (b.block_kind != "section", b.block_order)).id
 
 
 def _stored_hash(block: IndexedBlock, reference_ids: list[str]) -> str:

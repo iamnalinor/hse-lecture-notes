@@ -1,0 +1,199 @@
+"""The sync survives an interruption at any step and refuses to destroy the index."""
+
+import json
+import sys
+import threading
+from collections.abc import Iterator
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+import export_search_index as esi
+from search_index import cloudflare, corpus
+
+from .fake_cloudflare import FakeBackend, InterruptedSyncError
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def lemmas(texts: dict[str, str]) -> str:
+    return "\n".join(
+        f"::: {{.lemma #lem:{name}}}\n{text}\n\n::: proof\nДоказательство {name}.\n:::\n:::\n"
+        for name, text in texts.items()
+    )
+
+
+def corpus_of(root: Path, texts: dict[str, str]) -> corpus.Corpus:
+    folder = root / "notes/algebra"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "lecture.md").write_text(lemmas(texts), encoding="utf-8")
+    return corpus.collect_corpus(root)
+
+
+def stored(cf: FakeBackend) -> dict[str, list[tuple[Any, ...]]]:
+    queries = {
+        "blocks": "SELECT id, statement_tex, content_hash, vectorized FROM course_blocks ORDER BY id",
+        "fts": "SELECT b.id, f.statement_tex FROM course_blocks_fts f LEFT JOIN course_blocks b "
+        "ON b.rowid = f.rowid ORDER BY b.id",
+        "references": "SELECT from_block_id, to_block_id FROM block_references ORDER BY 1, 2",
+        "documents": "SELECT id, content_hash FROM course_documents",
+    }
+    rows = {name: [tuple(r) for r in cf.db.execute(sql)] for name, sql in queries.items()}
+    return {**rows, "vectors": sorted((v,) for v in cf.vectors)}
+
+
+BEFORE = {"x": "Лемма по [-@lem:y].", "y": "Свойство."}
+
+
+@pytest.mark.parametrize(
+    "after",
+    [{"x": "Другая лемма по [-@lem:y].", "y": "Свойство."}, {"x": "Лемма по [-@lem:y]."}, {"y": "Свойство."}],
+    ids=["edited", "target deleted", "source deleted"],
+)
+@pytest.mark.parametrize("retried", ["after", "before"])
+def test_a_sync_interrupted_at_any_write_is_repaired_by_the_next_one(
+    tmp_path: Path, after: dict[str, str], retried: str
+) -> None:
+    old, new = corpus_of(tmp_path, BEFORE), corpus_of(tmp_path, after)
+    target = new if retried == "after" else old
+    clean = FakeBackend()
+    cloudflare.sync_to_cloudflare(clean, *target)
+    for writes in range(100):
+        cf = FakeBackend()
+        cloudflare.sync_to_cloudflare(cf, *old)
+        cf.writes_left = writes
+        try:
+            cloudflare.sync_to_cloudflare(cf, *new)
+        except InterruptedSyncError as step:
+            cf.writes_left = None
+            cloudflare.sync_to_cloudflare(cf, *target)
+            assert stored(cf) == stored(clean), f"interrupted before: {step}"
+        else:
+            assert writes > 5
+            return
+    pytest.fail("the sync never finished")
+
+
+def test_a_new_vector_format_embeds_every_block_again(tmp_path: Path, monkeypatch: Any) -> None:
+    source = corpus_of(tmp_path, BEFORE)
+    cf = FakeBackend()
+    cloudflare.sync_to_cloudflare(cf, *source)
+    assert len(cf.embedded) == 2
+    # An index made before the marker existed holds format 1 of the same model.
+    cf.db.execute("DELETE FROM service_config WHERE key = 'vector_format'")
+    cloudflare.sync_to_cloudflare(cf, *source)
+    assert len(cf.embedded) == 2
+
+    monkeypatch.setattr(cloudflare, "VECTOR_FORMAT", "new-model/1")
+    with pytest.raises(RuntimeError, match="full sync"):
+        cloudflare.sync_to_cloudflare(cf, *source, only_course="algebra", global_blocks=source[1])
+    # A mutation still pending from the old format must not pass for a new vector.
+    pending = {
+        "action": "upsert",
+        "mutation_id": "change",
+        "blocks": [[b.id, b.content_hash] for b in source[1]],
+    }
+    cf.db.execute(
+        "INSERT INTO service_config VALUES ('pending_vector_mutation', ?, 0)", [json.dumps(pending)]
+    )
+    cloudflare.sync_to_cloudflare(cf, *source)
+    assert len(cf.embedded) == 4
+    cloudflare.sync_to_cloudflare(cf, *source)
+    assert len(cf.embedded) == 4
+
+
+def test_a_mass_deletion_needs_a_confirmation(tmp_path: Path) -> None:
+    many = corpus_of(tmp_path, {f"l{i}": f"Лемма {i}." for i in range(80)})
+    few = corpus_of(tmp_path, {f"l{i}": f"Лемма {i}." for i in range(20)})
+    cf = FakeBackend()
+    cloudflare.sync_to_cloudflare(cf, *many)
+    before = stored(cf)
+    with pytest.raises(cloudflare.MassDeletionError, match="60 of 80"):
+        cloudflare.sync_to_cloudflare(cf, *few)
+    assert stored(cf) == before
+    assert cloudflare.sync_to_cloudflare(cf, *few, allow_mass_deletion=True)["blocks_deleted"] == 60
+
+
+def content_copy(root: Path) -> None:
+    for path in ["notes/algebra/a.md", "theory/algebra.md", "prep/algebra/kr1.md", "pud/algebra.yaml"]:
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_text("", encoding="utf-8")
+    (root / "legal").mkdir()
+    manifest = (ROOT / "content/legal/manifest.yaml").read_text(encoding="utf-8")
+    (root / "legal/manifest.yaml").write_text(manifest, encoding="utf-8")
+    for path in (ROOT / "content/legal").glob("*.md"):
+        (root / "legal" / path.name).write_text("", encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    "lost",
+    [
+        "",
+        "notes/algebra/a.md",
+        "theory/algebra.md",
+        "prep/algebra/kr1.md",
+        "pud/algebra.yaml",
+        "legal/pud.md",
+    ],
+)
+def test_an_incomplete_source_is_not_synced(tmp_path: Path, monkeypatch: Any, lost: str) -> None:
+    root = tmp_path / "content"
+    if lost:
+        content_copy(root)
+        assert corpus.missing_sources(root) == []
+        (root / lost).unlink()
+    monkeypatch.setattr(esi, "_cloudflare_client", lambda: pytest.fail("reached Cloudflare"))
+    monkeypatch.setattr(sys, "argv", ["export_search_index", "--root", str(root), "--sync-remote"])
+    with pytest.raises(SystemExit, match="not a full copy"):
+        esi.main()
+
+
+@pytest.mark.parametrize(
+    "result", [[], None, [{"results": []}], [{"success": False}], [{"success": True}, {"success": True}]]
+)
+def test_an_unconfirmed_d1_statement_is_an_error(monkeypatch: Any, result: Any) -> None:
+    client = cloudflare.CloudflareClient("account", "token", "db", "index")
+    monkeypatch.setattr(client, "_req", lambda *_args: {"success": True, "result": result})
+    with pytest.raises(RuntimeError, match="did not confirm"):
+        client.d1_query("INSERT INTO course_blocks_fts (id) VALUES ('a')")
+
+
+@pytest.fixture
+def server() -> Iterator[tuple[str, list[str]]]:
+    """A server that redirects /start to /elsewhere and answers anything else with a long error page."""
+    seen: list[str] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            seen.append(self.path)
+            self.send_response(302 if self.path == "/start" else 400)
+            self.send_header("Location", "/elsewhere")
+            self.end_headers()
+            self.wfile.write(b"x" * 5000)
+
+        def log_message(self, format: str, *args: Any) -> None:
+            pass
+
+    httpd = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{httpd.server_port}", seen
+    httpd.shutdown()
+    httpd.server_close()
+
+
+def test_the_token_does_not_follow_a_redirect(server: tuple[str, list[str]]) -> None:
+    client = cloudflare.CloudflareClient("account", "token", "db", "index")
+    client.base, seen = server
+    with pytest.raises(RuntimeError, match="HTTP 302"):
+        client._req("GET", "/start")
+    assert seen == ["/start"]
+
+
+def test_an_error_page_is_shortened_in_the_log(server: tuple[str, list[str]]) -> None:
+    client = cloudflare.CloudflareClient("account", "token", "db", "index")
+    client.base, _ = server
+    with pytest.raises(RuntimeError, match="HTTP 400") as error:
+        client._req("GET", "/other")
+    assert len(str(error.value)) < 1000
