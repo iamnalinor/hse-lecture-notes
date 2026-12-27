@@ -47,27 +47,31 @@ export type BackgroundOptions = {
   readonly waitTurn: () => Promise<void>;
 };
 
-const fetchFile = async (path: string, background: BackgroundOptions | undefined) => {
-  if (background !== undefined) {
-    await background.waitTurn();
-    background.signal.throwIfAborted();
-  }
+const fetchFile = async (
+  path: string,
+  signal: AbortSignal,
+  background: BackgroundOptions | undefined,
+) => {
+  await background?.waitTurn();
+  signal.throwIfAborted();
   const response = await fetch(
     urlOf(path),
     background === undefined
-      ? undefined
-      : { headers: { [BACKGROUND_HEADER]: "1" }, priority: "low", signal: background.signal },
+      ? { signal }
+      : { headers: { [BACKGROUND_HEADER]: "1" }, priority: "low", signal },
   );
   if (!response.ok) {
     throw new Error(`Failed to download ${path}: HTTP ${String(response.status)}`);
   }
   await response.arrayBuffer();
+  signal.throwIfAborted();
 };
 
 /**
 Downloads every document that is missing or outdated. The requests go through the service worker,
 which stores them; without a controlling worker nothing would be saved, so the caller checks first.
 Progress is in bytes (gzip, `fileWeight`), so it grows evenly whatever the files' sizes.
+The first failed file stops the parallel downloads: nothing is requested or reported after it.
 */
 export const downloadAll = async (
   manifest: OfflineManifest,
@@ -77,14 +81,22 @@ export const downloadAll = async (
   const queue = [...missingDocFiles(manifest, await readCachedHashes(manifest))];
   const total = queue.reduce((sum, path) => sum + fileWeight(manifest, path), 0);
   let done = 0;
+  const failure = new AbortController();
+  // The background mode has one worker, so only its caller can stop it.
+  const signal = background?.signal ?? failure.signal;
   const worker = async (): Promise<void> => {
     for (let path = queue.shift(); path !== undefined; path = queue.shift()) {
-      await fetchFile(path, background);
+      await fetchFile(path, signal, background);
       done += fileWeight(manifest, path);
       onProgress(done, total);
     }
   };
   onProgress(0, total);
   const workers = background === undefined ? PARALLEL_DOWNLOADS : 1;
-  await Promise.all(Array.from({ length: workers }, worker));
+  try {
+    await Promise.all(Array.from({ length: workers }, worker));
+  } catch (error) {
+    failure.abort(error);
+    throw error;
+  }
 };

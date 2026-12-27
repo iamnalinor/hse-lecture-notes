@@ -147,11 +147,41 @@ const wasResponseSaved = async (
   }
 };
 
+type DownloadOptions = { priority?: RequestPriority; navigation?: boolean };
+type Download = { readonly isSaved: boolean; readonly response: Response };
+
+/** Downloads in progress by cache key: a page and `completeDoc` ask for the same file at once. */
+const downloads = new Map<string, Promise<Download>>();
+
+const download = async (cacheKey: string, expected: string | undefined, options: DownloadOptions) => {
+  const cache = await caches.open(CACHE_NAME);
+  const response = await fetchLabelled(cacheKey.split("?content=", 1)[0] ?? cacheKey, options);
+  // The CDN can already serve another deploy: its content must not land under this manifest's hash.
+  const isSaved =
+    labelOf(response) === expected && (await wasResponseSaved(cache, cacheKey, response));
+  return { isSaved, response };
+};
+
+const downloadOnce = async (
+  cacheKey: string,
+  expected: string | undefined,
+  options: DownloadOptions,
+): Promise<Download> => {
+  const running = downloads.get(cacheKey) ?? download(cacheKey, expected, options);
+  downloads.set(cacheKey, running);
+  try {
+    const { isSaved, response } = await running;
+    return { isSaved, response: response.clone() };
+  } finally {
+    downloads.delete(cacheKey);
+  }
+};
+
 /** Cache first; a miss is fetched and kept if it is the content the manifest expects. */
 const serveKnown = async (
   state: Known,
   path: string,
-  options: { priority?: RequestPriority; navigation?: boolean },
+  options: DownloadOptions,
 ): Promise<Response> => {
   const key = urlOf(path);
   const expected = state.manifest.files[path];
@@ -163,12 +193,9 @@ const serveKnown = async (
     return cached;
   }
   try {
-    const response = await fetchLabelled(key, options);
-    if (labelOf(response) === expected) {
-      const isSaved = await wasResponseSaved(cache, cacheKey, response);
-      if (isSaved && state.docOf.has(path)) {
-        await announce();
-      }
+    const { isSaved, response } = await downloadOnce(cacheKey, expected, options);
+    if (isSaved && state.docOf.has(path)) {
+      await announce();
     }
     return response;
   } catch {
@@ -190,6 +217,36 @@ const serveFile = async (request: Request, key: string): Promise<Response> => {
   return await serveKnown(state, path, { priority: isBackground(request) ? "low" : "auto" });
 };
 
+const PARALLEL_DOWNLOADS = 4;
+
+const saveMissingFiles = async (state: Known, files: readonly string[]): Promise<void> => {
+  const cache = await caches.open(CACHE_NAME);
+  const queue = [...files];
+  let hasSaved = false;
+  const worker = async (): Promise<void> => {
+    for (let file = queue.shift(); file !== undefined; file = queue.shift()) {
+      const url = urlOf(file);
+      const expected = state.manifest.files[file];
+      if (labelOf(await cache.match(url)) === expected) {
+        continue;
+      }
+      try {
+        const { isSaved } = await downloadOnce(url, expected, {});
+        hasSaved ||= isSaved;
+      } catch {
+        // Offline or a failed fetch: the document stays partly saved and does not count.
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: PARALLEL_DOWNLOADS }, worker));
+  if (hasSaved) {
+    await announce();
+  }
+};
+
+/** Documents being completed, by their file list: the page asks for several files of one at once. */
+const completing = new Map<readonly string[], Promise<void>>();
+
 /**
 Opening a document saves all of it: figures further down the page are fetched too, so a lecture
 that was opened once works offline in full.
@@ -200,20 +257,12 @@ const completeDoc = async (key: string): Promise<void> => {
   if (state === undefined || files === undefined) {
     return;
   }
-  const cache = await caches.open(CACHE_NAME);
-  const saved = await Promise.all(
-    files.map(async (file) => {
-      const url = urlOf(file);
-      if (labelOf(await cache.match(url)) === state.manifest.files[file]) {
-        return false;
-      }
-      const response = await fetchLabelled(url);
-      await cache.put(url, response);
-      return true;
-    }),
-  );
-  if (saved.includes(true)) {
-    await announce();
+  const running = completing.get(files) ?? saveMissingFiles(state, files);
+  completing.set(files, running);
+  try {
+    await running;
+  } finally {
+    completing.delete(files);
   }
 };
 
