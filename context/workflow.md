@@ -74,7 +74,7 @@ uv run pipeline/lint.py content/notes/<course>/<week_id>.md          # 0 оши�
 uv run pipeline/build.py --only content/notes/<course>/<week_id>.md  # PDF + HTML без ошибок
 ```
 
-Сборка падает на неизвестной ссылке, дубликате метки и ошибке LaTeX: сообщение указывает строку в `build/tex/<course>/<week_id>.tex` и лог. Предупреждение `overfull box` означает, что формула или строка вылезла за поле. Его нужно исправить: перенести формулу, разбить её через `aligned` или уменьшить рисунок.
+Сборка падает на неизвестной ссылке, дубликате метки и ошибке LaTeX: сообщение указывает строку в `build/tex/<course>/<week_id>.tex` и лог. Предупреждение `overfull box` означает, что формула, строка или страница вылезла за поле больше чем на 1pt (меньшее незаметно, и сборка его пропускает). Его нужно исправить: перенести формулу, разбить её через `aligned` или уменьшить рисунок.
 
 ## 6. Посмотреть глазами
 
@@ -103,7 +103,7 @@ git add content/notes/<course>/<week_id>.md content/theory/<course>.md context/c
 git commit -m "Add <course> lecture N on <topic>"
 ```
 
-PDF и `build/` не коммитятся: их собирает CI (`notes.yml` вызывается из `pr-preview.yml` для PR и из `pages.yml` при пуше в `main`: линт, тесты, `build.py --strict` — overfull box и неизвестная ссылка валят сборку; ветка без PR не собирается), PDF доступны как артефакт `pdf` и на сайте; неизменившиеся PDF CI берет из кэша сборки `main`; сайт публикуется после сборки `main` (`context/site.md`).
+PDF и `build/` не коммитятся: их собирает CI (`notes.yml` вызывается из `pr-preview.yml` для PR и из `pages.yml` при пуше в `main`: линт, тесты, `build.py --strict` — overfull box больше 1pt и неизвестная ссылка валят сборку; ветка без PR не собирается), PDF доступны как артефакт `pdf` и на сайте; неизменившиеся PDF CI берет из кэша сборки `main`; сайт публикуется после сборки `main` (`context/site.md`).
 
 ---
 
