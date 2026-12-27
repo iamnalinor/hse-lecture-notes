@@ -29,6 +29,7 @@ import {
 afterEach(() => vi.unstubAllEnvs());
 
 const state: {
+  activeThreadId?: string;
   docContext: ChatDocContext;
   messages: readonly ChatMessage[];
   tier: ChatTier;
@@ -322,6 +323,38 @@ it.each([false, true])(
     }
   },
 );
+
+it("clears a failed source jump on a thread change, including a late failure", async () => {
+  HTMLElement.prototype.scrollTo = vi.fn();
+  const client = new QueryClient();
+  const late = Promise.withResolvers<never>();
+  vi.spyOn(client, "query")
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockReturnValueOnce(late.promise);
+  state.activeThreadId = "first";
+  state.docContext = parseDocContext("/discrete");
+  state.messages = [
+    { ...makeAssistantMsg(state.docContext), status: "done", contentTex: "[Источник](#missing)" },
+  ];
+  try {
+    const view = render(panelWithClient(client));
+    fireEvent.click(screen.getByText("Источник"));
+    await screen.findByRole("alert");
+    state.activeThreadId = "second";
+    view.rerender(panelWithClient(client));
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(screen.getByText("Источник"));
+    state.activeThreadId = "first";
+    view.rerender(panelWithClient(client));
+    await act(async () => {
+      late.reject(new Error("offline"));
+      await Promise.resolve();
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+  } finally {
+    delete state.activeThreadId;
+  }
+});
 
 it.each(["", "/algebra/exam1"])(
   "opens the exam overview from a saved citation with path %s",
