@@ -26,6 +26,7 @@ PATTERNS = {
     "web/scripts/integrity/networks.json": "networks",
     "web/src/shared/chat/messages/response-verbs.json": "response-verbs",
     "web/tests/support/chat-markdown-links.json": "chat-markdown-links",
+    "web/tests/support/chat-suggestion-cases.json": "chat-suggestion-cases",
     "web/tests/support/network-addresses.json": "network-addresses",
     "web/tests/e2e/contests-live/ejudge-seed.json": "ejudge-seed",
 }

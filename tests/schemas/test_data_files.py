@@ -63,6 +63,7 @@ def test_all_registered_data():
         ("networks", "cloudflareRanges", ["192.0.2.0/33"]),
         ("better-judge-provenance", "release", "main"),
         ("network-addresses", "resolver", "256.0.0.1"),
+        ("chat-suggestion-cases", "lists", []),
         ("ejudge-seed", "unknown", True),
     ],
 )

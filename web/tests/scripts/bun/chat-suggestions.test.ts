@@ -7,6 +7,7 @@ import {
   collectChatSuggestions,
   lecturesWithoutQuestions,
 } from "../../../scripts/chat-suggestions.ts";
+import cases from "../../support/chat-suggestion-cases.json";
 
 const writeText = (directory: string, name: string, text: string): void => {
   // eslint-disable-next-line security/detect-non-literal-fs-filename -- temp fixture directory
@@ -38,6 +39,7 @@ const withRepo = (run: (repo: string) => void): void => {
     writeText(path.join(repo, "theory"), "algebra.md", "x");
     writeText(path.join(repo, "legal"), "popatkus.md", "x");
     writeText(path.join(repo, "pud"), "algebra.yaml", "x");
+    writeText(path.join(repo, "pud"), "intro-prog.yaml", "x");
     writeText(path.join(repo, "chat-suggestions"), "home.yaml", `questions:\n${fifteen("home")}`);
     run(repo);
   } finally {
@@ -60,7 +62,7 @@ test("collects flat keys for home, course, notes, prep, theory, legal, and sylla
     writeText(
       path.join(repo, "chat-suggestions"),
       "programs.yaml",
-      `course:\n${fifteen("s")}docs:\n  algebra:\n${six("a").replaceAll("  -", "    -")}`,
+      `course:\n${fifteen("s")}docs:\n  algebra:\n${six("a").replaceAll("  -", "    -")}  intro-prog:\n${six("i").replaceAll("  -", "    -")}`,
     );
     const data = collectChatSuggestions(repo);
     expect(Object.keys(data).toSorted((left, right) => left.localeCompare(right))).toEqual([
@@ -73,6 +75,7 @@ test("collects flat keys for home, course, notes, prep, theory, legal, and sylla
       "legal/popatkus",
       "programs",
       "programs/algebra",
+      "programs/intro-prog",
     ]);
     expect(data["algebra/01_a"]?.[0]).toBe("l 0");
   });
@@ -115,21 +118,17 @@ test("accepts any question count from three upwards", () => {
   });
 });
 
-test("counts Unicode code points rather than UTF-16 units for the length limit", () => {
+test("judges the shared question lists as the schema does", () => {
   withRepo((repo) => {
-    const atLimit = `${"a".repeat(109)}𝑥`;
-    writeText(
-      path.join(repo, "chat-suggestions"),
-      "home.yaml",
-      `questions:\n  - "${atLimit}"\n  - "q 1"\n  - "q 2"\n`,
-    );
-    writeText(
-      path.join(repo, "chat-suggestions"),
-      "programs.yaml",
-      `course:\n${fifteen("s")}docs:\n  algebra:\n${six("a").replaceAll("  -", "    -")}`,
-    );
-    const data = collectChatSuggestions(repo);
-    expect(data["@home"]?.[0]).toBe(atLimit);
+    for (const { name, questions, valid } of cases.lists) {
+      const lines = questions.map((question) => `  - ${JSON.stringify(question)}`);
+      writeText(path.join(repo, "chat-suggestions"), "home.yaml", `questions:\n${lines.join("\n")}\n`);
+      if (valid) {
+        expect(() => collectChatSuggestions(repo), name).not.toThrow();
+      } else {
+        expect(() => collectChatSuggestions(repo), name).toThrow();
+      }
+    }
   });
 });
 
