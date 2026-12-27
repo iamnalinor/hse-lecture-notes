@@ -97,7 +97,9 @@
 \newcommand{\nbhead}[1]{\textbf{#1}.\enspace\ignorespaces}
 
 \renewcommand{\qedsymbol}{$\square$}
-\newenvironment{nbproof}[1]{\begin{proof}[#1]}{\end{proof}}
+% amsthm passes the heading on to \item[…]: without the second pair of braces a `]` in it (\hyperref[…]) ends the
+% argument early.
+\newenvironment{nbproof}[1]{\begin{proof}[{{#1}}]}{\end{proof}}
 \newenvironment{nbanswers}{\par\medskip\needspace{4\baselineskip}\noindent\textbf{Ответы}\par\nopagebreak}{\par}
 
 % Figures (context/markup.md §7)

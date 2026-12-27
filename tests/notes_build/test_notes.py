@@ -3,6 +3,7 @@ import json
 import os
 import re
 import subprocess
+from collections import Counter
 from pathlib import Path
 
 import pymupdf
@@ -192,6 +193,8 @@ def filter_args(demo: Path, week_id: str) -> list[str]:
         f"week_id={week_id}",
         "-M",
         f"notes_config={CONFIG}",
+        "-M",
+        "course=algebra",
     ]
 
 
@@ -221,6 +224,35 @@ def test_latex_blocks(demo: Path):
         for mark in ("\\nbhead{Теорема~1.3", "\\tag{1.4}", "\\nbhead{Замечание~1.5", "\\nbfigcaption{1.6}")
     ]
     assert order == sorted(order)
+
+
+def test_math_inside_emphasis_keeps_its_delimiters(demo: Path):
+    note = demo / "notes" / "algebra" / "02_sep09_gauss.md"
+    text = note.read_text(encoding="utf-8")
+    note.write_text(text.replace("Ранг матрицы $A^T$ и", "Ранг *матрицы $A^T$* и"), encoding="utf-8")
+    assert build(demo, "--no-pdf", "--no-html").returncode == 0
+    labels = json.loads((demo / "build" / "index.json").read_text(encoding="utf-8"))["labels"]["algebra"]
+    assert labels["sec:lec02:rank"]["title"] == "Ранг матрицы $A^T$ и строки $\\varepsilon$"
+    out = to_latex(demo, "02_sep09_gauss")
+    assert "«Ранг матрицы \\(A^T\\) и" in " ".join(out.split())
+
+
+@pytest.mark.skipif(not HAS_TEX, reason="needs TeX")
+def test_pdf_links_to_other_lectures_and_from_proof_headings(demo: Path):
+    note = demo / "notes" / "algebra" / "02_sep09_gauss.md"
+    heading = "теоремы [-@thm:lec01:assoc] по определению [-@def:lec02:elem]"
+    proof = f'::: {{.proof title="{heading}"}}\nСледует из определения.\n:::\n\n# Практика'
+    text = note.read_text(encoding="utf-8")
+    note.write_text(text.replace("# Практика", proof, 1), encoding="utf-8")
+    res = build(demo, "--no-html", "--strict", "--only", "notes/algebra/02_sep09_gauss.md")
+    assert res.returncode == 0, res.stderr
+    lecture = "https://hse.nalinor.dev/algebra/01_sep03_matrices/#"
+    with pymupdf.open(demo / "build" / "pdf" / "algebra" / "02_sep09_gauss.pdf") as pdf:
+        links = [link for page in pdf for link in page.get_links()]
+    outer = Counter(link["uri"] for link in links if "uri" in link)
+    assert outer == {f"{lecture}thm:lec01:assoc": 2, f"{lecture}def:lec01:matrix": 1}
+    # The section and the definition of this lecture: links inside the PDF.
+    assert sum("uri" not in link for link in links) == 2
 
 
 def test_unresolved_ref_fails(demo: Path):

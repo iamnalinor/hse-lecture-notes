@@ -44,6 +44,7 @@ from notes_build.common import (
     run_pandoc,
     synced_parts,
     tex_env,
+    write_atomic,
     write_json,
 )
 from notes_build.html import build_html
@@ -68,7 +69,15 @@ def check_lecture_numbers(docs: list[Doc]) -> None:
 def build_index(paths: BuildPaths, docs: list[Doc], jobs: int) -> dict:
     check_lecture_numbers(docs)
     paths.out.mkdir(parents=True, exist_ok=True)
-    idx_dir = Path(tempfile.mkdtemp(prefix="idx-", dir=paths.out))
+    with tempfile.TemporaryDirectory(prefix="idx-", dir=paths.out) as idx_dir:
+        index = _collect_index(docs, Path(idx_dir), jobs)
+    tmp = paths.out / f"index.json.{os.getpid()}"
+    write_json(tmp, index)
+    tmp.replace(paths.index_file)
+    return index
+
+
+def _collect_index(docs: list[Doc], idx_dir: Path, jobs: int) -> dict:
 
     def one(doc: Doc) -> Path:
         out = idx_dir / doc.course / f"{doc.out_name}.json"
@@ -114,17 +123,13 @@ def build_index(paths: BuildPaths, docs: list[Doc], jobs: int) -> dict:
         raise BuildError("\n".join(errors))
     for v in lectures.values():
         v.sort(key=lambda x: x["lecture"])
-    index = {"labels": labels, "lectures": lectures}
-    shutil.rmtree(idx_dir, ignore_errors=True)
-    tmp = paths.out / f"index.json.{os.getpid()}"
-    write_json(tmp, index)
-    tmp.replace(paths.index_file)
-    return index
+    return {"labels": labels, "lectures": lectures}
 
 
 # ----------------------------------------------------------------------------- PDF
 
-OVERFULL_RE = re.compile(r"Overfull \\[hv]box \(([\d.]+)pt too (?:wide|high)\)[^\n]*lines? (\d+)")
+# A page that is too high has no line number: «has occurred while \output is active».
+OVERFULL_RE = re.compile(r"Overfull \\[hv]box \(([\d.]+)pt too (?:wide|high)\)(?:[^\n]*?\blines? (\d+))?")
 OVERFULL_TOLERANCE_PT = 1.0
 LATEX_ERROR_LINES = 30
 LATEXMK_ARGS = (
@@ -182,8 +187,8 @@ def fresh_warnings(pdf_out: Path, stamp: Path, digest: str | None) -> list[str] 
     """Return the warnings of the build that produced an up-to-date PDF, or None to rebuild.
 
     The stamp keeps the warnings so that a skipped build reports them again and `--strict`
-    fails the same way on every run. A stamp without them (older format) forces a rebuild,
-    and so does a digest of None (an input that cannot be fingerprinted).
+    fails the same way on every run. A stamp of an older format, a PDF other than the one the
+    stamp was written for, and a digest of None (an input that cannot be fingerprinted) force a rebuild.
     """
     if digest is None or not pdf_out.exists() or not stamp.exists():
         return None
@@ -193,17 +198,22 @@ def fresh_warnings(pdf_out: Path, stamp: Path, digest: str | None) -> list[str] 
         return None
     if not isinstance(data, dict) or data.get("digest") != digest:
         return None
+    if data.get("pdf") != hashlib.sha1(pdf_out.read_bytes()).hexdigest():
+        return None  # truncated or replaced since that build
     warnings = data.get("warnings")
     return warnings if isinstance(warnings, list) else None
 
 
-def write_stamp(stamp: Path, digest: str | None, warnings: list[str]) -> None:
+def publish_pdf(built: Path, pdf_out: Path, stamp: Path, digest: str | None, warnings: list[str]) -> None:
+    """Put the PDF in place, then the stamp that vouches for it."""
+    data = built.read_bytes()
+    pdf_out.parent.mkdir(parents=True, exist_ok=True)
+    write_atomic(pdf_out, data)
     if digest is None:
         stamp.unlink(missing_ok=True)
         return
-    stamp.write_text(
-        json.dumps({"digest": digest, "warnings": warnings}, ensure_ascii=False), encoding="utf-8"
-    )
+    record = {"digest": digest, "pdf": hashlib.sha1(data).hexdigest(), "warnings": warnings}
+    write_atomic(stamp, json.dumps(record, ensure_ascii=False).encode())
 
 
 def stamp_digest(*inputs: bytes) -> str | None:
@@ -222,6 +232,8 @@ def run_latexmk(
     tex: Path, out_dir: Path, cwd: Path, env: dict[str, str]
 ) -> tuple[subprocess.CompletedProcess[str], Path, str]:
     """Run latexmk with XeLaTeX and return the process, log path, and log text."""
+    log = out_dir / f"{tex.stem}.log"
+    log.unlink(missing_ok=True)  # the warnings must come from this run
     res = subprocess.run(
         ["latexmk", *LATEXMK_ARGS, f"-outdir={out_dir}", str(tex)],
         capture_output=True,
@@ -230,7 +242,8 @@ def run_latexmk(
         cwd=cwd,
         check=False,
     )
-    log = out_dir / f"{tex.stem}.log"
+    if res.returncode == 0 and not log.exists():
+        raise BuildError(f"latexmk succeeded on {tex.name} but left no log {log}: its warnings are unknown")
     return res, log, log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
 
 
@@ -240,13 +253,20 @@ def latex_failure(rel: str, res: subprocess.CompletedProcess[str], log: Path, lo
     return BuildError(f"xelatex failed on {rel}:\n{tail}\n(full log: {log})")
 
 
+def reference_warnings(rel: str, log_text: str, log: Path) -> list[str]:
+    if "There were undefined references" in log_text or "Hyper reference" in log_text:
+        return [f"{rel}: the PDF has unresolved references (see {log.name})"]
+    return []
+
+
 def overfull_warnings(rel: str, log_text: str, tex_name: str | None = None) -> list[str]:
     warnings = []
     for m in OVERFULL_RE.finditer(log_text):
         pt = float(m.group(1))
         if pt > OVERFULL_TOLERANCE_PT:
-            where = f" in {tex_name}" if tex_name else ""
-            warnings.append(f"{rel}: overfull box {pt}pt (line {m.group(2)}{where})")
+            places = [f"line {m.group(2)}"] if m.group(2) else ["page"]
+            places += [f"in {tex_name}"] if tex_name else []
+            warnings.append(f"{rel}: overfull box {pt}pt ({' '.join(places)})")
     return warnings
 
 
@@ -303,13 +323,8 @@ def build_pdf(paths: BuildPaths, doc: Doc) -> list[str]:
     res, log, log_text = run_latexmk(tex, tex_dir, tex_dir, env)
     if res.returncode != 0:
         raise latex_failure(doc.rel, res, log, log_text)
-    warnings = []
-    if "There were undefined references" in log_text or "Hyper reference" in log_text:
-        warnings.append(f"{doc.rel}: the PDF has unresolved references (see {log.name})")
-    warnings += overfull_warnings(doc.rel, log_text, tex.name)
-    pdf_out.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(tex.with_suffix(".pdf"), pdf_out)
-    write_stamp(stamp, digest, warnings)
+    warnings = reference_warnings(doc.rel, log_text, log) + overfull_warnings(doc.rel, log_text, tex.name)
+    publish_pdf(tex.with_suffix(".pdf"), pdf_out, stamp, digest, warnings)
     return warnings
 
 
@@ -340,10 +355,8 @@ def build_cheatsheet(paths: BuildPaths, cs: Cheatsheet) -> list[str]:
         raise BuildError(
             f"{cs.rel}: {pages[-1] if pages else '?'} pages, but variant {cs.variant} must be exactly {want}"
         )
-    pdf_out.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(tex_dir / f"{cs.path.stem}.pdf", pdf_out)
-    warnings = overfull_warnings(cs.rel, log_text)
-    write_stamp(stamp, digest, warnings)
+    warnings = reference_warnings(cs.rel, log_text, log) + overfull_warnings(cs.rel, log_text)
+    publish_pdf(tex_dir / f"{cs.path.stem}.pdf", pdf_out, stamp, digest, warnings)
     return warnings
 
 
@@ -432,6 +445,9 @@ def build_all(args: argparse.Namespace, failures: list[str]) -> list[str]:
             for p in prune_outputs(paths, keep):
                 print(f"PDF  rm  {p.relative_to(paths.out)}")
     if not args.no_html:
+        if not args.only and paths.site.exists():
+            # A full build writes everything here again: what is left would be a removed page or syllabus.
+            shutil.rmtree(paths.site)
         metas = run_parallel("HTML", partial(build_html, paths), targets, args.jobs, failures)
         legal_metas = run_parallel(
             "HTML", partial(build_legal_html, paths), legal_targets, args.jobs, failures

@@ -107,6 +107,9 @@ def test_bank_builds(demo: Path):
             "several paragraphs in a >- block",
         ),
         ("Что такое матрица?", "Что такое # матрица?", "` #` in an unquoted string"),
+        ("Что такое матрица?", "<!-- потом -->", "matrix: text: nothing to read"),
+        ("Что такое матрица?", "Что такое матрица? <!--BANK-END-->", "matrix: text: raw html"),
+        ("Что такое матрица?", "Что такое \\textbf{матрица}?", "matrix: text: raw tex"),
         (
             "refs: [thm:lec01:assoc]\n",
             "refs: [def:lec01:matrix]\n",
@@ -154,6 +157,16 @@ def test_bank_only_by_bank_path(demo: Path):
     res = build(demo, "--no-pdf", "--only", "prep/algebra/colloq1-bank.yaml")
     assert res.returncode == 0, res.stderr
     assert (demo / "build" / "site-data" / "algebra" / "colloq1" / "bank.json").exists()
+
+
+def test_every_text_of_the_bank_must_come_back_from_the_page():
+    bank = {"questions": [{"id": "a", "text": "Да?", "answer": "Да."}]}
+    page = ticket_bank.snippets_marked(bank)
+    assert ticket_bank.split_rendered(page, bank) == {"a:text": "Да?", "a:answer": "Да."}
+    with pytest.raises(ticket_bank.BankError, match="a:answer"):
+        ticket_bank.split_rendered(page.replace("<!--BANK a:answer-->", ""), bank)
+    with pytest.raises(ticket_bank.BankError, match="a:text"):
+        ticket_bank.split_rendered(page + page, bank)
 
 
 def test_lint_bank_generator_section(demo: Path):
@@ -260,6 +273,10 @@ def test_lint_bank_without_page(demo: Path):
     res = lint(demo)
     assert res.returncode != 0
     assert "ticket bank without page colloq2.md" in res.stdout
+    res = lint(demo, str(demo / "prep" / "algebra" / "colloq2-bank.yaml"))
+    assert res.returncode != 0
+    assert "ticket bank without page colloq2.md" in res.stdout
+    assert "not checked" not in res.stdout
 
 
 def test_lint_bank_by_path(demo: Path):

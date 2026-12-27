@@ -50,6 +50,8 @@ class BuildPaths:
         return self.out / "tex"
 
 
+SITE_URL = "https://hse.nalinor.dev"  # links from a PDF to other lectures
+
 PANDOC = pypandoc.get_pandoc_path()
 TINYTEX_BIN = Path.home() / ".TinyTeX" / "bin" / "x86_64-linux"
 
@@ -129,6 +131,17 @@ class Doc:
 
 class BuildError(Exception):
     pass
+
+
+def write_atomic(path: Path, data: bytes) -> None:
+    """Replace the file at once: an interrupted write must not leave half of it in a cache."""
+    # The name starts with a dot so that no glob over the outputs takes it.
+    tmp = path.with_name(f".{path.name}.{os.getpid()}")
+    try:
+        tmp.write_bytes(data)
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def write_json(path: Path, data) -> None:
@@ -277,6 +290,8 @@ def run_pandoc(doc: Doc, to: str, out: Path, extra: list[str]) -> None:
         f"course={doc.course}",
         "-M",
         f"notes_config={CONFIG}",
+        "-M",
+        f"site_url={SITE_URL}",
         *(["-M", f"updated={d}"] if doc.kind == "notes" and (d := updated_date(doc.path)) else []),
         *extra,
         "--",  # Keep the input path out of Pandoc's option parsing.

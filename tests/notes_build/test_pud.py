@@ -1,7 +1,11 @@
+import http.server
 import json
 import os
 import re
+import shutil
 import subprocess
+import threading
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -30,6 +34,26 @@ grading:
           - { name: ИДЗ-1, when: { modules: [1, 1] } }
           - { name: ИДЗ-2, when: { deadline: 2026-12-25 } }
       - { name: Экзамен, weight: 0.61, when: { session: 2 }, blocking: true }
+"""
+
+# No figures: the test must not need TeX.
+FIRST_NOTE = """\
+---
+course: algebra
+lecture: 1
+date: 2026-09-03
+title: Матрицы
+---
+
+# Теория
+
+::: {.definition #def:lec01:matrix}
+*Матрица* — таблица.
+:::
+
+::: {.theorem #thm:lec01:assoc}
+$(AB)C = A(BC)$.
+:::
 """
 
 
@@ -384,3 +408,85 @@ def test_an_old_photo_is_fetched_again_and_kept_when_that_fails(
     assert photos.export([url], out) == {url: "1.png"}
     assert photos.export([url], out) == {url: "1.png"}
     assert [path.name for path in (tmp_path / "cache").iterdir()] == ["1.png"]
+
+
+@pytest.fixture
+def photo_server() -> Iterator[tuple[str, dict[str, tuple[bytes, int]]]]:
+    """An address and what it answers with: the body by path and the length it announces."""
+    answers: dict[str, tuple[bytes, int]] = {}
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            body, length = answers[self.path]
+            self.send_response(200)
+            self.send_header("Content-Length", str(length))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format: str, *args: object) -> None:
+            pass
+
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        thread = threading.Thread(target=server.serve_forever)
+        thread.start()
+        yield f"http://127.0.0.1:{server.server_address[1]}", answers
+        server.shutdown()
+        thread.join()
+
+
+def test_a_broken_photo_does_not_replace_the_cached_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, photo_server: tuple[str, dict[str, tuple[bytes, int]]]
+):
+    host, answers = photo_server
+    monkeypatch.setattr(photos, "DIR", tmp_path / "cache")
+    monkeypatch.setattr(photos, "MAX_BYTES", 100)
+    cached = tmp_path / "cache" / "1.jpg"
+    for body, length, kept in [
+        (b"\xff\xd8\xff old", 7, b"\xff\xd8\xff old"),
+        (b"\xff\xd8\xff cut", 50, b"\xff\xd8\xff old"),
+        (b"\xff\xd8\xff" + b"x" * 200, 203, b"\xff\xd8\xff old"),
+        (b"\xff\xd8\xff new", 7, b"\xff\xd8\xff new"),
+    ]:
+        answers["/1"] = (body, length)
+        photos.export([f"{host}/1"], tmp_path / "out")
+        assert cached.read_bytes() == kept
+        os.utime(cached, (0, 0))
+
+
+def test_an_interrupted_write_keeps_the_cached_photo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(photos, "DIR", tmp_path)
+    monkeypatch.setattr(photos, "fetch", lambda _url: b"\x89PNG new")
+    (tmp_path / "1.jpg").write_bytes(b"\xff\xd8\xff old")
+    os.utime(tmp_path / "1.jpg", (0, 0))
+
+    def fail(path: Path, data: bytes) -> int:
+        with path.open("wb") as f:
+            f.write(data[:3])
+        raise OSError("no space left")
+
+    monkeypatch.setattr(Path, "write_bytes", fail)
+    with pytest.raises(OSError, match="no space left"):
+        photos.export(["https://www.hse.ru/org/persons/cimage/1"], tmp_path / "out")
+    assert [(p.name, p.read_bytes()) for p in tmp_path.glob("*.*")] == [("1.jpg", b"\xff\xd8\xff old")]
+
+
+def test_a_full_build_drops_removed_pages(demo: Path):
+    """A second build into the same directory must not leave data that the sources no longer have."""
+    put(demo, MINIMAL)
+    extra = demo / "extra" / "algebra" / "02_sep09_extra.md"
+    extra.parent.mkdir(parents=True)
+    note = (demo / "notes" / "algebra" / "02_sep09_gauss.md").read_text(encoding="utf-8")
+    extra.write_text(note.replace("title:", "course_name: Алгебра\ntitle:", 1), encoding="utf-8")
+    (demo / "notes" / "algebra" / "01_sep03_matrices.md").write_text(FIRST_NOTE, encoding="utf-8")
+    shutil.rmtree(demo / "prep")
+    site = demo / "build" / "site-data"
+    assert build(demo, "--no-pdf").returncode == 0
+    page = site / "extra" / "algebra" / "02_sep09_extra"
+    assert page.is_dir() and (site / "pud" / "algebra.json").is_file()
+    extra.unlink()
+    (demo / pud.DIR / "algebra.yaml").unlink()
+    assert build(demo, "--no-pdf", "--only", "notes/algebra/02_sep09_gauss.md").returncode == 0
+    assert page.is_dir() and (site / "pud" / "algebra.json").is_file()
+    res = build(demo, "--no-pdf")
+    assert res.returncode == 0, res.stderr
+    assert not page.exists() and not (site / "pud").exists()

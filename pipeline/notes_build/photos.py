@@ -14,18 +14,25 @@ from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from .common import CACHE
+from .common import CACHE, write_atomic
 
 DIR = CACHE / "pud-photos"
 TIMEOUT_SEC = 10
 MAX_AGE_SEC = 30 * 24 * 3600
+MAX_BYTES = 10 * 1024 * 1024
 FORMATS = {b"\xff\xd8\xff": "jpg", b"\x89PNG": "png"}
 
 
 def fetch(url: str) -> bytes:
     request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
     with urllib.request.urlopen(request, timeout=TIMEOUT_SEC) as response:
-        return response.read()
+        data = response.read(MAX_BYTES + 1)
+        if len(data) > MAX_BYTES:
+            raise OSError(f"larger than {MAX_BYTES} bytes")
+        # A read with a limit returns what has come when the connection breaks, without an error.
+        if response.length:
+            raise http.client.IncompleteRead(data, response.length)
+        return data
 
 
 def _cached(url: str) -> Path | None:
@@ -42,10 +49,10 @@ def _cached(url: str) -> Path | None:
     if suffix is None:
         print(f"photo not fetched: {url}: not a JPEG or PNG image", file=sys.stderr)
         return known
-    if known is not None:
-        known.unlink()
     path = DIR / f"{photo_id}.{suffix}"
-    path.write_bytes(data)
+    write_atomic(path, data)
+    if known is not None and known != path:
+        known.unlink()
     return path
 
 
