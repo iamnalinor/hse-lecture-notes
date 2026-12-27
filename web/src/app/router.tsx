@@ -33,7 +33,7 @@ import { PREP_IDS } from "#web/domain/preps.ts";
 import { contestScreens, preloadContestScreens } from "#web/features/contests/routes.ts";
 import { sitePathname } from "#web/shared/site-pathname.ts";
 
-import { AppShell, ShellFallback } from "./app-shell.tsx";
+import { AppShell, ShellFallback, SiteLayout } from "./app-shell.tsx";
 import { LegacyPdfRedirect, LegacyProgramRedirect } from "./legacy-redirect.tsx";
 import { RouteError } from "./route-error.tsx";
 
@@ -250,9 +250,17 @@ export const appRoutes = (queryClient: QueryClient): RouteObject[] => {
         ...PREP_IDS.map((id) => page(`:course/${id}`, PAGES.prep, data.courseDoc)),
         page(":course/:weekId", PAGES.lecture, data.lecture),
       ],
-      Component: DocumentRoutes,
+      element: (
+        <SiteLayout>
+          <DocumentRoutes />
+        </SiteLayout>
+      ),
       ErrorBoundary: RouteError,
-      HydrateFallback: ShellFallback,
+      hydrateFallbackElement: (
+        <SiteLayout>
+          <ShellFallback />
+        </SiteLayout>
+      ),
     },
   ];
 };
