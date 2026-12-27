@@ -166,3 +166,28 @@ test("keeps only the stored allowance lifetime for rollback", () => {
     validatePolicyPatch({ allowanceTtlMs: 1, typo: true });
   }).toThrow("typo");
 });
+
+test("prepares new and patched policies for the previous Worker's allowance calculation", async () => {
+  const sql = await Bun.file(
+    new URL("../../scripts/rollback-allowance.sql", import.meta.url),
+  ).text();
+  const db = new SqliteD1Shim();
+  const change = db.sqlite.query("UPDATE service_config SET value_json=? WHERE key='policy'");
+  const read = db.sqlite.query<{ value_json: string }, []>(
+    "SELECT value_json FROM service_config WHERE key='policy'",
+  );
+  for (const policy of [
+    defaults,
+    applyPolicyPatch(defaults, { maxQuestionChars: 1873 }),
+    { ...defaults, allowanceTtlMs: 120_000 },
+  ]) {
+    change.run(JSON.stringify(policy));
+    db.sqlite.run(sql);
+    db.sqlite.run(sql);
+    const stored = JSON.parse(defined(read.get()).value_json) as { allowanceTtlMs: number };
+    const ttl = "allowanceTtlMs" in policy ? policy.allowanceTtlMs : 1_800_000;
+    expect(stored).toEqual({ ...policy, allowanceTtlMs: ttl });
+    expect(1000 + stored.allowanceTtlMs).toBe(1000 + ttl);
+    expect(stored.allowanceTtlMs / 1000).toBe(ttl / 1000);
+  }
+});
