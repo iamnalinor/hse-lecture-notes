@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import type { PudStage } from "./pud.ts";
 
-import { type Marks, pointsOf, sumPoints, totalPoints } from "./pud-calculator.ts";
+import { type Marks, pointsOf, settledMark, sumPoints, totalPoints } from "./pud-calculator.ts";
 import { cutTo, formatTotal, type GradeRow, gradeRows } from "./pud-grading.ts";
 
 /**
@@ -158,7 +158,7 @@ export const partShare = (
   const weight = ownWeight ?? whole.weight / parts.length;
   // Works the syllabus does not list are rounded together, in the mark of the element.
   const isRounded = whole.isRounded && ownWeight !== undefined;
-  const pointsFor = (mark: number) => pointsOf({ isRounded, max, weight }, mark);
+  const pointsFor = (mark: number) => pointsOf({ max, weight }, settledMark(isRounded, mark));
   return {
     points:
       low === undefined || high === undefined

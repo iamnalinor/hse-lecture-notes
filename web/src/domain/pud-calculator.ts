@@ -45,6 +45,10 @@ export const markFields = (stage: PudStage, row: GradeRow): readonly MarkField[]
     : row.parts.map((part) => field(markKey(row.name, part.name), part.weight));
 };
 
+/** Rounds a raw mark when the syllabus rounds the work itself. */
+export const settledMark = (isRounded: boolean, mark: number): number =>
+  isRounded ? roundHalfUp(mark) : mark;
+
 export const fieldMark = (field: MarkField, marks: Marks): number | undefined => {
   const mark = marks[field.key];
   if (mark === undefined) {
@@ -52,7 +56,7 @@ export const fieldMark = (field: MarkField, marks: Marks): number | undefined =>
   }
   const taken = Math.max(0, Math.min(field.inputMax, mark));
   // A mark kept from before or taken from a sheet may be a fraction: the calculator shows what counts.
-  return field.isRounded ? roundHalfUp(taken) : taken;
+  return settledMark(field.isRounded, taken);
 };
 
 /** `7,5` → 7.5, `7,` → 7; `undefined` for an empty field. */
@@ -112,11 +116,11 @@ const ROUND: Readonly<Record<PudStage["rounding_mode"], (value: number) => numbe
   floor_below_4: (value) => (value < 4 - EPS ? Math.floor(value + EPS) : roundHalfUp(value)),
 };
 
-/** What a mark adds to the grade. */
+/** What an already-settled mark adds to the grade. */
 export const pointsOf = (
-  { isRounded, max, weight }: Pick<MarkField, "isRounded" | "max" | "weight">,
+  { max, weight }: Pick<MarkField, "max" | "weight">,
   mark: number,
-): number => cleaned((weight * TOP * (isRounded ? roundHalfUp(mark) : mark)) / max);
+): number => cleaned((weight * TOP * mark) / max);
 
 export type CalculatedGrade = {
   /**

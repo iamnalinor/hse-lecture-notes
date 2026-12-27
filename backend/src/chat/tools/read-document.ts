@@ -95,6 +95,29 @@ function didPushIfFits<T>(result: object, list: T[], item: T, budget: number): b
 }
 
 /**
+When `more_omitted` grows wider (9 → 10, 99 → 100), items already pushed under `more_omitted: 0`
+can push the JSON a few bytes over `budget`. Drop the tail of `named` (then `items`) until it fits.
+*/
+function trimToBudget(
+  result: { more_omitted: number },
+  lists: { readonly items: unknown[]; readonly named: unknown[] },
+  budget: number,
+): string {
+  let { more_omitted: more } = result;
+  let output = JSON.stringify(result);
+  while (output.length > budget && (lists.named.length > 0 || lists.items.length > 0)) {
+    if (lists.named.length > 0) {
+      lists.named.pop();
+    } else {
+      lists.items.pop();
+    }
+    more += 1;
+    output = JSON.stringify({ ...result, more_omitted: more });
+  }
+  return output;
+}
+
+/**
 A document too long for one result: its sections with one line per block, no statements. Whole
 sections that do not fit are named in `omitted_sections` while the names fit; the rest are
 only counted in `more_omitted`.
@@ -142,7 +165,7 @@ function tableOfContents(
       result.more_omitted += 1;
     }
   }
-  return JSON.stringify(result);
+  return trimToBudget(result, { items: result.sections, named: result.omitted_sections }, budget);
 }
 
 /**
@@ -182,7 +205,7 @@ function sectionInParts(
       result.more_omitted += 1;
     }
   }
-  return JSON.stringify(result);
+  return trimToBudget(result, { items: result.blocks, named: result.omitted }, budget);
 }
 
 /** The section and all its nested sections, in outline order. */

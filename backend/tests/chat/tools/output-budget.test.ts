@@ -192,3 +192,73 @@ test("an exact hit reports only a link the model received", async () => {
   expect(tiny.step.links ?? []).toEqual([]);
   expect(tiny.step.res ?? []).toEqual([]);
 });
+
+type ReadDocReply = {
+  blocks?: unknown[];
+  more_omitted?: number;
+  omitted?: unknown[];
+  omitted_sections?: unknown[];
+  sections?: unknown[];
+  truncated?: boolean;
+};
+
+const wideCounterFixture = (kind: "section" | "toc", count: number) => {
+  const manyOutline =
+    kind === "toc"
+      ? Array.from({ length: count }, (_, i) => ({
+          id: `sec:s${i}`,
+          title: `Раздел ${i}`,
+          level: 2,
+        }))
+      : [{ id: "sec:a", title: "Раздел A", level: 2 }];
+  const manyBlocks: CourseBlock[] = Array.from({ length: count }, (_, i) => ({
+    id: `block:${i}`,
+    kind: "theorem",
+    anchor: `thm:lec11:t${i}`,
+    title: `Теорема ${i}`,
+    text: `Формулировка теоремы ${i}. `.repeat(12),
+    ...(kind === "toc" && { section: `sec:s${i}` }),
+  }));
+  const args = JSON.stringify(
+    kind === "toc"
+      ? { course: "algebra", doc_id: "11_lec" }
+      : { course: "algebra", doc_id: "11_lec", section_id: "sec:a" },
+  );
+  return {
+    args,
+    probeBase: kind === "toc" ? 2000 : 3500,
+    run: seedLecture(manyOutline, manyBlocks),
+  };
+};
+
+const shownCount = (kind: "section" | "toc", parsed: ReadDocReply): number =>
+  kind === "toc"
+    ? (parsed.sections?.length ?? 0) + (parsed.omitted_sections?.length ?? 0)
+    : (parsed.blocks?.length ?? 0) + (parsed.omitted?.length ?? 0);
+
+test.each([
+  { count: 25, kind: "section" as const, targetOmitted: 10 },
+  { count: 120, kind: "section" as const, targetOmitted: 100 },
+  { count: 25, kind: "toc" as const, targetOmitted: 10 },
+  { count: 120, kind: "toc" as const, targetOmitted: 100 },
+])(
+  "read_document ($kind) keeps content when more_omitted widens to $targetOmitted",
+  async ({ count, kind, targetOmitted }) => {
+    const { args, probeBase, run } = wideCounterFixture(kind, count);
+    // Sweep every byte across one item's width around the digit boundary where `more_omitted` crosses 10 or 100.
+    const baseOut = await run(60_000, probeBase).execute("read_document", args);
+    const exact = baseOut.output.length;
+    let hasWideCounter = false;
+    for (let budget = exact - 100; budget <= exact + 2; budget += 1) {
+      const { output } = await run(60_000, budget).execute("read_document", args);
+      expect(output.length).toBeLessThanOrEqual(budget);
+      const parsed = JSON.parse(output) as ReadDocReply;
+      expect(parsed.truncated).toBeUndefined();
+      const shown = shownCount(kind, parsed);
+      expect(shown).toBeGreaterThan(0);
+      expect(shown + (parsed.more_omitted ?? 0)).toBe(count);
+      hasWideCounter ||= (parsed.more_omitted ?? 0) >= targetOmitted;
+    }
+    expect(hasWideCounter).toBe(true);
+  },
+);

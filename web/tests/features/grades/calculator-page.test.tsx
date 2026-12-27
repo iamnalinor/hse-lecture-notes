@@ -382,4 +382,77 @@ describe("grade calculator page", () => {
     ).toThrow(expect.objectContaining({ status: 404 }));
     consoleError.mockRestore();
   });
+
+  it("keeps the calculator working when the course list fails and retries inside the picker", async () => {
+    const calculus = { ...COURSE, id: "calculus", title: "Математический анализ" };
+    const nextIndex = PudIndexSchema.parse(
+      [COURSE, calculus].map((course) => ({ ...course, hasGrading: true })),
+    );
+    let shouldFail = true;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>((input) => {
+        const url = input instanceof Request ? input.url : String(input);
+        if (url.endsWith("pud/index.json")) {
+          return Promise.resolve(
+            shouldFail ? new Response("down", { status: 503 }) : Response.json(nextIndex),
+          );
+        }
+        return Promise.resolve(new Response("not found", { status: 404 }));
+      }),
+    );
+    try {
+      renderWithApp(SCREEN, {
+        data: [[pudPageQuery("algebra").queryKey, PAGE]],
+        route: ROUTE,
+      });
+      set("ДЗ", "10");
+      expect(result()).toBe("Итог6,00");
+
+      fireEvent.click(screen.getByRole("button", { name: /^Курс:/u }));
+      const dialog = screen.getByRole("dialog", { name: "Курсы" });
+      expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+        "Не удалось загрузить список курсов",
+      );
+      expect(dialog).toHaveTextContent("HTTP 503");
+
+      shouldFail = false;
+      fireEvent.click(within(dialog).getByRole("button", { name: "Повторить" }));
+      expect(
+        await within(dialog).findByRole("link", { name: "Математический анализ" }),
+      ).toBeVisible();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("shows a loading state in the course picker while the course list is still pending", async () => {
+    const answer = Promise.withResolvers<Response>();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async (input) => {
+        const url = input instanceof Request ? input.url : String(input);
+        return url.endsWith("pud/index.json")
+          ? await answer.promise
+          : new Response("not found", { status: 404 });
+      }),
+    );
+    try {
+      renderWithApp(SCREEN, {
+        data: [[pudPageQuery("algebra").queryKey, PAGE]],
+        route: ROUTE,
+      });
+      fireEvent.click(screen.getByRole("button", { name: /^Курс:/u }));
+      const dialog = screen.getByRole("dialog", { name: "Курсы" });
+      expect(within(dialog).getByRole("status")).toHaveTextContent("Загружаем список курсов…");
+
+      await act(async () => {
+        answer.resolve(Response.json(INDEX));
+        await Promise.resolve();
+      });
+      expect(await within(dialog).findByRole("link", { name: "Алгебра" })).toBeVisible();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

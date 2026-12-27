@@ -6,7 +6,7 @@ const TAG =
 
 const BLOCKING_HINT = "Ниже порога — неуд за семестр";
 
-/** The blocking work in the calculator: only the lock, its threshold is in the hint. */
+/** The blocking work in the calculator: lock and threshold, with the full explanation in the hint. */
 export const BlockingLock = ({ threshold }: { readonly threshold: number }) => {
   const hint = `Блокирующий, порог ${thresholdText(threshold)}`;
   return (

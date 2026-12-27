@@ -44,6 +44,45 @@ def stored(cf: FakeBackend) -> dict[str, list[tuple[Any, ...]]]:
     return {**rows, "vectors": sorted((v,) for v in cf.vectors)}
 
 
+def assert_d1_consistent(
+    cf: FakeBackend, allowed_doc_states: set[tuple[str, tuple[tuple[str, str], ...]]]
+) -> None:
+    """Immediately after an interruption the tables the Worker reads stay mutually consistent."""
+    blocks = {
+        r["id"]: (r["statement_tex"], r["content_hash"])
+        for r in cf.db.execute("SELECT id, statement_tex, content_hash FROM course_blocks")
+    }
+    assert all(digest != "" for _, digest in blocks.values()), "empty content_hash exposed mid-sync"
+    fts = [
+        (r["id"], r["statement_tex"], r["block_id"])
+        for r in cf.db.execute(
+            "SELECT f.id, f.statement_tex, b.id AS block_id "
+            "FROM course_blocks_fts f LEFT JOIN course_blocks b ON b.rowid = f.rowid"
+        )
+    ]
+    assert len(fts) == len(blocks), "course_blocks_fts count diverges from course_blocks"
+    assert all(
+        block_id == fts_id and fts_id in blocks and blocks[fts_id][0] == text
+        for fts_id, text, block_id in fts
+    ), "course_blocks_fts text/rowid diverges from course_blocks"
+    dangling = cf.db.execute(
+        "SELECT 1 FROM block_references "
+        "WHERE from_block_id NOT IN (SELECT id FROM course_blocks) "
+        "   OR to_block_id NOT IN (SELECT id FROM course_blocks)"
+    ).fetchall()
+    assert dangling == [], "dangling block_references exposed mid-sync"
+    for doc in cf.db.execute("SELECT id, course, doc_kind, doc_id, content_hash FROM course_documents"):
+        doc_blocks = tuple(
+            (r["id"], r["statement_tex"])
+            for r in cf.db.execute(
+                "SELECT id, statement_tex FROM course_blocks "
+                "WHERE course = ? AND doc_kind = ? AND doc_id = ? ORDER BY id",
+                [doc["course"], doc["doc_kind"], doc["doc_id"]],
+            )
+        )
+        assert (doc["content_hash"], doc_blocks) in allowed_doc_states
+
+
 BEFORE = {"x": "Лемма по [-@lem:y].", "y": "Свойство."}
 
 
@@ -58,6 +97,20 @@ def test_a_sync_interrupted_at_any_write_is_repaired_by_the_next_one(
 ) -> None:
     old, new = corpus_of(tmp_path, BEFORE), corpus_of(tmp_path, after)
     target = new if retried == "after" else old
+    allowed_doc_states = {
+        (
+            doc.content_hash,
+            tuple(
+                sorted(
+                    (b.id, b.statement_tex)
+                    for b in blocks
+                    if (b.course, b.doc_kind, b.doc_id) == (doc.course, doc.doc_kind, doc.doc_id)
+                )
+            ),
+        )
+        for docs, blocks, _ in (old, new)
+        for doc in docs
+    }
     clean = FakeBackend()
     cloudflare.sync_to_cloudflare(clean, *target)
     for writes in range(100):
@@ -67,11 +120,12 @@ def test_a_sync_interrupted_at_any_write_is_repaired_by_the_next_one(
         try:
             cloudflare.sync_to_cloudflare(cf, *new)
         except InterruptedSyncError as step:
+            assert_d1_consistent(cf, allowed_doc_states)
             cf.writes_left = None
             cloudflare.sync_to_cloudflare(cf, *target)
             assert stored(cf) == stored(clean), f"interrupted before: {step}"
         else:
-            assert writes > 5
+            assert writes >= 3
             return
     pytest.fail("the sync never finished")
 
@@ -165,6 +219,32 @@ def test_an_unconfirmed_d1_statement_is_an_error(monkeypatch: Any, result: Any) 
     monkeypatch.setattr(client, "_req", lambda *_args: {"success": True, "result": result})
     with pytest.raises(RuntimeError, match="did not confirm"):
         client.d1_query("INSERT INTO course_blocks_fts (id) VALUES ('a')")
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        [],
+        None,
+        [{"success": True}],
+        [{"success": True}, {"success": False}],
+        [{"success": True}, {"results": []}],
+    ],
+)
+def test_an_unconfirmed_d1_batch_is_an_error(monkeypatch: Any, result: Any) -> None:
+    client = cloudflare.CloudflareClient("account", "token", "db", "index")
+    sent: list[dict[str, Any]] = []
+
+    def fake_req(_method: str, _path: str, body: dict[str, Any]) -> dict[str, Any]:
+        sent.append(body)
+        return {"success": True, "result": result}
+
+    monkeypatch.setattr(client, "_req", fake_req)
+    with pytest.raises(RuntimeError, match="did not confirm the batch"):
+        client.d1_batch([("DELETE FROM course_blocks_fts", None), ("SELECT ?", ["a"])])
+    assert sent == [
+        {"batch": [{"sql": "DELETE FROM course_blocks_fts"}, {"sql": "SELECT ?", "params": ["a"]}]}
+    ]
 
 
 @pytest.fixture

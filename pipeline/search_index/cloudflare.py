@@ -1,8 +1,9 @@
 """Cloudflare side of the chat search index: REST client (D1, Workers AI bge-m3, Vectorize v2) and the
 incremental sync of a corpus into D1 (SQLite + FTS5) and Vectorize.
 
-The sync only rewrites rows whose `content_hash` changed, handles deletions in both stores and
-journals every Vectorize mutation in D1 so an interrupted run can be rerun safely.
+Each document's row, blocks, FTS entries and outgoing references are written in a single D1 batch
+transaction so an interruption never leaves a document half-updated or missing from FTS. Vectorize
+mutations are journaled in D1 so an interrupted run can be rerun safely.
 """
 
 import json
@@ -46,7 +47,6 @@ _BLOCK_UPSERT_BATCH = 5  # 5 rows * 15 bound parameters (vectorized is the liter
 _BLOCK_DELETE_BATCH = 40
 _REFERENCE_DELETE_BATCH = 50
 _REFERENCE_INSERT_BATCH = 40
-_HASH_PUBLISH_BATCH = 30
 _VECTOR_DELETE_BATCH = 80
 _BLOCK_READ_BATCH = 80
 
@@ -58,6 +58,7 @@ _UPSERT_CONFIG = "INSERT OR REPLACE INTO service_config (key, value_json, update
 _PENDING_KEY = "pending_vector_mutation"
 
 PendingMutation = dict[str, Any]  # {"action": "upsert"|"delete", "mutation_id", "ids" | "blocks"}
+D1Statement = tuple[str, Sequence[Any] | None]
 
 
 class UnconfirmedMutationError(RuntimeError):
@@ -72,6 +73,7 @@ class IndexBackend(Protocol):
     """What the sync needs from Cloudflare: `CloudflareClient`, or an in-memory fake in tests."""
 
     def d1_query(self, sql: str, params: list[Any] | None = None) -> list[dict[str, Any]]: ...
+    def d1_batch(self, statements: Sequence[D1Statement]) -> list[list[dict[str, Any]]]: ...
     def embed_texts(self, texts: list[str]) -> list[list[float]]: ...
     def vector_ids(self) -> set[str]: ...
     def wait_for_mutation(self, pending: PendingMutation) -> None: ...
@@ -168,6 +170,25 @@ class CloudflareClient:
             raise RuntimeError(f"D1 did not confirm the statement: {str(res)[:_ERROR_DETAIL_CHARS]}")
         return results[0].get("results") or []
 
+    def d1_batch(self, statements: Sequence[D1Statement]) -> list[list[dict[str, Any]]]:
+        """Execute interdependent statements in one atomic D1 transaction via the REST batch endpoint."""
+        if not statements:
+            return []
+        payload = {
+            "batch": [
+                {"sql": sql, "params": list(params)} if params else {"sql": sql} for sql, params in statements
+            ]
+        }
+        res = self._req("POST", f"/d1/database/{self.d1_id}/query", payload)
+        results = res.get("result")
+        if (
+            not isinstance(results, list)
+            or len(results) != len(statements)
+            or any(not isinstance(item, dict) or item.get("success") is not True for item in results)
+        ):
+            raise RuntimeError(f"D1 did not confirm the batch: {str(res)[:_ERROR_DETAIL_CHARS]}")
+        return [item.get("results") or [] for item in results]
+
     def embed_texts(self, texts: list[str]) -> list[list[float]]:
         res = self._req("POST", f"/ai/run/{EMBEDDING_MODEL}", {"text": texts})
         data = (res.get("result") or {}).get("data")
@@ -256,16 +277,19 @@ def finish_vector_mutation(cf: IndexBackend, pending: PendingMutation) -> None:
     cf.wait_for_mutation(pending)
     if pending["action"] == "delete":
         ids = pending["ids"]
-        cf.d1_query(f"UPDATE course_blocks SET vectorized = 0 WHERE id IN ({_marks(len(ids))})", ids)
+        update: D1Statement = (
+            f"UPDATE course_blocks SET vectorized = 0 WHERE id IN ({_marks(len(ids))})",
+            ids,
+        )
     else:
         # A text-only sync may have changed the block while the mutation was pending.
         pairs = pending["blocks"]
-        cf.d1_query(
+        sql = (
             "UPDATE course_blocks SET vectorized = 1 "
-            f"WHERE (id, content_hash) IN ({', '.join('(?, ?)' for _ in pairs)})",
-            [v for pair in pairs for v in pair],
+            f"WHERE (id, content_hash) IN ({', '.join('(?, ?)' for _ in pairs)})"
         )
-    cf.d1_query(f"DELETE FROM service_config WHERE key = '{_PENDING_KEY}'")
+        update = (sql, [v for pair in pairs for v in pair])
+    cf.d1_batch([update, (f"DELETE FROM service_config WHERE key = '{_PENDING_KEY}'", None)])
 
 
 def record_vector_mutation(cf: IndexBackend, pending: PendingMutation) -> None:
@@ -305,28 +329,26 @@ def submit_vector_blocks(cf: IndexBackend, chunk: Sequence[IndexedBlock]) -> Non
 
 
 def _ensure_fts_rowid_alignment(cf: IndexBackend) -> None:
-    """Rebuild FTS once so its rowids equal course_blocks.rowid (deletes go by rowid)."""
+    """Rebuild FTS once in one transaction so its rowids equal course_blocks.rowid (deletes go by rowid)."""
     if cf.d1_query("SELECT 1 FROM service_config WHERE key = ?", [FTS_ROWID_MARKER]):
         return
-    cf.d1_query("DELETE FROM course_blocks_fts")
-    cf.d1_query(_FTS_INSERT_SELECT)
-    cf.d1_query(f"{_UPSERT_CONFIG}(?, 'true', ?)", [FTS_ROWID_MARKER, _now_ms()])
+    cf.d1_batch(
+        [
+            ("DELETE FROM course_blocks_fts", None),
+            (_FTS_INSERT_SELECT, None),
+            (f"{_UPSERT_CONFIG}(?, 'true', ?)", [FTS_ROWID_MARKER, _now_ms()]),
+        ]
+    )
 
 
-def _invalidate_blocks(cf: IndexBackend, ids: Sequence[str]) -> None:
-    """Forget the hashes before anything of these blocks changes: whatever text the next run has for them,
-    it finds no match and writes the block, its FTS row and its references again."""
-    cf.d1_query(f"UPDATE course_blocks SET content_hash = '' WHERE id IN ({_marks(len(ids))})", list(ids))
-
-
-def _fts_delete_by_block_ids(cf: IndexBackend, ids: Sequence[str]) -> None:
+def _fts_delete_statement(ids: Sequence[str]) -> D1Statement:
     # FTS rows share course_blocks.rowid: delete by rowid (an UNINDEXED id filter
     # scans the whole FTS table and burned the D1 free-tier read quota).
-    cf.d1_query(
+    sql = (
         "DELETE FROM course_blocks_fts WHERE rowid IN "
-        f"(SELECT rowid FROM course_blocks WHERE id IN ({_marks(len(ids))}))",
-        list(ids),
+        f"(SELECT rowid FROM course_blocks WHERE id IN ({_marks(len(ids))}))"
     )
+    return (sql, list(ids))
 
 
 class IndexSync:
@@ -365,7 +387,7 @@ class IndexSync:
         }
 
     def run(self) -> dict[str, int]:
-        existing_docs, existing_blocks = self._existing_hashes()
+        existing_docs, existing_blocks, existing_block_docs = self._existing_hashes()
         removed_blocks = sorted(set(existing_blocks) - {b.id for b in self.blocks})
         self._check_deletions(len(removed_blocks), len(existing_blocks))
         if not self.skip_vectorize:
@@ -373,12 +395,8 @@ class IndexSync:
             if self._ensure_vector_format():
                 existing_blocks = {key: (digest, 0) for key, (digest, _) in existing_blocks.items()}
         _ensure_fts_rowid_alignment(self.cf)
-        self._sync_documents(existing_docs)
         changed, needing_vec = self._classify_blocks(existing_blocks)
-        self._upsert_blocks(changed)
-        self._delete_blocks(removed_blocks)
-        self._update_references({b.id for b in changed})
-        self._publish_block_hashes(changed)
+        self._sync_documents_and_blocks(existing_docs, changed, removed_blocks, existing_block_docs)
         if not self.skip_vectorize:
             needing_vec = self._reconcile_vectors(needing_vec)
             for chunk in _batches(needing_vec, VECTOR_BATCH):
@@ -416,50 +434,206 @@ class IndexSync:
                 )
             # Settle the journal first: a late confirmation would mark an old vector as current.
             self._recover_pending_mutation([])
-            self.cf.d1_query("UPDATE course_blocks SET vectorized = 0 WHERE vectorized = 1")
-        if VECTOR_FORMAT_MARKER not in rows or stored != VECTOR_FORMAT:
+            self.cf.d1_batch(
+                [
+                    ("UPDATE course_blocks SET vectorized = 0 WHERE vectorized = 1", None),
+                    (
+                        f"{_UPSERT_CONFIG}(?, ?, ?)",
+                        [VECTOR_FORMAT_MARKER, json.dumps(VECTOR_FORMAT), self.now_ms],
+                    ),
+                ]
+            )
+        elif VECTOR_FORMAT_MARKER not in rows:
             self.cf.d1_query(
                 f"{_UPSERT_CONFIG}(?, ?, ?)", [VECTOR_FORMAT_MARKER, json.dumps(VECTOR_FORMAT), self.now_ms]
             )
 
         return stored != VECTOR_FORMAT
 
-    def _existing_hashes(self) -> tuple[dict[str, str], dict[str, tuple[str, int]]]:
+    def _existing_hashes(
+        self,
+    ) -> tuple[dict[str, str], dict[str, tuple[str, int]], dict[str, str]]:
         scope, params = ("", []) if not self.only_course else (" WHERE course = ?", [self.only_course])
         docs = self.cf.d1_query(f"SELECT id, content_hash FROM course_documents{scope}", params)
-        blocks = self.cf.d1_query(f"SELECT id, content_hash, vectorized FROM course_blocks{scope}", params)
+        blocks = self.cf.d1_query(
+            f"SELECT id, course, doc_kind, doc_id, content_hash, vectorized FROM course_blocks{scope}", params
+        )
         return (
             {r["id"]: r["content_hash"] for r in docs},
             {r["id"]: (r["content_hash"], int(r.get("vectorized") or 0)) for r in blocks},
+            {r["id"]: f"{r['course']}:{r['doc_kind']}:{r['doc_id']}" for r in blocks},
         )
 
-    def _sync_documents(self, existing: dict[str, str]) -> None:
+    def _doc_upsert_statement(self, doc: IndexedDocument) -> D1Statement:
+        columns = _DOC_COLUMNS.split(", ")
+        return (
+            f"INSERT INTO course_documents ({_DOC_COLUMNS}) VALUES ({_marks(len(columns))}) "
+            "ON CONFLICT(id) DO UPDATE SET " + ", ".join(f"{c}=excluded.{c}" for c in columns[1:]),
+            [
+                doc.id,
+                doc.course,
+                doc.doc_kind,
+                doc.doc_id,
+                doc.order_index,
+                doc.title,
+                doc.date,
+                json.dumps(doc.outline, ensure_ascii=False),
+                doc.body_tex,
+                doc.content_hash,
+                self.now_ms,
+            ],
+        )
+
+    def _block_upsert_statements(self, blocks: Sequence[IndexedBlock]) -> list[D1Statement]:
+        ids = [b.id for b in blocks]
+        stmts: list[D1Statement] = [
+            _fts_delete_statement(chunk) for chunk in _batches(ids, _BLOCK_DELETE_BATCH)
+        ]
+        for chunk in _batches(blocks, _BLOCK_UPSERT_BATCH):
+            params: list[Any] = []
+            for b in chunk:
+                params.extend(
+                    [
+                        b.id,
+                        b.course,
+                        b.doc_kind,
+                        b.doc_id,
+                        b.doc_order,
+                        b.block_order,
+                        b.block_kind,
+                        b.anchor_id,
+                        b.section_id,
+                        b.title,
+                        b.statement_tex,
+                        b.proof_tex,
+                        b.lemmas,
+                        b.content_hash,
+                        self.now_ms,
+                    ]
+                )
+            stmts.append(
+                (
+                    f"""INSERT INTO course_blocks
+               (id, course, doc_kind, doc_id, doc_order, block_order, block_kind, anchor_id, section_id,
+                title, statement_tex, proof_tex, lemmas, content_hash, vectorized, updated_at)
+               VALUES {", ".join(["(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)"] * len(chunk))}
+               ON CONFLICT(id) DO UPDATE SET
+                 course=excluded.course, doc_kind=excluded.doc_kind, doc_id=excluded.doc_id,
+                 doc_order=excluded.doc_order, block_order=excluded.block_order,
+                 block_kind=excluded.block_kind, anchor_id=excluded.anchor_id,
+                 section_id=excluded.section_id, title=excluded.title,
+                 statement_tex=excluded.statement_tex, proof_tex=excluded.proof_tex,
+                 lemmas=excluded.lemmas, content_hash=excluded.content_hash,
+                 vectorized=0, updated_at=excluded.updated_at""",
+                    params,
+                )
+            )
+        stmts.extend(
+            (f"{_FTS_INSERT_SELECT} WHERE id IN ({_marks(len(chunk))})", list(chunk))
+            for chunk in _batches(ids, _BLOCK_DELETE_BATCH)
+        )
+        return stmts
+
+    def _block_delete_statements(self, ids: Sequence[str]) -> list[D1Statement]:
+        stmts: list[D1Statement] = []
+        for chunk in _batches(ids, _BLOCK_DELETE_BATCH):
+            batch_ids = list(chunk)
+            marks = _marks(len(batch_ids))
+            stmts.append(_fts_delete_statement(batch_ids))
+            stmts.append(
+                (
+                    f"DELETE FROM block_references WHERE from_block_id IN ({marks}) OR to_block_id IN ({marks})",
+                    batch_ids + batch_ids,
+                )
+            )
+            stmts.append((f"DELETE FROM course_blocks WHERE id IN ({marks})", batch_ids))
+        return stmts
+
+    def _reference_statements(self, changed_ids: set[str]) -> tuple[list[D1Statement], int]:
+        if not changed_ids:
+            return [], 0
+        stmts: list[D1Statement] = [
+            (
+                f"DELETE FROM block_references WHERE from_block_id IN ({_marks(len(chunk))})",
+                list(chunk),
+            )
+            for chunk in _batches(sorted(changed_ids), _REFERENCE_DELETE_BATCH)
+        ]
+        changed_refs = [(src, dst) for src, dst in self.refs if src in changed_ids]
+        stmts.extend(
+            (
+                "INSERT OR IGNORE INTO block_references (from_block_id, to_block_id, ref_kind) VALUES "
+                + ", ".join("(?, ?, 'ref')" for _ in chunk),
+                [value for pair in chunk for value in pair],
+            )
+            for chunk in _batches(changed_refs, _REFERENCE_INSERT_BATCH)
+        )
+        return stmts, len(changed_refs)
+
+    def _sync_documents_and_blocks(
+        self,
+        existing_docs: dict[str, str],
+        changed: list[IndexedBlock],
+        removed_blocks: list[str],
+        existing_block_docs: dict[str, str],
+    ) -> None:
+        """Apply each document's row, blocks, FTS entries and references in one atomic D1 batch."""
+        changed_by_doc: dict[str, list[IndexedBlock]] = {}
+        for b in changed:
+            changed_by_doc.setdefault(f"{b.course}:{b.doc_kind}:{b.doc_id}", []).append(b)
+        removed_by_doc: dict[str, list[str]] = {}
+        for block_id in removed_blocks:
+            removed_by_doc.setdefault(existing_block_docs[block_id], []).append(block_id)
+
         for d in self.docs:
-            if existing.get(d.id) == d.content_hash:
+            doc_changed = existing_docs.get(d.id) != d.content_hash
+            upserts = changed_by_doc.pop(d.id, [])
+            deletes = removed_by_doc.pop(d.id, [])
+            if not (doc_changed or upserts or deletes):
                 self.stats["docs_skipped"] += 1
                 continue
-            columns = _DOC_COLUMNS.split(", ")
-            self.cf.d1_query(
-                f"INSERT INTO course_documents ({_DOC_COLUMNS}) VALUES ({_marks(len(columns))}) "
-                "ON CONFLICT(id) DO UPDATE SET " + ", ".join(f"{c}=excluded.{c}" for c in columns[1:]),
-                [
-                    d.id,
-                    d.course,
-                    d.doc_kind,
-                    d.doc_id,
-                    d.order_index,
-                    d.title,
-                    d.date,
-                    json.dumps(d.outline, ensure_ascii=False),
-                    d.body_tex,
-                    d.content_hash,
-                    self.now_ms,
-                ],
-            )
-            self.stats["docs_upserted"] += 1
-        for old_id in set(existing) - {d.id for d in self.docs}:
-            self.cf.d1_query("DELETE FROM course_documents WHERE id = ?", [old_id])
+            stmts: list[D1Statement] = []
+            if doc_changed:
+                stmts.append(self._doc_upsert_statement(d))
+            ref_count = 0
+            if upserts:
+                stmts.extend(self._block_upsert_statements(upserts))
+                ref_stmts, ref_count = self._reference_statements({b.id for b in upserts})
+                stmts.extend(ref_stmts)
+            if deletes:
+                stmts.extend(self._block_delete_statements(deletes))
+            self.cf.d1_batch(stmts)
+            self.stats["docs_upserted" if doc_changed else "docs_skipped"] += 1
+            self.stats["blocks_upserted"] += len(upserts)
+            self.stats["blocks_deleted"] += len(deletes)
+            self.stats["refs_updated"] += ref_count
+
+        current_doc_ids = {d.id for d in self.docs}
+        for old_doc_id in sorted(set(existing_docs) - current_doc_ids):
+            deletes = removed_by_doc.pop(old_doc_id, [])
+            stmts = [
+                *self._block_delete_statements(deletes),
+                ("DELETE FROM course_documents WHERE id = ?", [old_doc_id]),
+            ]
+            self.cf.d1_batch(stmts)
             self.stats["docs_deleted"] += 1
+            self.stats["blocks_deleted"] += len(deletes)
+
+        # Any orphan blocks whose document row is absent still get updated/deleted atomically.
+        orphan_upserts = [b for group in changed_by_doc.values() for b in group]
+        orphan_deletes = [block_id for group in removed_by_doc.values() for block_id in group]
+        if orphan_upserts or orphan_deletes:
+            ref_stmts, ref_count = self._reference_statements({b.id for b in orphan_upserts})
+            self.cf.d1_batch(
+                [
+                    *self._block_upsert_statements(orphan_upserts),
+                    *ref_stmts,
+                    *self._block_delete_statements(orphan_deletes),
+                ]
+            )
+            self.stats["blocks_upserted"] += len(orphan_upserts)
+            self.stats["blocks_deleted"] += len(orphan_deletes)
+            self.stats["refs_updated"] += ref_count
 
     def _classify_blocks(
         self, existing: dict[str, tuple[str, int]]
@@ -479,88 +653,6 @@ class IndexSync:
             if wants_vector and b.vectorize_candidate:
                 needing_vec.append(b)
         return changed, needing_vec
-
-    def _upsert_blocks(self, changed: list[IndexedBlock]) -> None:
-        for chunk in _batches(changed, _BLOCK_UPSERT_BATCH):
-            params: list[Any] = []
-            for b in chunk:
-                params.extend(
-                    [
-                        b.id,
-                        b.course,
-                        b.doc_kind,
-                        b.doc_id,
-                        b.doc_order,
-                        b.block_order,
-                        b.block_kind,
-                        b.anchor_id,
-                        b.section_id,
-                        b.title,
-                        b.statement_tex,
-                        b.proof_tex,
-                        b.lemmas,
-                        "",  # publish hash after FTS and references are consistent
-                        self.now_ms,
-                    ]
-                )
-            ids = [b.id for b in chunk]
-            _invalidate_blocks(self.cf, ids)
-            _fts_delete_by_block_ids(self.cf, ids)
-            self.cf.d1_query(
-                f"""INSERT INTO course_blocks
-               (id, course, doc_kind, doc_id, doc_order, block_order, block_kind, anchor_id, section_id,
-                title, statement_tex, proof_tex, lemmas, content_hash, vectorized, updated_at)
-               VALUES {", ".join(["(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)"] * len(chunk))}
-               ON CONFLICT(id) DO UPDATE SET
-                 course=excluded.course, doc_kind=excluded.doc_kind, doc_id=excluded.doc_id,
-                 doc_order=excluded.doc_order, block_order=excluded.block_order,
-                 block_kind=excluded.block_kind, anchor_id=excluded.anchor_id,
-                 section_id=excluded.section_id, title=excluded.title,
-                 statement_tex=excluded.statement_tex, proof_tex=excluded.proof_tex,
-                 lemmas=excluded.lemmas, content_hash=excluded.content_hash,
-                 vectorized=0, updated_at=excluded.updated_at""",
-                params,
-            )
-            self.cf.d1_query(f"{_FTS_INSERT_SELECT} WHERE id IN ({_marks(len(ids))})", ids)
-            self.stats["blocks_upserted"] += len(chunk)
-
-    def _delete_blocks(self, removed_ids: list[str]) -> None:
-        for chunk in _batches(removed_ids, _BLOCK_DELETE_BATCH):
-            ids = list(chunk)
-            marks = _marks(len(ids))
-            _invalidate_blocks(self.cf, ids)
-            _fts_delete_by_block_ids(self.cf, ids)
-            self.cf.d1_query(
-                f"DELETE FROM block_references WHERE from_block_id IN ({marks}) OR to_block_id IN ({marks})",
-                ids + ids,
-            )
-            self.cf.d1_query(f"DELETE FROM course_blocks WHERE id IN ({marks})", ids)
-            self.stats["blocks_deleted"] += len(ids)
-
-    def _update_references(self, changed_ids: set[str]) -> None:
-        """Replace the outgoing references of changed blocks only."""
-        if not changed_ids:
-            return
-        for chunk in _batches(sorted(changed_ids), _REFERENCE_DELETE_BATCH):
-            self.cf.d1_query(
-                f"DELETE FROM block_references WHERE from_block_id IN ({_marks(len(chunk))})", list(chunk)
-            )
-        changed_refs = [(src, dst) for src, dst in self.refs if src in changed_ids]
-        for chunk in _batches(changed_refs, _REFERENCE_INSERT_BATCH):
-            self.cf.d1_query(
-                "INSERT OR IGNORE INTO block_references (from_block_id, to_block_id, ref_kind) VALUES "
-                + ", ".join("(?, ?, 'ref')" for _ in chunk),
-                [value for pair in chunk for value in pair],
-            )
-            self.stats["refs_updated"] += len(chunk)
-
-    def _publish_block_hashes(self, changed: list[IndexedBlock]) -> None:
-        for chunk in _batches(changed, _HASH_PUBLISH_BATCH):
-            cases = " ".join("WHEN ? THEN ?" for _ in chunk)
-            self.cf.d1_query(
-                f"UPDATE course_blocks SET content_hash = CASE id {cases} END WHERE id IN ({_marks(len(chunk))})",
-                [value for b in chunk for value in (b.id, b.content_hash)] + [b.id for b in chunk],
-            )
 
     def _checked_vector_inventory(self) -> tuple[set[str], set[str]]:
         """Vectorize is global, including on a single-course sync."""

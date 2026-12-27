@@ -77,7 +77,7 @@ export type DocumentBlockRow = {
   statement_tex: string;
 };
 
-/** A safety cap for one document's blocks; the longest document (a course theory) has about 300. */
+/** Safety cap for one document's blocks; checked against the built corpus by `tests/search_index/test_corpus.py`. */
 const MAX_DOCUMENT_BLOCKS = 600;
 
 export type PreparationPageRow = {

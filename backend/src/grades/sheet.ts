@@ -155,6 +155,9 @@ function checkGroups(entries: Entry[], sheetGroup: null | string): void {
   if (entries.length === 0) {
     throw new SheetLayoutError("no students");
   }
+  if (sheetGroup !== null && entries.some((entry) => entry.group !== sheetGroup)) {
+    throw new SheetLayoutError(`unexpected group in sheet for ${sheetGroup}`);
+  }
   if (sheetGroup === null && entries.every((entry) => entry.group === null)) {
     throw new SheetLayoutError("no recognized groups");
   }

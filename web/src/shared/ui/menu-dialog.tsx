@@ -113,12 +113,30 @@ const preparePlace = (dialog: HTMLDialogElement, anchor: Anchor, box: DOMRect): 
   }
 };
 
-/** Where the menu opens, whether it is open, and how it closes. The focus goes to `current`, as in a native list. */
-export const useMenuDialog = (anchor: Anchor, current: string) => {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const buttonRef = useRef<HTMLButtonElement>(null);
-  const [isOpen, setIsOpen] = useState(false);
+const focusCurrent = (dialog: HTMLDialogElement, current: string): void => {
+  const item = dialog.querySelector<HTMLElement>(current);
+  item?.focus({ preventScroll: true });
+  item?.scrollIntoView({ block: "nearest" });
+};
 
+type TrackArgs = {
+  readonly anchor: Anchor;
+  readonly buttonRef: RefObject<HTMLButtonElement | null>;
+  readonly current: string;
+  readonly dialogRef: RefObject<HTMLDialogElement | null>;
+  readonly isOpen: boolean;
+  readonly setIsOpen: (isOpen: boolean) => void;
+};
+
+/** Keeps the open menu attached to its button across window resizes and outer scrolls. */
+const useTrackMenuPosition = ({
+  anchor,
+  buttonRef,
+  current,
+  dialogRef,
+  isOpen,
+  setIsOpen,
+}: TrackArgs): void => {
   useEffect(() => {
     const dialog = dialogRef.current;
     const button = buttonRef.current;
@@ -157,7 +175,30 @@ export const useMenuDialog = (anchor: Anchor, current: string) => {
       window.removeEventListener("resize", onResize);
       window.removeEventListener("scroll", onScroll, { capture: true });
     };
-  }, [anchor, current, isOpen]);
+  }, [anchor, buttonRef, current, dialogRef, isOpen, setIsOpen]);
+};
+
+/** Where the menu opens, whether it is open, and how it closes. The focus goes to `current`, as in a native list. */
+export const useMenuDialog = (anchor: Anchor, current: string, contentKey?: string) => {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const [isOpen, setIsOpen] = useState(false);
+
+  useTrackMenuPosition({ anchor, buttonRef, current, dialogRef, isOpen, setIsOpen });
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    const button = buttonRef.current;
+    if (!isOpen || contentKey === undefined || dialog === null || button === null) {
+      return;
+    }
+    applyPlace(dialog, measureMenu({ anchor, button, current, dialog }).place);
+    if (
+      !(document.activeElement instanceof HTMLElement && dialog.contains(document.activeElement))
+    ) {
+      focusCurrent(dialog, current);
+    }
+  }, [anchor, contentKey, current, isOpen]);
 
   const open = () => {
     const button = buttonRef.current;
@@ -172,9 +213,7 @@ export const useMenuDialog = (anchor: Anchor, current: string) => {
     applyPlace(dialog, measureMenu({ anchor, box, button, current, dialog }).place);
     // Apply initial scroll and focus synchronously before the first painted frame so there is no post-open jump.
     dialog.scrollTop = 0;
-    const item = dialog.querySelector<HTMLElement>(current);
-    item?.focus({ preventScroll: true });
-    item?.scrollIntoView({ block: "nearest" });
+    focusCurrent(dialog, current);
     setIsOpen(true);
   };
   const close = () => {

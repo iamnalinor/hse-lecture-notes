@@ -543,3 +543,21 @@ test("a group column with no recognized group preserves the last good marks", as
     shim.sqlite.query("SELECT succeeded_at,error FROM grade_sources WHERE id='s0'").get(),
   ).toEqual({ succeeded_at: start, error: "no recognized groups" });
 });
+
+test.each(["2611", "262"])(
+  "a pinned-group sheet rejects rows with another group (%s) and keeps the last good marks",
+  async (wrongGroup) => {
+    const { ask, shim, sync } = fixture(["261"]);
+    await sync(0, () => sheet([`Группа,${headings}`, `261,Примеров Афанасий,9,,`]));
+    const before = await ask("Примеров Афанасий", "261");
+    expect(before.status).toBe(200);
+    await sync(1, () => sheet([`Группа,${headings}`, `${wrongGroup},Примеров Афанасий,4,,`]));
+    expect((await ask("Примеров Афанасий", "261")).body).toEqual(before.body);
+    expect((await ask("Примеров Афанасий", "262")).status).toBe(404);
+    expect(
+      shim.sqlite
+        .query("SELECT succeeded_at,error FROM grade_sources WHERE id='intro-se-261'")
+        .get(),
+    ).toEqual({ succeeded_at: start, error: "unexpected group in sheet for 261" });
+  },
+);

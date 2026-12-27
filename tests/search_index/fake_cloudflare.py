@@ -1,6 +1,7 @@
 """In-memory D1 (SQLite with the real migrations) and Vectorize for the sync tests."""
 
 import sqlite3
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +15,7 @@ class InterruptedSyncError(RuntimeError):
 
 
 class FakeBackend:
-    """`writes_left`: how many D1 statements that change data succeed before the connection breaks."""
+    """`writes_left`: how many D1 requests that change data succeed before the connection breaks."""
 
     def __init__(self) -> None:
         self.db = sqlite3.connect(":memory:")
@@ -26,13 +27,30 @@ class FakeBackend:
         self.embedded: list[str] = []
         self.sql: list[str] = []
 
+    def _consume_write(self, label: str) -> None:
+        if self.writes_left is None:
+            return
+        if self.writes_left == 0:
+            raise InterruptedSyncError(label)
+        self.writes_left -= 1
+
     def d1_query(self, sql: str, params: list[Any] | None = None) -> list[dict[str, Any]]:
-        self.sql.append(" ".join(sql.split()))
-        if self.writes_left is not None and not sql.lstrip().startswith("SELECT"):
-            if self.writes_left == 0:
-                raise InterruptedSyncError(self.sql[-1])
-            self.writes_left -= 1
-        return [dict(r) for r in self.db.execute(sql, params or [])]
+        normalized = " ".join(sql.split())
+        self.sql.append(normalized)
+        if not sql.lstrip().startswith("SELECT"):
+            self._consume_write(normalized)
+        with self.db:
+            return [dict(r) for r in self.db.execute(sql, params or [])]
+
+    def d1_batch(self, statements: Sequence[cloudflare.D1Statement]) -> list[list[dict[str, Any]]]:
+        if not statements:
+            return []
+        normalized = [" ".join(sql.split()) for sql, _ in statements]
+        self.sql.extend(normalized)
+        if any(not sql.lstrip().startswith("SELECT") for sql, _ in statements):
+            self._consume_write(normalized[0])
+        with self.db:
+            return [[dict(r) for r in self.db.execute(sql, list(params or []))] for sql, params in statements]
 
     def embed_texts(self, texts: list[str]) -> list[list[float]]:
         self.embedded.extend(texts)

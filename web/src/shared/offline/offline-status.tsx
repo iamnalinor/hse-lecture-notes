@@ -71,11 +71,18 @@ export const OfflineStatus = () => {
     return null;
   }
   const isEverything = count.saved === count.total;
-  if (download.kind === "running") {
+  if (download.kind === "running" || download.kind === "paused") {
     if (isEverything) {
       return (
         <span className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1">
           <span>Материалы доступны офлайн</span>
+        </span>
+      );
+    }
+    if (download.kind === "paused") {
+      return (
+        <span className="flex min-h-11 items-center text-subhead text-muted" role="status">
+          Нет сети. Сохраним материалы, когда она появится.
         </span>
       );
     }

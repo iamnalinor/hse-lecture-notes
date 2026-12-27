@@ -26,7 +26,8 @@ export type DownloadState =
       readonly total: number;
     }
   | { readonly kind: "failed"; readonly message: string }
-  | { readonly kind: "idle" };
+  | { readonly kind: "idle" }
+  | { readonly kind: "paused" };
 
 export type OfflineStatus = {
   /** Saving needs a worker that controls the page (not yet on the very first visit). */
@@ -87,10 +88,13 @@ const useRecountOnCache = (): void => {
 };
 
 const downloadState = (
-  mutation: { readonly error: unknown; readonly status: string },
+  mutation: { readonly error: unknown; readonly isPaused: boolean; readonly status: string },
   progress: { readonly done: number; readonly total: number },
   background: undefined | { readonly done: number; readonly total: number },
 ): DownloadState => {
+  if (mutation.isPaused) {
+    return { kind: "paused" };
+  }
   if (mutation.status === "pending") {
     return { ...progress, kind: "running", source: "user" };
   }

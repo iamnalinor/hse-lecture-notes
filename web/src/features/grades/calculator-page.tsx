@@ -203,7 +203,8 @@ const Calculator = ({ page }: { readonly page: PudPage }) => {
 
 export const Component = () => {
   const id = useParams()["pudId"] ?? "";
-  const index = useQuery(pudIndexQuery).data;
+  const indexQuery = useQuery(pudIndexQuery);
+  const index = indexQuery.data;
   if (index?.every((entry) => entry.id !== id || !entry.hasGrading) === true) {
     notFound();
   }
@@ -219,8 +220,13 @@ export const Component = () => {
       {/* The heading stays when the course changes: the picker keeps the focus. */}
       <div className="mt-4 flex items-center justify-between gap-4 sm:mt-5">
         <CoursePicker
-          courses={index?.filter((entry) => entry.hasGrading) ?? []}
+          courses={index?.filter((entry) => entry.hasGrading)}
+          error={indexQuery.error}
+          isLoading={indexQuery.isPending || indexQuery.isFetching}
           isSwitched={isSwitched}
+          onRetry={() => {
+            void indexQuery.refetch();
+          }}
           picked={page}
         />
         <PudLink className={`${BUTTON_SECONDARY} shrink-0`} to={paths.pud(page.id)}>

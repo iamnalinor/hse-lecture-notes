@@ -1,5 +1,7 @@
 """What of a note reaches the index: headings, prose, proofs, labelled figures and formulas, references."""
 
+import re
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -179,3 +181,16 @@ def test_figure_captions_keep_tex_commands(tmp_path, caption):
     blocks, _ = collect(tmp_path, {"01_a": "# Раздел {#sec:a}\n\n" + FIGURE.replace("Корни", caption)})
     figure = next(b for b in blocks if b.block_kind == "figure")
     assert figure.title.startswith(r"r\cos\varphi ")
+
+
+def test_every_document_fits_under_worker_block_cap(real_corpus: corpus.Corpus) -> None:
+    """`listDocumentBlocks` caps one document read at `MAX_DOCUMENT_BLOCKS` (excluding figures and equations)."""
+    source = (ROOT / "backend/src/course-repo.ts").read_text(encoding="utf-8")
+    match = re.search(r"const MAX_DOCUMENT_BLOCKS = (\d+);", source)
+    assert match is not None
+    cap = int(match.group(1))
+    counts = Counter(
+        (b.course, b.doc_id) for b in real_corpus[1] if b.block_kind not in {"figure", "equation"}
+    )
+    over = {doc: count for doc, count in counts.items() if count > cap}
+    assert over == {}, f"Documents exceed MAX_DOCUMENT_BLOCKS={cap}: {over}"
