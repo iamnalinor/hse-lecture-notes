@@ -104,12 +104,16 @@ function solvedTimes(events: readonly SolvedEvent[]): ReadonlyMap<string, Interv
 }
 
 /** By `DELAYS`: what the problems give if those handed in at an unknown moment had this delay. */
-type Points = readonly number[];
+type Points = {
+  readonly byDelay: readonly number[];
+  /** Whether some problem could have been handed in with this delay. */
+  readonly isPossible: readonly boolean[];
+};
 
-const NO_POINTS: Points = DELAYS.map(() => 0);
-
-const addUp = (all: readonly Points[]): Points =>
-  NO_POINTS.map((_, at) => all.reduce((sum, points) => sum + (points[at] ?? 0), 0));
+const addUp = (all: readonly Points[]): Points => ({
+  byDelay: DELAYS.map((_, at) => all.reduce((sum, { byDelay }) => sum + (byDelay[at] ?? 0), 0)),
+  isPossible: DELAYS.map((_, at) => all.some(({ isPossible }) => isPossible[at])),
+});
 
 type MarkRange = {
   readonly high: number;
@@ -118,13 +122,11 @@ type MarkRange = {
 };
 
 /** The bounds, and what decides between them. */
-function rangeOf(points: Points): MarkRange {
-  const cases = DELAYS.flatMap(({ when }, at): MarkCase[] => {
-    const mark = points[at] ?? 0;
-    // A longer delay that changes nothing: the solution is known to be there by then.
-    return at > 0 && mark === points[at - 1] ? [] : [{ mark, when }];
-  });
-  const [high = 0, low = 0] = [points.at(0), points.at(-1)];
+function rangeOf({ byDelay, isPossible }: Points): MarkRange {
+  const cases = DELAYS.flatMap(({ when }, at): MarkCase[] =>
+    isPossible[at] === true ? [{ mark: byDelay[at] ?? 0, when }] : [],
+  );
+  const [high = 0, low = 0] = [byDelay.at(0), byDelay.at(-1)];
   return { high, low, ...(cases.length > 1 && { cases }) };
 }
 
@@ -139,7 +141,11 @@ function contestPoints(
       const { after, by } = solvedIn(problem);
       const low = due === null ? LATER : pointsAt(by, due);
       const high = due === null ? ON_TIME : pointsAt(after, due);
-      return DELAYS.map(({ rate }) => Math.min(high, Math.max(low, rate)));
+      return {
+        byDelay: DELAYS.map(({ rate }) => Math.min(high, Math.max(low, rate))),
+        // A problem with a known delay decides nothing.
+        isPossible: DELAYS.map(({ rate }) => low < high && rate >= low && rate <= high),
+      };
     }),
   );
 }
@@ -162,8 +168,9 @@ function studentHomework(
     all.push(points);
     return { name, max: PROBLEMS, ...rangeOf(points) };
   });
-  const outOfTen = addUp(all).map((sum) => (sum * 10) / (PROBLEMS * CONTESTS.length));
-  return { ...rangeOf(outOfTen), parts };
+  const total = addUp(all);
+  const byDelay = total.byDelay.map((sum) => (sum * 10) / (PROBLEMS * CONTESTS.length));
+  return { ...rangeOf({ ...total, byDelay }), parts };
 }
 
 /** Teachers set these by hand: accepted and rejected. */

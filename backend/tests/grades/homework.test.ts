@@ -81,6 +81,22 @@ test("a seen solution is worth 1, 0.75 or 0.5 by its time, a range within the po
   expect(points("2026-12-27T10:00:00")).toEqual([0.5, 0.5]);
 });
 
+test("a range names only the delays a solution could have had", () => {
+  // The last page before it came after the due date.
+  const event = { previous_at: at("2026-12-20T09:00:00"), retrieved_at: at("2026-12-26T12:00:00") };
+  const part = homework({ 2402: { 1: "AC" } }, [event])?.ДЗ?.parts?.[1];
+  expect(part).toEqual({
+    cases: [
+      { mark: 0.75, when: "Если сдал со штрафом 0.75x" },
+      { mark: 0.5, when: "Если сдал со штрафом 0.5x" },
+    ],
+    high: 0.75,
+    low: 0.5,
+    max: 7,
+    name: "ДЗ-2",
+  });
+});
+
 test("after failed polls a solution could have been sent since the last page there was", () => {
   expect(points("2026-12-20T10:00:00", at("2026-12-20T09:55:00"))).toEqual([0.75, 0.75]);
   expect(points("2026-12-20T10:00:00", at("2026-12-19T09:00:00"))).toEqual([0.75, 1]);

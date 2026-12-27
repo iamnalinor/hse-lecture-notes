@@ -63,10 +63,9 @@ function courseOf(kind: string): null | string {
   return isSheetKind(kind) ? LAYOUTS[kind].course : null;
 }
 
-/** Homework is as fresh as the page it was read from: the site may have been out of reach for days. */
-const UPDATED_AT = `CASE s.kind WHEN '${HOMEWORK_KIND}' THEN min(s.succeeded_at, coalesce((
-    SELECT json_extract(value, '$.retrieved_at') FROM aiya_homework_snapshot, json_each(groups_json)
-    WHERE key = m.student_group), s.succeeded_at)) ELSE s.succeeded_at END`;
+/** Homework is as fresh as the page its marks were computed from: the site may have been out of reach for days. */
+const UPDATED_AT = `min(s.succeeded_at,
+    coalesce((SELECT value FROM json_each(s.page_times) WHERE key = m.student_group), s.succeeded_at))`;
 
 async function readRows(db: TrackedD1, where: string, values: readonly string[]): Promise<Row[]> {
   const { results } = await db.all<Row>(
@@ -203,10 +202,14 @@ function worksByCourse(rows: readonly Row[]): ReadonlyMap<string, CourseWorks> {
       continue;
     }
     const { course, element } = WORK_SHEETS[row.kind];
-    // The rows come in the order of reading: the first one is the oldest.
-    const { kinds = [], updatedAt = row.updated_at, works = [] } = found.get(course) ?? {};
+    const { kinds = [], updatedAt = Infinity, works = [] } = found.get(course) ?? {};
     works.push(...(marksOf(row)[element]?.parts ?? []));
-    found.set(course, { kind: row.kind, kinds: new Set([...kinds, row.kind]), updatedAt, works });
+    found.set(course, {
+      kind: row.kind,
+      kinds: new Set([...kinds, row.kind]),
+      updatedAt: Math.min(updatedAt, row.updated_at),
+      works,
+    });
   }
   return found;
 }

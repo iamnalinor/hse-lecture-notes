@@ -57,7 +57,10 @@ export function parseGradeSources(content: string): GradeSource[] {
   return checked;
 }
 
-/** Marks of a removed or changed source go with it: they may be of another course. It is read at the next tick. */
+/**
+Marks of a removed or changed source go with it: they may be of another course. It is read at the next tick.
+An unchanged source keeps its state, so its hourly checks go on as before.
+*/
 export function gradeSourcesSql(sources: readonly GradeSource[]): string {
   if (sources.length === 0) {
     return `DELETE FROM grade_sources WHERE kind <> '${HOMEWORK_KIND}';`;
@@ -71,5 +74,5 @@ export function gradeSourcesSql(sources: readonly GradeSource[]): string {
   AND (id, kind, spreadsheet_id, gid, coalesce(student_group, '')) NOT IN (
     SELECT column1, column2, column3, column4, coalesce(column5, '') FROM (VALUES ${rows.join(",")}));
 INSERT INTO grade_sources (id, kind, spreadsheet_id, gid, student_group) VALUES ${rows.join(",")}
-ON CONFLICT(id) DO UPDATE SET version = NULL, checked_at = 0;`;
+ON CONFLICT(id) DO NOTHING;`;
 }

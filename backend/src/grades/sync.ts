@@ -13,7 +13,7 @@ import { readSheet, SheetLayoutError } from "./sheet";
 import { isWorkKind, readWorks } from "./works";
 
 /** Raise it when the way sheets are read changes: every source is then read again at its next check. */
-const READER_VERSION = 15;
+const READER_VERSION = 16;
 /** An hour between checks of a source, less the jitter of the five-minute cron. */
 const INTERVAL_MS = 57 * 60_000;
 /**
@@ -33,7 +33,12 @@ type Source = {
   readonly version: null | string;
 };
 
-type Content = { readonly text: string; readonly read: () => StudentMarks[] };
+type Content = {
+  readonly text: string;
+  readonly read: () => StudentMarks[];
+  /** By group, when the pages behind the marks were made; none for a sheet, which is read right now. */
+  readonly pageTimes?: Readonly<Record<string, number>>;
+};
 
 // When a problem was solved for the first time. One already solved at its first event has no known moment, even when it
 // was disqualified and accepted again later. `previous_at` is of the row with the least time, as SQLite promises for `min`.
@@ -48,7 +53,10 @@ async function homeworkContent(db: TrackedD1): Promise<Content> {
   const { groups } = await readSnapshot(db);
   const events = await db.all<SolvedEvent>(db.prepare(solvedSql));
   const students = readHomework(groups, events.results);
-  return { read: () => students, text: JSON.stringify(students) };
+  const pageTimes = Object.fromEntries(
+    Object.entries(groups).map(([group, page]) => [group, page.retrieved_at]),
+  );
+  return { pageTimes, read: () => students, text: JSON.stringify(students) };
 }
 
 async function sheetContent(fetcher: FetchLike, source: Source): Promise<Content> {
@@ -128,9 +136,15 @@ async function syncSource(
       ...save,
       db
         .prepare(
-          `UPDATE grade_sources SET version = ?3, checked_at = ?4, succeeded_at = ?4, error = NULL WHERE id IN (${currentSql})`,
+          `UPDATE grade_sources SET version = ?3, checked_at = ?4, succeeded_at = ?4, page_times = ?5, error = NULL WHERE id IN (${currentSql})`,
         )
-        .bind(source.id, configOf(source), version, now),
+        .bind(
+          source.id,
+          configOf(source),
+          version,
+          now,
+          content.pageTimes === undefined ? null : JSON.stringify(content.pageTimes),
+        ),
     ]);
     return null;
   } catch (error) {

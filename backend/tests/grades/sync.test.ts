@@ -261,7 +261,9 @@ test("homework is as fresh as the page it was read from", async () => {
   expect(await answer()).toHaveProperty("courses.1.updatedAt", made);
   // A newer page is not in the marks yet.
   snapshot(start + HOUR);
-  expect(await answer()).toHaveProperty("courses.1.updatedAt", start);
+  expect(await answer()).toHaveProperty("courses.1.updatedAt", made);
+  await sync(2, () => csv("Примеров Афанасий,9,,"));
+  expect(await answer()).toHaveProperty("courses.1.updatedAt", start + HOUR);
 });
 
 test("marks of other people are never given", async () => {
@@ -414,6 +416,13 @@ test("homework of a form is found by the short name, unless two people of the gr
   await sync(1 / 12, answer);
   expect(await seminars("Примеров Афанасий Борисович")).toMatchObject({ high: 10, low: 6 });
   expect(await seminars("Примеров Афанасий")).toMatchObject({ high: 10, low: 6 });
+  // The course is as fresh as the oldest sheet its marks come from.
+  shim.sqlite.run("UPDATE grade_sources SET succeeded_at = ? WHERE id = 's0'", [start + HOUR]);
+  shim.sqlite.run("UPDATE grade_sources SET succeeded_at = ? WHERE id = 's1'", [start - HOUR]);
+  expect((await ask("Примеров Афанасий", "261")).body).toHaveProperty(
+    "courses.0.updatedAt",
+    start - HOUR,
+  );
   expect(await seminars("Тестова Вера")).toMatchObject({ high: 6, low: 6 });
   // The answer may be of either of them, so nobody gets it.
   expect(await seminars("Общая Анна А")).toMatchObject({ high: 8, low: 8 });
@@ -430,6 +439,12 @@ test("a changed source loses its marks at once, an unchanged one keeps them", as
   shim.sqlite.run(gradeSourcesSql(sources));
   const marked = () => shim.sqlite.query("SELECT source_id FROM grade_marks").values();
   expect(marked()).toEqual([["intro-se-261"]]);
+  const checked = shim.sqlite.query("SELECT id, checked_at FROM grade_sources ORDER BY id");
+  expect(checked.values()).toEqual([
+    ["aiya-homework", start],
+    ["intro-se-261", start],
+    ["intro-se-262", 0],
+  ]);
   shim.sqlite.run(gradeSourcesSql(parseGradeSources("[]")));
   expect(marked()).toEqual([]);
 });
