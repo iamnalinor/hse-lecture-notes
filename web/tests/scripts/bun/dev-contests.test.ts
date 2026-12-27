@@ -39,6 +39,24 @@ test("keeps unverified and failed processes for a subsequent stop", () => {
   ).toEqual([unverified, failed]);
 });
 
+test("forgets processes that have ended, even when their pid is taken again", () => {
+  const kill = mock(() => undefined);
+  expect(
+    stopStarted(
+      [
+        { pid: 1235, startTicks: "42" },
+        { pid: 1236, startTicks: "42" },
+      ],
+      {
+        current: (pid) => (pid === 1235 ? undefined : "43"),
+        kill,
+        warn: mock(() => undefined),
+      },
+    ),
+  ).toEqual([]);
+  expect(kill).not.toHaveBeenCalled();
+});
+
 test("refuses to start without readable process identities", () => {
   expect(() => {
     requireProc(() => undefined);

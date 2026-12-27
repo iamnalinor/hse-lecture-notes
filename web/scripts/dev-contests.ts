@@ -91,13 +91,12 @@ const remember = (pid: number): void => {
   writeFileSync(PIDS, JSON.stringify([...readStarted(), { pid, startTicks: startTicks(pid) }]));
 };
 
-const isVerified = ({ pid, startTicks: recorded }: Started, current: typeof startTicks): boolean =>
+const isIdentified = ({ pid, startTicks: recorded }: Started): boolean =>
   recorded !== undefined &&
   recorded !== "" &&
   pid > 1 &&
   pid <= 2_147_483_647 &&
-  Number.isSafeInteger(pid) &&
-  recorded === current(pid);
+  Number.isSafeInteger(pid);
 
 export const stopStarted = (
   entries: readonly (number | Started)[],
@@ -116,9 +115,14 @@ export const stopStarted = (
     // kill(-1) addresses every process the caller can signal.
     const processInfo = typeof entry === "number" ? { pid: entry } : entry;
     const { pid } = processInfo;
-    if (!isVerified(processInfo, current)) {
+    if (!isIdentified(processInfo)) {
       remaining.push(entry);
       warn(`Left PID ${String(pid)} alone: process identity could not be verified`);
+      continue;
+    }
+    if (current(pid) !== processInfo.startTicks) {
+      // After a reboot or a crash no process of ours is left, so nothing must block the next start.
+      warn(`PID ${String(pid)} of the stand has already ended`);
       continue;
     }
     try {
