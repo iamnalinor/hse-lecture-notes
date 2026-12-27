@@ -60,7 +60,7 @@ const waitFor = async (what: string, isUp: () => boolean | Promise<boolean>): Pr
   throw new Error(`${what} did not come up in ${String(WAIT_SECONDS)} s`);
 };
 
-type Started = { readonly pid: number; readonly startTicks: string | undefined };
+type Started = { readonly pid: number; readonly startTicks?: string | undefined };
 
 /** Field 22 of `/proc/<pid>/stat`: a pid taken again by another process, after a reboot say, starts at another time. */
 const startTicks = (pid: number): string | undefined => {
@@ -76,29 +76,57 @@ const startTicks = (pid: number): string | undefined => {
 };
 
 /** What `pids.json` holds; a bare pid is what the previous version wrote. */
-const readStarted = (): Started[] =>
-  existsSync(PIDS)
-    ? (JSON.parse(readFileSync(PIDS, "utf8")) as (number | Started)[]).map((entry) =>
-        typeof entry === "number" ? { pid: entry, startTicks: undefined } : entry,
-      )
-    : [];
+const readStarted = (): (number | Started)[] =>
+  existsSync(PIDS) ? (JSON.parse(readFileSync(PIDS, "utf8")) as (number | Started)[]) : [];
 
 const remember = (pid: number): void => {
   writeFileSync(PIDS, JSON.stringify([...readStarted(), { pid, startTicks: startTicks(pid) }]));
 };
 
-const stopProcesses = (): void => {
-  for (const { pid, startTicks: recorded } of readStarted()) {
-    // A bare pid of the previous version has no start time to compare.
-    if (recorded !== undefined && recorded !== startTicks(pid)) {
+const isVerified = ({ pid, startTicks: recorded }: Started, current: typeof startTicks): boolean =>
+  recorded !== undefined &&
+  recorded !== "" &&
+  pid > 1 &&
+  pid <= 2_147_483_647 &&
+  Number.isSafeInteger(pid) &&
+  recorded === current(pid);
+
+export const stopStarted = (
+  entries: readonly (number | Started)[],
+  {
+    current,
+    kill,
+    warn,
+  }: {
+    readonly current: typeof startTicks;
+    readonly kill: (pid: number, signal: "SIGTERM") => void;
+    readonly warn: (message: string) => void;
+  },
+): void => {
+  for (const entry of entries) {
+    // kill(-1) addresses every process the caller can signal.
+    const processInfo = typeof entry === "number" ? { pid: entry } : entry;
+    const { pid } = processInfo;
+    if (!isVerified(processInfo, current)) {
+      warn(`Left PID ${String(pid)} alone: process identity could not be verified`);
       continue;
     }
     try {
-      process.kill(-pid, "SIGTERM");
+      kill(-pid, "SIGTERM");
     } catch {
-      // already gone
+      warn(`Could not stop PID ${String(pid)}`);
     }
   }
+};
+
+const stopProcesses = (): void => {
+  stopStarted(readStarted(), {
+    current: startTicks,
+    kill: (pid, signal) => {
+      process.kill(pid, signal);
+    },
+    warn: console.warn,
+  });
   writeFileSync(PIDS, "[]");
 };
 
@@ -255,13 +283,15 @@ Stand is up (logs: ${STATE}/*.log, stop: bun run dev:contests down)
   eJudge     http://${EJUDGE_TARGET}  (container ${CONTAINER})`);
 };
 
-try {
-  if (Bun.argv[2] === "down") {
-    down();
-  } else {
-    await up();
+if (import.meta.main) {
+  try {
+    if (Bun.argv[2] === "down") {
+      down();
+    } else {
+      await up();
+    }
+  } catch (error) {
+    console.error(error);
+    exit(1);
   }
-} catch (error) {
-  console.error(error);
-  exit(1);
 }
