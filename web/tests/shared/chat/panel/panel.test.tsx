@@ -122,6 +122,7 @@ it("hides the pending question retry while a chat block is active", () => {
     state.block = { code: "rate_limited" };
     const view = render(panelWithClient(client));
     expect(screen.queryByRole("button", { name: "Повторить" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ответить заново" })).toBeNull();
     state.block = null;
     view.rerender(panelWithClient(client));
     expect(screen.getByRole("button", { name: "Повторить" })).toBeEnabled();

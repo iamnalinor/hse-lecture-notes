@@ -28,9 +28,6 @@ const retryAnswer = async (
   thr: SendHookDeps["thr"],
   stream: ChatStreamController,
 ): Promise<void> => {
-  if (isBusy(thr)) {
-    return;
-  }
   const idx = thr.messages.findIndex((m) => m.id === assistantMsgId);
   const userMsg = idx > 0 ? thr.messages[idx - 1] : undefined;
   const assistant = thr.messages.at(-1);
@@ -75,12 +72,15 @@ export const chatSendActions = ({
 
   return {
     retryMessage: async (id: string) => {
+      if (block !== null || isBusy(thr)) {
+        return;
+      }
       const question = questions.find((item) => item.id === id);
       if (question === undefined) {
         await retryAnswer(id, thr, stream);
         return;
       }
-      if (block !== null || question.threadId !== thr.activeThreadId || isBusy(thr)) {
+      if (question.threadId !== thr.activeThreadId) {
         return;
       }
       if (question.unsent.kind === "to-edit") {
@@ -91,6 +91,9 @@ export const chatSendActions = ({
       await stream.sendQuestion(repeatArgs(question));
     },
     send: async (text?: string) => {
+      if (block !== null) {
+        return;
+      }
       tgAuth.clearVerificationError();
       await send(text);
     },

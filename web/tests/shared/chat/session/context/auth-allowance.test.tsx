@@ -16,7 +16,7 @@ import { readStoredAuth, saveDegraded } from "#web/api/chat/storage.ts";
 import { openChatMessageStream } from "#web/api/chat/stream.ts";
 import { ChatProvider, useChat } from "#web/shared/chat/session/context.tsx";
 import { forgetDraftsInMemory } from "#web/shared/chat/session/draft-storage.ts";
-import { makeAssistantMsg } from "#web/shared/chat/stream/helpers.ts";
+import { makeAssistantMsg, makeUserMsg } from "#web/shared/chat/stream/helpers.ts";
 
 import { seedChatAuth } from "../../../../support/chat-auth.ts";
 
@@ -629,3 +629,36 @@ it.each([
     expect(chat.current.draft).toBe(draft);
   },
 );
+
+const rateLimitedChat = async () => {
+  const chat = mount();
+  await act(() => chat.current.send("Question"));
+  refuseLatestSend({ code: "rate_limited", retryAfterSec: 60 });
+  return chat;
+};
+
+it("blocks suggested questions during a rate limit", async () => {
+  const chat = await rateLimitedChat();
+  await act(() => chat.current.send("Suggestion"));
+  expect(openChatMessageStream).toHaveBeenCalledOnce();
+  expect(chat.current.block?.code).toBe("rate_limited");
+});
+
+it("blocks regeneration during a rate limit", async () => {
+  const chat = await rateLimitedChat();
+  const page = { course: "", docId: "" };
+  vi.mocked(fetchChatThread).mockResolvedValueOnce(
+    thread("old", [
+      makeUserMsg("First", null, page),
+      { ...makeAssistantMsg(page), id: "answer", status: "done" },
+    ]),
+  );
+  await act(async () => {
+    chat.current.selectThread("old");
+    await Promise.resolve();
+  });
+  expect(chat.current.messages.at(-1)?.id).toBe("answer");
+  await act(() => chat.current.retryMessage("answer"));
+  expect(openChatMessageStream).toHaveBeenCalledOnce();
+  expect(chat.current.block?.code).toBe("rate_limited");
+});

@@ -100,7 +100,7 @@ export const ChatLog = ({
   }
   const last = chat.messages.at(-1);
   const canRetryQuestion = !chat.isStreaming && chat.block === null;
-  const canRetryAnswer = !chat.isStreaming && chat.messages.at(-2)?.role === "user";
+  const canRetryAnswer = canRetryQuestion && chat.messages.at(-2)?.role === "user";
   const canRetryMessage = (message: ChatMessage): boolean =>
     message.role === "user"
       ? canRetryQuestion && message.unsent !== undefined
