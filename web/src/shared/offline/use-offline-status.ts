@@ -3,6 +3,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 
 import {
   downloadAll,
+  DownloadError,
   fetchOfflineManifest,
   isOfflineSupported,
   readCachedHashes,
@@ -32,6 +33,8 @@ export type OfflineStatus = {
   readonly canDownload: boolean;
   /** `undefined` while unknown or when the site runs without a service worker. */
   readonly count: OfflineCount | undefined;
+  /** Why `count` could not be read; `null` when it was, or nobody asked yet. */
+  readonly countError: Error | null;
   readonly download: DownloadState;
   readonly startDownload: () => void;
 };
@@ -92,10 +95,12 @@ const downloadState = (
     return { ...progress, kind: "running", source: "user" };
   }
   if (mutation.status === "error") {
-    return {
-      kind: "failed",
-      message: `Не получилось скачать материалы (${failureDetail(mutation.error)})`,
-    };
+    // A download that received every file but did not save them says so itself.
+    const detail =
+      mutation.error instanceof DownloadError
+        ? mutation.error.message
+        : `Не получилось скачать материалы (${failureDetail(mutation.error)})`;
+    return { kind: "failed", message: detail };
   }
   return background === undefined
     ? { kind: "idle" }
@@ -118,7 +123,7 @@ export const useOfflineStatus = (): OfflineStatus => {
     throwOnError: false,
   }).data;
 
-  const count = useQuery({
+  const countQuery = useQuery({
     enabled: manifest !== undefined,
     queryFn: async () =>
       manifest === undefined
@@ -126,7 +131,8 @@ export const useOfflineStatus = (): OfflineStatus => {
         : countSavedDocs(manifest, await readCachedHashes(manifest)),
     queryKey: [...COUNT_KEY, manifest?.version],
     throwOnError: false,
-  }).data;
+  });
+  const count = countQuery.data;
 
   const download = useMutation({
     mutationFn: async () => {
@@ -154,6 +160,7 @@ export const useOfflineStatus = (): OfflineStatus => {
   return {
     canDownload: isControlled && manifest !== undefined,
     count,
+    countError: countQuery.error,
     download: downloadState(download, progress, background),
     startDownload: () => {
       download.mutate();

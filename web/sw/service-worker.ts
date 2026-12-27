@@ -1,19 +1,15 @@
-/// <reference lib="webworker" />
-/** The build inlines only the version in the worker and keeps the manifest separate.
-Install stages changed shared files while the current worker serves requests. Activation replaces
-them and removes obsolete entries. Known pages use their own prerendered HTML. A newer worker
-or an unknown route sends the tab to the network until it adopts the update.
-Documents are cached on demand, and background download requests use a lower priority. */
 import {
   BACKGROUND_HEADER,
-  cacheNames,
-  knownPages,
+  DOWNLOAD_HEADER,
   MANIFEST_PATH,
   type OfflineManifest,
   pageOf,
   stalePaths,
+  UNSAVED_HEADER,
 } from "../src/domain/offline.ts";
+import { CACHE_NAME, SCOPE, SHELL, STAGE, STAGE_PREFIX, urlOf } from "./caches.ts";
 import { downloadOnce, type DownloadOptions } from "./downloads.ts";
+import { getKnown, index, type Known, readManifest } from "./known.ts";
 import { cachedHashes, fetchLabelled, fetchNavigation, labelOf } from "./labelled-response.ts";
 import { dropLegacyRoot, importLegacyRoot } from "./legacy-cache.ts";
 import { checkForUpdate, hasNewerDeploy } from "./update-check.ts";
@@ -21,10 +17,6 @@ import { checkForUpdate, hasNewerDeploy } from "./update-check.ts";
 declare const self: ServiceWorkerGlobalScope;
 declare const VERSION: string;
 
-const SCOPE = new URL(self.registration.scope);
-const { main: CACHE_NAME, stagePrefix: STAGE_PREFIX } = cacheNames(SCOPE.pathname);
-const STAGE = `${STAGE_PREFIX}${VERSION}`;
-const SHELL = "shell.html";
 /**
 Tabs that loaded a page of a newer deploy from the network: their code expects the new data, so
 their requests skip this version's cache. Lost when the browser stops the idle worker, by which
@@ -32,52 +24,23 @@ time the page has normally switched to the new worker.
 */
 const freshClients = new Set<string>();
 
-const urlOf = (path: string): string => new URL(path, SCOPE).href;
-
-type Known = {
-  /** Every file of a document → all files of that document. */
-  readonly docOf: ReadonlyMap<string, readonly string[]>;
-  readonly manifest: OfflineManifest;
-  readonly pages: ReadonlySet<string>;
-  readonly pathByUrl: ReadonlyMap<string, string>;
-};
-
-const index = (manifest: OfflineManifest): Known => ({
-  docOf: new Map(manifest.docs.flatMap((doc) => doc.files.map((file) => [file, doc.files]))),
-  manifest,
-  pages: knownPages(manifest),
-  pathByUrl: new Map(Object.keys(manifest.files).map((path) => [urlOf(path), path])),
-});
-
 const isBackground = (request: Request): boolean => request.headers.has(BACKGROUND_HEADER);
+/** A download of a whole document started by the page, in the background or by the reader. */
+const isDownload = (request: Request): boolean => request.headers.has(DOWNLOAD_HEADER);
 
-const readManifest = async (cacheName: string): Promise<OfflineManifest | undefined> => {
-  const cache = await caches.open(cacheName);
-  const response = await cache.match(urlOf(MANIFEST_PATH));
-  const manifest = (await response?.json()) as OfflineManifest | undefined;
-  return manifest?.version === VERSION ? manifest : undefined;
-};
-
-/**
-The manifest of this worker's version, read once from the cache. A page that switches to this worker
-quietly (`sw-registration.ts`) sends requests while `activate` has not yet moved the manifest out of
-the staging cache: then it is read from there. Not found → not remembered, the next request reads
-again (remembering it left the worker unable to save anything until the browser restarted it).
-*/
-const known: { promise: Promise<Known | undefined> | undefined } = { promise: undefined };
-const loadKnown = async (): Promise<Known | undefined> => {
-  // `caches.open` would create the staging cache that `activate` already removed.
-  const staged = async () => ((await caches.has(STAGE)) ? await readManifest(STAGE) : undefined);
-  const manifest = (await readManifest(CACHE_NAME)) ?? (await staged());
-  return manifest === undefined ? undefined : index(manifest);
-};
-const getKnown = async (): Promise<Known | undefined> => {
-  known.promise ??= loadKnown();
-  const state = await known.promise;
-  if (state === undefined) {
-    known.promise = undefined;
+/** A precached file reaches the stage only as the content the manifest names: the CDN may serve the previous deploy still. */
+const stagePrecached = async (
+  stage: Cache,
+  path: string,
+  expected: string | undefined,
+): Promise<void> => {
+  const url = urlOf(path);
+  const response = await fetchLabelled(url);
+  if (labelOf(response) !== expected) {
+    // Like a manifest of another version below: fail, the browser retries the install later.
+    throw new Error(`${url}: not the content of the manifest`);
   }
-  return state;
+  await stage.put(url, response);
 };
 
 const install = async (): Promise<void> => {
@@ -87,14 +50,15 @@ const install = async (): Promise<void> => {
     // The CDN still serves the previous deploy: fail, the browser retries later.
     throw new Error(`manifest ${manifest.version}, worker ${VERSION}`);
   }
+  // A failed attempt leaves nothing for the next one to move.
+  await caches.delete(STAGE);
   const [main, stage] = await Promise.all([caches.open(CACHE_NAME), caches.open(STAGE)]);
   await importLegacyRoot(main, SCOPE, manifest);
   await stage.put(urlOf(MANIFEST_PATH), response);
   await Promise.all(
     manifest.precache.map(async (path) => {
-      const url = urlOf(path);
-      if (labelOf(await main.match(url)) !== manifest.files[path]) {
-        await stage.put(url, await fetchLabelled(url));
+      if (labelOf(await main.match(urlOf(path))) !== manifest.files[path]) {
+        await stagePrecached(stage, path, manifest.files[path]);
       }
     }),
   );
@@ -150,9 +114,16 @@ const serveKnown = async (
     return cached;
   }
   try {
-    const { isSaved, response } = await downloadOnce({ cache, expected, key: cacheKey }, options);
+    const { isSaved, response, unsavedReason } = await downloadOnce(
+      { cache, expected, key: cacheKey },
+      options,
+    );
     if (isSaved && state.docOf.has(path)) {
       await announce();
+    }
+    // The page's download learns why a file it received was not kept (`api/offline-cache.ts`).
+    if (unsavedReason !== undefined && options.reportUnsaved === true) {
+      response.headers.set(UNSAVED_HEADER, unsavedReason);
     }
     return response;
   } catch {
@@ -171,7 +142,10 @@ const serveFile = async (request: Request, key: string): Promise<Response> => {
     return await fetch(request);
   }
   // The page's background download must not compete with what the reader opens.
-  return await serveKnown(state, path, { priority: isBackground(request) ? "low" : "auto" });
+  return await serveKnown(state, path, {
+    priority: isBackground(request) ? "low" : "auto",
+    reportUnsaved: isDownload(request),
+  });
 };
 
 const PARALLEL_DOWNLOADS = 4;
@@ -262,11 +236,7 @@ const serveFromNetwork = async (event: FetchEvent): Promise<Response> => {
   return await serveShell(event.request);
 };
 
-const serveKnownPage = async (
-  state: NonNullable<Awaited<ReturnType<typeof getKnown>>>,
-  page: string,
-  request: Request,
-): Promise<Response> => {
+const serveKnownPage = async (state: Known, page: string, request: Request): Promise<Response> => {
   const file = page === "" ? "index.html" : `${page}/index.html`;
   if (state.manifest.files[file] !== undefined) {
     const response = await serveKnown(state, file, { navigation: true });
@@ -309,8 +279,8 @@ const serveFresh = async (request: Request, key: string): Promise<Response> => {
 const serveFileAndDoc = (event: FetchEvent, key: string): void => {
   const served = serveFile(event.request, key);
   event.respondWith(served);
-  if (isBackground(event.request)) {
-    // The background download asks for every file itself, one at a time.
+  if (isDownload(event.request)) {
+    // The page's download asks for every file itself: only opening a document completes it here.
     return;
   }
   const complete = async (): Promise<void> => {

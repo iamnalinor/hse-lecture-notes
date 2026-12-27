@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { OfflineManifest } from "#web/domain/offline.ts";
-
 import { downloadAll } from "#web/api/offline-cache.ts";
+import { HASH_HEADER, type OfflineManifest, UNSAVED_HEADER } from "#web/domain/offline.ts";
 
 const FILES = Array.from({ length: 10 }, (_, at) => `data/${String(at)}.html`);
 const MANIFEST: OfflineManifest = {
@@ -12,14 +11,29 @@ const MANIFEST: OfflineManifest = {
   version: "v1",
 };
 
+/**
+Answers from `answer` and records, for each request, its address and headers. Like the worker's cache,
+it keeps every file that answered 200 under the hash the manifest names for it, unless the answer says
+the file was not kept.
+*/
 const stubNetwork = (answer: (path: string, signal: AbortSignal) => Promise<Response>) => {
-  const requests: string[] = [];
+  const requests: { readonly headers: Headers | undefined; readonly url: string }[] = [];
+  const kept = new Map<string, Response>();
   vi.stubGlobal("caches", {
-    open: () => Promise.resolve({ match: () => Promise.resolve(undefined) }),
+    open: () =>
+      Promise.resolve({ match: (key: string) => Promise.resolve(kept.get(key)?.clone()) }),
   });
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
-    requests.push(url);
-    return await answer(url, init?.signal ?? new AbortController().signal);
+    const headers = new Headers(init?.headers);
+    requests.push({ headers, url });
+    const response = await answer(url, init?.signal ?? new AbortController().signal);
+    if (response.ok && !response.headers.has(UNSAVED_HEADER)) {
+      const stored = new Headers(response.headers);
+      stored.set(HASH_HEADER, MANIFEST.files[url.slice(url.indexOf("data/"))] ?? "");
+      kept.set(url, new Response(await response.arrayBuffer(), { headers: stored }));
+      return new Response("text");
+    }
+    return response;
   });
   return requests;
 };
@@ -35,6 +49,27 @@ afterEach(() => {
 });
 
 describe("downloadAll", () => {
+  it("marks its requests as the page's download, without the mark of the background", async () => {
+    const requests = stubNetwork(() => Promise.resolve(new Response("text")));
+    await downloadAll(MANIFEST, () => undefined);
+    expect(requests).toHaveLength(FILES.length);
+    for (const { headers } of requests) {
+      expect(headers?.get("x-offline-download")).toBe("1");
+      expect(headers?.has("x-offline-background")).toBe(false);
+    }
+  });
+
+  it("fails and says why when the worker did not keep a file it served", async () => {
+    stubNetwork((url) =>
+      Promise.resolve(
+        url.endsWith("/0.html")
+          ? new Response("text", { headers: { [UNSAVED_HEADER]: "storage" } })
+          : new Response("text"),
+      ),
+    );
+    await expect(downloadAll(MANIFEST, () => undefined)).rejects.toThrow("не хватило места");
+  });
+
   it("stops the parallel downloads after the first failed file", async () => {
     const requests = stubNetwork(async (url, signal) => {
       if (url.endsWith("/0.html")) {

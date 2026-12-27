@@ -2,11 +2,16 @@ import {
   BACKGROUND_HEADER,
   type CachedHashes,
   cacheNames,
+  DOWNLOAD_HEADER,
   fileWeight,
   HASH_HEADER,
   MANIFEST_PATH,
   missingDocFiles,
   type OfflineManifest,
+  UNSAVED_HEADER,
+  unsavedMessage,
+  type UnsavedReason,
+  unsavedReasonOf,
 } from "#web/domain/offline.ts";
 import { OfflineManifestSchema } from "#web/domain/schemas.ts";
 
@@ -47,31 +52,43 @@ export type BackgroundOptions = {
   readonly waitTurn: () => Promise<void>;
 };
 
+/** Downloads one file through the worker; tells why the worker did not keep it, when it did not. */
 const fetchFile = async (
   path: string,
   signal: AbortSignal,
   background: BackgroundOptions | undefined,
-) => {
+): Promise<undefined | UnsavedReason> => {
   await background?.waitTurn();
   signal.throwIfAborted();
   const response = await fetch(
     urlOf(path),
     background === undefined
-      ? { signal }
-      : { headers: { [BACKGROUND_HEADER]: "1" }, priority: "low", signal },
+      ? { headers: { [DOWNLOAD_HEADER]: "1" }, signal }
+      : { headers: { [BACKGROUND_HEADER]: "1", [DOWNLOAD_HEADER]: "1" }, priority: "low", signal },
   );
   if (!response.ok) {
     throw new Error(`Failed to download ${path}: HTTP ${String(response.status)}`);
   }
   await response.arrayBuffer();
   signal.throwIfAborted();
+  return unsavedReasonOf(response.headers.get(UNSAVED_HEADER));
 };
+
+/** Files were received, but not all of them are in the cache: the download did not save the document. */
+export class DownloadError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "DownloadError";
+  }
+}
 
 /**
 Downloads every document that is missing or outdated. The requests go through the service worker,
 which stores them; without a controlling worker nothing would be saved, so the caller checks first.
 Progress is in bytes (gzip, `fileWeight`), so it grows evenly whatever the files' sizes.
 The first failed file stops the parallel downloads in the same tick: nothing is requested or reported after it.
+A received file is not always kept (no room in the storage, another deploy on the CDN): what is saved is
+read back before the download counts as done.
 */
 export const downloadAll = async (
   manifest: OfflineManifest,
@@ -84,10 +101,14 @@ export const downloadAll = async (
   const failure = new AbortController();
   // The background mode has one worker, so only its caller can stop it.
   const signal = background?.signal ?? failure.signal;
+  const unsaved = new Set<UnsavedReason>();
   const worker = async (): Promise<void> => {
     for (let path = queue.shift(); path !== undefined; path = queue.shift()) {
       try {
-        await fetchFile(path, signal, background);
+        const reason = await fetchFile(path, signal, background);
+        if (reason !== undefined) {
+          unsaved.add(reason);
+        }
         done += fileWeight(manifest, path);
         onProgress(done, total);
       } catch (error) {
@@ -100,4 +121,7 @@ export const downloadAll = async (
   onProgress(0, total);
   const workers = background === undefined ? PARALLEL_DOWNLOADS : 1;
   await Promise.all(Array.from({ length: workers }, worker));
+  if (missingDocFiles(manifest, await readCachedHashes(manifest)).length > 0) {
+    throw new DownloadError(unsavedMessage(unsaved));
+  }
 };

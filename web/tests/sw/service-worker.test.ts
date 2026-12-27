@@ -31,6 +31,14 @@ class FakeCache {
     this.entries.set(typeof key === "string" ? key : key.url, response);
     return Promise.resolve();
   }
+
+  keys(): Promise<Request[]> {
+    return Promise.resolve([...this.entries.keys()].map((url) => new Request(url)));
+  }
+
+  delete(key: Request | string): Promise<boolean> {
+    return Promise.resolve(this.entries.delete(typeof key === "string" ? key : key.url));
+  }
 }
 
 class FakeCacheStorage {
@@ -55,15 +63,21 @@ class FakeCacheStorage {
   }
 }
 
-/** What the worker needs from its global scope, with one saved manifest and a counted network. */
-const startWorker = async (served: (path: string) => string = bodyOf) => {
+/**
+What the worker needs from its global scope, with one saved manifest and a counted network. With `shell`
+the manifest precaches `shell.html` whose content is `shell` (for the install), and the network answers
+the manifest itself.
+*/
+const startWorker = async (served: (path: string) => string = bodyOf, shell?: string) => {
   const hashes = await Promise.all(
     FILES.map(async (file) => [file, await hashOf(bodyOf(file))] as const),
   );
   const manifest: OfflineManifest = {
     docs: [{ files: FILES, id: "algebra/01", kind: "notes" }],
-    files: Object.fromEntries(hashes),
-    precache: [],
+    files: Object.fromEntries(
+      shell === undefined ? hashes : [...hashes, ["shell.html", await hashOf(shell)]],
+    ),
+    precache: shell === undefined ? [] : ["shell.html"],
     version: VERSION,
   };
   const storage = new FakeCacheStorage();
@@ -80,7 +94,8 @@ const startWorker = async (served: (path: string) => string = bodyOf) => {
     clients: { claim: () => Promise.resolve(), matchAll: () => Promise.resolve([]) },
     registration: { scope: `${ORIGIN}/` },
   });
-  vi.stubGlobal("fetch", async (url: string) => {
+  vi.stubGlobal("fetch", async (target: Request | string) => {
+    const url = typeof target === "string" ? target : target.url;
     network.requests.push(url);
     network.active += 1;
     network.peak = Math.max(network.peak, network.active);
@@ -88,16 +103,17 @@ const startWorker = async (served: (path: string) => string = bodyOf) => {
       setTimeout(resolve, 2);
     });
     network.active -= 1;
-    return new Response(served(url.slice(ORIGIN.length + 1)));
+    const file = url.slice(ORIGIN.length + 1);
+    return new Response(file === MANIFEST_PATH ? JSON.stringify(manifest) : served(file));
   });
   await import("../../sw/service-worker.ts");
 
-  const request = async (path: string): Promise<string> => {
+  const request = async (path: string, headers?: HeadersInit): Promise<string> => {
     const background: Promise<unknown>[] = [];
     const answers: Promise<Response>[] = [];
     listeners.get("fetch")?.({
       clientId: "tab",
-      request: new Request(urlOf(path)),
+      request: new Request(urlOf(path), headers === undefined ? {} : { headers }),
       respondWith: (response: Promise<Response>) => {
         answers.push(response);
       },
@@ -119,11 +135,49 @@ const startWorker = async (served: (path: string) => string = bodyOf) => {
     });
     await Promise.all(work);
   };
-  return { activate, cache, network, request, storage };
+  const install = async (): Promise<void> => {
+    const work: Promise<unknown>[] = [];
+    listeners.get("install")?.({
+      waitUntil: (promise: Promise<unknown>) => {
+        work.push(promise);
+      },
+    });
+    await Promise.all(work);
+  };
+  return { activate, cache, install, network, request, storage };
 };
 
 beforeEach(() => {
   vi.resetModules();
+});
+
+describe("installation", () => {
+  it("does not install while the CDN serves another deploy's shell, and installs once it serves this one", async () => {
+    const stage = `${cacheNames("/").stagePrefix}${VERSION}`;
+    // Until the deploy reaches the CDN, its shell.html is still the previous one.
+    let isCdnStale = true;
+    const shellOnTheCdn = (path: string): string => {
+      if (path !== "shell.html") {
+        return bodyOf(path);
+      }
+      return isCdnStale ? "old shell" : "new shell";
+    };
+    const { activate, cache, install, storage } = await startWorker(shellOnTheCdn, "new shell");
+
+    await expect(install()).rejects.toThrow("not the content of the manifest");
+    expect((await storage.open(stage)).entries.has(urlOf("shell.html"))).toBe(false);
+    expect(cache.entries.has(urlOf("shell.html"))).toBe(false);
+
+    isCdnStale = false;
+    await install();
+    expect(
+      (await storage.open(stage)).entries.get(urlOf("shell.html"))?.headers.get(HASH_HEADER),
+    ).toBe(await hashOf("new shell"));
+    await activate();
+    expect(cache.entries.get(urlOf("shell.html"))?.headers.get(HASH_HEADER)).toBe(
+      await hashOf("new shell"),
+    );
+  });
 });
 
 describe("activation", () => {
@@ -133,6 +187,35 @@ describe("activation", () => {
     await storage.open(`${cacheNames("/").stagePrefix}${VERSION}`);
     await activate();
     expect([...storage.stores.keys()]).toEqual([cacheNames("/").main]);
+  });
+});
+
+describe("the manifest", () => {
+  it("reads it again after a failed read instead of failing every request", async () => {
+    const { cache, request } = await startWorker();
+    const read = cache.match.bind(cache);
+    let isBroken = true;
+    cache.match = (key: Request | string) => {
+      if (isBroken) {
+        isBroken = false;
+        return Promise.reject(new Error("storage is unavailable"));
+      }
+      return read(key);
+    };
+
+    // The first request goes to the network; the second is served as a known file.
+    expect(await request(`${DOC}/meta.json`)).toBe(bodyOf(`${DOC}/meta.json`));
+    expect(await request(`${DOC}/meta.json`)).toBe(bodyOf(`${DOC}/meta.json`));
+  });
+});
+
+describe("the page's download", () => {
+  it("does not start its own download of a document the page is downloading itself", async () => {
+    const { network, request } = await startWorker();
+    const headers = { "x-offline-download": "1" };
+
+    await request(`${DOC}/meta.json`, headers);
+    expect(network.requests).toEqual([urlOf(`${DOC}/meta.json`)]);
   });
 });
 

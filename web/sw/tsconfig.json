@@ -9,7 +9,9 @@
   },
   "include": [
     "service-worker.ts",
+    "caches.ts",
     "downloads.ts",
+    "known.ts",
     "update-check.ts",
     "../src/domain/offline.ts",
     "../tests/sw"
