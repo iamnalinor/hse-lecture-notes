@@ -377,7 +377,9 @@ describe("Anthropic stream", () => {
 describe("Anthropic failures", () => {
   test.each([
     [429, "rate_limit_error", "anthropic_rate_limited"],
-    [429, "enforced_spend_limit_reached", "anthropic_insufficient_quota"],
+    [400, "Invalid field: Почему пишут credit balance is too low?", "anthropic_upstream_error"],
+    [400, "Invalid billing_error", "anthropic_upstream_error"],
+    [529, "Your credit balance is too low", "anthropic_upstream_error"],
     [402, "billing_error", "anthropic_insufficient_quota"],
     [400, "Your credit balance is too low", "anthropic_insufficient_quota"],
     [529, "overloaded_error", "anthropic_upstream_error"],
@@ -395,6 +397,16 @@ describe("Anthropic failures", () => {
     expect(upstream.message).toBe(`Anthropic API HTTP ${status}`);
     expect(upstream.diagnostics?.error).toEqual({ type: "some_error" });
     expect(JSON.stringify(upstream.diagnostics)).not.toContain("Вопрос студента");
+  });
+
+  test.each([
+    { type: "billing_error" },
+    { type: "enforced_spend_limit_reached" },
+    { code: "enforced_spend_limit_reached" },
+  ])("recognizes structured billing errors %j", async (error) => {
+    const provider = providerFor(() => Response.json({ error }, { status: 429 }));
+    const failure = await rejection(provider.runRound(request()));
+    expect((failure as LlmUpstreamError).code).toBe("anthropic_insufficient_quota");
   });
 
   test("a question echoed outside the error does not make a refused request a quota error", async () => {

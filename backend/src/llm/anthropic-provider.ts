@@ -16,10 +16,14 @@ type AnthropicEnv = Pick<Env, "ANTHROPIC_API_KEY" | "ANTHROPIC_BASE_URL">;
 const API_VERSION = "2026-10-21";
 
 /** Out of money: a billing error, an empty credit balance or a reached monthly spend cap, each in the error itself. */
-const QUOTA_ERROR = /billing_error|credit balance is too low|enforced_spend_limit_reached/u;
-
 function failureCode(status: number, fields: UpstreamErrorFields): string {
-  if (status === 402 || QUOTA_ERROR.test(`${fields.type} ${fields.message}`)) {
+  if (
+    status === 402 ||
+    fields.type === "billing_error" ||
+    fields.type === "enforced_spend_limit_reached" ||
+    fields.code === "enforced_spend_limit_reached" ||
+    (status === 400 && fields.message.startsWith("Your credit balance is too low"))
+  ) {
     return "anthropic_insufficient_quota";
   }
   return status === 429 ? "anthropic_rate_limited" : "anthropic_upstream_error";

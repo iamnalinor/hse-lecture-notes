@@ -39,33 +39,35 @@ test("a document without keys is refused and not cached", async () => {
   expect(calls).toHaveLength(3);
 });
 
-test("a failed early refresh keeps the copy that is still valid", async () => {
-  const url = "https://jwks.test/refresh";
-  const { calls, fetchImpl } = telegram(
-    document("k1"),
-    new Error("Telegram is down"),
-    document("k1", "k2"),
-  );
-  const options = (nowMs: number) => ({ fetchImpl, nowMs });
-  expect(await telegramKeysFor("k1", url, options(0))).toEqual({ keys: [key("k1")] });
+test.each([
+  ["offline", new Error("Telegram is down"), "Telegram is down"],
+  ["empty-modulus", Response.json({ keys: [{ ...key("k1"), n: "" }] }), "not a key document"],
+])(
+  "a failed early refresh (%s) keeps the copy that is still valid",
+  async (reason, failure, message) => {
+    const url = `https://jwks.test/refresh/${reason}`;
+    const { calls, fetchImpl } = telegram(document("k1"), failure, document("k1", "k2"));
+    const options = (nowMs: number) => ({ fetchImpl, nowMs });
+    expect(await telegramKeysFor("k1", url, options(0))).toEqual({ keys: [key("k1")] });
 
-  // An unknown key two minutes later asks for a newer copy, and Telegram does not answer.
-  await expect(telegramKeysFor("k2", url, options(2 * MINUTE))).rejects.toThrow("Telegram is down");
-  expect(calls).toHaveLength(2);
-  // The known key still works, and the unknown one does not fetch again inside the interval.
-  expect(await telegramKeysFor("k1", url, options(2 * MINUTE + 1000))).toEqual({
-    keys: [key("k1")],
-  });
-  expect(await telegramKeysFor("k2", url, options(2 * MINUTE + 1000))).toEqual({
-    keys: [key("k1")],
-  });
-  expect(calls).toHaveLength(2);
-  // After the interval the refresh is tried again.
-  expect(await telegramKeysFor("k2", url, options(3 * MINUTE + 2000))).toEqual({
-    keys: [key("k1"), key("k2")],
-  });
-  expect(calls).toHaveLength(3);
-});
+    // An unknown key two minutes later asks for a newer copy, and the refresh fails.
+    await expect(telegramKeysFor("k2", url, options(2 * MINUTE))).rejects.toThrow(message);
+    expect(calls).toHaveLength(2);
+    // The known key still works, and the unknown one does not fetch again inside the interval.
+    expect(await telegramKeysFor("k1", url, options(2 * MINUTE + 1000))).toEqual({
+      keys: [key("k1")],
+    });
+    expect(await telegramKeysFor("k2", url, options(2 * MINUTE + 1000))).toEqual({
+      keys: [key("k1")],
+    });
+    expect(calls).toHaveLength(2);
+    // After the interval the refresh is tried again.
+    expect(await telegramKeysFor("k2", url, options(3 * MINUTE + 2000))).toEqual({
+      keys: [key("k1"), key("k2")],
+    });
+    expect(calls).toHaveLength(3);
+  },
+);
 
 test("a copy past its lifetime that cannot be renewed is dropped", async () => {
   const url = "https://jwks.test/stale";
