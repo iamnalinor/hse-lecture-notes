@@ -176,6 +176,7 @@ def repo(tmp_path: Path) -> Path:
         ("web/scripts/integrity/verify.ts", True),
         ("web/tests/scripts/integrity/verify-cli.test.ts", True),
         ("content/legal/title-format.json", True),
+        ("content/legal/popatkus.md", True),
         (".github/workflows/web.yml", True),
         (".github/actions/setup-playwright/action.yml", True),
         ("content/notes/algebra/14_dec09.md", False),
