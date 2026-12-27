@@ -2,30 +2,19 @@ import { describe, expect, test } from "bun:test";
 
 import { orAborted, settled } from "../src/promises";
 
-/** The call of `orAborted` starts with the work, as in the service. */
-const started = async (): Promise<void> => {
-  await Promise.resolve();
-};
-
 describe("orAborted", () => {
   test("a signal that the work aborts at once wins over the result of the work", async () => {
     const controller = new AbortController();
-    const stopping = orAborted(controller.signal, async () => {
-      await started();
+    const stopping = orAborted(controller.signal, () => {
       controller.abort(new Error("stopped"));
-      return "value";
+      return Promise.resolve("value");
     });
     await expect(stopping).rejects.toThrow("stopped");
   });
 
   test("the result wins while the signal is silent", async () => {
     const controller = new AbortController();
-    expect(
-      await orAborted(controller.signal, async () => {
-        await started();
-        return "value";
-      }),
-    ).toBe("value");
+    expect(await orAborted(controller.signal, () => Promise.resolve("value"))).toBe("value");
   });
 
   test("an abort stops waiting for work that never settles", async () => {
