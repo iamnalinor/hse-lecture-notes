@@ -64,12 +64,12 @@ export const unsavedReasonOf = (value: null | string): undefined | UnsavedReason
 /** What the reader is told when files were received but not all of them are kept. */
 export const unsavedMessage = (reasons: ReadonlySet<UnsavedReason>): string => {
   if (reasons.has("changed")) {
-    return "Сайт обновился, пока шли файлы. Обнови страницу и нажми ещё раз.";
+    return "Сайт обновился, пока шли файлы. Обнови страницу и нажми еще раз.";
   }
   if (reasons.has("storage")) {
-    return "Браузеру не хватило места для сохранения. Освободи место и нажми ещё раз.";
+    return "Браузеру не хватило места для сохранения. Освободи место и нажми еще раз.";
   }
-  return "Файлы скачались, но не сохранились. Попробуй ещё раз.";
+  return "Файлы скачались, но не сохранились. Попробуй еще раз.";
 };
 
 const HASH_LENGTH = 16;
