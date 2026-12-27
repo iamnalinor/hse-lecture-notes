@@ -25,8 +25,8 @@ const useRememberedFold = (id: string) => {
   const storageKey = `folded-proofs:${key}`;
   const proofRef = useRef<HTMLDetailsElement>(null);
   useLayoutEffect(() => {
-    if (proofRef.current !== null && readSession(storageKey, FoldedSchema)?.includes(id) === true) {
-      proofRef.current.open = false;
+    if (proofRef.current !== null) {
+      proofRef.current.open = readSession(storageKey, FoldedSchema)?.includes(id) !== true;
     }
   }, [id, storageKey]);
   const remember = (isOpen: boolean): void => {
