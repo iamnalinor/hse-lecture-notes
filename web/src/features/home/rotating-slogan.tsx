@@ -130,9 +130,9 @@ type NextButtonProps = {
 };
 
 /**
- * Covers the whole slogan. Reached with the keyboard, it holds the slogan still: the reader is about to press it.
- * A click focuses the button too, but not the way the keyboard does, and the slogans go on turning.
- */
+Covers the whole slogan. Reached with the keyboard, it holds the slogan still: the reader is about to press it.
+A click focuses the button too, but not the way the keyboard does, and the slogans go on turning.
+*/
 const NextButton = ({ onClick, setHeld }: NextButtonProps) => (
   <button
     aria-label="Следующий слоган"
