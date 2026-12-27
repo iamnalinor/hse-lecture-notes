@@ -1,3 +1,5 @@
+import { markFetchFailure } from "#web/domain/failure.ts";
+
 const BODY_IDLE_MS = 30_000;
 
 /** Keep the connection alive while chunks arrive, and propagate stalls to the consumer. */
@@ -24,6 +26,7 @@ const timedBody = (
         }
       } catch (error) {
         detach();
+        markFetchFailure(error);
         stream.error(error);
       } finally {
         clearTimeout(timer);
@@ -83,6 +86,7 @@ export const fetchWithTimeouts = async (
     return new Response(timedBody(response.body, abort, detach), response);
   } catch (error) {
     detach();
+    markFetchFailure(error);
     throw error;
   }
 };

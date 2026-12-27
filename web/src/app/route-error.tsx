@@ -1,8 +1,7 @@
 import { useEffect, useLayoutEffect } from "react";
-import { isRouteErrorResponse, useRouteError, useOutletContext } from "react-router";
+import { isRouteErrorResponse, useOutletContext, useRouteError } from "react-router";
 
 import { failureDetail, isFetchFailure } from "#web/domain/failure.ts";
-
 import { SiteFooter } from "#web/shared/layout/site-footer.tsx";
 import { TopBar } from "#web/shared/layout/top-bar.tsx";
 import { useIsOnline } from "#web/shared/offline/online-status.ts";
@@ -12,7 +11,6 @@ import { setErrorPageHead } from "#web/shared/ui/canonical-url.ts";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
 
 import { HomeLink } from "./home-link.tsx";
-
 import { isNotFound } from "./not-found.ts";
 import { NotesNotFound } from "./notes-not-found.tsx";
 
@@ -32,7 +30,11 @@ const describe = (error: unknown, isOnline: boolean): string => {
   if (isRouteErrorResponse(error)) {
     return error.statusText;
   }
-  if (!isOnline && error instanceof Error && isLoadFailure(error)) {
+  if (
+    !isOnline &&
+    (error instanceof Error || error instanceof DOMException) &&
+    isLoadFailure(error)
+  ) {
     // The banner above says that pages opened before still work offline.
     return "Нет интернета, а эта страница еще не сохранена офлайн. Чтобы сохранить все конспекты, нажми «Сохранить офлайн» внизу страницы, когда интернет появится.";
   }
@@ -46,7 +48,7 @@ const describe = (error: unknown, isOnline: boolean): string => {
 };
 
 export const RouteError = () => {
-  const setIsError = useOutletContext<null | ((value: boolean) => void)>();
+  const setIsError = useOutletContext<((isError: boolean) => void) | null>();
   useLayoutEffect(() => {
     setIsError?.(true);
     return () => {
