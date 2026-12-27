@@ -17,14 +17,13 @@ Address: `https://hse-api.nalinor.dev` (custom domain in the `nalinor.dev` zone,
 
 ## Access: Turnstile allowance, session and rate limits
 
-The site sends `POST /v1/allowance` with `browserOnly: true`, a `turnstileToken` and, when available, `browserToken`, `sessionToken` and `fingerprint`. The Worker checks the network limit, Cloudflare Turnstile and signed tokens without accessing D1. The response contains the following fields.
+The site sends `POST /v1/allowance` with `browserOnly: true`, a `turnstileToken` and, when available, `browserToken` and `fingerprint`. It sends no session in the body or headers. The router consumes the marker. The handler checks the network limit, Cloudflare Turnstile and the browser token without accessing D1. The JSON response contains exactly three fields.
 
 - **`browserToken`**: the signed id of this browser, kept by the site in `localStorage`. It owns guest threads and runs.
 - **`allowanceToken`** (`typ: "captcha_allowance"`): proof that this browser passed Turnstile, valid for 30 minutes. It carries `browserId`, `iat`, `exp` and the browser fingerprint `fingerprint` that the chat's guest quotas count on. It names no account and stores no address.
 - **`allowanceExpiresAt`** is the expiry time in Unix milliseconds.
-- **`user`** is the id and name from a verified session bound to this browser, or `null` for a guest.
 
-Chat alone calls `GET /v1/account` when the allowance has no cached hints. It sends `X-Browser-Token`, `X-Allowance-Token` and, for a signed-in visitor, `X-Session-Token`. The Worker checks the browser, its allowance and any supplied session before reading D1. The response gives the current `tier` and `maxQuestionChars`. If this lookup fails, the site uses the last known tier and its built-in question limit and still submits the question. Chat quota and degraded state come from `/v1/messages`. eJudge never calls the account route.
+Chat alone calls `GET /v1/account` when the allowance has no cached hints. It sends `X-Browser-Token`, `X-Allowance-Token` and, for a signed-in visitor, `X-Session-Token`. The Worker checks the browser, its allowance and any supplied session before reading D1. The response gives `user` (id and name, or `null` for a guest), `tier` and `maxQuestionChars`. Only `401 session_expired` clears the stored sign-in and cancels the pending question. On other failures, including timeouts and rate limits, the site uses the last known tier and its built-in question limit and still submits the question. Chat quota and degraded state come from `/v1/messages`. eJudge never calls the account route.
 
 A successful `POST /v1/allowance` also sets the first-party cookie `hse_allowance=<allowanceToken>; HttpOnly; Secure; SameSite=Lax; Path=/v1/ejudge/ws; Max-Age=1800`; a refused check (`403`, `429`) sets none. The site and the API share `nalinor.dev`, so the browser attaches it to the eJudge relay's WebSocket upgrade by itself: no token in a URL (request URLs are traced) and no extra round trip. The cookie is scoped to the relay path and never travels with chat requests. `Secure` is omitted only for plain HTTP on loopback (`wrangler dev`, E2E). CORS answers name the one origin that asked and allow credentials, never `*`, so the site calls `/v1/allowance` with `credentials: "include"`.
 
@@ -32,7 +31,7 @@ A successful `POST /v1/allowance` also sets the first-party cookie `hse_allowanc
 
 Every consumer verifies an allowance with `verifyCaptchaAllowance` (`src/allowance/captcha.ts`), which accepts `typ: "captcha_allowance"` only; the chat also requires it to belong to the frame's browser. The eJudge relay reads it from the upgrade request with `readAllowanceCookie` (`src/allowance/cookie.ts`). The question limit is signed into no token: `question_too_long` carries the `maxQuestionChars` of the policy in force, and the site corrects the limit it cached with its allowance.
 
-Deploy the Worker first, then the site. Already open pages omit `browserOnly`, so the Worker still reads D1 and returns both hints for those requests. A new site also accepts this response from a previous Worker, which ignores the extra request field. Database independence requires both deployments. The token format stays the same and one challenge covers both services.
+Deploy the Worker first, then the site. Already open pages omit `browserOnly`, so `src/allowance/legacy.ts` wraps the browser handler and adds the account fields for those requests. The marker keeps the same URL on rollback. A previous Worker ignores it and the site ignores the extra guest fields, so no second challenge is needed. Database independence requires both deployments. The token format stays the same and one challenge covers both services.
 
 ### Rate limits
 
