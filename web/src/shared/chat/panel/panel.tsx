@@ -164,10 +164,17 @@ const useFollowSource = (
       globalThis.cancelAnimationFrame(frame);
     };
   }, [isOpen, isReadingSource, restore]);
-  return useStableCallback(async (blockId: string): Promise<void> => {
+  const [failed, setFailed] = useState(false);
+  const followSource = useStableCallback(async (blockId: string): Promise<void> => {
     scrollTopRef.current = scrollerRef.current?.scrollTop ?? 0;
-    await jumpToBlock(blockId);
+    setFailed(false);
+    try {
+      await jumpToBlock(blockId);
+    } catch {
+      setFailed(true);
+    }
   });
+  return { followSource, failed };
 };
 
 /** Props of a panel that mounts mid-opening (`entranceStyle`); dropped once played, as the keyframes would
@@ -225,7 +232,7 @@ export const ChatPanel = ({
     messages: chat.messages,
     isLoading: chat.isThreadLoading,
   });
-  const followSource = useFollowSource(chat, scrollerRef, restorePosition);
+  const { followSource, failed } = useFollowSource(chat, scrollerRef, restorePosition);
 
   if (!chat.isConfigured) {
     return null;
@@ -255,6 +262,7 @@ export const ChatPanel = ({
               <ChatLog onJumpToBlock={followSource} />
             </div>
           </div>
+          {failed && <p role="alert">Не удалось открыть источник. Нажми на ссылку еще раз.</p>}
           <ChatComposer />
         </aside>,
         document.body,
