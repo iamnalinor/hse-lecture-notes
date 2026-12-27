@@ -240,6 +240,10 @@
         "threshold": {
           "$ref": "#/$defs/threshold"
         },
+        "rounded": {
+          "description": "The mark of this work, or of each of its parts, is rounded to a whole number before it is weighed.",
+          "const": true
+        },
         "fail_is_grade": {
           "description": "Under the threshold the grade of the stage is the mark of this work.",
           "const": true

@@ -74,6 +74,17 @@ describe("grade calculator", () => {
     expect(accumulate(stageOf(sheetRule), { calculator, elements: [] }).sum).toEqual(same(6.5));
   });
 
+  it("rounds the marks of the works before the sum where the syllabus says so", () => {
+    const parts = [{ name: "ИДЗ-1" }, { name: "ИДЗ-2" }];
+    const elements = [
+      { name: "КР", rounded: true, weight: 0.5 },
+      { name: "ИДЗ", parts, rounded: true, weight: 0.5 },
+    ];
+    // 7 and the mean of 7 and 8, which stays 7.5.
+    const marks = { "ИДЗ/ИДЗ-1": 7.4, "ИДЗ/ИДЗ-2": 7.5, КР: 7.4 };
+    expect(gradeOf({ elements }, marks)?.value).toBe(7.25);
+  });
+
   it("averages parts, and a bonus does not lift the grade over 10", () => {
     const parts = [{ name: "КР-1" }, { name: "КР-2" }];
     const elements = [

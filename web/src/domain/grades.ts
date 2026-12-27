@@ -126,6 +126,7 @@ export type Share = {
 };
 
 export type ElementShare = Share & {
+  readonly isRounded: boolean;
   readonly weight: number;
   /** The works the syllabus lists inside the element, those not in the sheet yet too. */
   readonly partWeights: ReadonlyMap<string, number>;
@@ -153,8 +154,11 @@ export const partShare = (
       weight: worth === undefined ? undefined : (whole.weight * worth) / 10,
     };
   }
-  const weight = whole.partWeights.get(name) ?? whole.weight / parts.length;
-  const pointsFor = (mark: number) => pointsOf({ max, weight }, mark);
+  const ownWeight = whole.partWeights.get(name);
+  const weight = ownWeight ?? whole.weight / parts.length;
+  // Works the syllabus does not list are rounded together, in the mark of the element.
+  const isRounded = whole.isRounded && ownWeight !== undefined;
+  const pointsFor = (mark: number) => pointsOf({ isRounded, max, weight }, mark);
   return {
     points:
       low === undefined || high === undefined
@@ -200,6 +204,7 @@ export const accumulate = (
       rows.map((row) => [
         row.name,
         {
+          isRounded: row.isRounded,
           partWeights: new Map(row.parts.map((part) => [part.name, part.weight])),
           points: hasMark(row, marks)
             ? rangeOf((counted) => sumPoints(stage, [row], counted))

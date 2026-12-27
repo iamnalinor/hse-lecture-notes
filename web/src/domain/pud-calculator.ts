@@ -15,6 +15,7 @@ export type Marks = Readonly<Partial<Record<string, number>>>;
 export type MarkField = {
   readonly key: string;
   readonly inputMax: number;
+  readonly isRounded: boolean;
   /** Out of 10, or the points the work brings when the syllabus counts in points. */
   readonly max: number;
   readonly weight: number;
@@ -29,7 +30,13 @@ const cleaned = (value: number): number => Math.round(value * 1e12) / 1e12;
 export const markFields = (stage: PudStage, row: GradeRow): readonly MarkField[] => {
   const field = (key: string, weight: number): MarkField => {
     const max = stage.in_points ? cleaned(weight * TOP) : TOP;
-    return { key, weight, max, inputMax: Math.min(row.inputMax ?? max, max) };
+    return {
+      key,
+      weight,
+      max,
+      inputMax: Math.min(row.inputMax ?? max, max),
+      isRounded: row.isRounded,
+    };
   };
   return row.parts.length === 0
     ? [field(markKey(row.name), row.weight)]
@@ -98,9 +105,9 @@ const ROUND: Readonly<Record<PudStage["rounding_mode"], (value: number) => numbe
 
 /** What a mark adds to the grade. */
 export const pointsOf = (
-  { max, weight }: Pick<MarkField, "max" | "weight">,
+  { isRounded, max, weight }: Pick<MarkField, "isRounded" | "max" | "weight">,
   mark: number,
-): number => cleaned((weight * TOP * mark) / max);
+): number => cleaned((weight * TOP * (isRounded ? roundHalfUp(mark) : mark)) / max);
 
 export type CalculatedGrade = {
   /**

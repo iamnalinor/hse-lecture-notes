@@ -108,6 +108,9 @@ const Work = ({
       {row.name}
       {row.threshold !== undefined && <BlockingLock threshold={row.threshold} />}
       {row.parts.length === 0 && <Max field={fields[0]} />}
+      {row.isRounded && (
+        <span className="text-footnote font-normal whitespace-nowrap text-muted">до целого</span>
+      )}
     </span>
   );
   return row.parts.length > 0 ? (

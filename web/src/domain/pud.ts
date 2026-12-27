@@ -42,6 +42,8 @@ const ElementSchema = z.object({
   name: z.string(),
   note: z.string().optional(),
   parts: z.array(PartSchema).default([]),
+  /** The mark, or the mark of each part, is rounded to a whole number before it is weighed. */
+  rounded: z.boolean().default(false),
   threshold: z.number().optional(),
   weight: z.number(),
   when: WhenSchema.optional(),
