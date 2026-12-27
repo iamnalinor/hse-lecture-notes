@@ -71,6 +71,10 @@ function retrievalItem(query: string, output: string): LlmInputItem {
   };
 }
 
+function canAutoSearch(p: AgentLoopParams, s: TurnState): boolean {
+  return p.policy.autoSearch === true && s.toolCalls < p.policy.maxToolCalls;
+}
+
 /**
 Searches the materials with the question before the first round (owner, 30.11.2026: the result goes into the context
 as text, not as a made-up tool call). The item becomes part of the question's snapshot, stored again here, so the
@@ -84,8 +88,7 @@ export async function insertAutoSearch(
 ): Promise<string[]> {
   const { snapshot } = prepared;
   if (
-    p.policy.autoSearch !== true ||
-    s.toolCalls >= p.policy.maxToolCalls ||
+    !canAutoSearch(p, s) ||
     snapshot.retrievalItems !== undefined ||
     !isNonEmpty(p.userMessageId)
   ) {

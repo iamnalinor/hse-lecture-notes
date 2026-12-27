@@ -403,8 +403,8 @@ describe("Anthropic failures", () => {
     { type: "billing_error" },
     { type: "enforced_spend_limit_reached" },
     { code: "enforced_spend_limit_reached" },
-  ])("recognizes structured billing errors %j", async (error) => {
-    const provider = providerFor(() => Response.json({ error }, { status: 429 }));
+  ])("recognizes structured billing errors %j", async (fields) => {
+    const provider = providerFor(() => Response.json({ error: fields }, { status: 429 }));
     const failure = await rejection(provider.runRound(request()));
     expect((failure as LlmUpstreamError).code).toBe("anthropic_insufficient_quota");
   });

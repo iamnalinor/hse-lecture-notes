@@ -2,11 +2,11 @@ import { expect, test } from "bun:test";
 
 import defaults from "../../policy.json";
 import {
+  applyPolicyPatch,
   mergePatch,
   MINIMUMS,
   validatePolicy,
   validatePolicyPatch,
-  applyPolicyPatch,
 } from "../../scripts/admin-policy";
 import { defined } from "../../src/defined";
 import { SqliteD1Shim } from "../support/d1";
@@ -102,9 +102,7 @@ test("a stored policy with the retired message limit validates once the field is
   expect(() => {
     validatePolicy(stored);
   }).toThrow("Unknown policy field policy.maxHistoryMessages");
-  expect(() => {
-    expect(applyPolicyPatch(stored, {})).toEqual(defaults);
-  }).not.toThrow();
+  expect(applyPolicyPatch(stored, {})).toEqual(defaults);
 });
 
 test("a policy patch merges objects, replaces lists and deletes with null", () => {
@@ -159,9 +157,10 @@ test("keeps only the stored allowance lifetime for rollback", () => {
   const exported = { ...defaults, allowanceTtlMs: 120_000 };
   validatePolicyPatch(exported);
   expect(applyPolicyPatch(defaults, exported)).not.toHaveProperty("allowanceTtlMs");
-  const stored = { ...defaults, allowanceTtlMs: 1_800_000, maxHistoryMessages: 5 };
+  const expected = { ...defaults, allowanceTtlMs: 1_800_000 };
+  const stored = { ...expected, maxHistoryMessages: 5 };
   for (const patch of [exported, {}, { allowanceTtlMs: null }]) {
-    expect(applyPolicyPatch(stored, patch)).toEqual({ ...defaults, allowanceTtlMs: 1_800_000 });
+    expect(applyPolicyPatch(stored, patch)).toEqual(expected);
   }
   expect(() => {
     validatePolicyPatch({ allowanceTtlMs: 1, typo: true });
