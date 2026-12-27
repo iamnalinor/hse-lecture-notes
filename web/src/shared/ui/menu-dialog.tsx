@@ -1,11 +1,4 @@
-import {
-  type CSSProperties,
-  type ReactNode,
-  type RefObject,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 
 /** Between the button and its menu. */
 const GAP = 6;
@@ -14,9 +7,30 @@ const EDGE = 12;
 /** About five rows: with this much room the menu stays under its field and scrolls. */
 const ENOUGH = 200;
 
-type Place = CSSProperties & Record<`--${string}`, string>;
+const PLACE_VARS = [
+  "--menu-height",
+  "--menu-left",
+  "--menu-origin",
+  "--menu-shift",
+  "--menu-top",
+  "--menu-width",
+] as const;
+
+type PlaceVar = (typeof PLACE_VARS)[number];
+type Place = Partial<Record<PlaceVar, string>>;
 
 const px = (value: number): string => `${String(value)}px`;
+
+const applyPlace = (dialog: HTMLDialogElement, place: Place): void => {
+  for (const key of PLACE_VARS) {
+    const value = place[key];
+    if (value === undefined) {
+      dialog.style.removeProperty(key);
+    } else {
+      dialog.style.setProperty(key, value);
+    }
+  }
+};
 
 /** Under a title: continues the text of the title, clamped to the window; flips above when too tight below. */
 const underTitle = (box: DOMRect, height: number): Place => {
@@ -31,6 +45,7 @@ const underTitle = (box: DOMRect, height: number): Place => {
     "--menu-height": px(room),
     "--menu-left": px(Math.max(EDGE, box.left - 9)),
     "--menu-origin": isAbove ? "100%" : "0",
+    "--menu-shift": isAbove ? "4px" : "-4px",
     "--menu-top": px(top),
   };
 };
@@ -58,6 +73,7 @@ const atField = (box: DOMRect, height: number, row: number): Place => {
     "--menu-height": px(room),
     "--menu-left": px(box.left),
     "--menu-origin": isAbove ? "100%" : "0",
+    "--menu-shift": isAbove ? "4px" : "-4px",
     "--menu-top": px(top),
     "--menu-width": px(box.width),
   };
@@ -67,13 +83,14 @@ type Anchor = "field" | "title";
 
 type MeasureArgs = {
   readonly anchor: Anchor;
+  readonly box?: DOMRect;
   readonly button: HTMLButtonElement;
   readonly current: string;
   readonly dialog: HTMLDialogElement;
 };
 
-const measureMenu = ({ anchor, button, current, dialog }: MeasureArgs) => {
-  const box = button.getBoundingClientRect();
+const measureMenu = ({ anchor, box: measured, button, current, dialog }: MeasureArgs) => {
+  const box = measured ?? button.getBoundingClientRect();
   const isVisible = box.bottom > 0 && box.top < innerHeight;
   // The list has a height only once it is shown; the borders are outside of `scrollHeight`.
   const height = dialog.scrollHeight + dialog.offsetHeight - dialog.clientHeight;
@@ -84,11 +101,22 @@ const measureMenu = ({ anchor, button, current, dialog }: MeasureArgs) => {
   return { isVisible, place: atField(box, height, row) };
 };
 
+/** Pre-position before `showModal` so the first frame never flashes at default coordinates or width. */
+const preparePlace = (dialog: HTMLDialogElement, anchor: Anchor, box: DOMRect): void => {
+  const left = anchor === "title" ? Math.max(EDGE, box.left - 9) : box.left;
+  dialog.style.setProperty("--menu-left", px(left));
+  dialog.style.setProperty("--menu-top", px(Math.max(EDGE, box.bottom + GAP)));
+  if (anchor === "field") {
+    dialog.style.setProperty("--menu-width", px(box.width));
+  } else {
+    dialog.style.removeProperty("--menu-width");
+  }
+};
+
 /** Where the menu opens, whether it is open, and how it closes. The focus goes to `current`, as in a native list. */
 export const useMenuDialog = (anchor: Anchor, current: string) => {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const [place, setPlace] = useState<Place>({});
   const [isOpen, setIsOpen] = useState(false);
 
   useEffect(() => {
@@ -97,47 +125,39 @@ export const useMenuDialog = (anchor: Anchor, current: string) => {
     if (!isOpen || dialog === null || button === null) {
       return;
     }
-    // The browser keeps the scroll of the last time, so a list that fits only in part would open in the middle;
-    // Firefox does not always scroll a focused row into view on its own after `scrollTop` is reset.
-    dialog.scrollTop = 0;
-    const item = dialog.querySelector<HTMLElement>(current);
-    item?.focus();
-    item?.scrollIntoView({ block: "nearest" });
-
-    const syncPosition = () => {
+    const syncPosition = (shouldRevealFocus: boolean) => {
+      const prevHeight = dialog.style.getPropertyValue("--menu-height");
       const next = measureMenu({ anchor, button, current, dialog });
       if (!next.isVisible) {
         dialog.close();
         setIsOpen(false);
         return;
       }
-      setPlace(next.place);
+      applyPlace(dialog, next.place);
+      if (!shouldRevealFocus && next.place["--menu-height"] === prevHeight) {
+        return;
+      }
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && dialog.contains(active)) {
+        active.scrollIntoView({ block: "nearest" });
+      }
+    };
+    const onResize = () => {
+      syncPosition(true);
     };
     const onScroll = (event: Event) => {
       if (event.target instanceof Node && dialog.contains(event.target)) {
         return;
       }
-      syncPosition();
+      syncPosition(false);
     };
-    window.addEventListener("resize", syncPosition);
+    window.addEventListener("resize", onResize);
     window.addEventListener("scroll", onScroll, { capture: true, passive: true });
     return () => {
-      window.removeEventListener("resize", syncPosition);
+      window.removeEventListener("resize", onResize);
       window.removeEventListener("scroll", onScroll, { capture: true });
     };
   }, [anchor, current, isOpen]);
-
-  // After a resize or page scroll shrinks the dialog, keep the focused option in view without fighting manual scroll.
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!isOpen || dialog === null) {
-      return;
-    }
-    const active = document.activeElement;
-    if (active instanceof HTMLElement && dialog.contains(active)) {
-      active.scrollIntoView({ block: "nearest" });
-    }
-  }, [isOpen, place]);
 
   const open = () => {
     const button = buttonRef.current;
@@ -146,8 +166,15 @@ export const useMenuDialog = (anchor: Anchor, current: string) => {
       return;
     }
     delete dialog.dataset["picked"];
+    const box = button.getBoundingClientRect();
+    preparePlace(dialog, anchor, box);
     dialog.showModal();
-    setPlace(measureMenu({ anchor, button, current, dialog }).place);
+    applyPlace(dialog, measureMenu({ anchor, box, button, current, dialog }).place);
+    // Apply initial scroll and focus synchronously before the first painted frame so there is no post-open jump.
+    dialog.scrollTop = 0;
+    const item = dialog.querySelector<HTMLElement>(current);
+    item?.focus({ preventScroll: true });
+    item?.scrollIntoView({ block: "nearest" });
     setIsOpen(true);
   };
   const close = () => {
@@ -165,7 +192,7 @@ export const useMenuDialog = (anchor: Anchor, current: string) => {
       setIsOpen(false);
     }
   };
-  return { buttonRef, close, dialogRef, isOpen, onClosed, open, pick, place };
+  return { buttonRef, close, dialogRef, isOpen, onClosed, open, pick };
 };
 
 type Props = {
@@ -174,14 +201,13 @@ type Props = {
   readonly id: string;
   readonly label: string;
   readonly onClosed: () => void;
-  readonly place: Place;
 };
 
 /**
 The one menu of the site to pick from a list: on a laptop it drops from its button, on a phone it rises as a sheet
 from the bottom, within reach of the thumb.
 */
-export const MenuDialog = ({ children, dialogRef, id, label, onClosed, place }: Props) => (
+export const MenuDialog = ({ children, dialogRef, id, label, onClosed }: Props) => (
   // The padding is on the inner box: a click on the dialog element itself is the backdrop. A scrollbar would push the
   // rows off the middle.
   <dialog
@@ -196,7 +222,6 @@ export const MenuDialog = ({ children, dialogRef, id, label, onClosed, place }: 
     }}
     onClose={onClosed}
     ref={dialogRef}
-    style={place}
   >
     <div className="px-2 pt-0.5 pb-[max(0.125rem,env(safe-area-inset-bottom))] max-sm:pt-2">
       {children}
@@ -206,5 +231,5 @@ export const MenuDialog = ({ children, dialogRef, id, label, onClosed, place }: 
 
 /** A row of the menu: the course picker and the select look the same. */
 export const MENU_ROW =
-  "flex min-h-9 items-center gap-3 rounded-md px-3 py-1.5 text-subhead text-ink transition-colors duration-150 hover:bg-wash pointer-coarse:min-h-11";
+  "flex min-h-9 items-center gap-3 rounded-md px-3 py-1.5 text-subhead text-ink transition-[background-color] duration-150 hover:bg-wash pointer-coarse:min-h-11";
 export const MENU_ROW_PICKED = "bg-wash font-semibold";

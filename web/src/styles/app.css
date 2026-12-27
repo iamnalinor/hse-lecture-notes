@@ -494,6 +494,10 @@ details[open]::details-content {
 /* The menu of `menu-dialog.tsx`. A sheet on a phone: it rises along the curve of a native sheet and drops away
    faster than it came. The transition of a state is the one it is entered with, so the exit timing sits on the
    closed state and a menu reopened while it closes turns back from where it is. */
+[data-sheet="menu"]:not([open]) {
+  pointer-events: none;
+}
+
 [data-sheet="menu"] {
   transition-duration: 200ms;
   transition-timing-function: cubic-bezier(0.3, 0, 0.8, 0.15);
@@ -553,7 +557,7 @@ details[open]::details-content {
     [data-sheet="menu"][open] {
       opacity: 0;
       scale: 0.96;
-      translate: 0 -4px;
+      translate: 0 var(--menu-shift, -4px);
     }
   }
 }

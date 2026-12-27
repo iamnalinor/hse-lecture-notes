@@ -21,7 +21,7 @@ The course is the title of the calculator: a tap on it opens the other courses.
 export const CoursePicker = ({ courses, isSwitched, picked }: Props) => {
   // Without the study plan the courses are listed in one block.
   const { data: curriculum } = useQuery({ ...curriculumQuery, throwOnError: false });
-  const { buttonRef, dialogRef, isOpen, onClosed, open, pick, place } = useMenuDialog(
+  const { buttonRef, dialogRef, isOpen, onClosed, open, pick } = useMenuDialog(
     "title",
     '[aria-current="page"]',
   );
@@ -48,13 +48,7 @@ export const CoursePicker = ({ courses, isSwitched, picked }: Props) => {
           </span>
         </button>
       </h1>
-      <MenuDialog
-        dialogRef={dialogRef}
-        id={dialogId}
-        label="Курсы"
-        onClosed={onClosed}
-        place={place}
-      >
+      <MenuDialog dialogRef={dialogRef} id={dialogId} label="Курсы" onClosed={onClosed}>
         <CourseDirectory
           blocks={pudBlocks(courses, curriculum)}
           onPick={pick}

@@ -202,7 +202,7 @@ const Options = ({
 export const Select = (props: Props) => {
   const { className, describedBy, id, isDisabled, isInvalid, label, labelId } = props;
   const { onPick, options, placeholder, ref, value } = props;
-  const { buttonRef, close, dialogRef, isOpen, onClosed, open, pick, place } = useMenuDialog(
+  const { buttonRef, close, dialogRef, isOpen, onClosed, open, pick } = useMenuDialog(
     "field",
     '[role="option"][tabindex="0"]',
   );
@@ -236,7 +236,7 @@ export const Select = (props: Props) => {
           <ChevronIcon size={16} />
         </span>
       </button>
-      <MenuDialog dialogRef={dialogRef} id={menuId} label={label} onClosed={onClosed} place={place}>
+      <MenuDialog dialogRef={dialogRef} id={menuId} label={label} onClosed={onClosed}>
         <Options
           label={label}
           onChoose={(option) => {
