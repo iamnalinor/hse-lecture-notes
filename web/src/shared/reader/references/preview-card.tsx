@@ -7,9 +7,10 @@ import type { Label } from "#web/domain/schemas.ts";
 
 import { fragmentQuery } from "#web/api/queries.ts";
 import { blockStyle } from "#web/domain/blocks.ts";
+import { failureDetail } from "#web/domain/failure.ts";
 import { TextSkeleton } from "#web/shared/ui/skeleton.tsx";
 
-import { useReaderContext } from "../reader-context.ts";
+import { type ReaderContextValue, useReaderContext } from "../reader-context.ts";
 import { TexText } from "../tex-text.tsx";
 import { extractPreview } from "./extract-preview.ts";
 
@@ -29,14 +30,52 @@ type Props = {
   readonly target: Label;
 };
 
+type BodyProps = {
+  readonly error: Error | null;
+  readonly html: string | undefined;
+  readonly isPending: boolean;
+  readonly renderPreview: ReaderContextValue["renderPreview"];
+  readonly weekId: string;
+};
+
+/** The block's statement; a lecture that did not load or has no such block says so in its place. */
+const BodyOf = ({ error, html, isPending, renderPreview, weekId }: BodyProps) => {
+  if (error !== null) {
+    return <p className="text-muted">Блок не загрузился ({failureDetail(error)})</p>;
+  }
+  if (html === undefined) {
+    return isPending ? (
+      <TextSkeleton />
+    ) : (
+      <p className="text-muted">Такого блока нет в этой лекции</p>
+    );
+  }
+  return <>{renderPreview(html, weekId)}</>;
+};
+
 export const RefPreviewCard = ({ cardProps, onGo, refCallback, style, target }: Props) => {
   const { course, renderPreview } = useReaderContext();
-  const { data: html } = useQuery({
+  const {
+    data: html,
+    error,
+    isPending,
+  } = useQuery({
     ...fragmentQuery(course, target.weekId),
     select: (fragment) => extractPreview(fragment, target.id),
+    // A card is an optional part of the lecture: a failed load is said inside it, not on the whole page.
+    throwOnError: false,
   });
   const kind = blockStyle(target.type);
   const tone = kind === undefined ? "text-ink" : HEADER_TONE[kind];
+  const body = (
+    <BodyOf
+      error={error}
+      html={html}
+      isPending={isPending}
+      renderPreview={renderPreview}
+      weekId={target.weekId}
+    />
+  );
   // A formula is referred to as «(4.4)» in the text, so the card says the same.
   const heading =
     target.type === "equation"
@@ -79,7 +118,7 @@ export const RefPreviewCard = ({ cardProps, onGo, refCallback, style, target }: 
         )}
       </div>
       <div className="prose-notes ref-preview max-h-72 min-h-0 overflow-y-auto overscroll-contain px-4 pt-1.5 pb-1 text-body/normal">
-        {html === undefined ? <TextSkeleton /> : renderPreview(html, target.weekId)}
+        {body}
       </div>
       <div className="flex justify-between border-t border-rule px-4 py-2 text-caption text-muted">
         <span>Лекция {target.lecture}</span>

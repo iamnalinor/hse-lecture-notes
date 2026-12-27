@@ -15,8 +15,9 @@ import {
 
 import { fetchJson, fetchText } from "./data-client.ts";
 
-// The data only changes with a deploy: never refetch within a visit.
-const STATIC = { gcTime: Infinity, staleTime: Infinity } as const;
+// The data only changes with a deploy: never refetch within a visit. The worker serves it from the cache
+// without a network too, so a query must run while offline: a paused one would never reach the worker.
+const STATIC = { gcTime: Infinity, networkMode: "always", staleTime: Infinity } as const;
 
 export const catalogQuery = queryOptions({
   ...STATIC,
