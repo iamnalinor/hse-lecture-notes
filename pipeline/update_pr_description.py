@@ -17,7 +17,6 @@ END = "<!-- site-preview:end -->"
 REPORT_START = "<!-- legal-sync:start -->"
 REPORT_END = "<!-- legal-sync:end -->"
 REPORT = re.compile(f"{REPORT_START}.*?{REPORT_END}", re.DOTALL)
-REPORT_TITLE = "## Обновление документов ВШЭ"
 PREVIEW = re.compile(f"{START}.*?{END}", re.DOTALL)
 DUPLICATE = re.compile(r"(?:\r?\n){0,2}" + PREVIEW.pattern, re.DOTALL)
 MAX_ATTEMPTS = 4
@@ -87,16 +86,10 @@ def with_preview(body: str, block: str) -> str:
 
 
 def with_report(body: str, report: str) -> str:
-    """Replace only the marked report: the rest of the description belongs to people and the preview.
-
-    In legacy descriptions the preview marks the end of the report. Without that boundary
-    keep the original body intact.
-    """
+    """Only explicit report markers identify text we can safely replace."""
     block = f"{REPORT_START}\n{report.strip()}\n{REPORT_END}"
     if first := REPORT.search(body):
         return body[: first.start()] + block + body[first.end() :]
-    if body.lstrip().startswith(REPORT_TITLE) and (preview := PREVIEW.search(body)):
-        return append_block(block, body[preview.start() :])
     return append_block(body, block)
 
 

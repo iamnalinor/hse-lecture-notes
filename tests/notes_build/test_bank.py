@@ -466,3 +466,11 @@ def test_nested_or_empty_rendered_text_is_rejected(body: str):
     bank = {"questions": [{"id": "a", "text": "x", "answer": "y"}]}
     with pytest.raises(ticket_bank.BankError):
         ticket_bank.split_rendered(f"<!--BANK a:text-->\n{body}\n<!--BANK-END-->", bank)
+
+
+@pytest.mark.parametrize("text", ["questions: &a {<<: *a}", "questions: &a [*a]"])
+def test_rejects_recursive_alias(tmp_path, text):
+    path = tmp_path / "bank.yaml"
+    path.write_text(text)
+    with pytest.raises(ticket_bank.BankError, match="YAML"):
+        ticket_bank.load(path)

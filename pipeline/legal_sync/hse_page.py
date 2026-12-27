@@ -134,12 +134,16 @@ class _PageScanner(HTMLParser):
         self._link_parts: list[str] = []
         self.links: list[tuple[str, str, int]] = []  # (text, href, line_index)
         self.lines: list[str] = []
+        self.unlinked_lines: list[str] = []
+        self._unlinked: list[str] = []
         self._cur_line: list[str] = []
 
     def _flush_line(self) -> None:
         text = _clean("".join(self._cur_line))
         if text:
             self.lines.append(text)
+            self.unlinked_lines.append(_clean("".join(self._unlinked)))
+        self._unlinked = []
         self._cur_line = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
@@ -181,6 +185,7 @@ class _PageScanner(HTMLParser):
             self.h1_parts.append(data)
         if self._in_link_href is not None:
             self._link_parts.append(data)
+        self._unlinked.append(data if self._in_link_href is None else re.sub(r"\S", "#", data))
         self._cur_line.append(data)
 
     def finalize(self) -> None:
@@ -290,16 +295,11 @@ def _extract_status(title: str, scanner: _PageScanner) -> str | None:
     """Read the status from its own line; links and the lists of other documents do not count."""
     if _EXPIRED_TITLE_RE.search(title):
         return "expired"
-    link_texts: dict[int, list[str]] = {}
-    for text, _, line_idx in scanner.links:
-        link_texts.setdefault(line_idx, []).append(text)
-    for i, line in enumerate(scanner.lines):
+    for line, unlinked in zip(scanner.lines, scanner.unlinked_lines, strict=True):
         if line.startswith(_OTHER_DOCUMENTS):
             break
-        own_text = line
-        for text in link_texts.get(i, []):
-            own_text = own_text.replace(text, "[link]")
-        if match := _STATUS_RE.match(own_text.strip()):
+        # A link may supply the grounds for expiry, but not the status itself.
+        if (match := _STATUS_RE.match(line)) and unlinked.startswith(match[0]):
             return "expired" if match["expired"] else "active"
     return None
 

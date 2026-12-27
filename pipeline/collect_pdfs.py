@@ -1,10 +1,18 @@
 """Collect the PDFs expected by the website from a full notes build."""
 
 import argparse
+import hashlib
+import json
 import shutil
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from notes_build.common import discover, find_cheatsheets
+
+
+def _digest(path: Path) -> str:
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def collect(src: Path, pdf: Path, dest: Path) -> None:
@@ -24,16 +32,37 @@ def collect(src: Path, pdf: Path, dest: Path) -> None:
     if not targets:
         raise ValueError("No PDFs to publish")
     dest.mkdir(parents=True, exist_ok=True)
-    previous = list(dest.iterdir())
+    manifest = dest / ".collect-pdfs.json"
+    if manifest.is_symlink():
+        raise ValueError(f"Unexpected symlink: {manifest}")
+    owned = {}
+    if manifest.exists():
+        data = json.loads(manifest.read_text())
+        if not isinstance(data, dict) or not isinstance(data.get("sha256"), dict):
+            raise ValueError(f"Unrecognized PDF manifest: {manifest}")
+        owned = data["sha256"]
+    previous = [entry for entry in dest.iterdir() if entry != manifest]
     for entry in previous:
-        if entry.is_symlink() or not entry.is_file() or entry.suffix != ".pdf":
-            raise ValueError(f"Expected only regular PDF files in destination, found {entry}")
-    for flat, source in targets.items():
-        shutil.copyfile(source, dest / flat)
-    # A note without a PDF any more, or one that is gone, would be served from the previous copy.
-    for stale in previous:
-        if stale.name not in targets:
-            stale.unlink()
+        if (
+            entry.is_symlink()
+            or not entry.is_file()
+            or entry.suffix != ".pdf"
+            or owned.get(entry.name) != _digest(entry)
+        ):
+            raise ValueError(f"Unmanaged file in destination: {entry}")
+    # Stage copies before replacing any entries, including files with other hard links.
+    with TemporaryDirectory(dir=dest) as directory:
+        stage = Path(directory)
+        for flat, source in targets.items():
+            shutil.copyfile(source, stage / flat)
+        hashes = {name: _digest(stage / name) for name in targets}
+        (stage / manifest.name).write_text(json.dumps({"sha256": hashes}))
+        for flat in targets:
+            (stage / flat).replace(dest / flat)
+        for stale in previous:
+            if stale.name not in targets:
+                stale.unlink()
+        (stage / manifest.name).replace(manifest)
 
 
 if __name__ == "__main__":

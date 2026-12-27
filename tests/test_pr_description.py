@@ -16,11 +16,11 @@ def test_replacing_sync_report_preserves_the_preview():
     assert "Intro" in updated and OLD in updated
 
 
-def test_a_sync_pr_older_than_the_markers_gets_its_report_replaced():
-    legacy = f"## Обновление документов ВШЭ\n\nOld report\n\n{OLD}"
+def test_a_sync_pr_older_than_the_markers_keeps_unmarked_prose():
+    legacy = f"## Обновление документов ВШЭ\n\nOld report\nManual intro\n\n{OLD}"
     legacy += "\nManual"
     updated = pr.with_report(legacy, "New report")
-    assert updated == f"{pr.REPORT_START}\nNew report\n{pr.REPORT_END}\n\n{OLD}\nManual"
+    assert updated == f"{legacy}\n\n{pr.REPORT_START}\nNew report\n{pr.REPORT_END}"
     unknown_end = "## Обновление документов ВШЭ\n\nOld report\nManual"
     assert pr.with_report(unknown_end, "New report\n") == (
         f"{unknown_end}\n\n{pr.REPORT_START}\nNew report\n{pr.REPORT_END}"
