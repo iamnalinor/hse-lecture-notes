@@ -1,6 +1,8 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { Link, MemoryRouter } from "react-router";
 import { expect, it, vi } from "vitest";
 
+import { SiteLayout } from "#web/app/app-shell.tsx";
 import { GreekHint } from "#web/app/greek-hint.tsx";
 import { TexMath } from "#web/shared/reader/tex-math.tsx";
 
@@ -35,4 +37,28 @@ it("leaves hover, references and selected formulas alone and handles newly rende
   expect(await screen.findByRole("tooltip")).toHaveTextContent("кси");
   fireEvent.scroll(document);
   expect(screen.queryByRole("tooltip")).toBeNull();
+  isReleaseAllowed(letter, "touch");
+  await screen.findByRole("tooltip");
+  view.rerender(<GreekHint />);
+  await waitFor(() => {
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+});
+
+it("clears a hint on navigation even when the letter stays mounted without scrolling", async () => {
+  render(
+    <MemoryRouter>
+      <SiteLayout />
+      <TexMath display={false} tex={String.raw`\xi`} />
+      <Link to="/other">Next</Link>
+    </MemoryRouter>,
+  );
+  const letter = screen.getByTitle("кси");
+  fireEvent.pointerUp(letter, { isPrimary: true, pointerType: "touch" });
+  await screen.findByRole("tooltip");
+  fireEvent.click(screen.getByText("Next"));
+  await waitFor(() => {
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+  expect(letter).toBeInTheDocument();
 });
