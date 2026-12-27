@@ -1,4 +1,4 @@
-import { type JSX, useState } from "react";
+import { type JSX, useLayoutEffect, useRef, useState } from "react";
 
 import type { ChatStep } from "#web/domain/chat/model.ts";
 
@@ -148,6 +148,23 @@ const StepsSummary = ({
   return <ChatResponseStatus />;
 };
 
+const useStepsFocus = (isOpen: boolean, hasSteps: boolean) => {
+  const toggle = useRef<HTMLButtonElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const results = body.current;
+    if (results !== null) {
+      // Move focus before inert can blur the active link, including on automatic collapse.
+      if (!isOpen && results.contains(document.activeElement)) {
+        toggle.current?.focus();
+      }
+      results.toggleAttribute("inert", !isOpen);
+    }
+  }, [isOpen, hasSteps]);
+
+  return { toggle, body };
+};
+
 /** Exact `.ai-steps` collapsible search/read timeline from prototype.html. */
 export const ChatStepsBlock = ({
   isBackgroundResponse,
@@ -164,11 +181,12 @@ export const ChatStepsBlock = ({
       isStopped && step.state === "running" ? { ...step, state: "error" as const } : step,
     );
 
+  const isOpen = isRunningSteps || (stepsOpen ?? isStopped);
+  const { toggle, body } = useStepsFocus(isOpen, steps.length > 0);
   if (!isRunningSteps && steps.length === 0) {
     return null;
   }
 
-  const isOpen = isRunningSteps || (stepsOpen ?? isStopped);
   const boxClass = `ai-steps ai-fade${isOpen ? " is-open" : ""}${isRunningSteps ? " is-run" : ""}`;
 
   return (
@@ -177,12 +195,10 @@ export const ChatStepsBlock = ({
         aria-expanded={isOpen}
         className="ai-steps-toggle"
         disabled={isRunningSteps}
-        onClick={(event) => {
-          if (isOpen) {
-            event.currentTarget.focus();
-          }
+        onClick={() => {
           setStepsOpen(!isOpen);
         }}
+        ref={toggle}
         type="button"
       >
         {isRunningSteps && <span aria-hidden="true" className="ai-status-icon" />}
@@ -198,7 +214,7 @@ export const ChatStepsBlock = ({
         <ChevronIcon />
       </button>
       {steps.length > 0 && (
-        <div className="ai-steps-body" inert={!isOpen}>
+        <div className="ai-steps-body" ref={body}>
           <div className="ai-steps-inner">
             <ol className="ai-steplist">
               {steps.map((step, idx) => (

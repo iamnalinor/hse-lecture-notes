@@ -1,6 +1,6 @@
 import { expect, mock, test } from "bun:test";
 
-import { stopStarted } from "../../../scripts/dev-contests.ts";
+import { requireProc, stopStarted } from "../../../scripts/dev-contests.ts";
 
 test("signals only a positive group with a verified start time", () => {
   const kill = mock<(pid: number, signal: string) => void>(() => undefined);
@@ -21,4 +21,26 @@ test("signals only a positive group with a verified start time", () => {
   expect(kill.mock.calls).toEqual([[-1238, "SIGTERM"]]);
   expect(warn).toHaveBeenCalledTimes(7);
   expect(warn).toHaveBeenCalledWith(expect.stringContaining("1234"));
+});
+
+test("keeps unverified and failed processes for a subsequent stop", () => {
+  const unverified = { pid: 1235 };
+  const failed = { pid: 1236, startTicks: "42" };
+  expect(
+    stopStarted([unverified, failed, { pid: 1237, startTicks: "42" }], {
+      current: () => "42",
+      kill: (pid) => {
+        if (pid === -1236) {
+          throw new Error("Permission denied");
+        }
+      },
+      warn: mock(() => undefined),
+    }),
+  ).toEqual([unverified, failed]);
+});
+
+test("refuses to start without readable process identities", () => {
+  expect(() => {
+    requireProc(() => undefined);
+  }).toThrow("/proc");
 });

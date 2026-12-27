@@ -160,11 +160,11 @@ def load(path: Path) -> Bank:
 def _read(path: Path) -> Bank:
     text = path.read_text(encoding="utf-8")
     try:
+        data = load_yaml(text)
         root = yaml.compose(text)
         bad = _double_quoted_backslashes(text, root)
         cut = _truncated_by_comment(text, root)
         folded = _folded_paragraphs(root)
-        data = load_yaml(text)
     except yaml.YAMLError as e:
         hint = (
             " (backslash in double quotes: write the string without quotes or in '…')"

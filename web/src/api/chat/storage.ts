@@ -197,12 +197,13 @@ export const replaceChatAuth = async (
 };
 
 /** An expired account does not invalidate this browser's admission to chat and the relay. */
-export const expireSession = async (expected: string): Promise<void> => {
+export const expireSession = async (expected: string, beforeExpiry?: () => void): Promise<void> => {
   await withChatLock("auth-update", () => {
     const current = readStoredAuth();
     if (current.sessionToken !== expected) {
       return;
     }
+    beforeExpiry?.();
     writeStoredAuth({
       ...current,
       sessionToken: null,

@@ -35,6 +35,8 @@ def test_dates_stay_strings():
 @pytest.mark.parametrize(
     "text",
     [
+        "x: {<<: {a: .nan}, a: 2}",
+        "x: {<<: {a: {z: 0, z: 1}}, a: 2}",
         "weight: .nan",
         "weight: .inf",
         "a: 1\nb: 2\na: 3",
@@ -53,6 +55,7 @@ def test_yaml_that_json_cannot_hold_is_rejected(text: str):
 def test_a_key_may_override_a_merged_one():
     assert check.load_yaml("a: &a {x: 1, y: 2}\nb: {<<: *a, x: 3}")["b"] == {"x": 3, "y": 2}
     assert check.load_yaml("a: &a {x: 1}\nb: &b {<<: *a, x: 2}\nc: {<<: *b}")["c"] == {"x": 2}
+    assert check.load_yaml("b: {<<: [{weight: 1}, {weight: 2}]}")["b"] == {"weight": 1}
     # The first source of a list wins where two sources share a key.
     assert check.load_yaml("b: {<<: [{x: 1, y: 1}, {x: 2}]}")["b"] == {"x": 1, "y": 1}
 

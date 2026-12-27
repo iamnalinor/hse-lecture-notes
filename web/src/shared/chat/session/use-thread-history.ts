@@ -54,12 +54,32 @@ const listOf = ({ thread, threads }: ThreadResponse): readonly ChatThreadSummary
     : [...threads, summary];
 };
 
+type HistoryList = {
+  readonly threads: readonly ChatThreadSummary[];
+  readonly firstPage: readonly ChatThreadSummary[];
+  readonly before: ChatThreadSummary | null;
+};
+
+const refreshedList = (
+  previous: HistoryList,
+  page: ThreadResponse,
+  listOnly: boolean,
+): HistoryList => {
+  // Only a stable server position connects the new first page to the older pages.
+  // Local updates and a separately selected thread can appear on either side of a gap.
+  const positions = new Map(previous.firstPage.map(({ id, updatedAt }) => [id, updatedAt]));
+  const overlaps = page.threads.some(({ id, updatedAt }) => positions.get(id) === updatedAt);
+  return {
+    threads: listOnly
+      ? mergeThreads(previous.threads, page.threads)
+      : appendThreads(listOf(page), previous.threads).toSorted(byRecency),
+    firstPage: page.threads,
+    before: overlaps ? previous.before : pageCursor(page),
+  };
+};
+
 export const useThreadHistory = () => {
-  const [list, setList] = useState<{
-    threads: readonly ChatThreadSummary[];
-    // undefined until the first server list, null once pagination is exhausted.
-    before: ChatThreadSummary | null | undefined;
-  }>({ threads: [], before: undefined });
+  const [list, setList] = useState<HistoryList>({ threads: [], firstPage: [], before: null });
   const { threads, before } = list;
   const setThreads = useCallback((update: SetStateAction<readonly ChatThreadSummary[]>) => {
     setList((current) => ({
@@ -74,27 +94,15 @@ export const useThreadHistory = () => {
     generationRef.current += 1;
     setIsLoadingMore(false);
     setMoreError(null);
-    setList({ threads: listOf(page), before: pageCursor(page) });
+    setList({ threads: listOf(page), firstPage: page.threads, before: pageCursor(page) });
   }, []);
-  /** The first page read again in the background: the pages the reader opened below it stay. */
   const refreshPage = useCallback((page: ThreadResponse) => {
-    setList((previous) => {
-      const ids = new Set(previous.threads.map((thread) => thread.id));
-      // The selected thread may be returned separately, outside the actual page.
-      const hasOverlap = page.threads.some((thread) => ids.has(thread.id));
-      return {
-        threads: appendThreads(listOf(page), previous.threads).toSorted(byRecency),
-        before: hasOverlap && previous.before !== undefined ? previous.before : pageCursor(page),
-      };
-    });
+    setList((previous) => refreshedList(previous, page, false));
   }, []);
   const mergeList = useCallback((page: ThreadResponse) => {
-    setList((previous) => ({
-      threads: mergeThreads(previous.threads, page.threads),
-      before: previous.before === undefined ? pageCursor(page) : previous.before,
-    }));
+    setList((previous) => refreshedList(previous, page, true));
   }, []);
-  const hasMore = before !== undefined && before !== null;
+  const hasMore = before !== null;
   const loadMore = async (): Promise<void> => {
     if (isLoadingMore || !hasMore) {
       return;
@@ -110,6 +118,7 @@ export const useThreadHistory = () => {
       setList((prev) =>
         prev.before === before
           ? {
+              firstPage: prev.firstPage,
               threads: appendThreads(prev.threads, page.threads).toSorted(byRecency),
               before: pageCursor(page),
             }

@@ -122,3 +122,24 @@ it("fills the gap between a refreshed list and an exhausted page even with the o
   expect(result.current.threads).toEqual([latest, middle, first]);
   expect(result.current.hasMore).toBe(false);
 });
+
+it.each(["refreshPage", "mergeList"] as const)(
+  "fills a gap when a known thread moves to the top via %s",
+  async (refresh) => {
+    const first = summary("A", 1);
+    const latest = summary("A", 3);
+    const middle = summary("B", 2);
+    const { result } = renderHook(useThreadHistory);
+    act(() => {
+      result.current.replacePage(page([first], false));
+      result.current.setThreads([latest]);
+      result.current[refresh](page([latest], true));
+    });
+    expect(result.current.hasMore).toBe(true);
+    vi.mocked(fetchChatThread).mockResolvedValueOnce(page([middle], false));
+    await act(() => result.current.loadMore());
+    expect(fetchChatThread).toHaveBeenLastCalledWith(null, latest);
+    expect(result.current.threads).toEqual([latest, middle]);
+    expect(result.current.hasMore).toBe(false);
+  },
+);

@@ -15,6 +15,8 @@ def status(body: str, title: str = "Положение") -> str | None:
 @pytest.mark.parametrize(
     "line",
     [
+        'Утратило силу <a href="/abc">приказом №1</a>',
+        'Документ не действует<a href="/abc"><img src="a"/></a>',
         "Утратил силу",
         "Утратило силу",
         "Правила утратили силу с 01.09.2026",
