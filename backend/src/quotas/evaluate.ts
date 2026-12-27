@@ -217,8 +217,9 @@ function assessBudgets(
 ): BudgetAssessment {
   const globalProjected = budget.globalActual7d + budget.globalReserved + reserveMicros;
   const isWeeklyWarnTriggered =
+    policy.budgets.weeklyGlobalUsdMicros > 0 &&
     globalProjected >=
-    Math.floor(policy.budgets.weeklyGlobalUsdMicros * policy.budgets.weeklyWarnRatio);
+      Math.floor(policy.budgets.weeklyGlobalUsdMicros * policy.budgets.weeklyWarnRatio);
 
   const guestProjected = budget.guestActual24h + budget.guestReserved + reserveMicros;
   const isGlobalBlocked = globalProjected > policy.budgets.weeklyGlobalUsdMicros;

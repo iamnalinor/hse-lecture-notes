@@ -82,6 +82,16 @@ function fixture(globalLimit = 20_000, guestLimit = 20_000) {
   return { shim, db, admit, finish: didFinish, checkpoint, policy, checkQuota };
 }
 
+test("a zero weekly budget blocks without a percentage warning", async () => {
+  const { checkQuota } = fixture(0);
+  const result = await checkQuota(
+    { tier: "guest", telegramId: null, browserId: "b", ipAddress: "i", fingerprint: "" },
+    now,
+  );
+  expect(result.block?.code).toBe("global_budget_exceeded");
+  expect(result.weeklyWarnTriggered).toBe(false);
+});
+
 for (const limit of ["global", "guest"] as const) {
   test(`concurrent admissions reserve only the remaining ${limit} budget`, async () => {
     const { shim, db, admit } = limit === "global" ? fixture(5000) : fixture(20_000, 5000);
