@@ -50,10 +50,14 @@ export const useEarlierMessages = ({ cursor, setPage }: PageState) => {
       if (pendingRef.current !== request) {
         return;
       }
-      setPage(({ messages }) => ({
-        messages: mergeEarlier(thread.messages, messages),
-        cursor: thread.beforeSeq ?? null,
-      }));
+      setPage((page) =>
+        page.cursor === cursor
+          ? {
+              messages: mergeEarlier(thread.messages, page.messages),
+              cursor: thread.beforeSeq ?? null,
+            }
+          : page,
+      );
       cancelEarlier();
     } catch (error) {
       if (pendingRef.current === request) {
