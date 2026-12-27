@@ -19,8 +19,15 @@ Tells the owner about homework pages that have not been read for hours: students
 nothing else shows that they are old. An unchanged page (HTTP 304) counts as read.
 */
 export async function alertFailingGroups(
-  env: Pick<Env, "OWNER_TELEGRAM_ID" | "TELEGRAM_BOT_TOKEN">,
-  { db, storage }: { readonly db: TrackedD1; readonly storage: Storage },
+  {
+    db,
+    env,
+    storage,
+  }: {
+    readonly db: TrackedD1;
+    readonly env: Pick<Env, "OWNER_TELEGRAM_ID" | "TELEGRAM_BOT_TOKEN">;
+    readonly storage: Storage;
+  },
   failed: readonly FailedGroup[],
   { fetcher, now }: { readonly fetcher: FetchLike; readonly now: number },
 ): Promise<void> {

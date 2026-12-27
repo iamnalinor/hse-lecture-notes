@@ -197,7 +197,7 @@ export async function verifyTelegramIdToken(
   // Reject malformed claims locally. Only a verified signature can authorize login.
   const jwks =
     jwksOverride ??
-    (await telegramKeysFor(parsed.header.kid, env.TELEGRAM_JWKS_URL, fetchImpl, nowMs));
+    (await telegramKeysFor(parsed.header.kid, env.TELEGRAM_JWKS_URL, { fetchImpl, nowMs }));
   if ((await verifyRs256JwtWithJwks<TelegramIdClaims>(idToken, jwks)) === null) {
     return null;
   }

@@ -43,8 +43,7 @@ async function loadKeys(
 export async function telegramKeysFor(
   kid: string | undefined,
   url: string,
-  fetchImpl: typeof fetch,
-  nowMs: number,
+  { fetchImpl, nowMs }: { fetchImpl: typeof fetch; nowMs: number },
 ): Promise<JwksDocument> {
   const keys = await loadKeys(url, fetchImpl, { maxAgeMs: CACHE_TTL_MS, nowMs });
   return kid === undefined || keys.keys.some((key) => key.kid === kid)

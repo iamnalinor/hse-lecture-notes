@@ -112,7 +112,7 @@ type Points = {
 
 const addUp = (all: readonly Points[]): Points => ({
   byDelay: DELAYS.map((_, at) => all.reduce((sum, { byDelay }) => sum + (byDelay[at] ?? 0), 0)),
-  isPossible: DELAYS.map((_, at) => all.some(({ isPossible }) => isPossible[at])),
+  isPossible: DELAYS.map((_, at) => all.some(({ isPossible }) => isPossible[at] === true)),
 });
 
 type MarkRange = {

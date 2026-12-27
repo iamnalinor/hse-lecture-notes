@@ -14,11 +14,10 @@ function fixture() {
   const db = new TrackedD1(new SqliteD1Shim().asD1());
   const stored = new Map<string, unknown>();
   const storage = {
-    get: async (key: string) => await Promise.resolve(stored.get(key)),
-    put: async (key: string, value: unknown) => {
+    get: answering((key: string) => stored.get(key)),
+    put: answering((key: string, value: unknown) => {
       stored.set(key, value);
-      await Promise.resolve();
-    },
+    }),
   };
   const sent: string[] = [];
   const env = { OWNER_TELEGRAM_ID: "42", TELEGRAM_BOT_TOKEN: "test" };
@@ -28,7 +27,7 @@ function fixture() {
       return Response.json({ ok: true });
     });
     const failed = groups.map((group) => ({ group, reason: "http_503" }));
-    await alertFailingGroups(env, { db, storage }, failed, { fetcher, now: start + hour * HOUR });
+    await alertFailingGroups({ db, env, storage }, failed, { fetcher, now: start + hour * HOUR });
   };
   return { poll, sent };
 }
