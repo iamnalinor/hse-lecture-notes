@@ -528,16 +528,29 @@ describe("grades page", () => {
     expect(groupField()).toHaveTextContent("БПИ262");
   });
 
-  it("picks the group with the keyboard, by the arrows and by the last digits", () => {
+  it("picks the group with the keyboard, both closed and open, by arrows and last digits", () => {
     renderGrades();
     groupField().focus();
+    press("End");
+    expect(groupField()).toHaveTextContent("БПИ2610");
+    press("Home");
+    expect(groupField()).toHaveTextContent("БПИ261");
+    press("3");
+    expect(groupField()).toHaveTextContent("БПИ263");
+    press("Home");
+    press("1");
+    expect(groupField()).toHaveTextContent("БПИ261");
+    press("0");
+    expect(groupField()).toHaveTextContent("БПИ2610");
+
+    press("Home");
     press("ArrowDown");
     expect(screen.getByRole("option", { name: "БПИ261" })).toHaveFocus();
     press("ArrowDown");
     expect(screen.getByRole("option", { name: "БПИ262" })).toHaveFocus();
-    press("End");
-    expect(screen.getByRole("option", { name: "БПИ2610" })).toHaveFocus();
+    // Typing «10» moves off БПИ262 to БПИ261 and then to БПИ2610.
     press("1");
+    expect(screen.getByRole("option", { name: "БПИ261" })).toHaveFocus();
     press("0");
     expect(screen.getByRole("option", { name: "БПИ2610" })).toHaveFocus();
     // Another key starts the search anew: «107» would find nothing.
@@ -553,6 +566,22 @@ describe("grades page", () => {
     fireEvent.click(groupField());
     press("5");
     expect(screen.getByRole("option", { name: "БПИ265" })).toHaveFocus();
+  });
+
+  it("keeps a remembered group off the list selectable and submittable", async () => {
+    saveStudent({ group: "БПИ259", name: "Примеров Афанасий" });
+    respond(200, ANSWER);
+    renderGrades();
+    expect(await screen.findByText("Афанасий Примеров, БПИ259")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Изменить" }));
+    expect(groupField()).toHaveTextContent("БПИ259");
+    fireEvent.click(groupField());
+    expect(screen.getByRole("option", { name: "БПИ259" })).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(screen.getByRole("option", { name: "БПИ259" }));
+    fireEvent.click(screen.getByRole("button", { name: "Показать оценки" }));
+    await waitFor(() => {
+      expect(answers).toHaveBeenCalledTimes(2);
+    });
   });
 
   it("keeps an unknown student in the form, unremembered, with the reason beside it", async () => {

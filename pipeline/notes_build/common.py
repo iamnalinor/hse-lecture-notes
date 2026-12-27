@@ -281,8 +281,19 @@ def updated_date(path: Path) -> str | None:
     return _last_edit(path, "%cs")
 
 
+def catalog_name(course: str) -> str:
+    """Official name of a catalog course from `course-names.json`; fail loudly if absent."""
+    entry = NAMES.get(course)
+    if entry is None:
+        raise BuildError(f"course {course!r} has no name in course-names.json")
+    return entry["name"]
+
+
 def run_pandoc(doc: Doc, to: str, out: Path, extra: list[str]) -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
+    course_meta = (
+        ["-M", f"course_name={catalog_name(doc.course)}"] if doc.kind not in (EXTRA_SCOPE, "legal") else []
+    )
     cmd = [
         PANDOC,
         "-f",
@@ -304,11 +315,7 @@ def run_pandoc(doc: Doc, to: str, out: Path, extra: list[str]) -> None:
         f"notes_config={CONFIG}",
         "-M",
         f"site_url={SITE_URL}",
-        *(
-            ["-M", f"course_name={NAMES[doc.course]['name']}"]
-            if doc.kind != EXTRA_SCOPE and doc.course in NAMES
-            else []
-        ),
+        *course_meta,
         *(["-M", f"updated={d}"] if doc.kind == "notes" and (d := updated_date(doc.path)) else []),
         *extra,
         "--",  # Keep the input path out of Pandoc's option parsing.

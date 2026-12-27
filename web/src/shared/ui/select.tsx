@@ -43,39 +43,55 @@ const moved = (key: string, at: number, count: number): number | undefined => {
   }
 };
 
-type Choice = {
-  readonly isOpen: boolean;
-  readonly onChoose: (option: string) => void;
-  readonly onLeave: () => void;
-  readonly options: readonly string[];
+type TypeAhead = {
+  readonly find: (key: string, now: number) => number;
+  readonly reset: () => void;
 };
 
-/** The keys of a native list: the arrows, Home and End, the typed text, Enter and the space bar. */
-const useListKeys = ({
-  isOpen,
-  onLeave,
-  options,
-}: Pick<Choice, "isOpen" | "onLeave" | "options">) => {
+/** Shared typed-prefix search for both the closed field and the open menu; resets on open and close. */
+const useTypeAhead = (options: readonly string[], isOpen: boolean): TypeAhead => {
   const typedRef = useRef(NOTHING_TYPED);
 
   useEffect(() => {
-    if (!isOpen) {
-      typedRef.current = NOTHING_TYPED;
-    }
+    typedRef.current = NOTHING_TYPED;
   }, [isOpen]);
 
-  const target = (event: KeyboardEvent, at: number): number | undefined => {
-    if (event.key.length !== 1) {
-      return moved(event.key, at, options.length);
-    }
-    typedRef.current = typeOn(typedRef.current, event.key, event.timeStamp);
-    return findTyped(options, typedRef.current.text);
+  return {
+    find: (key: string, now: number): number => {
+      typedRef.current = typeOn(typedRef.current, key, now);
+      return findTyped(options, typedRef.current.text);
+    },
+    reset: () => {
+      typedRef.current = NOTHING_TYPED;
+    },
   };
+};
+
+const isModified = (event: KeyboardEvent): boolean =>
+  event.ctrlKey || event.metaKey || event.altKey;
+
+type Choice = {
+  readonly onChoose: (option: string) => void;
+  readonly onLeave: () => void;
+  readonly options: readonly string[];
+  readonly typeAhead: TypeAhead;
+};
+
+/** The keys of an open list: the arrows, Home and End, the typed text, Enter and the space bar. */
+const listKeyHandler = ({
+  onLeave,
+  options,
+  typeAhead,
+}: Pick<Choice, "onLeave" | "options" | "typeAhead">) => {
+  const target = (event: KeyboardEvent, at: number): number | undefined =>
+    event.key.length === 1
+      ? typeAhead.find(event.key, event.timeStamp)
+      : moved(event.key, at, options.length);
 
   const onRowKey = (event: KeyboardEvent<HTMLElement>) => {
     // Any other key ends the search: the menu opened again starts a new one.
     if (event.key.length !== 1 || event.key === " ") {
-      typedRef.current = NOTHING_TYPED;
+      typeAhead.reset();
     }
     const rows = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="option"]')];
     const at = rows.findIndex((row) => row === document.activeElement);
@@ -96,21 +112,67 @@ const useListKeys = ({
   return (event: KeyboardEvent<HTMLElement>) => {
     if (event.key === "Tab") {
       onLeave();
-    } else if (!event.ctrlKey && !event.metaKey && !event.altKey) {
+    } else if (!isModified(event)) {
       onRowKey(event);
     }
   };
 };
 
+type FieldKeyArgs = {
+  readonly onPick: (option: string) => void;
+  readonly open: () => void;
+  readonly options: readonly string[];
+  readonly typeAhead: TypeAhead;
+};
+
+/** Option matched by Home, End, or a typed letter on a closed select; undefined for other keys. */
+const closedMatch = (
+  event: KeyboardEvent,
+  options: readonly string[],
+  typeAhead: TypeAhead,
+): string | undefined => {
+  if (event.key === "Home" || event.key === "End") {
+    typeAhead.reset();
+    return event.key === "Home" ? options[0] : options.at(-1);
+  }
+  return event.key.length === 1 && event.key !== " "
+    ? options[typeAhead.find(event.key, event.timeStamp)]
+    : undefined;
+};
+
+/** The keys of a closed native select: arrows open the menu; Home, End and typed text pick directly. */
+const onFieldKey =
+  ({ onPick, open, options, typeAhead }: FieldKeyArgs) =>
+  (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (isModified(event)) {
+      return;
+    }
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      open();
+      return;
+    }
+    const isDirectKey =
+      event.key === "Home" || event.key === "End" || (event.key.length === 1 && event.key !== " ");
+    if (!isDirectKey) {
+      return;
+    }
+    event.preventDefault();
+    const hit = closedMatch(event, options, typeAhead);
+    if (hit !== undefined) {
+      onPick(hit);
+    }
+  };
+
 const Options = ({
-  isOpen,
   label,
   onChoose,
   onLeave,
   options,
+  typeAhead,
   value,
 }: Choice & Pick<Props, "label" | "value">) => {
-  const onKeyDown = useListKeys({ isOpen, onLeave, options });
+  const onKeyDown = listKeyHandler({ onLeave, options, typeAhead });
   const current = Math.max(options.indexOf(value), 0);
   return (
     <ul aria-label={label} className="py-1.5" onKeyDown={onKeyDown} role="listbox" tabIndex={-1}>
@@ -141,6 +203,7 @@ export const Select = (props: Props) => {
     "field",
     '[role="option"][tabindex="0"]',
   );
+  const typeAhead = useTypeAhead(options, isOpen);
   const menuId = useId();
   useImperativeHandle(ref, () => ({
     focus: () => buttonRef.current?.focus(),
@@ -151,7 +214,7 @@ export const Select = (props: Props) => {
         aria-controls={menuId}
         aria-describedby={describedBy}
         aria-expanded={isOpen}
-        aria-haspopup="listbox"
+        aria-haspopup="dialog"
         aria-invalid={isInvalid}
         aria-labelledby={labelId}
         aria-required="true"
@@ -159,13 +222,7 @@ export const Select = (props: Props) => {
         disabled={isDisabled}
         id={id}
         onClick={open}
-        onKeyDown={(event) => {
-          if (event.key !== "ArrowDown" && event.key !== "ArrowUp") {
-            return;
-          }
-          event.preventDefault();
-          open();
-        }}
+        onKeyDown={onFieldKey({ onPick, open, options, typeAhead })}
         ref={buttonRef}
         role="combobox"
         type="button"
@@ -177,7 +234,6 @@ export const Select = (props: Props) => {
       </button>
       <MenuDialog dialogRef={dialogRef} id={menuId} label={label} onClosed={onClosed} place={place}>
         <Options
-          isOpen={isOpen}
           label={label}
           onChoose={(option) => {
             onPick(option);
@@ -185,6 +241,7 @@ export const Select = (props: Props) => {
           }}
           onLeave={close}
           options={options}
+          typeAhead={typeAhead}
           value={value}
         />
       </MenuDialog>

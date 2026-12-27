@@ -35,8 +35,8 @@ const cut = (space: number, row: number): number =>
 
 /** At a field: as wide as the field, above it only when there is too little room below. */
 const atField = (box: DOMRect, height: number, row: number): Place => {
-  const below = innerHeight - box.bottom - GAP - EDGE;
-  const above = box.top - GAP - EDGE;
+  const below = Math.max(0, innerHeight - box.bottom - GAP - EDGE);
+  const above = Math.max(0, box.top - GAP - EDGE);
   const isAbove = below < Math.min(height, ENOUGH) && above > below;
   const space = isAbove ? above : below;
   const room = height <= space ? height : cut(space, row);
@@ -51,36 +51,70 @@ const atField = (box: DOMRect, height: number, row: number): Place => {
 
 type Anchor = "field" | "title";
 
+type MeasureArgs = {
+  readonly anchor: Anchor;
+  readonly button: HTMLButtonElement;
+  readonly current: string;
+  readonly dialog: HTMLDialogElement;
+};
+
+const measureMenu = ({ anchor, button, current, dialog }: MeasureArgs): Place => {
+  const box = button.getBoundingClientRect();
+  if (anchor === "title") {
+    return underTitle(box);
+  }
+  // The list has a height only once it is shown; the borders are outside of `scrollHeight`.
+  const height = dialog.scrollHeight + dialog.offsetHeight - dialog.clientHeight;
+  const row = dialog.querySelector<HTMLElement>(current)?.offsetHeight ?? 0;
+  return atField(box, height, row);
+};
+
 /** Where the menu opens, whether it is open, and how it closes. The focus goes to `current`, as in a native list. */
 export const useMenuDialog = (anchor: Anchor, current: string) => {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
-  // Read only by the menu of a wide screen: a phone turned while the list is open keeps its sheet in place.
   const [place, setPlace] = useState<Place>({});
   const [isOpen, setIsOpen] = useState(false);
 
   useEffect(() => {
     const dialog = dialogRef.current;
-    if (!isOpen || dialog === null) {
+    const button = buttonRef.current;
+    if (!isOpen || dialog === null || button === null) {
       return;
     }
-    // The browser keeps the scroll of the last time, so a list that fits only in part would open in the middle.
+    // The browser keeps the scroll of the last time, so a list that fits only in part would open in the middle;
+    // Firefox does not always scroll a focused row into view on its own after `scrollTop` is reset.
     dialog.scrollTop = 0;
-    dialog.querySelector<HTMLElement>(current)?.focus();
-  }, [current, isOpen]);
+    const item = dialog.querySelector<HTMLElement>(current);
+    item?.focus();
+    item?.scrollIntoView({ block: "nearest" });
+
+    const reposition = () => {
+      setPlace(measureMenu({ anchor, button, current, dialog }));
+    };
+    const onScroll = (event: Event) => {
+      if (event.target instanceof Node && dialog.contains(event.target)) {
+        return;
+      }
+      reposition();
+    };
+    window.addEventListener("resize", reposition);
+    window.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener("resize", reposition);
+      window.removeEventListener("scroll", onScroll, { capture: true });
+    };
+  }, [anchor, current, isOpen]);
 
   const open = () => {
-    const box = buttonRef.current?.getBoundingClientRect();
+    const button = buttonRef.current;
     const dialog = dialogRef.current;
-    if (box === undefined || dialog === null) {
+    if (button === null || dialog === null) {
       return;
     }
     delete dialog.dataset["picked"];
     dialog.showModal();
-    // The list has a height only once it is shown; the borders are outside of `scrollHeight`.
-    const height = dialog.scrollHeight + dialog.offsetHeight - dialog.clientHeight;
-    const row = dialog.querySelector<HTMLElement>(current)?.offsetHeight ?? 0;
-    setPlace(anchor === "title" ? underTitle(box) : atField(box, height, row));
+    setPlace(measureMenu({ anchor, button, current, dialog }));
     setIsOpen(true);
   };
   const close = () => {

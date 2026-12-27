@@ -16,11 +16,11 @@ from .common import (
     EXTRA_SCOPE,
     BuildError,
     BuildPaths,
+    catalog_name,
     find_cheatsheets,
     katex_macros,
     write_json,
 )
-from .course_names import NAMES
 from .legal import LEGAL_SCOPE, legal_catalog_data
 
 HIGHLIGHT_DAYS = 14
@@ -144,7 +144,7 @@ def review_links(site: Path, index: dict, preps: dict[str, list[dict]]) -> list[
 def course_config() -> dict:
     """`courses.json` of the templates with the official names of the courses."""
     config = json.loads(CONFIG.read_text(encoding="utf-8"))
-    courses = {key: {"name": NAMES[key]["name"], **course} for key, course in config["courses"].items()}
+    courses = {key: {"name": catalog_name(key), **course} for key, course in config["courses"].items()}
     return {**config, "courses": courses}
 
 

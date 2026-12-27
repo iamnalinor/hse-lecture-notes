@@ -176,7 +176,7 @@ export const StudentForm = ({ error, isFocused, onSubmit, student }: Props) => {
     <form
       aria-busy={isPending}
       aria-describedby={message === undefined ? undefined : errorId}
-      className="relative space-y-5"
+      className="relative grid gap-5"
       onSubmit={(event) => {
         event.preventDefault();
         if (hasGroup()) {
