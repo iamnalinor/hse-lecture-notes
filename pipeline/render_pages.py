@@ -4,6 +4,7 @@ uv run pipeline/render_pages.py <pdf> --pages 1-3 --dpi 110 --out /tmp/pages
 """
 
 import argparse
+import re
 from pathlib import Path
 
 import pymupdf
@@ -17,16 +18,20 @@ class _Arguments(argparse.Namespace):
 
 
 def parse_pages(spec: str | None, n: int) -> list[int]:
+    """Return zero-based page numbers. The end of a range may be past the last page, its start may not."""
     if not spec:
         return list(range(n))
     pages: list[int] = []
     for part in spec.split(","):
-        if "-" in part:
-            a, b = part.split("-")
-            pages += list(range(int(a) - 1, min(int(b), n)))
-        else:
-            pages.append(int(part) - 1)
-    return [p for p in pages if 0 <= p < n]
+        match = re.fullmatch(r"\s*(\d+)(?:-(\d+))?\s*", part)
+        if match is None:
+            raise ValueError(f"not a page or a range: {part!r}")
+        first = int(match[1])
+        last = int(match[2] or first)
+        if not 1 <= first <= min(last, n):
+            raise ValueError(f"no such pages: {part.strip()} (the document has {n})")
+        pages += range(first - 1, min(last, n))
+    return pages
 
 
 def main() -> None:
@@ -38,10 +43,14 @@ def main() -> None:
     args = ap.parse_args(namespace=_Arguments())
 
     doc = pymupdf.open(args.pdf)
+    try:
+        pages = parse_pages(args.pages, doc.page_count)
+    except ValueError as e:
+        ap.error(str(e))
     out = args.out or args.pdf.parent / f"{args.pdf.stem}-pages"
     out.mkdir(parents=True, exist_ok=True)
     print(f"{args.pdf}: {doc.page_count} pages")
-    for i in parse_pages(args.pages, doc.page_count):
+    for i in pages:
         png = out / f"page-{i + 1:02d}.png"
         doc[i].get_pixmap(dpi=args.dpi).save(png)
         print(png)

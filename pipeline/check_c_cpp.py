@@ -12,6 +12,8 @@ A ```c or ```cpp block must be a complete translation unit. Fence attributes (co
 """
 
 import argparse
+import json
+import os
 import re
 import shutil
 import subprocess
@@ -19,6 +21,10 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
+
+import pypandoc
+
+from notes_build.common import MARKDOWN
 
 ROOT = Path(__file__).resolve().parent.parent
 CONTENT = ROOT / "content"
@@ -104,9 +110,11 @@ FLAGS = ["-fsyntax-only", "-Wall", "-Wextra", "-pedantic", "-fdiagnostics-color=
 MAIN_FLAGS = ["-Wno-unused-variable", "-Wno-unused-but-set-variable"]
 FRAGMENTS = ("headers", "main")
 MAX_DIAGNOSTICS = 6
+COMPILE_TIMEOUT_SECONDS = 60
+MAX_WORKERS = min(4, os.cpu_count() or 1)
 
-FENCE_RE = re.compile(r"^(?P<indent> {0,3})(?P<fence>`{3,}|~{3,})\s*(?P<info>[^`]*?)\s*$")
-ATTR_RE = re.compile(r'\.(?P<cls>[\w-]+)|#[\w:.-]+|(?P<key>[\w-]+)=(?:"(?P<quoted>[^"]*)"|(?P<bare>\S+))')
+# An opening fence of a C or C++ block, possibly inside a quote or a list item.
+FENCE_RE = re.compile(r"(?:`{3,}|~{3,})\s*(?:\{[^}]*\.)?(?P<cls>c|cpp)\b")
 STDIN_RE = re.compile(r"^<stdin>:(\d+):")
 
 
@@ -131,40 +139,51 @@ class Result:
     errors: list[str] = field(default_factory=list)
 
 
-def parse_info(info: str) -> tuple[list[str], dict[str, str]]:
-    """Return the classes and key-value attributes of a fence info string."""
-    if not info.startswith("{"):
-        return info.split()[:1], {}
-    classes: list[str] = []
-    attrs: dict[str, str] = {}
-    for m in ATTR_RE.finditer(info.strip("{}")):
-        if m["cls"]:
-            classes.append(m["cls"])
-        elif m["key"]:
-            attrs[m["key"]] = m["quoted"] if m["quoted"] is not None else m["bare"]
-    return classes, attrs
+def _pandoc_code_blocks(text: str) -> list[tuple[list[str], dict[str, str], str]]:
+    """Classes, attributes and code of every code block, however deep it is nested."""
+    ast = json.loads(
+        subprocess.check_output(
+            [pypandoc.get_pandoc_path(), "-f", MARKDOWN, "-t", "json"],
+            input=text,
+            text=True,
+            encoding="utf-8",
+        )
+    )
+    found: list[tuple[list[str], dict[str, str], str]] = []
+
+    def walk(node: object) -> None:
+        if isinstance(node, list):
+            for item in node:
+                walk(item)
+        elif isinstance(node, dict):
+            if node.get("t") == "CodeBlock":
+                (_, classes, attrs), code = node["c"]
+                found.append((classes, dict(attrs), code))
+            else:
+                walk(list(node.values()))
+
+    walk(ast["blocks"])
+    return found
 
 
 def code_blocks(path: Path) -> list[Block]:
-    lines = path.read_text(encoding="utf-8").splitlines()
+    text = path.read_text(encoding="utf-8")
+    lines = text.splitlines()
+    fences = [(i, m["cls"]) for i, ln in enumerate(lines, 1) if (m := FENCE_RE.search(ln))]
+    if not fences:
+        return []
     blocks: list[Block] = []
-    i = 0
-    while i < len(lines):
-        m = FENCE_RE.match(lines[i])
-        if not m:
-            i += 1
+    for classes, attrs, code in _pandoc_code_blocks(text):
+        name = next((c for c in classes if c in LANGUAGES), None)
+        if name is None:
             continue
-        fence, indent = m["fence"], len(m["indent"])
-        close = re.compile(rf"^ {{0,3}}{re.escape(fence[0])}{{{len(fence)},}}\s*$")
-        end = i + 1
-        while end < len(lines) and not close.match(lines[end]):
-            end += 1
-        classes, attrs = parse_info(m["info"])
-        language = next((LANGUAGES[c] for c in classes if c in LANGUAGES), None)
-        if language is not None:
-            body = [ln[indent:] if not ln[:indent].strip() else ln for ln in lines[i + 1 : end]]
-            blocks.append(Block(path, language, i + 1, attrs, "\n".join(body) + "\n"))
-        i = end + 1
+        # Pandoc gives no positions: take the next fence of the language followed by the first line of the code.
+        first = code.partition("\n")[0].strip()
+        while fences and not (fences[0][1] == name and lines[fences[0][0]].endswith(first)):
+            fences.pop(0)
+        if not fences:
+            raise CheckError(f"{path}: cannot find the fence of a {LANGUAGES[name].title} block: {first}")
+        blocks.append(Block(path, LANGUAGES[name], fences.pop(0)[0], attrs, code + "\n"))
     return blocks
 
 
@@ -197,6 +216,13 @@ def translation_unit(block: Block) -> tuple[str, int, list[str]]:
 
 def compile_block(block: Block, compiler: str) -> str | None:
     """Return the error report for a block that does not compile, None if it does."""
+    try:
+        return _compile_block(block, compiler)
+    except subprocess.TimeoutExpired:
+        return f"{block.path}:{block.line}: ERROR: {Path(compiler).name} did not finish in {COMPILE_TIMEOUT_SECONDS} s"
+
+
+def _compile_block(block: Block, compiler: str) -> str | None:
     source, offset, extra = translation_unit(block)
     language = block.language
     std = language.std[block.attrs.get("std", next(iter(language.std)))]
@@ -209,6 +235,9 @@ def compile_block(block: Block, compiler: str) -> str | None:
         capture_output=True,
         text=True,
         check=False,
+        timeout=COMPILE_TIMEOUT_SECONDS,
+        # Diagnostics are recognised by their English words.
+        env={**os.environ, "LC_ALL": "C"},
     )
     if proc.returncode == 0:
         if "warns" in block.attrs and "warning:" not in proc.stderr:
@@ -231,8 +260,10 @@ def check(paths: list[Path], gcc: str = "gcc", gxx: str = "g++") -> Result:
     compilers = {"c": gcc, "c++": gxx}
     res = Result()
     todo: list[Block] = []
-    for path in paths:
-        for block in code_blocks(path):
+    with ThreadPoolExecutor(MAX_WORKERS) as pool:
+        blocks_by_path = list(pool.map(code_blocks, paths))
+    for blocks in blocks_by_path:
+        for block in blocks:
             problem = marker_error(block.language, block.attrs)
             if problem:
                 res.errors.append(f"{block.path}:{block.line}: ERROR: {problem}")
@@ -247,7 +278,7 @@ def check(paths: list[Path], gcc: str = "gcc", gxx: str = "g++") -> Result:
         require_compiler(gxx, "g++", "--gxx")
     res.checked = len(todo)
     res.wrapped = sum("fragment" in b.attrs for b in todo)
-    with ThreadPoolExecutor() as pool:
+    with ThreadPoolExecutor(MAX_WORKERS) as pool:
         res.errors += [
             e for e in pool.map(lambda b: compile_block(b, compilers[b.language.gcc_name]), todo) if e
         ]

@@ -6,6 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 dest=.cache/skills
 mkdir -p "$dest"
+failed=0
 
 # owner/repo  commit
 while read -r repo sha; do
@@ -17,7 +18,10 @@ while read -r repo sha; do
   if git -C "$dir" fetch -q --depth 1 origin "$sha" && git -C "$dir" checkout -q FETCH_HEAD; then
     echo "$repo @ ${sha:0:7} → $dir"
   else
-    echo "WARN: $repo @ ${sha:0:7} failed to download, skipping" >&2
+    # An earlier revision may still be there: name it so that nobody reads it as the pinned one.
+    have=$(git -C "$dir" rev-parse -q --verify --short=7 HEAD || echo nothing)
+    echo "ERROR: $repo @ ${sha:0:7} failed to download; $dir holds $have" >&2
+    failed=1
   fi
 done <<'EOF'
 obra/superpowers            22f0b463e7a5e579904dd6211a520321035526f7
@@ -31,3 +35,4 @@ codemistake/human-writing   3d06941d99d78bb495d11a98f6cd30eeec7a701b
 thevseprod/humanizer-ru     b94180f1cffc7e6665cd74aa4f530c495303ad15
 deanpeters/Product-Manager-Skills 476ae12917b8e77609eb956bcc2203a4e4ec857d
 EOF
+exit "$failed"

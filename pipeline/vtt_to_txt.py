@@ -12,21 +12,26 @@ import sys
 from pathlib import Path
 
 BLOCK_SECONDS = 30
-CUE_START = re.compile(r"(\d+):(\d+):(\d+)\.\d+ -->")
+CUE_START = re.compile(r"(?:(\d+):)?(\d+):(\d+)\.\d+\s+-->")
 TAG = re.compile(r"<[^>]+>")
 
 
 def convert(vtt: str) -> str:
-    """Return the text of one .vtt file, one `[hh:mm:ss] ...` line per ~30 s block."""
+    """Return the text of one .vtt file, one `[hh:mm:ss] ...` line per ~30 s block.
+
+    A cue may have an identifier line before its timestamp. A file without any text is an error.
+    """
     blocks: list[list[str]] = []
     previous = ""
     block_start = None
-    for cue in vtt.split("\n\n"):
+    for cue in re.split(r"\n{2,}", vtt.replace("\r\n", "\n")):
         lines = cue.strip().split("\n")
-        match = CUE_START.match(lines[0]) if lines else None
+        if len(lines) > 1 and not CUE_START.match(lines[0]):
+            lines = lines[1:]
+        match = CUE_START.match(lines[0])
         if not match:
             continue
-        seconds = int(match[1]) * 3600 + int(match[2]) * 60 + int(match[3])
+        seconds = int(match[1] or 0) * 3600 + int(match[2]) * 60 + int(match[3])
         for raw in lines[1:]:
             line = TAG.sub("", raw).strip()
             if not line or line == previous:
@@ -37,26 +42,41 @@ def convert(vtt: str) -> str:
                 blocks.append([stamp])
             blocks[-1].append(line)
             previous = line
+    if not blocks:
+        raise ValueError("no captions found")
     return "\n".join(" ".join(block) for block in blocks) + "\n"
 
 
-def convert_dir(directory: Path) -> list[Path]:
-    written = []
+def convert_dir(directory: Path) -> tuple[list[Path], list[str]]:
+    """Return the written files and the errors. A file that failed keeps its previous text."""
+    written, errors = [], []
     for vtt in sorted(directory.glob("lec*.ru.vtt")):
         target = vtt.with_name(vtt.name.removesuffix(".ru.vtt") + ".txt")
-        target.write_text(convert(vtt.read_text(encoding="utf-8")), encoding="utf-8")
+        try:
+            text = convert(vtt.read_text(encoding="utf-8"))
+        except ValueError as e:
+            errors.append(f"{vtt}: {e}")
+            continue
+        target.write_text(text, encoding="utf-8")
         written.append(target)
-    return written
+    if not written and not errors:
+        errors.append(f"{directory}: no lec*.ru.vtt files")
+    return written, errors
 
 
 def main() -> int:
     if len(sys.argv) < 2:
         print(__doc__)
         return 2
+    failed = False
     for arg in sys.argv[1:]:
-        for path in convert_dir(Path(arg)):
+        written, errors = convert_dir(Path(arg))
+        for path in written:
             print(path)
-    return 0
+        for error in errors:
+            failed = True
+            print(f"ERROR: {error}", file=sys.stderr)
+    return int(failed)
 
 
 if __name__ == "__main__":

@@ -10,7 +10,10 @@ def test_replaces_first_preview_and_removes_duplicate_without_losing_prose():
 
 
 def test_replacing_sync_report_preserves_the_preview():
-    assert pr.with_report(f"Old report\n\n{OLD}", "New report\n") == f"New report\n\n{OLD}"
+    first = pr.with_report(f"Intro\n\n{OLD}", "Old report")
+    updated = pr.with_report(first + "\nManual", "New report\n")
+    assert updated == first.replace("Old report", "New report") + "\nManual"
+    assert "Intro" in updated and OLD in updated
 
 
 def test_rereads_before_retrying_after_a_concurrent_edit_and_failed_patch(monkeypatch):

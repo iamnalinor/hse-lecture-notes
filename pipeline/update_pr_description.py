@@ -14,6 +14,9 @@ from urllib.request import Request, urlopen
 
 START = "<!-- site-preview:start -->"
 END = "<!-- site-preview:end -->"
+REPORT_START = "<!-- legal-sync:start -->"
+REPORT_END = "<!-- legal-sync:end -->"
+REPORT = re.compile(f"{REPORT_START}.*?{REPORT_END}", re.DOTALL)
 PREVIEW = re.compile(f"{START}.*?{END}", re.DOTALL)
 DUPLICATE = re.compile(r"(?:\r?\n){0,2}" + PREVIEW.pattern, re.DOTALL)
 MAX_ATTEMPTS = 4
@@ -83,8 +86,11 @@ def with_preview(body: str, block: str) -> str:
 
 
 def with_report(body: str, report: str) -> str:
-    first = PREVIEW.search(body)
-    return append_block(report.rstrip("\n"), first[0]) if first else report
+    """Replace only the marked report: the rest of the description belongs to people and the preview."""
+    block = f"{REPORT_START}\n{report.strip()}\n{REPORT_END}"
+    if first := REPORT.search(body):
+        return body[: first.start()] + block + body[first.end() :]
+    return append_block(body, block)
 
 
 def update_body(path: str, transform: Callable[[str], str]) -> bool:

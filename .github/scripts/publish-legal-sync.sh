@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Opens or updates the pull request of the scheduled HSE documents sync: publish-legal-sync.sh <report.md>
+# The branch is rewritten on every run, so commits of other people on it stop the script.
+set -euo pipefail
+report="$1"
+branch=bot/sync_legal
+bot_email="41898282+github-actions[bot]@users.noreply.github.com"
+
+pr=$(gh pr list --base main --head "$branch" --state open --json number --jq '.[0].number // empty')
+ref="refs/heads/$branch"
+previous=$(git ls-remote origin "$ref" | cut -f1)
+if [[ -n "$previous" ]]; then
+  authors=$(gh api --paginate "repos/$GITHUB_REPOSITORY/compare/main...$previous" \
+    --jq '.commits[] | "\(.sha[:8]) \(.commit.author.email)"')
+  foreign=$(awk -v bot="$bot_email" 'NF && $2 != bot {print $1}' <<< "$authors")
+  if [[ -n "$foreign" ]]; then
+    echo "::error::$branch has commits that the sync did not make: $(cut -d' ' -f1 <<< "$foreign" | paste -sd' ')." \
+      "Merge the pull request or move the commits to another branch, then delete $branch and rerun the sync."
+    exit 1
+  fi
+fi
+
+git add -- content/legal
+if git diff --cached --quiet; then
+  if [[ -n "$pr" ]]; then
+    gh pr close "$pr" --comment "Последняя синхронизация не нашла отличий от main."
+  fi
+  exit 0
+fi
+
+git config user.name "github-actions[bot]"
+git config user.email "$bot_email"
+git commit -q -m "Update HSE legal documents"
+git push -q --force-with-lease="$ref:$previous" origin "HEAD:$ref"
+
+if [[ -z "$pr" ]]; then
+  url=$(gh pr create --base main --head "$branch" --title "Update HSE legal documents" \
+    --body "Ветку \`$branch\` ведет бот. Чтобы дополнить изменения, создай от нее другую ветку: чужие коммиты в этой ветке остановят синхронизацию.")
+  pr="${url##*/}"
+fi
+python3 pipeline/update_pr_description.py "$pr" --report "$report"

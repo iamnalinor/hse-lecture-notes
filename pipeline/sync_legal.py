@@ -43,6 +43,19 @@ CONVERTER_INPUTS = [
 
 
 CONVERTER_CHANGED = "manifest or converter updated"
+# The log is in English, the report goes to the description of a pull request in Russian.
+REPORT_REASONS = {
+    "initial sync": "добавлен",
+    "main .docx updated": "обновлен основной файл",
+    "included appendices updated": "обновлены приложения",
+    "status changed to active": "статус изменен на «действует»",
+    "status changed to expired": "статус изменен на «утратил силу»",
+    CONVERTER_CHANGED: "изменена обработка документа",
+    "source metadata updated": "обновлены сведения на странице",
+    "generated Markdown changed": "восстановлен текст",
+    "generated assets changed": "восстановлены изображения",
+    "forced regeneration": "собран заново вручную",
+}
 
 
 @dataclasses.dataclass
@@ -350,8 +363,9 @@ def format_report(
         rev = f", ред. от {ch.last_amendment_date}" if ch.last_amendment_date else ""
         eff = f"вступил в силу {ch.effective_date}" if ch.effective_date else ""
         meta = f" ({eff}{rev})" if (eff or rev) else ""
+        reason = ", ".join(REPORT_REASONS.get(part, part) for part in ch.reason.split(", "))
         lines.append(
-            f"- **{ch.short_title}** (`content/legal/{ch.slug}.md`){meta} — {ch.reason} · [hse.ru]({ch.url})"
+            f"- **{ch.short_title}** (`content/legal/{ch.slug}.md`){meta} — {reason} · [hse.ru]({ch.url})"
         )
     return "\n".join(lines) + "\n"
 
