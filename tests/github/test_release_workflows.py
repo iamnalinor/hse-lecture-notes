@@ -1,3 +1,4 @@
+import hashlib
 import os
 import re
 import subprocess
@@ -319,7 +320,7 @@ def test_change_leaving_web(repo, mode):
     assert detect_web_changes(repo, base, "HEAD") == (0, "web=true\n")
 
 
-@pytest.mark.parametrize("mode", ["404", "bad", "old", "ok"])
+@pytest.mark.parametrize("mode", ["404", "bad", "old", "stale-courses", "ok"])
 def test_pages_waits_for_release(tmp_path, mode):
     steps = workflow("pages.yml")["jobs"]["deploy"]["steps"]
     smoke = next(s["run"] for s in steps if s.get("name") == "Smoke test")
@@ -331,6 +332,7 @@ def test_pages_waits_for_release(tmp_path, mode):
             """echo 200
         case "$*" in
         *courses.json*) [[ $MODE != 404 ]] || exit 22
+          if [[ $MODE == stale-courses ]]; then echo '{"config":{},"lectures":{"old":[]}}'; exit; fi
           [[ $MODE == bad ]] && echo html || echo '{"config":{},"lectures":{}}';;
         *build-info.json*) echo '{"sourceSha":"abc","run":42,"attempt":1}';;
         *) exit 1;;
@@ -346,6 +348,7 @@ def test_pages_waits_for_release(tmp_path, mode):
         "PATH": f"{tmp_path}:{os.environ['PATH']}",
         "MODE": mode,
         "RUNNER_TEMP": str(tmp_path),
+        "COURSES_SHA": hashlib.sha256(b'{"config":{},"lectures":{}}\n').hexdigest(),
         "GITHUB_SHA": "old" if mode == "old" else "abc",
         "GITHUB_RUN_ID": "42",
         "GITHUB_RUN_ATTEMPT": "1",
