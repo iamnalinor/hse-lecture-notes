@@ -99,7 +99,8 @@ uv run pipeline/render_pages.py build/pdf/<course>/<week_id>.pdf --dpi 90
 ## 9. Коммит
 
 ```bash
-git add content/notes/<course>/<week_id>.md content/theory/<course>.md context/courses/<course>.md
+git add content/notes/<course>/<week_id>.md content/theory/<course>.md \
+  content/chat-suggestions/<course>.yaml context/courses/<course>.md
 git commit -m "Add <course> lecture N on <topic>"
 ```
 
