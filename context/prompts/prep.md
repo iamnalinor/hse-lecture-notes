@@ -1,4 +1,4 @@
-# Подготовка к КР, коллоквиуму, экзамену, квизу (`content/prep/<course>/krN.md`, `colloqN.md`, `quiz_<slug>.md`)
+# Подготовка к КР, коллоквиуму, экзамену, квизу (`content/prep/<course>/krN.md`, `colloqN.md`, `examN.md`, `quiz_<slug>.md`)
 
 Текст пишет только модель Opus 5.5; если она недоступна, спроси владельца (`context/process.md` П6).
 

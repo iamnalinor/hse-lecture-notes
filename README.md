@@ -50,7 +50,7 @@
 
 Поэтому [проверка](https://github.com/iamnalinor/hse-lecture-notes/blob/main/.github/workflows/verify-frontend-deploy.yml) регулярно смотрит две вещи: что домен действительно ведёт на GitHub Pages с правильным сертификатом и что GitHub Pages отдаёт ровно файлы из подписанного списка.
 
-Скрипты Telegram и Google Analytics лежат в репозитории копиями и проверяются вместе с остальными файлами. [Отчёты проверок](https://github.com/iamnalinor/hse-lecture-notes/actions/workflows/verify-frontend-deploy.yml) лежат в GitHub Actions.
+Скрипты Telegram и Google Analytics страница загружает с серверов этих сервисов, поэтому проверка их не охватывает. [Отчёты проверок](https://github.com/iamnalinor/hse-lecture-notes/actions/workflows/verify-frontend-deploy.yml) лежат в GitHub Actions.
 
 Проверить сайт можно и самому. Понадобятся Bun и GitHub CLI. Запусти команду из корня своей копии репозитория.
 
