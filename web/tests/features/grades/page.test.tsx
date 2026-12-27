@@ -137,8 +137,8 @@ const renderGrades = ({ page = PAGE, route = "/grades/" } = {}) =>
 
 const groupField = () => screen.getByRole("combobox", { name: "Группа" });
 
-const press = (key: string) => {
-  fireEvent.keyDown(document.activeElement ?? document.body, { key });
+const press = (key: string, options?: { readonly altKey?: boolean }) => {
+  fireEvent.keyDown(document.activeElement ?? document.body, { key, ...options });
 };
 
 const submit = (name: string, group: string) => {
@@ -537,6 +537,16 @@ describe("grades page", () => {
     expect(groupField()).toHaveTextContent("БПИ261");
     press("3");
     expect(groupField()).toHaveTextContent("БПИ263");
+    // Accumulated «17» matches nothing and leaves БПИ261; a blur starts a fresh search so «3» finds БПИ263.
+    press("Home");
+    press("1");
+    expect(groupField()).toHaveTextContent("БПИ261");
+    press("7");
+    expect(groupField()).toHaveTextContent("БПИ261");
+    fireEvent.blur(groupField());
+    groupField().focus();
+    press("3");
+    expect(groupField()).toHaveTextContent("БПИ263");
     press("Home");
     press("1");
     expect(groupField()).toHaveTextContent("БПИ261");
@@ -544,11 +554,16 @@ describe("grades page", () => {
     expect(groupField()).toHaveTextContent("БПИ2610");
 
     press("Home");
-    press("ArrowDown");
+    press("ArrowDown", { altKey: true });
     expect(screen.getByRole("option", { name: "БПИ261" })).toHaveFocus();
     press("ArrowDown");
     expect(screen.getByRole("option", { name: "БПИ262" })).toHaveFocus();
-    // Typing «10» moves off БПИ262 to БПИ261 and then to БПИ2610.
+    // Typing «17» accumulates instead of jumping to БПИ267; Home resets and «10» moves to БПИ2610.
+    press("1");
+    expect(screen.getByRole("option", { name: "БПИ261" })).toHaveFocus();
+    press("7");
+    expect(screen.getByRole("option", { name: "БПИ261" })).toHaveFocus();
+    press("Home");
     press("1");
     expect(screen.getByRole("option", { name: "БПИ261" })).toHaveFocus();
     press("0");
@@ -578,10 +593,12 @@ describe("grades page", () => {
     fireEvent.click(groupField());
     expect(screen.getByRole("option", { name: "БПИ259" })).toHaveAttribute("aria-selected", "true");
     fireEvent.click(screen.getByRole("option", { name: "БПИ259" }));
+    respond(200, ANSWER);
     fireEvent.click(screen.getByRole("button", { name: "Показать оценки" }));
     await waitFor(() => {
       expect(answers).toHaveBeenCalledTimes(2);
     });
+    expect(sent(1)).toMatchObject({ group: "БПИ259", name: "Примеров Афанасий" });
   });
 
   it("keeps an unknown student in the form, unremembered, with the reason beside it", async () => {

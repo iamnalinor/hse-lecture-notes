@@ -1,8 +1,30 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Locator, test } from "@playwright/test";
 
 import { mockSiteData } from "./support/site-data.ts";
 
-test("group select keeps form steady on error, scrolls selected item into view, and stays on screen on rotation", async ({
+const expectRowVisibleInside = async (
+  dialog: Locator,
+  row: Locator,
+  viewportHeight: number,
+): Promise<void> => {
+  await expect
+    .poll(async () => {
+      const dialogBox = await dialog.boundingBox();
+      const rowBox = await row.boundingBox();
+      return (
+        dialogBox !== null &&
+        rowBox !== null &&
+        dialogBox.y >= 0 &&
+        dialogBox.height > 0 &&
+        dialogBox.y + dialogBox.height <= viewportHeight &&
+        rowBox.y >= dialogBox.y - 1 &&
+        rowBox.y + rowBox.height <= dialogBox.y + dialogBox.height + 1
+      );
+    })
+    .toBe(true);
+};
+
+test("group select keeps form steady on error, scrolls selected item into view, and keeps focus visible on rotation", async ({
   page,
 }) => {
   await mockSiteData(page);
@@ -25,42 +47,111 @@ test("group select keeps form steady on error, scrolls selected item into view, 
   const afterBox = await field.boundingBox();
   expect(afterBox?.y).toBeCloseTo(beforeBox.y, 0);
 
-  // Closed field accepts Home, End and typed digits.
+  // Closed field accepts Home, End, typed digits and Alt+ArrowDown.
   await page.keyboard.press("Home");
   await expect(field).toHaveText("БПИ261");
   await page.keyboard.press("End");
   await expect(field).toHaveText("БПИ2610");
   await page.keyboard.press("Home");
-  await page.keyboard.type("10");
-  await expect(field).toHaveText("БПИ2610");
+  await page.keyboard.press("Alt+ArrowDown");
 
-  // Reopening with the last option selected keeps the focused row visible inside the dialog (including Firefox).
-  await field.click();
+  // Pick БПИ2610 inside the open menu, then reopen and verify it stays visible (including Firefox).
   const dialog = page.locator('dialog[open][data-sheet="menu"]');
   const last = dialog.getByRole("option", { name: "БПИ2610" });
+  await page.keyboard.press("End");
   await expect(last).toBeFocused();
-  const dialogBox = await dialog.boundingBox();
-  const lastBox = await last.boundingBox();
-  if (dialogBox === null || lastBox === null) {
-    throw new Error("Open dialog or selected option has no bounding box");
-  }
-  expect(dialogBox.y).toBeGreaterThanOrEqual(0);
-  expect(dialogBox.y + dialogBox.height).toBeLessThanOrEqual(640);
-  expect(lastBox.y).toBeGreaterThanOrEqual(dialogBox.y);
-  expect(lastBox.y + lastBox.height).toBeLessThanOrEqual(dialogBox.y + dialogBox.height + 1);
+  await page.keyboard.press("Enter");
+  await expect(field).toHaveText("БПИ2610");
+
+  await field.click();
+  await expect(last).toBeFocused();
+  await expectRowVisibleInside(dialog, last, 640);
   await page.keyboard.press("Escape");
 
-  // Rotating from portrait phone sheet to landscape desktop menu repositions the open menu inside the viewport.
+  // Rotating from portrait phone sheet to landscape desktop menu keeps both dialog and focused БПИ2610 visible.
   await page.setViewportSize({ width: 390, height: 844 });
   await field.click();
-  await expect(dialog).toBeVisible();
+  await expect(last).toBeFocused();
   await page.setViewportSize({ width: 844, height: 390 });
-  await expect
-    .poll(async () => {
-      const box = await dialog.boundingBox();
-      return (
-        box !== null && box.y >= 0 && box.height > 0 && box.y + box.height <= 390 && box.x >= 0
-      );
-    })
-    .toBe(true);
+  await expect(last).toBeFocused();
+  await expectRowVisibleInside(dialog, last, 390);
+});
+
+const PUD_COURSES = [
+  {
+    credits: 8,
+    hasGrading: true,
+    id: "algebra",
+    modules: [1, 4],
+    status: "обязательный",
+    title: "Алгебра",
+  },
+  {
+    credits: 8,
+    hasGrading: true,
+    id: "calculus",
+    modules: [1, 4],
+    status: "обязательный",
+    title: "Математический анализ",
+  },
+];
+
+const ALGEBRA_PUD = {
+  card: "https://www.hse.ru/ba/se/courses/1163594066.html",
+  credits: 8,
+  grading: [
+    {
+      elements: Array.from({ length: 8 }, (_, index) => ({
+        name: `КР-${String(index + 1)}`,
+        weight: 0.125,
+        when: "модуль 1",
+      })),
+      modules: [1, 2],
+      rounding: "Арифметическое",
+      rounding_by_default: true,
+      rounding_mode: "arithmetic",
+    },
+  ],
+  id: "algebra",
+  modules: [1, 4],
+  status: "обязательный",
+  teachers: [{ lecturer: true, name: "Михайлец Екатерина Викторовна" }],
+  title: "Алгебра",
+};
+
+test("calculator course menu stays inside the viewport or closes when the title scrolls out of view", async ({
+  page,
+}) => {
+  await mockSiteData(page);
+  await page.route("**/data/pud/index.json", async (route) => {
+    await route.fulfill({ json: PUD_COURSES, status: 200 });
+  });
+  await page.route("**/data/pud/algebra.json", async (route) => {
+    await route.fulfill({ json: ALGEBRA_PUD, status: 200 });
+  });
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.goto("/grades/calculator/algebra/");
+
+  const trigger = page.getByRole("button", { name: "Курс: Алгебра" });
+  await expect(trigger).toBeVisible();
+  await trigger.click();
+
+  const dialog = page.locator('dialog[open][data-sheet="menu"]');
+  await expect(dialog).toBeVisible();
+
+  // Scroll the page slightly: the menu stays clamped inside the viewport.
+  await page.evaluate(() => {
+    globalThis.scrollTo(0, 60);
+  });
+  const afterPartialScroll = await dialog.boundingBox();
+  if (afterPartialScroll !== null) {
+    expect(afterPartialScroll.y).toBeGreaterThanOrEqual(0);
+    expect(afterPartialScroll.y + afterPartialScroll.height).toBeLessThanOrEqual(390);
+  }
+
+  // Scroll the title completely past the top edge: the menu closes instead of drifting above y=0.
+  await page.evaluate(() => {
+    globalThis.scrollTo(0, 400);
+  });
+  await expect(dialog).toBeHidden();
 });

@@ -18,11 +18,15 @@ type Place = CSSProperties & Record<`--${string}`, string>;
 
 const px = (value: number): string => `${String(value)}px`;
 
-/** Under a title: shifted so that the text of the rows continues the text of the title. */
-const underTitle = (box: DOMRect): Place => ({
-  "--menu-left": px(box.left - 9),
-  "--menu-top": px(box.bottom + GAP),
-});
+/** Under a title: shifted so that the text of the rows continues the text of the title, clamped to the viewport. */
+const underTitle = (box: DOMRect): Place => {
+  const top = Math.max(EDGE, box.bottom + GAP);
+  return {
+    "--menu-height": px(Math.max(0, innerHeight - top - EDGE)),
+    "--menu-left": px(Math.max(EDGE, box.left - 9)),
+    "--menu-top": px(top),
+  };
+};
 
 /** The border and the paddings above the first row. */
 const INSET = 9;
@@ -58,15 +62,16 @@ type MeasureArgs = {
   readonly dialog: HTMLDialogElement;
 };
 
-const measureMenu = ({ anchor, button, current, dialog }: MeasureArgs): Place => {
+const measureMenu = ({ anchor, button, current, dialog }: MeasureArgs) => {
   const box = button.getBoundingClientRect();
+  const isVisible = box.bottom > 0 && box.top < innerHeight;
   if (anchor === "title") {
-    return underTitle(box);
+    return { isVisible, place: underTitle(box) };
   }
   // The list has a height only once it is shown; the borders are outside of `scrollHeight`.
   const height = dialog.scrollHeight + dialog.offsetHeight - dialog.clientHeight;
   const row = dialog.querySelector<HTMLElement>(current)?.offsetHeight ?? 0;
-  return atField(box, height, row);
+  return { isVisible, place: atField(box, height, row) };
 };
 
 /** Where the menu opens, whether it is open, and how it closes. The focus goes to `current`, as in a native list. */
@@ -90,13 +95,19 @@ export const useMenuDialog = (anchor: Anchor, current: string) => {
     item?.scrollIntoView({ block: "nearest" });
 
     const reposition = () => {
-      setPlace(measureMenu({ anchor, button, current, dialog }));
+      setPlace(measureMenu({ anchor, button, current, dialog }).place);
     };
     const onScroll = (event: Event) => {
       if (event.target instanceof Node && dialog.contains(event.target)) {
         return;
       }
-      reposition();
+      const next = measureMenu({ anchor, button, current, dialog });
+      if (!next.isVisible) {
+        dialog.close();
+        setIsOpen(false);
+        return;
+      }
+      setPlace(next.place);
     };
     window.addEventListener("resize", reposition);
     window.addEventListener("scroll", onScroll, { capture: true, passive: true });
@@ -106,6 +117,18 @@ export const useMenuDialog = (anchor: Anchor, current: string) => {
     };
   }, [anchor, current, isOpen]);
 
+  // After a resize or page scroll shrinks the dialog, keep the focused option in view without fighting manual scroll.
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!isOpen || dialog === null) {
+      return;
+    }
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && dialog.contains(active)) {
+      active.scrollIntoView({ block: "nearest" });
+    }
+  }, [isOpen, place]);
+
   const open = () => {
     const button = buttonRef.current;
     const dialog = dialogRef.current;
@@ -114,7 +137,7 @@ export const useMenuDialog = (anchor: Anchor, current: string) => {
     }
     delete dialog.dataset["picked"];
     dialog.showModal();
-    setPlace(measureMenu({ anchor, button, current, dialog }));
+    setPlace(measureMenu({ anchor, button, current, dialog }).place);
     setIsOpen(true);
   };
   const close = () => {

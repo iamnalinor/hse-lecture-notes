@@ -4,7 +4,7 @@ Lecture notes for HSE Faculty of Computer Science, Software Engineering (ПИ Ф
 
 **Before any work, read `context/README.md` and `context/process.md`.** They say what else to read for your task. Rules for text and design live in `context/style/` and do not depend on which skills are installed in the session (originals: `./pipeline/fetch-skills.sh`). Layout:
 
-- top-level roles: `content/` holds only Markdown/YAML/JSON sources; `pipeline/` is the Python/Lua/LaTeX build; `web/` site; `backend/` worker; `tests/` Python tests mirroring `pipeline/`;
+- top-level roles: `content/` holds the content sources and assets; `pipeline/` is the Python/Lua/LaTeX build; `web/` site; `backend/` worker; `tests/` Python tests mirroring `pipeline/`;
 - rules and per-course context: `context/` (`context/courses/<course>.md` is the source of truth for plan, sources and status of a course);
 - lecture notes: `content/notes/<course>/<week_id>.md`; notes outside the course catalog (no link from the catalog or home page): `content/extra/<course>/<week_id>.md`; course theory: `content/theory/<course>.md`;
 - KR and colloquium preparation: `content/prep/<course>/krN.md`, `colloqN.md` (ticket bank: `colloqN-bank.yaml`);

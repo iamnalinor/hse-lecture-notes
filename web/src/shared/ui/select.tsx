@@ -140,16 +140,19 @@ const closedMatch = (
     : undefined;
 };
 
-/** The keys of a closed native select: arrows open the menu; Home, End and typed text pick directly. */
+const isOpenArrow = (event: KeyboardEvent): boolean =>
+  !event.ctrlKey && !event.metaKey && (event.key === "ArrowDown" || event.key === "ArrowUp");
+
+/** The keys of a closed native select: arrows (including Alt+arrows) open the menu; Home, End and text pick directly. */
 const onFieldKey =
   ({ onPick, open, options, typeAhead }: FieldKeyArgs) =>
   (event: KeyboardEvent<HTMLButtonElement>) => {
-    if (isModified(event)) {
-      return;
-    }
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    if (isOpenArrow(event)) {
       event.preventDefault();
       open();
+      return;
+    }
+    if (isModified(event)) {
       return;
     }
     const isDirectKey =
@@ -221,6 +224,7 @@ export const Select = (props: Props) => {
         className={`flex cursor-pointer items-center justify-between gap-3 text-left disabled:cursor-default aria-expanded:border-muted/60 ${className} ${value === "" ? "text-faint" : "text-ink"}`}
         disabled={isDisabled}
         id={id}
+        onBlur={typeAhead.reset}
         onClick={open}
         onKeyDown={onFieldKey({ onPick, open, options, typeAhead })}
         ref={buttonRef}
