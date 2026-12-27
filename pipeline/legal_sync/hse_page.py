@@ -298,7 +298,7 @@ def _extract_status(title: str, scanner: _PageScanner) -> str | None:
             break
         own_text = line
         for text in link_texts.get(i, []):
-            own_text = own_text.replace(text, "")
+            own_text = own_text.replace(text, "[link]")
         if match := _STATUS_RE.match(own_text.strip()):
             return "expired" if match["expired"] else "active"
     return None
