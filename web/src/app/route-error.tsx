@@ -1,8 +1,8 @@
-import { useEffect } from "react";
-import { isRouteErrorResponse, useRouteError } from "react-router";
+import { useEffect, useLayoutEffect } from "react";
+import { isRouteErrorResponse, useRouteError, useOutletContext } from "react-router";
 
 import { failureDetail, isFetchFailure } from "#web/domain/failure.ts";
-import { CaptchaHost } from "#web/shared/captcha/captcha-host.tsx";
+
 import { SiteFooter } from "#web/shared/layout/site-footer.tsx";
 import { TopBar } from "#web/shared/layout/top-bar.tsx";
 import { useIsOnline } from "#web/shared/offline/online-status.ts";
@@ -11,9 +11,8 @@ import { useUpdateOnNavigation } from "#web/shared/offline/update-on-navigation.
 import { setErrorPageHead } from "#web/shared/ui/canonical-url.ts";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
 
-import { GreekHint } from "./greek-hint.tsx";
 import { HomeLink } from "./home-link.tsx";
-import { LazyChat } from "./lazy-chat.tsx";
+
 import { isNotFound } from "./not-found.ts";
 import { NotesNotFound } from "./notes-not-found.tsx";
 
@@ -47,6 +46,13 @@ const describe = (error: unknown, isOnline: boolean): string => {
 };
 
 export const RouteError = () => {
+  const setIsError = useOutletContext<null | ((value: boolean) => void)>();
+  useLayoutEffect(() => {
+    setIsError?.(true);
+    return () => {
+      setIsError?.(false);
+    };
+  }, [setIsError]);
   useEffect(setErrorPageHead, []);
   const error = useRouteError();
   const isLoadFailed = error instanceof Error && MODULE_LOAD_FAILED.test(error.message);
@@ -84,9 +90,6 @@ export const RouteError = () => {
           </main>
         )}
         {!isMissing && <SiteFooter />}
-        <CaptchaHost />
-        <LazyChat general />
-        <GreekHint />
       </div>
       {isMissing && <SiteFooter />}
     </>

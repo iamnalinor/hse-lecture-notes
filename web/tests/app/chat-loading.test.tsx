@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 
@@ -52,6 +52,11 @@ it("keeps a single unacknowledged send connected when the entry page replaces it
   });
   expect(router.state.initialized).toBe(false);
   held.resolve(Response.json({ title: "План", disciplines: [], categories: [], module_spans: [] }));
+  await screen.findByRole("heading", { name: "Курсы" });
+  await act(() => router.navigate("/unknown/page/with/segments"));
+  await screen.findByRole("heading", { name: "Такой страницы нет" });
+  expect(input).toBeInTheDocument();
+  await act(() => router.navigate(-1));
   await screen.findByRole("heading", { name: "Курсы" });
   expect(disconnect).not.toHaveBeenCalled();
   expect(stop).not.toHaveBeenCalled();
