@@ -182,8 +182,9 @@ test("the next turn replays the search byte for byte, with the stored model outp
   expect(items[search + 1]).toEqual(reasoning);
 });
 
-test("with the flag off, or for a one-word reply, nothing is searched up front", async () => {
+test("without a free tool call, with the flag off, or for a one-word reply, nothing is searched up front", async () => {
   const execute = spyOn(AgentToolRunner.prototype, "execute").mockResolvedValue(searchResult);
+  await run(true, undefined, { limits: { maxToolCalls: 0 } });
   await run(false);
   await run(true, "спасибо");
   expect(execute).not.toHaveBeenCalled();

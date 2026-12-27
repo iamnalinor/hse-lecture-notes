@@ -85,6 +85,7 @@ export async function insertAutoSearch(
   const { snapshot } = prepared;
   if (
     p.policy.autoSearch !== true ||
+    s.toolCalls >= p.policy.maxToolCalls ||
     snapshot.retrievalItems !== undefined ||
     !isNonEmpty(p.userMessageId)
   ) {
