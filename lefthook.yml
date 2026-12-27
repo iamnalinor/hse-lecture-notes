@@ -5,7 +5,12 @@ pre-commit:
     - name: lint
       root: web/
       glob: "web/**"
-      run: bunx --no-install biome format . && bunx --no-install eslint . --max-warnings 0
+      run: >-
+        bunx --no-install biome format . &&
+        bunx --no-install eslint src --max-warnings 0 --cache --cache-location .cache/eslint/ &&
+        bunx --no-install eslint . --ignore-pattern src/ --ignore-pattern tests/ --max-warnings 0 --cache --cache-location .cache/eslint/ &&
+        bunx --no-install eslint tests --ignore-pattern tests/e2e/ --max-warnings 0 --cache --cache-location .cache/eslint/ &&
+        bunx --no-install eslint tests/e2e --max-warnings 0 --cache --cache-location .cache/eslint/
     - name: lint backend
       root: backend/
       glob: "backend/**"
