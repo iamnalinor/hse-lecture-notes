@@ -313,7 +313,7 @@
 .ai-quote[data-jumpable] {
   position: relative;
 }
-/* The source button covers the quote, with scrollable math above its pointer target. */
+/* The source button covers the quote, with scrollable math and Greek hints above its pointer target. */
 .ai-quote-jump::after {
   content: "";
   position: absolute;
@@ -331,7 +331,8 @@
 .ai-quote[data-jumpable] .ai-quote-txt {
   pointer-events: none;
 }
-.ai-quote[data-jumpable] .math-inline[tabindex] {
+.ai-quote[data-jumpable] .math-inline[tabindex],
+.ai-quote[data-jumpable] .katex-html span[title] {
   pointer-events: auto;
   position: relative;
   z-index: 1;

@@ -17,6 +17,7 @@ import { PageSkeleton } from "#web/shared/ui/page-skeleton.tsx";
 import { useHasChanged } from "#web/shared/ui/use-has-changed.ts";
 
 import { ContestLoading } from "./contest-loading.tsx";
+import { GreekHint } from "./greek-hint.tsx";
 import { LazyChat } from "./lazy-chat.tsx";
 import { SCROLL_POSITIONS_KEY } from "./scroll-restoration.ts";
 
@@ -37,6 +38,7 @@ export const SiteLayout = ({ children }: { readonly children: ReactNode }) => (
     {children}
     <CaptchaHost />
     <LazyChat />
+    <GreekHint />
   </>
 );
 

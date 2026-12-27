@@ -11,6 +11,7 @@ import { useUpdateOnNavigation } from "#web/shared/offline/update-on-navigation.
 import { setErrorPageHead } from "#web/shared/ui/canonical-url.ts";
 import { useDocumentTitle } from "#web/shared/ui/document-title.ts";
 
+import { GreekHint } from "./greek-hint.tsx";
 import { HomeLink } from "./home-link.tsx";
 import { LazyChat } from "./lazy-chat.tsx";
 import { isNotFound } from "./not-found.ts";
@@ -85,6 +86,7 @@ export const RouteError = () => {
         {!isMissing && <SiteFooter />}
         <CaptchaHost />
         <LazyChat general />
+        <GreekHint />
       </div>
       {isMissing && <SiteFooter />}
     </>
