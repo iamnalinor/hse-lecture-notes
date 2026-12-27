@@ -321,3 +321,20 @@ test("uses the verification job limit for cancelled runs", async () => {
     expect(sent).toHaveLength(duration === limit ? 1 : 0);
   }
 });
+
+test("tells of a run stuck in the queue, once in a while", async () => {
+  const poll = incidentPoller();
+  const queued = (hours: number) => ({
+    ...runAt(20, ""),
+    created_at: new Date(Date.now() - hours * 3_600_000).toISOString(),
+    status: "pending",
+  });
+  const success = runAt(19, "success");
+  const recent = runs([queued(1), success]);
+  expect(await poll(recent)).toEqual([]);
+  const stuck = runs([queued(3), success]);
+  const alerts = await poll(stuck);
+  expect(alerts).toHaveLength(1);
+  expect(alerts[0]?.body).toContain("/runs/20");
+  expect(await poll(stuck)).toEqual([]);
+});

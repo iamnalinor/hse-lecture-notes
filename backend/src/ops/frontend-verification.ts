@@ -13,7 +13,16 @@ const VERIFY = "verify-frontend-deploy.yml";
 /** Statuses of a run that has not started yet, including one waiting for the concurrency group. */
 const WAITING = new Set(["pending", "queued", "requested", "waiting"]);
 
-type Run = { status: string; conclusion: null | string; updated_at: string; id: number };
+/** Deploys share the queue and take under an hour: a run waiting longer is stuck, and nothing is checked meanwhile. */
+const STUCK_AFTER_MS = 2 * 60 * 60_000;
+
+type Run = {
+  status: string;
+  conclusion: null | string;
+  created_at: string;
+  updated_at: string;
+  id: number;
+};
 type Runs = { workflow_runs: Run[] };
 type AlertEnv = Pick<
   Env,
@@ -166,6 +175,27 @@ https://github.com/iamnalinor/hse-lecture-notes/actions/runs/${latest.id}`,
   );
 }
 
+/** A run stuck in the queue stops every later check, and `reportFailure` sees only finished runs. */
+async function reportStuckQueue(env: AlertEnv, fetcher: FetchLike, history: Runs) {
+  const now = Date.now();
+  const stuck = history.workflow_runs.find(
+    ({ created_at, status }) =>
+      WAITING.has(status) && now - Date.parse(created_at) >= STUCK_AFTER_MS,
+  );
+  if (stuck === undefined) {
+    return;
+  }
+  await didSendOwnerAlert(
+    env,
+    new TrackedD1(env.DB),
+    "lastFrontendStuckAt",
+    `Проверка сайта больше двух часов ждет очереди, новые не запускаются.
+https://github.com/iamnalinor/hse-lecture-notes/actions/runs/${stuck.id}`,
+    now,
+    fetcher,
+  );
+}
+
 function safeGitHubError(error: unknown, fallback: string) {
   return error instanceof Error &&
     /^(?:GitHub (?:runs|dispatch): HTTP \d{3}|Missing FRONTEND_VERIFY_GITHUB_TOKEN)$/u.test(
@@ -186,6 +216,7 @@ async function monitor(env: AlertEnv, fetcher: FetchLike, recent: Runs) {
     return;
   }
   try {
+    await reportStuckQueue(env, fetcher, recent);
     await reportFailure(env, { token, fetcher }, recent);
   } catch (error) {
     logEvent("error", "workflow_monitor", {
