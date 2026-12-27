@@ -134,8 +134,11 @@ const NextButton = ({ onClick, setPaused }: NextButtonProps) => (
   <button
     aria-label="Следующий слоган"
     className="absolute inset-0 cursor-pointer"
-    onBlur={() => {
-      setPaused(false);
+    onBlur={(event) => {
+      // The pause is the pointer's while it is still over the slogan.
+      if (!event.currentTarget.matches(":hover")) {
+        setPaused(false);
+      }
     }}
     onClick={onClick}
     onFocus={(event) => {

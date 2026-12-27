@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { isRouteErrorResponse, useRouteError } from "react-router";
 
-import { failureDetail, isNetworkFailure } from "#web/domain/failure.ts";
+import { failureDetail, isFetchFailure } from "#web/domain/failure.ts";
 import { CaptchaHost } from "#web/shared/captcha/captcha-host.tsx";
 import { SiteFooter } from "#web/shared/layout/site-footer.tsx";
 import { TopBar } from "#web/shared/layout/top-bar.tsx";
@@ -26,7 +26,7 @@ const CSS_LOAD_FAILED = /unable to preload css/iu;
 
 /** Failures that a lost connection explains: an unanswered request or missing code of the page. */
 const isLoadFailure = (error: Error): boolean =>
-  isNetworkFailure(error) || MODULE_LOAD_FAILED.test(error.message);
+  isFetchFailure(error) || MODULE_LOAD_FAILED.test(error.message);
 
 const describe = (error: unknown, isOnline: boolean): string => {
   if (isRouteErrorResponse(error)) {

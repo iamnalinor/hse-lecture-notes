@@ -58,7 +58,7 @@ const Teacher = ({ isLecturer, teacher }: Props) => {
     <div className={ROW}>{content}</div>
   ) : (
     <a
-      className={`${ROW} rounded-md text-ink transition-colors duration-300 ease-out hover:text-def`}
+      className={`${ROW} group/teacher rounded-md text-ink transition-colors duration-300 ease-out hover:text-def`}
       href={teacher.url}
       rel="noreferrer"
       target="_blank"

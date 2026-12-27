@@ -137,6 +137,34 @@ describe("RotatingSlogan", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveAccessibleName(SECOND);
   });
 
+  it("keeps the pause when focus leaves while the pointer is still over the slogan", () => {
+    const { container } = render(<RotatingSlogan />);
+    const root = container.firstElementChild;
+    if (root === null) {
+      throw new Error("no slogan");
+    }
+    const button = screen.getByRole("button", { name: "Следующий слоган" });
+    // jsdom has no pointer: the slogan is hovered from here on, until the test says otherwise.
+    let isHovered = true;
+    vi.spyOn(button, "matches").mockImplementation((selector: string) =>
+      selector === ":hover" ? isHovered : document.activeElement === button,
+    );
+    act(() => {
+      button.focus();
+    });
+    expect(button).toHaveFocus();
+    act(() => {
+      button.blur();
+    });
+    elapse(3 * HOLD_MS);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveAccessibleName(FIRST);
+
+    isHovered = false;
+    fireEvent.pointerLeave(root, { pointerType: "mouse" });
+    elapse(HOLD_MS + WORDS_GAP_MS);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveAccessibleName(SECOND);
+  });
+
   it("switches on click; a click in the middle of a transition is ignored", () => {
     render(<RotatingSlogan />);
     const button = screen.getByRole("button", { name: "Следующий слоган" });

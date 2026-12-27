@@ -64,15 +64,24 @@ type Started = { readonly pid: number; readonly startTicks: string | undefined }
 
 /** Field 22 of `/proc/<pid>/stat`: a pid taken again by another process, after a reboot say, starts at another time. */
 const startTicks = (pid: number): string | undefined => {
-  const file = `/proc/${String(pid)}/stat`;
-  // The command name before it is in parentheses and may hold spaces.
-  return existsSync(file)
-    ? readFileSync(file, "utf8").split(") ").at(-1)?.split(" ", 20)[19]
-    : undefined;
+  try {
+    // The command name before it is in parentheses and may hold spaces.
+    return readFileSync(`/proc/${String(pid)}/stat`, "utf8")
+      .split(") ")
+      .at(-1)
+      ?.split(" ", 20)[19];
+  } catch {
+    return undefined; // The process ended before its file was read.
+  }
 };
 
+/** What `pids.json` holds; a bare pid is what the previous version wrote. */
 const readStarted = (): Started[] =>
-  existsSync(PIDS) ? (JSON.parse(readFileSync(PIDS, "utf8")) as Started[]) : [];
+  existsSync(PIDS)
+    ? (JSON.parse(readFileSync(PIDS, "utf8")) as (number | Started)[]).map((entry) =>
+        typeof entry === "number" ? { pid: entry, startTicks: undefined } : entry,
+      )
+    : [];
 
 const remember = (pid: number): void => {
   writeFileSync(PIDS, JSON.stringify([...readStarted(), { pid, startTicks: startTicks(pid) }]));
@@ -80,7 +89,8 @@ const remember = (pid: number): void => {
 
 const stopProcesses = (): void => {
   for (const { pid, startTicks: recorded } of readStarted()) {
-    if (recorded !== startTicks(pid)) {
+    // A bare pid of the previous version has no start time to compare.
+    if (recorded !== undefined && recorded !== startTicks(pid)) {
       continue;
     }
     try {

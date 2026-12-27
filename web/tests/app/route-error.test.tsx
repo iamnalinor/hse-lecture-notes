@@ -70,6 +70,16 @@ describe("RouteError", () => {
     expect(screen.queryByText(/Нет интернета/u)).toBeNull();
   });
 
+  it("does not blame the connection for a TypeError of the page itself", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    connection.isOnline = false;
+    show(throwing(new TypeError("Cannot read properties of undefined (reading 'rows')")), "/");
+    expect(
+      await screen.findByText("Cannot read properties of undefined (reading 'rows')"),
+    ).toBeVisible();
+    expect(screen.queryByText(/Нет интернета/u)).toBeNull();
+  });
+
   it("names the thrown value when it is not an error", async () => {
     show(throwing("quota exceeded"), "/");
     expect(await screen.findByText("quota exceeded")).toBeVisible();

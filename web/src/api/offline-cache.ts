@@ -71,7 +71,7 @@ const fetchFile = async (
 Downloads every document that is missing or outdated. The requests go through the service worker,
 which stores them; without a controlling worker nothing would be saved, so the caller checks first.
 Progress is in bytes (gzip, `fileWeight`), so it grows evenly whatever the files' sizes.
-The first failed file stops the parallel downloads: nothing is requested or reported after it.
+The first failed file stops the parallel downloads in the same tick: nothing is requested or reported after it.
 */
 export const downloadAll = async (
   manifest: OfflineManifest,
@@ -86,17 +86,18 @@ export const downloadAll = async (
   const signal = background?.signal ?? failure.signal;
   const worker = async (): Promise<void> => {
     for (let path = queue.shift(); path !== undefined; path = queue.shift()) {
-      await fetchFile(path, signal, background);
-      done += fileWeight(manifest, path);
-      onProgress(done, total);
+      try {
+        await fetchFile(path, signal, background);
+        done += fileWeight(manifest, path);
+        onProgress(done, total);
+      } catch (error) {
+        // Before another worker that finished its file reports it and asks for the next one.
+        failure.abort(error);
+        throw error;
+      }
     }
   };
   onProgress(0, total);
   const workers = background === undefined ? PARALLEL_DOWNLOADS : 1;
-  try {
-    await Promise.all(Array.from({ length: workers }, worker));
-  } catch (error) {
-    failure.abort(error);
-    throw error;
-  }
+  await Promise.all(Array.from({ length: workers }, worker));
 };

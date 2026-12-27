@@ -57,6 +57,19 @@ describe("downloadAll", () => {
     expect(onProgress).toHaveBeenCalledTimes(reported);
   });
 
+  it("aborts the other downloads in the tick a file fails, before they report or ask for more", async () => {
+    const requests = stubNetwork((url) =>
+      Promise.resolve(
+        url.endsWith("/0.html") ? new Response("", { status: 404 }) : new Response("text"),
+      ),
+    );
+    const onProgress = vi.fn<(done: number, total: number) => void>();
+
+    await expect(downloadAll(MANIFEST, onProgress)).rejects.toThrow("data/0.html: HTTP 404");
+    expect(requests).toHaveLength(4);
+    expect(onProgress).toHaveBeenCalledTimes(1);
+  });
+
   it("downloads every missing file and reports the whole progress", async () => {
     const requests = stubNetwork(() => Promise.resolve(new Response("text")));
     const onProgress = vi.fn<(done: number, total: number) => void>();
