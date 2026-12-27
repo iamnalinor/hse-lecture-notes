@@ -35,9 +35,8 @@ const WhenSchema = z.string();
 const PartSchema = z.object({ name: z.string(), when: WhenSchema.optional() });
 const InputMaxSchema = z.number().positive().max(10).optional();
 const ElementSchema = z.object({
+  /** Under the threshold the grade is the mark of this work, as the rules of HSE define a blocking work. */
   blocking: z.boolean().default(false),
-  /** Under the threshold the grade is the mark of this work. */
-  fail_is_grade: z.boolean().default(false),
   input_max: InputMaxSchema,
   name: z.string(),
   note: z.string().optional(),

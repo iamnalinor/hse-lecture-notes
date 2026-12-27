@@ -48,13 +48,11 @@ type RowPart = { readonly name: string; readonly weight: number; readonly when: 
 export type GradeRow = RowPart & {
   readonly inputMax?: number | undefined;
   readonly isExam: boolean;
-  /** Under the threshold its mark is the whole grade. */
-  readonly isGradeWhenFailed: boolean;
   /** Its marks are rounded to whole numbers before they are weighed. */
   readonly isRounded: boolean;
   readonly note: string | undefined;
   readonly parts: readonly RowPart[];
-  /** The least mark of a blocking work, out of 10. */
+  /** The least mark of a blocking work, out of 10. A lower mark is the whole grade. */
   readonly threshold: number | undefined;
 };
 
@@ -77,7 +75,6 @@ export const gradeRows = (
     return {
       inputMax: element.input_max,
       isExam: name.startsWith(EXAM),
-      isGradeWhenFailed: element.fail_is_grade,
       isRounded: element.rounded,
       name,
       note,
@@ -98,7 +95,6 @@ export const gradeRows = (
           {
             inputMax: exam.input_max,
             isExam: true,
-            isGradeWhenFailed: false,
             isRounded: false,
             name: EXAM,
             note: undefined,

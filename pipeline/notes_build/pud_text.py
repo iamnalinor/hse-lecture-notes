@@ -172,11 +172,14 @@ def _work_rows(el: dict) -> list[str]:
         *(["по желанию"] if "skip_from" in el else []),
         *([f"максимум {_decimal(el['input_max'])}"] if "input_max" in el else []),
         *(
-            [f"блокирующий, порог {_tenths(el['threshold'] * 100):.1f}".replace(".", ",")]
+            [
+                f"блокирующий, порог {_tenths(el['threshold'] * 100):.1f}, ниже — итог равен этой оценке".replace(
+                    ".", ","
+                )
+            ]
             if el.get("blocking")
             else []
         ),
-        *(["ниже порога ставят оценку за эту работу"] if el.get("fail_is_grade") else []),
         *([el["note"]] if "note" in el else []),
     ]
     name = f"{el['name']} ({'; '.join(details)})" if details else el["name"]
