@@ -20,6 +20,7 @@ from .common import (
     katex_macros,
     write_json,
 )
+from .course_names import NAMES
 from .legal import LEGAL_SCOPE, legal_catalog_data
 
 HIGHLIGHT_DAYS = 14
@@ -140,6 +141,13 @@ def review_links(site: Path, index: dict, preps: dict[str, list[dict]]) -> list[
     return links
 
 
+def course_config() -> dict:
+    """`courses.json` of the templates with the official names of the courses."""
+    config = json.loads(CONFIG.read_text(encoding="utf-8"))
+    courses = {key: {"name": NAMES[key]["name"], **course} for key, course in config["courses"].items()}
+    return {**config, "courses": courses}
+
+
 def write_site_data(
     paths: BuildPaths, index: dict, metas: list[dict], legal_metas: list[dict] | None = None
 ) -> None:
@@ -151,7 +159,7 @@ def write_site_data(
     write_json(
         paths.site / "courses.json",
         {
-            "config": json.loads(CONFIG.read_text(encoding="utf-8")),
+            "config": course_config(),
             "lectures": index["lectures"],
             "preps": preps,
             "programs": [page["id"] for page in syllabi],

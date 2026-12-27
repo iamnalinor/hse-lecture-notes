@@ -15,6 +15,8 @@ import yaml
 
 from schemas import check
 
+from .course_names import NAMES
+
 DIR = Path("pud")
 SCHEMA = "pud"
 THRESHOLD = 0.35
@@ -117,6 +119,9 @@ def validate(data: object, file_name: str) -> list[str]:
         return errors
     if f"{data['id']}.yaml" != file_name:
         errors.append(f"id {data['id']!r} does not match the file name {file_name}")
+    official = NAMES.get(data["id"])
+    if official and data["title"] != official["name"]:
+        errors.append(f"title {data['title']!r} is not {official['name']!r} of course-names.json")
     errors += _check_spans(data)
     for stage in data.get("grading", []):
         errors += _check_stage(stage, f"grading (modules {stage['modules'][0]}–{stage['modules'][1]})")

@@ -712,9 +712,8 @@ end
 
 local function set_template_meta(doc, config)
   local meta = doc.meta
-  local course_cfg = (config.courses or {})[S.course or ''] or {}
-  -- Extra notes have no entry in courses.json and name their course in the front matter.
-  local course_name = course_cfg.name or meta_str(meta, 'course_name') or (S.course or '')
+  -- The build passes the name of a catalog course; extra notes have theirs in the front matter.
+  local course_name = meta_str(meta, 'course_name') or (S.course or '')
   meta['course_name'] = pandoc.MetaString(course_name)
   meta['program'] = pandoc.MetaString(config.program or '')
   local date = meta_str(meta, 'date')

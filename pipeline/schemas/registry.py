@@ -17,6 +17,7 @@ PATTERNS = {
     "content/legal/title-format.json": "legal-title-format",
     "content/legal/rounding-clause.json": "rounding-clause",
     "content/prep/*/*-bank.yaml": "ticket-bank",
+    "content/program/course-names.json": "course-names",
     "content/program/curriculum-*.yaml": "curriculum",
     "content/pud/*.yaml": "pud",
     "tests/fixtures/demo/pud/*.yaml": "pud",

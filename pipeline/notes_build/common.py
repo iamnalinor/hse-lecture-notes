@@ -12,6 +12,8 @@ from typing import Self
 import pypandoc
 import yaml
 
+from .course_names import NAMES
+
 ROOT = Path(__file__).resolve().parents[2]
 CONTENT = ROOT / "content"
 CACHE = ROOT / ".cache"
@@ -302,6 +304,11 @@ def run_pandoc(doc: Doc, to: str, out: Path, extra: list[str]) -> None:
         f"notes_config={CONFIG}",
         "-M",
         f"site_url={SITE_URL}",
+        *(
+            ["-M", f"course_name={NAMES[doc.course]['name']}"]
+            if doc.kind != EXTRA_SCOPE and doc.course in NAMES
+            else []
+        ),
         *(["-M", f"updated={d}"] if doc.kind == "notes" and (d := updated_date(doc.path)) else []),
         *extra,
         "--",  # Keep the input path out of Pandoc's option parsing.

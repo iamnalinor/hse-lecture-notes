@@ -4,6 +4,7 @@
 # утвержден 14.05.2026). Сборка кладет его на сайт как
 # site-data/curriculum.json (pipeline/notes_build/curriculum.py), внизу главной рисуется диаграмма Ганта.
 #
+# Полные и краткие названия дисциплин — в course-names.json рядом, по id.
 # hours — контактные часы в модулях 1–4 (колонки плана «Распределение контактных часов по модулям»);
 # attestations — модули, где у дисциплины в плане стоит «А» (экзамен или оценка в этом модуле).
 # lectures — сколько лекций в модулях 1–4 у курсов с конспектами, по таблицам лекций в context/courses/; 0 —
@@ -46,23 +47,23 @@ breaks:
 
 # Порядок строк важен: дисциплины с одинаковыми модулями сайт показывает в том же порядке.
 disciplines:
-  - { id: algebra, name: Алгебра, short: Алгебра, category: math, credits: 8, hours: [28, 28, 44, 44], attestations: [2, 4], lectures: [8, 7, 10, 0] }
-  - { id: calculus, name: Математический анализ, short: Матан, category: math, credits: 8, hours: [28, 28, 40, 40], attestations: [2, 4], lectures: [8, 7, 10, 0] }
-  - { id: discrete, name: Дискретная математика, short: Дискра, category: math, credits: 8, hours: [28, 28, 40, 40], attestations: [2, 4], lectures: [8, 7, 10, 0] }
+  - { id: algebra, category: math, credits: 8, hours: [28, 28, 44, 44], attestations: [2, 4], lectures: [8, 7, 10, 0] }
+  - { id: calculus, category: math, credits: 8, hours: [28, 28, 40, 40], attestations: [2, 4], lectures: [8, 7, 10, 0] }
+  - { id: discrete, category: math, credits: 8, hours: [28, 28, 40, 40], attestations: [2, 4], lectures: [8, 7, 10, 0] }
 
-  - { id: aiya, name: Алгоритмы и алгоритмические языки, short: АиАЯ, category: prog, credits: 5, hours: [0, 62, 66, 0], attestations: [3], lectures: [0, 7, 9, 0] }
-  - { id: arch, name: Архитектура ЭВМ и язык ассемблера, short: Архитектура ЭВМ, category: prog, credits: 3, hours: [0, 0, 0, 80], attestations: [4] }
-  - { id: intro-prog, name: Введение в программирование, short: Введение в программирование, category: prog, credits: 3, hours: [24, 0, 0, 0], attestations: [1] }
-  - { id: intro-se, name: Введение в программную инженерию, short: ВвПИ, category: prog, credits: 4, hours: [18, 18, 0, 0], attestations: [2] }
-  - { id: cpp, name: Основы программирования на C++, short: C++, category: prog, credits: 5, hours: [0, 0, 40, 40], attestations: [4], lectures: [0, 0, 10, 0] }
+  - { id: aiya, category: prog, credits: 5, hours: [0, 62, 66, 0], attestations: [3], lectures: [0, 7, 9, 0] }
+  - { id: arch, category: prog, credits: 3, hours: [0, 0, 0, 80], attestations: [4] }
+  - { id: intro-prog, category: prog, credits: 3, hours: [24, 0, 0, 0], attestations: [1] }
+  - { id: intro-se, category: prog, credits: 4, hours: [18, 18, 0, 0], attestations: [2] }
+  - { id: cpp, category: prog, credits: 5, hours: [0, 0, 40, 40], attestations: [4], lectures: [0, 0, 10, 0] }
   # 11 вариантов семинара (по выбору). Часы у семи — 10/14/20 (всего 44), у четырех (Android, iOS, веб,
   # кибербезопасность) — 14/14/20 (48); взяты самые частые. Аттестация — в модуле 3.
-  - { id: nis, name: Научно-исследовательский семинар, short: НИС, category: prog, credits: 3, hours: [10, 14, 20, 0], attestations: [3], variants: 11 }
+  - { id: nis, category: prog, credits: 3, hours: [10, 14, 20, 0], attestations: [3], variants: 11 }
 
-  - { id: history, name: История России, short: История, category: other, credits: 4, hours: [12, 16, 24, 24], attestations: [2, 4] }
-  - { id: state, name: Основы российской государственности, short: ОРГ, category: other, credits: 2, hours: [26, 0, 0, 0], attestations: [1] }
-  - { id: economics, name: Экономика, short: Экономика, category: other, credits: 3, hours: [0, 0, 16, 14], attestations: [4] }
-  - { id: safety, name: Безопасность жизнедеятельности, short: БЖД, category: other, credits: 1, hours: [9, 9, 0, 0], attestations: [2] }
+  - { id: history, category: other, credits: 4, hours: [12, 16, 24, 24], attestations: [2, 4] }
+  - { id: state, category: other, credits: 2, hours: [26, 0, 0, 0], attestations: [1] }
+  - { id: economics, category: other, credits: 3, hours: [0, 0, 16, 14], attestations: [4] }
+  - { id: safety, category: other, credits: 1, hours: [9, 9, 0, 0], attestations: [2] }
 
 # Не показываются. in_plan_total: входят ли часы в строку «Вся образовательная программа».
 excluded:

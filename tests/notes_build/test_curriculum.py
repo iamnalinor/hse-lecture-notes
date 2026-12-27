@@ -26,7 +26,7 @@ def test_real_plan_matches_header():
 
 
 def test_real_plan_scope():
-    data = curriculum.load(PLAN)
+    data = curriculum.export(PLAN)
     names = {d["name"] for d in data["disciplines"]}
     assert not {n for n in names if "Физическая" in n or "Английский" in n or "экзамен" in n.lower()}
     assert sum(d["short"] == "НИС" for d in data["disciplines"]) == 1
@@ -130,6 +130,7 @@ def test_build_without_plan_has_no_file(demo_without_figures: Path):
         ),
         ("lectures: [0, 7, 9, 0]", "lectures: [0, 7, 9]", "disciplines[3].lectures: [0, 7, 9] is too short"),
         ("id: calculus", "id: algebra", "repeated id"),
+        ("id: calculus", "id: unknown-course", "no name in course-names.json"),
         ("- id: prog\n", "- id: math\n", "repeated category 'math'"),
         ("{ module: 2, from", "{ module: 1, from", "module 1 is listed twice"),
         ('from: "2026-11-01"', 'from: "2026-10-31"', "module 2 must start after module 1 ends"),

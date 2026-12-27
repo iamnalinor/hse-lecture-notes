@@ -132,6 +132,7 @@ def test_weights_above_one_are_allowed():
         (("  - modules: [1, 2]", "  - modules: [1, 2]\n    rounding: up"), "rounding"),
         (("status: обязательный", "status: сам"), "status"),
         (("title: Алгебра", 'title: НИС "Алгебра"'), "without quotes"),
+        (("title: Алгебра", "title: Линейная алгебра"), "course-names.json"),
         (("when: { modules: [1, 1] }", "when: { modules: [2, 1] }"), "goes backwards"),
         (("credits: 8", "credits: 8\ncolor: red"), "'color' was unexpected"),
         (("id: algebra", "id: calculus"), "file name"),

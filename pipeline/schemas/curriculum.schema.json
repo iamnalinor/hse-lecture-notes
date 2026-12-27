@@ -56,11 +56,9 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "name", "short", "category", "credits", "hours", "attestations"],
+        "required": ["id", "category", "credits", "hours", "attestations"],
         "properties": {
-          "id": { "$ref": "#/$defs/id" },
-          "name": { "$ref": "#/$defs/text" },
-          "short": { "$ref": "#/$defs/text" },
+          "id": { "description": "A key of course-names.json, which holds the names.", "$ref": "#/$defs/id" },
           "category": { "type": "string" },
           "credits": { "type": "integer", "minimum": 1 },
           "hours": { "$ref": "#/$defs/hours" },

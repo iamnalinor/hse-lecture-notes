@@ -7,6 +7,8 @@ import yaml
 
 from schemas import check as schema
 
+from .course_names import NAMES
+
 FILE = Path("program") / "curriculum-2026-y1.yaml"
 MODULES = 4
 
@@ -32,6 +34,8 @@ def _repeated[T: (int, str)](values: list[T]) -> list[T]:
 def _check_discipline(d: dict, categories: set[str]) -> list[str]:
     where = f"discipline {d['id']!r}"
     errors = []
+    if d["id"] not in NAMES:
+        errors.append(f"{where}: no name in course-names.json")
     if d["category"] not in categories:
         errors.append(f"{where}: unknown category {d['category']!r}")
     if any(d["hours"][int(a) - 1] == 0 for a in d["attestations"]):
@@ -120,7 +124,8 @@ def export(path: Path) -> dict:
     errors = validate(data)
     if errors:
         raise CurriculumError(f"{path.name}: " + "; ".join(errors))
-    out = {k: data[k] for k in ("title", "categories", "disciplines")}
+    out = {k: data[k] for k in ("title", "categories")}
+    out["disciplines"] = [{**d, **NAMES[d["id"]]} for d in data["disciplines"]]
     # The site compares weekly workloads across modules of different lengths.
     weeks = module_weeks(data)
     out["module_spans"] = [{**s, "weeks": weeks[s["module"]]} for s in data["module_spans"]]

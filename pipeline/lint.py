@@ -28,7 +28,6 @@ def extra_config(cfg: dict[str, Any], doc: Doc) -> dict[str, Any]:
     """Course config for a note outside the catalog: its course has no schedule and keeps practice."""
     date = parse_day(Report(), doc.rel, doc.meta, "date")
     course = {
-        "name": doc.meta.get("course_name"),
         "weekday": date.weekday() if date else None,
         "has_practice": True,
     }
