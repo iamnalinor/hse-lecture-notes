@@ -8,7 +8,7 @@ import {
   weighAlgebraHomework,
 } from "./algebra-homework";
 import { readDiscreteHomework, weighDiscreteHomework } from "./discrete-homework";
-import { type Entry, readEntries, readHead, SheetLayoutError } from "./sheet";
+import { type Entry, readEntries, readHead } from "./sheet";
 import { shortName } from "./student";
 
 /** Sheets with the works inside one element of the sheet of totals. */
@@ -67,9 +67,6 @@ export function readWorks(
   const sheet: WorkSheet = WORK_SHEETS[kind];
   const head = readHead(cells);
   const listed = readEntries(head, sheetGroup);
-  if (listed.length === 0) {
-    throw new SheetLayoutError("no students");
-  }
   const store = (entries: readonly Entry[], read: (entry: Entry) => readonly StoredPart[]) =>
     entries.map((entry) => ({
       group: entry.group,

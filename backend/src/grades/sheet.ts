@@ -147,7 +147,17 @@ export function readEntries({ groupAt, nameAt, rows }: Head, sheetGroup: null | 
       entries.push({ group, name, row });
     }
   }
+  checkGroups(entries, sheetGroup);
   return entries;
+}
+
+function checkGroups(entries: Entry[], sheetGroup: null | string): void {
+  if (entries.length === 0) {
+    throw new SheetLayoutError("no students");
+  }
+  if (sheetGroup === null && entries.every((entry) => entry.group === null)) {
+    throw new SheetLayoutError("no recognized groups");
+  }
 }
 
 function readMarks(
@@ -174,9 +184,6 @@ export function readSheet(
   const head = readHead(cells);
   const columns = layout.elements.map((element) => findColumns(head.headings, element));
   const entries = readEntries(head, sheetGroup);
-  if (entries.length === 0) {
-    throw new SheetLayoutError("no students");
-  }
   const marked = markedColumns(entries.map(({ row }) => row));
   return entries.map(({ group, name, row }) => ({
     group,
