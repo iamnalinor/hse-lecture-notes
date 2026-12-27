@@ -4,7 +4,8 @@ import { LockIcon, UnlockIcon } from "#web/shared/ui/icons.tsx";
 const TAG =
   "inline-flex items-center gap-1 rounded-md whitespace-nowrap py-0.5 pr-2 pl-1.5 text-footnote";
 
-const BLOCKING_HINT = "Ниже порога итог равен оценке за эту работу";
+const BLOCKING_HINT =
+  "Ниже порога итог равен этой оценке, а если таких работ несколько — самой низкой";
 
 /** The blocking work in the calculator: only the lock, its threshold is in the hint. */
 export const BlockingLock = ({ threshold }: { readonly threshold: number }) => {

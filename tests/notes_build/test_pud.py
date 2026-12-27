@@ -225,10 +225,10 @@ def test_markdown_has_the_whole_syllabus():
     assert "# Оценка {#grading}" in markdown
     assert f"Без экзамена: оценка = {works}. Экзамен можно не сдавать, если это не ниже 4." in markdown
     assert f"С экзаменом: оценка = 0,3 · ({works}) + 0,7 · Экзамен." in markdown
-    assert (
-        "| СР (блокирующий, порог 3,5, ниже — итог равен этой оценке) | сессия модуля 2 | 61 % |" in markdown
-    )
+    assert "| СР (блокирующий, порог 3,5) | сессия модуля 2 | 61 % |" in markdown
     assert "| — ИДЗ-2 | до 25 декабря | 6 % |" in markdown
+    assert pud_text.FAILED_BLOCKING in markdown
+    assert pud_text.FAILED_BLOCKING not in pud_text.markdown(load_text(text.replace(", blocking: true", "")))
     assert "[по ПОПАТКУС](/legal/popatkus/#p_14)" in markdown
 
 

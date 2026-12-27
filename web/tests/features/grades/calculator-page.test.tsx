@@ -222,7 +222,7 @@ describe("grade calculator page", () => {
     expect(screen.getByText("7,60")).not.toHaveClass("text-red");
     set("КР-1", "2");
     expect(result()).toBe(failed("Итог2,00"));
-    expect(screen.getByRole("status")).toHaveTextContent("2,00");
+    expect(within(screen.getByRole("status")).getByText("2,00")).toHaveClass("text-red");
   });
 
   it("takes no marks in the published page until its script runs", () => {
