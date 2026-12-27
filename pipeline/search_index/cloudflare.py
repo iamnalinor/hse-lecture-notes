@@ -371,6 +371,7 @@ class IndexSync:
             raise ValueError("Partial vector sync needs the global selection")
         self.cf, self.docs, self.blocks, self.refs = cf, docs, blocks, refs
         self._block_hashes = {b.id: b.content_hash for b in blocks}
+        self._affected_refs: set[tuple[str, str]] = set()
         self.skip_vectorize, self.only_course, self.global_blocks = skip_vectorize, only_course, global_blocks
         self.allow_mass_deletion = allow_mass_deletion
         self._inventory: tuple[set[str], set[str]] | None = None
@@ -384,7 +385,7 @@ class IndexSync:
             "blocks_deleted": 0,
             "vectors_upserted": 0,
             "vectors_deleted": 0,
-            "refs_updated": 0,
+            "refs_affected": 0,
         }
 
     def run(self) -> dict[str, int]:
@@ -550,9 +551,9 @@ class IndexSync:
             stmts.append((f"DELETE FROM course_blocks WHERE id IN ({marks})", batch_ids))
         return stmts
 
-    def _reference_statements(self, changed_ids: set[str]) -> tuple[list[D1Statement], int]:
+    def _reference_statements(self, changed_ids: set[str]) -> list[D1Statement]:
         if not changed_ids:
-            return [], 0
+            return []
         stmts: list[D1Statement] = [
             (
                 f"DELETE FROM block_references WHERE from_block_id IN ({_marks(len(chunk))})",
@@ -581,7 +582,10 @@ class IndexSync:
             )
             for chunk in _batches(affected_refs, _REFERENCE_INSERT_BATCH)
         )
-        return stmts, len(affected_refs)
+        # Both documents of a pair may write it: count the pair once.
+        self._affected_refs.update(affected_refs)
+        self.stats["refs_affected"] = len(self._affected_refs)
+        return stmts
 
     def _sync_documents_and_blocks(
         self,
@@ -608,18 +612,15 @@ class IndexSync:
             stmts: list[D1Statement] = []
             if doc_changed:
                 stmts.append(self._doc_upsert_statement(d))
-            ref_count = 0
             if upserts:
                 stmts.extend(self._block_upsert_statements(upserts))
-                ref_stmts, ref_count = self._reference_statements({b.id for b in upserts})
-                stmts.extend(ref_stmts)
+                stmts.extend(self._reference_statements({b.id for b in upserts}))
             if deletes:
                 stmts.extend(self._block_delete_statements(deletes))
             self.cf.d1_batch(stmts)
             self.stats["docs_upserted" if doc_changed else "docs_skipped"] += 1
             self.stats["blocks_upserted"] += len(upserts)
             self.stats["blocks_deleted"] += len(deletes)
-            self.stats["refs_updated"] += ref_count
 
         current_doc_ids = {d.id for d in self.docs}
         for old_doc_id in sorted(set(existing_docs) - current_doc_ids):
@@ -636,17 +637,15 @@ class IndexSync:
         orphan_upserts = [b for group in changed_by_doc.values() for b in group]
         orphan_deletes = [block_id for group in removed_by_doc.values() for block_id in group]
         if orphan_upserts or orphan_deletes:
-            ref_stmts, ref_count = self._reference_statements({b.id for b in orphan_upserts})
             self.cf.d1_batch(
                 [
                     *self._block_upsert_statements(orphan_upserts),
-                    *ref_stmts,
+                    *self._reference_statements({b.id for b in orphan_upserts}),
                     *self._block_delete_statements(orphan_deletes),
                 ]
             )
             self.stats["blocks_upserted"] += len(orphan_upserts)
             self.stats["blocks_deleted"] += len(orphan_deletes)
-            self.stats["refs_updated"] += ref_count
 
     def _classify_blocks(
         self, existing: dict[str, tuple[str, int]]

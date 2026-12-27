@@ -44,10 +44,8 @@ def stored(cf: FakeBackend) -> dict[str, list[tuple[Any, ...]]]:
     return {**rows, "vectors": sorted((v,) for v in cf.vectors)}
 
 
-def assert_d1_consistent(
-    cf: FakeBackend, allowed_doc_states: set[tuple[str, tuple[tuple[str, str], ...]]]
-) -> None:
-    """Immediately after an interruption the tables the Worker reads stay mutually consistent."""
+def assert_d1_consistent(cf: FakeBackend, *corpora: corpus.Corpus) -> None:
+    """Immediately after an interruption every document and reference is whole and comes from one of `corpora`."""
     blocks = {
         r["id"]: (r["statement_tex"], r["content_hash"])
         for r in cf.db.execute("SELECT id, statement_tex, content_hash FROM course_blocks")
@@ -71,6 +69,33 @@ def assert_d1_consistent(
         "   OR to_block_id NOT IN (SELECT id FROM course_blocks)"
     ).fetchall()
     assert dangling == [], "dangling block_references exposed mid-sync"
+    # A reference belongs to a version of its source: an old text must not get the links of the new one.
+    allowed_refs = {
+        (src, block.content_hash, dst)
+        for _, corpus_blocks, refs in corpora
+        for block in corpus_blocks
+        for src, dst in refs
+        if src == block.id
+    }
+    stored_refs = {
+        (r["from_block_id"], blocks[r["from_block_id"]][1], r["to_block_id"])
+        for r in cf.db.execute("SELECT from_block_id, to_block_id FROM block_references")
+    }
+    assert stored_refs <= allowed_refs, "a reference does not match the stored version of its source"
+    allowed_doc_states = {
+        (
+            doc.content_hash,
+            tuple(
+                sorted(
+                    (b.id, b.statement_tex)
+                    for b in corpus_blocks
+                    if (b.course, b.doc_kind, b.doc_id) == (doc.course, doc.doc_kind, doc.doc_id)
+                )
+            ),
+        )
+        for docs, corpus_blocks, _ in corpora
+        for doc in docs
+    }
     for doc in cf.db.execute("SELECT id, course, doc_kind, doc_id, content_hash FROM course_documents"):
         doc_blocks = tuple(
             (r["id"], r["statement_tex"])
@@ -97,20 +122,6 @@ def test_a_sync_interrupted_at_any_write_is_repaired_by_the_next_one(
 ) -> None:
     old, new = corpus_of(tmp_path, BEFORE), corpus_of(tmp_path, after)
     target = new if retried == "after" else old
-    allowed_doc_states = {
-        (
-            doc.content_hash,
-            tuple(
-                sorted(
-                    (b.id, b.statement_tex)
-                    for b in blocks
-                    if (b.course, b.doc_kind, b.doc_id) == (doc.course, doc.doc_kind, doc.doc_id)
-                )
-            ),
-        )
-        for docs, blocks, _ in (old, new)
-        for doc in docs
-    }
     clean = FakeBackend()
     cloudflare.sync_to_cloudflare(clean, *target)
     for writes in range(100):
@@ -120,7 +131,7 @@ def test_a_sync_interrupted_at_any_write_is_repaired_by_the_next_one(
         try:
             cloudflare.sync_to_cloudflare(cf, *new)
         except InterruptedSyncError as step:
-            assert_d1_consistent(cf, allowed_doc_states)
+            assert_d1_consistent(cf, old, new)
             cf.writes_left = None
             cloudflare.sync_to_cloudflare(cf, *target)
             assert stored(cf) == stored(clean), f"interrupted before: {step}"
@@ -177,20 +188,6 @@ def test_cross_document_references_survive_interruption_and_rollback(
     old = multi_doc_corpus(tmp_path / "old", before_files)
     new = multi_doc_corpus(tmp_path / "new", after_files)
     target = new if retried == "after" else old
-    allowed_doc_states = {
-        (
-            doc.content_hash,
-            tuple(
-                sorted(
-                    (b.id, b.statement_tex)
-                    for b in blocks
-                    if (b.course, b.doc_kind, b.doc_id) == (doc.course, doc.doc_kind, doc.doc_id)
-                )
-            ),
-        )
-        for docs, blocks, _ in (old, new)
-        for doc in docs
-    }
     clean = FakeBackend()
     cloudflare.sync_to_cloudflare(clean, *target)
     for writes in range(100):
@@ -200,7 +197,7 @@ def test_cross_document_references_survive_interruption_and_rollback(
         try:
             cloudflare.sync_to_cloudflare(cf, *new)
         except InterruptedSyncError as step:
-            assert_d1_consistent(cf, allowed_doc_states)
+            assert_d1_consistent(cf, old, new)
             cf.writes_left = None
             cloudflare.sync_to_cloudflare(cf, *target)
             assert stored(cf) == stored(clean), f"interrupted before: {step}"
@@ -208,6 +205,14 @@ def test_cross_document_references_survive_interruption_and_rollback(
             assert writes >= 4
             return
     pytest.fail("the sync never finished")
+
+
+def test_a_reference_between_documents_is_counted_once(tmp_path: Path) -> None:
+    source = multi_doc_corpus(tmp_path, {"01_a": {"y": "Свойство."}, "02_b": {"x": "Лемма по [-@lem:y]."}})
+    cf = FakeBackend()
+    stats = cloudflare.sync_to_cloudflare(cf, *source)
+    assert len(stored(cf)["references"]) == 1
+    assert stats["refs_affected"] == 1
 
 
 def test_a_new_vector_format_embeds_every_block_again(tmp_path: Path, monkeypatch: Any) -> None:

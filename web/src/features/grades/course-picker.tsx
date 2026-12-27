@@ -23,61 +23,63 @@ type Props = {
   readonly picked: Pick<PudIndexEntry, "id" | "title">;
 };
 
-const contentStateOf = (
+type MenuState =
+  | { readonly courses: readonly PudIndexEntry[]; readonly kind: "ready" }
+  | { readonly error: Error; readonly isLoading: boolean; readonly kind: "error" }
+  | { readonly kind: "loading" };
+
+const menuStateOf = (
   courses: readonly PudIndexEntry[] | undefined,
   error: Error | null,
-): string => {
+  isLoading: boolean,
+): MenuState => {
   if (courses !== undefined) {
-    return "ready";
+    return { courses, kind: "ready" };
   }
-  return error === null ? "loading" : "error";
+  return error === null ? { kind: "loading" } : { error, isLoading, kind: "error" };
 };
 
 const MenuBody = ({
-  courses,
   curriculum,
-  error,
-  isLoading,
   onPick,
   onRetry,
   pickedId,
+  state,
 }: {
-  readonly courses: readonly PudIndexEntry[] | undefined;
   readonly curriculum: Curriculum | undefined;
-  readonly error: Error | null;
-  readonly isLoading: boolean;
   readonly onPick: () => void;
   readonly onRetry: () => void;
   readonly pickedId: string;
+  readonly state: MenuState;
 }) => {
-  if (courses !== undefined) {
+  if (state.kind === "ready") {
     return (
       <CourseDirectory
-        blocks={pudBlocks(courses, curriculum)}
+        blocks={pudBlocks(state.courses, curriculum)}
         onPick={onPick}
         pickedId={pickedId}
         place="menu"
       />
     );
   }
-  if (error !== null) {
+  if (state.kind === "error") {
     return (
       <div className="space-y-3 p-3" role="alert">
         <div>
           <p className="text-subhead font-semibold text-ink">Не удалось загрузить список курсов</p>
           <p className="mt-0.5 text-footnote text-pretty wrap-anywhere text-muted">
-            {failureDetail(error)}
+            {failureDetail(state.error)}
           </p>
         </div>
         {/* `aria-disabled`, not `disabled`: the focus stays on the button if the retry fails again. */}
         <button
-          aria-busy={isLoading}
-          aria-disabled={isLoading}
-          className={`${BUTTON_SECONDARY} aria-disabled:cursor-default aria-disabled:opacity-50`}
-          onClick={isLoading ? undefined : onRetry}
+          aria-busy={state.isLoading}
+          aria-disabled={state.isLoading}
+          className={BUTTON_SECONDARY}
+          onClick={state.isLoading ? undefined : onRetry}
           type="button"
         >
-          {isLoading ? <Spinner /> : <RotateCwIcon size={16} />}
+          {state.isLoading ? <Spinner size={16} /> : <RotateCwIcon size={16} />}
           Повторить
         </button>
       </div>
@@ -106,11 +108,12 @@ The course is the title of the calculator: a tap on it opens the other courses.
 export const CoursePicker = ({ courses, error, isLoading, isSwitched, onRetry, picked }: Props) => {
   // Without the study plan the courses are listed in one block.
   const { data: curriculum } = useQuery({ ...curriculumQuery, throwOnError: false });
-  const shownError = useLastError(error);
+  const state = menuStateOf(courses, useLastError(error), isLoading);
   const { buttonRef, dialogRef, isOpen, onClosed, open, pick } = useMenuDialog(
     "title",
     '[aria-current="page"], button',
-    contentStateOf(courses, shownError),
+    // The study plan regroups the courses: the link with the focus may be mounted again.
+    `${state.kind}:${curriculum === undefined ? "flat" : "grouped"}`,
   );
   const dialogId = useId();
   return (
@@ -137,13 +140,11 @@ export const CoursePicker = ({ courses, error, isLoading, isSwitched, onRetry, p
       </h1>
       <MenuDialog dialogRef={dialogRef} id={dialogId} label="Курсы" onClosed={onClosed}>
         <MenuBody
-          courses={courses}
           curriculum={curriculum}
-          error={shownError}
-          isLoading={isLoading}
           onPick={pick}
           onRetry={onRetry}
           pickedId={picked.id}
+          state={state}
         />
       </MenuDialog>
     </>

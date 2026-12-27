@@ -175,6 +175,10 @@ test("calculator course menu stays inside the viewport or closes when the title 
   await expect(dialog).toBeHidden();
 });
 
+/** Not `boundingBox`: the menu is scaled while it opens. */
+const layoutSize = async (button: Locator): Promise<readonly number[]> =>
+  await button.evaluate((element: HTMLElement) => [element.offsetWidth, element.offsetHeight]);
+
 test("calculator course menu moves focus across loading, error retry, and loaded states", async ({
   page,
 }) => {
@@ -186,17 +190,20 @@ test("calculator course menu moves focus across loading, error retry, and loaded
     await route.fulfill({ json: ALGEBRA_PUD, status: 200 });
   });
 
-  const firstAttempt = Promise.withResolvers<void>();
-  const secondAttempt = Promise.withResolvers<void>();
+  // The loader of the route waits for the first answer, the opened page asks again, «Повторить» asks last.
+  const pageAttempt = Promise.withResolvers<undefined>();
+  const retryAttempt = Promise.withResolvers<undefined>();
   let indexRequests = 0;
   await page.route("**/data/pud/index.json", async (route) => {
     indexRequests += 1;
-    if (indexRequests === 1) {
-      await firstAttempt.promise;
+    if (indexRequests <= 2) {
+      if (indexRequests === 2) {
+        await pageAttempt.promise;
+      }
       await route.fulfill({ body: "down", status: 503 });
       return;
     }
-    await secondAttempt.promise;
+    await retryAttempt.promise;
     await route.fulfill({ json: PUD_COURSES, status: 200 });
   });
 
@@ -210,11 +217,12 @@ test("calculator course menu moves focus across loading, error retry, and loaded
   const dialog = page.locator('dialog[open][data-sheet="menu"]');
   await expect(dialog.getByRole("status")).toHaveText("Загружаем список курсов…");
 
-  // Once the initial load fails, the error alert appears and focus moves from <dialog> to «Повторить».
-  firstAttempt.resolve();
+  // Once the load fails, the error alert appears and focus moves from <dialog> to «Повторить».
+  pageAttempt.resolve(undefined);
   const retry = dialog.getByRole("button", { name: "Повторить" });
   await expect(dialog.getByRole("alert")).toContainText("HTTP 503");
   await expect(retry).toBeFocused();
+  const idleSize = await layoutSize(retry);
 
   // Clicking «Повторить» keeps the button mounted, focused, disabled, and busy instead of flickering back to loading.
   await retry.click();
@@ -222,9 +230,10 @@ test("calculator course menu moves focus across loading, error retry, and loaded
   await expect(retry).toHaveAttribute("aria-busy", "true");
   await expect(retry).toBeFocused();
   await expect(dialog.getByText("Загружаем список курсов…")).toHaveCount(0);
+  expect(await layoutSize(retry)).toEqual(idleSize);
 
   // Once the retry succeeds, focus moves onto the active course link inside the open menu.
-  secondAttempt.resolve();
+  retryAttempt.resolve(undefined);
   const activeCourse = dialog.getByRole("link", { name: "Алгебра" });
   await expect(activeCourse).toBeVisible();
   await expect(activeCourse).toBeFocused();
