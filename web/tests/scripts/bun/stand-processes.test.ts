@@ -1,6 +1,6 @@
 import { expect, mock, test } from "bun:test";
 
-import { requireProc, stopStarted } from "../../../scripts/dev-contests.ts";
+import { requireProc, stopStarted } from "../../../scripts/stand-processes.ts";
 
 test("signals only a positive group with a verified start time", () => {
   const kill = mock<(pid: number, signal: string) => void>(() => undefined);
@@ -16,7 +16,7 @@ test("signals only a positive group with a verified start time", () => {
       { pid: 1237, startTicks: "42" },
       { pid: 1238, startTicks: "42" },
     ],
-    { current: (pid) => (pid === 1237 ? undefined : "42"), kill, warn },
+    { current: (pid) => (pid === 1237 ? undefined : "42"), hasGroup: () => false, kill, warn },
   );
   expect(kill.mock.calls).toEqual([[-1238, "SIGTERM"]]);
   expect(warn).toHaveBeenCalledTimes(7);
@@ -29,6 +29,7 @@ test("keeps unverified and failed processes for a subsequent stop", () => {
   expect(
     stopStarted([unverified, failed, { pid: 1237, startTicks: "42" }], {
       current: () => "42",
+      hasGroup: () => true,
       kill: (pid) => {
         if (pid === -1236) {
           throw new Error("Permission denied");
@@ -49,11 +50,26 @@ test("forgets processes that have ended, even when their pid is taken again", ()
       ],
       {
         current: (pid) => (pid === 1235 ? undefined : "43"),
+        hasGroup: (pid) => pid === 1236,
         kill,
         warn: mock(() => undefined),
       },
     ),
   ).toEqual([]);
+  expect(kill).not.toHaveBeenCalled();
+});
+
+test("keeps a group that outlived its leader", () => {
+  const kill = mock(() => undefined);
+  const orphaned = { pid: 1235, startTicks: "42" };
+  expect(
+    stopStarted([orphaned], {
+      current: () => undefined,
+      hasGroup: () => true,
+      kill,
+      warn: mock(() => undefined),
+    }),
+  ).toEqual([orphaned]);
   expect(kill).not.toHaveBeenCalled();
 });
 

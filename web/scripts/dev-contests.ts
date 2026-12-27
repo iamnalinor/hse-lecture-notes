@@ -15,6 +15,14 @@ import path from "node:path";
 import { env, exit } from "node:process";
 import { fileURLToPath } from "node:url";
 
+import {
+  isGroupAlive,
+  requireProc,
+  type Started,
+  startTicks,
+  stopStarted,
+} from "./stand-processes.ts";
+
 const WEB = fileURLToPath(new URL("../", import.meta.url));
 const BACKEND = path.resolve(WEB, "../backend");
 const STATE = path.join(WEB, ".cache", "contests-stand");
@@ -60,29 +68,6 @@ const waitFor = async (what: string, isUp: () => boolean | Promise<boolean>): Pr
   throw new Error(`${what} did not come up in ${String(WAIT_SECONDS)} s`);
 };
 
-type Started = { readonly pid: number; readonly startTicks?: string | undefined };
-
-/** Field 22 of `/proc/<pid>/stat`: a pid taken again by another process, after a reboot say, starts at another time. */
-const startTicks = (pid: number): string | undefined => {
-  try {
-    // The command name before it is in parentheses and may hold spaces.
-    return readFileSync(`/proc/${String(pid)}/stat`, "utf8")
-      .split(") ")
-      .at(-1)
-      ?.split(" ", 20)[19];
-  } catch {
-    return undefined; // The process ended before its file was read.
-  }
-};
-
-export const requireProc = (current: typeof startTicks): void => {
-  if (current(process.pid) === undefined) {
-    throw new Error(
-      "The contests stand needs Linux with readable /proc to verify process identities",
-    );
-  }
-};
-
 /** What `pids.json` holds; a bare pid is what the previous version wrote. */
 const readStarted = (): (number | Started)[] =>
   existsSync(PIDS) ? (JSON.parse(readFileSync(PIDS, "utf8")) as (number | Started)[]) : [];
@@ -91,53 +76,10 @@ const remember = (pid: number): void => {
   writeFileSync(PIDS, JSON.stringify([...readStarted(), { pid, startTicks: startTicks(pid) }]));
 };
 
-const isIdentified = ({ pid, startTicks: recorded }: Started): boolean =>
-  recorded !== undefined &&
-  recorded !== "" &&
-  pid > 1 &&
-  pid <= 2_147_483_647 &&
-  Number.isSafeInteger(pid);
-
-export const stopStarted = (
-  entries: readonly (number | Started)[],
-  {
-    current,
-    kill,
-    warn,
-  }: {
-    readonly current: typeof startTicks;
-    readonly kill: (pid: number, signal: "SIGTERM") => void;
-    readonly warn: (message: string) => void;
-  },
-): (number | Started)[] => {
-  /** Whether the entry must stay for another attempt. */
-  const isLeft = (entry: number | Started): boolean => {
-    // kill(-1) addresses every process the caller can signal.
-    const processInfo = typeof entry === "number" ? { pid: entry } : entry;
-    const { pid } = processInfo;
-    if (!isIdentified(processInfo)) {
-      warn(`Left PID ${String(pid)} alone: process identity could not be verified`);
-      return true;
-    }
-    if (current(pid) !== processInfo.startTicks) {
-      // After a reboot or a crash no process of ours is left, so nothing must block the next start.
-      warn(`PID ${String(pid)} of the stand has already ended`);
-      return false;
-    }
-    try {
-      kill(-pid, "SIGTERM");
-      return false;
-    } catch {
-      warn(`Could not stop PID ${String(pid)}`);
-      return true;
-    }
-  };
-  return entries.filter((entry) => isLeft(entry));
-};
-
 const stopProcesses = (): void => {
   const remaining = stopStarted(readStarted(), {
     current: startTicks,
+    hasGroup: isGroupAlive,
     kill: (pid, signal) => {
       process.kill(pid, signal);
     },

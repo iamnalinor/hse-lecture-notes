@@ -164,7 +164,11 @@ describe("grade calculator", () => {
 
   it("fails the semester for a blocking work under its threshold", () => {
     const elements = WORKS.map((work) => ({ ...work, blocking: true, threshold: 0.35 }));
-    expect(gradeOf({ elements }, { ДЗ: 10, КР: 3.4 })).toMatchObject({ isFailed: true });
+    expect(gradeOf({ elements }, { ДЗ: 10, КР: 3.4 })).toMatchObject({
+      isFailed: true,
+      rounded: 7,
+      value: 7.36,
+    });
     expect(gradeOf({ elements }, { ДЗ: 10, КР: 3.5 })?.isFailed).toBe(false);
     // An empty work counts as a zero.
     expect(gradeOf({ elements }, { ДЗ: 10 })?.isFailed).toBe(true);
@@ -179,6 +183,8 @@ describe("grade calculator", () => {
     const failed = { isFailed: true, rounded: 2, value: 2 };
     expect(gradeOf({ elements }, { ДЗ: 10, Экзамен: 2 })).toEqual(failed);
     expect(gradeOf({ elements }, { ДЗ: 10, Экзамен: 3 })).toMatchObject({ value: 7.2 });
+    const both = elements.map((work) => ({ ...exam, ...work }));
+    expect(gradeOf({ elements: both }, { ДЗ: 2.5, Экзамен: 2 })).toEqual(failed);
     // The exam is still ahead: the sum so far, which is not a grade yet.
     expect(gradeOf({ elements }, { ДЗ: 10 })).toMatchObject({ isFailed: true, value: 6 });
   });

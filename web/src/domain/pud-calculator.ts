@@ -201,12 +201,14 @@ export const calculateGrade = (
   }
   const counted = rows.map((row) => countRow(stage, row, marks));
   const value = totalPoints(stage, rows, marks);
-  const failedGrade = counted.find(
-    (work) =>
-      work.row.isGradeWhenFailed && isUnderThreshold(work) && !isMissed(stage, work.row, marks),
-  );
-  if (failedGrade !== undefined) {
-    const mark = markOf(failedGrade);
+  const failedGrades = counted
+    .filter(
+      (work) =>
+        work.row.isGradeWhenFailed && isUnderThreshold(work) && !isMissed(stage, work.row, marks),
+    )
+    .map((work) => markOf(work));
+  if (failedGrades.length > 0) {
+    const mark = Math.min(...failedGrades);
     return { isFailed: true, rounded: ROUND[stage.rounding_mode](mark), value: mark };
   }
   const hasMissed = rows.some((row) => isMissed(stage, row, marks));
