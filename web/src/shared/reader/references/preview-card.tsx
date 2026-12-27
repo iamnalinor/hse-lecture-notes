@@ -45,7 +45,7 @@ export const RefPreviewCard = ({ cardProps, onGo, refCallback, style, target }: 
 
   return createPortal(
     <div
-      className="z-50 w-[min(430px,calc(100vw-24px))] cursor-pointer rounded-lg border border-rule bg-card shadow-[0_18px_40px_-12px_rgba(0,0,0,0.25)]"
+      className="z-50 flex w-[min(430px,calc(100vw-24px))] cursor-pointer flex-col rounded-lg border border-rule bg-card shadow-[0_18px_40px_-12px_rgba(0,0,0,0.25)]"
       onClick={(event) => {
         const target = event.target;
         if (
@@ -64,7 +64,6 @@ export const RefPreviewCard = ({ cardProps, onGo, refCallback, style, target }: 
         }
         onGo();
       }}
-      onKeyDown={undefined}
       ref={refCallback}
       role="tooltip"
       style={style}
@@ -79,7 +78,7 @@ export const RefPreviewCard = ({ cardProps, onGo, refCallback, style, target }: 
           </span>
         )}
       </div>
-      <div className="prose-notes ref-preview max-h-72 overflow-hidden px-4 pt-1.5 pb-1 text-body/normal">
+      <div className="prose-notes ref-preview max-h-72 min-h-0 overflow-y-auto overscroll-contain px-4 pt-1.5 pb-1 text-body/normal">
         {html === undefined ? <TextSkeleton /> : renderPreview(html, target.weekId)}
       </div>
       <div className="flex justify-between border-t border-rule px-4 py-2 text-caption text-muted">

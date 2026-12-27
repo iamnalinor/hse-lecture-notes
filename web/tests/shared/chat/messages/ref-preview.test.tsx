@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 
 import { ChatRefPreview } from "#web/shared/chat/messages/ref-preview.tsx";
@@ -93,3 +93,34 @@ it.each(["before observing", "after observing"])(
     }
   },
 );
+
+it("fits the card into a low window", async () => {
+  const root = document.documentElement;
+  vi.spyOn(root, "clientHeight", "get").mockReturnValue(200);
+  vi.spyOn(root, "clientWidth", "get").mockReturnValue(800);
+  const panel = document.createElement("div");
+  const link = document.createElement("a");
+  link.dataset["ref"] = "theorem";
+  link.getBoundingClientRect = () => new DOMRect(20, 60, 80, 20);
+  panel.append(link);
+  document.body.append(panel);
+  try {
+    render(
+      <>
+        <section data-block-label="Теорема" id="theorem">
+          <p>Формулировка</p>
+        </section>
+        <ChatRefPreview onJumpToBlock={vi.fn()} panelElement={panel} />
+      </>,
+    );
+    fireEvent.pointerOver(link, { pointerType: "mouse" });
+    const card = await screen.findByRole("tooltip");
+    // 200 px of the window, less the anchor's bottom at 80, the gap of 8 and the margin of 12.
+    await waitFor(() => {
+      expect(card).toHaveStyle({ maxHeight: "100px" });
+    });
+  } finally {
+    panel.remove();
+    vi.restoreAllMocks();
+  }
+});

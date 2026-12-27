@@ -1,6 +1,9 @@
 import { autoUpdate, flip, offset, shift, useFloating } from "@floating-ui/react-dom";
 import { type FocusEvent, type MouseEvent, type PointerEvent, useEffect, useState } from "react";
 
+import { fitViewport } from "#web/shared/ui/fit-viewport.ts";
+import { useStableCallback } from "#web/shared/ui/use-stable-callback.ts";
+
 const OPEN_DELAY_MS = 180;
 const CLOSE_DELAY_MS = 140;
 
@@ -10,27 +13,27 @@ const useDismiss = (
   inside: readonly (Element | null)[],
   close: () => void,
 ): void => {
+  const onPress = useStableCallback((event: Event): void => {
+    if (inside.every((element) => element?.contains(event.target as Node) !== true)) {
+      close();
+    }
+  });
+  const onKey = useStableCallback((event: KeyboardEvent): void => {
+    if (event.key === "Escape") {
+      close();
+    }
+  });
   useEffect(() => {
     if (!isOpen) {
       return;
     }
-    const onPress = (event: Event) => {
-      if (inside.every((element) => element?.contains(event.target as Node) !== true)) {
-        close();
-      }
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        close();
-      }
-    };
     document.addEventListener("pointerdown", onPress);
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("pointerdown", onPress);
       document.removeEventListener("keydown", onKey);
     };
-  }, [close, inside, isOpen]);
+  }, [isOpen, onKey, onPress]);
 };
 
 /**
@@ -47,7 +50,7 @@ export const useRefPreview = () => {
 
   const { floatingStyles, placement } = useFloating({
     elements: { floating: card, reference: anchor },
-    middleware: [offset(8), flip(), shift({ padding: 12 })],
+    middleware: [offset(8), flip(), shift({ padding: 12 }), fitViewport],
     open,
     placement: "bottom-start",
     strategy: "fixed",

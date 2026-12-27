@@ -2,6 +2,8 @@ import { autoUpdate, flip, offset, shift, useFloating } from "@floating-ui/react
 import { type JSX, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { fitViewport } from "#web/shared/ui/fit-viewport.ts";
+
 type RefCardState = {
   readonly bodyHtml: string;
   readonly heading: string;
@@ -214,7 +216,7 @@ export const ChatRefPreview = ({ onJumpToBlock, panelElement }: Props): JSX.Elem
     placement: "bottom-start",
     transform: false,
     strategy: "fixed",
-    middleware: [offset(8), flip(), shift({ padding: 12 })],
+    middleware: [offset(8), flip(), shift({ padding: 12 }), fitViewport],
     whileElementsMounted: autoUpdate,
   });
 
@@ -231,7 +233,6 @@ export const ChatRefPreview = ({ onJumpToBlock, panelElement }: Props): JSX.Elem
         onJumpToBlock(card.id);
         setCard(null);
       }}
-      onKeyDown={undefined}
       ref={setFloating}
       role="tooltip"
       style={floatingStyles}

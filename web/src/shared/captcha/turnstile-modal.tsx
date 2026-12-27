@@ -97,7 +97,6 @@ export const TurnstileModal = ({
         event.preventDefault();
         cancelTurnstile();
       }}
-      onKeyDown={undefined}
       ref={ref}
     >
       <div aria-hidden="true" className="ai-modal-backdrop" onClick={cancelTurnstile} />
