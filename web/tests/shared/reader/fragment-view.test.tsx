@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
@@ -8,6 +8,8 @@ import { renderWithApp } from "../../support/render.tsx";
 
 const view = (html: string) =>
   renderWithApp(<FragmentView course="algebra" docId="04_x" html={html} lecture={4} />);
+
+const openness = () => [...document.querySelectorAll("details")].map(({ open }) => open);
 
 const THEOREM = `
 <div id="thm:lec04:laplace" class="nb nb-theorem nb-style-theorem" data-type="theorem" data-number="4.3">
@@ -75,6 +77,30 @@ describe("FragmentView proofs and problems", () => {
     expect(disclosures[0]?.open).toBe(true);
     expect(screen.getByText("Доказательство.", { selector: "em" }).closest("details")).toBeNull();
     expect(screen.getByText(/Коротко/u)).toBeVisible();
+  });
+
+  it("finds a folded proof folded after going away and back, and the others open", () => {
+    const html = ["раз ", "два "]
+      .map((word) => `<div class="nb-proof"><p>${word.repeat(200)}</p></div>`)
+      .join("");
+    const { unmount } = view(html);
+    const [first] = document.querySelectorAll("details");
+    if (first === undefined) {
+      throw new Error("no proof");
+    }
+    first.open = false;
+    fireEvent(first, new Event("toggle"));
+    unmount();
+    const back = view(html);
+    expect(openness()).toEqual([false, true]);
+
+    for (const proof of document.querySelectorAll("details")) {
+      proof.open = true;
+      fireEvent(proof, new Event("toggle"));
+    }
+    back.unmount();
+    view(html);
+    expect(openness()).toEqual([true, true]);
   });
 
   it("ends every proof with one QED mark", () => {

@@ -1,18 +1,25 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 
-import { canAutoDownload, type ConnectionInfo, isDesktopDevice } from "#web/domain/connection.ts";
+import { canAutoDownload, isDesktopDevice } from "#web/domain/connection.ts";
 import { hitPath, type SearchHit } from "#web/domain/search.ts";
+import { currentConnection } from "#web/shared/offline/background-download.ts";
 import { isTyping } from "#web/shared/ui/is-typing.ts";
 import { useBrowserValue } from "#web/shared/ui/use-browser-value.ts";
 import { useIsMatching } from "#web/shared/ui/use-is-matching.ts";
 
 import { resultId } from "./result-id.ts";
 import { PhoneFold, Popover, SearchField, SearchPanel } from "./search-parts.tsx";
+import {
+  FIRST_HITS,
+  FOLDED,
+  initialState,
+  putQuery,
+  QUERY_PARAM,
+  type SearchState,
+  useQueryInAddress,
+} from "./search-state.ts";
 import { useHits } from "./use-hits.ts";
-
-/** Hits drawn at once: each one may hold formulas, and KaTeX is the slow part of a keystroke. */
-const FIRST_HITS = 12;
 
 /** ⌘K / Ctrl+K anywhere, «/» outside of text fields. By key position: the Russian layout too. */
 const isShortcut = (event: KeyboardEvent): boolean => {
@@ -76,10 +83,9 @@ const useGlobalKeys = (
 /** Fetched quietly a few seconds after load on Wi-Fi, so the first query answers at once. */
 const PREFETCH_DELAY_MS = 3000;
 
-const usePrefetchWhenFree = (setState: React.Dispatch<React.SetStateAction<State>>): void => {
+const usePrefetchWhenFree = (setState: React.Dispatch<React.SetStateAction<SearchState>>): void => {
   useEffect(() => {
-    const { connection } = navigator as Navigator & { readonly connection?: ConnectionInfo };
-    if (!canAutoDownload(connection, { isDesktop: isDesktopDevice() })) {
+    if (!canAutoDownload(currentConnection(), { isDesktop: isDesktopDevice() })) {
       return;
     }
     const want = (): void => {
@@ -92,44 +98,13 @@ const usePrefetchWhenFree = (setState: React.Dispatch<React.SetStateAction<State
   }, [setState]);
 };
 
-type State = {
-  readonly active: number;
-  readonly isOpen: boolean;
-  readonly isWanted: boolean;
-  readonly limit: number;
-  readonly query: string;
-};
-
-const FOLDED: State = { active: 0, isOpen: false, isWanted: false, limit: FIRST_HITS, query: "" };
-
-const QUERY_PARAM = "q";
-
-const initialState = (search: string): State => {
-  const query = new URLSearchParams(search).get(QUERY_PARAM) ?? "";
-  return query === "" ? FOLDED : { ...FOLDED, isOpen: true, isWanted: true, query };
-};
-
-/** Replace the query in place to keep the router's location key stable.
-A navigation on every keystroke would reset the back bar and scroll to the URL anchor. */
-const putQuery = (query: string): void => {
-  const url = new URL(globalThis.location.href);
-  if (query.trim() === "") {
-    url.searchParams.delete(QUERY_PARAM);
-  } else {
-    url.searchParams.set(QUERY_PARAM, query.trim());
-  }
-  if (url.href !== globalThis.location.href) {
-    globalThis.history.replaceState(globalThis.history.state, "", url);
-  }
-};
-
 type Refs = {
   readonly field: React.RefObject<HTMLInputElement | null>;
   readonly magnifier: React.RefObject<HTMLButtonElement | null>;
 };
 
 const useFolding = (
-  setState: React.Dispatch<React.SetStateAction<State>>,
+  setState: React.Dispatch<React.SetStateAction<SearchState>>,
   refs: Refs,
   isOpen: boolean,
 ) => {
@@ -174,7 +149,7 @@ const useFieldKeys = (
     hits,
     shown,
   }: { readonly active: number; readonly hits: readonly SearchHit[]; readonly shown: number },
-  setState: React.Dispatch<React.SetStateAction<State>>,
+  setState: React.Dispatch<React.SetStateAction<SearchState>>,
   fold: () => void,
 ) => {
   const navigate = useNavigate();
@@ -214,7 +189,7 @@ const boxHandlers = (close: () => void, dismiss: () => void) => ({
 });
 
 const useEntryIntent = (
-  setState: React.Dispatch<React.SetStateAction<State>>,
+  setState: React.Dispatch<React.SetStateAction<SearchState>>,
   isReady: boolean,
 ): void => {
   useLayoutEffect(() => {
@@ -226,14 +201,6 @@ const useEntryIntent = (
     };
     globalThis.dispatchEvent(new CustomEvent("reader-ready", { detail: restore }));
   }, [setState, isReady]);
-};
-
-const useSearchAddress = (state: State): void => {
-  useEffect(() => {
-    if (state.isOpen) {
-      putQuery(state.query);
-    }
-  }, [state.isOpen, state.query]);
 };
 
 type BoxProps = { readonly initialSearch: string; readonly isReady: boolean };
@@ -254,8 +221,7 @@ const SearchBox = ({ initialSearch, isReady }: BoxProps) => {
   useEntryIntent(setState, isReady);
   useGlobalKeys(boxRef, fieldRef, close);
   usePrefetchWhenFree(setState);
-
-  useSearchAddress(state);
+  useQueryInAddress(state, setState);
   const selectable = stale ? [] : hits;
   const onKeyDown = useFieldKeys({ active: state.active, hits: selectable, shown }, setState, fold);
 

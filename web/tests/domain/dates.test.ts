@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { addDays, dayMonth, shortDate, todayIso, weekStart } from "#web/domain/dates.ts";
+import {
+  addDays,
+  dayMonth,
+  shortDate,
+  todayIso,
+  untilTomorrowMs,
+  weekStart,
+} from "#web/domain/dates.ts";
 
 describe("dates", () => {
   it("shortens an ISO date to day.month", () => {
@@ -27,6 +34,11 @@ describe("dates", () => {
     ["скоро", "скоро"],
   ])("names the day of %s as %s", (iso, expected) => {
     expect(dayMonth(iso)).toBe(expected);
+  });
+
+  it("counts the time left to midnight in Moscow", () => {
+    expect(untilTomorrowMs(new Date("2026-10-24T20:59:00Z"))).toBe(60_000);
+    expect(untilTomorrowMs(new Date("2026-10-24T21:00:00Z"))).toBe(24 * 3_600_000);
   });
 
   it("adds days across months and years", () => {

@@ -275,8 +275,11 @@ a long proof clipped it there.
 
 @supports (animation-timeline: scroll()) {
   .math-display {
-    animation: math-edges linear both;
+    /* The range ends just past the end of the scroll and there is no fill: a finished animation would keep its last
+       mask on a formula that has come to fit after the page got wider. */
+    animation: math-edges linear;
     animation-timeline: scroll(self inline);
+    animation-range: 0% 100.1%;
     mask-image: linear-gradient(
       to right,
       transparent,

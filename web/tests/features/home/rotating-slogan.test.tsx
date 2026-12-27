@@ -1,4 +1,5 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -137,15 +138,30 @@ describe("RotatingSlogan", () => {
   });
 
   it("switches on click; a click in the middle of a transition is ignored", () => {
-    const { container } = render(<RotatingSlogan />);
-    const root = container.firstElementChild;
-    if (root === null) {
-      throw new Error("no slogan");
-    }
-    fireEvent.click(root);
-    fireEvent.click(root);
+    render(<RotatingSlogan />);
+    const button = screen.getByRole("button", { name: "Следующий слоган" });
+    fireEvent.click(button);
+    fireEvent.click(button);
     elapse(WORDS_GAP_MS);
     expect(screen.getByRole("heading", { level: 1 })).toHaveAccessibleName(SECOND);
+  });
+
+  it("switches from the keyboard", async () => {
+    vi.useRealTimers();
+    render(<RotatingSlogan />);
+    await userEvent.tab();
+    expect(screen.getByRole("button", { name: "Следующий слоган" })).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { level: 1 })).toHaveAccessibleName(SECOND);
+    });
+  });
+
+  it("stays still in a tab opened in the background", () => {
+    vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    render(<RotatingSlogan />);
+    elapse(3 * HOLD_MS);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveAccessibleName(FIRST);
   });
 
   it("swaps instantly with prefers-reduced-motion", () => {
