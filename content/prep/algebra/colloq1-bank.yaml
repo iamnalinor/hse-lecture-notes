@@ -1577,7 +1577,7 @@ questions:
       Гомоморфизм сохраняет нейтральный и обратный: $f(e_1) = e_2$, $f(g^{-1}) = f(g)^{-1}$. Ядро — подгруппа: $e_1 \in K$,
       и для $a, b \in K$ имеем $f(ab^{-1}) = f(a) f(b)^{-1} = e_2$, то есть $ab^{-1} \in K$ (критерий подгруппы). Ядро
       нормально: для $k \in K$, $g \in G_1$ имеем $f(gkg^{-1}) = f(g) e_2 f(g)^{-1} = e_2$, то есть $gKg^{-1} \subseteq K$. Поэтому факторгруппа $G_1 / K$ с
-      умножением $(g_1 K)(g_2 K) = (g_1 g_2) K$ определена. Образ $\operatorname{Im} f$ — подгруппа $G_2$:
+      умножением $(g_1 K)(g_2 K) = (g_1 g_2) K$ определена. Образ $\operatorname{Im} f$ — подгруппа $G_2$: $e_2 = f(e_1) \in \operatorname{Im} f$ и
       $f(a) f(b)^{-1} = f(ab^{-1}) \in \operatorname{Im} f$. Еще понадобится: $g' \in gK \Leftrightarrow g^{-1} g' \in K
       \Leftrightarrow f(g)^{-1} f(g') = e_2 \Leftrightarrow f(g') = f(g)$.
 

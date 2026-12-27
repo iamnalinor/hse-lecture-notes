@@ -183,7 +183,7 @@ $a = \lim a_n$, если $\forall \varepsilon > 0\ \exists N = N(\varepsilon)\ \
 Неограниченная последовательность расходится (контрапозиция теоремы об ограниченности).
 :::
 
-- ограниченная последовательность — определение [-@def:lec02:bounded-above], раздел @sec:colloq1:classes;
+- ограниченная последовательность — определение [-@def:lec02:bounded-above], раздел [-@sec:colloq1:classes];
 - отрицание определения предела — формула [-@eq:lec03:not-limit]; изменение конечного числа членов на предел не влияет — утверждение [-@prop:lec03:finite-change].
 
 ## Доказательства
@@ -1007,32 +1007,9 @@ $$\left(1 + \frac{1}{n+1}\right)^{n} < \left(1 + \frac1x\right)^x < \left(1 + \f
 ::: solution
 $\frac{x + 3}{x - 1} = 1 + \frac{4}{x - 1}$. *Ключ:* выделить показатель $t = x - 1$:
 $$\left(1 + \frac{4}{x - 1}\right)^{x} = \left(1 + \frac4t\right)^{t} \cdot \left(1 + \frac4t\right).$$
-При $x \to +\infty$ и $t \to +\infty$; первый множитель стремится к $e^4$ по следствию [-@cor:lec08:e-alpha] (с $\alpha = 4$; предел при $t \to \infty$ дает и предел при $t \to +\infty$) и теореме о сложной функции, второй — к $1$. Ответ: $e^4$.
+При $x \to +\infty$ и $t \to +\infty$; первый множитель стремится к $e^4$ по следствию [-@cor:lec08:e-alpha] (с $\alpha = 4$; предел при $t \to \infty$ дает и предел при $t \to +\infty$) и теореме о сложной функции, второй — к $1$.
 
-*Ответ.*
-
-1. Утверждение с переменными, которое становится высказыванием при подстановке значений; само по себе истинным или ложным не является.
-2. Кванторы слева направо меняются на противоположные, ограничения на переменные ($\varepsilon > 0$, $n > N$) сохраняются, предикат в конце заменяется отрицанием.
-3. $P(1)$ и $\forall k\ (P(k) \Rightarrow P(k+1))$ влекут $\forall n\ P(n)$. $(1 + x)^n \ge 1 + nx$ при $n \in \N$, $x \ge -1$.
-4. $(a + b)^n = \sum_{k=0}^n C_n^k a^k b^{n-k}$; $P_n = n!$, $A_n^k = \frac{n!}{(n-k)!}$, $C_n^k = \frac{n!}{k!(n-k)!}$.
-5. $\exists C > 0\ \forall n\colon |a_n| < C$; не ограничена сверху: $\forall C\ \exists n\colon a_n \ge C$.
-6. $\forall \varepsilon > 0\ \exists N\ \forall n > N\colon |a_n - a| < \varepsilon$; отрицание: $\exists \varepsilon > 0\ \forall N\ \exists n > N\colon |a_n - a| \ge \varepsilon$.
-7. Б.м.: $a_n \to 0$; б.б.: $\forall M > 0\ \exists N\ \forall n > N\colon |a_n| > M$ (для $+\infty$ — $a_n > M$); отделимая: $\exists \delta > 0\ \forall n\colon |a_n| > \delta$.
-8. Огр. $\cdot$ б.м. — б.м.; $\frac{1}{\text{б.б.}}$ — б.м.; $\frac{1}{\text{отд.}}$ — ограниченная; сходящаяся к $a \ne 0$ с ненулевыми членами отделима от нуля.
-9. $a_n \to a$, $b_n \to b$ $\Rightarrow$ $a_n \pm b_n \to a \pm b$, $a_n b_n \to ab$, $\frac{a_n}{b_n} \to \frac ab$ при $b \ne 0$, $b_n \ne 0$.
-10. $a_n \ge b_n$ при $n > N$, $a_n \to a$, $b_n \to b$ $\Rightarrow$ $a \ge b$. $a_n \le b_n \le c_n$ при $n > N$, $a_n, c_n \to a$ $\Rightarrow$ $b_n \to a$.
-11. $A, B \ne \varnothing$, $a \le b$ для всех $a \in A$, $b \in B$ $\Rightarrow$ $\exists c\colon a \le c \le b$ для всех $a \in A$, $b \in B$.
-12. Верхняя грань: $c \ge a$ для всех $a \in A$; $\sup A$ — наименьшая верхняя грань; $s = \sup A$ $\Leftrightarrow$ $a \le s$ для всех $a$ и $\forall \varepsilon > 0\ \exists a \in A\colon a > s - \varepsilon$.
-13. Непустое ограниченное сверху множество имеет $\sup$. Неубывающая ограниченная сверху последовательность сходится к $\sup a_n$.
-14. $e = \lim\left(1 + \frac1n\right)^n$; $2 < e \le 3$ (точнее, $\frac94 \le e \le 3$; $e \approx 2{,}718$).
-15. $b_k = a_{n_k}$ с $n_1 < n_2 < \dots$; у ограниченной последовательности есть сходящаяся подпоследовательность.
-16. Частичный предел — предел подпоследовательности; предельная точка — в любой её окрестности бесконечно много членов; для чисел это одно и то же.
-17. $\lim\limits_{x \to 0} \frac{\sin x}{x} = 1$; $\cos x < \frac{\sin x}{x} < 1$ при $0 < |x| < \frac\pi2$.
-18. $\forall \varepsilon > 0\ \exists N\ \forall m, n > N\colon |a_m - a_n| < \varepsilon$; отрицание: $\exists \varepsilon > 0\ \forall N\ \exists m, n > N\colon |a_m - a_n| \ge \varepsilon$; сходится $\Leftrightarrow$ фундаментальна.
-19. $\mathring{U}_\delta(x_0) = \{x\colon 0 < |x - x_0| < \delta\}$. Коши: $\forall \varepsilon > 0\ \exists \delta > 0\ \forall x \in \mathring{U}_\delta(x_0)\colon |f(x) - A| < \varepsilon$. Гейне: для любой $x_n \to x_0$, $x_n \ne x_0$, $x_n \in D_f$ — $f(x_n) \to A$.
-20. $\exists \varepsilon_0 > 0\ \forall \delta > 0\ \exists x\colon 0 < |x - x_0| < \delta,\ |f(x) - A| \ge \varepsilon_0$.
-21. $f \to A$ при $x \to x_0$, $g \to B$ при $y \to A$, и либо $g(A) = B$, либо $f(x) \ne A$ около $x_0$ $\Rightarrow$ $g(f(x)) \to B$. Без условий неверно: $f \equiv 0$, $g = |\operatorname{sign} y|$.
-22. $\forall \varepsilon > 0\ \exists C > 0\ \forall x > C\colon |f(x) - A| < \varepsilon$; $\forall M > 0\ \exists \delta > 0\ \forall x\colon 0 < |x - x_0| < \delta \Rightarrow |f(x)| > M$; $\lim\limits_{x \to \infty} \left(1 + \frac1x\right)^x = e$.
+*Ответ:* $e^4$.
 :::
 
 Еще задачи: [-@prob:lec08:definition], [-@prob:lec08:infinity], [-@prob:lec08:e-limits].
