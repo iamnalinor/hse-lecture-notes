@@ -52,7 +52,7 @@ jobs:
           # pipe, so that a git failure fails the step.
           files="$(mktemp)"
           git diff --no-renames --name-only -z "$BASE...$HEAD" > "$files"
-          tr '\0' '\n' < "$files"
+          while IFS= read -r -d '' file; do printf '  %q\n' "$file"; done < "$files"
           if grep -qzE "$WEB_PATHS" "$files"; then web=true; else web=false; fi
           echo "web=$web" | tee -a "$GITHUB_OUTPUT"
 

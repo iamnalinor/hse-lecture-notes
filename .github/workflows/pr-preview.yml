@@ -181,7 +181,7 @@ jobs:
           IMAGE="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$SHA/.github/assets/site-preview.svg"
           python3 pipeline/update_pr_description.py "$PR" --preview "$LINK" "$IMAGE"
 
-      - if: env.HAS_TOKEN == 'true'
+      - if: env.DEPLOY == 'true'
         uses: ./.github/actions/setup-playwright
 
       - name: Test preview entry frames, hydration, updates and content security policy

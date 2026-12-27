@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 env:
   CI: 1
@@ -182,8 +183,17 @@ jobs:
       - name: Smoke test
         run: |
           URL="${{ steps.deployment.outputs.page_url }}"
+          fetch_json() {
+            local code
+            code=$(curl -sS --max-time 15 -o "$RUNNER_TEMP/$2" -w '%{http_code}' "${URL}$1") && [[ "$code" == 200 ]]
+          }
           for i in 1 2 3 4 5 6; do
-            curl --fail --silent "${URL}data/courses.json" >/dev/null && break
+            if fetch_json data/courses.json courses.json && jq -e '.config and .lectures' "$RUNNER_TEMP/courses.json" >/dev/null &&
+              fetch_json build-info.json info.json &&
+                jq -e '.sourceSha == env.GITHUB_SHA and (.run | tostring) == env.GITHUB_RUN_ID and (.attempt | tostring) == env.GITHUB_RUN_ATTEMPT' "$RUNNER_TEMP/info.json" >/dev/null; then
+              break
+            fi
+            [[ "$i" != 6 ]] || { echo "::error::Published data or release metadata did not match"; exit 1; }
             sleep 10
           done
           curl --fail --silent "${URL}" | grep -q '<div id="root" data-route="">'

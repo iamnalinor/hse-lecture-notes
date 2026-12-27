@@ -8,6 +8,7 @@ on:
     paths:
       - "backend/**"
       - "content/pud/**"
+      - "content/prep/**/*-bank.yaml"
       - "web/src/domain/hash.ts"
       - "web/src/shared/chat/messages/**"
       - "web/tests/support/chat-markdown-links.json"
@@ -18,6 +19,7 @@ on:
       - ".github/workflows/verify-frontend-deploy.yml"
       - "backend/**"
       - "content/pud/**"
+      - "content/prep/**/*-bank.yaml"
       - "web/src/domain/hash.ts"
       - "web/src/shared/chat/messages/**"
       - "web/tests/support/chat-markdown-links.json"
@@ -76,6 +78,13 @@ jobs:
       - name: Install dependencies
         working-directory: backend
         run: bun install --frozen-lockfile
+      - name: Reject a superseded backend before migration
+        run: |
+          git fetch --no-tags --depth=1 origin refs/heads/main
+          release=$(git rev-parse HEAD:backend)
+          current=$(git rev-parse FETCH_HEAD:backend)
+          [[ "$release" == "$current" ]] ||
+            { echo "::error::Backend changed on main. Run Backend API on current main."; exit 1; }
       - name: Initialize D1 schema and model routes
         working-directory: backend
         env:

@@ -107,3 +107,16 @@ def test_a_second_run_after_a_partial_cleanup_removes_the_rest(api) -> None:
     result, deleted = api(routes=ok([]))
     assert result.returncode == 0, result.stderr
     assert deleted == [f"delete-script {WORKER}?force=true"]
+
+
+@pytest.mark.parametrize("key", ["scripts", "routes", "zones"])
+def test_missing_id_fails_before_deletion(api, key):
+    result, deleted = api(**{key: ok([{}])})
+    assert result.returncode and not deleted
+
+
+@pytest.mark.parametrize("key", ["delete-route", "delete-script"])
+def test_rejected_delete_stops_cleanup(api, key):
+    result, deleted = api(**{key: '{"success":false}'})
+    assert result.returncode and deleted[-1].startswith(key)
+    assert f"removed {WORKER}" not in result.stdout

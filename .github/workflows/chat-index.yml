@@ -52,11 +52,17 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-      - name: Apply D1 migrations
+      - name: Check schema readiness without migrating under the index lock
         working-directory: backend
         run: |
           bun install --frozen-lockfile
-          bun run scripts/admin.ts init-db --remote
+          bunx wrangler d1 execute hse-lecture-notes --remote --json \
+            --command 'SELECT name FROM d1_migrations' > "$RUNNER_TEMP/schema.json"
+          # Waiting here would block the deploy that can apply the missing migration.
+          for migration in migrations/*.sql; do
+            jq -e --arg name "${migration##*/}" 'any(.[].results[]; .name == $name)' "$RUNNER_TEMP/schema.json" >/dev/null ||
+              { echo "::error::Missing $migration. Rerun after Backend API succeeds."; exit 1; }
+          done
       - name: Sync the index
         timeout-minutes: 120
         env:

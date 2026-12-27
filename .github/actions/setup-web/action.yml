@@ -13,8 +13,8 @@ runs:
       id: bun-cache
       with:
         path: ~/.bun/install/cache
-        key: bun-${{ runner.os }}-${{ hashFiles('web/bun.lock') }}
-        restore-keys: bun-${{ runner.os }}-
+        key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('web/.bun-version') }}-${{ hashFiles('web/bun.lock') }}
+        restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('web/.bun-version') }}-
 
     - name: Install dependencies
       shell: bash
@@ -27,4 +27,4 @@ runs:
       uses: actions/cache/save@v6
       with:
         path: ~/.bun/install/cache
-        key: bun-${{ runner.os }}-${{ hashFiles('web/bun.lock') }}
+        key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('web/.bun-version') }}-${{ hashFiles('web/bun.lock') }}

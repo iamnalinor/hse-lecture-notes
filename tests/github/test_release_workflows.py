@@ -201,3 +201,118 @@ def test_web_change_detection_fails_when_git_diff_fails(repo: Path):
     code, output = detect_web_changes(repo, "0" * 40, git(repo, "rev-parse", "HEAD"))
     assert code != 0
     assert output == ""
+
+
+def test_skip_closed_preview():
+    steps = workflow("pr-preview.yml")["jobs"]["preview"]["steps"]
+    checkout = next(i for i, s in enumerate(steps) if s.get("uses", "").startswith("actions/checkout"))
+    assert all(s.get("if") == "env.DEPLOY == 'true'" for s in steps[checkout:])
+
+
+def test_required_inputs():
+    notes = workflow("notes.yml")["jobs"]
+    for s in notes["build"]["steps"]:
+        if s.get("uses", "").startswith("actions/upload-artifact"):
+            assert s["with"]["if-no-files-found"] == "error"
+    assert any(s.get("uses") == "./.github/actions/setup-web" for s in notes["lint"]["steps"])
+    for event in ("push", "pull_request"):
+        assert "content/prep/**/*-bank.yaml" in workflow("backend.yml")["on"][event]["paths"]
+
+
+def test_backend_replay(repo):
+    (repo / "backend").mkdir()
+    worker = repo / "backend/api.ts"
+    worker.write_text("v1")
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "worker")
+    git(repo, "branch", "release")
+    git(repo, "remote", "add", "origin", str(repo))
+    steps = workflow("backend.yml")["jobs"]["deploy"]["steps"]
+    guard = next(s["run"] for s in steps if "HEAD:backend" in s.get("run", ""))
+    for path, expected in [(repo / "README.md", 0), (worker, 1)]:
+        git(repo, "switch", "main")
+        path.write_text("v2")
+        git(repo, "commit", "-qam", "update")
+        git(repo, "switch", "release")
+        assert subprocess.run(["bash", "-ec", guard], cwd=repo, check=False).returncode == expected
+    index = workflow("chat-index.yml")["jobs"]["chat-index"]
+    assert all("init-db" not in s.get("run", "") for s in index["steps"])
+
+
+@pytest.mark.parametrize("mode", ["delete", "move"])
+def test_change_leaving_web(repo, mode):
+    (repo / "web").mkdir()
+    git(repo, "mv", "README.md", "web/file")
+    git(repo, "commit", "-qm", "web")
+    base = git(repo, "rev-parse", "HEAD")
+    if mode == "delete":
+        git(repo, "rm", "web/file")
+    else:
+        git(repo, "mv", "web/file", "outside")
+    git(repo, "commit", "-qm", "change")
+    assert detect_web_changes(repo, base, "HEAD") == (0, "web=true\n")
+
+
+@pytest.mark.parametrize("mode", ["404", "bad", "old", "ok"])
+def test_pages_waits_for_release(tmp_path, mode):
+    steps = workflow("pages.yml")["jobs"]["deploy"]["steps"]
+    smoke = next(s["run"] for s in steps if s.get("name") == "Smoke test")
+    check = smoke[smoke.index("fetch_json()") : smoke.index('curl --fail --silent "${URL}" |')]
+    for name, body in [
+        ("sleep", "exit 0"),
+        (
+            "curl",
+            """echo 200
+        case "$*" in
+        *courses.json*) [[ $MODE != 404 ]] || exit 22
+          [[ $MODE == bad ]] && echo html || echo '{"config":{},"lectures":{}}';;
+        *build-info.json*) echo '{"sourceSha":"abc","run":42,"attempt":1}';;
+        *) exit 1;;
+    esac > "$5"
+""",
+        ),
+    ]:
+        path = tmp_path / name
+        path.write_text("#!/bin/bash\n" + body + "\n")
+        path.chmod(0o755)
+    env = {
+        **os.environ,
+        "PATH": f"{tmp_path}:{os.environ['PATH']}",
+        "MODE": mode,
+        "RUNNER_TEMP": str(tmp_path),
+        "GITHUB_SHA": "old" if mode == "old" else "abc",
+        "GITHUB_RUN_ID": "42",
+        "GITHUB_RUN_ATTEMPT": "1",
+    }
+    assert (
+        subprocess.run(["bash", "-eo", "pipefail", "-c", check], env=env, check=False).returncode == 0
+    ) == (mode == "ok")
+
+
+@pytest.mark.parametrize("applied", [True, False])
+def test_index_requires_all_migrations(tmp_path, applied):
+    steps = workflow("chat-index.yml")["jobs"]["chat-index"]["steps"]
+    command = next(s["run"] for s in steps if "d1_migrations" in s.get("run", ""))
+    (tmp_path / "migrations").mkdir()
+    (tmp_path / "migrations/0010_next.sql").touch()
+    for name, body in [
+        ("bun", "exit 0"),
+        (
+            "bunx",
+            """echo '[{"results":[{"name":"0010_next.sql"}]}]'"""
+            if applied
+            else """echo '[{"results":[]}]'""",
+        ),
+    ]:
+        path = tmp_path / name
+        path.write_text("#!/bin/bash\n" + body + "\n")
+        path.chmod(0o755)
+    env = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}", "RUNNER_TEMP": str(tmp_path)}
+    result = subprocess.run(["bash", "-ec", command], cwd=tmp_path, env=env, check=False)
+    assert (result.returncode == 0) == applied
+
+
+def test_push_and_pr_web_paths():
+    web = workflow("web.yml")
+    for path in web["on"]["push"]["paths"]:
+        assert re.search(web["jobs"]["changes"]["steps"][1]["env"]["WEB_PATHS"], path.replace("**", "file"))

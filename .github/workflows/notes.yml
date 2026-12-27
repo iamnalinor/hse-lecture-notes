@@ -5,10 +5,12 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 jobs:
   lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
         with:
@@ -19,11 +21,9 @@ jobs:
       - uses: ./.github/actions/setup-notes
         id: setup
 
-      # test_export_search_index checks Python against the TypeScript stemmer.
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      # The PUD consumer uses zod from web/bun.lock. The stemmer parity test also needs Bun.
+      - uses: ./.github/actions/setup-web
         id: bun
-        with:
-          bun-version-file: web/.bun-version
 
       - name: Ruff
         run: uv run ruff check . && uv run ruff format --check .
@@ -46,6 +46,7 @@ jobs:
 
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
         with:
@@ -116,26 +117,18 @@ jobs:
           key: notes-pdf-v1-${{ hashFiles('build/pdf/**/*.pdf', 'build/tex/**/*.hash') }}
 
       - name: Collect PDFs
-        run: |
-          mkdir -p dist
-          shopt -s nullglob
-          for f in build/pdf/*/*.pdf; do
-            course=$(basename "$(dirname "$f")")
-            name="${course}_$(basename "$f")"
-            cp "$f" "dist/${name//-/_}"
-          done
-          ls -la dist
+        run: uv run pipeline/collect_pdfs.py dist
 
       - name: Upload PDFs
         uses: actions/upload-artifact@v7
         with:
           name: pdf
           path: dist/*.pdf
-          if-no-files-found: ignore
+          if-no-files-found: error
 
       - name: Upload site data
         uses: actions/upload-artifact@v7
         with:
           name: site-data
           path: build/site-data
-          if-no-files-found: ignore
+          if-no-files-found: error
