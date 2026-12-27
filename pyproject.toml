@@ -7,7 +7,7 @@ dependencies = [
     "fonttools>=4.69.1",
     "jsonschema>=4.26.0",
     "pillow>=13.0.0",
-    "pymupdf>=2.2",
+    "pymupdf>=2.3",
     "pypandoc-binary>=1.17",
     "pyyaml>=6.0.4",
 ]
