@@ -1,11 +1,6 @@
 import { z } from "zod";
 
-import {
-  type ChatTier,
-  type ChatUser,
-  parseChatSuggestion,
-  resolveQuestionLimit,
-} from "#web/domain/chat/model.ts";
+import { parseChatSuggestion } from "#web/domain/chat/model.ts";
 
 export const UserSchema = z.object({ id: z.number(), name: z.string() });
 export const TierSchema = z.enum(["default", "extended", "student"]);
@@ -50,52 +45,26 @@ export const step = z.object({
 export const messageStatus = z.enum(["done", "error", "incomplete", "running", "stopped"]);
 export const suggestion = z.unknown().transform(parseChatSuggestion).default(null);
 
-export const accountHints = z.object({
-  tier: z.union([TierSchema, z.literal("guest")]),
-  maxQuestionChars: z.number().int().positive(),
+export const accountHints = z
+  .union([
+    z.object({ tier: z.literal("guest"), user: z.null() }),
+    z.object({ tier: TierSchema, user: UserSchema }),
+  ])
+  .and(z.object({ maxQuestionChars: z.number().int().positive() }));
+
+// Ignore the guest account returned by older Workers: this request never sends a session.
+const allowance = z.object({
+  browserToken: z.string().min(1),
+  allowanceToken: z.string().min(1),
+  allowanceExpiresAt: z.number(),
 });
 
-const visitor = z.union([
-  z.object({ tier: z.literal("guest").exactOptional(), user: z.null() }),
-  z.object({ tier: TierSchema.exactOptional(), user: UserSchema }),
-]);
-const allowance = z
-  .object({
-    browserToken: z.string().min(1),
-    allowanceToken: z.string().min(1),
-    allowanceExpiresAt: z.number(),
-    maxQuestionChars: z.number().int().positive().exactOptional(),
-  })
-  .and(visitor);
-
-type PriorAccount = {
-  user: ChatUser | null;
-  tier: ChatTier;
-  maxQuestionChars?: number | undefined;
-};
-
-const fallbackTier = (user: ChatUser | null, previous?: PriorAccount): ChatTier => {
-  if (user === null) {
-    return "guest";
-  }
-  return previous?.user?.id === user.id && previous.tier !== "guest" ? previous.tier : "default";
-};
-
-export const parseAllowanceResponse = (data: unknown, previous?: PriorAccount) => {
+export const parseAllowanceResponse = (data: unknown) => {
   const parsed = allowance.safeParse(data);
   if (!parsed.success) {
     throw new Error("Invalid chat allowance response");
   }
-  const issued = parsed.data;
-  // Older Workers include both chat hints. A new allowance needs fresh hints only when chat uses it.
-  if (issued.tier !== undefined) {
-    return {
-      ...issued,
-      tier: issued.tier,
-      maxQuestionChars: resolveQuestionLimit(issued.maxQuestionChars, previous?.maxQuestionChars),
-    };
-  }
-  return { ...issued, tier: fallbackTier(issued.user, previous) };
+  return parsed.data;
 };
 
 const message = z.object({

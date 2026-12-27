@@ -804,7 +804,6 @@ it("gets relay access without loading account hints for a signed-in browser", as
   });
   const spy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
     Response.json({
-      user,
       browserToken: "browser",
       allowanceToken: "shared",
       allowanceExpiresAt: Date.now() + 1_800_000,
@@ -819,6 +818,13 @@ it("gets relay access without loading account hints for a signed-in browser", as
     expect.objectContaining({ method: "POST" }),
   );
   expect(spy.mock.calls[0]?.[1]?.body).toContain('"browserOnly":true');
-  expect(readStoredAuth()).toMatchObject({ tier: "student", user, allowanceToken: "shared" });
+  expect(spy.mock.calls[0]?.[1]?.body).not.toContain("sessionToken");
+  expect(new Headers(spy.mock.calls[0]?.[1]?.headers).has("X-Session-Token")).toBe(false);
+  expect(readStoredAuth()).toMatchObject({
+    sessionToken: "session",
+    tier: "student",
+    user,
+    allowanceToken: "shared",
+  });
   expect(readStoredAuth().maxQuestionChars).toBeUndefined();
 });

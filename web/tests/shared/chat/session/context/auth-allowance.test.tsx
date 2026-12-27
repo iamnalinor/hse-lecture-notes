@@ -673,7 +673,12 @@ it.each([
   seedChatAuth({ ...allowance, user, tier: "student", sessionToken: "session" });
   const fetchMock = vi
     .fn<typeof fetch>()
-    .mockResolvedValueOnce(Response.json({ tier: "extended", maxQuestionChars: 3800 }, { status }));
+    .mockResolvedValueOnce(
+      Response.json(
+        { user: { ...user, name: "Updated" }, tier: "extended", maxQuestionChars: 3800 },
+        { status },
+      ),
+    );
   vi.stubGlobal("fetch", fetchMock);
   const chat = mount();
   await act(async () => {
@@ -692,5 +697,6 @@ it.each([
   expect(openChatMessageStream).toHaveBeenCalledOnce();
   expect(chat.current.tier).toBe(tier);
   expect(chat.current.maxQuestionChars).toBe(limit);
+  expect(chat.current.user?.name).toBe(status === 200 ? "Updated" : "One");
   expect(readStoredAuth().tier).toBe(tier);
 });

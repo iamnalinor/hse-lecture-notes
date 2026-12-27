@@ -40,8 +40,6 @@ const response = () => ({
   allowanceExpiresAt: Date.now() + 1_800_000,
   allowanceToken: "allowance",
   browserToken: "browser",
-  tier: "guest",
-  user: null,
 });
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -91,15 +89,15 @@ it("keeps the last chat state when an older worker includes quota fields in a fr
   fetchMock.mockResolvedValueOnce(
     Response.json({
       ...issued,
+      user: null,
+      tier: "guest",
+      maxQuestionChars: 2500,
       block: { code: "tier_quota_exceeded" },
       degraded: { active: false },
     }),
   );
 
-  await expect(ensureBrowserAllowance(hooks)).resolves.toEqual({
-    ...issued,
-    maxQuestionChars: 2000,
-  });
+  await expect(ensureBrowserAllowance(hooks)).resolves.toEqual(issued);
   expect(readStoredDegraded()).toEqual(degraded);
 });
 
@@ -261,7 +259,8 @@ it("keeps the first browser allowance when Telegram confirms the same browser", 
     tier: "student",
     user: { id: 1 },
   });
-  await expect(ensureBrowserAllowance(hooks)).resolves.toMatchObject({
+  await ensureBrowserAllowance(hooks);
+  expect(readStoredAuth()).toMatchObject({
     allowanceToken: "allowance",
     tier: "student",
     user: { id: 1 },
@@ -663,29 +662,39 @@ it("serializes guest login exchanges so both tabs keep the account that claimed 
   }
 });
 
-it("drops an expired account when the server grants guest access and rejects its pending action", async () => {
+it("drops an expired account only on an explicit refusal and keeps the browser proof", async () => {
   seedChatAuth({
     browserToken: "browser",
     sessionToken: "expired",
     user: { id: 12, name: "Expired" },
     tier: "extended",
   });
-  await expect(ensureBrowserAllowance(hooks)).rejects.toThrow("session changed");
+  fetchMock
+    .mockResolvedValueOnce(Response.json(response()))
+    .mockResolvedValueOnce(Response.json({ code: "session_expired" }, { status: 401 }));
+  await ensureBrowserAllowance(hooks);
+  expect(readStoredAuth().sessionToken).toBe("expired");
+  await expect(ensureChatAllowance(hooks)).rejects.toThrow("session changed");
   expect(readStoredAuth()).toMatchObject({
     browserToken: "browser",
     sessionToken: null,
     user: null,
     tier: "guest",
   });
-  await expect(ensureBrowserAllowance(hooks)).resolves.toMatchObject({ tier: "guest" });
-  expect(fetchMock).toHaveBeenCalledOnce();
+  await expect(ensureBrowserAllowance(hooks)).resolves.toMatchObject({
+    allowanceToken: "allowance",
+  });
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(requestTurnstileToken).toHaveBeenCalledOnce();
 });
 
 it("retains the active question limit on cached allowances", async () => {
-  fetchMock.mockResolvedValueOnce(Response.json({ ...response(), maxQuestionChars: 3650 }));
+  fetchMock
+    .mockResolvedValueOnce(Response.json(response()))
+    .mockResolvedValueOnce(Response.json({ tier: "guest", user: null, maxQuestionChars: 3650 }));
   await ensureChatAllowance(hooks);
   expect(await ensureChatAllowance(hooks)).toMatchObject({ maxQuestionChars: 3650 });
-  expect(fetchMock).toHaveBeenCalledOnce();
+  expect(fetchMock).toHaveBeenCalledTimes(2);
 });
 
 it.each([() => Response.json({}), () => new Response("<html></html>")])(
@@ -729,11 +738,10 @@ it("shares one challenge between relay and guest chat and keeps a correction fro
     browserToken: "browser",
     allowanceToken: "shared",
     allowanceExpiresAt: Date.now() + 1_800_000,
-    user: null,
   };
   fetchMock
     .mockResolvedValueOnce(Response.json(issued))
-    .mockResolvedValueOnce(Response.json({ tier: "guest", maxQuestionChars: 3600 }));
+    .mockResolvedValueOnce(Response.json({ user: null, tier: "guest", maxQuestionChars: 3600 }));
   await ensureBrowserAllowance(hooks);
   expect(fetchMock).toHaveBeenCalledOnce();
   expect(await ensureChatAllowance(hooks)).toMatchObject({
@@ -759,7 +767,38 @@ it("does not apply a late account read after a new session takes over", async ()
     expect(fetchMock).toHaveBeenCalledOnce();
   });
   seedChatAuth({ sessionToken: "new", tier: "default", user: { id: 2, name: "New" } });
-  pending.resolve(Response.json({ tier: "extended", maxQuestionChars: 4200 }));
+  pending.resolve(
+    Response.json({ user: { id: 1, name: "Old" }, tier: "extended", maxQuestionChars: 4200 }),
+  );
   expect((await result).message).toContain("session changed");
   expect(readStoredAuth()).toMatchObject({ tier: "default", user: { id: 2 } });
 });
+
+it.each([404, 429, 503, 401, 0])(
+  "keeps a sign-in after account lookup failure %i even with an older Worker",
+  async (status) => {
+    previousAccount();
+    seedChatAuth({ allowanceExpiresAt: 0 });
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ ...response(), tier: "guest", user: null, maxQuestionChars: 3500 }),
+    );
+    if (status === 0) {
+      fetchMock.mockRejectedValueOnce(new Error("offline"));
+    } else {
+      fetchMock.mockResolvedValueOnce(
+        Response.json(
+          { code: status === 401 ? "allowance_expired" : "session_expired" },
+          { status },
+        ),
+      );
+    }
+    expect(await ensureChatAllowance(hooks)).toMatchObject({
+      user: { id: 1 },
+      tier: "student",
+      maxQuestionChars: 2000,
+    });
+    expect(readStoredAuth().sessionToken).toBe("old");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(requestTurnstileToken).toHaveBeenCalledOnce();
+  },
+);

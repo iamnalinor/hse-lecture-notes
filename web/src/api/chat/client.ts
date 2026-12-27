@@ -7,13 +7,12 @@ import type {
 } from "#web/domain/chat/model.ts";
 
 import { BrowserVerificationError, ensureBrowserAllowance } from "./access.ts";
-import { apiJson, describeApiFailure, getChatEnvConfig } from "./http.ts";
+import { apiJson, describeApiFailure, getChatEnvConfig, isExpiredSession } from "./http.ts";
 import { runStatusResponse, TelegramSessionSchema, threadResponse } from "./response-schemas.ts";
 import { assertSameSession, readStoredAuth, replaceChatAuth, withChatLock } from "./storage.ts";
 import { openTelegramLoginPopup, type TurnstileHooks } from "./widgets.ts";
 
-export { type ChatAccess } from "./access.ts";
-export { ensureChatAllowance } from "./account.ts";
+export { type ChatAccess, ensureChatAllowance } from "./account.ts";
 export { getChatEnvConfig, isChatConfigured } from "./http.ts";
 
 export type ThreadResponse = {
@@ -50,13 +49,6 @@ const threadUrl = (id?: null | string, before?: HistoryCursor, beforeSeq?: numbe
 type StoredAuth = ReturnType<typeof readStoredAuth>;
 const hasSameOwner = (a: StoredAuth, b: StoredAuth): boolean =>
   a.browserToken === b.browserToken && a.user?.id === b.user?.id;
-
-const isExpiredSession = (res: Awaited<ReturnType<typeof apiJson>>): boolean =>
-  res.status === 401 &&
-  typeof res.data === "object" &&
-  res.data !== null &&
-  "code" in res.data &&
-  res.data.code === "session_expired";
 
 const readHistoryPage = async (
   url: string,

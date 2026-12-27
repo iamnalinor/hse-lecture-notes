@@ -157,3 +157,10 @@ export const describeApiFailure = (res: {
     .join(", ");
   return message === undefined ? `Сервер ответил ошибкой (${meta})` : `${message} (${meta})`;
 };
+
+export const isExpiredSession = (res: ApiResult): boolean =>
+  res.status === 401 &&
+  typeof res.data === "object" &&
+  res.data !== null &&
+  "code" in res.data &&
+  res.data.code === "session_expired";

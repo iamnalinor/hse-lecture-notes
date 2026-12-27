@@ -1,8 +1,8 @@
 import { awaitWithSignal } from "./abort.ts";
 import {
   type AllowanceRateLimit,
+  type BrowserAccess,
   canReusePendingAllowance,
-  type ChatAccess,
   createDefaultRateLimit,
   createOriginRateLimit,
   maybeScheduleBackgroundAllowance,
@@ -20,8 +20,8 @@ import {
 } from "./widgets.ts";
 
 export {
+  type BrowserAccess,
   BrowserVerificationError,
-  type ChatAccess,
   describeAllowanceError,
 } from "./allowance-rate-limit.ts";
 
@@ -29,7 +29,7 @@ type AllowanceScope = {
   readonly apiOrigin?: string;
   readonly rateLimit: AllowanceRateLimit;
   readonly state: {
-    cachedAccess: ChatAccess | null;
+    cachedAccess: BrowserAccess | null;
     lastProactiveToken?: string;
     relayRetryAt?: number;
     pending: null | PendingAllowance;
@@ -59,7 +59,7 @@ const allowanceScope = (apiOrigin?: string): AllowanceScope => {
   return scope;
 };
 
-const readScopedCachedAccess = (scope: AllowanceScope): ChatAccess | null => {
+const readScopedCachedAccess = (scope: AllowanceScope): BrowserAccess | null => {
   if (scope.apiOrigin === undefined) {
     return readCachedAccess();
   }
@@ -103,14 +103,17 @@ const postAllowance = async (context: AccessContext) => {
         browserToken: browserToken ?? undefined,
         browserOnly: true,
         fingerprint,
-        sessionToken: context.sessionToken ?? undefined,
         turnstileToken: token,
       }),
       headers: { "Content-Type": "application/json" },
       method: "POST",
       signal: context.signal,
     },
-    { credentials: "include", ...(apiOrigin !== undefined && { apiOrigin }) },
+    {
+      shouldSendSession: false,
+      credentials: "include",
+      ...(apiOrigin !== undefined && { apiOrigin }),
+    },
   );
   context.signal.throwIfAborted();
   assertAccessSession(context);
@@ -128,17 +131,14 @@ const requestScopedAllowance = async (context: AccessContext) => {
   if (!res.ok) {
     return context.scope.rateLimit.fail(res);
   }
-  const access = parseAllowanceResponse(
-    res.data,
-    context.scope.apiOrigin === undefined ? readStoredAuth() : undefined,
-  );
+  const access = parseAllowanceResponse(res.data);
   if (context.refreshFor !== undefined) {
     state.relayRetryAt = Date.now() + 60_000;
   }
   return access;
 };
 
-const refreshAllowance = async (context: AccessContext): Promise<ChatAccess> =>
+const refreshAllowance = async (context: AccessContext): Promise<BrowserAccess> =>
   await withChatLock(
     context.scope.apiOrigin === undefined
       ? "browser-token-init"
@@ -160,10 +160,11 @@ const refreshAllowance = async (context: AccessContext): Promise<ChatAccess> =>
         state.cachedAccess = data;
         return data;
       }
-      await replaceChatAuth(context.sessionToken, {
+      await replaceChatAuth(context.sessionToken, (current) => ({
+        ...current,
         ...data,
-        sessionToken: data.user === null ? null : context.sessionToken,
-      });
+        maxQuestionChars: undefined,
+      }));
       assertSameSession(context.sessionToken);
       return data;
     },
@@ -172,7 +173,7 @@ const refreshAllowance = async (context: AccessContext): Promise<ChatAccess> =>
 
 type PendingAllowance = {
   readonly controller: AbortController;
-  readonly promise: Promise<ChatAccess>;
+  readonly promise: Promise<BrowserAccess>;
   readonly sessionToken: null | string;
   readonly refreshFor: string | undefined;
   readonly isProactive: boolean;
@@ -204,7 +205,7 @@ const startAllowance = (context: Omit<AccessContext, "signal">): PendingAllowanc
 const finishAllowance = async (
   context: AccessContext,
   cleanup: () => void,
-): Promise<ChatAccess> => {
+): Promise<BrowserAccess> => {
   try {
     return await awaitWithSignal(refreshAllowance(context), context.signal);
   } finally {
@@ -260,7 +261,7 @@ export const ensureBrowserAllowance = async (
     readonly onChecking?: () => void;
     readonly refreshFor?: string;
   } = {},
-): Promise<ChatAccess> => {
+): Promise<BrowserAccess> => {
   options.signal?.throwIfAborted();
   const scope = allowanceScope(options.apiOrigin);
   const cached = readScopedCachedAccess(scope);
