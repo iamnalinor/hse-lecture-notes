@@ -12,7 +12,7 @@ export PATH="$HOME/.TinyTeX/bin/x86_64-linux:$PATH"
 ./pipeline/fetch-sources.sh             # публичные репозитории-источники → sources/ (не коммитится)
 ```
 
-Для одной лекции достаточно проверок из §5. Полный `uv run pytest -q` выполняет CI. Для локального прогона установи также Bun и зависимости сайта по [шагу 3 в CLAUDE.md](../CLAUDE.md#environment).
+Для одной лекции достаточно проверок из §5. Полный `uv run pytest -q` выполняет CI. Для локального прогона и проверки вопросов для чата (§5) установи также Bun и зависимости сайта по [шагу 3 в CLAUDE.md](../CLAUDE.md#environment).
 
 ## 1. Найти лекцию в плане курса
 
@@ -73,6 +73,7 @@ cp pipeline/templates/note-skeleton.md content/notes/<course>/<week_id>.md
 ```bash
 uv run pipeline/lint.py content/notes/<course>/<week_id>.md          # 0 ошибок; предупреждения разобрать
 uv run pipeline/build.py --only content/notes/<course>/<week_id>.md  # PDF + HTML без ошибок
+bun web/scripts/chat-suggestions.ts --check                          # у лекции есть вопросы для чата
 ```
 
 Сборка падает на неизвестной ссылке, дубликате метки и ошибке LaTeX: сообщение указывает строку в `build/tex/<course>/<week_id>.tex` и лог. Предупреждение `overfull box` означает, что формула, строка или страница вылезла за поле больше чем на 1pt (меньшее незаметно, и сборка его пропускает). Его нужно исправить: перенести формулу, разбить её через `aligned` или уменьшить рисунок.
