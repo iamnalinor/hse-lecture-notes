@@ -21,7 +21,8 @@ import { LazyChat } from "./lazy-chat.tsx";
 import { SCROLL_POSITIONS_KEY } from "./scroll-restoration.ts";
 
 const Skeleton = ({ pathname }: { readonly pathname: string }) => {
-  const catalog = useQuery(catalogQuery).data;
+  // The route loader owns catalog errors. The skeleton only needs optional prep metadata.
+  const catalog = useQuery({ ...catalogQuery, throwOnError: false }).data;
   return isContestsPath(pathname) ? (
     <ContestLoading pathname={pathname} />
   ) : (

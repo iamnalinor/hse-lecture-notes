@@ -247,7 +247,7 @@ const appendUnquotedBlocks = (source: string, blocks: BlockSegment[]): void => {
     }
     const nl = raw.indexOf("\n");
     const lang = nl === -1 ? "" : raw.slice(0, nl).trim();
-    const code = (nl === -1 ? raw : raw.slice(nl + 1)).replace(/\n$/, "");
+    const code = (nl === -1 ? raw : raw.slice(nl + 1)).replace(/\r?\n$/, "");
     blocks.push({ kind: "code", lang, value: code });
   }
 };

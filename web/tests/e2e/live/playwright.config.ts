@@ -2,7 +2,6 @@ import { defineConfig, devices } from "@playwright/test";
 import { env } from "node:process";
 
 import { browsers } from "../support/browsers.ts";
-import { hasMobileEmulation } from "../support/phone.ts";
 
 const authState = (project: "DESKTOP" | "MOBILE") => {
   const storageState = env[`E2E_STORAGE_STATE_${project}`];
@@ -38,7 +37,6 @@ export default defineConfig({
           ...devices["iPhone 13"],
           ...authState("MOBILE"),
           defaultBrowserType: use.defaultBrowserType,
-          isMobile: hasMobileEmulation(name),
         },
       },
     ]),

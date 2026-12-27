@@ -1,6 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
 
-import { hasMobileEmulation, phone } from "./support/phone.ts";
 import { mockSiteData } from "./support/site-data.ts";
 
 const FIRST = "/algebra/01_test/";
@@ -87,7 +86,7 @@ const countViewTransitions = async (page: Page): Promise<void> => {
 test.use({ colorScheme: "light", reducedMotion: "no-preference" });
 
 test.describe("phone header", () => {
-  test.use(phone({ width: 390, height: 740 }));
+  test.use({ hasTouch: true, isMobile: true, viewport: { height: 740, width: 390 } });
 
   test("changing theme keeps the scrolled lecture header pinned and its links interactive", async ({
     page,
@@ -251,11 +250,8 @@ test("selecting text in a source card stays on the page and a nested link opens 
   await expect(page).toHaveURL(`${SECOND}#eq:inner`);
 });
 
-test("touch exit does not close an open source card", async ({ browser, browserName }) => {
-  const page = await browser.newPage({
-    hasTouch: true,
-    isMobile: hasMobileEmulation(browserName),
-  });
+test("touch exit does not close an open source card", async ({ browser }) => {
+  const page = await browser.newPage({ hasTouch: true, isMobile: true });
   try {
     await openLecture(page);
     await page.getByRole("link", { name: "Пример из второй лекции" }).tap();

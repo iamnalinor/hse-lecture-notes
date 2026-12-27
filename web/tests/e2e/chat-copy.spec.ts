@@ -63,7 +63,7 @@ test("alerts without changing the existing code or answer copy payload", async (
   await page.getByRole("button", { name: "Отправить", exact: true }).click();
   await mock.received;
   const code = 'const tag = "<b>";\r\n  log(tag);';
-  mock.complete(undefined, `**Пример**\n\n\`\`\`js\n${code}\n\`\`\``);
+  mock.complete(undefined, `**Пример**\n\n\`\`\`js\r\n${code}\r\n\`\`\``);
 
   for (const [label, selector, text] of [
     ["Скопировать код", ".ai-code", code],
