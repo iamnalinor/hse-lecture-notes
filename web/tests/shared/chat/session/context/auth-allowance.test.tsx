@@ -5,6 +5,7 @@ import { MemoryRouter, useNavigate } from "react-router";
 import { expect, it, vi } from "vitest";
 
 import { TelegramLoginCancelled, TelegramLoginError } from "#web/api/chat/abort.ts";
+import { ensureBrowserAllowance } from "#web/api/chat/access.ts";
 import {
   ensureChatAllowance,
   fetchChatRunStatus,
@@ -369,24 +370,22 @@ it("shows the signed-in account while browser verification is pending and after 
   expect(chat.current.isLoginBusy).toBe(false);
 });
 
-it("states the stored session with every question and renews the allowance when the server rejects it", async () => {
+it("ends only the rejected stream session and reuses the allowance for the relay", async () => {
   const account = { id: 4, name: "Читатель" };
   seedChatAuth({
-    allowanceExpiresAt: Date.now() + 120_000,
+    allowanceExpiresAt: Date.now() + 1_200_000,
     allowanceToken: allowance.allowanceToken,
     browserToken: "browser",
     sessionToken: "expired",
     tier: "student",
     user: account,
+    maxQuestionChars: 1000,
   });
-  vi.mocked(ensureChatAllowance)
-    .mockResolvedValueOnce({ ...allowance, tier: "student", user: account })
-    .mockResolvedValueOnce({
-      ...allowance,
-      allowanceToken: "renewed",
-      tier: "student",
-      user: account,
-    });
+  vi.mocked(ensureChatAllowance).mockResolvedValueOnce({
+    ...allowance,
+    tier: "student",
+    user: account,
+  });
   const chat = mount();
   act(() => {
     chat.current.toggle();
@@ -412,31 +411,23 @@ it("states the stored session with every question and renews the allowance when 
       message,
     });
   });
-  // The failed question stays on screen with the server's reason; the allowance alone is dropped,
-  // so the next question makes the server settle the session as it does for the history loader.
   await waitFor(() => {
-    expect(readStoredAuth()).toMatchObject({
-      allowanceExpiresAt: 0,
-      allowanceToken: null,
-      browserToken: "browser",
-      sessionToken: "expired",
-      tier: "student",
-      user: account,
-    });
+    expect(readStoredAuth().sessionToken).toBeNull();
   });
+  expect(readStoredAuth()).toMatchObject({ browserToken: "browser", tier: "guest", user: null });
+  expect(readStoredAuth().maxQuestionChars).toBeUndefined();
   expect(chat.current.isStreaming).toBe(false);
-  expect(chat.current.messages.at(-1)).toMatchObject({
-    role: "assistant",
-    status: "error",
-    errorMessage: message,
-  });
-  await act(() => chat.current.send("Вопрос"));
-  expect(ensureChatAllowance).toHaveBeenCalledTimes(2);
-  // The renewed allowance, not the rejected one, and the same session.
-  expect(vi.mocked(openChatMessageStream).mock.calls.at(-1)?.[1]).toMatchObject({
-    allowanceToken: "renewed",
-    sessionToken: "expired",
-  });
+  const fetcher = vi.fn();
+  vi.stubGlobal("fetch", fetcher);
+  expect(
+    await ensureBrowserAllowance({
+      getContainer: () => null,
+      onInteractiveOpen: vi.fn(),
+      onInteractiveClose: vi.fn(),
+    }),
+  ).toMatchObject({ allowanceToken: "allowance" });
+  expect(fetcher).not.toHaveBeenCalled();
+  expect(openChatMessageStream).toHaveBeenCalledOnce();
 });
 
 it("sends a guest's question with an explicit null session", async () => {

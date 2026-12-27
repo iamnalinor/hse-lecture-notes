@@ -5,7 +5,13 @@ import type { TurnstileHooks } from "./widgets.ts";
 import { type BrowserAccess, ensureBrowserAllowance } from "./access.ts";
 import { apiJson, isExpiredSession } from "./http.ts";
 import { accountHints } from "./response-schemas.ts";
-import { announceLogin, assertSameSession, readStoredAuth, replaceChatAuth } from "./storage.ts";
+import {
+  announceLogin,
+  assertSameSession,
+  expireSession,
+  readStoredAuth,
+  replaceChatAuth,
+} from "./storage.ts";
 
 export type ChatAccess = BrowserAccess & {
   readonly maxQuestionChars?: number | undefined;
@@ -69,13 +75,7 @@ export const ensureChatAllowance = async (
   options.signal?.throwIfAborted();
   assertSameSession(sessionToken);
   if (account === "expired" && sessionToken !== null) {
-    await replaceChatAuth(sessionToken, (current) => ({
-      ...current,
-      sessionToken: null,
-      user: null,
-      tier: "guest",
-      maxQuestionChars: undefined,
-    }));
+    await expireSession(sessionToken);
     // Do not silently submit the pending question as a guest.
     throw new Error("Chat session changed");
   }

@@ -1,7 +1,8 @@
 import { afterEach, expect, it, vi } from "vitest";
 
+import { ensureBrowserAllowance } from "#web/api/chat/access.ts";
 import { fetchChatThread } from "#web/api/chat/client.ts";
-import { readStoredAuth } from "#web/api/chat/storage.ts";
+import { expireSession, readStoredAuth } from "#web/api/chat/storage.ts";
 
 import { seedChatAuth } from "../../support/chat-auth.ts";
 
@@ -29,13 +30,21 @@ it("reads history again with renewed credentials for the same account", async ()
 });
 
 it("ends an expired session on a history read", async () => {
-  seedChatAuth(identity);
+  seedChatAuth({ ...identity, allowanceToken: "pass", allowanceExpiresAt: Date.now() + 1_200_000 });
   vi.stubGlobal(
     "fetch",
     vi.fn().mockResolvedValue(Response.json({ code: "session_expired" }, { status: 401 })),
   );
   await expect(fetchChatThread("chosen")).rejects.toThrow("session_expired");
   expect(readStoredAuth().sessionToken).toBeNull();
+  expect(
+    await ensureBrowserAllowance({
+      getContainer: () => null,
+      onInteractiveOpen: vi.fn(),
+      onInteractiveClose: vi.fn(),
+    }),
+  ).toMatchObject({ allowanceToken: "pass" });
+  expect(fetch).toHaveBeenCalledOnce();
 });
 
 it.each([
@@ -63,4 +72,10 @@ it("discards a response after a different account signs in without retrying its 
   slow.resolve(Response.json(history));
   expect(await request).toBeNull();
   expect(fetcher).toHaveBeenCalledOnce();
+});
+
+it("ignores an expired session after a different sign-in", async () => {
+  seedChatAuth({ ...identity, sessionToken: "renewed" });
+  await expireSession("old");
+  expect(readStoredAuth().sessionToken).toBe("renewed");
 });
