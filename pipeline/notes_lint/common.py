@@ -178,17 +178,17 @@ def ast_of(path: Path) -> Node:
     return json.loads(pypandoc.convert_file(str(path), "json", format=MARKDOWN, extra_args=["--quiet"]))
 
 
-def attribute_refs(blocks: list[Node]) -> list[Node]:
-    """References in the titles of blocks and the captions of figures: the filter reads them as Markdown."""
+def attribute_nodes(blocks: list[Node]) -> list[Node]:
+    """Parse block titles and figure captions as Markdown, as the filter does."""
     texts = [
         value
         for n in iter_nodes(blocks)
         if n["t"] in ("Div", "CodeBlock")
         for key, value in n["c"][0][2]
-        if key in ("title", "caption") and "@" in value
+        if key in ("title", "caption") and value.strip()
     ]
     asts = (json.loads(pypandoc.convert_text(text, "json", format=MARKDOWN)) for text in texts)
-    return [n for ast in asts for n in iter_nodes(ast["blocks"]) if n["t"] == "Cite"]
+    return [n for ast in asts for n in iter_nodes(ast["blocks"])]
 
 
 def sibling_lists(node: Any) -> Iterator[list[Node]]:

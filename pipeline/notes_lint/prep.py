@@ -24,7 +24,7 @@ from .common import (
     Node,
     Report,
     ast_of,
-    attribute_refs,
+    attribute_nodes,
     check_attribute_slashes,
     check_block_type,
     check_cite,
@@ -412,7 +412,7 @@ def lint_prep(path: Path, rel: str, cfg: dict[str, Any], labels: Labels, rep: Re
     course_labels = labels.get(course, {})
     checker = _PrepNodeChecker(rep, rel, exam, course_labels, own, _generator_for_pdf(blocks, exam))
     walk(blocks, checker.check_node)
-    for n in attribute_refs(blocks):
+    for n in attribute_nodes(blocks):
         checker.check_node(n)
     check_texts(rep, rel, blocks)
     check_practice(rep, rel, blocks)

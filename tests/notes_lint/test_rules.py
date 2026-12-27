@@ -68,6 +68,8 @@ TIKZ_END = "\\end{tikzpicture}\n"
         ('title="матрица"', 'title="[-@def:lec01:typo]"', "reference @def:lec01:typo leads nowhere"),
         ("$A = (a_{ij})$", "$A \\text{ [-@ex:kr1:name]}$", "inside a formula"),
         ("Первая лекция", "\\textbf{Первая} лекция", "raw tex outside a formula: `\\textbf{Первая}`"),
+        ('title="матрица"', r'title="$\boxed{x}$"', "boxed"),
+        ('caption="Элемент', r'caption="$\boxed{x}$ Элемент', "boxed"),
         ("Первая лекция", "<b>Первая</b> лекция", "raw html outside a formula: `<b>`"),
         ("# Практика", "```{=latex}\n\\newpage\n```\n\n# Практика", "raw latex outside a formula"),
         (TIKZ_END, TIKZ_END + "\\begin{tikzpicture}\n" + TIKZ_END, "exactly one"),
@@ -143,6 +145,7 @@ def test_solution_follows_its_problem(demo: Path, check: Check, practice: str, e
             '{.theorem ref="def:lec01:matrix"}',
             "is a block of type definition",
         ),
+        ('{.theorem ref=', r'{.theorem title="$\boxed{x}$" ref=', "boxed"),
         ("$(AB)C = A(BC)$.", "\\emph{Всегда}.", "raw tex"),
     ],
 )
