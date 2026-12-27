@@ -27,6 +27,9 @@ export const isOfflineSupported = (): boolean =>
 /** `undefined` when the site was built without the worker (dev server). */
 export const fetchOfflineManifest = async (): Promise<OfflineManifest | undefined> => {
   const response = await fetch(urlOf(MANIFEST_PATH));
+  if (!response.ok && import.meta.env.PROD) {
+    throw new Error(`HTTP ${String(response.status)}`);
+  }
   return response.ok ? OfflineManifestSchema.parse(await response.json()) : undefined;
 };
 
