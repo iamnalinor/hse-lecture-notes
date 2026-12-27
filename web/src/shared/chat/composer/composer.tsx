@@ -295,14 +295,14 @@ export const ChatComposer = (): JSX.Element => {
 
   return (
     <div className="ai-bottom">
-      <div className="ai-mode ai-flow">
+      <div className="ai-flow">
         {mode === "composer" ? (
           <ComposerBox canSend={canSend} consume={consume} suggestion={suggestion} />
         ) : (
           <BottomPlate mode={mode} />
         )}
       </div>
-      <div className="ai-caption-slot ai-flow">
+      <div className="ai-flow">
         <VerificationStatus />
         <BottomCaption mode={mode} nowMs={nowMs} rateRemainSec={rateRemainSec} />
       </div>

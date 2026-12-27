@@ -17,7 +17,6 @@
 ## Код (после PR 45)
 
 - **Backend, размер файлов и функций.** ESLint подключен в `backend.yml` и lefthook, но правила размера (complexity, max-statements, max-params, max-lines и родственные) отключены для файлов из `SIZE_DEBT` в `backend/eslint.config.ts` — там полный список по правилам. Разбивать по мере работы с этими файлами и убирать из списка; главные: `src/quotas/`, `src/chat/`, `src/llm/`, `src/auth/session.ts`, `src/index.ts`.
-- **Web, чат** (отложено владельцем 26.11.2026, без команды не делать). `src/styles/chat.css` и `src/shared/chat/` — мертвые правила и дубли; проверка — скриншоты до и после.
 
 ## Оценки (`backend/src/grades/`)
 

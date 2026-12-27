@@ -256,7 +256,7 @@ const AssistantMessageView = ({
   };
 
   return (
-    <div className="ai-msg ai-asst ai-enter">
+    <div className="ai-msg ai-enter">
       <ChatStepsBlock
         isBackgroundResponse={isBackgroundResponse === true}
         isCheckingBrowser={isCheckingBrowser === true}
@@ -265,7 +265,7 @@ const AssistantMessageView = ({
         onJumpToBlock={onJumpToBlock}
         steps={message.steps}
       />
-      <div className="ai-body ai-flow" data-answer-id={isFinished ? message.id : undefined}>
+      <div className="ai-flow" data-answer-id={isFinished ? message.id : undefined}>
         <AssistantContent
           canRetry={canRetry}
           isRetrying={isRetrying}
