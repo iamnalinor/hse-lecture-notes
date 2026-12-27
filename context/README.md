@@ -71,6 +71,8 @@
 
 ## Инструменты (из корня репозитория)
 
+Для полного `pytest` нужны также Bun и зависимости сайта из [шага 3 в CLAUDE.md](../CLAUDE.md#environment). Для одной лекции см. [§5 инструкции](workflow.md#5-проверить-машиной).
+
 ```bash
 ./pipeline/setup.sh                       # TinyTeX + пакеты + uv sync
 export PATH="$HOME/.TinyTeX/bin/x86_64-linux:$PATH"

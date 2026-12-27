@@ -71,7 +71,8 @@ def put_plan(demo: Path, text: str | None = None) -> None:
     dst.write_text(text if text is not None else PLAN.read_text(encoding="utf-8"), encoding="utf-8")
 
 
-def test_build_writes_curriculum_json(demo: Path):
+def test_build_writes_curriculum_json(demo_without_figures: Path):
+    demo = demo_without_figures
     put_plan(demo)
     res = build(demo, "--no-pdf")
     assert res.returncode == 0, res.stderr
@@ -97,7 +98,8 @@ def test_build_writes_curriculum_json(demo: Path):
     ]
 
 
-def test_build_without_plan_has_no_file(demo: Path):
+def test_build_without_plan_has_no_file(demo_without_figures: Path):
+    demo = demo_without_figures
     res = build(demo, "--no-pdf")
     assert res.returncode == 0, res.stderr
     assert not (demo / "build" / "site-data" / "curriculum.json").exists()

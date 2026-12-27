@@ -3,7 +3,6 @@ import io
 import json
 import os
 import re
-import shutil
 import subprocess
 import threading
 from collections.abc import Iterator
@@ -37,27 +36,6 @@ grading:
           - { name: ИДЗ-2, when: { deadline: 2026-12-25 } }
       - { name: Экзамен, weight: 0.61, when: { session: 2 }, blocking: true }
 """
-
-# No figures: the test must not need TeX.
-FIRST_NOTE = """\
----
-course: algebra
-lecture: 1
-date: 2026-09-03
-title: Матрицы
----
-
-# Теория
-
-::: {.definition #def:lec01:matrix}
-*Матрица* — таблица.
-:::
-
-::: {.theorem #thm:lec01:assoc}
-$(AB)C = A(BC)$.
-:::
-"""
-
 
 def load_text(text: str) -> dict:
     return pud.parse(text, "algebra.yaml")
@@ -185,7 +163,8 @@ def put(demo: Path, text: str = MINIMAL) -> None:
     (demo / pud.DIR / "algebra.yaml").write_text(text, encoding="utf-8")
 
 
-def test_build_writes_index_and_pages(demo: Path):
+def test_build_writes_index_and_pages(demo_without_figures: Path):
+    demo = demo_without_figures
     put(demo)
     res = build(demo, "--no-pdf")
     assert res.returncode == 0, res.stderr
@@ -484,15 +463,14 @@ def test_an_interrupted_write_keeps_the_cached_photo(tmp_path: Path, monkeypatch
     assert [(p.name, p.read_bytes()) for p in tmp_path.glob("*.*")] == [("1.jpg", _photo("JPEG"))]
 
 
-def test_a_full_build_drops_removed_pages(demo: Path):
+def test_a_full_build_drops_removed_pages(demo_without_figures: Path):
     """A second build into the same directory must not leave data that the sources no longer have."""
+    demo = demo_without_figures
     put(demo, MINIMAL)
     extra = demo / "extra" / "algebra" / "02_sep09_extra.md"
     extra.parent.mkdir(parents=True)
     note = (demo / "notes" / "algebra" / "02_sep09_gauss.md").read_text(encoding="utf-8")
     extra.write_text(note.replace("title:", "course_name: Алгебра\ntitle:", 1), encoding="utf-8")
-    (demo / "notes" / "algebra" / "01_sep03_matrices.md").write_text(FIRST_NOTE, encoding="utf-8")
-    shutil.rmtree(demo / "prep")
     site = demo / "build" / "site-data"
     assert build(demo, "--no-pdf").returncode == 0
     page = site / "extra" / "algebra" / "02_sep09_extra"
