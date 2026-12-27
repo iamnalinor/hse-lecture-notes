@@ -10,6 +10,7 @@ import dataclasses
 import datetime as dt
 import json
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +32,13 @@ def extra_config(cfg: dict[str, Any], doc: Doc) -> dict[str, Any]:
     return {**cfg, "courses": {**cfg["courses"], doc.course: course}}
 
 
+def lint_target(path: Path) -> Path:
+    """The file that covers `path`: a ticket bank is checked with its page."""
+    if path.name.endswith(ticket_bank.BANK_SUFFIX):
+        path = path.with_name(path.name.removesuffix(ticket_bank.BANK_SUFFIX) + ".md")
+    return path.resolve()
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("files", nargs="*", type=Path)
@@ -45,20 +53,19 @@ def main() -> int:
         # Extra notes are linted as notes: their labels join the index only for this run.
         extra = [dataclasses.replace(d, kind="notes") for d in discover_extra(paths.src)]
         docs = [*discover(paths.src), *extra]
-        index = build_index(paths, docs, 8)
+        # The index of a build has no extra notes: keep the one in build/ as it is.
+        with tempfile.TemporaryDirectory(prefix="hse-notes-lint-") as out:
+            index = build_index(BuildPaths.from_dirs(args.src, Path(out)), docs, 8)
     except BuildError as e:
         print(f"ERROR: {e}")
         return 1
     labels = index["labels"]
-    wanted = {
-        p.with_name(p.name.removesuffix(ticket_bank.BANK_SUFFIX) + ".md").resolve()
-        if p.name.endswith(ticket_bank.BANK_SUFFIX)
-        else p.resolve()
-        for p in args.files
-    }
+    wanted = {lint_target(p) for p in args.files}
+    checked: set[Path] = set()
     for d in docs:
         if wanted and d.path.resolve() not in wanted:
             continue
+        checked.add(d.path.resolve())
         if d in extra:
             lint_notes(d.path, d.rel, extra_config(cfg, d), labels, rep)
         elif d.kind == "notes":
@@ -68,14 +75,15 @@ def main() -> int:
         else:
             lint_theory(d.path, d.rel, labels, rep)
 
-    if not wanted:
-        for p in sorted((paths.src / "prep").glob(f"*/*{ticket_bank.BANK_SUFFIX}")):
-            page = p.with_name(p.name.removesuffix(ticket_bank.BANK_SUFFIX) + ".md")
-            if not page.exists():
-                rep.err(p.relative_to(paths.src).as_posix(), f"ticket bank without page {page.name}")
+    for p in sorted((paths.src / "prep").glob(f"*/*{ticket_bank.BANK_SUFFIX}")):
+        page = lint_target(p)
+        if not page.exists() and (not wanted or page in wanted):
+            checked.add(page)
+            rep.err(p.relative_to(paths.src).as_posix(), f"ticket bank without page {page.name}")
 
     plan = paths.src / curriculum.FILE
     if plan.exists() and (not wanted or plan.resolve() in wanted):
+        checked.add(plan.resolve())
         try:
             curriculum.export(plan)
         except curriculum.CurriculumError as e:
@@ -83,12 +91,17 @@ def main() -> int:
 
     for path in sorted((paths.src / pud.DIR).glob("*.yaml")):
         if not wanted or path.resolve() in wanted:
+            checked.add(path.resolve())
             try:
                 pud.load(path)
             except pud.PudError as e:
                 rep.err(f"{pud.DIR.as_posix()}/{path.name}", str(e))
 
-    lint_legal(paths.src, rep, wanted or None)
+    checked |= lint_legal(paths.src, rep, wanted or None)
+    for p in args.files:
+        # A bank that does not exist must not pass for its page.
+        if not p.is_file() or lint_target(p) not in checked:
+            rep.err(str(p), "not checked: no such file among the sources of the linter")
 
     for line in rep.errors + rep.warnings:
         print(line)

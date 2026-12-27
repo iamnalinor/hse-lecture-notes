@@ -48,6 +48,24 @@ def test_lint_catches(demo: Path, old: str, new: str, expected: str):
     assert expected in res.stdout, res.stdout
 
 
+@pytest.mark.parametrize(
+    "name", ["notes/algebra/09_typo.md", "notes/algebra", "prep/algebra/colloq2-bank.yaml"]
+)
+def test_lint_says_when_a_requested_file_is_not_checked(demo: Path, name: str):
+    res = lint(demo, str(demo / name))
+    assert res.returncode == 1
+    assert f"{name}: ERROR: not checked" in res.stdout, res.stdout
+
+
+def test_lint_keeps_the_index_of_the_build(demo: Path):
+    index = demo / "build" / "index.json"
+    index.parent.mkdir()
+    index.write_text("{}", encoding="utf-8")
+    assert lint(demo).returncode == 0
+    assert index.read_text(encoding="utf-8") == "{}"
+    assert [p.name for p in index.parent.iterdir()] == ["index.json"]
+
+
 @pytest.mark.parametrize("value", ["[lecture]", "[lecture, seminars]"])
 def test_lint_accepts_synced_lists(demo: Path, value: str):
     p = demo / "notes" / "algebra" / "01_sep03_matrices.md"

@@ -30,7 +30,17 @@ def put_legal(demo: Path, manifest: str = MANIFEST) -> None:
 def test_lint_accepts_valid_manifest(demo: Path):
     put_legal(demo)
     res = lint(demo)
+    assert res.returncode == 0, res.stdout
     assert "legal/" not in res.stdout, res.stdout
+
+
+def test_lint_of_the_lock_file_compares_it_with_the_documents(demo: Path):
+    put_legal(demo)
+    lock = demo / "legal" / "lock.json"
+    lock.write_text('{"documents": {}}', encoding="utf-8")
+    res = lint(demo, str(lock))
+    assert res.returncode == 1
+    assert "missing lock entry for 'rules'" in res.stdout, res.stdout
 
 
 @pytest.mark.parametrize(

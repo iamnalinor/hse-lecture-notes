@@ -173,30 +173,38 @@ def legal_catalog_data(src: Path) -> dict[str, Any]:
     return {"groups": groups, "documents": documents}
 
 
-def lint_legal(src: Path, rep: Any, wanted: set[Path] | None = None) -> None:
-    """Validate legal/ manifest, lockfile, and anchor and footnote hygiene of the synced documents."""
+def lint_legal(src: Path, rep: Any, wanted: set[Path] | None = None) -> set[Path]:
+    """Validate legal/ manifest, lockfile, and anchor and footnote hygiene of the synced documents.
+
+    The manifest and the lockfile are about every document, so either of them selects all. Returns the checked files.
+    """
     manifest_path = src / MANIFEST
     if not manifest_path.exists():
-        return
+        return set()
     legal_dir = (src / LEGAL_SCOPE).resolve()
     if wanted and not any(p.is_relative_to(legal_dir) for p in wanted):
-        return
+        return set()
+    shared = {manifest_path.resolve(), legal_dir / "lock.json"}
+    if wanted and wanted & shared:
+        wanted = None
+    checked = set(shared)
     try:
         data = load_yaml(manifest_path.read_text(encoding="utf-8"))
     except yaml.YAMLError as e:
         rep.err(MANIFEST, f"not readable as YAML: {e}")
-        return
+        return checked
     if errors := manifest_errors(data):
         for e in errors:
             rep.err(MANIFEST, e)
-        return
+        return checked
     assert isinstance(data, dict)
     lock_docs: dict[str, Any] = load_legal_lock(src).get("documents", {})
     for entry in data["documents"]:
         slug = entry["slug"]
         md_path = src / LEGAL_SCOPE / f"{slug}.md"
-        if wanted and md_path.resolve() not in wanted and manifest_path.resolve() not in wanted:
+        if wanted and md_path.resolve() not in wanted:
             continue
+        checked.add(md_path.resolve())
         rel = f"{LEGAL_SCOPE}/{slug}.md"
         if not md_path.exists():
             rep.err(rel, "missing synced Markdown file (run pipeline/sync_legal.py --update)")
@@ -217,3 +225,4 @@ def lint_legal(src: Path, rep: Any, wanted: set[Path] | None = None) -> None:
             rep.err(rel, f"undefined footnote reference [^{fn_id}]")
         for fn_id in sorted(defined_fns - referenced_fns):
             rep.err(rel, f"unreferenced footnote definition [^{fn_id}]")
+    return checked
