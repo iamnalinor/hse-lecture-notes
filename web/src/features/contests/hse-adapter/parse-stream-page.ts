@@ -1,3 +1,5 @@
+import { parseUrl } from "#web/domain/url.ts";
+
 export type HseContest = { readonly contestId: string; readonly title: string };
 
 export const textOf = (element: Element | null | undefined): string =>
@@ -5,7 +7,7 @@ export const textOf = (element: Element | null | undefined): string =>
 
 export function participantContestId(link: Element, pageUrl: URL): null | string {
   const href = link.getAttribute("href");
-  const url = href === null ? null : URL.parse(href, pageUrl);
+  const url = href === null ? null : parseUrl(href, pageUrl);
   if (url?.origin !== pageUrl.origin || !url.pathname.endsWith("/new-client")) {
     return null;
   }

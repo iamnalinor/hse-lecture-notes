@@ -15,7 +15,7 @@ import {
 } from "../src/domain/offline.ts";
 import { downloadOnce, type DownloadOptions } from "./downloads.ts";
 import { cachedHashes, fetchLabelled, fetchNavigation, labelOf } from "./labelled-response.ts";
-import { importLegacyRoot } from "./legacy-cache.ts";
+import { dropLegacyRoot, importLegacyRoot } from "./legacy-cache.ts";
 import { checkForUpdate, hasNewerDeploy } from "./update-check.ts";
 
 declare const self: ServiceWorkerGlobalScope;
@@ -115,14 +115,14 @@ const activate = async (): Promise<void> => {
   const manifest = await readManifest(STAGE);
   const main = await caches.open(CACHE_NAME);
   if (manifest !== undefined) {
-    const { pathByUrl } = index(manifest);
-    const stale = stalePaths(manifest, await cachedHashes(main, pathByUrl));
+    const stale = stalePaths(manifest, await cachedHashes(main, index(manifest).pathByUrl));
     await Promise.all(stale.map(async (path) => await main.delete(urlOf(path))));
     await moveStaged(main);
   }
   const names = await caches.keys();
   const stages = names.filter((name) => name.startsWith(STAGE_PREFIX));
   await Promise.all(stages.map(async (name) => await caches.delete(name)));
+  await dropLegacyRoot(SCOPE);
   await self.clients.claim();
 };
 

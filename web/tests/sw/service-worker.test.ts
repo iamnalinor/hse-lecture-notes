@@ -45,6 +45,14 @@ class FakeCacheStorage {
     this.stores.set(name, cache);
     return Promise.resolve(cache);
   }
+
+  keys(): Promise<string[]> {
+    return Promise.resolve([...this.stores.keys()]);
+  }
+
+  delete(name: string): Promise<boolean> {
+    return Promise.resolve(this.stores.delete(name));
+  }
 }
 
 /** What the worker needs from its global scope, with one saved manifest and a counted network. */
@@ -69,7 +77,7 @@ const startWorker = async (served: (path: string) => string = bodyOf) => {
   vi.stubGlobal("caches", storage);
   vi.stubGlobal("self", {
     addEventListener: (type: string, listener: FetchHandler) => listeners.set(type, listener),
-    clients: { matchAll: () => Promise.resolve([]) },
+    clients: { claim: () => Promise.resolve(), matchAll: () => Promise.resolve([]) },
     registration: { scope: `${ORIGIN}/` },
   });
   vi.stubGlobal("fetch", async (url: string) => {
@@ -102,11 +110,30 @@ const startWorker = async (served: (path: string) => string = bodyOf) => {
     await Promise.all(background);
     return text;
   };
-  return { cache, network, request };
+  const activate = async (): Promise<void> => {
+    const work: Promise<unknown>[] = [];
+    listeners.get("activate")?.({
+      waitUntil: (promise: Promise<unknown>) => {
+        work.push(promise);
+      },
+    });
+    await Promise.all(work);
+  };
+  return { activate, cache, network, request, storage };
 };
 
 beforeEach(() => {
   vi.resetModules();
+});
+
+describe("activation", () => {
+  it("drops the cache of the unscoped workers, but only on the root site", async () => {
+    const { activate, storage } = await startWorker();
+    await storage.open("hse-notes");
+    await storage.open(`${cacheNames("/").stagePrefix}${VERSION}`);
+    await activate();
+    expect([...storage.stores.keys()]).toEqual([cacheNames("/").main]);
+  });
 });
 
 describe("opening a document", () => {
