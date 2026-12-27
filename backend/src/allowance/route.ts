@@ -1,10 +1,8 @@
-import type { TrackedD1 } from "../db";
 import type { CaptchaAllowanceJwtPayload, Env } from "../types";
 
 import {
   resolveBrowserToken,
   type TurnstileVerifyResult,
-  verifyActiveSession,
   verifyTurnstileToken,
 } from "../auth/session";
 import { mintBrowserToken, signHs256Jwt } from "../crypto";
@@ -12,14 +10,12 @@ import { clientIp } from "../http/ip-address";
 import { RATE_LIMITED_MESSAGE } from "../http/public-error";
 import { consumeRateLimit, rateLimitHeaders } from "../rate-limit/limiter";
 import { networkKey } from "../rate-limit/network-key";
-import { accountHints } from "./account";
 import { allowanceCookie } from "./cookie";
 
 const ALLOWANCE_TTL_MS = 30 * 60_000;
 
-export type AllowanceRequestBody = {
+type AllowanceRequestBody = {
   turnstileToken?: string;
-  sessionToken?: string;
   browserToken?: string;
   fingerprint?: string;
 };
@@ -38,7 +34,7 @@ type BrowserEnv = Pick<
   | "TURNSTILE_EXPECTED_HOSTNAMES"
   | "TURNSTILE_SECRET_KEY"
 >;
-type BrowserCall = {
+export type BrowserCall = {
   readonly body: AllowanceRequestBody;
   readonly env: BrowserEnv;
   readonly request: Request;
@@ -126,12 +122,11 @@ type Issued = {
     browserToken: string;
     allowanceToken: string;
     allowanceExpiresAt: number;
-    user: null | { id: number; name: string };
   };
   headers: Headers;
 };
 
-/** No D1 binding on this path, even when the browser presents a signed session. */
+/** One Turnstile verification gives both the browser proof and the relay cookie. */
 export async function handleBrowserAllowance(
   call: BrowserCall,
   options: AllowanceOptions = {},
@@ -151,8 +146,6 @@ export async function handleBrowserAllowance(
   if ("status" in human) {
     return human;
   }
-  const session = await verifyActiveSession(env, body.sessionToken, human.browserId, nowMs);
-  const user = session === null ? null : { id: session.telegramId, name: session.telegramName };
   const { allowanceExpMs, allowanceToken } = await signCaptchaAllowance(env, {
     browserId: human.browserId,
     fingerprint: fingerprintOf(body),
@@ -164,23 +157,9 @@ export async function handleBrowserAllowance(
       browserToken: human.browserToken,
       allowanceToken,
       allowanceExpiresAt: allowanceExpMs,
-      user,
     },
     headers: new Headers({
       "Set-Cookie": allowanceCookie(allowanceToken, ALLOWANCE_TTL_MS / 1000, request),
     }),
   };
-}
-
-/** Compatibility with already open pages that still expect chat hints after Turnstile. */
-export async function handleAllowance(
-  { db, ...call }: BrowserCall & { readonly db: TrackedD1 },
-  options: AllowanceOptions = {},
-): Promise<AllowanceResult> {
-  const result = await handleBrowserAllowance(call, options);
-  if (result.status !== 200) {
-    return result;
-  }
-  const hints = await accountHints(db, result.body.user?.id);
-  return { ...result, body: { ...result.body, ...hints } };
 }

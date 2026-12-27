@@ -3,7 +3,7 @@ import { afterAll, beforeAll, expect, setSystemTime, test } from "bun:test";
 import type { Env } from "../../src/types";
 
 import { verifyCaptchaAllowance } from "../../src/allowance/captcha";
-import { handleAllowance } from "../../src/allowance/route";
+import { handleAllowance } from "../../src/allowance/legacy";
 import { verifyActiveSession } from "../../src/auth/session";
 import { resolveChatIdentity } from "../../src/chat/identity";
 import { mintBrowserToken, signHs256Jwt } from "../../src/crypto";

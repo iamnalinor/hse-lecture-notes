@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import type { Env } from "../../src/types";
 
-import { handleAllowance } from "../../src/allowance/route";
+import { handleAllowance } from "../../src/allowance/legacy";
 import { postMessage } from "../../src/chat/send-route";
 import { TrackedD1 } from "../../src/db";
 import { defined } from "../../src/defined";

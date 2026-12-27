@@ -3,7 +3,7 @@ import { expect, spyOn, test } from "bun:test";
 import type { Env } from "../../src/types";
 
 import policyDefaults from "../../policy.json";
-import { handleAllowance } from "../../src/allowance/route";
+import { handleAllowance } from "../../src/allowance/legacy";
 import { mintBrowserToken, signHs256Jwt } from "../../src/crypto";
 import { TrackedD1 } from "../../src/db";
 import { admitRunAtomic } from "../../src/quotas/admit";

@@ -77,10 +77,12 @@ test.each([true, false])("opens the relay without D1, signed in: %s", async (sig
     ...(signedIn && (await credentials(env))),
   });
   expect(response.status).toBe(200);
-  const data = await response.json<{ allowanceToken: string; user: unknown }>();
-  expect(data.user).toEqual(signedIn ? { id: 42, name: "Иван" } : null);
-  expect(data).not.toHaveProperty("tier");
-  expect(data).not.toHaveProperty("maxQuestionChars");
+  const data = await response.json<{ allowanceToken: string }>();
+  expect(Object.keys(data).toSorted((a, b) => a.localeCompare(b))).toEqual([
+    "allowanceExpiresAt",
+    "allowanceToken",
+    "browserToken",
+  ]);
   const cookie = response.headers.get("Set-Cookie")?.split(";", 1)[0] ?? "";
   expect(cookie).toBe(`hse_allowance=${data.allowanceToken}`);
   expect((await call(env, "ejudge/ws/", { headers: { Cookie: cookie } })).status).toBe(200);
@@ -95,18 +97,26 @@ test("serves old pages and verifies the browser and session before reading accou
   const owner = await credentials(env);
   const old = await issue(env, owner);
   const data = await old.json<{ allowanceToken: string }>();
-  expect(data).toMatchObject({ tier: "student", maxQuestionChars: 2000 });
+  expect(data).toMatchObject({
+    tier: "student",
+    maxQuestionChars: 2000,
+    user: { id: 42, name: "Иван" },
+  });
   const headers = {
     "X-Browser-Token": owner.browserToken,
     "X-Session-Token": owner.sessionToken,
     "X-Allowance-Token": data.allowanceToken,
   };
   const account = await call(env, "account", { headers });
-  expect(await account.json()).toMatchObject({ tier: "student", maxQuestionChars: 2000 });
+  expect(await account.json()).toMatchObject({
+    tier: "student",
+    maxQuestionChars: 2000,
+    user: { id: 42, name: "Иван" },
+  });
   const guest = await call(env, "account", {
     headers: { "X-Browser-Token": owner.browserToken, "X-Allowance-Token": data.allowanceToken },
   });
-  expect(await guest.json()).toMatchObject({ tier: "guest", maxQuestionChars: 2000 });
+  expect(await guest.json()).toMatchObject({ tier: "guest", maxQuestionChars: 2000, user: null });
   const other = await credentials(env);
   for (const change of [
     { "X-Allowance-Token": "" },
@@ -117,6 +127,11 @@ test("serves old pages and verifies the browser and session before reading accou
       401,
     );
   }
+  const expired = await call(offline(), "account", {
+    headers: { ...headers, "X-Session-Token": "invalid" },
+  });
+  expect(expired.status).toBe(401);
+  expect(await expired.json()).toMatchObject({ code: "session_expired" });
   const limited = offline();
   limited.ALLOWANCE_RATE_LIMIT_PER_NETWORK = fakeRateLimit(0);
   const refused = await call(limited, "account", { headers });

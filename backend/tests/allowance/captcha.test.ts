@@ -14,7 +14,7 @@ import {
   type AllowanceRequestBody,
   type AllowanceResult,
   handleAllowance,
-} from "../../src/allowance/route";
+} from "../../src/allowance/legacy";
 import {
   resolveBrowserToken,
   type TurnstileVerifyResult,

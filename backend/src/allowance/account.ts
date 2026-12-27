@@ -2,7 +2,12 @@ import type { TrackedD1 } from "../db";
 import type { Env, Tier } from "../types";
 import type { AllowanceResult } from "./route";
 
-import { policyQuestionLimit, resolveBrowserToken, verifyActiveSession } from "../auth/session";
+import {
+  policyQuestionLimit,
+  resolveBrowserToken,
+  type VerifiedSession,
+  verifyActiveSession,
+} from "../auth/session";
 import { loadAccountTier } from "../auth/tiers";
 import { clientIp } from "../http/ip-address";
 import {
@@ -17,11 +22,12 @@ import { verifyCaptchaAllowance } from "./captcha";
 
 export async function accountHints(
   db: TrackedD1,
-  id: number | undefined,
-): Promise<{ tier: Tier; maxQuestionChars: number }> {
-  const tier = id === undefined ? "guest" : await loadAccountTier(db, id);
+  session: null | VerifiedSession,
+): Promise<{ tier: Tier; maxQuestionChars: number; user: null | { id: number; name: string } }> {
+  const tier = session === null ? "guest" : await loadAccountTier(db, session.telegramId);
+  const user = session === null ? null : { id: session.telegramId, name: session.telegramName };
   const policy = await loadPolicy(db);
-  return { tier, maxQuestionChars: policyQuestionLimit(policy.maxQuestionChars) };
+  return { user, tier, maxQuestionChars: policyQuestionLimit(policy.maxQuestionChars) };
 }
 
 /** Chat display hints only. Message admission always checks the current policy and identity. */
@@ -65,5 +71,5 @@ export async function handleAccount(
   const session = await verifyActiveSession(env, sessionToken, browser.browserId);
   return sessionToken !== null && session === null
     ? { status: 401, body: { code: "session_expired", message: SESSION_EXPIRED_MESSAGE } }
-    : { status: 200, body: await accountHints(database(), session?.telegramId) };
+    : { status: 200, body: await accountHints(database(), session) };
 }

@@ -3,7 +3,8 @@ import type { Env } from "./types";
 import { HOMEWORK_CRON } from "./aiya/runner";
 import { handleAccount } from "./allowance/account";
 import { ALLOWANCE_COOKIE_PATH } from "./allowance/cookie";
-import { handleAllowance, handleBrowserAllowance } from "./allowance/route";
+import { handleAllowance as handleLegacyAllowance } from "./allowance/legacy";
+import { handleBrowserAllowance } from "./allowance/route";
 import { handleTelegramLogin } from "./auth/session";
 import { handleRunRequest } from "./chat/run-route";
 import { DAILY_ARCHIVER } from "./chat/runner";
@@ -220,7 +221,6 @@ export default {
         const call = {
           body: {
             turnstileToken: text(body.turnstileToken),
-            sessionToken: text(body.sessionToken) ?? extractSessionToken(request) ?? undefined,
             browserToken: text(body.browserToken),
             fingerprint: text(body.fingerprint),
           },
@@ -230,7 +230,15 @@ export default {
         const res =
           body.browserOnly === true
             ? await handleBrowserAllowance(call)
-            : await handleAllowance({ ...call, db: database() });
+            : await handleLegacyAllowance({
+                ...call,
+                body: {
+                  ...call.body,
+                  sessionToken:
+                    text(body.sessionToken) ?? extractSessionToken(request) ?? undefined,
+                },
+                db: database(),
+              });
         // `Set-Cookie` with the allowance for the relay, or `Retry-After` on a rate limit.
         return finish(res.status, res.body, res.headers);
       }
