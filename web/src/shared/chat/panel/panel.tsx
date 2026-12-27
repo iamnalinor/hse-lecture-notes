@@ -7,6 +7,8 @@ import { labelIndexQuery } from "#web/api/queries.ts";
 import { isOtherPage, paths } from "#web/domain/paths.ts";
 import { findMaterialTarget, openTargetDetails } from "#web/shared/ui/dom.ts";
 import { flashTarget } from "#web/shared/ui/flash-target.ts";
+import { useIsMatching } from "#web/shared/ui/use-is-matching.ts";
+import { useStableCallback } from "#web/shared/ui/use-stable-callback.ts";
 
 import { ChatComposer } from "../composer/composer.tsx";
 import { ChatLog } from "../messages/log.tsx";
@@ -20,8 +22,8 @@ import { useChatAutoScroll } from "./use-auto-scroll.ts";
 import { focusHeaderChatButton, type FocusOrigin, useMobileFocus } from "./use-mobile-focus.ts";
 
 const isMobileViewport = (): boolean => globalThis.window.matchMedia("(max-width: 720px)").matches;
-const isReducedMotion = (): boolean =>
-  globalThis.window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+const isReducedMotion = (): boolean => globalThis.window.matchMedia(REDUCED_MOTION_QUERY).matches;
 
 const highlightTargetBlock = (target: Element): void => {
   openTargetDetails(target);
@@ -44,26 +46,26 @@ type EscHandlerDeps = {
 };
 
 const usePanelEscapeKey = (deps: EscHandlerDeps): void => {
+  const onKeyDown = useStableCallback((event: KeyboardEvent): void => {
+    if (
+      event.key !== "Escape" ||
+      deps.turnstileOpen ||
+      document.querySelector("dialog[open]") !== null
+    ) {
+      return;
+    }
+    if (deps.historyOpen) {
+      deps.closeHistory();
+    } else if (deps.isOpen) {
+      deps.handleClose();
+    }
+  });
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (
-        event.key !== "Escape" ||
-        deps.turnstileOpen ||
-        document.querySelector("dialog[open]") !== null
-      ) {
-        return;
-      }
-      if (deps.historyOpen) {
-        deps.closeHistory();
-      } else if (deps.isOpen) {
-        deps.handleClose();
-      }
-    };
     document.addEventListener("keydown", onKeyDown);
     return () => {
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [deps]);
+  }, [onKeyDown]);
 };
 
 const useMaterialNavigation = (course: string) => {
@@ -143,12 +145,9 @@ const useFollowSource = (
 ) => {
   const scrollTopRef = useRef(0);
   const wasReadingRef = useRef(false);
-  const restoreRef = useRef(restorePosition);
+  const restore = useStableCallback(restorePosition);
   const jumpToBlock = useJumpToBlock(chat);
   const { isOpen, readingSource: isReadingSource } = chat;
-  useEffect(() => {
-    restoreRef.current = restorePosition;
-  }, [restorePosition]);
   useEffect(() => {
     if (!isOpen) {
       wasReadingRef.current = isReadingSource;
@@ -159,24 +158,26 @@ const useFollowSource = (
     }
     wasReadingRef.current = false;
     const frame = globalThis.requestAnimationFrame(() => {
-      restoreRef.current(scrollTopRef.current);
+      restore(scrollTopRef.current);
     });
     return () => {
       globalThis.cancelAnimationFrame(frame);
     };
-  }, [isOpen, isReadingSource]);
-  return async (blockId: string): Promise<void> => {
+  }, [isOpen, isReadingSource, restore]);
+  return useStableCallback(async (blockId: string): Promise<void> => {
     scrollTopRef.current = scrollerRef.current?.scrollTop ?? 0;
     await jumpToBlock(blockId);
-  };
+  });
 };
 
 /** Props of a panel that mounts mid-opening (`entranceStyle`); dropped once played, as the keyframes would
 override the closing transition. */
 const usePanelEntrance = (isOpen: boolean) => {
   const [style, setStyle] = useState(entranceStyle);
+  const isReduced = useIsMatching(REDUCED_MOTION_QUERY);
   // Closed mid-entrance (Esc right after opening): drop the keyframes now, so the closing transition runs at once.
-  if (!isOpen && style !== null) {
+  // Under reduced motion they never play, so nothing would drop them later.
+  if (style !== null && (!isOpen || isReduced)) {
     setStyle(null);
   }
   return {

@@ -69,7 +69,6 @@ const panelWithClient = (client: QueryClient) => (
 
 it("keeps the user bubble mounted when the server assigns message IDs", () => {
   HTMLElement.prototype.scrollTo = vi.fn();
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
   state.messages = [
     makeUserMsg("вопрос", null, state.docContext),
     makeAssistantMsg(state.docContext),
@@ -89,7 +88,6 @@ it("keeps the user bubble mounted when the server assigns message IDs", () => {
 });
 
 it("shows regeneration only for the latest answer while keeping both copy buttons", () => {
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
   state.messages = ["Первый", "Второй"].flatMap((text) => [
     makeUserMsg(text, null, state.docContext),
     { ...makeAssistantMsg(state.docContext), status: "done" as const, contentTex: text },
@@ -111,7 +109,6 @@ it("shows regeneration only for the latest answer while keeping both copy button
 
 it("hides the pending question retry while a chat block is active", () => {
   HTMLElement.prototype.scrollTo = vi.fn();
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
   state.messages = [
     {
       ...makeUserMsg("Не подтверждён", null, state.docContext),
@@ -137,7 +134,6 @@ it("hides the pending question retry while a chat block is active", () => {
 it("shows and copies the Markdown link of the current page", () => {
   const writeText = vi.fn().mockResolvedValue(undefined);
   vi.stubGlobal("navigator", { clipboard: { writeText } });
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
   state.messages = [];
   render(
     <MemoryRouter initialEntries={["/calculus/quiz_o_symbols/"]}>
@@ -296,7 +292,6 @@ it("opens the owning lecture for a historical local-only citation", async () => 
       contentTex: `[теорема](#${anchor})`,
     },
   ];
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
   try {
     render(
       <MemoryRouter initialEntries={["/discrete/06_sets"]}>
@@ -324,7 +319,6 @@ it.each(["", "/algebra/exam1"])(
         contentTex: `[об экзамене](${path}#sec:exam1:${encodeURIComponent("об-экзамене")})`,
       },
     ];
-    vi.stubGlobal("matchMedia", () => ({ matches: false }));
     try {
       const view = render(
         <MemoryRouter initialEntries={["/algebra/exam1"]}>
@@ -364,7 +358,6 @@ it("opens the folds around a cited block before scrolling", () => {
       contentTex: `[Источник](${path}#${anchor})`,
     },
   ];
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
   try {
     const view = render(
       <MemoryRouter initialEntries={[path]}>
@@ -417,7 +410,6 @@ it("shows the account switch caption only for an external account", () => {
 });
 
 it("replaces stale messages with accessible skeletons until history is ready", () => {
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
   state.messages = [
     { ...makeAssistantMsg(state.docContext), status: "done", contentTex: "Old answer" },
   ];
@@ -460,7 +452,6 @@ const statusPanel = () => (
 
 it("rotates response words every five seconds while browser and background statuses stay fixed", async () => {
   vi.useFakeTimers();
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
   const random = vi.spyOn(Math, "random").mockReturnValue(0);
   state.messages = [makeAssistantMsg(state.docContext)];
   state.isCheckingBrowser = true;

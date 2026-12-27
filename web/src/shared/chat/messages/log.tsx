@@ -4,6 +4,7 @@ import { canQuotePage, type ChatMessage } from "#web/domain/chat/model.ts";
 import { failureDetail } from "#web/domain/failure.ts";
 import { RotateCwIcon } from "#web/shared/ui/icons.tsx";
 import { Spinner } from "#web/shared/ui/spinner.tsx";
+import { useStableCallback } from "#web/shared/ui/use-stable-callback.ts";
 
 import { ChatEmptyView } from "../panel/parts.tsx";
 import { useChat } from "../session/context.tsx";
@@ -75,6 +76,9 @@ export const ChatLog = ({
   readonly onJumpToBlock: (target: string) => void;
 }) => {
   const chat = useChat();
+  const retryMessage = useStableCallback((id: string): void => {
+    void chat.retryMessage(id);
+  });
   if (chat.isThreadLoading) {
     return chat.activeThreadId === null ? (
       <NewChatSkeleton hasHint={canQuotePage(chat.docContext)} />
@@ -113,9 +117,7 @@ export const ChatLog = ({
           key={message.renderKey ?? message.id}
           message={message}
           onJumpToBlock={onJumpToBlock}
-          onRetry={(msgId) => {
-            void chat.retryMessage(msgId);
-          }}
+          onRetry={retryMessage}
           threadId={chat.activeThreadId}
         />
       ))}

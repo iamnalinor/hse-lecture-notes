@@ -915,7 +915,8 @@
 .ai-row textarea {
   flex: 1;
   min-height: 24px;
-  max-height: 168px;
+  /* `--ai-vv-height`: what the keyboard leaves of the screen (`use-keyboard-inset.ts`). */
+  max-height: min(168px, calc(var(--ai-vv-height, 100dvh) * 0.3));
   padding: 6px 0;
   margin: 0;
   resize: none;
@@ -1088,6 +1089,8 @@
 .ai-ref-card {
   position: fixed;
   z-index: 70;
+  display: flex;
+  flex-direction: column;
   width: min(430px, calc(100vw - 24px));
   cursor: pointer;
   border-radius: 10px;
@@ -1127,22 +1130,17 @@
 }
 .ai-ref-body {
   position: relative;
+  min-height: 0;
   max-height: 156px;
-  overflow: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 6px 16px 12px;
   font-size: 14px;
   line-height: 21px;
   color: var(--ink);
 }
-.ai-ref-body.is-clipped::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 36px;
-  pointer-events: none;
-  background: linear-gradient(to bottom, transparent, var(--card));
+.ai-ref-body.is-clipped {
+  mask-image: linear-gradient(to top, transparent, #000 36px);
 }
 .ai-ref-body p {
   margin: 0 0 8px;

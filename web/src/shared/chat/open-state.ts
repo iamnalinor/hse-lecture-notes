@@ -3,6 +3,8 @@ import { z } from "zod";
 
 import { readScreen, writeScreen } from "#web/shared/offline/site-reload.ts";
 
+import { holdReadingPlace } from "./hold-reading-place.ts";
+
 const OPEN_KEY = "chat_open";
 
 const listeners = new Set<() => void>();
@@ -22,6 +24,9 @@ export const setChatOpen = (isNextOpen: ((wasOpen: boolean) => boolean) | boolea
   state.isOpen = typeof isNextOpen === "function" ? isNextOpen(state.isOpen) : isNextOpen;
   if (!wasOpen && state.isOpen) {
     state.openedAt = performance.now();
+  }
+  if (wasOpen !== state.isOpen) {
+    holdReadingPlace();
   }
   writeScreen(OPEN_KEY, state.isOpen);
   for (const listener of listeners) {

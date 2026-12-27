@@ -178,8 +178,11 @@ html.ai-open .ai-panel {
   background: var(--wash);
 }
 
+/* In a window too low for the quote, the field and the captions together the block scrolls instead of leaving it. */
 .ai-bottom {
-  flex: none;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
   padding: 8px 16px 16px;
 }
 @media (max-width: 720px) {

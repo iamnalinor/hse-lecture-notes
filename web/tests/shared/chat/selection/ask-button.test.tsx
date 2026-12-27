@@ -338,3 +338,23 @@ it.each([
   expect(openWithQuote).toHaveBeenLastCalledWith(expect.objectContaining(source));
   page.remove();
 });
+
+it("explains why a selection that is too long cannot be quoted", async () => {
+  docContext.docId = "lecture";
+  const text = "длинный абзац ".repeat(300).trim();
+  render(
+    <>
+      <div className="prose-notes">
+        <p>{text}</p>
+      </div>
+      <SelectionAskButton />
+    </>,
+  );
+  const range = document.createRange();
+  range.selectNodeContents(screen.getByText(text));
+  Object.defineProperty(range, "getClientRects", { value: () => [new DOMRect(100, 80, 120, 20)] });
+  globalThis.getSelection()?.addRange(range);
+  fireEvent.mouseUp(document);
+  expect(await screen.findByRole("status")).toHaveTextContent("выдели фрагмент короче");
+  expect(screen.queryByRole("button")).toBeNull();
+});

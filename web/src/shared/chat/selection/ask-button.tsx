@@ -50,6 +50,9 @@ const sourceOfRange = (range: Range): { readonly blockId?: string; readonly labe
   return readLabelledSource(el) ?? readEquationSource(el) ?? readSectionSource(el);
 };
 
+/** A longer quote would crowd the question out of the request. */
+const MAX_QUOTE_CHARS = 3500;
+
 type FloatingPill = {
   readonly left: number;
   readonly translate: string;
@@ -157,9 +160,7 @@ const computeSelPill = (docId: string, canQuoteAnswer: boolean): FloatingPill | 
   }
   const expanded = expandToMath(range);
   const tex = rangeToTeX(expanded);
-  return tex.length < 2 || tex.length > 3500
-    ? null
-    : { ...coords, quote: { ...source, tex }, range: expanded };
+  return tex.length < 2 ? null : { ...coords, quote: { ...source, tex }, range: expanded };
 };
 
 const highlightQuoteRange = (range: null | Range): void => {
@@ -269,6 +270,14 @@ const SelectionPill = ({
   readonly onSelect: (selected: FloatingPill) => void;
 }): JSX.Element => {
   const isReplying = pill.quote.messageId !== undefined;
+  const style = { left: `${pill.left}px`, top: `${pill.top}px`, translate: pill.translate };
+  if (pill.quote.tex.length > MAX_QUOTE_CHARS) {
+    return (
+      <span className="ai-sel-btn ai-sel-note is-on" role="status" style={style}>
+        Слишком длинная цитата, выдели фрагмент короче
+      </span>
+    );
+  }
   return (
     <button
       aria-label={
@@ -286,7 +295,7 @@ const SelectionPill = ({
       onMouseDown={(event) => {
         event.preventDefault();
       }}
-      style={{ left: `${pill.left}px`, top: `${pill.top}px`, translate: pill.translate }}
+      style={style}
       type="button"
     >
       {!isReplying && <SparklesIcon />}

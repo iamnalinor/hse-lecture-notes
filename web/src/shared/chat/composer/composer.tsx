@@ -48,19 +48,31 @@ type TextareaState = {
   readonly isOpen: boolean;
   readonly quoteKey: string;
 };
+
+/** The field is as tall as its text; `max-height` in `chat.css` caps it, lower in a short window. */
+const fitHeight = (el: HTMLTextAreaElement): void => {
+  el.style.setProperty("height", "auto");
+  el.style.setProperty("height", `${el.scrollHeight}px`);
+};
+
 const useComposerTextarea = ({ draft, placeholder, isOpen, quoteKey }: TextareaState) => {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
+  useEffect(() => {
+    if (textareaRef.current !== null) {
+      fitHeight(textareaRef.current);
+    }
+  }, [draft, placeholder, isOpen]);
+
+  // What changes the line breaks besides the text. Subscribed once, not on every typed character.
   useEffect(() => {
     const el = textareaRef.current;
     if (el === null) {
       return;
     }
-    const resize = () => {
-      el.style.height = "auto";
-      el.style.height = `${Math.min(el.scrollHeight, 168)}px`;
+    const resize = (): void => {
+      fitHeight(el);
     };
-    resize();
     let isStale = false;
     // The webfont changes line breaks without changing the width, so measure again once it is in.
     const { fonts } = globalThis.document as Partial<Document>;
@@ -90,7 +102,7 @@ const useComposerTextarea = ({ draft, placeholder, isOpen, quoteKey }: TextareaS
       observer?.disconnect();
       globalThis.removeEventListener("resize", resize);
     };
-  }, [draft, placeholder, isOpen]);
+  }, []);
 
   useEffect(() => {
     if (!isOpen) {

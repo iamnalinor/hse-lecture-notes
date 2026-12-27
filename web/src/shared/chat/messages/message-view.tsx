@@ -1,4 +1,4 @@
-import { type JSX, useMemo } from "react";
+import { type JSX, memo, useMemo } from "react";
 
 import { type ChatMessage, toPlainCopyText } from "#web/domain/chat/model.ts";
 import { paths } from "#web/domain/paths.ts";
@@ -287,8 +287,11 @@ const AssistantMessageView = ({
   );
 };
 
-/** Exact `.ai-msg` user/assistant message view from prototype.html. */
-export const ChatMessageView = (props: Props): JSX.Element => {
+/**
+Exact `.ai-msg` user/assistant message view from prototype.html. Memoized: the chat state changes with every typed
+character and every streamed piece, and a long answer is costly to typeset again.
+*/
+export const ChatMessageView = memo((props: Props): JSX.Element => {
   const page = props.message.page;
   const path = useMemo(
     () => (page.docId === "" ? "" : paths.lecture(page.course, page.docId)),
@@ -306,4 +309,5 @@ export const ChatMessageView = (props: Props): JSX.Element => {
       )}
     </MessageMaterialPathContext>
   );
-};
+});
+ChatMessageView.displayName = "ChatMessageView";

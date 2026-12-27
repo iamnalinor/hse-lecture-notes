@@ -11,12 +11,19 @@ const installViewport = () => {
   return viewport;
 };
 
+/** A media query list whose answer the test changes, as a window being narrowed does. */
+const installMedia = (isPhone: boolean) => {
+  const list = Object.assign(new EventTarget(), { matches: isPhone });
+  vi.stubGlobal("matchMedia", () => list);
+  return (isMatching: boolean): void => {
+    list.matches = isMatching;
+    list.dispatchEvent(new Event("change"));
+  };
+};
+
 describe("useKeyboardInset", () => {
   beforeEach(() => {
-    vi.stubGlobal(
-      "matchMedia",
-      vi.fn((query: string) => ({ matches: query.includes("720px") })),
-    );
+    installMedia(true);
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -47,14 +54,19 @@ describe("useKeyboardInset", () => {
     expect(root.style.getPropertyValue("--ai-vv-height")).toBe("");
   });
 
-  it("does nothing on a wide screen", () => {
-    vi.stubGlobal(
-      "matchMedia",
-      vi.fn(() => ({ matches: false })),
-    );
+  it("starts and stops following when the window crosses the phone width with the chat open", () => {
+    const resizeTo = installMedia(false);
     installViewport();
     renderHook(() => {
       useKeyboardInset(true);
+    });
+    expect(root.style.getPropertyValue("--ai-vv-height")).toBe("");
+    act(() => {
+      resizeTo(true);
+    });
+    expect(root.style.getPropertyValue("--ai-vv-height")).toBe("800px");
+    act(() => {
+      resizeTo(false);
     });
     expect(root.style.getPropertyValue("--ai-vv-height")).toBe("");
   });
