@@ -39,8 +39,8 @@ file. A limit that only turns something off (`maxQuoteChars`, `rateLimitPerMinut
 */
 export const MINIMUMS: Readonly<Record<string, number>> = {
   maxQuestionChars: 1,
-  // The smallest frame of a question: its fields and a short text.
-  maxBodyBytes: 256,
+  // Leave room for the signed browser, allowance and session tokens on a short question.
+  maxBodyBytes: 2048,
   // A turn without history spends about 500 characters on its page context and the question.
   maxHistoryChars: 2000,
   maxResponseChars: 1,
