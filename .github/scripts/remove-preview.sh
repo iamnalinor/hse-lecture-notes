@@ -39,7 +39,7 @@ remove() {
 }
 
 matches=$(jq -r --arg w "$worker" '
-  .result[] | if (.script | type) != "string" then error("Missing route script")
+  .result[] | if (.script | type) != "string" then empty
   elif .script == $w then .id else empty end' <<< "$routes")
 present=$(jq -r --arg w "$worker" 'any(.result[]; .id == $w)' <<< "$scripts")
 if [[ -n "$matches" ]]; then

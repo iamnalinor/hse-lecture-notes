@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Opens or updates the pull request of the scheduled HSE documents sync: publish-legal-sync.sh <report.md>
-# The branch is rewritten on every run, so commits of other people on it stop the script.
+# The branch is rewritten on every run, so a commit that anyone but the sync made, as author or committer, stops the script.
 set -euo pipefail
 report="$1"
 branch=bot/sync_legal
@@ -11,8 +11,9 @@ ref="refs/heads/$branch"
 previous=$(git ls-remote origin "$ref" | cut -f1)
 if [[ -n "$previous" ]]; then
   authors=$(gh api --paginate "repos/$GITHUB_REPOSITORY/compare/main...$previous" \
-    --jq '.commits[] | "\(.sha[:8]) \(.commit.author.email)"')
-  foreign=$(awk -v bot="$bot_email" 'NF && $2 != bot {print $1}' <<< "$authors")
+    --jq '.commits[] | "\(.sha[:8]) \(.commit.author.email) \(.commit.committer.email)"')
+  # A cherry-pick or an amend keeps the author and records the one who did it as the committer.
+  foreign=$(awk -v bot="$bot_email" 'NF && ($2 != bot || $3 != bot) {print $1}' <<< "$authors")
   if [[ -n "$foreign" ]]; then
     echo "::error::$branch has commits that the sync did not make: $(cut -d' ' -f1 <<< "$foreign" | paste -sd' ')." \
       "Merge the pull request or move the commits to another branch, then delete $branch and rerun the sync."

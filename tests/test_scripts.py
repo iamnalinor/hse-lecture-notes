@@ -55,11 +55,30 @@ def test_failed_fetch(tmp_path, script):
     assert result.returncode and "ERROR" in result.stderr
 
 
-def test_foreign_commit_stops_sync(tmp_path):
-    stub(tmp_path, "gh", 'if [[ $1 == api ]]; then echo "abc human@example.test"; fi')
+@pytest.mark.parametrize(
+    "line",
+    [
+        "abc human@example.test",
+        "abc 41898282+github-actions[bot]@users.noreply.github.com human@example.test",
+        "abc human@example.test 41898282+github-actions[bot]@users.noreply.github.com",
+    ],
+)
+def test_a_commit_of_anyone_but_the_sync_stops_it(tmp_path, line):
+    stub(tmp_path, "gh", f'if [[ $1 == api ]]; then echo "{line}"; fi')
     stub(tmp_path, "git", "if [[ $1 == ls-remote ]]; then echo abc; else touch modified; fi")
     result = run(tmp_path, ROOT / ".github/scripts/publish-legal-sync.sh", GITHUB_REPOSITORY="test/repo")
     assert result.returncode and "abc" in result.stdout and not (tmp_path / "modified").exists()
+
+
+def test_a_symlink_is_refused_with_any_number_of_trailing_slashes(tmp_path):
+    real = tmp_path / "real"
+    real.mkdir()
+    link = tmp_path / "tex"
+    link.symlink_to(real, target_is_directory=True)
+    stub(tmp_path, "curl", "touch downloaded")
+    result = run(tmp_path, ROOT / "pipeline/setup.sh", TINYTEX_DIR=f"{link}//")
+    assert "Refusing to replace a symlink" in result.stderr
+    assert not (tmp_path / "downloaded").exists()
 
 
 def test_reversed_pages():

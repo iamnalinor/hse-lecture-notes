@@ -4,7 +4,10 @@ set -euo pipefail
 
 TINYTEX_VERSION="${TINYTEX_VERSION:-v2026.10}"
 TINYTEX_DIR="${TINYTEX_DIR:-$HOME/.TinyTeX}"
-TINYTEX_DIR="${TINYTEX_DIR%/}"
+# Every trailing slash, so that `link/` is seen as the link it is.
+while [[ "$TINYTEX_DIR" == */ && "$TINYTEX_DIR" != "/" ]]; do
+  TINYTEX_DIR="${TINYTEX_DIR%/}"
+done
 : "${TINYTEX_DIR:?Unsafe installation path}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # The version this script installed. An installation without the file is used as it is.

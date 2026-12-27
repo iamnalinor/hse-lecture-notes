@@ -9,6 +9,8 @@ on:
       - "backend/**"
       - "content/pud/**"
       - "content/prep/**/*-bank.yaml"
+      - "web/src/domain/chat/blockquote.ts"
+      - "web/src/domain/contest-solutions/**"
       - "web/src/domain/hash.ts"
       - "web/src/shared/chat/messages/**"
       - "web/tests/support/chat-markdown-links.json"
@@ -20,6 +22,8 @@ on:
       - "backend/**"
       - "content/pud/**"
       - "content/prep/**/*-bank.yaml"
+      - "web/src/domain/chat/blockquote.ts"
+      - "web/src/domain/contest-solutions/**"
       - "web/src/domain/hash.ts"
       - "web/src/shared/chat/messages/**"
       - "web/tests/support/chat-markdown-links.json"
@@ -79,12 +83,16 @@ jobs:
         working-directory: backend
         run: bun install --frozen-lockfile
       - name: Reject a superseded backend before migration
+        env:
+          # Everything the Worker bundles. The triggers list the same paths, so a change in any of them
+          # starts a newer run in place of the one rejected here.
+          BUNDLED: backend web/src/domain/chat/blockquote.ts web/src/domain/contest-solutions web/src/domain/hash.ts web/src/shared/chat/messages
         run: |
           git fetch --no-tags --depth=1 origin refs/heads/main
-          release=$(git rev-parse HEAD:backend)
-          current=$(git rev-parse FETCH_HEAD:backend)
-          [[ "$release" == "$current" ]] ||
-            { echo "::error::Backend changed on main. Run Backend API on current main."; exit 1; }
+          for path in $BUNDLED; do
+            [[ "$(git rev-parse "HEAD:$path")" == "$(git rev-parse "FETCH_HEAD:$path")" ]] ||
+              { echo "::error::$path changed on main. Run Backend API on the current main."; exit 1; }
+          done
       - name: Initialize D1 schema and model routes
         working-directory: backend
         env:
