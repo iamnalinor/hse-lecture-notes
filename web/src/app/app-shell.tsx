@@ -17,6 +17,7 @@ import { PageSkeleton } from "#web/shared/ui/page-skeleton.tsx";
 import { useHasChanged } from "#web/shared/ui/use-has-changed.ts";
 
 import { ContestLoading } from "./contest-loading.tsx";
+import { GreekHint } from "./greek-hint.tsx";
 import { LazyChat } from "./lazy-chat.tsx";
 import { SCROLL_POSITIONS_KEY } from "./scroll-restoration.ts";
 
@@ -29,6 +30,17 @@ const Skeleton = ({ pathname }: { readonly pathname: string }) => {
     <PageSkeleton kind={skeletonKind(pathname, catalog?.preps)} />
   );
 };
+
+/** The root route keeps this layout while its fallback gives way to the page. A pending
+question and its browser verification must stay mounted until the server responds. */
+export const SiteLayout = ({ children }: { readonly children: ReactNode }) => (
+  <>
+    {children}
+    <CaptchaHost />
+    <LazyChat />
+    <GreekHint />
+  </>
+);
 
 /** Painted if the entry route (its code and data) is not ready within `MAX_WAIT_MS` (`mount.ts`): the header works meanwhile. */
 export const ShellFallback = () => {
@@ -48,11 +60,6 @@ export const ShellFallback = () => {
         </main>
       )}
       {!isContests && <SiteFooter />}
-      <CaptchaHost />
-      {/* The header's chat button works meanwhile, so its panel must be here too. When the page mounts, this
-    panel unmounts: drafts, the open panel and its thread survive (module stores); sending a question the server has
-    not acknowledged yet stops, and it waits in the chat for a repeat (context/debt.md). */}
-      <LazyChat />
     </div>
   );
 };
@@ -142,8 +149,6 @@ export const AppShell = () => {
           <BackBar />
         </>
       )}
-      <CaptchaHost />
-      <LazyChat />
       <ScrollRestoration storageKey={SCROLL_POSITIONS_KEY} />
     </div>
   );

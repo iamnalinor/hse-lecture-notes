@@ -17,6 +17,32 @@ const openChat = async (page: Parameters<typeof mockChat>[0]) => {
   return input;
 };
 
+test("a question sent before the entry page loads receives its answer without a retry", async ({
+  page,
+}) => {
+  const mock = await mockChat(page, { isEmptyThread: true, shouldHoldMeta: true });
+  const data = Promise.withResolvers<undefined>();
+  await page.route("**/data/curriculum.json", async (route) => {
+    await data.promise;
+    await route.fallback();
+  });
+  await page.goto("/");
+  await page.getByTitle("Чат с ИИ").click();
+  const input = page.getByRole("textbox", { name: "Сообщение в чат" });
+  await input.fill(userQuestion);
+  await input.press("Enter");
+  await mock.received;
+  await expect(page.locator("[data-page]")).toHaveCount(0);
+  data.resolve(undefined);
+  await expect(page.locator("[data-page]")).toBeVisible();
+  mock.sendMeta();
+  const answer = "Ответ после загрузки страницы.";
+  mock.complete(undefined, answer);
+  await expect(page.getByText(answer)).toBeVisible();
+  await expect(page.getByText("Отправка не подтверждена")).toHaveCount(0);
+  expect(mock.sent).toHaveLength(1);
+});
+
 test("a visit opens a new chat, and the saved conversation stays in history", async ({ page }) => {
   await mockChat(page);
   const input = await openChat(page);

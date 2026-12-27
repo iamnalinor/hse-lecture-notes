@@ -11,6 +11,7 @@ import { useIsMatching } from "#web/shared/ui/use-is-matching.ts";
 import { useStableCallback } from "#web/shared/ui/use-stable-callback.ts";
 
 import { ChatComposer } from "../composer/composer.tsx";
+import { AlertIcon } from "../icons.tsx";
 import { ChatLog } from "../messages/log.tsx";
 import { isMaterialLink } from "../messages/markdown-parse.ts";
 import { ChatRefPreview } from "../messages/ref-preview.tsx";
@@ -164,17 +165,22 @@ const useFollowSource = (
       globalThis.cancelAnimationFrame(frame);
     };
   }, [isOpen, isReadingSource, restore]);
-  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState<null | { threadId: null | string; failed: boolean }>(null);
+  if (attempt !== null && attempt.threadId !== chat.activeThreadId) {
+    setAttempt(null);
+  }
   const followSource = useStableCallback(async (blockId: string): Promise<void> => {
     scrollTopRef.current = scrollerRef.current?.scrollTop ?? 0;
-    setFailed(false);
+    const current = { threadId: chat.activeThreadId, failed: false };
+    setAttempt(current);
     try {
       await jumpToBlock(blockId);
     } catch {
-      setFailed(true);
+      // An older request may fail after a successful jump or a switch to another thread.
+      setAttempt((latest) => (latest === current ? { ...current, failed: true } : latest));
     }
   });
-  return { followSource, failed };
+  return { followSource, failed: attempt?.failed === true };
 };
 
 /** Props of a panel that mounts mid-opening (`entranceStyle`); dropped once played, as the keyframes would
@@ -197,6 +203,16 @@ const usePanelEntrance = (isOpen: boolean) => {
     style: style ?? undefined,
   };
 };
+
+const SourceError = () => (
+  <div className="ai-error-row mx-5 mb-2 max-[720px]:mx-4" role="alert">
+    <AlertIcon />
+    <div>
+      Не удалось открыть источник.
+      <div className="ai-error-detail">Нажми на ссылку еще раз.</div>
+    </div>
+  </div>
+);
 
 /** Exact `.ai-panel` right-side drawer + Turnstile modal from prototype.html. */
 export const ChatPanel = ({
@@ -262,7 +278,7 @@ export const ChatPanel = ({
               <ChatLog onJumpToBlock={followSource} />
             </div>
           </div>
-          {failed && <p role="alert">Не удалось открыть источник. Нажми на ссылку еще раз.</p>}
+          {failed && <SourceError />}
           <ChatComposer />
         </aside>,
         document.body,

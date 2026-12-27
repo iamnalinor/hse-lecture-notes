@@ -226,7 +226,7 @@ export const ChatRefPreview = ({ onJumpToBlock, panelElement }: Props): JSX.Elem
 
   return createPortal(
     <div
-      className="ai-ref-card is-on"
+      className="ai-ref-card"
       data-preview-side={placement.split("-", 1)[0]}
       id="chat-ref-preview"
       onClick={() => {
@@ -243,7 +243,7 @@ export const ChatRefPreview = ({ onJumpToBlock, panelElement }: Props): JSX.Elem
         {card.subtitle !== "" && <span>{card.subtitle}</span>}
       </div>
       {/* eslint-disable-next-line @eslint-react/dom-no-dangerously-set-innerhtml -- cloned DOM preview from site fragment */}
-      <div className="ai-ref-body is-clipped" dangerouslySetInnerHTML={{ __html: card.bodyHtml }} />
+      <div className="ai-ref-body" dangerouslySetInnerHTML={{ __html: card.bodyHtml }} />
       <div className="ai-ref-foot">
         <span>{card.sourceKind}</span>
         <span className="ai-ref-go">Перейти →</span>

@@ -27,7 +27,7 @@ function failureCode(status: number, fields: UpstreamErrorFields): string {
 
 /**
 Messages API with API-key auth, for models with adaptive thinking and effort (Claude 4.6 and
-later). `promptCacheKey` has no counterpart: caching is set by breakpoints in the body.
+later).
 */
 export class AnthropicMessagesProvider implements LlmProvider {
   private readonly apiKey: string;

@@ -35,6 +35,45 @@ const useClosing = (isOpen: boolean, button: HTMLElement | null, onClose: () => 
   }, [isOpen, button]);
 };
 
+/** Shared by buttons and the visible glyphs in KaTeX, which cannot contain interactive controls. */
+export const HintPopup = ({
+  anchor,
+  children,
+  id,
+  isOpen,
+}: {
+  readonly anchor: HTMLElement | null;
+  readonly children: ReactNode;
+  readonly id?: string;
+  readonly isOpen: boolean;
+}) => {
+  const [tip, setTip] = useState<HTMLElement | null>(null);
+  const { floatingStyles, update } = useFloating({
+    elements: { floating: tip, reference: anchor },
+    middleware: [offset(8), flip(), shift({ padding: 8 })],
+    open: isOpen,
+    placement: "top",
+    strategy: "fixed",
+  });
+  useLayoutEffect(() => {
+    return isOpen && anchor !== null && tip !== null ? autoUpdate(anchor, tip, update) : undefined;
+  }, [isOpen, anchor, tip, update]);
+  return (
+    <span
+      aria-hidden={!isOpen}
+      className="pointer-events-none z-50 max-w-64 rounded-lg bg-ink px-3 py-2 text-left text-footnote/snug font-normal whitespace-normal text-paper shadow-lg"
+      data-popover=""
+      data-state={isOpen ? "open" : "closed"}
+      id={id}
+      ref={setTip}
+      role="tooltip"
+      style={floatingStyles}
+    >
+      {children}
+    </span>
+  );
+};
+
 /**
 Something with a tooltip, on hover, on a tap or from the keyboard. It sits above a stretched row link
 (`relative z-10`), or the link would take the hover; the tooltip is `fixed`, so the table's scroll box does not cut
@@ -45,17 +84,6 @@ export const Hint = ({ children, className, label, tip: text }: Props) => {
   const isOpen = shownBy !== null;
   const tipId = useId();
   const [button, setButton] = useState<HTMLElement | null>(null);
-  const [tip, setTip] = useState<HTMLElement | null>(null);
-  const { floatingStyles, update } = useFloating({
-    elements: { floating: tip, reference: button },
-    middleware: [offset(8), flip(), shift({ padding: 8 })],
-    open: isOpen,
-    placement: "top",
-    strategy: "fixed",
-  });
-  useLayoutEffect(() => {
-    return isOpen && button !== null && tip !== null ? autoUpdate(button, tip, update) : undefined;
-  }, [isOpen, button, tip, update]);
   useClosing(isOpen, button, () => {
     setShownBy(null);
   });
@@ -88,18 +116,9 @@ export const Hint = ({ children, className, label, tip: text }: Props) => {
       >
         {children}
       </button>
-      <span
-        aria-hidden={!isOpen}
-        className="pointer-events-none z-50 max-w-64 rounded-lg bg-ink px-3 py-2 text-left text-footnote/snug font-normal whitespace-normal text-paper shadow-lg"
-        data-popover=""
-        data-state={isOpen ? "open" : "closed"}
-        id={tipId}
-        ref={setTip}
-        role="tooltip"
-        style={floatingStyles}
-      >
+      <HintPopup anchor={button} id={tipId} isOpen={isOpen}>
         {text}
-      </span>
+      </HintPopup>
     </>
   );
 };

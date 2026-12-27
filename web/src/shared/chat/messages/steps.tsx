@@ -172,57 +172,55 @@ export const ChatStepsBlock = ({
   const boxClass = `ai-steps ai-fade${isOpen ? " is-open" : ""}${isRunningSteps ? " is-run" : ""}`;
 
   return (
-    <div className="ai-steps-slot">
-      <div className={boxClass}>
-        <button
-          aria-expanded={isOpen}
-          className="ai-steps-toggle"
-          disabled={isRunningSteps}
-          onClick={() => {
-            setStepsOpen(!isOpen);
-          }}
-          type="button"
-        >
-          {isRunningSteps && <span aria-hidden="true" className="ai-status-icon" />}
-          <span className="ai-steps-sum">
-            <StepsSummary
-              count={steps.length}
-              isBackgroundResponse={isBackgroundResponse}
-              isCheckingBrowser={isCheckingBrowser}
-              isRunningSteps={isRunningSteps}
-              isStopped={isStopped}
-            />
-          </span>
-          <ChevronIcon />
-        </button>
-        {steps.length > 0 && (
-          <div className="ai-steps-body">
-            <div className="ai-steps-inner">
-              <ol className="ai-steplist">
-                {steps.map((step, idx) => (
-                  <li
-                    className={
-                      step.state === "running"
-                        ? "ai-step ai-step-enter is-run"
-                        : "ai-step ai-step-enter"
-                    }
-                    // eslint-disable-next-line @eslint-react/no-array-index-key -- append-only step list
-                    key={`${step.kind}-${idx}`}
-                  >
-                    <span className="ai-step-ic">
-                      <StepIcon step={step} />
-                    </span>
-                    <span className="ai-step-main">
-                      <StepLabel step={step} />
-                      <StepResult onJumpToBlock={onJumpToBlock} step={step} />
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            </div>
+    <div className={boxClass}>
+      <button
+        aria-expanded={isOpen}
+        className="ai-steps-toggle"
+        disabled={isRunningSteps}
+        onClick={() => {
+          setStepsOpen(!isOpen);
+        }}
+        type="button"
+      >
+        {isRunningSteps && <span aria-hidden="true" className="ai-status-icon" />}
+        <span className="ai-steps-sum">
+          <StepsSummary
+            count={steps.length}
+            isBackgroundResponse={isBackgroundResponse}
+            isCheckingBrowser={isCheckingBrowser}
+            isRunningSteps={isRunningSteps}
+            isStopped={isStopped}
+          />
+        </span>
+        <ChevronIcon />
+      </button>
+      {steps.length > 0 && (
+        <div className="ai-steps-body">
+          <div className="ai-steps-inner">
+            <ol className="ai-steplist">
+              {steps.map((step, idx) => (
+                <li
+                  className={
+                    step.state === "running"
+                      ? "ai-step ai-step-enter is-run"
+                      : "ai-step ai-step-enter"
+                  }
+                  // eslint-disable-next-line @eslint-react/no-array-index-key -- append-only step list
+                  key={`${step.kind}-${idx}`}
+                >
+                  <span className="ai-step-ic">
+                    <StepIcon step={step} />
+                  </span>
+                  <span className="ai-step-main">
+                    <StepLabel step={step} />
+                    <StepResult onJumpToBlock={onJumpToBlock} step={step} />
+                  </span>
+                </li>
+              ))}
+            </ol>
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 };
