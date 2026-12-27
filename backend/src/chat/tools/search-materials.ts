@@ -6,7 +6,8 @@ import { codePoints, isNonEmpty } from "../../text";
 import { courseArg, optionalStringArg, textArg } from "./args";
 import { ownTitle } from "./block-label";
 import { classifyChronology } from "./chronology";
-import { fitItems, fitText, idIfShared, readableLabel } from "./read-block";
+import { fitItems, fitText } from "./output-budget";
+import { idIfShared, readableLabel } from "./read-block";
 import {
   fuseRankings,
   searchFts,
@@ -123,6 +124,12 @@ async function findExactIdMatch(
     snippet,
     ctx.maxToolOutputChars,
   );
+  if (output.length > ctx.maxToolOutputChars) {
+    return {
+      output: JSON.stringify({ results: [], omitted: 1 }),
+      step: { kind: "search", q: query, state: "done", res: [], links: [] },
+    };
+  }
   return {
     output,
     step: {

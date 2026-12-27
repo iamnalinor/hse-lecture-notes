@@ -7,8 +7,8 @@ import type { ChatStep, LlmTool } from "../../types";
 
 import { isNonEmpty } from "../../text";
 import { textArg } from "./args";
+import { fitItems, fitText } from "./output-budget";
 import { type Bank, type BankQuestion, type Drawn, drawProblems } from "./problem-bank";
-import { fitItems, fitText } from "./read-block";
 
 export const BANK_DATA_URL = "https://hse.nalinor.dev/data/";
 /** The banks that exist: course → prep ids. A new `*-bank.yaml` goes here too. */

@@ -4,7 +4,7 @@ import type { AgentLoopParams, TurnState } from "./state";
 
 import { logEvent } from "../../logger";
 import { didFinalizeRunAtomically } from "../../quotas/finalize";
-import { readRunStateOf, type RunState } from "../../quotas/usage-repo";
+import { readFinalization } from "../../quotas/usage-repo";
 import { encodeEnvelope, type PreparedTurnContext } from "../history";
 import { runErrorMessage } from "../run-error";
 
@@ -46,37 +46,48 @@ export function applyInterruption(
 /** The answer is paid for and lives only in memory, so a storage failure gets two more tries. */
 const FINALIZE_RETRY_DELAYS_MS = [250, 1000];
 
+async function matchAfterWriteError(
+  db: TrackedD1,
+  input: FinalizeRunInput,
+): Promise<boolean | null> {
+  try {
+    const state = await readFinalization(db, input);
+    return state === null || state.status === "running" ? null : state.matched === 1;
+  } catch {
+    // Keep the original write error if its outcome is still unknown.
+    return null;
+  }
+}
+
 /**
 Saves the finished run; true when its state is the one stored. Only the storage write is repeated, never a model
 request. The write is atomic and guarded by the running status, so a repeat cannot charge twice. After a failure with
 an unknown outcome the row may no longer be running because the first try did go through.
 */
 async function didSaveRun(db: TrackedD1, input: FinalizeRunInput): Promise<boolean> {
-  for (const delay of FINALIZE_RETRY_DELAYS_MS) {
+  for (const delay of [...FINALIZE_RETRY_DELAYS_MS, null]) {
     try {
-      return await didFinalizeRunAtomically(db, input);
+      if (await didFinalizeRunAtomically(db, input)) {
+        return true;
+      }
+      // An earlier attempt may have committed even if both its response and the state read were lost.
+      const state = await readFinalization(db, input);
+      return state?.matched === 1;
     } catch (error) {
+      const matched = await matchAfterWriteError(db, input);
+      if (matched !== null) {
+        return matched;
+      }
+      if (delay === null) {
+        throw error;
+      }
       logEvent("warn", "chat_run_save_retry", { runId: input.runId, error: String(error) });
       await new Promise((resolve) => {
         setTimeout(resolve, delay);
       });
     }
-    const state = await stateAfterFailure(db, input.runId);
-    if (state !== null && state.status !== "running") {
-      // Another finalizer of the same status, the sweeper of expired runs say, stored another message.
-      return state.status === input.finalStatus && state.errorCode === (input.errorCode ?? null);
-    }
   }
-  return await didFinalizeRunAtomically(db, input);
-}
-
-async function stateAfterFailure(db: TrackedD1, runId: string): Promise<null | RunState> {
-  try {
-    return await readRunStateOf(db, runId);
-  } catch {
-    // The next try tells.
-    return null;
-  }
+  return false;
 }
 
 /** Writes the terminal state once and sends the closing frame (or `run_expired` when another finalizer won). */

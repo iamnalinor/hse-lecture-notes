@@ -143,7 +143,7 @@ export function selectContextVersionStatement(
 /** The newest rows first. A replay envelope longer than `maxEnvelopeChars` is not loaded. */
 export function selectHistoryRowsStatement(
   db: TrackedD1,
-  args: { threadId: string; maxEnvelopeChars: number; limit: number },
+  args: { threadId: string; maxEnvelopeChars: number; limit: number; beforeSeq?: number },
 ): D1PreparedStatement {
   return db
     .prepare(`SELECT id,seq,role,status,content_tex,quote_json,prompt_context_json,
@@ -151,8 +151,14 @@ export function selectHistoryRowsStatement(
       created_at,course,doc_id,
       status <> 'done' AND id IN (SELECT assistant_message_id FROM usage_runs
         WHERE thread_id = ? AND error_code = 'upstream_refusal') AS is_refused FROM chat_messages
-      WHERE thread_id = ? ORDER BY seq DESC LIMIT ?`)
-    .bind(args.maxEnvelopeChars, args.threadId, args.threadId, args.limit);
+      WHERE thread_id = ? AND seq < ? ORDER BY seq DESC LIMIT ?`)
+    .bind(
+      args.maxEnvelopeChars,
+      args.threadId,
+      args.threadId,
+      args.beforeSeq ?? Number.MAX_SAFE_INTEGER,
+      args.limit,
+    );
 }
 
 // ---------------------------------------------------------------------------

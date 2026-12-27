@@ -200,3 +200,28 @@ test("an empty final text after streamed text is a violation", async () => {
   expect(result.text).toBe("Ответ");
   expect(result.protocolViolations).toEqual(["text_mismatch"]);
 });
+
+test.each([5, 6, 100])("a terminal tail uses the remaining budget once at %i", async (limit) => {
+  const events = [
+    { type: "response.output_item.added", output_index: 0, item: msg("") },
+    { type: "response.output_text.delta", output_index: 0, delta: "abc" },
+    { type: "response.completed", response: { output: [msg("abcdef")] } },
+  ];
+  const chunks: string[] = [];
+  const result = await parseResponsesSseStream(
+    streamOf(events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join("")),
+    limit,
+    (delta) => {
+      chunks.push(delta);
+    },
+    undefined,
+    { enforceProtocol: true },
+  );
+  expect(chunks.join("")).toBe("abcdef".slice(0, limit));
+  expect(result).toMatchObject({
+    text: chunks.join(""),
+    completed: limit >= 6,
+    truncated: limit < 6,
+    observedOutputChars: Math.min(limit, 6),
+  });
+});

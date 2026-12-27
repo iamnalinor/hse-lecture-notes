@@ -179,6 +179,32 @@ export async function readRunStateOf(db: TrackedD1, runId: string): Promise<null
   );
 }
 
+/** After an ambiguous write compare the closing frame with the message still owned by this run.
+A sweep or retry may have stored a different answer even if the run status matches. */
+export async function readFinalization(
+  db: TrackedD1,
+  input: FinalizeRunInput,
+): Promise<null | { status: RunStatus; matched: number }> {
+  return await db.first(
+    db
+      .prepare(`SELECT r.status,
+      (r.status = ? AND r.error_code IS ? AND m.status = ? AND m.content_tex = ?
+       AND m.steps_json IS ? AND m.suggestion IS ? AND m.error_message IS ?) AS matched
+      FROM usage_runs r LEFT JOIN chat_messages m ON m.id = r.assistant_message_id AND m.run_id = r.id
+      WHERE r.id = ?`)
+      .bind(
+        input.finalStatus,
+        input.errorCode ?? null,
+        input.messageStatus,
+        input.contentTex ?? "",
+        input.stepsJson ?? null,
+        input.metadata?.suggestion ?? null,
+        input.errorMessage ?? null,
+        input.runId,
+      ),
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Idempotency
 // ---------------------------------------------------------------------------

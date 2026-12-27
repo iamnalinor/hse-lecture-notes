@@ -287,7 +287,7 @@ test("a run that ended during the search neither stores nor shows it", async () 
       shim.sqlite.run("UPDATE usage_runs SET status = 'stopped'");
     },
   });
-  expect(lastText(defined(r.requests[0]).input)).not.toContain("auto_search");
+  expect(r.requests).toHaveLength(0);
   expect(r.frames.some((f) => f.type === "step")).toBe(false);
   const stored = r.shim.sqlite.query("SELECT prompt_context_json FROM chat_messages").values();
   expect(JSON.stringify(stored)).not.toContain("auto_search");

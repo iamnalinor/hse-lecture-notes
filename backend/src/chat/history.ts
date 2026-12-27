@@ -37,12 +37,7 @@ export type PreparedTurnContext = {
   provenance: ReplayProvenance;
 };
 type Limits = Pick<ServicePolicy, "maxHistoryChars">;
-/**
-Rows read for the history. The window is bounded by its size alone (owner, 30.11.2026: no limit on
-the number of messages); this only caps the query. Size runs out long before: every past question
-carries its page context.
-*/
-const MAX_HISTORY_ROWS = 200;
+const HISTORY_PAGE_SIZE = 200;
 export type ReplayRoute = Pick<ReplayProvenance, "effort" | "model" | "provider">;
 const PROMPT_VERSION = "chat-v8";
 export class ContextSizeError extends Error {
@@ -198,6 +193,61 @@ function legacySnapshot(row: HistoryRow): TurnContextSnapshot {
   };
 }
 
+/** Walk backwards until even the visible fallback cannot fit. A refusal costs no context.
+Keep the pending assistant across page boundaries so a page never splits an exchange. */
+async function readPairs(
+  db: TrackedD1,
+  firstPage: HistoryRow[],
+  args: {
+    threadId: string;
+    beforeSeq: number | undefined;
+    maxEnvelopeChars: number;
+    budget: number;
+  },
+) {
+  const pairs: { assistant: HistoryRow; userItems: LlmInputItem[] }[] = [];
+  let page = firstPage;
+  let assistant: HistoryRow | undefined;
+  let budget = args.budget;
+  for (;;) {
+    for (const row of page) {
+      if (args.beforeSeq !== undefined && row.seq >= args.beforeSeq) {
+        continue;
+      }
+      if (row.role === "assistant") {
+        assistant = row;
+        continue;
+      }
+      if (
+        assistant?.seq !== row.seq + 1 ||
+        assistant.status === "running" ||
+        assistant.is_refused === 1
+      ) {
+        continue;
+      }
+      const userItems = snapshotItems(
+        decodeSnapshot(row.prompt_context_json) ?? legacySnapshot(row),
+      );
+      budget -= JSON.stringify(userItems).length + assistant.content_tex.length;
+      if (budget < 0) {
+        return { pairs: pairs.toReversed(), hasOlder: true };
+      }
+      pairs.push({ assistant, userItems });
+    }
+    if (page.length < HISTORY_PAGE_SIZE) {
+      return { pairs: pairs.toReversed(), hasOlder: false };
+    }
+    const statement = selectHistoryRowsStatement(db, {
+      threadId: args.threadId,
+      maxEnvelopeChars: args.maxEnvelopeChars,
+      limit: HISTORY_PAGE_SIZE,
+      beforeSeq: defined(page.at(-1)).seq,
+    });
+    const result = await db.all<HistoryRow>(statement);
+    page = result.results;
+  }
+}
+
 export async function prepareTurnContext(
   db: TrackedD1,
   args: {
@@ -219,7 +269,7 @@ export async function prepareTurnContext(
     selectHistoryRowsStatement(db, {
       threadId,
       maxEnvelopeChars: args.limits.maxHistoryChars,
-      limit: MAX_HISTORY_ROWS,
+      limit: HISTORY_PAGE_SIZE,
     }),
   ]);
   const thread = threadRes?.results[0];
@@ -256,46 +306,12 @@ export async function prepareTurnContext(
       snapshot.contextItems.pop();
     }
   }
-  const chronological = rows
-    .filter((r) => retryUser === undefined || r.seq < retryUser.seq)
-    .toReversed();
-  const pairs: { user: HistoryRow; assistant: HistoryRow; userItems: LlmInputItem[] }[] = [];
-  for (let i = 0; i < chronological.length - 1; i++) {
-    const user = defined(chronological[i]);
-    const assistant = defined(chronological[i + 1]);
-    if (
-      user.role !== "user" ||
-      assistant.role !== "assistant" ||
-      assistant.seq !== user.seq + 1 ||
-      assistant.status === "running"
-    ) {
-      continue;
-    }
-    i++;
-    // With a refused question in its context the model keeps refusing the ones after it.
-    if (assistant.is_refused === 1) {
-      continue;
-    }
-    pairs.push({
-      user,
-      assistant,
-      userItems: snapshotItems(decodeSnapshot(user.prompt_context_json) ?? legacySnapshot(user)),
-    });
-  }
-  // Hashing and serializing every exchange costs the square of the thread length, so drop
-  // up front the exchanges that cannot fit in any window. The size is a lower bound for both
-  // representations: the replayed items and the visible fallback each carry the answer text.
-  let budget = args.limits.maxHistoryChars - JSON.stringify(snapshotItems(snapshot)).length;
-  let firstFitting = pairs.length;
-  while (firstFitting > 0) {
-    const pair = defined(pairs[firstFitting - 1]);
-    budget -= JSON.stringify(pair.userItems).length + pair.assistant.content_tex.length;
-    if (budget < 0) {
-      break;
-    }
-    firstFitting--;
-  }
-  const fitting = pairs.slice(firstFitting);
+  const { pairs, hasOlder } = await readPairs(db, rows, {
+    threadId,
+    beforeSeq: retryUser?.seq,
+    maxEnvelopeChars: args.limits.maxHistoryChars,
+    budget: args.limits.maxHistoryChars - JSON.stringify(snapshotItems(snapshot)).length,
+  });
   // Build compatibility from the exact prefix before each exchange. A shifted suffix
   // invalidates an old hash and falls back the entire exchange, never a lone item.
   async function build(picked: typeof pairs): Promise<HistoryExchange[]> {
@@ -324,10 +340,10 @@ export async function prepareTurnContext(
   }
   // Unloaded envelopes use the same whole visible exchange fallback as incompatible
   // or incomplete replay. Apply the window only after choosing that representation.
-  let picked = fitting;
+  let picked = pairs;
   let exchanges = await build(picked);
   let history = selectHistoryWindow(exchanges, snapshot, args.limits);
-  const isLimitReached = history.limitReached || fitting.length !== pairs.length;
+  const isLimitReached = history.limitReached;
   // Dropping an earlier exchange changes opaque compatibility for the remaining ones.
   while (history.trimmed && picked.length > 0) {
     const removed =
@@ -336,7 +352,6 @@ export async function prepareTurnContext(
     exchanges = await build(picked);
     history = selectHistoryWindow(exchanges, snapshot, args.limits);
   }
-  const hasOlder = Number(thread?.max_seq ?? 0) > rows.length;
   history.limitReached ||= isLimitReached || hasOlder;
   history.trimmed ||= picked.length !== pairs.length || hasOlder;
   const provenance: ReplayProvenance = {

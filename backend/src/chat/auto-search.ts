@@ -124,6 +124,7 @@ export async function insertAutoSearch(
     });
     const saved = await orAborted(signal, async () => await p.db.run(save));
     if (saved.meta.changes !== 1) {
+      Object.assign(s, { canContinue: false });
       logEvent("warn", "auto_search_skipped", { runId: p.runId, reason: "not_stored" });
       return [];
     }

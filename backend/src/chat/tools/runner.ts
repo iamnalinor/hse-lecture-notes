@@ -61,10 +61,20 @@ export class AgentToolRunner {
     return this.ctx.maxTotalToolOutputChars - this.totalOutputChars;
   }
 
+  private capped(output: string, limit: number): string {
+    const text =
+      output.length <= limit
+        ? output
+        : ([OVERSIZED_OUTPUT_ERROR, OVERSIZED_OUTPUT_NOTE].find((note) => note.length <= limit) ??
+          "");
+    this.totalOutputChars += text.length;
+    return text;
+  }
+
   get isOutputBudgetExhausted(): boolean {
-    // A per-call limit of zero turns the tools off, whatever is left for the turn.
+    // Skip calls that cannot even return a truncation notice.
     return (
-      Math.min(this.ctx.maxToolOutputChars, this.outputCharsLeft) <= 0 ||
+      Math.min(this.ctx.maxToolOutputChars, this.outputCharsLeft) < OVERSIZED_OUTPUT_NOTE.length ||
       this.outputCharsLeft < Math.min(MIN_OUTPUT_CHARS, this.ctx.maxToolOutputChars)
     );
   }
@@ -73,28 +83,18 @@ export class AgentToolRunner {
     name: string,
     rawArgs: string,
   ): Promise<{ output: string; step: ChatStep; fromCache: boolean }> {
-    const limit = Math.min(this.ctx.maxToolOutputChars, this.outputCharsLeft);
-    if (limit <= 0 || this.isOutputBudgetExhausted) {
+    if (this.isOutputBudgetExhausted) {
       return {
         output: "",
         step: { kind: "note", state: "error", note: "Лимит инструментов" },
         fromCache: false,
       };
     }
-    const capped = (output: string): string => {
-      const text =
-        output.length <= limit
-          ? output
-          : ([OVERSIZED_OUTPUT_ERROR, OVERSIZED_OUTPUT_NOTE].find((note) => note.length <= limit) ??
-            "");
-      this.totalOutputChars += text.length;
-      return text;
-    };
-
+    const limit = Math.min(this.ctx.maxToolOutputChars, this.outputCharsLeft);
     const args = parseToolArgs(rawArgs);
     if (args === null) {
       return {
-        output: capped(JSON.stringify({ error: "Invalid JSON arguments" })),
+        output: this.capped(JSON.stringify({ error: "Invalid JSON arguments" }), limit),
         step: { kind: "note", note: `Ошибка аргументов ${name}`, state: "error" },
         fromCache: false,
       };
@@ -104,11 +104,19 @@ export class AgentToolRunner {
     const cached = this.cache.get(cacheKey);
     // Tools size their results to the budget: one made for a larger budget has to be made again.
     if (cached !== undefined && cached.output.length <= limit) {
-      return { output: capped(cached.output), step: cached.step, fromCache: true };
+      return { output: this.capped(cached.output, limit), step: cached.step, fromCache: true };
     }
 
     const result = await this.run(name, args, limit);
+
+    if (result.output.length > limit) {
+      return {
+        output: this.capped(result.output, limit),
+        step: { kind: "note", state: "error", note: "Лимит инструментов" },
+        fromCache: false,
+      };
+    }
     this.cache.set(cacheKey, result);
-    return { ...result, output: capped(result.output), fromCache: false };
+    return { ...result, output: this.capped(result.output, limit), fromCache: false };
   }
 }

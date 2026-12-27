@@ -1,4 +1,4 @@
-import { afterEach, expect, spyOn, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 
 import type { Bank } from "../../../src/chat/tools/problem-bank";
 
@@ -30,11 +30,6 @@ const bank: Bank = {
   })),
 };
 const bankFetch = answering(() => Response.json(bank)) as unknown as typeof fetch;
-const fetchSpy = spyOn(globalThis, "fetch");
-afterEach(() => {
-  fetchSpy.mockReset();
-});
-
 const calls: [string, Record<string, unknown>][] = [
   ["search_materials", { query: "корни" }],
   ["read_block", { id: "/algebra/11_lec#thm:lec11:t3" }],
@@ -48,17 +43,23 @@ const calls: [string, Record<string, unknown>][] = [
 test.each(calls)(
   "%s %j: whatever is left of the turn, the output is whole JSON or none",
   async (tool, args) => {
-    fetchSpy.mockImplementation(bankFetch);
-    for (const left of [1, 100, 199]) {
-      const runner = nextTurn(left);
-      const { output, step } = await runner.execute(tool, JSON.stringify(args));
-      expect({ output, kind: step.kind }).toEqual({ output: "", kind: "note" });
-      expect(runner.isOutputBudgetExhausted).toBe(true);
-    }
-    for (const left of [200, 300, 700, 1500, 3000, 6000, 11_000]) {
-      const { output } = await nextTurn(left).execute(tool, JSON.stringify(args));
-      expect(output.length).toBeLessThanOrEqual(left);
-      expect(JSON.parse(output)).toBeObject();
+    const originalFetch = globalThis.fetch;
+    const fetchSpy = spyOn(globalThis, "fetch").mockImplementation(bankFetch);
+    try {
+      for (const left of [1, 100, 199]) {
+        const runner = nextTurn(left);
+        const { output, step } = await runner.execute(tool, JSON.stringify(args));
+        expect({ output, kind: step.kind }).toEqual({ output: "", kind: "note" });
+        expect(runner.isOutputBudgetExhausted).toBe(true);
+      }
+      for (const left of [200, 300, 700, 1500, 3000, 6000, 11_000]) {
+        const { output } = await nextTurn(left).execute(tool, JSON.stringify(args));
+        expect(output.length).toBeLessThanOrEqual(left);
+        expect(JSON.parse(output)).toBeObject();
+      }
+    } finally {
+      fetchSpy.mockRestore();
+      expect(globalThis.fetch).toBe(originalFetch);
     }
   },
 );
@@ -170,4 +171,24 @@ test("a hit found by its id survives a small budget with a shorter snippet", asy
     results: [{ ref: "/algebra/11_lec#thm:lec11:t3" }],
   });
   expect(cut.output.length).toBeLessThan(full.output.length);
+});
+
+test("a per-call limit smaller than a notice skips the tool", async () => {
+  const runner = nextTurn(60_000, 1);
+  expect(runner.isOutputBudgetExhausted).toBe(true);
+  expect(await runner.execute("search_materials", '{"query":"thm:lec11:t3"}')).toMatchObject({
+    output: "",
+    step: { kind: "note" },
+  });
+});
+
+test("an exact hit reports only a link the model received", async () => {
+  const args = JSON.stringify({ query: "thm:lec11:t3" });
+  const small = await nextTurn(200).execute("search_materials", args);
+  expect(JSON.parse(small.output)).toMatchObject({
+    results: [{ ref: "/algebra/11_lec#thm:lec11:t3" }],
+  });
+  const tiny = await nextTurn(60_000, 70).execute("search_materials", args);
+  expect(tiny.step.links ?? []).toEqual([]);
+  expect(tiny.step.res ?? []).toEqual([]);
 });

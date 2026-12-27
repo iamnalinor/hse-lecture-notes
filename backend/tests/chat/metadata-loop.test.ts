@@ -330,17 +330,20 @@ test("a tool that throws leaves no step running, in the stream or in the history
   }
 });
 
-test("a turn cut by the budget says so", async () => {
-  const costly = {
-    ...round("", [search]),
-    usage: { inputTokens: 10, cachedTokens: 0, cacheWriteTokens: 0, outputTokens: 100_000_000 },
-  };
-  const r = await fixture([costly]);
-  expect(r.requests).toHaveLength(1);
-  const done = r.frames.at(-1);
-  expect(done).toMatchObject({ type: "done", status: "incomplete" });
-  expect(JSON.stringify(done)).toContain("бюджет чата закончился");
-});
+test.each([3_000_000, 100_000_000])(
+  "a turn cut by the budget reports an insufficient reserve (%i tokens)",
+  async (outputTokens) => {
+    const costly = {
+      ...round("", [search]),
+      usage: { inputTokens: 10, cachedTokens: 0, cacheWriteTokens: 0, outputTokens },
+    };
+    const r = await fixture([costly]);
+    expect(r.requests).toHaveLength(1);
+    const done = r.frames.at(-1);
+    expect(done).toMatchObject({ type: "done", status: "incomplete" });
+    expect(JSON.stringify(done)).toContain("Для продолжения ответа не хватило доступного бюджета");
+  },
+);
 
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 const storedReplay = (r: Fixture) =>

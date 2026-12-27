@@ -14,7 +14,7 @@ export function runErrorMessage(
 ): string {
   const reasons: Record<string, string> = {
     run_timeout: "Истекло время ожидания ответа.",
-    budget_exhausted: "Общий бюджет чата закончился посреди ответа.",
+    budget_exhausted: "Для продолжения ответа не хватило доступного бюджета.",
     upstream_error: "Сервис модели вернул ошибку.",
     upstream_rate_limited: defined(PUBLIC_ERROR_MESSAGES.upstream_rate_limited),
     upstream_quota_exhausted: defined(PUBLIC_ERROR_MESSAGES.upstream_quota_exhausted),

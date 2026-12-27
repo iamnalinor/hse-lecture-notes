@@ -301,3 +301,40 @@ test("a long thread hashes only the exchanges that can fit in the window", async
   expect(hash.mock.calls.length).toBeLessThan(15);
   hash.mockRestore();
 });
+
+test.each([0, 110])("history reads past one page with %i refused exchanges", async (refusals) => {
+  const shim = new SqliteD1Shim();
+  shim.sqlite.run(
+    "INSERT INTO chat_threads(id,title,browser_id,created_at,updated_at) VALUES ('t','T','b',1,1)",
+  );
+  const insert = shim.sqlite.query(
+    "INSERT INTO chat_messages(id,thread_id,seq,role,status,content_tex,course,doc_id,created_at,updated_at) VALUES (?, 't', ?, ?, ?, ?, '', '', 1, 1)",
+  );
+  const refuse = shim.sqlite.query(`INSERT INTO usage_runs
+    (id, owner_key, client_request_id, payload_hash, thread_id, user_message_id, assistant_message_id,
+     created_at, updated_at, expires_at, status, tier, quota_bucket, model, reasoning_effort,
+     browser_id, ip_address, fingerprint, error_code)
+    VALUES (?, '', ?, '', 't', ?, ?, 1, 1, 1, 'error', 'guest', 'low', '', 'low', '', '', '', 'upstream_refusal')`);
+  for (let i = 0; i < 101 + refusals; i++) {
+    insert.run(`u${i}`, 2 * i + 1, "user", "done", `q${i}`);
+    insert.run(`a${i}`, 2 * i + 2, "assistant", i >= 101 ? "error" : "done", `a${i}`);
+    if (i >= 101) {
+      refuse.run(i, i, `u${i}`, `a${i}`);
+    }
+  }
+  const { history } = await prepareTurnContext(new TrackedD1(shim.asD1()), {
+    threadId: "t",
+    course: "",
+    docId: "",
+    questionText: "new",
+    quote: null,
+    createdAt: 1,
+    generatedTitle: null,
+    route: { provider: "openai", model: "m", effort: "low" },
+    limits: { maxHistoryChars: 50_000 },
+  });
+  expect(history.logicalMessages).toBe(203);
+  expect(JSON.stringify(history.items)).toContain("q0");
+  expect(history.limitReached).toBe(false);
+  expect(history.trimmed).toBe(false);
+});
