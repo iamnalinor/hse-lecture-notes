@@ -90,7 +90,8 @@ def load_lock(path: Path = LOCK_PATH) -> dict[str, Any]:
 
 
 def save_lock(lock: dict[str, Any], path: Path = LOCK_PATH) -> None:
-    path.write_text(json.dumps(lock, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    data = json.dumps(lock, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+    _replace_file(path, data.encode("utf-8"))
 
 
 def _select_included_appendices(page: HsePageInfo, include_nums: list[int]) -> list[AppendixLink]:
@@ -159,10 +160,10 @@ def build_legal_markdown(
     return "\n\n".join(p.strip() for p in parts if p.strip()) + "\n"
 
 
-def _generated_files(slug: str) -> dict[str, bytes]:
+def _generated_files(slug: str) -> dict[Path, bytes]:
     """What the site publishes for a document: its Markdown and images."""
     paths = [LEGAL_DIR / f"{slug}.md", *(ASSETS_DIR / slug).glob("*")]
-    return {str(path): path.read_bytes() for path in paths if path.exists()}
+    return {path: path.read_bytes() for path in paths if path.exists()}
 
 
 def _replace_file(path: Path, data: bytes) -> None:
@@ -174,12 +175,11 @@ def _replace_file(path: Path, data: bytes) -> None:
         temporary.unlink(missing_ok=True)
 
 
-def _write_document(slug: str, markdown: bytes, convs: list[ConvertedDocx]) -> None:
+def _write_document(slug: str, markdown: bytes, assets: dict[str, bytes]) -> None:
     """Write images before the Markdown that shows them and drop old images last.
 
     An interrupted write leaves either document complete; the next sync finishes the rest.
     """
-    assets = {a.filename: a.data for c in convs for a in c.assets}
     target_dir = ASSETS_DIR / slug
     if assets:
         target_dir.mkdir(parents=True, exist_ok=True)
@@ -276,8 +276,8 @@ def sync_one(
         new_record["markdown_sha256"] = prev_lock["markdown_sha256"]
 
     needs_write = force or bool(changed_reasons)
-    if update and needs_write:
-        previous_files = _generated_files(slug)
+    converter_only = changed_reasons == [CONVERTER_CHANGED] and not force
+    if (update and needs_write) or converter_only:
         main_conv = convert_docx_bytes(main_bytes, document_title=page.official_title)
         app_convs: list[tuple[AppendixLink, ConvertedDocx]] = []
         for app, raw in app_bytes_list:
@@ -312,13 +312,15 @@ def sync_one(
             )
 
         md_bytes = md_text.encode("utf-8")
-        _write_document(slug, md_bytes, [main_conv, *(c for _, c in app_convs)])
-        new_record["markdown_sha256"] = sha256_bytes(md_bytes)
-        is_same = _generated_files(slug) == previous_files
-        if prev_lock is not None and changed_reasons == [CONVERTER_CHANGED] and is_same and not force:
-            # A new converter with the same result: keep the old lock record, or a pull request opens for nothing.
-            # The document is converted and verified again on every run until something real changes.
-            return prev_lock, None
+        assets = {a.filename: a.data for c in [main_conv, *(c for _, c in app_convs)] for a in c.assets}
+        if converter_only and prev_lock is not None:
+            generated = {ASSETS_DIR / slug / name: data for name, data in assets.items()}
+            generated[md_path] = md_bytes
+            if generated == _generated_files(slug):
+                return prev_lock, None
+        if update:
+            _write_document(slug, md_bytes, assets)
+            new_record["markdown_sha256"] = sha256_bytes(md_bytes)
 
     change = (
         SyncChange(
@@ -418,7 +420,7 @@ def main() -> int:
         if args.update:
             lock_docs[slug] = new_rec
 
-    if args.update:
+    if args.update and changes:
         save_lock(lock)
 
     report = format_report(changes, expired, errors)

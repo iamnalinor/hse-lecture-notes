@@ -108,3 +108,36 @@ def test_ambiguous_appendix_number_is_an_error() -> None:
     page = HsePageInfo(url=ENTRY["url"], official_title="", download_url="", appendices=links)
     with pytest.raises(ValueError, match="Appendix 1 is listed 2 times"):
         sync_legal._select_included_appendices(page, [1])
+
+
+def test_check_update_check_agree_when_only_the_converter_changed(site, tmp_path, monkeypatch):
+    lock, _ = sync(None)
+    monkeypatch.setattr(sync_legal, "_generator_hash", lambda _: "updated")
+    monkeypatch.setattr(sync_legal, "load_manifest", lambda: {"documents": [ENTRY]})
+    records = {"documents": {"rules": lock}}
+    monkeypatch.setattr(sync_legal, "load_lock", lambda: records)
+
+    def unexpected_write(*args):
+        pytest.fail("rewrote unchanged document")
+
+    monkeypatch.setattr(sync_legal, "_write_document", unexpected_write)
+    monkeypatch.setattr(sync_legal, "save_lock", unexpected_write)
+    for mode in ["--check", "--update", "--check"]:
+        monkeypatch.setattr(sync_legal.sys, "argv", ["sync_legal.py", mode])
+        assert sync_legal.main() == 0
+        assert records["documents"]["rules"] == lock
+
+
+def test_failed_lock_replacement_keeps_the_previous_json(tmp_path, monkeypatch):
+    path = tmp_path / "lock.json"
+    previous = {"documents": {"rules": {}}}
+    sync_legal.save_lock(previous, path)
+
+    def fail(self, target):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(Path, "replace", fail)
+    with pytest.raises(OSError, match="disk full"):
+        sync_legal.save_lock({"documents": {}}, path)
+    assert sync_legal.load_lock(path) == previous
+    assert not list(tmp_path.glob("*.tmp"))

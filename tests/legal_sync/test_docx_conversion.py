@@ -149,3 +149,78 @@ def test_subclause_numbers_without_a_full_stop() -> None:
         assert f'::: {{.clause #p_{anchor} number="{number}" source-number="{number}"}}' in markdown
     assert "свидетельство;\n\n3.1.4 версия формы.\n:::" in markdown
     assert losses(raw, markdown, []) == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "НИУ ВШЭ устанавливает срок подачи заявлений до 20 июня.",
+        "Решением комиссии студенту предоставляется вторая попытка.",
+        "Приказом декана разрешается пересдача",
+        "Решением ученого совета НИУ ВШЭ срок продлен",
+    ],
+)
+def test_an_issuer_in_prose_does_not_make_a_stamp(text):
+    raw = make_docx(paragraph(text) + paragraph("1. Первый пункт."))
+    conv = convert_docx_bytes(raw)
+    assert text in conv.markdown and not conv.approval_lines
+
+
+@pytest.mark.parametrize("first", ["Утвержденный срок подачи заявления", "УТВЕРЖДЕНО"])
+def test_a_mixed_table_is_kept_whole(first):
+    last = "Не позднее 20 июня"
+    raw = make_docx(
+        f"<w:tbl><w:tr><w:tc>{paragraph(first)}</w:tc><w:tc>{paragraph(last)}</w:tc></w:tr></w:tbl>"
+    )
+    conv = convert_docx_bytes(raw)
+    assert not conv.approval_lines
+    assert first in conv.markdown and last in conv.markdown
+
+
+@pytest.mark.parametrize(
+    "extra,rels",
+    [
+        ("<w:r><w:object/></w:r>", None),
+        (DRAWING, None),
+        (DRAWING, IMAGE_REL),
+        ("<w:r><w:drawing/></w:r>", None),
+        (DRAWING.replace("/>", '/><a:blip r:embed="missing"/>'), IMAGE_REL),
+    ],
+)
+def test_text_cannot_mask_an_unsupported_footnote_object(extra, rels):
+    raw = make_docx(
+        paragraph("1. Пункт", extra='<w:r><w:footnoteReference w:id="1"/></w:r>'),
+        footnotes_xml=f'<w:footnote w:id="1">{paragraph("См. схему", extra=extra)}</w:footnote>',
+        footnote_rels_xml=rels,
+        media={"image1.png": PNG} if "missing" in extra else None,
+    )
+    with pytest.raises(ValueError, match="Footnote 1"):
+        convert_docx_bytes(raw)
+
+
+@pytest.mark.parametrize("altered", ["n<3", "n-3", "n+3", r"n\geq"])
+def test_formula_fidelity_includes_relations_and_arithmetic(altered):
+    raw = make_docx(paragraph("", extra=FORMULA.replace(">x<", ">n≥3<")))
+    assert losses(raw, r"$n\geq 3$", []) == []
+    assert losses(raw, f"${altered}$", [])
+
+
+@pytest.mark.parametrize("extra", [DRAWING, "<w:r><w:object/></w:r>"])
+def test_a_broken_body_object_is_not_silently_removed(extra):
+    raw = make_docx(paragraph("См. схему", extra=extra))
+    with pytest.raises(ValueError, match="object"):
+        convert_docx_bytes(raw)
+
+
+def test_a_phrase_from_the_title_alone_is_not_a_title():
+    raw = make_docx(paragraph("Срок подачи заявления") + paragraph("1. Первый пункт."))
+    conv = convert_docx_bytes(raw, document_title="Положение о том, как определяется срок подачи заявления")
+    assert "Срок подачи заявления" in conv.markdown
+
+
+def test_a_second_cell_cannot_be_excused_as_an_appendix_stamp():
+    raw = make_docx(
+        f"<w:tbl><w:tr><w:tc>{paragraph('Приложение 1')}</w:tc><w:tc>{paragraph('к Положению прилагается перечень')}</w:tc></w:tr></w:tbl>"
+    )
+    conv = convert_docx_bytes(raw)
+    assert "прилагается перечень" in conv.markdown

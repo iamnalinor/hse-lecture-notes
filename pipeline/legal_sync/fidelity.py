@@ -69,8 +69,11 @@ def html_to_text(html_fragment: str) -> str:
 
 
 def _formula_key(text: str) -> str:
-    """Letters and digits of a formula. OMML and MathML nest the same symbols in a different order."""
-    return "".join(sorted(ch for ch in unicodedata.normalize("NFKC", text).casefold() if ch.isalnum()))
+    """Keep operator signs as well as operands. OMML and MathML may nest them in different orders."""
+    normalized = unicodedata.normalize("NFKC", text).casefold()
+    normalized = normalized.translate(str.maketrans("−–∙⋅×∕", "--···/"))
+    normalized = normalized.replace(">=", "≥").replace("<=", "≤").replace("!=", "≠")
+    return "".join(sorted(ch for ch in normalized if ch.isalnum() or ch in "=≠<>≤≥±+−-*/·÷≈"))
 
 
 def _source_paragraphs(node: ET.Element):
