@@ -187,6 +187,8 @@ def _stage(stage: dict) -> str:
     if exam is not None:
         works.append(f"| {EXAM} (по желанию) | {when_label(exam['when'])} | {_percent(exam['weight'])} |")
     rounding = ROUNDING[stage.get("rounding", DEFAULT_ROUNDING)].lower()
+    if stage.get("sum_rounded_up"):
+        rounding = f"сумма — вверх до сотых, как в ведомости курса, затем {rounding}"
     source = "" if "rounding" in stage else " ([по ПОПАТКУС](/legal/popatkus/#p_14))"
     return "\n\n".join(
         [

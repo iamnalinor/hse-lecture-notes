@@ -6,6 +6,8 @@ references to other files) stay in the code that loads the file. Editors pick YA
 """
 
 import json
+import math
+from collections.abc import Hashable
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -14,14 +16,37 @@ import yaml
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import ValidationError
 from jsonschema.protocols import Validator
+from yaml.constructor import ConstructorError
 
 DIR = Path(__file__).resolve().parent
 
 
 class _Loader(yaml.SafeLoader):
-    """Safe loader that keeps dates as strings, so the data matches what JSON Schema and the site see."""
+    """Safe loader for data that goes to JSON: dates stay strings, repeated keys and NaN are errors."""
+
+    def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict:
+        seen = set()
+        for key, _ in node.value:
+            if key.tag == "tag:yaml.org,2002:merge":
+                continue
+            name = self.construct_object(key, deep=True)
+            if not isinstance(name, Hashable):
+                break  # The base class reports it.
+            if name in seen:
+                raise ConstructorError(
+                    "while constructing a mapping", node.start_mark, f"repeated key {name!r}", key.start_mark
+                )
+            seen.add(name)
+        return super().construct_mapping(node, deep=deep)
+
+    def construct_finite_float(self, node: yaml.ScalarNode) -> float:
+        value = self.construct_yaml_float(node)
+        if not math.isfinite(value):
+            raise ConstructorError(None, None, f"{node.value} is not a finite number", node.start_mark)
+        return value
 
 
+_Loader.add_constructor("tag:yaml.org,2002:float", _Loader.construct_finite_float)
 _Loader.yaml_implicit_resolvers = {
     first: [(tag, rx) for tag, rx in resolvers if tag != "tag:yaml.org,2002:timestamp"]
     for first, resolvers in yaml.SafeLoader.yaml_implicit_resolvers.items()

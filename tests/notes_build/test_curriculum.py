@@ -128,6 +128,9 @@ def test_build_without_plan_has_no_file(demo: Path):
         ),
         ("lectures: [0, 7, 9, 0]", "lectures: [0, 7, 9]", "disciplines[3].lectures: [0, 7, 9] is too short"),
         ("id: calculus", "id: algebra", "repeated id"),
+        ("- id: prog\n", "- id: math\n", "repeated category 'math'"),
+        ("{ module: 2, from", "{ module: 1, from", "module 1 is listed twice"),
+        ('from: "2026-11-01"', 'from: "2026-10-31"', "module 2 must start after module 1 ends"),
     ],
 )
 def test_curriculum_errors(demo: Path, old: str, new: str, expected: str):
@@ -145,6 +148,16 @@ def spans_data(**over) -> dict:
         "module_spans": [{"module": 1, "from": "2026-09-01", "study_to": "2026-09-14", "to": "2026-09-20"}],
         **over,
     }
+
+
+def test_a_module_without_study_days_is_an_error():
+    data = spans_data(breaks=[{"from": "2026-09-01", "to": "2026-09-14"}])
+    assert curriculum.check_spans(data) == ["module_spans: module 1 has no study days"]
+
+
+def test_dates_of_some_modules_may_be_unknown():
+    assert curriculum.check_spans(spans_data()) == []
+    assert curriculum.check_spans({"module_spans": []}) == []
 
 
 def test_weeks_count_teaching_days_minus_breaks():

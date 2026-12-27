@@ -50,6 +50,8 @@ def _check_stage(stage: dict, where: str) -> list[str]:
     errors = [e for el in elements for e in [*_check_name(el, where), *_check_when(el, where)]]
     errors += _check_times(stage, where)
     names = [el["name"] for el in elements] + ([EXAM] if "optional_exam" in stage else [])
+    # The calculator keys its fields like this (`markKey` in `web/src/domain/pud-calculator.ts`).
+    names += [f"{el['name']}/{part['name']}" for el in elements for part in el.get("parts", [])]
     errors += [
         f"{where}: element {n!r} is listed twice" for n in sorted({n for n in names if names.count(n) > 1})
     ]

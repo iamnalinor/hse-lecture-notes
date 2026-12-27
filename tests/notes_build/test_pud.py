@@ -55,6 +55,15 @@ def test_optional_exam_makes_the_elements_an_accumulated_grade():
     assert any("accumulated grade add up to 1.1, not 1" in e for e in errors), errors
 
 
+def test_every_calculator_field_has_its_own_key():
+    text = MINIMAL.replace("name: ИДЗ-2", "name: ИДЗ-1")
+    assert any("'ИДЗ/ИДЗ-1' is listed twice" in e for e in errors_of(text))
+
+
+def test_a_weight_is_a_finite_number():
+    assert any("not a finite number" in e for e in errors_of(MINIMAL.replace("0.27", ".nan")))
+
+
 def test_a_name_off_the_standard_list_is_marked():
     text = MINIMAL.replace("name: КР-1", "name: Контрольная")
     assert any("'Контрольная' is not a standard name" in e for e in errors_of(text))
@@ -213,6 +222,13 @@ def test_marks_in_grade_points_have_weights_in_percent():
     text = MINIMAL.replace("  - modules: [1, 2]\n", "  - modules: [1, 2]\n    in_points: true\n")
     markdown = pud_text.markdown(load_text(text))
     assert "Оценка = 27 % · КР-1 + 12 % · ИДЗ + 61 % · Экзамен" in markdown
+
+
+def test_markdown_tells_that_the_sheet_rounds_the_sum_first():
+    """6.491 is a 7 by the sheet and a 6 by plain rounding."""
+    text = MINIMAL.replace("  - modules: [1, 2]\n", "  - modules: [1, 2]\n    sum_rounded_up: true\n")
+    assert "вверх до сотых" in pud_text.markdown(load_text(text))
+    assert "вверх до сотых" not in pud_text.markdown(load_text(MINIMAL))
 
 
 def test_the_site_and_the_markdown_count_the_grade_alike():

@@ -48,6 +48,12 @@ def test_all_registered_data():
     ("kind", "key", "invalid"),
     [
         ("policy", "maxQuestionChars", 0),
+        ("policy", "maxHistoryChars", 0),
+        ("policy", "maxResponseChars", 0),
+        ("policy", "maxRunDurationMs", 0),
+        ("policy", "allowanceTtlMs", 0),
+        ("policy", "sessionTtlMs", 0),
+        ("policy", "maxToolRounds", 1),
         ("courses", "date_exceptions", {"algebra": {"2026-02-30": "rescheduled"}}),
         ("legal-title-format", "pattern", "["),
         ("networks", "cloudflareRanges", ["192.0.2.0/33"]),
