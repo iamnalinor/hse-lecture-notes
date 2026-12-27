@@ -73,6 +73,28 @@ const failed = (sum: string) => `${sum}, не засчитывается`;
 
 const fading = () => [...document.querySelectorAll("[data-fade-in]")];
 
+const syllabus = (max?: number) =>
+  PudPageSchema.parse({
+    ...PAGE,
+    grading: [
+      {
+        ...PAGE.grading[0],
+        elements: [
+          { name: "Семинары", weight: 0.4 },
+          { name: "ДЗ", weight: 0.5, input_max: max },
+          { name: "Доклад", weight: 0.1 },
+        ],
+        optional_exam: {
+          weight: 0.6,
+          when: "сессия модуля 3",
+          skip_from: 7.5,
+          skip_grade: 8,
+          input_max: max,
+        },
+      },
+    ],
+  });
+
 describe("grade calculator page", () => {
   beforeEach(() => {
     forgetCalculators("");
@@ -100,6 +122,24 @@ describe("grade calculator page", () => {
     expect(slider(label)).toHaveAttribute("max", "8");
     expect(screen.getByRole("textbox", { name: label })).toHaveValue("8,0");
     expect(result()).toBe("Итог4,00");
+  });
+
+  it("limits both saved and new web development marks without rescaling their weights", () => {
+    const first = renderCalculator({ page: syllabus() });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Иду на экзамен" }));
+    for (const name of ["Семинары", "ДЗ", "Доклад", "Экзамен"]) {
+      set(name, "10");
+    }
+    first.unmount();
+    renderCalculator({ page: syllabus(8) });
+    for (const name of ["ДЗ", "Экзамен"]) {
+      const label = `${name}, максимум 8,0`;
+      expect(slider(label)).toHaveAttribute("max", "8");
+      expect(screen.getByRole("textbox", { name: label })).toHaveValue("8,0");
+      typeMark(label, "9");
+      expect(slider(label)).toHaveValue("8");
+    }
+    expect(result()).toBe("Итог8,40");
   });
 
   it("keeps a grading assumption next to the calculated total", () => {

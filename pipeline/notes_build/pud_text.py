@@ -163,6 +163,8 @@ def _formula(stage: dict) -> list[str]:
 
 def _work_rows(el: dict) -> list[str]:
     details = [
+        *(["по желанию"] if "skip_from" in el else []),
+        *([f"максимум {_decimal(el['input_max'])}"] if "input_max" in el else []),
         *(
             [f"блокирующий, порог {_tenths(el['threshold'] * 100):.1f}".replace(".", ",")]
             if el.get("blocking")
@@ -188,7 +190,7 @@ def _stage(stage: dict) -> str:
     exam = stage.get("optional_exam")
     works = [row for el in stage["elements"] for row in _work_rows(el)]
     if exam is not None:
-        works.append(f"| {EXAM} (по желанию) | {when_label(exam['when'])} | {_percent(exam['weight'])} |")
+        works.extend(_work_rows({**exam, "name": EXAM}))
     rounding = ROUNDING[stage.get("rounding", DEFAULT_ROUNDING)].lower()
     if stage.get("sum_rounded_up"):
         rounding = f"сумма — вверх до сотых, как в ведомости курса, затем {rounding}"

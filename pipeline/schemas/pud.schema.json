@@ -232,10 +232,7 @@
           "$ref": "#/$defs/text"
         },
         "input_max": {
-          "description": "Highest mark a student can enter, without rescaling its contribution.",
-          "type": "number",
-          "exclusiveMinimum": 0,
-          "maximum": 10
+          "$ref": "#/$defs/input_max"
         },
         "blocking": {
           "type": "boolean"
@@ -408,6 +405,12 @@
         }
       ]
     },
+    "input_max": {
+      "description": "Highest mark a student can enter, without rescaling its contribution.",
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 10
+    },
     "optional_exam": {
       "description": "An exam the student may skip. The elements of the stage then make the accumulated grade (НК), and the grade is (1 - weight) * НК + weight * exam, or НК for those who skip.",
       "type": "object",
@@ -423,6 +426,9 @@
         },
         "when": {
           "$ref": "#/$defs/when"
+        },
+        "input_max": {
+          "$ref": "#/$defs/input_max"
         },
         "skip_from": {
           "description": "The least НК that lets skip the exam.",

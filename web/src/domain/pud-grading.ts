@@ -93,6 +93,7 @@ export const gradeRows = (
     ...(exam !== undefined && isExamTaken
       ? [
           {
+            inputMax: exam.input_max,
             isExam: true,
             isGradeWhenFailed: false,
             name: EXAM,
