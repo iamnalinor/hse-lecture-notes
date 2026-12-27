@@ -6,7 +6,7 @@ import {
   MINIMUMS,
   validatePolicy,
   validatePolicyPatch,
-  withoutRetiredFields,
+  applyPolicyPatch,
 } from "../../scripts/admin-policy";
 import { defined } from "../../src/defined";
 import { SqliteD1Shim } from "../support/d1";
@@ -103,7 +103,7 @@ test("a stored policy with the retired message limit validates once the field is
     validatePolicy(stored);
   }).toThrow("Unknown policy field policy.maxHistoryMessages");
   expect(() => {
-    validatePolicy(withoutRetiredFields(stored));
+    expect(applyPolicyPatch(stored, {})).toEqual(defaults);
   }).not.toThrow();
 });
 
@@ -155,10 +155,14 @@ test("init-db refuses invalid defaults before invoking Wrangler", () => {
   expect(result.stderr.toString()).toContain("policy.maxBodyBytes");
 });
 
-test("accepts an old policy export and drops its retired allowance lifetime", () => {
+test("keeps only the stored allowance lifetime for rollback", () => {
   const exported = { ...defaults, allowanceTtlMs: 120_000 };
   validatePolicyPatch(exported);
-  expect(withoutRetiredFields(exported)).not.toHaveProperty("allowanceTtlMs");
+  expect(applyPolicyPatch(defaults, exported)).not.toHaveProperty("allowanceTtlMs");
+  const stored = { ...defaults, allowanceTtlMs: 1_800_000, maxHistoryMessages: 5 };
+  for (const patch of [exported, {}, { allowanceTtlMs: null }]) {
+    expect(applyPolicyPatch(stored, patch)).toEqual({ ...defaults, allowanceTtlMs: 1_800_000 });
+  }
   expect(() => {
     validatePolicyPatch({ allowanceTtlMs: 1, typo: true });
   }).toThrow("typo");

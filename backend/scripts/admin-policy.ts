@@ -104,7 +104,7 @@ function validateObject(
   for (const [key, item] of Object.entries(value)) {
     // JSON merge patch: null deletes the field, including one the schema no longer knows.
     // The merged policy is then validated in full, so a required field cannot go missing.
-    if (isPatch && item === null) {
+    if ((isPatch && item === null) || (path === "policy" && key === "allowanceTtlMs")) {
       continue;
     }
     const isOptional = Object.hasOwn(options, key);
@@ -139,17 +139,23 @@ function validatePriorityBuckets(value: unknown): void {
   }
 }
 
-/**
-Fields the Worker no longer reads but a stored policy may still hold. `set-policy` drops them from
-the merged policy, so a later patch validates (`maxHistoryMessages`: removed 30.11.2026, the
-history window is bounded by size alone; `allowanceTtlMs`: fixed in code since 27.12.2026).
-*/
-const RETIRED_FIELDS = new Set(["maxHistoryMessages", "allowanceTtlMs"]);
-
-export function withoutRetiredFields<T extends object>(policy: T): T {
+// The Worker fixes allowance lifetime in code. Ignore old exports, but keep the stored
+// lifetime for rollback. The retired history count can be removed unconditionally.
+function withoutRetiredFields<T extends object>(policy: T): T {
   return Object.fromEntries(
-    Object.entries(policy).filter(([key]) => !RETIRED_FIELDS.has(key)),
+    Object.entries(policy).filter(
+      ([key]) => key !== "maxHistoryMessages" && key !== "allowanceTtlMs",
+    ),
   ) as T;
+}
+
+export function applyPolicyPatch(current: unknown, patch: Record<string, unknown>): ServicePolicy {
+  const merged = mergePatch(current, withoutRetiredFields(patch)) as ServicePolicy & {
+    maxHistoryMessages?: unknown;
+  };
+  delete merged.maxHistoryMessages;
+  validatePolicy(merged);
+  return merged;
 }
 
 /** JSON merge patch (RFC 7396): null deletes a field, an object is merged, anything else replaces the value. */
