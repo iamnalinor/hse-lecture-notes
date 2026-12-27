@@ -26,6 +26,7 @@ teachers:
 
 grading:
   - modules: [2, 3]
+    calculator_note: Вес активности на семинарах (5 %) — предположение.
     elements:
       - name: КР
         weight: 0.3

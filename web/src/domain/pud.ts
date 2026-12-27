@@ -59,6 +59,7 @@ const OptionalExamSchema = z.object({
 });
 
 const StageSchema = z.object({
+  calculator_note: z.string().optional(),
   elements: z.array(ElementSchema),
   /** The works are marked in points of the grade: the formula shows the weights in percent. */
   in_points: z.boolean().default(false),

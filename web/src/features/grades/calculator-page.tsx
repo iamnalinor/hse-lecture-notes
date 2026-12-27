@@ -144,9 +144,18 @@ const colorOf = ({ isFailed, rounded }: CalculatedGrade): string => {
 };
 
 /** The sum under the column of points. Stays at the bottom of the screen while the works scroll. */
-const Result = ({ grade }: { readonly grade: CalculatedGrade | undefined }) => (
+const Result = ({
+  grade,
+  note,
+}: {
+  readonly note: string | undefined;
+  readonly grade: CalculatedGrade | undefined;
+}) => (
   <output className="sticky bottom-0 flex min-h-16 items-center justify-between gap-4 border-t-2 border-ink bg-paper py-3">
-    <span className="text-title3 font-semibold text-ink">Итог</span>
+    <span>
+      <span className="text-title3 font-semibold text-ink">Итог</span>
+      {note !== undefined && <span className="block text-footnote text-muted">{note}</span>}
+    </span>
     <span
       className={`text-title1 font-bold tracking-tight tabular-nums ${grade === undefined ? "text-ink" : colorOf(grade)}`}
     >
@@ -183,7 +192,7 @@ const Calculator = ({ page }: { readonly page: PudPage }) => {
           <Work key={row.name} marks={marks} onSet={onSet} row={row} stage={stage} />
         ))}
       </ul>
-      <Result grade={calculateGrade(stage, isExamTaken, marks)} />
+      <Result grade={calculateGrade(stage, isExamTaken, marks)} note={stage.calculator_note} />
     </>
   );
 };

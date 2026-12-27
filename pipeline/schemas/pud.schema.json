@@ -285,6 +285,10 @@
         "modules": {
           "$ref": "#/$defs/span"
         },
+        "calculator_note": {
+          "description": "A qualification shown beside the calculated result.",
+          "$ref": "#/$defs/text"
+        },
         "in_points": {
           "description": "The works are marked in points of the grade, not out of 10: a weight is the greatest share of the grade, and the formula shows it in percent.",
           "type": "boolean"

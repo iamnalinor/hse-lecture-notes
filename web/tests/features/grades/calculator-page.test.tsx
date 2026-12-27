@@ -102,6 +102,17 @@ describe("grade calculator page", () => {
     expect(result()).toBe("Итог4,00");
   });
 
+  it("keeps a grading assumption next to the calculated total", () => {
+    const note = "Вес активности на семинарах (5 %) — предположение.";
+    const page = PudPageSchema.parse({
+      ...PAGE,
+      grading: [{ ...PAGE.grading[0], calculator_note: note }],
+    });
+    renderCalculator({ page });
+    set("КР-1", "10");
+    expect(screen.getByRole("status")).toHaveTextContent(note);
+  });
+
   it("counts the grade from the marks and keeps them through the exam checkbox", () => {
     renderCalculator();
     expect(result()).toBe("Итог0,00");
