@@ -276,6 +276,8 @@ export default defineConfig([
       "unicorn/filename-case": "off",
       // null is part of JSON and of the D1 API (nullable columns); banning it forces awkward conversions.
       "unicorn/no-null": "off",
+      // Stream callbacks and test fixture arguments can precede a separate options bag.
+      "unicorn/prefer-options-parameter": "off",
       // Fights conventional short names (env, db, req, err) — noise, not clarity.
       "unicorn/name-replacements": "off",
       // `() => undefined` is the explicit "ignore" callback; `() => {}` reads like a mistake.
@@ -395,6 +397,13 @@ export default defineConfig([
   },
 
   // ── Tests ────────────────────────────────────────────────────────────────────
+  {
+    files: ["tests/allowance/worker.test.ts", "tests/support/env.ts"],
+    rules: {
+      // D1 and Durable Object bindings are supplied by workerd and stubbed in unit tests.
+      "@typescript-eslint/no-unsafe-class-instance-assignment": "off",
+    },
+  },
   {
     files: TESTS,
     rules: {

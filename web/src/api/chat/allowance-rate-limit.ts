@@ -80,8 +80,7 @@ export const canReusePendingAllowance = <T extends PendingAllowanceBase>(
     readonly sessionToken: null | string;
   },
 ): pending is T =>
-  pending !== null &&
-  pending.sessionToken === sessionToken &&
+  pending?.sessionToken === sessionToken &&
   !pending.controller.signal.aborted &&
   (!pending.isProactive || isProactive) &&
   (refreshFor === undefined || pending.refreshFor === refreshFor);

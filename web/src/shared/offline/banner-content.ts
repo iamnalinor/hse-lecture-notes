@@ -12,9 +12,7 @@ export const BANNER_EVENT = "hln:update-control";
 /** `detail`: a message, or `{ source: "runner" }` with an optional message for the local run. */
 export const RESOURCE_EVENT = "hln:resource-diagnostic";
 export type ResourceDetail =
-  | string
-  | undefined
-  | { readonly source: "runner"; readonly message?: string | undefined };
+  string | undefined | { readonly source: "runner"; readonly message?: string | undefined };
 /** What failed. Only the local run has `details` to show and copy: a page failure goes to the console. */
 export type ResourceNotice = { readonly details?: HTMLDetailsElement };
 export type NoticeSink = (notice: null | ResourceNotice) => void;

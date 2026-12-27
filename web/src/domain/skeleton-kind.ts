@@ -5,14 +5,7 @@ import { EXTRA_SCOPE, GRADES_SCOPE } from "./paths.ts";
 import { isListed, prepKind } from "./preps.ts";
 
 export type SkeletonKind =
-  | "course"
-  | "document"
-  | "home"
-  | "lecture"
-  | "list"
-  | "page"
-  | "prep"
-  | "prep-tabs";
+  "course" | "document" | "home" | "lecture" | "list" | "page" | "prep" | "prep-tabs";
 
 /** A page inside a course. A quiz and an archived prep are documents with contents; only colloquiums and exams have lists of theory, and so tabs. */
 const courseSkeleton = (id: string, preps: readonly PrepEntry[]): SkeletonKind => {

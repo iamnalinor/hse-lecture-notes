@@ -312,7 +312,7 @@ describe("Anthropic stream", () => {
       { ANTHROPIC_API_KEY: "fake-key" },
       {
         fetchImpl: answering((_url, init) => {
-          ({ signal } = init ?? {});
+          signal = init?.signal;
           return new Response(sse([start(), ...text(0, "abcdef"), ...stop("end_turn")]));
         }),
       },

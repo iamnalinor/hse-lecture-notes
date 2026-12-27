@@ -175,7 +175,7 @@ export const ChatStepsBlock = ({
   onJumpToBlock,
   steps: allSteps,
 }: StepsBlockProps): JSX.Element | null => {
-  const [stepsOpen, setStepsOpen] = useState<boolean>();
+  const [stepsOpen, setStepsOpen] = useState<boolean | null>(null);
   const steps = allSteps
     .filter((step) => step.kind !== "note")
     .map((step) =>
