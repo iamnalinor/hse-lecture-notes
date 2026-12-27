@@ -37,6 +37,19 @@ const elapse = (ms: number) => {
   });
 };
 
+/**
+ * Focuses the button the way the keyboard does. jsdom does not know `:focus-visible`, so the test pretends that
+ * the focus of the button came from the keyboard.
+ */
+const focusFromKeyboard = (button: HTMLElement) => {
+  vi.spyOn(button, "matches").mockImplementation(
+    (selector) => selector === ":focus-visible" && document.activeElement === button,
+  );
+  act(() => {
+    button.focus();
+  });
+};
+
 beforeEach(() => {
   vi.useFakeTimers();
   vi.spyOn(Math, "random").mockReturnValue(0);
@@ -137,30 +150,35 @@ describe("RotatingSlogan", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveAccessibleName(SECOND);
   });
 
-  it("keeps the pause when focus leaves while the pointer is still over the slogan", () => {
+  it.each([
+    { end: "blur", first: "pointerLeave", name: "the pointer leaves while the button is still focused" },
+    { end: "pointerLeave", first: "blur", name: "focus leaves while the pointer is still over" },
+  ])("keeps the pause when $name, until both are gone", ({ end, first }) => {
     const { container } = render(<RotatingSlogan />);
     const root = container.firstElementChild;
     if (root === null) {
       throw new Error("no slogan");
     }
     const button = screen.getByRole("button", { name: "Следующий слоган" });
-    // jsdom has no pointer: the slogan is hovered from here on, until the test says otherwise.
-    let isHovered = true;
-    vi.spyOn(button, "matches").mockImplementation((selector: string) =>
-      selector === ":hover" ? isHovered : document.activeElement === button,
-    );
-    act(() => {
-      button.focus();
-    });
+    focusFromKeyboard(button);
     expect(button).toHaveFocus();
-    act(() => {
-      button.blur();
-    });
+    fireEvent.pointerEnter(root, { pointerType: "mouse" });
+    const leaving = {
+      blur: () => {
+        act(() => {
+          button.blur();
+        });
+      },
+      pointerLeave: () => {
+        fireEvent.pointerLeave(root, { pointerType: "mouse" });
+      },
+    };
+
+    leaving[first]();
     elapse(3 * HOLD_MS);
     expect(screen.getByRole("heading", { level: 1 })).toHaveAccessibleName(FIRST);
 
-    isHovered = false;
-    fireEvent.pointerLeave(root, { pointerType: "mouse" });
+    leaving[end]();
     elapse(HOLD_MS + WORDS_GAP_MS);
     expect(screen.getByRole("heading", { level: 1 })).toHaveAccessibleName(SECOND);
   });

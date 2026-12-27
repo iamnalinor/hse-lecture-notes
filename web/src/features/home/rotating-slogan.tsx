@@ -126,24 +126,24 @@ const useIsAfterFirstPaint = (): boolean =>
 
 type NextButtonProps = {
   readonly onClick: () => void;
-  readonly setPaused: (isPaused: boolean) => void;
+  readonly setHeld: (isHeld: boolean) => void;
 };
 
-/** Covers the whole slogan. Reached with Tab, it holds the slogan still: the reader is about to press it. */
-const NextButton = ({ onClick, setPaused }: NextButtonProps) => (
+/**
+ * Covers the whole slogan. Reached with the keyboard, it holds the slogan still: the reader is about to press it.
+ * A click focuses the button too, but not the way the keyboard does, and the slogans go on turning.
+ */
+const NextButton = ({ onClick, setHeld }: NextButtonProps) => (
   <button
     aria-label="Следующий слоган"
     className="absolute inset-0 cursor-pointer"
-    onBlur={(event) => {
-      // The pause is the pointer's while it is still over the slogan.
-      if (!event.currentTarget.matches(":hover")) {
-        setPaused(false);
-      }
+    onBlur={() => {
+      setHeld(false);
     }}
     onClick={onClick}
     onFocus={(event) => {
       if (event.currentTarget.matches(":focus-visible")) {
-        setPaused(true);
+        setHeld(true);
       }
     }}
     type="button"
@@ -160,7 +160,10 @@ layer is exposed to assistive technology.
 */
 export const RotatingSlogan = ({ effect = "words" }: { readonly effect?: Effect }) => {
   const [state, setState] = useState<State>(() => memory.state);
-  const [paused, setPaused] = useState(false);
+  /** The two reasons to stand still are tracked apart: either may end while the other stays. */
+  const [isHovered, setIsHovered] = useState(false);
+  const [isHeld, setIsHeld] = useState(false);
+  const isStill = isHovered || isHeld;
   const isVisible = useIsDocumentVisible();
   const { current, leaving } = state;
   const isAfterFirstPaint = useIsAfterFirstPaint();
@@ -174,14 +177,14 @@ export const RotatingSlogan = ({ effect = "words" }: { readonly effect?: Effect 
   }, [effect]);
 
   useEffect(() => {
-    if (paused || !isVisible || leaving !== null) {
+    if (isStill || !isVisible || leaving !== null) {
       return;
     }
     const id = setTimeout(advance, HOLD_MS);
     return () => {
       clearTimeout(id);
     };
-  }, [advance, current, leaving, paused, isVisible]);
+  }, [advance, current, isStill, leaving, isVisible]);
 
   useEffect(() => {
     if (leaving === null) {
@@ -201,11 +204,11 @@ export const RotatingSlogan = ({ effect = "words" }: { readonly effect?: Effect 
       data-effect={effect}
       onPointerEnter={(e) => {
         if (e.pointerType === "mouse") {
-          setPaused(true);
+          setIsHovered(true);
         }
       }}
       onPointerLeave={() => {
-        setPaused(false);
+        setIsHovered(false);
       }}
     >
       <h1 className="slogan-h1 grid items-start">
@@ -228,7 +231,7 @@ export const RotatingSlogan = ({ effect = "words" }: { readonly effect?: Effect 
           ),
         )}
       </h1>
-      <NextButton onClick={advance} setPaused={setPaused} />
+      <NextButton onClick={advance} setHeld={setIsHeld} />
     </div>
   );
 };
