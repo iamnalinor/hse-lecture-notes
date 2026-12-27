@@ -1,9 +1,8 @@
-import { env } from "node:process";
-
 export const CONTEST_WORKER_URL =
   /(?:\/wsproxy\/worker\.ts|\/assets\/(?:bj\/)?worker-[^/]+\.js)(?:\?|$)/u;
 
 export type ContestWorkerOptions = {
+  readonly hasCompilers?: boolean;
   readonly hasVariant?: boolean;
   readonly hasResubmission?: boolean;
   readonly shouldHoldCatalog?: boolean;
@@ -14,6 +13,7 @@ export type ContestWorkerOptions = {
 
 /** Source of a transport worker that answers as eJudge with one contest and never uses the network. */
 export const contestWorker = ({
+  hasCompilers = false,
   hasVariant = false,
   hasResubmission = false,
   shouldHoldCatalog = false,
@@ -33,7 +33,7 @@ export const contestWorker = ({
     "contest-status-json": {
       contest: { id, name, is_started: true },
       problems: ${hasVariant} ? [problem] : [],
-      compilers: ${env["FRONTEND_UPDATE_FIXTURE"] === "1"} ? [{ id: 1, short_name: "gcc", long_name: "GNU C", src_sfx: ".c" }] : [],
+      compilers: ${hasCompilers} ? [{ id: 1, short_name: "gcc", long_name: "GNU C", src_sfx: ".c" }] : [],
     },
     ...(${hasVariant} && {
       "problem-status-json": { problem, problem_status: { is_viewable: true, is_submittable: true, ...(${hasResubmission} && { best_run: 1, best_score: 0 }) } },

@@ -18,7 +18,8 @@ export const useCopyFeedback = (text: string, resource: string) => {
     [text],
   );
 
-  const copyText = async (source?: HTMLElement | null): Promise<void> => {
+  /** `shownText` is what `source` displays when that differs from the clipboard text. */
+  const copyText = async (source?: HTMLElement | null, shownText = text): Promise<void> => {
     const current = ++attemptRef.current;
     globalThis.clearTimeout(timerRef.current);
     setState({ text, isCopied: false });
@@ -29,8 +30,7 @@ export const useCopyFeedback = (text: string, resource: string) => {
     }
     if (failure !== null) {
       alertCopyFailure(resource, failure);
-      // Code blocks show `\r\n` as `\n`.
-      if (source?.textContent === text.replaceAll("\r\n", "\n")) {
+      if (source?.textContent === shownText) {
         selectCopyText(source);
       }
       return;

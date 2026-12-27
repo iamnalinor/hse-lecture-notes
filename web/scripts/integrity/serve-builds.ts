@@ -9,7 +9,11 @@ if (first === undefined || first === "" || second === undefined || second === ""
   throw new Error("Usage: bun web/scripts/integrity/serve-builds.ts BUILD_A BUILD_B");
 }
 const state = { contestWorker: "", isRunnerAvailable: false, root: resolve(first) };
-function isFixtureCommand(pathname: string) {
+/** Runs a command of the two-build test. Returns null for any other request. */
+async function fixtureCommand(pathname: string, request: Request) {
+  if (request.method !== "POST") {
+    return null;
+  }
   switch (pathname) {
     case "/__fixture/reset": {
       state.root = resolve(first ?? "");
@@ -25,11 +29,15 @@ function isFixtureCommand(pathname: string) {
       state.isRunnerAvailable = true;
       break;
     }
+    case "/__fixture/contest-worker": {
+      state.contestWorker = await request.text();
+      break;
+    }
     default: {
-      return false;
+      return null;
     }
   }
-  return true;
+  return new Response(null, { status: 204 });
 }
 /** Responses the test controls. Requests of a page under the service worker bypass page.route. */
 function fixtureResponse(pathname: string) {
@@ -67,13 +75,11 @@ const server = Bun.serve({
   port: 4192,
   async fetch(request) {
     const { pathname } = new URL(request.url);
-    if (pathname === "/__fixture/contest-worker" && request.method === "POST") {
-      state.contestWorker = await request.text();
-      return new Response(null, { status: 204 });
-    }
-    return request.method === "POST" && isFixtureCommand(pathname)
-      ? new Response(null, { status: 204 })
-      : (fixtureResponse(pathname) ?? (await buildResponse(pathname)));
+    return (
+      (await fixtureCommand(pathname, request)) ??
+      fixtureResponse(pathname) ??
+      (await buildResponse(pathname))
+    );
   },
 });
 console.log(`Two-build browser fixture at ${server.url}`);

@@ -122,6 +122,7 @@ def test_browser_e2e_runs_every_project_in_shards():
         f"--project=${{{{ matrix.browser }}}} --shard=${{{{ matrix.shard }}}}/{len(matrix['shard'])}"
         in commands["e2e"]
     )
+    assert f"/{len(matrix['shard'])})" in jobs["e2e"]["name"]
     assert "--project=node" in commands["checks"]
 
 

@@ -3,6 +3,7 @@ import { env } from "node:process";
 
 import { mockChat } from "./support/chat.ts";
 import { observeClipboard, readClipboard } from "./support/clipboard.ts";
+import { CONTEST_WORKER_URL } from "./support/contest-worker.ts";
 import { mockSiteData } from "./support/site-data.ts";
 
 test.use({ serviceWorkers: "block" });
@@ -154,12 +155,10 @@ const mockRestore = async (
   );
   // Keep the real restore, provider, and transport on the page. The worker supplies test replies
   // in place of remote libcurl transfers and never opens a network connection.
-  await page.route(
-    /(?:\/wsproxy\/worker\.ts|\/assets\/(?:bj\/)?worker-[^/]+\.js)(?:\?|$)/u,
-    async (route) => {
-      await route.fulfill({
-        contentType: "application/javascript",
-        body: `
+  await page.route(CONTEST_WORKER_URL, async (route) => {
+    await route.fulfill({
+      contentType: "application/javascript",
+      body: `
         const failure = ${JSON.stringify(failure)};
         const privateData = ${JSON.stringify(privateData)};
         const workerReason = ${JSON.stringify(workerReason)};
@@ -254,9 +253,8 @@ const mockRestore = async (
           self.postMessage({ type: "response", id, status, url: url + "?SID=fixture-url-secret", headers, body });
         };
       `,
-      });
-    },
-  );
+    });
+  });
   await page.goto(new URL(path.replace(/^\//u, ""), site).href);
 };
 

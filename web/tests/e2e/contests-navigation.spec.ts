@@ -420,7 +420,7 @@ if (env["FRONTEND_UPDATE_FIXTURE"] === "1") {
       page,
     }) => {
       expect((await page.request.post("/__fixture/reset")).status()).toBe(204);
-      const contest = { hasVariant: true };
+      const contest = { hasCompilers: true, hasVariant: true };
       await mockContestHeader(page, contest);
       const stub = await page.request.post("/__fixture/contest-worker", {
         data: contestWorker(contest),

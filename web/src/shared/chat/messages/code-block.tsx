@@ -13,6 +13,8 @@ type Props = {
 export const ChatCodeBlock = ({ code, lang }: Props): JSX.Element => {
   const codeRef = useRef<HTMLElement>(null);
   const { copyText, isCopied } = useCopyFeedback(code, "Код");
+  // Firefox copies a selected `\r\n` as two line breaks.
+  const shownCode = code.replaceAll("\r\n", "\n");
 
   return (
     <div className="ai-code">
@@ -22,7 +24,7 @@ export const ChatCodeBlock = ({ code, lang }: Props): JSX.Element => {
           aria-label="Скопировать код"
           className={isCopied ? "ai-code-copy is-done" : "ai-code-copy"}
           onClick={() => {
-            void copyText(codeRef.current);
+            void copyText(codeRef.current, shownCode);
           }}
           type="button"
         >
@@ -32,8 +34,7 @@ export const ChatCodeBlock = ({ code, lang }: Props): JSX.Element => {
       </div>
       <pre>
         <code ref={codeRef}>
-          {/* Firefox copies a selected `\r\n` as two line breaks. */}
-          <ChatCodeHighlight code={code.replaceAll("\r\n", "\n")} codeRef={codeRef} lang={lang} />
+          <ChatCodeHighlight code={shownCode} codeRef={codeRef} lang={lang} />
         </code>
       </pre>
     </div>
