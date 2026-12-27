@@ -190,7 +190,7 @@ After Telegram login, the browser stores a signed site token. The Worker checks 
 
 Authenticated accounts without a row in `telegram_account_tiers` use `default` (low bucket only). Assigned `student` and `extended` accounts have separate high and low limits over a rolling 24-hour window: configured priority buckets are used first, then high and low. Unauthenticated visitors remain `guest`. Limits are read from the database policy, independently for each tier. Tier changes apply to existing sessions on their next request: the chat reads the tier when the question arrives, never from the allowance.
 
-Roster sync replaces only student assignments created by roster sync. It preserves manually assigned tiers, including `extended`. Use `set-tier` to change or remove a manual assignment. Telegram IDs and private policy values must never be committed.
+Roster sync replaces only student assignments created by roster sync. It preserves manually assigned tiers, including `extended`. Use `set-tier` to change or remove a manual assignment. The note `roster` marks the rows the sync owns, so `set-tier` refuses it. Telegram IDs and private policy values must never be committed.
 
 ## Checks
 

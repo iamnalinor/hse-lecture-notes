@@ -33,6 +33,21 @@ for (const bucket of ["high", "low"] as const) {
   }
 }
 
+/** The service cannot work with a zero here: no question fits, a sign-in expires at once, a run ends unstarted. */
+export const MINIMUMS: Readonly<Record<string, number>> = {
+  maxQuestionChars: 1,
+  maxBodyBytes: 1,
+  maxHistoryChars: 1,
+  maxResponseChars: 1,
+  // A fresh chat spends its first round setting the topic.
+  maxToolRounds: 2,
+  maxRunDurationMs: 1,
+  staleRunTimeoutMs: 1,
+  allowanceTtlMs: 1,
+  sessionTtlMs: 1,
+  threadsPageSize: 1,
+};
+
 type Validation = { path: string; isPatch: boolean };
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -131,6 +146,22 @@ export function withoutRetiredFields<T extends object>(policy: T): T {
   ) as T;
 }
 
+/** JSON merge patch (RFC 7396): null deletes a field, an object is merged, anything else replaces the value. */
+export function mergePatch(target: unknown, patch: unknown): unknown {
+  if (!isObject(patch)) {
+    return patch;
+  }
+  const merged = new Map(Object.entries(isObject(target) ? target : {}));
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === null) {
+      merged.delete(key);
+    } else {
+      merged.set(key, mergePatch(merged.get(key), value));
+    }
+  }
+  return Object.fromEntries(merged);
+}
+
 export function validatePolicyPatch(value: unknown): void {
   validateObject(value, defaults, { path: "policy", isPatch: true });
 }
@@ -150,9 +181,10 @@ function validateRoute(route: BucketModel): void {
 
 export function validatePolicy(value: ServicePolicy): void {
   validateObject(value, defaults, { path: "policy", isPatch: false });
-  // A fresh chat spends its first round setting the topic.
-  if (value.maxToolRounds < 2) {
-    throw new Error("policy.maxToolRounds must be at least 2");
+  for (const [name, minimum] of Object.entries(MINIMUMS)) {
+    if (Number(value[name as keyof ServicePolicy]) < minimum) {
+      throw new Error(`policy.${name} must be at least ${minimum}`);
+    }
   }
   if (value.staleRunTimeoutMs <= value.maxRunDurationMs) {
     throw new Error("staleRunTimeoutMs must leave time to finalize after maxRunDurationMs");

@@ -41,6 +41,8 @@ test("invalid IDs and tier names are rejected before executing SQL", () => {
     expect(() => assignmentSql(id, "student", 1)).toThrow();
   }
   expect(() => assignmentSql("42", "admin", 1)).toThrow();
+  // The next roster sync would delete such an assignment.
+  expect(() => assignmentSql("42", "student", 1, "roster")).toThrow("reserved");
   expect(() => parseTelegramIds("42,invalid")).toThrow();
   expect(parseTelegramIds("42, 43;42\n44")).toEqual([42, 43, 44]);
 });

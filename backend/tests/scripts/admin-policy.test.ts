@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 
 import defaults from "../../policy.json";
 import {
+  mergePatch,
+  MINIMUMS,
   validatePolicy,
   validatePolicyPatch,
   withoutRetiredFields,
@@ -33,6 +35,17 @@ test("policy accepts published routes and rejects invalid counters, ratios and r
       validatePolicy(policy);
     }).toThrow();
   }
+});
+
+test("a zero that would stop the service is refused, a zero that turns a limit off is not", () => {
+  for (const name of Object.keys(MINIMUMS)) {
+    expect(() => {
+      validatePolicy({ ...defaults, [name]: 0 });
+    }).toThrow(name);
+  }
+  expect(() => {
+    validatePolicy({ ...defaults, maxQuoteChars: 0, rateLimitPerMinute: 0 });
+  }).not.toThrow();
 });
 
 test("generation may run for 90 seconds with a separate finalization window", () => {
@@ -82,6 +95,15 @@ test("a stored policy with the retired message limit validates once the field is
   expect(() => {
     validatePolicy(withoutRetiredFields(stored));
   }).not.toThrow();
+});
+
+test("a policy patch merges objects, replaces lists and deletes with null", () => {
+  const stored = { a: 1, b: { c: 2, d: 3 }, list: [1, 2] };
+  expect(mergePatch(stored, { a: null, b: { c: 5, d: null }, e: { f: null }, list: [3] })).toEqual({
+    b: { c: 5 },
+    e: {},
+    list: [3],
+  });
 });
 
 test("the automatic search is switched by an optional boolean in the policy", () => {
