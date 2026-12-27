@@ -179,7 +179,7 @@ def code_blocks(path: Path) -> list[Block]:
             continue
         # Pandoc gives no positions: take the next fence of the language followed by the first line of the code.
         first = code.partition("\n")[0].strip()
-        while fences and not (fences[0][1] == name and lines[fences[0][0]].endswith(first)):
+        while fences and not (fences[0][1] == name and lines[fences[0][0]].rstrip().endswith(first)):
             fences.pop(0)
         if not fences:
             raise CheckError(f"{path}: cannot find the fence of a {LANGUAGES[name].title} block: {first}")

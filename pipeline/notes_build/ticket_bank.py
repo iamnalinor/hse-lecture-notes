@@ -30,8 +30,8 @@ ANSWER_KEYS = ("answer", "solution", "refs")
 SNIPPET_FIELDS = ("text", "answer", "solution")
 # A reference should fit on a question card, so a whole section is too broad.
 NOT_AN_ANSWER = {"section"}
-MARK_RE = re.compile(r"<!--BANK (\S+)-->")
 END_MARK = "<!--BANK-END-->"
+MARK_RE = re.compile(r"<!--BANK ([^\s<>]+)-->|" + END_MARK)
 SIMILAR_TICKETS_FACTOR = 3
 
 Bank = dict[str, Any]
@@ -424,16 +424,27 @@ def snippets_marked(bank: Bank) -> str:
 def split_rendered(page_html: str, bank: Bank) -> dict[str, str]:
     """Extract rendered snippets keyed by question ID and field using the bank markers, exactly those of the bank."""
     out: dict[str, str] = {}
-    for m in MARK_RE.finditer(page_html):
-        end = page_html.find(END_MARK, m.end())
-        if end < 0:
-            raise BankError(f"text {m.group(1)} did not close: stray ::: or an unclosed formula?")
-        out[m.group(1)] = page_html[m.end() : end].strip()
-    expected = [key for key, _ in _snippets(bank)]
-    found = MARK_RE.findall(page_html)
-    if sorted(found) != sorted(expected) or page_html.count(END_MARK) != len(expected):
-        differ = sorted(set(found) ^ set(expected)) or sorted(key for key in found if found.count(key) > 1)
-        raise BankError(f"rendered texts do not match the bank: {', '.join(differ) or 'extra end marks'}")
+    remaining = {key for key, _ in _snippets(bank)}
+    opened = None
+    for marker in MARK_RE.finditer(page_html):
+        key = marker.group(1)
+        if key is not None:
+            if opened is not None or key not in remaining:
+                raise BankError(f"unexpected bank marker: {key}")
+            opened = marker
+            remaining.remove(key)
+        elif opened is None:
+            raise BankError(f"extra end mark; missing texts: {', '.join(sorted(remaining))}")
+        else:
+            text = page_html[opened.end() : marker.start()].strip()
+            if not text:
+                raise BankError(f"empty rendered text: {opened.group(1)}")
+            out[opened.group(1)] = text
+            opened = None
+    if opened is not None:
+        raise BankError(f"text {opened.group(1)} did not close: stray ::: or an unclosed formula?")
+    if remaining:
+        raise BankError(f"missing bank texts: {', '.join(sorted(remaining))}")
     return out
 
 

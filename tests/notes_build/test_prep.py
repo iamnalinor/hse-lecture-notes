@@ -7,6 +7,8 @@ import pytest
 from notes_build import prep_event
 from notes_build.common import PREP_IDS
 from notes_build.site_data import prep_entries
+from notes_lint import prep
+from notes_lint.common import Report
 from search_index.site import prep_search_entry
 from tests.support import HAS_TEX, HAS_TIKZ, ROOT, build, lint, make_colloq
 
@@ -293,6 +295,7 @@ def test_archived_page_keeps_its_old_scheme(demo: Path):
     assert "archived must be a boolean" in lint(demo).stdout
 
 
+@pytest.mark.skipif(not HAS_TIKZ, reason="needs xelatex and dvisvgm for figures in the full catalog")
 def test_colloq_builds(demo: Path):
     make_colloq(demo)
     res = lint(demo)
@@ -395,6 +398,7 @@ def test_quiz_number_required_for_quiz_only(demo: Path):
     assert res.returncode != 0 and "quiz_number" in res.stdout
 
 
+@pytest.mark.skipif(not HAS_TIKZ, reason="needs xelatex and dvisvgm for figures in the full catalog")
 def test_quiz_builds(demo: Path):
     make_quiz(demo)
     res = lint(demo)
@@ -466,6 +470,7 @@ def test_prep_ids_match_site():
     assert tuple(re.findall(r'"([^"]+)"', m.group(1))) == PREP_IDS
 
 
+@pytest.mark.skipif(not HAS_TIKZ, reason="needs xelatex and dvisvgm for figures in the full catalog")
 def test_exam_without_pdf_next_to_an_archived_test(demo: Path):
     pud = demo / "pud" / "algebra.yaml"
     idz = "- { name: ИДЗ, weight: 0.4, when: { deadline: 2026-12-25 } }"
@@ -492,3 +497,16 @@ def test_exam_without_pdf_next_to_an_archived_test(demo: Path):
     preps = json.loads((site / "courses.json").read_text(encoding="utf-8"))["preps"]["algebra"]
     flags = {prep["id"]: (prep.get("archived"), prep.get("pdf")) for prep in preps}
     assert flags == {"kr1": (True, None), "exam1": (None, False)}
+
+
+@pytest.mark.parametrize("day", ["31 февраля 2027", "31 февраля", "31.02.2027", "29 февраля"])
+def test_impossible_day_inside_a_syllabus_window(day: str):
+    report = Report()
+    prep._check_days_in_text(
+        report,
+        "kr",
+        {"date": "2027-02-27", "active_until": "2027-03-02"},
+        [{"t": "Para", "c": [{"t": "Str", "c": f"Контрольная {day}"}]}],
+    )
+    assert report.errors
+    assert prep._is_within("02-29", "2027-03-01", "2029-01-01")

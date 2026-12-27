@@ -1,4 +1,5 @@
 import http.server
+import io
 import json
 import os
 import re
@@ -9,6 +10,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
 from notes_build import photos, pud, pud_text
 from notes_build.common import CONTENT, ROOT, BuildPaths
@@ -357,6 +359,12 @@ def test_lecturers_come_first():
     assert names == ["Дашков", "Михайлец"]
 
 
+def _photo(fmt: str, color: str = "white") -> bytes:
+    data = io.BytesIO()
+    Image.new("RGB", (4, 4), color).save(data, format=fmt)
+    return data.getvalue()
+
+
 def test_photos_are_served_with_the_site(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     url = "https://www.hse.ru/org/persons/cimage"
     fetched = []
@@ -365,7 +373,7 @@ def test_photos_are_served_with_the_site(tmp_path: Path, monkeypatch: pytest.Mon
         fetched.append(address)
         if address.endswith("/3"):
             raise TimeoutError("hse.ru is down")
-        return b"\xff\xd8\xff photo" if address.endswith("/1") else b"<html>"
+        return _photo("JPEG") if address.endswith("/1") else b"<html>"
 
     monkeypatch.setattr(photos, "DIR", tmp_path / "cache")
     monkeypatch.setattr(photos, "fetch", fetch)
@@ -380,7 +388,7 @@ def test_photos_are_served_with_the_site(tmp_path: Path, monkeypatch: pytest.Mon
     out = paths.site / "pud"
     page = json.loads((out / "algebra.json").read_text(encoding="utf-8"))
     assert [t.get("photo") for t in page["teachers"]] == ["pud/photos/1.jpg", None, None]
-    assert (out / "photos" / "1.jpg").read_bytes() == b"\xff\xd8\xff photo"
+    assert (out / "photos" / "1.jpg").read_bytes() == _photo("JPEG")
 
     fetched.clear()
     export_pud(paths, pud.load_all(src))
@@ -391,7 +399,7 @@ def test_an_old_photo_is_fetched_again_and_kept_when_that_fails(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     url = "https://www.hse.ru/org/persons/cimage/1"
-    answers = [b"\xff\xd8\xff old", TimeoutError("hse.ru is down"), b"\x89PNG new"]
+    answers = [_photo("JPEG"), TimeoutError("hse.ru is down"), _photo("PNG")]
 
     def fetch(address: str) -> bytes:
         answer = answers.pop(0)
@@ -411,15 +419,16 @@ def test_an_old_photo_is_fetched_again_and_kept_when_that_fails(
 
 
 @pytest.fixture
-def photo_server() -> Iterator[tuple[str, dict[str, tuple[bytes, int]]]]:
+def photo_server() -> Iterator[tuple[str, dict[str, tuple[bytes, int | None]]]]:
     """An address and what it answers with: the body by path and the length it announces."""
-    answers: dict[str, tuple[bytes, int]] = {}
+    answers: dict[str, tuple[bytes, int | None]] = {}
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_GET(self) -> None:
             body, length = answers[self.path]
             self.send_response(200)
-            self.send_header("Content-Length", str(length))
+            if length is not None:
+                self.send_header("Content-Length", str(length))
             self.end_headers()
             self.wfile.write(body)
 
@@ -435,17 +444,22 @@ def photo_server() -> Iterator[tuple[str, dict[str, tuple[bytes, int]]]]:
 
 
 def test_a_broken_photo_does_not_replace_the_cached_one(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, photo_server: tuple[str, dict[str, tuple[bytes, int]]]
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    photo_server: tuple[str, dict[str, tuple[bytes, int | None]]],
 ):
     host, answers = photo_server
     monkeypatch.setattr(photos, "DIR", tmp_path / "cache")
-    monkeypatch.setattr(photos, "MAX_BYTES", 100)
+    old, new = _photo("JPEG"), _photo("JPEG", "black")
+    monkeypatch.setattr(photos, "MAX_BYTES", max(len(old), len(new)))
     cached = tmp_path / "cache" / "1.jpg"
     for body, length, kept in [
-        (b"\xff\xd8\xff old", 7, b"\xff\xd8\xff old"),
-        (b"\xff\xd8\xff cut", 50, b"\xff\xd8\xff old"),
-        (b"\xff\xd8\xff" + b"x" * 200, 203, b"\xff\xd8\xff old"),
-        (b"\xff\xd8\xff new", 7, b"\xff\xd8\xff new"),
+        (old, len(old), old),
+        (new[:12], len(new), old),
+        (new + b"x" * 200, len(new) + 200, old),
+        (b"\xff\xd8\xff", None, old),
+        (b"\x89PNG", None, old),
+        (new, None, new),
     ]:
         answers["/1"] = (body, length)
         photos.export([f"{host}/1"], tmp_path / "out")
@@ -455,8 +469,8 @@ def test_a_broken_photo_does_not_replace_the_cached_one(
 
 def test_an_interrupted_write_keeps_the_cached_photo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(photos, "DIR", tmp_path)
-    monkeypatch.setattr(photos, "fetch", lambda _url: b"\x89PNG new")
-    (tmp_path / "1.jpg").write_bytes(b"\xff\xd8\xff old")
+    monkeypatch.setattr(photos, "fetch", lambda _url: _photo("PNG"))
+    (tmp_path / "1.jpg").write_bytes(_photo("JPEG"))
     os.utime(tmp_path / "1.jpg", (0, 0))
 
     def fail(path: Path, data: bytes) -> int:
@@ -467,7 +481,7 @@ def test_an_interrupted_write_keeps_the_cached_photo(tmp_path: Path, monkeypatch
     monkeypatch.setattr(Path, "write_bytes", fail)
     with pytest.raises(OSError, match="no space left"):
         photos.export(["https://www.hse.ru/org/persons/cimage/1"], tmp_path / "out")
-    assert [(p.name, p.read_bytes()) for p in tmp_path.glob("*.*")] == [("1.jpg", b"\xff\xd8\xff old")]
+    assert [(p.name, p.read_bytes()) for p in tmp_path.glob("*.*")] == [("1.jpg", _photo("JPEG"))]
 
 
 def test_a_full_build_drops_removed_pages(demo: Path):

@@ -34,7 +34,7 @@ def _check_discipline(d: dict, categories: set[str]) -> list[str]:
     errors = []
     if d["category"] not in categories:
         errors.append(f"{where}: unknown category {d['category']!r}")
-    if any(d["hours"][a - 1] == 0 for a in d["attestations"]):
+    if any(d["hours"][int(a) - 1] == 0 for a in d["attestations"]):
         errors.append(f"{where}: attestation in a module with no hours")
     return errors
 

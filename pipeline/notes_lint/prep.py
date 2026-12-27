@@ -1,3 +1,4 @@
+import datetime as dt
 import re
 from collections.abc import Iterator
 from pathlib import Path
@@ -135,9 +136,23 @@ def _is_within(day: str, first: object, last: object) -> bool:
     """`day` is YYYY-MM-DD, or MM-DD of any year: an event may run over the New Year."""
     if not isinstance(first, str) or not isinstance(last, str):
         return False
-    if ISO_DATE_RE.fullmatch(day):
-        return first <= day <= last
-    return any(first <= f"{year}-{day}" <= last for year in (first[:4], last[:4]))
+    try:
+        start, end = dt.date.fromisoformat(first), dt.date.fromisoformat(last)
+    except ValueError:
+        return False
+    candidates = (
+        [day]
+        if ISO_DATE_RE.fullmatch(day)
+        else (f"{year:04}-{day}" for year in range(start.year, end.year + 1))
+    )
+    for candidate in candidates:
+        try:
+            date = dt.date.fromisoformat(candidate)
+        except ValueError:
+            continue
+        if start <= date <= end:
+            return True
+    return False
 
 
 def _days(first: object, last: object) -> str:

@@ -6,7 +6,7 @@ import pymupdf
 import pytest
 
 from notes_build import ticket_bank
-from tests.support import BANK, HAS_TEX, build, lint, make_colloq
+from tests.support import BANK, HAS_TEX, HAS_TIKZ, build, lint, make_colloq
 
 CITE = "Смотри [см. -@thm:lec01:assoc, п. 2] и @rem:colloq1:order --- это важно."
 
@@ -19,6 +19,7 @@ def make_bank(demo: Path, text: str = BANK) -> Path:
     return dst
 
 
+@pytest.mark.skipif(not HAS_TIKZ, reason="needs xelatex and dvisvgm for figures in the full catalog")
 def test_bank_builds(demo: Path):
     make_bank(demo)
     res = lint(demo)
@@ -448,3 +449,12 @@ def test_lint_bank_with_own_topics_catches(demo: Path, old: str, new: str, expec
     res = lint(demo)
     assert res.returncode != 0
     assert expected in res.stdout, res.stdout
+
+
+@pytest.mark.parametrize(
+    "body", ["x\n<!--BANK a:answer-->\ny\n<!--BANK-END-->", "  \n<!--BANK-END-->\n<!--BANK a:answer-->\ny"]
+)
+def test_nested_or_empty_rendered_text_is_rejected(body: str):
+    bank = {"questions": [{"id": "a", "text": "x", "answer": "y"}]}
+    with pytest.raises(ticket_bank.BankError):
+        ticket_bank.split_rendered(f"<!--BANK a:text-->\n{body}\n<!--BANK-END-->", bank)

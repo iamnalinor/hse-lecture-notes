@@ -180,9 +180,12 @@ def test_compiler_of_an_absent_language_is_not_needed(tmp_path: Path, block: tup
     assert check_c_cpp.main([str(note(tmp_path, block)), option, "no-such-binary"]) == 0
 
 
-def test_quoted_and_nested_code(tmp_path):
+@pytest.mark.parametrize("trailing", ["", "  ", "\t"])
+def test_quoted_and_nested_code(tmp_path, trailing):
     path = tmp_path / "note.md"
-    path.write_text("> ```c\n> int x;\n> ```\n\n- list\n\n    ```cpp\n    int y;\n    ```\n")
+    path.write_text(
+        f"> ```c\n> int x;{trailing}\n> ```\n\n- list\n\n    ```cpp\n    int y;{trailing}\n    ```\n"
+    )
     assert [b.line for b in check_c_cpp.code_blocks(path)] == [1, 7]
 
 

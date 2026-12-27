@@ -6,6 +6,7 @@ only reported: hse.ru being down must not stop a deploy.
 """
 
 import http.client
+import io
 import shutil
 import sys
 import time
@@ -14,13 +15,14 @@ from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from PIL import Image
+
 from .common import CACHE, write_atomic
 
 DIR = CACHE / "pud-photos"
 TIMEOUT_SEC = 10
 MAX_AGE_SEC = 30 * 24 * 3600
 MAX_BYTES = 10 * 1024 * 1024
-FORMATS = {b"\xff\xd8\xff": "jpg", b"\x89PNG": "png"}
 
 
 def fetch(url: str) -> bytes:
@@ -42,12 +44,11 @@ def _cached(url: str) -> Path | None:
         return known
     try:
         data = fetch(url)
-    except (OSError, http.client.HTTPException) as e:
+        with Image.open(io.BytesIO(data), formats=("JPEG", "PNG")) as image:
+            image.load()
+            suffix = "jpg" if image.format == "JPEG" else "png"
+    except (OSError, http.client.HTTPException, Image.DecompressionBombError, ValueError, SyntaxError) as e:
         print(f"photo not fetched: {url}: {e}", file=sys.stderr)
-        return known
-    suffix = next((ext for magic, ext in FORMATS.items() if data.startswith(magic)), None)
-    if suffix is None:
-        print(f"photo not fetched: {url}: not a JPEG or PNG image", file=sys.stderr)
         return known
     path = DIR / f"{photo_id}.{suffix}"
     write_atomic(path, data)

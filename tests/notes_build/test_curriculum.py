@@ -237,3 +237,9 @@ def test_yaml_is_plain_data():
     assert all(
         isinstance(s["from"], str) for s in yaml.safe_load(PLAN.read_text(encoding="utf-8"))["module_spans"]
     )
+
+
+def test_integral_float_attestation_is_a_module_number():
+    data = curriculum.load(PLAN)
+    data["disciplines"][0]["attestations"] = [2.0, 4]
+    assert curriculum.validate(data) == []
