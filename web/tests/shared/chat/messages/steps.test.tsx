@@ -30,29 +30,30 @@ it("keeps collapsed results out of the tab order and restores focus on collapse"
   expect(link.closest("[inert]")).not.toBeNull();
 });
 
+const RunningSteps = () => {
+  const [running, setRunning] = useState(true);
+  return (
+    <>
+      <button
+        onClick={() => {
+          setRunning(false);
+        }}
+        type="button"
+      >
+        Finish
+      </button>
+      <ChatStepsBlock
+        isBackgroundResponse={false}
+        isCheckingBrowser={false}
+        isRunningSteps={running}
+        onJumpToBlock={vi.fn()}
+        steps={[{ kind: "search", state: "done", res: ["Матрицы"], links: ["/algebra/01/"] }]}
+      />
+    </>
+  );
+};
+
 it("returns focus from a result when the response ends automatically", () => {
-  const RunningSteps = () => {
-    const [running, setRunning] = useState(true);
-    return (
-      <>
-        <button
-          type="button"
-          onClick={() => {
-            setRunning(false);
-          }}
-        >
-          Finish
-        </button>
-        <ChatStepsBlock
-          isBackgroundResponse={false}
-          isCheckingBrowser={false}
-          isRunningSteps={running}
-          onJumpToBlock={vi.fn()}
-          steps={[{ kind: "search", state: "done", res: ["Матрицы"], links: ["/algebra/01/"] }]}
-        />
-      </>
-    );
-  };
   renderWithApp(<RunningSteps />);
   screen.getByRole("link").focus();
   fireEvent.click(screen.getByText("Finish"));

@@ -43,7 +43,7 @@ const connectStream = (
   try {
     // Capture the session actually sent, since a newer one may be active when the reply arrives.
     const { sessionToken } = readStoredAuth();
-    let admitted = false;
+    let isAdmitted = false;
     return openChatMessageStream(
       getChatEnvConfig().apiUrl,
       {
@@ -64,14 +64,14 @@ const connectStream = (
       {
         ...callbacks,
         onMeta: (meta) => {
-          admitted = true;
+          isAdmitted = true;
           callbacks.onMeta(meta);
         },
         onError: (error) => {
           if (error.code === "allowance_expired") {
             void invalidateAllowance(allowance.allowanceToken);
           } else if (sessionToken !== null && error.code === "session_expired") {
-            void expireSession(sessionToken, admitted ? undefined : rememberInterrupted);
+            void expireSession(sessionToken, isAdmitted ? undefined : rememberInterrupted);
           }
           callbacks.onError(error);
         },

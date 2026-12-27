@@ -110,29 +110,29 @@ export const stopStarted = (
     readonly warn: (message: string) => void;
   },
 ): (number | Started)[] => {
-  const remaining: (number | Started)[] = [];
-  for (const entry of entries) {
+  /** Whether the entry must stay for another attempt. */
+  const isLeft = (entry: number | Started): boolean => {
     // kill(-1) addresses every process the caller can signal.
     const processInfo = typeof entry === "number" ? { pid: entry } : entry;
     const { pid } = processInfo;
     if (!isIdentified(processInfo)) {
-      remaining.push(entry);
       warn(`Left PID ${String(pid)} alone: process identity could not be verified`);
-      continue;
+      return true;
     }
     if (current(pid) !== processInfo.startTicks) {
       // After a reboot or a crash no process of ours is left, so nothing must block the next start.
       warn(`PID ${String(pid)} of the stand has already ended`);
-      continue;
+      return false;
     }
     try {
       kill(-pid, "SIGTERM");
+      return false;
     } catch {
-      remaining.push(entry);
       warn(`Could not stop PID ${String(pid)}`);
+      return true;
     }
-  }
-  return remaining;
+  };
+  return entries.filter((entry) => isLeft(entry));
 };
 
 const stopProcesses = (): void => {

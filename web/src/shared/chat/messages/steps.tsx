@@ -149,20 +149,21 @@ const StepsSummary = ({
 };
 
 const useStepsFocus = (isOpen: boolean, hasSteps: boolean) => {
-  const toggle = useRef<HTMLButtonElement>(null);
-  const body = useRef<HTMLDivElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const results = body.current;
-    if (results !== null) {
-      // Move focus before inert can blur the active link, including on automatic collapse.
-      if (!isOpen && results.contains(document.activeElement)) {
-        toggle.current?.focus();
-      }
-      results.toggleAttribute("inert", !isOpen);
+    const results = bodyRef.current;
+    if (results === null) {
+      return;
     }
+    // Move focus before inert can blur the active link, including on automatic collapse.
+    if (!isOpen && results.contains(document.activeElement)) {
+      toggleRef.current?.focus();
+    }
+    results.toggleAttribute("inert", !isOpen);
   }, [isOpen, hasSteps]);
 
-  return { toggle, body };
+  return { toggleRef, bodyRef };
 };
 
 /** Exact `.ai-steps` collapsible search/read timeline from prototype.html. */
@@ -182,7 +183,7 @@ export const ChatStepsBlock = ({
     );
 
   const isOpen = isRunningSteps || (stepsOpen ?? isStopped);
-  const { toggle, body } = useStepsFocus(isOpen, steps.length > 0);
+  const { toggleRef, bodyRef } = useStepsFocus(isOpen, steps.length > 0);
   if (!isRunningSteps && steps.length === 0) {
     return null;
   }
@@ -198,7 +199,7 @@ export const ChatStepsBlock = ({
         onClick={() => {
           setStepsOpen(!isOpen);
         }}
-        ref={toggle}
+        ref={toggleRef}
         type="button"
       >
         {isRunningSteps && <span aria-hidden="true" className="ai-status-icon" />}
@@ -214,7 +215,7 @@ export const ChatStepsBlock = ({
         <ChevronIcon />
       </button>
       {steps.length > 0 && (
-        <div className="ai-steps-body" ref={body}>
+        <div className="ai-steps-body" ref={bodyRef}>
           <div className="ai-steps-inner">
             <ol className="ai-steplist">
               {steps.map((step, idx) => (

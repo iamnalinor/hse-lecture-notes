@@ -63,18 +63,18 @@ type HistoryList = {
 const refreshedList = (
   previous: HistoryList,
   page: ThreadResponse,
-  listOnly: boolean,
+  isListOnly: boolean,
 ): HistoryList => {
   // Only a stable server position connects the new first page to the older pages.
   // Local updates and a separately selected thread can appear on either side of a gap.
   const positions = new Map(previous.firstPage.map(({ id, updatedAt }) => [id, updatedAt]));
-  const overlaps = page.threads.some(({ id, updatedAt }) => positions.get(id) === updatedAt);
+  const hasOverlap = page.threads.some(({ id, updatedAt }) => positions.get(id) === updatedAt);
   return {
-    threads: listOnly
+    threads: isListOnly
       ? mergeThreads(previous.threads, page.threads)
       : appendThreads(listOf(page), previous.threads).toSorted(byRecency),
     firstPage: page.threads,
-    before: overlaps ? previous.before : pageCursor(page),
+    before: hasOverlap ? previous.before : pageCursor(page),
   };
 };
 
