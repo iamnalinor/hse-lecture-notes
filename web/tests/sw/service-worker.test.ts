@@ -47,8 +47,6 @@ class FakeCacheStorage {
   }
 }
 
-type FetchHandler = (event: unknown) => void;
-
 /** What the worker needs from its global scope, with one saved manifest and a counted network. */
 const startWorker = async (served: (path: string) => string = bodyOf) => {
   const hashes = await Promise.all(
@@ -65,6 +63,7 @@ const startWorker = async (served: (path: string) => string = bodyOf) => {
   await cache.put(urlOf(MANIFEST_PATH), Response.json(manifest));
 
   const network = { active: 0, peak: 0, requests: [] as string[] };
+  type FetchHandler = (event: unknown) => void;
   const listeners = new Map<string, FetchHandler>();
   vi.stubGlobal("VERSION", VERSION);
   vi.stubGlobal("caches", storage);
@@ -91,8 +90,12 @@ const startWorker = async (served: (path: string) => string = bodyOf) => {
     listeners.get("fetch")?.({
       clientId: "tab",
       request: new Request(urlOf(path)),
-      respondWith: (response: Promise<Response>) => answers.push(response),
-      waitUntil: (work: Promise<unknown>) => background.push(work),
+      respondWith: (response: Promise<Response>) => {
+        answers.push(response);
+      },
+      waitUntil: (work: Promise<unknown>) => {
+        background.push(work);
+      },
     });
     const [response] = await Promise.all(answers);
     const text = (await response?.text()) ?? "";
@@ -109,11 +112,14 @@ beforeEach(() => {
 describe("opening a document", () => {
   it("downloads each of its files once although the page asks for two of them in parallel", async () => {
     const { cache, network, request } = await startWorker();
-    const [meta, fragment] = await Promise.all(FILES.slice(0, 2).map(request));
+    const [meta, fragment] = await Promise.all(
+      FILES.slice(0, 2).map(async (file) => await request(file)),
+    );
 
     expect(meta).toBe(bodyOf(`${DOC}/meta.json`));
     expect(fragment).toBe(bodyOf(`${DOC}/fragment.html`));
-    expect(network.requests.toSorted()).toStrictEqual(FILES.map(urlOf).toSorted());
+    expect(network.requests).toHaveLength(FILES.length);
+    expect(new Set(network.requests)).toStrictEqual(new Set(FILES.map((file) => urlOf(file))));
     expect(FILES.every((file) => cache.entries.has(urlOf(file)))).toBe(true);
   });
 

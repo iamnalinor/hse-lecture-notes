@@ -13,6 +13,7 @@ import {
   pageOf,
   stalePaths,
 } from "../src/domain/offline.ts";
+import { downloadOnce, type DownloadOptions } from "./downloads.ts";
 import { cachedHashes, fetchLabelled, fetchNavigation, labelOf } from "./labelled-response.ts";
 import { importLegacyRoot } from "./legacy-cache.ts";
 import { checkForUpdate, hasNewerDeploy } from "./update-check.ts";
@@ -133,50 +134,6 @@ const announce = async (): Promise<void> => {
   }
 };
 
-const wasResponseSaved = async (
-  cache: Cache,
-  key: string,
-  response: Response,
-): Promise<boolean> => {
-  try {
-    await cache.put(key, response.clone());
-    return true;
-  } catch {
-    // A full cache must not prevent reading a successful response.
-    return false;
-  }
-};
-
-type DownloadOptions = { priority?: RequestPriority; navigation?: boolean };
-type Download = { readonly isSaved: boolean; readonly response: Response };
-
-/** Downloads in progress by cache key: a page and `completeDoc` ask for the same file at once. */
-const downloads = new Map<string, Promise<Download>>();
-
-const download = async (cacheKey: string, expected: string | undefined, options: DownloadOptions) => {
-  const cache = await caches.open(CACHE_NAME);
-  const response = await fetchLabelled(cacheKey.split("?content=", 1)[0] ?? cacheKey, options);
-  // The CDN can already serve another deploy: its content must not land under this manifest's hash.
-  const isSaved =
-    labelOf(response) === expected && (await wasResponseSaved(cache, cacheKey, response));
-  return { isSaved, response };
-};
-
-const downloadOnce = async (
-  cacheKey: string,
-  expected: string | undefined,
-  options: DownloadOptions,
-): Promise<Download> => {
-  const running = downloads.get(cacheKey) ?? download(cacheKey, expected, options);
-  downloads.set(cacheKey, running);
-  try {
-    const { isSaved, response } = await running;
-    return { isSaved, response: response.clone() };
-  } finally {
-    downloads.delete(cacheKey);
-  }
-};
-
 /** Cache first; a miss is fetched and kept if it is the content the manifest expects. */
 const serveKnown = async (
   state: Known,
@@ -193,7 +150,7 @@ const serveKnown = async (
     return cached;
   }
   try {
-    const { isSaved, response } = await downloadOnce(cacheKey, expected, options);
+    const { isSaved, response } = await downloadOnce({ cache, expected, key: cacheKey }, options);
     if (isSaved && state.docOf.has(path)) {
       await announce();
     }
@@ -222,8 +179,8 @@ const PARALLEL_DOWNLOADS = 4;
 const saveMissingFiles = async (state: Known, files: readonly string[]): Promise<void> => {
   const cache = await caches.open(CACHE_NAME);
   const queue = [...files];
-  let hasSaved = false;
-  const worker = async (): Promise<void> => {
+  const worker = async (): Promise<number> => {
+    let saved = 0;
     for (let file = queue.shift(); file !== undefined; file = queue.shift()) {
       const url = urlOf(file);
       const expected = state.manifest.files[file];
@@ -231,15 +188,16 @@ const saveMissingFiles = async (state: Known, files: readonly string[]): Promise
         continue;
       }
       try {
-        const { isSaved } = await downloadOnce(url, expected, {});
-        hasSaved ||= isSaved;
+        const { isSaved } = await downloadOnce({ cache, expected, key: url }, {});
+        saved += Number(isSaved);
       } catch {
         // Offline or a failed fetch: the document stays partly saved and does not count.
       }
     }
+    return saved;
   };
-  await Promise.all(Array.from({ length: PARALLEL_DOWNLOADS }, worker));
-  if (hasSaved) {
+  const saved = await Promise.all(Array.from({ length: PARALLEL_DOWNLOADS }, worker));
+  if (saved.some((count) => count > 0)) {
     await announce();
   }
 };
