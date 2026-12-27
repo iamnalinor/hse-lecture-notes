@@ -7,6 +7,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   Reflect.deleteProperty(document, "startViewTransition");
+  // jsdom has no `animate`: a stub must not reach the next test.
+  Reflect.deleteProperty(document.documentElement, "animate");
   localStorage.clear();
   delete document.documentElement.dataset["theme"];
 });

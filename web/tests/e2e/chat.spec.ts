@@ -967,7 +967,8 @@ for (const width of [320, 390]) {
     await expect(page.getByRole("button", { name: "К чату" })).toHaveCount(0);
     const header = page.locator("[data-site-header]");
     await page.mouse.wheel(0, 600);
-    await expect.poll(async () => (await boxOf(header)).y).toBe(0);
+    // The header may be between two pages: no box yet is a reason to ask again, not to fail.
+    await expect.poll(async () => (await header.boundingBox())?.y).toBe(0);
     const back = page.getByRole("button", { name: /^Назад:/u });
     await expect(back).toBeVisible();
     await expect(back).toContainText("лекция 1");
