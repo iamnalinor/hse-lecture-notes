@@ -29,7 +29,7 @@ export function withCorsHeaders(headers: Headers, origin: null | string): Header
   headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   headers.set(
     "Access-Control-Allow-Headers",
-    "Content-Type, Authorization, X-Browser-Token, X-Session-Token",
+    "Content-Type, Authorization, X-Browser-Token, X-Session-Token, X-Allowance-Token",
   );
   headers.set("Access-Control-Max-Age", "86400");
   // A route may name response headers of its own: they stay, and the wait is named exactly once,

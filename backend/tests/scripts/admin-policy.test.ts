@@ -156,7 +156,7 @@ test("init-db refuses invalid defaults before invoking Wrangler", () => {
 });
 
 test("accepts an old policy export and drops its retired allowance lifetime", () => {
-  const exported = { ...defaults, allowanceTtlMs: 120000 };
+  const exported = { ...defaults, allowanceTtlMs: 120_000 };
   validatePolicyPatch(exported);
   expect(withoutRetiredFields(exported)).not.toHaveProperty("allowanceTtlMs");
   expect(() => {

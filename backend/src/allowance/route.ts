@@ -1,20 +1,18 @@
 import type { TrackedD1 } from "../db";
-import type { CaptchaAllowanceJwtPayload, Env, Tier } from "../types";
+import type { CaptchaAllowanceJwtPayload, Env } from "../types";
 
 import {
-  policyQuestionLimit,
   resolveBrowserToken,
   type TurnstileVerifyResult,
   verifyActiveSession,
   verifyTurnstileToken,
 } from "../auth/session";
-import { loadAccountTier } from "../auth/tiers";
 import { mintBrowserToken, signHs256Jwt } from "../crypto";
 import { clientIp } from "../http/ip-address";
 import { RATE_LIMITED_MESSAGE } from "../http/public-error";
-import { loadPolicy } from "../quotas/policy";
 import { consumeRateLimit, rateLimitHeaders } from "../rate-limit/limiter";
 import { networkKey } from "../rate-limit/network-key";
+import { accountHints } from "./account";
 import { allowanceCookie } from "./cookie";
 
 const ALLOWANCE_TTL_MS = 30 * 60_000;
@@ -32,10 +30,17 @@ export type AllowanceOptions = {
 };
 
 /** One call of the route: what the request carried, and what the handler needs to answer it. */
-export type AllowanceCall = {
+type BrowserEnv = Pick<
+  Env,
+  | "ALLOWANCE_JWT_SECRET"
+  | "ALLOWANCE_RATE_LIMIT_PER_NETWORK"
+  | "BROWSER_TOKEN_SECRET"
+  | "TURNSTILE_EXPECTED_HOSTNAMES"
+  | "TURNSTILE_SECRET_KEY"
+>;
+type BrowserCall = {
   readonly body: AllowanceRequestBody;
-  readonly db: TrackedD1;
-  readonly env: Env;
+  readonly env: BrowserEnv;
   readonly request: Request;
 };
 
@@ -46,7 +51,8 @@ export type AllowanceResult = {
   readonly headers?: Headers;
 };
 
-function rateLimited(retryAfterSec: number): AllowanceResult {
+type Refusal = AllowanceResult & { status: 403 | 429 };
+function rateLimited(retryAfterSec: number): Refusal {
   return {
     status: 429,
     body: { code: "rate_limited", message: RATE_LIMITED_MESSAGE, retryAfterSec },
@@ -66,11 +72,11 @@ sent to Cloudflare is the edge's own; nothing the client claims about it is used
 */
 async function verifyHumanBrowser(context: {
   readonly body: AllowanceRequestBody;
-  readonly env: Env;
+  readonly env: BrowserEnv;
   readonly options: AllowanceOptions;
   readonly request: Request;
   readonly visitorIp: null | string;
-}): Promise<AllowanceResult | HumanBrowser> {
+}): Promise<HumanBrowser | Refusal> {
   const { body, env, options, request, visitorIp } = context;
   const storageToken = body.browserToken ?? request.headers.get("X-Browser-Token");
   const browser = await resolveBrowserToken(env.BROWSER_TOKEN_SECRET, storageToken);
@@ -94,33 +100,6 @@ async function verifyHumanBrowser(context: {
   return await mintBrowserToken(env.BROWSER_TOKEN_SECRET);
 }
 
-type Account = {
-  readonly tier: Tier;
-  readonly user: null | { readonly id: number; readonly name: string };
-};
-
-/**
-The account of this response, read from the session now. The allowance itself names no account,
-so one token serves a guest and a signed-in browser of the same site.
-*/
-async function sessionAccount(request: {
-  readonly body: AllowanceRequestBody;
-  readonly browserId: string;
-  readonly db: TrackedD1;
-  readonly env: Env;
-  readonly nowMs: number;
-}): Promise<Account> {
-  const { body, browserId, db, env, nowMs } = request;
-  const session = await verifyActiveSession(env, body.sessionToken, browserId, nowMs);
-  if (session === null) {
-    return { tier: "guest", user: null };
-  }
-  return {
-    tier: await loadAccountTier(db, session.telegramId),
-    user: { id: session.telegramId, name: session.telegramName },
-  };
-}
-
 /** Signs the allowance and reports when it expires, which is also when the cookie expires. */
 async function signCaptchaAllowance(
   env: Pick<Env, "ALLOWANCE_JWT_SECRET">,
@@ -128,10 +107,9 @@ async function signCaptchaAllowance(
     readonly browserId: string;
     readonly fingerprint: string;
     readonly nowMs: number;
-    readonly ttlMs: number;
   },
 ): Promise<{ allowanceExpMs: number; allowanceToken: string }> {
-  const allowanceExpMs = issue.nowMs + issue.ttlMs;
+  const allowanceExpMs = issue.nowMs + ALLOWANCE_TTL_MS;
   const allowanceToken = await signHs256Jwt(env.ALLOWANCE_JWT_SECRET, {
     typ: "captcha_allowance",
     browserId: issue.browserId,
@@ -142,43 +120,23 @@ async function signCaptchaAllowance(
   return { allowanceExpMs, allowanceToken };
 }
 
-type IssuedAllowance = {
-  readonly account: Account;
-  readonly allowanceExpMs: number;
-  readonly allowanceToken: string;
-  readonly browserToken: string;
-  readonly maxQuestionChars: number;
-  readonly ttlMs: number;
+type Issued = {
+  status: 200;
+  body: {
+    browserToken: string;
+    allowanceToken: string;
+    allowanceExpiresAt: number;
+    user: null | { id: number; name: string };
+  };
+  headers: Headers;
 };
 
-function issuedResponse(issued: IssuedAllowance, request: Request): AllowanceResult {
-  const { account, allowanceToken, browserToken, maxQuestionChars, ttlMs } = issued;
-  return {
-    status: 200,
-    body: {
-      browserToken,
-      allowanceToken,
-      allowanceExpiresAt: issued.allowanceExpMs,
-      maxQuestionChars,
-      tier: account.tier,
-      user: account.user,
-    },
-    headers: new Headers({
-      "Set-Cookie": allowanceCookie(allowanceToken, Math.floor(ttlMs / 1000), request),
-    }),
-  };
-}
-
-/**
-Issues a fresh allowance after Turnstile. The token proves only that this browser is human; the
-account, tier and limit in the response describe this request, not the token. A successful response
-also plants the relay's cookie, so one call serves the chat and the eJudge relay.
-*/
-export async function handleAllowance(
-  call: AllowanceCall,
+/** No D1 binding on this path, even when the browser presents a signed session. */
+export async function handleBrowserAllowance(
+  call: BrowserCall,
   options: AllowanceOptions = {},
-): Promise<AllowanceResult> {
-  const { body, db, env, request } = call;
+): Promise<Issued | Refusal> {
+  const { body, env, request } = call;
   const nowMs = options.nowMs ?? Date.now();
   const visitorIp = clientIp(request);
   // The limit is one counter lookup, Turnstile an outbound request: refuse the flood first.
@@ -193,23 +151,36 @@ export async function handleAllowance(
   if ("status" in human) {
     return human;
   }
-  const account = await sessionAccount({ body, browserId: human.browserId, db, env, nowMs });
-  const policy = await loadPolicy(db);
-  const fingerprint = fingerprintOf(body);
-  const allowance = await signCaptchaAllowance(env, {
+  const session = await verifyActiveSession(env, body.sessionToken, human.browserId, nowMs);
+  const user = session === null ? null : { id: session.telegramId, name: session.telegramName };
+  const { allowanceExpMs, allowanceToken } = await signCaptchaAllowance(env, {
     browserId: human.browserId,
-    fingerprint,
+    fingerprint: fingerprintOf(body),
     nowMs,
-    ttlMs: ALLOWANCE_TTL_MS,
   });
-  return issuedResponse(
-    {
-      ...allowance,
-      account,
+  return {
+    status: 200,
+    body: {
       browserToken: human.browserToken,
-      maxQuestionChars: policyQuestionLimit(policy.maxQuestionChars),
-      ttlMs: ALLOWANCE_TTL_MS,
+      allowanceToken,
+      allowanceExpiresAt: allowanceExpMs,
+      user,
     },
-    request,
-  );
+    headers: new Headers({
+      "Set-Cookie": allowanceCookie(allowanceToken, ALLOWANCE_TTL_MS / 1000, request),
+    }),
+  };
+}
+
+/** Compatibility with already open pages that still expect chat hints after Turnstile. */
+export async function handleAllowance(
+  { db, ...call }: BrowserCall & { readonly db: TrackedD1 },
+  options: AllowanceOptions = {},
+): Promise<AllowanceResult> {
+  const result = await handleBrowserAllowance(call, options);
+  if (result.status !== 200) {
+    return result;
+  }
+  const hints = await accountHints(db, result.body.user?.id);
+  return { ...result, body: { ...result.body, ...hints } };
 }
