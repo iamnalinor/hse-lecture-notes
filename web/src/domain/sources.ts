@@ -112,6 +112,11 @@ export const SOURCES: Readonly<Record<CourseId, readonly Source[]>> = {
       url: PAST_YEAR,
     },
     { note: "подготовка к КР-1", title: "КР-1 2025/26" },
+    {
+      note: "домашние задания и семинарские листки",
+      title: "Материалы курса 2025/26 (репозиторий Misss-Lacoste/HSE-FCS-SE-1-year)",
+      url: "https://github.com/Misss-Lacoste/HSE-FCS-SE-1-year",
+    },
   ],
   aiya: [
     {
@@ -133,6 +138,26 @@ export const SOURCES: Readonly<Record<CourseId, readonly Source[]>> = {
       note: "слайды всех лекций, задачи коллоквиумов и экзаменов",
       title: "Сайт курса АиАЯ на ВМК МГУ",
       url: "https://algcourse.cs.msu.su/",
+    },
+    {
+      note: "задачи на машину Тьюринга",
+      title: "Машина Тьюринга и алгоритмы Маркова. Решение задач (ВМК МГУ, 2016)",
+      url: "https://al.cs.msu.ru/system/files/MT-HAM-tasks2016.pdf",
+    },
+    {
+      note: "правила домашних заданий",
+      title: "Оценивание ДЗ по C",
+      url: "https://contest.solutions/hse/grading-c.html",
+    },
+    {
+      note: "теория и задачи семинаров",
+      title: "Семинары по C (репозиторий AndreyVV-100/HSE-C-seminars)",
+      url: "https://github.com/AndreyVV-100/HSE-C-seminars",
+    },
+    {
+      note: "теория и задачи семинаров",
+      title: "Семинары по алгоритмам (репозиторий VladikNeVladik/algorithms-seminars)",
+      url: "https://github.com/VladikNeVladik/algorithms-seminars",
     },
   ],
   cpp: [
