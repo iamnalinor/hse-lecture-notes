@@ -37,9 +37,10 @@ const underTitle = (box: DOMRect, height: number): Place => {
   const below = Math.max(0, innerHeight - Math.max(EDGE, box.bottom + GAP) - EDGE);
   const above = Math.max(0, Math.min(box.top, innerHeight) - GAP - EDGE);
   const isAbove = below < Math.min(height, ENOUGH) && above > below;
-  const top = isAbove
-    ? Math.max(EDGE, Math.min(box.top, innerHeight) - GAP - Math.min(height, above))
-    : Math.max(EDGE, box.bottom + GAP);
+  const top = Math.max(
+    EDGE,
+    isAbove ? Math.min(box.top, innerHeight) - GAP - Math.min(height, above) : box.bottom + GAP,
+  );
   const room = isAbove ? Math.min(height, above) : Math.max(0, innerHeight - top - EDGE);
   return {
     "--menu-height": px(room),
@@ -66,9 +67,10 @@ const atField = (box: DOMRect, height: number, row: number): Place => {
   const isAbove = below < Math.min(height, ENOUGH) && above > below;
   const space = isAbove ? above : below;
   const room = height <= space ? height : cut(space, row);
-  const top = isAbove
-    ? Math.max(EDGE, Math.min(box.top, innerHeight) - GAP - room)
-    : Math.max(EDGE, box.bottom + GAP);
+  const top = Math.max(
+    EDGE,
+    isAbove ? Math.min(box.top, innerHeight) - GAP - room : box.bottom + GAP,
+  );
   return {
     "--menu-height": px(room),
     "--menu-left": px(box.left),

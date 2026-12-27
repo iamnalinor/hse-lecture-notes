@@ -22,7 +22,6 @@ Canonicalizes Russian + LaTeX quote strings so selections across KaTeX formulas,
 newlines, typography dashes/quotes, and block boundaries match the source TeX reliably.
 */
 export function normalizeQuoteText(input: string): string {
-  const nbsp = "\u{A0}";
   return (
     input
       .normalize("NFKC")
@@ -30,7 +29,6 @@ export function normalizeQuoteText(input: string): string {
       .replaceAll(/[«»„“”]/g, '"')
       .replaceAll(/[‘’`]/g, "'")
       .replaceAll(/[—–−]/g, "-")
-      .replaceAll(nbsp, " ")
       .replaceAll("$$", "$")
       .replaceAll(/\\\(|\\\)|\\\[|\\\]/g, "$")
       .replaceAll(/\s+/g, " ")

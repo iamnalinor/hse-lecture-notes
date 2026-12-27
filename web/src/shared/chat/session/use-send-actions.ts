@@ -58,11 +58,11 @@ export const chatSendActions = ({
   block,
   tgAuth,
 }: SendHookDeps) => {
-  const send = async (overrideText?: string): Promise<void> => {
+  const send = async (overrideText = draft): Promise<void> => {
     if (isBusy(thr)) {
       return;
     }
-    const text = (overrideText ?? draft).trim();
+    const text = overrideText.trim();
     // The length limit is the server's to enforce: the number cached with the allowance may be stale.
     if (text === "" && quote === null) {
       return;
