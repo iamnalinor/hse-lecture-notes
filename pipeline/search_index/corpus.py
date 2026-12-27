@@ -12,6 +12,7 @@ import hashlib
 import html
 import json
 import re
+import string
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
@@ -409,7 +410,9 @@ class _DocumentParser:
             text = f"{owner.statement_tex}\n\n{owner.proof_tex}"
             for m in _FIGURE_RE.finditer(text):
                 caption = _CAPTION_RE.search(m["attrs"])
-                title = re.sub(r"\\(.)", r"\1", caption[1]) if caption else ""
+                title = (
+                    re.sub(rf"\\([{re.escape(string.punctuation)}])", r"\1", caption[1]) if caption else ""
+                )
                 self._add_labelled_part(owner, "figure", m["id"], title, m[0])
             for m in _EQUATION_RE.finditer(_without_fences(text)):
                 self._add_labelled_part(owner, "equation", m["id"], "", m["tex"].strip())

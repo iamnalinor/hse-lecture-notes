@@ -324,9 +324,19 @@ def test_vectorize_confirmation_checks_actual_hashes_and_deletions(monkeypatch):
 
     monkeypatch.setattr(cf, "_req", request)
     monkeypatch.setattr(time, "sleep", lambda _: None)
-    good = [{"id": "b", "metadata": {"content_hash": "2"}}, {"id": "a", "metadata": {"content_hash": "1"}}]
+    good = [
+        {"id": key, "metadata": {"content_hash": digest, "vector_format": cloudflare.VECTOR_FORMAT}}
+        for key, digest in [("b", "2"), ("a", "1")]
+    ]
     rows.extend([good[:1], [{"id": "a"}, good[0]], good])
-    cf.wait_for_mutation({"action": "upsert", "mutation_id": "upsert", "blocks": [["a", "1"], ["b", "2"]]})
+    cf.wait_for_mutation(
+        {
+            "action": "upsert",
+            "mutation_id": "upsert",
+            "vector_format": cloudflare.VECTOR_FORMAT,
+            "blocks": [["a", "1"], ["b", "2"]],
+        }
+    )
     assert not rows
     rows.extend([good[:1], []])
     cf.wait_for_mutation(
@@ -402,11 +412,21 @@ def test_vectorize_confirmation_reads_at_most_twenty_ids_per_request(monkeypatch
         assert path.endswith("/get_by_ids")
         requested.append(body["ids"])
         assert len(body["ids"]) <= 20
-        return {"result": [{"id": i, "metadata": {"content_hash": dict(blocks)[i]}} for i in body["ids"]]}
+        return {
+            "result": [
+                {
+                    "id": i,
+                    "metadata": {"content_hash": dict(blocks)[i], "vector_format": cloudflare.VECTOR_FORMAT},
+                }
+                for i in body["ids"]
+            ]
+        }
 
     monkeypatch.setattr(cf, "_req", request)
     monkeypatch.setattr(time, "sleep", lambda _: None)
-    cf.wait_for_mutation({"action": "upsert", "mutation_id": "m", "blocks": blocks})
+    cf.wait_for_mutation(
+        {"action": "upsert", "mutation_id": "m", "vector_format": cloudflare.VECTOR_FORMAT, "blocks": blocks}
+    )
     assert len(requested) == 2
     assert sorted(i for ids in requested for i in ids) == sorted(dict(blocks))
 

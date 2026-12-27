@@ -204,3 +204,67 @@ def test_an_error_page_is_shortened_in_the_log(server: tuple[str, list[str]]) ->
     with pytest.raises(RuntimeError, match="HTTP 400") as error:
         client._req("GET", "/other")
     assert len(str(error.value)) < 1000
+
+
+@pytest.mark.parametrize("partial", [True, False])
+def test_deletion_guard_precedes_all_writes(tmp_path, monkeypatch, partial):
+    few = corpus_of(tmp_path, {f"a{i}": f"Лемма {i}." for i in range(20)})
+    folder = tmp_path / "notes/calculus"
+    folder.mkdir()
+    (folder / "lecture.md").write_text(lemmas({f"b{i}": f"Другая лемма {i}." for i in range(60)}))
+    cf = FakeBackend()
+    cloudflare.sync_to_cloudflare(cf, *corpus.collect_corpus(tmp_path))
+    before = stored(cf)
+    assert len(cf.vectors) == 80
+    if not partial:
+        monkeypatch.setattr(cloudflare, "VECTOR_FORMAT", "new-model/1")
+    cf.sql.clear()
+    with pytest.raises(cloudflare.MassDeletionError, match="60 of 80"):
+        cloudflare.sync_to_cloudflare(
+            cf, *few, only_course="algebra" if partial else None, global_blocks=few[1]
+        )
+    assert stored(cf) == before
+    assert all(sql.startswith("SELECT") for sql in cf.sql)
+
+
+def test_same_hash_of_an_older_model_does_not_confirm_an_upsert(monkeypatch):
+    client = cloudflare.CloudflareClient("account", "token", "db", "index")
+    monkeypatch.setattr(client, "_req", lambda *_args: {"result": {"processedUpToMutation": "old"}})
+    rows = iter(["old/1", "new/1"])
+
+    def lookup(ids):
+        return [{"id": "a", "metadata": {"content_hash": "same", "vector_format": next(rows)}}]
+
+    monkeypatch.setattr(client, "_vectors_by_ids", lookup)
+    delays = []
+    monkeypatch.setattr(cloudflare.time, "sleep", delays.append)
+    client.wait_for_mutation(
+        {"action": "upsert", "mutation_id": "new", "blocks": [["a", "same"]], "vector_format": "new/1"}
+    )
+    assert delays == [2]
+
+
+def test_unversioned_mutation_needs_the_actual_marker(monkeypatch):
+    client = cloudflare.CloudflareClient("account", "token", "db", "index")
+    markers = iter(["old", "new"])
+    monkeypatch.setattr(client, "_req", lambda *_args: {"result": {"processedUpToMutation": next(markers)}})
+    monkeypatch.setattr(
+        client, "_vectors_by_ids", lambda _ids: [{"id": "a", "metadata": {"content_hash": "same"}}]
+    )
+    delays = []
+    monkeypatch.setattr(cloudflare.time, "sleep", delays.append)
+    client.wait_for_mutation({"action": "upsert", "mutation_id": "new", "blocks": [["a", "same"]]})
+    assert delays == [2]
+
+
+def test_inventory_is_only_read_once_without_a_pending_mutation(tmp_path, monkeypatch):
+    cf = FakeBackend()
+    calls = []
+
+    def inventory():
+        calls.append(1)
+        return set(cf.vectors)
+
+    monkeypatch.setattr(cf, "vector_ids", inventory)
+    cloudflare.sync_to_cloudflare(cf, *corpus_of(tmp_path, BEFORE))
+    assert len(calls) == 1

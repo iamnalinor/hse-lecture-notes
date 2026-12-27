@@ -4,6 +4,8 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
+from search_index import cloudflare
+
 MIGRATIONS = Path(__file__).resolve().parents[2] / "backend/migrations"
 
 
@@ -41,10 +43,14 @@ class FakeBackend:
 
     def wait_for_mutation(self, pending: dict[str, Any]) -> None:
         assert pending["mutation_id"] == "change"
+        if "vector_format" in pending:
+            assert pending["vector_format"] == cloudflare.VECTOR_FORMAT
 
     def vectorize_upsert(self, vectors: list[dict[str, Any]]) -> str:
         assert all(
-            set(v["metadata"]) == {"course", "doc_kind", "block_kind", "content_hash"} for v in vectors
+            set(v["metadata"]) == {"course", "doc_kind", "block_kind", "content_hash", "vector_format"}
+            and v["metadata"]["vector_format"] == cloudflare.VECTOR_FORMAT
+            for v in vectors
         )
         self.vectors.update(v["id"] for v in vectors)
         return "change"

@@ -171,3 +171,10 @@ def test_every_reference_of_a_question_bank_can_be_read(real_corpus: corpus.Corp
     ]
     assert ("algebra", "fig:lec11:roots-scheme") in refs
     assert set(refs) - known == set()
+
+
+@pytest.mark.parametrize("caption", [r"r\cos\varphi", r"r\\cos\\varphi"])
+def test_figure_captions_keep_tex_commands(tmp_path, caption):
+    blocks, _ = collect(tmp_path, {"01_a": "# Раздел {#sec:a}\n\n" + FIGURE.replace("Корни", caption)})
+    figure = next(b for b in blocks if b.block_kind == "figure")
+    assert figure.title.startswith(r"r\cos\varphi ")

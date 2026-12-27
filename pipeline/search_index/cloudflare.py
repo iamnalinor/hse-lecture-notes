@@ -207,6 +207,7 @@ class CloudflareClient:
             raise RuntimeError("Missing Vectorize mutation ID")
         deadline = time.monotonic() + _MUTATION_TIMEOUT_S
         expected = dict(pending.get("blocks", []))
+        vector_format = pending.get("vector_format")
         is_delete = pending["action"] == "delete"
         ids = pending["ids"] if is_delete else list(expected)
         delay = 2.0
@@ -216,12 +217,18 @@ class CloudflareClient:
                 return
             # The index only exposes its latest processed mutation. Compare the actual
             # postcondition if unrelated work has already advanced the marker.
-            rows = self._vectors_by_ids(ids)
             if is_delete:
-                if not rows:
+                if not self._vectors_by_ids(ids):
                     return
-            elif {row["id"]: (row.get("metadata") or {}).get("content_hash") for row in rows} == expected:
-                return
+            elif vector_format:
+                # A legacy journal cannot prove which model produced a matching text hash.
+                rows = self._vectors_by_ids(ids)
+                actual = {row["id"]: row.get("metadata") or {} for row in rows}
+                if actual.keys() == expected.keys() and all(
+                    meta.get("content_hash") == expected[key] and meta.get("vector_format") == vector_format
+                    for key, meta in actual.items()
+                ):
+                    return
             # Back off: every poll is two API calls against the account-wide rate limit.
             time.sleep(delay)
             delay = min(delay * 1.5, 15.0)
@@ -281,6 +288,7 @@ def submit_vector_blocks(cf: IndexBackend, chunk: Sequence[IndexedBlock]) -> Non
                 "doc_kind": b.doc_kind,
                 "block_kind": b.block_kind,
                 "content_hash": b.content_hash,
+                "vector_format": VECTOR_FORMAT,
             },
         }
         for b, emb in zip(chunk, embeddings, strict=True)
@@ -290,6 +298,7 @@ def submit_vector_blocks(cf: IndexBackend, chunk: Sequence[IndexedBlock]) -> Non
         {
             "mutation_id": cf.vectorize_upsert(vectors),
             "action": "upsert",
+            "vector_format": VECTOR_FORMAT,
             "blocks": [(b.id, b.content_hash) for b in chunk],
         },
     )
@@ -341,6 +350,7 @@ class IndexSync:
         self.cf, self.docs, self.blocks, self.refs = cf, docs, blocks, refs
         self.skip_vectorize, self.only_course, self.global_blocks = skip_vectorize, only_course, global_blocks
         self.allow_mass_deletion = allow_mass_deletion
+        self._inventory: tuple[set[str], set[str]] | None = None
         self.now_ms = _now_ms()
         self.stats = {
             "docs_upserted": 0,
@@ -355,11 +365,13 @@ class IndexSync:
         }
 
     def run(self) -> dict[str, int]:
-        if not self.skip_vectorize:
-            self._ensure_vector_format()
         existing_docs, existing_blocks = self._existing_hashes()
         removed_blocks = sorted(set(existing_blocks) - {b.id for b in self.blocks})
         self._check_deletions(len(removed_blocks), len(existing_blocks))
+        if not self.skip_vectorize:
+            self._checked_vector_inventory()
+            if self._ensure_vector_format():
+                existing_blocks = {key: (digest, 0) for key, (digest, _) in existing_blocks.items()}
         _ensure_fts_rowid_alignment(self.cf)
         self._sync_documents(existing_docs)
         changed, needing_vec = self._classify_blocks(existing_blocks)
@@ -377,15 +389,15 @@ class IndexSync:
             self._publish_index_version()
         return self.stats
 
-    def _check_deletions(self, removed: int, existing: int) -> None:
+    def _check_deletions(self, removed: int, existing: int, kind: str = "indexed blocks") -> None:
         if self.allow_mass_deletion or removed <= max(MASS_DELETION_BLOCKS, existing * MASS_DELETION_SHARE):
             return
         raise MassDeletionError(
-            f"The sync would delete {removed} of {existing} indexed blocks. Check the source directory; "
+            f"The sync would delete {removed} of {existing} {kind}. Check the source directory; "
             "if the deletion is intended, pass --allow-mass-deletion"
         )
 
-    def _ensure_vector_format(self) -> None:
+    def _ensure_vector_format(self) -> bool:
         """Mark every vector for replacement when the index holds vectors of another model or format."""
         rows = {
             row["key"]: json.loads(row["value_json"])
@@ -409,6 +421,8 @@ class IndexSync:
             self.cf.d1_query(
                 f"{_UPSERT_CONFIG}(?, ?, ?)", [VECTOR_FORMAT_MARKER, json.dumps(VECTOR_FORMAT), self.now_ms]
             )
+
+        return stored != VECTOR_FORMAT
 
     def _existing_hashes(self) -> tuple[dict[str, str], dict[str, tuple[str, int]]]:
         scope, params = ("", []) if not self.only_course else (" WHERE course = ?", [self.only_course])
@@ -548,15 +562,25 @@ class IndexSync:
                 [value for b in chunk for value in (b.id, b.content_hash)] + [b.id for b in chunk],
             )
 
-    def _reconcile_vectors(self, needing_vec: list[IndexedBlock]) -> list[IndexedBlock]:
-        """Settle the journalled mutation, drop obsolete vectors, and return the blocks to embed."""
-        needing_vec = self._recover_pending_mutation(needing_vec)
+    def _checked_vector_inventory(self) -> tuple[set[str], set[str]]:
+        """Vectorize is global, including on a single-course sync."""
+        if self._inventory is not None:
+            return self._inventory
         inventory = self.cf.vector_ids()
         eligible = {
             b.id
             for b in (self.global_blocks if self.global_blocks is not None else self.blocks)
             if b.vectorize_candidate
         }
+        self._check_deletions(len(inventory - eligible), len(inventory), "vectors")
+        self._inventory = inventory, eligible
+        return self._inventory
+
+    def _reconcile_vectors(self, needing_vec: list[IndexedBlock]) -> list[IndexedBlock]:
+        """Settle the journalled mutation, drop obsolete vectors, and return the blocks to embed."""
+        needing_vec = self._recover_pending_mutation(needing_vec)
+        # Recovering the journal may have changed the inventory since the preflight.
+        inventory, eligible = self._checked_vector_inventory()
         obsolete = sorted(inventory - eligible)
         for chunk in _batches(obsolete, _VECTOR_DELETE_BATCH):
             ids = list(chunk)
@@ -576,6 +600,7 @@ class IndexSync:
         rows = self.cf.d1_query(f"SELECT value_json FROM service_config WHERE key = '{_PENDING_KEY}'")
         if not rows:
             return needing_vec
+        self._inventory = None
         pending: PendingMutation = json.loads(rows[0]["value_json"])
         try:
             finish_vector_mutation(self.cf, pending)
