@@ -1,6 +1,11 @@
 import { z } from "zod";
 
-import { parseChatSuggestion } from "#web/domain/chat/model.ts";
+import {
+  type ChatTier,
+  type ChatUser,
+  parseChatSuggestion,
+  resolveQuestionLimit,
+} from "#web/domain/chat/model.ts";
 
 export const UserSchema = z.object({ id: z.number(), name: z.string() });
 export const TierSchema = z.enum(["default", "extended", "student"]);
@@ -45,9 +50,14 @@ export const step = z.object({
 export const messageStatus = z.enum(["done", "error", "incomplete", "running", "stopped"]);
 export const suggestion = z.unknown().transform(parseChatSuggestion).default(null);
 
+export const accountHints = z.object({
+  tier: z.union([TierSchema, z.literal("guest")]),
+  maxQuestionChars: z.number().int().positive(),
+});
+
 const visitor = z.union([
-  z.object({ tier: z.literal("guest"), user: z.null() }),
-  z.object({ tier: TierSchema, user: UserSchema }),
+  z.object({ tier: z.literal("guest").exactOptional(), user: z.null() }),
+  z.object({ tier: TierSchema.exactOptional(), user: UserSchema }),
 ]);
 const allowance = z
   .object({
@@ -58,12 +68,34 @@ const allowance = z
   })
   .and(visitor);
 
-export const parseAllowanceResponse = (data: unknown) => {
+type PriorAccount = {
+  user: ChatUser | null;
+  tier: ChatTier;
+  maxQuestionChars?: number | undefined;
+};
+
+const fallbackTier = (user: ChatUser | null, previous?: PriorAccount): ChatTier => {
+  if (user === null) {
+    return "guest";
+  }
+  return previous?.user?.id === user.id && previous.tier !== "guest" ? previous.tier : "default";
+};
+
+export const parseAllowanceResponse = (data: unknown, previous?: PriorAccount) => {
   const parsed = allowance.safeParse(data);
   if (!parsed.success) {
     throw new Error("Invalid chat allowance response");
   }
-  return parsed.data;
+  const issued = parsed.data;
+  // Older Workers include both chat hints. A new allowance needs fresh hints only when chat uses it.
+  if (issued.tier !== undefined) {
+    return {
+      ...issued,
+      tier: issued.tier,
+      maxQuestionChars: resolveQuestionLimit(issued.maxQuestionChars, previous?.maxQuestionChars),
+    };
+  }
+  return { ...issued, tier: fallbackTier(issued.user, previous) };
 };
 
 const message = z.object({

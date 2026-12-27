@@ -1,5 +1,3 @@
-import { resolveQuestionLimit } from "#web/domain/chat/model.ts";
-
 import { awaitWithSignal } from "./abort.ts";
 import {
   type AllowanceRateLimit,
@@ -103,6 +101,7 @@ const postAllowance = async (context: AccessContext) => {
     {
       body: JSON.stringify({
         browserToken: browserToken ?? undefined,
+        browserOnly: true,
         fingerprint,
         sessionToken: context.sessionToken ?? undefined,
         turnstileToken: token,
@@ -129,7 +128,10 @@ const requestScopedAllowance = async (context: AccessContext) => {
   if (!res.ok) {
     return context.scope.rateLimit.fail(res);
   }
-  const access = parseAllowanceResponse(res.data);
+  const access = parseAllowanceResponse(
+    res.data,
+    context.scope.apiOrigin === undefined ? readStoredAuth() : undefined,
+  );
   if (context.refreshFor !== undefined) {
     state.relayRetryAt = Date.now() + 60_000;
   }
@@ -158,21 +160,12 @@ const refreshAllowance = async (context: AccessContext): Promise<ChatAccess> =>
         state.cachedAccess = data;
         return data;
       }
-      const maxQuestionChars = resolveQuestionLimit(
-        data.maxQuestionChars,
-        readStoredAuth().maxQuestionChars,
-      );
       await replaceChatAuth(context.sessionToken, {
+        ...data,
         sessionToken: data.user === null ? null : context.sessionToken,
-        browserToken: data.browserToken,
-        tier: data.tier,
-        user: data.user,
-        allowanceToken: data.allowanceToken,
-        maxQuestionChars,
-        allowanceExpiresAt: data.allowanceExpiresAt,
       });
       assertSameSession(context.sessionToken);
-      return { ...data, maxQuestionChars };
+      return data;
     },
     context.signal,
   );
@@ -259,7 +252,7 @@ const releaseAllowance = (scope: AllowanceScope, shared: PendingAllowance): void
 };
 
 /** Coalesces callers in this tab, then checks the cache again under the cross-tab lock. */
-export const ensureChatAllowance = async (
+export const ensureBrowserAllowance = async (
   hooks: TurnstileHooks,
   options: {
     readonly apiOrigin?: string;

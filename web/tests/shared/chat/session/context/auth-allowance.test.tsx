@@ -662,3 +662,35 @@ it("blocks regeneration during a rate limit", async () => {
   expect(openChatMessageStream).toHaveBeenCalledOnce();
   expect(chat.current.block?.code).toBe("rate_limited");
 });
+
+it.each([
+  { status: 503, tier: "student", limit: 2000 },
+  { status: 200, tier: "extended", limit: 3800 },
+])("sends with account hints after HTTP $status", async ({ status, tier, limit }) => {
+  const actual = await import("#web/api/chat/account.ts");
+  vi.mocked(ensureChatAllowance).mockImplementationOnce(actual.ensureChatAllowance);
+  const user = { id: 1, name: "One" };
+  seedChatAuth({ ...allowance, user, tier: "student", sessionToken: "session" });
+  const fetchMock = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ tier: "extended", maxQuestionChars: 3800 }, { status }));
+  vi.stubGlobal("fetch", fetchMock);
+  const chat = mount();
+  await act(async () => {
+    chat.current.toggle();
+    await Promise.resolve();
+  });
+  await act(() => chat.current.send("Question"));
+  expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+    expect.stringMatching(/\/v1\/account$/u),
+    expect.objectContaining({ method: "GET" }),
+  );
+  const headers = new Headers(fetchMock.mock.calls[0]?.[1]?.headers);
+  expect(headers.get("X-Allowance-Token")).toBe("allowance");
+  expect(headers.get("X-Session-Token")).toBe("session");
+  expect(headers.get("X-Browser-Token")).toBe("browser");
+  expect(openChatMessageStream).toHaveBeenCalledOnce();
+  expect(chat.current.tier).toBe(tier);
+  expect(chat.current.maxQuestionChars).toBe(limit);
+  expect(readStoredAuth().tier).toBe(tier);
+});

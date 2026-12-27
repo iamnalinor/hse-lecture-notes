@@ -6,13 +6,14 @@ import type {
   ChatUser,
 } from "#web/domain/chat/model.ts";
 
-import { BrowserVerificationError, ensureChatAllowance } from "./access.ts";
+import { BrowserVerificationError, ensureBrowserAllowance } from "./access.ts";
 import { apiJson, describeApiFailure, getChatEnvConfig } from "./http.ts";
 import { runStatusResponse, TelegramSessionSchema, threadResponse } from "./response-schemas.ts";
 import { assertSameSession, readStoredAuth, replaceChatAuth, withChatLock } from "./storage.ts";
 import { openTelegramLoginPopup, type TurnstileHooks } from "./widgets.ts";
 
-export { type ChatAccess, ensureChatAllowance } from "./access.ts";
+export { type ChatAccess } from "./access.ts";
+export { ensureChatAllowance } from "./account.ts";
 export { getChatEnvConfig, isChatConfigured } from "./http.ts";
 
 export type ThreadResponse = {
@@ -112,7 +113,7 @@ export const fetchChatRunStatus = async (
 
 const verifyBrowserForLogin = async (hooks: TurnstileHooks, signal: AbortSignal): Promise<void> => {
   try {
-    await ensureChatAllowance(hooks, { signal });
+    await ensureBrowserAllowance(hooks, { signal });
   } catch (error) {
     throw new BrowserVerificationError(error);
   }
